@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
 import type { VisitCharge, VisitOutcome } from '../data/api.ts';
-import { markLabel, markText, noticeWords, tabName, tryTerms } from './visit.ts';
+import { markIcon, markLabel, noticeWords, tabName, tryTerms } from './visit.ts';
 
 const NOW = Date.parse('2026-11-11T12:00:00Z');
 const ENDS = '2026-11-11T14:41:00Z';
@@ -12,9 +12,8 @@ const charge = (over: Partial<VisitCharge> = {}): VisitCharge => ({ rule: 'Rule 
 
 describe('a visit ended each way, in words', () => {
   const OUTCOMES: readonly VisitOutcome[] = ['filed', 'intercepted', 'trapped', 'reversed', 'dropped'];
-  test('the mark says how it ended', () => {
-    assert.deepEqual(OUTCOMES.map((o) => markText(o, ENDS, NOW)), ['Filed', 'Talked down', 'Trapped', 'Ended', 'Dropped']);
-    assert.equal(markText('open', ENDS, NOW), '2:41');
+  test('the mark draws an icon for how it ended', () => {
+    assert.deepEqual((['open', ...OUTCOMES] as const).map(markIcon), ['watch', 'bang', 'slash', 'teeth', 'stop', 'dashed']);
   });
   test('the Lens tab says how it ended', () => {
     assert.deepEqual(OUTCOMES.map(tabName), ['Filed', 'Talked down', 'Trapped', 'Ended', 'Dropped']);
@@ -26,6 +25,15 @@ describe('a visit ended each way, in words', () => {
     assert.equal(markLabel('The Clerk', THEY, 'filed', ENDS, NOW), 'The Clerk filed their visit to this post. Opens the visit.');
     assert.equal(markLabel('The Clerk', THEY, 'intercepted', ENDS, NOW), "The Clerk's visit to this post was talked down. Opens the visit.");
     assert.equal(markLabel('The Clerk', THEY, 'trapped', ENDS, NOW), "The Clerk's visit to this post was trapped, ended by a trap. Opens the visit.");
+  });
+  test('the mark on a post that answers the visit says so for each outcome, and the open one keeps its time', () => {
+    assert.equal(markLabel('The Clerk', THEY, 'open', ENDS, NOW, 'answer'), 'The Clerk is on a visit to the post this answers, 2:41 left, 2 hours 41 minutes. Opens the visit.');
+    assert.equal(markLabel('The Clerk', THEY, 'filed', ENDS, NOW, 'answer'), 'The Clerk filed their visit to the post this answers. Opens the visit.');
+    assert.equal(markLabel('The Clerk', THEY, 'intercepted', ENDS, NOW, 'answer'), "The Clerk's visit to the post this answers was talked down. Opens the visit.");
+    assert.equal(markLabel('The Clerk', THEY, 'trapped', ENDS, NOW, 'answer'), "The Clerk's visit to the post this answers was trapped, ended by a trap. Opens the visit.");
+    assert.equal(markLabel('The Clerk', THEY, 'reversed', ENDS, NOW, 'answer'), "The Clerk's visit to the post this answers was ended by an admin. Opens the visit.");
+    assert.equal(markLabel('The Clerk', THEY, 'dropped', ENDS, NOW, 'answer'), "The Clerk's visit to the post this answers could not be filed and was dropped. Opens the visit.");
+    assert.equal(markLabel('The Clerk', THEY, 'filed', ENDS, NOW, 'post'), markLabel('The Clerk', THEY, 'filed', ENDS, NOW));
   });
 });
 

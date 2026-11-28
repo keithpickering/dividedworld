@@ -4,7 +4,8 @@
  * holds it to what the shots rely on. A story of its own (its address dresses it: `skin=`, `as=`, `view=`, `sheet=`) is the only thing
  * that draws it, so no screen, rule or payload of the app is added.
  *
- * The cast is the Front Door's (instances/divided-world/ui/front-door.ts): the same five made-up names a visitor meets before signing in.
+ * The cast is the film's own (FILM_CAST below): five made-up names, classes and avatars, copied from the Front Door's five
+ * (instances/divided-world/ui/front-door.ts). The film moves to Hotel Bro in #1006's build.
  * Two players are behind them. The film's first is Snuckles and Human Josh. The second is Chadluminum and D-Guy, who are one person
  * (the commentary's node 7: "so the argument you've been watching is, I think, mostly, one person"). Serious Deer is a third player's.
  * D-Guy is a Heel and Chadluminum a Face. A crowd of made-up characters, one player each, is the audience: they react, and they wrote
@@ -17,15 +18,36 @@
  */
 import type { Fake } from '../../../../engine/ui/data/fake.ts';
 import type { Instance } from '../../../../engine/rules/types.ts';
+import type { FrontDoorCharacter } from '../../../../engine/ui/types.ts';
 import { hudKey } from '../../../../engine/ui/player.tsx';
 import { cardOf } from '../../../../engine/ui/story.tsx';
 import fangamePortrait from '../avatars/fangame-portrait.webp?url';
 import fangameSquare from '../avatars/fangame-square.webp?url';
-import { frontDoor } from '../front-door.ts';
+import snucklesPortrait from '../avatars/snuckles_portrait.png?url';
+import snucklesSquare from '../avatars/snuckles_square.png?url';
+import chadPortrait from '../avatars/robochad_portrait.jpg?url';
+import chadSquare from '../avatars/robochad_square.jpg?url';
+import deerPortrait from '../avatars/deer_portrait.jpg?url';
+import deerSquare from '../avatars/deer_square.jpg?url';
+import dguyPortrait from '../avatars/dguy_portrait.jpg?url';
+import dguySquare from '../avatars/dguy_square.jpg?url';
 import LINES from './staff-lines.json';
 import { installForecast } from './forecast.ts';
 
 const HOUR = 3_600_000;
+
+/** When the film's cast revealed their classes: a fixed day, so the postbit's dated line reads the same for every visitor. */
+const REVEALED_AT = '2026-10-03T12:00:00Z';
+
+/** The film's cast: the five made-up characters the thread is written by, each with its name, rank, post count, revealed class and avatars. Human Josh has none, so he is drawn as his initial
+ * (the engine's draw for a persona with no picture); the picture he had could not be licensed (docs/plans/2026-11-25-licensing-design.md, section 3). */
+export const FILM_CAST: readonly FrontDoorCharacter[] = Object.freeze([
+  Object.freeze({ key: 'snuckles', name: 'Snuckles', rank: 0, posts: 2817, revealed: Object.freeze({ class: 'jabroni', at: REVEALED_AT }), avatarPortrait: snucklesPortrait, avatarSquare: snucklesSquare }),
+  Object.freeze({ key: 'wholesome', name: 'Chadluminum', rank: 3, posts: 1204, revealed: Object.freeze({ class: 'face', at: REVEALED_AT }), avatarPortrait: chadPortrait, avatarSquare: chadSquare }),
+  Object.freeze({ key: 'accountant', name: 'Serious Deer', rank: 2, posts: 388, revealed: Object.freeze({ class: 'technician', at: REVEALED_AT }), avatarPortrait: deerPortrait, avatarSquare: deerSquare }),
+  Object.freeze({ key: 'roboto', name: 'Human Josh', rank: 1, posts: 212, revealed: Object.freeze({ class: 'heel', at: REVEALED_AT }) }),
+  Object.freeze({ key: 'tweener', name: 'D-Guy', rank: 4, posts: 1224, revealed: Object.freeze({ class: 'tweener', at: REVEALED_AT }), avatarPortrait: dguyPortrait, avatarSquare: dguySquare }),
+]);
 
 /** What the world's address asks for: the skin, whose player is signed in, which screen, and whether Snuckles's post shows its sprite sheet. */
 export interface StageOptions {
@@ -40,7 +62,7 @@ export interface Made {
   readonly thread: string;
   /** The post the ink lands on in round 1: its Act, its number in the thread, and its author. */
   readonly target: { readonly act: string; readonly seq: number; readonly character: string };
-  /** The cast by the Front Door's names, and the crowd by theirs: each name's character. */
+  /** The cast by the film's names, and the crowd by theirs: each name's character. */
   readonly cast: Readonly<Record<string, string>>;
   readonly me: string;
   /** The montage's posts, by what each is for: its number in the thread. */
@@ -68,7 +90,7 @@ export interface Made {
   readonly ready: Promise<void>;
 }
 
-/** The cast's classes where the commentary changes the Front Door's. */
+/** The cast's classes where the commentary changes the film's own. */
 const CLASSES: Readonly<Record<string, string>> = { 'D-Guy': 'heel' };
 
 /** The crowd: the audience of the sprite sheet thread, and the authors of the five dressed posts at its foot. One player each. */
@@ -81,6 +103,11 @@ function wave(y: number, x0: number, x1: number, amp: number, n = 24): [number, 
     return [Math.round((x0 + (x1 - x0) * t) * 1e4) / 1e4, Math.round((y + amp * Math.sin(t * Math.PI * 2)) * 1e4) / 1e4] as [number, number];
   });
 }
+
+/** The box a stage wall is drawn in, in ems: a post body three times as wide as it is tall, at the board's 15px. */
+const WALL_BOX = { w: 60, h: 20 } as const;
+/** Shares of that box (0 to 1, across and down) as ems from the box's center, a group's own units. */
+const ems = (points: [number, number][]): [number, number][] => points.map(([x, y]) => [Math.round((x - 0.5) * WALL_BOX.w * 100) / 100, Math.round((y - 0.5) * WALL_BOX.h * 100) / 100]);
 
 /** Seeds the world on `fake`, for `instance`. */
 export function buildStage(fake: Fake, instance: Instance, options: StageOptions): Made {
@@ -98,10 +125,10 @@ export function buildStage(fake: Fake, instance: Instance, options: StageOptions
   const me = fake.seed.account('hype-player', { seasoned: true });
   const second = fake.seed.account('hype-a', { seasoned: true });
   const third = fake.seed.account('hype-b', { seasoned: true });
-  /* The Front Door's cast, each with its class and its face. Snuckles and Human Josh are the film's first player's; Chadluminum and D-Guy the second's. */
+  /* The film's cast, each with its class and its face. Snuckles and Human Josh are the film's first player's; Chadluminum and D-Guy the second's. */
   const owner: Record<string, string> = { Snuckles: me, 'Human Josh': me, Chadluminum: second, 'D-Guy': second, 'Serious Deer': third };
   const cast: Record<string, string> = {};
-  frontDoor.cast.forEach((c, i) => {
+  FILM_CAST.forEach((c, i) => {
     const id = fake.seed.character(owner[c.name]!, c.name, CLASSES[c.name] ?? c.revealed?.class ?? instance.classes[0]!.key, { at: now - (29 * 24 - i) * HOUR });
     fake.seed.avatar(id, { square: c.avatarSquare, portrait: c.avatarPortrait });
     cast[c.name] = id;
@@ -144,9 +171,9 @@ export function buildStage(fake: Fake, instance: Instance, options: StageOptions
   fake.seed.visitEnd(visit, { outcome: 'filed', line: 'Two stars. Filed.', at: day + 1.2 * HOUR });
   fake.seed.infraction(visit, { points: 6, at: day + 1.2 * HOUR });
   /* A post whose one use is off camera: the title cards' strip of tape is a real Autocorrect, landed on this post's "friends" and copied from it (tools/hype/shot-cards.mjs). */
-  fake.seed.post(thread, who('Chadluminum'), 'We are all friends here.', { at: day + 1.4 * HOUR });
-  const scenes = { kind: 7, recount: 8, review: 9, joke: 10, appeal: 11, filed: 12, friends: 13 };
-  void [kind, recount, review];
+  /* Named by the Act each is, never by a number: the Mod's outcome post under `filed` is a post of the thread too, and takes its place. */
+  const friends = fake.seed.post(thread, who('Chadluminum'), 'We are all friends here.', { at: day + 1.4 * HOUR });
+  const scenes = { kind: fake.seed.seqOf(kind), recount: fake.seed.seqOf(recount), review: fake.seed.seqOf(review), joke: fake.seed.seqOf(joke), appeal: fake.seed.seqOf(appeal), filed: fake.seed.seqOf(filed), friends: fake.seed.seqOf(friends) };
 
   /*
    * The commentary's posts, after the montage's, so no number of round 1 moves. D-Guy's review is the one the class node is filmed on; the
@@ -280,11 +307,11 @@ export function buildStage(fake: Fake, instance: Instance, options: StageOptions
     await setOf('fourDChess', second, '4d-chess', who('D-Guy'), dguy, { card: 'whoops', quadrant: 'excitedNegative' });
     await setOf('steelChair', second, 'steel-chair', who('Chadluminum'), kindWords, {}, { says: 'to be fair' });
     for (const wall of walls) {
-      const drawn = await as(owner[wall.by]!, () => fake.draw(wall.play, who(wall.by), { strokes: [
-        { can: 'pink', cap: 'fat', aspect: 3, points: wave(0.3, 0.04, 0.9, 0.08) },
-        { can: 'lime', cap: 'fat', aspect: 3, points: wave(0.6, 0.1, 0.95, 0.12) },
-        { can: 'orange', cap: 'stock', aspect: 3, points: wave(0.82, 0.05, 0.7, 0.06) },
-      ] }));
+      const drawn = await as(owner[wall.by]!, () => fake.draw(wall.play, who(wall.by), { box: WALL_BOX, groups: [{ at: [0.5, 0.5], anchor: { kind: 'box' }, unit: 'em', strokes: [
+        { can: 'pink', cap: 'fat', points: ems(wave(0.3, 0.04, 0.9, 0.08)) },
+        { can: 'lime', cap: 'fat', points: ems(wave(0.6, 0.1, 0.95, 0.12)) },
+        { can: 'orange', cap: 'stock', points: ems(wave(0.82, 0.05, 0.7, 0.06)) },
+      ] }] }));
       if (!drawn.ok) throw new Error(`the stage's wall was refused: ${drawn.error}`);
     }
   })();
@@ -292,7 +319,7 @@ export function buildStage(fake: Fake, instance: Instance, options: StageOptions
     thread, target: { act: target, seq: 4, character: who('Snuckles') }, cast, me, scenes,
     threads: { main: thread, argued: argued.thread, goodbye: goodbye.thread }, staff: { fangame, qc, ontopic: mod },
     owners: { ...owner }, viewer, played,
-    posts: { first: 1, kind: 2, review: 14, hotBox: 15, glitter: 16, fab: 17, graffiti: 18, autocorrect: 19 },
+    posts: { first: 1, kind: fake.seed.seqOf(kindWords), review: fake.seed.seqOf(dguy), hotBox: fake.seed.seqOf(dressedActs[0]!), glitter: fake.seed.seqOf(dressedActs[1]!), fab: fake.seed.seqOf(dressedActs[2]!), graffiti: fake.seed.seqOf(dressedActs[3]!), autocorrect: fake.seed.seqOf(dressedActs[4]!) },
     acts: { first, kind: kindWords, review: dguy, hotBox: dressedActs[0]!, glitter: dressedActs[1]!, fab: dressedActs[2]!, graffiti: dressedActs[3]!, autocorrect: dressedActs[4]! },
     sets, crowd: CROWD, boards, ready,
   };

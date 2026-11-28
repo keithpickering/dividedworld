@@ -39,7 +39,8 @@ const scribey = rule('scribey', 'Scribey', { stack: 2, writes: { sampling: { tem
 const lifty = rule('lifty', 'Lifty', { stack: 2 });
 /* Slabby is a surface card (kept in a moment by its state, as a wall's washing is). */
 const strokesOk = (input: unknown) => ok({ strokes: [], payload: { input } });
-const slabby = rule('slabby', 'Slabby', { validateState: (s) => ok(s), surface: { limitKey: 'slabby.limit', mostLive: 48, validateDraw: strokesOk, validateWash: strokesOk } });
+const cutsOk = (input: unknown) => ok({ cuts: [], payload: { input } });
+const slabby = rule('slabby', 'Slabby', { validateState: (s) => ok(s), surface: { limitKey: 'slabby.limit', mostLive: 48, coats: { line: 20, most: 40 }, validateDraw: strokesOk, validateWash: cutsOk } });
 const instance: Instance = { ...testInstance, cards: [smear, ripple, holdy, tagger, shieldy, trappy, sparkly, lifty, slabby, scribey], settings: { ...testInstance.settings, cardSettings: { 'slabby.limit': 40 }, setLasts: { unit: 'day', count: 7 } } };
 
 /* Each drawn card wraps the words in a box naming it, saying whether it was drawn still and what it was given. */
@@ -88,6 +89,20 @@ describe('a moment hands a play its count of casts that named it (the refund out
     render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><MomentEffects moment={m} place="thread" nameOf={() => ''} onView={() => {}}><span>then</span></MomentEffects></CalloutProvider></KayfaProvider>);
     expect(got.get('sign')).toBe(2);
     expect(got.get('cast-a')).toBeUndefined();
+  });
+});
+
+describe('a moment gives each effect the moment\'s version\'s body (EffectProps.body)', () => {
+  test('the body is the BBCode source of the version the moment draws, not anything newer', () => {
+    const got: (string | undefined)[] = [];
+    const Spy = ({ body, children }: EffectProps) => { got.push(body); return <>{children}</>; };
+    const earlier: Act = { ...version, payload: { body: '[b]then[/b]' }, currentPayload: { body: '[b]then[/b]' } };
+    const m: PlayMoment = { ...moment([{ act: card('k1', 'smear', 1), state: null }]), version: earlier };
+    const api = buildWorld({}, instance);
+    const kayfa = { api, instance, ui: { cards: [ui('smear', { Effect: Spy })], glass: {} }, settings: {} } as unknown as Kayfa;
+    render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><MomentEffects moment={m} place="thread" nameOf={() => ''} onView={() => {}}><span>then</span></MomentEffects></CalloutProvider></KayfaProvider>);
+    expect(got.length).toBeGreaterThan(0);
+    expect(new Set(got)).toEqual(new Set(['[b]then[/b]']));
   });
 });
 
@@ -285,6 +300,26 @@ describe('a moment nests as a post does', () => {
     const words = document.querySelector('[data-kb-words]')!;
     expect(words.nextElementSibling?.getAttribute('data-kb-tail')).toBe('scribey');
     expect(chain()).toEqual(['smear']);
+  });
+
+  test("the words box holds the words and the writing card's tail, and every other card's wrap holds the box", () => {
+    draw(moment([{ act: card('k2', 'scribey', 9), state: null }, { act: card('k1', 'smear', 1), state: null }]));
+    const words = document.querySelector('[data-kb-words]')!;
+    const box = words.closest('[data-kb-words-box]')!;
+    expect(box).not.toBeNull();
+    expect(words.nextElementSibling?.getAttribute('data-kb-tail')).toBe('scribey');
+    expect(box.contains(words.nextElementSibling)).toBe(true);
+    expect(box.closest('[data-kb-wrap="smear"]')).not.toBeNull();
+    expect(box.querySelector('[data-kb-wrap]')).toBeNull();
+  });
+
+  test('with no card that writes, the one words box holds the words and sits straight inside the wrap', () => {
+    draw(moment([{ act: card('k1', 'smear', 1), state: null }]));
+    const boxes = document.querySelectorAll('[data-kb-words-box]');
+    expect(boxes).toHaveLength(1);
+    expect(boxes[0]!.contains(document.querySelector('[data-kb-words]'))).toBe(true);
+    expect(boxes[0]!.parentElement?.closest('[data-kb-wrap]')?.getAttribute('data-kb-wrap')).toBe('smear');
+    expect(boxes[0]!.querySelector('[data-kb-wrap]')).toBeNull();
   });
 
   test('a beneath card is inside a card without it, though it was played later', () => {

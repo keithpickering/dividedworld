@@ -59,7 +59,7 @@ export type LineKind = 'estimate' | 'settlement' | 'turn' | 'rank' | 'bought' | 
   /* A surface (docs/plans/2026-11-11-graffiti-design.md, sections 3 and 11): a draw on one, and a wash of one. */
   | 'drew' | 'washed'
   /* The polls plan, Task 8: the player's own ballot (cast, changed or withdrawn) and an admin's close of their poll. */
-  | 'ballot' | 'pollClose';
+  | 'ballot' | 'pollClose' | 'threadMoved';
 
 /** One row of the log. */
 export interface LogRow {
@@ -79,6 +79,8 @@ export interface LogRow {
   readonly settlement?: LogSettlement;
   /** A ban's line while it runs and has not been appealed: the ban, which the line's "Appeal to the Boss" names (Forms.tsx's `BanAppeal`). */
   readonly appealBan?: MyBan;
+  /** A report's verdict or an appeal's ruling the player can spin a thread from (the Act, and what the spin form calls it): set where the answer's Act is known (`my_reports.verdict_act`, `my_appeals.ruling_act`). */
+  readonly spinAnswer?: { readonly id: Id; readonly label: string };
 }
 
 /** What the log is drawn from: the player's own reads, and the public Acts and threads its lines name. */
@@ -161,10 +163,12 @@ export function reasonName(words: string): string {
 }
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
-/** The class a settlement scored a character's lines as: their reasons' class, when every one names the same class the instance has (a card's payout names none). */
+/** The reason prefixes that are no class's: a card's payout, the crowd floor and the reveal perk. */
+const NO_CLASS = new Set(['card', 'crowd', 'reveal']);
+/** The class a settlement scored a character's lines as: their reasons' class, when every one names the same class the instance has (a card's payout, the crowd floor and the reveal perk name none). */
 export function scoredAs(lines: readonly LogLine[], instance: Instance): string | null {
-  /* A card's payout (`card.boost`, `card.cushion`, `card.skim`, `card.ride`) is no class's reason: a boosted, cushioned or paid character is still scored as the class its other lines name. */
-  const keys = new Set(lines.map((l) => l.reason.split('.')[0]!).filter((k) => k !== 'card'));
+  /* A card's payout (`card.boost`, `card.cushion`, `card.skim`, `card.ride`) is no class's reason: a boosted, cushioned or paid character is still scored as the class its other lines name. Nor is the crowd floor's (`crowd.floor`) or the reveal perk's (`reveal.perk`): each is paid whatever the class. */
+  const keys = new Set(lines.map((l) => l.reason.split('.')[0]!).filter((k) => !NO_CLASS.has(k)));
   if (keys.size !== 1) return null;
   const [key] = keys;
   return instance.classes.find((c) => c.key === key)?.key ?? null;
@@ -415,7 +419,7 @@ export function logRows(data: LogData, words: Words, cap: number, tab: Id | null
   rows.push(...surfaceRows(data, words).filter((r) => inTab(r.characters)));
   rows.push(...pollRows(data, words).filter((r) => inTab(r.characters)));
 
-  const ORDER: Record<LineKind, number> = { estimate: 0, settlement: 1, turn: 2, rank: 3, bought: 4, pack: 4, played: 4, returned: 4, retired: 4, onMine: 4, saved: 4, written: 4, set: 4, sprung: 4, payout: 4, setEnded: 4, caught: 4, struck: 4, gimmickEnded: 4, ended: 4, infraction: 4, ban: 4, fallTaken: 4, report: 4, appeal: 4, bribe: 4, grouped: 4, grant: 4, crowd: 4, found: 4, gearGranted: 4, trophy: 4, beltLost: 4, beltBack: 4, gift: 4, drew: 4, washed: 4, conduct: 4, ballot: 4, pollClose: 4 };
+  const ORDER: Record<LineKind, number> = { estimate: 0, settlement: 1, turn: 2, rank: 3, bought: 4, pack: 4, played: 4, returned: 4, retired: 4, onMine: 4, saved: 4, written: 4, set: 4, sprung: 4, payout: 4, setEnded: 4, caught: 4, struck: 4, gimmickEnded: 4, ended: 4, infraction: 4, ban: 4, fallTaken: 4, report: 4, appeal: 4, bribe: 4, grouped: 4, grant: 4, crowd: 4, found: 4, gearGranted: 4, trophy: 4, beltLost: 4, beltBack: 4, gift: 4, drew: 4, washed: 4, conduct: 4, ballot: 4, pollClose: 4, threadMoved: 4 };
   rows.sort((a, b) => micros(b.at) - micros(a.at) || ORDER[a.kind] - ORDER[b.kind]);
   return [...estimateRows(data, words, tab), ...rows];
 }
@@ -758,6 +762,7 @@ function modRows(data: LogData, words: Words): LogRow[] {
       key: `report:${r.report}`, kind: 'report', at: r.at, what: 'You reported a post',
       details: [`${nameOf(r.character)} reported `, post(r.thread, r.postSeq, false), `${forPrice(price)}. The report is public.${verdict}`],
       aura: -(price ?? 0) + gone, wallet: null, characters: [r.character],
+      ...(r.answer !== null ? { spinAnswer: { id: r.answer, label: r.mod === null ? 'the verdict' : `${r.mod}'s verdict` } } : {}),
     });
   }
 
@@ -781,6 +786,7 @@ function modRows(data: LogData, words: Words): LogRow[] {
         ? [`${nameOf(a.character)} appealed `, moved?.seq == null ? what : { text: what, href: threadHref(moved.thread, pageOf(moved.seq, words.postsPerPage), moved.seq) }, `${forPrice(price)}. The plea is public.${ruling}`]
         : [`${nameOf(a.character)} appealed ${what} from `, post(a.thread, a.postSeq, true), `${forPrice(price)}. The plea is public.${ruling}`],
       aura: -(price ?? 0) + gone, wallet: null, characters: [a.character],
+      ...(a.answer !== null ? { spinAnswer: { id: a.answer, label: a.hearer === null ? 'the ruling' : `${a.hearer}'s ruling` } } : {}),
     });
   }
 
@@ -1036,8 +1042,8 @@ function cardRows(data: LogData, words: Words): LogRow[] {
     rows.push({
       key: `played:${e.act ?? i}`, kind: 'played', at: e.at, what: `You played ${cardName(e.card)}${place ? ` on ${place}` : ''}`,
       details: [
-        `As ${nameOf(caster, 'one of your characters')}, on `, link ?? 'a post', `${ownOther ? ', a post of one of your own characters' : ''}. `,
-        `The card was paid for at the machine; ${e.price > 0 ? `this ${place ? 'play' : 'post'} added ${plain(e.price)}.` : 'this play cost nothing more.'}`,
+        `As ${nameOf(caster, 'one of your characters')}, on `, link ?? 'a post', '. ',
+        e.price > 0 ? `This play cost ${plain(e.price)} more.` : 'This play cost nothing more.',
         ...said(e.card, play), ...pierceSaid(play), ...cutSaid(play),
       ],
       aura: -e.price, wallet: paid?.balanceAfter ?? null, characters: [caster, ownOther ? post!.character : null].filter((c): c is Id => c !== null),
@@ -1386,7 +1392,7 @@ function setEndRows(data: LogData, words: Words, take: (match: (w: WalletEvent) 
   return rows;
 }
 
-/** The open window's estimate, a row per line: each reaction's own amount at its own time, before the shared vote and halving. */
+/** The open window's estimate, a row per line: each reaction's own amount at its own time, before the settlement's own adjustments. */
 function estimateRows(data: LogData, words: Words, tab: Id | null): LogRow[] {
   const lines = (data.estimate?.lines ?? []).filter((l) => tab === null || l.character === tab);
   const asOf = data.estimate?.asOf ?? new Date(0).toISOString();
@@ -1436,6 +1442,14 @@ function pollRows(data: LogData, words: Words): LogRow[] {
       details: [`An admin closed ${nameOf(c.character)}'s `, { text: `poll \u201c${c.question}\u201d`, href: threadHref(c.place.thread, pageOf(c.place.seq, words.postsPerPage), c.place.seq) }, '.'],
     });
   }
+  for (const m of data.log.moved ?? []) {
+    if (!mine(m.character)) continue;
+    const what = `\u2018${m.title}\u2019 was moved to the ${m.toName ?? 'another'} board`;
+    rows.push({
+      key: `threadMoved:${m.move}`, kind: 'threadMoved', at: m.at, what, aura: 0, wallet: null, characters: [m.character],
+      details: [m.fromName === null ? `${what}.` : `${what}. It left the ${m.fromName} board.`],
+    });
+  }
   return rows;
 }
 
@@ -1459,7 +1473,7 @@ function scoredNow(character: Id, data: LogData, words: Words): string {
 
 function estimateWords(l: EstimateLine, data: LogData, words: Words, tab: Id | null): Segment[] {
   const who = tab === null ? `${data.mine.find((c) => c.id === l.character)?.name ?? ''}: ` : '';
-  const after = ' It counts at the next settlement, before the shared vote and halving. Who reacted is never shown.';
+  const after = " It counts at the next settlement, before the settlement's own adjustments. Who reacted is never shown.";
   const link = l.act ? actLink(data.acts.get(l.act), data, words, l.character) : null;
   if (link && l.quadrant) {
     const label = words.ui.quadrantLabels[l.quadrant];

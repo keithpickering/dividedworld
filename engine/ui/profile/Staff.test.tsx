@@ -291,13 +291,87 @@ describe('a Mod Bot\'s moderation log lists its visits, the reports it judged an
     const text = all.map((r) => r.textContent!.replace(/\s+/gu, ' '));
     expect(text.map((t) => t.replace(/^[A-Z][a-z]{2} \d+/u, ''))).toEqual([
       'Visited post #3 (Rule 2: No double posting, minor)open',
-      'Heard an appeal of warn points from post #2reduced',
-      'Judged a report of post #2dismissed',
+      'Heard an appeal of warn points from post #2reduced Spin thread',
+      'Judged a report of post #2dismissed Spin thread',
       'Visited post #2 (Rule 2: No double posting, minor), on patrolfiled',
     ]);
 
     const link = within(all.find((r) => /Judged a report/u.test(r.textContent!))!).getByRole('link', { name: 'post #2' });
     expect(link).toHaveAttribute('href', expect.stringMatching(/^\/t\/.+\?page=1#post-2$/u));
+  });
+});
+
+describe('a staff member\'s moderation log lists the requests it ruled on (staff requests design, section 5)', () => {
+  test('each says what was done in the glass\'s words, links its thread and post, and a request passed on says how it ended; it has no Spin thread', async () => {
+    open('bot', (fake) => {
+      const { seed } = fake;
+      const poster = seed.character(seed.account('asker'), 'Asker', 'face');
+      const { thread } = seed.thread('general', poster, 'Best Mario game', 'post 1');
+      const day = 86_400_000;
+      const granted = seed.post(thread, poster, 'Move this please', { at: Date.now() - 5 * day });
+      const refused = seed.post(thread, poster, 'Move this too', { at: Date.now() - 4 * day });
+      const waiting = seed.post(thread, poster, 'And this', { at: Date.now() - 3 * day });
+      const ruled = seed.post(thread, poster, 'And that', { at: Date.now() - 2 * day });
+      const lapsed = seed.post(thread, poster, 'And those', { at: Date.now() - day });
+      seed.staffRequest('hall-monitor', granted, { ruling: 'fulfill', at: Date.now() - 5 * day });
+      seed.staffRequest('hall-monitor', refused, { ruling: 'reject', at: Date.now() - 4 * day });
+      seed.staffRequest('hall-monitor', waiting, { ruling: 'confer', at: Date.now() - 3 * day });
+      seed.staffRequest('hall-monitor', ruled, { ruling: 'confer', ruled: 'fulfill', at: Date.now() - 2 * day });
+      seed.staffRequest('hall-monitor', lapsed, { ruling: 'confer', lapsed: true, at: Date.now() - day });
+    });
+    await waitFor(async () => expect((await rows()).length).toBe(5));
+    /* Each row is a date, what was done, and how it ended: the last two cells are compared apart. */
+    const cells = (await rows()).map((r) => within(r).getAllByRole('cell').slice(-2).map((c) => c.textContent!.replace(/\s+/gu, ' ').trim()));
+    expect(cells[0]![0]).toMatch(/^Passed a request in Best Mario game \(post #\d+\) to the Boss$/u);
+    expect(cells[0]![1]).toBe('lapsed');
+    expect(cells[1]![0]).toMatch(/^Passed a request in Best Mario game \(post #\d+\) to the Boss$/u);
+    expect(cells[1]![1]).toBe('ruled: granted');
+    expect(cells[2]![0]).toMatch(/^Passed a request in Best Mario game \(post #\d+\) to the Boss$/u);
+    expect(cells[2]![1]).toMatch(/^waiting, lapses [A-Z][a-z]{2} \d+$/u);
+    expect(cells[3]![0]).toMatch(/^Rejected a request in Best Mario game \(post #\d+\)$/u);
+    expect(cells[3]![1]).toBe('');
+    expect(cells[4]![0]).toMatch(/^Granted a request in Best Mario game \(post #\d+\): moved a thread$/u);
+    expect(cells[4]![1]).toBe('');
+    const first = within((await rows())[4]!);
+    expect(first.getByRole('link', { name: 'Best Mario game' })).toHaveAttribute('href', expect.stringMatching(/^\/t\/.+\?page=1$/u));
+    expect(first.getByRole('link', { name: /^post #\d+$/u })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Spin thread/u })).not.toBeInTheDocument();
+  });
+});
+
+describe('Spin thread in a Mod Bot\'s moderation log', () => {
+  test('a report row and an appeal row have it, labeled by the Mod\'s name; a visit row has none; it opens the spin form from the verdict\'s Act', async () => {
+    open('bot', (fake, world) => {
+      const { seed } = fake;
+      const poster = seed.character(seed.account('poster'), 'Poster', 'face');
+      const { thread } = seed.thread('general', poster, 'A thread', 'post 1');
+      const p = seed.post(thread, poster, 'post 2');
+      const v1 = seed.visit(world.bot, p, { at: Date.now() - 3 * 86_400_000, endsInMs: 3_600_000, charges: [{ cause: 'patrol' }] });
+      seed.visitEnd(v1, { outcome: 'filed', line: 'Filed.', at: Date.now() - 3 * 86_400_000 + 3_600_000 });
+      const inf = seed.infraction(v1, { points: 2, at: Date.now() - 3 * 86_400_000 + 3_600_000 });
+      const reporter = seed.character(seed.account('reporter'), 'Reporter', 'heel');
+      const r = seed.report(reporter, p, 'rude', { at: Date.now() - 2 * 86_400_000 });
+      seed.verdict(r, world.bot, 'dismissed', { line: 'Hmph.', at: Date.now() - 2 * 86_400_000 + 1000 });
+      const a = seed.appeal(poster, inf, 'Please.', { at: Date.now() - 86_400_000 });
+      seed.ruling(a, world.bot, 'reduced', { line: 'Half.', at: Date.now() - 86_400_000 + 1000 });
+    });
+    await waitFor(async () => expect((await rows()).length).toBe(3));
+    const all = await rows();
+    const by = (re: RegExp) => all.find((r) => re.test(r.textContent!))!;
+    const name = (await screen.findByRole('heading', { level: 1 })).textContent!;
+    expect(within(by(/Visited/u)).queryByRole('button', { name: /Spin/u })).toBeNull();
+    const verdict = within(by(/Judged a report/u)).getByRole('button', { name: `Spin thread from ${name}'s verdict` });
+    expect(within(by(/Heard an appeal/u)).getByRole('button', { name: `Spin thread from ${name}'s ruling` })).toHaveTextContent('Spin thread');
+    await userEvent.click(verdict);
+    const form = await screen.findByRole('form', { name: new RegExp(`${name}'s verdict`, 'u') });
+    await userEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(verdict).toHaveFocus());
+    /* An opener that is gone when the form closes: focus goes to the log's table, never the page. */
+    await userEvent.click(verdict);
+    const again = await screen.findByRole('form', { name: new RegExp(`${name}'s verdict`, 'u') });
+    verdict.remove();
+    await userEvent.click(within(again).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(within(document.body).getByRole('table', { name: 'Moderation log' })).toHaveFocus());
   });
 });
 

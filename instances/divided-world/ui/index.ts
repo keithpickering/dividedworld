@@ -24,6 +24,8 @@ import midnight from './themes/midnight.css?url';
 import midnightPreview from './themes/midnight.css?preview';
 import hotRod from './themes/hot-rod.css?url';
 import hotRodPreview from './themes/hot-rod.css?preview';
+import hotDebateFire from './themes/hot-debate/fire.gif?url';
+import hotDebateFireStill from './themes/hot-debate/fire-still.png?url';
 import fanSite from './themes/fan-site.css?url';
 import fanSitePreview from './themes/fan-site.css?preview';
 import coinUrl from './icon/coin.svg?url';
@@ -41,6 +43,22 @@ import strategyGuide from '../guide/strategy-guide.md?raw';
 import { hints } from '../guide/hints.ts';
 import { conduct } from './conduct.ts';
 import { defaults } from '../settings.ts';
+import { credits } from './credits.ts';
+import { HOT_DEBATE_CREDIT } from './hot-debate-credit.ts';
+
+/* Restates instances/divided-world/LICENSE.md in the glass's plain words, in the guide's Markdown (engine/ui/guide/markdown.ts). */
+const licenseTerms = `Everything Divided World made for this site (its code, its words, its pictures, its prompts and its personas) is offered under either of these, whichever you pick:
+
+- the [GNU Affero General Public License](https://www.gnu.org/licenses/agpl-3.0.html), version 3 or any later version, or
+- [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/).
+
+The credit Creative Commons asks for is "Divided World (https://dw.gripe)". That is the preferred line.
+
+Files made by others are under their own terms, listed below with their makers.
+
+The Snuckles image's license covers that image only and grants no rights in the Snuckles character, created by Keith Pickering, Elliot Wallis and Jacob Stacy. Nintendo's characters and marks that appear in the fan art are Nintendo's and are not licensed here.
+
+The sounds were made with ElevenLabs and are used here under ElevenLabs' terms; they are not offered for reuse.`;
 
 /** The font files, as URLs the bundler gives them, by their path under this folder. */
 const FONT_URLS = import.meta.glob<string>('./fonts/*.woff2', { query: '?url', import: 'default', eager: true });
@@ -118,6 +136,10 @@ const REASONS: Readonly<Record<string, string | ((n: Readonly<Record<string, num
     if (amount !== undefined && amount < 0) return `${name}: up to ${shareWords(flat)} taken back for each vote it named that later moved away`;
     return `${name}: up to ${shareWords(flat)} more for each vote it named, from players who first reacted while it was up`;
   },
+  /* The crowd floor (settlement's `crowd.floor`, no class): a vote the character's class neither pays nor charges. A line below zero takes back the floor paid on a share the vote left (paid_votes.floored). */
+  'crowd.floor': (_n, amount) => (amount !== undefined && amount < 0
+    ? 'The crowd noticed: taken back, for a vote that moved off a quadrant where it was paid'
+    : 'The crowd noticed: a reaction the character\'s class neither pays nor charges'),
   /* The reveal perk (settlement's `reveal.perk`, params `{ share }`): the share is the settings' own, said as a fraction. */
   'reveal.perk': (n) => {
     const share = n['share'];
@@ -182,7 +204,14 @@ export const instanceUi: InstanceUi = Object.freeze({
     { key: 'house', name: 'House', href: theme, modes: 'both' as const, preview: themePreview },
     { key: 'blue-steel', name: 'Blue Steel', href: blueSteel, modes: 'light' as const, preview: blueSteelPreview },
     { key: 'midnight', name: 'Midnight', href: midnight, modes: 'dark' as const, preview: midnightPreview },
-    { key: 'hot-rod', name: 'Hot Rod', href: hotRod, modes: 'dark' as const, preview: hotRodPreview },
+    // Hot Debate shipped as Hot Rod and keeps that key, which accounts store. Its banner fire is Nevit Dilmen's (themes/hot-debate/CREDITS.md).
+    { key: 'hot-rod', name: 'Hot Debate', href: hotRod, modes: 'dark' as const, preview: hotRodPreview, banner: Object.freeze({
+      moving: hotDebateFire,
+      still: hotDebateFireStill,
+      height: 56,
+      clear: 40,
+      credit: HOT_DEBATE_CREDIT,
+    }) },
     // Fan Site's name is open (the board look design, Open); it ships as "Fan Site" until the owner names it.
     { key: 'fan-site', name: 'Fan Site', href: fanSite, modes: 'dark' as const, preview: fanSitePreview },
   ]),
@@ -216,6 +245,11 @@ export const instanceUi: InstanceUi = Object.freeze({
     staffWord: 'The staff',
     gameWord: 'the game',
     staffBoardTag: 'Staff post here; you react and spin',
+    // A staff pin on the board, and the admin's unpin on the Machine screen (the arc announcements design, section 4): plain words.
+    stickyPrefix: 'Sticky:',
+    adminStaffPins: 'Pinned staff threads',
+    adminUnpin: 'Unpin',
+    adminUnpinRefused: 'That thread has no live pin.',
     // The footer's 80 by 15 badges: pairs of short words, decoration in the footer's pixel face (Silkscreen, fonts/).
     badges: Object.freeze([Object.freeze(['Game', 'On'] as const), Object.freeze(['Masks', 'On'] as const), Object.freeze(['Kilter', 'Off'] as const)]),
     // A card's kind tag: a Move is cast (or set face down), a Reversal is only set face down, a Gimmick is used face up on your own post, character or thread.
@@ -238,6 +272,8 @@ export const instanceUi: InstanceUi = Object.freeze({
   staffAvatars: Object.freeze({ fangame: Object.freeze({ square: fangameSquare, portrait: fangamePortrait }) }),
   glass,
   cards: cardsUi,
+  /* The row's layers, outermost first (the fold is outside all of them): each task that adds a card that covers or fills the row adds its key here. */
+  rowOrder: Object.freeze(['its-curtains', 'hot-box']),
   packs: packsUi,
   /* The laugh track: the audience's sounds, each with its caption (sounds.ts). */
   sounds,
@@ -252,4 +288,6 @@ export const instanceUi: InstanceUi = Object.freeze({
   guide: Object.freeze({ markdown: strategyGuide, hints }),
   /* The code of conduct (conduct.ts), version 1: the words are the instance's, the page at /conduct the glass's. */
   conduct,
+  /* Where the source can be had (AGPL section 13), the site's terms (restating LICENSE.md) and its credits, which /license lists. */
+  licensing: Object.freeze({ source: 'https://github.com/keithpickering/dividedworld', terms: licenseTerms, credits }),
 });

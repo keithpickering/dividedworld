@@ -279,7 +279,7 @@ export function useResolvedView(store: Plays, post: Id, kind: string, nameOf?: (
     const clockOf = (p: CardPlay) => (then?.has(p.id) ? BEFORE_EVERY_END : now);
     if (isBack(kind) && ofKind.length > 0) {
       const say = (p: CardPlay) => backWords(p, nameOf?.(p.caster) ?? 'someone', cardName, clockOf(p));
-      const yours = (p: CardPlay) => (here.faces[p.id] ? `Yours: ${cardName(here.faces[p.id]!)}, which nobody else can see.` : '');
+      const yours = (p: CardPlay) => (here.faces[p.id] ? `Yours: ${cardName(here.faces[p.id]!)}, which no other player can see.` : '');
       const first = say(ofKind[0]!);
       return { progress: null, state: first.state, ends: first.ends, yours: false, controls: [], notes: Object.fromEntries(ofKind.map((p) => [p.id, [say(p).note, yours(p)].filter((w) => w !== '').join(' ')])) };
     }
@@ -757,8 +757,8 @@ const NAMES_SHOWN = 3;
  * Every kind the Lens holds, in the tabs' order, for a tab row too long to show them all (the All button). Each entry is a button with the kind's name, its count of plays and, where any play of it is
  * up now (`inForce`), a sign that is no more than a sign: its words for a screen reader are "N up now". The visit's tab, where there is one, is first and has no count. The grid is a way to the tabs; the tabs stay.
  */
-function KindsGrid({ kinds, labelOf, billed, counts, now, keeping, onChoose }: {
-  readonly kinds: readonly string[]; readonly labelOf: (kind: string) => string; readonly billed: readonly CardPlay[]; readonly counts: ReadonlyMap<string, { readonly all: number }>; readonly now: number; readonly keeping: ReadonlySet<string>; readonly onChoose: (kind: string) => void;
+function KindsGrid({ kinds, labelOf, artOf, billed, counts, now, keeping, onChoose }: {
+  readonly kinds: readonly string[]; readonly labelOf: (kind: string) => string; readonly artOf: (kind: string) => CardUi['art'] | undefined; readonly billed: readonly CardPlay[]; readonly counts: ReadonlyMap<string, { readonly all: number }>; readonly now: number; readonly keeping: ReadonlySet<string>; readonly onChoose: (kind: string) => void;
 }) {
   return (
     <ul className="kb-lens-kinds" aria-label="Every kind of card">
@@ -770,6 +770,7 @@ function KindsGrid({ kinds, labelOf, billed, counts, now, keeping, onChoose }: {
         return (
           <li key={kind}>
             <button type="button" className="kb-lens-kind" data-kb-card={kind} onClick={() => onChoose(kind)}>
+              <TabIcon art={artOf(kind)} />
               <span className="kb-lens-kind-name">{labelOf(kind)}</span>
               {kind !== VISIT_KIND && <><span className="kb-lens-kind-count" aria-hidden="true">{total}</span><span className="kb-visually-hidden">{playsPhrase(total)}</span></>}
               {up > 0 && <><span className="kb-lens-kind-up" aria-hidden="true" /><span className="kb-visually-hidden">{up} up now</span></>}
@@ -942,11 +943,13 @@ export interface LensProps {
   readonly modPronouns?: PronounSet | undefined;
   /** A form the panel is open on (Forms.tsx): a post's report or an appeal. It is the panel's one tab while it is open, and the cards' and the visit's are not offered with it. */
   readonly form?: LensForm | undefined;
+  /** Spin a thread from a form's answer (the Mod's verdict or ruling): the Lens has closed. Absent, the form offers none. */
+  readonly onSpinAct?: ((act: Id, name: string, opener: HTMLElement) => void) | undefined;
   /** The post's Report to admins: a plain link at the very foot of the panel, under every tab, for a post whose current version is not hidden (a hidden one offers none). Absent for a character, a thread or a board. */
   readonly reportTo?: ReportTo | undefined;
 }
 
-/** A card's icon on its tab (spent-marks design, section 5): the mark in its own colors, a swatch where the art has no mark, nothing where there is no art. Decoration: the tab's name is its label. */
+/** A card's icon on its tab and on its entry in the kinds grid (spent-marks design, section 5): the mark in its own colors, a swatch where the art has no mark, nothing where there is no art. Decoration: the tab's name is its label. */
 function TabIcon({ art }: { readonly art: CardUi['art'] | undefined }) {
   if (art === undefined) return null;
   if (art.mark) return <img className="kb-lens-tab-icon" src={art.mark} alt="" draggable={false} />;
@@ -968,7 +971,7 @@ const PreparedTab = forwardRef<HTMLButtonElement, {
   );
 });
 
-export function Lens({ open, store, post, plays, tallies, mine, compare, to, nameOf, author = null, faceOf, strip, onSpin, where = 'post', postAt, moments = true, then, visit, modPronouns = ENGINE_DEFAULT_PRONOUNS, form, reportTo }: LensProps) {
+export function Lens({ open, store, post, plays, tallies, mine, compare, to, nameOf, author = null, faceOf, strip, onSpin, where = 'post', postAt, moments = true, then, visit, modPronouns = ENGINE_DEFAULT_PRONOUNS, form, onSpinAct, reportTo }: LensProps) {
   const { api, instance, ui } = useKayfa();
   const here = usePlays(plays, post);
   const narrow = useSheet();
@@ -981,6 +984,8 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   const cardKinds = kindsOf(billed);
   /* A form is the panel's one tab while it is open; a visit's tab is ahead of the cards'. */
   const onForm = form !== undefined && open.card === form.kind;
+  /* A form's answer spins a thread from the post's host: the Lens closes first, as it does for a card's or a visit's Spin thread. */
+  const spinAnswer = onSpinAct ? { onSpin: (act: Id, label: string) => { store.close(); onSpinAct(act, label, open.opener); } } : {};
   const kinds = useMemo(() => (onForm ? [form.kind] : visit ? [VISIT_KIND, ...cardKinds] : cardKinds), [onForm, form?.kind, visit, cardKinds.join('\u0000')]); // eslint-disable-line react-hooks/exhaustive-deps
   const card = kinds.includes(open.card) ? open.card : null;
   const onVisit = !onForm && card === VISIT_KIND && visit !== undefined;
@@ -1201,7 +1206,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
               <PreparedTab
                 key={kind} ref={(el) => { if (el) tabs.current.set(kind, el); else tabs.current.delete(kind); }}
                 id={tabId(kind)} kind={kind} selected={selected} controls={selected ? panelId : undefined} read={readOf(kind)} onChoose={() => { void choose(kind); }}
-              ><TabIcon art={tabArtOf(kind)} />{label}</PreparedTab>
+              ><TabIcon art={tabArtOf(kind)} /><span className="kb-lens-tab-name">{label}</span></PreparedTab>
             );
           })}
         </div>
@@ -1218,10 +1223,10 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
         {/* The fade at the body's top: it sticks to the scroll edge under the bar, and shows once the body is scrolled off its top. */}
         <div className="kb-lens-fade-top" aria-hidden="true" />
         {/* The grid is the whole body while it shows: the Report foot link goes with the tab's sections, and is back with them. */}
-        {gridOn ? <KindsGrid kinds={kinds} labelOf={labelOf} billed={billed} counts={here.counts} now={now} keeping={keeping} onChoose={pick} /> : <>
+        {gridOn ? <KindsGrid kinds={kinds} labelOf={labelOf} artOf={tabArtOf} billed={billed} counts={here.counts} now={now} keeping={keeping} onChoose={pick} /> : <>
         {(waiting ?? visitP).data === null && (waiting ?? visitP).failed && <p role="alert" className="kb-lens-line">{PREPARED_FAILED}</p>}
-        {onForm && form.kind === REPORT_KIND && reportP.data && <ReportForm post={form.post} seq={form.seq} ready={reportP.data} />}
-        {onForm && form.kind === APPEAL_KIND && appealP.data && <AppealForm infraction={form.infraction} visit={form.visit} nameOf={nameOf} modPronouns={modPronouns} facts={appealP.data} />}
+        {onForm && form.kind === REPORT_KIND && reportP.data && <ReportForm post={form.post} seq={form.seq} ready={reportP.data} {...spinAnswer} />}
+        {onForm && form.kind === APPEAL_KIND && appealP.data && <AppealForm infraction={form.infraction} visit={form.visit} nameOf={nameOf} modPronouns={modPronouns} facts={appealP.data} {...spinAnswer} />}
         {onVisit && visitP.data && (
           <VisitPanel first={visitP.data}
             visit={visit.visit} thread={visit.thread} author={visit.author} nameOf={nameOf} modPronouns={modPronouns} tallies={tallies} mine={mine} onEnded={visit.onEnded} fall={fall === null ? null : { id: fall.id, caster: fall.caster! }} onFallSpent={(id) => { plays.setSpent([id]); }}

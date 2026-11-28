@@ -23,6 +23,8 @@ export const defaults: Settings = deepFreeze<Settings>({
   postEffects: 8,
   /** Minus World's ratio: giving a reaction paid a fifth of getting one, and a vote is 10. */
   crowdPayEach: 2,
+  /** A fifth of a vote, as crowd pay pays for giving: a reaction a class neither pays nor charges still helps the character it lands on. */
+  crowdFloor: 2,
   /** At most 0.20 orb a day, about a common card a week from reacting alone. */
   crowdPayMost: 10,
   charactersPerPlayer: 6,
@@ -97,7 +99,7 @@ export const defaults: Settings = deepFreeze<Settings>({
   structuralHoldHours: 24,
   /** A starting point: twenty in-character lines a day from the light model; past it, stock lines stand in. */
   microEventDailyCalls: 20,
-  /** A starting point: the Boss's digest holds the ten hottest threads. */
+  /** A starting point: the Boss's digest holds the ten hottest threads a day of its window. */
   digestThreads: 10,
   /** A starting point: the digest lines thirty boards, and the busiest half and the quietest half when there are more, so a Boss can see a forum with five posts in it. */
   digestBoards: 30,
@@ -111,8 +113,18 @@ export const defaults: Settings = deepFreeze<Settings>({
   bundleMostParts: 4,
   /** A bundle an arc's beat authors holds at most eight: it costs nothing from the bank, so a writer's bundle is bounded here and not by the bank. */
   bundleAuthoredMostParts: 8,
-  /** A starting point: the digest quotes the eight top posts. */
+  /** A starting point: the digest quotes the eight top posts a day of its window, and lists eight of each list that is no window's flow (standings, moves, quotes, the Boss's reactions), unscaled. */
   digestExcerpts: 8,
+  /** How many conversations with waiting replies the digest shows a pool persona (the chattier staff design): six a day of its window. */
+  digestConversations: 6,
+  /** A starting point: the digest shows five polls a day of its window, the most voted first. */
+  digestPolls: 5,
+  /** A starting point: the digest shows five spun threads a day of its window. */
+  digestSpins: 5,
+  /** A starting point: the digest shows five plays a day of its window. */
+  digestPlays: 5,
+  /** A starting point: the digest's standouts count the week before the meeting, whatever its window. */
+  digestStandoutDays: 7,
   /** A starting point: each quoted post is cut to 280 characters. */
   digestExcerptChars: 280,
   /** A starting point: a Boss remembers its forty strongest opinions of characters; the rest fade, which keeps its memory (read at every meeting) small. */
@@ -127,7 +139,7 @@ export const defaults: Settings = deepFreeze<Settings>({
    * The staff roster's posting pool (the staff roster design, sections 4 to 6). Starting points: twenty posts a week, a fifth of a day's held
    * back for personas with little history, one new thread a week, common cards only, a priority that reads the last four weeks of a
    * persona's posts, a Boss that reads its twelve newest notes at a meeting, a pool persona that reads the eight newest posts of the thread it writes in, the engine's strengths (the first five triggers outrank the
-   * last three), and the pick and its posts at 17:37 UTC, past the morning's meeting and settlement.
+   * last three), and a round every fifteen minutes (the chattier staff design; the daily pick and its posts came at 17:37 UTC before it).
    */
   pool: {
     weekly: 20,
@@ -138,7 +150,17 @@ export const defaults: Settings = deepFreeze<Settings>({
     notesRead: 12,
     chatterThreadPosts: 8,
     strengths: { ...DEFAULT_STRENGTHS },
-    chatterCron: '37 17 * * *',
+    // The chattier staff design: a persona visits three times a day for twenty to sixty minutes, awake from 13:00 to 05:00 UTC; a reply waits
+    // two days for a turn; a persona takes two turns in a thread and four in a visit, and the pool spends characters, not turns (below); a round runs every fifteen minutes.
+    sessions: { perDay: 3, minutes: { least: 20, most: 60 }, waking: { from: 13, to: 5 } },
+    turns: { waitHours: 48, perThread: 2, perSession: 4 },
+    // Whole posts design, section 5. DRAFTS for the owner to tune: the characters the pool may spend a day, and the most a persona reads of a thread.
+    charsPerDay: 800_000,
+    readMost: 40_000,
+    // A database whose `pool` row an admin has tuned keeps its own cron: the release's seed fills only missing keys
+    // (`seed_setting`, 0355), so the fifteen-minute rounds reach a tuned instance only when an admin sets this there.
+    // A once-a-day cron still loses no pick: one kept past its day is written in the next round.
+    chatterCron: '*/15 * * * *',
   },
   /**
    * The Mod Bots (the Mod Bots design): a Mod holds at most three moves the Boss hands it and sets a rule for at most a week; a visit lasts two to twelve
@@ -146,7 +168,7 @@ export const defaults: Settings = deepFreeze<Settings>({
    * lines a day; a tail lasts a day; no more than three public punishments of one character in a week; the filing run looks every five minutes and files
    * a visit left ten minutes past due as it stands.
    */
-  modBots: { allowanceMost: 3, ruleDaysMost: 7, visitHours: { least: 2, most: 12 }, patrolsPerDay: 6, patrolSample: 5, patrolPool: 20, reportPrice: 25, reportsPerDay: 3, judgmentsPerDay: 60, filingLinesPerDay: 60, appealPrice: 50, tailHours: 24, cap: { punishments: 3, days: 7 }, filingCron: '*/5 * * * *', filingGraceMinutes: 10 },
+  modBots: { allowanceMost: 3, ruleDaysMost: 7, visitHours: { least: 2, most: 12 }, patrolsPerDay: 6, patrolSample: 5, patrolPool: 20, reportPrice: 25, reportsPerDay: 3, judgmentsPerDay: 60, filingLinesPerDay: 60, appealPrice: 50, tailHours: 24, cap: { punishments: 3, days: 7 }, filingCron: '*/5 * * * *', filingGraceMinutes: 10, quizQuestionsPerDay: 60, quizWriteMinutes: 15, concessionsPerDay: 60, concessionWriteMinutes: 15 },
   /**
    * The warn bar (the Mod Bots design, section 5): ten points; a minor breach adds 2, a moderate one 4, a severe one 7; each drops off 14 days after it
    * lands; a full bar brings a ban of 1 day, then 3, then 7, and every later ban in the season is 7 days.
@@ -158,14 +180,22 @@ export const defaults: Settings = deepFreeze<Settings>({
    */
   apology: { apologyEveryHours: 24, apologyJudgeBatch: 10, apologyRulingMaxWords: 80 },
   /**
+   * The owed lines (the persona-lines design, section 1.4): a line owed for an act that has happened waits 15 minutes for the staff run to voice it, then the tick pays it from the
+   * speaker's stock; at most 60 are voiced a day, and a run takes 20.
+   */
+  owedLines: { graceMinutes: 15, perDay: 60, perRun: 20 },
+  /**
    * The code of conduct's numbers (the conduct design, sections 5 and 7): an account holds at most three reports to admins open at once. The admin
    * address, where replies to a moderation email go so an appeal reaches a person, is the owner's to set when the instance deploys: null until then.
    */
   conduct: { openReportsMost: 3, adminAddress: null },
+  staffRequests: { daysMost: 3, meetingMost: 10 },
   /**
    * The cosmetics (the cosmetics design): a character wears up to twelve pieces, each reaching up to 0.4 of the portrait's width past an
    * edge; a postbit shows three trophies; a Random Event gets one chance per character in a 15-minute window and at most four in a rolling
-   * day, and is mostly a line, sometimes a found piece of gear, rarely a found card (about one event in thirty). Starting points the season review replaces.
+   * day, and is mostly a line, sometimes a found piece of gear, rarely a found card (about one event in thirty). An event's rarity is rolled
+   * after its outcome, by eventRarity, among the rarities that hold an event of that outcome; every event is common unless it says otherwise.
+   * Starting points the season review replaces.
    */
   cosmetics: {
     gear: { wornMost: 12, reach: 0.4 },
@@ -176,6 +206,7 @@ export const defaults: Settings = deepFreeze<Settings>({
       outcomes: { line: 70, gear: 20, card: 3 },
       gearRarity: { common: 80, uncommon: 17, rare: 3 },
       cardRarity: { common: 80, uncommon: 17, rare: 3 },
+      eventRarity: { common: 80, uncommon: 15, rare: 4, legendary: 1 },
     },
   },
   /** A board's name is at most 60 characters, whoever proposes it. */
@@ -203,6 +234,19 @@ export const defaults: Settings = deepFreeze<Settings>({
    * a thread is no stronger than a character). Good Vibes and Main Event keep their own shorter times. A board's lasts at most a day.
    */
   reachLasts: { character: { unit: 'day', count: 7 }, thread: { unit: 'day', count: 7 }, board: { unit: 'day', count: 1 } },
+  /** Every minute-jobs 10 minutes, the filing job 15 (its cron is every 5), the hourly count 30, the daily jobs 30 (the job-health design, section 2). */
+  jobGraceMinutes: {
+    'kayfabb-chatter': 30,
+    'kayfabb-conceal': 10,
+    'kayfabb-mail': 10,
+    'kayfabb-meet': 30,
+    'kayfabb-search-rebuild': 10,
+    'kayfabb-settle': 30,
+    'kayfabb-staff': 15,
+    'kayfabb-system-tick': 10,
+    'kayfabb-view-counts': 30,
+    'kayfabb-write': 10,
+  },
   /**
    * Hints (the alerts design's section 5): a pattern needs a crowd (eight reactions in the window, so one stray reaction is never a trend),
    * a clear lead (six in ten in one quadrant), and a real split (three in ten on each side to be divisive), counted over six hours.
@@ -222,8 +266,10 @@ export const defaults: Settings = deepFreeze<Settings>({
    * Laugh Track's audience: `line` is where a reader's line sits in the viewport (percent from the top),
    * `reachRem` how far a cue reaches from the line, `murmurMost` how much of a hit a murmur is (percent), `fadeMs` how long a sound fades
    * and `markMost` how much of its underline a cued place shows at its nearest (percent).
+   * Heads Will Roll's orbit: `overMass` is what an Overreaction head's count is multiplied by for its mass, `suns` how many of the heaviest heads are suns, `mostTurns`
+   * the most turns a second a head rolls, and the reel-in takes `reelBase` seconds plus `reelPerSpeed` for each of the head's own widths it moves a second.
    */
-  cardSettings: { 'whoops.clean': 95, 'autocorrect.pace': 90, 'autocorrect.pickMs': 1000, 'autocorrect.give': 34, 'autocorrect.peekStayMs': 300, 'autocorrect.peekSettle': 300, 'laughTrack.line': 40, 'laughTrack.reachRem': 12, 'laughTrack.murmurMost': 35, 'laughTrack.fadeMs': 250, 'laughTrack.markMost': 100, 'youWereSaying.eraseCps': 6, 'youWereSaying.retypeMs': 2000, 'youWereSaying.typeCps': 40, 'graffiti.limit': 40 },
+  cardSettings: { 'whoops.clean': 95, 'autocorrect.pace': 90, 'autocorrect.pickMs': 1000, 'autocorrect.give': 34, 'autocorrect.peekStayMs': 300, 'autocorrect.peekSettle': 300, 'laughTrack.line': 40, 'laughTrack.reachRem': 12, 'laughTrack.murmurMost': 35, 'laughTrack.fadeMs': 250, 'laughTrack.markMost': 100, 'youWereSaying.eraseCps': 6, 'youWereSaying.retypeMs': 2000, 'youWereSaying.typeCps': 40, 'graffiti.limit': 40, 'consoleSlog.rhythmMs': 450, 'consoleSlog.perStep': 5, 'consoleSlog.mostPerPress': 8, 'consoleSlog.drain': 12, 'consoleSlog.bands': 16, 'headsWillRoll.overMass': 2, 'headsWillRoll.suns': 2, 'headsWillRoll.mostTurns': 0.5, 'headsWillRoll.reelBase': 0.8, 'headsWillRoll.reelPerSpeed': 0.12 },
   /** The classes' and cards' own numbers from the same table, each named for what reads it. */
   economy: {
     /** "Early" is among this many first players to react to a post. */
@@ -257,12 +303,18 @@ export const defaults: Settings = deepFreeze<Settings>({
     'whoops.perLength': 25,
     'whoops.lengthStep': 500,
     'whoops.mostAdded': 200,
+    /** Console Slog is priced by length as Whoops! is: 0.25 per 500 characters of the target, at most 2.00 on top of its price at the machine. */
+    'consoleSlog.perLength': 25,
+    'consoleSlog.lengthStep': 500,
+    'consoleSlog.mostAdded': 200,
     /** Autocorrect, as in Minus World: playing it costs 0.25 per 50 characters it covers, at most 2.00 on top of its price at the machine. */
     'autocorrect.perVolume': 25,
     'autocorrect.volumeStep': 50,
     'autocorrect.mostAdded': 200,
     /** Autocorrect's author cannot save a peel until 24 hours after the play lands; 0 holds none. */
     'autocorrect.holdHours': 24,
+    /** Hot Box's author cannot air it out until 24 hours after the play lands; 0 holds none. */
+    'hotBox.holdHours': 24,
     /** Laugh Track: playing it costs 0.05 for each cued place past the first five, at most 1.00 on top of its price at the machine. */
     'laughTrack.perPlace': 5,
     'laughTrack.freePlaces': 5,
@@ -272,6 +324,9 @@ export const defaults: Settings = deepFreeze<Settings>({
     'youWereSaying.stepTokens': 50,
     'youWereSaying.stepPrice': 25,
     'youWereSaying.mostTokens': 300,
+    /** It's Curtains: the second curtain on a post costs 1.00 on top of its price at the machine, the third 2.00. */
+    'itsCurtains.secondAdd': 100,
+    'itsCurtains.thirdAdd': 200,
     /** Jimmy Wails's drive: the four amounts a gift may be, in hundredths (0.10, 0.25, 0.50 and 1.00). */
     'jimmyWails.gift1': 10,
     'jimmyWails.gift2': 25,

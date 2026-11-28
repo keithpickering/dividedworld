@@ -18,9 +18,11 @@ import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
 import type { Act } from '../../../../engine/ui/data/api.ts';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { bodies, cornersOf, DEPTH, HALF } from './body.ts';
-import { depthOf, drawn, FLOOR_DEPTH, GIVE, INSET, K, ROOM_HEIGHT, Z_FRONT } from './chair.ts';
+import { canPiecesOf, depthOf, drawn, FLOOR_DEPTH, GIVE, INSET, K, ladderPiecesOf, piecesFor, project, roomHeightOf, Z_FRONT } from './chair.ts';
+import { objectOf } from './objects.ts';
 import { DENT_SCALE, FULL_DENT } from './dent.ts';
 import { LATE_MS, SteelChairEffect, VOICES } from './Effect.tsx';
+import { LID_SECONDS } from './lid.ts';
 
 const hub = vi.hoisted(() => ({
   trusted: true,
@@ -28,6 +30,7 @@ const hub = vi.hoisted(() => ({
   set: undefined as unknown as (on: boolean) => void,
   sound: { play: undefined as unknown as ReturnType<typeof import('vitest').vi.fn>, loop: undefined as unknown, caption: undefined as unknown },
   setPlays: (() => {}) as (plays: CardPlay[]) => void,
+  setCovered: (() => {}) as (covered: boolean) => void,
   /* What the mocked body.ts saw: the steps run, and the world the last run built. */
   steps: 0,
   world: null as import('./body.ts').World | null,
@@ -35,7 +38,24 @@ const hub = vi.hoisted(() => ({
   sleepAll: false,
   /** What the mocked `dentImages` calls (a spy made in `beforeEach`, so the effect's arguments can be read): fixed addresses from the play's id. */
   images: undefined as unknown as import('vitest').Mock<(play: string, ...rest: unknown[]) => { bend: string; shade: string; light: string }>,
+  /** The puffs the effect mounted (Puff.tsx is drawn by its own test): the props each was given, in order. */
+  puffs: [] as { key: string | null; spout: { x: number; y: number }; place: string }[],
+  /** The hits the world reported (body.ts `step`), in order: the point each body hit at. */
+  hits: [] as { id: number; at: { x: number; y: number } }[],
+  /** The calls to chair.ts's `piecesFor`, by object: how often a piece list was built. */
+  built: [] as string[],
 }));
+vi.mock('./chair.ts', async (original) => {
+  const actual = await original<typeof import('./chair.ts')>();
+  return { ...actual, piecesFor: (...a: Parameters<typeof actual.piecesFor>) => { hub.built.push(a[0]); return actual.piecesFor(...a); } };
+});
+vi.mock('./Puff.tsx', async () => {
+  const { createElement } = await import('react');
+  return {
+    Puff: (p: { spout: { x: number; y: number }; place: string }) => { hub.puffs.push({ key: null, spout: p.spout, place: p.place }); return createElement('i', { 'data-puff': '', 'data-x': p.spout.x, 'data-y': p.spout.y }); },
+    forgetScratch: () => {},
+  };
+});
 vi.mock('./body.ts', async (original) => {
   const actual = await original<typeof import('./body.ts')>();
   return {
@@ -43,6 +63,7 @@ vi.mock('./body.ts', async (original) => {
     step: (...a: Parameters<typeof actual.step>) => {
       hub.steps++;
       const events = actual.step(...a);
+      for (const e of events) if (e.kind === 'hit') hub.hits.push({ id: e.id, at: { ...e.at } });
       if (hub.sleepAll) for (const b of a[0].list) b.asleep = true;
       return events;
     },
@@ -62,7 +83,13 @@ vi.mock('./dent.ts', async (original) => {
 
 const post = { id: 'p1', character: 'c1', kind: 'post', thread: 't1', targetActId: null, seq: 1, createdAt: '2026-10-29T12:00:00Z', payload: { body: 'hi' }, currentPayload: { body: 'hi' }, editedAt: null } as unknown as Act;
 const FAR = '2099-01-01T00:00:00Z';
-const play = (n: number, ends: string | undefined = FAR): CardPlay => ({ id: `sc${n}`, card: 'steel-chair', layer: n, caster: 'c2', message: '', config: {}, playedAt: '2026-10-29T12:00:00Z', post: 'p1', ...(ends !== undefined ? { ends } : {}) });
+/** The room the chair's own post keeps (chair.ts `roomHeightOf`): the CSS's fallback and, with chairs alone, what the effect sets. */
+const ROOM_HEIGHT = roomHeightOf([]);
+/** The px the oblique view draws a body at its hit (z = 0) above its world y: where its dent is drawn from the hit. */
+const HIT_LIFT_PX = -project({ x: 0, y: 0, z: 0 }).y;
+/** A play's id that rolls a chair (objects.ts: nine in ten do), so that a test's chairs are drawn as chairs whatever the id table says: `sc9` rolls a ladder. */
+const chairId = (n: number): string => { let id = `sc${n}`; while (objectOf(id) !== 'chair') id += 'c'; return id; };
+const play = (n: number, ends: string | undefined = FAR): CardPlay => ({ id: chairId(n), card: 'steel-chair', layer: n, caster: 'c2', message: '', config: {}, playedAt: '2026-10-29T12:00:00Z', post: 'p1', ...(ends !== undefined ? { ends } : {}) });
 
 /* The page, as the test drives it. */
 let queue = new Map<number, FrameRequestCallback>();
@@ -108,6 +135,8 @@ let size = { h: 200 };
 let areaWidth = 300;
 /** Whether the words wrapper's client rect is moved 4 px by the hit's shake (a transform moves `getBoundingClientRect` and not `offsetLeft`). */
 let shaking = false;
+/** How much a scaled ancestor shrinks the words box's client rect (its layout size, `offsetWidth`, is not scaled). */
+let wordsScale = 1;
 /** Whether the content area is `size.h` tall plus the room while the effect's host is in it (what the CSS does), or `size.h` always. */
 let roomAdds = false;
 /** The ORIGIN box's content area (`.kb-origin-area`), which the stub gives a size of its own, not the post's. */
@@ -119,19 +148,24 @@ const arm = () => { aim(true); act(() => { vi.advanceTimersByTime(300); }); };
 /** The post's middle comes into view; a run begins and the world goes on to rest. */
 const run = () => { see(true); arm(); settled(); };
 
-interface Options { plays?: CardPlay[]; moment?: EffectProps['moment']; still?: boolean; place?: 'thread' | 'origin'; reader?: EffectProps['reader']; wrapped?: boolean | 'area' }
+interface Options { plays?: CardPlay[]; moment?: EffectProps['moment']; still?: boolean; covered?: boolean; place?: 'thread' | 'origin'; reader?: EffectProps['reader']; wrapped?: boolean | 'area' | 'beside' }
 const made = { show: vi.fn<(view: CardView | null) => void>(), met: vi.fn(), save: vi.fn(), release: vi.fn() };
 function Host({ o }: { o: Options }) {
   const [plays, setPlays] = useState(o.plays ?? [play(1)]);
   hub.setPlays = setPlays;
+  const [covered, setCovered] = useState(o.covered ?? false);
+  hub.setCovered = setCovered;
   const props: EffectProps = {
+    covered,
     post, plays, states: {}, released: new Set(), written: new Map(), reader: o.reader ?? { author: false, caster: false }, place: o.place ?? 'thread', reach: 'post', still: o.still ?? false, moment: o.moment ?? null,
     show: made.show, met: made.met, ink: NO_INK, holdScreen: () => {}, marks: null, save: made.save, release: made.release, nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
-    children: <p data-kb-words>The words of the post.</p>,
+    children: <div data-kb-words-box><p data-kb-words>The words of the post.</p></div>,
   };
   const inner = <SteelChairEffect {...props} />;
   if (o.wrapped === false) return inner;
   /* 'area': the ORIGIN box's place, a marked area inside the opening post's marked `.kb-act-main`. */
+  /* 'beside': a post's body that holds the effect and, beside it, an ORIGIN box's own content area. */
+  if (o.wrapped === 'beside') return <div className="kb-act-main" data-kb-content-area>{inner}<div className="kb-origin-area" data-kb-content-area /></div>;
   if (o.wrapped === 'area') return <div className="kb-act-main" data-kb-content-area><div className="kb-origin-area" data-kb-content-area>{inner}</div></div>;
   return <div className="kb-act-main" data-kb-content-area>{inner}</div>;
 }
@@ -159,7 +193,9 @@ const rect = (left: number, top: number, width: number, height: number) => ({ x:
 const areaHeight = (el: Element) => size.h + (roomAdds && el.querySelector('.dw-chair') ? ROOM_HEIGHT : 0);
 
 const host = () => document.querySelector<HTMLElement>('.dw-chair');
-const wordsEl = () => document.querySelector<HTMLElement>('.dw-chair-words')!;
+const wordsEl = () => document.querySelector<HTMLElement>('[data-kb-words-box]')!;
+/** The content area the effect found (the post's body), where the shake and the bend are set. */
+const areaEl = () => document.querySelector<HTMLElement>('.kb-act-main')!;
 const groups = () => [...document.querySelectorAll<HTMLElement>('.dw-chair-group')];
 const dents = () => [...document.querySelectorAll<HTMLElement>('.dw-chair-dent')];
 const dentAt = () => dents().map((d) => [d.style.left, d.style.top]);
@@ -217,8 +253,9 @@ let pinned: number | null = null;
 const pin = (seed: number | null) => { pinned = seed; };
 
 beforeEach(() => {
+  hub.puffs = [];
   vi.useFakeTimers();
-  queue = new Map(); nextFrame = 1; requested = 0; clock = 0; watching.length = 0; sized.length = 0; size = { h: 200 }; areaWidth = 300; shaking = false; roomAdds = false; textRects = null; seeds = 0; pinned = null; hub.steps = 0; hub.world = null; hub.sleepAll = false;
+  queue = new Map(); nextFrame = 1; requested = 0; clock = 0; watching.length = 0; sized.length = 0; size = { h: 200 }; areaWidth = 300; shaking = false; wordsScale = 1; roomAdds = false; textRects = null; seeds = 0; pinned = null; hub.steps = 0; hub.world = null; hub.sleepAll = false;
   const realRandom = crypto.getRandomValues.bind(crypto);
   vi.spyOn(crypto, 'getRandomValues').mockImplementation(((a: ArrayBufferView) => {
     if (a instanceof Uint32Array && a.length === 1) { a[0] = pinned ?? seedAt(++seeds); return a; }
@@ -233,18 +270,16 @@ beforeEach(() => {
   vi.stubGlobal('IntersectionObserver', FakeIntersection);
   vi.stubGlobal('ResizeObserver', FakeResize);
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    /* The hit's shake is a transform on the content area: it moves the area's rect and every rect inside it, by the same 4 px and 1 px. */
+    const [dx, dy] = shaking ? [4, -1] : [0, 0];
     if (this.classList.contains('kb-origin-area')) return rect(0, 0, originArea.w, originArea.h);
-    if (this.classList.contains('kb-act-main')) return rect(0, 0, areaWidth, areaHeight(this));
-    if (this.classList.contains('dw-chair')) return rect(10, 8, 280, size.h - 16);
-    if (this.classList.contains('dw-chair-words')) return shaking ? rect(14, 7, 280, size.h - 16 - ROOM_HEIGHT) : rect(10, 8, 280, size.h - 16 - ROOM_HEIGHT);
+    if (this.classList.contains('kb-act-main')) return rect(dx, dy, areaWidth, areaHeight(this));
+    if (this.classList.contains('dw-chair')) return rect(10 + dx, 8 + dy, 280, size.h - 16);
+    if (this.hasAttribute('data-kb-words-box')) return rect(10 + dx, 8 + dy, 280 * wordsScale, (size.h - 16 - ROOM_HEIGHT) * wordsScale);
     return rect(0, 0, 0, 0);
   });
-  /* The words wrapper's layout box inside its offset parent (the host), which a transform does not move: where the host's box is 10 and 8 in from the content area. */
-  const layoutBox = (el: HTMLElement) => (el.classList.contains('dw-chair-words') ? { left: 0, top: 0, width: 280, height: size.h - 16 - ROOM_HEIGHT } : { left: 0, top: 0, width: 0, height: 0 });
-  vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) { return layoutBox(this).left; });
-  vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) { return layoutBox(this).top; });
-  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return layoutBox(this).width; });
-  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return layoutBox(this).height; });
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.hasAttribute('data-kb-words-box') ? 280 : 0; });
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.hasAttribute('data-kb-words-box') ? size.h - 16 - ROOM_HEIGHT : 0; });
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-origin-area') ? originArea.w : this.classList.contains('kb-act-main') ? areaWidth : 0; });
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-origin-area') ? originArea.h : this.classList.contains('kb-act-main') ? areaHeight(this) : 0; });
   document.documentElement.setAttribute('data-kb-motion', 'full');
@@ -253,6 +288,7 @@ beforeEach(() => {
     bend: `data:image/png;base64,B${play}`, shade: `data:image/png;base64,S${play}`, light: `data:image/png;base64,L${play}`,
   }));
   hub.gameOn = false;
+  hub.hits = []; hub.built = [];
   hub.set = vi.fn();
   hub.sound = { play: vi.fn(async () => null), loop: vi.fn(), caption: vi.fn() };
   made.show.mockClear(); made.met.mockClear(); made.save.mockClear(); made.release.mockClear();
@@ -290,12 +326,12 @@ describe('which plays, and what is drawn', () => {
   test('1. the room is the marked body\'s last ROOM_HEIGHT px, by a rule that reads no :has() and sits in no @supports :has block', () => {
     expect(ruleOf('[data-dw-chair-room]::after'), 'the marked body has an ::after').toMatch(/content:\s*''/u);
     expect(ruleOf('[data-dw-chair-room]::after')).toMatch(/display:\s*block/u);
-    expect(ruleOf('[data-dw-chair-room]::after'), 'the ::after is ROOM_HEIGHT px tall').toMatch(new RegExp(`height:\\s*${ROOM_HEIGHT}px`, 'u'));
+    expect(ruleOf('[data-dw-chair-room]::after'), 'the ::after is the room tall, ROOM_HEIGHT px where nothing sets it').toMatch(new RegExp(`height:\\s*var\\(--dw-chair-room,\\s*${ROOM_HEIGHT}px\\)`, 'u'));
     expect(sheet, 'no rule reads :has(').not.toContain(':has(');
     expect(sheet, 'no @supports block guards :has').not.toContain('@supports selector');
     expect(ruleOf('.dw-chair[data-kb-bleed] .dw-chair-room'), 'the strip in the host is hidden where a body was found').toMatch(/display:\s*none/u);
     /* The strip itself is a plain rule: where there is no body it stays, ROOM_HEIGHT px, in the host. */
-    expect(ruleOf('.dw-chair-room')).toMatch(new RegExp(`height:\\s*${ROOM_HEIGHT}px`, 'u'));
+    expect(ruleOf('.dw-chair-room')).toMatch(new RegExp(`height:\\s*var\\(--dw-chair-room,\\s*${ROOM_HEIGHT}px\\)`, 'u'));
   });
 
   test('2. in a thread the body carries data-dw-chair-room and the host data-kb-bleed, and both come off when the play ends', () => {
@@ -362,7 +398,7 @@ describe('which plays, and what is drawn', () => {
   test('4. with no marked ancestor the host\'s box is the world and the room stays in the host, after the words: ROOM_HEIGHT px', () => {
     mount({ place: 'origin', wrapped: false });
     const room = document.querySelector('.dw-chair-room')!;
-    expect(ruleOf('.dw-chair-room')).toMatch(new RegExp(`height:\\s*${ROOM_HEIGHT}px`, 'u'));
+    expect(ruleOf('.dw-chair-room')).toMatch(new RegExp(`height:\\s*var\\(--dw-chair-room,\\s*${ROOM_HEIGHT}px\\)`, 'u'));
     expect(wordsEl().nextElementSibling).toBe(room);
     expect(host()).toContainElement(room as HTMLElement);
     run();
@@ -578,12 +614,13 @@ describe('the layers and the world fill the content area', () => {
     }
   });
 
-  test('a hit puts a dent at its point and shakes the post once, with no filter attribute left on the words that nothing needs', () => {
+  test('a hit puts a dent at its point and shakes the post content area once', () => {
     mount();
     see(true); arm();
-    expect(wordsEl()).not.toHaveAttribute('data-shake');
+    expect(areaEl()).not.toHaveAttribute('data-dw-chair-shake');
     settled();
-    expect(wordsEl()).toHaveAttribute('data-shake');
+    expect(areaEl(), "the shake is on the content area, not on the words").toHaveAttribute('data-dw-chair-shake');
+    expect(wordsEl()).not.toHaveAttribute('data-dw-chair-shake');
     expect(dents()).toHaveLength(1);
   });
 });
@@ -617,10 +654,10 @@ describe('what a re-arm and a reflow leave behind', () => {
 
   /* A transform (the hit's 4 px shake) moves getBoundingClientRect but not the layout box, so a size callback that fires mid-shake must not
      read the shake as a new place for the words, store it, and wake the world. */
-  test("a size callback mid-shake measures the words' layout, not their shaken box: nothing moves and no frame is asked for", () => {
+  test("a size callback mid-shake measures the words box's place in the post, not the shake: nothing moves and no frame is asked for", () => {
     mount();
     run();
-    expect(wordsEl()).toHaveAttribute('data-shake');
+    expect(areaEl()).toHaveAttribute('data-dw-chair-shake');
     const asked = requested;
     const filterBefore = document.querySelector('filter')!.getAttribute('x');
     shaking = true;
@@ -628,6 +665,53 @@ describe('what a re-arm and a reflow leave behind', () => {
     expect(requested, 'frames asked for after a callback that changed nothing').toBe(asked);
     expect(queue.size).toBe(0);
     expect(document.querySelector('filter')!.getAttribute('x')).toBe(filterBefore);
+  });
+
+  test("under a scaled ancestor the words' filter is sized by the words box's layout size, not its scaled client rect", () => {
+    wordsScale = 0.5;
+    mount();
+    run();
+    const f = document.querySelector('filter[id$="-words"]')!;
+    expect(Number(f.getAttribute('width')), 'the region is the layout width plus DENT_SCALE on each side').toBe(280 + 2 * DENT_SCALE);
+    expect(Number(f.getAttribute('height'))).toBe(size.h - 16 - ROOM_HEIGHT + 2 * DENT_SCALE);
+  });
+
+  test('when the content area the effect finds changes mid-dent, the bend and the shake move to the new area and leave the old', () => {
+    mount();
+    run();
+    const first = areaEl();
+    expect(first.style.getPropertyValue('--kb-bend')).not.toBe('');
+    expect(first).toHaveAttribute('data-dw-chair-shake');
+    const other = document.createElement('div');
+    other.className = 'kb-act-main';
+    other.setAttribute('data-kb-content-area', '');
+    document.body.appendChild(other);
+    const h = host()!;
+    first.removeChild(h);
+    other.appendChild(h);
+    try {
+      act(() => { for (const r of sized) r.cb(); });
+      expect(other.style.getPropertyValue('--kb-bend'), 'the new area is bent').not.toBe('');
+      expect(first.style.getPropertyValue('--kb-bend'), 'the old area is not').toBe('');
+      expect(first.style.getPropertyValue('--kb-bend-words')).toBe('');
+      expect(first).not.toHaveAttribute('data-dw-chair-shake');
+    } finally {
+      other.removeChild(h);
+      first.appendChild(h);
+      other.remove();
+    }
+  });
+
+  test('a re-arm mid-run (reduced motion on, or the moment changing) leaves no bend and no shake behind', async () => {
+    mount();
+    run();
+    expect(areaEl().style.getPropertyValue('--kb-bend')).not.toBe('');
+    expect(areaEl()).toHaveAttribute('data-dw-chair-shake');
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    await act(async () => { await Promise.resolve(); });
+    expect(areaEl().style.getPropertyValue('--kb-bend'), 'no bend until the post is seen again').toBe('');
+    expect(areaEl().style.getPropertyValue('--kb-bend-words')).toBe('');
+    expect(areaEl()).not.toHaveAttribute('data-dw-chair-shake');
   });
 
   /* A dent keeps its px in the content area; after the post narrows, the shading (an overflow-visible layer) of one that no longer fits would
@@ -665,7 +749,7 @@ describe('a dent: its own images, and how its shading combines', () => {
     return { x: parseFloat(d.style.left), y: parseFloat(d.style.top), width, height };
   };
   const urlOf = (el: HTMLElement, name: string) => el.style.getPropertyValue(name);
-  const bends = () => [...document.querySelectorAll('filter feImage')].map((e) => e.getAttribute('href'));
+  const bends = () => [...document.querySelectorAll('filter[id$="-words"] feImage')].map((e) => e.getAttribute('href'));
 
   test("three plays' dents each carry their own play's shade and light, and each feImage its own bend", () => {
     mount({ plays: [play(1), play(2), play(3)] });
@@ -897,7 +981,7 @@ describe('a dent fits the room it has', () => {
 
   test('6. the least height of a marked area is the full dent and the room, held equal to the constants', () => {
     expect(FULL_DENT + ROOM_HEIGHT).toBe(237);
-    expect(ruleOf('[data-dw-chair-room]')).toMatch(new RegExp(`min-height:\\s*${FULL_DENT + ROOM_HEIGHT}px`, 'u'));
+    expect(ruleOf('[data-dw-chair-room]')).toMatch(new RegExp(`min-height:\\s*calc\\(${FULL_DENT}px \\+ var\\(--dw-chair-room,\\s*${ROOM_HEIGHT}px\\)\\)`, 'u'));
   });
 });
 
@@ -1165,6 +1249,354 @@ describe('sound', () => {
   });
 });
 
+describe('sound by object', () => {
+  const keys = () => (hub.sound.play.mock.calls as unknown as [string][]).map((c) => c[0]);
+  const chairsOwn = (heard: string[]) => heard.filter((k) => k === 'steel-chair.hit' || /^steel-chair\.settle-[1-4]$/u.test(k));
+
+  test('a ladder (play-2) plays the chair\'s hit and one of its own two settles', () => {
+    pin(2);
+    mount({ plays: [{ ...play(1), id: 'play-2' }] });
+    run();
+    const heard = keys();
+    expect(heard.filter((k) => k === 'steel-chair.hit')).toHaveLength(1);
+    expect(heard.filter((k) => /^steel-chair\.ladder-settle-[12]$/u.test(k))).toHaveLength(1);
+    expect(heard.filter((k) => /^steel-chair\.settle-/u.test(k)), 'none of the chair\'s settles').toEqual([]);
+    expect(heard.filter((k) => k.includes('ladder-hit') || k.includes('can-hit'))).toEqual([]);
+  });
+
+  const calls = () => hub.sound.play.mock.calls as unknown as [string, { caption?: string }][];
+  const captionsOf = (re: RegExp) => calls().filter((c) => re.test(c[0])).map((c) => c[1].caption);
+
+  test('a can (play-6) plays the chair\'s hit and floor sound, captioned for the can', () => {
+    pin(2);
+    mount({ plays: [{ ...play(1), id: 'play-6' }] });
+    run();
+    expect(captionsOf(/^steel-chair\.hit$/u)).toEqual(['A trash can bangs']);
+    expect(captionsOf(/^steel-chair\.settle-[1-4]$/u)).toEqual(['A trash can clatters to the floor']);
+  });
+
+  test('a ladder (play-2) hits captioned "A ladder clangs", and its settles pass no override', () => {
+    pin(2);
+    mount({ plays: [{ ...play(1), id: 'play-2' }] });
+    run();
+    expect(captionsOf(/^steel-chair\.hit$/u)).toEqual(['A ladder clangs']);
+    expect(calls().filter((c) => /^steel-chair\.ladder-settle-[12]$/u.test(c[0]))).toHaveLength(1);
+    expect(captionsOf(/^steel-chair\.ladder-settle-[12]$/u)).toEqual([undefined]);
+  });
+
+  test('a chair\'s hit and settle pass no caption override', () => {
+    pin(2);
+    mount({ plays: [play(1)] });
+    run();
+    const own = calls().filter((c) => c[0] === 'steel-chair.hit' || /^steel-chair\.settle-[1-4]$/u.test(c[0]));
+    expect(own).toHaveLength(2);
+    expect(own.map((c) => c[1].caption)).toEqual([undefined, undefined]);
+  });
+
+  test('an extinguisher (play-93) plays its own hit and exactly one of its two settles, and none of the chair\'s', () => {
+    pin(2);
+    expect(objectOf('play-93')).toBe('extinguisher');
+    mount({ plays: [{ ...play(1), id: 'play-93' }] });
+    run();
+    const heard = keys();
+    expect(heard.filter((k) => k === 'steel-chair.extinguisher-hit')).toHaveLength(1);
+    expect(heard.filter((k) => /^steel-chair\.extinguisher-settle-[12]$/u.test(k))).toHaveLength(1);
+    expect(heard.filter((k) => k === 'steel-chair.hit' || /^steel-chair\.settle-[1-4]$/u.test(k)), 'none of the chair\'s').toEqual([]);
+  });
+
+  test('a can (play-6) hits and lands with the chair\'s sounds, and its lid lands out of sight 900 ms after its launch with a can-settle take, once', () => {
+    pin(2);
+    expect(objectOf('play-6')).toBe('can');
+    mount({ plays: [{ ...play(1), id: 'play-6' }] });
+    see(true); arm();
+    /* Run frames until the hit, then no further than 800 ms after it: the lid has not landed. */
+    let guard = 0;
+    while (hub.hits.length === 0 && guard++ < 600) frame();
+    expect(hub.hits).toHaveLength(1);
+    expect(keys().filter((k) => k === 'steel-chair.hit'), 'the can\'s hit is the chair\'s').toHaveLength(1);
+    expect(keys().filter((k) => k.includes('can-settle')), 'the lid has not landed at its launch').toEqual([]);
+    act(() => { vi.advanceTimersByTime(880); });
+    expect(keys().filter((k) => k.includes('can-settle')), 'not yet at 880 ms').toEqual([]);
+    act(() => { vi.advanceTimersByTime(40); });
+    const lands = (hub.sound.play.mock.calls as unknown as [string, { group?: string; voices?: number; lateMs?: number }][]).filter((c) => /^steel-chair\.can-settle-[12]$/u.test(c[0]));
+    expect(lands, 'at 920 ms the lid has landed').toHaveLength(1);
+    expect(lands[0]![1]).toEqual({ group: 'steel-chair', voices: VOICES, lateMs: LATE_MS });
+    settled();
+    const heard = keys();
+    expect(heard.filter((k) => /^steel-chair\.settle-[1-4]$/u.test(k)), 'the can\'s own floor sound is one of the chair\'s four').toHaveLength(1);
+    expect(heard.filter((k) => k.includes('can-hit') || k.includes('can-settle')).length, 'only the lid\'s landing').toBe(1);
+  });
+
+  test('a can that is cleared before its lid lands never makes the landing sound', () => {
+    pin(2);
+    mount({ plays: [{ ...play(1), id: 'play-6' }] });
+    see(true); arm();
+    let guard = 0;
+    while (hub.hits.length === 0 && guard++ < 600) frame();
+    see(false);
+    act(() => { vi.advanceTimersByTime(2000); });
+    expect(keys().filter((k) => k.includes('can-settle'))).toEqual([]);
+  });
+
+  test('a chair plays only the chair\'s sounds, and no lid lands', () => {
+    pin(2);
+    mount({ plays: [play(1)] });
+    run();
+    act(() => { vi.advanceTimersByTime(2000); });
+    const heard = keys();
+    expect(chairsOwn(heard)).toHaveLength(2);
+    expect(heard.filter((k) => k.includes('can-') || k.includes('ladder-') || k.includes('extinguisher-'))).toEqual([]);
+  });
+});
+
+describe('the hit shake', () => {
+  const shaken = () => areaEl().getAttribute('data-dw-chair-shake');
+  test('a ladder (play-2) shakes 1.5 times a chair: the heavy shake, and a chair or a can the plain one', () => {
+    for (const [id, want] of [['play-2', 'heavy'], ['play-6', ''], ['play-93', ''], [undefined, '']] as const) {
+      cleanup();
+      hub.hits = [];
+      pin(2);
+      mount({ plays: [id ? { ...play(1), id } : play(1)] });
+      see(true); arm();
+      let guard = 0;
+      while (hub.hits.length === 0 && guard++ < 600) frame();
+      expect(shaken(), `${id}`).toBe(want);
+    }
+  });
+  test('the stylesheet\'s heavy shake is 6 px against the chair\'s 4 px', () => {
+    const css = sheet;
+    const block = (name: string) => css.slice(css.indexOf(`@keyframes ${name}`), css.indexOf('}\n}', css.indexOf(`@keyframes ${name}`)));
+    expect(block('dw-chair-shake')).toContain('translate(4px, -1px)');
+    expect(block('dw-chair-shake-heavy')).toContain('translate(6px, -1px)');
+    expect(css).toMatch(/\[data-dw-chair-shake='heavy'\]\s*\{[^}]*dw-chair-shake-heavy/u);
+  });
+});
+
+describe('a dent is centered on its body\'s hit point, for every object', () => {
+  test.each([['play-0', 'chair'], ['play-6', 'can'], ['play-2', 'ladder'], ['play-93', 'extinguisher']] as const)('%s (%s)', (id, object) => {
+    expect(objectOf(id)).toBe(object);
+    pin(2);
+    mount({ plays: [{ ...play(1), id }] });
+    run();
+    expect(hub.hits).toHaveLength(1);
+    const hit = hub.hits[0]!.at;
+    const [d] = dents();
+    const box = { x: parseFloat(d!.style.left), y: parseFloat(d!.style.top), width: parseFloat(d!.style.width), height: parseFloat(d!.style.height) };
+    expect(box.x + box.width / 2, 'across').toBeCloseTo(hit.x + INSET, 1);
+    expect(box.y + box.height / 2, 'down').toBeCloseTo(hit.y - HIT_LIFT_PX, 1);
+    /* And the object's own dent is its own size: the box is the shape's from dentPrimitives, not the chair's. */
+    expect(box.width).toBeGreaterThan(0);
+  });
+});
+
+describe('a piece list is built once for an object that does not fold', () => {
+  test.each([['play-6', 'can'], ['play-93', 'extinguisher']] as const)('%s (%s): its pieces are the lists the effect holds, and none is built over a whole run, the can\'s lid leaving included', (id, object) => {
+    pin(2);
+    mount({ plays: [{ ...play(1), id }] });
+    hub.built = [];
+    run();
+    expect(hub.built.filter((o) => o === object)).toEqual([]);
+  });
+  test('a ladder, which folds, is built again as it folds', () => {
+    pin(2);
+    mount({ plays: [{ ...play(1), id: 'play-2' }] });
+    hub.built = [];
+    run();
+    expect(hub.built.filter((o) => o === 'ladder').length).toBeGreaterThan(10);
+  });
+});
+
+describe("the extinguisher's puff", () => {
+  const keys = () => (hub.sound.play.mock.calls as unknown as [string, { group?: string; voices?: number; lateMs?: number }][]).map((c) => c[0]);
+  const puffEls = () => [...document.querySelectorAll<HTMLElement>('[data-puff]')];
+
+  test('an extinguisher (play-93) at its first floor contact mounts a puff at its spout, inside the content area, and plays the hiss once, in the group', () => {
+    pin(2);
+    expect(objectOf('play-93')).toBe('extinguisher');
+    mount({ plays: [{ ...play(1), id: 'play-93' }] });
+    see(true); arm();
+    expect(puffEls(), 'none before it lands').toHaveLength(0);
+    settled();
+    expect(puffEls()).toHaveLength(1);
+    const x = Number(puffEls()[0]!.dataset.x), y = Number(puffEls()[0]!.dataset.y);
+    expect(x).toBeGreaterThan(0);
+    expect(x).toBeLessThan(areaWidth);
+    expect(y).toBeGreaterThan(0);
+    expect(y).toBeLessThan(size.h + ROOM_HEIGHT);
+    expect(keys().filter((k) => k === 'steel-chair.extinguisher-hiss')).toHaveLength(1);
+    const call = (hub.sound.play.mock.calls as unknown as [string, { group?: string }][]).find((c) => c[0] === 'steel-chair.extinguisher-hiss')!;
+    expect(call[1].group).toBe('steel-chair');
+  });
+
+  test('a curtain that shuts while the puff stands clears it, as it clears the lid, and a puff is not drawn while covered', () => {
+    pin(2);
+    mount({ plays: [{ ...play(1), id: 'play-93' }] });
+    see(true); arm();
+    settled();
+    expect(puffEls(), 'the puff stands').toHaveLength(1);
+    act(() => { hub.setCovered(true); });
+    expect(puffEls(), 'the puff is gone the moment the curtain shuts').toHaveLength(0);
+    settled();
+    expect(puffEls(), 'and none is drawn over the curtain after').toHaveLength(0);
+  });
+
+  test('a chair mounts no puff and plays no hiss', () => {
+    pin(2);
+    mount({ plays: [play(1)] });
+    run();
+    expect(puffEls()).toHaveLength(0);
+    expect(hub.puffs).toHaveLength(0);
+    expect(keys().filter((k) => k.includes('hiss'))).toEqual([]);
+  });
+
+  test('a new throw of the same play while a puff stands starts a new one in its place', () => {
+    pin(2);
+    mount({ plays: [{ ...play(1), id: 'play-93' }] });
+    run();
+    expect(puffEls()).toHaveLength(1);
+    const first = hub.puffs.length;
+    const again = lastView().controls.find((c) => c.kind === 'press')! as { run: () => void };
+    act(() => { again.run(); });
+    settled();
+    expect(hub.puffs.length, 'a puff was started again').toBeGreaterThan(first);
+    expect(puffEls(), 'and only one stands').toHaveLength(1);
+    expect(keys().filter((k) => k === 'steel-chair.extinguisher-hiss')).toHaveLength(2);
+  });
+
+  test('under reduced motion there is no puff and no hiss', () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    pin(2);
+    mount({ plays: [{ ...play(1), id: 'play-93' }] });
+    run();
+    expect(puffEls()).toHaveLength(0);
+    expect(keys().filter((k) => k.includes('hiss'))).toEqual([]);
+    document.documentElement.removeAttribute('data-kb-motion');
+  });
+});
+
+describe('each object is drawn as itself, in the room it needs', () => {
+  const roomOf = () => areaEl().style.getPropertyValue('--dw-chair-room');
+  const nodes = (id: string) => [...document.querySelectorAll<HTMLElement>(`.dw-chair-group[data-play="${id}"] .dw-chair-piece`)];
+
+  test('a chair post draws the chair\'s pieces and sets the chair\'s room', () => {
+    mount({ plays: [play(1)] });
+    run();
+    expect(roomOf()).toBe('77px');
+    expect(host()!.style.getPropertyValue('--dw-chair-room')).toBe('77px');
+    expect(nodes(play(1).id).map((n) => n.dataset.kind)).toEqual(piecesFor('chair', 1, true).map((p) => p.kind));
+  });
+
+  test('a ladder (play-2) draws the ladder\'s pieces, and the marked area carries the ladder\'s room, which goes with the play', () => {
+    expect(objectOf('play-2')).toBe('ladder');
+    mount({ plays: [{ ...play(1), id: 'play-2' }] });
+    run();
+    const drawnPieces = nodes('play-2');
+    const want = ladderPiecesOf(1);
+    expect(drawnPieces).toHaveLength(want.length);
+    expect(drawnPieces.map((n) => [parseFloat(n.style.width), parseFloat(n.style.height)])).toEqual(want.map((p) => [p.width, p.height]));
+    expect(drawnPieces.map((n) => n.dataset.kind)).toEqual(want.map((p) => p.kind));
+    expect(roomOf()).toBe(`${roomHeightOf(['ladder'])}px`);
+    expect(roomHeightOf(['ladder'])).toBeGreaterThan(77);
+    /* The pieces are shaded in the ladder's aluminum, not steel gray: bluer than the chair's rgb(b, b + 6, b + 16) by its color. */
+    expect(drawnPieces.some((n) => n.style.background !== '' || n.style.borderColor !== '')).toBe(true);
+    act(() => { hub.setPlays([]); });
+    expect(areaEl().style.getPropertyValue('--dw-chair-room'), 'the property goes with the effect').toBe('');
+  });
+
+  test('a can after a chair raises the room, and the can\'s end lowers it again', () => {
+    mount({ plays: [play(1)] });
+    run();
+    expect(roomOf()).toBe('77px');
+    act(() => { hub.setPlays([play(1), { ...play(2), id: 'play-6' }]); });
+    expect(roomOf()).toBe(`${roomHeightOf(['chair', 'can'])}px`);
+    act(() => { hub.setPlays([play(1)]); });
+    expect(roomOf()).toBe('77px');
+  });
+
+  describe('the can\'s lid', () => {
+    const lidsNow = () => [...document.querySelectorAll<HTMLElement>('.dw-chair-layer .dw-chair-lid')];
+    const canGroup = () => document.querySelector<HTMLElement>('.dw-chair-group[data-play="play-6"]')!;
+
+    test('at the hit the lid\'s group leaves the can\'s, flies on the same frame loop, and is gone after the arc\'s time, the can drawn without it', () => {
+      mount({ plays: [{ ...play(1), id: 'play-6' }] });
+      see(true); arm();
+      expect(canGroup().querySelectorAll('.dw-chair-piece')).toHaveLength(canPiecesOf(true).length);
+      let seen = 0;
+      for (let i = 0; i < 400 && lidsNow().length === 0; i++) { frame(); }
+      expect(lidsNow(), 'the lid comes off at the hit').toHaveLength(1);
+      const first = clock;
+      const lid = lidsNow()[0]!;
+      expect(lid.querySelectorAll('.dw-chair-piece')).toHaveLength(canPiecesOf(true).length - canPiecesOf(false).length);
+      expect(canGroup().querySelectorAll('.dw-chair-piece')).toHaveLength(canPiecesOf(false).length);
+      frame(); frame();
+      expect(lid.style.transform, 'it follows the arc').toMatch(/^translate3d\(.*\) matrix3d\(/);
+      const before = lid.style.transform;
+      expect(queue.size, 'the loop stays up while a lid flies').toBeGreaterThan(0);
+      frame();
+      expect(lid.style.transform).not.toBe(before);
+      for (let i = 0; i < 200 && clock - first < (LID_SECONDS + 0.2) * 1000; i++) { frame(); if (lidsNow().length === 0) seen++; }
+      expect(lidsNow(), 'the lid\'s group is removed once it is done').toHaveLength(0);
+      expect(seen).toBeGreaterThan(0);
+      expect(canGroup().querySelectorAll('.dw-chair-piece'), 'the can\'s pieces no longer include the lid').toHaveLength(canPiecesOf(false).length);
+      settled();
+      expect(queue.size, 'and the loop comes to rest').toBe(0);
+    });
+
+    test('Throw again while the lid flies leaves no lid node behind, and draws a whole can again', () => {
+      mount({ plays: [{ ...play(1), id: 'play-6' }] });
+      see(true); arm();
+      for (let i = 0; i < 400 && lidsNow().length === 0; i++) frame();
+      expect(lidsNow()).toHaveLength(1);
+      const press = lastView().controls.find((c) => c.kind === 'press')! as { run: () => void };
+      act(() => { press.run(); });
+      expect(lidsNow(), 'no lid group is left on the layer').toHaveLength(0);
+      expect(document.querySelectorAll('.dw-chair-lid')).toHaveLength(0);
+      expect(canGroup().querySelectorAll('.dw-chair-piece'), 'the can is whole again').toHaveLength(canPiecesOf(true).length);
+    });
+
+    test('the play ending while the lid flies leaves no lid node behind, and the can is whole when it comes back', () => {
+      mount({ plays: [{ ...play(1), id: 'play-6' }] });
+      see(true); arm();
+      for (let i = 0; i < 400 && lidsNow().length === 0; i++) frame();
+      expect(lidsNow()).toHaveLength(1);
+      act(() => { hub.setPlays([play(2)]); });
+      expect(document.querySelectorAll('.dw-chair-lid'), 'the lid goes with its can').toHaveLength(0);
+      act(() => { hub.setPlays([play(2), { ...play(1), id: 'play-6' }]); });
+      expect(canGroup().querySelectorAll('.dw-chair-piece')).toHaveLength(canPiecesOf(true).length);
+    });
+
+    test('a can drawn at rest under reduced motion has no lid, and no lid group ever stands', () => {
+      document.documentElement.setAttribute('data-kb-motion', 'reduce');
+      mount({ plays: [{ ...play(1), id: 'play-6' }] });
+      run();
+      expect(canGroup().querySelectorAll('.dw-chair-piece')).toHaveLength(canPiecesOf(false).length);
+      expect(lidsNow()).toHaveLength(0);
+    });
+
+    test('Throw again puts a whole can on the layer again, and its lid comes off again', () => {
+      mount({ plays: [{ ...play(1), id: 'play-6' }] });
+      run();
+      expect(canGroup().querySelectorAll('.dw-chair-piece')).toHaveLength(canPiecesOf(false).length);
+      const press = lastView().controls.find((c) => c.kind === 'press')! as { run: () => void };
+      act(() => { press.run(); });
+      expect(canGroup().querySelectorAll('.dw-chair-piece'), 'a fresh run starts from the whole can').toHaveLength(canPiecesOf(true).length);
+      for (let i = 0; i < 400 && lidsNow().length === 0; i++) frame();
+      expect(lidsNow()).toHaveLength(1);
+    });
+  });
+
+  test('a clipped cap carries its clip-path', () => {
+    mount({ plays: [{ ...play(1), id: 'play-6' }] });
+    run();
+    expect(nodes('play-6').filter((n) => n.style.clipPath.startsWith('polygon(')).length).toBeGreaterThanOrEqual(2);
+  });
+
+  test('the Lens names the objects', () => {
+    mount({ plays: [play(1), { ...play(2), id: 'play-2' }, { ...play(3), id: 'play-6' }] });
+    expect(lastView().state).toBe('Dented by a chair, a ladder and a trash can');
+  });
+});
+
 describe('sound and met across the effect coming and going inside one mount', () => {
   test('after the last play ends and a new one lands, the new run sounds and the card is not met again', () => {
     mount({ plays: [play(1)] });
@@ -1210,8 +1642,7 @@ describe('reduced motion', () => {
     expect(dents()).toHaveLength(2);
     expect(groups().every((g) => g.hasAttribute('data-rest'))).toBe(true);
     for (const g of groups()) { expectOnFloor(g, 200); for (const c of corners(g)) { expect(c.x).toBeGreaterThan(-SLACK); expect(c.x).toBeLessThan(300 + SLACK); } }
-    expect(wordsEl()).not.toHaveAttribute('data-shake');
-    expect(document.querySelector('[data-shake]')).toBeNull();
+    expect(document.querySelector('[data-dw-chair-shake]')).toBeNull();
     expect(hub.sound.play).not.toHaveBeenCalled();
     expect(requested).toBe(0);
   });
@@ -1327,7 +1758,7 @@ describe('a moment', () => {
     expect(dents()).toHaveLength(2);
     expect(groups().every((g) => g.hasAttribute('data-rest'))).toBe(true);
     expect(hub.sound.play).not.toHaveBeenCalled();
-    expect(document.querySelector('[data-shake]')).toBeNull();
+    expect(document.querySelector('[data-dw-chair-shake]')).toBeNull();
   });
 
   test("Throw again is in the view's controls and throws again, with a different target", () => {
@@ -1403,13 +1834,13 @@ describe('a stale still flag is ignored', () => {
 });
 
 describe('the filter', () => {
-  test('where it is trusted the words carry the filter, once there is a dent, and the filter has the plan\'s parts', () => {
+  test('where it is trusted the content area is bent with the filters, once there is a dent, and the filter has the plan\'s parts', () => {
     mount({ plays: [play(1), play(2)] });
-    expect(wordsEl().style.filter).toBe('');
+    expect(areaEl().style.getPropertyValue('--kb-bend-words')).toBe('');
     run();
     const filter = document.querySelector('filter')!;
     expect(filter).not.toBeNull();
-    expect(wordsEl().style.filter).toContain(`#${filter.id}`);
+    expect(areaEl().style.getPropertyValue('--kb-bend-words')).toContain(`#${filter.id}`);
     expect(filter.getAttribute('color-interpolation-filters')).toBe('sRGB');
     expect(filter.getAttribute('primitiveUnits')).toBe('userSpaceOnUse');
     const map = filter.querySelector('feDisplacementMap')!;
@@ -1476,8 +1907,7 @@ describe('the filter', () => {
     hub.trusted = false;
     mount();
     run();
-    expect(wordsEl().style.filter).toBe('');
-    expect(wordsEl().getAttribute('style') ?? '').not.toContain('filter');
+    expect(areaEl().getAttribute('style') ?? '').not.toContain('--kb-bend');
     expect(document.querySelector('filter')).toBeNull();
     expect(dents()).toHaveLength(1);
   });
@@ -1489,8 +1919,7 @@ describe('the filter, where an image cannot be made', () => {
     mount();
     run();
     expect(dents()).toHaveLength(1);
-    expect(wordsEl().style.filter).toBe('');
-    expect(wordsEl().getAttribute('style') ?? '').not.toContain('filter');
+    expect(areaEl().getAttribute('style') ?? '').not.toContain('--kb-bend');
     const d = dents()[0]!;
     expect(d.style.getPropertyValue('--dw-dent-img')).toBe(`url("data:image/png;base64,S${d.dataset.play}")`);
     expect(document.querySelector<HTMLElement>('.dw-chair-glow')!.style.getPropertyValue('--dw-glow-img')).toBe(`url("data:image/png;base64,L${d.dataset.play}")`);
@@ -1506,16 +1935,24 @@ describe('what it tells the Lens', () => {
     expect(view).toMatchObject({ progress: null, yours: false, notes: {} });
     expect(viewProblems(view, { holds: false, covers: false })).toEqual([]);
     if (n === 1) expect(view.ends).toMatch(/^Ends /u);
-    else expect(view.ends).toMatch(/^The first chair is gone .*; each lasts 3 days\.$/u);
+    else expect(view.ends).toMatch(/^The first one is gone .*\.$/u);
     expect(view.controls.map((c) => [c.kind, c.label])).toEqual([['press', 'Throw again'], ['toggle', 'Game sounds']]);
     expect(view.controls[1]).toMatchObject({ on: false, set: hub.set });
   });
 
   test('the soonest end is the first chair\'s', () => {
     mount({ plays: [play(1, '2026-11-03T12:00:00Z'), play(2, '2026-11-01T12:00:00Z')] });
-    expect(lastView().ends).toContain('The first chair is gone');
+    expect(lastView().ends).toContain('The first one is gone');
     mount({ plays: [play(3, '2026-11-01T12:00:00Z')] });
     expect(lastView().ends).toMatch(/^Ends /u);
+  });
+
+  test('a play with no ends gives no ends line alone; beside one that has an end, the line names the first gone', () => {
+    const { ends: _ends, ...bare } = play(1);
+    mount({ plays: [bare] });
+    expect(lastView().ends).toBeUndefined();
+    mount({ plays: [bare, play(2, '2026-11-03T12:00:00Z')] });
+    expect(lastView().ends, 'one chair of two ends, so the line says it is the first gone, not that the card ends').toMatch(/^The first one is gone .*\.$/u);
   });
 
   test('Throw again clears the run and starts another, with a different target', () => {
@@ -1560,5 +1997,163 @@ describe('nobody is special', () => {
     const a = html({ author: false, caster: false });
     expect(html({ author: true, caster: false })).toBe(a);
     expect(html({ author: false, caster: true })).toBe(a);
+  });
+});
+
+/*
+ * The bend (docs/plans/2026-11-23-dent-bend-design.md, 1 and 2): no element of the effect's carries a filter, which would clip and trap every layer that
+ * fills the content area; the effect gives the engine two filters through `setBend`, and the area and the words box wear them by custom properties.
+ */
+describe('the bend, set on the content area', () => {
+  const props = (el: HTMLElement) => [el.style.getPropertyValue('--kb-bend'), el.style.getPropertyValue('--kb-bend-words')];
+  const filters = () => ({ area: document.querySelector('filter[id$="-area"]')!, words: document.querySelector('filter[id$="-words"]')! });
+
+  test('no element in the effect carries a filter once a dent lands: there is no wrapper of the effect\'s own', () => {
+    mount();
+    run();
+    expect(dents()).toHaveLength(1);
+    expect(document.querySelector('.dw-chair-words'), 'no wrapper').toBeNull();
+    for (const el of document.querySelectorAll<HTMLElement>('.dw-chair, .dw-chair *, [data-kb-words-box]')) {
+      expect(el.style.filter, `${el.className || el.tagName} has no filter of its own`).toBe('');
+    }
+  });
+
+  test('the area carries --kb-bend and --kb-bend-words naming the two filters, and loses both on unmount and when the last play ends', () => {
+    mount();
+    expect(props(areaEl())).toEqual(['', '']);
+    run();
+    const { area, words } = filters();
+    expect(area).not.toBeNull();
+    expect(words).not.toBeNull();
+    expect(area.id).not.toBe(words.id);
+    expect(props(areaEl())).toEqual([`url("#${area.id}")`, `url("#${words.id}")`]);
+    /* The last play ends and the post stays: the area is still in the page, and the bend is gone with the effect. */
+    act(() => { hub.setPlays([]); });
+    expect(areaEl().isConnected).toBe(true);
+    expect(props(areaEl())).toEqual(['', '']);
+    expect(areaEl().getAttribute('style') ?? '').not.toContain('--kb-bend');
+    /* An unmount takes it off too. */
+    cleanup();
+    mount();
+    run();
+    const area2 = areaEl();
+    expect(props(area2)[0]).not.toBe('');
+    cleanup();
+    expect(props(area2)).toEqual(['', '']);
+  });
+
+  test('the post leaving the view clears the run and the bend with it', () => {
+    mount();
+    run();
+    expect(props(areaEl())[0]).not.toBe('');
+    see(false);
+    expect(props(areaEl())).toEqual(['', '']);
+  });
+
+  /* jsdom computes no cascade, so the reset that keeps a nested ORIGIN area from inheriting its post's bend (thread.css) is checked in the browser (e2e/steel-chair.spec.ts). */
+  test('only the area the effect found is given the bend: an ORIGIN box\'s area beside it is given neither property', () => {
+    mount({ wrapped: 'beside' });
+    run();
+    expect(props(areaEl())[0]).not.toBe('');
+    const origin = document.querySelector<HTMLElement>('.kb-origin-area')!;
+    expect(props(origin)).toEqual(['', '']);
+  });
+
+  test('with no content area only the words property is set, on the host, and the shake is on the host', () => {
+    mount({ wrapped: false, place: 'origin' });
+    run();
+    const { words } = filters();
+    expect(host()!.style.getPropertyValue('--kb-bend-words')).toBe(`url("#${words.id}")`);
+    expect(host()!.style.getPropertyValue('--kb-bend')).toBe('');
+    expect(host()).toHaveAttribute('data-dw-chair-shake');
+    act(() => { hub.setPlays([]); });
+    expect(document.querySelector('[data-dw-chair-shake]')).toBeNull();
+  });
+
+  test('the two filters differ in where they stand and their region, and in nothing else', () => {
+    mount({ plays: [play(1), play(2)] });
+    run();
+    const { area, words } = filters();
+    /* Words: the words box's px (280 wide, size.h - 16 - ROOM_HEIGHT tall in the stub). Area: the content area's (areaWidth by size.h). */
+    expect([area.getAttribute('x'), area.getAttribute('y')].map(Number)).toEqual([-DENT_SCALE, -DENT_SCALE]);
+    expect(Number(area.getAttribute('width'))).toBe(areaWidth + 2 * DENT_SCALE);
+    expect(Number(area.getAttribute('height'))).toBe(size.h + 2 * DENT_SCALE);
+    expect(Number(words.getAttribute('width'))).toBe(280 + 2 * DENT_SCALE);
+    const shape = (f: Element) => [...f.children].map((c) => [c.tagName, c.getAttribute('in'), c.getAttribute('in2'), c.getAttribute('result'), c.getAttribute('operator')].join('|'));
+    expect(shape(area)).toEqual(shape(words));
+    /* The area's feImages stand where the dents do in the content area; the words' are relative to the words box, which stands at (10, 8) in it. */
+    const at = (f: Element) => [...f.querySelectorAll('feImage')].map((e) => [Number(e.getAttribute('x')), Number(e.getAttribute('y')), e.getAttribute('width'), e.getAttribute('height')]);
+    const [aw, ww] = [at(area), at(words)];
+    expect(aw).toHaveLength(2);
+    aw.forEach((p, i) => {
+      expect(p[0]! as number - (ww[i]![0] as number)).toBeCloseTo(10, 5);
+      expect(p[1]! as number - (ww[i]![1] as number)).toBeCloseTo(8, 5);
+      expect([p[2], p[3]]).toEqual([ww[i]![2], ww[i]![3]]);
+    });
+    /* Each dent's box in the area's filter is where its shading lies in the area. */
+    const shaded = dents().map((d) => [parseFloat(d.style.left), parseFloat(d.style.top)]);
+    expect(aw.map((p) => [p[0], p[1]])).toEqual(shaded);
+  });
+
+  test('both filters\' transfer functions are driven by one dent\'s growth', () => {
+    mount();
+    see(true); arm();
+    for (let i = 0; i < 400 && !dents().length; i++) frame();
+    const slopes = () => ['area', 'words'].map((w) => Number(document.querySelector(`filter[id$="-${w}"] feFuncR`)!.getAttribute('slope')));
+    const intercepts = () => ['area', 'words'].map((w) => Number(document.querySelector(`filter[id$="-${w}"] feFuncG`)!.getAttribute('intercept')));
+    expect(slopes()[0]).toBeLessThan(1);
+    let mid = false;
+    for (let i = 0; i < 12; i++) {
+      frame();
+      const [a, w] = slopes();
+      expect(a, 'the same slope in both').toBe(w);
+      expect(intercepts()[0]).toBe(intercepts()[1]);
+      if (a! > 0 && a! < 1) mid = true;
+    }
+    expect(mid, 'caught between nothing and full').toBe(true);
+    expect(slopes()).toEqual([1, 1]);
+    expect(intercepts()).toEqual([0, 0]);
+  });
+
+  test('where the filter is not trusted neither property is set', () => {
+    hub.trusted = false;
+    mount();
+    run();
+    expect(areaEl().getAttribute('style') ?? '').not.toContain('--kb-bend');
+  });
+});
+
+describe('a curtain over the post (covered)', () => {
+  test('a covered post in view arms and throws nothing; uncovered, it throws once as if it had just scrolled in', () => {
+    mount({ covered: true });
+    run();
+    expect(groups(), 'no chair while covered').toHaveLength(0);
+    expect(dents(), 'no dent while covered').toHaveLength(0);
+    expect(hub.steps, 'no world was stepped while covered').toBe(0);
+    act(() => { hub.setCovered(false); });
+    run();
+    expect(groups()).toHaveLength(1);
+    expect(dents()).toHaveLength(1);
+  });
+
+  test('Throw again is not offered while covered', () => {
+    mount({ covered: true });
+    run();
+    expect(lastView().controls.map((c) => c.label)).toEqual(['Game sounds']);
+    act(() => { hub.setCovered(false); });
+    run();
+    expect(lastView().controls.map((c) => c.label)).toEqual(['Throw again', 'Game sounds']);
+  });
+
+  test('a run that stands when the curtain shuts is cleared, and starts again when it opens', () => {
+    mount();
+    run();
+    expect(groups()).toHaveLength(1);
+    act(() => { hub.setCovered(true); });
+    settled();
+    expect(groups()).toHaveLength(0);
+    act(() => { hub.setCovered(false); });
+    run();
+    expect(groups()).toHaveLength(1);
   });
 });

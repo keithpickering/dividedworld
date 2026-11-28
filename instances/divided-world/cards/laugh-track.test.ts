@@ -7,7 +7,7 @@ import { CUES, PLACES, laughTrack, placesOf, type Cue } from './laugh-track.ts';
 import { castOnPost, decidePlay, postTarget, type CardRules } from '../../../engine/rules/cards.ts';
 import { withOverrides } from '../../../engine/rules/instance.ts';
 import { defaults as settings } from '../settings.ts';
-import { on } from './test-kit.ts';
+import { on, seenOf } from './test-kit.ts';
 
 const WORDS = ['alpha', 'bravo', 'charlie', 'delta', 'echoes', 'foxtrot', 'golfing', 'hotel'];
 const target = (text: string) => postTarget('p1', 'post', text);
@@ -200,7 +200,7 @@ test('canApply refuses a cue found only inside a link, in the card\'s words, and
   assert.equal(laughTrack.canApply(linkedTarget(), [], { cues: [cue('Luigi')] }, new Date()).ok, true);
   assert.deepEqual(laughTrack.canApply(linkedTarget('Visit https://example.com/Luigi now'), [], { cues: [cue('Luigi')] }, new Date()), { ok: false, why: '“Luigi” is not in this post\'s own words' });
   const perPlace = { ...settings, economy: { ...settings.economy, 'laughTrack.perPlace': 100, 'laughTrack.freePlaces': 0, 'laughTrack.mostAdded': 10000 } };
-  const price = (text: string) => laughTrack.playPrice!(perPlace, linkedTarget(text), { cues: [cue(ADDRESS), cue('Luigi')] });
+  const price = (text: string) => laughTrack.playPrice!(perPlace, linkedTarget(text), { cues: [cue(ADDRESS), cue('Luigi')] }, []);
   assert.equal(price(LINKED), price('Visit and Luigi is great.'), 'the link\'s place costs nothing: only the plain Luigi is priced');
   assert.equal(price(LINKED), 100);
 });
@@ -275,13 +275,20 @@ test('Laugh Track is refused where the post already has an audience, in its own 
 });
 
 test('Laugh Track\'s price is 0.05 a place past five, at most 1.00, and a face asks the most', () => {
-  const price = (places: number) => laughTrack.playPrice(settings, on(Array(places).fill('word').join(' ')), { cues: [cue('word')] });
+  const price = (places: number) => laughTrack.playPrice(settings, on(Array(places).fill('word').join(' ')), { cues: [cue('word')] }, []);
   assert.equal(price(5), 0);
   assert.equal(price(6), 5);
   assert.equal(price(20), 75);
   assert.equal(price(40), 100, 'capped');
-  assert.equal(laughTrack.playPrice(settings, on('word'), {} as never), 100, 'a face asks the most');
-  assert.equal(laughTrack.playPrice(settings, { reach: 'character', character: 'c' }, { cues: [cue('word')] }), 0);
+  assert.equal(laughTrack.playPrice(settings, on('word'), {} as never, []), 100, 'a face asks the most');
+  assert.equal(laughTrack.playPrice(settings, { reach: 'character', character: 'c' }, { cues: [cue('word')] }, []), 0);
   const tuned = withOverrides(settings, { economy: { 'laughTrack.perPlace': 10, 'laughTrack.freePlaces': 1 } });
-  assert.equal(laughTrack.playPrice(tuned, on('word word word'), { cues: [cue('word')] }), 20, 'its numbers are the settings\'');
+  assert.equal(laughTrack.playPrice(tuned, on('word word word'), { cues: [cue('word')] }, []), 20, 'its numbers are the settings\'');
+});
+
+test('Laugh Track says which words the audience reacts to, and how', () => {
+  const config = { cues: [{ phrase: 'big mistake', sound: 'boo' }, { phrase: 'best day ever', sound: 'cheer' }, { phrase: 'ha ha', sound: 'laugh' }] };
+  assert.equal(seenOf('laugh-track', { config }), 'Wario wired this post for sound, 2 days ago: a studio audience gives a boo at “big mistake”, a cheer at “best day ever”, a laugh at “ha ha” when a reader points at the cued words.');
+  assert.match(seenOf('laugh-track', { config, by: null }), /^Someone wired this post for sound/);
+  assert.match(seenOf('laugh-track'), /an audience is listening for particular words/);
 });

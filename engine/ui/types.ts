@@ -8,6 +8,7 @@
  * log never does"). The System's in-character words are the rules' `Copy`.
  */
 import type { ConductMailOverride } from '../mail/conduct.ts';
+import type { GearView, GearViewShape } from '../rules/cosmetics.ts';
 import type { Quadrant, Span } from '../rules/types.ts';
 import type { CardArt, CardUi, PackArtLook } from './cards/types.ts';
 import type { Alert } from './data/api.ts';
@@ -29,6 +30,38 @@ export interface ThemeOption {
    * that mode.
    */
   readonly preview: { readonly light?: ThemePreview; readonly dark?: ThemePreview };
+  /** A picture tiled along the foot of the banner while this theme is on, or none (the theme's `--kb-banner-bg` alone). */
+  readonly banner?: BannerArt;
+}
+
+/**
+ * Art a theme tiles across the banner's foot (engine/ui/frame/frame.css, `.kb-banner`). A theme's stylesheet may fetch nothing
+ * (tools/check-theme.mjs: an image it loads could watch who reads a page), so a picture is the instance's own file, imported
+ * with `?url` and served from the instance's origin, and named here beside the stylesheet. It lies over `--kb-banner-bg` and
+ * under nothing: the banner's foot grows by `clear` so its words stand above the art, on the ground contrast.ts holds them on.
+ */
+export interface BannerArt {
+  /** The tile as it moves (an animated GIF), drawn at its own size and repeated across. */
+  readonly moving: string;
+  /** One frame of it, drawn instead when motion is reduced (the device's setting or the player's). */
+  readonly still: string;
+  /** The tile's height, in CSS pixels. */
+  readonly height: number;
+  /** How far the banner's foot is lowered below its words, in CSS pixels: the part of the tile that is more than ground. */
+  readonly clear: number;
+  /** Whose work it is, said in the footer while the theme is on, as its license asks. */
+  readonly credit: ArtCredit;
+}
+
+/** A credit for a work used under a license: "{work} by {author}, {license}", each linked to where it is published. */
+export interface ArtCredit {
+  readonly work: string;
+  readonly author: string;
+  /** The work's own page, where its author published it. */
+  readonly source: string;
+  /** The license's short name ("CC BY-SA 3.0") and the address of its deed. */
+  readonly license: string;
+  readonly licenseUrl: string;
 }
 
 /** A theme's tokens for one mode, resolved to literals (no `var()`), by token name: `--kb-head-bg`, `--kb-row-1` and the rest of tools/theme-preview.mjs's list. */
@@ -104,6 +137,16 @@ export interface UiCopy {
   readonly staffWord: string;
   readonly gameWord: string;
   readonly staffBoardTag: string;
+  /**
+   * The staff board's stickies and the admin's unpin, in plain words (the arc announcements design, section 4): `stickyPrefix` goes
+   * before a staff pin's title on the board ("Sticky:"); the Machine screen lists the live staff pins under `adminStaffPins`, each with
+   * an `adminUnpin` button, and says `adminUnpinRefused` when the pin is already gone. Each is non-empty text; `instanceUiProblems`
+   * refuses one that is not.
+   */
+  readonly stickyPrefix: string;
+  readonly adminStaffPins: string;
+  readonly adminUnpin: string;
+  readonly adminUnpinRefused: string;
   /**
    * How a card's kind is said on its face and in its spoken name, in the instance's words, for each way a card is played: cast on a
    * target (`cast`), set face down (`set`) and used on the player's own post (`use`). Absent, a face says the play capitalized
@@ -399,6 +442,27 @@ export interface ConductUi {
   readonly mail?: ConductMailOverride;
 }
 
+/** Where this deployment's source can be had (AGPL section 13), its content terms, and its credits (the licensing design, section 5). */
+export interface Licensing {
+  /** An https URL where the source this deployment runs can be had. */
+  readonly source: string;
+  /** The instance's own terms, Markdown, drawn on /license through the guide's renderer. */
+  readonly terms: string;
+  /** The credits /license lists (Task 5 fills it; [] until then). */
+  readonly credits: readonly LicenseCredit[];
+}
+export interface LicenseCredit {
+  readonly work: string;
+  readonly maker: string;
+  readonly terms: string;
+  readonly termsUrl?: string;
+  readonly source?: string;
+  readonly note?: string;
+}
+
+/** One view of a piece of gear: its picture's URL (a file the bundler resolved), and its size and pivot in the picture's own pixels. */
+export interface GearViewArt extends GearViewShape { readonly art: string }
+
 export interface InstanceUi {
   /** The themes a player may pick; the first is the house theme, used when the account says "system". */
   readonly themes: readonly ThemeOption[];
@@ -412,6 +476,11 @@ export interface InstanceUi {
    * them. A quadrant the instance gives no class is drawn in the glass's own text.
    */
   readonly quadrantClasses?: Readonly<Partial<Record<Quadrant, string>>>;
+  /**
+   * The keys of every card that covers the row (`CardUi.coversRow`) or fills it (`CardUi.fillsRow`), outermost first: the one order the row's layers nest in, whatever the
+   * order they were played in (a stack of one card is latest outermost). The fold (`foldsRow`) is outside all of them and is not listed. `rowOrderProblems` holds it to the cards.
+   */
+  readonly rowOrder?: readonly string[];
   /** Each class's look, by the class's key. */
   readonly classLooks: Readonly<Record<string, ClassLook>>;
   /**
@@ -444,8 +513,12 @@ export interface InstanceUi {
   readonly cards: readonly CardUi[];
   /** How each pack the instance sells draws itself, by the rules' `PackRules.key`: its name and its face art, placed as a card's face art is (engine/ui/cards/types.ts, `CardArt`). */
   readonly packs: Readonly<Record<string, { readonly name: string; readonly art: PackArtLook }>>;
-  /** Each piece of gear's art, by the rules' `GearRules.key`: a URL the bundler resolved, and the art's height over its width. */
-  readonly gear: Readonly<Record<string, { readonly art: string; readonly aspect: number }>>;
+  /**
+   * Each piece of gear's art, by the rules' `GearRules.key`: `default`, the view drawn when a piece names none (or one the item does not ship),
+   * and `views`, one `GearViewArt` for each view the item ships. A rendered item's numbers (each view's size and pivot) come from the `views.json`
+   * beside its pictures, so the picture and its geometry are written once.
+   */
+  readonly gear: Readonly<Record<string, { readonly default: GearView; readonly views: Readonly<Partial<Record<GearView, GearViewArt>>> }>>;
   /** Each trophy kind's badge art, by the rules' `TrophyRules.key`, as a URL the bundler resolved. */
   readonly trophies: Readonly<Record<string, { readonly art: string }>>;
   /**
@@ -464,6 +537,8 @@ export interface InstanceUi {
    * version. Each section's `key` is its anchor on /conduct, its `title` the bold sentence, its `text` plain Markdown.
    */
   readonly conduct: ConductUi;
+  /** Where this deployment's source can be had, its content terms and its credits: the footer's Source link and the /license page (docs/plans/2026-11-25-licensing-design.md, section 5). */
+  readonly licensing: Licensing;
   /** What a signed-out visitor meets: a made-up sample thread, the developer persona's note and the HUD's prompt (docs/plans/2026-11-05-front-door-design.md, section 4). */
   readonly frontDoor: FrontDoorUi;
 }
@@ -499,10 +574,15 @@ export interface FrontDoorPost {
   /**
    * Cards played on the post, each shown by its card's mark and drawn by its `CardUi.Effect`: its key, who cast it (a cast key), its
    * config (a seeded card's seed included), its layer where the card stacks (1 when none is given), and the counts its play starts with.
+   * `id` names the play, unique in the thread, where its card rolls something from the play's id and the instance wants a particular roll
+   * (front-door/ids.ts); none gives it its place in the thread.
    */
   readonly plays?: readonly {
+    readonly id?: string;
     readonly card: string; readonly by: string; readonly config: Readonly<Record<string, unknown>>;
     readonly layer?: number; readonly reactions?: Readonly<Record<string, number>>;
+    readonly state?: Readonly<Record<string, unknown>>;
+    readonly draws?: readonly { readonly by: string; readonly draw: unknown }[];
   }[];
 }
 

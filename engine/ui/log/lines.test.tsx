@@ -14,10 +14,10 @@ import { ENGINE_DEFAULT_PRONOUNS, PRONOUN_PRESETS, type PronounSet } from '../..
 const empty: Log = { infractions: [], bans: [], groupMoves: [], reports: [], appeals: [], settlements: [], wallet: [], cards: [], packs: [], playsOnMine: [], writes: [], saves: [], setEnds: [], caught: [], ended: [], cosmetics: [], falls: [], before: null };
 const settled = (id: number, endsAt: string, lines: LogSettlement['lines']): LogSettlement => ({ id, startsAt: new Date(Date.parse(endsAt) - 86_400_000).toISOString(), endsAt, sharesKept: true, lines });
 const char = (id: string, name: string, cls: string, classSince = '2026-10-01T00:00:00.000Z', pronouns: PronounSet = ENGINE_DEFAULT_PRONOUNS): MyCharacter =>
-  ({ id, name, pronouns, class: cls, classSince, classShownAt: null, classDueAt: null, turnOpensAt: null, debutedAt: '2026-10-01T00:00:00.000Z', debutLoudness: 'announced', retiredAt: null, pendingTurn: null, presenceHidden: false });
+  ({ id, name, pronouns, class: cls, classSince, classShownAt: null, classDueAt: null, turnOpensAt: null, debutedAt: '2026-10-01T00:00:00.000Z', retiredAt: null, pendingTurn: null, presenceHidden: false });
 const words: Words = {
   instance: testInstance,
-  ui: { reasonWords: (r) => ({ 'heel.drewHeat': 'Drew heat: x', 'face.cheered': 'Cheered: y' } as Record<string, string>)[r] ?? r, quadrantLabels: { excitedNegative: 'Heat', excitedPositive: 'Hype', boredNegative: 'Groan', calmPositive: 'Calm' }, cards: [], copy: { siteName: '', siteTagline: '', roleWord: 'The Boss', staffWord: 'The staff', gameWord: 'the game', staffBoardTag: 'Staff post here; you react and spin', shopName: 'Shop', reducedMotionCard: '' }, packs: {} },
+  ui: { reasonWords: (r) => ({ 'heel.drewHeat': 'Drew heat: x', 'face.cheered': 'Cheered: y' } as Record<string, string>)[r] ?? r, quadrantLabels: { excitedNegative: 'Heat', excitedPositive: 'Hype', boredNegative: 'Groan', calmPositive: 'Calm' }, cards: [], copy: { siteName: '', siteTagline: '', roleWord: 'The Boss', staffWord: 'The staff', gameWord: 'the game', staffBoardTag: 'Staff post here; you react and spin', stickyPrefix: 'Sticky:', adminStaffPins: 'Pinned staff threads', adminUnpin: 'Unpin', adminUnpinRefused: 'That thread has no live pin.', shopName: 'Shop', reducedMotionCard: '' }, packs: {} },
   postsPerPage: 20,
   economy: {},
   /* The time the log's "has ended" is read at: a fixed one, in the week the fixtures are dated (a test's result never depends on the date it runs). */
@@ -943,7 +943,7 @@ describe('the Mod Bots\' lines', () => {
     const ban = { ban: 'b1', character: 'p', at: '2099-10-30T12:15:00.000Z', days: 3, until: '2099-11-02T12:15:00.000Z', infraction: 'i1', rule: null, thread: T, ruling: null, ownUntil: '2099-11-02T12:15:00.000Z', liftedAt: null, liftedCard: null };
     expect(rowsOf({ bans: [ban] })[0]!.appealBan).toEqual({ ban: 'b1', character: 'p', until: ban.until, days: 3, rule: null });
     expect(rowsOf({ bans: [{ ...ban, until: '2000-01-02T00:00:00.000Z' }] })[0]!.appealBan).toBeUndefined();
-    const appeal = { appeal: 'a1', character: 'p', at: '2099-10-30T13:00:00.000Z', punishment: 'b1', punishmentKind: 'ban', postSeq: 41, thread: T, verdict: null, ruledAt: null, pointsDelta: null, hearer: null, refund: null } as const;
+    const appeal = { appeal: 'a1', character: 'p', at: '2099-10-30T13:00:00.000Z', punishment: 'b1', punishmentKind: 'ban', postSeq: 41, thread: T, verdict: null, ruledAt: null, pointsDelta: null, hearer: null, refund: null, answer: null } as const;
     expect(rowsOf({ bans: [ban], appeals: [appeal] }).find((r) => r.kind === 'ban')!.appealBan).toBeUndefined();
     expect(rowsOf({ bans: [ban], appeals: [{ ...appeal, verdict: 'upheld' }] }).find((r) => r.kind === 'ban')!.appealBan).toBeUndefined();
     /* An appeal that was refunded (a failed or a stale judgment) leaves the ban appealable, as its own line says. */
@@ -986,7 +986,7 @@ describe('the Mod Bots\' lines', () => {
     ({ settlement: null, kind, change, overflow: 0, floored: 0, balanceAfter: 100, ref, at: '2099-10-29T17:00:00.000Z' });
 
   test('a report says the verdict, what it cost and that it is public; an unanswered one says what happens next; a refunded one says its Aura came back', () => {
-    const base = { report: 'r1', character: 'q', at: '2099-10-29T17:00:00.000Z', post: 'p42', postSeq: 42, thread: T, verdict: null, verdictAt: null, mod: null, refund: null } as const;
+    const base = { report: 'r1', character: 'q', at: '2099-10-29T17:00:00.000Z', post: 'p42', postSeq: 42, thread: T, verdict: null, verdictAt: null, mod: null, refund: null, answer: null } as const;
     const dismissed = rowsOf({ wallet: [paid('report', 'r1', -25)], reports: [{ ...base, verdict: 'dismissed', verdictAt: '2099-10-29T17:00:03.000Z', mod: 'The Clerk' }] })[0]!;
     expect(dismissed).toMatchObject({ kind: 'report', aura: -25, characters: ['q'] });
     expect(said(dismissed)).toBe('Pipewrench reported post #42, for 0.25 Aura. The report is public. The Clerk dismissed it. The 0.25 Aura was spent.');
@@ -999,7 +999,7 @@ describe('the Mod Bots\' lines', () => {
   });
 
   test('a visit verdict that opened no visit says why, that the Aura came back and that it still counts for the day; a free one has no amount; a visit with no refund says it sent one', () => {
-    const base = { report: 'r1', character: 'q', at: '2099-10-29T17:00:00.000Z', post: 'p42', postSeq: 42, thread: T, verdict: 'visit', verdictAt: '2099-10-29T17:00:03.000Z', mod: 'The Clerk', refund: null } as const;
+    const base = { report: 'r1', character: 'q', at: '2099-10-29T17:00:00.000Z', post: 'p42', postSeq: 42, thread: T, verdict: 'visit', verdictAt: '2099-10-29T17:00:03.000Z', mod: 'The Clerk', refund: null, answer: null } as const;
     const wallet = [paid('refund', 'r1', 25), paid('report', 'r1', -25)];
     const veiled = rowsOf({ wallet, reports: [{ ...base, refund: 'veiled' }] })[0]!;
     expect(veiled.aura).toBe(0);
@@ -1014,7 +1014,7 @@ describe('the Mod Bots\' lines', () => {
   });
 
   test('an appeal says what it was of, the ruling, the points and the price', () => {
-    const base = { appeal: 'a1', character: 'p', at: '2099-10-30T13:00:00.000Z', punishment: 'i1', punishmentKind: 'infraction', postSeq: 41, thread: T, verdict: null, ruledAt: null, pointsDelta: null, hearer: null, refund: null } as const;
+    const base = { appeal: 'a1', character: 'p', at: '2099-10-30T13:00:00.000Z', punishment: 'i1', punishmentKind: 'infraction', postSeq: 41, thread: T, verdict: null, ruledAt: null, pointsDelta: null, hearer: null, refund: null, answer: null } as const;
     const overturned = rowsOf({ wallet: [paid('appeal', 'a1', -50), paid('refund', 'a1', 50)], appeals: [{ ...base, verdict: 'overturned', pointsDelta: -2, hearer: 'The Clerk' }] })[0]!;
     expect(overturned).toMatchObject({ kind: 'appeal', aura: 0 });
     expect(said(overturned)).toBe('Spritey appealed the warn points from your post #41, for 0.50 Aura. The plea is public. The Clerk overturned it: 2 points came off, and the 0.50 Aura came back.');
@@ -1027,11 +1027,11 @@ describe('the Mod Bots\' lines', () => {
   });
 
   test('the Aura is what the wallet\'s events say was paid, never today\'s price (the settings now say 25 and 50)', () => {
-    const report = { report: 'r1', character: 'q', at: '2099-10-29T17:00:00.000Z', post: 'p42', postSeq: 42, thread: T, verdict: 'dismissed', verdictAt: null, mod: 'The Clerk', refund: null } as const;
+    const report = { report: 'r1', character: 'q', at: '2099-10-29T17:00:00.000Z', post: 'p42', postSeq: 42, thread: T, verdict: 'dismissed', verdictAt: null, mod: 'The Clerk', refund: null, answer: null } as const;
     const row = rowsOf({ wallet: [paid('report', 'r1', -10)], reports: [report] })[0]!;
     expect(row.aura).toBe(-10);
     expect(said(row)).toContain('for 0.10 Aura. The report is public. The Clerk dismissed it. The 0.10 Aura was spent.');
-    const appeal = { appeal: 'a1', character: 'p', at: '2099-10-30T13:00:00.000Z', punishment: 'i1', punishmentKind: 'infraction', postSeq: 41, thread: T, verdict: 'upheld', ruledAt: null, pointsDelta: null, hearer: 'The Clerk', refund: null } as const;
+    const appeal = { appeal: 'a1', character: 'p', at: '2099-10-30T13:00:00.000Z', punishment: 'i1', punishmentKind: 'infraction', postSeq: 41, thread: T, verdict: 'upheld', ruledAt: null, pointsDelta: null, hearer: 'The Clerk', refund: null, answer: null } as const;
     const a = rowsOf({ wallet: [paid('appeal', 'a1', -30)], appeals: [appeal] })[0]!;
     expect(a.aura).toBe(-30);
     expect(said(a)).toContain('for 0.30 Aura.');
@@ -1052,7 +1052,7 @@ describe('the Mod Bots\' lines', () => {
   });
 
   test('each is in the tab of its own character, and in All; one character\'s lines are not in another\'s tab', () => {
-    const log = { infractions: [inf()], reports: [{ report: 'r1', character: 'q', at: '2099-10-29T17:00:00.000Z', post: 'p42', postSeq: 42, thread: T, verdict: null, verdictAt: null, mod: null, refund: null }] } satisfies Partial<Log>;
+    const log = { infractions: [inf()], reports: [{ report: 'r1', character: 'q', at: '2099-10-29T17:00:00.000Z', post: 'p42', postSeq: 42, thread: T, verdict: null, verdictAt: null, mod: null, refund: null, answer: null }] } satisfies Partial<Log>;
     expect(rowsOf(log, 'p').map((r) => r.kind)).toEqual(['infraction']);
     expect(rowsOf(log, 'q').map((r) => r.kind)).toEqual(['report']);
     expect(rowsOf(log, null).map((r) => r.kind).sort()).toEqual(['infraction', 'report']);
@@ -1152,7 +1152,7 @@ describe('the group lines', () => {
   });
 
   test('an appeal of a group move says what it was of, by the group\'s name and linked to the move, the ruling and the price; the lines for the move itself are Task 11\'s', () => {
-    const appeal = { appeal: 'a9', character: 'p', at: '2099-11-06T13:00:00.000Z', punishment: 'm1', punishmentKind: 'move', postSeq: null, thread: 'ann', verdict: null, ruledAt: null, pointsDelta: null, hearer: null, refund: null } as const;
+    const appeal = { appeal: 'a9', character: 'p', at: '2099-11-06T13:00:00.000Z', punishment: 'm1', punishmentKind: 'move', postSeq: null, thread: 'ann', verdict: null, ruledAt: null, pointsDelta: null, hearer: null, refund: null, answer: null } as const;
     const paidFor = (kind: 'appeal' | 'refund', change: number): Log['wallet'][number] => ({ settlement: null, kind, change, overflow: 0, floored: 0, balanceAfter: 100, ref: 'a9', at: '2099-11-06T13:00:00.000Z' });
     const mineRows = (appeals: Log['appeals'], wallet: Log['wallet'] = [paidFor('appeal', -50)]) => logRows(data({ log: { ...empty, groupMoves: [move()], appeals, wallet }, mine }), groupWords, 600, null).filter((r) => r.kind === 'appeal');
     const open = mineRows([appeal])[0]!;
@@ -1400,6 +1400,17 @@ describe('the payout cards\' lines', () => {
     const cushioned = [...lines, { character: 'p', reason: 'card.cushion', amount: 3, params: { card: 'pad', share: 0.5 }, shares: [] }];
     expect(scoredAs(cushioned, testInstance)).toBe('heel');
     expect(scoredAs([cushioned[2]!], testInstance)).toBeNull();
+  });
+
+  test('scoredAs leaves the crowd floor and the reveal perk out: neither is a class\'s reason, so neither unsets the class the other lines name', () => {
+    const cheered = { character: 'p', reason: 'face.cheered', amount: 4, shares: [] };
+    const floor = { character: 'p', reason: 'crowd.floor', amount: 1, shares: [] };
+    const perk = { character: 'p', reason: 'reveal.perk', amount: 2, shares: [] };
+    expect(scoredAs([cheered, floor], testInstance)).toBe('face');
+    expect(scoredAs([cheered, perk], testInstance)).toBe('face');
+    expect(scoredAs([cheered, floor, perk], testInstance)).toBe('face');
+    expect(scoredAs([floor], testInstance)).toBeNull();
+    expect(scoredAs([perk], testInstance)).toBeNull();
   });
 
   test('a 4D Chess that rode says what sprang it, that the cast landed as usual, and what each vote pays, from the card\'s own share', () => {
@@ -1956,6 +1967,19 @@ describe('the poll lines', () => {
   test('a line names no one else, whatever the options hold', () => {
     const [r] = rowsOf({ ballots: [ballot()], pollCloses: [{ act: 'k1', poll: 'pl', character: 'b', at, question: 'Best part?', place }] });
     expect(JSON.stringify(r)).not.toMatch(/voter|reacted/u);
+  });
+});
+
+describe('the moved-thread lines', () => {
+  const mine = [char('b', 'Wario', 'heel', undefined, PRONOUN_PRESETS.he)];
+  const at = '2026-11-20T12:00:00.000Z';
+  const said = (r: { details: readonly unknown[] }) => r.details.map((d) => (typeof d === 'string' ? d : (d as { text: string }).text)).join('');
+
+  test('a landed move of a thread the player\'s character started says where it went and where it left', () => {
+    const [r] = logRows(data({ log: { ...empty, moved: [{ move: 'm1', at, thread: 't9', character: 'b', from: 'x', to: 'y', title: 'Kart talk', fromName: 'General', toName: 'Karts' }] }, mine }), words, 600, null).filter((r) => r.kind === 'threadMoved');
+    expect(r).toMatchObject({ key: 'threadMoved:m1', kind: 'threadMoved', at, aura: 0, wallet: null, characters: ['b'] });
+    expect(r!.what).toBe('\u2018Kart talk\u2019 was moved to the Karts board');
+    expect(said(r!)).toBe('\u2018Kart talk\u2019 was moved to the Karts board. It left the General board.');
   });
 });
 

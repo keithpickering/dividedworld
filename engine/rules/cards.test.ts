@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { RARITIES, quadrantFree, faceUpOnly, instant, cuttable, OLD_VOICE_OFF, DISCIPLINE_KINDS, openDrive, giftSplit, wardTurnsAway, matchWords, SET_PHRASE_MOST, atOrBelow, refusalTime, spanMs, decidePlay, decideSet, decideDraw, decideWash, decideUse, effectsOnTarget, landsOn, noQuoteWords, quoteStop, ok, staffConfigOf, staffDrawOf, staffOffers, fallsOn, castOnPost, postTarget, refuse, effectsUp, postFullWords, roomOnPost, writeTokensMost, WRITE_TOKENS_MOST, rewindWords, type Writes, type CardEffect, type CardRules, type CardTarget } from './cards.ts';
+import { coatsOf, fromCoatString, takesOf } from './surface.ts';
+import { RARITIES, quadrantFree, faceUpOnly, instant, cuttable, OLD_VOICE_OFF, DISCIPLINE_KINDS, openDrive, giftSplit, wardTurnsAway, matchWords, SET_PHRASE_MOST, atOrBelow, refusalTime, spanMs, decidePlay, isLive, decideSet, decideDraw, decideWash, decideUse, effectsOnTarget, landsOn, noQuoteWords, quoteStop, ok, staffConfigOf, staffDrawOf, staffOffers, giftProblem, fallsOn, castOnPost, postTarget, refuse, effectsUp, postFullWords, roomOnPost, writeTokensMost, WRITE_TOKENS_MOST, rewindWords, type Writes, type CardEffect, type CardRules, type CardTarget } from './cards.ts';
 import { isPost, type ActKind, type Settings } from './types.ts';
 
 // The engine's own test cards: no instance's names (the engine/instance boundary).
@@ -36,6 +37,15 @@ test('the rarities are in order, and atOrBelow reads that order', () => {
   // A rarity that is not one of the four is below nothing and covers nothing.
   assert.equal(atOrBelow('mythic' as never, 'legendary'), false);
   assert.equal(atOrBelow('common', 'mythic' as never), false);
+});
+
+test('a card is priced from the effects already on its target: its own live plays, and not an ended one', () => {
+  const counting: CardRules = { ...cast('counting', 'common'), canApply: () => ok(undefined), playPrice: (_s, _t, _c, effects) => 100 * effects.filter((e) => e.card === 'counting' && isLive(e)).length };
+  const play = (act: string, ends?: string): CardEffect => ({ card: 'counting', act, ...(ends === undefined ? {} : { ends }) });
+  const priced = (effects: CardEffect[]) => { const d = decidePlay(counting, settings, post, effects, {}, ''); assert.equal(d.ok, true); return d.ok ? d.value.price : -1; };
+  assert.equal(priced([]), 0);
+  assert.equal(priced([play('a', soon), play('b', soon)]), 200);
+  assert.equal(priced([play('a', soon), play('b', soon), play('c', gone)]), 200, 'an ended play is not counted');
 });
 
 test('a ward that came in with a malformed end still holds, and one whose card is not named is called a ward', () => {
@@ -653,34 +663,50 @@ test('a card\'s repairStaff is the persona\'s alone: a player\'s play with the s
 
 // A surface card: its draws and washes are the card's to keep; the engine counts their cells and reads the limit from the settings.
 const strokeOf = (input: unknown) => (typeof input === 'object' && input !== null && Array.isArray((input as { strokes?: unknown }).strokes) ? ok({ strokes: (input as { strokes: never[] }).strokes, payload: { kept: true } }) : refuse('draw some strokes'));
-const wall: CardRules = { ...cast('wall', 'rare'), screenReads: [{ key: 'wall.limit', whole: true, min: 1, max: 100 }], surface: { limitKey: 'wall.limit', mostLive: 48, validateDraw: strokeOf, validateWash: (i) => (i === 'nothing' ? refuse('wash something') : strokeOf(i)) } };
+const washOf = (input: unknown) => ok({ cuts: ((input as { cuts: { draw: string; presses: [number, number][] }[] }).cuts).map((c) => ({ ...c, radius: 0.03, aspect: 1 })), payload: { kept: true } });
+const wall: CardRules = { ...cast('wall', 'rare'), screenReads: [{ key: 'wall.limit', whole: true, min: 1, max: 100 }], surface: { limitKey: 'wall.limit', mostLive: 48, coats: { line: 20, most: 40 }, validateDraw: strokeOf, validateWash: (i) => (i === 'nothing' ? refuse('wash something') : washOf(i)) } };
 const dab = { strokes: [{ width: 0.012, aspect: 1, points: [[0.505, 0.505]] }] };
 const walled = { cardSettings: { 'wall.limit': 40 } } as unknown as Settings;
 
-test('a draw is refused with the card\'s own words, and kept with its cells and the limit from the settings', () => {
+test('a draw is refused with the card\'s own words, and kept with its coat string and the limit from the settings', () => {
   assert.deepEqual(decideDraw(wall, walled, 'scribble'), { ok: false, why: 'draw some strokes' });
   const drawn = decideDraw(wall, walled, dab);
   assert.equal(drawn.ok, true);
   if (!drawn.ok) return;
   assert.deepEqual(drawn.value.payload, { kept: true });
-  assert.equal(drawn.value.cells.length, 10000);
-  assert.equal(drawn.value.cells.indexOf('1'), 50 * 100 + 50);
-  assert.equal(drawn.value.cells.split('1').length - 1, 1);
+  assert.equal(drawn.value.coats.length, 10000);
+  assert.deepEqual(fromCoatString(drawn.value.coats), coatsOf(dab.strokes as never, { line: 20, most: 40 }), 'it decodes to the coats of its strokes');
+  assert.equal(drawn.value.coats.indexOf('k'), 50 * 100 + 50, 'a dab lays one line (20 tenths) on its cell');
   assert.equal(drawn.value.most, 4000);
   const other = decideDraw(wall, { cardSettings: { 'wall.limit': 7 } } as unknown as Settings, dab);
   assert.equal(other.ok && other.value.most, 700);
 });
 
-test('a wash is refused with the card\'s own words, and kept with its cells', () => {
-  assert.deepEqual(decideWash(wall, walled, 'nothing'), { ok: false, why: 'wash something' });
-  const washed = decideWash(wall, walled, dab);
-  assert.equal(washed.ok && washed.value.cells.indexOf('1'), 5050);
+test('a wash is refused with the card\'s own words, and names one entry per cut draw with what its presses take', () => {
+  const none = new Map<string, unknown>();
+  assert.deepEqual(decideWash(wall, walled, 'nothing', none), { ok: false, why: 'wash something' });
+  const input = { cuts: [{ draw: 'd1', presses: [[0.505, 0.505]] }, { draw: 'd2', presses: [[0.2, 0.2], [0.21, 0.2]] }] };
+  const washed = decideWash(wall, walled, input, none);
   assert.equal(washed.ok && washed.value.payload.kept, true);
+  assert.ok(washed.ok);
+  if (!washed.ok) return;
+  assert.deepEqual(washed.value.takes.map((t) => t.draw), ['d1', 'd2']);
+  assert.deepEqual(fromCoatString(washed.value.takes[0]!.takes), takesOf([[0.505, 0.505]], 0.03, 1));
+  assert.equal(washed.value.takes[1]!.takes.length, 10000);
+});
+
+test('a wash that cuts one draw in two pieces (two of its groups) gives that draw one entry, its presses taken together', () => {
+  const input = { cuts: [{ draw: 'd1', presses: [[0.3, 0.3]] }, { draw: 'd2', presses: [[0.2, 0.2]] }, { draw: 'd1', presses: [[0.305, 0.3]] }] };
+  const washed = decideWash(wall, walled, input, new Map());
+  assert.ok(washed.ok);
+  if (!washed.ok) return;
+  assert.deepEqual(washed.value.takes.map((t) => t.draw), ['d1', 'd2']);
+  assert.deepEqual(fromCoatString(washed.value.takes[0]!.takes), takesOf([[0.3, 0.3], [0.305, 0.3]], 0.03, 1));
 });
 
 test('a card with no surface takes no draw and no wash, and a limit the settings do not hold is a fault', () => {
   assert.equal(decideDraw(plain, walled, dab).ok, false);
-  assert.equal(decideWash(plain, walled, dab).ok, false);
+  assert.equal(decideWash(plain, walled, dab, new Map()).ok, false);
   assert.throws(() => decideDraw(wall, { cardSettings: {} } as unknown as Settings, dab), /wall\.limit/);
 });
 
@@ -689,7 +715,7 @@ test('a surface card is played with its first draw, and refused without it; othe
   assert.deepEqual(none, { ok: false, why: 'draw your tag first' });
   const played = decidePlay(wall, walled, post, [], {}, '', { first: dab });
   assert.equal(played.ok && played.value.draw?.most, 4000);
-  assert.equal(played.ok && played.value.draw?.cells.indexOf('1'), 5050);
+  assert.equal(played.ok && played.value.draw?.coats.indexOf('k'), 5050);
   assert.deepEqual(decidePlay(wall, walled, post, [], {}, '', { first: 'scribble' }), { ok: false, why: 'draw some strokes' });
   const plainPlay = decidePlay(plain, settings, post, [], {}, '');
   assert.equal(plainPlay.ok && plainPlay.value.draw, undefined);
@@ -993,6 +1019,24 @@ test('a cleared play, an ended one and an effect from above count none; a live b
   assert.deepEqual(decidePlay(drawer, limit, post, [back('a'), drawing('b')], {}, ''), { ok: false, why: said });
 });
 
+test('a final clear holds no stack place; a clear that is not final still does', () => {
+  const clean = (s: unknown) => (s as { clean?: boolean } | null)?.clean === true;
+  const finals: CardRules = { ...cast('finals', 'common'), drawsEffect: { cleared: clean, final: true } };
+  const plain1: CardRules = { ...cast('plain1', 'common'), drawsEffect: { cleared: clean } };
+  const now = new Date();
+  const play = (card: string, extra: Partial<CardEffect> = {}): CardEffect => ({ card, act: `${card}-${Math.random()}`, drawing: true, ...extra });
+  const clearedFinal = [play('finals', { cleared: true })];
+  assert.equal(landsOn(finals, post, clearedFinal, now).ok, true, 'a cleared play of a final card blocks nothing');
+  assert.equal(landsOn(plain1, post, [play('plain1', { cleared: true })], now).ok, false, 'a cleared play of a card that is not final still holds its place');
+  assert.equal(landsOn(finals, post, [play('finals')], now).ok, false, 'an uncleared play holds its place');
+  assert.equal(landsOn(plain1, post, [play('plain1')], now).ok, false);
+  assert.equal(landsOn(finals, post, [play('plain1', { cleared: true })], now).ok, true, 'another card\'s cleared play changes nothing');
+  assert.equal(landsOn(plain1, post, [play('finals', { cleared: true })], now).ok, true);
+  assert.equal(landsOn(finals, post, [play('plain1')], now).ok, true);
+  assert.equal(landsOn(finals, post, [play('finals', { cleared: true }), play('finals')], now).ok, false, 'the uncleared one still blocks');
+  assert.equal(effectsUp(post, clearedFinal, now), 0, 'effectsUp is unchanged: a cleared play counts none');
+});
+
 test('a target that is not a post is never refused by the count', () => {
   const character = { reach: 'character', act: 'c', kind: 'character' } as unknown as CardTarget;
   assert.equal(effectsUp(character, full, new Date()), 0);
@@ -1074,4 +1118,35 @@ test('a rewind card is face up only and is never offered to a staff persona', ()
   assert.equal(staffOffers(clock), false);
   const { rewind: _gone, ...bare } = clock;
   assert.equal(staffOffers(bare as CardRules), true, 'the same card without the rewind');
+});
+
+// A card wrapped in another (season two design, section 1.4): a present holds a Move cast on a post, opened by the post's author.
+const present: CardRules = { ...cast('present', 'uncommon'), wraps: true };
+
+test('a wrapper is face up only and is never offered to a staff persona', () => {
+  assert.equal(faceUpOnly(present), true);
+  assert.equal(faceUpOnly(plain), false, 'the same card without wraps');
+  assert.equal(staffOffers(present), false, 'a persona\'s play has no second card to give');
+  assert.equal(staffOffers(plain), true);
+});
+
+test('giftProblem holds a Move cast on a post, and says in plain words why a card cannot be wrapped', () => {
+  assert.equal(giftProblem(present, plain, {}), null);
+  assert.equal(giftProblem(present, inky, { ink: 'red' }), null);
+  assert.equal(giftProblem(present, present, {}), "a present can't hold another present");
+  assert.equal(giftProblem(present, shield, {}), 'a present holds a Move that is cast on a post', 'a Use is not a Move');
+  assert.equal(giftProblem(present, snare, {}), 'a present holds a Move that is cast on a post', 'a Set is not a Move');
+  assert.equal(giftProblem(present, ground, {}), 'a present holds a Move that is cast on a post', 'a Move on a thread does not reach a post');
+  assert.equal(giftProblem(present, inky, { ink: 'blue' }), 'the ink is red', 'the gift\'s own validator speaks');
+  assert.equal(giftProblem(plain, plain, {}), 'Test plain holds no card', 'only a wrapper holds a gift');
+});
+
+test('giftProblem refuses a gift an open with no words could never land, in true words', () => {
+  const words = "a present can't hold a card that needs words of its own";
+  assert.equal(giftProblem(present, { ...plain, needsMessage: 'say why' }, {}), words);
+  assert.equal(giftProblem(present, { ...plain, replies: true }, {}), words);
+  assert.equal(giftProblem(present, { ...plain, surface: {} as never }, {}), words);
+  // A card that writes buys its tokens and meets the old voice at its own play; an open makes neither, so its job would only refund (the owner's #1263 answer, extended).
+  assert.equal(giftProblem(present, { ...plain, writes: {} as never }, {}), "a present can't hold a card that writes");
+  assert.equal(giftProblem(present, plain, {}), null);
 });

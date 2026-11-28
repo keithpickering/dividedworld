@@ -45,7 +45,13 @@ interface World {
   failOn?: Record<string, number | 'always'>;
   /** Visits the tick files while the model is thinking (the race). */
   tickFiles?: string[];
-  /** When set, pool_thread reports this many long posts (Poster0 oldest, the inspected post last) instead of the one short one. */
+  /** When set, pool_read reports this many long posts (Poster0 oldest, the inspected post last) instead of the one short one. */
+  /** What `pool_read` adds (0426): the inspected post's poll, plays and reactions, and the thread's origin. */
+  extras?: { post?: Record<string, unknown>; origin?: Record<string, unknown> };
+  /** The whole body `pool_read` gives the inspected post. */
+  postBody?: string;
+  /** `pool_read` does not hold the inspected post. */
+  unreadable?: boolean;
   longThread?: number;  /** What `mod_group_context` answers. */
   groups?: { conferred: { key: string; name: string; tone: string }[]; characters: { id: string; capped: boolean; held: boolean }[] };
 }
@@ -90,10 +96,12 @@ function fakeDb(w: World = {}) {
         case 'staff_memory_at': return null as T;
         case 'staff_notes_recent': return ['Games gets bumped.'] as T;
         case 'character_faces': return {} as T;
-        case 'pool_thread': {
-          const v = visits.find((x) => x.thread === args.in_thread)!;
-          if (w.longThread) return { title: 'Best Mario game?', posts: Array.from({ length: w.longThread }, (_, i) => ({ act: i === w.longThread! - 1 ? v.post : `x${i}`, name: `Poster${i}`, body: `post ${i} ${'the quick brown fox jumps over a lazy dog '.repeat(8)}` })) } as T;
-          return { title: 'Best Mario game?', posts: [{ act: v.post, name: 'Bob', body: 'Odyssey. Odyssey.' }] } as T;
+        case 'pool_read': {
+          const v = visits.find((x) => x.post === (args.named as string[])[0])!;
+          const at = '2026-11-04T09:00:00.000Z';
+          if (w.unreadable) return { title: 'Best Mario game?', self: null, posts: [] } as T;
+          if (w.longThread) return { title: 'Best Mario game?', self: null, posts: Array.from({ length: w.longThread }, (_, i) => ({ act: i === w.longThread! - 1 ? v.post : `x${i}`, seq: i + 1, at, author: `poster-${i}`, name: `Poster${i}`, pronouns: null, body: `post ${i} ${'the quick brown fox jumps over a lazy dog '.repeat(8)}`, replyTo: null, quotes: [] })) } as T;
+          return { title: 'Best Mario game?', self: null, posts: [{ act: v.post, seq: 1, at, author: 'bob', name: 'Bob', pronouns: null, body: w.postBody ?? 'Odyssey. Odyssey.', replyTo: null, quotes: [], ...w.extras?.post }], ...(w.extras?.origin ? { origin: w.extras.origin } : {}) } as T;
         }
         case 'apply_mod_move': {
           const staffKey = String(args.staff);
@@ -161,6 +169,7 @@ test('a due visit is filed with the Mod\'s line: one light-tier filing call nami
   const c = m.chats[0]!;
   assert.equal(c.duty, 'filing');
   assert.equal(c.tier, 'light');
+  assert.equal(c.maxTokens, 1_000, 'a chat filing keeps its cap');
   assert.equal(c.staff, MON);
   assert.ok(c.rules);
   assert.match(c.system, /Crack down on bumping in Games\./, 'the Boss\'s order');
@@ -181,7 +190,7 @@ test('a filing with a move queues it as the Mod\'s, caused by the visit, then fi
   const [asked] = d.of('apply_mod_move');
   assert.equal(asked!.staff, MON);
   assert.equal(asked!.cause_act, V1);
-  assert.deepEqual(asked!.move, { kind: 'setRule', params: { board: GAMES, predicate: 'noAllCaps', param: null, band: 'minor' }, expires_in_hours: 48, why: 'Too much shouting.' });
+  assert.deepEqual(asked!.move, { kind: 'setRule', params: { board: GAMES, predicate: 'noAllCaps', param: null, band: 'minor' }, expires_in_hours: 48, why: 'Too much shouting.', line: null });
   assert.equal(d.state.moves.length, 1);
   assert.equal(d.state.allowance.get(MON), 1);
   assert.deepEqual(d.of('file_visit'), [{ visit_act: V1, line: 'Enough.' }]);
@@ -191,6 +200,23 @@ test('a filing with a move queues it as the Mod\'s, caused by the visit, then fi
   // The schema offered the move, from the beat.
   const props = (m.chats[0]!.schema as { properties: Record<string, any> }).properties;
   assert.deepEqual(props['move'].properties.params.properties.board.enum, [GAMES]);
+});
+
+test('a filing passes its thread to the prompt and its board to the repair: a Mod\'s moveThread of the visit\'s thread queues, one of any other thread is dropped', async () => {
+  const MORE = '55555555-5555-4555-8555-555555555555';
+  const standing = { [MON]: mod(2, { beat: [{ id: GAMES, name: 'Games' }, { id: MORE, name: 'More' }] }) };
+  const mt = (thread: string) => ({ words: 'Moved.', move: { kind: 'moveThread', params: { thread, board: MORE }, expires_in_hours: 0, why: 'It belongs in More.' } });
+  const d = fakeDb({ visits: [due(V1, P1)], standing });
+  const m = fakeModels(() => mt(T1));
+  assert.ok((await run(d, m)).status === 'ok');
+  assert.ok(m.chats[0]!.system!.includes(`this thread, ${T1}, to another board`), 'the prompt names the visit\'s thread');
+  assert.deepEqual((m.chats[0]!.schema as any).properties.move.properties.params.properties.thread, { type: 'string', enum: [T1] });
+  assert.deepEqual(d.of('apply_mod_move').map((a) => a.move), [{ kind: 'moveThread', params: { thread: T1, board: MORE }, expires_in_hours: 0, why: 'It belongs in More.', line: null }]);
+  const other = fakeDb({ visits: [due(V1, P1)], standing });
+  const out = await run(other, fakeModels(() => mt('99999999-9999-4999-8999-999999999999')));
+  assert.ok(out.status === 'ok');
+  assert.equal(other.of('apply_mod_move').length, 0);
+  assert.deepEqual(out.filings[0]!.dropped, [{ path: 'move.params.thread', predicate: 'knownThread' }]);
 });
 
 test('an expiry past ruleDaysMost is clamped with a trim on the record; a board off the beat drops the move, the predicate named, and the line still files', async () => {
@@ -286,14 +312,14 @@ test('a ledger row that cannot be written stops the run: an unrecorded call is n
   assert.equal(d.count('file_visit'), 0);
 });
 
-test('a line past 280 characters is cut at a sentence, the trim recorded', async () => {
+test('a line past the post bound (a filing line is a post) is cut at a sentence, the trim recorded', async () => {
   const d = fakeDb({ visits: [due(V1, P1)] });
-  const m = fakeModels(() => ({ words: 'This post broke a rule. '.repeat(40) }));
+  const m = fakeModels(() => ({ words: 'This post broke a rule. '.repeat(400) }));
   const out = await run(d, m);
   assert.ok(out.status === 'ok');
   const line = d.of('file_visit')[0]!.line as string;
-  assert.ok(line.length <= 280 && line.endsWith('rule.'));
-  assert.equal(out.filings[0]!.trims[0] && (out.filings[0]!.trims[0] as { predicate: string }).predicate, 'maxLength(280)');
+  assert.ok(line.length <= 2000 && line.length > 280 && line.endsWith('rule.'));
+  assert.equal(out.filings[0]!.trims[0] && (out.filings[0]!.trims[0] as { predicate: string }).predicate, 'maxLength(2000)');
 });
 
 test('past filingLinesPerDay the stock line files and no model is called; the count carries across the run', async () => {
@@ -322,6 +348,7 @@ test('an old-voice persona\'s line is a raw completion, and its move a chat call
   assert.equal(m.completions[0]!.staff, MON);
   assert.deepEqual(m.completions[0]!.stop, ['\n']);
   assert.ok(m.completions[0]!.prompt.endsWith(`${old.system.roster.find((p) => p.key === MON)!.name}:`));
+  assert.equal(m.completions[0]!.maxTokens, 400);
   assert.equal(m.chats.length, 1, 'the move is a second, chat call');
   assert.equal(m.chats[0]!.duty, 'filing');
   assert.match(m.chats[0]!.messages[0]!.content, /Hey, quit it with the double posting/, 'it is shown the line it said');
@@ -352,7 +379,9 @@ test('an old voice\'s filing asks for the most the window leaves, and its frame 
     await run(d, m, world);
     return { req: m.completions[0]!, count: tokenCounter(world.settings.oldVoiceTokenizer), window: world.settings.oldVoiceWindow };
   };
-  assert.equal((await room({})).req.maxTokens, 160);
+  const roomy = await room({});
+  assert.equal(roomy.req.maxTokens, 400, 'the chatter\'s post bound, not the old line\'s');
+  assert.equal(roomy.req.maxChars, Math.min(dividedWorld.settings.postMaxLength, 2000), 'the outcome post\'s bound');
   const tight = await room({ oldVoiceWindow: 400, oldVoicePromptFloor: 300 });
   assert.equal(tight.req.maxTokens, 100, 'a window of 400 with a floor of 300 leaves 100');
   assert.ok(tight.count(tight.req.prompt) <= tight.window - 100, 'the prompt fits the budget');
@@ -360,7 +389,7 @@ test('an old voice\'s filing asks for the most the window leaves, and its frame 
   assert.match(bare.req.prompt, /\[Moderator action: [^\n]*\]\n[^\n]*:$/, 'the moderator-action line and the Mod\'s own line are never removed');
 });
 
-test('an old voice\'s filing drops the thread\'s oldest posts when the thread overflows the window less its line', async () => {
+test('an old voice\'s filing drops whole posts, lowest tier first, when the thread overflows the window less its line', async () => {
   const world = { ...withVoice(MON, 'oldVoice'), settings: { ...dividedWorld.settings, oldVoiceWindow: 400, oldVoicePromptFloor: 300, digestExcerptChars: 300, pool: { ...dividedWorld.settings.pool, chatterThreadPosts: 8 } } };
   const d = fakeDb({ visits: [due(V1, P1)], longThread: 8 });
   const m = fakeModels(() => ({ move: move() }), 'A line.');
@@ -370,7 +399,7 @@ test('an old voice\'s filing drops the thread\'s oldest posts when the thread ov
   const budget = world.settings.oldVoiceWindow - req.maxTokens!;
   assert.equal(req.maxTokens, 100);
   assert.ok(count(req.prompt) <= budget, `${count(req.prompt)} tokens against a budget of ${budget}`);
-  assert.ok(!req.prompt.includes('Poster0:') && req.prompt.includes('Poster7:'), 'the oldest posts went and the newest stayed');
+  assert.ok(!req.prompt.includes('Poster1:') && req.prompt.includes('Poster0:') && req.prompt.includes('Poster7:'), 'a stranger\'s post went before the opener, and the inspected post stayed');
   assert.match(req.prompt, /\[Moderator action: [^\n]*\]\n[^\n]*:$/);
 });
 
@@ -571,7 +600,7 @@ test('a filing whose answer carries a conferGroup queues it with the apology dem
   const out = await run(d, m);
   assert.ok(out.status === 'ok');
   assert.match(m.chats[0]!.system, /trial \(Trial Members\)/);
-  assert.deepEqual(d.of('apply_mod_move')[0]!.move, { kind: 'conferGroup', params: { character: WHO, group: 'trial', board: GAMES }, expires_in_hours: 48, why: 'Needs a cooling off.', demand: { kind: 'apologyAccepted', params: {} } });
+  assert.deepEqual(d.of('apply_mod_move')[0]!.move, { kind: 'conferGroup', params: { character: WHO, group: 'trial', board: GAMES }, expires_in_hours: 48, why: 'Needs a cooling off.', line: null, demand: { kind: 'apologyAccepted', params: {} } });
   assert.equal(d.state.moves.length, 1);
   assert.equal(d.state.allowance.get(MON), 1);
   assert.deepEqual(d.of('file_visit'), [{ visit_act: V1, line: 'Cool off.' }]);
@@ -624,4 +653,59 @@ test('learnMod: a persona\'s own pronouns are its file\'s, else settings.pronoun
   assert.equal(known.names[OPINED], `${'L'.repeat(60)} (it/its)`, 'cut to 60 before the tag, the missing profile taking the default');
   const tagged = await learnMod(db, withOwn(undefined), { pool, pronouns: she }, base.key);
   assert.equal(tagged.names[OPINED], `${'L'.repeat(60)} (she/her)`);
+});
+
+test('a filing on a 5,000-character post passes it whole; one whose post cannot be read files the stock line and asks no model', async () => {
+  const long = `${'A very long case for the defense of the pineapple. '.repeat(100)}`.slice(0, 5_000);
+  const d = fakeDb({ visits: [due(V1, P1)], postBody: long });
+  const m = fakeModels(() => ({ words: 'Noted.' }));
+  const out = await run(d, m);
+  assert.ok(out.status === 'ok');
+  const message = m.chats[0]!.messages[0]!.content;
+  assert.equal(message.split(long).length - 1, 1, 'the whole post, once');
+  assert.ok(!message.includes('…'));
+  assert.deepEqual(d.of('pool_read').map((a) => [a.staff_key, a.named]), [[MON, [P1]]], 'read for the Mod, naming the inspected post');
+  const gone = fakeDb({ visits: [due(V1, P1)], unreadable: true });
+  const none = fakeModels(() => ({ words: 'Noted.' }));
+  const filed = await run(gone, none);
+  assert.ok(filed.status === 'ok');
+  assert.equal(none.chats.length + none.completions.length, 0, 'no ruling on a post the Mod did not see');
+  assert.equal(filed.filings[0]!.line, 'stock');
+  assert.match(filed.filings[0]!.why!, /cannot be read/);
+  assert.equal(gone.of('file_visit').length, 1, 'the visit is filed all the same');
+});
+
+// ---- Reads see the board (docs/plans/2026-11-25-reads-see-the-board-plan.md, Task 5) ----
+
+const POLL = { question: 'Best kart?', options: ['Standard', 'Bike'], pick: 1, secret: false, endsAt: '2099-01-01T00:00:00.000Z', closed: false, closedBy: null, closedAt: null, counts: [3, 1], voters: 4 };
+const PLAY = (play: string) => ({ play, card: null, at: '2026-11-04T09:30:00.000Z', by: null, config: null, state: null, text: null, covered: null });
+const ORIGIN = { kind: 'post', place: { kind: 'post', seq: 4, title: 'Best kart?' }, at: '2026-05-01T00:00:00.000Z', spunAt: '2026-11-03T00:00:00.000Z', moment: false,
+  post: { act: 'origin-act', seq: 4, at: '2026-05-01T00:00:00.000Z', author: 'wario', name: 'Wario', pronouns: null, body: 'The origin words.', title: 'Best kart?', poll: null, plays: [], reactions: {} } };
+
+test('a filing is sent the judged post\'s poll, plays and reactions and the thread\'s origin, rendered at the run\'s clock', async () => {
+  const d = fakeDb({ visits: [due(V1, P1)], extras: { post: { poll: POLL, plays: [PLAY('play-1'), PLAY('play-2')], reactions: { [dividedWorld.reactions[0]!.key]: 3 } }, origin: ORIGIN } });
+  const m = fakeModels(() => ({ words: 'Noted.' }));
+  const out = await run(d, m);
+  assert.ok(out.status === 'ok');
+  const message = m.chats[0]!.messages[0]!.content;
+  assert.ok(message.includes('[poll on this post] "Best kart?" (pick one)'), 'the poll');
+  assert.ok(message.includes('Open: ends in '), 'its end is read against the run\'s clock (the slot, 2026), not a later one');
+  assert.equal(message.split('was played on this post').length - 1, 2, 'both plays');
+  assert.ok(message.includes(`[Reactions: ${dividedWorld.reactions[0]!.emoji} 3]`), 'the reactions');
+  assert.ok(message.includes('(This thread was spun '), 'the origin line');
+  assert.ok(message.includes('The origin words.'), 'the origin block');
+});
+
+test('a Mod\'s landing line reaches apply_mod_move, trimmed to 280 and recorded on the call\'s record', async () => {
+  const d = fakeDb({ visits: [due(V1, P1)] });
+  await run(d, fakeModels(() => ({ words: 'Filed.', move: move({ line: '{appellant} is warned. '.repeat(20) }) })));
+  const [asked] = d.of('apply_mod_move');
+  const line = (asked!.move as { line: string | null }).line!;
+  assert.ok(line.length <= 280 && line.startsWith('appellant is warned.'), line);
+  const trims = d.state.records[0]!.record.trims as { path: string; predicate: string }[];
+  assert.ok(trims.some((t) => t.path === 'move.line' && t.predicate === 'tokens(ruleSet)'), JSON.stringify(trims));
+  assert.ok(trims.some((t) => t.path === 'move.line' && t.predicate === 'maxLength(280)'), JSON.stringify(trims));
+  const e = fakeDb({ visits: [due(V1, P1)] });
+  await run(e, fakeModels(() => ({ words: 'Filed.', move: move() })));
+  assert.equal((e.of('apply_mod_move')[0]!.move as { line: unknown }).line, null, 'no line is sent as null: the stock line stands in');
 });

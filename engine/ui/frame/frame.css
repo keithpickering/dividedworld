@@ -25,11 +25,28 @@
   justify-content: space-between;
   align-items: baseline;
   gap: 0.4em 1.2em;
-  /* The banner and the boards' bar are one block (the board-look design): the banner's ground, then the bar's, one frame round both. */
-  background: var(--kb-banner-bg);
+  /*
+   * The banner and the boards' bar are one block (the board-look design): the banner's ground, then the bar's, one frame round both.
+   * A theme's art (BannerArt, engine/ui/types.ts: the root's --kb-banner-art-* properties, set by applyAppearance) is tiled across the
+   * banner's foot over that ground, still where motion is reduced, and the foot is lowered by its `clear` so the words stand above it
+   * on the ground contrast.ts holds them on; every rule that sets the banner's padding adds it. With no art the layer is none and the
+   * foot is the banner's own.
+   */
+  --kb-banner-art-now: var(--kb-banner-art-moving);
+  background: var(--kb-banner-art-now, none) left bottom / auto var(--kb-banner-art-height, 0px) repeat-x, var(--kb-banner-bg);
   border: 1px solid var(--kb-frame);
-  padding: 16px 18px;
+  padding: 16px 18px calc(16px + var(--kb-banner-art-clear, 0px));
   margin-top: 18px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-kb-motion="full"]) .kb-banner {
+    --kb-banner-art-now: var(--kb-banner-art-still);
+  }
+}
+
+:root[data-kb-motion="reduce"] .kb-banner {
+  --kb-banner-art-now: var(--kb-banner-art-still);
 }
 
 .kb-banner,
@@ -209,13 +226,15 @@
 }
 
 /*
- * The masthead's two lines and the column's two rows are taller than the name alone, so the banner's own padding gives that height back:
- * both stand centered and the banner keeps the board's height.
+ * The masthead's two lines, and the column's two rows where the search box is drawn, are taller than the name alone, so the banner's own
+ * padding gives that height back: both stand centered and the banner keeps the board's height, with the search box and without it, signed
+ * in and signed out alike (the owner's word of 2026-11-23; e2e/banner-height.spec.ts).
  */
 @media (min-width: 40.0625em) {
-  .kb-banner:has(.kb-banner-search) {
+  .kb-banner {
     align-items: center;
-    padding-block: 6px;
+    /* The foot lowered by the theme's art, if any (.kb-banner above). */
+    padding-block: 6px calc(6px + var(--kb-banner-art-clear, 0px));
   }
 }
 
@@ -266,6 +285,30 @@
   text-align: center;
   font-size: var(--kb-size-fine);
   color: var(--kb-muted);
+}
+
+/* The credit and its two links, Source and License & credits (Frame.tsx): one line, wrapping on a phone. */
+.kb-footer-credit {
+  margin: 0;
+}
+
+.kb-footer-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 1em;
+  margin-left: 1em;
+}
+
+.kb-footer-links a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+/* The credit for the theme's art, as its license asks, on its own line above the badges. */
+.kb-art-credit {
+  margin: 0.4em 0 0;
 }
 
 .kb-badges {
@@ -631,6 +674,17 @@ button.kb-hud-secret:hover {
 button.kb-hud-secret:focus-visible {
   outline: 3px solid var(--kb-glass-text-hi);
   outline-offset: 3px;
+}
+
+/* The Turn's opener stands under the avatar, in the plate's left column (the class line is full: a Turn there wrapped to a line of its own and made the HUD 12px taller). Its place is in rem, as the avatar's is, so it keeps its column at every text size; the phone's HUD has no name plate, and My characters opens the Turn there. */
+:where(:root:not([data-kb-layout='phone'])) .kb-hud-turn {
+  position: absolute;
+  left: 22px;
+  top: calc(1.9375rem + 5.25rem + 0.5rem);
+}
+
+:where(:root[data-kb-layout='phone']) .kb-hud-turn {
+  display: none;
 }
 
 /* The Reveal's done line, in the plate under the class line; empty, it takes no room. */
@@ -1950,7 +2004,7 @@ button.kb-hud-secret:focus-visible {
 @media (max-width: 40em) {
   .kb-banner {
     align-items: center;
-    padding: 6px 16px;
+    padding: 6px 16px calc(6px + var(--kb-banner-art-clear, 0px));
   }
 
   /* The name at the phone board's size (the board-look design: 22px in the house theme). */

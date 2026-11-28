@@ -11,12 +11,12 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { BbCode } from '../bbcode/render.tsx';
 import { MoveTag } from '../board/MoveNotice.tsx';
-import { PostEffects } from '../cards/Effects.tsx';
+import { PostEffects, WriteLateNote } from '../cards/Effects.tsx';
 import { PostMarks, type FormAsk } from '../cards/Marks.tsx';
 import { AppealCtx, ViolationNotice } from '../cards/Visit.tsx';
 import { useReachShown } from '../cards/PlayActions.tsx';
 import { effectsOf } from '../cards/land.ts';
-import { livePlays, usePlays, useRewound } from '../cards/plays.ts';
+import { usePlays, useRewound } from '../cards/plays.ts';
 import type { CardPlay } from '../cards/types.ts';
 import { quoteStop } from '../../rules/cards.ts';
 import { isPost, type Instance } from '../../rules/types.ts';
@@ -30,20 +30,23 @@ import { Link } from '../router.tsx';
 import { Origin } from '../spin/Origin.tsx';
 import { SpinForm, useSpinDrafts } from '../spin/SpinForm.tsx';
 import { SpunInto } from '../spin/SpunInto.tsx';
-import { Reactions } from '../reactions/Reactions.tsx';
+import { ReactionRowScope, Reactions } from '../reactions/Reactions.tsx';
+import { useLooseReactions } from './loose.ts';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
 import { lowerFirst } from '../copy-words.ts';
+import { cardNameOf } from '../../rules/card-names.ts';
 import { useKayfa } from '../context.tsx';
 import { ThreadCtx, useOwnerOf, useThread, type ThreadContext, type Under } from './context.ts';
 import { moveOffice } from '../board/move-words.ts';
 import { GroupMoveLine, RulingTag, rulingOf } from './GroupMove.tsx';
-import { ConcealingNote, HiddenNote, HiddenOwn, useMyHidden } from '../conduct/Hidden.tsx';
+import { ConcealingLate, ConcealingNote, HiddenNote, HiddenOwn, useMyHidden } from '../conduct/Hidden.tsx';
 import { AnnounceLine, LastEdited, MoveEndLine, MoveKeepLine, SystemPost, UnmaskLine, quoteHead, text, useHistory, when, type PostAbout } from './lines.tsx';
 import { pageOf, threadHref } from './pages.ts';
 import { forgedList } from '../../bbcode/quoted.ts';
-import { FoldBar } from './FoldBar.tsx';
 import { Poll } from '../polls/Poll.tsx';
-import { RowFoldCtx, useFoldMotion } from './fold.tsx';
+import { useRowCovering } from './cover.tsx';
+import { useRowFilling } from './fill.tsx';
+import { FoldedRow, useRowFolding } from './fold.tsx';
 
 export { ThreadCtx, type ThreadContext };
 
@@ -119,7 +122,7 @@ function Body({ act, name, spoken, person, editing, own, onEdit, onDone, marks, 
           {editing
             ? <EditPost key={own?.words ?? ''} act={editable} seq={act.seq!} onDone={onDone} onSaved={changed} {...(own ? { start: own.words } : {})} />
             : act.concealing === true && !hidden
-              ? <ConcealingNote />
+              ? <><ConcealingNote /><ConcealingLate /></>
               : hidden
               ? (
                 <>
@@ -170,7 +173,7 @@ function Actions({ act, about, canEdit, editing, onEdit, editButton, spinOrigin,
   readonly act: Act; readonly editing: boolean; readonly onEdit: () => void; readonly editButton: React.RefObject<HTMLButtonElement | null>;
   readonly spinOrigin: SpinOrigin | null; readonly setSpinOrigin: (o: SpinOrigin | null) => void;
 }) {
-  const { quote, plays } = useThread();
+  const { quote, plays, summary } = useThread();
   const owner = useOwnerOf();
   const { instance } = useKayfa();
   const { actingCharacters } = usePlayer();
@@ -199,7 +202,9 @@ function Actions({ act, about, canEdit, editing, onEdit, editButton, spinOrigin,
           {onReport && <button type="button" className="kb-button" data-kb-size="small" aria-haspopup="dialog" onClick={(e) => onReport(e.currentTarget)}>Report</button>}
         </div>
         {/* Under the buttons, out of the content area: an effect on the post neither covers the list nor is sized around it. */}
-        <SpunInto act={act.id} />
+        <SpunInto act={act.id} here={summary.board} />
+        {/* The write job's late note, out of the content area too: an effect fills that box border to border. */}
+        {act.kind === 'post' && <WriteLateNote plays={plays} post={act} />}
       </footer>
       <div className="kb-act-panels">
         <div id={`spin-${act.id}`}>
@@ -234,7 +239,7 @@ export const ActArticle = memo(function ActArticle({ act, person, layout, slid, 
 });
 
 const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }: Props & { readonly cut?: Cut | undefined }) {
-  const { thread, perPage, observer, plays, tallies, mine, nameOf: casterName, faceOf, pronounsOf, summary, know, visits } = useThread();
+  const { thread, perPage, observer, plays, tallies, mine, nameOf: casterName, faceOf, pronounsOf, summary, know, visits, answered, authorOf } = useThread();
   const { api, ui, instance } = useKayfa();
   const ref = useRef<HTMLElement>(null);
   const narrow = useNarrow();
@@ -259,14 +264,16 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
   /* The name as it reads inside a sentence: the staff's word is set for a name slot ("The staff"), so it is lowered here ("Post 3 by the staff"). */
   const spoken = act.character === null ? lowerFirst(name) : name;
   const [editing, setEditing] = useState(false);
-  /* The row folds behind a bar while the post wears a live play, on its own reach, of a card that folds the row (`CardUi.foldsRow`); an admin's ending of it unfolds the row when the post next renders. The reader's own state, in the page's memory. */
-  const ownPlays = usePlays(plays, act.id).plays;
-  const folding = (act.kind === 'post' || act.kind === 'spin') && livePlays(ownPlays, api.now()).some((p) => !p.reach && ui.cards.find((c) => c.key === p.card)?.foldsRow === true);
-  const [folded, setFolded] = useState(false);
-  const toggleFold = useCallback(() => setFolded((was) => !was), []);
-  const grid = useRef<HTMLDivElement>(null);
-  useFoldMotion(folded, folding, grid, ref);
-  const rowFold = useMemo(() => (folding ? { open: folded, toggle: toggleFold } : null), [folding, folded, toggleFold]);
+  /* The row folds behind a bar while the post wears a live play, on its own reach, of a card that folds the row (`CardUi.foldsRow`). */
+  const fold = useRowFolding({ plays, actId: act.id, eligible: act.kind === 'post' || act.kind === 'spin', now: api.now(), cards: ui.cards, article: ref });
+  const { folding } = fold;
+  /* The row is covered while the post wears a live play, on its own reach, of a card that covers the row (`CardUi.coversRow`); the reader opens the covers one at a time. */
+  const cover = useRowCovering({ plays, actId: act.id, eligible: act.kind === 'post' || act.kind === 'spin', now: api.now(), cards: ui.cards, grid: fold.grid, post: act.id, order: ui.rowOrder });
+  /* A card that fills the row (`CardUi.fillsRow`) has its effect drawn in a layer over the row, in the instance's order; it is covered while a cover outside it is shut. */
+  const fill = useRowFilling({ plays, actId: act.id, eligible: act.kind === 'post' || act.kind === 'spin', now: api.now(), cards: ui.cards, order: ui.rowOrder, covering: cover });
+  /* The row's one logic, held for the post: its tiles draw from it, and so does a card that draws the reactions (`CardUi.drawsReactions`), whose live play leaves the row one line. */
+  const ownerOf = useOwnerOf();
+  const loose = useLooseReactions({ plays, actId: act.id, eligible: (act.kind === 'post' || act.kind === 'spin') && !editing && act.hidden !== true && act.concealing !== true, cards: ui.cards });
   const { actingCharacters: acting } = usePlayer();
   const own = useMyHidden(act.id, act.character !== null && acting.some((c) => c.id === act.character), act.hidden === true);
   const canEdit = act.hidden !== true || own != null;
@@ -284,7 +291,12 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
   const asks = useRef(0);
   const { hudCharacter } = usePlayer();
   const visit = visits?.get(act.id);
-  const askAppeal = useCallback((infraction: Id, opener: HTMLElement) => setAsk({ n: ++asks.current, form: { kind: 'appeal', infraction, visit }, opener }), [visit]);
+  /* A Mod's outcome post carries the mark of the visit it answers, though the visited post may be on another page (design, section 4): the same mark and the same tab, named for the post it is on. The post's own visit comes first. */
+  const answers = visit === undefined ? answered?.get(act.id) : undefined;
+  const marked = visit ?? answers;
+  /* The visited post's author, whose warn bar the visit's filing lands on: the thread read it with the page (`authorOf`), the visited post being possibly on another page. */
+  const visitedAuthor = answers ? authorOf?.get(act.id) ?? null : null;
+  const askAppeal = useCallback((infraction: Id, opener: HTMLElement) => setAsk({ n: ++asks.current, form: { kind: 'appeal', infraction, visit: marked }, opener }), [marked]);
   /* "Report" is on a player's post that is not the current mask's own; never on a staff post (the server refuses one) or where the post's author is not known to be a player. */
   const reportable = (act.kind === 'post' || act.kind === 'spin') && act.character !== null && person !== undefined && !person.character.staff && hudCharacter !== null && hudCharacter.id !== act.character;
   const askReport = useCallback((opener: HTMLElement) => setAsk({ n: ++asks.current, form: { kind: 'report', post: act.id, seq }, opener }), [act.id, seq]);
@@ -294,7 +306,7 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
   const marks = isPost(act.kind)
     ? <PostMarks
         post={act.id} ghost={act} plays={plays} to={null} nameOf={casterName} faceOf={faceOf} tallies={tallies} mine={mine} onSpin={(play, name, opener) => setSpinOrigin({ id: play.id, label: name, opener })}
-        visit={visit} modPronouns={visit ? pronounsOf(visit.mod) : undefined} author={act.character} thread={thread} onSpinAct={(id, label, opener) => setSpinOrigin({ id, label, opener })} ask={ask}
+        visit={marked} on={answers ? 'answer' : 'post'} modPronouns={marked ? pronounsOf(marked.mod) : undefined} author={answers ? visitedAuthor : act.character} thread={thread} onSpinAct={(id, label, opener) => setSpinOrigin({ id, label, opener })} ask={ask}
         {...(reportTo ? { reportTo } : {})}
       />
     : null;
@@ -325,13 +337,16 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
       data-kb-ruling={rulingOf(act) ?? undefined}
       data-kb-postbit={layout}
       data-kb-arrived={slid ? 'slide' : undefined}
-      data-kb-fold={folding ? (folded ? 'open' : 'folded') : undefined}
+      data-kb-fold={folding ? (fold.folded ? 'open' : 'folded') : undefined}
     >
-    <RowFoldCtx.Provider value={rowFold}>
-      <h2 id={`post-${seq}-title`} className="kb-visually-hidden">Post {seq} by {spoken}{cut && `, cut in under post ${cut.seq}`}</h2>
-      {cut && <p className="kb-act-cutline kb-small">Cut in line under post {cut.seq}</p>}
-      {folding && <FoldBar person={person} name={name} spoken={spoken} seq={seq} open={folded} toggle={toggleFold} marks={marks} controls={`post-${seq}-row`} />}
-      <div ref={grid} className="kb-act-grid" {...(folding ? { id: `post-${seq}-row`, hidden: !folded } : {})}>
+    <ReactionRowScope on={act.kind === 'post' || act.kind === 'spin'} loose={loose} act={act.id} author={ownerOf(act)} authorName={spoken} tallies={tallies} mine={mine} plays={plays}>
+    <FoldedRow
+      fold={fold} cover={cover} fill={fill} id={`post-${seq}-row`} bar={{ person, name, spoken, seq, marks }}
+      before={<>
+        <h2 id={`post-${seq}-title`} className="kb-visually-hidden">Post {seq} by {spoken}{cut && `, cut in under post ${cut.seq}`}</h2>
+        {cut && <p className="kb-act-cutline kb-small">Cut in line under post {cut.seq}</p>}
+      </>}
+    >
         {/* The author first, then the post's line: the order the board is read in, side by side or stacked. */}
         {!plain && (person
           ? <Postbit person={person} layout={layout} marks={characterMarks} />
@@ -345,12 +360,45 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
           <Body act={act} name={name} spoken={spoken} person={person} editing={editing} own={own} onEdit={() => setEditing(true)} onDone={() => setEditing(false)} marks={marks} visit={visit} />
         </div>
         <Actions act={act} about={{ seq, name: spoken }} canEdit={canEdit} editing={editing} onEdit={() => setEditing(true)} editButton={editButton} spinOrigin={spinOrigin} setSpinOrigin={setSpinOrigin} onReport={reportable ? askReport : null} />
-      </div>
-    </RowFoldCtx.Provider>
+    </FoldedRow>
+    </ReactionRowScope>
     </article>
     </AppealCtx.Provider>
   );
 });
+
+/**
+ * A board card played in this thread (thread_page's `boardCards`, 0438): one line in the log's words, "Spritey played Fog on Help", under the newest post written before it, with its reactions and a Spin from it. It sits
+ * on no post and takes no number, so it is no article of the feed: a line between two posts. A card's effect on the board is drawn where the board is, never here.
+ */
+export function BoardCardLine({ card }: { readonly card: Act }) {
+  const { tallies, mine, nameOf } = useThread();
+  const { instance } = useKayfa();
+  const drafts = useSpinDrafts();
+  const [spinning, setSpinning] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const caster = card.character === null ? 'The staff' : nameOf(card.character);
+  const name = cardNameOf(instance, text(card.payload.card)) ?? 'a card';
+  const board = text(card.payload.targetName);
+  return (
+    <div className="kb-act-boardcard" data-kb-boardcard={card.id}>
+      <p className="kb-act-line">{caster} played {name}{board === '' ? ' on the board' : ` on ${board}`}.</p>
+      <Reactions act={card.id} author={card.character} authorName={caster} tallies={tallies} mine={mine} />
+      <div className="kb-act-links kb-small">
+        <button ref={button} type="button" className="kb-button" data-kb-size="small" aria-expanded={spinning} aria-controls={`spin-${card.id}`} aria-label={`Spin thread from ${name} on ${board === '' ? 'the board' : board}`} onClick={() => setSpinning((s) => !s)}>Spin thread</button>
+      </div>
+      <div id={`spin-${card.id}`}>
+        {spinning && (
+          <SpinForm
+            key={card.id} origin={card.id} label={`${name} on ${board === '' ? 'the board' : board}`}
+            draft={drafts.get(card.id)} onDraft={(d) => drafts.set(card.id, d)}
+            onClose={() => { setSpinning(false); button.current?.focus(); }}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
 
 /**
  * The thread's head: its title, the top pager, and the thread's own live plays as marks beside the title, with the armed thread card's

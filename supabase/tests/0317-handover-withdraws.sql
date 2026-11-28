@@ -23,7 +23,7 @@ begin
     'settings', jsonb_build_object('systemEnabled', true, 'structuralHoldHours', 24, 'rosterRecentExcluded', 0, 'inheritanceGraceDays', 3, 'postMaxLength', 40,
       'modBots', jsonb_build_object('allowanceMost', 3, 'ruleDaysMost', 7, 'visitHours', jsonb_build_object('least', 2, 'most', 12), 'patrolsPerDay', 6, 'patrolSample', 5, 'patrolPool', 20,
         'reportPrice', 25, 'reportsPerDay', 3, 'judgmentsPerDay', 60, 'filingLinesPerDay', 60, 'appealPrice', 50, 'tailHours', 24,
-        'cap', jsonb_build_object('punishments', 3, 'days', 7), 'filingCron', '*/5 * * * *', 'filingGraceMinutes', 10),
+        'cap', jsonb_build_object('punishments', 3, 'days', 7), 'filingCron', '*/5 * * * *', 'filingGraceMinutes', 10, 'quizQuestionsPerDay', 60, 'quizWriteMinutes', 15, 'concessionsPerDay', 60, 'concessionWriteMinutes', 15),
       'seasonLength', jsonb_build_object('unit', 'day', 'count', 14),
       'phases', jsonb_build_object(
         'honeymoon', jsonb_build_object('days', 2, 'weeklyMoves', 2, 'bankCap', 4, 'moveExpiryMostDays', 7),
@@ -65,7 +65,7 @@ $$;
 create function pg_temp.row(q bigint) returns queued_moves language sql as $$ select * from queued_moves where id = q $$;
 create table pg_temp.ids (name text primary key, id bigint);
 create function pg_temp.said_count() returns bigint language sql as $$
-  select count(*) from acts a where a.kind = 'post' and a.thread = (select (s.value #>> '{}')::uuid from settings s where s.key = 'systemAnnouncements')
+  select count(*) from acts a where a.kind = 'post' and a.thread in (select sh.thread from season_handovers sh where sh.thread is not null)
 $$;
 
 -- ---- 1. A Boss with a waiting mergeBoard, a waiting nameSuccessor and a held renameBoard; each Mod with a waiting setRule ----
@@ -122,6 +122,8 @@ begin
   perform pg_temp.expect((select count(*) from queued_moves q where q.id in (select id from pg_temp.ids where name in ('rule1', 'rule2')) and q.refused_at is null and q.failed_at is null and q.failure is null and q.landed_act is null and q.held_at is null) = 2,
     'a Mod''s waiting move was withdrawn');
   -- Nothing is posted for the withdrawn rows: the handover says its farewell and its welcome, and no more.
+  -- The line is owed (0445) and paid from stock here, as the tick's grace pays it.
+  perform pay_owed_line(o.owed, null) from lines_owed_open o order by o.owed;
   perform pg_temp.expect(pg_temp.said_count() - said_before = 2, 'the handover posted ' || (pg_temp.said_count() - said_before) || ' posts, not the farewell and the arrival');
   perform pg_temp.expect(not exists (select 1 from acts a where a.payload ->> 'kind' in ('mergeBoard', 'nameSuccessor', 'renameBoard') and a.id <> (select landed_act from pg_temp.before where kind = 'renameBoard')), 'a move act exists for the withdrawn rows');
   perform pg_temp.expect((select (r.note is null) from season_handovers r where r.season = pg_temp.season()), 'the handover recorded a note: ' || (select r.note from season_handovers r where r.season = pg_temp.season()));

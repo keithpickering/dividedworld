@@ -6,7 +6,7 @@
  * The poison: a hidden post whose words reach the DOM for a non-author. The thread is handed an Act that says it is hidden and still carries the words (a server that forgot to empty
  * them), and the page must draw the note and never the words, since a version's words are drawn by its `hidden` flag and not by whether a body happens to be there.
  */
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { axeViolations, describeViolations } from '../a11y.ts';
@@ -189,7 +189,7 @@ describe('a quote of a hidden version', () => {
 });
 
 describe('a post that quotes a hidden post, before the conceal job has written its layer', () => {
-  const CONCEALING = 'Part of this post quotes a post an admin hid. It will show again in a moment.';
+  const CONCEALING = 'Part of this post quotes a post an admin hid. It will show again within a few minutes.';
 
   test('shows the plain note in place of its words, which is not the hidden note, and none of the hidden words', async () => {
     const w = world();
@@ -205,6 +205,28 @@ describe('a post that quotes a hidden post, before the conceal job has written i
     expect(art).not.toHaveTextContent('I answer that.');
     expect(within(art).getByRole('group', { name: 'About Pipewrench' })).toBeInTheDocument();
     expect(within(art).getByRole('button', { name: 'History' })).toBeInTheDocument();
+  });
+
+  test('past the conceal job\'s bound it adds that the job has not run since its last run; running, only the promise', async () => {
+    const w = world();
+    const quoting = w.fake.seed.post(w.thread, w.pipe, `[quote=${w.theirs}]${WORDS}[/quote]I answer that.`);
+    w.fake.seed.hide(w.theirs, 'hide');
+    w.fake.seed.concealing(quoting);
+    open(w);
+    const art = await article(4);
+    expect(within(art).getAllByRole('note')).toHaveLength(1);
+    cleanup();
+    const stopped = world();
+    const q2 = stopped.fake.seed.post(stopped.thread, stopped.pipe, `[quote=${stopped.theirs}]${WORDS}[/quote]I answer that.`);
+    stopped.fake.seed.hide(stopped.theirs, 'hide');
+    stopped.fake.seed.concealing(q2);
+    stopped.fake.seed.job('kayfabb-conceal', { lastOkAt: new Date(stopped.fake.clock.now() - 3 * 3_600_000).toISOString() });
+    open(stopped);
+    const late = await article(4);
+    await waitFor(() => expect(within(late).getAllByRole('note')).toHaveLength(2));
+    const [promise, lateNote] = within(late).getAllByRole('note');
+    expect(promise).toHaveTextContent(CONCEALING);
+    expect(lateNote).toHaveTextContent(/^This is taking longer than it should: the job that hides it has not run since .+\. Nothing is lost, and it catches up as soon as the job runs again\. The admins can see this\.$/u);
   });
 
   test('shows the words, with the hidden quote emptied, once the job has run (the note ends by itself)', async () => {
@@ -264,6 +286,24 @@ describe('a post that quotes a hidden post, before the conceal job has written i
     expect(rows[1]).toHaveTextContent('a clean rewrite');
   });
 
+  test('with the conceal job stopped, a post with two concealing versions in History carries one late note, and the History rows only the promise', async () => {
+    const w = world();
+    const quoting = w.fake.seed.post(w.thread, w.pipe, `[quote=${w.theirs}]${WORDS}[/quote]I answer that.`);
+    w.fake.seed.hide(w.theirs, 'hide');
+    w.fake.seed.concealing(quoting);
+    const edit = w.fake.seed.edit(quoting, w.pipe, `[quote=${w.theirs}]${WORDS}[/quote]and again`, { at: Date.now() + 10 * 60_000 });
+    w.fake.seed.concealing(edit);
+    w.fake.seed.job('kayfabb-conceal', { lastOkAt: new Date(w.fake.clock.now() - 3 * 3_600_000).toISOString() });
+    open(w);
+    const art = await article(4);
+    await waitFor(() => expect(within(art).getAllByText(/^This is taking longer than it should/u)).toHaveLength(1));
+    await userEvent.click(within(art).getByRole('button', { name: 'History' }));
+    const rows = within(await within(art).findByRole('list', { name: 'Versions of this post, oldest first' })).getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(within(row).getByRole('note')).toHaveTextContent(CONCEALING);
+    expect(within(art).getAllByText(/^This is taking longer than it should/u)).toHaveLength(1);
+  });
+
   test('has no axe violations', async () => {
     const w = world();
     const quoting = w.fake.seed.post(w.thread, w.pipe, `[quote=${w.theirs}]${WORDS}[/quote]I answer that.`);
@@ -275,12 +315,12 @@ describe('a post that quotes a hidden post, before the conceal job has written i
 });
 
 describe('the author of a version hidden until they edit it', () => {
-  test('sees their own words under the note, "Only you see this", with Edit, which opens the editor on those words', async () => {
+  test('sees their own words under the note, "No other player sees this", with Edit, which opens the editor on those words', async () => {
     const w = world();
     w.fake.seed.hide(w.mine, 'hideUntilEdited');
     open(w);
     const art = await article(3);
-    const own = await within(art).findByText('Only you see this');
+    const own = await within(art).findByText('No other player sees this');
     const panel = own.closest('.kb-hidden-own') as HTMLElement;
     expect(within(art).getByRole('note')).toHaveTextContent(NOTE);
     expect(panel).toHaveTextContent(`${WORDS}, from me`);
@@ -295,7 +335,7 @@ describe('the author of a version hidden until they edit it', () => {
     vi.spyOn(w.fake, 'myHiddenVersion').mockResolvedValue({ status: 'hiddenUntilEdited', version: w.mine, words: `[quote=${w.theirs}]never said[/quote]mine`, forged: [w.theirs] });
     open(w);
     const art = await article(3);
-    const panel = (await within(art).findByText('Only you see this')).closest('.kb-hidden-own') as HTMLElement;
+    const panel = (await within(art).findByText('No other player sees this')).closest('.kb-hidden-own') as HTMLElement;
     expect(panel.querySelector('blockquote')).toHaveAttribute('data-kb-counterfeit');
   });
 
@@ -305,7 +345,7 @@ describe('the author of a version hidden until they edit it', () => {
     const edit = vi.spyOn(w.fake, 'edit');
     open(w);
     const art = await article(3);
-    const panel = (await within(art).findByText('Only you see this')).closest('.kb-hidden-own') as HTMLElement;
+    const panel = (await within(art).findByText('No other player sees this')).closest('.kb-hidden-own') as HTMLElement;
     await userEvent.click(within(panel).getByRole('button', { name: 'Edit' }));
     const box = await within(art).findByRole('textbox');
     await userEvent.clear(box);
@@ -322,7 +362,7 @@ describe('the author of a version hidden until they edit it', () => {
     expect(await within(art).findByText('You edited this post. An admin will look at your edit before it shows again.')).toBeInTheDocument();
     expect(within(art).getByRole('note')).toHaveTextContent(NOTE);
     expect(art).not.toHaveTextContent(WORDS);
-    expect(within(art).queryByText('Only you see this')).toBeNull();
+    expect(within(art).queryByText('No other player sees this')).toBeNull();
   });
 
   test('a version an admin hid outright shows its author the note and nothing more', async () => {
@@ -331,7 +371,7 @@ describe('the author of a version hidden until they edit it', () => {
     open(w);
     const art = await article(3);
     expect(within(art).getByRole('note')).toHaveTextContent(NOTE);
-    await waitFor(() => expect(within(art).queryByText('Only you see this')).toBeNull());
+    await waitFor(() => expect(within(art).queryByText('No other player sees this')).toBeNull());
     expect(art).not.toHaveTextContent(WORDS);
   });
 
@@ -340,7 +380,7 @@ describe('the author of a version hidden until they edit it', () => {
     w.fake.seed.hide(w.mine, 'hideUntilEdited');
     open(w);
     const art = await article(3);
-    await within(art).findByText('Only you see this');
+    await within(art).findByText('No other player sees this');
     expect(describeViolations(await axeViolations(art))).toBe('');
   });
 });

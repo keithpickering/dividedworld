@@ -9,14 +9,14 @@
  * Public reads go through the same projections the server has: a waiting character is in none of
  * them, an owner is in none, a class is public only through a reveal or an announced Turn, a
  * tally is counts. What a test controls is on `seed` (state the server's own code would have made:
- * a settlement, a reveal, a debut), on `clock`, on `signInAs`, and on `broadcast`, which can hold
+ * a settlement, a reveal), on `clock`, on `signInAs`, and on `broadcast`, which can hold
  * the live events a post or a reaction sends and deliver them twice and out of order.
  *
  * Where it differs from the server, and says so:
  *  - A bar is not refused by post, start thread or spin (the database's `barred()` does); `myApologies` and `apologize` are, and `myCharacters` carries `bars`.
  *  - A month is thirty days (a cooldown, a lifetime); the server counts calendar months.
  *  - A name is taken by the engine's own `sameName` (case and look-alike folding, as the database's).
- *  - A debut dropped "now" writes no announcement Act; tests that need one seed it.
+ *  - A new character is active at once and writes no Act (0436); `seed.character(..., { debuted: false })` still makes a waiting character of any kind, which the server makes only for a staff persona.
  *  - A card's seeded settings are not drawn (a play carries no `seed`); a saved effect is kept as the post's author sent it, unchecked by the card's rules; and there is no check that a Turn's settlement is now due.
  */
 import { isPost, type Instance, type Quadrant, type Settings, type Span } from '../../rules/types.ts';
@@ -24,12 +24,14 @@ import { pollHeard, type LogBallot, type LogPlace, type LogPollClose } from './a
 import { decide } from '../../rules/actions.ts';
 import { countedBallots, lastsHours, pickRefusal, pollCounts, pollDraftProblems, type PollDraft } from '../../rules/polls.ts';
 import { isFixed, rollPack } from '../../rules/packs.ts';
-import { beltHolder, outfitProblems, PIECE_TURN_MOST, PIECE_WIDTH, type Piece } from '../../rules/cosmetics.ts';
-import { fallsOn, instant, RARITIES, type Rarity } from '../../rules/cards.ts';
-import { atOrBelow, isLive, wardTurnsAway, giftSplit, refusalTime, spanMs, OLD_VOICE_OFF, withheld, playOf as kindOfPlay, postTarget, casterMessage, decidePlay, decideSet, decideUse, decideDraw, decideWash, effectsOnTarget, noQuoteWords, quoteStop, type BeyondPost, type CardEffect, type CardRules, type CardTarget, type EffectsAbove, type PostTarget, type Reach, type SetConditions } from '../../rules/cards.ts';
+import { beltHolder, eventRarity as lineRarity, GEAR_VIEWS, outfitProblems, PIECE_TURN_MOST, PIECE_WIDTH, type Piece } from '../../rules/cosmetics.ts';
+import { fallsOn, inPrint, instant, RARITIES, type Rarity } from '../../rules/cards.ts';
+import { atOrBelow, giftProblem, isLive, wardTurnsAway, giftSplit, refusalTime, spanMs, OLD_VOICE_OFF, withheld, playOf as kindOfPlay, postTarget, casterMessage, decidePlay, decideSet, decideUse, decideDraw, decideWash, effectsOnTarget, noQuoteWords, quoteStop, type BeyondPost, type CardEffect, type CardRules, type CardTarget, type EffectsAbove, type PostTarget, type Reach, type SetConditions } from '../../rules/cards.ts';
 import { sameName } from '../../rules/names.ts';
 import { pointAt, rewindConfig, rewindPointProblem } from '../../rules/rewind.ts';
-import { GRID, count, fromBits, minus, union, type Cells } from '../../rules/surface.ts';
+import { fromBits, fromCoatString, legacyCoats, minusCoats, paintedCount, PAINTED, type Coats } from '../../rules/surface.ts';
+import { contentOf, mapPlace, mapPlaces, type Attachment } from '../../rules/anchor.ts';
+import { frameProblem } from '../../rules/frame.ts';
 import { earnedGroup } from '../../rules/groups.ts';
 import { ALERT_KINDS, isWritten, type WrittenKind } from '../../rules/alerts.ts';
 import { ANONYMOUS_STAFF_KEY, DEFAULT_ANONYMOUS, DEFAULT_DEVELOPER } from '../../rules/instance.ts';
@@ -39,10 +41,13 @@ import type { Career } from '../../system/career.ts';
 import type { HandoffFacts } from '../../system/meeting.ts';
 import { ADMIN_AWARDS_PAGE, ALERTS_PAGE, ALERTS_UNREAD_BOUND, type FailureKind, type SignedIn, CONTACT_HREF_MAX, CONTACT_LABEL_MAX, CONTACT_MOST, CONTACT_WS, DEFAULT_PREFERENCES, FOLLOWED_COUNT_CAP, LOST_ANSWER, MOVES_LOG_PAGE, NOT_SENT, PLAY_FROM, ReadFailure, REPORT_LIMIT, REIGNS_PAGE, TROPHIES_PAGE, TROPHY_FAILURES_PAGE, SEARCH_CARDS_MAX, SEARCH_COUNT_CAP, SEARCH_MATCHES_CAP, SEARCH_PER_PAGE, SEARCH_PER_PAGE_MAX, SEASON_NEWS_PAGE, SPUN_FROM_MAX, UPDATES_PAGE } from './api.ts';
 import { buildMoveNotice, toDemand, toProgress } from './moves.ts';
+import { lastDue } from '../../rules/cron.ts';
+import { JOBS, type JobRow } from '../../rules/jobs.ts';
 import { TIP_KEYS, TOUR_KEYS } from '../tips/keys.ts';
 import { quotedActs, visibleText } from '../../bbcode/visible.ts';
 import { forgedList, forgedSet, holds, quoteHeld, quoteSource } from '../../bbcode/quoted.ts';
 import { parse } from '../../bbcode/parse.ts';
+import { outcomeQuote } from '../../bbcode/outcome-quote.ts';
 import { concealQuotes } from '../../bbcode/conceal.ts';
 import { pageOf } from '../thread/pages.ts';
 import { PROFILE_ROWS, RECORD_PAGE, type RecordKind } from '../profile/record.ts';
@@ -51,14 +56,14 @@ import { micros, readLogPageNow, type LedgerRow, type ShareRow } from './log-pag
 import type {
   SurfaceLogRow,
   AdminReport, AdminReview, ConductLogRow, DecideOutcome, FailedMail, PastDecision, ReportOutcome, ReportsPage,
-  AdminQueue, BoardName, Demand, HandoverTodo, MoveEnded, MoveInForce, MoveLogRow, MovesCursor, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
-  Act, Apology, Bar, AccountListener, PlayAbove, Tail, ActKind, Alert, ContactLink, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResult, SeasonResultRow, TallyName, SeasonShown, Update, UpdateChange, Answer, AvatarUpload, Bought, Unsealed, SealedPack, Board, BoardListener, BoardSummary, CardEvent, PackEvent, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, DebutLoudness, EffectState, PlayMoment, Rewind, PageOrigin,
-  DebutTiming, Estimate, EstimateLine, FollowedThread, Frame, HeldCard, Id, KayfaApi, LogShare, MyCharacter, MyInvite, MyReaction, PendingTurn, Preferences, PreferencesPatch, Refusal,
-  Boot, BoardPage, BoardRef, BoardStub, IndexPage, Opened, AdminSlot, Slot, SlotMove, ProfilePage, RecordPage, ThreadPage, ThreadPerson, MyCharactersPage, SeasonPage, AlertsPage, UpdatesPage, QueuePage, LogPage,
+  AdminJob, AdminJobs, AdminQueue, BoardName, Demand, HandoverTodo, MoveEnded, MoveInForce, MoveLogRow, MovesCursor, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
+  Act, Apology, Bar, AccountListener, PlayAbove, Tail, ActKind, Alert, ContactLink, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResult, SeasonResultRow, TallyName, SeasonShown, Update, UpdateChange, Answer, AvatarUpload, Bought, Unsealed, SealedPack, Board, BoardListener, IndexListener, BoardSummary, CardEvent, PackEvent, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, EffectState, PlayMoment, Rewind, PageOrigin,
+  Estimate, EstimateLine, FollowedThread, Frame, HeldCard, Id, KayfaApi, LogShare, MyCharacter, MyInvite, MyReaction, PendingTurn, Preferences, PreferencesPatch, Refusal,
+  Boot, BoardPage, BoardRef, StaffPin, BoardStub, IndexPage, Opened, AdminSlot, Slot, SlotMove, ProfilePage, RecordPage, ThreadPage, ThreadPerson, MyCharactersPage, SeasonPage, AlertsPage, UpdatesPage, QueuePage, LogPage,
   SurfaceActs, SurfaceNow, SurfaceWritten, SurfaceAct, Ballot, Poll, PollBallotsPage, PollCounts, PollEvent, PollVoter, PollWritten,
   AdminAward, AdminKind, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyCursor, TrophyItem, TrophyPage, WardrobeItem,
   KindCount, KindPage, PostPlaysRead, PostHit, ThreadHit, SearchCursor, SearchPage, SearchQuery, SearchSort, Suggestions,
-  AppealResult, AppealVerdict, LogAppeal, LogBan, LogCosmetic, LogFall, LogGroupMove, LogInfraction, LogReport, NoVisit, ReportRefund, ReportResult, ReportVerdict, Visit, VisitBand, VisitCharge, VisitEnd, VisitOutcome, VisitStory,
+  AppealResult, AppealVerdict, LogAppeal, LogBan, LogCosmetic, LogFall, LogGroupMove, LogInfraction, LogReport, NoVisit, ReportRefund, ReportResult, ReportVerdict, Visit, VisitBand, VisitCharge, VisitEnd, VisitOutcome, VisitStory, Exchange,
   Donated, DriveGift, DriveGifts, Presence, PresencePlace, ReachListener, ScreenSettings, Season, Session, Standing, Tally, ThreadListener, ThreadSummary, OriginPlace, PlaceOn, TurnAnnounced, Wallet, WalletEvent,
 } from './api.ts';
 
@@ -85,7 +90,7 @@ export const START = Date.UTC(2026, 9, 29, 12);
 
 export interface LiveEvent {
   readonly topic: string;
-  readonly event: 'act' | 'tally' | 'thread' | 'effect' | 'surface' | 'card_text' | 'under' | 'alert' | 'news' | 'settled' | 'poll';
+  readonly event: 'act' | 'tally' | 'row' | 'moved' | 'gone' | 'changed' | 'board' | 'self' | 'effect' | 'surface' | 'card_text' | 'under' | 'alert' | 'news' | 'settled' | 'poll';
 }
 
 export interface Seed {
@@ -101,11 +106,13 @@ export interface Seed {
   /** An account that has not accepted the current code of conduct. */
   unaccepted(account: Id): void;
   /** A character of an account; debuted unless said otherwise. */
-  character(account: Id, name: string, cls: string, options?: { debuted?: boolean; retired?: boolean; loudness?: DebutLoudness; at?: number; pronouns?: PronounSet }): Id;
+  character(account: Id, name: string, cls: string, options?: { debuted?: boolean; retired?: boolean; at?: number; pronouns?: PronounSet }): Id;
   retire(character: Id): void;
   /** A thread with its first Act; a null character is The System's, on its board only. */
   thread(board: string, character: Id | null, title: string, body?: string, options?: SeedAct): { thread: Id; act: Id };
   post(thread: Id, character: Id | null, body: string, options?: SeedAct & { quote?: Id }): Id;
+  /** The place a seeded Act holds in its thread (its `seq`), so a story names a post by the Act it seeded and not by a number that the posts seeded before it (a Mod's outcome post among them) move. */
+  seqOf(act: Id): number;
   /** A poll on a post, written by the post's own character dated `at` (else now) and closing at `at` plus `draft.lasts`; returns the poll's Act. A draft the settings refuse is thrown. */
   poll(post: Id, draft: PollDraft, options?: { readonly at?: number }): Id;
   /** A ballot of a character's on a poll, as its player, dated `at` (else now); refused in the server's words like any other. */
@@ -115,7 +122,7 @@ export interface Seed {
   /** A reaction, refused in the server's words like any other. */
   react(account: Id, character: Id, act: Id, kind: string): void;
   /**
-   * A settlement: debuts the waiting characters, applies the waiting Turns (class history starts
+   * A settlement: applies the waiting Turns (class history starts
    * then, so the cooldown does) but for one whose character revealed at or after `at`, which waits for the next (0074), writes its ledger lines with their shares, credits each account's
    * wallet with its lines' sum as apply_settlement does (held to the cap and the floor, with a wallet
    * event saying what either cut off) and adds each character's to its standing, sets the wallets (by
@@ -125,7 +132,7 @@ export interface Seed {
    * line's shares add up to it, and an account's wallet is credited by its lines or set, never both.
    */
   settle(options: {
-    at?: number; wallet?: Readonly<Record<Id, number>>; standings?: Readonly<Record<Id, number>>; debut?: boolean; turns?: boolean;
+    at?: number; wallet?: Readonly<Record<Id, number>>; standings?: Readonly<Record<Id, number>>; turns?: boolean;
     ledger?: readonly SeedLine[]; sharesKept?: boolean;
   }): void;
   season(season: Partial<Season>): void;
@@ -142,12 +149,12 @@ export interface Seed {
   alert(account: Id, alert: { kind: WrittenKind; act: Id; character?: Id; sub?: string; at?: number }): void;
   /**
    * A change of Boss at a season's roll-over, or (`cause: 'departure'`) when the outgoing Boss left the instance's roster mid-season (a `season_handovers` row, 0051; 0403 adds its id and cause, ids from 1 in the order seeded): the outgoing Boss (null at the first) and the arriving one, by staff key,
-   * dated `at` (else now). Season news then holds the Boss's arrival and departure, quoting the first post each wrote in the announcements thread dated
-   * at exactly `at` (`staffPost`), as the server finds it; a later remark is not its words. A change of Boss is also a to-do in the admin queue
+   * dated `at` (else now). Season news then holds the Boss's arrival and departure, quoting the first post each wrote in the handover's own thread (0437), which this opens on the staff board
+   * (titled by `handoverThreadTitle`) and returns; `farewell` and `arrival` are the outgoing and arriving Boss's words in it, in that order; a remark elsewhere is not its words. A change of Boss is also a to-do in the admin queue
    * (`how` rotation unless said, `bossWas` the new Boss's office before, `outgoingOffice` member unless said), until an update is seeded or posted
    * after `at` or an admin dismisses it. The to-do carries the outgoing Boss's handoff `note` (null: none) and the season's `facts` (empty lists unless said), as admin_queue does (0337). The season is the next number: the first season is the seed's, and each handover opens the one after.
    */
-  handover(handover: { outgoing?: string | null; boss: string; at?: number; how?: 'nomination' | 'rotation'; bossWas?: string | null; outgoingOffice?: string | null; note?: string | null; facts?: Partial<HandoffFacts>; cause?: 'rollover' | 'departure' }): void;
+  handover(handover: { outgoing?: string | null; boss: string; at?: number; how?: 'nomination' | 'rotation'; bossWas?: string | null; outgoingOffice?: string | null; note?: string | null; facts?: Partial<HandoffFacts>; cause?: 'rollover' | 'departure'; farewell?: string; arrival?: string }): Id;
   /**
    * An update by the developer persona (what `post_update` writes, 0062), dated `at` (else now): the developer character is made on its first
    * update, from the instance's persona (else the engine's plain one), and so is the updates thread on The System's board. Returns the Act.
@@ -155,6 +162,16 @@ export interface Seed {
   update(update: { title: string; body: string; changes?: readonly UpdateChange[]; at?: number }): Id;
   /** An account's decision recorded before the screen opens (the admin screen's past decisions), dated `at` (else now). */
   conductDecision(decision: { account: Id; outcome: string; until?: number; note?: string; at?: number; /** The version an admin's decision was about (a hide, an unhide, an approve): it is in the author's `conductLog`. */ version?: Id }): void;
+  /**
+   * A job's `job_status` row, in the world from now. Every job starts healthy: scheduled as a deployed instance schedules it, active, first seen when the world began, and last good at its latest due time at or before the clock (read lazily, so it never ages into stopped as the clock advances). What this leaves out keeps that default; null removes the job's row, so it reads "not scheduled".
+   */
+  job(job: string, row?: { schedule?: string | null; active?: boolean; firstSeen?: string | null; lastOkAt?: string | null; grace?: Record<string, number> | null } | null): void;
+  /** Removes a job's row: it reads "not scheduled" (`job(name, null)`). */
+  noJob(job: string): void;
+  /** The job's last pg_cron run (`admin_jobs`'s `lastRun`), `at` else the clock; null clears it. A job with no call here has a succeeded run of '1 row' at its last good run. */
+  jobRun(job: string, run: { status: string; message?: string | null; at?: number } | null): void;
+  /** Whether the two Vault entries are present (both, by default). */
+  jobVault(vault: { functionsUrl?: boolean; jobsKey?: boolean }): void;
   /** An open report (`report_post`, 0340) on a post's version, dated `at` (else now), by `reporter` (an account) when the open-report limit is under test: the screen shows the version's words, the section and the note. */
   conductReport(report: { version: Id; section: string; note?: string; at?: number; reporter?: Id }): number;
   /** A post hidden until its author edited it and edited since, awaiting an admin's second look (`reviews_due`): `words` are the edit's. */
@@ -187,7 +204,7 @@ export interface Seed {
   /** A standing award of a trophy kind (the instance's or an admin's) for a character, dated `at` (else now), by the season unless `by` says; returns its id. A belt's holder is the latest. */
   award(character: Id, trophy: string, options?: { at?: number; by?: 'season' | 'boss' | 'demand' | 'admin'; line?: string; move?: Id }): Id;
   /** The outcome of the next Random Event roll that comes past the window and the day's most, in place of the weighted draw; null is a roll that finds nothing. */
-  nextEvent(event: { outcome: RandomEvent['outcome']; item?: string; line?: string } | null): void;
+  nextEvent(event: { outcome: RandomEvent['outcome']; item?: string; line?: string; eventRarity?: Rarity } | null): void;
   /** Turns on the weighted draw from the settings' odds for a roll nothing scripted; off at first, so an unscripted fake never opens a dialog over a page a test or story is about something else. */
   eventsOn(on?: boolean): void;
   /** An award that could not be written, as `trophyAwardFailures` lists it, for an admin to give by hand. */
@@ -209,7 +226,7 @@ export interface Seed {
    */
   slot(item: { readonly card: string } | { readonly pack: string }, change: { availability?: 'onSale' | 'soldOut' | 'hidden'; price?: number; move?: SlotMove | null }): void;
   /** A character's Turn asked by its player, waiting for the next settlement; refused in the server's words like any other. */
-  turn(character: Id, to: string, options?: { loudness?: 'silent' | 'announced'; showFrom?: boolean; showTo?: boolean }): void;
+  turn(character: Id, to: string, options?: { loudness?: 'silent' | 'announced'; showFrom?: boolean; showTo?: boolean; /** Where an announced Turn is posted, at once. */ thread?: Id }): void;
   /** What the account's next estimate holds; its times are the ask's. */
   estimate(account: Id, estimate: { entries?: Estimate['entries']; lines?: readonly EstimateLine[]; crowd?: Estimate['crowd'] }): void;
   /** A character's unmask Act in a thread, as its player's reveal (`via` 'act') or a debut's or a Turn's. */
@@ -220,11 +237,21 @@ export interface Seed {
    */
   announceTurn(character: Id, thread: Id, options?: { was?: string; class?: string; since?: string; at?: number }): Id;
   /**
-   * A character's announce Act (0100) in the Promos thread of the season open at `at` (else now), which this opens on the staff board where the
-   * season has none. A debut names no `was`, and one that names its `class` is that class's reveal. Throws on a debut naming `was`; unlike the
-   * guard, it does not check that `class` is the one the character holds, so a seed states what the board shows.
+   * A character's Turn announce Act (0100) in the Roster Report thread of the season open at `at` (else now), which this opens on the staff board where the
+   * season has none. Unlike the guard, it does not check that `class` is the one the character holds, so a seed states what the board shows.
    */
-  announce(character: Id, what: 'debut' | 'turn', options?: { was?: string; class?: string; at?: number }): Id;
+  announce(character: Id, what: 'turn', options?: { was?: string; class?: string; ahead?: boolean; at?: number }): Id;
+  /**
+   * A debut announce Act as the database still holds those written before 0436, in the Roster Report thread of the season open at `at` (else now): history, read as it always
+   * was (the board's line, the class reveal a `class` makes). Nothing writes one now, so this is no writer a test can reach by the game's own means; a character made now
+   * writes no Act.
+   */
+  debutHistory(character: Id, options?: { class?: string; at?: number }): Id;
+  /**
+   * A Roster Report entry that names Turns taking effect (`write_roster_entry`, 0440): `post` is the entry's first post (a staff post the seed has written), `turns` the first of the Turns taking effect as the entry's record
+   * holds them, `count` how many took effect (the turns' number where unsaid). Season News lists it as one `roster` item linking the post, dated `at` (else now).
+   */
+  rosterEntry(post: Id, turns: readonly TallyName[], options?: { at?: number; count?: number }): void;
   /**
    * A season's results as they landed (`season_results`, 0099): one frozen row per character, `name` as it was then (else the character's now),
    * dated `at` (else now). The fake never ends a season itself; this is the state its end would have left. Written once: a second call for the
@@ -236,10 +263,17 @@ export interface Seed {
   tally(act: Id, counts: Readonly<Record<string, number>>): void;
   /** A staff character (a Boss or a Mod Bot): debuted, owned by no player, with no class; it acts only through the seed below. */
   staff(key: string, name: string, office: 'boss' | 'mod' | 'member' | 'benched', options?: { title?: string; signature?: string; at?: number; debuted?: boolean; pronouns?: PronounSet }): Id;
+  /**
+   * A persona's chatter session (a `staff_sessions` row, 0415): `staff` is in session from `startsAt` to `endsAt` (epoch ms). Presence lists it while one is open
+   * (the index's box beside the capped players, never in their "others" count; a thread's and a board's box once it has posted there since the session began or has a player's reply waiting there).
+   */
+  staffSession(staff: string, session: { readonly startsAt: number; readonly endsAt: number }): void;
   /** A staff member's career as `staff_career` would return it (default: none). */
   career(key: string, career: Career): void;
   /** A staff member's in-character profile, a version at `at` (the latest is the one read). */
   staffProfile(key: string, profile: { interests?: readonly string[]; favorites?: readonly Id[]; mood?: string; signature?: string; at?: number }): void;
+  /** A staff thread pinned as a sticky (what an announcement writes, 0448), at `at` (default now): the staff board's page 1 lists it first, and the admin's Machine screen lists it with an Unpin. */
+  stickyPin(thread: Id, options?: { at?: number }): void;
   /** A staff character's post in a thread (The System's board for the Boss; any board for a persona's pool post, which presence lists it for). */
   staffPost(staff: Id, thread: Id, body: string, options?: { at?: number; ruling?: { readonly verdict: 'accepted' | 'rejected'; readonly apology: Id } }): Id;
   /**
@@ -250,7 +284,7 @@ export interface Seed {
   trophyMove(staff: string, move: { readonly character: Id; readonly trophy: string; readonly body?: string; readonly at?: number }): Id;
   groupMove(staff: string, move: { readonly office?: 'boss' | 'mod' | null; readonly character: Id; readonly group: string; readonly board?: string; readonly body?: string; readonly at?: number; readonly expiresAt?: number | null; readonly demand?: boolean }): Id;
   /** A staff character's office changes (a handover, a reassignment): moves it made before keep the office stamped on them. */
-  setOffice(staff: string, office: 'boss' | 'mod' | 'member' | 'benched'): void;
+  setOffice(staff: string, office: 'boss' | 'mod' | 'member' | 'benched' | 'waiting'): void;
   /** An apology a character wrote to a move (`apologize`): the spin Act is written as the server writes it, and the row is in `state` (default `pending`) from `at`. Returns the row's apology Act. */
   apology(character: Id, move: Id, state?: 'pending' | 'accepted' | 'rejected' | 'returned', options?: { at?: number }): Id;
   /**
@@ -284,15 +318,16 @@ export interface Seed {
    * A card play by a character on an Act, in the Act's own thread (what a player's play makes; the cards plan makes the real action).
    * With `paid`, its player's card ledger records the play at that price and the wallet pays it, as `play_card` does (a wallet event
    * where it is more than 0); without, the play is an Act alone, held and paid for nowhere. With `unrecorded`, it is a play from before
-   * moments were snapshotted (0072): its moment is not taken.
+   * moments were snapshotted (0072): its moment is not taken. With `id`, the play's Act has that id instead of a fresh one (refused
+   * where an Act already has it), so a story or a test can choose what an id-seeded effect rolls.
    */
-  card(character: Id, target: Id, card: string, options?: { message?: string; config?: Readonly<Record<string, unknown>>; at?: number; live?: boolean; layer?: number; paid?: number; caught?: Id; ends?: string; instant?: boolean; unrecorded?: boolean; spring?: Id; tokens?: number; drawn?: string }): Id;
+  card(character: Id, target: Id, card: string, options?: { message?: string; config?: Readonly<Record<string, unknown>>; at?: number; live?: boolean; layer?: number; paid?: number; caught?: Id; ends?: string; instant?: boolean; unrecorded?: boolean; spring?: Id; tokens?: number; drawn?: string; id?: string }): Id;
   /**
    * A card played beyond a post (what `play_card` writes for a reach, 0055): on a character (from `post`, one of its posts), a thread or
    * a board, its Act where play_card puts it and its play_reach row ending at `ends` (an epoch, else the card's lasts cut to its reach's
    * bound). Held and paid for nowhere. With `unrecorded`, a play on a character is one from before its moment was snapshotted (0352). Returns the play's Act.
    */
-  reach(character: Id, reach: BeyondPost, target: Id, card: string, options?: { post?: Id; at?: number; ends?: number; message?: string; config?: Readonly<Record<string, unknown>>; live?: boolean; unrecorded?: boolean }): Id;
+  reach(character: Id, reach: BeyondPost, target: Id, card: string, options?: { post?: Id; at?: number; ends?: number; message?: string; config?: Readonly<Record<string, unknown>>; live?: boolean; unrecorded?: boolean; thread?: Id }): Id;
   /**
    * A card set face down by a character on a post of its own (what `set_card` writes): a set Act naming no card, and the setter's own
    * record of which card it is. Returns the set Act.
@@ -305,15 +340,26 @@ export interface Seed {
    * with `charges` (default one minor breach of Rule 2) and a `challenge`. A quiz's `answer` is the fake's alone, never carried to a reader.
    */
   visit(mod: Id, post: Id, options?: { at?: number; endsInMs?: number; line?: string; charges?: readonly SeedCharge[]; challenge?: SeedChallenge }): Id;
-  /** A visit's end (`end_visit`): filed, intercepted, trapped, reversed or dropped, with the Act that ended it where one did. */
-  visitEnd(visit: Id, end: { outcome: VisitOutcome; by?: Id; line?: string; at?: number }): Id;
+  /**
+   * A request a staff member ruled on (`staff_requests`, 0424), as its moderation log lists it: the request post, the first ruling (`fulfill`, `reject` or `confer`), the office that ruled, and for a confer how it ended
+   * (`ruled` by a meeting, or `lapsed`; neither is still waiting). Only the log reads it here: the fake has no meeting to rule it.
+   */
+  staffRequest(staff: string, post: Id, options: { ruling: 'fulfill' | 'reject' | 'confer'; by?: 'mod' | 'boss'; moveKind?: string; ruled?: 'fulfill' | 'reject'; lapsed?: boolean; at?: number }): void;
+  /** A visit's end (`end_visit`): filed, intercepted, trapped, reversed or dropped, with the Act that ended it where one did. A filing with a line posts it as the Mod does (`file_visit`), unless `unposted` says its post was refused. */
+  visitEnd(visit: Id, end: { outcome: VisitOutcome; by?: Id; line?: string; at?: number; unposted?: boolean }): Id;
+  /** The written concession a visit's Mod holds (`visit_concessions`), posted when the visit is talked down; `{who}` is the interceptor's name. Never carried to a reader before it is posted. */
+  concession(visit: Id, body: string): void;
+  /** The stock lines a Mod's staff key draws a concession from when none was written (the persona's `concessions`); the draw is deterministic by the visit. */
+  stockConcessions(staff: string, lines: readonly string[]): void;
+  /** A visit's outcome post as already written: `post` is a post of the visit's thread, and the story names it (as `kind`, about the Act `about`, default the visit's end). For a screen's test that needs the post without the outcome writing it. */
+  outcomePost(visit: Id, post: Id, kind?: 'filed' | 'intercepted' | 'ruling', about?: Id): void;
   /** A character's report of a post (`open_report`), with its reason. */
   report(character: Id, post: Id, reason: string, options?: { at?: number }): Id;
   /** A Mod's verdict on a report (`close_report`): the visit it sent, where it sent one. */
   verdict(report: Id, mod: Id, verdict: 'visit' | 'dismissed' | 'backfire', options?: { line?: string; visit?: Id; at?: number }): Id;
   /** The infraction a visit's filing wrote (`infract`) against its post's author, dropping off at `expiresAt` (default two weeks on, from `at`, which defaults to the visit's own date). A live Take the Fall play on the post that no infraction yet names takes it instead: the filing lands on the play's caster and names it (`fall_play`), which spends it. */
   infraction(visit: Id, options?: { points?: number; band?: VisitBand; ruleNumber?: number | null; expiresAt?: number; at?: number }): Id;
-  /** A character's appeal of an infraction or of a group move on it (`open_appeal`), and the staff member's ruling on it (`until`: the end a ruling sets, as on a ban). */
+  /** A character's appeal of an infraction, a ban or a group move on it (`open_appeal`), and the staff member's ruling on it (`until`: the end a ruling sets, as on a ban). */
   appeal(character: Id, infraction: Id, plea: string, options?: { at?: number }): Id;
   ruling(appeal: Id, mod: Id, verdict: 'overturned' | 'upheld' | 'reduced' | 'increased', options?: { line?: string; at?: number; until?: number }): Id;
   /** The points a heart's play took off an infraction (`warn_reliefs`, 0361): the play is a `card` Act the seed has written. Counted while that play is not ended. */
@@ -322,6 +368,14 @@ export interface Seed {
   lift(play: Id, ban: Id): void;
   /** The ban a full bar writes (`infract`): the character is banned until `until` (an Act of no character, as the server writes it), and its bar is emptied. */
   ban(character: Id, until: number, options?: { days?: number; infraction?: Id; at?: number }): Id;
+  /** A gift on a drive (the donation `donate` writes): the character gave `amount` hundredths; `arrives` is what reached the post's author after overhead (default: all of it). Returns the donation's Act. */
+  donation(character: Id, drive: Id, amount: number, options?: { arrives?: number; at?: number }): Id;
+  /** A draw on a wall (a card play of a surface card): the Act a drawing alert is about. Held and paid for nowhere. */
+  draw(character: Id, wall: Id, options?: { at?: number }): Id;
+  /** An admin's end of a card play (the card_end `reverse_card` writes): the Act a card-ended alert is about. */
+  cardEnd(play: Id, options?: { at?: number }): Id;
+  /** An admin's close of a poll (the poll_close `close_poll_as_admin` writes): the Act a poll-closed alert is about. */
+  pollClose(poll: Id, options?: { at?: number }): Id;
   /** What the next report or appeal is answered with (the Mod's judgment, which the fake does not make): a report's verdict, an appeal's ruling. The defaults are `dismissed` and `upheld`. */
   judging(answers: { readonly report?: ReportVerdict | 'failed'; readonly appeal?: AppealVerdict | 'failed'; /** Run once after the report's price is taken and before its verdict (the model call's window, in which a veil can land), then cleared. */ readonly meanwhile?: () => void }): void;
   /** A saved card effect on a thread's play, heard by its subscribers. */
@@ -351,6 +405,7 @@ export interface SeedCharge { readonly rule?: string; readonly ruleNumber?: numb
 /** A seeded visit's challenge; a quiz's `answer` is one of its `choices`. */
 export type SeedChallenge =
   | { readonly kind: 'quiz'; readonly question: string; readonly choices: readonly string[]; readonly answer: string }
+  | { readonly kind: 'quiz'; readonly pending: true }
   | { readonly kind: 'bribe'; readonly price: number }
   | { readonly kind: 'distraction' };
 
@@ -442,9 +497,8 @@ interface CharRec {
   readonly createdAt: number;
   debutedAt: number | null;
   retiredAt: number | null;
-  loudness: DebutLoudness;
   /** Each class it has held and when it began; `dueAt`, where a reveal made that class's Turn wait past the settlement it was due at (0074). */
-  readonly history: { cls: string; at: number; dueAt?: number }[];
+  readonly history: { cls: string; at: number; dueAt?: number; /** The announcement Act a committed Turn wrote ahead (class_history.announce_act, 0435). */ announce?: Id }[];
   /** `dueAt`: the first settlement that passed the Turn over (0074); a Turn asked again is a new one, with none. */
   pending: (PendingTurn & { asked: number; dueAt?: number }) | null;
   /** Hidden from every presence box (presence_hidden, 0041). */
@@ -465,6 +519,18 @@ interface CharRec {
   /** Set for a staff character. */
   staff?: { readonly key: string; readonly office: Office };
 }
+/** A request a staff member ruled on (`seed.staffRequest`): what the moderation log lists of it. */
+interface StaffRequestRec {
+  readonly request: Id;
+  readonly staff: Id;
+  readonly ruling: 'fulfill' | 'reject' | 'confer';
+  readonly by: 'mod' | 'boss';
+  readonly moveKind: string | null;
+  readonly ruled: 'fulfill' | 'reject' | null;
+  readonly lapsed: boolean;
+  readonly at: number;
+}
+
 interface ActRec {
   readonly id: Id;
   readonly order: number;
@@ -505,7 +571,7 @@ const iso = (ms: number) => new Date(ms).toISOString();
 /** A `my_cosmetic_log` row with nothing said: each kind fills what it uses. */
 const NO_COSMETIC = { character: null, outcome: null, item: null, text: null, copies: null, trophy: null, name: null, by: null, byName: null, season: null, place: null, line: null, toName: null } as const;
 /** The kinds of Act that take no place in a thread (`acts_take_seq`, supabase/migrations/0109): an edit, a card's marks and the Mod Bots' meta acts. */
-const UNPLACED: ReadonlySet<ActKind> = new Set<ActKind>(['edit', 'card', 'set', 'take_back', 'spring', 'card_end', 'visit', 'visit_join', 'visit_end', 'report', 'report_verdict', 'intercept', 'infraction', 'ban', 'appeal', 'appeal_ruling', 'donation', 'draw', 'wash', 'poll', 'ballot', 'poll_close']);
+const UNPLACED: ReadonlySet<ActKind> = new Set<ActKind>(['edit', 'card', 'set', 'take_back', 'spring', 'card_end', 'visit', 'visit_join', 'visit_end', 'report', 'report_verdict', 'intercept', 'infraction', 'ban', 'appeal', 'appeal_ruling', 'donation', 'draw', 'wash', 'poll', 'ballot', 'poll_close', 'open_gift']);
 
 /**
  * The api's writes: the one split `failNextRead` and `offline` share. Every method that answers an `Answer` is one, and `markRead` (a
@@ -514,18 +580,18 @@ const UNPLACED: ReadonlySet<ActKind> = new Set<ActKind>(['edit', 'card', 'set', 
 type WriteName = { [K in keyof KayfaApi]: KayfaApi[K] extends (...a: never[]) => Promise<infer R> ? (R extends Answer<unknown> ? K : never) : never }[keyof KayfaApi] | 'markRead' | 'signOut';
 const WRITES: ReadonlySet<string> = new Set(Object.keys({
   requestCode: true, verifyCode: true, verifyLink: true, openAccount: true, signOut: true, postUpdate: true, dismissHandoverTodo: true, setAdminContact: true,
-  holdMove: true, reverseMove: true, reverseCard: true, replaceSuccessor: true, replaceQueuedDescription: true, describeBoard: true, setSlot: true,
-  moveSlot: true, saveMachine: true, intercept: true, fileReport: true, fileAppeal: true, markRead: true, setPresenceHidden: true,
+  holdMove: true, reverseMove: true, reverseCard: true, openGift: true, replaceSuccessor: true, replaceQueuedDescription: true, describeBoard: true, setSlot: true,
+  moveSlot: true, saveMachine: true, unpinStaffThread: true, intercept: true, fileReport: true, fileAppeal: true, markRead: true, setPresenceHidden: true,
   setPreferences: true, meetCard: true, seeWelcome: true, seeTip: true, skipTips: true, resumeTips: true, restoreTips: true, replayTour: true,
   seeAlerts: true, donate: true, seeSettlement: true, follow: true, createInvite: true, reissueInvite: true, startThread: true, post: true, edit: true, castBallot: true, closePoll: true, closePollAsAdmin: true, pollBallots: true, spin: true,
   apologize: true, buyCard: true, buyPack: true, openPack: true, playCard: true, setCard: true, takeBack: true, useCard: true, releaseEffect: true, saveEffect: true, draw: true, wash: true,
-  react: true, turn: true, withdrawTurn: true, unmask: true, createCharacter: true, setDebut: true, setProfile: true, setAvatar: true,
+  react: true, turn: true, withdrawTurn: true, unmask: true, createCharacter: true, announceTurn: true, setProfile: true, setAvatar: true,
   acceptConduct: true, reportPost: true, decideReport: true, decide: true,
   wardrobe: true, setOutfit: true, beltLineage: true, showTrophies: true, randomEvent: true, grantGear: true, awardTrophy: true, reverseAward: true, makeTrophy: true,
   trophyAwardFailures: true, giveFailedAward: true, adminAwards: true, adminCharacterNamed: true,
 } satisfies Record<WriteName, true>));
 /** The methods that are not a promise of something: everything else is made one. */
-const NOT_PROMISED = new Set(['now', 'onSession', 'subscribeThread', 'subscribeBoard', 'subscribeAccount', 'subscribeReach']);
+const NOT_PROMISED = new Set(['now', 'onSession', 'subscribeThread', 'subscribeBoard', 'subscribeIndex', 'subscribeAccount', 'subscribeReach']);
 type Sync<T> = { [K in keyof T]: T[K] extends (...a: infer A) => Promise<infer R> ? (...a: A) => R : T[K] };
 
 /**
@@ -541,10 +607,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const instance: Instance = { ...options.instance, settings };
   const screen: ScreenSettings = {
     pronouns: settings.pronouns,
-    postsPerPage: settings.postsPerPage, searchLanguage: settings.searchLanguage, searchRankPool: settings.searchRankPool, hotReplies: settings.hotReplies, editGrace: settings.editGrace, reactionCap: settings.reactionCap, crowdPayEach: settings.crowdPayEach, crowdPayMost: settings.crowdPayMost,
+    postsPerPage: settings.postsPerPage, searchLanguage: settings.searchLanguage, searchRankPool: settings.searchRankPool, hotReplies: settings.hotReplies, editGrace: settings.editGrace, reactionCap: settings.reactionCap, crowdPayEach: settings.crowdPayEach, crowdFloor: settings.crowdFloor, crowdPayMost: settings.crowdPayMost,
     charactersPerPlayer: settings.charactersPerPlayer, invitesPerPlayer: settings.invitesPerPlayer, inviteLifetime: settings.inviteLifetime,
     turnCooldown: settings.turnCooldown, walletCap: settings.walletCap, postMaxLength: settings.postMaxLength, titleMaxLength: settings.titleMaxLength,
-    pollOptionsMax: settings.pollOptionsMax, pollQuestionMax: settings.pollQuestionMax, pollOptionMax: settings.pollOptionMax, pollLastsMin: settings.pollLastsMin, pollLastsMax: settings.pollLastsMax, registrationMode: settings.registrationMode, settlementLength: settings.settlementLength, setLasts: settings.setLasts, oldVoiceWindow: settings.oldVoiceWindow, oldVoicePromptFloor: settings.oldVoicePromptFloor, cardSettings: settings.cardSettings,
+    pollOptionsMax: settings.pollOptionsMax, pollQuestionMax: settings.pollQuestionMax, pollOptionMax: settings.pollOptionMax, pollLastsMin: settings.pollLastsMin, pollLastsMax: settings.pollLastsMax, registrationMode: settings.registrationMode, settlementLength: settings.settlementLength, systemEnabled: settings.systemEnabled, seasonLength: settings.seasonLength, setLasts: settings.setLasts, oldVoiceWindow: settings.oldVoiceWindow, oldVoicePromptFloor: settings.oldVoicePromptFloor, cardSettings: settings.cardSettings,
     presencePollSeconds: settings.presencePollSeconds, presenceWindow: settings.presenceWindow, toastDefaults: settings.toastDefaults,
     /* What screen_settings's groups holds (0128): the ladder lowest first, then the groups a move confers. */
     groups: options.settings?.groups ?? [...options.instance.groups.ladder.map((g) => ({ key: g.key, name: g.name, ...(g.badge !== undefined ? { badge: g.badge } : {}), color: g.color, stripe: g.stripe === true, staff: g.when.kind === 'staff' })), ...options.instance.groups.conferred.map((g) => ({ key: g.key, name: g.name, ...(g.badge !== undefined ? { badge: g.badge } : {}), color: g.color, stripe: g.stripe === true, staff: false }))],
@@ -580,11 +646,13 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const madeKinds: { key: string; name: string; line: string | null; belt: boolean; art: string | null }[] = [];
   /** The Random Events a test scripted (`Seed.nextEvent`), taken in order before the weighted draw; null is a roll that finds nothing. */
   let weightedEvents = false;
-  const scripted: (Pick<RandomEvent, 'outcome'> & { item?: string; line?: string } | null)[] = [];
+  const scripted: (Pick<RandomEvent, 'outcome'> & { item?: string; line?: string; eventRarity?: Rarity } | null)[] = [];
   const awardFailures: (Omit<TrophyAwardFailure, 'open' | 'characters'> & { characters: readonly { readonly id: Id; readonly name: string; readonly place?: number }[] | null })[] = [];
   /** trophy_failure_resolutions: `${failure}:${character}` for each award an admin gave by hand. */
   const failureGiven = new Set<string>();
   const acts = new Map<Id, ActRec>();
+  const placedIndex = new Map<Id, ActRec[]>();
+  const lastPlacedAt = new Map<Id, number>();
   /** Moves whose demand the tick has not counted (SeedMove.uncounted). */
   const uncounted = new Set<Id>();
   const threads = new Map<Id, ThreadRec>();
@@ -616,6 +684,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const apologies: { move: Id; apology: Id; character: Id; state: 'pending' | 'accepted' | 'rejected' | 'returned'; at: number }[] = [];
   const moveEnds = new Map<Id, { why: 'met' | 'expired' | 'reversed' | 'superseded' | 'spent' | 'overturned'; by: string; at: number }>();
   const careers = new Map<string, Career>();
+  const staffSessions: { staff: string; startsAt: number; endsAt: number }[] = [];
   const staffProfiles: { key: string; at: number; interests: string[]; favorites: Id[]; mood: string; signature: string }[] = [];
   interface QueueRec { id: number; staff: string; successor?: string; lasting?: { kind: string; params: Readonly<Record<string, unknown>> }; bundle?: { id: string; name: string; role: string | null }; waitsOn?: readonly number[]; move: SeedMove; why: string; goLiveAt: number; failure: { at: number; text: string } | null; refusal?: { at: number; text: string }; heldAt: number | null; landed: Id | null; replacedAt?: number; adminDescription?: string }
   const queue: QueueRec[] = [];
@@ -640,6 +709,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return found;
   };
   /** Where a landed `moveThread` took a thread from (thread_departures, 0326). */
+  /** The live pins on staff threads (staff_pin_events, 0448): a thread and when it was pinned; an unpin removes it. */
+  const staffPins: { thread: Id; at: number }[] = [];
   const departures: { thread: Id; origin: Id; to: Id; at: number }[] = [];
   /** A closed board: merged into another, or closed with where its threads went (boards_now.closed and merged_into, 0320). */
   const closedBoards = new Map<Id, { mergedInto: Id | null; fallback: Id | null }>();
@@ -683,6 +754,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   /* ----------------------------------------------------------------------- live ---- */
   const threadListeners = new Map<Id, Set<ThreadListener>>();
   const boardListeners = new Map<Id, Set<BoardListener>>();
+  const indexListeners = new Set<IndexListener>();
   const accountListeners = new Map<Id, Set<AccountListener>>();
   const reachListeners = new Set<ReachListener>();
   /* A thread or reach listener sits in its set only while its channel is joined, as in Realtime a channel hears nothing until it is: it is
@@ -716,28 +788,56 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     send(`thread:${act.thread}`, 'act', () => { for (const l of [...(threadListeners.get(act.thread) ?? [])]) l.onAct?.(shown); });
     /* The alert the write queued (write_alert, 0058), announced to the target's account alone: none for a staff or unowned target, or
        for the account that did it. */
-    const alert = derivedAlert(act);
-    if (alert === null) return;
-    const live = { id: crypto.randomUUID(), kind: alert.kind, sub: null, act: act.id, character: alert.character, at: iso(act.at) };
-    send(`account:${alert.account}`, 'alert', () => { for (const l of [...(accountListeners.get(alert.account) ?? [])]) l.onAlert?.(live); });
+    sendAlerts(act);
+    sendRows(act);
+    sendSelfFor(act);
+  };
+  const sendAlerts = (act: ActRec) => {
+    for (const alert of derivedAlert(act)) {
+      const live = { id: crypto.randomUUID(), kind: alert.kind, sub: alert.sub, act: act.id, character: alert.character, at: iso(act.at) };
+      send(`account:${alert.account}`, 'alert', () => { for (const l of [...(accountListeners.get(alert.account) ?? [])]) l.onAlert?.(live); });
+    }
   };
   /**
-   * The alert an Act writes, read from the Act as `write_alert`'s callers do: a quote of a post, or a card on a post, a character or a
-   * thread, for the owner of what it landed on. Null for a staff target, a spring, and a target of the Act's own account.
+   * The alerts an Act writes, read from the Act as `write_alert`'s callers do: a quote of a post, a card on a post, a character or a
+   * thread, a gift to a drive's post, a drawing on a wall, and a card an admin ended, for the owner of what it landed on (the caster's player too, for the card ended).
+   * Empty for a staff target, a spring, and a target of the Act's own account (a card's caster's, for the end of one).
    */
-  function derivedAlert(a: ActRec): { account: Id; kind: 'quote' | 'cardOnYours' | 'cardEnded'; character: Id } | null {
-    /* An admin ended a card: the alert is the caster's own player's, about the card_end (reverse_card's write_alert); none for a staff caster. */
+  function derivedAlert(a: ActRec): { account: Id; kind: 'quote' | 'cardOnYours' | 'cardEnded' | 'gift'; sub: 'drew' | 'onYours' | null; character: Id }[] {
+    const ownerOf = (c: Id | null | undefined) => (c == null ? undefined : characters.get(c)?.owner);
+    /* An admin ended a card: the alert is the caster's own player's, about the card_end (reverse_card's write_alert; none for a staff
+       caster), and the side it landed on's (onYours), none for the caster's own. */
     if (a.kind === 'card_end') {
-      const caster = a.target === null ? undefined : acts.get(a.target)?.character;
-      const owner = caster == null ? undefined : characters.get(caster)?.owner;
-      return caster == null || !owner ? null : { account: owner, kind: 'cardEnded', character: caster };
+      const play = a.target === null ? undefined : acts.get(a.target);
+      const caster = play?.character;
+      const out: { account: Id; kind: 'cardEnded'; sub: 'onYours' | null; character: Id }[] = [];
+      const casterOwner = ownerOf(caster);
+      if (caster != null && casterOwner) out.push({ account: casterOwner, kind: 'cardEnded', sub: null, character: caster });
+      if (play === undefined || (play.kind !== 'card' && play.kind !== 'spring')) return out;
+      const reach = (play.payload.reach ?? 'post') as string;
+      const target = play.kind === 'spring' ? (typeof play.payload.locks === 'string' ? play.payload.locks : undefined)
+        : reach === 'post' ? (play.target === null ? undefined : acts.get(play.target)?.character)
+        : reach === 'character' ? String(play.payload.character)
+        : reach === 'thread' ? [...acts.values()].find((x) => x.thread === play.payload.thread && x.seq === 1)?.character : undefined;
+      const owner = ownerOf(target);
+      if (target != null && owner && owner !== casterOwner) out.push({ account: owner, kind: 'cardEnded', sub: 'onYours', character: target });
+      return out;
     }
-    if (a.character === null) return null;
+    /* A drive's post's author is told of a gift, and a wall's of a drawing; a staff drawer (no character) tells the author as well. */
+    if (a.kind === 'donation' || a.kind === 'draw') {
+      const play = a.target === null ? undefined : acts.get(a.target);
+      const post = play?.target == null ? undefined : acts.get(play.target);
+      const author = post?.character;
+      const owner = ownerOf(author);
+      if (author == null || !owner || owner === ownerOf(a.character)) return [];
+      return [{ account: owner, kind: a.kind === 'donation' ? 'gift' : 'cardOnYours', sub: a.kind === 'draw' ? 'drew' : null, character: author }];
+    }
+    if (a.character === null) return [];
     let kind: 'quote' | 'cardOnYours';
     let target: Id | null | undefined;
     if (a.kind === 'post' && a.target !== null) {
       const quoted = acts.get(a.target);
-      if (quoted?.kind !== 'post') return null;
+      if (quoted?.kind !== 'post') return [];
       kind = 'quote'; target = quoted.character;
     } else if (a.kind === 'card' && a.target !== null && a.payload.spring === undefined) {
       const reach = (a.payload.reach ?? 'post') as string;
@@ -745,10 +845,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       target = reach === 'post' ? acts.get(a.target)?.character
         : reach === 'character' ? String(a.payload.character)
         : reach === 'thread' ? [...acts.values()].find((x) => x.thread === a.payload.thread && x.seq === 1)?.character : null;
-    } else return null;
-    const owner = target == null ? undefined : characters.get(target)?.owner;
-    if (owner == null || owner === characters.get(a.character)?.owner) return null;
-    return { account: owner, kind, character: target! };
+    } else return [];
+    const owner = ownerOf(target);
+    if (owner == null || owner === characters.get(a.character)?.owner) return [];
+    return [{ account: owner, kind, sub: null, character: target! }];
   }
   /* A play beyond a post is also heard on `reach` by every signed-in page (act/core.ts's BROADCASTS.play_card). */
   const sendReach = (act: ActRec) => {
@@ -766,9 +866,78 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const settled = { id: String(id), at: iso(at + APPLIED_AFTER) };
     send('reach', 'settled', () => { for (const l of [...reachListeners]) l.onSettled?.(settled); });
   };
-  const sendThread = (t: ThreadRec) => {
-    const shown = { id: t.id, board: t.board, title: t.title, originActId: t.origin, createdAt: iso(t.at) };
-    send(`board:${t.board}`, 'thread', () => { for (const l of [...(boardListeners.get(t.board) ?? [])]) l.onThread?.(shown); });
+  /* A placed Act bumps its thread: the thread's row on its board (`row`) and the board's entry on the index (`board`), as thread_row and board_summary (0455) send them. */
+  const sendRows = (act: ActRec) => {
+    const t = threads.get(act.thread);
+    if (!t || act.seq === null || !listed(t)) return;
+    const board = boards.find((b) => b.id === t.board);
+    const row = summary(t);
+    send(`board:${t.board}`, 'row', () => { for (const l of [...(boardListeners.get(t.board) ?? [])]) l.onRow?.(row); });
+    if (!board || isClosed(board)) return;
+    const entry = boardEntry(board);
+    send('index', 'board', () => { for (const l of [...indexListeners]) l.onBoard?.(entry); });
+  };
+  /** The stub a departure lists on the board it left, as board_page draws it: the thread's title, the board it is on now and when it moved. */
+  const stubOf = (d: { thread: Id; at: number }): BoardStub => {
+    const moved = threads.get(d.thread)!;
+    const here = boards.find((b) => b.id === moved.board)!;
+    return { thread: d.thread, title: moved.title, movedTo: { id: here.id, slug: here.slug, name: boardNow(here).name }, movedAt: iso(d.at) };
+  };
+  /**
+   * A landed board move, as rebuild_thread_places sends it (0455): `row` on the new board, `moved` (the stub the old board's page would list, none once the move is
+   * older than movedStubDays) on the old, and `board` on the index for each of the two boards, as an open board's entry.
+   */
+  const sendMoved = (t: ThreadRec, from: Id, at: number) => {
+    const row = summary(t);
+    send(`board:${t.board}`, 'row', () => { for (const l of [...(boardListeners.get(t.board) ?? [])]) l.onRow?.(row); });
+    if (at >= now() - settings.movedStubDays * DAY) {
+      const stub = stubOf({ thread: t.id, at });
+      send(`board:${from}`, 'moved', () => { for (const l of [...(boardListeners.get(from) ?? [])]) l.onMoved?.(stub); });
+    } else send(`board:${from}`, 'gone', () => { for (const l of [...(boardListeners.get(from) ?? [])]) l.onGone?.(t.id); });
+    for (const id of [from, t.board]) {
+      const board = boards.find((b) => b.id === id);
+      if (!board || isClosed(board)) continue;
+      const entry = boardEntry(board);
+      send('index', 'board', () => { for (const l of [...indexListeners]) l.onBoard?.(entry); });
+    }
+  };
+  /**
+   * The Act kinds the database pokes the owner's account about with `self` (`self_kinds()`, 0455), besides a `move` naming one of their characters. The wallet moves
+   * (any kind but a settlement's), the card ledger rows and the ban lifts and warn reliefs poke too, where the fake writes them. One list, so a kind added to the SQL is added here.
+   */
+  const SELF_KINDS: ReadonlySet<ActKind> = new Set<ActKind>(['appeal_ruling', 'ban', 'card_end', 'open_gift', 'infraction', 'move', 'move_end', 'spring', 'unmask']);
+  /** The kinds whose target Act is followed, up to two hops, to find what they change (`act_self_characters`'s chain). */
+  const SELF_CHAIN: ReadonlySet<ActKind> = new Set<ActKind>(['move_end', 'card_end', 'appeal_ruling', 'appeal']);
+  const sendSelf = (account: Id | null | undefined) => {
+    if (account == null || account === '') return;
+    send(`account:${account}`, 'self', () => { for (const l of [...(accountListeners.get(account) ?? [])]) l.onSelf?.(); });
+  };
+  /** A text that is a character id, else null (`self_uuid`): a payload is JSON, and a character in it is only as good as its writer. */
+  const selfCharacter = (v: unknown): Id | null => (typeof v === 'string' && characters.has(v) ? v : null);
+  /**
+   * The characters one Act changes (`act_self_characters`, 0455): the Act and, for an Act that ends or rules on another, the Act it points at and that Act's own target, up to two hops; on each the payload's
+   * `character`, a move's `params.character` and a spring's `locks`; an unmask's own character; and the character a play lifted a ban from (`ban_lifts`).
+   */
+  const actSelfCharacters = (act: ActRec): Set<Id> => {
+    const named = new Set<Id>();
+    let at: ActRec | undefined = act;
+    for (let hop = 0; at !== undefined; hop++) {
+      const params = at.payload['params'] as Record<string, unknown> | undefined;
+      for (const c of [at.payload['character'], params?.['character'], at.payload['locks']]) { const id = selfCharacter(c); if (id !== null) named.add(id); }
+      if (hop === 0 && at.kind === 'unmask' && at.character !== null && characters.has(at.character)) named.add(at.character);
+      /* An open is the opener's own Act and changes the giver's hand on a return: both are poked, the giver through the box's character (`act_self_characters`, 0457). */
+      if (hop === 0 && at.kind === 'open_gift') for (const c of [at.character, at.target === null ? null : acts.get(at.target)?.character ?? null]) if (c !== null && characters.has(c)) named.add(c);
+      for (const l of banLifts) if (l.play === at.id) { const id = selfCharacter(acts.get(l.ban)?.payload['character']); if (id !== null) named.add(id); }
+      /* Mirrors act_self_characters' two-hop limit; the kind cut (SELF_CHAIN) ends today's chains first. */
+      if (hop >= 2 || !SELF_CHAIN.has(at.kind) || at.target === null) break;
+      at = acts.get(at.target);
+    }
+    return named;
+  };
+  /** The Act's self poke, as `acts_self` sends it: the owner of each character the Act changes, once, for the kinds `self_kinds()` lists. */
+  const sendSelfFor = (act: ActRec) => {
+    if (!SELF_KINDS.has(act.kind)) return;
+    for (const owner of new Set([...actSelfCharacters(act)].map((c) => characters.get(c)?.owner))) sendSelf(owner);
   };
 
   /* ---------------------------------------------------------------- projections ---- */
@@ -781,7 +950,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const persona = options.instance.anonymous ?? DEFAULT_ANONYMOUS;
     const at = now();
     standInRec = {
-      id: uuid(), owner: '', name: persona.name, createdAt: at, debutedAt: at, retiredAt: null, loudness: 'silent', history: [{ cls: '', at }], pending: null, presenceHidden: false,
+      id: uuid(), owner: '', name: persona.name, createdAt: at, debutedAt: at, retiredAt: null, history: [{ cls: '', at }], pending: null, presenceHidden: false,
       title: (persona.tagline ?? '').slice(0, 40), signature: '', pipStyle: options.instance.pipStyles[0]?.key ?? 'default',
       pronouns: persona.pronouns ?? settings.pronouns,
       square: null, portrait: null, squareFrame: null, portraitFrame: null, portraitTallness: null, outfit: [], shown: [], staff: { key: ANONYMOUS_STAFF_KEY, office: 'anonymous' },
@@ -811,7 +980,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const spring = acts.get(a.payload.spring as string);
       return spring !== undefined && spring.kind === 'spring' && spring.target !== null && liveVeils(spring.target, 'author').some((v) => v.author === a.character);
     })();
-    return veiled || walled || sprung ? standIn().id : a.character;
+    /* An open (0457) is the post's author's Act on the box, whose target is the box and whose character is the giver's: read through its box to the post, as a draw or a wash is read through its card. */
+    const box = deep && a.kind === 'open_gift' && a.target !== null ? acts.get(a.target) : undefined;
+    const opened = box !== undefined && box.kind === 'card' && box.target !== null && liveVeils(box.target, 'author').some((v) => v.author === a.character);
+    return veiled || walled || sprung || opened ? standIn().id : a.character;
   }
   /** my_veiled_posts (0357): the caller's own live author veils among these posts, by post, for the player of the post's own character alone. */
   const myVeiled = (posts: readonly Id[]) => [...veils].filter(([play, v]) => v.veil === 'author' && v.author !== null && posts.includes(v.post) && veilLive(play, v) && characters.get(v.author)?.owner === me()?.id)
@@ -856,6 +1028,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       editedAt: latest ? iso(latest.at) : null,
       shownEditedAt: latest && latest.at > a.at + span(settings.editGrace) ? iso(latest.at) : null,
       hidden: cur,
+      ...(isPost(a.kind) ? { version: edits(a).at(-1)?.id ?? a.id } : {}),
       ...(own ? { payloadHidden: true } : {}),
       ...(concealingActs.has(a.id) && !own ? { payloadConcealing: true } : {}),
       ...(concealingActs.has(latest?.id ?? a.id) && !cur ? { concealing: true } : {}),
@@ -874,10 +1047,15 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return opening?.character != null && characters.get(opening.character)?.owner === account.id;
   };
   /** The answer a seeded quiz visit holds (never carried to a reader), and its question and choices, by visit. */
+  const staffRequests: StaffRequestRec[] = [];
+  /** A written concession by visit, the stock lines by staff key, and the outcome posts written for a visit. */
+  const writtenConcessions = new Map<Id, string>();
+  const stockLines = new Map<string, readonly string[]>();
+  const outcomePosts = new Map<Id, { kind: 'filed' | 'intercepted' | 'ruling'; about: Id; post: Id }[]>();
   const visitQuizzes = new Map<Id, { readonly question: string; readonly choices: readonly string[]; readonly answer: string }>();
   const visitEndOf = (e: ActRec): VisitEnd => ({ act: e.id, at: iso(e.at), outcome: e.payload.outcome as VisitOutcome, byAct: (e.payload.by_act as Id | undefined) ?? null, line: (e.payload.line as string | undefined) ?? '' });
   /** A visit as `thread_page` carries it: its charges (the start's and each join's), its challenge without an answer, and its end. */
-  function visitOf(v: ActRec): Visit {
+  function visitOf(v: ActRec, shown: ReadonlySet<Id>): Visit {
     const c = v.payload.challenge as { kind: string; price?: number };
     const quiz = visitQuizzes.get(v.id);
     const end = [...acts.values()].find((a) => a.kind === 'visit_end' && a.target === v.id);
@@ -885,9 +1063,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return {
       id: v.id, post: v.target!, mod: v.character!, at: iso(v.at), endsAt: v.payload.ends_at as string, line: (v.payload.line as string | undefined) ?? '',
       charges: [...(v.payload.charges as Record<string, unknown>[]), ...joins].map((x): VisitCharge => ({ rule: (x.rule as string | undefined) ?? null, ruleNumber: (x.rule_number as number | null | undefined) ?? null, band: x.band as VisitBand, cause: x.cause as VisitCharge['cause'] })),
-      challenge: c.kind === 'quiz' && quiz ? { kind: 'quiz', question: quiz.question, choices: quiz.choices } : c.kind === 'bribe' ? { kind: 'bribe', price: c.price ?? 0 } : { kind: 'distraction' },
+      challenge: c.kind === 'quiz' ? (quiz ? { kind: 'quiz', question: quiz.question, choices: quiz.choices } : { kind: 'quiz', pending: true }) : c.kind === 'bribe' ? { kind: 'bribe', price: c.price ?? 0 } : { kind: 'distraction' },
       end: end ? visitEndOf(end) : null,
       ...((r) => (r ? { ruling: r } : {}))(rulingOnVisit(v.id)),
+      answers: (outcomePosts.get(v.id) ?? []).filter((o) => shown.has(o.post)).sort((x, y) => (acts.get(x.post)!.at - acts.get(y.post)!.at) || (acts.get(x.post)!.order - acts.get(y.post)!.order)).map((o) => o.post),
     };
   }
   /** The verdict of the appeal heard on the infraction a visit filed (thread_page's `ruling`), or undefined. */
@@ -897,12 +1076,19 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const ruling = appeal ? [...acts.values()].find((a) => a.kind === 'appeal_ruling' && a.target === appeal.id) : undefined;
     return ruling?.payload.verdict as AppealVerdict | undefined;
   }
-  /** Each of these posts' latest visit (`vis` in thread_page). */
-  const visitsOn = (posts: readonly Id[]): Visit[] => posts.flatMap((p) => {
-    const latest = [...acts.values()].filter((a) => a.kind === 'visit' && a.target === p).sort((a, b) => b.order - a.order)[0];
-    return latest ? [visitOf(latest)] : [];
-  });
-  const placed = (threadId: Id) => [...acts.values()].filter((a) => a.thread === threadId && a.seq !== null).sort((a, b) => a.seq! - b.seq!);
+  /** Each of these posts' latest visit (`vis` in thread_page), and the visit an outcome post among them answers: a visit is on the page when its outcome post is, though the visited post is on another page. */
+  const visitsOn = (posts: readonly Id[]): Visit[] => {
+    const out = new Map<Id, Visit>();
+    const shown = new Set(posts);
+    for (const p of posts) {
+      const latest = [...acts.values()].filter((a) => a.kind === 'visit' && a.target === p).sort((a, b) => b.order - a.order)[0];
+      if (latest) out.set(latest.id, visitOf(latest, shown));
+    }
+    for (const [visit, list] of outcomePosts) if (!out.has(visit) && list.some((o) => shown.has(o.post)) && acts.has(visit)) out.set(visit, visitOf(acts.get(visit)!, shown));
+    return [...out.values()];
+  };
+  /** The placed Acts of each thread in seq order, and the greatest time of any of them, kept as Acts are written so a thread's row and its board's entry never scan every Act. */
+  const placed = (threadId: Id): ActRec[] => [...(placedIndex.get(threadId) ?? [])];
 
   /** The account's followed threads with posts past its place by characters it does not own, newest first, at most 50 (my_followed_threads, 0059). */
   function followedFor(account: AccountRec): FollowedThread[] {
@@ -925,6 +1111,11 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
 
   /** A spun thread's origin place, by the rules of thread_open's origin_place (0079), in order: none; an update; a play (kind first, so a numbered card is one) with its card (null for a set) and its target; any Act with a place number. A board is named as it is called now (0152), as boards_now names it. */
   function originPlace(origin: ActRec, first: ActRec | undefined): OriginPlace | null {
+    const place = originPlaceBare(origin, first);
+    /* thread_open (0444): the origin's thread's board, on every kind but an update. */
+    return place !== null && place.kind !== 'update' ? { ...place, board: threads.get(origin.thread)!.board } : place;
+  }
+  function originPlaceBare(origin: ActRec, first: ActRec | undefined): OriginPlace | null {
     if (origin.kind === 'update') return placeOf(origin);
     if (origin.kind === 'card' || origin.kind === 'set' || origin.kind === 'spring') {
       const card = origin.kind === 'set' ? null : String(origin.payload['card']);
@@ -955,9 +1146,35 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const who = origin.character === null || poll.payload.secret === true ? undefined : characters.get(origin.character);
       return who === undefined ? null : { kind: 'ballot', character: { id: who.id, name: who.name }, question: String(poll.payload.question), on };
     }
+    /* A report, its verdict, an appeal or its ruling (0422): the ask, its answer, what an appeal is of and the post or line the place names. An asker no one can name is no place. */
+    if (origin.kind === 'report' || origin.kind === 'report_verdict' || origin.kind === 'appeal' || origin.kind === 'appeal_ruling') {
+      const ask = origin.kind === 'report' || origin.kind === 'appeal' ? origin : acts.get(origin.target ?? '');
+      /* Names as 0422 gives them: the ask's character as acts_public shows it (the stand-in under a veil), and a player's character that has not debuted has no public name, so no place (it falls through, as SQL does). */
+      const asker = ask === undefined || ask.character === null ? undefined : charOf(shownAuthor(ask) ?? '');
+      if (ask === undefined || asker === undefined || (asker.staff === undefined && asker.debutedAt === null)) return null;
+      const answered = origin.kind === 'report_verdict' || origin.kind === 'appeal_ruling' ? origin
+        : [...acts.values()].find((a) => a.kind === (ask.kind === 'report' ? 'report_verdict' : 'appeal_ruling') && a.target === ask.id);
+      const answerer = answered?.character == null ? undefined : characters.get(answered.character);
+      const staff = answerer !== undefined && (answerer.staff !== undefined || answerer.debutedAt !== null) ? answerer : undefined;
+      const punishment = ask.kind === 'appeal' ? acts.get(ask.target ?? '') : undefined;
+      const about = ask.kind === 'report' ? acts.get(ask.target ?? '')
+        : punishment?.kind === 'infraction' ? acts.get(String(punishment.payload['about_act']))
+        : punishment?.kind === 'ban' ? acts.get(String(acts.get(String(punishment.payload['infraction_act']))?.payload['about_act']))
+        : punishment?.kind === 'move' ? punishment : undefined;
+      const on = about === undefined || about.seq === null ? null : placeOf(about);
+      const params = (punishment?.payload['params'] ?? {}) as Record<string, unknown>;
+      return {
+        kind: 'answer', spun: origin === ask ? 'ask' : 'answer', ask: ask.kind === 'report' ? 'report' : 'appeal', asker: { id: asker.id, name: asker.name },
+        staff: staff === undefined ? null : { id: staff.id, name: staff.name },
+        punishment: punishment?.kind === 'infraction' || punishment?.kind === 'ban' || punishment?.kind === 'move' ? punishment.kind : null,
+        group: punishment?.kind === 'move' && typeof params['group'] === 'string' ? params['group'] : null,
+        on: on !== null && on.kind === 'post' ? on : null,
+      };
+    }
     return origin.seq !== null ? placeOf(origin) : null;
   }
 
+  const lastAtOf = (t: ThreadRec): number => lastPlacedAt.get(t.id) ?? t.at;
   function summary(t: ThreadRec): ThreadSummary {
     const all = placed(t.id);
     const first = all[0];
@@ -966,7 +1183,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const origin = t.origin === null ? undefined : acts.get(t.origin);
     // The greatest time of any placed (non-edit) Act, as threads.last_at is; the creation time with none, since lastAt is not null here.
     return {
-      id: t.id, board: t.board, title: t.title, originActId: t.origin, createdAt: iso(t.at), lastAt: iso(all.length ? Math.max(...all.map((a) => a.at)) : t.at), lastSeq: t.nextSeq - 1,
+      id: t.id, board: t.board, title: t.title, originActId: t.origin, createdAt: iso(t.at), lastAt: iso(lastAtOf(t)), lastSeq: t.nextSeq - 1,
       replies: all.filter((a) => a.kind === 'post' && a.seq! > 1).length,
       firstAct: first?.id ?? null, firstCharacter: first ? shownAuthor(first, false) : null, lastAct: last?.id ?? null, lastCharacter: last ? shownAuthor(last, false) : null,
       // Capped at the hotReplies threshold, as thread_list counts it: a screen only compares it with that.
@@ -982,6 +1199,13 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const at = lastTurn(c);
     return at === null || at + span(settings.turnCooldown) <= now() ? null : at + span(settings.turnCooldown);
   };
+  /** A board's entry on the index (`index_page`, `board_summary`): its name, its thread count and its latest thread. */
+  function boardEntry(b: Board): BoardSummary {
+    const mine = [...threads.values()].filter((t) => t.board === b.id && listed(t));
+    const latestRec = [...mine].sort((x, y) => lastAtOf(y) - lastAtOf(x) || y.id.localeCompare(x.id))[0];
+    const latest = latestRec === undefined ? undefined : summary(latestRec);
+    return { ...boardNow(b), threadCount: mine.length, lastAt: latest?.lastAt ?? null, lastCharacter: latest?.lastCharacter ?? null, lastThread: latest?.id ?? null, lastTitle: latest?.title ?? null };
+  }
   const takesEffectAt = () => (nextSettlement === null ? null : iso(nextSettlement));
 
   /** What the hearts took off an infraction and the bans they lifted (`warn_reliefs`, `ban_lifts`, 0361): rows of their own beside the Acts, each counting only while its play is not ended (`card_ended`). */
@@ -1105,12 +1329,30 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const named = m.demand.params['board'];
     return { kind: m.demand.kind, params: { ...m.demand.params, ...(typeof named === 'string' ? { board: boards.find((b) => b.slug === named)?.id ?? named } : {}) } };
   };
-  /** The first thread of The System's board, made when there is none: where the Boss's moves are written. */
-  function announcements(): Id {
+  /** The words a thread title's tokens take (`move_thread_title`, 0437): a board's, a character's, a group's and a trophy's name for the id or key a move's params hold; any other param as it stands. */
+  const titleToken = (token: string, params: Readonly<Record<string, unknown>>): string => {
+    const named = (v: unknown): string => (typeof v === 'string' ? v : '');
+    switch (token) {
+      case 'board': return boards.find((x) => x.id === named(params['board']) || x.slug === named(params['board']))?.name ?? '';
+      case 'characterName': return characters.get(named(params['character']))?.name ?? '';
+      case 'groupName': return instance.groups.conferred.find((g) => g.key === named(params['group']))?.name ?? named(params['group']);
+      case 'trophyName': return instance.trophies.kinds.find((k) => k.key === named(params['trophy']))?.name ?? named(params['trophy']);
+      default: return named(params[token]);
+    }
+  };
+  /** A staff thread for a landed move: titled by the instance's `threadTitles` for its kind (a kind with none, by its plain words), the move written at seq 1; a bundle's later parts land in the first part's thread (0437). */
+  const bundleThreads = new Map<string, Id>();
+  function moveThread(kind: string, params: Readonly<Record<string, unknown>>, at: number, bundle?: string): Id {
+    const held = bundle === undefined ? undefined : bundleThreads.get(bundle);
+    if (held !== undefined) return held;
     const board = boards.find((b) => b.isSystem);
     if (!board) throw new Error('the instance has no System board');
-    const found = [...threads.values()].find((t) => t.board === board.id && t.id !== updatesThreadId);
-    return found ? found.id : openThread(board.id, 'Announcements', null).id;
+    const template = instance.system.threadTitles[kind];
+    const plain = kind.replace(/([A-Z])/gu, ' $1').toLowerCase();
+    const title = template === undefined ? plain.charAt(0).toUpperCase() + plain.slice(1) : template.replace(/\{(\w+)\}/gu, (_, token: string) => titleToken(token, params));
+    const made = openThread(board.id, title, null, at).id;
+    if (bundle !== undefined) bundleThreads.set(bundle, made);
+    return made;
   }
   const staffId = (key: string): Id => {
     const c = [...characters.values()].find((x) => x.staff?.key === key);
@@ -1167,7 +1409,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const persona = options.instance.developer ?? DEFAULT_DEVELOPER;
     const at = now();
     const c: CharRec = {
-      id: uuid(), owner: '', name: persona.name, createdAt: at, debutedAt: at, retiredAt: null, loudness: 'silent', history: [{ cls: '', at }], pending: null, presenceHidden: false,
+      id: uuid(), owner: '', name: persona.name, createdAt: at, debutedAt: at, retiredAt: null, history: [{ cls: '', at }], pending: null, presenceHidden: false,
       title: persona.tagline.slice(0, 40), signature: '', pipStyle: options.instance.pipStyles[0]?.key ?? 'default',
       pronouns: persona.pronouns ?? settings.pronouns,
       square: null, portrait: null, squareFrame: null, portraitFrame: null, portraitTallness: null, outfit: [], shown: [], staff: { key: 'developer', office: 'developer' },
@@ -1184,7 +1426,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     updatesThreadId = openThread(board.id, 'Updates', null).id;
     return threads.get(updatesThreadId)!;
   }
-  /* A board's list leaves out the updates thread and an old season's reveal thread (thread_list, 0063, 0099); the Promos thread is listed. thread() opens any of them by id (thread_open). */
+  /* A board's list leaves out the updates thread and an old season's reveal thread (thread_list, 0063, 0099); the Roster Report thread is listed. thread() opens any of them by id (thread_open). */
   const seasonThreads = (): Set<Id> => new Set(seasons.map((s) => (s.revealAct === null ? null : acts.get(s.revealAct)?.thread ?? null)).filter((x): x is Id => x !== null));
   const listed = (t: ThreadRec) => t.id !== updatesThreadId && !seasonThreads().has(t.id);
   /** `within` (0005): text that is something and no longer than the setting, in the server's words. */
@@ -1236,8 +1478,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     };
   }
   /* ------------------------------------------------------------------ season news ---- */
+  /** The Roster Report entries that named Turns taking effect (`news_landed` kind `roster`, 0440), as the seed wrote them. */
+  const rosterNews: { readonly post: Id; readonly turns: readonly TallyName[]; readonly count: number; readonly at: number }[] = [];
   /** The Boss changes the fake's seeds hold (`season_handovers`, 0051): who left, who arrived, and when. */
-  const handovers: { readonly id: number; readonly cause: 'rollover' | 'departure'; readonly outgoing: string | null; readonly boss: string; readonly at: number; readonly how: string; readonly bossWas: string | null; readonly outgoingOffice: string | null; readonly note: string | null; readonly facts: HandoffFacts }[] = [];
+  const handovers: { readonly id: number; readonly cause: 'rollover' | 'departure'; readonly outgoing: string | null; readonly boss: string; readonly at: number; readonly how: string; readonly bossWas: string | null; readonly outgoingOffice: string | null; readonly note: string | null; readonly facts: HandoffFacts; readonly thread: Id }[] = [];
   /** The handovers whose to-do an admin dismissed (`handover_dismissals`), by the handover's id. */
   const dismissedTodos = new Set<number>();
   /** The season a handover belongs to: a roll-over opens the one after the roll-overs before it, a departure happens in the one open then (the first season is the seed's). */
@@ -1250,6 +1494,27 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   /** The pages the reports screen reads (admin_reports, admin_failed_mail): 50 reports and edits, 200 failed mails, each with a flag for more. */
   const REPORTS_PAGE = 50;
   const FAILED_PAGE = 200;
+  /** `job_status`'s rows and pg_cron's last run of each, which a story or test sets (`Seed.job`, `Seed.jobRun`). */
+  const jobDefaults: Readonly<Record<string, string>> = {
+    'kayfabb-chatter': '*/15 * * * *', 'kayfabb-meet': '0 11 * * *', 'kayfabb-settle': '0 10 * * *', 'kayfabb-staff': '*/5 * * * *', 'kayfabb-view-counts': '41 * * * *',
+  };
+  const jobOverrides = new Map<string, Partial<JobRow>>();
+  const jobGone = new Set<string>();
+  const jobRuns = new Map<string, { status: string; message: string | null; at: number } | null>();
+  const jobFirstSeen = iso(now());
+  /** A job's row as `job_status()` reads it: the healthy default under what a test set. */
+  const jobRow = (job: string): JobRow => {
+    const o = jobOverrides.get(job) ?? {};
+    const schedule = 'schedule' in o ? o.schedule! : jobDefaults[job] ?? '* * * * *';
+    let due: string | null = null;
+    /* Dated by the clock the api answers with, read at call time: the page's own where onPageClock (web/src/data/fixtures/page-clock.ts)
+       has replaced the api's `now`, since the screens judge these rows by that clock; a healthy job must read healthy on it. */
+    const at = (api as KayfaApi).now();
+    if (schedule !== null) { try { due = lastDue(schedule, new Date(at))?.toISOString() ?? null; } catch { due = null; } }
+    return { job, schedule, active: o.active ?? true, firstSeen: 'firstSeen' in o ? o.firstSeen! : jobFirstSeen, lastOkAt: 'lastOkAt' in o ? o.lastOkAt! : due, grace: o.grace ?? null };
+  };
+  const jobRowsNow = (): JobRow[] => JOBS.filter((j) => !jobGone.has(j.name)).map((j) => jobRow(j.name));
+  const jobVault = { functionsUrl: true, jobsKey: true };
   const conductReports: ReportRec[] = [];
   const conductDecisions: DecisionRec[] = [];
   const conductReviews: { decision: number; post: Id; version: Id; words: string; at: number }[] = [];
@@ -1283,13 +1548,11 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     }).reverse();
   }
   const staffByKey = (key: string) => [...characters.values()].find((c) => c.staff?.key === key);
-  /** The first post of a staff member in the announcements thread dated at the handover's instant: what the Boss said as it came or went (a later remark is not it). */
-  function bossPost(key: string, at: number): ActRec | undefined {
+  /** The first post of a staff member in the handover's own thread: what the Boss said as it came or went (a later remark elsewhere is not it). */
+  function bossPost(key: string, thread: Id): ActRec | undefined {
     const who = staffByKey(key);
     if (!who) return undefined;
-    const board = boards.find((b) => b.isSystem);
-    const home = board ? [...threads.values()].find((t) => t.board === board.id && t.id !== updatesThreadId && !seasonThreads().has(t.id)) : undefined;
-    return [...acts.values()].filter((a) => a.kind === 'post' && a.character === who.id && a.thread === home?.id && a.at === at).sort((x, y) => (x.seq ?? 0) - (y.seq ?? 0))[0];
+    return [...acts.values()].filter((a) => a.kind === 'post' && a.character === who.id && a.thread === thread).sort((x, y) => (x.seq ?? 0) - (y.seq ?? 0))[0];
   }
   const names = (v: unknown): TallyName[] => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []).map((e) => ({
     character: String(e['character']), name: String(e['name']), class: typeof e['class'] === 'string' ? e['class'] : null, was: typeof e['was'] === 'string' ? e['was'] : null }));
@@ -1322,7 +1585,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     }
     /* A landing is the announce Acts of one thread at one instant (news_landed, 0100): its item names the first, counts them all and lists the first 20 names, debuts then Turns. */
     const landings = new Map<string, ActRec[]>();
-    for (const a of [...acts.values()].filter((x) => x.kind === 'announce').sort((x, y) => (x.seq ?? 0) - (y.seq ?? 0) || x.order - y.order)) {
+    /* An announcement written ahead of its Turn makes no item (news_announce, 0440): the Turn is news when it takes effect, in the Roster Report's entry that names it. */
+    for (const a of [...acts.values()].filter((x) => x.kind === 'announce' && x.payload['ahead'] !== true).sort((x, y) => (x.seq ?? 0) - (y.seq ?? 0) || x.order - y.order)) {
       const key = `${a.thread}|${a.at}`;
       landings.set(key, [...(landings.get(key) ?? []), a]);
     }
@@ -1335,13 +1599,17 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         debuts: named.filter((a) => a.payload['what'] === 'debut').map(entry), turns: named.filter((a) => a.payload['what'] === 'turn').map(entry),
       });
     }
+    for (const r of rosterNews) {
+      const post = acts.get(r.post)!;
+      out.push({ ...base, kind: 'roster', act: post.id, thread: post.thread, seq: post.seq, at: iso(r.at), season: [...seasons].filter((x) => Date.parse(x.startsAt) <= r.at).sort((x, y) => y.number - x.number)[0]?.number ?? 1, count: r.count, turns: r.turns });
+    }
     for (const h of handovers) {
       if (h.boss === h.outgoing) continue;
       const number = [...seasons].filter((s) => Date.parse(s.startsAt) <= h.at).sort((x, y) => y.number - x.number)[0]?.number ?? 1;
-      const arrived = bossPost(h.boss, h.at);
+      const arrived = bossPost(h.boss, h.thread);
       out.push({ ...base, kind: 'bossArrived', act: arrived?.id ?? null, thread: arrived?.thread ?? null, seq: arrived?.seq ?? null, at: iso(h.at), season: number, name: staffByKey(h.boss)?.name ?? h.boss, quote: arrived ? String(arrived.payload['body'] ?? '') : null });
       if (h.outgoing !== null) {
-        const left = bossPost(h.outgoing, h.at);
+        const left = bossPost(h.outgoing, h.thread);
         out.push({ ...base, kind: 'bossLeft', act: left?.id ?? null, thread: left?.thread ?? null, seq: left?.seq ?? null, at: iso(h.at), season: h.cause === 'departure' ? number : number - 1, name: staffByKey(h.outgoing)?.name ?? h.outgoing, quote: left ? String(left.payload['body'] ?? '') : null });
       }
     }
@@ -1403,7 +1671,13 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       at: a.at ?? stamp ?? now(), payload,
     };
     acts.set(rec.id, rec);
-    if (rec.kind === 'card_end' && rec.target !== null) reversedPlays.add(rec.target);
+    if (rec.seq !== null) {
+      const list = placedIndex.get(rec.thread);
+      if (list === undefined) placedIndex.set(rec.thread, [rec]); else list.push(rec);
+      lastPlacedAt.set(rec.thread, Math.max(lastPlacedAt.get(rec.thread) ?? -Infinity, rec.at));
+    }
+    /* An open is the other way a box's play ends (open_gift): over for every reader of "in force", though it is no admin's end. */
+    if ((rec.kind === 'card_end' || rec.kind === 'open_gift') && rec.target !== null) reversedPlays.add(rec.target);
     /* The landed card Acts that name a Gimmick they cut, by that play, in the order written (acts_cut_play): what cutBy reads. */
     if (rec.kind === 'card' && rec.payload.caught === undefined && rec.payload.cut !== undefined) {
       const named = String((rec.payload.cut as { play?: unknown }).play);
@@ -1464,6 +1738,15 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return d.ok ? null : refuse(d.why, d.field);
   }
 
+  /** `not_closed` (0328): the refusal a closed board's startings, spins and Turn announcements meet, in the SQL's words. */
+  const closedRefusal = (board: Board): Refusal | null => {
+    const closed = closedBoards.get(board.id);
+    if (!closed) return null;
+    const went = boards.find((b) => b.id === (closed.mergedInto ?? closed.fallback));
+    return refuse(closed.mergedInto !== null
+      ? `this board was merged into ${went ? boardNow(went).name : 'another board'}${openEnd(board.id) !== closed.mergedInto && openEnd(board.id) !== null ? `, which was closed too; its threads are in ${boardNow(boards.find((b) => b.id === openEnd(board.id))!).name}, so start your thread there instead` : ', and its threads are there; start your thread there instead'}`
+      : `this board was closed, and its threads are in ${boardNow(boards.find((b) => b.id === (openEnd(board.id) ?? closed.fallback))!).name}; start your thread there instead`);
+  };
   function threadAndBoard(id: Id): { t: ThreadRec; board: Board } | Refusal {
     const t = threads.get(id);
     if (!t) return refuse('there is no such thread');
@@ -1642,7 +1925,16 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     if (character !== null && p.character !== character) return refuse('only a poll\'s author can close it');
     const closed = pollRefusal(p);
     if (closed) return closed;
-    return wrote(write({ character, kind: 'poll_close', thread: p.thread, target: p.id, payload: { by: character === null ? 'admin' : 'author' } }), p);
+    const close = write({ character, kind: 'poll_close', thread: p.thread, target: p.id, payload: { by: character === null ? 'admin' : 'author' } });
+    /* An admin's close tells the poll's own player (close_poll_as_admin's write_alert, which passes no acting account):
+       ruling/pollClosed, about the close, the admin's own poll included; none for a staff one, which has no owner. */
+    const owner = character === null && p.character !== null ? characters.get(p.character)?.owner : undefined;
+    if (owner) {
+      const line = { account: owner, kind: 'ruling' as const, sub: 'pollClosed', act: close.id, character: p.character, at: close.at };
+      seededAlerts.push(line);
+      send(`account:${owner}`, 'alert', () => { for (const l of [...(accountListeners.get(owner) ?? [])]) l.onAlert?.({ id: crypto.randomUUID(), kind: line.kind, sub: line.sub, act: line.act, character: line.character, at: iso(line.at) }); });
+    }
+    return wrote(close, p);
   }
   function closePoll(poll: Id, character: Id): Answer<PollWritten> {
     const bad = request({ action: 'closePoll', poll, character });
@@ -1691,6 +1983,32 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     };
   }
 
+  /**
+   * An outcome's post (post_outcome): `by` posts `line` in the visit's thread, quoting `quote`, and the visit answers with it. Best effort: with no line, or a poster gone from the office, nothing is posted.
+   */
+  function postOutcome(visit: ActRec, kind: 'filed' | 'intercepted' | 'ruling', about: Id, by: Id | null, line: string | undefined, quote: Id | null | undefined): void {
+    const mod = by === null ? undefined : characters.get(by);
+    if (!mod?.staff || mod.retiredAt !== null || line === undefined || line === '' || !quote || !acts.has(quote)) return;
+    if ((outcomePosts.get(visit.id) ?? []).some((o) => o.about === about)) return;
+    /* The post opens with a real quote of its target's current words, as post_outcome writes it (the outcome quotes plan); the Mod's words are never cut for it, and a post with no room for one word has none. */
+    const target = acts.get(quote)!;
+    const said = (edits(target).at(-1)?.payload ?? target.payload)['body'];
+    /* The room is post_outcome's: what the post may hold, less the Mod's words and the 53 characters of fixed markup (`[quote=`, the 36-character id, `]`, `[/quote]`, the line break); the words, their `…` and their cover shrink to it. */
+    const opening = typeof said === 'string' ? outcomeQuote(quote, said, settings.postMaxLength - line.length - 53) : '';
+    const written = write({ character: mod.id, kind: 'post', thread: visit.thread, target: quote, payload: { body: `${opening}${line}` } });
+    sendAct(written);
+    outcomePosts.set(visit.id, [...(outcomePosts.get(visit.id) ?? []), { kind, about, post: written.id }]);
+  }
+  /** The talked-down Mod's line (post_concession): the written concession, else a stock line of its staff key drawn by the visit's id, `{who}` filled once with the interceptor's name. */
+  function concessionLine(visit: ActRec, who: string): string | undefined {
+    const mod = visit.character === null ? undefined : characters.get(visit.character);
+    if (!mod?.staff) return undefined;
+    const lines = stockLines.get(mod.staff.key) ?? [];
+    const draw = [...visit.id].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 7);
+    const line = writtenConcessions.get(visit.id) ?? (lines.length > 0 ? lines[draw % lines.length]! : undefined);
+    return line?.replace('{who}', () => who);
+  }
+
   function post(thread: Id, character: Id, body: string, quote: Id | null, framing?: readonly Id[], poll?: PollDraft): Answer<Act> {
     const bad = request({ action: 'post', thread, character, body, quote, ...(framing ? { framing } : {}), ...(poll ? { poll } : {}) });
     if (bad) return bad;
@@ -1712,6 +2030,33 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return ok(publicAct(written));
   }
 
+  /** spin_board (0444): today's board for an origin, its thread's board or, where that is The System's, the players' board; null for no Act or an edit. */
+  function spinBoard(origin: Id): Board | null {
+    const from = acts.get(origin);
+    if (!from || from.kind === 'edit') return null;
+    const home = boards.find((b) => b.id === threads.get(from.thread)!.board)!;
+    return home.isSystem ? playersBoard! : home;
+  }
+
+  /** The board a spin or an apology names (spin_written's, 0444): it exists and is not The System's; null slug is no board named. Open and bar are checked later, in start_thread's order. */
+  function namedBoard(slug: string): Board | Refusal {
+    const board = boards.find((b) => b.slug === slug);
+    if (!board) return refuse('there is no such board');
+    if (board.isSystem) return refuse(`${boardNow(board).name} is the staff's own board; pick another board`);
+    return board;
+  }
+
+  /** not_barred (0138): the character's words for a bar on the board, with the time it ends rounded up to the minute; null for no bar. */
+  function barRefusal(character: Id, board: Board): Refusal | null {
+    const here = barsOf(character).filter((b) => b.board === board.id);
+    if (here.length === 0) return null;
+    /* max(expires_at) ignores a bar with no end: null only when every bar is open. */
+    const ends = here.flatMap((b) => (b.expiresAt === null ? [] : [Date.parse(b.expiresAt)]));
+    const until = ends.length === 0 ? null : Math.max(...ends);
+    const shown = until === null ? 'a time not yet set' : `${iso(Math.ceil(until / 60_000) * 60_000).slice(0, 16).replace('T', ' ')} UTC`;
+    return refuse(`${characters.get(character)!.name} is barred from posting on ${boardNow(board).name} until ${shown}`);
+  }
+
   function startThread(boardSlug: string, character: Id, title: string, body: string, framing?: readonly Id[], poll?: PollDraft): Answer<{ thread: ThreadSummary; act: Act }> {
     const bad = request({ action: 'startThread', board: boardSlug, character, title, body, ...(framing ? { framing } : {}), ...(poll ? { poll } : {}) });
     if (bad) return bad;
@@ -1720,26 +2065,20 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const board = boards.find((b) => b.slug === boardSlug);
     if (!board) return refuse('there is no such board');
     if (board.isSystem) return refuse(SYSTEM_BOARD);
-    const closed = closedBoards.get(board.id);
-    if (closed) {
-      const went = boards.find((b) => b.id === (closed.mergedInto ?? closed.fallback));
-      return refuse(closed.mergedInto !== null
-        ? `this board was merged into ${went ? boardNow(went).name : 'another board'}${openEnd(board.id) !== closed.mergedInto && openEnd(board.id) !== null ? `, which was closed too; its threads are in ${boardNow(boards.find((b) => b.id === openEnd(board.id))!).name}, so start your thread there instead` : ', and its threads are there; start your thread there instead'}`
-        : `this board was closed, and its threads are in ${boardNow(boards.find((b) => b.id === (openEnd(board.id) ?? closed.fallback))!).name}; start your thread there instead`);
-    }
+    const closed = closedRefusal(board);
+    if (closed) return closed;
     const stopped = stoppedQuote(null, null, body, '', forgedQuotes(body, stamp ?? now()));
     if (stopped) return refuse(stopped);
     const t = openThread(board.id, title, null);
     const written = write({ character, kind: 'post', thread: t.id, payload: { body } });
     if (poll) writePoll(written, character, poll);
-    sendThread(t);
     sendAct(written);
     writeForgedFramed(written, writeFramed(body, framing, written));
     return ok({ thread: summary(t), act: publicAct(written) });
   }
 
-  function spin(origin: Id, character: Id, title: string, body: string, framing?: readonly Id[], at?: Id): Answer<{ thread: ThreadSummary; act: Act }> {
-    const bad = request({ action: 'spin', origin, character, title, body, ...(framing ? { framing } : {}), ...(at === undefined ? {} : { at }) });
+  function spin(origin: Id, character: Id, title: string, body: string, framing?: readonly Id[], at?: Id, boardSlug?: string): Answer<{ thread: ThreadSummary; act: Act }> {
+    const bad = request({ action: 'spin', origin, character, title, body, ...(framing ? { framing } : {}), ...(at === undefined ? {} : { at }), ...(boardSlug ? { board: boardSlug } : {}) });
     if (bad) return bad;
     const c = acting(character);
     if (isRefusal(c)) return c;
@@ -1749,8 +2088,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     if (from.kind === 'poll_close') return refuse('spin the poll');
     if (from.kind === 'poll' && currentPoll(from.target!)?.id !== from.id) return refuse('that poll was replaced');
     if (from.kind === 'ballot' && acts.get(from.target!)?.payload.secret === true) return refuse('a secret ballot cannot be spun');
-    const home = boards.find((b) => b.id === threads.get(from.thread)!.board)!;
-    const board = home.isSystem ? playersBoard! : home;
+    /* No board is today's board; a named one is found as start_thread finds one, and open and bar are checked after the at-post check, as spin_written does. */
+    const named = boardSlug ? namedBoard(boardSlug) : spinBoard(origin)!;
+    if (isRefusal(named)) return named;
+    const board = named;
     /* spin_written (0351, 0357): a spin names a post only from a live character play, on a post of the character the play is on as the post shows its author (a veiled post is the stand-in's). Nothing here reads who owns either. */
     if (at !== undefined) {
       const reach = reachPlays.get(origin);
@@ -1759,11 +2100,14 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         && reach.endsAt > now() && !reversedPlays.has(origin) && cutBy(origin) === undefined;
       if (!there) return refuse('that card is not on that post');
     }
+    const shut = closedRefusal(board);
+    if (shut) return shut;
+    const barred = barRefusal(character, board);
+    if (barred) return barred;
     const stopped = stoppedQuote(null, null, body, '', forgedQuotes(body, stamp ?? now()));
     if (stopped) return refuse(stopped);
     const t = openThread(board.id, title, origin);
     const written = write({ character, kind: 'spin', thread: t.id, target: origin, payload: { title, body, ...(at === undefined ? {} : { at }) } });
-    sendThread(t);
     sendAct(written);
     writeForgedFramed(written, writeFramed(body, framing, written));
     return ok({ thread: summary(t), act: publicAct(written) });
@@ -1864,7 +2208,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const board = threads.get(post.thread)!.board;
     const wanted = new Set([first.id, ...snapshot.map((l) => l.layer)]);
     /* A play an admin had ended by the moment (a card_end at or before it) was not live then; one ended later was. */
-    const endedBy = (p: Id) => [...acts.values()].some((a) => a.kind === 'card_end' && a.target === p && a.at <= time);
+    const endedBy = (p: Id) => [...acts.values()].some((a) => (a.kind === 'card_end' || a.kind === 'open_gift') && a.target === p && a.at <= time);
     return {
       version: shownVersion(post, version),
       layers: [
@@ -1872,7 +2216,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         ...snapshot.map((l) => ({ rec: acts.get(l.layer)!, saved: l.saved })).sort((a, b) => byLanding(a.rec, b.rec))
           .map(({ rec, saved }) => ({ act: publicAct(rec), state: saved ? { state: saved.state, savedAt: iso(saved.at) } : null })),
         /* The card_end of the play or of one of its layers written at or before the moment (momentParts counts `<=` too), as 0092 gives. */
-        ...[...acts.values()].filter((a) => a.kind === 'card_end' && a.target !== null && wanted.has(a.target) && a.at <= time)
+        ...[...acts.values()].filter((a) => (a.kind === 'card_end' || a.kind === 'open_gift') && a.target !== null && wanted.has(a.target) && a.at <= time)
           .sort(byLanding).map((a) => ({ act: publicAct(a), state: null })),
       ],
       above: [...reachPlays].filter(([p, r]) => p !== first.id && r.endsAt > time && !endedBy(p) && acts.get(p)!.at < time
@@ -2003,7 +2347,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const sets = new Set(plays.filter((p) => p.kind === 'set').map((p) => p.id));
     const riders = [...acts.values()].filter((a) => (a.kind === 'spring' || a.kind === 'take_back') && typeof a.payload.set === 'string' && sets.has(a.payload.set)).sort(byDate);
     const named = new Set([...plays, ...riders].map((a) => a.id));
-    const ends = [...acts.values()].filter((a) => a.kind === 'card_end' && a.target !== null && named.has(a.target)).sort(byDate);
+    const ends = [...acts.values()].filter((a) => (a.kind === 'card_end' || a.kind === 'open_gift') && a.target !== null && named.has(a.target)).sort(byDate);
     return { riders, ends };
   };
   /**
@@ -2055,52 +2399,97 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   }
   const playOf = (id: Id) => { const a = acts.get(id); return a && a.kind === 'card' ? a : null; };
 
-  /* ------------------------------------------------------------------ surfaces (0317) ---- */
-  /** A surface as the database's `surfaces` row holds it: the cells covered, the live draw (1-based place in `live`, 0 for none) that last inked each, and the live list. */
-  interface SurfaceRec { cover: Cells; owners: Uint16Array; live: Id[]; readonly cells: Map<Id, Cells> }
+  /* ------------------------------------------------------------------ surfaces (0317, 0456) ---- */
+  /**
+   * A surface as the database's `surfaces` and `surface_coats` rows hold it (0456): each live draw's grid of coats in tenths (a cell is painted at 2 or more), the live list, and for each live wash the live draws it changed.
+   * A wall's `covered` is the sum of its live draws' painted cells.
+   */
+  interface SurfaceRec { readonly grids: Map<Id, Coats>; live: Id[]; readonly washes: Map<Id, Id[]> }
   const surfaceRecs = new Map<Id, SurfaceRec>();
-  const hasCell = (c: Cells, i: number): boolean => (c[i >> 3]! & (0x80 >> (i & 7))) !== 0;
-  const meets = (a: Cells, b: Cells): boolean => a.some((v, i) => (v & b[i]!) !== 0);
-  const inside = (a: Cells, b: Cells): boolean => a.every((v, i) => (v & ~b[i]! & 0xff) === 0);
+  /** Where each group of each draw is attached in each version of its post (`surface_places`, 0456): the attachment, or null once the group has fallen to its box spot. */
+  const surfacePlaces = new Map<Id, Map<Id, Map<number, Attachment | null>>>();
+  /** What a draw and a wash keep in their payloads that no reader is sent: the grid of coats (or the old cells) and a wash's takes. */
+  const SERVER_KEYS = ['coats', 'cells', 'takes'] as const;
+  /** The words `act` answers with when the version a draw names is none of its post's (supabase/functions/act/core.ts, NOT_THOSE_WORDS). */
+  const NOT_THOSE_WORDS = 'That post\'s words aren\'t the ones you drew on. Reload it and tag again.';
+  /** The words `act` answers with when a draw's declared frame is bigger than its post could be (core.ts, TOO_BIG_A_FRAME). */
+  const TOO_BIG_A_FRAME = 'That tag is drawn bigger than this post. Reload it and tag again.';
+  /** The line a draw of the old shape lays on each cell it set (0456: 2 coats). */
+  const LEGACY_LINE = 20;
+  const withoutKeys = <T extends Act>(a: T): T => {
+    const drop = (p: Readonly<Record<string, unknown>>) => Object.fromEntries(Object.entries(p).filter(([k]) => !(SERVER_KEYS as readonly string[]).includes(k)));
+    return { ...a, payload: drop(a.payload), currentPayload: drop(a.currentPayload) };
+  };
+  /** A draw's grid as the server lays it (surface_lay): its coats with a cell held below PAINTED (1 tenth) kept at 0, or for a draw of the old shape (no groups) 20 tenths on each cell it set (0456, surface_apply). */
+  const layDraw = (payload: Readonly<Record<string, unknown>>, coats: string): Coats =>
+    (Array.isArray(payload.groups) ? fromCoatString(coats).map((v) => (v < PAINTED ? 0 : v)) : legacyCoats(fromBits([...fromCoatString(coats)].map((v) => (v > 0 ? '1' : '0')).join('')), LEGACY_LINE));
+  /** A stored draw's grid: its coats, or for one of the old shape its cells laid at 20 tenths. */
+  const gridOfPayload = (payload: Readonly<Record<string, unknown>>): Coats => (typeof payload.coats === 'string' ? fromCoatString(payload.coats) : legacyCoats(fromBits(String(payload.cells)), LEGACY_LINE));
   /** The surface of a play of a card with one: opened with the play (open_surface), here the first time it is asked for. Null for any other Act. */
   function surfaceOf(play: Id): SurfaceRec | null {
     const p = playOf(play);
     if (!p || p.target === null || typeof p.payload.card !== 'string' || instance.cards.find((c) => c.key === p.payload.card)?.surface === undefined) return null;
     let s = surfaceRecs.get(play);
-    if (!s) { s = { cover: new Uint8Array(GRID * GRID / 8), owners: new Uint16Array(GRID * GRID), live: [], cells: new Map() }; surfaceRecs.set(play, s); }
+    if (!s) { s = { grids: new Map(), live: [], washes: new Map() }; surfaceRecs.set(play, s); }
     return s;
   }
+  const coveredOf = (s: SurfaceRec): number => { let n = 0; for (const g of s.grids.values()) n += paintedCount(g); return n; };
+  /** The id of a post's current version: its latest edit, or the post. */
+  const versionOf = (post: ActRec): ActRec => edits(post).at(-1) ?? post;
+  /** A version's words as the wall reads them: the text and the images the renderer draws, under the verdict that version holds. */
+  const contentAt = (v: ActRec) => (hiddenVersions.has(v.id) ? contentOf('', forgedSet(undefined)) : contentOf(String(v.payload.body ?? ''), forgedSet(forgedList(v.payload))));
   /**
-   * surface_step (0317): the one transition. A draw covers its cells and owns each; a wash uncovers them and leaves them owned by no one; the Act joins the
-   * live list unless it is a wash that uncovered nothing; then the list is pruned (a draw that owns no cell, a wash that uncovers nothing a kept draw
-   * inked or that a later wash covers whole) and renumbered.
+   * Where each group of a draw sits in the post's current version, as the act function works it out (core.ts, placesOfDraw): a group drawn on the current version is where it was drawn; one drawn on an older version is
+   * mapped through the words' diff, null where its words were touched; a box group has no row; a version the post never had is refused. A version an admin hid keeps its row with no words (surface_version_pair reads acts_public),
+   * so a group drawn on it, or on a post whose current version is hidden, is mapped against no words and its place is null, never refused.
    */
-  function surfaceStep(s: SurfaceRec, kind: 'draw' | 'wash', id: Id, cells: Cells): { cover: Cells; owners: Uint16Array; live: Id[] } {
-    const draw = kind === 'draw';
-    const index = s.live.length + 1;
-    const cover = draw ? union(s.cover, cells) : minus(s.cover, cells);
-    const owners = s.owners.map((o, i) => (!hasCell(cells, i) ? o : draw ? index : 0));
-    let live = draw || meets(s.cover, cells) ? [...s.live, id] : s.live;
-    const cellsOfLive = (at: Id): Cells => (at === id ? cells : s.cells.get(at)!);
-    const kindOf = (at: Id): 'draw' | 'wash' => (at === id ? kind : acts.get(at)!.kind as 'draw' | 'wash');
-    const owning = new Set(owners);
-    const kept = live.map((at, k) => {
-      const place = k + 1;
-      if (kindOf(at) === 'draw') return owning.has(place);
-      const mine = cellsOfLive(at);
-      const earlier = live.some((d, j) => j < k && kindOf(d) === 'draw' && owning.has(j + 1) && meets(cellsOfLive(d), mine));
-      const covered = live.some((w, j) => j > k && kindOf(w) === 'wash' && inside(mine, cellsOfLive(w)));
-      return earlier && !covered;
+  function placesOfDraw(post: ActRec, payload: Readonly<Record<string, unknown>>): Answer<Map<number, Attachment | null>> {
+    const groups = Array.isArray(payload.groups) ? payload.groups as unknown[] : [];
+    const current = versionOf(post);
+    const anchored: { grp: number; at: Attachment & { version: string } }[] = [];
+    groups.forEach((g, grp) => {
+      const at = typeof g === 'object' && g !== null ? (g as { anchor?: Attachment }).anchor : undefined;
+      if (at !== undefined && at.kind !== 'box') anchored.push({ grp, at });
     });
-    if (kept.some((k) => !k)) {
-      const remap = new Map<number, number>();
-      kept.forEach((k, j) => { if (k) remap.set(j + 1, remap.size + 1); });
-      for (let i = 0; i < owners.length; i++) if (owners[i] !== 0) owners[i] = remap.get(owners[i]!) ?? 0;
-      live = live.filter((_, j) => kept[j]);
+    const placed = new Map<number, Attachment | null>();
+    for (const { grp, at } of anchored) {
+      const drawn = at.version === post.id ? post : edits(post).find((e) => e.id === at.version);
+      if (!drawn) return refuse(NOT_THOSE_WORDS);
+      placed.set(grp, drawn.id === current.id ? at : mapPlace(contentAt(drawn), contentAt(current), at));
     }
-    return { cover, owners, live };
+    return ok(placed);
   }
-  /** draw_on_surface and wash_surface (0317), in the order they refuse: the character, the wall, the lock, then the limits; a draw alone is held to them. */
+  /**
+   * A draw's declared frame held to its post, as the act function holds it (core.ts, frameHeld; surface_frame_of, 0456): every version's words (a hidden one has none), the signature the post is shown with, its current poll
+   * and the instance's reactions. A box taller than that could lay out at its width, or an image group wider than its box, is refused in TOO_BIG_A_FRAME; a frame the card sets itself (a stencil) and a spun thread's opening Act are not held.
+   */
+  function frameHeldOn(rules: CardRules, post: ActRec, payload: Readonly<Record<string, unknown>>): Answer<null> {
+    const frame = rules.surface?.frameOf?.({ ...payload }) ?? null;
+    if (frame === null || post.kind === 'spin') return ok(null);
+    const versions = [post, ...edits(post)].map((v) => ({ body: hiddenVersions.has(v.id) ? '' : String(v.payload.body ?? ''), forged: forgedSet(forgedList(v.payload)) }));
+    const shown = shownAuthor(post, false);
+    const poll = currentPoll(post.id);
+    const problem = frameProblem({
+      versions, signature: shown === null ? '' : characters.get(shown)?.signature ?? '',
+      poll: poll ? { question: String(poll.payload.question ?? ''), options: (poll.payload.options as unknown[] ?? []).map(String) } : null,
+      reactions: instance.reactions.length,
+    }, frame);
+    return problem === null ? ok(null) : refuse(TOO_BIG_A_FRAME);
+  }
+  const placesNow = (draw: Id, post: ActRec): { grp: number; place: Attachment | null }[] =>
+    [...(surfacePlaces.get(draw)?.get(versionOf(post).id) ?? [])].map(([grp, place]) => ({ grp, place })).sort((x, y) => x.grp - y.grp);
+  /** surface_prune (0456): the live list once the draws with no grid have gone; a wash stays while a draw it changed is alive. */
+  function prune(s: SurfaceRec): void {
+    s.live = s.live.filter((id) => s.grids.has(id) || (s.washes.get(id) ?? []).some((d) => s.grids.has(d)));
+    for (const w of [...s.washes.keys()]) if (!s.live.includes(w)) s.washes.delete(w);
+  }
+  /** What the wash's `validateWash` is shown of the live draws: each one's payload, as `surface_acts` gives it. */
+  const liveDraws = (s: SurfaceRec): ReadonlyMap<Id, unknown> => new Map(s.live.filter((id) => s.grids.has(id)).map((id) => [id, withoutKeys(publicAct(acts.get(id)!)).payload]));
+  /**
+   * draw_on_surface and wash_surface (0456), in the order they refuse: the character, the wall, the lock, then the limits; a draw alone is held to them. A draw's grid is its coats (a draw of the old shape lays
+   * 20 tenths on each cell it set), costs its painted cells against the wall's limit and its place in the live count, and writes its groups' places against the post's current version. A wash takes each live draw
+   * it names down by its takes, and a draw left with nothing painted goes with its washes.
+   */
   function writeSurface(kind: 'draw' | 'wash', play: Id, character: Id, input: unknown): Answer<SurfaceWritten> {
     const account = me();
     if (!account) return refuse('sign in to act');
@@ -2123,44 +2512,78 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     if (kind === 'wash' && author !== character) return refuse('only the post\'s author washes what is on it');
     if (reversedPlays.has(play)) return refuse('an admin ended that card');
     if (untakenPlays.has(play)) return refuse(DID_NOT_TAKE);
+    const post = acts.get(p.target!)!;
     const drawn = kind === 'draw' ? decideDraw(rules, settings, input) : null;
-    const decided = drawn ?? decideWash(rules, settings, input);
+    const washed = kind === 'wash' ? decideWash(rules, settings, input, liveDraws(s)) : null;
+    const decided = drawn ?? washed!;
     if (!decided.ok) return refuse(decided.why);
-    const cells = fromBits(decided.value.cells);
     const written = uuid();
-    const next = surfaceStep(s, kind, written, cells);
+    const sent = Object.fromEntries(Object.entries(decided.value.payload).filter(([k]) => !['cells', 'coats', 'takes', 'uncovered', 'cut'].includes(k)));
+    let payload: Record<string, unknown>;
+    let places = new Map<number, Attachment | null>();
+    let grid: Coats | null = null;
+    let kept: { draw: Id; takes: string }[] = [];
+    let cut: { draw: Id; took: number }[] = [];
     if (drawn?.ok) {
+      const legacy = !Array.isArray(sent.groups);
+      grid = layDraw(sent, drawn.value.coats);
+      const painted = paintedCount(grid);
+      const covered = coveredOf(s);
       const most = drawn.value.most;
-      const before = count(s.cover);
-      const after = count(next.cover);
-      if (after > most && after > before) {
-        return refuse(`this wall is ${Math.floor(before / 100)}% covered, and its limit is ${Math.floor(most / 100)}%; this tag would take it to ${Math.ceil(after / 100)}%`);
+      if (painted > 0 && covered + painted > most) {
+        return refuse(`this wall is ${Math.floor(covered / 100)}% covered, and its limit is ${Math.floor(most / 100)}%; this tag would take it to ${Math.ceil((covered + painted) / 100)}%`);
       }
       const mostLive = rules.surface!.mostLive;
-      if (new Set([...next.owners].filter((o) => o !== 0)).size > mostLive) return refuse(`this wall holds ${mostLive} tags; paint over one or wait for a wash`);
+      if (painted > 0 && s.grids.size + 1 > mostLive) return refuse(`This wall is full: it holds ${mostLive} tags. It has room again when its author washes one off.`);
+      const where = placesOfDraw(post, sent);
+      if (isRefusal(where)) return where;
+      const held = frameHeldOn(rules, post, sent);
+      if (isRefusal(held)) return held;
+      places = where.value;
+      payload = legacy ? { ...sent, cells: [...grid].map((v) => (v > 0 ? '1' : '0')).join('') } : { ...sent, coats: drawn.value.coats };
+    } else {
+      /* Each live draw a wash names, and the cells that went from painted to clean (surface_apply): what changes nothing is left out, and the Act keeps the takes that changed something. */
+      for (const t of washed!.ok ? washed!.value.takes : []) {
+        const had = s.grids.get(t.draw);
+        if (!had) continue;
+        const next = minusCoats(had, fromCoatString(t.takes));
+        if (next.every((v, i) => v === had[i])) continue;
+        kept.push(t);
+        const took = paintedCount(had) - paintedCount(next);
+        if (took > 0) cut.push({ draw: t.draw, took });
+      }
+      payload = { ...sent, takes: kept, uncovered: cut.reduce((n, c) => n + c.took, 0), cut };
     }
-    /* A wash records what it uncovered and the draws it cut, read from the owners before it (surface_apply, 0317): the server's own keys, which a payload that arrives with them loses. */
-    const cut = new Map<Id, number>();
-    if (kind === 'wash') for (let i = 0; i < s.owners.length; i++) if (s.owners[i] !== 0 && hasCell(cells, i)) { const d = s.live[s.owners[i]! - 1]!; cut.set(d, (cut.get(d) ?? 0) + 1); }
-    const { cut: _cut, uncovered: _uncovered, ...sent } = decided.value.payload as Record<string, unknown>;
-    const rec = write({ id: written, character, kind, thread: p.thread, target: play, payload: { ...sent, cells: decided.value.cells, ...(kind === 'wash' ? { uncovered: [...cut.values()].reduce((n, c) => n + c, 0), cut: [...cut].map(([draw, n]) => ({ draw, took: n })) } : {}) } });
-    s.cells.set(written, cells);
-    s.cover = next.cover; s.owners = next.owners; s.live = next.live;
-    const covered = count(next.cover);
+    const rec = write({ id: written, character, kind, thread: p.thread, target: play, payload });
+    if (kind === 'draw') {
+      if (grid !== null && paintedCount(grid) > 0) { s.grids.set(written, grid); s.live = [...s.live, written]; }
+      if (places.size > 0 || Array.isArray(sent.groups)) surfacePlaces.set(written, new Map([[versionOf(post).id, places]]));
+    } else {
+      const touched: Id[] = [];
+      for (const t of kept) {
+        const next = minusCoats(s.grids.get(t.draw)!, fromCoatString(t.takes));
+        touched.push(t.draw);
+        if (paintedCount(next) === 0) s.grids.delete(t.draw); else s.grids.set(t.draw, next);
+      }
+      if (touched.length > 0) { s.live = [...s.live, written]; s.washes.set(written, touched); }
+      prune(s);
+    }
+    if (kind === 'draw') sendAlerts(rec);
+    const covered = coveredOf(s);
     send(`thread:${p.thread}`, 'surface', () => { for (const l of [...(threadListeners.get(p.thread) ?? [])]) l.onSurface?.(play, covered); });
-    return ok({ ...publicAct(rec), covered, live: [...next.live] });
+    return ok({ ...withoutKeys(publicAct(rec)), covered, live: [...s.live] });
   }
-  /** surface_acts (0317): a play's live draws and washes, oldest first, each draw with the cells it owns now; null where the play has no surface. */
+  /** surface_acts (0456): a play's live draws and washes, oldest first, each draw with its own painted cells and where its groups are in the post's current version; null where the play has no surface. */
   function surfaceActs(play: Id): SurfaceActs | null {
     const s = surfaceOf(play);
     if (!s) return null;
-    const owned = (place: number): number => { let n = 0; for (const o of s.owners) if (o === place) n++; return n; };
-    const shown = s.live.map((id, k): SurfaceAct => {
-      const a = publicAct(acts.get(id)!);
-      return a.kind === 'draw' ? { ...a, share: owned(k + 1) } : a;
+    const post = acts.get(playOf(play)!.target!)!;
+    const shown = s.live.map((id): SurfaceAct => {
+      const a = withoutKeys(publicAct(acts.get(id)!));
+      return a.kind === 'draw' ? { ...a, share: paintedCount(s.grids.get(id)!), places: placesNow(id, post) } : a;
     });
     const older = [...acts.values()].filter((a) => a.kind === 'draw' && a.target === play && !s.live.includes(a.id)).length;
-    return { covered: count(s.cover), acts: shown, older };
+    return { covered: coveredOf(s), acts: shown, older };
   }
   /**
    * `my_draws` and `my_walls_drawn_on` (0317) for an account, as the views read them: the account's characters' draws and the washes that cut them (not by the account's own washer), and the draws and washes on
@@ -2178,8 +2601,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const play = a.target!;
       const author = acts.get(playOf(play)!.target ?? '')?.character ?? null;
       if (a.kind === 'draw') {
-        if (owns(a.character)) draws.push(row(a, 'draw', play, a.character!, count(fromBits(String(a.payload.cells)))));
-        else if (owns(author)) walls.push(row(a, 'draw', play, author!, count(fromBits(String(a.payload.cells)))));
+        if (owns(a.character)) draws.push(row(a, 'draw', play, a.character!, paintedCount(gridOfPayload(a.payload))));
+        else if (owns(author)) walls.push(row(a, 'draw', play, author!, paintedCount(gridOfPayload(a.payload))));
         continue;
       }
       if (owns(author)) walls.push(row(a, 'wash', play, author!, typeof a.payload.uncovered === 'number' ? a.payload.uncovered : 0));
@@ -2195,7 +2618,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   /** thread_page's `surfaces`: for each surface play among the page's plays, its covered cells and its live Acts' ids, never a stroke or an owner. */
   const surfacesOn = (plays: readonly Act[]): Readonly<Record<Id, SurfaceNow>> => Object.fromEntries(plays.flatMap((a): [Id, SurfaceNow][] => {
     const s = a.kind === 'card' ? surfaceOf(a.id) : null;
-    return s ? [[a.id, { covered: count(s.cover), live: [...s.live] }]] : [];
+    return s ? [[a.id, { covered: coveredOf(s), live: [...s.live] }]] : [];
   }));
 
   /* The player's log: the settlements' ledger with its shares, every wallet event and the card ledger, each by account (0003, 0006, 0034). */
@@ -2208,7 +2631,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const sealed = new Map<Id, { readonly account: Id; readonly contents: readonly string[] }>();
   const cardLedger: { readonly account: Id; readonly order: number; readonly event: CardEvent; readonly ms: number }[] = [];
   let logOrder = 0;
-  const recordWallet = (account: Id, at: number, e: Omit<WalletEvent, 'at'>) => { walletEvents.push({ account, order: ++logOrder, ms: at, event: { ...e, at: iso(at) } }); };
+  const recordWallet = (account: Id, at: number, e: Omit<WalletEvent, 'at'>) => { walletEvents.push({ account, order: ++logOrder, ms: at, event: { ...e, at: iso(at) } }); if (e.settlement === null) sendSelf(account); };
   /*
    * The Vending Machine's slots (machine_slots, 0139_machine.sql), seeded from the instance in its order and changed only by `seed.slot`, as the
    * database keeps an admin's choices. Their ids are their own count, so the ids of everything else are as they were. A pack is rolled with a
@@ -2301,7 +2724,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   }
   /** Whether a purchase is at a price the Boss moved: a Reprice in force whose result is not the admin's price (as buy_card and buy_pack, 0139, write it). */
   const movedPrice = (seen: SlotRec): boolean => seen.move?.kind === 'repriceSlot' && seen.price !== seen.move.was;
-  const recordCard = (account: Id, at: number, e: Omit<CardEvent, 'at'>) => { cardLedger.push({ account, order: ++logOrder, ms: at, event: { ...e, at: iso(at) } }); };
+  const recordCard = (account: Id, at: number, e: Omit<CardEvent, 'at'>) => { cardLedger.push({ account, order: ++logOrder, ms: at, event: { ...e, at: iso(at) } }); sendSelf(account); };
+
+  /** A value with every object's keys in order, so two equal JSON values stringify alike. */
+  const sortedKeys = (v: unknown): unknown => Array.isArray(v) ? v.map(sortedKeys) : v !== null && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, x]) => [k, sortedKeys(x)])) : v;
 
   function saveEffect(play: Id, character: Id, state: Readonly<Record<string, unknown>>): Answer<{ play: Id; savedAt: string }> {
     const bad = request({ action: 'saveEffect', character, play, state });
@@ -2318,6 +2744,14 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     if (acts.get(played.target!)?.character !== character) return refuse('only the post\'s author saves what is on it');
     if (reversedPlays.has(play)) return refuse('an admin ended that card');
     if (untakenPlays.has(play)) return refuse(DID_NOT_TAKE);
+    /* A final clear stays: the card says its saved state clears the play for every version (drawsEffect.final), and nothing saves over it. */
+    const rule = instance.cards.find((c) => c.key === acts.get(play)!.payload.card)?.drawsEffect;
+    if (rule?.final === true && rule.cleared?.(effects.get(play)?.state) === true) {
+      /* An exact repeat of the kept state is a quiet success that changes nothing. */
+      const kept = effects.get(play)!;
+      if (JSON.stringify(sortedKeys(kept.state)) === JSON.stringify(sortedKeys(state))) return ok({ play, savedAt: iso(kept.at) });
+      return refuse('that effect was cleared for good, and stays cleared');
+    }
     const at = now();
     effects.set(play, { state, at });
     send(`thread:${played.thread}`, 'effect', () => { for (const l of [...(threadListeners.get(played.thread) ?? [])]) l.onEffect?.(play, iso(at)); });
@@ -2508,16 +2942,37 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return e?.card ?? undefined;
   }
   /**
+   * What an unopened present holds (`gift_box`, design 1.4): keyed by the box's play, the giver's account, the gift's card and its checked configuration.
+   * Read only by the giver's own calls (an open lands it as the giver's play or returns it to them, an admin's end hands it back); no Act, payload or answer names it before the open.
+   * An entry is cleared when the box is opened or ended.
+   */
+  const gifts = new Map<Id, { readonly account: Id; readonly card: string; readonly config: Readonly<Record<string, unknown>> }>();
+  /** Boxes whose open was written: an admin's end of one says so (reverseCard). */
+  const openedBoxes = new Set<Id>();
+  /** Boxes an admin ended unopened: an open of one says it is over, in the words of an open of any ended box. */
+  const endedBoxes = new Set<Id>();
+  /**
    * The Edge Function's reading of a play, then `play_card` (0016_cards_screens.sql): the post is read and priced by its card's rules
    * (`decidePlay`), then the character, the card in hand and the layer are the database's, in that order.
    */
-  function playCard(card: string, character: Id, target: Id, config: Readonly<Record<string, unknown>>, message: string, reach: Reach = 'post', fromPost?: Id, first?: unknown, reply?: { readonly body: string; readonly framing?: readonly Id[] }): Answer<Act> {
-    const bad = request({ action: 'playCard', card, character, target, config, message, ...(reach !== 'post' ? { reach, post: fromPost } : {}), ...(first === undefined ? {} : { first }), ...(reply === undefined ? {} : { body: reply.body, ...(reply.framing ? { framing: reply.framing } : {}) }) });
+  function playCard(card: string, character: Id, target: Id, config: Readonly<Record<string, unknown>>, message: string, reach: Reach = 'post', fromPost?: Id, first?: unknown, reply?: { readonly body: string; readonly framing?: readonly Id[] }, boardThread?: Id, gift?: { readonly card: string; readonly config: Readonly<Record<string, unknown>> }, asGiver?: { readonly account: AccountRec }): Answer<Act> {
+    const bad = asGiver ? null : request({ action: 'playCard', card, character, target, config, message, ...(reach !== 'post' ? { reach, post: fromPost } : {}), ...(boardThread === undefined ? {} : { boardThread }), ...(first === undefined ? {} : { first }), ...(reply === undefined ? {} : { body: reply.body, ...(reply.framing ? { framing: reply.framing } : {}) }) });
     if (bad) return bad;
-    if (reach !== 'post') return playBeyond('cast', card, character, target, config, message, reach, fromPost);
+    if (reach !== 'post') return gift === undefined ? playBeyond('cast', card, character, target, config, message, reach, fromPost, boardThread) : refuse('a present is left on a post', 'gift');
     const on = acts.get(target);
     if (!on) return refuse('there is no such post', 'target');
     const rules = instance.cards.find((c) => c.key === card)!;
+    /* A card wrapped in another (design 1.4): a wrapper carries a gift and no other card does; the gift is one a present may hold, in giftProblem's words. */
+    if (rules.wraps === true && gift === undefined) return refuse(`${rules.name} holds a card: choose the card to wrap in it`, 'gift');
+    if (rules.wraps !== true && gift !== undefined) return refuse(`only a present holds a card, and ${rules.name} is not one`, 'gift');
+    const giftRules = gift === undefined ? undefined : instance.cards.find((c) => c.key === gift.card);
+    if (gift !== undefined) {
+      if (!giftRules) return refuse(`there is no card "${gift.card}"`, 'gift');
+      const problem = giftProblem(rules, giftRules, gift.config);
+      if (problem !== null) return refuse(problem, 'gift');
+      /* Only a post's author opens its box, so a post no account owns (a staff character's) is turned away at the wrap, in the same words for every caster: who is on staff is public. The giver's own post is allowed. */
+      if (on.character === null || !characters.get(on.character)?.owner) return refuse("a present is left on a player's post, since only its author can open it", 'target');
+    }
     /* A staff character casts no card that ends a Gimmick (place_cast, 0405), said before the Ward is asked; the fake's acting() turns a staff character away anyway, so this mirrors the server's guard. */
     if (rules.cuts !== undefined && characters.get(character)?.staff !== undefined) return refuse('a staff character casts no card that ends a Gimmick');
     /* A card that replies carries its reply; its words and their length are the act function's, above, and the rest of the reply's refusals are play_card's, below (0348). */
@@ -2529,14 +2984,19 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     /* A card that cuts never spends, as its pierce, the very play it names (place_cast's pierce loop leaves the named play out). */
     const shot = pierceOf(character, rules.cuts === undefined ? undefined : (config as { play?: unknown } | null)?.play);
     // Decided and written in one step, with no gap for an edit to land in, so the fake checks no version (play_card does, 0070).
-    const decided = decidePlay(rules, settings, postTarget(on.id, on.kind as PostTarget['kind'], text, undefined, drawnBy(on.id)?.parent, shownAuthor(on, false) ?? undefined, forgedNow), effects, config, message, { now: new Date(now()), nameOf: (k) => instance.cards.find((c) => c.key === k)?.name ?? k, rulesOf, first, caster: character, ...(shot ? { pierce: shot.upTo, rarityOf: rarityUndef } : {}) });
+    const here = postTarget(on.id, on.kind as PostTarget['kind'], text, undefined, drawnBy(on.id)?.parent, shownAuthor(on, false) ?? undefined, forgedNow);
+    const decided = decidePlay(rules, settings, here, effects, config, message, { now: new Date(now()), nameOf: (k) => instance.cards.find((c) => c.key === k)?.name ?? k, rulesOf, first, caster: character, ...(shot ? { pierce: shot.upTo, rarityOf: rarityUndef } : {}) });
     if (!decided.ok) return refuse(decided.why, (message !== undefined && !casterMessage(message).ok) || decided.why === rules.needsMessage ? 'message' : 'config');
     /* The one transaction of play_surface_card: a first draw past the wall's limit refuses the whole play, so none of it is written. */
     if (decided.value.draw) {
-      const tag = count(fromBits(decided.value.draw.cells));
+      /* Its frame is held to the post first, as the act function holds it before play_surface_card. */
+      const held = frameHeldOn(rules, on, decided.value.draw.payload);
+      if (isRefusal(held)) return refuse(held.error, 'first');
+      const tag = paintedCount(layDraw(decided.value.draw.payload, decided.value.draw.coats));
       if (tag > decided.value.draw.most) return refuse(`this wall is 0% covered, and its limit is ${Math.floor(decided.value.draw.most / 100)}%; this tag would take it to ${Math.ceil(tag / 100)}%`, 'first');
     }
-    const c = acting(character);
+    /* The giver's landing of a gift is not the opener's own play: the character is the box's, and nothing is bought (openGift). */
+    const c = asGiver ? characters.get(character)! : acting(character);
     if (isRefusal(c)) return c;
     /* A fall is played on a player's post, never a staff character's (place_cast, 0361); a banned caster plays no discipline card (not_banned). */
     if (rules.discipline !== undefined) {
@@ -2544,7 +3004,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const hidden = rules.discipline.kind === 'fall' ? liveVeils(on.id, 'author') : [];
       if (hidden.length > 0) return refuse(`this post's author is hidden until ${refusalTime(iso(Math.max(...hidden.map((v) => v.endsAt))))}; nobody takes the fall for it before then`);
       if (on.character !== null && characters.get(on.character)?.staff) return refuse(`${rules.name} is played on a player's post`);
-      const banned = bannedUntilOf(character);
+      const banned = asGiver ? null : bannedUntilOf(character);
       if (banned !== null) return refuse(`this character is banned until ${iso(banned)}; the ban ends by itself then`);
     }
     /* What the card's landing refuses on this post (land_refusal, 0357): public facts alone, the same for every caster, before anything is paid or written. */
@@ -2563,18 +3023,23 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (banned !== null) return refuse(`this character is banned until ${iso(banned)}; the ban ends by itself then`);
     }
     /* place_cast asks not_locked_out once the thread is known, before its back is met, so the Move that springs a lockout is not refused by it. */
-    const lockedOut = lockedOutRefusal(character, on.thread);
+    /* A gift's landing is the post's own checks alone, whatever has happened to its giver since: no ban, lockout, hand or wallet is asked (openGift). */
+    const lockedOut = asGiver ? null : lockedOutRefusal(character, on.thread);
     if (lockedOut) return lockedOut;
     if (reply !== undefined && !carries) return refuse('only a card that carries a reply takes one', 'body');
     if (carries && !/[\p{L}\p{N}]/u.test(reply?.body ?? '')) return refuse('write the reply this card carries', 'body');
     /* The reply is a post of the card's thread, and not on The System's board (write_reply). */
     if (carries && boards.find((b) => b.id === threads.get(on.thread)!.board)!.isSystem) return refuse(SYSTEM_BOARD);
-    const account = me()!;
+    const account = asGiver ? asGiver.account : me()!;
     settleBacks(account);
-    if ((account.cards[card] ?? 0) < 1) return refuse(`you hold no "${card}" card; the Vending Machine sells them`);
-    const short = covers(account, decided.value.price);
+    if (!asGiver && (account.cards[card] ?? 0) < 1) return refuse(`you hold no "${card}" card; the Vending Machine sells them`);
+    /* A wrapped card is held too, and its own price on this post is charged with the box's (a gift's landing is already paid for). */
+    const giftConfig = giftRules === undefined ? undefined : giftRules.validateConfig(gift!.config);
+    const giftPrice = giftRules === undefined || !giftConfig?.ok ? 0 : Math.max(0, giftRules.playPrice(settings, here, giftConfig.value, effects));
+    if (gift !== undefined && (account.cards[gift.card] ?? 0) < 1) return refuse(`you hold no "${gift.card}" card to wrap; the Vending Machine sells them`, 'gift');
+    const short = asGiver ? null : covers(account, decided.value.price + giftPrice);
     if (short) return short;
-    account.cards[card]! -= 1;
+    if (!asGiver) account.cards[card]! -= 1;
     /* The layer counts every play that landed, a reversed one too (acts_card_layers refuses a reused layer); only the stack count drops it. */
     const layer = [...acts.values()].filter((a) => a.kind === 'card' && a.target === target && a.payload.card === card && a.payload.caught === undefined && onPost(a)).length + 1;
     /* A card that cuts is over when it lands: no layer, no end, no place in a stack; where it lands it names the Gimmick it ended (place_cast, 0405). */
@@ -2603,6 +3068,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     /* A lockout back lets the cast land too, and the spring locks its character out of the thread; no card changes hands (spring_traps). */
     const locks = catches && outcome === 'lockout';
     const lands = !catches || rides || returns || locks;
+    /* A box a trap caught holds nothing: the gift stays in the hand and is not charged. */
+    const wrapped = gift !== undefined && giftConfig?.ok === true && lands;
+    const charged = asGiver ? 0 : decided.value.price + (wrapped ? giftPrice : 0);
+    if (wrapped) account.cards[gift!.card]! -= 1;
     /* A skim play carries its end, as a Use's does (place_cast, 0151). */
     const at = stamp ?? now();
     /* The play's id is chosen first, so the spring can name it and be written before it, as play_card writes them (each takes its moment then). */
@@ -2649,8 +3118,14 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       ? write({ id: replyId, character, kind: 'post', thread: on.thread, payload: { body: reply.body } }) : null;
     if (replied) underPlays.set(written.id, { parent: target, reply: replied.id });
     /* After the Act, so the wallet's record names what the Aura went on (play_card). */
-    spend(account, decided.value.price, 'play', written.id);
-    recordCard(account.id, written.at, { card, kind: 'played', act: written.id, price: decided.value.price });
+    /* A gift's landing at the open is paid for already (at the wrap) and writes no row of its own. */
+    if (!asGiver) {
+      spend(account, charged, 'play', written.id);
+      /* The box's row carries the box's own price; the wrapped card has its own row beside it, at the extra price it costs on this post. */
+      recordCard(account.id, written.at, { card, kind: 'played', act: written.id, price: decided.value.price });
+      if (wrapped) recordCard(account.id, written.at, { card: gift!.card, kind: 'played', act: written.id, price: giftPrice });
+    }
+    if (wrapped) gifts.set(written.id, { account: account.id, card: gift!.card, config: giftConfig!.ok ? (giftConfig!.value as Record<string, unknown>) : {} });
     sendAct(written);
     /* The reply is heard as `under`, after its card, and never as an act of its own: no screen draws it at the thread's tail first. */
     if (replied) {
@@ -2678,6 +3153,33 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       recordCard(account.id, written.at, { card, kind: 'returned', act: written.id, price: 0 });
     }
     return ok(publicAct(written));
+  }
+
+  /**
+   * `open_gift` (design 1.4): the post's author opens a box. The box's play is marked over first, so its slot is free, then the gift is tried on the post as a cast by the giver's
+   * character through playCard's own landing, at no price. A landing refused for any reason (a ward, a full post) hands the gift back to the giver's hand and says why. The open Act,
+   * an `open_gift` Act, is written once, after the landing is tried, with its outcome: `did` and the landed play or the refusal's words.
+   */
+  function openGift(boxId: Id): Answer<{ readonly box: Id; readonly did: 'landed' | 'returned'; readonly gift: Act | null; readonly why: string | null }> {
+    const account = me();
+    if (!account) return refuse('sign in to act');
+    const box = acts.get(boxId);
+    const held = gifts.get(boxId);
+    if (!box || box.kind !== 'card' || box.target === null || !(held || openedBoxes.has(boxId) || endedBoxes.has(boxId))) return refuse('there is no present to open');
+    const post = acts.get(box.target)!;
+    if (post.character === null || characters.get(post.character)?.owner !== account.id) return refuse("only this post's author can open it");
+    if (over(boxId) || !held) return refuse('this present was already opened or ended');
+    const giver = accounts.get(held.account)!;
+    reversedPlays.add(boxId);
+    const tried = playCard(held.card, box.character!, box.target, held.config, '', 'post', undefined, undefined, undefined, undefined, undefined, { account: giver });
+    const open = write({ character: post.character, kind: 'open_gift', thread: box.thread, target: boxId, payload: { box: boxId, did: tried.ok ? 'landed' : 'returned', gift: tried.ok ? tried.value.id : null, why: tried.ok ? null : tried.error, ...(tried.ok && tried.value.payload.caught !== undefined ? { caught: true } : {}) } });
+    sendAct(open);
+    gifts.delete(boxId);
+    openedBoxes.add(boxId);
+    if (tried.ok) return ok({ box: boxId, did: 'landed', gift: tried.value, why: null });
+    giver.cards[held.card] = (giver.cards[held.card] ?? 0) + 1;
+    recordCard(giver.id, open.at, { card: held.card, kind: 'returned', act: open.id, price: 0 });
+    return ok({ box: boxId, did: 'returned', gift: null, why: tried.error });
   }
 
   /**
@@ -2796,7 +3298,11 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         const r = instance.cards.find((c) => c.key === a.payload.card);
         /* A skim play carries the quadrant it names, so its card's rules can refuse a second for the same one (card_target, 0151). */
         const named = r?.skim ? (a.payload.config as { quadrant?: unknown } | undefined)?.quadrant : undefined;
-        out.push({ card: String(a.payload.card), act: a.id, ...(r?.gimmick ? { gimmick: r.gimmick } : {}), ...(r?.rewind ? { rewind: r.rewind, at: iso(a.at) } : {}), ...(typeof a.payload.ends === 'string' ? { ends: a.payload.ends } : {}), ...(typeof named === 'string' ? { quadrant: named as Quadrant } : {}) });
+        /* A play whose card draws an effect says so, and says it is cleared where its saved state clears it for the post as it is now (effect_cleared, post_version). */
+        const answer = r?.drawsEffect?.cleared?.(effects.get(a.id)?.state);
+        const version = (): Id => { const e = edits(acts.get(target)!); return e.length > 0 ? e[e.length - 1]!.id : target; };
+        const cleared = answer === true || (typeof answer === 'object' && answer !== null && answer.version === version());
+        out.push({ card: String(a.payload.card), act: a.id, ...(r?.drawsEffect ? { drawing: true as const } : {}), ...(cleared ? { cleared: true as const } : {}), ...(r?.gimmick ? { gimmick: r.gimmick } : {}), ...(r?.rewind ? { rewind: r.rewind, at: iso(a.at) } : {}), ...(typeof a.payload.ends === 'string' ? { ends: a.payload.ends } : {}), ...(typeof named === 'string' ? { quadrant: named as Quadrant } : {}) });
       } else if (a.kind === 'set') {
         const f = faceDown.get(a.id);
         out.push({ card: null, act: a.id, faceDown: true, ends: iso(f?.sprung ? acts.get(f.sprung)!.at : f?.takenBack ? acts.get(f.takenBack)!.at : f?.endsAt ?? a.at) });
@@ -2841,10 +3347,11 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         const take = Math.min(pointsLeft(inf), want);
         if (take <= 0) continue;
         warnReliefs.push({ play: id, infraction: inf.id, points: take });
+        sendSelf(characters.get(selfCharacter(inf.payload['character']) ?? '')?.owner);
         want -= take;
       }
     } else if (effect.kind === 'unban') {
-      for (const b of running) banLifts.push({ play: id, ban: b.id });
+      for (const b of running) { banLifts.push({ play: id, ban: b.id }); sendSelf(characters.get(selfCharacter(b.payload['character']) ?? '')?.owner); }
     }
     spend(account, price, 'play', written.id);
     recordCard(account.id, written.at, { card: rules.key, kind: 'played', act: written.id, price });
@@ -2855,10 +3362,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
 
   /**
    * `play_card` beyond a post (0055): the target is the character (played from one of its posts), the thread or the board; its rules
-   * see its own live plays and the ones above it; the Act sits in the post's thread, the thread, or The System's announcements thread,
+   * see its own live plays and the ones above it; the Act sits in the post's thread, the thread, or the thread on the board the player named,
    * and its play_reach row ends at least(the card's lasts, reachLasts).
    */
-  function playBeyond(play: 'cast' | 'use', card: string, character: Id, target: Id, config: Readonly<Record<string, unknown>>, message: string, reach: BeyondPost, fromPost: Id | undefined): Answer<Act> {
+  function playBeyond(play: 'cast' | 'use', card: string, character: Id, target: Id, config: Readonly<Record<string, unknown>>, message: string, reach: BeyondPost, fromPost: Id | undefined, boardThread?: Id): Answer<Act> {
     const rules = instance.cards.find((c) => c.key === card)!;
     if (rules.cuts !== undefined && characters.get(character)?.staff !== undefined) return refuse('a staff character casts no card that ends a Gimmick');
     let thread: Id;
@@ -2888,8 +3395,14 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (play === 'use' && acts.get(on)?.character !== character) return refuse(`${rules.name} is used on a thread your own character started`);
       above = { board: reachEffects('board', boardOf(target)) };
     } else {
-      if (!boards.some((b) => b.id === target)) return refuse('there is no such board', 'target');
-      thread = announcements();
+      const board = boards.find((b) => b.id === target);
+      if (!board) return refuse('there is no such board', 'target');
+      /* A board card is written in a thread on the board, the one named (place_cast, 0438): none named, or one of another board, is asked for again; a board with no thread says to start one. */
+      if (boardThread === undefined || threads.get(boardThread)?.board !== target) {
+        if (![...threads.values()].some((t) => t.board === target)) return refuse(`start a thread on ${board.name} first`);
+        return refuse(`pick a thread on ${board.name} to play it in`);
+      }
+      thread = boardThread;
       on = null;
       above = {};
     }
@@ -2912,8 +3425,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const banned = bannedUntilOf(character);
       if (banned !== null) return refuse(`this character is banned until ${iso(banned)}; the ban ends by itself then`);
     }
-    /* A board card is written in the announcements thread and asks nothing; every other reach asks the thread it is written in (place_cast). */
-    if (reach !== 'board') {
+    /* Every reach asks the thread it is written in (place_cast), a board card too (0438). */
+    {
       const lockedOut = lockedOutRefusal(character, thread);
       if (lockedOut) return lockedOut;
     }
@@ -2947,7 +3460,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     /* A scored-as play lasts until its window closes, not a time from now, and names where the window starts. */
     const endsAt = window ? window.closes : at + Math.min(rules.lasts ? span(rules.lasts) : bound, bound);
     const wardPassed = shot === null ? undefined : passedWard(rules, effects, reach, shot.upTo, at);
-    const written = write({ character, kind: 'card', thread, target: on, at, payload: { card, message: decided.value.message, config: decided.value.config, reach, [reach]: target, ...(shot === null ? {} : { pierce: { by: shot.play, card: shot.card, ...(wardPassed === undefined ? {} : { ward: wardPassed }) } }), ...(window ? { starts: iso(window.opens) } : {}), ends: iso(endsAt) } });
+    const written = write({ character, kind: 'card', thread, target: on, at, payload: { card, message: decided.value.message, config: decided.value.config, reach, [reach]: target, ...(reach === 'board' ? { targetName: boards.find((b) => b.id === target)?.name ?? null } : {}), ...(shot === null ? {} : { pierce: { by: shot.play, card: shot.card, ...(wardPassed === undefined ? {} : { ward: wardPassed }) } }), ...(window ? { starts: iso(window.opens) } : {}), ends: iso(endsAt) } });
     reachPlays.set(written.id, { reach, target, endsAt });
     if (shot !== null) spentPierces.add(shot.play);
     spend(account, decided.value.price, 'play', written.id);
@@ -3061,6 +3574,26 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return ok(publicAct(written));
   }
 
+  /**
+   * An edit moves the walls on its post with its words (edit_post, 0456; the act function's placesOfEdit): each group of each live draw that is still placed at the version the edit replaces is mapped against the
+   * new words, under the verdict the new words hold (the edit's own `forged`, as quote_forged writes it), and its place is written against the edit's id. A group already fallen has no row for the edit and stays at its
+   * box spot. The version it replaces is read as surface_groups_on reads it, through acts_public: one an admin hid has no words there, so every group on it maps from nothing and falls to its box spot; the edit is not refused.
+   */
+  function moveWalls(post: ActRec, before: ActRec, edit: ActRec): void {
+    const old = hiddenVersions.has(before.id) ? contentOf('', forgedSet(forgedList(before.payload))) : contentAt(before);
+    const next = contentAt(edit);
+    for (const [play, s] of surfaceRecs) {
+      if (playOf(play)?.target !== post.id) continue;
+      for (const draw of s.grids.keys()) {
+        const here = surfacePlaces.get(draw)?.get(before.id);
+        if (!here) continue;
+        const alive = [...here].filter(([, place]) => place !== null);
+        const moved = mapPlaces(old, next, alive.map(([, place]) => place!));
+        surfacePlaces.get(draw)!.set(edit.id, new Map(alive.map(([grp], i) => [grp, moved[i] ?? null])));
+      }
+    }
+  }
+
   function edit(target: Id, character: Id, body: string, poll?: PollDraft | { readonly removed: true }): Answer<Act> {
     const bad = request({ action: 'edit', post: target, character, body, ...(poll ? { poll } : {}) });
     if (bad) return bad;
@@ -3074,12 +3607,24 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const had = poll ? currentPoll(target) : undefined;
     if (had !== undefined && ballotsOn(had.id).length > 0) return refuse('a poll cannot change once a ballot is cast; you can still close it');
     if (had !== undefined && now() >= pollEnd(had)) return refuse('a closed poll cannot change');
-    write({ character, kind: 'edit', thread: original.thread, target, payload: { body } });
+    const before = versionOf(original);
+    const written = write({ character, kind: 'edit', thread: original.thread, target, payload: { body } });
+    moveWalls(original, before, written);
     if (poll && 'removed' in poll) { if (had !== undefined) write({ character, kind: 'poll', thread: original.thread, target, payload: { removed: true } }); }
     else if (poll) writePoll(original, character, poll);
     sendAct(original);
     return ok(publicAct(original));
   }
+
+  /**
+   * When an Act makes a class public (class_reveals, 0435): its own time, except an announcement written ahead of its Turn, which counts from the moment the Turn took effect
+   * (its class_history row's start) and not at all while the Turn has not landed, or never will.
+   */
+  const revealedAt = (a: ActRec): number | null => {
+    if (a.kind !== 'announce' || a.payload.ahead !== true) return a.at;
+    const landed = a.character === null ? undefined : characters.get(a.character)?.history.find((h) => h.announce === a.id);
+    return landed === undefined ? null : landed.at;
+  };
 
   /** When the character's current class was made public: the latest of its unmask Acts and class-carrying announces of that class, at or after the class began (the filter `classReveals` uses). */
   function classShownAt(c: CharRec): number | null {
@@ -3089,7 +3634,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (a.character !== c.id || a.at < now.at) continue;
       if (a.kind !== 'unmask' && !(a.kind === 'announce' && typeof a.payload.class === 'string')) continue;
       if (a.payload.class !== now.cls) continue;
-      if (latest === null || a.at > latest) latest = a.at;
+      const shownAt = revealedAt(a);
+      if (shownAt === null) continue;
+      if (latest === null || shownAt > latest) latest = shownAt;
     }
     return latest;
   }
@@ -3108,17 +3655,75 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return ok(publicAct(written));
   }
 
-  function turn(character: Id, to: string, loudness: 'silent' | 'announced', showFrom: boolean, showTo: boolean): Answer<{ class: string; loudness: 'silent' | 'announced'; showFrom: boolean; showTo: boolean; takesEffectAt: string | null }> {
-    const bad = request({ action: 'turn', character, class: to, loudness, showFrom, showTo });
+  type TurnAnswer = { class: string; loudness: 'silent' | 'announced'; showFrom: boolean; showTo: boolean; takesEffectAt: string | null; announced: { act: Id; thread: Id } | null };
+  /** committed_turn_refusal (0435): a Turn a settlement passed over (`dueAt`, masks_change's unmask backstop) takes effect at the first later window it can, which no time names. */
+  const stands = (c: CharRec) => `that Turn was announced, so it stands until it takes effect at ${c.pending?.dueAt !== undefined ? 'the next settlement it can' : takesEffectAt() ?? 'the next settlement'}`;
+
+  /**
+   * turn_thread_checks (0435), in its order and the SQL's words: not_banned, the thread exists, not the System's board, not_locked_out, not_closed, not_barred.
+   * The fake carries every one of them; a bar is the fake's `barsOf`, a conferGroup move's, so it is refused only where such a move is in force.
+   */
+  function turnThreadRefusal(c: CharRec, thread: Id): Refusal | null {
+    const banned = bannedUntilOf(c.id);
+    if (banned !== null) return refuse(`this character is banned until ${refusalTime(iso(Math.ceil(banned / 60_000) * 60_000))}; the ban ends by itself then, and it holds only this character, not your other characters`);
+    const found = threadAndBoard(thread);
+    if (isRefusal(found)) return found;
+    if (found.board.isSystem) return refuse(SYSTEM_BOARD);
+    const lockedOut = lockedOutRefusal(c.id, thread);
+    if (lockedOut) return lockedOut;
+    const closed = closedRefusal(found.board);
+    if (closed) return closed;
+    /* not_barred (0138): the latest end over every bar on the board (max(expires_at)), and "a time not yet set" only when none of them has one. */
+    const bars = barsOf(c.id).filter((b) => b.board === found.board.id);
+    if (bars.length > 0) {
+      const ends = bars.flatMap((b) => (b.expiresAt === null ? [] : [Date.parse(b.expiresAt)]));
+      return refuse(`${c.name} is barred from posting on ${boardNow(found.board).name} until ${ends.length === 0 ? 'a time not yet set' : refusalTime(iso(Math.ceil(Math.max(...ends) / 60_000) * 60_000))}`);
+    }
+    return null;
+  }
+
+  /** write_announce with `ahead` (0435): the character's own announce Act of a Turn, written when it is asked; the class it Turns from is named only where `showFrom`, the class it takes only where `showTo`. */
+  function writeAhead(c: CharRec, thread: Id, to: string, showFrom: boolean, showTo: boolean): Act {
+    const payload: Record<string, unknown> = { what: 'turn', ahead: true };
+    if (showFrom) payload.was = classNow(c).cls;
+    if (showTo) payload.class = to;
+    const written = write({ character: c.id, kind: 'announce', thread, payload });
+    sendAct(written);
+    return publicAct(written);
+  }
+
+  function turn(character: Id, to: string, loudness: 'silent' | 'announced', showFrom: boolean, showTo: boolean, thread?: Id): Answer<TurnAnswer> {
+    const bad = request({ action: 'turn', character, class: to, loudness, showFrom, showTo, ...(thread === undefined ? {} : { thread }) });
     if (bad) return bad;
     const c = acting(character);
     if (isRefusal(c)) return c;
+    if (c.pending?.announced) return refuse(stands(c));
     if (classNow(c).cls === to) return refuse(c.pending ? 'this character already is one: withdraw its waiting Turn to keep it' : 'this character already is one');
     const opens = turnOpens(c);
     if (opens !== null) return refuse(`this character can Turn again at ${iso(opens).replace(/\.\d+Z$/, 'Z')}`);
-    // Asked again before the settlement, it is the same Turn, changed.
-    c.pending = { class: to, loudness, showFrom, showTo, takesEffectAt: null, asked: now() };
-    return ok({ class: to, loudness, showFrom, showTo, takesEffectAt: takesEffectAt() });
+    if (loudness === 'announced') {
+      const barred = turnThreadRefusal(c, thread!);
+      if (barred) return barred;
+    }
+    // Asked again before the settlement, it is the same Turn, changed (unless announced: that stands).
+    let told: Act | null = null;
+    if (loudness === 'announced') told = writeAhead(c, thread!, to, showFrom, showTo);
+    c.pending = { class: to, loudness, showFrom, showTo, takesEffectAt: null, announced: told === null ? null : { act: told.id, thread: thread!, seq: told.seq ?? 0, title: threads.get(thread!)!.title }, asked: now() };
+    return ok({ class: to, loudness, showFrom, showTo, takesEffectAt: takesEffectAt(), announced: told === null ? null : { act: told.id, thread: thread! } });
+  }
+
+  function announceTurn(character: Id, thread: Id, showFrom: boolean, showTo: boolean): Answer<TurnAnswer> {
+    const bad = request({ action: 'announceTurn', character, thread, showFrom, showTo });
+    if (bad) return bad;
+    const c = acting(character);
+    if (isRefusal(c)) return c;
+    if (!c.pending) return refuse('no Turn of that character is waiting');
+    if (c.pending.announced) return refuse('that Turn was announced already');
+    const barred = turnThreadRefusal(c, thread);
+    if (barred) return barred;
+    const told = writeAhead(c, thread, c.pending.class, showFrom, showTo);
+    c.pending = { ...c.pending, loudness: 'announced', showFrom, showTo, announced: { act: told.id, thread, seq: told.seq ?? 0, title: threads.get(thread)!.title } };
+    return ok({ class: c.pending.class, loudness: 'announced', showFrom, showTo, takesEffectAt: takesEffectAt(), announced: { act: told.id, thread } });
   }
 
   function withdrawTurn(character: Id): Answer<{ withdrawn: true }> {
@@ -3127,6 +3732,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const c = acting(character);
     if (isRefusal(c)) return c;
     if (!c.pending) return refuse('no Turn of that character is waiting');
+    if (c.pending.announced) return refuse(stands(c));
     c.pending = null;
     return ok({ withdrawn: true });
   }
@@ -3137,35 +3743,24 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
 
   const ownedCount = (account: Id) => [...characters.values()].filter((c) => c.owner === account && c.retiredAt === null).length;
 
-  function createCharacter(name: string, cls: string, timing: DebutTiming, loudness: DebutLoudness, pronouns?: PronounSet): Answer<CreatedCharacter> {
-    const bad = request({ action: 'createCharacter', name, class: cls, timing, loudness });
+  function createCharacter(name: string, cls: string, pronouns?: PronounSet): Answer<CreatedCharacter> {
+    const bad = request({ action: 'createCharacter', name, class: cls });
     if (bad) return bad;
     const account = me()!;
     const named = name.replace(/^ +| +$/g, '');
     if (ownedCount(account.id) >= settings.charactersPerPlayer) return refuse(`a player runs at most ${settings.charactersPerPlayer} characters`);
     if ([...characters.values()].some((c) => sameName(c.name, named))) return refuse('that name is taken');
     if (pronouns !== undefined && !pronounsHold(pronouns)) return refuse(PRONOUNS_REFUSAL);
-    const c = addCharacter(account.id, named, cls, { debuted: timing === 'now', loudness, ...(pronouns === undefined ? {} : { pronouns: normalizePronouns(pronouns) }) });
+    // Active at once, and no Act (0436): nothing announces a new character.
+    const c = addCharacter(account.id, named, cls, { debuted: true, ...(pronouns === undefined ? {} : { pronouns: normalizePronouns(pronouns) }) });
     grantWelcomePack(account);
-    return ok({ id: c.id, name: c.name, class: cls, waiting: timing === 'tally', loudness });
+    return ok({ id: c.id, name: c.name, class: cls });
   }
 
-  function setDebut(character: Id, timing: DebutTiming, loudness: DebutLoudness): Answer<{ id: Id; waiting: boolean; loudness: DebutLoudness }> {
-    const bad = request({ action: 'setDebut', character, timing, loudness });
-    if (bad) return bad;
-    const c = characters.get(character);
-    if (!c || c.owner !== me()!.id) return refuse('you do not play that character');
-    if (c.debutedAt !== null) return refuse('it has debuted');
-    if (c.retiredAt !== null) return refuse('that character is retired; an admin can restore it');
-    c.loudness = loudness;
-    if (timing === 'now') c.debutedAt = now();
-    return ok({ id: c.id, waiting: timing === 'tally', loudness });
-  }
-
-  function addCharacter(owner: Id, name: string, cls: string, o: { debuted: boolean; loudness: DebutLoudness; retired?: boolean; at?: number; pronouns?: PronounSet }): CharRec {
+  function addCharacter(owner: Id, name: string, cls: string, o: { debuted: boolean; retired?: boolean; at?: number; pronouns?: PronounSet }): CharRec {
     const at = o.at ?? now();
     const c: CharRec = {
-      id: uuid(), owner, name, createdAt: at, debutedAt: o.debuted ? at : null, retiredAt: o.retired ? at : null, loudness: o.loudness,
+      id: uuid(), owner, name, createdAt: at, debutedAt: o.debuted ? at : null, retiredAt: o.retired ? at : null,
       history: [{ cls, at }], pending: null, presenceHidden: false, title: '', signature: '', pipStyle: options.instance.pipStyles[0]?.key ?? 'default',
       pronouns: o.pronouns ?? settings.pronouns,
       square: null, portrait: null, squareFrame: null, portraitFrame: null, portraitTallness: null, outfit: [], shown: [],
@@ -3256,6 +3851,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (!within(piece.y, 0, 1)) return 'a piece\'s y is outside the portrait';
       if (!within(piece.w, PIECE_WIDTH.least, PIECE_WIDTH.most)) return 'a piece\'s width is from 0.05 to 1.5 of the portrait\'s width';
       if (!within(piece.turn, -PIECE_TURN_MOST, PIECE_TURN_MOST)) return 'a piece\'s turn is from -180 to 180 degrees';
+      if (piece.view != null && !(GEAR_VIEWS as readonly unknown[]).includes(piece.view)) return 'a piece\'s view is side-left, three-quarter-left, front, three-quarter-right or side-right';
       if (!Number.isInteger(piece.layer) || !within(piece.layer, 0, most - 1)) return `a piece's layer is a whole number below ${most}`;
       return null;
     })();
@@ -3290,7 +3886,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     for (const o of characters.values()) if (o.owner === account.id && o.id !== c.id) for (const w of o.outfit) elsewhere[w.gear] = (elsewhere[w.gear] ?? 0) + 1;
     const problems = outfitProblems(pieces, account.gear, elsewhere, cosmetics());
     if (problems.length > 0) return refuse(problems.join('; '));
-    c.outfit = pieces.map((p) => ({ gear: p.gear, x: p.x, y: p.y, w: p.w, turn: p.turn, layer: p.layer })).sort((a, b) => a.layer - b.layer);
+    c.outfit = pieces.map((p) => ({ gear: p.gear, x: p.x, y: p.y, w: p.w, turn: p.turn, layer: p.layer, view: p.view ?? null })).sort((a, b) => a.layer - b.layer);
     return ok({ worn: pieces.length });
   }
 
@@ -3349,6 +3945,25 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return { key: keys[Math.floor(random() * keys.length)]!.key, rarity };
   }
 
+  /** What a Random Event that names no item may draw: gear that is not `eventOnly`, cards in print, not withheld and not `eventOnly` (`draw_pool`). */
+  function drawable(outcome: 'gear' | 'card'): { key: string; rarity: Rarity }[] {
+    return outcome === 'gear'
+      ? instance.gear.filter((g) => g.eventOnly !== true)
+      : instance.cards.filter((k) => inPrint(k) && k.eventOnly !== true && !withheld(k, instance.settings)).map((k) => ({ key: k.key, rarity: k.rarity }));
+  }
+
+  /** `event_pool` (0453): a line naming an item is eligible when that item can be given now (`eventOnly` is fine); one naming none, when a weighted rarity holds a drawable item; a `line` line always. */
+  function lineEligible(l: { readonly outcome: 'line' | 'gear' | 'card'; readonly item?: string }, cfg: ReturnType<typeof cosmetics>['events']): boolean {
+    if (l.outcome === 'line') return true;
+    if (l.item !== undefined) {
+      if (l.outcome === 'gear') return instance.gear.some((g) => g.key === l.item);
+      const card = instance.cards.find((k) => k.key === l.item);
+      return card !== undefined && inPrint(card) && !withheld(card, instance.settings);
+    }
+    const weights = l.outcome === 'gear' ? cfg.gearRarity : cfg.cardRarity;
+    return drawable(l.outcome).some((x) => (weights[x.rarity] ?? 0) > 0);
+  }
+
   /** `random_event` (0207): null inside the window, at the day's most, or on a draw of nothing; a found item is the account's at once. */
   function randomEvent(character: Id): Answer<RandomEvent | null> {
     const c = acting(character);
@@ -3364,6 +3979,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     let item: string | null = null;
     let rarity: Rarity | null = null;
     let lineKey: string | null = null;
+    let eventRarity: Rarity = 'common';
     const next = scripted.shift();
     if (next === null) return ok(null);
     if (next !== undefined) {
@@ -3371,20 +3987,37 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       item = next.item ?? null;
       rarity = (outcome === 'gear' ? instance.gear.find((g) => g.key === item)?.rarity : outcome === 'card' ? instance.cards.find((k) => k.key === item)?.rarity : null) ?? null;
       lineKey = next.line ?? null;
+      /* A scripted event says its own rarity, else its line's, else common. */
+      const scriptedLine = lineKey === null ? undefined : instance.events.lines.find((l) => l.key === lineKey);
+      eventRarity = next.eventRarity ?? (scriptedLine ? lineRarity(scriptedLine) : 'common');
     } else {
+      /* `random_event`'s draw order (0453): the outcome; the event's rarity among the weighted rarities that hold an eligible line; a line of it by key; then the line's named item with no draw, else `drawByRarity`. The fake walks `RARITIES` order, and its `random()` is not SQL's `random()`: it mirrors the count and order of the draws, not a seeded replay. */
       const o = { ...cfg.outcomes, none: cfg.outcomes.none ?? 0 };
       const total = o.line + o.gear + o.card + o.none;
       let at = random() * total;
       outcome = (['line', 'gear', 'card', 'none'] as const).find((k) => (at -= o[k]) < 0 && o[k] > 0) ?? 'none';
       if (outcome === 'none') return ok(null);
+      const eligible = instance.events.lines.filter((l) => l.outcome === outcome && lineEligible(l, cfg));
+      const weights = cfg.eventRarity ?? { common: 1 };
+      const live = RARITIES.filter((r) => (weights[r] ?? 0) > 0 && eligible.some((l) => lineRarity(l) === r));
+      const sum = live.reduce((n, r) => n + weights[r]!, 0);
+      if (sum === 0) return ok(null);
+      let pick = random() * sum;
+      eventRarity = live.find((r) => (pick -= weights[r]!) < 0) ?? live[live.length - 1]!;
+      const lines = eligible.filter((l) => lineRarity(l) === eventRarity).map((l) => l.key).sort();
+      lineKey = lines[Math.floor(random() * lines.length)]!;
       if (outcome !== 'line') {
-        const drawn = outcome === 'gear' ? drawByRarity(instance.gear, cfg.gearRarity) : drawByRarity(instance.cards.map((k) => ({ key: k.key, rarity: k.rarity })), cfg.cardRarity);
-        if (!drawn) return ok(null);
-        item = drawn.key;
-        rarity = drawn.rarity;
+        const named = instance.events.lines.find((l) => l.key === lineKey)!.item;
+        if (named !== undefined) {
+          item = named;
+          rarity = (outcome === 'gear' ? instance.gear.find((g) => g.key === named)?.rarity : instance.cards.find((k) => k.key === named)?.rarity) ?? null;
+        } else {
+          const drawn = drawByRarity(drawable(outcome), outcome === 'gear' ? cfg.gearRarity : cfg.cardRarity);
+          if (!drawn) return ok(null);
+          item = drawn.key;
+          rarity = drawn.rarity;
+        }
       }
-      const lines = instance.events.lines.filter((l) => l.outcome === outcome).map((l) => l.key).sort();
-      lineKey = lines.length > 0 ? lines[Math.floor(random() * lines.length)]! : null;
     }
     if (outcome === 'gear' && item) account.gear[item] = (account.gear[item] ?? 0) + 1;
     if (outcome === 'card' && item) account.cards[item] = (account.cards[item] ?? 0) + 1;
@@ -3393,7 +4026,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const said = lineKey === null ? undefined : instance.events.lines.find((l) => l.key === lineKey);
     const event = uuid();
     cosmeticEvents.push({ account: account.id, ms: now(), row: { ...NO_COSMETIC, kind: 'found', id: event, at: iso(now()), character, outcome, item, text: said?.text ?? null } });
-    return ok({ event, outcome, item, rarity, line: said?.text ?? null, ...(said ? { lineKey: said.key } : {}), character });
+    return ok({ event, outcome, item, rarity, eventRarity, line: said?.text ?? null, ...(said ? { lineKey: said.key } : {}), character });
   }
 
   /** The admin's hand over gear and trophies (0205, 0206): the words are `only_admins`'s and each function's own. */
@@ -3438,6 +4071,32 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       .map((s): Standing => ({ ...s, place: s.standing > 0 ? 1 + new Set(listed.filter((o) => o.standing > s.standing).map((o) => o.standing)).size : null }))
       .sort((a, b) => b.standing - a.standing || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   };
+  /** When the open chatter session of a staff character began, or null: none open, or it is no persona in play (not a posting office, so one waiting or benched has none). */
+  const inSession = (c: CharRec): number | null => {
+    /* The posting offices (boss, mod, member) are in session; one waiting or benched is not listed (0415's staff_office_now test). */
+    if (c.staff?.office !== 'boss' && c.staff?.office !== 'mod' && c.staff?.office !== 'member') return null;
+    const at = now();
+    const open = staffSessions.filter((x) => x.staff === c.staff!.key && x.startsAt <= at && at < x.endsAt);
+    return open.length === 0 ? null : Math.min(...open.map((x) => x.startsAt));
+  };
+  /**
+   * Whether a player's reply to a persona's post waits in a thread or a board (pool_waiting_in_thread, pool_waiting_in_board, 0415): a public post by a non-staff character, aimed at the
+   * persona's own public post (one of the last `priorityDays`, 28), younger than `pool.turns.waitHours` (48, the SQL's default: the fake holds no pool setting), answered by no turn, in a thread
+   * the persona is not locked out of. The fake keeps no `pool_answered` rows, so a turn is the persona's own later post in the thread: it answers every reply that came before it.
+   */
+  const replyWaiting = (c: CharRec, where: { thread: Id } | { board: Id }): boolean => {
+    const at = now();
+    const wait = 48 * 3_600_000;
+    const inPlace = (a: ActRec) => ('thread' in where ? a.thread === where.thread : threads.get(a.thread)?.board === where.board);
+    const mine = [...acts.values()].filter((a) => a.kind === 'post' && a.character === c.id && inPlace(a));
+    return mine.some((p) => p.at >= at - wait - 28 * 86_400_000 && !liveVeils(p.id, 'author').length
+      && [...acts.values()].some((r) => {
+        if (r.kind !== 'post' || r.target !== p.id || r.at < at - wait || r.character === null) return false;
+        const who = characters.get(r.character);
+        return who !== undefined && !who.staff && liveVeils(r.id, 'author').length === 0
+          && !mine.some((t) => t.thread === r.thread && t.at >= r.at && t.id !== r.id) && lockedOutUntil(c.id, r.thread) === null;
+      }));
+  };
   /** A place's presence box (presence_box, 0093): the characters present within the window, longest there first. It marks no one present. */
   function presenceAt(where: PresencePlace): Presence {
     let place: Id | null = null;
@@ -3463,13 +4122,17 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         return [{ id, name: c.name, staff: false, since: where.kind === 'index' ? row.onlineSince : row.placeSince }];
       }).concat(
         /* A staff character (not the developer) is listed in a thread's and a board's box for the window after its own post there (0084), read from
-           public posts; the index never lists it, and a board lists it once however many of its threads it posted in. */
+           public posts, and a board lists it once however many of its threads it posted in. A persona in session is listed there by its posts since the session
+           began, from the session's start (0415's place_since); the index lists it beside the players (below). A persona in session is also listed where a player's
+           reply to its post waits (pool_waiting_in_thread, pool_waiting_in_board; see `replyWaiting`), from the session's start as well. */
         where.kind === 'index' ? [] : [...characters.values()].flatMap((c) => {
           if (!c.staff || c.staff.office === 'developer' || c.debutedAt === null || c.retiredAt !== null) return [];
-          const posts = [...acts.values()].filter((a) => a.kind === 'post' && a.character === c.id && a.at >= at - win && a.thread !== null && threads.has(a.thread)
+          /* A persona in session is listed by its posts since the session began, not only the window's (presence_box, 0415). */
+          const opened = inSession(c);
+          const posts = [...acts.values()].filter((a) => a.kind === 'post' && a.character === c.id && a.at >= Math.min(at - win, opened ?? Infinity) && a.thread !== null && threads.has(a.thread)
             && (where.kind === 'thread' ? a.thread === place : threads.get(a.thread)!.board === board));
-          if (posts.length === 0) return [];
-          return [{ id: c.id, name: c.name, staff: true, since: Math.min(...posts.map((a) => a.at)) }];
+          if (posts.length === 0 && !(opened !== null && replyWaiting(c, where.kind === 'thread' ? { thread: place! } : { board: board! }))) return [];
+          return [{ id: c.id, name: c.name, staff: true, since: opened ?? Math.min(...posts.map((a) => a.at)) }];
         }),
       );
       /* A Mod with an open visit in the thread is listed in its box too, with the post's number (0111); one name, though it also posted. */
@@ -3488,7 +4151,13 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         return out;
       }, []).sort((a, b) => a.since - b.since || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
       const shown = listed.slice(0, settings.presenceNames);
-      return { names: shown.map(({ id, name, staff, visitPost }) => ({ id, name, staff, group: groupOf(characters.get(id)!), ...(visitPost !== undefined ? { visitPost } : {}) })), others: listed.length - shown.length };
+      /* The index lists every persona in session beside the capped players, outside the cap and the "others" count (presence_box, 0415). */
+      const beside: Listed[] = where.kind !== 'index' ? [] : [...characters.values()].flatMap((c) => {
+        const opened = inSession(c);
+        return opened === null || c.debutedAt === null || c.retiredAt !== null ? [] : [{ id: c.id, name: c.name, staff: true, since: opened }];
+      }).sort((a, b) => a.since - b.since || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      const names = [...shown, ...beside];
+      return { names: names.map(({ id, name, staff, visitPost }) => ({ id, name, staff, group: groupOf(characters.get(id)!), ...(visitPost !== undefined ? { visitPost } : {}) })), others: listed.length - shown.length };
   }
   /** The rule an infraction was filed under, in the glass's words (punishment_words). */
   function ruleOf(inf: ActRec): string | null {
@@ -3592,7 +4261,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
           const v = all.find((x) => x.kind === 'report_verdict' && x.target === r.id);
           return {
             report: r.id, character: r.character!, at: iso(r.at), post: r.target!, postSeq: seqOf(r.target), thread: r.thread, verdict: (v?.payload.verdict as ReportVerdict | undefined) ?? null,
-            verdictAt: v ? iso(v.at) : null, mod: named(v?.character ?? null), refund: refundedReports.get(r.id) ?? null,
+            verdictAt: v ? iso(v.at) : null, mod: named(v?.character ?? null), refund: refundedReports.get(r.id) ?? null, answer: v?.id ?? null,
           };
         }),
       appeals: newest(all.filter((a) => a.kind === 'appeal' && owned(a.character) && fits(a.at)).map((a) => ({ ms: a.at, order: a.order, a })))
@@ -3603,7 +4272,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
           return {
             appeal: a.id, character: a.character!, at: iso(a.at), punishment: a.target!, punishmentKind: p?.kind === 'ban' ? 'ban' : p?.kind === 'move' ? 'move' : 'infraction', postSeq: seqOf(about), thread: a.thread,
             verdict: (r?.payload.verdict as AppealVerdict | undefined) ?? null, ruledAt: r ? iso(r.at) : null, pointsDelta: typeof r?.payload.points_delta === 'number' ? r.payload.points_delta : null,
-            hearer: named(r?.character ?? null), refund: refundedAppeals.has(a.id) ? 'failed' : null,
+            hearer: named(r?.character ?? null), refund: refundedAppeals.has(a.id) ? 'failed' : null, answer: r?.id ?? null,
           };
         }),
     };
@@ -3753,7 +4422,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       snippet: searchSnippet(row, words),
       /* card and spring plays that reach the post and have no card_end, oldest first (the SQL's `cards`). */
       cards: [...acts.values()].filter((a) => (a.kind === 'card' || a.kind === 'spring') && a.target === row.act && (a.payload.reach ?? 'post') === 'post' && typeof a.payload.card === 'string'
-        && ![...acts.values()].some((e) => e.kind === 'card_end' && e.target === a.id)).sort((x, y) => x.at - y.at || x.order - y.order).slice(0, SEARCH_CARDS_MAX).map((a) => String(a.payload.card)),
+        && ![...acts.values()].some((e) => (e.kind === 'card_end' || e.kind === 'open_gift') && e.target === a.id)).sort((x, y) => x.at - y.at || x.order - y.order).slice(0, SEARCH_CARDS_MAX).map((a) => String(a.payload.card)),
     };
   }
   /** Two same-length strings a letter apart, or two adjacent letters swapped. */
@@ -3846,11 +4515,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     setAdminContact: (links) => (me()?.admin ? writeContact(links) : refuse('only an admin sets how players reach the admins')),
     settings: () => screen,
 
-    boards: () => boards.filter((b) => !isClosed(b)).map((b): BoardSummary => {
-      const mine = [...threads.values()].filter((t) => t.board === b.id && listed(t)).map(summary);
-      const latest = mine.sort((x, y) => Date.parse(y.lastAt) - Date.parse(x.lastAt) || y.id.localeCompare(x.id))[0];
-      return { ...boardNow(b), threadCount: mine.length, lastAt: latest?.lastAt ?? null, lastCharacter: latest?.lastCharacter ?? null, lastThread: latest?.id ?? null, lastTitle: latest?.title ?? null };
-    }),
+    boards: () => boards.filter((b) => !isClosed(b)).map(boardEntry),
     board(slugOrId) {
       const found = boards.find((b) => b.slug === slugOrId || b.id === slugOrId);
       return found ? boardNow(found) : null;
@@ -3886,8 +4551,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (!account || characters.get(character)?.owner !== account.id) return [];
       return [...acts.values()].filter((a) => a.kind === 'appeal' && a.character === character && acts.get(a.target ?? '')?.kind === 'move' && !refundedAppeals.has(a.id)).map((a) => a.target!);
     },
-    apologize(move, character, title, body, framing) {
-      const bad = request({ action: 'apologize', move, character, title, body, ...(framing ? { framing } : {}) });
+    apologize(move, character, title, body, framing, boardSlug) {
+      const bad = request({ action: 'apologize', move, character, title, body, ...(framing ? { framing } : {}), ...(boardSlug ? { board: boardSlug } : {}) });
       if (bad) return bad;
       const c = acting(character);
       if (isRefusal(c)) return c;
@@ -3903,22 +4568,55 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (mine.some((a) => a.state === 'pending')) return refuse('an apology to that move is still waiting for a ruling');
       const next = Math.max(0, ...mine.filter((a) => a.character === character && a.state !== 'returned' && a.at > now() - apologyEveryMs()).map((a) => a.at + apologyEveryMs()));
       if (next > 0) return refuse(`this character has already apologized to that move in the last ${apologyEveryMs() / 3_600_000} hours; the next apology opens at ${iso(next).slice(0, 16).replace('T', ' ')} UTC`);
-      const t = openThread(threads.get(m.thread)!.board, title, move);
+      /* spin_written (0444) with no bar check: today's board for the move, else the named one, which must be open. */
+      const named = boardSlug ? namedBoard(boardSlug) : spinBoard(move)!;
+      if (isRefusal(named)) return named;
+      const shut = closedRefusal(named);
+      if (shut) return shut;
+      const t = openThread(named.id, title, move);
       const written = write({ character, kind: 'spin', thread: t.id, target: move, payload: { title, body } });
       apologies.push({ move, apology: written.id, character, state: 'pending', at: written.at });
-      sendThread(t);
       sendAct(written);
       writeFramed(body, framing, written);
       return ok({ thread: summary(t), act: publicAct(written) });
     },
+    spinPlaces(origin, character) {
+      const c = acting(character);
+      if (isRefusal(c)) throw new Error(c.error);
+      const bars = barsOf(character);
+      const today = spinBoard(origin);
+      return {
+        default: today === null ? null : boardNow(today).slug,
+        boards: boards.filter((b) => !b.isSystem && !closedBoards.has(b.id)).map((b) => {
+          const here = bars.filter((x) => x.board === b.id).map((x) => x.expiresAt);
+          const ends = here.flatMap((e) => (e === null ? [] : [e]));
+          const until = ends.length === 0 ? null : ends.reduce((a, e) => (Date.parse(e) > Date.parse(a) ? e : a));
+          return { slug: b.slug, name: boardNow(b).name, barred: here.length > 0, until };
+        }),
+      };
+    },
     movesLog(staff, before) {
       const who = [...characters.values()].find((c) => c.staff?.key === staff);
       const mine = !who ? [] : [...acts.values()].filter((a) => (a.kind === 'move' || a.kind === 'visit' || a.kind === 'report_verdict' || a.kind === 'appeal_ruling') && a.character === who.id)
+        .map((a) => ({ id: a.id, at: a.at, act: a as ActRec | null, req: null as StaffRequestRec | null }))
+        .concat(!who ? [] : staffRequests.filter((q) => q.staff === who.id).map((q) => ({ id: q.request, at: q.at, act: null, req: q })))
         .sort((x, y) => y.at - x.at || (y.id < x.id ? -1 : y.id > x.id ? 1 : 0));
       const after = before ? mine.filter((a) => a.at < Date.parse(before.at) || (a.at === Date.parse(before.at) && a.id < before.act)) : mine;
       const page = after.slice(0, MOVES_LOG_PAGE);
       const seqOf = (id: unknown): number | null => (typeof id === 'string' ? acts.get(id)?.seq ?? null : null);
-      const rows = page.map((a): MoveLogRow => {
+      const rows = page.map((entry): MoveLogRow => {
+        /* A request the staff member ruled on (0424): the facts the code holds, never the post's words or the persona's. */
+        const q = entry.req;
+        if (q) {
+          const post = acts.get(q.request);
+          const waiting = q.ruling === 'confer' && q.ruled === null && q.lapsed === false;
+          return {
+            act: q.request, kind: 'request', thread: post?.thread ?? '', at: iso(q.at), demand: null, expiresAt: null, end: null, keptBy: null,
+            params: { thread: post?.thread ?? null, title: post ? threads.get(post.thread)?.title ?? null : null, post: seqOf(q.request), ruling: q.ruling, by: q.by, move_kind: q.moveKind, ruled: waiting ? null : q.lapsed ? 'lapsed' : q.ruled ?? q.ruling, lapses_at: waiting ? iso(q.at + settings.staffRequests.daysMost * 86_400_000) : null },
+            outcome: q.ruling === 'confer' ? (q.lapsed ? 'lapsed' : q.ruled) : null,
+          };
+        }
+        const a = entry.act!;
         /* A Mod's visit, a report it judged and an appeal it heard are rows too (0111), each with how it ended. */
         if (a.kind === 'visit') {
           const charge = ((a.payload.charges ?? []) as { rule?: string; rule_number?: number | null; band?: string; cause?: string }[])[0] ?? {};
@@ -4091,6 +4789,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (moveEnds.has(act)) return refuse('that move has already ended');
       moveEnds.set(act, { why: 'reversed', by: 'admin', at: now() });
       const end = write({ character: null, kind: 'move_end', thread: a.thread, target: act, payload: { why: 'reversed', by: 'admin' } });
+      sendSelfFor(end);
       /* What builds on it follows: a landed part is reversed with an end of its own, and a part still waiting is held. */
       const root = queue.find((x) => x.landed === act);
       const alsoEnded: Id[] = [];
@@ -4099,7 +4798,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         if (f.landed !== null && !moveEnds.has(f.landed)) {
           const fa = acts.get(f.landed)!;
           moveEnds.set(f.landed, { why: 'reversed', by: 'admin', at: now() });
-          write({ character: null, kind: 'move_end', thread: fa.thread, target: f.landed, payload: { why: 'reversed', by: 'admin' } });
+          sendSelfFor(write({ character: null, kind: 'move_end', thread: fa.thread, target: f.landed, payload: { why: 'reversed', by: 'admin' } }));
           alsoEnded.push(f.landed);
         } else if (f.landed === null && f.heldAt === null && !f.refusal) {
           f.heldAt = now();
@@ -4124,6 +4823,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const ends = reachPlays.get(play)?.endsAt ?? (typeof p.payload.ends === 'string' ? Date.parse(p.payload.ends) : null);
       /* A play of a card that keeps can be ended after its time too: its level still counts on the posts it was up over, and an admin takes it off (reverse_card, 0348's page). */
       if (ends !== null && ends <= now() && instance.cards.find((c) => c.key === p.payload.card)?.keeps !== true) return refuse('that card has already worn off');
+      if (openedBoxes.has(play)) return refuse('that present was already opened');
       if (reversedPlays.has(play)) return refuse('an admin has already ended that card');
       if (untakenPlays.has(play)) return refuse(DID_NOT_TAKE);
       /* A play that is over for another reason says so (reverse_card, 0405): a card that cut it names itself, any other (a spent Cheap Shot) is over. */
@@ -4132,6 +4832,11 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (spentPierces.has(play)) return refuse('that card is already over');
       const end = write({ character: null, kind: 'card_end', thread: p.thread, target: play, payload: { why: 'reversed', by: 'admin' } });
       sendAct(end);
+      /* An unopened present ended by an admin gives its gift back to the giver's hand (design 1.4). */
+      const kept = gifts.get(play);
+      if (kept !== undefined) { gifts.delete(play); endedBoxes.add(play); }
+      const giver = kept === undefined ? undefined : accounts.get(kept.account);
+      if (kept !== undefined && giver) { giver.cards[kept.card] = (giver.cards[kept.card] ?? 0) + 1; recordCard(giver.id, end.at, { card: kept.card, kind: 'returned', act: end.id, price: 0 }); }
       if (!onPost(p)) { const shown = publicAct(end); send('reach', 'effect', () => { for (const l of [...reachListeners]) l.onPlay?.(shown); }); }
       return ok({ act: end.id, play });
     },
@@ -4149,7 +4854,19 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         infraction: inf ? { act: inf.id, character: inf.payload.character as Id, points: inf.payload.points as number, band: inf.payload.band as VisitBand, ruleNumber: (inf.payload.rule_number as number | null) ?? null, expiresAt: inf.payload.expires_at as string, at: iso(inf.at) } : null,
         appeal: appeal ? publicAct(appeal) : null, ruling: ruling ? publicAct(ruling) : null,
         warnPoints: inf ? warnOf(inf.payload.character as Id) : null,
+        outcomePosts: end ? (outcomePosts.get(visit) ?? []).filter((o) => acts.has(o.post)).map((o) => ({ kind: o.kind, about: o.about, post: publicAct(acts.get(o.post)!) })) : [],
       };
+    },
+    exchange(origin): Exchange {
+      const here = acts.get(origin);
+      const kind = here?.kind;
+      if (here === undefined || (kind !== 'report' && kind !== 'report_verdict' && kind !== 'appeal' && kind !== 'appeal_ruling')) throw new Error('that is not a report or an appeal');
+      const isAsk = kind === 'report' || kind === 'appeal';
+      const ask = isAsk ? here : acts.get(here.target ?? '');
+      if (ask === undefined) throw new Error('that exchange could not be found');
+      const answer = isAsk ? [...acts.values()].find((a) => a.kind === (kind === 'report' ? 'report_verdict' : 'appeal_ruling') && a.target === origin) : here;
+      const punishment = ask.kind === 'appeal' ? acts.get(ask.target ?? '') : undefined;
+      return { ask: publicAct(ask), answer: answer ? publicAct(answer) : null, punishment: punishment ? publicAct(punishment) : null };
     },
     intercept(through, visit, answer) {
       const who = acting(through);
@@ -4163,9 +4880,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       let worked: boolean;
       let bribed = 0;
       if (challenge.kind === 'quiz') {
+        if (!quiz) return refuse('the question is still being written; try again in a few minutes');
         const said = (answer ?? '').trim();
         if (said === '') return refuse('pick an answer');
-        if (!quiz?.choices.includes(said)) return refuse('pick one of the answers shown');
+        if (!quiz.choices.includes(said)) return refuse('pick one of the answers shown');
         worked = said === quiz.answer;
       } else if (challenge.kind === 'bribe') {
         const account = me()!;
@@ -4177,7 +4895,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const written = write({ character: through, kind: 'intercept', thread: v.thread, target: v.target, payload: { visit_act: visit, kind: challenge.kind, succeeded: worked, ...(challenge.kind === 'quiz' ? { answer: (answer ?? '').trim() } : {}) } });
       if (bribed > 0) spend(me()!, bribed, 'bribe', written.id);
       let tailUntil: string | null = null;
-      if (worked) write({ character: null, kind: 'visit_end', thread: v.thread, target: visit, payload: { visit_act: visit, outcome: 'intercepted', by_act: written.id, line: `${who.name} got past ${characters.get(v.character!)?.name ?? 'the Mod'}'s ${challenge.kind === 'quiz' ? 'quiz' : 'price'}.` } });
+      const ended = worked ? write({ character: null, kind: 'visit_end', thread: v.thread, target: visit, payload: { visit_act: visit, outcome: 'intercepted', by_act: written.id, line: `${who.name} got past ${characters.get(v.character!)?.name ?? 'the Mod'}'s ${challenge.kind === 'quiz' ? 'quiz' : 'price'}.` } }) : null;
+      if (ended) postOutcome(v, 'intercepted', ended.id, v.character, concessionLine(v, who.name), v.target);
       else tailUntil = iso(now() + 24 * 3_600_000);
       return ok({ act: written.id, succeeded: worked, tailUntil });
     },
@@ -4236,8 +4955,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       }
       const line = verdict === 'visit' ? 'Noted. A visit is on its way.' : verdict === 'dismissed' ? 'Dismissed. Do not waste the staff\'s time.' : 'That report is a waste of the staff\'s time, and it will be remembered.';
       const given = write({ character: mod.id, kind: 'report_verdict', thread: p.thread, target: report.id, payload: { report_act: report.id, verdict, line, ...(visit ? { visit_act: visit } : {}) } });
-      void given;
-      return ok<ReportResult>({ report: report.id, verdict, line, visit, refund });
+      return ok<ReportResult>({ report: report.id, verdict, line, visit, refund, answer: given.id });
     },
     fileAppeal(through, punishment, plea) {
       const who = acting(through);
@@ -4289,19 +5007,23 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         const end = verdict === 'overturned' ? now() : verdict === 'reduced' ? start + (days * 86_400_000) / 2 : verdict === 'increased' ? was + (days * 86_400_000) / 2 : null;
         if (end !== null) until = iso(end);
       }
-      write({ character: hearer.id, kind: 'appeal_ruling', thread: pun.thread, target: appeal.id, payload: { appeal_act: appeal.id, verdict, points_delta: delta, line, ...(until ? { until } : {}), ...(hearer.staff?.office === 'boss' || hearer.staff?.office === 'mod' ? { office: hearer.staff.office } : {}) } });
+      const ruled = write({ character: hearer.id, kind: 'appeal_ruling', thread: pun.thread, target: appeal.id, payload: { appeal_act: appeal.id, verdict, points_delta: delta, line, ...(until ? { until } : {}), ...(hearer.staff?.office === 'boss' || hearer.staff?.office === 'mod' ? { office: hearer.staff.office } : {}) } });
+      sendSelfFor(ruled);
+      /* close_appeal's post: an infraction's ruling is the hearer's line in the punished post's thread, quoting the post, and answers the visit that filed it; a ban's or a move's has no visit and no mark. */
+      const filedBy = pun.kind === 'infraction' && typeof pun.payload['visit_act'] === 'string' ? acts.get(pun.payload['visit_act']) : undefined;
+      if (filedBy?.kind === 'visit') postOutcome(filedBy, 'ruling', ruled.id, hearer.id, line, typeof pun.payload['about_act'] === 'string' ? pun.payload['about_act'] : filedBy.target);
       if (movePunishes) {
         if (verdict === 'overturned') {
           moveEnds.set(pun.id, { why: 'overturned', by: 'appeal', at: now() });
-          write({ character: null, kind: 'move_end', thread: pun.thread, target: pun.id, payload: { why: 'overturned', by: 'appeal' } });
+          sendSelfFor(write({ character: null, kind: 'move_end', thread: pun.thread, target: pun.id, payload: { why: 'overturned', by: 'appeal' } }));
         } else if (verdict === 'reduced' && until !== undefined && Date.parse(until) <= now()) {
           moveEnds.set(pun.id, { why: 'expired', by: 'appeal', at: now() });
-          write({ character: null, kind: 'move_end', thread: pun.thread, target: pun.id, payload: { why: 'expired', by: 'appeal' } });
+          sendSelfFor(write({ character: null, kind: 'move_end', thread: pun.thread, target: pun.id, payload: { why: 'expired', by: 'appeal' } }));
         }
       }
       const refunded = verdict === 'overturned' ? settings.modBots.appealPrice : 0;
       giveBack(account, refunded, appeal.id);
-      return ok<AppealResult>({ appeal: appeal.id, verdict, line, pointsDelta: delta, refunded });
+      return ok<AppealResult>({ appeal: appeal.id, verdict, line, pointsDelta: delta, refunded, answer: ruled.id });
     },
     reportsLeft: (character) => reportsLeftNow(character),
     beatMod(board) {
@@ -4351,7 +5073,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     kindPlays: (post, card, before, size) => kindPage(post, card, before, size),
     cardEnds(targets) {
       const wanted = new Set(targets);
-      return [...acts.values()].filter((a) => a.kind === 'card_end' && a.target !== null && wanted.has(a.target)).sort((a, b) => a.at - b.at || a.order - b.order).map(publicAct);
+      return [...acts.values()].filter((a) => (a.kind === 'card_end' || a.kind === 'open_gift') && a.target !== null && wanted.has(a.target)).sort((a, b) => a.at - b.at || a.order - b.order).map(publicAct);
     },
     tails: (posts) => tails(posts),
     effectStates(plays) {
@@ -4493,6 +5215,17 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         ...slotRetirement(r.item),
       }));
     },
+    adminStaffPins() {
+      if (!me()?.admin) throw new Error('only an admin reads the staff pins');
+      return [...staffPins].sort((x, y) => x.at - y.at).map((p): StaffPin => ({ thread: p.thread, title: core.thread(p.thread)?.title ?? '', pinnedAt: iso(p.at) }));
+    },
+    unpinStaffThread(thread) {
+      if (!me()?.admin) return refuse('only an admin unpins a staff thread');
+      const at = staffPins.findIndex((p) => p.thread === thread);
+      if (at < 0) return refuse('That thread has no live pin.');
+      staffPins.splice(at, 1);
+      return ok({ thread });
+    },
     setSlot(slot, availability, price) {
       if (!me()?.admin) return refuse('only an admin changes the machine');
       const words = slotWords(availability, price);
@@ -4535,7 +5268,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       [grid[at]!.position, other.position] = [other.position, grid[at]!.position];
       return ok({ slot, moved: true });
     },
-    playCard: (...a: Parameters<typeof playCard>) => {
+    openGift: lossy(openGift),
+    playCard: (...a: Parameters<KayfaApi['playCard']>) => {
       answeredUnder = null;
       const answer = lossy(playCard)(...a);
       const hear = answeredUnder as (() => void) | null;
@@ -4624,17 +5358,17 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     standingsPage: (offset, limit) => ranking().slice(Math.max(0, Math.floor(offset)), Math.max(0, Math.floor(offset)) + Math.max(0, Math.min(Math.floor(limit), 1000))),
     standingsCount: () => [...characters.values()].filter((c) => c.debutedAt !== null).length,
     lastSettledAt: () => (lastSettled === null ? null : iso(lastSettled)),
-    classReveals: (ids) => [...acts.values()].filter((a) => a.character !== null && ids.includes(a.character) && (a.kind === 'unmask' || (a.kind === 'announce' && typeof a.payload.class === 'string')))
-      .sort((a, b) => a.at - b.at || a.order - b.order)
+    classReveals: (ids) => [...acts.values()].filter((a) => a.character !== null && ids.includes(a.character) && (a.kind === 'unmask' || (a.kind === 'announce' && typeof a.payload.class === 'string')) && revealedAt(a) !== null)
+      .sort((a, b) => revealedAt(a)! - revealedAt(b)! || a.order - b.order)
       .map((a): ClassReveal => ({
-        act: a.id, character: a.character!, class: String(a.payload.class), at: iso(a.at), via: (a.kind === 'announce' ? a.payload.what : a.payload.via) as ClassReveal['via'], thread: a.thread,
+        act: a.id, character: a.character!, class: String(a.payload.class), at: iso(revealedAt(a)!), via: (a.kind === 'announce' ? a.payload.what : a.payload.via) as ClassReveal['via'], thread: a.thread,
       })),
     turnsAnnounced(ids) {
       /* The old tallies' Turns beside the announce Acts that are Turns (0100), in the order they were written. */
       const out: { at: number; order: number; turn: TurnAnnounced }[] = [];
       for (const a of acts.values()) {
-        if (a.kind === 'announce' && a.payload.what === 'turn' && a.character !== null && ids.includes(a.character)) {
-          out.push({ at: a.at, order: a.order, turn: { act: a.id, character: a.character, at: iso(a.at), was: typeof a.payload.was === 'string' ? a.payload.was : null } });
+        if (a.kind === 'announce' && a.payload.what === 'turn' && a.character !== null && ids.includes(a.character) && revealedAt(a) !== null) {
+          out.push({ at: revealedAt(a)!, order: a.order, turn: { act: a.id, character: a.character, at: iso(revealedAt(a)!), was: typeof a.payload.was === 'string' ? a.payload.was : null } });
         }
         if (a.kind !== 'tally') continue;
         const turns = Array.isArray(a.payload.turns) ? (a.payload.turns as readonly Record<string, unknown>[]) : [];
@@ -4658,8 +5392,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         return {
           id: c.id, name: c.name, pronouns: c.pronouns, class: classNow(c).cls, classSince: iso(classNow(c).at), classShownAt: shown === null ? null : iso(shown), classDueAt: classNow(c).dueAt === undefined ? null : iso(classNow(c).dueAt!),
           turnOpensAt: opens === null ? null : iso(opens),
-          debutedAt: c.debutedAt === null ? null : iso(c.debutedAt), debutLoudness: c.loudness, retiredAt: c.retiredAt === null ? null : iso(c.retiredAt),
-          pendingTurn: c.pending ? { class: c.pending.class, loudness: c.pending.loudness, showFrom: c.pending.showFrom, showTo: c.pending.showTo, takesEffectAt: takesEffectAt() } : null,
+          debutedAt: c.debutedAt === null ? null : iso(c.debutedAt), retiredAt: c.retiredAt === null ? null : iso(c.retiredAt),
+          pendingTurn: c.pending ? { class: c.pending.class, loudness: c.pending.loudness, showFrom: c.pending.showFrom, showTo: c.pending.showTo, takesEffectAt: takesEffectAt(), announced: c.pending.announced } : null,
           presenceHidden: c.presenceHidden,
           ...(bannedUntilOf(c.id) !== null ? { bannedUntil: iso(bannedUntilOf(c.id)!) } : {}),
           ...(barsOf(c.id).length > 0 ? { bars: barsOf(c.id) } : {}),
@@ -4776,7 +5510,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (gone) {
         const ref = (id: Id | null): BoardRef | null => { const b = boards.find((x) => x.id === id); return b ? { id: b.id, slug: b.slug, name: boardNow(b).name } : null; };
         return {
-          board, closed: { mergedInto: ref(gone.mergedInto), fallback: ref(gone.fallback), goesTo: ref(openEnd(board.id)) }, stubs: [], total: 0, page: 1, threads: [], pins: [], banner: [], states: {}, releases: [], tallies: {}, mine: [],
+          board, closed: { mergedInto: ref(gone.mergedInto), fallback: ref(gone.fallback), goesTo: ref(openEnd(board.id)) }, stubs: [], total: 0, page: 1, threads: [], pins: [], stickies: [], banner: [], states: {}, releases: [], tallies: {}, mine: [],
           reading: {}, views: {}, characters: [], presence: presenceAt({ kind: 'board', board: board.id }), unread: core.alertsUnread(),
         };
       }
@@ -4789,20 +5523,17 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const banner = core.effectsAbove([], null, board.id);
       const marked = [...banner.map((p) => p.act), ...pins.map((p) => p.act)];
       const wanted = marked.filter((a) => typeof a.payload.card === 'string' && effectCards.includes(a.payload.card)).map((a) => a.id);
-      const threads = [...pins.map((p) => p.thread), ...listed.threads];
+      const stickies = shown !== 1 || !board.isSystem ? [] : [...staffPins].sort((x, y) => x.at - y.at).flatMap((p) => { const t = core.thread(p.thread); return t && t.board === board.id ? [t] : []; });
+      const threads = [...stickies, ...pins.map((p) => p.thread), ...listed.threads];
       const ids = [...new Set(threads.map((t) => t.id))];
       const people = [...new Set([...threads.flatMap((t) => [t.firstCharacter, t.lastCharacter]), ...marked.map((a) => a.character)].filter((c): c is Id => c !== null))];
       /* The threads moved away within movedStubDays, newest move first, each once (the latest move of it away from here) and only if it is not back: the stub says where it is now. */
       const since = now() - settings.movedStubDays * 86_400_000;
       const stubs = shown !== 1 ? [] : [...departures].filter((d) => d.origin === board.id && d.at >= since).sort((x, y) => y.at - x.at)
         .filter((d, i, all) => all.findIndex((e) => e.thread === d.thread) === i && core.thread(d.thread)!.board !== board.id)
-        .map((d): BoardStub => {
-          const moved = core.thread(d.thread)!;
-          const here = boards.find((b) => b.id === moved.board)!;
-          return { thread: d.thread, title: moved.title, movedTo: { id: here.id, slug: here.slug, name: boardNow(here).name }, movedAt: iso(d.at) };
-        });
+        .map(stubOf);
       return {
-        board, closed: null, stubs, total: listed.total, page: shown, threads: listed.threads, pins, banner, states: core.effectStates(wanted), releases: core.myReleases(wanted),
+        board, closed: null, stubs, total: listed.total, page: shown, threads: listed.threads, pins, stickies, banner, states: core.effectStates(wanted), releases: core.myReleases(wanted),
         tallies: core.tallies(marked.map((a) => a.id)), mine: core.myReactions(marked.map((a) => a.id)), reading: core.reading(ids), views: core.viewCounts(ids),
         characters: core.characters(people), presence: presenceAt({ kind: 'board', board: board.id }), unread: core.alertsUnread(),
       };
@@ -4838,6 +5569,12 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         .sort(([a], [b]) => acts.get(a)!.at - acts.get(b)!.at || acts.get(a)!.order - acts.get(b)!.order).slice(0, 100)
         .map(([play, r]) => ({ play, reach: r.reach, target: r.target, endsAt: iso(r.endsAt), act: publicAct(acts.get(play)!) }));
       const played = [...plays, ...above.map((p) => p.act), ...kept.map((p) => p.act)];
+      /* The board cards written in this thread (they sit on no post; thread_page, 0438): from the page's first Act up to the next page's first (the first page from the start, the last to the end), oldest first, at most 100. */
+      const atSeq = (seq: number): number | undefined => [...acts.values()].find((a) => a.thread === thread && a.seq === seq)?.at;
+      const from = page === 1 ? -Infinity : atSeq((page - 1) * perPage + 1) ?? -Infinity;
+      const until = atSeq(page * perPage + 1) ?? Infinity;
+      const boardCards = [...acts.values()].filter((a) => a.thread === thread && a.kind === 'card' && a.payload.reach === 'board' && !('caught' in a.payload) && a.at >= from && a.at < until)
+        .sort((x, y) => x.at - y.at || x.order - y.order).slice(0, 100).map((a) => publicAct(a));
       /* The origin of a spun thread rides the page that holds the thread's first Act (thread_page, 0372): what the box read in pieces, its Act and its first 20 plays with their ends, whether there are more, the
          moment as the box chooses it (the spin's where a play on a character was pressed at a post, else the play's), the post a play is on, and the characters it names. */
       const origin = ((): PageOrigin | null => {
@@ -4845,7 +5582,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         if (id === null || summary.firstAct === null || !shownActs.some((a) => a.id === summary.firstAct)) return null;
         const act = core.act(id);
         const read = postPlaysOf([id], now());
-        const shown = read.plays.filter((a) => a.kind !== 'card_end');
+        const shown = read.plays.filter((a) => a.kind !== 'card_end' && a.kind !== 'open_gift');
         const place = summary.origin;
         const play = place?.kind === 'play' ? place : null;
         const pressed = play !== null && play.on?.kind === 'character' && play.at !== null;
@@ -4867,16 +5604,16 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         const spot = acts.get(post);
         return { ...origin, at: spot === undefined ? origin.at : { thread: spot.thread, seq: spot.seq! }, cast: [...origin.cast, ...core.characters(parts.cast.filter((c) => !origin.cast.some((k) => k.id === c)))].sort((x, y) => (x.id < y.id ? -1 : 1)), polls: parts.polls, voters: parts.voters, votersMore: parts.votersMore, myBallots: parts.myBallots };
       })();
-      const originPlays = origin === null ? [] : origin.plays.filter((a) => a.kind !== 'card_end');
+      const originPlays = origin === null ? [] : origin.plays.filter((a) => a.kind !== 'card_end' && a.kind !== 'open_gift');
       const wanted = [...played, ...originPlays].filter((a) => typeof a.payload.card === 'string' && effectCards.includes(a.payload.card)).map((a) => a.id);
-      const ids = [...shownActs, ...under.map((u) => u.act), ...played, ...(origin?.act ? [origin.act] : []), ...originPlays].map((a) => a.id);
+      const ids = [...shownActs, ...under.map((u) => u.act), ...played, ...boardCards, ...(origin?.act ? [origin.act] : []), ...originPlays].map((a) => a.id);
       const pagePolls = pollParts(posts.map((a) => a.id));
       const visits = visitsOn(shownActs.filter((a) => a.kind === 'post' || a.kind === 'spin').concat(under.map((u) => u.act)).map((a) => a.id));
       /* A visit's Mod is named on the page (`who` in thread_page, 0108), though it has no post there. */
-      const who = [...new Set([...shownActs, ...under.map((u) => u.act), ...played].flatMap((a) => (a.character === null ? [] : [a.character])).concat(visits.map((v) => v.mod)))].sort();
+      const who = [...new Set([...shownActs, ...under.map((u) => u.act), ...played, ...boardCards].flatMap((a) => (a.character === null ? [] : [a.character])).concat(visits.map((v) => v.mod)))].sort();
       const [chars, stats, standings, reveals, turns] = [core.characters(who), core.characterStats(who), core.standingAmounts(who), core.classReveals(who), core.turnsAnnounced(who)];
       return {
-        thread: summary, page, acts: shownActs,
+        thread: summary, page, acts: shownActs, boardCards,
         people: chars.map((character): ThreadPerson => ({
           character: ((until) => (until === null ? character : { ...character, lockedUntil: iso(until) }))(lockedOutUntil(character.id, thread)), posts: stats[character.id]?.posts ?? 0, standing: standings[character.id] ?? 0,
           reveals: reveals.filter((r) => r.character === character.id), turns: turns.filter((t) => t.character === character.id),
@@ -4946,17 +5683,45 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     alertsPage(before): AlertsPage {
       const alerts = core.alerts(before);
       const acts = new Map<Id, Act>();
-      /* The rows' Acts, and the Acts those lead to, three links deep (alerts_page's chain). */
-      let next = alerts.flatMap((a) => (a.act === null ? [] : [a.act]));
-      for (let depth = 0; depth < 3 && next.length; depth++) {
-        const read = core.actsById(next.filter((id) => !acts.has(id)));
-        for (const a of read) acts.set(a.id, a);
-        next = read.flatMap((a) => (a.targetActId === null ? [] : [a.targetActId]));
+      /*
+       * The rows' Acts, and the Acts those lead to. The kinds that came before the rulings keep the fake's wide reading (three links, every author named); the new lines are held to alerts_page's own
+       * rules (0423, section 9), so a gap in what the real page loads shows here as it would there: two links for a ruling and a conduct row, three for a gift and a drawing, the people only the ones named below.
+       */
+      const isNew = (a: Alert) => a.kind === 'ruling' || a.kind === 'gift' || a.kind === 'conduct' || (a.kind === 'cardOnYours' && a.sub === 'drew');
+      const most = (a: Alert) => (!isNew(a) || a.kind === 'gift' || a.kind === 'cardOnYours' ? 3 : 2);
+      const wide = new Set<Id>();
+      const third = new Set<Id>();
+      for (const row of alerts) {
+        let id: Id | null = row.act;
+        for (let depth = 1; id !== null && depth <= most(row); depth++) {
+          const a: Act | undefined = acts.get(id) ?? core.actsById([id])[0];
+          if (!a) break;
+          acts.set(a.id, a);
+          if (!isNew(row)) wide.add(a.id);
+          else if (depth === 3) third.add(a.id);
+          id = a.targetActId;
+        }
       }
+      /* The post a ruling's infraction was filed on (`about_act`), a payload id and no link; and what the new lines name, each a public Act's own: the drawer, the character a fall landed on, the Mod a warning names by staff key, the board a move names. */
+      const named = (r: Alert) => (r.act === null ? undefined : acts.get(r.act));
+      const text = (v: unknown): Id | null => (typeof v === 'string' && v !== '' ? v : null);
+      const about = alerts.flatMap((r) => { const a = named(r); const id = r.kind === 'ruling' && a?.kind === 'infraction' ? text(a.payload['about_act']) : null; return id === null ? [] : [id]; });
+      for (const a of core.actsById(about.filter((id) => !acts.has(id)))) acts.set(a.id, a);
+      const authors = new Set([...acts.values()].filter((a) => wide.has(a.id) || third.has(a.id)).flatMap((a) => (a.character === null ? [] : [a.character])));
+      for (const r of alerts) {
+        const a = named(r);
+        if (r.kind === 'cardOnYours' && r.sub === 'drew' && a?.character) authors.add(a.character);
+        if (r.kind === 'ruling' && r.sub === 'fallTaken' && a?.kind === 'infraction') { const taker = text(a.payload['character']); if (taker !== null) authors.add(taker); }
+        if (r.kind === 'ruling' && r.sub === 'warning' && a?.kind === 'infraction') { const key = text(a.payload['staff']); for (const c of characters.values()) if (key !== null && c.staff?.key === key && c.debutedAt !== null) authors.add(c.id); }
+      }
+      const moved = alerts.flatMap((r) => { const a = named(r); const id = r.kind === 'ruling' && r.sub === 'threadMoved' && a?.kind === 'move' && typeof a.payload['params'] === 'object' && a.payload['params'] !== null ? text((a.payload['params'] as { board?: unknown }).board) : null; return id === null ? [] : [id]; });
+      const movedThreads = alerts.flatMap((r) => { const a = named(r); const id = r.kind === 'ruling' && r.sub === 'threadMoved' && a?.kind === 'move' && typeof a.payload['params'] === 'object' && a.payload['params'] !== null ? text((a.payload['params'] as { thread?: unknown }).thread) : null; return id === null ? [] : [id]; });
       const threads = [...new Set(alerts.flatMap((a) => (a.thread === null ? [] : [a.thread])))];
       return {
         alerts, seenAt: core.preferences().alertsSeenAt, openedAt: (() => { try { return core.accountOpenedAt(); } catch { return null; } })(), acts: [...acts.values()],
-        people: core.characters([...new Set([...acts.values()].flatMap((a) => (a.character === null ? [] : [a.character])))]), openings: core.openingActs(threads), reading: core.reading(threads),
+        people: core.characters([...authors]), openings: core.openingActs(threads), reading: core.reading(threads),
+        boards: core.boardNames().filter((b) => moved.includes(b.id)).map((b) => ({ id: b.id, name: b.name })),
+        threads: [...new Set(movedThreads)].flatMap((id) => { const t = core.thread(id); return t === null ? [] : [{ id, title: t.title }]; }),
       };
     },
     updatesPage(update, before, handover): UpdatesPage {
@@ -4965,6 +5730,17 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       return {
         updates, tallies: core.tallies(open === null ? [] : [open]), mine: core.myReactions(open === null ? [] : [open]),
         ...(handover !== null && core.isAdmin() ? { queue: core.adminQueue() } : {}),
+      };
+    },
+    jobStatus(): readonly JobRow[] { return jobRowsNow(); },
+    adminJobs(): AdminJobs | null {
+      if (!core.isAdmin()) return null;
+      return {
+        jobs: jobRowsNow().map((r): AdminJob => {
+          const run = jobRuns.has(r.job) ? jobRuns.get(r.job)! : { status: 'succeeded', message: '1 row', at: r.lastOkAt === null ? now() : Date.parse(r.lastOkAt) };
+          return { ...r, lastRun: run === null ? null : { status: run.status, message: run.message, at: iso(run.at) } };
+        }),
+        vault: { ...jobVault },
       };
     },
     reportsPage(): ReportsPage | null {
@@ -5257,7 +6033,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     },
     createInvite, reissueInvite,
 
-    startThread, post: lossy(post), edit: lossy(edit), castBallot: lossy(castBallot), closePoll: lossy(closePoll), closePollAsAdmin: lossy(closePollAsAdmin), pollBallots, spin: lossy(spin), react, turn, withdrawTurn, unmask, createCharacter, setDebut,
+    startThread, post: lossy(post), edit: lossy(edit), castBallot: lossy(castBallot), closePoll: lossy(closePoll), closePollAsAdmin: lossy(closePollAsAdmin), pollBallots, spin: lossy(spin), react, turn, announceTurn, withdrawTurn, unmask, createCharacter,
     setProfile(character, title, signature, pipStyle, pronouns) {
       const c = acting(character);
       if (isRefusal(c)) return c;
@@ -5399,6 +6175,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       boardListeners.set(board, set.add(listener));
       return () => { set.delete(listener); };
     },
+    subscribeIndex(listener) {
+      indexListeners.add(listener);
+      return () => { indexListeners.delete(listener); };
+    },
     subscribeAccount(listener) {
       // The private channel is the signed-in account's own; signed out, there is none to hear.
       const account = session.account;
@@ -5530,20 +6310,39 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const ownerOfCharacter = (c: Id | null | undefined) => (c == null ? undefined : characters.get(c)?.owner);
     const out: Alert[] = [];
     for (const a of acts.values()) {
-      if ((a.character === null && a.kind !== 'card_end') || ownerOfCharacter(a.character) === account.id) continue;
-      const derived = derivedAlert(a);
-      if (derived?.account === account.id) out.push(line({ kind: derived.kind, sub: null, act: a.id, character: derived.character, at: a.at }));
+      if ((a.character === null && a.kind !== 'card_end' && a.kind !== 'draw') || ownerOfCharacter(a.character) === account.id) continue;
+      for (const derived of derivedAlert(a)) if (derived.account === account.id) out.push(line({ kind: derived.kind, sub: derived.sub, act: a.id, character: derived.character, at: a.at }));
     }
     for (const w of seededAlerts) if (w.account === account.id) out.push(line({ kind: w.kind, sub: w.sub, act: w.act, character: w.character, at: w.at }));
     for (const f of followedFor(account)) out.push(line({ kind: 'followed', sub: null, act: null, character: null, at: Date.parse(f.newestAt), thread: f.thread, title: f.title, count: f.newPosts }));
     /* Every player's news, the same for each (alerts_news, 0062): one line per update, and nothing of the player's in it. Season news joins here. */
-    for (const n of newsItems()) out.push(line({ kind: 'seasonNews', sub: n.kind, act: n.act, character: null, at: Date.parse(n.at), thread: n.thread, title: null, name: n.name, count: n.count }));
+    for (const n of newsItems()) out.push(line({ kind: 'seasonNews', sub: n.kind === 'roster' ? 'tally' : n.kind, act: n.act, character: null, at: Date.parse(n.at), thread: n.thread, title: null, name: n.name, count: n.count }));
     for (const u of updateActs()) out.push(line({ kind: 'update', sub: null, act: u.id, character: null, at: u.at, thread: u.thread, title: String(u.payload['title']), name: characters.get(u.character!)?.name ?? null }));
     for (const x of settlements) {
       const mine = x.lines.filter((l) => l.account === account.id);
       if (mine.length > 0) out.push(line({ kind: 'settlement', sub: String(x.id), act: null, character: null, at: x.endsAt + APPLIED_AFTER, count: new Set(mine.map((l) => l.character)).size }));
     }
     return out.sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0) || String(a.sub ?? '').localeCompare(String(b.sub ?? '')) || String(a.act ?? '').localeCompare(String(b.act ?? '')));
+  }
+
+  /** An announce Act in the Roster Report thread of the season open at `at`, which this opens on the staff board where the season has none (`seed.announce`, `seed.debutHistory`). */
+  function rosterAct(character: Id, what: 'debut' | 'turn', o: { was?: string; class?: string; ahead?: boolean; at?: number }): Id {
+    if (!characters.has(character)) throw new Error(`no such character ${character}`);
+    const at = o.at ?? now();
+    const season = seasons.filter((x) => Date.parse(x.startsAt) <= at && (x.endsAt === null || Date.parse(x.endsAt) > at)).sort((x, y) => y.number - x.number)[0]
+      ?? seasons.find((x) => x.endsAt === null) ?? seasons[seasons.length - 1]!;
+    let thread = season.turnsThread;
+    if (thread === null) {
+      const board = boards.find((b) => b.isSystem);
+      if (!board) throw new Error('the instance has no System board');
+      thread = openThread(board.id, (options.instance.copy?.rosterThreadTitle ?? 'Season {season}: Roster Report').replace('{season}', String(season.number)), null, at).id;
+      seasons.splice(seasons.indexOf(season), 1, { ...season, turnsThread: thread });
+    }
+    const payload: Record<string, unknown> = { what };
+    if (o.was !== undefined) payload.was = o.was;
+    if (o.class !== undefined) payload.class = o.class;
+    if (o.ahead === true) payload.ahead = true;
+    return write({ character, kind: 'announce', thread, payload, at }).id;
   }
 
   const seed: Seed = {
@@ -5558,6 +6357,14 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     bar(account, until) { if (until === undefined) bars.delete(account); else bars.set(account, { until }); },
     unaccepted(account) { unaccepted.add(account); },
     conductDecision(d) { conductDecisions.push({ id: conductNextId++, report: null, version: d.version ?? null, account: d.account, outcome: d.outcome, until: d.until ?? null, note: d.note ?? '', at: d.at ?? now() }); },
+    job(job, row = {}) {
+      if (row === null) { jobGone.add(job); return; }
+      jobGone.delete(job);
+      jobOverrides.set(job, { ...jobOverrides.get(job), ...row });
+    },
+    noJob(job) { jobGone.add(job); },
+    jobRun(job, run) { jobRuns.set(job, run === null ? null : { status: run.status, message: run.message ?? null, at: run.at ?? now() }); },
+    jobVault(v) { if (v.functionsUrl !== undefined) jobVault.functionsUrl = v.functionsUrl; if (v.jobsKey !== undefined) jobVault.jobsKey = v.jobsKey; },
     conductReport(r) {
       const id = conductNextId++;
       if (!acts.has(r.version)) throw new Error(`no such act ${r.version}`);
@@ -5572,7 +6379,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     mailWaiting(n) { conductWaiting = n; conductAddress = false; },
     character(account, name, cls, o) {
       if (!accounts.has(account)) throw new Error(`no such account ${account}`);
-      return addCharacter(account, name, cls, { debuted: o?.debuted ?? true, loudness: o?.loudness ?? 'announced', retired: o?.retired, at: o?.at, ...(o?.pronouns === undefined ? {} : { pronouns: o.pronouns }) }).id;
+      return addCharacter(account, name, cls, { debuted: o?.debuted ?? true, retired: o?.retired, at: o?.at, ...(o?.pronouns === undefined ? {} : { pronouns: o.pronouns }) }).id;
     },
     /** Copies of gear the account holds (`gear_ledger`): the state a seed starts from, past the Random Events and grants that would have made it. */
     gear(account, held) {
@@ -5640,7 +6447,6 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     react(account, character, act, kind) { accepted(as(account, () => react(act, character, kind))); },
     settle(o) {
       const at = o.at ?? now();
-      if (o.debut !== false) for (const c of characters.values()) if (c.debutedAt === null) c.debutedAt = at;
       if (o.turns !== false) {
         for (const c of characters.values()) {
           if (!c.pending) continue;
@@ -5650,7 +6456,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
             c.pending.dueAt ??= at;
             continue;
           }
-          c.history.push(c.pending.dueAt === undefined ? { cls: c.pending.class, at } : { cls: c.pending.class, at, dueAt: c.pending.dueAt });
+          c.history.push({ cls: c.pending.class, at, ...(c.pending.dueAt === undefined ? {} : { dueAt: c.pending.dueAt }), ...(c.pending.announced ? { announce: c.pending.announced.act } : {}) });
           c.pending = null;
         }
       }
@@ -5667,15 +6473,26 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       else seasons.push(next);
     },
     nextSettlementAt(at) { nextSettlement = at; },
+    seqOf(act) {
+      const seq = acts.get(act)?.seq;
+      if (seq === null || seq === undefined) throw new Error(`no placed Act ${act}`);
+      return seq;
+    },
     views(thread, count) { views.set(thread, count); },
     legacyNumber(act) {
       const a = acts.get(act);
       if (!a || !(a.kind === 'card' || a.kind === 'set' || a.kind === 'spring')) throw new Error('only a play can keep a legacy place number');
       (a as { seq: number | null }).seq = threads.get(a.thread)!.nextSeq++;
+      /* The number is the thread's greatest, so the Act joins the placed index at its end, as write() does. */
+      const list = placedIndex.get(a.thread);
+      if (list === undefined) placedIndex.set(a.thread, [a]); else list.push(a);
+      lastPlacedAt.set(a.thread, Math.max(lastPlacedAt.get(a.thread) ?? -Infinity, a.at));
     },
     alert(account, a) {
       seeded(account);
-      if (!isWritten(a.kind) || a.kind === 'quote' || a.kind === 'cardOnYours' || a.kind === 'cardEnded') throw new Error(`a ${a.kind} alert is read from the Acts that make it, not seeded`);
+      /* A card on yours and a card an admin ended are read from the Acts that make them, but for the subs no Act of the fake's derives: a drawing, an admin's end of a card on yours, a card refunded. */
+      const subOnly = a.kind === 'cardOnYours' ? a.sub === 'drew' : a.kind === 'cardEnded' ? a.sub === 'onYours' || a.sub === 'refunded' : false;
+      if (!isWritten(a.kind) || a.kind === 'quote' || ((a.kind === 'cardOnYours' || a.kind === 'cardEnded') && !subOnly)) throw new Error(`a ${a.kind} alert is read from the Acts that make it, not seeded`);
       if (!acts.has(a.act)) throw new Error('an alert is about an Act that exists');
       if (a.character !== undefined && characters.get(a.character)?.owner !== account) throw new Error('an alert concerns a character of the account\'s');
       const line = { account, kind: a.kind, sub: a.sub ?? null, act: a.act, character: a.character ?? null, at: a.at ?? now() };
@@ -5685,8 +6502,16 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     handover(h) {
       if (h.outgoing !== null && h.outgoing !== undefined) staffId(h.outgoing);
       staffId(h.boss);
+      /* The handover's own staff thread (0437): titled by the instance's handoverThreadTitle, holding the outgoing Boss's farewell and then the arriving Boss's words, where the seed gives them. */
+      const system = boards.find((b) => b.isSystem);
+      if (!system) throw new Error('the instance has no System board');
+      const when = h.at ?? now();
+      const season = seasons.filter((x) => Date.parse(x.startsAt) <= when).sort((x, y) => y.number - x.number)[0] ?? seasons[0]!;
+      const thread = openThread(system.id, instance.system.handoverThreadTitle.replace('{boss}', characters.get(staffId(h.boss))?.name ?? '').replace('{season}', String(season.number)), null, when).id;
+      if (h.farewell !== undefined && h.outgoing != null) write({ character: staffId(h.outgoing), kind: 'post', thread, payload: { body: h.farewell }, at: when });
+      if (h.arrival !== undefined) write({ character: staffId(h.boss), kind: 'post', thread, payload: { body: h.arrival }, at: when });
       handovers.push({ id: handovers.length + 1, cause: h.cause ?? 'rollover', outgoing: h.outgoing ?? null, boss: h.boss, at: h.at ?? now(), how: h.how ?? 'rotation', bossWas: h.bossWas ?? null, outgoingOffice: h.outgoingOffice ?? 'member',
-        note: h.note ?? null, facts: { created: [], merged: [], closed: [], beats: [], moves: [], busiest: [], quietest: [], ...h.facts } });
+        note: h.note ?? null, facts: { created: [], merged: [], closed: [], beats: [], moves: [], busiest: [], quietest: [], ...h.facts }, thread });
       /* A change of Boss is two items of news, as news_announce (0063) queues them: the one who left, where there was one, and the one who arrived. */
       const at = iso(h.at ?? now());
       if (h.outgoing != null && h.outgoing !== h.boss) {
@@ -5697,6 +6522,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         const arrived = { kind: 'seasonNews' as const, sub: 'bossArrived', act: null, at };
         send('reach', 'news', () => { for (const l of [...reachListeners]) l.onNews?.(arrived); });
       }
+      return thread;
     },
     update(u) {
       const wrote = writeUpdate(u.title, u.body, u.changes ?? [], u.at);
@@ -5761,7 +6587,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (change.price !== undefined) rec.price = change.price;
       if (change.move !== undefined) rec.move = change.move;
     },
-    turn(character, to, o) { accepted(as(ownerOf(character), () => turn(character, to, o?.loudness ?? 'silent', o?.showFrom ?? false, o?.showTo ?? false))); },
+    turn(character, to, o) { accepted(as(ownerOf(character), () => turn(character, to, o?.loudness ?? 'silent', o?.showFrom ?? false, o?.showTo ?? false, o?.thread))); },
     estimate(account, e) {
       const a = accounts.get(account)!;
       a.estimate = { entries: e.entries ?? [], lines: e.lines ?? [], crowd: e.crowd ?? null };
@@ -5783,22 +6609,14 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       return systemAct(thread, { at: o.at, kind: 'tally', payload: { turns: [turned] } }, '').id;
     },
     announce(character, what, o = {}) {
-      if (!characters.has(character)) throw new Error(`no such character ${character}`);
-      if (what === 'debut' && o.was !== undefined) throw new Error('a debut has no class it was');
-      const at = o.at ?? now();
-      const season = seasons.filter((x) => Date.parse(x.startsAt) <= at && (x.endsAt === null || Date.parse(x.endsAt) > at)).sort((x, y) => y.number - x.number)[0]
-        ?? seasons.find((x) => x.endsAt === null) ?? seasons[seasons.length - 1]!;
-      let thread = season.turnsThread;
-      if (thread === null) {
-        const board = boards.find((b) => b.isSystem);
-        if (!board) throw new Error('the instance has no System board');
-        thread = openThread(board.id, (options.instance.copy?.announcementsThreadTitle ?? 'Season {season}: Promos').replace('{season}', String(season.number)), null, at).id;
-        seasons.splice(seasons.indexOf(season), 1, { ...season, turnsThread: thread });
-      }
-      const payload: Record<string, unknown> = { what };
-      if (o.was !== undefined) payload.was = o.was;
-      if (o.class !== undefined) payload.class = o.class;
-      return write({ character, kind: 'announce', thread, payload, at }).id;
+      return rosterAct(character, what, o);
+    },
+    debutHistory(character, o = {}) {
+      return rosterAct(character, 'debut', o);
+    },
+    rosterEntry(post, turns, o = {}) {
+      if (!acts.has(post)) throw new Error(`no such Act ${post}`);
+      rosterNews.push({ post, turns, count: o.count ?? turns.length, at: o.at ?? now() });
     },
     seasonResults(season, rows, o = {}) {
       if (results.has(season)) throw new Error(`season ${season}'s results are written once, as the season ended`);
@@ -5812,13 +6630,17 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if ([...characters.values()].some((c) => c.staff?.key === key)) throw new Error(`staff member ${key} exists`);
       const at = o?.at ?? now();
       const c: CharRec = {
-        id: uuid(), owner: '', name, createdAt: at, debutedAt: o?.debuted === false ? null : at, retiredAt: null, loudness: 'silent', history: [{ cls: '', at }], pending: null, presenceHidden: false,
+        id: uuid(), owner: '', name, createdAt: at, debutedAt: o?.debuted === false ? null : at, retiredAt: null, history: [{ cls: '', at }], pending: null, presenceHidden: false,
         title: o?.title ?? '', signature: o?.signature ?? '', pipStyle: options.instance.pipStyles[0]?.key ?? 'default',
         pronouns: o?.pronouns ?? options.instance.system.roster.find((r) => r.key === key)?.pronouns ?? settings.pronouns,
         square: null, portrait: null, squareFrame: null, portraitFrame: null, portraitTallness: null, outfit: [], shown: [], staff: { key, office },
       };
       characters.set(c.id, c);
       return c.id;
+    },
+    staffSession(key, session) {
+      staffId(key);
+      staffSessions.push({ staff: key, ...session });
     },
     career(key, career) {
       staffId(key);
@@ -5827,6 +6649,13 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     staffProfile(key, p) {
       staffId(key);
       staffProfiles.push({ key, at: p.at ?? now(), interests: [...(p.interests ?? [])], favorites: [...(p.favorites ?? [])], mood: p.mood ?? '', signature: p.signature ?? '' });
+    },
+    stickyPin(thread, o) {
+      if (!core.thread(thread)) throw new Error('no such thread');
+      /* The latest event wins: a thread pinned again has one entry, at the new time. */
+      const had = staffPins.findIndex((p) => p.thread === thread);
+      if (had >= 0) staffPins.splice(had, 1);
+      staffPins.push({ thread, at: o?.at ?? now() });
     },
     staffPost(staff, thread, body, o) {
       if (!threads.has(thread)) throw new Error(`no such thread ${thread}`);
@@ -5841,7 +6670,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     trophyMove(staff, m) {
       const at = m.at ?? now();
       return write({
-        character: staffId(staff), kind: 'move', thread: announcements(),
+        character: staffId(staff), kind: 'move', thread: moveThread('awardTrophy', { character: m.character, trophy: m.trophy }, at),
         payload: { kind: 'awardTrophy', office: 'boss', body: m.body ?? 'Behold, a trophy.', params: { character: m.character, trophy: m.trophy }, expires_at: iso(at + 3 * DAY) }, at,
       }).id;
     },
@@ -5852,7 +6681,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const board = m.board === undefined ? undefined : boards.find((b) => b.slug === m.board)?.id;
       if (m.board !== undefined && !board) throw new Error(`no board ${m.board}`);
       return write({
-        character: staffId(staff), kind: 'move', thread: announcements(),
+        character: staffId(staff), kind: 'move', thread: moveThread('conferGroup', { character: m.character, group: m.group, ...(board ? { board } : {}) }, at),
         payload: {
           kind: 'conferGroup', ...(office ? { office } : {}), body: m.body ?? 'You have been moved.', params: { character: m.character, group: m.group, ...(board ? { board } : {}) },
           ...(m.demand === false ? {} : { demand: { kind: 'apologyAccepted', params: {} } }), ...(m.expiresAt === null ? {} : { expires_at: iso(m.expiresAt ?? at + 3 * DAY) }),
@@ -5873,7 +6702,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const boss = staffId(staff);
       const demand = moveDemand(m);
       const id = write({
-        character: boss, kind: 'move', thread: announcements(),
+        character: boss, kind: 'move', thread: moveThread(m.lasting?.kind ?? 'renameBoard', m.lasting ? lastingParams(m.lasting.params) : moveParams(m), at, m.bundle?.id),
         payload: m.lasting
           ? { kind: m.lasting.kind, body: m.body ?? 'It is done.', params: lastingParams(m.lasting.params) }
           : { kind: 'renameBoard', body: m.body ?? 'This board has a new name.', params: moveParams(m), ...(demand ? { demand } : {}), expires_at: iso(m.expiresAt ?? at + 3 * DAY) }, at,
@@ -5888,7 +6717,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (moveEnds.has(act)) throw new Error('that move has ended');
       const at = end.at ?? now();
       moveEnds.set(act, { why: end.why, by: end.by ?? (end.why === 'reversed' ? 'admin' : end.why === 'superseded' ? 'boss' : end.why === 'spent' ? 'handover' : 'tick'), at });
-      return write({ character: null, kind: 'move_end', thread: a.thread, target: act, payload: { why: end.why, by: end.by ?? (end.why === 'reversed' ? 'admin' : end.why === 'superseded' ? 'boss' : end.why === 'spent' ? 'handover' : 'tick') }, at }).id;
+      const ended = write({ character: null, kind: 'move_end', thread: a.thread, target: act, payload: { why: end.why, by: end.by ?? (end.why === 'reversed' ? 'admin' : end.why === 'superseded' ? 'boss' : end.why === 'spent' ? 'handover' : 'tick') }, at });
+      sendSelfFor(ended);
+      return ended.id;
     },
     queueSuccessor(staff, boss, o) {
       staffId(staff);
@@ -5910,8 +6741,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const t = threads.get(thread);
       const to = boards.find((b) => b.slug === slug || b.id === slug);
       if (!t || !to) throw new Error(`cannot move ${thread} to ${slug}`);
-      departures.push({ thread, origin: t.board, to: to.id, at: o?.at ?? now() });
+      const from = t.board;
+      departures.push({ thread, origin: from, to: to.id, at: o?.at ?? now() });
       t.board = to.id;
+      if (from !== to.id && listed(t)) sendMoved(t, from, o?.at ?? now());
     },
     closeBoard(slug, how) {
       const b = boards.find((x) => x.slug === slug || x.id === slug);
@@ -5919,7 +6752,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const into = 'mergedInto' in how ? boards.find((x) => x.slug === how.mergedInto || x.id === how.mergedInto) : boards.find((x) => !x.isSystem && !isClosed(x) && x.id !== b.id && ('fallback' in how && how.fallback ? x.slug === how.fallback : true));
       if (!into) throw new Error('no board for its threads to go to');
       closedBoards.set(b.id, 'mergedInto' in how ? { mergedInto: into.id, fallback: null } : { mergedInto: null, fallback: into.id });
-      for (const t of threads.values()) if (t.board === b.id) t.board = into.id;
+      let moved = 0;
+      for (const t of threads.values()) if (t.board === b.id) { t.board = into.id; moved += 1; }
+      /* More than 50 threads at once: no per-thread events, only `changed` on each of the two boards (0455). */
+      if (moved > 50) for (const id of [b.id, into.id]) send(`board:${id}`, 'changed', () => { for (const l of [...(boardListeners.get(id) ?? [])]) l.onChanged?.(); });
     },
     queueMove(staff, m) {
       staffId(staff);
@@ -5958,7 +6794,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (o?.instant === true) payload.instant = true;
       /* A play of a drive card joins the post's open drive, or opens one named by its own id (place_cast, 0153). */
       const driveRules = instance.cards.find((c) => c.key === card);
-      const seededId = uuid();
+      /* A given id is the play's own (a test that needs to know it before the play exists); one in use is refused. */
+      if (o?.id !== undefined && acts.has(o.id)) throw new Error(`an Act ${o.id} already exists`);
+      const seededId = o?.id ?? uuid();
       const drive = o?.caught === undefined && driveRules ? driveOf(driveRules, target, seededId, o?.at) : undefined;
       if (drive !== undefined) payload.drive = drive;
       /* A paid play is refused before its Act is written, as play_card refuses before it writes; the hand is the seed's to set (`cards`). */
@@ -5992,10 +6830,15 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         thread = from.thread; on = from.id;
       } else if (reach === 'thread') {
         thread = target; on = [...acts.values()].find((a) => a.thread === target && a.seq === 1)?.id ?? null;
-      } else { thread = announcements(); on = null; }
+      } else {
+        /* A board card is written in a thread on its board (0438): the one given, else the board's first. */
+        const home = o?.thread ?? [...threads.values()].find((t) => t.board === target && t.id !== updatesThreadId)?.id;
+        if (home === undefined) throw new Error(`a board play needs a thread on its board: seed one on ${target} or pass \`thread\``);
+        thread = home; on = null;
+      }
       const bound = span(settings.reachLasts[reach]);
       const endsAt = o?.ends ?? at + Math.min(rules?.lasts ? span(rules.lasts) : bound, bound);
-      const written = asAt(ownerOf(character), at, () => write({ character, kind: 'card', thread, target: on, at, payload: { card, message: o?.message ?? '', config: o?.config ?? {}, reach, [reach]: target, ends: iso(endsAt) } }));
+      const written = asAt(ownerOf(character), at, () => write({ character, kind: 'card', thread, target: on, at, payload: { card, message: o?.message ?? '', config: o?.config ?? {}, reach, [reach]: target, ...(reach === 'board' ? { targetName: boards.find((b) => b.id === target)?.name ?? null } : {}), ends: iso(endsAt) } }));
       reachPlays.set(written.id, { reach, target, endsAt });
       if (o?.unrecorded) moments.delete(written.id);
       if (o?.live) { sendAct(written); sendReach(written); }
@@ -6037,16 +6880,35 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         payload: {
           charges: (o?.charges ?? [{}]).map((c) => ({ rule: c.rule ?? 'Rule 2: No double posting', rule_number: c.ruleNumber === undefined ? 2 : c.ruleNumber, band: c.band ?? 'minor', cause: c.cause ?? 'rule', about_act: post })),
           ends_at: iso(at + (o?.endsInMs ?? 3 * 3_600_000)), line: o?.line ?? 'Routine inspection.',
-          challenge: ch.kind === 'quiz' ? { kind: 'quiz', question_index: 0 } : ch.kind === 'bribe' ? { kind: 'bribe', price: ch.price } : { kind: 'distraction' },
+          challenge: ch.kind === 'quiz' ? { kind: 'quiz', question_index: 0, ...('pending' in ch ? { pending: true } : {}) } : ch.kind === 'bribe' ? { kind: 'bribe', price: ch.price } : { kind: 'distraction' },
         },
       }).id;
-      if (ch.kind === 'quiz') visitQuizzes.set(id, { question: ch.question, choices: ch.choices, answer: ch.answer });
+      if (ch.kind === 'quiz' && !('pending' in ch)) visitQuizzes.set(id, { question: ch.question, choices: ch.choices, answer: ch.answer });
       return id;
+    },
+    staffRequest(staff, post, o) {
+      const who = [...characters.values()].find((c) => c.staff?.key === staff);
+      if (!who || !acts.get(post)) throw new Error(`no such staff member ${staff} or post ${post}`);
+      staffRequests.push({ request: post, staff: who.id, ruling: o.ruling, by: o.by ?? 'mod', moveKind: o.ruling === 'fulfill' ? o.moveKind ?? 'moveThread' : null, ruled: o.ruled ?? null, lapsed: o.lapsed === true, at: o.at ?? now() });
+    },
+    concession(visit, body) {
+      if (acts.get(visit)?.kind !== 'visit') throw new Error(`no such visit ${visit}`);
+      writtenConcessions.set(visit, body);
+    },
+    stockConcessions(staff, lines) { stockLines.set(staff, [...lines]); },
+    outcomePost(visit, post, kind = 'intercepted', about) {
+      const v = acts.get(visit);
+      if (v?.kind !== 'visit' || !acts.has(post)) throw new Error(`no such visit ${visit} or post ${post}`);
+      const end = [...acts.values()].find((a) => a.kind === 'visit_end' && a.target === visit);
+      outcomePosts.set(visit, [...(outcomePosts.get(visit) ?? []), { kind, about: about ?? end?.id ?? visit, post }]);
     },
     visitEnd(visit, e) {
       const v = acts.get(visit);
       if (!v || v.kind !== 'visit') throw new Error(`no such visit ${visit}`);
-      return write({ character: null, kind: 'visit_end', thread: v.thread, target: visit, at: e.at, payload: { visit_act: visit, outcome: e.outcome, ...(e.by ? { by_act: e.by } : {}), line: e.line ?? '' } }).id;
+      const ended = write({ character: null, kind: 'visit_end', thread: v.thread, target: visit, at: e.at, payload: { visit_act: visit, outcome: e.outcome, ...(e.by ? { by_act: e.by } : {}), line: e.line ?? '' } });
+      /* file_visit: a filing posts its line at once, as the Mod, quoting the visited post. */
+      if (e.outcome === 'filed' && e.unposted !== true) postOutcome(v, 'filed', ended.id, v.character, e.line, v.target);
+      return ended.id;
     },
     report(character, post, reason, o) {
       const p = acts.get(post);
@@ -6067,37 +6929,68 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       /* file_visit (0361): the oldest live fall on the post, not caught or ended, that no infraction names yet; the filing is the fall caster's. */
       const fall = [...acts.values()].filter((a) => a.kind === 'card' && a.target === post.id && a.payload.caught === undefined && onPost(a) && !over(a.id)
         && instance.cards.find((c) => c.key === a.payload.card)?.discipline?.kind === 'fall' && !spentPlays().has(a.id)).sort((x, y) => x.at - y.at || x.order - y.order)[0];
-      return write({
+      const filed = write({
         character: null, kind: 'infraction', thread: v.thread, at,
         payload: { character: fall ? fall.character : post.character, ...(fall ? { fall_play: fall.id, fall_for: post.character } : {}), band: o?.band ?? 'minor', points: o?.points ?? 2, rule_number: o?.ruleNumber === undefined ? 2 : o.ruleNumber, about_act: post.id, visit_act: visit, staff: (v.character ? characters.get(v.character)?.staff?.key : undefined) ?? 'seed', expires_at: iso(o?.expiresAt ?? at + 14 * 86_400_000) },
-      }).id;
+      });
+      sendSelfFor(filed);
+      return filed.id;
     },
     appeal(character, infraction, plea, o) {
       const i = acts.get(infraction);
-      if (!i || (i.kind !== 'infraction' && !(i.kind === 'move' && i.payload['kind'] === 'conferGroup'))) throw new Error(`no such infraction ${infraction}`);
+      if (!i || (i.kind !== 'infraction' && i.kind !== 'ban' && !(i.kind === 'move' && i.payload['kind'] === 'conferGroup'))) throw new Error(`no such infraction ${infraction}`);
       return write({ character, kind: 'appeal', thread: i.thread, target: infraction, at: o?.at, payload: { plea } }).id;
     },
     ruling(appeal, mod, verdict, o) {
       const a = acts.get(appeal);
       if (!a || a.kind !== 'appeal') throw new Error(`no such appeal ${appeal}`);
-      return write({ character: mod, kind: 'appeal_ruling', thread: a.thread, target: appeal, at: o?.at, payload: { appeal_act: appeal, verdict, line: o?.line ?? '', ...(o?.until !== undefined ? { until: iso(o.until) } : {}) } }).id;
+      const ruled = write({ character: mod, kind: 'appeal_ruling', thread: a.thread, target: appeal, at: o?.at, payload: { appeal_act: appeal, verdict, line: o?.line ?? '', ...(o?.until !== undefined ? { until: iso(o.until) } : {}) } });
+      sendSelfFor(ruled);
+      return ruled.id;
     },
     relief(play, infraction, points) {
       if (acts.get(play)?.kind !== 'card') throw new Error(`no such card play ${play}`);
       if (acts.get(infraction)?.kind !== 'infraction') throw new Error(`no such infraction ${infraction}`);
       if (!Number.isInteger(points) || points < 1) throw new Error('a relief takes at least one point');
       warnReliefs.push({ play, infraction, points });
+      sendSelf(characters.get(selfCharacter(acts.get(infraction)!.payload['character']) ?? '')?.owner);
     },
     lift(play, ban) {
       if (acts.get(play)?.kind !== 'card') throw new Error(`no such card play ${play}`);
       if (acts.get(ban)?.kind !== 'ban') throw new Error(`no such ban ${ban}`);
       banLifts.push({ play, ban });
+      sendSelf(characters.get(selfCharacter(acts.get(ban)!.payload['character']) ?? '')?.owner);
     },
     ban(character, until, o) {
       const inf = o?.infraction ? acts.get(o.infraction) : [...acts.values()].filter((a) => a.kind === 'infraction' && a.payload.character === character).sort((x, y) => y.at - x.at)[0];
       if (!inf) throw new Error('a ban follows an infraction that filled the bar');
       const at = o?.at ?? now();
-      return write({ character: null, kind: 'ban', thread: inf.thread, at, payload: { character, days: o?.days ?? 1, until: iso(until), infraction_act: inf.id, season: 1 } }).id;
+      const banned = write({ character: null, kind: 'ban', thread: inf.thread, at, payload: { character, days: o?.days ?? 1, until: iso(until), infraction_act: inf.id, season: 1 } });
+      sendSelfFor(banned);
+      return banned.id;
+    },
+    donation(character, drive, amount, o) {
+      const d = acts.get(drive);
+      if (!d || d.kind !== 'card') throw new Error(`no such drive ${drive}`);
+      const arrives = o?.arrives ?? amount;
+      return write({ character, kind: 'donation', thread: d.thread, target: drive, at: o?.at, payload: { amount, overhead: amount - arrives, arrives } }).id;
+    },
+    draw(character, wall, o) {
+      const w = acts.get(wall);
+      if (!w || w.kind !== 'card') throw new Error(`no such wall ${wall}`);
+      return write({ character, kind: 'draw', thread: w.thread, target: wall, at: o?.at, payload: { strokes: [{ width: 0.01, points: [[0.1, 0.1]] }], cells: '0'.repeat(10_000) } }).id;
+    },
+    pollClose(poll, o) {
+      const p = acts.get(poll);
+      if (!p || p.kind !== 'poll') throw new Error(`no such poll ${poll}`);
+      return write({ character: null, kind: 'poll_close', thread: p.thread, target: poll, at: o?.at, payload: { by: 'admin' } }).id;
+    },
+    cardEnd(play, o) {
+      const p = acts.get(play);
+      if (!p || p.kind !== 'card') throw new Error(`no such card play ${play}`);
+      const ended = write({ character: null, kind: 'card_end', thread: p.thread, target: play, at: o?.at, payload: {} });
+      sendSelfFor(ended);
+      return ended.id;
     },
     judging(answers) {
       if (answers.report) judged.report = answers.report;

@@ -10,6 +10,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { landsOn, ok, quadrantFree, refuse, refusalTime, type CardEffect, type CardRules, type CardTarget } from '../../rules/cards.ts';
 import { cellsOf, count } from '../../rules/surface.ts';
+import { contentOf } from '../../rules/anchor.ts';
+import { JOBS, jobHealth } from '../../rules/jobs.ts';
 import { momentParts } from '../cards/Effects.tsx';
 import type { CardUi } from '../cards/types.ts';
 import { failureKind, NOT_SENT, ReadFailure } from './api.ts';
@@ -22,12 +24,13 @@ import { actsFollowed, actsNamed } from '../log/lines.ts';
 import { systemSettings, testCosmeticsContent, testSystem, testGroups } from '../../rules/test-system.ts';
 import { ENGINE_DEFAULT_PRONOUNS, PRONOUN_PRESETS } from '../../rules/pronouns.ts';
 import { localReaction } from '../../rules/emoji.ts';
+import { outcomeQuote } from '../../bbcode/outcome-quote.ts';
 
 const settings: Settings = {
-  walletCap: 600, vote: 10, halving: 0.5, revealPerk: 0.2, debateDays: 3, reactionCap: 3, postEffects: 8, crowdPayEach: 2, crowdPayMost: 10, charactersPerPlayer: 3,
+  walletCap: 600, vote: 10, halving: 0.5, revealPerk: 0.2, debateDays: 3, reactionCap: 3, postEffects: 8, crowdPayEach: 2, crowdFloor: 2, crowdPayMost: 10, charactersPerPlayer: 3,
   settlementCron: '17 8 * * *', viewCountCron: '41 * * * *', settlementLength: { unit: 'day', count: 1 },
   seasonLength: { unit: 'month', count: 3 }, turnCooldown: { unit: 'day', count: 30 }, registrationMode: 'invite',
-  invitesPerPlayer: 2, inviteLifetime: { unit: 'day', count: 7 }, editGrace: { unit: 'minute', count: 2 }, presenceWindow: { unit: 'minute', count: 5 }, presenceNames: 15, presencePollSeconds: 30, setLasts: { unit: 'day', count: 7 }, reachRarity: { character: 'uncommon', thread: 'rare', board: 'legendary' }, reachLasts: { character: { unit: 'day', count: 7 }, thread: { unit: 'day', count: 1 }, board: { unit: 'day', count: 1 } },
+  invitesPerPlayer: 2, inviteLifetime: { unit: 'day', count: 7 }, editGrace: { unit: 'minute', count: 2 }, presenceWindow: { unit: 'minute', count: 5 }, presenceNames: 15, presencePollSeconds: 30, setLasts: { unit: 'day', count: 7 }, reachRarity: { character: 'uncommon', thread: 'rare', board: 'legendary' }, reachLasts: { character: { unit: 'day', count: 7 }, thread: { unit: 'day', count: 1 }, board: { unit: 'day', count: 1 } }, jobGraceMinutes: {},
   hints: { least: 10, share: 0.6, split: 0.3, window: { unit: 'minute', count: 360 } }, toastDefaults: ['quote'],
   postMaxLength: 50, pollOptionsMax: 10, pollQuestionMax: 200, pollOptionMax: 100, pollLastsMin: { unit: 'hour', count: 1 }, pollLastsMax: { unit: 'day', count: 14 }, titleMaxLength: 20, postsPerPage: 2, hotReplies: 10, searchLanguage: 'english', searchRankPool: 5000, cardSettings: {}, economy: {}, ...systemSettings,
 };
@@ -35,7 +38,7 @@ const settings: Settings = {
 const earn = () => [];
 const instance: Instance = {
   key: 'test', name: 'Test', withdrawn: [],
-  copy: { announcementsThreadTitle: 'Promos {season}' },
+  copy: { rosterThreadTitle: 'Season {season}: Roster Report' },
   packs: [], machine: [], ...testCosmeticsContent,
   classes: [{ key: 'face', name: 'Face', earn }, { key: 'heel', name: 'Heel', earn }, { key: 'lurker', name: 'Lurker', earn }],
   cards: [],
@@ -231,6 +234,127 @@ describe('reading a thread by seq', () => {
   });
 });
 
+describe('a spin picks its board (0444_spin_board.sql)', () => {
+  /* The shared world with a second player board, "side", and a third, "attic", made in that order. */
+  function pickWorld() {
+    const wide = { ...instance, boards: [...instance.boards, { slug: 'side', name: 'Side', description: 'Elsewhere.' }, { slug: 'attic', name: 'Attic', description: 'Up.' }] };
+    const fake = createFake({ instance: wide });
+    const ana = fake.seed.account('ana');
+    const bo = fake.seed.account('bo');
+    const anaFace = fake.seed.character(ana, 'Ana Face', 'face');
+    const boFace = fake.seed.character(bo, 'Bo Face', 'face');
+    const { thread, act: opener } = fake.seed.thread('general', boFace, 'Hello', 'First post');
+    fake.signInAs(ana);
+    const bar = (board: string, expiresAt: number | null) => {
+      const at = Date.now() - 3_600_000;
+      return fake.seed.groupMove('boss', { character: anaFace, group: 'trialMembers', board, at, expiresAt });
+    };
+    fake.seed.staff('boss', 'The Boss', 'boss');
+    const counts = async () => ({ threads: (await fake.threads(await boardId(fake, 'general'), { offset: 0, limit: 50 })).total + (await fake.threads(await boardId(fake, 'side'), { offset: 0, limit: 50 })).total, thread: (await fake.thread(thread))?.replies });
+    return { fake, ana, anaFace, boFace, thread, opener, bar, counts };
+  }
+  test('with no board it opens on today\'s board; naming another open board opens it there', async () => {
+    const { fake, anaFace, opener, thread } = pickWorld();
+    const plain = must(await fake.spin(opener, anaFace, 'Here', 'b'));
+    expect(plain.thread.board).toBe(await boardId(fake, 'general'));
+    const named = must(await fake.spin(opener, anaFace, 'There', 'b', undefined, undefined, 'side'));
+    expect(named.thread.board).toBe(await boardId(fake, 'side'));
+    expect(named.thread.originActId).toBe(opener);
+    expect(named.act.kind).toBe('spin');
+    expect(named.act.seq).toBe(1);
+    expect((await fake.thread(named.thread.id))?.originThread).toBe(thread);
+  });
+  test('a named board that is missing, The System\'s, or closed is refused in the server\'s words and writes nothing', async () => {
+    const { fake, anaFace, opener, counts } = pickWorld();
+    fake.seed.closeBoard('attic', { fallback: 'general' });
+    const before = await counts();
+    expect(await fake.spin(opener, anaFace, 'T', 'b', undefined, undefined, 'nowhere')).toEqual(refused('there is no such board'));
+    expect(await fake.spin(opener, anaFace, 'T', 'b', undefined, undefined, 'announcements')).toEqual(refused('The System is the staff\'s own board; pick another board'));
+    expect(await fake.spin(opener, anaFace, 'T', 'b', undefined, undefined, 'attic')).toEqual(refused('this board was closed, and its threads are in General; start your thread there instead'));
+    expect(await counts()).toEqual(before);
+  });
+  test('a bad origin is told of before a bad board', async () => {
+    const { fake, anaFace } = pickWorld();
+    expect(await fake.spin('99999999-9999-4999-8999-999999999999', anaFace, 'T', 'b', undefined, undefined, 'nowhere')).toEqual(refused('there is no such Act to spin from'));
+  });
+  test('a spin is refused a barred board, named or not, and lands on another open board; an apology lands on the board it is barred from', async () => {
+    const { fake, anaFace, opener, bar, counts } = pickWorld();
+    const move = bar('general', Date.now() + 86_400_000);
+    const before = await counts();
+    const words = (await fake.spin(opener, anaFace, 'T', 'b')) as { ok: false; error: string };
+    expect(words.ok).toBe(false);
+    expect(words.error).toMatch(/^Ana Face is barred from posting on General until /);
+    expect(await fake.spin(opener, anaFace, 'T', 'b', undefined, undefined, 'general')).toEqual(words);
+    expect(await counts()).toEqual(before);
+    expect(must(await fake.spin(opener, anaFace, 'Away', 'b', undefined, undefined, 'side')).thread.board).toBe(await boardId(fake, 'side'));
+    const sorry = must(await fake.apologize(move, anaFace, 'Sorry', 'I was wrong.', undefined, 'general'));
+    expect(sorry.thread.board).toBe(await boardId(fake, 'general'));
+    expect((await fake.myApologies(anaFace)).map((a) => a.move)).toEqual([move]);
+  });
+  test('an apology names a board by the same rules (not The System\'s, not missing), and with none lands where it did', async () => {
+    const { fake, anaFace, bar } = pickWorld();
+    const move = bar('general', Date.now() + 86_400_000);
+    expect(await fake.apologize(move, anaFace, 'Sorry', 'x', undefined, 'announcements')).toEqual(refused('The System is the staff\'s own board; pick another board'));
+    expect(await fake.apologize(move, anaFace, 'Sorry', 'x', undefined, 'nowhere')).toEqual(refused('there is no such board'));
+    expect(must(await fake.apologize(move, anaFace, 'Sorry', 'x')).thread.board).toBe(await boardId(fake, 'general'));
+  });
+  test('spinPlaces: today\'s board and the open player boards in order, with the character\'s bars', async () => {
+    const { fake, anaFace, opener, bar } = pickWorld();
+    expect(await fake.spinPlaces(opener, anaFace)).toEqual({ default: 'general', boards: [
+      { slug: 'general', name: 'General', barred: false, until: null }, { slug: 'side', name: 'Side', barred: false, until: null }, { slug: 'attic', name: 'Attic', barred: false, until: null }] });
+    const end = Date.now() + 86_400_000;
+    bar('side', end);
+    bar('attic', null);
+    const places = await fake.spinPlaces(opener, anaFace);
+    expect(places.boards.map((b) => [b.slug, b.barred, b.until])).toEqual([['general', false, null], ['side', true, new Date(end).toISOString()], ['attic', true, null]]);
+    fake.seed.closeBoard('attic', { fallback: 'general' });
+    expect((await fake.spinPlaces(opener, anaFace)).boards.map((b) => b.slug)).toEqual(['general', 'side']);
+  });
+  test('two bars on one board, one that ends and one with no end: the refusal and spinPlaces read the latest end, as max(expires_at) does, and null only when every bar is open', async () => {
+    const { fake, anaFace, opener, bar } = pickWorld();
+    const end = Math.ceil((Date.now() + 86_400_000) / 60_000) * 60_000;
+    bar('general', end);
+    bar('general', null);
+    const said = (await fake.spin(opener, anaFace, 'T', 'b')) as { ok: false; error: string };
+    expect(said.error).toBe(`Ana Face is barred from posting on General until ${new Date(end).toISOString().slice(0, 16).replace('T', ' ')} UTC`);
+    expect((await fake.spinPlaces(opener, anaFace)).boards[0]).toEqual({ slug: 'general', name: 'General', barred: true, until: new Date(end).toISOString() });
+    bar('side', null);
+    expect((await fake.spinPlaces(opener, anaFace)).boards[1]).toEqual({ slug: 'side', name: 'Side', barred: true, until: null });
+    expect(((await fake.spin(opener, anaFace, 'T', 'b', undefined, undefined, 'side')) as { error: string }).error).toBe('Ana Face is barred from posting on Side until a time not yet set');
+  });
+  test('a spin with no board whose today\'s board is closed is refused in the closed words, and an apology naming a closed board is too', async () => {
+    const { fake, anaFace, opener, thread, bar } = pickWorld();
+    const move = bar('general', Date.now() + 86_400_000);
+    fake.seed.closeBoard('attic', { fallback: 'side' });
+    /* A thread left on a board that has since closed (the seed puts it there, as a race with the close would): today's board is the closed one. */
+    fake.seed.moveThread(thread, 'attic');
+    const words = 'this board was closed, and its threads are in Side; start your thread there instead';
+    expect(await fake.spin(opener, anaFace, 'T', 'b')).toEqual(refused(words));
+    expect(await fake.apologize(move, anaFace, 'Sorry', 'x', undefined, 'attic')).toEqual(refused(words));
+    expect(await fake.spunFrom(opener)).toEqual([]);
+    expect(await fake.myApologies(anaFace)).toEqual([]);
+  });
+  test('spinPlaces from The System\'s board defaults to the players\' board; a missing Act answers a null default and the list', async () => {
+    const { fake, anaFace } = pickWorld();
+    const said = fake.seed.thread('announcements', null, 'Tally', 'Settled.');
+    expect((await fake.spinPlaces(said.act, anaFace)).default).toBe('general');
+    const none = await fake.spinPlaces('99999999-9999-4999-8999-999999999999', anaFace);
+    expect(none.default).toBeNull();
+    expect(none.boards).toHaveLength(3);
+  });
+  test('an origin place carries the origin thread\'s board, except an update\'s', async () => {
+    const { fake, anaFace, opener, thread } = pickWorld();
+    const general = await boardId(fake, 'general');
+    const origin = async (o: string) => (await fake.thread(must(await fake.spin(o, anaFace, 'Spun', 'b', undefined, undefined, 'side')).thread.id))?.origin;
+    expect(await origin(opener)).toEqual({ kind: 'post', thread, title: 'Hello', seq: 1, board: general });
+    expect(await origin(fake.seed.card(anaFace, opener, 'whoops'))).toEqual({ kind: 'play', card: 'whoops', on: { kind: 'post', thread, title: 'Hello', seq: 1 }, from: null, at: null, board: general });
+    const update = fake.seed.update({ title: 'Traps bite', body: 'Hi.' });
+    expect(await origin(update)).toEqual({ kind: 'update', act: update, title: 'Traps bite' });
+    const said = fake.seed.thread('announcements', null, 'Tally', 'Settled.');
+    expect(await origin(said.act)).toEqual({ kind: 'post', thread: said.thread, title: 'Tally', seq: 1, board: await boardId(fake, 'announcements') });
+  });
+});
+
 async function boardId(fake: ReturnType<typeof createFake>, slug: string): Promise<string> {
   const boards = await fake.boards();
   return boards.find((b) => b.slug === slug)!.id;
@@ -317,12 +441,89 @@ describe('Turns', () => {
   test('a second ask replaces the waiting Turn; to the class it is, it says to withdraw', async () => {
     const { fake, anaFace } = world();
     const first = must(await fake.turn(anaFace, 'heel', 'silent', false, false));
-    expect(first).toEqual({ class: 'heel', loudness: 'silent', showFrom: false, showTo: false, takesEffectAt: null });
-    must(await fake.turn(anaFace, 'lurker', 'announced', true, true));
+    expect(first).toEqual({ class: 'heel', loudness: 'silent', showFrom: false, showTo: false, takesEffectAt: null, announced: null });
+    must(await fake.turn(anaFace, 'lurker', 'silent', false, false));
     const mine = (await fake.myCharacters()).find((c) => c.id === anaFace)!;
     expect(mine.class).toBe('face');
-    expect(mine.pendingTurn).toEqual({ class: 'lurker', loudness: 'announced', showFrom: true, showTo: true, takesEffectAt: null });
+    expect(mine.pendingTurn).toEqual({ class: 'lurker', loudness: 'silent', showFrom: false, showTo: false, takesEffectAt: null, announced: null });
     expect(await fake.turn(anaFace, 'face', 'silent', false, false)).toEqual(refused('this character already is one: withdraw its waiting Turn to keep it'));
+  });
+  test('an announced Turn names a thread, is posted there at once and stands: no change, no withdrawal, no second announcement', async () => {
+    const { fake, anaFace, thread } = world();
+    expect(await fake.turn(anaFace, 'lurker', 'announced', false, true)).toEqual(refused('is not an id', 'thread'));
+    expect(await fake.turn(anaFace, 'lurker', 'silent', false, false, thread)).toEqual(refused('a silent Turn is posted nowhere', 'thread'));
+    const told = must(await fake.turn(anaFace, 'lurker', 'announced', true, true, thread));
+    expect(told.announced).toMatchObject({ thread });
+    const posted = (await fake.actsById([told.announced!.act]))[0]!;
+    expect(posted).toMatchObject({ kind: 'announce', character: anaFace, thread, payload: { what: 'turn', ahead: true, was: 'face', class: 'lurker' } });
+    const mine = (await fake.myCharacters()).find((c) => c.id === anaFace)!;
+    expect(mine.pendingTurn).toMatchObject({ class: 'lurker', loudness: 'announced', announced: { act: told.announced!.act, thread } });
+    const stands = /^that Turn was announced, so it stands until it takes effect at /u;
+    for (const a of [await fake.turn(anaFace, 'heel', 'silent', false, false), await fake.withdrawTurn(anaFace)]) {
+      expect(a.ok).toBe(false);
+      expect(a.ok === false && a.error).toMatch(stands);
+    }
+    expect(await fake.announceTurn(anaFace, thread, false, false)).toEqual(refused('that Turn was announced already'));
+  });
+  test('an announced Turn is refused on the System\'s board, in a thread that is not there, and its class is public only once it takes effect', async () => {
+    const { fake, anaFace, thread } = world();
+    const staff = fake.seed.thread('announcements', null, 'Staff', '');
+    expect((await fake.turn(anaFace, 'lurker', 'announced', false, true, staff.thread)).ok).toBe(false);
+    expect((await fake.myCharacters()).find((c) => c.id === anaFace)!.pendingTurn).toBeNull();
+    must(await fake.turn(anaFace, 'lurker', 'announced', true, true, thread));
+    /* Ahead of its Turn the announcement reveals nothing: the class becomes public as the Turn lands, dated then. */
+    expect(await fake.classReveals([anaFace])).toEqual([]);
+    expect(await fake.turnsAnnounced([anaFace])).toEqual([]);
+    expect((await fake.myCharacters()).find((c) => c.id === anaFace)!.classShownAt).toBeNull();
+    fake.clock.advance(DAY);
+    fake.seed.settle({});
+    const landed = fake.clock.now();
+    expect((await fake.classReveals([anaFace])).map((r) => ({ class: r.class, at: r.at }))).toEqual([{ class: 'lurker', at: new Date(landed).toISOString() }]);
+    expect((await fake.turnsAnnounced([anaFace])).map((t) => ({ was: t.was, at: t.at }))).toEqual([{ was: 'face', at: new Date(landed).toISOString() }]);
+    expect((await fake.myCharacters()).find((c) => c.id === anaFace)!.pendingTurn).toBeNull();
+  });
+  test('an announced Turn meets the checks of turn_thread_checks (0435), in the SQL\'s words (a ban; a closed board has no threads left to name, closing moves them)', async () => {
+    const { fake, anaFace, thread, opener } = world();
+    const until = fake.clock.now() + 3 * DAY;
+    fake.seed.ban(anaFace, until, { infraction: fake.seed.infraction(fake.seed.visit(fake.seed.staff('mod', 'Mod Bot', 'mod'), opener)) });
+    const banned = await fake.turn(anaFace, 'lurker', 'announced', false, true, thread);
+    expect(banned.ok).toBe(false);
+    expect(banned.ok === false && banned.error).toMatch(/^this character is banned until \d{4}-\d\d-\d\d \d\d:\d\d UTC; the ban ends by itself then, and it holds only this character, not your other characters$/u);
+  });
+  test('an announced Turn is refused a bar in the SQL\'s words: not_barred names the latest end over every bar on the board, and "a time not yet set" only when none has one', async () => {
+    const { fake, anaFace, thread } = world();
+    const name = (await fake.boards()).find((b) => b.slug === 'general')!.name;
+    const minute = (t: number) => refusalTime(new Date(Math.ceil(t / MINUTE) * MINUTE).toISOString());
+    fake.seed.staff('mod', 'Mod Bot', 'mod');
+    const soon = fake.clock.now() + DAY;
+    const late = fake.clock.now() + 5 * DAY;
+    fake.seed.groupMove('mod', { character: anaFace, group: 'trialMembers', board: 'general', expiresAt: late });
+    fake.seed.groupMove('mod', { character: anaFace, group: 'trialMembers', board: 'general', expiresAt: soon });
+    expect(await fake.turn(anaFace, 'lurker', 'announced', false, true, thread)).toEqual(refused(`Ana Face is barred from posting on ${name} until ${minute(late)}`));
+    const open = world();
+    open.fake.seed.staff('mod', 'Mod Bot', 'mod');
+    open.fake.seed.groupMove('mod', { character: open.anaFace, group: 'trialMembers', board: 'general', expiresAt: null });
+    expect(await open.fake.turn(open.anaFace, 'lurker', 'announced', false, true, open.thread)).toEqual(refused(`Ana Face is barred from posting on ${(await open.fake.boards()).find((b) => b.slug === 'general')!.name} until a time not yet set`));
+  });
+  test('a Turn a settlement passed over stands until the next settlement it can, as committed_turn_refusal says', async () => {
+    const { fake, anaFace, thread } = world();
+    must(await fake.turn(anaFace, 'lurker', 'announced', false, true, thread));
+    must(await fake.unmask(anaFace, thread, 'It was me.'));
+    fake.seed.settle({});
+    const mine = (await fake.myCharacters()).find((c) => c.id === anaFace)!;
+    expect(mine.pendingTurn).not.toBeNull();
+    const refusal = await fake.withdrawTurn(anaFace);
+    expect(refusal).toEqual(refused('that Turn was announced, so it stands until it takes effect at the next settlement it can'));
+  });
+  test('a silent Turn is announced later: where and what to name, committing it; none waiting says so', async () => {
+    const { fake, anaFace, thread } = world();
+    expect(await fake.announceTurn(anaFace, thread, false, false)).toEqual(refused('no Turn of that character is waiting'));
+    must(await fake.turn(anaFace, 'heel', 'silent', false, false));
+    const told = must(await fake.announceTurn(anaFace, thread, true, false));
+    expect(told).toMatchObject({ class: 'heel', loudness: 'announced', showFrom: true, showTo: false, announced: { thread } });
+    expect((await fake.actsById([told.announced!.act]))[0]).toMatchObject({ payload: { what: 'turn', ahead: true, was: 'face' } });
+    expect((await fake.myCharacters()).find((c) => c.id === anaFace)!.pendingTurn).toMatchObject({ loudness: 'announced', announced: { act: told.announced!.act, thread } });
+    expect((await fake.withdrawTurn(anaFace)).ok).toBe(false);
   });
   test('withdrawing with none waiting, and with one', async () => {
     const { fake, anaFace } = world();
@@ -379,8 +580,8 @@ describe('pronouns', () => {
   const REFUSAL = 'pronouns are five words of 1 to 12 letters';
   test('a character made with she/her reads it back on Character and MyCharacter; one made with none takes the instance\'s', async () => {
     const { fake } = world({ charactersPerPlayer: 6 });
-    const hers = must(await fake.createCharacter('Hers', 'face', 'now', 'silent', PRONOUN_PRESETS.she));
-    const plain = must(await fake.createCharacter('Plain', 'face', 'now', 'silent'));
+    const hers = must(await fake.createCharacter('Hers', 'face', PRONOUN_PRESETS.she));
+    const plain = must(await fake.createCharacter('Plain', 'face'));
     expect((await fake.characters([hers.id]))[0]?.pronouns).toEqual(PRONOUN_PRESETS.she);
     expect((await fake.myCharacters()).find((c) => c.id === hers.id)?.pronouns).toEqual(PRONOUN_PRESETS.she);
     expect((await fake.characters([plain.id]))[0]?.pronouns).toEqual(settings.pronouns);
@@ -388,10 +589,10 @@ describe('pronouns', () => {
   });
   test('a set is stored lowercased; a bad one is refused in the server\'s words and makes nothing', async () => {
     const { fake } = world({ charactersPerPlayer: 6 });
-    const loud = must(await fake.createCharacter('Loud', 'face', 'now', 'silent', { ...PRONOUN_PRESETS.she, subject: 'SHE' }));
+    const loud = must(await fake.createCharacter('Loud', 'face', { ...PRONOUN_PRESETS.she, subject: 'SHE' }));
     expect((await fake.characters([loud.id]))[0]?.pronouns.subject).toBe('she');
     const before = (await fake.myCharacters()).length;
-    expect(await fake.createCharacter('Bad', 'face', 'now', 'silent', { ...PRONOUN_PRESETS.she, subject: 'abcdefghijklm' })).toEqual(refused(REFUSAL));
+    expect(await fake.createCharacter('Bad', 'face', { ...PRONOUN_PRESETS.she, subject: 'abcdefghijklm' })).toEqual(refused(REFUSAL));
     expect((await fake.myCharacters()).length).toBe(before);
   });
   test('set_profile stores a set, keeps the stored one when given none, and refuses a bad one with nothing changed', async () => {
@@ -417,43 +618,36 @@ describe('pronouns', () => {
 describe('making a character', () => {
   test('the name\'s rules', async () => {
     const { fake } = world();
-    expect(await fake.createCharacter('   ', 'face', 'tally', 'announced')).toEqual(refused('is empty', 'name'));
-    expect(await fake.createCharacter('n'.repeat(41), 'face', 'tally', 'announced')).toEqual(refused('is longer than 40 characters', 'name'));
-    expect(await fake.createCharacter('Two  Spaces', 'face', 'tally', 'announced')).toEqual(
+    expect(await fake.createCharacter('   ', 'face')).toEqual(refused('is empty', 'name'));
+    expect(await fake.createCharacter('n'.repeat(41), 'face')).toEqual(refused('is longer than 40 characters', 'name'));
+    expect(await fake.createCharacter('Two  Spaces', 'face')).toEqual(
       refused('can hold letters, marks, digits, symbols and single spaces, nothing hidden', 'name'));
-    expect(await fake.createCharacter('Fine', 'wrestler', 'tally', 'announced')).toEqual(refused('there is no class "wrestler"', 'class'));
-    expect(await fake.createCharacter('Fine', 'face', 'later' as 'now', 'announced')).toEqual(refused('a character drops now or debuts at the tally', 'timing'));
+    expect(await fake.createCharacter('Fine', 'wrestler')).toEqual(refused('there is no class "wrestler"', 'class'));
   });
   test('a name is taken whatever its case, even by a waiting or a retired character', async () => {
     const { fake, ana } = world({ charactersPerPlayer: 6 });
     fake.seed.character(ana, 'Quiet One', 'face', { debuted: false });
-    expect(await fake.createCharacter('quiet one', 'face', 'tally', 'announced')).toEqual(refused('that name is taken'));
-    expect(await fake.createCharacter('ANA FACE', 'face', 'tally', 'announced')).toEqual(refused('that name is taken'));
+    expect(await fake.createCharacter('quiet one', 'face')).toEqual(refused('that name is taken'));
+    expect(await fake.createCharacter('ANA FACE', 'face')).toEqual(refused('that name is taken'));
   });
   test('a player runs at most so many, retired ones not counted', async () => {
     const { fake, anaHeel } = world();
-    must(await fake.createCharacter('Third', 'face', 'tally', 'announced'));
-    expect(await fake.createCharacter('Fourth', 'face', 'tally', 'announced')).toEqual(refused('a player runs at most 3 characters'));
+    must(await fake.createCharacter('Third', 'face'));
+    expect(await fake.createCharacter('Fourth', 'face')).toEqual(refused('a player runs at most 3 characters'));
     fake.seed.retire(anaHeel);
-    expect(await fake.createCharacter('Fourth', 'face', 'tally', 'announced')).toMatchObject({ ok: true });
+    expect(await fake.createCharacter('Fourth', 'face')).toMatchObject({ ok: true });
   });
-  test('a new character waits, and is absent from every public read until it debuts', async () => {
+  test('a new character is active at once: public to every read, in the standings, and no Act is written', async () => {
     const { fake } = world();
-    const made = must(await fake.createCharacter('Newcomer', 'lurker', 'tally', 'with_class'));
-    expect(made).toMatchObject({ name: 'Newcomer', class: 'lurker', waiting: true, loudness: 'with_class' });
-    expect(await fake.characters([made.id])).toEqual([]);
-    expect((await fake.standingsPage(0, 1000)).map((s) => s.character)).not.toContain(made.id);
-    expect(await fake.characterCounts(made.id)).toEqual({ posts: 0, spins: 0, cards: 0 });
-    expect((await fake.myCharacters()).find((c) => c.id === made.id)).toMatchObject({ debutedAt: null, class: 'lurker', debutLoudness: 'with_class' });
-    fake.seed.settle({});
+    const acts = (await fake.myCharacters()).length;
+    const made = must(await fake.createCharacter('Newcomer', 'lurker'));
+    expect(made).toEqual({ id: made.id, name: 'Newcomer', class: 'lurker' });
     expect((await fake.characters([made.id])).map((c) => c.name)).toEqual(['Newcomer']);
     expect((await fake.standingsPage(0, 1000)).map((s) => s.character)).toContain(made.id);
-  });
-  test('dropped now it is debuted; a debuted character cannot be re-timed', async () => {
-    const { fake } = world();
-    const made = must(await fake.createCharacter('Dropped', 'face', 'now', 'silent'));
-    expect(made.waiting).toBe(false);
-    expect(await fake.setDebut(made.id, 'tally', 'announced')).toEqual(refused('it has debuted'));
+    expect((await fake.myCharacters()).length).toBe(acts + 1);
+    expect((await fake.myCharacters()).find((c) => c.id === made.id)).toMatchObject({ class: 'lurker' });
+    expect((await fake.myCharacters()).find((c) => c.id === made.id)?.debutedAt).not.toBeNull();
+    expect(await fake.classReveals([made.id])).toEqual([]);
   });
 });
 
@@ -461,12 +655,12 @@ describe('standings', () => {
   test('ranked with ties sharing a place, waiting characters left out', async () => {
     const { fake, ana, anaFace, anaHeel, boFace } = world();
     fake.seed.character(ana, 'Not Yet', 'face', { debuted: false });
-    fake.seed.settle({ standings: { [anaFace]: 300, [anaHeel]: 300, [boFace]: 500 }, debut: false });
+    fake.seed.settle({ standings: { [anaFace]: 300, [anaHeel]: 300, [boFace]: 500 } });
     expect((await fake.standingsPage(0, 1000)).map((s) => [s.name, s.standing, s.place])).toEqual([
       ['Bo Face', 500, 1], ['Ana Face', 300, 2], ['Ana Heel', 300, 2],
     ]);
     /* Dense (#453): the standing after a tie takes the next place. */
-    fake.seed.settle({ standings: { [anaFace]: 500, [anaHeel]: 300, [boFace]: 500 }, debut: false });
+    fake.seed.settle({ standings: { [anaFace]: 500, [anaHeel]: 300, [boFace]: 500 } });
     expect((await fake.standingsPage(0, 1000)).map((s) => [s.name, s.place])).toEqual([['Ana Face', 1], ['Bo Face', 1], ['Ana Heel', 2]]);
     expect(await fake.lastSettledAt()).toBe(new Date(fake.clock.now()).toISOString());
   });
@@ -516,11 +710,11 @@ describe('what the public reads never prove', () => {
     must(await fake.unmask(anaFace, thread, 'now a heel'));
     expect(await shown()).not.toBeNull();
   });
-  test('classShownAt is set by a debut with its class and by a Turn announced with its class', async () => {
+  test('classShownAt is set by an old debut with its class and by a Turn announced with its class', async () => {
     const { fake, anaFace, anaHeel } = world();
     const shown = async (id: string) => (await fake.myCharacters()).find((c) => c.id === id)!.classShownAt;
     expect(await shown(anaFace)).toBeNull();
-    const debut = fake.seed.announce(anaFace, 'debut', { class: 'face' });
+    const debut = fake.seed.debutHistory(anaFace, { class: 'face' });
     expect(await shown(anaFace)).toBe((await fake.act(debut))!.createdAt);
     expect(await shown(anaHeel)).toBeNull();
     const turned = fake.seed.announce(anaHeel, 'turn', { class: 'heel', was: 'face' });
@@ -566,30 +760,113 @@ describe('live events', () => {
     const posted = must(await sent);
     await flush();
     expect(got).toEqual([posted]);
-    expect(fake.broadcast.log).toEqual([{ topic: `thread:${thread}`, event: 'act' }]);
+    expect(fake.broadcast.log.filter((e) => e.event === 'act')).toEqual([{ topic: `thread:${thread}`, event: 'act' }]);
   });
-  test('a thread started or spun is announced on its board, and its first Act on its own thread', async () => {
+  test('a thread started is a row on its board and a summary on the index, and its first Act on its own thread', async () => {
     const { fake, anaFace } = world();
     const board = await boardId(fake, 'general');
-    const threads: string[] = [];
-    fake.subscribeBoard(board, { onThread: (t) => threads.push(t.title) });
+    const rows: string[] = [];
+    const boards: string[] = [];
+    fake.subscribeBoard(board, { onRow: (r) => rows.push(`${r.title} ${r.replies}`) });
+    fake.subscribeIndex({ onBoard: (b) => boards.push(`${b.id === board} ${b.lastTitle} ${b.threadCount}`) });
     const started = must(await fake.startThread('general', anaFace, 'Fresh', 'body'));
     await flush();
-    expect(threads).toEqual(['Fresh']);
-    expect(fake.broadcast.log.map((e) => e.topic + ' ' + e.event)).toEqual([`board:${board} thread`, `thread:${started.thread.id} act`]);
+    expect(rows).toEqual(['Fresh 0']);
+    expect(boards).toEqual(['true Fresh 2']);
+    expect(fake.broadcast.log.map((e) => e.topic + ' ' + e.event)).toEqual([`thread:${started.thread.id} act`, `board:${board} row`, 'index board']);
+  });
+  test('a thread moved to another board is a row on the new board, its stub on the old, and a board entry on the index for both', async () => {
+    const { fake, thread } = world();
+    const old = await boardId(fake, 'general');
+    fake.seed.board('side', 'Side');
+    const to = await boardId(fake, 'side');
+    const rows: string[] = [];
+    const stubs: unknown[] = [];
+    const entries: string[] = [];
+    fake.subscribeBoard(to, { onRow: (r) => rows.push(r.title) });
+    fake.subscribeBoard(old, { onMoved: (s) => stubs.push(s) });
+    fake.subscribeIndex({ onBoard: (b) => entries.push(`${b.id === old ? 'old' : 'new'} ${b.threadCount}`) });
+    fake.seed.moveThread(thread, 'side');
+    await flush();
+    expect(rows).toEqual(['Hello']);
+    expect(stubs).toEqual([{ thread, title: 'Hello', movedTo: { id: to, slug: 'side', name: 'Side' }, movedAt: expect.any(String) }]);
+    expect(entries.sort()).toEqual(['new 1', 'old 0']);
+    expect(fake.broadcast.log.map((e) => e.topic + ' ' + e.event).slice(-4)).toEqual([`board:${to} row`, `board:${old} moved`, 'index board', 'index board']);
+    expect(stubs[0]).toEqual((await fake.boardPage('general', 1, []))!.stubs[0]);
+  });
+  test('a move older than movedStubDays sends no stub, and a thread moved back sends a row and no stub to the board it came back to', async () => {
+    const { fake, thread } = world();
+    const old = await boardId(fake, 'general');
+    fake.seed.board('side', 'Side');
+    const to = await boardId(fake, 'side');
+    const stubs: string[] = [];
+    fake.subscribeBoard(old, { onMoved: (s) => stubs.push(`old ${s.title}`) });
+    fake.subscribeBoard(to, { onMoved: (s) => stubs.push(`side ${s.title}`) });
+    fake.seed.moveThread(thread, 'side', { at: Date.now() - 400 * DAY });
+    await flush();
+    expect(stubs).toEqual([]);
+    fake.seed.moveThread(thread, 'general');
+    await flush();
+    expect(stubs).toEqual(['side Hello']);
+  });
+  test('a move older than movedStubDays sends gone to the old board, since it lists no stub', async () => {
+    const { fake, thread } = world();
+    const old = await boardId(fake, 'general');
+    fake.seed.board('side', 'Side');
+    const gone: string[] = [];
+    fake.subscribeBoard(old, { onGone: (id) => gone.push(id) });
+    fake.seed.moveThread(thread, 'side', { at: Date.now() - 400 * DAY });
+    await flush();
+    expect(gone).toEqual([thread]);
+    expect(fake.broadcast.log.map((e) => e.topic + ' ' + e.event)).toContain(`board:${old} gone`);
+  });
+  test('a close that moves more than 50 threads sends changed to both boards', async () => {
+    const { fake, anaFace } = world();
+    const old = await boardId(fake, 'general');
+    fake.seed.board('side', 'Side');
+    const to = await boardId(fake, 'side');
+    for (let i = 0; i < 50; i++) fake.seed.thread('general', anaFace, `T${i}`, 'x');
+    const changed: string[] = [];
+    fake.subscribeBoard(old, { onChanged: () => changed.push('old') });
+    fake.subscribeBoard(to, { onChanged: () => changed.push('side') });
+    fake.seed.closeBoard('general', { mergedInto: 'side' });
+    await flush();
+    expect(changed.sort()).toEqual(['old', 'side']);
+  });
+  test('a post reaches onRow with its new count and onBoard with the board\'s last post', async () => {
+    const { fake, anaFace, thread } = world();
+    const board = await boardId(fake, 'general');
+    const rows: number[] = [];
+    const boards: (string | null)[] = [];
+    fake.subscribeBoard(board, { onRow: (r) => rows.push(r.replies) });
+    fake.subscribeIndex({ onBoard: (b) => boards.push(b.lastThread) });
+    await fake.post(thread, anaFace, 'reply', null);
+    await flush();
+    expect(rows).toEqual([1]);
+    expect(boards).toEqual([thread]);
+  });
+  test('a settlement\'s wallet line, the real settlement path, is no poke, since a settlement is announced on reach', async () => {
+    const { fake, ana, anaFace } = world();
+    const mine = vi.fn();
+    fake.subscribeAccount({ onSelf: mine });
+    /* The real settlement path: the ledger's line credits the wallet through the settlement's own wallet row. */
+    fake.seed.settle({ ledger: [{ character: anaFace, reason: 'face.cheered', amount: 30 }] });
+    await flush();
+    expect(mine).not.toHaveBeenCalled();
+    expect((await fake.log()).wallet.map((e) => e.kind)).toEqual(['settlement']);
   });
   test('an edit is the post again under its own id; a reaction is a tally', async () => {
     const { fake, anaFace, boFace, thread, opener } = world();
     const post = must(await fake.post(thread, anaFace, 'one', null));
     await fake.edit(post.id, anaFace, 'two');
     await fake.react(opener, anaFace, 'fire');
-    expect(fake.broadcast.log.map((e) => e.event)).toEqual(['act', 'act', 'tally']);
+    expect(fake.broadcast.log.map((e) => e.event).filter((e) => e === 'act' || e === 'tally')).toEqual(['act', 'act', 'tally']);
   });
   test('a Turn, a new character, an invite and a mark are not broadcast', async () => {
     const { fake, anaFace, thread } = world();
     await fake.turn(anaFace, 'heel', 'silent', false, false);
     await fake.withdrawTurn(anaFace);
-    await fake.createCharacter('Quietly', 'face', 'tally', 'announced');
+    await fake.createCharacter('Quietly', 'face');
     await fake.createInvite();
     await fake.markRead(thread, 1, null);
     expect(fake.broadcast.log).toEqual([]);
@@ -603,7 +880,7 @@ describe('live events', () => {
     await fake.post(thread, anaFace, 'three', null);
     await flush();
     expect(got).toEqual([]);
-    expect(fake.broadcast.flush({ reverse: true, twice: true })).toBe(2);
+    expect(fake.broadcast.flush({ reverse: true, twice: true })).toBe(6); // two Acts, each with its row and board entry
     await flush();
     expect(got).toEqual([3, 3, 2, 2]);
   });
@@ -955,12 +1232,12 @@ describe('the account', () => {
     expect(await fake.wallet()).toEqual({ balance: 300, cap: 600 });
   });
   test('seed.turn asks a Turn as its player, waiting for the settlement, and is refused in the server\'s words', async () => {
-    const { fake, bo, anaFace, boFace } = world();
+    const { fake, bo, anaFace, boFace, thread } = world();
     fake.seed.nextSettlementAt(fake.clock.now() + 8 * 3_600_000);
-    fake.seed.turn(anaFace, 'heel', { loudness: 'announced', showFrom: true, showTo: false });
+    fake.seed.turn(anaFace, 'heel', { loudness: 'announced', showFrom: true, showTo: false, thread });
     const waiting = (await fake.myCharacters()).find((c) => c.id === anaFace)!;
     expect(waiting.class).toBe('face');
-    expect(waiting.pendingTurn).toEqual({ class: 'heel', loudness: 'announced', showFrom: true, showTo: false, takesEffectAt: new Date(fake.clock.now() + 8 * 3_600_000).toISOString() });
+    expect(waiting.pendingTurn).toMatchObject({ class: 'heel', loudness: 'announced', showFrom: true, showTo: false, takesEffectAt: new Date(fake.clock.now() + 8 * 3_600_000).toISOString(), announced: { thread } });
     expect(() => fake.seed.turn(anaFace, 'face')).toThrow(/the seed was refused/);
     /* A character of another account is asked as its own player, whoever is signed in. */
     fake.seed.turn(boFace, 'lurker');
@@ -1039,40 +1316,57 @@ describe('what a list row shows', () => {
 
   test('a spun thread names its origin in the row: the thread, and the place with its title and the Act\'s seq', async () => {
     const { fake, anaFace, thread } = world();
+    const board = await boardId(fake, 'general');
     const second = must(await fake.post(thread, anaFace, 'second', null));
     const spun = must(await fake.spin(second.id, anaFace, 'Spun out', 'body'));
     const row = await fake.thread(spun.thread.id);
-    expect([row?.originThread, row?.origin]).toEqual([thread, { kind: 'post', thread, title: 'Hello', seq: 2 }]);
-    expect((await fake.spunFrom(second.id)).map((t) => [t.originThread, t.origin])).toEqual([[thread, { kind: 'post', thread, title: 'Hello', seq: 2 }]]);
+    expect([row?.originThread, row?.origin]).toEqual([thread, { kind: 'post', thread, title: 'Hello', seq: 2, board }]);
+    expect((await fake.spunFrom(second.id)).map((t) => [t.originThread, t.origin])).toEqual([[thread, { kind: 'post', thread, title: 'Hello', seq: 2, board }]]);
     const plain = await fake.thread(thread);
     expect([plain?.originThread, plain?.origin]).toEqual([null, null]);
+  });
+
+  test('seed.card with an id makes a play of that id, and a second play of an id in use throws', () => {
+    const { fake, anaFace, opener } = world();
+    expect(fake.seed.card(anaFace, opener, 'whoops', { id: 'abc' })).toBe('abc');
+    expect(() => fake.seed.card(anaFace, opener, 'whoops', { id: 'abc' })).toThrow('an Act abc already exists');
   });
 
   test('a thread spun from a play has the place the SQL gives it: a play, with its card and where it landed (0079)', async () => {
     const { fake, anaFace, boFace, opener, thread } = world();
     const place = async (origin: string) => (await fake.thread(must(await fake.spin(origin, anaFace, 'Spun', 'b')).thread.id))?.origin;
     const post = { kind: 'post', thread, title: 'Hello', seq: 1 };
+    const board = await boardId(fake, 'general');
     // A face-up card on a post.
-    expect(await place(fake.seed.card(anaFace, opener, 'whoops'))).toEqual({ kind: 'play', card: 'whoops', on: post, from: null, at: null });
+    expect(await place(fake.seed.card(anaFace, opener, 'whoops'))).toEqual({ kind: 'play', card: 'whoops', on: post, from: null, at: null, board });
     // A face-down set names no card; its spring, its own Act, names it.
     const set = fake.seed.set(boFace, fake.seed.post(thread, boFace, 'Bo here.'), 'snare');
-    expect(await place(set)).toEqual({ kind: 'play', card: null, on: { kind: 'post', thread, title: 'Hello', seq: 2 }, from: null, at: null });
+    expect(await place(set)).toEqual({ kind: 'play', card: null, on: { kind: 'post', thread, title: 'Hello', seq: 2 }, from: null, at: null, board });
     expect(JSON.stringify(await place(set))).not.toContain('snare');
-    expect(await place(fake.seed.spring(set))).toEqual({ kind: 'play', card: 'snare', on: { kind: 'post', thread, title: 'Hello', seq: 2 }, from: null, at: null });
+    expect(await place(fake.seed.spring(set))).toEqual({ kind: 'play', card: 'snare', on: { kind: 'post', thread, title: 'Hello', seq: 2 }, from: null, at: null, board });
     // Beyond a post: a character (its name, null before its debut), a thread and a board.
     const mine = fake.seed.post(thread, anaFace, 'Mine.');
-    expect(await place(fake.seed.reach(boFace, 'character', anaFace, 'glint', { post: mine }))).toEqual({ kind: 'play', card: 'glint', on: { kind: 'character', id: anaFace, name: 'Ana Face' }, from: { kind: 'post', thread, title: 'Hello', seq: 3 }, at: null });
+    expect(await place(fake.seed.reach(boFace, 'character', anaFace, 'glint', { post: mine }))).toEqual({ kind: 'play', card: 'glint', on: { kind: 'character', id: anaFace, name: 'Ana Face' }, from: { kind: 'post', thread, title: 'Hello', seq: 3 }, at: null, board });
     const unborn = fake.seed.staff('ghost', 'Not Yet', 'mod', { debuted: false });
     const sys = fake.seed.thread('announcements', null, 'Notice').thread;
     const theirs = fake.seed.staffPost(unborn, sys, 'Hidden.');
-    expect(await place(fake.seed.reach(boFace, 'character', unborn, 'glint', { post: theirs }))).toEqual({ kind: 'play', card: 'glint', on: { kind: 'character', id: unborn, name: null }, from: { kind: 'post', thread: sys, title: 'Notice', seq: 2 }, at: null });
-    expect(await place(fake.seed.reach(boFace, 'thread', thread, 'glint'))).toEqual({ kind: 'play', card: 'glint', on: { kind: 'thread', id: thread, title: 'Hello' }, from: null, at: null });
+    expect(await place(fake.seed.reach(boFace, 'character', unborn, 'glint', { post: theirs }))).toEqual({ kind: 'play', card: 'glint', on: { kind: 'character', id: unborn, name: null }, from: { kind: 'post', thread: sys, title: 'Notice', seq: 2 }, at: null, board: await boardId(fake, 'announcements') });
+    expect(await place(fake.seed.reach(boFace, 'thread', thread, 'glint'))).toEqual({ kind: 'play', card: 'glint', on: { kind: 'thread', id: thread, title: 'Hello' }, from: null, at: null, board });
     const general = (await fake.boards()).find((b) => b.slug === 'general')!;
-    expect(await place(fake.seed.reach(boFace, 'board', general.id, 'glint'))).toEqual({ kind: 'play', card: 'glint', on: { kind: 'board', slug: 'general', name: 'General' }, from: null, at: null });
+    expect(await place(fake.seed.reach(boFace, 'board', general.id, 'glint'))).toEqual({ kind: 'play', card: 'glint', on: { kind: 'board', slug: 'general', name: 'General' }, from: null, at: null, board: general.id });
     // A card that kept an old place number (staged last, since it takes one): still a play, never a post.
     const old = fake.seed.card(anaFace, opener, 'whoops');
     fake.seed.legacyNumber(old);
-    expect(await place(old)).toEqual({ kind: 'play', card: 'whoops', on: post, from: null, at: null });
+    expect(await place(old)).toEqual({ kind: 'play', card: 'whoops', on: post, from: null, at: null, board });
+  });
+
+  test('a play that kept a legacy place number counts in its thread summary: it is the last Act and moves lastAt', async () => {
+    const { fake, anaFace, opener, thread } = world();
+    const at = Date.now() + 5 * DAY;
+    const old = fake.seed.card(anaFace, opener, 'whoops', { at });
+    fake.seed.legacyNumber(old);
+    const row = await fake.thread(thread);
+    expect([row?.lastAct, row?.lastAt]).toEqual([old, new Date(at).toISOString()]);
   });
 
   test('a play on a board names the board as it is called now: a rename in force shows, and its end gives the old name back (0152)', async () => {
@@ -1086,7 +1380,8 @@ describe('what a list row shows', () => {
       expect(row).toEqual(one);
       return [one, (await fake.boards()).find((b) => b.id === general.id)?.name];
     };
-    const on = (name: string) => [{ kind: 'play', card: 'glint', on: { kind: 'board', slug: 'general', name }, from: null, at: null }, name];
+    // The play's Act is in a thread on the board it reaches (0438), so the place's board is that board.
+    const on = (name: string) => [{ kind: 'play', card: 'glint', on: { kind: 'board', slug: 'general', name }, from: null, at: null, board: general.id }, name];
     expect(await names()).toEqual(on('General'));
     fake.seed.staff('boss', 'The Boss', 'boss');
     const first = fake.seed.move('boss', { board: 'general', name: 'Toast Palace' });
@@ -1105,7 +1400,7 @@ describe('what a list row shows', () => {
     expect(spun.thread.origin).toEqual({ kind: 'update', act: update, title: 'Traps bite' });
     const played = fake.seed.card(anaFace, update, 'whoops');
     const fromPlay = must(await fake.spin(played, anaFace, 'About the play', 'b'));
-    expect(fromPlay.thread.origin).toEqual({ kind: 'play', card: 'whoops', on: { kind: 'update', act: update, title: 'Traps bite' }, from: null, at: null });
+    expect(fromPlay.thread.origin).toEqual({ kind: 'play', card: 'whoops', on: { kind: 'update', act: update, title: 'Traps bite' }, from: null, at: null, board: await boardId(fake, 'announcements') });
   });
 
   test('spunFromMany reads the threads spun from any of several Acts at once, and postPlays the card plays on one', async () => {
@@ -1379,8 +1674,8 @@ describe('what a list row shows', () => {
       const at = { kind: 'post', thread, title: 'Hello', seq: 3 };
       const place = async (args: Parameters<typeof fake.spin>) => (await fake.thread(must(await fake.spin(...args)).thread.id))?.origin;
       // The spin may name any post of the character the play is on, not only the one it was cast from.
-      expect(await place([play, anaFace, 'At', 'b', undefined, pressedAt])).toEqual({ kind: 'play', card: 'glint', on: { kind: 'character', id: anaFace, name: 'Ana Face' }, from, at });
-      expect(await place([play, anaFace, 'None', 'b'])).toEqual({ kind: 'play', card: 'glint', on: { kind: 'character', id: anaFace, name: 'Ana Face' }, from, at: null });
+      expect(await place([play, anaFace, 'At', 'b', undefined, pressedAt])).toEqual({ kind: 'play', card: 'glint', on: { kind: 'character', id: anaFace, name: 'Ana Face' }, from, at, board: await boardId(fake, 'general') });
+      expect(await place([play, anaFace, 'None', 'b'])).toEqual({ kind: 'play', card: 'glint', on: { kind: 'character', id: anaFace, name: 'Ana Face' }, from, at: null, board: await boardId(fake, 'general') });
     });
   });
 
@@ -1607,6 +1902,21 @@ describe('the Vending Machine and a card play, refused as the server refuses the
     return { fake, ana, anaFace, boFace, thread, opener };
   }
 
+  test('a purchase (a wallet move and a card ledger row) pokes its player alone with onSelf, and a settlement\'s wallet line does not', async () => {
+    const { fake, ana } = shopWorld(562, 1);
+    const mine = vi.fn();
+    const theirs = vi.fn();
+    fake.subscribeAccount({ onSelf: mine });
+    fake.signInAs(fake.seed.account('cy'));
+    fake.subscribeAccount({ onSelf: theirs });
+    fake.signInAs(ana);
+    must(await fake.buyCard(await slotOf(fake, 'splat')));
+    await flush();
+    expect(mine).toHaveBeenCalled();
+    expect(theirs).not.toHaveBeenCalled();
+    expect(fake.broadcast.log.filter((e) => e.event === 'self').map((e) => e.topic)).toEqual(expect.arrayContaining([`account:${ana}`]));
+  });
+
   test('buying takes the card\'s price from the settled wallet, and the count rises by one', async () => {
     const { fake } = shopWorld(562, 1);
     expect(must(await fake.buyCard(await slotOf(fake, 'splat')))).toEqual({ card: 'splat', balance: 462, held: 2 });
@@ -1811,7 +2121,7 @@ describe('a place and a standing, read for one character or a page of them', () 
   test('standingAmounts is each asked character\'s standing: 0 for one with nothing settled, and for one that is not a character', async () => {
     const { fake, ana, anaFace, anaHeel, boFace } = world();
     const waiting = fake.seed.character(ana, 'Not Yet', 'face', { debuted: false });
-    fake.seed.settle({ standings: { [anaFace]: 300, [boFace]: -40 }, debut: false });
+    fake.seed.settle({ standings: { [anaFace]: 300, [boFace]: -40 } });
     expect(await fake.standingAmounts([anaFace, boFace, anaHeel, waiting, 'nobody'])).toEqual({ [anaFace]: 300, [boFace]: -40, [anaHeel]: 0, [waiting]: 0, nobody: 0 });
     expect(await fake.standingAmounts([])).toEqual({});
   });
@@ -1819,7 +2129,7 @@ describe('a place and a standing, read for one character or a page of them', () 
   test('standingPlace is the standing, the place and the number of debuted characters, as the ranking says them, and null for one that has not debuted', async () => {
     const { fake, ana, anaFace, anaHeel, boFace } = world();
     const waiting = fake.seed.character(ana, 'Not Yet', 'face', { debuted: false });
-    fake.seed.settle({ standings: { [anaFace]: 300, [anaHeel]: 300, [boFace]: -40 }, debut: false });
+    fake.seed.settle({ standings: { [anaFace]: 300, [anaHeel]: 300, [boFace]: -40 } });
     const all = await fake.standingsPage(0, 1000);
     for (const s of all) expect(await fake.standingPlace(s.character)).toEqual({ standing: s.standing, place: s.place, of: all.length });
     /* A debt holds no place (#492): only a standing above zero is placed. The tie at 300 shares place 1. */
@@ -1941,26 +2251,25 @@ describe('a finished season\'s results and its announcements', () => {
     expect((await w.fake.profilePage(w.anaHeel))?.seasons).toEqual([{ season: 1, place: null, standing: -30, at: new Date(at(28, 12)).toISOString() }]);
   });
 
-  test('seed.announce writes the character\'s own announce Act in the season\'s Promos thread, which a board lists', async () => {
+  test('seed.announce and seed.debutHistory write the character\'s own announce Act in the season\'s Roster Report thread, which a board lists', async () => {
     const { fake, anaFace, boFace } = world();
-    const first = fake.seed.announce(anaFace, 'debut', { class: 'face', at: at(5, 8) });
+    const first = fake.seed.debutHistory(anaFace, { class: 'face', at: at(5, 8) });
     const second = fake.seed.announce(boFace, 'turn', { was: 'heel', class: 'face', at: at(5, 8) });
     const a = (await fake.act(first))!;
     expect(a).toMatchObject({ kind: 'announce', character: anaFace, payload: { what: 'debut', class: 'face' } });
     expect((await fake.act(second))!.thread).toBe(a.thread);
     expect((await fake.act(second))!.payload).toEqual({ what: 'turn', was: 'heel', class: 'face' });
-    expect((await fake.thread(a.thread))?.title).toBe('Promos 1');
+    expect((await fake.thread(a.thread))?.title).toBe('Season 1: Roster Report');
     expect((await fake.season())?.turnsThread).toBe(a.thread);
     const board = (await fake.boards()).find((b) => b.slug === 'announcements')!;
     expect((await fake.threads(board.id, { offset: 0, limit: 20 })).threads.map((t) => t.id)).toContain(a.thread);
-    expect(() => fake.seed.announce(anaFace, 'debut', { was: 'face' })).toThrow('a debut has no class it was');
   });
 
   test('an announcements item is one landing: the announce Acts of a thread at one instant, debuts then Turns, at most 20 names, count of them all', async () => {
     const { fake, anaFace, anaHeel, boFace } = world();
     fake.seed.announce(boFace, 'turn', { was: 'heel', class: 'face', at: at(5, 8) });
-    fake.seed.announce(anaFace, 'debut', { class: 'face', at: at(5, 8) });
-    fake.seed.announce(anaHeel, 'debut', { at: at(5, 8) });
+    fake.seed.debutHistory(anaFace, { class: 'face', at: at(5, 8) });
+    fake.seed.debutHistory(anaHeel, { at: at(5, 8) });
     fake.seed.announce(anaHeel, 'turn', { at: at(6, 8) });
     const items = (await fake.seasonNews()).filter((n) => n.kind === 'tally');
     expect(items).toHaveLength(2);
@@ -1971,7 +2280,7 @@ describe('a finished season\'s results and its announcements', () => {
     expect(landing!.turns).toEqual([{ character: boFace, name: 'Bo Face', class: 'face', was: 'heel' }]);
     const crowd = world();
     const who = crowd.fake.seed.account('crowd');
-    for (let i = 0; i < 25; i++) crowd.fake.seed.announce(crowd.fake.seed.character(who, `D${String(i).padStart(2, '0')}`, 'face'), 'debut', { at: at(7, 8) });
+    for (let i = 0; i < 25; i++) crowd.fake.seed.debutHistory(crowd.fake.seed.character(who, `D${String(i).padStart(2, '0')}`, 'face'), { at: at(7, 8) });
     const [big] = (await crowd.fake.seasonNews()).filter((n) => n.kind === 'tally');
     expect(big).toMatchObject({ count: 25 });
     expect(big!.debuts).toHaveLength(20);
@@ -1979,8 +2288,8 @@ describe('a finished season\'s results and its announcements', () => {
 
   test('classReveals and turnsAnnounced read announce Acts beside the old: a class named is a reveal, a Turn is announced, with its old class where it said it', async () => {
     const { fake, anaFace, anaHeel, boFace } = world();
-    const debut = fake.seed.announce(anaFace, 'debut', { class: 'face', at: at(5, 8) });
-    const bare = fake.seed.announce(anaHeel, 'debut', { at: at(5, 8) });
+    const debut = fake.seed.debutHistory(anaFace, { class: 'face', at: at(5, 8) });
+    const bare = fake.seed.debutHistory(anaHeel, { at: at(5, 8) });
     const turn = fake.seed.announce(boFace, 'turn', { was: 'heel', class: 'face', at: at(6, 8) });
     const quiet = fake.seed.announceTurn(boFace, (await fake.act(debut))!.thread, { at: at(7, 8) });
     const thread = (await fake.act(debut))!.thread;
@@ -2009,7 +2318,7 @@ describe('a page of the standings', () => {
     const { fake, bo, anaFace, anaHeel, boFace } = world();
     const boHeel = fake.seed.character(bo, 'Bo Heel', 'heel');
     const boLurk = fake.seed.character(bo, 'Bo Lurk', 'lurker');
-    fake.seed.settle({ standings: { [anaFace]: 300, [anaHeel]: 300, [boFace]: 500, [boHeel]: -40 }, debut: false });
+    fake.seed.settle({ standings: { [anaFace]: 300, [anaHeel]: 300, [boFace]: 500, [boHeel]: -40 } });
     const row = (s: { name: string; standing: number; place: number | null }) => [s.name, s.standing, s.place];
     expect((await fake.standingsPage(0, 2)).map(row)).toEqual([['Bo Face', 500, 1], ['Ana Face', 300, 2]]);
     /* Places are dense (#453): the tie at 300 is place 2. A standing of 0 or below holds no place (#492): the masks below are listed by standing, unplaced. */
@@ -2268,7 +2577,6 @@ describe('the player\'s own log: the ledger with its shares, the wallet\'s event
     expect(anas.settlements.flatMap((s) => s.lines.map((l) => l.character))).toEqual([anaFace]);
     expect(anas.cards).toEqual([]);
     expect(anas.wallet.map((e) => e.kind)).toEqual(['settlement']);
-    void ana;
   });
 });
 
@@ -2335,6 +2643,19 @@ describe('moves, a staff member and the admin queue', () => {
     expect(await fake.reverseMove(move)).toMatchObject({ ok: true });
     expect(await fake.reverseMove(move)).toEqual({ ok: false, error: 'that move has already ended' });
     expect((await fake.board('general'))?.name).toBe('General');
+  });
+
+  test('a waiting request in a staff member\'s log lapses staffRequests.daysMost days after it was conferred, not a fixed three', async () => {
+    const at = Date.UTC(2026, 8, 1);
+    for (const daysMost of [3, 5]) {
+      const fake = createFake({ instance: { ...instance, settings: { ...instance.settings, staffRequests: { daysMost, meetingMost: 10 } } } });
+      const asker = fake.seed.character(fake.seed.account('asker'), 'Asker', 'face');
+      const { act: post } = fake.seed.thread('general', asker, 'Hello', 'Please');
+      fake.seed.staff('hall-monitor', 'Hall Monitor', 'mod');
+      fake.seed.staffRequest('hall-monitor', post, { ruling: 'confer', at });
+      const row = (await fake.movesLog('hall-monitor')).rows.find((r) => r.kind === 'request');
+      expect(row?.params['lapses_at']).toBe(new Date(at + daysMost * 86_400_000).toISOString());
+    }
   });
 
   test('a staff member\'s moves are paged newest first by the keyset of the last row', async () => {
@@ -2463,7 +2784,6 @@ describe('a card set face down, a ward and a trap, as the server holds them', ()
     expect(await fake.myFaceDown([set.id])).toEqual({ [set.id]: 'snare' });
     fake.signInAs(bo);
     expect(await fake.myFaceDown([set.id])).toEqual({});
-    void ana;
   });
 
   test('a Move is set face down like a set card, and a Use is refused, in the card\'s words', async () => {
@@ -2498,6 +2818,28 @@ describe('a card set face down, a ward and a trap, as the server holds them', ()
     expect(on.find((a) => a.kind === 'spring')?.payload).not.toHaveProperty('outcome');
     expect((await fake.myCards()).find((c) => c.card === 'blot')?.held).toBe(1);
     expect(must(await fake.playCard('blot', boFace, opener, {}, '')).payload.caught).toBeUndefined();
+  });
+
+  test('a trap\'s caught ledger row pokes the setter, and the one who was caught gets a poke of their own for the card they spent', async () => {
+    const { fake, ana, bo, anaFace, boFace, opener } = setup();
+    const set = must(await fake.setCard('snare', anaFace, opener, {}));
+    const setter = vi.fn();
+    fake.subscribeAccount({ onSelf: setter });
+    fake.signInAs(bo);
+    const other = vi.fn();
+    fake.subscribeAccount({ onSelf: other });
+    await flush();
+    expect(set.kind).toBe('set');
+    const [setterBefore, otherBefore] = [setter.mock.calls.length, other.mock.calls.length];
+    const logFrom = fake.broadcast.log.length;
+    must(await fake.playCard('blot', boFace, opener, {}, ''));
+    await flush();
+    /* Ana is poked for the caught ledger row (the spring Act names no character of hers), Bo for the card he played: one each. */
+    expect(setter.mock.calls.length - setterBefore).toBe(1);
+    expect(other.mock.calls.length - otherBefore).toBe(1);
+    const selfs = fake.broadcast.log.slice(logFrom).filter((e) => e.event === 'self').map((e) => e.topic);
+    expect(selfs.filter((t) => t === `account:${ana}`)).toHaveLength(1);
+    expect(selfs.filter((t) => t === `account:${bo}`)).toHaveLength(1);
   });
 
   test('a catching set card\'s catch is the setter\'s: a card in the hand, a ledger row and no payout', async () => {
@@ -2707,7 +3049,7 @@ describe('a card set face down, a ward and a trap, as the server holds them', ()
     if (reach === 'board') fake.seed.reach(boFace, 'board', general.id, key);
     else must(await fake.useCard(key, boFace, reach === 'character' ? boFace : bothread.thread, {}, '', reach, reach === 'character' ? bos : undefined));
     fake.signInAs(ana);
-    const cast = () => fake.playCard('spark', anaFace, target, {}, '', reach, reach === 'character' ? bos : undefined);
+    const cast = () => fake.playCard('spark', anaFace, target, {}, '', reach, reach === 'character' ? bos : undefined, undefined, undefined, reach === 'board' ? bothread.thread : undefined);
     const landed = must(await cast());
     expect(landed.payload.pierce).toEqual({ by: pierce.id, card: 'lift', ward: key });
     expect((await fake.effectsAbove([anaFace], null, null)).some((e) => e.play === pierce.id)).toBe(false);
@@ -3118,12 +3460,14 @@ describe('a card beyond a post, and the effects above a page', () => {
     expect(await fake.useCard('selfie', anaFace, boFace, {}, '', 'character', opener)).toEqual(refused('Selfie is used on your own character'));
     must(await fake.useCard('selfie', anaFace, anaFace, {}, '', 'character', mine));
     const board = (await fake.thread(thread))!.board;
-    const shook = must(await fake.playCard('quake', anaFace, board, {}, '', 'board'));
+    /* A board card is written in a thread on the board, named by the caster (0438): none named is asked for again. */
+    expect(await fake.playCard('quake', anaFace, board, {}, '', 'board')).toEqual(refused('pick a thread on General to play it in'));
+    const shook = must(await fake.playCard('quake', anaFace, board, {}, '', 'board', undefined, undefined, undefined, thread));
     expect(shook.targetActId).toBeNull();
-    expect((await fake.thread(shook.thread))!.board).not.toBe(board);
+    expect(shook.thread).toBe(thread);
     /* Three days, cut to the board's day. */
     expect(Date.parse(String(shook.payload.ends)) - Date.parse(shook.createdAt)).toBe(86_400_000);
-    expect((await fake.playCard('quake', anaFace, board, {}, '', 'board')).ok).toBe(false);
+    expect((await fake.playCard('quake', anaFace, board, {}, '', 'board', undefined, undefined, undefined, thread)).ok).toBe(false);
   });
 
   test('effectsAbove answers the live plays on the characters, the thread and the board asked, and nothing on another mask', async () => {
@@ -3222,12 +3566,36 @@ describe('an admin ends a card play (reverse_card)', () => {
     expect((await fake.alerts()).filter((a) => a.kind === 'cardEnded')).toMatchObject([{ act: ended.act, character: benMask, name: 'Ben Heel', thread }]);
     fake.signInAs(ana);
     expect((await fake.log()).ended).toMatchObject([{ ...row, side: 'onMine', character: anaFace }]);
-    expect((await fake.alerts()).filter((a) => a.kind === 'cardEnded')).toEqual([]);
+    /* The one it landed on is told as well (reverse_card's write_alert, sub onYours). */
+    expect((await fake.alerts()).filter((a) => a.kind === 'cardEnded')).toMatchObject([{ act: ended.act, sub: 'onYours', character: anaFace, name: 'Ana Face' }]);
     for (const other of [boss, cara]) {
       fake.signInAs(other);
       expect((await fake.log()).ended).toEqual([]);
       expect((await fake.alerts()).filter((a) => a.kind === 'cardEnded')).toEqual([]);
     }
+  });
+
+  test('an admin\'s end of a card on yours is heard live on account:<id> by the one it landed on (onYours) and by the caster, and no onYours for the caster\'s own other mask', async () => {
+    const { fake, boss, ana, anaFace, opener, thread } = setup();
+    const ben = fake.seed.account('ben');
+    const benMask = fake.seed.character(ben, 'Ben Heel', 'heel');
+    const benFace = fake.seed.character(ben, 'Ben Face', 'face');
+    const benPost = fake.seed.post(thread, benFace, 'a post of Ben\'s');
+    fake.seed.wallet(ben, 900);
+    fake.seed.cards(ben, { blot: 4 });
+    const heard = { ana: [] as { kind: string; sub: string | null; character: string | null }[], ben: [] as { kind: string; sub: string | null; character: string | null }[] };
+    fake.signInAs(ana);
+    fake.subscribeAccount({ onAlert: (a) => heard.ana.push(a) });
+    fake.signInAs(ben);
+    fake.subscribeAccount({ onAlert: (a) => heard.ben.push(a) });
+    const onAna = must(await fake.playCard('blot', benMask, opener, {}, ''));
+    const onOwn = must(await fake.playCard('blot', benMask, benPost, {}, ''));
+    fake.signInAs(boss);
+    must(await fake.reverseCard(onAna.id));
+    must(await fake.reverseCard(onOwn.id));
+    await flush();
+    expect(heard.ana.filter((a) => a.kind === 'cardEnded')).toEqual([expect.objectContaining({ kind: 'cardEnded', sub: 'onYours', character: anaFace })]);
+    expect(heard.ben).toEqual([expect.objectContaining({ kind: 'cardEnded', sub: null, character: benMask }), expect.objectContaining({ kind: 'cardEnded', sub: null, character: benMask })]);
   });
 
   test('my_cards_ended.character files a character and a thread play under the mask it landed on, and the caster\'s own row under the caster', async () => {
@@ -3814,12 +4182,14 @@ describe('Updates: the developer persona\'s posts (updates, post_update, 0062)',
     expect((await w.fake.threads(system.id, { offset: 0, limit: 50 })).threads.map((t) => t.id)).not.toContain(rows[0]!.thread);
     expect(await w.fake.thread(rows[0]!.thread)).toBeNull();
     expect(before).toBe(0);
-    // The announcements thread (a Boss's moves) is still the first thread of that board, however the updates came first.
+    // Each landed move opens its own staff thread on that board (0437), the move at seq 1: two moves are two threads, and the updates thread is still none of them.
     w.fake.seed.staff('boss', 'The Boss', 'boss');
-    w.fake.seed.move('boss', { board: 'general', name: 'Renamed' });
+    const first = w.fake.seed.move('boss', { board: 'general', name: 'Renamed' });
+    w.fake.seed.move('boss', { board: 'general', name: 'Renamed again' });
     const after = (await w.fake.boards()).find((b) => b.isSystem)!;
-    expect(after.threadCount).toBe(1);
-    expect((await w.fake.threads(system.id, { offset: 0, limit: 50 })).total).toBe(1);
+    expect(after.threadCount).toBe(2);
+    expect((await w.fake.threads(system.id, { offset: 0, limit: 50 })).total).toBe(2);
+    expect(await w.fake.act(first)).toMatchObject({ kind: 'move', seq: 1 });
   });
 
   test('only an admin posts one, as the developer; a refusal is in the server\'s words and leaves nothing', async () => {
@@ -4311,7 +4681,7 @@ describe('gear, trophies and Random Events', () => {
     events: { lines: [{ key: 'nothing', outcome: 'line', text: 'Nothing happens.' }, { key: 'found', outcome: 'gear', text: 'You find {item}.' }] },
     settings: { ...settings, cosmetics: { ...settings.cosmetics, gear: { wornMost: 2, reach: 0.4 }, trophies: { shownMost: 2 }, events: { ...settings.cosmetics.events, windowMinutes: 15, dayMost: 2 } } },
   };
-  const piece = (gear: string, layer: number) => ({ gear, x: 0.5, y: 0.5, w: 0.4, turn: 0, layer });
+  const piece = (gear: string, layer: number) => ({ gear, x: 0.5, y: 0.5, w: 0.4, turn: 0, layer, view: null as null });
   function dressing() {
     const fake = createFake({ instance: dressed });
     const ana = fake.seed.account('ana');
@@ -4335,6 +4705,14 @@ describe('gear, trophies and Random Events', () => {
     expect((await fake.setOutfit(a2, [piece('hat', 0)]))).toEqual(refused('"hat" is worn 1 time here, and 0 copies are free'));
     expect(must(await fake.setOutfit(a1, [piece('monocle', 0)]))).toEqual({ worn: 1 });
     expect(must(await fake.setOutfit(a2, [piece('hat', 0)]))).toEqual({ worn: 1 });
+    // A piece's view is kept, and one that is not among the five is refused in piece_problem's words.
+    expect(must(await fake.setOutfit(a1, [{ ...piece('monocle', 0), view: 'side-left' as const }]))).toEqual({ worn: 1 });
+    expect((await fake.characters([a1]))[0]!.outfit[0]!.view).toBe('side-left');
+    expect(await fake.setOutfit(a1, [{ ...piece('monocle', 0), view: 'back' as never }])).toEqual(refused('a piece\'s view is side-left, three-quarter-left, front, three-quarter-right or side-right'));
+    // A piece with no view key reads back as view null, as the server's missing key does.
+    const { view: _none, ...noView } = piece('monocle', 0);
+    expect(must(await fake.setOutfit(a1, [noView as never]))).toEqual({ worn: 1 });
+    expect((await fake.characters([a1]))[0]!.outfit[0]!.view).toBeNull();
   });
 
   test('a piece over the worn limit, a shared layer, a bad bound and an unknown gear are refused in the server\'s words', async () => {
@@ -4523,6 +4901,110 @@ describe('gear, trophies and Random Events', () => {
   });
 });
 
+describe('Random Events by their own rarity', () => {
+  const mk = (key: string, rarity: 'common' | 'uncommon' | 'rare' | 'legendary', extra: object = {}) => ({
+    key, name: key, alignment: 'sweet' as const, rarity, stack: 3, playPrice: () => 0,
+    validateConfig: (c: unknown) => ({ ok: true as const, value: c ?? {} }), canApply: () => ({ ok: true as const, value: undefined }), ...extra,
+  });
+  const gear = [
+    { key: 'hat', name: 'Hat', line: 'A hat.', rarity: 'common' as const }, { key: 'crown', name: 'Crown', line: 'A crown.', rarity: 'rare' as const },
+    { key: 'secret', name: 'Secret', line: 'Hush.', rarity: 'common' as const, eventOnly: true as const },
+  ];
+  /* A world whose odds the test sets: every roll is its own window, and the day holds them all. */
+  function rolling(over: { outcomes?: Record<string, number>; eventRarity?: Record<string, number>; gearRarity?: Record<string, number>; lines: Instance['events']['lines']; cards?: Instance['cards']; oldVoice?: boolean }) {
+    /* The settings' own eventRarity is dropped unless the test gives one: an absent one reads as common alone. */
+    const { eventRarity: _own, ...events } = settings.cosmetics.events;
+    const inst: Instance = {
+      ...instance, gear, cards: over.cards ?? [], events: { lines: over.lines },
+      settings: { ...settings, ...(over.oldVoice === undefined ? {} : { oldVoice: over.oldVoice }), cosmetics: { ...settings.cosmetics, events: { ...events, windowMinutes: 1, dayMost: 100000, outcomes: { line: 0, gear: 0, card: 0, ...over.outcomes } as never, gearRarity: (over.gearRarity ?? { common: 1 }) as never, cardRarity: { common: 1 }, ...(over.eventRarity ? { eventRarity: over.eventRarity as never } : {}) } as never } },
+    };
+    const fake = createFake({ instance: inst });
+    const ana = fake.seed.account('ana');
+    const a1 = fake.seed.character(ana, 'Ana One', 'face');
+    fake.signInAs(ana);
+    fake.seed.eventsOn();
+    const roll = async () => { fake.clock.advance(2 * MINUTE); return must(await fake.randomEvent(a1)); };
+    const rolls = async (n: number) => { const out = []; for (let i = 0; i < n; i++) out.push(await roll()); return out; };
+    return { fake, a1, roll, rolls };
+  }
+
+  test('the event\'s rarity is picked among the weighted rarities that hold an eligible line, and the answer says it', async () => {
+    const { rolls } = rolling({
+      outcomes: { line: 1 }, eventRarity: { common: 1, uncommon: 1, legendary: 0 },
+      lines: [{ key: 'c', outcome: 'line', text: 'C' }, { key: 'u', outcome: 'line', text: 'U', rarity: 'uncommon' }, { key: 'l', outcome: 'line', text: 'L', rarity: 'legendary' }],
+    });
+    const got = (await rolls(60)).map((e) => [e!.lineKey, e!.eventRarity]);
+    expect(new Set(got.map((g) => g[0]))).toEqual(new Set(['c', 'u']));
+    expect(got.every(([k, r]) => (k === 'c' ? r === 'common' : r === 'uncommon'))).toBe(true);
+  });
+
+  test('a weighted rarity with no eligible line is skipped, and an eventRarity absent from the settings is common alone', async () => {
+    const skipped = rolling({ outcomes: { line: 1 }, eventRarity: { common: 1, rare: 1000 }, lines: [{ key: 'c', outcome: 'line', text: 'C' }] });
+    expect((await skipped.rolls(20)).every((e) => e?.lineKey === 'c' && e.eventRarity === 'common')).toBe(true);
+    const absent = rolling({ outcomes: { line: 1 }, lines: [{ key: 'c', outcome: 'line', text: 'C' }, { key: 'r', outcome: 'line', text: 'R', rarity: 'rare' }] });
+    const answered = await absent.rolls(20);
+    expect(answered.every((e) => e?.lineKey === 'c' && e.eventRarity === 'common')).toBe(true);
+  });
+
+  test('an outcome with no eligible line at any weighted rarity answers null', async () => {
+    const { rolls } = rolling({ outcomes: { gear: 1 }, eventRarity: { rare: 1 }, lines: [{ key: 'g', outcome: 'gear', text: 'G' }] });
+    expect((await rolls(5)).every((e) => e === null)).toBe(true);
+  });
+
+  test('a line that names an item gives it with no draw, an eventOnly one included, and the answer keeps the item\'s rarity beside the event\'s', async () => {
+    const { rolls, fake } = rolling({ outcomes: { gear: 1 }, eventRarity: { rare: 1 }, lines: [{ key: 'g', outcome: 'gear', text: 'G {item}', rarity: 'rare', item: 'secret' }] });
+    const got = await rolls(10);
+    expect(got.every((e) => e?.item === 'secret' && e.rarity === 'common' && e.eventRarity === 'rare' && e.lineKey === 'g')).toBe(true);
+    expect(must(await fake.wardrobe()).find((w) => w.gear === 'secret')?.held).toBe(10);
+  });
+
+  test('an event naming no item never draws an eventOnly gear at random', async () => {
+    const { rolls } = rolling({ outcomes: { gear: 1 }, lines: [{ key: 'g', outcome: 'gear', text: 'G {item}' }] });
+    const items = new Set((await rolls(60)).map((e) => e!.item));
+    expect(items).toEqual(new Set(['hat']));
+  });
+
+  test('a gear event naming none is not eligible when no weighted gear rarity holds a drawable item', async () => {
+    /* gearRarity weighs legendary only, and no gear is legendary: the gear line is skipped, so the roll finds nothing. */
+    const { rolls } = rolling({ outcomes: { gear: 1 }, gearRarity: { legendary: 1 }, lines: [{ key: 'g', outcome: 'gear', text: 'G' }] });
+    expect((await rolls(10)).every((e) => e === null)).toBe(true);
+  });
+
+  test('an event naming a retired card is skipped, and a card event naming none draws only cards in print', async () => {
+    const cards = [mk('old', 'common', { retired: true }), mk('new', 'common')];
+    const named = rolling({ outcomes: { card: 1 }, eventRarity: { common: 1, rare: 1 }, cards, lines: [{ key: 'c', outcome: 'card', text: 'C' }, { key: 'r', outcome: 'card', text: 'R', rarity: 'rare', item: 'old' }] });
+    expect((await named.rolls(40)).every((e) => e?.lineKey === 'c' && e.eventRarity === 'common' && e.item === 'new')).toBe(true);
+    const only = rolling({ outcomes: { card: 1 }, cards: [mk('old', 'common', { retired: true })], lines: [{ key: 'c', outcome: 'card', text: 'C' }] });
+    expect((await only.rolls(5)).every((e) => e === null)).toBe(true);
+  });
+
+  /* No old voice runs, and this card writes: the instance withholds it, as the shop and `roll_pack` do. */
+  const typewriter = mk('typewriter', 'common', { writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 40, frame: () => ({ prompt: '', stop: [] as string[] }) } });
+
+  test('an event naming a card the instance withholds is not eligible, so it answers null', async () => {
+    const { rolls } = rolling({ outcomes: { card: 1 }, oldVoice: false, cards: [typewriter], lines: [{ key: 'c', outcome: 'card', text: 'C {item}', item: 'typewriter' }] });
+    expect((await rolls(10)).every((e) => e === null)).toBe(true);
+  });
+
+  test('an event naming no card never draws one the instance withholds, so it answers null', async () => {
+    const { rolls } = rolling({ outcomes: { card: 1 }, oldVoice: false, cards: [typewriter], lines: [{ key: 'c', outcome: 'card', text: 'C {item}' }] });
+    expect((await rolls(10)).every((e) => e === null)).toBe(true);
+  });
+
+  test('a scripted event may give its eventRarity, defaults to its line\'s own, and else common', async () => {
+    const { fake, a1 } = rolling({ lines: [{ key: 'r', outcome: 'line', text: 'R', rarity: 'rare' }, { key: 'c', outcome: 'line', text: 'C' }] });
+    const next = async () => { fake.clock.advance(2 * MINUTE); return must(await fake.randomEvent(a1)); };
+    fake.seed.nextEvent({ outcome: 'line', line: 'r', eventRarity: 'legendary' });
+    expect((await next())?.eventRarity).toBe('legendary');
+    fake.seed.nextEvent({ outcome: 'line', line: 'r' });
+    expect((await next())?.eventRarity).toBe('rare');
+    fake.seed.nextEvent({ outcome: 'line', line: 'c' });
+    expect((await next())?.eventRarity).toBe('common');
+    fake.seed.nextEvent({ outcome: 'line' });
+    expect((await next())?.eventRarity).toBe('common');
+  });
+});
+
 describe('a drive and its gifts, refused and split as the database does', () => {
   /* A drive card: gifts of 0.10 and 0.25, of which The System keeps 20 percent, rounded up; a drive lasts 7 days from its latest play. */
   const appeal = {
@@ -4547,6 +5029,22 @@ describe('a drive and its gifts, refused and split as the database does', () => 
   }
   const walletOf = async (fake: ReturnType<typeof driveWorld>['fake'], who: string) => { fake.signInAs(who); return (await fake.wallet()).balance; };
 
+  test('a gift pokes the post\'s author (a grant-like wallet move from another player) and the giver, a settlement on the same fake pokes no one', async () => {
+    const { fake, ana, bo, anaFace, boFace, drive } = driveWorld();
+    const theirs = vi.fn();
+    const mine = vi.fn();
+    fake.signInAs(bo);
+    fake.subscribeAccount({ onSelf: theirs });
+    fake.signInAs(ana);
+    fake.subscribeAccount({ onSelf: mine });
+    fake.seed.settle({ ledger: [{ character: anaFace, reason: 'face.cheered', amount: 30 }, { character: boFace, reason: 'face.cheered', amount: 30 }] });
+    await flush();
+    expect([mine.mock.calls.length, theirs.mock.calls.length]).toEqual([0, 0]);
+    must(await fake.donate(anaFace, drive, 25));
+    await flush();
+    expect([mine.mock.calls.length, theirs.mock.calls.length]).toEqual([1, 1]);
+  });
+
   test('a gift takes the amount from the giver, sends the rest to the post\'s author, and answers with the Act and the giver\'s balance', async () => {
     const { fake, ana, bo, anaFace, thread, drive } = driveWorld();
     const given = must(await fake.donate(anaFace, drive, 25));
@@ -4558,6 +5056,29 @@ describe('a drive and its gifts, refused and split as the database does', () => 
     fake.signInAs(ana);
     expect((await fake.log()).wallet[0]).toMatchObject({ kind: 'gift_out', change: -25, balanceAfter: 75, ref: given.act.id });
     expect(must(await fake.donate(anaFace, drive, 10)).act.payload).toMatchObject({ amount: 10, overhead: 2, arrives: 8 });
+  });
+
+  test('a gift is heard live as a gift by the drive post\'s author, and not by the giver, whose own other mask\'s drive tells no one', async () => {
+    const { fake, ana, bo, anaFace, boFace, thread, drive } = driveWorld();
+    const heard = { bo: [] as { kind: string; sub: string | null; character: string | null }[], ana: [] as { kind: string; sub: string | null; character: string | null }[] };
+    fake.signInAs(bo);
+    fake.subscribeAccount({ onAlert: (a) => heard.bo.push(a) });
+    fake.signInAs(ana);
+    fake.subscribeAccount({ onAlert: (a) => heard.ana.push(a) });
+    const given = must(await fake.donate(anaFace, drive, 10));
+    await flush();
+    expect(heard.bo).toEqual([expect.objectContaining({ kind: 'gift', sub: null, act: given.act.id, character: boFace })]);
+    expect(heard.ana).toEqual([]);
+    fake.signInAs(bo);
+    expect((await fake.alerts()).filter((a) => a.kind === 'gift')).toMatchObject([{ act: given.act.id, character: boFace }]);
+    const anaHeel = fake.seed.character(ana, 'Ana Heel', 'heel');
+    const own = fake.seed.post(thread, anaHeel, 'Ana\'s own post');
+    const ownDrive = fake.seed.card(anaHeel, own, 'appeal');
+    fake.signInAs(ana);
+    must(await fake.donate(anaFace, ownDrive, 10));
+    await flush();
+    expect(heard.ana).toEqual([]);
+    expect((await fake.alerts()).filter((a) => a.kind === 'gift')).toEqual([]);
   });
 
   test('a gift is refused in the database\'s words: a closed drive, an amount not offered, a short wallet, no drive, a ban', async () => {
@@ -4594,6 +5115,23 @@ describe('a drive and its gifts, refused and split as the database does', () => 
     expect(await walletOf(fake, ana)).toBe(75);
   });
 
+  test('a gift to a drive on a staff post tells nobody', async () => {
+    const { fake, ana, bo, anaFace, thread } = driveWorld();
+    const staff = fake.seed.staff('boss', 'The Boss', 'boss');
+    const drive = fake.seed.card(staff, fake.seed.staffPost(staff, thread, 'Hello from the glass.'), 'appeal');
+    const heard: { kind: string }[] = [];
+    fake.subscribeAccount({ onAlert: (a) => heard.push(a) });
+    fake.signInAs(bo);
+    fake.subscribeAccount({ onAlert: (a) => heard.push(a) });
+    fake.signInAs(ana);
+    must(await fake.donate(anaFace, drive, 10));
+    await flush();
+    expect(heard).toEqual([]);
+    expect((await fake.alerts()).filter((a) => a.kind === 'gift')).toEqual([]);
+    fake.signInAs(bo);
+    expect((await fake.alerts()).filter((a) => a.kind === 'gift')).toEqual([]);
+  });
+
   test('the answer is the same whether or not the author\'s wallet is full, and the overflow is lost without a word', async () => {
     const a = driveWorld();
     const b = driveWorld();
@@ -4610,7 +5148,6 @@ describe('a drive and its gifts, refused and split as the database does', () => 
     fake.seed.wallet(bo, 100);
     expect(must(await fake.donate(boFace, drive, 25)).balance).toBe(95);
     expect(await walletOf(fake, bo)).toBe(95);
-    void ana;
   });
 
   test('the wall holds the totals, the count and the latest gifts, newest first, and pages by a keyset cursor', async () => {
@@ -4843,8 +5380,7 @@ describe('a skim, a ride back and a scored-as play, as the server holds them', (
       expect((await returned(fake)).map((e) => e.act).sort()).toEqual(casts.slice(0, 3).map((c) => c.id).sort());
       expect((await returned(fake)).map((e) => e.price)).toEqual([0, 0, 0]);
       expect((await fake.postPlays([post])).plays.find((a) => a.id === (casts[0]!.id))?.payload).not.toHaveProperty('caught');
-      void ana;
-    });
+      });
 
     test('the own other mask of the sign\'s player is handed back exactly as a stranger is', async () => {
       const { fake, anaFace, anaHeel, posts } = rf();
@@ -4937,6 +5473,23 @@ describe('a skim, a ride back and a scored-as play, as the server holds them', (
       expect((await fake.log()).cards.filter((e) => e.kind === 'returned' || e.kind === 'caught')).toEqual([]);
     });
 
+    test('the spring that locks a character pokes that character\'s owner for the lock, beside the ledger row of the play', async () => {
+      const { fake, ana, bo, anaFace, boFace, post } = lk();
+      must(await fake.setCard('lkback', anaFace, post, {}));
+      fake.signInAs(bo);
+      const boPokes = vi.fn();
+      fake.subscribeAccount({ onSelf: boPokes });
+      fake.signInAs(ana);
+      const anaPokes = vi.fn();
+      fake.subscribeAccount({ onSelf: anaPokes });
+      await flush();
+      fake.signInAs(bo);
+      must(await fake.playCard('lksalty', boFace, post, {}, ''));
+      await flush();
+      /* Bo: the spring that names him in \`locks\` and the ledger row of the card he played. Ana: the caught-style ledger row is not written for a lockout, so none. */
+      expect([boPokes.mock.calls.length, anaPokes.mock.calls.length]).toEqual([2, 0]);
+    });
+
     test('the locked character is refused a post, a Move and a back in that thread in the SQL\'s words, until an admin ends it; its other mask and other threads are not held', async () => {
       const { fake, bo, root, anaFace, boFace, boHeel, thread, post, otherPost, otherThread } = lk();
       must(await fake.setCard('lkback', anaFace, post, {}));
@@ -4956,6 +5509,16 @@ describe('a skim, a ride back and a scored-as play, as the server holds them', (
       must(await fake.post(thread, boFace, 'Hello again', null));
     });
 
+    test('an announced Turn in the locked thread is refused in the SQL\'s words (turn_thread_checks: not_locked_out); another thread is not', async () => {
+      const { fake, bo, anaFace, boFace, post, thread, otherThread } = lk();
+      must(await fake.setCard('lkback', anaFace, post, {}));
+      fake.signInAs(bo);
+      must(await fake.playCard('lksalty', boFace, post, {}, ''));
+      const until = String((await springOf(fake, post)).payload.until);
+      expect(await fake.turn(boFace, 'heel', 'announced', false, true, thread)).toEqual(refused(lockedWords(until)));
+      must(await fake.turn(boFace, 'heel', 'announced', false, true, otherThread));
+    });
+
     test('a back is not set by the locked character in that thread', async () => {
       const { fake, bo, anaFace, boFace, thread, post } = lk();
       const mine = fake.seed.post(thread, boFace, 'Mine');
@@ -4966,7 +5529,7 @@ describe('a skim, a ride back and a scored-as play, as the server holds them', (
       expect(await fake.setCard('lkback', boFace, mine, {})).toMatchObject({ ok: false, error: lockedWords(until) });
     });
 
-    test('a thread or character play in the locked thread is refused; a board play, an edit, a reaction and a quote from another thread are not', async () => {
+    test('a thread, character or board play in the locked thread is refused; a board play in another thread, an edit, a reaction and a quote from another thread are not', async () => {
       const { fake, bo, anaFace, boFace, thread, post, otherThread } = lk();
       const mine = fake.seed.post(thread, boFace, 'Mine');
       must(await fake.setCard('lkback', anaFace, post, {}));
@@ -4976,7 +5539,9 @@ describe('a skim, a ride back and a scored-as play, as the server holds them', (
       expect(await fake.playCard('lkwide', boFace, thread, {}, '', 'thread')).toMatchObject({ ok: false, error: lockedWords(until) });
       expect(await fake.playCard('lkwide', boFace, anaFace, {}, '', 'character', post)).toMatchObject({ ok: false, error: lockedWords(until) });
       const general = (await fake.boards()).find((b) => b.slug === 'general')!;
-      must(await fake.playCard('lkwide', boFace, general.id, {}, '', 'board'));
+      /* A board card is written in a thread, and the lockout holds in that thread: in the locked one it is refused, in another it is not. */
+      expect(await fake.playCard('lkwide', boFace, general.id, {}, '', 'board', undefined, undefined, undefined, thread)).toMatchObject({ ok: false, error: lockedWords(until) });
+      must(await fake.playCard('lkwide', boFace, general.id, {}, '', 'board', undefined, undefined, undefined, otherThread));
       must(await fake.edit(mine, boFace, 'Mine, edited'));
       must(await fake.react(post, boFace, 'fire'));
       must(await fake.post(otherThread, boFace, `[quote=${post}]Post 1[/quote]over here`, post));
@@ -5201,30 +5766,45 @@ describe('the log\'s scored-as rows (card notes, Part 6, Task 6)', () => {
 
 /* ---------------------------------------------------------------------------------- a surface ---- */
 describe('a surface, as the server keeps it', () => {
-  const sql = readFileSync(resolve(process.cwd(), 'supabase/migrations/0317_surfaces.sql'), 'utf8');
+  const sql = readFileSync(resolve(process.cwd(), 'supabase/migrations/0456_surface_coats.sql'), 'utf8');
   /** The sentence the SQL raises, found in its text: `format('...')` or the literal, with each `%` and `%s` in place. */
   const sayings = {
     limit: /format\('(this wall is [^']*)'/.exec(sql)![1]!,
-    live: /exception '(this wall holds [^']*)'/.exec(sql)![1]!,
+    live: /exception '(This wall is full[^']*)'/.exec(sql)![1]!,
     author: /exception '(only the post''s author washes what is on it)'/.exec(sql)![1]!.replace(/''/g, '\''),
   };
   const said = (template: string, ...values: (number | string)[]) => { const v = [...values]; return template.replace(/%%/g, '\u0000').replace(/%s?/g, () => String(v.shift())).replace(/\u0000/g, '%'); };
 
   const stroke = (y: number, width: number, aspect = 1) => ({ width, aspect, points: [[0, y], [1, y]] as [number, number][] });
   const dab = (x: number, y = 0.5, width = 0.04) => ({ width, aspect: 1, points: [[x, y]] as [number, number][] });
+  /** A card whose draws are a list of strokes (and groups, to be placed) and whose washes name the draws they cut, with the presses of each, as Graffiti's do. */
+  const isList = (v: unknown): v is unknown[] => Array.isArray(v);
   const slab: CardRules<unknown> = {
     key: 'slab', name: 'Slab', alignment: 'salty', rarity: 'common', stack: 1, reaches: ['post'], playPrice: () => 0,
     canApply: (target, effects, _config, now) => landsOn({ key: 'slab', reaches: ['post'] }, target, effects, now),
     validateConfig: (c) => ok(c),
     surface: {
-      limitKey: 'slab.limit', mostLive: 2,
-      validateDraw: (input) => (typeof input === 'object' && input !== null && Array.isArray((input as { strokes?: unknown }).strokes) ? ok({ strokes: (input as { strokes: never[] }).strokes, payload: { strokes: (input as { strokes: unknown[] }).strokes } }) : refuse('a drawing holds its strokes as a list')),
-      validateWash: (input) => (typeof input === 'object' && input !== null && Array.isArray((input as { strokes?: unknown }).strokes) ? ok({ strokes: (input as { strokes: never[] }).strokes, payload: { strokes: (input as { strokes: unknown[] }).strokes } }) : refuse('a drawing holds its strokes as a list')),
+      limitKey: 'slab.limit', mostLive: 2, coats: { line: 20, most: 40 },
+      validateDraw: (input) => {
+        const i = input as { strokes?: unknown; groups?: unknown; legacy?: unknown };
+        if (typeof input !== 'object' || input === null || !isList(i.strokes)) return refuse('a drawing holds its strokes as a list');
+        const strokes = i.strokes as never[];
+        return ok({ strokes, payload: i.legacy === true ? { strokes } : { box: { w: 60, h: 40 }, groups: isList(i.groups) ? i.groups : [], strokes } });
+      },
+      validateWash: (input, draws) => {
+        const cuts = typeof input === 'object' && input !== null ? (input as { cuts?: unknown }).cuts : undefined;
+        if (!isList(cuts)) return refuse('a wash holds its cuts as a list');
+        const named = cuts as { draw: string; presses: [number, number][]; radius: number }[];
+        for (const c of named) if (!draws.has(c.draw)) return refuse('that tag is not live');
+        return ok({ cuts: named.map((c) => ({ draw: c.draw, presses: c.presses, radius: c.radius, aspect: 1 })), payload: { cuts: named } });
+      },
     },
   };
+  /** One straight pass of the sponge along `y`: presses every third of its radius, which takes one coat (10 tenths) under their path, whatever lies within a hundredth of it. */
+  const pass = (draw: string, y = 0.5, radius = 0.5) => ({ cuts: [{ draw, presses: Array.from({ length: 13 }, (_, k): [number, number] => [-0.5 + (k * radius) / 3, y]), radius }] });
   const surfaced: Instance = { ...instance, cards: [slab as unknown as CardRules], settings: { ...settings, cardSettings: { 'slab.limit': 40 } } };
-  function wall() {
-    const fake = createFake({ instance: surfaced });
+  function wall(inst: Instance = surfaced, card = 'slab') {
+    const fake = createFake({ instance: inst });
     const ana = fake.seed.account('ana');
     const bo = fake.seed.account('bo');
     const anaFace = fake.seed.character(ana, 'Ana Face', 'face');
@@ -5232,7 +5812,7 @@ describe('a surface, as the server keeps it', () => {
     const boFace = fake.seed.character(bo, 'Bo Face', 'face');
     const { thread } = fake.seed.thread('general', boFace, 'Hello', 'First post');
     const post = fake.seed.post(thread, anaFace, 'a post of Ana\'s');
-    const play = fake.seed.card(boFace, post, 'slab');
+    const play = fake.seed.card(boFace, post, card);
     fake.signInAs(ana);
     return { fake, ana, bo, anaFace, anaHeel, boFace, thread, post, play };
   }
@@ -5269,17 +5849,61 @@ describe('a surface, as the server keeps it', () => {
     });
   });
 
-  test('the limit\'s refusal says what the database says, with the same numbers', async () => {
+  test('a draw on a wall is heard live as cardOnYours/drew by the wall post\'s author, and not by the drawer\'s own other mask', async () => {
+    const { fake, ana, bo, anaFace, anaHeel, boFace, play } = wall();
+    const heard = { ana: [] as { kind: string; sub: string | null; character: string | null }[], bo: [] as { kind: string; sub: string | null; character: string | null }[] };
+    fake.signInAs(ana);
+    fake.subscribeAccount({ onAlert: (a) => heard.ana.push(a) });
+    fake.signInAs(bo);
+    fake.subscribeAccount({ onAlert: (a) => heard.bo.push(a) });
+    const drawn = must(await fake.draw(play, boFace, { strokes: [stroke(0.5, 0.25)] }));
+    await flush();
+    expect(heard.ana).toEqual([expect.objectContaining({ kind: 'cardOnYours', sub: 'drew', act: drawn.id, character: anaFace })]);
+    expect(heard.bo).toEqual([]);
+    fake.signInAs(ana);
+    expect((await fake.alerts()).filter((a) => a.sub === 'drew')).toMatchObject([{ sub: 'drew', act: drawn.id, character: anaFace }]);
+    must(await fake.draw(play, anaHeel, { strokes: [stroke(0.1, 0.1)] }));
+    await flush();
+    expect(heard.ana).toHaveLength(1);
+  });
+
+  test('a staff draw on a wall tells the wall post\'s author cardOnYours/drew', async () => {
+    const { fake, ana, anaFace, play } = wall();
+    const drawn = fake.seed.draw(null as unknown as string, play);
+    fake.signInAs(ana);
+    expect((await fake.alerts()).filter((a) => a.sub === 'drew')).toMatchObject([{ kind: 'cardOnYours', sub: 'drew', act: drawn, character: anaFace }]);
+  });
+
+  test('a wash tells nobody, the author\'s own and the caster\'s alike', async () => {
+    const { fake, ana, bo, anaFace, boFace, play } = wall();
+    fake.signInAs(bo);
+    const tag = must(await fake.draw(play, boFace, { strokes: [dab(0.5)] }));
+    const heard: { kind: string; sub: string | null }[] = [];
+    fake.subscribeAccount({ onAlert: (a) => heard.push(a) });
+    fake.signInAs(ana);
+    fake.subscribeAccount({ onAlert: (a) => heard.push(a) });
+    const washed = must(await fake.wash(play, anaFace, pass(tag.id)));
+    await flush();
+    expect(heard).toEqual([]);
+    expect((await fake.alerts()).filter((a) => a.act === washed.id)).toEqual([]);
+    fake.signInAs(bo);
+    expect((await fake.alerts()).filter((a) => a.act === washed.id)).toEqual([]);
+  });
+
+  test('the limit\'s refusal says what the database says, with the same numbers (a draw over another\'s ink is paid for again)', async () => {
     const { fake, anaHeel, play } = wall();
     const first = [stroke(0.5, 0.25)];
     const before = count(cellsOf(first));
     expect(await fake.draw(play, anaHeel, { strokes: first })).toMatchObject({ ok: true });
     const second = [stroke(0.1, 0.25)];
-    const together = count(cellsOf([...first, ...second]));
+    const together = before + count(cellsOf(second));
     expect(together).toBeGreaterThan(4000);
     const refusal = await fake.draw(play, anaHeel, { strokes: second });
     expect(refusal).toEqual(refused(said(sayings.limit, Math.floor(before / 100), 40, Math.ceil(together / 100))));
     expect(sayings.limit).toBe('this wall is %s%% covered, and its limit is %s%%; this tag would take it to %s%%');
+    /* The same cells again cost the same again: the sum is over draws, not over cells. */
+    const again = await fake.draw(play, anaHeel, { strokes: [stroke(0.5, 0.25), stroke(0.5, 0.25)] });
+    expect(again).toEqual(refused(said(sayings.limit, Math.floor(before / 100), 40, Math.ceil(2 * before / 100))));
   });
 
   test('a limit that is not a whole percent is shown rounded down, as the database shows it (4060 cells say 40%), and the figure after the tag is rounded up', async () => {
@@ -5293,44 +5917,114 @@ describe('a surface, as the server keeps it', () => {
     const before = count(cellsOf(first));
     expect(await fake.draw(play, face, { strokes: first })).toMatchObject({ ok: true });
     const second = [stroke(0.1, 0.25)];
-    const together = count(cellsOf([...first, ...second]));
+    const together = before + count(cellsOf(second));
     expect(together).toBeGreaterThan(4060);
     expect(await fake.draw(play, face, { strokes: second })).toEqual(refused(said(sayings.limit, Math.floor(before / 100), Math.floor(4060 / 100.0), Math.ceil(together / 100))));
   });
 
-  test('the live count\'s refusal says what the database says, and painting over a tag is the way out', async () => {
-    const { fake, anaFace, anaHeel, play } = wall();
-    expect(await fake.draw(play, anaHeel, { strokes: [dab(0.1)] })).toMatchObject({ ok: true });
+  test('the live count\'s refusal says what the database says, and washing a tag off is the way out (painting over one is not)', async () => {
+    const { fake, ana, anaFace, anaHeel, play } = wall();
+    const first = must(await fake.draw(play, anaHeel, { strokes: [dab(0.1)] }));
     expect(await fake.draw(play, anaFace, { strokes: [dab(0.5)] })).toMatchObject({ ok: true });
     expect(await fake.draw(play, anaFace, { strokes: [dab(0.9)] })).toEqual(refused(said(sayings.live, 2)));
-    /* A draw over the first tag leaves two tags live. */
-    expect(await fake.draw(play, anaFace, { strokes: [dab(0.1, 0.5, 0.2)] })).toMatchObject({ ok: true });
+    /* A draw over the first tag leaves it live: ink over ink is another tag. */
+    expect(await fake.draw(play, anaFace, { strokes: [dab(0.1, 0.5, 0.2)] })).toEqual(refused(said(sayings.live, 2)));
+    fake.signInAs(ana);
+    must(await fake.wash(play, anaFace, pass(first.id)));
+    must(await fake.wash(play, anaFace, pass(first.id)));
+    expect(await fake.draw(play, anaHeel, { strokes: [dab(0.9)] })).toMatchObject({ ok: true });
     const held = (await fake.surfaceActs(play))!;
-    expect(held.acts).toHaveLength(2);
+    expect(held.acts.map((a) => a.kind)).toEqual(['draw', 'draw']);
     expect(held.older).toBe(1);
   });
 
-  test('a draw answers with the cells covered and the live list, and the surface reads them back, oldest first, with each draw\'s share', async () => {
+  test('a draw answers with the cells covered and the live list, and the surface reads them back, oldest first, with each draw\'s share and places', async () => {
     const { fake, anaHeel, play, thread } = wall();
     const written = must(await fake.draw(play, anaHeel, { strokes: [dab(0.5)] }));
     const cells = count(cellsOf([dab(0.5)]));
     expect(cells).toBeGreaterThan(0);
     expect(written).toMatchObject({ kind: 'draw', character: anaHeel, targetActId: play, covered: cells, live: [written.id] });
     expect(written.seq).toBeNull();
+    expect(JSON.stringify(written.payload)).not.toMatch(/"(coats|cells|takes)"/u);
     const held = (await fake.surfaceActs(play))!;
     expect(held.covered).toBe(cells);
-    expect(held.acts.map((a) => [a.id, a.kind, a.share])).toEqual([[written.id, 'draw', cells]]);
+    expect(held.acts.map((a) => [a.id, a.kind, a.share, a.places])).toEqual([[written.id, 'draw', cells, []]]);
     const page = (await fake.threadPage(thread, {}, null, []))!;
     expect(page.surfaces).toEqual({ [play]: { covered: cells, live: [written.id] } });
   });
 
-  test('a draw nobody draws over keeps its share, and one painted over wholly is no longer live', async () => {
+  test('a draw over another keeps its own share (overlap is paid), and the one beneath stays live until a wash clears it', async () => {
     const { fake, anaHeel, play } = wall();
     const a = must(await fake.draw(play, anaHeel, { strokes: [dab(0.5)] }));
     const b = must(await fake.draw(play, anaHeel, { strokes: [dab(0.5, 0.5, 0.1)] }));
-    expect(b.live).toEqual([b.id]);
-    expect((await fake.surfaceActs(play))!.older).toBe(1);
-    expect(a.id).not.toBe(b.id);
+    const [under, over] = [count(cellsOf([dab(0.5)])), count(cellsOf([dab(0.5, 0.5, 0.1)]))];
+    expect(b.live).toEqual([a.id, b.id]);
+    expect(b.covered).toBe(under + over);
+    const held = (await fake.surfaceActs(play))!;
+    expect(held.acts.map((x) => x.share)).toEqual([under, over]);
+    expect(held.older).toBe(0);
+  });
+
+  test('a draw then two one-pass washes: the first leaves it see-through and covering as before, the second clears it, and the draw leaves with its washes (supabase/tests/0456-surface-coats.sql, section 4)', async () => {
+    const { fake, ana, anaFace, boFace, play } = wall();
+    const bo = fake.seed.account('bo2');
+    fake.seed.character(bo, 'Bo Two', 'heel');
+    const d = must(await fake.draw(play, anaFace, { strokes: [stroke(0.5, 0.1)] }));
+    const keep = must(await fake.draw(play, anaFace, { strokes: [dab(0.5, 0.2)] }));
+    const [whole, small] = [count(cellsOf([stroke(0.5, 0.1)])), count(cellsOf([dab(0.5, 0.2)]))];
+    fake.signInAs(ana);
+    const one = must(await fake.wash(play, anaFace, pass(d.id)));
+    expect(one.covered).toBe(whole + small);
+    expect(one.live).toEqual([d.id, keep.id, one.id]);
+    expect(one.payload).toMatchObject({ uncovered: 0, cut: [] });
+    expect((await fake.surfaceActs(play))!.acts.find((a) => a.id === d.id)).toMatchObject({ share: whole });
+    const two = must(await fake.wash(play, anaFace, pass(d.id)));
+    expect(two.covered).toBe(small);
+    expect(two.live).toEqual([keep.id]);
+    expect(two.payload).toMatchObject({ uncovered: whole, cut: [{ draw: d.id, took: whole }] });
+    const held = (await fake.surfaceActs(play))!;
+    expect(held.acts.map((a) => a.id)).toEqual([keep.id]);
+    expect(held.covered).toBe(small);
+    expect(held.older).toBe(1);
+    expect(boFace).toBeTruthy();
+  });
+
+  test('a wash that changes nothing is written and never live, and one that names a draw not live is refused in the card\'s words', async () => {
+    const { fake, anaFace, play } = wall();
+    const tag = must(await fake.draw(play, anaFace, { strokes: [dab(0.5)] }));
+    const missed = must(await fake.wash(play, anaFace, { cuts: [{ draw: tag.id, presses: [[0.5, 0.95]], radius: 0.02 }] }));
+    expect(missed.live).toEqual([tag.id]);
+    expect(missed.covered).toBe(count(cellsOf([dab(0.5)])));
+    expect(missed.payload).toMatchObject({ uncovered: 0, cut: [] });
+    expect(await fake.wash(play, anaFace, pass('not-a-draw'))).toEqual(refused('that tag is not live'));
+  });
+
+  test('a draw\'s cells held at 1 tenth are stored as clean, so a wash that takes only them changes nothing and is never live (surface_lay, 0456)', async () => {
+    /* A card whose strokes each lay one tenth: where two cross the cell holds 2 and is painted, everywhere else it holds 1 and is clean. */
+    const thin = { ...slab, key: 'thin', surface: { ...slab.surface!, coats: { line: 1, most: 40 } } };
+    const { fake, anaFace, play } = wall({ ...surfaced, cards: [thin as unknown as CardRules] }, 'thin');
+    const tag = must(await fake.draw(play, anaFace, { strokes: [stroke(0.5, 0.1), dab(0.5, 0.5, 0.02)] }));
+    const painted = tag.covered;
+    expect(painted).toBeGreaterThan(0);
+    expect(painted).toBeLessThan(count(cellsOf([stroke(0.5, 0.1)])));
+    /* The sponge passes over the left of the stroke, where the cells hold 1 tenth. */
+    const rub = must(await fake.wash(play, anaFace, { cuts: [{ draw: tag.id, presses: Array.from({ length: 12 }, (_, k): [number, number] => [0.05 + k * 0.01, 0.5]), radius: 0.02 }] }));
+    expect(rub.payload).toMatchObject({ uncovered: 0, cut: [] });
+    expect(rub.live).toEqual([tag.id]);
+    expect(rub.covered).toBe(painted);
+    const held = (await fake.surfaceActs(play))!;
+    expect(held.acts.map((a) => a.id)).toEqual([tag.id]);
+    expect(held.older).toBe(0);
+  });
+
+  test('a draw of the old shape lays 20 tenths on each cell it set, so one pass thins it and a second clears it', async () => {
+    const { fake, ana, anaFace, play } = wall();
+    const old = must(await fake.draw(play, anaFace, { strokes: [dab(0.5)], legacy: true }));
+    const cells = count(cellsOf([dab(0.5)]));
+    expect(old.covered).toBe(cells);
+    fake.signInAs(ana);
+    expect(must(await fake.wash(play, anaFace, pass(old.id))).covered).toBe(cells);
+    expect(must(await fake.wash(play, anaFace, pass(old.id))).covered).toBe(0);
   });
 
   test('the log reads a surface as the views do: the drawer\'s draw and the wash that cut it, the author\'s walls and washes, and nothing for a third player', async () => {
@@ -5338,42 +6032,41 @@ describe('a surface, as the server keeps it', () => {
     const cy = fake.seed.account('cy');
     fake.seed.character(cy, 'Cy Face', 'face');
     fake.signInAs(bo);
-    must(await fake.draw(play, boFace, { strokes: [dab(0.5)] }));
+    const theirs = must(await fake.draw(play, boFace, { strokes: [dab(0.5)] }));
     fake.signInAs(ana);
     must(await fake.draw(play, anaHeel, { strokes: [dab(0.2)] }));
-    const washed = must(await fake.wash(play, anaFace, { strokes: [dab(0.5, 0.5, 0.02)] }));
-    must(await fake.wash(play, anaFace, { strokes: [dab(0.5, 0.5, 0.02)] }));
+    must(await fake.wash(play, anaFace, pass(theirs.id)));
+    const washed = must(await fake.wash(play, anaFace, pass(theirs.id)));
     const whole = count(cellsOf([dab(0.5)]));
-    const took = count(cellsOf([dab(0.5, 0.5, 0.02)]));
     const row = (act: string, kind: string, character: string, mine: string, cells: number) => expect.objectContaining({ act, kind, play, post, character, mine, cells });
-    /* The author: the other player's draw on their post, then their own two washes (the second over bare cells took none); their own other mask's draw is the drawer's line. */
+    /* The author: the other player's draw on their post, then their own two washes (the first took no cell clean); their own other mask's draw is the drawer's line. */
     const own = await fake.log();
-    expect(own.wallsDrawn!.map((r) => [r.kind, r.character, r.cells])).toEqual([['wash', anaFace, 0], ['wash', anaFace, took], ['draw', boFace, whole]]);
+    expect(own.wallsDrawn!.map((r) => [r.kind, r.character, r.cells])).toEqual([['wash', anaFace, whole], ['wash', anaFace, 0], ['draw', boFace, whole]]);
     expect(own.wallsDrawn!.every((r) => r.mine === anaFace && r.post === post && r.play === play)).toBe(true);
-    expect(own.wallsDrawn![1]).toEqual(row(washed.id, 'wash', anaFace, anaFace, took));
+    expect(own.wallsDrawn![0]).toEqual(row(washed.id, 'wash', anaFace, anaFace, whole));
     expect(own.draws!.map((r) => [r.kind, r.mine, r.cells])).toEqual([['draw', anaHeel, count(cellsOf([dab(0.2)]))]]);
-    /* The drawer: the draw, and the wash that cut it (the author's own cut nothing of the draw's twice: the second wash took none). */
+    /* The drawer: the draw, and the wash that cleared it (the first pass cleared nothing of it, so it has no line). */
     fake.signInAs(bo);
     const drawer = await fake.log();
-    expect(drawer.draws!.map((r) => [r.kind, r.character, r.mine, r.cells])).toEqual([['cut', anaFace, boFace, took], ['draw', boFace, boFace, whole]]);
+    expect(drawer.draws!.map((r) => [r.kind, r.character, r.mine, r.cells])).toEqual([['cut', anaFace, boFace, whole], ['draw', boFace, boFace, whole]]);
     expect(drawer.wallsDrawn).toEqual([]);
     fake.signInAs(cy);
     const third = await fake.log();
     expect([third.draws, third.wallsDrawn]).toEqual([[], []]);
   });
 
-  test('only the post\'s own character washes, in the database\'s words; a wash takes cells off, and a full wash leaves nothing live', async () => {
+  test('only the post\'s own character washes, in the database\'s words; a pass thins a tag, and the second clears it and leaves nothing live', async () => {
     const { fake, anaFace, anaHeel, boFace, play } = wall();
     const ink = { strokes: [dab(0.5)] };
-    must(await fake.draw(play, anaHeel, ink));
-    expect(await fake.wash(play, anaHeel, ink)).toEqual(refused(sayings.author));
-    expect(await fake.wash(play, boFace, ink)).toEqual(refused('you do not play that character'));
+    const tag = must(await fake.draw(play, anaHeel, ink));
+    expect(await fake.wash(play, anaHeel, pass(tag.id))).toEqual(refused(sayings.author));
+    expect(await fake.wash(play, boFace, pass(tag.id))).toEqual(refused('you do not play that character'));
     expect(sayings.author).toBe('only the post\'s author washes what is on it');
-    const half = must(await fake.wash(play, anaFace, { strokes: [dab(0.5, 0.5, 0.02)] }));
-    expect(half).toMatchObject({ kind: 'wash', character: anaFace });
-    expect(half.covered).toBe(count(cellsOf([dab(0.5)])) - count(cellsOf([dab(0.5, 0.5, 0.02)])));
-    expect(half.live).toHaveLength(2);
-    const all = must(await fake.wash(play, anaFace, { strokes: [dab(0.5, 0.5, 0.1)] }));
+    const thinned = must(await fake.wash(play, anaFace, pass(tag.id)));
+    expect(thinned).toMatchObject({ kind: 'wash', character: anaFace });
+    expect(thinned.covered).toBe(count(cellsOf([dab(0.5)])));
+    expect(thinned.live).toHaveLength(2);
+    const all = must(await fake.wash(play, anaFace, pass(tag.id)));
     expect(all.covered).toBe(0);
     expect(all.live).toEqual([]);
   });
@@ -5394,21 +6087,24 @@ describe('a surface, as the server keeps it', () => {
     const post = fake.seed.post(thread, anaFace, 'a post of Ana\'s');
     const play = fake.seed.card(boFace, post, 'slab');
     fake.signInAs(bo);
-    must(await fake.draw(play, boFace, { strokes: [dab(0.5)] }));
+    const gone = must(await fake.draw(play, boFace, { strokes: [dab(0.2)] }));
+    const kept = must(await fake.draw(play, boFace, { strokes: [dab(0.8)] }));
     fake.signInAs(ana);
-    const washed = must(await fake.wash(play, anaFace, { strokes: [dab(0.5, 0.5, 0.02)] }));
-    expect((await fake.surfaceActs(play))!.acts.find((a) => a.id === washed.id)).toMatchObject({ character: anaFace });
+    must(await fake.wash(play, anaFace, pass(gone.id)));
+    must(await fake.wash(play, anaFace, pass(gone.id)));
+    const thinned = must(await fake.wash(play, anaFace, pass(kept.id)));
+    expect((await fake.surfaceActs(play))!.acts.find((a) => a.id === thinned.id)).toMatchObject({ character: anaFace });
     fake.seed.cards(bo, { whodunnit: 1 });
     fake.signInAs(bo);
     must(await fake.playCard('whodunnit', boFace, post, {}, ''));
     const stand = (await fake.act(post))!.character!;
     expect(stand).not.toBe(anaFace);
     const held = (await fake.surfaceActs(play))!;
-    expect(held.acts.find((a) => a.id === washed.id)).toMatchObject({ kind: 'wash', character: stand });
-    expect(held.acts.find((a) => a.kind === 'draw')).toMatchObject({ character: boFace });
+    expect(held.acts.find((a) => a.id === thinned.id)).toMatchObject({ kind: 'wash', character: stand });
+    expect(held.acts.find((a) => a.id === kept.id)).toMatchObject({ kind: 'draw', character: boFace });
     expect((await fake.log()).draws!.filter((r) => r.kind === 'cut').map((r) => r.character)).toEqual([stand]);
     fake.signInAs(ana);
-    expect((await fake.log()).wallsDrawn!.filter((r) => r.kind === 'wash').map((r) => r.character)).toEqual([anaFace]);
+    expect((await fake.log()).wallsDrawn!.filter((r) => r.kind === 'wash').map((r) => r.character)).toEqual([anaFace, anaFace, anaFace]);
   });
 
   test('a draw or a wash on a play that is no surface, or that an admin ended, is refused', async () => {
@@ -5431,6 +6127,141 @@ describe('a surface, as the server keeps it', () => {
     const written = must(await fake.draw(play, anaHeel, { strokes: [dab(0.5)] }));
     await flush();
     expect(heard).toEqual([[play, written.covered]]);
+  });
+
+  /* Where a draw's groups are attached, and how an edit moves them (act/core.ts's placesOfDraw and placesOfEdit; 0456's surface_places). */
+  describe('places', () => {
+    const BODY = 'The quick brown fox jumps over the lazy dog';
+    const FOX = BODY.indexOf('fox');
+    const THE = BODY.indexOf('the');
+    const text = (version: string, at = FOX, len = 3) => ({ kind: 'text' as const, version, at, len, dx: 1, dy: 0.5 });
+    const placed = (inst: Instance = surfaced) => {
+      const w = wall(inst);
+      const post = w.fake.seed.post(w.thread, w.anaFace, BODY);
+      const play = w.fake.seed.card(w.boFace, post, 'slab');
+      return { ...w, post, play };
+    };
+    const group = (anchor: unknown) => ({ at: [0.5, 0.5], anchor, unit: 'em', strokes: [] });
+    const placesOf = async (fake: ReturnType<typeof createFake>, play: string) => (await fake.surfaceActs(play))!.acts.filter((a) => a.kind === 'draw').map((a) => a.places);
+
+    test('a draw on the current version has its own attachments as its places, and a box group has none', async () => {
+      const { fake, anaHeel, post, play } = placed();
+      must(await fake.draw(play, anaHeel, { strokes: [dab(0.5)], groups: [group(text(post)), group({ kind: 'box' }), group({ kind: 'text', version: post, at: 4, len: 5, dx: 0, dy: 0 })] }));
+      expect(await placesOf(fake, play)).toEqual([[{ grp: 0, place: text(post) }, { grp: 2, place: { kind: 'text', version: post, at: 4, len: 5, dx: 0, dy: 0 } }]]);
+    });
+
+    test('a draw on an older version has its places mapped to the current one, and null where its words were touched', async () => {
+      const { fake, post, play, anaFace, anaHeel } = placed();
+      const edit = fake.seed.edit(post, anaFace, `Oh. ${BODY.replace('fox', 'cat')}`);
+      const kept = { kind: 'text' as const, version: post, at: THE, len: 3, dx: 0, dy: 0 };
+      must(await fake.draw(play, anaHeel, { strokes: [dab(0.5)], groups: [group(text(post)), group(kept)] }));
+      const [places] = await placesOf(fake, play);
+      expect(places).toEqual([{ grp: 0, place: null }, { grp: 1, place: { ...kept, at: kept.at + 4 } }]);
+      expect(edit).toBeTruthy();
+    });
+
+    test('a draw naming a version the post never had is refused in the act function\'s words', async () => {
+      const { fake, anaHeel, play } = placed();
+      expect(await fake.draw(play, anaHeel, { strokes: [dab(0.5)], groups: [group(text('11111111-1111-4111-8111-111111111111'))] }))
+        .toEqual(refused('That post\'s words aren\'t the ones you drew on. Reload it and tag again.'));
+      expect((await fake.surfaceActs(play))!.acts).toHaveLength(0);
+    });
+
+    test('an edit moves each live group with its words, writes the places against the edit, and a group already fallen stays fallen', async () => {
+      const { fake, post, play, anaFace, anaHeel } = placed();
+      must(await fake.draw(play, anaHeel, { strokes: [dab(0.5)], groups: [group(text(post)), group(text(post, THE)), group({ kind: 'box' })] }));
+      fake.seed.edit(post, anaFace, `Oh. ${BODY}`);
+      let [places] = await placesOf(fake, play);
+      expect(places).toEqual([{ grp: 0, place: { ...text(post), at: FOX + 4 } }, { grp: 1, place: { ...text(post, THE), at: THE + 4 } }]);
+      /* A second edit touches the fox: that group falls to its box spot (null), and the other follows its words. */
+      fake.seed.edit(post, anaFace, `Oh. ${BODY.replace('fox', 'cat')}`);
+      [places] = await placesOf(fake, play);
+      expect(places).toEqual([{ grp: 0, place: null }, { grp: 1, place: { ...text(post, THE), at: THE + 4 } }]);
+      /* A third edit puts the fox back, and the fallen group does not come back with it. */
+      fake.seed.edit(post, anaFace, `Oh. ${BODY}`);
+      [places] = await placesOf(fake, play);
+      expect(places).toEqual([{ grp: 1, place: { ...text(post, THE), at: THE + 4 } }]);
+    });
+
+    test('an edit maps the groups against the new words under the verdict the new words hold, not the one the old version held', async () => {
+      const { fake, post, play, anaFace, anaHeel, thread, boFace } = placed({ ...surfaced, settings: { ...surfaced.settings, postMaxLength: 500 } });
+      const quoted = fake.seed.post(thread, boFace, 'Words that nobody here wrote down');
+      must(await fake.draw(play, anaHeel, { strokes: [dab(0.5)], groups: [group(text(post))] }));
+      /* The quote's words are in no version of the post it names, so the edit's own verdict forges it, and a forged quote's words count as the post's own. */
+      const body = `[quote=${quoted}]made up words[/quote] ${BODY}`;
+      fake.seed.edit(post, anaFace, body);
+      const real = contentOf(body, new Set([quoted])).text.indexOf('fox');
+      expect(real).not.toBe(contentOf(body).text.indexOf('fox'));
+      expect(await placesOf(fake, play)).toEqual([[{ grp: 0, place: { ...text(post), at: real } }]]);
+    });
+
+    test('an edit of a post whose current version an admin hid reads that version as the database does (no words), so every text group falls to its box spot, and the edit is not refused (surface_groups_on)', async () => {
+      const { fake, post, play, anaFace, anaHeel } = placed();
+      must(await fake.draw(play, anaHeel, { strokes: [dab(0.5)], groups: [group(text(post)), group(text(post, THE))] }));
+      fake.seed.hide(post, 'hide');
+      fake.seed.edit(post, anaFace, `Oh. ${BODY}`);
+      expect(await placesOf(fake, play)).toEqual([[{ grp: 0, place: null }, { grp: 1, place: null }]]);
+    });
+
+    test('a post on the page carries its current version: its own id, then its latest edit\'s, a hidden one included (thread_page, 0456)', async () => {
+      const { fake, post, thread, anaFace } = placed();
+      const versionOnPage = async () => (await fake.threadPage(thread, { page: 1 }, 20, []))!.acts.find((a) => a.id === post)!.version;
+      expect(await versionOnPage()).toBe(post);
+      const first = fake.seed.edit(post, anaFace, `Oh. ${BODY}`);
+      expect(await versionOnPage()).toBe(first);
+      const second = fake.seed.edit(post, anaFace, `Again. ${BODY}`);
+      expect(await versionOnPage()).toBe(second);
+      fake.seed.hide(second, 'hide');
+      expect(await versionOnPage()).toBe(second);
+    });
+
+    test('a draw whose current version an admin hid is mapped against no words, as surface_version_pair gives it, and is not refused: a group drawn on an older version has a null place', async () => {
+      const { fake, post, play, anaFace, anaHeel } = placed();
+      const edit = fake.seed.edit(post, anaFace, `Oh. ${BODY}`);
+      fake.seed.hide(edit, 'hide');
+      must(await fake.draw(play, anaHeel, { strokes: [dab(0.5)], groups: [group(text(post)), group({ kind: 'box' })] }));
+      expect(await placesOf(fake, play)).toEqual([[{ grp: 0, place: null }]]);
+    });
+
+    test('a wash and a later draw leave an earlier draw\'s places as they were', async () => {
+      const { fake, ana, post, play, anaFace, anaHeel } = placed();
+      const tag = must(await fake.draw(play, anaHeel, { strokes: [dab(0.5)], groups: [group(text(post))] }));
+      must(await fake.draw(play, anaHeel, { strokes: [dab(0.2)], groups: [group(text(post, THE))] }));
+      fake.signInAs(ana);
+      must(await fake.wash(play, anaFace, pass(tag.id)));
+      expect(await placesOf(fake, play)).toEqual([[{ grp: 0, place: text(post) }], [{ grp: 0, place: text(post, THE) }]]);
+    });
+  });
+
+  /* A draw's declared frame is held to its post, as the act function holds it (core.ts frameHeld, issue #1259): a card that names the frame its drawer declared (`frameOf`). */
+  describe('a declared frame, held to the post', () => {
+    const framed: CardRules<unknown> = {
+      ...slab, key: 'frame-slab',
+      surface: {
+        ...slab.surface!,
+        validateDraw: (input) => {
+          const i = input as { strokes?: unknown; box?: { w: number; h: number } };
+          if (typeof input !== 'object' || input === null || !isList(i.strokes) || i.box === undefined) return refuse('a drawing holds its strokes and its box');
+          return ok({ strokes: i.strokes as never[], payload: { box: i.box, groups: [], strokes: i.strokes } });
+        },
+        frameOf: (p) => ({ box: p.box as { w: number; h: number }, imageEms: [] }),
+      },
+    };
+    const on: Instance = { ...instance, cards: [framed as unknown as CardRules], settings: { ...settings, cardSettings: { 'slab.limit': 40 } } };
+    const WORDS = 'That tag is drawn bigger than this post. Reload it and tag again.';
+    test('a draw whose box is far taller than its post is refused in the words that say it is bigger than the post; an honest one lands', async () => {
+      const { fake, play, anaHeel } = wall(on, 'frame-slab');
+      expect(await fake.draw(play, anaHeel, { strokes: [dab(0.5)], box: { w: 200, h: 2000 } })).toEqual(refused(WORDS));
+      expect((await fake.surfaceActs(play))!.acts).toHaveLength(0);
+      must(await fake.draw(play, anaHeel, { strokes: [dab(0.5)], box: { w: 60, h: 23.5 } }));
+    });
+    test('a play\'s first draw is held too, and refused on `first`', async () => {
+      const { fake, ana, anaFace, thread } = wall(on, 'frame-slab');
+      const post = fake.seed.post(thread, anaFace, 'a clean post');
+      fake.seed.cards(ana, { 'frame-slab': 2 });
+      expect(await fake.playCard('frame-slab', anaFace, post, {}, '', undefined, undefined, { strokes: [dab(0.5)], box: { w: 200, h: 2000 } })).toEqual({ ok: false, error: WORDS, field: 'first' });
+      expect(await fake.playCard('frame-slab', anaFace, post, {}, '', undefined, undefined, { strokes: [dab(0.5)], box: { w: 60, h: 23.5 } })).toMatchObject({ ok: true });
+    });
   });
 });
 
@@ -5605,6 +6436,16 @@ describe('post veils, blind totals and a post-local reaction (card notes, Part 3
   /** Ana's Whodunnit? on the post; the stand-in's id, as every reader finds it: the veiled post's character. */
   const veil = async (w: VeilWorld) => { must(await w.fake.playCard('whodunnit', w.anaFace, w.post, {}, '')); return (await w.fake.act(w.post))!.character!; };
   const pageActs = async (w: VeilWorld, as: string) => { w.fake.signInAs(as); return (await w.fake.threadPage(w.thread, { page: 1 }, 5, []))!; };
+
+  test('a report under a veil names the stand-in as its asker, as acts_public shows it', async () => {
+    const w = veilWorld();
+    const stand = await veil(w);
+    const report = w.fake.seed.report(w.boFace, w.post, 'my own');
+    w.fake.signInAs(w.ana);
+    const place = must(await w.fake.spin(report, w.anaFace, 'About it', 'b')).thread.origin;
+    expect(place).toMatchObject({ kind: 'answer', spun: 'ask', asker: { id: stand } });
+    expect(JSON.stringify(place)).not.toContain(w.boFace);
+  });
 
   test('the stand-in is a character of its own, named by the instance (else the engine\'s plain one), holding the anonymous office, and no player\'s', async () => {
     const w = veilWorld();
@@ -6222,9 +7063,9 @@ describe('a card that replies, and a play that keeps (0348_post_under.sql and th
     /* A reply carried by a card that cannot write has no end of its own to fail: only an admin's end (above) or the play's reversal un-nests it, as an untaken play is a writing card's alone. */
   });
 
-  /** A post of The System's own board: the announcements thread's, where no card's reply may be written. */
+  /** A post of The System's own board, where no card's reply may be written. */
   function fake0System(w: ReturnType<typeof replyWorld>): Id {
-    const made = w.fake.seed.thread('announcements', null, 'Promos', 'The System speaks.', { kind: 'post' });
+    const made = w.fake.seed.thread('announcements', null, 'Roster Report', 'The System speaks.', { kind: 'post' });
     return made.act;
   }
 
@@ -6554,6 +7395,104 @@ describe('discipline cards: hearts, the Unban and Take the Fall', () => {
     expect(await warn(boFace)).toBe(9);
   });
 
+  test('what ends or rules on a ban pokes the banned character\'s owner: an unban play, an admin end of the play, and an appeal\'s ruling', async () => {
+    const { fake, ana, bo, anaFace, boFace, opener, file, now } = world();
+    const boPokes = vi.fn();
+    const anaPokes = vi.fn();
+    fake.signInAs(bo);
+    fake.subscribeAccount({ onSelf: boPokes });
+    fake.signInAs(ana);
+    fake.subscribeAccount({ onSelf: anaPokes });
+    const ban = fake.seed.ban(boFace, now + 3 * DAY, { infraction: file(7, DAY), days: 3 });
+    await flush();
+    /* The infraction and the ban each poke the banned owner (two Acts), Ana none. */
+    expect([boPokes.mock.calls.length, anaPokes.mock.calls.length]).toEqual([2, 0]);
+    /* An unban play: the Act is Ana's own card, and the lift row pokes the banned owner (and Ana's wallet and ledger move for the play). */
+    const played = must(await fake.playCard('t-ultra', anaFace, boFace, {}, '', 'character', opener));
+    await flush();
+    expect(boPokes.mock.calls.length).toBe(3);
+    /* The admin's end of that play: the card_end names the play, whose lift names the ban's character. */
+    const before = boPokes.mock.calls.length;
+    const boss = fake.seed.account('boss', { admin: true });
+    fake.signInAs(boss);
+    must(await fake.reverseCard(played.id));
+    await flush();
+    expect(boPokes.mock.calls.length).toBe(before + 1);
+    /* A ruling on the ban: ruling, appeal, ban, two hops. */
+    const appeal = fake.seed.appeal(boFace, ban, 'No.');
+    fake.seed.ruling(appeal, fake.seed.staff('mod2', 'Mod Two', 'mod'), 'overturned', { until: now });
+    await flush();
+    expect(boPokes.mock.calls.length).toBe(before + 2);
+  });
+
+  describe('the self poke of what changes a character, named directly', () => {
+    /* Each test settles what the seeding wrote, counts a poke only after, and asks who of Ana and Bo was poked by the one call under test. */
+    async function pokes(w: ReturnType<typeof world>) {
+      await flush();
+      const bo = vi.fn();
+      const ana = vi.fn();
+      w.fake.signInAs(w.bo);
+      w.fake.subscribeAccount({ onSelf: bo });
+      w.fake.signInAs(w.ana);
+      w.fake.subscribeAccount({ onSelf: ana });
+      await flush();
+      return { count: async () => { await flush(); return [bo.mock.calls.length, ana.mock.calls.length]; } };
+    }
+
+    test('a seeded warn relief pokes the owner of the filed character alone', async () => {
+      const w = world();
+      const inf = w.file(4, DAY);
+      const play = must(await w.fake.playCard('t-fall', w.anaFace, w.opener, {}, ''));
+      const seen = await pokes(w);
+      w.fake.seed.relief(play.id, inf, 1);
+      expect(await seen.count()).toEqual([1, 0]);
+    });
+
+    test('a seeded ban lift pokes the owner of the banned character alone', async () => {
+      const w = world();
+      const ban = w.fake.seed.ban(w.boFace, w.now + 3 * DAY, { infraction: w.file(7, DAY), days: 3 });
+      const play = must(await w.fake.playCard('t-fall', w.anaFace, w.opener, {}, ''));
+      const seen = await pokes(w);
+      w.fake.seed.lift(play.id, ban);
+      expect(await seen.count()).toEqual([1, 0]);
+    });
+
+    test('a seeded end of a card play pokes the owner of the character the play named', async () => {
+      const w = world();
+      w.file(4, DAY);
+      const played = must(await w.fake.playCard('t-heart', w.anaFace, w.boFace, {}, '', 'character', w.opener));
+      const seen = await pokes(w);
+      w.fake.seed.cardEnd(played.id);
+      expect(await seen.count()).toEqual([1, 0]);
+    });
+
+    test('a seeded end of a move pokes the owner of the character the move named', async () => {
+      const w = world();
+      const move = w.fake.seed.move('mod', { board: 'general', name: 'Confer', lasting: { kind: 'conferGroup', params: { character: w.boFace, group: 'regulars' } } });
+      const seen = await pokes(w);
+      w.fake.seed.endMove(move, { why: 'expired' });
+      expect(await seen.count()).toEqual([1, 0]);
+    });
+
+    test('an unmask pokes the owner of the character that dropped its mask, and no other', async () => {
+      const w = world();
+      const seen = await pokes(w);
+      must(await w.fake.unmask(w.anaFace, w.thread, 'It was me.'));
+      expect(await seen.count()).toEqual([0, 1]);
+    });
+
+    test('a ruling on a ban pokes the banned owner alone, not the owner of the infraction the ban rests on (the chain ends at the ban by kind)', async () => {
+      const w = world();
+      /* Bo's ban rests on an infraction filed on Ana's character, a hop past the ban, where the chain ends by kind. */
+      const ban = w.fake.seed.ban(w.boFace, w.now + 3 * DAY, { infraction: w.fake.seed.infraction(w.fake.seed.visit(w.mod, w.hers, { at: w.now - DAY }), { points: 7, at: w.now - DAY }), days: 3 });
+      const appeal = w.fake.seed.appeal(w.boFace, ban, 'No.');
+      const mod2 = w.fake.seed.staff('mod2', 'Mod Two', 'mod');
+      const seen = await pokes(w);
+      w.fake.seed.ruling(appeal, mod2, 'overturned', { until: w.now });
+      expect(await seen.count()).toEqual([1, 0]);
+    });
+  });
+
   test('an Ultra Happy Heart lifts every running ban at once; the log says when and by which card', async () => {
     const { fake, bo, anaFace, boFace, opener, file, bannedUntil, now } = world();
     const inf = file(7, DAY);
@@ -6827,7 +7766,7 @@ describe('the welcome pack: one sealed gift per account, opened by the player', 
     fake.signInAs(ana);
     return { fake, ana };
   };
-  const make = async (fake: ReturnType<typeof createFake>, name: string) => { const a = await fake.createCharacter(name, 'face', 'now', 'silent'); expect(a.ok).toBe(true); };
+  const make = async (fake: ReturnType<typeof createFake>, name: string) => { const a = await fake.createCharacter(name, 'face'); expect(a.ok).toBe(true); };
 
   test('a first character grants one sealed pack, whose cards reach no hand until it is opened', async () => {
     const { fake } = world();
@@ -6922,12 +7861,39 @@ describe('polls (0395, 0396)', () => {
     expect(await fake.startThread('general', anaFace, 'T', 'b', undefined, { ...draft, pick: 9 })).toEqual(refused('a poll lets 1 to 3 options be picked', 'poll'));
   });
 
+  test('an admin\'s close of a poll is a ruling/pollClosed alert, heard live and listed for the poll\'s account, about the close Act', async () => {
+    const { fake, ana, anaFace, id } = await poll();
+    const heard: { kind: string; sub: string | null; character: string | null; act: string | null }[] = [];
+    fake.subscribeAccount({ onAlert: (a) => heard.push(a) });
+    const boss = fake.seed.account('boss', { admin: true });
+    fake.signInAs(boss);
+    const close = must(await fake.closePollAsAdmin(id)).act;
+    await flush();
+    expect(heard).toEqual([expect.objectContaining({ kind: 'ruling', sub: 'pollClosed', act: close.id, character: anaFace })]);
+    fake.signInAs(ana);
+    expect((await fake.alerts()).filter((a) => a.kind === 'ruling')).toMatchObject([{ sub: 'pollClosed', act: close.id, character: anaFace }]);
+    fake.signInAs(boss);
+    expect((await fake.alerts()).filter((a) => a.kind === 'ruling')).toEqual([]);
+  });
+
+  test('an admin who closes a poll their own account owns is told too: close_poll_as_admin passes no acting account', async () => {
+    const { fake } = await poll();
+    const boss = fake.seed.account('boss', { admin: true });
+    const bossFace = fake.seed.character(boss, 'Boss Face', 'face');
+    fake.signInAs(boss);
+    const started = must(await fake.startThread('general', bossFace, 'Mine', 'Vote.', undefined, draft));
+    const mine = (await fake.threadPage(started.thread.id, { page: 1 }, null, []))!.polls[0]!.act.id;
+    const close = must(await fake.closePollAsAdmin(mine)).act;
+    expect((await fake.alerts()).filter((a) => a.kind === 'ruling')).toMatchObject([{ sub: 'pollClosed', act: close.id, character: bossFace }]);
+  });
+
   test('a poll and a public ballot can be spun: the place names them, the page\'s origin carries the poll, and the refusals are the server\'s', async () => {
     const { fake, id, anaFace, thread, post, ana } = await poll();
     const ballot = must(await fake.castBallot(id, anaFace, [1])).act;
     const on = { kind: 'post', thread, title: 'Hello', seq: post.seq };
+    const board = await boardId(fake, 'general');
     const polled = must(await fake.spin(id, anaFace, 'About the poll', 'b'));
-    expect(polled.thread.origin).toEqual({ kind: 'poll', question: 'Which?', on });
+    expect(polled.thread.origin).toEqual({ kind: 'poll', question: 'Which?', on, board });
     const origin = (await fake.threadPage(polled.thread.id, { page: 1 }, null, []))!.origin!;
     expect([origin.polls.map((x) => x.act.id), origin.at]).toEqual([[id], { thread, seq: post.seq }]);
     expect(origin.polls[0]!.counts).toEqual([0, 1, 0]);
@@ -7193,7 +8159,7 @@ describe('the card retirement seed', () => {
 
   test('opening a sealed pack refunds a withdrawn card with a withdrawn row and no copy, and pulls a renamed one under its new key', async () => {
     const { fake } = world();
-    expect((await fake.createCharacter('Ana Face', 'face', 'now', 'silent')).ok).toBe(true);
+    expect((await fake.createCharacter('Ana Face', 'face')).ok).toBe(true);
     const [sealedPack] = await fake.sealedPacks();
     const opened = must(await fake.openPack(sealedPack!.pack));
     expect(opened.contents).toEqual(['kept', 'bluff', 'collector']);
@@ -7648,3 +8614,529 @@ describe('a rewind: a card that shows a post as it was and freezes it (0413_rewi
   });
 });
 
+
+/* A report, its verdict, an appeal and its ruling are origins with a place, and an exchange reads them (spin-mod-answers plan, Tasks 1 and 2; 0422). */
+describe('an ask or an answer as an origin', () => {
+  async function desk() {
+    const w = world();
+    const board = await boardId(w.fake, 'general');
+    const mod = w.fake.seed.staff('s-mod', 'Mod Staff', 'mod');
+    const on = { kind: 'post' as const, thread: w.thread, title: 'Hello', seq: 1 };
+    const asker = { id: w.anaFace, name: 'Ana Face' };
+    const staff = { id: mod, name: 'Mod Staff' };
+    /** The place of a thread spun from `act`, by Ana's own mask. */
+    const placeOf = async (act: string) => must(await w.fake.spin(act, w.anaFace, 'About it', 'b')).thread.origin;
+    return { ...w, mod, on, asker, staff, placeOf, board };
+  }
+
+  test('a dismissed report: from its ask and from its answer, the asker, the staff and the reported post', async () => {
+    const d = await desk();
+    const report = d.fake.seed.report(d.anaFace, d.opener, 'rude');
+    const open = { kind: 'answer', spun: 'ask', ask: 'report', asker: d.asker, staff: null, punishment: null, group: null, on: d.on, board: d.board };
+    expect(await d.placeOf(report)).toEqual(open);
+    const verdict = d.fake.seed.verdict(report, d.mod, 'dismissed');
+    expect(await d.placeOf(report)).toEqual({ ...open, staff: d.staff });
+    expect(await d.placeOf(verdict)).toEqual({ ...open, spun: 'answer', staff: d.staff });
+  });
+
+  test('a report heard as a visit and one that backfired read the same as a dismissed one', async () => {
+    const d = await desk();
+    const report = d.fake.seed.report(d.anaFace, d.opener, 'rude');
+    const visit = d.fake.seed.visit(d.mod, d.opener, {});
+    const verdict = d.fake.seed.verdict(report, d.mod, 'visit', { visit });
+    expect(await d.placeOf(verdict)).toMatchObject({ kind: 'answer', spun: 'answer', ask: 'report', staff: d.staff, on: d.on });
+    const second = d.fake.seed.report(d.anaFace, d.opener, 'again');
+    const backfire = d.fake.seed.verdict(second, d.mod, 'backfire');
+    expect(await d.placeOf(backfire)).toMatchObject({ spun: 'answer', ask: 'report', asker: d.asker, punishment: null, group: null, on: d.on });
+  });
+
+  test('an appeal of an infraction names the infraction\'s post, from its ask and from its ruling', async () => {
+    const d = await desk();
+    const inf = d.fake.seed.infraction(d.fake.seed.visit(d.mod, d.opener, {}));
+    const appeal = d.fake.seed.appeal(d.boFace, inf, 'please');
+    const asker = { id: d.boFace, name: 'Bo Face' };
+    const want = { kind: 'answer', spun: 'ask', ask: 'appeal', asker, staff: null, punishment: 'infraction', group: null, on: d.on, board: d.board };
+    expect(await d.placeOf(appeal)).toEqual(want);
+    const ruling = d.fake.seed.ruling(appeal, d.mod, 'reduced');
+    expect(await d.placeOf(ruling)).toEqual({ ...want, spun: 'answer', staff: d.staff });
+    expect(await d.placeOf(appeal)).toEqual({ ...want, staff: d.staff });
+  });
+
+  test('an appeal of a ban names the post of the infraction the ban followed', async () => {
+    const d = await desk();
+    const inf = d.fake.seed.infraction(d.fake.seed.visit(d.mod, d.opener, {}));
+    const ban = d.fake.seed.ban(d.boFace, d.fake.clock.now() + DAY, { infraction: inf });
+    const appeal = d.fake.seed.appeal(d.boFace, ban, 'please');
+    expect(await d.placeOf(appeal)).toEqual({ kind: 'answer', spun: 'ask', ask: 'appeal', asker: { id: d.boFace, name: 'Bo Face' }, staff: null, punishment: 'ban', group: null, on: d.on, board: d.board });
+  });
+
+  test('an appeal of a move names its group and the move\'s own line, from its ask and from its ruling', async () => {
+    const d = await desk();
+    const move = d.fake.seed.groupMove('s-mod', { character: d.boFace, group: 'trialMembers' });
+    const appeal = d.fake.seed.appeal(d.boFace, move, 'please');
+    const line = (await d.fake.act(move))!;
+    expect(line.seq).not.toBeNull();
+    const on = { kind: 'post', thread: line.thread, title: (await d.fake.thread(line.thread))!.title, seq: line.seq };
+    const want = { kind: 'answer', spun: 'ask', ask: 'appeal', asker: { id: d.boFace, name: 'Bo Face' }, staff: null, punishment: 'move', group: 'trialMembers', on, board: await boardId(d.fake, 'announcements') };
+    expect(await d.placeOf(appeal)).toEqual(want);
+    const ruling = d.fake.seed.ruling(appeal, d.mod, 'upheld');
+    expect(await d.placeOf(ruling)).toEqual({ ...want, spun: 'answer', staff: d.staff });
+  });
+
+  test('a ruling on a ban names the ban\'s infraction post', async () => {
+    const d = await desk();
+    const inf = d.fake.seed.infraction(d.fake.seed.visit(d.mod, d.opener, {}));
+    const ban = d.fake.seed.ban(d.boFace, d.fake.clock.now() + DAY, { infraction: inf });
+    const ruling = d.fake.seed.ruling(d.fake.seed.appeal(d.boFace, ban, 'please'), d.mod, 'reduced');
+    expect(await d.placeOf(ruling)).toEqual({ kind: 'answer', spun: 'answer', ask: 'appeal', asker: { id: d.boFace, name: 'Bo Face' }, staff: d.staff, punishment: 'ban', group: null, on: d.on, board: d.board });
+  });
+
+  test('a report of an Act with no place number has no post in its place', async () => {
+    const d = await desk();
+    const inf = d.fake.seed.infraction(d.fake.seed.visit(d.mod, d.opener, {}));
+    expect((await d.fake.act(inf))!.seq).toBeNull();
+    const report = d.fake.seed.report(d.anaFace, inf, 'odd');
+    expect(await d.placeOf(report)).toMatchObject({ kind: 'answer', spun: 'ask', ask: 'report', on: null });
+  });
+
+  test('an asker that has not debuted has no answer place, and an answerer that has not debuted and is no staff is null', async () => {
+    const d = await desk();
+    const ghost = d.fake.seed.character(d.ana, 'Ghost', 'face', { debuted: false });
+    const report = d.fake.seed.report(ghost, d.opener, 'rude');
+    /* Spun by a character of the player's that may: the origin falls through to its own seq (none), as SQL does. */
+    expect(await d.placeOf(report)).toBeNull();
+    const heard = d.fake.seed.report(d.anaFace, d.opener, 'rude');
+    const lurker = d.fake.seed.character(d.bo, 'Lurker', 'face', { debuted: false });
+    const verdict = d.fake.seed.verdict(heard, lurker, 'dismissed');
+    expect(await d.placeOf(verdict)).toMatchObject({ kind: 'answer', spun: 'answer', asker: d.asker, staff: null });
+    expect(await d.placeOf(heard)).toMatchObject({ spun: 'ask', staff: null });
+  });
+
+  test('a post as an origin keeps its own place', async () => {
+    const d = await desk();
+    expect(await d.placeOf(d.opener)).toEqual({ kind: 'post', thread: d.thread, title: 'Hello', seq: 1, board: d.board });
+  });
+
+  test('filing a report or an appeal answers with the answer\'s Act, and the log rows carry it', async () => {
+    const d = await desk();
+    d.fake.seed.wallet(d.ana, 500);
+    const filed = must(await d.fake.fileReport(d.anaFace, d.opener, 'rude'));
+    expect(filed.answer).toEqual(expect.any(String));
+    const verdictAct = await d.fake.act(filed.answer!);
+    expect([verdictAct?.kind, verdictAct?.targetActId]).toEqual(['report_verdict', filed.report]);
+    expect((await d.fake.log()).reports[0]).toMatchObject({ report: filed.report, answer: filed.answer });
+    const inf = d.fake.seed.infraction(d.fake.seed.visit(d.mod, d.opener, {}));
+    d.fake.signInAs(d.bo);
+    d.fake.seed.wallet(d.bo, 500);
+    const appealed = must(await d.fake.fileAppeal(d.boFace, inf, 'please'));
+    expect(appealed.answer).toEqual(expect.any(String));
+    expect((await d.fake.act(appealed.answer!))?.kind).toBe('appeal_ruling');
+    expect((await d.fake.log()).appeals[0]).toMatchObject({ appeal: appealed.appeal, answer: appealed.answer });
+  });
+
+  test('an unanswered report\'s log row has no answer', async () => {
+    const d = await desk();
+    d.fake.seed.report(d.anaFace, d.opener, 'rude');
+    expect((await d.fake.log()).reports[0]?.answer).toBeNull();
+  });
+
+  test('an exchange reads from an ask, from an answer and from an unanswered ask, and refuses a post', async () => {
+    const d = await desk();
+    const report = d.fake.seed.report(d.anaFace, d.opener, 'rude');
+    const unanswered = d.fake.seed.report(d.anaFace, d.opener, 'again');
+    const verdict = d.fake.seed.verdict(report, d.mod, 'dismissed');
+    for (const origin of [report, verdict]) {
+      const x = await d.fake.exchange(origin);
+      expect([x.ask.id, x.answer?.id, x.punishment], origin).toEqual([report, verdict, null]);
+    }
+    expect(await d.fake.exchange(unanswered)).toMatchObject({ ask: { id: unanswered }, answer: null, punishment: null });
+    const inf = d.fake.seed.infraction(d.fake.seed.visit(d.mod, d.opener, {}));
+    const appeal = d.fake.seed.appeal(d.boFace, inf, 'please');
+    const ruling = d.fake.seed.ruling(appeal, d.mod, 'upheld');
+    for (const origin of [appeal, ruling]) {
+      const x = await d.fake.exchange(origin);
+      expect([x.ask.id, x.answer?.id, x.punishment?.id], origin).toEqual([appeal, ruling, inf]);
+    }
+    await expect(d.fake.exchange(d.opener)).rejects.toThrow();
+    await expect(d.fake.exchange('nothing')).rejects.toThrow();
+  });
+});
+
+describe('the staff board holds a thread for each decision and each handover (0437)', () => {
+  const titled = { ...instance, system: { ...testSystem, threadTitles: { renameBoard: '{board} is now {name}', conferGroup: 'Welcome to {groupName}' }, handoverThreadTitle: '{boss} takes the chair' } };
+  const staffThreads = async (fake: ReturnType<typeof createFake>) => {
+    const system = (await fake.boards()).find((b) => b.isSystem)!;
+    return (await fake.threads(system.id, { offset: 0, limit: 50 })).threads;
+  };
+
+  test('a landed move opens its own thread, titled by the instance\'s threadTitles, with the move at seq 1', async () => {
+    const fake = createFake({ instance: titled });
+    fake.seed.staff('boss', 'The Boss', 'boss');
+    const id = fake.seed.move('boss', { board: 'general', name: 'Toast Palace' });
+    const act = (await fake.act(id))!;
+    expect(act).toMatchObject({ kind: 'move', seq: 1 });
+    expect((await fake.thread(act.thread))!.title).toBe('General is now Toast Palace');
+    const other = fake.seed.move('boss', { board: 'general', name: 'Crumb Hall' });
+    expect((await fake.act(other))!.thread).not.toBe(act.thread);
+    expect((await staffThreads(fake)).map((t) => t.title).sort()).toEqual(['General is now Crumb Hall', 'General is now Toast Palace']);
+  });
+
+  test('a kind the instance gives no title is titled by its plain words, and a trophy and a group move open threads too', async () => {
+    const fake = createFake({ instance });
+    fake.seed.staff('boss', 'The Boss', 'boss');
+    const ana = fake.seed.character(fake.seed.account('ana'), 'Ana Face', 'face');
+    const move = (await fake.act(fake.seed.move('boss', { board: 'general', name: 'Toast Palace' })))!;
+    const group = (await fake.act(fake.seed.groupMove('boss', { character: ana, group: 'trialMembers' })))!;
+    expect(new Set([move.thread, group.thread]).size).toBe(2);
+    expect([move.seq, group.seq]).toEqual([1, 1]);
+    expect((await fake.thread(move.thread))!.title).toBe('Rename board');
+  });
+
+  test('a bundle\'s later parts land in the first part\'s thread', async () => {
+    const fake = createFake({ instance });
+    fake.seed.staff('boss', 'The Boss', 'boss');
+    const a = (await fake.act(fake.seed.move('boss', { board: 'general', name: 'One', bundle: { id: 'b1', name: 'Both' } })))!;
+    const b = (await fake.act(fake.seed.move('boss', { board: 'general', name: 'Two', bundle: { id: 'b1', name: 'Both' } })))!;
+    expect(b.thread).toBe(a.thread);
+    expect([a.seq, b.seq]).toEqual([1, 2]);
+    expect(await staffThreads(fake)).toHaveLength(1);
+  });
+
+  test('a handover opens its own thread, titled by the instance\'s handoverThreadTitle, holding the farewell and then the arrival', async () => {
+    const fake = createFake({ instance: titled });
+    fake.seed.staff('first', 'First Boss', 'boss');
+    fake.seed.staff('second', 'Second Boss', 'boss');
+    fake.signInAs(fake.seed.account('ana'));
+    const thread = fake.seed.handover({ outgoing: 'first', boss: 'second', at: Date.UTC(2026, 10, 2), farewell: 'So long.', arrival: 'Hello.' });
+    expect((await fake.thread(thread))!.title).toBe('Second Boss takes the chair');
+    const posts = (await fake.threadPage(thread, { page: 1 }, 20, []))!.acts;
+    expect(posts.map((a) => [a.seq, (a.payload as { body?: string }).body])).toEqual([[1, 'So long.'], [2, 'Hello.']]);
+    expect(await staffThreads(fake)).toHaveLength(1);
+  });
+});
+
+/* A Mod's outcome posts (the outcome-posts plan, Task 4): a filing, a talk-down and an infraction's ruling each write one post in the visit's thread, quoting the post they answer, and the visit is on the page that holds it. */
+describe('a Mod posts its visit\'s outcomes', () => {
+  const setup = (challenge: { kind: 'bribe'; price: number } | { kind: 'quiz'; question: string; choices: readonly string[]; answer: string } = { kind: 'bribe', price: 0 }) => {
+    const w = world();
+    const mod = w.fake.seed.staff('clerk', 'The Clerk', 'mod');
+    const visit = w.fake.seed.visit(mod, w.opener, { challenge });
+    const postsIn = async () => (await w.fake.acts(w.thread, 1, 50)).filter((a) => a.kind === 'post');
+    return { ...w, mod, visit, postsIn };
+  };
+
+  test('a written concession is posted quoting the visited post, with {who} filled once', async () => {
+    const w = setup();
+    w.fake.seed.concession(w.visit, 'Fine, {who}. You win. {who} stays unfilled the second time.');
+    const before = (await w.postsIn()).length;
+    expect((await w.fake.visitStory(w.thread, w.visit, w.opener)).outcomePosts).toEqual([]);
+    const r = await w.fake.intercept(w.anaFace, w.visit, null);
+    expect(r).toMatchObject({ ok: true, value: { succeeded: true } });
+    const after = await w.postsIn();
+    expect(after).toHaveLength(before + 1);
+    const post = after[after.length - 1]!;
+    expect(post).toMatchObject({ character: w.mod, targetActId: w.opener });
+    expect(post.payload['body']).toBe('Fine, Ana Face. You win. {who} stays unfilled the second time.');
+    const story = await w.fake.visitStory(w.thread, w.visit, w.opener);
+    expect(story.outcomePosts.map((o) => [o.kind, o.about, o.post.id])).toEqual([['intercepted', story.end!.act, post.id]]);
+  });
+
+  test('with none written it posts one of the stock lines of the Mod\'s staff key', async () => {
+    const w = setup();
+    w.fake.seed.stockConcessions('clerk', ['One, {who}.', 'Two, {who}.', 'Three, {who}.']);
+    const stock = ['One, Ana Face.', 'Two, Ana Face.', 'Three, Ana Face.'];
+    await w.fake.intercept(w.anaFace, w.visit, null);
+    const post = (await w.postsIn()).at(-1)!;
+    expect(stock).toContain(post.payload['body']);
+    expect(post).toMatchObject({ character: w.mod, targetActId: w.opener });
+  });
+
+  test('a failed try, or a Mod with no lines at all, posts nothing and the visit still ends', async () => {
+    const w = setup({ kind: 'quiz', question: 'Q?', choices: ['a', 'b'], answer: 'a' });
+    const before = (await w.postsIn()).length;
+    expect(await w.fake.intercept(w.anaFace, w.visit, 'b')).toMatchObject({ ok: true, value: { succeeded: false } });
+    expect(await w.postsIn()).toHaveLength(before);
+    expect(await w.fake.intercept(w.anaHeel, w.visit, 'a')).toMatchObject({ ok: true, value: { succeeded: true } });
+    expect(await w.postsIn()).toHaveLength(before);
+    const story = await w.fake.visitStory(w.thread, w.visit, w.opener);
+    expect(story.end?.outcome).toBe('intercepted');
+    expect(story.outcomePosts).toEqual([]);
+  });
+
+  test('a filing posts its line once, quoting the visited post, and the story and the page name it', async () => {
+    const w = setup();
+    const before = (await w.postsIn()).length;
+    const end = w.fake.seed.visitEnd(w.visit, { outcome: 'filed', line: 'Filed. Rule 2.' });
+    const after = await w.postsIn();
+    expect(after).toHaveLength(before + 1);
+    const post = after.at(-1)!;
+    expect(post).toMatchObject({ character: w.mod, targetActId: w.opener });
+    expect(post.payload['body']).toBe('Filed. Rule 2.');
+    const story = await w.fake.visitStory(w.thread, w.visit, w.opener);
+    expect(story.outcomePosts.map((o) => [o.kind, o.about, o.post.id])).toEqual([['filed', end, post.id]]);
+    const page = await w.fake.threadPage(w.thread, { page: 1 }, 20, []);
+    expect(page?.visits.find((v) => v.id === w.visit)?.answers).toEqual([post.id]);
+  });
+
+  test('a filing with no line posts nothing, and an open visit has no outcome post', async () => {
+    const w = setup();
+    const before = (await w.postsIn()).length;
+    expect((await w.fake.visitStory(w.thread, w.visit, w.opener)).outcomePosts).toEqual([]);
+    w.fake.seed.visitEnd(w.visit, { outcome: 'filed' });
+    expect(await w.postsIn()).toHaveLength(before);
+  });
+
+  test('an infraction\'s appeal ruling posts the hearer\'s line, quoting the punished post, and answers the visit that filed it', async () => {
+    const w = setup();
+    w.fake.seed.visitEnd(w.visit, { outcome: 'filed' });
+    const inf = w.fake.seed.infraction(w.visit);
+    w.fake.signInAs(w.bo);
+    w.fake.seed.wallet(w.bo, 500);
+    const appealed = await w.fake.fileAppeal(w.boFace, inf, 'please');
+    expect(appealed).toMatchObject({ ok: true });
+    const post = (await w.postsIn()).at(-1)!;
+    expect(post).toMatchObject({ character: w.mod, targetActId: w.opener });
+    const story = await w.fake.visitStory(w.thread, w.visit, w.opener);
+    const ruling = story.outcomePosts.find((o) => o.kind === 'ruling');
+    expect(ruling).toMatchObject({ about: story.ruling!.id, post: { id: post.id } });
+    expect(post.payload['body']).toBe(story.ruling!.payload['line']);
+  });
+
+  test('a visit is on the page that holds its outcome post when the visited post is on another page, with that post in its answers', async () => {
+    const w = setup();
+    for (let i = 0; i < 4; i++) w.fake.seed.post(w.thread, w.anaFace, `filler ${i}`);
+    w.fake.seed.visitEnd(w.visit, { outcome: 'filed', line: 'Filed.' });
+    const post = (await w.postsIn()).at(-1)!;
+    const first = await w.fake.threadPage(w.thread, { page: 1 }, 3, []);
+    const last = await w.fake.threadPage(w.thread, { page: 3 }, 3, []);
+    expect(first?.visits.map((v) => v.id)).toEqual([w.visit]);
+    expect(first?.visits[0]?.answers).toEqual([]);
+    expect(last?.acts.some((a) => a.id === post.id)).toBe(true);
+    expect(last?.visits.map((v) => [v.id, v.answers])).toEqual([[w.visit, [post.id]]]);
+  });
+});
+
+/* The outcome quotes plan, Task 2: each outcome post opens with a real quote of what it answers, as post_outcome writes it, and the Mod's words are never cut for it. */
+describe('a Mod\'s outcome post quotes what it answers', () => {
+  const setup = (postMaxLength = 2000) => {
+    const w = world({ postMaxLength });
+    const mod = w.fake.seed.staff('clerk', 'The Clerk', 'mod');
+    const visit = w.fake.seed.visit(mod, w.opener, { challenge: { kind: 'bribe', price: 0 } });
+    const last = async () => (await w.fake.acts(w.thread, 1, 50)).filter((a) => a.kind === 'post').at(-1)!;
+    return { ...w, mod, visit, last };
+  };
+
+  test('a filing opens with a quote of the visited post, the whole of a short one, then the Mod\'s words', async () => {
+    const w = setup();
+    w.fake.seed.visitEnd(w.visit, { outcome: 'filed', line: 'Filed. Rule 2.' });
+    expect((await w.last()).payload['body']).toBe(`${outcomeQuote(w.opener, 'First post')}Filed. Rule 2.`);
+    expect((await w.last()).payload['body']).toBe(`[quote=${w.opener}]First post[/quote]\nFiled. Rule 2.`);
+  });
+
+  test('a long post is cut at a word to 280 characters and an ellipsis; words holding a bracket are wrapped in noparse', async () => {
+    const w = setup();
+    const long = Array.from({ length: 80 }, (_, i) => `word${i}`).join(' ');
+    const post = w.fake.seed.post(w.thread, w.boFace, long);
+    const v = w.fake.seed.visit(w.mod, post, { challenge: { kind: 'bribe', price: 0 } });
+    w.fake.seed.visitEnd(v, { outcome: 'filed', line: 'Filed.' });
+    const body = (await w.last()).payload['body'] as string;
+    const words = body.slice(`[quote=${post}]`.length, body.indexOf('[/quote]'));
+    expect(words.endsWith('…') && words.length <= 281).toBe(true);
+    expect(long.startsWith(words.slice(0, -1))).toBe(true);
+    expect(long[words.length - 1]).toBe(' ');
+    expect(body.endsWith('[/quote]\nFiled.')).toBe(true);
+    const tagged = w.fake.seed.post(w.thread, w.boFace, 'use [b]bold[/b] here');
+    const v2 = w.fake.seed.visit(w.mod, tagged, { challenge: { kind: 'bribe', price: 0 } });
+    w.fake.seed.visitEnd(v2, { outcome: 'filed', line: 'Filed.' });
+    expect((await w.last()).payload['body']).toBe(`[quote=${tagged}]use bold here[/quote]\nFiled.`);
+    const bracket = w.fake.seed.post(w.thread, w.boFace, 'type [noparse][b][/noparse] for bold');
+    const v3 = w.fake.seed.visit(w.mod, bracket, { challenge: { kind: 'bribe', price: 0 } });
+    w.fake.seed.visitEnd(v3, { outcome: 'filed', line: 'Filed.' });
+    expect((await w.last()).payload['body']).toBe(`[quote=${bracket}][noparse]type [b] for bold[/noparse][/quote]\nFiled.`);
+  });
+
+  test('the body never exceeds the post length at the edge, whatever markup the quote needs', async () => {
+    const line = 'Filed.';
+    for (const text of ['plain words that go on and on and on', 'type [noparse][b][/noparse] words that go on and on', 'close [noparse][/noparse] the cover ] again and again']) {
+      let quoted = 0;
+      for (let max = text.length; max <= text.length + 90; max++) {
+        const w = setup(max);
+        const post = w.fake.seed.post(w.thread, w.boFace, text);
+        const v = w.fake.seed.visit(w.mod, post, { challenge: { kind: 'bribe', price: 0 } });
+        w.fake.seed.visitEnd(v, { outcome: 'filed', line });
+        const body = (await w.last()).payload['body'] as string;
+        expect(body.length, `${text} at ${max}`).toBeLessThanOrEqual(max);
+        expect(body.endsWith(line)).toBe(true);
+        if (body.startsWith('[quote=')) quoted++;
+      }
+      expect(quoted).toBeGreaterThan(0);
+    }
+  });
+
+  test('an edited post quotes its latest version', async () => {
+    const w = setup();
+    w.fake.seed.edit(w.opener, w.boFace, 'Second thoughts');
+    w.fake.seed.visitEnd(w.visit, { outcome: 'filed', line: 'Filed.' });
+    expect((await w.last()).payload['body']).toBe(`[quote=${w.opener}]Second thoughts[/quote]\nFiled.`);
+  });
+
+  test('a concession and an infraction\'s ruling quote the visited post too', async () => {
+    const w = setup();
+    w.fake.seed.concession(w.visit, 'Fine, {who}.');
+    await w.fake.intercept(w.anaFace, w.visit, null);
+    expect((await w.last()).payload['body']).toBe(`[quote=${w.opener}]First post[/quote]\nFine, Ana Face.`);
+    const r = setup();
+    r.fake.seed.visitEnd(r.visit, { outcome: 'filed' });
+    const inf = r.fake.seed.infraction(r.visit);
+    r.fake.signInAs(r.bo);
+    r.fake.seed.wallet(r.bo, 500);
+    await r.fake.fileAppeal(r.boFace, inf, 'please');
+    const ruling = (await r.last()).payload['body'] as string;
+    expect(ruling.startsWith(`[quote=${r.opener}]First post[/quote]\n`)).toBe(true);
+  });
+
+  test('with little room the quote shrinks, then goes, and the Mod\'s words are whole', async () => {
+    const w = setup(100);
+    const text = 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron';
+    const post = w.fake.seed.post(w.thread, w.boFace, text);
+    const v = w.fake.seed.visit(w.mod, post, { challenge: { kind: 'bribe', price: 0 } });
+    w.fake.seed.visitEnd(v, { outcome: 'filed', line: 'Filed.' });
+    const body = (await w.last()).payload['body'] as string;
+    const words = body.slice(`[quote=${post}]`.length, body.indexOf('[/quote]'));
+    expect(body.endsWith('[/quote]\nFiled.')).toBe(true);
+    expect(body.length).toBeLessThanOrEqual(100);
+    expect(words.endsWith('…') && words.length > 1 && words.length < text.length).toBe(true);
+    const tight = setup(15);
+    tight.fake.seed.visitEnd(tight.visit, { outcome: 'filed', line: 'Filed.' });
+    expect((await tight.last()).payload['body']).toBe('Filed.');
+  });
+});
+
+describe('the jobs', () => {
+  test('a new world has all ten jobs healthy, last good at their latest due time, and it follows the clock', async () => {
+    const fake = createFake({ instance });
+    fake.signInAs(fake.seed.account('jobs-admin', { admin: true }));
+    const rows = await fake.jobStatus();
+    expect(rows.map((r) => r.job)).toEqual(JOBS.map((j) => j.name));
+    expect(rows.every((r) => r.active && r.schedule !== null && r.lastOkAt !== null)).toBe(true);
+    expect(Object.fromEntries(rows.map((r) => [r.job, r.schedule]))).toMatchObject({ 'kayfabb-staff': '*/5 * * * *', 'kayfabb-view-counts': '41 * * * *', 'kayfabb-chatter': '*/15 * * * *', 'kayfabb-mail': '* * * * *' });
+    expect(jobHealth(rows, {}, new Date(fake.clock.now())).some((h) => h.stopped)).toBe(false);
+    fake.clock.advance(40 * 60_000);
+    expect(jobHealth(await fake.jobStatus(), {}, new Date(fake.clock.now())).some((h) => h.stopped)).toBe(false);
+    const page = await fake.adminJobs();
+    expect(page?.vault).toEqual({ functionsUrl: true, jobsKey: true });
+    expect(page?.jobs.every((j) => j.lastRun?.status === 'succeeded' && j.lastRun.message === '1 row')).toBe(true);
+  });
+
+  test('a page that reads its own clock (onPageClock replaces the api\'s now) still finds every job healthy', async () => {
+    const fake = createFake({ instance });
+    /* As web/src/data/fixtures/page-clock.ts does: the screens read the page's clock, a month past the fake's own. */
+    const page = fake.clock.now() + 30 * 24 * 60 * 60_000;
+    (fake as { now: () => number }).now = () => page;
+    expect(jobHealth(await fake.jobStatus(), {}, new Date(fake.now())).filter((h) => h.stopped).map((h) => h.job)).toEqual([]);
+  });
+
+  test('seed.job overrides a row, null and noJob remove it, adminJobs gives an admin each last run, and a player no page', async () => {
+    const fake = createFake({ instance });
+    const admin = fake.seed.account('jobs-admin', { admin: true });
+    const player = fake.seed.account('jobs-player');
+    fake.seed.job('kayfabb-mail', { schedule: '*/5 * * * *' });
+    fake.seed.job('kayfabb-meet', { active: false });
+    fake.seed.job('kayfabb-write', null);
+    fake.seed.noJob('kayfabb-conceal');
+    fake.seed.jobRun('kayfabb-mail', { status: 'failed', message: 'boom', at: 0 });
+    fake.seed.jobRun('kayfabb-meet', null);
+    fake.seed.jobVault({ jobsKey: false });
+    fake.signInAs(player);
+    const rows = await fake.jobStatus();
+    expect(rows.map((r) => r.job)).not.toContain('kayfabb-write');
+    expect(rows.map((r) => r.job)).not.toContain('kayfabb-conceal');
+    expect(rows.find((r) => r.job === 'kayfabb-mail')?.schedule).toBe('*/5 * * * *');
+    expect(rows.find((r) => r.job === 'kayfabb-meet')?.active).toBe(false);
+    expect(await fake.adminJobs()).toBeNull();
+    fake.signInAs(admin);
+    const page = await fake.adminJobs();
+    expect(page?.vault).toEqual({ functionsUrl: true, jobsKey: false });
+    expect(page?.jobs.find((j) => j.job === 'kayfabb-mail')?.lastRun).toEqual({ status: 'failed', message: 'boom', at: '1970-01-01T00:00:00.000Z' });
+    expect(page?.jobs.find((j) => j.job === 'kayfabb-meet')?.lastRun).toBeNull();
+  });
+});
+
+describe('a clear that is final (lasting gags, section 2.4)', () => {
+  const ok = <T,>(value: T) => ({ ok: true as const, value });
+  const base = { playPrice: () => 0, validateConfig: (c: unknown) => ok(c ?? {}), alignment: 'salty' as const, rarity: 'common' as const, reaches: ['post' as const], canApply: () => ok(undefined) };
+  const clean = (s: unknown) => (s as { clean?: boolean } | null)?.clean === true;
+  const forever: CardRules = { ...base, key: 'forever', name: 'Forever', drawsEffect: { cleared: clean, final: true }, canApply: (target, effects, _config, now) => landsOn(forever, target, effects, now) };
+  const passing: CardRules = { ...base, key: 'passing', name: 'Passing', drawsEffect: { cleared: clean }, canApply: (target, effects, _config, now) => landsOn(passing, target, effects, now) };
+  const cards = [forever, passing] as unknown as Instance['cards'];
+  function setup() {
+    const fake = createFake({ instance: { ...instance, cards, machine: [] } });
+    const ana = fake.seed.account('ana');
+    const bo = fake.seed.account('bo');
+    const anaFace = fake.seed.character(ana, 'Ana Face', 'face');
+    const boFace = fake.seed.character(bo, 'Bo Face', 'face');
+    const { thread, act: opener } = fake.seed.thread('general', anaFace, 'Hello', 'First post');
+    fake.signInAs(ana);
+    return { fake, anaFace, boFace, thread, opener };
+  }
+
+  test('a final card\'s cleared play refuses any later save; a card that is not final can still be saved', async () => {
+    const { fake, anaFace, boFace, opener } = setup();
+    const final = fake.seed.card(boFace, opener, 'forever');
+    const soft = fake.seed.card(boFace, opener, 'passing');
+    must(await fake.saveEffect(final, anaFace, { clean: false }));
+    const cleared = must(await fake.saveEffect(final, anaFace, { clean: true }));
+    expect(must(await fake.saveEffect(final, anaFace, { clean: true }))).toEqual(cleared);
+    expect(await fake.saveEffect(final, anaFace, { clean: false, aired: 0.5 })).toEqual(refused('that effect was cleared for good, and stays cleared'));
+    expect(await fake.saveEffect(final, anaFace, { clean: false })).toEqual(refused('that effect was cleared for good, and stays cleared'));
+    expect((await fake.effectStates([final]))[final]!.state).toEqual({ clean: true });
+    must(await fake.saveEffect(soft, anaFace, { clean: true }));
+    must(await fake.saveEffect(soft, anaFace, { clean: false }));
+  });
+
+  test('a cleared play of a final card takes no stack place on the post, and an uncleared or not-final one does', async () => {
+    const fake = createFake({ instance: { ...instance, cards, machine: [] } });
+    const ana = fake.seed.account('ana');
+    const bo = fake.seed.account('bo');
+    const anaFace = fake.seed.character(ana, 'Ana Face', 'face');
+    const boFace = fake.seed.character(bo, 'Bo Face', 'face');
+    const { act: opener } = fake.seed.thread('general', anaFace, 'Hello', 'First post');
+    fake.seed.cards(bo, { forever: 3, passing: 3 });
+    fake.signInAs(bo);
+    const first = must(await fake.playCard('forever', boFace, opener, {}, ''));
+    const keep = must(await fake.playCard('passing', boFace, opener, {}, ''));
+    expect((await fake.playCard('forever', boFace, opener, {}, '')).ok).toBe(false);
+    expect((await fake.playCard('passing', boFace, opener, {}, '')).ok).toBe(false);
+    fake.signInAs(ana);
+    must(await fake.saveEffect(first.id, anaFace, { clean: true }));
+    must(await fake.saveEffect(keep.id, anaFace, { clean: true }));
+    fake.signInAs(bo);
+    expect((await fake.playCard('passing', boFace, opener, {}, '')).ok).toBe(false);
+    expect((await fake.playCard('forever', boFace, opener, {}, '')).ok).toBe(true);
+  });
+
+  test('a clear for one version of the post only frees its slot on that version, and the slot is taken again once the post is edited', async () => {
+    const forVersion = (s: unknown) => { const v = (s as { version?: string } | null)?.version; return v === undefined ? false : { version: v }; };
+    const once: CardRules = { ...base, key: 'once', name: 'Once', drawsEffect: { cleared: forVersion }, canApply: (target, effects, _config, now) => landsOn(once, target, effects, now) };
+    const other: CardRules = { ...base, key: 'other', name: 'Other', drawsEffect: {} };
+    const afterClear = async (edited: boolean) => {
+      const fake = createFake({ instance: { ...instance, cards: [once, other] as unknown as Instance['cards'], machine: [], settings: { ...instance.settings, postEffects: 1 } } });
+      const ana = fake.seed.account('ana');
+      const bo = fake.seed.account('bo');
+      const anaFace = fake.seed.character(ana, 'Ana Face', 'face');
+      const boFace = fake.seed.character(bo, 'Bo Face', 'face');
+      const { act: opener } = fake.seed.thread('general', anaFace, 'Hello', 'First post');
+      fake.seed.cards(bo, { once: 1, other: 3 });
+      fake.signInAs(bo);
+      const play = must(await fake.playCard('once', boFace, opener, {}, ''));
+      expect((await fake.playCard('other', boFace, opener, {}, '')).ok).toBe(false);
+      fake.signInAs(ana);
+      must(await fake.saveEffect(play.id, anaFace, { version: opener }));
+      if (edited) must(await fake.edit(opener, anaFace, 'First post, edited'));
+      fake.signInAs(bo);
+      return (await fake.playCard('other', boFace, opener, {}, '')).ok;
+    };
+    expect(await afterClear(false)).toBe(true);
+    expect(await afterClear(true)).toBe(false);
+  });
+});

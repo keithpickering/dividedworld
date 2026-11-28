@@ -16,10 +16,11 @@ import { axeViolations, describeViolations } from '../a11y.ts';
 import { Frame } from './Frame.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
+import type { JobRow } from '../../rules/jobs.ts';
 
 const mine = (id: string, name: string, cls = 'heel'): MyCharacter => ({
   id, name, pronouns: ENGINE_DEFAULT_PRONOUNS, class: cls, classSince: '2026-10-01T00:00:00Z', classShownAt: null, classDueAt: null, turnOpensAt: null, debutedAt: '2026-10-01T00:00:00Z',
-  debutLoudness: 'silent', retiredAt: null, pendingTurn: null, presenceHidden: false,
+  retiredAt: null, pendingTurn: null, presenceHidden: false,
 });
 const pub = (id: string, name: string): Character => ({
   id, name, title: '', signature: '', avatarSquare: `data:image/webp;base64,${id}`, avatarPortrait: null, squareFrame: null, portraitFrame: null, portraitTallness: null, outfit: [], trophies: [], pipStyle: 'default', pronouns: ENGINE_DEFAULT_PRONOUNS, joined: '2026-10-01', group: 'members',
@@ -31,6 +32,15 @@ const isGlass = (path: string) => GLASS.has(path);
 
 /* What the backend says of the player's alerts: the count, and the channel the player's account hears (the test sends on it). */
 const alerts: { unread: number; account: AccountListener | null; subscribed: number; reads: number } = { unread: 0, account: null, subscribed: 0, reads: 0 };
+
+/** What `job_status` reads in these tests: every job's run just now (running) unless a test sets `settleLastOk` to an old time (stopped). */
+let settleLastOk: string | null = null;
+const jobRows = (): JobRow[] => {
+  const now = new Date().toISOString();
+  return [{ job: 'kayfabb-settle', schedule: '* * * * *', active: true, firstSeen: now, lastOkAt: settleLastOk ?? now, grace: null }];
+};
+
+const accountListeners = new Set<AccountListener>();
 
 function setup(signedIn = true, characters: readonly MyCharacter[] | 'fails' = [mine('a', 'Pipewrench'), mine('b', 'Mrs. Hooligan', 'face')], page = <p>page</p>, registrationMode: 'invite' | 'open' | 'closed' = 'invite', balance = 240, face: (id: string) => Character = (id) => pub(id, id)) {
   const api = {
@@ -47,10 +57,18 @@ function setup(signedIn = true, characters: readonly MyCharacter[] | 'fails' = [
       return [{ id: 'g', slug: 'general', name: 'General' }, { id: 's', slug: 'announcements', name: 'The System' }];
     },
     nextSettlementAt: async () => '2026-10-31T08:17:00Z',
+    jobStatus: async () => jobRows(),
     /* The frame holds the page's tips (engine/ui/tips/Tips.tsx), which read the account's state; these have them off. */
     preferences: async () => ({ tips: 'off', tipsSeen: [] }),
     alertsUnread: async () => { alerts.reads += 1; return alerts.unread; },
-    subscribeAccount: (l: AccountListener) => { alerts.account = l; alerts.subscribed += 1; return () => { alerts.account = null; }; },
+    /* The real client shares one channel per topic (web/src/data/supabase.ts's join), so the HUD's alerts and the player's own `self` listener hear
+       one `account:<id>` channel: a channel is counted when its first listener joins, and `alerts.account` calls every listener. */
+    subscribeAccount: (l: AccountListener) => {
+      accountListeners.add(l);
+      if (accountListeners.size === 1) alerts.subscribed += 1;
+      alerts.account = { onAlert: (a) => accountListeners.forEach((x) => x.onAlert?.(a)), onSelf: () => accountListeners.forEach((x) => x.onSelf?.()) };
+      return () => { accountListeners.delete(l); if (accountListeners.size === 0) alerts.account = null; };
+    },
     subscribeReach: () => () => {},
     actsById: async () => [],
     thread: async () => null,
@@ -71,7 +89,7 @@ function setup(signedIn = true, characters: readonly MyCharacter[] | 'fails' = [
       settings: { economy: { 'whoops.price': 100, 'stick.price': 100 } },
       classes: [{ key: 'face', name: 'Face' }, { key: 'heel', name: 'Heel' }],
     },
-    ui: { glass: testGlass, copy: { siteName: 'Divided World', siteTagline: 'dw.gripe', shopName: 'The Vending Machine', badges: [['Game', 'On'], ['Masks', 'On'], ['Kilter', 'Off']] }, cards: [], frontDoor: { prompt: { title: 'Who will you play as?', line: 'A test game, played in masks.' } } },
+    ui: { glass: testGlass, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, copy: { siteName: 'Divided World', siteTagline: 'dw.gripe', shopName: 'The Vending Machine', badges: [['Game', 'On'], ['Masks', 'On'], ['Kilter', 'Off']] }, cards: [], frontDoor: { prompt: { title: 'Who will you play as?', line: 'A test game, played in masks.' } } },
     settings: { walletCap: 600, registrationMode },
   } as unknown as Kayfa;
   const view = render(
@@ -101,7 +119,7 @@ function width(px: number) {
 }
 
 /* These tests look at the page the moment the hand drawer closes (it stays mounted and plays its exit imperatively, glass/play.ts), as under Off; its exit at full motion is the one test that sets it. */
-beforeEach(() => { document.documentElement.setAttribute('data-kb-motion', 'reduce'); alerts.unread = 0; alerts.account = null; alerts.subscribed = 0; alerts.reads = 0; localStorage.clear(); sessionStorage.clear(); forgetBoard(); window.history.replaceState(null, '', '/'); });
+beforeEach(() => { accountListeners.clear(); settleLastOk = null; document.documentElement.setAttribute('data-kb-motion', 'reduce'); alerts.unread = 0; alerts.account = null; alerts.subscribed = 0; alerts.reads = 0; localStorage.clear(); sessionStorage.clear(); forgetBoard(); window.history.replaceState(null, '', '/'); });
 afterEach(() => { document.documentElement.removeAttribute('data-kb-motion'); vi.unstubAllGlobals(); vi.restoreAllMocks(); delete (document.documentElement as { clientWidth?: number }).clientWidth; });
 
 describe('the counterfeit quote\'s filter', () => {
@@ -174,23 +192,48 @@ describe('the banner: the board\'s own', () => {
 });
 
 describe('the footer ends every board page', () => {
-  test('says "Powered by KayfaBB", then the instance\'s badges in its own words, hidden from assistive tech, and links nothing', () => {
+  test('says "Powered by KayfaBB", then the instance\'s badges in its own words, hidden from assistive tech, and links exactly the source and the license page', () => {
     setup();
     const foot = screen.getByRole('contentinfo');
     expect(foot).toHaveTextContent('Powered by KayfaBB');
-    expect(foot.querySelectorAll('a')).toHaveLength(0);
+    const links = [...foot.querySelectorAll('a')];
+    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Source', 'https://example.com/source'], ['License & credits', '/license']]);
     const badges = foot.querySelector('.kb-badges')!;
     expect(badges).toHaveAttribute('aria-hidden', 'true');
     expect([...badges.querySelectorAll('.kb-badge')].map((b) => [...b.children].map((c) => c.textContent))).toEqual([['Game', 'On'], ['Masks', 'On'], ['Kilter', 'Off']]);
     expect(screen.getByRole('main')).not.toContainElement(foot);
     expect(screen.getByRole('main').compareDocumentPosition(foot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
+  test('while a theme with banner art is on, credits the art, linked to the work and its license; another theme credits nothing', () => {
+    const credit = { work: 'Animated fire', author: 'A. Painter', source: 'https://example.com/fire', license: 'CC BY-SA 3.0', licenseUrl: 'https://example.com/by-sa' };
+    const themes = [
+      { key: 'house', name: 'House', href: '/house.css', modes: 'both', preview: {} },
+      { key: 'flames', name: 'Flames', href: '/flames.css', modes: 'dark', preview: {}, banner: { moving: '/f.gif', still: '/f.png', height: 56, clear: 40, credit } },
+    ];
+    const copy = { siteName: 'X', siteTagline: 'x', shopName: 'S' };
+    const show = () => render(
+      <RouterProvider><KayfaProvider value={{ api: {}, instance: { classes: [], cards: [], settings: {} }, ui: { glass: testGlass, copy, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, cards: [], themes, frontDoor: { prompt: { title: 'Who?', line: 'A game.' } } }, settings: {} } as unknown as Kayfa}><PlayerProvider api={{ session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), onSession: () => () => {} } as unknown as KayfaApi}><Frame><p>x</p></Frame></PlayerProvider></KayfaProvider></RouterProvider>,
+    );
+    document.documentElement.setAttribute('data-kb-theme', 'flames');
+    try {
+      show();
+      const foot = screen.getByRole('contentinfo');
+      expect(foot.querySelector('.kb-art-credit')).toHaveTextContent('Banner art: Animated fire by A. Painter, CC BY-SA 3.0');
+      expect([...foot.querySelectorAll('.kb-art-credit a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Animated fire', credit.source], ['CC BY-SA 3.0', credit.licenseUrl]]);
+      cleanup();
+      document.documentElement.setAttribute('data-kb-theme', 'house');
+      show();
+      expect(screen.getByRole('contentinfo').querySelector('.kb-art-credit')).toBeNull();
+    } finally {
+      document.documentElement.removeAttribute('data-kb-theme');
+    }
+  });
   test('an instance with no badges has the credit alone', () => {
     setup();
     cleanup();
     const copy = { siteName: 'X', siteTagline: 'x', shopName: 'S' };
     render(
-      <RouterProvider><KayfaProvider value={{ api: {}, instance: { classes: [], cards: [], settings: {} }, ui: { glass: testGlass, copy, cards: [], frontDoor: { prompt: { title: 'Who?', line: 'A game.' } } }, settings: {} } as unknown as Kayfa}><PlayerProvider api={{ session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), onSession: () => () => {} } as unknown as KayfaApi}><Frame><p>x</p></Frame></PlayerProvider></KayfaProvider></RouterProvider>,
+      <RouterProvider><KayfaProvider value={{ api: {}, instance: { classes: [], cards: [], settings: {} }, ui: { glass: testGlass, copy, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, cards: [], frontDoor: { prompt: { title: 'Who?', line: 'A game.' } } }, settings: {} } as unknown as Kayfa}><PlayerProvider api={{ session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), onSession: () => () => {} } as unknown as KayfaApi}><Frame><p>x</p></Frame></PlayerProvider></KayfaProvider></RouterProvider>,
     );
     expect(screen.getByRole('contentinfo')).toHaveTextContent('Powered by KayfaBB');
     expect(document.querySelector('.kb-badges')).toBeNull();
@@ -208,7 +251,7 @@ describe('the HUD: the glass, docked at the bottom', () => {
     const h = await hud();
     await waitFor(() => expect(within(h).getByText('Pipewrench', { selector: '.kb-hud-name' })).toBeInTheDocument());
     expect(within(h).getByText('Heel')).toBeInTheDocument();
-    expect(within(h).getByText('Only you see this')).toBeInTheDocument();
+    expect(within(h).getByText('Secret')).toBeInTheDocument();
   });
   test('a character with no avatar shows its letter inside the link named "My characters"', async () => {
     setup(true, [mine('a', 'Pipewrench')], <p>page</p>, 'invite', 240, (id) => ({ ...pub(id, id), avatarSquare: null }));
@@ -265,6 +308,17 @@ describe('the HUD: the glass, docked at the bottom', () => {
   test('the clock says when the next settlement is', async () => {
     setup();
     expect(await within(await hud()).findByText('Next settle')).toBeInTheDocument();
+  });
+  test('with the settle job stopped the clock says settlement is late, with when it was due; running, it says nothing', async () => {
+    setup();
+    const running = await hud();
+    await within(running).findByText('Next settle');
+    expect(within(running).queryByRole('note')).toBeNull();
+    cleanup();
+    settleLastOk = new Date(Date.now() - 3 * 3_600_000).toISOString();
+    setup();
+    const note = await within(await hud()).findByRole('note');
+    expect(note).toHaveTextContent(/^Settlement is late: it was due at .+ and has not run\. Nothing is lost: every missed window settles when it runs\. The admins can see this\.$/u);
   });
   test('Menu, with Esc as its key, opens the glass at My characters and keeps the board\'s place; it navigates, so it claims no popup', async () => {
     window.history.replaceState(null, '', '/b/general?page=2');
@@ -518,7 +572,7 @@ describe('signed out and new', () => {
     const sockets = (notch as HTMLElement).querySelectorAll('.kb-hud-socket');
     expect(sockets).toHaveLength(6);
     for (const socket of sockets) expect(socket.closest('[aria-hidden="true"]')).not.toBeNull();
-    expect(within(notch as HTMLElement).getByText('No mask, no Aura, no hand yet. Your first character fills them.')).toBeInTheDocument();
+    expect(within(notch as HTMLElement).getByText('Earn reactions to fill your Aura and add effects to posts.')).toBeInTheDocument();
     const row = h.querySelector('.kb-button-row') as HTMLElement;
     expect(within(row).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('data-kb-kind')])).toEqual([['Sign in', 'secondary'], ['Register with an invite', 'primary']]);
     expect(h.querySelector('.kb-hud-plate--cast')).not.toBeNull();
@@ -738,20 +792,20 @@ describe('from the Task 1.4 reviews', () => {
 describe('the HUD\'s hidden mark', () => {
   test('shows for a hidden HUD mask, in words a screen reader reads, and not for a shown one', async () => {
     setup(true, [{ ...mine('a', 'Pipewrench'), presenceHidden: true }]);
-    const tag = await screen.findByText('Hidden');
+    const tag = await screen.findByText('Hidden', { selector: '.kb-hud-hidden [aria-hidden]' });
     expect(tag.closest('.kb-hud-class-line')).not.toBeNull();
     expect(tag).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByText('hidden from online lists')).toBeInTheDocument();
     cleanup();
     setup(true, [mine('a', 'Pipewrench')]);
     await screen.findByText('Pipewrench', { selector: '.kb-hud-name' });
-    expect(screen.queryByText('Hidden')).toBeNull();
+    expect(screen.queryByText('Hidden', { selector: '.kb-hud-hidden [aria-hidden]' })).toBeNull();
   });
   test('on the phone, whose HUD has no name line, the mark stands beside the mask it names', async () => {
     width(boardSwitch(testGlass) - 1);
     setup(true, [{ ...mine('a', 'Pipewrench'), presenceHidden: true }]);
     const select = await within(await hud()).findByRole('combobox', { name: 'Posting as' });
-    const tag = await screen.findByText('Hidden');
+    const tag = await screen.findByText('Hidden', { selector: '.kb-hud-hidden [aria-hidden]' });
     expect(tag.closest('.kb-hud-swap')).toBe(select.closest('.kb-hud-swap'));
     expect(screen.getAllByText('hidden from online lists')).toHaveLength(1);
   });
@@ -1023,7 +1077,7 @@ describe('search in the banner (the search plan, Task 6)', () => {
   });
 });
 
-/* The HUD's "Only you see this" opens the one Reveal (the HUD reveal plan, Task 4), on the thread the player is reading. */
+/* The HUD's "Secret" opens the one Reveal (the HUD reveal plan, Task 4), on the thread the player is reading. */
 describe('the HUD opens the Reveal, and says when a class is public', () => {
   class Observer { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } }
   const RevealWorld = () => {
@@ -1047,7 +1101,7 @@ describe('the HUD opens the Reveal, and says when a class is public', () => {
     renderIn(w.fake, <Frame><Refresh /><p>page</p></Frame>, { path: '/' });
     await screen.findByText('Pipewrench', { selector: '.kb-hud-name' });
   };
-  const lineButton = () => screen.findByRole('button', { name: 'Only you see this: reveal Pipewrench\'s class' });
+  const lineButton = () => screen.findByRole('button', { name: 'Secret: no other player sees this. Reveal Pipewrench\'s class' });
   const generalId = async (w: RW) => (await w.fake.boards()).find((b) => b.slug === 'general')!.id;
 
   beforeEach(() => { vi.stubGlobal('IntersectionObserver', Observer); Element.prototype.scrollIntoView = vi.fn(); });
@@ -1056,7 +1110,7 @@ describe('the HUD opens the Reveal, and says when a class is public', () => {
     const w = RevealWorld();
     await onThread(w);
     const button = await lineButton();
-    expect(button).toHaveTextContent('Only you see this');
+    expect(button).toHaveTextContent('Secret');
     await userEvent.click(button);
     const dialog = await screen.findByRole('dialog', { name: 'Reveal Pipewrench\'s class' });
     expect(within(dialog).getByText('Reveal')).toBeInTheDocument();
@@ -1068,6 +1122,31 @@ describe('the HUD opens the Reveal, and says when a class is public', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(await screen.findByText(/Pipewrench revealed as Face in The tea thread\./u)).toBeInTheDocument();
   });
+
+  test('on a thread, the HUD opens the Turn dialog on that thread: the picker starts on it, and focus lands on the HUD\'s mask picker, which stays, when the opener is gone', async () => {
+    const w = RevealWorld();
+    await onThread(w);
+    await userEvent.click(await screen.findByRole('button', { name: 'Turn Pipewrench' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Turn Pipewrench' });
+    expect(within(dialog).getByRole('combobox', { name: 'Thread' })).toHaveValue('The tea thread');
+    const turn = vi.spyOn(w.fake, 'turn');
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm Turn' }));
+    await waitFor(() => expect(turn).toHaveBeenCalledWith(w.pipe, 'heel', 'announced', false, false, w.thread));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await screen.findByText(/Pipewrench's Turn is announced in The tea thread\./u)).toBeInTheDocument();
+    /* A Turn waiting, announced or not, is My characters' to show: the opener is gone from the HUD. */
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Turn Pipewrench' })).toBeNull());
+    /* The opener unmounted with the Turn: focus is on the HUD's mask picker, a persistent control, not on the body and not on the status line (a live region that empties). */
+    const picker = await screen.findByRole('combobox', { name: 'Swap mask' });
+    await waitFor(() => expect(document.activeElement).toBe(picker));
+    expect(document.activeElement).not.toHaveClass('kb-hud-flash');
+    /* The done line empties after 8s; focus must still be on an element in the document. */
+    await act(async () => { await new Promise((r) => setTimeout(r, 8_500)); });
+    expect(screen.queryByText(/Pipewrench's Turn is announced/u)).toBeNull();
+    expect(document.activeElement).toBe(picker);
+    expect(document.body).toContainElement(picker);
+  }, 20_000);
 
   test('off a thread, the Board and Thread start empty', async () => {
     const w = RevealWorld();
@@ -1085,9 +1164,9 @@ describe('the HUD opens the Reveal, and says when a class is public', () => {
     await off(w);
     const h = await hud();
     await waitFor(() => expect(within(h).getByText('Revealed')).toBeInTheDocument());
-    expect(within(h).queryByRole('button', { name: /Only you see this/u })).toBeNull();
+    expect(within(h).queryByRole('button', { name: /Secret: no other player sees this/u })).toBeNull();
     expect(within(h).queryByRole('button', { name: /Revealed/u })).toBeNull();
-    expect(within(h).queryByText('Only you see this')).toBeNull();
+    expect(within(h).queryByText('Secret')).toBeNull();
     expect(within(h).getByText('Revealed').closest('.kb-hud-secret')?.querySelector('path')?.getAttribute('d')).toContain('M3 5 V3.4 a2.5 2.5 0 0 1 5 0');
   });
 
@@ -1132,7 +1211,7 @@ describe('the HUD opens the Reveal, and says when a class is public', () => {
   test('Menu on a thread carries it to My characters, and Back to the thread does not open the overlay', async () => {
     const w = RevealWorld();
     await onThread(w);
-    await screen.findByRole('button', { name: 'Only you see this: reveal Pipewrench\'s class' });
+    await screen.findByRole('button', { name: 'Secret: no other player sees this. Reveal Pipewrench\'s class' });
     await userEvent.click(screen.getByRole('button', { name: 'Menu' }));
     await waitFor(() => expect(window.location.pathname).toBe('/characters'));
     expect((window.history.state as { state: unknown }).state).toEqual({ thread: { id: w.thread, title: 'The tea thread', board: await generalId(w) } });

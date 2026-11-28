@@ -3,12 +3,16 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PEELS, autocorrect, heldUntil } from './autocorrect.ts';
+import { PEELS, autocorrect } from './autocorrect.ts';
 import { decidePlay, postTarget, type CardRules } from '../../../engine/rules/cards.ts';
 import { instanceProblems, withOverrides } from '../../../engine/rules/instance.ts';
 import { defaults as settings } from '../settings.ts';
-import { on } from './test-kit.ts';
+import { on, seenOf } from './test-kit.ts';
 import { instance } from '../index.ts';
+import { coveredBody } from '../../../engine/system/cover.ts';
+import { stripsOf } from './autocorrect/tape.ts';
+import { parse } from '../../../engine/bbcode/parse.ts';
+import { visibleWalk } from '../../../engine/bbcode/visible.ts';
 
 /* ---- Autocorrect (docs/plans/2026-11-03-autocorrect-plan.md, Task 5) ---- */
 const config = (phrase: unknown, replacement: unknown = 'Luigi') => autocorrect.validateConfig({ phrase, replacement });
@@ -66,16 +70,16 @@ test('Autocorrect lands on a post when asked with a config that holds no phrase,
 });
 
 test('Autocorrect costs its base price, plus 0.25 per 50 characters it covers, at most 2.00 added', () => {
-  const price = (body: string, phrase: string) => autocorrect.playPrice(settings, on(body), { phrase, replacement: 'x' });
+  const price = (body: string, phrase: string) => autocorrect.playPrice(settings, on(body), { phrase, replacement: 'x' }, []);
   assert.equal(price('cats', 'cats'), 0, '4 characters covered');
   assert.equal(price(Array(12).fill('cats').join(' '), 'cats'), 0, '48 characters covered');
   assert.equal(price(Array(13).fill('cats').join(' '), 'cats'), 25, '52 characters: one step');
   assert.equal(price(Array(50).fill('cats').join(' '), 'cats'), 100, '200 characters: four steps');
   assert.equal(price(Array(1000).fill('cats').join(' '), 'cats'), 200, 'capped: 3.00 in all, less the 1.00 paid at the machine');
   assert.equal(price('Mario Mario', 'mario'), 0);
-  assert.equal(autocorrect.playPrice(settings, { reach: 'character', character: 'c' }, { phrase: 'cats', replacement: 'x' }), 0);
+  assert.equal(autocorrect.playPrice(settings, { reach: 'character', character: 'c' }, { phrase: 'cats', replacement: 'x' }, []), 0);
   const tuned = withOverrides(settings, { economy: { 'autocorrect.perVolume': 10, 'autocorrect.volumeStep': 4 } });
-  assert.equal(autocorrect.playPrice(tuned, on('cats cats cats'), { phrase: 'cats', replacement: 'x' }), 30, 'its numbers are the settings\'');
+  assert.equal(autocorrect.playPrice(tuned, on('cats cats cats'), { phrase: 'cats', replacement: 'x' }, []), 30, 'its numbers are the settings\'');
 });
 
 test('Autocorrect\'s saved state is the author\'s peels by occurrence, and the largest fits the database\'s bound', () => {
@@ -190,9 +194,9 @@ test('Autocorrect\'s saved state keeps where a roll fell, by the strip\'s place:
 test('Autocorrect: a landing refusal is said before a configuration\'s, the face shows the most a play adds, and a phrase is priced in characters', () => {
   const stacked = [1, 2, 3].map((i) => ({ card: 'autocorrect', act: `k${i}` }));
   assert.match((decidePlay(autocorrect as CardRules, settings, on('cats'), stacked, { phrase: 'x', replacement: '' }, '') as { why: string }).why, /already carries 3/);
-  assert.equal(autocorrect.playPrice(settings, on(''), {} as never), 200, 'with no phrase yet: 3.00 in all less the 1.00 at the machine');
+  assert.equal(autocorrect.playPrice(settings, on(''), {} as never, []), 200, 'with no phrase yet: 3.00 in all less the 1.00 at the machine');
   // Four letters outside the Basic Multilingual Plane: 4 characters, 8 of the string's units. 13 of them cover 52 characters, one step.
-  assert.equal(autocorrect.playPrice(settings, on(Array(13).fill('𝒜𝒷𝒸𝒹').join(' ')), { phrase: '𝒜𝒷𝒸𝒹', replacement: 'x' }), 25);
+  assert.equal(autocorrect.playPrice(settings, on(Array(13).fill('𝒜𝒷𝒸𝒹').join(' ')), { phrase: '𝒜𝒷𝒸𝒹', replacement: 'x' }, []), 25);
 });
 
 test('Autocorrect: the replacement is refused as the phrase itself exactly when the matcher would read them as one', () => {
@@ -205,8 +209,6 @@ test('Autocorrect holds its author\'s saves for holdHours after the play lands; 
   assert.equal(autocorrect.stateHeldUntil!(settings, landed)?.toISOString(), '2026-11-17T10:00:00.000Z');
   const none = withOverrides(settings, { economy: { 'autocorrect.holdHours': 0 } });
   assert.equal(autocorrect.stateHeldUntil!(none, landed), undefined);
-  assert.equal(heldUntil(settings, '2026-11-16T10:00:00Z')?.toISOString(), '2026-11-17T10:00:00.000Z');
-  assert.equal(heldUntil(settings, 'not a time'), undefined);
   assert.match(autocorrect.stateHeldWords!('Nov 17, 10:00'), /^This tape is stuck on until Nov 17, 10:00\. It can be peeled after that\.$/);
 });
 
@@ -226,4 +228,54 @@ test('it draws an effect, and tape washed clean (the state\'s clean is true) sto
   assert.equal(cleared({ peeled: [], clean: false }), false);
   assert.equal(cleared({ peeled: [] }), false);
   for (const odd of [{}, null, 'clean', undefined, [], 1]) assert.equal(cleared(odd), false, JSON.stringify(odd));
+});
+
+test('Autocorrect says what is taped over what, and how much of the tape has been peeled', () => {
+  const config = { phrase: 'Mario Kart', replacement: 'Wario Kart' };
+  assert.equal(seenOf('autocorrect', { config }), 'Wario taped over every “Mario Kart” in this post in masking tape with “Wario Kart” scrawled across it in marker, 2 days ago. The post above reads as the tape shows it; the marker words are Wario\'s.');
+  assert.match(seenOf('autocorrect', { config, by: null }), /2 days ago\. The post above reads as the tape shows it; the marker words are not the post's own\.$/);
+  assert.match(seenOf('autocorrect', { config, by: '  ' }), /the marker words are not the post's own\.$/);
+  assert.doesNotMatch(seenOf('autocorrect', { config, state: { peeled: [0] } }), /reads as the tape shows it/, 'a peeled strip is no longer the board\'s tape');
+  assert.match(seenOf('autocorrect', { config, by: null }), /^Someone taped over every “Mario Kart”/);
+  assert.match(seenOf('autocorrect', { config: {} }), /^Wario taped over the words it names in this post/, 'a play whose words are missing still reads');
+  assert.doesNotMatch(seenOf('autocorrect', { config: {} }), /reads as the tape shows it/, 'a play that covers nothing never says the post reads as tape');
+  assert.doesNotMatch(seenOf('autocorrect', { config, state: { peeled: [] } }), /peeled/, 'nothing peeled says nothing');
+  assert.match(seenOf('autocorrect', { config, state: { peeled: [0] } }), /2 days ago\. Some of the tape has been peeled off/);
+  assert.match(seenOf('autocorrect', { config, state: { peeled: [], stuck: { 1: [[0, 0.5, 2]] } } }), /half peeled/);
+  assert.match(seenOf('autocorrect', { config, state: { peeled: [0, 1], clean: true } }), /Every strip has been peeled away\.$/);
+});
+
+/* ---- A staff read lays the board's tape (docs/plans/2026-11-26-autocorrect-reads-design.md, sections 2, 4 and 5) ---- */
+const played = (config: unknown, state: unknown) => ({ play: 'p', card: 'autocorrect', at: '2026-11-24T00:00:00Z', by: 'Wario', config, state, text: null, covered: null });
+const covers = (text: string, state?: unknown, config: unknown = { phrase: 'warp pipe', replacement: 'haunted toilet' }) => autocorrect.covers!({ config, state, text });
+
+test('Autocorrect covers the stretches the board lays strips on, in the same order', () => {
+  const phrase = 'warp pipe', replacement = 'haunted toilet';
+  for (const text of ['The warp pipe is here.', 'warp pipe, then WARP PIPE', 'a Warp Pipe and a warp pipe and a warp pipe', 'wa', 'warp pipes and warpish pipe', 'War\np pipe and warp pipe']) {
+    const strips = stripsOf(text, [{ id: 'a', phrase, replacement }]).strips.map((s) => ({ from: s.from, to: s.to, words: s.replacement }));
+    assert.deepEqual(covers(text), strips, text);
+  }
+  // Across formatting the strips lie over the visible text, which is what `covers` is handed.
+  const shown = visibleWalk(parse('the warp [b]pipe[/b] and [i]WARP[/i] PIPE')).text;
+  assert.deepEqual(covers(shown), stripsOf(shown, [{ id: 'a', phrase, replacement }]).strips.map((s) => ({ from: s.from, to: s.to, words: s.replacement })), shown);
+  assert.equal(covers(shown)?.length, 2);
+  const across = 'the warp [b]pipe[/b] here';
+  assert.equal(coveredBody(across, [played({ phrase, replacement }, null)], (_c, p) => autocorrect.covers!(p), 20_000), 'the haunted toilet[b][/b] here', 'across formatting: the words go over the stretch, the tags stay');
+  assert.ok((covers('warp pipe warp pipe')?.length ?? 0) === 2);
+});
+
+test('Autocorrect covers nothing once a peel is saved, or where its configuration has no phrase', () => {
+  const text = 'Is the warp pipe broken?';
+  for (const peeled of [{ peeled: [0] }, { peeled: [], stuck: { 0: [[0, 0.5, 2]] } }, { peeled: [], clean: true }, { peeled: [1, 2], clean: false }]) assert.equal(covers(text, peeled), null, JSON.stringify(peeled));
+  for (const cfg of [{}, null, { phrase: 'warp pipe' }, { replacement: 'x' }, { phrase: 7, replacement: 'x' }, 'phrase']) assert.equal(covers(text, undefined, cfg), null, JSON.stringify(cfg));
+  for (const open of [undefined, null, 'x', [], {}, { peeled: [] }, { peeled: [], stuck: {} }, { peeled: [], clean: false }]) assert.equal(covers(text, open)?.length, 1, JSON.stringify(open));
+});
+
+test('a staff read of the post reads the tape as the board shows it, and as written once the author peels', () => {
+  const body = 'Is the warp pipe broken?';
+  const config = { phrase: 'warp pipe', replacement: 'haunted toilet' };
+  const read = (state: unknown) => coveredBody(body, [played(config, state)], (card, p) => (card === 'autocorrect' ? autocorrect.covers!(p) : null), 20_000);
+  assert.equal(read(null), 'Is the haunted toilet broken?');
+  assert.equal(read({ peeled: [] }), 'Is the haunted toilet broken?');
+  assert.equal(read({ peeled: [0] }), body);
 });

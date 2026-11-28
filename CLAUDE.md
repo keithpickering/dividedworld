@@ -123,6 +123,9 @@ followed to the letter, leads a game to no difficulty at all. So reading, postin
 meet the usual standards: contrast, focus, keyboard and labels. A card or a game effect that is meant to be tough to
 get through has an accessible path that takes about as long and costs about as much as the one it replaces: Whoops!'s
 wash control is timed like a scrub, and reduced motion makes Stick Around's snap-back instant, but it still snaps back.
+The front door, shown to a visitor who has no settings yet, draws card effects at their full colors unless the device
+asks for more contrast: it demonstrates the game, and a reader who needs contrast gets it from their device's own
+setting.
 
 ## An effect fills the post, border to border
 
@@ -307,3 +310,7 @@ one plan, reviews it and owns its PR. The owner merges, except as Merging below 
   to the owner waits on it. Merging changes no deployed database: applying migrations to an instance stays the owner's
   go-ahead each time. A PR that changes this file, or that turns on a rule the owner was asked about, still waits on the
   owner. This bullet is rewritten when the owner says the game has players.
+- **Ticking the license box.** A session that opens a PR ticks the template's license box, "I license this
+  contribution under the terms of the folders it changes", for the owner. It leaves the box unticked, and says why in the
+  PR, when the PR carries new material made by the owner or anyone else that was not meant to be offered under the
+  folder's regular terms, such as art, sound or writing supplied with other terms in mind.

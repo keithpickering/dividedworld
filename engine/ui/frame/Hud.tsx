@@ -95,7 +95,9 @@ import { useTip, useTipsStore } from '../tips/Tips.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { RevealOverlay } from '../characters/RevealOverlay.tsx';
+import { TurnDialog } from '../characters/TurnDialog.tsx';
 import { useOpenThread } from '../thread/open.tsx';
+import { LateNote } from '../jobs/LateNote.tsx';
 
 /** The tab's slopes: 28px across, 24px tall, its top 20px wider than the aura each side, as the Main board draws them. */
 const SLOPE = 28;
@@ -154,10 +156,13 @@ export function Hud() {
   const openThread = useOpenThread();
   const toCharacters = useMemo(() => (openThread ? { state: { thread: openThread } } : {}), [openThread]);
   const [revealing, setRevealing] = useState(false);
+  const [turning, setTurning] = useState(false);
+  const turnButton = useRef<HTMLButtonElement>(null);
   const [done, setDone] = useState('');
   const secret = useRef<HTMLButtonElement>(null);
   /* A reveal replaces the button with the Revealed line before the overlay closes, so focus returns to the line. */
   const revealedLine = useRef<HTMLSpanElement>(null);
+  /* A Turn written takes the Turn button away (it is My characters' to show from then): focus returns to the Swap mask picker, which stays (the status line that says it was done empties). */
   /* The Reveal's done line, in a status region of the HUD's own. It puts itself away, where My characters' flash stays until the player's next action: the HUD has no next action on its own surface to clear it. */
   useEffect(() => {
     if (!done) return undefined;
@@ -667,15 +672,20 @@ export function Hud() {
                           {hud.classShownAt !== null ? (
                             <span ref={revealedLine} tabIndex={-1} className="kb-hud-secret"><SecretLock open />Revealed</span>
                           ) : hud.debutedAt !== null && hud.retiredAt === null ? (
-                            <button ref={secret} type="button" className="kb-hud-secret" aria-label={`Only you see this: reveal ${hud.name}'s class`} onClick={() => setRevealing(true)}><SecretLock />Only you see this</button>
+                            <button ref={secret} type="button" className="kb-hud-secret" aria-label={`Secret: no other player sees this. Reveal ${hud.name}'s class`} onClick={() => setRevealing(true)}><SecretLock />Secret</button>
                           ) : (
                             /* Defensive: the HUD's mask is always a live one (player.tsx canAct), so this is never drawn today. */
-                            <span className="kb-hud-secret"><SecretLock />Only you see this</span>
+                            <span className="kb-hud-secret"><SecretLock />Secret<span className="kb-visually-hidden">: no other player sees this</span></span>
                           )}
                           {wide && hiddenMark}
                         </span>
                         <span role="status" className="kb-hud-flash">{done}</span>
                       </span>
+                      {/* A Turn from here, under the avatar (the class line has no room for it, and a wrapped line makes the HUD taller): it is posted in the thread being read (`at`), or in one the player picks; it opens only where the character may Turn now and has no Turn waiting (My characters changes, withdraws or announces a waiting one). */}
+                      {hud.retiredAt === null && hud.debutedAt !== null && hud.pendingTurn === null && hud.turnOpensAt === null && (
+                        <button ref={turnButton} type="button" className="kb-hud-secret kb-hud-turn" aria-label={`Turn ${hud.name}`} onClick={() => setTurning(true)}>Turn</button>
+                      )}
+                      {turning && <TurnDialog kicker="Turn" character={hud} face={face ?? undefined} nextSettlement={null} at={openThread} onClose={() => setTurning(false)} onDone={(m) => { setDone(m); setTurning(false); }} returnFocusTo={() => turnButton.current ?? picker.current} />}
                       {revealing && <RevealOverlay kicker="Reveal" character={hud} at={openThread} onClose={() => setRevealing(false)} onDone={setDone} returnFocusTo={() => secret.current ?? revealedLine.current} />}
                       <CalmRegion as="span" calm={!wide} className="kb-hud-swap">
                         <label htmlFor={selectId} className="kb-hud-swap-label">{wide ? 'Swap mask' : 'Posting as'}</label>
@@ -719,7 +729,7 @@ export function Hud() {
                   <span className="kb-hud-sockets" aria-hidden="true">
                     {Array.from({ length: orbFills(0, 0, settings.walletCap).orbs.length }, (_, i) => <span key={i} className="kb-hud-socket" />)}
                   </span>
-                  <p className="kb-hud-aura-line">No mask, no Aura, no hand yet. Your first character fills them.</p>
+                  <p className="kb-hud-aura-line">Earn reactions to fill your Aura and add effects to posts.</p>
                 </CalmRegion>
               )}
               {!signedIn && (
@@ -747,6 +757,7 @@ export function Hud() {
                     <span className="kb-hud-clock-label">Next settle</span>
                     {next ? <time className="kb-hud-clock-time kb-num" dateTime={next}>{dayAndTime(next)}</time> : <span className="kb-hud-clock-time">not yet set</span>}
                   </CalmRegion>
+                  <LateNote job="kayfabb-settle" lead={({ missed }) => (missed === '' ? 'Settlement is late: it has not run.' : `Settlement is late: it was due at ${missed} and has not run.`)} tail="Nothing is lost: every missed window settles when it runs. The admins can see this." />
                   <Link
                     to={GLASS_NAV.alerts}
                     source={alertsWait.source}

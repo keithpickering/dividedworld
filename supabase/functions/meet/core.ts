@@ -27,16 +27,18 @@
  * model names are checked against `characters_public`.
  */
 import type { Instance } from '../../../engine/rules/types.ts';
-import { shownBeats, type ArcRead } from '../../../engine/system/beats.ts';
+import { shownBeats, type ArcRead, type PlotRead } from '../../../engine/system/beats.ts';
 import type { Career } from '../../../engine/system/career.ts';
-import { DIGEST_MOST, renderDigest, withPronouns, type RawDigest } from '../../../engine/system/digest.ts';
+import { DIGEST_MOST, renderDigest, shownRequests, withPronouns, type RawDigest, type RequestLimits } from '../../../engine/system/digest.ts';
 import { ENGINE_DEFAULT_PRONOUNS, pronounsOr, taggedName } from '../../../engine/rules/pronouns.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import { feedTitles } from '../../../engine/system/feed.ts';
+import { stockLinesOf } from '../../../engine/system/stock.ts';
 import type { Memory } from '../../../engine/system/memory.ts';
 import {
   MEETING_PARTS,
   movesAsk,
+  partAsk,
   REFERENCE_MOST,
   SUCCESSOR_WINDOW_MS,
   farewellFactsText,
@@ -54,7 +56,9 @@ import {
   type MachineSlotFacts,
   type ModFacts,
   type PlannedMove,
+  type PostingFacts,
 } from '../../../engine/system/meeting.ts';
+import { POSTING_OFFICES } from '../../../engine/system/pool.ts';
 import type { TrophyFacts } from '../../../engine/system/moves.ts';
 import type { RuleInForce } from '../../../engine/rules/predicates.ts';
 import type { Models } from '../../../engine/system/model.ts';
@@ -91,6 +95,8 @@ export type MeetingOutcome =
     readonly successor: { readonly boss: string; readonly why: string } | null;
     readonly bankBefore?: number;
     readonly bankAfter?: number;
+    /** The rulings on waiting requests the database wrote, each with whether the Boss's reply to the request was posted (a reply that was not stays out; the ruling stands). */
+    readonly requests?: readonly { readonly id: number; readonly ruling: 'fulfill' | 'reject'; readonly posted: boolean }[];
   };
 
 interface Context {
@@ -116,6 +122,10 @@ interface Context {
   readonly machine?: readonly MachineSlotFacts[];
   /** The Boss's arc as the database reads it (0334, over arc_for_meeting): the beats unlocked and not yet played, with whether each is due, and the kinds held back. Absent from an older database, which holds nothing back. */
   readonly arc?: ArcRead;
+  /** The plot so far (0448): last season's Boss and recap and the season's announced initiatives. Absent from an older database. */
+  readonly plot?: PlotRead;
+  /** The lead-in beats live now (0448), by key: each one's brief reaches the Boss's prompt as a worry. Absent from an older database. */
+  readonly leadIns?: readonly string[];
   /**
    * What the code knows of the open season (0337), handed over only to a meeting within farewellWindowHours of the season's end, to write its handoff from; null or absent otherwise, and from an
    * older database, which keeps no handoff.
@@ -131,6 +141,14 @@ interface Context {
     readonly conferred: readonly { readonly key: string; readonly name: string; readonly tone: 'punishment' | 'favor' }[];
     readonly characters: readonly { readonly id: string; readonly capped: boolean; readonly held: boolean }[];
   };
+}
+
+/** What `apply_meeting` returns for each request it ruled on (0424, requests_ruled): the ruling, the Boss's reply it wrote in the same transaction (`postAct`, null where there was none to write or it failed) and why a reply failed. */
+interface RuledRequest {
+  readonly id: number;
+  readonly ruling: 'fulfill' | 'reject';
+  readonly postAct: string | null;
+  readonly replyFailed: string | null;
 }
 
 /** The (trophy, character) pairs the answer's awardTrophy moves name, for the one read of what stands (`trophy_award_facts`). A pair that is not a string and a uuid is left for the repair to refuse. */
@@ -158,7 +176,7 @@ type PartResult = { part: string; outcome: 'ok' } | { part: string; outcome: 're
 const said = (e: unknown): string => clip(e instanceof Error ? e.message : String(e), 500);
 
 /** The most tokens each part of the meeting may answer with, by the part's key (the moves are the long one). */
-const PART_TOKENS = { moves: 6_000, bundle: 4_000, staff: 3_000, self: 4_500 } as const;
+const PART_TOKENS = { moves: 6_000, bundle: 4_000, staff: 3_000, self: 4_800 } as const;
 
 /** Errors that are facts about the database or the ledger, never about the model: thrown at once, after the row is closed failed. */
 const isInfrastructure = (e: unknown): boolean => e instanceof DatabaseError || e instanceof TransportError || e instanceof LedgerWriteFailed;
@@ -222,6 +240,9 @@ export async function runMeeting(
     const instanceSet = pronounsOr(settings.pronouns, ENGINE_DEFAULT_PRONOUNS);
     const personaSet = (own: Parameters<typeof pronounsOr>[0]) => pronounsOr(own, instanceSet);
     const digest = withPronouns(await db.rpc<RawDigest>('system_digest', { since: new Date(sinceAt).toISOString(), until: slotIso }), instanceSet);
+    // The requests waiting for the Boss's ruling, as the digest renders them: bounded by meetingMost and then by the reader's readMost over the bodies, whole or left out. The ones left out are not shown, so not answerable, and stay waiting.
+    const requestLimits: RequestLimits = { readMost: settings.pool.readMost, meetingMost: settings.staffRequests.meetingMost };
+    const shownReqs = shownRequests(digest.requests ?? [], requestLimits).shown;
 
     // Its own latest memory; a Boss with none (a new one) reads nothing, or the memory of the Boss its persona inherits.
     let memory = await db.rpc<Memory | null>('staff_memory_latest', { staff: bossKey });
@@ -273,10 +294,18 @@ export async function runMeeting(
       });
     }
 
+    // The personas that post, for the talking points: each persona of the roster in a posting office (the Boss, each Mod, each member), from pool_context's offices. A key the roster does not hold, a benched persona and a
+    // waiting one are not in a posting office and are not asked for. Public facts only: nothing here reads who owns a character, a class or who reacted.
+    const offices = (await db.rpc<{ readonly offices?: Readonly<Record<string, string>> }>('pool_context', {})).offices ?? {};
+    const posting: PostingFacts[] = tuned.system.roster
+      .filter((p) => (POSTING_OFFICES as readonly string[]).includes(offices[p.key] ?? ''))
+      .map((p) => ({ key: p.key, name: p.name, pronouns: personaSet(p.pronouns), office: offices[p.key]!, temperament: p.temperament }));
+
     const { titles, skipped } = await readFeeds(tuned.system.feeds, fetchFeed);
 
     // Only the beats the database calls unlocked and unplayed reach the prompt, found in the Boss's own file; the kinds it holds back are listed nowhere.
-    const beats = shownBeats(boss, context.arc);
+    // The roster's files are the aftermath beats' source: a predecessor's beat is read in its own file, and one no longer on the roster shows none.
+    const beats = shownBeats(boss, context.arc, tuned.system.roster);
     const heldBack = context.arc?.heldBack ?? [];
     const due = context.inheritanceDue ?? [];
     const successorAllowed = phase.phase === 'meltdown' && now >= context.season.endsAt - SUCCESSOR_WINDOW_MS;
@@ -294,13 +323,18 @@ export async function runMeeting(
       phase,
       bank,
       mods,
+      posting,
       // A name for a character a memory mentions: the digest's own names, and 'someone' for any other.
       characterName: (id) => { const c = digest.characters.find((x) => x.id === id); return c ? taggedName(c.name.slice(0, 60), c.pronouns) : 'someone'; },
       successorAllowed,
+      requestsWaiting: shownReqs.length,
       ...(nomination ? { nomination } : {}),
       groups: { conferred: context.groups?.conferred ?? [] },
       beats,
       heldBack,
+      leadIns: context.leadIns ?? [],
+      ...(context.plot ? { plot: context.plot } : {}),
+      aftermathFiles: tuned.system.roster,
       ...(farewell ? { farewell } : {}),
       career,
       notes: bossNotes,
@@ -316,8 +350,16 @@ export async function runMeeting(
     const bossList = (await db.rpc<{ key: string; name: string; belt: boolean; holder: { id: string; name: string } | null }[]>('boss_trophies', {})).map((t) => ({
       key: t.key, name: t.name, belt: t.belt, holder: t.holder ? t.holder.id.toLowerCase() : null, holderName: t.holder ? t.holder.name : null,
     }));
+    const cardsByKey = new Map(tuned.cards.map((c) => [c.key, c]));
     const message = [
-      renderDigest(digest, memory, titles),
+      // Told at the slot the meeting is for (a retry reads as the meeting it retries), each play by the instance's own sentence for its card, else its name.
+      renderDigest(digest, memory, titles, requestLimits, {
+        now: slotAt,
+        seen: (card, p) => (card === null ? null : cardsByKey.get(card)?.seen?.(p) ?? null),
+        covers: (card, p) => (card === null ? null : cardsByKey.get(card)?.covers?.(p) ?? null),
+        coveredMost: settings.postMaxLength,
+        cardName: (key) => cardsByKey.get(key)?.name,
+      }),
       ...(due.length ? ['', ...inheritedText(due, settings.inheritanceGraceDays)] : []),
       ...(context.predecessor ? ['', ...predecessorText(context.predecessor)] : []),
       ...(farewell && context.handoffFacts ? ['', ...farewellFactsText(context.handoffFacts)] : []),
@@ -332,14 +374,14 @@ export async function runMeeting(
       }, heldBack),
       '',
       // The first part's ask closes the message, and names only what this meeting offers. Both facts are known before the first call and fixed for the meeting, so the message is the same in every call.
-      movesAsk({ inherited: due.length > 0, successor: successorAllowed }),
+      movesAsk({ inherited: due.length > 0 }),
     ].join('\n');
 
     // One call for each part, in order, each shown the earlier answers as prior turns; a part that fails is recorded and the next still runs, shown that it was not kept.
     const messages: { role: 'user' | 'assistant'; content: string }[] = [{ role: 'user', content: message }];
     const merged: Record<string, unknown> = {};
     for (const [i, p] of MEETING_PARTS.entries()) {
-      if (i > 0) messages.push({ role: 'user', content: p.ask });
+      if (i > 0) messages.push({ role: 'user', content: partAsk(p.key, { successor: successorAllowed }) });
       let shown: string;
       try {
         const answered = await models.chat({
@@ -397,6 +439,7 @@ export async function runMeeting(
       phase,
       bank,
       mods: new Set(mods.map((m) => m.key)),
+      posting: new Set(posting.map((p) => p.key)),
       rules: context.rules ?? [],
       groups: {
         conferred: new Map((context.groups?.conferred ?? []).map((g) => [g.key, g.tone])),
@@ -408,6 +451,7 @@ export async function runMeeting(
       // The threads the model was shown (the reference list is bounded), the only ones a demand may name.
       threads: new Set(digest.threads.slice(0, REFERENCE_MOST.threads).map((t) => t.thread)),
       isPublic: (id) => publicNow.has(id),
+      requests: { shown: new Map(shownReqs.map((r) => [r.id, { thread: r.thread, board: r.board }])), postMaxLength: settings.postMaxLength },
       successorAllowed,
       ...(nomination ? { nomination } : {}),
       successors,
@@ -426,7 +470,9 @@ export async function runMeeting(
     }
 
     const trims: Trim[] = [...repaired.trims];
-    const moves = repaired.moves.map((m, i) => withDescription(tuned, m, i, notes));
+    const moves = repaired.moves.map((m, i) => withDescription(tuned, bossKey, m, `moves[${i}]`, notes));
+    // A granted request's rename takes the stock description as a rename among the moves does (the request's move is asked without one).
+    const requests = repaired.requests.map((r, i) => (r.move ? { ...r, move: withDescription(tuned, bossKey, r.move, `requests[${i}].move`, notes) } : r));
 
     const record = {
       phase: phase.phase,
@@ -443,7 +489,7 @@ export async function runMeeting(
       // Each part's outcome: a part that was not kept left its fields out of the answer.
       parts,
     };
-    const applied = await db.rpc<{ status: 'applied' | 'already applied'; queued?: number; beats_played?: string[]; bank_before?: number; bank_after?: number }>('apply_meeting', {
+    const applied = await db.rpc<{ status: 'applied' | 'already applied'; queued?: number; beats_played?: string[]; bank_before?: number; bank_after?: number; requests?: RuledRequest[] }>('apply_meeting', {
       meeting,
       payload: {
         boss: bossKey,
@@ -458,6 +504,8 @@ export async function runMeeting(
           go_live_at: new Date(m.goLiveAt).toISOString(),
           expires_in_hours: m.expiresInHours,
           why: m.why,
+          // The post the move lands with (null: the speaker's stock line stands in; the SQL write takes either).
+          line: m.line,
         })),
         // The bundles: a beat's (authored: named by its beat, at no cost, played with the bundle) and the Boss's own (at one move a part). Parts are in dependency order; a role names an earlier part.
         bundles: repaired.bundles.map((b) => ({
@@ -479,7 +527,17 @@ export async function runMeeting(
         // The Boss's last words, in character, and its note out of character (0337): present only from a meeting within the farewell window, trimmed, and stored as a row of their own.
         ...(repaired.farewell !== null ? { farewell: repaired.farewell } : {}),
         ...(repaired.handoff !== null ? { handoff: repaired.handoff } : {}),
+        // The announced beats played (the arc announcements design, section 3): each with the block's push, which the database keeps for the Boss's pool calls. The repair keeps only beats the answer played or defaulted.
+        ...(repaired.announcements.length ? { announcements: repaired.announcements.map((a) => ({ beat: a.beat, title: a.title, body: a.body, pitch: a.pitch, push: a.push })) } : {}),
+        // The season's recap (section 8): present only from a meeting within the farewell window.
+        ...(repaired.recap !== null ? { recap: repaired.recap } : {}),
+        // The minutes (0439): posted by the database as the Boss, in the season's Staff Meetings thread, once with the meeting; absent where the answer gave none.
+        ...(repaired.minutes !== null ? { minutes: repaired.minutes } : {}),
         // The Mods' orders: each with its beat, its line, its allowance (out of the Boss's bank, which the database charges) and its new memory.
+        // The talking points: one line for each persona that posts, kept by the database beside the orders, in the same transaction.
+        points: repaired.points.map((p) => ({ staff: p.staff, line: p.line })),
+        // The rulings on the requests that were shown: the database rules each once, queues a fulfill's move under this meeting and charges the bank for it.
+        ...(requests.length ? { requests: requests.map((r) => ({ id: r.id, ruling: r.ruling, line: r.line, ...(r.move ? { move: r.move } : {}) })) } : {}),
         orders: repaired.orders.map((o) => ({ mod: o.mod, boards: o.boards, order: o.order, allowance: o.allowance, ...(o.memory ? { memory: o.memory } : {}) })),
         // The database computes the bank itself, in the transaction, from these numbers, so a delayed apply debits the true balance.
         weekly_moves: phase.numbers.weeklyMoves,
@@ -488,6 +546,8 @@ export async function runMeeting(
       },
     });
     if (applied.status === 'already applied') return { status: 'already applied', meeting };
+    // The Boss's replies were written with the rulings, in the meeting's transaction; this only says which ones could not be.
+    const replied = reportRequestReplies(applied.requests ?? [], notes);
     return {
       status: 'ok',
       meeting,
@@ -502,6 +562,7 @@ export async function runMeeting(
       inherited: repaired.inherited,
       successor: repaired.successor,
       ...(applied.bank_before !== undefined ? { bankBefore: applied.bank_before, bankAfter: applied.bank_after } : {}),
+      ...(replied.length ? { requests: replied } : {}),
     };
   } catch (e) {
     try {
@@ -513,16 +574,28 @@ export async function runMeeting(
   }
 }
 
-/** A move with its params complete: a rename keeps the Boss's own description, or takes the instance's stock one when the Boss gave none. */
-function withDescription(instance: Instance, move: PlannedMove, index: number, notes: string[]): PlannedMove {
+/**
+ * What the meeting reports of the requests it ruled on: the Boss's reply to each is written by the database in the meeting's own transaction (`requests_ruled`, 0424), so a retry after a process death finds both the ruling
+ * and its reply, and nothing here posts. A reply the database could not write (a thread the Boss is locked out of, say) is in the ruling's `replyFailed`; it is told in the notes, and the ruling stands.
+ */
+function reportRequestReplies(ruled: readonly RuledRequest[], notes: string[]): { id: number; ruling: 'fulfill' | 'reject'; posted: boolean }[] {
+  return ruled.map((r) => {
+    if (r.replyFailed) notes.push(`request ${r.id}: the Boss's reply was not posted (${clip(r.replyFailed, 200)}); the ruling stands.`);
+    else if (r.postAct === null) notes.push(`request ${r.id}: no reply was posted, since the Boss gave no line and the instance has no stock line for it; the ruling stands.`);
+    return { id: r.id, ruling: r.ruling, posted: r.postAct !== null };
+  });
+}
+
+/** A move with its params complete: a rename keeps the Boss's own description, or takes the meeting Boss's stock one (else the instance's) when the Boss gave none. `at` names the move in the notes (`moves[2]`). */
+function withDescription<M extends { readonly kind: string; readonly params: Readonly<Record<string, unknown>> }>(instance: Instance, boss: string, move: M, at: string, notes: string[]): M {
   if (move.kind !== 'renameBoard') return move;
   if (typeof move.params['description'] === 'string' && move.params['description'] !== '') return move;
   const name = String(move.params['name']);
-  const lines = instance.system.stockLines.boardDescription;
+  const lines = stockLinesOf(instance.system, boss, 'boardDescription');
   // The same name always draws the same line, so a retried meeting writes what the first would have.
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.codePointAt(0)!) >>> 0;
-  notes.push(`moves[${index}]: the Boss gave no description; a stock description stands in.`);
+  notes.push(`${at}: the Boss gave no description; a stock description stands in.`);
   return { ...move, params: { ...move.params, description: lines[h % lines.length]!.replaceAll('{board}', name) } };
 }
 

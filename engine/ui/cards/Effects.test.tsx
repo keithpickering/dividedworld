@@ -17,7 +17,8 @@ import type { Act } from '../data/api.ts';
 import { PlayerProvider } from '../player.tsx';
 import { buildWorld, testGlass, testInstance } from '../test-world.tsx';
 import { createClaims } from './claims.ts';
-import { PostEffects, VersionEffects } from './Effects.tsx';
+import { nestOrder, PostEffects, VersionEffects } from './Effects.tsx';
+import { CoveredCtx, RowCoverCtx, type RowCover } from '../thread/cover.tsx';
 import { RowFoldCtx } from '../thread/fold.tsx';
 import { PlayProvider, usePlay, type PlayTarget } from './play.tsx';
 import { createPlays, playOf } from './plays.ts';
@@ -57,8 +58,8 @@ const tails = (key: string) => ({ children }: EffectProps): ReactNode => <>{chil
 const writer = (key: string, extra: Partial<CardUi> = {}): CardUi => ui(key, { Effect: tails(key), ...extra });
 
 /** The cards' wraps from the outside in, as the page nests them. */
-function nesting(cards: CardUi[], played: string[]): string[] {
-  const kayfa = { api: buildWorld({}, instance), instance, ui: { cards, glass: {} }, settings: {} } as unknown as Kayfa;
+function nesting(cards: CardUi[], played: string[], rowOrder?: readonly string[]): string[] {
+  const kayfa = { api: buildWorld({}, instance), instance, ui: { cards, glass: {}, ...(rowOrder ? { rowOrder } : {}) }, settings: {} } as unknown as Kayfa;
   const store = createPlays();
   store.add(played.map((c, i) => play(c, i + 1)));
   const { container } = render(<KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>hi</span></PostEffects></PlayerProvider></KayfaProvider>);
@@ -86,6 +87,44 @@ describe('how effects nest', () => {
 
   test('a takeover is outermost whatever else is beneath it', () => {
     expect(nesting([ui('one', { takeover: true }), ui('two', { beneath: true }), ui('three')], ['one', 'two', 'three'])).toEqual(['one', 'three', 'two']);
+  });
+
+  test('a card that covers the row is outside a takeover and outside a card played after it', () => {
+    expect(nesting([ui('one', { coversRow: true }), ui('two'), ui('three', { takeover: true })], ['one', 'two', 'three'])).toEqual(['one', 'three', 'two']);
+  });
+});
+
+describe('the row\'s layers nest in the instance\'s order (InstanceUi.rowOrder)', () => {
+  /* Ranked outermost first: a cover, a fill, a cover inside it. */
+  const layers = [ui('one', { coversRow: true }), ui('two', { fillsRow: true }), ui('three', { coversRow: true }), ui('plain')];
+  const order = ['one', 'two', 'three'];
+  const KEY = new Set<string>();
+
+  test('nestOrder returns them by rank (innermost first, as they are wrapped), however they were played', () => {
+    const played = [{ key: 'two' }, { key: 'three' }, { key: 'plain' }, { key: 'one' }];
+    expect(nestOrder(played, layers, KEY, order).covers.map((c) => c.key)).toEqual(['three', 'two', 'one']);
+    expect(nestOrder([...played].reverse(), layers, KEY, order).covers.map((c) => c.key)).toEqual(['three', 'two', 'one']);
+  });
+
+  test('a fill is a row layer whatever else it is: neither the rest nor the takeovers hold it', () => {
+    const got = nestOrder([{ key: 'two' }, { key: 'plain' }], [ui('two', { fillsRow: true, takeover: true }), ui('plain')], KEY, ['two']);
+    expect(got.covers.map((c) => c.key)).toEqual(['two']);
+    expect(got.takeovers).toEqual([]);
+    expect(got.rest.map((c) => c.key)).toEqual(['plain']);
+  });
+
+  test('two plays of one cover stay latest outermost', () => {
+    const plays = [{ key: 'one', n: 1 }, { key: 'three', n: 1 }, { key: 'one', n: 2 }];
+    expect(nestOrder(plays, layers, KEY, order).covers.map((c) => `${c.key}${c.n}`)).toEqual(['three1', 'one1', 'one2']);
+  });
+
+  test('a card the order does not list is outermost, as a latest play was before the order', () => {
+    expect(nestOrder([{ key: 'one' }, { key: 'three' }], layers, KEY, ['three']).covers.map((c) => c.key)).toEqual(['three', 'one']);
+    expect(nestOrder([{ key: 'three' }, { key: 'one' }], layers, KEY, ['three']).covers.map((c) => c.key)).toEqual(['three', 'one']);
+  });
+
+  test('the page nests them by rank where a post has no row: a fill wraps the words as any effect does', () => {
+    expect(nesting(layers, ['two', 'three', 'plain', 'one'], order)).toEqual(['one', 'two', 'three', 'plain']);
   });
 });
 
@@ -224,6 +263,38 @@ describe('a card that writes nests innermost', () => {
   });
 });
 
+describe('the words box (data-kb-words-box)', () => {
+  test('holds the words and a writing card\'s wrap, and the other card\'s wrap holds the box', () => {
+    const { words } = drawn([ui('one'), writer('scribe')], ['one', 'scribe']);
+    const box = words.closest('[data-kb-words-box]')!;
+    expect(box).not.toBeNull();
+    expect(tailsAfter(words)).toEqual(['scribe']);
+    expect(box.contains(words.nextElementSibling)).toBe(true);
+    expect(box.closest('[data-kb-wrap="one"]')).not.toBeNull();
+    expect(box.querySelector('[data-kb-wrap]')).toBeNull();
+  });
+
+  test('a post with no plays has the box', () => {
+    const { words } = drawn([ui('one')], []);
+    expect(words.parentElement!.hasAttribute('data-kb-words-box')).toBe(true);
+  });
+
+  test('with a compose open, the compose\'s body element is the box, one element', async () => {
+    const Open = ({ target }: { readonly target: PlayTarget }) => {
+      const p = usePlay();
+      useEffect(() => { p?.openCompose('comp', target); }, []);
+      return null;
+    };
+    const target: PlayTarget = { post: words, title: 't', author: 'a', to: '/x', plays: createPlays(), know: async () => {} };
+    const comp = ui('comp', { Compose: ({ children }) => <div data-kb-compose-fake>{children}</div> });
+    const { words: w, container } = drawn([ui('one'), comp], ['one'], <Open target={target} />);
+    await vi.waitFor(() => expect(container.querySelector('.kb-compose-body')).not.toBeNull());
+    expect(container.querySelectorAll('[data-kb-words-box]')).toHaveLength(1);
+    expect(w.parentElement!.hasAttribute('data-kb-words-box')).toBe(true);
+    expect(container.querySelector('.kb-compose-body')!.contains(w.parentElement)).toBe(true);
+  });
+});
+
 describe('a post\'s history version nests the same way', () => {
   const version = (cards: CardUi[], played: string[]) => {
     const kayfa = kayfaOf(cards);
@@ -294,5 +365,44 @@ describe('a card that folds the row is given the row\'s fold (CardUi.foldsRow)',
     inRow([folder()], [above('folder')], { open: true, toggle: vi.fn() });
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.every((f) => f === 'none')).toBe(true);
+  });
+});
+
+describe('a card that covers the row is given the row\'s cover (CardUi.coversRow)', () => {
+  const seen: { cover: EffectProps['cover'] | 'none'; covered: boolean }[] = [];
+  const Spy = ({ children, cover, covered }: EffectProps): ReactNode => { seen.push({ cover: cover ?? 'none', covered }); return <>{children}</>; };
+  const coverer = (extra: Partial<CardUi> = {}) => ui('folder', { Effect: Spy, coversRow: true, ...extra });
+  const value: RowCover = { shut: 1, total: 1, open: vi.fn(), encore: vi.fn() };
+  const inRow = (cards: CardUi[], played: (string | Act)[], cover: RowCover | null, covered = false) => {
+    seen.length = 0;
+    const kayfa = kayfaOf(cards);
+    const store = createPlays();
+    store.add(played.map((c, i) => (typeof c === 'string' ? play(c, i + 1) : c)));
+    render(<KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PlayProvider><RowCoverCtx.Provider value={cover}><CoveredCtx.Provider value={covered}><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>hi</span></PostEffects></CoveredCtx.Provider></RowCoverCtx.Provider></PlayProvider></PlayerProvider></KayfaProvider>);
+  };
+
+  test('inside a row it is given the reader\'s cover', () => {
+    inRow([coverer()], ['folder'], value);
+    expect(seen.at(-1)?.cover).toBe(value);
+  });
+
+  test('outside a row it is given none', () => {
+    inRow([coverer()], ['folder'], null);
+    expect(seen.at(-1)?.cover).toBe('none');
+  });
+
+  test('a card without coversRow is never given it, and a play on the thread\'s reach is not', () => {
+    inRow([coverer({ coversRow: undefined })], ['folder'], value);
+    expect(seen.at(-1)?.cover).toBe('none');
+    inRow([coverer()], [above('folder')], value);
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((s) => s.cover === 'none')).toBe(true);
+  });
+
+  test('every effect is given whether the post is covered', () => {
+    inRow([coverer({ coversRow: undefined })], ['folder'], null, true);
+    expect(seen.at(-1)?.covered).toBe(true);
+    inRow([coverer({ coversRow: undefined })], ['folder'], null, false);
+    expect(seen.at(-1)?.covered).toBe(false);
   });
 });

@@ -53,6 +53,8 @@ begin
   on conflict (key) do nothing;
   -- A surface card (Graffiti's kind, 0317): a wall on a post that anyone may draw on and only the post's own character may wash.
   insert into card_kinds (key, name, alignment, rarity, play, reaches, stack, surface) values ('swwall', 'Sw Wall', 'pepperoni', 'rare', 'cast', '{post}', 1, true) on conflict (key) do nothing;
+  -- A present (0457): a card that wraps another, left face up on a post and opened by the post's author.
+  insert into card_kinds (key, name, alignment, rarity, play, reaches, stack, draws_effect, wraps) values ('swbox', 'Sw Present', 'sweet', 'uncommon', 'cast', '{post}', 1, true, true), ('swbox2', 'Sw Present Two', 'sweet', 'uncommon', 'cast', '{post}', 1, true, true) on conflict (key) do nothing;
   -- A rewind card (0413): a play of it names a point of the post, and rewind_view answers with the post as the projection shows it.
   insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, stack, rewind) values ('swrewind', 'Sw Rewind', 'salty', 'rare', 'cast', '{post}', interval '3 days', 1, 'rare') on conflict (key) do nothing;
 end $$;
@@ -78,7 +80,8 @@ select 'relation', n, m, w from (values
   ('my_draws', 'swept', 'the caller''s own drawings and the washes that cut them: the washer of a drawing on a veiled post is its author, so the row shows the stand-in for it (shown_author)'),
   ('reviews_due', 'no author', 'an admin''s list of edits awaiting a second look (0340_conduct): a decision, a post, a version, a time and a thread by id, and no character, name or account; empty for a player'),
   ('my_walls_drawn_on', 'no author', 'the walls on the caller''s own posts, read by their author: the post''s character is the caller''s own, and the rows name who drew or washed, public Acts'),
-  ('surfaces', 'no author', 'a wall''s cover, the ids of its live Acts and its limit: no character'),
+  ('surfaces', 'no author', 'a wall''s covered count, the ids of its live Acts and the draws each wash changed, and its limit: no character'),
+  ('surface_places', 'no author', 'where each group of a draw is attached for each version of a post: ids, a number and an attachment (an offset, an image index or none): no character'),
   ('character_post_counts', 'swept', 'a view over the stored counts (character_post_counts_base, granted to no one) that counts a veiled post, and the cards its author made on it (never a post or a spin of the author''s own that targets it, which acts_public leaves with them), for the stand-in and not for its author while the veil is live: A''s count equals what the profile can list, the stand-in''s includes P, and A''s is whole again at the end'),
   ('character_profiles', 'no author', 'a character''s public profile'),
   ('characters', 'no author', 'the caller''s own characters (row security)'),
@@ -91,6 +94,7 @@ select 'relation', n, m, w from (values
   ('effect_releases', 'no author', 'the caller''s own releases of effects'),
   ('effect_state', 'no author', 'play, state and saved_at, the three columns granted (0357): `saved_by`, the character that saved the state and so the post''s author, is not granted to a player, and the check by column below holds it so'),
   ('face_down', 'no author', 'the caller''s own face-down cards (row security)'),
+  ('gift_box', 'no author', 'the caller''s own wrapped gifts (row security), as face_down is'),
   ('ledger', 'no author', 'the caller''s own ledger (row security)'),
   ('machine_now', 'no author', 'the machine''s grid'),
   ('moves_log', 'no author', 'a Boss''s moves: staff, public'),
@@ -121,6 +125,7 @@ select 'relation', n, m, w from (values
   ('my_ballots', 'no author', 'the caller''s own ballots by design (0395): a secret ballot names its character and picks to its own player alone, and the view filters by auth.uid()'),
   ('my_latest_ballots', 'no author', 'the caller''s own latest ballot on each poll (0395): the same player''s own fact as my_ballots, read from poll_latest_ballots, filtered by auth.uid()'),
   ('my_poll_closes', 'no author', 'the caller''s own polls'' closes by an admin (0396): the poll''s character is the caller''s own (owner = auth.uid()), read from the base Act because the projection may show the veil''s stand-in for it'),
+  ('my_threads_moved', 'no author', 'the moves of threads the caller''s own characters started (0423): the starter is the caller''s own character (the view joins my_characters), and a move and the board it left are public Acts'),
   ('my_veiled_posts', 'no author', 'the caller''s own rows by design: a live author veil on a post of a character the caller owns (0304-post-veils.sql: nobody else''s)'),
   ('my_wallet', 'no author', 'the caller''s own wallet'),
   ('my_wallet_events', 'no author', 'the caller''s own wallet events'),
@@ -165,7 +170,12 @@ select 'relation', n, m, w from (values
 ) t(n, m, w);
 insert into listed (kind, name, mark, why)
 select 'function', n, m, w from (values
+  ('spin_answer_place', 'no author', 'the place of a thread spun from a report, a verdict, an appeal or a ruling (thread_open calls it): the asker is read as acts_public shows it, the stand-in under a live author veil (supabase/tests/0422-spin-answers.sql, section 5, drives it red against a read of acts.character); the staff and the names are public'),
+  ('spin_board', 'no author', 'the board a spin of an Act lands on (its thread''s board, the first open board for The System''s): a fact of the thread, never of a character (supabase/tests/0428-spin-board.sql)'),
+  ('spin_places', 'no author', 'the open boards and the caller''s own character''s bars on them (acting() first): boards and bars are public, no post or author is read (supabase/tests/0428-spin-board.sql)'),
   ('admin_contact', 'no author', 'one setting, the same for every caller'),
+  ('job_status', 'no author', 'each scheduled kayfabb- job''s schedule, whether it is active, its first and last good run and the grace (0450): jobs, never a character or a post; the same for every caller'),
+  ('admin_jobs', 'no author', 'an admin''s read of the jobs: job_status''s columns, pg_cron''s last run and whether two Vault secrets exist, never a value (0450); refused to a player'),
   ('accept_conduct', 'no author', 'a write: the caller''s own acceptance of the code of conduct'),
   ('admin_failed_mail', 'no author', 'an admin''s read of the mail that failed: the account it was for and the template, never a post or a character; refused to a player'),
   ('admin_reports', 'swept', 'an admin''s open reports and edits awaiting a look: real moderation speaks plainly and names the author''s ACCOUNT (never the character, its name or the stand-in) beside the words, as admin_queue names its true author by design; it is probed as an admin against a reported veiled post, and refused to a player'),
@@ -188,6 +198,7 @@ select 'function', n, m, w from (values
   ('admin_machine', 'no author', 'an admin''s screen of the machine'),
   ('admin_queue', 'no author', 'an admin''s queue: real moderation speaks plainly and admins see the true author by design (decided in planning); refused to a player'),
   ('alerts_page', 'swept', 'the caller''s alerts and the Acts they lead to'),
+  ('alert_line_refs', 'no author', 'what alerts_page''s ruling, gift and drew rows name (0423), merged into the caller''s own page: the Acts and the drawer are read through acts_public, which shows the stand-in under a live author veil; a fallTaken''s taker is an infraction''s public payload and a warning''s Mod a staff character'),
   ('apologize', 'no author', 'a write: answers the Act it wrote, to the caller who wrote it'),
   ('banned_until', 'no author', 'a character''s ban: a public fact of the character'),
   ('ban_ends', 'no author', 'when one ban ends (0361): a public fact of the ban and its character, never of a post'),
@@ -215,12 +226,15 @@ select 'function', n, m, w from (values
   ('board_page', 'swept', 'a board''s page: its threads'' first and last posters'),
   ('board_closed_to', 'no author', 'a closed board''s ways out: boards by name'),
   ('board_stubs', 'no author', 'the threads that moved off a board: ids, titles and boards'),
+  ('staff_stickies', 'no author', 'a board''s pinned staff threads: ids and the time each was pinned'),
+  ('board_page_ids', 'no author', 'a board page''s thread ids: listed threads, newest activity first'),
   ('move_thread_names', 'no author', 'the titles and boards of the threads a move names'),
   ('boot', 'swept', 'the app''s first read: the caller''s own characters and public settings'),
   ('boss_roster_names', 'no author', 'staff names'),
   ('cutting_acts', 'no author', 'the ids of the card Acts that cut a given list of plays (0405): ids alone, of Acts whose cut acts_public already shows; the Acts are read through acts_public by id, which applies every veil'),
   ('post_play_ids', 'no author', 'the ids of the plays in force on a list of posts and each kind''s newest and most drawn (0410): ids alone, from the kept rows of public Acts; the Acts are read through acts_public by id, which applies every veil'),
   ('post_rewind_plays', 'no author', 'the live rewind plays on a list of posts (0413): play ids, posts and played times alone, from the kept rows of public Acts; each view is read through rewind_view, which reads acts_public and applies every veil'),
+  ('board_card_ids', 'no author', 'the ids of the board cards written in a thread, within a page''s span (0438): ids alone, found by the thread and the card''s reach; the Acts are read through acts_public by id, which applies every veil'),
   ('post_kind_counts', 'no author', 'how many plays a post has had of each kind, and how many took (0410): counts of public plays by their public kind, a back counted as a back'),
   ('play_rider_ids', 'no author', 'the ids of the springs and take-backs of a list of backs (0410): ids alone; the Acts are read through acts_public by id, which applies every veil'),
   ('kind_play_ids', 'no author', 'the ids of a page of a kind''s plays that are over on a post (0410): ids alone, from the kept rows; the Acts are read through acts_public by id, which applies every veil'),
@@ -236,8 +250,13 @@ select 'function', n, m, w from (values
   ('create_invite', 'no author', 'a write: the caller''s own invitation'),
   ('describe_board', 'no author', 'an admin''s write'),
   ('dismiss_handover_todo', 'no author', 'an admin''s write'),
+  ('unpin_staff_thread', 'no author', 'an admin''s write: a staff thread''s pin'),
+  ('admin_staff_pins', 'no author', 'an admin''s read: the live pins of staff threads, with their titles'),
   ('drive_gifts', 'no author', 'a drive''s donors: characters that gave, public, never a post''s author'),
   ('drive_gifts_page', 'no author', 'a drive''s donors: characters that gave, public, never a post''s author'),
+  ('author_veil_live', 'no author', 'whether a veil play is a live author veil (0434): acts_public''s own check, which its reader runs; it answers what the projection shows every reader and names no one'),
+  ('stand_in_acts', 'no author', 'the stand-in''s own Acts from the live veils (0434), for its profile and record: the ids acts_public shows under the stand-in to every reader, null for any other character; it names no author'),
+  ('author_veil_covers', 'no author', 'whether a live author veil covers an Act (0434): acts_public''s own check, which its reader runs; it answers what the projection shows every reader (the stand-in or the author) and names no one'),
   ('ballot_secret', 'no author', 'whether a poll is secret (0395): a public fact of the poll, which acts_public''s reader runs; it names no one'),
   ('cast_ballot', 'no author', 'a write (0395): answers the ballot through the projection, which names no character on a secret poll, and the poll''s counts of characters'),
   ('poll_ballots', 'no author', 'a public poll''s ballots through acts_public (0396), whose projection puts the stand-in where a veiled author''s own ballot is (0395); the post''s author is not read, and a secret poll is refused'),
@@ -333,7 +352,6 @@ select 'function', n, m, w from (values
   ('see_tip', 'no author', 'a write: the caller''s own tips'),
   ('see_welcome', 'no author', 'a write: the caller''s own mark'),
   ('set_admin_contact', 'no author', 'an admin''s write'),
-  ('set_debut', 'no author', 'a write: the caller''s own character'),
   ('set_office', 'no author', 'an admin''s write'),
   ('set_preferences', 'no author', 'a write: the caller''s own preferences'),
   ('set_presence_hidden', 'no author', 'a write: the caller''s own character''s presence'),
@@ -349,15 +367,23 @@ select 'function', n, m, w from (values
   ('start_thread', 'no author', 'a write: answers the Act it wrote through the projection, to its author'),
   ('suggest_characters', 'no author', 'characters by name prefix: all characters_public shows, the stand-in included'),
   ('surface_acts', 'swept', 'a wall''s live draws and washes, through acts_public: a wash is the post''s own character''s, so on a veiled post it is the stand-in''s'),
+  ('post_current_version', 'no author', 'the id of a post''s latest edit Act (or the post itself): both public, the same version acts_public already shows as `version`; no owner, class or reaction'),
+  ('surface_places_now', 'no author', 'a draw''s places (group and spot) for a post''s current version: public Act data a viewer already sees drawn, with no character, owner, class or reaction'),
+  ('surface_shares', 'no author', 'each live draw''s painted cells, by the draw''s id: a count, no character'),
   ('thread_page', 'swept', 'a thread''s page'),
   ('tip_keys_ok', 'no author', 'a pure function of its argument'),
+  ('surface_coat_string_ok', 'no author', 'a pure function of its argument'),
+  ('surface_takes_ok', 'no author', 'a pure function of its argument'),
   ('turn', 'no author', 'a write: the caller''s own character'),
+  ('announce_turn', 'no author', 'a write: the caller''s own character; answers the Act it wrote through the projection, to its author'),
   ('unmask', 'no author', 'a write: answers the Act it wrote through the projection, to its author'),
   ('update_payload_problem', 'no author', 'a pure function of its argument'),
   ('updates', 'no author', 'the developer''s updates: public, written by an admin'),
   ('updates_page', 'no author', 'the developer''s updates: public, written by an admin'),
   ('origin_moment', 'no author', 'a spun thread''s origin moment (0372): decided from the thread''s origin place and answered by play_moment and spin_moment, which read the post''s author as shown_author; it names no character itself'),
   ('visit_quiz', 'no author', 'a visit''s quiz: no character'),
+  ('visit_outcome_posts', 'no author', 'the ids of a visit''s outcome posts (0451), public posts by the visit''s Mod: no character, and the same answer for every caller'),
+  ('outcome_page_rows', 'no author', 'from the page''s posts, the visits their outcome posts answer (0451): ids and the outcome''s kind, for public posts, the same answer for every caller'),
   ('warn_points', 'no author', 'a character''s warn points: a public fact of the character'),
   ('whoami', 'no author', 'the caller''s own account'),
   ('withdraw_turn', 'no author', 'a write: the caller''s own character'),
@@ -419,6 +445,7 @@ insert into listed_columns (rel, col, mark, why) values
   ('my_ballots', 'character', 'no author', 'the caller''s own character a ballot was cast through (owner = auth.uid()), a secret ballot''s too: the player''s own fact'),
   ('my_latest_ballots', 'character', 'no author', 'the caller''s own character a ballot was cast through (owner = auth.uid()), a secret ballot''s too: the player''s own fact'),
   ('my_poll_closes', 'character', 'no author', 'the caller''s own character that wrote the poll an admin closed (owner = auth.uid()): the player''s own fact'),
+  ('my_threads_moved', 'character', 'no author', 'the caller''s own character that started the moved thread (the view joins my_characters, owner = auth.uid()): the player''s own fact'),
   ('my_veiled_posts', 'character', 'no author', 'the caller''s own rows by design: a live author veil on a post of a character the caller owns (0304-post-veils.sql: nobody else''s)'),
   ('my_walls_drawn_on', 'character', 'no author', 'the drawer or washer of a mark on a wall on the caller''s own post: a draw is a public Act of any character, a wash is the post''s own character''s, the caller''s'),
   ('pending_turns', 'character', 'no author', 'the caller''s own pending Turns (policy: the character''s owner is auth.uid())'),
@@ -444,13 +471,13 @@ from (values
   ('characters_public', array['id', 'name', 'group', 'office', 'staff'], 'no author', 'a debuted character''s public face (policy: characters_public): its id, name, group, office and staff key; the stand-in is one of them, and no post''s author is in a name or an id'),
   ('class_reveals', array['act', 'class', 'thread', 'via'], 'no author', 'a reveal is the character''s own public Act: its id, the class revealed, its thread and how (reveal, Turn or unmask)'),
   ('moves_log', array['bundle', 'ended_why', 'id', 'kind', 'role', 'staff', 'thread'], 'no author', 'a Boss''s move, staff and public: the move''s id, kind, role, staff key, thread, bundle and the reason it ended'),
-  ('my_appeals', array['appeal', 'punishment', 'punishment_kind', 'refund', 'thread', 'verdict'], 'no author', 'the caller''s own appeal (the view filters by auth.uid()): ids, the punishment''s kind, the refund and the verdict'),
+  ('my_appeals', array['appeal', 'punishment', 'punishment_kind', 'refund', 'ruling_act', 'thread', 'verdict'], 'no author', 'the caller''s own appeal (the view filters by auth.uid()): ids, the punishment''s kind, the refund, the verdict and the ruling''s id (a public Act of a staff character)'),
   ('my_appeals', array['hearer_name'], 'no author', 'the name of the Mod Bot that heard the appeal: a staff persona, public as it signs its rulings'),
   ('my_bans', array['ban', 'infraction', 'rule', 'ruling', 'thread'], 'no author', 'the caller''s own ban (the view filters by auth.uid()): ids, the rule and the ruling'),
   ('my_cards_ended', array['card', 'card_end', 'play', 'reach', 'side'], 'no author', 'the caller''s own plays and the plays on the caller''s own posts: ids, the card''s key, its reach and which side of the play the caller is; no character'),
   ('my_cards_ended', array['target_name'], 'no author', 'the name of what a play was aimed at: the character a card at character reach named (public as the play is, play_reach), or a thread or a board; never a post''s author'),
   ('my_cards_ended', array['caster_name'], 'swept', 'the caster of a play as the projection shows it: the caller''s own character on a play the caller made, and on a play on the caller''s own post the name acts_public shows for the play (the stand-in for a card a veiled post''s own back laid, while the veil is up)'),
-  ('my_characters', array['id', 'name', 'group', 'class', 'debut_loudness', 'pending_class', 'pending_loudness'], 'no author', 'the caller''s own characters (the view filters by owner = auth.uid())'),
+  ('my_characters', array['id', 'name', 'group', 'class', 'pending_class', 'pending_loudness', 'pending_announce_act', 'pending_announce_thread', 'pending_announce_title'], 'no author', 'the caller''s own characters (the view filters by owner = auth.uid()); a pending announcement Act and its thread are the caller''s own character''s (0435)'),
   ('my_draws', array['act', 'kind', 'mine', 'play', 'post'], 'swept', 'the caller''s own drawings and the washes that cut them: the Act''s id and kind, the wall''s play and post, and whether the drawing is the caller''s; never a name'),
   ('my_followed_threads', array['board', 'thread', 'title'], 'swept', 'a followed thread''s id, its board and its title'),
   ('my_group_moves', array['board', 'board_name', 'demand', 'ended_why', 'group', 'move', 'office', 'ruled_office', 'ruling', 'thread'], 'no author', 'the caller''s own group moves: ids, the board, the demand, the group and office and how the move ended'),
@@ -464,13 +491,14 @@ from (values
   ('my_posts_played_on', array['play', 'post', 'reach'], 'no author', 'a play on the caller''s own post: the play''s id, the post''s id and the reach'),
   ('my_posts_played_on', array['target_name'], 'no author', 'the name of the character played on, which the view''s own filter makes the caller''s'),
   ('my_posts_written_on', array['play', 'post', 'version'], 'no author', 'a text written on the caller''s own post: ids'),
-  ('my_reports', array['post', 'refund', 'report', 'thread', 'verdict'], 'no author', 'the caller''s own report: the report, the reported post''s id (not its author), the verdict and the refund'),
+  ('my_reports', array['post', 'refund', 'report', 'thread', 'verdict', 'verdict_act'], 'no author', 'the caller''s own report: the report, the reported post''s id (not its author), the verdict, the verdict''s id (a public Act of a staff character) and the refund'),
   ('my_reports', array['mod_name'], 'no author', 'the name of the Mod Bot that ruled: a staff persona, public as it signs its rulings'),
   ('my_scored_as', array['card', 'named_class', 'play'], 'no author', 'the caller''s own scored-as play: the card''s key, the class the caller named and the play''s id'),
   ('my_ballots', array['act', 'poll'], 'no author', 'the caller''s own ballot: its id and its poll (the view filters by auth.uid())'),
   ('my_latest_ballots', array['act', 'poll'], 'no author', 'the caller''s own latest ballot: its id and its poll (the view filters by auth.uid())'),
   ('my_poll_closes', array['act', 'poll'], 'no author', 'the admin''s close of the caller''s own poll: its id and its poll (the view filters by auth.uid())'),
   ('poll_counts', array['poll'], 'no author', 'the poll''s id; its counts are of characters and the same for every caller, with no character and no owner (0395)'),
+  ('my_threads_moved', array['move', 'thread', 'from_board', 'to_board', 'title', 'from_name', 'to_name'], 'no author', 'a move of a thread the caller''s own character started: the move''s and the thread''s ids, its title, and the boards it left and went to, by id and name: public Acts'),
   ('my_veiled_posts', array['play', 'post'], 'no author', 'the caller''s own veil: the play and the post, by id (a live author veil on a post of a character the caller owns, nobody else''s)'),
   ('my_walls_drawn_on', array['act', 'kind', 'mine', 'play', 'post'], 'no author', 'the wall on the caller''s own post: the Act''s id and kind, the play and the post, and whether the drawing is the caller''s'),
   ('thread_list', array['board', 'first_act', 'id', 'last_act', 'origin_act_id', 'origin_thread', 'title'], 'swept', 'a thread''s id, board, title and the ids of its opening, first and last Acts: public, the same for every reader (the first and last poster are listed above)'),
@@ -629,7 +657,7 @@ declare
   t uuid := tests.thread('Sw sweep thread'); t3 uuid := tests.thread('Sw elsewhere');
   stand uuid;
   p uuid; p2 uuid; p4 uuid; p5 uuid; back uuid; back5 uuid; q5 uuid; q6 uuid; spring6 uuid; laid5 uuid; laid6 uuid; linked boolean; qa uuid; wall uuid; wash uuid; edit uuid; used uuid; quoted uuid; ray_card uuid; vplay uuid; spun jsonb; on_a uuid; on_p4 uuid; counts0 jsonb;
-  veiled uuid[]; rwd uuid;
+  veiled uuid[]; rwd uuid; box1 uuid; box2 uuid; open1 uuid; open2 uuid;
   probe record; res text; leaks boolean; found text[] := '{}'; missed text[] := '{}'; phase text;
 begin
   perform pg_temp.cards();
@@ -674,8 +702,8 @@ begin
   -- answers for a rewind whether or not it is still up, so the probe reads it all the same.
   insert into acts (character, kind, thread, target_act_id, payload) values (r, 'card', t, p, jsonb_build_object('card', 'swrewind', 'message', '', 'config', '{}'::jsonb, 'reach', 'post', 'ends', now() - interval '1 second', 'rewind_at', now())) returning id into rwd;
   perform tests.become_service();
-  perform draw_on_surface(ray, r, wall, '{"strokes": [{"width": 0.01, "points": [[0.1, 0.1]]}]}', (repeat('1', 300) || repeat('0', 9700))::bit(10000), 4000);
-  wash := (wash_surface(ann, a, wall, '{"strokes": [{"width": 0.02, "points": [[0.1, 0.1]]}]}', (repeat('1', 100) || repeat('0', 9900))::bit(10000)) ->> 'id')::uuid;
+  perform draw_on_surface(ray, r, wall, '{"groups": []}', repeat('k', 300) || repeat('0', 9700), '[]', 4000);
+  wash := (wash_surface(ann, a, wall, '{"cuts": []}', (select jsonb_agg(jsonb_build_object('draw', c.draw, 'takes', repeat('E', 100) || repeat('0', 9900))) from surface_coats c where c.play = wall)) ->> 'id')::uuid;
   perform tests.unbecome();
 
   -- A's own backs (a card set face down, which only the post's own author may do): one on P, still face down at the cast, and one on a second post (P5) that springs now, on Bob's quote, before any cast: its card is A's
@@ -695,6 +723,17 @@ begin
   -- A play of A's on P that is over (0410): kind_plays pages the over plays of a kind, so with one the probe of kind_plays has the author to find before the cast and to miss after it.
   insert into acts (character, kind, thread, target_act_id, payload, created_at)
   select a, 'card', t, p, jsonb_build_object('card', u.payload ->> 'card', 'ends', now() - interval '1 day'), now() - interval '2 days' from acts u where u.id = used;
+
+  -- Two presents R left on P (0457), face up, the gift a card of R's: A opens the first now, before any veil, and the second after the cast, while it is live. An open is A's Act on the box (whose character is R's), so a veil
+  -- that covers A's Acts by the character of the post they target alone would leave both showing A.
+  perform pg_temp.hand(ray, 'swbox', 'swbox2', 'swplain', 'swplain');
+  insert into wallets (account, balance) values (ray, 600) on conflict (account) do update set balance = 600;
+  perform tests.become_service();
+  box1 := (play_card(ray, 'swbox', r, p, '{}', 150, '', 'post', null, null, null, null, '{}', null, 'swplain', '{}', 0) ->> 'id')::uuid;
+  box2 := (play_card(ray, 'swbox2', r, p, '{}', 150, '', 'post', null, null, null, null, '{}', null, 'swplain', '{}', 0) ->> 'id')::uuid;
+  open1 := (open_gift(ann, box1) -> 'open' ->> 'id')::uuid;
+  perform tests.unbecome();
+  perform set_config('sweep.box2', box2::text, true);
 
   perform set_config('sweep.wall', wall::text, true); perform set_config('sweep.rewind', rwd::text, true);
   perform set_config('sweep.a', a::text, true); perform set_config('sweep.stand', stand::text, true); perform set_config('sweep.t', t::text, true);
@@ -733,6 +772,7 @@ begin
     ('my_followed_threads', 'id', 'select coalesce(jsonb_agg(to_jsonb(f)), ''[]'')::text from my_followed_threads f', false, false),
     ('my_cards_ended', 'id', 'select coalesce(jsonb_agg(to_jsonb(e)), ''[]'')::text from my_cards_ended e', true, false),
     ('play_moment', 'id', 'select play_moment(current_setting(''sweep.used'')::uuid)::text', true, false),
+    ('play_moment of a box', 'id', 'select play_moment(current_setting(''sweep.box2'')::uuid)::text', true, false),
     ('rewind_view', 'id', 'select rewind_view(current_setting(''sweep.rewind'')::uuid)::text', true, false),
     ('effects_above', 'id', 'select coalesce(jsonb_agg(to_jsonb(e)), ''[]'')::text from effects_above(array(select distinct x.character from acts_public x where x.thread = current_setting(''sweep.t'')::uuid and x.character is not null), current_setting(''sweep.t'')::uuid, current_setting(''sweep.general'')::uuid) e', true, false),
     ('card_target_reach', 'nonempty', 'select coalesce(card_target_reach(''post'', current_setting(''sweep.p'')::uuid) -> ''above'' -> ''character'', ''[]'')::text', true, false),
@@ -786,7 +826,7 @@ begin
   end $f$;
 
   -- The Acts that are veiled once the cast has landed: P, its edit, A's use card on it (its character is A's, its target is P). Set before the cast too, so the `absent` probes look for the same ids in both phases.
-  veiled := array[p, edit, used, wash];
+  veiled := array[p, edit, used, wash, open1];
   perform set_config('sweep.veiled', array_to_string(veiled, ','), true);
 
   -- ---- 1. The detector's poison: before the cast, every probe that can fire does, as R ----
@@ -817,6 +857,11 @@ begin
   select k.id into laid6 from acts k where k.kind = 'card' and k.target_act_id = q6 and k.character = a;
   if spring6 is null or laid6 is null then raise exception 'the back on the veiled post did not spring a card of A''s'; end if;
   veiled := veiled || array[back, spring6, laid6];
+  -- A opens the second present while the veil is live: the open is A's Act on R's box, and shown under the stand-in like A's other Acts on P.
+  perform tests.become_service();
+  open2 := (open_gift(ann, box2) -> 'open' ->> 'id')::uuid;
+  perform tests.unbecome();
+  veiled := veiled || array[open2];
   -- An admin ends that card while the veil is up: R, whose quote it lies on, is told by my_cards_ended and the log who laid it, which must be the stand-in as the card is shown (the `my_cards_ended` probe reads it as R).
   perform set_config('kayfabb.card_end_writer', 'on', true);
   insert into acts (character, kind, thread, target_act_id, payload) values (null, 'card_end', t, laid6, '{"why": "reversed", "by": "admin"}');
