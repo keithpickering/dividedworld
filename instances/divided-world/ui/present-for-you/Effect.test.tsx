@@ -3,6 +3,7 @@
  * Open control and every other reader the line "A present for {author}" and no control; an open the database refuses says why under the button; an answer that never came back is read
  * from the box's open Act (`cardEnds`, #1269); a box that has been opened draws nothing; and in a moment nothing here acts.
  */
+import { useState } from 'react';
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { axeViolations } from '../../../../engine/ui/a11y.ts';
@@ -65,6 +66,25 @@ describe('the box, for the post\'s author', () => {
     await later(UNWRAP_MS + 50);
     expect(container.querySelector('.dw-present')).toBeNull();
     expect(screen.getByText('Hello.')).toBeInTheDocument();
+  });
+
+  test('an effect mounted afresh mid-unwrap (the gift landing nests the post\'s effects anew) loses neither the unwrap nor the open: the box still goes, and does not come back with its Open', async () => {
+    let remount: () => void = () => {};
+    const Host = () => { const [k, set] = useState(0); remount = () => set((n) => n + 1); return <PresentEffect key={k} {...propsOf({ author: true })} />; };
+    let held: Fake | undefined;
+    const { container } = renderInWorld(<Host />, { instance, cards: cardsUi, seed: (fake) => { held = fake; return fake; } });
+    vi.spyOn(held!, 'openGift').mockImplementation((async () => opening) as never);
+    vi.spyOn(held!, 'cardEnds').mockImplementation(async () => []);
+    await press();
+    expect(container.querySelector('.dw-present')).toHaveClass('is-unwrapping');
+    await later(100);
+    act(() => { remount(); });
+    expect(container.querySelector('.dw-present')).toHaveClass('is-unwrapping');
+    expect(openButton()).toBeDisabled();
+    await later(UNWRAP_MS + 50);
+    expect(container.querySelector('.dw-present')).toBeNull();
+    act(() => { remount(); });
+    expect(container.querySelector('.dw-present')).toBeNull();
   });
 
   test('under reduced motion there is no unwrap: the box is gone as soon as the answer is', async () => {

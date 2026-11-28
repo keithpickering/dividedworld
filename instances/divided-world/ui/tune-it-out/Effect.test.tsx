@@ -75,6 +75,7 @@ describe('where a post has no row (the ORIGIN box, a moment, History)', () => {
     expect(area(container).querySelector('.dw-tune-overlay [data-dw-tune]')).not.toBeNull();
     expect(screen.getByRole('slider', { name: 'Fine tuning' })).toBeInTheDocument();
     expect(area(container).querySelector('[data-dw-words]')).toHaveAttribute('inert');
+    expect(area(container)).toHaveAttribute('data-dw-tune-room');
   });
 
   test('tuning shows the words: the set goes and the words are no longer inert, and the reader is released', () => {
@@ -87,6 +88,7 @@ describe('where a post has no row (the ORIGIN box, a moment, History)', () => {
     act(() => { vi.advanceTimersByTime(REVEAL_MS + 100); });
     expect(container.querySelector('[data-dw-tune]')).toBeNull();
     expect(screen.getByText('the words').closest('[inert]')).toBeNull();
+    expect(container.querySelector('[data-dw-tune-host]')).not.toHaveAttribute('data-dw-tune-room');
   });
 
   test('a release of this very play, mid-reveal, does not cut the reveal: the set stays until it has finished', () => {

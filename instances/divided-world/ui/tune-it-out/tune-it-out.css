@@ -218,8 +218,10 @@
 
 /* Where a post has no row, the set stands over the content area (Effect.tsx), as It's Curtains' curtain does. */
 .dw-tune-host { position: relative; }
-.dw-tune-overlay { position: absolute; z-index: 5; min-height: 14rem; }
-@media (max-width: 600px) { .dw-tune-overlay { min-height: 22rem; } }
+/* A TV needs a screen and its dials, whatever the post's length: while the set is up the host gives the content area that room (as `data-dw-tune-set` gives a row), and the room goes when the set opens, so the post returns to its own height. */
+.dw-tune-host[data-dw-tune-room] { min-height: 14rem; }
+.dw-tune-overlay { position: absolute; z-index: 5; }
+@media (max-width: 600px) { .dw-tune-host[data-dw-tune-room] { min-height: 22rem; } }
 
 /* A device that forces its colors takes away the wood, the brass and the lamp's glow: the knob, its notch, the lamp and the panel are drawn in system colors, so each is still seen. */
 @media (forced-colors: active) {

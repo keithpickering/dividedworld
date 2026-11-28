@@ -11,7 +11,10 @@ const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 interface Found { readonly id: string; readonly impact: string | null; readonly nodes: readonly { readonly target: unknown; readonly html: string }[] }
 
-export async function pageViolations(page: Page): Promise<string[]> {
+/** A rule a page's own obstacle is let go of on exactly these selectors (the caller names why, where it passes it). */
+export interface Allowed { readonly rule: string; readonly selectors: string }
+
+export async function pageViolations(page: Page, allowed: readonly Allowed[] = []): Promise<string[]> {
   /* Each smoke layer is a full-rect div with a translucent background color, and its shape is only a mask-image, which axe
      cannot see: it reads the layer as a solid fill under the text and fails contrast the player never sees (the old SVG smoke
      was an unknown background to it). Only the layers' container is hidden. Text over the smoke is held by
@@ -19,10 +22,15 @@ export async function pageViolations(page: Page): Promise<string[]> {
      (the rendered text, measured). */
   await page.addStyleTag({ content: '.kb-smoke-layers { display: none !important; }' });
   await page.addScriptTag({ path: axePath });
-  const found = await page.evaluate(async (tags) => {
+  const found = await page.evaluate(async ([tags, let_go]) => {
     const axe = (window as unknown as { axe: { run(c: unknown, o: unknown): Promise<{ violations: Found[] }> } }).axe;
-    return (await axe.run(document, { runOnly: { type: 'tag', values: tags } })).violations;
-  }, TAGS);
+    const all = (await axe.run(document, { runOnly: { type: 'tag', values: tags as string[] } })).violations;
+    /* Only the nodes of an allowed rule that are exactly the allowed selectors go; anything else of that rule stays. */
+    return all.map((v) => {
+      const rule = (let_go as Allowed[]).find((a) => a.rule === v.id);
+      return rule ? { ...v, nodes: v.nodes.filter((n) => !(Array.isArray(n.target) && n.target.length === 1 && typeof n.target[0] === 'string' && document.querySelector(n.target[0])?.matches(rule.selectors))) } : v;
+    }).filter((v) => v.nodes.length > 0);
+  }, [TAGS, allowed] as const);
   /* The page's own scroll is the viewport's, which every browser scrolls from the keyboard: base.css keeps the body's scrollbar on so screens do not jump,
      and axe reads that body as a scrollable region with nothing focusable in it on a screen that has no control (a sheet of cards). Only the body or
      the root itself is let go; a scroller inside the page that no key reaches is still found. */

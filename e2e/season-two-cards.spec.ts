@@ -1,0 +1,774 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { pageViolations } from './axe.ts';
+import type { E2eWindow } from './glass-screens.ts';
+import { settled } from './settled.ts';
+import { dialAt, keptSet, lockTheSet, turnDialTo } from './tune-dial.ts';
+
+/**
+ * Season Two's cards in a browser (docs/plans/2026-11-27-season-two-cards-plan.md, Task 14): Heads Will Roll, Console Slog, Tune It Out, AdFlock Minus and Present For You on a post in a thread, the way a reader
+ * meets them, and the row layers' order when four of them are on one post. Each card's own parts are Vitest's (instances/divided-world/ui/<card>/*.test.tsx); what is here is what only a browser decides: where a head,
+ * a window or a set stands against the content area and the row, what a real key or pointer does, and what a reload keeps. The ORIGIN box's case for each card is in e2e/origin-effects.spec.ts (cases 24 to 28).
+ *
+ * The cases run in the app with a thread seeded through `__kbFake` (the e2e build's hook), as e2e/its-curtains.spec.ts does. The post is Spritey's, by the demo's other player, so the demo's player is a reader
+ * who can react to it; the card is played by a character of a third player, so no card is the reader's own. A reload starts the fake's world over (web/src/demo.ts) and keeps the browser's storage, so a case that reloads
+ * seeds the same play id again: what a card keeps in the reader's browser (`readerMemory`, keyed by the play) is what a reload brings back.
+ *
+ * Each case names the defect that turns it red, its poison, and `KB_POISON=<key>` (a comma list; `all` for every key) poisons it that way, as e2e/origin-effects.spec.ts's `KB_POISON` does: the poison keys are named in
+ * `poisoned('<key>')` in each case. `without` takes a case's card off the post (the case then looks for a card that is not there).
+ */
+const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
+const poisoned = (key: string): boolean => POISONED.has(key) || POISONED.has('all');
+test.use({ bypassCSP: true });
+
+const DESK = { width: 1280, height: 800 } as const;
+const PHONE = { width: 390, height: 844 } as const;
+
+/** The plays' ids, fixed so that a reload names the same play (a reader's memory is keyed by it). */
+const PLAY = { heads: '00000000-0000-4000-8000-000000000a01', slog: '00000000-0000-4000-8000-000000000a02', tune: '00000000-0000-4000-8000-000000000a03', ads: '00000000-0000-4000-8000-000000000a04', present: '00000000-0000-4000-8000-000000000a05', curtains: '00000000-0000-4000-8000-000000000a06', hotbox: '00000000-0000-4000-8000-000000000a07' } as const;
+
+const WORDS = 'The physics in the original engine were never the problem, and I will say so again. I played forty of the contest entries last weekend, and the ones that felt good all used the default settings. Anyway the new level editor is fine. Stop asking for slopes. That is all, and I will not be taking questions. Thank you for reading, and good night.';
+const TAG = 'THE-WORDS-OF-THE-SEASON-TWO-POST';
+const SAID = `${TAG} ${WORDS}`;
+
+interface Play { readonly card: string; readonly id: string; readonly layer?: number; readonly config?: Readonly<Record<string, unknown>>; readonly ends?: boolean }
+interface Setup {
+  readonly plays: readonly Play[];
+  /** The post's words. */
+  readonly words?: string;
+  /** Posts above and below the card's, so a post has neighbors. */
+  readonly neighbors?: number;
+  /** Reactions on the post, by other players' characters: kind for each. */
+  readonly reactions?: readonly string[];
+}
+
+/** A setup with its card taken off the post, when the case is poisoned that way. */
+const without = (key: string, setup: Setup): Setup => (poisoned(key) ? { ...setup, plays: [] } : setup);
+
+/** The post the cases read: the article that holds the words. */
+const article = (page: Page) => page.locator('article', { has: page.locator('.kb-act-main', { hasText: TAG }) }).last();
+const grid = (page: Page) => article(page).locator('.kb-act-grid').first();
+const area = (page: Page) => article(page).locator('.kb-act-main[data-kb-content-area]').first();
+
+interface Rect { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number }
+const rectOf = (el: Locator): Promise<Rect> => el.evaluate((e) => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; });
+const padBoxOf = (el: Locator): Promise<Rect> => el.evaluate((e) => { const r = e.getBoundingClientRect(); return { left: r.left + e.clientLeft, top: r.top + e.clientTop, right: r.left + e.clientLeft + e.clientWidth, bottom: r.top + e.clientTop + e.clientHeight }; });
+
+/** Seeds a thread with the post and its plays through the fake, and opens it in the app. Returns once the post is drawn. */
+async function open(page: Page, setup: Setup, size: { width: number; height: number } = DESK) {
+  await page.setViewportSize(size);
+  await page.addInitScript(() => { try { sessionStorage.setItem('kb-demo-preferences', JSON.stringify({ gameSound: 'off' })); } catch { /* not kept */ } });
+  await page.goto('/b/general');
+  await page.waitForFunction(() => '__kbFake' in globalThis);
+  const thread = await page.evaluate(({ plays, words, neighbors, reactions }) => {
+    const w = globalThis as E2eWindow;
+    const fake = w.__kbFake;
+    const { characters } = w.__kbDemo;
+    const made = fake.seed.thread('general', characters.spritey, 'Season Two', 'The thread the cards are on.');
+    const filler = (n: number) => Array.from({ length: n }, (_, i) => fake.seed.post(made.thread, characters.spritey, `Neighbor post ${i + 1}: ${'ordinary words '.repeat(30)}`));
+    filler(neighbors);
+    const post = fake.seed.post(made.thread, characters.spritey, words);
+    filler(neighbors);
+    const caster = fake.seed.character(fake.seed.account('season-two-caster', { seasoned: true }), 'Casty', 'face');
+    reactions.forEach((kind, i) => { const who = fake.seed.account(`reactor-${i}`, { seasoned: true }); fake.seed.react(who, fake.seed.character(who, `Reactor ${i}`, 'face'), post, kind); });
+    plays.forEach((p, i) => {
+      const end = p.ends ? { ends: new Date(Date.now() + 3 * 86_400_000).toISOString(), at: Date.now() } : {};
+      fake.seed.card(caster, post, p.card, { layer: p.layer ?? i + 1, live: true, config: p.config ?? {}, message: 'Season Two', id: p.id, ...end });
+    });
+    return made.thread;
+  }, { plays: setup.plays, words: setup.words ?? SAID, neighbors: setup.neighbors ?? 0, reactions: setup.reactions ?? [] });
+  await page.evaluate((t) => { history.pushState(null, '', `/t/${t}`); window.dispatchEvent(new PopStateEvent('popstate')); }, thread);
+  await expect(article(page)).toBeVisible({ timeout: 20_000 });
+  await page.evaluate(() => document.fonts.ready);
+  await article(page).scrollIntoViewIfNeeded();
+}
+
+/* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ Heads Will Roll */
+
+const HEADS: Setup = { plays: [{ card: 'heads-will-roll', id: PLAY.heads }], reactions: ['thumbs-up', 'thumbs-up', 'fire'] };
+const heads = (page: Page) => area(page).locator('.dw-hwr-head');
+const headOf = (page: Page, kind: string) => area(page).locator(`.dw-hwr-head[data-head="k:${kind}"]`);
+const countOf = (head: Locator) => head.locator('.dw-hwr-face b').innerText().then(Number);
+
+/** Every head's box against the content area's padding box, each frame for `ms` in the page: how far past a border the worst frame was, and how far a head moved. */
+const orbitRun = (page: Page, ms: number, against: 'area' | 'words' = 'area') => page.evaluate(([span, box]) => new Promise<{ worst: number; moved: number; frames: number; heads: number }>((done) => {
+  const areaEl = document.querySelector(box === 'words' ? 'article:has(.dw-hwr) .kb-bb' : 'article:has(.dw-hwr) .kb-act-main[data-kb-content-area]')!;
+  const list = [...document.querySelectorAll('article:has(.dw-hwr) .dw-hwr-head')];
+  const past = () => { const a = areaEl.getBoundingClientRect(); const l = a.left + areaEl.clientLeft, t = a.top + areaEl.clientTop, r = l + areaEl.clientWidth, b = t + areaEl.clientHeight; return Math.max(0, ...list.flatMap((h) => { const q = h.getBoundingClientRect(); return [l - q.left, t - q.top, q.right - r, q.bottom - b]; })); };
+  const start = list.map((h) => { const q = h.getBoundingClientRect(); return [q.left, q.top] as const; });
+  let worst = 0, frames = 0, moved = 0;
+  const began = performance.now();
+  const tick = () => {
+    worst = Math.max(worst, past()); frames++;
+    moved = Math.max(moved, ...list.map((h, i) => { const q = h.getBoundingClientRect(); return Math.hypot(q.left - start[i]![0], q.top - start[i]![1]); }));
+    if (performance.now() - began < span) requestAnimationFrame(tick); else done({ worst, moved, frames, heads: list.length });
+  };
+  requestAnimationFrame(tick);
+}), [ms, against] as const);
+
+for (const [name, size] of [['desktop', DESK], ['phone', PHONE]] as const) {
+  /**
+   * Poison: a head that leaves the content area (the orbit's reach not fitted to the box), or heads that stand still.
+   */
+  test(`Heads Will Roll: the heads orbit inside the content area and never past its borders, at ${name} width`, async ({ page }) => {
+    await open(page, HEADS, size);
+    await expect(heads(page)).toHaveCount(3);
+    await settled(page, { loops: true });
+    const run = await orbitRun(page, 3000, poisoned('heads-orbit') ? 'words' : 'area');
+    expect(run.heads).toBe(3);
+    expect(run.frames, 'the run read many frames').toBeGreaterThan(30);
+    expect(run.worst, 'the worst frame has no head past a border of the area (px)').toBeLessThanOrEqual(1);
+    expect(run.moved, 'a head moved over the run (px)').toBeGreaterThan(3);
+    const a = await rectOf(area(page));
+    const ground = await rectOf(area(page).locator('.dw-hwr-ground'));
+    expect(Math.abs(ground.left - a.left) + Math.abs(ground.right - a.right) + Math.abs(ground.top - a.top) + Math.abs(ground.bottom - a.bottom), 'the starfield fills the area').toBeLessThanOrEqual(6);
+  });
+}
+
+/**
+ * Poison: a press that is not taken as a catch (the click lands on a head and the reaction never starts), or a count that rises at the press and not after the grace.
+ */
+test('Heads Will Roll: a click catches a head, and its count rises after the grace', async ({ page }) => {
+  await open(page, HEADS);
+  const head = headOf(page, 'thumbs-up');
+  await expect(head).toBeVisible();
+  expect(await countOf(head)).toBe(2);
+  /* The backend is asked for a reaction only after the grace: the fake's own `react`, counted as the page calls it. */
+  await page.evaluate(() => { const fake = (globalThis as E2eWindow).__kbFake; const real = fake.react.bind(fake); const calls: number[] = []; (globalThis as { __kbReacts?: number[] }).__kbReacts = calls; fake.react = (...a: Parameters<typeof real>) => { calls.push(Date.now()); return real(...a); }; });
+  const asked = () => page.evaluate(() => (globalThis as { __kbReacts?: number[] }).__kbReacts?.length ?? -1);
+  /* A head moves, so the press is made at where it is now, in the page's own frame, and repeated while it misses. */
+  for (let tries = 0; tries < 8 && (await head.getAttribute('data-pending')) === null; tries++) {
+    const r = await rectOf(head);
+    await page.mouse.click((r.left + r.right) / 2 + (poisoned('heads-catch') ? 300 : 0), (r.top + r.bottom) / 2);
+    await page.waitForTimeout(80);
+  }
+  await expect(head, 'the catch is pending: it counts after the grace and can be undone').toHaveAttribute('data-pending', '');
+  expect(await head.getAttribute('aria-label')).toContain('counting soon');
+  expect(await asked(), 'the backend has not been asked yet: the reaction is held for the grace, as the row holds it').toBe(0);
+  await expect.poll(asked, { message: 'the reaction is sent after the grace (5 s)', timeout: 12_000 }).toBe(1);
+  await expect(head, 'and the head is the reader\'s own, no longer pending').not.toHaveAttribute('data-pending', '');
+  await expect(head).toHaveAttribute('data-yours', '');
+  expect(await countOf(head), 'the count is one more than it was').toBe(3);
+});
+
+/**
+ * Poison: heads out of the tab order, or an Enter that catches at once (no reel).
+ */
+test('Heads Will Roll: Tab reaches a head, Enter reels it in and the reaction lands after the reel', async ({ page }) => {
+  await open(page, HEADS);
+  await expect(heads(page)).toHaveCount(3);
+  await page.locator('body').click({ position: { x: 1, y: 1 } });
+  let focused = '';
+  for (let i = 0; i < 120 && focused === ''; i++) {
+    await page.keyboard.press('Tab');
+    focused = await page.evaluate(() => { const a = document.activeElement; return a?.classList.contains('dw-hwr-head') ? (a.getAttribute('data-head') ?? '') : ''; });
+  }
+  expect(focused, 'a Tab reached a head').not.toBe('');
+  const head = area(page).locator(`.dw-hwr-head[data-head="${focused}"]`);
+  const before = focused === 'react' ? 0 : await countOf(head);
+  expect(focused, 'the heaviest head is first in the tab order').toBe('k:thumbs-up');
+  if (!poisoned('heads-reel')) await page.keyboard.press('Enter');
+  await expect(area(page).locator('.dw-hwr-reel'), 'a bar shows the reel').toBeVisible();
+  expect(await countOf(head), 'nothing lands at the press').toBe(before);
+  await expect.poll(() => head.getAttribute('data-pending'), { message: 'the reaction is taken after the reel', timeout: 6000 }).not.toBeNull();
+  await expect(head, 'and is the reader\'s own after the grace').toHaveAttribute('data-yours', '', { timeout: 12_000 });
+  expect(await countOf(head), 'one more than it was').toBe(before + 1);
+});
+
+test.describe('Heads Will Roll under reduced motion', () => {
+  test.use({ reducedMotion: 'reduce' });
+  /**
+   * Poison: heads that keep moving under reduced motion.
+   */
+  test('the heads stand still, inside the area', async ({ page }) => {
+    if (poisoned('heads-still')) await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await open(page, HEADS);
+    await expect(heads(page)).toHaveCount(3);
+    await settled(page, { loops: true });
+    const run = await orbitRun(page, 1500);
+    expect(run.moved, 'no head moved (px)').toBeLessThanOrEqual(0.5);
+    expect(run.worst, 'and they stand inside the area').toBeLessThanOrEqual(1);
+  });
+});
+
+/* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ Console Slog */
+
+const SLOG: Setup = { plays: [{ card: 'console-slog', id: PLAY.slog }] };
+const bar = (page: Page) => area(page).locator('.dw-slog-bar');
+const out = (page: Page) => area(page).locator('[data-kb-slog-out]');
+/** The characters the terminal has typed: its output, less the hidden rest and the cursor. */
+const typed = (page: Page) => out(page).evaluate((el) => [...el.childNodes].filter((n) => !(n instanceof Element && (n.hasAttribute('data-kb-slog-rest') || n.hasAttribute('data-kb-cursor')))).map((n) => n.textContent ?? '').join('').length);
+const totalOf = (page: Page) => out(page).evaluate((el) => (el.textContent ?? '').length);
+
+/**
+ * Poison: a press that types nothing, or momentum that never builds (a press worth one character however fast).
+ */
+test('Console Slog: key presses type the post, a faster rhythm types more a press', async ({ page }) => {
+  await open(page, SLOG);
+  await expect(bar(page)).toBeVisible();
+  expect(await typed(page), 'nothing is typed at first').toBe(0);
+  await bar(page).focus();
+  if (!poisoned('slog-type')) await page.keyboard.press('a');
+  await expect.poll(() => typed(page), { message: 'one press types one character' }).toBe(1);
+  for (let i = 0; i < 39; i++) await page.keyboard.press('s');
+  const after = await typed(page);
+  expect(after, '40 presses in rhythm type more than 40 characters: a press is worth more as it is kept up').toBeGreaterThan(41);
+  expect(after, 'and not the whole post yet').toBeLessThan(SAID.length);
+  expect(await area(page).locator('.dw-slog-ground').isVisible(), 'the terminal is still up').toBe(true);
+});
+
+/**
+ * Poison: a held key's repeats counted as presses.
+ */
+test('Console Slog: a held key types one character', async ({ page }) => {
+  await open(page, SLOG);
+  await bar(page).focus();
+  if (poisoned('slog-hold')) for (let i = 0; i < 13; i++) await page.keyboard.press('a'); /* thirteen fresh presses, not one held key */
+  else { await page.keyboard.down('a'); for (let i = 0; i < 12; i++) await page.keyboard.down('a'); await page.keyboard.up('a'); }
+  await expect.poll(() => typed(page)).toBe(1);
+  await page.waitForTimeout(300);
+  expect(await typed(page), 'the repeats typed nothing').toBe(1);
+});
+
+/**
+ * Poison: a place kept under the wrong play, or not kept (the reload starts over).
+ */
+test('Console Slog: a reload keeps the place', async ({ page }) => {
+  await open(page, SLOG);
+  await bar(page).focus();
+  for (let i = 0; i < 12; i++) await page.keyboard.press('k');
+  const was = await typed(page);
+  expect(was).toBeGreaterThan(12);
+  /* The write follows the press (an effect); the page keeps it in the browser's storage under the play. */
+  await expect.poll(() => page.evaluate((id) => localStorage.getItem(`kb-reader:${id}`), PLAY.slog)).toContain('shown');
+  if (poisoned('slog-reload')) await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await open(page, SLOG);
+  await expect(bar(page)).toBeVisible();
+  expect(await typed(page), 'the terminal picks up where the reader left it').toBe(was);
+});
+
+/**
+ * Poison: a last character that leaves the terminal up.
+ */
+test('Console Slog: the last character shows the post', async ({ page }) => {
+  await open(page, SLOG);
+  await bar(page).focus();
+  const total = await totalOf(page);
+  for (let i = 0; i < (poisoned('slog-last') ? 5 : 400) && (await area(page).locator('[data-kb-slog]').count()) > 0; i++) {
+    await page.keyboard.press('x');
+    if (i % 20 === 19) await page.waitForTimeout(40);
+  }
+  await expect(area(page).locator('[data-kb-slog]'), 'the terminal goes').toHaveCount(0);
+  expect(total, 'the terminal held the whole post').toBeGreaterThanOrEqual(SAID.length);
+  await expect(area(page).locator('.kb-bb').first()).toContainText('Thank you for reading, and good night.');
+  expect(await area(page).locator('.dw-slog-ground').count()).toBe(0);
+});
+
+/* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ Tune It Out */
+
+const TUNE: Setup = { plays: [{ card: 'tune-it-out', id: PLAY.tune }], neighbors: 1 };
+const cover = (page: Page) => article(page).locator('.kb-row-cover');
+const set = (page: Page) => cover(page).locator('.dw-tune');
+const fine = (page: Page) => set(page).getByRole('slider', { name: 'Fine tuning' });
+const hold = (page: Page) => set(page).getByRole('slider', { name: 'Vertical hold' });
+
+/**
+ * Poison: a cover that is not the row's size, a post that can still be pressed or tabbed to under the set, or a postbit left uncovered.
+ */
+test('Tune It Out: the row is covered and inert, and a Tab stays in the set', async ({ page }) => {
+  await open(page, without('tune-covered', TUNE));
+  await expect(set(page)).toBeVisible();
+  const g = await rectOf(grid(page));
+  const c = await rectOf(cover(page));
+  expect(Math.abs(c.left - g.left) + Math.abs(c.top - g.top) + Math.abs(c.right - g.right) + Math.abs(c.bottom - g.bottom), 'the set is the row\'s own size').toBeLessThanOrEqual(4);
+  /* The postbit is the post's own, not the copy in the set's picture. */
+  const points = await grid(page).evaluate((g) => {
+    const mid = (r: DOMRect) => [(r.left + r.right) / 2, (r.top + r.bottom) / 2] as const;
+    const own = [...g.querySelectorAll('.kb-postbit')].find((p) => p.closest('.kb-row-cover') === null)!;
+    return { row: mid(g.getBoundingClientRect()), postbit: mid(own.getBoundingClientRect()) };
+  });
+  for (const [what, at] of [['the middle of the row', points.row], ['the postbit', points.postbit]] as const) {
+    const found = await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('.dw-tune') !== null, at);
+    expect(found, `a pointer finds the set over ${what}`).toBe(true);
+  }
+  expect(await grid(page).evaluate((el) => [...el.children].filter((k) => !k.classList.contains('kb-row-cover')).every((k) => k.hasAttribute('inert'))), 'everything of the row but the cover is inert').toBe(true);
+  await page.locator('body').click({ position: { x: 1, y: 1 } });
+  const seen = new Set<string>();
+  for (let i = 0; i < 90; i++) {
+    await page.keyboard.press('Tab');
+    const at = await page.evaluate(() => {
+      const a = document.activeElement;
+      return { under: a?.closest('.kb-act-grid')?.textContent?.includes('THE-WORDS-OF-THE-SEASON-TWO-POST') === true && a?.closest('.kb-row-cover') === null, dial: a?.getAttribute('role') === 'slider' ? a.getAttribute('aria-label') : null };
+    });
+    expect(at.under, `a Tab reached something of the covered post (press ${i + 1})`).toBe(false);
+    if (at.dial) seen.add(at.dial);
+  }
+  expect([...seen].sort(), 'both dials are in the tab order').toEqual(['Fine tuning', 'Vertical hold']);
+});
+
+/**
+ * Poison: a dial that takes no key, a step that is not the same for each key, or a picture that does not change with the dial.
+ */
+test('Tune It Out: arrow keys turn each dial, and the snow and the roll change with them', async ({ page }) => {
+  await open(page, without('tune-keys', TUNE));
+  await expect(set(page)).toBeVisible();
+  const kept = (await keptSet(page, PLAY.tune))!;
+  const snowOpacity = () => set(page).locator('.dw-tune-snow').evaluate((el) => Number((el as HTMLElement).style.opacity));
+  /* A step: each arrow is one step of the dial, a page key five. */
+  await fine(page).focus();
+  await page.keyboard.press('Home');
+  expect(await dialAt(fine(page))).toBe(0);
+  await page.keyboard.press('ArrowRight');
+  expect(await dialAt(fine(page)), 'an arrow is one step (0.008)').toBeCloseTo(0.008, 3);
+  await page.keyboard.press('PageUp');
+  expect(await dialAt(fine(page)), 'a page key is five').toBeCloseTo(0.048, 3);
+  await page.keyboard.press('ArrowLeft');
+  expect(await dialAt(fine(page))).toBeCloseTo(0.04, 3);
+  await hold(page).focus();
+  await page.keyboard.press('End');
+  expect(await dialAt(hold(page))).toBe(1);
+  await page.keyboard.press('ArrowDown');
+  expect(await dialAt(hold(page)), 'the hold turns by the same step').toBeCloseTo(0.992, 3);
+  /* The snow is the fine tuning's: thick far from the station, thin on it. The roll is the hold's: its words go from rolling to steady. */
+  const far = kept.station.x > 0.5 ? 0 : 1;
+  await fine(page).focus();
+  await page.keyboard.press(far === 0 ? 'Home' : 'End');
+  const farText = await fine(page).getAttribute('aria-valuetext');
+  const farSnow = await snowOpacity();
+  await turnDialTo(page, fine(page), kept.station.x);
+  const nearText = await fine(page).getAttribute('aria-valuetext');
+  const nearSnow = await snowOpacity();
+  expect(nearText, 'the fine tuning\'s words change with it').not.toBe(farText);
+  expect(nearSnow, 'the snow is thinner on the station than far from it').toBeLessThan(farSnow - 0.2);
+  const farY = kept.station.y > 0.5 ? 0 : 1;
+  await hold(page).focus();
+  await page.keyboard.press(farY === 0 ? 'Home' : 'End');
+  const rollFar = await hold(page).getAttribute('aria-valuetext');
+  await turnDialTo(page, hold(page), kept.station.y);
+  const rollNear = await hold(page).getAttribute('aria-valuetext');
+  expect(rollNear, 'the vertical hold\'s words change with it').not.toBe(rollFar);
+  expect(rollNear?.toLowerCase(), 'on the station the picture is steady').toContain('steady');
+  /* Each dial is readable whatever the other is: the first still says what it says. */
+  expect(await fine(page).getAttribute('aria-valuetext')).toContain('clear');
+});
+
+/**
+ * Poison: a lock that leaves the set standing, or a post that is still inert after it.
+ */
+test('Tune It Out: locking reveals the post', async ({ page }) => {
+  await open(page, without('tune-lock', TUNE));
+  await expect(set(page)).toBeVisible();
+  await lockTheSet(page, set(page), PLAY.tune);
+  await expect(set(page), 'the set goes after its reveal').toHaveCount(0, { timeout: 10_000 });
+  await expect(cover(page)).toHaveCount(0);
+  expect(await grid(page).evaluate((el) => [...el.children].some((k) => k.hasAttribute('inert') && !k.classList.contains('kb-row-layer'))), 'the post is no longer inert').toBe(false);
+  await expect(area(page).locator('.kb-bb')).toContainText('Thank you for reading, and good night.');
+});
+
+/**
+ * Poison: dials that are not kept (the reader starts again from static), or a station that is drawn again.
+ */
+test('Tune It Out: a reload shows it tuned', async ({ page }) => {
+  await open(page, without('tune-reload', TUNE));
+  await expect(set(page)).toBeVisible();
+  await lockTheSet(page, set(page), PLAY.tune);
+  await expect(set(page)).toHaveCount(0, { timeout: 10_000 });
+  const kept = (await keptSet(page, PLAY.tune))!;
+  await page.reload();
+  await open(page, without('tune-reload', TUNE));
+  /* The fake's world, and the lock's release with it, starts over; what the browser kept is the station and the dials, so the set comes up on the station and opens on its own, with no dial turned. */
+  const second = await keptSet(page, PLAY.tune);
+  expect(second?.station, 'the station is the same one').toEqual(kept.station);
+  await expect(cover(page), 'with the dials where they were left, the set opens by itself').toHaveCount(0, { timeout: 10_000 });
+  await expect(area(page).locator('.kb-bb')).toContainText('Thank you for reading, and good night.');
+});
+
+/* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ AdFlock Minus */
+
+/* A flock is dealt to cover the words' box: a long post takes a full hand (nine windows), a short one two or three. */
+const LONG = [SAID, ...Array.from({ length: 5 }, (_, i) => `Paragraph ${i + 2}. ${WORDS} ${WORDS}`)].join('\n\n');
+const ADS: Setup = { plays: [{ card: 'adflock-minus', id: PLAY.ads }], neighbors: 2, words: LONG };
+const windows = (page: Page) => article(page).locator('.dw-ad');
+const windowOf = (page: Page, title: string) => article(page).locator('.dw-ad').filter({ has: page.locator('.dw-ad-title', { hasText: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) });
+const DECOYS = {
+  dodge: ['Congratulations!!!', 'Your AI companion'],
+  hydra: ['Mod Bot (1 new message)', 'DOWNLOAD MORE RAM', 'Rate your ad experience'],
+  nothanks: ['aura.finance', 'Warning', 'Cookies'],
+} as const;
+
+/** Opens the post until the load has dealt a window of the decoy's kind: each load is dealt fresh, and a hand holds at most nine of the eleven. */
+async function openWith(page: Page, kind: keyof typeof DECOYS, key: string): Promise<Locator> {
+  for (let load = 0; load < 6; load++) {
+    if (load > 0) await page.reload();
+    await open(page, without(key, ADS));
+    await expect.poll(() => windows(page).count(), { message: 'a flock is dealt' }).toBeGreaterThan(2);
+    for (const title of DECOYS[kind]) if ((await windowOf(page, title).count()) > 0) return windowOf(page, title).first();
+  }
+  throw new Error(`no load dealt a ${kind} window in six tries`);
+}
+
+/**
+ * The obstacle's controls are small on purpose (a tiny no-thanks line, a window's ×), and "An accessible path costs what the obstacle costs": the path is the keyboard's, the same decoys at the same count of presses. So each close,
+ * no-thanks and call-to-action control is a real button, in the tab order, and a Tab then Enter reaches and presses it with no pointer at all.
+ * Poison: a control that is a div, or has tabindex -1, or is taken out of the tab order.
+ */
+test('AdFlock Minus: every close, no-thanks and call-to-action control is a button a Tab reaches and Enter presses', async ({ page }) => {
+  await open(page, ADS);
+  await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
+  if (poisoned('ads-keys')) await page.evaluate(() => document.querySelectorAll('.dw-ad-nt').forEach((b) => b.setAttribute('tabindex', '-1')));
+  const controls = await page.evaluate(() => [...document.querySelectorAll('.dw-adflock-layer :is(.dw-ad-x, .dw-ad-nt, .dw-ad-cta)')].map((el) => ({ tag: el.tagName, tab: (el as HTMLElement).tabIndex, name: el.getAttribute('aria-label') ?? el.textContent })));
+  expect(controls.filter((c) => c.tag !== 'BUTTON' || c.tab < 0), 'each is a real button in the tab order').toEqual([]);
+  expect(controls.length, 'a close and a call to action to every window, and a no-thanks line to some').toBeGreaterThanOrEqual((await windows(page).count()) * 2);
+  /* Tab through the page: every control is reached, and each reached one is the one that holds focus (so Enter presses it). */
+  await page.locator('body').click({ position: { x: 1, y: 1 } });
+  const want = await windows(page).locator(':is(.dw-ad-x, .dw-ad-nt, .dw-ad-cta)').count();
+  const reached = new Set<string>();
+  for (let i = 0; i < 200 && reached.size < want; i++) {
+    await page.keyboard.press('Tab');
+    const at = await page.evaluate(() => { const a = document.activeElement; return a?.matches('.dw-adflock-layer :is(.dw-ad-x, .dw-ad-nt, .dw-ad-cta)') ? `${a.closest('[role=dialog]')?.getAttribute('aria-labelledby')}:${a.className}` : null; });
+    if (at) reached.add(at);
+  }
+  expect(reached.size, 'a Tab reached every close, no-thanks and call-to-action control').toBe(want);
+  /* Enter on a no-thanks line closes its window (or, with none dealt, on a × is the decoy's own business, asserted above). */
+  const nt = windows(page).locator('.dw-ad-nt').first();
+  if ((await nt.count()) > 0) {
+    const handle = await nt.evaluateHandle((e) => e.closest('[role=dialog]')!);
+    await nt.focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => handle.evaluate((e) => e.isConnected)).toBe(false);
+  }
+});
+
+/**
+ * Poison: windows past the row's neighbors (an overhang that is not held to the gap), or a flock that leaves the words uncovered.
+ */
+test('AdFlock Minus: the windows cover the row and not the posts around it', async ({ page }) => {
+  await open(page, without('ads-cover', ADS));
+  await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
+  const layer = article(page).locator('.dw-adflock-layer');
+  expect(await layer.evaluate((el) => getComputedStyle(el).overflow), 'the layer clips its windows').toBe('hidden');
+  const g = await rectOf(grid(page));
+  const l = await rectOf(layer);
+  expect(l.left, 'the layer is no wider than the row').toBeGreaterThanOrEqual(g.left - 15);
+  expect(l.top, 'at most the overhang above').toBeGreaterThanOrEqual(g.top - 15);
+  expect(l.bottom, 'and below').toBeLessThanOrEqual(g.bottom + 15);
+  /* No other post is under the layer: each neighbor's box and the layer share no more than a pixel. */
+  const neighbors = await page.evaluate(() => { const me = document.querySelector('.dw-adflock-layer')!.closest('article')!; return [...me.parentElement!.children].filter((k) => k !== me && k.tagName === 'ARTICLE').map((k) => { const r = k.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; }); });
+  expect(neighbors.length, 'the post has neighbors').toBeGreaterThanOrEqual(2);
+  for (const n of neighbors) {
+    const overlap = Math.min(l.right, n.right) - Math.max(l.left, n.left) > 0 ? Math.min(l.bottom, n.bottom) - Math.max(l.top, n.top) : 0;
+    expect(overlap, 'the flock\'s layer reaches no other post (px of overlap)').toBeLessThanOrEqual(1);
+  }
+  /* The words are covered: a grid of points over the words' box, most of them under some window. */
+  const covered = await page.evaluate(() => {
+    const words = document.querySelector('.dw-adflock-layer')!.closest('article')!.querySelector('.kb-bb')!.getBoundingClientRect();
+    const wins = [...document.querySelectorAll('.dw-adflock-layer .dw-ad')].map((w) => w.getBoundingClientRect());
+    let hit = 0, all = 0;
+    for (let i = 0; i < 12; i++) for (let j = 0; j < 6; j++) {
+      const x = words.left + ((i + 0.5) / 12) * words.width, y = words.top + ((j + 0.5) / 6) * words.height;
+      all++;
+      if (wins.some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)) hit++;
+    }
+    return hit / all;
+  });
+  expect(covered, 'the share of the words\' box under a window (windows overlap, and each is jittered in its cell)').toBeGreaterThan(0.35);
+});
+
+/**
+ * Poison: a window that does not follow the pointer on its title bar, or a keyboard that cannot move it.
+ */
+test('AdFlock Minus: a drag moves a window by its title bar, and so does an arrow key', async ({ page }) => {
+  await open(page, without('ads-drag', ADS));
+  await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
+  const top = windows(page).last();
+  const bar = top.locator('.dw-ad-tb');
+  const layer = await rectOf(article(page).locator('.dw-adflock-layer'));
+  const w0 = await rectOf(top);
+  const dx = w0.right + 30 <= layer.right ? 30 : -30;
+  const dy = w0.bottom + 20 <= layer.bottom ? 20 : -20;
+  const b = await rectOf(bar);
+  const from = { x: b.left + 12, y: (b.top + b.bottom) / 2 };
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('.dw-ad-tb') !== null, [from.x, from.y] as const), 'the title bar is what is under the pointer').toBe(true);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + dx / 2, from.y + dy / 2, { steps: 4 });
+  await page.mouse.move(from.x + dx, from.y + dy, { steps: 4 });
+  await page.mouse.up();
+  const w1 = await rectOf(top);
+  expect(w1.left - w0.left, 'it moved with the pointer across').toBeCloseTo(dx, 0);
+  expect(w1.top - w0.top, 'and down').toBeCloseTo(dy, 0);
+  await bar.focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  const w2 = await rectOf(top);
+  expect(Math.abs(w2.left - w1.left), 'an arrow key moves a focused title bar 20 px, twice here').toBeGreaterThanOrEqual(20);
+});
+
+/**
+ * Poison: a dodge that closes at the first press (or never), a hydra that closes without another, or a no-thanks × that closes.
+ */
+test('AdFlock Minus: a dodging × leaps twice and closes on the third press', async ({ page }) => {
+  const win = await openWith(page, 'dodge', 'ads-dodge');
+  const handle = await win.elementHandle();
+  const x = win.getByRole('button', { name: /^Close / });
+  const total = await windows(page).count();
+  const places: string[] = [];
+  for (let press = 1; press <= 2; press++) {
+    const was = JSON.stringify(await rectOf(win));
+    await x.focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => JSON.stringify(await rectOf(win)), { message: `the window leaps at press ${press}`, timeout: 4000 }).not.toBe(was);
+    places.push(was);
+    expect(await handle!.evaluate((e) => e.isConnected), `the window is still there after press ${press}`).toBe(true);
+    expect(await windows(page).count(), 'and no other came').toBe(total);
+  }
+  await x.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => handle!.evaluate((e) => e.isConnected), { message: 'the third press closes it' }).toBe(false);
+  expect(await windows(page).count()).toBe(total - 1);
+});
+
+test('AdFlock Minus: a hydra\'s × closes its window and another pops up', async ({ page }) => {
+  const win = await openWith(page, 'hydra', 'ads-hydra');
+  const handle = await win.elementHandle();
+  const total = await windows(page).count();
+  await win.getByRole('button', { name: /^Close / }).focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => handle!.evaluate((e) => e.isConnected), { message: 'it closes' }).toBe(false);
+  expect(await windows(page).count(), 'another popped up in its place').toBe(total);
+});
+
+/**
+ * An ad's call to action pops up another ad under the same limit of spawns a load has (three): spend them with it, and then a hydra's × only closes.
+ * Poison: a limit that is not held (the hydra opens another after three), or a call to action that opens nothing.
+ */
+test('AdFlock Minus: a call to action pops up another ad, and once the three spawns are spent a hydra\'s × only closes', async ({ page }) => {
+  const win = await openWith(page, 'hydra', 'ads-cta');
+  const handle = await win.elementHandle();
+  const total = await windows(page).count();
+  for (let spawn = 1; spawn <= 3; spawn++) {
+    await windows(page).first().locator('.dw-ad-cta').focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => windows(page).count(), { message: `call to action ${spawn} pops up another ad` }).toBe(total + spawn);
+  }
+  await windows(page).first().locator('.dw-ad-cta').focus();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  expect(await windows(page).count(), 'a fourth call to action opens nothing').toBe(total + 3);
+  await win.getByRole('button', { name: /^Close / }).focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => handle!.evaluate((e) => e.isConnected), { message: 'the hydra closes' }).toBe(false);
+  expect(await windows(page).count(), 'and nothing popped up').toBe(total + 2);
+});
+
+test('AdFlock Minus: a no-thanks ad\'s × is dead and its tiny line of words closes it', async ({ page }) => {
+  const win = await openWith(page, 'nothanks', 'ads-nothanks');
+  const handle = await win.elementHandle();
+  const total = await windows(page).count();
+  await win.getByRole('button', { name: /^Close / }).focus();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  expect(await handle!.evaluate((e) => e.isConnected), 'the × does nothing').toBe(true);
+  expect(await windows(page).count()).toBe(total);
+  await win.locator('.dw-ad-nt').focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => handle!.evaluate((e) => e.isConnected), { message: 'the line of words closes it' }).toBe(false);
+  expect(await windows(page).count()).toBe(total - 1);
+});
+
+/**
+ * Poison: a flock kept across loads (the same windows in the same places).
+ */
+test('AdFlock Minus: a reload deals again', async ({ page }) => {
+  /* The poison is a deal that is the same each load: the page's random is a fixed stream. */
+  if (poisoned('ads-reload')) await page.addInitScript(() => { let a = 12345; Math.random = () => { a = (a * 1664525 + 1013904223) % 4294967296; return a / 4294967296; }; });
+  const signature = async () => {
+    await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
+    return page.evaluate(() => [...document.querySelectorAll('.dw-adflock-layer .dw-ad')].map((w) => `${w.querySelector('.dw-ad-title')!.textContent}@${Math.round((w as HTMLElement).offsetLeft)},${Math.round((w as HTMLElement).offsetTop)}`).join('|'));
+  };
+  await open(page, ADS);
+  const first = await signature();
+  /* Close one: the next load brings it back. */
+  await windows(page).last().locator('.dw-ad-tb').focus();
+  await page.reload();
+  await open(page, ADS);
+  const second = await signature();
+  expect(second, 'a fresh hand, placed afresh').not.toBe(first);
+});
+
+/* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ Present For You */
+
+const WHOOPS_GIFT = { card: 'whoops', config: { color: '#19e3ff', seed: 2591 } } as const;
+
+/**
+ * Wraps a gift in a present on the post, as the giver: the demo's player, whose Hooligan plays it on Spritey's post (the demo's other player's), then signs the page in as `who` and opens the thread again.
+ * The giver plays through the fake's own `playCard`, as the app's play form does (its gift argument), holding the box and the gift in the hand.
+ */
+async function wrapAndOpenAs(page: Page, who: 'giver' | 'author' | 'stranger') {
+  await page.setViewportSize(DESK);
+  await page.addInitScript(() => { try { sessionStorage.setItem('kb-demo-preferences', JSON.stringify({ gameSound: 'off' })); } catch { /* not kept */ } });
+  await page.goto('/b/general');
+  await page.waitForFunction(() => '__kbFake' in globalThis);
+  const { thread, wrapped } = await page.evaluate(async ({ gift, words }) => {
+    const w = globalThis as E2eWindow;
+    const fake = w.__kbFake;
+    const { me, characters } = w.__kbDemo;
+    const made = fake.seed.thread('general', characters.spritey, 'Season Two', 'The thread the present is on.');
+    const post = fake.seed.post(made.thread, characters.spritey, words);
+    fake.seed.wallet(me, 900);
+    fake.seed.cards(me, { 'present-for-you': 1, [gift.card]: 1 });
+    const answer = await fake.playCard('present-for-you', characters.hooligan, post, {}, '', 'post', undefined, undefined, undefined, undefined, gift);
+    return { thread: made.thread, wrapped: answer.ok ? 'ok' : answer.error };
+  }, { gift: WHOOPS_GIFT, words: SAID });
+  expect(wrapped, 'the giver wrapped the gift').toBe('ok');
+  await showAs(page, thread, who);
+  return thread;
+}
+
+/** Signs the page in as a player and shows the thread again from the board, so the thread reads as that player. */
+async function showAs(page: Page, thread: string, who: 'giver' | 'author' | 'stranger') {
+  await page.evaluate(({ role }) => {
+    const w = globalThis as E2eWindow;
+    const fake = w.__kbFake;
+    const { me, other } = w.__kbDemo;
+    fake.signInAs(role === 'giver' ? me : role === 'author' ? other : fake.seed.account('stranger', { seasoned: true }));
+  }, { role: who });
+  await page.evaluate((t) => { history.pushState(null, '', '/b/general'); window.dispatchEvent(new PopStateEvent('popstate')); history.pushState(null, '', `/t/${t}`); window.dispatchEvent(new PopStateEvent('popstate')); }, thread);
+  await expect(article(page)).toBeVisible({ timeout: 20_000 });
+  await page.evaluate(() => document.fonts.ready);
+}
+
+/**
+ * Poison: an Open button for a reader who did not write the post, or a box that names the gift.
+ */
+test('Present For You: the giver plays it with a gift, and the giver and another reader see the box and no Open', async ({ page }) => {
+  for (const who of ['giver', 'stranger'] as const) {
+    /* The poison is a reader who is the author: the box then has its Open. */
+    await wrapAndOpenAs(page, poisoned('present-box') ? 'author' : who);
+    const box = article(page).locator('.dw-present');
+    await expect(box, `${who} sees the box`).toBeVisible();
+    await expect(box).toContainText('A present for Spritey');
+    await expect(box.getByRole('button', { name: 'Open' }), `${who} has no Open`).toHaveCount(0);
+    expect(await box.innerText(), 'the box does not say what is inside').not.toMatch(/whoops/i);
+    await page.reload();
+  }
+});
+
+/**
+ * Poison: an Open that does not land the gift, or a box left up after the open.
+ */
+test('Present For You: the author opens it, and the gift draws', async ({ page }) => {
+  await wrapAndOpenAs(page, 'author');
+  const box = article(page).locator('.dw-present');
+  await expect(box).toContainText('A present for you');
+  expect(await article(page).locator('canvas.kb-whoops-ink, .kb-whoops').count(), 'no ink is on the post before the open').toBe(0);
+  if (!poisoned('present-open')) await box.getByRole('button', { name: 'Open' }).click();
+  await expect(box, 'the box goes after its unwrap').toHaveCount(0, { timeout: 6000 });
+  await expect.poll(() => article(page).locator('canvas.kb-whoops-ink, .kb-whoops').count(), { message: 'the gift draws as itself: Whoops! ink is on the post', timeout: 10_000 }).toBeGreaterThan(0);
+});
+
+/* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ The order */
+
+/**
+ * Poison: layers in the order they were played in (the curtain over the TV, the ads under the smoke), or ads dealt over a shut cover.
+ */
+test('the order: a post with Tune It Out, It\'s Curtains, Hot Box and AdFlock Minus shows the TV first, then the curtain, then the smoke, then the ads', async ({ page }) => {
+  await open(page, {
+    plays: [
+      { card: 'adflock-minus', id: PLAY.ads, layer: 1 },
+      { card: 'hot-box', id: PLAY.hotbox, layer: 2, config: { color: '#ff69b4' }, ends: true },
+      ...(poisoned('order') ? [] : [{ card: 'its-curtains', id: PLAY.curtains, layer: 3, config: { fabric: 'red' } }]),
+      { card: 'tune-it-out', id: PLAY.tune, layer: 4 },
+    ],
+    neighbors: 1,
+    words: LONG,
+  });
+  const onTop = async () => { await grid(page).evaluate((g) => g.scrollIntoView({ block: 'center', behavior: 'instant' })); return grid(page).evaluate((g) => { const r = g.getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 120)); return el?.closest('.dw-tune') ? 'tv' : el?.closest('.dw-curtain-button') ? 'curtain' : el?.closest('.kb-row-layer') ? (el.closest('.kb-row-layer')!.getAttribute('data-kb-card') ?? 'layer') : el?.closest('.dw-ad') ? 'ads' : 'post'; }); };
+  await expect(set(page)).toBeVisible();
+  expect(await onTop(), 'first, the TV').toBe('tv');
+  const zTv = await cover(page).first().evaluate((el) => Number(getComputedStyle(el).zIndex));
+  expect(await windows(page).count(), 'no ad is dealt while a cover is shut').toBe(0);
+  await lockTheSet(page, set(page), PLAY.tune);
+  await expect(set(page)).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.locator('.kb-row-cover .dw-curtain-button')).toBeVisible();
+  expect(await onTop(), 'then the curtain').toBe('curtain');
+  const zCurtain = await cover(page).first().evaluate((el) => Number(getComputedStyle(el).zIndex));
+  expect(await windows(page).count(), 'still no ad under a shut curtain').toBe(0);
+  await page.locator('.kb-row-cover .dw-curtain-button').click();
+  await expect(cover(page)).toHaveCount(0, { timeout: 10_000 });
+  await expect.poll(() => windows(page).count(), { message: 'the ads are dealt once the covers are open' }).toBeGreaterThan(2);
+  const smoke = await grid(page).locator('.kb-row-layer[data-kb-card="hot-box"]').evaluate((el) => Number(getComputedStyle(el).zIndex));
+  const ads = await grid(page).locator('.kb-row-layer[data-kb-card="adflock-minus"]').evaluate((el) => Number(getComputedStyle(el).zIndex));
+  expect([zTv, zCurtain, smoke, ads], 'ranked outermost first: the TV, the curtain, the smoke, the ads (z-index, high is on top)').toEqual([...[zTv, zCurtain, smoke, ads]].sort((a, b) => b - a));
+  expect(new Set([zTv, zCurtain, smoke, ads]).size, 'each its own rank').toBe(4);
+  await expect(grid(page).locator('.kb-row-layer[data-kb-card="hot-box"]')).toBeAttached();
+});
+
+/* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ Axe */
+
+/**
+ * An axe check over a page with each card on its post (the settled page, the card's parts drawn: the heads, the terminal, the shut set, the flock, the box).
+ * Poison: a card's own part with no name, a text under its contrast, or a control a screen reader cannot reach.
+ */
+const AXE: readonly (readonly [string, Setup])[] = [
+  ['Heads Will Roll', { plays: [{ card: 'heads-will-roll', id: PLAY.heads }], reactions: ['thumbs-up', 'thumbs-up', 'fire'], neighbors: 1 }],
+  ['Console Slog', { plays: [{ card: 'console-slog', id: PLAY.slog }], neighbors: 1 }],
+  ['Tune It Out', { plays: [{ card: 'tune-it-out', id: PLAY.tune }], neighbors: 1 }],
+  ['AdFlock Minus', { plays: [{ card: 'adflock-minus', id: PLAY.ads }], neighbors: 1, words: LONG }],
+];
+for (const [name, setup] of AXE) {
+  test(`axe finds nothing on a page with ${name}`, async ({ page }) => {
+    await open(page, setup);
+    /* The poison is a control with no name, which axe reads on any page. */
+    if (poisoned('axe')) await page.evaluate(() => { const b = document.createElement('button'); b.style.cssText = 'width:44px;height:44px'; document.querySelector('main')!.append(b); });
+    if (name === 'AdFlock Minus') await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
+    if (name === 'Tune It Out') await expect(set(page)).toBeVisible();
+    /* The set's snow holds an inline opacity between 0 and 1 for as long as it is up, which `settled` reads as an entrance that never ends: its page waits a beat instead. */
+    if (name === 'Tune It Out') await page.waitForTimeout(800); else await settled(page, { loops: true });
+    /* AdFlock Minus's close, no-thanks and call-to-action controls are the game's obstacle, small on purpose: WCAG 2.5.8 target-size is let go on exactly those selectors, and nothing else. Their keyboard path (a real button in the tab order, Tab and Enter) is held by the case above. */
+    expect(await pageViolations(page, name === 'AdFlock Minus' ? [{ rule: 'target-size', selectors: '.dw-ad-x, .dw-ad-nt, .dw-ad-cta' }] : [])).toEqual([]);
+  });
+}
+
+test('axe finds nothing on a page with Present For You', async ({ page }) => {
+  await wrapAndOpenAs(page, 'stranger');
+  await expect(article(page).locator('.dw-present')).toBeVisible();
+  if (poisoned('axe')) await page.evaluate(() => { const b = document.createElement('button'); b.style.cssText = 'width:44px;height:44px'; document.querySelector('main')!.append(b); });
+  await settled(page, { loops: true });
+  expect(await pageViolations(page)).toEqual([]);
+});
+
+/* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ You Were Saying? */
+
+/**
+ * You Were Saying?'s tail moved to Verdana (design 3.4), and its cursor's offset (`tail.css`, `.dw-ywst-cursor::before`, `bottom: 0.06em`) was derived from Verdana's metrics, not measured: the empty inline the block hangs from
+ * ends where its font's line descends, the block's bottom wants to be where `.dw-ywst-place` ends (0.15em under the baseline), so the offset is the difference. Measured here in the browser: within 0.04em of the CSS's.
+ * The machine's Chromium may not have Verdana: the face that stands in is read from the page (CDP's platform fonts) and named in the failure message.
+ * Poison: an offset taken from Courier's metrics (0.15em), which is more than 0.04em off whatever stands in for Verdana.
+ */
+test('You Were Saying?: the tail cursor\'s offset puts its block on the place\'s bottom, within 0.04em', async ({ page }) => {
+  await page.setViewportSize(DESK);
+  await page.goto('/?fixture=boards&story=boards-20-you-were-saying--one-light');
+  await page.waitForSelector('[data-kb-tail]');
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(800);
+  /* Held at its end: wait for the tail to be typed, so the cursor stands at the end of the run, over the place. */
+  await expect.poll(() => page.locator('.dw-ywst-place').count()).toBeGreaterThan(0);
+  const m = await page.evaluate((extra) => {
+    const cursor = document.querySelector('.dw-ywst-cursor:not([data-kb-mid])') ?? document.querySelector('.dw-ywst-cursor')!;
+    const place = document.querySelector('.dw-ywst-place')!;
+    const fs = parseFloat(getComputedStyle(cursor).fontSize);
+    const c = cursor.getBoundingClientRect();
+    const p = place.getBoundingClientRect();
+    const css = parseFloat(getComputedStyle(cursor, '::before').bottom) / fs + extra;
+    return { fs, cursorBottom: c.bottom, placeBottom: p.bottom, offsetEm: (c.bottom - p.bottom) / fs, css, family: getComputedStyle(cursor).fontFamily };
+  }, poisoned('yws-offset') ? 0.09 : 0);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('DOM.enable'); await cdp.send('CSS.enable');
+  const doc = await cdp.send('DOM.getDocument');
+  const node = await cdp.send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: '[data-kb-tail]' });
+  const fonts = await cdp.send('CSS.getPlatformFontsForNode', { nodeId: node.nodeId });
+  const face = fonts.fonts.map((f) => f.familyName).join(', ');
+  console.log(`You Were Saying? cursor: measured offset ${m.offsetEm.toFixed(3)}em at ${m.fs}px (css ${m.css.toFixed(3)}em), the face used: ${face}`);
+  expect(Math.abs(m.offsetEm - m.css), `the measured offset ${m.offsetEm.toFixed(3)}em against the CSS's ${m.css.toFixed(3)}em, in ${face}`).toBeLessThanOrEqual(0.04);
+});

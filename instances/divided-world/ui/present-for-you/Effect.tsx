@@ -11,7 +11,7 @@
  * Nothing acts in a moment or in History: the box is drawn as it was and has no button, whoever the reader is said to be. A box whose open or end is known (`CardPlay.opened`,
  * `reversed`) draws nothing at all. Privacy: nothing here is computed from what the box holds, which this screen never has.
  */
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ThreadCtx } from '../../../../engine/ui/thread/context.ts';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
@@ -53,21 +53,33 @@ function Box() {
   );
 }
 
+/**
+ * What this screen has seen of its boxes' opens, kept outside the component. When the gift lands the post's effects nest anew (the gift's card wraps, or is wrapped by, this one), and React mounts
+ * this effect afresh: state held in it, and the timer it set, are lost with the unwrap half played, and the box (which the page's own plays learn is opened only later) is drawn again with its Open.
+ * One memory per backend (`api`), so a world, and a test, starts empty.
+ */
+interface Seen { readonly gone: ReadonlySet<Id>; readonly unwrapping: Id | null; readonly outcomes: readonly { readonly box: Id; readonly words: string }[]; readonly moved: boolean }
+interface Memory { seen: Seen; readonly listeners: Set<() => void> }
+const memories = new WeakMap<object, Memory>();
+const memoryOf = (api: object): Memory => {
+  let m = memories.get(api);
+  if (!m) { m = { seen: { gone: new Set(), unwrapping: null, outcomes: [], moved: false }, listeners: new Set() }; memories.set(api, m); }
+  return m;
+};
+const remember = (m: Memory, change: (was: Seen) => Seen): void => { m.seen = change(m.seen); for (const l of [...m.listeners]) l(); };
+
 export function PresentEffect({ post, plays, reader, moment, still, show, met, nameOf, children }: EffectProps) {
   const { api } = useKayfa();
   /* Where a thread keeps its plays: absent outside one (a story's lone post), where the page's own read brings the gift. */
   const thread = useContext(ThreadCtx);
   const reduced = useMotionReduced();
   /* The boxes this screen has seen opened, whose place the page's own read has not yet taken, and the words under each box's button. */
-  const [gone, setGone] = useState<ReadonlySet<Id>>(new Set());
-  const [unwrapping, setUnwrapping] = useState<Id | null>(null);
+  const memory = memoryOf(api);
+  const { gone, unwrapping, outcomes, moved } = useSyncExternalStore((l) => { memory.listeners.add(l); return () => { memory.listeners.delete(l); }; }, () => memory.seen);
+  const setUnwrapping = (to: Id | null): void => remember(memory, (was) => ({ ...was, unwrapping: to }));
   const [problem, setProblem] = useState<{ readonly box: Id; readonly words: string } | null>(null);
-  const [outcomes, setOutcomes] = useState<readonly { readonly box: Id; readonly words: string }[]>([]);
   /* A box this screen opened leaves its place: focus goes to the line that says what became of it, so a keyboard or screen reader reader is not dropped on the page. */
   const said = useRef<HTMLDivElement>(null);
-  const [moved, setMoved] = useState(false);
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  useEffect(() => () => { for (const t of timers.current) clearTimeout(t); }, []);
 
   const live: readonly CardPlay[] = plays.filter((p) => !p.opened && !p.reversed && !gone.has(p.id));
   const author = nameOf(post.character);
@@ -76,10 +88,11 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
 
   /* The box is over: it goes after the unwrap, and a gift that went back says so. */
   const finish = (play: CardPlay, outcome: Outcome) => {
-    setOutcomes((was) => [...was.filter((o) => o.box !== play.id), { box: play.id, words: outcome.did === 'returned' ? returnedWords(outcome.why, nameOf(play.caster)) : LANDED }]);
+    remember(memory, (was) => ({ ...was, outcomes: [...was.outcomes.filter((o) => o.box !== play.id), { box: play.id, words: outcome.did === 'returned' ? returnedWords(outcome.why, nameOf(play.caster)) : LANDED }] }));
     setProblem(null);
-    const done = () => { setGone((was) => new Set([...was, play.id])); setUnwrapping((now) => (now === play.id ? null : now)); setMoved(true); };
-    if (reduced) done(); else timers.current.push(setTimeout(done, UNWRAP_MS));
+    /* Not cleared with this effect: the timer only writes to the memory, which whichever effect is mounted then reads. */
+    const done = () => remember(memory, (was) => ({ ...was, gone: new Set([...was.gone, play.id]), unwrapping: was.unwrapping === play.id ? null : was.unwrapping, moved: true }));
+    if (reduced) done(); else setTimeout(done, UNWRAP_MS);
   };
 
   const open = async (play: CardPlay) => {
@@ -109,7 +122,7 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
   };
   /* A refused or unread open leaves the box shut: the button was disabled while it was out, so focus is put back on it. */
   useEffect(() => { if (problem !== null && unwrapping === null) document.querySelector<HTMLButtonElement>('.dw-present-open')?.focus(); }, [problem, unwrapping]);
-  useEffect(() => { if (moved && said.current) { said.current.focus(); setMoved(false); } }, [moved]);
+  useEffect(() => { if (moved && said.current) { said.current.focus(); remember(memory, (was) => ({ ...was, moved: false })); } }, [moved]); // eslint-disable-line react-hooks/exhaustive-deps
   const openRef = useRef(open);
   openRef.current = open;
   const first = live[0];

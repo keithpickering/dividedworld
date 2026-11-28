@@ -19,12 +19,12 @@
  * keeps it, trimmed to the new length, and so does a rewind that starts or ends (the words typed are the rewound version's while one is live). The last unit out releases the reader (`EffectProps.release`), on every device, and a released reader sees the
  * post as written (`children`). A release that did not land is tried again on the next press, so the reader is never stuck at the end.
  *
- * Screen readers. The prompt line is the button, named "Console Slog: press any key or tap to type out this post", and the typed text is plain text in the
+ * Screen readers. The prompt line is the button, named by its own visible text (label in name) and described by "Console Slog: press any key or tap to type out this post", and the typed text is plain text in the
  * page after it, so what has been typed can be read; a press is announced by nothing, since a character a press would be too much to say. A link is a link
  * once all of its text and address are out, and its dead form is plain text. Only a writing card reads `still` (types.ts), so this one never does: History draws no
  * terminal. In a play's moment the reader is nobody: the count is the screen's own, kept in no memory, and nothing is released.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { parse } from '../../../../engine/bbcode/parse.ts';
 import { bodyBox, bodyOf, placeLayer, sameBox, type BodyBox } from '../../../../engine/ui/cards/body.ts';
 import { readerMemory } from '../../../../engine/ui/cards/reader-memory.ts';
@@ -204,6 +204,8 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
   }, [drawn]);
 
   const bar = useRef<HTMLDivElement>(null);
+  /* The button's name is its visible prompt (WCAG 2.5.3, label in name); what to do with it is its description. */
+  const how = useId();
   if (free || total === 0) return <>{children}</>;
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>): void => {
@@ -232,7 +234,8 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     <div ref={host} className="dw-slog" data-kb-slog="">
       <div ref={ground} className="dw-slog-ground" aria-hidden="true" />
       <div className="dw-slog-term" data-kb-slog-term="" onKeyDown={onKeyDown} onPointerDown={onPointerDown} onClick={onClick}>
-        <div ref={bar} className="dw-slog-bar" role="button" tabIndex={0} aria-label={NAME}>{`C:\\DW\\POSTS> type ${post.seq ?? 'post'}.txt`}</div>
+        <div ref={bar} className="dw-slog-bar" role="button" tabIndex={0} aria-describedby={how}>{`C:\\DW\\POSTS> type ${post.seq ?? 'post'}.txt`}</div>
+        <span id={how} hidden>{NAME}</span>
         <pre className="dw-slog-out" data-kb-slog-out="">
           <span data-kb-slog-shown="">{draw(units, shown)}</span>
           <span className="dw-slog-cursor" data-kb-cursor="" aria-hidden="true" {...(done ? { 'data-kb-still': '' } : {})} />

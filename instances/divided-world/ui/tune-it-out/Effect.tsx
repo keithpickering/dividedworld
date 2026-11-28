@@ -66,7 +66,7 @@ export function TuneItOutEffect({ plays, cover, released, release, show, met, mo
   if (!rowless) return <>{children}</>;
   return (
     <CoveredCtx.Provider value={covered}>
-      <div className="dw-tune-host" data-dw-tune-host="" ref={host}>
+      <div className="dw-tune-host" data-dw-tune-host="" {...(covered ? { 'data-dw-tune-room': '' } : {})} ref={host}>
         <div data-dw-words="" inert={covered}>{children}</div>
         {covered && play && box && (
           <div className="dw-tune-overlay" style={{ left: box.left, top: box.top, width: box.w, height: box.h }}>

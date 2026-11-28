@@ -50,7 +50,8 @@ function mount(o: Options = {}) {
   const world = renderInWorld(<Host />, { settings });
   return { ...world, release, show, again: (body: string, released = false) => act(() => set({ body, released, rewound: null })), rewind: (body: string | null, current = o.body ?? SIXTY) => act(() => set({ body: current, released: false, rewound: body })) };
 }
-const region = () => screen.getByRole('button', { name: NAME });
+const PROMPT = /^C:\\DW\\POSTS> type /u;
+const region = () => screen.getByRole('button', { name: PROMPT, description: NAME });
 const typed = () => document.querySelector('[data-kb-slog-shown]')?.textContent ?? '';
 const press = (key = 'a', init: KeyboardEventInit = {}) => fireEvent.keyDown(region(), { key, ...init });
 /** A slow mash: a pause past the rhythm before each press, so each is worth one character. */
@@ -232,7 +233,7 @@ describe('Console Slog', () => {
     for (const reader of [{ author: false, caster: false }, { author: true, caster: false }, { author: false, caster: true }]) {
       const { unmount } = mount({ released: true, reader });
       expect(screen.getByText('As the author wrote it.')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: NAME })).toBeNull();
+      expect(screen.queryByRole('button', { name: PROMPT })).toBeNull();
       unmount();
     }
   });
@@ -283,7 +284,7 @@ describe('Console Slog', () => {
   });
 
   test('only a writing card reads `still`: Console Slog draws the same markup with it true or false, and blinks its cursor off by CSS alone', () => {
-    const html = (still: boolean) => { const { container, unmount } = mount({ still, body: 'abc def' }); const h = container.innerHTML; unmount(); return h; };
+    const html = (still: boolean) => { const { container, unmount } = mount({ still, body: 'abc def' }); const h = container.innerHTML.replace(/_r_\d+_/gu, 'id'); unmount(); return h; };
     expect(html(true)).toBe(html(false));
   });
 
