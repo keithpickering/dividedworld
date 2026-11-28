@@ -50,6 +50,10 @@
 
   --kb-font-body: Verdana, Geneva, sans-serif;
   --kb-font-mono: "Courier New", Courier, monospace;
+  /* The board's headings and head bands (h1 to h3, a table's head, a section bar, a box's or a modal's head, the logo): a theme may
+     set them in a face of their own while code, captions and the small print keep --kb-font-mono. Unset, they are the monospace, as
+     the 2003 board drew them. */
+  --kb-font-heading: var(--kb-font-mono);
   /* The system emoji faces, then the glass body face, so a reaction tile's emoji draws in color. */
   --kb-font-emoji: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", var(--kb-glass-font-body);
   /*

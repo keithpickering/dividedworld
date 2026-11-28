@@ -65,7 +65,7 @@ a:where(:visited) {
 
 .kb-heading,
 h1, h2, h3 {
-  font: bold var(--kb-size-heading) / 1.2 var(--kb-font-mono);
+  font: bold var(--kb-size-heading) / 1.2 var(--kb-font-heading);
   margin: 1.4em 0 0.4em;
 }
 
@@ -155,7 +155,7 @@ canvas[data-kb-landing='page'] {
 }
 
 .kb-table th {
-  font: bold var(--kb-size-small) / 1.3 var(--kb-font-mono);
+  font: bold var(--kb-size-small) / 1.3 var(--kb-font-heading);
   text-align: left;
   background: var(--kb-head-bg);
   color: var(--kb-head-fg);
@@ -189,7 +189,7 @@ canvas[data-kb-landing='page'] {
   background: var(--kb-bar-bg);
   color: var(--kb-bar-fg);
   text-shadow: var(--kb-bar-shadow);
-  font: bold var(--kb-size-body) / 1.3 var(--kb-font-mono);
+  font: bold var(--kb-size-body) / 1.3 var(--kb-font-heading);
 }
 
 .kb-table td.kb-bar > h2 {
@@ -204,7 +204,7 @@ canvas[data-kb-landing='page'] {
 }
 
 .kb-box-head {
-  font: bold var(--kb-size-small) / 1.3 var(--kb-font-mono);
+  font: bold var(--kb-size-small) / 1.3 var(--kb-font-heading);
   border-bottom: 1px solid var(--kb-rule);
   margin: -0.6em -1% 0.6em;
   padding: 0.3em 1%;
@@ -379,7 +379,7 @@ canvas[data-kb-landing='page'] {
 }
 
 .kb-modal-head {
-  font: bold var(--kb-size-heading) / 1.2 var(--kb-font-mono);
+  font: bold var(--kb-size-heading) / 1.2 var(--kb-font-heading);
   margin: 0 0 0.6em;
 }
 

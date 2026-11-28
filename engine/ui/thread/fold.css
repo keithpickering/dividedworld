@@ -10,7 +10,7 @@
   background: var(--kb-head-bg);
   color: var(--kb-head-fg);
   text-shadow: var(--kb-head-shadow);
-  font: bold var(--kb-size-small) / 1.3 var(--kb-font-mono);
+  font: bold var(--kb-size-small) / 1.3 var(--kb-font-heading);
   box-shadow: var(--kb-fold-bar-shadow);
 }
 
