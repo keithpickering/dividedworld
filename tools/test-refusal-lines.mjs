@@ -4,7 +4,7 @@
  *   node tools/test-refusal-lines.mjs
  *
  * Each way a refusal can skip the one display point (engine/ui/glass/RefusalLine.tsx) is planted in an in-memory source and must fire on the
- * right line; the exempt shapes must stay clean; and the real tree runs last, so a guard gone quiet over nothing fails here.
+ * right line; the exempt shapes must stay clean; and the real tree is read last, so a guard gone quiet over no files fails here (whether the tree is clean is the check's own question).
  */
 import { readTree, refusalFaults, refusalFiles } from './check-refusal-lines.mjs';
 
@@ -37,7 +37,7 @@ for (const [name, source, line, why] of [
 ]) {
   const r = faultsOf(source);
   const hit = r.filter((f) => f.line === line && why.test(f.why));
-  check(`${name} fires on line ${line}`, hit.length >= 1 && r.every((f) => f.file === P), JSON.stringify(r));
+  check(`${name} fires on line ${line}`, hit.length === 1 && r.every((f) => f.file === P), JSON.stringify(r));
 }
 
 /* ---- clean ---- */
@@ -59,8 +59,6 @@ check('only .tsx under engine/ui and instances, minus tests and stories', refusa
 {
   const files = readTree();
   check('the real tree reads files (a guard reading nothing would pass)', Object.keys(files).length > 50, String(Object.keys(files).length));
-  const r = refusalFaults(files);
-  check('the real tree is clean', r.length === 0, r.map((f) => `${f.file}:${f.line}`).join(' '));
 }
 
 console.log(`\n  refusal-lines: ${pass} passed, ${failures.length} failed`);

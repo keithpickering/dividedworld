@@ -6,7 +6,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
-import { RefusalLine, sentence } from './RefusalLine.tsx';
+import { RefusalLine, sentence, useRefusalNames } from './RefusalLine.tsx';
 
 afterEach(cleanup);
 
@@ -92,5 +92,15 @@ describe('RefusalLine', () => {
     const [byKey, byName] = screen.getAllByRole('alert');
     expect(byKey).toHaveTextContent(new RegExp(`^${card.key} is face down\\.$`));
     expect(byName).toHaveTextContent(new RegExp(`^${card.name.toLowerCase()} is gone\\.$`));
+  });
+
+  test("the names hold every card's name as well as its key", () => {
+    function Names() { return <output>{JSON.stringify(useRefusalNames())}</output>; }
+    renderIn(buildWorld(), <Names />);
+    const names = JSON.parse(screen.getByRole('status').textContent ?? '[]') as string[];
+    for (const card of testInstance.cards) {
+      expect(names).toContain(card.key);
+      expect(names).toContain(card.name);
+    }
   });
 });

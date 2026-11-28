@@ -14,7 +14,7 @@ import type { Slot } from '../data/api.ts';
 import { playOf, withheld, type CardRules, type Play, type Rarity } from '../../rules/cards.ts';
 import type { Alignment, Settings } from '../../rules/types.ts';
 import type { CardArt, CardUi } from './types.ts';
-import { sentence } from '../glass/RefusalLine.tsx';
+import { sentence } from '../glass/sentence.ts';
 
 /** A post long enough that any length-based price has reached its most. */
 const VERY_LONG = 1_000_000;

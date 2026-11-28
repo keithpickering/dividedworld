@@ -13,26 +13,11 @@
 import { useMemo, type ReactNode } from 'react';
 import { useKayfaIfAny } from '../context.tsx';
 import { usePlayerIfAny } from '../player.tsx';
+import { sentence } from './sentence.ts';
+
+export { sentence };
 
 type DataAttributes = { readonly [name: `data-${string}`]: string | number | boolean | undefined };
-
-const LETTER = /\p{L}/u;
-
-/** Whether `text` opens with `name`, followed by the end, a space or a non-letter ("bob" opens "bob: gone", not "bobby is here"). */
-function opensWith(text: string, name: string): boolean {
-  if (name === '' || !text.startsWith(name)) return false;
-  const next = text.charAt(name.length);
-  return next === '' || next === ' ' || !LETTER.test(next);
-}
-
-/** `text` as a sentence: its first lowercase letter capitalized unless it opens with one of `names`, and a stop added unless it ends in one. */
-export function sentence(text: string, names: readonly string[]): string {
-  const trimmed = text.replace(/ +$/, '');
-  if (trimmed === '') return '';
-  const first = trimmed.charAt(0);
-  const capitalized = first !== first.toUpperCase() && !names.some((n) => opensWith(trimmed, n)) ? first.toUpperCase() + trimmed.slice(1) : trimmed;
-  return /[.!?…]$/.test(capitalized) ? capitalized : `${capitalized}.`;
-}
 
 /** The names a refusal may open with: the player's own masks and each card's key and name in the instance's rules, where there are any. */
 export function useRefusalNames(): readonly string[] {
