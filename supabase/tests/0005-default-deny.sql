@@ -191,6 +191,8 @@ declare
                            'alert_line_refs(jsonb)',
                            -- The ids of the Acts that cut a given list of plays (0405), a definer reading the one expression acts_cut_play holds: ids of card Acts whose `cut` acts_public already shows, never a caller's own.
                            'cutting_acts(uuid[])',
+                           -- The card of a gift that went back at the open (0458): a definer reading gift_box, answering the caller's own characters' posts' returned boxes alone; the giver, a stranger and a visitor read nothing.
+                           'my_returned_gifts(uuid[])',
                            -- The plays on a post (0410). The three definers behind the reads read the kept rows (play_post, post_kinds), which no API role does, and answer ids and counts alone, for any list of posts and the same for every caller:
                            -- a post's plays in force and each kind's two stand-ins (the ids), a post's counts by kind, and the springs and take-backs of a list of backs (the ids). They are granted because thread_page, a security invoker, calls them
                            -- as the signed-in player, and the Acts themselves are read through acts_public as the caller.

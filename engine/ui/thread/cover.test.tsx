@@ -24,7 +24,7 @@ const rules = (key: string, extra: Partial<CardRules> = {}): CardRules => ({
 const here = path.dirname(fileURLToPath(import.meta.url));
 const instance: Instance = {
   ...testInstance,
-  cards: [...testInstance.cards, rules('cover-card', { lasts: { unit: 'day', count: 1 }, stack: 3 }), rules('cover-b', { lasts: { unit: 'day', count: 1 } }), rules('bare', { lasts: { unit: 'day', count: 1 } }), rules('probe', { lasts: { unit: 'day', count: 1 } }), rules('folder', { lasts: { unit: 'day', count: 1 } }), rules('filler', { lasts: { unit: 'day', count: 1 } })],
+  cards: [...testInstance.cards, rules('cover-card', { lasts: { unit: 'day', count: 1 }, stack: 3 }), rules('cover-b', { lasts: { unit: 'day', count: 1 } }), rules('bare', { lasts: { unit: 'day', count: 1 } }), rules('probe', { lasts: { unit: 'day', count: 1 } }), rules('folder', { lasts: { unit: 'day', count: 1 } }), rules('filler', { lasts: { unit: 'day', count: 1 } }), rules('releaser', { lasts: { unit: 'day', count: 1 } })],
 };
 
 /* The cover says how many are shut and opens one; the effect says what it was given and shuts them all again. */
@@ -45,6 +45,12 @@ const Curtain = ({ cover, covered, children }: EffectProps) => (
 const Probe = ({ covered, children }: EffectProps) => <div data-testid="fx-probe" data-covered={String(covered)}>{children}</div>;
 const Fill = ({ covered, children }: EffectProps) => <div data-testid="fx-fill" data-covered={String(covered)} data-thread={useThread().thread}>{children}</div>;
 const Fold = ({ children }: EffectProps) => <div data-testid="fx-folder">{children}</div>;
+/* A cover that says whether the reader is released from its play, and releases them on a press. */
+const Releaser = ({ plays, release, released }: CoverProps) => (
+  <div data-testid="releaser" data-released={String(released?.has(plays[0]!.id))}>
+    <button type="button" onClick={() => { void release?.(plays[0]!.id); }}>let me go</button>
+  </div>
+);
 const art = { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' };
 const cards: CardUi[] = [
   { key: 'cover-card', art, describe: () => 'cover-card', Effect: Curtain, Cover, coversRow: true },
@@ -53,6 +59,7 @@ const cards: CardUi[] = [
   { key: 'probe', art, describe: () => 'probe', Effect: Probe },
   { key: 'folder', art, describe: () => 'folder', Effect: Fold, foldsRow: true },
   { key: 'filler', art, describe: () => 'filler', Effect: Fill, fillsRow: true },
+  { key: 'releaser', art, describe: () => 'releaser', Effect: Probe, Cover: Releaser, coversRow: true },
 ];
 
 function world() {
@@ -81,6 +88,17 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('a post that wears a card that covers the row', () => {
+  test('gives the Cover the reader\'s releases and a release of its own, which the page then shows at once', async () => {
+    const w = world();
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'releaser');
+    open(w, ['releaser']);
+    const second = await screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
+    const cover = within(second).getByTestId('releaser');
+    expect(cover).toHaveAttribute('data-released', 'false');
+    await userEvent.click(within(cover).getByRole('button', { name: 'let me go' }));
+    await waitFor(() => expect(within(second).getByTestId('releaser')).toHaveAttribute('data-released', 'true'));
+  });
+
   test('draws the card\'s Cover over the row, makes the row inert and tells another effect the post is covered', async () => {
     const w = world();
     w.fake.seed.card(w.spritey, w.ids[1]!, 'cover-card');

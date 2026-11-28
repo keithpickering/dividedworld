@@ -235,6 +235,11 @@ describe('Divided World\'s cards in the guide, in the glass\'s words about setti
     expect(t.describe).toMatch(/the one card it catches, from the cards cast on a post, uncommon or commoner/u);
     for (const text of [t.describe, t.summary]) expect(text).not.toMatch(/pays you|what it cost|wallet|what the caster paid/u);
   });
+  test('Present For You says a Move that writes is paid for its words at the wrap, and a failed write after it lands is refunded as any is', () => {
+    const t = face('present-for-you');
+    expect(t.describe).toMatch(/A Move that writes is paid for its words when you leave the box/u);
+    expect(t.describe).toMatch(/if those words fail after it lands you get its card and its price back, as with any failed write/u);
+  });
   /* Where a set card lands is its reach, said in the instance's own words for it: a post, that post's character, or that post's thread. */
   const LANDS_ON: Readonly<Record<string, string>> = { post: 'the quoting post', character: "the quoting post's character", thread: "the quoting post's thread" };
   const settable = instance.cards.filter((c) => playOf(c) === 'cast' && !faceUpOnly(c));
@@ -1545,6 +1550,11 @@ describe('Divided World\'s sounds', () => {
     { key: 'laugh-track.titter', file: 'titter.mp3', caption: 'The audience titters', ink: 'var(--kb-pepperoni)', loop: true },
     { key: 'laugh-track.ooh', file: 'ooh.mp3', caption: 'The audience goes “ooh”', ink: 'var(--kb-sweet)', loop: true },
     { key: 'laugh-track.grumble', file: 'grumble.mp3', caption: 'A grumble rises', ink: 'var(--kb-salty)', loop: true },
+    /* The chip crowd Laugh Track plays under Console Slog's terminal (docs/plans/2026-11-28-slog-forms-plan.md, Task 5), written by sounds/chip/make.mjs. */
+    { key: 'laugh-track.chip-murmur', file: 'chip/chip-murmur.wav', caption: 'The audience murmurs', ink: 'var(--kb-salty)', loop: true, level: 0.6 },
+    { key: 'laugh-track.chip-laugh', file: 'chip/chip-laugh.wav', caption: 'The audience laughs', ink: 'var(--kb-pepperoni)' },
+    { key: 'laugh-track.chip-cheer', file: 'chip/chip-cheer.wav', caption: 'The audience cheers', ink: 'var(--kb-sweet)', level: 0.8 },
+    { key: 'laugh-track.chip-boo', file: 'chip/chip-boo.wav', caption: 'The audience boos', ink: 'var(--kb-salty)', level: 0.8 },
     { key: 'steel-chair.hit', file: 'steel-chair-hit.mp3', caption: 'A steel chair clangs', ink: 'var(--kb-salty)' },
     { key: 'steel-chair.settle-1', file: 'steel-chair-settle-1.mp3', caption: 'A chair clatters to the floor', ink: 'var(--kb-salty)' },
     { key: 'steel-chair.settle-2', file: 'steel-chair-settle-2.mp3', caption: 'A chair clatters to the floor', ink: 'var(--kb-salty)' },
@@ -1563,9 +1573,11 @@ describe('Divided World\'s sounds', () => {
     { key: 'its-curtains.whoosh', file: 'its-curtains-whoosh.mp3', caption: 'Curtain whooshes open', ink: 'var(--kb-pepperoni)', level: 0.9 },
     { key: 'its-curtains.tada', file: 'its-curtains-tada.mp3', caption: 'Ta-da!', ink: 'var(--kb-pepperoni)', level: 0.9 },
   ];
-  const slots = instanceUi.sounds?.slots ?? [];
+  /* Tune It Out's four slots are made in the page and are tested below; the rest are files. */
+  const allSlots = instanceUi.sounds?.slots ?? [];
+  const slots = allSlots.filter((s) => s.bytes === undefined);
 
-  test('there are exactly the twenty-nine slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the thirty-three slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1574,7 +1586,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.ink, `${row.key}'s ink`).toBe(row.ink);
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
     }
-    expect(slots).toHaveLength(29);
+    expect(slots).toHaveLength(33);
   });
   /* The owner's mix for It's Curtains (2026-11-25): a level is a multiplier on the loudness the manifest brings a sound to. */
   test('every slot\'s gain is its manifest loudness times the level the design gives it', () => {
@@ -1591,12 +1603,27 @@ describe('Divided World\'s sounds', () => {
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key)!;
       expect(manifestFiles, `${row.file} is in sounds.json`).toContain(row.file);
-      expect(path.posix.basename(slot.src.split(/[?#]/u)[0]!), `${row.key}'s file`).toBe(row.file);
+      /* A file's name under sounds/, its generated folder kept (chip/chip-boo.wav), as sounds.json names it. */
+      expect(slot.src.split(/[?#]/u)[0]!.replace(/^.*\/sounds\//u, ''), `${row.key}'s file`).toBe(row.file);
     }
   });
   test('every caption is non-empty and every key is unique', () => {
     for (const slot of slots) expect(slot.caption.trim(), `${slot.key}'s caption`).not.toBe('');
     expect(new Set(slots.map((s) => s.key)).size).toBe(slots.length);
+  });
+  test('Tune It Out\'s four sounds are made in the page: loops on the game bus, captioned in brackets, with bytes of their own and no file', () => {
+    const made = allSlots.filter((s) => s.bytes !== undefined);
+    expect(made.map((s) => [s.key, s.caption, s.loop])).toEqual([
+      ['tuneItOut.hiss', '[static hiss]', true],
+      ['tuneItOut.bars', '[color bars: a steady tone]', true],
+      ['tuneItOut.card', '[test card: a beep every second]', true],
+      ['tuneItOut.weather', '[weather map: lounge music]', true],
+    ]);
+    for (const s of made) {
+      expect(s.bus, `${s.key}'s bus`).toBe('game');
+      expect(s.gain, `${s.key}'s gain`).toBeGreaterThan(0);
+      expect(s.bytes!().byteLength, `${s.key}'s bytes`).toBeGreaterThan(44);
+    }
   });
   test('the preview names a slot, the game bus\'s', () => {
     expect(instanceUi.sounds?.preview?.game).toBe('laugh-track.laugh-1');

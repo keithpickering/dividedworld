@@ -94,7 +94,7 @@ export function instanceUiProblems(ui: Pick<InstanceUi, 'onboarding' | 'copy' | 
   /* The Lens's heading for a card with no live view: a short status, never a sentence (cards/lens-words.ts). */
   for (const card of ui.cards ?? []) {
     for (const sound of card.sounds ?? []) if (!slotKeys.has(sound)) out.push(`the card "${card.key}" names the sound "${sound}", which the instance's sounds do not have`);
-    out.push(...drawnByProblems(card, ui.cards ?? []), ...foldsRowProblems(card), ...coversRowProblems(card), ...drawsEffectProblems(card, instance.cards?.find((c) => c.key === card.key)));
+    out.push(...drawnByProblems(card, ui.cards ?? []), ...foldsRowProblems(card), ...coversRowProblems(card), ...redrawsProblems(card, instance.cards?.find((c) => c.key === card.key)), ...drawsEffectProblems(card, instance.cards?.find((c) => c.key === card.key)));
     if (card.status === undefined) out.push(`the card "${card.key}" has no status, so its Lens heading would be a sentence`);
     else for (const words of statusWords(card.status, instance.cards?.find((c) => c.key === card.key)?.stack ?? 1)) out.push(...wordsProblems('status', words).map((p) => `the card "${card.key}": ${p}`));
   }
@@ -132,6 +132,23 @@ function drawsEffectProblems(card: CardUi, rules: Pick<CardRules, 'drawsEffect' 
   if (draws && !declares) return [`${who} draws an effect and its rules do not declare drawsEffect, so the post limit would not count it`];
   if (declares && !draws) return [`${who} declares drawsEffect and draws no effect, so the post limit would count a play that draws nothing`];
   return [];
+}
+
+/**
+ * A card that redraws the post's words (`CardUi.redraws`) is mounted innermost around them, so it has an `Effect` to do it, and it is no takeover, covers, fills or folds no row (each hides
+ * or sets apart the words it redraws), and its rules write no tail (`CardRules.writes`), which has no place in a redrawn post.
+ */
+function redrawsProblems(card: CardUi, rules: Pick<CardRules, 'writes'> | undefined): string[] {
+  if (card.redraws === undefined) return [];
+  const out: string[] = [];
+  const who = `the card "${card.key}" redraws the words and`;
+  if (card.Effect === undefined) out.push(`${who} has no Effect to redraw them`);
+  if (card.takeover) out.push(`${who} is a takeover, which holds the whole screen and leaves no words to redraw`);
+  if (card.coversRow !== undefined) out.push(`${who} covers the row, which hides the words it redraws`);
+  if (card.fillsRow !== undefined) out.push(`${who} fills the row, which draws it in a layer apart from the words`);
+  if (card.foldsRow !== undefined) out.push(`${who} folds the row, which hides the words it redraws`);
+  if (rules?.writes !== undefined) out.push(`${who} its rules write a tail, which a redrawn post has no place for`);
+  return out;
 }
 
 /** A card that folds the row (`CardUi.foldsRow`) draws the fold where a post has no row, so it has an `Effect`, and is no takeover, which lifts the post out of the row the fold hides. */

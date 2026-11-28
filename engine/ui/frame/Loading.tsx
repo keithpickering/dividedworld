@@ -14,19 +14,15 @@
  * that is a UUID is cut to its first eight characters and an ellipsis, and the query and the fragment
  * are never shown. The status is read aloud when a load lands and is empty otherwise. The words stand on one line of a fixed width, cut
  * with an ellipsis where they run long, so a click's `Opening …` moves nothing around them (frame.css, .kb-address).
+ * After a first-load splash the meter mounts full and lands (the first-load splash design, section 4).
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigation } from '../router.tsx';
+import { shortenPath } from './address.ts';
+import { takeSplashLanding } from './splash/handoff.ts';
 
 const TICK_MS = 120;
 const HOLD_MS = 250;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
-
-/** An address's path for the banner: each UUID segment cut to eight characters and `…`; no query, no fragment. */
-export function shortenPath(to: string): string {
-  const path = new URL(to, 'http://x.invalid').pathname;
-  return path.split('/').map((s) => (UUID.test(s) ? `${s.slice(0, 8)}…` : s)).join('/');
-}
 
 export function Loading({ host = globalThis.location?.host ?? '' }: { readonly host?: string }) {
   const { pending, tracking, outcome } = useNavigation();
@@ -72,6 +68,17 @@ export function Loading({ host = globalThis.location?.host ?? '' }: { readonly h
   }, [busy, address]);
 
   useEffect(() => clear, []);
+
+  /*
+   * A first-load splash that ended as this page drew means the page has landed: the meter starts full and holds as land() does. This
+   * is a layout effect, not the initial state, because the splash is ended by a layout effect of the same commit, which runs after
+   * every render of it; it runs before the paint, so the first frame already shows it full.
+   */
+  useLayoutEffect(() => {
+    if (takeSplashLanding()) land();
+    /* Strict mode's simulated unmount cancels the hold timer and the remount finds the flag taken, so the cleanup empties the meter rather than leave it full. */
+    return drop;
+  }, []);
 
   const opening = pending ? `Opening ${host}${shortenPath(pending.to)}`.replace(/…?$/u, '…') : host;
   return (

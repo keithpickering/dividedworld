@@ -1,0 +1,294 @@
+/**
+ * AdFlock's effect (docs/plans/2026-11-27-season-two-cards-plan.md, Task 11; design sections 1.1 and 5; bench: docs/research/2026-11-28-adflock/01-bench.html): every load of the
+ * post deals a fresh hand of pop-up windows over its row, enough to cover the words, and a reader drags them aside or closes them. The deal is deal.ts's; the ads are ads.ts's. Nothing is
+ * saved, sent or counted: the flock is dealt in the reader's browser, and a window closed stays closed until the page loads again.
+ *
+ * Where. In a thread's post the card fills the row (`CardUi.fillsRow`): the engine draws this effect in a `div.kb-row-layer` inside the post's `div.kb-act-grid` and gives it no words. The
+ * flock layer is the row plus `adFlock.overhang` px, clipped there (`overflow: hidden`), so a window may hang a little over the row's border and never reaches another post, the HUD or
+ * the page's controls. The windows are dealt over the post's words (the content area's words box, found as Hot Box finds them). Where a post has no row (the ORIGIN box, the front door,
+ * a moment, History) the effect wraps the words and the flock layer is the content area, border to border, with no overhang (`bodyOf`, `bodyBox`): the windows are clipped to the frame.
+ * Nothing starts while a cover ranked outside is shut (`covered`): no window is drawn, the words alone are, and the deal is made once the cover is open.
+ *
+ * The windows. Each is a `role="dialog"` labelled by its title. Its title bar is a focusable group: dragged by a pointer, or moved 20 px an arrow key, and kept inside the layer. A pressed
+ * window comes to the front (its level is its place in the list, far under the row's own levels). Every close, real or decoy, is a button in the tab order, so a keyboard meets the same
+ * decoys: a dodging × leaps to another place twice and closes on the third press (under reduced motion it jumps, where it would slide); a hydra's × closes its window and opens another
+ * until the load's `adFlock.spawns` are spent, then simply closes; a no-thanks ad's × does nothing and its tiny line of words closes it. An ad's call to action opens another window under
+ * the same spawn limit. Closing a window that held focus lets focus go to the page; nothing here traps it or hides a control.
+ *
+ * Privacy. The deal draws on the screen's `random` and on nothing about the post's author, its caster or anyone's reactions.
+ */
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
+import { bodyBox, bodyOf, placeLayer, wordsBoxOf } from '../../../../engine/ui/cards/body.ts';
+import type { CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
+import { useKayfa } from '../../../../engine/ui/context.tsx';
+import { seeded } from '../seeded.ts';
+import { ADS, type Ad } from './ads.ts';
+import { clampTo, deal, scatter, sizeOf, type Box, type Placed } from './deal.ts';
+import './adflock.css';
+
+/** How far an arrow key moves a window, px. */
+const KEY_STEP = 20;
+/** The default numbers (the instance's settings give these; they hold if a read is missing). */
+const DEFAULTS = { cover: 1.1, most: 9, overhang: 14, spawns: 3 } as const;
+/** A dodging × leaps this many times, and the next press closes. */
+const DODGES = 2;
+
+export const STATE_COVERED = 'Ads wait behind a cover';
+export const STATE_CLEARED = 'Every ad closed';
+export const ENDS = 'Drag a window aside by its title bar, or close it. A new flock comes with each load.';
+export const LENS_REPORT = "Drag any window aside by its title bar, or with the arrow keys on a focused title bar, to read what is under it. Some × buttons dodge, open another ad, or do nothing, and then the ad's small line of words closes it. An ad's button opens another ad. Closing is for this load only: the ads come back the next time the page loads.";
+const upWords = (n: number): string => `${n} ${n === 1 ? 'ad' : 'ads'} up`;
+
+/** A window as the effect holds it: where it stands, how often its × has dodged, and whether its next move slides. */
+interface Win extends Placed { readonly id: number; readonly dodged: number; readonly glide: boolean }
+
+interface Geometry { readonly layer: { readonly width: number; readonly height: number }; readonly words: Box }
+
+const px = (n: number): string => `${Math.round(n * 100) / 100}px`;
+/** A box's size from `getBoundingClientRect`, kept finite. */
+const rect = (el: Element): DOMRect => el.getBoundingClientRect();
+
+export function AdFlockEffect({ post, plays, covered, still, moment, show, met, children }: EffectProps) {
+  const { settings, random: given } = useKayfa();
+  const random = given ?? Math.random;
+  /* A moment is the post as it was at a time, drawn again each time it is shown: its flock is seeded from its play, so it is the same flock each time. A live post draws from the screen's random. */
+  const seedOf = plays[0]?.id ?? post.id;
+  const momentRandom = useMemo(() => (moment ? seeded(seedOf) : null), [moment !== null, seedOf]); // eslint-disable-line react-hooks/exhaustive-deps
+  const randomRef = useRef(random);
+  randomRef.current = momentRandom ?? random;
+  const reduced = useMotionReduced();
+  const root = useRef<HTMLDivElement>(null);
+  const layer = useRef<HTMLDivElement>(null);
+  const geo = useRef<Geometry | null>(null);
+  const [wins, setWins] = useState<readonly Win[] | null>(null);
+  const dealt = useRef(false);
+  const spawned = useRef(0);
+  const next = useRef(1);
+  const bars = useRef(new Map<number, HTMLElement>());
+  const drag = useRef<{ id: number; pointer: number; x: number; y: number; left: number; top: number } | null>(null);
+
+  const cards = settings.cardSettings;
+  const flock = useMemo(() => ({
+    cover: cards['adFlock.cover'] ?? DEFAULTS.cover, most: cards['adFlock.most'] ?? DEFAULTS.most, overhang: cards['adFlock.overhang'] ?? DEFAULTS.overhang, spawns: cards['adFlock.spawns'] ?? DEFAULTS.spawns,
+  }), [cards]);
+
+  /* Measure the layer and the words, and place the layer: the row plus the overhang in a row, the content area elsewhere. Returns null while there is nothing to measure. */
+  const measure = useCallback((): Geometry | null => {
+    const el = root.current, flockEl = layer.current;
+    if (!el || !flockEl) return null;
+    const grid = el.closest('.kb-row-layer') ? el.closest<HTMLElement>('.kb-act-grid') : null;
+    el.toggleAttribute('data-kb-row', grid !== null);
+    if (grid) {
+      const g = rect(grid), hang = flock.overhang;
+      /* The overhang on each side is the smaller of the setting and the room there is: the gap to the neighboring post above or below, the column's edge at the sides, so another post is never covered. A side with no neighbor post (the first post's top, the last post's bottom) has the thread's header, pagination, reply controls or the HUD past it, so it gets none at all.
+       The room is measured when the flock is dealt and whenever the row or the area is resized: a neighbor that changes later is not measured again (the next load measures anew). */
+      const post = grid.closest('article');
+      const above = post?.previousElementSibling, below = post?.nextElementSibling, column = post?.parentElement;
+      const room = (gap: number | null): number => (gap === null ? 0 : Math.max(0, Math.min(hang, gap)));
+      const ht = room(above ? g.top - rect(above).bottom : null), hb = room(below ? rect(below).top - g.bottom : null);
+      const hl = room(column ? g.left - rect(column).left : null), hr = room(column ? rect(column).right - g.right : null);
+      flockEl.style.left = px(-hl);
+      flockEl.style.top = px(-ht);
+      flockEl.style.width = px(g.width + hl + hr);
+      flockEl.style.height = px(g.height + ht + hb);
+      const area = grid.querySelector<HTMLElement>(':scope > [data-kb-content-area]');
+      const words = area ? wordsBoxOf(area) ?? area : null;
+      const w = words ? rect(words) : g;
+      return { layer: { width: g.width + hl + hr, height: g.height + ht + hb }, words: { left: w.left - g.left + hl, top: w.top - g.top + ht, width: w.width, height: w.height } };
+    }
+    const box = bodyBox(el, bodyOf(el));
+    placeLayer(flockEl, box);
+    return { layer: { width: box.w, height: box.h }, words: { left: 0, top: 0, width: box.w, height: box.h } };
+  }, [flock.overhang]);
+
+  /* The first time the post is uncovered: the deal. Never while covered, never in a version's still, never twice. */
+  useLayoutEffect(() => {
+    /* A version's still draws no flock (a load's deal is no part of the post as it was), but places the layer all the same, so its markup is the live one's. */
+    const g = still || !covered ? measure() : null;
+    if (still || covered || !g) return;
+    geo.current = g;
+    if (dealt.current) return;
+    dealt.current = true;
+    setWins(deal(ADS, g.words, g.layer, flock, randomRef.current).map((p) => ({ ...p, id: next.current++, dodged: 0, glide: false })));
+  }, [still, covered, measure, flock]);
+
+  /* The row or the area changes size: the layer follows and every window is kept inside it. */
+  useEffect(() => {
+    const el = root.current;
+    if (still || covered || !el || typeof ResizeObserver !== 'function') return;
+    const target = el.closest('.kb-row-layer') ? el.closest<HTMLElement>('.kb-act-grid') : bodyOf(el);
+    const watch = new ResizeObserver(() => {
+      const g = measure();
+      if (!g) return;
+      geo.current = g;
+      setWins((was) => (was ? was.map((w) => ({ ...w, ...clampTo(g.layer, w) })) : was));
+    });
+    watch.observe(target ?? el);
+    return () => watch.disconnect();
+  }, [still, covered, measure]);
+
+  /* Windows are first placed by estimates of their size (deal.ts); once drawn they are measured, and any whose real size or place overruns the layer is placed again by it, so no window, and no control in it, stands past the layer's borders. */
+  useLayoutEffect(() => {
+    const g = geo.current;
+    if (!g || !wins || covered) return;
+    let changed = false;
+    const next = wins.map((w) => {
+      const el = bars.current.get(w.id)?.parentElement;
+      if (!el) return w;
+      const s = { w: el.offsetWidth || w.w, h: el.offsetHeight || w.h };
+      const to = clampTo(g.layer, { x: w.x, y: w.y, ...s });
+      if (Math.abs(s.w - w.w) < 1 && Math.abs(s.h - w.h) < 1 && to.x === w.x && to.y === w.y) return w;
+      changed = true;
+      return { ...w, ...s, ...to };
+    });
+    if (changed) setWins(next);
+  });
+
+  const open = covered ? [] : wins ?? [];
+  useEffect(() => { if (moment === null && open.length > 0) met(); }, [moment, open.length > 0, met]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const lent = useRef<HTMLElement | null>(null);
+  const giveBack = useCallback((): void => {
+    lent.current?.removeAttribute('tabindex');
+    lent.current?.removeEventListener('blur', giveBack);
+    lent.current = null;
+  }, []);
+  useEffect(() => giveBack, [giveBack]);
+
+  /* A window that held focus closed: focus goes to the title bar now where it stood (the next window's), or to the post when none is left, so a keyboard reader is never dropped to the page's top. */
+  useLayoutEffect(() => {
+    const at = refocus.current;
+    if (at === null) return;
+    refocus.current = null;
+    const target = open[at] ?? open[open.length - 1];
+    const bar = target ? bars.current.get(target.id) : undefined;
+    if (bar) { bar.focus(); return; }
+    const el = root.current;
+    const post = el ? bodyOf(el) ?? el.closest<HTMLElement>('.kb-act-grid')?.querySelector<HTMLElement>(':scope > [data-kb-content-area]') ?? el : null;
+    /* A tabindex lent to take focus is this effect's to take back: when focus leaves, or the effect goes. One the element had before is left alone. */
+    if (post && !post.hasAttribute('tabindex') && !post.matches('a, button, input, select, textarea')) {
+      post.setAttribute('tabindex', '-1');
+      lent.current = post;
+      post.addEventListener('blur', giveBack, { once: true });
+    }
+    post?.focus();
+  });
+
+  /* What the Lens says. */
+  const view = useMemo<CardView | null>(() => {
+    if (still) return null;
+    const state = covered ? STATE_COVERED : wins === null || open.length > 0 ? upWords(open.length) : STATE_CLEARED;
+    return { progress: null, state, ends: ENDS, yours: !covered && open.length > 0, controls: [], notes: {}, report: LENS_REPORT };
+  }, [still, covered, wins === null, open.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { show(view); return () => show(null); }, [view, show]);
+
+  const patch = (id: number, to: (w: Win) => Win): void => setWins((was) => was?.map((w) => (w.id === id ? to(w) : w)) ?? was);
+  /** A window's size as laid out (its title bar's window), or the deal's estimate where there is no layout. */
+  const sizeNow = (w: Win): { w: number; h: number } => {
+    const el = bars.current.get(w.id)?.parentElement;
+    return { w: el?.offsetWidth || w.w, h: el?.offsetHeight || w.h };
+  };
+  const moveTo = (w: Win, x: number, y: number): Win => {
+    const g = geo.current;
+    const s = sizeNow(w);
+    return { ...w, w: s.w, h: s.h, glide: false, ...(g ? clampTo(g.layer, { x, y, ...s }) : { x, y }) };
+  };
+  const raise = (id: number): void => setWins((was) => {
+    if (!was || was[was.length - 1]?.id === id) return was;
+    const w = was.find((x) => x.id === id);
+    return w ? [...was.filter((x) => x.id !== id), w] : was;
+  });
+  /** Where focus goes when the window that holds it closes: the place it stood in the list, read after the list changes (`useLayoutEffect` below). */
+  const refocus = useRef<number | null>(null);
+  const keepFocus = (id: number): void => {
+    const el = bars.current.get(id)?.parentElement;
+    const at = open.findIndex((w) => w.id === id);
+    refocus.current = el && at >= 0 && el.contains(document.activeElement) ? at : null;
+  };
+  const close = (id: number): void => { keepFocus(id); setWins((was) => was?.filter((w) => w.id !== id) ?? was); };
+  /** Another ad on the words, if this load has spawns left. */
+  const spawn = (): void => {
+    const g = geo.current;
+    if (!g || spawned.current >= flock.spawns || ADS.length === 0) return;
+    spawned.current++;
+    const r = randomRef.current;
+    const pick = ADS[Math.floor(r() * ADS.length)]!;
+    const more = scatter(pick, g.words, g.layer, r);
+    setWins((was) => [...(was ?? []), { ...more, id: next.current++, dodged: 0, glide: false }]);
+  };
+
+  const press = (w: Win): void => {
+    const g = geo.current;
+    if (w.ad.decoy === 'dodge' && w.dodged < DODGES && g) {
+      const r = randomRef.current, s = sizeNow(w);
+      const to = clampTo(g.layer, { x: r() * g.layer.width, y: r() * g.layer.height, ...s });
+      patch(w.id, (x) => ({ ...x, ...to, dodged: x.dodged + 1, glide: !reduced }));
+      return;
+    }
+    if (w.ad.decoy === 'nothanks') return;
+    close(w.id);
+    if (w.ad.decoy === 'hydra') spawn();
+  };
+
+  const startDrag = (w: Win, e: ReactPointerEvent<HTMLElement>): void => {
+    if ((e.target as Element).closest('button')) return;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    drag.current = { id: w.id, pointer: e.pointerId, x: e.clientX, y: e.clientY, left: w.x, top: w.y };
+  };
+  const moveDrag = (w: Win, e: ReactPointerEvent<HTMLElement>): void => {
+    const d = drag.current;
+    if (!d || d.id !== w.id || d.pointer !== e.pointerId) return;
+    patch(w.id, (x) => moveTo(x, d.left + e.clientX - d.x, d.top + e.clientY - d.y));
+  };
+  const keyMove = (w: Win, e: ReactKeyboardEvent<HTMLElement>): void => {
+    const by = { ArrowLeft: [-KEY_STEP, 0], ArrowRight: [KEY_STEP, 0], ArrowUp: [0, -KEY_STEP], ArrowDown: [0, KEY_STEP] }[e.key];
+    if (!by || e.target !== e.currentTarget) return;
+    e.preventDefault();
+    patch(w.id, (x) => moveTo(x, x.x + by[0]!, x.y + by[1]!));
+    raise(w.id);
+  };
+
+  return (
+    <div ref={root} className="dw-adflock">
+      {children}
+      <div ref={layer} className="dw-adflock-layer" {...(open.length > 0 ? { role: 'group', 'aria-label': 'Pop-up ads' } : {})}>
+        {open.map((w, i) => (
+          <AdWindow key={w.id} win={w} level={i + 1} maxH={geo.current?.layer.height} bar={(el) => { if (el) bars.current.set(w.id, el); else bars.current.delete(w.id); }} reduced={reduced}
+            onPress={() => press(w)} onCta={spawn} onNoThanks={() => close(w.id)} onRaise={() => raise(w.id)}
+            onBarDown={(e) => startDrag(w, e)} onBarMove={(e) => moveDrag(w, e)} onBarUp={() => { drag.current = null; }} onBarKey={(e) => keyMove(w, e)} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+interface WindowProps {
+  readonly win: Win; readonly level: number; readonly maxH: number | undefined; readonly reduced: boolean; readonly bar: (el: HTMLElement | null) => void;
+  readonly onPress: () => void; readonly onCta: () => void; readonly onNoThanks: () => void; readonly onRaise: () => void;
+  readonly onBarDown: (e: ReactPointerEvent<HTMLElement>) => void; readonly onBarMove: (e: ReactPointerEvent<HTMLElement>) => void; readonly onBarUp: () => void;
+  readonly onBarKey: (e: ReactKeyboardEvent<HTMLElement>) => void;
+}
+
+/** One pop-up window. Its level is its place among the windows, a small number: the layer is its own context, far under the row's levels. */
+function AdWindow({ win, level, maxH, bar, onPress, onCta, onNoThanks, onRaise, onBarDown, onBarMove, onBarUp, onBarKey }: WindowProps) {
+  const { ad } = win;
+  const title = useId();
+  const image = ad.art.includes('/');
+  return (
+    <div role="dialog" aria-labelledby={title} className={`dw-ad dw-ad-${ad.look}`} onPointerDown={onRaise}
+      style={{ left: px(win.x), top: px(win.y), zIndex: level, ...(maxH !== undefined ? { maxHeight: px(maxH) } : {}), ...(win.glide ? { transition: 'left .18s, top .18s' } : {}), width: sizeOf(ad, Infinity).w }}>
+      <div ref={bar} className="dw-ad-tb" role="group" tabIndex={0} aria-label={`${ad.title}, title bar: drag it, or press an arrow key, to move this window`}
+        onPointerDown={onBarDown} onPointerMove={onBarMove} onPointerUp={onBarUp} onPointerCancel={onBarUp} onKeyDown={onBarKey}>
+        <span id={title} className="dw-ad-title">{ad.title}</span>
+        <button type="button" className="dw-ad-x" data-tiny={ad.decoy === 'nothanks' ? '' : undefined} aria-label={`Close ${ad.title}`} onClick={(e) => { e.stopPropagation(); onPress(); }}>×</button>
+      </div>
+      <div className="dw-ad-bd">
+        <div className="dw-ad-art" aria-hidden="true">{image ? <img src={ad.art} alt="" /> : ad.art}</div>
+        <div>{ad.text}</div>
+        <button type="button" className="dw-ad-cta" onClick={onCta}>{ad.cta}</button>
+        {ad.decoy === 'nothanks' && ad.noThanks ? <button type="button" className="dw-ad-nt" onClick={onNoThanks}>{ad.noThanks}</button> : null}
+      </div>
+    </div>
+  );
+}

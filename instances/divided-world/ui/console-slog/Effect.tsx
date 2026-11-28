@@ -15,45 +15,96 @@
  * same for every reader, the post's author and the caster among them: "An accessible path costs what the obstacle costs", so the accessible path is the same
  * mash (a key, a tap or a switch press each reveal the same), and reduced motion changes only the cursor, which holds still, and never what a press costs.
  *
- * What is kept. The count of units out is the reader's own, in their browser (`readerMemory`, engine/ui/cards/reader-memory.ts), keyed by the play. An edit
+ * The forms (docs/plans/2026-11-28-slog-forms-design.md). The terminal redraws the post's words (`CardUi.redraws`), so every card around it lends its runs' plain forms (`useTextLayers`) and its ground
+ * (`useGround`): forms.ts lays them in as units, wraps the terminal's own lines at the columns measured here (on resize, never on a press) with each art under its line, and tells the runs
+ * how near a press is and when it passed them. Only the post's own units count toward a kept place, so a form that lands or changes before the cursor never moves a reader.
+ *
+ * What is kept. The count of the post's own units out is the reader's own, in their browser (`readerMemory`, engine/ui/cards/reader-memory.ts), keyed by the play. An edit
  * keeps it, trimmed to the new length, and so does a rewind that starts or ends (the words typed are the rewound version's while one is live). The last unit out releases the reader (`EffectProps.release`), on every device, and a released reader sees the
  * post as written (`children`). A release that did not land is tried again on the next press, so the reader is never stuck at the end.
  *
- * Screen readers. The prompt line is the button, named "Console Slog: press any key or tap to type out this post", and the typed text is plain text in the
+ * Screen readers. The prompt line is the button, named by its own visible text (label in name) and described by "Console Slog: press any key or tap to type out this post", and the typed text is plain text in the
  * page after it, so what has been typed can be read; a press is announced by nothing, since a character a press would be too much to say. A link is a link
  * once all of its text and address are out, and its dead form is plain text. Only a writing card reads `still` (types.ts), so this one never does: History draws no
  * terminal. In a play's moment the reader is nobody: the count is the screen's own, kept in no memory, and nothing is released.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { parse } from '../../../../engine/bbcode/parse.ts';
 import { bodyBox, bodyOf, placeLayer, sameBox, type BodyBox } from '../../../../engine/ui/cards/body.ts';
 import { readerMemory } from '../../../../engine/ui/cards/reader-memory.ts';
 import type { CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
-import { nextStreak, pressWorth, unitsOf, type SlogSettings, type Unit } from './slog.ts';
+import { useTextLayers } from '../../../../engine/ui/bbcode/layers.tsx';
+import { useGround } from '../../../../engine/ui/cards/ground.tsx';
+import { advance, countsOf, GROUND, indexOf, linesOf, dimmed, lifted, placeOf, sparkleRows, streamOf, tell, type Place } from './forms.ts';
+import { nextStreak, pressWorth, type SlogSettings, type Unit } from './slog.ts';
 import './slog.css';
 
 /** The settings' own numbers, used where the screen settings do not hold one (the instance's `cardSettings`). */
-const DEFAULTS: SlogSettings = { rhythmMs: 450, perStep: 5, mostPerPress: 8, drain: 12, bands: 16 };
+const DEFAULTS: SlogSettings = { rhythmMs: 450, perStep: 5, mostPerPress: 8, drain: 12, bands: 16, near: 40 };
+/** The phosphor (slog.css `--dw-slog-ink`), the ink of a line no ground colors. */
+const PHOSPHOR = '#33ff66';
 const NAME = 'Console Slog: press any key or tap to type out this post';
 const ENDS = 'Ends when you type out the whole post.';
 
-/** What a reader keeps for a play: how many of its units are out. */
+/** What a reader keeps for a play: how many of the post's own units are out (a value kept before the forms counted every unit, which were all the post's own then). */
 const kept = (raw: unknown): { readonly shown: number } | null => {
   const shown = typeof raw === 'object' && raw !== null ? (raw as { shown?: unknown }).shown : undefined;
   return typeof shown === 'number' && Number.isSafeInteger(shown) && shown >= 0 ? { shown } : null;
 };
 
-/** What the first `to` units draw: text, a link (live once all of it is out) and an image's box with the bands out so far. */
-function draw(units: readonly Unit[], to: number): ReactNode[] {
+type Char = Extract<Unit, { kind: 'char' }>;
+
+/** How a unit stands out: its run's ink, the appendix's dimming, whether it is art, and its line's color. */
+const lookOf = (u: Char, colors: readonly string[] | undefined): string => `${u.ink ?? ''}|${u.dim ? 1 : 0}|${u.art ? 1 : 0}|${colors && colors.length > 0 ? colors[(u.row ?? 0) % colors.length]! : ''}`;
+
+/** A group of units that look alike, drawn as one span (or bare, when it looks like nothing). Art is hidden from a screen reader; its label is plain text in its place. */
+function lookNode(look: string, children: ReactNode[], key: string): ReactNode {
+  const [ink, dim, art, color] = look.split('|');
+  if (!ink && dim === '0' && art === '0' && !color) return children;
+  const base = ink === 'inverse' ? { background: color || 'var(--dw-slog-ink)', color: 'var(--dw-slog-ground)' } : ink === 'bright' ? undefined : color ? { color } : undefined;
+  /* The appendix's prompt is dimmed by color, kept at 7:1 on the ground (an opacity would not be). */
+  const style = dim === '1' ? { ...base, color: dimmed(color || PHOSPHOR) } : base;
+  const className = [ink ? `dw-slog-${ink}` : '', dim === '1' ? 'dw-slog-dim' : ''].filter(Boolean).join(' ');
+  return <span key={key} {...(className ? { className } : {})} {...(style ? { style } : {})} {...(art === '1' ? { 'aria-hidden': true } : {})}>{children}</span>;
+}
+
+/** The characters of units `from` to `to` (none of them a band): spans by how they look, a break where the terminal wrapped, and an art's label as hidden text before it. */
+function textNodes(units: readonly Unit[], from: number, to: number, colors: readonly string[] | undefined, key: string): ReactNode[] {
   const out: ReactNode[] = [];
+  let look = '';
+  let group: ReactNode[] = [];
   let text = '';
-  const flush = (): void => { if (text !== '') { out.push(text); text = ''; } };
+  let any = false;
+  const flushText = (): void => { if (text !== '') { group.push(text); text = ''; } };
+  const flush = (): void => {
+    flushText();
+    if (any && group.length > 0) out.push(lookNode(look, group, `${key}${out.length}`));
+    group = [];
+    any = false;
+  };
+  for (let i = from; i < to; i++) {
+    const u = units[i] as Char;
+    const now = lookOf(u, colors);
+    if (u.art && u.label !== undefined) { flush(); out.push(<span key={`${key}s${i}`} className="dw-slog-sr">{u.label}</span>); }
+    if (!any || now !== look) { flush(); look = now; any = true; }
+    for (let b = 0; b < (u.br ?? 0); b++) { flushText(); group.push(<br key={`${key}b${i}.${b}`} />); }
+    text += u.ch;
+  }
+  flush();
+  return out;
+}
+
+/** What the first `to` units draw: text, a link (live once all of it is out) and an image's box with the bands out so far. */
+function draw(units: readonly Unit[], to: number, colors: readonly string[] | undefined): ReactNode[] {
+  const out: ReactNode[] = [];
+  let from = 0;
+  const flush = (upTo: number): void => { if (upTo > from) out.push(...textNodes(units, from, upTo, colors, `t${from}`)); };
   let i = 0;
   while (i < to) {
     const u = units[i]!;
     if (u.kind === 'band') {
-      flush();
+      flush(i);
       /* One image's bands are consecutive and count up from 0, so another image of the same address starts at band 0 again. */
       let end = i + 1;
       while (end < to && units[end]!.kind === 'band' && (units[end] as { band: number }).band === (units[end - 1] as { band: number }).band + 1) end++;
@@ -65,42 +116,46 @@ function draw(units: readonly Unit[], to: number): ReactNode[] {
         </span>,
       );
       i = end;
+      from = i;
       continue;
     }
     if (u.link !== undefined) {
-      flush();
+      flush(i);
       let all = i;
       while (all < units.length && (units[all] as { link?: number }).link === u.link) all++;
-      const own = units.slice(i, Math.min(all, to));
-      const words = own.filter((x) => x.kind === 'char' && x.part === 'text').map((x) => (x as { ch: string }).ch).join('');
-      const address = own.filter((x) => x.kind === 'char' && x.part === 'address').map((x) => (x as { ch: string }).ch).join('');
+      const stop = Math.min(all, to);
+      let split = i;
+      while (split < stop && (units[split] as Char).part !== 'address') split++;
+      const words = textNodes(units, i, split, colors, `l${i}w`);
       out.push(
         all <= to
           ? <a key={`l${i}`} className="dw-slog-link" href={u.href} target="_blank" rel="noopener noreferrer">{words}</a>
           : <span key={`l${i}`} className="dw-slog-dead">{words}</span>,
-        address,
+        ...textNodes(units, split, stop, colors, `l${i}a`),
       );
-      i = Math.min(all, to);
+      i = stop;
+      from = i;
       continue;
     }
-    text += u.ch;
     i++;
   }
-  flush();
+  flush(i);
   return out;
 }
 
 /** What is not out yet, laid out hidden in its place: its text, and each image that has not begun as a box at full height with no band showing. */
-function drawRest(units: readonly Unit[], from: number): ReactNode[] {
+function drawRest(units: readonly Unit[], from: number, colors: readonly string[] | undefined): ReactNode[] {
   const out: ReactNode[] = [];
-  let text = '';
+  let start = from;
+  const flush = (upTo: number): void => { if (upTo > start) out.push(...textNodes(units, start, upTo, colors, `r${start}t`)); };
   for (let i = from; i < units.length; i++) {
     const u = units[i]!;
-    if (u.kind === 'char') { text += u.ch; continue; }
+    if (u.kind === 'char') continue;
     /* An image that began before `from` has its box drawn with the words that are out; its other bands add nothing. */
-    if (i > 0 && units[i - 1]!.kind === 'band' && (units[i - 1] as { band: number }).band + 1 === u.band) continue;
-    if (i === from && u.band > 0) continue;
-    if (text !== '') { out.push(text); text = ''; }
+    if (i > 0 && units[i - 1]!.kind === 'band' && (units[i - 1] as { band: number }).band + 1 === u.band) { start = i + 1; continue; }
+    if (i === from && u.band > 0) { start = i + 1; continue; }
+    flush(i);
+    start = i + 1;
     out.push(
       <span key={`r${i}`} className="dw-slog-image" data-kb-slog-image="" data-kb-bands-out={0}>
         <img src={u.src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
@@ -108,8 +163,54 @@ function drawRest(units: readonly Unit[], from: number): ReactNode[] {
       </span>,
     );
   }
-  if (text !== '') out.push(text);
+  flush(units.length);
   return out;
+}
+
+/** How many cells of its face fit across the terminal's text, as the bench's `cols()` measures them: the pre's width over one character's. 0 where nothing can be measured. */
+function columnsOf(pre: HTMLElement): number {
+  const probe = document.createElement('span');
+  probe.textContent = 'M'.repeat(50);
+  probe.setAttribute('style', 'position:absolute;visibility:hidden;white-space:pre');
+  pre.parentElement?.append(probe);
+  const one = probe.getBoundingClientRect().width / 50;
+  probe.remove();
+  const across = pre.getBoundingClientRect().width;
+  return one > 0 && across > 0 ? Math.max(1, Math.floor(across / one + 1e-6)) : 0;
+}
+
+/** The height of one line of the terminal's face, from a probe of four lines. 0 where nothing can be measured. */
+function lineHeightOf(pre: HTMLElement): number {
+  const probe = document.createElement('div');
+  probe.textContent = 'M\nM\nM\nM';
+  probe.setAttribute('style', 'position:absolute;visibility:hidden;white-space:pre');
+  pre.parentElement?.append(probe);
+  const height = probe.getBoundingClientRect().height / 4;
+  probe.remove();
+  return height;
+}
+
+/** `lessMotion`, kept current: it follows the glass's setting and the system's, so a toggle while the terminal is up takes hold at once. */
+function useLessMotion(): boolean {
+  const [less, setLess] = useState(lessMotion);
+  useEffect(() => {
+    const update = (): void => setLess(lessMotion());
+    const media = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    media?.addEventListener?.('change', update);
+    const watch = typeof MutationObserver === 'function' ? new MutationObserver(update) : null;
+    watch?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-kb-motion'] });
+    update();
+    return () => { media?.removeEventListener?.('change', update); watch?.disconnect(); };
+  }, []);
+  return less;
+}
+
+/** The reader's own wish for less motion: the glass's setting, else the system's. */
+function lessMotion(): boolean {
+  const root = document.documentElement.getAttribute('data-kb-motion');
+  if (root === 'reduce') return true;
+  if (root === 'full') return false;
+  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, reader, moment, show, met, release, children }: EffectProps) {
@@ -120,18 +221,29 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     mostPerPress: settings.cardSettings['consoleSlog.mostPerPress'] ?? DEFAULTS.mostPerPress,
     drain: settings.cardSettings['consoleSlog.drain'] ?? DEFAULTS.drain,
     bands: settings.cardSettings['consoleSlog.bands'] ?? DEFAULTS.bands,
+    near: settings.cardSettings['consoleSlog.near'] ?? DEFAULTS.near,
   };
   const playId = plays[0]?.id ?? '';
   /* The words the reader would see now: the rewound version's under a live rewind (the one the BBCode renderer draws, `EffectProps.body`), the post's own otherwise. */
   const words = drawnBody ?? post.currentPayload.body;
   const body = typeof words === 'string' ? words : '';
-  const units = useMemo(() => unitsOf(parse(body), slog.bands), [body, slog.bands]);
+  /* The forms: every card around this one lends its runs' plain forms (`useTextLayers`), and its ground (`useGround`). Computed from the post and the runs alone, never per press. */
+  const runs = useTextLayers();
+  const ground = useGround();
+  const [columns, setColumns] = useState(0);
+  const stream = useMemo(() => streamOf(parse(body), runs, slog.bands), [body, runs, slog.bands]);
+  const laid = useMemo(() => linesOf(stream, columns), [stream, columns]);
+  const units = laid.units;
+  const counts = useMemo(() => countsOf(units), [units]);
   const total = units.length;
+  const ownTotal = counts.first.length - 1;
   const live = moment === null;
   /* The reader's own place: in the browser's memory on a live post, and the screen's alone in a moment. */
   const memory = useMemo(() => (live && playId !== '' ? readerMemory(playId, kept) : null), [live, playId]);
 
-  const [out, setOut] = useState(() => Math.min(total, memory?.get()?.shown ?? 0));
+  /* The place is the post's own units passed, and the form units typed after them: a different width or a play that lands before the cursor changes the units, never the place. */
+  const [place, setPlace] = useState<Place>(() => ({ own: Math.min(ownTotal, memory?.get()?.shown ?? 0), extra: 0 }));
+  const out = indexOf(units, counts, place);
   const outRef = useRef(out);
   outRef.current = out;
   const streak = useRef(0);
@@ -142,8 +254,9 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
   const free = released.has(playId);
 
   /* An edit that shortens the post trims the count; the memory keeps what is out. */
-  useEffect(() => { if (out > total) setOut(total); }, [out, total]);
-  useEffect(() => { if (live && out <= total) memory?.set({ shown: out }); }, [live, memory, out, total]);
+  useEffect(() => { if (place.own > ownTotal) setPlace({ own: ownTotal, extra: 0 }); }, [place.own, ownTotal]);
+  /* Only the post's own units are saved (design section 4), so a trailing form (an appendix, an `after`) is typed again on every reload: the place is what the post itself has said. */
+  useEffect(() => { if (live && place.own <= ownTotal) memory?.set({ shown: place.own }); }, [live, memory, place.own, ownTotal]);
 
   const letGo = useCallback((): void => {
     if (!live || releasing.current || free) return;
@@ -159,25 +272,30 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     last.current = now;
     const was = Math.min(outRef.current, total);
     if (was >= total) { letGo(); return; }
-    const next = Math.min(total, was + pressWorth(streak.current, slog));
+    const next = advance(units, was, pressWorth(streak.current, slog));
     outRef.current = next;
-    setOut(next);
-  }, [total, slog.rhythmMs, slog.perStep, slog.mostPerPress, slog.drain, letGo]); // eslint-disable-line react-hooks/exhaustive-deps
+    /* Only a press tells the runs: a place that is loaded, or kept past a run, tells no one. */
+    tell(laid, counts, was, next, slog.near);
+    setPlace(placeOf(counts, next));
+  }, [total, units, laid, counts, slog.rhythmMs, slog.perStep, slog.mostPerPress, slog.drain, slog.near, letGo]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* The Lens: how far the reader has got, and the one way out. */
+  /* The Lens: how far the reader has got, and the one way out. Counted in what is typed, so a form's characters count and a ghost does not. */
+  const typedOut = counts.typed[shown] ?? 0;
+  const typedTotal = counts.typed[total] ?? 0;
   useEffect(() => {
     if (free || total === 0) return;
-    const view: CardView = { progress: total === 0 ? null : shown / total, state: done ? 'Typed out for you' : `${shown} of ${total} typed for you`, ends: ENDS, yours: !done, controls: [], notes: {} };
+    const view: CardView = { progress: typedTotal === 0 ? null : typedOut / typedTotal, state: done ? 'Typed out for you' : `${typedOut} of ${typedTotal} typed for you`, ends: ENDS, yours: !done, controls: [], notes: {} };
     show(view);
-  }, [show, shown, total, done, free]);
+  }, [show, typedOut, typedTotal, total, done, free]);
   useEffect(() => () => show(null), [show]);
   const met1 = useRef(false);
   useEffect(() => { if (moment !== null || met1.current || free) return; met1.current = true; met(); }, [met, moment, free]);
 
   /* The two layers, over the content area (or the host where there is none): the ground under the words, the scanlines over them. */
   const host = useRef<HTMLDivElement>(null);
-  const ground = useRef<HTMLDivElement>(null);
+  const groundLayer = useRef<HTMLDivElement>(null);
   const scan = useRef<HTMLDivElement>(null);
+  const pre = useRef<HTMLPreElement>(null);
   const drawn = !free && total > 0;
   useLayoutEffect(() => {
     const el = host.current;
@@ -195,7 +313,7 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
       const box = bodyBox(el, area);
       if (placed && sameBox(box, placed)) return;
       placed = box;
-      for (const layer of [ground.current, scan.current]) if (layer) placeLayer(layer, box);
+      for (const layer of [groundLayer.current, scan.current]) if (layer) placeLayer(layer, box);
     };
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
     resize?.observe(el);
@@ -203,7 +321,81 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     return () => { resize?.disconnect(); el.removeAttribute('data-kb-bleed'); };
   }, [drawn]);
 
+  /* The terminal's columns: measured when it is drawn and when its width changes, never on a press. */
+  useLayoutEffect(() => {
+    const el = pre.current;
+    if (!drawn || !el) return;
+    let width = -1;
+    const remeasure = (): void => {
+      const now = el.getBoundingClientRect().width;
+      if (now === width) return;
+      width = now;
+      setColumns(columnsOf(el));
+    };
+    const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(remeasure) : null;
+    resize?.observe(el);
+    remeasure();
+    return () => resize?.disconnect();
+  }, [drawn]);
+
+  /* The ground: each line's color in turn, lifted until it reads on the terminal's ground, and a sparkle in the empty cells (still under reduced motion). */
+  const colors = useMemo(() => ground.inks?.map((ink) => lifted(ink, GROUND)), [ground.inks]);
+  const [frame, setFrame] = useState(0);
+  const reduced = useLessMotion();
+  const moving = drawn && ground.sparkles.some((sp) => !sp.still);
+  useEffect(() => {
+    if (!moving || reduced) return;
+    const timer = setInterval(() => setFrame((f) => f + 1), 700);
+    return () => clearInterval(timer);
+  }, [moving, reduced]);
+  const lengths = useMemo(() => {
+    const widths: number[] = [];
+    for (const u of units) if (u.kind === 'char') widths[u.row ?? 0] = (widths[u.row ?? 0] ?? 0) + [...u.ch].length;
+    return Array.from(widths, (w) => w ?? 0);
+  }, [units]);
+  /* An image is a block of its own: the lines it renders, measured when it starts to be drawn and when it resizes (it loads late), so the sparkle's rows line up with the text below it. */
+  const images = useMemo(() => {
+    const found: { row: number; start: number }[] = [];
+    units.forEach((u, i) => { if (u.kind === 'band' && (i === 0 || units[i - 1]!.kind !== 'band' || (units[i - 1] as { band: number }).band + 1 !== u.band)) found.push({ row: u.row ?? 0, start: i }); });
+    return found;
+  }, [units]);
+  const started = images.filter((im) => im.start < shown).length;
+  const [bandRows, setBandRows] = useState<readonly number[]>([]);
+  useLayoutEffect(() => {
+    const el = pre.current;
+    if (!drawn || !el || images.length === 0 || ground.sparkles.length === 0) return;
+    const boxes = [...el.querySelectorAll<HTMLElement>('[data-kb-slog-image]')];
+    const measure = (): void => {
+      const line = lineHeightOf(el);
+      if (!(line > 0)) return;
+      /* A box's margins are a third of a line between them. */
+      const next = boxes.map((box) => Math.max(1, Math.round((box.getBoundingClientRect().height + line / 3) / line)));
+      setBandRows((now) => (now.length === next.length && now.every((n, i) => n === next[i]) ? now : next));
+    };
+    const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    for (const box of boxes) resize?.observe(box);
+    measure();
+    return () => resize?.disconnect();
+  }, [drawn, images, started, columns, ground.sparkles.length]);
+  const sparkles = useMemo(() => {
+    if (columns <= 0 || ground.sparkles.length === 0) return [];
+    /* The cells the words fill, a row at a time down the screen: an image counts as the rows it renders, which are filled whole. */
+    const filled: number[] = [];
+    const lastRow = Math.max(lengths.length - 1, ...images.map((im) => im.row));
+    for (let row = 0; row <= lastRow; row++) {
+      images.forEach((im, n) => { if (im.row === row) for (let r = 0; r < (bandRows[n] ?? 1); r++) filled.push(columns); });
+      filled.push(lengths[row] ?? 0);
+    }
+    return ground.sparkles.map((sp) => sparkleRows(sp, sp.still || reduced ? 0 : frame, columns, Math.max(1, filled.length), (row) => filled[row] ?? 0));
+  }, [ground.sparkles, columns, lengths, images, bandRows, frame, reduced]);
+
+  /* What is drawn depends on the units, the place and the line colors alone: a sparkle's tick redoes neither. */
+  const shownNodes = useMemo(() => draw(units, shown, colors), [units, shown, colors]);
+  const restNodes = useMemo(() => drawRest(units, shown, colors), [units, shown, colors]);
+
   const bar = useRef<HTMLDivElement>(null);
+  /* The button's name is its visible prompt (WCAG 2.5.3, label in name); what to do with it is its description. */
+  const how = useId();
   if (free || total === 0) return <>{children}</>;
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>): void => {
@@ -230,14 +422,18 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
 
   return (
     <div ref={host} className="dw-slog" data-kb-slog="">
-      <div ref={ground} className="dw-slog-ground" aria-hidden="true" />
+      <div ref={groundLayer} className="dw-slog-ground" aria-hidden="true" />
       <div className="dw-slog-term" data-kb-slog-term="" onKeyDown={onKeyDown} onPointerDown={onPointerDown} onClick={onClick}>
-        <div ref={bar} className="dw-slog-bar" role="button" tabIndex={0} aria-label={NAME}>{`C:\\DW\\POSTS> type ${post.seq ?? 'post'}.txt`}</div>
-        <pre className="dw-slog-out" data-kb-slog-out="">
-          <span data-kb-slog-shown="">{draw(units, shown)}</span>
-          <span className="dw-slog-cursor" data-kb-cursor="" aria-hidden="true" {...(done ? { 'data-kb-still': '' } : {})} />
-          <span className="dw-slog-rest" data-kb-slog-rest="" aria-hidden="true">{drawRest(units, shown)}</span>
-        </pre>
+        <div ref={bar} className="dw-slog-bar" role="button" tabIndex={0} aria-describedby={how}>{`C:\\DW\\POSTS> type ${post.seq ?? 'post'}.txt`}</div>
+        <span id={how} hidden>{NAME}</span>
+        <div className="dw-slog-screen">
+          {sparkles.map((rows, n) => <pre key={n} className="dw-slog-sparkle" data-kb-slog-sparkle="" aria-hidden="true">{rows.join('\n')}</pre>)}
+          <pre ref={pre} className="dw-slog-out" data-kb-slog-out="">
+            <span data-kb-slog-shown="">{shownNodes}</span>
+            <span className="dw-slog-cursor" data-kb-cursor="" aria-hidden="true" {...(done ? { 'data-kb-still': '' } : {})} />
+            <span className="dw-slog-rest" data-kb-slog-rest="" aria-hidden="true">{restNodes}</span>
+          </pre>
+        </div>
       </div>
       <div ref={scan} className="dw-slog-scan" aria-hidden="true" />
     </div>

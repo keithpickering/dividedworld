@@ -427,7 +427,7 @@ function Pinned({ loaded, plays, tallies, mine, nameOf, faceOf, perPage, hot, on
     const offs = pins.map((p) => plays.subscribe(homeOf(p), wake));
     return () => { for (const off of offs) off(); };
   }, [pins, plays]);
-  const endedPins = useSyncExternalStore(subscribeEnds, () => pins.filter((p) => plays.get(homeOf(p)).plays.some((q) => q.id === p.id && (q.reversed || q.cut !== undefined))).map((p) => p.id).join(','));
+  const endedPins = useSyncExternalStore(subscribeEnds, () => pins.filter((p) => plays.get(homeOf(p)).plays.some((q) => q.id === p.id && (q.reversed || q.opened || q.cut !== undefined))).map((p) => p.id).join(','));
   const standing = useMemo(() => pins.map((p) => (endedPins.split(',').includes(p.id) ? { ...p, reversed: true as const } : p)), [pins, endedPins]);
   const now = useUntil(standing);
   const live = new Set(livePlays(standing, now).map((p) => p.id));

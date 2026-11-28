@@ -472,17 +472,34 @@ describe('a play an admin ended', () => {
     expect(livePlays(got.plays, Date.now()).map((p) => p.id)).toEqual(['k2']);
   });
 
-  test('an open_gift ends its box as a card_end does: the box is not live, and one that comes first is held', () => {
+  test('an open_gift ends its box as a card_end does, but as an open and never as an admin\'s end (#1269): the box is not live, is `opened` and not `reversed`, and one that comes first is held', () => {
     const open = (box: string) => act(`open-${box}`, 'open_gift', { box, did: 'landed', gift: 'g1', why: null }, box);
     const plays = createPlays();
     plays.add([act('k1', 'card', { card: 'present' })]);
     expect(plays.add([open('k1')])).toBe(true);
-    expect(plays.get('p1').plays.map((p) => p.reversed)).toEqual([true]);
+    expect(plays.get('p1').plays.map((p) => [p.reversed, p.opened])).toEqual([[undefined, true]]);
     expect(livePlays(plays.get('p1').plays, Date.now())).toEqual([]);
+    expect(playOver(plays.get('p1').plays[0]!, Date.now(), new Set())).toBe(true);
     const early = createPlays();
     early.add([open('k2')]);
     early.add([act('k2', 'card', { card: 'present' })]);
-    expect(early.get('p1').plays.map((p) => p.reversed)).toEqual([true]);
+    expect(early.get('p1').plays.map((p) => [p.reversed, p.opened])).toEqual([[undefined, true]]);
+    /* A page that lost the box from its list marks it as an admin's end would; the open, once read, takes that back, and a box an open already ended is never marked again. */
+    const lost = createPlays();
+    lost.add([act('k3', 'card', { card: 'present' })]);
+    expect(lost.setEnded(['k3'])).toBe(true);
+    expect(lost.get('p1').plays.map((p) => [p.reversed, p.opened])).toEqual([[true, undefined]]);
+    expect(lost.setOpened(['k3'])).toBe(true);
+    expect(lost.get('p1').plays.map((p) => [p.reversed, p.opened])).toEqual([[undefined, true]]);
+    expect(plays.setEnded(['k1'])).toBe(false);
+    expect(plays.get('p1').plays.map((p) => [p.reversed, p.opened])).toEqual([[undefined, true]]);
+  });
+
+  test('a box\'s open is no admin\'s end to any reader of the store: a kind\'s sign counts it as ended, and an admin\'s end of another play is still `reversed`', () => {
+    const plays = createPlays();
+    plays.add([act('k1', 'card', { card: 'present' }), act('k2', 'card', { card: 'whoops' }), act('open-k1', 'open_gift', { box: 'k1', did: 'landed', gift: 'g1', why: null }, 'k1'), end('k2')]);
+    expect(plays.get('p1').plays.map((p) => [p.id, p.reversed === true, p.opened === true])).toEqual([['k1', false, true], ['k2', true, false]]);
+    expect(livePlays(plays.get('p1').plays, Date.now())).toEqual([]);
   });
 
   test('a card_end that arrives before its play is held, and the play arrives reversed', () => {

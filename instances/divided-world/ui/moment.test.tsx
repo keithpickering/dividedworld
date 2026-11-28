@@ -81,12 +81,12 @@ function standInLayout(): void {
 const drawn = instanceUi.cards.filter((c) => c.Effect && (c.key === 'glitter-bomb' || playsInMoment(instance.cards.find((r) => r.key === c.key), c)));
 
 test('the cards a moment draws are these, Stick Around, Graffiti and Jimmy Wails are not among them, and Glitter Bomb is held to the same contract', () => {
-  expect(drawn.map((c) => c.key).sort()).toEqual(['autocorrect', 'below-the-fold', 'blind-study', 'console-slog', 'feelin-fab', 'glitter-bomb', 'heads-will-roll', 'hot-box', 'its-curtains', 'kick-me', 'laugh-track', 'steel-chair', 'this', 'time-machine', 'whodunnit', 'whoops', 'you-were-saying']);
+  expect(drawn.map((c) => c.key).sort()).toEqual(['adflock', 'autocorrect', 'below-the-fold', 'blind-study', 'console-slog', 'feelin-fab', 'glitter-bomb', 'heads-will-roll', 'hot-box', 'its-curtains', 'kick-me', 'laugh-track', 'present-for-you', 'steel-chair', 'this', 'time-machine', 'tune-it-out', 'whodunnit', 'whoops', 'you-were-saying']);
   for (const key of ['stick-around', 'graffiti', 'jimmy-wails']) expect(drawn.map((c) => c.key)).not.toContain(key);
 });
 
-/** Cards that draw nothing but the words in jsdom (no canvas context, no layout, no motion), listed by name so that a card drawing nothing never passes by accident. The two veils change nothing on the post's words in a moment (they only say their state to the Lens), so the contract test holds them to having said a view instead. */
-const BARE: readonly string[] = ['whodunnit', 'blind-study'];
+/** Cards that draw nothing but the words in jsdom (no canvas context, no layout, no motion), listed by name so that a card drawing nothing never passes by accident. The two veils change nothing on the post's words in a moment (they only say their state to the Lens), so the contract test holds them to having said a view instead; so does Tune It Out, whose set is the engine's cover over a thread's row, which a moment has none of. */
+const BARE: readonly string[] = ['whodunnit', 'blind-study', 'tune-it-out'];
 const WORDS = '<p>hi</p>';
 
 test.each(drawn.map((c) => [c.key, c] as const))('%s, drawn in a moment, saves, releases, gives, meets and holds nothing, whatever is pressed, held, keyed, touched or chosen in its Lens', async (key, card) => {

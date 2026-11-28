@@ -11,6 +11,7 @@
 import { QUADRANTS, type Hundredths } from '../../../engine/rules/types.ts';
 import { atOrBelow, castOnPost, type CardRules } from '../../../engine/rules/cards.ts';
 import { fourDChess as fourDChessBase, price as fourDChessPrice } from './4d-chess.ts';
+import { adflock, price as adflockPrice } from './adflock.ts';
 import { autocorrect, price as autocorrectPrice } from './autocorrect.ts';
 import { belowTheFold, price as belowTheFoldPrice } from './below-the-fold.ts';
 import { blindStudy, price as blindStudyPrice } from './blind-study.ts';
@@ -44,6 +45,7 @@ import { offDay, price as offDayPrice } from './off-day.ts';
 import { overreaction, price as overreactionPrice } from './overreaction.ts';
 import { payItForward, price as payItForwardPrice } from './pay-it-forward.ts';
 import { popSteal, price as popStealPrice } from './pop-steal.ts';
+import { presentForYou, price as presentForYouPrice } from './present-for-you.ts';
 import { publicityTour, price as publicityTourPrice } from './publicity-tour.ts';
 import { requiredReading, price as requiredReadingPrice } from './required-reading.ts';
 import { ropeBreak, price as ropeBreakPrice } from './rope-break.ts';
@@ -59,6 +61,7 @@ import { thickSkin, price as thickSkinPrice } from './thick-skin.ts';
 import { thisCard, price as thisCardPrice } from './this.ts';
 import { timeMachine, price as timeMachinePrice } from './time-machine.ts';
 import { toll, price as tollPrice } from './toll.ts';
+import { tuneItOut, price as tuneItOutPrice } from './tune-it-out.ts';
 import { ultraHappyHeart, price as ultraHappyHeartPrice } from './ultra-happy-heart.ts';
 import { whodunnit, price as whodunnitPrice } from './whodunnit.ts';
 import { whoopeeCushion, price as whoopeeCushionPrice } from './whoopee-cushion.ts';
@@ -67,6 +70,7 @@ import { youWereSaying, price as youWereSayingPrice } from './you-were-saying.ts
 
 const listed: readonly (readonly [CardRules, Hundredths])[] = [
   [fourDChessBase as CardRules, fourDChessPrice],
+  [adflock as CardRules, adflockPrice],
   [autocorrect as CardRules, autocorrectPrice],
   [belowTheFold as CardRules, belowTheFoldPrice],
   [blindStudy as CardRules, blindStudyPrice],
@@ -100,6 +104,7 @@ const listed: readonly (readonly [CardRules, Hundredths])[] = [
   [overreaction as CardRules, overreactionPrice],
   [payItForward as CardRules, payItForwardPrice],
   [popSteal as CardRules, popStealPrice],
+  [presentForYou as CardRules, presentForYouPrice],
   [publicityTour as CardRules, publicityTourPrice],
   [requiredReading as CardRules, requiredReadingPrice],
   [ropeBreak as CardRules, ropeBreakPrice],
@@ -115,6 +120,7 @@ const listed: readonly (readonly [CardRules, Hundredths])[] = [
   [thisCard as CardRules, thisCardPrice],
   [timeMachine as CardRules, timeMachinePrice],
   [toll as CardRules, tollPrice],
+  [tuneItOut as CardRules, tuneItOutPrice],
   [ultraHappyHeart as CardRules, ultraHappyHeartPrice],
   [whodunnit as CardRules, whodunnitPrice],
   [whoopeeCushion as CardRules, whoopeeCushionPrice],

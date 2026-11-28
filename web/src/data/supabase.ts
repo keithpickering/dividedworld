@@ -1634,6 +1634,18 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const wanted = [...new Set(targets)].filter(idOk);
       return wanted.length === 0 ? [] : (await endsByTarget(wanted)).map(toAct);
     },
+    /* The card of each gift that went back, for the author alone (my_returned_gifts, 0458): the boxes asked are the caller's own posts', and the server answers only the ones the caller's own character opened. */
+    async returnedGifts(boxes) {
+      const wanted = [...new Set(boxes)].filter(idOk);
+      if (wanted.length === 0) return {};
+      const answered = await byChunks(wanted, async (part) => {
+        const r = await read(() => client.rpc('my_returned_gifts', { boxes: part }));
+        return rowsOf(r.data);
+      });
+      const out: Record<string, string> = {};
+      for (const row of answered) if (typeof row['box'] === 'string' && typeof row['card'] === 'string') out[row['box']] = row['card'];
+      return out;
+    },
     async postPlays(posts) {
       /* post_plays (0410) holds a call to 200 posts, which a page's posts always are: a longer list is read in calls of that many, run together. The calls hold disjoint posts, and every play and rider belongs to one post, so no play comes twice. Each call's plays arrive as the server orders them, by date and id, so the merge keeps that order; one call's failure fails the whole read. */
       const wanted = [...new Set(posts)].filter(idOk);

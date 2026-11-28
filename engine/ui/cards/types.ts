@@ -10,7 +10,7 @@
  */
 import type { ComponentType, ReactNode } from 'react';
 import type { Settings } from '../../rules/types.ts';
-import type { BeyondPost, Reach } from '../../rules/cards.ts';
+import type { BeyondPost, CardRules, Reach } from '../../rules/cards.ts';
 import type { Act, Answer, Donated, DriveGift, EffectState, Id, SurfaceAct, Wallet } from '../data/api.ts';
 import type { CardFace } from './faces.ts';
 import type { ReactionDeck } from '../reactions/deck.ts';
@@ -27,7 +27,13 @@ import type { ReactionDeck } from '../reactions/deck.ts';
 export interface RowCover { readonly shut: number; readonly total: number; readonly open: () => void; readonly encore: () => void }
 
 /** What a card's `Cover` is given: this card's covering plays on the post that are still shut for this reader, latest (outermost) first, so `plays[0]` is the one to draw and `plays[1]`, if any, the next under it; the reader's state of all the post's covers; and the post. */
-export interface CoverProps { readonly plays: readonly CardPlay[]; readonly cover: RowCover; readonly post: Id }
+export interface CoverProps {
+  readonly plays: readonly CardPlay[]; readonly cover: RowCover; readonly post: Id;
+  /** The plays of this post the reader has released themselves from, on every device (`EffectProps.released`): a cover that ends in a release (Tune It Out's lock) is never drawn for a reader who has released it. */
+  readonly released?: ReadonlySet<Id>;
+  /** Release the reader from a play for good, as `EffectProps.release` does, and show it at once. Given by the engine; absent only in a test that draws a cover alone. */
+  readonly release?: EffectProps['release'];
+}
 
 export interface CardPlay {
   /** The play's Act: what a saved state, a release and a log line name it by. */
@@ -71,6 +77,8 @@ export interface CardPlay {
   readonly caught?: Id;
   /** An admin ended this play (a `card_end` Act names it): its layer is off for everyone, though the play and its layer number stay. */
   readonly reversed?: true;
+  /** The post's author opened this present (an `open_gift` Act names it): the box is over, though no admin ended it and its giver's gift was tried then. Engine words say so (`openedWords`), never an admin's end's. */
+  readonly opened?: true;
   /** A Gimmick a cutting card ended early (the Buzzkill): the cutting play and its card, public, marked by the store. Its layer is off like a reversed play's, and comes back when the cutting play is ended by an admin. */
   readonly cut?: { readonly by: Id; readonly card: string };
   /** On a cutting play itself: the Gimmick play it ended and that play's card, from its payload (`cut`). */
@@ -212,6 +220,12 @@ export interface EffectProps {
   /** The plays the reader has released themselves from, on every device (their certification). Nothing here is ever broadcast or counted. */
   readonly released: ReadonlySet<Id>;
   /**
+   * True while the post's words are redrawn by a card that redraws them (`CardUi.redraws`) for this reader: a live play of such a card is on the post and the reader has not released
+   * themselves from it. An effect that draws something of its own beside the words (a note, a tail, a canvas, a starfield) draws its form for the redrawer to lend (`TextRun.plain`) and not
+   * its own drawing; one that draws over the content area draws as on any post. Never given to a redrawing card's own effect. Read from the plays and the reader's releases alone, never from who owns anything.
+   */
+  readonly redrawn?: true;
+  /**
    * What each play of a card that writes (`CardRules.writes`) has made for the version of the post drawn, by play (written.ts): the text
    * of the version drawn now (a failed regeneration keeps the tail it had: the text of the play's latest earlier version), or what is still
    * waiting. In still mode it is the drawn version's own rows alone, so a tail shows in full whatever `states` hold. Empty for any other card.
@@ -351,6 +365,16 @@ export interface ConfigFormProps {
   readonly faceDown?: 'no' | 'can' | 'will';
   /** The live Gimmicks on the target up to the card's `cuts.upTo`, oldest first, for a card that cuts (`CardRules.cuts`); undefined for any other card. */
   readonly gimmicks?: readonly { readonly play: Id; readonly card: string; readonly caster: Id; readonly ends?: string }[];
+  /**
+   * For a card that wraps another (`CardRules.wraps`, design 1.4) and no other: the cards of the player's hand (`hand`, in the hand's order, every one, for the form to narrow with the engine's `giftChoices`),
+   * the gift chosen so far with its configuration, and where to put the next choice (null takes it back). The form sends the chosen gift to `playCard` as its own argument, never inside the card's
+   * `config`, adds the gift's play price on this post to what is paid now and names it in the cost, and waits while none is chosen or the gift's own rules refuse it (`giftProblem`, said in the cost's status).
+   */
+  readonly wrap?: {
+    readonly hand: readonly CardRules[];
+    readonly gift: { readonly card: string; readonly config: Readonly<Record<string, unknown>> } | null;
+    readonly onGift: (gift: { readonly card: string; readonly config: Readonly<Record<string, unknown>> } | null) => void;
+  };
 }
 
 /**
@@ -497,6 +521,12 @@ export interface CardUi {
    * takeover is still outermost.
    */
   readonly beneath?: true;
+  /**
+   * This card redraws the post's words in its own medium (a terminal that types them out): `nestOrder` nests its effect innermost of all, inside even the cards that write, so every other
+   * effect on the post is mounted around it whatever the play order, and each of them is given `EffectProps.redrawn` while a play of it is live for the reader. It must have an `Effect`, must
+   * not be a `takeover`, `coversRow`, `fillsRow` or `foldsRow`, and its rules must not `writes` (`instanceUiProblems`). Only its plays on the post's own reach count.
+   */
+  readonly redraws?: true;
   /**
    * This card draws no effect of its own: its plays that fall on a post are handed to the named card's `Effect` on that post, after that card's own plays (`PostEffects`).
    * The named card must have an `Effect`, this card must have none, and the named card must not itself name another (`instanceUiProblems`).

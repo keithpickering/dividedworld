@@ -32,6 +32,7 @@ test('the instance sells its cards at their prices', () => {
   // One card per line, sorted by key, as `cards/index.ts`: a new card's line goes to its place in key order.
   assert.deepEqual(cards.map((c) => [c.key, c.alignment, priceOf(c.key)]), [
     ['4d-chess', 'salty', 150],
+    ['adflock', 'salty', 300],
     ['autocorrect', 'pepperoni', 100],
     ['below-the-fold', 'salty', 100],
     ['blind-study', 'pepperoni', 150],
@@ -39,7 +40,7 @@ test('the instance sells its cards at their prices', () => {
     ['card-collector', 'salty', 150],
     ['cheap-shot', 'salty', 150],
     ['class-clown', 'pepperoni', 150],
-    ['console-slog', 'salty', 100],
+    ['console-slog', 'salty', 300],
     ['feelin-fab', 'sweet', 20],
     ['feelin-glam', 'sweet', 300],
     ['force-field', 'sweet', 150],
@@ -65,6 +66,7 @@ test('the instance sells its cards at their prices', () => {
     ['overreaction', 'pepperoni', 100],
     ['pay-it-forward', 'sweet', 150],
     ['pop-steal', 'salty', 100],
+    ['present-for-you', 'pepperoni', 150],
     ['publicity-tour', 'sweet', 150],
     ['required-reading', 'sweet', 100],
     ['rope-break', 'sweet', 100],
@@ -80,6 +82,7 @@ test('the instance sells its cards at their prices', () => {
     ['this', 'pepperoni', 20],
     ['time-machine', 'pepperoni', 300],
     ['toll', 'pepperoni', 150],
+    ['tune-it-out', 'salty', 150],
     ['ultra-happy-heart', 'sweet', 600],
     ['whodunnit', 'pepperoni', 300],
     ['whoopee-cushion', 'pepperoni', 100],
@@ -420,9 +423,9 @@ test('the Booster\'s hit pull gives uncommon 74, rare 24 and legendary 2, shared
   // Off Day and Ultra Happy Heart are the legendaries that share the 2: two, at 0.01 each, so Ultra Happy Heart can be pulled.
   // So Very Happy (rare, the so-very-happy plan's Task 7) joined them, so nine share the 24.
   // Buzzkill (rare, the buzzkill plan's Task 7) joined them, so ten share the 24. Time Machine (rare, the Time Machine plan's Task 6) makes eleven.
-  // Heads Will Roll (rare, the season two cards plan's Task 6) makes twelve.
+  // Heads Will Roll (rare, the season two cards plan's Task 6) makes twelve. AdFlock (rare, its Task 11) makes thirteen. Console Slog (rare, the slog forms plan's Task 7) makes fourteen.
   const rares = cards.filter((c) => c.rarity === 'rare');
-  assert.deepEqual(rares.map((c) => c.key).sort(), ['buzzkill', 'feelin-glam', 'graffiti', 'heads-will-roll', 'line-cutter', 'main-event', 'so-very-happy', 'sugar-coat', 'super-happy-heart', 'tattle-tale', 'time-machine', 'whodunnit']);
+  assert.deepEqual(rares.map((c) => c.key).sort(), ['adflock', 'buzzkill', 'console-slog', 'feelin-glam', 'graffiti', 'heads-will-roll', 'line-cutter', 'main-event', 'so-very-happy', 'sugar-coat', 'super-happy-heart', 'tattle-tale', 'time-machine', 'whodunnit']);
   for (const c of rares) assert.ok(Math.abs(chance.get(c.key)! - 0.24 / rares.length) < 1e-9, `${c.name} at ${chance.get(c.key)}`);
   const legendaries = cards.filter((c) => c.rarity === 'legendary');
   assert.deepEqual(legendaries.map((c) => c.key).sort(), ['off-day', 'ultra-happy-heart']);
@@ -431,8 +434,8 @@ test('the Booster\'s hit pull gives uncommon 74, rare 24 and legendary 2, shared
   assert.ok(Math.abs([...chance.values()].reduce((a, b) => a + b, 0) - 1) < 1e-9, 'the hit pull\'s odds sum to 1');
   const uncommons = cards.filter((c) => c.rarity === 'uncommon');
   // Pay It Forward (uncommon, Refund Outcome, Task 6) joined them, so twenty-one share the 74. Cheap Shot (uncommon, pierce, the Cheap Shot plan's Task 6) makes twenty-two.
-  // It's Curtains (uncommon, the its-curtains plan's Task 4) makes twenty-three.
-  assert.equal(uncommons.length, 23);
+  // It's Curtains (uncommon, the its-curtains plan's Task 4) makes twenty-three. Tune It Out (uncommon, the season two cards plan's Task 10) makes twenty-four. Present For You (uncommon, its Task 12) makes twenty-five.
+  assert.equal(uncommons.length, 25);
   assert.equal(chance.has('hype-up'), false, 'Hype-Up is a common, so the hit pull leaves it out');
   for (const c of uncommons) assert.ok(Math.abs(chance.get(c.key)! - 0.74 / uncommons.length) < 1e-9, `${c.key} at ${chance.get(c.key)}`);
   assert.equal(chance.size, uncommons.length + rares.length + legendaries.length);

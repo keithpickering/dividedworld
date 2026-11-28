@@ -202,6 +202,26 @@ test('a play that wraps a card checks the gift by its own rules, adds its price 
   assert.deepEqual(returned.broadcasts, [{ topic: `thread:${thread}`, event: 'act', payload: { id: 'o', thread } }]);
 });
 
+test('a present that holds a card that writes sends the tokens the gift\'s rules decided at the wrap, refuses it where the old voice is off, and kicks the writer for the post an open landed it on (#1274)', async () => {
+  const okv = <T,>(value: T) => ({ ok: true as const, value });
+  const present = { key: 'present', name: 'Present', alignment: 'sweet' as const, rarity: 'uncommon' as const, wraps: true as const, stack: 1, playPrice: () => 150, validateConfig: (c: unknown) => okv(c ?? {}), canApply: () => okv(undefined) };
+  const typist = { key: 'typist', name: 'Typist', alignment: 'salty' as const, rarity: 'common' as const, stack: 1, playPrice: () => 70, validateConfig: (c: unknown) => okv(c ?? {}), canApply: () => okv(undefined), writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 37, frame: () => ({ prompt: 'p', stop: [] as string[] }) } };
+  const where = { ...instance, settings: { ...instance.settings, oldVoice: true }, cards: [...instance.cards, present, typist] } as typeof instance;
+  const wrap = { action: 'playCard', card: 'present', character: id, target, config: {}, message: '', gift: { card: 'typist', config: {} } };
+  const reach = { reach: 'post', act: target, kind: 'post', length: 10, body: 'x'.repeat(10), effects: [] };
+  const { dbs, calls } = pair({ whoami, card_target_reach: reach, play_card: { id: 'k', kind: 'card' } });
+  const out = await runAction(dbs, where, wrap);
+  assert.equal(out.status, 200, JSON.stringify(out.body));
+  const sent = JSON.parse(calls.find((c) => c.startsWith('service:play_card:'))!.slice('service:play_card:'.length)) as Record<string, unknown>;
+  assert.deepEqual({ gift_card: sent.gift_card, gift_price: sent.gift_price, gift_tokens: sent.gift_tokens, price: sent.price, tokens: sent.tokens }, { gift_card: 'typist', gift_price: 70, gift_tokens: 37, price: 220, tokens: undefined });
+  const quiet = await runAction(pair({ whoami, card_target_reach: reach }).dbs, { ...where, settings: { ...where.settings, oldVoice: false } } as typeof instance, wrap);
+  assert.deepEqual({ status: quiet.status, body: quiet.body }, { status: 400, body: { error: "The old voice isn't running on this forum, so this card can't be played.", field: 'gift' } });
+  const kicked = await kickedBy({ action: 'openGift', box: id }, { open_gift: { box: id, did: 'landed', why: null, open: { id: 'o', thread: id }, gift: { id: 'g', thread: id, target_act_id: target, payload: { card: 'typist' } } } }, where);
+  assert.deepEqual(kicked.posts, [target]);
+  const returned = await kickedBy({ action: 'openGift', box: id }, { open_gift: { box: id, did: 'returned', why: 'no', open: { id: 'o', thread: id }, gift: null } }, where);
+  assert.deepEqual(returned.posts, [], 'a returned gift wrote nothing to kick for');
+});
+
 test('what an action wrote is broadcast as its public projection, on its thread\'s or board\'s channel; a purchase never is', async () => {
   const thread = '44444444-4444-4444-8444-444444444444';
   const board = '55555555-5555-4555-8555-555555555555';

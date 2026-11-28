@@ -1,7 +1,7 @@
 /** `kindsOf`: the card kinds of a post's plays, in the order each first appears in billing (marks-and-the-lens design, section 1). */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { backWords, CAUGHT_STATE, caughtWords, endedWords, endsWords, kindsOf, MARKS_NARROW, MARKS_WIDE, utcDate, gimmickWords } from './marks.ts';
+import { backWords, CAUGHT_STATE, caughtWords, endedWords, openedWords, endsWords, kindsOf, MARKS_NARROW, MARKS_WIDE, utcDate, gimmickWords } from './marks.ts';
 import { dayAndTime } from '../characters/format.ts';
 /* The reader's zone, as the words say a date: pinned, so 02:00 UTC on Oct 30 is still Oct 29 here. */
 process.env.TZ = 'America/Los_Angeles';
@@ -128,6 +128,13 @@ describe('a card back, a ward and a caught play, in words', () => {
     assert.equal(caughtWords(null), 'Caught by a trap. It did nothing.');
     assert.deepEqual(wordsProblems('state', CAUGHT_STATE), []);
     assert.equal(CAUGHT_STATE, 'Caught, did nothing');
+  });
+});
+
+describe('openedWords', () => {
+  test('says the post\'s author opened it, names no card, and is not an admin\'s end', () => {
+    assert.equal(openedWords(), 'Opened by the post\'s author');
+    assert.notEqual(openedWords(), endedWords());
   });
 });
 

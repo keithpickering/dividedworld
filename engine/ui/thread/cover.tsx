@@ -6,6 +6,7 @@
  */
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode, type RefObject } from 'react';
 import { livePlays, usePlays, type Plays } from '../cards/plays.ts';
+import { useReleaseEffect } from '../cards/release.ts';
 import type { CardUi, CoverProps, RowCover } from '../cards/types.ts';
 
 export type { CoverProps, RowCover };
@@ -69,7 +70,9 @@ export function useRowCovering({ plays, actId, eligible, now, cards, grid, post,
   /** `InstanceUi.rowOrder`. */
   readonly order?: readonly string[] | undefined;
 }): RowCovering {
-  const own = usePlays(plays, actId).plays;
+  const here = usePlays(plays, actId);
+  const own = here.plays;
+  const release = useReleaseEffect(plays);
   /* Outermost first: by the instance's rank, and the latest play first among the plays of one card (the sort is stable, and the plays run latest first before it). */
   const covering = eligible ? livePlays(own, now).filter((p) => !p.reach && cards.find((c) => c.key === p.card)?.coversRow === true).reverse().sort((a, b) => rowRank(order, a.card) - rowRank(order, b.card)) : [];
   const total = covering.length;
@@ -93,6 +96,6 @@ export function useRowCovering({ plays, actId, eligible, now, cards, grid, post,
     if (drawn) for (const el of g.children) if (!el.classList.contains('kb-row-cover') && !(el.classList.contains('kb-row-layer') && el.getAttribute('data-kb-covered') !== 'true') && !el.hasAttribute('inert')) { el.setAttribute('inert', ''); marked.push(el); }
     return () => { for (const el of marked) el.removeAttribute('inert'); };
   });
-  const host = drawn && Cover && rowCover ? <div className="kb-row-cover" style={{ zIndex: rowZ(order, next!.card) }}><Cover plays={same} cover={rowCover} post={post} /></div> : null;
+  const host = drawn && Cover && rowCover ? <div className="kb-row-cover" style={{ zIndex: rowZ(order, next!.card) }}><Cover plays={same} cover={rowCover} post={post} released={here.released} release={release} /></div> : null;
   return { covering: total > 0, shut, overZ: overInkZ(order, drawn ? next!.card : undefined), shutCards: stillShut.map((p) => p.card), rowCover, host };
 }
