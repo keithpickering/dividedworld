@@ -29,8 +29,10 @@ function BoxForm({ wrap }: ConfigFormProps) {
   return (
     <div>
       <ul aria-label="Cards to wrap">{giftChoices(box, wrap.hand).filter((c) => c.spring).map((c) => c.card).map((c) => <li key={c.key}><button type="button" onClick={() => spring(c.key, c.key === 'inky' ? { color: 'red' } : {})}>{`Wrap ${c.name}`}</button></li>)}</ul>
-      <ul aria-label="Gear to wrap">{wrap.wardrobe.map((w) => <li key={w.gear}><button type="button" onClick={() => wrap.onGift({ kind: 'gear', gear: w.gear })}>{`Give ${w.gear}, ${w.free} free`}</button></li>)}</ul>
-      {wrap.wardrobe.length === 0 && <p>No gear is free.</p>}
+      {wrap.wardrobe === 'reading' && <p>Reading your wardrobe.</p>}
+      {wrap.wardrobe === 'failed' && <p>Your wardrobe could not be read.</p>}
+      <ul aria-label="Gear to wrap">{(Array.isArray(wrap.wardrobe) ? wrap.wardrobe : []).map((w) => <li key={w.gear}><button type="button" onClick={() => wrap.onGift({ kind: 'gear', gear: w.gear })}>{`Give ${w.gear}, ${w.free} free`}</button></li>)}</ul>
+      {Array.isArray(wrap.wardrobe) && wrap.wardrobe.length === 0 && <p>No gear is free.</p>}
       <button type="button" onClick={() => wrap.onGift({ kind: 'gear', gear: 'cap' })}>Give a cap you cannot</button>
       <button type="button" onClick={() => wrap.onGift({ kind: 'card', card: 'blot', config: {}, how: 'give' })}>Give Blot</button>
       <button type="button" onClick={() => spring('inky', { color: 'blue' })}>Wrap Inky badly</button>
@@ -164,6 +166,36 @@ describe('the play form of a card that wraps another', () => {
     const user = userEvent.setup();
     const dialog = await openForm(world(), user);
     await waitFor(() => expect(within(dialog).getByText('No gear is free.')).toBeInTheDocument());
+  });
+
+  test('while the wardrobe is being read the form is told so, and a gear chosen then waits without a word about copies', async () => {
+    const user = userEvent.setup();
+    const w = world();
+    w.fake.seed.gear(w.me, { hat: 1 });
+    let release: (v: Awaited<ReturnType<typeof w.fake.wardrobe>>) => void = () => {};
+    const real = w.fake.wardrobe.bind(w.fake);
+    vi.spyOn(w.fake, 'wardrobe').mockImplementation(() => new Promise((r) => { release = r; }));
+    const dialog = await openForm(w, user);
+    expect(within(dialog).getByText('Reading your wardrobe.')).toBeInTheDocument();
+    expect(within(dialog).queryByText('No gear is free.')).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Give a cap you cannot' }));
+    expect(within(dialog).getByRole('button', { name: /^Play as / })).toBeDisabled();
+    expect(within(dialog).queryByRole('status', { name: 'Cost' })?.textContent ?? '').not.toContain(gearNotFreeWords('Flat Cap'));
+    release(await real());
+    await waitFor(() => expect(within(dialog).getByRole('status', { name: 'Cost' })).toHaveTextContent(gearNotFreeWords('Flat Cap')));
+    expect(within(dialog).queryByText('Reading your wardrobe.')).toBeNull();
+  });
+
+  test('a wardrobe read that fails says so, never that no gear is free', async () => {
+    const user = userEvent.setup();
+    const w = world();
+    vi.spyOn(w.fake, 'wardrobe').mockRejectedValue(new Error('offline'));
+    const dialog = await openForm(w, user);
+    await waitFor(() => expect(within(dialog).getByText('Your wardrobe could not be read.')).toBeInTheDocument());
+    expect(within(dialog).queryByText('No gear is free.')).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Give a cap you cannot' }));
+    expect(within(dialog).getByRole('button', { name: /^Play as / })).toBeDisabled();
+    expect(within(dialog).queryByRole('status', { name: 'Cost' })?.textContent ?? '').not.toContain(gearNotFreeWords('Flat Cap'));
   });
 
   test('a present on a staff post is refused before a gift is chosen, in the server\'s words, and a player\'s own post stays allowed', async () => {

@@ -3231,9 +3231,23 @@ describe('a spent kind', () => {
     cleanup();
     expect(await said({ did: 'returned', inside: { card: 'k1' }, why: 'the post is warded' })).toContain(`Opened by Gloomba, ${when}: it held Card 1, which could not land: the post is warded. It went back to Spritey.`);
     cleanup();
+    expect(await said({ did: 'returned', inside: { card: 'k1' }, why: 'the post is warded.' })).toContain(`which could not land: the post is warded. It went back to Spritey.`);
+    cleanup();
+    expect(await said({ did: 'returned', inside: { card: 'k1' } })).toContain(`Opened by Gloomba, ${when}: it held Card 1, which could not land. It went back to Spritey.`);
+    cleanup();
     expect(await said({ did: 'given', inside: { card: 'k1' } })).toContain(`Opened by Gloomba, ${when}: it held Card 1, given to Gloomba.`);
     cleanup();
     expect(await said({ did: 'given', inside: { gear: 'top-hat' } })).toContain(`Opened by Gloomba, ${when}: it held Top Hat, given to Gloomba.`);
+  });
+
+  test('a card or a gear the instance no longer has is not named by its raw key', async () => {
+    const card = await said({ did: 'landed', inside: { card: 'gone-card' } });
+    expect(card).toContain('it held a card no longer in the game, played on this post.');
+    expect(card).not.toContain('gone-card');
+    cleanup();
+    const gear = await said({ did: 'given', inside: { gear: 'gone-gear' } });
+    expect(gear).toContain('it held a piece of gear no longer in the game, given to Gloomba.');
+    expect(gear).not.toContain('gone-gear');
   });
 
   test('an opened gear box keeps its mark, and its row can be reacted to', async () => {

@@ -302,8 +302,7 @@ export function useResolvedView(store: Plays, post: Id, kind: string, nameOf?: (
     /* A play an admin ended says so, in plain words; its layer is off for everyone. */
     for (const p of ofKind) if (p.reversed) caught[p.id] = endedWords();
     /* A box its post's author opened says so in plain words: it is over, and no admin ended it (`openedWords`). */
-    const gearName = (key: string) => instance.gear.find((g) => g.key === key)?.name ?? key;
-    for (const p of ofKind) if (p.opened) caught[p.id] = openedWords(p.opening, { author: p.opening ? nameOf?.(p.opening.by) ?? 'someone' : '', giver: nameOf?.(p.caster) ?? 'someone', card: cardName, gear: gearName });
+    for (const p of ofKind) if (p.opened) caught[p.id] = openedWords(p.opening, p.opening ? { author: nameOf?.(p.opening.by) ?? 'someone', giver: nameOf?.(p.caster) ?? 'someone', card: (key) => instance.cards.find((c) => c.key === key)?.name, gear: (key) => instance.gear.find((g) => g.key === key)?.name } : undefined);
     /* A Gimmick a cutting card ended says what ended it (`cutByWords`); an admin's end of that card brings it back, and this line with it. */
     for (const p of ofKind) if (p.cut && !p.reversed && !p.opened) caught[p.id] = cutByWords(cardName(p.cut.card));
     /* A play that did not take says so in plain words: its text never arrived, so it is not in effect (`untakenWords`). */

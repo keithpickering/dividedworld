@@ -372,13 +372,16 @@ export interface ConfigFormProps {
   readonly gimmicks?: readonly { readonly play: Id; readonly card: string; readonly caster: Id; readonly ends?: string }[];
   /**
    * For a card that wraps another (`CardRules.wraps`, design 1.4) and no other: the cards of the player's hand (`hand`, in the hand's order, every one, for the form to narrow with the engine's `giftChoices`),
-   * the caller's free gear (`wardrobe`), the gift chosen so far (a card to spring or to give, or a gear), and where to put the next choice (null takes it back). The form sends the chosen gift to `playCard` as its own argument, never inside the card's
+   * the caller's free gear (`wardrobe`: the list, or `'reading'` until the read answers and `'failed'` when it did not, so a form never says "none free" of a wardrobe it has not seen), the gift chosen so far (a card to spring or to give, or a gear), and where to put the next choice (null takes it back). The form sends the chosen gift to `playCard` as its own argument, never inside the card's
    * `config`, adds the play price on this post of a card sprung (a card given or a gear carries none) to what is paid now and names it in the cost, and waits while none is chosen or the gift's own rules refuse it (`giftProblem`, and `gearNotFreeWords` for a gear, said in the cost's status).
    */
   readonly wrap?: {
     readonly hand: readonly CardRules[];
-    /** The caller's own gear a present may hold: each item with its free copies (held, less those any of the account's masks wear); only those with a copy free. */
-    readonly wardrobe: readonly { readonly gear: string; readonly free: number }[];
+    /**
+     * The caller's own gear a present may hold: each item with its free copies (held, less those any of the account's masks wear), only those with a copy free. `'reading'` while the read is out (and again if the account changes), `'failed'`
+     * when it was refused or never answered: neither says that no gear is free, and the form names no copy as taken while it is either.
+     */
+    readonly wardrobe: readonly { readonly gear: string; readonly free: number }[] | 'reading' | 'failed';
     readonly gift: Gift | null;
     readonly onGift: (gift: Gift | null) => void;
   };

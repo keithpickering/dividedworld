@@ -136,6 +136,13 @@ describe('openedWords', () => {
     assert.equal(openedWords(), 'Opened by the post\'s author');
     assert.notEqual(openedWords(), endedWords());
   });
+  const names = { author: 'Gloomba', giver: 'Spritey', card: (k: string) => k.toUpperCase(), gear: (k: string) => k };
+  const at = '2026-10-01T00:00:00Z';
+  test('a returned gift with no reason invents none, and one with a reason loses its closing period', () => {
+    const returned = { at, by: 'c', did: 'returned' as const, inside: { card: 'k1' }, why: null };
+    assert.equal(openedWords(returned, names), `Opened by Gloomba, ${dayAndTime(at)}: it held K1, which could not land. It went back to Spritey.`);
+    assert.equal(openedWords({ ...returned, why: 'the post is warded.' }, names), `Opened by Gloomba, ${dayAndTime(at)}: it held K1, which could not land: the post is warded. It went back to Spritey.`);
+  });
 });
 
 describe('endedWords', () => {

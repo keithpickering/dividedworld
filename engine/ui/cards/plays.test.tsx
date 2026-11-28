@@ -8,7 +8,7 @@ import type { Act } from '../data/api.ts';
 import type { ActKind } from '../data/api.ts';
 import { localKey } from '../../rules/emoji.ts';
 import { backoff, REPEAT_TRIES } from './tails.ts';
-import { asThen, blindPlaysOf, CARD_BACK, createPlays, defaultView, effectCards, holdsEffects, hydrate, inForce, kindSpent, readSurface, rereadSurfaces, inPlayOrder, isBack, livePlays, localKindsOf, stackPlays, markedPlays, playOf, playOver, playsFallingOn, nextEnd, lockoutLive, shownPlays, withHandedOut } from './plays.ts';
+import { asThen, blindPlaysOf, CARD_BACK, createPlays, defaultView, effectCards, holdsEffects, hydrate, inForce, kindSpent, readSurface, rereadSurfaces, inPlayOrder, isBack, livePlays, localKindsOf, stackPlays, markedPlays, playOf, openingOf, playOver, playsFallingOn, nextEnd, lockoutLive, shownPlays, withHandedOut } from './plays.ts';
 import type { CardPlay, CardView } from './types.ts';
 import { readRewinds, rewoundOf, rewoundPlays } from './plays.ts';
 import type { KayfaApi, Rewind } from '../data/api.ts';
@@ -493,6 +493,34 @@ describe('a play an admin ended', () => {
     expect(lost.get('p1').plays.map((p) => [p.reversed, p.opened])).toEqual([[undefined, true]]);
     expect(plays.setEnded(['k1'])).toBe(false);
     expect(plays.get('p1').plays.map((p) => [p.reversed, p.opened])).toEqual([[undefined, true]]);
+  });
+
+  test('openingOf reads nothing from a malformed open payload', () => {
+    const open = (payload: Record<string, unknown>, character: string | null = 'c1') => ({ ...act('o', 'open_gift', payload, 'k1'), character });
+    const good = { box: 'k1', did: 'landed', inside: { card: 'present' }, why: null };
+    expect(openingOf(open(good))).toMatchObject({ did: 'landed', by: 'c1', inside: { card: 'present' } });
+    expect(openingOf(open({ ...good, inside: null }))).toBeUndefined();
+    expect(openingOf(open({ ...good, inside: 'present' }))).toBeUndefined();
+    expect(openingOf(open({ ...good, inside: ['present'] }))).toBeUndefined();
+    expect(openingOf(open({ ...good, inside: {} }))).toBeUndefined();
+    expect(openingOf(open({ ...good, did: 'vanished' }))).toBeUndefined();
+    expect(openingOf(open(good, null))).toBeUndefined();
+    expect(openingOf(act('x', 'card_end', good))).toBeUndefined();
+  });
+
+  test('setOpened backfills an opening in either order: a play held first, then the opening; an open Act before its box', () => {
+    const opening = { at: '2026-10-30T10:00:00.000Z', by: 'c2', did: 'given' as const, inside: { gear: 'hat' }, why: null };
+    const late = createPlays();
+    late.add([act('k1', 'card', { card: 'present' })]);
+    expect(late.setOpened(['k1'])).toBe(true);
+    expect(late.get('p1').plays[0]!.opening).toBeUndefined();
+    expect(late.setOpened(['k1'], { k1: opening })).toBe(true);
+    expect(late.get('p1').plays[0]).toMatchObject({ opened: true, opening });
+    expect(late.setOpened(['k1'], { k1: opening })).toBe(false);
+    const first = createPlays();
+    first.add([act('open-k2', 'open_gift', { box: 'k2', did: 'given', inside: { gear: 'hat' }, why: null }, 'k2')]);
+    first.add([act('k2', 'card', { card: 'present' })]);
+    expect(first.get('p1').plays[0]).toMatchObject({ opened: true, opening: { did: 'given', inside: { gear: 'hat' } } });
   });
 
   test('a box\'s open is no admin\'s end to any reader of the store: a kind\'s sign counts it as ended, and an admin\'s end of another play is still `reversed`', () => {

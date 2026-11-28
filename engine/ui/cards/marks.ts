@@ -139,12 +139,12 @@ export const caughtWords = (trap: string | null, fate?: { readonly taken?: strin
 
 /** The Lens's state for a play an admin ended: plain words, never in character. Its layer is off for everyone and nothing was refunded. */
 export const endedWords = (): string => 'Ended by an admin';
-/** The names `openedWords` says: the box's post's author and its giver, and the instance's own words for a card and for a gear by key (the engine names none). */
+/** The names `openedWords` says: the box's post's author and its giver, and the instance's own words for a card and for a gear by key (the engine names none); a function returns undefined for a key the instance no longer has, and `openedWords` says so in its place of the key. */
 export interface OpenedNames {
   readonly author: string;
   readonly giver: string;
-  readonly card: (key: string) => string;
-  readonly gear: (key: string) => string;
+  readonly card: (key: string) => string | undefined;
+  readonly gear: (key: string) => string | undefined;
 }
 
 /**
@@ -154,10 +154,10 @@ export interface OpenedNames {
 export function openedWords(opening?: Opening, names?: OpenedNames): string {
   if (!opening || !names) return 'Opened by the post\'s author';
   const by = `Opened by ${names.author}, ${dayAndTime(opening.at)}`;
-  if ('gear' in opening.inside) return `${by}: it held ${names.gear(opening.inside.gear)}, given to ${names.author}.`;
-  const card = names.card(opening.inside.card);
+  if ('gear' in opening.inside) return `${by}: it held ${names.gear(opening.inside.gear) ?? 'a piece of gear no longer in the game'}, given to ${names.author}.`;
+  const card = names.card(opening.inside.card) ?? 'a card no longer in the game';
   if (opening.did === 'given') return `${by}: it held ${card}, given to ${names.author}.`;
-  if (opening.did === 'returned') return `${by}: it held ${card}, which could not land: ${opening.why ?? 'it had no place there'}. It went back to ${names.giver}.`;
+  if (opening.did === 'returned') return `${by}: it held ${card}, which could not land${opening.why ? `: ${opening.why.replace(/\.$/u, '')}` : ''}. It went back to ${names.giver}.`;
   return `${by}: it held ${card}, played on this post.`;
 }
 /**
