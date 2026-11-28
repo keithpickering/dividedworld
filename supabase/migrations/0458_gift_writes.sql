@@ -9,6 +9,9 @@
 --                        the gift in the open's words as any refusal does, and refunds the gift's own price (gift_box.paid, the write's included; never the box's) as a wallet refund naming the open, once (the owner's answer on #1280).
 --   5. refund_card_write copied whole from 0149 (its latest definition): a write that fails after the gift landed (the model never answers) returns the giver's gift card and the gift's own price, as any failed write is refunded; a gift's
 --                        play has no `played` row of its own, so its payer is read from the box (`opened` names the open, which names the box). A box never opened or ended refunds nothing: its write never started.
+--   6. my_returned_gifts  new: the card of a gift that went back, for the author of the post it was left on, and for no one else. The open Act is public and holds `gift: null`, and gift_box is the giver's alone, so this is the one path that names the card to the author:
+--                        a security definer, for boxes on a post of the caller's own characters whose open returned the gift, and nothing for a box not yet opened, one that landed (its play is public), one ended by an admin, or any other caller. Granted to authenticated.
+--                        What it answers is computed from the caller's own characters and the open Act's public `did`, never from who gave it.
 -- No setting changes.
 
 alter table gift_box add column tokens integer check (tokens is null or tokens between 1 and 2000);
@@ -732,3 +735,22 @@ begin
 end $$;
 revoke execute on function refund_card_write(uuid) from public, anon, authenticated;
 grant execute on function refund_card_write(uuid) to service_role;
+
+-- ---- my_returned_gifts ----
+
+-- The card of a gift that went back at the open, for the author alone (the owner's answer: the author's log names the item). A box counts only when the caller owns the character whose post it is on and its open Act says `returned`; the giver, a stranger and a visitor read nothing,
+-- and the answer depends on nothing private beyond the caller's own characters. At most 1000 boxes at a time.
+create function my_returned_gifts(boxes uuid[]) returns table (box uuid, card text)
+language plpgsql stable security definer set search_path = public, pg_temp as $f$
+begin
+  if cardinality(boxes) > 1000 then raise exception 'ask for at most 1000 boxes at a time' using hint = 'kayfabb.refusal', errcode = '22023'; end if;
+  return query
+    select g.box, g.card from gift_box g
+    join acts o on o.kind = 'open_gift' and o.target_act_id = g.box and o.payload ->> 'did' = 'returned'
+    join characters c on c.id = o.character and c.owner = auth.uid()
+    where g.box = any (my_returned_gifts.boxes);
+end $f$;
+revoke execute on function my_returned_gifts(uuid[]) from public, anon;
+grant execute on function my_returned_gifts(uuid[]) to authenticated;
+alter function my_returned_gifts(uuid[]) set plan_cache_mode = force_generic_plan;
+alter function my_returned_gifts(uuid[]) set jit = off;

@@ -117,6 +117,32 @@ describe('a card wrapped in another, as the server holds it (season two design, 
     expect(await held(fake)).toEqual({ present: 1, blot: 2 });
   });
 
+  test('the card of a gift that went back reaches the post\'s author alone, and only once it has gone back (returnedGifts, my_returned_gifts)', async () => {
+    const { fake, ana, bo, boFace, anaFace, opener } = setup();
+    const wrapped = must(await fake.playCard('present', anaFace, opener, {}, '', 'post', undefined, undefined, undefined, undefined, gift));
+    const other = fake.seed.account('cy');
+    /* Before the open nobody reads it, the author included. */
+    for (const who of [ana, bo, other]) { fake.signInAs(who); expect(await fake.returnedGifts([wrapped.id])).toEqual({}); }
+    fake.signInAs(bo);
+    must(await fake.useCard('shield', boFace, opener, {}, ''));
+    expect(must(await fake.openGift(wrapped.id)).did).toBe('returned');
+    expect(await fake.returnedGifts([wrapped.id, 'not a box'])).toEqual({ [wrapped.id]: 'blot' });
+    /* Not the giver (their own hand and log say it), not a stranger, not a visitor. */
+    for (const who of [ana, other, null]) { fake.signInAs(who); expect(await fake.returnedGifts([wrapped.id])).toEqual({}); }
+    /* And nothing public holds it: the open Act and every read of acts. */
+    fake.signInAs(other);
+    const ends = await fake.cardEnds([wrapped.id]);
+    expect(JSON.stringify(ends)).not.toContain('blot');
+  });
+
+  test('a gift that landed is named by no returnedGifts read, and neither is one an admin ended', async () => {
+    const { fake, bo, anaFace, opener } = setup();
+    const wrapped = must(await fake.playCard('present', anaFace, opener, {}, '', 'post', undefined, undefined, undefined, undefined, gift));
+    fake.signInAs(bo);
+    expect(must(await fake.openGift(wrapped.id)).did).toBe('landed');
+    expect(await fake.returnedGifts([wrapped.id])).toEqual({});
+  });
+
   test('an admin\'s end of an unopened box returns the gift to the giver, and the box can then never be opened', async () => {
     const { fake, ana, bo, anaFace, opener } = setup();
     const wrapped = must(await fake.playCard('present', anaFace, opener, {}, '', 'post', undefined, undefined, undefined, undefined, gift));

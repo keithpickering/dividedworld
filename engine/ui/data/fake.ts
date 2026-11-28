@@ -2953,6 +2953,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const gifts = new Map<Id, { readonly account: Id; readonly card: string; readonly config: Readonly<Record<string, unknown>>; readonly tokens?: number; /** The gift's own price paid at the wrap (the write's included): what a returned open gives back. */ readonly paid: number }>();
   /** Boxes whose open was written: an admin's end of one says so (reverseCard). */
   const openedBoxes = new Set<Id>();
+  /** The gift each returned open sent back, by box (gift_box, which the open Act does not name): read only through `returnedGifts`, by the post's author. */
+  const returnedCards = new Map<Id, string>();
   /** Boxes an admin ended unopened: an open of one says it is over, in the words of an open of any ended box. */
   const endedBoxes = new Set<Id>();
   /**
@@ -3183,6 +3185,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     gifts.delete(boxId);
     openedBoxes.add(boxId);
     if (tried.ok) return ok({ box: boxId, did: 'landed', gift: tried.value, why: null });
+    returnedCards.set(boxId, held.card);
     giver.cards[held.card] = (giver.cards[held.card] ?? 0) + 1;
     /* The gift's own price comes back with the card, once (open_gift, 0458); the box's price stays paid. */
     const moved = giveBack(giver, held.paid, open.id);
@@ -5082,6 +5085,17 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     cardEnds(targets) {
       const wanted = new Set(targets);
       return [...acts.values()].filter((a) => (a.kind === 'card_end' || a.kind === 'open_gift') && a.target !== null && wanted.has(a.target)).sort((a, b) => a.at - b.at || a.order - b.order).map(publicAct);
+    },
+    returnedGifts(boxes) {
+      const account = me();
+      const out: Record<Id, string> = {};
+      if (!account) return out;
+      for (const box of new Set(boxes)) {
+        const card = returnedCards.get(box);
+        const open = card === undefined ? undefined : [...acts.values()].find((a) => a.kind === 'open_gift' && a.target === box && a.payload.did === 'returned');
+        if (card !== undefined && open?.character && characters.get(open.character)?.owner === account.id) out[box] = card;
+      }
+      return out;
     },
     tails: (posts) => tails(posts),
     effectStates(plays) {

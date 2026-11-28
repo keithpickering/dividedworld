@@ -142,6 +142,8 @@ interface Held {
   readonly titles: ReadonlyMap<Id, string>;
   readonly states: ReadonlyMap<Id, unknown>;
   readonly estimate: Estimate | null;
+  /** The card of each returned gift on the player's own posts, by box (`returnedGifts`). */
+  readonly gifts: ReadonlyMap<Id, string>;
   readonly older: 'idle' | 'loading' | 'failed';
 }
 
@@ -156,7 +158,7 @@ export function useLog(api: KayfaApi, doc: LogDoc, mine: readonly MyCharacter[],
   const current = held.doc === doc ? held : heldOf(doc, mine, nextSettlement);
   if (current !== held) setHeld(current);
 
-  const data = useMemo<LogData>(() => ({ ...logDataOf(doc, mine, nextSettlement, current.estimate), log: current.log, acts: current.acts, names: current.names, staff: current.staff, titles: current.titles, states: current.states }),
+  const data = useMemo<LogData>(() => ({ ...logDataOf(doc, mine, nextSettlement, current.estimate), log: current.log, acts: current.acts, names: current.names, staff: current.staff, titles: current.titles, states: current.states, gifts: current.gifts }),
     [doc, mine, nextSettlement, current]);
 
   /* The estimate that was not in time fills in when it lands; the Acts its lines name, which the page did not, are read then. */
@@ -175,11 +177,17 @@ export function useLog(api: KayfaApi, doc: LogDoc, mine: readonly MyCharacter[],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each document
   }, [api, doc]);
 
-  /* The opens of the boxes left on the player's posts (useBoxOpens): added to the Acts the lines read. */
-  const boxes = useMemo(() => current.log.playsOnMine
-    .filter((p) => p.reach === 'post' && instance.cards.some((c) => c.wraps === true && c.key === current.acts.get(p.play)?.payload.card))
-    .map((p) => p.play), [current.log.playsOnMine, current.acts, instance.cards]);
-  useBoxOpens(api, doc, boxes, (forDoc, opens) => setHeld((now) => (now.doc !== forDoc ? now : { ...now, acts: new Map([...now.acts, ...opens.map((a) => [a.id, a] as const)]) })));
+  /* The opens of the boxes the player's lines are about (useBoxOpens): added to the Acts the lines read. The boxes left on the player's posts, and the boxes the player's own characters wrapped a gift in (the giver's wrap row says which), whose open says what became of the gift. */
+  const wraps = useCallback((key: unknown) => instance.cards.some((c) => c.wraps === true && c.key === key), [instance.cards]);
+  const authored = useMemo(() => new Set(current.log.playsOnMine.filter((p) => p.reach === 'post' && wraps(current.acts.get(p.play)?.payload.card)).map((p) => p.play)), [current.log.playsOnMine, current.acts, wraps]);
+  const boxes = useMemo(() => [...new Set([...authored, ...current.log.cards.flatMap((c) => {
+    const play = c.kind === 'played' && c.act !== null ? current.acts.get(c.act) : undefined;
+    return play?.kind === 'card' && play.payload.card !== c.card && wraps(play.payload.card) ? [play.id] : [];
+  })])], [authored, current.log.cards, current.acts, wraps]);
+  useBoxOpens(api, doc, boxes,
+    (forDoc, opens) => setHeld((now) => (now.doc !== forDoc ? now : { ...now, acts: new Map([...now.acts, ...opens.map((a) => [a.id, a] as const)]) })),
+    authored,
+    (forDoc, found) => setHeld((now) => (now.doc !== forDoc ? now : { ...now, gifts: new Map([...now.gifts, ...Object.entries(found)]) })));
 
   const older = useCallback(() => {
     if (current.older === 'loading' || current.log.before === null) return;
@@ -196,5 +204,5 @@ export function useLog(api: KayfaApi, doc: LogDoc, mine: readonly MyCharacter[],
 
 function heldOf(doc: LogDoc, mine: readonly MyCharacter[], nextSettlement: string | null): Held {
   const d = logDataOf(doc, mine, nextSettlement, doc.estimate);
-  return { doc, log: d.log, acts: d.acts, names: d.names, staff: d.staff ?? new Set<Id>(), titles: d.titles, states: d.states, estimate: doc.estimate, older: 'idle' };
+  return { doc, log: d.log, acts: d.acts, names: d.names, staff: d.staff ?? new Set<Id>(), titles: d.titles, states: d.states, estimate: doc.estimate, gifts: new Map<Id, string>(), older: 'idle' };
 }
