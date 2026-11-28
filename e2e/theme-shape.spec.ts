@@ -68,12 +68,12 @@ async function families(page: import('@playwright/test').Page, extra: string): P
 
 test('unset: every heading piece is the monospace, as .kb-bb-code is', async ({ page }) => {
   const f = await families(page, '');
-  for (const name of Object.keys(HEADINGS)) expect(f[name], name).toBe(f['.kb-bb-code']);
+  for (const name of Object.keys(HEADINGS)) expect.soft(f[name], name).toBe(f['.kb-bb-code']);
 });
 
 test('set: every heading piece takes the heading face; code, .kb-mono and the origin head keep the monospace', async ({ page }) => {
   const f = await families(page, ':root{--kb-font-heading:serif}');
   const mono = (await families(page, ''))['.kb-bb-code'];
-  for (const name of Object.keys(HEADINGS)) expect(f[name], name).toBe('serif');
-  for (const name of ['.kb-bb-code', '.kb-mono', '.kb-origin-head']) expect(f[name], name).toBe(mono);
+  for (const name of Object.keys(HEADINGS)) expect.soft(f[name], name).toBe('serif');
+  for (const name of ['.kb-bb-code', '.kb-mono', '.kb-origin-head']) expect.soft(f[name], name).toBe(mono);
 });
