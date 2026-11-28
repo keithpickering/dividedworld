@@ -32,9 +32,9 @@ export const ADS: readonly Ad[] = [
   { key: 'ram', look: 'loud', title: 'DOWNLOAD MORE RAM', art: '💾', text: 'Your forum is running at 3% of its potential. Install 64 GB of RAM directly into your browser. Works on phones.', cta: 'DOWNLOAD', decoy: 'hydra' },
   { key: 'toast', look: 'slick', title: 'Sponsored', art: '🍞', text: 'ToastOS Pro: your toaster, now with a subscription. First slice free. Darkness levels sold separately.', cta: 'Start free trial', decoy: null },
   { key: 'warranty', look: 'classic', title: 'Warning', art: '⚠️', text: 'Your extended warranty on this post is about to expire. Act now to keep your opinions covered.', cta: 'Renew', decoy: 'nothanks', noThanks: 'let my opinions lapse' },
-  { key: 'companion', look: 'slick', title: 'Your AI companion', art: '💞', text: 'Meet Mario.ai: he remembers every star you ever stole. He is not mad. He is just disappointed.', cta: 'Chat now', decoy: 'dodge' },
+  { key: 'companion', look: 'slick', title: 'Your AI companion', art: '💞', text: 'Meet Bartholomew.ai: he remembers every star you ever wished on. He is not mad. He is just disappointed.', cta: 'Chat now', decoy: 'dodge' },
   { key: 'doctors', look: 'loud', title: 'Doctors HATE this card', art: '🃏', text: 'Local Jabroni lost 400 Aura with ONE weird trick. Mod Bots are FURIOUS.', cta: 'Learn the trick', decoy: null },
   { key: 'rate', look: 'classic', title: 'Rate your ad experience', art: '⭐', text: 'How would you rate this pop-up? Your feedback helps us show you more pop-ups.', cta: '★★★★★', decoy: 'hydra' },
-  { key: 'wigglers', look: 'chat', title: 'Hot Wigglers in your thread', art: '🐛', text: 'Calm, single Wigglers want to meet YOU. Must love flowers.', cta: 'Meet them', decoy: null },
+  { key: 'wigglers', look: 'chat', title: 'Hot Caterpillars in your thread', art: '🐛', text: 'Calm, single Caterpillars want to meet YOU. Must love leaves.', cta: 'Meet them', decoy: null },
   { key: 'cookies', look: 'slick', title: 'Cookies', art: '🍪', text: 'We value your privacy. Please accept 412 cookies to continue not reading this post.', cta: 'Accept all', decoy: 'nothanks', noThanks: 'manage 412 preferences' },
 ];

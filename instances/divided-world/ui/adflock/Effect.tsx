@@ -77,10 +77,11 @@ export function AdFlockEffect({ covered, still, moment, show, met, children }: E
     el.toggleAttribute('data-kb-row', grid !== null);
     if (grid) {
       const g = rect(grid), hang = flock.overhang;
-      /* The overhang on each side is the smaller of the setting and the room there is: the gap to the neighboring post above or below, the column's edge at the sides, so another post is never covered. */
+      /* The overhang on each side is the smaller of the setting and the room there is: the gap to the neighboring post above or below, the column's edge at the sides, so another post is never covered. A side with no neighbor post (the first post's top, the last post's bottom) has the thread's header, pagination, reply controls or the HUD past it, so it gets none at all.
+       The room is measured when the flock is dealt and whenever the row or the area is resized: a neighbor that changes later is not measured again (the next load measures anew). */
       const post = grid.closest('article');
       const above = post?.previousElementSibling, below = post?.nextElementSibling, column = post?.parentElement;
-      const room = (gap: number | null): number => (gap === null ? hang : Math.max(0, Math.min(hang, gap)));
+      const room = (gap: number | null): number => (gap === null ? 0 : Math.max(0, Math.min(hang, gap)));
       const ht = room(above ? g.top - rect(above).bottom : null), hb = room(below ? rect(below).top - g.bottom : null);
       const hl = room(column ? g.left - rect(column).left : null), hr = room(column ? rect(column).right - g.right : null);
       flockEl.style.left = px(-hl);
@@ -230,7 +231,7 @@ export function AdFlockEffect({ covered, still, moment, show, met, children }: E
   return (
     <div ref={root} className="dw-adflock">
       {children}
-      <div ref={layer} className="dw-adflock-layer" aria-label={open.length > 0 ? 'Pop-up ads' : undefined}>
+      <div ref={layer} className="dw-adflock-layer" {...(open.length > 0 ? { role: 'group', 'aria-label': 'Pop-up ads' } : {})}>
         {open.map((w, i) => (
           <AdWindow key={w.id} win={w} level={i + 1} bar={(el) => { if (el) bars.current.set(w.id, el); else bars.current.delete(w.id); }} reduced={reduced}
             onPress={() => press(w)} onCta={spawn} onNoThanks={() => close(w.id)} onRaise={() => raise(w.id)}

@@ -11,6 +11,9 @@ import type { CardView, EffectProps } from '../../../../engine/ui/cards/types.ts
 import { viewProblems } from '../../../../engine/ui/cards/lens-words.ts';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ROW_Z_BASE } from '../../../../engine/ui/thread/cover.tsx';
 import { seeded } from '../seeded.ts';
 import type { Ad } from './ads.ts';
 
@@ -47,7 +50,7 @@ const BOXES: Record<string, { left: number; top: number; width: number; height: 
 };
 const rectOf = (el: Element) => {
   if (el.hasAttribute('data-nb')) { const top = 420 + Number(el.getAttribute('data-nb')); return { x: 0, y: top, left: 0, top, right: 988, bottom: top + 100, width: 988, height: 100, toJSON: () => ({}) }; }
-  if (el.hasAttribute('data-col')) return { x: 0, y: 0, left: 0, top: 0, right: 988, bottom: 900, width: 988, height: 900, toJSON: () => ({}) };
+  if (el.hasAttribute('data-col')) return { x: -14, y: 0, left: -14, top: 0, right: 1002, bottom: 900, width: 1016, height: 900, toJSON: () => ({}) };
   const key = el.classList.contains('kb-act-grid') ? 'kb-act-grid' : el.hasAttribute('data-kb-words-box') || el.hasAttribute('data-kb-content-area') ? 'kb-words-box' : null;
   const b = key ? BOXES[key]! : { left: 0, top: 0, width: 300, height: 200 };
   return { x: b.left, y: b.top, left: b.left, top: b.top, right: b.left + b.width, bottom: b.top + b.height, width: b.width, height: b.height, toJSON: () => ({}) };
@@ -63,10 +66,10 @@ function Posted({ props, gap, above }: { props: EffectProps; gap: number | null;
     </div>
   );
 }
-const mountPosted = (gap: number | null) => renderInWorld(<Posted props={propsOf([])} gap={gap} />, { settings: { cardSettings: CARDS } as never, random: seeded('t') });
+const mountPosted = (gap: number | null, above: number | null = 20) => renderInWorld(<Posted props={propsOf([])} gap={gap} above={above} />, { settings: { cardSettings: CARDS } as never, random: seeded('t') });
 
 const mountRow = (o: { views?: (CardView | null)[]; covered?: boolean; settings?: Record<string, number>; random?: () => number } = {}) =>
-  renderInWorld(<Row props={propsOf(o.views ?? [], { covered: o.covered })} />, { settings: { cardSettings: { ...CARDS, ...o.settings } } as never, random: o.random ?? seeded('t') });
+  renderInWorld(<Posted props={propsOf(o.views ?? [], { covered: o.covered })} gap={20} above={20} />, { settings: { cardSettings: { ...CARDS, ...o.settings } } as never, random: o.random ?? seeded('t') });
 const mountArea = (o: { views?: (CardView | null)[]; covered?: boolean; moment?: { at: number } | null; met?: () => void; settings?: Record<string, number> } = {}) =>
   renderInWorld(<AdFlockEffect {...propsOf(o.views ?? [], { covered: o.covered, moment: o.moment, met: o.met })} />, { settings: { cardSettings: { ...CARDS, ...o.settings } } as never, random: seeded('t') });
 
@@ -108,7 +111,7 @@ describe('AdFlock Minus: the flock', () => {
     }
   });
 
-  test('with a neighbor post 6 px below, the layer stops at it, and with none the full overhang is used', () => {
+  test('with a neighbor post 6 px below the layer stops at it, and a side with no neighbor post gets no overhang at all', () => {
     pool.ads = [ad('a', null), ad('b', null), ad('c', null)];
     mountPosted(6);
     let layer = windows()[0]!.parentElement!;
@@ -116,18 +119,27 @@ describe('AdFlock Minus: the flock', () => {
     expect(parseFloat(layer.style.height)).toBe(420 + 14 + 6);
     for (const w of windows()) expect(topOf(w) + 190).toBeLessThanOrEqual(420 + 14 + 6);
     cleanup();
-    mountPosted(null);
+    /* The last post: nothing below it but the page's own controls, so nothing hangs there. The first post's top is the same. */
+    mountPosted(null, null);
     layer = windows()[0]!.parentElement!;
-    expect(parseFloat(layer.style.height)).toBe(420 + 14 + 14);
+    expect(layer.style.top).toBe('0px');
+    expect(parseFloat(layer.style.height)).toBe(420);
+    for (const w of windows()) expect(topOf(w) + 190).toBeLessThanOrEqual(420);
   });
 
-  test('a neighbor above and a column that is no wider than the row take the overhang there too', () => {
+  test("a neighbor above takes its gap, and the sides take the column's room", () => {
     pool.ads = [ad('a', null)];
     renderInWorld(<Posted props={propsOf([])} gap={null} above={3} />, { settings: { cardSettings: CARDS } as never, random: seeded('t') });
     const layer = windows()[0]!.parentElement!;
     expect(layer.style.top).toBe('-3px');
-    expect(layer.style.left).toBe('0px');
-    expect(layer.style.width).toBe('988px');
+    expect(layer.style.left).toBe('-14px');
+  });
+
+  test('a row with no article around it has no overhang anywhere', () => {
+    pool.ads = [ad('a', null)];
+    renderInWorld(<Row props={propsOf([])} />, { settings: { cardSettings: CARDS } as never, random: seeded('t') });
+    const layer = windows()[0]!.parentElement!;
+    expect([layer.style.left, layer.style.top, layer.style.width, layer.style.height]).toEqual(['0px', '0px', '988px', '420px']);
   });
 
   test('where there is no row it fills the content area and the words are still drawn', () => {
@@ -163,7 +175,7 @@ describe('AdFlock Minus: the flock', () => {
     function Held() {
       const [covered, set] = useState(true);
       ctl.set = set;
-      return <Row props={propsOf([], { covered })} />;
+      return <Posted props={propsOf([], { covered })} gap={20} above={20} />;
     }
     renderInWorld(<Held />, { settings: { cardSettings: CARDS } as never, random: seeded('t') });
     expect(windows()).toEqual([]);
@@ -437,5 +449,33 @@ describe('AdFlock Minus: the tabindex it lends the post for focus', () => {
     lastClose();
     act(() => { area().blur(); });
     expect(area().getAttribute('tabindex')).toBe('0');
+  });
+});
+
+describe('AdFlock Minus: smaller things held', () => {
+  test('a cancelled pointer (the browser took the gesture) releases a drag', () => {
+    pool.ads = [ad('plain', null)];
+    mountRow({ settings: { 'adFlock.most': 1 } });
+    const bar = within(windows()[0]!).getByRole('group');
+    bar.setPointerCapture = () => {};
+    fireEvent.pointerDown(bar, { pointerId: 1, clientX: 100, clientY: 100, button: 0 });
+    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 110, clientY: 100 });
+    const at = leftOf(windows()[0]!);
+    fireEvent.pointerCancel(bar, { pointerId: 1 });
+    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 200, clientY: 100 });
+    expect(leftOf(windows()[0]!)).toBe(at);
+  });
+
+  test('every z-index in adflock.css is under the row\'s lowest level, which the engine\'s own scan does not read for this folder', () => {
+    const css = readFileSync(join(process.cwd(), 'instances/divided-world/ui/adflock/adflock.css'), 'utf8');
+    const levels = (text: string) => [...text.matchAll(/z-index:\s*(-?\d+)/gu)].map((m) => Number(m[1]));
+    expect(levels('.x { z-index: 140; }')).toEqual([140]);
+    for (const z of levels(css)) expect(z).toBeLessThan(ROW_Z_BASE);
+  });
+
+  test('the layer is a labelled group, and has no label while no ad is up', () => {
+    pool.ads = [ad('plain', null)];
+    mountRow({ settings: { 'adFlock.most': 1 } });
+    expect(screen.getByRole('group', { name: 'Pop-up ads' })).toBe(windows()[0]!.parentElement);
   });
 });
