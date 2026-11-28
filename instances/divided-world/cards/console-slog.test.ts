@@ -14,8 +14,8 @@ import { by, on, post, seenOf } from './test-kit.ts';
 
 const QUOTED = '0f8fad5b-d9cb-469f-a165-70867728950e';
 
-test('it is a common Salty Move at 1.00, one to a post, that draws an effect and never clears', () => {
-  assert.deepEqual([consoleSlog.key, consoleSlog.alignment, consoleSlog.rarity, consoleSlog.stack, price], ['console-slog', 'salty', 'common', 1, 100]);
+test('it is a rare Salty Move at 3.00, one to a post, that draws an effect and never clears', () => {
+  assert.deepEqual([consoleSlog.key, consoleSlog.alignment, consoleSlog.rarity, consoleSlog.stack, price], ['console-slog', 'salty', 'rare', 1, 300]);
   assert.deepEqual(consoleSlog.drawsEffect, {});
   assert.equal(by('console-slog'), cards.find((c) => c.key === 'console-slog'), 'it is in the instance\'s list');
   assert.deepEqual(instanceProblems(instance), []);

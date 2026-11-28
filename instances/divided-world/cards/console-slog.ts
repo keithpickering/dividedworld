@@ -1,5 +1,5 @@
 /**
- * Console Slog (Salty, common): the post's content area becomes an empty command prompt, and a reader mashes keys, or taps, to type the post out
+ * Console Slog (Salty, rare): the post's content area becomes an empty command prompt, and a reader mashes keys, or taps, to type the post out
  * (docs/plans/2026-11-27-season-two-cards-design.md, section 3). A reader's progress is kept in their browser and the last character out releases them on
  * every device, so each reader works for the post once and then has it as written. It is the same for every reader, the post's author and the caster
  * among them, and nothing here is saved on the play: the rules are a price, a landing and the screens' numbers.
@@ -20,7 +20,7 @@ export const consoleSlog: CardRules<Record<string, never>> = {
   key: 'console-slog',
   name: 'Console Slog',
   alignment: 'salty',
-  rarity: 'common',
+  rarity: 'rare',
   stack: 1,
   /** Its effect is drawn on the post, so the play counts toward the post's limit of drawn effects (`postEffects`). */
   drawsEffect: {},
@@ -48,4 +48,4 @@ export const consoleSlog: CardRules<Record<string, never>> = {
 };
 
 /** What the Vending Machine sells it for, in hundredths of an orb. */
-export const price: Hundredths = 100;
+export const price: Hundredths = 300;
