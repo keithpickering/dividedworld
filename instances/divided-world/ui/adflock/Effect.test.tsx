@@ -1,5 +1,5 @@
 /**
- * AdFlock Minus's effect (docs/plans/2026-11-27-season-two-cards-plan.md, Task 11; design section 5), read as a reader gets it: the windows over a row and over a content area, each
+ * AdFlock's effect (docs/plans/2026-11-27-season-two-cards-plan.md, Task 11; design section 5), read as a reader gets it: the windows over a row and over a content area, each
  * decoy of the three, the call to action, dragging by the title bar and the arrow keys, and nothing at all while a cover is shut. The instance's ads are a mutable pool so that a test
  * deals exactly the ads it presses; jsdom has no layout, so the boxes are the ones `getBoundingClientRect` is told, by class.
  */
@@ -90,7 +90,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('AdFlock Minus: the flock', () => {
+describe('AdFlock: the flock', () => {
   test('a load deals windows over the row, each a dialog labelled by its title, and the layer is the row plus the overhang, clipped', () => {
     pool.ads = [ad('a', null), ad('b', null), ad('c', null)];
     mountRow({ settings: { 'adFlock.cover': 0.5 } });
@@ -209,7 +209,7 @@ describe('AdFlock Minus: the flock', () => {
   });
 });
 
-describe('AdFlock Minus: closing and the three decoys', () => {
+describe('AdFlock: closing and the three decoys', () => {
   test("a plain ad's × closes it", () => {
     pool.ads = [ad('plain', null)];
     mountRow({ settings: { 'adFlock.most': 1 } });
@@ -294,7 +294,7 @@ describe('AdFlock Minus: closing and the three decoys', () => {
   });
 });
 
-describe('AdFlock Minus: moving a window', () => {
+describe('AdFlock: moving a window', () => {
   test('arrow keys on a focused title bar move its window', () => {
     pool.ads = [ad('plain', null)];
     mountRow({ settings: { 'adFlock.most': 1 } });
@@ -353,7 +353,7 @@ describe('AdFlock Minus: moving a window', () => {
   });
 });
 
-describe('AdFlock Minus: what it says', () => {
+describe('AdFlock: what it says', () => {
   test('its views pass the Lens words check, name the way out, and are plain about the decoys', () => {
     pool.ads = [ad('a', 'dodge')];
     const views: (CardView | null)[] = [];
@@ -385,7 +385,7 @@ describe('AdFlock Minus: what it says', () => {
   });
 });
 
-describe('AdFlock Minus: focus when a window closes', () => {
+describe('AdFlock: focus when a window closes', () => {
   const inPost = () => document.activeElement !== null && document.activeElement !== document.body && document.querySelector('.kb-act-grid')!.contains(document.activeElement);
   const focusClose = (w: HTMLElement) => { const b = closeOf(w); b.focus(); return { click: () => fireEvent.click(b) }; };
 
@@ -433,7 +433,7 @@ describe('AdFlock Minus: focus when a window closes', () => {
   });
 });
 
-describe('AdFlock Minus: the tabindex it lends the post for focus', () => {
+describe('AdFlock: the tabindex it lends the post for focus', () => {
   const lastClose = () => {
     const b = closeOf(windows()[0]!);
     b.focus();
@@ -469,7 +469,7 @@ describe('AdFlock Minus: the tabindex it lends the post for focus', () => {
   });
 });
 
-describe('AdFlock Minus: smaller things held', () => {
+describe('AdFlock: smaller things held', () => {
   test('a cancelled pointer (the browser took the gesture) releases a drag', () => {
     pool.ads = [ad('plain', null)];
     mountRow({ settings: { 'adFlock.most': 1 } });
@@ -502,7 +502,7 @@ describe('AdFlock Minus: smaller things held', () => {
   });
 });
 
-describe('AdFlock Minus: a moment and a version still', () => {
+describe('AdFlock: a moment and a version still', () => {
   test('a moment deals the same flock however the screen\'s random falls, seeded from its play, and still draws none', () => {
     pool.ads = Array.from({ length: 11 }, (_, i) => ad(`k${i}`, null));
     const withPlays = (o: Partial<EffectProps>) => ({ ...propsOf([], { moment: { at: 1 } }), plays: [{ id: 'play-9' } as never], ...o }) as EffectProps;

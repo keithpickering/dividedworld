@@ -11,7 +11,7 @@
 import { QUADRANTS, type Hundredths } from '../../../engine/rules/types.ts';
 import { atOrBelow, castOnPost, type CardRules } from '../../../engine/rules/cards.ts';
 import { fourDChess as fourDChessBase, price as fourDChessPrice } from './4d-chess.ts';
-import { adflockMinus, price as adflockMinusPrice } from './adflock-minus.ts';
+import { adflock, price as adflockPrice } from './adflock.ts';
 import { autocorrect, price as autocorrectPrice } from './autocorrect.ts';
 import { belowTheFold, price as belowTheFoldPrice } from './below-the-fold.ts';
 import { blindStudy, price as blindStudyPrice } from './blind-study.ts';
@@ -70,7 +70,7 @@ import { youWereSaying, price as youWereSayingPrice } from './you-were-saying.ts
 
 const listed: readonly (readonly [CardRules, Hundredths])[] = [
   [fourDChessBase as CardRules, fourDChessPrice],
-  [adflockMinus as CardRules, adflockMinusPrice],
+  [adflock as CardRules, adflockPrice],
   [autocorrect as CardRules, autocorrectPrice],
   [belowTheFold as CardRules, belowTheFoldPrice],
   [blindStudy as CardRules, blindStudyPrice],

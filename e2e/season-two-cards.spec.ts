@@ -7,7 +7,7 @@ import { dialAt, keptSet, lockTheSet, turnDialTo } from './tune-dial.ts';
 import { DIAL_STEP } from '../instances/divided-world/ui/tune-it-out/tuning.ts';
 
 /**
- * Season Two's cards in a browser (docs/plans/2026-11-27-season-two-cards-plan.md, Task 14): Heads Will Roll, Console Slog, Tune It Out, AdFlock Minus and Present For You on a post in a thread, the way a reader
+ * Season Two's cards in a browser (docs/plans/2026-11-27-season-two-cards-plan.md, Task 14): Heads Will Roll, Console Slog, Tune It Out, AdFlock and Present For You on a post in a thread, the way a reader
  * meets them, and the row layers' order when four of them are on one post. Each card's own parts are Vitest's (instances/divided-world/ui/<card>/*.test.tsx); what is here is what only a browser decides: where a head,
  * a window or a set stands against the content area and the row, what a real key or pointer does, and what a reload keeps. The ORIGIN box's case for each card is in e2e/origin-effects.spec.ts (cases 24 to 28).
  *
@@ -411,11 +411,11 @@ test('Tune It Out: a reload shows it tuned', async ({ page }) => {
   await expect(area(page).locator('.kb-bb')).toContainText('Thank you for reading, and good night.');
 });
 
-/* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ AdFlock Minus */
+/* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ AdFlock */
 
 /* A flock is dealt to cover the words' box: a long post takes a full hand (nine windows), a short one two or three. */
 const LONG = [SAID, ...Array.from({ length: 5 }, (_, i) => `Paragraph ${i + 2}. ${WORDS} ${WORDS}`)].join('\n\n');
-const ADS: Setup = { plays: [{ card: 'adflock-minus', id: PLAY.ads }], neighbors: 2, words: LONG };
+const ADS: Setup = { plays: [{ card: 'adflock', id: PLAY.ads }], neighbors: 2, words: LONG };
 const windows = (page: Page) => article(page).locator('.dw-ad');
 const windowOf = (page: Page, title: string) => article(page).locator('.dw-ad').filter({ has: page.locator('.dw-ad-title', { hasText: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) });
 const DECOYS = {
@@ -439,7 +439,7 @@ async function openWith(page: Page, kind: keyof typeof DECOYS): Promise<Locator>
  * no-thanks and call-to-action control is a real button, in the tab order, and a Tab then Enter reaches and presses it with no pointer at all.
  * Poison `ads-keys`: the no-thanks lines taken out of the tab order.
  */
-test('AdFlock Minus: every close, no-thanks and call-to-action control is a button a Tab reaches and Enter presses', async ({ page }) => {
+test('AdFlock: every close, no-thanks and call-to-action control is a button a Tab reaches and Enter presses', async ({ page }) => {
   await open(page, ADS);
   await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
   /* The defect: the no-thanks lines are out of the tab order. Fails at "each is a real button in the tab order". */
@@ -468,7 +468,7 @@ test('AdFlock Minus: every close, no-thanks and call-to-action control is a butt
 /**
  * Poison `ads-cover`: the layer reaches over the post above.
  */
-test('AdFlock Minus: the windows cover the row and not the posts around it', async ({ page }) => {
+test('AdFlock: the windows cover the row and not the posts around it', async ({ page }) => {
   await open(page, ADS);
   await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
   const layer = article(page).locator('.dw-adflock-layer');
@@ -505,7 +505,7 @@ test('AdFlock Minus: the windows cover the row and not the posts around it', asy
 /**
  * Poison `ads-drag`: a drag that does not move the window.
  */
-test('AdFlock Minus: a drag moves a window by its title bar, and so does an arrow key', async ({ page }) => {
+test('AdFlock: a drag moves a window by its title bar, and so does an arrow key', async ({ page }) => {
   await open(page, ADS);
   await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
   /* The defect: the pointer's moves never reach a title bar. Fails at "it moved with the pointer across". */
@@ -540,7 +540,7 @@ test('AdFlock Minus: a drag moves a window by its title bar, and so does an arro
 /**
  * Poison `ads-dodge`: a × that really closes at the first press. `ads-hydra`, `ads-cta` and `ads-nothanks` are on the cases below.
  */
-test('AdFlock Minus: a dodging × leaps twice and closes on the third press', async ({ page }) => {
+test('AdFlock: a dodging × leaps twice and closes on the third press', async ({ page }) => {
   const win = await openWith(page, 'dodge');
   const handle = await win.elementHandle();
   /* The defect: the dodging × really closes its window at the first press. Fails at "the window leaps at press 1". */
@@ -563,7 +563,7 @@ test('AdFlock Minus: a dodging × leaps twice and closes on the third press', as
   expect(await windows(page).count()).toBe(total - 1);
 });
 
-test('AdFlock Minus: a hydra\'s × closes its window and another pops up', async ({ page }) => {
+test('AdFlock: a hydra\'s × closes its window and another pops up', async ({ page }) => {
   const win = await openWith(page, 'hydra');
   const handle = await win.elementHandle();
   const total = await windows(page).count();
@@ -579,7 +579,7 @@ test('AdFlock Minus: a hydra\'s × closes its window and another pops up', async
  * An ad's call to action pops up another ad under the same limit of spawns a load has (three): spend them with it, and then a hydra's × only closes.
  * Poison `ads-cta`: a call to action that opens nothing.
  */
-test('AdFlock Minus: a call to action pops up another ad, and once the three spawns are spent a hydra\'s × only closes', async ({ page }) => {
+test('AdFlock: a call to action pops up another ad, and once the three spawns are spent a hydra\'s × only closes', async ({ page }) => {
   const win = await openWith(page, 'hydra');
   const handle = await win.elementHandle();
   const total = await windows(page).count();
@@ -600,7 +600,7 @@ test('AdFlock Minus: a call to action pops up another ad, and once the three spa
   expect(await windows(page).count(), 'and nothing popped up').toBe(total + 2);
 });
 
-test('AdFlock Minus: a no-thanks ad\'s × is dead and its tiny line of words closes it', async ({ page }) => {
+test('AdFlock: a no-thanks ad\'s × is dead and its tiny line of words closes it', async ({ page }) => {
   const win = await openWith(page, 'nothanks');
   const handle = await win.elementHandle();
   const total = await windows(page).count();
@@ -621,7 +621,7 @@ test('AdFlock Minus: a no-thanks ad\'s × is dead and its tiny line of words clo
  * The page's random is a stream seeded from a counter the browser keeps (so each load's seed is different and the case is the same on every run): the deal of one load is not the deal of the next.
  * Poison `ads-reload`: the same seed every load, a flock kept across loads.
  */
-test('AdFlock Minus: a reload deals again', async ({ page }) => {
+test('AdFlock: a reload deals again', async ({ page }) => {
   await page.addInitScript((same) => {
     const n = same ? 1 : Number(localStorage.getItem('zz-load') ?? '0') + 1;
     localStorage.setItem('zz-load', String(n));
@@ -720,10 +720,10 @@ test('Present For You: the author opens it, and the gift draws', async ({ page }
  * one (a test-only style) and asks what is on top at a point each covers; the TV and the curtain are shown in turn (the curtain is drawn once the TV has opened), each over the row (the smoke's and the ads' layers are not drawn while a cover is shut, so the TV and the curtain are not hit-tested against them), and then the smoke over the ads.
  * Poison `order`: a cover that takes no pointer (a pointer passes through the TV to the row: fails at "first, the TV"); `order-ads`: the ads layer raised over the smoke (fails at "then the smoke, over the ads").
  */
-test('the order: a post with Tune It Out, It\'s Curtains, Hot Box and AdFlock Minus shows the TV first, then the curtain, then the smoke, then the ads', async ({ page }) => {
+test('the order: a post with Tune It Out, It\'s Curtains, Hot Box and AdFlock shows the TV first, then the curtain, then the smoke, then the ads', async ({ page }) => {
   await open(page, {
     plays: [
-      { card: 'adflock-minus', id: PLAY.ads, layer: 1 },
+      { card: 'adflock', id: PLAY.ads, layer: 1 },
       { card: 'hot-box', id: PLAY.hotbox, layer: 2, config: { color: '#ff69b4' }, ends: true },
       { card: 'its-curtains', id: PLAY.curtains, layer: 3, config: { fabric: 'red' } },
       { card: 'tune-it-out', id: PLAY.tune, layer: 4 },
@@ -735,7 +735,7 @@ test('the order: a post with Tune It Out, It\'s Curtains, Hot Box and AdFlock Mi
   await page.evaluate(([smoke, ads]) => {
     const tick = () => document.querySelectorAll<HTMLElement>('.kb-row-layer').forEach((l) => {
       l.style.pointerEvents = 'auto';
-      if (ads && l.dataset.kbCard === 'adflock-minus') l.style.zIndex = '1000';
+      if (ads && l.dataset.kbCard === 'adflock') l.style.zIndex = '1000';
     });
     const covers = () => smoke && document.querySelectorAll<HTMLElement>('.kb-row-cover').forEach((c) => { c.style.pointerEvents = 'none'; });
     tick(); covers(); setInterval(() => { tick(); covers(); }, 30);
@@ -775,14 +775,14 @@ const AXE: readonly (readonly [string, Setup])[] = [
   ['Heads Will Roll', { plays: [{ card: 'heads-will-roll', id: PLAY.heads }], reactions: ['thumbs-up', 'thumbs-up', 'fire'], neighbors: 1 }],
   ['Console Slog', { plays: [{ card: 'console-slog', id: PLAY.slog }], neighbors: 1 }],
   ['Tune It Out', { plays: [{ card: 'tune-it-out', id: PLAY.tune }], neighbors: 1 }],
-  ['AdFlock Minus', { plays: [{ card: 'adflock-minus', id: PLAY.ads }], neighbors: 1, words: LONG }],
+  ['AdFlock', { plays: [{ card: 'adflock', id: PLAY.ads }], neighbors: 1, words: LONG }],
 ];
 for (const [name, setup] of AXE) {
   test(`axe finds nothing on a page with ${name}`, async ({ page }) => {
     await open(page, setup);
     /* The defect: a control with no name on the page. Fails at axe's `button-name`. */
     await plant(page, 'axe', () => { const b = document.createElement('button'); b.style.cssText = 'width:44px;height:44px'; document.querySelector('main')!.append(b); }, undefined);
-    if (name === 'AdFlock Minus') await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
+    if (name === 'AdFlock') await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
     if (name === 'Tune It Out') await expect(set(page)).toBeVisible();
     /* The set's snow holds an inline opacity between 0 and 1 for as long as it is up, which `settled` reads as an entrance that never ends (it is not a loop: the opacity is a constant of the dials): the page is waited for on its own condition, the snow drawn and two frames. */
     if (name === 'Tune It Out') { await expect(set(page).locator('canvas.dw-tune-snow')).toBeVisible(); await frames(page, 4); } else await settled(page, { loops: true });

@@ -98,14 +98,14 @@ test('a dial is clamped to its range, and a fresh set is never already locked', 
 
 test('the state in words says the snow and the roll separately, so a reader knows which dial is left', () => {
   const words = (snow: number, roll: number, on: 'post' | number = 'post', locked = false) => stateWords({ on, snow, roll, locked });
-  assert.equal(words(0.95, 0.95), 'Snow heavy, picture rolling');
-  assert.equal(words(0.5, 0.2), 'Snow thick, picture drifting');
-  assert.equal(words(0.2, 0.01), 'Snow light, picture steady');
-  assert.equal(words(0.01, 0.01), 'Snow clear, picture steady');
-  assert.equal(words(0.01, 0.9), 'Snow clear, picture rolling');
+  assert.equal(words(0.95, 0.95), 'Static heavy, picture rolling');
+  assert.equal(words(0.5, 0.2), 'Static thick, picture drifting');
+  assert.equal(words(0.2, 0.01), 'Static light, picture steady');
+  assert.equal(words(0.01, 0.01), 'Static clear, picture steady');
+  assert.equal(words(0.01, 0.9), 'Static clear, picture rolling');
   assert.equal(words(0, 0, 'post', true), 'Tuned in');
   assert.equal(words(0.2, 0.9, 1), 'Another channel, picture rolling');
-  assert.equal(words(0.9, 0.9, 1), 'Snow heavy, picture rolling', 'a channel lost in the snow reads as snow');
+  assert.equal(words(0.9, 0.9, 1), 'Static heavy, picture rolling', 'a channel lost in the snow reads as snow');
 });
 
 test('a quarter turn round a dial of one and a half turns is a sixth of its range, the short way round, either way', () => {

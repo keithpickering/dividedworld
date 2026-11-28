@@ -1,5 +1,5 @@
 /**
- * AdFlock Minus (Salty, rare, a Move on a post, one to a post): every load of the post covers its row with a fresh flock of pop-up windows
+ * AdFlock (Salty, rare, a Move on a post, one to a post): every load of the post covers its row with a fresh flock of pop-up windows
  * (docs/plans/2026-11-27-season-two-cards-design.md, section 5). A Minus World callback: a reader drags the windows aside by their title bars or closes them, and some
  * of an ad's own writing gives its close a decoy.
  *
@@ -15,11 +15,11 @@ import { landsOn, ok, type CardRules } from '../../../engine/rules/cards.ts';
 import type { Hundredths } from '../../../engine/rules/types.ts';
 import { who } from './seen-words.ts';
 
-export const adflockMinus: CardRules<Record<string, never>> = {
-  key: 'adflock-minus',
+export const adflock: CardRules<Record<string, never>> = {
+  key: 'adflock',
   /** Its effect is drawn on the post, so each play counts toward the post's limit of drawn effects (`postEffects`). */
   drawsEffect: {},
-  name: 'AdFlock Minus',
+  name: 'AdFlock',
   alignment: 'salty',
   rarity: 'rare',
   stack: 1,
@@ -31,7 +31,7 @@ export const adflockMinus: CardRules<Record<string, never>> = {
   ],
   seen: (p) => `${who(p)} let a flock of pop-up ads loose on this post, ${p.ago}. They come back on every load; a reader drags them aside or closes them.`,
   playPrice: () => 0,
-  canApply: (target, effects, _config, now) => landsOn(adflockMinus, target, effects, now),
+  canApply: (target, effects, _config, now) => landsOn(adflock, target, effects, now),
   /** A persona plays it as it is: there is nothing to choose. */
   staffConfigs: [{}],
   validateConfig: () => ok({}),

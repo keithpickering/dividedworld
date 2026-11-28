@@ -34,10 +34,10 @@ describe('on a post with a row', () => {
     const show = vi.fn<(v: CardView | null) => void>();
     render(<TuneItOutEffect {...props({ cover: row(1), show })} />);
     expect(show.mock.calls.at(-1)![0]).toMatchObject({ state: 'Static on the screen', ends: LENS_ENDS, yours: true, controls: [] });
-    act(() => { setSetWords('play-9', 'Snow heavy, picture rolling'); });
-    expect(show.mock.calls.at(-1)![0]!.state).toBe('Snow heavy, picture rolling');
-    act(() => { setSetWords('play-9', 'Snow light, picture steady'); });
-    expect(show.mock.calls.at(-1)![0]!.state).toBe('Snow light, picture steady');
+    act(() => { setSetWords('play-9', 'Static heavy, picture rolling'); });
+    expect(show.mock.calls.at(-1)![0]!.state).toBe('Static heavy, picture rolling');
+    act(() => { setSetWords('play-9', 'Static light, picture steady'); });
+    expect(show.mock.calls.at(-1)![0]!.state).toBe('Static light, picture steady');
     for (const v of show.mock.calls.map((c) => c[0]).filter((v): v is CardView => v !== null)) expect(viewProblems(v, { holds: false, covers: true })).toEqual([]);
   });
 
@@ -111,7 +111,7 @@ describe('where a post has no row (the ORIGIN box, a moment, History)', () => {
     const show = vi.fn<(v: CardView | null) => void>();
     renderInWorld(<TuneItOutEffect {...props({ show })} />, quiet);
     const own = show.mock.calls.at(-1)![0]!.state;
-    expect(own).toMatch(/^Snow \w+, picture \w+$/u);
+    expect(own).toMatch(/^Static \w+, picture \w+$/u);
     act(() => { setSetWords('play-9', 'the row\'s words'); });
     expect(show.mock.calls.at(-1)![0]!.state).toBe(own);
   });

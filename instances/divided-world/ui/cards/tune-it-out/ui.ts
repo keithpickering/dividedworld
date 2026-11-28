@@ -26,10 +26,10 @@ export const ui: CardUi = {
   Cover: TuneItOutCover,
   coversRow: true,
   sounds: ['tuneItOut.hiss', 'tuneItOut.bars', 'tuneItOut.card', 'tuneItOut.weather'],
-  art: { color: '#ff3d7f', ink: '#14030a', canvas: tuneItOutCanvas, mark: tuneItOutMark, credit: tuneItOutArt.credit, tagline: 'Find the post in the snow.' },
+  art: { color: '#ff3d7f', ink: '#14030a', canvas: tuneItOutCanvas, mark: tuneItOutMark, credit: tuneItOutArt.credit, tagline: 'Change the channel.' },
   summary: 'Tunes a post to static. A reader turns two dials to find it.',
   status: 'Tuned to static',
-  hint: 'Turn both dials until the snow clears and the picture holds.',
+  hint: 'Turn both dials until the static clears and the picture holds.',
   describe: (_settings: Settings) =>
     `A Salty card, ${tuneItOut.rarity}. It turns a post's row into an old TV tuned to static, and each reader turns two dials to find the post. Every reader's station is their own, so no two readers' dials match. Once a reader has found the post it stays tuned in for them, the post's author and whoever played the card among them, on every device. A reader's dials are kept in their browser. One fits on a post. ${setMoveWords('the quoting post')}`,
 };

@@ -1,5 +1,5 @@
 /*
- * AdFlock Minus (Effect.tsx): pop-up windows over a post's row. The flock layer is the row plus the overhang (in a row) or the content area (elsewhere), clipped there, so a window
+ * AdFlock (Effect.tsx): pop-up windows over a post's row. The flock layer is the row plus the overhang (in a row) or the content area (elsewhere), clipped there, so a window
  * never reaches another post; Effect.tsx places it in px. The layer takes no pointer, so what a reader presses under the windows stays pressable; each window takes its own.
  * Every level here is a small one inside the layer; the row's own levels (engine/ui/thread/cover.tsx `rowZ`) start at 100 and a test holds the cards' stylesheets under it.
  * The windows are drawn in their own fixed palettes, as an ad is, whatever the board's theme.

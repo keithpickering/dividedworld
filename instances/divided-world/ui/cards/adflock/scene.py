@@ -1,4 +1,4 @@
-"""AdFlock Minus card art: a flock of pop-up windows flying like birds across a sky, in a V, each with a title bar,
+"""AdFlock card art: a flock of pop-up windows flying like birds across a sky, in a V, each with a title bar,
 a red close box and a pair of white wings."""
 import sys, os, math, random
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # rig.py is one folder up, shared by every card

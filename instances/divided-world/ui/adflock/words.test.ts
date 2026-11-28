@@ -1,4 +1,4 @@
-/** AdFlock Minus's rules in plain words: true to the card's numbers, American English, and the player-copy test (specs/player-copy.md): what a player plans around, how it ends, no numbers a settlement owns. */
+/** AdFlock's rules in plain words: true to the card's numbers, American English, and the player-copy test (specs/player-copy.md): what a player plans around, how it ends, no numbers a settlement owns. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { defaults as settings } from '../../settings.ts';

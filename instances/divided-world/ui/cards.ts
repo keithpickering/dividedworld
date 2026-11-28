@@ -12,7 +12,7 @@
  */
 import type { CardUi } from '../../../engine/ui/cards/types.ts';
 import { ui as fourDChessUi } from './cards/4d-chess/ui.ts';
-import { ui as adflockMinusUi } from './cards/adflock-minus/ui.ts';
+import { ui as adflockUi } from './cards/adflock/ui.ts';
 import { ui as autocorrectUi } from './cards/autocorrect/ui.ts';
 import { ui as belowTheFoldUi } from './cards/below-the-fold/ui.ts';
 import { ui as blindStudyUi } from './cards/blind-study/ui.ts';
@@ -73,7 +73,7 @@ export { spanWords } from './cards/words.ts';
 
 export const cardsUi: readonly CardUi[] = Object.freeze([
   fourDChessUi,
-  adflockMinusUi,
+  adflockUi,
   autocorrectUi,
   belowTheFoldUi,
   blindStudyUi,

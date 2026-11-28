@@ -17,7 +17,7 @@ export interface Allowed { readonly rule: string; readonly selectors: string }
 /**
  * The cards' own obstacles, let go on every page that draws them, so every spec reads one list ("Two lists that must agree are one list"). Each is a
  * game obstacle small on purpose ("An accessible path costs what the obstacle costs"), with its keyboard path held in e2e/season-two-cards.spec.ts:
- * - AdFlock Minus's close and no-thanks controls (the ones axe flags), each a real button that Tab reaches and Enter presses.
+ * - AdFlock's close and no-thanks controls (the ones axe flags), each a real button that Tab reaches and Enter presses.
  * - Heads Will Roll's heads: a head is sized by its count and turns in a 3D orbit, so it is small and overlaps others for a moment. The owner, on
  *   #1279: "Agree with A, this is the nature of a 3D orbit, a head that is too small will become larger a moment later anyway." Every head is a
  *   button in the tab order that Enter reels in.

@@ -1,5 +1,5 @@
 /**
- * The instance's ads (docs/plans/2026-11-27-season-two-cards-design.md, section 5.2): what AdFlock Minus's windows are made of. An ad is its look, its title, its art (an emoji here;
+ * The instance's ads (docs/plans/2026-11-27-season-two-cards-design.md, section 5.2): what AdFlock's windows are made of. An ad is its look, its title, its art (an emoji here;
  * an image path once the owner's pool has art), its words, its call to action and its decoy, which is the ad's own writing, so the same ad always cheats the same way and a regular
  * learns it. The engine knows none of it.
  *

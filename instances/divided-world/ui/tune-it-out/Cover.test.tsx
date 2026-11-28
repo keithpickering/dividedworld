@@ -147,10 +147,10 @@ describe('the dials', () => {
 describe('what the screen says', () => {
   test('the state in words follows the dials: heavy snow and a rolling picture far from the station, light and steady near it', () => {
     show({ dials: { x: 0.0, y: 0.9 } });
-    expect(screen.getByRole('status')).toHaveTextContent('Snow heavy, picture rolling');
+    expect(screen.getByRole('status')).toHaveTextContent('Static heavy, picture rolling');
     cleanup();
     show({ dials: { x: 0.47, y: 0.4 } });
-    expect(screen.getByRole('status')).toHaveTextContent('Snow light, picture steady');
+    expect(screen.getByRole('status')).toHaveTextContent('Static light, picture steady');
   });
 
   test('the post is drawn on the screen as the row has it, aside from the cover, and out of reach of a reader and a screen reader', () => {
@@ -398,13 +398,13 @@ describe('the picture', () => {
 describe('the dials, to a screen reader and by keys', () => {
   test('say in plain words the fault each owns: the snow for fine tuning, the picture for vertical hold', () => {
     show({ dials: { x: 0.0, y: 0.9 } });
-    expect(fine()).toHaveAttribute('aria-valuetext', 'Snow heavy');
+    expect(fine()).toHaveAttribute('aria-valuetext', 'Static heavy');
     expect(hold()).toHaveAttribute('aria-valuetext', 'Picture rolling');
     fireEvent.keyDown(fine(), { key: 'PageUp' });
-    expect(fine()).toHaveAttribute('aria-valuetext', 'Snow heavy');
+    expect(fine()).toHaveAttribute('aria-valuetext', 'Static heavy');
     cleanup();
     show({ dials: { x: 0.6, y: 0.1 } });
-    expect(fine()).toHaveAttribute('aria-valuetext', 'Snow clear');
+    expect(fine()).toHaveAttribute('aria-valuetext', 'Static clear');
   });
 
   test('Home and End take a dial to either end of its range', () => {

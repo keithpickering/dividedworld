@@ -19,7 +19,7 @@ const PresentEffect = lazy(() => import('../../present-for-you/Effect.tsx').then
  */
 export const ui: CardUi = {
   key: 'present-for-you',
-  art: { color: '#d24a2c', ink: '#0d0301', canvas: presentCanvas, mark: presentMark, credit: presentArt.credit, tagline: 'Wrap a Move for a post.' },
+  art: { color: '#d24a2c', ink: '#0d0301', canvas: presentCanvas, mark: presentMark, credit: presentArt.credit, tagline: "Shhh, it's a surprise!" },
   summary: "Wraps a Move from your hand in a box on a post. Only the post's author can open it.",
   status: 'A present waiting',
   hint: "A present for this post's author. Only they can open it, and no other player sees what is inside.",

@@ -20,7 +20,7 @@ export interface DialProps {
   readonly step: number;
   readonly turns: number;
   readonly locked: boolean;
-  /** What the dial is doing to the picture, in plain words ("Snow heavy"), for a screen reader's value. */
+  /** What the dial is doing to the picture, in plain words ("Static heavy"), for a screen reader's value. */
   readonly text: string;
   /** The id of the words that say how to turn it (the set's, once for both dials). */
   readonly describedBy: string;

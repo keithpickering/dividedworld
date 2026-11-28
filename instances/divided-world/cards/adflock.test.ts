@@ -1,5 +1,5 @@
 /**
- * AdFlock Minus's own rules (docs/plans/2026-11-27-season-two-cards-design.md, section 5): a Salty rare Move on a post, one to a post, no configuration, nothing more to
+ * AdFlock's own rules (docs/plans/2026-11-27-season-two-cards-design.md, section 5): a Salty rare Move on a post, one to a post, no configuration, nothing more to
  * play than its price, four screen numbers within their bounds, a persona may play it, and what the board sees of it.
  */
 import { test } from 'node:test';
@@ -9,29 +9,29 @@ import { instanceProblems, withOverrides } from '../../../engine/rules/instance.
 import { instance } from '../index.ts';
 import { defaults as settings } from '../settings.ts';
 import { by, on, seenOf } from './test-kit.ts';
-import { adflockMinus, price } from './adflock-minus.ts';
+import { adflock, price } from './adflock.ts';
 
-test('AdFlock Minus is a Salty rare Move on a post, one to a post, drawing an effect, sold at 3.00', () => {
-  assert.deepEqual([adflockMinus.key, adflockMinus.name, adflockMinus.alignment, adflockMinus.rarity], ['adflock-minus', 'AdFlock Minus', 'salty', 'rare']);
-  assert.equal(adflockMinus.stack, 1);
-  assert.deepEqual(adflockMinus.drawsEffect, {});
+test('AdFlock is a Salty rare Move on a post, one to a post, drawing an effect, sold at 3.00', () => {
+  assert.deepEqual([adflock.key, adflock.name, adflock.alignment, adflock.rarity], ['adflock', 'AdFlock', 'salty', 'rare']);
+  assert.equal(adflock.stack, 1);
+  assert.deepEqual(adflock.drawsEffect, {});
   assert.equal(price, 300);
-  assert.equal(instance.machine.find((m) => 'card' in m.item && m.item.card === 'adflock-minus')?.price, 300);
-  assert.equal(by('adflock-minus'), adflockMinus);
+  assert.equal(instance.machine.find((m) => 'card' in m.item && m.item.card === 'adflock')?.price, 300);
+  assert.equal(by('adflock'), adflock);
 });
 
 test('it takes no configuration, costs nothing more to play, lands once on a post and refuses a second in the engine\'s words', () => {
-  const rules = adflockMinus as CardRules;
+  const rules = adflock as CardRules;
   const first = decidePlay(rules, settings, on('Some words'), [], {}, '');
   assert.equal(first.ok, true);
   assert.equal(first.ok && first.value.price, 0);
-  assert.deepEqual(adflockMinus.validateConfig({ anything: 1 }), { ok: true, value: {} });
-  const live = [{ card: 'adflock-minus', act: 'h1', ends: null }];
+  assert.deepEqual(adflock.validateConfig({ anything: 1 }), { ok: true, value: {} });
+  const live = [{ card: 'adflock', act: 'h1', ends: null }];
   assert.deepEqual(decidePlay(rules, settings, on('Some words'), live as never, {}, ''), { ok: false, why: 'this post already carries that card' });
 });
 
 test('its four screen numbers are read within their bounds and the instance holds each default, and refuses one out of bounds', () => {
-  const keys = (adflockMinus.screenReads ?? []).map((r) => (typeof r === 'string' ? r : r.key));
+  const keys = (adflock.screenReads ?? []).map((r) => (typeof r === 'string' ? r : r.key));
   assert.deepEqual(keys, ['adFlock.cover', 'adFlock.most', 'adFlock.overhang', 'adFlock.spawns']);
   const given = settings.cardSettings;
   assert.deepEqual(keys.map((k) => given[k]), [1.1, 9, 14, 3]);
@@ -43,7 +43,7 @@ test('its four screen numbers are read within their bounds and the instance hold
 });
 
 test('a persona may play it, with no options, and it says what the board sees', () => {
-  assert.equal(staffOffers(adflockMinus as CardRules), true);
-  assert.deepEqual(staffConfigOf(adflockMinus as CardRules, () => 0), {});
-  assert.equal(seenOf('adflock-minus'), 'Wario let a flock of pop-up ads loose on this post, 2 days ago. They come back on every load; a reader drags them aside or closes them.');
+  assert.equal(staffOffers(adflock as CardRules), true);
+  assert.deepEqual(staffConfigOf(adflock as CardRules, () => 0), {});
+  assert.equal(seenOf('adflock'), 'Wario let a flock of pop-up ads loose on this post, 2 days ago. They come back on every load; a reader drags them aside or closes them.');
 });

@@ -4,7 +4,7 @@
  * page, where the ORIGIN box shows the post live, or as a moment. e2e/origin-effects.spec.ts measures each against the box's content area. The story route
  * renders no play function, so the spec moves the pointer itself. Open them at 1440 by 1120, the phone's twin at 390 by 844.
  *
- * - `HeadsWillRoll`, `ConsoleSlog`, `TuneItOut`, `AdFlockMinus`, `PresentForYou`: three lines with that Season Two card on it, live in the box.
+ * - `HeadsWillRoll`, `ConsoleSlog`, `TuneItOut`, `AdFlock`, `PresentForYou`: three lines with that Season Two card on it, live in the box.
  * - `Whoops`: a post of three lines, edited (so Last edited shows), with Whoops! on it, the box showing it live. `WhoopsLanded`: the same, spun from the
  *   Whoops! play, so the box shows the play's moment, "as it landed", which is playable: a scrub washes its ink and Reset brings it back. `WhoopsPhone`: as `Whoops`, at the phone's width.
  * - `Fab`: one line with Feelin' Fab on it, live. `FabBright`: the same with a quote in it, Brighter effects on, and Feelin' Fab on the spin's opening
@@ -172,7 +172,7 @@ const worldOf = (shown: Case): World => (fake, instance) => {
   /* Season Two's cards on a post shown live in the box (e2e/origin-effects.spec.ts, cases 24 to 28). Every card is met, so that no one-line tip hangs off a mark. A fixed play id gives Console Slog's and Tune It Out's reader memory a key a spec can read. */
   if (shown === 'heads' || shown === 'slog' || shown === 'tune' || shown === 'adflock' || shown === 'present') {
     quiet = true;
-    const key = { heads: 'heads-will-roll', slog: 'console-slog', tune: 'tune-it-out', adflock: 'adflock-minus', present: 'present-for-you' }[shown];
+    const key = { heads: 'heads-will-roll', slog: 'console-slog', tune: 'tune-it-out', adflock: 'adflock', present: 'present-for-you' }[shown];
     if (shown === 'heads') {
       /* Reactions on the post, as the box's live post carries them: the box has no reaction row, so the card has no head to draw there. */
       (['thumbs-up', 'thumbs-up', 'fire'] as const).forEach((kind, i) => {
@@ -308,7 +308,7 @@ export const Whoops: Story = of('whoops');
 export const HeadsWillRoll: Story = of('heads');
 export const ConsoleSlog: Story = of('slog');
 export const TuneItOut: Story = of('tune');
-export const AdFlockMinus: Story = of('adflock');
+export const AdFlock: Story = of('adflock');
 export const PresentForYou: Story = of('present');
 /** The same, spun from the Whoops! play: the box shows the play's moment. */
 export const WhoopsLanded: Story = of('landed');

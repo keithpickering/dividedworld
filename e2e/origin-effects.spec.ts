@@ -1131,7 +1131,7 @@ test("23. It's Curtains: the curtain fills the box's area under its band, and a 
 });
 
 /**
- * Cases 24 to 28 (26b with them) are Task 14 of docs/plans/2026-11-27-season-two-cards-plan.md: Season Two's cards on the post the box shows live (stories `HeadsWillRoll`, `ConsoleSlog`, `TuneItOut`, `AdFlockMinus` and `PresentForYou` of
+ * Cases 24 to 28 (26b with them) are Task 14 of docs/plans/2026-11-27-season-two-cards-plan.md: Season Two's cards on the post the box shows live (stories `HeadsWillRoll`, `ConsoleSlog`, `TuneItOut`, `AdFlock` and `PresentForYou` of
  * instances/divided-world/ui/OriginEffects.board.stories.tsx). The post in the box has no row and no reaction row, so each card's effect fills the box's content area, `div.kb-origin-area`, as it fills a post's body in a thread.
  */
 const SEASON_TWO = (name: string) => `/?fixture=boards&story=boards-26-origin-effects--${name}`;
@@ -1224,11 +1224,11 @@ test('26b. Tune It Out: the words under the set are inert, the picture is the wo
 });
 
 /**
- * 27. AdFlock Minus: with no row to fill, the flock's layer is the box's area, border to border and with no overhang, the windows are dealt inside it and clipped at its borders.
+ * 27. AdFlock: with no row to fill, the flock's layer is the box's area, border to border and with no overhang, the windows are dealt inside it and clipped at its borders.
  * Poison: the layer sized to the words' own box, or an overhang past the area.
  */
-test("27. AdFlock Minus: the flock's layer is the box's area, with its windows inside and none past its borders", async ({ page }) => {
-  await openSeasonTwo(page, 'ad-flock-minus');
+test("27. AdFlock: the flock's layer is the box's area, with its windows inside and none past its borders", async ({ page }) => {
+  await openSeasonTwo(page, 'ad-flock');
   const layer = area(page).getByRole('group', { name: 'Pop-up ads' });
   const windows = area(page).getByRole('dialog');
   /* The defect (KB_POISON=season-two): the layer overhangs the area by 14 px, as it does over a row. Fails at "the flock's layer fills the area". */

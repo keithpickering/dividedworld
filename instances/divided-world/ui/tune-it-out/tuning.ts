@@ -101,7 +101,7 @@ export function stateWords(s: Signal): string {
 }
 
 /** What fine tuning is doing, in words: the snow, or "Another channel" while a false station's picture is clear enough to see. */
-export const snowText = (s: Signal): string => (typeof s.on === 'number' && s.snow < 0.7 ? 'Another channel' : `Snow ${snowWord(s.snow)}`);
+export const snowText = (s: Signal): string => (typeof s.on === 'number' && s.snow < 0.7 ? 'Another channel' : `Static ${snowWord(s.snow)}`);
 /** What vertical hold is doing, in words. */
 export const rollText = (s: Signal): string => `picture ${rollWord(s.roll)}`;
 

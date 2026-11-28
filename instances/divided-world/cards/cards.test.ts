@@ -32,7 +32,7 @@ test('the instance sells its cards at their prices', () => {
   // One card per line, sorted by key, as `cards/index.ts`: a new card's line goes to its place in key order.
   assert.deepEqual(cards.map((c) => [c.key, c.alignment, priceOf(c.key)]), [
     ['4d-chess', 'salty', 150],
-    ['adflock-minus', 'salty', 300],
+    ['adflock', 'salty', 300],
     ['autocorrect', 'pepperoni', 100],
     ['below-the-fold', 'salty', 100],
     ['blind-study', 'pepperoni', 150],
@@ -423,9 +423,9 @@ test('the Booster\'s hit pull gives uncommon 74, rare 24 and legendary 2, shared
   // Off Day and Ultra Happy Heart are the legendaries that share the 2: two, at 0.01 each, so Ultra Happy Heart can be pulled.
   // So Very Happy (rare, the so-very-happy plan's Task 7) joined them, so nine share the 24.
   // Buzzkill (rare, the buzzkill plan's Task 7) joined them, so ten share the 24. Time Machine (rare, the Time Machine plan's Task 6) makes eleven.
-  // Heads Will Roll (rare, the season two cards plan's Task 6) makes twelve. AdFlock Minus (rare, its Task 11) makes thirteen.
+  // Heads Will Roll (rare, the season two cards plan's Task 6) makes twelve. AdFlock (rare, its Task 11) makes thirteen.
   const rares = cards.filter((c) => c.rarity === 'rare');
-  assert.deepEqual(rares.map((c) => c.key).sort(), ['adflock-minus', 'buzzkill', 'feelin-glam', 'graffiti', 'heads-will-roll', 'line-cutter', 'main-event', 'so-very-happy', 'sugar-coat', 'super-happy-heart', 'tattle-tale', 'time-machine', 'whodunnit']);
+  assert.deepEqual(rares.map((c) => c.key).sort(), ['adflock', 'buzzkill', 'feelin-glam', 'graffiti', 'heads-will-roll', 'line-cutter', 'main-event', 'so-very-happy', 'sugar-coat', 'super-happy-heart', 'tattle-tale', 'time-machine', 'whodunnit']);
   for (const c of rares) assert.ok(Math.abs(chance.get(c.key)! - 0.24 / rares.length) < 1e-9, `${c.name} at ${chance.get(c.key)}`);
   const legendaries = cards.filter((c) => c.rarity === 'legendary');
   assert.deepEqual(legendaries.map((c) => c.key).sort(), ['off-day', 'ultra-happy-heart']);

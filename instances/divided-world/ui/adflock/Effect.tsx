@@ -1,5 +1,5 @@
 /**
- * AdFlock Minus's effect (docs/plans/2026-11-27-season-two-cards-plan.md, Task 11; design sections 1.1 and 5; bench: docs/research/2026-11-28-adflock/01-bench.html): every load of the
+ * AdFlock's effect (docs/plans/2026-11-27-season-two-cards-plan.md, Task 11; design sections 1.1 and 5; bench: docs/research/2026-11-28-adflock/01-bench.html): every load of the
  * post deals a fresh hand of pop-up windows over its row, enough to cover the words, and a reader drags them aside or closes them. The deal is deal.ts's; the ads are ads.ts's. Nothing is
  * saved, sent or counted: the flock is dealt in the reader's browser, and a window closed stays closed until the page loads again.
  *

@@ -1,5 +1,5 @@
 /**
- * The deal (docs/plans/2026-11-27-season-two-cards-design.md, section 5.1), pure: which ads a load of AdFlock Minus puts up and where, so that a flock covers the post's words rather
+ * The deal (docs/plans/2026-11-27-season-two-cards-design.md, section 5.1), pure: which ads a load of AdFlock puts up and where, so that a flock covers the post's words rather
  * than piles up. Every box is in CSS px in the flock layer's own coordinates (the row plus the overhang, clipped there), its top-left the layer's.
  *
  * A words box with no area (nothing is laid out) has nothing to cover, so it deals nothing. A hand is drawn from the ads at random until their windows add up to `cover` of the words' box (a share over 1 allows for the overlap a jittered grid still leaves), and never
