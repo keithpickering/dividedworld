@@ -163,6 +163,12 @@ test('Heads Will Roll: a click catches a head, and its count rises after the gra
 test('Heads Will Roll: Tab reaches a head, Enter reels it in and the reaction lands after the reel', async ({ page }) => {
   await open(page, HEADS);
   await expect(heads(page)).toHaveCount(3);
+  /* The axe case lets target-size go on the heads (below): every head, the React head too, must be a real button in the tab order, so a reader
+     who can't aim at a small, moving head reaches it by keys. The defect (poison `heads-keys`): a head taken out of the tab order. */
+  await plant(page, 'heads-keys', () => document.querySelector('.dw-hwr-head')?.setAttribute('tabindex', '-1'), undefined);
+  const keyable = await area(page).locator('.dw-hwr-head').evaluateAll((all) => all.map((h) => h.tagName === 'BUTTON' && (h as HTMLButtonElement).tabIndex >= 0 && !(h as HTMLButtonElement).disabled));
+  expect(keyable.length, 'heads to check').toBeGreaterThan(0);
+  expect(keyable, 'every head is a button in the tab order').toEqual(keyable.map(() => true));
   await page.locator('body').click({ position: { x: 1, y: 1 } });
   let focused = '';
   for (let i = 0; i < 120 && focused === ''; i++) {
@@ -790,7 +796,13 @@ for (const [name, setup] of AXE) {
     /* The set's snow holds an inline opacity between 0 and 1 for as long as it is up, which `settled` reads as an entrance that never ends (it is not a loop: the opacity is a constant of the dials): the page is waited for on its own condition, the snow drawn and two frames. */
     if (name === 'Tune It Out') { await expect(set(page).locator('canvas.dw-tune-snow')).toBeVisible(); await frames(page, 4); } else await settled(page, { loops: true });
     /* AdFlock Minus's close and no-thanks controls (the ones axe flags) are the game's obstacle, small on purpose: WCAG 2.5.8 target-size is let go on exactly those selectors, and nothing else. Their keyboard path (a real button in the tab order, Tab and Enter) is held by the case above. */
-    expect(await pageViolations(page, name === 'AdFlock Minus' ? [{ rule: 'target-size', selectors: '.dw-ad-x, .dw-ad-nt' }] : [])).toEqual([]);
+    /* Heads Will Roll's heads are the same kind of obstacle ("An accessible path costs what the obstacle costs"): a head is sized by its count and
+       turns in a 3D orbit, so it is small and overlaps others for a moment. The owner, on #1279: "Agree with A, this is the nature of a 3D orbit, a
+       head that is too small will become larger a moment later anyway." Only target-size goes, on the heads alone; their keyboard path (every head a
+       button in the tab order, Enter reels it in) is held by the Tab and Enter case above. Every other rule stays on for them. */
+    const letGo = name === 'AdFlock Minus' ? [{ rule: 'target-size', selectors: '.dw-ad-x, .dw-ad-nt' }]
+      : name === 'Heads Will Roll' ? [{ rule: 'target-size', selectors: '.dw-hwr-head' }] : [];
+    expect(await pageViolations(page, letGo)).toEqual([]);
   });
 }
 
