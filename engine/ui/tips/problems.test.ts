@@ -147,6 +147,19 @@ describe('instanceUiProblems', () => {
     assert.deepEqual(instanceUiProblems(withCards([folds]), rules), ['the card "below" folds the row and has no Effect to draw the fold where a post has no row']);
     assert.deepEqual(instanceUiProblems(withCards([{ ...folds, Effect, takeover: true }]), rules), ['the card "below" folds the row and is a takeover, which lifts the post out of the row the fold hides']);
   });
+  test('refuses a card that redraws the words and also takes over, covers, fills or folds the row, writes, or has no Effect (CardUi.redraws)', () => {
+    const Effect = () => null;
+    const Cover = () => null;
+    const withCards = (list: unknown[], more: unknown[] = []) => instanceUiProblems({ ...ui(good), cards: [{ key: 'whoops', status: 'Ink on this post' }, ...list] as unknown as readonly CardUi[] }, { ...(rules as object), cards: [...(rules as { cards: unknown[] }).cards, ...more] } as never);
+    const redraws = { key: 'typist', status: 'Typed out', redraws: true as const };
+    assert.deepEqual(withCards([{ ...redraws, Effect }]), [], 'a well-formed redrawing card');
+    assert.deepEqual(withCards([redraws]), ['the card "typist" redraws the words and has no Effect to redraw them']);
+    assert.deepEqual(withCards([{ ...redraws, Effect, takeover: true }]), ['the card "typist" redraws the words and is a takeover, which holds the whole screen and leaves no words to redraw']);
+    assert.deepEqual(withCards([{ ...redraws, Effect, Cover, coversRow: true }], []).filter((p) => p.includes('redraws the words')), ['the card "typist" redraws the words and covers the row, which hides the words it redraws']);
+    assert.deepEqual(withCards([{ ...redraws, Effect, fillsRow: true }]).filter((p) => p.includes('redraws the words')), ['the card "typist" redraws the words and fills the row, which draws it in a layer apart from the words']);
+    assert.deepEqual(withCards([{ ...redraws, Effect, foldsRow: true }]).filter((p) => p.includes('redraws the words')), ['the card "typist" redraws the words and folds the row, which hides the words it redraws']);
+    assert.deepEqual(withCards([{ ...redraws, Effect }], [{ key: 'typist', writes: {}, drawsEffect: {} }]).filter((p) => p.includes('redraws the words')), ['the card "typist" redraws the words and its rules write a tail, which a redrawn post has no place for']);
+  });
   test('refuses a card that covers the row and has no Cover or no Effect, is a takeover, or also folds (CardUi.coversRow)', () => {
     const Effect = () => null;
     const Cover = () => null;
