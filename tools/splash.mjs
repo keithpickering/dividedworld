@@ -22,11 +22,21 @@ import { themeBlocks } from './check-theme.mjs';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SPLASH_DIR = path.join(repoRoot, 'engine/ui/frame/splash');
 const CSS_FILE = path.join(SPLASH_DIR, 'splash.css');
-const WATCHED = [CSS_FILE, path.join(SPLASH_DIR, 'boot.ts'), path.join(SPLASH_DIR, 'stored.ts'), path.join(SPLASH_DIR, 'markup.ts'), path.join(SPLASH_DIR, '../address.ts'), path.join(repoRoot, 'engine/ui/ahead.ts'), path.join(repoRoot, 'engine/ui/tokens.css')];
-/** Not colors and not saved by the script: the plain values the splash's text and meter take from the theme, by their theme token. */
+/** Not colors and not saved by the script: the plain values the splash's text and meter take from the theme, keyed by the splash's own custom property (its value is the theme token it reads). */
 const PLAIN = { '--kb-splash-font': '--kb-font-body', '--kb-splash-size': '--kb-size-small', '--kb-splash-radius': '--kb-radius', '--kb-splash-radius-inner': '--kb-radius-inner' };
+const TOKENS_CSS = path.join(repoRoot, 'engine/ui/tokens.css');
+/** @type {import('esbuild').BuildOptions} */
+const ESBUILD = { bundle: true, write: false, metafile: true, logLevel: 'silent' };
 
-/** The splash's page script, as an IIFE: boot.ts with the load limit and the real globals. */
+/** The files an esbuild result read, as absolute paths (its metafile's inputs are relative to the working directory; the stdin entry is no file). */
+function inputsOf(result) {
+  return Object.keys(result.metafile.inputs).map((f) => path.resolve(f)).filter((f) => fs.existsSync(f));
+}
+
+/**
+ * The splash's page script, as an IIFE: boot.ts with the load limit and the real globals.
+ * @returns {Promise<{ text: string, files: string[] }>} the script and the source files it was bundled from
+ */
 async function scriptSource() {
   const r = await build({
     stdin: {
@@ -43,12 +53,15 @@ bootSplash({
       resolveDir: SPLASH_DIR,
       sourcefile: 'splash-entry.ts',
     },
-    bundle: true, write: false, format: 'iife', platform: 'browser', target: 'es2020', minify: true, logLevel: 'silent',
+    ...ESBUILD, format: 'iife', platform: 'browser', target: 'es2020', minify: true,
   });
-  return r.outputFiles[0].text;
+  return { text: r.outputFiles[0].text, files: inputsOf(r) };
 }
 
-/** The markup and the saved tokens' names, from the TypeScript sources. */
+/**
+ * The markup and the saved tokens' names, from the TypeScript sources.
+ * @returns {Promise<{ html: string, tokens: string[], files: string[] }>} with the source files they were read from
+ */
 async function markupAndTokens() {
   const r = await build({
     stdin: {
@@ -56,21 +69,25 @@ async function markupAndTokens() {
       resolveDir: SPLASH_DIR,
       sourcefile: 'splash-parts.ts',
     },
-    bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent',
+    ...ESBUILD, format: 'esm', platform: 'node',
   });
   const mod = await import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString('base64')}`);
-  return { html: mod.SPLASH_HTML, tokens: mod.SPLASH_TOKENS };
+  return { html: mod.SPLASH_HTML, tokens: mod.SPLASH_TOKENS, files: inputsOf(r) };
 }
 
-/** The stylesheet: the fallback block(s), then splash.css. */
+/**
+ * The stylesheet: the fallback block(s), then splash.css. A fault in the theme throws.
+ * @param {string} fallbackTheme the path of the theme whose colors are the fallback
+ * @returns {Promise<{ text: string, files: string[] }>} the stylesheet and the files it was read from
+ */
 async function styleSource(fallbackTheme) {
-  const { tokens } = await markupAndTokens();
+  const { tokens, files } = await markupAndTokens();
   const asked = [...tokens, ...Object.values(PLAIN)];
   const text = fs.readFileSync(fallbackTheme, 'utf8');
   const preview = previewOf(text, undefined, asked);
   /* The engine's own dark meter colors sit in tokens.css's dark blocks, which previewOf's defaults (its :root) leave out: a theme
      that does not set them would draw the light meter on a dark page. So the dark mode is read again over the engine's dark defaults. */
-  const engine = themeBlocks(fs.readFileSync(path.join(repoRoot, 'engine/ui/tokens.css'), 'utf8'));
+  const engine = themeBlocks(fs.readFileSync(TOKENS_CSS, 'utf8'));
   const darkPreview = previewOf(text, new Map([...engine.root, ...engine.dark]), asked);
   if (preview.dark && darkPreview.dark) preview.dark = darkPreview.dark;
   if (preview.faults.length) throw new Error(`${fallbackTheme}: ${preview.faults.join('; ')}`);
@@ -79,11 +96,13 @@ async function styleSource(fallbackTheme) {
   const lines = (values, names) => names.map((t) => `  --kb-splash-${t.slice('--kb-'.length)}: ${values[t]};`).join('\n');
   let css = `:root {\n${lines(base, tokens)}\n${Object.entries(PLAIN).map(([own, theme]) => `  ${own}: ${base[theme]};`).join('\n')}\n}\n`;
   if (preview.light && preview.dark) css += `@media (prefers-color-scheme: dark) {\n  :root {\n${lines(preview.dark, tokens).replace(/^/gmu, '  ')}\n  }\n}\n`;
-  return css + '\n' + fs.readFileSync(CSS_FILE, 'utf8');
+  return { text: css + '\n' + fs.readFileSync(CSS_FILE, 'utf8'), files: [...files, fallbackTheme, TOKENS_CSS, CSS_FILE] };
 }
 
 /**
+ * The plugin. A fault in the fallback theme throws at `vite build`'s start and at the dev server's start.
  * @param {{ fallbackTheme: string }} options the path of the theme whose colors are the fallback
+ * @returns {import('vite').Plugin}
  */
 export function splashPlugin({ fallbackTheme }) {
   let config;
@@ -92,11 +111,14 @@ export function splashPlugin({ fallbackTheme }) {
     name: 'kayfabb-splash',
     configResolved(c) { config = c; },
     async buildStart() {
-      for (const f of [...WATCHED, fallbackTheme]) this.addWatchFile(f);
+      /* Both are made here in either mode, so a fault throws at startup; every file they read is watched. */
+      const style = await styleSource(fallbackTheme);
+      const script = await scriptSource();
+      for (const f of new Set([...style.files, ...script.files])) this.addWatchFile(f);
       if (config.command !== 'build') return;
       /* Assets with their source in hand have their hashed names at once, so the page can name them. */
-      emitted.css = this.getFileName(this.emitFile({ type: 'asset', name: 'splash.css', source: await styleSource(fallbackTheme) }));
-      emitted.js = this.getFileName(this.emitFile({ type: 'asset', name: 'splash.js', source: await scriptSource() }));
+      emitted.css = this.getFileName(this.emitFile({ type: 'asset', name: 'splash.css', source: style.text }));
+      emitted.js = this.getFileName(this.emitFile({ type: 'asset', name: 'splash.js', source: script.text }));
     },
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
@@ -104,9 +126,10 @@ export function splashPlugin({ fallbackTheme }) {
         if (url !== '/@kayfabb/splash.css' && url !== '/@kayfabb/splash.js') return next();
         try {
           const css = url.endsWith('.css');
-          res.setHeader('Content-Type', css ? 'text/css' : 'text/javascript');
+          const { text } = css ? await styleSource(fallbackTheme) : await scriptSource();
+          res.setHeader('Content-Type', css ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8');
           res.setHeader('Cache-Control', 'no-cache');
-          res.end(css ? await styleSource(fallbackTheme) : await scriptSource());
+          res.end(text);
         } catch (e) { next(e); }
       });
     },
