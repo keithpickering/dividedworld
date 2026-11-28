@@ -4,6 +4,7 @@ import { FLOOR_DEPTH, roomHeightOf } from '../instances/divided-world/ui/steel-c
 import { inflateSync } from 'node:zlib';
 import { pageViolations } from './axe.ts';
 import { watchPuff } from './puff-watch.ts';
+import { borderBox, centerOf, padBox, SIDES, sampleHeads, slogTyped, type Rect } from './boxes.ts';
 import { settled } from './settled.ts';
 import { lockTheSet } from './tune-dial.ts';
 import { BODY_FLOOR, REDRAWN_SHARE, redrawn, type Sample } from './shine-share.ts';
@@ -47,21 +48,6 @@ const band = (page: Page) => box(page).locator('.kb-origin-head');
 /** The byline: a band of the box's own between the band and the area (the owner, 2026-11-21: it is "not part of the post itself"). */
 const byline = (page: Page) => box(page).locator(':scope > .kb-origin-byline');
 const history = (page: Page) => box(page).getByRole('button', { name: 'History', exact: true });
-
-interface Rect { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number }
-const SIDES = ['left', 'top', 'right', 'bottom'] as const;
-
-/** An element's padding box in the viewport: its border box inside its borders. */
-const padBox = (el: Locator): Promise<Rect> => el.evaluate((e) => {
-  const r = e.getBoundingClientRect();
-  return { left: r.left + e.clientLeft, top: r.top + e.clientTop, right: r.left + e.clientLeft + e.clientWidth, bottom: r.top + e.clientTop + e.clientHeight };
-});
-/** An element's border box in the viewport. */
-const borderBox = (el: Locator): Promise<Rect> => el.evaluate((e) => {
-  const r = e.getBoundingClientRect();
-  return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
-});
-const centerOf = async (el: Locator) => { const r = await borderBox(el); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }; };
 
 /** Opens a story, waits for its box and the fonts, and lets the entrances settle. */
 async function open(page: Page, name: string, o: { readonly frozen?: boolean; readonly ready?: () => Promise<void> } = {}) {
@@ -1175,16 +1161,7 @@ test("24. Heads Will Roll: the space fills the box's area, the words are over it
   /* Sampled each frame for two seconds, in the page: every head's box is inside the area's padding box, and the heads were somewhere else by the end. */
   /* The defect (KB_POISON=season-two-head): one head held past the area's left border each frame. Fails at "no head crosses the area's borders". */
   if (POISON === 'season-two-head') { await area(page).locator('.dw-hwr-head').first().waitFor(); await page.evaluate(() => { const head = document.querySelector<HTMLElement>('.kb-origin-area .dw-hwr-head')!; const hold = () => { head.style.transform = 'translate(-60px, -10px)'; requestAnimationFrame(hold); }; requestAnimationFrame(hold); }); }
-  const run = await page.evaluate(() => new Promise<{ worst: number; moved: number }>((done) => {
-    const areaEl = document.querySelector('.kb-origin-area')!;
-    const heads = [...areaEl.querySelectorAll('.dw-hwr-head')];
-    const inside = () => { const a = areaEl.getBoundingClientRect(); const l = a.left + areaEl.clientLeft, t = a.top + areaEl.clientTop, r = l + areaEl.clientWidth, b = t + areaEl.clientHeight; return Math.max(0, ...heads.flatMap((h) => { const q = h.getBoundingClientRect(); return [l - q.left, t - q.top, q.right - r, q.bottom - b]; })); };
-    const start = heads.map((h) => h.getBoundingClientRect().left);
-    let worst = 0;
-    const began = performance.now();
-    const tick = () => { worst = Math.max(worst, inside()); if (performance.now() - began < 2000) requestAnimationFrame(tick); else done({ worst, moved: Math.max(...heads.map((h, i) => Math.abs(h.getBoundingClientRect().left - start[i]!))) }); };
-    requestAnimationFrame(tick);
-  }));
+  const run = await sampleHeads(page, '.kb-origin-area', 2000);
   expect(run.worst, 'no head crosses the area\'s borders (px past, worst frame)').toBeLessThanOrEqual(1);
   expect(run.moved, 'the heads move').toBeGreaterThan(2);
 });
@@ -1200,17 +1177,16 @@ test("25. Console Slog: the terminal fills the box's area, and a press on it typ
   await fills(area(page).locator('.dw-slog-ground'), area(page), "the terminal's ground");
   await fills(area(page).locator('.dw-slog-scan'), area(page), "the terminal's scanlines");
   const out = area(page).locator('[data-kb-slog-out]');
-  const typed = () => out.evaluate((el) => [...el.childNodes].filter((n) => !(n instanceof Element && (n.hasAttribute('data-kb-slog-rest') || n.hasAttribute('data-kb-cursor')))).map((n) => n.textContent).join('').length);
+  const typed = () => slogTyped(out);
   expect(await typed(), 'nothing is typed before a press').toBe(0);
   await area(page).locator('.dw-slog-bar').click();
   await expect.poll(typed, { message: 'a press types a character' }).toBe(1);
 });
 
 /**
- * 26. Tune It Out, rowless: the set stands over the box's area, border to border (the box has no row to cover and its post no reaction row, so the screen's picture is the words alone). The set needs a screen and its dials
- * (`.dw-tune-overlay` has a `min-height` of 14rem, 22rem on a phone), and the area is the words' height: a short post's set stands out past the area's bottom border.
- * Poison: the overlay sized to the words' unbordered box (red as is), or a set taller than the area (red as is: the story's three lines are 192 px, the set's least is 224).
- */
+ * 26. Tune It Out, rowless: the set stands over the box's area, border to border and nothing of it past a border (the box has no row to cover and its post no reaction row, so the screen's picture is the words alone). A set needs a screen and its dials,
+ * so while it is up the host gives the area room (`data-dw-tune-room`, 14rem, 22rem on a phone) and takes it back when the set opens; a short post's set no longer stands out past the area's bottom border.
+ * Poison (KB_POISON=season-two): the overlay held 600 px tall, past the area. */
 test("26. Tune It Out: the set fills the box's area, border to border, and nothing of it stands past a border", async ({ page }) => {
   await openSeasonTwo(page, 'tune-it-out');
   await expect(area(page).locator('.dw-tune')).toBeVisible();
@@ -1253,16 +1229,16 @@ test('26b. Tune It Out: the words under the set are inert, the picture is the wo
  */
 test("27. AdFlock Minus: the flock's layer is the box's area, with its windows inside and none past its borders", async ({ page }) => {
   await openSeasonTwo(page, 'ad-flock-minus');
-  const layer = area(page).locator('.dw-adflock-layer');
+  const layer = area(page).getByRole('group', { name: 'Pop-up ads' });
+  const windows = area(page).getByRole('dialog');
   /* The defect (KB_POISON=season-two): the layer overhangs the area by 14 px, as it does over a row. Fails at "the flock's layer fills the area". */
-  if (POISON === 'season-two') await layer.waitFor({ state: 'attached' });
-  if (POISON === 'season-two') await page.evaluate(() => { const el = document.querySelector<HTMLElement>('.kb-origin-area .dw-adflock-layer')!; el.style.inset = '-14px'; el.style.width = 'auto'; el.style.height = 'auto'; });
+  if (POISON === 'season-two') { await layer.waitFor({ state: 'attached' }); await page.evaluate(() => { const el = document.querySelector<HTMLElement>('.kb-origin-area .dw-adflock-layer')!; el.style.inset = '-14px'; el.style.width = 'auto'; el.style.height = 'auto'; }); }
   await fills(layer, area(page), "the flock's layer");
-  expect(await area(page).locator('.dw-adflock').getAttribute('data-kb-row'), 'no row, so no overhang').toBeNull();
   expect(await layer.evaluate((el) => getComputedStyle(el).overflow), 'the layer clips its windows at the frame').toBe('hidden');
-  await expect.poll(() => area(page).locator('.dw-ad').count(), { message: 'a flock is dealt' }).toBeGreaterThan(0);
+  await expect.poll(() => windows.count(), { message: 'a flock is dealt' }).toBeGreaterThan(0);
   const a = await padBox(area(page));
-  for (const r of await area(page).locator('.dw-ad').evaluateAll((els) => els.map((e) => { const b = e.getBoundingClientRect(); return { left: b.left, top: b.top, right: b.right, bottom: b.bottom }; }))) {
+  for (const win of await windows.all()) {
+    const r = await borderBox(win);
     expect(r.left >= a.left - 1 && r.top >= a.top - 1 && r.right <= a.right + 1 && r.bottom <= a.bottom + 1, 'every window lies inside the area\'s borders').toBe(true);
   }
 });
@@ -1273,14 +1249,13 @@ test("27. AdFlock Minus: the flock's layer is the box's area, with its windows i
  */
 test("28. Present For You: the box stands inside the box's area after the words, and a reader who is not the author sees no Open", async ({ page }) => {
   await openSeasonTwo(page, 'present-for-you');
-  const present = area(page).locator('.dw-present');
+  const present = area(page).getByLabel('A present for Kooper Trooper');
   await expect(present).toBeVisible();
   const a = await padBox(area(page));
   const p = await borderBox(present);
   for (const k of ['left', 'top'] as const) expect(p[k], `the present's ${k} is inside the area`).toBeGreaterThanOrEqual(a[k] - 1);
   for (const k of ['right', 'bottom'] as const) expect(p[k], `the present's ${k} is inside the area`).toBeLessThanOrEqual(a[k] + 1);
-  await expect(present).toContainText('A present for Kooper Trooper');
-  /* The defect (KB_POISON=season-two): an Open shown to a reader who did not write the post. Fails at the count of Open buttons. */
+    /* The defect (KB_POISON=season-two): an Open shown to a reader who did not write the post. Fails at the count of Open buttons. */
   if (POISON === 'season-two') await page.evaluate(() => { const b = document.createElement('button'); b.textContent = 'Open'; document.querySelector('.kb-origin-area .dw-present-words')!.append(b); });
   await expect(present.getByRole('button', { name: 'Open' })).toHaveCount(0);
   const words = await borderBox(area(page).getByText('Anyway the new level editor is fine').first());

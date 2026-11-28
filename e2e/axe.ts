@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import type { Page } from '@playwright/test';
 
 /**
- * axe-core in the page, for the specs that read it (e2e/a11y.spec.ts, e2e/sound-settings.spec.ts). It lives here and not in a spec because a spec
+ * axe-core in the page, for the specs that read it (e2e/a11y.spec.ts, e2e/sound-settings.spec.ts, e2e/season-two-cards.spec.ts). It lives here and not in a spec because a spec
  * that imports another spec runs all of its tests too. The caller sets `test.use({ bypassCSP: true })`: the site's policy (e2e/csp.spec.ts holds it)
  * would block the injected script and style.
  */
@@ -11,7 +11,7 @@ const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 interface Found { readonly id: string; readonly impact: string | null; readonly nodes: readonly { readonly target: unknown; readonly html: string }[] }
 
-/** A rule a page's own obstacle is let go of on exactly these selectors (the caller names why, where it passes it). */
+/** A rule a page's own obstacle is let go of on exactly these selectors (the caller names why, where it passes it); a rule may have several entries. */
 export interface Allowed { readonly rule: string; readonly selectors: string }
 
 export async function pageViolations(page: Page, allowed: readonly Allowed[] = []): Promise<string[]> {
@@ -27,8 +27,8 @@ export async function pageViolations(page: Page, allowed: readonly Allowed[] = [
     const all = (await axe.run(document, { runOnly: { type: 'tag', values: tags as string[] } })).violations;
     /* Only the nodes of an allowed rule that are exactly the allowed selectors go; anything else of that rule stays. */
     return all.map((v) => {
-      const rule = (let_go as Allowed[]).find((a) => a.rule === v.id);
-      return rule ? { ...v, nodes: v.nodes.filter((n) => !(Array.isArray(n.target) && n.target.length === 1 && typeof n.target[0] === 'string' && document.querySelector(n.target[0])?.matches(rule.selectors))) } : v;
+      const rules = (let_go as Allowed[]).filter((a) => a.rule === v.id);
+      return rules.length === 0 ? v : { ...v, nodes: v.nodes.filter((n) => !(Array.isArray(n.target) && n.target.length === 1 && typeof n.target[0] === 'string' && rules.some((r) => document.querySelector((n.target as string[])[0]!)?.matches(r.selectors)))) };
     }).filter((v) => v.nodes.length > 0);
   }, [TAGS, allowed] as const);
   /* The page's own scroll is the viewport's, which every browser scrolls from the keyboard: base.css keeps the body's scrollbar on so screens do not jump,

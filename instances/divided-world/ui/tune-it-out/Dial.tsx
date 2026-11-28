@@ -6,6 +6,9 @@
 import { useEffect, useRef } from 'react';
 import { knobDegrees, turnedBy } from './tuning.ts';
 
+/** What an arrow turns a dial (tuning.ts's, the instance's `tuneItOut.step` by default); a page key turns it five. */
+export { DIAL_STEP } from './tuning.ts';
+
 /** The slider's range as a screen reader reads it: a thousand places, so the step (8) is whole. */
 export const PLACES = 1000;
 

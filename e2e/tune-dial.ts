@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import { DIAL_STEP } from '../instances/divided-world/ui/tune-it-out/tuning.ts';
 
 /**
  * Tune It Out's two dials, turned from the keyboard as a reader turns them (instances/divided-world/ui/tune-it-out/Dial.tsx): Page Up and Page Down by five steps, an arrow by one, Home and End to
@@ -20,18 +21,25 @@ export const dialAt = async (dial: Locator): Promise<number> => Number(await dia
 const shutOrGone = (dial: Locator): Promise<boolean> =>
   dial.locator('xpath=ancestor::*[@data-dw-tune]').getAttribute('data-phase', { timeout: 500 }).then((phase) => phase !== 'tuning', () => true);
 
-/** Turns a dial to within `within` of `target` by keys alone, closing on it from what the slider reads, and returns how many key presses it took. */
-export async function turnDialTo(page: Page, dial: Locator, target: number, within = 0.012, step = 0.008): Promise<number> {
+/**
+ * Turns a dial to within `within` of `target` by keys alone, as a reader does: the presses to get there are worked out from one read of the slider (page keys by five steps, then arrows by one), pressed, and read again to correct
+ * what was missed, so a turn is a few reads and not one for each press. Returns how many key presses it took.
+ */
+export async function turnDialTo(page: Page, dial: Locator, target: number, within = 0.012, step = DIAL_STEP): Promise<number> {
   if (await shutOrGone(dial)) return 0;
   await dial.focus();
   let presses = 0;
-  for (let guard = 0; guard < 400; guard++) {
+  for (let round = 0; round < 12; round++) {
     /* The set locks when both dials are within its tolerance (0.025), which can be before the second dial is turned at all, and a locked set takes no more turns. */
-    if (await shutOrGone(dial)) return presses;
+    if (round > 0 && (await shutOrGone(dial))) return presses;
     const diff = target - (await dialAt(dial));
     if (Math.abs(diff) <= within) return presses;
-    await page.keyboard.press(Math.abs(diff) > 5 * step * 1.2 ? (diff > 0 ? 'PageUp' : 'PageDown') : diff > 0 ? 'ArrowRight' : 'ArrowLeft');
-    presses++;
+    const pages = Math.floor(Math.abs(diff) / (5 * step));
+    const arrows = pages > 0 ? 0 : Math.max(1, Math.round(Math.abs(diff) / step));
+    const up = diff > 0;
+    for (let i = 0; i < pages; i++) await page.keyboard.press(up ? 'PageUp' : 'PageDown');
+    for (let i = 0; i < arrows; i++) await page.keyboard.press(up ? 'ArrowRight' : 'ArrowLeft');
+    presses += pages + arrows;
   }
   throw new Error(`the dial never reached ${target}: it reads ${await dialAt(dial)}`);
 }

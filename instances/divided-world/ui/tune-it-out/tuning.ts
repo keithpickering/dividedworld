@@ -120,7 +120,9 @@ export interface Config extends TuneSettings {
 }
 
 /** The numbers the card ships with (the instance's `cardSettings`, which a deployment may change); a setting the screen was not given is read as this. */
-const FALLBACK: Config = { snowWidth: 0.18, rollWidth: 0.18, tolerance: 0.025, step: 0.008, turns: 1.5, channels: 3, channelWidth: 0.08, segmentMs: 12000, mostRoll: 2.2 };
+/** What an arrow turns a dial, as a share of its range, where the instance's settings give none (`tuneItOut.step`): e2e/tune-dial.ts turns the dials by it. */
+export const DIAL_STEP = 0.008;
+const FALLBACK: Config = { snowWidth: 0.18, rollWidth: 0.18, tolerance: 0.025, step: DIAL_STEP, turns: 1.5, channels: 3, channelWidth: 0.08, segmentMs: 12000, mostRoll: 2.2 };
 
 export function settingsOf(cardSettings: Readonly<Record<string, number>>): Config {
   const read = (key: keyof Config): number => {
