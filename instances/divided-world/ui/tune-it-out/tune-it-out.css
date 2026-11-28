@@ -220,3 +220,14 @@
 .dw-tune-host { position: relative; }
 .dw-tune-overlay { position: absolute; z-index: 5; min-height: 14rem; }
 @media (max-width: 600px) { .dw-tune-overlay { min-height: 22rem; } }
+
+/* A device that forces its colors takes away the wood, the brass and the lamp's glow: the knob, its notch, the lamp and the panel are drawn in system colors, so each is still seen. */
+@media (forced-colors: active) {
+  .dw-tune-panel { background: Canvas; border-color: CanvasText; }
+  .dw-tune-knob { background: Canvas; border: 2px solid CanvasText; box-shadow: none; }
+  .dw-tune-knob::after { background: CanvasText; }
+  .dw-tune-knob:focus-visible { outline: 3px solid Highlight; }
+  .dw-tune-lamp { background: Canvas; border: 2px solid CanvasText; box-shadow: none; }
+  [data-dw-lamp][data-on='true'] .dw-tune-lamp { background: Highlight; border-color: Highlight; }
+  .dw-tune-cap { background: Canvas; color: CanvasText; border: 1px solid CanvasText; }
+}

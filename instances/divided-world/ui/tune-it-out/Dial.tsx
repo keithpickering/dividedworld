@@ -1,7 +1,7 @@
 /**
  * One of the set's two dials (docs/plans/2026-11-27-season-two-cards-design.md, section 4.1): a slider by every way a reader can turn it, each by the same steps so the search
  * costs the same by any input. A drag round the knob turns it by the angle moved over the turns its range is; the wheel and the arrow keys move it by one step, Page Up and Page
- * Down by five. The value shown to a screen reader is its place in a thousand, so a step reads as a whole number. The dial takes no input while `locked`.
+ * Down by five, and Home and End go to the ends. The value shown to a screen reader is its place in a thousand, so a step reads as a whole number. The dial takes no input while `locked`.
  */
 import { useEffect, useRef } from 'react';
 import { knobDegrees, turnedBy } from './tuning.ts';
@@ -17,6 +17,8 @@ export interface DialProps {
   readonly step: number;
   readonly turns: number;
   readonly locked: boolean;
+  /** What the dial is doing to the picture, in plain words ("Snow heavy"), for a screen reader's value. */
+  readonly text: string;
   /** The id of the words that say how to turn it (the set's, once for both dials). */
   readonly describedBy: string;
   /** Called with how far (a share of its range, signed) the reader turned it. */
@@ -28,7 +30,7 @@ const angleAt = (el: HTMLElement, e: { clientX: number; clientY: number }): numb
   return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2));
 };
 
-export function Dial({ label, value, step, turns, locked, describedBy, onTurn }: DialProps) {
+export function Dial({ label, value, step, turns, locked, text, describedBy, onTurn }: DialProps) {
   const knob = useRef<HTMLDivElement>(null);
   const from = useRef<number | null>(null);
   /* The latest of what a native handler reads, so it is made once. */
@@ -53,13 +55,15 @@ export function Dial({ label, value, step, turns, locked, describedBy, onTurn }:
     <div className="dw-tune-dial">
       <div
         ref={knob} className="dw-tune-knob" role="slider" tabIndex={0} aria-label={label} aria-describedby={describedBy}
-        aria-valuemin={0} aria-valuemax={PLACES} aria-valuenow={Math.round(value * PLACES)} aria-orientation="horizontal"
+        aria-valuemin={0} aria-valuemax={PLACES} aria-valuenow={Math.round(value * PLACES)} aria-valuetext={text} aria-orientation="horizontal"
         style={{ transform: `rotate(${knobDegrees(value, turns).toFixed(1)}deg)` }}
         onKeyDown={(e) => {
+          /* Home and End take the dial to an end of its range. */
           const steps = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 5, PageDown: -5 }[e.key];
-          if (steps === undefined) return;
+          const to = e.key === 'Home' ? -value : e.key === 'End' ? 1 - value : undefined;
+          if (steps === undefined && to === undefined) return;
           e.preventDefault();
-          if (!locked) onTurn(steps * step);
+          if (!locked) onTurn(to ?? steps! * step);
         }}
         onPointerDown={(e) => {
           if (locked) return;

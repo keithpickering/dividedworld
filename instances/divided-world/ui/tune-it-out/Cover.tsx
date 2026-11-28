@@ -21,7 +21,7 @@ import { channelAt } from './channels.ts';
 import { Dial } from './Dial.tsx';
 import { NOISE, noiseFrames } from './noise.ts';
 import { setSetWords } from './status.ts';
-import { catchRoll, fresh, nudge, placeChannels, settingsOf, signal, slip, stateWords, type Config, type Plane } from './tuning.ts';
+import { catchRoll, fresh, nudge, placeChannels, rollText, settingsOf, signal, slip, snowText, stateWords, type Config, type Plane } from './tuning.ts';
 import './tune-it-out.css';
 
 /** The reveal at the lock (design section 4.2): the roll catches with a bounce, the picture gives a degauss wobble, then the frame and dials fade away. */
@@ -35,6 +35,16 @@ const SURGE_MS = 900;
 const WATCHING = 0.6;
 /** The width a drawn channel's canvas is capped at, whatever the post's size: it is stretched over the screen. */
 const CHANNEL_CANVAS_W = 480;
+
+/** How long a run of turns waits, with no more, before it is written to the browser. */
+const KEEP_MS = 250;
+
+/** The snow's frames as images, made once for the page from the shared pixels (`noiseFrames`): an image holds no canvas, so any set's snow canvas may draw it. */
+let snowImages: ImageData[] | null = null;
+function imagesOf(g: CanvasRenderingContext2D): ImageData[] {
+  snowImages ??= noiseFrames().map((f) => { const im = g.createImageData(NOISE.w, NOISE.h); im.data.set(f); return im; });
+  return snowImages;
+}
 
 /** What a reader keeps of their set: where the post is on the plane, where their dials are, and where the false stations are. */
 interface Kept { station: Plane; dials: Plane; channels: Plane[] }
@@ -86,17 +96,32 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
   const rollBox = useRef<HTMLDivElement>(null);
   const snow = useRef<HTMLCanvasElement>(null);
   const chan = useRef<HTMLCanvasElement>(null);
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const later = (ms: number, run: () => void): void => { timers.current.push(setTimeout(run, ms)); };
+  const timers = useRef(new globalThis.Set<ReturnType<typeof setTimeout>>());
+  /* A timer is forgotten when it fires, so the list holds only those still to come. */
+  const later = (ms: number, run: () => void): void => {
+    const t = setTimeout(() => { timers.current.delete(t); run(); }, ms);
+    timers.current.add(t);
+  };
   /* The latest of what the timers and the frame loop read, so each is made once. */
-  const live = useRef({ cover, release, sig, phase, surge, cfg, reduced, on, since: 0, rollAtLock: 0 });
-  live.current = { ...live.current, cover, release, sig, phase, surge, cfg, reduced, on };
+  const live = useRef({ cover, release, sig, phase, surge, cfg, on, kept });
+  live.current = { cover, release, sig, phase, surge, cfg, on, kept };
+  /* What the frame loop measured when the picture was made, so it reads no layout at a frame. */
+  const size = useRef({ row: 0, canvasW: CHANNEL_CANVAS_W, canvasH: CHANNEL_CANVAS_W / 2 });
+  const chanCtx = useRef<CanvasRenderingContext2D | null>(null);
   const sound = useSound();
   const heard = useRef(sound);
   heard.current = sound;
 
   /* Kept as it is made: the dials, and the station and channels the first time. */
-  useEffect(() => { if (!through) memory.set(kept); }, [kept, memory, through]);
+  const written = useRef<Kept | null>(null);
+  useEffect(() => {
+    if (through) return;
+    if (written.current === null) { memory.set(kept); written.current = kept; return; }
+    const t = setTimeout(() => { memory.set(kept); written.current = kept; }, KEEP_MS);
+    return () => clearTimeout(t);
+  }, [kept, memory, through]);
+  /* What a run of turns has not yet written is written as the set goes. */
+  useEffect(() => () => { if (!through && written.current !== live.current.kept) memory.set(live.current.kept); }, [memory, through]);
   useLayoutEffect(() => { if (through) live.current.cover.open(); }, [through]);
   useEffect(() => () => { for (const t of timers.current) clearTimeout(t); }, []);
 
@@ -108,12 +133,25 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
     return () => grid.removeAttribute('data-dw-tune-set');
   }, [through, rowless]);
 
-  /* The screen's picture of the post: the row's own cells, drawn twice (so a roll wraps) at the row's width, out of reach of a press and of a screen reader. */
+  /* Whether the post is near enough to be drawn: the picture, the frames and the clip are made only then, and let go when it is far. A set that is revealing keeps them. */
+  const drawn = (near || view > 0 || phase !== 'tuning') && !through;
+
+  /* The screen's picture of the post: the row's own cells, drawn twice (so a roll wraps) at the row's width, out of reach of a press and of a screen reader. It is made while the post is near and dropped when it is far. */
   useLayoutEffect(() => {
     const el = root.current;
     const grid = rowless ? el?.closest('[data-dw-tune-host]')?.querySelector('[data-dw-words]') : el?.closest('.kb-act-grid');
     const holder = pic.current;
-    if (!el || !grid || !holder || through) return;
+    const screen = el?.querySelector('.dw-tune-screen');
+    if (!el || !grid || !holder || !screen || !drawn) return;
+    /* What the frames need of the layout, read here and not in a frame: the row's height and the channel canvas's size. */
+    const measure = (): void => {
+      size.current.row = (holder.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0;
+      const w = Math.min(CHANNEL_CANVAS_W, screen.clientWidth || CHANNEL_CANVAS_W);
+      size.current.canvasW = w;
+      size.current.canvasH = Math.max(1, Math.round((w * (screen.clientHeight || 1)) / (screen.clientWidth || 1)));
+      const c = chan.current;
+      if (c && (c.width !== w || c.height !== size.current.canvasH)) { c.width = w; c.height = size.current.canvasH; }
+    };
     const build = (): void => {
       el.style.setProperty('--dw-tune-w', `${rowless ? el.clientWidth : grid.clientWidth}px`);
       const copy = (): Element => {
@@ -128,14 +166,17 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
       const bar = document.createElement('div');
       bar.className = 'dw-tune-blank';
       holder.replaceChildren(copy(), bar, copy());
+      measure();
     };
     build();
-    if (typeof ResizeObserver !== 'function') return;
-    const ro = new ResizeObserver(build);
-    ro.observe(grid);
-    if (rowless) ro.observe(el);
-    return () => ro.disconnect();
-  }, [through, rowless]);
+    if (typeof ResizeObserver !== 'function') return () => holder.replaceChildren();
+    const rows = new ResizeObserver(build);
+    rows.observe(grid);
+    if (rowless) rows.observe(el);
+    const screens = new ResizeObserver(measure);
+    screens.observe(screen);
+    return () => { rows.disconnect(); screens.disconnect(); holder.replaceChildren(); };
+  }, [drawn, rowless]);
 
   /* How much of the post shows, and whether it is near the view: nothing runs without the first, and no clip loads without the second. Where the browser cannot say, the post is taken as near and never as showing, so it stays silent. */
   useEffect(() => {
@@ -153,8 +194,16 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
   useEffect(() => {
     if (through || phase !== 'tuning' || !sig.locked) return;
     void live.current.release?.(play.id);
-    live.current.rollAtLock = 0;
-    const finish = (): void => { setPhase('open'); live.current.cover.open(); };
+    const finish = (): void => {
+      /* The dial the reader was on goes with the set: focus is handed to the post, so it does not drop to the page. The row is inert while the cover is drawn, so it is taken once the engine has opened it. */
+      const el = root.current;
+      const target = el && el.contains(document.activeElement)
+        ? (rowless ? el.closest('[data-dw-tune-host]')?.querySelector<HTMLElement>('[data-dw-words]') : el.closest('.kb-act-grid')?.querySelector<HTMLElement>('[data-kb-content-area]') ?? el.closest<HTMLElement>('.kb-act-grid'))
+        : null;
+      setPhase('open');
+      live.current.cover.open();
+      if (target) setTimeout(() => { if (!target.hasAttribute('tabindex')) target.tabIndex = -1; target.focus({ preventScroll: true }); }, 0);
+    };
     if (reduced) { setPhase('fade'); later(FADE_MS, finish); return; }
     setPhase('catch');
     later(CATCH_MS, () => setPhase('degauss'));
@@ -167,7 +216,8 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
   useEffect(() => {
     if (listening === null || through) return;
     const t = setTimeout(() => {
-      setKept((k) => ({ ...k, channels: k.channels.map((c, i) => (i === listening ? slip(c, k.station, Math.random) : c)) }));
+      const k = live.current.kept;
+      setKept({ ...k, channels: k.channels.map((c, i) => (i === listening ? slip(c, k.station, Math.random) : c)) });
       setSurge(true);
       later(SURGE_MS, () => setSurge(false));
     }, cfg.segmentMs);
@@ -202,67 +252,77 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
   useEffect(() => { setSetWords(statusKey, words); }, [statusKey, words]);
   useEffect(() => () => setSetWords(statusKey, null), [statusKey]);
 
-  /* The frames: the snow cycles, the picture rolls with the hold, a drawn channel is drawn, and the lock catches the roll with a bounce. Not run for a post that is not near, or under reduced motion. */
-  const running = (near || view > 0) && phase !== 'open' && !through;
+  /*
+   * The frames: the snow cycles, the picture rolls with the hold, a drawn channel is drawn, and the lock catches the roll with a bounce. It runs only while the post is near, and
+   * not under reduced motion; it stops once the reveal is past the catch, since only the screen's styles move then. It reads no layout (`size`, measured when the picture was made),
+   * and the contexts and images are kept.
+   */
+  const running = drawn && phase !== 'open' && phase !== 'degauss' && phase !== 'fade';
   useEffect(() => {
     if (!running || reduced) return;
     const sctx = snow.current?.getContext('2d') ?? null;
-    const images = sctx ? noiseFrames().map((f) => { const im = sctx.createImageData(NOISE.w, NOISE.h); im.data.set(f); return im; }) : [];
+    const images = sctx ? imagesOf(sctx) : [];
+    const cctx = chan.current?.getContext('2d') ?? null;
+    chanCtx.current = cctx;
     let raf = 0;
     let last = performance.now();
     let roll = 0;
     let shown = -1;
     let caughtAt: number | null = null;
     const frame = (now: number): void => {
-      const dt = Math.min(0.05, (now - last) / 1000);
+      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
       last = now;
       const L = live.current;
-      const holder = pic.current;
-      const scroller = rollBox.current;
       if (L.phase === 'tuning') {
-        const hold = L.surge ? 1 : L.sig.roll;
-        roll = (roll + hold * L.cfg.mostRoll * dt) % 1;
+        roll = (roll + (L.surge ? 1 : L.sig.roll) * L.cfg.mostRoll * dt) % 1;
         caughtAt = null;
-      } else if (L.phase === 'catch') {
+      } else {
+        /* The catch: from where it was to a whole screen, passing it a little (the bounce) and settling; a whole screen is no roll. */
         caughtAt ??= now;
-        roll = catchRoll(roll % 1, Math.min(1, (now - caughtAt) / CATCH_MS)) % 1.2;
-      } else roll = 0;
-      if (holder && scroller) {
-        const one = (holder.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0;
-        scroller.scrollTop = Math.round(roll * (one + 18));
+        roll = catchRoll(roll % 1, Math.min(1, (now - caughtAt) / CATCH_MS));
       }
+      const scroller = rollBox.current;
+      if (scroller) scroller.scrollTop = Math.round((roll % 1) * (size.current.row + 18));
       const at = Math.floor(now / 80) % images.length;
       if (sctx && at !== shown && images[at]) { sctx.putImageData(images[at], 0, 0); shown = at; }
-      const canvas = chan.current;
-      const g = canvas?.getContext('2d');
-      if (canvas && g && L.on?.draw && L.sig.snow < 0.999) {
-        const w = Math.min(CHANNEL_CANVAS_W, canvas.clientWidth || CHANNEL_CANVAS_W);
-        const h = Math.max(1, Math.round((w * (canvas.clientHeight || 1)) / (canvas.clientWidth || 1)));
-        if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-        L.on.draw(g, now / 1000, w, h);
-      }
+      if (cctx && L.on?.draw && L.sig.snow < 0.999) L.on.draw(cctx, now / 1000, size.current.canvasW, size.current.canvasH);
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      /* Past the catch the picture is the post, not rolled. */
+      if (live.current.phase !== 'tuning' && rollBox.current) rollBox.current.scrollTop = 0;
+    };
   }, [running, reduced]);
   /* Under reduced motion the snow is one still frame and a drawn channel one still picture. */
   useEffect(() => {
     if (!reduced || through) return;
     const sctx = snow.current?.getContext('2d');
-    const first = noiseFrames()[0];
-    if (sctx && first) { const im = sctx.createImageData(NOISE.w, NOISE.h); im.data.set(first); sctx.putImageData(im, 0, 0); }
+    const first = sctx ? imagesOf(sctx)[0] : undefined;
+    if (sctx && first) sctx.putImageData(first, 0, 0);
     const canvas = chan.current;
     const g = canvas?.getContext('2d');
     if (canvas && g && on?.draw) { canvas.width = CHANNEL_CANVAS_W; canvas.height = Math.round(CHANNEL_CANVAS_W * 0.5); on.draw(g, 0, canvas.width, canvas.height); }
   }, [reduced, on, through]);
 
+  /* The clip plays only while its channel is the picture and is paused when it is not. */
+  const video = useRef<HTMLVideoElement>(null);
+  const nearestNow = kept.channels.reduce<number>((best, c, i) => (best < 0 || Math.abs(kept.dials.x - c.x) < Math.abs(kept.dials.x - kept.channels[best]!.x) ? i : best), -1);
+  const clipNow = drawn && nearestNow >= 0 ? channelAt(nearestNow) : undefined;
+  const clipPlays = clipNow?.video !== undefined && on?.key === clipNow.key && tuning;
+  useEffect(() => {
+    const v = video.current;
+    if (!v) return;
+    if (clipPlays) void v.play?.()?.catch(() => { /* a browser that will not play it leaves the picture still */ });
+    else v.pause?.();
+  }, [clipPlays, clipNow?.key]);
+
   if (through || phase === 'open') return null;
 
   const turn = (axis: 'x' | 'y') => (by: number): void => setKept((k) => ({ ...k, dials: { ...k.dials, [axis]: nudge(k.dials[axis], by) } }));
-  /* The clip that is loaded is the channel nearest the fine tuning, and only once the post is near the view. */
-  const nearest = kept.channels.reduce<number>((best, c, i) => (best < 0 || Math.abs(kept.dials.x - c.x) < Math.abs(kept.dials.x - kept.channels[best]!.x) ? i : best), -1);
-  const clip = near && nearest >= 0 ? channelAt(nearest) : undefined;
+  /* The clip that is loaded is the channel nearest the fine tuning, and only while the post is near the view. */
+  const clip = clipNow;
   /* The clip is muted: a clip's own sound is unbuilt until the owner's clips arrive (channels.ts); the channel's generated loop is what sounds. */
   const clipShows = clip?.video !== undefined && on?.key === clip.key;
   const lit = !tuning || sig.locked;
@@ -281,7 +341,7 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
         </div>
         <canvas ref={chan} className="dw-tune-chan" style={{ display: on?.draw && !clipShows && sig.snow < 0.999 ? undefined : 'none' }} />
         {clip?.video ? (
-          <video key={clip.key} className="dw-tune-clip" muted playsInline autoPlay loop preload="auto" hidden={!clipShows}>
+          <video key={clip.key} ref={video} className="dw-tune-clip" muted playsInline loop preload="auto" hidden={!clipShows}>
             <source src={clip.video.webm} type="video/webm" />
             <source src={clip.video.mp4} type="video/mp4" />
           </video>
@@ -291,12 +351,12 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
         <div className="dw-tune-vignette" />
       </div>
       <div className="dw-tune-panel">
-        <Dial label="Fine tuning" value={kept.dials.x} step={cfg.step} turns={cfg.turns} locked={!tuning} describedBy={`${play.id}-how`} onTurn={turn('x')} />
+        <Dial label="Fine tuning" text={snowText(sig)} value={kept.dials.x} step={cfg.step} turns={cfg.turns} locked={!tuning} describedBy={`${play.id}-how`} onTurn={turn('x')} />
         <div className="dw-tune-dial" data-dw-lamp="" data-on={lit ? 'true' : 'false'}>
           <span className="dw-tune-lamp" aria-hidden="true" />
           <span className="dw-tune-name">Tuned</span>
         </div>
-        <Dial label="Vertical hold" value={kept.dials.y} step={cfg.step} turns={cfg.turns} locked={!tuning} describedBy={`${play.id}-how`} onTurn={turn('y')} />
+        <Dial label="Vertical hold" text={rollText(sig).replace(/^p/u, 'P')} value={kept.dials.y} step={cfg.step} turns={cfg.turns} locked={!tuning} describedBy={`${play.id}-how`} onTurn={turn('y')} />
       </div>
       <p className="dw-tune-how" id={`${play.id}-how`}>Fine tuning clears the snow and vertical hold steadies the picture. Arrow keys turn a dial; Page Up and Page Down turn it five steps. Line both up with the station to get to the post.</p>
       <div className="dw-tune-cap" role="status">{caption}</div>

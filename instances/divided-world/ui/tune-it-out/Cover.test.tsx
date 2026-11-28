@@ -159,6 +159,7 @@ describe('what the screen says', () => {
       <div className="kb-act-grid"><p>The words of the post</p><div className="kb-row-cover"><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></div></div>,
       { settings: { cardSettings: NO_CHANNELS } as never },
     );
+    near(true);
     const pic = container.querySelector('[data-dw-pic]')!;
     expect(within(pic as HTMLElement).getAllByText('The words of the post').length).toBeGreaterThan(0);
     expect(pic.querySelector('.kb-row-cover')).toBeNull();
@@ -236,6 +237,20 @@ describe('the lock', () => {
 });
 
 describe('what a reader keeps', () => {
+  test('a run of turns is written once it settles, not at each one; the station is kept at once, and what is unwritten is kept when the set goes', () => {
+    vi.useFakeTimers();
+    const set = vi.spyOn(Storage.prototype, 'setItem');
+    show({ dials: { x: 0.3, y: 0.1 } });
+    const atMount = set.mock.calls.length;
+    for (let i = 0; i < 20; i++) fireEvent.keyDown(fine(), { key: 'ArrowRight' });
+    expect(set.mock.calls.length - atMount, 'no write for each of twenty presses').toBeLessThanOrEqual(1);
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(kept()!.dials.x).toBeCloseTo(0.46, 6);
+    fireEvent.keyDown(fine(), { key: 'ArrowRight' });
+    cleanup();
+    expect(kept()!.dials.x, 'written as the set went').toBeCloseTo(0.468, 6);
+  });
+
   test('a station is chosen at random for each reader, and kept with the dials and the channels in their browser', () => {
     forget();
     let n = 0;
@@ -253,8 +268,10 @@ describe('what a reader keeps', () => {
 
   test('a turn is kept as it is made, and a remount (a reload, another post and back) starts from the kept dials and station', () => {
     show({ dials: { x: 0.3, y: 0.1 } });
+    vi.useFakeTimers();
     fireEvent.keyDown(fine(), { key: 'PageUp' });
     fireEvent.keyDown(hold(), { key: 'ArrowRight' });
+    act(() => { vi.advanceTimersByTime(500); });
     expect(kept()).toEqual({ station: STATION, dials: { x: expect.closeTo(0.34, 6), y: expect.closeTo(0.108, 6) }, channels: [] });
     cleanup();
     renderInWorld(<TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} />, { settings: { cardSettings: NO_CHANNELS } as never });
@@ -350,9 +367,150 @@ describe('the channels', () => {
     act(() => { vi.advanceTimersByTime(4900); });
     expect(kept()!.channels[0]).toEqual({ x: 0.2, y: 0.8 });
     act(() => { vi.advanceTimersByTime(200); });
+    act(() => { vi.advanceTimersByTime(500); });
     const moved = kept()!.channels[0]!;
     expect(Math.hypot(moved.x - STATION.x, moved.y - STATION.y)).toBeGreaterThanOrEqual(0.2);
     expect(moved).not.toEqual({ x: 0.2, y: 0.8 });
     expect(screen.getByRole('status')).not.toHaveTextContent('[clip');
+  });
+});
+
+describe('the picture', () => {
+  const inGrid = () => renderInWorld(
+    <div className="kb-act-grid"><p>The words of the post</p><div className="kb-row-cover"><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></div></div>,
+    { settings: { cardSettings: NO_CHANNELS } as never },
+  );
+
+  test('is made only while the post is near the view, and dropped when it is far', () => {
+    keep({ station: STATION, dials: { x: 0.3, y: 0.1 }, channels: [] });
+    const { container } = inGrid();
+    const pic = () => container.querySelector('[data-dw-pic]')!;
+    expect(pic().childElementCount).toBe(0);
+    near(true);
+    expect(pic().childElementCount).toBe(3);
+    near(false);
+    expect(pic().childElementCount).toBe(0);
+    near(true);
+    expect(pic().childElementCount).toBe(3);
+  });
+});
+
+describe('the dials, to a screen reader and by keys', () => {
+  test('say in plain words the fault each owns: the snow for fine tuning, the picture for vertical hold', () => {
+    show({ dials: { x: 0.0, y: 0.9 } });
+    expect(fine()).toHaveAttribute('aria-valuetext', 'Snow heavy');
+    expect(hold()).toHaveAttribute('aria-valuetext', 'Picture rolling');
+    fireEvent.keyDown(fine(), { key: 'PageUp' });
+    expect(fine()).toHaveAttribute('aria-valuetext', 'Snow heavy');
+    cleanup();
+    show({ dials: { x: 0.6, y: 0.1 } });
+    expect(fine()).toHaveAttribute('aria-valuetext', 'Snow clear');
+  });
+
+  test('Home and End take a dial to either end of its range', () => {
+    show({ dials: { x: 0.3, y: 0.1 } });
+    fireEvent.keyDown(fine(), { key: 'End' });
+    expect(now(fine())).toBe(1000);
+    fireEvent.keyDown(fine(), { key: 'Home' });
+    expect(now(fine())).toBe(0);
+  });
+});
+
+describe('where focus goes', () => {
+  test('when the set opens on a lock, focus moves to the post\'s content area and does not drop to the page', () => {
+    vi.useFakeTimers();
+    keep({ station: STATION, dials: { x: 0.57, y: 0.4 }, channels: [] });
+    const { container } = renderInWorld(
+      <div className="kb-act-grid"><div data-kb-content-area=""><p>The words of the post</p></div><div className="kb-row-cover"><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></div></div>,
+      { settings: { cardSettings: NO_CHANNELS } as never },
+    );
+    fine().focus();
+    fireEvent.keyDown(fine(), { key: 'ArrowRight' });
+    act(() => { vi.advanceTimersByTime(REVEAL_MS + 100); });
+    expect(document.activeElement).toBe(container.querySelector('[data-kb-content-area]'));
+  });
+});
+
+describe('the clip', () => {
+  beforeEach(() => {
+    HTMLMediaElement.prototype.play = vi.fn(async () => {}) as never;
+    HTMLMediaElement.prototype.pause = vi.fn() as never;
+  });
+
+  test('plays only while its channel is the picture, and is paused when it is not', () => {
+    const { container } = show({ dials: { x: 0.25, y: 0.4 }, channels: [{ x: 0.2, y: 0.8 }, { x: 0.9, y: 0.1 }] });
+    near(true);
+    expect(container.querySelector('video')).not.toHaveAttribute('autoplay');
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+    for (let i = 0; i < 12; i++) fireEvent.keyDown(fine(), { key: 'PageUp' });
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
+  });
+
+  test('a clip that is not the picture is never played', () => {
+    show({ dials: { x: 0.45, y: 0.1 }, channels: [{ x: 0.2, y: 0.8 }, { x: 0.9, y: 0.1 }] });
+    near(true);
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+  });
+});
+
+describe('the frame loop', () => {
+  let queue: FrameRequestCallback[];
+  let cancelled: number;
+  const frame = (at: number) => act(() => { const run = queue.splice(0); for (const cb of run) cb(at); });
+
+  beforeEach(() => {
+    queue = [];
+    cancelled = 0;
+    vi.spyOn(performance, 'now').mockReturnValue(950);
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { queue.push(cb); return queue.length; });
+    vi.stubGlobal('cancelAnimationFrame', () => { cancelled += 1; queue.length = 0; });
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => 400 });
+  });
+  afterEach(() => { delete (HTMLElement.prototype as { offsetHeight?: unknown }).offsetHeight; });
+
+  const inGrid = (dials: { x: number; y: number }) => {
+    keep({ station: STATION, dials, channels: [] });
+    return renderInWorld(
+      <div className="kb-act-grid"><p>The words of the post</p><div className="kb-row-cover"><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></div></div>,
+      { settings: { cardSettings: NO_CHANNELS } as never },
+    );
+  };
+
+  test('does nothing for a post that is not near the view', () => {
+    inGrid({ x: 0.0, y: 0.9 });
+    expect(queue).toHaveLength(0);
+  });
+
+  test('rolls the picture by the hold, draws the snow, keeps asking for frames, and stops when the post is far or the set is gone', () => {
+    const put = vi.fn();
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => ({ createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData: put, clearRect() {}, fillRect() {} })) as never;
+    const { container, unmount } = inGrid({ x: 0.0, y: 0.9 });
+    near(true);
+    expect(queue).toHaveLength(1);
+    frame(1000);
+    frame(1050);
+    const roll = container.querySelector<HTMLElement>('.dw-tune-roll')!;
+    expect(roll.scrollTop, 'the hold is far off, so the picture has rolled').toBeGreaterThan(0);
+    expect(put, 'the snow was drawn').toHaveBeenCalled();
+    expect(queue, 'and a next frame is asked for').toHaveLength(1);
+    near(false);
+    expect(cancelled, 'a post that is far stops the loop').toBeGreaterThan(0);
+    expect(queue).toHaveLength(0);
+    near(true);
+    expect(queue).toHaveLength(1);
+    const before = cancelled;
+    unmount();
+    expect(cancelled, 'the set going stops it').toBeGreaterThan(before);
+  });
+
+  test('does not read the layout at each frame: the row\'s height is read when the picture is made', () => {
+    const { container } = inGrid({ x: 0.0, y: 0.9 });
+    near(true);
+    frame(1000);
+    const reads = vi.fn(() => 400);
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: reads });
+    for (let t = 1050; t < 1500; t += 50) frame(t);
+    expect(reads).not.toHaveBeenCalled();
+    expect(container.querySelector('.dw-tune-roll')).not.toBeNull();
   });
 });

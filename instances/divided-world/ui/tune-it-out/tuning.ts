@@ -97,8 +97,13 @@ const rollWord = (roll: number): string => (roll < 0.08 ? 'steady' : roll < 0.35
  */
 export function stateWords(s: Signal): string {
   if (s.locked) return 'Tuned in';
-  return `${typeof s.on === 'number' && s.snow < 0.7 ? 'Another channel' : `Snow ${snowWord(s.snow)}`}, picture ${rollWord(s.roll)}`;
+  return `${snowText(s)}, ${rollText(s)}`;
 }
+
+/** What fine tuning is doing, in words: the snow, or "Another channel" while a false station's picture is clear enough to see. */
+export const snowText = (s: Signal): string => (typeof s.on === 'number' && s.snow < 0.7 ? 'Another channel' : `Snow ${snowWord(s.snow)}`);
+/** What vertical hold is doing, in words. */
+export const rollText = (s: Signal): string => `picture ${rollWord(s.roll)}`;
 
 /** The set's numbers as the card reads them (`tuneItOut.*`, bounded by the card's `screenReads`). */
 export interface Config extends TuneSettings {
