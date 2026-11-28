@@ -3,6 +3,7 @@ import { pageViolations } from './axe.ts';
 import type { E2eWindow } from './glass-screens.ts';
 import { settled } from './settled.ts';
 import { borderBox, frames, sampleHeads, slogTyped } from './boxes.ts';
+import { armCard } from './focus.ts';
 import { dialAt, keptSet, lockTheSet, turnDialTo } from './tune-dial.ts';
 import { DIAL_STEP } from '../instances/divided-world/ui/tune-it-out/tuning.ts';
 
@@ -19,7 +20,7 @@ import { DIAL_STEP } from '../instances/divided-world/ui/tune-it-out/tuning.ts';
  * it is drawn (`plant`): a head pushed past the border, a key that does nothing, a close that really closes, a layer that takes no pointer. It never removes the card or skips the action, and the case fails at the assertion its comment names.
  * Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run, so a misspelled poison cannot pass for a green case.
  */
-const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-reel', 'heads-keys', 'heads-still', 'slog-type', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-lock', 'tune-reload', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-open', 'order', 'order-ads', 'axe', 'axe-small', 'yws-offset'] as const;
+const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-reel', 'heads-keys', 'heads-still', 'slog-type', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-lock', 'tune-reload', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-open', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'order', 'order-ads', 'axe', 'axe-small', 'yws-offset'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key) && !key.startsWith('season-two')) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/season-two-cards.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: string): boolean => { if (!(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`poisoned('${key}'): not in POISON_KEYS`); return POISONED.has(key) || POISONED.has('all'); };
@@ -712,6 +713,206 @@ test('Present For You: the author opens it, and the gift draws', async ({ page }
   await box.getByRole('button', { name: 'Open' }).click();
   await expect(box, 'the box goes after its unwrap').toHaveCount(0, { timeout: 6000 });
   await expect.poll(() => article(page).locator('canvas.kb-whoops-ink, .kb-whoops').count(), { message: 'the gift draws as itself: Whoops! ink is on the post', timeout: 10_000 }).toBeGreaterThan(0);
+});
+
+/* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ Present For You, what it holds */
+
+/**
+ * Gear in the Giftbox (docs/plans/2026-11-28-gear-in-the-giftbox-plan.md, Task 6): a box holds a Move to spring, a card to give or a piece of gear, and each way it ends is read on the thread: the author's reveal, the Lens's row and what another reader sees.
+ * `KB_SHOTS=<dir>` also saves each case's screens there at twice the pixels (a reader's look at them, never part of a run).
+ */
+const SHOTS = process.env.KB_SHOTS ?? '';
+test.describe('Present For You, what it holds', () => {
+  test.use({ deviceScaleFactor: SHOTS === '' ? 1 : 2 });
+
+  type Held = 'gear' | 'card' | 'spring' | 'returned';
+  const GEAR = 'baseball-cap';
+  const shot = async (page: Page, name: string, of?: Locator) => { if (SHOTS !== '') await (of ?? page).screenshot({ path: `${SHOTS}/${name}.png` }); };
+
+  /**
+   * Wraps what `held` says as the demo's player on Spritey's post, then signs the page in as `who`. `returned` is a Move that cannot land when the box is opened: the post holds three Whoops! already.
+   * The wrap goes through the fake's own `playCard`, as the play form's does; `gift` is the argument the form sends.
+   */
+  async function wrapHeld(page: Page, who: 'author' | 'stranger', held: Held) {
+    await page.setViewportSize(DESK);
+    quiet(page);
+    await page.goto('/b/general');
+    await page.waitForFunction(() => '__kbFake' in globalThis);
+    const { thread, box, wrapped } = await page.evaluate(async ({ held, words, gear, card }) => {
+      const w = globalThis as E2eWindow;
+      const fake = w.__kbFake;
+      const { me, characters } = w.__kbDemo;
+      const made = fake.seed.thread('general', characters.spritey, 'Season Two', 'The thread the present is on.');
+      const post = fake.seed.post(made.thread, characters.spritey, words);
+      fake.seed.wallet(me, 900);
+      fake.seed.cards(me, { 'present-for-you': 1, whoops: 1 });
+      fake.seed.gear(me, { [gear]: 1 });
+      if (held === 'returned') {
+        const filler = fake.seed.character(fake.seed.account('filler', { seasoned: true }), 'Filler', 'face');
+        [1, 2, 3].forEach((layer) => fake.seed.card(filler, post, 'whoops', { layer, live: true, config: card.config, message: 'Filler', id: `00000000-0000-4000-8000-0000000b0${layer}0` }));
+      }
+      const gift = held === 'gear' ? { kind: 'gear' as const, gear } : { kind: 'card' as const, card: card.card, config: card.config, how: held === 'card' ? 'give' as const : 'spring' as const };
+      const answer = await fake.playCard('present-for-you', characters.hooligan, post, {}, '', 'post', undefined, undefined, undefined, undefined, gift);
+      return { thread: made.thread, box: answer.ok ? answer.value.id : '', wrapped: answer.ok ? 'ok' : answer.error };
+    }, { held, words: SAID, gear: GEAR, card: WHOOPS_GIFT });
+    expect(wrapped, 'the giver wrapped the gift').toBe('ok');
+    await showAs(page, thread, who);
+    return { thread, box };
+  }
+
+  /**
+   * The page reads the thread again, as it does when its channel rejoins: that read is where a page learns a box was opened (the channel's own `open_gift` Act is not heard live, which this suite reports), and the post's mark says so.
+   */
+  const presentMark = (page: Page) => article(page).locator('.kb-mark[data-kb-card="present-for-you"]');
+  const caughtUp = async (page: Page) => {
+    await page.evaluate(() => (globalThis as unknown as E2eWindow).__kbFake.broadcast.rejoin());
+    await expect(presentMark(page), 'the page learned the box was opened').toHaveAttribute('aria-label', /Opened/, { timeout: 10_000 });
+  };
+
+  const lensRow = async (page: Page) => {
+    await presentMark(page).click();
+    const lens = page.getByRole('dialog');
+    await expect(lens).toBeVisible();
+    /* The plays are folded under the Who row; the opened box's words are on its row. */
+    await lens.locator('.kb-lens-fold').first().click();
+    return lens;
+  };
+
+  /**
+   * Poison `gift-gear`: the open's answer that carries no gear (an open that names nothing inside), so the reveal and the Lens have nothing to say; fails at "the reveal names the gear".
+   */
+  test('a gear box: the author opens it, the reveal shows the gear and the Lens says it was given', async ({ page }) => {
+    const held = await wrapHeld(page, 'author', 'gear');
+    const box = article(page).locator('.dw-present');
+    await plant(page, 'gift-gear', () => { const fake = (globalThis as unknown as E2eWindow).__kbFake; const was = fake.openGift; fake.openGift = async (id: string) => { const a = await was(id); return a.ok ? { ok: true as const, value: { ...a.value, did: 'landed' as const, inside: null } } : a; }; }, undefined);
+    await box.getByRole('button', { name: 'Open' }).click();
+    const said = article(page).locator('.dw-present-outcome');
+    await expect(said, 'the reveal names the gear').toContainText("You got Baseball Cap. It's in your wardrobe.", { timeout: 10_000 });
+    await expect(said.locator('.dw-present-reveal img'), 'the gear is drawn').toBeVisible();
+    await expect(article(page).locator('.dw-present-open')).toHaveCount(0);
+    await shot(page, '1-gear-reveal', article(page));
+    await caughtUp(page);
+    const lens = await lensRow(page);
+    await expect(lens, 'the Lens says the gear was given').toContainText(/Opened by Spritey, .*: it held Baseball Cap, given to Spritey\./);
+    await shot(page, '4a-lens-gear-given');
+  });
+
+  /**
+   * Poison `gift-card`: the open answers "landed" for a card that was to be given; fails at "the reveal names the card".
+   */
+  test('a card box: the author opens it, the reveal shows the card and the Lens says it was given', async ({ page }) => {
+    await wrapHeld(page, 'author', 'card');
+    const box = article(page).locator('.dw-present');
+    await plant(page, 'gift-card', () => { const fake = (globalThis as unknown as E2eWindow).__kbFake; const was = fake.openGift; fake.openGift = async (id: string) => { const a = await was(id); return a.ok ? { ok: true as const, value: { ...a.value, did: 'landed' as const, inside: null } } : a; }; }, undefined);
+    await box.getByRole('button', { name: 'Open' }).click();
+    const said = article(page).locator('.dw-present-outcome');
+    await expect(said, 'the reveal names the card').toContainText("You got Whoops!. It's in your hand.", { timeout: 10_000 });
+    await expect(said.locator('.dw-present-reveal'), 'the card is drawn').toBeVisible();
+    await shot(page, '2-card-reveal', article(page));
+    await caughtUp(page);
+    const lens = await lensRow(page);
+    await expect(lens, 'the Lens says the card was given').toContainText(/Opened by Spritey, .*: it held Whoops!, given to Spritey\./);
+    await shot(page, '4b-lens-card-given');
+  });
+
+  /**
+   * Poison `gift-spring`: the open lands nothing (a "landed" answer with no gift); fails at "the Move draws on the post".
+   */
+  test('a sprung Move: the author opens it, the Move lands, and the Lens says it was played on the post', async ({ page }) => {
+    await wrapHeld(page, 'author', 'spring');
+    const box = article(page).locator('.dw-present');
+    await plant(page, 'gift-spring', () => { const fake = (globalThis as unknown as E2eWindow).__kbFake; fake.openGift = async (id: string) => ({ ok: true as const, value: { box: id, did: 'landed' as const, gift: null, why: null, inside: { card: 'whoops' } } }); }, undefined);
+    await box.getByRole('button', { name: 'Open' }).click();
+    await expect(article(page).locator('.dw-present-outcome')).toContainText('You opened it, and it landed on this post.', { timeout: 10_000 });
+    await expect.poll(() => article(page).locator('canvas.kb-whoops-ink, .kb-whoops').count(), { message: 'the Move draws on the post', timeout: 10_000 }).toBeGreaterThan(0);
+    await shot(page, '3-spring-landed', article(page));
+    await caughtUp(page);
+    const lens = await lensRow(page);
+    await expect(lens, 'the Lens says the Move was played').toContainText(/Opened by Spritey, .*: it held Whoops!, played on this post\./);
+  });
+
+  /**
+   * Poison `gift-returned`: the open says the Move landed when it could not; fails at "the line says it went back".
+   */
+  test('a returned Move: the author opens it, it cannot land, and the line and the Lens say it went back', async ({ page }) => {
+    await wrapHeld(page, 'author', 'returned');
+    await plant(page, 'gift-returned', () => { const fake = (globalThis as unknown as E2eWindow).__kbFake; const was = fake.openGift; fake.openGift = async (id: string) => { const a = await was(id); return a.ok ? { ok: true as const, value: { ...a.value, did: 'landed' as const, why: null } } : a; }; }, undefined);
+    /* The three Whoops! the post holds cover its box, so the author presses the Open the Lens offers on it. */
+    await presentMark(page).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Open' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+    await expect(article(page).locator('.dw-present-outcome'), 'the line says it went back').toContainText("It went back to Mrs. Hooligan's hand.", { timeout: 10_000 });
+    await shot(page, '3b-returned', article(page));
+    await caughtUp(page);
+    const lens = await lensRow(page);
+    await expect(lens, 'the Lens names the return').toContainText(/it held Whoops!, which could not land: .*It went back to Mrs\. Hooligan\./);
+  });
+
+  /**
+   * A second reader's page, open on the thread while the author opens the box, sees it leave and the mark stay with the Lens's words, and no reveal. The reader is signed in as another player; the author's open goes through the fake, which brings its Act to every page on the thread.
+   * Poison `gift-reader`: a reveal drawn on the reader's page too (the one thing only the author's own page shows); fails at "the reader sees no reveal".
+   */
+  test('a second reader sees the box leave and the mark stay with the Lens\'s words, and no reveal', async ({ page }) => {
+    const { box } = await wrapHeld(page, 'stranger', 'gear');
+    await expect(article(page).locator('.dw-present')).toBeVisible();
+    /* The author opens it from their own page; this page, signed in as the reader, is told by the thread's channel. The fake holds one session, so the page is the author's for the length of the open. */
+    await page.evaluate(async (id) => {
+      const w = globalThis as E2eWindow;
+      const fake = w.__kbFake;
+      const reader = (await fake.session()).account!;
+      fake.signInAs(w.__kbDemo.other);
+      const opened = await fake.openGift(id);
+      if (!opened.ok) throw new Error(opened.error);
+      fake.signInAs(reader);
+    }, box);
+    await caughtUp(page);
+    await plant(page, 'gift-reader', () => { const reveal = document.createElement('span'); reveal.className = 'dw-present-reveal'; reveal.textContent = 'Baseball Cap'; [...document.querySelectorAll('.kb-act-main')].find((m) => m.textContent?.includes('THE-WORDS-OF-THE-SEASON-TWO-POST'))!.append(reveal); }, undefined);
+    await expect(article(page).locator('.dw-present'), 'the box leaves').toHaveCount(0, { timeout: 10_000 });
+    await expect(article(page).locator('.dw-present-reveal, .dw-present-outcome'), 'the reader sees no reveal').toHaveCount(0);
+    const lens = await lensRow(page);
+    await expect(lens, 'the mark stays, with the Lens\'s words').toContainText(/Opened by Spritey, .*: it held Baseball Cap, given to Spritey\./);
+  });
+
+  /**
+   * An axe check over the play form with both groups: Present For You chosen in the hand, a card and a piece of gear to wrap.
+   * Poison `gift-axe`: a radio with no label in the form; fails at axe's `label`.
+   */
+  test('axe finds nothing on the play form with both groups', async ({ page }) => {
+    await page.setViewportSize(DESK);
+    quiet(page);
+    /* The hand and the wardrobe are read when the app starts, so the player holds the box, a card to wrap and a piece of gear from the first frame, with every card met so no callout hangs off a mark. */
+    await page.addInitScript((gear) => {
+      let demo: unknown;
+      Object.defineProperty(globalThis, '__kbDemo', {
+        configurable: true,
+        get: () => demo,
+        set(v: { me: string }) {
+          demo = v;
+          const fake = (globalThis as E2eWindow).__kbFake;
+          fake.seed.cards(v.me, { 'present-for-you': 1, whoops: 1 });
+          fake.seed.gear(v.me, { [gear]: 1 });
+          fake.seed.wallet(v.me, 900);
+          for (const card of ['present-for-you', 'whoops', 'stick-around']) void fake.meetCard(card);
+        },
+      });
+    }, GEAR);
+    await page.goto('/b/general');
+    await page.waitForFunction(() => '__kbFake' in globalThis);
+    await page.evaluate(() => { const t = (globalThis as E2eWindow).__kbDemo.thread; history.pushState(null, '', `/t/${t}`); window.dispatchEvent(new PopStateEvent('popstate')); });
+    await expect(page.locator('article').first()).toBeVisible({ timeout: 20_000 });
+    await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click();
+    await armCard(page, /^Present For You\b/);
+    await page.getByRole('button', { name: /^Play Present For You on post \d+$/u }).last().click();
+    const dialog = page.getByRole('dialog', { name: 'Present For You' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText('From your hand')).toBeVisible();
+    await expect(dialog.getByText('From your wardrobe')).toBeVisible();
+    /* The defect: a choice with no name in the form. Fails at axe's `label`. */
+    await plant(page, 'gift-axe', () => { const r = document.createElement('input'); r.type = 'radio'; document.querySelector('.dw-present-form')!.append(r); }, undefined);
+    await settled(page, { loops: true });
+    await shot(page, '5-wrap-form', dialog);
+    expect(await pageViolations(page), 'the form has no violation').toEqual([]);
+  });
 });
 
 /* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ The order */
