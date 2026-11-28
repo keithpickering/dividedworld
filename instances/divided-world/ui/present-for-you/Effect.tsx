@@ -15,6 +15,7 @@ import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'r
 import { ThreadCtx } from '../../../../engine/ui/thread/context.ts';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
+import { usePlayer } from '../../../../engine/ui/player.tsx';
 import type { Id } from '../../../../engine/ui/data/api.ts';
 import { plainRefusal } from '../../../../engine/ui/cards/faces.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
@@ -56,17 +57,29 @@ function Box() {
 /**
  * What this screen has seen of its boxes' opens, kept outside the component. When the gift lands the post's effects nest anew (the gift's card wraps, or is wrapped by, this one), and React mounts
  * this effect afresh: state held in it, and the timer it set, are lost with the unwrap half played, and the box (which the page's own plays learn is opened only later) is drawn again with its Open.
- * One memory per backend (`api`), so a world, and a test, starts empty.
+ * It is kept per box (its unwrap, its being over, the line saying what became of it, whether focus is owed to that line), per account (a sign-out and a sign-in as another on the same backend starts
+ * empty) and per backend (`api`, so a world and a test start empty). An entry is dropped once the page's own plays report its box opened, keeping only the line a returned gift said.
  */
-interface Seen { readonly gone: ReadonlySet<Id>; readonly unwrapping: Id | null; readonly outcomes: readonly { readonly box: Id; readonly words: string }[]; readonly moved: boolean }
-interface Memory { seen: Seen; readonly listeners: Set<() => void> }
-const memories = new WeakMap<object, Memory>();
-const memoryOf = (api: object): Memory => {
-  let m = memories.get(api);
-  if (!m) { m = { seen: { gone: new Set(), unwrapping: null, outcomes: [], moved: false }, listeners: new Set() }; memories.set(api, m); }
+interface Entry { readonly post: Id; readonly gone: boolean; readonly unwrapping: boolean; readonly said: string | null; readonly moved: boolean }
+interface Memory { boxes: ReadonlyMap<Id, Entry>; readonly listeners: Set<() => void> }
+const memories = new WeakMap<object, Map<string, Memory>>();
+const memoryOf = (api: object, account: Id | null): Memory => {
+  let byAccount = memories.get(api);
+  if (!byAccount) { byAccount = new Map(); memories.set(api, byAccount); }
+  const key = account ?? '';
+  let m = byAccount.get(key);
+  if (!m) { m = { boxes: new Map(), listeners: new Set() }; byAccount.set(key, m); }
   return m;
 };
-const remember = (m: Memory, change: (was: Seen) => Seen): void => { m.seen = change(m.seen); for (const l of [...m.listeners]) l(); };
+const fresh = (post: Id): Entry => ({ post, gone: false, unwrapping: false, said: null, moved: false });
+/** Changes one box's entry (made when there is none), or drops it when the change says null. */
+const remember = (m: Memory, box: Id, post: Id, change: (was: Entry) => Entry | null): void => {
+  const next = new Map(m.boxes);
+  const to = change(m.boxes.get(box) ?? fresh(post));
+  if (to === null) next.delete(box); else next.set(box, to);
+  m.boxes = next;
+  for (const l of [...m.listeners]) l();
+};
 
 export function PresentEffect({ post, plays, reader, moment, still, show, met, nameOf, children }: EffectProps) {
   const { api } = useKayfa();
@@ -74,31 +87,44 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
   const thread = useContext(ThreadCtx);
   const reduced = useMotionReduced();
   /* The boxes this screen has seen opened, whose place the page's own read has not yet taken, and the words under each box's button. */
-  const memory = memoryOf(api);
-  const { gone, unwrapping, outcomes, moved } = useSyncExternalStore((l) => { memory.listeners.add(l); return () => { memory.listeners.delete(l); }; }, () => memory.seen);
-  const setUnwrapping = (to: Id | null): void => remember(memory, (was) => ({ ...was, unwrapping: to }));
+  const { session } = usePlayer();
+  const memory = memoryOf(api, session.account);
+  const boxes = useSyncExternalStore((l) => { memory.listeners.add(l); return () => { memory.listeners.delete(l); }; }, () => memory.boxes);
+  /* This post's boxes' entries only: another post's box, and what became of it, is not drawn here. */
+  const mine = (id: Id): Entry | undefined => { const e = boxes.get(id); return e !== undefined && e.post === post.id ? e : undefined; };
+  const setUnwrapping = (box: Id, to: boolean): void => remember(memory, box, post.id, (was) => ({ ...was, unwrapping: to }));
   const [problem, setProblem] = useState<{ readonly box: Id; readonly words: string } | null>(null);
   /* A box this screen opened leaves its place: focus goes to the line that says what became of it, so a keyboard or screen reader reader is not dropped on the page. */
   const said = useRef<HTMLDivElement>(null);
+  /* Each box's own Open, so a refusal puts focus back on the box it came from. */
+  const buttons = useRef(new Map<Id, HTMLButtonElement>());
+  const entries = [...boxes].filter(([, e]) => e.post === post.id);
+  const outcomes = entries.flatMap(([box, e]) => (e.said === null ? [] : [{ box, words: e.said }]));
+  const moved = entries.some(([, e]) => e.moved);
 
-  const live: readonly CardPlay[] = plays.filter((p) => !p.opened && !p.reversed && !gone.has(p.id));
+  /* A box the page's own plays report opened has no more to remember but a returned gift's words. */
+  useEffect(() => {
+    for (const p of plays) if (p.opened && mine(p.id) !== undefined) remember(memory, p.id, post.id, (was) => (was.said === null ? null : { ...was, gone: false, unwrapping: false, moved: false }));
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const live: readonly CardPlay[] = plays.filter((p) => !p.opened && !p.reversed && mine(p.id)?.gone !== true);
   const author = nameOf(post.character);
   const acts = reader.author && moment === null && !still;
   const shown = live.length > 0;
 
   /* The box is over: it goes after the unwrap, and a gift that went back says so. */
   const finish = (play: CardPlay, outcome: Outcome) => {
-    remember(memory, (was) => ({ ...was, outcomes: [...was.outcomes.filter((o) => o.box !== play.id), { box: play.id, words: outcome.did === 'returned' ? returnedWords(outcome.why, nameOf(play.caster)) : LANDED }] }));
+    remember(memory, play.id, post.id, (was) => ({ ...was, said: outcome.did === 'returned' ? returnedWords(outcome.why, nameOf(play.caster)) : LANDED }));
     setProblem(null);
     /* Not cleared with this effect: the timer only writes to the memory, which whichever effect is mounted then reads. */
-    const done = () => remember(memory, (was) => ({ ...was, gone: new Set([...was.gone, play.id]), unwrapping: was.unwrapping === play.id ? null : was.unwrapping, moved: true }));
+    const done = () => { if (memory.boxes.has(play.id)) remember(memory, play.id, post.id, (was) => ({ ...was, gone: true, unwrapping: false, moved: true })); };
     if (reduced) done(); else setTimeout(done, UNWRAP_MS);
   };
 
   const open = async (play: CardPlay) => {
-    if (!acts || unwrapping !== null) return;
+    if (!acts || mine(play.id)?.unwrapping === true) return;
     setProblem(null);
-    setUnwrapping(play.id);
+    setUnwrapping(play.id, true);
     let answer;
     try { answer = await api.openGift(play.id); } catch { answer = undefined; }
     if (answer?.ok) {
@@ -107,22 +133,27 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
       finish(play, outcomeOf({ did: answer.value.did, why: answer.value.why }));
       return;
     }
-    if (answer !== undefined && !answer.uncertain) { setUnwrapping(null); setProblem({ box: play.id, words: plainRefusal(answer.error) }); return; }
+    if (answer !== undefined && !answer.uncertain) { setUnwrapping(play.id, false); setProblem({ box: play.id, words: plainRefusal(answer.error) }); return; }
     /* No answer: the open may have gone through, so read what the box's open Act says before anything more is offered. */
     try {
       const read = await api.cardEnds([play.id]);
       const found = read.find((a) => a.kind === 'open_gift' && a.payload.box === play.id);
       if (found) { finish(play, outcomeOf(found.payload)); return; }
-      setUnwrapping(null);
+      setUnwrapping(play.id, false);
       setProblem({ box: play.id, words: LOST_SHUT });
     } catch {
-      setUnwrapping(null);
+      setUnwrapping(play.id, false);
       setProblem({ box: play.id, words: LOST_UNREAD });
     }
   };
   /* A refused or unread open leaves the box shut: the button was disabled while it was out, so focus is put back on it. */
-  useEffect(() => { if (problem !== null && unwrapping === null) document.querySelector<HTMLButtonElement>('.dw-present-open')?.focus(); }, [problem, unwrapping]);
-  useEffect(() => { if (moved && said.current) { said.current.focus(); remember(memory, (was) => ({ ...was, moved: false })); } }, [moved]); // eslint-disable-line react-hooks/exhaustive-deps
+  const problemOut = problem !== null && mine(problem.box)?.unwrapping === true;
+  useEffect(() => { if (problem !== null && !problemOut) buttons.current.get(problem.box)?.focus(); }, [problem, problemOut]);
+  useEffect(() => {
+    if (!moved || !said.current) return;
+    said.current.focus();
+    for (const [box, e] of entries) if (e.moved) remember(memory, box, post.id, (was) => ({ ...was, moved: false }));
+  }, [moved]); // eslint-disable-line react-hooks/exhaustive-deps
   const openRef = useRef(open);
   openRef.current = open;
   const first = live[0];
@@ -145,12 +176,12 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
       {children}
       <div className="dw-present-slot">
         {live.map((play) => (
-          <aside key={play.id} className={`dw-present${unwrapping === play.id ? ' is-unwrapping' : ''}`} aria-label={acts ? STATE_YOURS : forWords(author)}>
+          <aside key={play.id} className={`dw-present${mine(play.id)?.unwrapping === true ? ' is-unwrapping' : ''}`} aria-label={acts ? STATE_YOURS : forWords(author)}>
             <Box />
             <div className="dw-present-words">
               <p className="dw-present-line">{acts ? STATE_YOURS : forWords(author)}</p>
               {acts && (
-                <button type="button" className="dw-present-open" disabled={unwrapping !== null} onClick={() => void open(play)} aria-describedby={problem?.box === play.id ? `${play.id}-present-problem` : undefined}>Open</button>
+                <button type="button" className="dw-present-open" ref={(el) => { if (el) buttons.current.set(play.id, el); else buttons.current.delete(play.id); }} disabled={mine(play.id)?.unwrapping === true} onClick={() => void open(play)} aria-describedby={problem?.box === play.id ? `${play.id}-present-problem` : undefined}>Open</button>
               )}
               {problem?.box === play.id && <p id={`${play.id}-present-problem`} className="dw-present-problem" role="alert">{problem.words}</p>}
             </div>

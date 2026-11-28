@@ -14,7 +14,8 @@ import { dialAt, keptSet, lockTheSet, turnDialTo } from './tune-dial.ts';
  * seeds the same play id again: what a card keeps in the reader's browser (`readerMemory`, keyed by the play) is what a reload brings back.
  *
  * Each case names the defect that turns it red, its poison, and `KB_POISON=<key>` (a comma list; `all` for every key) poisons it that way, as e2e/origin-effects.spec.ts's `KB_POISON` does: the poison keys are named in
- * `poisoned('<key>')` in each case. `without` takes a case's card off the post (the case then looks for a card that is not there).
+ * `poisoned('<key>')` in each case. A poison plants the defect the case exists to catch, in the page, after it is drawn (`plant`): a head pushed past the border, a key that does nothing, a close that really closes, a layer raised over
+ * the rest. It never removes the card or skips the action, and the case fails at the assertion its comment names.
  */
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 const poisoned = (key: string): boolean => POISONED.has(key) || POISONED.has('all');
@@ -41,8 +42,10 @@ interface Setup {
   readonly reactions?: readonly string[];
 }
 
-/** A setup with its card taken off the post, when the case is poisoned that way. */
-const without = (key: string, setup: Setup): Setup => (poisoned(key) ? { ...setup, plays: [] } : setup);
+/** Plants a defect in the page when the case is poisoned that way: `fn` runs in the page with `arg`. */
+const plant = async <A>(page: Page, key: string, fn: (arg: A) => void, arg: A): Promise<void> => { if (poisoned(key)) await page.evaluate(fn as never, arg as never); };
+/** `n` animation frames: what a render that follows a press needs before a case reads that nothing changed. */
+const frames = (page: Page, n = 3) => page.evaluate((k) => new Promise<void>((done) => { let i = 0; const tick = () => (++i >= k ? done() : requestAnimationFrame(tick)); requestAnimationFrame(tick); }), n);
 
 /** The post the cases read: the article that holds the words. */
 const article = (page: Page) => page.locator('article', { has: page.locator('.kb-act-main', { hasText: TAG }) }).last();
@@ -90,8 +93,8 @@ const headOf = (page: Page, kind: string) => area(page).locator(`.dw-hwr-head[da
 const countOf = (head: Locator) => head.locator('.dw-hwr-face b').innerText().then(Number);
 
 /** Every head's box against the content area's padding box, each frame for `ms` in the page: how far past a border the worst frame was, and how far a head moved. */
-const orbitRun = (page: Page, ms: number, against: 'area' | 'words' = 'area') => page.evaluate(([span, box]) => new Promise<{ worst: number; moved: number; frames: number; heads: number }>((done) => {
-  const areaEl = document.querySelector(box === 'words' ? 'article:has(.dw-hwr) .kb-bb' : 'article:has(.dw-hwr) .kb-act-main[data-kb-content-area]')!;
+const orbitRun = (page: Page, ms: number) => page.evaluate((span) => new Promise<{ worst: number; moved: number; frames: number; heads: number }>((done) => {
+  const areaEl = document.querySelector('article:has(.dw-hwr) .kb-act-main[data-kb-content-area]')!;
   const list = [...document.querySelectorAll('article:has(.dw-hwr) .dw-hwr-head')];
   const past = () => { const a = areaEl.getBoundingClientRect(); const l = a.left + areaEl.clientLeft, t = a.top + areaEl.clientTop, r = l + areaEl.clientWidth, b = t + areaEl.clientHeight; return Math.max(0, ...list.flatMap((h) => { const q = h.getBoundingClientRect(); return [l - q.left, t - q.top, q.right - r, q.bottom - b]; })); };
   const start = list.map((h) => { const q = h.getBoundingClientRect(); return [q.left, q.top] as const; });
@@ -103,17 +106,19 @@ const orbitRun = (page: Page, ms: number, against: 'area' | 'words' = 'area') =>
     if (performance.now() - began < span) requestAnimationFrame(tick); else done({ worst, moved, frames, heads: list.length });
   };
   requestAnimationFrame(tick);
-}), [ms, against] as const);
+}), ms);
 
 for (const [name, size] of [['desktop', DESK], ['phone', PHONE]] as const) {
   /**
-   * Poison: a head that leaves the content area (the orbit's reach not fitted to the box), or heads that stand still.
+   * Poison `heads-orbit`: one head held past the area's left border.
    */
   test(`Heads Will Roll: the heads orbit inside the content area and never past its borders, at ${name} width`, async ({ page }) => {
     await open(page, HEADS, size);
     await expect(heads(page)).toHaveCount(3);
     await settled(page, { loops: true });
-    const run = await orbitRun(page, 3000, poisoned('heads-orbit') ? 'words' : 'area');
+    /* The defect: one head is held past the area's left border, painted after the card's own frame each frame. Fails at the worst-frame assertion. */
+    await plant(page, 'heads-orbit', () => { const head = document.querySelector<HTMLElement>('article:has(.dw-hwr) .dw-hwr-head')!; const hold = () => { head.style.transform = 'translate(-60px, -10px)'; requestAnimationFrame(hold); }; requestAnimationFrame(hold); }, undefined);
+    const run = await orbitRun(page, 3000);
     expect(run.heads).toBe(3);
     expect(run.frames, 'the run read many frames').toBeGreaterThan(30);
     expect(run.worst, 'the worst frame has no head past a border of the area (px)').toBeLessThanOrEqual(1);
@@ -125,21 +130,23 @@ for (const [name, size] of [['desktop', DESK], ['phone', PHONE]] as const) {
 }
 
 /**
- * Poison: a press that is not taken as a catch (the click lands on a head and the reaction never starts), or a count that rises at the press and not after the grace.
+ * Poison `heads-catch`: a press on a head swallowed before the card hears it.
  */
 test('Heads Will Roll: a click catches a head, and its count rises after the grace', async ({ page }) => {
   await open(page, HEADS);
   const head = headOf(page, 'thumbs-up');
   await expect(head).toBeVisible();
   expect(await countOf(head)).toBe(2);
+  /* The defect: a press on a head is swallowed before the card hears it. Fails at "the catch is pending". */
+  await plant(page, 'heads-catch', () => document.addEventListener('pointerdown', (e) => { if ((e.target as Element).closest('.dw-hwr-head')) e.stopImmediatePropagation(); }, true), undefined);
   /* The backend is asked for a reaction only after the grace: the fake's own `react`, counted as the page calls it. */
   await page.evaluate(() => { const fake = (globalThis as E2eWindow).__kbFake; const real = fake.react.bind(fake); const calls: number[] = []; (globalThis as { __kbReacts?: number[] }).__kbReacts = calls; fake.react = (...a: Parameters<typeof real>) => { calls.push(Date.now()); return real(...a); }; });
   const asked = () => page.evaluate(() => (globalThis as { __kbReacts?: number[] }).__kbReacts?.length ?? -1);
   /* A head moves, so the press is made at where it is now, in the page's own frame, and repeated while it misses. */
   for (let tries = 0; tries < 8 && (await head.getAttribute('data-pending')) === null; tries++) {
     const r = await rectOf(head);
-    await page.mouse.click((r.left + r.right) / 2 + (poisoned('heads-catch') ? 300 : 0), (r.top + r.bottom) / 2);
-    await page.waitForTimeout(80);
+    await page.mouse.click((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+    await frames(page, 4);
   }
   await expect(head, 'the catch is pending: it counts after the grace and can be undone').toHaveAttribute('data-pending', '');
   expect(await head.getAttribute('aria-label')).toContain('counting soon');
@@ -151,7 +158,7 @@ test('Heads Will Roll: a click catches a head, and its count rises after the gra
 });
 
 /**
- * Poison: heads out of the tab order, or an Enter that catches at once (no reel).
+ * Poison `heads-reel`: Enter on a head swallowed before the card hears it.
  */
 test('Heads Will Roll: Tab reaches a head, Enter reels it in and the reaction lands after the reel', async ({ page }) => {
   await open(page, HEADS);
@@ -166,7 +173,9 @@ test('Heads Will Roll: Tab reaches a head, Enter reels it in and the reaction la
   const head = area(page).locator(`.dw-hwr-head[data-head="${focused}"]`);
   const before = focused === 'react' ? 0 : await countOf(head);
   expect(focused, 'the heaviest head is first in the tab order').toBe('k:thumbs-up');
-  if (!poisoned('heads-reel')) await page.keyboard.press('Enter');
+  /* The defect: Enter on a head never reaches the card. Fails at "a bar shows the reel". */
+  await plant(page, 'heads-reel', () => document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.target as Element).closest('.dw-hwr-head')) { e.stopImmediatePropagation(); e.preventDefault(); } }, true), undefined);
+  await page.keyboard.press('Enter');
   await expect(area(page).locator('.dw-hwr-reel'), 'a bar shows the reel').toBeVisible();
   expect(await countOf(head), 'nothing lands at the press').toBe(before);
   await expect.poll(() => head.getAttribute('data-pending'), { message: 'the reaction is taken after the reel', timeout: 6000 }).not.toBeNull();
@@ -177,13 +186,14 @@ test('Heads Will Roll: Tab reaches a head, Enter reels it in and the reaction la
 test.describe('Heads Will Roll under reduced motion', () => {
   test.use({ reducedMotion: 'reduce' });
   /**
-   * Poison: heads that keep moving under reduced motion.
+   * Poison `heads-still`: heads that keep moving under reduced motion.
    */
   test('the heads stand still, inside the area', async ({ page }) => {
-    if (poisoned('heads-still')) await page.emulateMedia({ reducedMotion: 'no-preference' });
     await open(page, HEADS);
     await expect(heads(page)).toHaveCount(3);
     await settled(page, { loops: true });
+    /* The defect: the heads keep moving under reduced motion. Fails at "no head moved". */
+    await plant(page, 'heads-still', () => { const t0 = performance.now(); const sway = () => { document.querySelectorAll<HTMLElement>('article:has(.dw-hwr) .dw-hwr-head').forEach((h, i) => { h.style.transform = `translate(${120 + i * 40 + 30 * Math.sin((performance.now() - t0) / 200)}px, 60px)`; }); requestAnimationFrame(sway); }; requestAnimationFrame(sway); }, undefined);
     const run = await orbitRun(page, 1500);
     expect(run.moved, 'no head moved (px)').toBeLessThanOrEqual(0.5);
     expect(run.worst, 'and they stand inside the area').toBeLessThanOrEqual(1);
@@ -200,14 +210,16 @@ const typed = (page: Page) => out(page).evaluate((el) => [...el.childNodes].filt
 const totalOf = (page: Page) => out(page).evaluate((el) => (el.textContent ?? '').length);
 
 /**
- * Poison: a press that types nothing, or momentum that never builds (a press worth one character however fast).
+ * Poison `slog-type`: a press that types two characters.
  */
 test('Console Slog: key presses type the post, a faster rhythm types more a press', async ({ page }) => {
   await open(page, SLOG);
   await expect(bar(page)).toBeVisible();
   expect(await typed(page), 'nothing is typed at first').toBe(0);
   await bar(page).focus();
-  if (!poisoned('slog-type')) await page.keyboard.press('a');
+  /* The defect: a press types two characters (the key is heard twice). Fails at "one press types one character". */
+  await plant(page, 'slog-type', () => { let again = false; document.addEventListener('keydown', (e) => { if (again || !e.isTrusted || !(e.target as Element).closest('.dw-slog-bar')) return; again = true; e.target!.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, bubbles: true })); again = false; }, true); }, undefined);
+  await page.keyboard.press('a');
   await expect.poll(() => typed(page), { message: 'one press types one character' }).toBe(1);
   for (let i = 0; i < 39; i++) await page.keyboard.press('s');
   const after = await typed(page);
@@ -217,20 +229,23 @@ test('Console Slog: key presses type the post, a faster rhythm types more a pres
 });
 
 /**
- * Poison: a held key's repeats counted as presses.
+ * Poison `slog-hold`: a held key's repeats arriving as fresh presses.
  */
 test('Console Slog: a held key types one character', async ({ page }) => {
   await open(page, SLOG);
   await bar(page).focus();
-  if (poisoned('slog-hold')) for (let i = 0; i < 13; i++) await page.keyboard.press('a'); /* thirteen fresh presses, not one held key */
-  else { await page.keyboard.down('a'); for (let i = 0; i < 12; i++) await page.keyboard.down('a'); await page.keyboard.up('a'); }
-  await expect.poll(() => typed(page)).toBe(1);
-  await page.waitForTimeout(300);
+  /* The defect: a held key's repeats arrive as fresh presses (the repeat flag is stripped). Fails at "the repeats typed nothing" (or the first count). */
+  await plant(page, 'slog-hold', () => document.addEventListener('keydown', (e) => { if (e.repeat && e.isTrusted) { e.stopImmediatePropagation(); e.target!.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, bubbles: true })); } }, true), undefined);
+  await page.keyboard.down('a');
+  for (let i = 0; i < 12; i++) await page.keyboard.down('a');
+  await page.keyboard.up('a');
+  await expect.poll(() => typed(page)).toBeGreaterThanOrEqual(1);
+  await frames(page, 4);
   expect(await typed(page), 'the repeats typed nothing').toBe(1);
 });
 
 /**
- * Poison: a place kept under the wrong play, or not kept (the reload starts over).
+ * Poison `slog-reload`: the browser's storage cleared before the reload.
  */
 test('Console Slog: a reload keeps the place', async ({ page }) => {
   await open(page, SLOG);
@@ -240,7 +255,8 @@ test('Console Slog: a reload keeps the place', async ({ page }) => {
   expect(was).toBeGreaterThan(12);
   /* The write follows the press (an effect); the page keeps it in the browser's storage under the play. */
   await expect.poll(() => page.evaluate((id) => localStorage.getItem(`kb-reader:${id}`), PLAY.slog)).toContain('shown');
-  if (poisoned('slog-reload')) await page.evaluate(() => localStorage.clear());
+  /* The defect: the place is lost to the reload (the browser's storage is cleared). Fails at "picks up where the reader left it". */
+  await plant(page, 'slog-reload', () => localStorage.clear(), undefined);
   await page.reload();
   await open(page, SLOG);
   await expect(bar(page)).toBeVisible();
@@ -248,15 +264,17 @@ test('Console Slog: a reload keeps the place', async ({ page }) => {
 });
 
 /**
- * Poison: a last character that leaves the terminal up.
+ * Poison `slog-last`: a last character that does not release the reader.
  */
 test('Console Slog: the last character shows the post', async ({ page }) => {
   await open(page, SLOG);
   await bar(page).focus();
   const total = await totalOf(page);
-  for (let i = 0; i < (poisoned('slog-last') ? 5 : 400) && (await area(page).locator('[data-kb-slog]').count()) > 0; i++) {
+  /* The defect: the last character does not release the reader (the backend refuses). Fails at "the terminal goes". */
+  await plant(page, 'slog-last', () => { (globalThis as unknown as E2eWindow).__kbFake.releaseEffect = async () => ({ ok: false as const, error: 'refused' }); }, undefined);
+  for (let i = 0; i < 400 && (await area(page).locator('[data-kb-slog]').count()) > 0; i++) {
     await page.keyboard.press('x');
-    if (i % 20 === 19) await page.waitForTimeout(40);
+    if (i % 20 === 19) await frames(page, 2);
   }
   await expect(area(page).locator('[data-kb-slog]'), 'the terminal goes').toHaveCount(0);
   expect(total, 'the terminal held the whole post').toBeGreaterThanOrEqual(SAID.length);
@@ -273,11 +291,14 @@ const fine = (page: Page) => set(page).getByRole('slider', { name: 'Fine tuning'
 const hold = (page: Page) => set(page).getByRole('slider', { name: 'Vertical hold' });
 
 /**
- * Poison: a cover that is not the row's size, a post that can still be pressed or tabbed to under the set, or a postbit left uncovered.
+ * Poison `tune-covered`: the row's inert marks taken off.
  */
 test('Tune It Out: the row is covered and inert, and a Tab stays in the set', async ({ page }) => {
-  await open(page, without('tune-covered', TUNE));
+  await open(page, TUNE);
   await expect(set(page)).toBeVisible();
+  /* The defect: the row under the set is left pressable (its inert marks are taken off as they are put on). Fails at "everything of the row but the cover is inert". */
+  await plant(page, 'tune-covered', () => { const g = document.querySelector('.kb-act-grid:has(.dw-tune)')!; const free = () => g.querySelectorAll(':scope > [inert]').forEach((k) => k.removeAttribute('inert')); free(); new MutationObserver(free).observe(g, { attributes: true, subtree: false, childList: true }); }, undefined);
+  await frames(page);
   const g = await rectOf(grid(page));
   const c = await rectOf(cover(page));
   expect(Math.abs(c.left - g.left) + Math.abs(c.top - g.top) + Math.abs(c.right - g.right) + Math.abs(c.bottom - g.bottom), 'the set is the row\'s own size').toBeLessThanOrEqual(4);
@@ -307,11 +328,13 @@ test('Tune It Out: the row is covered and inert, and a Tab stays in the set', as
 });
 
 /**
- * Poison: a dial that takes no key, a step that is not the same for each key, or a picture that does not change with the dial.
+ * Poison `tune-keys`: a dial that does not hear the right arrow.
  */
 test('Tune It Out: arrow keys turn each dial, and the snow and the roll change with them', async ({ page }) => {
-  await open(page, without('tune-keys', TUNE));
+  await open(page, TUNE);
   await expect(set(page)).toBeVisible();
+  /* The defect: a dial does not hear the arrow keys. Fails at "an arrow is one step". */
+  await plant(page, 'tune-keys', () => document.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' && (e.target as Element).getAttribute('role') === 'slider') e.stopImmediatePropagation(); }, true), undefined);
   const kept = (await keptSet(page, PLAY.tune))!;
   const snowOpacity = () => set(page).locator('.dw-tune-snow').evaluate((el) => Number((el as HTMLElement).style.opacity));
   /* A step: each arrow is one step of the dial, a page key five. */
@@ -353,11 +376,13 @@ test('Tune It Out: arrow keys turn each dial, and the snow and the roll change w
 });
 
 /**
- * Poison: a lock that leaves the set standing, or a post that is still inert after it.
+ * Poison `tune-lock`: the words put back to inert after the reveal.
  */
 test('Tune It Out: locking reveals the post', async ({ page }) => {
-  await open(page, without('tune-lock', TUNE));
+  await open(page, TUNE);
   await expect(set(page)).toBeVisible();
+  /* The defect: the post is still inert after the reveal (the mark is put back on the words). Fails at "the post is no longer inert". */
+  await plant(page, 'tune-lock', () => { const g = document.querySelector('.kb-act-grid:has(.dw-tune)')!; const hold = () => g.querySelector(':scope > .kb-act-main')?.setAttribute('inert', ''); setInterval(hold, 30); }, undefined);
   await lockTheSet(page, set(page), PLAY.tune);
   await expect(set(page), 'the set goes after its reveal').toHaveCount(0, { timeout: 10_000 });
   await expect(cover(page)).toHaveCount(0);
@@ -366,16 +391,18 @@ test('Tune It Out: locking reveals the post', async ({ page }) => {
 });
 
 /**
- * Poison: dials that are not kept (the reader starts again from static), or a station that is drawn again.
+ * Poison `tune-reload`: the browser's storage cleared before the reload.
  */
 test('Tune It Out: a reload shows it tuned', async ({ page }) => {
-  await open(page, without('tune-reload', TUNE));
+  await open(page, TUNE);
   await expect(set(page)).toBeVisible();
   await lockTheSet(page, set(page), PLAY.tune);
   await expect(set(page)).toHaveCount(0, { timeout: 10_000 });
   const kept = (await keptSet(page, PLAY.tune))!;
+  /* The defect: what the reader kept is lost to the reload. Fails at "the station is the same one". */
+  await plant(page, 'tune-reload', () => localStorage.clear(), undefined);
   await page.reload();
-  await open(page, without('tune-reload', TUNE));
+  await open(page, TUNE);
   /* The fake's world, and the lock's release with it, starts over; what the browser kept is the station and the dials, so the set comes up on the station and opens on its own, with no dial turned. */
   const second = await keptSet(page, PLAY.tune);
   expect(second?.station, 'the station is the same one').toEqual(kept.station);
@@ -397,10 +424,10 @@ const DECOYS = {
 } as const;
 
 /** Opens the post until the load has dealt a window of the decoy's kind: each load is dealt fresh, and a hand holds at most nine of the eleven. */
-async function openWith(page: Page, kind: keyof typeof DECOYS, key: string): Promise<Locator> {
+async function openWith(page: Page, kind: keyof typeof DECOYS): Promise<Locator> {
   for (let load = 0; load < 6; load++) {
     if (load > 0) await page.reload();
-    await open(page, without(key, ADS));
+    await open(page, ADS);
     await expect.poll(() => windows(page).count(), { message: 'a flock is dealt' }).toBeGreaterThan(2);
     for (const title of DECOYS[kind]) if ((await windowOf(page, title).count()) > 0) return windowOf(page, title).first();
   }
@@ -410,12 +437,13 @@ async function openWith(page: Page, kind: keyof typeof DECOYS, key: string): Pro
 /**
  * The obstacle's controls are small on purpose (a tiny no-thanks line, a window's ×), and "An accessible path costs what the obstacle costs": the path is the keyboard's, the same decoys at the same count of presses. So each close,
  * no-thanks and call-to-action control is a real button, in the tab order, and a Tab then Enter reaches and presses it with no pointer at all.
- * Poison: a control that is a div, or has tabindex -1, or is taken out of the tab order.
+ * Poison `ads-keys`: the no-thanks lines taken out of the tab order.
  */
 test('AdFlock Minus: every close, no-thanks and call-to-action control is a button a Tab reaches and Enter presses', async ({ page }) => {
   await open(page, ADS);
   await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
-  if (poisoned('ads-keys')) await page.evaluate(() => document.querySelectorAll('.dw-ad-nt').forEach((b) => b.setAttribute('tabindex', '-1')));
+  /* The defect: the no-thanks lines are out of the tab order. Fails at "each is a real button in the tab order". */
+  await plant(page, 'ads-keys', () => document.querySelectorAll('.dw-ad-nt').forEach((b) => b.setAttribute('tabindex', '-1')), undefined);
   const controls = await page.evaluate(() => [...document.querySelectorAll('.dw-adflock-layer :is(.dw-ad-x, .dw-ad-nt, .dw-ad-cta)')].map((el) => ({ tag: el.tagName, tab: (el as HTMLElement).tabIndex, name: el.getAttribute('aria-label') ?? el.textContent })));
   expect(controls.filter((c) => c.tag !== 'BUTTON' || c.tab < 0), 'each is a real button in the tab order').toEqual([]);
   expect(controls.length, 'a close and a call to action to every window, and a no-thanks line to some').toBeGreaterThanOrEqual((await windows(page).count()) * 2);
@@ -440,12 +468,14 @@ test('AdFlock Minus: every close, no-thanks and call-to-action control is a butt
 });
 
 /**
- * Poison: windows past the row's neighbors (an overhang that is not held to the gap), or a flock that leaves the words uncovered.
+ * Poison `ads-cover`: the layer reaches over the post above.
  */
 test('AdFlock Minus: the windows cover the row and not the posts around it', async ({ page }) => {
-  await open(page, without('ads-cover', ADS));
+  await open(page, ADS);
   await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
   const layer = article(page).locator('.dw-adflock-layer');
+  /* The defect: the layer reaches 120 px over the post above it, so its windows can hang over that post. Fails at "at most the overhang above". */
+  await plant(page, 'ads-cover', () => { const el = document.querySelector<HTMLElement>('.dw-adflock-layer')!; el.style.top = '-120px'; el.style.height = `${el.offsetHeight + 120}px`; }, undefined);
   expect(await layer.evaluate((el) => getComputedStyle(el).overflow), 'the layer clips its windows').toBe('hidden');
   const g = await rectOf(grid(page));
   const l = await rectOf(layer);
@@ -475,13 +505,16 @@ test('AdFlock Minus: the windows cover the row and not the posts around it', asy
 });
 
 /**
- * Poison: a window that does not follow the pointer on its title bar, or a keyboard that cannot move it.
+ * Poison `ads-drag`: a drag that does not move the window.
  */
 test('AdFlock Minus: a drag moves a window by its title bar, and so does an arrow key', async ({ page }) => {
-  await open(page, without('ads-drag', ADS));
+  await open(page, ADS);
   await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
+  /* The defect: the pointer's moves never reach a title bar. Fails at "it moved with the pointer across". */
+  await plant(page, 'ads-drag', () => document.addEventListener('pointermove', (e) => { if ((e.target as Element).closest('.dw-ad-tb')) e.stopImmediatePropagation(); }, true), undefined);
   const top = windows(page).last();
   const bar = top.locator('.dw-ad-tb');
+  await top.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
   const layer = await rectOf(article(page).locator('.dw-adflock-layer'));
   const w0 = await rectOf(top);
   const dx = w0.right + 30 <= layer.right ? 30 : -30;
@@ -498,18 +531,22 @@ test('AdFlock Minus: a drag moves a window by its title bar, and so does an arro
   expect(w1.left - w0.left, 'it moved with the pointer across').toBeCloseTo(dx, 0);
   expect(w1.top - w0.top, 'and down').toBeCloseTo(dy, 0);
   await bar.focus();
-  await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('ArrowRight');
+  /* Towards the room the layer has: a window at its edge is held there, and a move that is held is not a move that failed. */
+  const way = w1.right + 40 <= layer.right ? 'ArrowRight' : 'ArrowLeft';
+  await page.keyboard.press(way);
+  await page.keyboard.press(way);
   const w2 = await rectOf(top);
   expect(Math.abs(w2.left - w1.left), 'an arrow key moves a focused title bar 20 px, twice here').toBeGreaterThanOrEqual(20);
 });
 
 /**
- * Poison: a dodge that closes at the first press (or never), a hydra that closes without another, or a no-thanks × that closes.
+ * Poison `ads-dodge`: a × that really closes at the first press. `ads-hydra`, `ads-cta` and `ads-nothanks` are on the cases below.
  */
 test('AdFlock Minus: a dodging × leaps twice and closes on the third press', async ({ page }) => {
-  const win = await openWith(page, 'dodge', 'ads-dodge');
+  const win = await openWith(page, 'dodge');
   const handle = await win.elementHandle();
+  /* The defect: the dodging × really closes its window at the first press. Fails at "the window leaps at press 1". */
+  await plant(page, 'ads-dodge', (title: string) => document.addEventListener('click', (e) => { const x = (e.target as Element).closest('.dw-ad-x'); const win = x?.closest('.dw-ad'); if (x && win?.querySelector('.dw-ad-title')?.textContent === title) { e.stopImmediatePropagation(); win.remove(); } }, true), await win.locator('.dw-ad-title').innerText());
   const x = win.getByRole('button', { name: /^Close / });
   const total = await windows(page).count();
   const places: string[] = [];
@@ -529,9 +566,11 @@ test('AdFlock Minus: a dodging × leaps twice and closes on the third press', as
 });
 
 test('AdFlock Minus: a hydra\'s × closes its window and another pops up', async ({ page }) => {
-  const win = await openWith(page, 'hydra', 'ads-hydra');
+  const win = await openWith(page, 'hydra');
   const handle = await win.elementHandle();
   const total = await windows(page).count();
+  /* The defect: the hydra's × closes without another popping up. Fails at "another popped up in its place". */
+  await plant(page, 'ads-hydra', (title: string) => document.addEventListener('click', (e) => { const x = (e.target as Element).closest('.dw-ad-x'); const win = x?.closest('.dw-ad'); if (x && win?.querySelector('.dw-ad-title')?.textContent === title) { e.stopImmediatePropagation(); win.remove(); } }, true), await win.locator('.dw-ad-title').innerText());
   await win.getByRole('button', { name: /^Close / }).focus();
   await page.keyboard.press('Enter');
   await expect.poll(() => handle!.evaluate((e) => e.isConnected), { message: 'it closes' }).toBe(false);
@@ -540,12 +579,14 @@ test('AdFlock Minus: a hydra\'s × closes its window and another pops up', async
 
 /**
  * An ad's call to action pops up another ad under the same limit of spawns a load has (three): spend them with it, and then a hydra's × only closes.
- * Poison: a limit that is not held (the hydra opens another after three), or a call to action that opens nothing.
+ * Poison `ads-cta`: a call to action that opens nothing.
  */
 test('AdFlock Minus: a call to action pops up another ad, and once the three spawns are spent a hydra\'s × only closes', async ({ page }) => {
-  const win = await openWith(page, 'hydra', 'ads-cta');
+  const win = await openWith(page, 'hydra');
   const handle = await win.elementHandle();
   const total = await windows(page).count();
+  /* The defect: a call to action opens nothing. Fails at "call to action 1 pops up another ad". */
+  await plant(page, 'ads-cta', () => document.addEventListener('click', (e) => { if ((e.target as Element).closest('.dw-ad-cta')) e.stopImmediatePropagation(); }, true), undefined);
   for (let spawn = 1; spawn <= 3; spawn++) {
     await windows(page).first().locator('.dw-ad-cta').focus();
     await page.keyboard.press('Enter');
@@ -553,7 +594,7 @@ test('AdFlock Minus: a call to action pops up another ad, and once the three spa
   }
   await windows(page).first().locator('.dw-ad-cta').focus();
   await page.keyboard.press('Enter');
-  await page.waitForTimeout(300);
+  await frames(page, 4);
   expect(await windows(page).count(), 'a fourth call to action opens nothing').toBe(total + 3);
   await win.getByRole('button', { name: /^Close / }).focus();
   await page.keyboard.press('Enter');
@@ -562,12 +603,14 @@ test('AdFlock Minus: a call to action pops up another ad, and once the three spa
 });
 
 test('AdFlock Minus: a no-thanks ad\'s × is dead and its tiny line of words closes it', async ({ page }) => {
-  const win = await openWith(page, 'nothanks', 'ads-nothanks');
+  const win = await openWith(page, 'nothanks');
   const handle = await win.elementHandle();
   const total = await windows(page).count();
+  /* The defect: the no-thanks ad's × really closes. Fails at "the × does nothing". */
+  await plant(page, 'ads-nothanks', (title: string) => document.addEventListener('click', (e) => { const x = (e.target as Element).closest('.dw-ad-x'); const win = x?.closest('.dw-ad'); if (x && win?.querySelector('.dw-ad-title')?.textContent === title) { e.stopImmediatePropagation(); win.remove(); } }, true), await win.locator('.dw-ad-title').innerText());
   await win.getByRole('button', { name: /^Close / }).focus();
   await page.keyboard.press('Enter');
-  await page.waitForTimeout(300);
+  await frames(page, 4);
   expect(await handle!.evaluate((e) => e.isConnected), 'the × does nothing').toBe(true);
   expect(await windows(page).count()).toBe(total);
   await win.locator('.dw-ad-nt').focus();
@@ -577,19 +620,22 @@ test('AdFlock Minus: a no-thanks ad\'s × is dead and its tiny line of words clo
 });
 
 /**
- * Poison: a flock kept across loads (the same windows in the same places).
+ * The page's random is a stream seeded from a counter the browser keeps (so each load's seed is different and the case is the same on every run): the deal of one load is not the deal of the next.
+ * Poison `ads-reload`: the same seed every load, a flock kept across loads.
  */
 test('AdFlock Minus: a reload deals again', async ({ page }) => {
-  /* The poison is a deal that is the same each load: the page's random is a fixed stream. */
-  if (poisoned('ads-reload')) await page.addInitScript(() => { let a = 12345; Math.random = () => { a = (a * 1664525 + 1013904223) % 4294967296; return a / 4294967296; }; });
+  await page.addInitScript((same) => {
+    const n = same ? 1 : Number(localStorage.getItem('zz-load') ?? '0') + 1;
+    localStorage.setItem('zz-load', String(n));
+    let a = n * 7919;
+    Math.random = () => { a = (a * 1664525 + 1013904223) % 4294967296; return a / 4294967296; };
+  }, poisoned('ads-reload'));
   const signature = async () => {
     await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
     return page.evaluate(() => [...document.querySelectorAll('.dw-adflock-layer .dw-ad')].map((w) => `${w.querySelector('.dw-ad-title')!.textContent}@${Math.round((w as HTMLElement).offsetLeft)},${Math.round((w as HTMLElement).offsetTop)}`).join('|'));
   };
   await open(page, ADS);
   const first = await signature();
-  /* Close one: the next load brings it back. */
-  await windows(page).last().locator('.dw-ad-tb').focus();
   await page.reload();
   await open(page, ADS);
   const second = await signature();
@@ -639,14 +685,15 @@ async function showAs(page: Page, thread: string, who: 'giver' | 'author' | 'str
 }
 
 /**
- * Poison: an Open button for a reader who did not write the post, or a box that names the gift.
+ * Poison `present-box`: an Open button for a reader who did not write the post.
  */
 test('Present For You: the giver plays it with a gift, and the giver and another reader see the box and no Open', async ({ page }) => {
   for (const who of ['giver', 'stranger'] as const) {
-    /* The poison is a reader who is the author: the box then has its Open. */
-    await wrapAndOpenAs(page, poisoned('present-box') ? 'author' : who);
+    await wrapAndOpenAs(page, who);
     const box = article(page).locator('.dw-present');
     await expect(box, `${who} sees the box`).toBeVisible();
+    /* The defect: the box shows an Open to a reader who did not write the post. Fails at "has no Open". */
+    await plant(page, 'present-box', () => { const b = document.createElement('button'); b.textContent = 'Open'; document.querySelector('.dw-present-words')!.append(b); }, undefined);
     await expect(box).toContainText('A present for Spritey');
     await expect(box.getByRole('button', { name: 'Open' }), `${who} has no Open`).toHaveCount(0);
     expect(await box.innerText(), 'the box does not say what is inside').not.toMatch(/whoops/i);
@@ -655,14 +702,16 @@ test('Present For You: the giver plays it with a gift, and the giver and another
 });
 
 /**
- * Poison: an Open that does not land the gift, or a box left up after the open.
+ * Poison `present-open`: an open that answers "landed" and lands nothing (no gift is drawn), `present-box`: an Open shown to a reader who did not write the post.
  */
 test('Present For You: the author opens it, and the gift draws', async ({ page }) => {
   await wrapAndOpenAs(page, 'author');
   const box = article(page).locator('.dw-present');
   await expect(box).toContainText('A present for you');
   expect(await article(page).locator('canvas.kb-whoops-ink, .kb-whoops').count(), 'no ink is on the post before the open').toBe(0);
-  if (!poisoned('present-open')) await box.getByRole('button', { name: 'Open' }).click();
+  /* The defect: the open answers that the gift landed, and none was. Fails at "the gift draws as itself". */
+  await plant(page, 'present-open', () => { const fake = (globalThis as unknown as E2eWindow).__kbFake; fake.openGift = async (id: string) => ({ ok: true as const, value: { box: id, did: 'landed' as const, gift: null, why: null } }); }, undefined);
+  await box.getByRole('button', { name: 'Open' }).click();
   await expect(box, 'the box goes after its unwrap').toHaveCount(0, { timeout: 6000 });
   await expect.poll(() => article(page).locator('canvas.kb-whoops-ink, .kb-whoops').count(), { message: 'the gift draws as itself: Whoops! ink is on the post', timeout: 10_000 }).toBeGreaterThan(0);
 });
@@ -670,45 +719,60 @@ test('Present For You: the author opens it, and the gift draws', async ({ page }
 /* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ The order */
 
 /**
- * Poison: layers in the order they were played in (the curtain over the TV, the ads under the smoke), or ads dealt over a shut cover.
+ * The layers are drawn in the instance's order, outermost first (`InstanceUi.rowOrder`): the TV, the curtain, the smoke, the ads. Proved by what a pointer finds. The row's layers take no pointer of their own, so the case lets each take
+ * one (a test-only style) and asks what is on top at a point each covers; the TV and the curtain are shown in turn (the curtain is drawn once the TV has opened), each over the row (the smoke's and the ads' layers are not drawn while a cover is shut, so the TV and the curtain are not hit-tested against them), and then the smoke over the ads.
+ * Poison `order`: a cover that takes no pointer (a pointer passes through the TV to the row: fails at "first, the TV"); `order-ads`: the ads layer raised over the smoke (fails at "then the smoke, over the ads").
  */
 test('the order: a post with Tune It Out, It\'s Curtains, Hot Box and AdFlock Minus shows the TV first, then the curtain, then the smoke, then the ads', async ({ page }) => {
   await open(page, {
     plays: [
       { card: 'adflock-minus', id: PLAY.ads, layer: 1 },
       { card: 'hot-box', id: PLAY.hotbox, layer: 2, config: { color: '#ff69b4' }, ends: true },
-      ...(poisoned('order') ? [] : [{ card: 'its-curtains', id: PLAY.curtains, layer: 3, config: { fabric: 'red' } }]),
+      { card: 'its-curtains', id: PLAY.curtains, layer: 3, config: { fabric: 'red' } },
       { card: 'tune-it-out', id: PLAY.tune, layer: 4 },
     ],
     neighbors: 1,
     words: LONG,
   });
-  const onTop = async () => { await grid(page).evaluate((g) => g.scrollIntoView({ block: 'center', behavior: 'instant' })); return grid(page).evaluate((g) => { const r = g.getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 120)); return el?.closest('.dw-tune') ? 'tv' : el?.closest('.dw-curtain-button') ? 'curtain' : el?.closest('.kb-row-layer') ? (el.closest('.kb-row-layer')!.getAttribute('data-kb-card') ?? 'layer') : el?.closest('.dw-ad') ? 'ads' : 'post'; }); };
+  /* The test-only parts: each layer takes a pointer, and a planted layer is raised. */
+  await page.evaluate(([smoke, ads]) => {
+    const tick = () => document.querySelectorAll<HTMLElement>('.kb-row-layer').forEach((l) => {
+      l.style.pointerEvents = 'auto';
+      if (ads && l.dataset.kbCard === 'adflock-minus') l.style.zIndex = '1000';
+    });
+    const covers = () => smoke && document.querySelectorAll<HTMLElement>('.kb-row-cover').forEach((c) => { c.style.pointerEvents = 'none'; });
+    tick(); covers(); setInterval(() => { tick(); covers(); }, 30);
+  }, [poisoned('order'), poisoned('order-ads')] as const);
+  /** What is on top at a point of the row: the TV, the curtain, a layer by its card, an ad's window, or the post. */
+  const topAt = (where: 'row' | 'ad') => grid(page).evaluate((g, at) => {
+    const target = at === 'ad' ? [...g.querySelectorAll('.dw-ad')].at(-1)! : g;
+    target.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const r = target.getBoundingClientRect();
+    const el = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 120));
+    return el?.closest('.dw-tune') ? 'tv' : el?.closest('.dw-curtain-button') ? 'curtain' : el?.closest('.dw-ad') ? 'ad' : el?.closest('.kb-row-layer') ? (el.closest('.kb-row-layer')!.getAttribute('data-kb-card') ?? 'layer') : 'post';
+  }, where);
   await expect(set(page)).toBeVisible();
-  expect(await onTop(), 'first, the TV').toBe('tv');
-  const zTv = await cover(page).first().evaluate((el) => Number(getComputedStyle(el).zIndex));
+  expect(await topAt('row'), 'first, the TV').toBe('tv');
   expect(await windows(page).count(), 'no ad is dealt while a cover is shut').toBe(0);
   await lockTheSet(page, set(page), PLAY.tune);
   await expect(set(page)).toHaveCount(0, { timeout: 10_000 });
   await expect(page.locator('.kb-row-cover .dw-curtain-button')).toBeVisible();
-  expect(await onTop(), 'then the curtain').toBe('curtain');
-  const zCurtain = await cover(page).first().evaluate((el) => Number(getComputedStyle(el).zIndex));
+  expect(await topAt('row'), 'then the curtain').toBe('curtain');
   expect(await windows(page).count(), 'still no ad under a shut curtain').toBe(0);
   await page.locator('.kb-row-cover .dw-curtain-button').click();
   await expect(cover(page)).toHaveCount(0, { timeout: 10_000 });
   await expect.poll(() => windows(page).count(), { message: 'the ads are dealt once the covers are open' }).toBeGreaterThan(2);
-  const smoke = await grid(page).locator('.kb-row-layer[data-kb-card="hot-box"]').evaluate((el) => Number(getComputedStyle(el).zIndex));
-  const ads = await grid(page).locator('.kb-row-layer[data-kb-card="adflock-minus"]').evaluate((el) => Number(getComputedStyle(el).zIndex));
-  expect([zTv, zCurtain, smoke, ads], 'ranked outermost first: the TV, the curtain, the smoke, the ads (z-index, high is on top)').toEqual([...[zTv, zCurtain, smoke, ads]].sort((a, b) => b - a));
-  expect(new Set([zTv, zCurtain, smoke, ads]).size, 'each its own rank').toBe(4);
-  await expect(grid(page).locator('.kb-row-layer[data-kb-card="hot-box"]')).toBeAttached();
+  expect(await topAt('ad'), 'then the smoke, over the ads').toBe('hot-box');
+  /* And the ads are over the post itself: with the smoke's layer back to taking no pointer, a window is what is found. */
+  await page.evaluate(() => { document.querySelectorAll<HTMLElement>('.kb-row-layer[data-kb-card="hot-box"]').forEach((l) => l.remove()); });
+  expect(await topAt('ad'), 'and the ads over the post').toBe('ad');
 });
 
 /* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ Axe */
 
 /**
  * An axe check over a page with each card on its post (the settled page, the card's parts drawn: the heads, the terminal, the shut set, the flock, the box).
- * Poison: a card's own part with no name, a text under its contrast, or a control a screen reader cannot reach.
+ * Poison `axe`: a button with no name on the page.
  */
 const AXE: readonly (readonly [string, Setup])[] = [
   ['Heads Will Roll', { plays: [{ card: 'heads-will-roll', id: PLAY.heads }], reactions: ['thumbs-up', 'thumbs-up', 'fire'], neighbors: 1 }],
@@ -719,21 +783,21 @@ const AXE: readonly (readonly [string, Setup])[] = [
 for (const [name, setup] of AXE) {
   test(`axe finds nothing on a page with ${name}`, async ({ page }) => {
     await open(page, setup);
-    /* The poison is a control with no name, which axe reads on any page. */
-    if (poisoned('axe')) await page.evaluate(() => { const b = document.createElement('button'); b.style.cssText = 'width:44px;height:44px'; document.querySelector('main')!.append(b); });
+    /* The defect: a control with no name on the page. Fails at axe's `button-name`. */
+    await plant(page, 'axe', () => { const b = document.createElement('button'); b.style.cssText = 'width:44px;height:44px'; document.querySelector('main')!.append(b); }, undefined);
     if (name === 'AdFlock Minus') await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
     if (name === 'Tune It Out') await expect(set(page)).toBeVisible();
-    /* The set's snow holds an inline opacity between 0 and 1 for as long as it is up, which `settled` reads as an entrance that never ends: its page waits a beat instead. */
-    if (name === 'Tune It Out') await page.waitForTimeout(800); else await settled(page, { loops: true });
-    /* AdFlock Minus's close, no-thanks and call-to-action controls are the game's obstacle, small on purpose: WCAG 2.5.8 target-size is let go on exactly those selectors, and nothing else. Their keyboard path (a real button in the tab order, Tab and Enter) is held by the case above. */
-    expect(await pageViolations(page, name === 'AdFlock Minus' ? [{ rule: 'target-size', selectors: '.dw-ad-x, .dw-ad-nt, .dw-ad-cta' }] : [])).toEqual([]);
+    /* The set's snow holds an inline opacity between 0 and 1 for as long as it is up, which `settled` reads as an entrance that never ends (it is not a loop: the opacity is a constant of the dials): the page is waited for on its own condition, the snow drawn and two frames. */
+    if (name === 'Tune It Out') { await expect(set(page).locator('canvas.dw-tune-snow')).toBeVisible(); await frames(page, 4); } else await settled(page, { loops: true });
+    /* AdFlock Minus's close and no-thanks controls (the ones axe flags) are the game's obstacle, small on purpose: WCAG 2.5.8 target-size is let go on exactly those selectors, and nothing else. Their keyboard path (a real button in the tab order, Tab and Enter) is held by the case above. */
+    expect(await pageViolations(page, name === 'AdFlock Minus' ? [{ rule: 'target-size', selectors: '.dw-ad-x, .dw-ad-nt' }] : [])).toEqual([]);
   });
 }
 
 test('axe finds nothing on a page with Present For You', async ({ page }) => {
   await wrapAndOpenAs(page, 'stranger');
   await expect(article(page).locator('.dw-present')).toBeVisible();
-  if (poisoned('axe')) await page.evaluate(() => { const b = document.createElement('button'); b.style.cssText = 'width:44px;height:44px'; document.querySelector('main')!.append(b); });
+  await plant(page, 'axe', () => { const b = document.createElement('button'); b.style.cssText = 'width:44px;height:44px'; document.querySelector('main')!.append(b); }, undefined);
   await settled(page, { loops: true });
   expect(await pageViolations(page)).toEqual([]);
 });
@@ -744,25 +808,26 @@ test('axe finds nothing on a page with Present For You', async ({ page }) => {
  * You Were Saying?'s tail moved to Verdana (design 3.4), and its cursor's offset (`tail.css`, `.dw-ywst-cursor::before`, `bottom: 0.06em`) was derived from Verdana's metrics, not measured: the empty inline the block hangs from
  * ends where its font's line descends, the block's bottom wants to be where `.dw-ywst-place` ends (0.15em under the baseline), so the offset is the difference. Measured here in the browser: within 0.04em of the CSS's.
  * The machine's Chromium may not have Verdana: the face that stands in is read from the page (CDP's platform fonts) and named in the failure message.
- * Poison: an offset taken from Courier's metrics (0.15em), which is more than 0.04em off whatever stands in for Verdana.
+ * Poison `yws-offset`: Courier's offset (0.15em) in the CSS, which is more than 0.04em off whatever stands in for Verdana.
  */
 test('You Were Saying?: the tail cursor\'s offset puts its block on the place\'s bottom, within 0.04em', async ({ page }) => {
   await page.setViewportSize(DESK);
   await page.goto('/?fixture=boards&story=boards-20-you-were-saying--one-light');
   await page.waitForSelector('[data-kb-tail]');
   await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(800);
   /* Held at its end: wait for the tail to be typed, so the cursor stands at the end of the run, over the place. */
   await expect.poll(() => page.locator('.dw-ywst-place').count()).toBeGreaterThan(0);
-  const m = await page.evaluate((extra) => {
+  /* The defect: the offset of Courier's metrics (0.15em) in the CSS. Fails at the measured offset. */
+  await plant(page, 'yws-offset', () => { const st = document.createElement('style'); st.textContent = '.dw-ywst-cursor::before { bottom: 0.15em !important; }'; document.head.append(st); }, undefined);
+  const m = await page.evaluate(() => {
     const cursor = document.querySelector('.dw-ywst-cursor:not([data-kb-mid])') ?? document.querySelector('.dw-ywst-cursor')!;
     const place = document.querySelector('.dw-ywst-place')!;
     const fs = parseFloat(getComputedStyle(cursor).fontSize);
     const c = cursor.getBoundingClientRect();
     const p = place.getBoundingClientRect();
-    const css = parseFloat(getComputedStyle(cursor, '::before').bottom) / fs + extra;
+    const css = parseFloat(getComputedStyle(cursor, '::before').bottom) / fs;
     return { fs, cursorBottom: c.bottom, placeBottom: p.bottom, offsetEm: (c.bottom - p.bottom) / fs, css, family: getComputedStyle(cursor).fontFamily };
-  }, poisoned('yws-offset') ? 0.09 : 0);
+  });
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('DOM.enable'); await cdp.send('CSS.enable');
   const doc = await cdp.send('DOM.getDocument');

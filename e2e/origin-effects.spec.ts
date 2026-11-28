@@ -1164,13 +1164,17 @@ const PLAY = (n: string) => `00000000-0000-4000-8000-0000000002${n}`;
  */
 test("24. Heads Will Roll: the space fills the box's area, the words are over it, and the heads stay inside it", async ({ page }) => {
   await openSeasonTwo(page, 'heads-will-roll');
-  await fills(area(page).locator(POISON === 'season-two' ? '.dw-hwr-words' : '.dw-hwr-ground'), area(page), "the starfield's ground");
+  /* The defect (KB_POISON=season-two): the ground drawn at half the area's width. Fails at "the starfield's ground fills the area". */
+  if (POISON === 'season-two') { await area(page).locator('.dw-hwr-ground').waitFor({ state: 'attached' }); await page.evaluate(() => { document.querySelector<HTMLElement>('.kb-origin-area .dw-hwr-ground')!.style.width = '50%'; }); }
+  await fills(area(page).locator('.dw-hwr-ground'), area(page), "the starfield's ground");
   await fills(area(page).locator('.dw-hwr-heads'), area(page), "the heads' layer");
   await expect(area(page).locator('.dw-hwr-head')).toHaveCount(3);
   const words = area(page).getByText('The physics in the original engine').first();
   await expect(words).toBeVisible();
   expect(await words.evaluate((el) => { const g = el.closest('.dw-hwr')!.querySelector('.dw-hwr-ground')!; return Boolean(g.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING); }), 'the words come after the ground, so they are over it').toBe(true);
   /* Sampled each frame for two seconds, in the page: every head's box is inside the area's padding box, and the heads were somewhere else by the end. */
+  /* The defect (KB_POISON=season-two-head): one head held past the area's left border each frame. Fails at "no head crosses the area's borders". */
+  if (POISON === 'season-two-head') { await area(page).locator('.dw-hwr-head').first().waitFor(); await page.evaluate(() => { const head = document.querySelector<HTMLElement>('.kb-origin-area .dw-hwr-head')!; const hold = () => { head.style.transform = 'translate(-60px, -10px)'; requestAnimationFrame(hold); }; requestAnimationFrame(hold); }); }
   const run = await page.evaluate(() => new Promise<{ worst: number; moved: number }>((done) => {
     const areaEl = document.querySelector('.kb-origin-area')!;
     const heads = [...areaEl.querySelectorAll('.dw-hwr-head')];
@@ -1191,7 +1195,9 @@ test("24. Heads Will Roll: the space fills the box's area, the words are over it
  */
 test("25. Console Slog: the terminal fills the box's area, and a press on it types a character", async ({ page }) => {
   await openSeasonTwo(page, 'console-slog');
-  await fills(area(page).locator(POISON === 'season-two' ? '.dw-slog-bar' : '.dw-slog-ground'), area(page), "the terminal's ground");
+  /* The defect (KB_POISON=season-two): the ground drawn short of the area's bottom. Fails at "the terminal's ground fills the area". */
+  if (POISON === 'season-two') { await area(page).locator('.dw-slog-ground').waitFor({ state: 'attached' }); await page.evaluate(() => { document.querySelector<HTMLElement>('.kb-origin-area .dw-slog-ground')!.style.height = '40px'; }); }
+  await fills(area(page).locator('.dw-slog-ground'), area(page), "the terminal's ground");
   await fills(area(page).locator('.dw-slog-scan'), area(page), "the terminal's scanlines");
   const out = area(page).locator('[data-kb-slog-out]');
   const typed = () => out.evaluate((el) => [...el.childNodes].filter((n) => !(n instanceof Element && (n.hasAttribute('data-kb-slog-rest') || n.hasAttribute('data-kb-cursor')))).map((n) => n.textContent).join('').length);
@@ -1208,8 +1214,16 @@ test("25. Console Slog: the terminal fills the box's area, and a press on it typ
 test("26. Tune It Out: the set fills the box's area, border to border, and nothing of it stands past a border", async ({ page }) => {
   await openSeasonTwo(page, 'tune-it-out');
   await expect(area(page).locator('.dw-tune')).toBeVisible();
-  await fills(area(page).locator(POISON === 'season-two' ? '[data-dw-words]' : '.dw-tune-overlay'), area(page), 'the set');
+  /* The defect (KB_POISON=season-two): the set stands 60 px past the area's bottom, as it did with a short post. Fails at "the set fills the area". */
+  if (POISON === 'season-two') { await area(page).locator('.dw-tune-overlay').waitFor({ state: 'attached' }); await page.evaluate(() => { document.querySelector<HTMLElement>('.kb-origin-area .dw-tune-overlay')!.style.minHeight = '600px'; }); }
+  await fills(area(page).locator('.dw-tune-overlay'), area(page), 'the set');
   await fills(area(page).locator('.dw-tune'), area(page), "the set's frame");
+  /* Everything of the set, the dials and the lamp among it, is inside the area's borders. */
+  const a = await padBox(area(page));
+  for (const part of await area(page).locator('.dw-tune-knob, .dw-tune-lamp, .dw-tune-screen').all()) {
+    const r = await borderBox(part);
+    expect(r.left >= a.left - 1 && r.top >= a.top - 1 && r.right <= a.right + 1 && r.bottom <= a.bottom + 1, `a part of the set (${await part.getAttribute('class')}) is inside the area`).toBe(true);
+  }
 });
 
 /**
@@ -1239,14 +1253,17 @@ test('26b. Tune It Out: the words under the set are inert, the picture is the wo
  */
 test("27. AdFlock Minus: the flock's layer is the box's area, with its windows inside and none past its borders", async ({ page }) => {
   await openSeasonTwo(page, 'ad-flock-minus');
-  const layer = area(page).locator(POISON === 'season-two' ? '.dw-ad' : '.dw-adflock-layer');
+  const layer = area(page).locator('.dw-adflock-layer');
+  /* The defect (KB_POISON=season-two): the layer overhangs the area by 14 px, as it does over a row. Fails at "the flock's layer fills the area". */
+  if (POISON === 'season-two') await layer.waitFor({ state: 'attached' });
+  if (POISON === 'season-two') await page.evaluate(() => { const el = document.querySelector<HTMLElement>('.kb-origin-area .dw-adflock-layer')!; el.style.inset = '-14px'; el.style.width = 'auto'; el.style.height = 'auto'; });
   await fills(layer, area(page), "the flock's layer");
   expect(await area(page).locator('.dw-adflock').getAttribute('data-kb-row'), 'no row, so no overhang').toBeNull();
   expect(await layer.evaluate((el) => getComputedStyle(el).overflow), 'the layer clips its windows at the frame').toBe('hidden');
   await expect.poll(() => area(page).locator('.dw-ad').count(), { message: 'a flock is dealt' }).toBeGreaterThan(0);
   const a = await padBox(area(page));
   for (const r of await area(page).locator('.dw-ad').evaluateAll((els) => els.map((e) => { const b = e.getBoundingClientRect(); return { left: b.left, top: b.top, right: b.right, bottom: b.bottom }; }))) {
-    expect(r.right > a.left && r.left < a.right && r.bottom > a.top && r.top < a.bottom, 'every window is over the area').toBe(true);
+    expect(r.left >= a.left - 1 && r.top >= a.top - 1 && r.right <= a.right + 1 && r.bottom <= a.bottom + 1, 'every window lies inside the area\'s borders').toBe(true);
   }
 });
 
@@ -1263,7 +1280,9 @@ test("28. Present For You: the box stands inside the box's area after the words,
   for (const k of ['left', 'top'] as const) expect(p[k], `the present's ${k} is inside the area`).toBeGreaterThanOrEqual(a[k] - 1);
   for (const k of ['right', 'bottom'] as const) expect(p[k], `the present's ${k} is inside the area`).toBeLessThanOrEqual(a[k] + 1);
   await expect(present).toContainText('A present for Kooper Trooper');
-  await expect(present.getByRole('button', { name: 'Open' })).toHaveCount(POISON === 'season-two' ? 1 : 0);
+  /* The defect (KB_POISON=season-two): an Open shown to a reader who did not write the post. Fails at the count of Open buttons. */
+  if (POISON === 'season-two') await page.evaluate(() => { const b = document.createElement('button'); b.textContent = 'Open'; document.querySelector('.kb-origin-area .dw-present-words')!.append(b); });
+  await expect(present.getByRole('button', { name: 'Open' })).toHaveCount(0);
   const words = await borderBox(area(page).getByText('Anyway the new level editor is fine').first());
   expect(p.top, 'the present is under the words').toBeGreaterThanOrEqual(words.bottom - 1);
 });

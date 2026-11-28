@@ -17,6 +17,12 @@ import { instance } from '../../index.ts';
 import { cardsUi } from '../cards.ts';
 import { PresentEffect, UNWRAP_MS } from './Effect.tsx';
 
+const account = { id: 'acct-1' };
+vi.mock('../../../../engine/ui/player.tsx', async (original) => {
+  const real = await original<typeof import('../../../../engine/ui/player.tsx')>();
+  return { ...real, usePlayer: () => { const p = real.usePlayer(); return { ...p, session: { ...p.session, account: account.id } }; } };
+});
+
 const post = { id: 'post-1', character: 'author', kind: 'post', thread: 't', payload: { body: 'Hello.' }, currentPayload: { body: 'Hello.' }, targetActId: null, seq: 1, createdAt: '2026-11-27T10:00:00.000Z', editedAt: null, shownEditedAt: null } as unknown as Act;
 const box = (over: Partial<CardPlay> = {}): CardPlay => ({ id: 'box1', card: 'present-for-you', layer: 1, caster: 'giver', message: '', config: {}, playedAt: '2026-11-27T11:00:00.000Z', post: post.id, ...over });
 const names: Record<string, string> = { author: 'Spritey', giver: 'Wario' };
@@ -85,6 +91,57 @@ describe('the box, for the post\'s author', () => {
     expect(container.querySelector('.dw-present')).toBeNull();
     act(() => { remount(); });
     expect(container.querySelector('.dw-present')).toBeNull();
+  });
+
+  describe('what is remembered is kept per box, per post and per account', () => {
+    const second = box({ id: 'box2', post: 'post-2' });
+    const post2 = { ...post, id: 'post-2' } as Act;
+    const world = (fakes: { open?: (id: string) => Promise<unknown> } = {}) => {
+      let held: Fake | undefined;
+      let again: () => void = () => {};
+      const Host = () => { const [, set] = useState(0); again = () => set((n) => n + 1); return (<><section data-testid="one"><PresentEffect {...propsOf({ author: true })} /></section><section data-testid="two"><PresentEffect {...propsOf({ author: true, plays: [second] })} post={post2} /></section></>); };
+      const view = renderInWorld(<Host />, { instance, cards: cardsUi, seed: (fake) => { held = fake; return fake; } });
+      vi.spyOn(held!, 'openGift').mockImplementation(((id: string) => (fakes.open ?? (async () => opening))(id)) as never);
+      vi.spyOn(held!, 'cardEnds').mockImplementation(async () => []);
+      return { ...view, again };
+    };
+    const one = () => within(screen.getByTestId('one'));
+    const two = () => within(screen.getByTestId('two'));
+    beforeEach(() => { account.id = 'acct-1'; });
+
+    test('what became of one post\'s box is said under that post alone', async () => {
+      world({ open: async () => ({ ok: true as const, value: { box: 'box1', did: 'returned' as const, gift: null, why: 'a ward' } }) });
+      await act(async () => { fireEvent.click(one().getByRole('button', { name: 'Open' })); });
+      await later(UNWRAP_MS + 50);
+      expect(one().getByText(/went back to Wario/u)).toBeInTheDocument();
+      expect(two().queryByText(/went back to/u)).toBeNull();
+      expect(two().getByRole('button', { name: 'Open' })).toBeInTheDocument();
+    });
+
+    test('a box being opened disables its own Open and no other box\'s', async () => {
+      world({ open: () => new Promise(() => {}) });
+      await act(async () => { fireEvent.click(one().getByRole('button', { name: 'Open' })); });
+      expect(one().getByRole('button', { name: 'Open' })).toBeDisabled();
+      expect(two().getByRole('button', { name: 'Open' })).toBeEnabled();
+    });
+
+    test('a refusal puts focus back on the button of the box it came from', async () => {
+      world({ open: async (id) => (id === 'box2' ? { ok: false as const, error: 'a ward holds this post' } : opening) });
+      await act(async () => { fireEvent.click(two().getByRole('button', { name: 'Open' })); });
+      await later(0);
+      expect(two().getByRole('button', { name: 'Open' })).toHaveFocus();
+    });
+
+    test('a sign-out and a sign-in as another account on the same backend starts with nothing remembered', async () => {
+      const { again } = world({ open: async () => ({ ok: true as const, value: { box: 'box1', did: 'returned' as const, gift: null, why: 'a ward' } }) });
+      await act(async () => { fireEvent.click(one().getByRole('button', { name: 'Open' })); });
+      await later(UNWRAP_MS + 50);
+      expect(one().queryByText(/went back to Wario/u)).not.toBeNull();
+      account.id = 'acct-2';
+      act(() => { again(); });
+      expect(one().queryByText(/went back to Wario/u)).toBeNull();
+      expect(one().getByRole('button', { name: 'Open' })).toBeInTheDocument();
+    });
   });
 
   test('under reduced motion there is no unwrap: the box is gone as soon as the answer is', async () => {
