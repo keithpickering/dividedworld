@@ -31,7 +31,7 @@ begin
   -- One firing for each queue row, but the first drains them all: a row at or below the highest id this transaction already drained has been sent, and returns at once, without reading the queue (a transaction of N
   -- statements would otherwise scan the drain's dead rows N times). A row queued after a flush has a higher id, so it flushes. The setting is transaction-local, and a rolled-back savepoint takes it back with the rows.
   if new.id <= coalesce(nullif(current_setting('kayfabb.live_flushed', true), ''), '0')::bigint then return null; end if;
-  -- Every row: `where true`, since a deployed session refuses a DELETE with no WHERE (pg-safeupdate; 0460).
+  -- Every row: `where true`, since a deployed session refuses a DELETE with no WHERE (pg-safeupdate; 0462).
   for q in delete from live_list_queue d where true returning d.id, d.threads, d.boards loop
     ts := ts || q.threads;
     extra := extra || q.boards;
@@ -73,7 +73,7 @@ begin
   with next as (select p.act from post_search p where rb.after_act is null or p.act > rb.after_act order by p.act limit batch),
        rewritten as (update post_search p set words = search_words_of(p.act, lang) from next where p.act = next.act returning p.act)
   select count(*)::integer, (array_agg(r.act order by r.act desc))[1] into n, last_act from rewritten r;
-  -- The one record, by its key (pg-safeupdate refuses a DELETE or UPDATE with no WHERE; 0460).
+  -- The one record, by its key (pg-safeupdate refuses a DELETE or UPDATE with no WHERE; 0462).
   if n < batch then
     delete from search_rebuild where only_one;
   else

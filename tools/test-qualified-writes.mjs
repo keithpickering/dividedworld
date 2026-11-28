@@ -123,7 +123,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qualified-writes-'));
 fs.writeFileSync(path.join(tmp, '0455_live_lists_and_self.sql'), flush(''));
 const bad = spawnSync(process.execPath, [script, tmp], { encoding: 'utf8' });
 check('the command exits 1 on a folder holding the 28 Nov drain, naming it', bad.status === 1 && bad.stderr.includes('live_lists_flush(), as 0455_live_lists_and_self.sql'), `${bad.status} ${bad.stderr}`);
-fs.writeFileSync(path.join(tmp, '0460_qualified_writes.sql'), flush('where true '));
+fs.writeFileSync(path.join(tmp, '0462_qualified_writes.sql'), flush('where true '));
 const good = spawnSync(process.execPath, [script, tmp], { encoding: 'utf8' });
 check('the command exits 0 once a later migration qualifies it', good.status === 0, `${good.status} ${good.stderr}`);
 const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'qualified-writes-empty-'));

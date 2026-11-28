@@ -1,13 +1,13 @@
--- A thread and a reply commit, and the commit drains the live lists (supabase/migrations/0460_qualified_writes.sql).
+-- A thread and a reply commit, and the commit drains the live lists (supabase/migrations/0462_qualified_writes.sql).
 --
 -- On 28 November making a thread on dw.gripe failed at commit: live_lists_flush (0455), the deferred constraint trigger that drains live_list_queue, drained it with a bare `delete ... returning`, and a
--- deployed session loads pg-safeupdate, which refuses a DELETE with no WHERE. 0460 drains it `where true`. This file commits through the path a player takes: start_thread and then post, each as a signed-in
+-- deployed session loads pg-safeupdate, which refuses a DELETE with no WHERE. 0462 drains it `where true`. This file commits through the path a player takes: start_thread and then post, each as a signed-in
 -- player on a connection of its own (tests.commit), so the trigger fires at a real commit and not at `set constraints all immediate`.
 --
 -- 1. The thread and the reply are committed, the queue is empty after each commit, and each commit sent the thread's `row` on its board and the board's entry on `index`.
 -- 2. A transaction that queues twice, flushing between, drains both: the second flush is not skipped as one already sent.
 --
--- What this file cannot show: the suite's Postgres loads no pg-safeupdate, so the bare drain passed here before 0460 too. The guard that is red on 0455 as written is tools/check-qualified-writes.mjs, in the build.
+-- What this file cannot show: the suite's Postgres loads no pg-safeupdate, so the bare drain passed here before 0462 too. The guard that is red on 0455 as written is tools/check-qualified-writes.mjs, in the build.
 
 do $$
 declare
