@@ -1013,7 +1013,7 @@
   font-size: var(--kb-glass-size-phone-small);
 }
 
-/* Tighter letters on the phone, so "Minimal Green", the longest name, still fits three across in its 113px tile. */
+/* Tighter letters on the phone, so a longer theme name still fits three across in a phone-width tile. */
 :where(:root[data-kb-layout='phone']) .kb-tp-tile > b {
   letter-spacing: 0.5px;
 }
