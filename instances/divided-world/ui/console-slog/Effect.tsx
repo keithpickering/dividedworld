@@ -179,6 +179,17 @@ function columnsOf(pre: HTMLElement): number {
   return one > 0 && across > 0 ? Math.max(1, Math.floor(across / one + 1e-6)) : 0;
 }
 
+/** The height of one line of the terminal's face, from a probe of four lines. 0 where nothing can be measured. */
+function lineHeightOf(pre: HTMLElement): number {
+  const probe = document.createElement('div');
+  probe.textContent = 'M\nM\nM\nM';
+  probe.setAttribute('style', 'position:absolute;visibility:hidden;white-space:pre');
+  pre.parentElement?.append(probe);
+  const height = probe.getBoundingClientRect().height / 4;
+  probe.remove();
+  return height;
+}
+
 /** `lessMotion`, kept current: it follows the glass's setting and the system's, so a toggle while the terminal is up takes hold at once. */
 function useLessMotion(): boolean {
   const [less, setLess] = useState(lessMotion);
@@ -342,11 +353,41 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     for (const u of units) if (u.kind === 'char') widths[u.row ?? 0] = (widths[u.row ?? 0] ?? 0) + [...u.ch].length;
     return Array.from(widths, (w) => w ?? 0);
   }, [units]);
+  /* An image is a block of its own: the lines it renders, measured when it starts to be drawn and when it resizes (it loads late), so the sparkle's rows line up with the text below it. */
+  const images = useMemo(() => {
+    const found: { row: number; start: number }[] = [];
+    units.forEach((u, i) => { if (u.kind === 'band' && (i === 0 || units[i - 1]!.kind !== 'band' || (units[i - 1] as { band: number }).band + 1 !== u.band)) found.push({ row: u.row ?? 0, start: i }); });
+    return found;
+  }, [units]);
+  const started = images.filter((im) => im.start < shown).length;
+  const [bandRows, setBandRows] = useState<readonly number[]>([]);
+  useLayoutEffect(() => {
+    const el = pre.current;
+    if (!drawn || !el || images.length === 0 || ground.sparkles.length === 0) return;
+    const boxes = [...el.querySelectorAll<HTMLElement>('[data-kb-slog-image]')];
+    const measure = (): void => {
+      const line = lineHeightOf(el);
+      if (!(line > 0)) return;
+      /* A box's margins are a third of a line between them. */
+      const next = boxes.map((box) => Math.max(1, Math.round((box.getBoundingClientRect().height + line / 3) / line)));
+      setBandRows((now) => (now.length === next.length && now.every((n, i) => n === next[i]) ? now : next));
+    };
+    const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    for (const box of boxes) resize?.observe(box);
+    measure();
+    return () => resize?.disconnect();
+  }, [drawn, images, started, columns, ground.sparkles.length]);
   const sparkles = useMemo(() => {
-    /* No sparkle under an image: its rendered rows are not the text's, so the grid would not line up. */
-    if (columns <= 0 || ground.sparkles.length === 0 || units.some((u) => u.kind === 'band')) return [];
-    return ground.sparkles.map((sp) => sparkleRows(sp, sp.still || reduced ? 0 : frame, columns, Math.max(1, lengths.length), (row) => lengths[row] ?? 0));
-  }, [ground.sparkles, columns, lengths, units, frame, reduced]);
+    if (columns <= 0 || ground.sparkles.length === 0) return [];
+    /* The cells the words fill, a row at a time down the screen: an image counts as the rows it renders, which are filled whole. */
+    const filled: number[] = [];
+    const lastRow = Math.max(lengths.length - 1, ...images.map((im) => im.row));
+    for (let row = 0; row <= lastRow; row++) {
+      images.forEach((im, n) => { if (im.row === row) for (let r = 0; r < (bandRows[n] ?? 1); r++) filled.push(columns); });
+      filled.push(lengths[row] ?? 0);
+    }
+    return ground.sparkles.map((sp) => sparkleRows(sp, sp.still || reduced ? 0 : frame, columns, Math.max(1, filled.length), (row) => filled[row] ?? 0));
+  }, [ground.sparkles, columns, lengths, images, bandRows, frame, reduced]);
 
   /* What is drawn depends on the units, the place and the line colors alone: a sparkle's tick redoes neither. */
   const shownNodes = useMemo(() => draw(units, shown, colors), [units, shown, colors]);

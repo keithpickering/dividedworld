@@ -313,10 +313,12 @@ describe('Console Slog', () => {
 
 const run = (start: number, end: number, plain: NonNullable<TextRun['plain']>, mode: TextRun['mode'] = 'wrap', key = `r${start}`): TextRun => ({ start, end, key, z: 0, mode, render: () => null, plain });
 /** The terminal measured: a character is 8 px wide, the terminal's text `columns` of them. */
-function measured(columns: number): void {
+function measured(columns: number, bandRows = 0): void {
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     const width = this.tagName === 'SPAN' && this.textContent === 'M'.repeat(50) ? 400 : this.classList.contains('dw-slog-out') ? columns * 8 : 0;
-    return { width, height: 0, top: 0, left: 0, right: width, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    /* A line is 20 px; a probe of four lines is 80; an image box is `bandRows` lines less its margins' third of a line. */
+    const height = this.tagName === 'DIV' && this.textContent === 'M\nM\nM\nM' ? 80 : this.classList.contains('dw-slog-image') ? bandRows * 20 - 20 / 3 : 0;
+    return { width, height, top: 0, left: 0, right: width, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
   });
 }
 /** The lines typed so far, as the page draws them: a break where the terminal wrapped or the art begins, and no label for a reader of the page. */
@@ -466,15 +468,22 @@ describe('Console Slog, with the forms the cards around it lend', () => {
     expect(now()).toBe(still);
   });
 
-  test('the sparkle has a row for each row of text, and none under an image', () => {
+  test('the sparkle has a row for each row of text, and past an image it counts the rows the image renders: cells below it line up with the text, none over it', () => {
+    const sparkle = { glyphs: '*', density: 1, seed: 5, still: true };
     measured(30);
-    const sparkle = { glyphs: '*', density: 0.4, seed: 5, still: true };
     const first = mount({ body: 'one\ntwo', sparkle });
     expect(document.querySelector('[data-kb-slog-sparkle]')!.textContent!.split('\n')).toHaveLength(2);
     first.unmount();
     play = { ...play, id: `${play.id}-i` };
-    mount({ body: 'one [img]https://e.test/p.png[/img]', sparkle });
-    expect(document.querySelector('[data-kb-slog-sparkle]')).toBeNull();
+    vi.restoreAllMocks();
+    measured(30, 3);
+    mount({ body: 'one\n[img]https://e.test/p.png[/img]two\nthree', sparkle });
+    const rows = document.querySelector('[data-kb-slog-sparkle]')!.textContent!.split('\n');
+    /* one, [IMG] p.png, three rows of picture, two, three. */
+    expect(rows).toHaveLength(7);
+    expect(rows.map((r) => r.trim() !== '')).toEqual([true, true, false, false, false, true, true]);
+    expect(rows[0]!.slice(0, 3).trim(), 'the words\' own cells stay clear').toBe('');
+    expect(rows[5]!.slice(0, 3).trim()).toBe('');
   });
 
   test('a rewound post types the rewound words, forms and all', () => {
