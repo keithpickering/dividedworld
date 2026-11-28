@@ -38,6 +38,7 @@ export function mergeLogs(newer: Log, older: Log): Log {
     reports: [...newer.reports, ...older.reports],
     appeals: [...newer.appeals, ...older.appeals],
     cosmetics: [...newer.cosmetics, ...older.cosmetics],
+    ...(newer.gives === undefined && older.gives === undefined ? {} : { gives: [...(newer.gives ?? []), ...(older.gives ?? [])] }),
     falls: [...newer.falls, ...older.falls],
     before: older.before,
   };
@@ -157,8 +158,12 @@ export function useLog(api: KayfaApi, doc: LogDoc, mine: readonly MyCharacter[],
   const current = held.doc === doc ? held : heldOf(doc, mine, nextSettlement);
   if (current !== held) setHeld(current);
 
-  const data = useMemo<LogData>(() => ({ ...logDataOf(doc, mine, nextSettlement, current.estimate), log: current.log, acts: current.acts, names: current.names, staff: current.staff, titles: current.titles, states: current.states }),
-    [doc, mine, nextSettlement, current]);
+  /* What the boxes hold: the document's (`log_page`, the first page's) and each older page's own (`Log.gives`, `my_gives`). */
+  const data = useMemo<LogData>(() => {
+    const own = logDataOf(doc, mine, nextSettlement, current.estimate);
+    const gives = current.log.gives === undefined ? own.gives : new Map([...(own.gives ?? []), ...current.log.gives.map((g) => [g.box, g] as const)]);
+    return { ...own, ...(gives === undefined ? {} : { gives }), log: current.log, acts: current.acts, names: current.names, staff: current.staff, titles: current.titles, states: current.states };
+  }, [doc, mine, nextSettlement, current]);
 
   /* The estimate that was not in time fills in when it lands; the Acts its lines name, which the page did not, are read then. */
   useEffect(() => {

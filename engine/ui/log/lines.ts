@@ -1018,7 +1018,7 @@ function cardRows(data: LogData, words: Words): LogRow[] {
     if (boxCard !== null && play && boxCard !== e.card) {
       const writes = instance.cards.find((c) => c.key === e.card)?.writes !== undefined;
       const place = post ? actLink(post, data, words, caster ?? undefined) : null;
-      /* A card to give carries no price, and so does a Move that costs nothing: what the giver's own rows show cannot tell the two apart until the open names how, so an unopened box says only what is true of both. */
+      /* A card to give carries no price, and so does a Move that costs nothing: the box's own read (`gives`, on every page) says which it is, so the line says how it was wrapped from the first minute; only a box with no such read (a payload older than the field) is told from its open, or from its price, as before. */
       /* The box's own read says how it was wrapped from the first minute (`gives`); a box older than that read says it on its open, and an open written before a box could give has no `how` and was a spring. */
       const given = give !== undefined ? give.how === 'give' : opening?.payload.how === 'give';
       const sprung = give !== undefined ? !given : opening === undefined ? e.price > 0 : !given;

@@ -15,6 +15,7 @@
 --   6. reverse_card       copied whole from 0457: an unopened gear box gives its copy back to the giver, unworn, in an `unwrapped` row naming the end; a card box returns its card as before.
 --   7. my_returned_gifts  dropped, with its grant: the open Act now names the card, so the author needs no private path to it.
 --   8. log_page          copied whole from 0423_rulings_alerts.sql: the page also carries `gives`, what each of the caller's own boxes on the page holds ({box, how, card, gear} from gift_box, found by the box Acts the page's own card rows name, and only where gift_box's account is the caller's), so the giver's wrap row names a gear or a card to give from the first minute.
+--   9. my_gives          a view of the caller's own gift_box rows ({box, how, card, gear}), read by box for the boxes on a page of the log older than the first, which log_page's `gives` does not carry.
 --
 -- Append-only: nothing here updates or deletes a row. Ways out: an unopened box waits, with its copy or card inside, until the author opens it or an admin ends it, and an admin's end gives it back to the giver. Masks: the open Act names what was inside only once the box is opened, which both players were told
 -- before acting; the wrap's refusals are computed from the caller's own hand and wardrobe. Cost at a busy instance's scale: a wrap adds one gift_box row and one gear row, an open one Act and one ledger row; gear_held counts a gear's rows for one account, by (account, gear).
@@ -1564,3 +1565,13 @@ begin
   );
 end
 $function$;
+
+-- ---- 9. my_gives ----
+
+-- Why: log_page carries `gives` for the first page of the giver's log only, so a box on an older page, read through the views, named no gear and no "to give" until opened. The older page reads this view for the boxes its own
+-- card rows name, one query keyed by gift_box's primary key. A private fact, the giver's alone: security invoker, so gift_box's own row policy (`own`, account = auth.uid(), 0457) decides the rows, and the view repeats it.
+-- Another account reads none, an anonymous caller is refused. A read: it adds no state, so no way out. Cost at a busy instance's scale: a page of the log asks for at most the boxes on that page.
+create view my_gives with (security_invoker = true) as
+  select g.box, g.how, g.card, g.gear from gift_box g where g.account = auth.uid();
+revoke all on my_gives from public, anon;
+grant select on my_gives to authenticated;

@@ -5126,7 +5126,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     log(before) {
       const account = me()?.id;
       /* Each source as the adapter reads its view (web/src/data/supabase.ts): newest first at or before the cursor, a page long, or all at one instant. */
-      return readLogPageNow((range) => {
+      const page = readLogPageNow((range) => {
         const until = 'at' in range || range.before === null ? Infinity : micros(range.before);
         const at = 'at' in range ? micros(range.at) : null;
         const fits = (ms: number) => account !== undefined && (at === null ? ms * 1000 <= until : ms * 1000 === at);
@@ -5230,6 +5230,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
           ...modLogOf(account, newest, fits),
         };
       }, before ?? null);
+      /* my_gives, as the adapter reads it for the page's boxes: the caller's own boxes among the page's card rows, and no one else's. */
+      const gives = page.cards.flatMap((c) => { const g = c.act === null ? undefined : gifts.get(c.act); return g !== undefined && g.account === account ? [{ box: c.act!, how: g.how, card: g.card ?? null, gear: g.gear ?? null }] : []; }).filter((g, i, all) => all.findIndex((x) => x.box === g.box) === i);
+      return gives.length === 0 ? page : { ...page, gives };
     },
     playMoment,
     rewindView,

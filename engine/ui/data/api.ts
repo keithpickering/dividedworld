@@ -2251,6 +2251,8 @@ export interface CrowdPaid {
 }
 
 export interface Log {
+  /** What the caller's own boxes among this page's card rows hold (`my_gives`), for a page read by `log(before)`; the first page's are `LogPage.gives`. Absent: none is known. */
+  readonly gives?: readonly LogGive[];
   /** The warn points the player's characters were given, by when each landed (`my_infractions`). */
   readonly infractions: readonly LogInfraction[];
   /** The bans laid on the player's characters, by when each began (`my_bans`). */

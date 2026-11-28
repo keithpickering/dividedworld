@@ -4,6 +4,7 @@
  * and the author's own line from the same Act. A third account's log holds no row about the box.
  */
 import { cleanup, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Instance, Settings } from '../../rules/types.ts';
 import type { Gift } from '../../rules/cards.ts';
@@ -182,5 +183,22 @@ describe('a present in the log', () => {
     const asked = spy.mock.calls.filter(([ids]) => ids.includes(a.id) || ids.includes(b.id));
     expect(asked).toHaveLength(1);
     expect([...asked[0]![0]].sort()).toEqual([a.id, b.id].sort());
+  });
+
+  test('an older page names what its unopened boxes hold: the gear and its wardrobe line, and a card to give', async () => {
+    const { fake, anaFace, bo, opener } = setup();
+    await wrapGift(fake, anaFace, opener, { kind: 'gear', gear: 'hat' });
+    const { act: other } = fake.seed.thread('general', fake.seed.character(bo, 'Bo Alt', 'face'), 'Again', 'y'.repeat(30));
+    await wrapGift(fake, anaFace, other, { kind: 'card', card: 'blot', config: {}, how: 'give' });
+    /* The first page as the document holds it, with the boxes left for the next page; the older page is read by `log(before)` and brings what the boxes hold with it. */
+    const page = await fake.logPage(null);
+    vi.spyOn(fake, 'logPage').mockResolvedValue({ ...page, gives: [], log: { ...page.log, cards: [], playsOnMine: [], before: '2999-01-01T00:00:00.000Z' } });
+    const boot = await fake.boot();
+    const doc = await loadLog({ api: fake, signedIn: () => true }, () => Promise.resolve());
+    renderIn(fake, <LogScreen doc={doc as LogDoc} />, { path: '/log', boot, instance: world });
+    await userEvent.click(await screen.findByRole('button', { name: 'Show older lines' }));
+    await screen.findByText('You wrapped Top Hat in Present For You');
+    expect(row('You wrapped Top Hat in Present For You')).toContain('comes back to your wardrobe');
+    expect(screen.getByText('You wrapped Blot to give in Present For You')).toBeInTheDocument();
   });
 });

@@ -2221,9 +2221,10 @@ describe('the log', () => {
   const SHARES = [
     { settlement: 9, character: B, reason: 'heel.drewHeat', act: A, quadrant: 'excitedNegative', amount: 20 },
   ];
-  function logHarness(shares: unknown[] = SHARES) {
+  function logHarness(shares: unknown[] = SHARES, gives: unknown[] = []) {
     return harness((r) => {
       const name = r.url.pathname.replace(`${REST}/`, '');
+      if (name === 'my_gives') return rows(gives);
       if (name === 'my_ledger') return rows(LEDGER);
       if (name === 'my_ledger_shares') {
         const offset = Number(r.url.searchParams.get('offset') ?? 0);
@@ -2275,6 +2276,16 @@ describe('the log', () => {
       return undefined;
     });
   }
+
+  it('reads what the boxes on an older page hold from my_gives, once for the page, keyed by the page\'s boxes', async () => {
+    const h = logHarness(SHARES, [{ box: C, how: 'give', card: null, gear: 'hat' }]);
+    const log = await h.api.log();
+    expect(log.gives).toEqual([{ box: C, how: 'give', card: null, gear: 'hat' }]);
+    const asked = h.to('my_gives');
+    expect(asked).toHaveLength(1);
+    expect(asked[0]!.url.searchParams.get('box')).toContain(C);
+    expect(asked[0]!.url.searchParams.get('select')).toBe('box,how,card,gear');
+  });
 
   it('reads the player\'s own views, each newest first and a page long, and the shares of the settlements it read', async () => {
     const h = logHarness();

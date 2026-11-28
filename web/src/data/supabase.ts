@@ -1277,6 +1277,18 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     } catch { return new Map(); }
   };
 
+  /*
+   * What the caller's own boxes among a page's card rows hold (`my_gives`, 0459: the giver's own gift_box rows, none of anyone else's), by the boxes' Acts the rows name: the older pages' counterpart of `log_page`'s `gives`.
+   * One read for the page's boxes, in chunks of ids. A read that fails leaves the lines to say what they did before the field, never an unread page.
+   */
+  const readGives = async (cards: readonly { readonly act: string | null }[]): Promise<LogGive[]> => {
+    const boxes = [...new Set(cards.flatMap((c) => (c.act === null ? [] : [c.act])))];
+    if (boxes.length === 0) return [];
+    try {
+      return (await byChunks(boxes, (part) => list(() => client.from('my_gives').select('box,how,card,gear').in('box', part)))).map((r): LogGive => ({ box: r['box'], how: r['how'] === 'give' ? 'give' : 'spring', card: str(r['card']), gear: str(r['gear']) }));
+    } catch { return []; }
+  };
+
   /* The views the log is read from, one range of them: what `log` reads, and what `logPage` reads again for a page that would not move. */
   const readLogViews = async (range: LogRange): Promise<LogRead> => {
     /*
@@ -2407,8 +2419,10 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
      * (engine/ui/data/log-page.ts). A page that would not move the cursor is read again at its one instant, every row there, a
      * page of rows at a time in an order that holds still. Every view answers from the caller's own rows alone.
      */
-    log(before) {
-      return readLogPage(readLogViews, before ?? null);
+    async log(before) {
+      const log = await readLogPage(readLogViews, before ?? null);
+      const gives = await readGives(log.cards);
+      return gives.length === 0 ? log : { ...log, gives };
     },
     /* What admins did to the player's own posts (`my_conduct_log`, 0340): the caller's own rows, newest first; an unknown outcome is no row. */
     async conductLog() {

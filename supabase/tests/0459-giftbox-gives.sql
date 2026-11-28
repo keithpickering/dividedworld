@@ -347,6 +347,21 @@ begin
   perform pg_temp.expect(jsonb_array_length(coalesce(doc -> 'gives', '[]'::jsonb)) = 0 and doc::text not like '%gg-hat%', format('a third account''s page carries a giver''s box: %s', doc -> 'gives'));
 end $$;
 
+-- ---- my_gives reads the caller's own boxes alone ----
+select tests.unbecome();
+do $$
+declare ann uuid := pg_temp.fix('ann'); bob uuid := pg_temp.fix('bob'); n integer;
+begin
+  perform tests.become(ann);
+  select count(*) into n from my_gives where gear = 'gg-hat' and how = 'give';
+  perform tests.unbecome();
+  perform pg_temp.expect(n >= 1, 'the giver''s my_gives does not name the gear in their box');
+  perform tests.become(bob);
+  select count(*) into n from my_gives;
+  perform tests.unbecome();
+  perform pg_temp.expect(n = 0, format('another account reads %s of the giver''s boxes through my_gives', n));
+end $$;
+
 -- ---- my_returned_gifts is gone ----
 select tests.unbecome();
 do $$
