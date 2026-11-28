@@ -14,6 +14,7 @@ import type { Slot } from '../data/api.ts';
 import { playOf, withheld, type CardRules, type Play, type Rarity } from '../../rules/cards.ts';
 import type { Alignment, Settings } from '../../rules/types.ts';
 import type { CardArt, CardUi } from './types.ts';
+import { sentence } from '../glass/RefusalLine.tsx';
 
 /** A post long enough that any length-based price has reached its most. */
 const VERY_LONG = 1_000_000;
@@ -89,11 +90,8 @@ export const unknownFace = (key: string, back: BackLook | undefined): CardFace =
 export const refundedFace = (key: string, back: BackLook | undefined, refund: number): CardFace =>
   plainFace(key, `Withdrawn: refunded ${orbs(refund)} ${refund === 100 ? 'orb' : 'orbs'}.`, back);
 
-/** The server's words for a refusal, or the screen's own, said plainly: a capital and a stop (the server already names a price as orbs). */
-export function plainRefusal(error: string): string {
-  const said = error.charAt(0).toUpperCase() + error.slice(1);
-  return /[.!?]$/.test(said) ? said : `${said}.`;
-}
+/** The server's words for a refusal, or the screen's own, said plainly: a capital and a stop (the server already names a price as orbs). Kept for one task under its old name; `RefusalLine`'s `sentence` is the rule. */
+export const plainRefusal = (error: string): string => sentence(error, []);
 
 /** The alignment as a tag reads it. */
 export const alignmentTag = (alignment: Alignment): string => alignment.charAt(0).toUpperCase() + alignment.slice(1);
