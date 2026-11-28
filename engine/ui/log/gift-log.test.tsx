@@ -268,4 +268,32 @@ describe('a present in the log', () => {
     await waitFor(() => expect(screen.getByText(OPENED)).toBeInTheDocument());
     expect(row(OPENED)).toContain("Bo Face opened your present on Bo Face's post #1: Blot landed.");
   });
+
+  /* An admin's end of a box: the giver's "ended" row says what came back and what did not, true of each kind of box (a card to spring, a card to give, a gear). */
+  describe('an admin ending a box, the giver\'s ended row', () => {
+    const ended = async (gift: Gift) => {
+      const { fake, ana, anaFace, opener } = setup();
+      const wrapped = await wrapGift(fake, anaFace, opener, gift);
+      fake.signInAs(fake.seed.account('boss', { admin: true }));
+      expect((await fake.reverseCard(wrapped.id)).ok).toBe(true);
+      fake.signInAs(ana);
+      await logOf(fake);
+      await waitFor(() => expect(row('Your Present For You was ended')).toBeDefined());
+      return row('Your Present For You was ended')!;
+    };
+    test('a spring box: the card is back in the hand, and no cost is refunded', async () => {
+      const text = await ended({ kind: 'card', card: 'blot', config: {}, how: 'spring' });
+      expect(text).toContain("An admin ended your Present For You on Bo Face's post #1. Blot is back in your hand; the box's cost, and the cost of a Move in it, are not refunded.");
+      expect(text).not.toContain('the card are not refunded');
+    });
+    test('a give box: the card is back in the hand, and the box cost is not refunded', async () => {
+      const text = await ended({ kind: 'card', card: 'blot', config: {}, how: 'give' });
+      expect(text).toContain("An admin ended your Present For You on Bo Face's post #1. Blot is back in your hand; the box's cost is not refunded.");
+    });
+    test('a gear box: the gear is back in the wardrobe, and the line never says a card is not refunded', async () => {
+      const text = await ended({ kind: 'gear', gear: 'hat' });
+      expect(text).toContain("An admin ended your Present For You on Bo Face's post #1. Top Hat is back in your wardrobe; the box's cost is not refunded.");
+      expect(text).not.toContain('the card');
+    });
+  });
 });

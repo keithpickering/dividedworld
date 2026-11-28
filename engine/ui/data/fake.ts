@@ -2955,6 +2955,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const openedBoxes = new Set<Id>();
   /** Boxes an admin ended unopened: an open of one says it is over, in the words of an open of any ended box. */
   const endedBoxes = new Set<Id>();
+  /* The row of a box an admin ended, kept as gift_box keeps it (no row is updated or deleted), so the giver's own read of the box still names what was inside. */
+  const endedGifts = new Map<Id, NonNullable<ReturnType<typeof gifts.get>>>();
   /**
    * The Edge Function's reading of a play, then `play_card` (0016_cards_screens.sql): the post is read and priced by its card's rules
    * (`decidePlay`), then the character, the card in hand and the layer are the database's, in that order.
@@ -4873,7 +4875,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       sendAct(end);
       /* An unopened present ended by an admin gives its gift back to the giver's hand (design 1.4). */
       const kept = gifts.get(play);
-      if (kept !== undefined) { gifts.delete(play); endedBoxes.add(play); }
+      if (kept !== undefined) { gifts.delete(play); endedBoxes.add(play); endedGifts.set(play, kept); }
       const giver = kept === undefined ? undefined : accounts.get(kept.account);
       if (kept?.card !== undefined && giver) { giver.cards[kept.card] = (giver.cards[kept.card] ?? 0) + 1; recordCard(giver.id, end.at, { card: kept.card, kind: 'returned', act: end.id, price: 0 }); }
       /* A gear box gives its copy back, unworn (gear_ledger `unwrapped`). */
@@ -5236,7 +5238,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         };
       }, before ?? null);
       /* my_gives, as the adapter reads it for the page's boxes: the caller's own boxes among the page's card rows, and no one else's. */
-      const gives = page.cards.flatMap((c) => { const g = c.act === null ? undefined : gifts.get(c.act); return g !== undefined && g.account === account ? [{ box: c.act!, how: g.how, card: g.card ?? null, gear: g.gear ?? null }] : []; }).filter((g, i, all) => all.findIndex((x) => x.box === g.box) === i);
+      const gives = page.cards.flatMap((c) => { const g = c.act === null ? undefined : gifts.get(c.act) ?? endedGifts.get(c.act); return g !== undefined && g.account === account ? [{ box: c.act!, how: g.how, card: g.card ?? null, gear: g.gear ?? null }] : []; }).filter((g, i, all) => all.findIndex((x) => x.box === g.box) === i);
       return gives.length === 0 ? page : { ...page, gives };
     },
     playMoment,
@@ -5908,7 +5910,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         threads: threads.flatMap((id) => core.thread(id) ?? []), boards: [...new Set(unnamed.board)].flatMap((id) => core.board(id) ?? []),
         standings: core.standingAmounts(ids), turns: announced, season: core.season(),
         /* gift_box as log_page's `gives` reads it: the caller's own unopened boxes among the boxes the page's card rows name by Act, and no one else's. */
-        gives: log.cards.flatMap((c) => { const g = c.act === null ? undefined : gifts.get(c.act); return g !== undefined && g.account === me()?.id ? [{ box: c.act!, how: g.how, card: g.card ?? null, gear: g.gear ?? null }] : []; }).filter((g, i, all) => all.findIndex((x) => x.box === g.box) === i),
+        gives: log.cards.flatMap((c) => { const g = c.act === null ? undefined : gifts.get(c.act) ?? endedGifts.get(c.act); return g !== undefined && g.account === me()?.id ? [{ box: c.act!, how: g.how, card: g.card ?? null, gear: g.gear ?? null }] : []; }).filter((g, i, all) => all.findIndex((x) => x.box === g.box) === i),
       };
     },
     setPresenceHidden(character, hidden) {
