@@ -23,6 +23,34 @@
 .dw-present.is-unwrapping .dw-present-art { animation: dw-present-fade 0.7s ease-in forwards; }
 @keyframes dw-present-lift { to { transform: translateY(-14px) rotate(-10deg); opacity: 0; } }
 @keyframes dw-present-fade { 60% { opacity: 1; } to { opacity: 0.2; } }
-.dw-present-form .dw-present-entry { display: flex; align-items: center; gap: 0.75rem; margin-block: 0.5rem; }
-.dw-present-ways { display: flex; flex-direction: column; gap: 0.25rem; }
-.dw-present-gear { width: 3rem; height: auto; flex: none; }
+/*
+ * What an opened box gave (Effect.tsx, Reveal): the card's face or the gear's default view, placed against the box's spot beside the line that says what became of it. It fills nothing,
+ * and it is capped so neither a tall gear image nor a card can exceed the area the box held. The lift is the item rising out of where the box sat; under reduced motion the item is
+ * shown at once (the effect also leaves the class off).
+ */
+.dw-present-outcome { display: flex; align-items: center; gap: 0.75rem; margin-block: 0.25rem; }
+.dw-present-reveal { display: block; flex: none; width: 4.5rem; max-width: 40%; max-height: 6.75rem; overflow: hidden; pointer-events: none; }
+.dw-present-reveal > img { display: block; width: 100%; max-height: 6.75rem; height: auto; object-fit: contain; }
+.dw-present-reveal > .kb-postcard { max-width: 100%; max-height: 6.75rem; }
+.dw-present-reveal.is-lifting { animation: dw-present-rise 0.7s ease-out both; }
+@keyframes dw-present-rise { from { transform: translateY(1.25rem) scale(0.6); opacity: 0; } 60% { opacity: 1; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .dw-present.is-unwrapping .dw-present-lid, .dw-present.is-unwrapping .dw-present-art, .dw-present-reveal.is-lifting { animation: none; }
+}
+.dw-present-open:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+/*
+ * The play form's two groups (ConfigForm.tsx): a heading (the form's shared label), then entries, each a face or default view beside its name and choice. The radios are native, so focus is
+ * the platform's ring; every choice is at least 44px tall.
+ */
+.dw-present-form { display: grid; gap: 14px; }
+.dw-present-cards, .dw-present-group { display: grid; gap: 8px; }
+.dw-present-form .dw-present-entry { display: flex; align-items: center; gap: 0.75rem; margin-block: 0; }
+.dw-present-face { flex: none; display: block; }
+.dw-present-face .kb-postcard { max-width: 4.5rem; }
+.dw-present-name { font-weight: 800; color: var(--kb-glass-text); }
+.dw-present-ways { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.dw-present-card { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; cursor: pointer; color: var(--kb-glass-text); }
+.dw-present-card input { flex: none; margin: 0; }
+.dw-present-card:has(input:focus-visible) { outline: 2px solid var(--kb-glass-ready-text); outline-offset: 2px; }
+.dw-present-gear { width: 3rem; max-height: 4.5rem; object-fit: contain; flex: none; }
