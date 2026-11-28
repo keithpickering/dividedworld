@@ -8,6 +8,7 @@ import { failureKind } from '../../engine/ui/data/api.ts';
 import type { AlertsPage, BoardPage, Boot, ContactLink, Estimate, IndexPage, KayfaApi, MyCharactersPage, MyInvite, ProfilePage, QueuePage, RecordPage, ScreenSettings, SeasonPage, Session, ThreadPage, UpdatesPage } from '../../engine/ui/data/api.ts';
 import { fallbackSettings } from './data/settings.ts';
 import { BootProvider } from '../../engine/ui/boot.tsx';
+import { useEndSplash } from '../../engine/ui/frame/splash/handoff.ts';
 import { CannotDisplay } from '../../engine/ui/frame/Unavailable.tsx';
 import { applyAppearance } from '../../engine/ui/appearance.ts';
 import { setTiltPreference } from '../../engine/ui/shine/tilt.ts';
@@ -380,6 +381,9 @@ function Booted({ api, known, first, children }: { readonly api: KayfaApi; reado
  * the slower of the two, never the two in a row. The routes are handed to the router at once, which starts the first route's load; a route
  * without a loader needs none.
  */
+/** Ends the first-load splash in the commit it mounts in: what draws in place of Gate's wait carries one. */
+function EndSplash() { useEndSplash(); return null; }
+
 function Gate({ routes, ready, children }: { readonly routes: readonly Route[]; readonly ready: boolean; readonly children: ReactNode }) {
   const { shown, attach } = useRouterInternals();
   useLayoutEffect(() => { attach(routes); });
@@ -389,7 +393,7 @@ function Gate({ routes, ready, children }: { readonly routes: readonly Route[]; 
   const waiting = loads && !shown.ready && !shown.failure;
   if (!opened && ready && !waiting) setOpened(true);
   if (!ready || (!opened && waiting)) return <main className="kb-page" aria-busy="true" />;
-  return <>{children}</>;
+  return <><EndSplash />{children}</>;
 }
 
 const EFFECTS: readonly string[] = [...effectCards(instanceUi)];
@@ -420,7 +424,7 @@ export function App({ api }: { readonly api: KayfaApi }) {
         /* No boot: the bare page, with the instance's own words and the way to try again. */
         ? (
           <KayfaProvider value={{ api, instance, ui: instanceUi, settings: fallbackSettings, ...FIXED_CHANCE }}>
-            <main className="kb-page"><CannotDisplay kind={failed} address={window.location.pathname + window.location.search} onRetry={retry} /></main>
+            <main className="kb-page"><EndSplash /><CannotDisplay kind={failed} address={window.location.pathname + window.location.search} onRetry={retry} /></main>
           </KayfaProvider>
         )
         : (

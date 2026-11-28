@@ -1070,3 +1070,40 @@ describe('The emailed link, through the app', () => {
     await waitFor(() => expect(window.location.pathname).toBe('/settings'));
   });
 });
+
+/* The first-load splash (index.html's #kb-splash) covers Gate's wait and goes in the commit the page draws in. */
+describe('the first-load splash', () => {
+  const splash = () => document.getElementById('kb-splash');
+  beforeEach(() => { document.body.insertAdjacentHTML('afterbegin', '<div id="kb-splash"></div>'); });
+  afterEach(() => { splash()?.remove(); });
+
+  test('it stays up while boot is held and is gone in the render that opens the page', async () => {
+    const fake = createFake({ instance, settings: fallbackSettings });
+    seedDemo(fake);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const boot = fake.boot.bind(fake);
+    vi.spyOn(fake, 'boot').mockImplementation(async () => { await held; return boot(); });
+    render(<App api={fake} />);
+    expect(splash()).not.toBeNull();
+    const gone: boolean[] = [];
+    const watch = new MutationObserver(() => {
+      if (document.querySelector('main[aria-busy="true"]') === null && document.querySelector('[role="banner"]') !== null) gone.push(splash() === null);
+    });
+    watch.observe(document.body, { childList: true, subtree: true, attributes: true });
+    release();
+    await screen.findByRole('banner');
+    watch.disconnect();
+    expect(splash()).toBeNull();
+    expect(gone.every(Boolean)).toBe(true);
+  });
+
+  test('with boot rejected it is gone when CannotDisplay draws', async () => {
+    const fake = createFake({ instance, settings: fallbackSettings });
+    fake.signInAs(fake.seed.account('unread'));
+    vi.spyOn(fake, 'boot').mockRejectedValue(new ReadFailure('offline'));
+    render(<App api={fake} />);
+    await screen.findByText(/You are not connected/u);
+    expect(splash()).toBeNull();
+  });
+});

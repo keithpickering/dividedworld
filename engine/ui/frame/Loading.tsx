@@ -15,9 +15,10 @@
  * are never shown. The status is read aloud when a load lands and is empty otherwise. The words stand on one line of a fixed width, cut
  * with an ellipsis where they run long, so a click's `Opening …` moves nothing around them (frame.css, .kb-address).
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigation } from '../router.tsx';
 import { shortenPath } from './address.ts';
+import { takeSplashLanding } from './splash/handoff.ts';
 
 const TICK_MS = 120;
 const HOLD_MS = 250;
@@ -66,6 +67,13 @@ export function Loading({ host = globalThis.location?.host ?? '' }: { readonly h
   }, [busy, address]);
 
   useEffect(() => clear, []);
+
+  /*
+   * A first-load splash that ended as this page drew means the page has landed: the meter starts full and holds as land() does. This
+   * is a layout effect, not the initial state, because the splash is ended by a layout effect of the same commit, which runs after
+   * every render of it; it runs before the paint, so the first frame already shows it full.
+   */
+  useLayoutEffect(() => { if (takeSplashLanding()) land(); }, []);
 
   const opening = pending ? `Opening ${host}${shortenPath(pending.to)}`.replace(/…?$/u, '…') : host;
   return (
