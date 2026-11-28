@@ -133,7 +133,7 @@ test("a filler action that makes runAction answer 500 stops the run with its err
   await assert.rejects(
     rehearse({
       scenario: tiny, mode: "stub", cassetteDir: join(out, "cassette"), runsDir: out,
-      act: async () => ({ status: 500, body: { error: "the action could not be completed; try again" } }),
+      act: async () => ({ status: 500, body: { error: "something went wrong. Try again" } }),
     }),
     /filler.*500/,
   );
