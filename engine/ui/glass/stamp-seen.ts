@@ -40,3 +40,12 @@ export function markStamp(character: Id, until: string, now: number): void {
     /* The store is unavailable: the ban is not remembered and slams again next time. */
   }
 }
+
+/** Forget every slammed ban on this browser: the list names the viewer's own banned masks and is not kept per account, so it leaves with the account's sign-out or switch. */
+export function clearStamps(): void {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    /* The store is unavailable: nothing was kept that this can reach. */
+  }
+}

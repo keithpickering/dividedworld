@@ -5,7 +5,7 @@ import type { AccountListener, Estimate, KayfaApi, MyCharacter, ReachListener, S
 import { createFake } from './data/fake.ts';
 import { testInstance } from './test-world.tsx';
 import { REACH_SPREAD_MS } from './alerts/useAlertFeed.ts';
-import { PlayerProvider, usePlayer } from './player.tsx';
+import { PlayerProvider, hudKey, usePlayer } from './player.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../rules/pronouns.ts';
 
 const char = (id: string, over: Partial<MyCharacter> = {}): MyCharacter => ({
@@ -408,6 +408,53 @@ describe('from the Task 7 re-review: drafts leave the device only with their acc
     localStorage.setItem('kb-draft:acc-1:t1', JSON.stringify({ text: 'unsent', as: 'a' }));
     w.emit({ signedIn: false, account: null, bar: null, conductAccepted: true });
     expect(localStorage.getItem('kb-draft:acc-1:t1')).toBeNull();
+  });
+});
+
+describe('the ban-stamp memory and the HUD\'s mask leave the device with their account (#1293)', () => {
+  function sessions() {
+    let listener: (s: Session) => void = () => {};
+    const { api } = stubApi({ onSession: ((l: (s: Session) => void) => { listener = l; return () => {}; }) as KayfaApi['onSession'] });
+    return { api, emit: (s: Session) => act(() => listener(s)) };
+  }
+  const seed = async (w: ReturnType<typeof sessions>) => {
+    render(<PlayerProvider api={w.api}><Probe /></PlayerProvider>);
+    await waitFor(() => expect(screen.getByTestId('hud').textContent).toBe('a'));
+    localStorage.setItem('kb-ban-stamps', JSON.stringify(['a|2099-01-01T00:00:00Z']));
+    localStorage.setItem(hudKey('acc-1'), 'a');
+  };
+  test('signed in with no account for a moment keeps them', async () => {
+    const w = sessions();
+    await seed(w);
+    w.emit({ signedIn: true, account: null, bar: null, conductAccepted: true });
+    expect(localStorage.getItem('kb-ban-stamps')).not.toBeNull();
+    expect(localStorage.getItem(hudKey('acc-1'))).toBe('a');
+  });
+  test('signing out takes the stamp memory and that account\'s HUD mask', async () => {
+    const w = sessions();
+    await seed(w);
+    localStorage.setItem(hudKey('acc-2'), 'z');
+    w.emit({ signedIn: false, account: null, bar: null, conductAccepted: true });
+    expect(localStorage.getItem('kb-ban-stamps')).toBeNull();
+    expect(localStorage.getItem(hudKey('acc-1'))).toBeNull();
+    expect(localStorage.getItem(hudKey('acc-2'))).toBe('z');
+  });
+  test('switching account takes the previous account\'s, and leaves the new account\'s HUD mask', async () => {
+    const w = sessions();
+    await seed(w);
+    localStorage.setItem(hudKey('acc-2'), 'z');
+    w.emit({ signedIn: true, account: 'acc-2', bar: null, conductAccepted: true });
+    expect(localStorage.getItem('kb-ban-stamps')).toBeNull();
+    expect(localStorage.getItem(hudKey('acc-1'))).toBeNull();
+    expect(localStorage.getItem(hudKey('acc-2'))).toBe('z');
+  });
+  test('a store that throws does not break signing out', async () => {
+    const w = sessions();
+    await seed(w);
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new Error('denied'); });
+    expect(() => w.emit({ signedIn: false, account: null, bar: null, conductAccepted: true })).not.toThrow();
+    vi.restoreAllMocks();
+    await waitFor(() => expect(screen.getByTestId('hud').textContent).not.toBe('a'));
   });
 });
 
