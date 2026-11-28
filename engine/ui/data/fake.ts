@@ -569,7 +569,7 @@ const refuse = (error: string, field?: string): Refusal => (field === undefined 
 const ok = <T,>(value: T): Answer<T> => ({ ok: true, value });
 const iso = (ms: number) => new Date(ms).toISOString();
 /** A `my_cosmetic_log` row with nothing said: each kind fills what it uses. */
-const NO_COSMETIC = { character: null, outcome: null, item: null, text: null, copies: null, trophy: null, name: null, by: null, byName: null, season: null, place: null, line: null, toName: null } as const;
+const NO_COSMETIC = { act: null, character: null, outcome: null, item: null, text: null, copies: null, trophy: null, name: null, by: null, byName: null, season: null, place: null, line: null, toName: null } as const;
 /** The kinds of Act that take no place in a thread (`acts_take_seq`, supabase/migrations/0109): an edit, a card's marks and the Mod Bots' meta acts. */
 const UNPLACED: ReadonlySet<ActKind> = new Set<ActKind>(['edit', 'card', 'set', 'take_back', 'spring', 'card_end', 'visit', 'visit_join', 'visit_end', 'report', 'report_verdict', 'intercept', 'infraction', 'ban', 'appeal', 'appeal_ruling', 'donation', 'draw', 'wash', 'poll', 'ballot', 'poll_close', 'open_gift']);
 
@@ -3201,8 +3201,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       sendAct(open);
       gifts.delete(boxId);
       openedBoxes.add(boxId);
-      if (held.gear !== undefined) account.gear[held.gear] = (account.gear[held.gear] ?? 0) + 1;
-      else { account.cards[held.card!] = (account.cards[held.card!] ?? 0) + 1; recordCard(account.id, open.at, { card: held.card!, kind: 'given', act: open.id, price: 0 }); }
+      if (held.gear !== undefined) {
+        account.gear[held.gear] = (account.gear[held.gear] ?? 0) + 1;
+        cosmeticEvents.push({ account: account.id, ms: open.at, row: { ...NO_COSMETIC, kind: 'given', id: open.id, act: open.id, at: iso(open.at), item: held.gear } });
+      } else { account.cards[held.card!] = (account.cards[held.card!] ?? 0) + 1; recordCard(account.id, open.at, { card: held.card!, kind: 'given', act: open.id, price: 0 }); }
       return ok({ box: boxId, did: 'given', gift: null, why: null, inside });
     }
     const openId = uuid();
@@ -4875,7 +4877,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const giver = kept === undefined ? undefined : accounts.get(kept.account);
       if (kept?.card !== undefined && giver) { giver.cards[kept.card] = (giver.cards[kept.card] ?? 0) + 1; recordCard(giver.id, end.at, { card: kept.card, kind: 'returned', act: end.id, price: 0 }); }
       /* A gear box gives its copy back, unworn (gear_ledger `unwrapped`). */
-      if (kept?.gear !== undefined && giver) giver.gear[kept.gear] = (giver.gear[kept.gear] ?? 0) + 1;
+      if (kept?.gear !== undefined && giver) {
+        giver.gear[kept.gear] = (giver.gear[kept.gear] ?? 0) + 1;
+        cosmeticEvents.push({ account: giver.id, ms: end.at, row: { ...NO_COSMETIC, kind: 'unwrapped', id: end.id, act: end.id, at: iso(end.at), item: kept.gear } });
+      }
       if (!onPost(p)) { const shown = publicAct(end); send('reach', 'effect', () => { for (const l of [...reachListeners]) l.onPlay?.(shown); }); }
       return ok({ act: end.id, play });
     },

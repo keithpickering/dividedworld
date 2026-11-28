@@ -2304,11 +2304,13 @@ export interface Log {
  * One line of the cosmetics log (`my_cosmetic_log`, 0213), the caller's own and never another account's. A `found` row is a Random Event of the character (`outcome`: the line it said, a piece of gear or a card, `item` the gear's or card's key,
  * `text` the line the Event was rolled with); a `granted` row is gear an admin gave (`item`, `copies`, `character` the mask it was given through, or null where the grant did not name one); an `awarded` row is a trophy given
  * (`by`, and the Boss's name in `byName`; a season's `season` and `place`; the award's own `line` where an admin wrote one); a `reversed` row is an award an admin took back; a `lost` row is a belt that passed from the character to
- * `toName`, a character's name, which is public (`by`, `byName` as an award's). A field a kind does not use is null.
+ * `toName`, a character's name, which is public (`by`, `byName` as an award's); a `given` row is a gear a present gave the caller (`item`, `act` the open), an `unwrapped` row a gear an admin's end of the caller's own present gave back (`item`, `act` the end). A field a kind does not use is null.
  */
 export interface LogCosmetic {
-  readonly kind: 'found' | 'granted' | 'awarded' | 'reversed' | 'lost' | 'beltBack';
+  readonly kind: 'found' | 'granted' | 'awarded' | 'reversed' | 'lost' | 'beltBack' | 'given' | 'unwrapped';
   readonly id: string;
+  /** The Act a `given` or an `unwrapped` row names (0459): the open that gave the caller a gear, or an admin's end that gave one back to its giver. Null or absent for every other kind. */
+  readonly act?: Id | null;
   readonly at: string;
   readonly character: Id | null;
   readonly outcome: 'line' | 'gear' | 'card' | null;

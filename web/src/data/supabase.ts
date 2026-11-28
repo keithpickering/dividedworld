@@ -715,7 +715,7 @@ const toBosses = (v: unknown): { readonly staff: string; readonly name: string; 
 const surfaceLogRow = (r: Row): SurfaceLogRow => ({ act: r['act'], kind: r['kind'], play: r['play'], post: r['post'], character: r['character'], mine: r['mine'], at: r['at'], cells: num(r['cells']) });
 /** A poll's post as `log_page` names it ({kind: 'post', thread, title, seq}). */
 const logPlace = (v: Row): LogPlace => ({ thread: String(v['thread']), title: String(v['title'] ?? ''), seq: num(v['seq']) });
-const COSMETIC_KINDS = ['found', 'granted', 'awarded', 'reversed', 'lost', 'beltBack'] as const;
+const COSMETIC_KINDS = ['found', 'granted', 'awarded', 'reversed', 'lost', 'beltBack', 'given', 'unwrapped'] as const;
 const COSMETIC_OUTCOMES = ['line', 'gear', 'card'] as const;
 const COSMETIC_BYS = ['season', 'boss', 'demand', 'admin'] as const;
 
@@ -796,6 +796,8 @@ function toLogRead(src: Readonly<Record<'ledger' | 'wallet' | 'cards' | 'packs' 
     })),
     cosmetics: src['cosmetics'].map((r): LogCosmetic => ({
       kind: COSMETIC_KINDS.find((k) => k === r['kind']) ?? 'found', id: String(r['id']), at: r['at'], character: str(r['character']),
+      /* A gear move's `id` is the Act it names (0459). */
+      act: r['kind'] === 'given' || r['kind'] === 'unwrapped' ? String(r['id']) : null,
       outcome: COSMETIC_OUTCOMES.find((o) => o === r['outcome']) ?? null, item: str(r['item']), text: str(r['text']), copies: typeof r['copies'] === 'number' ? r['copies'] : null,
       trophy: str(r['trophy']), name: str(r['name']), by: COSMETIC_BYS.find((b) => b === r['by']) ?? null, byName: str(r['by_name']),
       season: typeof r['season'] === 'number' ? r['season'] : null, place: typeof r['place'] === 'number' ? r['place'] : null, line: str(r['line']), toName: str(r['to_name']),

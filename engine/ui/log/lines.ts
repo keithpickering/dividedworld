@@ -501,6 +501,20 @@ export function crowdRows(data: LogData, words: Words): LogRow[] {
   return rows;
 }
 
+/**
+ * What a `given` ledger row (a card or a gear a present gave the player) names: the open Act, the box's play, and whether the open's own line, "You opened a present" (`playsOnMineRows`), is built, so that this row folds into it.
+ * That line is built only where the open is loaded and did `given`, the box's play is among the loaded Acts and a wrapping card's, and the box's own row (`playsOnMine`) is loaded; where any of it is not, the ledger row is the only one
+ * that says the gift came, and says so itself.
+ */
+function giveFold(act: Id | null, data: LogData, instance: Words['instance']) {
+  const open = act ? data.acts.get(act) : undefined;
+  const boxId = open?.kind === 'open_gift' && typeof open.payload.box === 'string' ? open.payload.box : null;
+  const boxPlay = boxId === null ? undefined : data.acts.get(boxId);
+  const folded = open?.payload.did === 'given' && boxPlay?.kind === 'card' && instance.cards.find((c) => c.key === boxPlay.payload.card)?.wraps === true
+    && data.log.playsOnMine.some((p) => p.play === boxId && p.reach === 'post');
+  return { open, boxPlay, folded };
+}
+
 const aOrAn = (name: string) => `${/^[aeiou]/iu.test(name) ? 'an' : 'a'} ${name}`;
 /** A name's plural as a sentence needs it: "Headbands", "Mustaches", and a name already in the plural ("Shades") as it is. */
 const pluralName = (name: string) => (/s$/iu.test(name) ? name : /(x|z|ch|sh)$/iu.test(name) ? `${name}es` : `${name}s`);
@@ -542,6 +556,27 @@ function cosmeticRows(data: LogData, words: Words): LogRow[] {
       const copies = e.copies ?? 1;
       const what = name === null ? (copies === 1 ? 'a piece of gear' : `${copies} pieces of gear`) : copies === 1 ? aOrAn(name) : `${copies} ${pluralName(name)}`;
       rows.push(row(`gearGranted:${e.id}`, 'gearGranted', 'An admin gave you gear', `An admin gave you ${what}${e.character === null ? '' : `, through ${who}`}.`, []));
+    } else if (e.kind === 'given' || e.kind === 'unwrapped') {
+      /* A gear a present gave the player, or one an admin's end of their own present gave back (0459). Plain and true: the gear and the post, never who the other player was. */
+      const name = gearName(e.item) ?? 'a piece of gear';
+      const act = e.act ?? e.id;
+      const box = e.kind === 'given' ? giveFold(act, data, instance).boxPlay : data.acts.get(act)?.targetActId ? data.acts.get(data.acts.get(act)!.targetActId!) : undefined;
+      const where = box?.targetActId ? data.acts.get(box.targetActId) : undefined;
+      const place = where ? actLink(where, data, words, (e.kind === 'given' ? where.character : box?.character) ?? undefined) ?? 'a post' : null;
+      if (e.kind === 'given') {
+        if (giveFold(act, data, instance).folded) continue;
+        rows.push({
+          key: `gearGiven:${act}`, kind: 'onMine', at: e.at, what: `You got ${name} from a present`,
+          details: [`You opened a present${place ? ' on ' : ''}`, ...(place ? [place] : []), ` and ${name} is in your wardrobe now.`],
+          aura: 0, wallet: null, characters: where?.character ? [where.character] : [],
+        });
+      } else {
+        rows.push({
+          key: `gearBack:${act}`, kind: 'returned', at: e.at, what: 'A present came back',
+          details: [`An admin ended your present${place ? ' on ' : ''}`, ...(place ? [place] : []), `, and ${name} is back in your wardrobe.`],
+          aura: 0, wallet: null, characters: box?.character ? [box.character] : [],
+        });
+      }
     } else if (e.kind === 'awarded') {
       const why = e.by === 'season' ? `, for ${e.place !== null ? PLACES[e.place - 1] ?? `place ${e.place}` : 'its place'} place${e.season !== null ? ` in Season ${e.season}` : ''}` : e.by === 'demand' ? ', for posting toward it' : ` ${byWords}`;
       rows.push(row(`trophy:${e.id}`, 'trophy', `${who} was given a trophy`, `${who} was given ${trophy}${why}.`, mine));
@@ -890,11 +925,7 @@ function cardRows(data: LogData, words: Words): LogRow[] {
     /* A card a present gave the player is the open's line, "You opened a present" (`playsOnMineRows`), once, but only where that line is built: the box's row is among the loaded rows and the open Act is loaded.
        Where either is not (the box on an older page, the open's read failing or waiting), this row is the only one that says the card came, so it says so, plainly. */
     if (e.kind === 'given') {
-      const open = e.act ? data.acts.get(e.act) : undefined;
-      const boxId = open?.kind === 'open_gift' && typeof open.payload.box === 'string' ? open.payload.box : null;
-      const boxPlay = boxId === null ? undefined : data.acts.get(boxId);
-      const folded = open?.payload.did === 'given' && boxPlay?.kind === 'card' && instance.cards.find((c) => c.key === boxPlay.payload.card)?.wraps === true
-        && data.log.playsOnMine.some((p) => p.play === boxId && p.reach === 'post');
+      const { open, boxPlay, folded } = giveFold(e.act, data, words.instance);
       if (folded) return;
       const where = boxPlay?.targetActId ? data.acts.get(boxPlay.targetActId) : undefined;
       rows.push({
@@ -1622,6 +1653,8 @@ export function actsNamed(log: Log, estimate: Estimate | null, turns: readonly T
   for (const l of estimate?.lines ?? []) if (l.act) ids.add(l.act);
   for (const t of turns) ids.add(t.act);
   for (const c of log.cards) if (c.act) ids.add(c.act);
+  /* A gear move's Act (the open that gave it, an admin's end that gave it back) is read to say where it happened. */
+  for (const c of log.cosmetics) if (c.act) ids.add(c.act);
   for (const p of log.playsOnMine) { ids.add(p.play); ids.add(p.post); }
   for (const w of log.writes) { ids.add(w.play); ids.add(w.post); }
   /* A draw's or a wash's own Act holds its strokes and is never named: its play and post are, and its character is named beside the page. */

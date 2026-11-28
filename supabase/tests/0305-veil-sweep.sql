@@ -101,6 +101,7 @@ select 'relation', n, m, w from (values
   ('my_appeals', 'no author', 'the caller''s own appeals'),
   ('my_bans', 'no author', 'the caller''s own bans'),
   ('my_card_ledger', 'no author', 'the caller''s own card ledger'),
+  ('my_gives', 'no author', 'what the caller''s own presents hold: a card or gear key and how, never a character'),
   ('my_cards', 'no author', 'the caller''s own hand'),
   ('my_cards_ended', 'swept', 'the caller''s ended plays, naming a post''s author as the projection shows it'),
   ('my_caught', 'no author', 'the caller''s own caught cards'),

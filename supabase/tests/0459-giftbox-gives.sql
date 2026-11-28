@@ -123,6 +123,20 @@ begin
   perform pg_temp.expect((select (l.account, l.gear, l.kind) from gear_ledger l where l.act = (ended ->> 'id')::uuid) = row(ann, 'gg-stache'::text, 'unwrapped'::text), 'the end has no unwrapped row for the giver naming it');
   perform pg_temp.expect(not exists (select 1 from card_ledger l where l.act = (ended ->> 'id')::uuid), 'a gear box''s end wrote a card row');
   perform pg_temp.expect(not exists (select 1 from gear_worn w where w.gear = 'gg-stache' and w.character in (a, b)), 'a returned copy came back worn');
+  -- The log reads the caller's own gear moves: the opener's `given` row (gear key, the open Act as its id) and the giver's `unwrapped` row (the end Act); a third account's reads neither.
+  perform tests.become(bob);
+  perform pg_temp.expect((select count(*) from cosmetic_log_rows(null, 200) c where c.kind = 'given' and c.id = open_id::text and c.item = 'gg-stache') = 1
+    and (select count(*) from jsonb_array_elements(log_page(null) -> 'sources' -> 'cosmetics') c where c ->> 'kind' = 'given' and c ->> 'id' = open_id::text and c ->> 'item' = 'gg-stache') = 1
+    and not exists (select 1 from cosmetic_log_rows(null, 200) c where c.kind = 'unwrapped'), 'the opener''s cosmetics read does not carry their own given row, or carries the giver''s');
+  perform tests.unbecome();
+  perform tests.become(ann);
+  perform pg_temp.expect((select count(*) from cosmetic_log_rows(null, 200) c where c.kind = 'unwrapped' and c.id = (ended ->> 'id') and c.item = 'gg-stache') = 1
+    and (select count(*) from jsonb_array_elements(log_page(null) -> 'sources' -> 'cosmetics') c where c ->> 'kind' = 'unwrapped' and c ->> 'id' = (ended ->> 'id')) = 1
+    and not exists (select 1 from cosmetic_log_rows(null, 200) c where c.kind = 'given'), 'the giver''s cosmetics read does not carry their own unwrapped row, or carries the opener''s');
+  perform tests.unbecome();
+  perform tests.become(pg_temp.fix('cin'));
+  perform pg_temp.expect(not exists (select 1 from cosmetic_log_rows(null, 200) c where c.kind in ('given', 'unwrapped')), 'a third account''s cosmetics read carries a gear move');
+  perform tests.unbecome();
   perform tests.become_service();
   perform pg_temp.expect(pg_temp.coded(format('select open_gift(%L, %L)', bob, s.id)) = '55000 this present was already opened or ended', 'an ended gear box can be opened');
   perform tests.unbecome();

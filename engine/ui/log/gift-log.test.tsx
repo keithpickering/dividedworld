@@ -216,6 +216,44 @@ describe('a present in the log', () => {
     expect(row('You opened a present from')).toBeUndefined();
   });
 
+  test('a gear given whose box is on an older page: the opener\'s own row says it came, and it folds into the open line when the box row is there', async () => {
+    const { fake, anaFace, bo, opener } = setup();
+    const wrapped = await wrapGift(fake, anaFace, opener, { kind: 'gear', gear: 'hat' });
+    fake.signInAs(bo);
+    expect((await must(fake.openGift(wrapped.id))).did).toBe('given');
+    const page = await fake.logPage(null);
+    const spy = vi.spyOn(fake, 'logPage').mockResolvedValue({ ...page, log: { ...page.log, playsOnMine: [] } });
+    await logOf(fake);
+    await waitFor(() => expect(row('You got Top Hat from a present')).toBeDefined());
+    expect(row('You got Top Hat from a present')).toContain("You opened a present on your post #1 and Top Hat is in your wardrobe now.");
+    expect(rowText().filter((t) => t.includes('Top Hat'))).toHaveLength(1);
+    cleanup();
+    spy.mockRestore();
+    await logOf(fake);
+    await waitFor(() => expect(row('You opened a present from')).toBeDefined());
+    expect(rowText().filter((t) => t.includes('Top Hat'))).toHaveLength(1);
+    expect(row('You got Top Hat from a present')).toBeUndefined();
+  });
+
+  test('an admin ending a gear box tells the giver the gear is back in the wardrobe, and no one else', async () => {
+    const { fake, ana, bo, carol, anaFace, opener } = setup();
+    const wrapped = await wrapGift(fake, anaFace, opener, { kind: 'gear', gear: 'hat' });
+    fake.signInAs(fake.seed.account('boss', { admin: true }));
+    expect((await fake.reverseCard(wrapped.id)).ok).toBe(true);
+    fake.signInAs(ana);
+    await logOf(fake);
+    await waitFor(() => expect(row('A present came back')).toBeDefined());
+    expect(row('A present came back')).toContain('An admin ended your present on Bo Face\'s post #1, and Top Hat is back in your wardrobe.');
+    expect(rowText().filter((t) => t.includes('A present came back'))).toHaveLength(1);
+    for (const other of [bo, carol]) {
+      cleanup();
+      fake.signInAs(other);
+      await logOf(fake);
+      await waitFor(() => expect(screen.getAllByRole('row').length).toBeGreaterThan(0));
+      expect(rowText().filter((t) => /came back|Top Hat/u.test(t))).toEqual([]);
+    }
+  });
+
   test('a landed open written before it named what was inside: the giver\'s line names the gift from the wrap\'s own read', async () => {
     const { fake, ana, bo, anaFace, opener } = setup();
     const wrapped = await wrap(fake, anaFace, opener);

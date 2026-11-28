@@ -16,6 +16,7 @@
 --   7. my_returned_gifts  dropped, with its grant: the open Act now names the card, so the author needs no private path to it.
 --   8. log_page          copied whole from 0423_rulings_alerts.sql: the page also carries `gives`, what each of the caller's own boxes on the page holds ({box, how, card, gear} from gift_box, found by the box Acts the page's own card rows name, and only where gift_box's account is the caller's), so the giver's wrap row names a gear or a card to give from the first minute.
 --   9. my_gives          a view of the caller's own gift_box rows ({box, how, card, gear}), read by box for the boxes on a page of the log older than the first, which log_page's `gives` does not carry.
+--  10. cosmetic_log_rows copied whole from 0213_cosmetics_log.sql: the caller's own gear `given` (from an opened box) and `unwrapped` (from an admin's end of their own box) rows join the cosmetics read, so the log has a true row for each wherever the box's own rows are not loaded.
 --
 -- Append-only: nothing here updates or deletes a row. Ways out: an unopened box waits, with its copy or card inside, until the author opens it or an admin ends it, and an admin's end gives it back to the giver. Masks: the open Act names what was inside only once the box is opened, which both players were told
 -- before acting; the wrap's refusals are computed from the caller's own hand and wardrobe. Cost at a busy instance's scale: a wrap adds one gift_box row and one gear row, an open one Act and one ledger row; gear_held counts a gear's rows for one account, by (account, gear).
@@ -1575,3 +1576,79 @@ create view my_gives with (security_invoker = true) as
   select g.box, g.how, g.card, g.gear from gift_box g where g.account = auth.uid();
 revoke all on my_gives from public, anon;
 grant select on my_gives to authenticated;
+
+
+-- ---- 10. cosmetic_log_rows ----
+
+-- cosmetic_log_rows, copied whole from 0213_cosmetics_log.sql (its only definition; log_page's `cosmetics` source and my_cosmetic_log read it), with two more branches and the same columns: the caller's own gear moves.
+-- Why: the log's one true row for a gear a present gave was the opener's "You opened a present" line, which is built only where the box's row and the open Act are both loaded; where the box is on an older page the gear's arrival had no row at all,
+-- and an admin's end of a gear box gave the giver's copy back with nothing in the log that said so ("The fiction may lie; the log never does"). `given` is the caller's own gear_ledger row naming the open Act, `unwrapped` the giver's naming the
+-- end; each row's `id` is that Act's id and `item` the gear's key, and no other column is used. The rows are the caller's alone (auth.uid() on gear_ledger.account), so another account's read carries none, and they say nothing of who the other
+-- player was: the Act's public facts name the character that opened or ended. Way out: a read; it adds no state. Cost at a busy instance's scale: a branch each over gear_ledger by (account, at), indexed below, bounded by the function's own `most`.
+create index gear_ledger_gives_by_time on gear_ledger (account, at) where kind in ('given', 'unwrapped');
+create or replace function cosmetic_log_rows(in_before timestamptz default null, most integer default 200) returns table (
+  kind text, id text, at timestamptz, "character" uuid, outcome text, item text, "text" text, copies integer, trophy text, name text, "by" text, by_name text,
+  season integer, place integer, line text, to_name text)
+language sql stable security definer set search_path = public, pg_temp as $$
+  select u.* from (
+  select 'found'::text as kind, e.id::text as id, e.at, e.character, e.outcome, e.item, e.line_text as text, null::integer as copies,
+         null::text as trophy, null::text as name, null::text as by, null::text as by_name, null::integer as season, null::integer as place, null::text as line, null::text as to_name
+  from random_events e where e.account = auth.uid() and (in_before is null or e.at <= in_before)
+  union all
+  select 'granted', min(g.id)::text, g.at, g.through, null, g.gear, null, count(*)::integer,
+         null, null, null, null, null, null, null, null
+  from gear_ledger g where g.kind = 'granted' and g.account = auth.uid() and (in_before is null or g.at <= in_before) group by g.at, g.gear, g.through
+  union all
+  -- A gear a present gave the caller (0459): the `given` row names the open Act, which is this row's id. The line folds into "You opened a present" where the box's row is loaded, and stands alone where it is not.
+  select 'given', g.act::text, g.at, null, null, g.gear, null, 1,
+         null, null, null, null, null, null, null, null
+  from gear_ledger g where g.kind = 'given' and g.account = auth.uid() and g.act is not null and (in_before is null or g.at <= in_before)
+  union all
+  -- A gear an admin's end of the caller's own unopened box gave back (0459): the `unwrapped` row names the end Act, which is this row's id.
+  select 'unwrapped', g.act::text, g.at, null, null, g.gear, null, 1,
+         null, null, null, null, null, null, null, null
+  from gear_ledger g where g.kind = 'unwrapped' and g.account = auth.uid() and g.act is not null and (in_before is null or g.at <= in_before)
+  union all
+  select 'awarded', a.id::text, a.at, a.character, null, null, null, null,
+         a.trophy, k.name, a.by, (select c.name from acts x join characters c on c.id = x.character where x.id = a.act and a.by = 'boss'),
+         (select s.number::integer from seasons s where s.id = a.season), k.season_place::integer, a.line, null
+  from trophy_awards a join trophy_kinds k on k.key = a.trophy join characters o on o.id = a.character
+  where o.owner = auth.uid() and (in_before is null or a.at <= in_before)
+  union all
+  select 'reversed', a.id::text, r.at, a.character, null, null, null, null,
+         a.trophy, k.name, null, null, null, null, null, null
+  from trophy_reversals r join trophy_awards a on a.id = r.award join trophy_kinds k on k.key = a.trophy join characters o on o.id = a.character
+  where o.owner = auth.uid() and (in_before is null or r.at <= in_before)
+  union all
+  select 'lost', n.id::text, n.at, p.character, null, null, null, null,
+         n.trophy, k.name, n.by, (select c.name from acts x join characters c on c.id = x.character where x.id = n.act and n.by = 'boss'),
+         null, null, null, nc.name
+  from trophy_awards n
+  join trophy_kinds k on k.key = n.trophy and k.belt
+  join characters nc on nc.id = n.character
+  cross join lateral (select x.character from trophy_awards x
+                      where x.trophy = n.trophy and (x.at, x.id) < (n.at, n.id) and not exists (select 1 from trophy_reversals r where r.award = x.id and r.at <= n.at)
+                      order by x.at desc, x.id desc limit 1) p
+  join characters o on o.id = p.character
+  where o.owner = auth.uid() and (in_before is null or n.at <= in_before) and p.character <> n.character
+    and n.trophy in (select a.trophy from trophy_awards a join characters c on c.id = a.character where c.owner = auth.uid())
+  union all
+  -- The belt that came back: an admin took the holder's award back, and the character that held it before holds it again. Said as of the reversal, so a later one changes nothing of it.
+  select 'beltBack', x.id::text, rv.at, h.character, null, null, null, null,
+         x.trophy, k.name, null, null, null, null, null, xc.name
+  from trophy_reversals rv
+  join trophy_awards x on x.id = rv.award
+  join trophy_kinds k on k.key = x.trophy and k.belt
+  join characters xc on xc.id = x.character
+  cross join lateral (select y.character from trophy_awards y
+                      where y.trophy = x.trophy and y.id <> x.id and (y.at, y.id) < (x.at, x.id) and not exists (select 1 from trophy_reversals r where r.award = y.id and r.at <= rv.at)
+                      order by y.at desc, y.id desc limit 1) h
+  join characters o on o.id = h.character
+  where o.owner = auth.uid() and (in_before is null or rv.at <= in_before) and h.character <> x.character
+    and x.trophy in (select a.trophy from trophy_awards a join characters c on c.id = a.character where c.owner = auth.uid())
+    and not exists (select 1 from trophy_awards z
+                    where z.trophy = x.trophy and z.id <> x.id and (z.at, z.id) > (x.at, x.id) and z.at <= rv.at and not exists (select 1 from trophy_reversals r where r.award = z.id and r.at <= rv.at))
+  ) u order by u.at desc, u.kind, u.id limit least(greatest(most, 0), 1000);
+$$;
+revoke execute on function cosmetic_log_rows(timestamptz, integer) from public, anon, service_role;
+grant execute on function cosmetic_log_rows(timestamptz, integer) to authenticated;
