@@ -21,6 +21,8 @@
   position: absolute;
   box-sizing: border-box;
   pointer-events: auto;
+  display: flex;
+  flex-direction: column;
   width: 230px;
   max-width: calc(100% - 8px);
   background: #c0c0c0;
@@ -35,6 +37,7 @@
 .dw-ad-slick { width: 250px; background: #fff; border: 1px solid #ddd; border-radius: 6px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); font-family: system-ui, sans-serif; }
 
 .dw-ad-tb {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -72,7 +75,7 @@
 .dw-ad-x[data-tiny] { width: 10px; height: 10px; font-size: 7px; border-width: 1px; }
 .dw-ad-slick .dw-ad-x { background: #fff; border: 0; color: #595959; }
 
-.dw-ad-bd { display: grid; gap: 6px; padding: 8px; }
+.dw-ad-bd { display: grid; gap: 6px; padding: 8px; min-height: 0; overflow-y: auto; }
 .dw-ad-art { display: grid; place-items: center; height: 64px; font-size: 34px; border: 1px inset #808080; }
 .dw-ad-art img { max-width: 100%; max-height: 100%; }
 .dw-ad-cta {

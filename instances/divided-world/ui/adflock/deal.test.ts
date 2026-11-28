@@ -89,3 +89,18 @@ test('no ads deal nothing', () => {
 test('a words box with no area (nothing laid out) has nothing to cover and deals nothing', () => {
   assert.deepEqual(deal(ADS, { left: 0, top: 0, width: 0, height: 0 }, { width: 0, height: 0 }, SETTINGS, seeded('x')), []);
 });
+
+/* The ORIGIN box of a three-line post: an area 192 px tall, with no overhang. A window of any look is dealt inside it, none taller than the layer, so no call to action is clipped away at its bottom border. */
+test('a short layer (192 px, the ORIGIN box of a three-line post): every window is dealt inside it, and no window is taller than it', () => {
+  const layer = { width: 965, height: 192 };
+  const words = { left: 0, top: 0, width: 965, height: 192 } satisfies Box;
+  for (let seed = 1; seed <= 25; seed++) {
+    for (const w of deal(ADS, words, layer, SETTINGS, seeded(`short${seed}`))) {
+      assert.ok(w.h <= layer.height, `seed ${seed}: ${w.ad.key} is ${w.h} tall`);
+      assert.ok(w.y >= 0 && w.y + w.h <= layer.height, `seed ${seed}: ${w.ad.key} stands at ${w.y} to ${w.y + w.h}`);
+      assert.ok(w.x >= 0 && w.x + w.w <= layer.width);
+    }
+  }
+  assert.ok(sizeOf(ADS.find((a) => a.look === 'slick')!, 965, 192).h <= 192);
+  for (const a of ADS) assert.equal(scatter(a, words, layer, seeded('s')).h <= 192, true);
+});

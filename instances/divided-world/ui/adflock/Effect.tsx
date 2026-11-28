@@ -128,6 +128,23 @@ export function AdFlockEffect({ post, plays, covered, still, moment, show, met, 
     return () => watch.disconnect();
   }, [still, covered, measure]);
 
+  /* Windows are first placed by estimates of their size (deal.ts); once drawn they are measured, and any whose real size or place overruns the layer is placed again by it, so no window, and no control in it, stands past the layer's borders. */
+  useLayoutEffect(() => {
+    const g = geo.current;
+    if (!g || !wins || covered) return;
+    let changed = false;
+    const next = wins.map((w) => {
+      const el = bars.current.get(w.id)?.parentElement;
+      if (!el) return w;
+      const s = { w: el.offsetWidth || w.w, h: el.offsetHeight || w.h };
+      const to = clampTo(g.layer, { x: w.x, y: w.y, ...s });
+      if (Math.abs(s.w - w.w) < 1 && Math.abs(s.h - w.h) < 1 && to.x === w.x && to.y === w.y) return w;
+      changed = true;
+      return { ...w, ...s, ...to };
+    });
+    if (changed) setWins(next);
+  });
+
   const open = covered ? [] : wins ?? [];
   useEffect(() => { if (moment === null && open.length > 0) met(); }, [moment, open.length > 0, met]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -237,7 +254,7 @@ export function AdFlockEffect({ post, plays, covered, still, moment, show, met, 
       {children}
       <div ref={layer} className="dw-adflock-layer" {...(open.length > 0 ? { role: 'group', 'aria-label': 'Pop-up ads' } : {})}>
         {open.map((w, i) => (
-          <AdWindow key={w.id} win={w} level={i + 1} bar={(el) => { if (el) bars.current.set(w.id, el); else bars.current.delete(w.id); }} reduced={reduced}
+          <AdWindow key={w.id} win={w} level={i + 1} maxH={geo.current?.layer.height} bar={(el) => { if (el) bars.current.set(w.id, el); else bars.current.delete(w.id); }} reduced={reduced}
             onPress={() => press(w)} onCta={spawn} onNoThanks={() => close(w.id)} onRaise={() => raise(w.id)}
             onBarDown={(e) => startDrag(w, e)} onBarMove={(e) => moveDrag(w, e)} onBarUp={() => { drag.current = null; }} onBarKey={(e) => keyMove(w, e)} />
         ))}
@@ -247,20 +264,20 @@ export function AdFlockEffect({ post, plays, covered, still, moment, show, met, 
 }
 
 interface WindowProps {
-  readonly win: Win; readonly level: number; readonly reduced: boolean; readonly bar: (el: HTMLElement | null) => void;
+  readonly win: Win; readonly level: number; readonly maxH: number | undefined; readonly reduced: boolean; readonly bar: (el: HTMLElement | null) => void;
   readonly onPress: () => void; readonly onCta: () => void; readonly onNoThanks: () => void; readonly onRaise: () => void;
   readonly onBarDown: (e: ReactPointerEvent<HTMLElement>) => void; readonly onBarMove: (e: ReactPointerEvent<HTMLElement>) => void; readonly onBarUp: () => void;
   readonly onBarKey: (e: ReactKeyboardEvent<HTMLElement>) => void;
 }
 
 /** One pop-up window. Its level is its place among the windows, a small number: the layer is its own context, far under the row's levels. */
-function AdWindow({ win, level, bar, onPress, onCta, onNoThanks, onRaise, onBarDown, onBarMove, onBarUp, onBarKey }: WindowProps) {
+function AdWindow({ win, level, maxH, bar, onPress, onCta, onNoThanks, onRaise, onBarDown, onBarMove, onBarUp, onBarKey }: WindowProps) {
   const { ad } = win;
   const title = useId();
   const image = ad.art.includes('/');
   return (
     <div role="dialog" aria-labelledby={title} className={`dw-ad dw-ad-${ad.look}`} onPointerDown={onRaise}
-      style={{ left: px(win.x), top: px(win.y), zIndex: level, ...(win.glide ? { transition: 'left .18s, top .18s' } : {}), width: sizeOf(ad, Infinity).w }}>
+      style={{ left: px(win.x), top: px(win.y), zIndex: level, ...(maxH !== undefined ? { maxHeight: px(maxH) } : {}), ...(win.glide ? { transition: 'left .18s, top .18s' } : {}), width: sizeOf(ad, Infinity).w }}>
       <div ref={bar} className="dw-ad-tb" role="group" tabIndex={0} aria-label={`${ad.title}, title bar: drag it, or press an arrow key, to move this window`}
         onPointerDown={onBarDown} onPointerMove={onBarMove} onPointerUp={onBarUp} onPointerCancel={onBarUp} onKeyDown={onBarKey}>
         <span id={title} className="dw-ad-title">{ad.title}</span>

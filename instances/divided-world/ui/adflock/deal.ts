@@ -17,10 +17,13 @@ export const LOOK_SIZE: Readonly<Record<Look, { readonly w: number; readonly h: 
 /** The gap a window keeps from the layer's side when the layer is narrower than the window (adflock.css: `max-width: calc(100% - 8px)`). */
 export const SIDE_GAP = 8;
 
-/** A window's size in a layer `layerWidth` wide. */
-export function sizeOf(ad: Ad, layerWidth: number): { w: number; h: number } {
+/**
+ * A window's size in a layer `layerWidth` wide and `layerHeight` tall. A window is never taller than the layer (the effect gives it `max-height` and scrolls its body), so in a short layer, the ORIGIN
+ * box of a three-line post, no window overruns the layer's bottom border with its call to action clipped away: a window that cannot fit scrolls, and its controls stay inside.
+ */
+export function sizeOf(ad: Ad, layerWidth: number, layerHeight = Infinity): { w: number; h: number } {
   const own = LOOK_SIZE[ad.look];
-  return { w: Math.max(1, Math.min(own.w, layerWidth - SIDE_GAP)), h: own.h };
+  return { w: Math.max(1, Math.min(own.w, layerWidth - SIDE_GAP)), h: Math.max(1, Math.min(own.h, layerHeight)) };
 }
 
 /** Where a window of this size may stand: inside the layer, and at the layer's top or left where it is bigger than the layer. */
@@ -29,7 +32,7 @@ export function clampTo(layer: Size, win: { x: number; y: number; w: number; h: 
 }
 
 function place(ad: Ad, layer: Size, cx: number, cy: number): Placed {
-  const { w, h } = sizeOf(ad, layer.width);
+  const { w, h } = sizeOf(ad, layer.width, layer.height);
   return { ad, w, h, ...clampTo(layer, { x: cx - w / 2, y: cy - h / 2, w, h }) };
 }
 
@@ -55,7 +58,7 @@ export function deal(ads: readonly Ad[], words: Box, layer: Size, settings: { re
   let covered = 0;
   for (const ad of shuffled(ads, random)) {
     if (hand.length > 0 && (covered >= need || hand.length >= most)) break;
-    const { w, h } = sizeOf(ad, layer.width);
+    const { w, h } = sizeOf(ad, layer.width, layer.height);
     covered += w * h;
     hand.push(ad);
   }

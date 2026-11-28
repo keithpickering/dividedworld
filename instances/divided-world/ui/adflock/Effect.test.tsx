@@ -111,6 +111,23 @@ describe('AdFlock Minus: the flock', () => {
     }
   });
 
+  test('a window that is laid out taller than the layer is capped at its height and placed again from its measured size, so none stands past the layer', () => {
+    const real = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return this.classList.contains('dw-ad') ? 700 : 0; } });
+    try {
+      pool.ads = [ad('a', null), ad('b', null), ad('c', null)];
+      mountRow({ settings: { 'adFlock.cover': 0.5 } });
+      const dialogs = windows();
+      expect(dialogs.length).toBeGreaterThan(0);
+      for (const w of dialogs) {
+        expect(w.style.maxHeight, 'no window is taller than the layer (448 px)').toBe('448px');
+        expect(topOf(w), 'a window taller than the layer is placed at its top, where its body scrolls').toBe(0);
+      }
+    } finally {
+      if (real) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', real); else delete (HTMLElement.prototype as { offsetHeight?: number }).offsetHeight;
+    }
+  });
+
   test('with a neighbor post 6 px below the layer stops at it, and a side with no neighbor post gets no overhang at all', () => {
     pool.ads = [ad('a', null), ad('b', null), ad('c', null)];
     mountPosted(6);

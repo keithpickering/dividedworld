@@ -132,6 +132,21 @@ describe('the box, for the post\'s author', () => {
       expect(two().getByRole('button', { name: 'Open' })).toHaveFocus();
     });
 
+    test('a box the page\'s plays report opened is dropped from the memory, so nothing of it is kept', async () => {
+      let hear: (opened: boolean) => void = () => {};
+      const Host = () => { const [opened, set] = useState(false); hear = set; return <PresentEffect {...propsOf({ author: true, plays: [box(opened ? { opened: true } : {})] })} />; };
+      let held: Fake | undefined;
+      const { container } = renderInWorld(<Host />, { instance, cards: cardsUi, seed: (fake) => { held = fake; return fake; } });
+      vi.spyOn(held!, 'openGift').mockImplementation((() => new Promise(() => {})) as never);
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Open' })); });
+      expect(openButton()).toBeDisabled();
+      act(() => { hear(true); });
+      expect(container.querySelector('.dw-present')).toBeNull();
+      /* Were the entry kept, a box of this id shown again would still be mid-unwrap and disabled. */
+      act(() => { hear(false); });
+      expect(openButton()).toBeEnabled();
+    });
+
     test('a sign-out and a sign-in as another account on the same backend starts with nothing remembered', async () => {
       const { again } = world({ open: async () => ({ ok: true as const, value: { box: 'box1', did: 'returned' as const, gift: null, why: 'a ward' } }) });
       await act(async () => { fireEvent.click(one().getByRole('button', { name: 'Open' })); });
