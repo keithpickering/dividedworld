@@ -156,6 +156,14 @@ describe('tileColumns: the tile row\'s column count at a width, at 120px a tile 
     }
   });
 
+  test('where two columns do not fit, the row is one column: even rows, no tile alone', () => {
+    expect(tileColumns(6, 251)).toBe(1);
+    expect(tileColumns(6, 252)).toBe(2);
+    expect(tileColumns(5, 200)).toBe(1);
+    expect(tileColumns(6, 300, 160, 12)).toBe(1);
+    expect(tileColumns(6, 332, 160, 12)).toBe(2);
+  });
+
   test('the floor and the gap are the stylesheet\'s: three of 96px tiles with 8px gaps fit 304px', () => {
     expect(tileColumns(6, 304, 96, 8)).toBe(3);
     expect(tileColumns(6, 303, 96, 8)).toBe(2);

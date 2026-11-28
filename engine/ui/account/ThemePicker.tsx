@@ -113,7 +113,7 @@ function Thumb({ tokens }: { readonly tokens: ThemePreview }) {
 /**
  * How many columns `count` tiles take in a row `width` wide, each tile at least `floor` wide with `gap` between: the tiles lie in even rows, and
  * never one tile alone on a row. The largest column count from 2 to `count` that fits and divides `count`; where none does (a prime count on a
- * narrow row), the largest that fits and leaves no row of one; never fewer than 2 (a count of 1 is one column). Pure, so it holds for any
+ * narrow row), the largest that fits and leaves no row of one; where not even 2 fit, 1 (one column is even rows, so no tile is alone on a ragged row), and where 2 fit but each leaves a lone tile, 2. Pure, so it holds for any
  * instance's count of themes.
  */
 export function tileColumns(count: number, width: number, floor = 120, gap = 12): number {
@@ -123,6 +123,7 @@ export function tileColumns(count: number, width: number, floor = 120, gap = 12)
   const even = fits.filter((c) => count % c === 0);
   if (even.length) return even[even.length - 1]!;
   const noLone = fits.filter((c) => count % c !== 1);
+  if (!fits.length) return 1;
   return noLone.length ? noLone[noLone.length - 1]! : 2;
 }
 
