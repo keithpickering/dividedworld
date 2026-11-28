@@ -22,6 +22,8 @@ import blueSteel from './themes/blue-steel.css?url';
 import blueSteelPreview from './themes/blue-steel.css?preview';
 import midnight from './themes/midnight.css?url';
 import midnightPreview from './themes/midnight.css?preview';
+import minimalGreen from './themes/minimal-green.css?url';
+import minimalGreenPreview from './themes/minimal-green.css?preview';
 import hotRod from './themes/hot-rod.css?url';
 import hotRodPreview from './themes/hot-rod.css?preview';
 import hotDebateFire from './themes/hot-debate/fire.gif?url';
@@ -199,7 +201,7 @@ export const settingsRead: Readonly<Record<string, readonly NumberSetting[]>> = 
 });
 
 export const instanceUi: InstanceUi = Object.freeze({
-  /* The house theme, then four tributes (themes/): each a stylesheet of tokens, the picker's miniature read from the same file. */
+  /* The house theme, then five tributes (themes/): each a stylesheet of tokens, the picker's miniature read from the same file. */
   themes: Object.freeze([
     { key: 'house', name: 'House', href: theme, modes: 'both' as const, preview: themePreview },
     { key: 'blue-steel', name: 'Blue Steel', href: blueSteel, modes: 'light' as const, preview: blueSteelPreview },
@@ -214,6 +216,7 @@ export const instanceUi: InstanceUi = Object.freeze({
     }) },
     // Fan Site's name is open (the board look design, Open); it ships as "Fan Site" until the owner names it.
     { key: 'fan-site', name: 'Fan Site', href: fanSite, modes: 'dark' as const, preview: fanSitePreview },
+    { key: 'minimal-green', name: 'Minimal Green', href: minimalGreen, modes: 'dark' as const, preview: minimalGreenPreview },
   ]),
   quadrantLabels,
   // The React board's quadrants, each in a class's glass colors.
