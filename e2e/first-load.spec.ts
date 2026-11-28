@@ -1,0 +1,131 @@
+import { expect, test, type Page, type Route } from '@playwright/test';
+
+/**
+ * The first-load splash end to end (docs/plans/2026-11-27-first-load-splash-design.md; plan Task 7), under `vite preview`, so the page's
+ * real Content-Security-Policy applies: the splash's script and stylesheet are files of the page's own origin, and nothing here may be
+ * refused. The e2e build runs on the in-memory backend, which answers inside the page, so the first route's load is held where the
+ * browser can see it: the backend's own chunk (assets/fake-*.js), asked for before any screen can load. Holding it holds the first route.
+ */
+const THREAD = '/t/00000000-0000-4000-8000-00000000000d';
+const FAKE = '**/assets/fake-*.js';
+const BUNDLE = '**/assets/index-*.js';
+
+/** The console's Content-Security-Policy reports, and the page's own errors, for a case to end on. */
+function watch(page: Page): string[] {
+  const seen: string[] = [];
+  page.on('console', (m) => { if (/content security policy/iu.test(m.text())) seen.push(m.text()); });
+  page.on('pageerror', (e) => seen.push(e.message));
+  return seen;
+}
+
+/** Holds each request to `pattern` until `release()`, then lets them go on to the server. */
+async function hold(page: Page, pattern: string): Promise<() => void> {
+  const held: Route[] = [];
+  let open = false;
+  await page.route(pattern, (route) => {
+    if (open) void route.continue();
+    else held.push(route);
+  });
+  return () => { open = true; for (const route of held.splice(0)) void route.continue(); };
+}
+
+const splash = (page: Page) => page.locator('#kb-splash');
+const fillColors = (page: Page) => page.locator('.kb-splash-fill').evaluate((el) => getComputedStyle(el).backgroundImage);
+
+test('a held first load shows the meter and the address, then the page draws and the splash is gone', async ({ page }) => {
+  const violations = watch(page);
+  const release = await hold(page, FAKE);
+  await page.goto(THREAD, { waitUntil: 'commit' });
+  await expect(splash(page)).toBeVisible();
+  await expect(splash(page).getByRole('progressbar', { name: 'Loading the page' })).toBeVisible();
+  await expect(page.locator('#kb-splash-text')).toHaveText(/^Opening localhost:\d+\/t\/00000000…$/u);
+  /* Every value the banner's meter takes, in order: a mutation observer sees each change, which a frame loop can miss. */
+  await page.evaluate(() => {
+    const w = window as unknown as { __meter: string[] };
+    w.__meter = [];
+    const read = () => {
+      for (const bar of document.querySelectorAll('[role="progressbar"]:not(.kb-splash-meter)')) {
+        const now = bar.getAttribute('aria-valuenow');
+        if (now !== null && w.__meter[w.__meter.length - 1] !== now) w.__meter.push(now);
+      }
+    };
+    new MutationObserver(read).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-valuenow'] });
+  });
+  release();
+  await expect(page.locator('#post-1')).toBeVisible();
+  await expect(splash(page)).toHaveCount(0);
+  await expect(page.locator('html')).not.toHaveAttribute('aria-busy', 'true');
+  await expect(page.getByRole('progressbar', { name: 'Loading the page' })).toHaveAttribute('aria-valuenow', '0');
+  const seen = await page.evaluate(() => (window as unknown as { __meter: string[] }).__meter);
+  expect(seen.slice(0, 2)).toEqual(['100', '0']);
+  expect(violations).toEqual([]);
+});
+
+test('after a visit under a dark-only theme, the next held first load paints that theme\'s colors, not the house fallback', async ({ page }) => {
+  const violations = watch(page);
+  /* The house fallback, on a device that asks for light: the meter's fill is the house's navy. */
+  const release0 = await hold(page, FAKE);
+  await page.goto(THREAD, { waitUntil: 'commit' });
+  await expect(splash(page)).toBeVisible();
+  const fallback = await fillColors(page);
+  const fallbackBg = await splash(page).evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(fallback).toContain('rgb(10, 36, 106)');
+  release0();
+  await expect(page.locator('#post-1')).toBeVisible();
+  /* One visit under Midnight, a theme that comes in dark only. */
+  await page.goto('/settings?section=board');
+  await page.getByRole('radiogroup').filter({ has: page.getByRole('radio', { name: /Midnight/u }) }).getByRole('radio', { name: /Midnight/u }).focus();
+  await page.keyboard.press('Space');
+  await expect(page.locator('html')).toHaveAttribute('data-kb-mode', 'dark');
+  await expect(page.getByText('Saved to your account.')).toBeVisible();
+  /* The engine writes the colors once the theme is on the page; the earlier visit had already written the house's, so wait for Midnight's. */
+  await expect.poll(() => page.evaluate(() => window.localStorage.getItem('kb-splash') ?? ''), { message: 'the splash colors remembered' }).toContain('rgb(127, 178, 255)');
+  /* A reload with the load held: the splash is drawn in the saved colors before the app is there. */
+  await page.unroute(FAKE);
+  const release = await hold(page, FAKE);
+  await page.goto(THREAD, { waitUntil: 'commit' });
+  await expect(splash(page)).toBeVisible();
+  const fill = await fillColors(page);
+  expect(fill).toContain('rgb(127, 178, 255)');
+  expect(fill).not.toContain('rgb(10, 36, 106)');
+  expect(await splash(page).evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(fallbackBg);
+  release();
+  await expect(page.locator('#post-1')).toBeVisible();
+  await expect(splash(page)).toHaveCount(0);
+  expect(violations).toEqual([]);
+});
+
+test('with the bundle never arriving, the splash says so at twenty seconds, and Try again loads the page once it can', async ({ page }) => {
+  const violations = watch(page);
+  await page.clock.install();
+  await page.route(BUNDLE, (route) => route.abort());
+  await page.goto(THREAD, { waitUntil: 'commit' });
+  await expect(splash(page).getByRole('progressbar')).toBeVisible();
+  await page.clock.fastForward(19_000);
+  await expect(splash(page).getByRole('progressbar')).toBeVisible();
+  await page.clock.fastForward(2_000);
+  await expect(splash(page).getByRole('heading', { level: 1, name: 'This page could not be displayed' })).toBeVisible();
+  await expect(splash(page).getByRole('progressbar')).toHaveCount(0);
+  const retry = splash(page).getByRole('link', { name: 'Try again' });
+  await expect(retry).toHaveAttribute('href', new RegExp(`${THREAD}$`, 'u'));
+  /* The way out is the address itself: with the bundle reachable again, it loads. */
+  await page.unroute(BUNDLE);
+  await retry.click();
+  await expect(page.locator('#post-1')).toBeVisible();
+  await expect(splash(page)).toHaveCount(0);
+  expect(violations).toEqual([]);
+});
+
+test('with JavaScript off, the noscript line shows and no meter does', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+  const page = await context.newPage();
+  const violations = watch(page);
+  await page.goto(THREAD);
+  /* Playwright's text and role queries skip a noscript element, so the line is found by its class. */
+  await expect(page.locator('.kb-splash-noscript')).toHaveText('This site needs JavaScript to run.');
+  await expect(page.locator('.kb-splash-noscript')).toBeVisible();
+  await expect(page.getByRole('progressbar')).toHaveCount(0);
+  await expect(page.locator('.kb-splash-meter')).toBeHidden();
+  expect(violations).toEqual([]);
+  await context.close();
+});
