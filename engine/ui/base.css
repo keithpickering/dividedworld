@@ -152,6 +152,25 @@ canvas[data-kb-landing='page'] {
   border-spacing: 1px;
   background: var(--kb-grid);
   border: 1px solid var(--kb-frame);
+  /* border-collapse is separate, so the radius draws. Nothing clips: the cells that paint a corner round it themselves (below). */
+  border-radius: var(--kb-radius);
+}
+
+/* The cells at the table's four corners, one pixel inside its 1px edge. Only the corner rows count: a table has a head, a body, or both. */
+.kb-table > :first-child > tr:first-child > :first-child {
+  border-top-left-radius: max(0px, calc(var(--kb-radius) - 1px));
+}
+
+.kb-table > :first-child > tr:first-child > :last-child {
+  border-top-right-radius: max(0px, calc(var(--kb-radius) - 1px));
+}
+
+.kb-table > :last-child > tr:last-child > :first-child {
+  border-bottom-left-radius: max(0px, calc(var(--kb-radius) - 1px));
+}
+
+.kb-table > :last-child > tr:last-child > :last-child {
+  border-bottom-right-radius: max(0px, calc(var(--kb-radius) - 1px));
 }
 
 .kb-table th {
@@ -199,6 +218,7 @@ canvas[data-kb-landing='page'] {
 
 .kb-box {
   border: 1px solid var(--kb-rule);
+  border-radius: var(--kb-radius);
   padding: 0.6em 1%;
   margin: 0.6em 0;
 }
@@ -208,9 +228,11 @@ canvas[data-kb-landing='page'] {
   border-bottom: 1px solid var(--kb-rule);
   margin: -0.6em -1% 0.6em;
   padding: 0.3em 1%;
+  /* The head's ground, where a theme gives it one, reaches the box's corners: it takes the box's, one pixel inside its edge. */
+  border-radius: max(0px, calc(var(--kb-radius) - 1px)) max(0px, calc(var(--kb-radius) - 1px)) 0 0;
 }
 
-/* Text boxes: square, ruled, the board's own font. */
+/* Text boxes: ruled, the board's own font, square unless a theme sets --kb-radius. */
 .kb-input,
 .kb-select,
 .kb-textarea {
@@ -218,7 +240,7 @@ canvas[data-kb-landing='page'] {
   color: var(--kb-fg);
   background: var(--kb-bg);
   border: 1px solid var(--kb-rule);
-  border-radius: 0;
+  border-radius: var(--kb-radius);
   padding: 0.25em 0.5em;
 }
 
@@ -375,6 +397,7 @@ canvas[data-kb-landing='page'] {
   background: var(--kb-bg);
   color: var(--kb-fg);
   border: 2px solid var(--kb-rule);
+  border-radius: var(--kb-radius);
   padding: 0.8em 1.2em 1em;
 }
 

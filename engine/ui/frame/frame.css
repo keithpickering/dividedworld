@@ -37,6 +37,8 @@
   border: 1px solid var(--kb-frame);
   padding: 16px 18px calc(16px + var(--kb-banner-art-clear, 0px));
   margin-top: 18px;
+  /* The banner and the bar under it are one box: the banner takes the top corners, the bar the bottom ones. */
+  border-radius: var(--kb-radius) var(--kb-radius) 0 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -94,6 +96,7 @@
   background: var(--kb-meter-face);
   border: 1px solid;
   border-color: var(--kb-meter-lo) var(--kb-meter-hi) var(--kb-meter-hi) var(--kb-meter-lo);
+  border-radius: var(--kb-radius);
   box-shadow: inset 1px 1px 0 var(--kb-meter-dark);
 }
 
@@ -163,6 +166,7 @@
   background: var(--kb-nav-bg);
   border: 1px solid var(--kb-frame);
   border-top: 0;
+  border-radius: 0 0 var(--kb-radius) var(--kb-radius);
   margin-bottom: 0.5em;
   font-size: var(--kb-size-small);
 }
@@ -2005,6 +2009,12 @@ button.kb-hud-secret:focus-visible {
   .kb-banner {
     align-items: center;
     padding: 6px 16px calc(6px + var(--kb-banner-art-clear, 0px));
+    /* The bar under it is hidden until the menu opens: the banner stands alone and takes all four corners. */
+    border-radius: var(--kb-radius);
+  }
+
+  .kb-banner:has(+ .kb-nav[data-kb-open]) {
+    border-radius: var(--kb-radius) var(--kb-radius) 0 0;
   }
 
   /* The name at the phone board's size (the board-look design: 22px in the house theme). */
