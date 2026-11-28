@@ -62,7 +62,7 @@
  * in the worker, `free`); when it returns, the next draw sizes the canvas again and draws fresh. A board change lets the other board's
  * foil go once (on the page, by key in the worker). An unmounted post drops its canvas, and the last drop ends the worker.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { bandFor, type Band } from '../../../../engine/ui/shine/band.ts';
 import { makeFoil, type Foil, type FoilPattern } from '../../../../engine/ui/shine/foil.ts';
 import { adoptFoil, isTransferred, offscreenFoils, type FoilHandle } from '../../../../engine/ui/shine/foilClient.ts';
@@ -70,6 +70,7 @@ import type { FoilSpec } from '../../../../engine/ui/shine/foilProtocol.ts';
 import { bodyBox, bodyOf, markBrightInk, paintScale, paintShare, placeLayer, sameBox, type BodyBox } from '../../../../engine/ui/cards/body.ts';
 import { type Light } from '../../../../engine/ui/shine/light.ts';
 import { register, unregister, wake, type Span } from '../../../../engine/ui/shine/loop.ts';
+import { GroundLayer } from '../../../../engine/ui/cards/ground.tsx';
 import type { EffectProps } from '../../../../engine/ui/cards/types.ts';
 import './fab.css';
 
@@ -98,7 +99,28 @@ type PaletteKey = 'bright' | 'light' | 'dark';
 const paletteOf = (band: Band): PaletteKey => (band.bright ? 'bright' : band.board);
 const PALETTES: Record<PaletteKey, readonly string[]> = { bright: FAB_BRIGHT, light: FAB_STOPS.light, dark: FAB_STOPS.dark };
 
-export function FeelinFabEffect({ post, plays, children }: EffectProps) {
+/* The board the page is on, for a redrawn post's inks (there is no band to read: the foil is not drawn): Brighter effects, else the root's mode, else the device's. */
+const ROOT_MARKS = ['data-kb-mode', 'data-kb-effects'];
+const watchRoot = (onChange: () => void): (() => void) => {
+  const watch = typeof MutationObserver === 'function' ? new MutationObserver(onChange) : null;
+  watch?.observe(document.documentElement, { attributes: true, attributeFilter: ROOT_MARKS });
+  const scheme = window.matchMedia?.('(prefers-color-scheme: dark)');
+  scheme?.addEventListener?.('change', onChange);
+  return () => { watch?.disconnect(); scheme?.removeEventListener?.('change', onChange); };
+};
+const unwatched = (): (() => void) => () => {};
+const paletteNow = (): PaletteKey => {
+  const root = document.documentElement;
+  if (root.getAttribute('data-kb-effects') === 'bright') return 'bright';
+  const mode = root.getAttribute('data-kb-mode');
+  if (mode === 'dark' || mode === 'light') return mode;
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+};
+
+export function FeelinFabEffect({ post, plays, redrawn, children }: EffectProps) {
+  /* Watched only while redrawn: a drawn foil reads its board through its band. */
+  const board = useSyncExternalStore(redrawn ? watchRoot : unwatched, paletteNow, () => 'light' as PaletteKey);
+  const inks = useMemo(() => PALETTES[board], [board]);
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const level = Math.max(1, Math.min(MOST, plays.length));
@@ -245,10 +267,11 @@ export function FeelinFabEffect({ post, plays, children }: EffectProps) {
     };
   }, [level, seed]);
 
+  /* A redrawn post (Console Slog holds the reader) draws no foil: the canvas is not there, so the effect above has nothing to do, and the level's palette is the ink the words are drawn in. */
   return (
     <div ref={host} className="dw-fab" data-kb-fab="" data-kb-level={level}>
-      <canvas key={`${level}:${seed}`} ref={canvas} className="dw-fab-foil" aria-hidden="true" />
-      <div className="dw-fab-words">{children}</div>
+      {redrawn ? null : <canvas key={`${level}:${seed}`} ref={canvas} className="dw-fab-foil" aria-hidden="true" />}
+      <div className="dw-fab-words">{redrawn ? <GroundLayer inks={inks}>{children}</GroundLayer> : children}</div>
     </div>
   );
 }

@@ -29,6 +29,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { bodyBox, bodyOf, placeLayer, sameBox, type BodyBox } from '../../../../engine/ui/cards/body.ts';
+import { GroundLayer, type Sparkle } from '../../../../engine/ui/cards/ground.tsx';
 import type { CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { watchInView } from '../../../../engine/ui/shine/inView.ts';
@@ -56,7 +57,10 @@ function headLabel(emoji: string, count: number, o: { readonly local: boolean; r
 
 interface Reeling { readonly id: string; readonly seconds: number }
 
-export function HeadsWillRollEffect({ post, reactions: deck, still, moment, covered, show, met, children }: EffectProps) {
+/** The starfield's stand-in under a redrawn post: a dot in 1.5% of the terminal's empty cells, still. */
+const STARS = { glyphs: '.', density: 0.015, still: true } as const;
+
+export function HeadsWillRollEffect({ post, reactions: deck, still, moment, covered, redrawn, show, met, children }: EffectProps) {
   const { settings } = useKayfa();
   const reduced = useMotionReduced();
   const calm = still || reduced;
@@ -79,6 +83,9 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
   const reel = useMemo(() => ({
     reelBase: cards['headsWillRoll.reelBase'] ?? ORBIT.defaults.reelBase, reelPerSpeed: cards['headsWillRoll.reelPerSpeed'] ?? ORBIT.defaults.reelPerSpeed,
   }), [cards]);
+
+  /* Seeded from the post's public id, so every screen sparkles alike. */
+  const stars = useMemo<Sparkle>(() => ({ ...STARS, seed: Math.floor(seeded(`${post.id}:stars`)() * 2147483647) }), [post.id]);
 
   const canReact = deck?.canReact === true;
   const chips = deck?.chips ?? [];
@@ -125,7 +132,7 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
   /* The box: the content area's, found again at each measure, placed over from the host. */
   useLayoutEffect(() => {
     const el = host.current, back = ground.current, front = layer.current;
-    if (!el || !back || !front) return;
+    if (!el || !front) return;
     let body: HTMLElement | null = null;
     let placed: BodyBox = { left: 0, top: 0, w: -1, h: -1 };
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => measure()) : null;
@@ -140,7 +147,7 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
       const box = bodyBox(el!, body);
       if (sameBox(box, placed)) return;
       placed = box;
-      placeLayer(back!, box);
+      if (back) placeLayer(back, box);
       placeLayer(front!, box);
       orbit.setBox({ width: box.w, height: box.h });
       projected.current = null;
@@ -256,8 +263,8 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
 
   return (
     <div ref={host} className="dw-hwr" data-kb-hwr="">
-      <div ref={ground} className="dw-hwr-ground" aria-hidden="true" />
-      <div className="dw-hwr-words">{children}</div>
+      {redrawn ? null : <div ref={ground} className="dw-hwr-ground" aria-hidden="true" />}
+      <div className="dw-hwr-words">{redrawn ? <GroundLayer sparkle={stars}>{children}</GroundLayer> : children}</div>
       <div ref={layer} className="dw-hwr-heads">
         {deck && order.map((p) => {
           const chip = p.react ? null : chips.find((c) => kindId(c.key) === p.id);

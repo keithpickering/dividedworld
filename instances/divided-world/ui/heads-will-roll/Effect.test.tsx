@@ -14,6 +14,7 @@ import type { CardView, EffectProps } from '../../../../engine/ui/cards/types.ts
 import type { Chip, ReactionDeck } from '../../../../engine/ui/reactions/deck.ts';
 import { viewProblems } from '../../../../engine/ui/cards/lens-words.ts';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
+import { useGround, type GroundNow } from '../../../../engine/ui/cards/ground.tsx';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { reelSeconds } from './orbit.ts';
 
@@ -463,5 +464,37 @@ describe('Heads Will Roll: where it fills', () => {
     places('kb-origin-area');
     renderInWorld(<div className="kb-act-main" data-kb-content-area><div className="kb-origin-area" data-kb-content-area><HeadsWillRollEffect {...propsOf(deckOf().deck, [])} place="origin" /></div></div>);
     expect(boxes()).toEqual([['-10px', '-20px', '600px', '300px'], ['-10px', '-20px', '600px', '300px']]);
+  });
+});
+
+/* Under Console Slog (`redrawn`) the starfield is the terminal's sparkle; the heads are drawn as ever. */
+describe('Heads Will Roll under a redrawn post', () => {
+  const seen: GroundNow[] = [];
+  const Probe = () => { seen.push(useGround()); return <p>Hello.</p>; };
+  const mountRedrawn = (redrawn: boolean) => renderInWorld(<HeadsWillRollEffect {...propsOf(deckOf().deck, [])} {...(redrawn ? { redrawn: true as const } : {})} >{<Probe />}</HeadsWillRollEffect>);
+  beforeEach(() => { seen.length = 0; });
+
+  test('it draws no starfield, gives a still sparkle of dots, and still draws its heads', () => {
+    mountRedrawn(true);
+    expect(document.querySelector('.dw-hwr-ground')).toBeNull();
+    expect(seen.at(-1)!.inks).toBeUndefined();
+    expect(seen.at(-1)!.sparkles).toHaveLength(1);
+    expect(seen.at(-1)!.sparkles[0]).toMatchObject({ glyphs: '.', density: 0.015, still: true });
+    expect(Number.isInteger(seen.at(-1)!.sparkles[0]!.seed)).toBe(true);
+    expect(heads()).toHaveLength(4);
+  });
+
+  test('the sparkle is seeded from the post alone, the same on every render', () => {
+    mountRedrawn(true);
+    const seed = seen.at(-1)!.sparkles[0]!.seed;
+    cleanup(); seen.length = 0;
+    mountRedrawn(true);
+    expect(seen.at(-1)!.sparkles[0]!.seed).toBe(seed);
+  });
+
+  test('not redrawn it draws its starfield and gives no ground', () => {
+    mountRedrawn(false);
+    expect(document.querySelector('.dw-hwr-ground')).not.toBeNull();
+    expect(seen.at(-1)!.sparkles).toEqual([]);
   });
 });

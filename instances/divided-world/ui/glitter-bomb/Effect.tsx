@@ -62,9 +62,11 @@
  * a post out of view zeroes all three. Reduced motion turned on mid-burst lands what is in the air at rest. The 40% watcher
  * stops once the burst has fired.
  */
-import { useEffect, useRef } from 'react';
-import { motionReduced } from '../../../../engine/ui/appearance.ts';
+import { useEffect, useMemo, useRef } from 'react';
+import { motionReduced, useMotionReduced } from '../../../../engine/ui/appearance.ts';
+import { GroundLayer, type Sparkle } from '../../../../engine/ui/cards/ground.tsx';
 import type { EffectProps } from '../../../../engine/ui/cards/types.ts';
+import { seeded } from '../seeded.ts';
 import { bodyBox, bodyOf, liftedOver, paintScale, paintShare, placeLayer, sameBox, type BodyBox } from '../../../../engine/ui/cards/body.ts';
 import { bandFor, type Band } from '../../../../engine/ui/shine/band.ts';
 import { burst, cling, dropLoose, drawBurst, drawLoose, landAll, loose, makeFlakes, release, stepBurst, type Flakes } from '../../../../engine/ui/shine/flakes.ts';
@@ -93,7 +95,7 @@ const loadSeed = (): string => {
   return Math.floor(Math.random() * 2 ** 32).toString(36);
 };
 
-export function GlitterBombEffect({ post, plays, kept, covered, children }: EffectProps) {
+export function GlitterBombEffect({ post, plays, kept, covered, redrawn, children }: EffectProps) {
   const host = useRef<HTMLDivElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const under = useRef<HTMLCanvasElement>(null);
@@ -102,6 +104,9 @@ export function GlitterBombEffect({ post, plays, kept, covered, children }: Effe
   const mark = useRef<HTMLDivElement>(null);
   const play = plays[0]!;
   const seed = `${play.id}:${post.id}`;
+  /* A redrawn post (Console Slog) is sparkled in its terminal instead: the same seed (public ids), still under reduced motion. */
+  const reduced = useMotionReduced();
+  const sparkle = useMemo<Sparkle>(() => ({ glyphs: "*+.'", density: 0.025, seed: Math.floor(seeded(seed)() * 2147483647), still: reduced }), [seed, reduced]);
   /* `kept` is read at mount through a ref and is never a dependency: it flips from absent to true while a post is on screen when its
      play's week ends, and that post keeps the glitter it has (the effect is not built again, so its seed does not change); the next load
      draws it settled. */
@@ -322,13 +327,15 @@ export function GlitterBombEffect({ post, plays, kept, covered, children }: Effe
 
   return (
     <div ref={host} className="dw-glitter" data-kb-glitter="">
-      <div ref={surface} className="dw-glitter-surface">
-        <canvas ref={under} className="dw-glitter-under" aria-hidden="true" />
-        <canvas ref={flash} className="dw-glitter-flash" aria-hidden="true" />
-        <canvas ref={over} className="dw-glitter-over" aria-hidden="true" />
-        <div ref={mark} className="dw-glitter-origin" aria-hidden="true" />
-      </div>
-      <div className="dw-glitter-words">{children}</div>
+      {redrawn ? null : (
+        <div ref={surface} className="dw-glitter-surface">
+          <canvas ref={under} className="dw-glitter-under" aria-hidden="true" />
+          <canvas ref={flash} className="dw-glitter-flash" aria-hidden="true" />
+          <canvas ref={over} className="dw-glitter-over" aria-hidden="true" />
+          <div ref={mark} className="dw-glitter-origin" aria-hidden="true" />
+        </div>
+      )}
+      <div className="dw-glitter-words">{redrawn ? <GroundLayer sparkle={sparkle}>{children}</GroundLayer> : children}</div>
     </div>
   );
 }

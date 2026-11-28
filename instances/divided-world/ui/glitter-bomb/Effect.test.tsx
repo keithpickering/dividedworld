@@ -45,6 +45,7 @@ import { bandFor } from '../../../../engine/ui/shine/band.ts';
 import * as flakesModule from '../../../../engine/ui/shine/flakes.ts';
 import { GLITTER_GLINT, GLITTER_HOLO, GLITTER_INKS, GlitterBombEffect } from './Effect.tsx';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
+import { useGround, type GroundNow } from '../../../../engine/ui/cards/ground.tsx';
 
 const makeFlakes = vi.mocked(flakesModule.makeFlakes);
 const burst = vi.mocked(flakesModule.burst);
@@ -824,5 +825,46 @@ describe('the board stories', () => {
     expect(src).toMatch(/export const Kept: Story = \{[^}]*kept: true/u);
     expect(src).toMatch(/data-kb-glitter/u);
     expect(boardStoryIds()).toEqual(expect.arrayContaining(['boards-09-glitter-bomb--light', 'boards-09-glitter-bomb--dark', 'boards-09-glitter-bomb--still', 'boards-09-glitter-bomb--kept']));
+  });
+});
+
+/* Under Console Slog (`redrawn`) the glitter is the terminal's sparkle: no canvas is drawn, no flake is made, and the card's ground is given. */
+describe('Glitter Bomb under a redrawn post', () => {
+  const seen: GroundNow[] = [];
+  const Probe = () => { seen.push(useGround()); return <p data-kb-words>Hello there.</p>; };
+  const redrawn = (): EffectProps => ({ ...props(), redrawn: true, children: <Probe /> });
+  beforeEach(() => { seen.length = 0; });
+
+  test('it draws no canvas and makes no flakes, and the words are still drawn', () => {
+    render(<GlitterBombEffect {...redrawn()} />);
+    expect(box().querySelector('canvas')).toBeNull();
+    expect(box().querySelector('.dw-glitter-words')).toHaveTextContent('Hello there.');
+    fire();
+    expect(makeFlakes).not.toHaveBeenCalled();
+    expect(spies.clingRegister).not.toHaveBeenCalled();
+  });
+
+  test('it gives one sparkle of its glyphs and density, seeded the same for every render of the play, moving unless motion is reduced', () => {
+    render(<GlitterBombEffect {...redrawn()} />);
+    const first = seen.at(-1)!;
+    expect(first.inks).toBeUndefined();
+    expect(first.sparkles).toHaveLength(1);
+    expect(first.sparkles[0]).toMatchObject({ glyphs: "*+.'", density: 0.025, still: false });
+    expect(Number.isInteger(first.sparkles[0]!.seed)).toBe(true);
+    cleanup(); seen.length = 0;
+    render(<GlitterBombEffect {...redrawn()} />);
+    expect(seen.at(-1)!.sparkles[0]!.seed).toBe(first.sparkles[0]!.seed);
+  });
+
+  test('reduced motion keeps the sparkle still', () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    render(<GlitterBombEffect {...redrawn()} />);
+    expect(seen.at(-1)!.sparkles[0]!.still).toBe(true);
+  });
+
+  test('not redrawn it gives no ground and draws its canvases as before', () => {
+    render(<GlitterBombEffect {...props()} children={<Probe />} />);
+    expect(seen.at(-1)!.sparkles).toEqual([]);
+    expect(under()).not.toBeNull();
   });
 });
