@@ -92,6 +92,10 @@
       "count": 16,
       "mean": 1.95
     },
+    "first-load.spec.ts": {
+      "count": 4,
+      "mean": 1.69
+    },
     "focus.spec.ts": {
       "count": 31,
       "mean": 1.81

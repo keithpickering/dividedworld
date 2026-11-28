@@ -71,6 +71,49 @@
   overflow-wrap: anywhere;
   text-shadow: 0 0 4px rgba(51, 255, 102, 0.55);
 }
+/* The screen holds the words and, under them, a sparkle's glyphs in the empty cells (the same face, so a cell is a cell). */
+.dw-slog-screen {
+  position: relative;
+}
+.dw-slog-sparkle {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  overflow: hidden;
+  font: inherit;
+  color: var(--dw-slog-ink);
+  opacity: 0.55;
+  white-space: pre;
+  pointer-events: none;
+  z-index: 0;
+}
+.dw-slog-out {
+  position: relative;
+  z-index: 1;
+}
+/* A form's way of standing out: `inverse` is the characters on the phosphor, `bright` is the link's glow; the appendix's prompt line is dimmed by color. */
+.dw-slog-inverse {
+  background: var(--dw-slog-ink);
+  color: var(--dw-slog-ground);
+  text-shadow: none;
+}
+.dw-slog-bright {
+  color: var(--dw-slog-link);
+  text-shadow: 0 0 6px rgba(182, 255, 203, 0.8);
+}
+.dw-slog-dim {
+  /* Dimmed by color (Effect.tsx, `dimmed`), which keeps it at 7:1 on the ground. */
+  color: var(--dw-slog-ink);
+}
+/* An art's label, read in the art's place by a screen reader and seen by no one: the art itself is hidden from it. */
+.dw-slog-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .dw-slog-link {
   color: var(--dw-slog-link);
 }

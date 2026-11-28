@@ -41,11 +41,33 @@ describe('Divided World\'s credits', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  test('the sounds are one credit, and every sounds.json row shares one source', () => {
-    const manifest = JSON.parse(fs.readFileSync(path.join(here, 'sounds', 'sounds.json'), 'utf8')) as { source: string }[];
+  test('the shipped sounds are one credit, and every shipped sounds.json row shares one source', () => {
+    const manifest = (JSON.parse(fs.readFileSync(path.join(here, 'sounds', 'sounds.json'), 'utf8')) as { file: string; source: string }[]).filter((r) => !r.file.includes('/'));
     expect(new Set(manifest.map((r) => r.source)).size).toBe(1);
     const sounds = credits.filter((c) => c.work === 'Sound effects');
     expect(sounds).toEqual([{ work: 'Sound effects', maker: `Divided World, with ${manifest[0]?.source}`, terms: 'ElevenLabs\' terms; not offered for reuse', termsUrl: 'https://elevenlabs.io/service-specific-terms' }]);
+  });
+
+  /* The chip crowd's WAVs are written by sounds/chip/make.mjs: their sounds.json rows (in a subfolder) have a source of their own, so the shipped sounds' one credit, with its ElevenLabs source, cannot name them. They are credited apart, as made for Divided World in this repository. */
+  test('the chip crowd has a credit of its own, made for Divided World, apart from the shipped sound effects', () => {
+    const chip = credits.filter((c) => c.work === 'Chip crowd sounds');
+    expect(chip).toHaveLength(1);
+    expect(chip[0]).toMatchObject({ maker: 'Divided World', terms: 'Divided World\'s terms (AGPL-3.0-or-later or CC BY 4.0)' });
+    expect(chip[0]?.note).toContain('Made for Divided World in this repository');
+    expect(credits.find((c) => c.work === 'Sound effects')?.maker).not.toBe(chip[0]?.maker);
+    expect(chip[0]?.note).toContain('ui/sounds/chip/make.mjs');
+  });
+
+  /* One credit is made for each generated folder from its rows, so the rows of a folder must agree on who made them and on what terms. */
+  test('every generated sounds folder\'s rows agree on maker and license', () => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(here, 'sounds', 'sounds.json'), 'utf8')) as { file: string; maker: string; license: string }[];
+    const folders = new Map<string, Set<string>>();
+    for (const r of manifest.filter((m) => m.file.includes('/'))) {
+      const dir = r.file.split('/')[0]!;
+      folders.set(dir, (folders.get(dir) ?? new Set()).add(`${r.maker}|${r.license}`));
+    }
+    expect(folders.size).toBeGreaterThan(0);
+    for (const [dir, kinds] of folders) expect(kinds.size, `${dir}'s rows disagree`).toBe(1);
   });
 
   test('the card, back and pack art under shared terms are one credit', () => {

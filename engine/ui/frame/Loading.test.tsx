@@ -1,10 +1,13 @@
+import { StrictMode } from 'react';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ratio, tokensOf } from '../contrast.ts';
 import type { Location, Navigation } from '../router.tsx';
-import { Loading, shortenPath } from './Loading.tsx';
+import { shortenPath } from './address.ts';
+import { Loading } from './Loading.tsx';
+import { takeSplashLanding, useEndSplash } from './splash/handoff.ts';
 
 /* The router's two signals the meter reads, held here so a test moves them. */
 const nav: { value: Navigation } = { value: { pending: null, tracking: 0, outcome: null, track: (p) => p } };
@@ -31,7 +34,7 @@ const move = (r: ReturnType<typeof view>, navigation: Navigation, path = place.v
 };
 const tick = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
 
-beforeEach(() => { vi.useFakeTimers(); nav.value = idle; place.value = where('/'); });
+beforeEach(() => { takeSplashLanding(); vi.useFakeTimers(); nav.value = idle; place.value = where('/'); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('the meter', () => {
@@ -164,5 +167,42 @@ describe('the meter\'s colors', () => {
   test.each(Object.entries(tokensOf(sheet)))('%s: the fill reads against the face, and the well against the board', (_mode, t) => {
     expect(ratio(t['--kb-meter-fill']!, t['--kb-meter-face']!)).toBeGreaterThanOrEqual(3);
     expect(ratio(t['--kb-meter-lo']!, t['--kb-bg']!)).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('after a first-load splash', () => {
+  const End = () => { useEndSplash(); return null; };
+  const plant = () => document.body.insertAdjacentHTML('afterbegin', '<div id="kb-splash"></div>');
+
+  test('the meter starts full, says Page loaded, and empties after the hold', () => {
+    plant();
+    render(<><End /><Loading host="dw.gripe" /></>);
+    expect(now()).toBe(100);
+    expect(screen.getByRole('status').textContent).toBe('Page loaded');
+    tick(250);
+    expect(now()).toBe(0);
+    expect(screen.getByRole('status').textContent).toBe('');
+  });
+
+  test('an end and a meter in different commits do not land: the flag is dropped between them', async () => {
+    plant();
+    render(<End />);
+    await Promise.resolve();
+    cleanup();
+    render(<Loading host="dw.gripe" />);
+    expect(now()).toBe(0);
+  });
+
+  test('under StrictMode the remount never leaves the meter stuck full', () => {
+    plant();
+    render(<StrictMode><End /><Loading host="dw.gripe" /></StrictMode>);
+    tick(250);
+    expect(now()).toBe(0);
+    expect(screen.getByRole('status').textContent).toBe('');
+  });
+
+  test('with no splash the meter starts empty', () => {
+    view();
+    expect(now()).toBe(0);
   });
 });

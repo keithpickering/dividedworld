@@ -1550,6 +1550,11 @@ describe('Divided World\'s sounds', () => {
     { key: 'laugh-track.titter', file: 'titter.mp3', caption: 'The audience titters', ink: 'var(--kb-pepperoni)', loop: true },
     { key: 'laugh-track.ooh', file: 'ooh.mp3', caption: 'The audience goes “ooh”', ink: 'var(--kb-sweet)', loop: true },
     { key: 'laugh-track.grumble', file: 'grumble.mp3', caption: 'A grumble rises', ink: 'var(--kb-salty)', loop: true },
+    /* The chip crowd Laugh Track plays under Console Slog's terminal (docs/plans/2026-11-28-slog-forms-plan.md, Task 5), written by sounds/chip/make.mjs. */
+    { key: 'laugh-track.chip-murmur', file: 'chip/chip-murmur.wav', caption: 'The audience murmurs', ink: 'var(--kb-salty)', loop: true, level: 0.6 },
+    { key: 'laugh-track.chip-laugh', file: 'chip/chip-laugh.wav', caption: 'The audience laughs', ink: 'var(--kb-pepperoni)' },
+    { key: 'laugh-track.chip-cheer', file: 'chip/chip-cheer.wav', caption: 'The audience cheers', ink: 'var(--kb-sweet)', level: 0.8 },
+    { key: 'laugh-track.chip-boo', file: 'chip/chip-boo.wav', caption: 'The audience boos', ink: 'var(--kb-salty)', level: 0.8 },
     { key: 'steel-chair.hit', file: 'steel-chair-hit.mp3', caption: 'A steel chair clangs', ink: 'var(--kb-salty)' },
     { key: 'steel-chair.settle-1', file: 'steel-chair-settle-1.mp3', caption: 'A chair clatters to the floor', ink: 'var(--kb-salty)' },
     { key: 'steel-chair.settle-2', file: 'steel-chair-settle-2.mp3', caption: 'A chair clatters to the floor', ink: 'var(--kb-salty)' },
@@ -1572,7 +1577,7 @@ describe('Divided World\'s sounds', () => {
   const allSlots = instanceUi.sounds?.slots ?? [];
   const slots = allSlots.filter((s) => s.bytes === undefined);
 
-  test('there are exactly the twenty-nine slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the thirty-three slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1581,7 +1586,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.ink, `${row.key}'s ink`).toBe(row.ink);
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
     }
-    expect(slots).toHaveLength(29);
+    expect(slots).toHaveLength(33);
   });
   /* The owner's mix for It's Curtains (2026-11-25): a level is a multiplier on the loudness the manifest brings a sound to. */
   test('every slot\'s gain is its manifest loudness times the level the design gives it', () => {
@@ -1598,7 +1603,8 @@ describe('Divided World\'s sounds', () => {
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key)!;
       expect(manifestFiles, `${row.file} is in sounds.json`).toContain(row.file);
-      expect(path.posix.basename(slot.src.split(/[?#]/u)[0]!), `${row.key}'s file`).toBe(row.file);
+      /* A file's name under sounds/, its generated folder kept (chip/chip-boo.wav), as sounds.json names it. */
+      expect(slot.src.split(/[?#]/u)[0]!.replace(/^.*\/sounds\//u, ''), `${row.key}'s file`).toBe(row.file);
     }
   });
   test('every caption is non-empty and every key is unique', () => {
