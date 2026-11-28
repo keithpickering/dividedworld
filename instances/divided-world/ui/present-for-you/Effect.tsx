@@ -32,7 +32,7 @@ export const LOST_UNREAD = 'No answer came back, and the box could not be checke
 const forWords = (author: string): string => `A present for ${author}`;
 const endsWords = (author: string): string => `Ends when ${author} opens it, or an admin ends it.`;
 export const LANDED = 'You opened it, and it landed on this post.';
-export const GIVEN_UNSEEN = "You opened it, and what was inside is yours.";
+export const GIVEN_UNSEEN = "You opened it, and what was inside is yours: it's in your hand or your wardrobe.";
 export const OPEN_NOTE = 'Once you open it, everyone can see what was inside.';
 const gotCard = (name: string): string => `You got ${name}. It's in your hand.`;
 const gotGear = (name: string): string => `You got ${name}. It's in your wardrobe.`;
@@ -139,8 +139,11 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
   const shown = live.length > 0;
 
   /* The box is over: it goes after the unwrap, and a gift that went back says so. */
-  /* What a given box held, named by the instance's rules: a card key or a gear key it no longer lists is named by its key. */
-  const givenWords = (inside: Inside | null): string => (inside === null ? GIVEN_UNSEEN : 'card' in inside ? gotCard(instance.cards.find((c) => c.key === inside.card)?.name ?? inside.card) : gotGear(instance.gear.find((g) => g.key === inside.gear)?.name ?? inside.gear));
+  /* What a given box held, named by the instance's rules: a card or gear it no longer lists is not named by its key, and the plain line says where it went. */
+  const givenWords = (inside: Inside | null): string => {
+    const name = inside === null ? undefined : 'card' in inside ? instance.cards.find((c) => c.key === inside.card)?.name : instance.gear.find((g) => g.key === inside.gear)?.name;
+    return inside === null || name === undefined ? GIVEN_UNSEEN : 'card' in inside ? gotCard(name) : gotGear(name);
+  };
   const finish = (play: CardPlay, outcome: Outcome, inside: Inside | null = null) => {
     const given = outcome.did === 'given';
     const line = outcome.did === 'returned' ? returnedWords(outcome.why, nameOf(play.caster)) : given ? givenWords(inside) : LANDED;
@@ -161,10 +164,8 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
       /* The gift the open answered with is added at once, so it shows though the thread's channel dropped; the channel's own copy lands in the same place. */
       if (answer.value.gift) thread?.plays.add([answer.value.gift]);
       const did = outcomeOf({ did: answer.value.did, why: answer.value.why });
-      /* The answer does not say what was inside: the open Act's payload does, once the page may read it. A read that fails leaves the line plain. */
-      let inside: Inside | null = null;
-      if (did.did === 'given') { try { inside = insideOf((await api.cardEnds([play.id])).find((a) => a.kind === 'open_gift' && a.payload.box === play.id)?.payload.inside); } catch { inside = null; } }
-      finish(play, did, inside);
+      /* What was inside comes with the answer, from the open Act it carries; only an open whose answer was lost is read back (below). */
+      finish(play, did, did.did === 'given' ? answer.value.inside : null);
       return;
     }
     if (answer !== undefined && !answer.uncertain) { setUnwrapping(play.id, false); setProblem({ box: play.id, words: plainRefusal(answer.error) }); return; }

@@ -708,7 +708,7 @@ test('Present For You: the author opens it, and the gift draws', async ({ page }
   await expect(box).toContainText('A present for you');
   expect(await article(page).locator('canvas.kb-whoops-ink, .kb-whoops').count(), 'no ink is on the post before the open').toBe(0);
   /* The defect: the open answers that the gift landed, and none was. Fails at "the gift draws as itself". */
-  await plant(page, 'present-open', () => { const fake = (globalThis as unknown as E2eWindow).__kbFake; fake.openGift = async (id: string) => ({ ok: true as const, value: { box: id, did: 'landed' as const, gift: null, why: null } }); }, undefined);
+  await plant(page, 'present-open', () => { const fake = (globalThis as unknown as E2eWindow).__kbFake; fake.openGift = async (id: string) => ({ ok: true as const, value: { box: id, did: 'landed' as const, gift: null, why: null, inside: null } }); }, undefined);
   await box.getByRole('button', { name: 'Open' }).click();
   await expect(box, 'the box goes after its unwrap').toHaveCount(0, { timeout: 6000 });
   await expect.poll(() => article(page).locator('canvas.kb-whoops-ink, .kb-whoops').count(), { message: 'the gift draws as itself: Whoops! ink is on the post', timeout: 10_000 }).toBeGreaterThan(0);

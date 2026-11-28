@@ -97,7 +97,7 @@ describe('a card wrapped in another, as the server holds it (season two design, 
     expect(await fake.openGift(wrapped.id)).toEqual(refused("only this post's author can open it"));
     fake.signInAs(bo);
     const opened = must(await fake.openGift(wrapped.id));
-    expect(opened).toMatchObject({ box: wrapped.id, did: 'landed', why: null });
+    expect(opened).toMatchObject({ box: wrapped.id, did: 'landed', why: null, inside: { card: 'blot' } });
     expect(opened.gift).toMatchObject({ kind: 'card', character: anaFace, targetActId: opener, payload: { card: 'blot' } });
     expect(await fake.openGift(wrapped.id)).toEqual(refused('this present was already opened or ended'));
     /* Nothing more was charged for the open, and the box's slot is free again for another present. */

@@ -52,7 +52,7 @@ describe('Present For You\'s play form', () => {
 
   test('a hand and wardrobe with nothing a present can hold say so, and offer no choice', () => {
     form(vi.fn(), []);
-    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'What to wrap' })).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent('You hold nothing a present can hold.');
   });
 
@@ -65,6 +65,18 @@ describe('Present For You\'s play form', () => {
     expect(onGift).toHaveBeenLastCalledWith({ kind: 'gear', gear: 'baseball-cap' });
     expect(cap).toBeChecked();
     expect(screen.getByText(/Baseball Cap leaves your wardrobe now/u)).toBeInTheDocument();
+  });
+
+  test('the choices are one native radio set in one labelled group, with no radiogroup role over groups', () => {
+    form(vi.fn(), HAND, undefined, { wardrobe: [{ gear: 'baseball-cap', free: 1 }] });
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    const all = screen.getByRole('group', { name: 'What to wrap' });
+    expect(within(all).getByRole('group', { name: 'From your hand' })).toBeInTheDocument();
+    expect(within(all).getByRole('group', { name: 'From your wardrobe' })).toBeInTheDocument();
+    const radios = within(all).getAllByRole('radio');
+    expect(radios.length).toBeGreaterThan(2);
+    expect(new Set(radios.map((r) => (r as HTMLInputElement).name))).toEqual(new Set(['play-gift']));
+    expect(all.tagName).toBe('FIELDSET');
   });
 
   test('gear held but all worn is not listed, and the form says why', () => {

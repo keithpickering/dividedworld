@@ -3402,7 +3402,7 @@ export interface KayfaApi {
   /**
    * Open a present (design 1.4): only the account that owns the post's character can; anyone else is refused ("only this post's author can open it"), and so is a box already opened or ended. The box's play ends and its slot is free, then a Move to spring is tried on the post as a cast by the giver's character, at no price: `did` is `landed` with the gift's own play, or `returned` with the words the landing refused it in (a ward, a full post), the gift then back in its giver's hand and `gift` null. A card or a gear given goes to the opener's hand or wardrobe: `did` is `given` and `gift` is null.
    */
-  openGift(box: Id): Promise<Answer<{ readonly box: Id; readonly did: 'landed' | 'returned' | 'given'; readonly gift: Act | null; readonly why: string | null }>>;
+  openGift(box: Id): Promise<Answer<{ readonly box: Id; readonly did: 'landed' | 'returned' | 'given'; readonly gift: Act | null; readonly why: string | null; readonly inside: { readonly card: string } | { readonly gear: string } | null }>>;
   /**
    * Give `amount` (hundredths, one the drive offers) to a drive, as one of the player's characters: the gift's Act and the giver's balance after.
    * A closed drive, an amount not offered, a short wallet, a banned character and a thing that is no drive are refused in the database's words.

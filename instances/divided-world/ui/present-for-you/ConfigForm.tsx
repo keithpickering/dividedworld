@@ -8,7 +8,7 @@
  * paid for its words now too. A card or a piece of gear that is given costs nothing but the box, and goes back to the giver if an admin ends the box first. The play form's cost row carries the prices.
  * While the wardrobe is being read, or when the read failed, the form says so and offers no gear (a read that did not answer says nothing of what is free); the way out of a failed read is to open the form again.
  */
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { giftChoices, type Gift } from '../../../../engine/rules/cards.ts';
 import { faceOf, withCardEconomy } from '../../../../engine/ui/cards/faces.ts';
 import { Postcard } from '../../../../engine/ui/cards/Postcard.tsx';
@@ -34,8 +34,6 @@ export const gearWords = (name: string, author: string): string => `${name} leav
 
 export function ConfigForm({ post, id, wrap, castable, gimmicks }: ConfigFormProps) {
   const { api, instance, settings, ui } = useKayfa();
-  const handLabel = useId();
-  const wardrobeLabel = useId();
   const [author, setAuthor] = useState('the author');
   const character = post.character;
   useEffect(() => {
@@ -70,10 +68,11 @@ export function ConfigForm({ post, id, wrap, castable, gimmicks }: ConfigFormPro
       {nothing && <p className="kb-play-fine" role="status">{NONE}</p>}
       {typeof wardrobe !== 'string' && gear.length === 0 && wrap.heldGear === true && <p className="kb-play-fine">{WORN}</p>}
       {(cards.length > 0 || gear.length > 0) && (
-        <div role="radiogroup" aria-label="What to wrap" className="dw-present-cards">
+        <fieldset className="dw-present-cards">
+          <legend className="kb-visually-hidden">What to wrap</legend>
           {cards.length > 0 && (
-            <div role="group" aria-labelledby={handLabel} className="dw-present-group">
-              <p id={handLabel} className="kb-play-label">{FROM_HAND}</p>
+            <fieldset className="dw-present-group">
+              <legend className="kb-play-label">{FROM_HAND}</legend>
               {cards.map((c) => (
                 <div key={c.card.key} className="dw-present-entry">
                   <span className="dw-present-face" aria-hidden="true">{face(c.card)}</span>
@@ -98,11 +97,11 @@ export function ConfigForm({ post, id, wrap, castable, gimmicks }: ConfigFormPro
                       )}
                 </div>
               ))}
-            </div>
+            </fieldset>
           )}
           {gear.length > 0 && (
-            <div role="group" aria-labelledby={wardrobeLabel} className="dw-present-group">
-              <p id={wardrobeLabel} className="kb-play-label">{FROM_WARDROBE}</p>
+            <fieldset className="dw-present-group">
+              <legend className="kb-play-label">{FROM_WARDROBE}</legend>
               {gear.map(({ rules, free }) => {
                 const shipped = ui.gear[rules.key];
                 const art = shipped?.views[shipped.default]?.art;
@@ -119,9 +118,9 @@ export function ConfigForm({ post, id, wrap, castable, gimmicks }: ConfigFormPro
                   </div>
                 );
               })}
-            </div>
+            </fieldset>
           )}
-        </div>
+        </fieldset>
       )}
       {chosen !== undefined && gift?.kind === 'card' && (
         <>

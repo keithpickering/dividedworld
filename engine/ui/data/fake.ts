@@ -3182,7 +3182,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
    * character through playCard's own landing, at no price. A landing refused for any reason (a ward, a full post) hands the gift back to the giver's hand and says why. The open Act,
    * an `open_gift` Act, is written once, after the landing is tried, with its outcome: `did` and the landed play or the refusal's words.
    */
-  function openGift(boxId: Id): Answer<{ readonly box: Id; readonly did: 'landed' | 'returned' | 'given'; readonly gift: Act | null; readonly why: string | null }> {
+  function openGift(boxId: Id): Answer<{ readonly box: Id; readonly did: 'landed' | 'returned' | 'given'; readonly gift: Act | null; readonly why: string | null; readonly inside: { readonly card: string } | { readonly gear: string } }> {
     const account = me();
     if (!account) return refuse('sign in to act');
     const box = acts.get(boxId);
@@ -3203,7 +3203,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       openedBoxes.add(boxId);
       if (held.gear !== undefined) account.gear[held.gear] = (account.gear[held.gear] ?? 0) + 1;
       else { account.cards[held.card!] = (account.cards[held.card!] ?? 0) + 1; recordCard(account.id, open.at, { card: held.card!, kind: 'given', act: open.id, price: 0 }); }
-      return ok({ box: boxId, did: 'given', gift: null, why: null });
+      return ok({ box: boxId, did: 'given', gift: null, why: null, inside });
     }
     const openId = uuid();
     const tried = playCard(held.card!, box.character!, box.target, held.config, '', 'post', undefined, undefined, undefined, undefined, undefined, { account: giver, opened: openId, ...(held.tokens === undefined ? {} : { tokens: held.tokens }) });
@@ -3211,12 +3211,12 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     sendAct(open);
     gifts.delete(boxId);
     openedBoxes.add(boxId);
-    if (tried.ok) return ok({ box: boxId, did: 'landed', gift: tried.value, why: null });
+    if (tried.ok) return ok({ box: boxId, did: 'landed', gift: tried.value, why: null, inside });
     giver.cards[held.card!] = (giver.cards[held.card!] ?? 0) + 1;
     /* The gift's own price comes back with the card, once (open_gift, 0458); the box's price stays paid. */
     const moved = giveBack(giver, held.paid, open.id);
     recordCard(giver.id, open.at, { card: held.card!, kind: 'returned', act: open.id, price: moved });
-    return ok({ box: boxId, did: 'returned', gift: null, why: tried.error });
+    return ok({ box: boxId, did: 'returned', gift: null, why: tried.error, inside });
   }
 
   /**

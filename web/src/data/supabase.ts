@@ -302,6 +302,11 @@ const toPollParts = (d: Row) => ({
   votersMore: (Array.isArray(d['votersMore']) ? d['votersMore'] : []).filter((x): x is Id => typeof x === 'string'),
   myBallots: rowsOf(d['myBallots']).map((b): Ballot => ({ act: b['act'] as Id, poll: b['poll'] as Id, character: b['character'] as Id, picks: toPicks(b['picks']), at: String(b['at']) })),
 });
+/** What a given box held, from the open Act the answer carries: its payload's `inside`, a card key or a gear key; anything else is null. */
+const insideOf = (open: unknown): { readonly card: string } | { readonly gear: string } | null => {
+  const inside = isObject(open) && isObject(open['payload']) ? open['payload']['inside'] : null;
+  return !isObject(inside) ? null : typeof inside['card'] === 'string' ? { card: inside['card'] } : typeof inside['gear'] === 'string' ? { gear: inside['gear'] } : null;
+};
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isText = (v: unknown): v is string => typeof v === 'string';
 
@@ -1580,7 +1585,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     /* An admin's end of a card goes through the act function, which owns the broadcasts (a layer comes off for everyone reading). */
     reverseCard: (play) => act({ action: 'reverseCard', play }, (r) => ({ act: r['id'], play: r['play'] })),
     /* The post's author opens a present (open_gift, 0457), through the act function as every write is: the open Act and the gift's own play, if it landed, are heard on the thread; the answer names which. */
-    openGift: (box) => act({ action: 'openGift', box }, (r) => ({ box: String(r['box']), did: r['did'] === 'landed' ? 'landed' as const : r['did'] === 'given' ? 'given' as const : 'returned' as const, gift: isObject(r['gift']) ? toAct(r['gift']) : null, why: typeof r['why'] === 'string' ? r['why'] : null })),
+    openGift: (box) => act({ action: 'openGift', box }, (r) => ({ box: String(r['box']), did: r['did'] === 'landed' ? 'landed' as const : r['did'] === 'given' ? 'given' as const : 'returned' as const, gift: isObject(r['gift']) ? toAct(r['gift']) : null, why: typeof r['why'] === 'string' ? r['why'] : null, inside: insideOf(r['open']) })),
     async threads(board, page) {
       /* The page is the list's rows; the total is the board's counter (a trigger keeps it), so a page turn counts nothing. */
       const total = async () => num((await list(() => client.from('board_counts').select('threads').eq('board', board).limit(1)))[0]?.['threads']);

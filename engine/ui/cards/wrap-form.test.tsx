@@ -33,6 +33,7 @@ function BoxForm({ wrap }: ConfigFormProps) {
       {wrap.wardrobe === 'failed' && <p>Your wardrobe could not be read.</p>}
       <ul aria-label="Gear to wrap">{(Array.isArray(wrap.wardrobe) ? wrap.wardrobe : []).map((w) => <li key={w.gear}><button type="button" onClick={() => wrap.onGift({ kind: 'gear', gear: w.gear })}>{`Give ${w.gear}, ${w.free} free`}</button></li>)}</ul>
       {Array.isArray(wrap.wardrobe) && wrap.wardrobe.length === 0 && <p>No gear is free.</p>}
+      {wrap.heldGear === true && <p>Every listed copy is worn.</p>}
       <button type="button" onClick={() => wrap.onGift({ kind: 'gear', gear: 'cap' })}>Give a cap you cannot</button>
       <button type="button" onClick={() => wrap.onGift({ kind: 'card', card: 'blot', config: {}, how: 'give' })}>Give Blot</button>
       <button type="button" onClick={() => spring('inky', { color: 'blue' })}>Wrap Inky badly</button>
@@ -160,6 +161,22 @@ describe('the play form of a card that wraps another', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Give a cap you cannot' }));
     expect(within(dialog).getByRole('button', { name: /^Play as / })).toBeDisabled();
     expect(within(dialog).getByRole('status', { name: 'Cost' })).toHaveTextContent(gearNotFreeWords('Flat Cap'));
+  });
+
+  test('the form is told gear is worn only for gear it can list: a held kind the instance no longer lists says nothing', async () => {
+    const user = userEvent.setup();
+    const unlisted = world();
+    /* The server may hold a kind the instance's list no longer carries; the fake seeds only listed gear, so the read says it. */
+    vi.spyOn(unlisted.fake, 'wardrobe').mockResolvedValue({ ok: true, value: [{ gear: 'mystery', held: 1, wornBy: ['someone'] }] } as never);
+    const dialog = await openForm(unlisted, user);
+    await waitFor(() => expect(within(dialog).getByText('No gear is free.')).toBeInTheDocument());
+    expect(within(dialog).queryByText('Every listed copy is worn.')).toBeNull();
+    cleanup();
+    const worn = world();
+    worn.fake.seed.gear(worn.me, { hat: 1 });
+    expect((await worn.fake.setOutfit(worn.pipe, [{ gear: 'hat', x: 0, y: 0, w: 1, turn: 0, layer: 0, view: null }])).ok).toBe(true);
+    const again = await openForm(worn, user);
+    await waitFor(() => expect(within(again).getByText('Every listed copy is worn.')).toBeInTheDocument());
   });
 
   test('with no gear held the form is given an empty wardrobe', async () => {

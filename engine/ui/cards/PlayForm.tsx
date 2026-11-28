@@ -91,7 +91,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const [gift, setGift] = useState<Gift | null>(null);
   /* The caller's own gear a present may hold, read once when the form opens for a wrapper: each item with its free copies (held, less every copy any of the account's masks wear). `'reading'` until the read answers, `'failed'` when it did not (`ConfigFormProps.wrap`). */
   const [wardrobe, setWardrobe] = useState<readonly { readonly gear: string; readonly free: number }[] | 'reading' | 'failed'>('reading');
-  /* Whether the wardrobe holds any gear at all, free or worn: a form that lists only the free says why it lists none when every copy is worn (`ConfigFormProps.wrap.heldGear`). */
+  /* Whether the wardrobe holds any gear the form can list (a kind the instance lists), free or worn: a form that lists only the free says why it lists none when every copy is worn (`ConfigFormProps.wrap.heldGear`). */
   const [heldGear, setHeldGear] = useState(false);
   /* A Move on one's own post is played now or set face down; a set card is set, and nothing is asked. */
   const [down, setDown] = useState(faceDown);
@@ -171,7 +171,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     let live = true;
     setWardrobe('reading');
     void api.wardrobe().then((answer) => {
-      if (live) setHeldGear(answer.ok && answer.value.some((w) => w.held > 0));
+      if (live) setHeldGear(answer.ok && answer.value.some((w) => w.held > 0 && instance.gear.some((g) => g.key === w.gear)));
       if (live) setWardrobe(answer.ok ? answer.value.map((w) => ({ gear: w.gear, free: w.held - w.wornBy.length })).filter((w) => w.free > 0) : 'failed');
     }).catch(() => { if (live) setWardrobe('failed'); });
     return () => { live = false; };
