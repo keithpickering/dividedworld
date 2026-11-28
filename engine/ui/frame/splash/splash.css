@@ -10,6 +10,8 @@
  *   --kb-splash-meter-hi     the well's bottom and right edge, in light (--kb-meter-hi)
  *   --kb-splash-meter-dark   the inset line inside the top and left edge (--kb-meter-dark)
  *   --kb-splash-meter-fill   the fill's blocks        (--kb-meter-fill)
+ * Four more are not colors and are not saved: --kb-splash-font, --kb-splash-size, --kb-splash-radius and --kb-splash-radius-inner
+ * (--kb-font-body, --kb-size-small, --kb-radius, --kb-radius-inner), because the theme is not on the page yet.
  * The meter is 192 by 24 where the banner's is 96 by 12: edges, padding and the inset line double, blocks are 16px with 4px gaps.
  */
 
@@ -37,7 +39,7 @@ html.kb-splash-js .kb-splash {
   box-sizing: border-box;
   background: var(--kb-splash-page-bg);
   color: var(--kb-splash-fg);
-  font: var(--kb-size-small) / 1.2 var(--kb-font-body);
+  font: var(--kb-splash-size) / 1.2 var(--kb-splash-font);
   text-align: center;
 }
 
@@ -59,7 +61,7 @@ html.kb-splash-js .kb-splash {
   background: var(--kb-splash-meter-face);
   border: 2px solid;
   border-color: var(--kb-splash-meter-lo) var(--kb-splash-meter-hi) var(--kb-splash-meter-hi) var(--kb-splash-meter-lo);
-  border-radius: var(--kb-radius, 0);
+  border-radius: var(--kb-splash-radius);
   box-shadow: inset 2px 2px 0 var(--kb-splash-meter-dark);
 }
 
@@ -68,7 +70,7 @@ html.kb-splash-js .kb-splash {
   width: 0;
   height: 100%;
   background: repeating-linear-gradient(90deg, var(--kb-splash-meter-fill) 0 16px, transparent 16px 20px);
-  border-radius: var(--kb-radius-inner, 0);
+  border-radius: var(--kb-splash-radius-inner);
   animation: kb-splash-fill 12s cubic-bezier(0.1, 0.6, 0.3, 1) forwards;
 }
 
@@ -112,6 +114,6 @@ html.kb-splash-js .kb-splash {
 .kb-splash-noscript {
   margin: 16px;
   color: var(--kb-splash-fg);
-  font: var(--kb-size-small) / 1.2 var(--kb-font-body);
+  font: var(--kb-splash-size) / 1.2 var(--kb-splash-font);
   text-align: center;
 }
