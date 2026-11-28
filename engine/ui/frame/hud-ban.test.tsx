@@ -124,3 +124,97 @@ describe('the HUD on a banned mask', () => {
     expect(document.querySelectorAll('.kb-ban-stamp[data-kb-slam]')).toHaveLength(1);
   });
 });
+
+describe('the phone name\'s fit (Hud.tsx judge)', () => {
+  /* The box is 47px; the name's size follows frame.css (24px times the fit, floored at 16px); a name of this many lines shows as that many rects with their own tops. */
+  const BOX = 47;
+  let wordWidth = 100;
+  let lines: (fit: number) => number = (fit) => (fit >= 0.7 ? 3 : 2);
+  let watchers: { cb: () => void; targets: Element[]; gone: boolean }[] = [];
+  let sets = 0;
+  const picked = () => document.querySelector<HTMLElement>('.kb-hud-picked')!;
+  const fitOf = (el: HTMLElement) => Number(el.style.getPropertyValue('--kb-hud-pick-fit'));
+  const rejudge = () => act(() => { for (const w of watchers) if (!w.gone) w.cb(); });
+  const hadRange = 'getClientRects' in Range.prototype;
+
+  beforeEach(() => {
+    wordWidth = 100;
+    lines = (fit) => (fit >= 0.7 ? 3 : 2);
+    watchers = [];
+    sets = 0;
+    vi.stubGlobal('ResizeObserver', class {
+      w: { cb: () => void; targets: Element[]; gone: boolean };
+      constructor(cb: () => void) { this.w = { cb, targets: [], gone: false }; watchers.push(this.w); }
+      observe(el: Element) { this.w.targets.push(el); }
+      unobserve() {}
+      disconnect() { this.w.gone = true; }
+    });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const width = this.classList.contains('kb-hud-name-probe--word') ? wordWidth : this.classList.contains('kb-hud-select') ? 116 : 0;
+      return { width, height: 0, left: 0, top: 0, right: width, bottom: 0 } as DOMRect;
+    });
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-hud-picked') ? BOX : 0; });
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el: Element, pseudo?: string | null) => {
+      if (!(el as HTMLElement).classList?.contains('kb-hud-picked')) return real(el, pseudo);
+      return { fontSize: `${Math.max(16, 24 * fitOf(el as HTMLElement))}px` } as CSSStyleDeclaration;
+    });
+    Object.defineProperty(Range.prototype, 'getClientRects', {
+      configurable: true,
+      value() {
+        const n = lines(fitOf(picked()));
+        return Array.from({ length: n }, (_, i) => ({ top: i * 20, bottom: i * 20 + 20, left: 0, right: 10, width: 10, height: 20 }));
+      },
+    });
+    const set = CSSStyleDeclaration.prototype.setProperty;
+    vi.spyOn(CSSStyleDeclaration.prototype, 'setProperty').mockImplementation(function (this: CSSStyleDeclaration, name: string, value: string | null, priority?: string) {
+      if (name === '--kb-hud-pick-fit') sets += 1;
+      return set.call(this, name, value, priority ?? '');
+    });
+  });
+  afterEach(() => { if (!hadRange) delete (Range.prototype as { getClientRects?: unknown }).getClientRects; });
+
+  test('a banned three-line name is stepped down until its lines fit the box', async () => {
+    phone();
+    draw(world());
+    await waitFor(() => expect(picked()).toHaveTextContent('(banned)'));
+    const f = fitOf(picked());
+    expect(f).toBeLessThan(1);
+    expect(lines(f) * Math.max(16, 24 * f)).toBeLessThanOrEqual(BOX);
+  });
+
+  test('an unbanned name keeps the plain word fit', async () => {
+    phone();
+    wordWidth = 125; // the room is 116 - 16 = 100, so the word fit is 0.8
+    lines = () => 2;
+    const w = world();
+    draw(w);
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Posting as' }), w.hoolie);
+    await waitFor(() => expect(picked()).toHaveTextContent(/^Mrs\. Hooligan$/u));
+    await waitFor(() => expect(fitOf(picked())).toBeCloseTo(0.8, 5));
+  });
+
+  test('a fresh judgment follows the observer, and the observer is disconnected on unmount', async () => {
+    phone();
+    const { unmount } = draw(world());
+    await waitFor(() => expect(fitOf(picked())).toBeLessThan(1));
+    lines = () => 1;
+    rejudge();
+    expect(fitOf(picked())).toBe(1);
+    const judge = watchers.filter((w) => !w.gone && w.targets.some((t) => t.classList.contains('kb-hud-picked')));
+    expect(judge.length).toBeGreaterThan(0);
+    unmount();
+    expect(judge.every((w) => w.gone)).toBe(true);
+  });
+
+  test('at the size floor the loop stops when the size stops changing', async () => {
+    phone();
+    draw(world());
+    await waitFor(() => expect(picked()).toHaveTextContent('(banned)'));
+    lines = () => 3; // three lines of the 16px floor are 48 in a 47px box: never fits
+    sets = 0;
+    rejudge();
+    expect(sets).toBeGreaterThan(0);
+    expect(sets).toBeLessThanOrEqual(8);
+  });
+});

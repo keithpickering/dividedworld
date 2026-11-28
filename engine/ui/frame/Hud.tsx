@@ -348,10 +348,14 @@ export function Hud() {
       const lines = document.createRange();
       lines.selectNodeContents(drawn);
       const count = () => new Set([...lines.getClientRects()].map((r) => Math.round(r.top))).size;
-      const tall = () => count() * parseFloat(getComputedStyle(drawn).fontSize) > drawn.clientHeight + 0.5;
+      /* Past frame.css's floor a step changes nothing drawn, so the loop stops when the computed size does not move between steps. */
+      let before = NaN;
       for (let step = 0; step <= FIT_STEPS; step++) {
         drawn.style.setProperty('--kb-hud-pick-fit', String(kept));
-        if (drawn.clientHeight <= 0 || !tall()) break;
+        if (drawn.clientHeight <= 0) break;
+        const drawnSize = parseFloat(getComputedStyle(drawn).fontSize);
+        if (count() * drawnSize <= drawn.clientHeight + 0.5 || drawnSize === before) break;
+        before = drawnSize;
         if (step < FIT_STEPS) kept *= 0.9;
       }
       setFit(kept);
