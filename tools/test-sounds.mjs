@@ -6,7 +6,7 @@
  * The guard fails an instance's ui/sounds/ folder that holds an .mp3 with no manifest entry, an entry
  * with no file, an entry with a blank or missing source, license or maker, two entries for one file, a
  * file over 300 KB, or a file that is not an MP3 (docs/plans/2026-11-11-laugh-track-plan.md, Task 6), and
- * an entry whose lufs, peak or sha256 is missing, mistyped or not the file's (docs/plans/2026-11-12-laugh-track-band-plan.md, Task 2).
+ * a generated subfolder (a make.mjs and the WAVs it writes) that holds anything else, a WAV with no entry, over 300 KB or with no RIFF/WAVE header, and an entry whose lufs, peak or sha256 is missing, mistyped or not the file's (docs/plans/2026-11-12-laugh-track-band-plan.md, Task 2).
  * This reads no file in the repository: each case writes a repository-shaped scratch folder in
  * os.tmpdir() and runs the check's function over it, and once the command, whose exit code is what
  * the build reads.
@@ -36,6 +36,8 @@ function check(name, condition, detail = '') {
 
 const ID3 = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(13)]);
 const SYNC = Buffer.concat([Buffer.from([0xff, 0xfb]), Buffer.alloc(14)]);
+const WAV = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WAVEfmt '), Buffer.alloc(16)]);
+const MAKE = Buffer.from('// makes the files\n');
 const sha = (data) => crypto.createHash('sha256').update(data).digest('hex');
 /** A manifest entry whose measurement is true to `data`, the bytes the file holds (ID3 unless said). */
 const entry = (file, over = {}, data = ID3) => ({
@@ -55,8 +57,11 @@ function scratch(files, manifest) {
   const dir = path.join(root, 'instances', 'x', 'ui', 'sounds');
   fs.mkdirSync(dir, { recursive: true });
   for (const [name, data] of Object.entries(files)) {
-    if (data === null) fs.mkdirSync(path.join(dir, name));
-    else fs.writeFileSync(path.join(dir, name), data);
+    if (data === null) fs.mkdirSync(path.join(dir, name), { recursive: true });
+    else {
+      fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+      fs.writeFileSync(path.join(dir, name), data);
+    }
   }
   if (manifest !== undefined) fs.writeFileSync(path.join(dir, 'sounds.json'), typeof manifest === 'string' ? manifest : JSON.stringify(manifest));
   return root;
@@ -110,6 +115,18 @@ red('a file that is not an MP3', scratch({ 'a.mp3': Buffer.from('RIFF....WAVEfmt
 red('a frame sync with the wrong top bits', scratch({ 'a.mp3': Buffer.from([0xff, 0x1b, 0, 0]) }, [entry('a.mp3')]), /a\.mp3.*is not an MP3/);
 red('an empty file', scratch({ 'a.mp3': Buffer.alloc(0) }, [entry('a.mp3')]), /a\.mp3.*is not an MP3/);
 
+/* A generated subfolder (a make.mjs and the WAVs it writes) is the one kind of folder ui/sounds/ may hold. */
+red('a wav in a generated folder with no manifest entry', scratch({ 'chip/make.mjs': MAKE, 'chip/a.wav': WAV }, []), /chip\/a\.wav.*has no manifest entry/);
+red('an entry for a wav that is not there', scratch({ 'chip/make.mjs': MAKE }, [entry('chip/a.wav', {}, WAV)]), /chip\/a\.wav.*names no file in the folder/);
+red('a stray file in a generated folder', scratch({ 'chip/make.mjs': MAKE, 'chip/a.wav': WAV, 'chip/notes.txt': MAKE }, [entry('chip/a.wav', {}, WAV)]), /chip\/notes\.txt.*is not a \.wav file/);
+red('an mp3 in a generated folder', scratch({ 'chip/make.mjs': MAKE, 'chip/a.mp3': ID3 }, [entry('chip/a.mp3')]), /chip\/a\.mp3.*is not a \.wav file/);
+red('a folder with no make.mjs', scratch({ 'chip/a.wav': WAV }, [entry('chip/a.wav', {}, WAV)]), /chip.*has no make\.mjs/);
+red('a folder inside a generated folder', scratch({ 'chip/make.mjs': MAKE, 'chip/deeper': null }, []), /chip\/deeper.*is not a regular file/);
+red('a wav that is not a WAV', scratch({ 'chip/make.mjs': MAKE, 'chip/a.wav': ID3 }, [entry('chip/a.wav')]), /chip\/a\.wav.*is not a WAV/);
+red('a wav over 300 KB', scratch({ 'chip/make.mjs': MAKE, 'chip/a.wav': Buffer.concat([WAV, Buffer.alloc(300 * 1024)]) }, [entry('chip/a.wav', {}, Buffer.concat([WAV, Buffer.alloc(300 * 1024)]))]), /chip\/a\.wav.*is over 300 KB/);
+red('a wav whose sha256 is another file\'s', scratch({ 'chip/make.mjs': MAKE, 'chip/a.wav': WAV }, [entry('chip/a.wav')]), /chip\/a\.wav.*sha256 is not the file's/);
+red('a wav in the sounds folder itself', scratch({ 'a.wav': WAV }, [entry('a.wav', {}, WAV)]), /a\.wav.*is not an MP3 file name/);
+
 red('a wav file', scratch({ 'a.wav': Buffer.from('RIFF') }, []), /a\.wav.*is not an MP3 file name/);
 red('an ogg file', scratch({ 'a.ogg': Buffer.from('OggS') }, []), /a\.ogg.*is not an MP3 file name/);
 red('a backup of an mp3', scratch({ 'a.mp3.bak': ID3 }, []), /a\.mp3\.bak.*is not an MP3 file name/);
@@ -125,6 +142,7 @@ red('an entry with no file name', scratch({}, [{ source: 's', license: 'l', make
 }
 
 green('a file of exactly 300 KB', scratch({ 'a.mp3': Buffer.concat([ID3, Buffer.alloc(300 * 1024 - ID3.length)]) }, [entry('a.mp3', {}, Buffer.concat([ID3, Buffer.alloc(300 * 1024 - ID3.length)]))]));
+green('a generated folder with its make.mjs and a measured wav', scratch({ 'chip/make.mjs': MAKE, 'chip/a.wav': WAV, 'b.mp3': ID3 }, [entry('chip/a.wav', {}, WAV), entry('b.mp3')]));
 green('an empty manifest in an empty folder', scratch({}, []));
 green('a folder with one valid ID3 file', scratch({ 'a.mp3': ID3 }, [entry('a.mp3')]));
 green('a folder with one valid frame-sync file', scratch({ 'a.mp3': SYNC }, [entry('a.mp3', {}, SYNC)]));

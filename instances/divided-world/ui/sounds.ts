@@ -71,12 +71,6 @@ const slot = (key: string, file: string, src: string, caption: string, ink: stri
  * Tune It Out's sounds are made in the page (tune-it-out/audio.ts), so they have no file, no manifest entry and no measured loudness: `level` is the gain they are mixed at, set by ear
  * against the files'. The three channels' are placeholders, as their pictures are (tune-it-out/channels.ts); the owner's clips bring their own sound.
  */
-/*
- * Laugh Track's chip crowd (the Console Slog terminal's: laugh-track/Effect.tsx) is written by sounds/chip/make.mjs, not shipped like the files above: its WAVs have no manifest entry or measured
- * loudness (check-sounds holds `sounds.json` to the MP3s), and are credited in licenses.json as made for Divided World. `level` is the gain they are mixed at, set by ear against the files'.
- */
-const chip = (key: string, src: string, caption: string, ink: string, level: number, loop?: true): SoundSlot => Object.freeze({ key, src, bus: 'game', caption, ink, gain: level, ...(loop ? { loop } : {}) });
-
 const made = (key: string, bytes: () => ArrayBuffer, caption: string, level: number): SoundSlot => Object.freeze({ key, src: `generated:${key}`, bus: 'game', caption, ink: 'var(--kb-salty)', gain: level, loop: true, bytes });
 
 export const sounds: SoundsUi = Object.freeze({
@@ -93,10 +87,11 @@ export const sounds: SoundsUi = Object.freeze({
     slot('laugh-track.titter', 'titter.mp3', titter, 'The audience titters', 'var(--kb-pepperoni)', { loop: true }),
     slot('laugh-track.ooh', 'ooh.mp3', ooh, 'The audience goes “ooh”', 'var(--kb-sweet)', { loop: true }),
     slot('laugh-track.grumble', 'grumble.mp3', grumble, 'A grumble rises', 'var(--kb-salty)', { loop: true }),
-    chip('laugh-track.chip-murmur', chipMurmur, 'The audience murmurs', 'var(--kb-salty)', 0.8, true),
-    chip('laugh-track.chip-laugh', chipLaugh, LAUGH, 'var(--kb-pepperoni)', 0.7),
-    chip('laugh-track.chip-cheer', chipCheer, CHEER, 'var(--kb-sweet)', 0.7),
-    chip('laugh-track.chip-boo', chipBoo, BOO, 'var(--kb-salty)', 0.8),
+    /* The chip crowd (laugh-track/Effect.tsx's terminal) is written by sounds/chip/make.mjs and measured like the files; `level` mixes the murmur under the hits. */
+    slot('laugh-track.chip-murmur', 'chip/chip-murmur.wav', chipMurmur, 'The audience murmurs', 'var(--kb-salty)', { loop: true, level: 0.6 }),
+    slot('laugh-track.chip-laugh', 'chip/chip-laugh.wav', chipLaugh, LAUGH, 'var(--kb-pepperoni)'),
+    slot('laugh-track.chip-cheer', 'chip/chip-cheer.wav', chipCheer, CHEER, 'var(--kb-sweet)', { level: 0.8 }),
+    slot('laugh-track.chip-boo', 'chip/chip-boo.wav', chipBoo, BOO, 'var(--kb-salty)', { level: 0.8 }),
     slot('steel-chair.hit', 'steel-chair-hit.mp3', steelChairHit, 'A steel chair clangs', 'var(--kb-salty)'),
     slot('steel-chair.settle-1', 'steel-chair-settle-1.mp3', steelChairSettle1, CLATTER, 'var(--kb-salty)'),
     slot('steel-chair.settle-2', 'steel-chair-settle-2.mp3', steelChairSettle2, CLATTER, 'var(--kb-salty)'),

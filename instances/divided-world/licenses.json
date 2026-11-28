@@ -323,18 +323,6 @@
   },
   {
     "files": [
-      "ui/sounds/chip/chip-murmur.wav",
-      "ui/sounds/chip/chip-laugh.wav",
-      "ui/sounds/chip/chip-cheer.wav",
-      "ui/sounds/chip/chip-boo.wav"
-    ],
-    "maker": "Divided World",
-    "terms": "layer",
-    "work": "Chip crowd sounds",
-    "note": "Made for Divided World in this repository: ui/sounds/chip/make.mjs synthesizes them from a seeded generator, so they are not the shipped sound effects and no one else made them."
-  },
-  {
-    "files": [
       "ui/pips/default-empty.svg",
       "ui/pips/default-full.svg"
     ],

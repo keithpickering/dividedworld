@@ -771,6 +771,19 @@ describe('Laugh Track: under Console Slog (the chip crowd)', () => {
     expect(heard.loop).toHaveBeenCalledTimes(2);
   });
 
+  test('Game sounds toggled with two posts mounted restarts the one loop once', () => {
+    const one = mount({ redrawn: true });
+    const first = runs().map((r) => r.plain!);
+    const two = mount({ redrawn: true });
+    act(() => { first[0]!.near!(0.5); });
+    expect(heard.loop).toHaveBeenCalledTimes(1);
+    hub.gameOn = true;
+    one.cover(true);
+    two.cover(true);
+    expect(heard.handle.stop).toHaveBeenCalledTimes(1);
+    expect(heard.loop).toHaveBeenCalledTimes(2);
+  });
+
   test('near after typed on the same place adds nothing', () => {
     mount({ redrawn: true });
     act(() => { plain(0).typed!(); plain(0).near!(0.9); });

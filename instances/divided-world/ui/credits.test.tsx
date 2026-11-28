@@ -41,20 +41,20 @@ describe('Divided World\'s credits', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  test('the sounds are one credit, and every sounds.json row shares one source', () => {
-    const manifest = JSON.parse(fs.readFileSync(path.join(here, 'sounds', 'sounds.json'), 'utf8')) as { source: string }[];
+  test('the shipped sounds are one credit, and every shipped sounds.json row shares one source', () => {
+    const manifest = (JSON.parse(fs.readFileSync(path.join(here, 'sounds', 'sounds.json'), 'utf8')) as { file: string; source: string }[]).filter((r) => !r.file.includes('/'));
     expect(new Set(manifest.map((r) => r.source)).size).toBe(1);
     const sounds = credits.filter((c) => c.work === 'Sound effects');
     expect(sounds).toEqual([{ work: 'Sound effects', maker: `Divided World, with ${manifest[0]?.source}`, terms: 'ElevenLabs\' terms; not offered for reuse', termsUrl: 'https://elevenlabs.io/service-specific-terms' }]);
   });
 
-  /* The chip crowd's WAVs are written by sounds/chip/make.mjs and are in no `sounds.json` (check-sounds holds that file to the shipped MP3s), so the sounds' one credit, with its source, cannot name them: they have a credit of their own, from their licenses.json row, saying they were made for Divided World in this repository. */
+  /* The chip crowd's WAVs are written by sounds/chip/make.mjs: their sounds.json rows (in a subfolder) have a source of their own, so the shipped sounds' one credit, with its ElevenLabs source, cannot name them. They are credited apart, as made for Divided World in this repository. */
   test('the chip crowd has a credit of its own, made for Divided World, apart from the shipped sound effects', () => {
     const chip = credits.filter((c) => c.work === 'Chip crowd sounds');
     expect(chip).toHaveLength(1);
     expect(chip[0]).toMatchObject({ maker: 'Divided World', terms: 'Divided World\'s terms (AGPL-3.0-or-later or CC BY 4.0)' });
     expect(chip[0]?.note).toContain('Made for Divided World in this repository');
-    expect(chip[0]?.maker).not.toContain('ElevenLabs');
+    expect(credits.find((c) => c.work === 'Sound effects')?.maker).not.toBe(chip[0]?.maker);
   });
 
   test('the card, back and pack art under shared terms are one credit', () => {

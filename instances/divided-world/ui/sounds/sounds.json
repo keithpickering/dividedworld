@@ -259,5 +259,41 @@
     "lufs": -11.3,
     "peak": -1.3,
     "sha256": "672a85cf041726cfe31e4622cc60a5cf8ad30c490e34e9da86604cbc66b37f9f"
+  },
+  {
+    "file": "chip/chip-murmur.wav",
+    "source": "Synthesized by ui/sounds/chip/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -18.5,
+    "peak": -5.7,
+    "sha256": "9b2c77598110df80c20374758941c1120bb983dbe9271b251120cb1046b5a430"
+  },
+  {
+    "file": "chip/chip-laugh.wav",
+    "source": "Synthesized by ui/sounds/chip/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -21.6,
+    "peak": -5.3,
+    "sha256": "fffb6602cbeb3e3189892999e128465c7ec8493930d8b1090cd402ab9f303589"
+  },
+  {
+    "file": "chip/chip-cheer.wav",
+    "source": "Synthesized by ui/sounds/chip/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -15.8,
+    "peak": -5,
+    "sha256": "02424dbf4bd8d825cf3a2135504f74f5512b9b13300aaa059606a21db1017e36"
+  },
+  {
+    "file": "chip/chip-boo.wav",
+    "source": "Synthesized by ui/sounds/chip/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -16.9,
+    "peak": -3.8,
+    "sha256": "ad03e343642f876df8f54da77867806e25bdaac8dd89af5e7582be3accf1eaf7"
   }
 ]

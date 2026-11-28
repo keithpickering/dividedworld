@@ -68,10 +68,12 @@ export const __resetPointer = () => { lastPointer = null; };
 const shares = new Map<string, number>();
 let murmur: ReturnType<ReturnType<typeof useSound>['loop']> | null = null;
 let effects = 0;
-const setMurmur = (sound: ReturnType<typeof useSound>, murmurMost: number, fadeMs: number) => {
+/** The Game sounds state the loop was made under: every mounted post sees a toggle, and only the first to see it restarts the loop. */
+let murmurOn: boolean | null = null;
+const setMurmur = (sound: ReturnType<typeof useSound>, murmurMost: number, fadeMs: number, on: boolean | null = murmurOn) => {
   const most = Math.max(0, ...shares.values());
   if (most > 0) {
-    murmur ??= sound.loop(MURMUR, { group: 'audience-build', id: `laugh-track:${MURMUR_ID}` });
+    if (!murmur) { murmur = sound.loop(MURMUR, { group: 'audience-build', id: `laugh-track:${MURMUR_ID}` }); murmurOn = on; }
     murmur.setGain(most * murmurMost / 100);
   } else if (murmur) {
     murmur.stop(fadeMs);
@@ -79,7 +81,7 @@ const setMurmur = (sound: ReturnType<typeof useSound>, murmurMost: number, fadeM
   }
 };
 /** For tests: forget the page's murmur. */
-export const __resetMurmur = () => { shares.clear(); murmur = null; };
+export const __resetMurmur = () => { shares.clear(); murmur?.stop(0); murmur = null; murmurOn = null; };
 
 /** The numbers the screens read from the card's settings when the instance has not set them (laugh-track.ts `screenReads`). */
 export const DEFAULTS = { line: 40, reachRem: 12, murmurMost: 35, fadeMs: 250, markMost: 100 } as const;
@@ -156,8 +158,8 @@ export function LaughTrackEffect({ post, plays, show, met, moment, covered, redr
   firedNow.current = fired;
 
   /* What the callbacks below read, so a registration lives as long as its place does and not as long as a render. */
-  const now = useRef({ sound, show, met, moment, screen, spots, markMost, redrawn: redrawn === true });
-  now.current = { sound, show, met, moment, screen, spots, markMost, redrawn: redrawn === true };
+  const now = useRef({ sound, show, met, moment, screen, spots, markMost, redrawn: redrawn === true, gameOn: gameSound.on });
+  now.current = { sound, show, met, moment, screen, spots, markMost, redrawn: redrawn === true, gameOn: gameSound.on };
   const metOnce = useRef(false);
   const lastPlay = useRef<Record<string, number>>({});
 
@@ -176,12 +178,12 @@ export function LaughTrackEffect({ post, plays, show, met, moment, covered, redr
   }, []);
 
   /* Under Console Slog (`redrawn`) the effect gives the terminal each run's `plain` form, and the terminal says how near its cursor is (`near`) and when it types past
-     the place (`typed`). The crowd's murmur is one loop for the whole post: its gain follows the nearest place and it ends when every place's share is 0. Nothing here
+     the place (`typed`). The crowd's murmur is one loop for the whole page: its gain follows the nearest place and it ends when every place's share is 0. Nothing here
      reads who wrote the post or cast the card; the terminal's forms are computed from what every reader loads. */
   const me = useRef(0);
   me.current ||= ++effects;
   const mine = (key: string) => `${me.current}|${key}`;
-  const setMine = useCallback(() => setMurmur(now.current.sound, now.current.screen.murmurMost, now.current.screen.fadeMs), []);
+  const setMine = useCallback(() => setMurmur(now.current.sound, now.current.screen.murmurMost, now.current.screen.fadeMs, now.current.gameOn), []);
   const nearer = useCallback((key: string, share: number) => {
     /* A place that has been typed past is done: the terminal's `near` after it adds nothing. */
     if (firedNow.current.has(key)) return;
@@ -271,8 +273,10 @@ export function LaughTrackEffect({ post, plays, show, met, moment, covered, redr
     if (soundOn.current === gameSound.on) return;
     soundOn.current = gameSound.on;
     /* The mixer ended the loop with its bus; stop it here too so its caption is released, and the next share starts a fresh one. */
-    murmur?.stop(0);
-    murmur = null;
+    if (murmur && murmurOn !== gameSound.on) {
+      murmur.stop(0);
+      murmur = null;
+    }
     setMine();
     forgetVoice();
   }, [gameSound.on]);

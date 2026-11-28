@@ -50,11 +50,24 @@ const fromArt = (): LicenseCredit[] => {
   return [...groups.values()];
 };
 
-/** The sounds share one source (credits.test.tsx holds sounds.json to that), so they are one credit. The chip crowd (sounds/chip/) is not among them: it is no manifest row but a `licenses.json` one, made for Divided World in this repository, so `fromRows` credits it on its own. */
+type SoundRow = { readonly file: string; readonly source: string; readonly maker: string; readonly license: string };
+const soundRows = sounds as readonly SoundRow[];
+/** A row in a subfolder of sounds/ is a generated one (check-sounds.mjs, rule 8): written by that folder's make.mjs, not shipped like the files, so it is credited apart. */
+const generated = (r: SoundRow) => r.file.includes('/');
+
+/** The shipped sounds share one source (credits.test.tsx holds sounds.json to that), so they are one credit. */
 const soundCredit = (): LicenseCredit[] => {
-  const first = (sounds as readonly { readonly source: string }[])[0];
+  const first = soundRows.find((r) => !generated(r));
   if (first === undefined) return [];
   return [{ work: 'Sound effects', maker: `Divided World, with ${first.source}`, terms: 'ElevenLabs\' terms; not offered for reuse', termsUrl: 'https://elevenlabs.io/service-specific-terms' }];
+};
+
+/** The chip crowd is one credit: made for Divided World in this repository, under the instance's own terms. */
+const chipCredit = (): LicenseCredit[] => {
+  const rows = soundRows.filter(generated);
+  const first = rows[0];
+  if (first === undefined) return [];
+  return [{ work: 'Chip crowd sounds', maker: first.maker, terms: first.license, note: 'Made for Divided World in this repository: ui/sounds/chip/make.mjs synthesizes them from a seeded generator, so they are not the shipped sound effects and no one else made them.' }];
 };
 
 const fromPlates = (): LicenseCredit[] => {
@@ -66,6 +79,7 @@ const fromPlates = (): LicenseCredit[] => {
 export const credits: readonly LicenseCredit[] = Object.freeze([
   ...fromRows(licenses as readonly Row[]),
   ...soundCredit(),
+  ...chipCredit(),
   ...fromArt(),
   { work: HOT_DEBATE_CREDIT.work, maker: HOT_DEBATE_CREDIT.author, terms: HOT_DEBATE_CREDIT.license, termsUrl: HOT_DEBATE_CREDIT.licenseUrl, source: HOT_DEBATE_CREDIT.source },
   ...fromPlates(),
