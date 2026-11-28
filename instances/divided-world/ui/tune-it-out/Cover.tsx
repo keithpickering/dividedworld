@@ -62,9 +62,9 @@ export function TuneItOutCover({ plays, cover, released, release }: CoverProps) 
 
 /**
  * The set itself. `rowless`: there is no row to cover (the ORIGIN box, a moment, History), so the Effect stands it over the content area, and its picture is the words'
- * own box (`[data-dw-words]` in the host `[data-dw-tune-host]`) at the set's own width, not the row's.
+ * own box (`[data-dw-words]` in the host `[data-dw-tune-host]`) at the set's own width, not the row's. `silent`: a moment shows the post as it was, so its set makes no sound.
  */
-export function TvSet({ play, cover, released, release, rowless = false }: { readonly play: CardPlay; readonly cover: RowCover; readonly released: boolean; readonly release: CoverProps['release']; readonly rowless?: boolean }) {
+export function TvSet({ play, cover, released, release, rowless = false, silent = false, statusKey = play.id }: { readonly play: CardPlay; readonly cover: RowCover; readonly released: boolean; readonly release: CoverProps['release']; readonly rowless?: boolean; readonly silent?: boolean; readonly statusKey?: string }) {
   const { settings } = useKayfa();
   const cfg = useMemo(() => settingsOf(settings.cardSettings), [settings.cardSettings]);
   const reduced = useFeel() === null;
@@ -82,6 +82,8 @@ export function TvSet({ play, cover, released, release, rowless = false }: { rea
 
   const root = useRef<HTMLDivElement>(null);
   const pic = useRef<HTMLDivElement>(null);
+  /* The box the roll scrolls (not a transform or a style: the roll is time, and the markup holds no clock). */
+  const rollBox = useRef<HTMLDivElement>(null);
   const snow = useRef<HTMLCanvasElement>(null);
   const chan = useRef<HTMLCanvasElement>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -135,11 +137,11 @@ export function TvSet({ play, cover, released, release, rowless = false }: { rea
     return () => ro.disconnect();
   }, [through, rowless]);
 
-  /* How much of the post shows, and whether it is near the view: nothing runs without the first, and no clip loads without the second. */
+  /* How much of the post shows, and whether it is near the view: nothing runs without the first, and no clip loads without the second. Where the browser cannot say, the post is taken as near and never as showing, so it stays silent. */
   useEffect(() => {
     const el = root.current;
     if (!el || through) return;
-    if (typeof IntersectionObserver !== 'function') { setView(1); setNear(true); return; }
+    if (typeof IntersectionObserver !== 'function') { setNear(true); return; }
     const seen = new IntersectionObserver((es) => { setView(es.at(-1)?.intersectionRatio ?? 0); }, { threshold: Array.from({ length: 11 }, (_, i) => i / 10) });
     const closeBy = new IntersectionObserver((es) => { setNear(es.at(-1)?.isIntersecting ?? false); }, { rootMargin: '100% 0px' });
     seen.observe(el);
@@ -175,7 +177,7 @@ export function TvSet({ play, cover, released, release, rowless = false }: { rea
   /* The hiss runs while the post shows at all and the set is tuning; a channel's sound runs while its picture is the screen's. */
   const hiss = useRef<LoopHandle | null>(null);
   const voice = useRef<LoopHandle | null>(null);
-  const showing = view > 0 && phase !== 'open' && !through;
+  const showing = view > 0 && phase !== 'open' && !through && !silent;
   useEffect(() => {
     if (!showing) return;
     const h = heard.current.loop('tuneItOut.hiss', { id: `tune-it-out:${play.id}:hiss` });
@@ -197,8 +199,8 @@ export function TvSet({ play, cover, released, release, rowless = false }: { rea
 
   /* What the Lens says, the reader's own: kept for the card's effect to read. */
   const words = tuning ? stateWords(sig) : 'Tuned in';
-  useEffect(() => { setSetWords(play.id, words); }, [play.id, words]);
-  useEffect(() => () => setSetWords(play.id, null), [play.id]);
+  useEffect(() => { setSetWords(statusKey, words); }, [statusKey, words]);
+  useEffect(() => () => setSetWords(statusKey, null), [statusKey]);
 
   /* The frames: the snow cycles, the picture rolls with the hold, a drawn channel is drawn, and the lock catches the roll with a bounce. Not run for a post that is not near, or under reduced motion. */
   const running = (near || view > 0) && phase !== 'open' && !through;
@@ -216,6 +218,7 @@ export function TvSet({ play, cover, released, release, rowless = false }: { rea
       last = now;
       const L = live.current;
       const holder = pic.current;
+      const scroller = rollBox.current;
       if (L.phase === 'tuning') {
         const hold = L.surge ? 1 : L.sig.roll;
         roll = (roll + hold * L.cfg.mostRoll * dt) % 1;
@@ -224,9 +227,9 @@ export function TvSet({ play, cover, released, release, rowless = false }: { rea
         caughtAt ??= now;
         roll = catchRoll(roll % 1, Math.min(1, (now - caughtAt) / CATCH_MS)) % 1.2;
       } else roll = 0;
-      if (holder) {
+      if (holder && scroller) {
         const one = (holder.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0;
-        holder.style.transform = `translateY(${-(roll * (one + 18)).toFixed(1)}px)`;
+        scroller.scrollTop = Math.round(roll * (one + 18));
       }
       const at = Math.floor(now / 80) % images.length;
       if (sctx && at !== shown && images[at]) { sctx.putImageData(images[at], 0, 0); shown = at; }
@@ -260,6 +263,7 @@ export function TvSet({ play, cover, released, release, rowless = false }: { rea
   /* The clip that is loaded is the channel nearest the fine tuning, and only once the post is near the view. */
   const nearest = kept.channels.reduce<number>((best, c, i) => (best < 0 || Math.abs(kept.dials.x - c.x) < Math.abs(kept.dials.x - kept.channels[best]!.x) ? i : best), -1);
   const clip = near && nearest >= 0 ? channelAt(nearest) : undefined;
+  /* The clip is muted: a clip's own sound is unbuilt until the owner's clips arrive (channels.ts); the channel's generated loop is what sounds. */
   const clipShows = clip?.video !== undefined && on?.key === clip.key;
   const lit = !tuning || sig.locked;
   const snowShown = !tuning ? 0 : surge ? 1 : Math.min(1, 0.08 + sig.snow * 1.02);
@@ -272,7 +276,9 @@ export function TvSet({ play, cover, released, release, rowless = false }: { rea
       data-dw-surge={surge ? 'true' : 'false'}
     >
       <div className="dw-tune-screen" aria-hidden="true">
-        <div className="dw-tune-pic" data-dw-pic="" ref={pic} inert style={reduced ? { transform: `skewX(${(hold * 12).toFixed(1)}deg)` } : undefined} />
+        <div className="dw-tune-roll" ref={rollBox}>
+          <div className="dw-tune-pic" data-dw-pic="" ref={pic} inert style={reduced ? { transform: `skewX(${(hold * 12).toFixed(1)}deg)` } : undefined} />
+        </div>
         <canvas ref={chan} className="dw-tune-chan" style={{ display: on?.draw && !clipShows && sig.snow < 0.999 ? undefined : 'none' }} />
         {clip?.video ? (
           <video key={clip.key} className="dw-tune-clip" muted playsInline autoPlay loop preload="auto" hidden={!clipShows}>

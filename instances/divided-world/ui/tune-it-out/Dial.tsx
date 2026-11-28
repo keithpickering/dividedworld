@@ -32,16 +32,19 @@ export function Dial({ label, value, step, turns, locked, describedBy, onTurn }:
   const knob = useRef<HTMLDivElement>(null);
   const from = useRef<number | null>(null);
   /* The latest of what a native handler reads, so it is made once. */
-  const now = useRef({ onTurn, step, locked });
-  now.current = { onTurn, step, locked };
-  /* The wheel must be able to stop the page scrolling under it, which a passive listener cannot. */
+  const now = useRef({ onTurn, step, locked, value });
+  now.current = { onTurn, step, locked, value };
+  /* The wheel must be able to stop the page scrolling under it when it turns the dial, which a passive listener cannot. */
   useEffect(() => {
     const el = knob.current;
     if (!el) return;
     const wheel = (e: WheelEvent): void => {
+      /* Only a wheel that turns the dial is stopped from scrolling the page: not one at the end of the range, nor once locked. */
+      const way = Math.sign(e.deltaY);
+      const { locked: shut, value: at, step: by, onTurn: turn } = now.current;
+      if (shut || way === 0 || (way > 0 && at >= 1) || (way < 0 && at <= 0)) return;
       e.preventDefault();
-      if (now.current.locked || e.deltaY === 0) return;
-      now.current.onTurn(Math.sign(e.deltaY) * now.current.step);
+      turn(way * by);
     };
     el.addEventListener('wheel', wheel, { passive: false });
     return () => el.removeEventListener('wheel', wheel);

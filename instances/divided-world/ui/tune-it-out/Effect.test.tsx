@@ -3,6 +3,7 @@
  * shows and how it ends, and says the reader has met the card. Where a post has no row it draws the words alone, and the Lens says so.
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { viewProblems } from '../../../../engine/ui/cards/lens-words.ts';
@@ -86,6 +87,31 @@ describe('where a post has no row (the ORIGIN box, a moment, History)', () => {
     act(() => { vi.advanceTimersByTime(REVEAL_MS + 100); });
     expect(container.querySelector('[data-dw-tune]')).toBeNull();
     expect(screen.getByText('the words').closest('[inert]')).toBeNull();
+  });
+
+  test('a release of this very play, mid-reveal, does not cut the reveal: the set stays until it has finished', () => {
+    vi.useFakeTimers();
+    keep({ x: 0.57, y: 0.4 });
+    let hear: (heard: boolean) => void = () => {};
+    const Page = () => { const [heard, set] = useState(false); hear = set; return <TuneItOutEffect {...props({ released: new Set(heard ? ['play-9'] : []) })} />; };
+    const { container } = renderInWorld(<Page />, quiet);
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Fine tuning' }), { key: 'ArrowRight' });
+    /* The page hears the release and hands the effect a set that holds it. */
+    act(() => { hear(true); });
+    act(() => { vi.advanceTimersByTime(REVEAL_MS / 2); });
+    expect(container.querySelector('[data-dw-tune]')).not.toBeNull();
+    act(() => { vi.advanceTimersByTime(REVEAL_MS); });
+    expect(container.querySelector('[data-dw-tune]')).toBeNull();
+  });
+
+  test('one play drawn twice keeps two sets of words: the row\'s are not this set\'s', () => {
+    keep({ x: 0.3, y: 0.1 });
+    const show = vi.fn<(v: CardView | null) => void>();
+    renderInWorld(<TuneItOutEffect {...props({ show })} />, quiet);
+    const own = show.mock.calls.at(-1)![0]!.state;
+    expect(own).toMatch(/^Snow \w+, picture \w+$/u);
+    act(() => { setSetWords('play-9', 'the row\'s words'); });
+    expect(show.mock.calls.at(-1)![0]!.state).toBe(own);
   });
 
   test('a released reader is never covered', () => {

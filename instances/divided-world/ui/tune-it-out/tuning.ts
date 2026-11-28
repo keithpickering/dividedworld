@@ -102,7 +102,7 @@ export function stateWords(s: Signal): string {
 
 /** The set's numbers as the card reads them (`tuneItOut.*`, bounded by the card's `screenReads`). */
 export interface Config extends TuneSettings {
-  /** What one arrow press turns a dial, as a share of its range. */
+  /** What one arrow press turns a dial, as a share of its range: never more than one and a half tolerances, so no press can jump the lock window. */
   readonly step: number;
   /** How many turns a dial's whole range is. */
   readonly turns: number;
@@ -122,7 +122,7 @@ export function settingsOf(cardSettings: Readonly<Record<string, number>>): Conf
     const v = cardSettings[`tuneItOut.${key}`];
     return typeof v === 'number' && Number.isFinite(v) ? v : FALLBACK[key];
   };
-  return { snowWidth: read('snowWidth'), rollWidth: read('rollWidth'), tolerance: read('tolerance'), step: read('step'), turns: read('turns'), channels: Math.round(read('channels')), channelWidth: read('channelWidth'), segmentMs: read('segmentMs'), mostRoll: read('mostRoll') };
+  return { snowWidth: read('snowWidth'), rollWidth: read('rollWidth'), tolerance: read('tolerance'), step: Math.min(read('step'), 1.5 * read('tolerance')), turns: read('turns'), channels: Math.round(read('channels')), channelWidth: read('channelWidth'), segmentMs: read('segmentMs'), mostRoll: read('mostRoll') };
 }
 
 /** The roll as the lock catches it: from where it was (a share of a screen) to a whole one, passing it a little and settling, over `t` from 0 to 1. */

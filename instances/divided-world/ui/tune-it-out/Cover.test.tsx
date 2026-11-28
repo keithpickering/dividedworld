@@ -109,6 +109,23 @@ describe('the dials', () => {
     expect(now(fine())).toBe(1000);
   });
 
+  test('the wheel keeps the page scrolling unless the dial really moves: it is not stopped at the end of the range, or once locked', () => {
+    show({ dials: { x: 0.5, y: 0 } });
+    expect(fireEvent.wheel(hold(), { deltaY: -100 }), 'at the low end, turning down').toBe(true);
+    expect(fireEvent.wheel(hold(), { deltaY: 100 }), 'turning up moves it').toBe(false);
+    cleanup();
+    show({ dials: { x: 1, y: 0.3 } });
+    expect(fireEvent.wheel(fine(), { deltaY: 100 }), 'at the high end, turning up').toBe(true);
+    expect(fireEvent.wheel(fine(), { deltaY: -100 })).toBe(false);
+  });
+
+  test('a locked dial lets the page scroll', () => {
+    vi.useFakeTimers();
+    show({ dials: { x: 0.57, y: 0.4 } });
+    fireEvent.keyDown(fine(), { key: 'ArrowRight' });
+    expect(fireEvent.wheel(fine(), { deltaY: 100 })).toBe(true);
+  });
+
   test('a drag round the dial turns it by the share of its range the angle covers: a quarter turn of a one and a half turn range is a sixth', () => {
     show({ dials: { x: 0.3, y: 0.1 } });
     fireEvent.pointerDown(fine(), { clientX: 10, clientY: 0, pointerId: 1 });
@@ -327,6 +344,8 @@ describe('the channels', () => {
 
   test('a channel plays its segment and then the signal slips: its station moves away from the post\'s, and the dials are left on static', () => {
     vi.useFakeTimers();
+    /* The dice put it at the far corner, so that the picture it leaves is not another one's. */
+    vi.spyOn(Math, 'random').mockReturnValue(0.9);
     show({ dials: { x: 0.2, y: 0.8 }, channels: [{ x: 0.2, y: 0.8 }], settings: { 'tuneItOut.segmentMs': 5000 } });
     act(() => { vi.advanceTimersByTime(4900); });
     expect(kept()!.channels[0]).toEqual({ x: 0.2, y: 0.8 });

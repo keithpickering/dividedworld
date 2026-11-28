@@ -126,3 +126,18 @@ test('the roll catches with a small bounce: it runs from where it was to a whole
   const path = Array.from({ length: 21 }, (_, i) => catchRoll(0.3, i / 20));
   assert.ok(Math.max(...path) > 1 && Math.max(...path) < 1.1, `it passes the whole screen by ${Math.max(...path) - 1}`);
 });
+
+test('a step never exceeds the lock window: at the widest step and narrowest tolerance the arrow keys still land in it, wherever the station is', () => {
+  const c = settingsOf({ 'tuneItOut.step': 0.03, 'tuneItOut.tolerance': 0.005 });
+  assert.ok(c.step <= 2 * c.tolerance, `step ${c.step} against a window of ${2 * c.tolerance}`);
+  assert.equal(settingsOf({ 'tuneItOut.step': 0.008 }).step, 0.008, 'a step inside the window is as set');
+  for (let station = 0.1; station <= 0.9; station += 0.0137) {
+    let x = 0;
+    let locked = false;
+    for (let i = 0; i < 400 && !locked; i++) { x = nudge(x, c.step); locked = Math.abs(x - station) < c.tolerance; }
+    assert.ok(locked, `stepping up never locked station ${station}`);
+    x = 1; locked = false;
+    for (let i = 0; i < 400 && !locked; i++) { x = nudge(x, -c.step); locked = Math.abs(x - station) < c.tolerance; }
+    assert.ok(locked, `stepping down never locked station ${station}`);
+  }
+});

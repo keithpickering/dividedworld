@@ -5,7 +5,7 @@
  * reader who tuned the post in on another device is never covered. Where a post has no row (the ORIGIN box, the front door, a moment, History) it covers the content area with the set itself, as It's Curtains does.
  * Nothing is saved or sent from here: the release is the Cover's, at the lock.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { bodyBox, bodyOf, sameBox, type BodyBox } from '../../../../engine/ui/cards/body.ts';
 import type { CardView, EffectProps, RowCover } from '../../../../engine/ui/cards/types.ts';
 import { CoveredCtx } from '../../../../engine/ui/thread/cover.tsx';
@@ -18,13 +18,19 @@ export const LENS_ENDS = 'Ends when you turn both dials to the station.';
 export function TuneItOutEffect({ plays, cover, released, release, show, met, moment, children }: EffectProps) {
   const play = plays[0];
   const id = play?.id;
-  const said = useSetWords(id);
-  /* Where there is no row, this covers the content area itself and keeps its own state: the reader's set, opened when they lock it (a moment's release refuses, and the set opens all the same). */
+  const mine = useId();
+  /* A row's cover writes its words under the play's id; a set this effect stands over a content area under its own, so one play drawn twice keeps two. */
   const rowless = cover === undefined;
+  const statusKey = rowless && id !== undefined ? `${id}#${mine}` : id;
+  const said = useSetWords(statusKey);
+  /* Where there is no row, this covers the content area itself and keeps its own state: the reader's set, opened when they lock it (a moment's release refuses, and the set opens all the same). */
   const [opened, setOpened] = useState(false);
   const own = useMemo<RowCover>(() => ({ shut: opened ? 0 : 1, total: 1, open: () => setOpened(true), encore: () => setOpened(false) }), [opened]);
   const through = id !== undefined && released.has(id);
-  const shut = (rowless ? play !== undefined && !opened : cover.shut > 0) && !through;
+  /* Whether the set stands over the area is decided when it mounts: a reader who locks it is released while its reveal runs, and the reveal is not cut by hearing of it. */
+  const releasedAtMount = useRef(through).current;
+  const covered = rowless && play !== undefined && !opened && !releasedAtMount;
+  const shut = (rowless ? covered : cover.shut > 0) && !through;
   const state = shut ? said ?? 'Static on the screen' : 'Tuned in';
 
   useEffect(() => {
@@ -59,12 +65,12 @@ export function TuneItOutEffect({ plays, cover, released, release, show, met, mo
 
   if (!rowless) return <>{children}</>;
   return (
-    <CoveredCtx.Provider value={shut}>
+    <CoveredCtx.Provider value={covered}>
       <div className="dw-tune-host" data-dw-tune-host="" ref={host}>
-        <div data-dw-words="" inert={shut}>{children}</div>
-        {shut && play && box && (
+        <div data-dw-words="" inert={covered}>{children}</div>
+        {covered && play && box && (
           <div className="dw-tune-overlay" style={{ left: box.left, top: box.top, width: box.w, height: box.h }}>
-            <TvSet key={play.id} play={play} cover={own} released={false} release={release} rowless />
+            <TvSet key={play.id} play={play} cover={own} released={false} release={release} rowless silent={moment !== null} statusKey={statusKey!} />
           </div>
         )}
       </div>

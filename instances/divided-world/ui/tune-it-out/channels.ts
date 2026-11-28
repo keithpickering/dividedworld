@@ -3,7 +3,7 @@
  *
  * PLACEHOLDERS. The card's channels are short clips the owner supplies (a segment of about 12 seconds, 360p, mono, as webm with an mp4 fallback, listed with their credits in
  * a `CREDITS.md` beside them). Until they arrive each channel is drawn on the screen's canvas and voiced by a generated loop (audio.ts), so the card ships and plays whole: color
- * bars and a tone, a test card and a beep, a weather map and a chord. A channel that has a `video` plays it in place of its drawing; its `sound` is then the clip's own.
+ * bars and a tone, a test card and a beep, a weather map and a chord. A channel that has a `video` shows it in place of its drawing, but a clip's own sound is NOT BUILT: the video is muted, and the channel's `sound` stays the generated placeholder loop until the owner's clips arrive and the clip's audio is wired through the mixer.
  */
 
 export interface Channel {
@@ -12,7 +12,7 @@ export interface Channel {
   readonly caption: string;
   /** The key of the instance's sound slot this channel plays (`ui.sounds`). */
   readonly sound: string;
-  /** The owner's clip, when it arrives: its sources, loaded only once the post is near the view. */
+  /** The owner's clip, when it arrives: its sources, loaded only once the post is near the view. Picture only for now: the clip is muted (see the header). */
   readonly video?: { readonly webm: string; readonly mp4: string };
   /** The placeholder drawing, at `seconds` into the segment, over the whole of a `w` by `h` canvas. */
   readonly draw?: (g: CanvasRenderingContext2D, seconds: number, w: number, h: number) => void;

@@ -1,5 +1,5 @@
 /**
- * What each set says it is showing, by play, on this page: the row's Cover writes it as the dials turn and the card's Effect reads it for the Lens (the engine mounts the two
+ * What each set says it is showing, by key (the play's id for a row's cover, which the card's effect reads; a mount's own for a set an effect stands over a content area, so one play drawn twice keeps two sets of words): the row's Cover writes it as the dials turn and the card's Effect reads it for the Lens (the engine mounts the two
  * apart, one over the row and one in the post's effect slot, so they share it here). It is the reader's own screen and goes nowhere: nothing is saved or sent.
  */
 import { useSyncExternalStore } from 'react';

@@ -32,12 +32,16 @@
   transition: right 0.6s ease, bottom 0.6s ease;
 }
 
-.dw-tune-pic {
+/* The roll is this box's scroll, set from the frame loop; the picture is two copies of the post, so it wraps. */
+.dw-tune-roll {
   position: absolute;
-  top: 0;
-  left: 0;
+  inset: 0;
+  overflow: hidden;
+}
+
+.dw-tune-pic {
+  position: relative;
   width: var(--dw-tune-w, 100%);
-  will-change: transform;
   transform-origin: 50% 0;
 }
 
