@@ -315,3 +315,65 @@ describe('in a moment', () => {
     expect(met).toHaveBeenCalled();
   });
 });
+
+describe('a box that gives', () => {
+  const given = { ok: true as const, value: { box: 'box1', did: 'given' as const, gift: null, why: null } };
+  const inside = (what: Record<string, string>) => async () => [openAct({ did: 'given', gift: null, inside: what })];
+
+  test('the author\'s line says everyone can see what was inside once it is opened', () => {
+    draw({ author: true });
+    expect(screen.getByText('Once you open it, everyone can see what was inside.')).toBeInTheDocument();
+  });
+
+  test('a given card lifts its face out of the box, with the line, and focus goes to the line', async () => {
+    const { container } = draw({ author: true }, { open: async () => given, ends: inside({ card: 'whoops' }) });
+    await press();
+    await later(UNWRAP_MS + 50);
+    expect(container.querySelector('.dw-present')).toBeNull();
+    const reveal = container.querySelector('.dw-present-reveal');
+    expect(reveal).not.toBeNull();
+    expect(reveal).toHaveClass('is-lifting');
+    expect(reveal!.querySelector('.kb-postcard[data-kb-card="whoops"]')).not.toBeNull();
+    const line = screen.getByText("You got Whoops!. It's in your hand.");
+    expect(line.parentElement!.parentElement).toHaveFocus();
+  });
+
+  test('a given piece of gear lifts its default view, and the line says it is in the wardrobe', async () => {
+    const { container } = draw({ author: true }, { open: async () => given, ends: inside({ gear: 'band' }) });
+    await press();
+    await later(UNWRAP_MS + 50);
+    expect(container.querySelector('.dw-present-reveal img')).not.toBeNull();
+    expect(screen.getByText("You got band. It's in your wardrobe.")).toBeInTheDocument();
+  });
+
+  test('under reduced motion the item is shown at once, with no lift', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const { container } = draw({ author: true }, { open: async () => given, ends: inside({ card: 'whoops' }) });
+    await press();
+    expect(container.querySelector('.dw-present')).toBeNull();
+    expect(container.querySelector('.dw-present-reveal')).not.toBeNull();
+    expect(container.querySelector('.is-lifting')).toBeNull();
+    expect(screen.getByText("You got Whoops!. It's in your hand.")).toBeInTheDocument();
+  });
+
+  test('when what was inside cannot be read the line is plain and the open still stands', async () => {
+    const { container } = draw({ author: true }, { open: async () => given, ends: async () => { throw new Error('down'); } });
+    await press();
+    await later(UNWRAP_MS + 50);
+    expect(screen.getByText('You opened it, and what was inside is yours.')).toBeInTheDocument();
+    expect(container.querySelector('.dw-present-reveal')).toBeNull();
+  });
+
+  test('a lost answer is read from the open Act, which says what was inside', async () => {
+    const { container } = draw({ author: true }, { open: async () => ({ ok: false, error: 'x', uncertain: true }), ends: inside({ gear: 'band' }) });
+    await press();
+    await later(UNWRAP_MS + 50);
+    expect(container.querySelector('.dw-present-reveal img')).not.toBeNull();
+  });
+
+  test('a moment draws no reveal', async () => {
+    const { container } = draw({ author: true, moment: { at: Date.parse('2026-11-27T11:30:00.000Z') } });
+    expect(container.querySelector('.dw-present-reveal')).toBeNull();
+    expect(openButton()).toBeNull();
+  });
+});

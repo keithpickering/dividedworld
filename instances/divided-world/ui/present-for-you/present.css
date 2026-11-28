@@ -23,3 +23,6 @@
 .dw-present.is-unwrapping .dw-present-art { animation: dw-present-fade 0.7s ease-in forwards; }
 @keyframes dw-present-lift { to { transform: translateY(-14px) rotate(-10deg); opacity: 0; } }
 @keyframes dw-present-fade { 60% { opacity: 1; } to { opacity: 0.2; } }
+.dw-present-form .dw-present-entry { display: flex; align-items: center; gap: 0.75rem; margin-block: 0.5rem; }
+.dw-present-ways { display: flex; flex-direction: column; gap: 0.25rem; }
+.dw-present-gear { width: 3rem; height: auto; flex: none; }

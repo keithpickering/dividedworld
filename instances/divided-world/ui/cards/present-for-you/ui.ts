@@ -15,15 +15,15 @@ const PresentEffect = lazy(() => import('../../present-for-you/Effect.tsx').then
 
 /*
  * Present For You (docs/plans/2026-11-27-season-two-cards-design.md, section 6): Pepperoni's wrapped box under a post's words, with a second Move from the giver's hand inside. The
- * author opens it (ui/present-for-you/Effect.tsx); the form picks the card to wrap (ui/present-for-you/ConfigForm.tsx). Its Lens says what the box is and how it ends from the effect's view.
+ * author opens it (ui/present-for-you/Effect.tsx); the form picks what to wrap (ui/present-for-you/ConfigForm.tsx). Its Lens says what the box is and how it ends from the effect's view.
  */
 export const ui: CardUi = {
   key: 'present-for-you',
   art: { color: '#d24a2c', ink: '#0d0301', canvas: presentCanvas, mark: presentMark, credit: presentArt.credit, tagline: "Shhh, it's a surprise!" },
-  summary: "Wraps a Move from your hand in a box on a post. Only the post's author can open it.",
+  summary: "Wraps a card or a piece of gear in a box on a post. Only the post's author can open it.",
   status: 'A present waiting',
-  hint: "A present for this post's author. Only they can open it, and no other player sees what is inside.",
+  hint: "A present for this post's author. Only they can open it, and once they do, everyone can see what was inside.",
   Effect: PresentEffect,
   ConfigForm: PresentConfigForm,
-  describe: (_settings: Settings) => "A Pepperoni card, uncommon. Wrap a Move from your hand in a box and leave it on a post. Only the post's author can open it, and no other player sees what is inside. Opening it plays the Move on the post as yours. You pay for the wrapped Move when you leave the box. That Aura is not refunded if the box is never opened or an admin ends it. If the box is opened and the Move can't land, the Move goes back to your hand and its price is refunded; the box's price is not. The card in a box an admin ends goes back to your hand too. A Move that writes is paid for its words when you leave the box, and if those words fail after it lands you get its card and its price back, as with any failed write. One box fits on a post. It can't be set face down. The box itself costs nothing more to play.",
+  describe: (_settings: Settings) => "A Pepperoni card, uncommon. Wrap a card or a piece of gear in a box and leave it on a post. Only the post's author can open it. Until then no other player sees what's inside; once it's opened, everyone can. A Move you wrap is played on the post as yours when the box is opened. A card or a piece of gear you wrap to give goes to the author when they open it; if an admin ends the box first, it comes back to you. You pay for a wrapped Move when you leave the box. That Aura is not refunded if the box is never opened or an admin ends it. If the box is opened and the Move can't land, the Move goes back to your hand and its price is refunded; the box's price is not. A Move that writes is paid for its words when you leave the box, and if those words fail after it lands you get its card and its price back, as with any failed write. One box fits on a post. It can't be set face down. The box itself costs nothing more to play.",
 };
