@@ -10,7 +10,10 @@
  * Answers carry the public projection the SQL function returned, the decision's refusal with
  * its field, or a refusal of the SQL function's own (raised with the `kayfabb.refusal` hint) in
  * its own words. Any other failure is a plain answer carrying nothing from inside: not
- * PostgREST's detail, which can quote a row, nor a constraint's or a table's name.
+ * PostgREST's detail, which can quote a row, nor a constraint's or a table's name. A throw before
+ * the write, or a DatabaseError from it, is the BROKE words (500); any other throw while the
+ * write is in flight is the lost-answer words (503, it may have landed); a throw building the
+ * broadcasts after the write returned keeps the write's own answer with no broadcasts, logged.
  */
 import { decide } from '../../../engine/rules/actions.ts';
 import { hintFor, windowStart, type HintSettings, type QuadrantCounts } from '../../../engine/rules/hints.ts';
@@ -184,6 +187,10 @@ export function actDbs(o: { url: string; key: string; publishable: string; sessi
 export const REFUSAL_HINT = 'kayfabb.refusal';
 /** The SQLSTATE a SQL function raises, with REFUSAL_HINT, when the session names no account. */
 const NO_ACCOUNT = '28000';
+// Typed here (an edge function does not import engine/ui); core.test.ts holds them equal to NOT_RUN, LOST_ANSWER and BROKE.
+const NOT_RUN_WORDS = 'it did not go through; try again';
+const LOST_ANSWER_WORDS = 'no answer came back, so this may have gone through: look before you try again';
+const BROKE_WORDS = 'something went wrong. Try again';
 
 const refused = (field: string, why: string): ActionAnswer => ({ status: 400, body: { field, error: why } });
 
@@ -434,14 +441,13 @@ export async function runAction(dbs: { player: Db; service: Db }, instance: Inst
     // The answer was lost, and the write may have committed: said so, never "it failed".
     if (e instanceof TransportError) {
       // Certainly not made: a read before the write failed, or every attempt at the write was a 503. Sending again cannot duplicate.
-      // The words are typed here (an edge function does not import engine/ui); core.test.ts holds them equal to NOT_RUN.
-      if (!writing || e.ran === 'never') return { status: 503, body: { error: 'it did not go through; try again', sent: false } };
-      return { status: 503, body: { error: 'no answer came back, so this may have gone through: look before you try again' } };
+      if (!writing || e.ran === 'never') return { status: 503, body: { error: NOT_RUN_WORDS, sent: false } };
+      return { status: 503, body: { error: LOST_ANSWER_WORDS } };
     }
     console.error('act failed', decision.rpc, e);
-    // A refused statement rolled back, so a DatabaseError wrote nothing; any other throw with the write in flight may have landed (core.test.ts holds these equal to BROKE and LOST_ANSWER).
-    if (writing && !(e instanceof DatabaseError)) return { status: 503, body: { error: 'no answer came back, so this may have gone through: look before you try again' } };
-    return { status: 500, body: { error: 'something went wrong. Try again' } };
+    // A refused statement rolled back, so a DatabaseError wrote nothing; any other throw with the write in flight may have landed.
+    if (writing && !(e instanceof DatabaseError)) return { status: 503, body: { error: LOST_ANSWER_WORDS } };
+    return { status: 500, body: { error: BROKE_WORDS } };
   }
 }
 

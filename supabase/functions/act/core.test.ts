@@ -1651,7 +1651,8 @@ test('a DatabaseError thrown by the write without the refusal hint is the catch-
 
 test('a write that returned keeps its answer when building the live updates throws: 200, no broadcasts, logged', async () => {
   // A getter that throws makes the post's broadcast builder throw, with no change to production code.
-  const answer = { id, get sprung(): unknown { throw new Error('boom building live'); } };
+  let threw = 0;
+  const answer = { id, get sprung(): unknown { threw++; throw new Error('boom building live'); } };
   const db: Db = { rpc: async <T>() => answer as T };
   const logged: unknown[][] = [];
   const was = console.error;
@@ -1662,11 +1663,31 @@ test('a write that returned keeps its answer when building the live updates thro
     assert.equal(out.body, answer);
     assert.deepEqual(out.broadcasts, []);
   } finally { console.error = was; }
+  assert.equal(threw, 1, 'the fixture threw from the builder');
   assert.equal(logged.length, 1);
+  assert.equal(logged[0]![1], 'post');
+});
+
+test('the service path keeps the write\'s answer too when building its live updates throws: 200, no broadcasts, logged with its rpc', async () => {
+  let threw = 0;
+  const answer = { id: 'k', kind: 'card', get sprung(): unknown { threw++; throw new Error('boom building live'); } };
+  const { dbs } = pair({ whoami, card_target_reach: asCharacter({ warnPoints: 4, bannedUntil: null }), play_card: answer });
+  const logged: unknown[][] = [];
+  const was = console.error;
+  console.error = (...a: unknown[]) => { logged.push(a); };
+  try {
+    const out = await runAction(dbs, instance, { action: 'playCard', card: 'happy-heart', character: id, target, reach: 'character', post: target, config: {}, message: '' });
+    assert.equal(out.status, 200);
+    assert.equal(out.body, answer);
+    assert.deepEqual(out.broadcasts, []);
+  } finally { console.error = was; }
+  assert.ok(threw > 0, 'the fixture threw from the builder');
+  assert.equal(logged.length, 1);
+  assert.equal(logged[0]![1], 'play_card');
 });
 
 test('a plain Error while the write was in flight may have landed: the lost answer, 503, no sent false', async () => {
   const db: Db = { rpc: async () => { throw new Error('the connection dropped'); } };
   const out = await runAction({ player: db, service: db }, instance, { action: 'post', thread: id, character: id, body: 'x' });
-  assert.deepEqual(out, { status: 503, body: { error: 'no answer came back, so this may have gone through: look before you try again' } });
+  assert.deepEqual(out, { status: 503, body: { error: LOST_ANSWER } });
 });
