@@ -20,6 +20,8 @@
  * a few milliseconds for the same reason. Each slot's `gain` multiplies the level its voice ramps to, so an instance levels its files
  * against each other (a gain that is not a finite number above 0 is read as 1). A level the caller hands in that is not a finite number (a bus's volume, a loop's `setGain`) is read as 0, since a param throws on it.
  *
+ * A slot that carries `bytes` is a sound the instance makes itself (a generated hiss): the mixer asks it for its WAV in place of fetching `src`, and decodes, caches and plays it as a file's.
+ *
  * Engine code: it names no card and no instance.
  */
 import type { SoundBus, SoundSlot } from './types.ts';
@@ -131,11 +133,11 @@ export function createMixer(deps: MixerDeps): Mixer {
       if (r && typeof r.then === 'function') r.then(resolve, reject);
     });
   }
-  /** The file's bytes: the fetch under way or done, else a new one. A failure forgets both caches for the src, so the next call fetches again. */
-  function fetched(src: string): Promise<ArrayBuffer | null> {
+  /** The file's bytes: the fetch under way or done, else a new one (for a slot that makes its own, the making). A failure forgets both caches for the src, so the next call fetches again. */
+  function fetched(src: string, make?: () => ArrayBuffer): Promise<ArrayBuffer | null> {
     let pending = bytes.get(src);
     if (!pending) {
-      pending = deps.fetchBytes(src).catch(() => {
+      pending = (make ? Promise.resolve().then(make) : deps.fetchBytes(src)).catch(() => {
         bytes.delete(src);
         buffers.delete(src);
         return null;
@@ -144,10 +146,10 @@ export function createMixer(deps: MixerDeps): Mixer {
     }
     return pending;
   }
-  function decoded(c: AudioContextLike, src: string): Promise<{ readonly duration: number } | null> {
+  function decoded(c: AudioContextLike, src: string, make?: () => ArrayBuffer): Promise<{ readonly duration: number } | null> {
     let pending = buffers.get(src);
     if (!pending) {
-      pending = fetched(src).then((b) => {
+      pending = fetched(src, make).then((b) => {
         if (!b) return null;
         bytes.delete(src);
         return decode(c, b);
@@ -174,8 +176,8 @@ export function createMixer(deps: MixerDeps): Mixer {
   function warmSlot(slot: SoundSlot): void {
     try {
       if (!buses[slot.bus].on) return;
-      if (ctx) void decoded(ctx, slot.src);
-      else if (!bytes.has(slot.src) && !buffers.has(slot.src)) void fetched(slot.src);
+      if (ctx) void decoded(ctx, slot.src, slot.bytes);
+      else if (!bytes.has(slot.src) && !buffers.has(slot.src)) void fetched(slot.src, slot.bytes);
     } catch { /* a warm never throws */ }
   }
   /**
@@ -230,7 +232,7 @@ export function createMixer(deps: MixerDeps): Mixer {
   async function ready(slot: SoundSlot) {
     const c = ctx;
     if (!c || !buses[slot.bus].on) return null;
-    const buffer = await decoded(c, slot.src);
+    const buffer = await decoded(c, slot.src, slot.bytes);
     if (!buffer || ctx !== c || !buses[slot.bus].on) return null;
     return { c, buffer };
   }

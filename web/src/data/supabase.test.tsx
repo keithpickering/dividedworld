@@ -1104,6 +1104,15 @@ describe('failures', () => {
     expect(h.to('rpc/cutting_acts')).toHaveLength(1);
   });
 
+  it('reads the card of a returned gift through my_returned_gifts, asks only for ids, and keeps what the server answers', async () => {
+    const h = harness((r) => (r.url.pathname === `${REST}/rpc/my_returned_gifts` ? json([{ box: A, card: 'typist' }, { box: 5, card: 'x' }, { box: B }]) : rows([])));
+    expect(await h.api.returnedGifts([A, B, A, 'not an id', "1),(2"])).toEqual({ [A]: 'typist' });
+    expect(h.to('rpc/my_returned_gifts')).toHaveLength(1);
+    expect(h.to('rpc/my_returned_gifts')[0]?.body).toEqual({ boxes: [A, B] });
+    expect(await h.api.returnedGifts([])).toEqual({});
+    expect(h.to('rpc/my_returned_gifts')).toHaveLength(1);
+  });
+
   it('reads no Acts where cutting_acts finds none', async () => {
     const h = harness((r) => (r.url.pathname === `${REST}/rpc/cutting_acts` ? json([]) : rows([ACT_ROW])));
     expect(await h.api.actsCutting([A])).toEqual([]);

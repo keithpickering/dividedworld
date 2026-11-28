@@ -12,6 +12,7 @@
  */
 import type { CardUi } from '../../../engine/ui/cards/types.ts';
 import { ui as fourDChessUi } from './cards/4d-chess/ui.ts';
+import { ui as adflockUi } from './cards/adflock/ui.ts';
 import { ui as autocorrectUi } from './cards/autocorrect/ui.ts';
 import { ui as belowTheFoldUi } from './cards/below-the-fold/ui.ts';
 import { ui as blindStudyUi } from './cards/blind-study/ui.ts';
@@ -45,6 +46,7 @@ import { ui as offDayUi } from './cards/off-day/ui.ts';
 import { ui as overreactionUi } from './cards/overreaction/ui.ts';
 import { ui as payItForwardUi } from './cards/pay-it-forward/ui.ts';
 import { ui as popStealUi } from './cards/pop-steal/ui.ts';
+import { ui as presentForYouUi } from './cards/present-for-you/ui.ts';
 import { ui as publicityTourUi } from './cards/publicity-tour/ui.ts';
 import { ui as requiredReadingUi } from './cards/required-reading/ui.ts';
 import { ui as ropeBreakUi } from './cards/rope-break/ui.ts';
@@ -60,6 +62,7 @@ import { ui as thickSkinUi } from './cards/thick-skin/ui.ts';
 import { ui as thisUi } from './cards/this/ui.ts';
 import { ui as timeMachineUi } from './cards/time-machine/ui.ts';
 import { ui as tollUi } from './cards/toll/ui.ts';
+import { ui as tuneItOutUi } from './cards/tune-it-out/ui.ts';
 import { ui as ultraHappyHeartUi } from './cards/ultra-happy-heart/ui.ts';
 import { ui as whodunnitUi } from './cards/whodunnit/ui.ts';
 import { ui as whoopeeCushionUi } from './cards/whoopee-cushion/ui.ts';
@@ -70,6 +73,7 @@ export { spanWords } from './cards/words.ts';
 
 export const cardsUi: readonly CardUi[] = Object.freeze([
   fourDChessUi,
+  adflockUi,
   autocorrectUi,
   belowTheFoldUi,
   blindStudyUi,
@@ -103,6 +107,7 @@ export const cardsUi: readonly CardUi[] = Object.freeze([
   overreactionUi,
   payItForwardUi,
   popStealUi,
+  presentForYouUi,
   publicityTourUi,
   requiredReadingUi,
   ropeBreakUi,
@@ -118,6 +123,7 @@ export const cardsUi: readonly CardUi[] = Object.freeze([
   thisUi,
   timeMachineUi,
   tollUi,
+  tuneItOutUi,
   ultraHappyHeartUi,
   whodunnitUi,
   whoopeeCushionUi,

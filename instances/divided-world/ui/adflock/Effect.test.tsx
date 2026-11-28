@@ -1,0 +1,520 @@
+/**
+ * AdFlock's effect (docs/plans/2026-11-27-season-two-cards-plan.md, Task 11; design section 5), read as a reader gets it: the windows over a row and over a content area, each
+ * decoy of the three, the call to action, dragging by the title bar and the arrow keys, and nothing at all while a cover is shut. The instance's ads are a mutable pool so that a test
+ * deals exactly the ads it presses; jsdom has no layout, so the boxes are the ones `getBoundingClientRect` is told, by class.
+ */
+import { useState } from 'react';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { Act } from '../../../../engine/ui/data/api.ts';
+import type { CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
+import { viewProblems } from '../../../../engine/ui/cards/lens-words.ts';
+import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
+import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ROW_Z_BASE } from '../../../../engine/ui/thread/cover.tsx';
+import { seeded } from '../seeded.ts';
+import type { Ad } from './ads.ts';
+
+/* The pool the effect deals from, set by each test; the real list is ads.ts's. */
+const pool = vi.hoisted(() => ({ ads: [] as Ad[] }));
+vi.mock('./ads.ts', async (original) => {
+  const actual = await original<typeof import('./ads.ts')>();
+  return { ...actual, get ADS() { return pool.ads; } };
+});
+import { AdFlockEffect } from './Effect.tsx';
+
+const ad = (key: string, decoy: Ad['decoy'], extra: Partial<Ad> = {}): Ad => ({ key, look: 'classic', title: `Title ${key}`, art: '🎁', text: `Words of ${key}.`, cta: `Cta ${key}`, decoy, ...extra });
+const post = { id: 'post-1', character: 'author', kind: 'post', thread: 't', payload: { body: 'Hello.' }, currentPayload: { body: 'Hello.' }, targetActId: null, seq: 1, createdAt: '2026-11-27T10:00:00.000Z', editedAt: null, shownEditedAt: null } as unknown as Act;
+const CARDS = { 'adFlock.cover': 1.6, 'adFlock.most': 16, 'adFlock.overhang': 14, 'adFlock.spawns': 3 };
+
+const propsOf = (views: (CardView | null)[], o: { covered?: boolean; moment?: { at: number } | null; met?: () => void } = {}): EffectProps => ({
+  post, plays: [], states: {}, released: new Set<string>(), written: new Map(), reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false, moment: o.moment ?? null,
+  show: (v: CardView | null) => { views.push(v); }, met: o.met ?? (() => {}), ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false as const, error: 'no' }), release: async () => ({ ok: false as const, error: 'no' }),
+  nameOf: () => 'Spritey', give: async () => ({ ok: false as const, error: 'no' }), moreGifts: async () => {}, wallet: null, covered: o.covered ?? false, children: <p>Hello.</p>,
+}) as unknown as EffectProps;
+
+/* A row as the engine draws one: the grid, the post's content area with its words box, and the row's layer holding the effect (which is given no words). */
+function Row({ props }: { props: EffectProps }) {
+  return (
+    <div className="kb-act-grid">
+      <div data-kb-content-area><div data-kb-words-box><p>Hello.</p></div></div>
+      <div className="kb-row-layer"><AdFlockEffect {...props} children={null} /></div>
+    </div>
+  );
+}
+const BOXES: Record<string, { left: number; top: number; width: number; height: number }> = {
+  'kb-act-grid': { left: 0, top: 0, width: 988, height: 420 },
+  'kb-words-box': { left: 150, top: 0, width: 838, height: 420 },
+};
+const rectOf = (el: Element) => {
+  if (el.hasAttribute('data-nb')) { const top = 420 + Number(el.getAttribute('data-nb')); return { x: 0, y: top, left: 0, top, right: 988, bottom: top + 100, width: 988, height: 100, toJSON: () => ({}) }; }
+  if (el.hasAttribute('data-col')) return { x: -14, y: 0, left: -14, top: 0, right: 1002, bottom: 900, width: 1016, height: 900, toJSON: () => ({}) };
+  const key = el.classList.contains('kb-act-grid') ? 'kb-act-grid' : el.hasAttribute('data-kb-words-box') || el.hasAttribute('data-kb-content-area') ? 'kb-words-box' : null;
+  const b = key ? BOXES[key]! : { left: 0, top: 0, width: 300, height: 200 };
+  return { x: b.left, y: b.top, left: b.left, top: b.top, right: b.left + b.width, bottom: b.top + b.height, width: b.width, height: b.height, toJSON: () => ({}) };
+};
+
+/* The row inside the post's article and the column, as the thread draws it, with a neighbor `gap` px below the row (none when null) and one above it (none when `above` is null). */
+function Posted({ props, gap, above }: { props: EffectProps; gap: number | null; above?: number | null }) {
+  return (
+    <div data-col>
+      {above != null ? <article data-nb={-above - 100 - 420}><p>Above.</p></article> : null}
+      <article><Row props={props} /></article>
+      {gap !== null ? <article data-nb={gap}><p>Next.</p></article> : null}
+    </div>
+  );
+}
+const mountPosted = (gap: number | null, above: number | null = 20) => renderInWorld(<Posted props={propsOf([])} gap={gap} above={above} />, { settings: { cardSettings: CARDS } as never, random: seeded('t') });
+
+const mountRow = (o: { views?: (CardView | null)[]; covered?: boolean; settings?: Record<string, number>; random?: () => number } = {}) =>
+  renderInWorld(<Posted props={propsOf(o.views ?? [], { covered: o.covered })} gap={20} above={20} />, { settings: { cardSettings: { ...CARDS, ...o.settings } } as never, random: o.random ?? seeded('t') });
+const mountArea = (o: { views?: (CardView | null)[]; covered?: boolean; moment?: { at: number } | null; met?: () => void; settings?: Record<string, number> } = {}) =>
+  renderInWorld(<AdFlockEffect {...propsOf(o.views ?? [], { covered: o.covered, moment: o.moment, met: o.met })} />, { settings: { cardSettings: { ...CARDS, ...o.settings } } as never, random: seeded('t') });
+
+const windows = () => screen.queryAllByRole('dialog');
+const closeOf = (w: HTMLElement) => within(w).getAllByRole('button')[0]!;
+const leftOf = (w: HTMLElement) => parseFloat(w.style.left);
+const topOf = (w: HTMLElement) => parseFloat(w.style.top);
+
+beforeEach(() => {
+  pool.ads = [];
+  document.documentElement.setAttribute('data-kb-motion', 'full');
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return rectOf(this); });
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('AdFlock: the flock', () => {
+  test('a load deals windows over the row, each a dialog labelled by its title, and the layer is the row plus the overhang, clipped', () => {
+    pool.ads = [ad('a', null), ad('b', null), ad('c', null)];
+    mountRow({ settings: { 'adFlock.cover': 0.5 } });
+    const dialogs = windows();
+    expect(dialogs.length).toBeGreaterThan(0);
+    for (const w of dialogs) expect(w.getAttribute('aria-labelledby')).not.toBeNull();
+    expect(screen.getByRole('dialog', { name: dialogs[0]!.querySelector('span')!.textContent! })).toBe(dialogs[0]);
+    const layer = dialogs[0]!.parentElement!;
+    expect(layer.style.left).toBe('-14px');
+    expect(layer.style.top).toBe('-14px');
+    expect(layer.style.width).toBe('1016px');
+    expect(layer.style.height).toBe('448px');
+    expect(getComputedStyle(layer).overflow).toBe('hidden');
+    for (const w of dialogs) {
+      expect(leftOf(w)).toBeGreaterThanOrEqual(0);
+      expect(topOf(w)).toBeGreaterThanOrEqual(0);
+      expect(leftOf(w) + 230).toBeLessThanOrEqual(1016);
+    }
+  });
+
+  test('a window that is laid out taller than the layer is capped at its height and placed again from its measured size, so none stands past the layer', () => {
+    const real = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return this.classList.contains('dw-ad') ? 700 : 0; } });
+    try {
+      pool.ads = [ad('a', null), ad('b', null), ad('c', null)];
+      mountRow({ settings: { 'adFlock.cover': 0.5 } });
+      const dialogs = windows();
+      expect(dialogs.length).toBeGreaterThan(0);
+      for (const w of dialogs) {
+        expect(w.style.maxHeight, 'no window is taller than the layer (448 px)').toBe('448px');
+        expect(topOf(w), 'a window taller than the layer is placed at its top, where its body scrolls').toBe(0);
+      }
+    } finally {
+      if (real) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', real); else delete (HTMLElement.prototype as { offsetHeight?: number }).offsetHeight;
+    }
+  });
+
+  test('with a neighbor post 6 px below the layer stops at it, and a side with no neighbor post gets no overhang at all', () => {
+    pool.ads = [ad('a', null), ad('b', null), ad('c', null)];
+    mountPosted(6);
+    let layer = windows()[0]!.parentElement!;
+    expect(layer.style.top).toBe('-14px');
+    expect(parseFloat(layer.style.height)).toBe(420 + 14 + 6);
+    for (const w of windows()) expect(topOf(w) + 190).toBeLessThanOrEqual(420 + 14 + 6);
+    cleanup();
+    /* The last post: nothing below it but the page's own controls, so nothing hangs there. The first post's top is the same. */
+    mountPosted(null, null);
+    layer = windows()[0]!.parentElement!;
+    expect(layer.style.top).toBe('0px');
+    expect(parseFloat(layer.style.height)).toBe(420);
+    for (const w of windows()) expect(topOf(w) + 190).toBeLessThanOrEqual(420);
+  });
+
+  test("a neighbor above takes its gap, and the sides take the column's room", () => {
+    pool.ads = [ad('a', null)];
+    renderInWorld(<Posted props={propsOf([])} gap={null} above={3} />, { settings: { cardSettings: CARDS } as never, random: seeded('t') });
+    const layer = windows()[0]!.parentElement!;
+    expect(layer.style.top).toBe('-3px');
+    expect(layer.style.left).toBe('-14px');
+  });
+
+  test('a row with no article around it has no overhang anywhere', () => {
+    pool.ads = [ad('a', null)];
+    renderInWorld(<Row props={propsOf([])} />, { settings: { cardSettings: CARDS } as never, random: seeded('t') });
+    const layer = windows()[0]!.parentElement!;
+    expect([layer.style.left, layer.style.top, layer.style.width, layer.style.height]).toEqual(['0px', '0px', '988px', '420px']);
+  });
+
+  test('where there is no row it fills the content area and the words are still drawn', () => {
+    pool.ads = [ad('a', null), ad('b', null)];
+    mountArea();
+    expect(screen.getByText('Hello.')).not.toBeNull();
+    const layer = windows()[0]!.parentElement!;
+    expect(layer.style.left).toBe('0px');
+    expect(layer.style.width).toBe('300px');
+    expect(layer.style.height).toBe('200px');
+    expect(layer.style.overflow || getComputedStyle(layer).overflow).toBe('hidden');
+  });
+
+  test('a new mount deals again, and a second random another flock', () => {
+    pool.ads = Array.from({ length: 11 }, (_, i) => ad(`k${i}`, null));
+    const first = mountRow({ random: seeded('one') });
+    const a = windows().map((w) => `${w.textContent}@${w.style.left},${w.style.top}`).join('|');
+    first.unmount();
+    mountRow({ random: seeded('two') });
+    const b = windows().map((w) => `${w.textContent}@${w.style.left},${w.style.top}`).join('|');
+    expect(a).not.toBe(b);
+  });
+
+  test('no more windows than the card allows', () => {
+    pool.ads = Array.from({ length: 11 }, (_, i) => ad(`k${i}`, null));
+    mountRow({ settings: { 'adFlock.most': 3, 'adFlock.cover': 1.6 } });
+    expect(windows().length).toBe(3);
+  });
+
+  test('nothing renders while a cover is shut, and the flock is dealt once it opens', () => {
+    pool.ads = [ad('a', null), ad('b', null)];
+    const ctl: { set: (c: boolean) => void } = { set: () => {} };
+    function Held() {
+      const [covered, set] = useState(true);
+      ctl.set = set;
+      return <Posted props={propsOf([], { covered })} gap={20} above={20} />;
+    }
+    renderInWorld(<Held />, { settings: { cardSettings: CARDS } as never, random: seeded('t') });
+    expect(windows()).toEqual([]);
+    expect(screen.queryAllByRole('button')).toEqual([]);
+    act(() => ctl.set(false));
+    expect(windows().length).toBeGreaterThan(0);
+  });
+
+  test('a page with no row and a shut cover draws only the words', () => {
+    pool.ads = [ad('a', null)];
+    mountArea({ covered: true });
+    expect(windows()).toEqual([]);
+    expect(screen.getByText('Hello.')).not.toBeNull();
+  });
+});
+
+describe('AdFlock: closing and the three decoys', () => {
+  test("a plain ad's × closes it", () => {
+    pool.ads = [ad('plain', null)];
+    mountRow({ settings: { 'adFlock.most': 1 } });
+    expect(windows().length).toBe(1);
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(windows()).toEqual([]);
+  });
+
+  test("a dodging ad's × leaps away twice and closes on the third press", () => {
+    pool.ads = [ad('dodge', 'dodge')];
+    mountRow({ settings: { 'adFlock.most': 1 } });
+    const w = windows()[0]!;
+    const home = [leftOf(w), topOf(w)];
+    fireEvent.click(closeOf(w));
+    expect(windows().length).toBe(1);
+    const first = [leftOf(windows()[0]!), topOf(windows()[0]!)];
+    expect(first).not.toEqual(home);
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(windows().length).toBe(1);
+    expect([leftOf(windows()[0]!), topOf(windows()[0]!)]).not.toEqual(first);
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(windows()).toEqual([]);
+  });
+
+  test('a dodge slides, and under reduced motion it jumps', () => {
+    pool.ads = [ad('dodge', 'dodge')];
+    mountRow({ settings: { 'adFlock.most': 1 } });
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(windows()[0]!.style.transition).toMatch(/left/u);
+    cleanup();
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    mountRow({ settings: { 'adFlock.most': 1 } });
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(windows()[0]!.style.transition).toBe('');
+    expect(windows().length).toBe(1);
+  });
+
+  test("a hydra's × closes it and opens another until the load's spawns are spent, and then just closes", () => {
+    pool.ads = [ad('h1', 'hydra'), ad('h2', 'hydra')];
+    mountRow({ settings: { 'adFlock.most': 1, 'adFlock.spawns': 2 } });
+    expect(windows().length).toBe(1);
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(windows().length).toBe(1);
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(windows().length).toBe(1);
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(windows()).toEqual([]);
+  });
+
+  test('with no spawns a hydra only closes', () => {
+    pool.ads = [ad('h1', 'hydra')];
+    mountRow({ settings: { 'adFlock.most': 1, 'adFlock.spawns': 0 } });
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(windows()).toEqual([]);
+  });
+
+  test("a no-thanks ad's × does nothing, and its tiny line closes it", () => {
+    pool.ads = [ad('nt', 'nothanks', { noThanks: 'No thanks, I prefer being poor' })];
+    mountRow({ settings: { 'adFlock.most': 1 } });
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(windows().length).toBe(1);
+    fireEvent.click(screen.getByRole('button', { name: 'No thanks, I prefer being poor' }));
+    expect(windows()).toEqual([]);
+  });
+
+  test("an ad's call to action pops up another under the same spawn limit", () => {
+    pool.ads = [ad('plain', null)];
+    mountRow({ settings: { 'adFlock.most': 1, 'adFlock.spawns': 2 } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Cta plain' })[0]!);
+    expect(windows().length).toBe(2);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Cta plain' })[0]!);
+    expect(windows().length).toBe(3);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Cta plain' })[0]!);
+    expect(windows().length).toBe(3);
+  });
+
+  test('every close, real or decoy, is a button in the tab order', () => {
+    pool.ads = [ad('p', null), ad('d', 'dodge'), ad('h', 'hydra'), ad('n', 'nothanks', { noThanks: 'nope' })];
+    mountRow();
+    for (const b of screen.getAllByRole('button')) expect(b.getAttribute('tabindex')).not.toBe('-1');
+    for (const w of windows()) expect(within(w).getAllByRole('button').length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('AdFlock: moving a window', () => {
+  test('arrow keys on a focused title bar move its window', () => {
+    pool.ads = [ad('plain', null)];
+    mountRow({ settings: { 'adFlock.most': 1 } });
+    const w = windows()[0]!;
+    const bar = within(w).getByRole('group');
+    const [x, y] = [leftOf(w), topOf(w)];
+    fireEvent.keyDown(bar, { key: 'ArrowRight' });
+    expect(leftOf(windows()[0]!)).toBe(x + 20);
+    fireEvent.keyDown(bar, { key: 'ArrowDown' });
+    expect(topOf(windows()[0]!)).toBe(y + 20);
+    fireEvent.keyDown(bar, { key: 'ArrowLeft' });
+    fireEvent.keyDown(bar, { key: 'ArrowUp' });
+    expect([leftOf(windows()[0]!), topOf(windows()[0]!)]).toEqual([x, y]);
+  });
+
+  test('an arrow key never moves a window off the layer', () => {
+    pool.ads = [ad('plain', null)];
+    mountRow({ settings: { 'adFlock.most': 1 } });
+    const bar = within(windows()[0]!).getByRole('group');
+    for (let i = 0; i < 80; i++) fireEvent.keyDown(bar, { key: 'ArrowLeft' });
+    expect(leftOf(windows()[0]!)).toBe(0);
+    for (let i = 0; i < 80; i++) fireEvent.keyDown(bar, { key: 'ArrowRight' });
+    expect(leftOf(windows()[0]!) + 230).toBe(1016);
+  });
+
+  test('a drag by the title bar moves the window by what the pointer moved, within the layer, and a press on its × is no drag', () => {
+    pool.ads = [ad('plain', null)];
+    mountRow({ settings: { 'adFlock.most': 1 } });
+    const w = windows()[0]!;
+    const bar = within(w).getByRole('group');
+    bar.setPointerCapture = () => {};
+    const [x, y] = [leftOf(w), topOf(w)];
+    fireEvent.pointerDown(bar, { pointerId: 1, clientX: 100, clientY: 100, button: 0 });
+    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 130, clientY: 90 });
+    expect([leftOf(windows()[0]!), topOf(windows()[0]!)]).toEqual([x + 30, y - 10]);
+    fireEvent.pointerMove(bar, { pointerId: 1, clientX: -5000, clientY: 90 });
+    expect(leftOf(windows()[0]!)).toBe(0);
+    fireEvent.pointerUp(bar, { pointerId: 1 });
+    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 900, clientY: 90 });
+    expect(leftOf(windows()[0]!)).toBe(0);
+    fireEvent.pointerDown(closeOf(windows()[0]!), { pointerId: 2, clientX: 0, clientY: 0, button: 0 });
+    fireEvent.pointerMove(bar, { pointerId: 2, clientX: 400, clientY: 0 });
+    expect(leftOf(windows()[0]!)).toBe(0);
+  });
+
+  test('a pressed window comes to the front', () => {
+    pool.ads = [ad('a', null), ad('b', null)];
+    mountRow({ settings: { 'adFlock.most': 2 } });
+    const first = windows()[0]!;
+    const z = (el: HTMLElement) => Number(el.style.zIndex);
+    expect(z(first)).toBeLessThan(z(windows()[1]!));
+    fireEvent.pointerDown(first, { pointerId: 1, button: 0 });
+    const now = windows().find((w) => w.textContent === first.textContent)!;
+    expect(z(now)).toBeGreaterThan(z(windows().find((w) => w !== now)!));
+    for (const w of windows()) expect(z(w)).toBeLessThan(100);
+  });
+});
+
+describe('AdFlock: what it says', () => {
+  test('its views pass the Lens words check, name the way out, and are plain about the decoys', () => {
+    pool.ads = [ad('a', 'dodge')];
+    const views: (CardView | null)[] = [];
+    mountRow({ views, settings: { 'adFlock.most': 1 } });
+    const view = views.filter((v): v is CardView => v !== null).at(-1)!;
+    expect(viewProblems(view, { holds: false, covers: true })).toEqual([]);
+    expect(view.state).toBe('1 ad up');
+    expect(view.ends).toMatch(/drag/iu);
+    expect(view.report).toMatch(/close/iu);
+    fireEvent.click(closeOf(windows()[0]!));
+    fireEvent.click(closeOf(windows()[0]!));
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(views.filter((v): v is CardView => v !== null).at(-1)!.state).toBe('Every ad closed');
+  });
+
+  test('while a cover is shut it says so, and a moment meets nothing but draws the flock', () => {
+    pool.ads = [ad('a', null)];
+    const views: (CardView | null)[] = [];
+    mountRow({ views, covered: true });
+    expect(views.filter((v): v is CardView => v !== null).at(-1)!.state).toBe('Ads wait behind a cover');
+    cleanup();
+    const met = vi.fn();
+    mountArea({ moment: { at: 1 }, met });
+    expect(windows().length).toBeGreaterThan(0);
+    expect(met).not.toHaveBeenCalled();
+    cleanup();
+    mountArea({ met });
+    expect(met).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('AdFlock: focus when a window closes', () => {
+  const inPost = () => document.activeElement !== null && document.activeElement !== document.body && document.querySelector('.kb-act-grid')!.contains(document.activeElement);
+  const focusClose = (w: HTMLElement) => { const b = closeOf(w); b.focus(); return { click: () => fireEvent.click(b) }; };
+
+  test('a plain ×: focus goes to the next window\'s title bar, and to the post when none remain', () => {
+    pool.ads = [ad('a', null), ad('b', null)];
+    mountRow({ settings: { 'adFlock.most': 2 } });
+    const first = windows()[0]!;
+    focusClose(first).click();
+    expect(windows().length).toBe(1);
+    expect(document.activeElement).toBe(within(windows()[0]!).getByRole('group'));
+    focusClose(windows()[0]!).click();
+    expect(windows()).toEqual([]);
+    expect(inPost()).toBe(true);
+  });
+
+  test("a hydra's ×, the no-thanks line, the dodge's third press and the call to action keep focus in the post", () => {
+    pool.ads = [ad('h', 'hydra')];
+    mountRow({ settings: { 'adFlock.most': 1, 'adFlock.spawns': 1 } });
+    focusClose(windows()[0]!).click();
+    expect(document.activeElement).toBe(within(windows()[0]!).getByRole('group'));
+    focusClose(windows()[0]!).click();
+    expect(windows()).toEqual([]);
+    expect(inPost()).toBe(true);
+    cleanup();
+    pool.ads = [ad('nt', 'nothanks', { noThanks: 'nope' })];
+    mountRow({ settings: { 'adFlock.most': 1 } });
+    const line = screen.getByRole('button', { name: 'nope' });
+    line.focus();
+    fireEvent.click(line);
+    expect(inPost()).toBe(true);
+    cleanup();
+    pool.ads = [ad('d', 'dodge')];
+    mountRow({ settings: { 'adFlock.most': 1 } });
+    for (let i = 0; i < 3; i++) focusClose(windows()[0]!).click();
+    expect(windows()).toEqual([]);
+    expect(inPost()).toBe(true);
+    cleanup();
+    pool.ads = [ad('p', null)];
+    mountRow({ settings: { 'adFlock.most': 1, 'adFlock.spawns': 1 } });
+    const cta = screen.getByRole('button', { name: 'Cta p' });
+    cta.focus();
+    fireEvent.click(cta);
+    expect(windows().length).toBe(2);
+    expect(inPost()).toBe(true);
+  });
+});
+
+describe('AdFlock: the tabindex it lends the post for focus', () => {
+  const lastClose = () => {
+    const b = closeOf(windows()[0]!);
+    b.focus();
+    fireEvent.click(b);
+  };
+  const area = () => document.querySelector<HTMLElement>('[data-kb-content-area]')!;
+
+  test('is taken back once focus leaves the area, and on unmount', () => {
+    pool.ads = [ad('p', null)];
+    const m = mountRow({ settings: { 'adFlock.most': 1 } });
+    lastClose();
+    expect(document.activeElement).toBe(area());
+    expect(area().getAttribute('tabindex')).toBe('-1');
+    act(() => { area().blur(); });
+    expect(area().hasAttribute('tabindex')).toBe(false);
+    m.unmount();
+    cleanup();
+    pool.ads = [ad('p', null)];
+    const again = mountRow({ settings: { 'adFlock.most': 1 } });
+    lastClose();
+    const kept = area();
+    again.unmount();
+    expect(kept.hasAttribute('tabindex')).toBe(false);
+  });
+
+  test('a tabindex the area already had is left alone', () => {
+    pool.ads = [ad('p', null)];
+    mountRow({ settings: { 'adFlock.most': 1 } });
+    area().setAttribute('tabindex', '0');
+    lastClose();
+    act(() => { area().blur(); });
+    expect(area().getAttribute('tabindex')).toBe('0');
+  });
+});
+
+describe('AdFlock: smaller things held', () => {
+  test('a cancelled pointer (the browser took the gesture) releases a drag', () => {
+    pool.ads = [ad('plain', null)];
+    mountRow({ settings: { 'adFlock.most': 1 } });
+    const bar = within(windows()[0]!).getByRole('group');
+    bar.setPointerCapture = () => {};
+    fireEvent.pointerDown(bar, { pointerId: 1, clientX: 100, clientY: 100, button: 0 });
+    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 110, clientY: 100 });
+    const at = leftOf(windows()[0]!);
+    fireEvent.pointerCancel(bar, { pointerId: 1 });
+    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 200, clientY: 100 });
+    expect(leftOf(windows()[0]!)).toBe(at);
+  });
+
+  test('every z-index in adflock.css is under the row\'s lowest level, which the engine\'s own scan does not read for this folder', () => {
+    const css = readFileSync(join(process.cwd(), 'instances/divided-world/ui/adflock/adflock.css'), 'utf8');
+    const levels = (text: string) => [...text.matchAll(/z-index:\s*(-?\d+)/gu)].map((m) => Number(m[1]));
+    expect(levels('.x { z-index: 140; }')).toEqual([140]);
+    for (const z of levels(css)) expect(z).toBeLessThan(ROW_Z_BASE);
+  });
+
+  test('the layer is a labelled group, and has no label while no ad is up', () => {
+    pool.ads = [ad('plain', null)];
+    mountRow({ settings: { 'adFlock.most': 1 } });
+    expect(screen.getByRole('group', { name: 'Pop-up ads' })).toBe(windows()[0]!.parentElement);
+    const layer = windows()[0]!.parentElement!;
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(windows()).toEqual([]);
+    expect(layer.hasAttribute('role')).toBe(false);
+    expect(layer.hasAttribute('aria-label')).toBe(false);
+  });
+});
+
+describe('AdFlock: a moment and a version still', () => {
+  test('a moment deals the same flock however the screen\'s random falls, seeded from its play, and still draws none', () => {
+    pool.ads = Array.from({ length: 11 }, (_, i) => ad(`k${i}`, null));
+    const withPlays = (o: Partial<EffectProps>) => ({ ...propsOf([], { moment: { at: 1 } }), plays: [{ id: 'play-9' } as never], ...o }) as EffectProps;
+    const flockOf = (random: () => number, o: Partial<EffectProps> = {}) => {
+      const m = renderInWorld(<Posted props={withPlays(o)} gap={20} above={20} />, { settings: { cardSettings: CARDS } as never, random });
+      const out = windows().map((w) => `${w.textContent}@${w.style.left},${w.style.top}`).join('|');
+      m.unmount();
+      return out;
+    };
+    const a = flockOf(seeded('one'));
+    expect(a).not.toBe('');
+    expect(flockOf(seeded('two'))).toBe(a);
+    expect(flockOf(seeded('one'), { still: true, moment: null })).toBe('');
+  });
+});

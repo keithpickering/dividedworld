@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { borderBox, padBox, SIDES } from './boxes.ts';
 import { settled } from './settled.ts';
 
 /**
@@ -20,23 +21,11 @@ const SWEEP_PX_S = Number(/export const SWEEP_PX_S = (\d+)/.exec(SCRUB_SOURCE)?.
 const ROW_PX = Number(/export const ROW_PX = ([\d.]+)/.exec(SCRUB_SOURCE)?.[1]);
 if (!Number.isFinite(SWEEP_PX_S) || !Number.isFinite(ROW_PX)) throw new Error('SWEEP_PX_S or ROW_PX is not in instances/divided-world/cards/whoops/scrub.ts');
 
-interface Rect { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number }
-const SIDES = ['left', 'top', 'right', 'bottom'] as const;
-
 /** The opening post: the article the ORIGIN box stands in. */
 const opening = (page: Page) => page.locator('article:has(.kb-origin)').first();
 const box = (page: Page) => page.getByRole('group', { name: 'Origin', exact: true });
 /** The opening post's content area: the body that holds the box and the spin's own words. */
 const body = (page: Page) => opening(page).locator('.kb-act-main[data-kb-content-area]').first();
-
-const padBox = (el: Locator): Promise<Rect> => el.evaluate((e) => {
-  const r = e.getBoundingClientRect();
-  return { left: r.left + e.clientLeft, top: r.top + e.clientTop, right: r.left + e.clientLeft + e.clientWidth, bottom: r.top + e.clientTop + e.clientHeight };
-});
-const borderBox = (el: Locator): Promise<Rect> => el.evaluate((e) => {
-  const r = e.getBoundingClientRect();
-  return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
-});
 
 /** Opens the story, waits for the opening post with its box and the hand, and lets the entrances settle. */
 async function open(page: Page, name = 'cards') {

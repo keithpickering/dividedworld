@@ -22,6 +22,8 @@ export async function resolve(specifier, context, next) {
 const { gainOf, sounds } = await import('./sounds.ts');
 
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
+/** The slots that are files: Tune It Out's are made in the page (`bytes`) and have neither a file nor a manifest entry. */
+const filed = sounds.slots.filter((s) => s.bytes === undefined);
 
 test('gainOf: up or down to -18 LUFS', () => {
   assert.ok(near(gainOf({ lufs: -38, peak: -24 }), 10));
@@ -36,13 +38,13 @@ test('gainOf: never so far up that the peak passes -1 dBFS', () => {
 
 test('every slot has a finite gain above 0, and every file in the manifest is a slot\'s', () => {
   for (const s of sounds.slots) assert.ok(Number.isFinite(s.gain) && (s.gain as number) > 0, `${s.key} has no usable gain`);
-  const slotFiles = sounds.slots.map((s) => s.src.replace(/^.*\//, '')).sort();
+  const slotFiles = filed.map((s) => s.src.replace(/^.*\//, '')).sort();
   assert.deepEqual(slotFiles, manifest.map((e) => e.file).sort());
 });
 
 /* A slot's level (the design's mix, index.test.tsx's table) only takes a sound down, so its peak never passes the ceiling gainOf holds. */
 test('every slot\'s gain is the gain of its own file\'s manifest entry, or that times a level below 1', () => {
-  for (const s of sounds.slots) {
+  for (const s of filed) {
     const file = s.src.replace(/^.*\//, '');
     const entry = manifest.find((e) => e.file === file);
     assert.ok(entry, `${s.key} names ${file}, which the manifest lacks`);

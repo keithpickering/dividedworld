@@ -27,7 +27,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ENGINE_DEFAULT_PRONOUNS, words } from '../../rules/pronouns.ts';
 import { isPost } from '../../rules/types.ts';
-import { casterMessage, castOnPost, cuttable, decideSet, MESSAGE_MOST, playOf, withheld, type CardEffect, type CardTarget } from '../../rules/cards.ts';
+import { casterMessage, castOnPost, cuttable, decideSet, giftProblem, MESSAGE_MOST, playOf, withheld, type CardEffect, type CardRules, type CardTarget } from '../../rules/cards.ts';
 import { useKayfa } from '../context.tsx';
 import type { Act, Id, PostPlaysRead } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
@@ -74,6 +74,9 @@ export interface PlayFormProps {
 /** A post's own plays as the effects the server reads on it (`effectsOf`): the card, the play, its reach and its end. */
 const ownEffects = (plays: readonly CardPlay[]): CardEffect[] => plays.map((p) => ({ card: p.card, act: p.id, ...(p.reach ? { reach: p.reach } : {}), ...(p.ends ? { ends: p.ends } : {}) }));
 
+/** The server's own words for a present left on a post no account owns (`place_cast`, 0458): said before a gift is picked, in the same words for every caster, since who is on staff is public. */
+const PRESENT_ON_STAFF = "a present is left on a player's post, since only its author can open it";
+
 /** Where the message's counter starts to speak: its last stretch before the limit. */
 const MESSAGE_NEAR = MESSAGE_MOST - 20;
 
@@ -84,6 +87,8 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const player = usePlayer();
   const id = useId();
   const [config, setConfig] = useState<Readonly<Record<string, unknown>> | undefined>(undefined);
+  /* The card a card that wraps another holds, and its configuration (`ConfigFormProps.wrap`): sent apart from `config`, so it never joins the box's payload. */
+  const [gift, setGift] = useState<{ readonly card: string; readonly config: Readonly<Record<string, unknown>> } | null>(null);
   /* A Move on one's own post is played now or set face down; a set card is set, and nothing is asked. */
   const [down, setDown] = useState(faceDown);
   const [message, setMessage] = useState('');
@@ -224,8 +229,21 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       return 0;
     }
   }, [rules, setting, priced, goal, config, homePlays.plays, api]);
-  /* What the card itself asks (`ownPrice`, the surcharge row), and with the price effects on it (`price`, what is paid). */
-  const price = ownPrice + raises.reduce((sum, r) => sum + r.add, 0);
+  /* What a gift costs to play on this post, as the server will charge it at the wrap (`place_cast`): the gift's own rules on the post as it stands, whatever it writes included. The Aura of a box left unopened is not given back. */
+  const giftRules = rules?.wraps === true && gift !== null ? instance.cards.find((c) => c.key === gift.card) : undefined;
+  const giftPrice = useMemo(() => {
+    if (!giftRules || !gift || !goal || setting) return 0;
+    try {
+      const checked = giftRules.validateConfig(gift.config);
+      const now = api.now();
+      const effects = ownEffects(livePlays(stackPlays(homePlays.plays, now), now).filter((p) => !p.caught));
+      return checked.ok ? Math.max(0, giftRules.playPrice(priced, goal, checked.value, effects)) : 0;
+    } catch {
+      return 0;
+    }
+  }, [giftRules, gift, setting, priced, goal, homePlays.plays, api]);
+  /* What the card itself asks (`ownPrice`, the surcharge row), and with the price effects and the gift on it (`price`, what is paid). */
+  const price = ownPrice + giftPrice + raises.reduce((sum, r) => sum + r.add, 0);
 
   /* A Move being set may carry conditions; a set card never does (the rules refuse them), and a card played face up has none. */
   const conditional = setting && how === 'cast';
@@ -259,12 +277,14 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   /* A rewind names the point it goes back to, and a form with none picked (or none offered) plays nothing. */
   const unpicked = rules.rewind !== undefined && !rules.validateConfig(config).ok;
   const flawed = Object.keys(problems).length > 0;
+  /* A card that wraps another waits for its gift, and for the gift's own rules to take it (what the open will land is tried then, never here). */
+  const giftWords = rules.wraps !== true || setting ? null : target.staff === true ? PRESENT_ON_STAFF : gift === null || !giftRules ? 'Choose the card to wrap, and the box is ready.' : giftProblem(rules, giftRules, gift.config, instance.settings);
   /* The reply is a post: a letter or a digit in it, and no longer than a post may be. */
   const replyMost = screen.postMaxLength;
   const unwritten = replying && (!/[\p{L}\p{N}]/u.test(reply) || [...reply].length > replyMost);
   const out = wasCaught && player.loaded && (player.cards.find((c) => c.card === card)?.held ?? 0) === 0;
   const waitsOnThread = boardTarget !== null && how !== 'use' && boardThread === null;
-  const blocked = spent || out || unwritten || busy || !setter || (!setting && !wallet) || short || !lands.ok || unsettled || unpicked || flawed || lockedUntil !== null || (boardTarget !== null && how !== 'use' && boardThread === null);
+  const blocked = spent || out || unwritten || busy || !setter || (!setting && !wallet) || short || !lands.ok || unsettled || unpicked || flawed || giftWords !== null || lockedUntil !== null || (boardTarget !== null && how !== 'use' && boardThread === null);
   const nameOf = (who: string) => draft.who.find((c) => c.id === who)?.name ?? 'someone';
   /* What the Set does, in the form's one sentence: the conditions read back where there are any (a locked phrase is the card's Says), the card's plain sentence where there are none. */
   const springs = when || lockedSays ? `Springs ${conditionWords({ ...when, ...(lockedSays ? { says: lockedSays } : {}) }, nameOf)}, and lands on ${landsWords(rules)}.` : springWords(rules);
@@ -346,6 +366,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
           : setting ? await (when ? api.setCard(card, setter.id, post!.id, config ?? {}, when) : api.setCard(card, setter.id, post!.id, config ?? {}))
           : how === 'use' ? await api.useCard(card, hud.id, post!.id, config ?? {}, message)
           : replying ? await api.playCard(card, hud.id, post!.id, config ?? {}, message, undefined, undefined, undefined, { body: reply, ...(framingArgs(reply).length > 0 ? { framing: framingArgs(reply)[0] } : {}) })
+          : gift !== null && rules.wraps === true ? await api.playCard(card, hud.id, post!.id, config ?? {}, message, undefined, undefined, undefined, undefined, undefined, gift)
           : await api.playCard(card, hud.id, post!.id, config ?? {}, message);
       } catch { await look(null, before, (setting ? setter : hud).id); return; }
       if (accountNow.current !== account) return;
@@ -368,13 +389,19 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   };
 
   const Config = cardUi?.ConfigForm;
+  /* A card that wraps another is given the player's hand (every card of it the rules know) and the means to choose the gift. */
+  const wrap: ConfigFormProps['wrap'] = rules.wraps === true && !setting
+    ? { hand: player.cards.filter((h) => h.held > 0).flatMap((h): CardRules[] => instance.cards.filter((c) => c.key === h.card)), gift, onGift: (next) => { setGift(next); setRefusal(null); setAgain(false); } }
+    : undefined;
   /* A card that cuts is given the Gimmicks it may end on its target: the store's live plays there (a post's own, or a character's, which the page reads above its posts), and the engine's `cuttable` says which. */
-  const gimmicks: ConfigFormProps['gimmicks'] = rules?.cuts === undefined || !goal ? undefined : (() => {
+  /* A card that wraps one that cuts hands the box's form what the gift may end, for the gift's own form (the wrapped card is played at the open, but named here). */
+  const cutter = rules?.cuts !== undefined ? rules : rules?.wraps === true && !setting && giftRules?.cuts !== undefined ? giftRules : undefined;
+  const gimmicks: ConfigFormProps['gimmicks'] = cutter === undefined || !goal ? undefined : (() => {
     const now = api.now();
     /* As the ghost marks read them (`effectsOf`): a caught play is no Gimmick there. */
     const plays = livePlays(carried, now).filter((p) => !p.caught);
     const effects = ownEffects(plays);
-    const named = new Set(cuttable(rules, effects, goal, new Date(now), (key) => instance.cards.find((c) => c.key === key)).map((e) => e.act));
+    const named = new Set(cuttable(cutter, effects, goal, new Date(now), (key) => instance.cards.find((c) => c.key === key)).map((e) => e.act));
     return plays.filter((p) => named.has(p.id) && p.caster !== null)
       .sort((a, b) => Date.parse(a.playedAt) - Date.parse(b.playedAt))
       .map((p) => ({ play: p.id, card: p.card, caster: p.caster!, ...(p.ends ? { ends: p.ends } : {}) }));
@@ -427,7 +454,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
           {ownBoth && !setting && <p className="kb-play-both">You play both. It costs the same; your log will say so.</p>}
           {setting && <p className="kb-play-sets" data-kb-sets>{springs}</p>}
           {rules.rewind !== undefined && post && !beyond && <RewindPoints post={post} plays={target.plays} id={id} config={config} onChange={setConfig} />}
-          {rules.rewind === undefined && Config && post && <div><Config config={config} onChange={setConfig} post={post} id={id} castable={castable} faceDown={setting ? 'will' : choosing ? 'can' : 'no'} {...(gimmicks ? { gimmicks } : {})} /></div>}
+          {rules.rewind === undefined && Config && post && <div><Config config={config} onChange={setConfig} post={post} id={id} castable={castable} faceDown={setting ? 'will' : choosing ? 'can' : 'no'} {...(gimmicks ? { gimmicks } : {})} {...(wrap ? { wrap } : {})} /></div>}
           {conditional && post && (
             <SetConditions id={id} open={whenOpen} onToggle={() => setWhenOpen((o) => !o)} draft={draft} onChange={(next) => { setPlaced(null); setDraft(next); }} lockedSays={lockedSays} words={watched!.text} count={countOf(when)} problems={shown} />
           )}
@@ -460,6 +487,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
               <dl className="kb-play-cost">
                 <div><dt>Card</dt><dd>Paid</dd></div>
                 <div><dt>{surcharge}</dt><dd className="kb-num">{orbs(ownPrice)}</dd></div>
+                {giftRules && <div><dt>{`${giftRules.name}, wrapped inside`}</dt><dd className="kb-num">{orbs(giftPrice)}</dd></div>}
                 {raises.map((r) => <div key={r.key}><dt>{r.words}</dt><dd className="kb-num">{orbs(r.add)}</dd></div>)}
                 <div className="kb-play-total"><dt>To pay now</dt><dd className="kb-num">{orbs(price)}</dd></div>
               </dl>
@@ -470,7 +498,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
                   <span className="kb-play-wallet-sum kb-num">{orbs(wallet.balance)} → <b>{orbs(Math.max(0, after))}</b> solid</span>
                 </div>
               )}
-              <p className="kb-play-fine" role="status" aria-label="Cost">{shortWords || (!lands.ok ? plainRefusal(lands.why) : '')}</p>
+              <p className="kb-play-fine" role="status" aria-label="Cost">{shortWords || (!lands.ok ? plainRefusal(lands.why) : giftWords !== null ? plainRefusal(giftWords) : '')}</p>
             </div>}
           {lockedUntil !== null && named && <LockedOutNote character={named} until={lockedUntil} />}
           {unsettled && <p className="kb-play-fine" id={`${id}-unsettled`} role="status">Choose the card's settings above to set it.</p>}

@@ -1,0 +1,34 @@
+/**
+ * Present For You (Pepperoni, uncommon, a Move on a post, one box to a post): the caster leaves a wrapped box on a post with a second Move from their hand inside it, and only the
+ * post's author can open it (docs/plans/2026-11-27-season-two-cards-design.md, sections 1.4 and 6). Opening lands the gift on the post as the giver's own play, tried then through every
+ * landing check a cast would meet; a gift that cannot land goes back to the giver's hand, and so does a gift in a box an admin ends.
+ *
+ * Its rules are its place and what it carries. The box is configured with nothing: the gift is the wrapper's second argument (`CardRules.wraps`), kept in a table the giver alone reads, so
+ * nothing the box's Act, its payload or its price says hints at what is inside. The box costs nothing more to play than the 1.50 it sold for. What the gift costs to play on the post
+ * (a long post's surcharge, a writing card's words) is charged at the wrap beside it, from the gift's own rules, and never given back for a box left unopened or ended (#1274).
+ *
+ * No Mod Bot gives one: a box takes a second card choice no persona's fixed list covers, so it has no `staffConfigs` and `staffOffers` is false.
+ */
+import { landsOn, ok, type CardRules } from '../../../engine/rules/cards.ts';
+import type { Hundredths } from '../../../engine/rules/types.ts';
+import { who } from './seen-words.ts';
+
+export const presentForYou: CardRules<Record<string, never>> = {
+  key: 'present-for-you',
+  /** Its box is drawn on the post, so each play counts toward the post's limit of drawn effects (`postEffects`) while it waits. */
+  drawsEffect: {},
+  name: 'Present For You',
+  alignment: 'pepperoni',
+  rarity: 'uncommon',
+  stack: 1,
+  reaches: ['post'],
+  wraps: true,
+  /** What a reader of the board sees of one play: that a present was left, never the card inside it. */
+  seen: (p) => `${who(p)} left a present on this post, ${p.ago}: only its author can open it.`,
+  playPrice: () => 0,
+  canApply: (target, effects, _config, now) => landsOn(presentForYou, target, effects, now),
+  validateConfig: () => ok({}),
+};
+
+/** What the Vending Machine sells it for, in hundredths of an orb. */
+export const price: Hundredths = 150;

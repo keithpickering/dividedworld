@@ -3049,10 +3049,15 @@ export interface KayfaApi {
    */
   kindPlays(post: Id, card: string | null, before: { readonly at: string; readonly id: Id } | null, size: number): Promise<KindPage>;
   /**
-   * The `card_end` Acts whose target is one of these Acts (a play, or a lockout's spring), read by target alone: a play's place
-   * on its post, and how many plays the post holds, do not matter. Each names what it ends in `targetActId`. An empty list reads nothing.
+   * The `card_end` and `open_gift` Acts whose target is one of these Acts (a play, a box, or a lockout's spring), read by target alone: a play's place
+   * on its post, and how many plays the post holds, do not matter. Each names what it ends or opens in `targetActId`. An empty list reads nothing.
    */
   cardEnds(targets: readonly Id[]): Promise<readonly Act[]>;
+  /**
+   * The card of each gift that went back at an open (`my_returned_gifts`, 0458), by box: asked of the boxes left on the caller's own posts, answered for the ones the caller's own character opened and whose gift could not land.
+   * The open Act is public and holds no gift, and the giver's row is the giver's alone, so this is the one path that names the card to the post's author. A box not opened, one that landed, one an admin ended and any box of another post's author are absent, for every caller alike.
+   */
+  returnedGifts(boxes: readonly Id[]): Promise<Readonly<Record<Id, string>>>;
   /**
    * The live plays above a page's posts (effects_above, 0055): on any of these characters, on this thread and on this board, oldest
    * first, in one batched read (a page asks once, however many posts it holds). Each play's Act sits where it was played; its `target`

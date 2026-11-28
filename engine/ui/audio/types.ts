@@ -13,6 +13,11 @@ export interface SoundSlot {
   readonly ink?: string;
   /** A multiplier on the sound's own level (1 when absent), by which an instance levels its files against each other. */
   readonly gain?: number;
+  /**
+   * A sound the instance makes itself rather than ships (a hiss, a test tone): its WAV bytes, made the first time the mixer needs them and decoded as a file's are. `src` is then only the
+   * slot's name in the mixer's caches (nothing is fetched), so it must be unique among the slots. A generator that throws is a sound that failed to load, tried again on the next play.
+   */
+  readonly bytes?: () => ArrayBuffer;
 }
 export interface SoundsUi {
   readonly slots: readonly SoundSlot[];
