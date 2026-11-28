@@ -181,11 +181,11 @@ test('set: the page\'s own boxes are rounded, an inner child by one pixel less, 
  * by side, stacked, a line of the game's, a phone's one column), a folded post's bar, a card line, a nested reply (whose left is indented
  * past the frame's, so square). Each case is read with the token set, and again unset where every corner is square.
  */
-const post = (id: string, o: { kind?: string; layout?: string; panels?: boolean; fold?: 'folded' | 'open'; under?: boolean } = {}) =>
+const post = (id: string, o: { kind?: string; layout?: string; panels?: boolean; fold?: 'folded' | 'open'; under?: boolean; system?: boolean } = {}) =>
   `<article class="kb-act" id="${id}" data-kb-kind="${o.kind ?? 'post'}" data-kb-postbit="${o.layout ?? 'side'}"${o.fold ? ` data-kb-fold="${o.fold}"` : ''}${o.under ? ' data-kb-under=""' : ''}>` +
   (o.fold ? `<div class="kb-fold-bar" id="${id}-bar">bar</div>` : '') +
   `<div class="kb-act-grid" id="${id}-grid"${o.fold === 'folded' ? ' hidden' : ''}>` +
-  (o.kind === 'unmask' ? '' : `<div class="kb-postbit" id="${id}-bit">P</div>`) +
+  (o.kind === 'unmask' ? '' : `<div class="${o.system ? 'kb-postbit-system' : 'kb-postbit'}" id="${id}-bit">P</div>`) +
   `<header class="kb-act-meta" id="${id}-meta">m</header><div class="kb-act-main">w</div><div class="kb-act-foot" id="${id}-foot">f</div>` +
   `<div class="kb-act-panels" id="${id}-panels">${o.panels ? '<p>open</p>' : ''}</div></div></article>`;
 const HEAD = '<div class="kb-acts-head" aria-hidden="true"><span>Author</span><span>Message</span></div>';
@@ -224,6 +224,20 @@ const FRAME_CASES: { name: string; width?: number; markup: string; want: Want[] 
     want: [['#a-bar', 'tl', I], ['#a-bar', 'tr', I], ['#a-bit', 'tl', '0px'], ['#a-bit', 'tr', '0px'], ['#a-grid', 'tl', '0px']] },
   { name: 'a phone, the first post with the head still there: the postbit and the grid take the top corners', width: 390, markup: phoneFrame(post('a'), post('b')),
     want: [['#a-grid', 'tl', I], ['#a-grid', 'tr', I]] },
+  { name: 'side by side: the last post\'s grid takes the bottom left', markup: frame(post('a'), post('b')),
+    want: [['#b-grid', 'bl', I], ['#b-grid', 'br', I]] },
+  { name: 'side by side on a desktop: the first post\'s grid takes the top right', markup: frame(post('a'), post('b')),
+    want: [['#a-grid', 'tr', I], ['#a-grid', 'tl', I]] },
+  { name: 'a stacked last post with panels open: the panels span the bottom and the actions give up both corners', markup: frame(post('a', { layout: 'stacked' }), post('b', { layout: 'stacked', panels: true })),
+    want: [['#b-panels', 'bl', I], ['#b-panels', 'br', I], ['#b-foot', 'bl', '0px'], ['#b-foot', 'br', '0px']] },
+  { name: 'an unmask last post with panels open: the panels span the bottom and the actions give up both corners', markup: frame(post('a', { kind: 'unmask' }), post('b', { kind: 'unmask', panels: true })),
+    want: [['#b-panels', 'bl', I], ['#b-panels', 'br', I], ['#b-foot', 'bl', '0px'], ['#b-foot', 'br', '0px']] },
+  { name: 'a system line as the postbit, side by side: it takes the top left and the bottom left', markup: frame(post('a', { system: true }), post('b', { system: true })),
+    want: [['#a-bit', 'tl', I], ['#b-bit', 'bl', I]] },
+  { name: 'a system line as the postbit, stacked: it spans the top', markup: frame(post('a', { layout: 'stacked', system: true }), post('b', { layout: 'stacked', system: true })),
+    want: [['#a-bit', 'tl', I], ['#a-bit', 'tr', I], ['#b-bit', 'bl', '0px']] },
+  { name: 'a folded (closed) first post on a phone, the head still there: the bar takes the top corners', width: 390, markup: phoneFrame(post('a', { fold: 'folded' }), post('b')),
+    want: [['#a-bar', 'tl', I], ['#a-bar', 'tr', I]] },
   { name: 'a folded last post: its bar takes the bottom corners', markup: frame(post('a'), post('b', { fold: 'folded' })),
     want: [['#b-bar', 'bl', I], ['#b-bar', 'br', I]] },
   { name: 'a card line last: it takes the bottom corners and the post above it none', markup: frame(post('a'), card('c')),
@@ -268,3 +282,19 @@ test('the meter\'s fill follows the meter\'s rounded corners', async ({ page }) 
   await page.setContent(`<!doctype html><style>${sheet}</style><body><div class="kb-meter"><span class="kb-meter-fill" id="fill"></span></div></body>`);
   expect.soft(await page.evaluate(() => getComputedStyle(document.getElementById('fill')!).borderTopLeftRadius)).toBe('0px');
 });
+
+/**
+ * The inner radius is a token of its own (`--kb-radius-inner`, one pixel less than `--kb-radius`, floored at 0), and `--kb-radius`'s default is a
+ * length with a unit: `calc(0 - 1px)` is not valid, and a declaration that reads it is dropped. Probed through `line-height`, where a dropped
+ * declaration shows as `normal` and a length as pixels.
+ */
+const PROBE = '<i id="inner" style="line-height:var(--kb-radius-inner)"></i><i id="outer" style="line-height:var(--kb-radius)"></i><div class="kb-acts"><i id="corner" style="line-height:var(--kb-acts-corner)"></i></div>';
+for (const [label, extra, outer, inner] of [['default', '', '0px', '0px'], ['set', ':root{--kb-radius:8px}', '8px', '7px'], ['smaller than a pixel', ':root{--kb-radius:0.5px}', '0.5px', '0px']] as const) {
+  test(`the inner radius token resolves, ${label}`, async ({ page }) => {
+    await page.setContent(`<!doctype html><style>${sheet}${extra}</style><body>${PROBE}</body>`);
+    const lh = (id: string) => page.evaluate((i) => getComputedStyle(document.getElementById(i)!).lineHeight, id);
+    expect.soft(await lh('outer'), '--kb-radius').toBe(outer);
+    expect.soft(await lh('inner'), '--kb-radius-inner').toBe(inner);
+    expect.soft(await lh('corner'), '--kb-acts-corner').toBe(inner);
+  });
+}

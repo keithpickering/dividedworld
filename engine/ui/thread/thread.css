@@ -41,7 +41,7 @@
   border: 1px solid var(--kb-frame);
   border-radius: var(--kb-radius);
   /* What a cell that paints its own ground at the frame's corner takes: one pixel inside the 1px edge. */
-  --kb-acts-corner: max(0px, calc(var(--kb-radius) - 1px));
+  --kb-acts-corner: var(--kb-radius-inner);
   --kb-acts-corner-left: var(--kb-acts-corner);
   margin: 0 0 0.6em;
 }
@@ -89,68 +89,86 @@
 
 /*
  * The frame's corners. The post at an end of the frame has cells that paint their own ground there, and nothing clips, so each takes the corner
- * one pixel inside the frame's 1px edge (--kb-acts-corner; a nested reply's left side is indented past the frame's, so it keeps its own square).
- * The post's grid shows the frame's own color at its corners, so it takes them too. What sits at each corner depends on the layout: side by side,
- * the postbit's cell (left) and the line or the actions (right); one column (stacked, a phone, an unmask line), a full-width cell. The first
- * post's top is the frame's only where no column head stands over it (a phone, or stacked), and a folded post's bar is a cell of its own
- * (fold.css). A card line at an end takes the corner itself (below).
+ * one pixel inside the frame's 1px edge (--kb-acts-corner; a nested reply's left is indented past the frame's, so it keeps its own square).
+ * The post's grid shows the frame's own color at its corners, so it takes them too. Which cell meets a corner depends on the layout.
+ * The first post's top is the frame's only where no column head stands over it, and a folded post's bar is a cell of its own (fold.css).
  */
+
+/* Every layout: the post's own grid. */
+
 .kb-acts > .kb-act:first-child > .kb-act-grid {
   border-top-left-radius: var(--kb-acts-corner-left);
   border-top-right-radius: var(--kb-acts-corner);
 }
+
 .kb-acts > .kb-act:last-child > .kb-act-grid {
   border-bottom-left-radius: var(--kb-acts-corner-left);
   border-bottom-right-radius: var(--kb-acts-corner);
 }
+
+/* Side by side: the postbit on the left, the line and the actions on the right. */
+
 .kb-acts > .kb-act:first-child > .kb-act-grid > .kb-postbit,
 .kb-acts > .kb-act:first-child > .kb-act-grid > .kb-postbit-system {
   border-top-left-radius: var(--kb-acts-corner-left);
 }
+
 .kb-acts > .kb-act:first-child > .kb-act-grid > .kb-act-meta {
   border-top-right-radius: var(--kb-acts-corner);
 }
+
 .kb-acts > .kb-act:last-child > .kb-act-grid > .kb-postbit,
 .kb-acts > .kb-act:last-child > .kb-act-grid > .kb-postbit-system {
   border-bottom-left-radius: var(--kb-acts-corner-left);
 }
+
 .kb-acts > .kb-act:last-child > .kb-act-grid > .kb-act-foot,
 .kb-acts > .kb-act:last-child > .kb-act-grid > .kb-act-panels:has(> :not(:empty)) {
   border-bottom-right-radius: var(--kb-acts-corner);
 }
+
+/* Panels open under the actions: the panels are the bottom, so the actions give up their corners. */
+
 .kb-acts > .kb-act:last-child > .kb-act-grid:has(> .kb-act-panels > :not(:empty)) > .kb-act-foot {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
 }
 
-/* One column at every width: stacked, and a line of the game's (an unmask, with no postbit). */
+/* One column at every width (stacked, and an unmask line with no postbit): a full-width cell at each end. */
+
 .kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):first-child > .kb-act-grid > .kb-postbit,
 .kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):first-child > .kb-act-grid > .kb-postbit-system {
   border-top-left-radius: var(--kb-acts-corner-left);
   border-top-right-radius: var(--kb-acts-corner);
 }
+
 .kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):first-child > .kb-act-grid > .kb-act-meta {
   border-top-right-radius: 0;
 }
+
 .kb-acts > .kb-act[data-kb-kind="unmask"]:first-child > .kb-act-grid > .kb-act-meta {
   border-top-left-radius: var(--kb-acts-corner-left);
   border-top-right-radius: var(--kb-acts-corner);
 }
+
 .kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):last-child > .kb-act-grid > .kb-postbit,
 .kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):last-child > .kb-act-grid > .kb-postbit-system {
   border-bottom-left-radius: 0;
 }
+
 .kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):last-child > .kb-act-grid > .kb-act-foot,
 .kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):last-child > .kb-act-grid > .kb-act-panels:has(> :not(:empty)) {
   border-bottom-left-radius: var(--kb-acts-corner-left);
   border-bottom-right-radius: var(--kb-acts-corner);
 }
+
 .kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):last-child > .kb-act-grid:has(> .kb-act-panels > :not(:empty)) > .kb-act-foot {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
 }
 
-/* A card line between two posts, at an end of the frame: it is the row there, so it takes the corners. */
+/* A card line between two posts, at an end of the frame: it is the row there. */
+
 .kb-acts > .kb-act-boardcard:first-child {
   border-top-left-radius: var(--kb-acts-corner);
   border-top-right-radius: var(--kb-acts-corner);
@@ -476,7 +494,11 @@
     margin-bottom: 1px;
   }
 
-  /* One column on a phone, whatever the layout chose. The column head is still the frame's first child there (hidden), so the first post is the one after it. */
+  /*
+   * One column on a phone, whatever the layout chose. The column head is hidden but still the frame's first child, so the first post is the one
+   * after it. These repeat the one-column rules above for side-by-side posts and override the side rules (a postbit that is no longer at the
+   * bottom left, actions that now span the bottom); the panels-open reset needs no repeat, the side one already clears both corners.
+   */
   :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-act-grid {
     border-top-left-radius: var(--kb-acts-corner-left);
     border-top-right-radius: var(--kb-acts-corner);
@@ -487,25 +509,25 @@
     border-top-left-radius: var(--kb-acts-corner-left);
     border-top-right-radius: var(--kb-acts-corner);
   }
+
   :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-act-grid > .kb-act-meta {
     border-top-right-radius: 0;
   }
+
   :is(.kb-acts > .kb-act[data-kb-kind="unmask"]:first-child, .kb-acts > .kb-acts-head + .kb-act[data-kb-kind="unmask"]) > .kb-act-grid > .kb-act-meta {
     border-top-left-radius: var(--kb-acts-corner-left);
     border-top-right-radius: var(--kb-acts-corner);
   }
+
   .kb-acts > .kb-act:last-child > .kb-act-grid > .kb-postbit,
   .kb-acts > .kb-act:last-child > .kb-act-grid > .kb-postbit-system {
     border-bottom-left-radius: 0;
   }
+
   .kb-acts > .kb-act:last-child > .kb-act-grid > .kb-act-foot,
   .kb-acts > .kb-act:last-child > .kb-act-grid > .kb-act-panels:has(> :not(:empty)) {
     border-bottom-left-radius: var(--kb-acts-corner-left);
     border-bottom-right-radius: var(--kb-acts-corner);
-  }
-  .kb-acts > .kb-act:last-child > .kb-act-grid:has(> .kb-act-panels > :not(:empty)) > .kb-act-foot {
-    border-bottom-left-radius: 0;
-    border-bottom-right-radius: 0;
   }
 
   .kb-act[data-kb-kind="unmask"] > .kb-act-grid {

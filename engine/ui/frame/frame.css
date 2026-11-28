@@ -105,7 +105,7 @@
   height: 100%;
   background: repeating-linear-gradient(90deg, var(--kb-meter-fill) 0 8px, transparent 8px 10px);
   /* Inside the meter's edge, so the blocks follow its rounded corners (the browser clamps it to the fill's own height). */
-  border-radius: max(0px, calc(var(--kb-radius) - 1px));
+  border-radius: var(--kb-radius-inner);
   transition: width 0.12s steps(3);
 }
 
