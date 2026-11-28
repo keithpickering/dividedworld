@@ -126,6 +126,14 @@ export function AdFlockEffect({ covered, still, moment, show, met, children }: E
   const open = covered ? [] : wins ?? [];
   useEffect(() => { if (moment === null && open.length > 0) met(); }, [moment, open.length > 0, met]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const lent = useRef<HTMLElement | null>(null);
+  const giveBack = useCallback((): void => {
+    lent.current?.removeAttribute('tabindex');
+    lent.current?.removeEventListener('blur', giveBack);
+    lent.current = null;
+  }, []);
+  useEffect(() => giveBack, [giveBack]);
+
   /* A window that held focus closed: focus goes to the title bar now where it stood (the next window's), or to the post when none is left, so a keyboard reader is never dropped to the page's top. */
   useLayoutEffect(() => {
     const at = refocus.current;
@@ -136,7 +144,12 @@ export function AdFlockEffect({ covered, still, moment, show, met, children }: E
     if (bar) { bar.focus(); return; }
     const el = root.current;
     const post = el ? bodyOf(el) ?? el.closest<HTMLElement>('.kb-act-grid')?.querySelector<HTMLElement>(':scope > [data-kb-content-area]') ?? el : null;
-    if (post && !post.hasAttribute('tabindex') && !post.matches('a, button, input, select, textarea')) post.setAttribute('tabindex', '-1');
+    /* A tabindex lent to take focus is this effect's to take back: when focus leaves, or the effect goes. One the element had before is left alone. */
+    if (post && !post.hasAttribute('tabindex') && !post.matches('a, button, input, select, textarea')) {
+      post.setAttribute('tabindex', '-1');
+      lent.current = post;
+      post.addEventListener('blur', giveBack, { once: true });
+    }
     post?.focus();
   });
 

@@ -403,3 +403,39 @@ describe('AdFlock Minus: focus when a window closes', () => {
     expect(inPost()).toBe(true);
   });
 });
+
+describe('AdFlock Minus: the tabindex it lends the post for focus', () => {
+  const lastClose = () => {
+    const b = closeOf(windows()[0]!);
+    b.focus();
+    fireEvent.click(b);
+  };
+  const area = () => document.querySelector<HTMLElement>('[data-kb-content-area]')!;
+
+  test('is taken back once focus leaves the area, and on unmount', () => {
+    pool.ads = [ad('p', null)];
+    const m = mountRow({ settings: { 'adFlock.most': 1 } });
+    lastClose();
+    expect(document.activeElement).toBe(area());
+    expect(area().getAttribute('tabindex')).toBe('-1');
+    act(() => { area().blur(); });
+    expect(area().hasAttribute('tabindex')).toBe(false);
+    m.unmount();
+    cleanup();
+    pool.ads = [ad('p', null)];
+    const again = mountRow({ settings: { 'adFlock.most': 1 } });
+    lastClose();
+    const kept = area();
+    again.unmount();
+    expect(kept.hasAttribute('tabindex')).toBe(false);
+  });
+
+  test('a tabindex the area already had is left alone', () => {
+    pool.ads = [ad('p', null)];
+    mountRow({ settings: { 'adFlock.most': 1 } });
+    area().setAttribute('tabindex', '0');
+    lastClose();
+    act(() => { area().blur(); });
+    expect(area().getAttribute('tabindex')).toBe('0');
+  });
+});
