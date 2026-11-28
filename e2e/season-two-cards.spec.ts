@@ -786,14 +786,8 @@ for (const [name, setup] of AXE) {
     if (name === 'Tune It Out') await expect(set(page)).toBeVisible();
     /* The set's snow holds an inline opacity between 0 and 1 for as long as it is up, which `settled` reads as an entrance that never ends (it is not a loop: the opacity is a constant of the dials): the page is waited for on its own condition, the snow drawn and two frames. */
     if (name === 'Tune It Out') { await expect(set(page).locator('canvas.dw-tune-snow')).toBeVisible(); await frames(page, 4); } else await settled(page, { loops: true });
-    /* AdFlock Minus's close and no-thanks controls (the ones axe flags) are the game's obstacle, small on purpose: WCAG 2.5.8 target-size is let go on exactly those selectors, and nothing else. Their keyboard path (a real button in the tab order, Tab and Enter) is held by the case above. */
-    /* Heads Will Roll's heads are the same kind of obstacle ("An accessible path costs what the obstacle costs"): a head is sized by its count and
-       turns in a 3D orbit, so it is small and overlaps others for a moment. The owner, on #1279: "Agree with A, this is the nature of a 3D orbit, a
-       head that is too small will become larger a moment later anyway." Only target-size goes, on the heads alone; their keyboard path (every head a
-       button in the tab order, Enter reels it in) is held by the Tab and Enter case above. Every other rule stays on for them. */
-    const letGo = name === 'AdFlock Minus' ? [{ rule: 'target-size', selectors: '.dw-ad-x, .dw-ad-nt' }]
-      : name === 'Heads Will Roll' ? [{ rule: 'target-size', selectors: '.dw-hwr-head' }] : [];
-    expect(await pageViolations(page, letGo)).toEqual([]);
+    /* The cards' own small targets (AdFlock's closes, Heads Will Roll's heads) are let go by e2e/axe.ts's CARD_OBSTACLES, with their reasons; their keyboard paths are held above. */
+    expect(await pageViolations(page)).toEqual([]);
   });
 }
 

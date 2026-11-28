@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import type { Page } from '@playwright/test';
 
 /**
- * axe-core in the page, for the specs that read it (e2e/a11y.spec.ts, e2e/sound-settings.spec.ts, e2e/season-two-cards.spec.ts). It lives here and not in a spec because a spec
+ * axe-core in the page, for the specs that read it. It lives here and not in a spec because a spec
  * that imports another spec runs all of its tests too. The caller sets `test.use({ bypassCSP: true })`: the site's policy (e2e/csp.spec.ts holds it)
  * would block the injected script and style.
  */
@@ -14,7 +14,21 @@ interface Found { readonly id: string; readonly impact: string | null; readonly 
 /** A rule a page's own obstacle is let go of on exactly these selectors (the caller names why, where it passes it); a rule may have several entries. */
 export interface Allowed { readonly rule: string; readonly selectors: string }
 
-export async function pageViolations(page: Page, allowed: readonly Allowed[] = []): Promise<string[]> {
+/**
+ * The cards' own obstacles, let go on every page that draws them, so every spec reads one list ("Two lists that must agree are one list"). Each is a
+ * game obstacle small on purpose ("An accessible path costs what the obstacle costs"), with its keyboard path held in e2e/season-two-cards.spec.ts:
+ * - AdFlock Minus's close and no-thanks controls (the ones axe flags), each a real button that Tab reaches and Enter presses.
+ * - Heads Will Roll's heads: a head is sized by its count and turns in a 3D orbit, so it is small and overlaps others for a moment. The owner, on
+ *   #1279: "Agree with A, this is the nature of a 3D orbit, a head that is too small will become larger a moment later anyway." Every head is a
+ *   button in the tab order that Enter reels in.
+ * Only target-size goes, on these selectors alone; every other rule stays on for them.
+ */
+export const CARD_OBSTACLES: readonly Allowed[] = [
+  { rule: 'target-size', selectors: '.dw-ad-x, .dw-ad-nt' },
+  { rule: 'target-size', selectors: '.dw-hwr-head' },
+];
+
+export async function pageViolations(page: Page, allowed: readonly Allowed[] = CARD_OBSTACLES): Promise<string[]> {
   /* Each smoke layer is a full-rect div with a translucent background color, and its shape is only a mask-image, which axe
      cannot see: it reads the layer as a solid fill under the text and fails contrast the player never sees (the old SVG smoke
      was an unknown background to it). Only the layers' container is hidden. Text over the smoke is held by
