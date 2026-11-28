@@ -35,9 +35,9 @@ describe('the story route', () => {
       ]);
     });
     expect(screen.getAllByText('Yours')).toHaveLength(3);
-    expect(screen.getAllByText(/^Revealed /)).toHaveLength(2);
-    expect(screen.getAllByText(/^Has Turned since /)).toHaveLength(1);
-    expect(screen.getAllByText('Not revealed')).toHaveLength(4);
+    expect(screen.getAllByText(/^Revealed /)).toHaveLength(1);
+    expect(screen.queryAllByText(/^Has Turned since /)).toHaveLength(0);
+    expect(screen.getAllByText('Not revealed')).toHaveLength(5);
   });
 
   it('renders the React board\'s story on the fixture\'s moment: the rival\'s view of #42, the picker as the board draws it', async () => {
@@ -52,7 +52,7 @@ describe('the story route', () => {
     const picker = screen.getByRole('dialog', { name: 'React to Mrs. Hooligan\'s post' });
     expect(within(picker).getByRole('status')).toHaveTextContent('2 of 3 left');
     expect(within(picker).getAllByRole('group').map((g) => g.querySelector('.kb-picker-label')?.textContent)).toEqual(['Heat', 'Hype', 'Groan', 'Calm']);
-    expect(within(picker).getByRole('button', { name: 'Folded hands, Calm, your reaction' })).toBeDisabled();
+    expect(within(picker).getByRole('button', { name: 'Folded hands, Calm, your reaction' })).toHaveAttribute('aria-disabled', 'true');
     expect(within(picker).getByText('Arrow keys move, Enter reacts. Outlined: yours.')).toBeInTheDocument();
   });
 

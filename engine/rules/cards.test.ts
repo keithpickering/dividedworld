@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { RARITIES, quadrantFree, faceUpOnly, instant, DISCIPLINE_KINDS, openDrive, giftSplit, wardTurnsAway, SET_PHRASE_MOST, atOrBelow, drawnInMoment, refusalTime, spanMs, decidePlay, decideSet, decideDraw, decideWash, decideUse, effectsOnTarget, landsOn, noQuoteWords, quoteStop, ok, staffConfigOf, staffDrawOf, staffOffers, fallsOn, castOnPost, postTarget, refuse, writeTokensMost, WRITE_TOKENS_MOST, type Writes, type CardEffect, type CardRules, type CardTarget } from './cards.ts';
-import type { Settings } from './types.ts';
+import fs from 'node:fs';
+import path from 'node:path';
+import { coatsOf, fromCoatString, takesOf } from './surface.ts';
+import { RARITIES, quadrantFree, faceUpOnly, instant, cuttable, OLD_VOICE_OFF, DISCIPLINE_KINDS, openDrive, giftSplit, wardTurnsAway, matchWords, SET_PHRASE_MOST, atOrBelow, refusalTime, spanMs, decidePlay, isLive, decideSet, decideDraw, decideWash, decideUse, effectsOnTarget, landsOn, noQuoteWords, quoteStop, ok, staffConfigOf, staffDrawOf, staffOffers, giftProblem, fallsOn, castOnPost, postTarget, refuse, effectsUp, postFullWords, roomOnPost, writeTokensMost, WRITE_TOKENS_MOST, rewindWords, type Writes, type CardEffect, type CardRules, type CardTarget } from './cards.ts';
+import { isPost, type ActKind, type Settings } from './types.ts';
 
 // The engine's own test cards: no instance's names (the engine/instance boundary).
 const base = { alignment: 'salty' as const, playPrice: () => 0, validateConfig: (c: unknown) => ok(c) };
@@ -36,6 +39,15 @@ test('the rarities are in order, and atOrBelow reads that order', () => {
   assert.equal(atOrBelow('common', 'mythic' as never), false);
 });
 
+test('a card is priced from the effects already on its target: its own live plays, and not an ended one', () => {
+  const counting: CardRules = { ...cast('counting', 'common'), canApply: () => ok(undefined), playPrice: (_s, _t, _c, effects) => 100 * effects.filter((e) => e.card === 'counting' && isLive(e)).length };
+  const play = (act: string, ends?: string): CardEffect => ({ card: 'counting', act, ...(ends === undefined ? {} : { ends }) });
+  const priced = (effects: CardEffect[]) => { const d = decidePlay(counting, settings, post, effects, {}, ''); assert.equal(d.ok, true); return d.ok ? d.value.price : -1; };
+  assert.equal(priced([]), 0);
+  assert.equal(priced([play('a', soon), play('b', soon)]), 200);
+  assert.equal(priced([play('a', soon), play('b', soon), play('c', gone)]), 200, 'an ended play is not counted');
+});
+
 test('a ward that came in with a malformed end still holds, and one whose card is not named is called a ward', () => {
   const ward: CardEffect = { card: 'shield', act: 'w', gimmick: { kind: 'ward', upTo: 'uncommon' }, ends: 'not a time' };
   assert.equal(decidePlay(plain, settings, post, [ward], {}, '').ok, false);
@@ -51,6 +63,17 @@ test('a live ward turns away a cast at or below its rarity, before the card\'s o
   assert.equal(same.ok, false, 'a card of the ward\'s own rarity is turned away');
   const rarer = decidePlay(grand, settings, post, [ward], {}, '', { nameOf: names });
   assert.equal(rarer.ok, true);
+});
+
+test('a pierce gets a cast past a ward no rarer than it, and only that', () => {
+  const ward: CardEffect = { card: 'shield', act: 'w', gimmick: { kind: 'ward', upTo: 'uncommon' }, ends: soon };
+  const salty = { ...plain, alignment: 'salty' as const };
+  assert.equal(decidePlay(salty, settings, post, [ward], {}, '', { nameOf: names }).ok, false, 'refused with no pierce');
+  assert.equal(decidePlay(salty, settings, post, [ward], {}, '', { nameOf: names, pierce: 'uncommon', rarityOf: () => 'uncommon' }).ok, true, 'lands past an uncommon ward');
+  assert.equal(decidePlay(salty, settings, post, [ward], {}, '', { nameOf: names, pierce: 'uncommon', rarityOf: () => 'rare' }).ok, false, 'a rare ward still holds');
+  assert.equal(decidePlay(salty, settings, post, [ward], {}, '', { nameOf: names, pierce: 'uncommon', rarityOf: () => 'common' }).ok, true, 'lands past a ward below it');
+  assert.equal(decidePlay(salty, settings, post, [ward], {}, '', { nameOf: names, pierce: 'uncommon', rarityOf: () => undefined }).ok, false, 'a ward of an unknown card still holds');
+  assert.equal(decidePlay(salty, settings, post, [{ ...ward, card: null }], {}, '', { nameOf: names, pierce: 'uncommon', rarityOf: () => 'common' }).ok, false, 'a ward with no card still holds');
 });
 
 test('an ended ward refuses nothing', () => {
@@ -71,6 +94,17 @@ test('decideUse uses a Use and nothing else, and a ward does not stop a Use', ()
   assert.equal(decideUse(shield, settings, post, [], {}, '').ok, true);
 });
 
+test('isPost: a post and a spin are posts for every card, and no other kind of Act is', () => {
+  // A Record keyed by every ActKind, so a kind added to the union fails the type check here until it is asked.
+  const expected: Record<ActKind, boolean> = { post: true, spin: true, card: false, edit: false, unmask: false, announce: false, set: false, spring: false };
+  for (const kind of Object.keys(expected) as ActKind[]) assert.equal(isPost(kind), expected[kind], `isPost('${kind}')`);
+});
+
+test('decideUse uses a Use on the opening Act of a spun thread as on any post, and still refuses an edit', () => {
+  assert.equal(decideUse(shield, settings, { ...post, kind: 'spin' }, [], {}, '').ok, true);
+  assert.deepEqual(decideUse(shield, settings, { ...post, kind: 'edit' }, [], {}, ''), { ok: false, why: 'a card lands on a post' });
+});
+
 test('decideSet sets a card, one face-down card to a post', () => {
   const back: CardEffect = { card: null, act: 's', faceDown: true, ends: soon };
   assert.deepEqual(decideSet(snare, settings, post, [back], { card: 'inky' }, [inky]), { ok: false, why: 'this post already holds a card face down' });
@@ -78,7 +112,9 @@ test('decideSet sets a card, one face-down card to a post', () => {
   assert.equal(decideSet(watcher, settings, post, [], {}, []).ok, true);
   // A ward never blocks a Set.
   assert.equal(decideSet(snare, settings, post, [{ card: 'shield', act: 'w', gimmick: { kind: 'ward', upTo: 'legendary' }, ends: soon }], { card: 'inky' }, [inky]).ok, true);
-  assert.match((decideSet(snare, settings, { ...post, kind: 'spin' }, [], { card: 'inky' }, [inky]) as { why: string }).why, /post/);
+  // A spun thread's opening Act is a post for every card: a set lands on it as on any post.
+  assert.equal(decideSet(snare, settings, { ...post, kind: 'spin' }, [], { card: 'inky' }, [inky]).ok, true);
+  assert.deepEqual(decideSet(snare, settings, { ...post, kind: 'edit' }, [], { card: 'inky' }, [inky]), { ok: false, why: 'a card is set face down on a post' });
 });
 
 test('decideSet sets a Move that lands on a character, since the quote decides where it lands', () => {
@@ -92,7 +128,8 @@ test('decideSet sets a Move, and returns the phrase its landing needs', () => {
   assert.deepEqual(decideSet(glue, settings, post, [], { phrase: 'soon' }, [glue]), { ok: true, value: { price: 0, config: { phrase: 'soon' }, phrase: 'soon' } });
   const back: CardEffect = { card: null, act: 's', faceDown: true, ends: soon };
   assert.deepEqual(decideSet(glue, settings, post, [back], { phrase: 'soon' }, [glue]), { ok: false, why: 'this post already holds a card face down' });
-  assert.match((decideSet(glue, settings, { ...post, kind: 'spin' }, [], { phrase: 'soon' }, [glue]) as { why: string }).why, /post/);
+  assert.equal(decideSet(glue, settings, { ...post, kind: 'spin' }, [], { phrase: 'soon' }, [glue]).ok, true);
+  assert.deepEqual(decideSet(glue, settings, { ...post, kind: 'edit' }, [], { phrase: 'soon' }, [glue]), { ok: false, why: 'a card is set face down on a post' });
   // An empty phrase is in no post, so the back could never land: it is refused before it is set.
   assert.deepEqual(decideSet(glue, settings, post, [], { phrase: '' }, [glue]), { ok: false, why: 'Test Glue needs a phrase to wait for' });
   assert.deepEqual(decideSet(glue, settings, post, [], { phrase: '  ' }, [glue]), { ok: false, why: 'Test Glue needs a phrase to wait for' });
@@ -156,8 +193,10 @@ test('a card lands only on a reach it lists, a post unless it says', () => {
   assert.equal(landsOn(sparkle, character, []).ok, true);
   assert.deepEqual(landsOn(sparkle, post, []), { ok: false, why: 'this card lands on a character' });
   assert.deepEqual(landsOn({ key: 'both', reaches: ['character', 'thread'] }, board, []), { ok: false, why: 'this card lands on a character or a thread' });
-  // An Act that is no post is still no post, whatever the card reaches.
-  assert.deepEqual(landsOn({ key: 'plain' }, { ...post, kind: 'spin' } as CardTarget, []), { ok: false, why: 'a card lands on a post' });
+  // A spun thread's opening Act is a post for every card; an Act that is no post is still no post, whatever the card reaches.
+  assert.equal(landsOn({ key: 'plain' }, { ...post, kind: 'spin' } as CardTarget, []).ok, true);
+  assert.deepEqual(landsOn({ key: 'plain' }, { ...post, kind: 'edit' } as CardTarget, []), { ok: false, why: 'a card lands on a post' });
+  assert.deepEqual(landsOn({ key: 'plain' }, { ...post, kind: 'card' } as CardTarget, []), { ok: false, why: 'a card lands on a post' });
 });
 
 test('a target\'s stack counts only the effects on that same target, never those above it', () => {
@@ -226,27 +265,13 @@ test('a ward on a character turns away a cast on that character', () => {
   assert.deepEqual(decidePlay(onCharacter, settings, character, [ward], {}, '', { nameOf: names }), { ok: false, why: 'this character\'s Test Shield turns away cards up to legendary' });
 });
 
-// A moment draws a card still when its effect can change after it lands (docs/plans/2026-11-03-effect-history-design.md, section 3).
-test('drawnInMoment holds for a card that saves state, stacks or ends by time, and fails for a cast that does none', () => {
-  const washes: Pick<CardRules, 'validateState' | 'stack' | 'lasts'> = { stack: 3, validateState: (s) => ok(s) };
-  assert.equal(drawnInMoment(washes), true);
-  assert.equal(drawnInMoment({ validateState: (s) => ok(s) }), true);
-  assert.equal(drawnInMoment({ stack: 2 }), true);
-  assert.equal(drawnInMoment(shield), true);
-  assert.equal(drawnInMoment({ lasts: { unit: 'day', count: 1 } }), true);
-  // A hold that never changes once cast, stacking one: named in words, never drawn.
-  assert.equal(drawnInMoment(plain), false);
-  assert.equal(drawnInMoment({ stack: 1 }), false);
-  assert.equal(drawnInMoment(watcher), false);
-});
-
 test('a card\'s landing may read its checked configuration, and a landing refusal still comes before a configuration\'s', () => {
   const said: unknown[] = [];
   const words: CardRules<{ word: string }> = {
     key: 'words', name: 'Words', alignment: 'pepperoni', rarity: 'common', playPrice: () => 0,
     canApply: (target, _effects, config) => {
       said.push(config);
-      if (target.reach !== 'post' || target.kind !== 'post') return refuse('a post');
+      if (target.reach !== 'post' || !isPost(target.kind)) return refuse('a post');
       return config && !target.text.includes(config.word) ? refuse('that word is not in this post') : ok(undefined);
     },
     validateConfig: (c) => typeof (c as { word?: unknown })?.word === 'string' ? ok({ word: (c as { word: string }).word.trim() }) : refuse('a word'),
@@ -255,7 +280,8 @@ test('a card\'s landing may read its checked configuration, and a landing refusa
   assert.deepEqual(decidePlay(words as CardRules, settings, on, [], { word: ' cats ' }, ''), { ok: true, value: { price: 0, config: { word: 'cats' }, message: '' } });
   assert.deepEqual(said.at(-1), { word: 'cats' }, 'it is given the configuration as the card checked it');
   assert.deepEqual(decidePlay(words as CardRules, settings, on, [], { word: 'dogs' }, ''), { ok: false, why: 'that word is not in this post' });
-  assert.deepEqual(decidePlay(words as CardRules, settings, { ...on, kind: 'spin' }, [], {}, ''), { ok: false, why: 'a post' }, 'landing first, as before');
+  assert.deepEqual(decidePlay(words as CardRules, settings, { ...on, kind: 'spin' }, [], {}, ''), { ok: false, why: 'a word' }, "a spin is a post, so landing passes and the card's own configuration check speaks");
+  assert.deepEqual(decidePlay(words as CardRules, settings, { ...on, kind: 'edit' }, [], {}, ''), { ok: false, why: 'a post' }, 'landing first, as before');
   assert.deepEqual(decidePlay(words as CardRules, settings, on, [], {}, ''), { ok: false, why: 'a word' });
 });
 
@@ -272,6 +298,31 @@ test('staffOffers: a cast card that carries a gimmick is never offered, and is a
   assert.equal(staffOffers(earner), false, 'a staff character\'s Acts are not settled, so an earn a persona cast would never be paid');
   const { gimmick: _gone, ...bare } = earner;
   assert.equal(staffOffers(bare as CardRules), true, 'the same card without the earn');
+});
+
+test('staffOffers: a set card with a ride outcome is never offered, and is again without it', () => {
+  const rider: CardRules = { ...snare, trap: { trigger: { on: 'cast' }, outcome: { kind: 'ride', share: 0.5 } } };
+  assert.equal(staffOffers(rider), false, 'a staff character has no wallet and its Acts are not settled');
+  assert.equal(staffOffers(snare), true, 'the same card without its outcome');
+});
+
+test('staffOffers: a set card with a refund outcome is offered, and one with a ride outcome is not', () => {
+  const refunder: CardRules = { ...snare, trap: { trigger: { on: 'cast' }, outcome: { kind: 'refund' } } };
+  assert.equal(staffOffers(refunder), true);
+  assert.equal(staffOffers({ ...snare, trap: { trigger: { on: 'cast' }, outcome: { kind: 'ride', share: 0.5 } } }), false);
+});
+
+test('decideSet of a refund set card needs no quadrant, and a ride without every still does', () => {
+  const refunder: CardRules = { ...snare, key: 'refunder', trap: { trigger: { on: 'cast' }, match: { upTo: 'common' }, outcome: { kind: 'refund' } }, catches: undefined, validateConfig: () => ok({}) };
+  assert.deepEqual(decideSet(refunder, settings, post, [], {}, []), { ok: true, value: { price: 0, config: {} } });
+  const rider: CardRules = { ...refunder, trap: { trigger: { on: 'cast' }, match: { upTo: 'common' }, outcome: { kind: 'ride', share: 0.5 } } };
+  assert.throws(() => decideSet(rider, settings, post, [], {}, []), /names no quadrant/);
+});
+
+test('staffOffers offers a lockout set card, and decideSet of it needs no quadrant', () => {
+  const locker: CardRules = { ...snare, key: 'locker', trap: { trigger: { on: 'cast' }, match: { upTo: 'common' }, outcome: { kind: 'lockout', hours: 24 } }, catches: undefined, validateConfig: () => ok({}) };
+  assert.equal(staffOffers(locker), true);
+  assert.deepEqual(decideSet(locker, settings, post, [], {}, []), { ok: true, value: { price: 0, config: {} } });
 });
 
 test('staffOffers: a card with staffOptions and no default is offered, and a card with neither is not', () => {
@@ -349,7 +400,7 @@ test('a card that writes is refused in plain words where the instance runs no ol
   assert.equal(decidePlay(writer, {} as Settings, post, [], {}, '').ok, true, 'settings that say nothing about the old voice do not withhold');
   assert.deepEqual(decideSet(writer, { oldVoice: false } as Settings, post, [], {}, [writer]), { ok: false, why: sentence });
   // Where the old voice runs, it is still never set face down: a card that writes is cast face up.
-  assert.deepEqual(decideSet(writer, { oldVoice: true } as Settings, post, [], {}, [writer]), { ok: false, why: `${writer.name} writes, so it is cast face up and never set face down` });
+  assert.deepEqual(decideSet(writer, { oldVoice: true } as Settings, post, [], {}, [writer]), { ok: false, why: `${writer.name} writes, so it is played face up and never set face down` });
   const user: CardRules = { ...writer, key: 'user', play: 'use', lasts: { unit: 'day', count: 1 } };
   assert.deepEqual(decideUse(user, { oldVoice: false } as Settings, post, [], {}, ''), { ok: false, why: sentence });
 });
@@ -520,8 +571,8 @@ test('a Move that writes, needs a message, draws or runs a drive is cast face up
   for (const card of [writer, needy, dealer, driver]) assert.equal(faceUpOnly(card), true, `${card.key} is face up only`);
   assert.equal(faceUpOnly(plain), false);
   assert.equal(faceUpOnly(cutter), true, 'a card that replies is face up only, so the play form offers it no Set face down switch');
-  for (const card of [needy, dealer, driver]) assert.deepEqual(decideSet(card, settings, post, [], {}, [card]), { ok: false, why: `${card.name} is cast face up and never set face down` });
-  assert.deepEqual(decideSet(writer, settings, post, [], {}, [writer]), { ok: false, why: `${writer.name} writes, so it is cast face up and never set face down` });
+  for (const card of [needy, dealer, driver]) assert.deepEqual(decideSet(card, settings, post, [], {}, [card]), { ok: false, why: `${card.name} is played face up and never set face down` });
+  assert.deepEqual(decideSet(writer, settings, post, [], {}, [writer]), { ok: false, why: `${writer.name} writes, so it is played face up and never set face down` });
   assert.equal(decideSet(plain, settings, post, [], {}, [plain]).ok, true);
 });
 
@@ -586,6 +637,16 @@ test('a ride trap names its quadrant in its configuration: a card that drops it 
   assert.equal(decideSet(snare, settings, post, [], { card: 'inky' }, [inky]).ok, true);
 });
 
+test('a ride with every beside a match needs no quadrant and no catch; without every the quadrant guard still stands', () => {
+  const trap = (outcome: { kind: 'ride'; share: number; every?: true }): CardRules => ({ ...snare, key: 'every-set', name: 'Test Every', catches: undefined, validateConfig: (c) => ok(c), trap: { trigger: { on: 'cast' }, match: { upTo: 'common' }, outcome } });
+  const every = decideSet(trap({ kind: 'ride', share: 0.25, every: true }), settings, post, [], {}, [inky]);
+  assert.equal(every.ok, true);
+  const value = (every as { value: { price: number; catches?: string } }).value;
+  assert.equal(value.price, 0);
+  assert.equal(value.catches, undefined);
+  assert.throws(() => decideSet(trap({ kind: 'ride', share: 0.25 }), settings, post, [], {}, [inky]), /card every-set has a ride and its checked configuration names no quadrant/);
+});
+
 test('a card\'s repairStaff is the persona\'s alone: a player\'s play with the same options is decided as given, never repaired', () => {
   const trimmed = { path: 'card.config.fixer.list', predicate: 'mostTwo', before: 3, after: 2 };
   const fixer: CardRules = {
@@ -602,34 +663,50 @@ test('a card\'s repairStaff is the persona\'s alone: a player\'s play with the s
 
 // A surface card: its draws and washes are the card's to keep; the engine counts their cells and reads the limit from the settings.
 const strokeOf = (input: unknown) => (typeof input === 'object' && input !== null && Array.isArray((input as { strokes?: unknown }).strokes) ? ok({ strokes: (input as { strokes: never[] }).strokes, payload: { kept: true } }) : refuse('draw some strokes'));
-const wall: CardRules = { ...cast('wall', 'rare'), screenReads: [{ key: 'wall.limit', whole: true, min: 1, max: 100 }], surface: { limitKey: 'wall.limit', mostLive: 48, validateDraw: strokeOf, validateWash: (i) => (i === 'nothing' ? refuse('wash something') : strokeOf(i)) } };
+const washOf = (input: unknown) => ok({ cuts: ((input as { cuts: { draw: string; presses: [number, number][] }[] }).cuts).map((c) => ({ ...c, radius: 0.03, aspect: 1 })), payload: { kept: true } });
+const wall: CardRules = { ...cast('wall', 'rare'), screenReads: [{ key: 'wall.limit', whole: true, min: 1, max: 100 }], surface: { limitKey: 'wall.limit', mostLive: 48, coats: { line: 20, most: 40 }, validateDraw: strokeOf, validateWash: (i) => (i === 'nothing' ? refuse('wash something') : washOf(i)) } };
 const dab = { strokes: [{ width: 0.012, aspect: 1, points: [[0.505, 0.505]] }] };
 const walled = { cardSettings: { 'wall.limit': 40 } } as unknown as Settings;
 
-test('a draw is refused with the card\'s own words, and kept with its cells and the limit from the settings', () => {
+test('a draw is refused with the card\'s own words, and kept with its coat string and the limit from the settings', () => {
   assert.deepEqual(decideDraw(wall, walled, 'scribble'), { ok: false, why: 'draw some strokes' });
   const drawn = decideDraw(wall, walled, dab);
   assert.equal(drawn.ok, true);
   if (!drawn.ok) return;
   assert.deepEqual(drawn.value.payload, { kept: true });
-  assert.equal(drawn.value.cells.length, 10000);
-  assert.equal(drawn.value.cells.indexOf('1'), 50 * 100 + 50);
-  assert.equal(drawn.value.cells.split('1').length - 1, 1);
+  assert.equal(drawn.value.coats.length, 10000);
+  assert.deepEqual(fromCoatString(drawn.value.coats), coatsOf(dab.strokes as never, { line: 20, most: 40 }), 'it decodes to the coats of its strokes');
+  assert.equal(drawn.value.coats.indexOf('k'), 50 * 100 + 50, 'a dab lays one line (20 tenths) on its cell');
   assert.equal(drawn.value.most, 4000);
   const other = decideDraw(wall, { cardSettings: { 'wall.limit': 7 } } as unknown as Settings, dab);
   assert.equal(other.ok && other.value.most, 700);
 });
 
-test('a wash is refused with the card\'s own words, and kept with its cells', () => {
-  assert.deepEqual(decideWash(wall, walled, 'nothing'), { ok: false, why: 'wash something' });
-  const washed = decideWash(wall, walled, dab);
-  assert.equal(washed.ok && washed.value.cells.indexOf('1'), 5050);
+test('a wash is refused with the card\'s own words, and names one entry per cut draw with what its presses take', () => {
+  const none = new Map<string, unknown>();
+  assert.deepEqual(decideWash(wall, walled, 'nothing', none), { ok: false, why: 'wash something' });
+  const input = { cuts: [{ draw: 'd1', presses: [[0.505, 0.505]] }, { draw: 'd2', presses: [[0.2, 0.2], [0.21, 0.2]] }] };
+  const washed = decideWash(wall, walled, input, none);
   assert.equal(washed.ok && washed.value.payload.kept, true);
+  assert.ok(washed.ok);
+  if (!washed.ok) return;
+  assert.deepEqual(washed.value.takes.map((t) => t.draw), ['d1', 'd2']);
+  assert.deepEqual(fromCoatString(washed.value.takes[0]!.takes), takesOf([[0.505, 0.505]], 0.03, 1));
+  assert.equal(washed.value.takes[1]!.takes.length, 10000);
+});
+
+test('a wash that cuts one draw in two pieces (two of its groups) gives that draw one entry, its presses taken together', () => {
+  const input = { cuts: [{ draw: 'd1', presses: [[0.3, 0.3]] }, { draw: 'd2', presses: [[0.2, 0.2]] }, { draw: 'd1', presses: [[0.305, 0.3]] }] };
+  const washed = decideWash(wall, walled, input, new Map());
+  assert.ok(washed.ok);
+  if (!washed.ok) return;
+  assert.deepEqual(washed.value.takes.map((t) => t.draw), ['d1', 'd2']);
+  assert.deepEqual(fromCoatString(washed.value.takes[0]!.takes), takesOf([[0.3, 0.3], [0.305, 0.3]], 0.03, 1));
 });
 
 test('a card with no surface takes no draw and no wash, and a limit the settings do not hold is a fault', () => {
   assert.equal(decideDraw(plain, walled, dab).ok, false);
-  assert.equal(decideWash(plain, walled, dab).ok, false);
+  assert.equal(decideWash(plain, walled, dab, new Map()).ok, false);
   assert.throws(() => decideDraw(wall, { cardSettings: {} } as unknown as Settings, dab), /wall\.limit/);
 });
 
@@ -638,7 +715,7 @@ test('a surface card is played with its first draw, and refused without it; othe
   assert.deepEqual(none, { ok: false, why: 'draw your tag first' });
   const played = decidePlay(wall, walled, post, [], {}, '', { first: dab });
   assert.equal(played.ok && played.value.draw?.most, 4000);
-  assert.equal(played.ok && played.value.draw?.cells.indexOf('1'), 5050);
+  assert.equal(played.ok && played.value.draw?.coats.indexOf('k'), 5050);
   assert.deepEqual(decidePlay(wall, walled, post, [], {}, '', { first: 'scribble' }), { ok: false, why: 'draw some strokes' });
   const plainPlay = decidePlay(plain, settings, post, [], {}, '');
   assert.equal(plainPlay.ok && plainPlay.value.draw, undefined);
@@ -646,7 +723,7 @@ test('a surface card is played with its first draw, and refused without it; othe
 
 test('a surface card is cast face up only: decideSet refuses it in the sentence the other face-up cards get', () => {
   assert.equal(faceUpOnly(wall), true);
-  assert.deepEqual(decideSet(wall, walled, post, [], {}, [plain]), { ok: false, why: `${wall.name} is cast face up and never set face down` });
+  assert.deepEqual(decideSet(wall, walled, post, [], {}, [plain]), { ok: false, why: `${wall.name} is played face up and never set face down` });
 });
 
 test('a second play of a surface card is refused as a wall, in the words the database uses; other cards keep the stack\'s words', () => {
@@ -729,10 +806,18 @@ test('a card that carries a reply lands on a plain post, and not on a reply draw
   assert.equal(postTarget('r', 'post', 'x').under, undefined);
 });
 
+test('a post target reads a forged quote as the poster\'s own words, and a real one as another post\'s', () => {
+  const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  const body = `[quote=${id}]quoted words[/quote] mine`;
+  assert.equal(postTarget('p', 'post', body).text.includes('quoted words'), false);
+  assert.equal(postTarget('p', 'post', body, undefined, undefined, undefined, [id]).text.includes('quoted words'), true);
+  assert.equal(postTarget('p', 'post', body, undefined, undefined, undefined, ['1f8fad5b-d9cb-469f-a165-70867728950e']).text.includes('quoted words'), false);
+});
+
 test('a card that carries a reply is cast face up and never set face down, and no staff persona is offered it', () => {
   const set = decideSet(cutter, settings, post, [], {}, [cutter]);
   assert.equal(set.ok, false);
-  assert.equal(set.ok ? '' : set.why, 'Test cutter carries a reply, so it is cast face up and never set face down');
+  assert.equal(set.ok ? '' : set.why, 'Test cutter carries a reply, so it is played face up and never set face down');
   assert.equal(staffOffers(cutter), false);
   assert.equal(staffOffers(plain), true);
   assert.equal(castOnPost(cutter), true);
@@ -803,7 +888,7 @@ test('a watch refuses nothing of its own', () => {
 
 test('decideSet refuses each discipline kind face down, in words that say why', () => {
   for (const card of [relief, unban, fall, watch]) {
-    assert.deepEqual(decideSet(card, settings, post, [], {}, [card]), { ok: false, why: `${card.name} acts the moment it lands, so it is cast face up and never set face down` }, card.key);
+    assert.deepEqual(decideSet(card, settings, post, [], {}, [card]), { ok: false, why: `${card.name} acts the moment it lands, so it is played face up and never set face down` }, card.key);
     assert.equal(faceUpOnly(card), true, `${card.key} is face up only, so the play form offers it no Set face down switch`);
   }
 });
@@ -820,4 +905,248 @@ test('a second instant play lands where a first was, and a fall or a watch still
 test('a persona is never offered a discipline card', () => {
   for (const card of [relief, unban, fall, watch]) assert.equal(staffOffers(card), false, card.key);
   assert.equal(staffOffers(plain), true);
+});
+
+test('matchWords says what a match takes, with the lower of its rarity and the rarity of the set card itself, left out at the rarest', () => {
+  assert.equal(matchWords({ flavors: ['salty'], upTo: 'common' }, 'uncommon'), 'a Salty card, up to common');
+  assert.equal(matchWords({ flavors: ['salty', 'pepperoni'], upTo: 'uncommon' }, 'rare'), 'a Salty or Pepperoni card, up to uncommon');
+  assert.equal(matchWords({ flavors: ['sweet', 'salty', 'pepperoni'], upTo: 'rare' }, 'legendary'), 'a Sweet, Salty or Pepperoni card, up to rare');
+  assert.equal(matchWords({ flavors: ['pepperoni'], upTo: 'legendary' }, 'legendary'), 'a Pepperoni card');
+  assert.equal(matchWords({ upTo: 'common' }, 'rare'), 'a card up to common');
+  assert.equal(matchWords({ upTo: 'legendary' }, 'legendary'), 'a card');
+  assert.equal(matchWords({ flavors: ['salty'] }, 'uncommon'), 'a Salty card, up to uncommon');
+  assert.equal(matchWords({}, 'legendary'), 'a card');
+});
+
+test('matchWords: a match up to rare on a common card says up to common, since a back never takes a card rarer than itself', () => {
+  assert.equal(matchWords({ flavors: ['salty'], upTo: 'rare' }, 'common'), 'a Salty card, up to common');
+  assert.equal(matchWords({ upTo: 'legendary' }, 'common'), 'a card up to common');
+});
+
+// The Buzzkill's property (docs/plans/2026-11-21-buzzkill-plan.md, Task 1): a cast card whose play ends one live Gimmick.
+const buzzer: CardRules = { ...base, key: 'buzzer', name: 'Test Buzzer', rarity: 'rare', reaches: ['post', 'character'], cuts: { upTo: 'rare' }, canApply: () => ok(undefined), validateConfig: (c) => (typeof (c as { play?: unknown } | null)?.play === 'string' ? ok(c) : refuse('name a Gimmick')) };
+const cuttables: Record<string, { play: CardRules['play']; rarity: CardRules['rarity'] }> = {
+  rareUse: { play: 'use', rarity: 'rare' }, legendUse: { play: 'use', rarity: 'legendary' }, commonUse: { play: 'use', rarity: 'common' }, mover: { play: 'cast', rarity: 'common' },
+};
+const rulesOf = (key: string) => cuttables[key];
+const upOf = (act: string, card: string, over: Partial<CardEffect> = {}): CardEffect => ({ card, act, gimmick: { kind: 'earn', by: 1.2 }, ends: soon, ...over } as CardEffect);
+
+test('a card that cuts is instant, face up only and never offered to a staff persona', () => {
+  assert.equal(instant(buzzer), true);
+  assert.equal(faceUpOnly(buzzer), true);
+  assert.equal(staffOffers(buzzer), false);
+  assert.equal(instant(plain), false);
+  assert.equal(staffOffers(plain), true);
+  assert.equal(staffOffers({ ...plain, cuts: { upTo: 'rare' } }), false, 'the same card with cuts');
+});
+
+test('cuttable is the live Use-card effects on the target, no rarer than upTo', () => {
+  const now = new Date();
+  const effects = [upOf('a', 'rareUse'), upOf('b', 'legendUse'), upOf('c', 'commonUse'), upOf('d', 'mover'), upOf('e', 'rareUse', { ends: gone }), upOf('f', 'rareUse', { reach: 'character' }), upOf('g', 'unknown')];
+  assert.deepEqual(cuttable(buzzer, effects, post, now, rulesOf).map((e) => e.act), ['a', 'c']);
+  assert.deepEqual(cuttable(plain, effects, post, now, rulesOf), [], 'a card that does not cut');
+});
+
+test('decidePlay of a card that cuts: refused where the target holds no Gimmick it may end, landed with a named live one', () => {
+  const ctx = { nameOf: (k: string) => k, rulesOf };
+  assert.deepEqual(decidePlay(buzzer, settings, post, [], { play: 'a' }, '', ctx), { ok: false, why: "there's no Gimmick up on this post for Test Buzzer to end" });
+  assert.equal(decidePlay(buzzer, settings, post, [upOf('m', 'mover')], { play: 'm' }, '', ctx).ok, false, 'a cast card\'s earn is not a Gimmick to cut');
+  assert.equal(decidePlay(buzzer, settings, post, [upOf('a', 'rareUse')], { play: 'a' }, '', ctx).ok, true);
+  assert.deepEqual(decidePlay(buzzer, settings, post, [upOf('a', 'rareUse')], { play: 'zzz' }, '', ctx), { ok: false, why: "that Gimmick isn't up on this post" });
+  assert.deepEqual(decidePlay(buzzer, settings, post, [upOf('a', 'rareUse'), upOf('e', 'rareUse', { ends: gone })], { play: 'e' }, '', ctx), { ok: false, why: "that Gimmick isn't up on this post" }, 'one past its end');
+  assert.deepEqual(decidePlay(buzzer, settings, post, [upOf('a', 'rareUse'), upOf('l', 'legendUse')], { play: 'l' }, '', ctx), { ok: false, why: 'Test Buzzer ends a Gimmick up to rare, and legendUse is legendary' });
+  assert.equal(decidePlay(buzzer, settings, post, [], { play: 'a' }, '').ok, true, 'with no rulesOf it refuses nothing of these');
+  assert.equal(decidePlay(buzzer, settings, post, [upOf('l', 'legendUse')], { play: 'l' }, '', { nameOf: (k) => k }).ok, true, 'nor the named play');
+});
+
+test('a card that cuts: the refusals on a character, the old voice and a ward come in order', () => {
+  const ctx = { nameOf: (k: string) => k, rulesOf };
+  const char = { reach: 'character', act: 'c' } as unknown as CardTarget;
+  const onChar = (e: CardEffect) => ({ ...e, reach: 'character' }) as CardEffect;
+  assert.deepEqual(decidePlay(buzzer, settings, char, [], { play: 'a' }, '', ctx), { ok: false, why: "there's no Gimmick up on this character for Test Buzzer to end" });
+  assert.deepEqual(decidePlay(buzzer, settings, char, [onChar(upOf('a', 'rareUse'))], { play: 'zzz' }, '', ctx), { ok: false, why: "that Gimmick isn't up on this character" });
+  assert.deepEqual(decidePlay(buzzer, settings, char, [onChar(upOf('a', 'rareUse')), onChar(upOf('l', 'legendUse'))], { play: 'l' }, '', ctx), { ok: false, why: 'Test Buzzer ends a Gimmick up to rare, and legendUse is legendary' });
+  assert.equal(decidePlay(buzzer, settings, char, [onChar(upOf('a', 'rareUse'))], { play: 'a' }, '', ctx).ok, true);
+  const voiced: CardRules = { ...buzzer, writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 40, frame: () => ({ prompt: '', stop: [] }) } };
+  assert.deepEqual(decidePlay(voiced, { oldVoice: false } as Settings, post, [], { play: 'a' }, '', ctx), { ok: false, why: OLD_VOICE_OFF }, 'the old voice is said first');
+  const ward = { card: 'shield', act: 'w', gimmick: { kind: 'ward', upTo: 'legendary' }, ends: soon } as CardEffect;
+  const why = (v: unknown) => (v as { why: string }).why;
+  assert.match(why(decidePlay(buzzer, settings, post, [ward], { play: 'a' }, '', { ...ctx, nameOf: names })), /Test Shield/, 'a ward turns the card away before the cuts refusal');
+});
+
+// The limit on a post's effects (post-plays design section 4).
+const drawer: CardRules = { ...cast('drawer', 'common'), drawsEffect: {}, stack: 3 };
+const clearable: CardRules = { ...cast('clearable', 'common'), drawsEffect: { cleared: (s) => (s as { clean?: boolean } | null)?.clean === true } };
+const marker: CardRules = { ...cast('marker', 'common') };
+const drawerUse: CardRules = { ...base, key: 'drawerUse', name: 'Test DrawerUse', rarity: 'common', play: 'use', gimmick: { kind: 'ward', upTo: 'common' }, lasts: { unit: 'day', count: 1 }, drawsEffect: {}, canApply: () => ok(undefined) };
+const limit = { postEffects: 2 } as Settings;
+const drawing = (act: string, extra: Partial<CardEffect> = {}): CardEffect => ({ card: 'x', act, drawing: true, ...extra });
+const back = (act: string): CardEffect => ({ card: null, act, faceDown: true, ends: soon });
+const full = [drawing('a'), drawing('b')];
+const said = postFullWords(2);
+
+test('the database raises the words the rules do (0411_post_effects.sql)', () => {
+  const sql = fs.readFileSync(path.join(import.meta.dirname, '../../supabase/migrations/0411_post_effects.sql'), 'utf8');
+  const raised = /replace\('(this post already shows % effects[^']*)', '%', /.exec(sql);
+  assert.ok(raised, 'the migration holds the refusal once, with % for the number');
+  for (const n of [1, 2, 8, 16]) assert.equal(raised![1]!.replace('%', String(n)), postFullWords(n), `at ${n}`);
+});
+
+test('a full post refuses a drawing cast, a drawing use and any set, in the words', () => {
+  assert.equal(said, 'this post already shows 2 effects, the most it takes. A slot opens when one ends, is ended by an admin, or its author clears it');
+  assert.deepEqual(decidePlay(drawer, limit, post, full, {}, ''), { ok: false, why: said });
+  assert.deepEqual(decideUse(drawerUse, limit, post, full, {}, ''), { ok: false, why: said });
+  assert.deepEqual(decideSet(glue, limit, post, full, { phrase: 'x' }, [glue]), { ok: false, why: said });
+  assert.deepEqual(decideSet(snare, limit, post, [drawing('a'), drawing('c')], { card: 'plain' }, [snare, plain]), { ok: false, why: said });
+});
+
+test('a post below the limit takes each, and a mark-only card lands on a full post', () => {
+  const one = [drawing('a')];
+  assert.equal(decidePlay(drawer, limit, post, one, {}, '').ok, true);
+  assert.equal(decideUse(drawerUse, limit, post, one, {}, '').ok, true);
+  assert.equal(decideSet(glue, limit, post, one, { phrase: 'x' }, [glue]).ok, true);
+  assert.equal(decidePlay(marker, limit, post, full, {}, '').ok, true, 'a mark-only card counts none');
+});
+
+test('a cleared play, an ended one and an effect from above count none; a live back counts one', () => {
+  const now = new Date();
+  assert.equal(effectsUp(post, [drawing('a', { cleared: true }), drawing('b', { ends: gone }), drawing('c', { reach: 'thread' }), drawing('d', { reach: 'character' }), drawing('e', { reach: 'board' })], now), 0);
+  assert.equal(effectsUp(post, [back('a')], now), 1);
+  assert.equal(effectsUp(post, [{ card: null, act: 'a', faceDown: true, ends: gone }], now), 0);
+  assert.equal(effectsUp(post, [{ card: 'm', act: 'm' }], now), 0, 'a mark-only effect');
+  assert.equal(effectsUp(post, [drawing('a', { reach: 'post' }), drawing('b')], now), 2);
+  assert.equal(decidePlay(drawer, limit, post, [drawing('a', { cleared: true }), drawing('b', { cleared: true }), drawing('c')], {}, '').ok, true);
+  assert.deepEqual(decidePlay(drawer, limit, post, [back('a'), drawing('b')], {}, ''), { ok: false, why: said });
+});
+
+test('a final clear holds no stack place; a clear that is not final still does', () => {
+  const clean = (s: unknown) => (s as { clean?: boolean } | null)?.clean === true;
+  const finals: CardRules = { ...cast('finals', 'common'), drawsEffect: { cleared: clean, final: true } };
+  const plain1: CardRules = { ...cast('plain1', 'common'), drawsEffect: { cleared: clean } };
+  const now = new Date();
+  const play = (card: string, extra: Partial<CardEffect> = {}): CardEffect => ({ card, act: `${card}-${Math.random()}`, drawing: true, ...extra });
+  const clearedFinal = [play('finals', { cleared: true })];
+  assert.equal(landsOn(finals, post, clearedFinal, now).ok, true, 'a cleared play of a final card blocks nothing');
+  assert.equal(landsOn(plain1, post, [play('plain1', { cleared: true })], now).ok, false, 'a cleared play of a card that is not final still holds its place');
+  assert.equal(landsOn(finals, post, [play('finals')], now).ok, false, 'an uncleared play holds its place');
+  assert.equal(landsOn(plain1, post, [play('plain1')], now).ok, false);
+  assert.equal(landsOn(finals, post, [play('plain1', { cleared: true })], now).ok, true, 'another card\'s cleared play changes nothing');
+  assert.equal(landsOn(plain1, post, [play('finals', { cleared: true })], now).ok, true);
+  assert.equal(landsOn(finals, post, [play('plain1')], now).ok, true);
+  assert.equal(landsOn(finals, post, [play('finals', { cleared: true }), play('finals')], now).ok, false, 'the uncleared one still blocks');
+  assert.equal(effectsUp(post, clearedFinal, now), 0, 'effectsUp is unchanged: a cleared play counts none');
+});
+
+test('a target that is not a post is never refused by the count', () => {
+  const character = { reach: 'character', act: 'c', kind: 'character' } as unknown as CardTarget;
+  assert.equal(effectsUp(character, full, new Date()), 0);
+  assert.equal(roomOnPost(drawer, limit, character, full, new Date()).ok, true);
+});
+
+test('the card\'s own stack refusal comes first', () => {
+  const one: CardRules = { ...drawer, canApply: () => refuse('the card says no') };
+  assert.deepEqual(decidePlay(one, limit, post, full, {}, ''), { ok: false, why: 'the card says no' });
+});
+
+// A rewind card: its play carries `rewind` on the post's effect, and the post turns away cards up to `upTo` until it ends.
+const clock: CardRules = { ...cast('clock', 'legendary'), reaches: ['post'], lasts: { unit: 'day', count: 1 }, rewind: { upTo: 'rare' }, drawsEffect: {} };
+const rewound = (over: Partial<CardEffect> = {}): CardEffect => ({ card: 'clock', act: 'r', rewind: { upTo: 'rare' }, ends: soon, ...over });
+const rareMove = cast('raremove', 'rare');
+const rareUse: CardRules = { ...base, key: 'rareuse', name: 'Test Rare Use', rarity: 'rare', play: 'use', gimmick: { kind: 'ward', upTo: 'common' }, lasts: { unit: 'day', count: 7 }, canApply: (t, e, _config, now) => landsOn({ key: 'rareuse' }, t, e, now) };
+const rareSet: CardRules = { ...cast('rareset', 'rare'), setPhrase: () => 'x' };
+const rewindRefusal = (ends: string) => `this post's Test clock turns away cards up to rare until ${refusalTime(ends)}`;
+
+test('rewindWords says what the freeze turns away and until when', () => {
+  assert.equal(rewindWords('Test clock', 'rare', soon), `this post's Test clock turns away cards up to rare until ${refusalTime(soon)}`);
+});
+
+test('a live rewind refuses a Move up to its rarity on the post, and a rarer one passes', () => {
+  const ctx = { nameOf: (k: string) => (k === 'clock' ? 'Test clock' : k) };
+  assert.deepEqual(decidePlay(rareMove, settings, post, [rewound()], {}, '', ctx), { ok: false, why: rewindRefusal(soon) });
+  assert.deepEqual(decidePlay(plain, settings, post, [rewound()], {}, '', ctx), { ok: false, why: rewindRefusal(soon) }, 'a common card too');
+  assert.equal(decidePlay(grand, settings, post, [rewound()], {}, '', ctx).ok, true, 'a legendary Move passes');
+  assert.equal(decidePlay(rareMove, settings, post, [rewound({ ends: gone })], {}, '', ctx).ok, true, 'an ended rewind refuses nothing');
+});
+
+test('two live rewinds that both cover the card: the refusal names the latest played, whatever order the effects come in', () => {
+  const ctx = { nameOf: (k: string) => (k === 'clock' ? 'Test clock' : k) };
+  const t1 = new Date(Date.parse(soon) - 3600_000).toISOString();
+  const t2 = new Date(Date.parse(soon) - 1800_000).toISOString();
+  const lesser = rewound({ act: 'lesser', rewind: { upTo: 'common' }, at: t1, ends: soon });
+  const rarer = rewound({ act: 'rarer', rewind: { upTo: 'rare' }, at: t2, ends: new Date(Date.parse(soon) + 60_000).toISOString() });
+  const said = (effects: CardEffect[]) => decidePlay(plain, settings, post, effects, {}, '', ctx);
+  const rarerWords = { ok: false, why: `this post's Test clock turns away cards up to rare until ${refusalTime(rarer.ends!)}` };
+  assert.deepEqual(said([lesser, rarer]), rarerWords, 'oldest first');
+  assert.deepEqual(said([rarer, lesser]), rarerWords, 'newest first: the time decides, not the order');
+  const newerLesser = { ...lesser, at: new Date(Date.parse(t2) + 1000).toISOString() };
+  assert.deepEqual(said([newerLesser, rarer]), { ok: false, why: `this post's Test clock turns away cards up to common until ${refusalTime(soon)}` }, 'a lesser rewind played later is the one named');
+  assert.deepEqual(said([{ ...lesser, at: undefined }, { ...rarer, at: undefined }].map((e) => { const { at: _a, ...rest } = e; return rest; })), rarerWords, 'with no time, the later in the list (card_target lists oldest first)');
+});
+
+test('the freeze is said after a ward and before discipline', () => {
+  const ward: CardEffect = { card: 'shield', act: 'w', gimmick: { kind: 'ward', upTo: 'uncommon' }, ends: soon };
+  const r = decidePlay(plain, settings, post, [rewound(), ward], {}, '', { nameOf: names });
+  assert.equal(r.ok, false);
+  assert.match(r.ok ? '' : r.why, /Test Shield turns away/, 'the ward speaks first');
+});
+
+test('the freeze speaks before discipline\'s own refusal', () => {
+  const own = { ...post, author: 'me' };
+  const ctx = { nameOf: (k: string) => (k === 'clock' ? 'Test clock' : k), caster: 'me' };
+  const said = (effects: CardEffect[]) => decidePlay(fall, settings, own, effects, {}, '', ctx);
+  assert.deepEqual(said([]), { ok: false, why: `${fall.name} is played on another character's post` }, 'without the rewind, discipline speaks');
+  assert.deepEqual(said([rewound()]), { ok: false, why: rewindRefusal(soon) }, 'with a live rewind, the freeze speaks first');
+});
+
+test('a pierce no weaker than the rewind\'s card gets a Move past it, as a ward', () => {
+  const ctx = { nameOf: names, rarityOf: (k: string) => (k === 'clock' ? ('rare' as const) : undefined) };
+  assert.equal(decidePlay(rareMove, settings, post, [rewound()], {}, '', { ...ctx, pierce: 'rare' }).ok, true, 'a pierce up to rare passes');
+  assert.equal(decidePlay(rareMove, settings, post, [rewound()], {}, '', { ...ctx, pierce: 'uncommon' }).ok, false, 'a pierce up to uncommon does not');
+});
+
+test('a live rewind refuses a Use and a Set on the post likewise', () => {
+  const ctx = { nameOf: (k: string) => (k === 'clock' ? 'Test clock' : k) };
+  assert.deepEqual(decideUse(rareUse, settings, post, [rewound()], {}, '', ctx), { ok: false, why: rewindRefusal(soon) });
+  assert.equal(decideUse(rareUse, settings, post, [rewound({ ends: gone })], {}, '', ctx).ok, true, 'an ended rewind refuses nothing');
+  assert.deepEqual(decideSet(rareSet, settings, post, [rewound()], {}, [rareSet, clock]), { ok: false, why: rewindRefusal(soon) });
+  assert.equal(decideSet(rareSet, settings, post, [rewound({ ends: gone })], {}, [rareSet, clock]).ok, true, 'an ended rewind refuses nothing');
+});
+
+test('a rewind card is face up only and is never offered to a staff persona', () => {
+  assert.equal(faceUpOnly(clock), true);
+  assert.deepEqual(decideSet(clock, settings, post, [], {}, [clock]), { ok: false, why: `${clock.name} is played face up and never set face down` });
+  assert.equal(staffOffers(clock), false);
+  const { rewind: _gone, ...bare } = clock;
+  assert.equal(staffOffers(bare as CardRules), true, 'the same card without the rewind');
+});
+
+// A card wrapped in another (season two design, section 1.4): a present holds a Move cast on a post, opened by the post's author.
+const present: CardRules = { ...cast('present', 'uncommon'), wraps: true };
+
+test('a wrapper is face up only and is never offered to a staff persona', () => {
+  assert.equal(faceUpOnly(present), true);
+  assert.equal(faceUpOnly(plain), false, 'the same card without wraps');
+  assert.equal(staffOffers(present), false, 'a persona\'s play has no second card to give');
+  assert.equal(staffOffers(plain), true);
+});
+
+test('giftProblem holds a Move cast on a post, and says in plain words why a card cannot be wrapped', () => {
+  assert.equal(giftProblem(present, plain, {}), null);
+  assert.equal(giftProblem(present, inky, { ink: 'red' }), null);
+  assert.equal(giftProblem(present, present, {}), "a present can't hold another present");
+  assert.equal(giftProblem(present, shield, {}), 'a present holds a Move that is cast on a post', 'a Use is not a Move');
+  assert.equal(giftProblem(present, snare, {}), 'a present holds a Move that is cast on a post', 'a Set is not a Move');
+  assert.equal(giftProblem(present, ground, {}), 'a present holds a Move that is cast on a post', 'a Move on a thread does not reach a post');
+  assert.equal(giftProblem(present, inky, { ink: 'blue' }), 'the ink is red', 'the gift\'s own validator speaks');
+  assert.equal(giftProblem(plain, plain, {}), 'Test plain holds no card', 'only a wrapper holds a gift');
+});
+
+test('giftProblem refuses a gift an open with no words could never land, in true words', () => {
+  const words = "a present can't hold a card that needs words of its own";
+  assert.equal(giftProblem(present, { ...plain, needsMessage: 'say why' }, {}), words);
+  assert.equal(giftProblem(present, { ...plain, replies: true }, {}), words);
+  assert.equal(giftProblem(present, { ...plain, surface: {} as never }, {}), words);
+  // A card that writes buys its tokens and meets the old voice at its own play; an open makes neither, so its job would only refund (the owner's #1263 answer, extended).
+  assert.equal(giftProblem(present, { ...plain, writes: {} as never }, {}), "a present can't hold a card that writes");
+  assert.equal(giftProblem(present, plain, {}), null);
 });

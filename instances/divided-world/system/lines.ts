@@ -1,4 +1,8 @@
 /**
+ * The instance's own set, the last resort: said by a speaker with no set of its own (a persona that has left the roster, or a
+ * test fixture). Each roster persona speaks from its own `stockLines` (instances/divided-world/system/personas/), and no
+ * persona repeats a line here (system.test.ts).
+ *
  * Stock lines: what the staff say at each standing order when a model call is out of budget
  * or fails (design, section 2), so cost never grows without bound and nothing stalls. In the
  * board's world, so they may bluff; they carry no fact the glass does not show plainly. Each key
@@ -139,5 +143,26 @@ export const stockLines: StockLines = Object.freeze({
     '{appellant} appealed, and {mod} read the whole file this time. Increased.',
     'You asked for a second opinion, {appellant}. {mod}\'s second opinion is worse than the first.',
     'Increased. {mod} would like {appellant} to treat this as a learning opportunity, mostly for {appellant}.',
+  ]),
+  requestGranted: Object.freeze([
+    'Fine. Done. Don\'t make it a habit, {asker}.',
+    'Granted. Enjoy it while it lasts.',
+    'The meeting says yes. I said no, but I was outvoted by me.',
+  ]),
+  requestRefused: Object.freeze([
+    'No.',
+    'Brought it to the meeting. The meeting laughed.',
+    '{asker}, the answer is no, and the question is noted.',
+  ]),
+  requestLapsed: Object.freeze([
+    'I was going to get to this.',
+    'Lost in the shuffle. Ask again, nicer.',
+    'The meeting ran long, {asker}.',
+  ]),
+  // A ban's line under its entry in the Banlist; the entry above it states the days and the rule. DRAFT for the owner's approval.
+  banEntry: Object.freeze([
+    'The bar was full. {mod} made it official, and {banned} is on the list.',
+    '{mod} did the paperwork on {banned}. The paperwork is this.',
+    'Another name for the wall. {banned}, by way of {mod}.',
   ]),
 });

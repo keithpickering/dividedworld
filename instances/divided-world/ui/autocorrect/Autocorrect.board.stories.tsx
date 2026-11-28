@@ -2,16 +2,19 @@
  * Autocorrect's masking tape as stories for the owner's word (docs/plans/2026-11-11-autocorrect-tape-design.md; plan Task 10): the
  * bench's five posts (docs/research/2026-11-11-autocorrect-tape-bench/01-bench.html) written for the Main board's moment, each with
  * the plays the bench gives it: `one` (a short word, three times), `covered` (the words wider than the replacement), `wider` (the
- * replacement wider than the words), `across` (a long phrase that breaks across lines at a phone's width) and `stack` (three strips
- * pressed one over another). `half` is `one` with the first strip half peeled by its author, saved as a `stuck` stretch, so the
- * residue and a tape end stand on screen; `reloaded` is `wider` visited again after its author peeled the strip whole (saved as `peeled`),
+ * replacement wider than the words), `across` (a long phrase that breaks across lines at a phone's width), `stack` (three strips
+ * pressed one over another) and `door` (the front door's own post and play, whose short strip lands at a line's end at some phone
+ * widths). `half` is `one` with the first strip half peeled by its author, saved as a `stuck` stretch, so the residue and a tape end
+ * stand on screen; `reloaded` is `wider` visited again after its author peeled the strip whole (saved as `peeled`),
  * which takes its words' own width with no room after them.
  *
  * `viewer` is `reader`, a new account that wrote none of the thread (it can only peek, and nothing it does is saved), or `author`,
  * the moment's own player, who wrote the post and may peel for good. The plays come from #42's author, who is not the post's. Each
- * case has a Light, a Dark, an Author (light) and a Phone twin at 390 by 844 (the others at 1440 by 1120); `Still*` is reduced motion
+ * case has a Light, a Dark, an Author (light) and a Phone twin at 390 by 844 (the others at 1440 by 1120); `OneAuthorHeld` is the author on a play that landed an hour ago, inside its hold (the plays of every other case landed two days ago); `Still*` is reduced motion
  * (the peel is instant; the strip still lifts and the tape still comes off). Peel with a drag, or focus a strip's anchor and hold
- * Enter or Space. (The story lives under ui/, where Storybook looks; the card's screens are in cards/autocorrect/.)
+ * Enter or Space. `Picking*` hold a pick at 0.6 on the author's first strip, the corner folded back (docs/plans/2026-11-20-autocorrect-feel-plan.md,
+ * Task 4): the play presses its left end and, once the hold has run to 0.6, stops the animation frames so the hand's clock stands there (the
+ * story's `beforeEach` gives them back); nothing in the card is changed for it. (The story lives under ui/, where Storybook looks; the card's screens are in cards/autocorrect/.)
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useState } from 'react';
@@ -21,7 +24,7 @@ import type { Fake } from '../../../../engine/ui/data/fake.ts';
 import { useLocation } from '../../../../engine/ui/router.tsx';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
 
-type Case = 'one' | 'covered' | 'wider' | 'across' | 'stack' | 'half' | 'reloaded';
+type Case = 'one' | 'covered' | 'wider' | 'across' | 'stack' | 'half' | 'reloaded' | 'held' | 'door';
 type Viewer = 'reader' | 'author';
 
 interface Args {
@@ -39,6 +42,8 @@ const BODY: Record<Case, string> = {
   stack: 'Big cats are the best enemies in the whole game, and I cheer every time big cats are back for another level.',
   half: 'Finally beat the last castle in my Mario fangame. Mario controls a lot better than he did in the demo, and the new Mario sprites are all by Sloopy.',
   reloaded: 'My review, for what it is worth: the boss fight is fine. Music slaps though.',
+  held: 'Finally beat the last castle in my Mario fangame. Mario controls a lot better than he did in the demo, and the new Mario sprites are all by Sloopy.',
+  door: 'Who was that react from?! Come fight me like a man and I\'ll show ya where to put that thumbs up.',
 };
 const MARIO = [{ phrase: 'Mario', replacement: 'Luigi' }];
 const PLAYS: Record<Case, readonly { phrase: string; replacement: string }[]> = {
@@ -49,7 +54,12 @@ const PLAYS: Record<Case, readonly { phrase: string; replacement: string }[]> = 
   stack: [{ phrase: 'big cats', replacement: 'small dogs' }, { phrase: 'cats are', replacement: 'nobody asked' }, { phrase: 'big cats', replacement: 'Wigglers' }],
   half: MARIO,
   reloaded: [{ phrase: 'the boss fight is fine', replacement: 'the boss fight is the single greatest achievement in the history of fangames' }],
+  held: MARIO,
+  door: [{ phrase: 'a man', replacement: 'a Goomba' }],
 };
+/** How long before now each case's plays landed: two days, past the author's hold, so the author peels; `held` an hour, inside it. The screen's clock is the real one, as the fake's own is a fixed day. */
+const HOUR = 3_600_000;
+const LANDED_AGO: Record<Case, number> = { one: 48 * HOUR, covered: 48 * HOUR, wider: 48 * HOUR, across: 48 * HOUR, stack: 48 * HOUR, half: 48 * HOUR, reloaded: 48 * HOUR, held: HOUR, door: 48 * HOUR };
 /** The first Mario's strip half peeled: its first 45% gone, ending at a peel line (a Stretch is [from, to, edges], edges = startKind * 3 + endKind; 0 an end of the strip, 1 a peel line, 2 a tear). */
 const HALF = { peeled: [] as number[], stuck: { '0': [[0, 0.45, 1]] } };
 
@@ -75,7 +85,7 @@ function Autocorrected({ shown, viewer, mode, reduced }: Args) {
       if (!author?.character || !caster?.character) return;
       const fake = api as Fake;
       const post = fake.seed.post(thread, author.character, BODY[shown]);
-      const plays = PLAYS[shown].map((config, i) => fake.seed.card(caster.character!, post, 'autocorrect', { layer: i + 1, live: true, config, message: '' }));
+      const plays = PLAYS[shown].map((config, i) => fake.seed.card(caster.character!, post, 'autocorrect', { layer: i + 1, live: true, config, message: '', at: Date.now() - LANDED_AGO[shown] }));
       /* The author's own save, made before a reader is signed in. */
       const state = SAVED[shown];
       if (state) {
@@ -104,9 +114,37 @@ export default meta;
 
 type Story = StoryObj<typeof Autocorrected>;
 const phone = { parameters: { moment: '02-phone' } } as const;
+/** The pick the `Picking*` stories hold, 0..1 of the hold between the corner showing (150 ms) and the peel (the card's `pickMs`, 1000 by default). */
+const PICK = 0.6;
+const CORNER_DELAY_MS = 150;
+const PICK_MS = 1000;
+const wait = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms); });
+
+/** The author presses the first strip's left end and holds it to `PICK`, then stops the frames so the hold stays there. */
+const holdPick: Story['play'] = async ({ canvasElement }) => {
+  /* The a11y sweep (web/a11y-stories.tsx) runs this play under jsdom, which has no layout: no line is measured, so no tape is laid and there is nothing to press. */
+  if (/jsdom/iu.test(navigator.userAgent)) return;
+  let piece: HTMLElement | null = null;
+  for (let i = 0; i < 200 && !piece; i++) {
+    piece = canvasElement.querySelector<HTMLElement>('[data-kb-ac-piece]');
+    if (!piece) await wait(50);
+  }
+  if (!piece) throw new Error('no piece of tape was drawn to pick');
+  const r = piece.getBoundingClientRect();
+  piece.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: r.left + 3, clientY: r.top + r.height / 2, pointerId: 1, pointerType: 'mouse', button: 0, isPrimary: true }));
+  await wait(CORNER_DELAY_MS + PICK * (PICK_MS - CORNER_DELAY_MS));
+  window.requestAnimationFrame = () => 0;
+};
+/** Gives the animation frames back when the story is left. */
+const keepFrames: NonNullable<Story['beforeEach']> = () => {
+  const raf = window.requestAnimationFrame;
+  return () => { window.requestAnimationFrame = raf; };
+};
+
 export const OneLight: Story = { args: { shown: 'one', viewer: 'reader', mode: 'light' } };
 export const OneDark: Story = { args: { shown: 'one', viewer: 'reader', mode: 'dark' } };
 export const OneAuthor: Story = { args: { shown: 'one', viewer: 'author', mode: 'light' } };
+export const OneAuthorHeld: Story = { args: { shown: 'held', viewer: 'author', mode: 'light' } };
 export const OnePhone: Story = { args: { shown: 'one', viewer: 'reader', mode: 'light' }, ...phone };
 export const OnePhoneDark: Story = { args: { shown: 'one', viewer: 'author', mode: 'dark' }, ...phone };
 
@@ -143,5 +181,10 @@ export const HalfPhoneDark: Story = { args: { shown: 'half', viewer: 'author', m
 export const ReloadedLight: Story = { args: { shown: 'reloaded', viewer: 'reader', mode: 'light' } };
 export const ReloadedDark: Story = { args: { shown: 'reloaded', viewer: 'reader', mode: 'dark' } };
 export const ReloadedPhone: Story = { args: { shown: 'reloaded', viewer: 'reader', mode: 'light' }, ...phone };
+export const DoorPhone: Story = { args: { shown: 'door', viewer: 'reader', mode: 'light' }, ...phone };
 export const StillLight: Story = { args: { shown: 'one', viewer: 'author', reduced: true } };
 export const StillPhone: Story = { args: { shown: 'stack', viewer: 'reader', reduced: true }, ...phone };
+
+export const PickingAuthor: Story = { args: { shown: 'one', viewer: 'author', mode: 'light' }, beforeEach: keepFrames, play: holdPick };
+export const PickingAuthorDark: Story = { args: { shown: 'one', viewer: 'author', mode: 'dark' }, beforeEach: keepFrames, play: holdPick };
+export const PickingPhone: Story = { args: { shown: 'one', viewer: 'author', mode: 'light' }, beforeEach: keepFrames, play: holdPick, ...phone };

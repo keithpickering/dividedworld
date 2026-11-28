@@ -48,6 +48,31 @@ describe('the machine\'s admin page', () => {
     expect(screen.getByRole('textbox', { name: 'Booster: price' })).toHaveValue('3.00');
   });
 
+  test('marks a retired slot plainly (out of print, renamed to the card it became, withdrawn; a pack out of print) and shows its availability as not in use', async () => {
+    const fake = buildWorld(undefined, instance);
+    fake.signInAs(fake.seed.account('machine-admin', { admin: true }));
+    const real = fake.adminMachine.bind(fake);
+    vi.spyOn(fake, 'adminMachine').mockImplementation(async () => (await real()).map((s, i) => (
+      i === 0 ? { ...s, retired: true }
+        : i === 1 ? { ...s, retired: true }
+          : i === 2 ? { ...s, retired: true, became: 'main' }
+            : i === 3 ? { ...s, retired: true, withdrawn: true } : s)));
+    renderIn(fake, <MachineScreen />, { path: '/admin/machine', instance, packs });
+    const r = await rows();
+    expect(within(r[0]!).getByText('Out of print')).toBeInTheDocument();
+    expect(within(r[1]!).getByText('Out of print')).toBeInTheDocument();
+    expect(within(r[2]!).getByText('Renamed to Main Event')).toBeInTheDocument();
+    expect(within(r[3]!).getByText('Withdrawn')).toBeInTheDocument();
+    expect(within(r[4]!).queryByText(/Out of print|Renamed|Withdrawn/u)).toBeNull();
+    const control = (n: string) => screen.getByRole('combobox', { name: `${n}: availability` });
+    expect(control('Booster')).toBeDisabled();
+    expect(control('Booster')).toHaveAccessibleDescription('Not in use: this pack is out of print.');
+    expect(control('Whoops!')).toHaveAccessibleDescription('Not in use: this card is out of print.');
+    expect(control('Dud')).toHaveAccessibleDescription('Not in use: this card was renamed to Main Event.');
+    expect(control('Card Collector')).toHaveAccessibleDescription('Not in use: this card was withdrawn from the game.');
+    expect(control('Main Event')).toBeEnabled();
+  });
+
   test('shares the admin pages\' strip with the queue: Moves, and The machine as the current page', async () => {
     open();
     const strip = await screen.findByRole('navigation', { name: 'Admin pages' });
@@ -291,5 +316,75 @@ describe('a price as typed', () => {
     expect(hundredths('1000000.00')).toBe(100000000);
     expect(hundredths('1000000.01')).toBeNull();
     expect(hundredths('9999999')).toBeNull();
+  });
+});
+
+describe('the pinned staff threads', () => {
+  function openPins(as: 'admin' | 'player' = 'admin') {
+    const fake = buildWorld(undefined, instance);
+    const admin = fake.seed.account('pins-admin', { admin: true });
+    const player = fake.seed.account('pins-player');
+    const a = fake.seed.thread('announcements', null, 'Improvement Initiative #1', 'Hello.', { at: Date.UTC(2026, 10, 20, 12) });
+    const b = fake.seed.thread('announcements', null, 'Improvement Initiative #2', 'Again.', { at: Date.UTC(2026, 10, 21, 12) });
+    fake.seed.stickyPin(a.thread, { at: Date.UTC(2026, 10, 20, 13) });
+    fake.seed.stickyPin(b.thread, { at: Date.UTC(2026, 10, 21, 13) });
+    fake.signInAs(as === 'admin' ? admin : player);
+    renderIn(fake, <MachineScreen />, { path: '/admin/machine', instance, packs });
+    return { fake, a: a.thread, b: b.thread };
+  }
+
+  test('lists each live pin with its title and when it was pinned, oldest first, with an Unpin button', async () => {
+    openPins();
+    const section = await screen.findByRole('region', { name: 'Pinned staff threads' });
+    const items = within(section).getAllByRole('listitem');
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent('Improvement Initiative #1');
+    expect(items[1]).toHaveTextContent('Improvement Initiative #2');
+    expect(within(items[0]!).getByText(/pinned/i)).toBeInTheDocument();
+    expect(within(section).getAllByRole('button', { name: /^Unpin/ })).toHaveLength(2);
+  });
+
+  test('Unpin takes the pin down and the row leaves the list; focus goes to the section heading', async () => {
+    const { fake, a } = openPins();
+    const first = await screen.findByRole('button', { name: 'Unpin: Improvement Initiative #1' });
+    await userEvent.click(first);
+    await waitFor(() => expect(screen.queryByText('Improvement Initiative #1')).toBeNull());
+    expect(screen.getByText('Improvement Initiative #2')).toBeInTheDocument();
+    expect(await fake.adminStaffPins()).toHaveLength(1);
+    expect(await fake.unpinStaffThread(a)).toMatchObject({ ok: false });
+  });
+
+  test('a refusal is shown in its own words, and the list is read again', async () => {
+    const { fake, a } = openPins();
+    const first = await screen.findByRole('button', { name: 'Unpin: Improvement Initiative #1' });
+    /* Another admin took it down first. */
+    await fake.unpinStaffThread(a);
+    await userEvent.click(first);
+    expect(await screen.findByRole('alert')).toHaveTextContent('That thread has no live pin.');
+    await waitFor(() => expect(screen.queryByText('Improvement Initiative #1')).toBeNull());
+  });
+
+  test('a failed read of the pins leaves the slots on screen and says in the pins section that they could not be read', async () => {
+    const fake = buildWorld(undefined, instance);
+    fake.signInAs(fake.seed.account('pins-admin', { admin: true }));
+    vi.spyOn(fake, 'adminStaffPins').mockRejectedValue(new Error('down'));
+    renderIn(fake, <MachineScreen />, { path: '/admin/machine', instance, packs });
+    expect(await names()).toEqual(['Booster', 'Whoops!', 'Dud', 'Card Collector', 'Main Event']);
+    const section = await screen.findByRole('region', { name: 'Pinned staff threads' });
+    expect(within(section).getByRole('alert')).toHaveTextContent('could not be read');
+  });
+
+  test('with no live pin the section says so, and a player is not asked for it', async () => {
+    const fake = buildWorld(undefined, instance);
+    fake.signInAs(fake.seed.account('pins-admin', { admin: true }));
+    renderIn(fake, <MachineScreen />, { path: '/admin/machine', instance, packs });
+    const section = await screen.findByRole('region', { name: 'Pinned staff threads' });
+    expect(section).toHaveTextContent('No staff thread is pinned.');
+    cleanup();
+    const spy = vi.spyOn(fake, 'adminStaffPins');
+    fake.signInAs(fake.seed.account('pins-player'));
+    renderIn(fake, <MachineScreen />, { path: '/admin/machine', instance, packs });
+    await screen.findByText(/for admins/);
+    expect(spy).not.toHaveBeenCalled();
   });
 });

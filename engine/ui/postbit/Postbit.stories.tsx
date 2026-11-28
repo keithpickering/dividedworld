@@ -22,7 +22,7 @@ const character = (over: Partial<Character> = {}): Character => ({
   squareFrame: null, portraitFrame: null, portraitTallness: null, outfit: [], trophies: [], pipStyle: 'default', pronouns: ENGINE_DEFAULT_PRONOUNS, joined: '2026-10-01', group: 'members', ...over,
 });
 const person = (over: Partial<PostbitPerson> = {}, c: Partial<Character> = {}): PostbitPerson => ({
-  character: character(c), posts: 212, standing: 650, revealed: null, turnedAt: null, ...over,
+  character: character(c), posts: 212, standing: 650, revealed: null, ...over,
 });
 
 export const SideBySide: Story = { args: { person: person(), layout: 'side' } };
@@ -30,9 +30,6 @@ export const Stacked: Story = { args: { person: person(), layout: 'stacked' } };
 export const SquareInTheTallSlot: Story = { args: { person: person({}, { avatarPortrait: null }), layout: 'side' } };
 export const NoAvatar: Story = { args: { person: person({}, { avatarSquare: null, avatarPortrait: null }), layout: 'side' } };
 export const ClassRevealed: Story = { args: { person: person({ revealed: { class: 'heel', at: '2026-10-03T12:00:00Z' } }), layout: 'side' } };
-export const ClassRevealedThenTurned: Story = {
-  args: { person: person({ revealed: { class: 'heel', at: '2026-10-03T12:00:00Z' }, turnedAt: '2026-10-20T12:00:00Z' }), layout: 'stacked' },
-};
 
 /* A staff character at each of the three offices a postbit shows: the staff rung's bar at every office, the office's title beside it for the Boss and a mod. */
 const staffPerson = (c: Partial<Character>): PostbitPerson => person({ standing: null }, { avatarPortrait: null, ...c });
@@ -60,7 +57,7 @@ function Wearing({ layout }: { readonly layout: 'side' | 'stacked' }) {
   const { ui } = useKayfa();
   const keys = Object.keys(ui.gear);
   const spots = [{ x: 0.5, y: 0, w: 0.7, turn: -8 }, { x: 0.5, y: 0.3, w: 0.5, turn: 0 }, { x: 0.7, y: 0.62, w: 0.3, turn: 14 }];
-  const outfit: Piece[] = keys.slice(0, 3).map((gear, i) => ({ gear, layer: i, ...spots[i]! }));
+  const outfit: Piece[] = keys.slice(0, 3).map((gear, i) => ({ gear, layer: i, view: null, ...spots[i]! }));
   return <Postbit person={person({}, { outfit, portraitTallness: 1.4, squareFrame: { x: 0, y: 0, w: 1, h: 1 / 1.4 } })} layout={layout} />;
 }
 export const WearingGear: Story = { render: () => <Wearing layout="side" /> };

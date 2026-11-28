@@ -77,7 +77,7 @@ declare
   setter uuid := gen_random_uuid(); quoter uuid := gen_random_uuid();
   s uuid := gen_random_uuid(); q uuid := gen_random_uuid(); q2 uuid := gen_random_uuid();
   t uuid := gen_random_uuid(); x uuid := gen_random_uuid(); waiting uuid := gen_random_uuid(); springing uuid := gen_random_uuid();
-  held text; tries integer := 0; set_waited boolean := false;
+  held text; tries integer := 0; max_tries constant integer := 1200; set_waited boolean := false;
 begin
   perform tests.commit(format($sql$
     insert into auth.users (id, email) values (%1$L, 'sp-win-setter@test.invalid'), (%2$L, 'sp-win-quoter@test.invalid');
@@ -100,7 +100,8 @@ begin
       perform pg_stat_clear_snapshot();
       exit when exists (select 1 from pg_stat_activity where wait_event_type = 'Lock' and query like '%/* win_q */%' and pid <> pg_backend_pid());
       tries := tries + 1;
-      if tries > 400 then raise exception 'lock_for_quote never waited for the character row'; end if;
+      -- Gives up at 30 s, the lock_timeout (tools/test-sql.mjs, SESSION_BOUNDS), 1200 looks of 25 ms: the pool runs several files at once, so a parked session can take seconds to show here on a loaded runner. The loop leaves the moment the wait shows, so the bound is only how long a broken race takes to fail.
+      if tries > max_tries then raise exception 'lock_for_quote never waited for the character row'; end if;
       perform pg_sleep(0.025);
     end loop;
     -- While it waits: the first back springs (another character's quote, committed on its own: it takes the back's face_down row, which the quote has not reached), then a second back is set on the
@@ -117,7 +118,8 @@ begin
       if exists (select 1 from pg_stat_activity where wait_event_type = 'Lock' and query like '%/* win_s */%' and pid <> pg_backend_pid()) then set_waited := true; exit; end if;
       exit when extensions.dblink_is_busy('win_s') = 0;
       tries := tries + 1;
-      exit when tries > 400;
+      -- Bounded as above.
+      exit when tries > max_tries;
       perform pg_sleep(0.025);
     end loop;
     perform extensions.dblink_exec('win_h', 'rollback');
@@ -528,7 +530,7 @@ begin
       'firstStaff', jsonb_build_array('fdm-mod'),
       'moves', jsonb_build_array(jsonb_build_object('key', 'nameSuccessor', 'structural', true)),
       'demands', jsonb_build_array(jsonb_build_object('key', 'postsOnBoard')))));
-  insert into settings (key, value) values ('pool', '{"weekly": 20, "holdback": 0.2, "threadsWeekly": 1, "cardRarityMost": "uncommon", "priorityDays": 28, "notesRead": 12, "chatterThreadPosts": 8, "strengths": {"named": 5, "quoted": 5, "legacy": 5, "successorStumbles": 5, "oldFlame": 5, "homeTurf": 2, "seasonTurn": 2, "hotOnBeat": 2}, "chatterCron": "37 17 * * *"}') on conflict (key) do update set value = excluded.value;
+  insert into settings (key, value) values ('pool', '{"weekly": 20, "holdback": 0.2, "threadsWeekly": 1, "cardRarityMost": "uncommon", "priorityDays": 28, "notesRead": 12, "chatterThreadPosts": 8, "strengths": {"named": 5, "quoted": 5, "legacy": 5, "successorStumbles": 5, "oldFlame": 5, "homeTurf": 2, "seasonTurn": 2, "hotOnBeat": 2}, "sessions": {"perDay": 3, "minutes": {"least": 20, "most": 60}, "waking": {"from": 13, "to": 5}}, "turns": {"waitHours": 48, "perThread": 2, "perSession": 4}, "charsPerDay": 780000, "readMost": 40000, "chatterCron": "37 17 * * *"}') on conflict (key) do update set value = excluded.value;
   insert into card_kinds (key, name, alignment, rarity, play, trap) values
     ('fdpmove', 'Persona Move', 'salty', 'common', 'cast', null),
     ('fdptrap', 'Persona Trap', 'salty', 'common', 'set', '{"trigger": {"on": "cast"}}'),
@@ -653,11 +655,11 @@ begin
     raise exception 'the thread card landed %', (select to_jsonb(k) from acts k where k.id = laid);
   end if;
 
-  -- The Board back lands on the quoting thread's board, written in the announcements thread, and a board holds one live card.
+  -- The Board back lands on the quoting thread's board, written in the thread its set was laid in, and a board holds one live card.
   made := pg_temp.quote(b, t, 'Quoting the board card.', p4);
   spring := (made -> 'sprung' ->> 'id')::uuid;
   select k.id into laid from acts k where k.kind = 'card' and k.payload ->> 'spring' = spring::text;
-  if (select (k.payload ->> 'reach', k.thread) from acts k where k.id = laid) is distinct from ('board'::text, (select (s.value #>> '{}')::uuid from settings s where s.key = 'systemAnnouncements'))
+  if (select (k.payload ->> 'reach', k.thread) from acts k where k.id = laid) is distinct from ('board'::text, t)
      or not exists (select 1 from play_reach r where r.play = laid and r.board = (select board from threads where id = t)) then
     raise exception 'the board card landed %', (select to_jsonb(k) from acts k where k.id = laid);
   end if;
@@ -675,7 +677,8 @@ declare
   ann uuid := tests.account('sp-auto-ann'); bob uuid := tests.account('sp-auto-bob');
   a uuid := tests.character(ann, 'Sp Auto Ann'); b uuid := tests.character(bob, 'Sp Auto Bob');
   t uuid := tests.thread('Phrases');
-  p uuid := tests.post(a, t, 'A post with a phrase under it.');
+  -- The post holds the words quoted from it, so that quote is an authentic one (a doctored quote is a counterfeit, its words the quoter's own: supabase/migrations/0393_forged_quotes.sql).
+  p uuid := tests.post(a, t, 'A post with a phrase under it. come to heel');
   the_set uuid;
   made jsonb;
 begin

@@ -105,10 +105,13 @@ The bluffing is the game. The log is what lets a frustrated friend step back and
 the log names which Act did a thing, what it changed and how much Aura moved, in plain words, and it never reveals
 what is hidden: who reacted, or anyone's class. Settings, the account, errors and anything about real moderation are
 written plainly and honestly, for a player's understanding, never in character. The glass never speaks as The System
-or as any character in play; its one voice is the instance's developer persona, always true. It speaks on the Updates
-page, written only by admins in the running instance and never by a model, and in the instance's own welcome page,
-Strategy Guide and onboarding tips (on whatever page a tip appears), which are committed to the repository and
-approved by the owner in review. The glass's copy may joke wherever it describes the game, but never bluffs.
+or as any character in play; its one voice is the instance's developer persona. It speaks on the Updates page, written
+only by admins in the running instance and never by a model, and in the instance's own welcome page, Strategy Guide and
+onboarding tips (on whatever page a tip appears), which are committed to the repository and approved by the owner in
+review. The persona may tell tall tales about himself and about where the game came from, which no player could take
+for the game's rules, and may be cheerfully wrong about how his own decisions will turn out. Whatever he says about how
+the game works, what is switched on, and what was done to a player's characters is always true: the glass's copy may
+joke wherever it describes the game, but never bluffs about it.
 
 ## An accessible path costs what the obstacle costs
 
@@ -120,6 +123,30 @@ followed to the letter, leads a game to no difficulty at all. So reading, postin
 meet the usual standards: contrast, focus, keyboard and labels. A card or a game effect that is meant to be tough to
 get through has an accessible path that takes about as long and costs about as much as the one it replaces: Whoops!'s
 wash control is timed like a scrub, and reduced motion makes Stick Around's snap-back instant, but it still snaps back.
+The front door, shown to a visitor who has no settings yet, draws card effects at their full colors unless the device
+asks for more contrast: it demonstrates the game, and a reader who needs contrast gets it from their device's own
+setting.
+
+## An effect fills the post, border to border
+
+**An effect drawn on a post is designed against the content area the post is shown in, the bordered box that holds the
+words, in a thread and in a spun thread's ORIGIN box alike: it fills that box border to border, and may leave it where
+leaving is the joke; the words' own unbordered box is never its container.**
+
+The content area's borders are the frame the game draws on. Whoops!'s ink and Feelin' Fab's foil fill it, and an
+effect that breaks out of it is funny because there is a frame to break. An effect sized to the block of text draws a
+rectangle with no border of its own inside the post, which reads as a fault and leaves the frame meaning nothing. What
+an effect acts on may still be the words alone: it may hide, dent or clear them, and a sweep may travel their lines.
+What it fills is the content area. An effect that marks particular words (a note that points at a phrase, a highlight)
+is placed against those words and fills nothing; this rule is about what covers or fills. A plan that adds an effect on
+a post says which box it fills and, where it leaves the content area, why that is funny. Whatever a reader presses
+inside the area stays pressable or is plainly covered.
+
+A post is shown in more than one place, and each has a content area. In a thread it is the post's body, between its
+bars and borders. In a spun thread's ORIGIN box it is the box under its band, out to the box's other three borders,
+whether the box shows the post live or as it was at a moment. An effect on the post shown there fills that area as it
+fills the post's body in its own thread, and its floor and walls are that box's borders. A place added later that shows
+a post in a bordered box says where its content area is, and the effects fill it.
 
 ## A response never proves a private fact
 
@@ -277,7 +304,13 @@ one plan, reviews it and owns its PR. The owner merges, except as Merging below 
   on localhost.
 - **Secrets** are never printed, pasted or asked for.
 - **Tidying.** A change may tidy what it passes through, and leaves it cleaner than it found it.
-- **Merging.** While no instance is deployed, a session that dispatches build sessions merges their PRs, and its own
-  design and plan PRs, once the PR's head is green in CI, it has no merge conflict, its review findings are answered,
-  and no question to the owner waits on it. A PR that changes this file, or that turns on a rule the owner was asked
-  about, still waits on the owner. This bullet is rewritten when an instance is first deployed.
+- **Merging.** While no instance has players (a test instance the owner runs does not count), a session that
+  dispatches build sessions merges their PRs, its own design and plan PRs, and the owner's PRs the owner asks it to
+  merge, once the PR's head is green in CI, it has no merge conflict, its review findings are answered, and no question
+  to the owner waits on it. Merging changes no deployed database: applying migrations to an instance stays the owner's
+  go-ahead each time. A PR that changes this file, or that turns on a rule the owner was asked about, still waits on the
+  owner. This bullet is rewritten when the owner says the game has players.
+- **Ticking the license box.** A session that opens a PR ticks the template's license box, "I license this
+  contribution under the terms of the folders it changes", for the owner. It leaves the box unticked, and says why in the
+  PR, when the PR carries new material made by the owner or anyone else that was not meant to be offered under the
+  folder's regular terms, such as art, sound or writing supplied with other terms in mind.

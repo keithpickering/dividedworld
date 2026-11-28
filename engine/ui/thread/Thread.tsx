@@ -29,16 +29,18 @@
  * first appears live costs the same, once. Tallies live in a keyed store, so a storm of them
  * re-renders the posts it lands on and not the page.
  */
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { lowerFirst } from '../copy-words.ts';
 import { billPost, drawnOf } from '../cards/billing.ts';
 import { CalloutProvider } from '../cards/Callout.tsx';
 import { LensProvider } from '../cards/Lens.tsx';
-import { createPlays, effectCards, hydrate, readEffects, readSurface, rereadSurfaces, TIMER_MOST, usePlays } from '../cards/plays.ts';
+import { takeInOrigin } from '../spin/Origin.tsx';
+import { createPlays, effectCards, hydrate, keepingKeys, readEffects, readRewinds, readSurface, rewindCards, rewoundOf, rereadSurfaces, TIMER_MOST, usePlays, useRewound } from '../cards/plays.ts';
 import { Composer, SystemBoardNote, type ComposerHandle } from '../composer/Composer.tsx';
 import { useKayfa } from '../context.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
-import type { Act, Id, ThreadListener, ThreadPage, ThreadSummary, Visit } from '../data/api.ts';
+import { isPost } from '../../rules/types.ts';
+import type { Act, Character, EffectState, Id, PageOrigin, ThreadListener, ThreadPage, ThreadSummary, Visit } from '../data/api.ts';
 import { pageList, useIsAdmin } from '../mini.tsx';
 import { useBoot } from '../boot.tsx';
 import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
@@ -56,13 +58,14 @@ import { emptyFeed, endsVeil, feedReducer, isVeilPlay, newer, nextVeilEnd, order
 import { ActIndex, actLoader, type Located } from './locate.tsx';
 import { pageEndsThread, pageOf, pageRange, seqOfHash, threadHref } from './pages.ts';
 import { FollowControl } from './Follow.tsx';
-import { ActArticle, quoteStopped, ThreadHead } from './Post.tsx';
+import { ActArticle, BoardCardLine, quoteStopped, ThreadHead } from './Post.tsx';
 import { SelectionQuote } from './SelectionQuote.tsx';
 import { ThreadCtx, type ThreadContext, type Under, type Veiled } from './context.ts';
 import { text } from './lines.tsx';
 import { createMine } from '../reactions/mine.ts';
 import { spunCount, spunLoader, type Spun } from '../spin/spun.ts';
 import { createTallies } from './tallies.ts';
+import { createPolls } from '../polls/store.ts';
 import { useShowOpenThread } from './open.tsx';
 import './thread.css';
 
@@ -115,10 +118,28 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   const [atBottom, setAtBottom] = useState(() => typeof IntersectionObserver === 'undefined');
   const [lines, setLines] = useState<readonly { readonly key: number; readonly text: string }[]>([]);
   const tallies = useMemo(() => createTallies(), []);
+  /* The polls on the posts on screen, taken from each page read and from the poll, ballot and close events heard (polls/store.ts). */
+  const polls = useMemo(() => createPolls(() => ++tickets.current), []);
   const mine = useMemo(() => createMine(), []);
   /* The card plays on the posts on screen (engine/ui/cards/plays.ts), and which cards the instance draws an effect for: only theirs have a state to read. */
   const plays = useMemo(() => createPlays(), []);
+  /*
+   * The ORIGIN box's own store of plays (docs/plans/2026-11-14-origin-in-page-design.md, section 5): the box's plays are Acts of another thread, so they are not in `plays`, and the page's
+   * saved states and releases for them are given to this store, here, so `ThreadPage` stays a plain mirror of the document. `origin` is the newest origin the pages read carried
+   * (the ticket of the read that carried it is `originTicket`).
+   */
+  const originPlays = useMemo(() => createPlays(), []);
+  /* The polls of a thread spun from a poll or a ballot: the origin's poll and its voters, in a store apart from the page's (the box is the origin thread's). */
+  const originPolls = useMemo(() => createPolls(() => ++tickets.current), []);
+  const originTicket = useRef(-1);
+  /* A post's `now` at its first billing while this thread is open: a re-read or a catch-up judges spent at that time,
+     so a clock never moves a mark (cards/billing.ts). */
+  const billedAt = useRef(new Map<Id, number>());
+  const [origin, setOrigin] = useState<PageOrigin | null>(() => doc.origin);
+  /* The board cards written in this thread (they sit on no post; thread_page's `boardCards`, 0438), by id, from every page read; each is drawn as a line under the newest post before it. */
+  const [boardCards, setBoardCards] = useState<ReadonlyMap<Id, Act>>(() => new Map(doc.boardCards.map((c) => [c.id, c])));
   const effects = useMemo(() => effectCards(ui), [ui]);
+  const rewinding = useMemo(() => rewindCards(instance.cards), [instance.cards]);
   const effectList = useMemo(() => [...effects], [effects]);
   /* The cards whose plays veil a post's author or totals: a play of one arriving, or ending, means the page is read again (feed.ts). */
   const veils = useMemo(() => veilCards(instance.cards), [instance.cards]);
@@ -138,6 +159,9 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   hud.current = player.hudCharacter?.id ?? null;
   const own = useRef<ReadonlySet<Id>>(new Set());
   own.current = new Set(player.characters.map((c) => c.id));
+  /* The player's characters carry their lockouts (`my_characters.lockouts`): a lockout of one of them sprung or ended here is read again, so the reply box and the play form follow it at once. */
+  const refreshPlayer = useRef(player.refresh);
+  refreshPlayer.current = player.refresh;
   const reactionLanded = useRef(player.reactionLanded);
   reactionLanded.current = player.reactionLanded;
 
@@ -145,6 +169,29 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   const people = useRef(new Map<Id, PostbitPerson>());
   const asked = useRef(new Map<Id, Promise<void>>());
   const [, bump] = useState(0);
+  /* A character's lockout from this thread is the latest end of every live lockout: the one the page was read with (`lockedUntil`, the server's own latest), and each spring heard since, but for the ones an admin has ended
+     (a `card_end` may arrive before its spring, so the ended springs are kept as ids). */
+  const lockouts = useRef(new Map<Id, { readonly who: Id; readonly until: string }>());
+  const pageLocks = useRef(new Map<Id, string>());
+  const endedSprings = useRef(new Set<Id>());
+  const latestLock = useCallback((who: Id): string | undefined => {
+    const now = api.now();
+    const ends = [...lockouts.current].filter(([spring, l]) => l.who === who && !endedSprings.current.has(spring)).map(([, l]) => l.until);
+    const page = pageLocks.current.get(who);
+    if (page !== undefined) ends.push(page);
+    const ahead = ends.filter((u) => Date.parse(u) > now);
+    return ahead.length > 0 ? ahead.reduce((x, y) => (Date.parse(y) > Date.parse(x) ? y : x)) : undefined;
+  }, [api]);
+  /** Put on a person the latest lockout end known for them, or take the stamp off when none is left ahead. A person not read yet takes it when they are (the page's own read says it too). */
+  const markLocked = useCallback((who: Id) => {
+    const held = people.current.get(who);
+    if (!held) return;
+    const until = latestLock(who);
+    if (held.character.lockedUntil === until) return;
+    const { lockedUntil: _was, ...rest } = held.character;
+    people.current.set(who, { ...held, character: until === undefined ? rest : { ...rest, lockedUntil: until } });
+    bump((n) => n + 1);
+  }, [latestLock]);
   const ensurePeople = useCallback(async (ids: readonly (Id | null)[]): Promise<void> => {
     const wanted = [...new Set(ids.filter((c): c is Id => c !== null))];
     const need = wanted.filter((id) => !asked.current.has(id));
@@ -158,7 +205,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
           const statement = said.get(c.id);
           people.current.set(c.id, {
             character: c, posts: stats[c.id]?.posts ?? 0, standing: standings[c.id] ?? null,
-            revealed: statement?.revealed ?? null, turnedAt: statement?.turnedAt ?? null,
+            revealed: statement?.revealed ?? null,
           });
         }
         bump((n) => n + 1);
@@ -168,11 +215,35 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     await Promise.all(wanted.map((id) => asked.current.get(id)));
   }, [api]);
 
+  /* The casters of a page of older plays the Lens read (`kindPlays`' `cast`): people the thread knows by name and face from now on. One the thread already holds is left as its page read it, with its counts. */
+  const takeCast = useCallback((cast: readonly Character[]) => {
+    let moved = false;
+    for (const c of cast) {
+      if (people.current.has(c.id)) continue;
+      people.current.set(c.id, { character: c, posts: 0, standing: null, revealed: null });
+      moved = true;
+    }
+    if (moved) bump((n) => n + 1);
+  }, []);
+
   /* Each post's latest visit as the pages read so far carried it (Visit.tsx); a visit that changed on a page read again redraws the posts. */
   const visitsHeld = useRef(new Map<Id, Visit>());
+  /* The same visits by the outcome posts that answer them (`Visit.answers`): an outcome post on this page carries the mark of a visit whose post may be on another. */
+  const answersHeld = useRef(new Map<Id, Visit>());
+  /* The author of the post each outcome post answers, by the outcome post's id: the visited post may be on another page, and the mark's Lens names whom the visit landed on. */
+  const authorsHeld = useRef(new Map<Id, Id | null>());
+  /* The visited posts whose author is known, and those asked for (a page read again does not ask again for one in flight). */
+  const visitedAuthors = useRef(new Map<Id, Id | null>());
+  const authorsAsked = useRef(new Set<Id>());
   const [visitTick, setVisitTick] = useState(0);
   const mounted = useRef(false);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  /* An author read that landed before the screen mounted is shown when it does. */
+  const unshownAuthors = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    if (unshownAuthors.current) { unshownAuthors.current = false; setVisitTick((n) => n + 1); }
+    return () => { mounted.current = false; };
+  }, []);
 
   /*
    * The replies a play in force draws under a post (a card that replies), by the post's id: beside the feed and never in it, since each takes a number of
@@ -242,9 +313,13 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     const said = reveals(page.people.flatMap((p) => p.reveals), page.people.flatMap((p) => p.turns));
     for (const p of page.people) {
       const statement = said.get(p.character.id);
+      /* The page's own lockout is kept apart, and what the screen holds of springs heard since is laid over it. */
+      if (p.character.lockedUntil !== undefined) pageLocks.current.set(p.character.id, p.character.lockedUntil); else pageLocks.current.delete(p.character.id);
+      const lockedUntil = latestLock(p.character.id);
+      const { lockedUntil: _page, ...unlocked } = p.character;
       const person: PostbitPerson = {
-        character: p.character, posts: p.posts, standing: p.standing,
-        revealed: statement?.revealed ?? null, turnedAt: statement?.turnedAt ?? null,
+        character: lockedUntil === undefined ? unlocked : { ...unlocked, lockedUntil }, posts: p.posts, standing: p.standing,
+        revealed: statement?.revealed ?? null,
       };
       /* A person read again who is as they were stays the same object, so a page read again redraws no post for it. */
       const held = people.current.get(p.character.id);
@@ -253,7 +328,18 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     }
     /* The plays a thread-reach card keeps on this page's posts after its time came with it, as the plays above them do. */
     const played = [...page.plays, ...page.above.map((x) => x.act), ...page.kept.map((x) => x.act)];
-    hydrate(plays, played, page.states, page.releases, page.faces, page.surfaces, page.spent ?? []);
+    hydrate(plays, played, page.states, page.releases, page.faces, page.surfaces, page.spent ?? [], page.counts, page.rewinds);
+    /* The origin of a spun thread, on the page that holds its first Act: the newer read's is kept (an answer asked before the one held is not taken, as for `above`), and a page without one leaves what is held.
+       Its plays' saved states and releases are in the page's own lists; the box's store is given those of its plays. */
+    let tookOrigin: PageOrigin | null = null;
+    if (page.origin && ticket > originTicket.current) {
+      tookOrigin = page.origin;
+      originTicket.current = ticket;
+      const ours = new Set(page.origin.plays.map((a) => a.id));
+      originPlays.setStates(Object.fromEntries(Object.entries(page.states).filter(([id]) => ours.has(id))) as Record<Id, EffectState>);
+      originPlays.setReleased(page.releases.filter((id) => ours.has(id)));
+      if (mounted.current) setOrigin(page.origin);
+    }
     /* A wall whose Acts are drawn and whose live list this page says has changed (a read again after a rejoin) reads them again. */
     void rereadSurfaces(api, plays, page.surfaces);
     /* A play leaves a page's `above` when an admin ended it, when its thread moved, or when its time ran out (the server drops a play past its
@@ -284,23 +370,60 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       for (const c of page.cut) if (!stale(null, c.seq)) feedDispatch.current({ type: 'cut', seq: c.seq });
     }
     const under = page.under.map((u) => u.act);
-    const posts = [...page.acts, ...under].filter((a) => a.kind === 'post').map((a) => a.id);
-    const ids = [...new Set([...page.acts.map((a) => a.id), ...under.map((a) => a.id), ...played.map((a) => a.id)])];
+    const posts = [...page.acts, ...under].filter((a) => isPost(a.kind)).map((a) => a.id);
+    /* The origin's Act and its plays are Acts of the page's document too: their reactions and spins are the page's, which the box reads from the same stores. */
+    const ids = [...new Set([...page.acts.map((a) => a.id), ...under.map((a) => a.id), ...played.map((a) => a.id), ...page.boardCards.map((a) => a.id), ...(page.origin?.act ? [page.origin.act.id] : []), ...page.polls.map((x) => x.act.id), ...(page.origin?.plays ?? []).filter((a) => a.kind !== 'card_end').map((a) => a.id)])];
     for (const [id, t] of Object.entries(page.tallies)) tallies.merge(id, t);
+    polls.take(page, ticket, posts);
     for (const id of ids) mine.merge(id, page.mine.filter((r) => r.act === id));
+    if (mounted.current && page.boardCards.length > 0) setBoardCards((held) => new Map([...held, ...page.boardCards.map((c): [Id, Act] => [c.id, c])]));
     const loader = spunLoader(api);
     const from = new Map<Id, ThreadSummary[]>();
     for (const t of page.spun) if (t.originActId !== null) from.set(t.originActId, [...(from.get(t.originActId) ?? []), t]);
     const spun = new Map<Id, Spun>();
     for (const id of ids) { loader.seed(id, from.get(id) ?? []); spun.set(id, loader.peek(id)!); }
-    for (const post of posts) billPost(plays, post, spun, (play) => drawnOf(tallies.get(play), spunCount(spun.get(play)!)));
+    const over = { now: api.now(), keeps: keepingKeys(instance.cards), billedAt: billedAt.current };
+    /* The origin's plays join the box's store and are billed here, once for this read and outside any render, from the tallies and spins this page just put in the thread's stores. */
+    /* The ORIGIN post's rewind comes with the page, in the box's own store, so its first frame is already rewound. */
+    if (page.thread.originActId) originPlays.setRewinds(page.rewinds.filter((r) => r.post === page.thread.originActId));
+    if (tookOrigin && page.thread.originActId) takeInOrigin(tookOrigin, page.thread.originActId, originPlays, tallies, spun, over, originPolls, ticket);
+    for (const post of posts) billPost(plays, post, spun, (play) => drawnOf(tallies.get(play), spunCount(spun.get(play)!)), over);
     let moved = false;
+    /* The visited posts' authors for the page's outcome posts: from the page's own Acts where the visited post is on it, and the rest in one read for the whole page. */
+    const onThisPage = new Map([...page.acts, ...under].map((a) => [a.id, a] as const));
+    const missing = new Set<Id>();
+    const authored = (answers: readonly Id[], author: Id | null) => {
+      for (const a of answers) if (!authorsHeld.current.has(a) || authorsHeld.current.get(a) !== author) { authorsHeld.current.set(a, author); moved = true; }
+    };
     for (const v of page.visits) {
       const was = visitsHeld.current.get(v.post);
-      if (!was || was.id !== v.id || was.end?.act !== v.end?.act) moved = true;
+      if (!was || was.id !== v.id || was.end?.act !== v.end?.act || was.answers.join() !== v.answers.join()) moved = true;
       visitsHeld.current.set(v.post, v);
+      for (const a of v.answers) {
+        const held = answersHeld.current.get(a);
+        if (!held || held.id !== v.id || held.end?.act !== v.end?.act || held.answers.join() !== v.answers.join()) moved = true;
+        answersHeld.current.set(a, v);
+      }
+      if (v.answers.length === 0) continue;
+      const visited = onThisPage.get(v.post);
+      if (visited) visitedAuthors.current.set(v.post, visited.character);
+      const known = visitedAuthors.current.get(v.post);
+      if (known !== undefined) authored(v.answers, known);
+      else if (!authorsAsked.current.has(v.post)) missing.add(v.post);
     }
     if (moved && mounted.current) setVisitTick((n) => n + 1);
+    if (missing.size > 0) {
+      const wanted = [...missing];
+      for (const id of wanted) authorsAsked.current.add(id);
+      void (async () => {
+        const got = await api.actsById(wanted);
+        await ensurePeople(got.map((a) => a.character));
+        let changed = false;
+        /* A post visited twice has an outcome post for each visit, and `answersHeld` holds them all; a visited post `actsById` cannot return stays asked and shows "The author". */
+        for (const a of got) { visitedAuthors.current.set(a.id, a.character); for (const [answer, v] of answersHeld.current) if (v.post === a.id && authorsHeld.current.get(answer) !== a.character) { authorsHeld.current.set(answer, a.character); changed = true; } }
+        if (changed) { if (mounted.current) setVisitTick((n) => n + 1); else unshownAuthors.current = true; }
+      })().catch(() => { for (const id of wanted) authorsAsked.current.delete(id); /* the author stays unnamed: "The author" */ });
+    }
     /* The page says which of its posts are the reader's own under a veil; what it says of the posts it holds replaces what was held of them. */
     let veilMoved = false;
     const own = new Map<Id, Veiled>(page.veiled.map((v) => [v.post, { character: v.character, play: v.play, endsAt: v.endsAt }]));
@@ -324,7 +447,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     if (back.size === 0) return page;
     const acts = [...page.acts, ...[...back.values()].filter((a) => !onPage.has(a.id))].sort((x, y) => (x.seq ?? 0) - (y.seq ?? 0));
     return { ...page, acts, cut: page.cut.filter((c) => !back.has(c.seq)) };
-  }, [api, tallies, mine, plays, veils, putNested, dropNested]);
+  }, [api, instance.cards, tallies, mine, plays, polls, originPlays, originPolls, veils, putNested, dropNested, latestLock, ensurePeople]);
 
   /* The first page: from the document, before the first render, so the first frame is whole. */
   /* What the thread showed and knew of when the reader left for the glass, when Back brought them here; the first page only. */
@@ -482,6 +605,8 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       setSystemBoard(page.board ? page.board.isSystem : null);
       setBoardUnread(!page.board);
       dispatch(loadedFrom(page, P, null));
+      /* The pages shown are replaced, so are the board cards drawn among them: a line of a page no longer shown goes with it (a read that adds a page merges, in readPage). */
+      setBoardCards(new Map(page.boardCards.map((c): [Id, Act] => [c.id, c])));
       settle(page, false);
     })().catch(() => { /* the address stays as it is; the reader can try again */ }).finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
@@ -679,10 +804,20 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       onAct(a) {
         /* A draw or a wash is no post and no line of the thread: the surface it is on is told on its own event (`onSurface`). */
         if (a.kind === 'draw' || a.kind === 'wash') return;
+        /* A poll, a ballot and a close are no place in the thread: each changes the one poll it names. A voter the poll does not name yet is read once, for the name alone. */
+        if (a.kind === 'poll') { polls.pollAct(a); return; }
+        if (a.kind === 'poll_close') { polls.closeAct(a); return; }
+        if (a.kind === 'ballot') {
+          const stranger = polls.ballotAct(a, own.current);
+          if (stranger !== null && !people.current.has(stranger)) void api.characters([stranger]).then((found) => polls.named(found), quietly);
+          return;
+        }
         /* A card play is a tag on its post, never a place in the thread: it is added to the post it names, wherever that post is, once its caster is known. */
         if (a.kind === 'card') {
           void ensurePeople([a.character]).then(() => {
             plays.add([a]);
+            /* A rewind that lands while the reader is here comes without its view: read once, kept by its play; the post shows as it was until it is in, then rewound (`readRewinds`). */
+            void readRewinds(api, plays, [a], rewinding, () => askCatchUp.current());
             /* A veil on a post of this screen changes who wrote it (or what its row shows) for every reader: the page is read again, and the end is waited for. */
             const f = feedRef.current;
             if (isVeilPlay(a, veils) && a.targetActId !== null && (f.shown.has(a.targetActId) || f.held.has(a.targetActId))) { askCatchUp.current(); setVeilClock((n) => n + 1); }
@@ -693,6 +828,23 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
         /* An admin's end of a play is no tag: it marks its play reversed in the store, wherever the play is (or waits for it). The end of a veil changes the page the same way. */
         if (a.kind === 'card_end') {
           plays.add([a]);
+          /* The end of a lockout spring lifts the stamp it put on; the back it sprang from is ended with it. */
+          if (typeof a.targetActId === 'string') {
+            const spring = a.targetActId;
+            /* Remembered whether or not its spring has been heard: the end may come first, and a spring that arrives ended locks no one. */
+            endedSprings.current.add(spring);
+            const held = lockouts.current.get(spring);
+            if (held) { markLocked(held.who); if (own.current.has(held.who)) void refreshPlayer.current(); }
+            else {
+              void api.actsById([spring]).then(([found]) => {
+                if (!found || found.kind !== 'spring' || found.payload.did !== 'lockedOut' || typeof found.payload.locks !== 'string') return;
+                /* A spring the page was read with: if its end is the one the page carries, that lockout is over (any other the page held is not known to be, and stays). */
+                if (pageLocks.current.get(found.payload.locks) === found.payload.until) pageLocks.current.delete(found.payload.locks);
+                markLocked(found.payload.locks);
+                if (own.current.has(found.payload.locks)) void refreshPlayer.current();
+              }, quietly);
+            }
+          }
           if (endsVeil(plays, feedRef.current.shown.keys(), veils, a)) askCatchUp.current();
           /* The end of a play that drew a reply under a post sets the reply on its number: the feed takes it where its number is shown. */
           const ended = typeof a.targetActId === 'string' ? dropNested(a.targetActId) : undefined;
@@ -702,6 +854,13 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
         }
         /* A card set face down is a back on its post; a spring reveals the back in its place, moving no mark (the card mechanic's design). */
         if (a.kind === 'set' || a.kind === 'spring') {
+          /* A lockout spring stamps LOCKED OUT on the character it locks, for this thread, until its time (or an admin's end of it). */
+          if (a.kind === 'spring' && a.payload.did === 'lockedOut' && typeof a.payload.locks === 'string' && typeof a.payload.until === 'string') {
+            const who = a.payload.locks;
+            lockouts.current.set(a.id, { who, until: a.payload.until });
+            if (own.current.has(who)) void refreshPlayer.current();
+            void ensurePeople([who]).then(() => markLocked(who), quietly);
+          }
           void ensurePeople([a.character]).then(() => {
             plays.add([a]);
             if (a.kind === 'set') return api.myFaceDown([a.id]).then((faces) => { plays.setFaces(faces); }, () => {});
@@ -729,7 +888,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       onUnder(parent, play, a) {
         /* The reply is drawn under its post and never at the tail: it is heard on this event alone, never as an Act, and its number is left empty. */
         void ensurePeople([a.character]).then(() => {
-          if (plays.get(parent).plays.some((p) => p.id === play && p.reversed)) { dispatch({ type: 'live', act: a }); return; }
+          if (plays.get(parent).plays.some((p) => p.id === play && (p.reversed || p.cut !== undefined))) { dispatch({ type: 'live', act: a }); return; }
           heard(play, a.seq);
           putNested(parent, play, a);
           if (a.seq !== null) dispatch({ type: 'cut', seq: a.seq });
@@ -750,6 +909,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
         if (plays.wantsSurface(play)) void readSurface(api, plays, play);
       },
       onJoined() { joinedAt('thread'); },
+      onPoll(e) { polls.counts(e); },
       onTally(act, t) {
         const grew = tallies.merge(act, t);
         if (!grew) return;
@@ -763,7 +923,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     };
     const off = api.subscribeThread(thread, listener);
     return () => { off(); joined.current.thread = false; };
-  }, [api, thread, ensurePeople, tallies, plays, effects, veils, ui.copy.staffWord, joinedAt, nestedBy, putNested, dropNested, heard]);
+  }, [api, thread, ensurePeople, tallies, polls, plays, effects, rewinding, veils, ui.copy.staffWord, joinedAt, nestedBy, putNested, dropNested, heard, markLocked]);
 
   /* A play beyond a post is announced on `reach`, which every signed-in page hears, since it is played from a post in some other thread
      as often as this one (a character's) and on The System's announcements thread (a board's). This page keeps the plays whose target it
@@ -847,7 +1007,9 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     const a = feedRef.current.shown.get(id) ?? feedRef.current.held.get(id) ?? nestedBy(id)?.under.act;
     return a && a.seq !== null ? { thread: a.thread, seq: a.seq } : undefined;
   }, [nestedBy]);
-  const quote = useCallback((a: Act) => composer.current?.quote(a.id, text(a.currentPayload.body)), []);
+  /* The words a post shows now: its rewound version's while a rewind is live (Time Machine design, 4.4: a quote is of what the reader sees), else its own. */
+  const keeps = useMemo(() => keepingKeys(instance.cards), [instance.cards]);
+  const quote = useCallback((a: Act) => composer.current?.quote(a.id, text((rewoundOf(plays.get(a.id), api.now(), keeps)?.rewind.version ?? a).currentPayload.body)), [plays, api, keeps]);
   /* Highlight-to-quote: a selection's words go in as typed, and the post is found by the number its article carries. */
   const quoteSelected = useCallback((a: Act, words: string) => composer.current?.quote(a.id, words, true), []);
   /* The page holding a post, read again and taken in as any read is (`absorb` nests what a play in force drew under its posts): the play form's, after a play found landed on a lost answer. */
@@ -862,17 +1024,35 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     if (under) putNested(under.parent, under.under.play, a);
     else dispatch({ type: 'live', act: a });
   }, [nestedBy, putNested]);
+  const catchUp = useCallback(() => askCatchUp.current(), []);
   const underOf = useCallback((id: Id) => nestedBy(id)?.parent, [nestedBy]);
   const canReply = systemBoard === false;
   /* The HUD's Reveal starts on this thread, except on The System's board (and until the board is known), where a meta act is not made. It is cleared when the screen goes. */
   useShowOpenThread(systemBoard === false && feed.summary ? { id: thread, title: feed.summary.title, board: feed.summary.board } : null);
   const visits = useMemo<ReadonlyMap<Id, Visit>>(() => new Map(visitsHeld.current), [visitTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const answered = useMemo<ReadonlyMap<Id, Visit>>(() => new Map(answersHeld.current), [visitTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const authorOf = useMemo<ReadonlyMap<Id, Id | null>>(() => new Map(authorsHeld.current), [visitTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const veiled = useMemo<ReadonlyMap<Id, Veiled>>(() => new Map(veiledHeld.current), [veilTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const context = useMemo<ThreadContext | null>(
-    () => (feed.summary ? { thread, perPage: P, summary: feed.summary, tallies, mine, plays, visits, veiled, underOf, nameOf, standIn, faceOf, pronounsOf, know: ensurePeople, reread, observer, quote: canReply ? quote : null, changed } : null),
-    [thread, P, feed.summary, tallies, mine, plays, visits, veiled, underOf, nameOf, standIn, faceOf, pronounsOf, ensurePeople, reread, observer, canReply, quote, changed],
+    () => (feed.summary ? { thread, perPage: P, summary: feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, underOf, nameOf, standIn, faceOf, pronounsOf, know: ensurePeople, reread, catchUp, observer, quote: canReply ? quote : null, changed } : null),
+    [thread, P, feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, underOf, nameOf, standIn, faceOf, pronounsOf, ensurePeople, reread, catchUp, observer, canReply, quote, changed],
   );
   const shown = useMemo(() => ordered(feed.shown), [feed.shown]);
+  /* Each board card goes under the newest shown Act written before it (the first, for one older than every Act shown). */
+  const cardsAfter = useMemo(() => {
+    const out = new Map<Id, Act[]>();
+    if (boardCards.size === 0 || shown.length === 0) return out;
+    /* A card older than every Act shown is on an earlier page, unless the first page is the one shown: it opens the thread, so a card before its first post is its. */
+    const opens = feed.firstPage <= 1;
+    for (const c of [...boardCards.values()].sort((x, y) => Date.parse(x.createdAt) - Date.parse(y.createdAt) || (x.id < y.id ? -1 : 1))) {
+      const at = Date.parse(c.createdAt);
+      if (at < Date.parse(shown[0]!.createdAt) && !opens) continue;
+      let under = shown[0]!;
+      for (const a of shown) if (Date.parse(a.createdAt) <= at) under = a;
+      out.set(under.id, [...(out.get(under.id) ?? []), c]);
+    }
+    return out;
+  }, [boardCards, shown, feed.firstPage]);
   const quotableAt = useCallback((seq: number) => {
     /* A reply drawn under a post is a post of the screen as any, found by its own number. */
     const a = shown.find((x) => x.seq === seq) ?? [...nested.current.values()].find((u) => u.act.seq === seq)?.act;
@@ -890,9 +1070,11 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   }, [shown]);
   /* Drawn again when the last post's plays change, so a no-quote that lands or is reversed there takes the toolbar's Quote away or gives it back; one that merely runs out is seen at the next such draw or page read, not at its end. The server's guard decides a quote regardless. */
   const lastPlays = usePlays(plays, lastPost?.id ?? '');
+  /* The last post's words as it shows them: its rewound version's while a rewind is live, redrawn at the rewind's end. */
+  const lastRewound = useRewound(plays, lastPost?.id ?? '');
   const latest = useMemo(
-    () => (lastPost && !quoteStopped(lastPlays.plays, instance) ? { id: lastPost.id, body: text(lastPost.currentPayload.body) } : null),
-    [lastPost, lastPlays, instance],
+    () => (lastPost && !quoteStopped(lastPlays.plays, instance) ? { id: lastPost.id, body: text((lastRewound?.rewind.version ?? lastPost).currentPayload.body) } : null),
+    [lastPost, lastPlays, lastRewound, instance],
   );
 
   /* A reply the player just made: shown at once at the foot, or, when the foot is not loaded, opened at its page. Focus goes to it and the polite region says so. */
@@ -973,7 +1155,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       <ActIndex.Provider value={index}>
         <ThreadCtx.Provider value={context}>
           <CalloutProvider met={player.session.signedIn ? cardsMet : null}>
-          <LensProvider admin={admin}>
+          <LensProvider admin={admin} onCast={takeCast}>
             <ThreadHead pager={pager('top')} />
             <div className="kb-acts">
               {/* The 2003 table's column head, over side-by-side posts; each article names its own author for a screen reader. */}
@@ -985,7 +1167,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
               )}
               {shown.map((a) => {
                 const under = nested.current.get(a.id);
-                return <ActArticle key={a.id} act={a} person={a.character ? people.current.get(a.character) : undefined} layout={layout} slid={feed.slid.has(a.id)} nested={under} nestedPerson={under?.act.character ? people.current.get(under.act.character) : undefined} />;
+                return <Fragment key={a.id}><ActArticle act={a} person={a.character ? people.current.get(a.character) : undefined} layout={layout} slid={feed.slid.has(a.id)} nested={under} nestedPerson={under?.act.character ? people.current.get(under.act.character) : undefined} />{(cardsAfter.get(a.id) ?? []).map((c) => <BoardCardLine key={c.id} card={c} />)}</Fragment>;
               })}
             </div>
           </LensProvider>

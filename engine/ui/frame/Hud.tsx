@@ -62,7 +62,8 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncEx
 import type { Character } from '../data/api.ts';
 import { useKayfa } from '../context.tsx';
 import { playIn, playOut, type Stop } from '../glass/play.ts';
-import { fanDeal, overlay as overlayPreset, stagger, useFeel } from '../glass/motion.ts';
+import { SecretLock } from '../glass/SecretLock.tsx';
+import { fanDeal, overlay as overlayPreset, recast, stagger, useFeel } from '../glass/motion.ts';
 import { usePlayer } from '../player.tsx';
 import { registerHref, signInHref } from '../account/next.ts';
 import { isLeaving } from '../glass/Held.tsx';
@@ -74,6 +75,7 @@ import { Link, searchOf, useLocation, useNavigate, useNavigation, useRouterInter
 import { usePendingControl } from '../glass/claims.tsx';
 import { Spinner } from '../glass/Spinner.tsx';
 import { Hand } from '../cards/Hand.tsx';
+import { useSealedPacks } from '../cards/sealed.ts';
 import { Postcard } from '../cards/Postcard.tsx';
 import { facesOf, withCardEconomy } from '../cards/faces.ts';
 import { usePlay } from '../cards/play.tsx';
@@ -93,7 +95,9 @@ import { useTip, useTipsStore } from '../tips/Tips.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { RevealOverlay } from '../characters/RevealOverlay.tsx';
+import { TurnDialog } from '../characters/TurnDialog.tsx';
 import { useOpenThread } from '../thread/open.tsx';
+import { LateNote } from '../jobs/LateNote.tsx';
 
 /** The tab's slopes: 28px across, 24px tall, its top 20px wider than the aura each side, as the Main board draws them. */
 const SLOPE = 28;
@@ -108,16 +112,6 @@ const unposeSheet = (el: HTMLElement) => { for (const p of SHEET_INLINE) el.styl
 
 /** The count as the HUD says it: nothing at none, the number to 9, "9+" at the bound. */
 export const unreadText = (n: number | null): string | null => (n === null || n <= 0 ? null : n >= ALERTS_UNREAD_BOUND ? `${ALERTS_UNREAD_BOUND - 1}+` : String(n));
-
-/** The lock before the HUD's secret line: shut while the class is private, its shackle lifted off the right post once it is public. */
-function SecretLock({ open = false }: { readonly open?: boolean }) {
-  return (
-    <svg aria-hidden="true" focusable="false" width="15" height="16" viewBox="0 0 11 12">
-      <rect x="1" y="5" width="9" height="6.5" rx="1" />
-      <path d={open ? 'M3 5 V3.4 a2.5 2.5 0 0 1 5 0' : 'M3 5 V3.4 a2.5 2.5 0 0 1 5 0 V5'} />
-    </svg>
-  );
-}
 
 export function Hud() {
   const { api, instance, settings, ui } = useKayfa();
@@ -136,7 +130,7 @@ export function Hud() {
   const menuSource = menuWait.source;
   const { board, scale } = useBoard();
   const wide = board === 'main';
-  const [readFace, setFace] = useState<Character | null>(null);
+  const [readFaces, setFaces] = useState<readonly Character[]>([]);
   const [readNext, setNext] = useState<string | null>(null);
   const [tab, setTab] = useState<readonly [number, number, number, number] | null>(null);
   const handButton = useRef<HTMLButtonElement>(null);
@@ -162,10 +156,13 @@ export function Hud() {
   const openThread = useOpenThread();
   const toCharacters = useMemo(() => (openThread ? { state: { thread: openThread } } : {}), [openThread]);
   const [revealing, setRevealing] = useState(false);
+  const [turning, setTurning] = useState(false);
+  const turnButton = useRef<HTMLButtonElement>(null);
   const [done, setDone] = useState('');
   const secret = useRef<HTMLButtonElement>(null);
   /* A reveal replaces the button with the Revealed line before the overlay closes, so focus returns to the line. */
   const revealedLine = useRef<HTMLSpanElement>(null);
+  /* A Turn written takes the Turn button away (it is My characters' to show from then): focus returns to the Swap mask picker, which stays (the status line that says it was done empties). */
   /* The Reveal's done line, in a status region of the HUD's own. It puts itself away, where My characters' flash stays until the player's next action: the HUD has no next action on its own surface to clear it. */
   useEffect(() => {
     if (!done) return undefined;
@@ -201,17 +198,46 @@ export function Hud() {
   useTip('ghost', aura, { when: signedIn && player.wallet !== null && player.pending !== 0 });
 
   const hudId = hud?.id ?? null;
-  /* Boot's faces are in the first render; a mask boot does not hold (made after it) is read, and a later page asks again. */
-  const bootFace = hudId && boot ? boot.faces.find((f) => f.id === hudId) ?? null : null;
-  const face = bootFace ?? readFace;
+  /*
+   * Every mask the picker offers has its face ready before it is chosen, so a swap draws the new mask's picture in the commit that
+   * swaps it, under the recast, and never its letter first. Boot's faces are in the first render; the masks boot does not hold (made
+   * after it, or no boot at all) are read in one read for all of them, not one per swap, and a later page asks again. A mask whose face
+   * is not read yet has its letter in the slot.
+   */
+  const acting = player.actingCharacters;
+  const unbooted = useMemo(() => acting.map((c) => c.id).filter((id) => !boot?.faces.some((f) => f.id === id)), [acting, boot]);
+  const unbootedKey = unbooted.join(',');
   useEffect(() => {
     let live = true;
-    setFace(null);
-    if (!hudId || bootFace) return;
-    /* No face is the initial in the slot; a later page asks again. */
-    void api.characters([hudId]).then((cs) => { if (live) setFace(cs[0] ?? null); }, () => {});
+    /* What was read stays drawn until the new read lands: a face is found by its id, so one no longer offered is never drawn. */
+    if (unbooted.length === 0) return;
+    void api.characters(unbooted).then((cs) => { if (live) setFaces(cs); }, () => {});
     return () => { live = false; };
-  }, [api, hudId, bootFace]);
+  // The read is of the ids, not of the array that carries them: a new array with the same masks reads nothing again.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, unbootedKey]);
+  const faceOf = (id: string) => boot?.faces.find((f) => f.id === id) ?? readFaces.find((f) => f.id === id) ?? null;
+  const face = hudId ? faceOf(hudId) : null;
+  /*
+   * And its picture is in the browser's cache, decoded: each mask's avatar is fetched once, ahead, and held here so it is not let go
+   * before it lands. These are the player's own masks' public pictures, asked for by their own browser; no other player sees the asking.
+   * At six masks a player, at most six small files, whatever the size of the instance.
+   */
+  const avatarUrls = acting.map((c) => faceOf(c.id)?.avatarSquare ?? null).filter((u): u is string => u !== null);
+  const avatarKey = avatarUrls.join('\n');
+  const warmed = useRef(new Map<string, HTMLImageElement>());
+  useEffect(() => {
+    for (const url of avatarUrls) {
+      if (warmed.current.has(url)) continue;
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = url;
+      warmed.current.set(url, img);
+      /* Setting the source fetches it; decoding it too, where the browser can, saves the first paint that work. */
+      if (typeof img.decode === 'function') void img.decode().catch(() => {});
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [avatarKey]);
 
   const booted = boot !== null;
   const next = booted ? boot.nextSettlementAt : readNext;
@@ -457,6 +483,58 @@ export function Hud() {
     drawerRun.current = () => { for (const stop of runs) stop(); el.removeAttribute('data-kb-dealing'); };
   }, [handOpen, feel]);
 
+  /*
+   * The plate recast for another mask (motion.ts `recast`; the owner's choice of 2026-11-20, "Recast in place"). When the HUD's mask
+   * changes to another of the same account's, the new mask's parts arrive in a short stagger, from below when it lies after the one left
+   * in the picker's order and from above when before (or from below when the one left is gone from it), and the plate's edge flares once
+   * (frame.css, data-kb-recast). Enter only: the old mask is gone with the change, so nothing is read twice, and the picker is the same
+   * element throughout, so the keyboard stays on it. It plays before paint, so the new mask is never drawn at rest first. Nothing plays
+   * when the HUD first draws its mask, when the account changes, or under Off. A change before the last has landed stops it and gives
+   * every part back to its stylesheet first. It reads only the player's own rows and sends nothing (player.tsx).
+   */
+  const account = player.session.account;
+  const recastFrom = useRef<{ readonly account: string | null; readonly id: string | null }>({ account, id: hudId });
+  const recastRun = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    const was = recastFrom.current;
+    recastFrom.current = { account, id: hudId };
+    if (was.id === hudId && was.account === account) return;
+    recastRun.current?.();
+    recastRun.current = null;
+    const el = plate.current;
+    if (!el || !feel || hudId === null || was.id === null || was.account !== account) return;
+    const order = acting.map((c) => c.id);
+    const from = order.indexOf(was.id);
+    const dir: 1 | -1 = from < 0 || order.indexOf(hudId) > from ? 1 : -1;
+    /* The parts the board draws: the phone has no name line, and draws the name over the picker instead. */
+    const sel = wide ? ['.kb-hud-avatar', '.kb-hud-name', '.kb-hud-class-line'] : ['.kb-hud-avatar', '.kb-hud-picked'];
+    const parts = sel.map((s) => el.querySelector<HTMLElement>(s)).filter((p): p is HTMLElement => p !== null);
+    const delays = stagger(feel, parts.length);
+    const unpose = (p: HTMLElement) => { for (const prop of ['transform', 'opacity', 'filter', 'clip-path']) p.style.removeProperty(prop); };
+    const stops = parts.map((p, i) => { unpose(p); return playIn(p, recast(feel, dir, delays, i)); });
+    /* The flare is the stylesheet's, on the feel's screen duration and ease, set again from its start for each change. The phone's plate is not a box (frame.css), so it has no edge to flare. */
+    const flareEnd = (e: Event) => { if (e.target === el) el.removeAttribute('data-kb-recast'); };
+    if (wide) {
+      el.style.setProperty('--kb-hud-recast-ms', `${feel.screen}ms`);
+      el.style.setProperty('--kb-hud-recast-ease', feel.ease);
+      el.removeAttribute('data-kb-recast');
+      void el.offsetWidth;
+      el.setAttribute('data-kb-recast', '');
+      el.addEventListener('animationend', flareEnd);
+      el.addEventListener('animationcancel', flareEnd);
+    }
+    recastRun.current = () => {
+      for (const stop of stops) stop();
+      for (const p of parts) unpose(p);
+      el.removeEventListener('animationend', flareEnd);
+      el.removeEventListener('animationcancel', flareEnd);
+      el.removeAttribute('data-kb-recast');
+    };
+  // Only a change of mask plays: the order, the board and the feel are read as they stand when it changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hudId, account]);
+  useLayoutEffect(() => () => { recastRun.current?.(); recastRun.current = null; }, []);
+
   /* Esc on the board: the hand's when it is open, else the menu's. */
   useEffect(() => {
     if (!signedIn) return;
@@ -499,6 +577,10 @@ export function Hud() {
   };
 
   const held = player.cards.reduce((n, c) => n + c.held, 0);
+  /* The packs waiting sealed, read again whenever the cards change (an opening changes them): the hand draws them and the hand button counts them. */
+  const sealedRead = useSealedPacks(signedIn, player.cards);
+  const sealedCount = sealedRead.sealed.length;
+  const sealedWord = sealedCount === 0 ? '' : `, ${sealedCount} sealed ${sealedCount === 1 ? 'pack' : 'packs'}`;
   /*
    * On the Phone board's layout an armed card is the hand button's words, and one press puts it back
    * (the owner's answer on #80): the sheet is put away once a card is armed, so the HUD is where the
@@ -508,7 +590,7 @@ export function Hud() {
   const peeked = wide && !handOpen && armed !== null ? faces.find((f) => f.key === armed) ?? null : null;
   const modal = handOpen;
   const armedName = !wide && armed !== null ? instance.cards.find((c) => c.key === armed)?.name ?? armed : null;
-  const handName = armedName !== null ? `${playing ? 'Playing' : 'Armed'} · ${armedName}, press to put it back` : `Hand, ${held} ${held === 1 ? 'postcard' : 'postcards'}${handOpen ? ', open' : ''}`;
+  const handName = armedName !== null ? `${playing ? 'Playing' : 'Armed'} · ${armedName}, press to put it back` : `Hand, ${held} ${held === 1 ? 'postcard' : 'postcards'}${sealedWord}${handOpen ? ', open' : ''}`;
   const className = hud ? instance.classes.find((c) => c.key === hud.class)?.name ?? hud.class : null;
   const tabVars = tab ? { '--tab-a': `${tab[0]}px`, '--tab-b': `${tab[1]}px`, '--tab-c': `${tab[2]}px`, '--tab-d': `${tab[3]}px` } as CSSProperties : undefined;
   const seam = tab ? `0,${TAB + 6} ${tab[0]},${TAB + 6} ${tab[1]},6 ${tab[2]},6 ${tab[3]},${TAB + 6} 10000,${TAB + 6}` : `0,${TAB + 6} 10000,${TAB + 6}`;
@@ -521,6 +603,9 @@ export function Hud() {
           <Smoke surface="hand">
             <Hand
               held={player.cards} faces={faces} vendingHref={GLASS_NAV.vending}
+              sealed={sealedRead.sealed}
+              onOpened={async () => { await player.refresh(); await sealedRead.reload(); }}
+              handLink={() => handButton.current}
               armed={armed}
               playing={playing}
               instant={!feel}
@@ -587,15 +672,20 @@ export function Hud() {
                           {hud.classShownAt !== null ? (
                             <span ref={revealedLine} tabIndex={-1} className="kb-hud-secret"><SecretLock open />Revealed</span>
                           ) : hud.debutedAt !== null && hud.retiredAt === null ? (
-                            <button ref={secret} type="button" className="kb-hud-secret" aria-label={`Only you see this: reveal ${hud.name}'s class`} onClick={() => setRevealing(true)}><SecretLock />Only you see this</button>
+                            <button ref={secret} type="button" className="kb-hud-secret" aria-label={`Secret: no other player sees this. Reveal ${hud.name}'s class`} onClick={() => setRevealing(true)}><SecretLock />Secret</button>
                           ) : (
                             /* Defensive: the HUD's mask is always a live one (player.tsx canAct), so this is never drawn today. */
-                            <span className="kb-hud-secret"><SecretLock />Only you see this</span>
+                            <span className="kb-hud-secret"><SecretLock />Secret<span className="kb-visually-hidden">: no other player sees this</span></span>
                           )}
                           {wide && hiddenMark}
                         </span>
                         <span role="status" className="kb-hud-flash">{done}</span>
                       </span>
+                      {/* A Turn from here, under the avatar (the class line has no room for it, and a wrapped line makes the HUD taller): it is posted in the thread being read (`at`), or in one the player picks; it opens only where the character may Turn now and has no Turn waiting (My characters changes, withdraws or announces a waiting one). */}
+                      {hud.retiredAt === null && hud.debutedAt !== null && hud.pendingTurn === null && hud.turnOpensAt === null && (
+                        <button ref={turnButton} type="button" className="kb-hud-secret kb-hud-turn" aria-label={`Turn ${hud.name}`} onClick={() => setTurning(true)}>Turn</button>
+                      )}
+                      {turning && <TurnDialog kicker="Turn" character={hud} face={face ?? undefined} nextSettlement={null} at={openThread} onClose={() => setTurning(false)} onDone={(m) => { setDone(m); setTurning(false); }} returnFocusTo={() => turnButton.current ?? picker.current} />}
                       {revealing && <RevealOverlay kicker="Reveal" character={hud} at={openThread} onClose={() => setRevealing(false)} onDone={setDone} returnFocusTo={() => secret.current ?? revealedLine.current} />}
                       <CalmRegion as="span" calm={!wide} className="kb-hud-swap">
                         <label htmlFor={selectId} className="kb-hud-swap-label">{wide ? 'Swap mask' : 'Posting as'}</label>
@@ -639,7 +729,7 @@ export function Hud() {
                   <span className="kb-hud-sockets" aria-hidden="true">
                     {Array.from({ length: orbFills(0, 0, settings.walletCap).orbs.length }, (_, i) => <span key={i} className="kb-hud-socket" />)}
                   </span>
-                  <p className="kb-hud-aura-line">No mask, no Aura, no hand yet. Your first character fills them.</p>
+                  <p className="kb-hud-aura-line">Earn reactions to fill your Aura and add effects to posts.</p>
                 </CalmRegion>
               )}
               {!signedIn && (
@@ -664,9 +754,10 @@ export function Hud() {
               {signedIn && (
                 <div className="kb-hud-side">
                   <CalmRegion as="p" className="kb-hud-clock">
-                    <span className="kb-hud-clock-label">Next settlement</span>
+                    <span className="kb-hud-clock-label">Next settle</span>
                     {next ? <time className="kb-hud-clock-time kb-num" dateTime={next}>{dayAndTime(next)}</time> : <span className="kb-hud-clock-time">not yet set</span>}
                   </CalmRegion>
+                  <LateNote job="kayfabb-settle" lead={({ missed }) => (missed === '' ? 'Settlement is late: it has not run.' : `Settlement is late: it was due at ${missed} and has not run.`)} tail="Nothing is lost: every missed window settles when it runs. The admins can see this." />
                   <Link
                     to={GLASS_NAV.alerts}
                     source={alertsWait.source}
@@ -718,7 +809,7 @@ export function Hud() {
                     >
                       {armedName !== null
                         ? <span className="kb-hud-hand-armed kb-glass-upright">{playing ? 'Playing' : 'Armed'} · {armedName}</span>
-                        : <><span className="kb-glass-upright">Hand</span> <span className="kb-hud-hand-count kb-glass-upright kb-num">{held}</span></>}
+                        : <><span className="kb-glass-upright">Hand</span> <span className="kb-hud-hand-count kb-glass-upright kb-num">{held}</span>{sealedCount > 0 && <span className="kb-hud-hand-dot" aria-hidden="true" data-kb-art />}</>}
                     </button>
                   </div>
                 </div>

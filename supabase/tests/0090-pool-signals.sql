@@ -109,7 +109,7 @@ begin
   update characters set debuted_at = null where staff = 'ps-ghost';
   -- The developer is staff of a third kind, never a persona; its name in a post names no one.
   insert into characters (name, staff, staff_kind, debuted_at) values ('Dev Gabe', 'ps-dev', 'developer', now());
-  insert into settings (key, value) values ('digestThreads', '3'), ('pool', '{"weekly": 20, "holdback": 0.2, "threadsWeekly": 1, "cardRarityMost": "common", "priorityDays": 28, "notesRead": 12, "chatterThreadPosts": 8, "strengths": {"named": 5, "quoted": 5, "legacy": 5, "successorStumbles": 5, "oldFlame": 5, "homeTurf": 2, "seasonTurn": 2, "hotOnBeat": 2}, "chatterCron": "37 17 * * *"}') on conflict (key) do update set value = excluded.value;
+  insert into settings (key, value) values ('digestThreads', '3'), ('pool', '{"weekly": 20, "holdback": 0.2, "threadsWeekly": 1, "cardRarityMost": "common", "priorityDays": 28, "notesRead": 12, "chatterThreadPosts": 8, "strengths": {"named": 5, "quoted": 5, "legacy": 5, "successorStumbles": 5, "oldFlame": 5, "homeTurf": 2, "seasonTurn": 2, "hotOnBeat": 2}, "sessions": {"perDay": 3, "minutes": {"least": 20, "most": 60}, "waking": {"from": 13, "to": 5}}, "turns": {"waitHours": 48, "perThread": 2, "perSession": 4}, "charsPerDay": 780000, "readMost": 40000, "chatterCron": "37 17 * * *"}') on conflict (key) do update set value = excluded.value;
   t1 := tests.thread('Named'); t2 := tests.thread('Staff started'); t3 := tests.thread('Third'); t4 := tests.thread('Fourth');
 
   -- ------------------------------------------------------------------ named ----
@@ -434,14 +434,14 @@ begin
     raise exception 'who started the hot threads: %', d -> 'hot';
   end if;
   if (d #>> '{hot,2,starter}')::uuid is distinct from (select id from characters where staff = 'ps-clerk') then raise exception 'the starter is %', d -> 'hot' -> 2; end if;
-  -- Who posted in each hot thread: distinct characters with their posts in the window, from the public Acts (the character id opinions use).
+  -- Who posted in each hot thread: distinct characters with their posts in the window, from the public Acts (the character id opinions use). Each also carries a `top` (supabase/tests/0420-hot-posts.sql), left out here.
   if exists (
     select 1 from jsonb_array_elements(d -> 'hot') h
     where (select coalesce(jsonb_agg(jsonb_build_object('character', x.character, 'posts', x.n) order by x.n desc, x.character), '[]'::jsonb)
            from (select p.character, count(*) as n from acts_public p
                  where p.thread = (h ->> 'thread')::uuid and p.kind = 'post' and p.character is not null and p.created_at >= pg_temp.base() and p.created_at < pg_temp.base() + interval '1 hour'
                  group by p.character order by n desc, p.character limit 10) x)
-          is distinct from h -> 'authors') then
+          is distinct from (select coalesce(jsonb_agg(e - 'top' order by n), '[]'::jsonb) from jsonb_array_elements(h -> 'authors') with ordinality t(e, n))) then
     raise exception 'hot authors are %', d -> 'hot';
   end if;
   if jsonb_array_length(d #> '{hot,0,authors}') < 4 then raise exception 'the busiest thread has too few authors: %', d #> '{hot,0}'; end if;

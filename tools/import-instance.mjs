@@ -24,7 +24,9 @@
  * refused by name: a lost line never imports quietly. Then each identity's next value is set past
  * its rows, and the settlement's job is scheduled from the imported settings, as the trigger the
  * replica skipped would have scheduled it (supabase/migrations/0004_schedule.sql), and so is the
- * view count's (0018_reading.sql). Any failure rolls all of it back.
+ * view count's (0018_reading.sql). Last of the checks, with the role back to origin: play_post and post_kinds, which triggers
+ * keep and a replica skipped (supabase/migrations/0408_play_post.sql, 0409_post_kinds.sql), are held to the Acts by
+ * play_post_drift(), and a row it names refuses the import. Any failure rolls all of it back.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -113,7 +115,12 @@ async function load(db, dir, manifest) {
     await write(`do $$ declare n bigint := (select count(*) from import_rows); begin
       if n <> ${t.rows} then raise exception '%: the export says % row(s), and its file holds %', ${literal(t.name)}, ${t.rows}, n; end if;
     end $$;\n`);
-    await write(`insert into ${t.name} (${columns}) overriding system value select ${t.columns.map(([c]) => `r.${c}`).join(', ')} from import_rows, jsonb_populate_record(null::${t.name}, import_rows.j) r;\n`);
+    // jsonb_populate_record reads a JSON null in a jsonb column as a SQL null. In a column that is NOT NULL that can only have been a JSON null (a settings row whose value is null), so it is
+    // put back; in a nullable column the two are the same in the export and stay a SQL null.
+    const value = ([c, type]) => type === 'jsonb'
+      ? `case when r.${c} is null and import_rows.j -> ${literal(c.replace(/^"(.*)"$/, '$1'))} = 'null'::jsonb and (select a.attnotnull from pg_attribute a where a.attrelid = ${literal(t.name)}::regclass and quote_ident(a.attname) = ${literal(c)}) then 'null'::jsonb else r.${c} end`
+      : `r.${c}`;
+    await write(`insert into ${t.name} (${columns}) overriding system value select ${t.columns.map(value).join(', ')} from import_rows, jsonb_populate_record(null::${t.name}, import_rows.j) r;\n`);
   }
   await write(foreignKeys(manifest.tables.map((t) => t.name)));
   // The kind of a reaction and of a tally has no foreign key (0359: a post-local kind is not in reaction_kinds), so the sweep above cannot see it, and the trigger that holds it (reaction_kind_known) does not run on a
@@ -137,6 +144,12 @@ async function load(db, dir, manifest) {
     end loop;
   end $$;
   set local session_replication_role = origin;
+  do $$ declare n bigint; named text; begin
+    -- play_post and post_kinds are kept by triggers a replica's write skipped, so the rows carried are held to what the Acts now say
+    -- (0408, 0409): a file edited or shortened is refused by name, never imported as a board that counts wrong.
+    select count(*), string_agg(play::text || ' (' || why || ')', '; ') into n, named from (select * from public.play_post_drift() order by play, why limit 5) d;
+    if n > 0 then raise exception 'play_post or post_kinds differs from the Acts (play_post_drift() names): %: the export was edited after it was made', named; end if;
+  end $$;
   select schedule_settlement() where exists (select 1 from settings where key = 'settlementCron');
   select schedule_view_counts() where exists (select 1 from settings where key = 'viewCountCron');
   select schedule_meeting() where exists (select 1 from settings where key = 'meetingCron');
@@ -144,6 +157,9 @@ async function load(db, dir, manifest) {
   select schedule_staff() where exists (select 1 from settings where key = 'modBots');
   select schedule_system_tick() where exists (select 1 from settings where key = 'systemEnabled');
   select schedule_card_writes();
+  select schedule_mail();
+  select schedule_conceal();
+  select schedule_search_rebuild();
   commit;\n`);
   if (!exited) child.stdin.end();
   const code = await done;

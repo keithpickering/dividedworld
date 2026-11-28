@@ -11,6 +11,8 @@
  *   banners never keep a fourth from opening another.
  */
 import { landsOn, openDrive, refuse, ok, type CardRules } from '../../../engine/rules/cards.ts';
+import type { Hundredths } from '../../../engine/rules/types.ts';
+import { who } from './seen-words.ts';
 
 /** The plate keys, which ui/jimmy-wails/plates.ts draws; a test holds the two lists together (the card module takes no `?url` import, since node loads it). */
 const PLATE_KEYS = ['blue-shirt', 'close-up', 'dark-logo', 'black-shirt', 'gray-jacket', 'looking-away', 'red-wall', 'full-length', 'pinstripe'] as const;
@@ -19,6 +21,8 @@ const STACK = 3;
 
 export const jimmyWails: CardRules<Record<string, never>> = {
   key: 'jimmy-wails',
+  /** Its effect is drawn on the post, so each play counts toward the post's limit of drawn effects (`postEffects`). */
+  drawsEffect: {},
   name: 'Jimmy Wails',
   alignment: 'sweet',
   rarity: 'uncommon',
@@ -34,6 +38,7 @@ export const jimmyWails: CardRules<Record<string, never>> = {
     { key: 'jimmyWails.overhead', whole: true, min: 0, max: 100 },
   ],
   needsMessage: 'an appeal needs a sob story',
+  seen: (p) => `${who(p)} hung a Jimmy Wails appeal banner on this post, ${p.ago}, with a collection tin anyone can give to.`,
   playPrice: () => 0,
   canApply: (target, effects, _config, now = new Date()) => {
     // landsOn's reach and kind checks without its stack count, which would count the post's closed drives too: a drive is full by its own plays.
@@ -47,3 +52,6 @@ export const jimmyWails: CardRules<Record<string, never>> = {
     return empty ? ok({}) : refuse('Jimmy Wails has nothing to set');
   },
 };
+
+/** What the Vending Machine sells it for, in hundredths of an orb. */
+export const price: Hundredths = 200;

@@ -100,6 +100,18 @@ instead (`docs/plans/2026-11-02-api-keys-design.md`).
 4. Stay on the `<ref>.supabase.co` address. A custom Supabase domain would be refused by the site's
    Content-Security-Policy, which allows `https://*.supabase.co` and `wss://*.supabase.co` alone (`netlify.toml`, kept
    equal to `web/headers.ts`); adding one means changing both in a pull request first.
+5. **The Data API's pool.** PostgREST, which answers every read, keeps a pool of database connections, and a page's
+   query plan is kept on the connection that made it. A plan is only used again if the same connection is used
+   again, so the pool is kept small and its connections are kept alive. Each connection holds about 26 MB of kept
+   plans once it has served every kind of page, and a planning needs about 105 MB for a moment. Divided World
+   declares a pool of 2 and an idle time of 60 seconds in `instances/divided-world/data-api.json`, and the release
+   (step 9) sets the project to that every night, writing only when the deployed value differs, so a night with
+   nothing to change does not restart the API's pool. Nothing is set by hand. To choose a pool on a larger compute
+   size, add up the pool times 26 MB, plus 105 MB for each connection that could plan at once, and keep the sum
+   inside the memory Postgres leaves free; with room to spare, declare a bigger `pool`, or `null` for Supabase's
+   automatic pool. A self-hosted Supabase has no management API for this: set PostgREST's `db-pool` and
+   `db-pool-max-idletime` to the same two values instead. `tools/check-data-api.mjs` is the tool the release runs,
+   and `docs/plans/2026-11-15-warm-reads-design.md` has the reasoning.
 
 ### 3. Supabase: the schema
 
@@ -169,7 +181,7 @@ which key to make; `settle`, `meet` and `seed` with no `kayfabb_jobs` key answer
 rest as secrets, under **Edge Functions > Secrets** or with the CLI:
 
 - `ANTHROPIC_API_KEY`: the model provider's key for The System. It is read only while the instance's `systemEnabled`
-  setting is on, which Divided World ships off (issue #73 turns it on); setting the key now does no harm.
+  setting is on, which Divided World ships on (the launch design, `docs/plans/2026-11-13-launch-design.md`, section 5).
 - `KAYFABB_PROFILE`: `playtest` for the playtest's three-week season and seven-day Turn cooldown; leave it unset for
   the full game's numbers. Any other value is refused (`supabase/functions/_shared/instance.ts`).
 - `SYSTEM_COMPLETIONS_URL`: the base address of the old voice's server (below), such as `https://old-voice.example.org`,
@@ -281,16 +293,21 @@ a module is not found, stop there and file what it printed.
    Vault**, add `kayfabb_functions_url` with the value `https://<ref>.supabase.co` (no trailing slash), and
    `kayfabb_jobs_key` with the `kayfabb_jobs` secret key, which the jobs send in `apikey`. The Vault screen keeps the
    key out of the SQL editor's history. The next scheduled minute after both exist runs.
-3. **Check the schedules.** In the SQL editor:
-
-   ```sql
-   select jobname, schedule, active from cron.job order by jobname;
-   ```
-
-   It should list `kayfabb-meet`, `kayfabb-settle`, `kayfabb-system-tick` and `kayfabb-view-counts`. After the first
-   settlement time has passed (`settlementCron` in `instances/divided-world/settings.ts`),
-   `select * from cron.job_run_details order by start_time desc limit 10;` and the `settle` function's log say whether
-   it ran.
+3. **Check the schedules.** The admin **Jobs** page (`/admin/jobs`, from the strip's Jobs button or the Admin tab) reads
+   all ten jobs, each running or stopped since a time: `kayfabb-chatter`, `kayfabb-conceal`, `kayfabb-mail`,
+   `kayfabb-meet`, `kayfabb-search-rebuild`, `kayfabb-settle`, `kayfabb-staff`, `kayfabb-system-tick`,
+   `kayfabb-view-counts` and `kayfabb-write`. The seed's settings schedule them, so every one should read running within
+   its grace after the seed, and the two Vault entries of step 2 are what let the Edge Function jobs call out. The same
+   read runs every hour in the **Job health** workflow (`.github/workflows/job-health.yml`, in the `production`
+   environment, reading `SUPABASE_DB_URL`): it goes red, and GitHub emails you, when a job has stopped or is missing from
+   `cron.job`. It is apart from the Release workflow on purpose, so a stopped job never holds a release; run it once by
+   hand under **Actions > Job health > Run workflow** to see it green after a deploy. A `workflow_dispatch` run uses the branch it is dispatched from, so set the `production`
+   Environment's deployment-branch rule to allow `main` only (a setting in GitHub that the check cannot see). In the SQL editor,
+   `select * from job_status();` is the same read the page and the workflow make, and
+   `select jobname, schedule, active from cron.job order by jobname;` lists what is scheduled, with the times in
+   `instances/divided-world/settings.ts` (`settlementCron` and the rest).
+   `select * from cron.job_run_details order by start_time desc limit 10;` shows pg_cron's own record of what it
+   started.
 
 ### 7. Netlify: the site
 
@@ -340,7 +357,8 @@ the first account is opened with registration briefly open.
   lives.
 - Every later deploy is the Release workflow's (`.github/workflows/release.yml`,
   `docs/plans/2026-11-12-release-backend-design.md`), once a night or when you dispatch it. Once main's head has
-  passed every test, it applies the new migrations (`supabase db push`), deploys every Edge Function, runs the seed,
+  passed every test, it applies the new migrations (`supabase db push`), sets the Data API's pool to the declared
+  one (step 2, item 5), deploys every Edge Function, runs the seed,
   and only then moves the site. A red step stops everything after it, the site stays where it is, and the run's
   summary names the step; the fix goes forward, and every step is safe to run again. It needs three things from you,
   once, in this order:
@@ -368,6 +386,80 @@ the first account is opened with registration briefly open.
 - The ledger of model calls (`model_calls`) is to be reconciled against Anthropic's bill monthly ("Cost is a column,
   not a report").
 
+### Relaunching on a new project
+
+To move Divided World onto a new Supabase project on invite day, leaving the test project behind, run these in order.
+The release (step 9) pushes the schema, deploys the functions and **seeds** whichever project the `production`
+environment's secrets (`SUPABASE_PROJECT_REF`, `SUPABASE_DB_URL` and `KAYFABB_JOBS_KEY`) name, every night, and the
+seed opens season 1. **Those secrets keep naming the test project until step 4.** If they named the new project
+earlier, the next night's release would seed it and open season 1 before the invitations go out.
+Do steps 2 to 5 in one sitting, between two nightly releases (05:13 UTC): a release that runs after step 2 has paused the
+test project, and before step 4 repoints the secrets, fails against the paused project, and one that runs between step 4
+and step 5 releases the site while it still points at the test project.
+
+1. **Before invite day: build the new project.** Do steps 2 to 5 of the first deploy on a new project: the project and
+   its keys, the schema, Auth and email, the Edge Functions and their secrets, with `KAYFABB_PROFILE` left unset. Do
+   not seed (step 6.1): the seed opens season 1. Leave the `production` environment's secrets as they are.
+2. **On invite day: keep the test project's record.** Export it as "Keep an export" in step 9 says, into a new
+   directory kept as private as the database. Give the tool the test project's session-pooler connection string and
+   its `default` secret key without typing either into a file or the shell's history:
+
+   ```bash
+   read -rs TEST_DB_URL
+   ```
+
+   ```bash
+   read -rs KAYFABB_STORAGE_KEY && export KAYFABB_STORAGE_KEY
+   ```
+
+   ```bash
+   node tools/export-instance.mjs --from "$TEST_DB_URL" --to <new directory> --storage https://<test ref>.supabase.co
+   ```
+
+   Then clear the test project's connection string and key from the shell, so the shell that seeds the new project
+   never holds them:
+
+   ```bash
+   unset TEST_DB_URL KAYFABB_STORAGE_KEY
+   ```
+
+   Then, in the Supabase dashboard, pause the test project. Its scheduled jobs stop with it.
+3. **Try the new project from a branch deploy.** In Netlify, under **Site configuration > Environment variables**, set
+   `VITE_SUPABASE_URL` to `https://<new ref>.supabase.co` and `VITE_SUPABASE_PUBLISHABLE_KEY` to the new project's
+   `default` publishable key, for the **branch deploy** context only, and look the site over on a branch deploy.
+   Nothing is seeded, so it shows an empty forum; a full look waits for step 4.
+4. **On invite day: bring the new project current, then seed.** Main has moved since the project was built.
+   1. In GitHub, under **Settings > Environments > production**, change `SUPABASE_PROJECT_REF`, `SUPABASE_DB_URL` and
+      `KAYFABB_JOBS_KEY` to the new project's, so the nightly release carries on there. (`SUPABASE_ACCESS_TOKEN` is
+      the account's and stays.)
+   2. From the repository's root, link the CLI to the new project and bring its schema and functions up to date:
+
+      ```bash
+      supabase link --project-ref <new ref>
+      ```
+
+      ```bash
+      supabase db push
+      ```
+
+      ```bash
+      supabase functions deploy --use-api
+      ```
+
+   3. Do step 6 of the first deploy against the new project: seed it, add its two Vault secrets, and check the
+      schedules. Season 1 opens at the seed. The Jobs page should list all ten jobs, `kayfabb-meet` at `0 11 * * *` and
+      `kayfabb-settle` at `0 10 * * *` among them. The seed's schedule calls begin each job's row, so the check prints
+      "stopped, since <seed time>" (never "never run") for any job whose due time has passed its grace without a good
+      run. The hourly **Job health** workflow, now reading the new project, goes red then. The three SQL jobs
+      (`system-tick`, `search-rebuild`, `view-counts`) need no Vault entries; the other seven stay red until both exist.
+      Dispatch it once and read it green before counting the relaunch done.
+5. **Point the site at it.** In Netlify, set the **production** context's `VITE_SUPABASE_URL` and
+   `VITE_SUPABASE_PUBLISHABLE_KEY` to the new project's, then redeploy production under **Deploys > Trigger deploy**
+   (the variables are read at build time). Then remove the branch-deploy overrides from step 3.
+6. **The first admin and the invites.** Step 8 of the first deploy, on the new project.
+7. **After launch.** Delete the test project only once you no longer want it running; the export is the record either
+   way. Run the checks in step 9 against the new project.
+
 ### Known problems before the first deploy
 
 - **Two things about the new keys are confirmed only on a real project (issue #130).** Whether Storage on the
@@ -376,3 +468,8 @@ the first account is opened with registration briefly open.
   Supabase gives its functions container `SUPABASE_SECRET_KEY` and `SUPABASE_PUBLISHABLE_KEY` under those names.
 - **Auth's own endpoints are reachable with the public key (issue #3).** Whether Supabase Auth answers an address it
   knows measurably differently from one it does not is to be measured on the deployed project before players arrive.
+
+## License
+
+KayfaBB is free software under the AGPL-3.0-or-later. Divided World's own content is offered under the AGPL-3.0-or-later
+or CC BY 4.0, your choice. `LICENSING.md` is the map.

@@ -5,7 +5,7 @@
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MARKERS, parse, safeHref, sectionsOf, settingText, slug, type Block, type Inline } from './markdown.ts';
+import { CONDITIONS, MARKERS, parse, safeHref, sectionsOf, settingText, slug, type Block, type Inline } from './markdown.ts';
 import type { ScreenSettings } from '../data/api.ts';
 
 const text = (t: string): Inline => ({ t: 'text', text: t });
@@ -16,6 +16,19 @@ describe('blocks', () => {
       { t: 'heading', level: 2, children: [text('Reactions')] },
       { t: 'heading', level: 3, children: [text('Why')] },
     ]);
+  });
+  test('a backslash that ends a line inside a paragraph is a hard break', () => {
+    assert.deepEqual(parse('Have fun,\\\nGabe'), [{ t: 'p', children: [text('Have fun,'), { t: 'br' }, text('Gabe')] }]);
+  });
+  test('a backslash that is not at the end of a line stays text', () => {
+    assert.deepEqual(parse('a \\ b c\\d'), [{ t: 'p', children: [text('a \\ b c\\d')] }]);
+  });
+  test('a paragraph\'s last line ending in a backslash stays literal, and so does an escaped backslash before a newline', () => {
+    assert.deepEqual(parse('One\nTwo\\'), [{ t: 'p', children: [text('One Two\\')] }]);
+    assert.deepEqual(parse('One\\\\\nTwo'), [{ t: 'p', children: [text('One\\ Two')] }]);
+  });
+  test('lines with no backslash are still joined by a space', () => {
+    assert.deepEqual(parse('Have fun,\nGabe'), [{ t: 'p', children: [text('Have fun, Gabe')] }]);
   });
   test('a paragraph joins its lines with a space and ends at a blank line', () => {
     assert.deepEqual(parse('One\ntwo.\n\nThree.'), [
@@ -126,6 +139,59 @@ describe('markers and comments', () => {
   });
 });
 
+describe('conditional passages', () => {
+  const on = '<!-- kayfabb:if system-on -->';
+  const off = '<!-- kayfabb:if system-off -->';
+  const end = '<!-- kayfabb:end -->';
+  test('the conditions are the staff on and the staff off', () => {
+    assert.deepEqual([...CONDITIONS], ['system-on', 'system-off']);
+  });
+  test('an on passage and an off passage are when blocks holding their blocks, and the text around them is untouched', () => {
+    assert.deepEqual(parse(`Before.\n\n${on}\nStaff.\n${end}\n\n${off}\nNo staff.\n${end}\n\nAfter.`), [
+      { t: 'p', children: [text('Before.')] },
+      { t: 'when', system: 'on', blocks: [{ t: 'p', children: [text('Staff.')] }] },
+      { t: 'when', system: 'off', blocks: [{ t: 'p', children: [text('No staff.')] }] },
+      { t: 'p', children: [text('After.')] },
+    ]);
+  });
+  test('a list, a table and a third-level heading inside one are read', () => {
+    const [b] = parse(`${on}\n### Staff\n\n- one\n- two\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n${end}`);
+    assert.equal(b!.t, 'when');
+    assert.deepEqual((b as Extract<Block, { t: 'when' }>).blocks.map((x) => x.t), ['heading', 'ul', 'table']);
+  });
+  test('an if with an unknown condition is a marker the check can name, and the rest of the guide is still there', () => {
+    assert.deepEqual(parse(`<!-- kayfabb:if weather-fine -->\nIn.\n${end}\n\nAfter.`), [
+      { t: 'marker', name: 'if weather-fine' },
+      { t: 'p', children: [text('In.')] },
+      { t: 'marker', name: 'end' },
+      { t: 'p', children: [text('After.')] },
+    ]);
+  });
+  test('an if inside an if is if-nested, and the outer passage is still one', () => {
+    const tree = parse(`${on}\nA.\n${off}\nB.\n${end}\n${end}\n\nAfter.`);
+    assert.deepEqual(tree.map((b) => b.t), ['when', 'p']);
+    const inner = (tree[0] as Extract<Block, { t: 'when' }>).blocks;
+    assert.deepEqual(inner.filter((b) => b.t === 'marker'), [{ t: 'marker', name: 'if-nested' }]);
+  });
+  test('an if never closed is if-unclosed and the guide below it is still there', () => {
+    assert.deepEqual(parse(`${on}\nText.\n\nMore.`), [
+      { t: 'marker', name: 'if-unclosed' },
+      { t: 'p', children: [text('Text.')] },
+      { t: 'p', children: [text('More.')] },
+    ]);
+  });
+  test('an end with no if is a marker named end', () => {
+    assert.deepEqual(parse(`Text.\n\n${end}\n\nMore.`), [
+      { t: 'p', children: [text('Text.')] },
+      { t: 'marker', name: 'end' },
+      { t: 'p', children: [text('More.')] },
+    ]);
+  });
+  test('a passage inside a quote is read too', () => {
+    assert.deepEqual(parse(`> ${on}\n> Hi.\n> ${end}`), [{ t: 'quote', blocks: [{ t: 'when', system: 'on', blocks: [{ t: 'p', children: [text('Hi.')] }] }] }]);
+  });
+});
+
 describe('slug', () => {
   test('an anchor is lowercase words joined by hyphens', () => {
     assert.equal(slug('Turns and reveals'), 'turns-and-reveals');
@@ -143,15 +209,22 @@ describe('sectionsOf', () => {
 
 describe('settingText', () => {
   const settings = {
-    walletCap: 600, charactersPerPlayer: 6, reactionCap: 3, postsPerPage: 20,
+    walletCap: 600, charactersPerPlayer: 6, reactionCap: 3, postsPerPage: 20, crowdPayEach: 2, crowdFloor: 2, crowdPayMost: 10,
     turnCooldown: { unit: 'day', count: 30 }, settlementLength: { unit: 'day', count: 1 }, editGrace: { unit: 'minute', count: 2 },
-    registrationMode: 'invite', toastDefaults: ['quote'],
+    registrationMode: 'invite', toastDefaults: ['quote'], systemEnabled: true, seasonLength: { unit: 'week', count: 8 },
     cardSettings: { 'whoops.clean': 95 },
     cardEconomy: { 'whoops.price': 100, 'whoops.lengthStep': 500, 'lurker.crowd': 3 },
   } as unknown as ScreenSettings;
   test('the wallet and a card\'s price are Aura, as the HUD says it: hundredths as two decimals', () => {
     assert.equal(settingText('walletCap', settings), '6.00');
     assert.equal(settingText('cardEconomy.whoops.price', settings), '1.00');
+  });
+  test('crowd pay\'s amount is Aura and its cap is a count', () => {
+    assert.equal(settingText('crowdPayEach', settings), '0.02');
+    assert.equal(settingText('crowdPayMost', settings), '10');
+  });
+  test('the crowd floor\'s amount is Aura', () => {
+    assert.equal(settingText('crowdFloor', settings), '0.02');
   });
   test('a count is the plain number, and a span is said as a player says it', () => {
     assert.equal(settingText('charactersPerPlayer', settings), '6');
@@ -160,6 +233,10 @@ describe('settingText', () => {
     assert.equal(settingText('turnCooldown', settings), '30 days');
     assert.equal(settingText('settlementLength', settings), '1 day');
     assert.equal(settingText('editGrace', settings), '2 minutes');
+  });
+  test('the season\'s length is a span in words, and the switch is nothing a page can say', () => {
+    assert.equal(settingText('seasonLength', settings), '8 weeks');
+    assert.equal(settingText('systemEnabled', settings), undefined);
   });
   test('a path the settings do not have, or that is not a number or a span, is nothing', () => {
     for (const path of ['nope', 'cardEconomy.nope', 'registrationMode', 'toastDefaults', 'cardEconomy', 'toString', '__proto__', 'constructor.name', '']) {

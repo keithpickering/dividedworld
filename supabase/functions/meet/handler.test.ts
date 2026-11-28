@@ -13,7 +13,8 @@ test('meet: a good request runs the meeting on the database deps.db made, with m
       case 'begin_meeting': return { status: 'begun', meeting: 7 };
       case 'fail_meeting': return { status: 'closed' };
       case 'meeting_context': return { season: { startsAt: Date.now() - 1e9, endsAt: Date.now() + 1e10 }, boss: dividedWorld.system.firstBoss, lastSlot: null, boards: [], successors: [] };
-      case 'system_digest': return { since: SLOT, until: SLOT, threads: [], boards: [], boardDays: 21, standings: [], moves: [], quotes: [], bossReactions: [], excerpts: [], characters: [] };
+      case 'system_digest': return { since: SLOT, until: SLOT, threads: [], boards: [], boardDays: 21, standings: [], moves: [], quotes: [], bossReactions: [], excerpts: [], conversations: [], characters: [] };
+      case 'pool_context': return { offices: {} };
       case 'staff_memory_latest': return null;
       case 'staff_career': return { led: [], offices: [] };
       case 'staff_notes_recent': return [];
@@ -26,7 +27,7 @@ test('meet: a good request runs the meeting on the database deps.db made, with m
   assert.equal(res.status, 200);
   // The fake models fail the chat: the meeting closes failed, answered 200 with the outcome, as the deployed function does.
   assert.equal(((await res.json()) as { status: string }).status, 'failed');
-  assert.equal(d.dbs.length, 1);
+  assert.equal(d.dbs.length, 2, "the run's client, then the heartbeat's");
   assert.equal(d.dbs[0]!.env.url, 'http://db.test');
   assert.equal(d.dbs[0]!.env.secret, KEY);
   assert.equal(d.dbs[0]!.safeToRepeat, undefined, 'the meeting asks for the default client');

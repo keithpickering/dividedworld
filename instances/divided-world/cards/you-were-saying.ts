@@ -13,6 +13,8 @@
 import { economyOf, landsOn, ok, refuse, WRITE_TOKENS_MOST, writeTokensMost, type CardRules } from '../../../engine/rules/cards.ts';
 import { defaults } from '../settings.ts';
 import { BAN, youWereSayingFrame } from './you-were-saying/frame.ts';
+import type { Hundredths } from '../../../engine/rules/types.ts';
+import { field, textField, who } from './seen-words.ts';
 
 export type YouWereSayingConfig = { readonly steps: number };
 
@@ -59,6 +61,12 @@ export const youWereSaying: CardRules<YouWereSayingConfig> = {
       ),
     frame: youWereSayingFrame,
   },
+  seen: (p) => {
+    const tail = textField({ text: p.text }, 'text', 400);
+    const gone = typeof field(p.state, 'cleared') === 'string';
+    const head = `${who(p)} woke the old voice on this post, ${p.ago}, and it rambled on past the end of the author's words in a tail of green terminal text`;
+    return tail === null ? `${head}.${gone ? ' The author has erased the tail.' : ''}` : `${head}: “${tail}”${gone ? ' The author has erased the tail.' : ''}`;
+  },
   playPrice: (settings, target, config) => {
     if (target.reach !== 'post') return 0;
     // A face asks the most a play could cost, before anyone has chosen a length (engine/ui/cards/faces.ts).
@@ -78,9 +86,14 @@ export const youWereSaying: CardRules<YouWereSayingConfig> = {
     if (steps > mostSteps(defaults)) return refuse(`the length is at most ${mostSteps(defaults)} steps`);
     return ok({ steps });
   },
+  /** Its effect is drawn on the post and counts toward the post's limit of drawn effects (`postEffects`); a play stops counting while its state names a version, until the post is edited. */
+  drawsEffect: { cleared: (state) => { const v = typeof state === 'object' && state !== null ? (state as { cleared?: unknown }).cleared : undefined; return typeof v === 'string' && v !== '' ? { version: v } : false; } },
   validateState: (state) => {
     const { cleared, ...rest } = typeof state === 'object' && state !== null && !Array.isArray(state) ? (state as { cleared?: unknown }) : { cleared: undefined, bad: true };
     if (typeof cleared !== 'string' || cleared === '' || Object.keys(rest).length) return refuse('the state is the version that was cleared');
     return ok({ cleared });
   },
 };
+
+/** What the Vending Machine sells it for, in hundredths of an orb. */
+export const price: Hundredths = 100;

@@ -8,8 +8,11 @@ import type { Act } from '../data/api.ts';
 import type { ActKind } from '../data/api.ts';
 import { localKey } from '../../rules/emoji.ts';
 import { backoff, REPEAT_TRIES } from './tails.ts';
-import { blindPlaysOf, CARD_BACK, createPlays, defaultView, effectCards, holdsEffects, hydrate, readSurface, rereadSurfaces, inPlayOrder, isBack, livePlays, localKindsOf, stackPlays, markedPlays, playOf, playsFallingOn, shownPlays } from './plays.ts';
-import type { CardView } from './types.ts';
+import { asThen, blindPlaysOf, CARD_BACK, createPlays, defaultView, effectCards, holdsEffects, hydrate, inForce, kindSpent, readSurface, rereadSurfaces, inPlayOrder, isBack, livePlays, localKindsOf, stackPlays, markedPlays, playOf, playOver, playsFallingOn, nextEnd, lockoutLive, shownPlays, withHandedOut } from './plays.ts';
+import type { CardPlay, CardView } from './types.ts';
+import { readRewinds, rewoundOf, rewoundPlays } from './plays.ts';
+import type { KayfaApi, Rewind } from '../data/api.ts';
+import { endable } from './Lens.tsx';
 
 const POST = '11111111-0000-4000-8000-000000000001';
 const OTHER = '11111111-0000-4000-8000-000000000002';
@@ -44,6 +47,63 @@ describe('a play, read from its card Act', () => {
     const b = playOf(card({ payload: { card: 'whoops', layer: 1 }, createdAt: '2026-10-29T22:00:00.000Z' }))!;
     const c = playOf(card({ payload: { card: 'stick-around', layer: 1 }, createdAt: '2026-10-29T21:00:00.000Z' }))!;
     expect([a, b, c].sort(inPlayOrder).map((p) => p.id)).toEqual([c.id, b.id, a.id]);
+  });
+});
+
+describe('a pierce an Act names (the Cheap Shot)', () => {
+  test('playOf carries a well-formed pierce, and drops a malformed one', () => {
+    expect(playOf(card({ payload: { card: 'whoops', pierce: { by: 'cs-1', card: 'cheap-shot', ward: 'force-field' } } }))?.pierce).toEqual({ by: 'cs-1', card: 'cheap-shot', ward: 'force-field' });
+    expect(playOf(card({ payload: { card: 'whoops', pierce: { by: 'cs-1', card: 'cheap-shot' } } }))?.pierce).toEqual({ by: 'cs-1', card: 'cheap-shot' });
+    for (const bad of [null, 'cs-1', [], {}, { by: 'cs-1' }, { card: 'cheap-shot' }, { by: 1, card: 'cheap-shot' }]) {
+      expect(playOf(card({ payload: { card: 'whoops', pierce: bad } }))).not.toHaveProperty('pierce');
+    }
+    expect(playOf(card({ payload: { card: 'whoops', pierce: { by: 'cs-1', card: 'cheap-shot', ward: 3 } } }))?.pierce).toEqual({ by: 'cs-1', card: 'cheap-shot' });
+  });
+
+  test('a Move naming a pierce play marks it spent, whether the Move arrives after the play or first', () => {
+    const CHAR = '33333333-0000-4000-8000-000000000009';
+    const shot = () => card({ targetActId: null, payload: { card: 'cheap-shot', reach: 'character', character: CHAR, ends: '2999-01-01T00:00:00.000Z' } });
+    const after = createPlays();
+    const a = shot();
+    after.add([a]);
+    expect(after.get(CHAR).plays[0]).not.toHaveProperty('spent');
+    expect(after.add([card({ payload: { card: 'whoops', pierce: { by: a.id, card: 'cheap-shot' } } })])).toBe(true);
+    expect(after.get(CHAR).plays[0]!.spent).toBe(true);
+    const first = createPlays();
+    const b = shot();
+    first.add([card({ payload: { card: 'whoops', pierce: { by: b.id, card: 'cheap-shot' } } })]);
+    first.add([b]);
+    expect(first.get(CHAR).plays[0]!.spent).toBe(true);
+    /* A Move that names none leaves a play alone. */
+    const alone = createPlays();
+    alone.add([shot(), card()]);
+    expect(alone.get(CHAR).plays[0]).not.toHaveProperty('spent');
+  });
+});
+
+describe('a cast that was handed back (the refund outcome)', () => {
+  test('playOf carries a well-formed handedBack, and drops a malformed one', () => {
+    expect(playOf(card({ payload: { card: 'whoops', handedBack: { by: 'sign-1', card: 'sign' } } }))?.handedBack).toEqual({ by: 'sign-1', card: 'sign' });
+    for (const bad of [{ by: 'sign-1' }, { card: 'sign' }, { by: 1, card: 'sign' }, 'sign-1', null, ['sign-1', 'sign']]) {
+      expect(playOf(card({ payload: { card: 'whoops', handedBack: bad } }))).not.toHaveProperty('handedBack');
+    }
+  });
+  test('withHandedOut counts the casts naming a play, and leaves a play nobody names without the key', () => {
+    const sign = playOf(card({ payload: { card: 'sign' } }))!;
+    const quiet = playOf(card({ payload: { card: 'whoops' } }))!;
+    const a = playOf(card({ payload: { card: 'whoops', handedBack: { by: sign.id, card: 'sign' } } }))!;
+    const b = playOf(card({ payload: { card: 'whoops', handedBack: { by: sign.id, card: 'sign' } } }))!;
+    const out = withHandedOut([sign, quiet, a, b]);
+    expect(out.find((p) => p.id === sign.id)?.handedOut).toBe(2);
+    expect(out.find((p) => p.id === quiet.id)).not.toHaveProperty('handedOut');
+    expect(out.find((p) => p.id === a.id)).not.toHaveProperty('handedOut');
+    const none = [sign, quiet];
+    expect(withHandedOut(none)).toBe(none);
+  });
+  test('withHandedOut leaves every play without the key where a cast names a play not on the post', () => {
+    const quiet = playOf(card({ payload: { card: 'whoops' } }))!;
+    const orphan = playOf(card({ payload: { card: 'whoops', handedBack: { by: 'gone', card: 'sign' } } }))!;
+    for (const p of withHandedOut([quiet, orphan])) expect(p).not.toHaveProperty('handedOut');
   });
 });
 
@@ -99,7 +159,7 @@ test('only the cards the instance draws an effect for have a state to read', () 
 
 describe('the kinds of Act that hold a card\'s effect', () => {
   test('are the ones drawn as words: not a card, an unmask, an announcement, a tally, a reveal, a move, the end of one, a Boss keeping one, a card back, a take-back, a spring or an update', () => {
-    const kinds: Record<ActKind, boolean> = { post: true, spin: true, edit: true, card: false, unmask: false, announce: false, tally: false, reveal: false, move: false, move_end: false, move_keep: false, set: false, take_back: false, spring: false, update: false, card_end: false, visit: false, visit_join: false, visit_end: false, report: false, report_verdict: false, intercept: false, infraction: false, ban: false, appeal: false, appeal_ruling: false, donation: false, draw: false, wash: false };
+    const kinds: Record<ActKind, boolean> = { post: true, spin: true, edit: true, card: false, unmask: false, announce: false, tally: false, reveal: false, move: false, move_end: false, move_keep: false, set: false, take_back: false, spring: false, update: false, card_end: false, visit: false, visit_join: false, visit_end: false, report: false, report_verdict: false, intercept: false, infraction: false, ban: false, appeal: false, appeal_ruling: false, donation: false, draw: false, wash: false, poll: false, ballot: false, poll_close: false, open_gift: false };
     for (const [kind, held] of Object.entries(kinds)) expect(holdsEffects(kind as ActKind), kind).toBe(held);
   });
 });
@@ -271,7 +331,7 @@ describe('the default view', () => {
   });
   test('gives a play that ends on a timer an ends, "Ends Nov 7, 9:14 PM", in the reader\'s zone', () => {
     expect(process.env.TZ).toBe('America/Los_Angeles');
-    const view = defaultView(rules, { status: 'Pinned', describe: () => 'x' }, settings, '2026-11-08T05:14:00.000Z');
+    const view = defaultView(rules, { status: 'Pinned', describe: () => 'x' }, settings, '2026-11-08T05:14:00.000Z', [], Date.parse('2026-11-01T00:00:00.000Z'));
     expect(view.ends).toMatch(/^Ends Nov 7, 9:14\sPM$/u);
     expect(defaultView(rules, { status: 'Pinned', describe: () => 'x' }, settings).ends).toBeUndefined();
   });
@@ -410,6 +470,19 @@ describe('a play an admin ended', () => {
     expect(got.billed.map((p) => [p.id, p.reversed])).toEqual([['k2', undefined], ['k1', true]]);
     expect(heard).toHaveBeenCalledTimes(1);
     expect(livePlays(got.plays, Date.now()).map((p) => p.id)).toEqual(['k2']);
+  });
+
+  test('an open_gift ends its box as a card_end does: the box is not live, and one that comes first is held', () => {
+    const open = (box: string) => act(`open-${box}`, 'open_gift', { box, did: 'landed', gift: 'g1', why: null }, box);
+    const plays = createPlays();
+    plays.add([act('k1', 'card', { card: 'present' })]);
+    expect(plays.add([open('k1')])).toBe(true);
+    expect(plays.get('p1').plays.map((p) => p.reversed)).toEqual([true]);
+    expect(livePlays(plays.get('p1').plays, Date.now())).toEqual([]);
+    const early = createPlays();
+    early.add([open('k2')]);
+    early.add([act('k2', 'card', { card: 'present' })]);
+    expect(early.get('p1').plays.map((p) => p.reversed)).toEqual([true]);
   });
 
   test('a card_end that arrives before its play is held, and the play arrives reversed', () => {
@@ -714,11 +787,11 @@ describe('a play of a card that keeps, once its time is up', () => {
   });
 
   test('the Lens says how an ended keeping play ends, in the words of a live one\'s end', () => {
-    const live = defaultView({ name: 'Keeper', keeps: true }, undefined, undefined, ENDS).ends!;
+    const live = defaultView({ name: 'Keeper', keeps: true }, undefined, undefined, ENDS, [], Date.parse('2026-11-02T00:00:00.000Z')).ends!;
     expect(live).toMatch(/^Ends /u);
     expect(defaultView({ name: 'Keeper', keeps: true }, undefined, undefined, ENDS, [], AFTER).ends).toBe(`${live.replace(/^Ends /u, 'Ended ')}. Posts written while it was up keep it.`);
     expect(defaultView({ name: 'Keeper', keeps: true }, undefined, undefined, ENDS, [], Date.parse('2026-11-02T00:00:00.000Z')).ends, 'still up: the live words').toBe(live);
-    expect(defaultView({ name: 'Plain' }, undefined, undefined, ENDS, [], AFTER).ends, 'a card that does not keep says no such thing').toBe(live);
+    expect(defaultView({ name: 'Plain' }, undefined, undefined, ENDS, [], AFTER).ends, 'a card that does not keep says it ended, and no such thing').toBe(live.replace(/^Ends /u, 'Ended '));
   });
 });
 
@@ -812,5 +885,504 @@ describe('the discipline plays', () => {
     const plays = createPlays();
     plays.add([watch]);
     expect(plays.get(TARGET).plays.map((p) => p.id)).toEqual([watch.id]);
+  });
+});
+
+const NOW_MS = Date.parse('2026-10-30T12:00:00.000Z');
+const NO_KEEPS: ReadonlySet<string> = new Set();
+const play = (over: Partial<CardPlay> = {}): CardPlay => ({ ...playOf(card({ payload: { card: 'whoops', message: '', config: {} } }))!, ...over });
+
+describe('playOver', () => {
+  const at = (ms: number): string => new Date(ms).toISOString();
+
+  test.each<[string, Partial<CardPlay>]>([
+    ['caught', { caught: POST }],
+    ['reversed', { reversed: true }],
+    ['untaken', { untaken: true }],
+    ['instant', { instant: true }],
+    ['spent', { spent: true }],
+    ['revealed', { revealed: { card: 'whoops', spring: POST, at: at(NOW_MS) } }],
+  ])('a %s play is over', (_name, over) => {
+    expect(playOver(play(over), NOW_MS, NO_KEEPS)).toBe(true);
+  });
+
+  test('a play whose ends is one ms ahead is not over, and at its end it is', () => {
+    const ends = play({ ends: at(NOW_MS + 1) });
+    expect(playOver(ends, NOW_MS, NO_KEEPS)).toBe(false);
+    expect(playOver(ends, NOW_MS + 1, NO_KEEPS)).toBe(true);
+  });
+
+  test('a play whose ends has passed is not over where its card keeps', () => {
+    const kept = play({ card: 'stick-around', ends: at(NOW_MS - 1) });
+    expect(playOver(kept, NOW_MS, new Set(['stick-around']))).toBe(false);
+    expect(playOver(play({ card: 'stick-around', ends: at(NOW_MS - 1) }), NOW_MS, NO_KEEPS)).toBe(true);
+  });
+
+  test('a play in then whose ends has passed is not over, but one in then that is caught is', () => {
+    const timed = play({ ends: at(NOW_MS - 1) });
+    expect(playOver(timed, NOW_MS, NO_KEEPS, new Set([timed.id]))).toBe(false);
+    const caught = play({ ends: at(NOW_MS - 1), caught: POST });
+    expect(playOver(caught, NOW_MS, NO_KEEPS, new Set([caught.id]))).toBe(true);
+  });
+
+  test('a play with only starts ahead is not over', () => {
+    const later = playOf(card({ payload: { card: 'whoops', starts: at(NOW_MS + 60_000) } }))!;
+    expect(later.starts).toBe(at(NOW_MS + 60_000));
+    expect(later.ends).toBeUndefined();
+    expect(playOver(later, NOW_MS, NO_KEEPS)).toBe(false);
+  });
+});
+
+describe('kindSpent', () => {
+  test('is false for a kind with no plays', () => {
+    expect(kindSpent([], NOW_MS, NO_KEEPS)).toBe(false);
+  });
+
+  test('is false for one live play and one caught', () => {
+    expect(kindSpent([play(), play({ caught: POST })], NOW_MS, NO_KEEPS)).toBe(false);
+  });
+
+  test('is true for two plays that are both over', () => {
+    expect(kindSpent([play({ caught: POST }), play({ instant: true })], NOW_MS, NO_KEEPS)).toBe(true);
+  });
+});
+
+/* A back that sprang into a lockout (docs/plans/2026-11-22-lockout-in-force-design.md): one rule, read by inForce, playOver and nextEnd. */
+describe('a sprung back with a lockout', () => {
+  const at = (ms: number): string => new Date(ms).toISOString();
+  const sprung = (until: string | undefined, over: Partial<CardPlay> = {}): CardPlay =>
+    play({ faceDown: true, card: `${CARD_BACK}:sp`, revealed: { card: 'snare', spring: 'sp', at: at(NOW_MS - 1000), ...(until !== undefined ? { until } : {}) }, ...over });
+
+  test('a live lockout is not over; past its until it is; reversed it is; with no until it is', () => {
+    expect(playOver(sprung(at(NOW_MS + 1)), NOW_MS, NO_KEEPS)).toBe(false);
+    expect(playOver(sprung(at(NOW_MS)), NOW_MS, NO_KEEPS)).toBe(true);
+    expect(playOver(sprung(at(NOW_MS - 1)), NOW_MS, NO_KEEPS)).toBe(true);
+    expect(playOver(sprung(at(NOW_MS + 1), { reversed: true }), NOW_MS, NO_KEEPS)).toBe(true);
+    expect(playOver(sprung(undefined), NOW_MS, NO_KEEPS)).toBe(true);
+  });
+
+  test('kindSpent holds while a lockout is live, and falls when it runs out', () => {
+    expect(kindSpent([sprung(at(NOW_MS + 1))], NOW_MS, NO_KEEPS)).toBe(false);
+    expect(kindSpent([sprung(at(NOW_MS + 1))], NOW_MS + 1, NO_KEEPS)).toBe(true);
+  });
+
+  test('in a moment, a lockout past its until is not over, a sprung back with no until is, and a reversed one is', () => {
+    const ran = sprung(at(NOW_MS - 1));
+    expect(playOver(ran, NOW_MS, NO_KEEPS, new Set([ran.id]))).toBe(false);
+    const none = sprung(undefined);
+    expect(playOver(none, NOW_MS, NO_KEEPS, new Set([none.id]))).toBe(true);
+    const ended = sprung(at(NOW_MS - 1), { reversed: true });
+    expect(playOver(ended, NOW_MS, NO_KEEPS, new Set([ended.id]))).toBe(true);
+  });
+
+  test('lockoutLive is true only with an until ahead and no admin end', () => {
+    expect(lockoutLive(sprung(at(NOW_MS + 1)), NOW_MS)).toBe(true);
+    expect(lockoutLive(sprung(at(NOW_MS)), NOW_MS)).toBe(false);
+    expect(lockoutLive(sprung(undefined), NOW_MS)).toBe(false);
+    expect(lockoutLive(sprung(at(NOW_MS + 1), { reversed: true }), NOW_MS)).toBe(false);
+    expect(lockoutLive(play(), NOW_MS)).toBe(false);
+  });
+
+  test('playOver is the opposite of inForce for every sprung back', () => {
+    for (const until of [undefined, at(NOW_MS - 5), at(NOW_MS), at(NOW_MS + 5)]) {
+      for (const over of [{}, { reversed: true as const }, { caught: POST }]) {
+        for (const now of [NOW_MS - 10, NOW_MS, NOW_MS + 10]) {
+          const p = sprung(until, over);
+          expect(playOver(p, now, NO_KEEPS)).toBe(!inForce(p, now, false));
+        }
+      }
+    }
+  });
+});
+
+describe('nextEnd wakes at a back\'s or a lockout\'s end', () => {
+  const at = (ms: number): string => new Date(ms).toISOString();
+  const back = (over: Partial<CardPlay> = {}): CardPlay => play({ faceDown: true, card: CARD_BACK, ...over });
+  const sprungTo = (until: string): CardPlay => back({ card: `${CARD_BACK}:sp`, revealed: { card: 'snare', spring: 'sp', at: at(NOW_MS - 1000), until } });
+
+  test('a face-down back\'s endsAt', () => {
+    expect(nextEnd([back({ endsAt: at(NOW_MS + 500) })], NOW_MS)).toBe(NOW_MS + 500);
+  });
+  test('a sprung back\'s until', () => {
+    expect(nextEnd([sprungTo(at(NOW_MS + 700))], NOW_MS)).toBe(NOW_MS + 700);
+  });
+  test('neither of a back taken back, nor a sprung back\'s endsAt, nor a lockout already run out', () => {
+    expect(nextEnd([back({ endsAt: at(NOW_MS + 500), takenBack: { at: at(NOW_MS) } })], NOW_MS)).toBeNull();
+    expect(nextEnd([back({ endsAt: at(NOW_MS + 500), revealed: { card: 'snare', spring: 'sp', at: at(NOW_MS) } })], NOW_MS)).toBeNull();
+    expect(nextEnd([sprungTo(at(NOW_MS - 1))], NOW_MS)).toBeNull();
+  });
+
+  test('a back with no endsAt, or one that does not parse, schedules no wake', () => {
+    expect(nextEnd([back({ endsAt: null })], NOW_MS)).toBeNull();
+    expect(nextEnd([back({ endsAt: 'not a time' })], NOW_MS)).toBeNull();
+  });
+  test('the soonest of a mix', () => {
+    expect(nextEnd([play({ ends: at(NOW_MS + 900) }), back({ endsAt: at(NOW_MS + 300) }), sprungTo(at(NOW_MS + 600))], NOW_MS)).toBe(NOW_MS + 300);
+    expect(nextEnd([play({ ends: at(NOW_MS + 900) }), back({ endsAt: at(NOW_MS + 800) }), sprungTo(at(NOW_MS + 600))], NOW_MS)).toBe(NOW_MS + 600);
+  });
+});
+
+describe('a spring into a lockout that arrives before its back', () => {
+  const at = '2026-10-30T10:00:00.000Z';
+  const base = (id: string, kind: Act['kind'], payload: Record<string, unknown>, target: string | null = 'p1'): Act =>
+    ({ id, kind, character: kind === 'card_end' ? null : 'c1', thread: 't', targetActId: target, seq: null, createdAt: at, payload, currentPayload: payload, editedAt: null, shownEditedAt: null });
+  const until = new Date(Date.now() + 86_400_000).toISOString();
+  const spring = { card: 'snare', trigger: 'cast', did: 'lockedOut', until, set: 's1', by: 'k2' };
+
+  test('keeps the lockout, and the back is in force', () => {
+    const plays = createPlays();
+    plays.add([base('sp', 'spring', spring)]);
+    plays.add([base('s1', 'set', {})]);
+    const got = plays.get('p1').plays[0]!;
+    expect(got.revealed?.until).toBe(until);
+    expect(inForce(got, Date.now(), false)).toBe(true);
+  });
+
+  test('an admin end of the spring read before the back marks it reversed', () => {
+    const plays = createPlays();
+    plays.add([base('sp', 'spring', spring), base('end-sp', 'card_end', { why: 'reversed', by: 'admin' }, 'sp')]);
+    plays.add([base('s1', 'set', {})]);
+    const got = plays.get('p1').plays[0]!;
+    expect(got.reversed).toBe(true);
+    expect(inForce(got, Date.now(), false)).toBe(false);
+  });
+});
+
+/* The Buzzkill (docs/plans/2026-11-21-buzzkill-design.md, section 3.4): a cutting play names the Gimmick play it ended, which the store marks cut, whichever arrives first. */
+describe('a Gimmick a cutting card ended', () => {
+  const at = '2026-10-30T10:00:00.000Z';
+  const act = (id: string, kind: Act['kind'], payload: Record<string, unknown>, target: string | null = 'p1'): Act =>
+    ({ id, kind, character: kind === 'card_end' ? null : 'c1', thread: 't', targetActId: target, seq: null, createdAt: at, payload, currentPayload: payload, editedAt: null, shownEditedAt: null });
+  const gimmick = () => act('g1', 'card', { card: 'jimmy-wails' });
+  const cutting = () => act('b1', 'card', { card: 'buzzkill', instant: true, cut: { play: 'g1', card: 'jimmy-wails' } });
+  const end = (play: string) => act(`end-${play}`, 'card_end', { why: 'reversed', by: 'admin' }, play);
+
+  test('playOf reads a well-formed cut, and drops a malformed one', () => {
+    expect(playOf(cutting())).toMatchObject({ instant: true, cuts: { play: 'g1', card: 'jimmy-wails' } });
+    for (const bad of [null, 'g1', [], {}, { play: 'g1' }, { card: 'x' }, { play: 1, card: 'x' }, { play: 'g1', card: 2 }]) {
+      expect(playOf(act('b2', 'card', { card: 'buzzkill', cut: bad }))).not.toHaveProperty('cuts');
+    }
+  });
+
+  test('the cutting play arriving after marks the named play cut, in place and waking its post', () => {
+    const plays = createPlays();
+    const heard = vi.fn();
+    plays.add([gimmick()]);
+    plays.subscribe('p1', heard);
+    expect(plays.add([cutting()])).toBe(true);
+    const got = plays.get('p1');
+    expect(got.plays.find((p) => p.id === 'g1')?.cut).toEqual({ by: 'b1', card: 'buzzkill' });
+    expect(heard).toHaveBeenCalled();
+    expect(got.plays.find((p) => p.id === 'b1')).not.toHaveProperty('cut');
+  });
+
+  test('the cutting play arriving first is held, and the Gimmick arrives cut', () => {
+    const plays = createPlays();
+    plays.add([cutting()]);
+    plays.add([gimmick()]);
+    expect(plays.get('p1').plays.find((p) => p.id === 'g1')?.cut).toEqual({ by: 'b1', card: 'buzzkill' });
+  });
+
+  test('stackPlays and livePlays leave a cut play out, and markedPlays keeps it', () => {
+    const plays = createPlays();
+    plays.add([gimmick(), cutting()]);
+    const all = plays.get('p1').plays;
+    expect(livePlays(all, Date.now()).map((p) => p.id)).toEqual([]);
+    expect(stackPlays(all, Date.now()).map((p) => p.id)).toEqual([]);
+    expect(markedPlays(all, Date.now()).map((p) => p.id).sort()).toEqual(['b1', 'g1']);
+  });
+
+  test('a card_end on the cutting play clears the cut, and the Gimmick is back', () => {
+    const plays = createPlays();
+    plays.add([gimmick(), cutting()]);
+    expect(plays.add([end('b1')])).toBe(true);
+    const got = plays.get('p1');
+    expect(got.plays.find((p) => p.id === 'g1')).not.toHaveProperty('cut');
+    expect(got.plays.find((p) => p.id === 'b1')?.reversed).toBe(true);
+    expect(livePlays(got.plays, Date.now()).map((p) => p.id)).toEqual(['g1']);
+  });
+
+  test('an end that came before the cutting play, or setEnded after it, leaves no cut', () => {
+    const early = createPlays();
+    early.add([end('b1'), gimmick(), cutting()]);
+    expect(early.get('p1').plays.find((p) => p.id === 'g1')).not.toHaveProperty('cut');
+    const late = createPlays();
+    late.add([cutting()]);
+    late.setEnded(['b1']);
+    late.add([gimmick()]);
+    expect(late.get('p1').plays.find((p) => p.id === 'g1')).not.toHaveProperty('cut');
+    const held = createPlays();
+    held.add([gimmick(), cutting()]);
+    held.setEnded(['b1']);
+    expect(held.get('p1').plays.find((p) => p.id === 'g1')).not.toHaveProperty('cut');
+  });
+
+  test('two cutters of one Gimmick: the first un-reversed cutter marks it, held or in place, and a later one marks it once the first is ended', () => {
+    const second = () => act('b2', 'card', { card: 'buzzkill', instant: true, cut: { play: 'g1', card: 'jimmy-wails' } });
+    const held = createPlays();
+    held.add([cutting(), second()]);
+    held.add([gimmick()]);
+    expect(held.get('p1').plays.find((p) => p.id === 'g1')?.cut?.by).toBe('b1');
+    const placed = createPlays();
+    placed.add([gimmick(), cutting(), second()]);
+    expect(placed.get('p1').plays.find((p) => p.id === 'g1')?.cut?.by).toBe('b1');
+    placed.add([end('b1')]);
+    expect(placed.get('p1').plays.find((p) => p.id === 'g1')?.cut?.by).toBe('b2');
+    const early = createPlays();
+    early.add([cutting(), second(), end('b1')]);
+    early.add([gimmick()]);
+    expect(early.get('p1').plays.find((p) => p.id === 'g1')?.cut?.by).toBe('b2');
+  });
+
+  test('two cutters ended out of order: ending the second while the first still marks leaves it cut', () => {
+    const second = () => act('b2', 'card', { card: 'buzzkill', instant: true, cut: { play: 'g1', card: 'jimmy-wails' } });
+    const plays = createPlays();
+    plays.add([gimmick(), cutting(), second()]);
+    plays.add([end('b2')]);
+    expect(plays.get('p1').plays.find((p) => p.id === 'g1')?.cut?.by).toBe('b1');
+    plays.add([end('b1')]);
+    expect(plays.get('p1').plays.find((p) => p.id === 'g1')).not.toHaveProperty('cut');
+  });
+
+  test('asThen strips the cut of a play stood in a moment, and keeps the array where nothing changes', () => {
+    const base = { id: 'g', card: 'k', layer: 1, caster: 'c', message: '', config: {}, playedAt: '2026-10-01T00:00:00Z', post: 'p' };
+    const plays = [{ ...base, cut: { by: 'b', card: 'x' } }] as CardPlay[];
+    expect(asThen(plays, new Set(['g']))[0]).not.toHaveProperty('cut');
+    expect(asThen(plays, new Set(['other']))).toBe(plays);
+  });
+
+  test('markedPlays drops a cut play beyond a post, as it drops a reversed one, and keeps one on a post', () => {
+    const base = { id: 'g', card: 'k', layer: 1, caster: 'c', message: '', config: {}, playedAt: '2026-10-01T00:00:00Z', post: 'p', cut: { by: 'b', card: 'x' } };
+    const far = { ...base, reach: 'character' as const, on: 'ch', ends: '2099-01-01T00:00:00Z' } as CardPlay;
+    expect(markedPlays([far], Date.now())).toEqual([]);
+    expect(markedPlays([base as CardPlay], Date.now())).toHaveLength(1);
+  });
+});
+
+describe('the count of each kind on a post (post plays, section 1)', () => {
+  const at = '2026-10-30T10:00:00.000Z';
+  const act = (id: string, over: Partial<Act> = {}, payload: Record<string, unknown> = { card: 'whoops' }): Act =>
+    ({ id, kind: 'card', character: 'c1', thread: 't', targetActId: 'p1', seq: null, createdAt: at, payload, currentPayload: payload, editedAt: null, shownEditedAt: null, ...over });
+  const set = (id: string): Act => act(id, { kind: 'set' }, {});
+  const spring = (id: string, of: string): Act => act(id, { kind: 'spring' }, { card: 'snare', trigger: 'cast', outcome: { do: 'payout' }, set: of });
+
+  test('setCounts holds each kind\'s count on its post, the back kind under CARD_BACK, and wakes the post', () => {
+    const plays = createPlays();
+    const woke = vi.fn();
+    plays.subscribe('p1', woke);
+    plays.setCounts([{ post: 'p1', card: 'whoops', all: 45, took: 44 }, { post: 'p1', card: null, all: 3, took: 3 }]);
+    expect(woke).toHaveBeenCalledTimes(1);
+    expect(plays.get('p1').counts.get('whoops')).toEqual({ all: 45, took: 44 });
+    expect(plays.get('p1').counts.get(CARD_BACK)).toEqual({ all: 3, took: 3 });
+    expect(plays.get('p2').counts.size).toBe(0);
+  });
+
+  test('a kind with no count from the server counts its held plays', () => {
+    const plays = createPlays();
+    plays.add([act('k1'), act('k2', { untaken: true }), act('k3', {}, { card: 'stick-around' })]);
+    expect(plays.get('p1').counts.get('whoops')).toEqual({ all: 2, took: 1 });
+    expect(plays.get('p1').counts.get('stick-around')).toEqual({ all: 1, took: 1 });
+  });
+
+  test('a new live play raises its kind\'s count once; the same play again does not', () => {
+    const plays = createPlays();
+    plays.setCounts([{ post: 'p1', card: 'whoops', all: 30, took: 30 }]);
+    plays.add([act('k1')]);
+    expect(plays.get('p1').counts.get('whoops')).toEqual({ all: 31, took: 31 });
+    plays.add([act('k1')]);
+    expect(plays.get('p1').counts.get('whoops')).toEqual({ all: 31, took: 31 });
+  });
+
+  test('a new live play that did not take raises all and not took; a late untaken for a held play lowers took', () => {
+    const plays = createPlays();
+    plays.setCounts([{ post: 'p1', card: 'whoops', all: 5, took: 5 }]);
+    plays.add([act('k1', { untaken: true }), act('k2')]);
+    expect(plays.get('p1').counts.get('whoops')).toEqual({ all: 7, took: 6 });
+    plays.add([act('k2', { untaken: true })]);
+    expect(plays.get('p1').counts.get('whoops')).toEqual({ all: 7, took: 5 });
+    plays.add([act('k2', { untaken: true })]);
+    expect(plays.get('p1').counts.get('whoops')).toEqual({ all: 7, took: 5 });
+  });
+
+  test('a set counts under the back kind only when its spring arrives, once', () => {
+    const plays = createPlays();
+    plays.setCounts([{ post: 'p1', card: null, all: 2, took: 2 }]);
+    plays.add([set('s1')]);
+    expect(plays.get('p1').counts.get(CARD_BACK)).toEqual({ all: 2, took: 2 });
+    plays.add([spring('sp', 's1')]);
+    expect(plays.get('p1').counts.get(CARD_BACK)).toEqual({ all: 3, took: 3 });
+    plays.add([spring('sp', 's1')]);
+    expect(plays.get('p1').counts.get(CARD_BACK)).toEqual({ all: 3, took: 3 });
+  });
+
+  test('a set whose spring came first counts once, when it arrives', () => {
+    const plays = createPlays();
+    plays.setCounts([{ post: 'p1', card: null, all: 0, took: 0 }]);
+    plays.add([spring('sp', 's1')]);
+    expect(plays.get('p1').counts.get(CARD_BACK)).toEqual({ all: 0, took: 0 });
+    plays.add([set('s1')]);
+    expect(plays.get('p1').counts.get(CARD_BACK)).toEqual({ all: 1, took: 1 });
+  });
+
+  test('a set never sprung counts for no kind among held plays', () => {
+    const plays = createPlays();
+    plays.add([set('s1')]);
+    expect(plays.get('p1').counts.has(CARD_BACK)).toBe(false);
+  });
+
+  test('a count older than the plays the store holds is no lower than they are (a play heard while a read was out)', () => {
+    const plays = createPlays();
+    plays.add([act('k1'), act('k2'), act('k3', { untaken: true }), act('k4')]);
+    plays.setCounts([{ post: 'p1', card: 'whoops', all: 3, took: 2 }]);
+    expect(plays.get('p1').counts.get('whoops')).toEqual({ all: 4, took: 3 });
+    plays.setCounts([{ post: 'p1', card: 'whoops', all: 45, took: 44 }]);
+    expect(plays.get('p1').counts.get('whoops')).toEqual({ all: 45, took: 44 });
+  });
+
+  test('hydrate takes the counts, after the plays', () => {
+    const plays = createPlays();
+    hydrate(plays, [act('k1')], {}, [], {}, {}, [], [{ post: 'p1', card: 'whoops', all: 9, took: 9 }]);
+    expect(plays.get('p1').counts.get('whoops')).toEqual({ all: 9, took: 9 });
+  });
+});
+
+describe('inForce, whether a play is up now (what the Lens\'s Who groups by)', () => {
+  const now = Date.parse('2026-11-20T00:00:00.000Z');
+  const PAST = '2026-11-10T00:00:00.000Z';
+  const AHEAD = '2026-11-30T00:00:00.000Z';
+  const up = { id: 'k1', card: 'plain', layer: 1, caster: null, message: '', config: {}, playedAt: '2026-11-01T00:00:00.000Z', post: POST } as CardPlay;
+  const back = { ...up, card: CARD_BACK, faceDown: true as const, endsAt: AHEAD } as CardPlay;
+  const faceUp: Record<string, CardPlay> = {
+    plain: up, 'no ends': up, 'ends ahead': { ...up, ends: AHEAD }, 'ends passed': { ...up, ends: PAST }, 'starts ahead': { ...up, starts: AHEAD },
+    reversed: { ...up, reversed: true }, cut: { ...up, cut: { by: 'x', card: 'buzzkill' } }, untaken: { ...up, untaken: true }, caught: { ...up, caught: 'trap' },
+  };
+
+  test('an admin-ended play is not in force', () => expect(inForce(faceUp.reversed!, now, false)).toBe(false));
+  test('an untaken play is not in force', () => expect(inForce(faceUp.untaken!, now, false)).toBe(false));
+  test('a caught play is not in force', () => expect(inForce(faceUp.caught!, now, false)).toBe(false));
+  test('an instant play is not in force', () => expect(inForce({ ...up, instant: true } as CardPlay, now, false)).toBe(false));
+  test('a spent fall is not in force', () => expect(inForce({ ...up, spent: true } as CardPlay, now, false)).toBe(false));
+  test('a play past its ends is not in force', () => expect(inForce(faceUp['ends passed']!, now, false)).toBe(false));
+  test('the same play with keeps is in force', () => expect(inForce(faceUp['ends passed']!, now, true)).toBe(true));
+  test('a play with no ends is in force', () => expect(inForce(up, now, false)).toBe(true));
+  test('a play whose ends is ahead is in force', () => expect(inForce(faceUp['ends ahead']!, now, false)).toBe(true));
+  test('a play whose starts is ahead is in force', () => expect(inForce(faceUp['starts ahead']!, now, false)).toBe(true));
+  test('a live face-down back is in force', () => expect(inForce(back, now, false)).toBe(true));
+  test('a sprung back\'s revealed play is not in force', () => {
+    expect(inForce({ ...back, revealed: { card: 'trap', spring: 's1', at: '2026-11-15T00:00:00.000Z' } } as CardPlay, now, false)).toBe(false);
+  });
+  test('a sprung back whose lockout is still live is in force, and over once the lockout ends (the owner, #984)', () => {
+    const sprung = { ...back, revealed: { card: 'trap', spring: 's1', at: '2026-11-15T00:00:00.000Z', until: AHEAD } } as CardPlay;
+    expect(inForce(sprung, now, false)).toBe(true);
+    expect(inForce({ ...sprung, revealed: { ...sprung.revealed!, until: PAST } } as CardPlay, now, false)).toBe(false);
+    expect(inForce({ ...sprung, reversed: true } as CardPlay, now, false)).toBe(false);
+  });
+  test('a taken-back back is not in force', () => expect(inForce({ ...back, takenBack: { at: PAST } } as CardPlay, now, false)).toBe(false));
+  test('a back an admin ended, or a trap caught, is not in force', () => {
+    expect(inForce({ ...back, reversed: true } as CardPlay, now, false)).toBe(false);
+    expect(inForce({ ...back, caught: 'trap' } as CardPlay, now, false)).toBe(false);
+  });
+  test('a play whose ends is this instant is over', () => expect(inForce({ ...up, ends: new Date(now).toISOString() } as CardPlay, now, false)).toBe(false));
+  test('a back past its endsAt is not in force', () => expect(inForce({ ...back, endsAt: PAST } as CardPlay, now, false)).toBe(false));
+
+  test('agrees with endable on every face-up play, for both values of keeps', () => {
+    for (const [name, p] of Object.entries(faceUp)) for (const keeps of [false, true]) expect(inForce(p, now, keeps), `${name}, keeps ${keeps}`).toBe(endable(p, now, keeps));
+  });
+});
+
+/* ------------------------------------------------------------------ a rewound post (Time Machine design, 4.2) ---- */
+
+describe('rewoundPlays', () => {
+  const at = (m: number) => `2026-11-14T10:${String(m).padStart(2, '0')}:00.000Z`;
+  const played = (m: number, id: string): CardPlay => ({ id, card: 'whoops', layer: 1, caster: 'c', message: '', config: {}, playedAt: at(m), post: POST });
+  const POINT = { at: at(10) };
+  const REWIND_AT = at(30);
+
+  test('keeps a play played before the point, and one played at it', () => {
+    expect(rewoundPlays([played(5, 'a'), played(10, 'b')], POINT, REWIND_AT).map((p) => p.id)).toEqual(['a', 'b']);
+  });
+  test('drops a play played after the point and before the rewind', () => {
+    expect(rewoundPlays([played(5, 'a'), played(20, 'late')], POINT, REWIND_AT).map((p) => p.id)).toEqual(['a']);
+  });
+  test('keeps the rewind itself, and a play that got through the freeze after it', () => {
+    expect(rewoundPlays([played(30, 'rewind'), played(45, 'legendary')], POINT, REWIND_AT).map((p) => p.id)).toEqual(['rewind', 'legendary']);
+  });
+  test('is the same array where nothing is dropped', () => {
+    const all = [played(5, 'a'), played(31, 'b')];
+    expect(rewoundPlays(all, POINT, REWIND_AT)).toBe(all);
+  });
+});
+
+describe('a rewind in the store', () => {
+  const NOW = Date.parse('2026-11-14T12:00:00.000Z');
+  const rewindPlay = (over: Partial<Act['payload']> = {}) => card({ createdAt: '2026-11-14T11:00:00.000Z', payload: { card: 'time-machine', ends: '2026-11-17T11:00:00.000Z', ...over } });
+  const viewOf = (play: Act, over: Partial<Rewind> = {}): Rewind => ({ play: play.id, post: POST, at: '2026-11-14T09:00:00.000Z', version: { ...card({ kind: 'post' }), id: 'v1', currentPayload: { body: 'old words' } }, ...over });
+
+  test('is empty until a view is kept, and wakes the post when one is', () => {
+    const plays = createPlays();
+    const r = rewindPlay();
+    plays.add([r]);
+    const heard = vi.fn();
+    plays.subscribe(POST, heard);
+    expect(plays.get(POST).rewinds).toEqual([]);
+    expect(plays.setRewinds([viewOf(r)])).toBe(true);
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(plays.get(POST).rewinds.map((v) => v.play)).toEqual([r.id]);
+    expect(plays.setRewinds([viewOf(r)])).toBe(false);
+  });
+
+  test('rewoundOf is the rewind while its play is up, and the hidden plays are those after the point and before the rewind', () => {
+    const plays = createPlays();
+    const before = card({ createdAt: '2026-11-14T08:00:00.000Z' });
+    const between = card({ createdAt: '2026-11-14T10:00:00.000Z' });
+    const r = rewindPlay();
+    plays.add([before, between, r]);
+    plays.setRewinds([viewOf(r)]);
+    const got = rewoundOf(plays.get(POST), NOW, new Set())!;
+    expect(got.rewind.play).toBe(r.id);
+    expect(got.shown.map((p) => p.id)).toEqual([before.id, r.id]);
+    expect(got.hidden.map((p) => p.id)).toEqual([between.id]);
+  });
+
+  test('rewoundOf is null once the rewind\'s time has passed, when an admin ended it, and for a view whose play is not held', () => {
+    const plays = createPlays();
+    const r = rewindPlay();
+    plays.add([r]);
+    plays.setRewinds([viewOf(r)]);
+    expect(rewoundOf(plays.get(POST), Date.parse('2026-11-17T11:00:00.001Z'), new Set())).toBeNull();
+    const stray = createPlays();
+    stray.setRewinds([viewOf(r)]);
+    expect(rewoundOf(stray.get(POST), NOW, new Set())).toBeNull();
+    plays.setEnded([r.id]);
+    expect(rewoundOf(plays.get(POST), NOW, new Set())).toBeNull();
+  });
+
+  test('where two are live, the latest played is the one drawn', () => {
+    const plays = createPlays();
+    const lesser = rewindPlay();
+    const greater = card({ createdAt: '2026-11-14T11:30:00.000Z', payload: { card: 'time-machine', ends: '2026-11-17T11:30:00.000Z' } });
+    plays.add([lesser, greater]);
+    plays.setRewinds([viewOf(greater, { at: '2026-11-14T05:00:00.000Z' }), viewOf(lesser)]);
+    expect(rewoundOf(plays.get(POST), NOW, new Set())!.rewind.play).toBe(greater.id);
+  });
+
+  test('readRewinds does not read a view the page already delivered, when its play arrives live', async () => {
+    const plays = createPlays();
+    const r = rewindPlay();
+    hydrate(plays, [r], {}, [], {}, {}, [], [], [viewOf(r)]);
+    const rewindView = vi.fn(async () => viewOf(r));
+    await readRewinds({ rewindView } as unknown as KayfaApi, plays, [r], new Set(['time-machine']));
+    expect(rewindView).not.toHaveBeenCalled();
+  });
+
+  test('readRewinds reads a rewind card\'s play once, and keeps its view', async () => {
+    const plays = createPlays();
+    const r = rewindPlay();
+    plays.add([r]);
+    const rewindView = vi.fn(async () => viewOf(r));
+    const api = { rewindView } as unknown as KayfaApi;
+    await readRewinds(api, plays, [r, r, card()], new Set(['time-machine']));
+    expect(rewindView).toHaveBeenCalledTimes(1);
+    expect(plays.get(POST).rewinds).toHaveLength(1);
   });
 });

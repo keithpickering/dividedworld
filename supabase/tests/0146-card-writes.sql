@@ -1,3 +1,5 @@
+-- kayfabb-sql: alone
+-- This file holds wall-clock budgets, so it runs with nothing beside it (#1099).
 -- The queue, the texts and the refund of a card that writes (supabase/migrations/0149_card_writes.sql;
 -- the plan for the card that writes, Task 4; its design sections 3, 4, 6, 12, 14 and 15).
 --
@@ -52,7 +54,7 @@ begin
   insert into settings (key, value) values ('oldVoice', 'true') on conflict (key) do update set value = excluded.value;
   -- The settle wait is off for the cases below that edit and claim at once; its own block turns it on.
   insert into settings (key, value) values ('cardWriteSettleSeconds', '0') on conflict (key) do update set value = excluded.value;
-  insert into settings (key, value) values ('pool', '{"weekly": 20, "holdback": 0.2, "threadsWeekly": 1, "cardRarityMost": "uncommon", "priorityDays": 28, "notesRead": 12, "chatterThreadPosts": 3, "strengths": {"named": 5, "quoted": 5, "legacy": 5, "successorStumbles": 5, "oldFlame": 5, "homeTurf": 2, "seasonTurn": 2, "hotOnBeat": 2}, "chatterCron": "37 17 * * *"}')
+  insert into settings (key, value) values ('pool', '{"weekly": 20, "holdback": 0.2, "threadsWeekly": 1, "cardRarityMost": "uncommon", "priorityDays": 28, "notesRead": 12, "chatterThreadPosts": 3, "strengths": {"named": 5, "quoted": 5, "legacy": 5, "successorStumbles": 5, "oldFlame": 5, "homeTurf": 2, "seasonTurn": 2, "hotOnBeat": 2}, "sessions": {"perDay": 3, "minutes": {"least": 20, "most": 60}, "waking": {"from": 13, "to": 5}}, "turns": {"waitHours": 48, "perThread": 2, "perSession": 4}, "charsPerDay": 780000, "readMost": 40000, "chatterCron": "37 17 * * *"}')
     on conflict (key) do update set value = excluded.value;
   insert into card_kinds (key, name, alignment, rarity, play, stack, writes) values ('cw-scribe', 'Scribe', 'salty', 'uncommon', 'cast', 3, true);
   insert into card_kinds (key, name, alignment, rarity, play) values ('cw-plain', 'Plain', 'sweet', 'uncommon', 'cast');
@@ -753,7 +755,9 @@ begin
     if exists (select 1 from acts_public x where x.id in (pl_good, pl_ended, p) and x.untaken) then raise exception 'a play that took, or one an admin ended, or a post, reads as untaken'; end if;
     perform tests.unbecome();
   end loop;
-  -- The thread page's plays carry it.
+  -- The thread page's plays carry it. The page carries a post's plays in force and each kind's newest and most drawn (0410; before it, the post's oldest eight whatever their state), and a play that did not take is over,
+  -- so the refunded play is on the page as its kind's most drawn: a reaction to it makes it so, and the test then reads the flag off a play the page carries.
+  insert into reaction_tallies (act, kind, count) values (pl_bad, 'up', 1);
   perform tests.become(cat);
   page := thread_page(t, 1, null, 20, '{}');
   if (select count(*) from jsonb_array_elements(page -> 'plays') r where r ->> 'kind' = 'card' and (r ->> 'untaken')::boolean) is distinct from 2
@@ -1001,7 +1005,7 @@ begin
   perform tests.become_service();
   why := pg_temp.refusal(format('select set_card(%L, %L, %L, %L, %L, 0)', ann, 'cw-scribe', a, p, '{}'));
   perform tests.unbecome();
-  if why is distinct from 'Scribe writes, so it is cast face up and never set face down' then raise exception 'a card that writes was set face down, or refused in other words: %', why; end if;
+  if why is distinct from 'Scribe writes, so it is played face up and never set face down' then raise exception 'a card that writes was set face down, or refused in other words: %', why; end if;
   if exists (select 1 from face_down f where f.post = p) or exists (select 1 from acts s where s.kind = 'set' and s.target_act_id = p) or card_held(ann, 'cw-scribe') is distinct from 1 then
     raise exception 'a refused set of a card that writes left something behind';
   end if;

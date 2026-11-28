@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -5,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Instance } from '../../rules/types.ts';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import type { Fake } from '../data/fake.ts';
+import { gemOf } from '../cards/faces.ts';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { RandomEvent } from './RandomEvent.tsx';
 
@@ -12,7 +14,7 @@ import { RandomEvent } from './RandomEvent.tsx';
 const shop: Instance = {
   ...testInstance,
   cards: [...testInstance.cards, { ...testInstance.cards[0]!, key: 'trap', name: 'Trap Card', rarity: 'rare' }],
-  gear: [{ key: 'band', name: 'Headband', line: 'Holds a thought in place.', rarity: 'uncommon' }],
+  gear: [{ key: 'band', name: 'Headband', line: 'Holds a thought in place.', rarity: 'uncommon' }, { key: 'cap', name: 'Cap', line: 'Keeps the sun off.', rarity: 'common' }],
   events: { lines: [
     { key: 'bench', outcome: 'gear', text: 'You found {item} under a park bench.' },
     { key: 'shoe', outcome: 'card', text: 'A postcard was stuck to your shoe. It is {item}.' },
@@ -40,14 +42,14 @@ beforeEach(() => { document.documentElement.setAttribute('data-kb-motion', 'redu
 afterEach(() => { cleanup(); document.documentElement.removeAttribute('data-kb-motion'); vi.restoreAllMocks(); });
 
 describe('the Random Event dialog', () => {
-  test('a found gear names the item, its rarity in words and the mask, and says only the player sees it', async () => {
+  test('a found gear names the item, its rarity in words, and says only the player sees it', async () => {
     const { fake } = world();
     fake.seed.nextEvent({ outcome: 'gear', item: 'band', line: 'bench' });
     open(fake);
     const dialog = await screen.findByRole('dialog', { name: 'SOMETHING HAPPENED!' });
-    expect(within(dialog).getByText('You found Headband under a park bench.')).toBeInTheDocument();
-    expect(within(dialog).getByText(/uncommon gear/iu)).toBeInTheDocument();
-    expect(within(dialog).getByText('It happened to Pipewrench. Only you see this.')).toBeInTheDocument();
+    expect(dialog.querySelector('.kb-event-line')).toHaveTextContent('You found Headband under a park bench.');
+    expect(within(dialog).getByText('Uncommon gear, now in your wardrobe.')).toBeInTheDocument();
+    expect(within(dialog).getByText('No other player sees this')).toBeInTheDocument();
     expect(within(dialog).getByRole('link', { name: 'Wear it' })).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'OK' })).toBeInTheDocument();
   });
@@ -57,10 +59,34 @@ describe('the Random Event dialog', () => {
     fake.seed.nextEvent({ outcome: 'card', item: 'trap', line: 'shoe' });
     open(fake);
     const dialog = await screen.findByRole('dialog', { name: 'SOMETHING HAPPENED!' });
-    expect(within(dialog).getByText('A postcard was stuck to your shoe. It is Trap Card.')).toBeInTheDocument();
-    expect(within(dialog).getByText(/rare card/iu)).toBeInTheDocument();
+    expect(dialog.querySelector('.kb-event-line')).toHaveTextContent('A postcard was stuck to your shoe. It is Trap Card.');
+    expect(within(dialog).getByText('Rare card, now in your hand.')).toBeInTheDocument();
     expect(within(dialog).queryByRole('link', { name: 'Wear it' })).toBeNull();
-    expect(within(dialog).getByText('It happened to Pipewrench. Only you see this.')).toBeInTheDocument();
+    expect(within(dialog).getByText('No other player sees this')).toBeInTheDocument();
+  });
+
+  test('the found item\'s name stands out in the line, wherever the line puts it', async () => {
+    const { fake } = world();
+    fake.seed.nextEvent({ outcome: 'gear', item: 'band', line: 'bench' });
+    open(fake);
+    const dialog = await screen.findByRole('dialog', { name: 'SOMETHING HAPPENED!' });
+    expect(within(dialog).getByText('Headband').tagName).toBe('STRONG');
+  });
+
+  test('it never names a mask: an event is the player\'s, and what it gives is shared by all their characters', async () => {
+    const { fake } = world();
+    fake.seed.nextEvent({ outcome: 'gear', item: 'band', line: 'bench' });
+    open(fake);
+    const dialog = await screen.findByRole('dialog', { name: 'SOMETHING HAPPENED!' });
+    expect(dialog).not.toHaveTextContent(/Pipewrench|happened to/u);
+  });
+
+  test('OK is its one control for closing: the bar carries no Close beside the title', async () => {
+    const { fake } = world();
+    fake.seed.nextEvent({ outcome: 'line', line: 'statue' });
+    open(fake);
+    const dialog = await screen.findByRole('dialog', { name: 'SOMETHING HAPPENED!' });
+    expect(within(dialog).getAllByRole('button').map((b) => b.textContent)).toEqual(['OK']);
   });
 
   test('a line alone shows no item and no rarity', async () => {
@@ -73,12 +99,78 @@ describe('the Random Event dialog', () => {
     expect(within(dialog).queryByRole('link', { name: 'Wear it' })).toBeNull();
   });
 
+  test('a common event shows no rarity tag: the bar holds the heading alone', async () => {
+    for (const eventRarity of [undefined, 'common'] as const) {
+      const { fake } = world();
+      fake.seed.nextEvent({ outcome: 'line', line: 'statue', ...(eventRarity === undefined ? {} : { eventRarity }) });
+      open(fake);
+      const dialog = await screen.findByRole('dialog', { name: 'SOMETHING HAPPENED!' });
+      expect(dialog.querySelector('.kb-event-rarity')).toBeNull();
+      expect(dialog.querySelector('.kb-gem')).toBeNull();
+      expect(dialog).not.toHaveTextContent(/common event/iu);
+      cleanup();
+    }
+  });
+
+  test('a rare event tags the bar with its gem and "Rare event", after the title, which stays its name', async () => {
+    const { fake } = world();
+    fake.seed.nextEvent({ outcome: 'line', line: 'statue', eventRarity: 'rare' });
+    open(fake);
+    const dialog = await screen.findByRole('dialog', { name: 'SOMETHING HAPPENED!' });
+    const tag = dialog.querySelector('.kb-event-rarity')!;
+    expect(tag).toHaveTextContent('Rare event');
+    const gem = tag.querySelector('.kb-gem')!;
+    expect(gem).toHaveAttribute('data-kb-rarity', 'rare');
+    expect(gem).toHaveAttribute('data-kb-gem', '★');
+    expect(gem).toHaveAttribute('aria-hidden', 'true');
+    const head = within(dialog).getByRole('heading', { name: 'SOMETHING HAPPENED!' });
+    expect(head.compareDocumentPosition(tag) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(head.parentElement).toContainElement(tag as HTMLElement);
+  });
+
+  test('an uncommon event says "Uncommon event" with the uncommon gem', async () => {
+    const { fake } = world();
+    fake.seed.nextEvent({ outcome: 'line', line: 'statue', eventRarity: 'uncommon' });
+    open(fake);
+    const dialog = await screen.findByRole('dialog', { name: 'SOMETHING HAPPENED!' });
+    expect(within(dialog).getByText('Uncommon event')).toBeInTheDocument();
+    expect(dialog.querySelector('.kb-gem')).toHaveAttribute('data-kb-gem', gemOf('uncommon'));
+  });
+
+  test('the tag takes each rarity\'s color, and the bar wraps so the tag drops under the title', () => {
+    const css = readFileSync('engine/ui/events/events.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = (selector: string) => css.match(new RegExp(`${selector.replace(/[.[\]()':=>~-]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+    expect(rule(".kb-event-rarity[data-kb-rarity='uncommon']")).toMatch(/--kb-event-rarity-color:\s*var\(--kb-glass-sweet\)/);
+    expect(rule(".kb-event-rarity[data-kb-rarity='rare']")).toMatch(/--kb-event-rarity-color:\s*var\(--kb-glass-ready\)/);
+    expect(rule(".kb-event-rarity[data-kb-rarity='legendary']")).toMatch(/--kb-event-rarity-color:\s*var\(--kb-glass-salty-text\)/);
+    expect(rule('.kb-glass-dialog-bar:has(> .kb-event-rarity)')).toMatch(/flex-wrap:\s*wrap/);
+  });
+
+  test('a legendary line alone says "Legendary event" and still has no found-item sentence', async () => {
+    const { fake } = world();
+    fake.seed.nextEvent({ outcome: 'line', line: 'statue', eventRarity: 'legendary' });
+    open(fake);
+    const dialog = await screen.findByRole('dialog', { name: 'SOMETHING HAPPENED!' });
+    expect(within(dialog).getByText('Legendary event')).toBeInTheDocument();
+    expect(dialog.querySelector('.kb-gem')).toHaveAttribute('data-kb-gem', gemOf('legendary'));
+    expect(dialog.querySelector('.kb-event-found')).toBeNull();
+  });
+
+  test('a rare event giving common gear says both the event and the gear\'s rarity', async () => {
+    const { fake } = world();
+    fake.seed.nextEvent({ outcome: 'gear', item: 'cap', line: 'bench', eventRarity: 'rare' });
+    open(fake);
+    const dialog = await screen.findByRole('dialog', { name: 'SOMETHING HAPPENED!' });
+    expect(within(dialog).getByText('Rare event')).toBeInTheDocument();
+    expect(within(dialog).getByText('Common gear, now in your wardrobe.')).toBeInTheDocument();
+  });
+
   test('an item key this instance does not know is still named, never called nothing', async () => {
     const { fake } = world();
     fake.seed.nextEvent({ outcome: 'gear', item: 'mystery-hat', line: 'bench' });
     open(fake);
     const dialog = await screen.findByRole('dialog', { name: 'SOMETHING HAPPENED!' });
-    expect(within(dialog).getByText('You found mystery-hat under a park bench.')).toBeInTheDocument();
+    expect(dialog.querySelector('.kb-event-line')).toHaveTextContent('You found mystery-hat under a park bench.');
     expect(within(dialog).queryByRole('link', { name: 'Wear it' })).toBeNull();
   });
 

@@ -6,7 +6,7 @@
 import type { DutyAssignee, SystemContent } from '../rules/types.ts';
 import type { Tier } from './model.ts';
 
-export const DUTIES = ['meeting', 'standingOrderLine', 'microEvent', 'renameJudge', 'appeal', 'chatter', 'filing', 'reportJudge', 'patrolJudge', 'apologyJudge'] as const;
+export const DUTIES = ['meeting', 'standingOrderLine', 'microEvent', 'renameJudge', 'appeal', 'chatter', 'filing', 'reportJudge', 'patrolJudge', 'apologyJudge', 'conversation', 'roster', 'quizQuestion', 'concession', 'banEntry'] as const;
 export type Duty = (typeof DUTIES)[number];
 
 export interface DutySpec {
@@ -14,10 +14,11 @@ export interface DutySpec {
   readonly tier: Tier;
 }
 
-/** The meeting runs on the stronger tier; micro-events, the rename judge, appeals and the pool's chatter on the light one; a standing order's line is the old voice. */
+/** The meeting runs on the stronger tier; micro-events, the rename judge, appeals and the pool's chatter on the light one; an owed line is a chat call too (the old voice is asked in raw completion). */
 export const DUTY_SPECS: Readonly<Record<Duty, DutySpec>> = {
   meeting: { mode: 'chat', tier: 'strong' },
-  standingOrderLine: { mode: 'completion', tier: 'light' },
+  // An owed line (the persona-lines plan): a chat call, light tier. A persona on the old voice is asked in raw completion, as a filing is (`owedLineCompletion`).
+  standingOrderLine: { mode: 'chat', tier: 'light' },
   microEvent: { mode: 'chat', tier: 'light' },
   renameJudge: { mode: 'chat', tier: 'light' },
   appeal: { mode: 'chat', tier: 'light' },
@@ -30,6 +31,19 @@ export const DUTY_SPECS: Readonly<Record<Duty, DutySpec>> = {
   patrolJudge: { mode: 'chat', tier: 'light' },
   // An apology's verdict (member groups design): a chat call by the staff member who made the move. Always the light tier.
   apologyJudge: { mode: 'chat', tier: 'light' },
+  // A persona's turn (the chattier staff design, section 3): a chat call for a persona on the chat voice and a raw completion for one on the old voice, answering the replies waiting on its posts.
+  // A duty of its own, so the ledger prices a week of turns beside the pool's picks and the meeting. Always the light tier.
+  conversation: { mode: 'chat', tier: 'light' },
+  // The Roster Report's commentary (the staff-board threads plan, Task 7): one chat call a settlement, in the Boss's voice, given the day's public list and nothing else. Always the light tier.
+  roster: { mode: 'chat', tier: 'light' },
+  // A quiz visit's question (the written quiz design, section 3): one chat call a visit, by the visit's own Mod in its voice, given only what every reader sees. Always the light tier.
+  quizQuestion: { mode: 'chat', tier: 'light' },
+  // A visit's concession (the outcome posts design, section 5): one chat call written after the talk-down, by the visit's Mod, from the thread and the facts of the talk-down. As `filing` is, a chat call
+  // for a persona on the chat voice and a raw completion (`concessionCompletion`) for one on the old voice, which its caller chooses by `persona.voice`; no spec field says so. Always the light tier.
+  concession: { mode: 'chat', tier: 'light' },
+  // A ban's entry in the season's Banlist (the outcome posts design, section 8): one short line, written after the ban by the Mod whose infraction filled the bar, from the thread of the post that tipped it. As `filing`
+  // is, a chat call, and a raw completion (`banEntryCompletion`) for a persona on the old voice. Always the light tier.
+  banEntry: { mode: 'chat', tier: 'light' },
 };
 
 /**

@@ -67,6 +67,9 @@ begin
 end $$;
 
 -- ---- The next window: from the last settled end, a whole length, in step with the run ----
+-- The settlement it reads is the file's own: a fresh instance has settled nothing, and a season may not end where it
+-- began, so the first window is written here.
+insert into settlements (starts_at, ends_at, season) select starts_at, starts_at + interval '1 day', id from seasons where number = 1;
 do $$
 declare
   settled timestamptz := coalesce((select max(ends_at) from settlements), (select min(starts_at) from seasons));
@@ -181,9 +184,11 @@ begin
     raise exception 'a spun thread brings each character''s first post and the window''s own, no more';
   end if;
   if (select x ->> 'card' from jsonb_array_elements(input -> 'acts') x where x ->> 'id' = card::text) is distinct from 'splat' then raise exception 'a card Act carries its card'; end if;
-  if (select count(*) from jsonb_array_elements(input -> 'reactions')) is distinct from 2 then
-    raise exception 'the input should hold the window''s reaction and the earlier one on the same Act, only: %', input -> 'reactions';
+  -- `untouched` is the origin of a thread spun from it with a post in the window: a spark (0390), so the vote standing on it, the earlier reaction, is read as well.
+  if (select count(*) from jsonb_array_elements(input -> 'reactions')) is distinct from 3 then
+    raise exception 'the input should hold the window''s reaction, the earlier one on the same Act and the earlier one on the spark, only: %', input -> 'reactions';
   end if;
+  if exists (select 1 from jsonb_array_elements(input -> 'reactions') x where x ->> 'act' = new_post::text) then raise exception 'a reaction after the window is in the input'; end if;
   if (select x ->> 'player' from jsonb_array_elements(input -> 'reactions') x where x ->> 'kind' = 'boo') is distinct from cat::text then raise exception 'a reaction names its player'; end if;
   if (select jsonb_array_length(x -> 'classes') from jsonb_array_elements(input -> 'characters') x where x ->> 'id' = b::text) is distinct from 1 then
     raise exception 'a character carries its classes';

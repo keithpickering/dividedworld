@@ -156,7 +156,30 @@ export function surfaceShare(cells: number, surface: string): string {
   return `${cells > 0 && whole === 0 ? 'under 1' : String(whole)}% of ${surface}`;
 }
 
-/** The Lens's one line for the draws that are no longer live: "and 14 older tags, washed or painted over". */
+/** The Lens's one line for the draws that are no longer live: "and 14 older tags, washed off". */
 export function olderWords(count: number, words: SurfaceWords): string {
-  return `and ${count} older ${count === 1 ? words.noun : words.nouns}, washed or painted over`;
+  return `and ${count} older ${count === 1 ? words.noun : words.nouns}, washed off`;
 }
+
+/** The Lens's line under a Move that got past a ward with a pierce (a Cheap Shot): the card it was played on, and the Ward it got past where there was one. Both are card names. */
+export const pierceWords = (card: string, ward?: string): string => `Played on a ${card}${ward === undefined ? '' : `, past ${ward}`}`;
+
+/** A cutting play's row in the Lens: the Gimmick it ended, by the instance's card name. */
+export const cutWords = (card: string): string => `Ended the ${card} here early`;
+/** A cut play's row in the Lens: what ended it early, by the instance's card name. */
+export const cutByWords = (card: string): string => `Ended early by a ${card}`;
+/** The heading of a kind whose every play was cut. */
+export const CUT_STATE = 'Ended early';
+
+/** A rewind card's Lens (Time Machine design, 4.5): the tile that shows the post's newest version with every shown play, the tag its frame wears, and the press that goes back to the rewind. Plain and true. */
+export const PRESENT_TILE = 'Return to present';
+export const PRESENT_LABEL = 'The present';
+export const PRESENT_BACK = 'Back to the rewind';
+
+/** The line under a rewind's row when it hides cards played after its point: they are hidden, not ended, and come back when it ends. `n` counts plays the page holds, all public. */
+export const hiddenWords = (n: number): string => `${n} later ${n === 1 ? 'card' : 'cards'} hidden until it ends`;
+
+/** The point picker of a rewind card's play form: its legend, its line where no point is offered, and a point's name, `date` being the version's time in the reader's zone. */
+export const REWIND_LEGEND = 'Rewind to';
+export const REWIND_NOTHING = 'Nothing to rewind on this post';
+export const pointWords = (first: boolean, date: string): string => (first ? `As first posted, ${date}` : `Edit of ${date}`);

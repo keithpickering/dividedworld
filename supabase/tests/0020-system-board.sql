@@ -12,13 +12,15 @@ exception when others then
 end $$;
 
 -- Settle the next window, a day long, as the job does, as the service: from where the last one
--- ended, which an earlier file's committed race may have moved. A character made inside it debuts.
-create function pg_temp.settle_day_with_debut(owner uuid, name text) returns jsonb language plpgsql as $$
+-- ended, which an earlier file's committed race may have moved. A character with an announced Turn queued before Turns were announced at once (0435)
+-- has it take effect there, announced in the season's Promos thread.
+create function pg_temp.settle_day_with_turn(owner uuid, name text) returns jsonb language plpgsql as $$
 declare
   s timestamptz := coalesce((select max(ends_at) from settlements), (select min(starts_at) from seasons));
   said jsonb;
 begin
-  insert into characters (owner, name, created_at) values (owner, name, s + interval '1 hour');
+  perform tests.queue_old_turn(tests.character(owner, name, 'alpha', s - interval '60 days'), 'beta', false, true);
+  update pending_turns set asked_at = s + interval '1 hour' where character in (select id from characters c where c.name = settle_day_with_turn.name);
   perform set_config('role', 'service_role', true);
   said := apply_settlement(s, s + interval '1 day', '[]');
   perform tests.unbecome();
@@ -44,7 +46,7 @@ begin
   end if;
 
   -- The announcement opens its thread on The System's board.
-  settled := pg_temp.settle_day_with_debut(ann, 'Sys Debut');
+  settled := pg_temp.settle_day_with_turn(ann, 'Sys Debut');
   tally := (settled ->> 'tally')::uuid;
   if tally is null then raise exception 'the settlement announced nothing: %', settled; end if;
   if (select t.board from acts x join threads t on t.id = x.thread where x.id = tally) is distinct from sys then
@@ -95,7 +97,7 @@ begin
   update boards set created_at = (select created_at from boards where slug = 'general') where slug = 'the-system';
 end $$;
 
--- ---- An instance seeded before the flag: its threads stay where they are ----
+-- ---- An instance seeded before the flag: its players' threads stay where they are; the staff's own Turns thread follows the flag (0407) ----
 do $$
 declare
   ann uuid := tests.account('sys-old');
@@ -103,6 +105,7 @@ declare
   general uuid := (select id from boards where slug = 'general');
   old_turns uuid;
   old_post uuid;
+  old_plain uuid;
   settled jsonb;
   why text;
 begin
@@ -111,10 +114,11 @@ begin
   if system_board() is distinct from general then raise exception 'an instance with no board flagged posts on its first, as before'; end if;
   -- No Turns thread yet, so the announcement opens one afresh on the board The System posts on now.
   update seasons set turns_thread = null;
-  settled := pg_temp.settle_day_with_debut(ann, 'Sys Old Debut');
+  settled := pg_temp.settle_day_with_turn(ann, 'Sys Old Debut');
   old_turns := (select thread from acts where id = (settled ->> 'tally')::uuid);
   if (select board from threads where id = old_turns) is distinct from general then raise exception 'the old instance''s announcement opened on its first board'; end if;
-  -- Players still post on its first board.
+  -- Players still post on its first board, and an ordinary thread of theirs is there.
+  old_plain := tests.thread('Old plain');
   perform tests.become(ann);
   old_post := (post(old_turns, a, 'Before the flag.') ->> 'id')::uuid;
   perform tests.unbecome();
@@ -126,7 +130,8 @@ begin
                                 jsonb_build_object('slug', 'the-system', 'name', 'The System', 'description', '', 'system', true))));
   perform tests.unbecome();
   if system_board() is distinct from (select id from boards where slug = 'the-system') then raise exception 'seeding the flag made the board The System''s'; end if;
-  if (select board from threads where id = old_turns) is distinct from general then raise exception 'seeding moved an old thread'; end if;
+  if (select board from threads where id = old_plain) is distinct from general then raise exception 'seeding moved an old thread'; end if;
+  if (select board from threads where id = old_turns) is distinct from system_board() then raise exception 'seeding the flag left the staff''s Turns thread behind'; end if;
   if (select thread from acts where id = old_post) is distinct from old_turns then raise exception 'seeding moved an old post'; end if;
 
   -- A seed that flags no board leaves the flag where it is.

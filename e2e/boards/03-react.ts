@@ -63,12 +63,30 @@ const KINDS: readonly (readonly [string, string, string?])[] = [
 const LOWER = 28;
 const COUNT_LEFT = 67;
 /**
+ * The bar stands clear of the frame's top right cut (the owner, 2026-11-17: Close keeps about 14px off the chamfer, glass/shell.css `--kb-dialog-chamfer-clear`):
+ * the picker takes the clearance as Close's inset, 20px in from the side (CLOSE_IN, so the count beside it stands that much further left), and the bar's top is
+ * 20px where it was 14, with the title and the count on Close's middle line (BAR_LOWER, the two together). What stands under the bar is held by LOWER as before.
+ */
+const CLOSE_IN = 20;
+const BAR_LOWER = 14;
+/**
  * The group bar (docs/plans/2026-11-06-member-groups-design.md, the look the owner approved in docs/research/2026-11-06-member-groups/01-bars.html,
  * option A) stands under #42's author, which the board, drawn before it, does not: the post is 26.5px taller, so its reactions row, and the picker
  * under it, stand that much lower, and the picker fills the room left above the board's 700px foot (engine/ui/glass/Overlay.tsx's maxHeight), 17.8px
  * shorter than it stands with the room. Its parts are measured from its own corner, so only its height moves.
  */
 const GROUP_BAR_ROOM = 17.8;
+/**
+ * The reactions row stands at the foot of the post's body, which is at least 22.5em tall (engine/ui/thread/thread.css; the owner, 2026-11-14), where the
+ * board draws it straight under the words: the row, and the picker under it, stand 118.8px lower, so the picker fills that much less room above the foot.
+ */
+const ROW_AT_FOOT = 118.8;
+/**
+ * The reactions row keeps a pending tile's grace ring clear of its neighbors and the post's edge (PR #885: the list's block padding, engine/ui/reactions/
+ * reactions.css `--kb-grace-reach`), so the row is 12px taller, and the picker, which fills the room the row leaves it in the window
+ * (engine/ui/glass/Overlay.tsx's maxHeight), stands 13.8px shorter. The owner accepted the shorter picker (option (a) in #885's PR body).
+ */
+const GRACE_REACH_ROOM = 13.8;
 
 const buttons: Landmark[] = KINDS.map(([name, quadrant, built]) => ({
   id: `kind-${name.toLowerCase().replace(/\W+/g, '-')}`, role: 'button', name, buildName: `${(built ?? name).replace('-', ' ')}, ${quadrant}`, within: 'picker', origin: 'picker', type: false, buildShift: { y: LOWER },
@@ -80,9 +98,9 @@ const manifest: BoardManifest = {
   build: { story: 'boards-03-react--board' },
   press: [{ role: 'button', name: 'React' }],
   landmarks: [
-    { id: 'picker', role: 'dialog', name: 'React to Mrs. Hooligan\'s post', box: 'size', buildShift: { height: LOWER - 12 - GROUP_BAR_ROOM } },
-    { id: 'heading', role: 'heading', name: 'React', within: 'picker', origin: 'picker' },
-    { id: 'left', role: 'text', name: '2 of 3 left', within: 'picker', origin: 'picker', buildShift: { x: -COUNT_LEFT } },
+    { id: 'picker', role: 'dialog', name: 'React to Mrs. Hooligan\'s post', box: 'size', buildShift: { height: LOWER - 12 - GROUP_BAR_ROOM - ROW_AT_FOOT - GRACE_REACH_ROOM } },
+    { id: 'heading', role: 'heading', name: 'React', within: 'picker', origin: 'picker', buildShift: { y: BAR_LOWER } },
+    { id: 'left', role: 'text', name: '2 of 3 left', within: 'picker', origin: 'picker', buildShift: { x: -COUNT_LEFT - CLOSE_IN, y: BAR_LOWER } },
     { id: 'excited', role: 'text', name: 'Excited', within: 'picker', origin: 'picker', buildShift: { y: LOWER } },
     { id: 'low-key', role: 'text', name: 'Low-key', within: 'picker', origin: 'picker', buildShift: { y: LOWER } },
     { id: 'heat', role: 'group', name: 'Heat', within: 'picker', origin: 'picker', type: false, buildShift: { y: LOWER } },

@@ -8,7 +8,10 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import { LoadedThread } from '../loaded.tsx';
-import { buildWorld, renderIn } from '../test-world.tsx';
+import { AppealForm, ReportForm } from './Forms.tsx';
+import { landsOn, ok } from '../../rules/cards.ts';
+import type { Instance } from '../../rules/types.ts';
+import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -16,8 +19,8 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-function world() {
-  const fake = buildWorld();
+function world(instance?: Instance) {
+  const fake = buildWorld({}, instance);
   const me = fake.seed.account('me');
   const other = fake.seed.account('other');
   const pipe = fake.seed.character(me, 'Pipewrench', 'heel');
@@ -32,7 +35,7 @@ function world() {
   return { fake, me, other, pipe, spritey, clerk, thread, second, mine, staffPost };
 }
 type World = ReturnType<typeof world>;
-const open = (w: World) => renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}`, copy: { modRole: 'A Moderator' } });
+const open = (w: World, instance?: Instance) => renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}`, copy: { modRole: 'A Moderator' }, ...(instance ? { instance } : {}) });
 const article = (seq: number) => screen.findByRole('article', { name: new RegExp(`^Post ${seq} `, 'u') });
 const reportLink = async (seq: number) => within(await article(seq)).queryByRole('button', { name: 'Report' });
 const dialog = (name: string | RegExp) => screen.findByRole('dialog', { name });
@@ -71,8 +74,8 @@ describe('the Report link', () => {
 });
 
 describe('the report form', () => {
-  async function opened(w: World = world()) {
-    open(w);
+  async function opened(w: World = world(), instance?: Instance) {
+    open(w, instance);
     await userEvent.click(await within(await article(2)).findByRole('button', { name: 'Report' }));
     const panel = await dialog('Report this post');
     return { w, panel };
@@ -84,7 +87,7 @@ describe('the report form', () => {
     expect(tabs.map((t) => t.textContent)).toEqual(['Report post #2']);
     expect(tabs[0]).toHaveFocus();
     await waitFor(() => expect(panel).toHaveTextContent('Your report is public: it names Pipewrench, and anyone can react to it. The Clerk, on General\'s beat, judges it now: a visit, dismissed, or it backfires onto Pipewrench\'s latest post.'));
-    expect(panel).toHaveTextContent('If the Mod cannot judge it, your Aura comes back.');
+    expect(panel).toHaveTextContent('If the Mod cannot judge it, or judges it a visit and none can open, your Aura comes back.');
   });
 
   test('a judgment that failed says plainly that the Aura came back and the report can be made again, and keeps the reason', async () => {
@@ -159,6 +162,39 @@ describe('the report form', () => {
     expect(file).toHaveBeenCalledTimes(1);
     release();
     await waitFor(() => expect(within(panel).getByRole('status')).toHaveTextContent('Your report was heard and dismissed.'));
+  });
+
+  test('a visit judged while the post\'s author is veiled says no visit opened and the Aura came back, then the Mod\'s line, and the count of reports left is one less', async () => {
+    /* A veil card in the instance, as the fake's own tests have one: the Mod's judging window is where it lands. */
+    const whodunnit = { key: 'whodunnit', name: 'Whodunnit?', alignment: 'pepperoni' as const, rarity: 'rare' as const, reaches: ['post' as const], lasts: { unit: 'day' as const, count: 3 }, veil: 'author' as const, playPrice: () => 0, validateConfig: (c: unknown) => ok(c ?? {}), canApply: (t: Parameters<typeof landsOn>[1], e: Parameters<typeof landsOn>[2], _c?: unknown, now?: Date) => landsOn({ key: 'whodunnit', stack: 1, reaches: ['post'] }, t, e, now) };
+    const instance: Instance = { ...testInstance, cards: [whodunnit], machine: [{ item: { card: 'whodunnit' }, availability: 'onSale' as const, price: 100 }] };
+    const w = world(instance);
+    const { panel } = await opened(w, instance);
+    w.fake.seed.cards(w.me, { whodunnit: 3 });
+    w.fake.seed.judging({ report: 'visit', meanwhile: () => { void w.fake.playCard('whodunnit', w.pipe, w.second, {}, ''); } });
+    await userEvent.type(within(panel).getByRole('textbox'), 'a repeat');
+    await userEvent.click(within(panel).getByRole('button', { name: /^Report ·/u }));
+    const status = within(panel).getByRole('status');
+    await waitFor(() => expect(status).toHaveTextContent('Your report was judged a visit, but no visit opened: post #2\'s author is hidden right now. Your 0.25 Aura came back. It still counts toward Pipewrench\'s reports today.'));
+    expect(status.textContent).not.toContain('is spent');
+    expect(status.textContent).toMatch(/counts toward Pipewrench's reports today\. A Moderator said: /u);
+    await waitFor(() => expect(panel).toHaveTextContent('Pipewrench has 2 reports left today.'));
+  });
+
+  test('a visit judged on a post already visited after a report on that charge says no visit opened and the Aura came back, then the Mod\'s line, and the count of reports left is one less', async () => {
+    const w = world();
+    /* An earlier visit on the post, charged for a report, has ended (filed, not reversed): a post is not charged twice for one breach. */
+    const earlier = w.fake.seed.visit(w.clerk, w.second, { at: Date.now() - 7_200_000, charges: [{ cause: 'report' }] });
+    w.fake.seed.visitEnd(earlier, { outcome: 'filed', line: 'Filed.', at: Date.now() - 3_600_000 });
+    const { panel } = await opened(w);
+    w.fake.seed.judging({ report: 'visit' });
+    await userEvent.type(within(panel).getByRole('textbox'), 'a repeat');
+    await userEvent.click(within(panel).getByRole('button', { name: /^Report ·/u }));
+    const status = within(panel).getByRole('status');
+    await waitFor(() => expect(status).toHaveTextContent('Your report was judged a visit, but no visit opened: post #2 was already visited after a report on that charge. Your 0.25 Aura came back. It still counts toward Pipewrench\'s reports today.'));
+    expect(status.textContent).not.toContain('is spent');
+    expect(status.textContent).toMatch(/counts toward Pipewrench's reports today\. A Moderator said: /u);
+    await waitFor(() => expect(panel).toHaveTextContent('Pipewrench has 2 reports left today.'));
   });
 
   test('says a visit is on its way, and that a backfire went to the reporter\'s latest post', async () => {
@@ -239,7 +275,7 @@ describe('the appeal form', () => {
   }
   async function opened(w: ReturnType<typeof filed> = filed()) {
     open(w);
-    await userEvent.click(await within(await article(3)).findByRole('button', { name: /Opens the visit\.$/u }));
+    await userEvent.click(await within(await article(3)).findByRole('button', { name: /to this post.*Opens the visit\.$/u }));
     const visitPanel = await dialog(/^Visit/u);
     await waitFor(() => expect(visitPanel.querySelector('.kb-visit')).not.toHaveAttribute('aria-busy'));
     await userEvent.click(await within(visitPanel).findByRole('button', { name: 'Appeal · 0.50 Aura' }));
@@ -260,7 +296,7 @@ describe('the appeal form', () => {
   test('the Appeal tab is read before it shows: the punishment is in the first render of the form', async () => {
     const w = filed();
     open(w);
-    await userEvent.click(await within(await article(3)).findByRole('button', { name: /Opens the visit\.$/u }));
+    await userEvent.click(await within(await article(3)).findByRole('button', { name: /to this post.*Opens the visit\.$/u }));
     const visitPanel = await dialog(/^Visit/u);
     await within(visitPanel).findByRole('button', { name: 'Appeal · 0.50 Aura' });
     let release!: () => void;
@@ -408,5 +444,97 @@ describe('the appeal to the Boss of a ban (the design, section 5: "No player is 
     await within(form).findByRole('form', { name: 'Appeal' });
     const bad = await axeViolations(form);
     expect(bad, describeViolations(bad)).toEqual([]);
+  });
+});
+
+describe('Spin thread on a form\'s answer', () => {
+  test('a report form with onSpin shows Spin thread after the Mod\'s words, and calls it with the verdict\'s Act, its label and the button', async () => {
+    const w = world();
+    w.fake.seed.judging({ report: 'dismissed' });
+    const onSpin = vi.fn();
+    renderIn(w.fake, <ReportForm post={w.second} seq={2} ready={{ left: 3, judge: null }} onSpin={onSpin} />, { path: `/t/${w.thread}` });
+    const form = await screen.findByRole('form', { name: 'Report post #2' });
+    expect(within(form).queryByRole('button', { name: /^Spin a thread/u })).toBeNull();
+    await userEvent.type(within(form).getByRole('textbox'), 'rude');
+    await userEvent.click(within(form).getByRole('button', { name: /^Report ·/u }));
+    const spin = await within(form).findByRole('button', { name: 'Spin thread from the verdict' });
+    expect(spin).toHaveTextContent('Spin thread');
+    const verdict = (await w.fake.log()).reports[0]!;
+    await userEvent.click(spin);
+    expect(onSpin).toHaveBeenCalledWith(verdict.answer, 'the verdict', spin);
+  });
+
+  test('without onSpin, a report form shows no Spin thread', async () => {
+    const w = world();
+    w.fake.seed.judging({ report: 'dismissed' });
+    renderIn(w.fake, <ReportForm post={w.second} seq={2} ready={{ left: 3, judge: null }} />, { path: `/t/${w.thread}` });
+    const form = await screen.findByRole('form', { name: 'Report post #2' });
+    await userEvent.type(within(form).getByRole('textbox'), 'rude');
+    await userEvent.click(within(form).getByRole('button', { name: /^Report ·/u }));
+    await waitFor(() => expect(within(form).getByRole('status')).toHaveTextContent('heard and dismissed'));
+    expect(within(form).queryByRole('button', { name: /Spin/u })).toBeNull();
+  });
+
+  test('a report whose judgment failed has no answer, so no Spin thread', async () => {
+    const w = world();
+    w.fake.seed.judging({ report: 'failed' });
+    renderIn(w.fake, <ReportForm post={w.second} seq={2} ready={{ left: 3, judge: null }} onSpin={vi.fn()} />, { path: `/t/${w.thread}` });
+    const form = await screen.findByRole('form', { name: 'Report post #2' });
+    await userEvent.type(within(form).getByRole('textbox'), 'rude');
+    await userEvent.click(within(form).getByRole('button', { name: /^Report ·/u }));
+    await within(form).findByRole('alert');
+    expect(within(form).queryByRole('button', { name: /Spin/u })).toBeNull();
+  });
+
+  test('an appeal form with onSpin shows Spin thread after the ruling, and calls it with the ruling\'s Act', async () => {
+    const w = world();
+    const visit = w.fake.seed.visit(w.clerk, w.mine, { at: Date.now() - 4 * 3_600_000, endsInMs: 3_600_000 });
+    const inf = w.fake.seed.infraction(visit, { points: 2 });
+    w.fake.seed.judging({ appeal: 'upheld' });
+    const onSpin = vi.fn();
+    renderIn(w.fake, <AppealForm infraction={inf} visit={undefined} nameOf={() => 'Pipewrench'} facts={{ character: w.pipe, band: 'minor', points: 2, expiresAt: '', ruleNumber: 2 }} onSpin={onSpin} />, { path: `/t/${w.thread}` });
+    const form = await screen.findByRole('form', { name: 'Appeal' });
+    await userEvent.type(within(form).getByRole('textbox'), 'Please.');
+    await userEvent.click(within(form).getByRole('button', { name: /^Appeal ·/u }));
+    const spin = await within(form).findByRole('button', { name: 'Spin thread from the ruling' });
+    const ruling = (await w.fake.log()).appeals[0]!;
+    await userEvent.click(spin);
+    expect(onSpin).toHaveBeenCalledWith(ruling.answer, 'the ruling', spin);
+  });
+
+  test('through a post: the Lens closes, the post hosts the spin form, cancelling it returns focus to the Report link', async () => {
+    const w = world();
+    w.fake.seed.judging({ report: 'dismissed' });
+    open(w);
+    const report = await within(await article(2)).findByRole('button', { name: 'Report' });
+    await userEvent.click(report);
+    const panel = await dialog('Report this post');
+    await userEvent.type(await within(panel).findByRole('textbox'), 'rude');
+    await userEvent.click(within(panel).getByRole('button', { name: /^Report ·/u }));
+    await userEvent.click(await within(panel).findByRole('button', { name: 'Spin thread from The Clerk\'s verdict' }));
+    const spin = await screen.findByRole('form', { name: /Spin/u });
+    await userEvent.type(within(spin).getByRole('textbox', { name: 'Thread title' }), 'My draft');
+    await userEvent.click(within(spin).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(report).toHaveFocus());
+  });
+
+  test('an appeal through a post (the Lens): Spin thread closes the Lens, the post hosts the spin form named for the hearer, and cancelling returns focus', async () => {
+    const w = world();
+    const visit = w.fake.seed.visit(w.clerk, w.mine, { at: Date.now() - 4 * 3_600_000, endsInMs: 3_600_000 });
+    w.fake.seed.visitEnd(visit, { outcome: 'filed', line: 'Filed.' });
+    w.fake.seed.infraction(visit, { points: 2 });
+    w.fake.seed.judging({ appeal: 'upheld' });
+    open(w);
+    await userEvent.click(await within(await article(3)).findByRole('button', { name: /to this post.*Opens the visit\.$/u }));
+    const visitPanel = await dialog(/^Visit/u);
+    await userEvent.click(await within(visitPanel).findByRole('button', { name: 'Appeal · 0.50 Aura' }));
+    const panel = await dialog('Appeal on this post');
+    await userEvent.type(await within(panel).findByRole('textbox', { name: 'Your plea (public)' }), 'Please.');
+    await userEvent.click(within(panel).getByRole('button', { name: 'Appeal · 0.50 Aura' }));
+    await userEvent.click(await within(panel).findByRole('button', { name: 'Spin thread from The Clerk\'s ruling' }));
+    const spin = await screen.findByRole('form', { name: /The Clerk's ruling/u });
+    await userEvent.click(within(spin).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(document.body).not.toHaveFocus());
+    expect(screen.queryByRole('form', { name: /The Clerk's ruling/u })).toBeNull();
   });
 });

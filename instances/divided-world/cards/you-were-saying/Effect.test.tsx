@@ -11,7 +11,7 @@ import { act, cleanup, fireEvent } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Act, EffectState } from '../../../../engine/ui/data/api.ts';
-import type { CardPlay, CardView, EffectProps, Written } from '../../../../engine/ui/cards/types.ts';
+import type { CardPlay, EffectProps, Written } from '../../../../engine/ui/cards/types.ts';
 import { ratio } from '../../../../engine/ui/contrast.ts';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { YouWereSayingEffect } from './Effect.tsx';
@@ -44,35 +44,38 @@ const tick = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
 
 interface Options {
   readonly plays?: CardPlay[]; readonly written?: Record<string, Written>; readonly states?: Record<string, EffectState>;
-  readonly version?: string | null; readonly author?: boolean; readonly still?: boolean; readonly save?: EffectProps['save'];
+  readonly version?: string | null; readonly author?: boolean; readonly still?: boolean; readonly moment?: boolean; readonly covered?: boolean; readonly save?: EffectProps['save'];
 }
-interface Live { written: Record<string, Written>; states: Record<string, EffectState>; version: string | null }
+interface Live { written: Record<string, Written>; states: Record<string, EffectState>; version: string | null; covered: boolean }
 function mount(o: Options = {}) {
   const save = vi.fn(o.save ?? (ok as unknown as EffectProps['save']));
-  const views: (CardView | null)[] = [];
   const plays = o.plays ?? [playOf(1)];
   let set: (next: Partial<Live>) => void = () => {};
   function Host() {
-    const [live, setLive] = useState<Live>({ written: o.written ?? { y1: text(SIXTY) }, states: o.states ?? {}, version: o.version === undefined ? 'v1' : o.version });
+    const [live, setLive] = useState<Live>({ written: o.written ?? { y1: text(SIXTY) }, states: o.states ?? {}, version: o.version === undefined ? 'v1' : o.version, covered: o.covered ?? false });
     set = (next) => setLive((was) => ({ ...was, ...next }));
     return (
       <YouWereSayingEffect
+        covered={live.covered}
         post={post} plays={plays} states={live.states} released={new Set()} written={new Map(Object.entries(live.written))} {...(live.version === null ? {} : { version: live.version })}
-        reader={{ author: o.author ?? false, caster: false }} place="thread" reach="post" still={o.still ?? false} save={save}
-        release={async (play) => ({ ok: true, value: { play, releasedAt: '' } })} show={(v) => { views.push(v); }} met={() => {}} ink={NO_INK} holdScreen={() => {}} marks={null} nameOf={() => 'Spritey'} give={async () => ({ ok: false, error: 'no' })} moreGifts={async () => {}} wallet={null}
+        reader={{ author: o.author ?? false, caster: false }} place="thread" reach="post" still={o.still ?? false} moment={o.moment ? { at: Date.parse('2026-11-07T10:30:00Z') } : null} save={save}
+        release={async (play) => ({ ok: true, value: { play, releasedAt: '' } })} show={() => {}} met={() => {}} ink={NO_INK} holdScreen={() => {}} marks={null} nameOf={() => 'Spritey'} give={async () => ({ ok: false, error: 'no' })} moreGifts={async () => {}} wallet={null}
       >
         <p data-words>The old voice</p>
       </YouWereSayingEffect>
     );
   }
   const world = renderInWorld(<Host />, { settings: { cardSettings: { 'youWereSaying.eraseCps': 6, 'youWereSaying.retypeMs': 2000, 'youWereSaying.typeCps': 40 } } });
-  return { ...world, save, views, change: (next: Partial<Live>) => act(() => set(next)), redraw: (w: Record<string, Written>) => act(() => set({ written: w })) };
+  return { ...world, save, change: (next: Partial<Live>) => act(() => set(next)), redraw: (w: Record<string, Written>) => act(() => set({ written: w })) };
 }
 const block = () => document.querySelector<HTMLElement>('[data-kb-tail]');
 const blocks = () => [...document.querySelectorAll<HTMLElement>('[data-kb-tail]')];
 const spans = () => [...document.querySelectorAll<HTMLElement>('[data-kb-tail] [data-play]')];
 const shownText = () => spans().map((s) => s.textContent).join('');
 const cursor = () => document.querySelector<HTMLElement>('[data-kb-cursor]');
+/** The words not yet typed (or erased), hidden in their place after the cursor; and the place kept for the cursor at the run's end. */
+const rest = () => document.querySelector<HTMLElement>('[data-kb-tail] [data-kb-rest]');
+const place = () => document.querySelector<HTMLElement>('[data-kb-tail] [data-kb-cursor-place]');
 const UNSAVED = 'It\'s erased on your screen, but it didn\'t save. Hold to try again.';
 const status = () => document.querySelector<HTMLElement>('[role="status"][data-kb-report]')?.textContent?.replace(/ /gu, '') ?? '';
 /** The pointer held on the block, and the same through Backspace on it. */
@@ -118,16 +121,76 @@ describe('the tail', () => {
     expect(shownText()).toBe(SIXTY.slice(0, 20));
   });
 
-  test('a tear shows while it types and stops when it is done; the cursor stays at the end', async () => {
+  test('nothing tears while it types: the block carries no mark of typing and the stylesheet no tear; the cursor stays at the end', async () => {
     mount();
     await see(true);
     await tick(250);
-    expect(block()!.hasAttribute('data-kb-typing')).toBe(true);
-    expect(cursor()).not.toBeNull();
-    await tick(2000);
     expect(block()!.hasAttribute('data-kb-typing')).toBe(false);
     expect(cursor()).not.toBeNull();
+    await tick(2000);
+    expect(cursor()).not.toBeNull();
     expect(block()!.lastElementChild).toBe(cursor());
+    const css = read('./tail.css');
+    expect(css).not.toMatch(/tear|text-shadow|data-kb-typing/u);
+    /* The blink is the only animation left. */
+    expect([...css.matchAll(/@keyframes\s+([\w-]+)/gu)].map((m) => m[1])).toEqual(['dw-ywst-blink']);
+  });
+
+  test('the words not yet typed hold their place from the first frame: whole in the block, the rest hidden after the cursor', async () => {
+    mount();
+    await see(true);
+    expect(shownText()).toBe('');
+    expect(rest()!.textContent).toBe(SIXTY);
+    expect(block()!.textContent).toBe(SIXTY);
+    await tick(250);
+    expect(shownText()).toBe(SIXTY.slice(0, 10));
+    expect(rest()!.textContent).toBe(SIXTY.slice(10));
+    expect(block()!.textContent).toBe(SIXTY);
+    /* The order of the run: the typed words, the cursor, the rest; the rest is no one's to read. */
+    expect(spans()[0]!.nextElementSibling).toBe(cursor());
+    expect(cursor()!.nextElementSibling).toBe(rest());
+    expect(rest()!.getAttribute('aria-hidden')).toBe('true');
+    expect(cursor()!.hasAttribute('data-kb-mid')).toBe(true);
+    await tick(2000);
+    expect(rest()).toBeNull();
+    expect(cursor()!.hasAttribute('data-kb-mid')).toBe(false);
+    expect(block()!.textContent).toBe(SIXTY);
+  });
+
+  test('a hold keeps the erased words\' place, and a chain\'s rest runs across its plays', async () => {
+    mount({ plays: [playOf(1), playOf(2)], written: { y1: text('a'.repeat(30)), y2: text('b'.repeat(30)) } });
+    await seenAndTyped();
+    expect(rest()).toBeNull();
+    pointer.down(block()!);
+    await tick(6000);
+    expect(shownText()).toBe('a'.repeat(24));
+    expect(rest()!.textContent).toBe('a'.repeat(6) + 'b'.repeat(30));
+    expect(block()!.textContent).toBe('a'.repeat(30) + 'b'.repeat(30));
+  });
+
+  test('the cursor has a place kept for it at the end of the run, so the last line is there before it is reached', async () => {
+    mount();
+    await see(true);
+    await tick(250);
+    /* While it types the place is inside the hidden rest, after the words; when typed it is the block's own, right before the cursor. */
+    expect(place()!.parentElement).toBe(rest());
+    expect(rest()!.lastElementChild).toBe(place());
+    await tick(2000);
+    expect(place()!.parentElement).toBe(block());
+    expect(place()!.nextElementSibling).toBe(cursor());
+    expect(place()!.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  test('the stylesheet hides the rest in place, and draws the cursor out of the run so it moves no word', () => {
+    const css = read('./tail.css');
+    const rule = (sel: string) => css.match(new RegExp(`(?:^|\\n)${sel}\\s*\\{[^}]*\\}`, 'u'))?.[0] ?? '';
+    expect(rule('\\.dw-ywst-rest')).toMatch(/visibility:\s*hidden/u);
+    expect(rule('\\.dw-ywst-rest')).not.toMatch(/display:\s*none|position:\s*absolute/u);
+    /* The cursor's element is an empty inline, a point in the run; what is seen is drawn from it, out of the flow. */
+    expect(rule('\\.dw-ywst-cursor')).not.toMatch(/display:\s*inline-block|width:/u);
+    expect(rule('\\.dw-ywst-cursor::before')).toMatch(/position:\s*absolute/u);
+    /* The ground is under the typed words and the cursor's place, never under the rest. */
+    expect(rule('\\.dw-ywst')).not.toMatch(/background:/u);
   });
 
   test('stops every timer when it is full, when it is out of view and when it unmounts', async () => {
@@ -154,7 +217,6 @@ describe('the tail', () => {
     await tick(1000);
     expect(shownText()).toBe('');
     expect(cursor()).not.toBeNull();
-    expect(block()!.hasAttribute('data-kb-typing')).toBe(false);
     m.redraw({ y1: text(SIXTY) });
     expect(shownText()).toBe('');
     await tick(250);
@@ -218,6 +280,25 @@ describe('the tail', () => {
     expect(block()!.getAttribute('aria-label')).toBe(name);
     await tick(3000);
     expect(block()!.getAttribute('aria-label')).toBe(name);
+  });
+});
+
+describe('a shut curtain', () => {
+  test('a covered post types nothing in view, and types in once, from the start, when the curtain opens', async () => {
+    const { change } = mount({ covered: true });
+    await see(true);
+    /* Unseen is at rest, whole, with no timer: nothing typed behind the curtain for the reveal to find finished. */
+    expect(vi.getTimerCount()).toBe(0);
+    expect(shownText()).toBe(SIXTY);
+    await change({ covered: false });
+    expect(vi.getTimerCount()).toBe(1);
+    expect(shownText()).toBe('');
+    await tick(250);
+    expect(shownText()).toBe(SIXTY.slice(0, 10));
+    await tick(2000);
+    expect(shownText()).toBe(SIXTY);
+    await tick(3000);
+    expect(shownText()).toBe(SIXTY);
   });
 });
 
@@ -449,12 +530,11 @@ describe('a clear', () => {
 describe('reduced motion', () => {
   beforeEach(() => { document.documentElement.setAttribute('data-kb-motion', 'reduce'); });
 
-  test('the text shows at once, with no tear and a cursor that holds still', async () => {
+  test('the text shows at once, with nothing held back, and a cursor that holds still', async () => {
     mount();
     expect(shownText()).toBe(SIXTY);
     await see(true);
     expect(shownText()).toBe(SIXTY);
-    expect(block()!.hasAttribute('data-kb-typing')).toBe(false);
     expect(cursor()!.hasAttribute('data-kb-still')).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -480,9 +560,9 @@ describe('reduced motion', () => {
   });
 });
 
-describe('still (History, As it landed)', () => {
+describe('still (History version rows)', () => {
   test('draws the whole text with no cursor animation, takes no input and is not focusable', async () => {
-    const { save, views } = mount({ still: true, author: true });
+    const { save } = mount({ still: true, author: true });
     expect(shownText()).toBe(SIXTY);
     expect(block()!.hasAttribute('tabindex')).toBe(false);
     expect(block()!.getAttribute('role')).not.toBe('button');
@@ -497,23 +577,88 @@ describe('still (History, As it landed)', () => {
     expect(shownText()).toBe(SIXTY);
     expect(save).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
-    expect(views.at(-1)?.state).toBe('60 characters added');
   });
 
-  test('says one character in the singular', () => {
-    const { views } = mount({ still: true, written: { y1: text('!') } });
-    expect(views.at(-1)?.state).toBe('1 character added');
-  });
-
-  test('where the snapshot says the version was cleared it draws nothing and says it was erased', () => {
-    const { views } = mount({ still: true, states: { y1: { state: { cleared: 'v1' }, savedAt: 'x' } } });
+  test('where the snapshot says the version was cleared it draws nothing', () => {
+    mount({ still: true, states: { y1: { state: { cleared: 'v1' }, savedAt: 'x' } } });
     expect(block()).toBeNull();
-    expect(views.at(-1)?.state).toBe('erased');
   });
 
   test('a state cleared for another version does not clear this one', () => {
     mount({ still: true, states: { y1: { state: { cleared: 'v0' }, savedAt: 'x' } } });
     expect(shownText()).toBe(SIXTY);
+  });
+});
+
+describe('in a moment', () => {
+  test('types in when the post enters view, and is not a still', async () => {
+    mount({ moment: true });
+    expect(block()!.getAttribute('role')).toBe('button');
+    await see(true);
+    expect(shownText()).toBe('');
+    await tick(250);
+    expect(shownText()).toBe(SIXTY.slice(0, 10));
+    await tick(2000);
+    expect(shownText()).toBe(SIXTY);
+  });
+
+  test('the erase works and is local: nothing is saved', async () => {
+    const { save } = mount({ moment: true });
+    await seenAndTyped();
+    pointer.down(block()!);
+    await tick(5000);
+    expect(shownText()).toBe(SIXTY.slice(0, 30));
+    await tick(6000);
+    expect(block()).toBeNull();
+    expect(status()).toBe('Erased on your screen. It comes back when the page reloads.');
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  test('Backspace and the toggle erase too', async () => {
+    mount({ moment: true });
+    await seenAndTyped();
+    block()!.focus();
+    key.down(block()!);
+    await tick(5000);
+    expect(shownText()).toBe(SIXTY.slice(0, 30));
+    key.up(block()!);
+    await tick(2100);
+    await tick(2000);
+    ENTER(block()!);
+    await tick(5000);
+    expect(shownText()).toBe(SIXTY.slice(0, 30));
+  });
+
+  test('with the reader forced to be the author, a clear still saves nothing', async () => {
+    const { save } = mount({ moment: true, author: true });
+    await seenAndTyped();
+    pointer.down(block()!);
+    await tick(11_000);
+    expect(block()).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+    expect(status()).toBe('Erased on your screen. It comes back when the page reloads.');
+  });
+
+  test('a waiting tail draws nothing', async () => {
+    mount({ moment: true, written: { y1: { waiting: true } } });
+    await see(true);
+    expect(block()).toBeNull();
+    expect(cursor()).toBeNull();
+    expect(status()).toBe('');
+  });
+
+  test('a finished tail beside a waiting play draws the finished text, says nothing, and is one block', async () => {
+    mount({ moment: true, plays: [playOf(1), playOf(2)], written: { y1: text(SIXTY), y2: { waiting: true } } });
+    await seenAndTyped();
+    expect(shownText()).toBe(SIXTY);
+    expect(status()).toBe('');
+    expect(blocks()).toHaveLength(1);
+  });
+
+  test('a play whose state says cleared for this version draws no tail', () => {
+    mount({ moment: true, states: { y1: { state: { cleared: 'v1' }, savedAt: 'x' } } });
+    expect(block()).toBeNull();
+    expect(cursor()).toBeNull();
   });
 });
 

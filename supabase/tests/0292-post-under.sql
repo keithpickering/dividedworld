@@ -76,7 +76,7 @@ begin
         jsonb_build_object('key', 'conferGroup', 'structural', false, 'shapesBoard', false, 'offices', jsonb_build_array('boss', 'mod'), 'derived', jsonb_build_array('groupName'))),
       'demands', jsonb_build_array(jsonb_build_object('key', 'apologyAccepted')),
       'predicates', '[]'::jsonb)));
-  insert into settings (key, value) values ('pool', '{"weekly": 20, "holdback": 0.2, "threadsWeekly": 1, "cardRarityMost": "rare", "priorityDays": 28, "notesRead": 12, "chatterThreadPosts": 8, "strengths": {"named": 5, "quoted": 5, "legacy": 5, "successorStumbles": 5, "oldFlame": 5, "homeTurf": 2, "seasonTurn": 2, "hotOnBeat": 2}, "chatterCron": "37 17 * * *"}') on conflict (key) do update set value = excluded.value;
+  insert into settings (key, value) values ('pool', '{"weekly": 20, "holdback": 0.2, "threadsWeekly": 1, "cardRarityMost": "rare", "priorityDays": 28, "notesRead": 12, "chatterThreadPosts": 8, "strengths": {"named": 5, "quoted": 5, "legacy": 5, "successorStumbles": 5, "oldFlame": 5, "homeTurf": 2, "seasonTurn": 2, "hotOnBeat": 2}, "sessions": {"perDay": 3, "minutes": {"least": 20, "most": 60}, "waking": {"from": 13, "to": 5}}, "turns": {"waitHours": 48, "perThread": 2, "perSession": 4}, "charsPerDay": 780000, "readMost": 40000, "chatterCron": "37 17 * * *"}') on conflict (key) do update set value = excluded.value;
   insert into card_kinds (key, name, alignment, rarity, play, stack, reaches, replies, trap, lasts, gimmick) values
     ('pacut', 'Pa Cut', 'pepperoni', 'rare', 'cast', 1, '{post}', true, null, null, null),
     ('patrap', 'Pa Trap', 'sweet', 'rare', 'set', 1, '{post}', false, '{"trigger": {"on": "cast"}}', null, null),
@@ -290,7 +290,7 @@ begin
   perform pg_temp.hand(ann, 'pacut');
   perform tests.become_service();
   why := pg_temp.coded(format('select set_card(%L, %L, %L, %L, %L, 0)', ann, 'pacut', a, p, '{}'));
-  if why is distinct from '22023 Pa Cut carries a reply, so it is cast face up and never set face down' then raise exception 'a card that replies was set face down, or refused in other words: %', why; end if;
+  if why is distinct from '22023 Pa Cut carries a reply, so it is played face up and never set face down' then raise exception 'a card that replies was set face down, or refused in other words: %', why; end if;
   -- The trigger on face_down holds where set_card is skipped.
   why := pg_temp.coded(format('insert into face_down (play, account, card, config, post, thread, round, ends_at) values (gen_random_uuid(), %L, %L, ''{}'', %L, %L, 1, now() + interval ''1 day'')', ann, 'pacut', p, t));
   if why is null or why not like '22023 Pa Cut carries a reply%' then raise exception 'a direct back of a card that replies: %', why; end if;

@@ -114,7 +114,7 @@ test('a meeting orders two Mods; visits are drawn, intercepted, reported and fil
     if (part) {
       duty = 'meeting';
       reply = partAnswer(scene.meeting as Record<string, unknown>, part);
-    } else if (last === 'Write the line you file.') {
+    } else if (last === 'Write the post you file.') {
       duty = 'filing';
       const movePossible = who === MONITOR && /Rule 1:/.test(asked) && /severe/.test(asked);
       reply = movePossible
@@ -129,6 +129,12 @@ test('a meeting orders two Mods; visits are drawn, intercepted, reported and fil
     } else if (last === 'Give your findings.') {
       duty = 'patrolJudge';
       reply = { findings: [{ post: scene.patrolPost, charge: { rule: 'premise', band: 'minor' } }] };
+    } else if (last === 'Write your concession.') {
+      duty = 'concession';
+      reply = { concession: 'Fine, {who}. This time.' };
+    } else if (last === 'Write your line.') {
+      duty = 'banEntry';
+      reply = { line: 'Mind the rules next time, {banned}.' };
     } else throw new Error(`the fake model does not know this call: ${last}`);
     log.push({ duty, staff: who });
     return new Response(JSON.stringify({ model: body.model, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(reply) }], usage: { input_tokens: 1500, output_tokens: 80, service_tier: 'standard' } }), { status: 200 });
@@ -192,6 +198,8 @@ test('a meeting orders two Mods; visits are drawn, intercepted, reported and fil
   assert.equal(visitsOn(deeQuiet).length + visitsOn(eveQuiet).length, 0, 'a post that breaks nothing draws no visit');
 
   // ---- Ann fails the quiz and is tailed; Bo bribes and the visit ends. ----
+  // The quiz visit's question is its own row (0446): the bank's question, as the tick writes it once quizWriteMinutes have passed.
+  sql(`select write_visit_quiz(v, 'bank', b ->> 'question', b -> 'choices', b ->> 'answer') from (select '${annV1.id}'::uuid as v, bank_quiz_for('${annV1.id}') as b) x`);
   const wrong = sql(`select c from staff_quiz_questions q, jsonb_array_elements_text(q.choices) c where q.staff = '${MONITOR}' and q.idx = ${annV1.payload.challenge.question_index} and c <> q.answer order by c limit 1`);
   const failed = await as('Modsday Ann').rpc<{ succeeded: boolean; ended: boolean; tail_until: string }>('intercept', { through: char('Modsday Ann'), visit_act: annV1.id, answer: wrong });
   assert.deepEqual([failed.succeeded, failed.ended], [false, false]);

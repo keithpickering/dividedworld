@@ -60,9 +60,29 @@ That is Blender's Python module, with no Blender install and no GPU; the full Bl
 while changing a scene, `ART_SCALE=1 ART_SAMPLES=40` makes a half-size draft in under a minute: give a draft another
 name, such as `draft.png`, since the guard refuses an `art.webp` of any other size, and do not commit it. Each scene's
 other settings (a seed, a camera) are environment variables read at its top. Whoops! is the one scene that needs
-`scipy`. Heat Magnet's fire is a fluid simulation, which fails inside the Python module, so that one scene needs the
+`scipy`. Pop Steal's sign takes its lettering from `instances/divided-world/ui/fonts/`, as the pack's scene does, so it
+needs `fonttools brotli`. Heat Magnet's fire is a fluid simulation, which fails inside the Python module, so that one scene needs the
 full Blender build. Blender also writes a 24 MB file, `waveletNoiseTile.bin`, into the folder it is run from when it
 simulates that fire; the repository ignores it, and it can be deleted.
+
+To change a scene by hand, save it as a Blender file and open that: `ART_RENDER=0 ART_BLEND=whoops.blend` builds the
+scene, renders nothing and writes the file, with the camera, lights and render settings the picture shipped at. A
+scene pasted into Blender's Scripting tab does not run, since it finds `rig.py` from its own path and takes the
+picture's name from the command line. The repository ignores `.blend` files, and a change made by hand is not in the
+scene: to keep it, write it back into `scene.py`, or, where the change cannot be written as rig calls, commit the
+Blender file in place of the script.
+
+Hot Box is the one card whose scene is a Blender file. Its picture was changed by hand past what the rig builds (the
+eyes remodeled, the camera moved, the smoke rearranged), so its folder holds `scene.blend`, saved with the settings the
+picture shipped at, and no `scene.py`; the repository's ignore rule makes an exception for that one file. To make its
+picture again, from its folder:
+
+```
+blender -b scene.blend --python-expr "import bpy; bpy.ops.render.render(write_still=True)"
+```
+
+That writes `art.webp` beside the file, the output path saved in it. To change the scene, open `scene.blend`, save it,
+render again and commit both.
 
 Each scene's defaults are the settings its shipped picture was rendered at (the samples, Whoops!'s mesh, Heat Magnet's
 simulation), so a scene run as above makes its picture again as it shipped.
@@ -125,8 +145,9 @@ new art for it replaces its picture. The owner approves art in review.
 
 The cards' own pictures, their marks, the card back, the Booster pack's art and the scenes they came from are under
 CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/): anyone may use them for any purpose, with or
-without credit. Each `art.json` says so. That is the art's license alone; the repository's code has none yet. Art you
-offer may name other terms in its own `art.json`.
+without credit. Each `art.json` says so, and that stays so. New art offered without other terms comes under the
+instance's dual offer (AGPL-3.0-or-later or CC BY 4.0, see `instances/divided-world/LICENSE.md`), and its `art.json`
+names the terms either way.
 
 ## What the guard refuses
 

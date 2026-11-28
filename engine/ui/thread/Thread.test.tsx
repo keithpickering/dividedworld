@@ -32,6 +32,13 @@ vi.mock('../player.tsx', async (original) => {
   return { ...m, usePlayer: () => ({ ...m.usePlayer(), reactionLanded: landed }) };
 });
 
+/* The stores of plays the screens make, so a test can read one directly. */
+const stores = vi.hoisted(() => ({ made: [] as import('../cards/plays.ts').Plays[] }));
+vi.mock('../cards/plays.ts', async (original) => {
+  const m = await original<typeof import('../cards/plays.ts')>();
+  return { ...m, createPlays: () => { const made = m.createPlays(); stores.made.push(made); return made; } };
+});
+
 /* Glitter's landing places: the real ones, counted, so a test can ask what is registered and what has been let go. */
 const landing = vi.hoisted(() => ({ posts: new Set<HTMLElement>(), pages: 0, pageCalls: 0 }));
 vi.mock('../shine/landing.ts', async (original) => {
@@ -217,7 +224,7 @@ describe('pages and permalinks', () => {
   test('a page is one threadPage read, and none of the reads it replaces: the Acts, characters, stats, standings, reveals, turns, tallies, board, preferences or reading', async () => {
     const w = world(20);
     const page = vi.spyOn(w.fake, 'threadPage');
-    const names = ['acts', 'characters', 'characterStats', 'standingAmounts', 'classReveals', 'turnsAnnounced', 'tallies', 'myReactions', 'cardsOnMany', 'effectsAbove', 'board', 'boards', 'preferences', 'reading', 'following', 'standingsPage'] as const;
+    const names = ['acts', 'characters', 'characterStats', 'standingAmounts', 'classReveals', 'turnsAnnounced', 'tallies', 'myReactions', 'postPlays', 'effectsAbove', 'board', 'boards', 'preferences', 'reading', 'following', 'standingsPage'] as const;
     const spies = names.map((m) => [m, vi.spyOn(w.fake, m)] as const);
     /* The page is read twice: once for the document, and once more by the catch-up when the channels are joined. The summary is no longer read. */
     const summary = vi.spyOn(w.fake, 'thread');
@@ -424,14 +431,28 @@ describe('Acts that are not posts', () => {
     expect(screen.queryByRole('button', { name: /new posts?$/u })).toBeNull();
   });
 
+  test('the page\'s counts are in the store: a post with more ended plays than the page holds counts the server\'s number', async () => {
+    const w = world(4);
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'whoops', { message: 'first' });
+    const real = w.fake.threadPage.bind(w.fake);
+    vi.spyOn(w.fake, 'threadPage').mockImplementation(async (id, ...rest) => {
+      const got = await real(id, ...rest);
+      return got && { ...got, counts: got.counts.map((c) => (c.card === 'whoops' ? { ...c, all: 45 } : c)) };
+    });
+    stores.made.length = 0;
+    open(w);
+    await within(await screen.findByRole('article', { name: /^Post 2 /u })).findByRole('button', { name: 'Whoops!, 1 play. Opens the cards on this post.' });
+    const counted = stores.made.map((m) => m.get(w.ids[1]!).counts.get('whoops')?.all);
+    expect(counted).toContain(45);
+  });
+
   test('a play already on a post is its mark when the page opens, read for the whole page in one request, and the posts keep their numbers', async () => {
     const w = world(4);
     w.fake.seed.card(w.spritey, w.ids[1]!, 'whoops', { message: 'first' });
     const next = w.fake.seed.post(w.thread, w.spritey, 'after the card');
     w.fake.seed.card(w.pipe, w.ids[2]!, 'whoops', { message: 'second' });
     const page = vi.spyOn(w.fake, 'threadPage');
-    const many = vi.spyOn(w.fake, 'cardsOnMany');
-    const one = vi.spyOn(w.fake, 'cardsOn');
+    const plays = vi.spyOn(w.fake, 'postPlays');
     open(w);
     await screen.findByRole('article', { name: /^Post 5 /u });
     expect(post(5)).toHaveTextContent('after the card');
@@ -443,8 +464,7 @@ describe('Acts that are not posts', () => {
     await waitFor(() => expect(page).toHaveBeenCalledTimes(2));
     await act(async () => { await pause(20); });
     expect(page).toHaveBeenCalledTimes(2);
-    expect(many).not.toHaveBeenCalled();
-    expect(one).not.toHaveBeenCalled();
+    expect(plays).not.toHaveBeenCalled();
   });
 
   test('plays of several cards on one post are several marks, in billing order: with nothing drawn yet, the newest first', async () => {
@@ -503,6 +523,36 @@ describe('Acts that are not posts', () => {
     expect(within(origin).getByRole('link', { name: /#2 in A long thread/u })).toHaveAttribute('href', `/t/${w.thread}?page=1#post-2`);
     expect(first).toHaveTextContent('Taking this elsewhere.');
   });
+
+  test('the origin rides the page: its words are in the first frame the thread draws, and no read of the Act is made', async () => {
+    const w = world(3);
+    const spun = await w.fake.spin(w.ids[1]!, (await w.fake.myCharacters())[0]!.id, 'Spun off', 'Taking this elsewhere.');
+    if (!spun.ok) throw new Error(spun.error);
+    const reads = [vi.spyOn(w.fake, 'act'), vi.spyOn(w.fake, 'postPlays'), vi.spyOn(w.fake, 'characters'), vi.spyOn(w.fake, 'effectStates')];
+    renderIn(w.fake, <LoadedThread thread={spun.value.thread.id} />, { path: `/t/${spun.value.thread.id}` });
+    const origin = await screen.findByRole('group', { name: 'Origin' });
+    expect(origin).toHaveTextContent('post 2');
+    expect(origin).not.toHaveTextContent('Loading the origin');
+    expect(reads.map((r) => r.mock.calls.length)).toEqual([0, 0, 0, 0]);
+  });
+
+  test('a page read again that carries no origin leaves the box as it was', async () => {
+    const w = world(3);
+    const spun = await w.fake.spin(w.ids[1]!, (await w.fake.myCharacters())[0]!.id, 'Spun off', 'Taking this elsewhere.');
+    if (!spun.ok) throw new Error(spun.error);
+    const thread = spun.value.thread.id;
+    renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}` });
+    const origin = await screen.findByRole('group', { name: 'Origin' });
+    const real = w.fake.threadPage.bind(w.fake);
+    const page = vi.spyOn(w.fake, 'threadPage').mockImplementation(async (...a) => {
+      const got = await real(...a);
+      return got ? { ...got, origin: null } : got;
+    });
+    await act(async () => { w.fake.broadcast.rejoin(); await new Promise((r) => setTimeout(r, 50)); });
+    expect(page).toHaveBeenCalled();
+    expect(origin).toHaveTextContent('post 2');
+    expect(origin).not.toHaveTextContent('is not there');
+  });
 });
 
 /* ------------------------------------------------------------------------------ quoting ---- */
@@ -535,6 +585,17 @@ describe('the plays on a post: their tallies, own reactions and spins, read with
     expect(own).not.toHaveBeenCalled();
     const doc = await page.mock.results[0]!.value;
     for (const play of [w.first, w.second, w.third, w.ids[1]]) expect(doc.tallies).toHaveProperty(play!);
+  });
+
+  test('a post\'s Lens on the thread page draws no Go to post: the reader is on the page it would lead to', async () => {
+    const w = played();
+    open(w);
+    await waitFor(() => expect(billed(2)).toHaveLength(2));
+    await userEvent.click(within(post(2)).getByRole('button', { name: /^Whoops!, 2 plays\b/u }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: /^\d+ plays? · /u }));
+    expect(within(dialog).getAllByRole('button', { name: 'Spin thread' }).length).toBeGreaterThan(0);
+    expect(within(dialog).queryByRole('link', { name: 'Go to post' })).toBeNull();
   });
 
   test('the play that has drawn the most is billed first; with no draws the newest is', async () => {
@@ -583,7 +644,7 @@ describe('the plays on a post: their tallies, own reactions and spins, read with
     w.fake.seed.card(w.spritey, w.ids[3]!, 'whoops', { message: 'on four' });
     await w.fake.spin(w.second, w.pipe, 'From the second play', '');
     const page = vi.spyOn(w.fake, 'threadPage');
-    const many = vi.spyOn(w.fake, 'cardsOnMany');
+    const many = vi.spyOn(w.fake, 'postPlays');
     const spins = vi.spyOn(w.fake, 'spunFromMany');
     const one = vi.spyOn(w.fake, 'spunFrom');
     open(w);
@@ -666,6 +727,95 @@ describe('quote heads', () => {
     await waitFor(() => expect(screen.getAllByText(/^Extra \d$/u)).toHaveLength(10));
     const asked = read.mock.calls.filter(([ids]) => ids.some((id) => others.includes(id)));
     expect(asked).toHaveLength(1);
+  });
+});
+
+/* Forged quotes (docs/plans/2026-11-20-forged-quotes-design.md, sections 1, 7 and 9): a real quote whose words are not in the post it names is drawn as a counterfeit of that post's author. */
+describe('forged quotes', () => {
+  const MIN = 60_000;
+  const okAnswer = <T,>(value: T) => ({ ok: true as const, value });
+  const veiling: Instance = {
+    ...testInstance,
+    anonymous: { name: 'Nobody', tagline: 'Could be anyone.' },
+    cards: [...testInstance.cards, {
+      key: 'whodunnit', name: 'Whodunnit?', alignment: 'pepperoni', rarity: 'rare', reaches: ['post'], lasts: { unit: 'minute', count: 10 }, veil: 'author',
+      playPrice: () => 0, validateConfig: (c) => okAnswer(c ?? {}), canApply: (t, e, _c, now) => landsOn({ key: 'whodunnit', reaches: ['post'] }, t, e, now),
+    }],
+  };
+
+  test('a doctored quote shows the counterfeit head: the author\'s name as text, no link, the mark', async () => {
+    const w = world(2);
+    w.fake.seed.post(w.thread, w.pipe, `[quote=${w.ids[0]}]post 1, which it never said[/quote]I agree.`);
+    open(w);
+    const reply = await screen.findByRole('article', { name: /^Post 3 /u });
+    const quote = reply.querySelector('blockquote')!;
+    expect(quote).toHaveAttribute('data-kb-counterfeit');
+    await waitFor(() => expect(quote.querySelector('cite')).toHaveTextContent('Spritey'));
+    expect(quote.querySelector('cite a')).toBeNull();
+    expect(quote.querySelector('cite')).not.toHaveTextContent('Post #1');
+  });
+
+  test('an honest quote of the same post shows the real head, with both links', async () => {
+    const w = world(2);
+    w.fake.seed.post(w.thread, w.pipe, `[quote=${w.ids[0]}]post 1[/quote]I agree.`);
+    open(w);
+    const reply = await screen.findByRole('article', { name: /^Post 3 /u });
+    const head = await waitFor(() => {
+      const h = reply.querySelector('blockquote cite') as HTMLElement;
+      expect(within(h).getByRole('link', { name: 'Spritey' })).toBeInTheDocument();
+      return h;
+    });
+    expect(reply.querySelector('blockquote')).not.toHaveAttribute('data-kb-counterfeit');
+    expect(within(head).getByRole('link', { name: 'Post #1' })).toBeInTheDocument();
+  });
+
+  test('a quote of an Act that is no post says "Someone", with no link', async () => {
+    const w = world(2);
+    const nowhere = '99999999-9999-4999-8999-999999999999';
+    w.fake.seed.post(w.thread, w.pipe, `[quote=${nowhere}]words[/quote]`);
+    open(w);
+    const reply = await screen.findByRole('article', { name: /^Post 3 /u });
+    const quote = reply.querySelector('blockquote')!;
+    expect(quote).toHaveAttribute('data-kb-counterfeit');
+    await waitFor(() => expect(quote.querySelector('cite')).toHaveTextContent(/^Someone$/u));
+    expect(quote.querySelector('cite a')).toBeNull();
+  });
+
+  test('History draws each version with its own verdict: an honest quote in the original, a doctored one in the edit', async () => {
+    const w = world(2);
+    const mine = (await w.fake.myCharacters())[0]!.id;
+    const made = await w.fake.post(w.thread, mine, `[quote=${w.ids[0]}]post 1[/quote]original`, null);
+    if (!made.ok) throw new Error(made.error);
+    w.fake.clock.advance(10 * MIN);
+    await w.fake.edit(made.value.id, mine, `[quote=${w.ids[0]}]post one, reworded[/quote]edited`);
+    open(w);
+    const article = await screen.findByRole('article', { name: /^Post 3 /u });
+    await userEvent.click(within(article).getByRole('button', { name: 'History' }));
+    const list = await within(article).findByRole('list', { name: 'Versions of this post, oldest first' });
+    const [original, edited] = within(list).getAllByRole('listitem');
+    await waitFor(() => expect(original!.querySelector('blockquote cite a')).not.toBeNull());
+    expect(original!.querySelector('blockquote')).not.toHaveAttribute('data-kb-counterfeit');
+    expect(edited!.querySelector('blockquote')).toHaveAttribute('data-kb-counterfeit');
+    await waitFor(() => expect(edited!.querySelector('blockquote cite')).toHaveTextContent('Spritey'));
+    expect(edited!.querySelector('blockquote cite a')).toBeNull();
+  });
+
+  test('under a live veil the counterfeit head names the stand-in, and the author\'s name is nowhere in the markup', async () => {
+    const w = world(3, undefined, veiling);
+    const third = w.fake.seed.account('third');
+    w.fake.seed.character(third, 'Thirdwheel', 'face');
+    w.fake.seed.cards(w.other, { whodunnit: 1 });
+    w.fake.signInAs(w.other);
+    expect((await w.fake.playCard('whodunnit', w.spritey, w.ids[1]!, {}, '')).ok).toBe(true);
+    w.fake.seed.post(w.thread, w.spritey, `[quote=${w.ids[1]}]post 2, as nobody wrote it[/quote]`);
+    w.fake.signInAs(third);
+    renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}`, instance: veiling });
+    const reply = await screen.findByRole('article', { name: /^Post 4 /u });
+    const quote = reply.querySelector('blockquote')!;
+    expect(quote).toHaveAttribute('data-kb-counterfeit');
+    await waitFor(() => expect(quote.querySelector('cite')).toHaveTextContent('Nobody'));
+    expect(quote.querySelector('cite a')).toBeNull();
+    expect(quote.innerHTML).not.toContain('Pipewrench');
   });
 });
 
@@ -1411,7 +1561,7 @@ describe('quotes and tallies off the page', () => {
     const w = world(2);
     const other = w.fake.seed.thread('general', w.spritey, 'Elsewhere', 'x');
     const quoted = Array.from({ length: n }, (_, i) => w.fake.seed.post(other.thread, w.pipe, `elsewhere ${i}`));
-    for (const q of quoted) w.fake.seed.post(w.thread, w.pipe, `[quote=${q}]x[/quote]`);
+    quoted.forEach((q, i) => w.fake.seed.post(w.thread, w.pipe, `[quote=${q}]elsewhere ${i}[/quote]`));
     return { w, other, quoted };
   };
 
@@ -1442,7 +1592,7 @@ describe('quotes and tallies off the page', () => {
     await waitFor(() => expect(within(again).getByRole('link', { name: 'Post #2' })).toBeInTheDocument());
   });
 
-  test('a quote of an Act that does not exist says "Quoted post" and links nowhere, and is not asked about again', async () => {
+  test('a quote of an Act that does not exist is a counterfeit that says "Someone" and links nowhere, and is not asked about again', async () => {
     const w = world(2);
     w.fake.seed.post(w.thread, w.pipe, `[quote=${UNKNOWN}]gone[/quote]reply`);
     const many = vi.spyOn(w.fake, 'actsById');
@@ -1450,7 +1600,8 @@ describe('quotes and tallies off the page', () => {
     const reply = await screen.findByRole('article', { name: /^Post 3 /u });
     await waitFor(() => expect(many).toHaveBeenCalledTimes(1));
     await pause(30);
-    expect(reply).toHaveTextContent('Quoted post');
+    expect(reply.querySelector('blockquote')).toHaveAttribute('data-kb-counterfeit');
+    expect(reply.querySelector('blockquote cite')).toHaveTextContent(/^Someone$/u);
     expect(within(reply).queryByRole('link', { name: /^Post #/u })).toBeNull();
     expect(await actLoader(w.fake).ask(UNKNOWN)).toBeNull();
     expect(many).toHaveBeenCalledTimes(1);
@@ -1898,7 +2049,9 @@ describe('a thread drawn from its document (the forum-load plan, Task 13)', () =
       const reach = w.fake.subscribeReach.bind(w.fake);
       /* The reach channel never reports joined until released. */
       let release: (() => void) | undefined;
+      /* Only the listener that asks to hear the join (the thread's) is gated: the player's own reach listener (onSettled) asks nothing of it. */
       w.fake.subscribeReach = (l) => {
+        if (!l.onJoined) return reach(l);
         const gated = { ...l, onJoined: () => { release = () => l.onJoined?.(); } };
         return reach(gated);
       };
@@ -2037,6 +2190,38 @@ describe('a thread drawn from its document (the forum-load plan, Task 13)', () =
       expect(await within(head()).findByRole('button', { name: beyond })).toBeInTheDocument();
       await act(async () => { first.open(); await pause(30); });
       expect(within(head()).getByRole('button', { name: beyond })).toBeInTheDocument();
+    });
+
+    test('an origin carried by a read asked earlier, answered after a newer one, is not taken', async () => {
+      const w = world(3);
+      const spun = await w.fake.spin(w.ids[1]!, (await w.fake.myCharacters())[0]!.id, 'Spun off', 'Taking this elsewhere.');
+      if (!spun.ok) throw new Error(spun.error);
+      const thread = spun.value.thread.id;
+      for (let i = 0; i < 30; i++) w.fake.seed.post(thread, w.pipe, `later ${i}`);
+      const doc = (await w.fake.threadPage(thread, { page: 1 }, 20, []))!;
+      const real = w.fake.threadPage.bind(w.fake);
+      const first = gate();
+      /* The catch-up's read of page 1 is asked first and answered last, carrying an origin that reads "stale words"; the read of page 1 again, asked after it, is answered at once. */
+      const page = vi.spyOn(w.fake, 'threadPage').mockImplementation(async (...a) => {
+        const mine = page.mock.calls.length;
+        const got = await real(...a);
+        if (mine !== 1) return got;
+        await first.promise;
+        return got?.origin?.act ? { ...got, origin: { ...got.origin, act: { ...got.origin.act, currentPayload: { body: 'stale words' } } } } : got;
+      });
+      renderIn(w.fake, <ThreadScreen thread={thread} doc={doc} />, { path: `/t/${thread}?page=1` });
+      await article(1);
+      await waitFor(() => expect(page).toHaveBeenCalledTimes(1));
+      await userEvent.click(screen.getAllByRole('link', { name: 'Page 2' })[0]!);
+      await article(21);
+      await userEvent.click(screen.getAllByRole('link', { name: 'Page 1' })[0]!);
+      await article(1);
+      await act(async () => { await pause(50); });
+      const box = screen.getByRole('group', { name: 'Origin' });
+      expect(box).toHaveTextContent('post 2');
+      await act(async () => { first.open(); await pause(30); });
+      expect(box).not.toHaveTextContent('stale words');
+      expect(box).toHaveTextContent('post 2');
     });
 
     test('a page the reader continues to, read before the join and answered during the catch-up, is caught up too', async () => {
@@ -2294,7 +2479,7 @@ describe('a surface on a post', () => {
   const slab: CardRules<unknown> = {
     key: 'slab', name: 'Slab', alignment: 'salty', rarity: 'common', stack: 1, reaches: ['post'], playPrice: () => 0,
     canApply: (target, effects, _config, now) => landsOn({ key: 'slab', reaches: ['post'] }, target, effects, now),
-    validateConfig: (c) => ok(c), surface: { limitKey: 'slab.limit', mostLive: 48, validateDraw: strokes, validateWash: strokes },
+    validateConfig: (c) => ok(c), surface: { limitKey: 'slab.limit', mostLive: 48, coats: { line: 20, most: 40 }, validateDraw: strokes, validateWash: (input) => (typeof input === 'object' && input !== null && Array.isArray((input as { cuts?: unknown }).cuts) ? ok({ cuts: [], payload: { cuts: [] } }) : refuse('a wash holds its cuts as a list')) },
   };
   const surfaced: Instance = { ...testInstance, cards: [...testInstance.cards, slab as unknown as CardRules], settings: { ...testInstance.settings, cardSettings: { ...testInstance.settings.cardSettings, 'slab.limit': 40 } } };
   const near = new Set<Id>();
@@ -2416,9 +2601,11 @@ describe('where glitter lands in a thread', () => {
       return e as PointerEvent;
     };
     const move = (x: number, y: number, over: Element) => window.dispatchEvent(pointer(x, y, over));
+    let swept = 0;
     const drop = (x: number, y: number, over: Element) => {
       target = source;
-      for (let i = 0; i < 400; i++) { const x0 = 5010 + (i % 2) * 120; cling.over(pointer(x0, 100, source)); move(x0, 100, source); }
+      /* All over the source, each move far from the last: a pickup takes real flakes, so one spot swept twice runs dry. */
+      for (let i = 0; i < 400; i++) { const n = swept++, x0 = 5010 + ((n * 37) % 280), y0 = 20 + ((n * 53) % 260); cling.over(pointer(x0, y0, source)); move(x0, y0, source); }
       target = over;
       move(x, y, over);
       for (let ms = 0; (cling.falling() || cling.carried()) && ms < 12000; ms += 16) cling.tick(ms);
@@ -2688,12 +2875,15 @@ describe('a reply cut in under its post', () => {
     /* The tap is of the broadcast's own order: the answer's echo of the reply (the adapter's) would deliver it first. */
     fake.broadcast.echoAnswers(false);
     const kept: Parameters<NonNullable<ThreadListener['onUnder']>>[] = [];
+    let joined = false;
     const real = fake.subscribeThread.bind(fake);
     fake.subscribeThread = (t, l) => {
       listener = l;
-      return real(t, { ...l, onUnder: (...a) => { kept.push(a); if (!holding) l.onUnder?.(...a); } });
+      return real(t, { ...l, onJoined: () => { joined = true; l.onJoined?.(); }, onUnder: (...a) => { kept.push(a); if (!holding) l.onUnder?.(...a); } });
     };
-    return { kept, hold: (on: boolean) => { holding = on; }, send: (a: Parameters<NonNullable<ThreadListener['onUnder']>>) => deliver(() => listener!.onUnder!(...a)) };
+    /* The screen subscribes in an effect and the fake's listener joins a microtask later, so an event sent before that is lost: a test waits for the join first (with joins held, it releases them). */
+    const listening = async () => { await act(async () => { fake.broadcast.join(); }); await waitFor(() => expect(joined).toBe(true)); };
+    return { kept, listening, hold: (on: boolean) => { holding = on; }, send: (a: Parameters<NonNullable<ThreadListener['onUnder']>>) => deliver(() => listener!.onUnder!(...a)) };
   }
   const order = () => [...document.querySelectorAll('.kb-acts > article.kb-act')].map((a) => a.id);
 
@@ -2830,8 +3020,10 @@ describe('a reply cut in under its post', () => {
   test('an under event heard before the post\'s page is loaded nests the reply once when that page is', async () => {
     const w = await cutWorld(45, null);
     const heard = underTap(w.fake);
+    w.fake.broadcast.holdJoins();
     openCut(w, '', '?page=3');
     await screen.findByRole('article', { name: /^Post 45 /u });
+    await heard.listening();
     await act(async () => { must(await w.cast(w.ids[2]!, 'Excuse me.')); });
     expect(heard.kept).toHaveLength(1);
     expect(document.getElementById('post-46')).toBeNull();
@@ -2860,8 +3052,10 @@ describe('a reply cut in under its post', () => {
   test('an under event heard twice nests the reply once', async () => {
     const w = await cutWorld(10, null);
     const heard = underTap(w.fake);
+    w.fake.broadcast.holdJoins();
     openCut(w);
     await screen.findByRole('article', { name: /^Post 10 /u });
+    await heard.listening();
     await act(async () => { must(await w.cast(w.ids[2]!, 'Cut in.')); });
     await screen.findByRole('article', { name: 'Post 11 by Pipewrench, cut in under post 3' });
     heard.send(heard.kept[0]!);
@@ -2874,9 +3068,11 @@ describe('a reply cut in under its post', () => {
   test('the end of a play heard before its under event keeps the reply out from under its post: it is at its number', async () => {
     const w = await cutWorld(10, null);
     const heard = underTap(w.fake);
+    w.fake.broadcast.holdJoins();
     heard.hold(true);
     openCut(w);
     await screen.findByRole('article', { name: /^Post 10 /u });
+    await heard.listening();
     const play = must(await w.cast(w.ids[2]!, 'Cut in.'));
     w.fake.signInAs(w.root);
     await act(async () => { must(await w.fake.reverseCard(play.id)); await pause(20); });
@@ -2933,6 +3129,27 @@ describe('a reply cut in under its post', () => {
     expect(document.querySelector('.kb-acts > article.kb-act')).toBe(post(41));
   });
 
+  test('a reply heard under a play a cutting card ended goes to the tail, as under a reversed play', async () => {
+    const w = await cutWorld(45, null);
+    const heard = tapThread(w.fake)();
+    openCut(w, '', '?page=3');
+    await screen.findByRole('article', { name: /^Post 45 /u });
+    const at = '2026-10-29T21:16:00Z';
+    const card = (payload: Record<string, unknown>) => live(w.thread, null as unknown as number, w.pipe, { kind: 'card', seq: null, targetActId: w.ids[41]!, payload, currentPayload: payload, createdAt: at });
+    deliver(() => heard.onAct!(card({ card: 'whoops', layer: 1 })));
+    const gimmick = card({ card: 'whoops', layer: 1 });
+    deliver(() => heard.onAct!(gimmick));
+    deliver(() => heard.onAct!(card({ card: 'whoops', instant: true, cut: { play: gimmick.id, card: 'whoops' } })));
+    /* The plays are taken in once their casters are read. */
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    const reply = live(w.thread, 12, w.pipe);
+    deliver(() => heard.onUnder!(w.ids[41]!, gimmick.id, reply));
+    /* A reply under a play still in force is nested, which also says the one before has been handled by then. */
+    deliver(() => heard.onUnder!(w.ids[42]!, 'play-in-force', live(w.thread, 13, w.pipe)));
+    await screen.findByRole('article', { name: 'Post 13 by Pipewrench, cut in under post 43' });
+    expect(screen.queryByRole('article', { name: 'Post 12 by Pipewrench, cut in under post 42' })).toBeNull();
+  });
+
   test('is axe clean, nested', async () => {
     const w = await cutWorld();
     openCut(w);
@@ -2940,5 +3157,74 @@ describe('a reply cut in under its post', () => {
     const found = await axeViolations(reply);
     expect(describeViolations(found)).toBe('');
     expect(await axeViolations(post(3).parentElement!)).toEqual([]);
+  });
+});
+
+/* A board card played in a thread (0438) is no post: its Act sits in the thread on no number, and the page carries it (`boardCards`) from its first Act to the next page's first, so a line in the log's words is drawn under the newest post before it. */
+describe('a board card played in this thread', () => {
+  const HOUR = 3_600_000;
+  const quake: CardRules = { key: 'bcquake', name: 'Bc Quake', alignment: 'salty', rarity: 'legendary', reaches: ['board'], lasts: { unit: 'day', count: 1 }, playPrice: () => 0, validateConfig: (c) => ok(c ?? {}), canApply: (t, e, _c, now) => landsOn(quake, t, e, now) };
+  const instance: Instance = { ...testInstance, cards: [...testInstance.cards, quake] };
+  /** Six posts an hour apart (3 to a page); cards after post 2 and post 4, and one after the last post. */
+  async function cardWorld() {
+    const fake = buildWorld(undefined, instance);
+    const me = fake.seed.account('me');
+    const other = fake.seed.account('other');
+    const pipe = fake.seed.character(me, 'Pipewrench', 'heel');
+    const spritey = fake.seed.character(other, 'Spritey', 'face');
+    const base = fake.clock.now() - 12 * HOUR;
+    const { thread } = fake.seed.thread('general', spritey, 'A board card thread', 'post 1', { at: base + HOUR });
+    for (let i = 2; i <= 6; i++) fake.seed.post(thread, i % 2 ? spritey : pipe, `post ${i}`, { at: base + (i + 1) * HOUR });
+    const general = (await fake.boards()).find((b) => b.slug === 'general')!;
+    const card = (hours: number) => fake.seed.reach(pipe, 'board', general.id, 'bcquake', { thread, at: base + hours * HOUR, ends: base + (hours + 1) * HOUR });
+    const cards = [card(3.5), card(5.5), card(9.5)];
+    fake.signInAs(me);
+    return { fake, thread, cards, general };
+  }
+  const line = (card: Id) => document.querySelector(`[data-kb-boardcard="${card}"]`) as HTMLElement | null;
+
+  test('the page of the posts a card was played among carries it, and the other pages do not', async () => {
+    const w = await cardWorld();
+    const one = await w.fake.threadPage(w.thread, { page: 1 }, 3, []);
+    const two = await w.fake.threadPage(w.thread, { page: 2 }, 3, []);
+    expect(one!.boardCards.map((c) => c.id)).toEqual([w.cards[0]]);
+    expect(two!.boardCards.map((c) => c.id)).toEqual([w.cards[1], w.cards[2]]);
+  });
+
+  test('a line in the log\'s words stands right under the newest post before it, on the right page', async () => {
+    const w = await cardWorld();
+    renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}`, instance, settings: { postsPerPage: 3 } });
+    const one = await screen.findByRole('article', { name: /^Post 2 /u });
+    const card = line(w.cards[0]!);
+    expect(card).not.toBeNull();
+    expect(card).toHaveTextContent('Pipewrench played Bc Quake on General.');
+    expect(one.nextElementSibling).toBe(card);
+    expect(line(w.cards[1]!)).toBeNull();
+    cleanup();
+    renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}?page=2`, instance, settings: { postsPerPage: 3 } });
+    const four = await screen.findByRole('article', { name: /^Post 4 /u });
+    expect(four.nextElementSibling).toBe(line(w.cards[1]!));
+    const last = await screen.findByRole('article', { name: /^Post 6 /u });
+    expect(last.nextElementSibling).toBe(line(w.cards[2]!));
+    expect(line(w.cards[0]!)).toBeNull();
+    /* Its reactions and a Spin come with the line. */
+    expect(within(line(w.cards[1]!)!).getByRole('button', { name: 'Spin thread from Bc Quake on General' })).toBeInTheDocument();
+  });
+
+  test('paging to another page in one mount leaves the old page\'s lines behind, and paging back brings them back', async () => {
+    const w = await cardWorld();
+    renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}`, instance, settings: { postsPerPage: 3 } });
+    await screen.findByRole('article', { name: /^Post 2 /u });
+    expect(line(w.cards[0]!)).not.toBeNull();
+    await userEvent.click(screen.getAllByRole('link', { name: 'Page 2' })[0]!);
+    const four = await screen.findByRole('article', { name: /^Post 4 /u });
+    expect(four.nextElementSibling).toBe(line(w.cards[1]!));
+    /* Card 0 was played before every post this page shows: it is on page 1, and drawn under no post here. */
+    expect(line(w.cards[0]!)).toBeNull();
+    expect(document.querySelectorAll('[data-kb-boardcard]')).toHaveLength(2);
+    await userEvent.click(screen.getAllByRole('link', { name: 'Page 1' })[0]!);
+    const two = await screen.findByRole('article', { name: /^Post 2 /u });
+    await waitFor(() => expect(two.nextElementSibling).toBe(line(w.cards[0]!)));
+    expect(line(w.cards[1]!)).toBeNull();
   });
 });

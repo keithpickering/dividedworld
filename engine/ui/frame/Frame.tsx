@@ -11,12 +11,13 @@
  * into the glass; the board's place for Back is kept by that move, as by every move into the glass
  * (keepBoardPlace, engine/ui/glass/back.ts), not by the link.
  *
- * The page ends in the footer (the credit and the instance's badges). The frame also holds what playing a card is (engine/ui/cards/play.tsx): which card is armed, whether the
+ * The page ends in the footer (the credit with its Source and License & credits links, the theme's art's credit, and the instance's badges). The frame also holds what playing a card is (engine/ui/cards/play.tsx): which card is armed, whether the
  * hand is open and for which post, and the play form, so the HUD's hand and every post's own buttons read
  * one state. It also holds the page's one tip (engine/ui/tips/Tips.tsx), above the HUD and the page both so a spotlight can cut out either.
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { signInHref } from '../account/next.ts';
+import { useThemeKey } from '../appearance.ts';
 import { useBoot } from '../boot.tsx';
 import { useKayfa } from '../context.tsx';
 import type { BoardSummary } from '../data/api.ts';
@@ -39,6 +40,9 @@ export function Frame({ children }: { readonly children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [boards, setBoards] = useState<readonly BoardSummary[]>([]);
   const navId = useId();
+  const theme = useThemeKey();
+  /* A test's partial instance may offer no themes; a page always has its house theme. */
+  const art = ui.themes?.find((t) => t.key === theme)?.banner;
   const { pending } = useNavigation();
   /*
    * A move to another page reads as one: the page starts at its top and focus is on it, so a
@@ -82,9 +86,9 @@ export function Frame({ children }: { readonly children: ReactNode }) {
     ...(session.signedIn ? [] : [{ to: signInHref(path, here), label: 'Sign in' }]),
   ];
   /*
-   * Search (the search design, section 7, as amended by the owner): signed in, the banner's right side is a column, the host line with its
-   * loading meter on top and the search box on a row of its own under it (section 7 had the box take the host line's place; the host line
-   * now always shows). The boards bar ends in a Search link. On /search the page has its own keyword field, so the box is not drawn there.
+   * Search (the search design, section 7, as amended by the owner): signed in, the banner's right side is a column, the address with its
+   * loading meter on top and the search box on a row of its own under it (section 7 had the box take the address's place; the address
+   * now always shows). The column is a fixed width, so the address changing while a page opens moves nothing (frame.css, .kb-banner-side). The boards bar ends in a Search link. On /search the page has its own keyword field, so the box is not drawn there.
    * Signed out there is neither (a visitor reads no thread).
    */
   const onSearch = path === '/search';
@@ -92,17 +96,19 @@ export function Frame({ children }: { readonly children: ReactNode }) {
 
   return (
     <TipsProvider>
-      <PlayProvider>
-        <OpenThreadProvider>
+      {/* The open thread is read by the play form (a board card is played in a thread on its board, defaulting to this one), which PlayProvider draws: so the thread is provided outside it. */}
+      <OpenThreadProvider>
+        <PlayProvider>
         <div className="kb-frame" data-kb-loading={pending ? true : undefined}>
           <Wobble />
           <header className="kb-banner">
-            <Link to="/" className="kb-logo">{ui.copy.siteName}</Link>
+            {/* The name and, under it, the tagline: the masthead (frame.css, .kb-masthead). */}
+            <div className="kb-masthead">
+              <Link to="/" className="kb-logo">{ui.copy.siteName}</Link>
+              <span className="kb-tagline kb-muted kb-small">{ui.copy.siteTagline}</span>
+            </div>
             <div className="kb-banner-side">
-              <div className="kb-banner-host">
-                <span className="kb-tagline kb-muted kb-small">{ui.copy.siteTagline}</span>
-                <Loading />
-              </div>
+              <Loading />
               {box && <BannerSearch />}
             </div>
             <button type="button" className="kb-button kb-menu-button" aria-expanded={open} aria-controls={navId} onClick={() => setOpen((o) => !o)}>
@@ -124,9 +130,24 @@ export function Frame({ children }: { readonly children: ReactNode }) {
             </ul>
           </nav>
           <main ref={main} className="kb-page" tabIndex={-1} aria-busy={pending ? true : undefined}>{children}</main>
-          {/* The footer ends every board page: the credit and the instance's badges, which are decoration, and it links nothing. */}
+          {/*
+            * The footer ends every board page: the credit, two links (Source, where this deployment's source can be had, which AGPL section 13
+            * asks of every deployment, and License & credits, the /license page), the credit for the theme's art while a theme with art is on
+            * (links to the work and its license, as the license asks), and the instance's badges, which are decoration.
+            */}
           <footer className="kb-footer">
-            Powered by KayfaBB
+            <p className="kb-footer-credit">
+              Powered by KayfaBB
+              <span className="kb-footer-links">
+                <a href={ui.licensing.source}>Source</a>
+                <Link to="/license">License &amp; credits</Link>
+              </span>
+            </p>
+            {art && (
+              <p className="kb-art-credit">
+                Banner art: <a href={art.credit.source}>{art.credit.work}</a> by {art.credit.author}, <a href={art.credit.licenseUrl}>{art.credit.license}</a>
+              </p>
+            )}
             {badges.length > 0 && (
               <div className="kb-badges" aria-hidden="true">
                 {badges.map(([a, b]) => <span key={`${a} ${b}`} className="kb-badge"><span>{a}</span><span>{b}</span></span>)}
@@ -137,8 +158,8 @@ export function Frame({ children }: { readonly children: ReactNode }) {
           <div className="kb-vignette" aria-hidden="true" />
           <Hud />
         </div>
-        </OpenThreadProvider>
-      </PlayProvider>
+        </PlayProvider>
+      </OpenThreadProvider>
     </TipsProvider>
   );
 }

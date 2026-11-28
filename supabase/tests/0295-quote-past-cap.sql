@@ -1,3 +1,5 @@
+-- kayfabb-sql: alone
+-- This file holds wall-clock budgets, so it runs with nothing beside it (#1099).
 -- A real quote past the cap is read, never text (docs/plans/2026-11-13-quote-cut-plan.md, Tasks 1 and 3). bbcode_walk is the SQL port of engine/bbcode/parse.ts; a quote the parser reads at any depth is
 -- read here, and what stands inside one that is past the cap is in none of the reads: not `plain` (search, Says), not `unquoted` (own_words, rule_breaks, spring_facts), not an `excerpt`; its Act is
 -- in `quotes` (so No-quote sees it).
@@ -96,7 +98,7 @@ begin
   rule := tests.act((select id from characters where staff = 'qc-boss'), 'move', (select (s.value #>> '{}')::uuid from settings s where s.key = 'systemAnnouncements'),
     jsonb_build_object('kind', 'setRule', 'body', 'A rule.', 'params', jsonb_build_object('board', null, 'predicate', 'bannedWord', 'param', 'zqxjkvdeepwords', 'band', 'minor')), null, base);
   perform set_config('kayfabb.staff_writer', '', true);
-  q := tests.post(ch, th, 'The quoted post.', base + interval '1 minute');
+  q := tests.post(ch, th, 'The quoted post. zqxjkvdeepwords', base + interval '1 minute');
   -- the rule fires on the post's own words, so the checks below can tell
   own := tests.post(ch, th, 'I say zqxjkvdeepwords myself.', base + interval '2 minutes');
   select count(*) into n from rule_breaks(own);
@@ -124,7 +126,7 @@ declare
   ann uuid := tests.account('qc-ann'); bob uuid := tests.account('qc-bob');
   a uuid := tests.character(ann, 'Qc Ann'); b uuid := tests.character(bob, 'Qc Bob');
   t uuid := tests.thread('Qc thread');
-  p uuid := tests.post(a, t, 'Stopped.'); p2 uuid := tests.post(a, t, 'Another post.');
+  p uuid := tests.post(a, t, 'Stopped. hello'); p2 uuid := tests.post(a, t, 'Another post.');
   got text; n integer;
   bad text[] := '{}';
 begin

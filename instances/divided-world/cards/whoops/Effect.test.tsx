@@ -81,7 +81,7 @@ let boxHeight: number | null = null;
 let frameBox: Box | null = null;
 const boxNow = (): Box => ({ w: boxWidth, h: boxHeight ?? layoutLines * LINE_PX });
 
-const isBox = (el: HTMLElement) => el.classList?.contains('kb-act-main') || el.classList?.contains('kb-whoops-frame');
+const isBox = (el: HTMLElement) => el.classList?.contains('kb-act-main') || el.classList?.contains('kb-origin-area') || el.classList?.contains('kb-whoops-frame');
 
 beforeEach(() => {
   boxWidth = MAX_FRAME;
@@ -135,12 +135,18 @@ interface Options {
   readonly nameOf?: EffectProps['nameOf'];
   /** The instance's share washed that counts as clean; null is an instance whose settings carry none. */
   readonly clean?: number | null;
-  /** Drawn in a play's moment (`EffectProps.still`). */
+  /** Drawn in a play's moment (`EffectProps.moment`): the live effect for a reader who is nobody. */
+  readonly moment?: { readonly at: number } | null;
+  /** A stale `EffectProps.still` flag, which the effect no longer reads. */
   readonly still?: boolean;
   /** `thread` (the default) renders inside the post body's cell, `.kb-act-main`, which is then the ink's box; `origin` is the ORIGIN box, where the frame is. */
   readonly place?: 'thread' | 'origin';
+  /** At place `origin`, whether the ORIGIN box's content area is there (the default); false is Stick Around's view, where the words stand in no content area. */
+  readonly area?: boolean;
   /** What the engine draws beside the effect in the post body, such as the reactions row. */
   readonly beside?: ReactNode;
+  /** A second Whoops! effect, the lifted ORIGIN box's own, drawn inside the post body beside the first: the box lifted over the body's ink, holding its own content area and the effect in it. */
+  readonly nested?: boolean;
 }
 
 function mount(o: Options = {}) {
@@ -150,8 +156,9 @@ function mount(o: Options = {}) {
   let say: (view: CardView | null) => void = () => {};
   const show: EffectProps['show'] = (view) => { shown.push(view); say(view); };
   const props: EffectProps = {
+    covered: false,
     post: POST, plays: plays(o.layers ?? 1), states: o.states ?? {}, released: new Set(), written: new Map(), reader: { author: o.author ?? false, caster: false },
-    place: o.place ?? 'thread', reach: 'post', still: o.still ?? false, save, release: async (play) => ({ ok: true, value: { play, releasedAt: '' } }), show, met: o.met ?? (() => {}), ink: createClaims().at('post:whoops', 0), holdScreen: () => {}, marks: null, nameOf: o.nameOf ?? ((c) => CASTERS[c ?? ''] ?? 'A character'), give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null, children: <p>{textOf(layoutLines)}</p>,
+    place: o.place ?? 'thread', reach: 'post', still: o.still ?? false, moment: o.moment ?? null, save, release: async (play) => ({ ok: true, value: { play, releasedAt: '' } }), show, met: o.met ?? (() => {}), ink: createClaims().at('post:whoops', 0), holdScreen: () => {}, marks: null, nameOf: o.nameOf ?? ((c) => CASTERS[c ?? ''] ?? 'A character'), give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null, children: <p>{textOf(layoutLines)}</p>,
   };
   /* The saved states arrive from outside, as another device's save is heard: the host holds them and lets a test push a new set. */
   let push: (next: Record<string, EffectState>) => void = () => {};
@@ -169,16 +176,20 @@ function mount(o: Options = {}) {
     const [view, setView] = useState<CardView | null>(null);
     say = setView;
     const effect = <Effect {...props} post={{ ...props.post, currentPayload: payload }} plays={list} states={held} />;
+    const inner = o.nested ? <div className="kb-origin" data-kb-over-ink><div className="kb-origin-area" data-kb-content-area><Effect {...props} place="origin" ink={createClaims().at('post:whoops', 1)} /></div></div> : null;
     return (
       <>
-        {props.place === 'thread' ? <div className="kb-act-main">{effect}{o.beside}</div> : effect}
+        {props.place === 'thread' ? <div className="kb-act-main" data-kb-content-area>{effect}{o.beside}{inner}</div>
+          : o.area === false ? effect
+          /* The ORIGIN box as the engine draws it: the opening post's body, the box (lifted over its ink) and the box's own area. */
+          : <div className="kb-act-main" data-kb-content-area><div className="kb-origin" data-kb-over-ink><div className="kb-origin-area" data-kb-content-area>{effect}{o.beside}</div></div></div>}
         <Kit card="whoops" controls={view?.controls ?? []} />
       </>
     );
   }
   const world = renderInWorld(<Host />, { settings: { cardSettings: o.clean === null ? {} : { 'whoops.clean': o.clean ?? 95 } } });
   const root = world.container.querySelector('.kb-whoops') as HTMLElement;
-  return { ...world, shown, save: save as ReturnType<typeof vi.fn>, root, frame: world.container.querySelector('.kb-whoops-frame') as HTMLElement, cell: world.container.querySelector('.kb-act-main') as HTMLElement, hear: (next: Record<string, EffectState>) => act(() => push(next)), replay: () => act(() => replay()), edit: () => act(() => edit()) };
+  return { ...world, shown, save: save as ReturnType<typeof vi.fn>, root, frame: world.container.querySelector('.kb-whoops-frame') as HTMLElement, cell: world.container.querySelector('.kb-act-main') as HTMLElement, area: world.container.querySelector('.kb-origin-area') as HTMLElement, hear: (next: Record<string, EffectState>) => act(() => push(next)), replay: () => act(() => replay()), edit: () => act(() => edit()) };
 }
 
 /**
@@ -1185,11 +1196,74 @@ describe('the body\'s box', () => {
     expect(washed(root)[0]).toBeGreaterThan(0);
   });
 
-  test('in the ORIGIN box the frame is the surface and the box', () => {
-    const { frame, root } = mount({ place: 'origin' });
+  test('in the ORIGIN box the content area is the surface and the box, and the frame, a smaller element in it, is neither', () => {
+    /* The frame is the words' own element: smaller than the area, and sitting 12px right and 8px down in it. */
+    frameBox = { w: 100, h: 40 };
+    const realRect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      const at = this.classList.contains('kb-whoops-frame') ? { left: 12, top: 8 } : { left: 0, top: 0 };
+      return { ...at, right: at.left, bottom: at.top, width: 0, height: 0, x: at.left, y: at.top, toJSON() {} } as DOMRect;
+    };
+    try {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+      const { area, frame, root } = mount({ place: 'origin' });
+      for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); });
+      const ink = root.querySelector<HTMLCanvasElement>('canvas.kb-whoops-ink')!;
+      const sud = root.querySelector<HTMLCanvasElement>('canvas.kb-whoops-suds')!;
+      expect(sud.width, "the suds canvas is the area's width, not the frame's").toBe(boxNow().w);
+      expect([ink.style.left, ink.style.top], 'placed in the area, reaching out of the frame to its corner').toEqual(['-12px', '-8px']);
+      expect(ink.style.width, "the ink is the area's width").toBe(`${boxNow().w}px`);
+      expect(frame.style.overflow, 'the frame lets the ink reach out of it').toBe('visible');
+      expect(area.style.touchAction, 'the area is the surface that is held for the touch').toBe('pan-y pinch-zoom');
+      /* A press in the area outside the frame (the shares are the area's) washes. */
+      const [x, y] = inkSpot(inkOf(0));
+      press(area, [[x, y], [x + 0.05, y]]);
+      expect(washed(root)[0], 'a press on the area, outside the frame, washes').toBeGreaterThan(0);
+    } finally {
+      Element.prototype.getBoundingClientRect = realRect;
+    }
+  });
+
+  test("at place origin with no content area around it (Stick Around's view), the frame is the surface and the box, as before", () => {
+    const { frame, root } = mount({ place: 'origin', area: false });
+    expect(frame.style.overflow, 'no body, nothing to reach out to').toBe('');
     const [x, y] = inkSpot(inkOf(0));
     press(frame, [[x, y], [x + 0.05, y]]);
     expect(washed(root)[0]).toBeGreaterThan(0);
+  });
+
+  test('a lifted element that holds the body (the box, for its own ink) does not stop a stroke', () => {
+    /* The box is lifted over the opening post's ink and holds the area: a press in the area, which is inside it, is the area's own. */
+    const { area, root } = mount({ place: 'origin' });
+    const [x, y] = inkSpot(inkOf(0));
+    press(area, [[x, y], [x + 0.05, y], [x + 0.1, y]]);
+    expect(washed(root)[0], 'a press under the lifted box, in the body, starts a stroke').toBeGreaterThan(0);
+  });
+
+  test('a press inside a lifted element inside the body starts nothing, in the box and in the thread', () => {
+    for (const place of ['origin', 'thread'] as const) {
+      const chip = <div data-kb-over-ink><button type="button">React</button></div>;
+      const { root, unmount } = mount({ place, beside: chip });
+      const [x, y] = inkSpot(inkOf(0));
+      const down = fireEvent.pointerDown(screen.getByRole('button', { name: 'React' }), { clientX: px(x, y)[0], clientY: px(x, y)[1], pointerId: 1, button: 0, pointerType: 'mouse' });
+      expect(down, `${place}: the press is not prevented`).toBe(true);
+      expect(washed(root)[0], `${place}: nothing is washed`).toBe(0);
+      unmount();
+    }
+  });
+
+  test("with the effect on an outer body and another in a nested lifted box, a press on the box's words is the inner effect's alone, and one on the outer body's words the outer's alone", () => {
+    /* The box as the engine draws it, inside the opening post's body: lifted, holding its own area and its own effect. */
+    const { container, root: outer } = mount({ nested: true });
+    const [outerRoot, innerRoot] = [...container.querySelectorAll<HTMLElement>('.kb-whoops')];
+    expect(outerRoot, "the first effect is the outer body's").toBe(outer);
+    const frames = [...container.querySelectorAll<HTMLElement>('.kb-whoops-frame')];
+    const [x, y] = inkSpot(inkOf(0));
+    press(frames[1]!, [[x, y], [x + 0.05, y], [x + 0.1, y]]);
+    expect(washed(innerRoot!)[0], "the box's own effect takes a press on the box's words").toBeGreaterThan(0);
+    expect(washed(outerRoot!)[0], "the outer effect does not: the press is the lifted box's").toBe(0);
+    press(frames[0]!, [[x, y], [x + 0.05, y], [x + 0.1, y]]);
+    expect(washed(outerRoot!)[0], "a press on the outer body's own words is the outer effect's").toBeGreaterThan(0);
   });
 
   test('pointer events of type touch are ignored, so a finger is never read twice', () => {
@@ -1968,10 +2042,11 @@ describe('what the effect says to a screen reader', () => {
 });
 
 /*
- * Drawn in a play's moment (`EffectProps.still`; docs/plans/2026-11-03-effect-history-plan.md, Task 7): each layer as its saved state
- * says, nothing the reader does changing it, nothing saved, met or faded, and its words given to the moment's frame.
+ * Drawn in a play's moment (`EffectProps.moment`; docs/plans/2026-11-16-playable-moments-design.md, sections 2, 3 and 6): the live effect
+ * for a reader who is nobody, started from each layer's saved state. A scrub washes more on this screen, nothing is ever saved, and a
+ * moment is a fresh start each time it is mounted.
  */
-describe('in a moment, still', () => {
+describe('in a moment', () => {
   /** A saved state washing a layer about `share` of the way, as the author's strokes would. */
   function savedWash(layer: number, share: number): { state: { strokes: ReturnType<typeof packStroke>[] }; washed: number } {
     const ink = inkOf(layer);
@@ -1985,52 +2060,114 @@ describe('in a moment, still', () => {
     return { state: { strokes: strokes.map(packStroke) }, washed: ink.washed };
   }
   const at = '2026-10-29T22:00:00.000Z';
+  const MOMENT = { at: 1_000 };
   const lastView = (shown: readonly (CardView | null)[]) => shown.filter((v): v is CardView => v !== null).at(-1)!;
+  const clock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
 
-  test('a saved 40% wash draws as it was saved, with no control', () => {
+  test('a layer saved 40% washed starts 40% washed, and a scrub over it washes more, on this screen', () => {
     const wash = savedWash(0, 0.4);
-    const { root, shown } = mount({ still: true, states: { 'play-1': { state: wash.state, savedAt: at } } });
-    expect(washed(root)[0]).toBeCloseTo(wash.washed, 2);
-    expect(lastView(shown).controls).toEqual([]);
+    const { root, frame } = mount({ moment: MOMENT, states: { 'play-1': { state: wash.state, savedAt: at } } });
+    const start = washed(root)[0]!;
+    expect(start).toBeCloseTo(wash.washed, 2);
+    scrubTo(frame, root, 0, inkOf(0, savedOf(wash.state).strokes), Math.min(0.95, start + 0.2));
+    expect(washed(root)[0]!).toBeGreaterThan(start + 0.05);
   });
 
-  test('a pointer drag changes nothing, and nothing is saved or met', () => {
-    vi.useFakeTimers();
-    const met = vi.fn();
-    const wash = savedWash(0, 0.4);
-    const { root, frame, save } = mount({ still: true, author: true, met, states: { 'play-1': { state: wash.state, savedAt: at } } });
-    const before = washed(root);
+  test('save is never called, whatever is scrubbed, and no stroke is queued', () => {
+    clock();
+    const { root, frame, save, unmount } = mount({ moment: MOMENT, states: { 'play-1': { state: savedWash(0, 0.4).state, savedAt: at } } });
     scrubTo(frame, root, 0, inkOf(0), 0.9);
     act(() => { vi.advanceTimersByTime(SAVE_AFTER_MS * 4); });
-    expect(washed(root)).toEqual(before);
+    expect(washed(root)[0]!).toBeGreaterThan(0.4);
     expect(save).not.toHaveBeenCalled();
-    expect(met).not.toHaveBeenCalled();
+    unmount();
+    expect(save, 'a stroke left dirty is not sent as the post leaves').not.toHaveBeenCalled();
   });
 
-  test('a layer saved clean is not drawn, and nothing fades, even when the clean state arrives after it is drawn', () => {
-    const { root } = mount({ still: true, layers: 2, states: { 'play-1': { state: { strokes: [], clean: true }, savedAt: at } } });
-    expect(states(root)).toEqual(['clean', 'live']);
-    expect(root).not.toHaveAttribute('data-kb-fading');
-    const later = mount({ still: true, layers: 2 });
-    expect(states(later.root)).toEqual(['live', 'live']);
-    later.hear({ 'play-2': { state: { strokes: [], clean: true }, savedAt: at } });
-    expect(states(later.root)).toEqual(['live', 'clean']);
-    expect(later.root).not.toHaveAttribute('data-kb-fading');
+  test('the words are inert while a line is covered, the controls hold Hold to scrub, and holding it sweeps and reads each uncovered line, as live', () => {
+    clock();
+    layoutLines = TEXT_LINES;
+    const { root, shown } = mount({ moment: MOMENT });
+    expect(root.querySelector('[data-kb-whoops-layout]')).toHaveAttribute('inert');
+    expect(lastView(shown).controls.map((c) => c.label)).toEqual(['Hold to scrub']);
+    const region = root.querySelector<HTMLElement>('[data-kb-uncovered]')!;
+    expect(region).toBeEmptyDOMElement();
+    const button = screen.getByRole('button', { name: 'Hold to scrub' });
+    act(() => { fireEvent.keyDown(button, { key: ' ' }); });
+    for (let k = 0; k < 60 && region.textContent === ''; k++) act(() => { vi.advanceTimersByTime(500); });
+    act(() => { fireEvent.keyUp(button, { key: ' ' }); });
+    expect(washed(root)[0]!).toBeGreaterThan(0);
+    expect(region.textContent).toMatch(/L\d\d alpha beta gamma/u);
+  }, 30_000);
+
+  test('held for the same frames, the sweep washes as much in a moment as live', () => {
+    clock();
+    const held = (o: { moment?: { at: number } }) => {
+      const { root, unmount } = mount(o);
+      const button = screen.getByRole('button', { name: 'Hold to scrub' });
+      act(() => { fireEvent.keyDown(button, { key: ' ' }); });
+      act(() => { vi.advanceTimersByTime(2000); });
+      act(() => { fireEvent.keyUp(button, { key: ' ' }); });
+      const share = washed(root)[0]!;
+      unmount();
+      return share;
+    };
+    const live = held({});
+    expect(live).toBeGreaterThan(0);
+    expect(held({ moment: MOMENT })).toBeCloseTo(live, 5);
   });
 
-  test('its words: one layer as its caster\'s ink and share washed, three top first, a clean one "washed clean"', () => {
+  test('a reader forced to author in a moment still has no tool choice and never saves', () => {
+    clock();
     const wash = savedWash(0, 0.4);
-    const one = mount({ still: true, states: { 'play-1': { state: wash.state, savedAt: at } } });
-    expect(lastView(one.shown).state).toBe('As it landed');
-    expect(lastView(one.shown).notes).toEqual({ 'play-1': `Mrs. Hooligan's magenta, ${percentWashed(wash.washed, false)}% washed` });
-    expect(viewProblems(lastView(one.shown), { holds: false, covers: false })).toEqual([]);
-    one.unmount();
-    const three = mount({ still: true, layers: 3, states: { 'play-2': { state: { strokes: [], clean: true }, savedAt: at } } });
-    expect(lastView(three.shown).state).toBe('As it landed');
-    expect(lastView(three.shown).notes).toEqual({ 'play-3': "Spritey's yellow, 0% washed", 'play-2': "Gloomba's cyan, washed clean", 'play-1': "Mrs. Hooligan's magenta, 0% washed" });
-    expect(viewProblems(lastView(three.shown), { holds: false, covers: false })).toEqual([]);
+    const { root, frame, shown, save, unmount } = mount({ moment: MOMENT, author: true, states: { 'play-1': { state: wash.state, savedAt: at } } });
+    const view = lastView(shown);
+    expect(view.controls.map((c) => c.label)).toEqual(['Hold to scrub']);
+    expect(view.yours).toBeFalsy();
+    scrubTo(frame, root, 0, inkOf(0), 0.9);
+    act(() => { vi.advanceTimersByTime(SAVE_AFTER_MS * 4); });
+    expect(save).not.toHaveBeenCalled();
+    unmount();
+    expect(save, 'a stroke left dirty is not sent as the post leaves').not.toHaveBeenCalled();
+  });
+
+  test('remounted (Reset), it is 40% washed again', () => {
+    const wash = savedWash(0, 0.4);
+    const states = { 'play-1': { state: wash.state, savedAt: at } };
+    const first = mount({ moment: MOMENT, states });
+    scrubTo(first.frame, first.root, 0, inkOf(0), 0.9);
+    expect(washed(first.root)[0]!).toBeGreaterThan(0.5);
+    first.unmount();
+    const again = mount({ moment: MOMENT, states });
+    expect(washed(again.root)[0]).toBeCloseTo(wash.washed, 2);
+  });
+
+  describe('a stale `still` flag with no moment is ignored: the effect is the live one a reader sees', () => {
+    test('a scrub over a 40% washed layer washes more', () => {
+      const wash = savedWash(0, 0.4);
+      const { root, frame } = mount({ still: true, states: { 'play-1': { state: wash.state, savedAt: at } } });
+      const start = washed(root)[0]!;
+      scrubTo(frame, root, 0, inkOf(0, savedOf(wash.state).strokes), Math.min(0.95, start + 0.2));
+      expect(washed(root)[0]!).toBeGreaterThan(start + 0.05);
+    });
+
+    test('the words are inert while a line is covered, and the controls hold Hold to scrub', () => {
+      layoutLines = TEXT_LINES;
+      const { root, shown } = mount({ still: true });
+      expect(root.querySelector('[data-kb-whoops-layout]')).toHaveAttribute('inert');
+      expect(lastView(shown).controls.map((c) => c.label)).toEqual(['Hold to scrub']);
+    });
+
+    test('a layer washed clean fades', () => {
+      clock();
+      const { root, hear } = mount({ still: true, layers: 2 });
+      hear({ 'play-2': { state: { strokes: [], clean: true }, savedAt: at } });
+      expect(states(root)).toEqual(['live', 'clean']);
+      expect(root).toHaveAttribute('data-kb-fading');
+    });
   });
 });
+
 
 describe('the canvas, with the frame offset in the cell', () => {
   const realRect = Element.prototype.getBoundingClientRect;

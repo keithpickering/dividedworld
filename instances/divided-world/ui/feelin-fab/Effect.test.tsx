@@ -2,7 +2,7 @@
  * Feelin' Fab's effect on the foil (docs/plans/2026-11-06-shine-plan.md, Task 9; the design's sections 1, 3, 5 and 6): the count of
  * Feelin' Fabs up on the post picks the grade of holographic foil drawn on a canvas under the words (one pearl, two bands, three
  * prism), seeded from public ids only. The palette is the board's, chosen by the band the board leaves free; the loop (the page's
- * one animation loop) draws it in view and not otherwise, and a play's moment draws it once at rest. The foil itself and the band are
+ * one animation loop) draws it in view and not otherwise, and a play's moment draws it the same way. The foil itself and the band are
  * tested in the engine; here the foil is a spy, so what the Effect hands it is what is read.
  */
 import fs from 'node:fs';
@@ -51,10 +51,14 @@ const read = (p: string) => fs.readFileSync(path.resolve(here, p), 'utf8');
 const post: Act = { id: 'p1', character: 'c1', kind: 'post', thread: 't1', targetActId: null, seq: 1, createdAt: '2026-11-02T12:00:00Z', payload: { body: 'hi' }, currentPayload: { body: 'hi' }, editedAt: null, shownEditedAt: null };
 const playOf = (n: number): CardPlay => ({ id: `f${n}`, card: 'feelin-fab', layer: n, caster: 'c2', message: '', config: {}, playedAt: '2026-11-02T12:00:00Z', post: 'p1' });
 const props = (level: number): EffectProps => ({
-  post, plays: Array.from({ length: level }, (_, i) => playOf(i + 1)), states: {}, released: new Set(), written: new Map(), reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false,
+  covered: false,
+  post, plays: Array.from({ length: level }, (_, i) => playOf(i + 1)), states: {}, released: new Set(), written: new Map(), reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false, moment: null,
   show: () => {}, met: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
   children: <p data-kb-words>Hello there.</p>,
 });
+/* A play's moment, as the engine hands it: its own clock, and spies on everything that would save, release or count a view. */
+const spies = () => ({ save: vi.fn(async () => ({ ok: false as const, error: 'no' })), release: vi.fn(async () => ({ ok: false as const, error: 'no' })), met: vi.fn() });
+const inMoment = (level: number, spy = spies()): EffectProps => ({ ...props(level), moment: { at: Date.parse('2026-11-02T12:30:00Z') }, ...spy });
 const box = () => document.querySelector('[data-kb-fab]') as HTMLElement;
 const canvas = () => box().querySelector('canvas') as HTMLCanvasElement;
 const foils = () => made;
@@ -226,7 +230,7 @@ describe("Feelin' Fab", () => {
   };
   test('in a post body four times its words\' area, the foil is redrawn at a quarter of the rate; with no body, at the full rate', () => {
     inBody(300, 480);
-    const r = render(<div className="kb-act-main"><FeelinFabEffect {...props(1)} /></div>);
+    const r = render(<div className="kb-act-main" data-kb-content-area><FeelinFabEffect {...props(1)} /></div>);
     expect(probe.share(box())).toBe(0.25);
     r.unmount();
     render(<FeelinFabEffect {...props(1)} />);
@@ -412,21 +416,39 @@ describe("Feelin' Fab", () => {
     expect(made[1]!.release).toHaveBeenCalledTimes(1);
   });
 
-  test('a play\'s moment (still) draws once at the rest light and registers nothing that moves', () => {
+  test('a stale still flag changes nothing: with still true and no moment it is the live foil, registered with the loop, drawn in view at the moving light', () => {
     const r = render(<FeelinFabEffect {...props(3)} still />);
     const host = box();
-    expect(draws()).toBe(1);
-    expect(made[0]!.opts.pattern).toBe('prism');
-    const call = made[0]!.draw.mock.calls[0]!;
-    expect(call[3]).toEqual(REST);
-    expect(call[1]).toEqual({ w: 300, h: 120 });
-    expect(canvas().width).toBe(450);
+    expect(draws()).toBe(0);
     void see(canvas(), true);
-    frames(10);
-    expect(probe.draws(host)).toBe(0);
-    expect(probe.running()).toBe(false);
-    expect(draws()).toBe(1);
+    frames(4);
+    expect(draws()).toBeGreaterThanOrEqual(2);
+    expect(made[0]!.opts.pattern).toBe('prism');
+    expect(made[0]!.draw.mock.calls[0]![3]).not.toEqual(REST);
+    expect(probe.draws(host)).toBeGreaterThanOrEqual(1);
+    expect(probe.running()).toBe(true);
     r.unmount();
+    expect(probe.draws(host)).toBe(0);
+  });
+
+  test('a play\'s moment is the live foil: it registers with the loop, draws in view with the level by the plays, and calls save, release and met never', () => {
+    const spy = spies();
+    const r = render(<FeelinFabEffect {...inMoment(3, spy)} />);
+    const host = box();
+    expect(draws()).toBe(0);
+    void see(canvas(), true);
+    frames(4);
+    expect(draws()).toBeGreaterThanOrEqual(2);
+    expect(made[0]!.opts.pattern).toBe('prism');
+    expect(box()).toHaveAttribute('data-kb-level', '3');
+    expect(made[0]!.draw.mock.calls[0]![3]).not.toEqual(REST);
+    expect(probe.draws(host)).toBeGreaterThanOrEqual(1);
+    expect(probe.running()).toBe(true);
+    r.unmount();
+    expect(probe.draws(host)).toBe(0);
+    expect(spy.save).not.toHaveBeenCalled();
+    expect(spy.release).not.toHaveBeenCalled();
+    expect(spy.met).not.toHaveBeenCalled();
   });
 
   test('reduced motion draws the post once, at the rest light, and the loop stops', async () => {
@@ -486,10 +508,13 @@ describe("Feelin' Fab", () => {
     expect(made.some((f) => f.opts.palette === FAB_STOPS.dark && f.draw.mock.calls.length > 0)).toBe(true);
   });
 
-  test('a moment (still) redraws with the other board\'s palette when the board switches, too', async () => {
-    render(<FeelinFabEffect {...props(1)} still />);
+  test('a moment redraws with the other board\'s palette when the board switches, like a live post', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    render(<FeelinFabEffect {...inMoment(1)} />);
+    void see(canvas(), true); frames(3);
     expect(made[0]!.opts.palette).toEqual(FAB_STOPS.light);
     await act(async () => { document.documentElement.setAttribute('data-kb-mode', 'dark'); await Promise.resolve(); });
+    frames(3, 200);
     expect(made.some((f) => f.opts.palette === FAB_STOPS.dark && f.draw.mock.calls.length === 1)).toBe(true);
     expect(probe.running()).toBe(false);
   });
@@ -529,7 +554,7 @@ describe("Feelin' Fab", () => {
    free one, the foil is drawn from FAB_BRIGHT on both boards and the post body asks for the bright ink; with it off nothing is as it was. */
 describe("Feelin' Fab, bright", () => {
   const bodyOfPost = () => document.querySelector('.kb-act-main') as HTMLElement;
-  const inBody = (level = 1) => render(<div className="kb-act-main"><FeelinFabEffect {...props(level)} /></div>);
+  const inBody = (level = 1) => render(<div className="kb-act-main" data-kb-content-area><FeelinFabEffect {...props(level)} /></div>);
   const effects = (on: boolean) => act(async () => { if (on) document.documentElement.setAttribute('data-kb-effects', 'bright'); else document.documentElement.removeAttribute('data-kb-effects'); await Promise.resolve(); });
 
   test('FAB_BRIGHT is the bench\'s six full-saturation stops, red to violet', () => {
@@ -596,17 +621,19 @@ describe("Feelin' Fab, bright", () => {
     expect(probe.running()).toBe(false);
   });
 
-  test('a moment (still) draws bright once and redraws when the mark changes', async () => {
-    render(<div className="kb-act-main"><FeelinFabEffect {...props(1)} still /></div>);
+  test('a moment draws bright and redraws when the mark changes, like a live post', async () => {
+    render(<div className="kb-act-main" data-kb-content-area><FeelinFabEffect {...inMoment(1)} /></div>);
+    void see(canvas(), true); frames(3);
     expect(made.at(-1)!.opts.palette).toEqual(FAB_STOPS.light);
     await effects(true);
+    frames(10, 1000);
     expect(made.at(-1)!.opts.palette).toEqual(FAB_BRIGHT);
     expect(bodyOfPost()).toHaveAttribute('data-kb-bright-ink');
   });
 
   test('a takeover that moves the words to another body while bright is on unmarks the old body and marks the new one', () => {
     document.documentElement.setAttribute('data-kb-effects', 'bright');
-    render(<><div className="kb-act-main" id="a"><FeelinFabEffect {...props(1)} /></div><div className="kb-act-main" id="b" /></>);
+    render(<><div className="kb-act-main" data-kb-content-area id="a"><FeelinFabEffect {...props(1)} /></div><div className="kb-act-main" data-kb-content-area id="b" /></>);
     const a = document.getElementById('a')!, b = document.getElementById('b')!;
     expect(a).toHaveAttribute('data-kb-bright-ink');
     b.appendChild(box());
@@ -619,7 +646,7 @@ describe("Feelin' Fab, bright", () => {
   test.each([['reduced motion', () => document.documentElement.setAttribute('data-kb-motion', 'reduce'), true], ['out of view', () => {}, false]] as const)('turning it off while the loop sleeps (%s) clears the mark', async (_name, setUp, inView) => {
     document.documentElement.setAttribute('data-kb-effects', 'bright');
     setUp();
-    render(<div className="kb-act-main"><FeelinFabEffect {...props(1)} /></div>);
+    render(<div className="kb-act-main" data-kb-content-area><FeelinFabEffect {...props(1)} /></div>);
     void see(canvas(), true); frames(3);
     if (!inView) { void see(canvas(), false); frames(3, 100); }
     expect(bodyOfPost()).toHaveAttribute('data-kb-bright-ink');
@@ -635,7 +662,55 @@ describe("Feelin' Fab, bright", () => {
     expect(bodyOfPost()).not.toHaveAttribute('data-kb-bright-ink');
   });
 
-  test('with no body (the ORIGIN box, a view of its own) there is nothing to mark and the foil is still bright', () => {
+  /* In a spun thread's ORIGIN box (docs/plans/2026-11-15-origin-box-effects-design.md, section 6): the effect sits in the box's area, which is
+     inside the opening post's body. The nearest marked area is the effect's: the foil, the density, the rate and the bright ink are the area's. */
+  describe("in the ORIGIN box, inside the opening post's body", () => {
+    const OUTER = { w: 900, h: 700 }, AREA = { w: 600, h: 300 }, OWN = { w: 300, h: 120 };
+    const rectOf = (w: number, h: number, left = 0, top = 0) => ({ x: left, y: top, left, top, right: left + w, bottom: top + h, width: w, height: h, toJSON: () => ({}) });
+    const inBox = (level = 1) => {
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        if (this.classList.contains('kb-act-main')) return rectOf(OUTER.w, OUTER.h);
+        if (this.classList.contains('kb-origin-area')) return rectOf(AREA.w, AREA.h, 10, 40);
+        return rectOf(OWN.w, OWN.h, 20, 60);
+      });
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-act-main') ? OUTER.w : this.classList.contains('kb-origin-area') ? AREA.w : 0; });
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-act-main') ? OUTER.h : this.classList.contains('kb-origin-area') ? AREA.h : 0; });
+      return render(<div className="kb-act-main" data-kb-content-area><div className="kb-origin-area" data-kb-content-area><FeelinFabEffect {...props(level)} place="origin" /></div></div>);
+    };
+    const area = () => document.querySelector('.kb-origin-area') as HTMLElement;
+
+    test('the foil is placed over the area, not the outer body', () => {
+      inBox();
+      /* The host is at (20, 60) and the area at (10, 40): the area's corner is (-10, -20) from the host. */
+      expect([canvas().style.left, canvas().style.top, canvas().style.width, canvas().style.height], 'the foil is the area box').toEqual(['-10px', '-20px', '600px', '300px']);
+    });
+
+    test('the area is marked for the bright ink when the band is bright, and the outer body is not', () => {
+      document.documentElement.setAttribute('data-kb-effects', 'bright');
+      inBox();
+      expect(area(), 'the area carries the mark').toHaveAttribute('data-kb-bright-ink');
+      expect(bodyOfPost(), 'the outer body does not').not.toHaveAttribute('data-kb-bright-ink');
+    });
+
+    test('the density and the rate are those of the words box in the area', () => {
+      inBox();
+      const k = Math.min(1, Math.max(0.5, Math.sqrt((OWN.w * OWN.h) / (AREA.w * AREA.h))));
+      expect(canvas().width, 'paintScale(host, area)').toBe(Math.round(AREA.w * 1.5 * k));
+      expect(canvas().height).toBe(Math.round(AREA.h * 1.5 * k));
+      expect(probe.share(box()), 'paintShare(host, area)').toBe(Math.min(1, Math.max(0.25, (OWN.w * OWN.h) / (AREA.w * AREA.h))));
+    });
+
+    test('on unmount the mark is gone', () => {
+      document.documentElement.setAttribute('data-kb-effects', 'bright');
+      const r = inBox();
+      expect(area()).toHaveAttribute('data-kb-bright-ink');
+      const a = area();
+      r.unmount();
+      expect(a, 'the area is unmarked').not.toHaveAttribute('data-kb-bright-ink');
+    });
+  });
+
+  test('with no body (the view Stick Around draws, which lifts the words out of every area) there is nothing to mark and the foil is still bright', () => {
     document.documentElement.setAttribute('data-kb-effects', 'bright');
     render(<FeelinFabEffect {...props(1)} place="origin" />);
     void see(canvas(), true); frames(2);
@@ -660,7 +735,7 @@ describe("Feelin' Fab, bright", () => {
     expect(css).toMatch(/:root\s*\{[^}]*--kb-bright-ink:\s*#ffffff;[^}]*--kb-bright-outline:\s*#000000;/u);
     expect(css.match(/\.dw-fab\s*\{[^}]*\}/u)![0]).not.toMatch(/--kb-bright-/u);
     expect(css).toMatch(/:root\[data-kb-effects="bright"\]\s+\.dw-fab:not\(\[data-kb-bleed\]\)\s+>\s+\.dw-fab-words\s*\{[^}]*color:\s*var\(--kb-bright-ink\)[^}]*text-shadow:[^}]*var\(--kb-bright-outline\)/u);
-    expect(css).toMatch(/\.kb-act-main\[data-kb-bright-ink\]\s+\.dw-fab-words\s*\{[^}]*text-shadow:\s*inherit/u);
+    expect(css).toMatch(/\[data-kb-content-area\]\[data-kb-bright-ink\]\s+\.dw-fab-words\s*\{[^}]*text-shadow:\s*inherit/u);
   });
 });
 
@@ -853,12 +928,27 @@ describe("Feelin' Fab drawing in a worker", () => {
     } finally { vi.useRealTimers(); }
   });
 
-  test('a play\'s moment (still) never adopts: it is drawn once, at rest, on the page, with no worker', () => {
+  test('a stale still flag changes nothing in the worker either: still true with no moment hands the canvas over and posts draws', async () => {
     render(<FeelinFabEffect {...props(3)} still />);
-    expect(transferred).toEqual([]);
-    expect(FakeWorker.made).toHaveLength(0);
-    expect(draws()).toBe(1);
-    expect(canvas().width).toBe(450);
+    expect(transferred).toEqual([canvas()]);
+    void see(canvas(), true);
+    await run(2);
+    expect(made).toHaveLength(0);
+    expect(posted().length).toBeGreaterThanOrEqual(1);
+  });
+
+  test('a play\'s moment is adopted by the worker like a live post, and its spies stay untouched', async () => {
+    const spy = spies();
+    render(<FeelinFabEffect {...inMoment(3, spy)} />);
+    expect(transferred).toEqual([canvas()]);
+    expect(worker().of('adopt')).toHaveLength(1);
+    void see(canvas(), true);
+    await run(2);
+    expect(made).toHaveLength(0);
+    expect(posted().length).toBeGreaterThanOrEqual(1);
+    expect(spy.save).not.toHaveBeenCalled();
+    expect(spy.release).not.toHaveBeenCalled();
+    expect(spy.met).not.toHaveBeenCalled();
   });
 
   test('a change of level gives the post a new canvas element (a transferred one cannot be handed over again), and lets the old go', async () => {

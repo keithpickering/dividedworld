@@ -26,22 +26,30 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ENGINE_DEFAULT_PRONOUNS, words } from '../../rules/pronouns.ts';
-import { casterMessage, castOnPost, decideSet, MESSAGE_MOST, playOf, withheld, type CardEffect, type CardTarget } from '../../rules/cards.ts';
+import { isPost } from '../../rules/types.ts';
+import { casterMessage, castOnPost, cuttable, decideSet, MESSAGE_MOST, playOf, withheld, type CardEffect, type CardTarget } from '../../rules/cards.ts';
 import { useKayfa } from '../context.tsx';
-import type { Act, Id } from '../data/api.ts';
+import type { Act, Id, PostPlaysRead } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
 import { Editor } from '../composer/Editor.tsx';
 import { framingArgs } from '../composer/text.ts';
+import { LockedOutNote } from '../composer/LockedOutNote.tsx';
+import { useLockedOutUntil } from '../composer/lockout.ts';
 import { Orbs } from '../orbs/Orbs.tsx';
+import { ThreadPicker, type ChosenThread } from '../characters/ThreadPicker.tsx';
+import { useOpenThread } from '../thread/open.tsx';
 import { usePlayer } from '../player.tsx';
 import { Link } from '../router.tsx';
 import { newer } from '../thread/feed.ts';
 import { faceOf, orbs, plainRefusal, withCardEconomy } from './faces.ts';
 import { caughtWords } from './marks.ts';
 import { endsWords, landing, landingOn, landsWords, lengthOf, springWords, targetOf, waysOn } from './land.ts';
-import type { CardPlay } from './types.ts';
-import { effectCards, livePlays, PLAYS_PER_POST, readEffects, stackPlays, usePlays } from './plays.ts';
+import type { CardPlay, ConfigFormProps } from './types.ts';
+import { usePierce } from './pierce.ts';
+import { effectCards, livePlays, readEffects, stackPlays, usePlays } from './plays.ts';
+import { usePostVersion } from './tails.ts';
+import { RewindPoints } from './RewindPoints.tsx';
 import type { PlayTarget } from './play.tsx';
 import { conditionWords, countOf, fieldOfRefusal, noConditions, SetConditions, whenOf, type ConditionsDraft, type Field, type Problems } from './SetConditions.tsx';
 import './play.css';
@@ -62,6 +70,9 @@ export interface PlayFormProps {
   /** The play is over but the form stays (a cast a trap caught, whose reply is still in the editor): what `onPlayed` does for the screen, short of closing. */
   readonly onSpent?: () => void;
 }
+
+/** A post's own plays as the effects the server reads on it (`effectsOf`): the card, the play, its reach and its end. */
+const ownEffects = (plays: readonly CardPlay[]): CardEffect[] => plays.map((p) => ({ card: p.card, act: p.id, ...(p.reach ? { reach: p.reach } : {}), ...(p.ends ? { ends: p.ends } : {}) }));
 
 /** Where the message's counter starts to speak: its last stretch before the limit. */
 const MESSAGE_NEAR = MESSAGE_MOST - 20;
@@ -92,6 +103,12 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [again, setAgain] = useState(false);
+  /* A board card is written in a thread on its board, chosen here: the thread the player has open when it is on that board, else none until one is picked (SQL: 0438). */
+  const open = useOpenThread();
+  const [picked, setPicked] = useState<ChosenThread | null | undefined>(undefined);
+  /* Only a play on a board is a board card. */
+  const boardTarget = target.reach?.reach === 'board' ? target.reach.target : null;
+  const boardThread: ChosenThread | null = boardTarget === null ? null : picked !== undefined ? picked : open !== null && open.board === boardTarget ? { id: open.id, title: open.title } : null;
   /* A Move's conditions (SetConditions.tsx): kept here so a closed group does not lose them, and sent only with a Set. `placed` is a refusal the server gave that belongs to a field. */
   const [draft, setDraft] = useState<ConditionsDraft>(noConditions);
   const [whenOpen, setWhenOpen] = useState(false);
@@ -118,14 +135,14 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const accountNow = useRef(account);
   accountNow.current = account;
   /* The post as it stands: its edits change its length and so its price, and the click's copy is only where it starts. */
-  const [live, setLive] = useState(() => seen.reduce<Act | null>((held, a) => (a.id === target.post?.id && a.kind === 'post' ? (held ? newer(held, a) : a) : held), target.post));
+  const [live, setLive] = useState(() => seen.reduce<Act | null>((held, a) => (a.id === target.post?.id && isPost(a.kind) ? (held ? newer(held, a) : a) : held), target.post));
   const post = live !== null && target.post !== null && live.id === target.post.id ? live : target.post;
   const postId = target.post?.id ?? null;
   const postThread = target.post?.thread ?? null;
   useEffect(() => {
     if (postId === null || postThread === null) return;
     let open = true;
-    const take = (a: Act) => { if (open && a.id === postId && a.kind === 'post') setLive((held) => (held ? newer(held, a) : a)); };
+    const take = (a: Act) => { if (open && a.id === postId && isPost(a.kind)) setLive((held) => (held ? newer(held, a) : a)); };
     /* The form opens at once from the answer read before it (it may be up to 30 s old); the post is read again here in the background, so an edit in the gap reaches the price. */
     try { void api.actsById([postId]).then((again) => { for (const a of again) take(a); }, () => { /* the live edits still arrive */ }); } catch { /* ditto */ }
     const stop = api.subscribeThread(postThread, { onAct: take });
@@ -141,7 +158,9 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   /* How the card is played (the card mechanic's design, section 1; the face-down Moves design, section 8). */
   const how = rules ? playOf(rules) : 'cast';
   /* Read on every render: a play landing on the post meanwhile (live) changes what it can take. The plays that hold a place in the stack, as the server counts it: a spent fall holds its place, though it draws no layer. */
-  const carried = stackPlays(usePlays(target.plays, home).plays, api.now());
+  const homePlays = usePlays(target.plays, home);
+  const version = usePostVersion(home);
+  const carried = stackPlays(homePlays.plays, api.now());
   /*
    * The post is one of the player's own characters'. `waysOn` says which ways a cast card lands there, the same answer the post's mark
    * reads. It is asked without the card's settings, so the choice never comes or goes as the player types.
@@ -149,10 +168,13 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
    * on a post. A faceUpOnly card (it writes, needs a message, draws or runs a drive) is only cast face up, by decideSet.
    * A remembered Set face down never opens a card as a set that cannot be one, since `setting` follows `ways`. A set card is set there alone.
    */
+  /* The acting character's live pierce, if any: a ward at or below it does not turn this cast away, and the cast spends it. */
+  const pierceUp = usePierce(player.hudCharacter?.id ?? null, target.plays);
+  const pierce = pierceUp?.upTo;
   const ownPost = !beyond && post !== null && player.actingCharacters.some((c) => c.id === post.character);
   /* A card that replies writes its reply with the play, face up (`faceUpOnly`): its form holds the editor and offers no face-down choice, and waysOn never says it sets. */
   const replying = rules?.replies === true;
-  const ways = rules && post && !beyond && how === 'cast' ? waysOn(rules, post, carried, { cards: instance.cards, own: ownPost, now: api.now() }) : { cast: false, set: false };
+  const ways = rules && post && !beyond && how === 'cast' ? waysOn(rules, post, carried, { cards: instance.cards, own: ownPost, now: api.now(), postEffects: instance.settings.postEffects, states: homePlays.states, version, ...(pierce === undefined ? {} : { pierce }) }) : { cast: false, set: false };
   const choosing = how === 'cast' && ownPost && ways.cast && ways.set;
   const setting = how === 'set' || (how === 'cast' && ownPost && ways.set && (!ways.cast || down));
   /* A Set is the post author's own: the character that wrote it sets it, which is the HUD's unless the post is another mask's. */
@@ -161,8 +183,11 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const face = useMemo(() => (rules ? faceOf(rules, cardUi, priced, ui.copy.cardKinds) : null), [rules, cardUi, priced, ui.copy.cardKinds]);
   const hud = player.hudCharacter;
   const wallet = player.wallet;
+  /* A lockout holds one character in one thread: a play on a post there, on the thread, or on a character reached from a post there is refused; a play on a board is no part of a thread. */
+  const lockThread = beyond?.reach === 'board' ? boardThread?.id ?? null : beyond?.reach === 'thread' ? beyond.target : postThread;
+  const lockedUntil = useLockedOutUntil(setting ? setter : hud, lockThread);
 
-  const context = { cards: instance.cards, ...(beyond?.above ? { above: beyond.above } : {}), ...(setting ? { faceDown: true as const } : {}) };
+  const context = { cards: instance.cards, now: api.now(), postEffects: instance.settings.postEffects, states: homePlays.states, version, ...(pierce === undefined ? {} : { pierce }), ...(beyond?.above ? { above: beyond.above } : {}), ...(setting ? { faceDown: true as const } : {}) };
   const lands = !rules || !goal ? { ok: false as const, why: 'there is no such card' }
     : beyond ? landingOn(rules, goal, carried, context) : landing(rules, post!, carried, context);
   /* The live price effects above the target, from the plays the page holds on its thread, board and author (a post's) or the ones the reach was read with: each says which card adds what, where. */
@@ -191,11 +216,14 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     if (!rules || setting) return 0;
     try {
       const checked = rules.validateConfig(config);
-      return goal ? rules.playPrice(priced, goal, checked.ok ? checked.value : config ?? {}) : 0;
+      /* The plays the post carries, as the server reads them for the price (`decidePlay`'s effects). Read from the store's plays, which hold still between renders, so the memo holds. */
+      const now = api.now();
+      const effects = ownEffects(livePlays(stackPlays(homePlays.plays, now), now).filter((p) => !p.caught));
+      return goal ? rules.playPrice(priced, goal, checked.ok ? checked.value : config ?? {}, effects) : 0;
     } catch {
       return 0;
     }
-  }, [rules, setting, priced, goal, config]);
+  }, [rules, setting, priced, goal, config, homePlays.plays, api]);
   /* What the card itself asks (`ownPrice`, the surcharge row), and with the price effects on it (`price`, what is paid). */
   const price = ownPrice + raises.reduce((sum, r) => sum + r.add, 0);
 
@@ -228,12 +256,15 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const shortWords = short && wallet ? plainRefusal(`that costs ${orbs(price)}, and your wallet holds ${orbs(wallet.balance)}`) : '';
   /* A Set waits for the card's own settings to be accepted, as a cast's price does (a set card that names a card has no card until the player names one). */
   const unsettled = setting && !rules.validateConfig(config).ok;
+  /* A rewind names the point it goes back to, and a form with none picked (or none offered) plays nothing. */
+  const unpicked = rules.rewind !== undefined && !rules.validateConfig(config).ok;
   const flawed = Object.keys(problems).length > 0;
   /* The reply is a post: a letter or a digit in it, and no longer than a post may be. */
   const replyMost = screen.postMaxLength;
   const unwritten = replying && (!/[\p{L}\p{N}]/u.test(reply) || [...reply].length > replyMost);
   const out = wasCaught && player.loaded && (player.cards.find((c) => c.card === card)?.held ?? 0) === 0;
-  const blocked = spent || out || unwritten || busy || !setter || (!setting && !wallet) || short || !lands.ok || unsettled || flawed;
+  const waitsOnThread = boardTarget !== null && how !== 'use' && boardThread === null;
+  const blocked = spent || out || unwritten || busy || !setter || (!setting && !wallet) || short || !lands.ok || unsettled || unpicked || flawed || lockedUntil !== null || (boardTarget !== null && how !== 'use' && boardThread === null);
   const nameOf = (who: string) => draft.who.find((c) => c.id === who)?.name ?? 'someone';
   /* What the Set does, in the form's one sentence: the conditions read back where there are any (a locked phrase is the card's Says), the card's plain sentence where there are none. */
   const springs = when || lockedSays ? `Springs ${conditionWords({ ...when, ...(lockedSays ? { says: lockedSays } : {}) }, nameOf)}, and lands on ${landsWords(rules)}.` : springWords(rules);
@@ -268,12 +299,14 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   };
   /* No answer came back: read what the play would have changed before offering it again. */
   const read = async () => {
-    const [, acts] = await Promise.all([player.refresh(), beyond
-      ? api.effectsAbove(beyond.reach === 'character' ? [beyond.target] : [], beyond.reach === 'thread' ? beyond.target : null, beyond.reach === 'board' ? beyond.target : null).then((a) => a.map((p) => p.act))
-      : api.cardsOn(post!.id, PLAYS_PER_POST)]);
+    const [, got] = await Promise.all([player.refresh(), beyond
+      ? api.effectsAbove(beyond.reach === 'character' ? [beyond.target] : [], beyond.reach === 'thread' ? beyond.target : null, beyond.reach === 'board' ? beyond.target : null).then((a): PostPlaysRead => ({ plays: a.map((p) => p.act), counts: [] }))
+      : api.postPlays([post!.id])]);
+    const acts = got.plays;
     /* The read carries the plays' ends too (an admin's reversal): they join the store, but name no caster. */
     await target.know(acts.filter((a) => a.kind !== 'card_end').map((a) => a.character));
     target.plays.add(acts);
+    target.plays.setCounts(got.counts);
     await readEffects(api, target.plays, acts, effectCards(ui));
   };
   const verb = setting ? 'Set' : how === 'use' ? 'Use' : 'Play';
@@ -309,7 +342,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       try {
         answer = beyond
           ? how === 'use' ? await api.useCard(card, hud.id, beyond.target, config ?? {}, message, beyond.reach, post?.id)
-            : await api.playCard(card, hud.id, beyond.target, config ?? {}, message, beyond.reach, post?.id)
+            : await api.playCard(card, hud.id, beyond.target, config ?? {}, message, beyond.reach, post?.id, undefined, undefined, boardThread?.id)
           : setting ? await (when ? api.setCard(card, setter.id, post!.id, config ?? {}, when) : api.setCard(card, setter.id, post!.id, config ?? {}))
           : how === 'use' ? await api.useCard(card, hud.id, post!.id, config ?? {}, message)
           : replying ? await api.playCard(card, hud.id, post!.id, config ?? {}, message, undefined, undefined, undefined, { body: reply, ...(framingArgs(reply).length > 0 ? { framing: framingArgs(reply)[0] } : {}) })
@@ -335,6 +368,17 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   };
 
   const Config = cardUi?.ConfigForm;
+  /* A card that cuts is given the Gimmicks it may end on its target: the store's live plays there (a post's own, or a character's, which the page reads above its posts), and the engine's `cuttable` says which. */
+  const gimmicks: ConfigFormProps['gimmicks'] = rules?.cuts === undefined || !goal ? undefined : (() => {
+    const now = api.now();
+    /* As the ghost marks read them (`effectsOf`): a caught play is no Gimmick there. */
+    const plays = livePlays(carried, now).filter((p) => !p.caught);
+    const effects = ownEffects(plays);
+    const named = new Set(cuttable(rules, effects, goal, new Date(now), (key) => instance.cards.find((c) => c.key === key)).map((e) => e.act));
+    return plays.filter((p) => named.has(p.id) && p.caster !== null)
+      .sort((a, b) => Date.parse(a.playedAt) - Date.parse(b.playedAt))
+      .map((p) => ({ play: p.id, card: p.card, caster: p.caster!, ...(p.ends ? { ends: p.ends } : {}) }));
+  })();
   const surcharge = cardUi?.surcharge?.(priced) ?? 'This post';
   const hint = `${id}-hint`;
   const pick = (value: boolean) => { setDown(value); onChoose?.(value); setRefusal(null); setAgain(false); };
@@ -371,9 +415,19 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
               ? <>On <Link to={target.to} onClick={onClose}>{beyond?.name ?? target.title}</Link>{beyond?.reach === 'character' ? `, on every post of ${words(beyond.pronouns ?? ENGINE_DEFAULT_PRONOUNS).theirs}` : beyond?.reach === 'thread' ? ', the whole thread' : beyond?.reach === 'board' ? ', the whole board' : ''}, until its time is up.</>
               : <>On <Link to={target.to} onClick={onClose}>{target.author}'s post #{post.seq}</Link> in “{target.title}”, {length} {length === 1 ? 'character' : 'characters'} long.</>}
           </p>
+          {boardTarget !== null && how !== 'use' && (
+            <div className="kb-play-board-thread">
+              <p className="kb-play-label">Play it in a thread on {beyond?.name ?? 'this board'}</p>
+              {/* Keyed by the open thread, which may be published a moment after the form opens: the field then starts on it. */}
+              <ThreadPicker key={open?.id ?? ''} only={boardTarget} value={boardThread} onChange={setPicked} />
+              {/* Kept mounted so a screen reader hears its text when it comes back after a pick is cleared; the send button names it as the reason it waits. */}
+              <p className="kb-play-fine" id={`${id}-thread`} role="status" aria-label="Where to play it">{boardThread === null ? 'Pick the thread to play it in. The card is written there, and the board shows it too.' : ''}</p>
+            </div>
+          )}
           {ownBoth && !setting && <p className="kb-play-both">You play both. It costs the same; your log will say so.</p>}
           {setting && <p className="kb-play-sets" data-kb-sets>{springs}</p>}
-          {Config && post && <div><Config config={config} onChange={setConfig} post={post} id={id} castable={castable} faceDown={setting ? 'will' : choosing ? 'can' : 'no'} /></div>}
+          {rules.rewind !== undefined && post && !beyond && <RewindPoints post={post} plays={target.plays} id={id} config={config} onChange={setConfig} />}
+          {rules.rewind === undefined && Config && post && <div><Config config={config} onChange={setConfig} post={post} id={id} castable={castable} faceDown={setting ? 'will' : choosing ? 'can' : 'no'} {...(gimmicks ? { gimmicks } : {})} /></div>}
           {conditional && post && (
             <SetConditions id={id} open={whenOpen} onToggle={() => setWhenOpen((o) => !o)} draft={draft} onChange={(next) => { setPlaced(null); setDraft(next); }} lockedSays={lockedSays} words={watched!.text} count={countOf(when)} problems={shown} />
           )}
@@ -409,6 +463,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
                 {raises.map((r) => <div key={r.key}><dt>{r.words}</dt><dd className="kb-num">{orbs(r.add)}</dd></div>)}
                 <div className="kb-play-total"><dt>To pay now</dt><dd className="kb-num">{orbs(price)}</dd></div>
               </dl>
+              {how === 'cast' && pierceUp && <p className="kb-play-fine">{`This Move uses up your ${instance.cards.find((c) => c.key === pierceUp.card)?.name ?? pierceUp.card}.`}</p>}
               {wallet && after !== null && (
                 <div className="kb-play-wallet">
                   <Orbs settled={wallet.balance} pending={-price} cap={wallet.cap} figures={false} label={`Wallet after playing: ${orbs(Math.max(0, after))} of ${orbs(wallet.cap)}`} />
@@ -417,16 +472,17 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
               )}
               <p className="kb-play-fine" role="status" aria-label="Cost">{shortWords || (!lands.ok ? plainRefusal(lands.why) : '')}</p>
             </div>}
+          {lockedUntil !== null && named && <LockedOutNote character={named} until={lockedUntil} />}
           {unsettled && <p className="kb-play-fine" id={`${id}-unsettled`} role="status">Choose the card's settings above to set it.</p>}
           <p className="kb-play-fine">
             {setting
-              ? `Setting is a public Act${named ? ` under ${named.name}'s name` : ''}. Everyone sees a card back on the post; only you see which card it is.`
+              ? `Setting is a public Act${named ? ` under ${named.name}'s name` : ''}. Everyone sees a card back on the post; no other player sees which card it is.`
               : `${verb === 'Play' ? 'Playing' : 'Using'} is a public Act${hud ? ` under ${hud.name}'s name` : ''}. Only solid Aura is spent; the ghost doesn't count.`}
           </p>
         </div>
         {refusal && <p role="alert" className="kb-notice" data-kb-tone="refusal">{refusal}</p>}
         <ButtonRow>
-          <GlassButton type="submit" kind="primary" disabled={blocked} {...(unsettled ? { 'aria-describedby': `${id}-unsettled` } : {})}>{again ? `${verb} again anyway` : setting ? (named ? `Set face down as ${named.name}` : 'Set face down') : hud ? `${verb} as ${hud.name}` : verb}</GlassButton>
+          <GlassButton type="submit" kind="primary" disabled={blocked} {...(waitsOnThread || unsettled ? { 'aria-describedby': [waitsOnThread ? `${id}-thread` : '', unsettled ? `${id}-unsettled` : ''].filter(Boolean).join(' ') } : {})}>{again ? `${verb} again anyway` : setting ? (named ? `Set face down as ${named.name}` : 'Set face down') : hud ? `${verb} as ${hud.name}` : verb}</GlassButton>
           <GlassButton onClick={onClose}>Cancel</GlassButton>
         </ButtonRow>
       </form>

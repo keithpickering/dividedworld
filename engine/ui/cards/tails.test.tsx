@@ -4,7 +4,7 @@
  * History draws each version's own tail, still; a moment draws the version it landed on; and the body is a block a tail can follow inline.
  * The cards are the engine's own test cards, never an instance's.
  */
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { landsOn, ok, type CardRules } from '../../rules/cards.ts';
@@ -15,7 +15,7 @@ import { createFake } from '../data/fake.ts';
 import { ThreadCtx, type ThreadContext } from '../thread/context.ts';
 import { useHistory } from '../thread/lines.tsx';
 import { renderIn, testInstance } from '../test-world.tsx';
-import { MomentEffects, PostEffects } from './Effects.tsx';
+import { MomentEffects, PostEffects, WriteLateNote } from './Effects.tsx';
 import { createPlays } from './plays.ts';
 import { HELD_POSTS, POLL_FIRST, POLL_LAST, tailStore, TAILS_PER_READ } from './tails.ts';
 import type { CardUi, EffectProps, Written } from './types.ts';
@@ -54,12 +54,13 @@ type World = ReturnType<typeof seeded>;
 /** A page of posts: each drawn in a PostEffects over the plays the fake holds for them, as the thread reads them. */
 async function page(w: World, posts: readonly Id[]) {
   const plays = createPlays();
-  plays.add(await w.fake.cardsOnMany(posts, 40));
+  plays.add((await w.fake.postPlays(posts)).plays);
   const acts = await Promise.all(posts.map((p) => w.fake.act(p)));
   const view = renderIn(w.fake, (
     <>{acts.map((a) => (
       <div key={a!.id} data-testid={`post-${a!.id}`}>
         <PostEffects plays={plays} post={a!} place="thread" nameOf={() => 'Someone'}><p>{a!.currentPayload.body as string}</p></PostEffects>
+        <WriteLateNote plays={plays} post={a!} />
       </div>
     ))}</>
   ), { cards: [tailing, quiet], instance });
@@ -147,10 +148,16 @@ describe('a card_text event reads that one post again', () => {
     const shown = () => plays.get(w.p1).plays.filter((p) => !p.untaken).length;
     expect(shown()).toBe(1);
     const tails = vi.spyOn(w.fake, 'tails');
-    const read = vi.spyOn(w.fake, 'cardsOnMany');
+    const real = w.fake.postPlays.bind(w.fake);
+    /* The re-read's counts go into the store with its plays: the server says forty plays of the card. */
+    const read = vi.spyOn(w.fake, 'postPlays').mockImplementation(async (posts) => {
+      const got = await real(posts);
+      return { ...got, counts: got.counts.map((c) => ({ ...c, all: 40 })) };
+    });
     act(() => { w.fake.seed.text(a, w.p1, { failed: true }); });
     await waitFor(() => expect(plays.get(w.p1).plays[0]?.untaken).toBe(true));
     expect(shown()).toBe(0);
+    expect(plays.get(w.p1).counts.get('wrote')?.all).toBe(40);
     expect(tails).toHaveBeenCalledTimes(1);
     expect(read).toHaveBeenCalledTimes(1);
     expect(read.mock.calls[0]![0]).toEqual([w.p1]);
@@ -167,8 +174,8 @@ describe('a card_text event reads that one post again', () => {
     const a = w.fake.seed.card(w.mask, w.p1, 'wrote');
     const { plays } = await page(w, [w.p1]);
     await waitFor(() => expect(screen.getAllByText('...')).toHaveLength(1));
-    const real = w.fake.cardsOnMany.bind(w.fake);
-    const read = vi.spyOn(w.fake, 'cardsOnMany').mockRejectedValueOnce(new Error('offline')).mockImplementation(real);
+    const real = w.fake.postPlays.bind(w.fake);
+    const read = vi.spyOn(w.fake, 'postPlays').mockRejectedValueOnce(new Error('offline')).mockImplementation(real);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       act(() => { w.fake.seed.text(a, w.p1, { failed: true }); });
@@ -189,7 +196,7 @@ describe('a card_text event reads that one post again', () => {
     const a = w.fake.seed.card(w.mask, w.p1, 'wrote');
     await page(w, [w.p1]);
     await waitFor(() => expect(screen.getAllByText('...')).toHaveLength(1));
-    const read = vi.spyOn(w.fake, 'cardsOnMany').mockRejectedValue(new Error('offline'));
+    const read = vi.spyOn(w.fake, 'postPlays').mockRejectedValue(new Error('offline'));
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       act(() => { w.fake.seed.text(a, w.p1, { failed: true }); });
@@ -211,7 +218,7 @@ describe('a card_text event reads that one post again', () => {
     await screen.findByText('kept tail');
     const edited = await w.fake.edit(w.p1, w.mask, 'edited words');
     expect(edited.ok).toBe(true);
-    const read = vi.spyOn(w.fake, 'cardsOnMany');
+    const read = vi.spyOn(w.fake, 'postPlays');
     act(() => { w.fake.seed.text(a, (edited as { value: Act }).value.id, { failed: true }); });
     await nextTick();
     expect(read).not.toHaveBeenCalled();
@@ -237,7 +244,7 @@ describe('a card_text event reads that one post again', () => {
     const a = w.fake.seed.card(w.mask, w.p1, 'wrote');
     w.fake.seed.text(a, w.p1, { text: 'old tail' }, { quiet: true });
     const plays = createPlays();
-    plays.add(await w.fake.cardsOnMany([w.p1], 8));
+    plays.add((await w.fake.postPlays([w.p1])).plays);
     let show!: (post: Act) => void;
     function Post({ first }: { readonly first: Act }) {
       const [post, set] = useState(first);
@@ -261,9 +268,9 @@ describe('the body is a block a tail follows inline', () => {
     const a = w.fake.seed.card(w.mask, w.p1, 'wrote');
     w.fake.seed.text(a, w.p1, { text: ' and on it went' }, { quiet: true });
     const plays = createPlays();
-    plays.add(await w.fake.cardsOnMany([w.p1], 8));
+    plays.add((await w.fake.postPlays([w.p1])).plays);
     const post = (await w.fake.act(w.p1))!;
-    renderIn(w.fake, <div className="kb-act-main"><PostEffects plays={plays} post={post} place="thread" nameOf={() => ''}><BbCode text="the last line" /></PostEffects></div>, { cards: [tailing], instance });
+    renderIn(w.fake, <div className="kb-act-main" data-kb-content-area><PostEffects plays={plays} post={post} place="thread" nameOf={() => ''}><BbCode text="the last line" /></PostEffects></div>, { cards: [tailing], instance });
     const tail = await screen.findByText('and on it went');
     const body = document.querySelector<HTMLElement>('.kb-bb')!;
     expect(body.nextElementSibling).toBe(tail);
@@ -321,9 +328,9 @@ describe('a moment draws the tail of the version it landed on', () => {
     w.fake.seed.text(play, e2!, { text: 'now tail' }, { quiet: true });
     const moment = (await w.fake.playMoment(play))!;
     expect(moment.version.currentPayload.body).toBe('second version');
-    renderIn(w.fake, <MomentEffects moment={moment} place="thread" nameOf={() => ''} onWords={() => {}}><span>second version</span></MomentEffects>, { cards: [tailing], instance });
+    renderIn(w.fake, <MomentEffects moment={moment} place="thread" nameOf={() => ''} onView={() => {}}><span>second version</span></MomentEffects>, { cards: [tailing], instance });
     const tail = await screen.findByText('then tail');
-    expect(tail).toHaveAttribute('data-still', 'true');
+    expect(tail).toHaveAttribute('data-still', 'false');
     expect(screen.queryByText('now tail')).toBeNull();
   });
 });
@@ -514,9 +521,9 @@ describe('History reads only where the post has a writing play', () => {
     w.fake.clock.advance(60_000);
     expect((await w.fake.edit(w.p1, w.mask, 'second version')).ok).toBe(true);
     const plays = createPlays();
-    plays.add(await w.fake.cardsOnMany([w.p1], 8));
+    plays.add((await w.fake.postPlays([w.p1])).plays);
     const tails = vi.spyOn(w.fake, 'tails');
-    const on = vi.spyOn(w.fake, 'cardsOn');
+    const on = vi.spyOn(w.fake, 'postPlays');
     await open({ ...w, play: '', e1: '', e2: '' }, plays);
     expect(tails).not.toHaveBeenCalled();
     expect(on).not.toHaveBeenCalled();
@@ -528,7 +535,7 @@ describe('History reads only where the post has a writing play', () => {
     w.fake.clock.advance(60_000);
     expect((await w.fake.edit(w.p1, w.mask, 'second version')).ok).toBe(true);
     const tails = vi.spyOn(w.fake, 'tails');
-    const on = vi.spyOn(w.fake, 'cardsOn');
+    const on = vi.spyOn(w.fake, 'postPlays');
     await open({ ...w, play: '', e1: '', e2: '' });
     expect(on).toHaveBeenCalledTimes(1);
     expect(tails).not.toHaveBeenCalled();
@@ -538,12 +545,44 @@ describe('History reads only where the post has a writing play', () => {
     const w = await edited();
     w.fake.seed.text(w.play, w.p1, { text: 'first tail' }, { quiet: true });
     const plays = createPlays();
-    plays.add(await w.fake.cardsOnMany([w.p1], 8));
+    plays.add((await w.fake.postPlays([w.p1])).plays);
     const tails = vi.spyOn(w.fake, 'tails');
-    const on = vi.spyOn(w.fake, 'cardsOn');
+    const on = vi.spyOn(w.fake, 'postPlays');
     await open(w, plays);
     expect(await screen.findByText('first tail')).toHaveAttribute('data-still', 'true');
     expect(tails).toHaveBeenCalledTimes(1);
     expect(on).not.toHaveBeenCalled();
+  });
+});
+
+describe('a play still waiting for its words, with the write job stopped', () => {
+  const LATE = /^This card's words are late: the job that writes them has not run since .+\. Nothing is lost, and it catches up as soon as the job runs again\. The admins can see this\.$/u;
+
+  test('says its words are late beside the post\'s effect (`WriteLateNote`), outside it; with the job running, or the words written, it says nothing', async () => {
+    const running = seeded();
+    running.fake.seed.card(running.mask, running.p1, 'wrote');
+    await page(running, [running.p1]);
+    await waitFor(() => expect(tailsOf(running.p1)[0]).toHaveTextContent('...'));
+    await nextTick();
+    expect(screen.queryByRole('note')).toBeNull();
+    cleanup();
+
+    const w = seeded();
+    w.fake.seed.card(w.mask, w.p1, 'wrote');
+    w.fake.seed.job('kayfabb-write', { lastOkAt: new Date(w.fake.clock.now() - 3 * 3_600_000).toISOString() });
+    await page(w, [w.p1]);
+    const note = await screen.findByRole('note');
+    expect(note).toHaveTextContent(LATE);
+    expect(note.closest('[data-kb-tail]')).toBeNull();
+
+    cleanup();
+    const written = seeded();
+    const play = written.fake.seed.card(written.mask, written.p1, 'wrote');
+    written.fake.seed.text(play, written.p1, { text: ' done' }, { quiet: true });
+    written.fake.seed.job('kayfabb-write', { lastOkAt: new Date(written.fake.clock.now() - 3 * 3_600_000).toISOString() });
+    await page(written, [written.p1]);
+    expect(await screen.findByText('done')).toBeInTheDocument();
+    await nextTick();
+    expect(screen.queryByRole('note')).toBeNull();
   });
 });

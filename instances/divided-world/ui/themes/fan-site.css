@@ -1,6 +1,8 @@
 /*
- * Fan Site, a tribute: classic MFGG blue, as a fan-game board wore it. A black page under a dim tile of navy rectangles (where a row gap and
- * a column gap of black cross, drawn from plain gradients, never a sprite and never a fetch), royal-blue panels with pale-blue text, a teal
+ * Fan Site, a tribute: classic MFGG blue, as a fan-game board wore it. A black page under a dim field of mushrooms in a straight
+ * grid, as the old board tiled them: a near-black cap with a faint glow, a deep-blue spot on its crown with a glint along its edge,
+ * a big round one in front and two at its sides, over a wide grey-navy face with two upright eyes and a smile, drawn as an SVG
+ * written into this file (one mushroom in a 156 by 186 tile), never a sprite and never a fetch, royal-blue panels with pale-blue text, a teal
  * bar, yellow links in the boards' bar, and column heads in the old grid-of-squares texture. Dark only, so it sets its tokens on :root and
  * in both dark blocks alike (the board look design, section 1). The game's own pieces keep the house theme's colors.
  */
@@ -43,7 +45,7 @@
   --kb-vignette-foot: 0.45;
   --kb-fg: #c4d8ff;
   --kb-bg: #000;
-  --kb-page-bg: repeating-linear-gradient(0deg, #000 0 18px, transparent 18px 30px), repeating-linear-gradient(90deg, #000 0 24px, transparent 24px 40px), #0a1448;
+  --kb-page-bg: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='208' height='248' viewBox='0 0 208 248' fill='none'><ellipse fill='%23000014' cx='84' cy='94' rx='57' ry='48'/><ellipse fill='%23000032' cx='77' cy='25' rx='40' ry='16' transform='rotate(-26 77 25)'/><path stroke='%23131432' stroke-width='3' stroke-linecap='round' d='M44 41C51 30 63 20 78 13'/><circle fill='%23000032' cx='70' cy='104' r='32'/><ellipse fill='%2300002e' cx='170' cy='69' rx='25' ry='29' transform='rotate(-12 170 69)'/><ellipse fill='%23000032' cx='12' cy='137' rx='10' ry='20' transform='rotate(-12 12 137)'/><path fill='%2300012a' d='M44 193C44 162 56 153 108 153C160 153 172 162 172 193C172 228 160 238 108 238C56 238 44 228 44 193Z'/><path fill='%231a1c35' d='M40 190C40 159 52 150 104 150C156 150 168 159 168 190C168 224 156 234 104 234C52 234 40 224 40 190Z'/><rect fill='%23000107' x='81' y='160' width='7' height='32' rx='3.5'/><rect fill='%23000107' x='123' y='160' width='7' height='32' rx='3.5'/><path stroke='%23000107' stroke-width='3.5' stroke-linecap='round' d='M70 214Q105 244 140 214'/></svg>") 0 0 / 156px 186px, #000;
   --kb-rule: #7f9cf0;
   --kb-muted: #a2bcf2;
   --kb-link: #fff;
@@ -141,7 +143,7 @@
     --kb-vignette-foot: 0.45;
     --kb-fg: #c4d8ff;
     --kb-bg: #000;
-    --kb-page-bg: repeating-linear-gradient(0deg, #000 0 18px, transparent 18px 30px), repeating-linear-gradient(90deg, #000 0 24px, transparent 24px 40px), #0a1448;
+    --kb-page-bg: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='208' height='248' viewBox='0 0 208 248' fill='none'><ellipse fill='%23000014' cx='84' cy='94' rx='57' ry='48'/><ellipse fill='%23000032' cx='77' cy='25' rx='40' ry='16' transform='rotate(-26 77 25)'/><path stroke='%23131432' stroke-width='3' stroke-linecap='round' d='M44 41C51 30 63 20 78 13'/><circle fill='%23000032' cx='70' cy='104' r='32'/><ellipse fill='%2300002e' cx='170' cy='69' rx='25' ry='29' transform='rotate(-12 170 69)'/><ellipse fill='%23000032' cx='12' cy='137' rx='10' ry='20' transform='rotate(-12 12 137)'/><path fill='%2300012a' d='M44 193C44 162 56 153 108 153C160 153 172 162 172 193C172 228 160 238 108 238C56 238 44 228 44 193Z'/><path fill='%231a1c35' d='M40 190C40 159 52 150 104 150C156 150 168 159 168 190C168 224 156 234 104 234C52 234 40 224 40 190Z'/><rect fill='%23000107' x='81' y='160' width='7' height='32' rx='3.5'/><rect fill='%23000107' x='123' y='160' width='7' height='32' rx='3.5'/><path stroke='%23000107' stroke-width='3.5' stroke-linecap='round' d='M70 214Q105 244 140 214'/></svg>") 0 0 / 156px 186px, #000;
     --kb-rule: #7f9cf0;
     --kb-muted: #a2bcf2;
     --kb-link: #fff;
@@ -239,7 +241,7 @@
   --kb-vignette-foot: 0.45;
   --kb-fg: #c4d8ff;
   --kb-bg: #000;
-  --kb-page-bg: repeating-linear-gradient(0deg, #000 0 18px, transparent 18px 30px), repeating-linear-gradient(90deg, #000 0 24px, transparent 24px 40px), #0a1448;
+  --kb-page-bg: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='208' height='248' viewBox='0 0 208 248' fill='none'><ellipse fill='%23000014' cx='84' cy='94' rx='57' ry='48'/><ellipse fill='%23000032' cx='77' cy='25' rx='40' ry='16' transform='rotate(-26 77 25)'/><path stroke='%23131432' stroke-width='3' stroke-linecap='round' d='M44 41C51 30 63 20 78 13'/><circle fill='%23000032' cx='70' cy='104' r='32'/><ellipse fill='%2300002e' cx='170' cy='69' rx='25' ry='29' transform='rotate(-12 170 69)'/><ellipse fill='%23000032' cx='12' cy='137' rx='10' ry='20' transform='rotate(-12 12 137)'/><path fill='%2300012a' d='M44 193C44 162 56 153 108 153C160 153 172 162 172 193C172 228 160 238 108 238C56 238 44 228 44 193Z'/><path fill='%231a1c35' d='M40 190C40 159 52 150 104 150C156 150 168 159 168 190C168 224 156 234 104 234C52 234 40 224 40 190Z'/><rect fill='%23000107' x='81' y='160' width='7' height='32' rx='3.5'/><rect fill='%23000107' x='123' y='160' width='7' height='32' rx='3.5'/><path stroke='%23000107' stroke-width='3.5' stroke-linecap='round' d='M70 214Q105 244 140 214'/></svg>") 0 0 / 156px 186px, #000;
   --kb-rule: #7f9cf0;
   --kb-muted: #a2bcf2;
   --kb-link: #fff;

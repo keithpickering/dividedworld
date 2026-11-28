@@ -30,6 +30,12 @@ interface World {
   closeSays?: Record<string, unknown>;
   /** What `mod_group_context` answers. */
   groups?: { conferred: { key: string; name: string; tone: string }[]; characters: { id: string; capped: boolean; held: boolean }[] };
+  /** The whole body `pool_read` gives the reported post. */
+  postBody?: string;
+  /** `pool_read` does not hold the reported post (hidden since the report). */
+  unreadable?: boolean;
+  /** What `pool_read` adds (0426): the judged post's poll, plays and reactions, and the thread's origin. */
+  extras?: { post?: Record<string, unknown>; origin?: Record<string, unknown> };
 }
 
 function fakeDbs(w: World = {}) {
@@ -58,7 +64,7 @@ function fakeDbs(w: World = {}) {
         case 'staff_memory_at': return null as T;
         case 'staff_notes_recent': return [] as T;
         case 'character_faces': return Object.fromEntries((args.ids as string[]).map((id) => [id, { name: 'Ann', pronouns: { subject: 'she', object: 'her', determiner: 'her', possessive: 'hers', reflexive: 'herself', plural: false } }])) as T;
-        case 'pool_thread': return { title: 'Best Mario game?', posts: [{ act: POST, name: 'Bob', pronouns: { subject: 'they', object: 'them', determiner: 'their', possessive: 'theirs', reflexive: 'themself', plural: true }, body: 'Odyssey. Odyssey.' }] } as T;
+        case 'pool_read': return { title: 'Best Mario game?', self: null, posts: w.unreadable ? [] : [{ act: POST, seq: 1, at: '2026-11-04T09:00:00.000Z', author: 'bob', name: 'Bob', pronouns: { subject: 'they', object: 'them', determiner: 'their', possessive: 'theirs', reflexive: 'themself', plural: true }, body: w.postBody ?? 'Odyssey. Odyssey.', replyTo: null, quotes: [], ...w.extras?.post }], ...(w.extras?.origin ? { origin: w.extras.origin } : {}) } as T;
         case 'record_staff_call': { state.records.push(args); return { recorded: true } as T; }
         case 'close_report': {
           state.closed.push(args);
@@ -106,7 +112,30 @@ test('a visit verdict: the report is opened as the player, judged on the reportJ
   assert.equal(out.body['verdict'], 'visit');
   assert.equal(out.body['report'], REPORT);
   assert.equal(out.body['visit'], VISIT);
+  assert.equal(out.body['refund'], null);
+  assert.equal(out.body['answer'], 'ffffffff-ffff-4fff-8fff-fffffffffff1', 'the verdict\'s Act is carried back, for the spin that names it');
   assert.deepEqual(d.calls.filter((c) => c.db === 'service').map((c) => c.fn).filter((f) => f === 'open_report'), [], 'the service never opens a report for a player');
+});
+
+test('a close that names no verdict Act answers null', async () => {
+  const d = fakeDbs({ closeSays: { verdict_act: undefined } });
+  const out = await go(d, fakeModels(() => ({ verdict: 'visit', line: 'Rule 2, I think.', charge: { rule: 'Rule 2', band: 'minor' } })));
+  assert.equal(out.status, 200, JSON.stringify(out.body));
+  assert.equal(out.body['answer'], null);
+});
+
+test('a visit verdict that opened no visit passes close_report\'s refund on, with no visit and no refund_report call', async () => {
+  for (const existing of [false, true]) {
+    const d = fakeDbs({ closeSays: { visit: undefined, refund: { why: 'veiled', amount: 25 }, ...(existing ? { closed: false, existing: true } : {}) } });
+    const out = await go(d, fakeModels(() => ({ verdict: 'visit', line: 'Rule 2, I think.', charge: { rule: 'Rule 2', band: 'minor' } })));
+    const label = existing ? 'existing' : 'closed';
+    assert.equal(out.status, 200, label);
+    assert.equal(out.body['visit'], null, label);
+    assert.deepEqual(out.body['refund'], { why: 'veiled', amount: 25 }, label);
+    assert.equal(out.body['verdict'], 'visit', label);
+    assert.equal(d.state.refunds, 0, label);
+    assert.equal(d.count('refund_report'), 0, label);
+  }
 });
 
 test('the three verdicts: dismissed draws no visit and keeps the Aura spent; backfire is sent as the Mod said it', async () => {
@@ -117,6 +146,7 @@ test('the three verdicts: dismissed draws no visit and keeps the Aura spent; bac
     assert.equal(d.state.closed[0].verdict, verdict);
     assert.equal(d.state.closed[0].charge, null, 'only a visit carries a charge');
     assert.equal(d.state.refunds, 0, 'a dismissal is not a failure: the Aura is spent');
+    assert.equal(out.body['refund'], null);
   }
 });
 
@@ -145,6 +175,21 @@ test('the Mod\'s one move rides on the verdict, caused by the report, after the 
   const out2 = await go(e, fakeModels(() => ({ verdict: 'dismissed', line: 'No.', move: move() })));
   assert.equal(out2.status, 200);
   assert.equal(e.state.refunds, 0);
+});
+
+test('a report passes its thread to the prompt and its board to the repair: a Mod\'s moveThread of the reported thread queues, one of any other thread is dropped', async () => {
+  const MORE = '55555555-5555-4555-8555-555555555555';
+  const standing = { office: 'mod', allowance: 2, order: null, beat: [{ id: GAMES, name: 'Games' }, { id: MORE, name: 'More' }] };
+  const mt = (thread: string) => ({ verdict: 'dismissed', line: 'No.', move: { kind: 'moveThread', params: { thread, board: MORE }, expires_in_hours: 0, why: 'It belongs in More.' } });
+  const d = fakeDbs({ standing });
+  const m = fakeModels(() => mt(THREAD));
+  assert.equal((await go(d, m)).status, 200);
+  assert.ok(m.chats[0]!.system!.includes(`this thread, ${THREAD}, to another board`), 'the prompt names the reported thread');
+  assert.deepEqual((m.chats[0]!.schema as any).properties.move.properties.params.properties.thread, { type: 'string', enum: [THREAD] });
+  assert.deepEqual(d.state.moves.map((a) => a.move), [{ kind: 'moveThread', params: { thread: THREAD, board: MORE }, expires_in_hours: 0, why: 'It belongs in More.', line: null }]);
+  const other = fakeDbs({ standing });
+  assert.equal((await go(other, fakeModels(() => mt('99999999-9999-4999-8999-999999999999')))).status, 200);
+  assert.equal(other.state.moves.length, 0, 'a thread the call was not given is dropped');
 });
 
 test('a failed judgment refunds the report: a failed call, a rejected answer, a verdict that is none, a Mod who is gone', async () => {
@@ -240,7 +285,8 @@ test('no judgment reads who owns a mask: no owner, class or reactor is read, and
   // The player's session never reaches the model or its prompt, and the service never calls open_report.
   assert.ok(!text.includes(THROUGH), 'the reporter\'s character id is not told to the model');
   assert.ok(text.includes('The report, from Ann (she/her)'), 'the reporter, with the pronouns the faces read gave');
-  assert.ok(text.includes('The post reported, by Bob (they/them)') && text.includes('Bob (they/them): Odyssey. Odyssey.'), 'the post and the thread');
+  assert.ok(text.includes('The post reported, by Bob (they/them), is post #1, marked (judged) above.') && text.includes('Bob (they/them) [post #1] (judged)\\nOdyssey. Odyssey.'), 'the post and the thread');
+  assert.deepEqual(d.calls.filter((c) => c.fn === 'pool_read').map((c) => c.args), [{ in_thread: THREAD, staff_key: MON, named: [POST], window: 60 }], 'one read, for the Mod, naming the reported post');
   assert.ok(text.includes('Your pronouns are'), 'the Mod is told its own');
 });
 
@@ -301,4 +347,48 @@ test('a barred account is answered 403 with the hint, and nothing is judged', as
   assert.deepEqual({ status: out.status, body: out.body }, { status: 403, body: { error: 'this account is banned', hint: 'kayfabb.barred' } });
   assert.equal(m.chats.length, 0);
   assert.deepEqual(d.calls.map((c) => c.fn), ['open_report']);
+});
+
+test('a report on a 5,000-character post passes it to the Mod whole, once, with no cut', async () => {
+  const long = `${'A very long case for the defense of the pineapple. '.repeat(100)}`.slice(0, 5_000);
+  assert.equal(long.length, 5_000);
+  const d = fakeDbs({ postBody: long });
+  const m = fakeModels(() => ({ verdict: 'dismissed', line: 'x' }));
+  const out = await go(d, m);
+  assert.equal(out.status, 200, JSON.stringify(out.body));
+  const message = m.chats[0]!.messages[0]!.content;
+  assert.equal(message.split(long).length - 1, 1, 'the whole post is in the prompt exactly once');
+  assert.ok(!message.includes('…'), 'and nothing was cut');
+});
+
+test('a report whose post cannot be read is judged by no one: no call is made, nothing is closed, and the report is refunded', async () => {
+  const d = fakeDbs({ unreadable: true });
+  const m = fakeModels(() => ({ verdict: 'dismissed', line: 'x' }));
+  const out = await go(d, m);
+  assert.equal(out.status, 502);
+  assert.equal(m.chats.length, 0, 'the model is never asked to rule on a post it did not see');
+  assert.equal(d.state.closed.length, 0);
+  assert.equal(d.state.refunds, 1);
+  assert.match(String(out.body['error']), /refunded/);
+});
+
+const POLL = { question: 'Best kart?', options: ['Standard', 'Bike'], pick: 1, secret: false, endsAt: '2099-01-01T00:00:00.000Z', closed: false, closedBy: null, closedAt: null, counts: [3, 1], voters: 4 };
+const PLAY = (play: string) => ({ play, card: null, at: '2026-11-04T09:30:00.000Z', by: null, config: null, state: null, text: null, covered: null });
+const ORIGIN = { kind: 'post', place: { kind: 'post', seq: 4, title: 'Best kart?' }, at: '2026-05-01T00:00:00.000Z', spunAt: '2026-11-03T00:00:00.000Z', moment: false,
+  post: { act: 'origin-act', seq: 4, at: '2026-05-01T00:00:00.000Z', author: 'wario', name: 'Wario', pronouns: null, body: 'The origin words.', title: 'Best kart?', poll: null, plays: [], reactions: {} } };
+const EXTRAS = { post: { poll: POLL, plays: [PLAY('play-1'), PLAY('play-2')], reactions: { [dividedWorld.reactions[0]!.key]: 3 } }, origin: ORIGIN };
+const seesTheBoard = (message: string) => {
+  assert.ok(message.includes('[poll on this post] "Best kart?" (pick one)'), 'the poll');
+  assert.equal(message.split('was played on this post').length - 1, 2, 'both plays');
+  assert.ok(message.includes(`[Reactions: ${dividedWorld.reactions[0]!.emoji} 3]`), 'the reactions');
+  assert.ok(message.includes('(This thread was spun '), 'the origin line');
+  assert.ok(message.includes('The origin words.'), 'the origin block');
+};
+
+test('the judge of a report is sent the post\'s poll, plays, reactions and the thread\'s origin, rendered', async () => {
+  const d = fakeDbs({ extras: EXTRAS });
+  const m = fakeModels(() => ({ verdict: 'visit', line: 'Rule 2, I think.', charge: { rule: 'Rule 2', band: 'minor' } }));
+  const out = await go(d, m);
+  assert.equal(out.status, 200, JSON.stringify(out.body));
+  seesTheBoard(m.chats[0]!.messages[0]!.content);
 });

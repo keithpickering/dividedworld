@@ -1,3 +1,4 @@
+import { stockLinesOf } from '../../../engine/system/stock.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runMeeting } from './core.ts';
@@ -9,7 +10,7 @@ import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 const dividedWorld: WorldInstance = placeholderWorld(realInstance);
 import { AnswerRejected, LedgerWriteFailed, SchemaRefused } from '../_shared/models/index.ts';
 import { TransportFailure } from '../_shared/models/transport.ts';
-import { MEETING_PARTS, movesAsk, partRule, partSchema, type MeetingPartKey } from '../../../engine/system/meeting.ts';
+import { MEETING_PARTS, movesAsk, partAsk, partRule, partSchema, type MeetingPartKey } from '../../../engine/system/meeting.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
 import type { Memory } from '../../../engine/system/memory.ts';
@@ -21,6 +22,7 @@ const SLOT = '2026-11-01T09:23:00.000Z';
 const BOSS = dividedWorld.system.firstBoss;
 const OTHER_BOSS = dividedWorld.system.roster.find((b) => b.key !== BOSS && !dividedWorld.system.firstStaff.includes(b.key))!.key;
 const BOARD = '11111111-1111-4111-8111-111111111111';
+const LINE_ASK = 'A move\'s line is the post your move lands with, in your voice; the screens say what it does plainly.';
 const BOARD2 = '22222222-2222-4222-8222-222222222222';
 const HOT = '33333333-3333-4333-8333-333333333333';
 const ANN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -91,10 +93,23 @@ interface World {
   applyThrows?: boolean;
   /** What meeting_context() says of the Boss's arc (0334): the beats unlocked and not played, and the kinds held back; absent: an older database. */
   arc?: { beats: { key: string; mini: boolean; due: boolean }[]; heldBack: string[] };
+  /** What meeting_context() says of the plot so far and the lead-ins live now (0448). */
+  plot?: unknown;
+  leadIns?: string[];
   /** What meeting_context() hands a meeting in the farewell window (0337): the season's facts. Absent or null: the meeting was not handed any. */
   handoffFacts?: unknown | null;
   /** What meeting_context() hands a new Boss (0337): its predecessor's note and facts. Absent or null: none. */
   predecessor?: unknown | null;
+  /** The offices pool_context() lists, by persona key (boss, mod, member, waiting, benched); absent: none listed. */
+  offices?: Record<string, string>;
+  /** The requests system_digest() lists as waiting (0424); absent: none, or an older database that does not. */
+  requests?: { id: number; requestAct: string; thread: string; title: string; board: string | null; boardName: string; askerName: string; staff: string; staffName: string; body: string; at: string; lapsesAt: string }[];
+  /** The request threads where requests_ruled had no reply to write (no line given, no stock line set): no post, and no failure. */
+  replySilent?: string[];
+  /** The request threads whose reply apply_meeting could not write (requests_ruled keeps the ruling and says why, in `replyFailed`). */
+  replyFails?: string[];
+  /** Fields the digest adds over the default one (0433: polls, plays, standouts and the rest), spread over it. */
+  digest?: Record<string, unknown>;
 }
 function fakeDb(w: World = {}) {
   const calls: { fn: string; args: Record<string, any> }[] = [];
@@ -112,9 +127,10 @@ function fakeDb(w: World = {}) {
           return { status: 'begun', meeting: state.meeting } as T;
         case 'fail_meeting': state.failed.push(args); state.closed = true; return { status: 'closed' } as T;
         case 'meeting_context':
-          return { season: { startsAt: NOW - 30 * DAY, endsAt: NOW + (w.endsIn ?? 60 * DAY) }, boss: w.boss ?? BOSS, lastSlot: '2026-10-31T09:23:00.000Z', boards: [{ id: BOARD, name: 'Mario Fan Games' }, { id: BOARD2, name: 'Off Topic' }], successors: w.successors ?? dividedWorld.system.roster.map((b) => b.key).filter((k) => k !== (w.boss ?? BOSS)), ...(w.inheritanceDue ? { inheritanceDue: w.inheritanceDue } : {}), ...(w.mods ? { mods: w.mods } : {}), ...(w.rules ? { rules: w.rules } : {}), ...(w.groups ? { groups: w.groups } : {}), ...(w.machine ? { machine: w.machine } : {}), ...(w.arc ? { arc: w.arc } : {}), ...(w.handoffFacts !== undefined ? { handoffFacts: w.handoffFacts } : {}), ...(w.predecessor !== undefined ? { predecessor: w.predecessor } : {}), ...(w.nomination !== undefined ? { nomination: w.nomination } : {}) } as T;
+          return { season: { startsAt: NOW - 30 * DAY, endsAt: NOW + (w.endsIn ?? 60 * DAY) }, boss: w.boss ?? BOSS, lastSlot: '2026-10-31T09:23:00.000Z', boards: [{ id: BOARD, name: 'Mario Fan Games' }, { id: BOARD2, name: 'Off Topic' }], successors: w.successors ?? dividedWorld.system.roster.map((b) => b.key).filter((k) => k !== (w.boss ?? BOSS)), ...(w.inheritanceDue ? { inheritanceDue: w.inheritanceDue } : {}), ...(w.mods ? { mods: w.mods } : {}), ...(w.rules ? { rules: w.rules } : {}), ...(w.groups ? { groups: w.groups } : {}), ...(w.machine ? { machine: w.machine } : {}), ...(w.arc ? { arc: w.arc } : {}), ...(w.plot ? { plot: w.plot } : {}), ...(w.leadIns ? { leadIns: w.leadIns } : {}), ...(w.handoffFacts !== undefined ? { handoffFacts: w.handoffFacts } : {}), ...(w.predecessor !== undefined ? { predecessor: w.predecessor } : {}), ...(w.nomination !== undefined ? { nomination: w.nomination } : {}) } as T;
+        case 'pool_context': return { season: null, boss: w.boss ?? BOSS, predecessor: null, offices: w.offices ?? {}, characters: {}, boards: {}, lockouts: [] } as T;
         case 'system_digest':
-          return { since: args.since, until: args.until, threads: [{ thread: HOT, title: 'Pineapple', board: 'Mario Fan Games', posts: 4, heat: 1, controversy: 0.5, length: 9 }], boards: [{ id: HOT, name: 'Mario Fan Games', premise: 'Games by fans.', posts: 4 }], boardDays: 21, standings: [], moves: [], quotes: [], bossReactions: [], excerpts: [], characters: w.digestCharacters ?? [{ id: ANN, name: 'Ann the Great', staff: false, pronouns: null }] } as T;
+          return { since: args.since, until: args.until, threads: [{ thread: HOT, title: 'Pineapple', board: 'Mario Fan Games', posts: 4, heat: 1, controversy: 0.5, length: 9 }], boards: [{ id: HOT, name: 'Mario Fan Games', premise: 'Games by fans.', posts: 4 }], boardDays: 21, standings: [], moves: [], quotes: [], bossReactions: [], excerpts: [], conversations: [], ...(w.requests ? { requests: w.requests } : {}), characters: w.digestCharacters ?? [{ id: ANN, name: 'Ann the Great', staff: false, pronouns: null }], ...(w.digest ?? {}) } as T;
         case 'character_groups': return (args.ids as string[]).map((id) => ({ id, group: id === ANN ? 'Trial Members' : 'Members' })) as T;
         case 'staff_notes_recent': return (w.notes ?? []) as T;
         case 'staff_career': return (w.career ?? { led: [], offices: [] }) as T;
@@ -130,7 +146,11 @@ function fakeDb(w: World = {}) {
           state.applied.push(args);
           state.closed = true;
           const pl = args.payload as any;
-          return { status: 'applied', queued: (pl.moves as unknown[]).length + ((pl.bundles ?? []) as any[]).reduce((n, b) => n + b.parts.length, 0), beats_played: ((pl.bundles ?? []) as any[]).filter((b) => b.beat).map((b) => b.beat) } as T;
+          return { status: 'applied', queued: (pl.moves as unknown[]).length + ((pl.bundles ?? []) as any[]).reduce((n, b) => n + b.parts.length, 0), beats_played: ((pl.bundles ?? []) as any[]).filter((b) => b.beat).map((b) => b.beat),
+            ...(pl.requests ? { requests: (pl.requests as any[]).map((r) => { const q = w.requests!.find((x) => x.id === r.id)!; return { id: r.id, requestAct: q.requestAct, thread: q.thread, staff: q.staff, ruling: r.ruling, move: r.ruling === 'fulfill' ? 9 : null, reason: null, postAct: (w.replyFails ?? []).includes(q.thread) || (w.replySilent ?? []).includes(q.thread) ? null : `reply-${r.id}`, replyFailed: (w.replyFails ?? []).includes(q.thread) ? 'the Boss is locked out of this thread' : null }; }) } : {}) } as T;
+        case 'write_staff_act':
+        case 'record_staff_call':
+          throw new Error(`${fn}: the meeting writes no reply itself; requests_ruled does, in apply_meeting's transaction`);
         default: throw new Error(`the fake database has no ${fn}`);
       }
     },
@@ -324,7 +344,7 @@ test('a rename with an empty or missing description takes the stock line, with a
     const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
     assert.equal(out.status, 'ok');
     const got = d.state.applied[0]!.payload.moves[0].params.description as string;
-    const stock = dividedWorld.system.stockLines.boardDescription.map((l) => l.replaceAll('{board}', NAMES[0]!));
+    const stock = stockLinesOf(dividedWorld.system, BOSS, 'boardDescription').map((l) => l.replaceAll('{board}', NAMES[0]!));
     assert.ok(stock.includes(got), `${JSON.stringify(description)}: ${got}`);
     assert.ok(out.notes.some((n: string) => /description/i.test(n)), 'the result says the stock line stood in');
     assert.equal(m.completions.length, 0);
@@ -419,16 +439,18 @@ test('a successor named before the meltdown\'s last week is dropped and recorded
 test('the first message ends with the ask for what this meeting offers, and is the same in all four calls', async () => {
   const act = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
   const due = [{ act, kind: 'renameBoard', params: { board: BOARD, name: 'Pie Place', premise: 'Pie.' }, landedAt: '2026-10-20T09:00:00.000Z', expiresAt: null, by: 'The Old Boss', boardName: 'Mario Fan Games' }];
-  for (const [world, text] of [
-    [{ inheritanceDue: due }, 'Hold your meeting. This first turn is your moves: answer moves and inherited.'],
-    [{ endsIn: 3 * DAY }, 'Hold your meeting. This first turn is your moves: answer moves and successor.'],
-    [{ endsIn: 3 * DAY, inheritanceDue: due }, 'Hold your meeting. This first turn is your moves: answer moves, inherited and successor.'],
+  for (const [world, text, bundle] of [
+    [{ inheritanceDue: due }, 'Hold your meeting. This first turn is your moves: answer moves and inherited. ' + LINE_ASK, false],
+    [{ endsIn: 3 * DAY }, 'Hold your meeting. This first turn is your moves: answer moves. ' + LINE_ASK, true],
+    [{ endsIn: 3 * DAY, inheritanceDue: due }, 'Hold your meeting. This first turn is your moves: answer moves and inherited. ' + LINE_ASK, true],
   ] as const) {
     const m = fakeModels(answer([]));
     await run(fakeDb(world).db, m.models, quiet, SLOT, clock, noFeeds);
     assert.equal(m.chats.length, 4);
     assert.ok(m.chats[0]!.messages[0]!.content.endsWith(`\n${text}`), text);
     for (const c of m.chats) assert.deepEqual(c.messages[0], m.chats[0]!.messages[0], 'the first message is the same in every call');
+    assert.equal(m.chats[1]!.messages.at(-1)!.content, partAsk('bundle', { successor: bundle }), 'the bundle turn asks for the successor only where one may be named');
+    assert.equal(m.chats[1]!.messages.at(-1)!.content.includes('successor'), bundle);
   }
 });
 
@@ -864,6 +886,46 @@ const arcBoss = {
 const arcInstance: Instance = { ...quiet, system: { ...quiet.system, roster: quiet.system.roster.map((b) => (b.key === BOSS ? (arcBoss as typeof b) : b)) } };
 const SPLIT_UNLOCKED = { beats: [{ key: 'split', mini: false, due: false }], heldBack: ['moveThread'] };
 
+// ---- the arc announcements (Task 5) ----
+const ANNOUNCING = {
+  ...arcBoss,
+  arc: [
+    { ...arcBoss.arc[0]!, announce: { titleHint: 'a numbered memo', defaultTitle: 'Initiative One', defaultBody: 'It is decided.', defaultPitch: 'Everything changes.', push: 'PUSH-LINE talk it up' }, leadIn: { unlock: [{ kind: 'phase', phase: 'honeymoon' }], brief: 'LEAD-BRIEF the board feels crowded.', mood: 'MOOD-LINE cramped' } },
+    arcBoss.arc[1]!,
+  ],
+};
+const announcingInstance: Instance = { ...quiet, system: { ...quiet.system, roster: quiet.system.roster.map((b) => (b.key === BOSS ? (ANNOUNCING as typeof b) : b)) } };
+const PLOT = { last: { boss: 'former', name: 'Old Boss', recap: 'I put everything in World -1.', facts: null }, initiatives: [{ beat: 'split', title: 'Initiative One', pitch: 'Everything changes.', thread: 'thread-1', boss: BOSS }] };
+
+test('the meeting reads the plot and the lead-ins and the prompt carries them: the plot so far with its push, the lead-in brief as a worry', async () => {
+  const d = fakeDb({ arc: { beats: [], heldBack: [] }, plot: PLOT, leadIns: ['split'] });
+  const m = fakeModels(answer());
+  await run(d.db, m.models, announcingInstance, SLOT, clock, noFeeds);
+  const system = m.chats[0]!.system;
+  assert.ok(system.includes('Initiative One') && system.includes('thread-1') && system.includes('Last season Old Boss was the Boss.'), 'the plot so far');
+  assert.ok(system.includes('PUSH-LINE'), 'its push');
+  assert.ok(system.includes('LEAD-BRIEF') && !system.includes('SPLIT-BRIEF'), 'the lead-in, never the beat\'s own brief');
+});
+
+test('the payload carries the announcement of a beat played, with its block\'s push, and the recap from the farewell window', async () => {
+  const d = fakeDb({ arc: SPLIT_UNLOCKED, endsIn: 20 * H, handoffFacts: FACTS });
+  const m = fakeModels(answer([], { beats: [{ beat: 'split', slots: {}, why: 'Mine.', announce: { title: 'Initiative One', body: 'It is decided, truly.', pitch: 'Everything changes.' } }], recap: 'I put everything in World -1.' }));
+  const out = await run(d.db, m.models, announcingInstance, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok', JSON.stringify(out));
+  const payload = d.state.applied[0]!.payload;
+  assert.deepEqual(payload.announcements, [{ beat: 'split', title: 'Initiative One', body: 'It is decided, truly.', pitch: 'Everything changes.', push: 'PUSH-LINE talk it up' }]);
+  assert.equal(payload.recap, 'I put everything in World -1.');
+});
+
+test('a beat not played has no announcement, and a meeting outside the window has no recap', async () => {
+  const d = fakeDb({ arc: SPLIT_UNLOCKED });
+  const m = fakeModels(answer([], { recap: 'Too early.' }));
+  await run(d.db, m.models, announcingInstance, SLOT, clock, noFeeds);
+  const payload = d.state.applied[0]!.payload;
+  assert.equal(payload.announcements, undefined);
+  assert.equal(payload.recap, undefined);
+});
+
 test('the prompt shows the unlocked beat\'s brief and slots, never a locked one, and does not list a kind still held back', async () => {
   const d = fakeDb({ arc: SPLIT_UNLOCKED });
   const m = fakeModels(answer());
@@ -1062,7 +1124,7 @@ test('a meeting is four chat calls in order, each with its part\'s schema, rule 
   const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
   assert.equal(out.status, 'ok', JSON.stringify(out));
   assert.deepEqual(m.chats.map(partOf), ['moves', 'bundle', 'staff', 'self']);
-  assert.deepEqual(m.chats.map((c) => c.maxTokens), [6000, 4000, 3000, 4500]);
+  assert.deepEqual(m.chats.map((c) => c.maxTokens), [6000, 4000, 3000, 4800]);
   assert.deepEqual(m.chats.map((c) => 'cachePrefix' in c), [false, false, false, false]);
   m.chats.forEach((c, i) => {
     const k = MEETING_PARTS[i]!.key;
@@ -1077,12 +1139,12 @@ test('a meeting is four chat calls in order, each with its part\'s schema, rule 
     assert.deepEqual(c.messages[0], m.chats[0]!.messages[0]);
   }
   // No moves were inherited and no successor may be named, so the ask names only moves.
-  assert.ok(m.chats[0]!.messages[0]!.content.endsWith(movesAsk({ inherited: false, successor: false })));
-  assert.ok(m.chats[0]!.messages[0]!.content.endsWith('Hold your meeting. This first turn is your moves: answer moves.'));
+  assert.ok(m.chats[0]!.messages[0]!.content.endsWith(movesAsk({ inherited: false })));
+  assert.ok(m.chats[0]!.messages[0]!.content.endsWith(`Hold your meeting. This first turn is your moves: answer moves. ${LINE_ASK}`));
   assert.equal(m.chats[0]!.messages.length, 1);
   // Each call is shown every earlier answer, then the ask for its own part.
   m.chats.forEach((c, i) => {
-    const earlier = m.chats.slice(0, i).flatMap((before, j) => [{ role: 'assistant', content: JSON.stringify(perPart(whole)(before)) }, { role: 'user', content: MEETING_PARTS[j + 1]!.ask }]);
+    const earlier = m.chats.slice(0, i).flatMap((before, j) => [{ role: 'assistant', content: JSON.stringify(perPart(whole)(before)) }, { role: 'user', content: partAsk(MEETING_PARTS[j + 1]!.key, { successor: false }) }]);
     assert.deepEqual(c.messages.slice(1), earlier, MEETING_PARTS[i]!.key);
   });
   const payload = d.state.applied[0]!.payload;
@@ -1209,4 +1271,174 @@ test('in the farewell window the repair is given the season\'s end, so a structu
   await run(older.db, om.models, quiet, SLOT, clock, noFeeds);
   assert.doesNotMatch(om.chats[0]!.system, /never lands/);
   assert.equal(older.state.applied[0]!.payload.moves.length, 1);
+});
+
+/* ------------------------------------------------------------------ the talking points (chattier staff plan, Task 5) ---- */
+
+const ROSTER = dividedWorld.system.roster;
+const MEMBER_A = ROSTER.find((b) => b.key !== BOSS && b.key !== MOD_A && b.key !== MOD_B)!.key;
+const OFFICES = { [BOSS]: 'boss', [MOD_A]: 'mod', [MEMBER_A]: 'member', [MOD_B]: 'benched', 'not-on-the-roster': 'member' };
+
+test('the meeting names every persona in a posting office, the Boss included, asks the staff part for points, and keeps the repaired ones', async () => {
+  const d = fakeDb({ offices: OFFICES });
+  const whole = answer([], { points: [
+    { staff: MOD_A, line: 'Needle the new Boss about the toast rule.' }, { staff: MEMBER_A, line: 'Defend the Pineapple thread.' },
+    { staff: MOD_B, line: 'Benched, so no.' }, { staff: MOD_A, line: 'A second line for one key.' }, { staff: BOSS, line: '   ' }, { staff: 'nobody', line: 'Not a persona.' } ] });
+  const m = fakeModels(perPart(whole));
+  const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok', JSON.stringify(out));
+  const system = m.chats[0]!.system;
+  for (const key of [BOSS, MOD_A, MEMBER_A]) assert.ok(system.includes(`- ${key}: ${ROSTER.find((b) => b.key === key)!.name}`), `${key} is named in the prompt`);
+  assert.ok(!system.includes(`- ${MOD_B}:`) && !system.includes('not-on-the-roster'), 'a benched persona and a key off the roster are not asked for');
+  assert.ok(m.chats.filter((r) => partOf(r) === 'staff').length === 1);
+  const payload = d.state.applied[0]!.payload;
+  assert.deepEqual(payload.points, [{ staff: MOD_A, line: 'Needle the new Boss about the toast rule.' }, { staff: MEMBER_A, line: 'Defend the Pineapple thread.' }]);
+  for (const [path, predicate] of [['points[2].staff', 'postingPersona'], ['points[3].staff', 'uniqueStaff'], ['points[4].line', 'nonBlank'], ['points[5].staff', 'postingPersona']]) {
+    assert.ok(out.trims.some((t: any) => t.path === path && t.predicate === predicate), `${path} ${predicate}: ${JSON.stringify(out.trims)}`);
+  }
+});
+
+test('a meeting with no Mods on staff still asks the staff part for points and sends them', async () => {
+  const d = fakeDb({ offices: OFFICES });
+  const m = fakeModels(perPart(answer([], { points: [{ staff: MEMBER_A, line: 'Hold the line.' }] })));
+  const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok', JSON.stringify(out));
+  assert.ok(m.chats.some((r) => partOf(r) === 'staff'), 'the staff part is asked for');
+  assert.ok(m.chats[0]!.system.includes('Do not answer with orders or patrols.'));
+  assert.deepEqual(d.state.applied[0]!.payload.points, [{ staff: MEMBER_A, line: 'Hold the line.' }]);
+  assert.deepEqual(d.state.applied[0]!.payload.orders, []);
+});
+
+
+/* ------------------------------------------------------------------ the requests (staff requests plan, Task 5) ---- */
+
+const REQ_ACT = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01';
+const REQ_ACT2 = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeee02';
+const REQ_THREAD = '55555555-5555-4555-8555-555555555555';
+const REQ_THREAD2 = '66666666-6666-4666-8666-666666666666';
+const waiting = (id: number, over: Record<string, unknown> = {}) => ({
+  id, requestAct: id === 12 ? REQ_ACT : REQ_ACT2, thread: id === 12 ? REQ_THREAD : REQ_THREAD2, title: `Thread ${id}`, board: BOARD, boardName: 'Mario Fan Games', askerName: `Asker ${id}`, staff: 'sigh', staffName: 'Sigh Bot',
+  body: `Please move thread ${id} to Off Topic, whole and unabridged.`, at: '2026-10-31T09:00:00.000Z', lapsesAt: '2026-11-03T09:00:00.000Z', ...over,
+});
+const grantMove = (thread: string) => ({ kind: 'moveThread', params: { thread, board: BOARD2, into: '', name: '', premise: '' }, expires_in_hours: 0, why: 'It belongs there.' });
+const posts = (d: ReturnType<typeof fakeDb>) => d.calls.filter((c) => c.fn === 'write_staff_act');
+
+test('the digest\'s waiting requests reach the prompt whole with their ids, and the part is named only then; with none waiting neither the section nor the field is', async () => {
+  const d = fakeDb({ requests: [waiting(12), waiting(13)] });
+  const m = fakeModels(answer());
+  await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  const first = m.chats[0]!;
+  assert.match(first.messages[0]!.content, /## Requests waiting for your ruling/);
+  assert.ok(first.messages[0]!.content.includes('Request 12 in "Thread 12"') && first.messages[0]!.content.includes('> Please move thread 13 to Off Topic, whole and unabridged.'), first.messages[0]!.content);
+  assert.match(first.system, /"requests"/);
+  assert.match(first.system, /the "staff" part \([^)]*requests/);
+  const none = fakeModels(answer());
+  await run(fakeDb().db, none.models, quiet, SLOT, clock, noFeeds);
+  assert.doesNotMatch(none.chats[0]!.messages[0]!.content, /Requests waiting/);
+  assert.doesNotMatch(none.chats[0]!.system, /"requests"/);
+});
+
+test('the answer\'s rulings go to apply_meeting repaired with their lines, and the meeting posts nothing itself: the replies are the database\'s, written in its transaction', async () => {
+  const d = fakeDb({ requests: [waiting(12), waiting(13)] });
+  const m = fakeModels(answer([], { requests: [{ id: 12, ruling: 'fulfill', line: 'Granted, with ceremony.', move: grantMove(REQ_THREAD) }, { id: 13, ruling: 'reject', line: '' }, { id: 99, ruling: 'reject', line: 'Who?' }] }));
+  const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok', JSON.stringify(out));
+  const sent = d.state.applied[0]!.payload.requests;
+  assert.deepEqual(sent, [
+    { id: 12, ruling: 'fulfill', line: 'Granted, with ceremony.', move: { kind: 'moveThread', params: { thread: REQ_THREAD, board: BOARD2 }, expires_in_hours: 0, why: 'It belongs there.', line: null } },
+    { id: 13, ruling: 'reject', line: null },
+  ]);
+  assert.ok(out.trims.some((t: any) => t.path === 'requests[2].id' && t.predicate === 'shownRequest'), JSON.stringify(out.trims));
+  assert.equal(posts(d).length, 0, 'no reply is posted after the commit');
+  assert.equal(d.calls.filter((c) => c.fn === 'record_staff_call').length, 0);
+  assert.deepEqual(out.requests, [{ id: 12, ruling: 'fulfill', posted: true }, { id: 13, ruling: 'reject', posted: true }]);
+  assert.deepEqual(out.notes.filter((n: string) => /request \d+/.test(n)), []);
+});
+
+test('a ruling with no reply posted and no failure (no line, no stock line) is told in the notes, with why', async () => {
+  const d = fakeDb({ requests: [waiting(12), waiting(13)], replySilent: [REQ_THREAD] });
+  const m = fakeModels(answer([], { requests: [{ id: 12, ruling: 'reject', line: '' }, { id: 13, ruling: 'reject', line: '' }] }));
+  const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok', JSON.stringify(out));
+  assert.deepEqual(out.requests.map((r: any) => r.posted), [false, true]);
+  assert.ok(!out.notes.some((n: string) => /request 13/.test(n)), JSON.stringify(out.notes));
+  assert.ok(out.notes.some((n: string) => /request 12/.test(n) && /no reply was posted/.test(n) && /no line/.test(n)), JSON.stringify(out.notes));
+});
+
+test('a reply the database could not write is told in the notes from what apply_meeting returned; the meeting is still the applied one and the ruling stands', async () => {
+  const d = fakeDb({ requests: [waiting(12), waiting(13)], replyFails: [REQ_THREAD] });
+  const m = fakeModels(answer([], { requests: [{ id: 12, ruling: 'reject', line: 'No.' }, { id: 13, ruling: 'reject', line: 'Also no.' }] }));
+  const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok', JSON.stringify(out));
+  assert.equal(d.state.failed.length, 0, 'the meeting is not closed failed');
+  assert.deepEqual(out.requests, [{ id: 12, ruling: 'reject', posted: false }, { id: 13, ruling: 'reject', posted: true }]);
+  assert.ok(out.notes.some((n: string) => /request 12/.test(n) && /not posted/.test(n) && /locked out/.test(n)), JSON.stringify(out.notes));
+  assert.ok(!out.notes.some((n: string) => /request 13/.test(n)), JSON.stringify(out.notes));
+  assert.equal(posts(d).length, 0);
+});
+
+test('a granted rename gets the stock description, as a rename among the moves does; a meeting with no ruling writes no reply', async () => {
+  const d = fakeDb({ requests: [waiting(12)] });
+  const move = { kind: 'renameBoard', params: { thread: '', board: BOARD, into: '', name: NAMES[0], premise: 'Everything about puns.' }, expires_in_hours: 72, why: 'The board changed.' };
+  const m = fakeModels(answer([], { requests: [{ id: 12, ruling: 'fulfill', line: 'Renamed.', move }] }));
+  const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok', JSON.stringify(out));
+  const sent = d.state.applied[0]!.payload.requests[0];
+  assert.equal(sent.ruling, 'fulfill');
+  assert.equal(typeof sent.move.params.description, 'string');
+  assert.ok(sent.move.params.description.length > 0);
+  const quietRun = fakeDb({ requests: [waiting(12)] });
+  await run(quietRun.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds);
+  assert.equal(posts(quietRun).length, 0);
+});
+
+/* ---------------------------------------------------------------------------------------- the minutes ---- */
+
+test('the minutes reach the database as the payload\'s own key, trimmed to 600 and recorded; an answer with none sends none', async () => {
+  const d = fakeDb({});
+  const m = fakeModels(answer([], { minutes: 'x'.repeat(700) }));
+  const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok', JSON.stringify(out));
+  const payload = d.state.applied[0]!.payload;
+  assert.equal(payload.minutes.length, 600);
+  assert.ok(out.trims.some((t: any) => t.path === 'minutes' && t.predicate === 'maxLength(600)'), JSON.stringify(out.trims));
+  const d2 = fakeDb({});
+  const none = await run(d2.db, fakeModels(answer([])).models, quiet, SLOT, clock, noFeeds);
+  assert.equal(none.status, 'ok');
+  assert.ok(!('minutes' in d2.state.applied[0]!.payload), 'no minutes, no key');
+});
+
+test('the self part is the one asked for minutes, and it is given room for them', async () => {
+  const m = fakeModels(answer([], { minutes: 'We argued.' }));
+  await run(fakeDb({}).db, m.models, quiet, SLOT, clock, noFeeds);
+  const self = m.chats.find((c) => partOf(c) === 'self')!;
+  assert.match(self.system, /minutes: a few lines/);
+  assert.equal(self.maxTokens, 4800);
+});
+
+test('the digest is rendered at the meeting\'s slot, not the clock nor the window\'s end, and with the instance\'s cards', async () => {
+  const slot = Date.parse(SLOT);
+  const poll = { question: 'Rename this board?', options: ['Yes', 'No'], pick: 1, secret: false, endsAt: new Date(slot + 2 * 3_600_000).toISOString(), closed: false, closedBy: null, closedAt: null, counts: [9, 4], voters: 13 };
+  const card = dividedWorld.cards.find((c) => c.seen === undefined)!;
+  const d = fakeDb({ digest: {
+    until: new Date(slot - 3 * 86_400_000).toISOString(),
+    polls: [{ poll: 'p1', post: 'x1', thread: HOT, title: 'Pineapple', board: 'Mario Fan Games', extras: { poll, plays: [], reactions: {}, rewoundTo: null } }],
+    plays: [{ play: 'y1', card: card.key, at: new Date(slot - 3_600_000).toISOString(), by: null, config: null, state: null, text: null, covered: null, post: 'x1', thread: HOT, title: 'Pineapple', seq: 2 }],
+  } });
+  const m = fakeModels(answer());
+  await run(d.db, m.models, quiet, SLOT, () => slot + 5 * 86_400_000, noFeeds);
+  const sent = m.chats[0]!.messages[0]!.content;
+  assert.match(sent, /Open: ends in 2 hours\./, 'the poll\'s time is told from the slot');
+  assert.ok(sent.includes(`[${card.name} was played, an hour ago]`), `the card is named from the instance's list: ${sent.split('Cards on the board')[1]?.slice(0, 200)}`);
+});
+
+test('a move\'s landing line reaches apply_meeting\'s move json, trimmed and recorded; none is sent as null', async () => {
+  const d = fakeDb();
+  const m = fakeModels(answer([rename(0, { line: '{appellant} hears it. '.repeat(20) }), rename(1)]));
+  const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  const [a, b] = d.state.applied[0]!.payload.moves;
+  assert.ok(a.line.length <= 280 && a.line.startsWith('appellant hears it.'), a.line);
+  assert.equal(b.line, null);
+  assert.ok(out.trims.some((t: any) => t.path === 'moves[0].line' && t.predicate === 'maxLength(280)'), JSON.stringify(out.trims));
+  assert.ok(out.trims.some((t: any) => t.path === 'moves[0].line' && t.predicate === 'tokens(moveLanded)'), JSON.stringify(out.trims));
 });

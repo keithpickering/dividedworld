@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it, mock } from 'node:test';
 import { createMixer, EDGE_MS } from './mixer.ts';
+import * as mixerModule from './mixer.ts';
 import type { SoundSlot } from './types.ts';
 
 const finite = (n: number, what: string) => { if (!Number.isFinite(n)) throw new TypeError(`${what}: ${n} is not a finite number`); };
@@ -63,8 +64,20 @@ class FakeGain {
   gain: FakeParam;
   constructor(gain: FakeParam = new FakeParam()) { this.gain = gain; }
   disconnected = false;
-  connect() {}
+  /** The node this gain was connected to: a bus gain's is the output. */
+  to: unknown;
+  connect(to?: unknown) { this.to = to; }
   disconnect() { this.disconnected = true; }
+}
+class FakeCompressor {
+  threshold = { value: 0 };
+  knee = { value: 0 };
+  ratio = { value: 0 };
+  attack = { value: 0 };
+  release = { value: 0 };
+  to: unknown;
+  connect(to?: unknown) { this.to = to; }
+  disconnect() {}
 }
 class FakeSource {
   buffer: { duration: number } | null = null;
@@ -74,7 +87,9 @@ class FakeSource {
   stops = 0;
   disconnects = 0;
   onended: (() => void) | null = null;
-  connect() {}
+  /** The node this source was connected to: its voice's gain. */
+  to: unknown;
+  connect(to?: unknown) { this.to = to; }
   disconnect() { this.disconnects += 1; }
   start() { this.started = true; }
   stop(when?: number) { this.stops += 1; this.stoppedAt = when ?? 0; }
@@ -91,6 +106,15 @@ class FakeContext {
   sources: FakeSource[] = [];
   decoded = 0;
   failDecode = false;
+  compressors: FakeCompressor[] = [];
+  /** Set by a test to make the method throw; a test deletes the method itself for a context with none (an old WebKit). */
+  throwCompressor = false;
+  createDynamicsCompressor?: () => FakeCompressor = () => {
+    if (this.throwCompressor) throw new Error('no compressor');
+    const c = new FakeCompressor();
+    this.compressors.push(c);
+    return c;
+  };
   resume = mock.fn(async () => {});
   suspend = mock.fn(async () => {});
   createGain() {
@@ -101,7 +125,11 @@ class FakeContext {
     return g;
   }
   createBufferSource() { const s = new FakeSource(); this.sources.push(s); return s; }
-  async decodeAudioData(_b: ArrayBuffer) {
+  /** Like the real one, it detaches the bytes it is given: handed the same ArrayBuffer twice, it rejects. */
+  consumed = new WeakSet<ArrayBuffer>();
+  async decodeAudioData(b: ArrayBuffer) {
+    if (this.consumed.has(b)) throw new Error('DataCloneError: the ArrayBuffer is detached');
+    this.consumed.add(b);
     this.decoded += 1;
     if (this.failDecode) throw new Error('bad audio');
     return { duration: 1.5 };
@@ -113,13 +141,16 @@ const boo = slot('boo');
 const cheer = slot('cheer');
 
 let ctx: FakeContext;
+/** The mixer's clock in milliseconds, which a test moves. */
+let clock = 0;
 let makeContext: ReturnType<typeof mock.fn<() => FakeContext>>;
 let fetchBytes: ReturnType<typeof mock.fn<(src: string) => Promise<ArrayBuffer>>>;
 function make() {
   ctx = new FakeContext();
   makeContext = mock.fn(() => ctx);
   fetchBytes = mock.fn(async (_src: string) => new ArrayBuffer(8));
-  return createMixer({ makeContext, fetchBytes } as never);
+  clock = 0;
+  return createMixer({ makeContext, fetchBytes, now: () => clock } as never);
 }
 describe('mixer', () => {
   it('1. before unlock, play and loop return null and make no context', async () => {
@@ -278,6 +309,41 @@ describe('mixer', () => {
     h.setGain(0.5);
     const log = ctx.gains[1]!.gain.log;
     assert.deepEqual(log.slice(-3), ['cancel 10', 'set 0 10', 'target 0.5 10']);
+  });
+
+  it('10c. a context running at once is unlocked though its resume() later rejects, with no unhandled rejection; a resume() returning nothing does not throw', async () => {
+    const seen: unknown[] = [];
+    const on = (e: unknown) => { seen.push(e); };
+    process.on('unhandledRejection', on);
+    try {
+      const m = make();
+      (ctx as { state?: string }).state = 'running';
+      ctx.resume = mock.fn(() => Promise.reject(new Error('late refusal')));
+      assert.equal(await m.unlock(), true);
+      for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+      assert.deepEqual(seen, [], 'the rejected resume is handled');
+      const legacy = make();
+      (ctx as { state?: string }).state = 'running';
+      ctx.resume = mock.fn(() => undefined as unknown as Promise<void>);
+      assert.equal(await legacy.unlock(), true);
+    } finally { process.off('unhandledRejection', on); }
+  });
+
+  it('10b. two unlock() calls make one context and resume twice, and the first resolves true once the second resume resolves', async () => {
+    const m = make();
+    const resolvers: Array<() => void> = [];
+    ctx.resume = mock.fn(() => new Promise<void>((r) => { resolvers.push(r); }));
+    let first: boolean | undefined;
+    const a = m.unlock().then((v) => { first = v; });
+    const b = m.unlock();
+    await Promise.resolve();
+    assert.equal(makeContext.mock.callCount(), 1, 'one context');
+    assert.equal(ctx.resume.mock.callCount(), 2, 'resume asked for each time');
+    assert.equal(first, undefined, 'still waiting');
+    resolvers[1]!();
+    assert.equal(await b, true);
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    assert.equal(first, true, 'the first is settled by the second resume');
   });
 
   it('10. a rejected resume leaves the mixer locked, and a later unlock can unlock it', async () => {
@@ -620,5 +686,370 @@ describe('mixer', () => {
     assert.equal(v.at(20), 0);
     assert.equal(v.value, 0, 'and so is the level read now');
     assert.ok(near(v.at(20 + EDGE), 1));
+  });
+
+  const flush = () => new Promise<void>((r) => setImmediate(r));
+
+  it('31. warm before unlock fetches each src once and decodes nothing; unlock decodes each once, and a play then loads nothing more', async () => {
+    const m = make();
+    m.setBus('game', { on: true, volume: 100 });
+    m.warm([boo, cheer]);
+    await flush();
+    assert.equal(fetchBytes.mock.callCount(), 2);
+    assert.equal(ctx.decoded, 0);
+    await m.unlock();
+    await flush();
+    assert.equal(ctx.decoded, 2);
+    assert.deepEqual(await m.play(boo), { lengthMs: 1500 });
+    assert.deepEqual(await m.play(cheer), { lengthMs: 1500 });
+    assert.equal(fetchBytes.mock.callCount(), 2);
+    assert.equal(ctx.decoded, 2);
+  });
+
+  it('32. warm after unlock fetches and decodes at once', async () => {
+    const m = make();
+    await m.unlock();
+    m.setBus('game', { on: true, volume: 100 });
+    m.warm([boo]);
+    await flush();
+    assert.equal(fetchBytes.mock.callCount(), 1);
+    assert.equal(ctx.decoded, 1);
+    assert.equal(ctx.sources.length, 0, 'warm sounds nothing');
+  });
+
+  it('33. warm on an off bus fetches nothing; setBus on fetches it; off and on again fetches nothing more', async () => {
+    const m = make();
+    m.warm([boo]);
+    await flush();
+    assert.equal(fetchBytes.mock.callCount(), 0);
+    m.setBus('game', { on: true, volume: 100 });
+    await flush();
+    assert.equal(fetchBytes.mock.callCount(), 1);
+    m.setBus('game', { on: false, volume: 100 });
+    m.setBus('game', { on: true, volume: 100 });
+    await flush();
+    assert.equal(fetchBytes.mock.callCount(), 1);
+  });
+
+  it('34. two warms of one src, or a warm and a play together, fetch once and decode once', async () => {
+    const m = make();
+    m.setBus('game', { on: true, volume: 100 });
+    m.warm([boo]);
+    m.warm([boo]);
+    await m.unlock();
+    m.warm([boo]);
+    const played = m.play(boo);
+    m.warm([boo]);
+    assert.deepEqual(await played, { lengthMs: 1500 });
+    await flush();
+    assert.equal(fetchBytes.mock.callCount(), 1);
+    assert.equal(ctx.decoded, 1);
+  });
+
+  it('35. a failed fetch through warm is forgotten: the next play fetches again and sounds', async () => {
+    const m = make();
+    await m.unlock();
+    m.setBus('game', { on: true, volume: 100 });
+    fetchBytes.mock.mockImplementationOnce(async () => { throw new Error('404'); });
+    m.warm([boo]);
+    await flush();
+    assert.equal(fetchBytes.mock.callCount(), 1);
+    assert.deepEqual(await m.play(boo), { lengthMs: 1500 });
+    assert.equal(fetchBytes.mock.callCount(), 2);
+  });
+
+  it('36. a failed decode deletes both entries for the src: the next play fetches again and decodes again', async () => {
+    const m = make();
+    await m.unlock();
+    m.setBus('game', { on: true, volume: 100 });
+    ctx.failDecode = true;
+    m.warm([boo]);
+    await flush();
+    assert.equal(fetchBytes.mock.callCount(), 1);
+    assert.equal(ctx.decoded, 1);
+    ctx.failDecode = false;
+    assert.deepEqual(await m.play(boo), { lengthMs: 1500 });
+    assert.equal(fetchBytes.mock.callCount(), 2);
+    assert.equal(ctx.decoded, 2);
+  });
+
+  it('37. warm makes no context', async () => {
+    const m = make();
+    m.setBus('game', { on: true, volume: 100 });
+    m.warm([boo]);
+    await flush();
+    assert.equal(makeContext.mock.callCount(), 0);
+  });
+
+  describe('lateMs', () => {
+    /** A mixer whose decode waits on a gate, with a voice already sounding in group g. */
+    const gated = async () => {
+      const m = make();
+      await m.unlock();
+      m.setBus('game', { on: true, volume: 100 });
+      await m.play(boo, { group: 'g', fadeMs: 100 });
+      let open: () => void = () => {};
+      const gate = new Promise<void>((r) => { open = r; });
+      ctx.decodeAudioData = (async () => { await gate; return { duration: 1.5 }; }) as never;
+      return { m, open };
+    };
+
+    it('38. a play that resolves after lateMs is null, starts no source, and leaves its group voice sounding', async () => {
+      const { m, open } = await gated();
+      const voice = ctx.sources[0]!.to as FakeGain;
+      const rampsBefore = voice.gain.ramps.length;
+      const logBefore = voice.gain.log.length;
+      const pending = m.play(cheer, { group: 'g', fadeMs: 100, lateMs: 100 });
+      clock = 150;
+      open();
+      assert.equal(await pending, null);
+      assert.equal(ctx.sources.length, 1, 'no second source');
+      assert.equal(ctx.sources[0]!.stoppedAt, undefined, 'the group voice was not stopped');
+      assert.equal(voice.gain.ramps.length, rampsBefore, 'no fade-out ramp');
+      assert.equal(voice.gain.log.length, logBefore, 'nothing was scheduled on its gain');
+    });
+
+    it('39. a play that resolves within lateMs sounds', async () => {
+      const { m, open } = await gated();
+      const pending = m.play(cheer, { group: 'g', fadeMs: 100, lateMs: 100 });
+      clock = 50;
+      open();
+      assert.deepEqual(await pending, { lengthMs: 1500 });
+      assert.equal(ctx.sources.length, 2);
+    });
+
+    it('40. a play with no lateMs sounds however late it resolves', async () => {
+      const { m, open } = await gated();
+      const pending = m.play(cheer, { group: 'g', fadeMs: 100 });
+      clock = 1_000_000;
+      open();
+      assert.deepEqual(await pending, { lengthMs: 1500 });
+      assert.equal(ctx.sources.length, 2);
+    });
+
+    it('41. a lateMs that is not finite (NaN, Infinity, -Infinity) is ignored: the play sounds however late', async () => {
+      for (const lateMs of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+        const { m, open } = await gated();
+        const pending = m.play(cheer, { group: 'g', fadeMs: 100, lateMs });
+        clock = 1_000_000;
+        open();
+        assert.deepEqual(await pending, { lengthMs: 1500 }, String(lateMs));
+        assert.equal(ctx.sources.length, 2);
+      }
+    });
+
+    it('42. lateMs 0 with the file already decoded and the clock unmoved sounds', async () => {
+      const m = make();
+      await m.unlock();
+      m.setBus('game', { on: true, volume: 100 });
+      await m.play(boo);
+      assert.deepEqual(await m.play(boo, { lateMs: 0 }), { lengthMs: 1500 });
+      assert.equal(ctx.sources.length, 2);
+    });
+
+    it('46. lateMs 0 or less drops a play that had to wait at all', async () => {
+      for (const lateMs of [0, -1]) {
+        const { m, open } = await gated();
+        const pending = m.play(cheer, { group: 'g', fadeMs: 100, lateMs });
+        clock += 1;
+        open();
+        assert.equal(await pending, null, String(lateMs));
+        assert.equal(ctx.sources.length, 1, 'no second source');
+      }
+    });
+  });
+
+  describe('warm, keys and bytes', () => {
+    /** A fetch that waits on a gate, then hands a fresh ArrayBuffer. */
+    const gatedFetch = () => {
+      let open: () => void = () => {};
+      const gate = new Promise<void>((r) => { open = r; });
+      fetchBytes.mock.mockImplementation(async () => { await gate; return new ArrayBuffer(8); });
+      return open;
+    };
+
+    it('43. two slots sharing a src on different buses are both remembered: turning the first bus on fetches the file', async () => {
+      const m = make();
+      m.setBus('game', { on: false, volume: 100 });
+      m.setBus('interface', { on: false, volume: 100 });
+      m.warm([slot('x', { bus: 'game' })]);
+      m.warm([slot('x', { bus: 'interface' })]);
+      m.setBus('game', { on: true, volume: 100 });
+      await flush();
+      assert.equal(fetchBytes.mock.callCount(), 1, 'x is fetched when the game bus is turned on');
+    });
+
+    it('44. a fetch still in flight when unlock runs: the warmed src is decoded exactly once after the fetch lands', async () => {
+      const m = make();
+      m.setBus('game', { on: true, volume: 100 });
+      const open = gatedFetch();
+      m.warm([boo]);
+      await m.unlock();
+      open();
+      await flush();
+      assert.equal(fetchBytes.mock.callCount(), 1);
+      assert.equal(ctx.decoded, 1);
+      assert.deepEqual(await m.play(boo), { lengthMs: 1500 });
+      assert.equal(ctx.decoded, 1);
+    });
+
+    it('45. a bus turned off and on while a warm\'s fetch is in flight fetches once in all', async () => {
+      const m = make();
+      m.setBus('game', { on: true, volume: 100 });
+      const open = gatedFetch();
+      m.warm([boo]);
+      m.setBus('game', { on: false, volume: 100 });
+      m.setBus('game', { on: true, volume: 100 });
+      open();
+      await flush();
+      assert.equal(fetchBytes.mock.callCount(), 1);
+      await m.unlock();
+      await flush();
+      assert.equal(fetchBytes.mock.callCount(), 1);
+      assert.equal(ctx.decoded, 1);
+    });
+  });
+  describe('voices and the limiter', () => {
+    /** An unlocked mixer with the game bus on; `play` of one slot in group g with the given options, n times. */
+    const unlocked = async () => {
+      const m = make();
+      await m.unlock();
+      m.setBus('game', { on: true, volume: 100 });
+      return m;
+    };
+    const stoppedAts = () => ctx.sources.map((s) => s.stoppedAt);
+
+    it('47. with voices 3, three plays in a group start three sources and stop none', async () => {
+      const m = await unlocked();
+      for (let i = 0; i < 3; i++) await m.play(boo, { group: 'g', fadeMs: 100, voices: 3 });
+      assert.equal(ctx.sources.length, 3);
+      assert.deepEqual(stoppedAts(), [undefined, undefined, undefined]);
+    });
+
+    it('48. with voices 3, a fourth play stops the first source only, over max(fadeMs, EDGE_MS)', async () => {
+      const m = await unlocked();
+      for (let i = 0; i < 3; i++) await m.play(boo, { group: 'g', fadeMs: 100, voices: 3 });
+      await m.play(cheer, { group: 'g', fadeMs: 100, voices: 3 });
+      assert.equal(ctx.sources.length, 4);
+      assert.ok(Math.abs(ctx.sources[0]!.stoppedAt! - (10 + Math.max(100, EDGE_MS) / 1000)) < 1e-9, 'the oldest fades out over the fade');
+      assert.deepEqual(stoppedAts().slice(1), [undefined, undefined, undefined], 'the second, third and fourth are not stopped');
+    });
+
+    it('49. with voices 3, a voice that ended by itself leaves the pool, so a fourth play stops nothing', async () => {
+      const m = await unlocked();
+      for (let i = 0; i < 3; i++) await m.play(boo, { group: 'g', fadeMs: 100, voices: 3 });
+      ctx.sources[0]!.onended?.();
+      await m.play(cheer, { group: 'g', fadeMs: 100, voices: 3 });
+      assert.equal(ctx.sources.length, 4);
+      assert.deepEqual(stoppedAts(), [undefined, undefined, undefined, undefined]);
+    });
+
+    it('50. a voices that is NaN, 0, -1 or Infinity is read as 1, and 2.7 as 2', async () => {
+      for (const voices of [Number.NaN, 0, -1, Number.POSITIVE_INFINITY]) {
+        const m = await unlocked();
+        await m.play(boo, { group: 'g', fadeMs: 100, voices });
+        await m.play(cheer, { group: 'g', fadeMs: 100, voices });
+        assert.ok(ctx.sources[0]!.stoppedAt !== undefined, `voices ${voices}: the second play stops the first`);
+      }
+      const m = await unlocked();
+      await m.play(boo, { group: 'g', fadeMs: 100, voices: 2.7 });
+      await m.play(boo, { group: 'g', fadeMs: 100, voices: 2.7 });
+      assert.deepEqual(stoppedAts(), [undefined, undefined], 'two fit under 2.7');
+      await m.play(cheer, { group: 'g', fadeMs: 100, voices: 2.7 });
+      assert.ok(ctx.sources[0]!.stoppedAt !== undefined, 'the third stops the first');
+      assert.equal(ctx.sources[1]!.stoppedAt, undefined);
+    });
+
+    it('51. the cap is the newest play\'s: a play with voices 1 after three with voices 3 stops all three', async () => {
+      const m = await unlocked();
+      for (let i = 0; i < 3; i++) await m.play(boo, { group: 'g', fadeMs: 100, voices: 3 });
+      await m.play(cheer, { group: 'g', fadeMs: 100, voices: 1 });
+      assert.ok(ctx.sources.slice(0, 3).every((s) => s.stoppedAt !== undefined), 'all three stopped');
+      assert.equal(ctx.sources[3]!.stoppedAt, undefined);
+    });
+
+    it('52. a late play into a full pool stops nothing', async () => {
+      const m = await unlocked();
+      await m.play(boo, { group: 'g', fadeMs: 100, voices: 2 });
+      await m.play(boo, { group: 'g', fadeMs: 100, voices: 2 });
+      let open: () => void = () => {};
+      const gate = new Promise<void>((r) => { open = r; });
+      ctx.decodeAudioData = (async () => { await gate; return { duration: 1.5 }; }) as never;
+      const pending = m.play(cheer, { group: 'g', fadeMs: 100, voices: 2, lateMs: 0 });
+      clock = 50;
+      open();
+      assert.equal(await pending, null);
+      assert.equal(ctx.sources.length, 2);
+      assert.deepEqual(stoppedAts(), [undefined, undefined]);
+    });
+
+    it('53. a loop in a group stops every voice in it; it counts as a voice to later plays, and the cap stops it as a replaced loop', async () => {
+      const m = await unlocked();
+      await m.play(boo, { group: 'g', fadeMs: 100, voices: 2 });
+      await m.play(boo, { group: 'g', fadeMs: 100, voices: 2 });
+      const onStop = mock.fn();
+      await m.loop(slot('build', { loop: true }), { group: 'g', onStop });
+      assert.ok(ctx.sources[0]!.stoppedAt !== undefined && ctx.sources[1]!.stoppedAt !== undefined, 'the loop stopped both plays');
+      const loopSource = ctx.sources[2]!;
+      await m.play(cheer, { group: 'g', fadeMs: 100, voices: 2 });
+      assert.equal(loopSource.stoppedAt, undefined, 'a play with room leaves the loop sounding');
+      assert.equal(onStop.mock.callCount(), 0);
+      await m.play(cheer, { group: 'g', fadeMs: 100, voices: 2 });
+      assert.ok(loopSource.stoppedAt !== undefined, 'the third voice stops the loop');
+      assert.deepEqual(onStop.mock.calls.map((c) => c.arguments), [['replaced']]);
+    });
+
+    it('57. a smaller cap past a loop ends each voice once, and the pool holds only the new voice', async () => {
+      const m = await unlocked();
+      await m.loop(slot('build', { loop: true }), { group: 'g' });
+      await m.play(boo, { group: 'g', fadeMs: 100, voices: 3 });
+      await m.play(boo, { group: 'g', fadeMs: 100, voices: 3 });
+      await m.play(cheer, { group: 'g', fadeMs: 100, voices: 1 });
+      assert.deepEqual(ctx.sources.map((s) => s.stops), [1, 1, 1, 0], 'the loop and both plays end once');
+      await m.play(cheer, { group: 'g', fadeMs: 100, voices: 3 });
+      assert.deepEqual(ctx.sources.map((s) => s.stops), [1, 1, 1, 0, 0], 'the pool held one voice, so a cap of 3 ends nothing again');
+    });
+
+    it('58. a voice whose wrapped onended throws still leaves the pool', async () => {
+      const m = await unlocked();
+      await m.play(boo, { group: 'g', fadeMs: 100, voices: 2 });
+      const first = ctx.sources[0]!;
+      first.disconnect = () => { throw new Error('gone'); };
+      assert.throws(() => first.onended?.());
+      await m.play(boo, { group: 'g', fadeMs: 100, voices: 2 });
+      await m.play(boo, { group: 'g', fadeMs: 100, voices: 2 });
+      assert.deepEqual(ctx.sources.map((s) => s.stops), [0, 0, 0], 'the ended voice no longer counts toward the cap');
+    });
+
+    it('54. on the first play one compressor is made with the limiter values, connected to the destination, and the bus gain to it; a second bus makes no second', async () => {
+      const m = await unlocked();
+      m.setBus('interface', { on: true, volume: 100 });
+      await m.play(boo);
+      assert.equal(ctx.compressors.length, 1);
+      const comp = ctx.compressors[0]!;
+      const values = { threshold: comp.threshold.value, knee: comp.knee.value, ratio: comp.ratio.value, attack: comp.attack.value, release: comp.release.value };
+      assert.deepEqual(values, { threshold: -1, knee: 0, ratio: 20, attack: 0.002, release: 0.1 });
+      assert.deepEqual(values, mixerModule.LIMITER, 'the exported LIMITER is those values');
+      assert.equal(comp.to, ctx.destination);
+      assert.equal(ctx.gains[0]!.to, comp, 'the game bus gain feeds the compressor');
+      await m.play(slot('click', { bus: 'interface' }));
+      assert.equal(ctx.compressors.length, 1, 'no second compressor');
+      assert.equal(ctx.gains.find((g) => g !== ctx.gains[0] && g.to === comp) !== undefined, true, 'the interface bus feeds the same compressor');
+    });
+
+    for (const [name, arrange] of [
+      ['55. a context with no createDynamicsCompressor', () => { delete ctx.createDynamicsCompressor; }],
+      ['56. a createDynamicsCompressor that throws', () => { ctx.throwCompressor = true; }],
+    ] as const) {
+      it(`${name} connects the bus gain to the destination, and the play resolves`, async () => {
+        const m = make();
+        arrange();
+        await m.unlock();
+        m.setBus('game', { on: true, volume: 100 });
+        assert.deepEqual(await m.play(boo), { lengthMs: 1500 });
+        assert.equal(ctx.gains[0]!.to, ctx.destination);
+        assert.equal(ctx.compressors.length, 0);
+      });
+    }
   });
 });

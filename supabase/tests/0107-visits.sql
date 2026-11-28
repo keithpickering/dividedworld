@@ -83,7 +83,7 @@ end $$;
 do $$
 declare
   u uuid := gen_random_uuid(); c uuid := gen_random_uuid(); m uuid := gen_random_uuid(); t uuid := gen_random_uuid(); p uuid := gen_random_uuid(); v uuid := gen_random_uuid();
-  tries integer := 0;
+  tries integer := 0; max_tries constant integer := 1200;
   got jsonb;
 begin
   perform tests.commit(format($sql$
@@ -108,9 +108,12 @@ begin
   perform extensions.dblink_send_query('vj_a', format('select /* vj_a */ start_visit(%L, ''vs-race-mod2'', %L::jsonb)', p,
     jsonb_build_object('rule_number', 2, 'board', (select board from threads where id = t), 'band', 'severe', 'cause', 'rule', 'about_act', p)));
   loop
+    -- A transaction reads one snapshot of pg_stat_activity until it is cleared, so a session that began to wait after the last look is not seen.
+    perform pg_stat_clear_snapshot();
     exit when exists (select 1 from pg_stat_activity a where a.query like '%/* vj_a */%' and a.pid <> pg_backend_pid() and a.wait_event_type = 'Lock');
     tries := tries + 1;
-    if tries > 400 then raise exception 'the join never waited on the filing'; end if;
+    -- Gives up at 30 s, the lock_timeout (tools/test-sql.mjs, SESSION_BOUNDS), 1200 looks of 25 ms: the pool runs several files at once, so a parked session can take seconds to show here on a loaded runner. The loop leaves the moment the wait shows, so the bound is only how long a broken race takes to fail.
+    if tries > max_tries then raise exception 'the join never waited on the filing'; end if;
     perform pg_sleep(0.025);
   end loop;
   perform extensions.dblink_exec('vj_h', 'commit');
@@ -134,7 +137,7 @@ begin
       'warnBar', jsonb_build_object('size', 10, 'bands', jsonb_build_object('minor', 2, 'moderate', 4, 'severe', 7), 'decay', jsonb_build_object('unit', 'day', 'count', 14), 'banDays', jsonb_build_array(1, 3, 7)),
       'modBots', jsonb_build_object('allowanceMost', 3, 'ruleDaysMost', 7, 'visitHours', jsonb_build_object('least', 3, 'most', 5), 'patrolsPerDay', 6, 'patrolSample', 5, 'patrolPool', 20,
         'reportPrice', 25, 'reportsPerDay', 3, 'judgmentsPerDay', 60, 'filingLinesPerDay', 60, 'appealPrice', 50, 'tailHours', 24,
-        'cap', jsonb_build_object('punishments', 3, 'days', 7), 'filingCron', '*/5 * * * *', 'filingGraceMinutes', 10),
+        'cap', jsonb_build_object('punishments', 3, 'days', 7), 'filingCron', '*/5 * * * *', 'filingGraceMinutes', 10, 'quizQuestionsPerDay', 60, 'quizWriteMinutes', 15, 'concessionsPerDay', 60, 'concessionWriteMinutes', 15),
       'systemLines', jsonb_build_object('moveLanded', jsonb_build_array('It is done: {move}.'), 'ruleSet', jsonb_build_array('On {board}: {rule}.'),
         'visitArrived', jsonb_build_array('{mod} is looking at this post under {rule}.'),
         'visitFiled', jsonb_build_array('{mod} filed this post under {rule}.')),
@@ -352,7 +355,7 @@ begin
   if seen ->> 'visit' <> v::text or jsonb_array_length(seen -> 'charges') <> 2 or seen #>> '{challenge,kind}' not in ('quiz', 'bribe', 'distraction') or seen -> 'end' <> 'null'::jsonb then
     raise exception 'the open visit is wrong on the page: %', seen;
   end if;
-  if page::text ~* 'answer' then raise exception 'thread_page carries an answer: %', substring(page::text from '.{40}answer.{40}'); end if;
+  if page::text ~* 'answer(?!s)' then raise exception 'thread_page carries an answer: %', substring(page::text from '.{40}answer.{40}'); end if;
   if not exists (select 1 from jsonb_array_elements(page -> 'people') x where x #>> '{character,id}' = (select character from acts where id = v)::text) then raise exception 'the Mod is not among the page''s people'; end if;
   -- Filed, the page carries its end with the line.
   perform file_visit(v, 'Rule 2 was explained.');
@@ -361,7 +364,7 @@ begin
   perform tests.unbecome();
   seen := (select e from jsonb_array_elements(page -> 'visits') e where e ->> 'post' = p::text);
   if seen #>> '{end,outcome}' <> 'filed' or seen #>> '{end,line}' <> 'Rule 2 was explained.' then raise exception 'a filed visit''s end is not on the page: %', seen; end if;
-  if page::text ~* 'answer' then raise exception 'thread_page carries an answer once filed'; end if;
+  if page::text ~* 'answer(?!s)' then raise exception 'thread_page carries an answer once filed'; end if;
 end $$;
 
 -- ---- 6. A post by a staff character starts no visit ----
@@ -372,7 +375,8 @@ declare
 begin
   perform draw_visits(sp);
   if pg_temp.visit_of(sp) is not null then raise exception 'a post by a staff character drew a visit'; end if;
-  if start_visit(sp, 'vs-m1', jsonb_build_object('rule_number', 1, 'board', (select board from threads where id = t), 'band', 'minor', 'cause', 'patrol', 'about_act', sp)) is not null
+  -- It names why it opened none (0401): a staff post is {"visit": null, "staff": true}, and nothing is written.
+  if start_visit(sp, 'vs-m1', jsonb_build_object('rule_number', 1, 'board', (select board from threads where id = t), 'band', 'minor', 'cause', 'patrol', 'about_act', sp)) is distinct from '{"visit": null, "staff": true}'::jsonb
      or pg_temp.visit_of(sp) is not null then
     raise exception 'start_visit visited a staff character''s post';
   end if;
@@ -793,6 +797,8 @@ begin
     'ends_at', now() + interval '1 hour', 'line', 'Looking.',
     'challenge', jsonb_build_object('kind', 'quiz', 'question_index', 1, 'price', 5, 'answer', 'SECRET', 'answers', jsonb_build_array('SECRET'))), p);
   perform set_config('kayfabb.staff_writer', '', true);
+  -- A quiz visit's question is the visit's own row (0446): the bank's question, as the tick writes it, so the page shows it.
+  perform write_visit_quiz(v, 'bank', (bank_quiz_for(v) ->> 'question'), (bank_quiz_for(v) -> 'choices'), (bank_quiz_for(v) ->> 'answer'));
   perform tests.become((select owner from characters where id = c));
   page := thread_page(t, 1, null, 20, '{}');
   perform tests.unbecome();

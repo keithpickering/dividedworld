@@ -100,13 +100,10 @@
 :root[data-kb-motion='reduce'] .dw-ac-roll[data-shaking] {
   animation: none;
 }
-/* The corner lifting while an end is picked. */
-.dw-ac-corner {
+/* The corner folded back while an end is picked: one canvas over the piece, PAD (foldpaint.ts) around it, taking no pointer. */
+.dw-ac-fold {
   position: absolute;
-  top: 0;
   pointer-events: none;
-  background: linear-gradient(135deg, #f8f0da, #e2d4ad);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
 }
 /* A peek's flap: the lifted tape as a plane hinged at the fold, its sticky side up (lighter, with a gloss). */
 .dw-ac-flap {
@@ -157,6 +154,15 @@
 /* A strip's room after its words: break-spaces, so it wraps as words do. The text is only spaces; it is never read or quoted. */
 .dw-ac-room {
   white-space: break-spaces;
+}
+/* A whole stack (docs/plans/2026-11-27-autocorrect-whole-strip-design.md): its footprint fits its line, so its words and rooms never break
+   and the browser moves it to the next line as it would a long word. `pre`, not `nowrap`: the post keeps its runs of spaces (pre-wrap),
+   and nowrap would collapse them. */
+[data-kb-ac-seg][data-kb-ac-whole] {
+  white-space: pre;
+}
+.dw-ac-room[data-kb-ac-whole] {
+  white-space: pre;
 }
 /* The marker is clipped to its piece, so ink never lands on the post's words; the roll, corner and flap sit outside it. */
 .dw-ac-clip {

@@ -102,7 +102,7 @@ end $$;
 -- racers read are committed (tests.commit), the way 0107-visits.sql does it; the veil cards are committed under keys of their own and removed after. The first two races are real functions: the holder opens a visit (or plays
 -- a card from the post) and does not commit, and the cast must wait for it, then be refused in the words of what it found. The last two hold the lock the cast takes, and the visit and the card must wait for it.
 create function pg_temp.parked(tag text, conn text) returns text language plpgsql as $$
-declare tries integer := 0;
+declare tries integer := 0; max_tries constant integer := 1200;
 begin
   loop
     -- A transaction reads one snapshot of pg_stat_activity until it is cleared, so a session that has begun to wait since the last look is not seen.
@@ -110,7 +110,8 @@ begin
     if exists (select 1 from pg_stat_activity a where a.query like '%/* ' || tag || ' */%' and a.pid <> pg_backend_pid() and a.wait_event_type = 'Lock') then return 'waiting'; end if;
     if extensions.dblink_is_busy(conn) = 0 then return 'finished'; end if;
     tries := tries + 1;
-    if tries > 400 then return 'neither'; end if;
+    -- Gives up at 30 s, the lock_timeout (tools/test-sql.mjs, SESSION_BOUNDS), 1200 looks of 25 ms: the pool runs several files at once, so a parked session can take seconds to show here on a loaded runner. The loop leaves the moment the wait shows, so the bound is only how long a broken race takes to fail.
+    if tries > max_tries then return 'neither'; end if;
     perform pg_sleep(0.025);
   end loop;
 end $$;
@@ -711,7 +712,8 @@ begin
   perform tests.become_service();
   got := start_visit(clean, 'vf-bot', jsonb_build_object('rule_number', null, 'board', (select board from threads where id = t), 'band', 'minor', 'cause', 'rule', 'about_act', clean, 'rule', 'the premise'))::text;
   perform tests.unbecome();
-  if got is not null then raise exception 'start_visit answered % for a post whose author is hidden', got; end if;
+  -- It names why it opened none (0401): {"visit": null, "veiled": true}.
+  if got::jsonb is distinct from '{"visit": null, "veiled": true}'::jsonb then raise exception 'start_visit answered % for a post whose author is hidden', got; end if;
   if exists (select 1 from acts v where v.kind = 'visit' and v.target_act_id = clean) then raise exception 'a visit opened on a post whose author is hidden'; end if;
 
   -- It cannot be reported until then, and nothing is spent: the words name when.
@@ -924,7 +926,16 @@ begin
   perform tests.unbecome();
   if got is not null then raise exception 'a veil on a quote whose spring names no one: %', got; end if;
   if not exists (select 1 from post_veils v where v.post = q2) or (select x.character from acts_public x where x.id = q2) is distinct from stand then raise exception 'the veil on a quote whose spring names no one did not land'; end if;
-  -- One bounded indexed read: with sequential scans off the probe is served by acts_spring_by.
+  -- One bounded indexed read: with sequential scans off the probe is served by acts_spring_by. It is judged on the Acts of a board that
+  -- has been played on, analyzed here: a fresh instance's `acts` holds a few rows with no statistics, on which the planner prefers another
+  -- partial index (acts_origin_plays) for the same kinds. The filler is a character and a thread of its own, so no count above is moved.
+  declare
+    filler_c uuid := tests.character(tests.account('vl-filler'), 'Vl Filler');
+    filler_t uuid := tests.thread('Vl filler');
+  begin
+    insert into acts (character, kind, thread, payload) select filler_c, 'post', filler_t, jsonb_build_object('body', 'Filler ' || g) from generate_series(1, 300) g;
+  end;
+  analyze acts;
   set local enable_seqscan = off;
   plan := pg_temp.plan_of(format('select exists (select 1 from acts s where s.kind = ''spring'' and s.payload ->> ''by'' = %L and s.payload ? ''for'')', q::text));
   reset enable_seqscan;
@@ -1276,7 +1287,8 @@ begin
     format('select * from acts_public where target_act_id = %L and kind = ''edit''', p)] loop
     plan := pg_temp.plan_of(q);
     if plan ~ 'Seq Scan on acts\y' then raise exception 'a read of acts_public scans acts: % %', q, plan; end if;
-    if plan !~ 'post_veils' then raise exception 'a read of acts_public does not probe the veils: % %', q, plan; end if;
+    -- the veils are probed for each Act by author_veil_covers (0434), which reads post_veil_cover, post_veils and the play's end by key; before 0434 the plan named post_veils itself
+    if plan !~ 'author_veil_covers' then raise exception 'a read of acts_public does not probe the veils: % %', q, plan; end if;
   end loop;
   reset enable_seqscan;
   -- And by what they touch, which a plan's shape does not say: with 3,000 posts by the author and a live veil, a profile's newest five, the stand-in's own newest five, a join that asks for a page's twenty Acts by
@@ -1286,7 +1298,9 @@ begin
   -- Main's concealment (0340_conduct) is in every read of acts_public: per row, the probes of conduct_decisions and quote_refs that acts_base pays too (127 buffers for this same read of acts_base, 429 for the twenty by id below and
   -- 380 for the page by thread and seq, measured in this file's state). The bounds are those plus what the veil adds (the second select's probes of the live veils, six of them up here), and stay an order of magnitude under a read of the rows.
   if touched > 200 then raise exception 'a profile''s newest five touch % buffers with 3,000 posts by the author', touched; end if;
-  touched := pg_temp.buffers_of(format('select * from acts_public where character = %L and kind in (''post'', ''spin'', ''card'') order by created_at desc limit 5', stand));
+  -- the stand-in's own newest five as its profile and record read them (0434, the owner's answer on #1107): the live veils' Acts (stand_in_acts), through acts_public by id. A read of acts_public by the stand-in tests every Act it walks
+  -- (3,175 buffers here once each test was a probe of its own, which a probe of one Act needs to be bounded on any plan), so the screens no longer read it that way.
+  touched := pg_temp.buffers_of(format('select * from acts_public where id = any (stand_in_acts(%L, array[''post'', ''spin'', ''card''], 0, 5)) and character = %L order by created_at desc limit 5', stand, stand));
   raise notice 'the stand-in''s newest five touch % buffers', touched;
   -- 200 is the margin over the 132 the full suite has measured, for the heap's state; the guard is the shape (the plan checks above: no sequential scan of acts, the veils' index probed) and this bound's order of
   -- magnitude: a read of the union whole, or of the author's 3,000 posts to find the stand-in's, pins a buffer per row, in the thousands.
@@ -1460,7 +1474,7 @@ declare
 begin
   perform pg_temp.cards();
   perform pg_temp.hand(bob, 'vlauthor', 'vlauthor');
-  insert into settings (key, value) values ('digestThreads', '3'), ('pool', '{"weekly": 20, "holdback": 0.2, "threadsWeekly": 1, "cardRarityMost": "common", "priorityDays": 28, "notesRead": 12, "chatterThreadPosts": 8, "strengths": {"named": 5, "quoted": 5, "legacy": 5, "successorStumbles": 5, "oldFlame": 5, "homeTurf": 2, "seasonTurn": 2, "hotOnBeat": 2}, "chatterCron": "37 17 * * *"}') on conflict (key) do update set value = excluded.value;
+  insert into settings (key, value) values ('digestThreads', '3'), ('pool', '{"weekly": 20, "holdback": 0.2, "threadsWeekly": 1, "cardRarityMost": "common", "priorityDays": 28, "notesRead": 12, "chatterThreadPosts": 8, "strengths": {"named": 5, "quoted": 5, "legacy": 5, "successorStumbles": 5, "oldFlame": 5, "homeTurf": 2, "seasonTurn": 2, "hotOnBeat": 2}, "sessions": {"perDay": 3, "minutes": {"least": 20, "most": 60}, "waking": {"from": 13, "to": 5}}, "turns": {"waitHours": 48, "perThread": 2, "perSession": 4}, "charsPerDay": 780000, "readMost": 40000, "chatterCron": "37 17 * * *"}') on conflict (key) do update set value = excluded.value;
   insert into settings (key, value) values ('digestExcerpts', '20'), ('digestExcerptChars', '280') on conflict (key) do update set value = excluded.value;
   perform tests.become_service();
   perform play_card(bob, 'vlauthor', b, recent, '{}', 0, '');

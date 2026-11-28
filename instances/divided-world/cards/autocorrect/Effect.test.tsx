@@ -6,26 +6,30 @@
  * The hands (Task 7) are driven here by a held key on the anchor and by pointer events on a piece, with fake timers: the animation
  * frame loop ticks the state machine with the frame's time, so a hold is as long as the time that passes.
  */
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { viewProblems } from '../../../../engine/ui/cards/lens-words.ts';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { useState } from 'react';
+import { autocorrect } from '../autocorrect.ts';
 import type { Act, EffectState } from '../../../../engine/ui/data/api.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { BbCode } from '../../../../engine/ui/bbcode/render.tsx';
+import { TextLayer, type TextRun } from '../../../../engine/ui/bbcode/layers.tsx';
 import * as loop from '../../../../engine/ui/shine/loop.ts';
 import { probe } from '../../../../engine/ui/shine/loop.ts';
 import css from './autocorrect.css?raw';
 import { piecesOf } from './tape.ts';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { AutocorrectEffect, LENS } from './Effect.tsx';
+import { GLOSS_ALPHA, GLOSS_RADIUS, glossAt, RESIDUE_TINT, residueInk } from './residue.ts';
 import { readRange } from '../../../../engine/ui/thread/SelectionQuote.tsx';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
 
 /* The board's tokens are not in jsdom: the residue's band is a light board's. */
+const boardOf = vi.hoisted(() => ({ now: 'light' as 'light' | 'dark' }));
 vi.mock('../../../../engine/ui/shine/band.ts', async (original) => ({
   ...(await original<typeof import('../../../../engine/ui/shine/band.ts')>()),
-  bandFor: () => ({ lo: 0.55, hi: 1, board: 'light', bright: false }),
+  bandFor: () => ({ lo: 0.55, hi: 1, board: boardOf.now, bright: false }),
 }));
 
 /* The shine loop as it is, with its registrations counted: a peel in hand must not register the residue host again. */
@@ -42,13 +46,14 @@ vi.mock('./tape.ts', async (original) => {
 });
 const pieceWork = vi.mocked(piecesOf);
 
-const QUOTE = '[quote=0f8fad5b-d9cb-469f-a165-70867728950e]Mario in a quote[/quote]';
-const postOf = (body: string) => ({ id: 'post-1', character: 'author', kind: 'post', thread: 't', payload: { body }, currentPayload: { body }, targetActId: null, seq: 3, createdAt: '2026-11-03T10:00:00.000Z', editedAt: null, shownEditedAt: null }) as unknown as Act;
+const QUOTE_ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
+const QUOTE = `[quote=${QUOTE_ID}]Mario in a quote[/quote]`;
+const postOf = (body: string, forged?: readonly string[]) => ({ id: 'post-1', character: 'author', kind: 'post', thread: 't', payload: { body, ...(forged ? { forged } : {}) }, currentPayload: { body, ...(forged ? { forged } : {}) }, targetActId: null, seq: 3, createdAt: '2026-11-03T10:00:00.000Z', editedAt: null, shownEditedAt: null }) as unknown as Act;
 const playOf = (n: number, phrase: string, replacement: string): CardPlay => ({ id: `k${n}`, card: 'autocorrect', layer: n, caster: `c${n}`, message: '', config: { phrase, replacement }, playedAt: `2026-11-03T10:0${n}:00.000Z`, post: 'post-1' });
 const ok = async (play: string) => ({ ok: true as const, value: { play, savedAt: '2026-11-03T11:00:00.000Z' } });
 const savedOf = (state: unknown): EffectState => ({ state, savedAt: '2026-11-03T10:30:00.000Z', savedBy: 'author' }) as unknown as EffectState;
 
-interface Options { readonly body?: string; readonly plays?: CardPlay[]; readonly states?: Record<string, EffectState>; readonly author?: boolean; readonly save?: EffectProps['save']; readonly still?: boolean }
+interface Options { readonly body?: string; readonly plays?: CardPlay[]; readonly states?: Record<string, EffectState>; readonly author?: boolean; readonly save?: EffectProps['save']; readonly moment?: { readonly at: number }; readonly around?: readonly TextRun[]; readonly forged?: readonly string[] }
 
 function mount(o: Options = {}) {
   const save = vi.fn(o.save ?? (ok as unknown as EffectProps['save']));
@@ -63,17 +68,19 @@ function mount(o: Options = {}) {
     setBody = set;
     setStates = setHeld;
     bump = () => setN((n) => n + 1);
-    return (
+    const effect = (
       <AutocorrectEffect
-        post={postOf(body)} plays={o.plays ?? [playOf(1, 'mario', 'Luigi')]} states={held} released={new Set()} written={new Map()} reader={{ author: o.author ?? false, caster: false }}
-        place="thread" reach="post" still={o.still ?? false} save={save} release={async (play) => ({ ok: true, value: { play, releasedAt: '' } })} show={(v) => { views.push(v); }} met={() => {}}
+        covered={false}
+        post={postOf(body, o.forged)} plays={o.plays ?? [playOf(1, 'mario', 'Luigi')]} states={held} released={new Set()} written={new Map()} reader={{ author: o.author ?? false, caster: false }}
+        place="thread" reach="post" still={false} moment={o.moment ?? null} save={save} release={async (play) => ({ ok: true, value: { play, releasedAt: '' } })} show={(v) => { views.push(v); }} met={() => {}}
         ink={NO_INK} holdScreen={() => {}} marks={null} nameOf={() => 'Spritey'} give={async () => ({ ok: false, error: 'no' })} moreGifts={async () => {}} wallet={null}
       >
-        <BbCode text={body} />
+        <BbCode text={body} forged={o.forged} />
       </AutocorrectEffect>
     );
+    return o.around ? <TextLayer runs={o.around}>{effect}</TextLayer> : effect;
   }
-  const world = renderInWorld(<Host />);
+  const world = renderInWorld(<Host />, { settings: { economy: { 'whoops.price': 100, 'autocorrect.holdHours': 24 } } as never });
   return { ...world, save, views, edit: (b: string) => act(() => setBody(b)), setStates: (st: Record<string, EffectState>) => act(() => setStates(st)), rerender: () => act(() => bump()) };
 }
 const anchors = () => [...document.querySelectorAll<HTMLElement>('[data-kb-ac-anchor]')];
@@ -81,16 +88,19 @@ const buttons = () => anchors().filter((a) => a.tagName === 'BUTTON');
 const rooms = () => [...document.querySelectorAll<HTMLElement>('.dw-ac-room')];
 const pieces = () => [...document.querySelectorAll<HTMLElement>('[data-kb-ac-piece]')];
 /* The card's defaults (the test world sets none): the pick, then the pace. */
-const PICK = 450;
+const PICK = 1000;
 const PACE = 90;
 const wide = (el: HTMLElement) => Number.parseFloat(el.style.width);
 const pass = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
 /** A key goes down on an anchor and is held for `ms`; it stays down until `letGo`. */
-const hold = async (el: HTMLElement, ms: number) => { fireEvent.keyDown(el, { key: 'Enter' }); await pass(ms); };
+/* Shift with Enter is the author's peel; for a reader, or an author in the hold, it peeks as Enter does. `lift` is Enter alone. */
+const hold = async (el: HTMLElement, ms: number, shiftKey = true) => { fireEvent.keyDown(el, { key: 'Enter', shiftKey }); await pass(ms); };
+const lift = (el: HTMLElement, ms: number) => hold(el, ms, false);
 const letGo = (el: HTMLElement | undefined) => { if (el) fireEvent.keyUp(el, { key: 'Enter' }); };
 /** How long it takes the key to peel a piece `w` pixels wide: the pick, then the pace, and a few frames' grace. */
 const through = (w: number) => PICK + (w / PACE) * 1000 + 80;
 const stuckOnPage = () => pieces().map((p) => p.getAttribute('data-kb-ac-stuck'));
+const MOMENT = { at: Date.parse('2026-11-03T10:30:00.000Z') };
 const last = (m: ReturnType<typeof mount>) => m.views.filter(Boolean).at(-1)!;
 
 /* The stand-in layout: every segment, room and Range on one line. */
@@ -98,7 +108,7 @@ const rectOf = (el: Element) => {
   const host = el.closest('.dw-ac')!;
   let left = 0;
   for (const e of host.querySelectorAll('[data-kb-ac-seg], .dw-ac-room')) {
-    const width = (e.textContent ?? '').length * (e.classList.contains('dw-ac-room') ? 8 : 10);
+    const width = (e.textContent ?? '').length * (e.classList.contains('dw-ac-room') ? 8 : 10) * grow;
     if (e === el) return { left, right: left + width, top: 0, bottom: 20, width, height: 20, x: left, y: 0, toJSON: () => ({}) };
     left += width;
   }
@@ -107,7 +117,12 @@ const rectOf = (el: Element) => {
 const sizeOf = (el: Element) => { for (let e: Element | null = el; e; e = e.parentElement) { const n = /kb-bb-size-(\d)/u.exec(e.className)?.[1]; if (n) return 16 * 2; } return 16; };
 /* A phone's narrow column: when set, every room breaks onto a second line. */
 let phone: number | null = null;
+/* How much wider every segment is than its text says: a resize that changes a piece's width without changing the line. */
+let grow = 1;
+/* How much narrower a segment's rects read while it wraps (a wrapped run loses the collapsed space at its break) than laid unbroken. */
+let wrapLoss = 0;
 let measures: ReturnType<typeof vi.spyOn>;
+let laid: number[] = [];
 let resizes: { cb: () => void; watching: Set<Element> }[] = [];
 class FakeResize {
   readonly entry = { cb: undefined as unknown as () => void, watching: new Set<Element>() };
@@ -116,6 +131,10 @@ class FakeResize {
   unobserve(el: Element) { this.entry.watching.delete(el); }
   disconnect() { this.entry.watching.clear(); }
 }
+/* A fold's paint that fails after it has cleared its canvas, and every clear and failure in order. */
+let paintFails = false;
+const clears: string[] = [];
+const radials: { args: number[]; stops: [number, string][] }[] = [];
 const resize = () => act(() => { for (const r of resizes) r.cb(); });
 
 beforeEach(() => {
@@ -123,6 +142,13 @@ beforeEach(() => {
   registrations.register.mockClear();
   registrations.unregister.mockClear();
   phone = null;
+  grow = 1;
+  wrapLoss = 0;
+  laid = [];
+  radials.length = 0;
+  paintFails = false;
+  boardOf.now = 'light';
+  clears.length = 0;
   document.documentElement.removeAttribute('data-kb-motion');
   resizes = [];
   vi.stubGlobal('ResizeObserver', FakeResize);
@@ -131,10 +157,19 @@ beforeEach(() => {
     measureText(text: string) { return { width: text.length * 0.5 * Number(/(\d+(?:\.\d+)?)px/u.exec(String(ctx.font))?.[1] ?? 16) }; },
     createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
     createLinearGradient: () => ({ addColorStop: () => {} }),
+    createRadialGradient: (...a: number[]) => { const g = { args: a, stops: [] as [number, string][], addColorStop(o: number, c: string) { g.stops.push([o, c]); } }; radials.push(g); return g; },
+    /* A piece laid on the residue's canvas (five arguments) is told with the alpha it was drawn at; a film copied to the scratch is not. */
+    drawImage: (...a: unknown[]) => { if (a.length === 5) laid.push(Number(ctx.globalAlpha)); if (a.length === 3 && paintFails) { clears.push('threw'); throw new Error('no canvas'); } },
+    clearRect: () => { clears.push('clear'); },
   };
   const canvas = new Proxy(ctx, { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => canvas) as never);
-  measures = vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function (this: Element) { return (this.hasAttribute('data-kb-ac-seg') ? [rectOf(this)] : []) as unknown as DOMRectList; });
+  measures = vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function (this: HTMLElement) {
+    if (!this.hasAttribute('data-kb-ac-seg')) return [] as unknown as DOMRectList;
+    const r = rectOf(this);
+    const unbroken = this.style.whiteSpace === 'pre' || this.hasAttribute('data-kb-ac-whole');
+    return [unbroken || !wrapLoss ? r : { ...r, right: r.right - wrapLoss, width: r.width - wrapLoss }] as unknown as DOMRectList;
+  });
   (Range.prototype as unknown as { getClientRects: () => unknown[] }).getClientRects = function (this: Range) {
     return [...document.querySelectorAll('[data-kb-ac-seg], .dw-ac-room')].filter((e) => this.intersectsNode(e)).map((e) => {
       const r = rectOf(e);
@@ -158,6 +193,17 @@ afterEach(() => {
 });
 
 describe('Autocorrect: the anchors', () => {
+  test('a phrase inside a doctored quote (a counterfeit by the verdict) is taped like the poster\'s own words, and inside an honest quote it is not', () => {
+    mount({ forged: [QUOTE_ID] });
+    expect(buttons()).toHaveLength(4);
+    expect(document.querySelector('blockquote[data-kb-counterfeit] [data-kb-ac-anchor]')).not.toBeNull();
+    expect(document.querySelector('blockquote[data-kb-counterfeit]')).toHaveTextContent(/Luigi/u);
+    cleanup();
+    mount();
+    expect(buttons()).toHaveLength(3);
+    expect(document.querySelector('blockquote [data-kb-ac-anchor]')).toBeNull();
+  });
+
   test('every occurrence gets one anchor, named for the role, and none is inside a quote', () => {
     mount();
     expect(buttons()).toHaveLength(3);
@@ -175,9 +221,9 @@ describe('Autocorrect: the anchors', () => {
     }
   });
 
-  test('the author\'s anchor says it peels for good', () => {
+  test('the author\'s anchor says how to lift, peel and press back down, in the design\'s words', () => {
     mount({ author: true });
-    expect(buttons()[0]).toHaveAccessibleName('Autocorrected text: “Luigi”. Hold Enter or Space to peel it off for good');
+    expect(buttons()[0]).toHaveAccessibleName('Autocorrected text: “Luigi”. Hold Enter or Space to lift it and read under it. Hold Shift with Enter or Space to peel it off for good. Hold Backspace to press a started peel back down.');
   });
 
   test('where two plays overlap, only the top strip\'s anchor is in the tab order, and the next once the top is peeled', () => {
@@ -237,7 +283,7 @@ describe('Autocorrect: the anchors', () => {
   test('a reader\'s held key peeks and lays down, and saves nothing', async () => {
     vi.useFakeTimers();
     const m = mount({ body: 'Mario' });
-    await hold(buttons()[0]!, 300);
+    await lift(buttons()[0]!, 300);
     expect(document.querySelector('.dw-ac-flap')).not.toBeNull();
     letGo(buttons()[0]!);
     await pass(5000);
@@ -246,21 +292,191 @@ describe('Autocorrect: the anchors', () => {
     expect(m.save).not.toHaveBeenCalled();
   });
 
-  test('Space held peels as Enter does', async () => {
+  test('Shift with Space held peels as Shift with Enter does', async () => {
     vi.useFakeTimers();
     const m = mount({ author: true, body: 'Mario' });
-    fireEvent.keyDown(buttons()[0]!, { key: ' ' });
+    fireEvent.keyDown(buttons()[0]!, { key: ' ', shiftKey: true });
     await pass(through(wide(pieces()[0]!)));
     expect(buttons()).toHaveLength(0);
     await pass(500);
     expect(m.save).toHaveBeenCalledTimes(1);
   });
 
+  test('the author\'s Enter alone peeks: the strip lifts and lays back, and nothing is saved', async () => {
+    vi.useFakeTimers();
+    const m = mount({ author: true, body: 'Mario' });
+    await lift(buttons()[0]!, through(wide(pieces()[0]!)));
+    expect(document.querySelector('.dw-ac-flap')).not.toBeNull();
+    letGo(buttons()[0]!);
+    await pass(5000);
+    expect(buttons()).toHaveLength(1);
+    expect(pieces()).toHaveLength(1);
+    expect(m.save).not.toHaveBeenCalled();
+  });
+
+  describe('Backspace', () => {
+    const waiting = async () => {
+      const m = mount({ author: true, body: 'Mario' });
+      const w = wide(pieces()[0]!);
+      await hold(buttons()[0]!, PICK + (w / 2 / PACE) * 1000);
+      letGo(buttons()[0]!);
+      await pass(500);
+      m.save.mockClear();
+      return m;
+    };
+
+    test('the author\'s held Backspace presses a waiting roll back down and saves it', async () => {
+      vi.useFakeTimers();
+      const m = await waiting();
+      expect(document.querySelector('[data-kb-ac-roll="waiting"]')).not.toBeNull();
+      const a = buttons()[0]!;
+      const down = fireEvent.keyDown(a, { key: 'Backspace' });
+      expect(down).toBe(false);
+      await pass(200);
+      fireEvent.keyUp(a, { key: 'Backspace' });
+      await pass(500);
+      /* A part of the roll goes back down: the tape is stuck again by the share it covered, and that is saved. */
+      expect(m.save).toHaveBeenCalledTimes(1);
+      const [, state] = m.save.mock.calls[0]! as unknown as [string, { stuck: Record<string, [number, number, number][]> }];
+      expect(state.stuck['0']![0]![0]).toBeLessThan(0.5);
+    });
+
+    test('a refused unroll says so in the status region', async () => {
+      vi.useFakeTimers();
+      const m = mount({ author: true, body: 'Mario' });
+      fireEvent.keyDown(buttons()[0]!, { key: 'Backspace' });
+      await pass(100);
+      expect(document.querySelector('[data-kb-report]')!.textContent?.trim()).toBe('Nothing to press back down.');
+      expect(m.save).not.toHaveBeenCalled();
+    });
+
+    test('an unroll key while a pointer hand holds the strip does not say there is nothing to press down', async () => {
+      vi.useFakeTimers();
+      await waiting();
+      const w = wide(pieces()[0]!);
+      fireEvent.pointerDown(pieces()[0]!, { clientX: w / 2, clientY: 5, pointerId: 1, pointerType: 'mouse', button: 0, isPrimary: true });
+      const before = document.querySelector('[data-kb-report]')!.textContent;
+      fireEvent.keyDown(buttons()[0]!, { key: 'Backspace' });
+      await pass(100);
+      expect(document.querySelector('[data-kb-report]')!.textContent).toBe(before);
+    });
+
+    test('a whole result after a half peel whose save has not come back still saves { peeled: [] }', async () => {
+      vi.useFakeTimers();
+      const answers: Array<(a: Awaited<ReturnType<EffectProps['save']>>) => void> = [];
+      const save = vi.fn(() => new Promise<Awaited<ReturnType<EffectProps['save']>>>((r) => { answers.push(r); }));
+      mount({ author: true, body: 'Mario', save: save as unknown as EffectProps['save'] });
+      const w = wide(pieces()[0]!);
+      await hold(buttons()[0]!, PICK + (w / 2 / PACE) * 1000);
+      letGo(buttons()[0]!);
+      await pass(500);
+      expect(save).toHaveBeenCalledTimes(1);
+      /* The roll goes all the way back down while the first save is still out. */
+      fireEvent.keyDown(buttons()[0]!, { key: 'Backspace' });
+      await pass(5000);
+      fireEvent.keyUp(buttons()[0]!, { key: 'Backspace' });
+      await pass(500);
+      await act(async () => { answers[0]!({ ok: true } as never); });
+      await pass(500);
+      expect(save).toHaveBeenCalledTimes(2);
+      expect(save).toHaveBeenLastCalledWith('k1', { peeled: [] });
+    });
+
+    test('a refused half-peel save is not owed an undo: a half peel unrolled whole before its own save sends nothing', async () => {
+      vi.useFakeTimers();
+      const save = vi.fn(async () => ({ ok: false, error: 'No.' }));
+      mount({ author: true, body: 'Mario', save: save as unknown as EffectProps['save'] });
+      const w = wide(pieces()[0]!);
+      const half = PICK + (w / 2 / PACE) * 1000;
+      await hold(buttons()[0]!, half);
+      letGo(buttons()[0]!);
+      await pass(500);
+      expect(save).toHaveBeenCalledTimes(1);
+      /* The server refused it, so it holds no peel: the tape is whole again. Peel half and press it back before that is sent. */
+      await hold(buttons()[0]!, half);
+      letGo(buttons()[0]!);
+      await pass(100);
+      fireEvent.keyDown(buttons()[0]!, { key: 'Backspace' });
+      await pass((w / 2 / PACE) * 1000 + 200);
+      fireEvent.keyUp(buttons()[0]!, { key: 'Backspace' });
+      await pass(1000);
+      expect(save).toHaveBeenCalledTimes(1);
+    });
+
+    test('a refused key\'s key-up ends nothing: Backspace let go in the middle of a Shift+Enter peel leaves the peel going', async () => {
+      vi.useFakeTimers();
+      mount({ author: true, body: 'Mario' });
+      const w = wide(pieces()[0]!);
+      const a = buttons()[0]!;
+      await hold(a, 300);
+      fireEvent.keyDown(a, { key: 'Backspace' });
+      fireEvent.keyUp(a, { key: 'Backspace' });
+      await pass(through(w) - 300);
+      expect(buttons()).toHaveLength(0);
+    });
+
+    test('auto-repeat neither restarts a hold nor begins one', async () => {
+      vi.useFakeTimers();
+      const m = await waiting();
+      const a = buttons()[0]!;
+      fireEvent.keyDown(a, { key: 'Backspace', repeat: true });
+      await pass(3000);
+      expect(document.querySelector('[data-kb-ac-roll="waiting"]')).not.toBeNull();
+      expect(m.save).not.toHaveBeenCalled();
+      fireEvent.keyDown(a, { key: 'Enter', repeat: true });
+      await pass(300);
+      expect(document.querySelector('.dw-ac-flap')).toBeNull();
+    });
+
+    test('focus leaving mid-unroll ends it', async () => {
+      vi.useFakeTimers();
+      const m = await waiting();
+      const a = buttons()[0]!;
+      fireEvent.keyDown(a, { key: 'Backspace' });
+      await pass(100);
+      fireEvent.blur(a);
+      await pass(5000);
+      await pass(500);
+      expect(m.save).toHaveBeenCalledTimes(1);
+      const [, state] = m.save.mock.calls[0]! as unknown as [string, { stuck: Record<string, [number, number, number][]> }];
+      expect(state.stuck['0']![0]![0]).toBeGreaterThan(0.01);
+      expect(state.stuck['0']![0]![0]).toBeLessThan(0.5);
+    });
+
+    test('a reader\'s Backspace does nothing, and the key is not prevented', async () => {
+      vi.useFakeTimers();
+      const m = mount({ body: 'Mario' });
+      const ok = fireEvent.keyDown(buttons()[0]!, { key: 'Backspace' });
+      await pass(100);
+      expect(ok).toBe(true);
+      expect(document.querySelector('[data-kb-report]')!.textContent?.trim()).toBe('');
+      expect(m.save).not.toHaveBeenCalled();
+      expect(document.querySelector('.dw-ac-flap')).toBeNull();
+    });
+  });
+
+  test('a reader\'s Shift with Enter peeks and never peels', async () => {
+    vi.useFakeTimers();
+    const m = mount({ body: 'Mario' });
+    await hold(buttons()[0]!, through(wide(pieces()[0]!)), true);
+    expect(document.querySelector('.dw-ac-flap')).not.toBeNull();
+    letGo(buttons()[0]!);
+    await pass(5000);
+    expect(buttons()).toHaveLength(1);
+    expect(pieces()).toHaveLength(1);
+    expect(m.save).not.toHaveBeenCalled();
+  });
+
+  test('the Lens words for the author are the design\'s', () => {
+    expect(LENS.authorEnds).toBe('Drag a strip by one end to read under it; it lays back down. To peel it off for good, hold one end still until the corner lifts, then pull slowly. Pull too fast and it tears. Push a roll back to stick the tape down again.');
+    expect(LENS.authorHeld('5h 12m')).toBe('Stuck on for 5h 12m. Until then, drag a strip by one end to read under it. After that you can peel strips off for good: hold one end still until the corner lifts, then pull slowly.');
+  });
+
   test('letting go of another key does not end a hold', async () => {
     vi.useFakeTimers();
     mount({ author: true, body: 'Mario' });
     const w = wide(pieces()[0]!);
-    fireEvent.keyDown(buttons()[0]!, { key: 'Enter' });
+    fireEvent.keyDown(buttons()[0]!, { key: 'Enter', shiftKey: true });
     await pass(300);
     fireEvent.keyUp(buttons()[0]!, { key: 'Shift' });
     await pass(through(w) - 300);
@@ -309,6 +525,141 @@ describe('Autocorrect: the room', () => {
     expect(seg).toHaveTextContent('Mario');
     expect(seg).not.toHaveAttribute('aria-hidden');
     expect(seg).not.toHaveAttribute('data-kb-quotable');
+  });
+});
+
+describe('Autocorrect: a whole stack', () => {
+  /* Design docs/plans/2026-11-27-autocorrect-whole-strip-design.md: a stack whose footprint fits its line is laid as one unbreakable unit. */
+  const parts = () => [...document.querySelectorAll<HTMLElement>('[data-kb-ac-seg], .dw-ac-room')];
+  const strips = () => parts().filter((e) => e.classList.contains('dw-ac-room') || e.getAttribute('data-kb-ac-seg') === '0-5' || e.getAttribute('data-kb-ac-seg') === '10-15');
+
+  test('a stack whose footprint fits the line has every segment and room whole', () => {
+    /* "Mario" is 50px and its room two 8px spaces: 66px of a 300px line. */
+    mount({ body: 'Mario and mario', plays: [playOf(1, 'mario', 'Luigi')] });
+    expect(rooms()).toHaveLength(2);
+    expect(strips()).toHaveLength(4);
+    for (const e of strips()) expect(e).toHaveAttribute('data-kb-ac-whole');
+    for (const e of parts().filter((x) => !strips().includes(x))) expect(e).not.toHaveAttribute('data-kb-ac-whole');
+  });
+
+  test('a stack wider than its line is not whole', () => {
+    /* Forty letters is 400px of a 300px line. */
+    const phrase = 'abcdefghij abcdefghij abcdefghij abcdefg';
+    mount({ body: `see ${phrase} now`, plays: [playOf(1, phrase, 'Luigi')] });
+    expect(document.querySelectorAll('[data-kb-ac-seg]').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('[data-kb-ac-whole]')).toHaveLength(0);
+  });
+
+  test('a stack whose words span a newline is not whole, though its footprint fits the line', () => {
+    /* "Mario\nMario" is 100px of a 300px line, but a newline breaks the line, so it cannot lie on one. */
+    mount({ body: 'see Mario\nMario now', plays: [playOf(1, 'Mario\nMario', 'Luigi')] });
+    expect(document.querySelectorAll('[data-kb-ac-seg]').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('[data-kb-ac-whole]')).toHaveLength(0);
+  });
+
+  test('a stack whose only strip was peeled before this load is not whole', () => {
+    mount({ body: 'Mario', states: { k1: savedOf({ peeled: [0] }) } });
+    expect(document.querySelectorAll('[data-kb-ac-seg]').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('[data-kb-ac-whole]')).toHaveLength(0);
+  });
+
+  test('a whole stack takes no extra: the room after a resize that fits is the one roomOf sets', () => {
+    const bounds = vi.spyOn(Element.prototype, 'getBoundingClientRect');
+    const lineOf = (w: number) => bounds.mockImplementation(() => ({ x: 0, y: 0, left: 0, top: 0, right: w, bottom: 60, width: w, height: 60, toJSON: () => ({}) }));
+    /* A 55px line: the 66px footprint is wider, and with the room on a second line the last piece lacks, so the room grows. */
+    lineOf(55);
+    phone = 40;
+    mount({ body: 'Mario', plays: [playOf(1, 'mario', 'a Luigi')] });
+    expect(rooms()[0]!.textContent!.length).toBeGreaterThan(5);
+    expect(document.querySelectorAll('[data-kb-ac-whole]')).toHaveLength(0);
+    lineOf(300);
+    resize();
+    expect(document.querySelectorAll('[data-kb-ac-whole]').length).toBeGreaterThan(0);
+    expect(rooms()[0]!.textContent).toBe(' '.repeat(5));
+  });
+});
+
+describe('Autocorrect: a stack at its line\'s threshold', () => {
+  test('a stack that is wider unbroken than its line settles not whole, and stays so, whatever its wrapped read says', () => {
+    /* "Mario" is 50px laid unbroken and 49px while it wraps (the break's collapsed space is lost), with a room of two 8px spaces either way:
+       65px wrapped, 66px unbroken, on a 65px line. */
+    const bounds = vi.spyOn(Element.prototype, 'getBoundingClientRect');
+    bounds.mockImplementation(() => ({ x: 0, y: 0, left: 0, top: 0, right: 65, bottom: 60, width: 65, height: 60, toJSON: () => ({}) }));
+    wrapLoss = 1;
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mount({ body: 'Mario', plays: [playOf(1, 'mario', 'Luigi')] });
+    /* Each layout pass reads the one segment once: the stack settles in at most two passes, and a re-layout adds one and changes nothing. */
+    const passes = () => measures.mock.calls.length;
+    expect(passes()).toBeLessThanOrEqual(2);
+    expect(document.querySelectorAll('[data-kb-ac-whole]')).toHaveLength(0);
+    const shown = document.body.innerHTML;
+    const before = passes();
+    resize();
+    expect(passes() - before).toBe(1);
+    resize();
+    expect(document.querySelectorAll('[data-kb-ac-whole]')).toHaveLength(0);
+    expect(document.body.innerHTML).toBe(shown);
+    expect(errors.mock.calls.flat().join(' ')).not.toMatch(/Maximum update depth/u);
+    /* The same stack on a line that holds the unbroken width is whole. */
+    bounds.mockImplementation(() => ({ x: 0, y: 0, left: 0, top: 0, right: 80, bottom: 60, width: 80, height: 60, toJSON: () => ({}) }));
+    resize();
+    expect(document.querySelectorAll('[data-kb-ac-whole]').length).toBeGreaterThan(0);
+  });
+});
+
+describe('Autocorrect: the author\'s hold', () => {
+  const NOW = new Date('2026-11-16T12:00:00.000Z');
+  const hourAgo = (): CardPlay => ({ ...playOf(1, 'mario', 'Luigi'), playedAt: new Date(NOW.getTime() - 3_600_000).toISOString() });
+
+  test('the author on a play landed an hour ago peeks: nothing is saved, the Lens and the anchor say how long it is stuck on, a reader hears nothing of it', async () => {
+    vi.useFakeTimers({ now: NOW });
+    const m = mount({ author: true, body: 'Mario', plays: [hourAgo()] });
+    const w = wide(pieces()[0]!);
+    expect(last(m).ends).toBe(LENS.authorHeld('23h 0m'));
+    expect(last(m).ends).toMatch(/^Stuck on for 23h 0m\. Until then, drag a strip by one end.*After that you can peel/u);
+    expect(buttons()[0]!.getAttribute('aria-label')).toBe('Autocorrected text: “Luigi”. Stuck on for 23h 0m. Hold Enter or Space to lift it and read under it');
+    await hold(buttons()[0]!, through(w));
+    letGo(buttons()[0]!);
+    await pass(2000);
+    expect(m.save).not.toHaveBeenCalled();
+    expect(pieces()).toHaveLength(1);
+    m.unmount();
+
+    const reader = mount({ author: false, body: 'Mario', plays: [hourAgo()] });
+    expect(last(reader).ends).toBe(LENS.readerEnds);
+    expect(buttons()[0]!.getAttribute('aria-label')).not.toContain('Stuck on');
+  });
+
+  test('an author in the hold pressing Backspace is not prevented', () => {
+    vi.useFakeTimers({ now: NOW });
+    mount({ author: true, body: 'Mario', plays: [hourAgo()] });
+    expect(fireEvent.keyDown(buttons()[0]!, { key: 'Backspace' })).toBe(true);
+  });
+
+  test('when the hold passes the clock moves on by itself: the words change and the author\'s drag peels and saves', async () => {
+    vi.useFakeTimers({ now: NOW });
+    const m = mount({ author: true, body: 'Mario', plays: [hourAgo()] });
+    for (let i = 0; i < 22 * 60 + 59; i++) await pass(60_000);
+    expect(last(m).ends).toBe(LENS.authorHeld('1m'));
+    await pass(60_000);
+    expect(last(m).ends).toBe(LENS.authorEnds);
+    expect(buttons()[0]!.getAttribute('aria-label')).toContain('peel it off for good');
+    const w = wide(pieces()[0]!);
+    await hold(buttons()[0]!, through(w));
+    await pass(500);
+    expect(m.save).toHaveBeenCalledWith('k1', { peeled: [0], clean: true });
+  });
+
+  test('left rounds up to the minute, and an old play has no hold and sets no timer', async () => {
+    vi.useFakeTimers({ now: NOW });
+    const old = mount({ author: true, body: 'Mario' });
+    expect(last(old).ends).toBe(LENS.authorEnds);
+    const timers = vi.getTimerCount();
+    old.unmount();
+    expect(vi.getTimerCount()).toBeLessThanOrEqual(timers);
+    const p = { ...playOf(1, 'mario', 'Luigi'), playedAt: new Date(NOW.getTime() - 24 * 3_600_000 + 12 * 60_000 - 1000).toISOString() };
+    const m2 = mount({ author: true, body: 'Mario', plays: [p] });
+    expect(last(m2).ends).toBe(LENS.authorHeld('12m'));
   });
 });
 
@@ -387,16 +738,61 @@ describe('Autocorrect: the tape', () => {
     expect(pieces()[0]).not.toHaveAttribute('data-kb-focus');
   });
 
-  test('a play\'s moment (still) draws the pieces but no pressable anchor, and nothing is saved', async () => {
+  test('in a play\'s moment the pieces are drawn, the anchors are buttons, the size observer is bound, and nothing is saved', async () => {
     vi.useFakeTimers();
-    const m = mount({ author: true, still: true });
+    const m = mount({ author: true, moment: MOMENT });
     expect(pieces()).toHaveLength(3);
-    expect(screen.queryAllByRole('button')).toHaveLength(0);
-    expect(anchors()).toHaveLength(3);
-    for (const a of anchors()) { expect(a).toHaveAttribute('data-kb-quotable', 'shown'); expect(a).not.toHaveAttribute('tabindex'); }
-    expect(resizes.every((r) => r.watching.size === 0)).toBe(true);
-    expect(probe.running()).toBe(false);
+    expect(screen.queryAllByRole('button')).toHaveLength(3);
+    expect(buttons()).toHaveLength(3);
+    for (const a of anchors()) { expect(a).toHaveAttribute('data-kb-quotable', 'shown'); expect(a).toHaveAttribute('tabindex', '0'); }
+    expect(resizes.some((r) => r.watching.size > 0)).toBe(true);
+    await pass(2000);
     expect(m.save).not.toHaveBeenCalled();
+  });
+
+  test('in a moment a strip the author had peeled starts peeled', () => {
+    mount({ moment: MOMENT, states: { k1: savedOf({ peeled: [0] }) } });
+    expect(pieces()).toHaveLength(2);
+    expect(buttons()).toHaveLength(2);
+    expect(document.querySelector('.dw-ac-residue')).not.toBeNull();
+  });
+
+  test('in a moment a reader\'s held Enter on a stuck strip lifts it, it lays back, and save is never called', async () => {
+    vi.useFakeTimers();
+    const m = mount({ moment: MOMENT, body: 'Mario' });
+    await lift(buttons()[0]!, 300);
+    expect(document.querySelector('.dw-ac-flap')).not.toBeNull();
+    letGo(buttons()[0]!);
+    await pass(5000);
+    expect(document.querySelector('.dw-ac-flap')).toBeNull();
+    expect(buttons()).toHaveLength(1);
+    expect(pieces()).toHaveLength(1);
+    expect(m.save).not.toHaveBeenCalled();
+  });
+
+  test('in a moment with reader.author forced true a peel still lays back and nothing is saved', async () => {
+    vi.useFakeTimers();
+    const m = mount({ moment: MOMENT, author: true, body: 'Mario' });
+    const w = wide(pieces()[0]!);
+    expect(buttons()[0]!.getAttribute('aria-label')).toContain('lift it and read under it');
+    await hold(buttons()[0]!, through(w));
+    letGo(buttons()[0]!);
+    await pass(5000);
+    expect(buttons()).toHaveLength(1);
+    expect(pieces()).toHaveLength(1);
+    expect(stuckOnPage()).toEqual([`0.0-${wide(pieces()[0]!).toFixed(1)}`]);
+    expect(m.save).not.toHaveBeenCalled();
+    m.unmount();
+    expect(m.save).not.toHaveBeenCalled();
+  });
+
+  test('in a moment no "Stuck on for" hold is shown, even for a forced author on a fresh play', () => {
+    vi.useFakeTimers({ now: new Date('2026-11-16T12:00:00.000Z') });
+    const fresh = { ...playOf(1, 'mario', 'Luigi'), playedAt: new Date(Date.now() - 3_600_000).toISOString() };
+    const m = mount({ moment: MOMENT, author: true, body: 'Mario', plays: [fresh] });
+    expect(last(m).ends).toBe(LENS.readerEnds);
+    expect(last(m).ends).not.toContain('Stuck on');
+    expect(buttons()[0]!.getAttribute('aria-label')).not.toContain('Stuck on');
   });
 
   test('measuring runs on mount and on a resize of the post, and never on a pointer move', () => {
@@ -596,10 +992,11 @@ describe('Autocorrect: the hands on a piece', () => {
     const w = wide(piece);
     down(piece, 3);
     await pass(PICK - 100);
-    expect(document.querySelector('.dw-ac-corner')).not.toBeNull();
+    expect(document.querySelector('[data-kb-ac-fold]')).not.toBeNull();
+    expect(document.querySelector('.dw-ac-corner')).toBeNull();
     expect(stuckOnPage()).toEqual([`0.0-${w.toFixed(1)}`]);
     await pass(200);
-    expect(document.querySelector('.dw-ac-corner')).toBeNull();
+    expect(document.querySelector('[data-kb-ac-fold]')).toBeNull();
     /* A hand a little ahead of the line takes the tape at the pace: about 90px in a second would be the whole piece, so go half a second. */
     for (let i = 0; i < 30; i++) { move(piece, Math.min(w - 3, Number.parseFloat(stuckOnPage()[0]!.split('-')[0]!) + 12)); await pass(16); }
     up(piece);
@@ -620,7 +1017,7 @@ describe('Autocorrect: the hands on a piece', () => {
     expect(w).toBeGreaterThan(80);
     down(piece, w / 2);
     await pass(2000);
-    expect(document.querySelector('.dw-ac-corner')).toBeNull();
+    expect(document.querySelector('[data-kb-ac-fold]')).toBeNull();
     expect(stuckOnPage()).toEqual([`0.0-${w.toFixed(1)}`]);
     expect(m.save).not.toHaveBeenCalled();
   });
@@ -634,7 +1031,7 @@ describe('Autocorrect: the hands on a piece', () => {
     await pass(2000);
     expect(screen.getAllByRole('status').at(-1)).toHaveTextContent('Another strip is stuck over this one. That one comes off first.');
     expect(stuckOnPage()).toEqual(before);
-    expect(document.querySelector('.dw-ac-corner')).toBeNull();
+    expect(document.querySelector('[data-kb-ac-fold]')).toBeNull();
     expect(m.save).not.toHaveBeenCalled();
     up(under);
   });
@@ -676,10 +1073,65 @@ describe('Autocorrect: the hands on a piece', () => {
     move(piece, torn + 20, 2);
     await pass(200);
     expect(stuckOnPage()[0]).toBe(after);
-    await pass(PICK);
+    up(piece, 2);
+    await pass(500);
+    /* A new pick: the hand holds still at the torn end until the pick is up (moving past the slop first would be a peek), then pulls. */
+    down(piece, torn + 3, 2);
+    await pass(PICK + 20);
     for (let i = 0; i < 10; i++) { move(piece, Number.parseFloat(stuckOnPage()[0]!.split('-')[0]!) + 12, 2); await pass(16); }
     expect(Number.parseFloat(stuckOnPage()[0]!.split('-')[0]!)).toBeGreaterThan(torn + 5);
     up(piece, 2);
+  });
+
+  test('a saved state with drops reaches the pieces: an unroll back from a waiting roll stops at the drop, not at the strip\'s end', async () => {
+    vi.useFakeTimers();
+    const body = { author: true, body: 'Mario', plays: [playOf(1, 'mario', 'Mr. Mario Mario')] };
+    for (const [drops, from] of [[{ '0': [0.2] }, 0.2], [undefined, 0]] as const) {
+      document.body.innerHTML = '';
+      mount({ ...body, states: { k1: savedOf({ peeled: [], stuck: { '0': [[0.6, 1, 3]] }, ...(drops ? { drops } : {}) }) } });
+      const piece = pieces()[0]!;
+      const w = wide(piece);
+      expect(w).toBeGreaterThan(50);
+      down(piece, 0.6 * w + 3);
+      await pass(50);
+      move(piece, 0);
+      await pass(4000);
+      const start = Number.parseFloat(stuckOnPage()[0]!.split('-')[0]!);
+      expect(start / w).toBeCloseTo(from, 1);
+      up(piece);
+    }
+  });
+
+  test('a tear\'s save carries the drop where the roll fell, keyed by its place, and the card accepts it', async () => {
+    vi.useFakeTimers();
+    const m = mount({ author: true, body: 'Mario', plays: [playOf(1, 'mario', 'Mr. Mario Mario')] });
+    const piece = pieces()[0]!;
+    down(piece, 3);
+    await pass(PICK + 20);
+    move(piece, wide(piece) - 4);
+    await pass(3000);
+    up(piece);
+    await pass(500);
+    const state = m.save.mock.calls[0]![1] as { stuck: Record<string, unknown>; drops?: Record<string, number[]> };
+    expect(state.drops?.['0']?.length).toBeGreaterThan(0);
+    expect(Object.keys(state.drops!).every((k) => k in state.stuck)).toBe(true);
+    expect(autocorrect.validateState!(state).ok).toBe(true);
+  });
+
+  test('a half-peeled strip unrolled back whole saves an empty state, which the card accepts: it is the play as it landed', async () => {
+    vi.useFakeTimers();
+    const m = mount({ author: true, body: 'Mario', plays: [playOf(1, 'mario', 'Mr. Mario Mario')], states: { k1: savedOf({ peeled: [], stuck: { '0': [[0.5, 1, 3]] } }) } });
+    const piece = pieces()[0]!;
+    down(piece, 0.5 * wide(piece) + 3);
+    await pass(50);
+    move(piece, 0);
+    await pass(4000);
+    up(piece);
+    await pass(500);
+    expect(m.save).toHaveBeenCalledTimes(1);
+    const state = m.save.mock.calls[0]![1];
+    expect(state).toEqual({ peeled: [] });
+    expect(autocorrect.validateState!(state).ok).toBe(true);
   });
 
   const rafSteps = () => vi.spyOn(globalThis, 'requestAnimationFrame');
@@ -704,22 +1156,70 @@ describe('Autocorrect: the hands on a piece', () => {
     expect(stepsOf(spy)).toBeGreaterThan(0);
   });
 
+  test('while the fold shows the body\'s paper is hidden, and letting go or a resize that lays the line out again brings it back', async () => {
+    vi.useFakeTimers();
+    mount({ author: true, body: 'Mario' });
+    const piece = pieces()[0]!;
+    const body = () => piece.querySelector<HTMLElement>('.dw-ac-body')!;
+    expect(body().style.visibility).toBe('');
+    down(piece, 3);
+    await pass(200);
+    expect(piece.querySelector('[data-kb-ac-fold]')).not.toBeNull();
+    expect(body().style.visibility).toBe('hidden');
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    await pass(50);
+    expect(piece.querySelector('[data-kb-ac-fold]')).toBeNull();
+    expect(body().style.visibility).toBe('');
+    down(piece, 3, 2);
+    await pass(200);
+    expect(body().style.visibility).toBe('hidden');
+    const widthOf = () => Number(/-(\d+(?:\.\d+)?)$/u.exec(pieces()[0]!.getAttribute('data-kb-ac-stuck') ?? '')?.[1]);
+    /* A resize mid-pick lays the line out again at its new width, and the pick in hand is let go: the fold goes and the paper is back, at the new width. */
+    grow = 2;
+    resize();
+    await pass(50);
+    expect(widthOf()).toBe(100);
+    expect(document.querySelector('[data-kb-ac-fold]')).toBeNull();
+    expect(body().style.visibility).toBe('');
+    fireEvent.pointerUp(window, { pointerId: 2 });
+    await pass(50);
+    expect(body().style.visibility).toBe('');
+  });
+
+  test('a fold whose paint fails leaves the paper showing and its canvas cleared', async () => {
+    vi.useFakeTimers();
+    mount({ author: true, body: 'Mario' });
+    const piece = pieces()[0]!;
+    const body = () => piece.querySelector<HTMLElement>('.dw-ac-body')!;
+    paintFails = true;
+    clears.length = 0;
+    down(piece, 3);
+    await pass(200);
+    expect(clears).toContain('threw');
+    expect(body().style.visibility).toBe('');
+    /* The last thing done to the fold's canvas is the clear, after the failure. */
+    expect(clears.at(-1)).toBe('clear');
+    expect(clears.lastIndexOf('clear')).toBeGreaterThan(clears.lastIndexOf('threw'));
+  });
+
   test('a pointerup or pointercancel anywhere in the window lets a held hand go', async () => {
     vi.useFakeTimers();
     mount({ author: true, body: 'Mario' });
     const piece = pieces()[0]!;
     down(piece, 3);
     await pass(200);
-    expect(document.querySelector('.dw-ac-corner')).not.toBeNull();
+    expect(document.querySelector('[data-kb-ac-fold]')).not.toBeNull();
+    expect(document.querySelector('.dw-ac-corner')).toBeNull();
     fireEvent.pointerUp(window, { pointerId: 1 });
     await pass(50);
-    expect(document.querySelector('.dw-ac-corner')).toBeNull();
+    expect(document.querySelector('[data-kb-ac-fold]')).toBeNull();
     down(piece, 3, 2);
     await pass(200);
-    expect(document.querySelector('.dw-ac-corner')).not.toBeNull();
+    expect(document.querySelector('[data-kb-ac-fold]')).not.toBeNull();
+    expect(document.querySelector('.dw-ac-corner')).toBeNull();
     fireEvent.pointerCancel(window, { pointerId: 2 });
     await pass(50);
-    expect(document.querySelector('.dw-ac-corner')).toBeNull();
+    expect(document.querySelector('[data-kb-ac-fold]')).toBeNull();
   });
 
   test('the window stops listening once the held hand is let go', async () => {
@@ -769,7 +1269,7 @@ describe('Autocorrect: the hands on a piece', () => {
     expect(fireEvent.click(link)).toBe(true);
   });
 
-  test('a press that is not taken (covered, or not at an end) is not prevented, and a covered one still says its line', async () => {
+  test('a press that is not taken (covered, or a second pointer) is not prevented, a covered one still says its line, and an author\'s press away from an end peeks', async () => {
     vi.useFakeTimers();
     mount({ author: true, body: 'Mario Kart', plays: [playOf(1, 'mario kart', 'Wii Sports'), playOf(2, 'mario', 'Luigi')] });
     const under = pieces().find((p) => p.getAttribute('data-kb-ac-piece') === 'k1:0')!;
@@ -779,8 +1279,9 @@ describe('Autocorrect: the hands on a piece', () => {
     document.body.innerHTML = '';
     mount({ author: true, body: 'Mario', plays: [playOf(1, 'mario', 'Mr. Mario Mario')] });
     const wideOne = pieces()[0]!;
-    expect(down(wideOne, wide(wideOne) / 2, 2)).toBe(true);
-    expect(down(wideOne, 3, 3)).toBe(false);
+    /* An author's press away from an end on an open piece peeks, so it is taken (prevented); a second pointer while one is in hand is not. */
+    expect(down(wideOne, wide(wideOne) / 2, 2)).toBe(false);
+    expect(down(wideOne, 3, 3)).toBe(true);
   });
 
   test('a peel in hand redoes only the strip in hand, not every strip on the post, and the Lens is not told every frame', async () => {
@@ -877,7 +1378,7 @@ describe('Autocorrect: the Lens', () => {
     const m = mount({ author: true, states: { k1: savedOf({ peeled: [1], stuck: { 0: [[0.5, 1, 1]] } }) } });
     const view = last(m);
     expect(view.state).toBe('3 strips, 1 peeled, 1 started');
-    expect(view.ends).toBe('Peel a strip off for good: hold one end until it lifts, then pull slowly. Pull too fast and it tears.');
+    expect(view.ends).toBe(LENS.authorEnds);
     expect(view.progress).toBeCloseTo((1 + 0.5 + 0) / 3);
     expect(viewProblems(view, { holds: false, covers: false })).toEqual([]);
   });
@@ -949,7 +1450,7 @@ describe('Autocorrect: review fixes', () => {
   test('a peel that landed in the saved state is no longer on its way: a later state without it brings the strip back', async () => {
     vi.useFakeTimers();
     const m = mount({ author: true, body: 'Mario and Mario' });
-    await hold(buttons()[0]!, 700);
+    await hold(buttons()[0]!, PICK + 250);
     await act(async () => { vi.advanceTimersByTime(500); });
     expect(buttons()).toHaveLength(1);
     m.setStates({ k1: savedOf({ peeled: [0] }) });
@@ -961,11 +1462,11 @@ describe('Autocorrect: review fixes', () => {
     vi.stubGlobal('document', document);
     Object.defineProperty(document, 'fonts', { configurable: true, value: { load: () => Promise.resolve([]), ready: Promise.resolve() } });
     try {
-      mount({ body: 'Mario', still: true });
+      mount({ body: 'Mario', moment: MOMENT });
       const n = measures.mock.calls.length;
       await act(async () => { await Promise.resolve(); await Promise.resolve(); });
       expect(measures.mock.calls.length).toBeGreaterThan(n);
-      expect(resizes.every((r) => r.watching.size === 0)).toBe(true);
+      expect(resizes.some((r) => r.watching.size > 0)).toBe(true);
     } finally {
       delete (document as unknown as { fonts?: unknown }).fonts;
     }
@@ -1001,5 +1502,197 @@ describe('Autocorrect and highlight-to-quote', () => {
   test('a peeled strip quotes the author\'s words again', () => {
     mount({ body: 'I said MARIO today', states: { k1: savedOf({ peeled: [0] }) } });
     expect(quoted()).toBe('I said MARIO today');
+  });
+});
+
+describe('Autocorrect under another effect standing trail', () => {
+  /* A plain wrap run, as a note under a phrase lays one: its words are drawn by a lower layer than the tape, and its trail stands at its end. */
+  const standing = (end: number): readonly TextRun[] => [{
+    start: 0, end, key: 'standing', z: -1, mode: 'wrap', stands: true,
+    render: ({ text, key }) => <span key={key}>{text}</span>,
+    trail: (key) => <span key={key} data-test-standing="">gap</span>,
+  }];
+  /* 'say mario now': the phrase lies at 4 to 9. */
+  const BODY = 'say mario now';
+  const parts = () => [...document.querySelectorAll<HTMLElement>('[data-kb-ac-seg="4-9"]')];
+
+  test.each([[6, 'inside'], [9, 'at the end of']])('a standing run ending %s, %s the strip, leaves one strip, one anchor at its start, and both parts covered', (end) => {
+    const around = standing(end);
+    mount({ body: BODY, around });
+    expect(buttons()).toHaveLength(1);
+    expect(pieces().length).toBeGreaterThan(0);
+    const segs = parts();
+    expect(segs.map((p) => p.textContent).join('')).toBe('mario');
+    expect(segs).toHaveLength(end === 6 ? 2 : 1);
+    for (const w of segs) {
+      expect(w).toHaveAttribute('aria-hidden', 'true');
+      expect(w).toHaveAttribute('data-kb-quotable', 'hidden');
+    }
+    /* The anchor stands before the strip's first words, not between the parts. */
+    const [anchor] = anchors();
+    expect(anchor!.compareDocumentPosition(segs[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    for (const w of segs) expect(anchor!.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.querySelectorAll('[data-test-standing]')).toHaveLength(1);
+  });
+
+  test('the room of the strip is drawn once, before the standing trail at the same end', () => {
+    mount({ body: BODY, around: standing(9) });
+    expect(rooms()).toHaveLength(1);
+    const room = rooms()[0]!;
+    const gap = document.querySelector('[data-test-standing]')!;
+    expect(room.compareDocumentPosition(gap) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test('a standing run inside the strip puts the room after both parts, once', () => {
+    mount({ body: BODY, around: standing(6) });
+    expect(rooms()).toHaveLength(1);
+    const [first, second] = parts();
+    const gap = document.querySelector('[data-test-standing]')!;
+    expect(first!.compareDocumentPosition(gap) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(gap.compareDocumentPosition(second!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(second!.compareDocumentPosition(rooms()[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test('the strip is measured as one: the tape is laid as it is with no standing run', () => {
+    const laid = () => pieces().map((p) => [p.getAttribute('data-kb-ac-piece'), p.getAttribute('data-kb-ac-line'), p.style.cssText]);
+    const withRun = mount({ body: BODY, around: standing(6) });
+    const a = laid();
+    withRun.unmount();
+    mount({ body: BODY });
+    expect(a.length).toBeGreaterThan(0);
+    expect(a).toEqual(laid());
+  });
+});
+
+describe('Autocorrect: the glue and the buzz', () => {
+  const down = (el: Element, x: number, id = 1) => fireEvent.pointerDown(el, { clientX: x, clientY: 5, pointerId: id, pointerType: 'mouse', button: 0, isPrimary: true });
+  const move = (el: Element, x: number) => fireEvent.pointerMove(el, { clientX: x, clientY: 5, pointerId: 1, pointerType: 'mouse' });
+  const vibrate = vi.fn();
+  beforeEach(() => { vibrate.mockReset(); Object.defineProperty(navigator, 'vibrate', { configurable: true, value: vibrate }); });
+  afterEach(() => { delete (navigator as { vibrate?: unknown }).vibrate; });
+  const status = () => document.querySelector('[data-kb-report]')!.textContent ?? '';
+
+  test('a residue paint lays the tint at RESIDUE_TINT and the gloss at its own strength', async () => {
+    vi.useFakeTimers();
+    mount({ body: 'Mario', states: { k1: savedOf({ peeled: [0] }) } });
+    await pass(100);
+    expect(laid.slice(0, 2)).toEqual([RESIDUE_TINT.light, GLOSS_ALPHA.light]);
+  });
+
+  test('on the dark board the tint and the gloss are laid at the dark board\'s strengths', async () => {
+    vi.useFakeTimers();
+    boardOf.now = 'dark';
+    mount({ body: 'Mario', states: { k1: savedOf({ peeled: [0] }) } });
+    await pass(100);
+    expect(laid.slice(0, 2)).toEqual([0.3, 0.12]);
+  });
+
+  test('the gloss is a radial gradient at glossAt for the light, of the stated reach and stops, in the gloss color', async () => {
+    vi.useFakeTimers();
+    const seen: { light: { x: number; y: number }; size: { w: number; h: number } }[] = [];
+    const real = await vi.importActual<typeof import('../../../../engine/ui/shine/loop.ts')>('../../../../engine/ui/shine/loop.ts');
+    registrations.register.mockImplementation(((host, cv, size, density, draw, options) => real.register(host, cv, size, density, (frame) => { seen.push({ light: frame.light, size }); return draw(frame); }, options)) as typeof real.register);
+    mount({ body: 'Mario', states: { k1: savedOf({ peeled: [0] }) } });
+    await pass(100);
+    expect(radials.length).toBeGreaterThan(0);
+    const g = radials[0]!;
+    const { light, size } = seen[0]!;
+    const at = glossAt(light as never, size);
+    const ink = residueInk({ lo: 0.55, hi: 1, board: 'light', bright: false }, light as never);
+    const sx = g.args[5]! / GLOSS_RADIUS;
+    const [r, gr, b] = [1, 3, 5].map((i) => parseInt(ink.gloss.slice(i, i + 2), 16));
+    /* The test's one piece sits at the post's origin, so its film pixels are the post's at the film's scale. */
+    expect(g.args[0]).toBeCloseTo(at.x * sx, 6);
+    expect(g.args[1]).toBeCloseTo(at.y * sx, 6);
+    expect(sx).toBe(2);
+    expect(g.args[2]).toBe(0);
+    expect(g.args[0]).toBe(g.args[3]);
+    expect(g.args[1]).toBe(g.args[4]);
+    expect(g.stops).toEqual([[0, `rgba(${r},${gr},${b},0.9)`], [0.38, `rgba(${r},${gr},${b},0.22)`], [0.72, `rgba(${r},${gr},${b},0)`]]);
+  });
+
+  test('a held pick buzzes the author\'s phone once', async () => {
+    vi.useFakeTimers();
+    mount({ author: true, body: 'Mario' });
+    const piece = pieces()[0]!;
+    down(piece, 3);
+    await pass(PICK / 2);
+    expect(vibrate).not.toHaveBeenCalled();
+    await pass(PICK / 2 + 200);
+    expect(vibrate).toHaveBeenCalledTimes(1);
+    expect(vibrate).toHaveBeenCalledWith([10, 40, 10]);
+    await pass(500);
+    expect(vibrate).toHaveBeenCalledTimes(1);
+  });
+
+  test('a drag into a peek never buzzes', async () => {
+    vi.useFakeTimers();
+    mount({ author: true, body: 'Mario' });
+    const piece = pieces()[0]!;
+    down(piece, 3);
+    move(piece, 40);
+    await pass(PICK + 500);
+    expect(vibrate).not.toHaveBeenCalled();
+  });
+
+  test('a device that refuses to vibrate does not stop the pick', async () => {
+    vi.useFakeTimers();
+    mount({ author: true, body: 'Mario' });
+    vibrate.mockImplementation(() => { throw new Error('not allowed'); });
+    const piece = pieces()[0]!;
+    down(piece, 3);
+    await pass(PICK + 100);
+    expect(vibrate).toHaveBeenCalledTimes(1);
+    const before = Number.parseFloat(stuckOnPage()[0]!.split('-')[0]!);
+    for (let i = 0; i < 20; i++) { move(piece, Math.min(wide(piece) - 3, Number.parseFloat(stuckOnPage()[0]!.split('-')[0]!) + 12)); await pass(16); }
+    expect(Number.parseFloat(stuckOnPage()[0]!.split('-')[0]!)).toBeGreaterThan(before);
+  });
+
+  test('a key pick says so in the status region and does not buzz', async () => {
+    vi.useFakeTimers();
+    mount({ author: true, body: 'Mario' });
+    expect(status()).not.toContain('Picked.');
+    await hold(buttons()[0]!, PICK + 100);
+    expect(status()).toBe('Picked. Keep holding to peel.');
+    expect(vibrate).not.toHaveBeenCalled();
+    letGo(buttons()[0]!);
+  });
+
+  test('a pointer pick does not say the key pick\'s words', async () => {
+    vi.useFakeTimers();
+    mount({ author: true, body: 'Mario' });
+    down(pieces()[0]!, 3);
+    await pass(PICK + 100);
+    expect(vibrate).toHaveBeenCalledTimes(1);
+    expect(status()).not.toContain('Picked.');
+  });
+
+  test('a key press that begins nothing and is never released (no key-up, no blur) does not silence the next pointer pick or make it say its words', async () => {
+    vi.useFakeTimers();
+    mount({ author: true, body: 'Mario' });
+    const piece = pieces()[0]!;
+    /* A key-down while a pointer hand is held begins nothing, and its key-up may never come (its strip is gone). */
+    down(piece, 3);
+    fireEvent.keyDown(buttons()[0]!, { key: 'Enter' });
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    await pass(100);
+    vibrate.mockClear();
+    down(pieces()[0]!, 3, 2);
+    await pass(PICK + 100);
+    expect(vibrate).toHaveBeenCalledTimes(1);
+    expect(vibrate).toHaveBeenCalledWith([10, 40, 10]);
+    expect(status()).not.toContain('Picked.');
+  });
+
+  test('with no vibrate on the device a pointer pick still completes', async () => {
+    vi.useFakeTimers();
+    delete (navigator as { vibrate?: unknown }).vibrate;
+    mount({ author: true, body: 'Mario' });
+    const piece = pieces()[0]!;
+    down(piece, 3);
+    await pass(PICK + 100);
+    const before = Number.parseFloat(stuckOnPage()[0]!.split('-')[0]!);
+    for (let i = 0; i < 20; i++) { move(piece, Math.min(wide(piece) - 3, Number.parseFloat(stuckOnPage()[0]!.split('-')[0]!) + 12)); await pass(16); }
+    expect(Number.parseFloat(stuckOnPage()[0]!.split('-')[0]!)).toBeGreaterThan(before);
   });
 });

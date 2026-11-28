@@ -2,8 +2,8 @@
 roll-off, which is most of the 1990s look), materials, lights, the card's camera, the small shapes the scenes are built
 from, and the render call.
 
-Each card's folder holds a `scene.py` that builds its picture from nothing with this rig. A card's art is made from its
-own folder with
+Each card's folder holds a `scene.py` that builds its picture from nothing with this rig (Hot Box's holds a Blender
+file instead, changed by hand past what the rig builds; see the README). A card's art is made from its own folder with
 
     python scene.py art.webp
 
@@ -100,10 +100,11 @@ def render(path, alpha=False):
         sc.render.image_settings.file_format = 'PNG'
         if alpha: sc.render.image_settings.color_mode = mode
     sc.render.filepath = path
-    bpy.ops.render.render(write_still=True)
+    if os.environ.get('ART_RENDER', '1') != '0':           # ART_RENDER=0 builds the scene and renders nothing: with ART_BLEND, a scene to open and change by hand
+        bpy.ops.render.render(write_still=True)
     blend = os.environ.get('ART_BLEND')
     if blend:
-        bpy.ops.wm.save_as_mainfile(filepath=blend)
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(blend))
 
 def tube(name, pts, radius, mat, res=3):
     """A round thread through the points."""

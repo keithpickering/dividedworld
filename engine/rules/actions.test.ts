@@ -7,16 +7,18 @@ import { systemSettings, testCosmeticsContent, testSystem, testGroups } from './
 const splat = { key: 'splat', name: 'Splat', alignment: 'salty' as const, rarity: 'common' as const, playPrice: () => 0, canApply: () => ({ ok: true as const, value: undefined }), validateConfig: (c: unknown) => ({ ok: true as const, value: c }) };
 // A card beyond a post (docs/plans/2026-11-01-card-reach-plan.md, Task 3).
 const sparkle = { ...splat, key: 'sparkle', name: 'Sparkle', rarity: 'uncommon' as const, reaches: ['character' as const, 'thread' as const], lasts: { unit: 'day' as const, count: 1 } };
+// A board card, written in a thread on its board (0438).
+const quake = { ...splat, key: 'quake', name: 'Quake', rarity: 'legendary' as const, reaches: ['board' as const], lasts: { unit: 'day' as const, count: 1 } };
 const instance: Instance = {
-  key: 'test-world', name: 'Test World', system: testSystem, classes: [{ key: 'a', name: 'A', earn: () => [] }], cards: [splat, sparkle],
+  key: 'test-world', name: 'Test World', system: testSystem, classes: [{ key: 'a', name: 'A', earn: () => [] }], cards: [splat, sparkle, quake], withdrawn: [],
   reactions: [{ key: 'fire', emoji: '🔥', quadrant: 'excitedPositive' }],
   settings: {
-    walletCap: 600, vote: 10, halving: 0.5, reactionCap: 3, charactersPerPlayer: 6, settlementCron: '17 8 * * *', viewCountCron: '41 * * * *', invitesPerPlayer: 3, inviteLifetime: { unit: 'day', count: 7 }, editGrace: { unit: 'minute', count: 2 }, presenceWindow: { unit: 'minute', count: 5 }, presenceNames: 15, presencePollSeconds: 30, setLasts: { unit: 'day', count: 7 }, reachRarity: { character: 'uncommon', thread: 'rare', board: 'legendary' }, reachLasts: { character: { unit: 'day', count: 7 }, thread: { unit: 'day', count: 1 }, board: { unit: 'day', count: 1 } }, hints: { least: 10, share: 0.6, split: 0.3, window: { unit: 'minute', count: 360 } }, toastDefaults: ['quote'],
+    walletCap: 600, vote: 10, halving: 0.5, revealPerk: 0.2, debateDays: 3, reactionCap: 3, postEffects: 8, crowdPayEach: 2, crowdFloor: 2, crowdPayMost: 10, charactersPerPlayer: 6, settlementCron: '17 8 * * *', viewCountCron: '41 * * * *', invitesPerPlayer: 3, inviteLifetime: { unit: 'day', count: 7 }, editGrace: { unit: 'minute', count: 2 }, presenceWindow: { unit: 'minute', count: 5 }, presenceNames: 15, presencePollSeconds: 30, setLasts: { unit: 'day', count: 7 }, reachRarity: { character: 'uncommon', thread: 'rare', board: 'legendary' }, reachLasts: { character: { unit: 'day', count: 7 }, thread: { unit: 'day', count: 1 }, board: { unit: 'day', count: 1 } },  jobGraceMinutes: {}, hints: { least: 10, share: 0.6, split: 0.3, window: { unit: 'minute', count: 360 } }, toastDefaults: ['quote'],
     settlementLength: { unit: 'day', count: 1 }, seasonLength: { unit: 'month', count: 3 }, turnCooldown: { unit: 'day', count: 30 }, registrationMode: 'invite',
-    postMaxLength: 50, titleMaxLength: 10, postsPerPage: 20, hotReplies: 10, searchLanguage: 'english', searchRankPool: 5000, cardSettings: {}, economy: {}, ...systemSettings,
+    postMaxLength: 50, pollOptionsMax: 10, pollQuestionMax: 200, pollOptionMax: 100, pollLastsMin: { unit: 'hour', count: 1 }, pollLastsMax: { unit: 'day', count: 14 }, titleMaxLength: 10, postsPerPage: 20, hotReplies: 10, searchLanguage: 'english', searchRankPool: 5000, cardSettings: {}, economy: {}, ...systemSettings,
   },
   ranks: [{ name: 'Rookie', from: 0 }], groups: testGroups, pipStyles: [{ key: 'default', name: 'Default', full: '●', empty: '○' }], boards: [{ slug: 'general', name: 'General', description: '' }],
-  copy: { announcementsThreadTitle: 'S{season} Promos' },
+  copy: { rosterThreadTitle: 'S{season} Promos' },
   packs: [], machine: [{ item: { card: 'splat' }, availability: 'onSale', price: 100 }], ...testCosmeticsContent,
 };
 const id = '11111111-1111-4111-8111-111111111111';
@@ -42,6 +44,20 @@ test('each action is decided into the SQL function that writes it, with that fun
   // A post-local kind (a card added it to one post) is a well-formed `x-` key: the database, which holds the post's kinds, decides whether this post has it.
   assert.deepEqual(decide({ action: 'react', act: other, character: id, kind: 'x-1f480' }, instance),
     { ok: true, rpc: 'react', args: { target: other, through: id, reaction: 'x-1f480' } });
+});
+
+test('a play carries the card it wraps as gift_card and gift_config, apart from the box\'s own configuration; an open names the box', () => {
+  const present = { ...splat, key: 'present', name: 'Present', wraps: true as const };
+  const where: Instance = { ...instance, cards: [...instance.cards, present] };
+  const play = (more: object = {}) => ({ action: 'playCard', card: 'present', character: id, target: other, ...more });
+  assert.deepEqual((decide(play({ gift: { card: 'splat', config: { color: 'red' } } }), where) as unknown as { args: object }).args,
+    { card: 'present', through: id, target: other, config: {}, message: '', gift_card: 'splat', gift_config: { color: 'red' } }, 'the gift travels apart from config');
+  assert.deepEqual((decide(play(), where) as unknown as { args: object }).args, { card: 'present', through: id, target: other, config: {}, message: '' }, 'no gift is no argument');
+  assert.equal(refusal2(play({ gift: 'splat' }), where), 'gift: is a card and its configuration');
+  assert.equal(refusal2(play({ gift: { card: 7, config: {} } }), where), 'gift: is a card and its configuration');
+  assert.equal(refusal2(play({ gift: { card: 'splat', config: [] } }), where), 'gift: is a card and its configuration');
+  assert.deepEqual(decide({ action: 'openGift', box: other }, instance), { ok: true, rpc: 'open_gift', args: { box: other }, asService: true });
+  assert.match(refusal({ action: 'openGift' }) ?? '', /^box:/);
 });
 
 test('a card that carries a reply sends the reply and its framing with the play; any other card sends neither', () => {
@@ -212,21 +228,33 @@ test('ending a card names the play, a uuid, and is the player\'s own call (the d
   assert.match(refusal({ action: 'reverseCard', play: 'not-a-uuid' }) ?? '', /^play:/);
 });
 
-test('a Turn names the character, a class the instance has, how loud it is, and which of its classes it names', () => {
+test('a Turn names the character, a class the instance has, how loud it is, and which of its classes it names; announced names its thread', () => {
   assert.deepEqual(decide({ action: 'turn', character: id, class: 'a', loudness: 'silent' }, instance),
     { ok: true, rpc: 'turn', args: { through: id, to_class: 'a', loudness: 'silent', show_from: false, show_to: false } });
-  assert.deepEqual(decide({ action: 'turn', character: id, class: 'a', loudness: 'announced', showFrom: true, showTo: true }, instance),
-    { ok: true, rpc: 'turn', args: { through: id, to_class: 'a', loudness: 'announced', show_from: true, show_to: true } });
-  assert.deepEqual(decide({ action: 'turn', character: id, class: 'a', loudness: 'announced', showTo: true }, instance),
-    { ok: true, rpc: 'turn', args: { through: id, to_class: 'a', loudness: 'announced', show_from: false, show_to: true } });
-  // An older client's "revealed" is announced, naming the class it Turns from.
-  assert.deepEqual(decide({ action: 'turn', character: id, class: 'a', loudness: 'revealed' }, instance),
-    { ok: true, rpc: 'turn', args: { through: id, to_class: 'a', loudness: 'announced', show_from: true, show_to: false } });
+  assert.deepEqual(decide({ action: 'turn', character: id, class: 'a', loudness: 'announced', showFrom: true, showTo: true, thread: other }, instance),
+    { ok: true, rpc: 'turn', args: { through: id, to_class: 'a', loudness: 'announced', show_from: true, show_to: true, in_thread: other } });
+  assert.deepEqual(decide({ action: 'turn', character: id, class: 'a', loudness: 'announced', showTo: true, thread: other }, instance),
+    { ok: true, rpc: 'turn', args: { through: id, to_class: 'a', loudness: 'announced', show_from: false, show_to: true, in_thread: other } });
+  // An announced Turn is posted at once, so it names where: refused before the call, as an unmask is.
+  assert.match(refusal({ action: 'turn', character: id, class: 'a', loudness: 'announced', showTo: true }) ?? '', /^thread:/);
+  assert.match(refusal({ action: 'turn', character: id, class: 'a', loudness: 'announced', thread: 'x' }) ?? '', /^thread:/);
+  // A silent Turn is posted nowhere.
+  assert.match(refusal({ action: 'turn', character: id, class: 'a', loudness: 'silent', thread: other }) ?? '', /^thread: a silent Turn is posted nowhere/);
   assert.match(refusal({ action: 'turn', character: id, class: 'ghost', loudness: 'silent' }) ?? '', /^class:/);
   assert.match(refusal({ action: 'turn', character: id, class: 'a', loudness: 'whispered' }) ?? '', /^loudness:/);
   assert.match(refusal({ action: 'turn', character: id, class: 'a', loudness: 'silent', showTo: true }) ?? '', /^showTo: a silent Turn names no class/);
   assert.match(refusal({ action: 'turn', character: id, class: 'a', loudness: 'silent', showFrom: true }) ?? '', /^showFrom: a silent Turn names no class/);
-  assert.match(refusal({ action: 'turn', character: id, class: 'a', loudness: 'announced', showTo: 'yes' }) ?? '', /^showTo:/);
+  assert.match(refusal({ action: 'turn', character: id, class: 'a', loudness: 'announced', thread: other, showTo: 'yes' }) ?? '', /^showTo:/);
+});
+
+test('a silent Turn waiting is announced by naming its character, a thread and what to name', () => {
+  assert.deepEqual(decide({ action: 'announceTurn', character: id, thread: other, showFrom: true }, instance),
+    { ok: true, rpc: 'announce_turn', args: { through: id, in_thread: other, show_from: true, show_to: false } });
+  assert.deepEqual(decide({ action: 'announceTurn', character: id, thread: other }, instance),
+    { ok: true, rpc: 'announce_turn', args: { through: id, in_thread: other, show_from: false, show_to: false } });
+  assert.match(refusal({ action: 'announceTurn', character: id }) ?? '', /^thread:/);
+  assert.match(refusal({ action: 'announceTurn', thread: other }) ?? '', /^character:/);
+  assert.match(refusal({ action: 'announceTurn', character: id, thread: other, showTo: 'yes' }) ?? '', /^showTo:/);
 });
 
 test('a waiting Turn is withdrawn by naming its character', () => {
@@ -234,28 +262,19 @@ test('a waiting Turn is withdrawn by naming its character', () => {
   assert.match(refusal({ action: 'withdrawTurn' }) ?? '', /^character:/);
 });
 
-test('a character drops now or debuts at the tally, silent or announced; a waiting one is dropped or its loudness changed', () => {
+test('a character is made with a name, a class and pronouns only: no debut, no timing, no loudness', () => {
+  assert.deepEqual(decide({ action: 'createCharacter', name: 'Dropped', class: 'a' }, instance),
+    { ok: true, rpc: 'create_character', args: { name: 'Dropped', class: 'a', pronouns: null } });
+  // An older client's debut fields are not sent on.
   assert.deepEqual(decide({ action: 'createCharacter', name: 'Dropped', class: 'a', timing: 'now', loudness: 'silent' }, instance),
-    { ok: true, rpc: 'create_character', args: { name: 'Dropped', class: 'a', timing: 'now', loudness: 'silent', pronouns: null } });
-  assert.match(refusal({ action: 'createCharacter', name: 'Dropped', class: 'a', timing: 'later' }) ?? '', /^timing:/);
-  assert.match(refusal({ action: 'createCharacter', name: 'Dropped', class: 'a', loudness: 'revealed' }) ?? '', /^loudness: a debut is silent, announced, or announced with its class/);
-  assert.deepEqual(decide({ action: 'createCharacter', name: 'Dropped', class: 'a', timing: 'now', loudness: 'with_class' }, instance),
-    { ok: true, rpc: 'create_character', args: { name: 'Dropped', class: 'a', timing: 'now', loudness: 'with_class', pronouns: null } });
-  assert.deepEqual(decide({ action: 'setDebut', character: id, timing: 'tally', loudness: 'with_class' }, instance),
-    { ok: true, rpc: 'set_debut', args: { through: id, timing: 'tally', loudness: 'with_class' } });
-  assert.deepEqual(decide({ action: 'setDebut', character: id, timing: 'now', loudness: 'announced' }, instance),
-    { ok: true, rpc: 'set_debut', args: { through: id, timing: 'now', loudness: 'announced' } });
-  assert.deepEqual(decide({ action: 'setDebut', character: id, timing: 'tally', loudness: 'silent' }, instance),
-    { ok: true, rpc: 'set_debut', args: { through: id, timing: 'tally', loudness: 'silent' } });
-  assert.match(refusal({ action: 'setDebut', character: id, loudness: 'silent' }) ?? '', /^timing:/);
-  assert.match(refusal({ action: 'setDebut', character: id, timing: 'now' }) ?? '', /^loudness:/);
-  assert.match(refusal({ action: 'setDebut', timing: 'now', loudness: 'silent' }) ?? '', /^character:/);
+    { ok: true, rpc: 'create_character', args: { name: 'Dropped', class: 'a', pronouns: null } });
+  assert.match(refusal({ action: 'noSuchAction', character: id, timing: 'now', loudness: 'silent' }) ?? '', /^action:/);
 });
 
 test('a character is made with pronouns the way they are stored: lowered, or refused plainly', () => {
   const she = { subject: 'she', object: 'her', determiner: 'her', possessive: 'hers', reflexive: 'herself', plural: false };
   assert.deepEqual(decide({ action: 'createCharacter', name: 'Hers', class: 'a', pronouns: { ...she, subject: ' SHE ' } }, instance),
-    { ok: true, rpc: 'create_character', args: { name: 'Hers', class: 'a', timing: 'now', loudness: 'announced', pronouns: she } });
+    { ok: true, rpc: 'create_character', args: { name: 'Hers', class: 'a', pronouns: she } });
   assert.match(refusal({ action: 'createCharacter', name: 'Hers', class: 'a', pronouns: { ...she, subject: 'abcdefghijklm' } }) ?? '', /^pronouns: the subject has 13 characters; at most 12/);
   assert.match(refusal({ action: 'createCharacter', name: 'Hers', class: 'a', pronouns: { ...she, object: '' } }) ?? '', /^pronouns: the object is empty/);
   assert.match(refusal({ action: 'createCharacter', name: 'Hers', class: 'a', pronouns: 'she/her' }) ?? '', /^pronouns: the pronouns are not an object/);
@@ -263,7 +282,7 @@ test('a character is made with pronouns the way they are stored: lowered, or ref
 
 test('a character is made with a name and one of the instance\'s classes; invites are made, sent again and spent', () => {
   assert.deepEqual(decide({ action: 'createCharacter', name: 'Masked One', class: 'a' }, instance),
-    { ok: true, rpc: 'create_character', args: { name: 'Masked One', class: 'a', timing: 'now', loudness: 'announced', pronouns: null } });
+    { ok: true, rpc: 'create_character', args: { name: 'Masked One', class: 'a', pronouns: null } });
   assert.match(refusal({ action: 'createCharacter', name: 'Masked One', class: 'z' }) ?? '', /^class:/);
   assert.match(refusal({ action: 'createCharacter', name: ' \u200b ', class: 'a' }) ?? '', /^name: is empty/);
   assert.match(refusal({ action: 'createCharacter', name: 'n'.repeat(41), class: 'a' }) ?? '', /^name: is longer than 40/);
@@ -277,7 +296,7 @@ test('a character is made with a name and one of the instance\'s classes; invite
   assert.match(refusal({ action: 'openAccount', invite: 7 }) ?? '', /^invite:/);
   // Trimmed as the database trims it, and held to the same hidden characters.
   assert.deepEqual(decide({ action: 'createCharacter', name: ` ${'n'.repeat(40)}  `, class: 'a' }, instance),
-    { ok: true, rpc: 'create_character', args: { name: 'n'.repeat(40), class: 'a', timing: 'now', loudness: 'announced', pronouns: null } });
+    { ok: true, rpc: 'create_character', args: { name: 'n'.repeat(40), class: 'a', pronouns: null } });
   for (const name of ['Mas\u200bk', 'Mask\u00a01', 'Mask  1', 'Mask\u202e1', 'Mask\t1', 'Mask\ufeff1', 'Mask\u3164', 'Mask\u{e0041}', 'Mask\u2800', 'Mask\u{1d173}']) {
     assert.match(refusal({ action: 'createCharacter', name, class: 'a' }) ?? '', /^name: can hold/, JSON.stringify(name));
   }
@@ -307,6 +326,16 @@ test('a play beyond a post names its reach and its target, and a character play 
     { ok: true, rpc: 'play_card', args: { card: 'sparkle', through: id, target: other, config: {}, message: '', reach: 'thread' }, asService: true, needsTarget: true, play: 'cast' });
   assert.match(refusal({ action: 'playCard', card: 'sparkle', character: id, reach: 'character', target: other }) ?? '', /^post: is not an id/);
   assert.match(refusal({ action: 'useCard', card: 'sparkle', character: id, reach: 'thread', target: 'x' }) ?? '', /^target:/);
+});
+
+test('a board card names the thread it is played in, and a malformed one is refused before SQL', () => {
+  const thread = '44444444-4444-4444-8444-444444444444';
+  assert.deepEqual(decide({ action: 'playCard', card: 'quake', character: id, reach: 'board', target: other, boardThread: thread }, instance),
+    { ok: true, rpc: 'play_card', args: { card: 'quake', through: id, target: other, config: {}, message: '', reach: 'board', in_board_thread: thread }, asService: true, needsTarget: true, play: 'cast' });
+  // None named is the database's to refuse, in words that name the board.
+  assert.deepEqual(decide({ action: 'playCard', card: 'quake', character: id, reach: 'board', target: other }, instance),
+    { ok: true, rpc: 'play_card', args: { card: 'quake', through: id, target: other, config: {}, message: '', reach: 'board' }, asService: true, needsTarget: true, play: 'cast' });
+  assert.match(refusal({ action: 'playCard', card: 'quake', character: id, reach: 'board', target: other, boardThread: 'x' }) ?? '', /^boardThread: is not an id/);
 });
 
 test('a request with a reach the card lacks is refused before SQL', () => {
@@ -353,4 +382,56 @@ test('a surface card is played with its first draw, and refused before SQL witho
   assert.ok(set.ok && !('first' in set.args), 'a set carries no drawing: a surface card is never set, which decideSet refuses');
   const plain = decide({ action: 'playCard', card: 'splat', character: id, target: other, first: dab }, walled);
   assert.ok(plain.ok && !('first' in plain.args), 'a card with no surface is sent no drawing');
+});
+
+// Polls (docs/plans/2026-11-20-polls-plan.md, Task 4).
+const draft = { question: 'Which?', options: ['A', 'B'], pick: 1, secret: false, lasts: { unit: 'day', count: 1 } };
+test('a poll rides on a post, a thread or an edit as the draft the database reads; a ballot and a close are decided into their functions', () => {
+  assert.deepEqual(decide({ action: 'post', thread: other, character: id, body: 'Reply.', poll: draft }, instance),
+    { ok: true, rpc: 'post', args: { in_thread: other, through: id, body: 'Reply.', quoting: null, poll: draft } });
+  assert.deepEqual(decide({ action: 'startThread', board: 'general', character: id, title: 'Hello', body: 'First.', poll: draft }, instance),
+    { ok: true, rpc: 'start_thread', args: { board_slug: 'general', through: id, title: 'Hello', body: 'First.', poll: draft } });
+  assert.deepEqual(decide({ action: 'edit', post: other, character: id, body: 'Fixed.', poll: draft }, instance),
+    { ok: true, rpc: 'edit_post', args: { target: other, through: id, body: 'Fixed.', poll: draft } });
+  assert.deepEqual(decide({ action: 'edit', post: other, character: id, body: 'Fixed.', poll: { removed: true } }, instance),
+    { ok: true, rpc: 'edit_post', args: { target: other, through: id, body: 'Fixed.', poll: { removed: true } } });
+  assert.deepEqual(decide({ action: 'castBallot', poll: other, character: id, picks: [1, 0] }, instance), { ok: true, rpc: 'cast_ballot', args: { poll: other, through: id, picks: [1, 0] } });
+  assert.deepEqual(decide({ action: 'castBallot', poll: other, character: id, picks: [] }, instance), { ok: true, rpc: 'cast_ballot', args: { poll: other, through: id, picks: [] } });
+  assert.deepEqual(decide({ action: 'closePoll', poll: other, character: id }, instance), { ok: true, rpc: 'close_poll', args: { poll: other, through: id } });
+  assert.deepEqual(decide({ action: 'closePollAsAdmin', poll: other }, instance), { ok: true, rpc: 'close_poll_as_admin', args: { poll: other } });
+});
+test('a poll that is not a draft, and picks that are not option numbers, are refused with their field', () => {
+  assert.equal(refusal({ action: 'post', thread: other, character: id, body: 'x', poll: { ...draft, options: ['A'] } }), 'poll: a poll has 2 to 10 options');
+  assert.equal(refusal({ action: 'post', thread: other, character: id, body: 'x', poll: 'yes' }), 'poll: question is empty');
+  assert.equal(refusal({ action: 'startThread', board: 'general', character: id, title: 'Hi', body: 'x', poll: { ...draft, secret: 'no' } }), "poll: a poll's ballots are public or secret");
+  assert.equal(refusal({ action: 'post', thread: other, character: id, body: 'x', poll: { removed: true } }), 'poll: question is empty', 'only an edit removes a poll');
+  assert.equal(refusal({ action: 'edit', post: other, character: id, body: 'x', poll: { removed: false } }), 'poll: question is empty');
+  assert.match(refusal({ action: 'castBallot', poll: other, character: id, picks: '1' })!, /^picks: /);
+  assert.match(refusal({ action: 'castBallot', poll: other, character: id, picks: [1.5] })!, /^picks: /);
+  assert.match(refusal({ action: 'castBallot', poll: other, character: id })!, /^picks: /);
+  assert.match(refusal({ action: 'castBallot', poll: 'x', character: id, picks: [0] })!, /^poll: /);
+  assert.match(refusal({ action: 'closePoll', poll: other })!, /^character: /);
+});
+
+// A spin and an apology may name their board (docs/plans/2026-11-25-spin-board-plan.md, Task 2): absent or null sends
+// no board_slug, so the server's default holds; a slug is sent as board_slug; anything else is refused as a thread's
+// start refuses it.
+test('a spin may name a board by its slug, or leave it to the server', () => {
+  const spun = { ok: true, rpc: 'spin', args: { origin: other, through: id, title: 'Spun', body: '', at_post: null } };
+  assert.deepEqual(decide({ action: 'spin', origin: other, character: id, title: 'Spun', body: '' }, instance), spun);
+  assert.deepEqual(decide({ action: 'spin', origin: other, character: id, title: 'Spun', body: '', board: null }, instance), spun);
+  assert.deepEqual(decide({ action: 'spin', origin: other, character: id, title: 'Spun', body: '', board: 'off-topic' }, instance),
+    { ...spun, args: { ...spun.args, board_slug: 'off-topic' } });
+  assert.equal(refusal({ action: 'spin', origin: other, character: id, title: 'Spun', board: 'Off Topic!' }), 'board: is not a board');
+  assert.equal(refusal({ action: 'spin', origin: other, character: id, title: 'Spun', board: 7 }), 'board: is not a board');
+});
+
+test('an apology may name a board by its slug, or leave it to the server', () => {
+  const sorry = { ok: true, rpc: 'apologize', args: { in_move: other, through: id, title: 'Sorry', body: 'B' } };
+  assert.deepEqual(decide({ action: 'apologize', move: other, character: id, title: 'Sorry', body: 'B' }, instance), sorry);
+  assert.deepEqual(decide({ action: 'apologize', move: other, character: id, title: 'Sorry', body: 'B', board: null }, instance), sorry);
+  assert.deepEqual(decide({ action: 'apologize', move: other, character: id, title: 'Sorry', body: 'B', board: 'general' }, instance),
+    { ...sorry, args: { ...sorry.args, board_slug: 'general' } });
+  assert.equal(refusal({ action: 'apologize', move: other, character: id, title: 'Sorry', body: 'B', board: 'Off Topic!' }), 'board: is not a board');
+  assert.equal(refusal({ action: 'apologize', move: other, character: id, title: 'Sorry', body: 'B', board: 7 }), 'board: is not a board');
 });

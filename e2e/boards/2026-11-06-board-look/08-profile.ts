@@ -5,6 +5,7 @@
  * `Boards/08 Profile` (engine/ui/profile/Profile.board.stories.tsx) draws them.
  *
  * Departures, each a decision:
+ *  - The build's bar is Divided World's own seven boards (instances/divided-world/index.ts, the launch design), so the staff board's link stands after the five boards the drawing never held: 638.05px further right than the board draws it at 305.06px. That is the content the instance holds, not a place the drawing moved.
  *  - The cosmetics are the cosmetics plan's (docs/plans/2026-11-04-cosmetics-plan.md, its Task 10, which takes this board's look for the Wearing row,
  *    the trophy case and the belt's lineage): the board's portrait dressed in a cap, a mustache and a button is the build's initial, the Wearing row
  *    is not drawn, and the trophy case and the lineage tables between the About table and the record are not drawn, so the record stands higher
@@ -18,6 +19,8 @@
  *    and the footer stand GROUP_ROW lower.
  *  - The build has a Pronouns row after Rank (the pronouns plan, docs/plans/2026-11-07-pronouns-plan.md), which the board predates, so the About table is
  *    a row (38.3px) taller and every fact, link and table after Rank stands that much lower than the shifts above would put it.
+ *  - The build sets the tagline under the name (#1012), so the masthead is two lines, centered in a banner the board's height: the name stands 10px
+ *    higher than the board draws it (y 25, the board's 35), and nothing under the banner moves (the owner's word of 2026-11-23).
  */
 import type { BoardManifest } from '../../board-match.ts';
 
@@ -29,11 +32,11 @@ const manifest: BoardManifest = {
   size: { width: 1440, height: 1700 },
   build: { story: 'boards-08-profile--profile' },
   landmarks: [
-    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World' },
+    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', buildShift: { y: -10 } },
     { id: 'nav', role: 'navigation', name: 'Boards', buildName: 'Main', type: false },
     { id: 'nav-index', role: 'link', name: 'Index', within: 'nav' },
     { id: 'nav-general', role: 'link', name: 'General', within: 'nav' },
-    { id: 'nav-system', role: 'link', name: 'Staff Announcements', within: 'nav', box: 'position', type: false },
+    { id: 'nav-system', role: 'link', name: 'Staff Announcements', within: 'nav', box: 'position', type: false, buildShift: { x: 638.05 } },
     { id: 'crumb-index', role: 'link', name: 'Index', nth: 1, buildNth: 1, buildShift: { y: 8.1 } },
     { id: 'title', role: 'heading', name: 'Spritey', buildShift: { y: 35.6 } },
     { id: 'about', role: 'table', name: 'About Spritey', type: false, buildShift: { y: 38.6, height: 4.9 + GROUP_ROW } },

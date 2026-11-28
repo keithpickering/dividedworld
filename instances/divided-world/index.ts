@@ -20,13 +20,21 @@ import { system } from './system/index.ts';
 
 const boards = deepFreeze([
   { slug: 'general', name: 'General', description: 'Anything and everything. The staff are watching.' },
-  // Only the staff and the game post here: the Boss's arrivals and farewells, the characters' Promos (the board look design, section 7).
+  { slug: 'video-games', name: 'Video Games', description: 'Talk about the games you\'re playing.' },
+  { slug: 'movies-tv', name: 'Movies & TV', description: 'What you watched, what you\'re watching, and what you wish you hadn\'t.' },
+  { slug: 'arts-crafts', name: 'Arts & Crafts', description: 'Show off what you made: sprites, drawings, music, writing, anything.' },
+  { slug: 'help', name: 'Help', description: 'Stuck on something? Ask here.' },
+  { slug: 'pointless-post-palace', name: 'Pointless Post Palace', description: 'Post about nothing. The more pointless, the better.' },
+  // Only the staff post here: a thread for each decision, each handover, the Roster Report and the meetings' minutes (the board look design, section 7).
   { slug: 'announcements', name: 'Staff Announcements', description: 'Where the staff post. Reply by spinning a thread.', system: true },
 ]);
 
 /** The System's words, in its own voice. */
 const copy = deepFreeze({
-  announcementsThreadTitle: 'Season {season}: Promos',
+  rosterThreadTitle: 'Season {season}: Roster Report',
+  meetingsThreadTitle: 'Season {season}: Staff Meetings',
+  banlistThreadTitle: 'Season {season}: Banlist',
+  banlistEntry: 'Banned: {character}, {days} days, {rule}. [url={post}]The post that did it.[/url]',
 });
 
 /** A 2003 member rank from the settled season standing. The names are the owner's placeholders, and the thresholds are the owner's to set. */
@@ -53,7 +61,7 @@ const pipStyles = deepFreeze([
   { key: 'default', name: 'Default', full: 'pips/default-full.svg', empty: 'pips/default-empty.svg' },
 ]);
 
-export const instance: Instance = Object.freeze({ key: 'divided-world', name: 'Divided World', copy, classes, cards, reactions, settings: defaults, boards, ranks, pipStyles, system, developer, anonymous, groups, packs, machine, gear, trophies, events });
+export const instance: Instance = Object.freeze({ key: 'divided-world', name: 'Divided World', copy, classes, cards, withdrawn: [{ key: 'bluff', name: 'Bluff', refund: 100 }], reactions, settings: defaults, boards, ranks, pipStyles, system, developer, anonymous, groups, packs, machine, gear, trophies, events });
 
 /** The same instance on the playtest's shorter season and Turn cooldown. */
 export const playtestInstance: Instance = Object.freeze({ ...instance, settings: playtest });

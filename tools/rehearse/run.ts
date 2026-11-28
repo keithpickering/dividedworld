@@ -10,12 +10,13 @@ import type { RehearsalContent, RehearsalCorpus, Scenario } from "../../engine/r
 import { dayActions, DAY_MS, MINUTE, type TimedAction, type World } from "../../engine/rehearsal/generate.ts";
 import { runAction } from "../../supabase/functions/act/core.ts";
 import type { JobDeps } from "../../supabase/functions/_shared/handler.ts";
+import { recordingMail } from "./stand-ins.ts";
 import { startCluster, type Cluster } from "./cluster.ts";
 import { simulateClock } from "./clock.ts";
 import { connect, type Connection } from "./db.ts";
 import { rehearsalFetch, rehearsalModels, type KeptCall, type Mode } from "./models.ts";
 import { runMinute, type JobRun, type ScheduleCtx } from "./schedule.ts";
-import { STALL_MS, Stalled, within, type Dispatched } from "./dispatch.ts";
+import { STALL_MS, Stalled, within, type Dispatched, type Handler } from "./dispatch.ts";
 import { collect } from "./collect.ts";
 import { rehearsalApiKey } from "./key.ts";
 import { reportHtml } from "../../engine/rehearsal/report.ts";
@@ -72,6 +73,10 @@ export interface RehearseOptions {
   readonly stallMs?: number;
   /** Replaces `runAction` for the filler (tests). */
   readonly act?: typeof runAction;
+  /** Replaces the real handlers (tests): every function a job calls must be given, the dispatcher stops on one it does not know. */
+  readonly handlers?: Record<string, Handler>;
+  /** Called after each minute's jobs and filler have run, with the database and the minute (tests read the system as it goes). */
+  readonly onMinute?: (conn: Connection, minute: number, instance: Instance) => Promise<void>;
   /** A line a day, as it goes. */
   readonly onDay?: (line: string) => void;
   /** Called with the finished run before the cluster stops: the collector's place (Task 9), and where a test reads the database. */
@@ -186,7 +191,7 @@ export async function rehearse(o: RehearseOptions): Promise<RawRun> {
     const service = conn.db("service");
     await writeModelTiers(conn, o.tiers ?? {});
 
-    // The shipped value is off; backstory runs with the System off whatever a profile says.
+    // The shipped value is on; backstory runs with the System off whatever a profile says.
     await conn.sql("update settings set value = 'false'::jsonb where key = 'systemEnabled'");
 
     const simDay = (): string => dayName(Date.now());
@@ -201,6 +206,7 @@ export async function rehearse(o: RehearseOptions): Promise<RawRun> {
       ...(profile ? { KAYFABB_PROFILE: profile } : {}),
     };
     const sent: { topic: string; event: string }[] = [];
+    const mail = recordingMail();
     const deps: JobDeps = {
       env: (name) => env[name],
       db: () => service,
@@ -217,9 +223,11 @@ export async function rehearse(o: RehearseOptions): Promise<RawRun> {
           return true;
         },
       })) as unknown as JobDeps["broadcaster"],
+      mailer: mail.mailer,
+      authAdmin: mail.authAdmin,
     };
     const sched: ScheduleCtx = {
-      connection: conn, deps, cap: models.cap, ...(o.stallMs === undefined ? {} : { stallMs: o.stallMs }), lastDrained: 0, dispatched: [], cluster, clock, jobs: [],
+      connection: conn, deps, cap: models.cap, ...(o.stallMs === undefined ? {} : { stallMs: o.stallMs }), ...(o.handlers ? { handlers: o.handlers } : {}), lastDrained: 0, dispatched: [], cluster, clock, jobs: [],
     };
     const filler: FillerResult[] = [];
     let systemOnAt: number | null = null;
@@ -236,16 +244,15 @@ export async function rehearse(o: RehearseOptions): Promise<RawRun> {
       const offset = minute - tl.clusterStart;
       const dayStarts = offset % DAY_MS === 0;
       const index = offset / DAY_MS;
-      if (minute === tl.day1) {
-        // The switch an operator's settings write makes (the settings table has no player write; the README does it in SQL), made at
-        // day 1's first minute with the clock on it.
-        cluster.setClock(minute + 1000);
-        clock.setSimulated(minute + 1000);
-        await conn.sql("update settings set value = 'true'::jsonb where key = 'systemEnabled'");
-        systemOnAt = minute;
-      }
+      /*
+       * The switch an operator's settings write makes (the settings table has no player write; the README does it in SQL), made at day 1's
+       * first minute with the clock on it, before the minute's jobs: inside the minute, which sets the clock once (schedule.ts, runMinute).
+       */
+      const switchOn = minute === tl.day1
+        ? async () => { await conn.sql("update settings set value = 'true'::jsonb where key = 'systemEnabled'"); systemOnAt = minute; }
+        : undefined;
       // A step inside the minute names itself first (dispatch.ts, Stalled); this is for whatever else the minute waits on.
-      await within(`the minute ${new Date(minute).toISOString()}`, runMinute(sched, minute), 2 * (o.stallMs ?? STALL_MS));
+      await within(`the minute ${new Date(minute).toISOString()}`, runMinute(sched, minute, switchOn), 2 * (o.stallMs ?? STALL_MS));
       if (dayStarts) {
         if (index > 0) o.onDay?.(`${dayName(minute - DAY_MS)}: ${dayPosts} filler actions through, ${filler.filter((f) => !f.ok && f.at >= minute - DAY_MS).length} refused, ${sched.dispatched.length} requests dispatched so far`);
         dayPosts = 0;
@@ -272,6 +279,7 @@ export async function rehearse(o: RehearseOptions): Promise<RawRun> {
           throw new Error(`filler: ${action} by ${a.player} answered ${answer.status}: ${JSON.stringify(answer.body)}`);
         }
       }
+      await o.onMinute?.(conn, minute, instance);
     }
     o.onDay?.(`${dayName(lastMinute)}: ${dayPosts} filler actions through, ${filler.filter((f) => !f.ok && f.at >= lastMinute + MINUTE - DAY_MS).length} refused, ${sched.dispatched.length} requests dispatched in all`);
 
@@ -282,6 +290,11 @@ export async function rehearse(o: RehearseOptions): Promise<RawRun> {
       systemOnAt, notes: setup.notes,
     };
     await o.onFinish?.(ctx);
+    // The run ends with its database still here, so the kept rows a day of play wrote (play_post and post_kinds, which triggers keep)
+    // are held to what the Acts say, as tools/test-sql.mjs and the import hold them: a run whose play the triggers missed is not a
+    // rehearsal of the game it reports on. After onFinish, so what a hook wrote is held too.
+    const drift = await conn.sql("select play, why from play_post_drift() order by play, why limit 5");
+    if (drift.length) throw new Error(`the run ended with play_post or post_kinds differing from the Acts (play_post_drift() names): ${drift.map((d) => `${String(d.play)} (${String(d.why)})`).join("; ")}`);
     // Task 9: the collector reads the run back; the report and the JSON go to rehearsals/<scenario>/<run>/ (the cassette is beside it).
     const log = await collect(ctx);
     const runDir = join(o.runsDir ?? join("rehearsals", scenario.key), `${startedReal.replace(/[:.]/g, "-")}-${mode}`);

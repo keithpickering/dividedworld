@@ -5,13 +5,21 @@
  * column head's band, in the theme's own --kb-head-* tokens, edge to edge inside the theme's frame. The Act under it stands on the
  * second row's ground, so the words lifted in are told from the spinner's own: the opening post is seq 1, always on the first row's.
  * What inside paints the post's ground (a play's moment, cards/moment.css) paints the box's.
+ *
+ * Everything under the band and the byline (a band of the box's own, below) stands in one element, the area (`.kb-origin-area`, marked `data-kb-content-area` so an effect finds it as it finds a post's
+ * body: docs/plans/2026-11-15-origin-box-effects-design.md). The box has no padding and the band no negative margin; the area takes the inset, so its padding
+ * box is the rule above it and the frame's inner edges on the other three sides, and an effect that fills it reaches the frame. It isolates, as a post's body
+ * does, so a layer an effect lays under the words (z-index -1) lands inside the box over its ground and not under it in the opening post's stacking context.
+ * Last edited lies under the effect with the words; the byline is outside the area, so no effect covers it. Lifted over it, each on a ground of its own, are the History button, its open panel and the
+ * "More than" note (`data-kb-over-ink`, as a post's reactions row is); the box is lifted whole over the opening post's ink (thread.css). Where nothing stands
+ * under the band no area is drawn.
  */
 .kb-origin {
   --kb-origin-inset: 0.75em;
   --kb-post-bg: var(--kb-row-2);
   border: 1px solid var(--kb-frame);
   background: var(--kb-row-2);
-  padding: 0 var(--kb-origin-inset) 0.4em;
+  padding: 0;
   margin: 0 0 0.6em;
   overflow-wrap: anywhere;
 }
@@ -21,7 +29,7 @@
  * a border, which forced colors keep and paint in a system color where they drop the gradient, so the band still reads as a head.
  */
 .kb-origin-head {
-  margin: 0 calc(-1 * var(--kb-origin-inset)) 0.4em;
+  margin: 0;
   padding: 0.35em var(--kb-origin-inset);
   background: var(--kb-head-bg);
   color: var(--kb-head-fg);
@@ -32,6 +40,83 @@
   /* As the date bar's: the strip is centered on the head, and a tile hangs a few pixels past it (cards/marks.css). */
   box-sizing: border-box;
   min-height: calc(var(--kb-meta-tile) - 0.4rem);
+}
+
+/*
+ * The byline (Origin.tsx `Byline`): who wrote what the box shows and when, a band of the box's own between the head and the content area, as a post's date bar
+ * stands over its body, so it is the frame's and no part of the post an effect fills. The board's fine print on the first row's ground, ruled off from the area.
+ */
+.kb-origin-byline {
+  margin: 0;
+  padding: 0.3em var(--kb-origin-inset);
+  background: var(--kb-row-1);
+  color: var(--kb-muted);
+  border-bottom: 1px solid var(--kb-grid);
+  font-size: var(--kb-size-fine);
+  line-height: 1.35;
+}
+
+/*
+ * The content area under the band: no overflow and no position. Where it holds a post's words (`data-kb-room`), live or as a moment, it keeps a post's room, a
+ * shorter one than a thread's body (whose height is its postbit's ratio), so an effect on one short line still has the room to play that it has on a post
+ * (the owner, 2026-11-21: "spun post needs min height to give its effects respectable room to breathe"). A system line or a notice keeps its own height.
+ */
+.kb-origin-area {
+  padding: 0.4em var(--kb-origin-inset);
+  isolation: isolate;
+}
+
+/* At no weight of its own, so a card that needs more room for its effect (Steel Chair's `[data-dw-chair-room]`) sets the area's least height over it. */
+:where(.kb-origin-area[data-kb-room]) {
+  min-height: 12em;
+}
+
+/*
+ * The foot (`.kb-origin-foot`): what a moment says under its post (cards/Moment.tsx, docs/plans/2026-11-16-playable-moments-design.md, section 7), the moment's
+ * strip (cards/moment.css `[data-kb-strip]`) laid as the box's bottom band, under the content area and outside it, so no effect that fills the area passes under
+ * it. It takes no room while it is empty.
+ */
+.kb-origin-foot {
+  /* Lifted by its own rule, not by an ancestor's: an effect that leaves the content area paints over the box, and never over what the moment says. */
+  position: relative;
+  z-index: 2;
+}
+
+/* A band of the box, not a chip: the full width of the box, where the engine's rule for what is lifted over ink gives a chip its content's width (thread.css). */
+.kb-origin .kb-origin-foot[data-kb-over-ink] {
+  width: auto;
+}
+
+.kb-origin-foot:empty {
+  display: none;
+}
+
+/* The box's frame is the strip's: only a rule over it and the play's ink down its left edge, so it is a band of the box, as the byline is at the top. */
+.kb-origin-foot .kb-moment-list[data-kb-strip] {
+  border-width: 1px 0 0 4px;
+  padding-inline-start: calc(var(--kb-origin-inset) - 4px);
+  background: var(--kb-row-1);
+}
+
+/*
+ * What is lifted over an effect in the box stands on the box's ground, so it reads over any ink. The panel's wrapper is always there and is empty until History
+ * opens, so the ground is on what it holds; it is the area's full width, not the engine's fit-content for chips (the selector outranks the engine's rule).
+ */
+.kb-origin-area .kb-origin-lift[data-kb-over-ink] {
+  width: auto;
+}
+
+.kb-origin-lift > :not(:empty) {
+  background: var(--kb-post-bg);
+}
+
+/*
+ * The open panel's list and items carry vertical margins that would collapse out through the grounded child and leave a strip of the effect's ink
+ * above and below the ground. A flow-root child contains them, so the ground covers the panel whole; it is on the child itself (no :has() needed), and a
+ * shut wrapper's child is :empty, so it still has no height, ground or gap.
+ */
+.kb-origin-lift > :not(:empty) {
+  display: flow-root;
 }
 
 /*
@@ -48,8 +133,25 @@
   text-decoration-thickness: 2px;
 }
 
-.kb-origin-head a:focus-visible {
+.kb-origin-head a:focus-visible,
+.kb-origin-reset:focus-visible {
   outline-color: var(--kb-head-focus);
+}
+
+/* Reset, in the head after "as it landed": the head's own ink, a link's weight, so it reads as the head's words and not as a tile. */
+.kb-origin-reset {
+  margin: 0;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--kb-head-fg);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.kb-origin-reset:hover {
+  text-decoration-thickness: 2px;
 }
 
 .kb-spin-form {
@@ -68,14 +170,47 @@
   width: 100%;
 }
 
-.kb-spun {
-  border-top: 1px dashed var(--kb-rule);
-  margin: 0.6em 0 0;
-  padding-top: 0.3em;
+/* A row of the post's foot of its own, under the action buttons, at the foot's fine size and muted color. */
+.kb-act-foot .kb-spun {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 /* The second line of the head of a box spun from a card on a character: the post the card was cast from, under the one the spin was pressed on. */
 .kb-origin-head-line {
   display: block;
   font-weight: normal;
+}
+
+/*
+ * The exchange an ORIGIN box draws for a report, a verdict, an appeal or a ruling (Exchange.tsx). It stands in the content area as a post's words do: no border, ground or
+ * effect of its own, so the area's frame is the only box. The asker's words and the staff's are quoted by a typographic mark and an indent, never a ruled rectangle.
+ */
+.kb-exchange > p {
+  margin: 0.3em 0;
+}
+
+.kb-exchange-said {
+  padding-inline-start: 1em;
+  overflow-wrap: anywhere;
+}
+
+.kb-exchange-by {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25em;
+}
+
+.kb-exchange-retry {
+  margin: 0;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--kb-link);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
 }

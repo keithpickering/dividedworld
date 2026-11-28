@@ -1,7 +1,13 @@
 /**
  * You Were Saying?'s effect on a post (docs/plans/2026-11-07-you-were-saying-design.md, sections 5, 6, 8 and 14; plan Task 8): the old voice's
- * words as terminal output bleeding in after the author's, in Courier on a green ground (tail.css), typed in with a block cursor each time
+ * words as terminal output bleeding in after the author's, in Verdana on a green ground (tail.css), typed in with a block cursor each time
  * the post comes into view, and erased by a hold.
+ *
+ * The post keeps its height while the tail types or erases. The whole text is laid out from the first frame: the characters showing, the
+ * cursor, then the rest hidden in its place (`data-kb-rest`), ending in the place the cursor will stand on (`data-kb-cursor-place`). So the lines
+ * break where they will when it has typed, no word hops to the next line as it grows, and nothing under the post moves. The cursor in the
+ * middle of the run is drawn out of the flow from an empty inline (tail.css), which takes no room and opens no place to break a word. The
+ * post's height changes only when words arrive, and when a tail is erased entirely and goes.
  *
  * One block for every play. The engine gives a card's Effect all of its plays on the post at once (`EffectProps.plays`, and `written` for
  * each), so this is one instance: the block is one run of terminal text after the post's words (`data-kb-tail`, right after `children`), each
@@ -19,21 +25,22 @@
  * The hold is the same for every way to give it ("an accessible path costs what the obstacle costs"): a pointer held on the block (mouse, pen
  * or finger) or Backspace held while it has focus, through one set of holders, so a pointer and a key together are one hold. Auto-repeat of
  * the key is ignored: the clock sets the speed. On touch the page still scrolls from the tail (`touch-action`, tail.css), and a scroll the
- * browser takes over ends the hold (pointer cancel). Reduced motion changes how it looks and never what it costs: the words show at once, no
- * tear, the cursor holds still, the hold erases at the same rate and the wait to come back is the same, but it comes back at once.
+ * browser takes over ends the hold (pointer cancel). Reduced motion changes how it looks and never what it costs: the words show at once,
+ * the cursor holds still, the hold erases at the same rate and the wait to come back is the same, but it comes back at once.
  *
  * Screen readers. The block is a button named "Continued by You Were Saying?: <the text>. Hold to erase. It comes back if you stop.", from the
  * whole text and never from what has typed so far. A polite status after it says the start of an erase and its end, and nothing between;
  * when a held key clears the tail, focus moves to that status so the reader is not dropped.
  *
- * In a play's moment or a version of the post (`still`: History, As it landed) the text is drawn whole from `written`, minus each play whose
- * snapshot says this version was cleared, with no typing, no input, no focus and a cursor that does not blink; its `show` words (the frame
- * puts the card's name before them) say how many characters it added, or that it was erased.
+ * In a version of the post (`still`: History's version rows) the text is drawn whole from `written`, minus each play whose snapshot says this
+ * version was cleared, with no typing, no input, no focus and a cursor that does not blink. In a play's moment (`moment` not null, `still`
+ * false) it is the live effect for a reader who is nobody: it types in on view, the erase works and is the screen's own (nothing is saved),
+ * and a tail still being written is not drawn.
  */
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
-import type { CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
+import type { EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { watchInView } from '../../../../engine/ui/shine/inView.ts';
 import { FULL, lapse, look, press, release, typeIn, type Erase, type EraseSettings } from './erase.ts';
 import './tail.css';
@@ -60,7 +67,7 @@ type Holder = 'pointer' | 'key' | 'toggle';
 const clearedFor = (state: unknown, version: string | undefined): boolean =>
   version !== undefined && typeof state === 'object' && state !== null && (state as { cleared?: unknown }).cleared === version;
 
-export function YouWereSayingEffect({ plays, states, written, version, reader, still, save, show, children }: EffectProps) {
+export function YouWereSayingEffect({ plays, states, written, version, reader, still, moment, save, covered, children }: EffectProps) {
   const { settings } = useKayfa();
   const reduced = useMotionReduced();
   const cfg: EraseSettings = {
@@ -78,10 +85,11 @@ export function YouWereSayingEffect({ plays, states, written, version, reader, s
   const whole = texts.map((t) => t.chars.join('')).join('');
   /* The name's own: the words trimmed, and with no stop of theirs doubled by the sentence's ("mostly.. Hold to erase"). */
   const spoken = whole.trim().replace(/\.$/u, '');
-  const drawn = texts.length > 0 || (!still && waiting);
+  /* A tail still being written is not drawn in a moment: the moment's clock does not advance, so it would wait forever. */
+  const drawn = texts.length > 0 || (!still && moment === null && waiting);
 
-  const latest = useRef({ cfg, total, live, written, version, reader, save, still });
-  latest.current = { cfg, total, live, written, version, reader, save, still };
+  const latest = useRef({ cfg, total, live, written, version, reader, save, still, moment, covered });
+  latest.current = { cfg, total, live, written, version, reader, save, still, moment, covered };
 
   /* The clock, kept outside the render and read by it: a snapshot, and the holds on it. Until the post is seen it has typed nothing. */
   const clock = useRef<Erase | null>(null);
@@ -115,8 +123,9 @@ export function YouWereSayingEffect({ plays, states, written, version, reader, s
   const clear = useCallback(() => {
     setCleared(true);
     if (box.current && box.current.contains(document.activeElement)) note.current?.focus();
-    const { reader: who, version: v, live: playsNow, written: textNow, save: send } = latest.current;
-    if (!who.author) { announce(ERASED_READER); return; }
+    const { reader: who, version: v, live: playsNow, written: textNow, save: send, moment: inMoment } = latest.current;
+    /* In a moment the clear is the screen's own, whoever the reader says they are: nothing is saved. */
+    if (!who.author || inMoment !== null) { announce(ERASED_READER); return; }
     const back = () => { clock.current = FULL; setCleared(false); announce(UNSAVED); redraw(); };
     if (v === undefined) { back(); return; }
     const saves = playsNow.filter((p) => { const w = textNow.get(p.id); return w && !('failed' in w); })
@@ -195,20 +204,26 @@ export function YouWereSayingEffect({ plays, states, written, version, reader, s
     return () => { document.removeEventListener('visibilitychange', hidden); window.removeEventListener('blur', dropAll); };
   }, [control, dropAll]);
 
-  /* Seen: types in from the start, each time it comes into view. Not seen: at rest, whole, with no timer and no hold. */
+  /* Seen: types in from the start, each time it comes into view. Not seen: at rest, whole, with no timer and no hold. A post under a shut curtain is not seen whatever the observer says: nothing types unseen, and the curtain's opening is a coming into view. */
+  const watched = useRef(false);
+  const see = useCallback((showing: boolean) => {
+    inView.current = showing;
+    holds.current.clear();
+    const { cfg: c } = latest.current;
+    if (!look(c, latest.current.total, clock.current!, Date.now()).cleared) clock.current = showing ? typeIn(c, 0, Date.now()) : FULL;
+    stop();
+    if (showing) kick(); else redraw();
+  }, [stop, kick]);
   useEffect(() => {
     const el = box.current;
     if (still || !el) return;
     const stopWatching = watchInView(el, (showing) => {
-      inView.current = showing;
-      holds.current.clear();
-      const { cfg: c } = latest.current;
-      if (!look(c, latest.current.total, clock.current!, Date.now()).cleared) clock.current = showing ? typeIn(c, 0, Date.now()) : FULL;
-      stop();
-      if (showing) kick(); else redraw();
+      watched.current = showing;
+      see(showing && !latest.current.covered);
     });
-    return () => { stopWatching(); inView.current = false; stop(); };
-  }, [showing, still, stop, kick]);
+    return () => { stopWatching(); watched.current = false; inView.current = false; stop(); };
+  }, [showing, still, stop, see]);
+  useEffect(() => { if (watched.current && inView.current === covered) see(!covered); }, [covered, see]);
 
   /* Words that arrive while the post is in view type in after the ones before; a new version (an edit) types in whole, and is not the old one's clear. */
   const before = useRef({ total, version });
@@ -233,17 +248,8 @@ export function YouWereSayingEffect({ plays, states, written, version, reader, s
   useEffect(() => () => { stop(); }, [stop]);
 
   /* A tail still being written is not hidden from a screen reader: it is said once, and the line goes when the words come. */
-  const writing = !still && texts.length === 0 && waiting && !gone;
+  const writing = !still && moment === null && texts.length === 0 && waiting && !gone;
   useEffect(() => { say((was) => (writing ? STILL_WRITING : was === STILL_WRITING ? '' : was)); }, [writing]);
-
-  /* In a moment or a version: what it added, for the frame's words. */
-  const hadText = plays.some((p) => { const w = written.get(p.id); return w !== undefined && 'text' in w && w.text !== ''; });
-  const added = !still ? null : texts.length > 0 ? `${total} ${total === 1 ? 'character' : 'characters'} added` : hadText ? 'erased' : null;
-  useEffect(() => {
-    if (!still) return;
-    const view: CardView | null = added === null ? null : { progress: null, state: added, yours: false, controls: [], notes: {} };
-    show(view);
-  }, [still, added, show]);
 
   /* The characters shown, taken from the first play's text on, so an erase takes the last play's first. */
   let left = still ? total : l.shown;
@@ -252,8 +258,11 @@ export function YouWereSayingEffect({ plays, states, written, version, reader, s
     left -= t.chars.length;
     return <span key={t.play.id} data-play={t.play.id}>{mine}</span>;
   });
-  const cursor = <span className="dw-ywst-cursor" data-kb-cursor aria-hidden="true" {...(still || reduced ? { 'data-kb-still': '' } : {})} />;
-  const typing = !still && !reduced && l.phase === 'typing';
+  /* The words not showing (not yet typed, or erased) keep their place: hidden after the cursor, with the place the cursor ends on. */
+  const hidden = still ? '' : texts.flatMap((t) => t.chars).slice(Math.max(0, l.shown)).join('');
+  const mid = hidden !== '';
+  const cursor = <span key="cursor" className="dw-ywst-cursor" data-kb-cursor aria-hidden="true" {...(still || reduced ? { 'data-kb-still': '' } : {})} {...(mid ? { 'data-kb-mid': '' } : {})} />;
+  const place = <span key="place" className="dw-ywst-place" data-kb-cursor-place aria-hidden="true" />;
 
   const onPointerDown = (e: PointerEvent<HTMLSpanElement>) => {
     if (e.button > 0) return;
@@ -288,8 +297,9 @@ export function YouWereSayingEffect({ plays, states, written, version, reader, s
     <>
       {children}
       {showing && (
-        <span ref={box} className="dw-ywst" data-kb-tail="" {...(typing ? { 'data-kb-typing': '' } : {})} {...handlers}>
-          {spans}{cursor}
+        <span ref={box} className="dw-ywst" data-kb-tail="" {...handlers}>
+          {spans}
+          {mid ? [cursor, <span key="rest" className="dw-ywst-rest" data-kb-rest aria-hidden="true">{hidden}{place}</span>] : [place, cursor]}
         </span>
       )}
       {!still && <span ref={note} className={unsaved ? 'dw-ywst-note' : 'kb-visually-hidden'} role="status" aria-live="polite" tabIndex={-1} data-kb-report>{said}</span>}

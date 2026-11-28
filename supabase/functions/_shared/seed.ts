@@ -8,6 +8,8 @@
  */
 import type { Instance, Weakness } from '../../../engine/rules/types.ts';
 import { DEFAULT_ANONYMOUS, DEFAULT_DEVELOPER } from '../../../engine/rules/instance.ts';
+import { isFixed } from '../../../engine/rules/packs.ts';
+import { eventRarity } from '../../../engine/rules/cosmetics.ts';
 import { MOVE_KINDS } from '../../../engine/system/moves.ts';
 import { BBCODE_TAGS } from '../../../engine/bbcode/parse.ts';
 import { PREDICATES } from '../../../engine/rules/predicates.ts';
@@ -15,6 +17,7 @@ import { DEMAND_KINDS } from '../../../engine/system/demands.ts';
 import { CONDITIONS } from '../../../engine/system/conditions.ts';
 import { PHASE_CAPS } from '../../../engine/system/phases.ts';
 import type { Beat, Persona } from '../../../engine/rules/types.ts';
+import type { Condition } from '../../../engine/system/conditions.ts';
 
 /** What a persona's visits can be talked down with, as the seed carries it in `challenge`: the kind and its number, never a quiz's questions or answers (those travel in `quiz`). */
 function challengeOf(w: Weakness): { kind: string; questions?: number; price?: number } {
@@ -30,12 +33,19 @@ function quizOf(w: Weakness): { quiz: { question: string; choices: string[]; ans
 
 /**
  * A persona's arc as the seed carries it to `persona_arcs` (0332): each beat's key, whether it is a mini-arc and repeatable, its unlock conditions and its due point, in the persona's
- * order (the arc, then the mini-arcs). Never a brief or a bundle template: those are the instance's, read by the meeting in code, as the prompts are, so the database holds only what
- * it checks. An arc's beat is not a patrol `beats` (the boards a Mod Bot watches), which travels beside it unchanged.
+ * order (the arc, then the mini-arcs), and a lead-in's unlock where the beat has one (0447). Never a brief, a mood, an announcement or a bundle template: those are the instance's, read
+ * by the meeting in code, as the prompts are, so the database holds only what it checks. An arc's beat is not a patrol `beats` (the boards a Mod Bot watches), which travels beside it unchanged.
  */
-function arcOf(p: Persona): { key: string; mini: boolean; repeatable: boolean; unlock: Beat['unlock']; due: Beat['due'] | null }[] {
-  const one = (b: Beat, mini: boolean) => ({ key: b.key, mini, repeatable: mini && b.repeatable === true, unlock: b.unlock, due: b.due ?? null });
+type SeedBeat = { key: string; mini: boolean; repeatable: boolean; unlock: Beat['unlock']; due?: Beat['due'] | null; leadIn?: { unlock: Condition[] } };
+const leadInOf = (b: Beat): { leadIn?: { unlock: Condition[] } } => (b.leadIn ? { leadIn: { unlock: [...b.leadIn.unlock] } } : {});
+function arcOf(p: Persona): SeedBeat[] {
+  const one = (b: Beat, mini: boolean): SeedBeat => ({ key: b.key, mini, repeatable: mini && b.repeatable === true, unlock: b.unlock, due: b.due ?? null, ...leadInOf(b) });
   return [...(p.arc ?? []).map((b) => one(b, false)), ...(p.miniArcs ?? []).map((b) => one(b, true))];
+}
+
+/** A persona's aftermath as the seed carries it (0447): the beats a successor plays, kept as the arc's are, each a mini-arc that is never repeatable and never due. */
+function aftermathOf(p: Persona): SeedBeat[] {
+  return (p.aftermath ?? []).map((b) => ({ key: b.key, mini: true, repeatable: false, unlock: b.unlock, ...leadInOf(b) }));
 }
 
 /**
@@ -66,9 +76,15 @@ export function instanceSeed(instance: Instance, conduct: ConductSeed) {
     // The System's words travel as one setting, read by the SQL that posts them (0007).
     // The tick (0048) reads the stock lines and the moves' plain words from settings, so SQL names no instance and no kind.
     settings: {
-      ...instance.settings, copy: instance.copy,
+      ...instance.settings,
+      // The handover's title is read from copy (0437, hand_over), beside the season's words.
+      copy: { ...instance.copy, handoverThreadTitle: instance.system.handoverThreadTitle },
       systemLines: instance.system.stockLines,
+      // Each roster persona's own stock lines, by key, where the SQL speaks a staff line (the instance's set stands in for a speaker the roster does not hold).
+      personaLines: Object.fromEntries(instance.system.roster.map((p) => [p.key, p.stockLines])),
       systemMoveWords: Object.fromEntries(MOVE_KINDS.map((m) => [m.key, m.plain])),
+      // A landed move's thread is titled by its kind (0437, move_thread_title); the kinds with none are titled by their plain words.
+      systemThreadTitles: instance.system.threadTitles,
       // The code of conduct's version and section keys (0340), from the instance's UI content, so SQL names no section.
       conductVersion: conduct.version,
       conductSections: conduct.sections.map((c) => c.key),
@@ -81,7 +97,7 @@ export function instanceSeed(instance: Instance, conduct: ConductSeed) {
       reads: (c.reads ?? []).map((r) => (typeof r === 'string' ? r : r.key)),
       // How it is played and how rare it is, and a Set card's trap, a Use card's gimmick and time up (0054, 0148), which seed_instance
       // checks as instanceProblems does. A trap (with its match), a gimmick or a time up left out travels as none.
-      rarity: c.rarity, play: c.play ?? 'cast', trap: c.trap, gimmick: c.gimmick, discipline: c.discipline, lasts: c.lasts,
+      rarity: c.rarity, play: c.play ?? 'cast', trap: c.trap, gimmick: c.gimmick, refunds: c.refunds, cuts: c.cuts, discipline: c.discipline, lasts: c.lasts,
       // What a cast card's play pays its caster for votes on its post, and whether it names a class its target is scored as
       // for a window (0151); a trap's outcome travels inside the trap. One left out travels as none.
       skim: c.skim, scoresAs: c.scoresAs,
@@ -95,17 +111,37 @@ export function instanceSeed(instance: Instance, conduct: ConductSeed) {
       draws: c.draws, drive: c.drive, needsMessage: c.needsMessage,
       // What a cast card on a post withholds while it is up, and whether its play adds a reaction to that one post (0357): the SQL knows only these flags, never which card.
       veil: c.veil, addsReaction: c.reaction === true,
+      // What a rewind card turns away while it is up (0413): the rarity it freezes a post up to, which the SQL reads as `rewind.upTo`.
+      rewind: c.rewind === undefined ? undefined : { upTo: c.rewind.upTo },
       // Whether its play is a surface any character may add to (0317): the SQL knows only this flag, never which card.
       surface: c.surface !== undefined,
+      // Whether its play draws an effect on the post and counts toward the post's limit (0411): the SQL knows only this flag, never which card.
+      drawsEffect: c.drawsEffect !== undefined,
+      // Whether its clear of that effect is final (0454): the SQL knows only this flag, never which card.
+      clearsForGood: c.drawsEffect?.final === true,
+      // Whether its play wraps a second card from the caster's hand, to be opened by the post's author (0457): the SQL knows only this flag, never which card.
+      wraps: c.wraps === true,
+      // Whether the card is out of print (0404): the seed stamps card_kinds.retired_at the first time it sees the flag and clears it when the flag goes. The SQL knows only this flag, never which card.
+      retired: c.retired === true,
+      // Whether the card is found only through the events that name it (0453): the SQL knows only this flag, never which card, and leaves it out of every random draw.
+      eventOnly: c.eventOnly === true,
     })),
+    // The ways a card has left (0404). Every card_kinds key must be listed by the payload as a card, a `formerly` entry or a `withdrawn` entry, or the seed is refused naming it.
+    // `formerly`: each card's old names as {key, name, became}, `became` the card that carries them now; seed_instance moves every copy of the old key to the new one, once. `withdrawn`: {key, name, refund} in
+    // hundredths; seed_instance refunds every copy once. The names stay in the instance: the SQL's own words for a gone card come from card_kinds.
+    formerly: instance.cards.flatMap((c) => (c.formerly ?? []).map((f) => ({ key: f.key, name: f.name, became: c.key }))),
+    withdrawn: instance.withdrawn.map((w) => ({ key: w.key, name: w.name, refund: w.refund })),
     // The packs the instance sells, replaced each seed (0139), and the machine's slots in grid order: seed_instance adds a slot whose item the
     // database does not hold yet and never changes one that is there, since a slot's place, availability and price are an admin's.
-    packs: instance.packs.map((p) => ({ key: p.key, pulls: p.pulls.map((pull) => ({ weights: { ...pull.weights } })), leaves: [...(p.leaves ?? [])] })),
+    // A pull pack goes as its pulls and what it leaves out; a fixed pack (0377) as its cards in order, and nothing else.
+    packs: instance.packs.map((p) => (isFixed(p)
+      ? { key: p.key, contents: [...p.contents] }
+      : { key: p.key, pulls: p.pulls.map((pull) => ({ weights: { ...pull.weights } })), leaves: [...(p.leaves ?? [])] })),
     machine: instance.machine.map((m) => ({ ...('card' in m.item ? { card: m.item.card } : { pack: m.item.pack }), availability: m.availability, price: m.price })),
     // The gear the instance offers (0205): keys and rarities only, which seed_instance adds and keeps current; names, lines and art stay in the instance.
-    gear: instance.gear.map((g) => ({ key: g.key, rarity: g.rarity })),
+    gear: instance.gear.map((g) => ({ key: g.key, rarity: g.rarity, eventOnly: g.eventOnly === true })),
     // The lines a Random Event says (0207), each with the outcome it belongs to: seed_instance replaces its event_lines with these.
-    eventLines: instance.events.lines.map((l) => ({ key: l.key, outcome: l.outcome, text: l.text })),
+    eventLines: instance.events.lines.map((l) => ({ key: l.key, outcome: l.outcome, text: l.text, rarity: eventRarity(l), ...(l.item !== undefined ? { item: l.item } : {}) })),
     // The trophy catalog (0206): each kind's key, name, words and whether it is a belt, and where the lists point (the place for each of first, second and third, the kinds the Boss
     // may give, the one a met demand gives). seed_instance writes the kinds and sets the three as columns of the kinds they name; the badges stay in the instance's UI.
     trophies: {
@@ -136,16 +172,16 @@ export function instanceSeed(instance: Instance, conduct: ConductSeed) {
         // questions it has and never one of them or its answer. The questions and answers travel beside it in `quiz` (0108), which seed_instance writes where no client can read it.
         ...instance.system.roster.map((p) => ({ key: p.key, name: p.name, title: p.title, signature: p.signature, beats: [...p.beats],
           visitHours: { least: p.strictness.visitHours.least, most: p.strictness.visitHours.most }, challenge: challengeOf(p.weakness), ...quizOf(p.weakness),
+          // What it posts in the thread when it is talked down and no concession was written for the visit (the concession post design, section 3); seed_instance keeps them in `staff_concessions`.
+          concessions: [...p.concessions],
           // A persona's own pronouns (0124); left out, seed_instance gives it the instance's default.
           ...(p.pronouns !== undefined ? { pronouns: p.pronouns } : {}),
           // The arc's part that SQL checks (0332): its beats, the kinds held back until a beat, and the phase lengths its conditions read.
-          arc: arcOf(p), holdsBack: (p.holdsBack ?? []).map((h) => ({ kind: h.kind, until: h.until })), phaseDays: phaseDaysOf(p) })),
+          arc: arcOf(p), aftermath: aftermathOf(p), holdsBack: (p.holdsBack ?? []).map((h) => ({ kind: h.kind, until: h.until })), phaseDays: phaseDaysOf(p) })),
       ],
       firstStaff: [...instance.system.firstStaff],
       // The first season's Boss, set on an open season that has none (0047).
       firstBoss: instance.system.firstBoss,
-      // The thread on The System's board where moves land and end, made once (0048).
-      announcementsTitle: instance.system.announcementsTitle,
       // The engine's catalogs of moves and demands (0046), so SQL and TypeScript read one list. This file is the composition
       // root: the engine names no instance, and the SQL names no kind of its own.
       moves: MOVE_KINDS.map((m) => ({ key: m.key, structural: m.structural, shapesBoard: m.shapesBoard, lasting: m.lasting, offices: [...m.offices], derived: [...(m.derived ?? [])] })),

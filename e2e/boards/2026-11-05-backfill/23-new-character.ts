@@ -6,6 +6,8 @@
  * and Make the character.
  *
  * Departures by decision:
+ *  - The board draws a "When it debuts" choice, "How loud" with Silent, Announced and Announced, with its class, and a "What everyone will see" preview; the build has
+ *    none of them (a new character is on the board at once and nobody is told, 0436), so they are not compared, and the footer's one line is the build's words.
  *  - The page head (engine/ui/glass/PageHead.tsx) is the roster pages' 96px title where the board draws 112px, and it leaves 36px under the lead
  *    (the glass polish, design section 2), so the title is compared by its type at 96 and everything under it by its place from the form's own
  *    corner (`origin`), which the head's height does not move.
@@ -24,6 +26,8 @@
  *    character are compared by their words' type and place, and their size not at all.
  *  - The glass sets its labels, hints and counts at the type scale (the glass polish, design section 7), so the board's 19px count and hint are
  *    the build's label size, and the lines under a section's label stand a few px apart from the board's: `buildShift`, from what the first run measured.
+ *  - The Face's hurt says when stolen thunder is not charged (docs/plans/2026-11-18-face-thunder-design.md, section 3), which the board,
+ *    drawn before that rule, does not: `buildName` holds the build's sentence.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
 
@@ -42,7 +46,7 @@ const manifest: BoardManifest = {
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
     { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' },
     { id: 'title', role: 'heading', name: 'New character', box: 'position', buildSize: 96 },
-    { id: 'lead', role: 'text', name: 'This page is out of character and only you can see it. Nobody else can tell who plays a character.', box: 'none', type: false },
+    { id: 'lead', role: 'text', name: 'This page is out of character and only you can see it. Nobody else can tell who plays a character.', buildName: 'This page is out of character, and no other player can see it. No other player can tell who plays a character.', box: 'none', type: false },
     { id: 'form', role: 'form', name: 'New character', type: false, box: 'across' },
 
     at('name-label', 'text', 'NAME'),
@@ -55,17 +59,10 @@ const manifest: BoardManifest = {
     at('jabroni', 'text', 'Jabroni', { within: 'classes', box: 'none', type: false }),
     at('technician', 'text', 'Technician', { within: 'classes', box: 'none', type: false }),
     at('lurker', 'text', 'Lurker', { within: 'classes', box: 'none', type: false }),
-    at('face-hurt', 'text', 'Hurt by bored reactions, and by a card that outdraws the post it was played on.', { within: 'classes', box: 'none', type: false }),
-    at('note', 'text', 'Only you will know its class, unless you choose to reveal it.', { type: false, origin: 'classes', originEdge: 'bottom', buildShift: { y: 0 } }),
+    at('face-hurt', 'text', 'Hurt by bored reactions, and by a card that outdraws the post it was played on.', { buildName: 'Hurt by bored reactions, and by stealing a non-Salty post\'s thunder.', within: 'classes', box: 'none', type: false }),
+    at('note', 'text', 'Only you will know its class, unless you choose to reveal it.', { buildName: 'No other player will know its class, unless you choose to reveal it.', type: false, origin: 'classes', originEdge: 'bottom', buildShift: { y: 0 } }),
 
-    at('when', 'group', 'When it debuts', { type: false, box: 'none' }),
-    at('loud', 'group', 'How loud', { type: false, box: 'none' }),
-    at('silent', 'text', 'SILENT', { buildName: 'Silent.', within: 'loud', origin: 'loud', buildShift: { y: -9 } }),
-    at('announced', 'text', 'ANNOUNCED', { buildName: 'Announced.', within: 'loud', origin: 'loud', buildShift: { y: -9 } }),
-    at('with-class', 'text', 'ANNOUNCED, WITH ITS CLASS', { buildName: 'Announced, with its class.', within: 'loud', origin: 'loud', buildShift: { y: -9 } }),
-    at('preview-head', 'text', 'What everyone will see', { box: 'none', type: false }),
-
-    at('foot-line', 'text', 'Waiting Wanda is on the board as soon as you make it, and The System announces it. Its class stays yours alone.', { buildName: 'Waiting Wanda is on the board as soon as you make it, and its own Promo announces it. Its class stays yours alone.', box: 'none' }),
+    at('foot-line', 'text', 'Waiting Wanda is on the board as soon as you make it, and The System announces it. Its class stays yours alone.', { buildName: 'Waiting Wanda is on the board as soon as you make it. Nobody is told, and its first post is its entrance. Its class stays hidden from every other player.', box: 'none' }),
     at('cancel', 'button', 'CANCEL', { buildName: 'Cancel', buildRole: 'link', type: false, box: 'none' }),
     at('make', 'button', 'MAKE THE CHARACTER', { buildName: 'Make the character', type: false, box: 'none' }),
   ],
@@ -75,9 +72,9 @@ export default manifest;
 
 /*
  * Board 27, the characters on a phone (docs/research/2026-11-05-backfill/27-characters-phone.html): four phone screens at 390 by 844 side by side on one
- * page, New character's class carousel, the Debut dialog as a sheet, Edit profile, and My characters' title with its count on its own line. A phone
+ * page, New character's class carousel, the Debut dialog as a sheet (gone: a character is on the board when it is made), Edit profile, and My characters' title with its count on its own line. A phone
  * board has one parent and is compared at 390 by 844 (e2e/boards.spec.ts), so this export is the whole board: New character is its own side, and the
- * other three are further sides (`also`), each its own story against the same page. The board page is opened at 390 wide with its four screens at
+ * other three are further sides (the Debut sheet, the second, is gone, so the build compares two of them) (`also`), each its own story against the same page. The board page is opened at 390 wide with its four screens at
  * x = 20, 430, 840 and 1250; each landmark of a screen is found as that screen's nth (`nth`, where the build has one of each) and measured from a
  * landmark of that screen (`origin`), so a screen's place on the page is never compared. This is the manner of board 18's, as Task 6 held it.
  *
@@ -87,16 +84,21 @@ export default manifest;
  *  - The first screen is the page scrolled to its classes, with no head and no name field above them; the build's page starts at the top, so its parts are
  *    held from the CLASS label (`origin`), not from the menu. The board draws the class row as one card of 300px with the next peeking under the
  *    fade and "1 OF 5"; the build's carousel says "1–1 of 6" or "1–2 of 6" for the cards it shows whole, so the count is held by its place.
- *  - The Debut sheet's save is the board's "SAVE" where the build says the character's name ("Save how Waiting Wanda debuts"), the sheet shows its preview
- *    and its footer line where the board's does not, and the board draws it from 40px under the top of the window to its foot, the full width: the build's
- *    sheet stands on the window's foot, as tall as its words (a sheet stretched to the window moved what the calm covers at 200% text, which the contrast
- *    measurement reads), 8px in from each side with the frame's 12px of padding, so its Close stands 14px in from where the board's does. Its kicker, title,
- *    Close and options are held by their places from its kicker, and its buttons by their words.
  *  - Edit profile on the board is the head, the lead, Title, Signature and the save button; the build adds the character's select above Title, and the pip style,
  *    the avatar and the preview under the save, so Title and what follows stand lower by the select's height.
  *  - The build's New character and Edit profile each carry the pronoun picker (the pronouns plan, docs/plans/2026-11-07-pronouns-plan.md), which the board
- *    predates: on New character it stands between the class note and When it debuts, so When it debuts and Drop now stand 472.8px lower from the note;
- *    on Edit profile it stands above the save, which stands 472.5px lower again.
+ *    predates: on New character it stands under the class note, where the board's When it debuts and Drop now stood (gone: a character is on the board when it is made);
+ *    on Edit profile it stands above the save, which stands 472.5px lower.
+ *  - The Face's hurt says when stolen thunder is not charged (docs/plans/2026-11-18-face-thunder-design.md, section 3), a longer sentence than the board's, which wraps
+ *    onto more lines in the phone's narrow card, and a line count that also moves with how a browser breaks it. The class note and what is held from it stand lower
+ *    by those lines, so the note is held from the bottom of the Face's hurt (`origin`, `originEdge: 'bottom'`) and not from the CLASS label, and `face-hurt` holds the
+ *    build's sentence in `buildName`.
+ *  - The class carousel's row is as tall as its tallest card, and the cards' words differ in length: the Tweener's description (the Tweener plan, and longer again
+ *    with the debate rule) makes its card the tallest, 382.5px where the Face's is 359px, so the Face's hurt does not move while the note under the row stands
+ *    23.5px lower, and a longer line in any class's words would move it again. So the note is held from the bottom of the row, which the tallest class card sets,
+ *    and not from the bottom of the Face's hurt. The board draws one card with no landmark of its own, whose bottom is its hurt's bottom and the card's
+ *    padding; the build's row is the Class group (the carousel's fieldset). `row` is therefore found by the board's hurt and the build's Class group, and the
+ *    note's `buildShift` (20px across, -20px down) is the card's padding and gap that the board's hurt does not include, measured from the first run.
  *  - My characters' count stands on its own line under the title: the board's "3 OF 6" is the build's "(3 of 6)", its box a line of its own that is not broken.
  */
 const PHONE = '2026-11-05-backfill/27-characters-phone';
@@ -120,26 +122,11 @@ export const phone: BoardManifest = {
   landmarks: [
     { id: 'class-label', role: 'text', name: 'CLASS', type: false, box: 'none' },
     held('class-label', 'count', 'text', '1 OF 5', { x: -20 }, { buildName: '1–1 of 6' }),
-    held('class-label', 'note', 'text', 'Only you will know its class, unless you choose to reveal it.', { y: -81 }),
-    held('class-label', 'when', 'text', 'WHEN IT DEBUTS', { y: 486.8 }, { origin: 'note', originEdge: 'bottom' }),
-    held('class-label', 'drop-now', 'text', 'DROP NOW', { y: 477.8 }, { buildName: 'Drop now.', origin: 'note', originEdge: 'bottom' }),
+    { id: 'face-hurt', role: 'text', name: 'Hurt by bored reactions, and by a card that outdraws the post it was played on.', buildName: 'Hurt by bored reactions, and by stealing a non-Salty post\'s thunder.', type: false, box: 'none' },
+    { id: 'row', role: 'text', name: 'Hurt by bored reactions, and by a card that outdraws the post it was played on.', buildRole: 'group', buildName: 'Class', type: false, box: 'none' },
+    held('class-label', 'note', 'text', 'Only you will know its class, unless you choose to reveal it.', { x: 20, y: -20 }, { buildName: 'No other player will know its class, unless you choose to reveal it.', origin: 'row', originEdge: 'bottom' }),
   ],
   also: [
-    {
-      name: 'The Debut sheet',
-      build: { story: 'boards-00-characters--waiting-phone' },
-      press: [{ role: 'button', name: 'Change how Waiting Wanda debuts…' }],
-      landmarks: [
-        { id: 'kicker', role: 'text', name: 'MY CHARACTERS › DEBUT', buildName: 'My characters › Debut', nth: 0, type: false, box: 'none' },
-        held('kicker', 'title', 'heading', 'HOW WAITING WANDA DEBUTS', { y: 44 }, { buildName: 'How Waiting Wanda debuts' }),
-        held('kicker', 'close', 'button', 'Close', { x: -14 }),
-        held('kicker', 'silent', 'text', 'SILENT', { y: 29.6 }, { buildName: 'Silent.' }),
-        held('kicker', 'announced', 'text', 'ANNOUNCED', { y: -13.5 }, { buildName: 'Announced.' }),
-        held('kicker', 'with-class', 'text', 'ANNOUNCED, WITH ITS CLASS', { y: -33.7 }, { buildName: 'Announced, with its class.' }),
-        held('kicker', 'cancel', 'button', 'CANCEL', {}, { buildName: 'Cancel', box: 'none' }),
-        held('kicker', 'save', 'button', 'SAVE', {}, { buildName: 'Save how Waiting Wanda debuts', box: 'none' }),
-      ],
-    },
     {
       name: 'Edit profile',
       build: { story: 'boards-00-edit-profile--edit-profile-phone' },
@@ -155,7 +142,7 @@ export const phone: BoardManifest = {
         held('menu', 'title-count', 'text', '29 of 40', { y: 75.6 }),
         held('menu', 'signature-label', 'text', 'SIGNATURE', { y: 90.1 }),
         held('menu', 'signature-count', 'text', '34 of 500', { y: 106.7 }),
-        held('menu', 'save', 'button', 'SAVE THE PROFILE', { y: 711.7 }, { buildName: 'Save the profile' }),
+        held('menu', 'save', 'button', 'SAVE THE PROFILE', { y: 698 }, { buildName: 'Save the profile' }),
       ],
     },
     {
@@ -165,7 +152,7 @@ export const phone: BoardManifest = {
         ...bar(2),
         held('menu', 'title', 'heading', 'YOUR CHARACTERS', { y: 51 }, { buildName: 'Your characters (3 of 6)' }),
         held('menu', 'count', 'text', '3 OF 6', { y: -39 }, { buildName: '(3 of 6)' }),
-        held('menu', 'lead', 'text', 'This page is out of character and only you can see it. Classes are shown here and nowhere else unless you reveal them.', { y: -55 }),
+        held('menu', 'lead', 'text', 'This page is out of character and only you can see it. Classes are shown here and nowhere else unless you reveal them.', { y: -55 }, { buildName: 'This page is out of character, and no other player can see it. Classes are shown here and nowhere else unless you reveal them.' }),
       ],
     },
   ],

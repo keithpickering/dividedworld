@@ -100,6 +100,8 @@ test('the outgoing Boss names a successor, the season rolls over, and the new Bo
   const [oldRename, nominationAct] = landed as string[];
   assert.equal(boardName(), 'Pirate Puns Palace');
 
+  // A player's mask that debuted in the season, so that its end writes results (the season began in 2000; the masks made now debuted after it).
+  sql(`select tests.character(tests.account('season-member'), 'Season Member', 'alpha', '2000-01-02')`);
   // The season rolls over. The nominated Boss arrives, not the rotation's.
   const before = sql(`select clock_timestamp()`);
   assert.equal(sql(`select reveal_season(starts_at + span_interval(setting('seasonLength'))) is not null from seasons where ends_at is null`), 't');
@@ -110,6 +112,8 @@ test('the outgoing Boss names a successor, the season rolls over, and the new Bo
   assert.equal(sql(`select count(*) from open_moves where move_act = '${oldRename}'`), '1', 'the old rename carries over');
   assert.equal(boardName(), 'Pirate Puns Palace');
   assert.equal(Number(sql(`select balance from move_bank where staff = '${NOMINEE}'`)), 0, 'an arriving Boss starts at zero');
+  // The arrival is owed (0445), and paid from stock here as the tick's grace pays it.
+  sql(`select pay_owed_line(owed, null) from lines_owed_open`);
   const said = (staff: string) => Number(sql(`select count(*) from acts a join characters c on c.id = a.character where c.staff = '${staff}' and a.kind = 'post' and a.created_at >= '${before}'`));
   assert.equal(said(OLD), 1, 'the outgoing Boss says farewell once');
   assert.equal(said(NOMINEE), 1, 'the new Boss arrives once');

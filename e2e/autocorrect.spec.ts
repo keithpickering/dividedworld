@@ -5,12 +5,14 @@ import { expect, test, type Page } from '@playwright/test';
  * on its stories ("Boards/11 Autocorrect", instances/divided-world/ui/autocorrect/Autocorrect.board.stories.tsx):
  *  - a strip peeled by a held key takes at least the pick and the width at the pace, and the post's words do not move by a pixel;
  *  - three short drags of a reader's, on a phone, lift a stack of three off the words under it;
- *  - a strip the author peeled before this load takes its words' own width: no room after them, and its residue stands on the words.
+ *  - a strip the author peeled before this load takes its words' own width: no room after them, and its residue stands on the words;
+ *  - a strip short enough to fit a line stays on one line at every phone width from 320 to 430px (docs/plans/2026-11-27-autocorrect-whole-strip-design.md),
+ *    on the front door's post (`door`) and on `one`: a strip at a line's end moves to the next line whole, never cut in two.
  */
 const STORY = (name: string) => `/?fixture=boards&story=boards-11-autocorrect--${name}`;
 /* The card's settings as the Effect defaults them (Effect.tsx DEFAULTS; autocorrect.pace, pickMs). */
 const PACE = 90;
-const PICK_MS = 450;
+const PICK_MS = 1000;
 
 const open = async (page: Page, name: string, size: { width: number; height: number }, ready = '[data-kb-ac-piece]') => {
   await page.setViewportSize(size);
@@ -45,7 +47,7 @@ const wordBoxes = (page: Page) => page.evaluate(() => {
 
 const pieces = (page: Page) => page.locator('[data-kb-ac-piece]').count();
 
-test('a strip peeled by the keyboard takes the pick and its width at the pace, and no word of the post moves', async ({ page }) => {
+test('a strip peeled by the keyboard (Shift with Enter) takes the pick and its width at the pace, and no word of the post moves', async ({ page }) => {
   await open(page, 'one-author', { width: 1440, height: 1120 });
   const before = await wordBoxes(page);
   expect(before.length).toBeGreaterThan(10);
@@ -53,10 +55,13 @@ test('a strip peeled by the keyboard takes the pick and its width at the pace, a
   const width = (await page.locator('[data-kb-ac-piece]').first().boundingBox())!.width;
   await page.locator('[data-kb-ac-anchor]').first().focus();
   const start = Date.now();
+  /* Shift with Enter is the author's peel; Enter alone only lifts it. */
+  await page.keyboard.down('Shift');
   await page.keyboard.down('Enter');
-  await expect.poll(() => pieces(page), { timeout: 5000, intervals: [20] }).toBe(count - 1);
+  await expect.poll(() => pieces(page), { timeout: PICK_MS + (width / PACE) * 1000 + 3000, intervals: [20] }).toBe(count - 1);
   const took = Date.now() - start;
   await page.keyboard.up('Enter');
+  await page.keyboard.up('Shift');
   expect(took).toBeGreaterThanOrEqual(PICK_MS + (width / PACE) * 1000 - 50);
   /* A half second of slack at the top: a peel that took twice as long is a hand that lagged, not the pace. */
   expect(took).toBeLessThan(PICK_MS + (width / PACE) * 1000 + 1500);
@@ -174,4 +179,81 @@ for (const [width, height] of [[390, 844], [1440, 1120]] as const) {
       expect(out).toEqual([]);
     });
   }
+}
+
+test('the author on a play inside its hold lifts the tape under a held key and nothing is peeled', async ({ page }) => {
+  await open(page, 'one-author-held', { width: 1440, height: 1120 });
+  const before = await pieces(page);
+  const anchor = page.locator('button[data-kb-ac-anchor]').first();
+  await expect(anchor).toHaveAttribute('aria-label', /Stuck on for/u);
+  await anchor.focus();
+  await page.keyboard.down('Enter');
+  await page.waitForTimeout(PICK_MS + 2500);
+  await page.keyboard.up('Enter');
+  await page.waitForTimeout(500);
+  expect(await pieces(page)).toBe(before);
+});
+
+/*
+ * A peek near the window's right edge never widens the page (the owner's report, 2026-11-22): on `wider` at a phone's width, the
+ * second strip peeked from its left end folds its flap back past the strip's right end and past the window's. The flap is cut by the
+ * window's edge, and the page, the layout viewport and the HUD keep the window's width.
+ */
+test.describe('a peek at the window\'s right edge', () => {
+  test.use({ isMobile: true, hasTouch: true });
+
+  test('does not widen the page or the HUD', async ({ page }) => {
+    await open(page, 'wider-phone', { width: 390, height: 844 });
+    const hit = page.locator('.dw-ac-hit').nth(1);
+    await hit.scrollIntoViewIfNeeded();
+    const b = (await hit.boundingBox())!;
+    const y = b.y + b.height / 2;
+    await page.mouse.move(b.x + 4, y);
+    await page.mouse.down();
+    for (let s = 1; s <= 10; s++) { await page.mouse.move(b.x + 4 + s * 30, y); await page.waitForTimeout(16); }
+    const flap = (await page.locator('.dw-ac-flap').boundingBox())!;
+    /* The case is the one reported: the flap runs past the window. */
+    expect(flap.x + flap.width).toBeGreaterThan(390);
+    const seen = await page.evaluate(() => ({
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      inner: window.innerWidth,
+      hud: document.querySelector('.kb-hud')!.getBoundingClientRect().width,
+    }));
+    await page.mouse.up();
+    expect(seen).toEqual({ overflow: 0, inner: 390, hud: 390 });
+  });
+});
+
+/*
+ * A strip that fits a line stays whole (docs/plans/2026-11-27-autocorrect-whole-strip-plan.md, Task 1): at every phone width, each strip is
+ * drawn on exactly one line. The line is laid once the pieces' lines stop changing, so the sweep sets a width, waits for that, and reads.
+ */
+for (const story of ['door-phone', 'one-phone']) {
+  test(`a short strip at a line's end moves to the next line whole, at every phone width (${story})`, async ({ page }) => {
+    await open(page, story, { width: 320, height: 844 });
+    const lines = () => page.evaluate(() => {
+      const by: Record<string, string[]> = {};
+      for (const p of document.querySelectorAll<HTMLElement>('[data-kb-ac-piece]')) (by[p.dataset.kbAcPiece!] ??= []).push(p.dataset.kbAcLine!);
+      return JSON.stringify(by);
+    });
+    const broken: string[] = [];
+    for (let width = 320; width <= 430; width += 2) {
+      await page.setViewportSize({ width, height: 844 });
+      /* Two frames, so the resize has reached the effect's observer and the first read is of this width's layout. */
+      await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+      /* Settled: the same lines on three reads in a row, 60 ms apart. */
+      let last = '', same = 0;
+      for (let i = 0; i < 100 && same < 3; i++) {
+        await page.waitForTimeout(60);
+        const now = await lines();
+        same = now === last ? same + 1 : 0;
+        last = now;
+      }
+      if (same < 3) broken.push(`${width}px: the lines never settled`);
+      const by = JSON.parse(last) as Record<string, string[]>;
+      expect(Object.keys(by).length).toBeGreaterThan(0);
+      for (const [key, ls] of Object.entries(by)) if (new Set(ls).size !== 1) broken.push(`${width}px: strip ${key} on lines ${[...new Set(ls)].join(', ')}`);
+    }
+    expect(broken).toEqual([]);
+  });
 }

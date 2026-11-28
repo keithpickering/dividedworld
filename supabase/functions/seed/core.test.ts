@@ -30,11 +30,31 @@ test('an economy the rows hold without laughTrack makes the seed 422, naming lau
   assert.ok(body.problems.every((p) => !p.includes('; the settings rows')), 'each problem is its own entry');
 });
 
+test('rows with a field the seeding code does not know make the seed 422: the seed reports it, never drops it (2026-11-27, D4)', async () => {
+  const modBots = { ...instance.settings.modBots, aFieldFromANewerRelease: 15 };
+  const { db } = fake(() => COUNTS, () => ({ economy: instance.settings.economy, modBots }));
+  const r = await runSeed(db, instance);
+  assert.equal(r.status, 422);
+  const body = r.body as { error: string; problems: string[] };
+  assert.equal(body.error, 'the seeded instance is not whole');
+  assert.ok(body.problems.some((p) => p.includes('aFieldFromANewerRelease')), JSON.stringify(body.problems));
+});
+
 test('a seed_instance refusal is a 422 with its message, and the settings are never read', async () => {
   const { db, calls } = fake(() => { throw new DatabaseError('seed_instance: a reaction kind is in use', 'P0001', 400); });
   const r = await runSeed(db, instance);
   assert.equal(r.status, 422);
   assert.deepEqual(r.body, { error: 'seed_instance: a reaction kind is in use' });
+  assert.deepEqual(calls, ['seed_instance']);
+});
+
+test('a departing Boss no one can replace is a 422 with the refusal\'s words, and the settings are never read (departed personas, 2026-11-21)', async () => {
+  // seed_instance raises this (errcode 55000, hint kayfabb.refusal, a 400 from PostgREST) where a Boss that left the roster has no one to hand the chair to: the seed's release goes red until the content names a Boss.
+  const reason = 'the open season\'s Boss a has left the roster, and no Boss in it can take the chair';
+  const { db, calls } = fake(() => { throw new DatabaseError(`seed_instance: ${reason}`, '55000', 400, reason, 'kayfabb.refusal'); });
+  const r = await runSeed(db, instance);
+  assert.equal(r.status, 422);
+  assert.deepEqual(r.body, { error: reason });
   assert.deepEqual(calls, ['seed_instance']);
 });
 

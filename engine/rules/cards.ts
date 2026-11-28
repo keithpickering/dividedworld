@@ -9,11 +9,12 @@
  * function re-checks what it can.
  */
 import type { ActKind, Alignment, EconomyRead, Hundredths, Quadrant, Settings, Span } from './types.ts';
-import { QUADRANTS } from './types.ts';
+import { QUADRANTS, isPost } from './types.ts';
 import { parse, safeColor } from '../bbcode/parse.ts';
 import { visibleWalk, type Stretch } from '../bbcode/visible.ts';
 import { phraseIn } from '../bbcode/phrase.ts';
-import { GRID, cellsOf, toBits, type SurfaceStroke } from './surface.ts';
+import { GRID, coatsOf, takesOf, toCoatString, type SurfaceStroke } from './surface.ts';
+import type { DrawFrame } from './frame.ts';
 
 /**
  * Where a card can land (the card mechanic's design, section 7): a post, a character, a thread or a
@@ -30,6 +31,7 @@ export type CardTarget =
   | {
     readonly reach: 'post';
     readonly act: string;
+    /** The Act's kind; a card lands on it only where `isPost(kind)` holds (a post, or a spun thread's opening Act). */
     readonly kind: ActKind;
     /** The length of the post's current text, in characters. */
     readonly length: number;
@@ -62,10 +64,13 @@ export type CardTarget =
   | { readonly reach: 'board'; readonly board: string };
 export type PostTarget = Extract<CardTarget, { reach: 'post' }>;
 
-/** A post as a card's rules see it, from its current body: its length in characters and its visible text, and its version where the server read one. */
-export function postTarget(act: string, kind: PostTarget['kind'], body: unknown, version?: string, under?: string, author?: string): PostTarget {
+/**
+ * A post as a card's rules see it, from its current body: its length in characters and its visible text, and its version where the server read one. `forged` is the version's verdict (its payload's `forged`):
+ * a forged quote is a counterfeit, so its words are the poster's own and are in the text the rules see.
+ */
+export function postTarget(act: string, kind: PostTarget['kind'], body: unknown, version?: string, under?: string, author?: string, forged?: readonly string[]): PostTarget {
   const words = typeof body === 'string' ? body : '';
-  const { text, links } = visibleWalk(parse(words));
+  const { text, links } = visibleWalk(parse(words, undefined, forged && forged.length > 0 ? new Set(forged) : undefined));
   return { reach: 'post', act, kind, length: [...words].length, text, links, ...(version ? { version } : {}), ...(under ? { under } : {}), ...(author ? { author } : {}) };
 }
 
@@ -89,25 +94,39 @@ export interface CardEffect {
   readonly closes?: string;
   /** The quadrant a live skim play names (its checked configuration's `quadrant`), carried so a second play of the card on the post can be refused for the same one (quadrantFree). */
   readonly quadrant?: Quadrant;
-
+  /** The play draws an effect (`CardRules.drawsEffect`) and counts toward the post's limit unless `cleared`. */
+  readonly drawing?: true;
+  /** A drawing play whose card says it is cleared, for the post as it is now; it counts none, and where the card's `drawsEffect.final` is true it holds no stack place either. */
+  readonly cleared?: true;
+  /** A play of a rewind card (`CardRules.rewind`): while it is up, no card up to `upTo` lands on the post. Carried by card_target for a live play, so a refusal is the same for every caster. */
+  readonly rewind?: { readonly upTo: Rarity };
+  /** When the play was played, an ISO time. Where it is given, the latest live rewind is the one a refusal names; without it the list's order stands for time (card_target lists oldest first). */
+  readonly at?: string;
 }
 
 /**
  * What a use card does while it is up: one of a fixed list the engine holds, each card picking one and setting its numbers.
- * A ward turns away casts on its own target (by rarity, printed flavor or card key); an earn raises what reactions earn the
- * character or post it is on (never deepens a loss); a price adds a flat amount to a cast of the named flavors on its target or anything under it;
- * earn effects on one character or post that share a `group` do not add: for each earning the largest `by` among them applies (an earn with no group boosts on its own);
+ * A ward turns away casts on its own target (by rarity, printed flavor or card key); an earn is a percentage of what reactions earn the
+ * character or post it is on (`by`, never deepening a loss) or a flat share of a vote for each vote (`flat`), on posts unless it names `acts`;
+ * of the flat earns on one vote the largest applies; a cushion gives back a share of each loss a reaction causes;
+ * a price adds a flat amount to a cast of the named flavors on its target or anything under it;
  * a ride pays the author of the post it is on `share` of a vote for each vote on a card another player casts on that post while it is up;
  * a no-quote stops a post that quotes the post it is on, before that post is written.
+ * A cast card that reaches one character or one post alone may carry an earn too, ending at its `lasts`.
+ * A pierce, used on the player's own character, gets that character's next cast past every live ward, and every set card that
+ * would catch it, whose card is no rarer than `upTo`; that cast spends it.
  */
 export type GimmickEffect =
   | { readonly kind: 'ward'; readonly upTo?: Rarity; readonly flavors?: readonly Alignment[]; readonly cards?: readonly string[] }
-  | { readonly kind: 'earn'; readonly quadrants?: readonly Quadrant[]; readonly reactions?: readonly string[]; readonly by: number; readonly group?: string }
+  | { readonly kind: 'earn'; readonly quadrants?: readonly Quadrant[]; readonly reactions?: readonly string[]; readonly by: number }
+  | { readonly kind: 'earn'; readonly quadrants?: readonly Quadrant[]; readonly reactions?: readonly string[]; readonly flat: number; readonly acts?: readonly ActKind[] }
   | { readonly kind: 'price'; readonly flavors: readonly Alignment[]; readonly add: Hundredths }
   | { readonly kind: 'ride'; readonly share: number }
-  | { readonly kind: 'noQuote' };
+  | { readonly kind: 'noQuote' }
+  | { readonly kind: 'cushion'; readonly share: number }
+  | { readonly kind: 'pierce'; readonly upTo: Rarity };
 export type WardEffect = Extract<GimmickEffect, { kind: 'ward' }>;
-export const GIMMICK_KINDS: readonly GimmickEffect['kind'][] = Object.freeze(['ward', 'earn', 'price', 'ride', 'noQuote']);
+export const GIMMICK_KINDS: readonly GimmickEffect['kind'][] = Object.freeze(['ward', 'earn', 'price', 'ride', 'noQuote', 'cushion', 'pierce']);
 
 /** What a cast does to the staff's discipline of its target, one of a fixed list; each card picks one and sets its numbers. */
 export type DisciplineEffect =
@@ -117,7 +136,7 @@ export type DisciplineEffect =
   | { readonly kind: 'watch'; readonly weight: number };                   // on a character: multiplies its weight in a patrol's draw while up
 export const DISCIPLINE_KINDS: readonly DisciplineEffect['kind'][] = Object.freeze(['relief', 'unban', 'fall', 'watch']);
 /** A play that is over when it lands: it leaves no effect, takes no place in a stack and has no time up. */
-export const instant = (rules: Pick<CardRules, 'discipline'>): boolean => rules.discipline?.kind === 'relief' || rules.discipline?.kind === 'unban';
+export const instant = (rules: Pick<CardRules, 'discipline' | 'cuts'>): boolean => rules.discipline?.kind === 'relief' || rules.discipline?.kind === 'unban' || rules.cuts !== undefined;
 
 /** What a cast set card matches, besides a named card (`catches`): the printed flavors, and the rarity it takes up to. Pepperoni is its own flavor. */
 export interface Match {
@@ -166,6 +185,49 @@ export const isLive = (effect: Pick<CardEffect, 'ends'>, now: Date = new Date())
 export const wardTurnsAway = (effect: WardEffect, rules: Pick<CardRules, 'key' | 'rarity' | 'alignment'>): boolean =>
   (effect.upTo !== undefined && atOrBelow(rules.rarity, effect.upTo)) || (effect.flavors?.includes(rules.alignment) ?? false) || (effect.cards?.includes(rules.key) ?? false);
 
+/**
+ * How many of a post's slots are taken (`Settings.postEffects`): on a post target, its own effects (`reach` unset or `'post'`) that are
+ * live and either a card face down or a drawing play that is not cleared. A mark-only effect, an effect from above and an ended play
+ * count none, and any other target is 0.
+ */
+export const effectsUp = (target: CardTarget, effects: readonly CardEffect[], now: Date): number =>
+  target.reach !== 'post' ? 0 : effects.filter((e) => (e.reach === undefined || e.reach === 'post') && isLive(e, now) && (e.faceDown === true || (e.drawing === true && e.cleared !== true))).length;
+
+/** The refusal of a play on a full post, said by the rules and by the database alike; the words take no capital and no closing period, as `landsOn`'s do. */
+export const postFullWords = (n: number): string => `this post already shows ${n} effects, the most it takes. A slot opens when one ends, is ended by an admin, or its author clears it`;
+
+/**
+ * Refuses a play that would take a slot on a full post: the target is a post, the play counts (the card declares `drawsEffect`, or it is
+ * set face down) and the post's effects up are at `settings.postEffects`. Called after the card's own landing, so its refusal is said first.
+ */
+export function roomOnPost(rules: Pick<CardRules, 'drawsEffect'>, settings: Pick<Settings, 'postEffects'>, target: CardTarget, effects: readonly CardEffect[], now: Date, set = false): Verdict {
+  if (target.reach !== 'post' || !isPost(target.kind)) return ok(undefined);
+  if (!set && rules.drawsEffect === undefined) return ok(undefined);
+  return effectsUp(target, effects, now) >= settings.postEffects ? refuse(postFullWords(settings.postEffects)) : ok(undefined);
+}
+
+/**
+ * A rewind's refusal, the same for every caster, since the rewind is face up: the post turns away every card up to `upTo` until its play ends.
+ * play_card says it in the same words.
+ */
+export function rewindWords(name: string, upTo: Rarity, ends: string | undefined): string {
+  return `this post's ${name} turns away cards up to ${upTo} until ${ends ? refusalTime(ends) : 'it ends'}`;
+}
+
+/**
+ * The refusal of a live rewind on a post target that turns a card of `rarity` away, as long as one is up; null on any other target.
+ * `nameOf` says a rewind card's name from its key.
+ */
+function frozenRefusal(rules: Pick<CardRules, 'rarity'>, target: CardTarget, effects: readonly CardEffect[], now: Date, nameOf: (key: string) => string | undefined): Verdict<never> | null {
+  if (target.reach !== 'post' || !isPost(target.kind)) return null;
+  /* Two live rewinds can cover the card (a rarer over a lesser): the refusal names the latest played, as live_rewind orders them: by its time where the effects carry one, else the later in the list (oldest first). */
+  const covering = effects.filter((e) => e.rewind !== undefined && (e.reach ?? 'post') === 'post' && isLive(e, now) && atOrBelow(rules.rarity, e.rewind.upTo));
+  const time = (e: CardEffect): number => (e.at === undefined ? Number.NaN : Date.parse(e.at));
+  const by = covering.reduce<CardEffect | undefined>((best, e) => (best === undefined || !(time(e) < time(best)) ? e : best), undefined);
+  if (by?.rewind === undefined) return null;
+  return refuse(rewindWords(by.card === null ? 'rewind' : (nameOf(by.card) ?? by.card), by.rewind.upTo, by.ends));
+}
+
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
@@ -177,6 +239,20 @@ export function wardWords(wardName: string, effect: WardEffect, rules: Pick<Card
   if (effect.upTo !== undefined && atOrBelow(rules.rarity, effect.upTo)) return `${head} cards up to ${effect.upTo}`;
   if (effect.flavors?.includes(rules.alignment)) return `${head} ${capital(rules.alignment)} cards`;
   return `${head} ${rules.name}`;
+}
+
+/**
+ * What a cast set card's `match` takes, as a noun phrase: "a Salty or Pepperoni card, up to uncommon". The rarity said is the lower of the match's
+ * `upTo` and the set card's own (`own`), since a back never takes a card rarer than itself (`spring_facts`); it is left out when that is the rarest, which
+ * takes every card. A match with no flavors takes a card of any flavor.
+ */
+export function matchWords(match: Match, own: Rarity): string {
+  const rarity = match.upTo !== undefined && atOrBelow(match.upTo, own) ? match.upTo : own;
+  const flavors = (match.flavors ?? []).map(capital);
+  const kinds = flavors.length < 2 ? flavors[0] ?? '' :`${flavors.slice(0, -1).join(', ')} or ${flavors[flavors.length - 1]}`;
+  const card = kinds === '' ? 'a card' : `a ${kinds} card`;
+  if (rarity === RARITIES[RARITIES.length - 1]) return card;
+  return kinds === '' ? `${card} up to ${rarity}` : `${card}, up to ${rarity}`;
 }
 
 /** The live no-quote effect on a post, if it has one: the play that stops quotes of it. */
@@ -255,11 +331,65 @@ export interface Writes<Config = unknown> {
 
 export const OLD_VOICE_OFF = "The old voice isn't running on this forum, so this card can't be played.";
 
+/** A trap's ride: the setter is paid `share` of a vote for each vote the cast draws, in the set's quadrant or, with `every`, in all four. */
+export type RideOutcome = { readonly kind: 'ride'; readonly share: number; readonly every?: true };
+
+/** A trap's lockout: the Move that springs the trap lands as usual, and its character is locked out of that post's thread for `hours` (a whole number from 1 to 168). */
+export type LockoutOutcome = { readonly kind: 'lockout'; readonly hours: number };
+
+/**
+ * What a reader of the board can see of one play, handed to `CardRules.seen`: the play's configuration as the board shows it, its public effect state, its caster's name as the board names it
+ * (null where it names none), how long ago it was played ("2 days ago"), and the engine's `amountWords`, which says a share from 0 to 1 as none, a bit, some, about half, most, almost all or all.
+ */
+export interface SeenPlay {
+  readonly config: unknown;
+  readonly state: unknown;
+  /** The play's public words as the board shows them (a tail, a caption), null where the card has none. */
+  readonly text: string | null;
+  /** The share of the play's surface that is covered, from 0 to 1, as the board shows it; null where the card has none. */
+  readonly covered: number | null;
+  readonly by: string | null;
+  readonly ago: string;
+  readonly amountWords: (share: number) => string;
+}
+
+/** What a card's `covers` reads: one play's public configuration and state, and the post's visible text. */
+export interface CoverPlay { readonly config: unknown; readonly state: unknown; readonly text: string }
+
+/** A stretch of a post's visible text, [from, to), and the words a reader sees over it. `words` is plain text, written as the text it is and never read as markup; `from` and `to` never split a surrogate pair. */
+export interface Cover { readonly from: number; readonly to: number; readonly words: string }
+
 export interface CardRules<Config = unknown> {
   readonly key: string;
   readonly name: string;
   readonly alignment: Alignment;
+  /**
+   * What a reader of the board sees of one play of this card on a post, in one or two sentences in the fiction's voice, read by a model (never shown to a player; the post's own words stay the post's).
+   * Never a number a player cannot see: an amount is said through `amountWords`. `by` may be null, and the sentence must read without it.
+   */
+  readonly seen?: (p: SeenPlay) => string;
+  /**
+   * The stretches of the post's visible text this play covers with other words, as every reader of the board sees them before touching the play, read by a model in place of the words under them
+   * (the post's own words stay the post's, and its `seen` line still says what lies over them); null or empty for none. Pure, never a private fact.
+   */
+  readonly covers?: (p: CoverPlay) => readonly Cover[] | null;
   readonly rarity: Rarity;
+  /**
+   * Out of print: nothing gives out a new copy (a pack, the machine, a Random Event), while every copy already out stays fully playable.
+   * It is reversible: take the flag off and the card is in print like any other. A card that has left for good is renamed (`formerly`) or
+   * withdrawn (`Instance.withdrawn`), never retired.
+   */
+  readonly retired?: true;
+  /**
+   * Found only through the Random Events that name it: never drawn by a pack's pull or an event that names no item, never sold by the machine, never in a fixed pack.
+   * An admin may still give it.
+   */
+  readonly eventOnly?: true;
+  /**
+   * The keys and names this card went by before, when it is a renamed card: the old key is gone, and every copy of it is this card's.
+   * It is one-way (a key that has been renamed away is never a card again), and a name here is how old log lines and cards still say it.
+   */
+  readonly formerly?: readonly { readonly key: string; readonly name: string }[];
   /** How it is played; a Cast unless it says. */
   readonly play?: Play;
   /**
@@ -267,11 +397,29 @@ export interface CardRules<Config = unknown> {
    * the cards its `match` covers, and takes it; a visit trap ends the visit. Every set card has one. A cast card has none: set face down,
    * it springs on a quote, and the quote lands it. A cast trap names its card (`catches`) or has a `match`, never both.
    *
-   * With an `outcome` the spring is a ride and not a catch: the cast that springs the trap lands as usual, and the setter is paid `share` of a
-   * vote for each vote that cast draws in the quadrant the set named (its checked configuration's `quadrant`). Only a trap that names its card has one.
+   * With an `outcome` the spring is not a catch: the cast that springs the trap lands as usual. A ride pays the setter `share` of a vote for each
+   * vote that cast draws; where it says `every` it pays in all four quadrants and reads no quadrant from the configuration, otherwise it pays in
+   * the quadrant the set named (its checked configuration's `quadrant`). A refund hands the cast's card back to its caster's hand, and a staff
+   * cast passes over it. A lockout lets the cast land and locks its character out of the post's thread for `hours`. Any may sit beside a `match` or a `catches`.
    */
-  readonly trap?: { readonly trigger: Trigger; readonly match?: Match; readonly outcome?: { readonly kind: 'ride'; readonly share: number } };
-  /** A cast trap's catch: the card it waits for, by key, from its checked configuration (a ride trap names its card here too). Only a set card that springs on a cast and has no `match` has it. */
+  readonly trap?: { readonly trigger: Trigger; readonly match?: Match; readonly outcome?: RideOutcome | { readonly kind: 'refund' } | LockoutOutcome };
+  /**
+   * A cast card on a post alone, with a `lasts`, face up only, whose checked configuration is `{ to }`, a version of the post (rewind.ts). While it is
+   * up the post shows as of that point, and no play of a card no rarer than `upTo` lands on the post (`rewindWords`). It draws an effect
+   * (`drawsEffect`), but has no Gimmick, veil, reaction, writes, replies, draws, drive or surface (`instanceProblems`), and is never offered to a staff persona
+   * (`staffOffers`), which has no point to pick.
+   */
+  readonly rewind?: { readonly upTo: Rarity };
+  /**
+   * A card wrapped in another (season two design, section 1.4): the card is cast face up on a post with a second card from the caster's hand, the gift, and the
+   * caster's configuration of it. The gift is a Move that reaches a post and is not itself a wrapper (`giftProblem`); its landing is tried when the post's author
+   * opens the box, never before. It stacks at most 1 and reaches a post alone (`instanceProblems`), is face up only (`faceUpOnly`) and is never offered to a staff
+   * persona (`staffOffers`), which has no second card to give.
+   */
+  readonly wraps?: true;
+  /** A use card on a post alone with a time up: while it is up, the first `count` casts on its post whose printed flavor is one of `flavors`, landing and not handed back by a card set face down, each go back to their caster's hand. A staff cast passes over it. */
+  readonly refunds?: { readonly flavors: readonly Alignment[]; readonly count: number };
+  /** A cast trap's catch: the card it waits for, by key, from its checked configuration (a ride trap may name its card here too). Only a set card that springs on a cast and has no `match` has it. */
   catches?(config: Config): string;
   /** A cast card's set phrase: the phrase its landing needs, found in the quoting post's own words, from its checked configuration. Only a cast card has it. */
   setPhrase?(config: Config): string;
@@ -286,15 +434,15 @@ export interface CardRules<Config = unknown> {
    */
   readonly scoresAs?: true;
   /**
-   * A use card's effect while it is up; every use card has one. A cast card that reaches a character alone may carry an earn, which the character it
-   * lands on has while the play is up. Nothing else has one.
+   * A use card's effect while it is up; every use card has one. A cast card that reaches a character alone or a post alone may carry an earn, which the character or post it
+   * lands on has while the play is up (a post's earn has a `lasts`). Nothing else has one.
    */
   readonly gimmick?: GimmickEffect;
   /** Where it can land; a post unless it says (`['post']`). A reach beyond a post takes at least its `reachRarity`. */
   readonly reaches?: readonly Reach[];
   /**
    * How long a Use card is up once played, and how long a play beyond a post lasts, at most its reach's `reachLasts`;
-   * with none, a Use stays. A cast on a post with a `lasts` ends at its time too, and landsOn then leaves it out of the stack; a cast on a
+   * with none, a Use stays. A cast earn on a post must have one. A cast on a post with a `lasts` ends at its time too, and landsOn then leaves it out of the stack; a cast on a
    * post with none does not end.
    */
   readonly lasts?: Span;
@@ -317,6 +465,11 @@ export interface CardRules<Config = unknown> {
    * keeps, skim, scoresAs, gimmick, draws, drive or needsMessage). A relief and an unban are over when they land; a fall waits on a post until a filing; a watch is up for its `lasts`.
    */
   readonly discipline?: DisciplineEffect;
+  /**
+   * A cast card's play ends one live Gimmick (a Use card's play) on its target, the one its checked configuration names (`play`), whose card is no rarer than `upTo`.
+   * It is over when it lands: no time up, no layer, no place in a stack. Cast face up, never set face down, never offered to a staff persona.
+   */
+  readonly cuts?: { readonly upTo: Rarity };
   /** The economy numbers its rules read. */
   readonly reads?: readonly EconomyRead[];
   /** The numbers in `Settings.cardSettings` its screens read, so an instance missing one, or holding one out of its bounds, is refused. */
@@ -328,6 +481,14 @@ export interface CardRules<Config = unknown> {
    * What a key means is the card's own; the engine only holds that the list is real: not empty, no duplicate, each key `[a-z0-9-]{1,40}`.
    */
   readonly draws?: readonly string[];
+  /**
+   * The card draws an effect on the post it lands on, and counts toward `Settings.postEffects` while its play is in force and not cleared.
+   * `cleared` reads the play's saved state: true is cleared, `{ version }` is cleared for that version of the post only. It is not `draws`,
+   * which is what the server draws one of at each play. Only a card that reaches a post and is not a set card declares it (instanceProblems).
+   * `final`: once the play's saved state is cleared for every version of the post (`cleared` answers `true`), the clear is final. No later save on the
+   * play is taken, and the play holds no place in its card's stack (`landsOn`). It names no card, and a card that says it gives `cleared` (instanceProblems).
+   */
+  readonly drawsEffect?: { readonly cleared?: (state: unknown) => boolean | { readonly version: string }; readonly final?: true };
   /**
    * The plays of this card on one post share a drive, which closes `lasts` after its latest play. `gifts` are the economy keys of the
    * amounts a gift to the drive may be, and `overhead` the economy key of the percentage The System keeps of every gift. Only a Cast
@@ -353,8 +514,11 @@ export interface CardRules<Config = unknown> {
   readonly reaction?: true;
   /** Whether each play is drawn from a seed the server chooses (a splat different every time), stored on its Act. */
   readonly seeded?: boolean;
-  /** What casting it on this target costs from the wallet, on top of the base price already paid. A set or a sprung card pays none of it. */
-  playPrice(settings: Settings, target: CardTarget, config: Config): Hundredths;
+  /**
+   * What casting it on this target costs from the wallet, on top of the base price already paid. A set or a sprung card pays none of it.
+   * `effects` are the target's own and above it, as `canApply` is given them, all public: a card may price a play from what is already there.
+   */
+  playPrice(settings: Settings, target: CardTarget, config: Config, effects: readonly CardEffect[]): Hundredths;
   /**
    * Whether it lands on this target, given the effects already there. A Cast or a Use is also given its configuration as
    * `validateConfig` returned it, where that accepted it, so a card that works on the post's words can refuse a phrase that is
@@ -391,11 +555,31 @@ export interface CardRules<Config = unknown> {
   readonly surface?: {
     readonly limitKey: string;
     readonly mostLive: number;
+    /** The paint's depth in tenths of a coat: what one stroke lays where its core is, and the most a cell holds (docs/plans/2026-11-27-graffiti-everywhere-design.md, section 5). */
+    readonly coats: { readonly line: number; readonly most: number };
     validateDraw(input: unknown): Verdict<{ readonly strokes: readonly SurfaceStroke[]; readonly payload: Record<string, unknown> }>;
-    validateWash(input: unknown): Verdict<{ readonly strokes: readonly SurfaceStroke[]; readonly payload: Record<string, unknown> }>;
+    /**
+     * The frame a kept draw (`validateDraw`'s payload) is counted in, where its drawer's screen declared it: its box in ems of the post's text, and
+     * each image group's `em`. The server holds it to the post the draw is on (frame.ts, `frameProblem`), so a declared frame can never make a tag
+     * count less than it covers. Null for a draw whose frame the card sets itself (a stencil, counted in a fixed box). A card whose count is framed
+     * by a box its drawer sends gives this; one without it is counted in a frame it does not take from the drawer.
+     */
+    frameOf?(payload: Record<string, unknown>): DrawFrame | null;
+    /**
+     * Given the live draws it cuts (payloads as stored), so it can place a group's presses in its drawer's frame. Each cut names the draw, the presses in that
+     * draw's own frame (shares of its drawer's box), and the sponge's `radius` (a share of that box's width) and the box's `aspect`.
+     */
+    validateWash(input: unknown, draws: ReadonlyMap<Id, unknown>): Verdict<{ readonly cuts: readonly { readonly draw: Id; readonly presses: readonly (readonly [number, number])[]; readonly radius: number; readonly aspect: number }[]; readonly payload: Record<string, unknown> }>;
   };
   /** For a card whose effect holds state (Whoops!'s strokes): checks a state to be saved. */
   validateState?(state: unknown): Verdict<unknown>;
+  /**
+   * Before the time this returns, the author of the post a play is on has their saves of its state refused; `landed` is when the play
+   * landed, and undefined is no hold. It names no card: the act function asks any card that has it.
+   */
+  stateHeldUntil?(settings: Settings, landed: Date): Date | undefined;
+  /** The refusal's plain words for a hold, given the time as `refusalTime` writes it; a neutral sentence when absent. */
+  stateHeldWords?(until: string): string;
 }
 
 /**
@@ -431,6 +615,9 @@ export function economyOf(settings: Settings, key: string): number {
   return n;
 }
 
+/** Whether a card is in print: only its `retired` flag takes it out. Out of print, nothing gives out a new copy, and every copy already out stays playable. */
+export const inPrint = (rules: Pick<CardRules, 'retired'>): boolean => rules.retired !== true;
+
 export const ok = <T>(value: T): Verdict<T> => ({ ok: true, value });
 export const refuse = (why: string): Verdict<never> => ({ ok: false, why });
 
@@ -458,7 +645,7 @@ function namedProblem(rules: CardRules, value: unknown): void {
 }
 
 /** What every play of a card decides: whether it lands, its configuration, the caster's message, its price. */
-function decided(rules: CardRules, settings: Settings, target: CardTarget, effects: readonly CardEffect[], config: unknown, message: unknown, now: Date, surcharge = false): Verdict<Decided> {
+function decided(rules: CardRules, settings: Settings, target: CardTarget, effects: readonly CardEffect[], config: unknown, message: unknown, now: Date, surcharge = false, context: PlayContext = {}): Verdict<Decided> {
   if (withheld(rules, settings)) return refuse(OLD_VOICE_OFF);
   // The old voice's refusal is said first, then the landing's, then the configuration's; the configuration is checked first only so the landing can read it.
   const checked = rules.validateConfig(config);
@@ -466,13 +653,24 @@ function decided(rules: CardRules, settings: Settings, target: CardTarget, effec
   if (checked.ok) namedProblem(rules, checked.value);
   const lands = rules.canApply(target, effects, checked.ok ? checked.value : undefined, now);
   if (!lands.ok) return lands;
+  const room = roomOnPost(rules, settings, target, effects, now);
+  if (!room.ok) return room;
   if (!checked.ok) return checked;
+  // A card that cuts names the Gimmick it ends (`play`); with a `rulesOf` the engine reads that it is up on this target and not rarer than the card's `upTo`.
+  if (rules.cuts !== undefined && context.rulesOf !== undefined) {
+    const named = (checked.value as { play?: unknown } | null)?.play;
+    const found = cuttable({ cuts: { upTo: RARITIES[RARITIES.length - 1]! } }, effects, target, now, context.rulesOf).find((e) => e.act === named);
+    if (found === undefined) return refuse(`that Gimmick isn't up on this ${target.reach}`);
+    const card = found.card as string;
+    const rarity = context.rulesOf(card)!.rarity;
+    if (!atOrBelow(rarity, rules.cuts.upTo)) return refuse(`${rules.name} ends a Gimmick up to ${rules.cuts.upTo}, and ${context.nameOf?.(card) ?? card} is ${rarity}`);
+  }
   const said = casterMessage(message);
   if (!said.ok) return said;
   if (rules.needsMessage !== undefined && said.value === '') return refuse(rules.needsMessage);
   // A cast pays every live price effect on its target, or above it, whose flavors hold its printed alignment; a use or a set pays none.
   const added = surcharge ? effects.reduce((sum, e) => (e.gimmick?.kind === 'price' && isLive(e, now) && e.gimmick.flavors.includes(rules.alignment) ? sum + e.gimmick.add : sum), 0) : 0;
-  const price = Math.max(0, rules.playPrice(settings, target, checked.value) + added);
+  const price = Math.max(0, rules.playPrice(settings, target, checked.value, effects) + added);
   if (!Number.isSafeInteger(price) || price < 0) throw new Error(`card ${rules.key} priced a play at ${price}`);
   if (!rules.writes) return ok({ price, config: checked.value, message: said.value });
   const tokens = rules.writes.tokens(checked.value, settings);
@@ -480,8 +678,11 @@ function decided(rules: CardRules, settings: Settings, target: CardTarget, effec
   return ok({ price, config: checked.value, message: said.value, tokens });
 }
 
-/** A draw as decided: the card's payload, the cells its strokes cover as Postgres `bit(10000)` text, and the most cells the layer may cover. */
-export interface DecidedDraw { readonly payload: Record<string, unknown>; readonly cells: string; readonly most: number }
+/** An Act's id, as the server names it. */
+export type Id = string;
+
+/** A draw as decided: the card's payload, its coats as a coat string (`toCoatString`), and the most cells the layer may cover. */
+export interface DecidedDraw { readonly payload: Record<string, unknown>; readonly coats: string; readonly most: number }
 
 const noSurface = (rules: Pick<CardRules, 'name'>) => refuse(`${rules.name} has no surface to draw on`);
 
@@ -497,16 +698,23 @@ export function decideDraw(rules: CardRules, settings: Settings, input: unknown)
   if (rules.surface === undefined) return noSurface(rules);
   const checked = rules.surface.validateDraw(input);
   if (!checked.ok) return checked;
-  return ok({ payload: checked.value.payload, cells: toBits(cellsOf(checked.value.strokes)), most: surfaceMost(rules.key, rules.surface.limitKey, settings) });
+  return ok({ payload: checked.value.payload, coats: toCoatString(coatsOf(checked.value.strokes, rules.surface.coats)), most: surfaceMost(rules.key, rules.surface.limitKey, settings) });
 }
 
-/** A wash on a surface card: the card's payload and the cells its strokes cover, which the server takes off the layer. */
+/** A wash on a surface card: the card's payload and, for each draw it cuts, what its presses take as a coat string, which the server takes off that draw's coats. */
 /** `settings` is unused: a wash has no limit to read. It is kept so a draw and a wash are decided the same way. */
-export function decideWash(rules: CardRules, _settings: Settings, input: unknown): Verdict<{ readonly payload: Record<string, unknown>; readonly cells: string }> {
+export function decideWash(rules: CardRules, _settings: Settings, input: unknown, draws: ReadonlyMap<Id, unknown>): Verdict<{ readonly payload: Record<string, unknown>; readonly takes: readonly { readonly draw: Id; readonly takes: string }[] }> {
   if (rules.surface === undefined) return noSurface(rules);
-  const checked = rules.surface.validateWash(input);
+  const checked = rules.surface.validateWash(input, draws);
   if (!checked.ok) return checked;
-  return ok({ payload: checked.value.payload, cells: toBits(cellsOf(checked.value.strokes)) });
+  // A draw cut in several pieces (one per group) is taken in one go, so the server and every screen round its take once.
+  const byDraw = new Map<Id, { presses: (readonly [number, number])[]; radius: number; aspect: number }>();
+  for (const c of checked.value.cuts) {
+    const had = byDraw.get(c.draw);
+    if (had === undefined) byDraw.set(c.draw, { presses: [...c.presses], radius: c.radius, aspect: c.aspect });
+    else had.presses.push(...c.presses);
+  }
+  return ok({ payload: checked.value.payload, takes: [...byDraw].map(([draw, c]) => ({ draw, takes: toCoatString(takesOf(c.presses, c.radius, c.aspect)) })) });
 }
 
 /** A surface card's first draw, decided with its play: refused when it names none, so a play always starts with a tag on the surface. */
@@ -524,6 +732,28 @@ export interface PlayContext {
   readonly first?: unknown;
   /** The character the play is made through, by id; a discipline card compares it with a post's author (`disciplineRefusal`). */
   readonly caster?: string;
+  /** The caster's live pierce, where one is up: a ward whose card is at or below it does not turn the cast away. */
+  readonly pierce?: Rarity;
+  /** A card's rarity by key, so a pierce can be weighed against the ward's own card. */
+  readonly rarityOf?: (key: string) => Rarity | undefined;
+  /** A card's play and rarity by key, so a card that cuts can tell a live Gimmick (a Use card's effect) it may end from the other effects on its target. */
+  readonly rulesOf?: (key: string) => Pick<CardRules, 'play' | 'rarity'> | undefined;
+}
+
+/**
+ * The live Gimmicks on `target` that a card that cuts may end: its effects, on the target's own reach, that are up, whose card is a Use card (`rulesOf`) no rarer than `rules.cuts.upTo`.
+ * Empty for a card that does not cut.
+ */
+export function cuttable(rules: Pick<CardRules, 'cuts'>, effects: readonly CardEffect[], target: Pick<CardTarget, 'reach'>, now: Date | undefined, rulesOf: NonNullable<PlayContext['rulesOf']>): readonly CardEffect[] {
+  const cuts = rules.cuts;
+  if (cuts === undefined) return [];
+  /* As decidePlay's own `now`: a caller that holds the page's clock passes it. */
+  const at = now ?? new Date();
+  return effects.filter((e) => {
+    if ((e.reach ?? 'post') !== target.reach || !isLive(e, at) || e.card === null) return false;
+    const card = rulesOf(e.card);
+    return card !== undefined && playOf(card) === 'use' && atOrBelow(card.rarity, cuts.upTo);
+  });
 }
 
 /**
@@ -541,11 +771,22 @@ export function decidePlay(rules: CardRules, settings: Settings, target: CardTar
   const now = context.now ?? new Date();
   // A reply drawn under a post is a post of its own, and takes none under it: one reply under a post, never a chain.
   if (rules.replies === true && target.reach === 'post' && target.under !== undefined) return refuse('a reply drawn under a post takes no reply under it');
-  const ward = effects.find((e) => e.gimmick?.kind === 'ward' && (e.reach ?? 'post') === target.reach && isLive(e, now) && wardTurnsAway(e.gimmick, rules));
+  const pierced = (e: CardEffect): boolean => {
+    if (e.card === null || context.pierce === undefined) return false;
+    const rarity = context.rarityOf?.(e.card);
+    return rarity !== undefined && atOrBelow(rarity, context.pierce);
+  };
+  const ward = effects.find((e) => e.gimmick?.kind === 'ward' && (e.reach ?? 'post') === target.reach && isLive(e, now) && wardTurnsAway(e.gimmick, rules) && !pierced(e));
   if (ward) return refuse(wardWords(ward.card === null ? 'ward' : (context.nameOf?.(ward.card) ?? ward.card), ward.gimmick as WardEffect, rules, target.reach));
+  // A rewind's freeze is a ward by rarity, passed by a pierce as a ward is, and said before anything the card's own rules say.
+  const frozenBy = frozenRefusal(rules, target, effects.filter((e) => !pierced(e)), now, (k) => context.nameOf?.(k));
+  if (frozenBy) return frozenBy;
+  // A card that cuts is refused where its target holds no Gimmick it may end, so the ghost marks offer it only where it could land; the named play is checked in `decided`.
+  // The old voice's refusal is said before it, as `decided` says it first.
+  if (rules.cuts !== undefined && context.rulesOf !== undefined && !withheld(rules, settings) && cuttable(rules, effects, target, now, context.rulesOf).length === 0) return refuse(`there's no Gimmick up on this ${target.reach} for ${rules.name} to end`);
   const staffed = disciplineRefusal(rules, target, context, now);
   if (staffed) return staffed;
-  const play = decided(rules, settings, target, effects, config, message, now, true);
+  const play = decided(rules, settings, target, effects, config, message, now, true, context);
   if (!play.ok || rules.surface === undefined) return play;
   const first = firstDraw(rules, settings, context.first);
   if (!first.ok) return first;
@@ -569,9 +810,11 @@ function disciplineRefusal(rules: CardRules, target: CardTarget, context: PlayCo
  * A Use card played on a target. That the target is the player's own post is SQL's to hold, since
  * only SQL reads who wrote it; a ward does not refuse a Use, and a price effect adds nothing to one.
  */
-export function decideUse(rules: CardRules, settings: Settings, target: CardTarget, effects: readonly CardEffect[], config: unknown, message: unknown, context: Pick<PlayContext, 'now'> = {}): Verdict<Decided> {
+export function decideUse(rules: CardRules, settings: Settings, target: CardTarget, effects: readonly CardEffect[], config: unknown, message: unknown, context: Pick<PlayContext, 'now' | 'nameOf'> = {}): Verdict<Decided> {
   if (playOf(rules) !== 'use') return wrongPlay(rules);
   const now = context.now ?? new Date();
+  const frozenBy = frozenRefusal(rules, target, effects, now, (k) => context.nameOf?.(k));
+  if (frozenBy) return frozenBy;
   // A back springs on a quote and a no-quote stops one, so the two never share a post; each says how it is undone.
   if (rules.gimmick?.kind === 'noQuote' && effects.some((e) => e.faceDown && isLive(e, now))) return refuse(`${rules.name} stops quotes, and this post holds a card face down; take that card back first`);
   return decided(rules, settings, target, effects, config, message, now);
@@ -609,22 +852,24 @@ const hasWord = (s: string): boolean => /[\p{L}\p{N}]/u.test(s);
  * its first tag is drawn on the post the caster chose, and a back would carry it blind to a quoting post's box nobody drew for. decideSet refuses such a card, the play form leaves out its Set face down switch, and the
  * server holds the same on face_down (supabase/migrations/0153_drives.sql, face_down_never_writes).
  */
-export const faceUpOnly = (rules: Pick<CardRules, 'writes' | 'needsMessage' | 'draws' | 'drive' | 'surface' | 'replies' | 'discipline'>): boolean =>
-  rules.discipline !== undefined || rules.writes !== undefined || rules.needsMessage !== undefined || rules.draws !== undefined || rules.drive !== undefined || rules.surface !== undefined || rules.replies !== undefined;
+export const faceUpOnly = (rules: Pick<CardRules, 'writes' | 'needsMessage' | 'draws' | 'drive' | 'surface' | 'replies' | 'discipline' | 'cuts' | 'rewind' | 'wraps'>): boolean =>
+  rules.wraps === true || rules.rewind !== undefined || rules.discipline !== undefined || rules.cuts !== undefined || rules.writes !== undefined || rules.needsMessage !== undefined || rules.draws !== undefined || rules.drive !== undefined || rules.surface !== undefined || rules.replies !== undefined;
 
 export function decideSet(rules: CardRules, settings: Settings, target: CardTarget, effects: readonly CardEffect[], config: unknown, cards: readonly CardRules[], conditions: SetConditions = {}, now: Date = new Date()): Verdict<{ price: Hundredths; config: unknown; catches?: string; phrase?: string; passage?: string; who?: { except: boolean; characters: readonly string[] } }> {
   const play = playOf(rules);
   if (play !== 'cast' && play !== 'set') return wrongPlay(rules);
   if (withheld(rules, settings)) return refuse(OLD_VOICE_OFF);
   // A card that writes is cast face up and never set face down: its tail is bought at the cast, on the post the caster chose.
-  if (rules.writes !== undefined) return refuse(`${rules.name} writes, so it is cast face up and never set face down`);
+  if (rules.writes !== undefined) return refuse(`${rules.name} writes, so it is played face up and never set face down`);
   // So is a card that replies: its reply is written with the play, under the post the caster chose.
-  if (rules.replies !== undefined) return refuse(`${rules.name} carries a reply, so it is cast face up and never set face down`);
+  if (rules.replies !== undefined) return refuse(`${rules.name} carries a reply, so it is played face up and never set face down`);
   // So is a card that acts on the staff's discipline: it is refused or takes hold the moment it lands, on the target its caster chose.
-  if (rules.discipline !== undefined) return refuse(`${rules.name} acts the moment it lands, so it is cast face up and never set face down`);
+  if (rules.discipline !== undefined) return refuse(`${rules.name} acts the moment it lands, so it is played face up and never set face down`);
   // So is one that needs a message, draws, runs a drive or is drawn on (a surface card): faceUpOnly says which, and one sentence covers them.
-  if (faceUpOnly(rules)) return refuse(`${rules.name} is cast face up and never set face down`);
-  if (target.reach !== 'post' || target.kind !== 'post') return refuse('a card is set face down on a post');
+  if (faceUpOnly(rules)) return refuse(`${rules.name} is played face up and never set face down`);
+  if (target.reach !== 'post' || !isPost(target.kind)) return refuse('a card is set face down on a post');
+  const frozenBy = frozenRefusal(rules, target, effects, now, (k) => cards.find((c) => c.key === k)?.name);
+  if (frozenBy) return frozenBy;
   if (effects.some((e) => e.faceDown && isLive(e, now))) return refuse('this post already holds a card face down');
   const stop = quoteStop(effects, now);
   if (stop) return refuse(`this post's ${cards.find((c) => c.key === stop.card)?.name ?? stop.card} stops quotes until ${stop.ends ? refusalTime(stop.ends) : 'it ends'}, so no card is set face down here until then`);
@@ -632,10 +877,12 @@ export function decideSet(rules: CardRules, settings: Settings, target: CardTarg
   if (play === 'set' && rules.trap === undefined) return refuse(`${rules.name} has no trap to spring`);
   const lands = reachesOf(rules).includes('post') ? rules.canApply(target, effects, undefined, now) : ok(undefined);
   if (!lands.ok) return lands;
+  const room = roomOnPost(rules, settings, target, effects, now, true);
+  if (!room.ok) return room;
   const checked = rules.validateConfig(config);
   if (!checked.ok) return checked;
-  // A ride trap pays on the quadrant the set names, so a card whose validator lets it through unset is at fault.
-  if (rules.trap?.outcome !== undefined && !namedQuadrant(checked.value)) throw new Error(`card ${rules.key} has a ride and its checked configuration names no quadrant`);
+  // A ride trap pays on the quadrant the set names unless it says every, so a card whose validator lets it through unset is at fault.
+  if (rules.trap?.outcome?.kind === 'ride' && rules.trap.outcome.every !== true && !namedQuadrant(checked.value)) throw new Error(`card ${rules.key} has a ride and its checked configuration names no quadrant`);
   let catches: string | undefined;
   if (rules.catches) {
     catches = rules.catches(checked.value);
@@ -732,6 +979,22 @@ export function fallsOn(play: { readonly at: string; readonly ends?: string }, p
   return from <= written && written < to;
 }
 
+/**
+ * What stops a card being wrapped in a wrapper, in plain words, or null (design 1.4): the gift is a Move cast on a post, is not itself a wrapper, and its own
+ * `validateConfig` takes the configuration it is wrapped with. Its landing on the post is not asked here: that is tried when the box is opened.
+ */
+export function giftProblem(wrapper: Pick<CardRules, 'name' | 'wraps'>, gift: CardRules, config: unknown): string | null {
+  if (wrapper.wraps !== true) return `${wrapper.name} holds no card`;
+  if (gift.wraps === true) return "a present can't hold another present";
+  if (!castOnPost(gift)) return 'a present holds a Move that is cast on a post';
+  // An open is made with no message, no reply and no first draw to give, so a card that needs one could never land from it.
+  if (gift.needsMessage !== undefined || gift.replies === true || gift.surface !== undefined) return "a present can't hold a card that needs words of its own";
+  // A card that writes buys its tokens and meets the old voice at its own play; an open makes neither, so its job would only refund and the gift would land and make nothing.
+  if (gift.writes !== undefined) return "a present can't hold a card that writes";
+  const checked = gift.validateConfig(config);
+  return checked.ok ? null : checked.why;
+}
+
 /** Whether a card is cast on a post: the cards a cast trap may name, since a caught card is one a caster played there. */
 export const castOnPost = (rules: Pick<CardRules, 'play' | 'reaches'>): boolean => playOf(rules) === 'cast' && reachesOf(rules).includes('post');
 
@@ -766,25 +1029,15 @@ export const listed = (reaches: readonly Reach[]): string => {
 };
 
 /**
- * Whether a card is drawn in a play's moment (docs/plans/2026-11-03-effect-history-design.md, section 3): when its effect can change
- * after it lands, because it saves state (`validateState`), stacks (`stack` above 1), or ends by time (`lasts`). Such a card is drawn
- * still, as it stood then; any other is named in words. Read from the card's rules, so a card sets nothing. A discipline card needs no line of
- * its own: a relief, an unban and a fall have none of the three and are named in words, and a watch, which ends by time, is drawn as
- * any card with a time up is.
- */
-export function drawnInMoment(rules: Pick<CardRules, 'validateState' | 'stack' | 'lasts'>): boolean {
-  return rules.validateState !== undefined || (rules.stack ?? 1) > 1 || rules.lasts !== undefined;
-}
-
-/**
- * What every card holds to unless it says otherwise: it lands on a reach it lists (a post unless it says), and its target
+ * What every card holds to unless it says otherwise: it lands on a reach it lists (a post unless it says; a post is any Act
+ * for which `isPost` holds, so a spun thread's opening Act counts and an edit or a card Act does not), and its target
  * carries at most its stack of it (one unless the card says more) that are still up, each its own play, counting only the
  * effects on that same target, never those above it. A board carries one board card at a time, of any card, until it ends.
  */
-export function landsOn(rules: Pick<CardRules, 'key' | 'stack' | 'reaches' | 'discipline'> & { readonly surface?: unknown }, target: CardTarget, effects: readonly CardEffect[], now: Date = new Date()): Verdict {
+export function landsOn(rules: Pick<CardRules, 'key' | 'stack' | 'reaches' | 'discipline' | 'cuts' | 'drawsEffect'> & { readonly surface?: unknown }, target: CardTarget, effects: readonly CardEffect[], now: Date = new Date()): Verdict {
   const reaches = reachesOf(rules);
   if (!reaches.includes(target.reach)) return refuse(`this card lands on ${listed(reaches)}`);
-  if (target.reach === 'post' && target.kind !== 'post') return refuse('a card lands on a post');
+  if (target.reach === 'post' && !isPost(target.kind)) return refuse('a card lands on a post');
   // A play that is over when it lands leaves no effect to count: only the reach is checked.
   if (instant(rules)) return ok(undefined);
   // An ended effect holds no place (play_card counts the same way).
@@ -794,7 +1047,9 @@ export function landsOn(rules: Pick<CardRules, 'key' | 'stack' | 'reaches' | 'di
     if (held) return refuse(`this board already carries a board card until ${held.ends ? refusalTime(held.ends) : 'it ends'}`);
   }
   const stack = rules.stack ?? 1;
-  if (here.filter((e) => e.card === rules.key).length >= stack) {
+  // A final card's cleared play holds no place in its stack (`drawsEffect.final`); any other cleared play still does.
+  const final = rules.drawsEffect?.final === true;
+  if (here.filter((e) => e.card === rules.key && !(final && e.cleared === true)).length >= stack) {
     // A surface card's play is the post's wall: a second says so, in the database's words (place_cast).
     if (rules.surface !== undefined && target.reach === 'post') return refuse('This post is already a wall. Draw on it instead.');
     const where = target.reach === 'post' ? 'this post' : `this ${target.reach}`;
@@ -849,8 +1104,16 @@ export function color(value: unknown): string | null {
  */
 export function staffOffers(card: CardRules): boolean {
   if (card.trap?.trigger.on === 'visit') return false;
+  // A staff character has no wallet and its Acts are not settled, so a ride a persona set would pay nobody.
+  if (card.trap?.outcome?.kind === 'ride') return false;
   // A staff character's Acts are not settled, so an earn a persona cast would never be paid.
   if (card.gimmick !== undefined && (card.play ?? 'cast') === 'cast') return false;
+  // A wrapper needs a second card from the caster's hand, which a persona has none to give.
+  if (card.wraps === true) return false;
+  // A rewind names a point of the post's history, which a persona's play has no way to pick.
+  if (card.rewind !== undefined) return false;
+  // A card that cuts names a Gimmick by its play, which a persona does not choose (the Buzzkill design, section 2.5).
+  if (card.cuts !== undefined) return false;
   // A persona plays a card with no caster message, so a card that needs one could never land.
   if (card.needsMessage !== undefined) return false;
   // A card that replies carries a post a persona's play does not write.

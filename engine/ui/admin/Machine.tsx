@@ -17,12 +17,17 @@
  * refusal saves nothing either, names the slot and why, and marks that slot's availability or price field invalid. Taking a pack off sale ends the Boss's
  * Pulls of cards that no pack on sale can still give; the status says how many.
  *
+ * Under the slots, "Pinned staff threads" lists the live pins an announcement put on the staff board, each with its title, when it was pinned and an Unpin button (`unpinStaffThread`);
+ * the row leaves when the pin is down, and a refusal (a pin another admin already took down) is shown in the server's words and the list is read again.
+ *
  * Plain, out-of-character text, like the queue ("The fiction may lie; the log never does"). An admin's alone: a player who opens it is told so and the machine
  * is not asked for.
  */
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useKayfa } from '../context.tsx';
-import type { AdminSlot } from '../data/api.ts';
+import type { AdminSlot, StaffPin } from '../data/api.ts';
+import { cardNameOf } from '../../rules/card-names.ts';
+import { isFixed } from '../../rules/packs.ts';
 import { orbs } from '../cards/faces.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
@@ -67,6 +72,8 @@ export function MachineScreen() {
   const [admin, setAdmin] = useState<boolean | null>(null);
   const [slots, setSlots] = useState<readonly AdminSlot[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [pins, setPins] = useState<readonly StaffPin[] | null>(null);
+  const [pinsFailed, setPinsFailed] = useState(false);
   /* The order on the page: the slots' ids as the admin has moved them, or null while it is the saved one. Nothing is sent until Save changes. */
   const [order, setOrder] = useState<readonly string[] | null>(null);
   const [edits, setEdits] = useState<Readonly<Record<string, Edit>>>({});
@@ -83,6 +90,13 @@ export function MachineScreen() {
       setFailed(false);
     } catch {
       setFailed(true);
+    }
+    /* The pins are read on their own: a pins read that fails never blanks the slots. */
+    try {
+      setPins(await api.adminStaffPins());
+      setPinsFailed(false);
+    } catch {
+      setPinsFailed(true);
     }
   }, [api]);
 
@@ -115,11 +129,21 @@ export function MachineScreen() {
   const nameOf = (s: AdminSlot): { readonly name: string; readonly kind: string } => {
     if ('card' in s.item) {
       const key = s.item.card;
-      return { name: instance.cards.find((c) => c.key === key)?.name ?? key, kind: s.rarity ?? 'card' };
+      return { name: cardNameOf(instance, key) ?? key, kind: s.rarity ?? 'card' };
     }
     const key = s.item.pack;
-    const cards = instance.packs.find((p) => p.key === key)?.pulls.length;
+    const found = instance.packs.find((p) => p.key === key);
+    const cards = found === undefined ? undefined : isFixed(found) ? found.contents.length : found.pulls.length;
     return { name: ui.packs[key]?.name ?? key, kind: cards === undefined ? 'pack' : `pack · ${cards} cards` };
+  };
+
+  /* What a retired slot is, in plain words: the mark beside its name, and why its availability is not in use. A slot still in print has neither. */
+  const retiredOf = (s: AdminSlot): { readonly mark: string; readonly why: string } | null => {
+    if (!s.retired) return null;
+    if (!('card' in s.item)) return { mark: 'Out of print', why: 'this pack is out of print' };
+    if (s.became !== null) { const to = cardNameOf(instance, s.became) ?? s.became; return { mark: `Renamed to ${to}`, why: `this card was renamed to ${to}` }; }
+    if (s.withdrawn) return { mark: 'Withdrawn', why: 'this card was withdrawn from the game' };
+    return { mark: 'Out of print', why: 'this card is out of print' };
   };
 
   /* The rows as the admin has them now: the saved slots in the order moved on the page. */
@@ -211,6 +235,7 @@ export function MachineScreen() {
                   const place = places.get(s.id);
                   const badAvailability = problem?.slot === s.id && problem.field === 'availability';
                   const badPrice = problem?.slot === s.id && problem.field === 'price';
+                  const gone = retiredOf(s);
                   return (
                     <tr key={s.id} data-kb-slot={s.id}>
                       <td className="kb-machine-code">{place === undefined ? '–' : codeOf(place)}</td>
@@ -218,12 +243,13 @@ export function MachineScreen() {
                         <GlassButton size="s" aria-label={`${name}: move up`} disabled={i === 0 || busy} data-kb-slot={s.id} data-kb-move="up" onClick={() => move(s, 'up')}>↑</GlassButton>
                         <GlassButton size="s" aria-label={`${name}: move down`} disabled={i === last || busy} data-kb-slot={s.id} data-kb-move="down" onClick={() => move(s, 'down')}>↓</GlassButton>
                       </td>
-                      <th scope="row" className="kb-machine-item">{name}<span className="kb-machine-kind">{kind}</span></th>
+                      <th scope="row" className="kb-machine-item">{name}<span className="kb-machine-kind">{kind}</span>{gone && <span className="kb-machine-retired" data-kb-retired="">{gone.mark}</span>}</th>
                       <td>
-                        <select className="kb-machine-field" aria-label={`${name}: availability`} value={now.availability} aria-invalid={badAvailability || undefined}
-                          aria-describedby={badAvailability ? `${id}-problem` : undefined} onChange={(e) => edit(s, { availability: e.target.value as Availability })}>
+                        <select className="kb-machine-field" aria-label={`${name}: availability`} value={now.availability} aria-invalid={badAvailability || undefined} disabled={gone !== null || undefined}
+                          aria-describedby={[badAvailability ? `${id}-problem` : '', gone ? `${id}-gone-${s.id}` : ''].filter(Boolean).join(' ') || undefined} onChange={(e) => edit(s, { availability: e.target.value as Availability })}>
                           {AVAILABILITY.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
                         </select>
+                        {gone && <span id={`${id}-gone-${s.id}`} hidden>{`Not in use: ${gone.why}.`}</span>}
                       </td>
                       <td>
                         <input className="kb-machine-field kb-machine-price" inputMode="decimal" autoComplete="off" aria-label={`${name}: price`} value={now.price}
@@ -246,7 +272,52 @@ export function MachineScreen() {
           </form>
         </CalmRegion>
       )}
+      {(pins || pinsFailed) && <StaffPins pins={pins ?? []} failed={pinsFailed} onChange={(p) => { setPins(p); setPinsFailed(false); }} />}
     </div>
+  );
+}
+
+/**
+ * The live pins on staff threads: plain words, an admin's alone. Unpin writes the unpin; the row leaves on success. A refusal is shown as the server words it (the glass's copy
+ * `adminUnpinRefused` where the server gave none), and the list is read again, since a refusal means it was out of date. Focus goes to the heading after a row leaves, so a keyboard never loses its place.
+ */
+function StaffPins({ pins, failed, onChange }: { readonly pins: readonly StaffPin[]; readonly failed: boolean; readonly onChange: (pins: readonly StaffPin[]) => void }) {
+  const { api, ui } = useKayfa();
+  const id = useId();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [problem, setProblem] = useState('');
+  const heading = useRef<HTMLHeadingElement>(null);
+  const unpin = async (p: StaffPin) => {
+    if (busy) return;
+    setBusy(p.thread);
+    setProblem('');
+    try {
+      const a = await api.unpinStaffThread(p.thread);
+      if (!a.ok) setProblem(a.error || ui.copy.adminUnpinRefused);
+      onChange(await api.adminStaffPins());
+      heading.current?.focus();
+    } catch {
+      setProblem('No answer came back. Reload the page and look before you try again.');
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <CalmRegion as="section" aria-labelledby={`${id}-pins`} className="kb-machine-calm kb-machine-pins">
+      <h2 id={`${id}-pins`} ref={heading} tabIndex={-1} className="kb-queue-group-head kb-glass-display">{ui.copy.adminStaffPins}</h2>
+      {failed ? <p role="alert" className="kb-machine-problem">The pinned staff threads could not be read. Reload the page to try again.</p> : pins.length === 0 ? <p className="kb-machine-note">No staff thread is pinned.</p> : (
+        <ul className="kb-machine-pin-list">
+          {pins.map((p) => (
+            <li key={p.thread} className="kb-machine-pin">
+              <Link to={`/t/${p.thread}`} className="kb-machine-pin-title">{p.title}</Link>
+              <span className="kb-machine-note"> · pinned {shortDate(p.pinnedAt)}</span>
+              <GlassButton size="s" aria-label={`${ui.copy.adminUnpin}: ${p.title}`} disabled={busy !== null} onClick={() => void unpin(p)}>{ui.copy.adminUnpin}</GlassButton>
+            </li>
+          ))}
+        </ul>
+      )}
+      {problem && <p role="alert" className="kb-machine-problem">{problem}</p>}
+    </CalmRegion>
   );
 }
 

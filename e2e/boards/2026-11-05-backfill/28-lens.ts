@@ -29,8 +29,21 @@
  *    stands 53.6px right of the board's (the 2.75rem square and the row head's 0.6rem gap), and the message, held from that line, as far left of it.
  *  - The tabs: the board's order (Whoops!, Stick Around, Glitter Bomb, Autocorrect, Force Field) is the build's billing order (most drawn first, then the newest), which
  *    the story plays so that it is the same.
+ *  - The bar stands clear of the frame's top right cut (the owner, 2026-11-17: Close and the corners' words keep about 14px off the chamfer, glass/shell.css
+ *    `--kb-dialog-chamfer-clear`). The board draws Close 18px under the top and 20px in, its corner on the 40px cut; the bar's top is 40px where it was 16, so the
+ *    tabs, Close and the words under them stand `CHAMFER_CLEAR` lower (the 24px, less what the bar's middle line gives back), here and on board 29.
+ *  - A play's row on the thread page draws no Go to post (docs/plans/2026-11-20-lens-who-rows-design.md, decision 5: the Lens is opened from the post it would
+ *    link to), so the board's GO TO POST is not compared. Its three tiles left are React and Spin thread side by side and As it landed under them across the
+ *    row, which stands where the board draws it.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
+
+/** How much lower the bar and what stands under it are than the board draws them: the clearance from the top right cut (the header's last departure). */
+export const CHAMFER_CLEAR = 22;
+/* The card's icon on its tab (docs/plans/2026-11-20-spent-marks-design.md, section 5) is why the Whoops! tab is wider than the record's, and why the tab after it stands further right. */
+export const TAB_ICON_WIDTH = 25.15;
+export const TAB_ICON_SHIFT = 31.67;
+export const TAB_ICON_PHONE_SHIFT = 25.87;
 
 /** A part of the Lens, held by its place from the dialog's corner. */
 export const part = (id: string, role: string, name: string, more: Partial<Landmark> = {}): Landmark => ({ id, role, name, within: 'dialog', origin: 'dialog', box: 'position', type: false, ...more });
@@ -47,12 +60,12 @@ const manifest: BoardManifest = {
   build: { story: 'boards-01-lens--five-kinds' },
   landmarks: [
     { ...dialog(), box: 'full' },
-    part('tabs', 'tablist', '', { buildName: 'Card kinds', box: 'position' }),
-    part('tab-whoops', 'tab', 'WHOOPS!', { box: 'full', within: 'tabs' }),
-    part('tab-stick-around', 'tab', 'STICK AROUND', { box: 'position', within: 'tabs' }),
-    part('close', 'button', 'Close', { box: 'position' }),
-    part('headline', 'text', '41% washed for you', { buildName: '32% washed for you', box: 'position', buildShift: { y: -18.5 } }),
-    part('ends', 'text', 'Ends on your screen when you scrub every layer off. The author can wash it for everyone.', { box: 'position', buildShift: { y: -30 } }),
+    part('tabs', 'tablist', '', { buildName: 'Card kinds', box: 'position', buildShift: { y: CHAMFER_CLEAR } }),
+    part('tab-whoops', 'tab', 'WHOOPS!', { box: 'full', within: 'tabs', buildShift: { y: CHAMFER_CLEAR, width: TAB_ICON_WIDTH } }),
+    part('tab-stick-around', 'tab', 'STICK AROUND', { box: 'position', within: 'tabs', buildShift: { x: TAB_ICON_SHIFT, y: CHAMFER_CLEAR } }),
+    part('close', 'button', 'Close', { box: 'position', buildShift: { y: CHAMFER_CLEAR } }),
+    part('headline', 'text', '41% washed for you', { buildName: '32% washed for you', box: 'position', buildShift: { y: -18.5 + CHAMFER_CLEAR } }),
+    part('ends', 'text', 'Ends on your screen when you scrub every layer off. The author can wash it for everyone.', { box: 'position', buildShift: { y: -30 + CHAMFER_CLEAR } }),
     part('hold', 'button', 'HOLD TO SCRUB', { buildName: 'Hold to scrub', ...under('ends'), box: 'position' }),
     part('fold', 'button', '3 plays · Gloomba, Pipewrench, Mrs. Hooligan', { ...under('hold'), box: 'position', buildShift: { y: -14 } }),
     part('note', 'text', 'LAYER 3 OF 3, ON TOP · 41% WASHED', { buildName: 'Layer 3 of 3, on top · 97% washed', ...under('fold'), box: 'position', buildShift: { y: -13 } }),
@@ -61,7 +74,6 @@ const manifest: BoardManifest = {
     part('react', 'button', '+ REACT', { buildName: 'React', ...under('message'), box: 'position', buildShift: { y: -6 } }),
     part('spin', 'button', 'SPIN THREAD', { ...under('message'), box: 'position', buildShift: { y: -6 } }),
     part('landed', 'button', 'AS IT LANDED', { ...under('message'), box: 'position', buildShift: { y: -14 } }),
-    part('go', 'button', 'GO TO POST', { buildRole: 'link', ...under('message'), box: 'position', buildShift: { y: -14 } }),
   ],
 };
 
@@ -76,12 +88,18 @@ export default manifest;
  *
  * By decision: the board is drawn in the desktop's sizes and the build sets a phone in the glass's phone tokens (as board 18's header says), so no phone type is compared and a part is
  * held by its place; the sheet's board has no role or name (its first screen is a `figure`), so its parts are found by their words and held from the WHOOPS! tab; the Lens's words
- * are the build's (the state "32% washed for you" where the board's older "3 layers · top: Gloomba's yellow, 41% washed"); the empty row's sentence is the one the desktop says, in the build's truer words
+ * are the build's (the state "33% washed for you" where the board's older "3 layers · top: Gloomba's yellow, 41% washed"; 33% and not the desktop's 32%, since the
+ * share is of the post's body and a phone's body is the 22.5em min-height, engine/ui/thread/thread.css); the empty row's sentence is the one the desktop says, in the build's truer words
  * (the board's phone draws only its second half, which the build does not say, so the build's is found and not placed); the board's sheet is 420px tall, the build's 55% of the room above the HUD (the Float's SHEET_SHARE).
  * STICK AROUND stands 8px right of the board's (`x: 8`) because the WHOOPS! tab before it is set at the phone's 21px where the board draws
  * 19px, and a tab's place is held from the first tab's left edge, so it carries the first tab's width. The shift is CI's measure (8.5px; 7.8px
  * here, and it did not go red here). A tab held from the previous tab's right edge would carry no shift, but an `originEdge` acts on y only
  * today: that is a follow-up, not this board's.
+ *
+ * On the board the WHOOPS! tab is found by its words; on the build it is the tab button itself (`buildRole: 'tab'`), since its label is a span
+ * trimmed to its caps inside it (#1248). The button's skewed box starts 18.9px left of where its words did (its 1px border, 14px padding and
+ * the skew's overhang), so the headline and hold's `x` shifts are 9.9 and 7.7 where they were -9 and -11.2; both tabs are held the same way, so
+ * STICK AROUND's shift is unchanged.
  */
 const PHONE = '2026-11-05-backfill/32-lens-log-phone';
 
@@ -101,10 +119,10 @@ export const phone: BoardManifest = {
   size: { width: 390, height: 844 },
   build: { story: 'boards-01-lens--lens-whoops-phone' },
   landmarks: [
-    { id: 'tab', role: 'text', name: 'WHOOPS!', box: 'none', type: false },
-    sheet('tab-stick-around', 'text', 'STICK AROUND', { x: 8 }),
-    sheet('headline', 'text', "3 layers · top: Gloomba's yellow, 41% washed", { x: -9, y: -8.5 }, { buildName: '32% washed for you' }),
-    sheet('hold', 'text', 'HOLD TO SCRUB', { x: -11.2, y: -25 }, { buildName: 'Hold to scrub' }),
+    { id: 'tab', role: 'text', name: 'WHOOPS!', buildRole: 'tab', box: 'none', type: false },
+    sheet('tab-stick-around', 'text', 'STICK AROUND', { x: 8 + TAB_ICON_PHONE_SHIFT }, { buildRole: 'tab' }),
+    sheet('headline', 'text', "3 layers · top: Gloomba's yellow, 41% washed", { x: 9.9, y: -8.5 }, { buildName: '33% washed for you' }),
+    sheet('hold', 'text', 'HOLD TO SCRUB', { x: 7.7, y: -25 }, { buildName: 'Hold to scrub' }),
     sheet('fold', 'text', '⌄ 3 plays · Gloomba, Pipewrench, Mrs. Hooligan', {}, { box: 'none', buildName: '3 plays · Gloomba, Pipewrench, Mrs. Hooligan' }),
   ],
   also: [
