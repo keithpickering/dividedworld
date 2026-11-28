@@ -14,7 +14,7 @@ import { autocorrect } from '../autocorrect.ts';
 import type { Act, EffectState } from '../../../../engine/ui/data/api.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { BbCode } from '../../../../engine/ui/bbcode/render.tsx';
-import { TextLayer, type TextRun } from '../../../../engine/ui/bbcode/layers.tsx';
+import { TextLayer, useTextLayers, type TextRun } from '../../../../engine/ui/bbcode/layers.tsx';
 import * as loop from '../../../../engine/ui/shine/loop.ts';
 import { probe } from '../../../../engine/ui/shine/loop.ts';
 import css from './autocorrect.css?raw';
@@ -53,7 +53,13 @@ const playOf = (n: number, phrase: string, replacement: string): CardPlay => ({ 
 const ok = async (play: string) => ({ ok: true as const, value: { play, savedAt: '2026-11-03T11:00:00.000Z' } });
 const savedOf = (state: unknown): EffectState => ({ state, savedAt: '2026-11-03T10:30:00.000Z', savedBy: 'author' }) as unknown as EffectState;
 
-interface Options { readonly body?: string; readonly plays?: CardPlay[]; readonly states?: Record<string, EffectState>; readonly author?: boolean; readonly save?: EffectProps['save']; readonly moment?: { readonly at: number }; readonly around?: readonly TextRun[]; readonly forged?: readonly string[] }
+interface Options { readonly body?: string; readonly plays?: CardPlay[]; readonly states?: Record<string, EffectState>; readonly author?: boolean; readonly save?: EffectProps['save']; readonly moment?: { readonly at: number }; readonly around?: readonly TextRun[]; readonly forged?: readonly string[]; readonly redrawn?: true; readonly runs?: { now: readonly TextRun[] } }
+
+/** Records the runs laid over the words at this point, for a test that reads what a redrawing card would be given. */
+function Spy({ into }: { readonly into: { now: readonly TextRun[] } }) {
+  into.now = useTextLayers();
+  return null;
+}
 
 function mount(o: Options = {}) {
   const save = vi.fn(o.save ?? (ok as unknown as EffectProps['save']));
@@ -72,9 +78,10 @@ function mount(o: Options = {}) {
       <AutocorrectEffect
         covered={false}
         post={postOf(body, o.forged)} plays={o.plays ?? [playOf(1, 'mario', 'Luigi')]} states={held} released={new Set()} written={new Map()} reader={{ author: o.author ?? false, caster: false }}
-        place="thread" reach="post" still={false} moment={o.moment ?? null} save={save} release={async (play) => ({ ok: true, value: { play, releasedAt: '' } })} show={(v) => { views.push(v); }} met={() => {}}
+        place="thread" reach="post" still={false} moment={o.moment ?? null} {...(o.redrawn ? { redrawn: true as const } : null)} save={save} release={async (play) => ({ ok: true, value: { play, releasedAt: '' } })} show={(v) => { views.push(v); }} met={() => {}}
         ink={NO_INK} holdScreen={() => {}} marks={null} nameOf={() => 'Spritey'} give={async () => ({ ok: false, error: 'no' })} moreGifts={async () => {}} wallet={null}
       >
+        {o.runs ? <Spy into={o.runs} /> : null}
         <BbCode text={body} forged={o.forged} />
       </AutocorrectEffect>
     );
@@ -1694,5 +1701,50 @@ describe('Autocorrect: the glue and the buzz', () => {
     const before = Number.parseFloat(stuckOnPage()[0]!.split('-')[0]!);
     for (let i = 0; i < 20; i++) { move(piece, Math.min(wide(piece) - 3, Number.parseFloat(stuckOnPage()[0]!.split('-')[0]!) + 12)); await pass(16); }
     expect(Number.parseFloat(stuckOnPage()[0]!.split('-')[0]!)).toBeGreaterThan(before);
+  });
+});
+
+describe('Autocorrect: the plain form', () => {
+  const ran = (o: Options) => { const runs = { now: [] as readonly TextRun[] }; mount({ body: 'mario and mario', ...o, runs }); return runs.now; };
+  const formed = (rs: readonly TextRun[]) => rs.filter((r) => r.plain);
+
+  test('each run of a strip still stuck prints the replacement in brackets, in reverse video', () => {
+    const rs = formed(ran({}));
+    expect(rs.map((r) => [r.start, r.end, r.plain])).toEqual([[0, 5, { text: '[Luigi]', ink: 'inverse' }], [10, 15, { text: '[Luigi]', ink: 'inverse' }]]);
+  });
+  test('a strip the author peeled whole carries none, and the strip still stuck keeps its own', () => {
+    const rs = formed(ran({ states: { k1: savedOf({ peeled: [0] }) } }));
+    expect(rs.map((r) => r.start)).toEqual([10]);
+  });
+  test('a strip peeled half still prints its replacement', () => {
+    const rs = formed(ran({ states: { k1: savedOf({ peeled: [], stuck: { 0: [[0.25, 0.75, 0]] } }) } }));
+    expect(rs.map((r) => r.start)).toEqual([0, 10]);
+  });
+  test('every strip peeled: no run carries a form', () => {
+    expect(formed(ran({ states: { k1: savedOf({ peeled: [0, 1] }) } }))).toEqual([]);
+  });
+  test('a strip cut by another prints its replacement once, in its first run', () => {
+    const rs = ran({ body: 'big mario cat', plays: [playOf(1, 'big mario cat', 'Wario'), playOf(2, 'mario', 'Luigi')] });
+    expect(formed(rs).map((r) => r.plain!.text)).toEqual(['[Wario]', '[Luigi]', '']);
+  });
+  test('redrawn: no tape, no pieces, no residue, no room and no anchors are drawn, and the runs still carry their forms', () => {
+    const runs = { now: [] as readonly TextRun[] };
+    mount({ body: 'mario and mario', redrawn: true, runs, states: { k1: savedOf({ peeled: [0] }) } });
+    expect(document.querySelector('.dw-ac-tape')).toBeNull();
+    expect(pieces()).toEqual([]);
+    expect(anchors()).toEqual([]);
+    expect(rooms()).toEqual([]);
+    expect(document.querySelector('canvas')).toBeNull();
+    expect(formed(runs.now).map((r) => r.start)).toEqual([10]);
+    expect(document.querySelector('[data-kb-ac-seg]')).not.toBeNull();
+  });
+  test('redrawn: nothing is measured', () => {
+    mount({ body: 'mario and mario', redrawn: true });
+    expect(measures).not.toHaveBeenCalled();
+  });
+  test('not redrawn, the tape draws as before', () => {
+    mount({ body: 'mario and mario' });
+    expect(document.querySelector('.dw-ac-tape')).not.toBeNull();
+    expect(anchors().length).toBeGreaterThan(0);
   });
 });

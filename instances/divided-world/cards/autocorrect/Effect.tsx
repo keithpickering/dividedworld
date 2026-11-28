@@ -569,7 +569,7 @@ function Residue({ regions, span, width, host }: ResidueProps) {
 interface Entry { readonly shares: readonly Stretch[]; readonly drops: readonly number[] }
 type Local = Readonly<Record<string, Readonly<Record<string, Entry>>>>;
 
-export function AutocorrectEffect({ post, plays, states, reader, moment, save, show, met, children }: EffectProps) {
+export function AutocorrectEffect({ post, plays, states, reader, moment, save, show, met, redrawn, children }: EffectProps) {
   const { settings, instance } = useKayfa();
   /* Only a live post's author peels for good and holds the tape on: in a moment, whoever the reader is, a hand is a peek that lays back. */
   const author = reader.author && moment === null;
@@ -900,8 +900,8 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
   /* Whole stacks (design docs/plans/2026-11-27-autocorrect-whole-strip-design.md), by their first strip's start: found from widths only. */
   const [whole, setWhole] = useState<Record<string, true>>({});
   const [laid, setLaid] = useState<Layout | null>(null);
-  const world = useRef({ strips, stacks, loaded, rooms, whole, key: '' });
-  world.current = { strips, stacks, loaded, rooms, whole, key: `${text}\u0000${configsKey}` };
+  const world = useRef({ strips, stacks, loaded, rooms, whole, key: '', redrawn: false });
+  world.current = { strips, stacks, loaded, rooms, whole, key: `${text}\u0000${configsKey}`, redrawn: redrawn === true };
   const extra = useRef<{ key: string; at: Record<string, number> }>({ key: '', at: {} });
 
   /*
@@ -912,7 +912,8 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
    */
   const layout = useCallback(() => {
     const host = box.current;
-    if (!host) return;
+    /* A card that redraws the words as plain text (Console Slog) has no tape to measure: the forms below are all it reads. */
+    if (!host || world.current.redrawn) return;
     const { strips: all, stacks: groups, loaded: before, rooms: have, whole: haveWhole, key } = world.current;
     const hostRect = host.getBoundingClientRect();
     const base = Number.parseFloat(getComputedStyle(host).fontSize) || 16;
@@ -1112,13 +1113,17 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
       const id = `${start}-${end}`;
       const covered = stack.some((s) => liveKeys.has(s.key) && s.from <= start && s.to >= end);
       const anchors = stack.filter((s) => s.from === start && liveKeys.has(s.key)).sort((a, b) => b.z - a.z);
-      const room = rooms[String(end)] ?? 0;
+      const room = redrawn ? 0 : rooms[String(end)] ?? 0;
       const wholeAttr = whole[String(stack[0]!.from)] ? { 'data-kb-ac-whole': '' } : null;
+      /* The form: the top live strip over these words prints its replacement in brackets, in reverse video, once (in the first run it lies over); a strip peeled whole leaves the words. */
+      const top = stack.filter((s) => liveKeys.has(s.key) && s.from <= start && s.to >= end).sort((a, b) => b.z - a.z)[0];
+      const plain = top ? { text: start === top.from ? `[${top.replacement}]` : '', ink: 'inverse' as const } : null;
       return {
         start, end, key: `ac:${id}`, z: 0, mode: 'wrap',
+        ...(plain ? { plain } : null),
         render: ({ text: words, key }) => (
           <Fragment key={key}>
-            {key === `ac:${id}@${start}` ? anchors.map((s) => (
+            {!redrawn && key === `ac:${id}@${start}` ? anchors.map((s) => (
               <Anchor key={s.key} strip={s} author={author} heldLeft={heldLeft(s)} open={openKeys.has(s.key)} onKey={onKey} onFocus={setFocused} />
             )) : null}
             <span data-kb-ac-seg={id} {...wholeAttr} {...(covered ? { 'aria-hidden': true, 'data-kb-quotable': 'hidden' } : null)}>{words}</span>
@@ -1127,7 +1132,7 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
         ...(room > 0 ? { trail: (key: string) => <span key={key} className="dw-ac-room" aria-hidden="true" data-kb-quotable="hidden" data-kb-ac-room={end} {...wholeAttr}>{' '.repeat(room)}</span> } : null),
       };
     });
-  }), [stacks, liveKeys, live, rooms, whole, author, onKey, clock, holds]);
+  }), [stacks, liveKeys, live, rooms, whole, author, onKey, clock, holds, redrawn]);
 
   /*
    * What a strip's drawing and hands need of its stretches, made once for the stretches it has (by identity) and this layout, so a
@@ -1271,7 +1276,7 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
   return (
     <div ref={box} className="dw-ac" data-kb-autocorrect="" tabIndex={-1}>
       <TextLayer runs={runs}>{children}</TextLayer>
-      <div className="dw-ac-tape" aria-hidden="true" style={tape}>
+      {redrawn ? null : <div className="dw-ac-tape" aria-hidden="true" style={tape}>
         {laid && regions.length ? <Residue regions={regions} span={span} width={laid.w} host={box} /> : null}
         {laid ? live.flatMap((s) => {
           const at = laid.strips[s.key];
@@ -1290,7 +1295,7 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
             )];
           });
         }) : null}
-      </div>
+      </div>}
       <p className="kb-visually-hidden" role="status" data-kb-report>{report || uncovered}</p>
     </div>
   );
