@@ -50,7 +50,7 @@ const fromArt = (): LicenseCredit[] => {
   return [...groups.values()];
 };
 
-/** The sounds share one source (credits.test.tsx holds sounds.json to that), so they are one credit. */
+/** The sounds share one source (credits.test.tsx holds sounds.json to that), so they are one credit. The chip crowd (sounds/chip/) is not among them: it is no manifest row but a `licenses.json` one, made for Divided World in this repository, so `fromRows` credits it on its own. */
 const soundCredit = (): LicenseCredit[] => {
   const first = (sounds as readonly { readonly source: string }[])[0];
   if (first === undefined) return [];

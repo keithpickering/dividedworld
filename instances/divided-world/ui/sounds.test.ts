@@ -14,7 +14,7 @@ register(
   'data:text/javascript,' +
     encodeURIComponent(`
 export async function resolve(specifier, context, next) {
-  if (specifier.endsWith('.mp3?url')) return { url: 'data:text/javascript,' + encodeURIComponent('export default ' + JSON.stringify(specifier.slice(0, -4))), shortCircuit: true };
+  if (specifier.endsWith('.mp3?url') || specifier.endsWith('.wav?url')) return { url: 'data:text/javascript,' + encodeURIComponent('export default ' + JSON.stringify(specifier.slice(0, -4))), shortCircuit: true };
   return next(specifier, context);
 }`),
   import.meta.url,
@@ -22,8 +22,8 @@ export async function resolve(specifier, context, next) {
 const { gainOf, sounds } = await import('./sounds.ts');
 
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
-/** The slots that are files: Tune It Out's are made in the page (`bytes`) and have neither a file nor a manifest entry. */
-const filed = sounds.slots.filter((s) => s.bytes === undefined);
+/** The slots that are shipped files: Tune It Out's are made in the page (`bytes`), and Laugh Track's chip crowd is WAVs written by sounds/chip/make.mjs; none has a manifest entry. */
+const filed = sounds.slots.filter((s) => s.bytes === undefined && !s.src.endsWith('.wav'));
 
 test('gainOf: up or down to -18 LUFS', () => {
   assert.ok(near(gainOf({ lufs: -38, peak: -24 }), 10));
@@ -60,4 +60,16 @@ test('laugh-3 is loud and near full scale: brought down for loudness, and its pe
   const slot = sounds.slots.find((s) => s.key === 'laugh-track.laugh-3');
   assert.ok(slot && near(slot.gain as number, 10 ** (-6.3 / 20)), String(slot?.gain));
   assert.ok(20 * Math.log10(slot.gain as number) + entry.peak <= -1);
+});
+
+test('the chip crowd: one murmur loop and a laugh, a cheer and a boo, on the game bus, each captioned, and their files are the script\'s', () => {
+  const chips = sounds.slots.filter((s) => s.key.startsWith('laugh-track.chip-'));
+  assert.deepEqual(chips.map((s) => s.key), ['laugh-track.chip-murmur', 'laugh-track.chip-laugh', 'laugh-track.chip-cheer', 'laugh-track.chip-boo']);
+  assert.deepEqual(chips.map((s) => s.loop === true), [true, false, false, false]);
+  assert.deepEqual(chips.map((s) => s.caption), ['The audience murmurs', 'The audience laughs', 'The audience cheers', 'The audience boos']);
+  for (const s of chips) {
+    assert.equal(s.bus, 'game');
+    assert.ok(Number.isFinite(s.gain) && (s.gain as number) > 0 && (s.gain as number) <= 1, `${s.key} gain ${s.gain}`);
+    assert.ok(/^\.\/sounds\/chip\/chip-(murmur|laugh|cheer|boo)\.wav$/.test(s.src), s.src);
+  }
 });

@@ -48,6 +48,15 @@ describe('Divided World\'s credits', () => {
     expect(sounds).toEqual([{ work: 'Sound effects', maker: `Divided World, with ${manifest[0]?.source}`, terms: 'ElevenLabs\' terms; not offered for reuse', termsUrl: 'https://elevenlabs.io/service-specific-terms' }]);
   });
 
+  /* The chip crowd's WAVs are written by sounds/chip/make.mjs and are in no `sounds.json` (check-sounds holds that file to the shipped MP3s), so the sounds' one credit, with its source, cannot name them: they have a credit of their own, from their licenses.json row, saying they were made for Divided World in this repository. */
+  test('the chip crowd has a credit of its own, made for Divided World, apart from the shipped sound effects', () => {
+    const chip = credits.filter((c) => c.work === 'Chip crowd sounds');
+    expect(chip).toHaveLength(1);
+    expect(chip[0]).toMatchObject({ maker: 'Divided World', terms: 'Divided World\'s terms (AGPL-3.0-or-later or CC BY 4.0)' });
+    expect(chip[0]?.note).toContain('Made for Divided World in this repository');
+    expect(chip[0]?.maker).not.toContain('ElevenLabs');
+  });
+
   test('the card, back and pack art under shared terms are one credit', () => {
     const art = credits.filter((c) => c.work.startsWith('Card art'));
     expect(art).toHaveLength(1);
