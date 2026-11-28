@@ -53,6 +53,8 @@ begin
   on conflict (key) do nothing;
   -- A surface card (Graffiti's kind, 0317): a wall on a post that anyone may draw on and only the post's own character may wash.
   insert into card_kinds (key, name, alignment, rarity, play, reaches, stack, surface) values ('swwall', 'Sw Wall', 'pepperoni', 'rare', 'cast', '{post}', 1, true) on conflict (key) do nothing;
+  -- A present (0457): a card that wraps another, left face up on a post and opened by the post's author.
+  insert into card_kinds (key, name, alignment, rarity, play, reaches, stack, draws_effect, wraps) values ('swbox', 'Sw Present', 'sweet', 'uncommon', 'cast', '{post}', 1, true, true), ('swbox2', 'Sw Present Two', 'sweet', 'uncommon', 'cast', '{post}', 1, true, true) on conflict (key) do nothing;
   -- A rewind card (0413): a play of it names a point of the post, and rewind_view answers with the post as the projection shows it.
   insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, stack, rewind) values ('swrewind', 'Sw Rewind', 'salty', 'rare', 'cast', '{post}', interval '3 days', 1, 'rare') on conflict (key) do nothing;
 end $$;
@@ -78,7 +80,8 @@ select 'relation', n, m, w from (values
   ('my_draws', 'swept', 'the caller''s own drawings and the washes that cut them: the washer of a drawing on a veiled post is its author, so the row shows the stand-in for it (shown_author)'),
   ('reviews_due', 'no author', 'an admin''s list of edits awaiting a second look (0340_conduct): a decision, a post, a version, a time and a thread by id, and no character, name or account; empty for a player'),
   ('my_walls_drawn_on', 'no author', 'the walls on the caller''s own posts, read by their author: the post''s character is the caller''s own, and the rows name who drew or washed, public Acts'),
-  ('surfaces', 'no author', 'a wall''s cover, the ids of its live Acts and its limit: no character'),
+  ('surfaces', 'no author', 'a wall''s covered count, the ids of its live Acts and the draws each wash changed, and its limit: no character'),
+  ('surface_places', 'no author', 'where each group of a draw is attached for each version of a post: ids, a number and an attachment (an offset, an image index or none): no character'),
   ('character_post_counts', 'swept', 'a view over the stored counts (character_post_counts_base, granted to no one) that counts a veiled post, and the cards its author made on it (never a post or a spin of the author''s own that targets it, which acts_public leaves with them), for the stand-in and not for its author while the veil is live: A''s count equals what the profile can list, the stand-in''s includes P, and A''s is whole again at the end'),
   ('character_profiles', 'no author', 'a character''s public profile'),
   ('characters', 'no author', 'the caller''s own characters (row security)'),
@@ -91,6 +94,7 @@ select 'relation', n, m, w from (values
   ('effect_releases', 'no author', 'the caller''s own releases of effects'),
   ('effect_state', 'no author', 'play, state and saved_at, the three columns granted (0357): `saved_by`, the character that saved the state and so the post''s author, is not granted to a player, and the check by column below holds it so'),
   ('face_down', 'no author', 'the caller''s own face-down cards (row security)'),
+  ('gift_box', 'no author', 'the caller''s own wrapped gifts (row security), as face_down is'),
   ('ledger', 'no author', 'the caller''s own ledger (row security)'),
   ('machine_now', 'no author', 'the machine''s grid'),
   ('moves_log', 'no author', 'a Boss''s moves: staff, public'),
@@ -363,8 +367,13 @@ select 'function', n, m, w from (values
   ('start_thread', 'no author', 'a write: answers the Act it wrote through the projection, to its author'),
   ('suggest_characters', 'no author', 'characters by name prefix: all characters_public shows, the stand-in included'),
   ('surface_acts', 'swept', 'a wall''s live draws and washes, through acts_public: a wash is the post''s own character''s, so on a veiled post it is the stand-in''s'),
+  ('post_current_version', 'no author', 'the id of a post''s latest edit Act (or the post itself): both public, the same version acts_public already shows as `version`; no owner, class or reaction'),
+  ('surface_places_now', 'no author', 'a draw''s places (group and spot) for a post''s current version: public Act data a viewer already sees drawn, with no character, owner, class or reaction'),
+  ('surface_shares', 'no author', 'each live draw''s painted cells, by the draw''s id: a count, no character'),
   ('thread_page', 'swept', 'a thread''s page'),
   ('tip_keys_ok', 'no author', 'a pure function of its argument'),
+  ('surface_coat_string_ok', 'no author', 'a pure function of its argument'),
+  ('surface_takes_ok', 'no author', 'a pure function of its argument'),
   ('turn', 'no author', 'a write: the caller''s own character'),
   ('announce_turn', 'no author', 'a write: the caller''s own character; answers the Act it wrote through the projection, to its author'),
   ('unmask', 'no author', 'a write: answers the Act it wrote through the projection, to its author'),
@@ -648,7 +657,7 @@ declare
   t uuid := tests.thread('Sw sweep thread'); t3 uuid := tests.thread('Sw elsewhere');
   stand uuid;
   p uuid; p2 uuid; p4 uuid; p5 uuid; back uuid; back5 uuid; q5 uuid; q6 uuid; spring6 uuid; laid5 uuid; laid6 uuid; linked boolean; qa uuid; wall uuid; wash uuid; edit uuid; used uuid; quoted uuid; ray_card uuid; vplay uuid; spun jsonb; on_a uuid; on_p4 uuid; counts0 jsonb;
-  veiled uuid[]; rwd uuid;
+  veiled uuid[]; rwd uuid; box1 uuid; box2 uuid; open1 uuid; open2 uuid;
   probe record; res text; leaks boolean; found text[] := '{}'; missed text[] := '{}'; phase text;
 begin
   perform pg_temp.cards();
@@ -693,8 +702,8 @@ begin
   -- answers for a rewind whether or not it is still up, so the probe reads it all the same.
   insert into acts (character, kind, thread, target_act_id, payload) values (r, 'card', t, p, jsonb_build_object('card', 'swrewind', 'message', '', 'config', '{}'::jsonb, 'reach', 'post', 'ends', now() - interval '1 second', 'rewind_at', now())) returning id into rwd;
   perform tests.become_service();
-  perform draw_on_surface(ray, r, wall, '{"strokes": [{"width": 0.01, "points": [[0.1, 0.1]]}]}', (repeat('1', 300) || repeat('0', 9700))::bit(10000), 4000);
-  wash := (wash_surface(ann, a, wall, '{"strokes": [{"width": 0.02, "points": [[0.1, 0.1]]}]}', (repeat('1', 100) || repeat('0', 9900))::bit(10000)) ->> 'id')::uuid;
+  perform draw_on_surface(ray, r, wall, '{"groups": []}', repeat('k', 300) || repeat('0', 9700), '[]', 4000);
+  wash := (wash_surface(ann, a, wall, '{"cuts": []}', (select jsonb_agg(jsonb_build_object('draw', c.draw, 'takes', repeat('E', 100) || repeat('0', 9900))) from surface_coats c where c.play = wall)) ->> 'id')::uuid;
   perform tests.unbecome();
 
   -- A's own backs (a card set face down, which only the post's own author may do): one on P, still face down at the cast, and one on a second post (P5) that springs now, on Bob's quote, before any cast: its card is A's
@@ -714,6 +723,17 @@ begin
   -- A play of A's on P that is over (0410): kind_plays pages the over plays of a kind, so with one the probe of kind_plays has the author to find before the cast and to miss after it.
   insert into acts (character, kind, thread, target_act_id, payload, created_at)
   select a, 'card', t, p, jsonb_build_object('card', u.payload ->> 'card', 'ends', now() - interval '1 day'), now() - interval '2 days' from acts u where u.id = used;
+
+  -- Two presents R left on P (0457), face up, the gift a card of R's: A opens the first now, before any veil, and the second after the cast, while it is live. An open is A's Act on the box (whose character is R's), so a veil
+  -- that covers A's Acts by the character of the post they target alone would leave both showing A.
+  perform pg_temp.hand(ray, 'swbox', 'swbox2', 'swplain', 'swplain');
+  insert into wallets (account, balance) values (ray, 600) on conflict (account) do update set balance = 600;
+  perform tests.become_service();
+  box1 := (play_card(ray, 'swbox', r, p, '{}', 150, '', 'post', null, null, null, null, '{}', null, 'swplain', '{}', 0) ->> 'id')::uuid;
+  box2 := (play_card(ray, 'swbox2', r, p, '{}', 150, '', 'post', null, null, null, null, '{}', null, 'swplain', '{}', 0) ->> 'id')::uuid;
+  open1 := (open_gift(ann, box1) -> 'open' ->> 'id')::uuid;
+  perform tests.unbecome();
+  perform set_config('sweep.box2', box2::text, true);
 
   perform set_config('sweep.wall', wall::text, true); perform set_config('sweep.rewind', rwd::text, true);
   perform set_config('sweep.a', a::text, true); perform set_config('sweep.stand', stand::text, true); perform set_config('sweep.t', t::text, true);
@@ -752,6 +772,7 @@ begin
     ('my_followed_threads', 'id', 'select coalesce(jsonb_agg(to_jsonb(f)), ''[]'')::text from my_followed_threads f', false, false),
     ('my_cards_ended', 'id', 'select coalesce(jsonb_agg(to_jsonb(e)), ''[]'')::text from my_cards_ended e', true, false),
     ('play_moment', 'id', 'select play_moment(current_setting(''sweep.used'')::uuid)::text', true, false),
+    ('play_moment of a box', 'id', 'select play_moment(current_setting(''sweep.box2'')::uuid)::text', true, false),
     ('rewind_view', 'id', 'select rewind_view(current_setting(''sweep.rewind'')::uuid)::text', true, false),
     ('effects_above', 'id', 'select coalesce(jsonb_agg(to_jsonb(e)), ''[]'')::text from effects_above(array(select distinct x.character from acts_public x where x.thread = current_setting(''sweep.t'')::uuid and x.character is not null), current_setting(''sweep.t'')::uuid, current_setting(''sweep.general'')::uuid) e', true, false),
     ('card_target_reach', 'nonempty', 'select coalesce(card_target_reach(''post'', current_setting(''sweep.p'')::uuid) -> ''above'' -> ''character'', ''[]'')::text', true, false),
@@ -805,7 +826,7 @@ begin
   end $f$;
 
   -- The Acts that are veiled once the cast has landed: P, its edit, A's use card on it (its character is A's, its target is P). Set before the cast too, so the `absent` probes look for the same ids in both phases.
-  veiled := array[p, edit, used, wash];
+  veiled := array[p, edit, used, wash, open1];
   perform set_config('sweep.veiled', array_to_string(veiled, ','), true);
 
   -- ---- 1. The detector's poison: before the cast, every probe that can fire does, as R ----
@@ -836,6 +857,11 @@ begin
   select k.id into laid6 from acts k where k.kind = 'card' and k.target_act_id = q6 and k.character = a;
   if spring6 is null or laid6 is null then raise exception 'the back on the veiled post did not spring a card of A''s'; end if;
   veiled := veiled || array[back, spring6, laid6];
+  -- A opens the second present while the veil is live: the open is A's Act on R's box, and shown under the stand-in like A's other Acts on P.
+  perform tests.become_service();
+  open2 := (open_gift(ann, box2) -> 'open' ->> 'id')::uuid;
+  perform tests.unbecome();
+  veiled := veiled || array[open2];
   -- An admin ends that card while the veil is up: R, whose quote it lies on, is told by my_cards_ended and the log who laid it, which must be the stand-in as the card is shown (the `my_cards_ended` probe reads it as R).
   perform set_config('kayfabb.card_end_writer', 'on', true);
   insert into acts (character, kind, thread, target_act_id, payload) values (null, 'card_end', t, laid6, '{"why": "reversed", "by": "admin"}');

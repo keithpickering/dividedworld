@@ -16,6 +16,7 @@
  * Times are ISO 8601 strings as the server sends them, except an estimate line's `at`, which is
  * epoch milliseconds as the estimate function sends it.
  */
+import type { Attachment } from '../../rules/anchor.ts';
 import type { Quadrant, Span } from '../../rules/types.ts';
 import type { PronounSet } from '../../rules/pronouns.ts';
 import type { Piece } from '../../rules/cosmetics.ts';
@@ -381,7 +382,9 @@ export type ActKind = 'post' | 'spin' | 'card' | 'edit' | 'tally' | 'reveal' | '
   /* A surface's layer (0317): a draw adds strokes to a play, a wash by the post's character takes ink off. Acts of the play's thread on the play, no place in the thread (`seq` null), and no post to draw. */
   | 'draw' | 'wash'
   /* A poll (0395): a poll on a post, a ballot on a poll, and a close of a poll. Acts of the post's thread, no place in the thread (`seq` null). */
-  | 'poll' | 'ballot' | 'poll_close';
+  | 'poll' | 'ballot' | 'poll_close'
+  /* The post's author opening a present (design 1.4): an Act of the box's thread on the box, no place in the thread (`seq` null). It ends the box's play; its payload is `{ box, did, gift, why }`. */
+  | 'open_gift';
 
 /** A poll as the page draws it (`thread_page`'s `polls`, 0396): the poll's Act, its counts for each option, how many characters voted, when it ends, whether it has, and its close (an Act of kind `poll_close`) if one was written. */
 export interface Poll {
@@ -485,11 +488,14 @@ export interface PollParts {
 }
 
 /**
- * A draw or a wash on a surface, as every reader sees it (`surface_acts`, 0317): the Act, whose payload holds its `strokes` and its `cells`
- * (a 10,000-character bit string). A draw read from the surface carries `share`, the cells of the layer it owns now (what a wash has not
- * taken and no later draw has painted over); a wash, and an Act just written, carry none.
+ * A draw or a wash on a surface, as every reader sees it (`surface_acts`): the Act, whose payload holds a draw's `box` and `groups` or a wash's `cuts`; the grid of coats and a wash's takes are the server's own and are never sent. A draw read from the
+ * surface carries `share`, the cells it holds painted now (2 tenths of a coat or more: what it costs the wall, and what the wash has not yet taken), and `places`, where each of its groups is attached in the post's current version (a group with no entry
+ * is at its box spot, and one whose place is null has fallen there); a wash, and an Act just written, carry neither.
  */
-export interface SurfaceAct extends Act { readonly share?: number }
+export interface SurfaceAct extends Act {
+  readonly share?: number;
+  readonly places?: readonly { readonly grp: number; readonly place: Attachment | null }[];
+}
 /** A draw or a wash just written (`draw_on_surface`, `wash_surface`): the Act and how the surface stands with it. */
 export interface SurfaceWritten extends SurfaceAct {
   /** The cells the layer covers now. */
@@ -564,6 +570,11 @@ export interface Act {
    */
   readonly payload: Readonly<Record<string, unknown>>;
   readonly currentPayload: Readonly<Record<string, unknown>>;
+  /**
+   * On a post the page's read gives (`thread_page`, 0456): the post's current version, the id of its latest edit (through `acts_public`, a hidden edit included) or its own id where it has none. Edits are public Acts, so it is
+   * the same for every reader and no private fact. A draw's tags name it (`anchor.version`); absent on an Act the page did not read as a post.
+   */
+  readonly version?: Id;
   readonly editedAt: string | null;
   /** Set only by an edit made after the grace period: what "Last edited" says. */
   readonly shownEditedAt: string | null;
@@ -1423,7 +1434,7 @@ export interface MyReaction {
   readonly character: Id;
 }
 
-/** The live estimate (the estimate function): each reaction's own amount, before the shared vote and halving. */
+/** The live estimate (the estimate function): each reaction's own amount, before the settlement's own adjustments. */
 export interface Estimate {
   readonly entries: readonly { readonly character: Id; readonly reason: string; readonly amount: number }[];
   readonly lines: readonly EstimateLine[];
@@ -2357,7 +2368,22 @@ export interface ThreadListener {
 }
 
 export interface BoardListener {
-  readonly onThread?: (thread: { readonly id: Id; readonly board: Id; readonly title: string; readonly originActId: Id | null; readonly createdAt: string }) => void;
+  /** A thread of the board has a new post (or is new): its row as the board page lists it. May come twice or out of order: key by id, and keep the row with the later `lastAt`. */
+  readonly onRow?: (row: ThreadSummary) => void;
+  /**
+   * A thread of this board was moved to another: the stub this board's next read lists for it (board_page's `stubs`, 0455), for a move that board_page would still list.
+   * A page that shows the thread draws the stub in its place; one that does not shows it as the next read would. May come twice: key by thread.
+   */
+  readonly onMoved?: (stub: BoardStub) => void;
+  /** A thread left this board and this board lists no stub for it (a reversal's old board, or a move older than `movedStubDays`): the page drops its row, pin, sticky and stub. */
+  readonly onGone?: (thread: Id) => void;
+  /** More than 50 threads moved off or onto this board at once, so no per-thread events came: the page is out of date, and a read shows it. */
+  readonly onChanged?: () => void;
+}
+
+export interface IndexListener {
+  /** A board of the index has changed: its entry as the index lists it. May come twice: key by id. */
+  readonly onBoard?: (board: BoardSummary) => void;
 }
 
 /** An alert as the private channel announces it (`account:<id>`, supabase/migrations/0058_alerts.sql): the public projection, with no caster, reactor, account or class. */
@@ -2384,6 +2410,8 @@ export interface LiveSettled {
 export interface AccountListener {
   /** An alert for the player's own account, as it is written. May come twice: key by act and kind, or reread the list. */
   readonly onAlert?: (alert: LiveAlert) => void;
+  /** Something about the player's own state changed (a wallet, a hand, a ban, an infraction, a move on their characters): a poke with no payload, to read the state again. */
+  readonly onSelf?: () => void;
 }
 
 export interface ReachListener {
@@ -3351,8 +3379,13 @@ export interface KayfaApi {
    * took it (`fromPost`); the Act comes back with its reach, its target and its end in its payload (0055_card_reach.sql). A surface card's play carries
    * its first draw (`first`, the card's own shape): a play without one is refused ("draw your tag first"), the refusal on the field `first`.
    * A card that replies carries `reply`, the caster's post written with the play: it lands under the target while the play is in force, and a play without one is refused ("write the reply this card carries"). A cast that is caught writes none.
+   * A card that wraps another (design 1.4) carries `gift`, the card from the caster's hand it holds and the configuration of it, sent apart from `config` so it never joins the box's payload; any other card is refused one, and a wrapper without one is refused. The caster pays the box's price and the gift's own on the post, both at the wrap.
    */
-  playCard(card: string, character: Id, target: Id, config: Readonly<Record<string, unknown>>, message: string, reach?: Reach, fromPost?: Id, first?: unknown, reply?: { readonly body: string; readonly framing?: readonly Id[] }, boardThread?: Id): Promise<Answer<Act>>;
+  playCard(card: string, character: Id, target: Id, config: Readonly<Record<string, unknown>>, message: string, reach?: Reach, fromPost?: Id, first?: unknown, reply?: { readonly body: string; readonly framing?: readonly Id[] }, boardThread?: Id, gift?: { readonly card: string; readonly config: Readonly<Record<string, unknown>> }): Promise<Answer<Act>>;
+  /**
+   * Open a present (design 1.4): only the account that owns the post's character can; anyone else is refused ("only this post's author can open it"), and so is a box already opened or ended. The box's play ends and its slot is free, then the gift it holds is tried on the post as a cast by the giver's character, at no price. `did` is `landed` with the gift's own play, or `returned` with the words the landing refused it in (a ward, a full post), the gift then back in its giver's hand and `gift` null.
+   */
+  openGift(box: Id): Promise<Answer<{ readonly box: Id; readonly did: 'landed' | 'returned'; readonly gift: Act | null; readonly why: string | null }>>;
   /**
    * Give `amount` (hundredths, one the drive offers) to a drive, as one of the player's characters: the gift's Act and the giver's balance after.
    * A closed drive, an amount not offered, a short wallet, a banned character and a thing that is no drive are refused in the database's words.
@@ -3440,6 +3473,8 @@ export interface KayfaApi {
   /* Live: Acts, tallies and saved effects on a thread; new threads on a board. Each returns its unsubscribe. */
   subscribeThread(thread: Id, listener: ThreadListener): () => void;
   subscribeBoard(board: Id, listener: BoardListener): () => void;
+  /** Live: the index's boards, as each changes. Returns its unsubscribe. */
+  subscribeIndex(listener: IndexListener): () => void;
   /** Live: the signed-in player's own alerts (their private channel); nothing while signed out. Returns its unsubscribe. */
   subscribeAccount(listener: AccountListener): () => void;
   /** Live: plays beyond a post, for every page that shows their target (issue 140). Returns its unsubscribe. */

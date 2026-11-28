@@ -39,7 +39,8 @@ const scribey = rule('scribey', 'Scribey', { stack: 2, writes: { sampling: { tem
 const lifty = rule('lifty', 'Lifty', { stack: 2 });
 /* Slabby is a surface card (kept in a moment by its state, as a wall's washing is). */
 const strokesOk = (input: unknown) => ok({ strokes: [], payload: { input } });
-const slabby = rule('slabby', 'Slabby', { validateState: (s) => ok(s), surface: { limitKey: 'slabby.limit', mostLive: 48, validateDraw: strokesOk, validateWash: strokesOk } });
+const cutsOk = (input: unknown) => ok({ cuts: [], payload: { input } });
+const slabby = rule('slabby', 'Slabby', { validateState: (s) => ok(s), surface: { limitKey: 'slabby.limit', mostLive: 48, coats: { line: 20, most: 40 }, validateDraw: strokesOk, validateWash: cutsOk } });
 const instance: Instance = { ...testInstance, cards: [smear, ripple, holdy, tagger, shieldy, trappy, sparkly, lifty, slabby, scribey], settings: { ...testInstance.settings, cardSettings: { 'slabby.limit': 40 }, setLasts: { unit: 'day', count: 7 } } };
 
 /* Each drawn card wraps the words in a box naming it, saying whether it was drawn still and what it was given. */
@@ -88,6 +89,20 @@ describe('a moment hands a play its count of casts that named it (the refund out
     render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><MomentEffects moment={m} place="thread" nameOf={() => ''} onView={() => {}}><span>then</span></MomentEffects></CalloutProvider></KayfaProvider>);
     expect(got.get('sign')).toBe(2);
     expect(got.get('cast-a')).toBeUndefined();
+  });
+});
+
+describe('a moment gives each effect the moment\'s version\'s body (EffectProps.body)', () => {
+  test('the body is the BBCode source of the version the moment draws, not anything newer', () => {
+    const got: (string | undefined)[] = [];
+    const Spy = ({ body, children }: EffectProps) => { got.push(body); return <>{children}</>; };
+    const earlier: Act = { ...version, payload: { body: '[b]then[/b]' }, currentPayload: { body: '[b]then[/b]' } };
+    const m: PlayMoment = { ...moment([{ act: card('k1', 'smear', 1), state: null }]), version: earlier };
+    const api = buildWorld({}, instance);
+    const kayfa = { api, instance, ui: { cards: [ui('smear', { Effect: Spy })], glass: {} }, settings: {} } as unknown as Kayfa;
+    render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><MomentEffects moment={m} place="thread" nameOf={() => ''} onView={() => {}}><span>then</span></MomentEffects></CalloutProvider></KayfaProvider>);
+    expect(got.length).toBeGreaterThan(0);
+    expect(new Set(got)).toEqual(new Set(['[b]then[/b]']));
   });
 });
 

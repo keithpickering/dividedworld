@@ -955,6 +955,12 @@ test('a card that draws an effect reaches a post and is not a set card', () => {
   assert.match(instanceProblems(withCards({ drawsEffect: {}, play: 'set', trap: { trigger: { on: 'visit' } } })).join('\n'), /card "splat" draws an effect and is a set card/);
 });
 
+test('a card whose clear is final gives a cleared', () => {
+  assert.deepEqual(instanceProblems(withCards({ drawsEffect: { final: true, cleared: () => true } })), []);
+  assert.deepEqual(instanceProblems(withCards({ drawsEffect: { cleared: () => true } })), []);
+  assert.match(instanceProblems(withCards({ drawsEffect: { final: true } })).join('\n'), /card "splat" says its clear is final and gives no cleared; a clear is read from cleared/);
+});
+
 test('a card carries one of the four rarities', () => {
   assert.deepEqual(instanceProblems(withCards({ rarity: 'legendary' })), []);
   assert.match(instanceProblems(withCards({ rarity: undefined })).join('\n'), /card "splat" has no rarity/);
@@ -2178,6 +2184,17 @@ test('a rewind is a cast card on a post alone, with a time up, and none of what 
   for (const [name, value] of [['gimmick', { kind: 'earn', quadrants: ['calmPositive'], by: 0.1 }], ['veil', 'author'], ['reaction', true], ['writes', {}], ['replies', true], ['draws', ['a']], ['drive', {}], ['surface', {}]] as const) {
     assert.match(bad({ [name]: value }), new RegExp(`card "splat" has a rewind, and a card with a rewind has no ${name}`), name);
   }
+});
+
+test('a card that wraps another stacks one and reaches a post alone', () => {
+  const bad = (more: Record<string, unknown>) => instanceProblems(withCards({ wraps: true, ...more })).join('\n');
+  assert.deepEqual(instanceProblems(withCards({ wraps: true })), [], 'a well-formed wrapper');
+  assert.deepEqual(instanceProblems(withCards({ wraps: true, stack: 1, reaches: ['post'] })), []);
+  assert.match(bad({ play: 'use', gimmick: { kind: 'ward', upTo: 'common' } }), /card "splat" wraps a card, and a present is a cast card/);
+  assert.match(bad({ stack: 2 }), /card "splat" wraps a card, and a present stacks at most 1/);
+  assert.match(bad({ lasts: { unit: 'day', count: 1 } }), /card "splat" wraps a card, and a present has no time up: nothing returns the gift from a box that wears off/);
+  assert.match(bad({ reaches: ['post', 'thread'] }), /card "splat" wraps a card, and a card that wraps reaches a post alone/);
+  assert.match(bad({ reaches: ['character'] }), /card "splat" wraps a card, and a card that wraps reaches a post alone/);
 });
 
 test('the modBots check holds the quiz settings, naming the field', () => {

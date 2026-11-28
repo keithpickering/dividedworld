@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { landsOn, ok, quadrantFree, refuse, refusalTime, type CardEffect, type CardRules, type CardTarget } from '../../rules/cards.ts';
 import { cellsOf, count } from '../../rules/surface.ts';
+import { contentOf } from '../../rules/anchor.ts';
 import { JOBS, jobHealth } from '../../rules/jobs.ts';
 import { momentParts } from '../cards/Effects.tsx';
 import type { CardUi } from '../cards/types.ts';
@@ -759,24 +760,107 @@ describe('live events', () => {
     const posted = must(await sent);
     await flush();
     expect(got).toEqual([posted]);
-    expect(fake.broadcast.log).toEqual([{ topic: `thread:${thread}`, event: 'act' }]);
+    expect(fake.broadcast.log.filter((e) => e.event === 'act')).toEqual([{ topic: `thread:${thread}`, event: 'act' }]);
   });
-  test('a thread started or spun is announced on its board, and its first Act on its own thread', async () => {
+  test('a thread started is a row on its board and a summary on the index, and its first Act on its own thread', async () => {
     const { fake, anaFace } = world();
     const board = await boardId(fake, 'general');
-    const threads: string[] = [];
-    fake.subscribeBoard(board, { onThread: (t) => threads.push(t.title) });
+    const rows: string[] = [];
+    const boards: string[] = [];
+    fake.subscribeBoard(board, { onRow: (r) => rows.push(`${r.title} ${r.replies}`) });
+    fake.subscribeIndex({ onBoard: (b) => boards.push(`${b.id === board} ${b.lastTitle} ${b.threadCount}`) });
     const started = must(await fake.startThread('general', anaFace, 'Fresh', 'body'));
     await flush();
-    expect(threads).toEqual(['Fresh']);
-    expect(fake.broadcast.log.map((e) => e.topic + ' ' + e.event)).toEqual([`board:${board} thread`, `thread:${started.thread.id} act`]);
+    expect(rows).toEqual(['Fresh 0']);
+    expect(boards).toEqual(['true Fresh 2']);
+    expect(fake.broadcast.log.map((e) => e.topic + ' ' + e.event)).toEqual([`thread:${started.thread.id} act`, `board:${board} row`, 'index board']);
+  });
+  test('a thread moved to another board is a row on the new board, its stub on the old, and a board entry on the index for both', async () => {
+    const { fake, thread } = world();
+    const old = await boardId(fake, 'general');
+    fake.seed.board('side', 'Side');
+    const to = await boardId(fake, 'side');
+    const rows: string[] = [];
+    const stubs: unknown[] = [];
+    const entries: string[] = [];
+    fake.subscribeBoard(to, { onRow: (r) => rows.push(r.title) });
+    fake.subscribeBoard(old, { onMoved: (s) => stubs.push(s) });
+    fake.subscribeIndex({ onBoard: (b) => entries.push(`${b.id === old ? 'old' : 'new'} ${b.threadCount}`) });
+    fake.seed.moveThread(thread, 'side');
+    await flush();
+    expect(rows).toEqual(['Hello']);
+    expect(stubs).toEqual([{ thread, title: 'Hello', movedTo: { id: to, slug: 'side', name: 'Side' }, movedAt: expect.any(String) }]);
+    expect(entries.sort()).toEqual(['new 1', 'old 0']);
+    expect(fake.broadcast.log.map((e) => e.topic + ' ' + e.event).slice(-4)).toEqual([`board:${to} row`, `board:${old} moved`, 'index board', 'index board']);
+    expect(stubs[0]).toEqual((await fake.boardPage('general', 1, []))!.stubs[0]);
+  });
+  test('a move older than movedStubDays sends no stub, and a thread moved back sends a row and no stub to the board it came back to', async () => {
+    const { fake, thread } = world();
+    const old = await boardId(fake, 'general');
+    fake.seed.board('side', 'Side');
+    const to = await boardId(fake, 'side');
+    const stubs: string[] = [];
+    fake.subscribeBoard(old, { onMoved: (s) => stubs.push(`old ${s.title}`) });
+    fake.subscribeBoard(to, { onMoved: (s) => stubs.push(`side ${s.title}`) });
+    fake.seed.moveThread(thread, 'side', { at: Date.now() - 400 * DAY });
+    await flush();
+    expect(stubs).toEqual([]);
+    fake.seed.moveThread(thread, 'general');
+    await flush();
+    expect(stubs).toEqual(['side Hello']);
+  });
+  test('a move older than movedStubDays sends gone to the old board, since it lists no stub', async () => {
+    const { fake, thread } = world();
+    const old = await boardId(fake, 'general');
+    fake.seed.board('side', 'Side');
+    const gone: string[] = [];
+    fake.subscribeBoard(old, { onGone: (id) => gone.push(id) });
+    fake.seed.moveThread(thread, 'side', { at: Date.now() - 400 * DAY });
+    await flush();
+    expect(gone).toEqual([thread]);
+    expect(fake.broadcast.log.map((e) => e.topic + ' ' + e.event)).toContain(`board:${old} gone`);
+  });
+  test('a close that moves more than 50 threads sends changed to both boards', async () => {
+    const { fake, anaFace } = world();
+    const old = await boardId(fake, 'general');
+    fake.seed.board('side', 'Side');
+    const to = await boardId(fake, 'side');
+    for (let i = 0; i < 50; i++) fake.seed.thread('general', anaFace, `T${i}`, 'x');
+    const changed: string[] = [];
+    fake.subscribeBoard(old, { onChanged: () => changed.push('old') });
+    fake.subscribeBoard(to, { onChanged: () => changed.push('side') });
+    fake.seed.closeBoard('general', { mergedInto: 'side' });
+    await flush();
+    expect(changed.sort()).toEqual(['old', 'side']);
+  });
+  test('a post reaches onRow with its new count and onBoard with the board\'s last post', async () => {
+    const { fake, anaFace, thread } = world();
+    const board = await boardId(fake, 'general');
+    const rows: number[] = [];
+    const boards: (string | null)[] = [];
+    fake.subscribeBoard(board, { onRow: (r) => rows.push(r.replies) });
+    fake.subscribeIndex({ onBoard: (b) => boards.push(b.lastThread) });
+    await fake.post(thread, anaFace, 'reply', null);
+    await flush();
+    expect(rows).toEqual([1]);
+    expect(boards).toEqual([thread]);
+  });
+  test('a settlement\'s wallet line, the real settlement path, is no poke, since a settlement is announced on reach', async () => {
+    const { fake, ana, anaFace } = world();
+    const mine = vi.fn();
+    fake.subscribeAccount({ onSelf: mine });
+    /* The real settlement path: the ledger's line credits the wallet through the settlement's own wallet row. */
+    fake.seed.settle({ ledger: [{ character: anaFace, reason: 'face.cheered', amount: 30 }] });
+    await flush();
+    expect(mine).not.toHaveBeenCalled();
+    expect((await fake.log()).wallet.map((e) => e.kind)).toEqual(['settlement']);
   });
   test('an edit is the post again under its own id; a reaction is a tally', async () => {
     const { fake, anaFace, boFace, thread, opener } = world();
     const post = must(await fake.post(thread, anaFace, 'one', null));
     await fake.edit(post.id, anaFace, 'two');
     await fake.react(opener, anaFace, 'fire');
-    expect(fake.broadcast.log.map((e) => e.event)).toEqual(['act', 'act', 'tally']);
+    expect(fake.broadcast.log.map((e) => e.event).filter((e) => e === 'act' || e === 'tally')).toEqual(['act', 'act', 'tally']);
   });
   test('a Turn, a new character, an invite and a mark are not broadcast', async () => {
     const { fake, anaFace, thread } = world();
@@ -796,7 +880,7 @@ describe('live events', () => {
     await fake.post(thread, anaFace, 'three', null);
     await flush();
     expect(got).toEqual([]);
-    expect(fake.broadcast.flush({ reverse: true, twice: true })).toBe(2);
+    expect(fake.broadcast.flush({ reverse: true, twice: true })).toBe(6); // two Acts, each with its row and board entry
     await flush();
     expect(got).toEqual([3, 3, 2, 2]);
   });
@@ -1274,6 +1358,15 @@ describe('what a list row shows', () => {
     const old = fake.seed.card(anaFace, opener, 'whoops');
     fake.seed.legacyNumber(old);
     expect(await place(old)).toEqual({ kind: 'play', card: 'whoops', on: post, from: null, at: null, board });
+  });
+
+  test('a play that kept a legacy place number counts in its thread summary: it is the last Act and moves lastAt', async () => {
+    const { fake, anaFace, opener, thread } = world();
+    const at = Date.now() + 5 * DAY;
+    const old = fake.seed.card(anaFace, opener, 'whoops', { at });
+    fake.seed.legacyNumber(old);
+    const row = await fake.thread(thread);
+    expect([row?.lastAct, row?.lastAt]).toEqual([old, new Date(at).toISOString()]);
   });
 
   test('a play on a board names the board as it is called now: a rename in force shows, and its end gives the old name back (0152)', async () => {
@@ -1808,6 +1901,21 @@ describe('the Vending Machine and a card play, refused as the server refuses the
     fake.signInAs(ana);
     return { fake, ana, anaFace, boFace, thread, opener };
   }
+
+  test('a purchase (a wallet move and a card ledger row) pokes its player alone with onSelf, and a settlement\'s wallet line does not', async () => {
+    const { fake, ana } = shopWorld(562, 1);
+    const mine = vi.fn();
+    const theirs = vi.fn();
+    fake.subscribeAccount({ onSelf: mine });
+    fake.signInAs(fake.seed.account('cy'));
+    fake.subscribeAccount({ onSelf: theirs });
+    fake.signInAs(ana);
+    must(await fake.buyCard(await slotOf(fake, 'splat')));
+    await flush();
+    expect(mine).toHaveBeenCalled();
+    expect(theirs).not.toHaveBeenCalled();
+    expect(fake.broadcast.log.filter((e) => e.event === 'self').map((e) => e.topic)).toEqual(expect.arrayContaining([`account:${ana}`]));
+  });
 
   test('buying takes the card\'s price from the settled wallet, and the count rises by one', async () => {
     const { fake } = shopWorld(562, 1);
@@ -2469,7 +2577,6 @@ describe('the player\'s own log: the ledger with its shares, the wallet\'s event
     expect(anas.settlements.flatMap((s) => s.lines.map((l) => l.character))).toEqual([anaFace]);
     expect(anas.cards).toEqual([]);
     expect(anas.wallet.map((e) => e.kind)).toEqual(['settlement']);
-    void ana;
   });
 });
 
@@ -2677,7 +2784,6 @@ describe('a card set face down, a ward and a trap, as the server holds them', ()
     expect(await fake.myFaceDown([set.id])).toEqual({ [set.id]: 'snare' });
     fake.signInAs(bo);
     expect(await fake.myFaceDown([set.id])).toEqual({});
-    void ana;
   });
 
   test('a Move is set face down like a set card, and a Use is refused, in the card\'s words', async () => {
@@ -2712,6 +2818,28 @@ describe('a card set face down, a ward and a trap, as the server holds them', ()
     expect(on.find((a) => a.kind === 'spring')?.payload).not.toHaveProperty('outcome');
     expect((await fake.myCards()).find((c) => c.card === 'blot')?.held).toBe(1);
     expect(must(await fake.playCard('blot', boFace, opener, {}, '')).payload.caught).toBeUndefined();
+  });
+
+  test('a trap\'s caught ledger row pokes the setter, and the one who was caught gets a poke of their own for the card they spent', async () => {
+    const { fake, ana, bo, anaFace, boFace, opener } = setup();
+    const set = must(await fake.setCard('snare', anaFace, opener, {}));
+    const setter = vi.fn();
+    fake.subscribeAccount({ onSelf: setter });
+    fake.signInAs(bo);
+    const other = vi.fn();
+    fake.subscribeAccount({ onSelf: other });
+    await flush();
+    expect(set.kind).toBe('set');
+    const [setterBefore, otherBefore] = [setter.mock.calls.length, other.mock.calls.length];
+    const logFrom = fake.broadcast.log.length;
+    must(await fake.playCard('blot', boFace, opener, {}, ''));
+    await flush();
+    /* Ana is poked for the caught ledger row (the spring Act names no character of hers), Bo for the card he played: one each. */
+    expect(setter.mock.calls.length - setterBefore).toBe(1);
+    expect(other.mock.calls.length - otherBefore).toBe(1);
+    const selfs = fake.broadcast.log.slice(logFrom).filter((e) => e.event === 'self').map((e) => e.topic);
+    expect(selfs.filter((t) => t === `account:${ana}`)).toHaveLength(1);
+    expect(selfs.filter((t) => t === `account:${bo}`)).toHaveLength(1);
   });
 
   test('a catching set card\'s catch is the setter\'s: a card in the hand, a ledger row and no payout', async () => {
@@ -4901,6 +5029,22 @@ describe('a drive and its gifts, refused and split as the database does', () => 
   }
   const walletOf = async (fake: ReturnType<typeof driveWorld>['fake'], who: string) => { fake.signInAs(who); return (await fake.wallet()).balance; };
 
+  test('a gift pokes the post\'s author (a grant-like wallet move from another player) and the giver, a settlement on the same fake pokes no one', async () => {
+    const { fake, ana, bo, anaFace, boFace, drive } = driveWorld();
+    const theirs = vi.fn();
+    const mine = vi.fn();
+    fake.signInAs(bo);
+    fake.subscribeAccount({ onSelf: theirs });
+    fake.signInAs(ana);
+    fake.subscribeAccount({ onSelf: mine });
+    fake.seed.settle({ ledger: [{ character: anaFace, reason: 'face.cheered', amount: 30 }, { character: boFace, reason: 'face.cheered', amount: 30 }] });
+    await flush();
+    expect([mine.mock.calls.length, theirs.mock.calls.length]).toEqual([0, 0]);
+    must(await fake.donate(anaFace, drive, 25));
+    await flush();
+    expect([mine.mock.calls.length, theirs.mock.calls.length]).toEqual([1, 1]);
+  });
+
   test('a gift takes the amount from the giver, sends the rest to the post\'s author, and answers with the Act and the giver\'s balance', async () => {
     const { fake, ana, bo, anaFace, thread, drive } = driveWorld();
     const given = must(await fake.donate(anaFace, drive, 25));
@@ -5004,7 +5148,6 @@ describe('a drive and its gifts, refused and split as the database does', () => 
     fake.seed.wallet(bo, 100);
     expect(must(await fake.donate(boFace, drive, 25)).balance).toBe(95);
     expect(await walletOf(fake, bo)).toBe(95);
-    void ana;
   });
 
   test('the wall holds the totals, the count and the latest gifts, newest first, and pages by a keyset cursor', async () => {
@@ -5237,8 +5380,7 @@ describe('a skim, a ride back and a scored-as play, as the server holds them', (
       expect((await returned(fake)).map((e) => e.act).sort()).toEqual(casts.slice(0, 3).map((c) => c.id).sort());
       expect((await returned(fake)).map((e) => e.price)).toEqual([0, 0, 0]);
       expect((await fake.postPlays([post])).plays.find((a) => a.id === (casts[0]!.id))?.payload).not.toHaveProperty('caught');
-      void ana;
-    });
+      });
 
     test('the own other mask of the sign\'s player is handed back exactly as a stranger is', async () => {
       const { fake, anaFace, anaHeel, posts } = rf();
@@ -5329,6 +5471,23 @@ describe('a skim, a ride back and a scored-as play, as the server holds them', (
       expect(spring.payload).toEqual({ card: 'lkback', trigger: 'cast', did: 'lockedOut', set: back.id, by: move.id, locks: boFace, until: new Date(Date.parse(spring.createdAt) + 24 * 3_600_000).toISOString() });
       expect((await fake.myCards()).find((c) => c.card === 'lksalty')!.held).toBe(before - 1);
       expect((await fake.log()).cards.filter((e) => e.kind === 'returned' || e.kind === 'caught')).toEqual([]);
+    });
+
+    test('the spring that locks a character pokes that character\'s owner for the lock, beside the ledger row of the play', async () => {
+      const { fake, ana, bo, anaFace, boFace, post } = lk();
+      must(await fake.setCard('lkback', anaFace, post, {}));
+      fake.signInAs(bo);
+      const boPokes = vi.fn();
+      fake.subscribeAccount({ onSelf: boPokes });
+      fake.signInAs(ana);
+      const anaPokes = vi.fn();
+      fake.subscribeAccount({ onSelf: anaPokes });
+      await flush();
+      fake.signInAs(bo);
+      must(await fake.playCard('lksalty', boFace, post, {}, ''));
+      await flush();
+      /* Bo: the spring that names him in \`locks\` and the ledger row of the card he played. Ana: the caught-style ledger row is not written for a lockout, so none. */
+      expect([boPokes.mock.calls.length, anaPokes.mock.calls.length]).toEqual([2, 0]);
     });
 
     test('the locked character is refused a post, a Move and a back in that thread in the SQL\'s words, until an admin ends it; its other mask and other threads are not held', async () => {
@@ -5607,30 +5766,45 @@ describe('the log\'s scored-as rows (card notes, Part 6, Task 6)', () => {
 
 /* ---------------------------------------------------------------------------------- a surface ---- */
 describe('a surface, as the server keeps it', () => {
-  const sql = readFileSync(resolve(process.cwd(), 'supabase/migrations/0317_surfaces.sql'), 'utf8');
+  const sql = readFileSync(resolve(process.cwd(), 'supabase/migrations/0456_surface_coats.sql'), 'utf8');
   /** The sentence the SQL raises, found in its text: `format('...')` or the literal, with each `%` and `%s` in place. */
   const sayings = {
     limit: /format\('(this wall is [^']*)'/.exec(sql)![1]!,
-    live: /exception '(this wall holds [^']*)'/.exec(sql)![1]!,
+    live: /exception '(This wall is full[^']*)'/.exec(sql)![1]!,
     author: /exception '(only the post''s author washes what is on it)'/.exec(sql)![1]!.replace(/''/g, '\''),
   };
   const said = (template: string, ...values: (number | string)[]) => { const v = [...values]; return template.replace(/%%/g, '\u0000').replace(/%s?/g, () => String(v.shift())).replace(/\u0000/g, '%'); };
 
   const stroke = (y: number, width: number, aspect = 1) => ({ width, aspect, points: [[0, y], [1, y]] as [number, number][] });
   const dab = (x: number, y = 0.5, width = 0.04) => ({ width, aspect: 1, points: [[x, y]] as [number, number][] });
+  /** A card whose draws are a list of strokes (and groups, to be placed) and whose washes name the draws they cut, with the presses of each, as Graffiti's do. */
+  const isList = (v: unknown): v is unknown[] => Array.isArray(v);
   const slab: CardRules<unknown> = {
     key: 'slab', name: 'Slab', alignment: 'salty', rarity: 'common', stack: 1, reaches: ['post'], playPrice: () => 0,
     canApply: (target, effects, _config, now) => landsOn({ key: 'slab', reaches: ['post'] }, target, effects, now),
     validateConfig: (c) => ok(c),
     surface: {
-      limitKey: 'slab.limit', mostLive: 2,
-      validateDraw: (input) => (typeof input === 'object' && input !== null && Array.isArray((input as { strokes?: unknown }).strokes) ? ok({ strokes: (input as { strokes: never[] }).strokes, payload: { strokes: (input as { strokes: unknown[] }).strokes } }) : refuse('a drawing holds its strokes as a list')),
-      validateWash: (input) => (typeof input === 'object' && input !== null && Array.isArray((input as { strokes?: unknown }).strokes) ? ok({ strokes: (input as { strokes: never[] }).strokes, payload: { strokes: (input as { strokes: unknown[] }).strokes } }) : refuse('a drawing holds its strokes as a list')),
+      limitKey: 'slab.limit', mostLive: 2, coats: { line: 20, most: 40 },
+      validateDraw: (input) => {
+        const i = input as { strokes?: unknown; groups?: unknown; legacy?: unknown };
+        if (typeof input !== 'object' || input === null || !isList(i.strokes)) return refuse('a drawing holds its strokes as a list');
+        const strokes = i.strokes as never[];
+        return ok({ strokes, payload: i.legacy === true ? { strokes } : { box: { w: 60, h: 40 }, groups: isList(i.groups) ? i.groups : [], strokes } });
+      },
+      validateWash: (input, draws) => {
+        const cuts = typeof input === 'object' && input !== null ? (input as { cuts?: unknown }).cuts : undefined;
+        if (!isList(cuts)) return refuse('a wash holds its cuts as a list');
+        const named = cuts as { draw: string; presses: [number, number][]; radius: number }[];
+        for (const c of named) if (!draws.has(c.draw)) return refuse('that tag is not live');
+        return ok({ cuts: named.map((c) => ({ draw: c.draw, presses: c.presses, radius: c.radius, aspect: 1 })), payload: { cuts: named } });
+      },
     },
   };
+  /** One straight pass of the sponge along `y`: presses every third of its radius, which takes one coat (10 tenths) under their path, whatever lies within a hundredth of it. */
+  const pass = (draw: string, y = 0.5, radius = 0.5) => ({ cuts: [{ draw, presses: Array.from({ length: 13 }, (_, k): [number, number] => [-0.5 + (k * radius) / 3, y]), radius }] });
   const surfaced: Instance = { ...instance, cards: [slab as unknown as CardRules], settings: { ...settings, cardSettings: { 'slab.limit': 40 } } };
-  function wall() {
-    const fake = createFake({ instance: surfaced });
+  function wall(inst: Instance = surfaced, card = 'slab') {
+    const fake = createFake({ instance: inst });
     const ana = fake.seed.account('ana');
     const bo = fake.seed.account('bo');
     const anaFace = fake.seed.character(ana, 'Ana Face', 'face');
@@ -5638,7 +5812,7 @@ describe('a surface, as the server keeps it', () => {
     const boFace = fake.seed.character(bo, 'Bo Face', 'face');
     const { thread } = fake.seed.thread('general', boFace, 'Hello', 'First post');
     const post = fake.seed.post(thread, anaFace, 'a post of Ana\'s');
-    const play = fake.seed.card(boFace, post, 'slab');
+    const play = fake.seed.card(boFace, post, card);
     fake.signInAs(ana);
     return { fake, ana, bo, anaFace, anaHeel, boFace, thread, post, play };
   }
@@ -5701,13 +5875,14 @@ describe('a surface, as the server keeps it', () => {
   });
 
   test('a wash tells nobody, the author\'s own and the caster\'s alike', async () => {
-    const { fake, ana, bo, anaFace, play } = wall();
+    const { fake, ana, bo, anaFace, boFace, play } = wall();
+    fake.signInAs(bo);
+    const tag = must(await fake.draw(play, boFace, { strokes: [dab(0.5)] }));
     const heard: { kind: string; sub: string | null }[] = [];
     fake.subscribeAccount({ onAlert: (a) => heard.push(a) });
-    fake.signInAs(bo);
-    fake.subscribeAccount({ onAlert: (a) => heard.push(a) });
     fake.signInAs(ana);
-    const washed = must(await fake.wash(play, anaFace, { strokes: [dab(0.5, 0.5, 0.02)] }));
+    fake.subscribeAccount({ onAlert: (a) => heard.push(a) });
+    const washed = must(await fake.wash(play, anaFace, pass(tag.id)));
     await flush();
     expect(heard).toEqual([]);
     expect((await fake.alerts()).filter((a) => a.act === washed.id)).toEqual([]);
@@ -5715,17 +5890,20 @@ describe('a surface, as the server keeps it', () => {
     expect((await fake.alerts()).filter((a) => a.act === washed.id)).toEqual([]);
   });
 
-  test('the limit\'s refusal says what the database says, with the same numbers', async () => {
+  test('the limit\'s refusal says what the database says, with the same numbers (a draw over another\'s ink is paid for again)', async () => {
     const { fake, anaHeel, play } = wall();
     const first = [stroke(0.5, 0.25)];
     const before = count(cellsOf(first));
     expect(await fake.draw(play, anaHeel, { strokes: first })).toMatchObject({ ok: true });
     const second = [stroke(0.1, 0.25)];
-    const together = count(cellsOf([...first, ...second]));
+    const together = before + count(cellsOf(second));
     expect(together).toBeGreaterThan(4000);
     const refusal = await fake.draw(play, anaHeel, { strokes: second });
     expect(refusal).toEqual(refused(said(sayings.limit, Math.floor(before / 100), 40, Math.ceil(together / 100))));
     expect(sayings.limit).toBe('this wall is %s%% covered, and its limit is %s%%; this tag would take it to %s%%');
+    /* The same cells again cost the same again: the sum is over draws, not over cells. */
+    const again = await fake.draw(play, anaHeel, { strokes: [stroke(0.5, 0.25), stroke(0.5, 0.25)] });
+    expect(again).toEqual(refused(said(sayings.limit, Math.floor(before / 100), 40, Math.ceil(2 * before / 100))));
   });
 
   test('a limit that is not a whole percent is shown rounded down, as the database shows it (4060 cells say 40%), and the figure after the tag is rounded up', async () => {
@@ -5739,44 +5917,114 @@ describe('a surface, as the server keeps it', () => {
     const before = count(cellsOf(first));
     expect(await fake.draw(play, face, { strokes: first })).toMatchObject({ ok: true });
     const second = [stroke(0.1, 0.25)];
-    const together = count(cellsOf([...first, ...second]));
+    const together = before + count(cellsOf(second));
     expect(together).toBeGreaterThan(4060);
     expect(await fake.draw(play, face, { strokes: second })).toEqual(refused(said(sayings.limit, Math.floor(before / 100), Math.floor(4060 / 100.0), Math.ceil(together / 100))));
   });
 
-  test('the live count\'s refusal says what the database says, and painting over a tag is the way out', async () => {
-    const { fake, anaFace, anaHeel, play } = wall();
-    expect(await fake.draw(play, anaHeel, { strokes: [dab(0.1)] })).toMatchObject({ ok: true });
+  test('the live count\'s refusal says what the database says, and washing a tag off is the way out (painting over one is not)', async () => {
+    const { fake, ana, anaFace, anaHeel, play } = wall();
+    const first = must(await fake.draw(play, anaHeel, { strokes: [dab(0.1)] }));
     expect(await fake.draw(play, anaFace, { strokes: [dab(0.5)] })).toMatchObject({ ok: true });
     expect(await fake.draw(play, anaFace, { strokes: [dab(0.9)] })).toEqual(refused(said(sayings.live, 2)));
-    /* A draw over the first tag leaves two tags live. */
-    expect(await fake.draw(play, anaFace, { strokes: [dab(0.1, 0.5, 0.2)] })).toMatchObject({ ok: true });
+    /* A draw over the first tag leaves it live: ink over ink is another tag. */
+    expect(await fake.draw(play, anaFace, { strokes: [dab(0.1, 0.5, 0.2)] })).toEqual(refused(said(sayings.live, 2)));
+    fake.signInAs(ana);
+    must(await fake.wash(play, anaFace, pass(first.id)));
+    must(await fake.wash(play, anaFace, pass(first.id)));
+    expect(await fake.draw(play, anaHeel, { strokes: [dab(0.9)] })).toMatchObject({ ok: true });
     const held = (await fake.surfaceActs(play))!;
-    expect(held.acts).toHaveLength(2);
+    expect(held.acts.map((a) => a.kind)).toEqual(['draw', 'draw']);
     expect(held.older).toBe(1);
   });
 
-  test('a draw answers with the cells covered and the live list, and the surface reads them back, oldest first, with each draw\'s share', async () => {
+  test('a draw answers with the cells covered and the live list, and the surface reads them back, oldest first, with each draw\'s share and places', async () => {
     const { fake, anaHeel, play, thread } = wall();
     const written = must(await fake.draw(play, anaHeel, { strokes: [dab(0.5)] }));
     const cells = count(cellsOf([dab(0.5)]));
     expect(cells).toBeGreaterThan(0);
     expect(written).toMatchObject({ kind: 'draw', character: anaHeel, targetActId: play, covered: cells, live: [written.id] });
     expect(written.seq).toBeNull();
+    expect(JSON.stringify(written.payload)).not.toMatch(/"(coats|cells|takes)"/u);
     const held = (await fake.surfaceActs(play))!;
     expect(held.covered).toBe(cells);
-    expect(held.acts.map((a) => [a.id, a.kind, a.share])).toEqual([[written.id, 'draw', cells]]);
+    expect(held.acts.map((a) => [a.id, a.kind, a.share, a.places])).toEqual([[written.id, 'draw', cells, []]]);
     const page = (await fake.threadPage(thread, {}, null, []))!;
     expect(page.surfaces).toEqual({ [play]: { covered: cells, live: [written.id] } });
   });
 
-  test('a draw nobody draws over keeps its share, and one painted over wholly is no longer live', async () => {
+  test('a draw over another keeps its own share (overlap is paid), and the one beneath stays live until a wash clears it', async () => {
     const { fake, anaHeel, play } = wall();
     const a = must(await fake.draw(play, anaHeel, { strokes: [dab(0.5)] }));
     const b = must(await fake.draw(play, anaHeel, { strokes: [dab(0.5, 0.5, 0.1)] }));
-    expect(b.live).toEqual([b.id]);
-    expect((await fake.surfaceActs(play))!.older).toBe(1);
-    expect(a.id).not.toBe(b.id);
+    const [under, over] = [count(cellsOf([dab(0.5)])), count(cellsOf([dab(0.5, 0.5, 0.1)]))];
+    expect(b.live).toEqual([a.id, b.id]);
+    expect(b.covered).toBe(under + over);
+    const held = (await fake.surfaceActs(play))!;
+    expect(held.acts.map((x) => x.share)).toEqual([under, over]);
+    expect(held.older).toBe(0);
+  });
+
+  test('a draw then two one-pass washes: the first leaves it see-through and covering as before, the second clears it, and the draw leaves with its washes (supabase/tests/0456-surface-coats.sql, section 4)', async () => {
+    const { fake, ana, anaFace, boFace, play } = wall();
+    const bo = fake.seed.account('bo2');
+    fake.seed.character(bo, 'Bo Two', 'heel');
+    const d = must(await fake.draw(play, anaFace, { strokes: [stroke(0.5, 0.1)] }));
+    const keep = must(await fake.draw(play, anaFace, { strokes: [dab(0.5, 0.2)] }));
+    const [whole, small] = [count(cellsOf([stroke(0.5, 0.1)])), count(cellsOf([dab(0.5, 0.2)]))];
+    fake.signInAs(ana);
+    const one = must(await fake.wash(play, anaFace, pass(d.id)));
+    expect(one.covered).toBe(whole + small);
+    expect(one.live).toEqual([d.id, keep.id, one.id]);
+    expect(one.payload).toMatchObject({ uncovered: 0, cut: [] });
+    expect((await fake.surfaceActs(play))!.acts.find((a) => a.id === d.id)).toMatchObject({ share: whole });
+    const two = must(await fake.wash(play, anaFace, pass(d.id)));
+    expect(two.covered).toBe(small);
+    expect(two.live).toEqual([keep.id]);
+    expect(two.payload).toMatchObject({ uncovered: whole, cut: [{ draw: d.id, took: whole }] });
+    const held = (await fake.surfaceActs(play))!;
+    expect(held.acts.map((a) => a.id)).toEqual([keep.id]);
+    expect(held.covered).toBe(small);
+    expect(held.older).toBe(1);
+    expect(boFace).toBeTruthy();
+  });
+
+  test('a wash that changes nothing is written and never live, and one that names a draw not live is refused in the card\'s words', async () => {
+    const { fake, anaFace, play } = wall();
+    const tag = must(await fake.draw(play, anaFace, { strokes: [dab(0.5)] }));
+    const missed = must(await fake.wash(play, anaFace, { cuts: [{ draw: tag.id, presses: [[0.5, 0.95]], radius: 0.02 }] }));
+    expect(missed.live).toEqual([tag.id]);
+    expect(missed.covered).toBe(count(cellsOf([dab(0.5)])));
+    expect(missed.payload).toMatchObject({ uncovered: 0, cut: [] });
+    expect(await fake.wash(play, anaFace, pass('not-a-draw'))).toEqual(refused('that tag is not live'));
+  });
+
+  test('a draw\'s cells held at 1 tenth are stored as clean, so a wash that takes only them changes nothing and is never live (surface_lay, 0456)', async () => {
+    /* A card whose strokes each lay one tenth: where two cross the cell holds 2 and is painted, everywhere else it holds 1 and is clean. */
+    const thin = { ...slab, key: 'thin', surface: { ...slab.surface!, coats: { line: 1, most: 40 } } };
+    const { fake, anaFace, play } = wall({ ...surfaced, cards: [thin as unknown as CardRules] }, 'thin');
+    const tag = must(await fake.draw(play, anaFace, { strokes: [stroke(0.5, 0.1), dab(0.5, 0.5, 0.02)] }));
+    const painted = tag.covered;
+    expect(painted).toBeGreaterThan(0);
+    expect(painted).toBeLessThan(count(cellsOf([stroke(0.5, 0.1)])));
+    /* The sponge passes over the left of the stroke, where the cells hold 1 tenth. */
+    const rub = must(await fake.wash(play, anaFace, { cuts: [{ draw: tag.id, presses: Array.from({ length: 12 }, (_, k): [number, number] => [0.05 + k * 0.01, 0.5]), radius: 0.02 }] }));
+    expect(rub.payload).toMatchObject({ uncovered: 0, cut: [] });
+    expect(rub.live).toEqual([tag.id]);
+    expect(rub.covered).toBe(painted);
+    const held = (await fake.surfaceActs(play))!;
+    expect(held.acts.map((a) => a.id)).toEqual([tag.id]);
+    expect(held.older).toBe(0);
+  });
+
+  test('a draw of the old shape lays 20 tenths on each cell it set, so one pass thins it and a second clears it', async () => {
+    const { fake, ana, anaFace, play } = wall();
+    const old = must(await fake.draw(play, anaFace, { strokes: [dab(0.5)], legacy: true }));
+    const cells = count(cellsOf([dab(0.5)]));
+    expect(old.covered).toBe(cells);
+    fake.signInAs(ana);
+    expect(must(await fake.wash(play, anaFace, pass(old.id))).covered).toBe(cells);
+    expect(must(await fake.wash(play, anaFace, pass(old.id))).covered).toBe(0);
   });
 
   test('the log reads a surface as the views do: the drawer\'s draw and the wash that cut it, the author\'s walls and washes, and nothing for a third player', async () => {
@@ -5784,42 +6032,41 @@ describe('a surface, as the server keeps it', () => {
     const cy = fake.seed.account('cy');
     fake.seed.character(cy, 'Cy Face', 'face');
     fake.signInAs(bo);
-    must(await fake.draw(play, boFace, { strokes: [dab(0.5)] }));
+    const theirs = must(await fake.draw(play, boFace, { strokes: [dab(0.5)] }));
     fake.signInAs(ana);
     must(await fake.draw(play, anaHeel, { strokes: [dab(0.2)] }));
-    const washed = must(await fake.wash(play, anaFace, { strokes: [dab(0.5, 0.5, 0.02)] }));
-    must(await fake.wash(play, anaFace, { strokes: [dab(0.5, 0.5, 0.02)] }));
+    must(await fake.wash(play, anaFace, pass(theirs.id)));
+    const washed = must(await fake.wash(play, anaFace, pass(theirs.id)));
     const whole = count(cellsOf([dab(0.5)]));
-    const took = count(cellsOf([dab(0.5, 0.5, 0.02)]));
     const row = (act: string, kind: string, character: string, mine: string, cells: number) => expect.objectContaining({ act, kind, play, post, character, mine, cells });
-    /* The author: the other player's draw on their post, then their own two washes (the second over bare cells took none); their own other mask's draw is the drawer's line. */
+    /* The author: the other player's draw on their post, then their own two washes (the first took no cell clean); their own other mask's draw is the drawer's line. */
     const own = await fake.log();
-    expect(own.wallsDrawn!.map((r) => [r.kind, r.character, r.cells])).toEqual([['wash', anaFace, 0], ['wash', anaFace, took], ['draw', boFace, whole]]);
+    expect(own.wallsDrawn!.map((r) => [r.kind, r.character, r.cells])).toEqual([['wash', anaFace, whole], ['wash', anaFace, 0], ['draw', boFace, whole]]);
     expect(own.wallsDrawn!.every((r) => r.mine === anaFace && r.post === post && r.play === play)).toBe(true);
-    expect(own.wallsDrawn![1]).toEqual(row(washed.id, 'wash', anaFace, anaFace, took));
+    expect(own.wallsDrawn![0]).toEqual(row(washed.id, 'wash', anaFace, anaFace, whole));
     expect(own.draws!.map((r) => [r.kind, r.mine, r.cells])).toEqual([['draw', anaHeel, count(cellsOf([dab(0.2)]))]]);
-    /* The drawer: the draw, and the wash that cut it (the author's own cut nothing of the draw's twice: the second wash took none). */
+    /* The drawer: the draw, and the wash that cleared it (the first pass cleared nothing of it, so it has no line). */
     fake.signInAs(bo);
     const drawer = await fake.log();
-    expect(drawer.draws!.map((r) => [r.kind, r.character, r.mine, r.cells])).toEqual([['cut', anaFace, boFace, took], ['draw', boFace, boFace, whole]]);
+    expect(drawer.draws!.map((r) => [r.kind, r.character, r.mine, r.cells])).toEqual([['cut', anaFace, boFace, whole], ['draw', boFace, boFace, whole]]);
     expect(drawer.wallsDrawn).toEqual([]);
     fake.signInAs(cy);
     const third = await fake.log();
     expect([third.draws, third.wallsDrawn]).toEqual([[], []]);
   });
 
-  test('only the post\'s own character washes, in the database\'s words; a wash takes cells off, and a full wash leaves nothing live', async () => {
+  test('only the post\'s own character washes, in the database\'s words; a pass thins a tag, and the second clears it and leaves nothing live', async () => {
     const { fake, anaFace, anaHeel, boFace, play } = wall();
     const ink = { strokes: [dab(0.5)] };
-    must(await fake.draw(play, anaHeel, ink));
-    expect(await fake.wash(play, anaHeel, ink)).toEqual(refused(sayings.author));
-    expect(await fake.wash(play, boFace, ink)).toEqual(refused('you do not play that character'));
+    const tag = must(await fake.draw(play, anaHeel, ink));
+    expect(await fake.wash(play, anaHeel, pass(tag.id))).toEqual(refused(sayings.author));
+    expect(await fake.wash(play, boFace, pass(tag.id))).toEqual(refused('you do not play that character'));
     expect(sayings.author).toBe('only the post\'s author washes what is on it');
-    const half = must(await fake.wash(play, anaFace, { strokes: [dab(0.5, 0.5, 0.02)] }));
-    expect(half).toMatchObject({ kind: 'wash', character: anaFace });
-    expect(half.covered).toBe(count(cellsOf([dab(0.5)])) - count(cellsOf([dab(0.5, 0.5, 0.02)])));
-    expect(half.live).toHaveLength(2);
-    const all = must(await fake.wash(play, anaFace, { strokes: [dab(0.5, 0.5, 0.1)] }));
+    const thinned = must(await fake.wash(play, anaFace, pass(tag.id)));
+    expect(thinned).toMatchObject({ kind: 'wash', character: anaFace });
+    expect(thinned.covered).toBe(count(cellsOf([dab(0.5)])));
+    expect(thinned.live).toHaveLength(2);
+    const all = must(await fake.wash(play, anaFace, pass(tag.id)));
     expect(all.covered).toBe(0);
     expect(all.live).toEqual([]);
   });
@@ -5840,21 +6087,24 @@ describe('a surface, as the server keeps it', () => {
     const post = fake.seed.post(thread, anaFace, 'a post of Ana\'s');
     const play = fake.seed.card(boFace, post, 'slab');
     fake.signInAs(bo);
-    must(await fake.draw(play, boFace, { strokes: [dab(0.5)] }));
+    const gone = must(await fake.draw(play, boFace, { strokes: [dab(0.2)] }));
+    const kept = must(await fake.draw(play, boFace, { strokes: [dab(0.8)] }));
     fake.signInAs(ana);
-    const washed = must(await fake.wash(play, anaFace, { strokes: [dab(0.5, 0.5, 0.02)] }));
-    expect((await fake.surfaceActs(play))!.acts.find((a) => a.id === washed.id)).toMatchObject({ character: anaFace });
+    must(await fake.wash(play, anaFace, pass(gone.id)));
+    must(await fake.wash(play, anaFace, pass(gone.id)));
+    const thinned = must(await fake.wash(play, anaFace, pass(kept.id)));
+    expect((await fake.surfaceActs(play))!.acts.find((a) => a.id === thinned.id)).toMatchObject({ character: anaFace });
     fake.seed.cards(bo, { whodunnit: 1 });
     fake.signInAs(bo);
     must(await fake.playCard('whodunnit', boFace, post, {}, ''));
     const stand = (await fake.act(post))!.character!;
     expect(stand).not.toBe(anaFace);
     const held = (await fake.surfaceActs(play))!;
-    expect(held.acts.find((a) => a.id === washed.id)).toMatchObject({ kind: 'wash', character: stand });
-    expect(held.acts.find((a) => a.kind === 'draw')).toMatchObject({ character: boFace });
+    expect(held.acts.find((a) => a.id === thinned.id)).toMatchObject({ kind: 'wash', character: stand });
+    expect(held.acts.find((a) => a.id === kept.id)).toMatchObject({ kind: 'draw', character: boFace });
     expect((await fake.log()).draws!.filter((r) => r.kind === 'cut').map((r) => r.character)).toEqual([stand]);
     fake.signInAs(ana);
-    expect((await fake.log()).wallsDrawn!.filter((r) => r.kind === 'wash').map((r) => r.character)).toEqual([anaFace]);
+    expect((await fake.log()).wallsDrawn!.filter((r) => r.kind === 'wash').map((r) => r.character)).toEqual([anaFace, anaFace, anaFace]);
   });
 
   test('a draw or a wash on a play that is no surface, or that an admin ended, is refused', async () => {
@@ -5877,6 +6127,141 @@ describe('a surface, as the server keeps it', () => {
     const written = must(await fake.draw(play, anaHeel, { strokes: [dab(0.5)] }));
     await flush();
     expect(heard).toEqual([[play, written.covered]]);
+  });
+
+  /* Where a draw's groups are attached, and how an edit moves them (act/core.ts's placesOfDraw and placesOfEdit; 0456's surface_places). */
+  describe('places', () => {
+    const BODY = 'The quick brown fox jumps over the lazy dog';
+    const FOX = BODY.indexOf('fox');
+    const THE = BODY.indexOf('the');
+    const text = (version: string, at = FOX, len = 3) => ({ kind: 'text' as const, version, at, len, dx: 1, dy: 0.5 });
+    const placed = (inst: Instance = surfaced) => {
+      const w = wall(inst);
+      const post = w.fake.seed.post(w.thread, w.anaFace, BODY);
+      const play = w.fake.seed.card(w.boFace, post, 'slab');
+      return { ...w, post, play };
+    };
+    const group = (anchor: unknown) => ({ at: [0.5, 0.5], anchor, unit: 'em', strokes: [] });
+    const placesOf = async (fake: ReturnType<typeof createFake>, play: string) => (await fake.surfaceActs(play))!.acts.filter((a) => a.kind === 'draw').map((a) => a.places);
+
+    test('a draw on the current version has its own attachments as its places, and a box group has none', async () => {
+      const { fake, anaHeel, post, play } = placed();
+      must(await fake.draw(play, anaHeel, { strokes: [dab(0.5)], groups: [group(text(post)), group({ kind: 'box' }), group({ kind: 'text', version: post, at: 4, len: 5, dx: 0, dy: 0 })] }));
+      expect(await placesOf(fake, play)).toEqual([[{ grp: 0, place: text(post) }, { grp: 2, place: { kind: 'text', version: post, at: 4, len: 5, dx: 0, dy: 0 } }]]);
+    });
+
+    test('a draw on an older version has its places mapped to the current one, and null where its words were touched', async () => {
+      const { fake, post, play, anaFace, anaHeel } = placed();
+      const edit = fake.seed.edit(post, anaFace, `Oh. ${BODY.replace('fox', 'cat')}`);
+      const kept = { kind: 'text' as const, version: post, at: THE, len: 3, dx: 0, dy: 0 };
+      must(await fake.draw(play, anaHeel, { strokes: [dab(0.5)], groups: [group(text(post)), group(kept)] }));
+      const [places] = await placesOf(fake, play);
+      expect(places).toEqual([{ grp: 0, place: null }, { grp: 1, place: { ...kept, at: kept.at + 4 } }]);
+      expect(edit).toBeTruthy();
+    });
+
+    test('a draw naming a version the post never had is refused in the act function\'s words', async () => {
+      const { fake, anaHeel, play } = placed();
+      expect(await fake.draw(play, anaHeel, { strokes: [dab(0.5)], groups: [group(text('11111111-1111-4111-8111-111111111111'))] }))
+        .toEqual(refused('That post\'s words aren\'t the ones you drew on. Reload it and tag again.'));
+      expect((await fake.surfaceActs(play))!.acts).toHaveLength(0);
+    });
+
+    test('an edit moves each live group with its words, writes the places against the edit, and a group already fallen stays fallen', async () => {
+      const { fake, post, play, anaFace, anaHeel } = placed();
+      must(await fake.draw(play, anaHeel, { strokes: [dab(0.5)], groups: [group(text(post)), group(text(post, THE)), group({ kind: 'box' })] }));
+      fake.seed.edit(post, anaFace, `Oh. ${BODY}`);
+      let [places] = await placesOf(fake, play);
+      expect(places).toEqual([{ grp: 0, place: { ...text(post), at: FOX + 4 } }, { grp: 1, place: { ...text(post, THE), at: THE + 4 } }]);
+      /* A second edit touches the fox: that group falls to its box spot (null), and the other follows its words. */
+      fake.seed.edit(post, anaFace, `Oh. ${BODY.replace('fox', 'cat')}`);
+      [places] = await placesOf(fake, play);
+      expect(places).toEqual([{ grp: 0, place: null }, { grp: 1, place: { ...text(post, THE), at: THE + 4 } }]);
+      /* A third edit puts the fox back, and the fallen group does not come back with it. */
+      fake.seed.edit(post, anaFace, `Oh. ${BODY}`);
+      [places] = await placesOf(fake, play);
+      expect(places).toEqual([{ grp: 1, place: { ...text(post, THE), at: THE + 4 } }]);
+    });
+
+    test('an edit maps the groups against the new words under the verdict the new words hold, not the one the old version held', async () => {
+      const { fake, post, play, anaFace, anaHeel, thread, boFace } = placed({ ...surfaced, settings: { ...surfaced.settings, postMaxLength: 500 } });
+      const quoted = fake.seed.post(thread, boFace, 'Words that nobody here wrote down');
+      must(await fake.draw(play, anaHeel, { strokes: [dab(0.5)], groups: [group(text(post))] }));
+      /* The quote's words are in no version of the post it names, so the edit's own verdict forges it, and a forged quote's words count as the post's own. */
+      const body = `[quote=${quoted}]made up words[/quote] ${BODY}`;
+      fake.seed.edit(post, anaFace, body);
+      const real = contentOf(body, new Set([quoted])).text.indexOf('fox');
+      expect(real).not.toBe(contentOf(body).text.indexOf('fox'));
+      expect(await placesOf(fake, play)).toEqual([[{ grp: 0, place: { ...text(post), at: real } }]]);
+    });
+
+    test('an edit of a post whose current version an admin hid reads that version as the database does (no words), so every text group falls to its box spot, and the edit is not refused (surface_groups_on)', async () => {
+      const { fake, post, play, anaFace, anaHeel } = placed();
+      must(await fake.draw(play, anaHeel, { strokes: [dab(0.5)], groups: [group(text(post)), group(text(post, THE))] }));
+      fake.seed.hide(post, 'hide');
+      fake.seed.edit(post, anaFace, `Oh. ${BODY}`);
+      expect(await placesOf(fake, play)).toEqual([[{ grp: 0, place: null }, { grp: 1, place: null }]]);
+    });
+
+    test('a post on the page carries its current version: its own id, then its latest edit\'s, a hidden one included (thread_page, 0456)', async () => {
+      const { fake, post, thread, anaFace } = placed();
+      const versionOnPage = async () => (await fake.threadPage(thread, { page: 1 }, 20, []))!.acts.find((a) => a.id === post)!.version;
+      expect(await versionOnPage()).toBe(post);
+      const first = fake.seed.edit(post, anaFace, `Oh. ${BODY}`);
+      expect(await versionOnPage()).toBe(first);
+      const second = fake.seed.edit(post, anaFace, `Again. ${BODY}`);
+      expect(await versionOnPage()).toBe(second);
+      fake.seed.hide(second, 'hide');
+      expect(await versionOnPage()).toBe(second);
+    });
+
+    test('a draw whose current version an admin hid is mapped against no words, as surface_version_pair gives it, and is not refused: a group drawn on an older version has a null place', async () => {
+      const { fake, post, play, anaFace, anaHeel } = placed();
+      const edit = fake.seed.edit(post, anaFace, `Oh. ${BODY}`);
+      fake.seed.hide(edit, 'hide');
+      must(await fake.draw(play, anaHeel, { strokes: [dab(0.5)], groups: [group(text(post)), group({ kind: 'box' })] }));
+      expect(await placesOf(fake, play)).toEqual([[{ grp: 0, place: null }]]);
+    });
+
+    test('a wash and a later draw leave an earlier draw\'s places as they were', async () => {
+      const { fake, ana, post, play, anaFace, anaHeel } = placed();
+      const tag = must(await fake.draw(play, anaHeel, { strokes: [dab(0.5)], groups: [group(text(post))] }));
+      must(await fake.draw(play, anaHeel, { strokes: [dab(0.2)], groups: [group(text(post, THE))] }));
+      fake.signInAs(ana);
+      must(await fake.wash(play, anaFace, pass(tag.id)));
+      expect(await placesOf(fake, play)).toEqual([[{ grp: 0, place: text(post) }], [{ grp: 0, place: text(post, THE) }]]);
+    });
+  });
+
+  /* A draw's declared frame is held to its post, as the act function holds it (core.ts frameHeld, issue #1259): a card that names the frame its drawer declared (`frameOf`). */
+  describe('a declared frame, held to the post', () => {
+    const framed: CardRules<unknown> = {
+      ...slab, key: 'frame-slab',
+      surface: {
+        ...slab.surface!,
+        validateDraw: (input) => {
+          const i = input as { strokes?: unknown; box?: { w: number; h: number } };
+          if (typeof input !== 'object' || input === null || !isList(i.strokes) || i.box === undefined) return refuse('a drawing holds its strokes and its box');
+          return ok({ strokes: i.strokes as never[], payload: { box: i.box, groups: [], strokes: i.strokes } });
+        },
+        frameOf: (p) => ({ box: p.box as { w: number; h: number }, imageEms: [] }),
+      },
+    };
+    const on: Instance = { ...instance, cards: [framed as unknown as CardRules], settings: { ...settings, cardSettings: { 'slab.limit': 40 } } };
+    const WORDS = 'That tag is drawn bigger than this post. Reload it and tag again.';
+    test('a draw whose box is far taller than its post is refused in the words that say it is bigger than the post; an honest one lands', async () => {
+      const { fake, play, anaHeel } = wall(on, 'frame-slab');
+      expect(await fake.draw(play, anaHeel, { strokes: [dab(0.5)], box: { w: 200, h: 2000 } })).toEqual(refused(WORDS));
+      expect((await fake.surfaceActs(play))!.acts).toHaveLength(0);
+      must(await fake.draw(play, anaHeel, { strokes: [dab(0.5)], box: { w: 60, h: 23.5 } }));
+    });
+    test('a play\'s first draw is held too, and refused on `first`', async () => {
+      const { fake, ana, anaFace, thread } = wall(on, 'frame-slab');
+      const post = fake.seed.post(thread, anaFace, 'a clean post');
+      fake.seed.cards(ana, { 'frame-slab': 2 });
+      expect(await fake.playCard('frame-slab', anaFace, post, {}, '', undefined, undefined, { strokes: [dab(0.5)], box: { w: 200, h: 2000 } })).toEqual({ ok: false, error: WORDS, field: 'first' });
+      expect(await fake.playCard('frame-slab', anaFace, post, {}, '', undefined, undefined, { strokes: [dab(0.5)], box: { w: 60, h: 23.5 } })).toMatchObject({ ok: true });
+    });
   });
 });
 
@@ -7008,6 +7393,104 @@ describe('discipline cards: hearts, the Unban and Take the Fall', () => {
     fake.signInAs(fake.seed.account('boss', { admin: true }));
     must(await fake.reverseCard(played.id));
     expect(await warn(boFace)).toBe(9);
+  });
+
+  test('what ends or rules on a ban pokes the banned character\'s owner: an unban play, an admin end of the play, and an appeal\'s ruling', async () => {
+    const { fake, ana, bo, anaFace, boFace, opener, file, now } = world();
+    const boPokes = vi.fn();
+    const anaPokes = vi.fn();
+    fake.signInAs(bo);
+    fake.subscribeAccount({ onSelf: boPokes });
+    fake.signInAs(ana);
+    fake.subscribeAccount({ onSelf: anaPokes });
+    const ban = fake.seed.ban(boFace, now + 3 * DAY, { infraction: file(7, DAY), days: 3 });
+    await flush();
+    /* The infraction and the ban each poke the banned owner (two Acts), Ana none. */
+    expect([boPokes.mock.calls.length, anaPokes.mock.calls.length]).toEqual([2, 0]);
+    /* An unban play: the Act is Ana's own card, and the lift row pokes the banned owner (and Ana's wallet and ledger move for the play). */
+    const played = must(await fake.playCard('t-ultra', anaFace, boFace, {}, '', 'character', opener));
+    await flush();
+    expect(boPokes.mock.calls.length).toBe(3);
+    /* The admin's end of that play: the card_end names the play, whose lift names the ban's character. */
+    const before = boPokes.mock.calls.length;
+    const boss = fake.seed.account('boss', { admin: true });
+    fake.signInAs(boss);
+    must(await fake.reverseCard(played.id));
+    await flush();
+    expect(boPokes.mock.calls.length).toBe(before + 1);
+    /* A ruling on the ban: ruling, appeal, ban, two hops. */
+    const appeal = fake.seed.appeal(boFace, ban, 'No.');
+    fake.seed.ruling(appeal, fake.seed.staff('mod2', 'Mod Two', 'mod'), 'overturned', { until: now });
+    await flush();
+    expect(boPokes.mock.calls.length).toBe(before + 2);
+  });
+
+  describe('the self poke of what changes a character, named directly', () => {
+    /* Each test settles what the seeding wrote, counts a poke only after, and asks who of Ana and Bo was poked by the one call under test. */
+    async function pokes(w: ReturnType<typeof world>) {
+      await flush();
+      const bo = vi.fn();
+      const ana = vi.fn();
+      w.fake.signInAs(w.bo);
+      w.fake.subscribeAccount({ onSelf: bo });
+      w.fake.signInAs(w.ana);
+      w.fake.subscribeAccount({ onSelf: ana });
+      await flush();
+      return { count: async () => { await flush(); return [bo.mock.calls.length, ana.mock.calls.length]; } };
+    }
+
+    test('a seeded warn relief pokes the owner of the filed character alone', async () => {
+      const w = world();
+      const inf = w.file(4, DAY);
+      const play = must(await w.fake.playCard('t-fall', w.anaFace, w.opener, {}, ''));
+      const seen = await pokes(w);
+      w.fake.seed.relief(play.id, inf, 1);
+      expect(await seen.count()).toEqual([1, 0]);
+    });
+
+    test('a seeded ban lift pokes the owner of the banned character alone', async () => {
+      const w = world();
+      const ban = w.fake.seed.ban(w.boFace, w.now + 3 * DAY, { infraction: w.file(7, DAY), days: 3 });
+      const play = must(await w.fake.playCard('t-fall', w.anaFace, w.opener, {}, ''));
+      const seen = await pokes(w);
+      w.fake.seed.lift(play.id, ban);
+      expect(await seen.count()).toEqual([1, 0]);
+    });
+
+    test('a seeded end of a card play pokes the owner of the character the play named', async () => {
+      const w = world();
+      w.file(4, DAY);
+      const played = must(await w.fake.playCard('t-heart', w.anaFace, w.boFace, {}, '', 'character', w.opener));
+      const seen = await pokes(w);
+      w.fake.seed.cardEnd(played.id);
+      expect(await seen.count()).toEqual([1, 0]);
+    });
+
+    test('a seeded end of a move pokes the owner of the character the move named', async () => {
+      const w = world();
+      const move = w.fake.seed.move('mod', { board: 'general', name: 'Confer', lasting: { kind: 'conferGroup', params: { character: w.boFace, group: 'regulars' } } });
+      const seen = await pokes(w);
+      w.fake.seed.endMove(move, { why: 'expired' });
+      expect(await seen.count()).toEqual([1, 0]);
+    });
+
+    test('an unmask pokes the owner of the character that dropped its mask, and no other', async () => {
+      const w = world();
+      const seen = await pokes(w);
+      must(await w.fake.unmask(w.anaFace, w.thread, 'It was me.'));
+      expect(await seen.count()).toEqual([0, 1]);
+    });
+
+    test('a ruling on a ban pokes the banned owner alone, not the owner of the infraction the ban rests on (the chain ends at the ban by kind)', async () => {
+      const w = world();
+      /* Bo's ban rests on an infraction filed on Ana's character, a hop past the ban, where the chain ends by kind. */
+      const ban = w.fake.seed.ban(w.boFace, w.now + 3 * DAY, { infraction: w.fake.seed.infraction(w.fake.seed.visit(w.mod, w.hers, { at: w.now - DAY }), { points: 7, at: w.now - DAY }), days: 3 });
+      const appeal = w.fake.seed.appeal(w.boFace, ban, 'No.');
+      const mod2 = w.fake.seed.staff('mod2', 'Mod Two', 'mod');
+      const seen = await pokes(w);
+      w.fake.seed.ruling(appeal, mod2, 'overturned', { until: w.now });
+      expect(await seen.count()).toEqual([1, 0]);
+    });
   });
 
   test('an Ultra Happy Heart lifts every running ban at once; the log says when and by which card', async () => {
@@ -8576,5 +9059,84 @@ describe('the jobs', () => {
     expect(page?.vault).toEqual({ functionsUrl: true, jobsKey: false });
     expect(page?.jobs.find((j) => j.job === 'kayfabb-mail')?.lastRun).toEqual({ status: 'failed', message: 'boom', at: '1970-01-01T00:00:00.000Z' });
     expect(page?.jobs.find((j) => j.job === 'kayfabb-meet')?.lastRun).toBeNull();
+  });
+});
+
+describe('a clear that is final (lasting gags, section 2.4)', () => {
+  const ok = <T,>(value: T) => ({ ok: true as const, value });
+  const base = { playPrice: () => 0, validateConfig: (c: unknown) => ok(c ?? {}), alignment: 'salty' as const, rarity: 'common' as const, reaches: ['post' as const], canApply: () => ok(undefined) };
+  const clean = (s: unknown) => (s as { clean?: boolean } | null)?.clean === true;
+  const forever: CardRules = { ...base, key: 'forever', name: 'Forever', drawsEffect: { cleared: clean, final: true }, canApply: (target, effects, _config, now) => landsOn(forever, target, effects, now) };
+  const passing: CardRules = { ...base, key: 'passing', name: 'Passing', drawsEffect: { cleared: clean }, canApply: (target, effects, _config, now) => landsOn(passing, target, effects, now) };
+  const cards = [forever, passing] as unknown as Instance['cards'];
+  function setup() {
+    const fake = createFake({ instance: { ...instance, cards, machine: [] } });
+    const ana = fake.seed.account('ana');
+    const bo = fake.seed.account('bo');
+    const anaFace = fake.seed.character(ana, 'Ana Face', 'face');
+    const boFace = fake.seed.character(bo, 'Bo Face', 'face');
+    const { thread, act: opener } = fake.seed.thread('general', anaFace, 'Hello', 'First post');
+    fake.signInAs(ana);
+    return { fake, anaFace, boFace, thread, opener };
+  }
+
+  test('a final card\'s cleared play refuses any later save; a card that is not final can still be saved', async () => {
+    const { fake, anaFace, boFace, opener } = setup();
+    const final = fake.seed.card(boFace, opener, 'forever');
+    const soft = fake.seed.card(boFace, opener, 'passing');
+    must(await fake.saveEffect(final, anaFace, { clean: false }));
+    const cleared = must(await fake.saveEffect(final, anaFace, { clean: true }));
+    expect(must(await fake.saveEffect(final, anaFace, { clean: true }))).toEqual(cleared);
+    expect(await fake.saveEffect(final, anaFace, { clean: false, aired: 0.5 })).toEqual(refused('that effect was cleared for good, and stays cleared'));
+    expect(await fake.saveEffect(final, anaFace, { clean: false })).toEqual(refused('that effect was cleared for good, and stays cleared'));
+    expect((await fake.effectStates([final]))[final]!.state).toEqual({ clean: true });
+    must(await fake.saveEffect(soft, anaFace, { clean: true }));
+    must(await fake.saveEffect(soft, anaFace, { clean: false }));
+  });
+
+  test('a cleared play of a final card takes no stack place on the post, and an uncleared or not-final one does', async () => {
+    const fake = createFake({ instance: { ...instance, cards, machine: [] } });
+    const ana = fake.seed.account('ana');
+    const bo = fake.seed.account('bo');
+    const anaFace = fake.seed.character(ana, 'Ana Face', 'face');
+    const boFace = fake.seed.character(bo, 'Bo Face', 'face');
+    const { act: opener } = fake.seed.thread('general', anaFace, 'Hello', 'First post');
+    fake.seed.cards(bo, { forever: 3, passing: 3 });
+    fake.signInAs(bo);
+    const first = must(await fake.playCard('forever', boFace, opener, {}, ''));
+    const keep = must(await fake.playCard('passing', boFace, opener, {}, ''));
+    expect((await fake.playCard('forever', boFace, opener, {}, '')).ok).toBe(false);
+    expect((await fake.playCard('passing', boFace, opener, {}, '')).ok).toBe(false);
+    fake.signInAs(ana);
+    must(await fake.saveEffect(first.id, anaFace, { clean: true }));
+    must(await fake.saveEffect(keep.id, anaFace, { clean: true }));
+    fake.signInAs(bo);
+    expect((await fake.playCard('passing', boFace, opener, {}, '')).ok).toBe(false);
+    expect((await fake.playCard('forever', boFace, opener, {}, '')).ok).toBe(true);
+  });
+
+  test('a clear for one version of the post only frees its slot on that version, and the slot is taken again once the post is edited', async () => {
+    const forVersion = (s: unknown) => { const v = (s as { version?: string } | null)?.version; return v === undefined ? false : { version: v }; };
+    const once: CardRules = { ...base, key: 'once', name: 'Once', drawsEffect: { cleared: forVersion }, canApply: (target, effects, _config, now) => landsOn(once, target, effects, now) };
+    const other: CardRules = { ...base, key: 'other', name: 'Other', drawsEffect: {} };
+    const afterClear = async (edited: boolean) => {
+      const fake = createFake({ instance: { ...instance, cards: [once, other] as unknown as Instance['cards'], machine: [], settings: { ...instance.settings, postEffects: 1 } } });
+      const ana = fake.seed.account('ana');
+      const bo = fake.seed.account('bo');
+      const anaFace = fake.seed.character(ana, 'Ana Face', 'face');
+      const boFace = fake.seed.character(bo, 'Bo Face', 'face');
+      const { act: opener } = fake.seed.thread('general', anaFace, 'Hello', 'First post');
+      fake.seed.cards(bo, { once: 1, other: 3 });
+      fake.signInAs(bo);
+      const play = must(await fake.playCard('once', boFace, opener, {}, ''));
+      expect((await fake.playCard('other', boFace, opener, {}, '')).ok).toBe(false);
+      fake.signInAs(ana);
+      must(await fake.saveEffect(play.id, anaFace, { version: opener }));
+      if (edited) must(await fake.edit(opener, anaFace, 'First post, edited'));
+      fake.signInAs(bo);
+      return (await fake.playCard('other', boFace, opener, {}, '')).ok;
+    };
+    expect(await afterClear(false)).toBe(true);
+    expect(await afterClear(true)).toBe(false);
   });
 });

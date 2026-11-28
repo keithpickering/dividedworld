@@ -13,9 +13,12 @@ import { QUADRANTS, type Quadrant } from '../../rules/types.ts';
 import { ACTION_TIPS, TIP_KEYS } from './keys.ts';
 import { wordsProblems } from '../cards/lens-words.ts';
 import { surfaceMost } from '../../rules/cards.ts';
-import { cellsOf, count, union, type Cells } from '../../rules/surface.ts';
+import { coatsOf, paintedCount } from '../../rules/surface.ts';
 import { localKey, singleEmoji } from '../../rules/emoji.ts';
 import { CONDUCT_TEMPLATES, TEMPLATES } from '../../mail/conduct.ts';
+import { contentOf, type Attachment } from '../../rules/anchor.ts';
+import { frontDoorId } from '../front-door/ids.ts';
+import { absolutePictures, absoluteSrc, CHECK_ORIGIN, writtenSrc } from '../front-door/pictures.ts';
 
 /** The longest a marquee name may be: the sign's width at 390px. */
 export const MARQUEE_MAX = 20;
@@ -24,7 +27,7 @@ export const BADGE_MAX = 12;
 /** The most badges the footer shows: a row of them wraps (engine/ui/frame/frame.css), but a footer of a dozen is a wall. */
 export const BADGES_MAX = 6;
 
-export function instanceUiProblems(ui: Pick<InstanceUi, 'onboarding' | 'copy' | 'frontDoor' | 'cards' | 'classLooks' | 'conduct' | 'licensing'> & Partial<Pick<InstanceUi, 'themes' | 'sounds'>>, instance: Pick<Instance, 'reactions' | 'ranks' | 'classes' | 'cards' | 'settings'>): string[] {
+export function instanceUiProblems(ui: Pick<InstanceUi, 'onboarding' | 'copy' | 'frontDoor' | 'cards' | 'classLooks' | 'conduct' | 'licensing'> & Partial<Pick<InstanceUi, 'themes' | 'sounds' | 'rowOrder'>>, instance: Pick<Instance, 'reactions' | 'ranks' | 'classes' | 'cards' | 'settings'>): string[] {
   const out: string[] = [];
   /* A theme's `modes` and its preview's keys are one list (tools/theme-preview.mjs reads the keys from the theme's file). */
   for (const t of ui.themes ?? []) {
@@ -95,6 +98,7 @@ export function instanceUiProblems(ui: Pick<InstanceUi, 'onboarding' | 'copy' | 
     if (card.status === undefined) out.push(`the card "${card.key}" has no status, so its Lens heading would be a sentence`);
     else for (const words of statusWords(card.status, instance.cards?.find((c) => c.key === card.key)?.stack ?? 1)) out.push(...wordsProblems('status', words).map((p) => `the card "${card.key}": ${p}`));
   }
+  out.push(...rowOrderProblems(ui));
   return out;
 }
 
@@ -110,6 +114,7 @@ function drawnByProblems(card: CardUi, cards: readonly CardUi[]): string[] {
   const named = cards.find((c) => c.key === card.drawnBy);
   if (named === undefined) out.push(`${who} is drawnBy "${card.drawnBy}", which has no CardUi`);
   else if (named.drawnBy !== undefined) out.push(`${who} is drawnBy "${card.drawnBy}", which is itself drawn by "${named.drawnBy}"; a chain is refused`);
+  else if (named.fillsRow !== undefined) out.push(`${who} is drawnBy "${card.drawnBy}", which fills the row; its effect is drawn in a layer of its own, and a lent play would not reach it`);
   else if (named.Effect === undefined) out.push(`${who} is drawnBy "${card.drawnBy}", which has no Effect to draw it`);
   return out;
 }
@@ -154,6 +159,30 @@ function coversRowProblems(card: CardUi): string[] {
   return out;
 }
 
+/**
+ * The row's layers nest in the order `InstanceUi.rowOrder` lists, so it names every card that covers or fills the row and nothing else, each once, and no card does both: a
+ * covering or filling card left out, a key that is no card, a key of a card that neither covers nor fills, a key listed twice, and a card with both flags.
+ */
+export function rowOrderProblems(ui: Pick<InstanceUi, 'cards'> & Partial<Pick<InstanceUi, 'rowOrder'>>): string[] {
+  const out: string[] = [];
+  const cards = ui.cards ?? [];
+  const order = ui.rowOrder ?? [];
+  for (const card of cards) {
+    const who = `the card "${card.key}"`;
+    if (card.coversRow !== undefined && card.fillsRow !== undefined) out.push(`${who} both covers and fills the row; a card does one or the other`);
+    if ((card.coversRow !== undefined || card.fillsRow !== undefined) && !order.includes(card.key)) out.push(`${who} covers or fills the row and is missing from rowOrder`);
+  }
+  const seen = new Set<string>();
+  for (const key of order) {
+    const card = cards.find((c) => c.key === key);
+    if (seen.has(key)) { out.push(`rowOrder lists "${key}" twice`); continue; }
+    seen.add(key);
+    if (card === undefined) out.push(`rowOrder lists "${key}", which is no card`);
+    else if (card.coversRow === undefined && card.fillsRow === undefined) out.push(`rowOrder lists "${key}", which neither covers nor fills the row`);
+  }
+  return out;
+}
+
 /** The conduct mail override: known templates only, each with words that fill only that template's slots. */
 function conductMailProblems(mail: unknown): string[] {
   if (typeof mail !== 'object' || mail === null || Array.isArray(mail)) return ['the conduct mail is not an object of templates'];
@@ -188,6 +217,32 @@ function licensingProblems(licensing: unknown): string[] {
   }
   if (!https) out.push('the licensing source is not an https URL');
   if (typeof terms !== 'string' || terms.trim() === '') out.push('the licensing has no terms');
+  return out;
+}
+
+/**
+ * A staged draw's groups held to their post (the graffiti-everywhere plan, Task 9): each group's attachment is on the post's version, an image attachment names an image the post has
+ * at the address it was drawn over, and a text attachment lies inside the post's visible text. The post is read as the page draws it (a bundled picture made absolute, `./pictures.ts`);
+ * a stored draw's payload keeps `groups`, each with its `anchor`, and a payload with none has nothing to hold.
+ */
+function attachmentProblems(who: string, payload: Record<string, unknown>, post: { readonly version: string; readonly body: string }): string[] {
+  const groups: unknown = payload.groups;
+  if (!Array.isArray(groups)) return [];
+  const { text, images } = contentOf(absolutePictures(post.body, CHECK_ORIGIN));
+  const out: string[] = [];
+  groups.forEach((g: { anchor?: Attachment } | null, n) => {
+    const a = g?.anchor;
+    if (a === undefined) return;
+    const at = `${who} group ${n}`;
+    if (a.kind === 'box') return;
+    if (a.version !== post.version) out.push(`${at} is on the version "${a.version}", and the post's is "${post.version}"`);
+    if (a.kind === 'image') {
+      const own = images[a.n];
+      if (own === undefined) out.push(`${at} is on image ${a.n}, and the post has ${images.length} image${images.length === 1 ? '' : 's'}`);
+      else if (own.src !== absoluteSrc(a.src, CHECK_ORIGIN)) out.push(`${at} is on image ${a.n} as "${a.src}", and the post's image ${a.n} is "${writtenSrc(own.src)}"`);
+      else if (own.nth !== a.nth) out.push(`${at} is on image ${a.n} as copy ${a.nth} of "${a.src}", and the post's image ${a.n} is copy ${own.nth}`);
+    } else if (a.at + a.len > text.length) out.push(`${at} is on the words ${a.at} to ${a.at + a.len}, past the post's ${text.length} characters of visible text`);
+  });
   return out;
 }
 
@@ -295,14 +350,14 @@ function frontDoorProblems(ui: Pick<InstanceUi, 'frontDoor' | 'cards'>, instance
       if (!keys.has(play.by)) out.push(`front door post ${i} has a play by "${play.by}", who is not in the cast`);
       if (!cards.has(play.card)) out.push(`front door post ${i} plays "${play.card}", which has no CardUi`);
       const rules = (instance.cards ?? []).find((c) => c.key === play.card);
-      if (rules !== undefined) out.push(...playRulesProblems(`front door post ${i} play ${j} ("${play.card}")`, `front door post ${i} play ${j}`, play, rules, keys, instance.settings));
+      if (rules !== undefined) out.push(...playRulesProblems(`front door post ${i} play ${j} ("${play.card}")`, `front door post ${i} play ${j}`, play, rules, keys, instance.settings, { version: frontDoorId(String(i)), body: post.body }));
     });
   });
   return out;
 }
 
 /** A play held to its card's rules: its config, its state, and the draws on its surface, each as the card itself would take them. */
-function playRulesProblems(who: string, at: string, play: NonNullable<FrontDoorPost['plays']>[number], rules: CardRules, cast: ReadonlySet<string>, settings: Instance['settings']): string[] {
+function playRulesProblems(who: string, at: string, play: NonNullable<FrontDoorPost['plays']>[number], rules: CardRules, cast: ReadonlySet<string>, settings: Instance['settings'], post: { readonly version: string; readonly body: string }): string[] {
   const out: string[] = [];
   const config = rules.validateConfig(play.config);
   if (!config.ok) out.push(`${who} has a config the card refuses: ${config.why}`);
@@ -316,12 +371,16 @@ function playRulesProblems(who: string, at: string, play: NonNullable<FrontDoorP
   const draws = play.draws ?? [];
   if (draws.length === 0) return out;
   if (rules.surface === undefined) return [...out, `${who} has draws, and the card has no surface`];
-  let covered: Cells | null = null;
+  /* A wall's draws are each their own coats, and its covered is the sum of their painted cells (ink over ink is paid for again): the sum is what the limit is held against. */
+  let covered: number | null = null;
   for (const [k, d] of draws.entries()) {
     if (!cast.has(d.by)) out.push(`${at} draw ${k} is by "${d.by}", who is not in the cast`);
     const checked = rules.surface.validateDraw(d.draw);
     if (!checked.ok) out.push(`${at} draw ${k} is one the card refuses: ${checked.why}`);
-    else { const cells = cellsOf(checked.value.strokes); covered = covered === null ? cells : union(covered, cells); }
+    else {
+      covered = (covered ?? 0) + paintedCount(coatsOf(checked.value.strokes, rules.surface.coats));
+      out.push(...attachmentProblems(`${at} draw ${k}`, checked.value.payload, post));
+    }
   }
   if (draws.length > rules.surface.mostLive) out.push(`${at} has ${draws.length} draws, over the ${rules.surface.mostLive} the card holds live`);
   const { limitKey } = rules.surface;
@@ -329,8 +388,7 @@ function playRulesProblems(who: string, at: string, play: NonNullable<FrontDoorP
   if (typeof limit !== 'number' || !Number.isFinite(limit)) out.push(`${at} reads a limit "${limitKey}" the settings do not hold`);
   else if (covered !== null) {
     const most = surfaceMost(rules.key, limitKey, settings);
-    const n = count(covered);
-    if (n > most) out.push(`${at} draws cover ${n} cells, over the ${most} its surface holds`);
+    if (covered > most) out.push(`${at} draws cover ${covered} cells, over the ${most} its surface holds`);
   }
   return out;
 }

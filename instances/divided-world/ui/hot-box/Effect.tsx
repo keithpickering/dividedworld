@@ -2,15 +2,33 @@
  * Hot Box's effect on a post (docs/plans/2026-11-15-hot-box-plan.md, Task 4, reworked by docs/plans/2026-11-15-hot-box-fog-plan.md, Task 5; design
  * docs/plans/2026-11-15-hot-box-fog-design.md): smoke over the words, in the caster's color, for three days, thinning as it goes. It is an obstacle read
  * through by clearing it: a mouse or pen moves the fog aside where it points, a finger where it touches or drags, and a held control in the Lens ("Wave the
- * smoke") sweeps the post line by line at the pace of a hand. It is the same for every reader, the post's author and the caster included, and it is the
- * reader's own and on this screen only: nothing is saved, sent, counted or broadcast, so the effect reads neither who wrote the post nor who played the
- * card, and calls neither `save` nor `release`.
+ * smoke") sweeps the post line by line at the pace of a hand. It is the same for every reader, the post's author and the caster included, and what a reader
+ * clears is the reader's own and on this screen only: nothing is saved, sent, counted or broadcast, so the effect reads neither who wrote the post nor who played
+ * the card, and calls no `release`.
+ *
+ * The post's author alone can air it out for good (docs/plans/2026-11-27-lasting-gags-design.md, section 2): where `reader.author` is true, no moment is shown and the
+ * hold (`hotBox.holdHours` after the play landed, `hold.ts`) is over, the same held control reads "Air it out" and its sweep, at the same pace, starts at the first
+ * row below the band already aired. The sweep covers the whole box (the row's in a thread, the content area's elsewhere: see the container below), as a canvas (rows at the lines, then rows one line tall over the empty canvas
+ * below them, to the bottom border). Each row it finishes is saved through `save` as `{ aired }`, the share of the box's height cleared from its top (the row's height in a thread, as the design's section 7 revised it; a play's `{ aired }` saved before that is read as a share of the row, with no migration; a
+ * ten-thousandth), and the row that reaches the bottom border as `{ clean: true }`, debounced and one on its way at a time as Whoops!'s strokes are; a refusal is shown as Whoops!'s is and the
+ * band stays where the server holds it (`states`). The band is the box's full width from its top border: no fog is painted in it, and the forced-colors
+ * mask starts below it. A play aired out clean draws nothing and says so. During the hold the author's control reads Wave the smoke, saves nothing, and a minute's
+ * timer moves the countdown and flips the label with no reload. Whether the reader is the author is the screen's own fact (`reader.author`); nothing is sent for it.
+ *
+ * A play that carries no `ends` is never over: its smoke thins over `HOT_BOX_THINS` to the floor (`SMOKE.least`) and stays; one that carries an `ends` (played before
+ * this shipped) thins to it and ends there.
  *
  * Which play. The engine goes on handing an ended play to an effect, so this decides for itself whether its play is still up, against the page's clock, or `moment.at` in a moment
- * (`useAt` redraws when the soonest end passes, as Whodunnit?'s does). The first play whose end is ahead is the one drawn, so a second Hot Box cast after
- * the first ended is the one that shows. With none, the words are drawn alone.
+ * (`useAt` redraws when the soonest end passes, as Whodunnit?'s does). The newest play not over (an `ends` ahead, or none) whose saved state is not clean is the one drawn, so a
+ * second Hot Box cast after the first ended or was aired out is the one that shows. With none, the words are drawn alone (a play aired out clean only says so).
  *
- * The container (the owner, 2026-11-15). The smoke fills the post's whole content area, border to border, as Feelin' Fab's foil and Whoops!'s ink do: the
+ * The row (docs/plans/2026-11-27-season-two-cards-design.md, sections 1.1 and 7; the owner, 2026-11-27: "I'd be fine making it one"). In a thread's post Hot Box fills the post's row (`CardUi.fillsRow`): the
+ * engine draws this effect in a layer over the post's `div.kb-act-grid`, with no words (`children` is null), so the smoke is the row's, postbit included, and the layer is the box. "Air it out" sweeps the row's lines
+ * (the postbit's and the words' together, `rowLines`), and its saved `{ aired }` is a share of the row's height. The layer takes no presses, so the pointer is read on the grid (which hears the postbit's and
+ * the words' moves alike) and a press on a postbit control under the smoke is its own. The words are the engine's: this effect finds the post's words box in the row and makes it inert (and, under forced colors,
+ * masks it) on the element, giving both up when it goes. Where a post has no row (the ORIGIN box, the front door, a moment, History) the effect wraps the words and fills the content area, as below.
+ *
+ * The container (the owner, 2026-11-15). Where there is no row the smoke fills the post's whole content area, border to border, as Feelin' Fab's foil and Whoops!'s ink do: the
  * post body (`.kb-act-main`) in the thread and the ORIGIN box's area (`.kb-origin-area`) in the box, found and measured with the engine's `bodyOf` and
  * `bodyBox` (engine/ui/cards/body.ts), and this effect's own element where there is none (Stick Around's view). Everything below that says "the box" means
  * that area: the fog's field, a clearing's radius, where a pointer clears. Only the words' own lines are the words': the held sweep travels them (offset
@@ -34,8 +52,8 @@
  *  - forced colors, where the fog cannot be drawn in system colors: the words themselves are masked, a flat layer at `maskAlpha` over the words, a
  *    hard-edged disc for each of the model's `hardDiscs` (a clearing more open than not, a trail point in the first half of its wake), a rectangle for each
  *    line the sweep has finished. No layer is made, so no tile and no stand-in is drawn and no frame is requested; the mask is moved on a 50 ms timer, or on
- *    the times things change under reduced motion. A ring (system colors) shows where each disc is, a sign says what the Lens says, and the content area is
- *    outlined in `CanvasText`, because a smoked post would otherwise look blank. The outline and the rings are drawn by a frame laid over the content area
+ *    the times things change under reduced motion. A ring (system colors) shows where each disc is, a sign says what the Lens says, and the smoke's box is
+ *    outlined in `CanvasText`, because a smoked post would otherwise look blank. The outline and the rings are drawn by a frame laid over the smoke's box
  *    (`dw-hotbox-frame`), never by the words' own box, which its mask would take away with the rest.
  *
  * The control is the Lens's alone (the owner, 2026-11-16): the post holds no button. A card's control on the post could be covered and inert under another
@@ -48,7 +66,7 @@
  * thrown: when the window ends, only focus that was inside the words (which the browser would drop) goes to the post's Hot Box mark. While the words are
  * inert nothing inside them is lifted above the fog (hot-box.css): a fold's bar under smoke is under it like the words, and neither looks nor is pressable.
  *
- * Nothing here is stopped or prevented: the pointer is read passively on the content area, and a press reaches every listener above it. A finger's
+ * Nothing here is stopped or prevented: the pointer is read passively on the row (the content area where there is no row), and a press reaches every listener above it. A finger's
  * vertical swipe scrolls the page as ever (`touch-action: pan-y` on the host); its drag across a line moves its clearing and leaves a wake.
  *
  * In a play's moment (`moment`, docs/plans/2026-11-16-playable-moments-design.md) the effect is the live one in every way but the clock of the smoke: the
@@ -59,19 +77,24 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
-import { bodyBox, bodyOf, liftedOver, type BodyBox } from '../../../../engine/ui/cards/body.ts';
-import { endsWords, markOf } from '../../../../engine/ui/cards/marks.ts';
+import { bodyBox, bodyOf, liftedOver, wordsBoxOf, type BodyBox } from '../../../../engine/ui/cards/body.ts';
+import { endsWords, markOf, spanMs } from '../../../../engine/ui/cards/marks.ts';
 import { TIMER_MOST, useAt } from '../../../../engine/ui/cards/plays.ts';
 import { makeTileLayer, type TileDraw, type TileLayer } from '../../../../engine/ui/cards/tiles.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
+import { LOST_ANSWER, type Answer } from '../../../../engine/ui/data/api.ts';
+import { economyNow } from '../../../../engine/ui/economy.ts';
 import { watchInView } from '../../../../engine/ui/shine/inView.ts';
+import { HOT_BOX_THINS } from '../../cards/hot-box.ts';
+import { heldUntil, holdLeft } from '../../cards/hold.ts';
+import { MAX_SAVE_RETRIES, RETRY_AFTER_MS } from '../../cards/wiping.ts';
 import { readLines } from '../../cards/whoops/lines.ts';
 import { SWEEP_PX_S } from '../../cards/whoops/scrub.ts';
 import { rgbOf } from '../../cards/whoops/splat.ts';
 import { forgetScratch, scratchFor, useForcedColors } from './paint.ts';
 import { FOG, cellOrigin, coverageOf, makeField, pageCloud, paintFog, rowsOf, stepField, type FogClearing, type FogField } from './fog.ts';
-import { SMOKE, extendTrail, fogAlpha, hardDiscs, holeRadius, maskAlpha, openness, strength, sweepAt, type Clearing, type SweepLine } from './smoke.ts';
+import { SMOKE, airedOut, airedTop, extendTrail, fogAlpha, hardDiscs, holeRadius, maskAlpha, openness, strength, sweepAt, type Clearing, type SweepLine } from './smoke.ts';
 import { FOG_BUDGET_MS, FOG_LEVEL_MOST, FOG_SHARE, RUNGS, forceFogLevel, forcedFogLevel, joinRest, ladder, nextPainterId, resetFogLadder, spend, type Rung } from './ladder.ts';
 import { IDLE_MS, emptyPointer, openClearings, prunePointer, usePointerClearings, velocityOf, type PointerModel } from './pointer.ts';
 import './hot-box.css';
@@ -82,12 +105,32 @@ export { FOG_BUDGET_MS, FOG_SHARE, forceFogLevel, resetFogLadder, forgetScratch,
 /** The control's label and its hidden description, which the Lens is given. */
 export const WAVE_LABEL = 'Wave the smoke';
 export const WAVE_DESCRIBE = `Hold Space or Enter on this button to wave the smoke off line by line, at the pace of a hand. Let go and it rolls back in. Hold to the end and the post stays clear for ${SMOKE.waved / 1000} seconds.`;
-/** The line that stands where the words are for a screen reader while they are under smoke: the glass's voice, plain and true. */
-export const SMOKED_WAY = `This post is under smoke. To read it, open Hot Box in the cards on this post and hold ${WAVE_LABEL}.`;
+/** The line that stands where the words are for a screen reader while they are under smoke: the glass's voice, plain and true. It names the control the reader is given, `label` (the author is given Air it out once the hold is over). */
+export const smokedWay = (label: string): string => `This post is under smoke. To read it, open Hot Box in the cards on this post and hold ${label}.`;
+/** The same line for a post with a band aired from its top: it follows the aired lines' own words, and the smoke is over the rest. */
+export const smokedRestWay = (label: string): string => `The rest of this post is under smoke. To read it, open Hot Box in the cards on this post and hold ${label}.`;
 
-const STATE_SMOKE = 'Smoke over the words';
+/** The author's held control, once the hold is over, and its hidden description. */
+export const AIR_LABEL = 'Air it out';
+export const AIR_DESCRIBE = `Hold Space or Enter on this button to air the smoke out line by line. Let go and you keep what you cleared. Hold to the end and the post is clear for good.`;
+
+const STATE_SMOKE = 'Smoke over the post';
+const STATE_PART = 'Smoke over part of the post';
 const STATE_WAVING = 'Waving it away';
+const STATE_AIRING = 'Airing it out';
 const STATE_WAVED = 'Waved clear for you';
+const STATE_AIRED = 'Aired out';
+const ENDS_READER = `Point at the smoke, or hold ${WAVE_LABEL}, to read.`;
+const ENDS_AUTHOR = `Hold ${AIR_LABEL} to clear the smoke line by line, for good and for everyone. Let go and you keep what you cleared.`;
+const ENDS_AIRED = 'Its author aired it out for good.';
+
+/** How long after the last line the author's save waits for another, ms (Whoops!'s). */
+const SAVE_AFTER_MS = 800;
+/** A line's bottom within this many px of the saved band is inside it (a share is kept to a ten-thousandth). */
+const BAND_SLOP_PX = 0.5;
+const round4 = (n: number): number => Math.round(n * 10_000) / 10_000;
+/** Two lines' bottoms this close are one row of a row's sweep. */
+const ROW_MERGE_PX = 2;
 
 /** How far the words' offset or size may change mid-hold before the hold is let go, px. */
 const SHIFT_PX = 0.5;
@@ -101,11 +144,13 @@ const LIGHT_GRAY: readonly [number, number, number] = [211, 211, 211];
 /* -------------------------------------------------------------------------------- the model's state ---- */
 
 /**
- * A held sweep: where it began, the post's lines (in the content area's px: the words' lines, offset by where the words stand in the area) and their words,
- * and when the hold was let go (null while held). It travels the words' lines, so `x0` and `y0` are the words' corner in the area, `width` the words' width
- * and `height` their height, which a reflow is told by.
+ * A held sweep: where it began, the post's lines (in the smoke's box's px: the words' lines, offset by where the words stand in the box; in a row, the row's own lines)
+ * and their words, and when the hold was let go (null while held). Around the words it travels the words' lines, so `x0` and `y0` are the words' corner in the box,
+ * `width` the words' width and `height` their height, which a reflow is told by; in a row it travels the row's lines across the whole row, so they are the row's.
  */
 interface Sweep {
+  /** The author's: each line it finishes is saved. */
+  readonly air: boolean;
   readonly startedAt: number;
   readonly lines: readonly SweepLine[];
   readonly texts: readonly string[];
@@ -116,6 +161,10 @@ interface Sweep {
   /** ms a line takes: the box's width at Whoops!'s pace. */
   readonly per: number;
   readonly releasedAt: number | null;
+  /** The sweep travels the row's lines (the postbit's and the words' together), across the whole row: `x0`, `y0`, `width` and `height` are then the row's box, not the words'. */
+  readonly row: boolean;
+  /** Where the words stood and how big they were when the lines were read: a reflow of them lets the hold go in a row too. */
+  readonly words: { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
 }
 /**
  * What this screen's reader has done to the smoke, in memory only: the mouse's clearing, the last touch's, the clearings left behind, the trail, the sweep,
@@ -249,7 +298,7 @@ function seedOf(id: string): number {
 }
 
 /**
- * The boxes the effect reads, in CSS px. The content area (`w`, `h`, placed at `top` and `left` from the effect's element) is the container: the fog's field
+ * The boxes the effect reads, in CSS px. The smoke's box (`w`, `h`, placed at `top` and `left` from the effect's element: the row in a row layer, else the content area) is the container: the fog's field
  * and a clearing's radius are its, and a clearing's coordinates are in it. The words stand in it at (`wx`, `wy`) and are `ww` by `wh`: the sweep's lines,
  * and the forced-colors mask's coordinates, are theirs.
  */
@@ -257,8 +306,59 @@ interface Frame { readonly w: number; readonly h: number; readonly top: number; 
 const NO_FRAME: Frame = { w: 0, h: 0, top: 0, left: 0, wx: 0, wy: 0, ww: 0, wh: 0 };
 
 /**
+ * The row this effect fills, when the engine draws it in the row's layer (`CardUi.fillsRow`, engine/ui/thread/fill.tsx: a `div.kb-row-layer` inside the post's `div.kb-act-grid`);
+ * null where it is drawn around the words (the ORIGIN box, the front door, a moment, History, Stick Around's view). Found afresh each time, as the content area is.
+ */
+function rowOf(host: Element): HTMLElement | null {
+  return host.closest('.kb-row-layer') ? host.closest<HTMLElement>('.kb-act-grid') : null;
+}
+
+/** The post's own content area in its row (its body: the ORIGIN box inside it is another), or null. */
+function areaIn(grid: HTMLElement): HTMLElement | null {
+  return grid.querySelector<HTMLElement>(':scope > [data-kb-content-area]');
+}
+
+/** The post's words in its row: the engine's words box in the post's own content area, or the area itself where there is none. The engine gives a row's effect no words to wrap, so this is where they are found. */
+function rowWordsOf(grid: HTMLElement): HTMLElement | null {
+  const area = areaIn(grid);
+  return area ? wordsBoxOf(area) ?? area : null;
+}
+
+/**
+ * The row's lines for the sweep, in the host's px: every line of every part of the row (the postbit, the post's line, the words, the actions: the grid's children but the layers), each ended by its bottom, so a
+ * postbit's line and a words' line that end at different heights are different rows, and two that end together are one. A row runs from the last row's bottom (the first from the top border) to its bottom, and carries
+ * the words of the lines that end in it, in the order they end.
+ */
+function rowLines(host: HTMLElement, grid: HTMLElement): { top: number; bottom: number; text: string }[] {
+  const base = host.getBoundingClientRect().top;
+  const found: { bottom: number; text: string }[] = [];
+  for (const child of grid.children) {
+    if (!(child instanceof HTMLElement) || child.classList.contains('kb-row-layer') || child.classList.contains('kb-row-cover')) continue;
+    const r = child.getBoundingClientRect();
+    if (r.height <= 0 || r.width <= 0) continue;
+    for (const l of readLines(child, { w: r.width, h: r.height })) found.push({ bottom: px(l.bottom * r.height + r.top - base), text: l.text });
+  }
+  found.sort((a, b) => a.bottom - b.bottom);
+  const rows: { top: number; bottom: number; text: string }[] = [];
+  for (const l of found) {
+    const prev = rows[rows.length - 1];
+    if (prev && l.bottom - prev.bottom < ROW_MERGE_PX) prev.text = `${prev.text} ${l.text}`;
+    else rows.push({ top: prev ? prev.bottom : 0, bottom: l.bottom, text: l.text });
+  }
+  return rows;
+}
+
+const MASK_KEYS = ['maskImage', 'WebkitMaskImage', 'maskSize', 'WebkitMaskSize', 'maskPosition', 'WebkitMaskPosition', 'maskRepeat', 'WebkitMaskRepeat', 'maskComposite', 'WebkitMaskComposite'] as const;
+
+/** Lays the forced-colors mask on (or takes it off) words this effect does not draw: the engine's own words box in the row. */
+function maskWords(el: HTMLElement, mask: CSSProperties | undefined): void {
+  const style = el.style as unknown as Record<string, string>;
+  for (const key of MASK_KEYS) style[key] = (mask as Record<string, string> | undefined)?.[key] ?? '';
+}
+
+/**
  * The words' mask, forced colors only: the flat layer, a hard disc for each of the model's `hardDiscs`, a rectangle for each finished line; none while the
- * post is clear. The discs and bands are in the content area's coordinates and the mask is the words' own, so each is moved by where the words stand in the
+ * post is clear. The discs and bands are in the smoke's box's coordinates (the row's, or the content area's where there is no row) and the mask is the words' own, so each is moved by where the words stand in the
  * area (`ox`, `oy`); the radius is the area's.
  */
 function maskFor(discs: readonly { readonly x: number; readonly y: number }[], rects: Cuts['rects'], s: number, g: number, r: number, ox: number, oy: number): CSSProperties | undefined {
@@ -290,18 +390,29 @@ function maskFor(discs: readonly { readonly x: number; readonly y: number }[], r
 /* -------------------------------------------------------------------------------- the effect ---- */
 
 export function HotBoxEffect(props: EffectProps) {
-  const { plays, moment, show, children } = props;
+  const { plays, states, moment, show, children } = props;
   /* A play an admin ended, or that did not take, or a trap caught, is no smoke. */
   const standing = plays.filter((p) => !p.reversed && !p.untaken && !p.caught && !p.faceDown);
   const endOf = (p: CardPlay): number => { const t = p.ends === undefined ? Number.NaN : Date.parse(p.ends); return Number.isNaN(t) ? Number.POSITIVE_INFINITY : t; };
   const live = useAt(moment ? [] : standing.map(endOf).filter(Number.isFinite));
   /* A moment's time is fixed: the play drawn is the first whose end is after it, as at that time. */
   const now = moment ? moment.at : live;
-  const play = standing.find((p) => endOf(p) > now);
-  useEffect(() => { if (!play) show(null); }, [show, play]);
-  if (!play) return <>{children}</>;
+  /* The newest play not over: a play with no `ends` is never over, and one aired out clean is smoke no more, so a second cast after it draws its own. */
+  const up = standing.filter((p) => endOf(p) > now);
+  const play = up.filter((p) => !airedOut(states[p.id]?.state)).at(-1);
+  const aired = play ? undefined : up.at(-1);
+  useEffect(() => { if (!play && !aired) show(null); }, [show, play, aired]);
   /* Keyed by the play: a second cast after the first ended starts with nothing cleared. */
-  return <Smoke key={play.id} {...props} play={play} />;
+  if (play) return <Smoke key={play.id} {...props} play={play} />;
+  return aired ? <Aired show={show}>{children}</Aired> : <>{children}</>;
+}
+
+/** A play its author aired out for good: no smoke, and the Lens says so. */
+function Aired({ show, children }: Pick<EffectProps, 'show' | 'children'>) {
+  const view = useMemo<CardView>(() => ({ progress: 1, state: STATE_AIRED, ends: ENDS_AIRED, yours: false, controls: [], notes: {} }), []);
+  useEffect(() => { show(view); }, [show, view]);
+  useEffect(() => () => show(null), [show]);
+  return <>{children}</>;
 }
 
 /**
@@ -311,12 +422,15 @@ export function HotBoxEffect(props: EffectProps) {
  */
 interface Painter { field: FogField | null; level: number; steppedAt: number; stamp: number | null; seen: Set<number>; live: { readonly top: number; readonly bottom: number } | 'all' | null; paintedIn: number }
 
-function Smoke({ place, play, moment, show, met, covered, children }: EffectProps & { readonly play: CardPlay }) {
-  const { api } = useKayfa();
+function Smoke({ place, play, states, reader, moment, save, show, met, covered, children }: EffectProps & { readonly play: CardPlay }) {
+  const { api, settings, instance } = useKayfa();
   const reduced = useMotionReduced();
   const forced = useForcedColors();
   const hostRef = useRef<HTMLDivElement>(null);
-  const wordsRef = useRef<HTMLDivElement>(null);
+  /* The words this effect makes inert and measures: its own div around `children`, or, in a row (the engine gives a row's effect no words), the post's own words box, found in the row. */
+  const wordsRef = useRef<HTMLElement | null>(null);
+  const ownWords = children != null;
+  const setWords = useCallback((el: HTMLDivElement | null) => { wordsRef.current = el; }, []);
   const layerRef = useRef<TileLayer | null>(null);
   const model = useRef<Model>(emptyModel());
   const startedAt = useRef(api.now());
@@ -335,7 +449,25 @@ function Smoke({ place, play, moment, show, met, covered, children }: EffectProp
   const inView = areaSeen && !covered;
 
   const playedAt = Date.parse(play.playedAt);
-  const ends = play.ends === undefined ? Number.NaN : Date.parse(play.ends);
+  /* The end the smoke thins to: the play's own `ends` (a play from before this shipped), else the span, after which it holds at the floor. The play is over at `ends` only. */
+  const parsedEnds = play.ends === undefined ? Number.NaN : Date.parse(play.ends);
+  const ends = Number.isNaN(parsedEnds) ? playedAt + spanMs(HOT_BOX_THINS) : parsedEnds;
+  /* What the server holds of the play's state, which the aired band is drawn from; and whether this screen's reader is the author, in a live post only. */
+  const saved = states[play.id]?.state;
+  const savedKey = JSON.stringify(saved ?? null);
+  const author = reader.author && moment === null;
+  /* The economy as the server holds it now over the compiled one: a screen that has not read the server's holds the compiled hours. */
+  const economy = useMemo(() => ({ economy: economyNow(instance.settings, settings.economy) }), [instance, settings.economy]);
+  const until = author ? heldUntil(economy, 'hotBox.holdHours', play.playedAt)?.getTime() : undefined;
+  /* The author's clock moves on each minute while the hold runs, and once at the moment it ends; a reader's, and an author's with no hold running, sets no timer. */
+  const [clock, setClock] = useState(() => api.now());
+  useEffect(() => {
+    if (until === undefined || until <= clock) return;
+    const t = setTimeout(() => setClock(api.now()), Math.max(0, Math.min(60_000, until - api.now())));
+    return () => clearTimeout(t);
+  }, [until, clock, api]);
+  const holding = until !== undefined && until > clock;
+  const airing = author && !holding;
   const rgb = useMemo(() => readColor(play.config['color']), [play.config]);
   const seed = useMemo(() => seedOf(play.id), [play.id]);
 
@@ -344,8 +476,10 @@ function Smoke({ place, play, moment, show, met, covered, children }: EffectProp
   const loop = !reduced && !forced && !waved;
   /* The time the smoke's strength is taken at: a moment's, fixed, or null for the page's clock. */
   const fixedAt = moment ? moment.at : null;
-  const latest = useRef({ frame, reduced, forced, fixedAt, loop, rgb, seed, playedAt, ends, inView });
-  useLayoutEffect(() => { latest.current = { frame, reduced, forced, fixedAt, loop, rgb, seed, playedAt, ends, inView }; });
+  const latest = useRef({ frame, reduced, forced, fixedAt, loop, rgb, seed, playedAt, ends, inView, saved, airing, save, playId: play.id });
+  useLayoutEffect(() => { latest.current = { frame, reduced, forced, fixedAt, loop, rgb, seed, playedAt, ends, inView, saved, airing, save, playId: play.id }; });
+  /* The band the server holds changed (this screen's own save came back, or another reader's of the author heard of it): the tiles are drawn again. */
+  useLayoutEffect(() => { layerRef.current?.stale(); }, [savedKey]);
 
   /*
    * Time. One timer, set for the soonest thing the model needs looked at after the last time it was (`seen`): a line of the sweep finishing, the wave's end,
@@ -388,29 +522,34 @@ function Smoke({ place, play, moment, show, met, covered, children }: EffectProp
    */
   const take = useCallback((b: BodyBox, found: HTMLElement | null) => {
     const words = wordsRef.current, host = hostRef.current;
-    if (!words || !host) return;
-    setAreaEl(found ?? host);
-    const w = words.getBoundingClientRect(), h = host.getBoundingClientRect();
-    /* The words' corner from the area's corner: both from the page's. */
-    const wx = w.left - (h.left + b.left), wy = w.top - (h.top + b.top);
-    setFrame((f) => (f.w === b.w && f.h === b.h && f.top === b.top && f.left === b.left && f.wx === wx && f.wy === wy && f.ww === w.width && f.wh === w.height
-      ? f : { w: b.w, h: b.h, top: b.top, left: b.left, wx, wy, ww: w.width, wh: w.height }));
+    if (!host) return;
+    const grid = rowOf(host);
+    if (!words && !grid) return;
+    /* In a row the pointer is read on the row (the layer takes none), which the box is: the post's grid. */
+    setAreaEl(found ?? grid ?? host);
+    const w = words?.getBoundingClientRect(), h = host.getBoundingClientRect();
+    /* The words' corner from the box's corner: both from the page's. */
+    const wx = w ? w.left - (h.left + b.left) : 0, wy = w ? w.top - (h.top + b.top) : 0, ww = w?.width ?? 0, wh = w?.height ?? 0;
+    setFrame((f) => (f.w === b.w && f.h === b.h && f.top === b.top && f.left === b.left && f.wx === wx && f.wy === wy && f.ww === ww && f.wh === wh
+      ? f : { w: b.w, h: b.h, top: b.top, left: b.left, wx, wy, ww, wh }));
   }, []);
   /* The layer is told too: a takeover can move the words with no change of size, and the layer re-places its tiles from what it measures. */
   const measure = useCallback(() => {
     const host = hostRef.current;
     if (!host) return;
+    const grid = rowOf(host);
+    if (grid && !ownWords) wordsRef.current = rowWordsOf(grid);
     const found = bodyOf(host);
     take(bodyBox(host, found), found);
     layerRef.current?.measure();
-  }, [take]);
+  }, [take, ownWords]);
   useLayoutEffect(() => {
     measure();
     const words = wordsRef.current, host = hostRef.current;
-    if (!words || !host || typeof ResizeObserver === 'undefined') return;
+    if (!host || typeof ResizeObserver === 'undefined') return;
     /* The host and the area too: the words can move in them with no change of their own size, and the area can change with none of the words'. */
     const watch = new ResizeObserver(measure);
-    watch.observe(words);
+    if (words) watch.observe(words);
     watch.observe(host);
     if (areaEl && areaEl !== host) watch.observe(areaEl);
     return () => watch.disconnect();
@@ -489,7 +628,10 @@ function Smoke({ place, play, moment, show, met, covered, children }: EffectProp
     p.seen.add(draw.index);
     const alpha = fogAlpha(s) * (1 - g);
     const [r, gr, b] = L.rgb;
-    const cuts: Cuts = cutsAt(m, t, L.reduced);
+    const swept: Cuts = cutsAt(m, t, L.reduced);
+    /* The band the author aired out is clear across the whole area from its top border: a band of its own, which the fog, a clearing's coverage and the picture's rows all start below. */
+    const band = airedTop(L.saved, h);
+    const cuts: Cuts = band > 0 ? { ...swept, rects: [{ top: 0, bottom: band, o: 1 }, ...swept.rects] } : swept;
     const trail = m.trail;
     const rows = rowsOf(field, draw.top, draw.top + draw.h), n = rows.y1 - rows.y0;
     const sc = scratchFor(field.gw, n);
@@ -599,7 +741,7 @@ function Smoke({ place, play, moment, show, met, covered, children }: EffectProp
   /* ---- in view, and met ---- */
   useEffect(() => {
     if (!areaEl) return;
-    /* The content area is what the smoke covers, so it is what is watched, with a margin above and below. */
+    /* The row (the content area where there is no row) is what the smoke covers, so it is what is watched, with a margin above and below. */
     return watchInView(areaEl, setInView, { rootMargin: '200px 0px' });
   }, [areaEl]);
   useEffect(() => { refresh(); }, [inView, fixedAt, refresh]);
@@ -611,7 +753,7 @@ function Smoke({ place, play, moment, show, met, covered, children }: EffectProp
     met();
   }, [moment, inView, met]);
 
-  /* ---- the pointer: on the content area, passive, never prevented, never captured (pointer.ts) ---- */
+  /* ---- the pointer: on the row (the content area where there is none), passive, never prevented, never captured (pointer.ts) ---- */
   usePointerClearings(areaEl, {
     model,
     now: () => api.now(),
@@ -623,23 +765,108 @@ function Smoke({ place, play, moment, show, met, covered, children }: EffectProp
     lifted: (e) => {
       const words = wordsRef.current;
       if (words?.hasAttribute('inert') && e.target instanceof Node && words.contains(e.target)) return false;
-      return liftedOver(e.target, hostRef.current ? bodyOf(hostRef.current) : null);
+      const here = hostRef.current;
+      /* In a row the post's content area is its body in the row's grid (the host's own box is the row's, and holds the postbit too). */
+      const row = here ? rowOf(here) : null;
+      return liftedOver(e.target, here ? (row ? areaIn(row) : bodyOf(here)) : null);
     },
   });
+
+  /* ---- saving the author's band ---- */
+  /*
+   * Saved as Whoops!'s strokes are: debounced, one save on its way at a time, the latest state sent after it, a save that got no answer sent again a little later each
+   * time and given up on after a few, and a refusal shown and not retried (it would be the same again). Each save is the whole state, so sending it twice is the same as once.
+   */
+  const [report, setReport] = useState('');
+  const queue = useRef<{ want: Record<string, unknown> | null; sending: boolean; timer: ReturnType<typeof setTimeout> | undefined; gone: boolean }>({ want: null, sending: false, timer: undefined, gone: false });
+  const send = useCallback(async function run(attempt = 0): Promise<void> {
+    const q = queue.current;
+    if (q.sending || !q.want) return;
+    const state = q.want;
+    q.want = null;
+    q.sending = true;
+    let answer: Answer<unknown>;
+    try {
+      answer = await latest.current.save(latest.current.playId, state);
+    } catch {
+      answer = { ok: false, error: LOST_ANSWER, uncertain: true };
+    }
+    q.sending = false;
+    if (answer.ok) {
+      if (!q.gone) setReport('');
+      if (q.want) await run();
+      return;
+    }
+    if (!q.gone) setReport(answer.error);
+    if (answer.uncertain && attempt < MAX_SAVE_RETRIES && !q.gone) {
+      q.want ??= state;
+      q.timer = setTimeout(() => { void run(attempt + 1); }, RETRY_AFTER_MS * 2 ** attempt);
+      return;
+    }
+    /* The server's answer to this state would be the same again, so it is not sent again; a newer state queued while it was in flight is another question, and stays queued to go after the debounce (Whoops! keeps its dirty mark the same way). */
+    if (q.want) { clearTimeout(q.timer); q.timer = setTimeout(() => { void run(); }, q.gone ? 0 : SAVE_AFTER_MS); }
+  }, []);
+  const queueSave = useCallback((state: Record<string, unknown>) => {
+    const q = queue.current;
+    q.want = state;
+    clearTimeout(q.timer);
+    q.timer = setTimeout(() => { void send(); }, SAVE_AFTER_MS);
+  }, [send]);
+  /* The post is here (its going is below, after the hold is settled: cleanups run in the order the effects are written). */
+  useEffect(() => { queue.current.gone = false; }, []);
 
   /* ---- the hold ---- */
   const start = useCallback(() => {
     const m = model.current, L = latest.current;
     if ((m.sweep && m.sweep.releasedAt === null) || isWaved(m.wavedAt, api.now())) return;
-    const words = wordsRef.current;
-    const { wx, wy, ww: w, wh: h } = L.frame;
-    if (!words || w <= 0 || h <= 0) return;
-    /* The words' lines, read once: shares of the words' height, scaled to px and moved to where the words stand in the content area. A browser that cannot measure a range gives none, and the post is one block. */
-    const read = readLines(words, { w, h });
-    const lines = read.length > 0 ? read : [{ top: 0, bottom: 1, text: words.textContent ?? '' }];
+    const words = wordsRef.current, host = hostRef.current;
+    const grid = host ? rowOf(host) : null;
+    const { wx, wy, ww, wh } = L.frame;
+    /* The sweep's box: in a row the row's whole box, which its lines cross; around the words, the words' own, offset into the content area. */
+    const box = grid ? { x: 0, y: 0, w: L.frame.w, h: L.frame.h } : { x: wx, y: wy, w: ww, h: wh };
+    if ((!words && !grid) || box.w <= 0 || box.h <= 0) return;
+    const w = box.w;
+    let all: { top: number; bottom: number; text: string }[];
+    if (grid && host) {
+      /* The row's lines, the postbit's and the words' together; a row of no readable line is one block. */
+      const lines = rowLines(host, grid);
+      all = lines.length > 0 ? lines : [{ top: 0, bottom: box.h, text: words?.textContent ?? '' }];
+    } else {
+      /* The words' lines, read once: shares of the words' height, scaled to px and moved to where the words stand in the content area. A browser that cannot measure a range gives none, and the post is one block. */
+      const read = readLines(words!, { w: ww, h: wh });
+      all = (read.length > 0 ? read : [{ top: 0, bottom: 1, text: words!.textContent ?? '' }]).map((l) => ({ top: px(l.top * wh + wy), bottom: px(l.bottom * wh + wy), text: l.text }));
+    }
+    /* The author's sweep covers the smoke's box (the row, or the content area) from the band already aired down to its bottom border, a row at a time: each text line below the band ends a
+       row (the first starts at the band, so it takes in the padding above the first line), and below the last line rows one line tall go on until the last one
+       ends exactly at the bottom border, so a short post in a tall area is cleared across all of it. A row that is empty canvas has no words to read out. */
+    const rows = (() => {
+      if (!L.airing) return all.map((l) => ({ top: l.top, bottom: l.bottom, text: l.text }));
+      const H = L.frame.h, top = airedTop(L.saved, H);
+      const out: { top: number; bottom: number; text: string }[] = [];
+      let cursor = top;
+      for (const l of all) {
+        if (l.bottom <= top + BAND_SLOP_PX) continue;
+        const bottom = l.bottom >= H - BAND_SLOP_PX ? H : l.bottom;
+        if (bottom <= cursor) continue;
+        out.push({ top: cursor, bottom, text: l.text });
+        cursor = bottom;
+      }
+      /* A canvas row is one line pitch tall, as a text row is (bottom to bottom), so a px of empty canvas costs the sweep what a px of text does: the distance between the last two lines' bottoms, else the words' line height, else the glyph height, else 16. */
+      const last = all[all.length - 1], before = all[all.length - 2];
+      const css = parseFloat(getComputedStyle((words ?? host)!).lineHeight);
+      const tall = last ? last.bottom - last.top : 0;
+      const step = before && last && last.bottom - before.bottom > 0 ? last.bottom - before.bottom : css > 0 ? css : tall > 0 ? tall : 16;
+      while (cursor < H - BAND_SLOP_PX) {
+        const bottom = cursor + step > H - BAND_SLOP_PX ? H : cursor + step;
+        out.push({ top: cursor, bottom, text: '' });
+        cursor = bottom;
+      }
+      return out;
+    })();
     m.sweep = {
-      startedAt: api.now(), lines: lines.map((l) => ({ top: px(l.top * h + wy), bottom: px(l.bottom * h + wy) })), texts: lines.map((l) => l.text),
-      x0: wx, y0: wy, width: w, height: h, per: (w / SWEEP_PX_S) * 1000, releasedAt: null,
+      air: L.airing, startedAt: api.now(), lines: rows.map((l) => ({ top: l.top, bottom: l.bottom })), texts: rows.map((l) => l.text),
+      x0: box.x, y0: box.y, width: box.w, height: box.h, per: (w / SWEEP_PX_S) * 1000, releasedAt: null,
+      row: grid !== null, words: { x: wx, y: wy, w: ww, h: wh },
     };
     m.said = 0;
     setSpoken('');
@@ -652,14 +879,21 @@ function Smoke({ place, play, moment, show, met, covered, children }: EffectProp
     if (!sw || sw.releasedAt !== null) return;
     const s = sweepAt(sw.lines, t - sw.startedAt, sw.width, SWEEP_PX_S);
     if (s.finished + 1 > m.said) {
-      setSpoken(sw.texts.slice(m.said, s.finished + 1).join(' '));
+      const said = sw.texts.slice(m.said, s.finished + 1).filter((row) => row !== '').join(' ');
+      if (said !== '') setSpoken(said);
       m.said = s.finished + 1;
+      /* The author's lines are saved as they finish: how far down the area the last of them reaches, or clean once there is no line left. */
+      if (sw.air && !s.done) {
+        const share = round4(sw.lines[s.finished]!.bottom / latest.current.frame.h);
+        if (share > 0 && share < 1) queueSave({ aired: share });
+      }
     }
+    if (s.done && sw.air) queueSave({ clean: true });
     if (s.done) {
       m.wavedAt = sw.startedAt + sw.lines.length * sw.per;
       m.sweep = null;
     }
-  }, []);
+  }, [queueSave]);
 
   const stop = useCallback(() => {
     const m = model.current;
@@ -676,13 +910,23 @@ function Smoke({ place, play, moment, show, met, covered, children }: EffectProp
     const sw = model.current.sweep;
     /* Within half a px is the same layout (a float's rounding, a sign that re-wraps by a sliver), not a move. */
     const off = (a: number, b: number) => Math.abs(a - b) > SHIFT_PX;
-    if (sw && sw.releasedAt === null && (off(sw.width, frame.ww) || off(sw.height, frame.wh) || off(sw.x0, frame.wx) || off(sw.y0, frame.wy))) stop();
-  }, [frame.ww, frame.wh, frame.wx, frame.wy, stop]);
-  /* A hold ends with the effect (nothing is drawn or timed after it). */
+    if (!sw || sw.releasedAt !== null) return;
+    /* A row's sweep is on the row's box (and on the words' too, where they stand in it); around the words it is the words'. */
+    const [bx, by, bw, bh] = sw.row ? [0, 0, frame.w, frame.h] : [frame.wx, frame.wy, frame.ww, frame.wh];
+    if (off(sw.width, bw) || off(sw.height, bh) || off(sw.x0, bx) || off(sw.y0, by)
+      || (sw.row && (off(sw.words.w, frame.ww) || off(sw.words.h, frame.wh) || off(sw.words.x, frame.wx) || off(sw.words.y, frame.wy)))) stop();
+  }, [frame.w, frame.h, frame.ww, frame.wh, frame.wx, frame.wy, stop]);
+  /* The post has gone. The hold ends with the effect (nothing is drawn or timed after it), but the lines it finished since the last tick are settled first so their share is queued; then nothing more is set and nothing retried, and what waits on its debounce is sent at once. */
   useEffect(() => () => {
-    const m = model.current;
-    if (m.sweep && m.sweep.releasedAt === null) m.sweep = { ...m.sweep, releasedAt: api.now() };
-  }, [api]);
+    const m = model.current, q = queue.current;
+    if (m.sweep && m.sweep.releasedAt === null) {
+      settle(api.now());
+      if (m.sweep) m.sweep = { ...m.sweep, releasedAt: api.now() };
+    }
+    q.gone = true;
+    clearTimeout(q.timer);
+    void send();
+  }, [api, settle, send]);
 
   /* ---- time: what the timer does when it fires ---- */
   const step = useCallback(() => {
@@ -707,19 +951,40 @@ function Smoke({ place, play, moment, show, met, covered, children }: EffectProp
     wasWaved.current = waved;
   }, [waved, play.card]);
 
+  /* The lines already aired are not smoke: their words are read out beside the inert block, so a screen reader pays no more for them than a sighted reader. Read again whenever the band, the words or their size change; a browser that cannot measure a range gives none, and the whole-post line stands. */
+  const [airedWords, setAiredWords] = useState('');
+  const airedBand = airedTop(saved, frame.h);
+  useLayoutEffect(() => {
+    const words = wordsRef.current, here = hostRef.current, grid = here ? rowOf(here) : null;
+    if (waved || airedBand <= 0) { setAiredWords(''); return; }
+    /* In a row the postbit's lines inside the band are read out with the words': the row's own lines. */
+    if (grid && here) {
+      setAiredWords(rowLines(here, grid).filter((l) => l.bottom <= airedBand + BAND_SLOP_PX).map((l) => l.text).join(' '));
+      return;
+    }
+    if (!words || frame.wh <= 0) { setAiredWords(''); return; }
+    const read = readLines(words, { w: frame.ww, h: frame.wh });
+    const lines = read.filter((l) => px(l.bottom * frame.wh + frame.wy) <= airedBand + BAND_SLOP_PX);
+    setAiredWords(lines.map((l) => l.text).join(' '));
+  }, [waved, airedBand, frame.w, frame.ww, frame.wh, frame.wy, children]);
+
   /* ---- what the reader is shown, and what the Lens is told ---- */
   const m = model.current;
   const held = m.sweep !== null && m.sweep.releasedAt === null;
   const s = strength(fixedAt ?? at, playedAt, ends);
   const g = waveFactor(m.wavedAt, at, reduced);
-  const state = waved ? STATE_WAVED : held ? STATE_WAVING : STATE_SMOKE;
-  const endsText = `Point at the words, or hold ${WAVE_LABEL}, to read.${play.ends === undefined ? '' : ` ${endsWords(play.ends, fixedAt ?? at)}.`}`;
+  const part = airedTop(saved, 1) > 0;
+  const state = waved ? STATE_WAVED : held ? (m.sweep?.air ? STATE_AIRING : STATE_WAVING) : part ? STATE_PART : STATE_SMOKE;
+  const endNote = play.ends === undefined ? '' : ` ${endsWords(play.ends, fixedAt ?? at)}.`;
+  const endsText = `${!author ? ENDS_READER : holding ? `You can air it out for good in ${holdLeft(until! - clock)}. Until then, point at the smoke, or hold ${WAVE_LABEL}, to read.` : ENDS_AUTHOR}${endNote}`;
   const progress = Math.round((1 - s) * 100) / 100;
+  /* The control the Lens is given, which the in-body line names. */
+  const control = airing ? AIR_LABEL : WAVE_LABEL;
   const view = useMemo<CardView>(() => ({
     progress, state, ends: endsText, yours: !waved,
-    controls: [{ kind: 'hold', label: WAVE_LABEL, describe: WAVE_DESCRIBE, start, stop }],
-    notes: {},
-  }), [progress, state, endsText, waved, start, stop]);
+    controls: [airing ? { kind: 'hold', label: AIR_LABEL, describe: AIR_DESCRIBE, start, stop } : { kind: 'hold', label: WAVE_LABEL, describe: WAVE_DESCRIBE, start, stop }],
+    notes: {}, ...(report ? { report } : null),
+  }), [progress, state, endsText, waved, airing, report, start, stop]);
   useEffect(() => { show(view); }, [show, view]);
   useEffect(() => () => show(null), [show]);
 
@@ -727,16 +992,46 @@ function Smoke({ place, play, moment, show, met, covered, children }: EffectProp
   const radius = holeRadius(frame.w);
   const cuts = forced ? cutsAt(m, at, reduced) : null;
   const discs = cuts ? hardDiscs(cuts.clearings, m.trail, at) : [];
-  const mask = cuts ? maskFor(discs, cuts.rects, s, g, radius, frame.wx, frame.wy) : undefined;
+  /* The aired band is a rect of the mask like a finished line, from the area's top border: the words above its bottom show, and the mask starts below it. */
+  const band = airedTop(saved, frame.h);
+  const mask = cuts ? maskFor(discs, band > 0 ? [{ top: 0, bottom: band, o: 1 }, ...cuts.rects] : cuts.rects, s, g, radius, frame.wx, frame.wy) : undefined;
 
   /* The fog's color and alpha, for the stand-in of a band whose tile is not yet painted (hot-box.css): the same alpha the painter uses. */
   const standIn = forced ? undefined : { '--dw-hotbox-rgb': rgb.join(' '), '--dw-hotbox-fog': a4(fogAlpha(s) * (1 - g)) } as CSSProperties;
 
+  /*
+   * In a row the words are the engine's, outside this effect's tree, so what it does to them it does on the element: inert while the smoke stands, and under forced colors the mask. It is single-owner, as `markBrightInk` is,
+   * and given up when the effect goes or finds the words elsewhere. Nothing else of the post is touched: the postbit stays pressable under the smoke.
+   */
+  /* What was lent, and so what is taken back: the element, whether Hot Box set its `inert` (words already inert are not its to free) and whether it laid a mask. */
+  const lent = useRef<{ el: HTMLElement; inerted: boolean; masked: boolean } | null>(null);
+  const giveUp = useCallback(() => {
+    const was = lent.current;
+    lent.current = null;
+    if (!was) return;
+    if (was.inerted) was.el.removeAttribute('inert');
+    if (was.masked) maskWords(was.el, undefined);
+  }, []);
+  /* Run after every render, because the engine may replace the words box between renders; it writes only what changed. */
+  useLayoutEffect(() => {
+    const here = hostRef.current, grid = here ? rowOf(here) : null;
+    if (ownWords || !grid) return;
+    const el = rowWordsOf(grid);
+    if (lent.current && lent.current.el !== el) giveUp();
+    wordsRef.current = el;
+    if (!el) return;
+    const mine = lent.current ?? (lent.current = { el, inerted: false, masked: false });
+    if (!waved && !el.hasAttribute('inert')) { el.setAttribute('inert', ''); mine.inerted = true; }
+    else if (waved && mine.inerted) { el.removeAttribute('inert'); mine.inerted = false; }
+    if (mask || mine.masked) { maskWords(el, mask); mine.masked = mask !== undefined; }
+  });
+  useLayoutEffect(() => giveUp, [giveUp]);
+
   return (
     <div ref={hostRef} className="dw-hotbox" data-kb-hotbox data-dw-fog-level={forcedFogLevel() ?? 0} style={standIn}>
       {forced && <p className="dw-hotbox-sign"><strong>{state}.</strong> {endsText}</p>}
-      {!waved && <p className="kb-visually-hidden dw-hotbox-way">{SMOKED_WAY}</p>}
-      <div ref={wordsRef} className="dw-hotbox-words" inert={!waved} style={mask}>{children}</div>
+      {!waved && <p className="kb-visually-hidden dw-hotbox-way">{airedWords ? `${airedWords} ${smokedRestWay(control)}` : smokedWay(control)}</p>}
+      {ownWords && <div ref={setWords} className="dw-hotbox-words" inert={!waved} style={mask}>{children}</div>}
       {forced && (
         <div className="dw-hotbox-frame" data-kb-effect-ink aria-hidden="true" style={{ top: frame.top, left: frame.left, width: frame.w, height: frame.h }}>
           {discs.map((c, i) => (
@@ -745,6 +1040,7 @@ function Smoke({ place, play, moment, show, met, covered, children }: EffectProp
         </div>
       )}
       <p className="kb-visually-hidden" aria-live="polite">{spoken}</p>
+      <p className="kb-visually-hidden" role="status" data-kb-report>{report}</p>
     </div>
   );
 }
