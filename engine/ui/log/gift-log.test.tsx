@@ -201,4 +201,33 @@ describe('a present in the log', () => {
     expect(row('You wrapped Top Hat in Present For You')).toContain('comes back to your wardrobe');
     expect(screen.getByText('You wrapped Blot to give in Present For You')).toBeInTheDocument();
   });
+  test('a card given whose box is on an older page: the opener\'s own ledger row stays, plain, and folds when the box row is there', async () => {
+    const { fake, anaFace, bo, opener } = setup();
+    const wrapped = await wrapGift(fake, anaFace, opener, { kind: 'card', card: 'blot', config: {}, how: 'give' });
+    fake.signInAs(bo);
+    expect((await must(fake.openGift(wrapped.id))).did).toBe('given');
+    /* The first page as the document holds it, with the box's own row left for an older page: the `given` row is on this one, and nothing else says the card came. */
+    const page = await fake.logPage(null);
+    vi.spyOn(fake, 'logPage').mockResolvedValue({ ...page, log: { ...page.log, playsOnMine: [] } });
+    await logOf(fake);
+    await waitFor(() => expect(row('You got Blot from a present')).toBeDefined());
+    expect(row('You got Blot from a present')).toContain("You opened a present on your post #1 and Blot is in your hand now.");
+    expect(rowText().filter((t) => t.includes('Blot'))).toHaveLength(1);
+    expect(row('You opened a present from')).toBeUndefined();
+  });
+
+  test('a landed open written before it named what was inside: the giver\'s line names the gift from the wrap\'s own read', async () => {
+    const { fake, ana, bo, anaFace, opener } = setup();
+    const wrapped = await wrap(fake, anaFace, opener);
+    fake.signInAs(bo);
+    await must(fake.openGift(wrapped.id));
+    fake.signInAs(ana);
+    const boxes = await fake.cardEnds([wrapped.id]);
+    const open = boxes.find((a) => a.kind === 'open_gift')!;
+    const { inside: _inside, ...payload } = open.payload as Record<string, unknown>;
+    vi.spyOn(fake, 'cardEnds').mockResolvedValue(boxes.map((a) => (a.id === open.id ? { ...a, payload } : a)));
+    await logOf(fake);
+    await waitFor(() => expect(screen.getByText(OPENED)).toBeInTheDocument());
+    expect(row(OPENED)).toContain("Bo Face opened your present on Bo Face's post #1: Blot landed.");
+  });
 });

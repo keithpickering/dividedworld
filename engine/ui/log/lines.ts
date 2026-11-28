@@ -887,8 +887,23 @@ function cardRows(data: LogData, words: Words): LogRow[] {
     if (e.kind === 'found') return;
     /* A seed's rows (the card retirement design, section 4): a renamed copy's `renamedIn` is the `renamedOut`'s line's, and a withdrawn copy in a pack is its opening's. */
     if (e.kind === 'renamedIn') return;
-    /* A card a present gave the player is the open's line, "You opened a present" (`playsOnMineRows`), once. */
-    if (e.kind === 'given') return;
+    /* A card a present gave the player is the open's line, "You opened a present" (`playsOnMineRows`), once, but only where that line is built: the box's row is among the loaded rows and the open Act is loaded.
+       Where either is not (the box on an older page, the open's read failing or waiting), this row is the only one that says the card came, so it says so, plainly. */
+    if (e.kind === 'given') {
+      const open = e.act ? data.acts.get(e.act) : undefined;
+      const boxId = open?.kind === 'open_gift' && typeof open.payload.box === 'string' ? open.payload.box : null;
+      const boxPlay = boxId === null ? undefined : data.acts.get(boxId);
+      const folded = open?.payload.did === 'given' && boxPlay?.kind === 'card' && instance.cards.find((c) => c.key === boxPlay.payload.card)?.wraps === true
+        && data.log.playsOnMine.some((p) => p.play === boxId && p.reach === 'post');
+      if (folded) return;
+      const where = boxPlay?.targetActId ? data.acts.get(boxPlay.targetActId) : undefined;
+      rows.push({
+        key: `given:${e.act ?? i}`, kind: 'onMine', at: e.at, what: `You got ${cardName(e.card)} from a present`,
+        details: [`You opened a present${where ? ' on ' : ''}`, ...(where ? [actLink(where, data, words, where.character ?? undefined) ?? 'a post'] : []), ` and ${cardName(e.card)} is in your hand now.`],
+        aura: 0, wallet: null, characters: where?.character ? [where.character] : [],
+      });
+      return;
+    }
     const sameSeed = (x: CardEvent) => x.kind === e.kind && x.card === e.card && x.pack === undefined && micros(x.at) === at(e.at);
     if (e.kind === 'withdrawn' && e.pack === undefined) {
       const group = data.log.cards.filter(sameSeed);
@@ -1046,7 +1061,9 @@ function cardRows(data: LogData, words: Words): LogRow[] {
         });
       }
       const author = nameOf(opening?.character, "The post's author");
-      const said = opening === undefined ? null : opening.payload.did === 'landed' ? `${cardName(inside?.card)} landed.`
+      /* An open written before it named what was inside leaves the gift to the wrap's own read (`gives`) or the wrap's other card row; "a card" only where nothing names it. */
+      const wrapped = give?.card ?? data.log.cards.find((c) => c.act === e.act && c.card !== boxCard && c.kind === 'played')?.card;
+      const said = opening === undefined ? null : opening.payload.did === 'landed' ? `${cardName(inside?.card ?? wrapped)} landed.`
         : opening.payload.did === 'given' ? `${author} got your ${gearName ?? cardName(inside?.card)}.` : null;
       /* A gift that went back is the returned row's. */
       if (opening !== undefined && said !== null) {
