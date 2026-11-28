@@ -351,10 +351,11 @@ test('Tune It Out: arrow keys turn each dial, and the snow and the roll change w
   await page.keyboard.press('ArrowDown');
   expect(await dialAt(holdDial(page)), 'the hold turns by the same step').toBeCloseTo(1 - DIAL_STEP, 3);
   /* The snow is the fine tuning's: thick far from the station, thin on it. The roll is the hold's: its words go from rolling to steady. */
-  const far = kept.station.x > 0.5 ? 0 : 1;
-  await fine(page).focus();
-  await page.keyboard.press(far === 0 ? 'Home' : 'End');
-  await expect.poll(() => dialAt(fine(page)), { message: 'the dial is at its end' }).toBe(far);
+  /* "Far" is far from the station and from every channel too: near a channel the picture comes through and the snow thins, whatever the station. The
+     point on the fine tuning farthest from all of them (the station's random, so an end of the dial can sit on a channel). */
+  const marks = [kept.station.x, ...kept.channels.map((c) => c.x)];
+  const far = Array.from({ length: 101 }, (_, i) => i / 100).reduce((best, x) => (Math.min(...marks.map((m) => Math.abs(m - x))) > Math.min(...marks.map((m) => Math.abs(m - best))) ? x : best), 0);
+  await turnDialTo(page, fine(page), far);
   await frames(page, 2);
   const farText = await fine(page).getAttribute('aria-valuetext');
   const farSnow = await snowOpacity();
