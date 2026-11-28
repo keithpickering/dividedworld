@@ -1093,7 +1093,7 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
   const layoutNow = useRef(layout);
   layoutNow.current = layout;
   /* A new version of the post, a new set of plays, or new rooms in the line: measured before the page paints. */
-  useLayoutEffect(() => { layoutNow.current(); }, [text, configsKey, rooms, whole]);
+  useLayoutEffect(() => { layoutNow.current(); }, [text, configsKey, rooms, whole, redrawn]);
   /* A resize of the post's box, and fonts that arrive late. */
   useEffect(() => {
     let live = true;
@@ -1118,7 +1118,7 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
       const room = redrawn ? 0 : rooms[String(end)] ?? 0;
       const wholeAttr = whole[String(stack[0]!.from)] ? { 'data-kb-ac-whole': '' } : null;
       /* The form: the top live strip over these words prints its replacement in brackets, in reverse video, once (in the first run it is on top of); a strip peeled whole leaves the words. */
-      const top = stack.filter((s) => liveKeys.has(s.key) && s.from <= start && s.to >= end).sort((a, b) => b.z - a.z)[0];
+      const top = stack.reduce<TapeStrip | undefined>((t, s) => (liveKeys.has(s.key) && s.from <= start && s.to >= end && (!t || s.z > t.z) ? s : t), undefined);
       const first = top !== undefined && !printed.has(top.key);
       if (top) printed.add(top.key);
       const plain = top ? { text: first ? `[${top.replacement}]` : '', ink: 'inverse' as const } : null;

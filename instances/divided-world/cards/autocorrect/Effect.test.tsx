@@ -67,8 +67,11 @@ function mount(o: Options = {}) {
   let setBody: (b: string) => void = () => {};
   let setStates: (s: Record<string, EffectState>) => void = () => {};
   let bump: () => void = () => {};
+  let setRedrawn: (b: boolean) => void = () => {};
   function Host() {
     const [body, set] = useState(o.body ?? 'Mario and mario, MARIO! ' + QUOTE);
+    const [redrawn, setR] = useState(o.redrawn === true);
+    setRedrawn = setR;
     const [held, setHeld] = useState(o.states ?? {});
     const [, setN] = useState(0);
     setBody = set;
@@ -78,7 +81,7 @@ function mount(o: Options = {}) {
       <AutocorrectEffect
         covered={false}
         post={postOf(body, o.forged)} plays={o.plays ?? [playOf(1, 'mario', 'Luigi')]} states={held} released={new Set()} written={new Map()} reader={{ author: o.author ?? false, caster: false }}
-        place="thread" reach="post" still={false} moment={o.moment ?? null} {...(o.redrawn ? { redrawn: true as const } : null)} save={save} release={async (play) => ({ ok: true, value: { play, releasedAt: '' } })} show={(v) => { views.push(v); }} met={() => {}}
+        place="thread" reach="post" still={false} moment={o.moment ?? null} {...(redrawn ? { redrawn: true as const } : null)} save={save} release={async (play) => ({ ok: true, value: { play, releasedAt: '' } })} show={(v) => { views.push(v); }} met={() => {}}
         ink={NO_INK} holdScreen={() => {}} marks={null} nameOf={() => 'Spritey'} give={async () => ({ ok: false, error: 'no' })} moreGifts={async () => {}} wallet={null}
       >
         {o.runs ? <Spy into={o.runs} /> : null}
@@ -88,7 +91,7 @@ function mount(o: Options = {}) {
     return o.around ? <TextLayer runs={o.around}>{effect}</TextLayer> : effect;
   }
   const world = renderInWorld(<Host />, { settings: { economy: { 'whoops.price': 100, 'autocorrect.holdHours': 24 } } as never });
-  return { ...world, save, views, edit: (b: string) => act(() => setBody(b)), setStates: (st: Record<string, EffectState>) => act(() => setStates(st)), rerender: () => act(() => bump()) };
+  return { ...world, save, views, edit: (b: string) => act(() => setBody(b)), setStates: (st: Record<string, EffectState>) => act(() => setStates(st)), rerender: () => act(() => bump()), redraw: (on: boolean) => act(() => setRedrawn(on)) };
 }
 const anchors = () => [...document.querySelectorAll<HTMLElement>('[data-kb-ac-anchor]')];
 const buttons = () => anchors().filter((a) => a.tagName === 'BUTTON');
@@ -1745,6 +1748,13 @@ describe('Autocorrect: the plain form', () => {
   test('redrawn: nothing is measured', () => {
     mount({ body: 'mario and mario', redrawn: true });
     expect(measures).not.toHaveBeenCalled();
+  });
+  test('released from a redrawing card, the tape is measured and drawn again, with no resize', () => {
+    const m = mount({ body: 'mario and mario', redrawn: true });
+    expect(pieces()).toEqual([]);
+    m.redraw(false);
+    expect(pieces().length).toBeGreaterThan(0);
+    expect(anchors().length).toBeGreaterThan(0);
   });
   test('not redrawn, the tape draws as before', () => {
     mount({ body: 'mario and mario' });

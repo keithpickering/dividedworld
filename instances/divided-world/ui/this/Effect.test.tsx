@@ -76,13 +76,16 @@ function mount(o: Options = {}) {
   let setPlays: (p: CardPlay[]) => void = () => {};
   let bump: () => void = () => {};
   let setStill: (b: boolean) => void = () => {};
+  let setRedrawn: (b: boolean) => void = () => {};
   function Host() {
     const [body, sb] = useState(o.body ?? BODY);
     const [plays, sp] = useState(o.plays ?? [A]);
     const [, setN] = useState(0);
     const [still, ss] = useState(false);
+    const [redrawn, sr] = useState(o.redrawn === true);
+    setRedrawn = sr;
     setStill = ss; setBody = sb; setPlays = sp; bump = () => setN((n) => n + 1);
-    const mine = (kids: ReactNode) => <ThisEffect {...propsOf(o, body, views, plays)} still={still}>{kids}</ThisEffect>;
+    const mine = (kids: ReactNode) => <ThisEffect {...propsOf(o, body, views, plays)} still={still} {...(redrawn ? { redrawn: true as const } : { redrawn: undefined })}>{kids}</ThisEffect>;
     const text = <>{o.runs ? <Spy into={o.runs} /> : null}<BbCode text={body} /></>;
     const other = (kids: ReactNode): ReactNode => {
       if (o.other === 'autocorrect') return <AutocorrectEffect {...propsOf(o, body, [], [{ id: 'ac1', card: 'autocorrect', layer: 1, caster: 'c2', message: '', config: { phrase: 'People blame the engine', replacement: 'Luigi' }, playedAt: '2026-11-13T10:02:00.000Z', post: 'post-1' } as CardPlay])}>{kids}</AutocorrectEffect>;
@@ -92,7 +95,7 @@ function mount(o: Options = {}) {
     return o.order === 'this-inner' ? other(mine(text)) : mine(other(text));
   }
   const world = renderInWorld(<Host />);
-  return { ...world, views, edit: (b: string) => act(() => setBody(b)), setPlays: (p: CardPlay[]) => act(() => setPlays(p)), rerender: () => act(() => bump()), flip: () => act(() => setStill(true)) };
+  return { ...world, views, edit: (b: string) => act(() => setBody(b)), setPlays: (p: CardPlay[]) => act(() => setPlays(p)), rerender: () => act(() => bump()), flip: () => act(() => setStill(true)), redraw: (on: boolean) => act(() => setRedrawn(on)) };
 }
 const q = <T extends HTMLElement = HTMLElement>(s: string) => [...document.querySelectorAll<T>(s)];
 const hl = () => q('.dw-this-hl');
@@ -371,6 +374,16 @@ describe('THIS: the measuring', () => {
   const placed = () => notes().map((n) => n.hasAttribute('data-placed'));
   const one = (id: string) => notes().find((n) => n.getAttribute('data-dw-this-note') === id)!;
 
+  test('a reader released from a redrawing card has the note placed again, with no resize', () => {
+    tops.clear(); unrendered.clear(); tops.set('a', 40);
+    stand();
+    const m = mount({ redrawn: true });
+    expect(notes()).toHaveLength(0);
+    m.redraw(false);
+    expect(placed()).toEqual([true]);
+    expect(gaps()[0]!.style.height).not.toBe('');
+  });
+
   test('a gap with no boxes (a closed spoiler) leaves its note unplaced and writes nothing; it is placed when the gap is rendered and a measure comes', () => {
     tops.clear(); unrendered.clear(); unrendered.add('a');
     stand();
@@ -551,6 +564,11 @@ describe('THIS: the plain form', () => {
     expect(rs).toHaveLength(1);
     expect(rs[0]).toMatchObject({ mode: 'mark', start: body.length, end: body.length, plain: { appendix: { name: 'this.txt', text: 'THIS: finally somebody said it ("People blame the engine")' } } });
   });
+  test('two receipts, redrawn, are one appendix of one line each, in play order', () => {
+    const rs = ran({ body: 'Nothing here.', redrawn: true, plays: [playOf('a', 'first phrase', 'one'), playOf('b', 'second phrase', '')] });
+    expect(rs.filter((r) => r.plain?.appendix)).toHaveLength(1);
+    expect(rs[0]!.plain!.appendix).toEqual({ name: 'this.txt', text: 'THIS: one ("first phrase")\nTHIS ("second phrase")' });
+  });
   test('a receipt, not redrawn, is the aside as before and lays no mark', () => {
     const rs = ran({ body: 'Nothing quoted here.', plays: [playOf('a', 'People blame the engine', 'x')] });
     expect(receipts()).toHaveLength(1);
@@ -576,5 +594,27 @@ describe('THIS: the art', () => {
   });
   test('the right is preferred where both fit', () => {
     expect(artOf(30, 80, 'THIS: x')[2]).toBe(' '.repeat(30) + '|___ THIS: x');
+  });
+  test('column 0 is a right placement', () => {
+    expect(artOf(0, 40, 'THIS: x')).toEqual(['^', '|', '|___ THIS: x']);
+  });
+  test('the right placement fits exactly at column + 5 + label = columns, and not one column more', () => {
+    const label = 'THIS: bold';
+    expect(artOf(25, 40, label)[2]).toBe(' '.repeat(25) + '|___ ' + label);
+    expect(artOf(26, 40, label)[2]).toBe(' '.repeat(12) + label + ' ___|');
+  });
+  test('the mirror fits exactly at column = label + 4, and not one column less', () => {
+    const label = 'THIS: bold';
+    expect(artOf(14, 20, label)[2]).toBe(label + ' ___|');
+    expect(artOf(13, 20, label)).toEqual([' '.repeat(13) + '^', ' '.repeat(13) + '|', ' '.repeat(13) + '|', label]);
+  });
+  test('the last column: the mirror where the label fits to its left, else a line of its own', () => {
+    expect(artOf(39, 40, 'THIS: bold')[2]).toBe(' '.repeat(25) + 'THIS: bold ___|');
+    expect(artOf(39, 40, 'T'.repeat(36))[3]).toBe('T'.repeat(36));
+  });
+  test('a label longer than the line is on a line of its own and nothing throws', () => {
+    const label = 'THIS: ' + 'long '.repeat(10);
+    expect(artOf(3, 20, label)).toEqual(['   ^', '   |', '   |', label]);
+    expect(() => artOf(0, 0, label)).not.toThrow();
   });
 });

@@ -96,11 +96,17 @@ export function ThisEffect({ post, plays, show, redrawn, children }: EffectProps
     };
   }), [wedges, gapRef, redrawn]);
   /* A receipt, redrawn: a mark at the words' end whose form is a file after the post. */
-  const receiptRuns = useMemo<TextRun[]>(() => (!redrawn ? [] : places.filter((p) => p.at === null).map(({ play }): TextRun => ({
-    start: text.length, end: text.length, key: `this-receipt:${play.id}`, z: Z, mode: 'mark',
-    render: ({ key }) => <span key={key} aria-hidden="true" />,
-    plain: { appendix: { name: 'this.txt', text: `${labelOf(wordsOf(play))} ("${phraseOf(play)}")` } },
-  }))), [redrawn, places, text]);
+  const receiptRuns = useMemo<TextRun[]>(() => {
+    const lost = places.filter((p) => p.at === null);
+    if (!redrawn || lost.length === 0) return [];
+    /* One file, a line for each receipt in play order: two marks would name two files alike. */
+    const lines = lost.map(({ play }) => `${labelOf(wordsOf(play))} ("${phraseOf(play)}")`).join('\n');
+    return [{
+      start: text.length, end: text.length, key: 'this-receipts', z: Z, mode: 'mark',
+      render: ({ key }) => <span key={key} aria-hidden="true" />,
+      plain: { appendix: { name: 'this.txt', text: lines } },
+    }];
+  }, [redrawn, places, text]);
   const allRuns = useMemo(() => [...runs, ...receiptRuns], [runs, receiptRuns]);
 
   /* What the Lens says: the count, and a line for each play, which names no caster. */
@@ -172,7 +178,7 @@ export function ThisEffect({ post, plays, show, redrawn, children }: EffectProps
     }
   };
   measureNow.current = measure;
-  const layoutKey = JSON.stringify(wedges.map(({ play, at }) => [play.id, at.start, at.end, wordsOf(play)]));
+  const layoutKey = JSON.stringify([redrawn === true, ...wedges.map(({ play, at }) => [play.id, at.start, at.end, wordsOf(play)])]);
   useLayoutEffect(() => { measureNow.current(); }, [layoutKey]);
   useEffect(() => {
     let live = true;
