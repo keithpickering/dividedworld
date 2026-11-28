@@ -14,7 +14,7 @@ const text = (b: ArrayBuffer, at: number, n: number) => String.fromCharCode(...n
 const samplesOf = (b: ArrayBuffer): number[] => Array.from({ length: (b.byteLength - 44) / 2 }, (_, i) => view(b).getInt16(44 + i * 2, true) / 32768);
 
 test('a WAV is a RIFF header, one mono 16-bit PCM chunk at the rate asked, and the samples clipped into range', () => {
-  const b = wav(Float32Array.from([0, 0.5, -0.5, 2, -2]), 8000);
+  const b = wav(new Float32Array([0, 0.5, -0.5, 2, -2]), 8000);
   assert.equal(b.byteLength, 44 + 10);
   assert.deepEqual([text(b, 0, 4), text(b, 8, 4), text(b, 12, 4), text(b, 36, 4)], ['RIFF', 'WAVE', 'fmt ', 'data']);
   assert.equal(view(b).getUint32(4, true), b.byteLength - 8);
