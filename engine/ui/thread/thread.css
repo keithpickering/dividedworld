@@ -476,16 +476,21 @@
     margin-bottom: 1px;
   }
 
-  /* One column on a phone, whatever the layout chose. */
-  .kb-acts > .kb-act:first-child > .kb-act-grid > .kb-postbit,
-  .kb-acts > .kb-act:first-child > .kb-act-grid > .kb-postbit-system {
+  /* One column on a phone, whatever the layout chose. The column head is still the frame's first child there (hidden), so the first post is the one after it. */
+  :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-act-grid {
     border-top-left-radius: var(--kb-acts-corner-left);
     border-top-right-radius: var(--kb-acts-corner);
   }
-  .kb-acts > .kb-act:first-child > .kb-act-grid > .kb-act-meta {
+
+  :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-act-grid > .kb-postbit,
+  :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-act-grid > .kb-postbit-system {
+    border-top-left-radius: var(--kb-acts-corner-left);
+    border-top-right-radius: var(--kb-acts-corner);
+  }
+  :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-act-grid > .kb-act-meta {
     border-top-right-radius: 0;
   }
-  .kb-acts > .kb-act[data-kb-kind="unmask"]:first-child > .kb-act-grid > .kb-act-meta {
+  :is(.kb-acts > .kb-act[data-kb-kind="unmask"]:first-child, .kb-acts > .kb-acts-head + .kb-act[data-kb-kind="unmask"]) > .kb-act-grid > .kb-act-meta {
     border-top-left-radius: var(--kb-acts-corner-left);
     border-top-right-radius: var(--kb-acts-corner);
   }

@@ -24,10 +24,25 @@
   border-top-right-radius: var(--kb-acts-corner);
 }
 
-.kb-acts > .kb-act[data-kb-fold]:first-child > .kb-fold-bar ~ .kb-act-grid,
-.kb-acts > .kb-act[data-kb-fold]:first-child > .kb-fold-bar ~ .kb-act-grid > * {
+/* .kb-act twice: the grid's own corner rules (thread.css) are as specific as one of these, and this must win whatever order the sheets load in. */
+.kb-acts > .kb-act.kb-act[data-kb-fold]:first-child > .kb-fold-bar ~ .kb-act-grid,
+.kb-acts > .kb-act.kb-act[data-kb-fold]:first-child > .kb-fold-bar ~ .kb-act-grid > * {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
+}
+
+/* A phone: the hidden column head is still the frame's first child, so the first post is the one after it. */
+@media (max-width: 40em) {
+  .kb-acts > .kb-acts-head + .kb-act[data-kb-fold] > .kb-fold-bar {
+    border-top-left-radius: var(--kb-acts-corner-left);
+    border-top-right-radius: var(--kb-acts-corner);
+  }
+
+  .kb-acts > .kb-acts-head + .kb-act.kb-act[data-kb-fold] > .kb-fold-bar ~ .kb-act-grid,
+  .kb-acts > .kb-acts-head + .kb-act.kb-act[data-kb-fold] > .kb-fold-bar ~ .kb-act-grid > * {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
 }
 
 .kb-acts > .kb-act[data-kb-fold="folded"]:last-child > .kb-fold-bar {

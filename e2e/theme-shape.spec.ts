@@ -188,7 +188,12 @@ const post = (id: string, o: { kind?: string; layout?: string; panels?: boolean;
   (o.kind === 'unmask' ? '' : `<div class="kb-postbit" id="${id}-bit">P</div>`) +
   `<header class="kb-act-meta" id="${id}-meta">m</header><div class="kb-act-main">w</div><div class="kb-act-foot" id="${id}-foot">f</div>` +
   `<div class="kb-act-panels" id="${id}-panels">${o.panels ? '<p>open</p>' : ''}</div></div></article>`;
+const HEAD = '<div class="kb-acts-head" aria-hidden="true"><span>Author</span><span>Message</span></div>';
+/** The same sheets with fold.css ahead of thread.css: where a tie in specificity between the two would be lost by the fold's rule. */
+const foldFirst = sheet.replace(read('thread/fold.css').replace(/@import[^;]*;/gu, ''), '').replace(read('thread/thread.css').replace(/@import[^;]*;/gu, ''), `${read('thread/fold.css').replace(/@import[^;]*;/gu, '')}\n${read('thread/thread.css').replace(/@import[^;]*;/gu, '')}`);
 const frame = (...rows: string[]) => `<div class="kb-acts">${rows.join('')}</div>`;
+/** The thread's frame on a phone: the column head is still there, and hidden by the stylesheet. */
+const phoneFrame = (...rows: string[]) => `<div class="kb-acts">${HEAD}${rows.join('')}</div>`;
 const card = (id: string) => `<div class="kb-act-boardcard" id="${id}"><p>played</p></div>`;
 const C = { tl: 'borderTopLeftRadius', tr: 'borderTopRightRadius', bl: 'borderBottomLeftRadius', br: 'borderBottomRightRadius' } as const;
 type Corner = keyof typeof C;
@@ -201,9 +206,9 @@ const FRAME_CASES: { name: string; width?: number; markup: string; want: Want[] 
     want: [['#a-meta', 'tl', I], ['#a-meta', 'tr', I], ['#b-foot', 'bl', I], ['#b-foot', 'br', I]] },
   { name: 'side by side: the postbit and the line at the top, the postbit and the actions at the bottom', markup: frame(post('a'), post('b')),
     want: [['#a-bit', 'tl', I], ['#a-meta', 'tr', I], ['#a-meta', 'tl', '0px'], ['#b-bit', 'bl', I], ['#b-foot', 'br', I], ['#b-foot', 'bl', '0px'], ['#a-grid', 'tl', I], ['#b-grid', 'br', I]] },
-  { name: 'a phone, side-by-side posts: one column, the first postbit and the last actions row span the corners', width: 390, markup: frame(post('a'), post('b')),
+  { name: 'a phone, side-by-side posts: one column, the first postbit and the last actions row span the corners', width: 390, markup: phoneFrame(post('a'), post('b')),
     want: [['#a-bit', 'tl', I], ['#a-bit', 'tr', I], ['#a-meta', 'tr', '0px'], ['#b-foot', 'bl', I], ['#b-foot', 'br', I], ['#b-bit', 'bl', '0px']] },
-  { name: 'a phone, an unmask line: the line takes the top corners', width: 390, markup: frame(post('a', { kind: 'unmask' }), post('b', { kind: 'unmask' })),
+  { name: 'a phone, an unmask line: the line takes the top corners', width: 390, markup: phoneFrame(post('a', { kind: 'unmask' }), post('b', { kind: 'unmask' })),
     want: [['#a-meta', 'tl', I], ['#a-meta', 'tr', I]] },
   { name: 'the last post with panels open, on a desktop: the panels take the bottom right and the actions give up theirs', markup: frame(post('a'), post('b', { panels: true })),
     want: [['#b-panels', 'br', I], ['#b-foot', 'br', '0px'], ['#b-foot', 'bl', '0px'], ['#b-bit', 'bl', I]] },
@@ -213,6 +218,12 @@ const FRAME_CASES: { name: string; width?: number; markup: string; want: Want[] 
     want: [['#a-bar', 'tl', I], ['#a-bar', 'tr', I]] },
   { name: 'an open first post: the bar takes the top corners and the grid under it is square', markup: frame(post('a', { fold: 'open' }), post('b')),
     want: [['#a-bar', 'tl', I], ['#a-bar', 'tr', I], ['#a-grid', 'tl', '0px'], ['#a-bit', 'tl', '0px'], ['#a-meta', 'tr', '0px']] },
+  { name: 'a stacked first post with an open fold: the bar wins over the stacked postbit\'s corners', markup: frame(post('a', { layout: 'stacked', fold: 'open' }), post('b', { layout: 'stacked' })),
+    want: [['#a-bar', 'tl', I], ['#a-bar', 'tr', I], ['#a-bit', 'tl', '0px'], ['#a-bit', 'tr', '0px'], ['#a-grid', 'tl', '0px']] },
+  { name: 'a phone, an open fold on the first post, the head still there: the bar takes the top corners', width: 390, markup: phoneFrame(post('a', { fold: 'open' }), post('b')),
+    want: [['#a-bar', 'tl', I], ['#a-bar', 'tr', I], ['#a-bit', 'tl', '0px'], ['#a-bit', 'tr', '0px'], ['#a-grid', 'tl', '0px']] },
+  { name: 'a phone, the first post with the head still there: the postbit and the grid take the top corners', width: 390, markup: phoneFrame(post('a'), post('b')),
+    want: [['#a-grid', 'tl', I], ['#a-grid', 'tr', I]] },
   { name: 'a folded last post: its bar takes the bottom corners', markup: frame(post('a'), post('b', { fold: 'folded' })),
     want: [['#b-bar', 'bl', I], ['#b-bar', 'br', I]] },
   { name: 'a card line last: it takes the bottom corners and the post above it none', markup: frame(post('a'), card('c')),
@@ -226,13 +237,13 @@ const FRAME_CASES: { name: string; width?: number; markup: string; want: Want[] 
 for (const c of FRAME_CASES) {
   test(`frame corners, ${c.name}: set rounds them`, async ({ page }) => {
     await page.setViewportSize({ width: c.width ?? 1280, height: 900 });
-    await page.setContent(`<!doctype html><style>${sheet}:root{--kb-radius:8px}</style><body>${c.markup}</body>`);
+    await page.setContent(`<!doctype html><style>${foldFirst}:root{--kb-radius:8px}</style><body>${c.markup}</body>`);
     const got = await page.evaluate((w) => w.map(([s, k]) => getComputedStyle(document.querySelector(s!)!)[k as 'borderTopLeftRadius']), c.want.map(([s, k]) => [s, C[k]]));
     c.want.forEach(([s, k, v], i) => expect.soft(got[i], `${s} ${k}`).toBe(v));
   });
   test(`frame corners, ${c.name}: unset is square`, async ({ page }) => {
     await page.setViewportSize({ width: c.width ?? 1280, height: 900 });
-    await page.setContent(`<!doctype html><style>${sheet}</style><body>${c.markup}</body>`);
+    await page.setContent(`<!doctype html><style>${foldFirst}</style><body>${c.markup}</body>`);
     const got = await page.evaluate((w) => w.map(([s, k]) => getComputedStyle(document.querySelector(s!)!)[k as 'borderTopLeftRadius']), c.want.map(([s, k]) => [s, C[k]]));
     c.want.forEach(([s, k], i) => expect.soft(got[i], `${s} ${k}`).toBe('0px'));
   });
