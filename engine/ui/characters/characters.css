@@ -218,7 +218,8 @@
 }
 
 .kb-roster-portrait,
-.kb-turn-portrait-art {
+.kb-turn-portrait-art,
+.kb-portrait-none {
   display: block;
   overflow: hidden;
   background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--kb-glass-text-hi) 7%, transparent) 0 8px, transparent 8px 16px), var(--kb-glass-field-2);
@@ -230,6 +231,12 @@
   align-self: stretch;
   margin: 0 -4px;
   height: 270px;
+}
+
+/* The bare portrait is the placeholder itself, filling the box, so a ban (`.kb-banned`) grays it and not the stamp beside it. */
+.kb-portrait-none {
+  width: 100%;
+  height: 100%;
 }
 
 .kb-roster-portrait img,

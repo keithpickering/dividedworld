@@ -26,8 +26,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Pipewrench (the HUD's mask, the first joined) is banned for `hours`; Mrs. Hooligan is not. */
-function world(hours = 5) {
+/** Pipewrench (the HUD's mask, the first joined) is banned for `hours`; Mrs. Hooligan is not, unless `hooligansHours` bans her for that long. */
+function world(hours = 5, hooligansHours: number | null = null) {
   const fake = buildWorld();
   vi.useFakeTimers({ shouldAdvanceTime: true, now: fake.clock.now() });
   const me = fake.seed.account('me');
@@ -39,6 +39,7 @@ function world(hours = 5) {
   const visit = fake.seed.visit(clerk, post, { at: fake.clock.now() - HOUR, endsInMs: 60_000 });
   const infraction = fake.seed.infraction(visit, { points: 10, band: 'severe' });
   fake.seed.ban(pipe, until, { days: 1, infraction });
+  if (hooligansHours !== null) fake.seed.ban(hoolie, fake.clock.now() + hooligansHours * HOUR, { days: 1, infraction });
   fake.signInAs(me);
   localStorage.setItem(hudKey(me), pipe);
   return { fake, pipe, hoolie, until };
@@ -103,6 +104,15 @@ describe('the HUD on a banned mask', () => {
     expect(document.querySelector('.kb-hud-picked')).toHaveTextContent(/^Pipewrench$/u);
     expect(document.querySelector('.kb-hud-name-probe--word')).toHaveTextContent(/^Pipewrench$/u);
     expect(within(screen.getByRole('combobox', { name: 'Posting as' })).getAllByRole('option').map((o) => o.textContent).sort()).toEqual(['Mrs. Hooligan', 'Pipewrench']);
+  });
+
+  test('another mask\'s ban ending: its option drops (banned) with no read, the HUD mask\'s keeps it', async () => {
+    const w = world(5, 1);
+    draw(w);
+    const select = await screen.findByRole('combobox', { name: 'Swap mask' });
+    await waitFor(() => expect(within(select).getAllByRole('option').map((o) => o.textContent).sort()).toEqual(['Mrs. Hooligan (banned)', 'Pipewrench (banned)']));
+    act(() => { w.fake.clock.advance(HOUR + 1000); vi.advanceTimersByTime(HOUR + 1000); });
+    expect(within(select).getAllByRole('option').map((o) => o.textContent).sort()).toEqual(['Mrs. Hooligan', 'Pipewrench (banned)']);
   });
 
   test('the HUD and the roster both drawn for one ban: only the first slams', async () => {

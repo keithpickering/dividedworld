@@ -115,6 +115,12 @@ const unposeSheet = (el: HTMLElement) => { for (const p of SHEET_INLINE) el.styl
 /** The count as the HUD says it: nothing at none, the number to 9, "9+" at the bound. */
 export const unreadText = (n: number | null): string | null => (n === null || n <= 0 ? null : n >= ALERTS_UNREAD_BOUND ? `${ALERTS_UNREAD_BOUND - 1}+` : String(n));
 
+/** One mask's option in the picker: "(banned)" drops at the ban's end by itself (`useAhead`), with no read, for a mask that is not the HUD's own. */
+function HudOption({ id, name, bannedUntil }: { readonly id: string; readonly name: string; readonly bannedUntil: string | null | undefined }) {
+  const banned = useAhead(bannedUntil);
+  return <option value={id}>{name}{banned ? ' (banned)' : ''}</option>;
+}
+
 export function Hud() {
   const { api, instance, settings, ui } = useKayfa();
   const player = usePlayer();
@@ -700,7 +706,7 @@ export function Hud() {
                         {!wide && <span ref={wordProbe} className="kb-hud-name-probe kb-hud-name-probe--word" aria-hidden="true">{shownName}</span>}
                         <span className="kb-hud-pick" style={{ '--kb-hud-chevron': `${PICKER_CHEVRON}px` } as CSSProperties}>
                           <select ref={picker} id={selectId} className="kb-hud-select" value={hud.id} onChange={(e) => player.setHudCharacter(e.target.value)}>
-                            {player.actingCharacters.map((c) => <option key={c.id} value={c.id}>{c.name}{c.bannedUntil && Date.parse(c.bannedUntil) > api.now() ? ' (banned)' : ''}</option>)}
+                            {player.actingCharacters.map((c) => <HudOption key={c.id} id={c.id} name={c.name} bannedUntil={c.bannedUntil} />)}
                           </select>
                           {/* The phone's picker shows the name here, over its own text (which is clear): a native picker clips the name to its box, this wraps it and sizes it to fit. */}
                           {!wide && <span className="kb-hud-picked" aria-hidden="true" style={{ '--kb-hud-pick-fit': fit } as CSSProperties}>{shownName}</span>}
