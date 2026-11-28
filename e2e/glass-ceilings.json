@@ -54,6 +54,9 @@
           },
           "--kb-glass-hurt": {
             "body": 0.0591
+          },
+          "--kb-glass-ban-text": {
+            "body": 0.035
           }
         }
       },
@@ -110,6 +113,9 @@
           },
           "--kb-glass-hurt": {
             "body": 0.0591
+          },
+          "--kb-glass-ban-text": {
+            "body": 0.035
           }
         }
       },
@@ -166,6 +172,9 @@
           },
           "--kb-glass-hurt": {
             "body": 0.0591
+          },
+          "--kb-glass-ban-text": {
+            "body": 0.035
           }
         }
       },
@@ -220,6 +229,9 @@
           },
           "--kb-glass-hurt": {
             "body": 0.0591
+          },
+          "--kb-glass-ban-text": {
+            "body": 0.035
           }
         },
         "classLarge": "full",
@@ -295,6 +307,9 @@
           },
           "--kb-glass-hurt": {
             "body": 0.0591
+          },
+          "--kb-glass-ban-text": {
+            "body": 0.035
           }
         },
         "classLarge": "full",
@@ -370,6 +385,9 @@
           },
           "--kb-glass-hurt": {
             "body": 0.0591
+          },
+          "--kb-glass-ban-text": {
+            "body": 0.035
           }
         }
       },
@@ -424,6 +442,9 @@
           },
           "--kb-glass-hurt": {
             "body": 0.0591
+          },
+          "--kb-glass-ban-text": {
+            "body": 0.035
           }
         }
       },
@@ -478,6 +499,9 @@
           },
           "--kb-glass-hurt": {
             "body": 0.0591
+          },
+          "--kb-glass-ban-text": {
+            "body": 0.035
           }
         }
       },
@@ -532,6 +556,9 @@
           },
           "--kb-glass-hurt": {
             "body": 0.0591
+          },
+          "--kb-glass-ban-text": {
+            "body": 0.035
           }
         }
       },
@@ -586,6 +613,9 @@
           },
           "--kb-glass-hurt": {
             "body": 0.0591
+          },
+          "--kb-glass-ban-text": {
+            "body": 0.035
           }
         }
       },
@@ -640,6 +670,9 @@
           },
           "--kb-glass-hurt": {
             "body": 0.0591
+          },
+          "--kb-glass-ban-text": {
+            "body": 0.035
           }
         }
       },
@@ -694,6 +727,9 @@
           },
           "--kb-glass-hurt": {
             "body": 0.0591
+          },
+          "--kb-glass-ban-text": {
+            "body": 0.035
           }
         }
       },
@@ -748,6 +784,9 @@
           },
           "--kb-glass-hurt": {
             "body": 0.0591
+          },
+          "--kb-glass-ban-text": {
+            "body": 0.035
           }
         },
         "classLarge": "calmed",

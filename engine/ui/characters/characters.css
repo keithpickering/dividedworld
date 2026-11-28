@@ -225,6 +225,7 @@
 }
 
 .kb-roster-portrait {
+  position: relative;
   flex: none;
   align-self: stretch;
   margin: 0 -4px;
@@ -280,6 +281,21 @@
   letter-spacing: 1px;
   text-transform: uppercase;
   color: var(--kb-glass-neon-text);
+}
+
+/* A banned card's line, in the stamp's red lifted to text contrast (--kb-glass-ban-text), above the Turn line, which keeps the card's foot. */
+.kb-roster-ban {
+  max-width: 100%;
+  margin-top: auto;
+  margin-bottom: 4px;
+  font-size: var(--kb-glass-size-body);
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--kb-glass-ban-text);
+}
+
+.kb-roster-ban + .kb-roster-turn {
+  margin-top: 0;
 }
 
 /* New character, a dashed slot in the gold, its line naming the open slots. */
@@ -1540,7 +1556,7 @@
   font-size: var(--kb-glass-size-phone-display);
 }
 
-:where(:root[data-kb-layout='phone']) :is(.kb-characters, .kb-new-character, .kb-turn-dialog, .kb-reveal-dialog) :is(.kb-reveal-line, .kb-roster-line, .kb-roster-rank, .kb-roster-turn, .kb-roster-facts, .kb-turn-facts, .kb-turn-line, .kb-turn-map, .kb-class-description, .kb-class-hurt, .kb-choice-option, .kb-turn-toggle, .kb-notice, legend, .kb-preview-head, .kb-turn-rank, .kb-characters-empty, .kb-characters-new) {
+:where(:root[data-kb-layout='phone']) :is(.kb-characters, .kb-new-character, .kb-turn-dialog, .kb-reveal-dialog) :is(.kb-reveal-line, .kb-roster-line, .kb-roster-rank, .kb-roster-turn, .kb-roster-ban, .kb-roster-facts, .kb-turn-facts, .kb-turn-line, .kb-turn-map, .kb-class-description, .kb-class-hurt, .kb-choice-option, .kb-turn-toggle, .kb-notice, legend, .kb-preview-head, .kb-turn-rank, .kb-characters-empty, .kb-characters-new) {
   font-size: var(--kb-glass-size-phone-body);
 }
 
