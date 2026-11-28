@@ -11,6 +11,7 @@ import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/card
 import { viewProblems } from '../../../../engine/ui/cards/lens-words.ts';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
+import { ThreadCtx } from '../../../../engine/ui/thread/context.ts';
 import { instance } from '../../index.ts';
 import { cardsUi } from '../cards.ts';
 import { PresentEffect, UNWRAP_MS } from './Effect.tsx';
@@ -78,6 +79,17 @@ describe('the box, for the post\'s author', () => {
     draw({ author: true }, { open: async () => ({ ok: true, value: { box: 'box1', did: 'returned', gift: null, why: 'this post is warded' } }) });
     await press();
     expect(screen.getByRole('status')).toHaveTextContent("It could not land: this post is warded. It went back to Wario's hand.");
+  });
+
+  test('the gift the open answered with is added to the thread\'s plays at once, so it shows though the channel dropped', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const add = vi.fn();
+    const gift = { id: 'gift1', kind: 'card', character: 'giver', payload: { card: 'whoops', opened: 'open1' } } as unknown as Act;
+    let held: Fake | undefined;
+    renderInWorld(<ThreadCtx.Provider value={{ plays: { add } } as never}><PresentEffect {...propsOf({ author: true })} /></ThreadCtx.Provider>, { instance, cards: cardsUi, seed: (fake) => { held = fake; return fake; } });
+    vi.spyOn(held!, 'openGift').mockImplementation((async () => ({ ok: true, value: { box: 'box1', did: 'landed', gift, why: null } })) as never);
+    await press();
+    expect(add).toHaveBeenCalledWith([gift]);
   });
 
   test('a refusal of the open is said in the database\'s words under the button, and the box stays', async () => {

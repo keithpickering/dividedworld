@@ -209,11 +209,17 @@ describe('a card wrapped in another, as the server holds it (season two design, 
     expect(rows).toEqual(expect.arrayContaining([{ card: 'present', act: wrapped.id, price: 150 }, { card: 'blot', act: wrapped.id, price: 50 }]));
     fake.signInAs(bo);
     must(await fake.useCard('shield', boFace, opener, {}, ''));
+    fake.signInAs(ana);
+    const before = (await fake.wallet()).balance;
+    fake.signInAs(bo);
     const returned = must(await fake.openGift(wrapped.id));
     expect(returned.did).toBe('returned');
     fake.signInAs(ana);
     const open = (await fake.characterActs(boFace, ['open_gift'], { offset: 0, limit: 5 }))[0]!;
-    expect((await fake.log()).cards.filter((e) => e.kind === 'returned')).toMatchObject([{ card: 'blot', act: open.id, price: 0 }]);
+    /* The gift's own price comes back with the card, once, as a refund naming the open (#1280); the box's 150 stays paid. */
+    expect((await fake.log()).cards.filter((e) => e.kind === 'returned')).toMatchObject([{ card: 'blot', act: open.id, price: 50 }]);
+    expect((await fake.wallet()).balance).toBe(before + 50);
+    expect((await fake.log()).wallet.filter((w) => w.kind === 'refund' && w.ref === open.id)).toMatchObject([{ change: 50 }]);
     expect(await played()).toHaveLength(2);
   });
 

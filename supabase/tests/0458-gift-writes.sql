@@ -3,7 +3,7 @@
 --     in the box's Act.
 --   * the open lands the gift carrying the tokens the wrap bought, so its write is queued and the worker is handed the tokens; the open charges nothing.
 --   * a box never opened, or ended by an admin, returns the card and refunds none of the write's price.
---   * a voice turned off since the wrap returns the gift at the open, with the old voice's own words, and the Aura stays paid.
+--   * a voice turned off since the wrap returns the gift at the open, with the old voice's own words, and the gift's own price (the write's included, never the box's) is refunded once, as a refund in the wallet's events and the return's ledger row (the owner's answer on #1280).
 --   * a write that fails after the gift landed is refunded as any failed write is: the giver's card and the gift's own price come back, once, and the box's price does not.
 -- The cards are this file's own (gw...).
 
@@ -161,7 +161,7 @@ begin
   perform pg_temp.expect(not exists (select 1 from card_writes w where w.post = p) and not exists (select 1 from card_write_refunds w join acts k on k.id = w.play where k.target_act_id = p), 'a write was queued or refunded for an unopened box');
 end $$;
 
--- ---- A voice turned off since the wrap returns the gift at the open, in the voice's own words; the Aura stays paid ----
+-- ---- A voice turned off since the wrap returns the gift at the open, in the voice's own words; the gift's price comes back ----
 select tests.unbecome();
 do $$
 declare
@@ -176,7 +176,9 @@ begin
   open_id := (res #>> '{open,id}')::uuid;
   perform pg_temp.expect(res ->> 'did' = 'returned' and res ->> 'why' = 'The old voice isn''t running on this forum, so this card can''t be played.', format('the open did not return the gift with the voice''s words: %s', res));
   perform pg_temp.expect(pg_temp.held(ann, 'gwwrite') = hand + 1, 'the returned gift did not come back to the hand');
-  perform pg_temp.expect(pg_temp.balance(ann) = paid, 'a returned writing gift refunded the Aura');
+  perform pg_temp.expect(pg_temp.balance(ann) = paid + 70, format('a returned writing gift did not refund the gift''s price (and only it): %s from %s', pg_temp.balance(ann), paid));
+  perform pg_temp.expect((select count(*) from wallet_events e where e.kind = 'refund' and e.ref = open_id and e.change = 70) = 1, 'the refund is not one refund event naming the open');
+  perform pg_temp.expect((select (l.card, l.kind, l.price) from card_ledger l where l.act = open_id) = row('gwwrite'::text, 'returned'::text, 70), 'the return is not in the ledger at the gift''s price');
   perform pg_temp.expect(not exists (select 1 from acts k where k.kind = 'card' and k.target_act_id = p and k.payload ->> 'card' = 'gwwrite') and not exists (select 1 from card_writes w where w.post = p), 'a returned gift left a play or a write');
   perform pg_temp.expect((select o.payload from acts o where o.id = open_id) = jsonb_build_object('box', r.id, 'did', 'returned', 'gift', null, 'why', res ->> 'why'), 'the open Act does not say why');
 end $$;

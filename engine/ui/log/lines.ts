@@ -976,8 +976,8 @@ function cardRows(data: LogData, words: Words): LogRow[] {
         const why = typeof acted.payload.why === 'string' && acted.payload.why !== '' ? acted.payload.why : null;
         rows.push({
           key: `returned:${e.act}`, kind: 'returned', at: e.at, what: `Your ${cardName(e.card)} came back`,
-          details: [`On `, (boxPost && actLink(boxPost, data, words, box?.character ?? undefined)) ?? 'a post', `, the post's author opened your ${cardName(box?.payload.card)}, and your ${cardName(e.card)} could not land${why ? `: ${why}` : ''}. It is back in your hand. What you paid for it is not refunded.`],
-          aura: 0, wallet: null, characters: box?.character ? [box.character] : [],
+          details: [`On `, (boxPost && actLink(boxPost, data, words, box?.character ?? undefined)) ?? 'a post', `, the post's author opened your ${cardName(box?.payload.card)}, and your ${cardName(e.card)} could not land${why ? `: ${why}` : ''}. It is back in your hand${e.price > 0 ? `, and what it cost, ${plain(e.price)}, is refunded. What you paid for ${cardName(box?.payload.card)} itself is not` : ''}.`],
+          aura: e.price, wallet: refund?.balanceAfter ?? null, characters: box?.character ? [box.character] : [],
         });
         return;
       }
@@ -1012,7 +1012,7 @@ function cardRows(data: LogData, words: Words): LogRow[] {
         key: `wrapped:${e.act}:${e.card}`, kind: 'played', at: e.at, what: `You wrapped ${cardName(e.card)} in ${cardName(play.payload.card)}`,
         details: [`As ${nameOf(caster, 'one of your characters')}, you left ${cardName(play.payload.card)} on `, place ?? 'a post', ` with ${cardName(e.card)} inside, for the post's author to open. `,
           e.price > 0 ? `${cardName(e.card)} cost ${plain(e.price)} more${writes ? ', for the words it writes' : ''}, paid now.` : `${cardName(e.card)} cost nothing more.`,
-          ` The card comes back to your hand if the author opens the box and it cannot land, or if an admin ends the box. What you paid is never refunded for a box left unopened or ended.`],
+          ` If the author opens the box and the card cannot land, it comes back to your hand and what it cost is refunded; the box's own price is not. If an admin ends the box, the card comes back and nothing is refunded. Nothing is refunded for a box left unopened.`],
         aura: -e.price, wallet: null, characters: caster ? [caster] : [],
       });
       return;
@@ -1023,7 +1023,7 @@ function cardRows(data: LogData, words: Words): LogRow[] {
       const box = openedBy.targetActId ? data.acts.get(openedBy.targetActId) : undefined;
       rows.push({
         key: `opened:${e.act}`, kind: 'played', at: e.at, what: 'Your present was opened',
-        details: [`${nameOf(openedBy.character, "The post's author")} opened your ${cardName(box?.payload.card)} on `, (post && actLink(post, data, words, caster ?? undefined)) ?? 'a post', `, and your ${cardName(e.card)} landed. Opening costs nothing more.`],
+        details: [`${nameOf(openedBy.character, "The post's author")} opened your ${cardName(box?.payload.card)} on `, (post && actLink(post, data, words, caster ?? undefined)) ?? 'a post', `, and your ${cardName(e.card)} landed.`],
         aura: 0, wallet: null, characters: caster ? [caster] : [],
       });
       return;
@@ -1129,11 +1129,25 @@ function cardRows(data: LogData, words: Words): LogRow[] {
     const message = typeof play?.payload.message === 'string' && play.payload.message.trim() !== '' ? play.payload.message.trim() : null;
     /* A present left on the player's post (design 1.4): that one was left and that only its author can open it, never the card inside, which no one but its giver can read until the open. */
     if (p.reach === 'post' && play?.kind === 'card' && instance.cards.find((c) => c.key === play.payload.card)?.wraps === true) {
+      /* The box's own end, where the Acts that ended it are held: the author's open (it landed or went back), or an admin's end. After either the box is not waiting, and its line says so. */
+      const opening = [...data.acts.values()].find((a) => a.kind === 'open_gift' && a.payload.box === p.play);
+      const adminEnded = !opening && (data.log.ended.some((x) => x.play === p.play) || [...data.acts.values()].some((a) => a.kind === 'card_end' && a.targetActId === p.play));
+      const place = (post && actLink(post, data, words, post.character ?? undefined)) ?? 'your post';
+      const giver = nameOf(play.character, 'Someone');
       rows.push({
         key: `onMine:${p.play}`, kind: 'onMine', at: p.at, what: 'A present on your post',
-        details: [`${nameOf(play.character, 'Someone')} left a present on `, (post && actLink(post, data, words, post.character ?? undefined)) ?? 'your post', '. Only you can open it, from the post. What is inside stays hidden until you do.'],
+        details: [`${giver} left a present on `, place, opening ? '. You opened it.' : adminEnded ? '. An admin ended it, so it is gone.' : '. Only you can open it, from the post. What is inside stays hidden until you do.'],
         aura: 0, wallet: null, characters: post?.character ? [post.character] : [],
       });
+      /* An open that sent the gift back is the author's own Act and lands no play of the giver's, so no other line is theirs: it says they opened it, why it could not land, and that it went back. It never names the card, which the author never saw. */
+      if (opening && opening.payload.did === 'returned') {
+        const why = typeof opening.payload.why === 'string' && opening.payload.why !== '' ? opening.payload.why : null;
+        rows.push({
+          key: `onMine:${opening.id}`, kind: 'onMine', at: opening.createdAt, what: 'A present went back',
+          details: [`You opened a present from ${giver} on `, place, `. It could not land${why ? `: ${why}` : ''}, so it went back to ${giver}.`],
+          aura: 0, wallet: null, characters: post?.character ? [post.character] : [],
+        });
+      }
       continue;
     }
     /* A gift the post's author opened, landed as the giver's own play (its payload names the open that landed it): the author's own act, said as theirs, naming the gift now that it is open. */

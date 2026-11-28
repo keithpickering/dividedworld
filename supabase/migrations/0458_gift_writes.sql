@@ -6,7 +6,7 @@
 --   3. play_card         copied whole from 0457: it takes `gift_tokens`, and a wrapped card that writes meets the old voice and buys its tokens at the wrap. The write's price is the gift's own price (`gift_price`), paid with the box's and
 --                        never refunded for a box never opened or ended, as the rest of the wrap's price is not.
 --   4. open_gift         copied whole from 0457: the gift lands carrying the tokens the wrap bought, so the Act's trigger queues its write and the worker has its length. A landing refused for any reason, the old voice off included, returns
---                        the gift in the open's words as any refusal does.
+--                        the gift in the open's words as any refusal does, and refunds the gift's own price (gift_box.paid, the write's included; never the box's) as a wallet refund naming the open, once (the owner's answer on #1280).
 --   5. refund_card_write copied whole from 0149 (its latest definition): a write that fails after the gift landed (the model never answers) returns the giver's gift card and the gift's own price, as any failed write is refunded; a gift's
 --                        play has no `played` row of its own, so its payer is read from the box (`opened` names the open, which names the box). A box never opened or ended refunds nothing: its write never started.
 -- No setting changes.
@@ -641,6 +641,7 @@ declare
   landed jsonb;
   said text;
   hint text;
+  moved integer;
 begin
   select a.* into b from acts a
   where a.id = open_gift.box and a.kind = 'card' and a.target_act_id is not null and not (a.payload ? 'caught') and coalesce(a.payload ->> 'reach', 'post') = 'post'
@@ -667,7 +668,12 @@ begin
   if landed is null then
     insert into acts (character, kind, thread, target_act_id, payload)
     values (post_character, 'open_gift', b.thread, b.id, jsonb_build_object('box', b.id, 'did', 'returned', 'gift', null, 'why', said)) returning id into open_id;
-    insert into card_ledger (account, card, kind, act, price) values (held.account, held.card, 'returned', open_id, 0);
+    -- The gift's own price (the write's included) goes back with the card, once, as any refund does (the owner's answer on #1280); the box's price is the box's, and stays paid. The box's lock above is held, and a box opens once.
+    if held.paid > 0 then
+      perform wallet_move(held.account, held.paid, 'refund', null, open_id);
+      select e.change into moved from wallet_events e where e.kind = 'refund' and e.ref = open_id and e.account = held.account order by e.id desc limit 1;
+    end if;
+    insert into card_ledger (account, card, kind, act, price) values (held.account, held.card, 'returned', open_id, coalesce(moved, 0));
   end if;
   return jsonb_build_object('box', b.id, 'did', case when landed is null then 'returned' else 'landed' end, 'why', said, 'open', act_projection(open_id), 'gift', landed);
 end $$;

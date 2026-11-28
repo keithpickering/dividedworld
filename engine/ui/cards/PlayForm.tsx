@@ -74,6 +74,9 @@ export interface PlayFormProps {
 /** A post's own plays as the effects the server reads on it (`effectsOf`): the card, the play, its reach and its end. */
 const ownEffects = (plays: readonly CardPlay[]): CardEffect[] => plays.map((p) => ({ card: p.card, act: p.id, ...(p.reach ? { reach: p.reach } : {}), ...(p.ends ? { ends: p.ends } : {}) }));
 
+/** The server's own words for a present left on a post no account owns (`place_cast`, 0458): said before a gift is picked, in the same words for every caster, since who is on staff is public. */
+const PRESENT_ON_STAFF = "a present is left on a player's post, since only its author can open it";
+
 /** Where the message's counter starts to speak: its last stretch before the limit. */
 const MESSAGE_NEAR = MESSAGE_MOST - 20;
 
@@ -275,7 +278,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const unpicked = rules.rewind !== undefined && !rules.validateConfig(config).ok;
   const flawed = Object.keys(problems).length > 0;
   /* A card that wraps another waits for its gift, and for the gift's own rules to take it (what the open will land is tried then, never here). */
-  const giftWords = rules.wraps !== true || setting ? null : gift === null || !giftRules ? 'Choose the card to wrap, and the box is ready.' : giftProblem(rules, giftRules, gift.config, instance.settings);
+  const giftWords = rules.wraps !== true || setting ? null : target.staff === true ? PRESENT_ON_STAFF : gift === null || !giftRules ? 'Choose the card to wrap, and the box is ready.' : giftProblem(rules, giftRules, gift.config, instance.settings);
   /* The reply is a post: a letter or a digit in it, and no longer than a post may be. */
   const replyMost = screen.postMaxLength;
   const unwritten = replying && (!/[\p{L}\p{N}]/u.test(reply) || [...reply].length > replyMost);
@@ -391,12 +394,14 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     ? { hand: player.cards.filter((h) => h.held > 0).flatMap((h): CardRules[] => instance.cards.filter((c) => c.key === h.card)), gift, onGift: (next) => { setGift(next); setRefusal(null); setAgain(false); } }
     : undefined;
   /* A card that cuts is given the Gimmicks it may end on its target: the store's live plays there (a post's own, or a character's, which the page reads above its posts), and the engine's `cuttable` says which. */
-  const gimmicks: ConfigFormProps['gimmicks'] = rules?.cuts === undefined || !goal ? undefined : (() => {
+  /* A card that wraps one that cuts hands the box's form what the gift may end, for the gift's own form (the wrapped card is played at the open, but named here). */
+  const cutter = rules?.cuts !== undefined ? rules : rules?.wraps === true && !setting && giftRules?.cuts !== undefined ? giftRules : undefined;
+  const gimmicks: ConfigFormProps['gimmicks'] = cutter === undefined || !goal ? undefined : (() => {
     const now = api.now();
     /* As the ghost marks read them (`effectsOf`): a caught play is no Gimmick there. */
     const plays = livePlays(carried, now).filter((p) => !p.caught);
     const effects = ownEffects(plays);
-    const named = new Set(cuttable(rules, effects, goal, new Date(now), (key) => instance.cards.find((c) => c.key === key)).map((e) => e.act));
+    const named = new Set(cuttable(cutter, effects, goal, new Date(now), (key) => instance.cards.find((c) => c.key === key)).map((e) => e.act));
     return plays.filter((p) => named.has(p.id) && p.caster !== null)
       .sort((a, b) => Date.parse(a.playedAt) - Date.parse(b.playedAt))
       .map((p) => ({ play: p.id, card: p.card, caster: p.caster!, ...(p.ends ? { ends: p.ends } : {}) }));

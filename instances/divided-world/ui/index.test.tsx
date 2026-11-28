@@ -235,6 +235,11 @@ describe('Divided World\'s cards in the guide, in the glass\'s words about setti
     expect(t.describe).toMatch(/the one card it catches, from the cards cast on a post, uncommon or commoner/u);
     for (const text of [t.describe, t.summary]) expect(text).not.toMatch(/pays you|what it cost|wallet|what the caster paid/u);
   });
+  test('Present For You says a Move that writes is paid for its words at the wrap, and a failed write after it lands is refunded as any is', () => {
+    const t = face('present-for-you');
+    expect(t.describe).toMatch(/A Move that writes is paid for its words when you leave the box/u);
+    expect(t.describe).toMatch(/if those words fail after it lands you get its card and its price back, as with any failed write/u);
+  });
   /* Where a set card lands is its reach, said in the instance's own words for it: a post, that post's character, or that post's thread. */
   const LANDS_ON: Readonly<Record<string, string>> = { post: 'the quoting post', character: "the quoting post's character", thread: "the quoting post's thread" };
   const settable = instance.cards.filter((c) => playOf(c) === 'cast' && !faceUpOnly(c));

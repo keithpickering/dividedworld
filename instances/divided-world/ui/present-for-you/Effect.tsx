@@ -4,14 +4,15 @@
  * reader's controls. The words are drawn exactly as they would be without it.
  *
  * The post's author has an Open button. Pressing it asks the database to open the box (`openGift`) while a short unwrap plays (none under reduced motion); on the answer the box is gone
- * and the gift is the page's to read (it lands as the giver's play, which the thread's channel brings). A refusal is said in the database's words under the button and the box stays.
+ * and the gift is the page's to read (it lands as the giver's play, which the open's answer carries and the thread's channel brings too). A refusal is said in the database's words under the button and the box stays.
  * An answer that never came back is not guessed at: the box's own open Act is read (`cardEnds`, #1269 F5), which says whether it opened and, if the gift could not land, why. A gift that
  * could not land is said in a line that stays while the page does. Every other reader sees the line "A present for {author}" and no control.
  *
  * Nothing acts in a moment or in History: the box is drawn as it was and has no button, whoever the reader is said to be. A box whose open or end is known (`CardPlay.opened`,
  * `reversed`) draws nothing at all. Privacy: nothing here is computed from what the box holds, which this screen never has.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { ThreadCtx } from '../../../../engine/ui/thread/context.ts';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import type { Id } from '../../../../engine/ui/data/api.ts';
@@ -53,6 +54,8 @@ function Box() {
 
 export function PresentEffect({ post, plays, reader, moment, still, show, met, nameOf, children }: EffectProps) {
   const { api } = useKayfa();
+  /* Where a thread keeps its plays: absent outside one (a story's lone post), where the page's own read brings the gift. */
+  const thread = useContext(ThreadCtx);
   const reduced = useMotionReduced();
   /* The boxes this screen has seen opened, whose place the page's own read has not yet taken, and the words under each box's button. */
   const [gone, setGone] = useState<ReadonlySet<Id>>(new Set());
@@ -81,7 +84,12 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
     setUnwrapping(play.id);
     let answer;
     try { answer = await api.openGift(play.id); } catch { answer = undefined; }
-    if (answer?.ok) { finish(play, outcomeOf({ did: answer.value.did, why: answer.value.why })); return; }
+    if (answer?.ok) {
+      /* The gift the open answered with is added at once, so it shows though the thread's channel dropped; the channel's own copy lands in the same place. */
+      if (answer.value.gift) thread?.plays.add([answer.value.gift]);
+      finish(play, outcomeOf({ did: answer.value.did, why: answer.value.why }));
+      return;
+    }
     if (answer !== undefined && !answer.uncertain) { setUnwrapping(null); setProblem({ box: play.id, words: plainRefusal(answer.error) }); return; }
     /* No answer: the open may have gone through, so read what the box's open Act says before anything more is offered. */
     try {

@@ -123,6 +123,24 @@ describe('the play form of a card that wraps another', () => {
     expect((await w.fake.wallet()).balance).toBe(412);
   });
 
+  test('a present on a staff post is refused before a gift is chosen, in the server\'s words, and a player\'s own post stays allowed', async () => {
+    const user = userEvent.setup();
+    const w = world();
+    const clerk = w.fake.seed.staff('clerk', 'The Clerk', 'mod');
+    w.fake.seed.staffPost(clerk, w.thread, 'the staff\'s post');
+    renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance, cards, settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy } });
+    await screen.findByRole('article', { name: /^Post 2 /u });
+    await user.click(await screen.findByRole('button', { name: /^Hand, 4 postcards/u }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Your hand' })).getByRole('button', { name: /^Box, Pepperoni/u }));
+    await user.click(await screen.findByRole('button', { name: 'Play Box on post 2' }));
+    const dialog = await screen.findByRole('dialog', { name: /Box/u });
+    const words = "A present is left on a player's post, since only its author can open it";
+    expect(within(dialog).getByRole('status', { name: 'Cost' })).toHaveTextContent(words);
+    await user.click(within(dialog).getByRole('button', { name: 'Wrap Blot' }));
+    expect(within(dialog).getByRole('button', { name: /^Play as / })).toBeDisabled();
+    expect(within(dialog).getByRole('status', { name: 'Cost' })).toHaveTextContent(words);
+  });
+
   test('a card that wraps nothing is given no wrap, and plays with no gift', async () => {
     const user = userEvent.setup();
     const w = world();

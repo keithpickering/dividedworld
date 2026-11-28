@@ -2946,7 +2946,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
    * Read only by the giver's own calls (an open lands it as the giver's play or returns it to them, an admin's end hands it back); no Act, payload or answer names it before the open.
    * An entry is cleared when the box is opened or ended.
    */
-  const gifts = new Map<Id, { readonly account: Id; readonly card: string; readonly config: Readonly<Record<string, unknown>>; readonly tokens?: number }>();
+  const gifts = new Map<Id, { readonly account: Id; readonly card: string; readonly config: Readonly<Record<string, unknown>>; readonly tokens?: number; /** The gift's own price paid at the wrap (the write's included): what a returned open gives back. */ readonly paid: number }>();
   /** Boxes whose open was written: an admin's end of one says so (reverseCard). */
   const openedBoxes = new Set<Id>();
   /** Boxes an admin ended unopened: an open of one says it is over, in the words of an open of any ended box. */
@@ -3127,7 +3127,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       recordCard(account.id, written.at, { card, kind: 'played', act: written.id, price: decided.value.price });
       if (wrapped) recordCard(account.id, written.at, { card: gift!.card, kind: 'played', act: written.id, price: giftPrice });
     }
-    if (wrapped) gifts.set(written.id, { account: account.id, card: gift!.card, config: giftConfig!.ok ? (giftConfig!.value as Record<string, unknown>) : {}, ...(giftRules!.writes === undefined || !giftConfig!.ok ? {} : { tokens: giftRules!.writes.tokens(giftConfig!.value, settings) }) });
+    if (wrapped) gifts.set(written.id, { account: account.id, card: gift!.card, paid: giftPrice, config: giftConfig!.ok ? (giftConfig!.value as Record<string, unknown>) : {}, ...(giftRules!.writes === undefined || !giftConfig!.ok ? {} : { tokens: giftRules!.writes.tokens(giftConfig!.value, settings) }) });
     sendAct(written);
     /* The reply is heard as `under`, after its card, and never as an act of its own: no screen draws it at the thread's tail first. */
     if (replied) {
@@ -3180,7 +3180,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     openedBoxes.add(boxId);
     if (tried.ok) return ok({ box: boxId, did: 'landed', gift: tried.value, why: null });
     giver.cards[held.card] = (giver.cards[held.card] ?? 0) + 1;
-    recordCard(giver.id, open.at, { card: held.card, kind: 'returned', act: open.id, price: 0 });
+    /* The gift's own price comes back with the card, once (open_gift, 0458); the box's price stays paid. */
+    giveBack(giver, held.paid, open.id);
+    recordCard(giver.id, open.at, { card: held.card, kind: 'returned', act: open.id, price: held.paid });
     return ok({ box: boxId, did: 'returned', gift: null, why: tried.error });
   }
 

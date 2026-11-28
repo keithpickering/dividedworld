@@ -4,6 +4,7 @@
  * page, where the ORIGIN box shows the post live, or as a moment. e2e/origin-effects.spec.ts measures each against the box's content area. The story route
  * renders no play function, so the spec moves the pointer itself. Open them at 1440 by 1120, the phone's twin at 390 by 844.
  *
+ * - `HeadsWillRoll`, `ConsoleSlog`, `TuneItOut`, `AdFlockMinus`, `PresentForYou`: three lines with that Season Two card on it, live in the box.
  * - `Whoops`: a post of three lines, edited (so Last edited shows), with Whoops! on it, the box showing it live. `WhoopsLanded`: the same, spun from the
  *   Whoops! play, so the box shows the play's moment, "as it landed", which is playable: a scrub washes its ink and Reset brings it back. `WhoopsPhone`: as `Whoops`, at the phone's width.
  * - `Fab`: one line with Feelin' Fab on it, live. `FabBright`: the same with a quote in it, Brighter effects on, and Feelin' Fab on the spin's opening
@@ -61,7 +62,7 @@ declare global {
   }
 }
 
-type Case = 'whoops' | 'landed' | 'fab' | 'bright' | 'glitter' | 'hotbox' | 'hotbox-landed' | 'chair' | 'chair-short' | 'can' | 'extinguisher' | 'ladder' | 'mixed' | 'chair-landed' | 'chair-whoops' | 'glitter-whoops' | 'under' | 'over';
+type Case = 'whoops' | 'landed' | 'fab' | 'bright' | 'glitter' | 'hotbox' | 'hotbox-landed' | 'chair' | 'chair-short' | 'can' | 'extinguisher' | 'ladder' | 'mixed' | 'chair-landed' | 'chair-whoops' | 'glitter-whoops' | 'under' | 'over' | 'heads' | 'slog' | 'tune' | 'adflock' | 'present';
 
 const DAY = 86_400_000;
 const MINUTE = 60_000;
@@ -105,7 +106,7 @@ const worldOf = (shown: Case): World => (fake, instance) => {
   const board = instance.boards.find((b) => !b.system)!.slug;
   const made = fake.seed.thread(board, author, 'Ranking every Mario Kart', 'Ranking every Mario Kart, worst to best.');
   const now = fake.clock.now();
-  const words = shown === 'whoops' || shown === 'landed' || shown === 'hotbox' || shown === 'hotbox-landed' || shown === 'chair' || shown === 'can' || shown === 'extinguisher' || shown === 'ladder' || shown === 'mixed' || shown === 'chair-whoops' ? THREE
+  const words = shown === 'whoops' || shown === 'landed' || shown === 'hotbox' || shown === 'hotbox-landed' || shown === 'chair' || shown === 'can' || shown === 'extinguisher' || shown === 'ladder' || shown === 'mixed' || shown === 'chair-whoops' || shown === 'heads' || shown === 'slog' || shown === 'tune' || shown === 'adflock' || shown === 'present' ? THREE
     : shown === 'chair-short' ? SHORT
       : shown === 'chair-landed' ? BANG
         : shown === 'bright' ? QUOTED
@@ -167,6 +168,19 @@ const worldOf = (shown: Case): World => (fake, instance) => {
     const play = fake.seed.card(caster, post, cardOf(instance.cards, 'whoops').key, whoops());
     spun(play);
     return;
+  }
+  /* Season Two's cards on a post shown live in the box (e2e/origin-effects.spec.ts, cases 24 to 28). Every card is met, so that no one-line tip hangs off a mark. A fixed play id gives Console Slog's and Tune It Out's reader memory a key a spec can read. */
+  if (shown === 'heads' || shown === 'slog' || shown === 'tune' || shown === 'adflock' || shown === 'present') {
+    quiet = true;
+    const key = { heads: 'heads-will-roll', slog: 'console-slog', tune: 'tune-it-out', adflock: 'adflock-minus', present: 'present-for-you' }[shown];
+    if (shown === 'heads') {
+      /* Reactions on the post, as the box's live post carries them: the box has no reaction row, so the card has no head to draw there. */
+      (['thumbs-up', 'thumbs-up', 'fire'] as const).forEach((kind, i) => {
+        const who = fake.seed.account(`reactor-${i}`);
+        fake.seed.react(who, fake.seed.character(who, `Reactor ${i}`, first!.key), post, kind);
+      });
+    }
+    fake.seed.card(caster, post, cardOf(instance.cards, key).key, { layer: 1, live: true, config: {}, message: 'Season Two', id: `00000000-0000-4000-8000-0000000002${{ heads: '01', slog: '02', tune: '03', adflock: '04', present: '05' }[shown]}` });
   }
   if (shown === 'fab' || shown === 'bright') fake.seed.card(caster, post, cardOf(instance.cards, 'feelin-fab').key, { layer: 1, live: true, config: {}, message: 'Fab' });
   if (shown === 'hotbox') fake.seed.card(caster, post, cardOf(instance.cards, 'hot-box').key, { layer: 1, live: true, config: { color: PINK }, message: 'Smoke out', at: now, ends: new Date(now + 3 * DAY).toISOString() });
@@ -289,6 +303,13 @@ const of = (shown: Case, args: Partial<Args> = {}): Story => ({ args: { shown, .
 
 /** Whoops! on a three-line, edited post, the box showing it live. */
 export const Whoops: Story = of('whoops');
+
+/** Season Two's cards on the post the box shows live (e2e/origin-effects.spec.ts, cases 24 to 28). */
+export const HeadsWillRoll: Story = of('heads');
+export const ConsoleSlog: Story = of('slog');
+export const TuneItOut: Story = of('tune');
+export const AdFlockMinus: Story = of('adflock');
+export const PresentForYou: Story = of('present');
 /** The same, spun from the Whoops! play: the box shows the play's moment. */
 export const WhoopsLanded: Story = of('landed');
 /** Feelin' Fab on one line, live. */

@@ -2253,11 +2253,11 @@ describe('a present and its gift', () => {
   const acts = [act('post3', 'post', 's', { seq: 3 }), act('box1', 'card', 'p', { targetActId: 'post3', payload: { card: 'present', layer: 1 } }), act('open1', 'open_gift', 's', { targetActId: 'box1', payload: { box: 'box1', did: 'returned', gift: null, why: 'this post is warded' } })];
   const rows = (cards: Log['cards']) => logRows(data({ log: { ...empty, cards }, mine, acts: new Map(acts.map((a) => [a.id, a])), names: new Map([['s', 'Spritey']]) }), w, 600, null);
 
-  test('the wrap says what the gift cost, that a card that writes is paid for its words now, and that the Aura is not refunded for a box left unopened or ended', () => {
+  test('the wrap says what the gift cost, that a card that writes is paid for its words now, and that nothing is refunded for a box left unopened or ended, and a card that cannot land at the open is', () => {
     const [gift] = rows([{ card: 'typist', kind: 'played', act: 'box1', price: 70, at }]);
     expect(gift!.what).toBe('You wrapped Typist in Present For You');
     expect(text(gift!)).toBe('As Pipewrench, you left Present For You on Spritey\'s post #3 with Typist inside, for the post\'s author to open. Typist cost 0.70 more, for the words it writes, paid now.'
-      + ' The card comes back to your hand if the author opens the box and it cannot land, or if an admin ends the box. What you paid is never refunded for a box left unopened or ended.');
+      + ' If the author opens the box and the card cannot land, it comes back to your hand and what it cost is refunded; the box\'s own price is not. If an admin ends the box, the card comes back and nothing is refunded. Nothing is refunded for a box left unopened.');
     expect(gift!.aura).toBe(-70);
     const [plain0] = rows([{ card: 'whoops', kind: 'played', act: 'box1', price: 0, at }]);
     expect(text(plain0!)).toContain('Whoops! cost nothing more.');
@@ -2270,11 +2270,40 @@ describe('a present and its gift', () => {
     expect(box!.aura).toBe(-150);
   });
 
-  test('a gift the author opened that could not land says why, that it is back in the hand, and that what was paid is not refunded', () => {
+  test('a gift the author opened that could not land says why, and that it is back in the hand', () => {
     const [back] = rows([{ card: 'typist', kind: 'returned', act: 'open1', price: 0, at }]);
     expect(back!.kind).toBe('returned');
     expect(back!.what).toBe('Your Typist came back');
-    expect(text(back!)).toBe('On Spritey\'s post #3, the post\'s author opened your Present For You, and your Typist could not land: this post is warded. It is back in your hand. What you paid for it is not refunded.');
+    expect(text(back!)).toBe('On Spritey\'s post #3, the post\'s author opened your Present For You, and your Typist could not land: this post is warded. It is back in your hand.');
+  });
+
+  test('a returned open says the card is back and its price is refunded, and that the box\'s is not; a gift that cost nothing says only that it is back; a landed gift\'s row does not say opening costs nothing more', () => {
+    const free = rows([{ card: 'typist', kind: 'returned', act: 'open1', price: 0, at }]).find((r) => r.kind === 'returned')!;
+    expect(text(free)).toBe('On Spritey\'s post #3, the post\'s author opened your Present For You, and your Typist could not land: this post is warded. It is back in your hand.');
+    const paid = rows([{ card: 'typist', kind: 'returned', act: 'open1', price: 70, at }]).find((r) => r.kind === 'returned')!;
+    expect(text(paid)).toBe('On Spritey\'s post #3, the post\'s author opened your Present For You, and your Typist could not land: this post is warded. It is back in your hand, and what it cost, 0.70, is refunded. What you paid for Present For You itself is not.');
+    expect(paid.aura).toBe(70);
+    const landed = { ...acts[1]!, id: 'gift1', payload: { card: 'typist', opened: 'open1' } };
+    const [row] = logRows(data({ log: { ...empty, cards: [{ card: 'typist', kind: 'played', act: 'gift1', price: 0, at }] }, mine, acts: new Map([...acts, landed].map((a) => [a.id, a])), names: new Map([['s', 'Spritey']]) }), w, 600, null);
+    expect(text(row!)).not.toMatch(/costs nothing more/u);
+  });
+
+  test('the author of a post is told a present was opened and went back, and why, without the card it held', () => {
+    const onMine = (acts2: readonly Act[]) => logRows(data({ log: { ...empty, playsOnMine: [{ play: 'box1', post: 'post3', at, reach: 'post', targetName: null, targetCharacter: 's' }] }, mine: [char('s', 'Spritey', 'heel')], acts: new Map(acts2.map((a) => [a.id, a])), names: new Map([['p', 'Pipewrench']]) }), w, 600, null);
+    const open = { ...acts[2]!, character: 's' };
+    const both = onMine([acts[0]!, acts[1]!, open]);
+    const back = both.find((r) => r.key === 'onMine:open1')!;
+    expect(back.what).toBe('A present went back');
+    expect(text(back)).toBe('You opened a present from Pipewrench on your post #3. It could not land: this post is warded, so it went back to Pipewrench.');
+    expect(text(back)).not.toMatch(/Typist/u);
+    /* The box's own line no longer says it is waiting. */
+    const box = both.find((r) => r.key === 'onMine:box1')!;
+    expect(text(box)).toBe('Pipewrench left a present on your post #3. You opened it.');
+    /* Before the open is known, it still waits. */
+    expect(text(onMine([acts[0]!, acts[1]!]).find((r) => r.key === 'onMine:box1')!)).toContain('What is inside stays hidden until you do.');
+    /* An admin's end is not a wait either. */
+    const ended = logRows(data({ log: { ...empty, playsOnMine: [{ play: 'box1', post: 'post3', at, reach: 'post', targetName: null, targetCharacter: 's' }], ended: [{ cardEnd: 'e1', play: 'box1', card: 'present', at, side: 'onMine', reach: 'post', targetName: null, postAuthorName: null }] as never }, mine: [char('s', 'Spritey', 'heel')], acts: new Map([acts[0]!, acts[1]!].map((a) => [a.id, a])), names: new Map([['p', 'Pipewrench']]) }), w, 600, null);
+    expect(text(ended.find((r) => r.key === 'onMine:box1')!)).not.toContain('stays hidden until you do');
   });
 
   test('the acts a returned open leads to are the box, then its post', () => {
@@ -2293,7 +2322,7 @@ describe('a present and its gift', () => {
     const gone = { play: 'gift1', post: 'post3', at, reach: 'post' as const, targetName: null, targetCharacter: 's' };
 
     test('a box left on the author\'s post says a present was left and that only its author can open it, and names no card', () => {
-      const [row] = asAuthor(landed, [left]);
+      const [row] = asAuthor(landed.filter((a) => a.kind !== 'open_gift'), [left]);
       expect(row!.kind).toBe('onMine');
       expect(row!.what).toBe('A present on your post');
       expect(text(row!)).toBe('Pipewrench left a present on your post #3. Only you can open it, from the post. What is inside stays hidden until you do.');
@@ -2311,7 +2340,7 @@ describe('a present and its gift', () => {
     test('the giver is told their present was opened and what landed, and that nothing more was charged', () => {
       const giver = logRows(data({ log: { ...empty, cards: [{ card: 'typist', kind: 'played', act: 'gift1', price: 0, at }] }, mine, acts: new Map(landed.map((a) => [a.id, a])), names: new Map([['s', 'Spritey']]) }), w, 600, null);
       const row = giver.find((r) => r.what === 'Your present was opened')!;
-      expect(text(row)).toBe('Spritey opened your Present For You on Spritey\'s post #3, and your Typist landed. Opening costs nothing more.');
+      expect(text(row)).toBe('Spritey opened your Present For You on Spritey\'s post #3, and your Typist landed.');
       expect(row.aura).toBe(0);
     });
 

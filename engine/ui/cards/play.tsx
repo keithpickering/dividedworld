@@ -58,6 +58,8 @@ export interface PlayTarget {
   readonly title: string;
   /** The post's author's name, as the thread knows it. */
   readonly author: string;
+  /** The post is staff-authored (a public fact the postbit reads, never who owns it): a card that wraps another is refused on it before anything is chosen. */
+  readonly staff?: boolean;
   /** The post's own address, which the form links to. */
   readonly to: string;
   /** The plays on the posts on screen, for what the post already carries and for finding a play after a lost answer. */

@@ -256,10 +256,10 @@ select tests.unbecome();
 do $$
 declare
   ann uuid := pg_temp.fix('ann'); bob uuid := pg_temp.fix('bob'); a uuid := pg_temp.fix('a'); b uuid := pg_temp.fix('b'); t uuid := pg_temp.fix('t');
-  p uuid := tests.post(b, t, 'A post that wards.'); r record; res jsonb; ward_said text; open_id uuid; hand integer; used jsonb;
+  p uuid := tests.post(b, t, 'A post that wards.'); r record; res jsonb; ward_said text; open_id uuid; hand integer; used jsonb; paid integer;
 begin
   r := pg_temp.wrap(ann, a, p, 'gblong', 50); perform pg_temp.expect(r.said is null, format('the wrap was refused: %s', r.said));
-  hand := pg_temp.held(ann, 'gblong');
+  hand := pg_temp.held(ann, 'gblong'); paid := (select balance from wallets where account = ann)::integer;
   perform tests.become_service();
   used := play_card(bob, 'gbward', b, p, '{}', 0, '');
   ward_said := pg_temp.coded(format('select play_card(%L, %L, %L, %L, %L, 0, %L)', ann, 'gblong', a, p, '{}', ''));
@@ -270,7 +270,8 @@ begin
   perform pg_temp.expect(res ->> 'did' = 'returned' and res -> 'gift' = 'null'::jsonb and '42501 ' || (res ->> 'why') = ward_said, format('the open did not return the gift with the ward''s words: %s (a cast says %s)', res, ward_said));
   perform pg_temp.expect((select o.payload from acts o where o.id = open_id) = jsonb_build_object('box', r.id, 'did', 'returned', 'gift', null, 'why', res ->> 'why'), 'the open Act does not say why');
   perform pg_temp.expect(pg_temp.held(ann, 'gblong') = hand + 1, 'the gift did not go back to the giver''s hand');
-  perform pg_temp.expect((select (l.card, l.kind, l.price) from card_ledger l where l.act = open_id) = row('gblong'::text, 'returned'::text, 0), 'the return has no ledger row naming the open');
+  perform pg_temp.expect((select (l.card, l.kind, l.price) from card_ledger l where l.act = open_id) = row('gblong'::text, 'returned'::text, 50), 'the return has no ledger row naming the open at the gift''s price');
+  perform pg_temp.expect((select balance from wallets where account = ann) = paid + 50 and (select count(*) from wallet_events e where e.kind = 'refund' and e.ref = open_id and e.change = 50) = 1, 'a returned open did not refund the gift''s price once, as a refund');
   perform pg_temp.expect(not exists (select 1 from acts k where k.kind = 'card' and k.target_act_id = p and k.payload ->> 'card' = 'gblong') and card_ended(r.id), 'a returned gift left a play, or the box is still up');
   perform pg_temp.expect(pg_temp.open_said(bob, r.id) = '55000 this present was already opened or ended', 'a returned box can be opened again');
   perform pg_temp.expect((select count(*) from play_post_drift()) = 0, 'the kept play rows drifted');

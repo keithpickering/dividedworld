@@ -14,10 +14,10 @@ import { presentForYou } from '../../cards/present-for-you.ts';
 
 export const LEAD = "Choose a Move from your hand to wrap. Only the post's author can open the box, and nobody else sees what is inside.";
 export const NONE = 'You hold no Move a present can hold.';
-export const paidWords = (name: string): string => `${name} is paid for now, with the box. That Aura is not refunded if the box is never opened or is ended, or if the card can't land when it is opened.`;
+export const paidWords = (name: string): string => `${name} is paid for now, with the box. That Aura is not refunded if the box is never opened or an admin ends it. If it is opened and the card can't land, the card comes back and its price is refunded; the box's price is not.`;
 export const writesWords = (name: string): string => `${name} writes words when it lands, and you pay for those words now too.`;
 
-export function ConfigForm({ post, id, wrap, castable }: ConfigFormProps) {
+export function ConfigForm({ post, id, wrap, castable, gimmicks }: ConfigFormProps) {
   const { instance, ui } = useKayfa();
   const label = useId();
   if (!wrap) return null;
@@ -44,7 +44,7 @@ export function ConfigForm({ post, id, wrap, castable }: ConfigFormProps) {
         )}
       {chosen !== undefined && wrap.gift !== null && (
         <>
-          {Own && <div key={chosen.key}><Own config={wrap.gift.config} onChange={(config) => wrap.onGift({ card: chosen.key, config })} post={post} id={`${id}-${chosen.key}`} faceDown="no" {...(castable ? { castable } : {})} /></div>}
+          {Own && <div key={chosen.key}><Own config={wrap.gift.config} onChange={(config) => wrap.onGift({ card: chosen.key, config })} post={post} id={`${id}-${chosen.key}`} faceDown="no" {...(castable ? { castable } : {})} {...(gimmicks ? { gimmicks } : {})} /></div>}
           <p className="kb-play-fine">{paidWords(chosen.name)}</p>
           {chosen.writes !== undefined && <p className="kb-play-fine">{writesWords(chosen.name)}</p>}
         </>

@@ -19,11 +19,11 @@ const rulesOf = (key: string) => instance.cards.find((c) => c.key === key)!;
 const HAND = ['whoops', 'force-field', 'glitter-bomb', 'graffiti', 'hot-box', 'you-were-saying', 'present-for-you'].map(rulesOf);
 
 /** The play form's part: it holds the gift the form chooses, as the engine's play form does, and reports each choice. */
-function Host({ onGift, hand = HAND }: { readonly onGift: (gift: ConfigFormProps['wrap'] extends infer W ? (W extends { gift: infer G } ? G : never) : never) => void; readonly hand?: typeof HAND }) {
+function Host({ onGift, hand = HAND, gimmicks }: { readonly gimmicks?: ConfigFormProps['gimmicks']; readonly onGift: (gift: ConfigFormProps['wrap'] extends infer W ? (W extends { gift: infer G } ? G : never) : never) => void; readonly hand?: typeof HAND }) {
   const [gift, setGift] = useState<{ readonly card: string; readonly config: Readonly<Record<string, unknown>> } | null>(null);
-  return <ConfigForm config={undefined} onChange={() => {}} post={post} id="play" faceDown="no" wrap={{ hand, gift, onGift: (next) => { setGift(next); onGift(next); } }} />;
+  return <ConfigForm config={undefined} onChange={() => {}} post={post} id="play" faceDown="no" {...(gimmicks ? { gimmicks } : {})} wrap={{ hand, gift, onGift: (next) => { setGift(next); onGift(next); } }} />;
 }
-const form = (onGift = vi.fn(), hand = HAND) => ({ onGift, ...renderInWorld(<Host onGift={onGift} hand={hand} />, { instance, cards: cardsUi }) });
+const form = (onGift = vi.fn(), hand = HAND, gimmicks?: ConfigFormProps['gimmicks']) => ({ onGift, ...renderInWorld(<Host onGift={onGift} hand={hand} {...(gimmicks ? { gimmicks } : {})} />, { instance, cards: cardsUi }) });
 const choice = (name: string) => screen.getByRole('radio', { name });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -68,11 +68,19 @@ describe('Present For You\'s play form', () => {
   test('says what is paid now and not given back for any gift, and that a writing card\'s words are paid for now too (#1274)', () => {
     form();
     fireEvent.click(choice('Hot Box'));
-    expect(screen.getByText("Hot Box is paid for now, with the box. That Aura is not refunded if the box is never opened or is ended, or if the card can't land when it is opened.")).toBeInTheDocument();
+    expect(screen.getByText("Hot Box is paid for now, with the box. That Aura is not refunded if the box is never opened or an admin ends it. If it is opened and the card can't land, the card comes back and its price is refunded; the box's price is not.")).toBeInTheDocument();
     expect(screen.queryByText(/writes words/u)).toBeNull();
     fireEvent.click(choice('You Were Saying?'));
-    expect(screen.getByText("You Were Saying? is paid for now, with the box. That Aura is not refunded if the box is never opened or is ended, or if the card can't land when it is opened.")).toBeInTheDocument();
+    expect(screen.getByText("You Were Saying? is paid for now, with the box. That Aura is not refunded if the box is never opened or an admin ends it. If it is opened and the card can't land, the card comes back and its price is refunded; the box's price is not.")).toBeInTheDocument();
     expect(screen.getByText('You Were Saying? writes words when it lands, and you pay for those words now too.')).toBeInTheDocument();
+  });
+
+  test('a wrapped Buzzkill is given the Gimmicks the post carries, so it can name what it ends', () => {
+    const { onGift } = form(vi.fn(), ['buzzkill', 'whoops'].map(rulesOf), [{ play: '3f1c2a54-8d1e-4b0a-9a56-0c6d1b7e2f10', card: 'force-field', caster: 'c2' }]);
+    fireEvent.click(choice('Buzzkill'));
+    const ends = screen.getByRole('group', { name: 'The Gimmick it ends' });
+    fireEvent.click(within(ends).getAllByRole('radio')[0]!);
+    expect(onGift).toHaveBeenLastCalledWith({ card: 'buzzkill', config: { play: '3f1c2a54-8d1e-4b0a-9a56-0c6d1b7e2f10' } });
   });
 
   test('has no accessibility violations', async () => {
