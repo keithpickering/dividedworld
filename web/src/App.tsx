@@ -379,10 +379,8 @@ function Booted({ api, known, first, children }: { readonly api: KayfaApi; reado
 /**
  * The page waits, empty and busy, for the first load (boot) and for the first route's load: both started together, so the page is as slow as
  * the slower of the two, never the two in a row. The routes are handed to the router at once, which starts the first route's load; a route
- * without a loader needs none.
+ * without a loader needs none. What draws in place of the wait ends the first-load splash in the commit it mounts in.
  */
-/** Ends the first-load splash in the commit it mounts in: what draws in place of Gate's wait carries one. */
-
 function Gate({ routes, ready, children }: { readonly routes: readonly Route[]; readonly ready: boolean; readonly children: ReactNode }) {
   const { shown, attach } = useRouterInternals();
   useLayoutEffect(() => { attach(routes); });

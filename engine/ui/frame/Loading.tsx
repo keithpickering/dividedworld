@@ -14,6 +14,7 @@
  * that is a UUID is cut to its first eight characters and an ellipsis, and the query and the fragment
  * are never shown. The status is read aloud when a load lands and is empty otherwise. The words stand on one line of a fixed width, cut
  * with an ellipsis where they run long, so a click's `Opening …` moves nothing around them (frame.css, .kb-address).
+ * After a first-load splash the meter mounts full and lands (the first-load splash design, section 4).
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigation } from '../router.tsx';
@@ -73,7 +74,11 @@ export function Loading({ host = globalThis.location?.host ?? '' }: { readonly h
    * is a layout effect, not the initial state, because the splash is ended by a layout effect of the same commit, which runs after
    * every render of it; it runs before the paint, so the first frame already shows it full.
    */
-  useLayoutEffect(() => { if (takeSplashLanding()) land(); }, []);
+  useLayoutEffect(() => {
+    if (takeSplashLanding()) land();
+    /* Strict mode's simulated unmount cancels the hold timer and the remount finds the flag taken, so the cleanup empties the meter rather than leave it full. */
+    return drop;
+  }, []);
 
   const opening = pending ? `Opening ${host}${shortenPath(pending.to)}`.replace(/…?$/u, '…') : host;
   return (

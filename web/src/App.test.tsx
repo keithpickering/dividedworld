@@ -1088,14 +1088,16 @@ describe('the first-load splash', () => {
     expect(splash()).not.toBeNull();
     const gone: boolean[] = [];
     const watch = new MutationObserver(() => {
-      if (document.querySelector('main[aria-busy="true"]') === null && document.querySelector('[role="banner"]') !== null) gone.push(splash() === null);
+      if (document.querySelector('main[aria-busy="true"]') === null && document.querySelector('[role="banner"], header') !== null) gone.push(splash() === null);
     });
     watch.observe(document.body, { childList: true, subtree: true, attributes: true });
     release();
     await screen.findByRole('banner');
     watch.disconnect();
     expect(splash()).toBeNull();
+    expect(gone.length).toBeGreaterThan(0);
     expect(gone.every(Boolean)).toBe(true);
+    expect(screen.getAllByRole('status').some((e) => e.textContent === 'Page loaded')).toBe(true);
   });
 
   test('with boot rejected it is gone when CannotDisplay draws', async () => {
