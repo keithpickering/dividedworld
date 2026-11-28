@@ -26,8 +26,7 @@ begin
 
   -- 1. A thread, as the player makes one, committed.
   perform tests.commit(format($sql$
-    select tests.become(%1$L);
-    select start_thread('general', %2$L, 'Committed through the flush', 'The first words.');
+    do $d$ begin perform tests.become(%1$L); perform start_thread('general', %2$L, 'Committed through the flush', 'The first words.'); end $d$;
   $sql$, ann, a));
   t := (select x.id from threads x where x.title = 'Committed through the flush');
   if t is null then raise exception 'the thread did not commit'; end if;
@@ -40,10 +39,9 @@ begin
 
   -- 1. A reply, committed.
   perform tests.commit(format($sql$
-    select tests.become(%1$L);
-    select post(%3$L, %2$L, 'A reply that lands.');
+    do $d$ begin perform tests.become(%1$L); perform post(%3$L, %2$L, 'A reply that lands.'); end $d$;
   $sql$, ann, a, t));
-  if (select count(*) from acts x where x.thread = t and x.kind = 'post') <> 2 then raise exception 'the reply did not commit'; end if;
+  if (select count(*) from acts x where x.thread = t and x.kind = 'post') is distinct from 2 then raise exception 'the reply did not commit'; end if;
   if exists (select 1 from live_list_queue) then raise exception 'the reply''s commit left live_list_queue holding rows'; end if;
   rows_sent := (select count(*) from broadcasts_due b where b.topic = 'board:' || general and b.event = 'row' and b.payload ->> 'id' = t::text);
   if rows_sent <> 2 then raise exception 'after the reply, % `row` event(s) were sent for the thread, not 2', rows_sent; end if;
