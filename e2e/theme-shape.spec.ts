@@ -174,3 +174,86 @@ test('set: the page\'s own boxes are rounded, an inner child by one pixel less, 
   for (const [what] of SQUARE) expect.soft(got.squares[what], what).toEqual(['0px', '0px', '0px', '0px']);
   for (const s of CLIPLESS) expect.soft(got.overflow[s], `${s} overflow`).toBe('visible visible');
 });
+
+/**
+ * The thread frame's corners, whichever row meets them (minimal-green plan, Task 2, fix round). The frame is rounded and nothing clips, so
+ * the cell at each corner takes it, one pixel inside the 1px edge (7px at 8px): a post's postbit, line, actions or panels by layout (side
+ * by side, stacked, a line of the game's, a phone's one column), a folded post's bar, a card line, a nested reply (whose left is indented
+ * past the frame's, so square). Each case is read with the token set, and again unset where every corner is square.
+ */
+const post = (id: string, o: { kind?: string; layout?: string; panels?: boolean; fold?: 'folded' | 'open'; under?: boolean } = {}) =>
+  `<article class="kb-act" id="${id}" data-kb-kind="${o.kind ?? 'post'}" data-kb-postbit="${o.layout ?? 'side'}"${o.fold ? ` data-kb-fold="${o.fold}"` : ''}${o.under ? ' data-kb-under=""' : ''}>` +
+  (o.fold ? `<div class="kb-fold-bar" id="${id}-bar">bar</div>` : '') +
+  `<div class="kb-act-grid" id="${id}-grid"${o.fold === 'folded' ? ' hidden' : ''}>` +
+  (o.kind === 'unmask' ? '' : `<div class="kb-postbit" id="${id}-bit">P</div>`) +
+  `<header class="kb-act-meta" id="${id}-meta">m</header><div class="kb-act-main">w</div><div class="kb-act-foot" id="${id}-foot">f</div>` +
+  `<div class="kb-act-panels" id="${id}-panels">${o.panels ? '<p>open</p>' : ''}</div></div></article>`;
+const frame = (...rows: string[]) => `<div class="kb-acts">${rows.join('')}</div>`;
+const card = (id: string) => `<div class="kb-act-boardcard" id="${id}"><p>played</p></div>`;
+const C = { tl: 'borderTopLeftRadius', tr: 'borderTopRightRadius', bl: 'borderBottomLeftRadius', br: 'borderBottomRightRadius' } as const;
+type Corner = keyof typeof C;
+/** [selector, corner, the radius when set] */
+type Want = [string, Corner, string];
+const FRAME_CASES: { name: string; width?: number; markup: string; want: Want[] }[] = [
+  { name: 'stacked on a desktop: the first postbit and the last actions row take both corners', markup: frame(post('a', { layout: 'stacked' }), post('b', { layout: 'stacked' })),
+    want: [['#a-bit', 'tl', I], ['#a-bit', 'tr', I], ['#a-meta', 'tr', '0px'], ['#b-foot', 'bl', I], ['#b-foot', 'br', I], ['#b-bit', 'bl', '0px']] },
+  { name: 'an unmask line: its line is the top, its actions the bottom', markup: frame(post('a', { kind: 'unmask' }), post('b', { kind: 'unmask' })),
+    want: [['#a-meta', 'tl', I], ['#a-meta', 'tr', I], ['#b-foot', 'bl', I], ['#b-foot', 'br', I]] },
+  { name: 'side by side: the postbit and the line at the top, the postbit and the actions at the bottom', markup: frame(post('a'), post('b')),
+    want: [['#a-bit', 'tl', I], ['#a-meta', 'tr', I], ['#a-meta', 'tl', '0px'], ['#b-bit', 'bl', I], ['#b-foot', 'br', I], ['#b-foot', 'bl', '0px'], ['#a-grid', 'tl', I], ['#b-grid', 'br', I]] },
+  { name: 'a phone, side-by-side posts: one column, the first postbit and the last actions row span the corners', width: 390, markup: frame(post('a'), post('b')),
+    want: [['#a-bit', 'tl', I], ['#a-bit', 'tr', I], ['#a-meta', 'tr', '0px'], ['#b-foot', 'bl', I], ['#b-foot', 'br', I], ['#b-bit', 'bl', '0px']] },
+  { name: 'a phone, an unmask line: the line takes the top corners', width: 390, markup: frame(post('a', { kind: 'unmask' }), post('b', { kind: 'unmask' })),
+    want: [['#a-meta', 'tl', I], ['#a-meta', 'tr', I]] },
+  { name: 'the last post with panels open, on a desktop: the panels take the bottom right and the actions give up theirs', markup: frame(post('a'), post('b', { panels: true })),
+    want: [['#b-panels', 'br', I], ['#b-foot', 'br', '0px'], ['#b-foot', 'bl', '0px'], ['#b-bit', 'bl', I]] },
+  { name: 'the last post with panels open, on a phone: the panels span the bottom and the actions give up both corners', width: 390, markup: frame(post('a'), post('b', { panels: true })),
+    want: [['#b-panels', 'bl', I], ['#b-panels', 'br', I], ['#b-foot', 'bl', '0px'], ['#b-foot', 'br', '0px']] },
+  { name: 'a folded first post: its bar takes the top corners', markup: frame(post('a', { fold: 'folded' }), post('b')),
+    want: [['#a-bar', 'tl', I], ['#a-bar', 'tr', I]] },
+  { name: 'an open first post: the bar takes the top corners and the grid under it is square', markup: frame(post('a', { fold: 'open' }), post('b')),
+    want: [['#a-bar', 'tl', I], ['#a-bar', 'tr', I], ['#a-grid', 'tl', '0px'], ['#a-bit', 'tl', '0px'], ['#a-meta', 'tr', '0px']] },
+  { name: 'a folded last post: its bar takes the bottom corners', markup: frame(post('a'), post('b', { fold: 'folded' })),
+    want: [['#b-bar', 'bl', I], ['#b-bar', 'br', I]] },
+  { name: 'a card line last: it takes the bottom corners and the post above it none', markup: frame(post('a'), card('c')),
+    want: [['#c', 'bl', I], ['#c', 'br', I], ['#a-grid', 'bl', '0px'], ['#a-foot', 'br', '0px'], ['#a-bit', 'bl', '0px']] },
+  { name: 'a card line first: it takes the top corners', width: 390, markup: frame(card('c'), post('a')),
+    want: [['#c', 'tl', I], ['#c', 'tr', I], ['#a-bit', 'tl', '0px']] },
+  { name: 'a nested reply last: its right is the frame\'s, its left is indented and square', markup: frame(post('a'), post('b', { under: true })),
+    want: [['#b-grid', 'br', I], ['#b-grid', 'bl', '0px'], ['#b-bit', 'bl', '0px']] },
+];
+
+for (const c of FRAME_CASES) {
+  test(`frame corners, ${c.name}: set rounds them`, async ({ page }) => {
+    await page.setViewportSize({ width: c.width ?? 1280, height: 900 });
+    await page.setContent(`<!doctype html><style>${sheet}:root{--kb-radius:8px}</style><body>${c.markup}</body>`);
+    const got = await page.evaluate((w) => w.map(([s, k]) => getComputedStyle(document.querySelector(s!)!)[k as 'borderTopLeftRadius']), c.want.map(([s, k]) => [s, C[k]]));
+    c.want.forEach(([s, k, v], i) => expect.soft(got[i], `${s} ${k}`).toBe(v));
+  });
+  test(`frame corners, ${c.name}: unset is square`, async ({ page }) => {
+    await page.setViewportSize({ width: c.width ?? 1280, height: 900 });
+    await page.setContent(`<!doctype html><style>${sheet}</style><body>${c.markup}</body>`);
+    const got = await page.evaluate((w) => w.map(([s, k]) => getComputedStyle(document.querySelector(s!)!)[k as 'borderTopLeftRadius']), c.want.map(([s, k]) => [s, C[k]]));
+    c.want.forEach(([s, k], i) => expect.soft(got[i], `${s} ${k}`).toBe('0px'));
+  });
+}
+
+for (const open of [false, true]) {
+  test(`a phone's banner with the nav ${open ? 'open' : 'closed'}: ${open ? 'the nav takes the bottom' : 'the banner stands alone, all four corners'}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    const markup = `<div class="kb-banner" id="banner">B</div><nav class="kb-nav"${open ? ' data-kb-open=""' : ''} id="nav">N</nav>`;
+    for (const radius of ['', ':root{--kb-radius:8px}']) {
+      await page.setContent(`<!doctype html><style>${sheet}${radius}</style><body>${markup}</body>`);
+      const r = await page.evaluate(() => { const s = getComputedStyle(document.getElementById('banner')!); return [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomLeftRadius, s.borderBottomRightRadius]; });
+      const bottom = radius === '' || open ? '0px' : T;
+      expect.soft(r, radius === '' ? 'unset' : 'set').toEqual([radius === '' ? '0px' : T, radius === '' ? '0px' : T, bottom, bottom]);
+    }
+  });
+}
+
+test('the meter\'s fill follows the meter\'s rounded corners', async ({ page }) => {
+  await page.setContent(`<!doctype html><style>${sheet}:root{--kb-radius:8px}</style><body><div class="kb-meter"><span class="kb-meter-fill" id="fill"></span></div></body>`);
+  expect.soft(await page.evaluate(() => getComputedStyle(document.getElementById('fill')!).borderTopLeftRadius)).toBe(I);
+  await page.setContent(`<!doctype html><style>${sheet}</style><body><div class="kb-meter"><span class="kb-meter-fill" id="fill"></span></div></body>`);
+  expect.soft(await page.evaluate(() => getComputedStyle(document.getElementById('fill')!).borderTopLeftRadius)).toBe('0px');
+});

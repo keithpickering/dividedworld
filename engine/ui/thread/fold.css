@@ -14,6 +14,27 @@
   box-shadow: var(--kb-fold-bar-shadow);
 }
 
+/*
+ * A folded post's bar is a cell of its own, so at an end of the thread's frame it takes the frame's corner (thread.css, "The frame's
+ * corners"; --kb-acts-corner). At the top the bar stands over the post's grid, so the grid and its cells give their top corners up; at the
+ * bottom the bar is the visible row only while the post is folded (its grid is hidden then).
+ */
+.kb-acts > .kb-act[data-kb-fold]:first-child > .kb-fold-bar {
+  border-top-left-radius: var(--kb-acts-corner-left);
+  border-top-right-radius: var(--kb-acts-corner);
+}
+
+.kb-acts > .kb-act[data-kb-fold]:first-child > .kb-fold-bar ~ .kb-act-grid,
+.kb-acts > .kb-act[data-kb-fold]:first-child > .kb-fold-bar ~ .kb-act-grid > * {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.kb-acts > .kb-act[data-kb-fold="folded"]:last-child > .kb-fold-bar {
+  border-bottom-left-radius: var(--kb-acts-corner-left);
+  border-bottom-right-radius: var(--kb-acts-corner);
+}
+
 @media (pointer: coarse) {
   .kb-fold-bar {
     min-height: 44px;
