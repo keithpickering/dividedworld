@@ -35,7 +35,7 @@ import type { Box } from './glass-text.ts';
  *      applying (a transform on a plain `display: inline` box does not apply); (b) has its top or bottom outside the face's content box by
  *      more than a pixel (the face's padding is not kept clear), or its gaps above and below differ by more than a pixel (not centered); or
  *      (c) holds two parts that share one line (vertical overlap over half the shorter height, as rows use) whose vertical middles differ by
- *      more than a pixel (an icon riding above its name). Parts on different lines (a wrapped label) are not compared;
+ *      more than a pixel (an icon riding above its name). Parts on different lines (a wrapped label) are not compared.
  *
  *   The two refusals the calm needed while it was drawn on the text's own element (a calm cut by
  *   a column's clip, a calm painted over content it was not meant to dim) are retired: a calm is
