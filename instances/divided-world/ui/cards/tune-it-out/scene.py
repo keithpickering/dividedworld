@@ -1,5 +1,4 @@
-"""Tune It Out card art: a wood-cabinet TV full of snow, two brass dials on its side panel, and a hand turning
-the lower one."""
+"""Tune It Out card art: a wood-cabinet TV full of snow, with two brass dials on its side panel."""
 import sys, os, math, random
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # rig.py is one folder up, shared by every card
 sys.dont_write_bytecode = True           # no __pycache__ beside the card folders: the art guard reads every folder there as a card's
@@ -19,9 +18,6 @@ wood_dk = rig.plastic('wood-dark', rig.hexrgb('#5a2c12'), rough=0.4, coat=0.3)
 brass = rig.plastic('brass', rig.hexrgb('#e0b040'), rough=0.18, metallic=1.0, coat=0.3)
 cloth = rig.plastic('speaker', rig.hexrgb('#b9a070'), rough=0.9)
 black = rig.plastic('black', (0.01, 0.01, 0.01), rough=0.5)
-skin = rig.plastic('skin', rig.hexrgb('#f0b48a'), rough=0.45, coat=0.15)
-cuff = rig.plastic('cuff', rig.hexrgb('#4f78c8'), rough=0.6)
-ivory = rig.plastic('ivory', rig.hexrgb('#e8e0d4'), rough=0.6)
 
 # ---- the cabinet: a wooden box on four stubby legs, a bezel, a screen with a bulging glass ----------------
 CX, FZ = 0.0, DESK + 0.7            # the cabinet stands on its legs
@@ -63,48 +59,26 @@ l.new(rp.outputs['Color'], rig.sock(bmix.inputs, 'A_Color')); l.new(bramp.output
 em = n.new('ShaderNodeEmission'); em.inputs['Strength'].default_value = 1.15
 l.new(rig.sock(bmix.outputs, 'Result_Color'), em.inputs['Color']); l.new(em.outputs[0], n['Material Output'].inputs['Surface'])
 rig.slab('glass', rig.rrect(2.65, 2.2, 0.4, 8), FRONT + 0.0, FRONT + 0.3, m, 0.2).location = (SX, 0, CZ + 0.05)
-# ---- the side panel: a speaker grille, two brass dials in sockets, a small tuning label ---------------------
+# ---- the side panel: a speaker grille, two brass dials in sockets ---------------------
 PX = 1.72
 rig.slab('panel', rig.rrect(1.2, 2.8, 0.18, 6), FRONT + 0.35, FRONT + 0.8, wood_dk, 0.05).location = (PX, 0, CZ + 0.05)
 for i in range(7):
     rig.box('grille', 0.85, 0.05, 0.055, cloth, (PX, FRONT + 0.3, CZ - 1.3 + i * 0.1), bevel=0.01)
 DIALS = [(PX, CZ + 1.0), (PX, CZ + 0.08)]
+K = 0.78                                                                  # the dials' size against the first pass: a little smaller
 def dial(x, z, turn):
-    rig.cone((x, FRONT + 0.4, z), (x, FRONT + 0.0, z), 0.5, 0.5, black, 40).rotation_euler = (math.radians(90), 0, 0)   # socket
-    rig.cone((x, FRONT + 0.0, z), (x, FRONT - 0.3, z), 0.42, 0.4, brass, 48).rotation_euler = (math.radians(90), 0, 0)
-    rig.cone((x, FRONT - 0.3, z), (x, FRONT - 0.36, z), 0.4, 0.3, brass, 48).rotation_euler = (math.radians(90), 0, 0)
+    rig.cone((x, FRONT + 0.4, z), (x, FRONT + 0.0, z), 0.5 * K, 0.5 * K, black, 40).rotation_euler = (math.radians(90), 0, 0)   # socket
+    rig.cone((x, FRONT + 0.0, z), (x, FRONT - 0.3, z), 0.42 * K, 0.4 * K, brass, 48).rotation_euler = (math.radians(90), 0, 0)
+    rig.cone((x, FRONT - 0.3, z), (x, FRONT - 0.36, z), 0.4 * K, 0.3 * K, brass, 48).rotation_euler = (math.radians(90), 0, 0)
     for k in range(24):                                                   # a knurled rim
         a = math.tau * k / 24
-        rig.box('knurl', 0.05, 0.28, 0.07, brass, (x + math.cos(a) * 0.43, FRONT - 0.16, z + math.sin(a) * 0.43 - 0.035), bevel=0.01).rotation_euler = (0, -a, 0)
+        rig.box('knurl', 0.05 * K, 0.28, 0.07 * K, brass, (x + math.cos(a) * 0.43 * K, FRONT - 0.16, z + math.sin(a) * 0.43 * K - 0.035 * K), bevel=0.01).rotation_euler = (0, -a, 0)
     # the pointer: a line of black across the face
-    pt = rig.box('pointer', 0.08, 0.04, 0.36, black, (x, FRONT - 0.37, z), bevel=0.01)
-    pt.location = (x - math.sin(turn) * 0.18, FRONT - 0.37, z + math.cos(turn) * 0.18 - 0.18)
+    pt = rig.box('pointer', 0.08 * K, 0.04, 0.36 * K, black, (x, FRONT - 0.37, z), bevel=0.01)
+    pt.location = (x - math.sin(turn) * 0.18 * K, FRONT - 0.37, z + math.cos(turn) * 0.18 * K - 0.18 * K)
     pt.rotation_euler = (0, -turn, 0)
-    # tick marks around the socket
-    for k in range(11):
-        a = math.radians(-120 + 24 * k)
-        rig.box('tick', 0.035, 0.03, 0.12, ivory, (x + math.sin(a) * 0.62, FRONT + 0.18, z + math.cos(a) * 0.62 - 0.06), bevel=0.005).rotation_euler = (0, -a, 0)
 dial(*DIALS[0], math.radians(35))
 dial(*DIALS[1], math.radians(-60))
-
-# ---- the hand: a pinch on the lower dial, the arm coming up from below the cabinet's front -------------------------
-dx, dz = DIALS[1]
-HY = FRONT - 0.5                     # in front of the dial's face
-def limb(pts, r, mat=skin, tip=True):
-    rig.tube('limb', pts, r, mat, res=8)
-    for p in pts: rig.ball(p, r, mat, 'joint', 14)
-palm = rig.ball((dx + 0.25, HY + 0.1, dz - 0.85), 0.5, skin, 'palm', 24, scale=(0.95, 0.65, 1.15))
-palm.rotation_euler = (0, math.radians(-18), 0)
-# index and middle: up the dial's right side and curling over its face; ring and little tucked below
-limb([(dx + 0.55, HY + 0.1, dz - 0.65), (dx + 0.6, HY, dz - 0.05), (dx + 0.38, HY - 0.1, dz + 0.32), (dx + 0.0, HY - 0.16, dz + 0.4)], 0.105)
-limb([(dx + 0.3, HY + 0.1, dz - 0.62), (dx + 0.34, HY - 0.02, dz - 0.05), (dx + 0.14, HY - 0.12, dz + 0.22), (dx - 0.18, HY - 0.16, dz + 0.26)], 0.1)
-limb([(dx + 0.05, HY + 0.1, dz - 0.7), (dx + 0.1, HY, dz - 0.38), (dx - 0.06, HY - 0.08, dz - 0.22)], 0.095)
-limb([(dx - 0.12, HY + 0.1, dz - 0.78), (dx - 0.1, HY, dz - 0.58)], 0.085)
-# the thumb comes in from the left
-limb([(dx - 0.2, HY + 0.1, dz - 0.95), (dx - 0.55, HY - 0.05, dz - 0.4), (dx - 0.4, HY - 0.15, dz + 0.0), (dx - 0.1, HY - 0.2, dz + 0.1)], 0.115)
-# the wrist, forearm and a shirt cuff running down out of the picture
-rig.cone((dx + 0.3, HY + 0.2, dz - 1.0), (dx + 1.2, HY + 0.7, dz - 3.4), 0.38, 0.5, skin, 24)
-rig.cone((dx + 0.55, HY + 0.3, dz - 1.6), (dx + 1.8, HY + 0.9, dz - 5.0), 0.5, 0.62, cuff, 24)
 
 # ---- lights ----------------------------------------------------------------------------------------------------------
 rig.area('key', (-6, -9, 6), 4.0, 2200, rgb=(1.0, 0.93, 0.85), look_at=(0, 0, 0.5))

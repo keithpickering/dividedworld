@@ -22,11 +22,10 @@ def puff(x, y, z, s, mat=cloud, seed=0):
     for i in range(7):
         rig.ball((x + (i - 3) * 0.55 * s + r.uniform(-0.15, 0.15) * s, y + r.uniform(-0.3, 0.3), z + r.uniform(0.0, 0.3) * s + (0.3 * s if 1 < i < 5 else 0)),
                  s * (0.55 + r.uniform(-0.1, 0.25) + (0.2 if 1 < i < 5 else 0)), mat, 'cloud', 20, scale=(1, 0.8, 0.7))
-puff(-2.6, 9, -2.6, 1.2, cloud_lo, 1)
-puff(2.3, 11, -3.3, 1.7, cloud_lo, 2)
-puff(-0.8, 7, -4.0, 1.0, cloud, 3)
-puff(3.2, 12, 0.2, 0.9, cloud, 4)
-puff(-3.3, 13, 1.4, 1.0, cloud, 5)
+puff(-2.9, 9, -3.5, 1.2, cloud_lo, 1)           # the clouds sit low and spread wide; none stands in the left margin beside the letters
+puff(3.5, 11, -4.3, 1.7, cloud_lo, 2)
+puff(-0.2, 7, -5.0, 1.0, cloud, 3)
+puff(4.2, 12, -0.8, 0.9, cloud, 4)
 
 # ---- a window with wings --------------------------------------------------------------------------------
 LOOKS = {'classic': ('#2a52d6', '#d9dbe3', '#ffffff', '#3d4fb5'), 'loud': ('#d6232a', '#ffe14a', '#fff6a8', '#8a1018'),
