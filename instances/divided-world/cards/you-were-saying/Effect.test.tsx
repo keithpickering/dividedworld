@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Act, EffectState } from '../../../../engine/ui/data/api.ts';
 import type { CardPlay, EffectProps, Written } from '../../../../engine/ui/cards/types.ts';
 import { ratio } from '../../../../engine/ui/contrast.ts';
-import { useTextLayers, type TextRun } from '../../../../engine/ui/bbcode/layers.tsx';
+import { plainOf, useTextLayers, type TextRun } from '../../../../engine/ui/bbcode/layers.tsx';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { YouWereSayingEffect } from './Effect.tsx';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
@@ -1004,12 +1004,25 @@ describe('redrawn: the appendix', () => {
     expect(laid[0]!.start).toBeGreaterThanOrEqual('The old voice'.length);
     expect(appendices()).toEqual([{ name: 'continued.txt', text: 'first. second.' }]);
   });
+  test('through plainOf the mark is one appendix piece at the end of the post, and the DOM holds no extra text', () => {
+    mount({ redrawn: true, written: { y1: text('tail.') } });
+    const pieces = plainOf('The old voice', laid).filter((p) => p.kind === 'appendix');
+    expect(pieces).toHaveLength(1);
+    expect(pieces[0]).toMatchObject({ start: 13, end: 13, name: 'continued.txt', text: 'tail.' });
+    expect(document.body.textContent).toBe('The old voice');
+  });
   test('a waiting play adds nothing and a post with only waiting plays gives no mark', () => {
     mount({ redrawn: true, plays: [playOf(1), playOf(2)], written: { y1: text('there.'), y2: { waiting: true } as Written } });
     expect(appendices()).toEqual([{ name: 'continued.txt', text: 'there.' }]);
     cleanup();
+    /* Waiting alone is drawn when not redrawn (the status says so), yet redrawn it gives no mark and says nothing: the mark rests on the words, not on what is drawn. */
+    mount({ written: { y1: { waiting: true } as Written } });
+    expect(status()).toBe('You Were Saying? is still writing.');
+    expect(laid).toHaveLength(0);
+    cleanup();
     mount({ redrawn: true, written: { y1: { waiting: true } as Written } });
     expect(laid).toHaveLength(0);
+    expect(status()).toBe('');
   });
   test('a tail cleared for this version gives no mark', () => {
     mount({ redrawn: true, states: { y1: { state: { cleared: 'v1' } } as unknown as EffectState } });
