@@ -6,7 +6,11 @@ import { useFeel } from './motion.ts';
 import { markStamp, seenStamp } from './stamp-seen.ts';
 import './ban-stamp.css';
 
-/** Bans claimed for a slam by a mounted stamp (its key: character and end): two places drawing one ban in a page slam once, whichever mounts first. */
+/**
+ * Bans claimed for a slam by a mounted stamp (its key: character and end). It is what makes two stamps of one ban in one commit slam once where
+ * the memory cannot be written (BanStamp.test.tsx, "where the memory cannot be written"): there the second stamp's layout effect finds no
+ * mark, only the claim. Where the memory works, the mark does the same job.
+ */
 const claimed = new Map<string, object>();
 
 /**
@@ -16,7 +20,7 @@ const claimed = new Map<string, object>();
  * for a portrait too small for letters.
  *
  * It slams the first time this browser draws the ban and under no motion setting Off. The decision is made in a layout effect, before paint:
- * the first stamp to claim the ban's key slams and marks it seen, and a second drawn in the same commit finds it claimed. A claim is released
+ * the first stamp to claim the ban's key slams and marks it seen, and a second drawn in the same commit finds it claimed (or, where the store works, seen). A claim is released
  * when its stamp goes, and the memory (stamp-seen.ts) carries the rest. The claimant is a ref's object, so StrictMode's second run of the
  * effect finds its own claim.
  */

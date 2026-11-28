@@ -75,6 +75,16 @@ describe('BanStamp', () => {
     expect(all.filter((s) => s.hasAttribute('data-kb-slam'))).toHaveLength(1);
   });
 
+  test.each([['a plain commit', false], ['StrictMode', true]])('where the memory cannot be written, two stamps of one ban in one commit slam once (%s)', (_n, strict) => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+    const until = ahead();
+    const pair = <><div><BanStamp character={'c1' as never} until={until} size="small" /></div><div><BanStamp character={'c1' as never} until={until} size="large" /></div></>;
+    const { container } = draw(strict ? <StrictMode>{pair}</StrictMode> : pair);
+    expect(container.querySelectorAll('.kb-ban-stamp')).toHaveLength(2);
+    expect(container.querySelectorAll('[data-kb-slam]')).toHaveLength(1);
+  });
+
   test('a different character with the same end slams on its own', () => {
     const until = ahead();
     const { container } = draw(<><BanStamp character={'c1' as never} until={until} size="large" /><BanStamp character={'c2' as never} until={until} size="large" /></>);
@@ -99,8 +109,22 @@ describe('BanStamp', () => {
 describe('the stamp memory', () => {
   test('remembers a ban by character and end under one key', () => {
     expect(seenStamp('c1' as never, 'T1')).toBe(false);
-    markStamp('c1' as never, new Date(Date.now() + HOUR).toISOString());
+    const now = Date.parse('2026-11-27T12:00:00Z');
+    const until = new Date(now + HOUR).toISOString();
+    markStamp('c1' as never, until, now);
     expect(JSON.parse(localStorage.getItem(KEY)!)).toHaveLength(1);
+    expect(seenStamp('c1' as never, until)).toBe(true);
+    expect(seenStamp('c2' as never, until)).toBe(false);
+    expect(seenStamp('c1' as never, new Date(now + 2 * HOUR).toISOString())).toBe(false);
+  });
+
+  test('markStamp stores only an end still ahead of now', () => {
+    const now = Date.parse('2026-11-27T12:00:00Z');
+    markStamp('c1' as never, '2026-11-27T11:00:00.000Z', now);
+    markStamp('c1' as never, '2026-11-27T12:00:00.000Z', now);
+    expect(seenStamp('c1' as never, '2026-11-27T11:00:00.000Z')).toBe(false);
+    expect(seenStamp('c1' as never, '2026-11-27T12:00:00.000Z')).toBe(false);
+    expect(JSON.parse(localStorage.getItem(KEY) ?? '[]')).toEqual([]);
   });
 
   test('markStamp drops entries whose end has passed, and keeps the live ones', () => {
@@ -118,6 +142,6 @@ describe('the stamp memory', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
     expect(seenStamp('c1' as never, 'x')).toBe(false);
-    expect(() => markStamp('c1' as never, 'x')).not.toThrow();
+    expect(() => markStamp('c1' as never, 'x', 0)).not.toThrow();
   });
 });

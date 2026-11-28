@@ -26,12 +26,15 @@ export function seenStamp(character: Id, until: string): boolean {
   return read().includes(entry(character, until));
 }
 
-/** Remember that this ban has been slammed, dropping every entry whose end has passed at `now`. */
-export function markStamp(character: Id, until: string, now: number = Date.now()): void {
+/**
+ * Remember that this ban has been slammed, dropping every entry whose end has passed at `now` (the page's clock, `api.now()`, which the caller
+ * passes: this file reads no clock). A ban whose end is not ahead of `now` is not stored, since it would draw no stamp to remember.
+ */
+export function markStamp(character: Id, until: string, now: number): void {
   try {
     const live = read().filter((e) => Date.parse(e.slice(e.indexOf('|') + 1)) > now);
     const mine = entry(character, until);
-    if (!live.includes(mine)) live.push(mine);
+    if (Date.parse(until) > now && !live.includes(mine)) live.push(mine);
     localStorage.setItem(KEY, JSON.stringify(live));
   } catch {
     /* The store is unavailable: the ban is not remembered and slams again next time. */

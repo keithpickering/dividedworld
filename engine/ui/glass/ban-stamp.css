@@ -67,8 +67,8 @@
   animation: kb-ban-slam var(--kb-ban-t) both;
 }
 
-/* The portrait under it takes the impact. */
-:has(> .kb-ban-stamp[data-kb-slam]) > :not(.kb-ban-stamp) {
+/* The portrait under it takes the impact: the caller's grayed picture (`.kb-banned`, the stamp's sibling), so the selector is anchored on a class. */
+:has(> .kb-ban-stamp[data-kb-slam]) > .kb-banned {
   animation: kb-ban-nudge var(--kb-ban-t) both;
 }
 
