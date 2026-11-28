@@ -22,6 +22,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { applyGlass } from './glass/apply.ts';
+import { rememberSplash } from './frame/splash/remember.ts';
 import type { BannerArt, GlassTheme, ThemeOption } from './types.ts';
 
 /** The account's preferences, as account_preferences holds them: "system" follows the device. */
@@ -108,7 +109,8 @@ export function applyAppearance(doc: Document, pref: AppearancePreference, theme
     link.rel = 'stylesheet';
     doc.head.append(link);
   }
-  if (link.getAttribute('href') !== a.href) link.setAttribute('href', a.href);
+  const fresh = link.getAttribute('href') !== a.href;
+  if (fresh) link.setAttribute('href', a.href);
   const root = doc.documentElement;
   /* Which theme is on, for what reads it from the root (the footer's credit for its art, useThemeKey). */
   root.setAttribute('data-kb-theme', a.key);
@@ -130,7 +132,39 @@ export function applyAppearance(doc: Document, pref: AppearancePreference, theme
   markEffects(root);
   mark(root, 'data-kb-text-size', size === null ? null : String(size));
   if (glass) applyGlass(root, glass, high ? 'high' : 'standard');
+  rememberOnceLoaded(doc, link, a, fresh);
   return a;
+}
+
+/*
+ * The splash's colors are remembered (frame/splash/remember.ts) once the theme's stylesheet is in: on the link's load when this
+ * apply set a new href, at once when the href was already there and its sheet is. While the mode follows the device they are read
+ * again when the device changes light or dark. That listener is one per document, and reads the latest appearance, so ten applies
+ * leave one listener and a stale appearance is never written.
+ */
+const remembering = new WeakMap<Document, { latest: Appearance; listening: boolean }>();
+function deviceDark(doc: Document): boolean {
+  return doc.defaultView?.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+}
+function remember(doc: Document, a: Appearance): void {
+  let storage: Storage | null = null;
+  try { storage = doc.defaultView?.localStorage ?? null; } catch { /* blocked storage */ }
+  rememberSplash(doc, a, storage, deviceDark(doc));
+}
+function rememberOnceLoaded(doc: Document, link: HTMLLinkElement, a: Appearance, fresh: boolean): void {
+  let held = remembering.get(doc);
+  if (!held) { held = { latest: a, listening: false }; remembering.set(doc, held); }
+  held.latest = a;
+  if (!held.listening) {
+    const query = doc.defaultView?.matchMedia?.('(prefers-color-scheme: dark)');
+    if (query?.addEventListener) {
+      const state = held;
+      query.addEventListener('change', () => { if (state.latest.mode === null) remember(doc, state.latest); });
+      held.listening = true;
+    }
+  }
+  if (fresh) link.addEventListener('load', () => remember(doc, remembering.get(doc)?.latest ?? a), { once: true });
+  else if (link.sheet) remember(doc, a);
 }
 
 /**
