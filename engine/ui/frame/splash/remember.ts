@@ -14,14 +14,21 @@ import { SPLASH_KEY, SPLASH_TOKENS, parseStored, type SplashToken, type Stored }
  * from its computed style, which a browser serializes as rgb(), rgba() or color(srgb ...). A value the browser
  * does not accept as a color is dropped by the assignment, leaves the probe's color empty, and counts as missing.
  */
-function resolved(probe: HTMLElement, text: string): string | null {
+function resolved(view: Window, probe: HTMLElement, text: string): string | null {
   probe.style.color = '';
   probe.style.color = text;
   if (probe.style.color === '') return null;
-  const color = (probe.ownerDocument.defaultView ?? window).getComputedStyle(probe).color.trim();
+  const color = view.getComputedStyle(probe).color.trim();
   return color === '' ? null : color;
 }
 
+/**
+ * Writes the splash's seven tokens, as the page shows them now, to `storage` for the next first load.
+ *
+ * `dark` is the device's color scheme, used only when `appearance.mode` is null (the mode follows the device); a fixed
+ * mode is stored as it is. Best effort: nothing is written unless all seven tokens resolve to colors parseStored
+ * accepts, and a missing or failing storage is silent.
+ */
 export function rememberSplash(doc: Document, appearance: Appearance, storage: Pick<Storage, 'setItem'> | null, dark: boolean): void {
   if (!storage) return;
   const view = doc.defaultView;
@@ -35,7 +42,7 @@ export function rememberSplash(doc: Document, appearance: Appearance, storage: P
     const tokens = {} as Record<SplashToken, string>;
     for (const name of SPLASH_TOKENS) {
       const text = style.getPropertyValue(name).trim();
-      const color = text === '' ? null : resolved(probe, text);
+      const color = text === '' ? null : resolved(view, probe, text);
       if (color === null) return;
       tokens[name] = color;
     }

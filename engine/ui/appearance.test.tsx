@@ -289,4 +289,12 @@ describe('remembering the splash colors once the theme is on', () => {
     expect(localStorage.getItem(SPLASH_KEY)).toBeNull();
     vi.unstubAllGlobals();
   });
+
+  test('applies of one href made before the load leave the latest appearance stored, not the first', () => {
+    setup();
+    applyAppearance(document, { theme: 'default', mode: 'dark', motion: 'reduce' }, themes);
+    applyAppearance(document, { theme: 'default', mode: 'light', motion: 'full' }, themes);
+    link()!.dispatchEvent(new Event('load'));
+    expect(parseStored(localStorage.getItem(SPLASH_KEY))).toMatchObject({ mode: 'light', fixed: true, motion: 'full' });
+  });
 });

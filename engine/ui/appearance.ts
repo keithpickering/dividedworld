@@ -19,6 +19,10 @@
  * Brighter effects is not a glass preference but the board's: `data-kb-effects` (bright) tells the
  * shine (engine/ui/shine/band.ts) to leave the readable band, so a card's effects use their full
  * colors (docs/plans/2026-11-08-brighter-effects-design.md).
+ *
+ * `applyAppearance` also remembers the splash's colors (engine/ui/frame/splash/remember.ts) once the theme's stylesheet
+ * is in, and again when the device changes light or dark while the mode follows the device, so the next first load's
+ * splash wears them (docs/plans/2026-11-27-first-load-splash-design.md section 3).
  */
 import { useSyncExternalStore } from 'react';
 import { applyGlass } from './glass/apply.ts';
