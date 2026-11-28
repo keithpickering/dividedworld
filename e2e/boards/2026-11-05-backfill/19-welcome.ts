@@ -38,10 +38,10 @@ import type { BoardManifest } from '../../board-match.ts';
 const LETTER = -56.6;
 /** Under the prose: the glass's 22px body and its longer wrapping put everything below it 28px lower than the board draws it. */
 const PROSE = { y: 28 + LETTER } as const;
-/** Under the theme row: the PROSE shift and the tile row's own height over the three radios' (79px, as the first run measured). */
-const TILES = { y: 107.2 + LETTER } as const;
+/** Under the theme row: the PROSE shift and the tile row's own height over the three radios' (79px as the first run measured, then 154.9px more for the second row of tiles: Minimal Green makes six, two rows of three at 1440). */
+const TILES = { y: 262.1 + LETTER } as const;
 /** Under the Brighter effects row: the TILES shift and that row's own height (178px, as the first run measured). */
-const EFFECTS = { y: 285.2 + LETTER } as const;
+const EFFECTS = { y: 440.1 + LETTER } as const;
 
 const manifest: BoardManifest = {
   board: '2026-11-05-backfill/19-welcome',
@@ -81,8 +81,8 @@ export default manifest;
  * Held by decision: the HUD (not compared here) wraps "Mrs. Hooligan" onto two lines on the phone where board 22 draws it on one (the plan's
  * "wraps or shrinks to fit before it truncates"; the phone's row cannot hold the whole name on one line beside the bell, Menu and Hand); the welcome's parts are compared from the Before you start heading (the board draws the page scrolled to it, the build from its
  * top), the options wrap one row more in the build's 326px column than the board's 358px, so the label stands 32px higher and the notes 32 and 19px
- * lower (`buildShift`, as the first run measured); the theme row is the tiles, three across (the board look's Task 16), five of them in two rows with Divided World's five themes (Task 17), so its sentence
- * is not on this page and Motion and its sentence stand about 53px and 57px lower than the board draws them (Text size is measured from the sentence); the guide is compared from its top (the build is one long article, the board draws Classes alone);
+ * lower (`buildShift`, as the first run measured); the theme row is the tiles, three across (the board look's Task 16), six of them in three rows of two with Divided World's six themes (Task 17, and Minimal Green, docs/plans/2026-11-23-minimal-green-plan.md; two rows of three at 1440, the phone's 323px row holding two at a time), so its sentence
+ * is not on this page and Motion and its sentence stand about 183px and 186px lower than the board draws them (Text size is measured from the sentence); the guide is compared from its top (the build is one long article, the board draws Classes alone);
  * and the tour's tip, whose top and height follow how its longer words wrap (docked by its bottom, so it is compared across only, and its Got it button by its place), is the owner's new Orbs tip (docs/plans/2026-11-21-gabes-voice-plan.md, Task 7), longer than the board's, with the docking above the build's own HUD, as the run measured.
  */
 const PHONE = '2026-11-05-backfill/22-onboarding-phone';
@@ -95,9 +95,9 @@ export const phone: BoardManifest = {
     { id: 'menu', role: 'navigation', name: 'Menu', nth: 0, type: false, box: 'size' },
     { id: 'start', role: 'heading', name: 'BEFORE YOU START', buildSize: 26, box: 'none' },
     { id: 'theme', role: 'text', buildRole: 'heading', name: 'THEME', origin: 'start', box: 'position', type: false, buildShift: { y: -32 } },
-    { id: 'motion', role: 'text', buildRole: 'heading', name: 'MOTION', origin: 'start', box: 'position', type: false, buildShift: { y: 53 } },
+    { id: 'motion', role: 'text', buildRole: 'heading', name: 'MOTION', origin: 'start', box: 'position', type: false, buildShift: { y: 182.6 } },
     /* The phone's Motion sentence is held to its own place, and TEXT SIZE is measured from its bottom edge: the build sets it at 17px and the board at 19px, and it wraps within a few percent of its column's width (boards-wrap.spec.ts). Its buildShift is the measured offset of the build's setting (17px type, shorter column, and the theme tiles' taller row in place of the theme sentence) from the board's. */
-    { id: 'motion-note', role: 'text', name: 'Off stops every animation. A card\'s effect still happens: Stick Around still snaps you back, only instantly. Smooth and Snappy are two speeds of the same animations.', origin: 'start', box: 'position', type: false, buildShift: { y: 56.6 } },
+    { id: 'motion-note', role: 'text', name: 'Off stops every animation. A card\'s effect still happens: Stick Around still snaps you back, only instantly. Smooth and Snappy are two speeds of the same animations.', origin: 'start', box: 'position', type: false, buildShift: { y: 186.4 } },
     { id: 'size', role: 'text', buildRole: 'heading', name: 'TEXT SIZE', origin: 'motion-note', originEdge: 'bottom', box: 'position', type: false },
   ],
   also: [

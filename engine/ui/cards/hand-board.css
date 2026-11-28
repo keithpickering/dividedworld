@@ -167,7 +167,7 @@
   justify-content: space-between;
   padding: 3px 8px;
   border-bottom: 1px solid var(--kb-rule);
-  font: bold var(--kb-size-small) / 1.5 var(--kb-font-mono);
+  font: bold var(--kb-size-small) / 1.5 var(--kb-font-heading);
 }
 
 /* The play's tag, in the post's flow here, below its bar. */

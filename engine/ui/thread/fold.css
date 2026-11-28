@@ -10,8 +10,44 @@
   background: var(--kb-head-bg);
   color: var(--kb-head-fg);
   text-shadow: var(--kb-head-shadow);
-  font: bold var(--kb-size-small) / 1.3 var(--kb-font-mono);
+  font: bold var(--kb-size-small) / 1.3 var(--kb-font-heading);
   box-shadow: var(--kb-fold-bar-shadow);
+}
+
+/*
+ * A folded post's bar is a cell of its own, so at an end of the thread's frame it takes the frame's corner (thread.css, "The frame's
+ * corners"; --kb-acts-corner). At the top the bar stands over the post's grid, so the grid and its cells give their top corners up; at the
+ * bottom the bar is the visible row only while the post is folded (its grid is hidden then).
+ */
+.kb-acts > .kb-act[data-kb-fold]:first-child > .kb-fold-bar {
+  border-top-left-radius: var(--kb-acts-corner-left);
+  border-top-right-radius: var(--kb-acts-corner);
+}
+
+/* .kb-act twice: the grid's own corner rules (thread.css) are as specific as one of these, and this must win whatever order the sheets load in. */
+.kb-acts > .kb-act.kb-act[data-kb-fold]:first-child > .kb-fold-bar ~ .kb-act-grid,
+.kb-acts > .kb-act.kb-act[data-kb-fold]:first-child > .kb-fold-bar ~ .kb-act-grid > * {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+/* A phone: the hidden column head is still the frame's first child, so the first post is the one after it. */
+@media (max-width: 40em) {
+  .kb-acts > .kb-acts-head + .kb-act[data-kb-fold] > .kb-fold-bar {
+    border-top-left-radius: var(--kb-acts-corner-left);
+    border-top-right-radius: var(--kb-acts-corner);
+  }
+
+  .kb-acts > .kb-acts-head + .kb-act.kb-act[data-kb-fold] > .kb-fold-bar ~ .kb-act-grid,
+  .kb-acts > .kb-acts-head + .kb-act.kb-act[data-kb-fold] > .kb-fold-bar ~ .kb-act-grid > * {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+}
+
+.kb-acts > .kb-act[data-kb-fold="folded"]:last-child > .kb-fold-bar {
+  border-bottom-left-radius: var(--kb-acts-corner-left);
+  border-bottom-right-radius: var(--kb-acts-corner);
 }
 
 @media (pointer: coarse) {

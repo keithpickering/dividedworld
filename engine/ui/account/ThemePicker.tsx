@@ -12,7 +12,7 @@
  * ModeRow is Follow my device, Light and Dark. A theme that holds one mode holds the row to it, the others greyed, and says why on the screen
  * and names the house theme, which holds both: the way out of a held mode is on the screen where it shows.
  */
-import { useId, useSyncExternalStore, type CSSProperties } from 'react';
+import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { Preferences } from '../data/api.ts';
 import type { ThemeOption, ThemePreview } from '../types.ts';
@@ -64,6 +64,7 @@ const SCOPE: readonly (readonly [string, string])[] = [
   ['--tp-banner', '--kb-banner-bg'], ['--tp-logo', '--kb-logo-fg'], ['--tp-nav', '--kb-nav-bg'], ['--tp-navfg', '--kb-nav-fg'],
   ['--tp-head', '--kb-head-bg'], ['--tp-headfg', '--kb-head-fg'], ['--tp-r1', '--kb-row-1'], ['--tp-r2', '--kb-row-2'], ['--tp-r3', '--kb-row-3'],
   ['--tp-button', '--kb-button-bg'], ['--tp-button-edge', '--kb-button-edge'], ['--tp-button-fg', '--kb-button-fg'], ['--tp-button-case', '--kb-button-case'],
+  ['--tp-radius', '--kb-radius'], ['--tp-font-heading', '--kb-font-heading'],
 ];
 /* The page is drawn from the theme's page ground when it gives one (a tiled page), else from its plain background. */
 const scoped = (p: ThemePreview): CSSProperties => Object.fromEntries([...SCOPE.flatMap(([own, token]) => (p[token] === undefined ? [] : [[own, p[token]]])), ...(p['--kb-page-bg'] === undefined ? [] : [['--tp-page', p['--kb-page-bg']]])]) as CSSProperties;
@@ -110,6 +111,58 @@ function Thumb({ tokens }: { readonly tokens: ThemePreview }) {
 }
 
 /**
+ * How many columns `count` tiles take in a row `width` wide, each tile at least `floor` wide with `gap` between: the tiles lie in even rows, and
+ * never one tile alone on a row. The largest column count from 2 to `count` that fits and divides `count`; where none does (a prime count on a
+ * narrow row), the largest that fits and leaves no row of one; where not even 2 fit, 1 (one column is even rows, so no tile is alone on a ragged row), and where 2 fit but each leaves a lone tile, 2. Pure, so it holds for any
+ * instance's count of themes.
+ */
+export function tileColumns(count: number, width: number, floor = 120, gap = 12): number {
+  if (count <= 2) return Math.max(count, 1);
+  const fits: number[] = [];
+  for (let c = 2; c <= count; c++) if (c * floor + (c - 1) * gap <= width) fits.push(c);
+  const even = fits.filter((c) => count % c === 0);
+  if (even.length) return even[even.length - 1]!;
+  const noLone = fits.filter((c) => count % c !== 1);
+  if (!fits.length) return 1;
+  return noLone.length ? noLone[noLone.length - 1]! : 2;
+}
+
+/** The column count the tile row takes at its measured width (the tiles' own widest line and the stylesheet's gap); undefined before the first measure. */
+function useTileColumns(count: number) {
+  const box = useRef<HTMLDivElement>(null);
+  const [cols, setCols] = useState<number | undefined>(undefined);
+  /* A layout effect, so the first measure lands before paint and the row never jumps from its fallback. */
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const measure = () => {
+      const tiles = [...el.querySelectorAll<HTMLElement>('.kb-tp-tile')];
+      const grid = el.firstElementChild;
+      if (!tiles.length || !grid) return;
+      /* What a tile needs is its own: the widest of its two nowrap lines (a text range's width, whatever column the line is drawn in) plus the tile's padding and border. */
+      const text = (line: Element) => { const r = document.createRange(); r.selectNodeContents(line); return r.getBoundingClientRect().width; };
+      const floor = Math.max(...tiles.map((t) => {
+        const cs = getComputedStyle(t);
+        const edges = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
+        return Math.max(...[...t.querySelectorAll(':scope > b, :scope > span:last-child')].map(text)) + edges;
+      }));
+      const gap = parseFloat(getComputedStyle(grid).columnGap);
+      const width = el.getBoundingClientRect().width;
+      if (!(floor > 0) || !(width > 0)) return;
+      setCols(tileColumns(count, width, floor, Number.isNaN(gap) ? 0 : gap));
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    /* The words' widths change when a face finishes loading, though the box does not. */
+    const fonts = document.fonts;
+    fonts?.addEventListener?.('loadingdone', measure);
+    return () => { watch.disconnect(); fonts?.removeEventListener?.('loadingdone', measure); };
+  }, [count]);
+  return { box, cols };
+}
+
+/**
  * The theme row: one tile per theme as a radio group, and in Settings (`previewed`) the chosen theme's miniature over them and the sentence
  * under. A choice is a theme alone: `onChange` is given the theme to save, "default" for the house theme.
  */
@@ -126,21 +179,24 @@ export function ThemeRow({ value, onChange, previewed = false, level = 3 }: {
   const deviceDark = useDeviceDark();
   const house = ui.themes[0];
   const chosen = chosenTheme(ui.themes, value.theme);
+  const { box, cols } = useTileColumns(ui.themes.length);
   const Label = level === 3 ? 'h3' : 'h4';
   return (
     <fieldset className="kb-acct-row kb-acct-choice" role="radiogroup">
       <legend className="kb-acct-row-legend"><Label className="kb-acct-row-label">Theme</Label></legend>
       <div className="kb-acct-row-body">
         {previewed && <BoardPreview tokens={previewIn(chosen, shownMode(chosen, value.mode, deviceDark))} />}
-        <div className="kb-tp-tiles">
-          {ui.themes.map((t) => (
-            <label key={t.key} className="kb-tp-tile">
-              <input type="radio" name={name} value={t.key} checked={t === chosen} onChange={() => onChange(t === house ? 'default' : t.key)} />
-              <Thumb tokens={previewIn(t, shownMode(t, value.mode, deviceDark))} />
-              <b>{t.name}</b>
-              <span>{MODE_WORDS[t.modes]}</span>
-            </label>
-          ))}
+        <div className="kb-tp-box" ref={box}>
+          <div className="kb-tp-tiles" data-cols={cols} style={cols === undefined ? undefined : ({ '--kb-tp-cols': cols } as CSSProperties)}>
+            {ui.themes.map((t) => (
+              <label key={t.key} className="kb-tp-tile">
+                <input type="radio" name={name} value={t.key} checked={t === chosen} onChange={() => onChange(t === house ? 'default' : t.key)} />
+                <Thumb tokens={previewIn(t, shownMode(t, value.mode, deviceDark))} />
+                <b>{t.name}</b>
+                <span>{MODE_WORDS[t.modes]}</span>
+              </label>
+            ))}
+          </div>
         </div>
         {previewed && <p className="kb-acct-row-sentence">Applies to the board at once, on every device you sign in on.</p>}
       </div>

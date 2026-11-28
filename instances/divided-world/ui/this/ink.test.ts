@@ -67,7 +67,7 @@ function failures(sheet: string, listed = themes()): string[] {
 
 describe('THIS\'s ink', () => {
   test('the instance lists its themes and the check read all of them', () => {
-    assert.deepEqual(themes().map((t) => t.key), ['house', 'blue-steel', 'midnight', 'hot-rod', 'fan-site']);
+    assert.deepEqual(themes().map((t) => t.key), ['house', 'blue-steel', 'midnight', 'hot-rod', 'fan-site', 'minimal-green']);
   });
   test('this.css holds the constants, and every theme holds the ink and the words at 4.5:1 in the mode it is shown in', () => {
     assert.deepEqual(failures(css), []);

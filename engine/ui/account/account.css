@@ -716,10 +716,11 @@
   padding: 8px 10px;
   background: var(--tp-banner);
   border: 1px solid var(--tp-grid);
+  border-radius: var(--tp-radius, 0);
 }
 
 .kb-tp-banner > b {
-  font: bold 1.55em / 1 var(--kb-font-mono);
+  font: bold 1.55em / 1 var(--tp-font-heading, var(--kb-font-mono));
   letter-spacing: 0.09em;
   color: var(--tp-logo);
 }
@@ -739,12 +740,13 @@
   color: var(--tp-navfg);
   border: 1px solid var(--tp-grid);
   border-top: 0;
+  border-radius: var(--tp-radius, 0);
   text-decoration: underline;
 }
 
 .kb-tp-title {
   margin: 8px 0 5px;
-  font: bold 1.27em var(--kb-font-mono);
+  font: bold 1.27em var(--tp-font-heading, var(--kb-font-mono));
 }
 
 .kb-tp-btn {
@@ -757,6 +759,7 @@
   color: var(--tp-button-fg);
   background: var(--tp-button);
   border: 1px solid var(--tp-button-edge);
+  border-radius: var(--tp-radius, 0);
   box-shadow: 1px 1px 2px color-mix(in srgb, var(--tp-fg) 35%, transparent);
 }
 
@@ -767,6 +770,7 @@
   gap: 1px;
   padding: 1px;
   background: var(--tp-grid);
+  border-radius: var(--tp-radius, 0);
 }
 
 .kb-tp-h,
@@ -776,7 +780,7 @@
 
 .kb-tp-h > span {
   padding: 3px 6px;
-  font: bold 0.91em var(--kb-font-mono);
+  font: bold 0.91em var(--tp-font-heading, var(--kb-font-mono));
   background: var(--tp-head);
   color: var(--tp-headfg);
 }
@@ -817,15 +821,27 @@
   background: var(--tp-fg);
 }
 
+.kb-tp-box {
+  /* The box ThemeRow's observer measures: the tiles' own column, whose width a theme's names and the page's size decide. */
+  min-width: 0;
+}
+
 .kb-tp-tiles {
   --kb-tp-gap: 12px;
   display: grid;
-  /* Five across where they fit (board 19), and fewer, in more rows, where a line would not: the column is never narrower than a tile's longest
-     line at the size in force ("Light and dark", 5.02em of the label size, and "Blue Steel", less) and the tile's 18px of padding and border.
-     A tile's lines never wrap (below), so a line within a pixel of the column's edge cannot take a second line and drop every row under it. */
-  grid-template-columns: repeat(auto-fit, minmax(max(calc((100% - 4 * var(--kb-tp-gap)) / 5), calc(var(--kb-glass-size-label) * 5.1 + 18px)), 1fr));
+  /* The tiles lie in even rows, never one tile alone on a row. ThemeRow measures this row's box and sets --kb-tp-cols from the instance's own count
+     of themes (tileColumns: the largest column count that fits and divides the count, else the largest that leaves no row of one), and
+     [data-cols] reads it below. ThemeRow takes the floor from the tiles' own widest line, not a guess at text. Until it has measured (a server render, a test without layout), three across, fewer where a line would
+     not fit: the column is never narrower than a tile's longest line at the size in force ("Light and dark", 5.02em of the label size, and "Blue
+     Steel", less) and the tile's 18px of padding and border. A tile's lines never wrap
+     (below), so a line within a pixel of the column's edge cannot take a second line and drop every row under it. */
+  grid-template-columns: repeat(auto-fit, minmax(max(calc((100% - 2 * var(--kb-tp-gap)) / 3), calc(var(--kb-glass-size-label) * 5.1 + 18px)), 1fr));
   gap: var(--kb-tp-gap);
   margin-top: 16px;
+}
+
+.kb-tp-tiles[data-cols] {
+  grid-template-columns: repeat(var(--kb-tp-cols), minmax(0, 1fr));
 }
 
 .kb-tp-tile {
@@ -904,6 +920,7 @@
   padding: 4px;
   background: var(--tp-page);
   border: 1px solid var(--kb-glass-ground);
+  border-radius: var(--tp-radius, 0);
 }
 
 .kb-tp-thumb > i {
@@ -994,6 +1011,11 @@
 :where(:root[data-kb-layout='phone']) .kb-tp-tile > b,
 :where(:root[data-kb-layout='phone']) .kb-tp-tile > span:last-child {
   font-size: var(--kb-glass-size-phone-small);
+}
+
+/* Tighter letters on the phone, so a longer theme name still fits three across in a phone-width tile. */
+:where(:root[data-kb-layout='phone']) .kb-tp-tile > b {
+  letter-spacing: 0.5px;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-acct-seg-stack {
