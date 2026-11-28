@@ -64,6 +64,17 @@ const outArgs = (args, where, ret) => `create or replace function f(${args}) ret
 const f2b = run(outArgs('a uuid', '', 'return 1'), outArgs('a uuid, out n integer', 'where true', 'n := 1'));
 check('an OUT argument is not part of a function\'s identity', f2b.length === 0, JSON.stringify(f2b));
 
+// A renamed or moved function keeps its body under its new name.
+const f2c = run(plpgsql('a', '  delete from t;'), 'alter function a() rename to b;', plpgsql('a', '  delete from t where true;'));
+check('a bare function renamed, then its old name defined again with a WHERE, still faults under its new name', f2c.length === 1 && f2c[0].startsWith('b(), as 0001_m.sql'), JSON.stringify(f2c));
+check('a bare function renamed and then dropped by its new name is clean', run(plpgsql('a', '  delete from t;'), 'alter function a() rename to b;', 'drop function b();').length === 0);
+const f2d = run(plpgsql('a', '  delete from t;'), 'alter function a() set schema private;', plpgsql('a', '  delete from t where true;'));
+check('a bare function moved to another schema still faults under its new schema', f2d.length === 1 && f2d[0].startsWith('private.a()'), JSON.stringify(f2d));
+const proc = (where) => `create or replace procedure p(n integer) language plpgsql as $$ begin delete from t ${where}; end $$;`;
+const f2e = run(proc(''));
+check('a bare DELETE in a procedure faults', f2e.length === 1 && f2e[0].startsWith('p(int4)'), JSON.stringify(f2e));
+check('a procedure dropped as a routine is clean', run(proc(''), 'drop routine p(int);').length === 0);
+
 // Every place a write can sit.
 const f4 = run(plpgsql('g', '  update threads set replies = 0;'));
 check('a bare UPDATE in plpgsql faults', f4.length === 1 && f4[0].includes('UPDATE of threads has no WHERE clause'), JSON.stringify(f4));

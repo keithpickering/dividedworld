@@ -20,14 +20,15 @@
  *
  * What it reads: each migration in name order is parsed with Postgres's own parser (libpg-query), and each
  * `create [or replace] function | procedure` is kept under its name and input argument types, so a later definition
- * replaces an earlier one and a `drop function` removes it; what is judged is the definition the migrations leave.
+ * replaces an earlier one, a `drop function` removes it, and an `alter function ... rename to` or `set schema` moves it with
+ * its body; what is judged is the definition the migrations leave.
  * A migration is history ("Leave 0455 as written"), so a bare write an old file holds is fixed by a newer
  * definition, never by editing the file. A `language sql` body is parsed as SQL; a `language plpgsql` body is parsed
  * with the PL/pgSQL parser and every SQL statement in it parsed again. A DELETE or UPDATE anywhere in a statement,
  * a data-modifying WITH included, is judged by the same test safeupdate makes: the statement's WHERE is null.
  * Statements a migration runs at its top level, and DO blocks, are not judged: they run once, as the role that
  * applies migrations, which loads no safeupdate. A string handed to EXECUTE is not read; a dynamic statement is
- * the author's to qualify.
+ * the author's to qualify, and no migration holds a `create rule`, whose actions this check does not read.
  *
  * A body the parser cannot read is a fault, not a pass: a guard that skips what it cannot read reports perfect
  * agreement over what it never saw. The PL/pgSQL parser runs with no catalog, so it cannot resolve a field of a
@@ -71,18 +72,34 @@ function createKey(stmt) {
   return `${nameKey(stmt.funcname)}(${ins.join(', ')})`;
 }
 
-/** The keys a `drop function` names: one per object, or a bare name (no argument list) matching every overload. */
-function dropKeys(stmt) {
-  return (stmt.objects ?? []).map((o) => {
-    const w = o.ObjectWithArgs;
-    const name = nameKey(w.objname);
-    if (w.args_unspecified) return { name };
-    const args = (w.objfuncargs ?? []).length
-      ? w.objfuncargs.map((a) => a.FunctionParameter).filter((p) => !['FUNC_PARAM_OUT', 'FUNC_PARAM_TABLE'].includes(p.mode)).map((p) => typeKey(p.argType))
-      : (w.objargs ?? []).map(typeKey);
-    return { key: `${name}(${args.join(', ')})` };
-  });
+/** The function an `ObjectWithArgs` names: { name, args } with args null for a bare name (no argument list), which names every overload. */
+function objectFunction(w) {
+  const name = nameKey(w.objname);
+  if (w.args_unspecified) return { name, args: null };
+  const args = (w.objfuncargs ?? []).length
+    ? w.objfuncargs.map((a) => a.FunctionParameter).filter((p) => !['FUNC_PARAM_OUT', 'FUNC_PARAM_TABLE'].includes(p.mode)).map((p) => typeKey(p.argType))
+    : (w.objargs ?? []).map(typeKey);
+  return { name, args };
 }
+
+/** The keys of `defined` an `ObjectWithArgs` names: one, or every overload of a bare name. */
+function namedKeys(defined, w) {
+  const { name, args } = objectFunction(w);
+  if (args !== null) return defined.has(`${name}(${args.join(', ')})`) ? [`${name}(${args.join(', ')})`] : [];
+  return [...defined.keys()].filter((k) => k.startsWith(name + '('));
+}
+
+/** Moves each function an `ObjectWithArgs` names to the name `rename` gives it, keeping its definition: a rename or a schema move keeps the body. */
+function moveFunctions(defined, w, rename) {
+  for (const key of namedKeys(defined, w)) {
+    const at = key.indexOf('(');
+    const entry = defined.get(key);
+    defined.delete(key);
+    defined.set(rename(key.slice(0, at)) + key.slice(at), entry);
+  }
+}
+
+const ROUTINES = ['OBJECT_FUNCTION', 'OBJECT_PROCEDURE', 'OBJECT_ROUTINE'];
 
 /** Every DELETE or UPDATE under a parse tree with no WHERE, as "DELETE from t". */
 export function bareWrites(tree) {
@@ -179,11 +196,14 @@ export function writeFaults(files) {
         const start = raw.stmt_location ?? 0;
         const text = bytes.subarray(start, raw.stmt_len ? start + raw.stmt_len : bytes.length).toString('utf8');
         defined.set(createKey(s), { file: name, stmt: s, text });
-      } else if (stmt.DropStmt && ['OBJECT_FUNCTION', 'OBJECT_PROCEDURE', 'OBJECT_ROUTINE'].includes(stmt.DropStmt.removeType)) {
-        for (const d of dropKeys(stmt.DropStmt)) {
-          if (d.key) defined.delete(d.key);
-          else for (const k of [...defined.keys()]) if (k.startsWith(d.name + '(')) defined.delete(k);
-        }
+      } else if (stmt.DropStmt && ROUTINES.includes(stmt.DropStmt.removeType)) {
+        for (const o of stmt.DropStmt.objects ?? []) for (const k of namedKeys(defined, o.ObjectWithArgs)) defined.delete(k);
+      } else if (stmt.RenameStmt && ROUTINES.includes(stmt.RenameStmt.renameType)) {
+        const to = stmt.RenameStmt.newname;
+        moveFunctions(defined, stmt.RenameStmt.object.ObjectWithArgs, (name) => (name.includes('.') ? name.slice(0, name.lastIndexOf('.') + 1) : '') + to);
+      } else if (stmt.AlterObjectSchemaStmt && ROUTINES.includes(stmt.AlterObjectSchemaStmt.objectType)) {
+        const to = stmt.AlterObjectSchemaStmt.newschema;
+        moveFunctions(defined, stmt.AlterObjectSchemaStmt.object.ObjectWithArgs, (name) => (to === 'public' ? '' : to + '.') + name.slice(name.lastIndexOf('.') + 1));
       }
     }
   }
