@@ -223,6 +223,23 @@ describe('a card wrapped in another, as the server holds it (season two design, 
     expect(await played()).toHaveLength(2);
   });
 
+  test('a returned open refunds what the wallet takes under its cap, and the ledger row says that amount (wallet_move)', async () => {
+    const { fake, ana, bo, boFace, anaFace, opener } = setup();
+    const wrapped = must(await fake.playCard('present', anaFace, opener, {}, '', 'post', undefined, undefined, undefined, undefined, gift));
+    fake.signInAs(bo);
+    must(await fake.useCard('shield', boFace, opener, {}, ''));
+    fake.signInAs(ana);
+    const cap = (await fake.wallet()).cap;
+    fake.seed.wallet(ana, cap - 20);
+    fake.signInAs(bo);
+    expect(must(await fake.openGift(wrapped.id)).did).toBe('returned');
+    fake.signInAs(ana);
+    expect((await fake.wallet()).balance).toBe(cap);
+    const open = (await fake.characterActs(boFace, ['open_gift'], { offset: 0, limit: 5 }))[0]!;
+    expect((await fake.log()).cards.filter((e) => e.kind === 'returned')).toMatchObject([{ act: open.id, price: 20 }]);
+    expect((await fake.log()).wallet.filter((w) => w.kind === 'refund' && w.ref === open.id)).toMatchObject([{ change: 20 }]);
+  });
+
   test('a gift a trap catches at the open counts as landed: the open says so and the card is the setter\'s, not the giver\'s', async () => {
     const trapped = { ...base, key: 'snare', name: 'Snare', alignment: 'salty' as const, rarity: 'uncommon' as const, play: 'set' as const, trap: { trigger: { on: 'cast' as const } }, catches: () => 'blot', canApply: () => okv(undefined) };
     const { fake, ana, bo, boFace, anaFace, opener } = setupIn({ ...world, cards: [...world.cards, trapped] });

@@ -92,6 +92,19 @@ describe('the box, for the post\'s author', () => {
     expect(add).toHaveBeenCalledWith([gift]);
   });
 
+  test('after an open the box is gone and focus goes to the line saying what became of it; after a refusal focus is back on the button', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    draw({ author: true });
+    await press();
+    expect(screen.getByRole('status')).toHaveTextContent('You opened it, and it landed on this post.');
+    expect(document.activeElement).toBe(screen.getByRole('status'));
+    cleanup();
+    draw({ author: true }, { open: async () => ({ ok: false, error: 'this present was already opened or ended' }) });
+    await press();
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(document.activeElement).toBe(openButton());
+  });
+
   test('a refusal of the open is said in the database\'s words under the button, and the box stays', async () => {
     const { container } = draw({ author: true }, { open: async () => ({ ok: false, error: 'this present was already opened or ended' }) });
     await press();

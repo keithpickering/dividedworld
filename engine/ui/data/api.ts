@@ -3049,8 +3049,8 @@ export interface KayfaApi {
    */
   kindPlays(post: Id, card: string | null, before: { readonly at: string; readonly id: Id } | null, size: number): Promise<KindPage>;
   /**
-   * The `card_end` Acts whose target is one of these Acts (a play, or a lockout's spring), read by target alone: a play's place
-   * on its post, and how many plays the post holds, do not matter. Each names what it ends in `targetActId`. An empty list reads nothing.
+   * The `card_end` and `open_gift` Acts whose target is one of these Acts (a play, a box, or a lockout's spring), read by target alone: a play's place
+   * on its post, and how many plays the post holds, do not matter. Each names what it ends or opens in `targetActId`. An empty list reads nothing.
    */
   cardEnds(targets: readonly Id[]): Promise<readonly Act[]>;
   /**

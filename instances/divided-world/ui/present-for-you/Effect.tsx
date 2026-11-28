@@ -29,6 +29,7 @@ export const LOST_SHUT = 'No answer came back, and the box is still shut. Press 
 export const LOST_UNREAD = 'No answer came back, and the box could not be checked. Press Open to check again.';
 const forWords = (author: string): string => `A present for ${author}`;
 const endsWords = (author: string): string => `Ends when ${author} opens it, or an admin ends it.`;
+export const LANDED = 'You opened it, and it landed on this post.';
 const returnedWords = (why: string | null, giver: string): string => `It could not land${why ? `: ${why}` : ''}. It went back to ${giver}'s hand.`;
 
 /** What an open came to: the gift landed, or went back with the words the refusal used. */
@@ -62,6 +63,9 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
   const [unwrapping, setUnwrapping] = useState<Id | null>(null);
   const [problem, setProblem] = useState<{ readonly box: Id; readonly words: string } | null>(null);
   const [outcomes, setOutcomes] = useState<readonly { readonly box: Id; readonly words: string }[]>([]);
+  /* A box this screen opened leaves its place: focus goes to the line that says what became of it, so a keyboard or screen reader reader is not dropped on the page. */
+  const said = useRef<HTMLDivElement>(null);
+  const [moved, setMoved] = useState(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => { for (const t of timers.current) clearTimeout(t); }, []);
 
@@ -72,9 +76,9 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
 
   /* The box is over: it goes after the unwrap, and a gift that went back says so. */
   const finish = (play: CardPlay, outcome: Outcome) => {
-    if (outcome.did === 'returned') setOutcomes((was) => [...was.filter((o) => o.box !== play.id), { box: play.id, words: returnedWords(outcome.why, nameOf(play.caster)) }]);
+    setOutcomes((was) => [...was.filter((o) => o.box !== play.id), { box: play.id, words: outcome.did === 'returned' ? returnedWords(outcome.why, nameOf(play.caster)) : LANDED }]);
     setProblem(null);
-    const done = () => { setGone((was) => new Set([...was, play.id])); setUnwrapping((now) => (now === play.id ? null : now)); };
+    const done = () => { setGone((was) => new Set([...was, play.id])); setUnwrapping((now) => (now === play.id ? null : now)); setMoved(true); };
     if (reduced) done(); else timers.current.push(setTimeout(done, UNWRAP_MS));
   };
 
@@ -103,6 +107,9 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
       setProblem({ box: play.id, words: LOST_UNREAD });
     }
   };
+  /* A refused or unread open leaves the box shut: the button was disabled while it was out, so focus is put back on it. */
+  useEffect(() => { if (problem !== null && unwrapping === null) document.querySelector<HTMLButtonElement>('.dw-present-open')?.focus(); }, [problem, unwrapping]);
+  useEffect(() => { if (moved && said.current) { said.current.focus(); setMoved(false); } }, [moved]);
   const openRef = useRef(open);
   openRef.current = open;
   const first = live[0];
@@ -136,7 +143,7 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
             </div>
           </aside>
         ))}
-        {outcomes.length > 0 && <div role="status">{outcomes.map((o) => <p key={o.box} className="dw-present-said">{o.words}</p>)}</div>}
+        {outcomes.length > 0 && <div role="status" tabIndex={-1} ref={said}>{outcomes.map((o) => <p key={o.box} className="dw-present-said">{o.words}</p>)}</div>}
       </div>
     </>
   );

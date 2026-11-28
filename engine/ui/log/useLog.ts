@@ -6,11 +6,12 @@
  *
  * The document is the signed-in account's: the router reads it again for another account, and nothing of the last account's is drawn meanwhile.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Act, Estimate, EffectState, Id, KayfaApi, Log, MyCharacter } from '../data/api.ts';
 import { estimateActIds, playsCutAsked, type LogDoc } from '../glass-docs.ts';
 import { useKayfa } from '../context.tsx';
 import { useNavigation } from '../router.tsx';
+import { useBoxOpens } from './useBoxOpens.ts';
 import { actsFollowed, actsNamed, type LogData } from './lines.ts';
 
 /** Two pages as one: the older page's rows after the newer's, each settlement once, and the older page's cursor. */
@@ -174,23 +175,11 @@ export function useLog(api: KayfaApi, doc: LogDoc, mine: readonly MyCharacter[],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each document
   }, [api, doc]);
 
-  /* The opens of the boxes left on the player's posts (a card that wraps another): the author's own open is the only Act that says a present was opened and went back, and no list the page reads names it. Each box is asked once. */
-  const asked = useRef(new Set<Id>());
+  /* The opens of the boxes left on the player's posts (useBoxOpens): added to the Acts the lines read. */
   const boxes = useMemo(() => current.log.playsOnMine
     .filter((p) => p.reach === 'post' && instance.cards.some((c) => c.wraps === true && c.key === current.acts.get(p.play)?.payload.card))
     .map((p) => p.play), [current.log.playsOnMine, current.acts, instance.cards]);
-  useEffect(() => {
-    const want = boxes.filter((b) => !asked.current.has(b));
-    if (want.length === 0) return undefined;
-    for (const b of want) asked.current.add(b);
-    let live = true;
-    void orElse(api.cardEnds(want), [] as readonly Act[]).then((read) => {
-      const opens = read.filter((a) => a.kind === 'open_gift');
-      if (!live) { for (const b of want) asked.current.delete(b); return; }
-      if (opens.length > 0) setHeld((now) => (now.doc !== doc ? now : { ...now, acts: new Map([...now.acts, ...opens.map((a) => [a.id, a] as const)]) }));
-    });
-    return () => { live = false; };
-  }, [api, doc, boxes]);
+  useBoxOpens(api, doc, boxes, (forDoc, opens) => setHeld((now) => (now.doc !== forDoc ? now : { ...now, acts: new Map([...now.acts, ...opens.map((a) => [a.id, a] as const)]) })));
 
   const older = useCallback(() => {
     if (current.older === 'loading' || current.log.before === null) return;

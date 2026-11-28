@@ -2784,10 +2784,14 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return account.wallet;
   }
   /** A price going back (`refund_report`, an overturned appeal): the wallet and its event, as the server writes them. */
-  function giveBack(account: AccountRec, amount: number, ref: Id): void {
-    if (amount === 0) return;
-    account.wallet += amount;
-    recordWallet(account.id, stamp ?? now(), { settlement: null, kind: 'refund', change: amount, overflow: 0, floored: 0, balanceAfter: account.wallet, ref });
+  function giveBack(account: AccountRec, amount: number, ref: Id): number {
+    if (amount === 0) return 0;
+    /* As wallet_move: the wallet holds at most its cap, and the event records what moved. */
+    const after = Math.min(settings.walletCap, account.wallet + amount);
+    const moved = after - account.wallet;
+    recordWallet(account.id, stamp ?? now(), { settlement: null, kind: 'refund', change: moved, overflow: amount - moved, floored: 0, balanceAfter: after, ref });
+    account.wallet = after;
+    return moved;
   }
   /** The reports whose judgment failed and were refunded: they do not count toward the day's quota (open_report). */
   const refundedReports = new Map<Id, ReportRefund>();
@@ -3181,8 +3185,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     if (tried.ok) return ok({ box: boxId, did: 'landed', gift: tried.value, why: null });
     giver.cards[held.card] = (giver.cards[held.card] ?? 0) + 1;
     /* The gift's own price comes back with the card, once (open_gift, 0458); the box's price stays paid. */
-    giveBack(giver, held.paid, open.id);
-    recordCard(giver.id, open.at, { card: held.card, kind: 'returned', act: open.id, price: held.paid });
+    const moved = giveBack(giver, held.paid, open.id);
+    recordCard(giver.id, open.at, { card: held.card, kind: 'returned', act: open.id, price: moved });
     return ok({ box: boxId, did: 'returned', gift: null, why: tried.error });
   }
 
