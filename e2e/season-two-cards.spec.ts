@@ -810,7 +810,7 @@ test.describe('Present For You, what it holds', () => {
     await plant(page, 'gift-card', () => { const fake = (globalThis as unknown as E2eWindow).__kbFake; const was = fake.openGift; fake.openGift = async (id: string) => { const a = await was(id); return a.ok ? { ok: true as const, value: { ...a.value, did: 'landed' as const, inside: null } } : a; }; }, undefined);
     await box.getByRole('button', { name: 'Open' }).click();
     const said = article(page).locator('.dw-present-outcome');
-    await expect(said, 'the reveal names the card').toContainText("You got Whoops!. It's in your hand.", { timeout: 10_000 });
+    await expect(said, 'the reveal names the card').toContainText("You got Whoops! It's in your hand.", { timeout: 10_000 });
     await expect(said.locator('.dw-present-reveal'), 'the card is drawn').toBeVisible();
     await shot(page, '2-card-reveal', article(page));
     await heardOpen(page);
@@ -864,12 +864,10 @@ test.describe('Present For You, what it holds', () => {
       const w = globalThis as E2eWindow;
       const fake = w.__kbFake;
       const reader = (await fake.session()).account!;
-      /* The page is let settle as the author, and then as the reader again, so each sign-in's own read of the thread is done before the next (a switch of session is this test's device; a reader never makes one). */
+      /* A switch of session is this test's device (a reader never makes one); the router reads the thread again for each account, and the newest wins. */
       fake.signInAs(w.__kbDemo.other);
-      await new Promise((r) => setTimeout(r, 1500));
       const opened = await fake.openGift(id);
       if (!opened.ok) throw new Error(opened.error);
-      await new Promise((r) => setTimeout(r, 500));
       fake.signInAs(reader);
     }, box);
     await heardOpen(page);

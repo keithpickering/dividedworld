@@ -17,6 +17,7 @@ import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { usePlayer } from '../../../../engine/ui/player.tsx';
 import type { Id } from '../../../../engine/ui/data/api.ts';
+import { endingSentence } from '../../../../engine/ui/log/lines.ts';
 import { faceOf, plainRefusal, withCardEconomy } from '../../../../engine/ui/cards/faces.ts';
 import { Postcard } from '../../../../engine/ui/cards/Postcard.tsx';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
@@ -35,8 +36,8 @@ const endsWords = (author: string): string => `Ends when ${author} opens it, or 
 export const LANDED = 'You opened it, and it landed on this post.';
 export const GIVEN_UNSEEN = "You opened it, and what was inside is yours: it's in your hand or your wardrobe.";
 export const OPEN_NOTE = 'Once you open it, everyone can see what was inside.';
-const gotCard = (name: string): string => `You got ${name}. It's in your hand.`;
-const gotGear = (name: string): string => `You got ${name}. It's in your wardrobe.`;
+const gotCard = (name: string): string => `You got ${endingSentence(name)} It's in your hand.`;
+const gotGear = (name: string): string => `You got ${endingSentence(name)} It's in your wardrobe.`;
 const returnedWords = (why: string | null, giver: string): string => `It could not land${why ? `: ${why}` : ''}. It went back to ${giver}'s hand.`;
 
 /** What an open came to: the gift landed, or went back with the words the refusal used. */

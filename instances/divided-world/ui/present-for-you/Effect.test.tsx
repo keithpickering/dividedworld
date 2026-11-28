@@ -343,7 +343,7 @@ describe('a box that gives', () => {
     expect(reveal).not.toBeNull();
     expect(reveal).toHaveClass('is-lifting');
     expect(reveal!.querySelector('.kb-postcard[data-kb-card="whoops"]')).not.toBeNull();
-    const line = screen.getByText("You got Whoops!. It's in your hand.");
+    const line = screen.getByText("You got Whoops! It's in your hand.");
     expect(line.parentElement!.parentElement).toHaveFocus();
   });
 
@@ -366,7 +366,7 @@ describe('a box that gives', () => {
     expect(container.querySelector('.dw-present')).toBeNull();
     expect(container.querySelector('.dw-present-reveal')).not.toBeNull();
     expect(container.querySelector('.is-lifting')).toBeNull();
-    expect(screen.getByText("You got Whoops!. It's in your hand.")).toBeInTheDocument();
+    expect(screen.getByText("You got Whoops! It's in your hand.")).toBeInTheDocument();
   });
 
   test('an answer that carries what was inside shows the reveal with no read of the open Act', async () => {

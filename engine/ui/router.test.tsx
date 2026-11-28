@@ -759,6 +759,34 @@ describe('an account change while a page is shown or opening', () => {
     expect(window.history.length).toBe(length);
     expect(window.location.pathname).toBe('/t/a');
   });
+  test('a second change while the first change\'s re-read is out reads the page again for the newest account, never leaving it blank', async () => {
+    const { load, calls } = manualLoader();
+    const view = mount(load, { account: 'p1' });
+    act(() => nav('/t/a'));
+    await answer(calls[0], 'A-p1');
+    view.setAccount('p2');
+    expect(load).toHaveBeenCalledTimes(2);
+    view.setAccount('p3');
+    expect(calls[1]!.signal.aborted).toBe(true);
+    expect(load).toHaveBeenCalledTimes(3);
+    await answer(calls[2], 'A-p3');
+    expect(screen.getByText('thread a: A-p3')).toBeInTheDocument();
+  });
+  test('a replace move of the page that is out when the account changes again is asked again for the newest account, never leaving it blank', async () => {
+    const { load, calls } = manualLoader();
+    const view = mount(load, { account: 'p1' });
+    act(() => nav('/t/a'));
+    await answer(calls[0], 'A-p1');
+    view.setAccount('p2');
+    act(() => nav('/t/a', { replace: true }));
+    expect(calls[1]!.signal.aborted).toBe(true);
+    expect(load).toHaveBeenCalledTimes(3);
+    view.setAccount('p3');
+    expect(calls[2]!.signal.aborted).toBe(true);
+    expect(load).toHaveBeenCalledTimes(4);
+    await answer(calls[3], 'A-p3');
+    expect(screen.getByText('thread a: A-p3')).toBeInTheDocument();
+  });
   test('a shown page with no loader is not loaded again', async () => {
     const { load } = manualLoader();
     const view = mount(load, { account: 'p1' });

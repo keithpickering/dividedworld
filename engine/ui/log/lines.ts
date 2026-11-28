@@ -520,6 +520,8 @@ const aOrAn = (name: string) => `${/^[aeiou]/iu.test(name) ? 'an' : 'a'} ${name}
 const pluralName = (name: string) => (/s$/iu.test(name) ? name : /(x|z|ch|sh)$/iu.test(name) ? `${name}es` : `${name}s`);
 /** A trophy's name inside a sentence: "The Hardcore Belt" is "the Hardcore Belt". */
 export const inSentence = (name: string) => name.replace(/^The /u, 'the ');
+/** A name that closes a sentence: "Whoops!" already ends it, "Baseball Cap" gets its period. */
+export const endingSentence = (name: string) => (/[.!?]$/u.test(name) ? name : `${name}.`);
 const PLACES = ['first', 'second', 'third'];
 
 /**

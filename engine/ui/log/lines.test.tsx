@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Act, Log, LogSettlement, MyCharacter, TurnAnnounced, WalletEvent } from '../data/api.ts';
 import { testCutter, testInstance } from '../test-world.tsx';
-import { actsFollowed, actsNamed, lockoutEnd, logRows, rankChanges, scoredAs, turnsTaken, type LogData, type Words } from './lines.ts';
+import { actsFollowed, actsNamed, endingSentence, lockoutEnd, logRows, rankChanges, scoredAs, turnsTaken, type LogData, type Words } from './lines.ts';
 import { around, mergeLogs } from './useLog.ts';
 import type { KayfaApi } from '../data/api.ts';
 import { ENGINE_DEFAULT_PRONOUNS, PRONOUN_PRESETS, type PronounSet } from '../../rules/pronouns.ts';
@@ -2364,5 +2364,14 @@ describe('a present and its gift', () => {
       const rowsOf = [...asAuthor(shut, [left])];
       for (const r of rowsOf) expect(text(r)).not.toMatch(/typist/iu);
     });
+  });
+});
+
+describe('a name that closes a sentence', () => {
+  test('keeps the mark it ends on and adds a period to any other', () => {
+    expect(endingSentence('Whoops!')).toBe('Whoops!');
+    expect(endingSentence('Really?')).toBe('Really?');
+    expect(endingSentence('Hat Tip.')).toBe('Hat Tip.');
+    expect(endingSentence('Baseball Cap')).toBe('Baseball Cap.');
   });
 });
