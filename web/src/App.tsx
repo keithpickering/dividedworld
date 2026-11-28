@@ -33,7 +33,7 @@ import { seasonAt } from '../../engine/ui/season/Season.tsx';
 import { Captions } from '../../engine/ui/audio/Captions.tsx';
 import { SendToWelcome } from '../../engine/ui/welcome/Welcome.tsx';
 import { SettlementOnLoad } from '../../engine/ui/log/Settlement.tsx';
-import { match, RouterProvider, useLocation, useNavigate, useRouterAccount, useRouterInternals } from '../../engine/ui/router.tsx';
+import { LOAD_LIMIT_MS, match, RouterProvider, useLocation, useNavigate, useRouterAccount, useRouterInternals } from '../../engine/ui/router.tsx';
 import { effectCards } from '../../engine/ui/cards/plays.ts';
 import { boardKey, loadBoard, loadIndex, loadProfile, loadRecord, loadSearch, loadThread, recordKey, searchKey, threadKey, type LoadEnv, type ScreenDoc, type SearchDoc } from '../../engine/ui/screen-docs.ts';
 import { SearchScreen } from '../../engine/ui/search/SearchScreen.tsx';
@@ -410,8 +410,10 @@ export function App({ api }: { readonly api: KayfaApi }) {
   useEffect(() => {
     let live = true;
     setFailed(null);
-    void firstLoad(api, known.current).then((f) => { if (live) { known.current.settings = f.settings; setFirst(f); } }, (error: unknown) => { if (live) setFailed(failureKind(error)); });
-    return () => { live = false; };
+    /* The first load has no other limit once the app claims the splash (the router's LOAD_LIMIT_MS bounds only the route's load): one that has not settled by then ends in CannotDisplay with Try again, and an answer after that is ignored (issue #1301). */
+    const limit = setTimeout(() => { if (live) { live = false; setFailed('silent'); } }, LOAD_LIMIT_MS);
+    void firstLoad(api, known.current).then((f) => { clearTimeout(limit); if (live) { known.current.settings = f.settings; setFirst(f); } }, (error: unknown) => { clearTimeout(limit); if (live) setFailed(failureKind(error)); });
+    return () => { live = false; clearTimeout(limit); };
   }, [api, attempt]);
   const retry = useCallback(() => { known.current.session = null; setFirst(null); setAttempt((n) => n + 1); }, []);
   const initial: PlayerInitial | null = first ? { session: first.session, boot: first.boot, estimate: first.estimate, ...(first.estimateLater ? { estimateLater: first.estimateLater } : {}) } : null;
