@@ -3,7 +3,7 @@
  * the Mode row held to it and the others greyed, and the note that says why and names the house theme. The page is board 19's, so its parts are 19's
  * (e2e/boards/2026-11-06-board-look/19-theme-picker.ts), as the story `Boards/19 Theme picker`'s `One mode` draws it.
  *
- * Departures by decision: board 19's. And Hot Rod is one of the story's four test themes until Task 17 adds the instance's own (the story's header), so the
+ * Departures by decision: board 19's, among them its six themes in two rows of three (`rows()` carries the tiles' and the rows' shifts). And Hot Rod is one of the story's four test themes until Task 17 adds the instance's own (the story's header), so the
  * tile and the note are the story's, in the same words the instance's will say.
  */
 import type { BoardManifest } from '../../board-match.ts';

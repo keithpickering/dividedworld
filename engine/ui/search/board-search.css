@@ -27,7 +27,7 @@
 .kb-search-head {
   background: var(--kb-fg);
   color: var(--kb-bg);
-  font: bold var(--kb-size-fine) / 1.3 var(--kb-font-mono);
+  font: bold var(--kb-size-fine) / 1.3 var(--kb-font-heading);
   padding: 0.25em 0.6em;
 }
 

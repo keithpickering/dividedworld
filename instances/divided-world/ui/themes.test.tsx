@@ -1,5 +1,5 @@
 /**
- * Divided World's themes: the house theme and the four tributes (docs/plans/2026-11-06-board-look-plan.md, Task 17). The picker
+ * Divided World's themes: the house theme and the five tributes (docs/plans/2026-11-06-board-look-plan.md, Task 17). The picker
  * lists one tile for each, a one-mode theme's modes are the keys of the preview its own file gives, and each tribute sets its
  * tokens so the board stays in its mode (on :root and in both dark blocks alike for a dark-only theme).
  */
@@ -23,25 +23,26 @@ function UnderRealThemes({ children }: { readonly children: ReactNode }) {
 }
 
 describe('Divided World\'s themes', () => {
-  test('are the house theme and the four tributes, each holding the modes its file holds', () => {
+  test('are the house theme and the five tributes, each holding the modes its file holds', () => {
     expect(instanceUi.themes.map((t) => [t.key, t.name, t.modes])).toEqual([
       ['house', 'House', 'both'],
       ['blue-steel', 'Blue Steel', 'light'],
       ['midnight', 'Midnight', 'dark'],
       ['hot-rod', 'Hot Debate', 'dark'],
       ['fan-site', 'Fan Site', 'dark'],
+      ['minimal-green', 'Minimal Green', 'dark'],
     ]);
-    expect(new Set(instanceUi.themes.map((t) => t.href)).size, 'each theme loads its own stylesheet').toBe(5);
+    expect(new Set(instanceUi.themes.map((t) => t.href)).size, 'each theme loads its own stylesheet').toBe(6);
     expect(instanceUiProblems(instanceUi, instance).filter((p) => /theme/iu.test(p))).toEqual([]);
   });
 
-  test('the picker lists five tiles, with their modes in words', async () => {
+  test('the picker lists six tiles, with their modes in words', async () => {
     const fake = buildWorld();
     fake.signInAs(fake.seed.account('me'));
     renderIn(fake, <UnderRealThemes><SettingsScreen /></UnderRealThemes>, { path: '/settings?section=board' });
     const group = await screen.findByRole('radiogroup', { name: 'Theme' });
     expect(within(group).getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual([
-      'HouseLight and dark', 'Blue SteelLight only', 'MidnightDark only', 'Hot DebateDark only', 'Fan SiteDark only',
+      'HouseLight and dark', 'Blue SteelLight only', 'MidnightDark only', 'Hot DebateDark only', 'Fan SiteDark only', 'Minimal GreenDark only',
     ]);
   });
 

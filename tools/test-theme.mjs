@@ -207,7 +207,7 @@ check('an instance with no themes list is clean (the engine has its own house th
   const HOUSE = 'instances/divided-world/ui/theme.css';
   const themes = Object.keys(real).filter((f) => /\/ui\/themes\/[^/]+\.css$/.test(f));
   const piece = (files) => gamePieceFaults(files);
-  check('the real house theme and four tributes agree on the game pieces', themes.length === 4 && piece(real).length === 0, JSON.stringify(piece(real)));
+  check('the real house theme and five tributes agree on the game pieces', themes.length === 5 && piece(real).length === 0, JSON.stringify(piece(real)));
   for (const t of themes) {
     const poisoned = { ...real, [t]: real[t].replaceAll('--kb-orb-3: #2ecc71', '--kb-orb-3: #2ecc72') };
     const r = piece(poisoned);
@@ -216,7 +216,7 @@ check('an instance with no themes list is clean (the engine has its own house th
   const gone = { ...real, [themes[0]]: real[themes[0]].replaceAll(/^\s*--kb-gold:.*$/gm, '') };
   check('a theme that leaves a game piece out fires (the engine default would show gray)', piece(gone).some((f) => /--kb-gold/.test(f.why) && /does not set/.test(f.why)), JSON.stringify(piece(gone)));
   const sweet = { ...real, [HOUSE]: real[HOUSE].replaceAll('--kb-sweet: #e86fa8', '--kb-sweet: #e86fa9') };
-  check('the house theme changing a piece fires in the tributes', piece(sweet).length >= 4, JSON.stringify(piece(sweet)));
+  check('the house theme changing a piece fires in the tributes', piece(sweet).length >= 5, JSON.stringify(piece(sweet)));
 }
 
 /* ---- the real tree ---- */

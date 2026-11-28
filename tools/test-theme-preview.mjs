@@ -8,7 +8,7 @@
  * last, so a guard gone quiet over nothing fails here.
  */
 import fs from 'node:fs';
-import { THEME_FILE } from './check-theme.mjs';
+import { THEME_FILE, themeBlocks } from './check-theme.mjs';
 import { previewOf, previewFaults, previewModule, REQUIRED_TOKENS } from './theme-preview.mjs';
 
 let pass = 0;
@@ -48,6 +48,13 @@ check('a var() loop fires', previewOf(full('--kb-fg: var(--kb-link); --kb-link: 
 check('a var() fallback is used', previewOf(full('--kb-fg: var(--kb-nowhere, #fff);')).light?.['--kb-fg'] === '#fff');
 check('a var() to a theme token is followed', previewOf(full('--kb-fg: var(--kb-bg);')).light?.['--kb-fg'] === '#123456');
 check('an optional token falls to the engine default, resolved in the theme', previewOf(full()).light?.['--kb-button-bg'] === '#123456');
+check('--kb-radius and --kb-font-heading a theme sets are previewed', (() => { const p = previewOf(full('--kb-radius: 8px; --kb-font-heading: serif;')).light; return p?.['--kb-radius'] === '8px' && p?.['--kb-font-heading'] === 'serif'; })(), JSON.stringify(previewOf(full('--kb-radius: 8px; --kb-font-heading: serif;')).light));
+check('a theme that sets neither previews the engine\'s 0 and its monospace, resolved from tokens.css', (() => {
+  const tokens = themeBlocks(fs.readFileSync('engine/ui/tokens.css', 'utf8')).root;
+  const mono = tokens.get('--kb-font-mono');
+  const p = previewOf(full()).light;
+  return mono !== undefined && p?.['--kb-radius'] === '0px' && p?.['--kb-font-heading'] === mono;
+})(), JSON.stringify(previewOf(full()).light));
 check('--kb-button-case is read into the preview (the miniature wears the theme\'s own case)', previewOf(full('--kb-button-case: lowercase;')).light?.['--kb-button-case'] === 'lowercase' && previewOf(full()).light?.['--kb-button-case'] === 'none');
 check('a light-only theme fills only light', (() => { const p = previewOf(full()); return p.light !== undefined && p.dark === undefined; })());
 check('a dark-only theme that writes dark blocks fills dark', (() => { const p = previewOf(full() + ':root[data-kb-mode="dark"] { --kb-bg: #000; }'); return p.dark?.['--kb-bg'] === '#000'; })());
