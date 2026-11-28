@@ -152,4 +152,11 @@ describe('Present For You\'s play form', () => {
     fireEvent.click(choice('Hot Box'));
     expect(await axeViolations(container)).toEqual([]);
   });
+
+  test('has no accessibility violations with both groups, a free gear chosen', async () => {
+    const { container } = form(vi.fn(), HAND, undefined, { wardrobe: [{ gear: 'baseball-cap', free: 1 }], heldGear: true });
+    expect(screen.getByRole('group', { name: 'From your wardrobe' })).toBeDefined();
+    fireEvent.click(within(screen.getByRole('group', { name: 'From your wardrobe' })).getAllByRole('radio')[0]!);
+    expect(await axeViolations(container)).toEqual([]);
+  });
 });
