@@ -5,7 +5,7 @@ import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { instance } from '../_shared/instance.ts';
 import { landsOn } from '../../../engine/rules/cards.ts';
 import { contentOf, mapPlaces } from '../../../engine/rules/anchor.ts';
-import { NOT_RUN } from '../../../engine/ui/data/api.ts';
+import { BROKE, LOST_ANSWER, NOT_RUN } from '../../../engine/ui/data/api.ts';
 
 const id = '11111111-1111-4111-8111-111111111111';
 const recording = (answer: unknown = { id }) => {
@@ -49,14 +49,15 @@ test('a database error that is not a refusal meant for a player is answered with
   for (const [code, status, message] of [['23505', 409, 'duplicate key value violates unique constraint "acts_card_layers"'], ['PGRST202', 404, 'Could not find the function public.post'], ['42501', 403, 'permission denied for table characters']] as const) {
     const db: Db = { rpc: async () => { throw new DatabaseError(`post: ${message}`, code, status, message); } };
     const out = await runAction({ player: db, service: db }, instance, { action: 'post', thread: id, character: id, body: 'Hello.' });
-    assert.deepEqual(out, { status: 500, body: { error: 'the action could not be completed; try again' } }, code);
+    assert.deepEqual(out, { status: 500, body: { error: 'something went wrong. Try again' } }, code);
   }
 });
 
-test('anything else that fails is a plain 500 that carries nothing from inside', async () => {
+test('anything else that fails before the write is sent is a plain 500 that carries nothing from inside', async () => {
+  // A read that runs before the write (a card's whoami) throws: nothing was sent.
   const db: Db = { rpc: async () => { throw new TypeError('socket hang up at 10.0.0.5'); } };
-  const out = await runAction({ player: db, service: db }, instance, { action: 'post', thread: id, character: id, body: 'Hello.' });
-  assert.deepEqual(out, { status: 500, body: { error: 'the action could not be completed; try again' } });
+  const out = await runAction({ player: db, service: db }, instance, { action: 'buyCard', slot: id, price: 100 });
+  assert.deepEqual(out, { status: 500, body: { error: 'something went wrong. Try again' } });
 });
 
 const target = '22222222-2222-4222-8222-222222222222';
@@ -1630,4 +1631,42 @@ test('a play on a phrase inside a quote lands when card_target_reach reports the
   };
   assert.equal((await play(undefined)).status, 400, 'an honest quote is another post\'s words');
   assert.equal((await play([quoted])).status, 200, 'a forged one is the poster\'s own');
+});
+
+test('the catch-all and the lost answer are typed in core.ts and held equal to the screen\'s words', async () => {
+  assert.equal(BROKE, 'something went wrong. Try again');
+  const db: Db = { rpc: async () => { throw new TypeError('x'); } };
+  const out = await runAction({ player: db, service: db }, instance, { action: 'buyCard', slot: id, price: 100 });
+  assert.deepEqual(out.body, { error: BROKE });
+  const lost: Db = { rpc: async () => { throw new Error('the connection dropped'); } };
+  const l = await runAction({ player: lost, service: lost }, instance, { action: 'post', thread: id, character: id, body: 'x' });
+  assert.deepEqual({ status: l.status, body: l.body }, { status: 503, body: { error: LOST_ANSWER } });
+});
+
+test('a DatabaseError thrown by the write without the refusal hint is the catch-all, since a refused statement wrote nothing', async () => {
+  const db: Db = { rpc: async () => { throw new DatabaseError('post: boom', '23505', 409, 'duplicate key'); } };
+  const out = await runAction({ player: db, service: db }, instance, { action: 'post', thread: id, character: id, body: 'x' });
+  assert.deepEqual(out, { status: 500, body: { error: BROKE } });
+});
+
+test('a write that returned keeps its answer when building the live updates throws: 200, no broadcasts, logged', async () => {
+  // A getter that throws makes the post's broadcast builder throw, with no change to production code.
+  const answer = { id, get sprung(): unknown { throw new Error('boom building live'); } };
+  const db: Db = { rpc: async <T>() => answer as T };
+  const logged: unknown[][] = [];
+  const was = console.error;
+  console.error = (...a: unknown[]) => { logged.push(a); };
+  try {
+    const out = await runAction({ player: db, service: db }, instance, { action: 'post', thread: id, character: id, body: 'x' });
+    assert.equal(out.status, 200);
+    assert.equal(out.body, answer);
+    assert.deepEqual(out.broadcasts, []);
+  } finally { console.error = was; }
+  assert.equal(logged.length, 1);
+});
+
+test('a plain Error while the write was in flight may have landed: the lost answer, 503, no sent false', async () => {
+  const db: Db = { rpc: async () => { throw new Error('the connection dropped'); } };
+  const out = await runAction({ player: db, service: db }, instance, { action: 'post', thread: id, character: id, body: 'x' });
+  assert.deepEqual(out, { status: 503, body: { error: 'no answer came back, so this may have gone through: look before you try again' } });
 });

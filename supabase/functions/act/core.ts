@@ -149,6 +149,13 @@ const BROADCASTS: Record<string, (answer: Row, args: Row) => Broadcast[]> = {
 };
 const live = (rpc: string, answer: unknown, args: Row = {}): Broadcast[] =>
   answer && typeof answer === 'object' ? (BROADCASTS[rpc]?.(answer as Row, args) ?? []) : [];
+/**
+ * The write has returned, so it landed: a throw while building what it sends live must not turn its answer into a failure (a resend would
+ * duplicate an Act). It is logged and nothing is sent; other viewers' pages catch up on their next read.
+ */
+const liveAfterWrite = (rpc: string, answer: unknown, args: Row = {}): Broadcast[] => {
+  try { return live(rpc, answer, args); } catch (e) { console.error('act broadcasts failed', rpc, e); return []; }
+};
 
 /**
  * The calls that may be sent again after a failure that may have followed their commit
@@ -284,7 +291,7 @@ export async function runAction(dbs: { player: Db; service: Db }, instance: Inst
       writing = true;
       const body = await dbs.player.rpc<unknown>(decision.rpc, args).catch((e) => { if (sessionRefused(e)) return SIGN_IN; throw e; });
       if (body === SIGN_IN) return SIGN_IN;
-      return { status: 200, body, broadcasts: live(decision.rpc, body) };
+      return { status: 200, body, broadcasts: liveAfterWrite(decision.rpc, body) };
     }
 
     const who = await dbs.player.rpc<string | null>('whoami', {}).catch((e) => { if (sessionRefused(e)) return SIGN_IN; throw e; });
@@ -415,7 +422,7 @@ export async function runAction(dbs: { player: Db; service: Db }, instance: Inst
     }
     writing = true;
     const body = await dbs.service.rpc<unknown>(rpc, args);
-    return { status: 200, body, broadcasts: live(rpc, body, decision.args) };
+    return { status: 200, body, broadcasts: liveAfterWrite(rpc, body, decision.args) };
   } catch (e) {
     const barred = barredAnswer(e);
     if (barred) return barred;
@@ -432,7 +439,9 @@ export async function runAction(dbs: { player: Db; service: Db }, instance: Inst
       return { status: 503, body: { error: 'no answer came back, so this may have gone through: look before you try again' } };
     }
     console.error('act failed', decision.rpc, e);
-    return { status: 500, body: { error: 'the action could not be completed; try again' } };
+    // A refused statement rolled back, so a DatabaseError wrote nothing; any other throw with the write in flight may have landed (core.test.ts holds these equal to BROKE and LOST_ANSWER).
+    if (writing && !(e instanceof DatabaseError)) return { status: 503, body: { error: 'no answer came back, so this may have gone through: look before you try again' } };
+    return { status: 500, body: { error: 'something went wrong. Try again' } };
   }
 }
 
