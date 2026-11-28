@@ -1568,7 +1568,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     /* An admin's end of a card goes through the act function, which owns the broadcasts (a layer comes off for everyone reading). */
     reverseCard: (play) => act({ action: 'reverseCard', play }, (r) => ({ act: r['id'], play: r['play'] })),
     /* The post's author opens a present (open_gift, 0457), through the act function as every write is: the open Act and the gift's own play, if it landed, are heard on the thread; the answer names which. */
-    openGift: (box) => act({ action: 'openGift', box }, (r) => ({ box: String(r['box']), did: r['did'] === 'landed' ? 'landed' as const : 'returned' as const, gift: isObject(r['gift']) ? toAct(r['gift']) : null, why: typeof r['why'] === 'string' ? r['why'] : null })),
+    openGift: (box) => act({ action: 'openGift', box }, (r) => ({ box: String(r['box']), did: r['did'] === 'landed' ? 'landed' as const : r['did'] === 'given' ? 'given' as const : 'returned' as const, gift: isObject(r['gift']) ? toAct(r['gift']) : null, why: typeof r['why'] === 'string' ? r['why'] : null })),
     async threads(board, page) {
       /* The page is the list's rows; the total is the board's counter (a trigger keeps it), so a page turn counts nothing. */
       const total = async () => num((await list(() => client.from('board_counts').select('threads').eq('board', board).limit(1)))[0]?.['threads']);
@@ -1633,18 +1633,6 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     async cardEnds(targets) {
       const wanted = [...new Set(targets)].filter(idOk);
       return wanted.length === 0 ? [] : (await endsByTarget(wanted)).map(toAct);
-    },
-    /* The card of each gift that went back, for the author alone (my_returned_gifts, 0458): the boxes asked are the caller's own posts', and the server answers only the ones the caller's own character opened. */
-    async returnedGifts(boxes) {
-      const wanted = [...new Set(boxes)].filter(idOk);
-      if (wanted.length === 0) return {};
-      const answered = await byChunks(wanted, async (part) => {
-        const r = await read(() => client.rpc('my_returned_gifts', { boxes: part }));
-        return rowsOf(r.data);
-      });
-      const out: Record<string, string> = {};
-      for (const row of answered) if (typeof row['box'] === 'string' && typeof row['card'] === 'string') out[row['box']] = row['card'];
-      return out;
     },
     async postPlays(posts) {
       /* post_plays (0410) holds a call to 200 posts, which a page's posts always are: a longer list is read in calls of that many, run together. The calls hold disjoint posts, and every play and rider belongs to one post, so no play comes twice. Each call's plays arrive as the server orders them, by date and id, so the merge keeps that order; one call's failure fails the whole read. */
@@ -1762,7 +1750,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     /* A card that replies sends its reply as `body` and `framing`, as a post does; the function names them for the play. */
     /* The answer of a play that carried a reply names it too (`under`, as the broadcast does): it is handed to the thread's listeners here, as the broadcast would, so the caster's own screen nests it
        even where the broadcast is slow or lost; a screen that hears both ignores the second. */
-    playCard: (card, character, target, config, message, reach, fromPost, first, reply, boardThread, gift) => act({ action: 'playCard', card, character, target, config, message, ...beyond(reach, fromPost), ...(boardThread === undefined ? {} : { boardThread }), ...(first === undefined ? {} : { first }), ...(reply === undefined ? {} : { body: reply.body, ...framed(reply.framing) }), ...(gift === undefined ? {} : { gift: { card: gift.card, config: gift.config } }) }, (row) => {
+    playCard: (card, character, target, config, message, reach, fromPost, first, reply, boardThread, gift) => act({ action: 'playCard', card, character, target, config, message, ...beyond(reach, fromPost), ...(boardThread === undefined ? {} : { boardThread }), ...(first === undefined ? {} : { first }), ...(reply === undefined ? {} : { body: reply.body, ...framed(reply.framing) }), ...(gift === undefined ? {} : { gift }) }, (row) => {
       const { under, ...card } = row;
       if (isObject(under) && typeof card['thread'] === 'string') for (const l of [...(topics.get(`thread:${card['thread']}`)?.listeners ?? [])]) l('under', under);
       return toAct(card);

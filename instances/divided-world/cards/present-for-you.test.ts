@@ -45,7 +45,7 @@ test('it holds a Move cast on a post and refuses the rest in the engine\'s words
   assert.equal(giftProblem(presentForYou, presentForYou as CardRules, {}), "a present can't hold another present");
   assert.equal(giftProblem(presentForYou, by('force-field'), {}), 'a present holds a Move that is cast on a post');
   const held = ['whoops', 'force-field', 'present-for-you', 'glitter-bomb', 'hot-box'].map((k) => by(k));
-  assert.deepEqual(giftChoices(presentForYou, held, { oldVoice: true }).map((c) => c.key), ['whoops', 'hot-box']);
+  assert.deepEqual(giftChoices(presentForYou, held, { oldVoice: true }).filter((c) => c.spring).map((c) => c.card.key), ['whoops', 'hot-box']);
 });
 
 test('what the board sees of a box says a present was left and never what is in it', () => {

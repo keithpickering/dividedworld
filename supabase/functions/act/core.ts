@@ -14,7 +14,7 @@
  */
 import { decide } from '../../../engine/rules/actions.ts';
 import { hintFor, windowStart, type HintSettings, type QuadrantCounts } from '../../../engine/rules/hints.ts';
-import { casterMessage, giftProblem, refusalTime, decideDraw, decidePlay, decideSet, decideUse, decideWash, effectsOnTarget, postTarget, type CardEffect, type CardRules, type SetConditions, type CardTarget, type EffectsAbove, type PostTarget, type Reach } from '../../../engine/rules/cards.ts';
+import { casterMessage, gearNotFreeWords, giftProblem, refusalTime, decideDraw, decidePlay, decideSet, decideUse, decideWash, effectsOnTarget, postTarget, type CardEffect, type CardRules, type SetConditions, type CardTarget, type EffectsAbove, type PostTarget, type Reach } from '../../../engine/rules/cards.ts';
 import { forgedList, forgedSet } from '../../../engine/bbcode/quoted.ts';
 import { contentOf, mapPlaces, type Attachment } from '../../../engine/rules/anchor.ts';
 import { frameProblem } from '../../../engine/rules/frame.ts';
@@ -333,17 +333,27 @@ export async function runAction(dbs: { player: Db; service: Db }, instance: Inst
         args = { ...args, config: play.value.config, message: play.value.message, price: play.value.price };
         // A card that wraps another (design 1.4): the gift is one a present may hold and its configuration is its own card's to check; its price on this post is added to the box's, both charged at the wrap, and sent apart (`gift_price`) so the database writes each card's own ledger row.
         // A card that does not wrap is sent no gift, and the database refuses one in plain words; so is a wrapper sent none.
+        if (decision.play === 'cast' && rules.wraps === true && decision.args.gift_gear !== undefined) {
+          // A gear to give has no price, no configuration and no rules problem here; the database says whether a free copy is held (and the catch below names the gear for it).
+          if (!instance.gear.some((g) => g.key === decision.args.gift_gear)) return refused('gift', `there is no gear ${JSON.stringify(decision.args.gift_gear)}`);
+        }
         if (decision.play === 'cast' && rules.wraps === true && decision.args.gift_card !== undefined) {
           const giftRules = instance.cards.find((c) => c.key === decision.args.gift_card);
           if (!giftRules) return refused('gift', `there is no card ${JSON.stringify(decision.args.gift_card)}`);
-          const problem = giftProblem(rules, giftRules, decision.args.gift_config, tuned.settings);
+          const how = decision.args.gift_how === 'give' ? 'give' : 'spring';
+          const problem = giftProblem(rules, giftRules, decision.args.gift_config, tuned.settings, how);
           if (problem !== null) return refused('gift', problem);
-          const checked = giftRules.validateConfig(decision.args.gift_config);
-          if (!checked.ok) return refused('gift', checked.why);
-          const extra = Math.max(0, giftRules.playPrice(tuned.settings, target, checked.value, effects));
-          /* A gift that writes buys its tokens now, from the settings as the rows hold them at the wrap, and pays its price with the box's (#1274): the open lands the write with these, never refunded for a box left unopened. */
-          const tokens = giftRules.writes?.tokens(checked.value, tuned.settings);
-          args = { ...args, gift_config: checked.value, gift_price: extra, price: play.value.price + extra, ...(tokens === undefined ? {} : { gift_tokens: tokens }) };
+          if (how === 'give') {
+            // A card that is given is no play of it: no configuration, no gift price and no tokens, so the box costs its own price alone.
+            args = { ...args, gift_config: {} };
+          } else {
+            const checked = giftRules.validateConfig(decision.args.gift_config);
+            if (!checked.ok) return refused('gift', checked.why);
+            const extra = Math.max(0, giftRules.playPrice(tuned.settings, target, checked.value, effects));
+            /* A gift that writes buys its tokens now, from the settings as the rows hold them at the wrap, and pays its price with the box's (#1274): the open lands the write with these, never refunded for a box left unopened. */
+            const tokens = giftRules.writes?.tokens(checked.value, tuned.settings);
+            args = { ...args, gift_config: checked.value, gift_price: extra, price: play.value.price + extra, ...(tokens === undefined ? {} : { gift_tokens: tokens }) };
+          }
         }
         // A card that writes buys its tokens at this decision, from the settings as the rows hold them now; the database writes them with the play and the worker and the log read them there.
         if (play.value.tokens !== undefined) args = { ...args, tokens: play.value.tokens };
@@ -420,7 +430,10 @@ export async function runAction(dbs: { player: Db; service: Db }, instance: Inst
     const barred = barredAnswer(e);
     if (barred) return barred;
     if (e instanceof DatabaseError && e.hint === REFUSAL_HINT) {
-      const answer: ActionAnswer = { status: e.status >= 400 && e.status < 500 ? e.status : 400, body: { error: e.reason, code: e.code } };
+      // The database holds no gear names, so it refuses a wrap of a gear that is not free by the gear's key; the instance's name for it is said in the engine's words.
+      const gear = typeof decision.args.gift_gear === 'string' ? instance.gear.find((g) => g.key === decision.args.gift_gear) : undefined;
+      const reason = gear !== undefined && e.reason.startsWith(`You hold no free ${gear.key}`) ? gearNotFreeWords(gear.name) : e.reason;
+      const answer: ActionAnswer = { status: e.status >= 400 && e.status < 500 ? e.status : 400, body: { error: reason, code: e.code } };
       // 28000: the SQL function found no account behind the session (0002, 0005, 0009 raise it so).
       return e.code === NO_ACCOUNT ? { ...answer, nobodyNamed: true } : answer;
     }

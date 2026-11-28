@@ -2306,12 +2306,11 @@ describe('a present and its gift', () => {
     expect(text(ended.find((r) => r.key === 'onMine:box1')!)).not.toContain('stays hidden until you do');
   });
 
-  test('the author is told which card went back once their own read of it has come back, and not before', () => {
-    const open = { ...acts[2]!, character: 's' };
-    const asAuthor = (gifts?: ReadonlyMap<string, string>) => logRows(data({ log: { ...empty, playsOnMine: [{ play: 'box1', post: 'post3', at, reach: 'post', targetName: null, targetCharacter: 's' }] }, mine: [char('s', 'Spritey', 'heel')], acts: new Map([acts[0]!, acts[1]!, open].map((a) => [a.id, a])), names: new Map([['p', 'Pipewrench']]), ...(gifts ? { gifts } : {}) }), w, 600, null).find((r) => r.key === 'onMine:open1')!;
-    expect(text(asAuthor(new Map([['box1', 'typist']])))).toBe('You opened a present from Pipewrench on your post #3: it was Typist, which could not land: this post is warded, so it went back to Pipewrench.');
-    expect(text(asAuthor())).toBe('You opened a present from Pipewrench on your post #3. It could not land: this post is warded, so it went back to Pipewrench.');
-    expect(text(asAuthor(new Map([['other', 'typist']])))).not.toMatch(/Typist/u);
+  test('the author is told which card went back from the open Act\'s own `inside`; an older open that names none says only what is true', () => {
+    const asAuthor = (payload: Record<string, unknown> = acts[2]!.payload) => logRows(data({ log: { ...empty, playsOnMine: [{ play: 'box1', post: 'post3', at, reach: 'post', targetName: null, targetCharacter: 's' }] }, mine: [char('s', 'Spritey', 'heel')], acts: new Map([acts[0]!, acts[1]!, { ...acts[2]!, character: 's', payload }].map((a) => [a.id, a])), names: new Map([['p', 'Pipewrench']]), }), w, 600, null).find((r) => r.key === 'onMine:open1')!;
+    const payload = (inside?: Record<string, unknown>) => ({ ...acts[2]!.payload, ...(inside ? { inside } : {}) });
+    expect(text(asAuthor(payload({ card: 'typist' })))).toBe('You opened a present from Pipewrench on your post #3: it was Typist, which could not land: this post is warded, so it went back to Pipewrench.');
+    expect(text(asAuthor(payload()))).toBe('You opened a present from Pipewrench on your post #3. It could not land: this post is warded, so it went back to Pipewrench.');
   });
 
   test('the acts a returned open leads to are the box, then its post', () => {

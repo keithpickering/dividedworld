@@ -1,6 +1,6 @@
 /**
  * A present's two log lines, end to end on the fake (#1288 and the owner's "name the item"): the giver's "Your present was opened" and the author's "it was {Card}, which could not land".
- * Each is read from what both backends write for real: the giver's own wrap row and the box's open Act (the giver's line), and the author's own `returnedGifts` (the author's line). Nothing here is built by hand.
+ * Each is read from what both backends write for real: the giver's own wrap row and the box's open Act (the giver's line), and the author's own line, read from the open Act's `inside`. Nothing here is built by hand.
  */
 import { cleanup, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -34,7 +34,7 @@ function setup() {
   return { fake, ana, bo, anaFace, boFace, opener };
 }
 const must = async <T,>(p: Promise<{ ok: true; value: T } | { ok: false; error: string }>): Promise<T> => { const a = await p; if (!a.ok) throw new Error(a.error); return a.value; };
-const wrap = (fake: Fake, anaFace: string, opener: string) => must(fake.playCard('present', anaFace, opener, {}, '', 'post', undefined, undefined, undefined, undefined, { card: 'blot', config: {} }));
+const wrap = (fake: Fake, anaFace: string, opener: string) => must(fake.playCard('present', anaFace, opener, {}, '', 'post', undefined, undefined, undefined, undefined, { kind: 'card', card: 'blot', config: {}, how: 'spring' }));
 const logOf = async (fake: Fake) => {
   const boot = await fake.boot();
   const doc = await loadLog({ api: fake, signedIn: () => true }, () => Promise.resolve());

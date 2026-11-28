@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { coatsOf, fromCoatString, takesOf } from './surface.ts';
-import { giftChoices, RARITIES, quadrantFree, faceUpOnly, instant, cuttable, OLD_VOICE_OFF, DISCIPLINE_KINDS, openDrive, giftSplit, wardTurnsAway, matchWords, SET_PHRASE_MOST, atOrBelow, refusalTime, spanMs, decidePlay, isLive, decideSet, decideDraw, decideWash, decideUse, effectsOnTarget, landsOn, noQuoteWords, quoteStop, ok, staffConfigOf, staffDrawOf, staffOffers, giftProblem, fallsOn, castOnPost, postTarget, refuse, effectsUp, postFullWords, roomOnPost, writeTokensMost, WRITE_TOKENS_MOST, rewindWords, type Writes, type CardEffect, type CardRules, type CardTarget } from './cards.ts';
+import { giftChoices, RARITIES, quadrantFree, faceUpOnly, instant, cuttable, OLD_VOICE_OFF, DISCIPLINE_KINDS, openDrive, giftSplit, wardTurnsAway, matchWords, SET_PHRASE_MOST, atOrBelow, refusalTime, spanMs, decidePlay, isLive, decideSet, decideDraw, decideWash, decideUse, effectsOnTarget, landsOn, noQuoteWords, quoteStop, ok, staffConfigOf, staffDrawOf, staffOffers, giftProblem, gearNotFreeWords, fallsOn, castOnPost, postTarget, refuse, effectsUp, postFullWords, roomOnPost, writeTokensMost, WRITE_TOKENS_MOST, rewindWords, type Writes, type CardEffect, type CardRules, type CardTarget } from './cards.ts';
 import { isPost, type ActKind, type Settings } from './types.ts';
 
 // The engine's own test cards: no instance's names (the engine/instance boundary).
@@ -1157,12 +1157,34 @@ test('a present may hold a card that writes (#1274): the giver pays at the wrap,
   assert.equal(giftProblem(present, plain, {}, { oldVoice: false }), null, 'a card that writes nothing is not withheld');
 });
 
-test('giftChoices lists the hand\'s Moves a present can hold, and no other (#1263, #1270)', () => {
+test('giftChoices lists, for each card of the hand a present can hold, the ways it can go: sprung, given, or both (#1263, #1270)', () => {
   const writer = { ...plain, key: 'writer', writes: {} as never };
   const talker = { ...plain, key: 'talker', needsMessage: 'say why' };
-  const hand = [plain, inky, present, shield, snare, ground, writer, talker];
-  assert.deepEqual(giftChoices(present, hand, { oldVoice: true }).map((c) => c.key), [plain.key, inky.key, 'writer']);
-  assert.deepEqual(giftChoices(present, hand, { oldVoice: false }).map((c) => c.key), [plain.key, inky.key], 'the old voice off leaves out a card that writes');
+  const old = { ...plain, key: 'old', retired: true as const };
+  const hand = [plain, inky, present, shield, snare, ground, writer, talker, old];
+  const keys = (cs: readonly { card: CardRules; spring: boolean; give: boolean }[]) => cs.map((c) => [c.card.key, c.spring, c.give]);
+  assert.deepEqual(keys(giftChoices(present, hand, { oldVoice: true })), [
+    [plain.key, true, true], [inky.key, true, true], ['present', false, true], [shield.key, false, true], [snare.key, false, true], [ground.key, false, true], ['writer', true, true], ['talker', false, true],
+    ['old', true, false],
+  ], 'any card can be given but a retired one; only a Move a post takes is sprung');
+  assert.deepEqual(keys(giftChoices(present, hand, { oldVoice: false })).filter(([k]) => k === 'writer'), [['writer', false, true]], 'the old voice off keeps a card that writes from springing, never from being given');
   assert.deepEqual(giftChoices(plain, hand, { oldVoice: true }), [], 'only a wrapper holds a gift');
   assert.equal(giftProblem(present, plain, {}), null);
+});
+
+test('a card to give is refused only when it is out of print; a retired Move still springs, and a Present For You is given but never sprung', () => {
+  const old = { ...plain, key: 'old', name: 'Old Move', retired: true as const };
+  assert.equal(giftProblem(present, old, {}, {}, 'give'), "Old Move is out of print, so it can't be given");
+  assert.equal(giftProblem(present, old, {}, {}, 'spring'), null, 'a retired Move may still be sprung');
+  assert.equal(giftProblem(present, old, {}), null, 'spring is the default');
+  assert.equal(giftProblem(present, present, {}, {}, 'give'), null, 'a present can be given');
+  assert.equal(giftProblem(present, present, {}), "a present can't hold another present", 'but not sprung');
+  assert.equal(giftProblem(present, shield, {}, {}, 'give'), null, 'a Use is given as any card is');
+  assert.equal(giftProblem(present, inky, { ink: 'blue' }, {}, 'give'), null, 'a given card has no configuration to check');
+  assert.equal(giftProblem(present, { ...plain, writes: {} as never }, {}, { oldVoice: false }, 'give'), null, 'a given writer is no play of it');
+  assert.equal(giftProblem(plain, plain, {}, {}, 'give'), 'Test plain holds no card');
+});
+
+test('the refusal of a gear that is not free is one function, so the form and the server say the same', () => {
+  assert.equal(gearNotFreeWords('Mustache'), "You hold no free Mustache. Gear your masks wear can't be wrapped: take it off on the dress-up page first.");
 });

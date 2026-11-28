@@ -1104,15 +1104,6 @@ describe('failures', () => {
     expect(h.to('rpc/cutting_acts')).toHaveLength(1);
   });
 
-  it('reads the card of a returned gift through my_returned_gifts, asks only for ids, and keeps what the server answers', async () => {
-    const h = harness((r) => (r.url.pathname === `${REST}/rpc/my_returned_gifts` ? json([{ box: A, card: 'typist' }, { box: 5, card: 'x' }, { box: B }]) : rows([])));
-    expect(await h.api.returnedGifts([A, B, A, 'not an id', "1),(2"])).toEqual({ [A]: 'typist' });
-    expect(h.to('rpc/my_returned_gifts')).toHaveLength(1);
-    expect(h.to('rpc/my_returned_gifts')[0]?.body).toEqual({ boxes: [A, B] });
-    expect(await h.api.returnedGifts([])).toEqual({});
-    expect(h.to('rpc/my_returned_gifts')).toHaveLength(1);
-  });
-
   it('reads no Acts where cutting_acts finds none', async () => {
     const h = harness((r) => (r.url.pathname === `${REST}/rpc/cutting_acts` ? json([]) : rows([ACT_ROW])));
     expect(await h.api.actsCutting([A])).toEqual([]);
@@ -1567,14 +1558,19 @@ describe('buying and playing a card', () => {
 
   it('wraps a card in a present apart from the box\'s configuration, and opens one through the act function, answering what landed or why not', async () => {
     const h = harness((r) => (r.url.pathname === '/functions/v1/act' ? json(r.body && (r.body as { action?: string }).action === 'openGift' ? { box: A, did: 'returned', why: 'this post\'s Shield turns away cards up to uncommon', open: ACT_ROW, gift: null } : ACT_ROW) : undefined));
-    expect(await h.api.playCard('present', B, A, {}, '', undefined, undefined, undefined, undefined, undefined, { card: 'blot', config: { size: 2 } })).toEqual({ ok: true, value: ACT });
+    expect(await h.api.playCard('present', B, A, {}, '', undefined, undefined, undefined, undefined, undefined, { kind: 'card', card: 'blot', config: { size: 2 }, how: 'spring' })).toEqual({ ok: true, value: ACT });
     expect(await h.api.openGift(A)).toEqual({ ok: true, value: { box: A, did: 'returned', gift: null, why: 'this post\'s Shield turns away cards up to uncommon' } });
     expect(h.log.filter((r) => r.url.pathname === '/functions/v1/act').map((r) => r.body)).toEqual([
-      { action: 'playCard', card: 'present', character: B, target: A, config: {}, message: '', gift: { card: 'blot', config: { size: 2 } } },
+      { action: 'playCard', card: 'present', character: B, target: A, config: {}, message: '', gift: { kind: 'card', card: 'blot', config: { size: 2 }, how: 'spring' } },
       { action: 'openGift', box: A },
     ]);
     const landed = harness((r) => (r.url.pathname === '/functions/v1/act' ? json({ box: A, did: 'landed', why: null, open: ACT_ROW, gift: ACT_ROW }) : undefined));
     expect(await landed.api.openGift(A)).toEqual({ ok: true, value: { box: A, did: 'landed', gift: ACT, why: null } });
+    const given = harness((r) => (r.url.pathname === '/functions/v1/act' ? json({ box: A, did: 'given', why: null, open: ACT_ROW, gift: null }) : undefined));
+    expect(await given.api.openGift(A)).toEqual({ ok: true, value: { box: A, did: 'given', gift: null, why: null } });
+    const gear = harness((r) => (r.url.pathname === '/functions/v1/act' ? json(ACT_ROW) : undefined));
+    await gear.api.playCard('present', B, A, {}, '', undefined, undefined, undefined, undefined, undefined, { kind: 'gear', gear: 'hat' });
+    expect(gear.log.filter((r) => r.url.pathname === '/functions/v1/act').map((r) => (r.body as { gift?: unknown }).gift)).toEqual([{ kind: 'gear', gear: 'hat' }]);
   });
 
   it('takes a face-down card back through the act function, naming the character and the set, and reads the take-back\'s Act', async () => {

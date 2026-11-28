@@ -662,7 +662,7 @@ async function wrapAndOpenAs(page: Page, who: 'giver' | 'author' | 'stranger') {
     const post = fake.seed.post(made.thread, characters.spritey, words);
     fake.seed.wallet(me, 900);
     fake.seed.cards(me, { 'present-for-you': 1, [gift.card]: 1 });
-    const answer = await fake.playCard('present-for-you', characters.hooligan, post, {}, '', 'post', undefined, undefined, undefined, undefined, gift);
+    const answer = await fake.playCard('present-for-you', characters.hooligan, post, {}, '', 'post', undefined, undefined, undefined, undefined, { kind: 'card', card: gift.card, config: gift.config, how: 'spring' });
     return { thread: made.thread, wrapped: answer.ok ? 'ok' : answer.error };
   }, { gift: WHOOPS_GIFT, words: SAID });
   expect(wrapped, 'the giver wrapped the gift').toBe('ok');

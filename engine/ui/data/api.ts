@@ -20,7 +20,7 @@ import type { Attachment } from '../../rules/anchor.ts';
 import type { Quadrant, Span } from '../../rules/types.ts';
 import type { PronounSet } from '../../rules/pronouns.ts';
 import type { Piece } from '../../rules/cosmetics.ts';
-import type { BeyondPost, Rarity, Reach, SetConditions } from '../../rules/cards.ts';
+import type { BeyondPost, Gift, Rarity, Reach, SetConditions } from '../../rules/cards.ts';
 import type { AlertKind } from '../../rules/alerts.ts';
 import type { Career } from '../../system/career.ts';
 import type { HandoffFacts } from '../../system/meeting.ts';
@@ -383,7 +383,7 @@ export type ActKind = 'post' | 'spin' | 'card' | 'edit' | 'tally' | 'reveal' | '
   | 'draw' | 'wash'
   /* A poll (0395): a poll on a post, a ballot on a poll, and a close of a poll. Acts of the post's thread, no place in the thread (`seq` null). */
   | 'poll' | 'ballot' | 'poll_close'
-  /* The post's author opening a present (design 1.4): an Act of the box's thread on the box, no place in the thread (`seq` null). It ends the box's play; its payload is `{ box, did, gift, why }`. */
+  /* The post's author opening a present (design 1.4): an Act of the box's thread on the box, no place in the thread (`seq` null). It ends the box's play; its payload is `{ box, did, how, inside, gift, why }`: `did` is `landed`, `returned` or `given`, and `inside` names what the box held (`{ card }` or `{ gear }`) for every outcome. */
   | 'open_gift';
 
 /** A poll as the page draws it (`thread_page`'s `polls`, 0396): the poll's Act, its counts for each option, how many characters voted, when it ends, whether it has, and its close (an Act of kind `poll_close`) if one was written. */
@@ -1688,7 +1688,7 @@ export interface CardEvent {
    * live face-down back it moved is one whose `act` is the back's set play, and that back shows no `returned` row when it ends. A `renamedIn` row (no `act`) adds a copy to the new key, one
    * per copy moved. A `withdrawn` row's `price` is its refund, in hundredths, one row per copy. The hand fold: `renamedIn` +1; `renamedOut` and `withdrawn` -1 only when `act` is null (a back's play already took it).
    */
-  readonly kind: 'bought' | 'played' | 'pulled' | 'caught' | 'returned' | 'found' | 'renamedOut' | 'renamedIn' | 'withdrawn';
+  readonly kind: 'bought' | 'played' | 'pulled' | 'caught' | 'returned' | 'found' | 'renamedOut' | 'renamedIn' | 'withdrawn' | 'given';
   /** The play's Act, or the spring for a caught card; null for a purchase and a pulled card. */
   readonly act: Id | null;
   /** The pack a pulled card came from; absent on any other row. */
@@ -3054,11 +3054,6 @@ export interface KayfaApi {
    */
   cardEnds(targets: readonly Id[]): Promise<readonly Act[]>;
   /**
-   * The card of each gift that went back at an open (`my_returned_gifts`, 0458), by box: asked of the boxes left on the caller's own posts, answered for the ones the caller's own character opened and whose gift could not land.
-   * The open Act is public and holds no gift, and the giver's row is the giver's alone, so this is the one path that names the card to the post's author. A box not opened, one that landed, one an admin ended and any box of another post's author are absent, for every caller alike.
-   */
-  returnedGifts(boxes: readonly Id[]): Promise<Readonly<Record<Id, string>>>;
-  /**
    * The live plays above a page's posts (effects_above, 0055): on any of these characters, on this thread and on this board, oldest
    * first, in one batched read (a page asks once, however many posts it holds). Each play's Act sits where it was played; its `target`
    * is the character, thread or board it lands on, and it is drawn there until `endsAt`. Public: nothing about who owns a character.
@@ -3384,13 +3379,13 @@ export interface KayfaApi {
    * took it (`fromPost`); the Act comes back with its reach, its target and its end in its payload (0055_card_reach.sql). A surface card's play carries
    * its first draw (`first`, the card's own shape): a play without one is refused ("draw your tag first"), the refusal on the field `first`.
    * A card that replies carries `reply`, the caster's post written with the play: it lands under the target while the play is in force, and a play without one is refused ("write the reply this card carries"). A cast that is caught writes none.
-   * A card that wraps another (design 1.4) carries `gift`, the card from the caster's hand it holds and the configuration of it, sent apart from `config` so it never joins the box's payload; any other card is refused one, and a wrapper without one is refused. The caster pays the box's price and the gift's own on the post, both at the wrap.
+   * A card that wraps another (design 1.4) carries `gift`, one of three (`Gift`): a card from the caster's hand to spring on the post with the configuration of it, a card to give, or a piece of gear to give, sent apart from `config` so it never joins the box's payload; any other card is refused one, and a wrapper without one is refused. The caster pays the box's price and the gift's own on the post, both at the wrap.
    */
-  playCard(card: string, character: Id, target: Id, config: Readonly<Record<string, unknown>>, message: string, reach?: Reach, fromPost?: Id, first?: unknown, reply?: { readonly body: string; readonly framing?: readonly Id[] }, boardThread?: Id, gift?: { readonly card: string; readonly config: Readonly<Record<string, unknown>> }): Promise<Answer<Act>>;
+  playCard(card: string, character: Id, target: Id, config: Readonly<Record<string, unknown>>, message: string, reach?: Reach, fromPost?: Id, first?: unknown, reply?: { readonly body: string; readonly framing?: readonly Id[] }, boardThread?: Id, gift?: Gift): Promise<Answer<Act>>;
   /**
-   * Open a present (design 1.4): only the account that owns the post's character can; anyone else is refused ("only this post's author can open it"), and so is a box already opened or ended. The box's play ends and its slot is free, then the gift it holds is tried on the post as a cast by the giver's character, at no price. `did` is `landed` with the gift's own play, or `returned` with the words the landing refused it in (a ward, a full post), the gift then back in its giver's hand and `gift` null.
+   * Open a present (design 1.4): only the account that owns the post's character can; anyone else is refused ("only this post's author can open it"), and so is a box already opened or ended. The box's play ends and its slot is free, then a Move to spring is tried on the post as a cast by the giver's character, at no price: `did` is `landed` with the gift's own play, or `returned` with the words the landing refused it in (a ward, a full post), the gift then back in its giver's hand and `gift` null. A card or a gear given goes to the opener's hand or wardrobe: `did` is `given` and `gift` is null.
    */
-  openGift(box: Id): Promise<Answer<{ readonly box: Id; readonly did: 'landed' | 'returned'; readonly gift: Act | null; readonly why: string | null }>>;
+  openGift(box: Id): Promise<Answer<{ readonly box: Id; readonly did: 'landed' | 'returned' | 'given'; readonly gift: Act | null; readonly why: string | null }>>;
   /**
    * Give `amount` (hundredths, one the drive offers) to a drive, as one of the player's characters: the gift's Act and the giver's balance after.
    * A closed drive, an amount not offered, a short wallet, a banned character and a thing that is no drive are refused in the database's words.

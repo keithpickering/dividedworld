@@ -27,7 +27,7 @@ function BoxForm({ wrap }: ConfigFormProps) {
   if (!wrap) return <p>No wrap given.</p>;
   return (
     <div>
-      <ul aria-label="Cards to wrap">{giftChoices(box, wrap.hand).map((c) => <li key={c.key}><button type="button" onClick={() => wrap.onGift({ card: c.key, config: c.key === 'inky' ? { color: 'red' } : {} })}>{`Wrap ${c.name}`}</button></li>)}</ul>
+      <ul aria-label="Cards to wrap">{giftChoices(box, wrap.hand).filter((c) => c.spring).map((c) => c.card).map((c) => <li key={c.key}><button type="button" onClick={() => wrap.onGift({ card: c.key, config: c.key === 'inky' ? { color: 'red' } : {} })}>{`Wrap ${c.name}`}</button></li>)}</ul>
       <button type="button" onClick={() => wrap.onGift({ card: 'inky', config: { color: 'blue' } })}>Wrap Inky badly</button>
       <button type="button" onClick={() => wrap.onGift(null)}>Wrap nothing</button>
       <p data-testid="chosen">{wrap.gift ? `chosen ${wrap.gift.card}` : 'none chosen'}</p>

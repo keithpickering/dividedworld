@@ -103,8 +103,6 @@ export interface LogData {
   readonly staff?: ReadonlySet<Id>;
   /** Titles of the threads the lines name (The System's Turn announcements). */
   readonly titles: ReadonlyMap<Id, string>;
-  /** The card of each gift that went back at an open, by box: the post's author's own read (`returnedGifts`), which no one else can make. Absent where none has been read. */
-  readonly gifts?: ReadonlyMap<Id, string>;
   /** The state each play's effect was last saved with, for the saves the log reads (`effectStates`, public). */
   readonly states: ReadonlyMap<Id, unknown>;
   /** What admins did to the player's own posts (`my_conduct_log`): newest first, read once with the first page. Absent: none. */
@@ -1139,13 +1137,14 @@ function cardRows(data: LogData, words: Words): LogRow[] {
         details: [`${giver} left a present on `, place, opening ? '. You opened it.' : adminEnded ? '. An admin ended it, so it is gone.' : '. Only you can open it, from the post. What is inside stays hidden until you do.'],
         aura: 0, wallet: null, characters: post?.character ? [post.character] : [],
       });
-      /* An open that sent the gift back is the author's own Act and lands no play of the giver's, so no other line is theirs: it says they opened it, why it could not land, and that it went back. It names the card only through `data.gifts`, the author's own read. */
+      /* An open that sent the gift back is the author's own Act and lands no play of the giver's, so no other line is theirs: it says they opened it, why it could not land, and that it went back. The open Act names the card (`inside`), for every outcome. */
       if (opening && opening.payload.did === 'returned') {
         const why = typeof opening.payload.why === 'string' && opening.payload.why !== '' ? opening.payload.why : null;
-        const gift = data.gifts?.get(p.play);
+        const inside = opening.payload.inside as { readonly card?: unknown } | undefined;
+        const gift = typeof inside?.card === 'string' ? inside.card : undefined;
         rows.push({
           key: `onMine:${opening.id}`, kind: 'onMine', at: opening.createdAt, what: 'A present went back',
-          /* The gift's card is named when the author's own read of it (`returnedGifts`) has come back: the open Act is public and holds none. Until then, or where that read failed, the line says what is true without it. */
+          /* The card is named from the open Act's own `inside`; an open written before that was added names none, and the line says what is true without it. */
           details: gift ? [`You opened a present from ${giver} on `, place, `: it was ${cardName(gift)}, which could not land${why ? `: ${why}` : ''}, so it went back to ${giver}.`]
             : [`You opened a present from ${giver} on `, place, `. It could not land${why ? `: ${why}` : ''}, so it went back to ${giver}.`],
           aura: 0, wallet: null, characters: post?.character ? [post.character] : [],

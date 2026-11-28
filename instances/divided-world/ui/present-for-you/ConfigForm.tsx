@@ -21,7 +21,8 @@ export function ConfigForm({ post, id, wrap, castable, gimmicks }: ConfigFormPro
   const { instance, ui } = useKayfa();
   const label = useId();
   if (!wrap) return null;
-  const choices = giftChoices(presentForYou, wrap.hand, instance.settings);
+  /* The form offers the Moves to spring only for now; the choice to give a card or a piece of gear comes with its own task (gear in the giftbox, Task 5). */
+  const choices = giftChoices(presentForYou, wrap.hand, instance.settings).filter((c) => c.spring).map((c) => c.card);
   const chosen = wrap.gift === null ? undefined : choices.find((c) => c.key === wrap.gift!.card);
   const Own = chosen === undefined ? undefined : ui.cards.find((c) => c.key === chosen.key)?.ConfigForm;
   return (
