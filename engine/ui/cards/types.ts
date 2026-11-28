@@ -10,7 +10,7 @@
  */
 import type { ComponentType, ReactNode } from 'react';
 import type { Settings } from '../../rules/types.ts';
-import type { BeyondPost, Reach } from '../../rules/cards.ts';
+import type { BeyondPost, CardRules, Reach } from '../../rules/cards.ts';
 import type { Act, Answer, Donated, DriveGift, EffectState, Id, SurfaceAct, Wallet } from '../data/api.ts';
 import type { CardFace } from './faces.ts';
 import type { ReactionDeck } from '../reactions/deck.ts';
@@ -359,6 +359,16 @@ export interface ConfigFormProps {
   readonly faceDown?: 'no' | 'can' | 'will';
   /** The live Gimmicks on the target up to the card's `cuts.upTo`, oldest first, for a card that cuts (`CardRules.cuts`); undefined for any other card. */
   readonly gimmicks?: readonly { readonly play: Id; readonly card: string; readonly caster: Id; readonly ends?: string }[];
+  /**
+   * For a card that wraps another (`CardRules.wraps`, design 1.4) and no other: the cards of the player's hand (`hand`, in the hand's order, every one, for the form to narrow with the engine's `giftChoices`),
+   * the gift chosen so far with its configuration, and where to put the next choice (null takes it back). The form sends the chosen gift to `playCard` as its own argument, never inside the card's
+   * `config`, adds the gift's play price on this post to what is paid now and names it in the cost, and waits while none is chosen or the gift's own rules refuse it (`giftProblem`, said in the cost's status).
+   */
+  readonly wrap?: {
+    readonly hand: readonly CardRules[];
+    readonly gift: { readonly card: string; readonly config: Readonly<Record<string, unknown>> } | null;
+    readonly onGift: (gift: { readonly card: string; readonly config: Readonly<Record<string, unknown>> } | null) => void;
+  };
 }
 
 /**

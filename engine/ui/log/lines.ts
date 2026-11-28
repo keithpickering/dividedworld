@@ -1017,6 +1017,17 @@ function cardRows(data: LogData, words: Words): LogRow[] {
       });
       return;
     }
+    /* A gift that landed (its play names the open that landed it): the giver's own line says the author opened the box and what landed. Nothing more was charged: the gift was paid at the wrap. */
+    const openedBy = typeof play?.payload.opened === 'string' ? data.acts.get(play.payload.opened) : undefined;
+    if (play?.kind === 'card' && openedBy?.kind === 'open_gift') {
+      const box = openedBy.targetActId ? data.acts.get(openedBy.targetActId) : undefined;
+      rows.push({
+        key: `opened:${e.act}`, kind: 'played', at: e.at, what: 'Your present was opened',
+        details: [`${nameOf(openedBy.character, "The post's author")} opened your ${cardName(box?.payload.card)} on `, (post && actLink(post, data, words, caster ?? undefined)) ?? 'a post', `, and your ${cardName(e.card)} landed. Opening costs nothing more.`],
+        aura: 0, wallet: null, characters: caster ? [caster] : [],
+      });
+      return;
+    }
     /* A play beyond a post is named by its target's public name, and says nothing of the post it sits on. */
     const place = play ? placeOf(play, data) : null;
     const link = place ?? (post ? actLink(post, data, words, caster ?? undefined) : null);
@@ -1116,6 +1127,25 @@ function cardRows(data: LogData, words: Words): LogRow[] {
       continue;
     }
     const message = typeof play?.payload.message === 'string' && play.payload.message.trim() !== '' ? play.payload.message.trim() : null;
+    /* A present left on the player's post (design 1.4): that one was left and that only its author can open it, never the card inside, which no one but its giver can read until the open. */
+    if (p.reach === 'post' && play?.kind === 'card' && instance.cards.find((c) => c.key === play.payload.card)?.wraps === true) {
+      rows.push({
+        key: `onMine:${p.play}`, kind: 'onMine', at: p.at, what: 'A present on your post',
+        details: [`${nameOf(play.character, 'Someone')} left a present on `, (post && actLink(post, data, words, post.character ?? undefined)) ?? 'your post', '. Only you can open it, from the post. What is inside stays hidden until you do.'],
+        aura: 0, wallet: null, characters: post?.character ? [post.character] : [],
+      });
+      continue;
+    }
+    /* A gift the post's author opened, landed as the giver's own play (its payload names the open that landed it): the author's own act, said as theirs, naming the gift now that it is open. */
+    const landedBy = p.reach === 'post' && typeof play?.payload.opened === 'string' ? data.acts.get(play.payload.opened) : undefined;
+    if (play && landedBy?.kind === 'open_gift') {
+      rows.push({
+        key: `onMine:${p.play}`, kind: 'onMine', at: p.at, what: 'You opened a present',
+        details: [`You opened a present from ${nameOf(play.character, 'someone')} on `, (post && actLink(post, data, words, post.character ?? undefined)) ?? 'your post', `: it was ${cardName(play.payload.card)}${message ? `, with the message “${message}”` : ''}.`, ...said(play.payload.card, play), ...cutOnMine(play, p.at)],
+        aura: 0, wallet: null, characters: post?.character ? [post.character] : [],
+      });
+      continue;
+    }
     /* A play on one of the player's characters or on a thread one of them started: named by the target, and by no caster. */
     if (p.reach !== 'post') {
       const target = p.reach === 'thread' ? (p.targetName ? `'${p.targetName}'` : 'a thread') : p.targetName ?? 'a character';
@@ -1544,6 +1574,8 @@ export function actsFollowed(acts: ReadonlyMap<Id, Act>): Id[] {
       const v = a.payload[key];
       if (typeof v === 'string' && (a.kind === 'spring' || (a.kind === 'card' && (key === 'spring' || key === 'lockedOut')))) ids.add(v);
     }
+    /* A gift that landed names the open that landed it, whose box and author the lines about the gift say. */
+    if (a.kind === 'card' && typeof a.payload.opened === 'string') ids.add(a.payload.opened);
   }
   return [...ids].filter((id) => !acts.has(id));
 }

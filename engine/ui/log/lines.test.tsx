@@ -2281,4 +2281,48 @@ describe('a present and its gift', () => {
     const open = new Map([[ 'open1', acts[2]! ]]);
     expect(actsFollowed(open)).toEqual(['box1']);
   });
+
+  /* The author's side and the giver's, once a box is opened: the gift's own play carries the open that landed it (`opened`), and a box still shut says only that a present was left. */
+  describe('left, opened and landed', () => {
+    const landed = [...acts.slice(0, 2), act('open2', 'open_gift', 's', { targetActId: 'box1', payload: { box: 'box1', did: 'landed', gift: 'gift1', why: null } }),
+      act('gift1', 'card', 'p', { targetActId: 'post3', payload: { card: 'typist', opened: 'open2' } })];
+    const author = [char('s', 'Spritey', 'face')];
+    const asAuthor = (acts2: readonly Act[], plays: Log['playsOnMine']) =>
+      logRows(data({ log: { ...empty, playsOnMine: plays }, mine: author, acts: new Map(acts2.map((a) => [a.id, a])), names: new Map([['p', 'Pipewrench']]) }), w, 600, null);
+    const left = { play: 'box1', post: 'post3', at, reach: 'post' as const, targetName: null, targetCharacter: 's' };
+    const gone = { play: 'gift1', post: 'post3', at, reach: 'post' as const, targetName: null, targetCharacter: 's' };
+
+    test('a box left on the author\'s post says a present was left and that only its author can open it, and names no card', () => {
+      const [row] = asAuthor(landed, [left]);
+      expect(row!.kind).toBe('onMine');
+      expect(row!.what).toBe('A present on your post');
+      expect(text(row!)).toBe('Pipewrench left a present on your post #3. Only you can open it, from the post. What is inside stays hidden until you do.');
+      expect(text(row!)).not.toMatch(/typist|present for you/iu);
+    });
+
+    test('the author\'s own open names the gift and the giver, and moved no Aura', () => {
+      const rows2 = asAuthor(landed, [left, gone]);
+      const opened = rows2.find((r) => r.what === 'You opened a present')!;
+      expect(text(opened)).toBe('You opened a present from Pipewrench on your post #3: it was Typist.');
+      expect(opened.aura).toBe(0);
+      expect(rows2.find((r) => r.what === 'A card on your post'), 'the gift is not also a plain play on the post').toBeUndefined();
+    });
+
+    test('the giver is told their present was opened and what landed, and that nothing more was charged', () => {
+      const giver = logRows(data({ log: { ...empty, cards: [{ card: 'typist', kind: 'played', act: 'gift1', price: 0, at }] }, mine, acts: new Map(landed.map((a) => [a.id, a])), names: new Map([['s', 'Spritey']]) }), w, 600, null);
+      const row = giver.find((r) => r.what === 'Your present was opened')!;
+      expect(text(row)).toBe('Spritey opened your Present For You on Spritey\'s post #3, and your Typist landed. Opening costs nothing more.');
+      expect(row.aura).toBe(0);
+    });
+
+    test('a landed gift leads the log to the open that landed it', () => {
+      expect(actsFollowed(new Map([['gift1', landed[3]!]]))).toEqual(['post3', 'open2']);
+    });
+
+    test('nobody but the giver reads the gift before it is opened: a box still shut gives the author, and a bystander\'s log, no card', () => {
+      const shut = acts.slice(0, 2);
+      const rowsOf = [...asAuthor(shut, [left])];
+      for (const r of rowsOf) expect(text(r)).not.toMatch(/typist/iu);
+    });
+  });
 });

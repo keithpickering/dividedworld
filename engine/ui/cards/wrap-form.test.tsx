@@ -1,0 +1,138 @@
+/**
+ * The play form of a card that wraps another (docs/plans/2026-11-27-season-two-cards-design.md, section 1.4; plan Task 12): the card's own form is given the cards of the player's hand and
+ * the means to choose the gift, the gift's play price on the post is added to what is paid now and named in the cost, a box with no gift chosen (or one the rules refuse) waits, and the gift
+ * goes to `playCard` as its own argument, never inside the box's configuration.
+ */
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { giftChoices, landsOn, ok, refuse, type CardRules } from '../../rules/cards.ts';
+import type { Instance } from '../../rules/types.ts';
+import { Frame } from '../frame/Frame.tsx';
+import { hudKey } from '../player.tsx';
+import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
+import { LoadedThread } from '../loaded.tsx';
+import type { CardUi, ConfigFormProps } from './types.ts';
+
+const base = { playPrice: () => 0, validateConfig: (c: unknown) => ok(c ?? {}) };
+/* A Move that costs 0.50 more to play, one that refuses a configuration without a color, and the box (stack 1, nothing more to play). */
+const blot: CardRules = { ...base, key: 'blot', name: 'Blot', alignment: 'salty', rarity: 'common', stack: 3, playPrice: () => 50, canApply: (t, e, _c, now) => landsOn({ key: 'blot', stack: 3 }, t, e, now) };
+const inky: CardRules = { ...base, key: 'inky', name: 'Inky', alignment: 'salty', rarity: 'common', stack: 3, canApply: (t, e, _c, now) => landsOn({ key: 'inky', stack: 3 }, t, e, now), validateConfig: (c) => ((c as { color?: unknown } | null)?.color === 'red' ? ok(c) : refuse('the ink is red')) };
+const shield: CardRules = { ...base, key: 'shield', name: 'Shield', alignment: 'sweet', rarity: 'common', play: 'use', gimmick: { kind: 'ward', upTo: 'uncommon' }, lasts: { unit: 'day', count: 7 }, canApply: (t, e, _c, now) => landsOn({ key: 'shield', stack: 1 }, t, e, now) };
+const box: CardRules = { ...base, key: 'box', name: 'Box', alignment: 'pepperoni', rarity: 'uncommon', stack: 1, wraps: true, drawsEffect: {}, canApply: (t, e, _c, now) => landsOn({ key: 'box', stack: 1 }, t, e, now) };
+const instance: Instance = { ...testInstance, cards: [blot, inky, shield, box] };
+
+/** A box's form, as the instance gives it: a button for each card of the hand a present can hold (`giftChoices`), choosing it with the configuration the button names; none clears it. */
+function BoxForm({ wrap }: ConfigFormProps) {
+  if (!wrap) return <p>No wrap given.</p>;
+  return (
+    <div>
+      <ul aria-label="Cards to wrap">{giftChoices(box, wrap.hand).map((c) => <li key={c.key}><button type="button" onClick={() => wrap.onGift({ card: c.key, config: c.key === 'inky' ? { color: 'red' } : {} })}>{`Wrap ${c.name}`}</button></li>)}</ul>
+      <button type="button" onClick={() => wrap.onGift({ card: 'inky', config: { color: 'blue' } })}>Wrap Inky badly</button>
+      <button type="button" onClick={() => wrap.onGift(null)}>Wrap nothing</button>
+      <p data-testid="chosen">{wrap.gift ? `chosen ${wrap.gift.card}` : 'none chosen'}</p>
+    </div>
+  );
+}
+const art = { color: '#d24a2c', ink: '#0d0301', canvas: '', mark: '', credit: 'Test' };
+const cards: CardUi[] = [
+  { key: 'blot', art, describe: () => 'Blots.' }, { key: 'inky', art, describe: () => 'Inks.' }, { key: 'shield', art, describe: () => 'Shields.' },
+  { key: 'box', art, describe: () => 'Wraps.', ConfigForm: BoxForm },
+];
+
+class Observer { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } }
+
+function world() {
+  const fake = buildWorld({ postMaxLength: 1000 }, instance);
+  const me = fake.seed.account('me');
+  const other = fake.seed.account('other');
+  const pipe = fake.seed.character(me, 'Pipewrench', 'heel');
+  const gloomba = fake.seed.character(other, 'Gloomba', 'heel');
+  const { thread } = fake.seed.thread('general', gloomba, 'a thread', 'the first post');
+  fake.seed.cards(me, { box: 1, blot: 1, inky: 1, shield: 1 });
+  fake.seed.wallet(me, 462);
+  fake.signInAs(me);
+  localStorage.setItem(hudKey(me), pipe);
+  return { fake, thread };
+}
+async function openForm(w: ReturnType<typeof world>, user: ReturnType<typeof userEvent.setup>) {
+  renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance, cards, settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy } });
+  await screen.findByRole('article', { name: /^Post 1 /u });
+  await user.click(await screen.findByRole('button', { name: /^Hand, 4 postcards/u }));
+  await user.click(within(screen.getByRole('dialog', { name: 'Your hand' })).getByRole('button', { name: /^Box, Pepperoni/u }));
+  await user.click(await screen.findByRole('button', { name: 'Play Box on post 1' }));
+  return screen.findByRole('dialog', { name: /Box/u });
+}
+
+beforeEach(() => {
+  vi.stubGlobal('IntersectionObserver', Observer);
+  Element.prototype.scrollIntoView = vi.fn();
+  localStorage.clear();
+  window.history.replaceState(null, '', '/');
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+describe('the play form of a card that wraps another', () => {
+  test('its own form is given the hand\'s cards that a present can hold, and no Move it cannot (#1263)', async () => {
+    const user = userEvent.setup();
+    const dialog = await openForm(world(), user);
+    const wrapped = within(within(dialog).getByRole('list', { name: 'Cards to wrap' })).getAllByRole('listitem').map((li) => li.textContent);
+    expect(wrapped).toEqual(['Wrap Blot', 'Wrap Inky']);
+  });
+
+  test('with no gift chosen it waits, and says so', async () => {
+    const user = userEvent.setup();
+    const dialog = await openForm(world(), user);
+    expect(within(dialog).getByTestId('chosen')).toHaveTextContent('none chosen');
+    expect(within(dialog).getByRole('button', { name: /^Play as / })).toBeDisabled();
+    expect(within(dialog).getByRole('status', { name: 'Cost' })).toHaveTextContent('Choose the card to wrap');
+  });
+
+  test('the gift\'s play price is added to what is paid now, and named in the cost beside the box\'s own', async () => {
+    const user = userEvent.setup();
+    const dialog = await openForm(world(), user);
+    expect(within(dialog).getByText('To pay now').nextElementSibling).toHaveTextContent('0.00');
+    await user.click(within(dialog).getByRole('button', { name: 'Wrap Blot' }));
+    expect(within(dialog).getByText('To pay now').nextElementSibling).toHaveTextContent('0.50');
+    expect(within(dialog).getByText('Blot, wrapped inside').nextElementSibling).toHaveTextContent('0.50');
+    expect(within(dialog).getByRole('button', { name: /^Play as / })).toBeEnabled();
+    await user.click(within(dialog).getByRole('button', { name: 'Wrap nothing' }));
+    expect(within(dialog).getByText('To pay now').nextElementSibling).toHaveTextContent('0.00');
+  });
+
+  test('a gift whose own configuration the rules refuse waits, in the rules\' words', async () => {
+    const user = userEvent.setup();
+    const dialog = await openForm(world(), user);
+    await user.click(within(dialog).getByRole('button', { name: 'Wrap Inky badly' }));
+    expect(within(dialog).getByRole('button', { name: /^Play as / })).toBeDisabled();
+    expect(within(dialog).getByRole('status', { name: 'Cost' })).toHaveTextContent(/ink is red/iu);
+  });
+
+  test('playing sends the gift as its own argument and leaves the box\'s configuration without it', async () => {
+    const user = userEvent.setup();
+    const w = world();
+    const play = vi.spyOn(w.fake, 'playCard');
+    const dialog = await openForm(w, user);
+    await user.click(within(dialog).getByRole('button', { name: 'Wrap Blot' }));
+    await user.click(within(dialog).getByRole('button', { name: /^Play as / }));
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+    const args = play.mock.calls[0]!;
+    expect(args[0]).toBe('box');
+    expect(args[3]).toEqual({});
+    expect(args[10]).toEqual({ card: 'blot', config: {} });
+    expect((await w.fake.wallet()).balance).toBe(412);
+  });
+
+  test('a card that wraps nothing is given no wrap, and plays with no gift', async () => {
+    const user = userEvent.setup();
+    const w = world();
+    renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance, cards: [...cards.slice(0, 3), { ...cards[3]!, ConfigForm: ({ wrap }: ConfigFormProps) => <p>{wrap ? 'wrap given' : 'no wrap'}</p> }, ], settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy } });
+    await screen.findByRole('article', { name: /^Post 1 /u });
+    await user.click(await screen.findByRole('button', { name: /^Hand, 4 postcards/u }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Your hand' })).getByRole('button', { name: /^Blot, Salty/u }));
+    await user.click(await screen.findByRole('button', { name: 'Play Blot on post 1' }));
+    const dialog = await screen.findByRole('dialog', { name: /Blot/u });
+    expect(within(dialog).queryByText('wrap given')).toBeNull();
+    expect(within(dialog).queryByText(/wrapped inside/u)).toBeNull();
+  });
+});

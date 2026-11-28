@@ -1,0 +1,25 @@
+/*
+ * Present For You's box (ui/present-for-you/Effect.tsx): a small wrapped present under a post's words, ribboned in the Pepperoni ink. It sits after the words inside the content
+ * area and fills nothing. The unwrap is the lid lifting and the box fading; under reduced motion the effect never adds the class, so there is no motion to switch off here.
+ */
+.dw-present-slot { margin-top: 0.75rem; }
+.dw-present {
+  --dw-present-ink: #d24a2c;
+  --dw-present-paper: #fff4ee;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.dw-present-art { width: 4.5rem; height: auto; flex: none; overflow: visible; }
+.dw-present-body { fill: var(--dw-present-paper); stroke: var(--dw-present-ink); stroke-width: 3; }
+.dw-present-top { fill: var(--dw-present-paper); stroke: var(--dw-present-ink); stroke-width: 3; }
+.dw-present-ribbon, .dw-present-knot { fill: var(--dw-present-ink); }
+.dw-present-bow { fill: none; stroke: var(--dw-present-ink); stroke-width: 4; }
+.dw-present-words { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; min-width: 0; }
+.dw-present-line, .dw-present-said, .dw-present-problem { margin: 0; }
+.dw-present-open { font: inherit; min-height: 2.75rem; min-width: 2.75rem; padding: 0.25rem 1rem; cursor: pointer; }
+.dw-present-lid { transform-box: fill-box; transform-origin: 50% 100%; }
+.dw-present.is-unwrapping .dw-present-lid { animation: dw-present-lift 0.7s ease-in forwards; }
+.dw-present.is-unwrapping .dw-present-art { animation: dw-present-fade 0.7s ease-in forwards; }
+@keyframes dw-present-lift { to { transform: translateY(-14px) rotate(-10deg); opacity: 0; } }
+@keyframes dw-present-fade { 60% { opacity: 1; } to { opacity: 0.2; } }

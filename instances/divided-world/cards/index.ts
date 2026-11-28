@@ -45,6 +45,7 @@ import { offDay, price as offDayPrice } from './off-day.ts';
 import { overreaction, price as overreactionPrice } from './overreaction.ts';
 import { payItForward, price as payItForwardPrice } from './pay-it-forward.ts';
 import { popSteal, price as popStealPrice } from './pop-steal.ts';
+import { presentForYou, price as presentForYouPrice } from './present-for-you.ts';
 import { publicityTour, price as publicityTourPrice } from './publicity-tour.ts';
 import { requiredReading, price as requiredReadingPrice } from './required-reading.ts';
 import { ropeBreak, price as ropeBreakPrice } from './rope-break.ts';
@@ -103,6 +104,7 @@ const listed: readonly (readonly [CardRules, Hundredths])[] = [
   [overreaction as CardRules, overreactionPrice],
   [payItForward as CardRules, payItForwardPrice],
   [popSteal as CardRules, popStealPrice],
+  [presentForYou as CardRules, presentForYouPrice],
   [publicityTour as CardRules, publicityTourPrice],
   [requiredReading as CardRules, requiredReadingPrice],
   [ropeBreak as CardRules, ropeBreakPrice],

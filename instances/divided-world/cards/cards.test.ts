@@ -66,6 +66,7 @@ test('the instance sells its cards at their prices', () => {
     ['overreaction', 'pepperoni', 100],
     ['pay-it-forward', 'sweet', 150],
     ['pop-steal', 'salty', 100],
+    ['present-for-you', 'pepperoni', 150],
     ['publicity-tour', 'sweet', 150],
     ['required-reading', 'sweet', 100],
     ['rope-break', 'sweet', 100],
@@ -433,8 +434,8 @@ test('the Booster\'s hit pull gives uncommon 74, rare 24 and legendary 2, shared
   assert.ok(Math.abs([...chance.values()].reduce((a, b) => a + b, 0) - 1) < 1e-9, 'the hit pull\'s odds sum to 1');
   const uncommons = cards.filter((c) => c.rarity === 'uncommon');
   // Pay It Forward (uncommon, Refund Outcome, Task 6) joined them, so twenty-one share the 74. Cheap Shot (uncommon, pierce, the Cheap Shot plan's Task 6) makes twenty-two.
-  // It's Curtains (uncommon, the its-curtains plan's Task 4) makes twenty-three. Tune It Out (uncommon, the season two cards plan's Task 10) makes twenty-four.
-  assert.equal(uncommons.length, 24);
+  // It's Curtains (uncommon, the its-curtains plan's Task 4) makes twenty-three. Tune It Out (uncommon, the season two cards plan's Task 10) makes twenty-four. Present For You (uncommon, its Task 12) makes twenty-five.
+  assert.equal(uncommons.length, 25);
   assert.equal(chance.has('hype-up'), false, 'Hype-Up is a common, so the hit pull leaves it out');
   for (const c of uncommons) assert.ok(Math.abs(chance.get(c.key)! - 0.74 / uncommons.length) < 1e-9, `${c.key} at ${chance.get(c.key)}`);
   assert.equal(chance.size, uncommons.length + rares.length + legendaries.length);

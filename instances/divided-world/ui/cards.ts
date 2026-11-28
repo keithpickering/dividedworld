@@ -46,6 +46,7 @@ import { ui as offDayUi } from './cards/off-day/ui.ts';
 import { ui as overreactionUi } from './cards/overreaction/ui.ts';
 import { ui as payItForwardUi } from './cards/pay-it-forward/ui.ts';
 import { ui as popStealUi } from './cards/pop-steal/ui.ts';
+import { ui as presentForYouUi } from './cards/present-for-you/ui.ts';
 import { ui as publicityTourUi } from './cards/publicity-tour/ui.ts';
 import { ui as requiredReadingUi } from './cards/required-reading/ui.ts';
 import { ui as ropeBreakUi } from './cards/rope-break/ui.ts';
@@ -106,6 +107,7 @@ export const cardsUi: readonly CardUi[] = Object.freeze([
   overreactionUi,
   payItForwardUi,
   popStealUi,
+  presentForYouUi,
   publicityTourUi,
   requiredReadingUi,
   ropeBreakUi,
