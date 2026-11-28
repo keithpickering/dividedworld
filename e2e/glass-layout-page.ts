@@ -6,7 +6,7 @@
  * in Node. A calm region is an element marked `data-kb-calm-region` (engine/ui/glass/Calm.tsx).
  */
 import type {
-  BlockFact, ControlFact, ControlInRow, LayoutFacts, Located, PanelFact, RowFact,
+  BlockFact, ControlFact, ControlInRow, LayoutFacts, Located, PanelFact, RowFact, UprightFact,
 } from './glass-layout.ts';
 import type { Box } from './glass-text.ts';
 
@@ -336,6 +336,34 @@ function rowsOf(all: readonly Element[]): RowFact[] {
   return rows;
 }
 
+const matrixOf = (el: Element): DOMMatrix => linearOf(el) ?? new DOMMatrix();
+
+/** A static, visible, not-transparent element child: laid out in its parent's flow and drawn. */
+const laidOut = (el: Element) => visible(el) && getComputedStyle(el).position === 'static' && parseFloat(getComputedStyle(el).opacity) !== 0;
+
+/**
+ * An upright inside its skewed face (refusal 6, e2e/glass-layout.ts): null unless it is visible, statically positioned and has a parent
+ * element (its face). `lean` is the net horizontal skew it is drawn at: the face's transform times its own, entry `c`. A transform on a
+ * plain `display: inline` box does not apply, and its computed value is 'none', so a counter-skew that stops applying leans at the face's skew.
+ */
+function uprightOf(el: Element): UprightFact | null {
+  const face = el.parentElement;
+  if (!face || getComputedStyle(el).position !== 'static') return null;
+  const s = getComputedStyle(face);
+  const n = (v: string) => parseFloat(v) || 0;
+  const z = zoomOf(face);
+  const r = face.getBoundingClientRect();
+  const content: Box = {
+    x: r.left + (n(s.borderLeftWidth) + n(s.paddingLeft)) * z,
+    y: r.top + (n(s.borderTopWidth) + n(s.paddingTop)) * z,
+    width: Math.max(0, r.width - (n(s.borderLeftWidth) + n(s.paddingLeft) + n(s.borderRightWidth) + n(s.paddingRight)) * z),
+    height: Math.max(0, r.height - (n(s.borderTopWidth) + n(s.paddingTop) + n(s.borderBottomWidth) + n(s.paddingBottom)) * z),
+  };
+  const lean = matrixOf(face).multiply(matrixOf(el)).c;
+  const parts = el instanceof SVGElement ? [] : [...el.children].filter(laidOut).map((c): Located => ({ path: pathOf(c), rect: toBox(c.getBoundingClientRect()) }));
+  return { path: pathOf(el), face: pathOf(face), content, rect: toBox(el.getBoundingClientRect()), lean, parts };
+}
+
 /**
  * The surface whose smoke a block stands on, when it is glass text: the nearest ancestor, inside a glass root, that holds a `.kb-smoke`
  * which does not hold the block (a page's `.kb-glass-page`, an overlay's dialog, the HUD), read from that smoke's `data-kb-surface`. The
@@ -361,6 +389,7 @@ export function gather(calmAll: readonly string[] = []): Omit<LayoutFacts, 'scre
   const reached = new Set<Element>();
   const controls: ControlFact[] = [];
   const regions: Located[] = [];
+  const uprights: UprightFact[] = [];
   const shown = all.filter(visible);
   for (const el of shown) {
     const { scroller } = containerOf(el);
@@ -377,10 +406,11 @@ export function gather(calmAll: readonly string[] = []): Omit<LayoutFacts, 'scre
       const seen = inView(el);
       if (seen) { controls.push({ path: pathOf(el), rect: toBox(seen.rect), seen: seenOf(el, toBox(seen.rect)), quad: seen.clipped ? undefined : quadOf(el), panel: panelOf(el) }); }
     }
+    if (el.classList.contains('kb-glass-upright')) { const u = uprightOf(el); if (u) uprights.push(u); }
     if (el.hasAttribute('data-kb-calm-region')) regions.push({ path: pathOf(el), rect: toBox(el.getBoundingClientRect()) });
   }
   return {
     viewport: { width: vw, height: innerHeight, scrollWidth: document.documentElement.scrollWidth },
-    blocks, scrollers: [...scrollers.values()], extents, rows: rowsOf(shown), controls, regions, calmAll,
+    blocks, scrollers: [...scrollers.values()], extents, rows: rowsOf(shown), controls, regions, calmAll, uprights,
   };
 }
