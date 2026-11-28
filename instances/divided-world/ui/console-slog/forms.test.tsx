@@ -162,3 +162,9 @@ test('a run at offset 0 and an appendix run are met: each has an end, and typed 
   tell(s, counts, 1, s.units.length, 4);
   assert.deepEqual(calls, ['first', 'tail']);
 });
+
+test('a run whose words end in a newline puts its art under the line the words end on, from that line\'s column', () => {
+  const below = { art: (column: number) => [`${' '.repeat(column)}^`], label: 'x' };
+  const s = linesOf(streamFor('abc\ndef', [run(0, 4, { below }, 'wrap')]), 0);
+  assert.deepEqual(linesPrinted(s).map((l) => l.replace('\n', '')), ['abc', '  ^', 'def']);
+});

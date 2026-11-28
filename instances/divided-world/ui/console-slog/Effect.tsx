@@ -36,12 +36,14 @@ import type { CardView, EffectProps } from '../../../../engine/ui/cards/types.ts
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { useTextLayers } from '../../../../engine/ui/bbcode/layers.tsx';
 import { useGround } from '../../../../engine/ui/cards/ground.tsx';
-import { advance, countsOf, GROUND, indexOf, linesOf, lifted, placeOf, sparkleRows, streamOf, tell, type Place } from './forms.ts';
+import { advance, countsOf, GROUND, indexOf, linesOf, dimmed, lifted, placeOf, sparkleRows, streamOf, tell, type Place } from './forms.ts';
 import { nextStreak, pressWorth, type SlogSettings, type Unit } from './slog.ts';
 import './slog.css';
 
 /** The settings' own numbers, used where the screen settings do not hold one (the instance's `cardSettings`). */
 const DEFAULTS: SlogSettings = { rhythmMs: 450, perStep: 5, mostPerPress: 8, drain: 12, bands: 16, near: 40 };
+/** The phosphor (slog.css `--dw-slog-ink`), the ink of a line no ground colors. */
+const PHOSPHOR = '#33ff66';
 const NAME = 'Console Slog: press any key or tap to type out this post';
 const ENDS = 'Ends when you type out the whole post.';
 
@@ -60,7 +62,9 @@ const lookOf = (u: Char, colors: readonly string[] | undefined): string => `${u.
 function lookNode(look: string, children: ReactNode[], key: string): ReactNode {
   const [ink, dim, art, color] = look.split('|');
   if (!ink && dim === '0' && art === '0' && !color) return children;
-  const style = ink === 'inverse' ? { background: color || 'var(--dw-slog-ink)', color: 'var(--dw-slog-ground)' } : ink === 'bright' ? undefined : color ? { color } : undefined;
+  const base = ink === 'inverse' ? { background: color || 'var(--dw-slog-ink)', color: 'var(--dw-slog-ground)' } : ink === 'bright' ? undefined : color ? { color } : undefined;
+  /* The appendix's prompt is dimmed by color, kept at 7:1 on the ground (an opacity would not be). */
+  const style = dim === '1' ? { ...base, color: dimmed(color || PHOSPHOR) } : base;
   const className = [ink ? `dw-slog-${ink}` : '', dim === '1' ? 'dw-slog-dim' : ''].filter(Boolean).join(' ');
   return <span key={key} {...(className ? { className } : {})} {...(style ? { style } : {})} {...(art === '1' ? { 'aria-hidden': true } : {})}>{children}</span>;
 }
@@ -240,6 +244,7 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
 
   /* An edit that shortens the post trims the count; the memory keeps what is out. */
   useEffect(() => { if (place.own > ownTotal) setPlace({ own: ownTotal, extra: 0 }); }, [place.own, ownTotal]);
+  /* Only the post's own units are saved (design section 4), so a trailing form (an appendix, an `after`) is typed again on every reload: the place is what the post itself has said. */
   useEffect(() => { if (live && place.own <= ownTotal) memory?.set({ shown: place.own }); }, [live, memory, place.own, ownTotal]);
 
   const letGo = useCallback((): void => {
@@ -338,9 +343,14 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     return Array.from(widths, (w) => w ?? 0);
   }, [units]);
   const sparkles = useMemo(() => {
-    if (columns <= 0 || ground.sparkles.length === 0) return [];
-    return ground.sparkles.map((sp) => sparkleRows(sp, sp.still || reduced ? 0 : frame, columns, Math.max(3, lengths.length), (row) => lengths[row] ?? 0));
-  }, [ground.sparkles, columns, lengths, frame, reduced]);
+    /* No sparkle under an image: its rendered rows are not the text's, so the grid would not line up. */
+    if (columns <= 0 || ground.sparkles.length === 0 || units.some((u) => u.kind === 'band')) return [];
+    return ground.sparkles.map((sp) => sparkleRows(sp, sp.still || reduced ? 0 : frame, columns, Math.max(1, lengths.length), (row) => lengths[row] ?? 0));
+  }, [ground.sparkles, columns, lengths, units, frame, reduced]);
+
+  /* What is drawn depends on the units, the place and the line colors alone: a sparkle's tick redoes neither. */
+  const shownNodes = useMemo(() => draw(units, shown, colors), [units, shown, colors]);
+  const restNodes = useMemo(() => drawRest(units, shown, colors), [units, shown, colors]);
 
   const bar = useRef<HTMLDivElement>(null);
   /* The button's name is its visible prompt (WCAG 2.5.3, label in name); what to do with it is its description. */
@@ -378,9 +388,9 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
         <div className="dw-slog-screen">
           {sparkles.map((rows, n) => <pre key={n} className="dw-slog-sparkle" data-kb-slog-sparkle="" aria-hidden="true">{rows.join('\n')}</pre>)}
           <pre ref={pre} className="dw-slog-out" data-kb-slog-out="">
-            <span data-kb-slog-shown="">{draw(units, shown, colors)}</span>
+            <span data-kb-slog-shown="">{shownNodes}</span>
             <span className="dw-slog-cursor" data-kb-cursor="" aria-hidden="true" {...(done ? { 'data-kb-still': '' } : {})} />
-            <span className="dw-slog-rest" data-kb-slog-rest="" aria-hidden="true">{drawRest(units, shown, colors)}</span>
+            <span className="dw-slog-rest" data-kb-slog-rest="" aria-hidden="true">{restNodes}</span>
           </pre>
         </div>
       </div>

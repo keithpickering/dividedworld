@@ -80,7 +80,7 @@ export function streamOf(nodes: readonly BbNode[], runs: readonly TextRun[], ban
   return { units: out, ends };
 }
 
-/** A unit's width in the terminal's cells. */
+/** A unit's width in the terminal's cells: its code points, so a wide glyph (a CJK character, an emoji) measures 1 although it may fill two cells. */
 const widthOf = (u: Unit): number => (u.kind === 'char' ? [...u.ch].length : 0);
 
 /**
@@ -116,8 +116,8 @@ export function linesOf(stream: Stream, columns: number): Stream {
     const below = run.plain?.below;
     if (!below) continue;
     let last = end - 1;
-    while (last > 0 && (units[last]!.kind !== 'char' || (units[last] as { ghost?: true }).ghost)) last--;
-    if (last < 0 || units[last]!.kind !== 'char') continue;
+    while (last > 0 && (units[last]!.kind !== 'char' || (units[last] as { ghost?: true }).ghost || isNewline(units[last]))) last--;
+    if (last < 0 || units[last]!.kind !== 'char' || isNewline(units[last])) continue;
     let from = last;
     while (from > 0 && !units[from]!.br && units[from - 1]!.kind === 'char' && !isNewline(units[from - 1])) from--;
     let column = 0;
@@ -250,6 +250,13 @@ export function lifted(ink: string, ground = GROUND, min = 7): string {
     now = `#${rgb(ink).map((v) => Math.round(v + (255 - v) * t).toString(16).padStart(2, '0')).join('')}`;
   }
   return now;
+}
+
+/** A line ink dimmed for the appendix's prompt: mixed toward the ground, then lifted back to 7:1 (a dimming by opacity would drop a lifted ink under it). */
+export function dimmed(ink: string, ground = GROUND, min = 7): string {
+  const [a, b] = [rgb(ink), rgb(ground)];
+  const mixed = `#${a.map((v, i) => Math.round(v * 0.65 + b[i]! * 0.35).toString(16).padStart(2, '0')).join('')}`;
+  return lifted(mixed, ground, min);
 }
 
 /** A small seeded generator (mulberry32). */

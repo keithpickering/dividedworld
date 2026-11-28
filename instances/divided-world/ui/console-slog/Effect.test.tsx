@@ -4,6 +4,7 @@
  * survives a remount, the last character out releases the reader, and a released reader reads the post as written. Time is the test's own: `Date` is faked
  * and every pause is advanced, so a press's rhythm is exactly what the test says.
  */
+import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -408,6 +409,18 @@ describe('Console Slog, with the forms the cards around it lend', () => {
     expect(document.querySelector('.dw-slog-dim')).toHaveTextContent('C:\\DW\\POSTS> type continued.txt');
   });
 
+  test('the dimmed appendix prompt still reads at 7:1 on the ground, whatever ink the line has', () => {
+    measured(60);
+    mount({ body: 'ab', inks: ['#223344'], runs: [run(2, 2, { appendix: { name: 'c.txt', text: 'z' } }, 'mark')] });
+    mash(2 + 22 + 1);
+    const prompt = document.querySelector<HTMLElement>('.dw-slog-dim')!;
+    const hex = (c: string) => `#${c.match(/\d+/gu)!.map((n) => Number(n).toString(16).padStart(2, '0')).join('')}`;
+    const css = readFileSync('instances/divided-world/ui/console-slog/slog.css', 'utf8');
+    expect(css.match(/\.dw-slog-dim\s*\{[^}]*\}/u)?.[0], 'dimming by opacity would drop a lifted ink under 7:1').not.toMatch(/opacity/u);
+    expect(prompt.style.color).not.toBe('');
+    expect(contrast(hex(prompt.style.color), '#050805')).toBeGreaterThanOrEqual(7);
+  });
+
   test('a line ink under 7:1 on the ground is lifted until it reads, one that reads is left alone', () => {
     mount({ body: 'one\ntwo', inks: ['#223344', '#33ff66'] });
     mash(8);
@@ -451,6 +464,17 @@ describe('Console Slog, with the forms the cards around it lend', () => {
     const still = now();
     act(() => { vi.advanceTimersByTime(2100); });
     expect(now()).toBe(still);
+  });
+
+  test('the sparkle has a row for each row of text, and none under an image', () => {
+    measured(30);
+    const sparkle = { glyphs: '*', density: 0.4, seed: 5, still: true };
+    const first = mount({ body: 'one\ntwo', sparkle });
+    expect(document.querySelector('[data-kb-slog-sparkle]')!.textContent!.split('\n')).toHaveLength(2);
+    first.unmount();
+    play = { ...play, id: `${play.id}-i` };
+    mount({ body: 'one [img]https://e.test/p.png[/img]', sparkle });
+    expect(document.querySelector('[data-kb-slog-sparkle]')).toBeNull();
   });
 
   test('a rewound post types the rewound words, forms and all', () => {

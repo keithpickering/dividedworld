@@ -91,7 +91,7 @@
   position: relative;
   z-index: 1;
 }
-/* A form's way of standing out: `inverse` is the characters on the phosphor, `bright` is the link's glow; the appendix's prompt line is dimmed. */
+/* A form's way of standing out: `inverse` is the characters on the phosphor, `bright` is the link's glow; the appendix's prompt line is dimmed by color. */
 .dw-slog-inverse {
   background: var(--dw-slog-ink);
   color: var(--dw-slog-ground);
@@ -102,7 +102,8 @@
   text-shadow: 0 0 6px rgba(182, 255, 203, 0.8);
 }
 .dw-slog-dim {
-  opacity: 0.7;
+  /* Dimmed by color (Effect.tsx, `dimmed`), which keeps it at 7:1 on the ground. */
+  color: var(--dw-slog-ink);
 }
 /* An art's label, read in the art's place by a screen reader and seen by no one: the art itself is hidden from it. */
 .dw-slog-sr {
