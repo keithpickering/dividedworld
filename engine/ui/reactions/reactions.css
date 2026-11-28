@@ -19,6 +19,18 @@
   margin: 0;
 }
 
+/*
+ * The line a card that draws the reactions leaves in the row ("loose inside it") stands over whatever that card, or another, drew in
+ * the content area: a dark ink or a redrawn ground under the board's own small text would leave it unread. So it brings its own ground,
+ * the chips' (as everything the engine lifts over a post's ink does), and its text is the board's.
+ */
+.kb-reactions[data-kb-loose] .kb-reactions-line {
+  flex: 0 1 auto;
+  background: var(--kb-chip-bg);
+  color: var(--kb-fg);
+  padding: 0 0.5em;
+}
+
 /* The server's words for a reaction refused at its send: a line of its own under the row, until the next press on it. */
 .kb-reactions-refusal {
   flex: 1 0 100%;

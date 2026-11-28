@@ -50,11 +50,32 @@ const fromArt = (): LicenseCredit[] => {
   return [...groups.values()];
 };
 
-/** The sounds share one source (credits.test.tsx holds sounds.json to that), so they are one credit. */
+type SoundRow = { readonly file: string; readonly source: string; readonly maker: string; readonly license: string };
+const soundRows = sounds as readonly SoundRow[];
+/** A row in a subfolder of sounds/ is a generated one (check-sounds.mjs, rule 8): written by that folder's make.mjs, not shipped like the files, so it is credited apart. */
+const generated = (r: SoundRow) => r.file.includes('/');
+
+/** The shipped sounds share one source (credits.test.tsx holds sounds.json to that), so they are one credit. */
 const soundCredit = (): LicenseCredit[] => {
-  const first = (sounds as readonly { readonly source: string }[])[0];
+  const first = soundRows.find((r) => !generated(r));
   if (first === undefined) return [];
   return [{ work: 'Sound effects', maker: `Divided World, with ${first.source}`, terms: 'ElevenLabs\' terms; not offered for reuse', termsUrl: 'https://elevenlabs.io/service-specific-terms' }];
+};
+
+/** What a generated folder's credit calls its work, where the folder has a name of its own; any other is "<folder> sounds". */
+const GENERATED_WORK: Readonly<Record<string, string>> = { chip: 'Chip crowd sounds' };
+
+/** One credit for each generated folder: made for Divided World in this repository by the folder's make.mjs, under the terms and maker its rows give (credits.test.tsx holds a folder's rows to agree). */
+const generatedCredits = (): LicenseCredit[] => {
+  const folders = new Map<string, SoundRow>();
+  for (const r of soundRows.filter(generated)) {
+    const dir = r.file.split('/')[0]!;
+    if (!folders.has(dir)) folders.set(dir, r);
+  }
+  return [...folders].map(([dir, r]) => ({
+    work: GENERATED_WORK[dir] ?? `${dir} sounds`, maker: r.maker, terms: r.license,
+    note: `Made for Divided World in this repository: ui/sounds/${dir}/make.mjs synthesizes them from a seeded generator, so they are not the shipped sound effects and no one else made them.`,
+  }));
 };
 
 const fromPlates = (): LicenseCredit[] => {
@@ -66,6 +87,7 @@ const fromPlates = (): LicenseCredit[] => {
 export const credits: readonly LicenseCredit[] = Object.freeze([
   ...fromRows(licenses as readonly Row[]),
   ...soundCredit(),
+  ...generatedCredits(),
   ...fromArt(),
   { work: HOT_DEBATE_CREDIT.work, maker: HOT_DEBATE_CREDIT.author, terms: HOT_DEBATE_CREDIT.license, termsUrl: HOT_DEBATE_CREDIT.licenseUrl, source: HOT_DEBATE_CREDIT.source },
   ...fromPlates(),

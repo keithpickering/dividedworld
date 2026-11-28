@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { parse } from '../../../../engine/bbcode/parse.ts';
 import { drained, nextStreak, pressWorth, unitsOf, type SlogSettings, type Unit } from './slog.ts';
 
-const S: SlogSettings = { rhythmMs: 450, perStep: 5, mostPerPress: 8, drain: 12, bands: 16 };
+const S: SlogSettings = { rhythmMs: 450, perStep: 5, mostPerPress: 8, drain: 12, bands: 16, near: 40 };
 const QUOTED = '0f8fad5b-d9cb-469f-a165-70867728950e';
 /** The characters the units print, in order, with each image band written as a bar (so a test reads the text and where a picture lands). */
 const printed = (units: readonly Unit[]): string => units.map((u) => (u.kind === 'char' ? u.ch : '|')).join('');
@@ -85,4 +85,15 @@ test('twenty presses in rhythm reveal more each as the streak builds, and never 
   const worth: number[] = [];
   for (let i = 0; i < 20; i++) { streak = nextStreak(streak, 100, S); worth.push(pressWorth(streak, S)); }
   assert.deepEqual(worth, [1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 5]);
+});
+
+test('a unit that stands for the post\'s visible text carries its offset; a quote, code and a link\'s address carry none', () => {
+  const units = of(`ab[quote=${QUOTED}]hm[/quote]c[url=https://e.test/x]go[/url] d😀e`);
+  const at = units.map((u) => (u.kind === 'char' ? u.at : undefined));
+  assert.equal(printed(units), 'ab\n> hm\nc' + 'go [https://e.test/x] d😀e');
+  assert.deepEqual(at.slice(0, 2), [0, 1]);
+  assert.equal(units.filter((u) => u.kind === 'char' && u.at === undefined).map((u) => (u as { ch: string }).ch).join('').includes('hm'), true, 'a quote\'s words are none of the visible text');
+  const e = units.find((u) => u.kind === 'char' && u.ch === 'e' && u.at !== undefined)!;
+  const d = units.find((u) => u.kind === 'char' && u.ch === 'd' && u.at !== undefined)!;
+  assert.equal((e as { at: number }).at - (d as { at: number }).at, 3, 'an emoji is two offsets (UTF-16), one unit');
 });

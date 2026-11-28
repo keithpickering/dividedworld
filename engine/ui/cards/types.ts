@@ -220,6 +220,12 @@ export interface EffectProps {
   /** The plays the reader has released themselves from, on every device (their certification). Nothing here is ever broadcast or counted. */
   readonly released: ReadonlySet<Id>;
   /**
+   * True while the post's words are redrawn by a card that redraws them (`CardUi.redraws`) for this reader: a live play of such a card is on the post and the reader has not released
+   * themselves from it. An effect that draws something of its own beside the words (a note, a tail, a canvas, a starfield) draws its form for the redrawer to lend (`TextRun.plain`) and not
+   * its own drawing; one that draws over the content area draws as on any post. Never given to a redrawing card's own effect. Read from the plays and the reader's releases alone, never from who owns anything.
+   */
+  readonly redrawn?: true;
+  /**
    * What each play of a card that writes (`CardRules.writes`) has made for the version of the post drawn, by play (written.ts): the text
    * of the version drawn now (a failed regeneration keeps the tail it had: the text of the play's latest earlier version), or what is still
    * waiting. In still mode it is the drawn version's own rows alone, so a tail shows in full whatever `states` hold. Empty for any other card.
@@ -515,6 +521,12 @@ export interface CardUi {
    * takeover is still outermost.
    */
   readonly beneath?: true;
+  /**
+   * This card redraws the post's words in its own medium (a terminal that types them out): `nestOrder` nests its effect innermost of all, inside even the cards that write, so every other
+   * effect on the post is mounted around it whatever the play order, and each of them is given `EffectProps.redrawn` while a play of it is live for the reader. It must have an `Effect`, must
+   * not be a `takeover`, `coversRow`, `fillsRow` or `foldsRow`, and its rules must not `writes` (`instanceUiProblems`). Only its plays on the post's own reach count.
+   */
+  readonly redraws?: true;
   /**
    * This card draws no effect of its own: its plays that fall on a post are handed to the named card's `Effect` on that post, after that card's own plays (`PostEffects`).
    * The named card must have an `Effect`, this card must have none, and the named card must not itself name another (`instanceUiProblems`).

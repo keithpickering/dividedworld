@@ -35,6 +35,10 @@ import itsCurtainsDrumroll from './sounds/its-curtains-drumroll.mp3?url';
 import itsCurtainsCrash from './sounds/its-curtains-crash.mp3?url';
 import itsCurtainsWhoosh from './sounds/its-curtains-whoosh.mp3?url';
 import itsCurtainsTada from './sounds/its-curtains-tada.mp3?url';
+import chipMurmur from './sounds/chip/chip-murmur.wav?url';
+import chipLaugh from './sounds/chip/chip-laugh.wav?url';
+import chipCheer from './sounds/chip/chip-cheer.wav?url';
+import chipBoo from './sounds/chip/chip-boo.wav?url';
 import { barsBytes, cardBytes, hissBytes, weatherBytes } from './tune-it-out/audio.ts';
 
 const LAUGH = 'The audience laughs';
@@ -83,6 +87,11 @@ export const sounds: SoundsUi = Object.freeze({
     slot('laugh-track.titter', 'titter.mp3', titter, 'The audience titters', 'var(--kb-pepperoni)', { loop: true }),
     slot('laugh-track.ooh', 'ooh.mp3', ooh, 'The audience goes “ooh”', 'var(--kb-sweet)', { loop: true }),
     slot('laugh-track.grumble', 'grumble.mp3', grumble, 'A grumble rises', 'var(--kb-salty)', { loop: true }),
+    /* The chip crowd (laugh-track/Effect.tsx's terminal) is written by sounds/chip/make.mjs and measured like the files; `level` mixes the murmur under the hits. */
+    slot('laugh-track.chip-murmur', 'chip/chip-murmur.wav', chipMurmur, 'The audience murmurs', 'var(--kb-salty)', { loop: true, level: 0.6 }),
+    slot('laugh-track.chip-laugh', 'chip/chip-laugh.wav', chipLaugh, LAUGH, 'var(--kb-pepperoni)'),
+    slot('laugh-track.chip-cheer', 'chip/chip-cheer.wav', chipCheer, CHEER, 'var(--kb-sweet)', { level: 0.8 }),
+    slot('laugh-track.chip-boo', 'chip/chip-boo.wav', chipBoo, BOO, 'var(--kb-salty)', { level: 0.8 }),
     slot('steel-chair.hit', 'steel-chair-hit.mp3', steelChairHit, 'A steel chair clangs', 'var(--kb-salty)'),
     slot('steel-chair.settle-1', 'steel-chair-settle-1.mp3', steelChairSettle1, CLATTER, 'var(--kb-salty)'),
     slot('steel-chair.settle-2', 'steel-chair-settle-2.mp3', steelChairSettle2, CLATTER, 'var(--kb-salty)'),

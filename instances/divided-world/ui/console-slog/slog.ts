@@ -14,11 +14,21 @@
  * from what drained, nothing more. All four are the settings' (`consoleSlog.*`), so the mash is tuned, not rewritten.
  */
 import type { BbNode } from '../../../../engine/bbcode/parse.ts';
+import { visibleWalk } from '../../../../engine/bbcode/visible.ts';
 
-/** What one press may reveal. A band is a slice of an image, from the top: `band` of `bands`, 0 first. */
+/**
+ * What one press may reveal. A band is a slice of an image, from the top: `band` of `bands`, 0 first. A char that stands for the post's visible text has its
+ * visible offset `at` (a quote, code, a link's address and the `[IMG]` lines have none). The rest is what the forms add: `form` is a unit a card's plain form
+ * printed (typed like any, but not the post's own, so the reader's place never counts it); `ghost` is a post's own unit that a replace form stands in for (it
+ * prints nothing and costs no press); `ink` is the run's way of standing out; `dim` is the appendix's prompt line; `art` is one of a `below` art's characters
+ * (a line's leading spaces ride with its first; its first unit carries the art's `label`, the one part a screen reader reads); `br` is the soft line breaks before it (the terminal's own wrapping, never a unit); `row` is the line it prints on.
+ */
 export type Unit =
-  | { readonly kind: 'char'; readonly ch: string; readonly link?: number; readonly href?: string; readonly part?: 'text' | 'address' }
-  | { readonly kind: 'band'; readonly src: string; readonly band: number; readonly bands: number };
+  | {
+      readonly kind: 'char'; readonly ch: string; readonly link?: number; readonly href?: string; readonly part?: 'text' | 'address';
+      readonly at?: number; readonly form?: true; readonly ghost?: true; readonly ink?: 'inverse' | 'bright'; readonly dim?: true; readonly art?: true; readonly label?: string; readonly br?: number; readonly row?: number;
+    }
+  | { readonly kind: 'band'; readonly src: string; readonly band: number; readonly bands: number; readonly br?: number; readonly row?: number };
 
 /** The settings' numbers the mash reads (`consoleSlog.*`, instances/divided-world/cards/console-slog.ts). */
 export interface SlogSettings {
@@ -27,6 +37,8 @@ export interface SlogSettings {
   readonly mostPerPress: number;
   readonly drain: number;
   readonly bands: number;
+  /** How many units before a run's end the cursor starts to be near it (`consoleSlog.near`). */
+  readonly near: number;
 }
 
 /** An image's name: the last part of its address's path, decoded, or the address when there is none. */
@@ -41,26 +53,35 @@ export function imageName(src: string): string {
 
 /** The units of a post's parsed words, `bands` bands to an image. */
 export function unitsOf(nodes: readonly BbNode[], bands = 16): Unit[] {
+  return baseUnits(nodes, bands, visibleWalk(nodes).offsets);
+}
+
+/** `unitsOf` with the visible walk's offsets already in hand: a text, noparse or autolink node's characters carry `at`, their offset in the visible text. */
+export function baseUnits(nodes: readonly BbNode[], bands: number, offsets: ReadonlyMap<BbNode, number>): Unit[] {
   const out: Unit[] = [];
   let links = 0;
-  const chars = (text: string, into: Unit[] = out, more: { link?: number; href?: string; part?: 'text' | 'address' } = {}): void => {
-    for (const ch of text) into.push({ kind: 'char', ch, ...more });
+  const chars = (text: string, into: Unit[] = out, more: { link?: number; href?: string; part?: 'text' | 'address' } = {}, from?: number): void => {
+    let at = from;
+    for (const ch of text) {
+      into.push({ kind: 'char', ch, ...more, ...(at !== undefined ? { at } : {}) });
+      if (at !== undefined) at += ch.length;
+    }
   };
   /* A line of its own: a newline first when the print is not at the start of a line. */
   const startLine = (into: Unit[]): void => {
     const last = into.at(-1);
     if (last !== undefined && !(last.kind === 'char' && last.ch === '\n')) chars('\n', into);
   };
-  const link = (text: string, href: string, into: Unit[]): void => {
+  const link = (text: string, href: string, into: Unit[], from?: number): void => {
     const own = { link: links++, href };
-    chars(text, into, { ...own, part: 'text' });
+    chars(text, into, { ...own, part: 'text' }, from);
     chars(` [${href}]`, into, { ...own, part: 'address' });
   };
   const walk = (list: readonly BbNode[], into: Unit[]): void => {
     for (const n of list) {
       switch (n.type) {
-        case 'text': case 'noparse': chars(n.text, into); break;
-        case 'autolink': link(n.text, n.href, into); break;
+        case 'text': case 'noparse': chars(n.text, into, {}, offsets.get(n)); break;
+        case 'autolink': link(n.text, n.href, into, offsets.get(n)); break;
         case 'url': {
           const inner: Unit[] = [];
           walk(n.children, inner);
