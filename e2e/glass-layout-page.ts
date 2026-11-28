@@ -336,7 +336,22 @@ function rowsOf(all: readonly Element[]): RowFact[] {
   return rows;
 }
 
-const matrixOf = (el: Element): DOMMatrix => linearOf(el) ?? new DOMMatrix();
+/**
+ * The transform the element is drawn at, which is not always its computed one: a transform on a plain inline box does not apply, yet
+ * Chrome still computes it. So it is measured: the box is read with its transform and again with it set aside, and a transform that moves
+ * nothing is not drawn.
+ */
+function matrixOf(el: Element): DOMMatrix {
+  const m = linearOf(el);
+  if (!m || m.isIdentity || !(el instanceof HTMLElement || el instanceof SVGElement)) return new DOMMatrix();
+  const drawn = el.getBoundingClientRect();
+  const was = [el.style.getPropertyValue('transform'), el.style.getPropertyPriority('transform')] as const;
+  el.style.setProperty('transform', 'none', 'important');
+  const bare = el.getBoundingClientRect();
+  el.style.setProperty('transform', was[0], was[1]);
+  const moved = Math.abs(drawn.left - bare.left) + Math.abs(drawn.right - bare.right) + Math.abs(drawn.top - bare.top) + Math.abs(drawn.bottom - bare.bottom);
+  return moved > 0.25 ? m : new DOMMatrix();
+}
 
 /** A static, visible, not-transparent element child: laid out in its parent's flow and drawn. */
 const laidOut = (el: Element) => visible(el) && getComputedStyle(el).position === 'static' && parseFloat(getComputedStyle(el).opacity) !== 0;
@@ -344,7 +359,7 @@ const laidOut = (el: Element) => visible(el) && getComputedStyle(el).position ==
 /**
  * An upright inside its skewed face (refusal 6, e2e/glass-layout.ts): null unless it is visible, statically positioned and has a parent
  * element (its face). `lean` is the net horizontal skew it is drawn at: the face's transform times its own, entry `c`. A transform on a
- * plain `display: inline` box does not apply, and its computed value is 'none', so a counter-skew that stops applying leans at the face's skew.
+ * plain `display: inline` box does not apply (`matrixOf` measures what is drawn), so a counter-skew that stops applying leans at the face's skew.
  */
 function uprightOf(el: Element): UprightFact | null {
   const face = el.parentElement;

@@ -70,8 +70,9 @@ import type { Box } from './glass-text.ts';
  *   - A CALM REGION is an element marked `data-kb-calm-region` (CalmRegion); its box is its border box.
  *   - An UPRIGHT is a visible `.kb-glass-upright` whose `position` is static (an absolute or fixed one, as `.kb-hud-wait`, is placed
  *     by its own rule) and whose parent element is its face. `content` is the face's border box less its border and padding widths;
- *     `rect` the upright's bounding rect; `lean` the `c` entry of the face's computed transform times the upright's ('none' as identity),
- *     which is 0 when the counter-skew applies and tan of the face's skew when it does not. Its PARTS are its direct element children that
+ *     `rect` the upright's bounding rect; `lean` the `c` entry of the face's transform times the upright's, each as drawn: a transform that
+ *     moves nothing when it is set aside is not drawn (a plain inline box's, which Chrome still computes), and counts as identity. So
+ *     `lean` is 0 when the counter-skew applies and tan of the face's skew when it does not. Its PARTS are its direct element children that
  *     are visible, static and not opacity 0; none are taken when the upright is an SVG element (its children are drawing parts, not layout).
  *   - A BLOCK IS ON THE GLASS when an ancestor of it, inside a glass root (`.kb-glass`), holds the
  *     surface's smoke (`.kb-smoke`, which names the surface) that does not hold the block, and the
