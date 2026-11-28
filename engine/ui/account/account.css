@@ -716,10 +716,11 @@
   padding: 8px 10px;
   background: var(--tp-banner);
   border: 1px solid var(--tp-grid);
+  border-radius: var(--tp-radius, 0);
 }
 
 .kb-tp-banner > b {
-  font: bold 1.55em / 1 var(--kb-font-mono);
+  font: bold 1.55em / 1 var(--tp-font-heading, var(--kb-font-mono));
   letter-spacing: 0.09em;
   color: var(--tp-logo);
 }
@@ -739,12 +740,13 @@
   color: var(--tp-navfg);
   border: 1px solid var(--tp-grid);
   border-top: 0;
+  border-radius: var(--tp-radius, 0);
   text-decoration: underline;
 }
 
 .kb-tp-title {
   margin: 8px 0 5px;
-  font: bold 1.27em var(--kb-font-mono);
+  font: bold 1.27em var(--tp-font-heading, var(--kb-font-mono));
 }
 
 .kb-tp-btn {
@@ -757,6 +759,7 @@
   color: var(--tp-button-fg);
   background: var(--tp-button);
   border: 1px solid var(--tp-button-edge);
+  border-radius: var(--tp-radius, 0);
   box-shadow: 1px 1px 2px color-mix(in srgb, var(--tp-fg) 35%, transparent);
 }
 
@@ -767,6 +770,7 @@
   gap: 1px;
   padding: 1px;
   background: var(--tp-grid);
+  border-radius: var(--tp-radius, 0);
 }
 
 .kb-tp-h,
@@ -776,7 +780,7 @@
 
 .kb-tp-h > span {
   padding: 3px 6px;
-  font: bold 0.91em var(--kb-font-mono);
+  font: bold 0.91em var(--tp-font-heading, var(--kb-font-mono));
   background: var(--tp-head);
   color: var(--tp-headfg);
 }
@@ -817,15 +821,29 @@
   background: var(--tp-fg);
 }
 
+.kb-tp-box {
+  container: kb-tp / inline-size;
+}
+
 .kb-tp-tiles {
   --kb-tp-gap: 12px;
   display: grid;
-  /* Five across where they fit (board 19), and fewer, in more rows, where a line would not: the column is never narrower than a tile's longest
-     line at the size in force ("Light and dark", 5.02em of the label size, and "Blue Steel", less) and the tile's 18px of padding and border.
-     A tile's lines never wrap (below), so a line within a pixel of the column's edge cannot take a second line and drop every row under it. */
-  grid-template-columns: repeat(auto-fit, minmax(max(calc((100% - 4 * var(--kb-tp-gap)) / 5), calc(var(--kb-glass-size-label) * 5.1 + 18px)), 1fr));
+  /* The tiles lie in even rows, never one tile alone on a row (ThemeRow sets --kb-tp-count, the themes' length). Where the whole count fits in one
+     line, it is one line (the container query below); on a narrower column the row breaks in three, then two (six: 6, then 3, then 2). A column is
+     never narrower than a tile's longest line at the size in force ("Light and dark", 5.02em of the label size, and "Blue Steel", less) and the
+     tile's 18px of padding and border. A tile's lines never wrap (below), so a line within a pixel of the column's edge cannot take a second line and
+     drop every row under it. */
+  grid-template-columns: repeat(auto-fit, minmax(max(calc((100% - 2 * var(--kb-tp-gap)) / 3), calc(var(--kb-glass-size-label) * 5.1 + 18px)), 1fr));
   gap: var(--kb-tp-gap);
   margin-top: 16px;
+}
+
+/* One line of six needs six floors and five gaps: 6 x 120px + 5 x 12px = 780px of the tiles' own container, which Settings' column (about 660px at
+   1440 and 585px at 1280) never gives and the welcome page's wider one does. */
+@container kb-tp (min-width: 780px) {
+  .kb-tp-tiles {
+    grid-template-columns: repeat(var(--kb-tp-count, 6), minmax(0, 1fr));
+  }
 }
 
 .kb-tp-tile {
@@ -904,6 +922,7 @@
   padding: 4px;
   background: var(--tp-page);
   border: 1px solid var(--kb-glass-ground);
+  border-radius: var(--tp-radius, 0);
 }
 
 .kb-tp-thumb > i {

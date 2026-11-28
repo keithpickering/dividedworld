@@ -64,6 +64,7 @@ const SCOPE: readonly (readonly [string, string])[] = [
   ['--tp-banner', '--kb-banner-bg'], ['--tp-logo', '--kb-logo-fg'], ['--tp-nav', '--kb-nav-bg'], ['--tp-navfg', '--kb-nav-fg'],
   ['--tp-head', '--kb-head-bg'], ['--tp-headfg', '--kb-head-fg'], ['--tp-r1', '--kb-row-1'], ['--tp-r2', '--kb-row-2'], ['--tp-r3', '--kb-row-3'],
   ['--tp-button', '--kb-button-bg'], ['--tp-button-edge', '--kb-button-edge'], ['--tp-button-fg', '--kb-button-fg'], ['--tp-button-case', '--kb-button-case'],
+  ['--tp-radius', '--kb-radius'], ['--tp-font-heading', '--kb-font-heading'],
 ];
 /* The page is drawn from the theme's page ground when it gives one (a tiled page), else from its plain background. */
 const scoped = (p: ThemePreview): CSSProperties => Object.fromEntries([...SCOPE.flatMap(([own, token]) => (p[token] === undefined ? [] : [[own, p[token]]])), ...(p['--kb-page-bg'] === undefined ? [] : [['--tp-page', p['--kb-page-bg']]])]) as CSSProperties;
@@ -132,15 +133,17 @@ export function ThemeRow({ value, onChange, previewed = false, level = 3 }: {
       <legend className="kb-acct-row-legend"><Label className="kb-acct-row-label">Theme</Label></legend>
       <div className="kb-acct-row-body">
         {previewed && <BoardPreview tokens={previewIn(chosen, shownMode(chosen, value.mode, deviceDark))} />}
-        <div className="kb-tp-tiles">
-          {ui.themes.map((t) => (
-            <label key={t.key} className="kb-tp-tile">
-              <input type="radio" name={name} value={t.key} checked={t === chosen} onChange={() => onChange(t === house ? 'default' : t.key)} />
-              <Thumb tokens={previewIn(t, shownMode(t, value.mode, deviceDark))} />
-              <b>{t.name}</b>
-              <span>{MODE_WORDS[t.modes]}</span>
-            </label>
-          ))}
+        <div className="kb-tp-box">
+          <div className="kb-tp-tiles" style={{ '--kb-tp-count': ui.themes.length } as CSSProperties}>
+            {ui.themes.map((t) => (
+              <label key={t.key} className="kb-tp-tile">
+                <input type="radio" name={name} value={t.key} checked={t === chosen} onChange={() => onChange(t === house ? 'default' : t.key)} />
+                <Thumb tokens={previewIn(t, shownMode(t, value.mode, deviceDark))} />
+                <b>{t.name}</b>
+                <span>{MODE_WORDS[t.modes]}</span>
+              </label>
+            ))}
+          </div>
         </div>
         {previewed && <p className="kb-acct-row-sentence">Applies to the board at once, on every device you sign in on.</p>}
       </div>

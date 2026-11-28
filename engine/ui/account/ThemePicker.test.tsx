@@ -91,6 +91,17 @@ describe('Settings › The board', () => {
     expect(within(preview).getByText('Start a thread')).toBeInTheDocument();
   });
 
+  test('the preview carries the chosen theme\'s corners and heading font, for the miniature and the thumbs to draw', async () => {
+    const w = world();
+    open(w.fake);
+    await screen.findByRole('radiogroup', { name: 'Theme' });
+    const preview = banner().closest<HTMLElement>('.kb-tp-big')!;
+    expect(preview.style.getPropertyValue('--tp-radius')).toBe('test--kb-radius');
+    expect(preview.style.getPropertyValue('--tp-font-heading')).toBe('test--kb-font-heading');
+    /* each tile's thumb is drawn from its own theme's tokens too */
+    expect(document.querySelector<HTMLElement>('.kb-tp-thumb')!.style.getPropertyValue('--tp-radius')).toBe('test--kb-radius');
+  });
+
   test('the miniature\'s button wears the theme\'s own letter case, not one case for every theme', async () => {
     const w = world();
     open(w.fake);

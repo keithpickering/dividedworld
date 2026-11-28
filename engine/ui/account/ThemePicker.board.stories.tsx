@@ -3,7 +3,7 @@
  * `20-theme-picker-one-mode.html` (Hot Rod chosen, the Mode row held to dark) and `21-theme-picker-phone.html` (390 by 844): the screen itself
  * (`SettingsScreen`) in the glass's page shell, as the route /settings?section=board puts it, signed in.
  *
- * The five themes are the instance's own: the composition root (.storybook/preview.tsx) hands every story the instance's `InstanceUi`, so
+ * The themes are the instance's own: the composition root (.storybook/preview.tsx) hands every story the instance's `InstanceUi`, so
  * the tiles and the miniature are drawn from its theme files, as the app draws them, and this story names no instance and holds no color.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
