@@ -1727,6 +1727,10 @@ describe('Autocorrect: the plain form', () => {
     const rs = ran({ body: 'big mario cat', plays: [playOf(1, 'big mario cat', 'Wario'), playOf(2, 'mario', 'Luigi')] });
     expect(formed(rs).map((r) => r.plain!.text)).toEqual(['[Wario]', '[Luigi]', '']);
   });
+  test('a lower strip that starts under a higher one still prints its replacement once, where it first shows', () => {
+    const rs = ran({ body: 'big mario cat', plays: [playOf(1, 'mario cat', 'Wario'), playOf(2, 'big mario', 'Luigi')] });
+    expect(formed(rs).map((r) => r.plain!.text)).toEqual(['[Luigi]', '', '[Wario]']);
+  });
   test('redrawn: no tape, no pieces, no residue, no room and no anchors are drawn, and the runs still carry their forms', () => {
     const runs = { now: [] as readonly TextRun[] };
     mount({ body: 'mario and mario', redrawn: true, runs, states: { k1: savedOf({ peeled: [0] }) } });

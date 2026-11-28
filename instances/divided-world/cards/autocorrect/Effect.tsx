@@ -1108,6 +1108,8 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
   /* The line: the stacks' words cut at every strip's end, with an anchor at each taped strip's start and the room at each end. */
   const runs = useMemo<TextRun[]>(() => stacks.flatMap((stack) => {
     const cuts = [...new Set(stack.flatMap((s) => [s.from, s.to]))].sort((a, b) => a - b);
+    /* The strips whose replacement has been printed, in the first run each is on top of. */
+    const printed = new Set<string>();
     return cuts.slice(0, -1).map((start, i): TextRun => {
       const end = cuts[i + 1]!;
       const id = `${start}-${end}`;
@@ -1115,9 +1117,11 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
       const anchors = stack.filter((s) => s.from === start && liveKeys.has(s.key)).sort((a, b) => b.z - a.z);
       const room = redrawn ? 0 : rooms[String(end)] ?? 0;
       const wholeAttr = whole[String(stack[0]!.from)] ? { 'data-kb-ac-whole': '' } : null;
-      /* The form: the top live strip over these words prints its replacement in brackets, in reverse video, once (in the first run it lies over); a strip peeled whole leaves the words. */
+      /* The form: the top live strip over these words prints its replacement in brackets, in reverse video, once (in the first run it is on top of); a strip peeled whole leaves the words. */
       const top = stack.filter((s) => liveKeys.has(s.key) && s.from <= start && s.to >= end).sort((a, b) => b.z - a.z)[0];
-      const plain = top ? { text: start === top.from ? `[${top.replacement}]` : '', ink: 'inverse' as const } : null;
+      const first = top !== undefined && !printed.has(top.key);
+      if (top) printed.add(top.key);
+      const plain = top ? { text: first ? `[${top.replacement}]` : '', ink: 'inverse' as const } : null;
       return {
         start, end, key: `ac:${id}`, z: 0, mode: 'wrap',
         ...(plain ? { plain } : null),
