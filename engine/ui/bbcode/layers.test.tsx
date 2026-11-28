@@ -246,6 +246,12 @@ describe('text layers', () => {
       // the wrap is under the replace, so the replace covers it: one text piece for 0-13
       expect(shape(ps)).toEqual(['text:0-13:[X]', 'own:13-18: four']);
     });
+    test('a higher run splitting a replace: the first stretch carries the text, the later one stands for its offsets with nothing', () => {
+      const r = pl(strip(0, 13, 'x'), { text: '[X]' });
+      const ps = plainOf(text, [r, strip(4, 7, 'y', 1)]);
+      expect(shape(ps)).toEqual(['text:0-4:[X]', 'own:4-7:two', 'text:7-13:', 'own:13-18: four']);
+      expect(ps[2]!.run).toBe(r);
+    });
     test('before and after are zero-width around the run\'s words', () => {
       const r = pl(band(4, 7), { before: '<', after: '>', ink: 'bright' });
       expect(shape(plainOf(text, [r]))).toEqual(['own:0-4:one ', 'before:4-4:<', 'own:4-7:two', 'after:7-7:>', 'own:7-18: three four']);

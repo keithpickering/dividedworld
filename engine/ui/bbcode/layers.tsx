@@ -51,7 +51,7 @@ export interface TextRun {
 }
 
 /**
- * A run's form when a card redraws the post as plain text in a medium of its own (a terminal). A redrawer reads these in its own
+ * A run's form when a card redraws the post as plain text in a medium of its own. A redrawer reads these in its own
  * way and the renderer ignores them: the engine names no card and no medium. Everything is optional.
  */
 export interface PlainForm {
@@ -62,9 +62,9 @@ export interface PlainForm {
   readonly after?: string;
   /** Lines printed under the line the run's last character ends on, the art laid out from that character's `column` and the line's width in `columns`; `label` is the one part a screen reader reads (the art is hidden from it), and is given to `art` to place. */
   readonly below?: { readonly art: (column: number, columns: number, label: string) => string[]; readonly label: string };
-  /** A piece printed after the post, as another file. */
+  /** A piece printed after the post, as another file. Read on a `mark` run only (the form at its one offset); ignored on a replace or wrap run. */
   readonly appendix?: { readonly name: string; readonly text: string };
-  /** How the run's printed characters stand out: each a redrawer's own drawing of it (reverse video, brighter phosphor). */
+  /** How the run's printed characters stand out: each a redrawer's own drawing of it (a stronger ink, say, or an inverted one). */
   readonly ink?: 'inverse' | 'bright';
   /** Told, from 0 to 1, how near the cursor is to the run's end as the reader types toward it (over a redrawer's last few units); 0 once passed. */
   readonly near?: (share: number) => void;
@@ -129,7 +129,7 @@ export function stretchesOf(length: number, runs: readonly TextRun[]): Stretch[]
 /**
  * A piece of the plain-text view of a post: the post's own characters (`own`), a run's `text` standing for the visible offsets it
  * replaces (`text`; a later stretch of the same run stands for its offsets with `text: ''`), a run's `before` or `after`, or a mark's
- * `appendix` (named `name`). `start` and `end` are visible offsets: a form with no words of its own (before, after, appendix) is
+ * `appendix` (named `name`). A form at one offset, `appendix` among them, is read on a `mark` run and ignored on a replace or wrap run. `start` and `end` are visible offsets: a form with no words of its own (before, after, appendix) is
  * zero-width, so a redrawer counts the post's own units under any piece. `run` is the run on top there (null for none), whose
  * `ink`, `near`, `typed` and `below` the redrawer reads; the last piece of a run is the one that ends where the run does.
  */
