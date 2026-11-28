@@ -47,7 +47,7 @@ interface Options {
   readonly plays?: CardPlay[]; readonly written?: Record<string, Written>; readonly states?: Record<string, EffectState>;
   readonly version?: string | null; readonly author?: boolean; readonly still?: boolean; readonly moment?: boolean; readonly covered?: boolean; readonly redrawn?: boolean; readonly save?: EffectProps['save'];
 }
-interface Live { written: Record<string, Written>; states: Record<string, EffectState>; version: string | null; covered: boolean }
+interface Live { written: Record<string, Written>; states: Record<string, EffectState>; version: string | null; covered: boolean; redrawn: boolean }
 /** The runs a TextLayer above the words holds, as the words see them. */
 let laid: readonly TextRun[] = [];
 function Probe() { laid = useTextLayers(); return null; }
@@ -57,13 +57,13 @@ function mount(o: Options = {}) {
   const plays = o.plays ?? [playOf(1)];
   let set: (next: Partial<Live>) => void = () => {};
   function Host() {
-    const [live, setLive] = useState<Live>({ written: o.written ?? { y1: text(SIXTY) }, states: o.states ?? {}, version: o.version === undefined ? 'v1' : o.version, covered: o.covered ?? false });
+    const [live, setLive] = useState<Live>({ written: o.written ?? { y1: text(SIXTY) }, states: o.states ?? {}, version: o.version === undefined ? 'v1' : o.version, covered: o.covered ?? false, redrawn: o.redrawn ?? false });
     set = (next) => setLive((was) => ({ ...was, ...next }));
     return (
       <YouWereSayingEffect
         covered={live.covered}
         post={post} plays={plays} states={live.states} released={new Set()} written={new Map(Object.entries(live.written))} {...(live.version === null ? {} : { version: live.version })}
-        reader={{ author: o.author ?? false, caster: false }} place="thread" reach="post" still={o.still ?? false} {...(o.redrawn ? { redrawn: true as const } : {})} moment={o.moment ? { at: Date.parse('2026-11-07T10:30:00Z') } : null} save={save}
+        reader={{ author: o.author ?? false, caster: false }} place="thread" reach="post" still={o.still ?? false} {...(live.redrawn ? { redrawn: true as const } : {})} moment={o.moment ? { at: Date.parse('2026-11-07T10:30:00Z') } : null} save={save}
         release={async (play) => ({ ok: true, value: { play, releasedAt: '' } })} show={() => {}} met={() => {}} ink={NO_INK} holdScreen={() => {}} marks={null} nameOf={() => 'Spritey'} give={async () => ({ ok: false, error: 'no' })} moreGifts={async () => {}} wallet={null}
       >
         <p data-words>The old voice</p><Probe />
@@ -1010,6 +1010,22 @@ describe('redrawn: the appendix', () => {
     expect(pieces).toHaveLength(1);
     expect(pieces[0]).toMatchObject({ start: 13, end: 13, name: 'continued.txt', text: 'tail.' });
     expect(document.body.textContent).toBe('The old voice');
+  });
+  test('after a release the tail types in again, and again after a second redraw and release', async () => {
+    const world = mount({ redrawn: true, written: { y1: text(SIXTY) } });
+    expect(block()).toBeNull();
+    world.change({ redrawn: false });
+    await see(true);
+    expect(shownText().length).toBeLessThan(SIXTY.length);
+    await tick(3000);
+    expect(shownText()).toBe(SIXTY);
+    world.change({ redrawn: true });
+    expect(block()).toBeNull();
+    world.change({ redrawn: false });
+    await see(true);
+    expect(shownText().length).toBeLessThan(SIXTY.length);
+    await tick(3000);
+    expect(shownText()).toBe(SIXTY);
   });
   test('a waiting play adds nothing and a post with only waiting plays gives no mark', () => {
     mount({ redrawn: true, plays: [playOf(1), playOf(2)], written: { y1: text('there.'), y2: { waiting: true } as Written } });

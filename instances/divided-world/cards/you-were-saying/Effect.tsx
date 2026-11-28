@@ -233,7 +233,7 @@ export function YouWereSayingEffect({ plays, states, written, version, reader, s
       see(showing && !latest.current.covered);
     });
     return () => { stopWatching(); watched.current = false; inView.current = false; stop(); };
-  }, [showing, still, stop, see]);
+  }, [showing, still, redrawn, stop, see]);
   useEffect(() => { if (watched.current && inView.current === covered) see(!covered); }, [covered, see]);
 
   /* Words that arrive while the post is in view type in after the ones before; a new version (an edit) types in whole, and is not the old one's clear. */
