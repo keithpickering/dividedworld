@@ -106,7 +106,8 @@ end $$;
 
 -- ---- 2. Every function a granted view calls is one its reader may execute (the catalog) ----
 -- A view's rule depends on each function and operator it calls (pg_depend); a view it reads is followed to its own, since its calls are checked against the same reader. A materialized view is not
--- followed: its functions ran at its refresh.
+-- followed: its functions ran at its refresh. What the catalog cannot see: a call inside the body of a function the view calls (pg_depend stops at that function; a security definer's body runs as its
+-- owner, but an invoker's runs as the reader) and a policy on a table a security_invoker view reads. Section 3 reads every view as its reader, and is the backstop for those.
 do $$
 declare
   bad text;
@@ -154,11 +155,14 @@ begin
     n := n + 1;
     begin
       if v.role = 'authenticated' then perform tests.become((select id from auth.users where email = 'vr-ann@test.invalid')); else perform tests.become_anon(); end if;
-      execute format('select count(to_jsonb(x)) from (select * from %I) x', v.relname);
+      execute format('select count(to_jsonb(x)) from (select * from public.%I) x', v.relname);
       perform tests.unbecome();
-    exception when insufficient_privilege then
-      perform tests.unbecome();
-      bad := bad || format(E'\n  %s reading %s: %s', v.role, v.relname, sqlerrm);
+    exception
+      when insufficient_privilege then
+        perform tests.unbecome();
+        bad := bad || format(E'\n  %s reading %s: %s', v.role, v.relname, sqlerrm);
+      when others then
+        raise exception '% reading %: % %', v.role, v.relname, sqlstate, sqlerrm;
     end;
   end loop;
   perform pg_temp.expect(n > 50, format('only %s view reads were found to make', n));
