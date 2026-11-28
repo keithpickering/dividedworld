@@ -190,6 +190,7 @@ export function writeFaults(files) {
     }
     const bytes = Buffer.from(sql, 'utf8');
     for (const raw of stmts) {
+      /** @type {any} A raw statement of the parse tree, one key naming its kind. */
       const stmt = raw.stmt ?? {};
       if (stmt.CreateFunctionStmt) {
         const s = stmt.CreateFunctionStmt;
