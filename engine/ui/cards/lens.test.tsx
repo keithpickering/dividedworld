@@ -3112,7 +3112,7 @@ describe('a spent kind', () => {
   const rowOf = (id: Id) => lens().querySelector<HTMLElement>(`[data-kb-play="${id}"]`)!;
   /** The view a kind's effect last gave, as the page holds it: it keeps saying so after its plays end. */
   const smoking = { progress: null, state: 'Smoke over the words', ends: 'Ends in the smoke.', yours: false, controls: [], notes: {} };
-  type Spec = { readonly id: string; readonly ends?: 'past' | 'older' | 'ahead'; readonly reversed?: true; readonly opened?: true; readonly untaken?: true };
+  type Spec = { readonly id: string; readonly ends?: 'past' | 'older' | 'ahead'; readonly reversed?: true; readonly opened?: true | { readonly did: 'landed' | 'returned' | 'given'; readonly inside: { readonly card: string } | { readonly gear: string }; readonly why?: string }; readonly untaken?: true };
   const gimmicked = { ...instance, cards: instance.cards.map((c) => (c.key === 'k2' ? { ...c, play: 'use' as const, gimmick: { kind: 'noQuote' as const }, lasts: { unit: 'day' as const, count: 7 } } : c)) };
   const keeper = { ...instance, cards: instance.cards.map((c) => (c.key === 'k2' ? { ...c, keeps: true as const } : c)) };
   /** The kind's plays drawn by the marks, from Acts as the page would write them, each end 'past' (an hour ago), 'older' (two hours ago) or 'ahead'; the stub view set on the kind when asked. */
@@ -3127,11 +3127,16 @@ describe('a spent kind', () => {
       return { ...base, id: p.id, kind: 'card' as const, payload, currentPayload: payload, ...(p.untaken ? { untaken: true } : {}) };
     }));
     store.add(specs.filter((p) => p.reversed).map((p) => ({ ...base, id: `${p.id}-end`, kind: 'card_end' as const, targetActId: p.id, payload: { why: 'reversed', by: 'admin' }, currentPayload: {} })));
-    store.add(specs.filter((p) => p.opened).map((p) => ({ ...base, id: `${p.id}-open`, kind: 'open_gift' as const, targetActId: p.id, payload: { box: p.id, did: 'landed', gift: 'gift', why: null }, currentPayload: {} })));
+    /* The author's own open: the post's author is Gloomba here, and the box's giver is Spritey. An older open names nothing of what was inside. */
+    store.add(specs.filter((p) => p.opened).map((p) => {
+      const o = p.opened;
+      const payload = o === true || o === undefined ? { box: p.id, did: 'landed', gift: 'gift', why: null } : { box: p.id, did: o.did, how: o.did === 'landed' ? 'spring' : 'give', inside: o.inside, gift: null, why: o.why ?? null };
+      return { ...base, character: w.gloomba, id: `${p.id}-open`, kind: 'open_gift' as const, targetActId: p.id, payload, currentPayload: {} };
+    }));
     store.setBilling(w.second, specs.map((p) => p.id));
     if (opts.view) store.setView(w.second, 'k2', smoking);
     const inst = opts.instance ?? instance;
-    renderIn(w.fake, <LensProvider><PostMarks post={w.second} plays={store} to="/post" nameOf={() => 'Spritey'} faceOf={() => null} tallies={createTallies()} mine={createMine()} compare={false} moments={false} onSpin={() => {}} {...(opts.then ? { then: opts.then } : {})} /></LensProvider>, { path: '/', instance: inst, cards });
+    renderIn(w.fake, <LensProvider><PostMarks post={w.second} plays={store} to="/post" nameOf={(c) => (c === w.gloomba ? 'Gloomba' : 'Spritey')} faceOf={() => null} tallies={createTallies()} mine={createMine()} compare={false} moments={false} onSpin={() => {}} {...(opts.then ? { then: opts.then } : {})} /></LensProvider>, { path: '/', instance: inst, cards });
     return { w, at };
   }
   const openMark = async () => { await userEvent.click(await screen.findByRole('button', { name: /^Card 2, \d plays?/u })); };
@@ -3207,6 +3212,42 @@ describe('a spent kind', () => {
     expect(rowOf('o').textContent).toContain(openedWords());
     expect(endsLine()).toBeNull();
     expect(problems()).toEqual([]);
+  });
+
+  /** The instance's own gear, which the engine names by key alone. */
+  const geared = { ...instance, gear: [{ key: 'top-hat', name: 'Top Hat', line: 'Tall.', rarity: 'common' as const }] };
+  const when = dayAndTime('2026-10-01T00:00:00Z');
+  const said = async (opened: Spec['opened']) => {
+    width(false);
+    strip([{ id: 'o', opened }], { instance: geared });
+    await openMark();
+    await userEvent.click(whoButton());
+    await unfold('o');
+    return rowOf('o').textContent;
+  };
+
+  test('an opened box says what it held and how it came out, in each of four lines (gear in the giftbox, section 4)', async () => {
+    expect(await said({ did: 'landed', inside: { card: 'k1' } })).toContain(`Opened by Gloomba, ${when}: it held Card 1, played on this post.`);
+    cleanup();
+    expect(await said({ did: 'returned', inside: { card: 'k1' }, why: 'the post is warded' })).toContain(`Opened by Gloomba, ${when}: it held Card 1, which could not land: the post is warded. It went back to Spritey.`);
+    cleanup();
+    expect(await said({ did: 'given', inside: { card: 'k1' } })).toContain(`Opened by Gloomba, ${when}: it held Card 1, given to Gloomba.`);
+    cleanup();
+    expect(await said({ did: 'given', inside: { gear: 'top-hat' } })).toContain(`Opened by Gloomba, ${when}: it held Top Hat, given to Gloomba.`);
+  });
+
+  test('an opened gear box keeps its mark, and its row can be reacted to', async () => {
+    width(false);
+    strip([{ id: 'o', opened: { did: 'given', inside: { gear: 'top-hat' } } }], { instance: geared });
+    await openMark();
+    await userEvent.click(whoButton());
+    await unfold('o');
+    expect(within(rowOf('o')).getByRole('button', { name: 'React' })).toBeInTheDocument();
+    expect(problems()).toEqual([]);
+  });
+
+  test('an open from before the Act named what was inside says only who opened it', async () => {
+    expect(await said(true)).toContain(openedWords());
   });
 
   test('a kind of an opened box and one an admin ended is over, and each play says its own end', async () => {

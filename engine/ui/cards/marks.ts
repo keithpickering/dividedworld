@@ -6,7 +6,7 @@
 import type { Tally } from '../data/api.ts';
 import type { GimmickEffect } from '../../rules/cards.ts';
 import type { Span } from '../../rules/types.ts';
-import type { CardPlay } from './types.ts';
+import type { CardPlay, Opening } from './types.ts';
 import { dayAndTime } from '../characters/format.ts';
 import { orbs } from './faces.ts';
 import { shareWords } from '../copy-words.ts';
@@ -139,8 +139,27 @@ export const caughtWords = (trap: string | null, fate?: { readonly taken?: strin
 
 /** The Lens's state for a play an admin ended: plain words, never in character. Its layer is off for everyone and nothing was refunded. */
 export const endedWords = (): string => 'Ended by an admin';
-/** The Lens's state for a present its post's author opened: plain words, naming no card. Its gift was tried then, and the log of whoever gave it says how that came out; no admin ended it. */
-export const openedWords = (): string => 'Opened by the post\'s author';
+/** The names `openedWords` says: the box's post's author and its giver, and the instance's own words for a card and for a gear by key (the engine names none). */
+export interface OpenedNames {
+  readonly author: string;
+  readonly giver: string;
+  readonly card: (key: string) => string;
+  readonly gear: (key: string) => string;
+}
+
+/**
+ * The Lens's state for a present its post's author opened (gear in the giftbox design, section 4): in the glass's plain voice, what the box held and how it came out, whichever it was: public from the open.
+ * An open from before the Act named what was inside has no `opening`, and says only who opened it. No admin ended it, whatever the words.
+ */
+export function openedWords(opening?: Opening, names?: OpenedNames): string {
+  if (!opening || !names) return 'Opened by the post\'s author';
+  const by = `Opened by ${names.author}, ${dayAndTime(opening.at)}`;
+  if ('gear' in opening.inside) return `${by}: it held ${names.gear(opening.inside.gear)}, given to ${names.author}.`;
+  const card = names.card(opening.inside.card);
+  if (opening.did === 'given') return `${by}: it held ${card}, given to ${names.author}.`;
+  if (opening.did === 'returned') return `${by}: it held ${card}, which could not land: ${opening.why ?? 'it had no place there'}. It went back to ${names.giver}.`;
+  return `${by}: it held ${card}, played on this post.`;
+}
 /**
  * The Lens's words for a play whose first generation failed: it did not take, so its text never arrived and it is not in effect on the post.
  * Plain and true for every reader, in the glass's voice: it names no card and claims nothing about a hand or an Aura (a Mod Bot's play has none).

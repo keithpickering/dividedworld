@@ -8,6 +8,7 @@ import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { axeViolations } from '../../../../engine/ui/a11y.ts';
 import type { Act } from '../../../../engine/ui/data/api.ts';
+import type { Gift } from '../../../../engine/rules/cards.ts';
 import type { ConfigFormProps } from '../../../../engine/ui/cards/types.ts';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { instance } from '../../index.ts';
@@ -20,8 +21,8 @@ const HAND = ['whoops', 'force-field', 'glitter-bomb', 'graffiti', 'hot-box', 'y
 
 /** The play form's part: it holds the gift the form chooses, as the engine's play form does, and reports each choice. */
 function Host({ onGift, hand = HAND, gimmicks }: { readonly gimmicks?: ConfigFormProps['gimmicks']; readonly onGift: (gift: ConfigFormProps['wrap'] extends infer W ? (W extends { gift: infer G } ? G : never) : never) => void; readonly hand?: typeof HAND }) {
-  const [gift, setGift] = useState<{ readonly card: string; readonly config: Readonly<Record<string, unknown>> } | null>(null);
-  return <ConfigForm config={undefined} onChange={() => {}} post={post} id="play" faceDown="no" {...(gimmicks ? { gimmicks } : {})} wrap={{ hand, gift, onGift: (next) => { setGift(next); onGift(next); } }} />;
+  const [gift, setGift] = useState<Gift | null>(null);
+  return <ConfigForm config={undefined} onChange={() => {}} post={post} id="play" faceDown="no" {...(gimmicks ? { gimmicks } : {})} wrap={{ hand, wardrobe: [], gift, onGift: (next) => { setGift(next); onGift(next); } }} />;
 }
 const form = (onGift = vi.fn(), hand = HAND, gimmicks?: ConfigFormProps['gimmicks']) => ({ onGift, ...renderInWorld(<Host onGift={onGift} hand={hand} {...(gimmicks ? { gimmicks } : {})} />, { instance, cards: cardsUi }) });
 const choice = (name: string) => screen.getByRole('radio', { name });
@@ -48,9 +49,9 @@ describe('Present For You\'s play form', () => {
   test('choosing a card gives it to the play form with no settings yet, and shows that card\'s own form for the post', () => {
     const { onGift } = form();
     fireEvent.click(choice('Hot Box'));
-    expect(onGift).toHaveBeenNthCalledWith(1, { card: 'hot-box', config: {} });
+    expect(onGift).toHaveBeenNthCalledWith(1, { kind: 'card', card: 'hot-box', config: {}, how: 'spring' });
     /* The chosen card's own form then gives its first settings (Hot Box's first swatch), as the gift's. */
-    expect(onGift).toHaveBeenLastCalledWith({ card: 'hot-box', config: { color: expect.stringMatching(/^#[0-9a-f]{6}$/u) } });
+    expect(onGift).toHaveBeenLastCalledWith({ kind: 'card', card: 'hot-box', config: { color: expect.stringMatching(/^#[0-9a-f]{6}$/u) }, how: 'spring' });
     expect(choice('Hot Box')).toBeChecked();
     /* Hot Box's form picks the smoke's color. */
     expect(screen.getByRole('group', { name: /color/iu })).toBeInTheDocument();
@@ -80,7 +81,7 @@ describe('Present For You\'s play form', () => {
     fireEvent.click(choice('Buzzkill'));
     const ends = screen.getByRole('group', { name: 'The Gimmick it ends' });
     fireEvent.click(within(ends).getAllByRole('radio')[0]!);
-    expect(onGift).toHaveBeenLastCalledWith({ card: 'buzzkill', config: { play: '3f1c2a54-8d1e-4b0a-9a56-0c6d1b7e2f10' } });
+    expect(onGift).toHaveBeenLastCalledWith({ kind: 'card', card: 'buzzkill', config: { play: '3f1c2a54-8d1e-4b0a-9a56-0c6d1b7e2f10' }, how: 'spring' });
   });
 
   test('has no accessibility violations', async () => {

@@ -23,7 +23,7 @@ export function ConfigForm({ post, id, wrap, castable, gimmicks }: ConfigFormPro
   if (!wrap) return null;
   /* The form offers the Moves to spring only for now; the choice to give a card or a piece of gear comes with its own task (gear in the giftbox, Task 5). */
   const choices = giftChoices(presentForYou, wrap.hand, instance.settings).filter((c) => c.spring).map((c) => c.card);
-  const chosen = wrap.gift === null ? undefined : choices.find((c) => c.key === wrap.gift!.card);
+  const chosen = wrap.gift === null || wrap.gift.kind !== 'card' ? undefined : choices.find((c) => c.key === (wrap.gift as { card: string }).card);
   const Own = chosen === undefined ? undefined : ui.cards.find((c) => c.key === chosen.key)?.ConfigForm;
   return (
     <div className="dw-present-form">
@@ -36,16 +36,16 @@ export function ConfigForm({ post, id, wrap, castable, gimmicks }: ConfigFormPro
             <div role="radiogroup" aria-labelledby={label} className="dw-present-cards">
               {choices.map((c) => (
                 <label key={c.key} className="dw-present-card">
-                  <input type="radio" name={`${id}-gift`} checked={chosen?.key === c.key} onChange={() => wrap.onGift({ card: c.key, config: {} })} />
+                  <input type="radio" name={`${id}-gift`} checked={chosen?.key === c.key} onChange={() => wrap.onGift({ kind: 'card', card: c.key, config: {}, how: 'spring' })} />
                   <span>{c.name}</span>
                 </label>
               ))}
             </div>
           </fieldset>
         )}
-      {chosen !== undefined && wrap.gift !== null && (
+      {chosen !== undefined && wrap.gift?.kind === 'card' && (
         <>
-          {Own && <div key={chosen.key}><Own config={wrap.gift.config} onChange={(config) => wrap.onGift({ card: chosen.key, config })} post={post} id={`${id}-${chosen.key}`} faceDown="no" {...(castable ? { castable } : {})} {...(gimmicks ? { gimmicks } : {})} /></div>}
+          {Own && <div key={chosen.key}><Own config={wrap.gift.config} onChange={(config) => wrap.onGift({ kind: 'card', card: chosen.key, config, how: 'spring' })} post={post} id={`${id}-${chosen.key}`} faceDown="no" {...(castable ? { castable } : {})} {...(gimmicks ? { gimmicks } : {})} /></div>}
           <p className="kb-play-fine">{paidWords(chosen.name)}</p>
           {chosen.writes !== undefined && <p className="kb-play-fine">{writesWords(chosen.name)}</p>}
         </>
