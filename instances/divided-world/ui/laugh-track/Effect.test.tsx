@@ -20,7 +20,7 @@ import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { AutocorrectEffect } from '../../cards/autocorrect/Effect.tsx';
 import { sounds } from '../sounds.ts';
 import { seeded } from '../seeded.ts';
-import { DEFAULTS, LaughTrackEffect, __resetPointer } from './Effect.tsx';
+import { DEFAULTS, LaughTrackEffect, __resetMurmur, __resetPointer } from './Effect.tsx';
 import { defaults as instanceDefaults } from '../../settings.ts';
 import type { PlaceSpec } from './watch.ts';
 
@@ -134,6 +134,7 @@ let heard: ReturnType<typeof fakeSoundHub>;
 
 beforeEach(() => {
   __resetPointer();
+  __resetMurmur();
   hub.mode = 'fake'; hub.specs = []; hub.offs = []; hub.gone = new Set(); hub.forgets = 0; hub.gameOn = false; hub.quiets = [];
   heard = fakeSoundHub();
   hub.sound = heard as unknown as typeof hub.sound;
@@ -743,6 +744,37 @@ describe('Laugh Track: under Console Slog (the chip crowd)', () => {
     expect(live()).toHaveLength(5);
     m.redraw(true);
     expect(live()).toHaveLength(0);
+  });
+
+  test('two redrawn posts share one murmur: it ends only when every share on the page is 0', () => {
+    const one = mount({ redrawn: true });
+    const first = runs().map((r) => r.plain!);
+    const two = mount({ redrawn: true });
+    const second = runs().map((r) => r.plain!);
+    act(() => { first[0]!.near!(0.5); second[0]!.near!(0.8); });
+    expect(heard.loop).toHaveBeenCalledTimes(1);
+    act(() => { first[0]!.near!(0); });
+    expect(heard.handle.stop).not.toHaveBeenCalled();
+    expect(heard.handle.setGain).toHaveBeenLastCalledWith(0.8 * DEFAULTS.murmurMost / 100);
+    two.unmount();
+    expect(heard.handle.stop).toHaveBeenCalledTimes(1);
+    one.unmount();
+  });
+
+  test('Game sounds toggled while near stops the loop once and starts a new one at the next share', () => {
+    const m = mount({ redrawn: true });
+    act(() => { plain(0).near!(0.5); });
+    expect(heard.loop).toHaveBeenCalledTimes(1);
+    hub.gameOn = true;
+    m.cover(true);
+    expect(heard.handle.stop).toHaveBeenCalledTimes(1);
+    expect(heard.loop).toHaveBeenCalledTimes(2);
+  });
+
+  test('near after typed on the same place adds nothing', () => {
+    mount({ redrawn: true });
+    act(() => { plain(0).typed!(); plain(0).near!(0.9); });
+    expect(heard.loop).not.toHaveBeenCalled();
   });
 
   test('letting the redrawer go puts the murmur out', () => {

@@ -54,3 +54,20 @@ test('the sad trombone is 1.4 s, the bench\'s 1.2 s fall and a short tail, and i
   assert.ok(Math.abs(pcm.length / 22050 - 1.4) < 0.01);
   assert.ok(Math.max(...pcm) > 8000);
 });
+
+const crossings = (pcm: Int16Array, from: number, to: number) => {
+  let n = 0;
+  for (let i = Math.round(from * 22050) + 1; i < Math.round(to * 22050); i++) if ((pcm[i - 1]! < 0) !== (pcm[i]! < 0)) n++;
+  return n / (to - from);
+};
+
+test('the sad trombone falls: its zero crossings are fewer near the end than near the start', () => {
+  const pcm = pcmOf('chip-boo.wav');
+  const start = crossings(pcm, 0.2, 0.4);
+  const end = crossings(pcm, 0.9, 1.1);
+  assert.ok(end < 0.8 * start, `${end} crossings a second late against ${start} early`);
+});
+
+test('the murmur, the laugh and the cheer are not silent', () => {
+  for (const n of ['chip-murmur.wav', 'chip-laugh.wav', 'chip-cheer.wav']) assert.ok(Math.max(...pcmOf(n)) > 1000, n);
+});

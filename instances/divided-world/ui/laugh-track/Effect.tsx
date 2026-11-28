@@ -63,6 +63,24 @@ const unlisten = () => { if (--listeners === 0) document.removeEventListener('po
 /** For tests: forget where the mouse was. */
 export const __resetPointer = () => { lastPointer = null; };
 
+/* The chip crowd's murmur is one loop for the page, as the watcher's loops are: every redrawn post's places add their share here, keyed by the effect and the place, and the loop
+   ends only when every share on the page is 0. A loop per post would share a group and a caption id, so one post's would end another's. */
+const shares = new Map<string, number>();
+let murmur: ReturnType<ReturnType<typeof useSound>['loop']> | null = null;
+let effects = 0;
+const setMurmur = (sound: ReturnType<typeof useSound>, murmurMost: number, fadeMs: number) => {
+  const most = Math.max(0, ...shares.values());
+  if (most > 0) {
+    murmur ??= sound.loop(MURMUR, { group: 'audience-build', id: `laugh-track:${MURMUR_ID}` });
+    murmur.setGain(most * murmurMost / 100);
+  } else if (murmur) {
+    murmur.stop(fadeMs);
+    murmur = null;
+  }
+};
+/** For tests: forget the page's murmur. */
+export const __resetMurmur = () => { shares.clear(); murmur = null; };
+
 /** The numbers the screens read from the card's settings when the instance has not set them (laugh-track.ts `screenReads`). */
 export const DEFAULTS = { line: 40, reachRem: 12, murmurMost: 35, fadeMs: 250, markMost: 100 } as const;
 /** The loop that builds before each kind of hit, by sound. */
@@ -160,34 +178,28 @@ export function LaughTrackEffect({ post, plays, show, met, moment, covered, redr
   /* Under Console Slog (`redrawn`) the effect gives the terminal each run's `plain` form, and the terminal says how near its cursor is (`near`) and when it types past
      the place (`typed`). The crowd's murmur is one loop for the whole post: its gain follows the nearest place and it ends when every place's share is 0. Nothing here
      reads who wrote the post or cast the card; the terminal's forms are computed from what every reader loads. */
-  const shares = useRef(new Map<string, number>());
-  const murmur = useRef<ReturnType<typeof sound.loop> | null>(null);
-  const setMurmur = useCallback(() => {
-    const most = Math.max(0, ...shares.current.values());
-    if (most > 0) {
-      murmur.current ??= now.current.sound.loop(MURMUR, { group: 'audience-build', id: `laugh-track:${MURMUR_ID}` });
-      murmur.current.setGain(most * now.current.screen.murmurMost / 100);
-    } else if (murmur.current) {
-      murmur.current.stop(now.current.screen.fadeMs);
-      murmur.current = null;
-    }
-  }, []);
+  const me = useRef(0);
+  me.current ||= ++effects;
+  const mine = (key: string) => `${me.current}|${key}`;
+  const setMine = useCallback(() => setMurmur(now.current.sound, now.current.screen.murmurMost, now.current.screen.fadeMs), []);
   const nearer = useCallback((key: string, share: number) => {
-    if (share > 0) shares.current.set(key, share); else shares.current.delete(key);
-    setMurmur();
-  }, [setMurmur]);
+    /* A place that has been typed past is done: the terminal's `near` after it adds nothing. */
+    if (firedNow.current.has(key)) return;
+    if (share > 0) shares.set(mine(key), share); else shares.delete(mine(key));
+    setMine();
+  }, [setMine]); // eslint-disable-line react-hooks/exhaustive-deps
   /* The terminal typed past a place: it is heard, its chip sound plays once, and the card is met as a pointing at it would meet it. */
   const typed = useCallback((spot: Spot) => {
     if (!firedNow.current.has(spot.key)) {
       firedNow.current = new Set(firedNow.current).add(spot.key);
       setFired(firedNow.current);
     }
-    shares.current.delete(spot.key);
-    setMurmur();
+    shares.delete(mine(spot.key));
+    setMine();
     const { fadeMs } = now.current.screen;
     void now.current.sound.play(`laugh-track.chip-${spot.sound}`, { group: 'audience', fadeMs, tailMs: fadeMs });
     if (now.current.moment === null && !metOnce.current) { metOnce.current = true; now.current.met(); }
-  }, [setMurmur]);
+  }, [setMine]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* A place's nearness becomes the mark's opacity, written to its pieces as they are now: no state, no render. */
   const mark = useCallback((key: string, n: number) => {
@@ -240,9 +252,9 @@ export function LaughTrackEffect({ post, plays, show, met, moment, covered, redr
   /* The terminal let go: its murmur is over with it (the cursor says nothing more). */
   useEffect(() => {
     if (redrawn) return;
-    shares.current.clear();
-    setMurmur();
-  }, [redrawn, setMurmur]);
+    for (const k of [...shares.keys()]) if (k.startsWith(`${me.current}|`)) shares.delete(k);
+    setMine();
+  }, [redrawn, setMine]);
   useEffect(() => { for (const off of registered.current.values()) off.cover(covered); }, [covered]);
   /* A card over this one (a tape peeled, a play ended) draws the words again without drawing this effect: its places are looked for again. */
   useEffect(() => {
@@ -258,17 +270,18 @@ export function LaughTrackEffect({ post, plays, show, met, moment, covered, redr
   useEffect(() => {
     if (soundOn.current === gameSound.on) return;
     soundOn.current = gameSound.on;
-    murmur.current = null;
-    setMurmur();
+    /* The mixer ended the loop with its bus; stop it here too so its caption is released, and the next share starts a fresh one. */
+    murmur?.stop(0);
+    murmur = null;
+    setMine();
     forgetVoice();
   }, [gameSound.on]);
   /* The post going lets every place go; the watcher stops a kind's loop with its last place, which is how no held caption outlives the post. */
   useEffect(() => () => {
     for (const off of registered.current.values()) off();
     registered.current.clear();
-    shares.current.clear();
-    murmur.current?.stop(0);
-    murmur.current = null;
+    for (const k of [...shares.keys()]) if (k.startsWith(`${me.current}|`)) shares.delete(k);
+    setMurmur(now.current.sound, now.current.screen.murmurMost, 0);
   }, []);
 
   useEffect(() => { listen(); return unlisten; }, []);
