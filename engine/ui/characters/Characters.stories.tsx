@@ -8,7 +8,7 @@ const meta: Meta<typeof Characters> = { title: 'Characters/My characters', compo
 export default meta;
 type Story = StoryObj<typeof Characters>;
 
-const full: World = (fake, instance) => {
+const seeded = (fake: Parameters<World>[0], instance: Parameters<World>[1]) => {
   const [a, b, c] = instance.classes;
   const me = fake.seed.account('story-player');
   const t0 = Date.parse('2026-10-01T12:00:00Z');
@@ -17,7 +17,9 @@ const full: World = (fake, instance) => {
   fake.seed.character(me, 'Spritey', (c ?? a)!.key, { at: t0 });
   fake.seed.settle({ at: t0 + 86_400_000, standings: { [pipe]: 1420, [hoolie]: 685 } });
   fake.signInAs(me);
+  return { me, pipe };
 };
+const full: World = (fake, instance) => { seeded(fake, instance); };
 
 /** Three masks: one free to Turn. */
 export const WithCharacters: Story = { parameters: { world: full } };
@@ -29,6 +31,17 @@ const pending: World = (fake, instance) => {
   void fake.myCharacters().then((mine) => fake.turn(mine.find((c) => c.name === 'Pipewrench')!.id, (b ?? instance.classes[0]!).key, 'announced', true, false));
 };
 export const PendingTurn: Story = { parameters: { world: pending } };
+
+/** Pipewrench banned for three days, by the seed a full bar writes: the stamp on her card, her panel's note and an Appeal button. */
+const banned: World = (fake, instance) => {
+  const { pipe } = seeded(fake, instance);
+  const clerk = fake.seed.staff('clerk', 'The Clerk', 'mod');
+  const post = fake.seed.thread('general', pipe, 'A thread', 'Hello').act;
+  const visit = fake.seed.visit(clerk, post, { at: fake.clock.now() - 3_600_000, endsInMs: 60_000 });
+  const infraction = fake.seed.infraction(visit, { points: 10, band: 'severe' });
+  fake.seed.ban(pipe, fake.clock.now() + 3 * 86_400_000, { days: 3, infraction });
+};
+export const Banned: Story = { parameters: { world: banned } };
 
 /** No characters yet. */
 export const Empty: Story = {
