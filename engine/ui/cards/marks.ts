@@ -139,6 +139,8 @@ export const caughtWords = (trap: string | null, fate?: { readonly taken?: strin
 
 /** The Lens's state for a play an admin ended: plain words, never in character. Its layer is off for everyone and nothing was refunded. */
 export const endedWords = (): string => 'Ended by an admin';
+/** The Lens's state for a present its post's author opened: plain words, naming no card. Its gift was tried then, and the log of whoever gave it says how that came out; no admin ended it. */
+export const openedWords = (): string => 'Opened by the post\'s author';
 /**
  * The Lens's words for a play whose first generation failed: it did not take, so its text never arrived and it is not in effect on the post.
  * Plain and true for every reader, in the glass's voice: it names no card and claims nothing about a hand or an Aura (a Mod Bot's play has none).

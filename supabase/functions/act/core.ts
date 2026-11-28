@@ -336,12 +336,14 @@ export async function runAction(dbs: { player: Db; service: Db }, instance: Inst
         if (decision.play === 'cast' && rules.wraps === true && decision.args.gift_card !== undefined) {
           const giftRules = instance.cards.find((c) => c.key === decision.args.gift_card);
           if (!giftRules) return refused('gift', `there is no card ${JSON.stringify(decision.args.gift_card)}`);
-          const problem = giftProblem(rules, giftRules, decision.args.gift_config);
+          const problem = giftProblem(rules, giftRules, decision.args.gift_config, tuned.settings);
           if (problem !== null) return refused('gift', problem);
           const checked = giftRules.validateConfig(decision.args.gift_config);
           if (!checked.ok) return refused('gift', checked.why);
           const extra = Math.max(0, giftRules.playPrice(tuned.settings, target, checked.value, effects));
-          args = { ...args, gift_config: checked.value, gift_price: extra, price: play.value.price + extra };
+          /* A gift that writes buys its tokens now, from the settings as the rows hold them at the wrap, and pays its price with the box's (#1274): the open lands the write with these, never refunded for a box left unopened. */
+          const tokens = giftRules.writes?.tokens(checked.value, tuned.settings);
+          args = { ...args, gift_config: checked.value, gift_price: extra, price: play.value.price + extra, ...(tokens === undefined ? {} : { gift_tokens: tokens }) };
         }
         // A card that writes buys its tokens at this decision, from the settings as the rows hold them now; the database writes them with the play and the worker and the log read them there.
         if (play.value.tokens !== undefined) args = { ...args, tokens: play.value.tokens };
@@ -531,7 +533,7 @@ export async function handleAction(o: {
   // A reaction that was written may have earned its Act's player a hint; read from the answer's own Act, after the answer.
   const decision = decide(o.body, o.instance);
   const reacted = out.status === 200 && decision.ok && decision.rpc === 'react' && typeof (out.body as Row | null)?.act === 'string' ? (out.body as Row).act as string : null;
-  const kicked = out.status === 200 && decision.ok ? postThatMayWrite(decision, o.instance) : null;
+  const kicked = out.status === 200 && decision.ok ? postThatMayWrite(decision, o.instance, out.body) : null;
   o.after(async () => {
     if (out.broadcasts?.length) await o.send(out.broadcasts).catch((e) => console.error('broadcast threw', e));
     // The reaction's own alerts and broadcasts first, never held by the hint's reads; then the hint, and one more drain for the alert it
@@ -548,7 +550,12 @@ export async function handleAction(o: {
  * The post a successful action may have queued card texts on, from the request alone (public: the card's rules and the post named): a play
  * on a post of a card that writes, or an edit, which any post may have a tail waiting for. Null for everything else, which then makes no claim.
  */
-function postThatMayWrite(decision: { readonly rpc: string; readonly args: Record<string, unknown> }, instance: Instance): string | null {
+function postThatMayWrite(decision: { readonly rpc: string; readonly args: Record<string, unknown> }, instance: Instance, answer?: unknown): string | null {
+  /* An open that landed a gift that writes queued its write on the box's post (#1274): the gift's Act, which the answer carries, names the post and the card. */
+  if (decision.rpc === 'open_gift') {
+    const gift = (answer as { readonly gift?: { readonly target_act_id?: unknown; readonly payload?: { readonly card?: unknown } } | null } | null)?.gift;
+    return typeof gift?.target_act_id === 'string' && instance.cards.find((c) => c.key === gift.payload?.card)?.writes ? gift.target_act_id : null;
+  }
   const post = decision.args.target;
   if (typeof post !== 'string') return null;
   if (decision.rpc === 'edit_post') return post;

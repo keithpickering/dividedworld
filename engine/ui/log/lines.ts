@@ -969,6 +969,18 @@ function cardRows(data: LogData, words: Words): LogRow[] {
     if (e.kind === 'returned') {
       const acted = e.act ? data.acts.get(e.act) : undefined;
       const refund = data.log.wallet.find((w) => w.kind === 'refund' && w.ref === e.act);
+      /* A gift the post's author opened that could not land: the open's own words say why, and the card is back in the giver's hand. What it cost was paid at the wrap and is not refunded. */
+      if (acted?.kind === 'open_gift') {
+        const box = acted.targetActId ? data.acts.get(acted.targetActId) : undefined;
+        const boxPost = box?.targetActId ? data.acts.get(box.targetActId) : undefined;
+        const why = typeof acted.payload.why === 'string' && acted.payload.why !== '' ? acted.payload.why : null;
+        rows.push({
+          key: `returned:${e.act}`, kind: 'returned', at: e.at, what: `Your ${cardName(e.card)} came back`,
+          details: [`On `, (boxPost && actLink(boxPost, data, words, box?.character ?? undefined)) ?? 'a post', `, the post's author opened your ${cardName(box?.payload.card)}, and your ${cardName(e.card)} could not land${why ? `: ${why}` : ''}. It is back in your hand. What you paid for it is not refunded.`],
+          aura: 0, wallet: null, characters: box?.character ? [box.character] : [],
+        });
+        return;
+      }
       if (e.act === null || (acted ? acted.kind !== 'card' : refund === undefined)) return;
       const actedPost = acted?.targetActId ? data.acts.get(acted.targetActId) : undefined;
       const where = (acted ? placeOf(acted, data) : null) ?? (actedPost ? actLink(actedPost, data, words, acted?.character ?? undefined) : null);
@@ -992,6 +1004,19 @@ function cardRows(data: LogData, words: Words): LogRow[] {
     const play = e.act ? data.acts.get(e.act) : undefined;
     const post = play?.targetActId ? data.acts.get(play.targetActId) : undefined;
     const caster = play?.character ?? null;
+    /* The card a present holds, bought at the wrap (design 1.4): its row names the box's Act, whose own card is the present. Said plainly: what it cost and what it will not give back (the Aura of a box left unopened or ended is never refunded, #1274). */
+    if (play?.kind === 'card' && typeof play.payload.card === 'string' && play.payload.card !== e.card && instance.cards.find((c) => c.key === play.payload.card)?.wraps === true) {
+      const writes = instance.cards.find((c) => c.key === e.card)?.writes !== undefined;
+      const place = post ? actLink(post, data, words, caster ?? undefined) : null;
+      rows.push({
+        key: `wrapped:${e.act}:${e.card}`, kind: 'played', at: e.at, what: `You wrapped ${cardName(e.card)} in ${cardName(play.payload.card)}`,
+        details: [`As ${nameOf(caster, 'one of your characters')}, you left ${cardName(play.payload.card)} on `, place ?? 'a post', ` with ${cardName(e.card)} inside, for the post's author to open. `,
+          e.price > 0 ? `${cardName(e.card)} cost ${plain(e.price)} more${writes ? ', for the words it writes' : ''}, paid now.` : `${cardName(e.card)} cost nothing more.`,
+          ` The card comes back to your hand if the author opens the box and it cannot land, or if an admin ends the box. What you paid is never refunded for a box left unopened or ended.`],
+        aura: -e.price, wallet: null, characters: caster ? [caster] : [],
+      });
+      return;
+    }
     /* A play beyond a post is named by its target's public name, and says nothing of the post it sits on. */
     const place = play ? placeOf(play, data) : null;
     const link = place ?? (post ? actLink(post, data, words, caster ?? undefined) : null);
@@ -1511,7 +1536,7 @@ export function actsNamed(log: Log, estimate: Estimate | null, turns: readonly T
 export function actsFollowed(acts: ReadonlyMap<Id, Act>): Id[] {
   const ids = new Set<Id>();
   for (const a of acts.values()) {
-    if ((a.kind === 'card' || a.kind === 'spring' || a.kind === 'set' || a.kind === 'donation') && a.targetActId) ids.add(a.targetActId);
+    if ((a.kind === 'card' || a.kind === 'spring' || a.kind === 'set' || a.kind === 'donation' || a.kind === 'open_gift') && a.targetActId) ids.add(a.targetActId);
     /* A cutting card's Gimmick: its play holds the end the line says came back. */
     if (a.kind === 'card') { const cut = cutOf(a); if (cut) ids.add(cut.play); }
     if (a.kind === 'intercept' && typeof a.payload.visit_act === 'string') ids.add(a.payload.visit_act);

@@ -148,7 +148,7 @@ begin
   r := pg_temp.wrap(ann, a, p, 'gbbox2'); perform pg_temp.expect(r.said = '22023 a present can''t hold another present', format('a wrapper as the gift: %s', r.said));
   r := pg_temp.wrap(ann, a, p, 'gbuse'); perform pg_temp.expect(r.said = '22023 a present holds a Move that is cast on a post', format('a Use as the gift: %s', r.said));
   r := pg_temp.wrap(ann, a, p, 'gbthread'); perform pg_temp.expect(r.said = '22023 a present holds a Move that is cast on a post', format('a Move beyond a post as the gift: %s', r.said));
-  r := pg_temp.wrap(ann, a, p, 'gbwrite'); perform pg_temp.expect(r.said = '22023 a present can''t hold a card that writes', format('a gift that writes: %s', r.said));
+  -- A card that writes is a gift since 0458 (#1274); its wrap, price and open are 0458-gift-writes.sql's.
   r := pg_temp.wrap(ann, a, p, 'gbtalk'); perform pg_temp.expect(r.said = '22023 a present can''t hold a card that needs words of its own', format('a gift that needs words: %s', r.said));
   r := pg_temp.wrap(bob, b, p, 'gblong'); perform pg_temp.expect(r.said = 'P0001 you hold no "gblong" card to wrap; the Vending Machine sells them', format('a gift not held: %s', r.said));
   r := pg_temp.wrap(ann, a, staffpost, 'gblong'); perform pg_temp.expect(r.said = '22023 a present is left on a player''s post, since only its author can open it', format('a post no account owns (#1270): %s', r.said));

@@ -2946,7 +2946,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
    * Read only by the giver's own calls (an open lands it as the giver's play or returns it to them, an admin's end hands it back); no Act, payload or answer names it before the open.
    * An entry is cleared when the box is opened or ended.
    */
-  const gifts = new Map<Id, { readonly account: Id; readonly card: string; readonly config: Readonly<Record<string, unknown>> }>();
+  const gifts = new Map<Id, { readonly account: Id; readonly card: string; readonly config: Readonly<Record<string, unknown>>; readonly tokens?: number }>();
   /** Boxes whose open was written: an admin's end of one says so (reverseCard). */
   const openedBoxes = new Set<Id>();
   /** Boxes an admin ended unopened: an open of one says it is over, in the words of an open of any ended box. */
@@ -2955,7 +2955,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
    * The Edge Function's reading of a play, then `play_card` (0016_cards_screens.sql): the post is read and priced by its card's rules
    * (`decidePlay`), then the character, the card in hand and the layer are the database's, in that order.
    */
-  function playCard(card: string, character: Id, target: Id, config: Readonly<Record<string, unknown>>, message: string, reach: Reach = 'post', fromPost?: Id, first?: unknown, reply?: { readonly body: string; readonly framing?: readonly Id[] }, boardThread?: Id, gift?: { readonly card: string; readonly config: Readonly<Record<string, unknown>> }, asGiver?: { readonly account: AccountRec }): Answer<Act> {
+  function playCard(card: string, character: Id, target: Id, config: Readonly<Record<string, unknown>>, message: string, reach: Reach = 'post', fromPost?: Id, first?: unknown, reply?: { readonly body: string; readonly framing?: readonly Id[] }, boardThread?: Id, gift?: { readonly card: string; readonly config: Readonly<Record<string, unknown>> }, asGiver?: { readonly account: AccountRec; readonly tokens?: number }): Answer<Act> {
     const bad = asGiver ? null : request({ action: 'playCard', card, character, target, config, message, ...(reach !== 'post' ? { reach, post: fromPost } : {}), ...(boardThread === undefined ? {} : { boardThread }), ...(first === undefined ? {} : { first }), ...(reply === undefined ? {} : { body: reply.body, ...(reply.framing ? { framing: reply.framing } : {}) }) });
     if (bad) return bad;
     if (reach !== 'post') return gift === undefined ? playBeyond('cast', card, character, target, config, message, reach, fromPost, boardThread) : refuse('a present is left on a post', 'gift');
@@ -2968,7 +2968,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const giftRules = gift === undefined ? undefined : instance.cards.find((c) => c.key === gift.card);
     if (gift !== undefined) {
       if (!giftRules) return refuse(`there is no card "${gift.card}"`, 'gift');
-      const problem = giftProblem(rules, giftRules, gift.config);
+      const problem = giftProblem(rules, giftRules, gift.config, settings);
       if (problem !== null) return refuse(problem, 'gift');
       /* Only a post's author opens its box, so a post no account owns (a staff character's) is turned away at the wrap, in the same words for every caster: who is on staff is public. The giver's own post is allowed. */
       if (on.character === null || !characters.get(on.character)?.owner) return refuse("a present is left on a player's post, since only its author can open it", 'target');
@@ -3108,7 +3108,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     }
     const drive = !lands ? undefined : driveOf(rules, target, playId);
     const wardPassed = shot === null ? undefined : passedWard(rules, effects, 'post', shot.upTo, at);
-    const written = write({ id: playId, character, kind: 'card', thread: on.thread, target, payload: { card, message: decided.value.message, config: decided.value.config, ...(shot === null ? {} : { pierce: { by: shot.play, card: shot.card, ...(wardPassed === undefined ? {} : { ward: wardPassed }) } }), ...(decided.value.tokens === undefined ? {} : { tokens: decided.value.tokens }), ...(!lands ? { caught: trap!.set } : cutting ? {} : { layer }), ...(cutting && lands ? { instant: true } : {}), ...(cutting && lands ? { cut: { play: (decided.value.config as { play: string }).play, card: String(acts.get((decided.value.config as { play: string }).play)!.payload.card) } } : {}), ...(rides ? { rode: trap!.set } : {}), ...(spring && locks ? { lockedOut: spring.id } : {}), ...(handed ? { handedBack: handed } : {}), ...(replyId === undefined ? {} : { reply: replyId }), ...(rules.lasts && lands && !cutting ? { ends: iso(at + span(rules.lasts)) } : {}), ...(pointAtMs !== null && lands ? { rewind_at: iso(pointAtMs) } : {}), ...(drive === undefined ? {} : { drive }) } });
+    /* A card that writes buys its tokens at the wrap, and the open lands the write with those, whatever the settings are by then (gift_box.tokens, 0458). */
+    const tokensOf = asGiver?.tokens ?? decided.value.tokens;
+    const written = write({ id: playId, character, kind: 'card', thread: on.thread, target, payload: { card, message: decided.value.message, config: decided.value.config, ...(shot === null ? {} : { pierce: { by: shot.play, card: shot.card, ...(wardPassed === undefined ? {} : { ward: wardPassed }) } }), ...(tokensOf === undefined ? {} : { tokens: tokensOf }), ...(!lands ? { caught: trap!.set } : cutting ? {} : { layer }), ...(cutting && lands ? { instant: true } : {}), ...(cutting && lands ? { cut: { play: (decided.value.config as { play: string }).play, card: String(acts.get((decided.value.config as { play: string }).play)!.payload.card) } } : {}), ...(rides ? { rode: trap!.set } : {}), ...(spring && locks ? { lockedOut: spring.id } : {}), ...(handed ? { handedBack: handed } : {}), ...(replyId === undefined ? {} : { reply: replyId }), ...(rules.lasts && lands && !cutting ? { ends: iso(at + span(rules.lasts)) } : {}), ...(pointAtMs !== null && lands ? { rewind_at: iso(pointAtMs) } : {}), ...(drive === undefined ? {} : { drive }) } });
     if (shot !== null) spentPierces.add(shot.play);
     if (passedBack) seededAlerts.push({ account: account.id, kind: 'trapStruck', sub: 'passed', act: written.id, character, at: written.at });
     /* What a landed play on a post writes beside its Act (land_rows, 0357): not for a caught one. */
@@ -3125,7 +3127,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       recordCard(account.id, written.at, { card, kind: 'played', act: written.id, price: decided.value.price });
       if (wrapped) recordCard(account.id, written.at, { card: gift!.card, kind: 'played', act: written.id, price: giftPrice });
     }
-    if (wrapped) gifts.set(written.id, { account: account.id, card: gift!.card, config: giftConfig!.ok ? (giftConfig!.value as Record<string, unknown>) : {} });
+    if (wrapped) gifts.set(written.id, { account: account.id, card: gift!.card, config: giftConfig!.ok ? (giftConfig!.value as Record<string, unknown>) : {}, ...(giftRules!.writes === undefined || !giftConfig!.ok ? {} : { tokens: giftRules!.writes.tokens(giftConfig!.value, settings) }) });
     sendAct(written);
     /* The reply is heard as `under`, after its card, and never as an act of its own: no screen draws it at the thread's tail first. */
     if (replied) {
@@ -3171,8 +3173,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     if (over(boxId) || !held) return refuse('this present was already opened or ended');
     const giver = accounts.get(held.account)!;
     reversedPlays.add(boxId);
-    const tried = playCard(held.card, box.character!, box.target, held.config, '', 'post', undefined, undefined, undefined, undefined, undefined, { account: giver });
-    const open = write({ character: post.character, kind: 'open_gift', thread: box.thread, target: boxId, payload: { box: boxId, did: tried.ok ? 'landed' : 'returned', gift: tried.ok ? tried.value.id : null, why: tried.ok ? null : tried.error, ...(tried.ok && tried.value.payload.caught !== undefined ? { caught: true } : {}) } });
+    const tried = playCard(held.card, box.character!, box.target, held.config, '', 'post', undefined, undefined, undefined, undefined, undefined, { account: giver, ...(held.tokens === undefined ? {} : { tokens: held.tokens }) });
+    const open = write({ character: post.character, kind: 'open_gift', thread: box.thread, target: boxId, payload: { box: boxId, did: tried.ok ? 'landed' : 'returned', gift: tried.ok ? tried.value.id : null, why: tried.ok ? null : tried.error } });
     sendAct(open);
     gifts.delete(boxId);
     openedBoxes.add(boxId);

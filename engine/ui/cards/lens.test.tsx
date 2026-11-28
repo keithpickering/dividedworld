@@ -19,7 +19,7 @@ import { ThreadScreen } from '../thread/Thread.tsx';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import { asThen, createPlays } from './plays.ts';
 import { PostMarks } from './Marks.tsx';
-import { endedWords, endsWords, UNTAKEN_STATE } from './marks.ts';
+import { endedWords, endsWords, openedWords, UNTAKEN_STATE } from './marks.ts';
 import { createTallies } from '../thread/tallies.ts';
 import { createMine } from '../reactions/mine.ts';
 import { fadeOf, Lens, LensProvider, moreBelow, scrolledPast, useLensFor, useLensStore } from './Lens.tsx';
@@ -3112,7 +3112,7 @@ describe('a spent kind', () => {
   const rowOf = (id: Id) => lens().querySelector<HTMLElement>(`[data-kb-play="${id}"]`)!;
   /** The view a kind's effect last gave, as the page holds it: it keeps saying so after its plays end. */
   const smoking = { progress: null, state: 'Smoke over the words', ends: 'Ends in the smoke.', yours: false, controls: [], notes: {} };
-  type Spec = { readonly id: string; readonly ends?: 'past' | 'older' | 'ahead'; readonly reversed?: true; readonly untaken?: true };
+  type Spec = { readonly id: string; readonly ends?: 'past' | 'older' | 'ahead'; readonly reversed?: true; readonly opened?: true; readonly untaken?: true };
   const gimmicked = { ...instance, cards: instance.cards.map((c) => (c.key === 'k2' ? { ...c, play: 'use' as const, gimmick: { kind: 'noQuote' as const }, lasts: { unit: 'day' as const, count: 7 } } : c)) };
   const keeper = { ...instance, cards: instance.cards.map((c) => (c.key === 'k2' ? { ...c, keeps: true as const } : c)) };
   /** The kind's plays drawn by the marks, from Acts as the page would write them, each end 'past' (an hour ago), 'older' (two hours ago) or 'ahead'; the stub view set on the kind when asked. */
@@ -3127,6 +3127,7 @@ describe('a spent kind', () => {
       return { ...base, id: p.id, kind: 'card' as const, payload, currentPayload: payload, ...(p.untaken ? { untaken: true } : {}) };
     }));
     store.add(specs.filter((p) => p.reversed).map((p) => ({ ...base, id: `${p.id}-end`, kind: 'card_end' as const, targetActId: p.id, payload: { why: 'reversed', by: 'admin' }, currentPayload: {} })));
+    store.add(specs.filter((p) => p.opened).map((p) => ({ ...base, id: `${p.id}-open`, kind: 'open_gift' as const, targetActId: p.id, payload: { box: p.id, did: 'landed', gift: 'gift', why: null }, currentPayload: {} })));
     store.setBilling(w.second, specs.map((p) => p.id));
     if (opts.view) store.setView(w.second, 'k2', smoking);
     const inst = opts.instance ?? instance;
@@ -3192,6 +3193,33 @@ describe('a spent kind', () => {
     expect(heading()).toBe(endedWords());
     expect(endsLine()).toBeNull();
     expect(problems()).toEqual([]);
+  });
+
+  test('a kind whose plays were all opened by their post\'s author says so in plain words, never as an admin\'s end (#1269)', async () => {
+    width(false);
+    strip([{ id: 'o', opened: true }]);
+    await openMark();
+    expect(heading()).toBe(openedWords());
+    expect(heading()).not.toBe(endedWords());
+    await userEvent.click(whoButton());
+    await unfold('o');
+    expect(lens().textContent).not.toContain(endedWords());
+    expect(rowOf('o').textContent).toContain(openedWords());
+    expect(endsLine()).toBeNull();
+    expect(problems()).toEqual([]);
+  });
+
+  test('a kind of an opened box and one an admin ended is over, and each play says its own end', async () => {
+    width(false);
+    strip([{ id: 'o', opened: true }, { id: 'r', reversed: true }]);
+    await openMark();
+    expect(heading()).toBe('Over');
+    await userEvent.click(whoButton());
+    await unfold('o');
+    await unfold('r');
+    expect(rowOf('o').textContent).toContain(openedWords());
+    expect(rowOf('o').textContent).not.toContain(endedWords());
+    expect(rowOf('r').textContent).toContain(endedWords());
   });
 
   test('a kind whose plays all did not take says so in its heading, with no way out', async () => {

@@ -2,6 +2,7 @@
  * A card wrapped in another, as the fake holds it (docs/plans/2026-11-27-season-two-cards-design.md, section 1.4). Its own file, beside fake.test.tsx's play tests,
  * so the screens' imports (Effects.tsx) are not loaded to ask the fake a question about a present.
  */
+import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import type { Instance, Settings } from '../../rules/types.ts';
 import { landsOn, type CardEffect, type CardTarget } from '../../rules/cards.ts';
@@ -229,7 +230,7 @@ describe('a card wrapped in another, as the server holds it (season two design, 
     expect(opened).toMatchObject({ did: 'landed', why: null });
     expect(opened.gift!.payload.caught).toBeDefined();
     const act = (await fake.characterActs(boFace, ['open_gift'], { offset: 0, limit: 5 }))[0]!;
-    expect(act.payload).toMatchObject({ did: 'landed', gift: opened.gift!.id, caught: true });
+    expect(act.payload).toEqual({ box: wrapped.id, did: 'landed', gift: opened.gift!.id, why: null });
     expect((await held(fake)).blot).toBe(1);
     fake.signInAs(ana);
     expect(await held(fake)).toEqual({ present: 1, blot: 1 });
@@ -273,5 +274,81 @@ describe('a card wrapped in another, as the server holds it (season two design, 
     expect(await held(poor.fake)).toEqual({ present: 2, blot: 2 });
     expect((await poor.fake.wallet()).balance).toBe(199);
     expect((await poor.fake.postPlays([poor.opener])).plays).toEqual([]);
+  });
+
+  /* A present may hold a card that writes (#1274): the giver pays the card's price, its write, at the wrap and never gets it back for the box going unopened or being ended; the open lands the write. */
+  describe('a card that writes in a present', () => {
+    const typewriter = { ...base, key: 'typewriter', name: 'Typewriter', alignment: 'salty' as const, rarity: 'common' as const, stack: 1, playPrice: () => 70, canApply: () => okv(undefined), writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 40, frame: () => ({ prompt: '', stop: [] as string[] }) } };
+    const writing: Instance = { ...world, cards: [...world.cards, typewriter], settings: { ...world.settings, oldVoice: true } };
+    const voiceless: Instance = { ...writing, settings: { ...writing.settings, oldVoice: false } };
+    const writer = { card: 'typewriter', config: {} };
+    const hand = { present: 2, typewriter: 2 };
+
+    test('the wrap charges the box and the write together; the open lands the gift with the tokens bought and queues its write', async () => {
+      const { fake, ana, bo, anaFace, opener } = setupIn(writing, hand);
+      const wrapped = must(await fake.playCard('present', anaFace, opener, {}, '', 'post', undefined, undefined, undefined, undefined, writer));
+      expect((await fake.wallet()).balance).toBe(600 - 150 - 70);
+      expect((await fake.log()).cards.filter((e) => e.kind === 'played').map((e) => [e.card, e.price])).toEqual(expect.arrayContaining([['present', 150], ['typewriter', 70]]));
+      expect(await fake.tails([opener])).toEqual([]);
+      fake.signInAs(bo);
+      const opened = must(await fake.openGift(wrapped.id));
+      expect(opened).toMatchObject({ did: 'landed', why: null });
+      expect(opened.gift!.payload).toMatchObject({ card: 'typewriter', tokens: 40 });
+      expect(await fake.tails([opener])).toMatchObject([{ play: opened.gift!.id, waiting: true }]);
+      fake.signInAs(ana);
+      expect((await fake.wallet()).balance).toBe(600 - 150 - 70);
+    });
+
+    test('a box never opened or ended refunds nothing of the write: the card comes back and the Aura does not', async () => {
+      const { fake, ana, anaFace, opener } = setupIn(writing, hand);
+      const wrapped = must(await fake.playCard('present', anaFace, opener, {}, '', 'post', undefined, undefined, undefined, undefined, writer));
+      fake.signInAs(fake.seed.account('boss', { admin: true }));
+      must(await fake.reverseCard(wrapped.id));
+      fake.signInAs(ana);
+      expect(await held(fake)).toEqual({ present: 1, typewriter: 2 });
+      expect((await fake.wallet()).balance).toBe(600 - 150 - 70);
+    });
+
+    test('a gift a ward turns away at the open comes back with its words, writing or not, and the write is not made', async () => {
+      const { fake, bo, boFace, anaFace, opener } = setupIn(writing, hand);
+      const wrapped = must(await fake.playCard('present', anaFace, opener, {}, '', 'post', undefined, undefined, undefined, undefined, writer));
+      fake.signInAs(bo);
+      must(await fake.useCard('shield', boFace, opener, {}, ''));
+      expect(must(await fake.openGift(wrapped.id))).toMatchObject({ did: 'returned', gift: null, why: 'this post\'s Shield turns away cards up to uncommon' });
+      expect(await fake.tails([opener])).toEqual([]);
+    });
+
+    test('where the old voice is off a present holds no card that writes, said at the wrap in the words of any play of it', async () => {
+      const { fake, anaFace, opener } = setupIn(voiceless, hand);
+      expect(await fake.playCard('present', anaFace, opener, {}, '', 'post', undefined, undefined, undefined, undefined, writer)).toEqual(refused("The old voice isn't running on this forum, so this card can't be played.", 'gift'));
+      expect((await fake.wallet()).balance).toBe(600);
+      expect(await held(fake)).toEqual(hand);
+    });
+
+    test('a card that needs words of its own is still no gift (#1263)', async () => {
+      const talker = { ...blot, key: 'talker', name: 'Talker', needsMessage: 'Say something.' };
+      const { fake, anaFace, opener } = setupIn({ ...writing, cards: [...writing.cards, talker] }, { present: 1, talker: 1 });
+      expect(await fake.playCard('present', anaFace, opener, {}, '', 'post', undefined, undefined, undefined, undefined, { card: 'talker', config: {} })).toEqual(refused("a present can't hold a card that needs words of its own", 'gift'));
+    });
+  });
+
+  test('the open Act has one shape, the database\'s: box, did, gift and why, for a landing, a caught gift and a return alike (#1278)', async () => {
+    const trapped = { ...base, key: 'snare', name: 'Snare', alignment: 'salty' as const, rarity: 'uncommon' as const, play: 'set' as const, trap: { trigger: { on: 'cast' as const } }, catches: () => 'blot', canApply: () => okv(undefined) };
+    const { fake, bo, boFace, anaFace, opener } = setupIn({ ...world, cards: [...world.cards, trapped] });
+    fake.seed.cards(bo, { snare: 1 });
+    const wrapped = must(await fake.playCard('present', anaFace, opener, {}, '', 'post', undefined, undefined, undefined, undefined, gift));
+    fake.signInAs(bo);
+    must(await fake.setCard('snare', boFace, opener, {}));
+    const opened = must(await fake.openGift(wrapped.id));
+    const [open] = await fake.cardEnds([wrapped.id]);
+    expect(Object.keys(open!.payload).sort()).toEqual(['box', 'did', 'gift', 'why']);
+    expect(open!.payload).toEqual({ box: wrapped.id, did: 'landed', gift: opened.gift!.id, why: null });
+    expect(opened.gift!.payload.caught).toBeDefined();
+    /* The database's own: every open Act open_gift writes (the landing's, written first, and the return's) names these keys, read from the migration that holds the function (0458 copies it whole from 0457). */
+    const sql = readFileSync('supabase/migrations/0458_gift_writes.sql', 'utf8');
+    const body = sql.slice(sql.indexOf('create or replace function open_gift'), sql.indexOf('revoke execute on function open_gift'));
+    const written = [...body.matchAll(/'open_gift', b\.thread, b\.id, (jsonb_build_object\(([^;]*?)\)) returning id into open_id/gu)].map((m) => [...m[2]!.matchAll(/'(\w+)',/gu)].map((k) => k[1]!).filter((k) => ['box', 'did', 'gift', 'why'].includes(k)).sort());
+    expect(written).toEqual([['box', 'did', 'gift', 'why'], ['box', 'did', 'gift', 'why']]);
+    expect(Object.keys(open!.payload).sort()).toEqual(written[0]);
   });
 });

@@ -348,7 +348,12 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     const was = aboveOf.current.get(page.page);
     if (!was || ticket > was.ticket) {
       const above = new Set([...page.above, ...page.kept].map((x) => x.act.id));
-      if (was) plays.setEnded([...was.ids].filter((id) => !above.has(id)));
+      if (was) {
+        const gone = [...was.ids].filter((id) => !above.has(id));
+        plays.setEnded(gone);
+        /* A box its post's author opened leaves the list as an admin's end does, and a page cannot say which: the ends themselves can (`cardEnds` reads an open as well), so a box an open ended is marked opened, never ended by an admin. */
+        if (gone.length > 0) void api.cardEnds(gone).then((ends) => { const opened = ends.filter((e) => e.kind === 'open_gift' && e.targetActId !== null).map((e) => e.targetActId!); if (opened.length > 0) plays.setOpened(opened); }).catch(() => {});
+      }
       aboveOf.current.set(page.page, { ticket, ids: above });
     }
     /* The replies drawn under this page's posts are posts of the page, read with it: their reactions, spins and plays are the page's. A post of the page that no reply is drawn under now
@@ -888,7 +893,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       onUnder(parent, play, a) {
         /* The reply is drawn under its post and never at the tail: it is heard on this event alone, never as an Act, and its number is left empty. */
         void ensurePeople([a.character]).then(() => {
-          if (plays.get(parent).plays.some((p) => p.id === play && (p.reversed || p.cut !== undefined))) { dispatch({ type: 'live', act: a }); return; }
+          if (plays.get(parent).plays.some((p) => p.id === play && (p.reversed || p.opened || p.cut !== undefined))) { dispatch({ type: 'live', act: a }); return; }
           heard(play, a.seq);
           putNested(parent, play, a);
           if (a.seq !== null) dispatch({ type: 'cut', seq: a.seq });

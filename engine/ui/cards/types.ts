@@ -27,7 +27,13 @@ import type { ReactionDeck } from '../reactions/deck.ts';
 export interface RowCover { readonly shut: number; readonly total: number; readonly open: () => void; readonly encore: () => void }
 
 /** What a card's `Cover` is given: this card's covering plays on the post that are still shut for this reader, latest (outermost) first, so `plays[0]` is the one to draw and `plays[1]`, if any, the next under it; the reader's state of all the post's covers; and the post. */
-export interface CoverProps { readonly plays: readonly CardPlay[]; readonly cover: RowCover; readonly post: Id }
+export interface CoverProps {
+  readonly plays: readonly CardPlay[]; readonly cover: RowCover; readonly post: Id;
+  /** The plays of this post the reader has released themselves from, on every device (`EffectProps.released`): a cover that ends in a release (Tune It Out's lock) is never drawn for a reader who has released it. */
+  readonly released?: ReadonlySet<Id>;
+  /** Release the reader from a play for good, as `EffectProps.release` does, and show it at once. Given by the engine; absent only in a test that draws a cover alone. */
+  readonly release?: EffectProps['release'];
+}
 
 export interface CardPlay {
   /** The play's Act: what a saved state, a release and a log line name it by. */
@@ -71,6 +77,8 @@ export interface CardPlay {
   readonly caught?: Id;
   /** An admin ended this play (a `card_end` Act names it): its layer is off for everyone, though the play and its layer number stay. */
   readonly reversed?: true;
+  /** The post's author opened this present (an `open_gift` Act names it): the box is over, though no admin ended it and its giver's gift was tried then. Engine words say so (`openedWords`), never an admin's end's. */
+  readonly opened?: true;
   /** A Gimmick a cutting card ended early (the Buzzkill): the cutting play and its card, public, marked by the store. Its layer is off like a reversed play's, and comes back when the cutting play is ended by an admin. */
   readonly cut?: { readonly by: Id; readonly card: string };
   /** On a cutting play itself: the Gimmick play it ended and that play's card, from its payload (`cut`). */

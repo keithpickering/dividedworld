@@ -42,6 +42,7 @@ import { useMeet } from './Callout.tsx';
 import { useHoldScreen } from '../tips/Tips.tsx';
 import { useLensStore } from './Lens.tsx';
 import { useStaged } from '../staged.ts';
+import { SAMPLE, useReleaseEffect } from './release.ts';
 import { PRESENT_BACK, PRESENT_LABEL } from './lens-words.ts';
 import { MomentFrame, MomentView, useShownMoment, useShownPresent } from './Moment.tsx';
 import { backoff, REPEAT_TRIES, tailStore, useTails } from './tails.ts';
@@ -63,8 +64,7 @@ import { useReactionDeck } from '../reactions/Reactions.tsx';
 import { LateNote } from '../jobs/LateNote.tsx';
 
 const NOT_AUTHOR = 'only the post\'s author saves what is on it';
-/** What a staged page's effect is answered with: it saves nothing and releases nothing, without asking anyone (staged.ts). */
-export const SAMPLE = 'this is a sample post';
+export { SAMPLE };
 
 /**
  * Wraps a post's words in the effect of each card played on it, and in the effects of the live plays above it (the card mechanic's
@@ -109,7 +109,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
    * is the post's current one, the newest any play has a row for, and a failed regeneration keeps the tail the play had (`resolveWritten`).
    */
   const writing = useMemo(() => writingKeys(instance.cards), [instance.cards]);
-  const tailRows = useTails(post, here.plays.filter((p) => writes(p, writing) && !p.caught && !p.reversed && !p.cut && !p.untaken).map((p) => p.id));
+  const tailRows = useTails(post, here.plays.filter((p) => writes(p, writing) && !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken).map((p) => p.id));
   /*
    * A play whose first generation failed for good is over, which the page holds only from the plays' read (`untaken`). A page showing it learns
    * it from its tails: every row of a play the page counts failed, none waiting, none a text (a failure a newer job waits behind shows that job
@@ -124,7 +124,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (retry.current !== null) clearTimeout(retry.current); }, []);
   useEffect(() => {
-    const over = here.plays.filter((p) => writes(p, writing) && !p.caught && !p.reversed && !p.cut && !p.untaken && !reread.current.has(p.id)
+    const over = here.plays.filter((p) => writes(p, writing) && !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken && !reread.current.has(p.id)
       && (() => { const own = tailRows.filter((r) => r.play === p.id); return own.length > 0 && own.every((r) => r.failed && r.text === null && !r.waiting); })());
     if (over.length === 0) return;
     for (const p of over) reread.current.add(p.id);
@@ -210,12 +210,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
     if (saved.ok) plays.setStates({ [play]: { state, savedAt: saved.value.savedAt } });
     return saved;
   }, [api, author, plays, staged]);
-  const release = useCallback<EffectProps['release']>(async (play) => {
-    if (staged) return { ok: false, error: SAMPLE };
-    const released = await api.releaseEffect(play);
-    if (released.ok) plays.setReleased([play]);
-    return released;
-  }, [api, plays, staged]);
+  const release = useReleaseEffect(plays);
   const give = useCallback<EffectProps['give']>(async (drive, amount) => {
     if (staged) return { ok: false, error: SAMPLE };
     if (!hudCharacter) return { ok: false, error: 'choose a character to give as' };
@@ -358,7 +353,7 @@ export function WriteLateNote({ plays, post }: { readonly plays: Plays; readonly
   const store = tailStore(api);
   const rows = useSyncExternalStore((l) => store.subscribe(post.id, l), () => store.rows(post.id));
   const waiting = useMemo(() => {
-    const ids = new Set(here.plays.filter((p) => writes(p, writing) && !p.caught && !p.reversed && !p.cut && !p.untaken).map((p) => p.id));
+    const ids = new Set(here.plays.filter((p) => writes(p, writing) && !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken).map((p) => p.id));
     const own = rows.filter((r) => ids.has(r.play));
     return [...resolveWritten(own, versionsOf(own), currentVersion(own), 'current').values()].some((w) => 'waiting' in w);
   }, [here.plays, rows, writing]);
