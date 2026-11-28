@@ -12,7 +12,7 @@ import { useKayfa } from '../../../../engine/ui/context.tsx';
 import type { ConfigFormProps } from '../../../../engine/ui/cards/types.ts';
 import { presentForYou } from '../../cards/present-for-you.ts';
 
-export const LEAD = "Choose a Move from your hand to wrap. Only the post's author can open the box, and nobody else sees what is inside.";
+export const LEAD = "Choose a Move from your hand to wrap. Only the post's author can open the box, and no other player sees what is inside.";
 export const NONE = 'You hold no Move a present can hold.';
 export const paidWords = (name: string): string => `${name} is paid for now, with the box. That Aura is not refunded if the box is never opened or an admin ends it. If it is opened and the card can't land, the card comes back and its price is refunded; the box's price is not.`;
 export const writesWords = (name: string): string => `${name} writes words when it lands, and you pay for those words now too.`;

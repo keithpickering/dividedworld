@@ -36,7 +36,7 @@ describe('Present For You\'s play form', () => {
 
   test('says what a present is before anything is chosen', () => {
     form();
-    expect(screen.getByText("Choose a Move from your hand to wrap. Only the post's author can open the box, and nobody else sees what is inside.")).toBeInTheDocument();
+    expect(screen.getByText("Choose a Move from your hand to wrap. Only the post's author can open the box, and no other player sees what is inside.")).toBeInTheDocument();
   });
 
   test('a hand with nothing to wrap says so, and offers no choice', () => {
