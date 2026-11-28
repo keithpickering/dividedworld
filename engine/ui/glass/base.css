@@ -122,11 +122,19 @@
 /*
  * Skewed shapes. Text inside is set upright by the opposite skew on an inner element
  * (`<span class="kb-glass-upright">`), as the boards do with the <b> in a tab.
+ *
+ * The face lays its upright out, never the upright itself: a face that holds one is an inline flex box that centers it, so the upright is a
+ * flex item, blockified, and its transform applies (a transform on a plain inline box does nothing). The default is at no specificity, so a
+ * face that sets its own flex or grid keeps it; a face that sets `block` or `inline-block` would leave its upright inline and leaning, which
+ * the layout check refuses (e2e/glass-layout.ts, a leaning upright). The upright's own display is left to the component: base.css once set
+ * `inline-block` on it at two classes, which tied with a component's own rule for its upright (the Lens tab's `inline-flex`) and won or lost
+ * by which stylesheet the browser read last, and an inline-block sits on its line's baseline, with the line's strut under it.
  */
 .kb-glass-skew { transform: skewX(var(--kb-glass-skew)); }
 .kb-glass-skew-tag { transform: skewX(var(--kb-glass-skew-tag)); }
-.kb-glass-skew > .kb-glass-upright { display: inline-block; transform: skewX(calc(var(--kb-glass-skew) * -1)); }
-.kb-glass-skew-tag > .kb-glass-upright { display: inline-block; transform: skewX(calc(var(--kb-glass-skew-tag) * -1)); }
+:where(.kb-glass-skew:has(> .kb-glass-upright), .kb-glass-skew-tag:has(> .kb-glass-upright)) { display: inline-flex; align-items: center; justify-content: center; }
+.kb-glass-skew > .kb-glass-upright { transform: skewX(calc(var(--kb-glass-skew) * -1)); }
+.kb-glass-skew-tag > .kb-glass-upright { transform: skewX(calc(var(--kb-glass-skew-tag) * -1)); }
 
 /*
  * Chamfers, cut with clip-path, in three placements: panel (top right), dialog (top right and
