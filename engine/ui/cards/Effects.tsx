@@ -109,6 +109,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
    * is the post's current one, the newest any play has a row for, and a failed regeneration keeps the tail the play had (`resolveWritten`).
    */
   const writing = useMemo(() => writingKeys(instance.cards), [instance.cards]);
+  const redrawers = useMemo(() => redrawerKeys(ui.cards), [ui.cards]);
   const tailRows = useTails(post, here.plays.filter((p) => writes(p, writing) && !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken).map((p) => p.id));
   /*
    * A play whose first generation failed for good is over, which the page holds only from the plays' read (`untaken`). A page showing it learns
@@ -266,7 +267,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const wraps = handedOn(firsts, here, ui.cards);
   const { redraws, writing: within, rest, takeovers, covers } = nestOrder(wraps, ui.cards, writing, ui.rowOrder);
   /* A live redrawing play this reader has not released: every other effect is given `redrawn` (computed from the plays and releases alone). */
-  const redrawn = redrawnBy(wraps, new Set(ui.cards.filter((c) => c.redraws).map((c) => c.key)));
+  const redrawn = redrawnBy(wraps, redrawers);
   const rowFold = useRowFold();
   const rowCover = useRowCover();
   const rowFill = useRowFill();
@@ -447,8 +448,8 @@ function afterSurface(plays: Plays, api: KayfaApi, play: Id, covered: number, li
 /**
  * The order cards nest around a post's words, the one place it is stated (PostEffects, MomentEffects and VersionEffects all take it). Given the
  * cards to wrap in play order (one entry for each card of a layer, `reach` naming the layer where it is not the post's own), it returns the
- * cards that redraw the words (`CardUi.redraws`) on the post's own reach as `redraws`, which wrap the words before every other card (the words' innermost), then the
- * cards that write on the post's own reach as `writing`, which wrap them next so their tail is the words' next sibling under every other
+ * cards that redraw the words (`CardUi.redraws`) on the post's own reach as `redraws`, which wrap the words before every other card (the words' innermost),
+ * then the cards that write on the post's own reach as `writing`, which wrap them next so their tail is the words' next sibling under every other
  * card, then `rest` outward from them (the `beneath` cards, then the others), then `takeovers`, then `covers` outermost, each group in the order given. A
  * takeover is a takeover whatever else it is, so `rest` never holds one; a card that covers the row (`CardUi.coversRow`) is in `covers` whatever else it is, so
  * neither `rest` nor `takeovers` holds one. It reads the cards' rules and UI alone, never who played a card or
@@ -480,6 +481,9 @@ export function nestOrder<T extends { readonly key: string; readonly reach?: Rea
  */
 const redrawnBy = (wraps: readonly { readonly key: string; readonly reach?: Reach; readonly mine: readonly CardPlay[]; readonly of: { readonly released: ReadonlySet<Id> } }[], redrawers: ReadonlySet<string>): boolean =>
   wraps.some((w) => redrawers.has(w.key) && (w.reach === undefined || w.reach === 'post') && w.mine.some((p) => !w.of.released.has(p.id)));
+
+/** The keys of the cards that redraw the words (`CardUi.redraws`). */
+const redrawerKeys = (cards: readonly CardUi[]): ReadonlySet<string> => new Set(cards.filter((c) => c.redraws === true).map((c) => c.key));
 
 /** The keys of the cards that write (`CardRules.writes`): only their plays have tails to read. */
 const writingKeys = (cards: readonly CardRules[]): ReadonlySet<string> => new Set(cards.filter((c) => c.writes !== undefined).map((c) => c.key));
@@ -716,6 +720,7 @@ export function MomentEffects({ moment, place, nameOf, onView, children }: {
    * is found in the post's History, read once when a writing play is drawn here.
    */
   const writing = useMemo(() => writingKeys(instance.cards), [instance.cards]);
+  const redrawers = useMemo(() => redrawerKeys(ui.cards), [ui.cards]);
   const writingPlays = here.plays.filter((p) => writes(p, writing));
   const tailRows = useTails(moment.version, writingPlays.map((p) => p.id));
   const drawnAt = useMomentVersion(moment.version, writingPlays.length > 0);
@@ -742,7 +747,7 @@ export function MomentEffects({ moment, place, nameOf, onView, children }: {
     const Effect = ui.cards.find((c) => c.key === key)!.Effect!;
     wrapped = (
       <MomentEffect key={`${reach}:${key}`} Effect={Effect} card={key} at={at} onView={onView}
-        post={moment.version} {...(bodyText(moment.version) !== undefined ? { body: bodyText(moment.version)! } : {})} {...(order.redrawn && ui.cards.find((c) => c.key === key)?.redraws !== true ? { redrawn: true as const } : {})} plays={mine} states={reach === 'post' ? here.states : NO_STATES} released={NONE_RELEASED}
+        post={moment.version} {...(bodyText(moment.version) !== undefined ? { body: bodyText(moment.version)! } : {})} {...(order.redrawn && !redrawers.has(key) ? { redrawn: true as const } : {})} plays={mine} states={reach === 'post' ? here.states : NO_STATES} released={NONE_RELEASED}
         written={tails} {...(drawnAt !== null && reach === 'post' ? { version: drawnAt } : {})}
         reader={MOMENT_READER} place={place} reach={reach} nameOf={nameOf} ink={claims.at(`${reach}:${key}`, rank)}>
         {wrapped}
@@ -785,12 +790,13 @@ export function VersionEffects({ post, version, body, plays, written, nameOf = (
   const writing = useMemo(() => writingKeys(instance.cards), [instance.cards]);
   const has = plays.filter((p) => written.has(p.id));
   const order = nestOrder([...new Set(has.map((p) => p.card))].filter((k) => ui.cards.find((c) => c.key === k)?.Effect).map((key) => ({ key })), ui.cards, writing, ui.rowOrder);
+  /* A redrawer has no written rows, so it never reaches `has`: the version is drawn as written, and no effect here is given `redrawn`. */
   let wrapped = children;
   for (const { key } of [...order.redraws, ...order.writing, ...order.rest, ...order.takeovers, ...order.covers]) {
     const Effect = ui.cards.find((c) => c.key === key)!.Effect!;
     wrapped = (
       <StillEffect key={key} Effect={Effect} card={key}
-        post={post} {...(body !== undefined ? { body } : {})} {...(order.redraws.length > 0 && ui.cards.find((c) => c.key === key)?.redraws !== true ? { redrawn: true as const } : {})} plays={has.filter((p) => p.card === key)} states={NO_STATES} released={NONE_RELEASED} written={written} version={version}
+        post={post} {...(body !== undefined ? { body } : {})} plays={has.filter((p) => p.card === key)} states={NO_STATES} released={NONE_RELEASED} written={written} version={version}
         reader={{ author: false, caster: false }} place="thread" reach="post" nameOf={nameOf}>
         {wrapped}
       </StillEffect>
