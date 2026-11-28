@@ -35,10 +35,11 @@ describe('BanStamp', () => {
   test('with an end ahead it draws an aria-hidden stamp with BANNED, and the mark alone has no letters', () => {
     const big = draw(<BanStamp character={'c1' as never} until={ahead()} size="large" />);
     expect(stamp(big.container)).toHaveAttribute('aria-hidden', 'true');
-    expect(stamp(big.container)).toHaveTextContent('BANNED');
+    expect(stamp(big.container)!.querySelector('.kb-ban-stamp-ink')).toHaveAttribute('data-word', 'BANNED');
+    expect(stamp(big.container)!.textContent).toBe('');
     cleanup();
     const small = draw(<BanStamp character={'c1' as never} until={ahead()} size="small" />);
-    expect(stamp(small.container)).toHaveTextContent('BANNED');
+    expect(stamp(small.container)!.querySelector('.kb-ban-stamp-ink')).toHaveAttribute('data-word', 'BANNED');
     cleanup();
     const mark = draw(<BanStamp character={'c1' as never} until={ahead()} size="mark" />);
     expect(stamp(mark.container)).not.toBeNull();

@@ -16,7 +16,8 @@ const claimed = new Map<string, object>();
 /**
  * The rubber stamp over a banned character's portrait (docs/plans/2026-11-27-ban-stamp-design.md, sections 2 and 3). It draws only while `until`
  * is ahead and drops itself when the clock passes it (`useAhead`), over the positioned parent that holds the portrait; the caller grays its own
- * portrait with the class `kb-banned`. It is decoration (`aria-hidden`): the ban is in words wherever the stamp is. `'mark'` is the frame alone,
+ * portrait with the class `kb-banned`. It is decoration (`aria-hidden`): the ban is in words wherever the stamp is, and its word is drawn by the stylesheet from `data-word`, not held as text: axe's
+ * label-content-name-mismatch (WCAG 2.5.3) reads on-screen text aria-hidden included, so a word in the DOM would be read with the avatar's letter beside it ("pbanned") as the visible label of the link the stamp sits in. `'mark'` is the frame alone,
  * for a portrait too small for letters.
  *
  * It slams the first time this browser draws the ban and under no motion setting Off. The decision is made in a layout effect, before paint:
@@ -47,7 +48,7 @@ export function BanStamp({ character, until, size }: { readonly character: Id; r
   if (!live) return null;
   return (
     <span className="kb-ban-stamp" data-size={size} aria-hidden="true" {...(motion && slamKey === key ? { 'data-kb-slam': '' } : {})}>
-      <span className="kb-ban-stamp-ink">{size === 'mark' ? null : 'BANNED'}</span>
+      <span className="kb-ban-stamp-ink" {...(size === 'mark' ? {} : { 'data-word': 'BANNED' })} />
     </span>
   );
 }

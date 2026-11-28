@@ -43,6 +43,10 @@
   filter: drop-shadow(0 3px 0 color-mix(in srgb, var(--kb-glass-caption-ground) 85%, transparent)) drop-shadow(0 6px 10px color-mix(in srgb, var(--kb-glass-caption-ground) 70%, transparent));
 }
 
+.kb-ban-stamp-ink::before {
+  content: attr(data-word);
+}
+
 .kb-ban-stamp[data-size='small'] .kb-ban-stamp-ink {
   border-width: 3px;
   padding: 1px 4px;

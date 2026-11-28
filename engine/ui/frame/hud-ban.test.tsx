@@ -55,10 +55,19 @@ describe('the HUD on a banned mask', () => {
     const link = await avatarLink();
     await waitFor(() => expect(hudStamp()).not.toBeNull());
     expect(link).toHaveAccessibleName(`My characters. Pipewrench is banned until ${dayAndTime(new Date(w.until).toISOString())}.`);
-    expect(hudStamp()).toHaveTextContent('BANNED');
+    expect(hudStamp()!.querySelector('.kb-ban-stamp-ink')).toHaveAttribute('data-word', 'BANNED');
     expect(link.querySelector('.kb-avatar')).toHaveClass('kb-banned');
     const select = await screen.findByRole('combobox', { name: 'Swap mask' });
     expect(within(select).getAllByRole('option').map((o) => o.textContent).sort()).toEqual(['Mrs. Hooligan', 'Pipewrench (banned)']);
+  });
+
+  test('the link\'s name holds its visible text (WCAG 2.5.3): the stamp\'s word is drawn by the stylesheet, so the avatar\'s letter and the word are not read together as "pbanned"', async () => {
+    draw(world());
+    const link = await avatarLink();
+    await waitFor(() => expect(hudStamp()).not.toBeNull());
+    /* axe's label-content-name-mismatch reads the DOM text on screen, aria-hidden included, and jsdom cannot run it; e2e/a11y.spec.ts does. The link holds the avatar's letter alone. */
+    expect(link.textContent).toBe('P');
+    expect(hudStamp()!.querySelector('.kb-ban-stamp-ink')).toHaveAttribute('data-word', 'BANNED');
   });
 
   test('the phone: the stamp is the frame alone, and the picked name has (banned)', async () => {
