@@ -12,7 +12,7 @@
  * ModeRow is Follow my device, Light and Dark. A theme that holds one mode holds the row to it, the others greyed, and says why on the screen
  * and names the house theme, which holds both: the way out of a held mode is on the screen where it shows.
  */
-import { useId, useSyncExternalStore, type CSSProperties } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { Preferences } from '../data/api.ts';
 import type { ThemeOption, ThemePreview } from '../types.ts';
@@ -111,6 +111,47 @@ function Thumb({ tokens }: { readonly tokens: ThemePreview }) {
 }
 
 /**
+ * How many columns `count` tiles take in a row `width` wide, each tile at least `floor` wide with `gap` between: the tiles lie in even rows, and
+ * never one tile alone on a row. The largest column count from 2 to `count` that fits and divides `count`; where none does (a prime count on a
+ * narrow row), the largest that fits and leaves no row of one; never fewer than 2 (a count of 1 is one column). Pure, so it holds for any
+ * instance's count of themes.
+ */
+export function tileColumns(count: number, width: number, floor = 120, gap = 12): number {
+  if (count <= 2) return Math.max(count, 1);
+  const fits: number[] = [];
+  for (let c = 2; c <= count; c++) if (c * floor + (c - 1) * gap <= width) fits.push(c);
+  const even = fits.filter((c) => count % c === 0);
+  if (even.length) return even[even.length - 1]!;
+  const noLone = fits.filter((c) => count % c !== 1);
+  return noLone.length ? noLone[noLone.length - 1]! : 2;
+}
+
+/** The column count the tile row takes at its measured width (tile floor and gap read from the stylesheet); undefined before the first measure. */
+function useTileColumns(count: number) {
+  const box = useRef<HTMLDivElement>(null);
+  const [cols, setCols] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const measure = () => {
+      const tile = el.querySelector<HTMLElement>('.kb-tp-tile');
+      const grid = el.firstElementChild;
+      if (!tile || !grid) return;
+      const floor = parseFloat(getComputedStyle(tile).minWidth);
+      const gap = parseFloat(getComputedStyle(grid).columnGap);
+      const width = el.getBoundingClientRect().width;
+      if (!(floor > 0) || !(width > 0)) return;
+      setCols(tileColumns(count, width, floor, Number.isNaN(gap) ? 0 : gap));
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [count]);
+  return { box, cols };
+}
+
+/**
  * The theme row: one tile per theme as a radio group, and in Settings (`previewed`) the chosen theme's miniature over them and the sentence
  * under. A choice is a theme alone: `onChange` is given the theme to save, "default" for the house theme.
  */
@@ -127,14 +168,15 @@ export function ThemeRow({ value, onChange, previewed = false, level = 3 }: {
   const deviceDark = useDeviceDark();
   const house = ui.themes[0];
   const chosen = chosenTheme(ui.themes, value.theme);
+  const { box, cols } = useTileColumns(ui.themes.length);
   const Label = level === 3 ? 'h3' : 'h4';
   return (
     <fieldset className="kb-acct-row kb-acct-choice" role="radiogroup">
       <legend className="kb-acct-row-legend"><Label className="kb-acct-row-label">Theme</Label></legend>
       <div className="kb-acct-row-body">
         {previewed && <BoardPreview tokens={previewIn(chosen, shownMode(chosen, value.mode, deviceDark))} />}
-        <div className="kb-tp-box">
-          <div className="kb-tp-tiles" style={{ '--kb-tp-count': ui.themes.length } as CSSProperties}>
+        <div className="kb-tp-box" ref={box}>
+          <div className="kb-tp-tiles" data-cols={cols} style={cols === undefined ? undefined : ({ '--kb-tp-cols': cols } as CSSProperties)}>
             {ui.themes.map((t) => (
               <label key={t.key} className="kb-tp-tile">
                 <input type="radio" name={name} value={t.key} checked={t === chosen} onChange={() => onChange(t === house ? 'default' : t.key)} />

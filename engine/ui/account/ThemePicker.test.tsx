@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import { buildWorld, renderIn } from '../test-world.tsx';
 import { SettingsScreen } from './Settings.tsx';
+import { tileColumns } from './ThemePicker.tsx';
 
 /* The test world offers House (light and dark) and Sepia (light only), each with a preview whose banner token differs by mode. */
 const MARKS = ['data-kb-mode', 'data-kb-motion', 'data-kb-smoke-level', 'data-kb-contrast', 'data-kb-text-size', 'data-kb-glass-key'];
@@ -133,5 +134,30 @@ describe('Settings › The board', () => {
     expect(describeViolations(await axeViolations(document.body))).toBe('');
     await userEvent.click(tile(/^Sepia/u));
     expect(describeViolations(await axeViolations(document.body))).toBe('');
+  });
+});
+
+describe('tileColumns: the tile row\'s column count at a width, at 120px a tile and 12px a gap', () => {
+  test.each([
+    [4, 658, 4], [4, 400, 2], [4, 1000, 4],
+    [5, 658, 5], [5, 400, 3], [5, 300, 2], [5, 780, 5],
+    [6, 780, 6], [6, 658, 3], [6, 585, 3], [6, 355, 2], [6, 820, 6],
+    [7, 820, 5], [7, 658, 5], [7, 1000, 7], [7, 400, 2],
+    [8, 658, 4], [8, 1100, 8], [8, 400, 2],
+  ])('%i tiles in %ipx take %i columns', (n, width, cols) => { expect(tileColumns(n, width)).toBe(cols); });
+
+  test('no row is ever one tile alone, for any count and width where two columns fit', () => {
+    /* Where every column count that fits leaves a lone tile (seven tiles where only two or three fit), the floor of two columns is kept. */
+    for (let n = 3; n <= 14; n++) for (let w = 252; w <= 1400; w += 7) {
+      const possible = Array.from({ length: n - 1 }, (_, i) => i + 2).some((k) => k * 120 + (k - 1) * 12 <= w && n % k !== 1);
+      const c = tileColumns(n, w);
+      expect(c, `${n} tiles in ${w}px`).toBeGreaterThanOrEqual(2);
+      if (possible) expect(n % c, `${n} tiles in ${w}px, ${c} columns`).not.toBe(1);
+    }
+  });
+
+  test('the floor and the gap are the stylesheet\'s: three of 96px tiles with 8px gaps fit 304px', () => {
+    expect(tileColumns(6, 304, 96, 8)).toBe(3);
+    expect(tileColumns(6, 303, 96, 8)).toBe(2);
   });
 });

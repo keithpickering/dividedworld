@@ -821,33 +821,28 @@
   background: var(--tp-fg);
 }
 
-.kb-tp-box {
-  container: kb-tp / inline-size;
-}
-
 .kb-tp-tiles {
   --kb-tp-gap: 12px;
   display: grid;
-  /* The tiles lie in even rows, never one tile alone on a row (ThemeRow sets --kb-tp-count, the themes' length). Where the whole count fits in one
-     line, it is one line (the container query below); on a narrower column the row breaks in three, then two (six: 6, then 3, then 2). A column is
-     never narrower than a tile's longest line at the size in force ("Light and dark", 5.02em of the label size, and "Blue Steel", less) and the
-     tile's 18px of padding and border. A tile's lines never wrap (below), so a line within a pixel of the column's edge cannot take a second line and
-     drop every row under it. */
+  /* The tiles lie in even rows, never one tile alone on a row. ThemeRow measures this row's box and sets --kb-tp-cols from the instance's own count
+     of themes (tileColumns: the largest column count that fits and divides the count, else the largest that leaves no row of one), and
+     [data-cols] reads it below. Until it has measured (the first render, a server render, a test without layout), three across, fewer where a line would
+     not fit: the column is never narrower than a tile's longest line at the size in force ("Light and dark", 5.02em of the label size, and "Blue
+     Steel", less) and the tile's 18px of padding and border, which is the tile's min-width, the floor ThemeRow reads. A tile's lines never wrap
+     (below), so a line within a pixel of the column's edge cannot take a second line and drop every row under it. */
   grid-template-columns: repeat(auto-fit, minmax(max(calc((100% - 2 * var(--kb-tp-gap)) / 3), calc(var(--kb-glass-size-label) * 5.1 + 18px)), 1fr));
   gap: var(--kb-tp-gap);
   margin-top: 16px;
 }
 
-/* One line of six needs six floors and five gaps: 6 x 120px + 5 x 12px = 780px of the tiles' own container, which Settings' column (about 660px at
-   1440 and 585px at 1280) never gives and the welcome page's wider one does. */
-@container kb-tp (min-width: 780px) {
-  .kb-tp-tiles {
-    grid-template-columns: repeat(var(--kb-tp-count, 6), minmax(0, 1fr));
-  }
+.kb-tp-tiles[data-cols] {
+  grid-template-columns: repeat(var(--kb-tp-cols), minmax(0, 1fr));
 }
 
 .kb-tp-tile {
   position: relative;
+  box-sizing: border-box;
+  min-width: calc(var(--kb-glass-size-label) * 5.1 + 18px);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -999,6 +994,7 @@
 }
 
 :where(:root[data-kb-layout='phone']) .kb-tp-tile {
+  min-width: calc(var(--kb-glass-size-phone-small) * 5.1 + 14px);
   padding: 6px;
 }
 
