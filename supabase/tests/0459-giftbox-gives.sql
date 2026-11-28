@@ -70,12 +70,14 @@ begin
   insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, stack, draws_effect) values
     ('ggplain', 'Gg Plain', 'salty', 'common', 'cast', '{post}', null, 2, false),
     ('ggone', 'Gg One', 'salty', 'common', 'cast', '{post}', null, 1, false),
-    ('ggretired', 'Gg Retired', 'salty', 'common', 'cast', '{post}', null, 2, false);
+    ('ggretired', 'Gg Retired', 'salty', 'common', 'cast', '{post}', null, 2, false),
+    ('ggfade', 'Gg Fade', 'salty', 'common', 'cast', '{post}', null, 2, false);
   insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, stack, draws_effect) values ('ggrare', 'Gg Rare', 'sweet', 'legendary', 'use', '{post}', interval '1 day', 1, false);
   insert into card_kinds (key, name, alignment, rarity, play, trap, reaches, lasts, draws_effect) values
     ('ggsnare', 'Gg Snare', 'salty', 'uncommon', 'set', '{"trigger": {"on": "cast"}}', '{post}', null, false);
   update card_kinds set retired_at = now() where key = 'ggretired';
-  perform pg_temp.hand(ann, 'ggbox', 'ggplain', 'ggone', 'ggretired', 'ggrare');
+  perform pg_temp.hand(ann, 'ggbox', 'ggplain', 'ggone', 'ggretired', 'ggrare', 'ggfade');
+  perform pg_temp.hand(ann, 'ggbox');
   perform pg_temp.hand(ann, 'ggbox');
   perform pg_temp.hand(bob, 'ggbox', 'ggsnare');
   insert into gg_fix values ('ann', ann), ('bob', bob), ('boss', boss), ('a', a), ('a2', a2), ('b', b), ('t', t);
@@ -187,6 +189,38 @@ begin
   perform pg_temp.expect((select (l.card, l.kind, l.price) from card_ledger l where l.act = (ended ->> 'id')::uuid) = row('ggone'::text, 'returned'::text, 0), 'the end has no returned row for the card');
 end $$;
 
+-- ---- A card that retires between the wrap and the open is still given: retired cards stay in hands (0404) ----
+select tests.unbecome();
+do $$
+declare
+  ann uuid := pg_temp.fix('ann'); bob uuid := pg_temp.fix('bob'); a uuid := pg_temp.fix('a'); b uuid := pg_temp.fix('b'); t uuid := pg_temp.fix('t');
+  p uuid := tests.post(b, t, 'A post given a card that then retires.'); r record; res jsonb; bob_hand integer;
+begin
+  r := pg_temp.wrap(ann, a, p, 'give', 'ggfade'); perform pg_temp.expect(r.said is null, format('the wrap of a card to give was refused: %s', r.said));
+  update card_kinds set retired_at = now() where key = 'ggfade';
+  bob_hand := pg_temp.held(bob, 'ggfade');
+  res := pg_temp.opened(bob, r.id);
+  perform pg_temp.expect(res ->> 'did' = 'given', format('the open of a card retired since the wrap did not say given: %s', res));
+  perform pg_temp.expect(pg_temp.held(bob, 'ggfade') = bob_hand + 1, 'the opener''s hand did not rise by one for a card retired since the wrap');
+end $$;
+
+-- ---- An opened gear box cannot be ended ----
+select tests.unbecome();
+do $$
+declare
+  ann uuid := pg_temp.fix('ann'); bob uuid := pg_temp.fix('bob'); boss uuid := pg_temp.fix('boss'); a uuid := pg_temp.fix('a'); b uuid := pg_temp.fix('b'); t uuid := pg_temp.fix('t');
+  p uuid := tests.post(b, t, 'A post given gear to keep.'); r record; ann_gear integer; bob_gear integer; rows_before bigint;
+begin
+  insert into gear_ledger (account, gear, kind) values (ann, 'gg-stache', 'granted'), (ann, 'gg-stache', 'granted');
+  r := pg_temp.wrap(ann, a, p, 'give', null, 'gg-stache'); perform pg_temp.expect(r.said is null, format('the gear wrap was refused: %s', r.said));
+  perform pg_temp.opened(bob, r.id);
+  ann_gear := pg_temp.gear(ann, 'gg-stache'); bob_gear := pg_temp.gear(bob, 'gg-stache'); rows_before := (select count(*) from gear_ledger);
+  perform tests.become(boss);
+  perform pg_temp.expect(pg_temp.coded(format('select reverse_card(%L)', r.id)) = '55000 that present was already opened', format('an admin ends an opened gear box: %s', pg_temp.coded(format('select reverse_card(%L)', r.id))));
+  perform tests.unbecome();
+  perform pg_temp.expect(pg_temp.gear(ann, 'gg-stache') = ann_gear and pg_temp.gear(bob, 'gg-stache') = bob_gear and (select count(*) from gear_ledger) = rows_before, 'a refused end of an opened gear box moved a copy or wrote a gear row');
+end $$;
+
 -- ---- A returned Move's open Act names its card ----
 select tests.unbecome();
 do $$
@@ -213,8 +247,8 @@ end $$;
 select tests.unbecome();
 do $$
 declare
-  ann uuid := pg_temp.fix('ann'); bob uuid := pg_temp.fix('bob'); a uuid := pg_temp.fix('a'); b uuid := pg_temp.fix('b'); t uuid := pg_temp.fix('t');
-  p uuid := tests.post(b, t, 'A post with a back.'); r record; boxes bigint := (select count(*) from gift_box); before_held integer;
+  ann uuid := pg_temp.fix('ann'); bob uuid := pg_temp.fix('bob'); boss uuid := pg_temp.fix('boss'); a uuid := pg_temp.fix('a'); b uuid := pg_temp.fix('b'); t uuid := pg_temp.fix('t');
+  p uuid := tests.post(b, t, 'A post with a back.'); r record; boxes bigint := (select count(*) from gift_box); before_held integer; rows_before bigint;
 begin
   insert into gear_ledger (account, gear, kind) values (ann, 'gg-stache', 'granted');
   before_held := pg_temp.gear(ann, 'gg-stache');
@@ -225,6 +259,12 @@ begin
   perform pg_temp.expect((select payload ? 'caught' from acts where id = r.id), 'the trap did not catch the box');
   perform pg_temp.expect((select count(*) from gift_box) = boxes and pg_temp.gear(ann, 'gg-stache') = before_held, 'a caught gear box held a copy');
   perform pg_temp.expect(not exists (select 1 from gear_ledger l where l.act = r.id), 'a caught gear box wrote a gear row');
+  -- An admin's end of the caught box is refused and writes no gear row: the giver's copy never fell, so none comes back.
+  rows_before := (select count(*) from gear_ledger);
+  perform tests.become(boss);
+  perform pg_temp.expect(pg_temp.coded(format('select reverse_card(%L)', r.id)) = '55000 that card was caught by a trap, so it never landed', format('an admin ends a caught gear box: %s', pg_temp.coded(format('select reverse_card(%L)', r.id))));
+  perform tests.unbecome();
+  perform pg_temp.expect(pg_temp.gear(ann, 'gg-stache') = before_held and (select count(*) from gear_ledger) = rows_before and not exists (select 1 from gear_ledger l where l.kind = 'unwrapped' and l.act = r.id), 'ending a caught gear box moved the giver''s copies or wrote a gear row');
 end $$;
 
 -- ---- A box holds a card or a gear, never both; a gear is always given ----

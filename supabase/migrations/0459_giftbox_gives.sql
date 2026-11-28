@@ -34,10 +34,17 @@ alter table gear_ledger add constraint gear_ledger_kind_check check (kind in ('f
 alter table gear_ledger add constraint gear_ledger_act_check check ((kind in ('wrapped', 'given', 'unwrapped')) = (act is not null));
 create index gear_ledger_act on gear_ledger (act) where act is not null;
 
--- The copies of a gear an account holds: the rows in minus the rows out (a `wrapped` row is the one kind out). Copied whole from 0205_gear.sql.
+-- Which way a gear row moves a count: +1 for a row in, -1 for a row out. This is the one place that says which kinds are out (`wrapped` is the only one today); the Trading Post's out kinds are added here, and gear_held and
+-- my_wardrobe both count through it, so the two lists cannot drift.
+create or replace function public.gear_row_sign(kind text) returns integer
+language sql immutable set search_path = public, pg_temp as $$
+  select case when kind = 'wrapped' then -1 else 1 end
+$$;
+
+-- The copies of a gear an account holds: the rows in minus the rows out (gear_row_sign says which). Copied whole from 0205_gear.sql.
 create or replace function gear_held(who uuid, gear text) returns integer
 language sql stable security definer set search_path = public, pg_temp as $$
-  select (count(*) filter (where l.kind <> 'wrapped') - count(*) filter (where l.kind = 'wrapped'))::integer from gear_ledger l where l.account = who and l.gear = gear_held.gear
+  select coalesce(sum(gear_row_sign(l.kind)), 0)::integer from gear_ledger l where l.account = who and l.gear = gear_held.gear
 $$;
 
 -- my_wardrobe, copied whole from 0368_client_reads_plan_once.sql: the copies held are the rows in minus the rows out, and a gear with none left is not listed.
@@ -55,7 +62,7 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object('gear', h.gear, 'rarity', k.rarity, 'held', h.held,
       'worn_by', coalesce((select jsonb_agg(w.character order by w.character) from characters c join gear_worn w on w.character = c.id
                            where c.owner = signed_in_account() and w.gear = h.gear), '[]'::jsonb)) order by h.gear), '[]'::jsonb)
-  from (select l.gear, (count(*) filter (where l.kind <> 'wrapped') - count(*) filter (where l.kind = 'wrapped'))::integer as held
+  from (select l.gear, coalesce(sum(gear_row_sign(l.kind)), 0)::integer as held
         from gear_ledger l where l.account = signed_in_account() group by l.gear) h
   join gear_kinds k on k.key = h.gear
   where h.held > 0
