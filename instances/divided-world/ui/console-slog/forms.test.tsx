@@ -4,10 +4,11 @@
  * Each test names the defect it is for.
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'vitest';
 import { parse } from '../../../../engine/bbcode/parse.ts';
 import type { TextRun } from '../../../../engine/ui/bbcode/layers.tsx';
-import { advance, contrast, countsOf, indexOf, lifted, linesOf, placeOf, sparkleRows, streamOf, tell, type Stream } from './forms.ts';
+import { advance, contrast, countsOf, GROUND, indexOf, lifted, linesOf, placeOf, sparkleRows, streamOf, tell, type Stream } from './forms.ts';
 import type { Unit } from './slog.ts';
 
 const printed = (units: readonly Unit[]): string => units.map((u) => (u.kind === 'char' ? u.ch : '|')).join('');
@@ -141,4 +142,23 @@ test('a sparkle is the same cells for the same frame, never in a cell the words 
   assert.equal(a[0]!.slice(0, 10).trim(), '', 'the first ten cells of row 0 are the words\'');
   assert.ok(a.join('').trim().length > 0);
   assert.equal(sparkleRows({ ...sparkle, density: 0 }, 1, 30, 4, () => 0).join('').trim(), '');
+});
+
+test('the ground the inks are lifted against is the one the stylesheet paints', () => {
+  const css = readFileSync('instances/divided-world/ui/console-slog/slog.css', 'utf8');
+  assert.equal(css.match(/--dw-slog-ground:\s*(#[0-9a-fA-F]{6})/u)?.[1]?.toLowerCase(), GROUND);
+});
+
+test('a run at offset 0 and an appendix run are met: each has an end, and typed fires on the first press that passes it', () => {
+  const calls: string[] = [];
+  const first = run(0, 0, { typed: () => calls.push('first') }, 'mark', 'first');
+  const tail = run(5, 5, { appendix: { name: 'x.txt', text: 'yy' }, typed: () => calls.push('tail') }, 'mark', 'tail');
+  const s = linesOf(streamFor('hello', [first, tail]), 0);
+  assert.equal(s.ends.get(first), 0);
+  assert.equal(s.ends.get(tail), s.units.length, 'an appendix ends where its printed text does');
+  const counts = countsOf(s.units);
+  tell(s, counts, 0, 1, 4);
+  assert.deepEqual(calls, ['first']);
+  tell(s, counts, 1, s.units.length, 4);
+  assert.deepEqual(calls, ['first', 'tail']);
 });

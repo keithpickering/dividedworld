@@ -38,7 +38,7 @@ export function streamOf(nodes: readonly BbNode[], runs: readonly TextRun[], ban
   }
   const out: Unit[] = [];
   const ends = new Map<TextRun, number>();
-  const appendices: { name: string; text: string; ink: 'inverse' | 'bright' | undefined }[] = [];
+  const appendices: { name: string; text: string; ink: 'inverse' | 'bright' | undefined; run: TextRun | null }[] = [];
   let i = 0;
   const carry = (u: Unit, ink: 'inverse' | 'bright' | undefined): Unit => (ink && u.kind === 'char' ? { ...u, ink } : u);
   for (const piece of plainOf(walk.text, runs)) {
@@ -60,11 +60,11 @@ export function streamOf(nodes: readonly BbNode[], runs: readonly TextRun[], ban
     } else if (piece.kind === 'before' || piece.kind === 'after') {
       out.push(...spill(piece.text, form));
     } else if (piece.kind === 'appendix') {
-      appendices.push({ name: piece.name ?? '', text: piece.text, ink });
+      appendices.push({ name: piece.name ?? '', text: piece.text, ink, run });
       continue;
     }
     /* A piece of any other kind is zero-width: it names where its run stands. */
-    if (run?.plain && out.length > 0) ends.set(run, out.length);
+    if (run?.plain) ends.set(run, out.length);
   }
   while (i < base.length) out.push(base[i++]!);
   for (const a of appendices) {
@@ -75,6 +75,7 @@ export function streamOf(nodes: readonly BbNode[], runs: readonly TextRun[], ban
     if (prompt.length > 0) prompt[0] = withBreak(prompt[0]!, lead);
     if (text.length > 0) text[0] = withBreak(text[0]!, 1);
     out.push(...prompt, ...text);
+    if (a.run?.plain) ends.set(a.run, out.length);
   }
   return { units: out, ends };
 }
@@ -213,10 +214,12 @@ export function tell(stream: Stream, counts: Counts, before: number, after: numb
   for (const [run, end] of stream.ends) {
     const p = run.plain;
     if (!p || (!p.near && !p.typed)) continue;
-    if (before < end && after >= end) {
+    /* A run standing before any unit (position 0) is passed by the first press. */
+    const at = Math.max(1, end);
+    if (before < at && after >= at) {
       p.near?.(0);
       if (end > latest) { latest = end; passed = run; }
-    } else if (after < end && near > 0) {
+    } else if (after < at && near > 0) {
       const away = counts.typed[end]! - counts.typed[after]!;
       if (away <= near) p.near?.(Math.min(1, Math.max(0, 1 - away / near)));
     }

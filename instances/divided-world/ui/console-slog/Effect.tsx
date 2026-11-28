@@ -175,6 +175,21 @@ function columnsOf(pre: HTMLElement): number {
   return one > 0 && across > 0 ? Math.max(1, Math.floor(across / one + 1e-6)) : 0;
 }
 
+/** `lessMotion`, kept current: it follows the glass's setting and the system's, so a toggle while the terminal is up takes hold at once. */
+function useLessMotion(): boolean {
+  const [less, setLess] = useState(lessMotion);
+  useEffect(() => {
+    const update = (): void => setLess(lessMotion());
+    const media = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    media?.addEventListener?.('change', update);
+    const watch = typeof MutationObserver === 'function' ? new MutationObserver(update) : null;
+    watch?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-kb-motion'] });
+    update();
+    return () => { media?.removeEventListener?.('change', update); watch?.disconnect(); };
+  }, []);
+  return less;
+}
+
 /** The reader's own wish for less motion: the glass's setting, else the system's. */
 function lessMotion(): boolean {
   const root = document.documentElement.getAttribute('data-kb-motion');
@@ -310,12 +325,13 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
   /* The ground: each line's color in turn, lifted until it reads on the terminal's ground, and a sparkle in the empty cells (still under reduced motion). */
   const colors = useMemo(() => ground.inks?.map((ink) => lifted(ink, GROUND)), [ground.inks]);
   const [frame, setFrame] = useState(0);
+  const reduced = useLessMotion();
   const moving = drawn && ground.sparkles.some((sp) => !sp.still);
   useEffect(() => {
-    if (!moving || lessMotion()) return;
+    if (!moving || reduced) return;
     const timer = setInterval(() => setFrame((f) => f + 1), 700);
     return () => clearInterval(timer);
-  }, [moving]);
+  }, [moving, reduced]);
   const lengths = useMemo(() => {
     const widths: number[] = [];
     for (const u of units) if (u.kind === 'char') widths[u.row ?? 0] = (widths[u.row ?? 0] ?? 0) + [...u.ch].length;
@@ -323,9 +339,8 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
   }, [units]);
   const sparkles = useMemo(() => {
     if (columns <= 0 || ground.sparkles.length === 0) return [];
-    const reduced = lessMotion();
     return ground.sparkles.map((sp) => sparkleRows(sp, sp.still || reduced ? 0 : frame, columns, Math.max(3, lengths.length), (row) => lengths[row] ?? 0));
-  }, [ground.sparkles, columns, lengths, frame]);
+  }, [ground.sparkles, columns, lengths, frame, reduced]);
 
   const bar = useRef<HTMLDivElement>(null);
   /* The button's name is its visible prompt (WCAG 2.5.3, label in name); what to do with it is its description. */

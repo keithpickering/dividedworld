@@ -438,6 +438,21 @@ describe('Console Slog, with the forms the cards around it lend', () => {
     expect(new Set(frames({ still: true })).size).toBe(1);
   });
 
+  test('a reader who turns motion off while the terminal is up stills the sparkle at once', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    measured(30);
+    mount({ body: 'some words here', sparkle: { glyphs: '*+.', density: 0.4, seed: 5, still: false } });
+    const now = () => document.querySelector('[data-kb-slog-sparkle]')?.textContent ?? '';
+    const before = now();
+    act(() => { vi.advanceTimersByTime(700); });
+    expect(now(), 'it twinkles').not.toBe(before);
+    await act(async () => { document.documentElement.setAttribute('data-kb-motion', 'reduce'); });
+    const still = now();
+    act(() => { vi.advanceTimersByTime(2100); });
+    expect(now()).toBe(still);
+  });
+
   test('a rewound post types the rewound words, forms and all', () => {
     mount({ rewound: 'older words', runs: [run(0, 5, { before: '>' })] });
     mash(3);
