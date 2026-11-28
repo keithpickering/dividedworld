@@ -26,8 +26,20 @@ export type Stored = {
   tokens: Record<SplashToken, string>;
 };
 
-/** A plain color and nothing else, so a stored value is never put on the page as a url() or an expression. */
-const PLAIN_COLOR = /^(#[0-9a-f]{3,8}|rgba?\([\d.,\s%]+\)|[a-z]+)$/iu;
+/**
+ * A plain color and nothing else, so a stored value is never put on the page as a url(), a var() or an expression.
+ * The list is the forms a browser serializes a resolved color in, which is what the engine stores (getComputedStyle,
+ * color-mix() results included): `#hex`; rgb(), rgba(), hsl(), hsla(), hwb(), lab(), lch(), oklab() and oklch() with
+ * only numbers, separators, signs and `none` (a missing component) inside; color(<space> ...) with a predefined space
+ * and the same arguments; and a bare keyword. No argument can hold a letter other than `none`, a parenthesis, a quote,
+ * a semicolon or a backslash, so nothing else can reach setProperty. An unresolved color-mix() is rejected: it names
+ * its inputs with letters. A value over MAX_LENGTH characters is rejected before the pattern runs.
+ */
+const MAX_LENGTH = 64;
+const ARGS = String.raw`(?:[\d.,\s%/+-]|none)+`;
+const FUNCTION = String.raw`(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(${ARGS}\)`;
+const SPACES = 'srgb|srgb-linear|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz|xyz-d50|xyz-d65';
+const PLAIN_COLOR = new RegExp(`^(?:#[0-9a-f]{3,8}|${FUNCTION}|color\\((?:${SPACES})\\s${ARGS}\\)|[a-z]+)$`, 'iu');
 
 /** The stored shape, or null for anything else: bad JSON, a wrong shape, a missing token, a value that is not a plain color. */
 export function parseStored(text: string | null): Stored | null {
@@ -45,7 +57,7 @@ export function parseStored(text: string | null): Stored | null {
   const tokens = {} as Record<SplashToken, string>;
   for (const name of SPLASH_TOKENS) {
     const value = t[name];
-    if (typeof value !== 'string' || !PLAIN_COLOR.test(value.trim())) return null;
+    if (typeof value !== 'string' || value.length > MAX_LENGTH || !PLAIN_COLOR.test(value.trim())) return null;
     tokens[name] = value.trim();
   }
   return { v: 1, mode: o.mode, fixed: o.fixed, motion: o.motion, tokens };

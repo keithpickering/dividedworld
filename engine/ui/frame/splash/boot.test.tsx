@@ -1,7 +1,7 @@
 // @vitest-environment-options {"url": "https://h.test/"}
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { bootSplash, type SplashEnv } from './boot';
-import { SPLASH_KEY, SPLASH_TOKENS } from './stored';
+import { bootSplash, type SplashEnv } from './boot.ts';
+import { SPLASH_KEY, SPLASH_TOKENS } from './stored.ts';
 
 const LIMIT = 20_000;
 const MARKUP = `<div id="kb-splash" class="kb-splash"><p id="kb-splash-text" class="kb-splash-text"></p>
@@ -16,7 +16,7 @@ function stored(over: Record<string, unknown> = {}): string {
 }
 
 function setUrl(path: string): void {
-  window.history.replaceState(null, "", path);
+  window.history.replaceState(null, '', path);
 }
 
 function boot(over: Partial<SplashEnv> = {}, text: string | null = null): void {
@@ -89,6 +89,19 @@ describe('colors', () => {
   it('sets nothing for unparseable JSON', () => {
     expect(() => boot({}, '{nope')).not.toThrow();
     expect(prop('--kb-splash-page-bg')).toBe('');
+  });
+
+  it('sets nothing and still fills the text when there is no storage', () => {
+    setUrl('/a');
+    expect(() => boot({ storage: null })).not.toThrow();
+    expect(prop('--kb-splash-page-bg')).toBe('');
+    expect(document.getElementById('kb-splash-text')!.textContent).toBe('Opening h.test/a…');
+  });
+
+  it('does not throw when #kb-splash-text is missing, and still marks the root busy', () => {
+    document.getElementById('kb-splash-text')!.remove();
+    expect(() => boot()).not.toThrow();
+    expect(root().getAttribute('aria-busy')).toBe('true');
   });
 
   it('sets nothing when getItem throws', () => {
