@@ -46,7 +46,10 @@ export interface TextRun {
   readonly trail?: (key: string) => ReactNode;
   /** Its trail is drawn at the run's end whatever run is drawn there. Only a wrap run with a `trail` may set it. */
   readonly stands?: true;
-  /** How a redrawer that prints the post as plain text (see `PlainForm`) shows this run. The renderer (render.tsx) ignores it. A mark may carry it too, for a form at its one offset. */
+  /**
+   * How a redrawer that prints the post as plain text (see `PlainForm`) shows this run. The renderer (render.tsx) ignores it.
+   * A mark may carry it too, for a form at its one offset.
+   */
   readonly plain?: PlainForm;
 }
 
@@ -55,12 +58,15 @@ export interface TextRun {
  * way and the renderer ignores them: the engine names no card and no medium. Everything is optional.
  */
 export interface PlainForm {
-  /** Printed in place of the run's words (a replace). */
+  /** Printed in place of the run's words, whatever the run's mode (a replace run, or a wrap run such as Autocorrect's tape, whose form is a replacement). */
   readonly text?: string;
   /** Printed just before and just after the run's words. */
   readonly before?: string;
   readonly after?: string;
-  /** Lines printed under the line the run's last character ends on, the art laid out from that character's `column` and the line's width in `columns`; `label` is the one part a screen reader reads (the art is hidden from it), and is given to `art` to place. */
+  /**
+   * Lines printed under the line the run's last character ends on, the art laid out from that character's `column` and the line's
+   * width in `columns`; `label` is the one part a screen reader reads (the art is hidden from it), and is given to `art` to place.
+   */
   readonly below?: { readonly art: (column: number, columns: number, label: string) => string[]; readonly label: string };
   /** A piece printed after the post, as another file. Read on a `mark` run only (the form at its one offset); ignored on a replace or wrap run. */
   readonly appendix?: { readonly name: string; readonly text: string };
@@ -127,14 +133,23 @@ export function stretchesOf(length: number, runs: readonly TextRun[]): Stretch[]
 
 
 /**
- * A piece of the plain-text view of a post: the post's own characters (`own`), a run's `text` standing for the visible offsets it
- * replaces (`text`; a later stretch of the same run stands for its offsets with `text: ''`), a run's `before` or `after`, or a mark's
- * `appendix` (named `name`). A form at one offset, `appendix` among them, is read on a `mark` run and ignored on a replace or wrap run. `start` and `end` are visible offsets: a form with no words of its own (before, after, appendix) is
- * zero-width, so a redrawer counts the post's own units under any piece. `run` is the run on top there (null for none), whose
- * `ink`, `near`, `typed` and `below` the redrawer reads; the last piece of a run is the one that ends where the run does.
+ * A piece of the plain-text view of a post. Offsets (`start`, `end`) are UTF-16 code units at the visible text's boundaries.
+ *
+ * - `own`: the post's own characters.
+ * - `text`: a run's `plain.text`, standing for the visible offsets it replaces, whatever the run's mode. A later stretch of the
+ *   same run stands for its offsets with `text: ''`. A mark's `plain.text` is a zero-width piece of this kind (`start` equals `end`).
+ * - `before` / `after`: a run's `plain.before` / `plain.after`, zero-width, around the run's first / last stretch.
+ * - `appendix`: a mark's `plain.appendix` (named `name`), zero-width.
+ * - `mark`: a mark whose `plain` has none of `text`, `before`, `after` or `appendix` (it has only `below`, `typed`, `ink` or `near`), so
+ *   a redrawer still meets it: zero-width, `text: ''`, and its `run` carries the form. A mark that has any of the four gives those
+ *   pieces and no `mark` piece; a mark with no `plain` gives none.
+ *
+ * A form with no words of its own is zero-width, so a redrawer counts the post's own units under any piece. `run` is the run on top
+ * there (null for none), whose `ink`, `near`, `typed` and `below` the redrawer reads; the last piece of a run is the one that ends
+ * where the run does.
  */
 export interface PlainPiece {
-  readonly kind: 'own' | 'text' | 'before' | 'after' | 'appendix';
+  readonly kind: 'own' | 'text' | 'before' | 'after' | 'appendix' | 'mark';
   readonly start: number;
   readonly end: number;
   readonly text: string;
@@ -145,7 +160,8 @@ export interface PlainPiece {
 /**
  * The visible `text` cut into pieces for a plain-text redraw: stretches by `stretchesOf`'s rule for which run is on top, each the
  * post's own characters or the run's `plain.text`, with `before` and `after` around a run's first and last stretch, and each mark's
- * forms at its offset (by `z`, then list order; a stretch with `plain.text` is not split, so a mark inside it comes just after it).
+ * forms at its offset (clamped to the text; by `z`, then list order; a stretch with `plain.text` is not split, so a mark inside it
+ * comes just after it). The `own` and `text` pieces tile 0 to the text's length with no gap or overlap.
  */
 export function plainOf(text: string, runs: readonly TextRun[]): PlainPiece[] {
   const length = text.length;
@@ -158,13 +174,14 @@ export function plainOf(text: string, runs: readonly TextRun[]): PlainPiece[] {
   let m = 0;
   const forms = (upTo: number, inclusive: boolean) => {
     while (m < marks.length && (inclusive ? marks[m]!.at <= upTo : marks[m]!.at < upTo)) {
-      const { run } = marks[m++]!;
-      const at = Math.min(length, Math.max(0, run.start));
+      const { run, at } = marks[m++]!;
       const p = run.plain!;
+      const before = out.length;
       if (p.before !== undefined) out.push({ kind: 'before', start: at, end: at, text: p.before, run });
       if (p.text !== undefined) out.push({ kind: 'text', start: at, end: at, text: p.text, run });
       if (p.after !== undefined) out.push({ kind: 'after', start: at, end: at, text: p.after, run });
       if (p.appendix) out.push({ kind: 'appendix', start: at, end: at, text: p.appendix.text, name: p.appendix.name, run });
+      if (out.length === before) out.push({ kind: 'mark', start: at, end: at, text: '', run });
     }
   };
   const first = new Map<TextRun, number>();
@@ -177,7 +194,10 @@ export function plainOf(text: string, runs: readonly TextRun[]): PlainPiece[] {
   stretches.forEach((s, i) => {
     const run = s.run;
     const p = run?.plain;
-    if (run && p && first.get(run) === i && p.before !== undefined) { forms(s.start, true); out.push({ kind: 'before', start: s.start, end: s.start, text: p.before, run }); }
+    if (run && p && first.get(run) === i && p.before !== undefined) {
+      forms(s.start, true);
+      out.push({ kind: 'before', start: s.start, end: s.start, text: p.before, run });
+    }
     if (run && p?.text !== undefined) {
       forms(s.start, true);
       out.push({ kind: 'text', start: s.start, end: s.end, text: first.get(run) === i ? p.text : '', run });
@@ -191,7 +211,9 @@ export function plainOf(text: string, runs: readonly TextRun[]): PlainPiece[] {
       }
     }
     forms(s.end, false);
-    if (run && p && last.get(run) === i && p.after !== undefined) out.push({ kind: 'after', start: s.end, end: s.end, text: p.after, run });
+    if (run && p && last.get(run) === i && p.after !== undefined) {
+      out.push({ kind: 'after', start: s.end, end: s.end, text: p.after, run });
+    }
   });
   forms(length, true);
   return out;
