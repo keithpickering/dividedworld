@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Act, EffectState } from '../../../../engine/ui/data/api.ts';
 import type { CardPlay, EffectProps, Written } from '../../../../engine/ui/cards/types.ts';
 import { ratio } from '../../../../engine/ui/contrast.ts';
+import { useTextLayers, type TextRun } from '../../../../engine/ui/bbcode/layers.tsx';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { YouWereSayingEffect } from './Effect.tsx';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
@@ -44,10 +45,14 @@ const tick = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
 
 interface Options {
   readonly plays?: CardPlay[]; readonly written?: Record<string, Written>; readonly states?: Record<string, EffectState>;
-  readonly version?: string | null; readonly author?: boolean; readonly still?: boolean; readonly moment?: boolean; readonly covered?: boolean; readonly save?: EffectProps['save'];
+  readonly version?: string | null; readonly author?: boolean; readonly still?: boolean; readonly moment?: boolean; readonly covered?: boolean; readonly redrawn?: boolean; readonly save?: EffectProps['save'];
 }
 interface Live { written: Record<string, Written>; states: Record<string, EffectState>; version: string | null; covered: boolean }
+/** The runs a TextLayer above the words holds, as the words see them. */
+let laid: readonly TextRun[] = [];
+function Probe() { laid = useTextLayers(); return null; }
 function mount(o: Options = {}) {
+  laid = [];
   const save = vi.fn(o.save ?? (ok as unknown as EffectProps['save']));
   const plays = o.plays ?? [playOf(1)];
   let set: (next: Partial<Live>) => void = () => {};
@@ -58,10 +63,10 @@ function mount(o: Options = {}) {
       <YouWereSayingEffect
         covered={live.covered}
         post={post} plays={plays} states={live.states} released={new Set()} written={new Map(Object.entries(live.written))} {...(live.version === null ? {} : { version: live.version })}
-        reader={{ author: o.author ?? false, caster: false }} place="thread" reach="post" still={o.still ?? false} moment={o.moment ? { at: Date.parse('2026-11-07T10:30:00Z') } : null} save={save}
+        reader={{ author: o.author ?? false, caster: false }} place="thread" reach="post" still={o.still ?? false} {...(o.redrawn ? { redrawn: true as const } : {})} moment={o.moment ? { at: Date.parse('2026-11-07T10:30:00Z') } : null} save={save}
         release={async (play) => ({ ok: true, value: { play, releasedAt: '' } })} show={() => {}} met={() => {}} ink={NO_INK} holdScreen={() => {}} marks={null} nameOf={() => 'Spritey'} give={async () => ({ ok: false, error: 'no' })} moreGifts={async () => {}} wallet={null}
       >
-        <p data-words>The old voice</p>
+        <p data-words>The old voice</p><Probe />
       </YouWereSayingEffect>
     );
   }
@@ -985,5 +990,34 @@ describe('focus and the waiting state', () => {
     m.redraw({ y1: text(SIXTY) });
     await tick(3000);
     expect(status()).toBe('');
+  });
+});
+
+describe('redrawn: the appendix', () => {
+  const appendices = () => laid.filter((r) => r.mode === 'mark' && r.plain?.appendix).map((r) => r.plain!.appendix!);
+  test('draws no tail and lays one mark at the end of the text, its appendix the chained texts', () => {
+    mount({ redrawn: true, plays: [playOf(1), playOf(2)], written: { y1: text('first. '), y2: text('second.') } });
+    expect(block()).toBeNull();
+    expect(laid).toHaveLength(1);
+    expect(laid[0]!.mode).toBe('mark');
+    expect(laid[0]!.start).toBe(laid[0]!.end);
+    expect(laid[0]!.start).toBeGreaterThanOrEqual('The old voice'.length);
+    expect(appendices()).toEqual([{ name: 'continued.txt', text: 'first. second.' }]);
+  });
+  test('a waiting play adds nothing and a post with only waiting plays gives no mark', () => {
+    mount({ redrawn: true, plays: [playOf(1), playOf(2)], written: { y1: text('there.'), y2: { waiting: true } as Written } });
+    expect(appendices()).toEqual([{ name: 'continued.txt', text: 'there.' }]);
+    cleanup();
+    mount({ redrawn: true, written: { y1: { waiting: true } as Written } });
+    expect(laid).toHaveLength(0);
+  });
+  test('a tail cleared for this version gives no mark', () => {
+    mount({ redrawn: true, states: { y1: { state: { cleared: 'v1' } } as unknown as EffectState } });
+    expect(laid).toHaveLength(0);
+  });
+  test('not redrawn, the tail draws as before and no mark is laid', () => {
+    mount();
+    expect(block()).not.toBeNull();
+    expect(laid).toHaveLength(0);
   });
 });
