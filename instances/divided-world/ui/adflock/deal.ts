@@ -2,7 +2,7 @@
  * The deal (docs/plans/2026-11-27-season-two-cards-design.md, section 5.1), pure: which ads a load of AdFlock Minus puts up and where, so that a flock covers the post's words rather
  * than piles up. Every box is in CSS px in the flock layer's own coordinates (the row plus the overhang, clipped there), its top-left the layer's.
  *
- * A hand is drawn from the ads at random until their windows add up to `cover` of the words' box (a share over 1 allows for the overlap a jittered grid still leaves), and never
+ * A words box with no area (nothing is laid out) has nothing to cover, so it deals nothing. A hand is drawn from the ads at random until their windows add up to `cover` of the words' box (a share over 1 allows for the overlap a jittered grid still leaves), and never
  * more than `most`; each takes one cell of a grid over the words, jittered inside it. The window sizes are estimates by look (`LOOK_SIZE`), which the CSS keeps its widths to; the
  * effect clamps a dragged window by its measured size.
  */
@@ -49,7 +49,7 @@ function shuffled<T>(items: readonly T[], random: () => number): T[] {
  */
 export function deal(ads: readonly Ad[], words: Box, layer: Size, settings: { readonly cover: number; readonly most: number }, random: () => number): Placed[] {
   const most = Math.min(Math.max(1, Math.floor(settings.most)), ads.length);
-  if (most === 0) return [];
+  if (most === 0 || words.width * words.height <= 0) return [];
   const need = words.width * words.height * settings.cover;
   const hand: Ad[] = [];
   let covered = 0;

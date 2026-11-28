@@ -85,3 +85,7 @@ test('clampTo keeps a window inside the layer, and a window taller than the laye
 test('no ads deal nothing', () => {
   assert.deepEqual(deal([], WIDE.words, WIDE.layer, SETTINGS, seeded('x')), []);
 });
+
+test('a words box with no area (nothing laid out) has nothing to cover and deals nothing', () => {
+  assert.deepEqual(deal(ADS, { left: 0, top: 0, width: 0, height: 0 }, { width: 0, height: 0 }, SETTINGS, seeded('x')), []);
+});

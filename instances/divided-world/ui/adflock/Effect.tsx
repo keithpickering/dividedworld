@@ -22,6 +22,7 @@ import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { bodyBox, bodyOf, placeLayer, wordsBoxOf } from '../../../../engine/ui/cards/body.ts';
 import type { CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
+import { seeded } from '../seeded.ts';
 import { ADS, type Ad } from './ads.ts';
 import { clampTo, deal, scatter, sizeOf, type Box, type Placed } from './deal.ts';
 import './adflock.css';
@@ -48,11 +49,14 @@ const px = (n: number): string => `${Math.round(n * 100) / 100}px`;
 /** A box's size from `getBoundingClientRect`, kept finite. */
 const rect = (el: Element): DOMRect => el.getBoundingClientRect();
 
-export function AdFlockEffect({ covered, still, moment, show, met, children }: EffectProps) {
+export function AdFlockEffect({ post, plays, covered, still, moment, show, met, children }: EffectProps) {
   const { settings, random: given } = useKayfa();
   const random = given ?? Math.random;
+  /* A moment is the post as it was at a time, drawn again each time it is shown: its flock is seeded from its play, so it is the same flock each time. A live post draws from the screen's random. */
+  const seedOf = plays[0]?.id ?? post.id;
+  const momentRandom = useMemo(() => (moment ? seeded(seedOf) : null), [moment !== null, seedOf]); // eslint-disable-line react-hooks/exhaustive-deps
   const randomRef = useRef(random);
-  randomRef.current = random;
+  randomRef.current = momentRandom ?? random;
   const reduced = useMotionReduced();
   const root = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
@@ -100,9 +104,9 @@ export function AdFlockEffect({ covered, still, moment, show, met, children }: E
 
   /* The first time the post is uncovered: the deal. Never while covered, never in a version's still, never twice. */
   useLayoutEffect(() => {
-    if (still || covered) return;
-    const g = measure();
-    if (!g) return;
+    /* A version's still draws no flock (a load's deal is no part of the post as it was), but places the layer all the same, so its markup is the live one's. */
+    const g = still || !covered ? measure() : null;
+    if (still || covered || !g) return;
     geo.current = g;
     if (dealt.current) return;
     dealt.current = true;

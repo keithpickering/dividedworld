@@ -484,3 +484,20 @@ describe('AdFlock Minus: smaller things held', () => {
     expect(layer.hasAttribute('aria-label')).toBe(false);
   });
 });
+
+describe('AdFlock Minus: a moment and a version still', () => {
+  test('a moment deals the same flock however the screen\'s random falls, seeded from its play, and still draws none', () => {
+    pool.ads = Array.from({ length: 11 }, (_, i) => ad(`k${i}`, null));
+    const withPlays = (o: Partial<EffectProps>) => ({ ...propsOf([], { moment: { at: 1 } }), plays: [{ id: 'play-9' } as never], ...o }) as EffectProps;
+    const flockOf = (random: () => number, o: Partial<EffectProps> = {}) => {
+      const m = renderInWorld(<Posted props={withPlays(o)} gap={20} above={20} />, { settings: { cardSettings: CARDS } as never, random });
+      const out = windows().map((w) => `${w.textContent}@${w.style.left},${w.style.top}`).join('|');
+      m.unmount();
+      return out;
+    };
+    const a = flockOf(seeded('one'));
+    expect(a).not.toBe('');
+    expect(flockOf(seeded('two'))).toBe(a);
+    expect(flockOf(seeded('one'), { still: true, moment: null })).toBe('');
+  });
+});
