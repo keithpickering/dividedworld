@@ -318,6 +318,35 @@ begin
   perform tests.unbecome();
 end $$;
 
+-- ---- The giver's log page names what their own unopened boxes hold, and no one else's does ----
+-- Design section 6: "You wrapped {Card} to give in {Box}" and "You wrapped {Gear} in {Box}" from the first minute, so the page carries each of the caller's own boxes' `how` and `card` or `gear` (gift_box, read as the caller by its own policy, by the boxes the page's card rows name).
+select tests.unbecome();
+do $$
+declare
+  ann uuid := pg_temp.fix('ann'); bob uuid := pg_temp.fix('bob'); a uuid := pg_temp.fix('a'); b uuid := pg_temp.fix('b'); t uuid := pg_temp.fix('t');
+  p uuid := tests.post(b, t, 'A post that is wrapped for.'); p2 uuid := tests.post(b, t, 'A second post that is wrapped for.'); r record; s record; doc jsonb; cin uuid := tests.account('gg-cy');
+begin
+  insert into gear_ledger (account, gear, kind) values (ann, 'gg-hat', 'granted');
+  r := pg_temp.wrap(ann, a, p, 'give', null, 'gg-hat'); perform pg_temp.expect(r.said is null, format('the gear wrap was refused: %s', r.said));
+  s := pg_temp.wrap(ann, a, p2, 'give', 'ggplain'); perform pg_temp.expect(s.said is null, format('the card wrap was refused: %s', s.said));
+  perform tests.become(ann);
+  doc := log_page(null);
+  perform tests.unbecome();
+  perform pg_temp.expect(doc #> '{gives}' is not null and jsonb_typeof(doc -> 'gives') = 'array', format('the giver''s page has no gives list: %s', left(doc::text, 200)));
+  perform pg_temp.expect(exists (select 1 from jsonb_array_elements(doc -> 'gives') g where g ->> 'box' = r.id::text and g ->> 'how' = 'give' and g ->> 'gear' = 'gg-hat' and g -> 'card' = 'null'::jsonb), format('the giver''s page does not name the gear in their box: %s', doc -> 'gives'));
+  perform pg_temp.expect(exists (select 1 from jsonb_array_elements(doc -> 'gives') g where g ->> 'box' = s.id::text and g ->> 'how' = 'give' and g ->> 'card' = 'ggplain' and g -> 'gear' = 'null'::jsonb), format('the giver''s page does not name the card to give in their box: %s', doc -> 'gives'));
+  perform pg_temp.expect(not exists (select 1 from jsonb_array_elements(doc -> 'gives') g where not exists (select 1 from gift_box x where x.box = (g ->> 'box')::uuid and x.account = ann)), 'the giver''s page names a box that is not theirs');
+  -- The author of the post, and a third account, read a page that carries none of it.
+  perform tests.become(bob);
+  doc := log_page(null);
+  perform tests.unbecome();
+  perform pg_temp.expect(jsonb_array_length(coalesce(doc -> 'gives', '[]'::jsonb)) = 0 and doc::text not like '%gg-hat%', format('the author''s page carries a giver''s box: %s', doc -> 'gives'));
+  perform tests.become(cin);
+  doc := log_page(null);
+  perform tests.unbecome();
+  perform pg_temp.expect(jsonb_array_length(coalesce(doc -> 'gives', '[]'::jsonb)) = 0 and doc::text not like '%gg-hat%', format('a third account''s page carries a giver''s box: %s', doc -> 'gives'));
+end $$;
+
 -- ---- my_returned_gifts is gone ----
 select tests.unbecome();
 do $$

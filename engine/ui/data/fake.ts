@@ -5899,6 +5899,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         log, acts: [...acts.values()], states: core.effectStates([...new Set(log.saves.map((s) => s.play))]), people: core.characters(others),
         threads: threads.flatMap((id) => core.thread(id) ?? []), boards: [...new Set(unnamed.board)].flatMap((id) => core.board(id) ?? []),
         standings: core.standingAmounts(ids), turns: announced, season: core.season(),
+        /* gift_box as log_page's `gives` reads it: the caller's own unopened boxes among the boxes the page's card rows name by Act, and no one else's. */
+        gives: log.cards.flatMap((c) => { const g = c.act === null ? undefined : gifts.get(c.act); return g !== undefined && g.account === me()?.id ? [{ box: c.act!, how: g.how, card: g.card ?? null, gear: g.gear ?? null }] : []; }).filter((g, i, all) => all.findIndex((x) => x.box === g.box) === i),
       };
     },
     setPresenceHidden(character, hidden) {

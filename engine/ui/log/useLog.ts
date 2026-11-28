@@ -128,6 +128,7 @@ export function logDataOf(doc: LogDoc, mine: readonly MyCharacter[], nextSettlem
     turns: page.turns.filter((t) => mine.some((c) => c.id === t.character && Date.parse(c.classSince) === Date.parse(t.at))),
     acts: new Map([...page.acts, ...(doc.estimateActs ?? []), ...(doc.conduct?.acts ?? [])].map((a) => [a.id, a])), names, staff, titles: new Map([...titles, ...(doc.conduct?.titles ?? [])]), states,
     ...(doc.conduct ? { conduct: doc.conduct.rows } : {}),
+    ...(page.gives === undefined ? {} : { gives: new Map(page.gives.map((g) => [g.box, g] as const)) }),
   };
 }
 

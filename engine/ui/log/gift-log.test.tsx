@@ -135,6 +135,30 @@ describe('a present in the log', () => {
     expect(rowText().filter((t) => /present|Present For You|Blot|Top Hat/u.test(t))).toEqual([]);
   });
 
+  test('before any open, the giver\'s log names a gear wrap and a card to give, and a third account sees nothing', async () => {
+    const { fake, ana, bo, carol, anaFace, opener } = setup();
+    const { act: other } = fake.seed.thread('general', fake.seed.character(bo, 'Bo Alt', 'face'), 'Again', 'y'.repeat(30));
+    await wrapGift(fake, anaFace, opener, { kind: 'gear', gear: 'hat' });
+    await wrapGift(fake, anaFace, other, { kind: 'card', card: 'blot', config: {}, how: 'give' });
+    await logOf(fake);
+    await screen.findByText('You wrapped Top Hat in Present For You');
+    await screen.findByText('You wrapped Blot to give in Present For You');
+    expect(row('You wrapped Top Hat')).toContain('If an admin ends the box, it comes back to your wardrobe. Nothing comes back for a box left unopened.');
+    expect(row('You wrapped Blot to give')).toContain('If an admin ends the box, it comes back to you. Nothing comes back for a box left unopened.');
+    expect(screen.queryByText(OPENED)).toBeNull();
+    cleanup();
+    fake.signInAs(carol);
+    await logOf(fake);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(rowText().filter((t) => /present|Present For You|Blot|Top Hat/u.test(t))).toEqual([]);
+    cleanup();
+    fake.signInAs(bo);
+    await logOf(fake);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(rowText().filter((t) => /wrapped|Top Hat/u.test(t))).toEqual([]);
+    void ana;
+  });
+
   test('the giver of presents still shut is told nothing of an open', async () => {
     const { fake, anaFace, opener } = setup();
     await wrap(fake, anaFace, opener);

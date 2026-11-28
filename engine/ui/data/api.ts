@@ -1982,6 +1982,19 @@ export interface LogThreadMoved {
   readonly toName: string | null;
 }
 
+/**
+ * What one of the caller's own boxes holds (`gift_box`, as `log_page` carries it in `gives`): how it was wrapped and the card or the gear inside. The giver's alone, never anyone else's; a box older than
+ * the field has none, and the lines read the open Act as they did.
+ */
+export interface LogGive {
+  readonly box: Id;
+  readonly how: 'spring' | 'give';
+  /** The card a present holds, or null where it holds a gear. */
+  readonly card: string | null;
+  /** The gear a present holds, or null where it holds a card. */
+  readonly gear: string | null;
+}
+
 /** An admin's close of a poll one of the caller's characters wrote (`my_poll_closes`). */
 export interface LogPollClose {
   readonly act: Id;
@@ -2897,6 +2910,8 @@ export interface LogPage {
   /** Every announced Turn of the player's characters (`turnsAnnounced(ids)`); the log draws only each character's latest, which the screen picks with the characters it holds (the one whose announcement is dated at its `classSince`). */
   readonly turns: Awaited<ReturnType<KayfaApi['turnsAnnounced']>>;
   readonly season: Awaited<ReturnType<KayfaApi['season']>>;
+  /** What the caller's own boxes among the page's card rows hold (`log_page`'s `gives`): how each was wrapped and what is inside, from the first minute, before any open. Absent from a payload older than the field; read it as none. */
+  readonly gives?: readonly LogGive[];
 }
 
 export interface KayfaApi {

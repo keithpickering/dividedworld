@@ -23,7 +23,7 @@ import { matchWords, playOf as playKindOf, reachesOf } from '../../rules/cards.t
 import { cardNameOf } from '../../rules/card-names.ts';
 import { rankIndex } from '../../rules/ranks.ts';
 import type { Instance, Quadrant } from '../../rules/types.ts';
-import type { Act, CardEvent, ConductLogRow, LogCosmetic, LogPlace, MyBan, SurfaceLogRow, Estimate, EstimateLine, Id, Log, LogLine, LogSettlement, MyCharacter, ScoredAs, Season, TurnAnnounced, WalletEvent } from '../data/api.ts';
+import type { Act, CardEvent, ConductLogRow, LogCosmetic, LogGive, LogPlace, MyBan, SurfaceLogRow, Estimate, EstimateLine, Id, Log, LogLine, LogSettlement, MyCharacter, ScoredAs, Season, TurnAnnounced, WalletEvent } from '../data/api.ts';
 import { micros } from '../data/log-page.ts';
 import { officeRole } from '../board/move-words.ts';
 import { pageOf, threadHref } from '../thread/pages.ts';
@@ -105,6 +105,8 @@ export interface LogData {
   readonly titles: ReadonlyMap<Id, string>;
   /** The state each play's effect was last saved with, for the saves the log reads (`effectStates`, public). */
   readonly states: ReadonlyMap<Id, unknown>;
+  /** What the player's own boxes on the page hold, by the box's Act (`log_page`'s `gives`), from the first minute: how each was wrapped, and the card or gear inside. Absent: none is known, and a line reads the open Act as it did. */
+  readonly gives?: ReadonlyMap<Id, LogGive>;
   /** What admins did to the player's own posts (`my_conduct_log`): newest first, read once with the first page. Absent: none. */
   readonly conduct?: readonly ConductLogRow[];
 }
@@ -1011,13 +1013,15 @@ function cardRows(data: LogData, words: Words): LogRow[] {
     /* The open Act of the box (public): it names what was inside and how it ended, for every outcome, and is the only thing the giver's own reads say of a box's contents once it is open. */
     const opening = boxCard === null ? undefined : [...data.acts.values()].find((a) => a.kind === 'open_gift' && a.targetActId === e.act);
     const inside = opening?.payload.inside as { readonly card?: unknown; readonly gear?: unknown } | undefined;
+    /* What the giver's own box holds, read before any open (`gives`, the caller's own boxes alone). */
+    const give = e.act === null ? undefined : data.gives?.get(e.act);
     if (boxCard !== null && play && boxCard !== e.card) {
       const writes = instance.cards.find((c) => c.key === e.card)?.writes !== undefined;
       const place = post ? actLink(post, data, words, caster ?? undefined) : null;
       /* A card to give carries no price, and so does a Move that costs nothing: what the giver's own rows show cannot tell the two apart until the open names how, so an unopened box says only what is true of both. */
-      const given = opening?.payload.how === 'give';
-      /* An open written before a box could give has no `how`, and was a spring. */
-      const sprung = opening === undefined ? e.price > 0 : !given;
+      /* The box's own read says how it was wrapped from the first minute (`gives`); a box older than that read says it on its open, and an open written before a box could give has no `how` and was a spring. */
+      const given = give !== undefined ? give.how === 'give' : opening?.payload.how === 'give';
+      const sprung = give !== undefined ? !given : opening === undefined ? e.price > 0 : !given;
       rows.push({
         key: `wrapped:${e.act}:${e.card}`, kind: 'played', at: e.at, what: `You wrapped ${cardName(e.card)}${given ? ' to give' : ''} in ${cardName(boxCard)}`,
         details: [`As ${nameOf(caster, 'one of your characters')}, you left ${cardName(boxCard)} on `, place ?? 'a post', ` with ${cardName(e.card)} inside, for the post's author to open. `,
@@ -1030,10 +1034,9 @@ function cardRows(data: LogData, words: Words): LogRow[] {
       return;
     }
     /* The box's own row: the giver's line for the open ("Your present was opened"), read from this row and the open Act alone, and for a gear the wrap's row, which no other row of the giver's names (a gear leaves no card row). No ledger row names a landing, and none is needed. */
-    if (boxCard !== null && play && boxCard === e.card && opening) {
+    if (boxCard !== null && play && boxCard === e.card && (opening || give?.gear)) {
       const place = post ? actLink(post, data, words, caster ?? undefined) : null;
-      const author = nameOf(opening.character, "The post's author");
-      const gearKey = typeof inside?.gear === 'string' ? inside.gear : null;
+      const gearKey = give?.gear ?? (typeof inside?.gear === 'string' ? inside.gear : null);
       const gearName = gearKey === null ? null : instance.gear.find((g) => g.key === gearKey)?.name ?? 'a piece of gear';
       if (gearName !== null) {
         rows.push({
@@ -1042,10 +1045,11 @@ function cardRows(data: LogData, words: Words): LogRow[] {
           aura: 0, wallet: null, characters: caster ? [caster] : [],
         });
       }
-      const said = opening.payload.did === 'landed' ? `${cardName(inside?.card)} landed.`
+      const author = nameOf(opening?.character, "The post's author");
+      const said = opening === undefined ? null : opening.payload.did === 'landed' ? `${cardName(inside?.card)} landed.`
         : opening.payload.did === 'given' ? `${author} got your ${gearName ?? cardName(inside?.card)}.` : null;
       /* A gift that went back is the returned row's. */
-      if (said !== null) {
+      if (opening !== undefined && said !== null) {
         rows.push({
           key: `opened:${opening.id}`, kind: 'played', at: opening.createdAt, what: 'Your present was opened',
           details: [`${author} opened your present on `, place ?? 'a post', `: ${said}`],
