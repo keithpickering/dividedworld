@@ -232,7 +232,6 @@ select 'function', n, m, w from (values
   ('boot', 'swept', 'the app''s first read: the caller''s own characters and public settings'),
   ('boss_roster_names', 'no author', 'staff names'),
   ('cutting_acts', 'no author', 'the ids of the card Acts that cut a given list of plays (0405): ids alone, of Acts whose cut acts_public already shows; the Acts are read through acts_public by id, which applies every veil'),
-  ('my_returned_gifts', 'no author', 'the card of a gift that went back at the open (0458), for the author of the post alone: boxes and card keys, read from the caller''s own characters'' opens'),
   ('post_play_ids', 'no author', 'the ids of the plays in force on a list of posts and each kind''s newest and most drawn (0410): ids alone, from the kept rows of public Acts; the Acts are read through acts_public by id, which applies every veil'),
   ('post_rewind_plays', 'no author', 'the live rewind plays on a list of posts (0413): play ids, posts and played times alone, from the kept rows of public Acts; each view is read through rewind_view, which reads acts_public and applies every veil'),
   ('board_card_ids', 'no author', 'the ids of the board cards written in a thread, within a page''s span (0438): ids alone, found by the thread and the card''s reach; the Acts are read through acts_public by id, which applies every veil'),

@@ -1,0 +1,286 @@
+-- A box that gives, in the database (supabase/migrations/0459_giftbox_gives.sql; docs/plans/2026-11-28-gear-in-the-giftbox-plan.md, Task 1; design docs/plans/2026-11-28-gear-in-the-giftbox-design.md, sections 1 to 4, 8 and 9).
+--   * gear_held is the rows in minus the rows out: a gear wrap writes a `wrapped` row (out), an open a `given` row (in, to the opener), an admin's end an `unwrapped` row (in, back to the giver); my_wardrobe counts the same way.
+--   * a copy a mask wears is no free copy: the wrap is refused in plain words, and nothing is written.
+--   * a given card: the box's open writes did `given` with `how` and `inside`, a `given` card ledger row at price 0 for the opener, and lands nothing.
+--   * a returned Move's open Act names its card (my_returned_gifts is gone).
+--   * an admin's end of a gear box gives the copy back, unworn; of a card to give, the card.
+--   * a box holds a card or a gear, never both, and a gear is always given; the new gear rows are append-only; a trap that catches the box at the wrap holds nothing.
+-- The cards and gear are this file's own (gg...). The race is 0459-giftbox-gives-race.sql.
+
+create function pg_temp.hand(who uuid, variadic keys text[]) returns void language sql as $$
+  insert into card_ledger (account, card, kind, price) select who, k, 'bought', 0 from unnest(keys) k, generate_series(1, 6)
+$$;
+
+create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
+begin
+  if ok is not true then raise exception '%', what; end if;
+end $$;
+
+create function pg_temp.coded(stmt text) returns text language plpgsql as $$
+begin
+  execute stmt;
+  return null;
+exception when others then
+  return sqlstate || ' ' || sqlerrm;
+end $$;
+
+-- A wrap as the Edge Function makes it: the box's card, then what it holds (a card to spring or give, or a gear to give).
+create function pg_temp.wrap(who uuid, through uuid, target uuid, how text, gift_card text, gift_gear text default null, box text default 'ggbox', out id uuid, out said text) language plpgsql as $$
+begin
+  -- The giver can always pay: the wallet's own refusal is not what this file asks.
+  update wallets set balance = 600 where account = who;
+  perform tests.become_service();
+  begin
+    id := (play_card(who, box, through, target, '{}', 150, '', 'post', null, null, null, null, '{}', null, gift_card, '{}', 0, null, gift_how => how, gift_gear => gift_gear) ->> 'id')::uuid;
+  exception when others then
+    said := sqlstate || ' ' || sqlerrm;
+  end;
+  perform tests.unbecome();
+end $$;
+
+create function pg_temp.opened(who uuid, box uuid) returns jsonb language plpgsql as $$
+declare r jsonb;
+begin
+  perform tests.become_service();
+  r := open_gift(who, box);
+  perform tests.unbecome();
+  return r;
+end $$;
+
+create function pg_temp.held(who uuid, card text) returns integer language sql as $$ select card_held(who, card) $$;
+create function pg_temp.gear(who uuid, gear text) returns integer language sql as $$ select gear_held(who, gear) $$;
+
+create temp table gg_fix (label text primary key, id uuid not null);
+create function pg_temp.fix(l text) returns uuid language sql as $$ select id from gg_fix where label = l $$;
+
+-- ---- The fixture ----
+select tests.unbecome();
+do $$
+declare
+  ann uuid := tests.account('gg-ann'); bob uuid := tests.account('gg-bob'); boss uuid := tests.account('gg-admin');
+  a uuid := tests.character(ann, 'Gg Ann'); a2 uuid := tests.character(ann, 'Gg Ann Two'); b uuid := tests.character(bob, 'Gg Bob'); t uuid := tests.thread('Gg thread');
+begin
+  insert into admins (account) values (boss);
+  insert into settings (key, value) values ('postEffects', '2') on conflict (key) do update set value = excluded.value;
+  insert into settings (key, value) values ('cosmetics', '{"gear": {"wornMost": 3, "reach": 0.4}, "trophies": {"shownMost": 3}, "events": {"windowMinutes": 15, "dayMost": 4, "outcomes": {"line": 70, "gear": 20, "card": 10}, "gearRarity": {"common": 80}, "cardRarity": {"common": 80}}}')
+    on conflict (key) do update set value = excluded.value;
+  insert into gear_kinds (key, rarity) values ('gg-stache', 'common'), ('gg-hat', 'uncommon');
+  insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, stack, draws_effect, wraps) values
+    ('ggbox', 'Gg Present', 'sweet', 'uncommon', 'cast', '{post}', null, 1, true, true);
+  insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, stack, draws_effect) values
+    ('ggplain', 'Gg Plain', 'salty', 'common', 'cast', '{post}', null, 2, false),
+    ('ggone', 'Gg One', 'salty', 'common', 'cast', '{post}', null, 1, false),
+    ('ggretired', 'Gg Retired', 'salty', 'common', 'cast', '{post}', null, 2, false);
+  insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, stack, draws_effect) values ('ggrare', 'Gg Rare', 'sweet', 'legendary', 'use', '{post}', interval '1 day', 1, false);
+  insert into card_kinds (key, name, alignment, rarity, play, trap, reaches, lasts, draws_effect) values
+    ('ggsnare', 'Gg Snare', 'salty', 'uncommon', 'set', '{"trigger": {"on": "cast"}}', '{post}', null, false);
+  update card_kinds set retired_at = now() where key = 'ggretired';
+  perform pg_temp.hand(ann, 'ggbox', 'ggplain', 'ggone', 'ggretired', 'ggrare');
+  perform pg_temp.hand(ann, 'ggbox');
+  perform pg_temp.hand(bob, 'ggbox', 'ggsnare');
+  insert into gg_fix values ('ann', ann), ('bob', bob), ('boss', boss), ('a', a), ('a2', a2), ('b', b), ('t', t);
+  insert into wallets (account, balance) values (ann, 600), (bob, 600) on conflict (account) do update set balance = excluded.balance;
+end $$;
+
+-- ---- gear_held falls by one at a wrap and rises at an unwrapped; the opener's rises by one at the open ----
+select tests.unbecome();
+do $$
+declare
+  ann uuid := pg_temp.fix('ann'); bob uuid := pg_temp.fix('bob'); boss uuid := pg_temp.fix('boss'); a uuid := pg_temp.fix('a'); b uuid := pg_temp.fix('b'); t uuid := pg_temp.fix('t');
+  p uuid := tests.post(b, t, 'A post that is given gear.'); q uuid := tests.post(b, t, 'A post whose gift an admin ends.'); r record; s record; res jsonb; ended jsonb; open_id uuid;
+begin
+  insert into gear_ledger (account, gear, kind) values (ann, 'gg-stache', 'granted'), (ann, 'gg-stache', 'granted'), (ann, 'gg-stache', 'granted');
+  perform pg_temp.expect(pg_temp.gear(ann, 'gg-stache') = 3, 'three granted copies are not three held');
+  r := pg_temp.wrap(ann, a, p, 'give', null, 'gg-stache'); perform pg_temp.expect(r.said is null, format('the gear wrap was refused: %s', r.said));
+  perform pg_temp.expect(pg_temp.gear(ann, 'gg-stache') = 2, format('gear_held did not fall by one at a wrap: %s', pg_temp.gear(ann, 'gg-stache')));
+  perform pg_temp.expect((select (l.gear, l.kind, l.act) from gear_ledger l where l.account = ann and l.kind = 'wrapped') = row('gg-stache'::text, 'wrapped'::text, r.id), 'the wrap has no wrapped row naming the box');
+  perform pg_temp.expect((select (g.gear, g.card, g.how) from gift_box g where g.box = r.id) = row('gg-stache'::text, null::text, 'give'::text), 'the box row does not hold the gear to give');
+  perform pg_temp.expect(not exists (select 1 from card_ledger l where l.act = r.id and l.card <> 'ggbox'), 'a gear wrap wrote a gift card ledger row');
+  perform tests.become(ann);
+  perform pg_temp.expect((select (w ->> 'held')::integer from jsonb_array_elements(my_wardrobe()) w where w ->> 'gear' = 'gg-stache') = 2, 'my_wardrobe does not count the wrapped copy out');
+  perform tests.unbecome();
+  -- The box says nothing of what it holds: its Act's payload carries no gear key.
+  perform pg_temp.expect((select a2.payload::text from acts a2 where a2.id = r.id) not like '%gg-stache%', 'the box''s Act names the gear');
+  -- The open: the copy goes to the opener's wardrobe, unworn, and the giver's account is not touched.
+  res := pg_temp.opened(bob, r.id);
+  open_id := (res #>> '{open,id}')::uuid;
+  perform pg_temp.expect(res ->> 'did' = 'given' and res -> 'gift' = 'null'::jsonb, format('the open did not say given: %s', res));
+  perform pg_temp.expect(pg_temp.gear(bob, 'gg-stache') = 1 and pg_temp.gear(ann, 'gg-stache') = 2, 'the opener''s gear_held did not rise by one, or the giver''s moved');
+  perform pg_temp.expect((select (l.gear, l.kind, l.act) from gear_ledger l where l.account = bob) = row('gg-stache'::text, 'given'::text, open_id), 'the opener has no given row naming the open');
+  perform pg_temp.expect((select o.payload from acts o where o.id = open_id) = jsonb_build_object('box', r.id, 'did', 'given', 'how', 'give', 'inside', jsonb_build_object('gear', 'gg-stache'), 'gift', null, 'why', null), format('the open Act is %s', (select o.payload from acts o where o.id = open_id)));
+  perform pg_temp.expect(not exists (select 1 from gear_worn w where w.gear = 'gg-stache' and w.character = b), 'a given copy arrived worn');
+  perform pg_temp.expect(card_ended(r.id), 'an opened box is still up');
+  perform pg_temp.expect(pg_temp.coded(format('select open_gift(%L, %L)', bob, r.id)) is not null, 'a given box opened twice');
+  -- An admin's end of an unopened gear box returns the copy, unworn: an unwrapped row for the giver naming the end.
+  s := pg_temp.wrap(ann, a, q, 'give', null, 'gg-stache'); perform pg_temp.expect(s.said is null, format('the second gear wrap was refused: %s', s.said));
+  perform pg_temp.expect(pg_temp.gear(ann, 'gg-stache') = 1, 'the second wrap did not take the copy out');
+  perform tests.become(boss);
+  ended := reverse_card(s.id);
+  perform tests.unbecome();
+  perform pg_temp.expect(pg_temp.gear(ann, 'gg-stache') = 2, 'an admin''s end did not return the copy');
+  perform pg_temp.expect((select (l.account, l.gear, l.kind) from gear_ledger l where l.act = (ended ->> 'id')::uuid) = row(ann, 'gg-stache'::text, 'unwrapped'::text), 'the end has no unwrapped row for the giver naming it');
+  perform pg_temp.expect(not exists (select 1 from card_ledger l where l.act = (ended ->> 'id')::uuid), 'a gear box''s end wrote a card row');
+  perform pg_temp.expect(not exists (select 1 from gear_worn w where w.gear = 'gg-stache' and w.character in (a, b)), 'a returned copy came back worn');
+  perform tests.become_service();
+  perform pg_temp.expect(pg_temp.coded(format('select open_gift(%L, %L)', bob, s.id)) = '55000 this present was already opened or ended', 'an ended gear box can be opened');
+  perform tests.unbecome();
+end $$;
+
+-- ---- A wrap of the one copy a mask wears is refused, in the words ----
+select tests.unbecome();
+do $$
+declare
+  ann uuid := pg_temp.fix('ann'); a uuid := pg_temp.fix('a'); a2 uuid := pg_temp.fix('a2'); b uuid := pg_temp.fix('b'); t uuid := pg_temp.fix('t');
+  p uuid := tests.post(b, t, 'A post that is refused the worn hat.'); r record; boxes bigint := (select count(*) from gift_box); rows_before bigint;
+begin
+  insert into gear_ledger (account, gear, kind) values (ann, 'gg-hat', 'granted');
+  rows_before := (select count(*) from gear_ledger);
+  perform tests.become_service();
+  perform set_outfit(ann, a2, '[{"gear": "gg-hat", "x": 0.5, "y": 0.6, "w": 0.3, "turn": 0, "layer": 0}]');
+  perform tests.unbecome();
+  r := pg_temp.wrap(ann, a, p, 'give', null, 'gg-hat');
+  perform pg_temp.expect(r.said = 'P0001 You hold no free gg-hat', format('a wrap of the worn copy was not refused in the words: %s', r.said));
+  perform pg_temp.expect((select count(*) from gift_box) = boxes and (select count(*) from gear_ledger) = rows_before and pg_temp.gear(ann, 'gg-hat') = 1, 'a refused wrap left a box or a gear row');
+  perform pg_temp.expect(not exists (select 1 from acts k where k.kind = 'card' and k.target_act_id = p), 'a refused wrap left a box Act');
+  -- Taken off, the same copy is free and wraps; the last copy cannot be wrapped twice; a gear is never sprung.
+  perform tests.become_service();
+  perform set_outfit(ann, a2, '[]');
+  perform tests.unbecome();
+  r := pg_temp.wrap(ann, a, p, 'give', null, 'gg-hat'); perform pg_temp.expect(r.said is null, format('a free copy was refused: %s', r.said));
+  r := pg_temp.wrap(ann, a, tests.post(b, t, 'Another post.'), 'give', null, 'gg-hat');
+  perform pg_temp.expect(r.said = 'P0001 You hold no free gg-hat', format('the second wrap of the last copy was not refused: %s', r.said));
+  r := pg_temp.wrap(ann, a, tests.post(b, t, 'Yet another post.'), 'spring', null, 'gg-stache');
+  perform pg_temp.expect(r.said is not null, 'a gear that is sprung was allowed');
+end $$;
+
+-- ---- A card to give: the open writes did given, with how and inside; the opener's hand rises by one at price 0 ----
+select tests.unbecome();
+do $$
+declare
+  ann uuid := pg_temp.fix('ann'); bob uuid := pg_temp.fix('bob'); boss uuid := pg_temp.fix('boss'); a uuid := pg_temp.fix('a'); b uuid := pg_temp.fix('b'); t uuid := pg_temp.fix('t');
+  p uuid := tests.post(b, t, 'A post that is given a card.'); q uuid := tests.post(b, t, 'A post whose given card an admin ends.'); r record; s record; res jsonb; open_id uuid; ann_hand integer; bob_hand integer; ended jsonb;
+begin
+  ann_hand := pg_temp.held(ann, 'ggplain'); bob_hand := pg_temp.held(bob, 'ggplain');
+  r := pg_temp.wrap(ann, a, p, 'give', 'ggplain'); perform pg_temp.expect(r.said is null, format('the wrap of a card to give was refused: %s', r.said));
+  perform pg_temp.expect(pg_temp.held(ann, 'ggplain') = ann_hand - 1, 'the card did not leave the giver''s hand at the wrap');
+  perform pg_temp.expect((select (g.card, g.gear, g.how, g.paid) from gift_box g where g.box = r.id) = row('ggplain'::text, null::text, 'give'::text, 0::bigint), 'the box row does not hold the card to give');
+  res := pg_temp.opened(bob, r.id);
+  open_id := (res #>> '{open,id}')::uuid;
+  perform pg_temp.expect(res ->> 'did' = 'given', format('the open did not say given: %s', res));
+  perform pg_temp.expect((select o.payload from acts o where o.id = open_id) = jsonb_build_object('box', r.id, 'did', 'given', 'how', 'give', 'inside', jsonb_build_object('card', 'ggplain'), 'gift', null, 'why', null), format('the open Act is %s', (select o.payload from acts o where o.id = open_id)));
+  perform pg_temp.expect(pg_temp.held(bob, 'ggplain') = bob_hand + 1, 'the opener''s hand did not rise by one');
+  perform pg_temp.expect((select (l.account, l.card, l.kind, l.price) from card_ledger l where l.act = open_id) = row(bob, 'ggplain'::text, 'given'::text, 0), 'the opener has no given row at price 0 naming the open');
+  perform pg_temp.expect(pg_temp.held(ann, 'ggplain') = ann_hand - 1, 'the giver''s hand moved at the open');
+  perform pg_temp.expect(not exists (select 1 from acts k where k.kind = 'card' and k.target_act_id = p and k.payload ->> 'card' = 'ggplain'), 'a given card landed on the post');
+  -- Any card goes, a Present For You and a card of any rarity or type included; a retired one does not.
+  s := pg_temp.wrap(ann, a, tests.post(b, t, 'A post given a Use card.'), 'give', 'ggrare'); perform pg_temp.expect(s.said is null, format('a rare Use card was refused: %s', s.said));
+  s := pg_temp.wrap(ann, a, tests.post(b, t, 'A post given a present.'), 'give', 'ggbox'); perform pg_temp.expect(s.said is null, format('a present given was refused: %s', s.said));
+  s := pg_temp.wrap(ann, a, tests.post(b, t, 'A post given a retired card.'), 'give', 'ggretired');
+  perform pg_temp.expect(s.said = '22023 Gg Retired is out of print, so it can''t be given', format('a retired card was not refused in the words: %s', s.said));
+  -- An admin's end of an unopened box returns the card to the giver's hand.
+  ann_hand := pg_temp.held(ann, 'ggone');
+  s := pg_temp.wrap(ann, a, q, 'give', 'ggone'); perform pg_temp.expect(s.said is null, format('the wrap was refused: %s', s.said));
+  perform tests.become(boss);
+  ended := reverse_card(s.id);
+  perform tests.unbecome();
+  perform pg_temp.expect(pg_temp.held(ann, 'ggone') = ann_hand, 'an admin''s end did not return the given card');
+  perform pg_temp.expect((select (l.card, l.kind, l.price) from card_ledger l where l.act = (ended ->> 'id')::uuid) = row('ggone'::text, 'returned'::text, 0), 'the end has no returned row for the card');
+end $$;
+
+-- ---- A returned Move's open Act names its card ----
+select tests.unbecome();
+do $$
+declare
+  ann uuid := pg_temp.fix('ann'); bob uuid := pg_temp.fix('bob'); a uuid := pg_temp.fix('a'); b uuid := pg_temp.fix('b'); t uuid := pg_temp.fix('t');
+  p uuid := tests.post(b, t, 'A post whose present comes back.'); r record; res jsonb; open_id uuid;
+begin
+  r := pg_temp.wrap(ann, a, p, 'spring', 'ggone'); perform pg_temp.expect(r.said is null, format('the wrap was refused: %s', r.said));
+  -- The post's one slot for the gift's card is taken before the open, so the landing is refused and the gift goes back.
+  perform tests.become_service();
+  perform play_card(ann, 'ggone', a, p, '{}', 0, '');
+  perform tests.unbecome();
+  res := pg_temp.opened(bob, r.id);
+  open_id := (res #>> '{open,id}')::uuid;
+  perform pg_temp.expect(res ->> 'did' = 'returned', format('the gift did not go back: %s', res));
+  perform pg_temp.expect((select o.payload from acts o where o.id = open_id) = jsonb_build_object('box', r.id, 'did', 'returned', 'how', 'spring', 'inside', jsonb_build_object('card', 'ggone'), 'gift', null, 'why', res ->> 'why'), format('the open Act is %s', (select o.payload from acts o where o.id = open_id)));
+  -- A landed spring names its card too.
+  r := pg_temp.wrap(ann, a, tests.post(b, t, 'A post whose present lands.'), 'spring', 'ggplain');
+  res := pg_temp.opened(bob, r.id);
+  perform pg_temp.expect((select o.payload from acts o where o.id = (res #>> '{open,id}')::uuid) = jsonb_build_object('box', r.id, 'did', 'landed', 'how', 'spring', 'inside', jsonb_build_object('card', 'ggplain'), 'gift', res -> 'gift' -> 'id', 'why', null), format('the landed open Act is %s', (select o.payload from acts o where o.id = (res #>> '{open,id}')::uuid)));
+end $$;
+
+-- ---- A box a trap catches at the wrap holds nothing ----
+select tests.unbecome();
+do $$
+declare
+  ann uuid := pg_temp.fix('ann'); bob uuid := pg_temp.fix('bob'); a uuid := pg_temp.fix('a'); b uuid := pg_temp.fix('b'); t uuid := pg_temp.fix('t');
+  p uuid := tests.post(b, t, 'A post with a back.'); r record; boxes bigint := (select count(*) from gift_box); before_held integer;
+begin
+  insert into gear_ledger (account, gear, kind) values (ann, 'gg-stache', 'granted');
+  before_held := pg_temp.gear(ann, 'gg-stache');
+  perform tests.become_service();
+  perform set_card(bob, 'ggsnare', b, p, '{}', 0, 'ggbox');
+  perform tests.unbecome();
+  r := pg_temp.wrap(ann, a, p, 'give', null, 'gg-stache'); perform pg_temp.expect(r.said is null, format('the wrap was refused: %s', r.said));
+  perform pg_temp.expect((select payload ? 'caught' from acts where id = r.id), 'the trap did not catch the box');
+  perform pg_temp.expect((select count(*) from gift_box) = boxes and pg_temp.gear(ann, 'gg-stache') = before_held, 'a caught gear box held a copy');
+  perform pg_temp.expect(not exists (select 1 from gear_ledger l where l.act = r.id), 'a caught gear box wrote a gear row');
+end $$;
+
+-- ---- A box holds a card or a gear, never both; a gear is always given ----
+select tests.unbecome();
+do $$
+declare
+  ann uuid := pg_temp.fix('ann'); a uuid := pg_temp.fix('a'); b uuid := pg_temp.fix('b'); t uuid := pg_temp.fix('t');
+  p uuid := tests.post(b, t, 'A post for a hand-made box.'); bx uuid;
+begin
+  bx := tests.act(a, 'card', t, jsonb_build_object('card', 'ggbox', 'message', '', 'config', '{}'::jsonb, 'layer', 1), p);
+  perform pg_temp.expect(pg_temp.coded(format($q$insert into gift_box (box, account, card, gear, how, paid) values (%L, %L, 'ggplain', 'gg-stache', 'give', 0)$q$, bx, ann)) like '23514%', 'a box with a card and a gear was allowed');
+  perform pg_temp.expect(pg_temp.coded(format($q$insert into gift_box (box, account, gear, how, paid) values (%L, %L, 'gg-stache', 'spring', 0)$q$, bx, ann)) like '23514%', 'a sprung gear was allowed');
+  perform pg_temp.expect(pg_temp.coded(format($q$insert into gift_box (box, account, how, paid) values (%L, %L, 'give', 0)$q$, bx, ann)) like '23514%', 'a box with neither a card nor a gear was allowed');
+  perform pg_temp.expect(pg_temp.coded(format($q$insert into gift_box (box, account, card, how, paid) values (%L, %L, 'ggplain', 'toss', 0)$q$, bx, ann)) like '23514%', 'a box with an unknown how was allowed');
+  perform pg_temp.expect(pg_temp.coded(format($q$insert into gift_box (box, account, card, paid) values (%L, %L, 'ggplain', 0)$q$, bx, ann)) is null, 'a box with a card and no how was refused');
+  perform pg_temp.expect((select how from gift_box g where g.box = bx) = 'spring', 'how did not default to spring');
+end $$;
+
+-- ---- The new gear rows are append-only, and carry an Act exactly for the three new kinds ----
+select tests.unbecome();
+do $$
+declare
+  ann uuid := pg_temp.fix('ann'); a uuid := pg_temp.fix('a'); b uuid := pg_temp.fix('b'); t uuid := pg_temp.fix('t'); p uuid := tests.post(b, t, 'A post for a hand-made row.'); bx uuid;
+begin
+  bx := tests.act(a, 'card', t, jsonb_build_object('card', 'ggbox', 'message', '', 'config', '{}'::jsonb, 'layer', 1), p);
+  insert into gear_ledger (account, gear, kind, act) values (ann, 'gg-stache', 'wrapped', bx), (ann, 'gg-stache', 'given', bx), (ann, 'gg-stache', 'unwrapped', bx);
+  perform pg_temp.expect(pg_temp.coded(format($q$update gear_ledger set gear = 'gg-hat' where act = %L and kind = 'wrapped'$q$, bx)) is not null, 'a wrapped row was updated');
+  perform pg_temp.expect(pg_temp.coded(format($q$delete from gear_ledger where act = %L and kind = 'given'$q$, bx)) is not null, 'a given row was deleted');
+  perform pg_temp.expect(pg_temp.coded($q$update gear_ledger set act = null where kind = 'unwrapped'$q$) is not null, 'an unwrapped row was updated');
+  perform pg_temp.expect(pg_temp.coded(format($q$insert into gear_ledger (account, gear, kind) values (%L, 'gg-stache', 'wrapped')$q$, ann)) like '23514%', 'a wrapped row with no Act was allowed');
+  perform pg_temp.expect(pg_temp.coded(format($q$insert into gear_ledger (account, gear, kind, act) values (%L, 'gg-stache', 'granted', %L)$q$, ann, bx)) like '23514%', 'a granted row with an Act was allowed');
+  perform pg_temp.expect(pg_temp.coded(format($q$insert into gear_ledger (account, gear, kind, act) values (%L, 'gg-stache', 'sold', %L)$q$, ann, bx)) like '23514%', 'an unknown kind was allowed');
+  perform pg_temp.expect(pg_temp.coded(format($q$insert into card_ledger (account, card, kind, price) values (%L, 'ggplain', 'given', 0)$q$, ann)) like '23514%', 'a given card row with no Act was allowed');
+  perform pg_temp.expect(pg_temp.coded(format($q$insert into card_ledger (account, card, kind, act, price) values (%L, 'ggplain', 'given', %L, 5)$q$, ann, bx)) like '23514%', 'a given card row at a price was allowed');
+  perform pg_temp.expect(pg_temp.coded(format($q$insert into card_ledger (account, card, kind, act, price) values (%L, 'ggplain', 'given', %L, 0)$q$, ann, bx)) is null, 'a given card row at price 0 naming an Act was refused');
+end $$;
+
+-- ---- The ledgers and the box stay unreadable to every account but their own ----
+select tests.unbecome();
+do $$
+declare
+  ann uuid := pg_temp.fix('ann'); bob uuid := pg_temp.fix('bob');
+begin
+  perform tests.become(ann);
+  perform pg_temp.expect((select count(*) from gift_box) > 0 and (select count(*) from gear_ledger where kind = 'wrapped') > 0, 'the giver cannot read their own boxes and gear rows');
+  perform tests.unbecome();
+  perform tests.become(bob);
+  perform pg_temp.expect((select count(*) from gift_box g where g.account = ann) = 0, 'an account read another''s gift_box rows');
+  perform pg_temp.expect((select count(*) from gear_ledger l where l.account = ann) = 0, 'an account read another''s gear rows');
+  perform pg_temp.expect((select count(*) from card_ledger l where l.account = ann) = 0, 'an account read another''s card rows');
+  perform tests.unbecome();
+end $$;
+
+-- ---- my_returned_gifts is gone ----
+select tests.unbecome();
+do $$
+begin
+  perform pg_temp.expect(not exists (select 1 from pg_proc p where p.proname = 'my_returned_gifts' and p.pronamespace = 'public'::regnamespace), 'my_returned_gifts still exists');
+end $$;

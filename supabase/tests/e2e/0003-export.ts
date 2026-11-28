@@ -169,6 +169,17 @@ test('an instance exported and imported into a fresh database is the same instan
         opened_box := (play_card(ann, 'expbox', a, open_post, '{}', 0, '', 'post', null, null, null, null, '{}', null, 'expgift', '{}', 0) ->> 'id')::uuid;
         perform open_gift(bob, opened_box);
       end;
+      -- A box that gives (0459): a gear box Bob opened, a card box Bob opened, and a gear box left unopened. Each is a gift_box row (how give, a card or a gear), the giver's wrapped gear row, the opener's given rows (a gear and a card, naming the open), and open Acts that name what was inside.
+      declare give_gear_open uuid := tests.post(b, t, 'A post that was given gear.'); give_card_open uuid := tests.post(b, t, 'A post that was given a card.'); give_gear_shut uuid := tests.post(b, t, 'A post whose gear box is still shut.'); box_gear uuid; box_card uuid;
+      begin
+        insert into gear_ledger (account, gear, kind) values (ann, 'expgear', 'granted'), (ann, 'expgear', 'granted');
+        insert into card_ledger (account, card, kind, price) values (ann, 'expbox', 'bought', 0), (ann, 'expbox', 'bought', 0), (ann, 'expbox', 'bought', 0), (ann, 'expgift', 'bought', 0);
+        box_gear := (play_card(ann, 'expbox', a, give_gear_open, '{}', 0, '', 'post', null, null, null, null, '{}', null, null, null, 0, null, 'give', 'expgear') ->> 'id')::uuid;
+        box_card := (play_card(ann, 'expbox', a, give_card_open, '{}', 0, '', 'post', null, null, null, null, '{}', null, 'expgift', '{}', 0, null, 'give', null) ->> 'id')::uuid;
+        perform play_card(ann, 'expbox', a, give_gear_shut, '{}', 0, '', 'post', null, null, null, null, '{}', null, null, null, 0, null, 'give', 'expgear');
+        perform open_gift(bob, box_gear);
+        perform open_gift(bob, box_card);
+      end;
       -- A Move set face down with a phrase (0142, Autocorrect's kind): its back holds the phrase and no catch, set on a post of its own.
       -- A Hall Pass set face down on another post (0142): a Mod Bot's visit to that post springs it, and the visit ends (0105, 0110).
       insert into card_kinds (key, name, alignment, rarity, play, trap, reaches)
@@ -1111,6 +1122,18 @@ test('an instance exported and imported into a fresh database is the same instan
     assert.match(gearRows(from), /"kind": "found"/, 'the found copy is in the export');
     assert.match(gearRows(from), /"turn": -30/, 'the worn piece is in the export');
     assert.equal(gearRows(fresh.toString()), gearRows(from), 'gear_kinds, gear_ledger and gear_worn survive the round trip');
+    // The boxes that give (0459): their rows, the gear rows naming Acts, the card rows given, and the open Acts that name what was inside, as they were.
+    assert.match(gearRows(from), /"kind": "wrapped"/, 'the wrapped copy is in the export');
+    assert.match(gearRows(from), /"kind": "given"/, 'the given copy is in the export');
+    const giveRows = (url: string) => psqlOn(url, `select coalesce(string_agg(x, ' | ' order by x), '') from (
+      select to_jsonb(g)::text x from gift_box g union all select to_jsonb(l)::text from card_ledger l where l.kind = 'given'
+      union all select o.payload::text from acts o where o.kind = 'open_gift') q`);
+    assert.match(giveRows(from), /"how": "give"/, 'a box that gives is in the export');
+    assert.match(giveRows(from), /"gear": "expgear"/, 'a gear box is in the export');
+    assert.match(giveRows(from), /"inside": \{"gear": "expgear"\}/, 'a given gear is named by its open Act');
+    assert.match(giveRows(from), /"inside": \{"card": "expgift"\}/, 'a given card is named by its open Act');
+    assert.equal(psqlOn(from, `select count(*) from gift_box where gear is not null and not exists (select 1 from acts o where o.kind = 'open_gift' and o.target_act_id = box)`), '1', 'one gear box is still unopened');
+    assert.equal(giveRows(fresh.toString()), giveRows(from), 'gift_box, the given card rows and the open Acts survive the round trip');
 
     // The trophies' six tables are carried as they were: the kinds (an instance's with its place, a belt, an admin's with its art), the three awards, the taking back, the shown award, a met demand's failure and its giving by hand.
     for (const t of ['trophy_kinds', 'trophy_awards', 'trophy_reversals', 'trophies_shown', 'trophy_award_failures', 'trophy_failure_resolutions']) assert.notEqual(psqlOn(from, `select count(*) from public.${t}`), '0', `the exported instance holds ${t} rows`);
