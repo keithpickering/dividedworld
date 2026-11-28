@@ -62,12 +62,20 @@ const soundCredit = (): LicenseCredit[] => {
   return [{ work: 'Sound effects', maker: `Divided World, with ${first.source}`, terms: 'ElevenLabs\' terms; not offered for reuse', termsUrl: 'https://elevenlabs.io/service-specific-terms' }];
 };
 
-/** The chip crowd is one credit: made for Divided World in this repository, under the instance's own terms. */
-const chipCredit = (): LicenseCredit[] => {
-  const rows = soundRows.filter(generated);
-  const first = rows[0];
-  if (first === undefined) return [];
-  return [{ work: 'Chip crowd sounds', maker: first.maker, terms: first.license, note: 'Made for Divided World in this repository: ui/sounds/chip/make.mjs synthesizes them from a seeded generator, so they are not the shipped sound effects and no one else made them.' }];
+/** What a generated folder's credit calls its work, where the folder has a name of its own; any other is "<folder> sounds". */
+const GENERATED_WORK: Readonly<Record<string, string>> = { chip: 'Chip crowd sounds' };
+
+/** One credit for each generated folder: made for Divided World in this repository by the folder's make.mjs, under the terms and maker its rows give (credits.test.tsx holds a folder's rows to agree). */
+const generatedCredits = (): LicenseCredit[] => {
+  const folders = new Map<string, SoundRow>();
+  for (const r of soundRows.filter(generated)) {
+    const dir = r.file.split('/')[0]!;
+    if (!folders.has(dir)) folders.set(dir, r);
+  }
+  return [...folders].map(([dir, r]) => ({
+    work: GENERATED_WORK[dir] ?? `${dir} sounds`, maker: r.maker, terms: r.license,
+    note: `Made for Divided World in this repository: ui/sounds/${dir}/make.mjs synthesizes them from a seeded generator, so they are not the shipped sound effects and no one else made them.`,
+  }));
 };
 
 const fromPlates = (): LicenseCredit[] => {
@@ -79,7 +87,7 @@ const fromPlates = (): LicenseCredit[] => {
 export const credits: readonly LicenseCredit[] = Object.freeze([
   ...fromRows(licenses as readonly Row[]),
   ...soundCredit(),
-  ...chipCredit(),
+  ...generatedCredits(),
   ...fromArt(),
   { work: HOT_DEBATE_CREDIT.work, maker: HOT_DEBATE_CREDIT.author, terms: HOT_DEBATE_CREDIT.license, termsUrl: HOT_DEBATE_CREDIT.licenseUrl, source: HOT_DEBATE_CREDIT.source },
   ...fromPlates(),

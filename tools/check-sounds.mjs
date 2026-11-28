@@ -17,7 +17,7 @@
  *    top three bits are set, the version bits not the reserved `01` and the layer bits not `00`, which
  *    is what AAC's ADTS header, `0xFF 0xF1`, has). Only the first bytes are read; nothing is decoded;
  * 7. the folder holds nothing but `.mp3` regular files, `sounds.json` and generated folders: a `.wav`, a
- *    `.mp3.bak` or any other file is a fault of its own, named, and so is a directory named like an MP3;
+ *    `.mp3.bak` or any other file is a fault of its own, named, and so is a directory named like an MP3 or a WAV;
  * 8. a generated folder is the one kind of subfolder (a sound the instance synthesizes, such as `chip/`, whose
  *    `make.mjs` writes its files): it holds a regular file `make.mjs` and `.wav` regular files, nothing else
  *    (no folder inside it), and no `make.mjs` is a fault. Each of its WAVs is listed in `sounds.json` as
@@ -65,13 +65,15 @@ function folderFaults(dir) {
   for (const n of fs.readdirSync(dir).sort()) {
     if (n === 'sounds.json') continue;
     const st = fs.statSync(path.join(dir, n));
-    if (st.isDirectory() && !n.toLowerCase().endsWith('.mp3')) {
+    if (st.isDirectory() && !/\.(mp3|wav)$/i.test(n)) {
       /* A generated folder: its make.mjs and the WAVs that script writes. */
       let made = false;
       for (const w of fs.readdirSync(path.join(dir, n)).sort()) {
         const rel = `${n}/${w}`;
-        if (!fs.statSync(path.join(dir, rel)).isFile()) at(rel, 'is not a regular file');
-        else if (w === 'make.mjs') made = true;
+        if (w === 'make.mjs') {
+          made = true;
+          if (!fs.statSync(path.join(dir, rel)).isFile()) at(rel, 'is not a regular file');
+        } else if (!fs.statSync(path.join(dir, rel)).isFile()) at(rel, 'is not a regular file');
         else if (!w.toLowerCase().endsWith('.wav')) at(rel, 'is not a .wav file (only make.mjs and .wav files belong in a generated folder)');
         else files.push(rel);
       }

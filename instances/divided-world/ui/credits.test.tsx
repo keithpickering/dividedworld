@@ -55,6 +55,19 @@ describe('Divided World\'s credits', () => {
     expect(chip[0]).toMatchObject({ maker: 'Divided World', terms: 'Divided World\'s terms (AGPL-3.0-or-later or CC BY 4.0)' });
     expect(chip[0]?.note).toContain('Made for Divided World in this repository');
     expect(credits.find((c) => c.work === 'Sound effects')?.maker).not.toBe(chip[0]?.maker);
+    expect(chip[0]?.note).toContain('ui/sounds/chip/make.mjs');
+  });
+
+  /* One credit is made for each generated folder from its rows, so the rows of a folder must agree on who made them and on what terms. */
+  test('every generated sounds folder\'s rows agree on maker and license', () => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(here, 'sounds', 'sounds.json'), 'utf8')) as { file: string; maker: string; license: string }[];
+    const folders = new Map<string, Set<string>>();
+    for (const r of manifest.filter((m) => m.file.includes('/'))) {
+      const dir = r.file.split('/')[0]!;
+      folders.set(dir, (folders.get(dir) ?? new Set()).add(`${r.maker}|${r.license}`));
+    }
+    expect(folders.size).toBeGreaterThan(0);
+    for (const [dir, kinds] of folders) expect(kinds.size, `${dir}'s rows disagree`).toBe(1);
   });
 
   test('the card, back and pack art under shared terms are one credit', () => {

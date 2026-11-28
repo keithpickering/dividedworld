@@ -125,6 +125,13 @@ red('a folder inside a generated folder', scratch({ 'chip/make.mjs': MAKE, 'chip
 red('a wav that is not a WAV', scratch({ 'chip/make.mjs': MAKE, 'chip/a.wav': ID3 }, [entry('chip/a.wav')]), /chip\/a\.wav.*is not a WAV/);
 red('a wav over 300 KB', scratch({ 'chip/make.mjs': MAKE, 'chip/a.wav': Buffer.concat([WAV, Buffer.alloc(300 * 1024)]) }, [entry('chip/a.wav', {}, Buffer.concat([WAV, Buffer.alloc(300 * 1024)]))]), /chip\/a\.wav.*is over 300 KB/);
 red('a wav whose sha256 is another file\'s', scratch({ 'chip/make.mjs': MAKE, 'chip/a.wav': WAV }, [entry('chip/a.wav')]), /chip\/a\.wav.*sha256 is not the file's/);
+red('a directory named like a wav', scratch({ 'x.wav': null }, []), /x\.wav.*is not a regular file/);
+{
+  const root = scratch({ 'chip/make.mjs': null }, []);
+  const faults = soundsFaults(root);
+  check('a make.mjs that is a directory is reported once', faults.filter((f) => /make\.mjs/.test(f)).length === 1 && /make\.mjs.*is not a regular file/.test(faults.join('|')), faults.join(' | '));
+  fs.rmSync(root, { recursive: true, force: true });
+}
 red('a wav in the sounds folder itself', scratch({ 'a.wav': WAV }, [entry('a.wav', {}, WAV)]), /a\.wav.*is not an MP3 file name/);
 
 red('a wav file', scratch({ 'a.wav': Buffer.from('RIFF') }, []), /a\.wav.*is not an MP3 file name/);

@@ -70,6 +70,7 @@ test('the chip crowd: one murmur loop and a laugh, a cheer and a boo, on the gam
   assert.deepEqual(chips.map((s) => s.caption), ['The audience murmurs', 'The audience laughs', 'The audience cheers', 'The audience boos']);
   for (const s of chips) {
     assert.equal(s.bus, 'game');
+    /* A gain above 1 is right where a file is quieter than the target (laugh-track.chip-laugh is -21.6 LUFS against -18): gainOf lifts it to the target and holds its peak under the ceiling. */
     assert.ok(Number.isFinite(s.gain) && (s.gain as number) > 0, `${s.key} gain ${s.gain}`);
     assert.ok(/^\.\/sounds\/chip\/chip-(murmur|laugh|cheer|boo)\.wav$/.test(s.src), s.src);
   }
