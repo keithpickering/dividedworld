@@ -1052,4 +1052,48 @@ describe('mixer', () => {
       });
     }
   });
+
+  describe('a sound the instance generates (`SoundSlot.bytes`)', () => {
+    const noise = (key: string, made: () => ArrayBuffer, extra: Partial<SoundSlot> = {}): SoundSlot => ({ key, src: `generated:${key}`, bus: 'game', caption: key, loop: true, bytes: made, ...extra });
+
+    it('57. a loop is made from the slot\'s own bytes, nothing is fetched, and the bytes are made once for as many loops and plays as ask', async () => {
+      const m = make();
+      await m.unlock();
+      m.setBus('game', { on: true, volume: 100 });
+      const made = mock.fn(() => new ArrayBuffer(16));
+      const hiss = noise('hiss', made);
+      const h = await m.loop(hiss);
+      assert.notEqual(h, null);
+      assert.equal(ctx.sources.at(-1)?.loop, true);
+      assert.equal(fetchBytes.mock.callCount(), 0, 'a generated sound is never fetched');
+      assert.equal(made.mock.callCount(), 1);
+      assert.notEqual(await m.loop(hiss), null);
+      assert.deepEqual(await m.play(hiss), { lengthMs: 1500 });
+      assert.equal(made.mock.callCount(), 1, 'decoded once a page, as a file is');
+      assert.equal(ctx.decoded, 1);
+    });
+
+    it('58. warmed, the bytes are made at once and nothing is fetched; a bus that is off makes nothing', async () => {
+      const m = make();
+      const made = mock.fn(() => new ArrayBuffer(16));
+      const hiss = noise('hiss', made);
+      m.warm([hiss]);
+      assert.equal(made.mock.callCount(), 0, 'a bus that is off makes nothing');
+      m.setBus('game', { on: true, volume: 100 });
+      await Promise.resolve();
+      assert.equal(made.mock.callCount(), 1);
+      assert.equal(fetchBytes.mock.callCount(), 0);
+    });
+
+    it('59. a generator that throws is a sound that fails: null for that play, tried again on the next, and the mixer never throws', async () => {
+      const m = make();
+      await m.unlock();
+      m.setBus('game', { on: true, volume: 100 });
+      let broken = true;
+      const sick = noise('sick', () => { if (broken) throw new Error('no noise today'); return new ArrayBuffer(16); });
+      assert.equal(await m.loop(sick), null);
+      broken = false;
+      assert.notEqual(await m.loop(sick), null);
+    });
+  });
 });

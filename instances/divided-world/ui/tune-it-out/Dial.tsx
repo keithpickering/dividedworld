@@ -1,0 +1,77 @@
+/**
+ * One of the set's two dials (docs/plans/2026-11-27-season-two-cards-design.md, section 4.1): a slider by every way a reader can turn it, each by the same steps so the search
+ * costs the same by any input. A drag round the knob turns it by the angle moved over the turns its range is; the wheel and the arrow keys move it by one step, Page Up and Page
+ * Down by five. The value shown to a screen reader is its place in a thousand, so a step reads as a whole number. The dial takes no input while `locked`.
+ */
+import { useEffect, useRef } from 'react';
+import { knobDegrees, turnedBy } from './tuning.ts';
+
+/** The slider's range as a screen reader reads it: a thousand places, so the step (8) is whole. */
+export const PLACES = 1000;
+
+export interface DialProps {
+  readonly label: string;
+  /** From 0 to 1. */
+  readonly value: number;
+  /** What a step turns it, and how many turns the whole range is. */
+  readonly step: number;
+  readonly turns: number;
+  readonly locked: boolean;
+  /** The id of the words that say how to turn it (the set's, once for both dials). */
+  readonly describedBy: string;
+  /** Called with how far (a share of its range, signed) the reader turned it. */
+  readonly onTurn: (by: number) => void;
+}
+
+const angleAt = (el: HTMLElement, e: { clientX: number; clientY: number }): number => {
+  const r = el.getBoundingClientRect();
+  return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2));
+};
+
+export function Dial({ label, value, step, turns, locked, describedBy, onTurn }: DialProps) {
+  const knob = useRef<HTMLDivElement>(null);
+  const from = useRef<number | null>(null);
+  /* The latest of what a native handler reads, so it is made once. */
+  const now = useRef({ onTurn, step, locked });
+  now.current = { onTurn, step, locked };
+  /* The wheel must be able to stop the page scrolling under it, which a passive listener cannot. */
+  useEffect(() => {
+    const el = knob.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent): void => {
+      e.preventDefault();
+      if (now.current.locked || e.deltaY === 0) return;
+      now.current.onTurn(Math.sign(e.deltaY) * now.current.step);
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  }, []);
+  return (
+    <div className="dw-tune-dial">
+      <div
+        ref={knob} className="dw-tune-knob" role="slider" tabIndex={0} aria-label={label} aria-describedby={describedBy}
+        aria-valuemin={0} aria-valuemax={PLACES} aria-valuenow={Math.round(value * PLACES)} aria-orientation="horizontal"
+        style={{ transform: `rotate(${knobDegrees(value, turns).toFixed(1)}deg)` }}
+        onKeyDown={(e) => {
+          const steps = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 5, PageDown: -5 }[e.key];
+          if (steps === undefined) return;
+          e.preventDefault();
+          if (!locked) onTurn(steps * step);
+        }}
+        onPointerDown={(e) => {
+          if (locked) return;
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+          from.current = angleAt(e.currentTarget, e);
+        }}
+        onPointerMove={(e) => {
+          if (from.current === null || locked) return;
+          const at = angleAt(e.currentTarget, e);
+          if (Number.isFinite(at)) { onTurn(turnedBy(from.current, at, turns)); from.current = at; }
+        }}
+        onPointerUp={() => { from.current = null; }}
+        onPointerCancel={() => { from.current = null; }}
+      />
+      <span className="dw-tune-name" aria-hidden="true">{label}</span>
+    </div>
+  );
+}

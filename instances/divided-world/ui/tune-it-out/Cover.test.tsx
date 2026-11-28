@@ -1,0 +1,339 @@
+/**
+ * Tune It Out's row cover (docs/plans/2026-11-27-season-two-cards-design.md, section 4; the plan's Task 10): the two dials as sliders that move by the same step however they are
+ * turned, the lamp and the words of the state, the lock that releases the reader and opens the row after its reveal, what a reader keeps in their browser, the hiss and a channel's
+ * sound mixed by the dials and the view, and that only the post in view runs the hiss or loads a clip. The sound hub and the view's observers are stand-ins.
+ */
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { CardPlay, RowCover } from '../../../../engine/ui/cards/types.ts';
+import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
+import { readerMemory } from '../../../../engine/ui/cards/reader-memory.ts';
+import { TuneItOutCover } from './Cover.tsx';
+import { REVEAL_MS } from './Cover.tsx';
+
+const hub = vi.hoisted(() => ({ handles: [] as { key: string; id: string; setGain: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }[] }));
+vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => {
+  const actual = await original<typeof import('../../../../engine/ui/audio/sound.ts')>();
+  const loop = (key: string, o: { id: string }) => {
+    const h = { key, id: o.id, setGain: vi.fn(), stop: vi.fn() };
+    hub.handles.push(h);
+    return h;
+  };
+  return { ...actual, useSound: () => ({ play: vi.fn(async () => null), loop, caption: vi.fn() }) };
+});
+/* Two channels with clips, so that "only the nearest loads" has a nearest; each is voiced by the bars' tone slot. */
+vi.mock('./channels.ts', () => {
+  const list = [
+    { key: 'a', caption: '[clip a]', sound: 'tuneItOut.bars', video: { webm: '/a.webm', mp4: '/a.mp4' } },
+    { key: 'b', caption: '[clip b]', sound: 'tuneItOut.card', video: { webm: '/b.webm', mp4: '/b.mp4' } },
+  ];
+  return { CHANNELS: list, channelAt: (i: number) => list[((i % 2) + 2) % 2] };
+});
+
+/* The view's two observers: one for how much of the post shows, one (with a margin) for whether it is near. */
+interface FakeIO { cb: IntersectionObserverCallback; margin: string | undefined }
+const observers: FakeIO[] = [];
+class FakeObserver {
+  constructor(cb: IntersectionObserverCallback, o?: IntersectionObserverInit) { observers.push({ cb, margin: o?.rootMargin }); }
+  observe() {} unobserve() {} disconnect() {} takeRecords() { return []; }
+}
+const ratio = (r: number) => act(() => { for (const o of observers.filter((x) => x.margin === undefined)) o.cb([{ intersectionRatio: r, isIntersecting: r > 0 } as IntersectionObserverEntry], {} as IntersectionObserver); });
+const near = (is: boolean) => act(() => { for (const o of observers.filter((x) => x.margin !== undefined)) o.cb([{ intersectionRatio: is ? 1 : 0, isIntersecting: is } as IntersectionObserverEntry], {} as IntersectionObserver); });
+
+const play: CardPlay = { id: 'play-1', card: 'tune-it-out', layer: 1, caster: 'c1', message: '', config: {}, playedAt: '2026-11-28T10:00:00.000Z', post: 'p1' };
+const cover = () => ({ shut: 1, total: 1, open: vi.fn(), encore: vi.fn() }) satisfies RowCover;
+const release = () => vi.fn(async (id: string) => ({ ok: true as const, value: { play: id, releasedAt: '2026-11-28T10:01:00.000Z' } }));
+const keep = (kept: unknown) => localStorage.setItem('kb-reader:play-1', JSON.stringify(kept));
+const kept = () => JSON.parse(localStorage.getItem('kb-reader:play-1') ?? 'null') as { station: { x: number; y: number }; dials: { x: number; y: number }; channels: { x: number; y: number }[] } | null;
+const STATION = { x: 0.6, y: 0.4 };
+const NO_CHANNELS = { 'tuneItOut.channels': 0 };
+function show(over: { dials?: { x: number; y: number }; channels?: { x: number; y: number }[]; released?: boolean; settings?: Record<string, number>; c?: RowCover; rel?: ReturnType<typeof release> } = {}) {
+  const c = over.c ?? cover();
+  const rel = over.rel ?? release();
+  const channels = over.channels ?? [];
+  keep({ station: STATION, dials: over.dials ?? { x: 0.3, y: 0.1 }, channels });
+  const view = renderInWorld(
+    <TuneItOutCover plays={[play]} cover={c} post="p1" released={new Set(over.released ? [play.id] : [])} release={rel} />,
+    { settings: { cardSettings: { ...(channels.length === 0 ? NO_CHANNELS : { 'tuneItOut.channels': channels.length }), ...over.settings } } as never },
+  );
+  return { ...view, c, rel };
+}
+/** What this reader kept for the play, in the browser and in the page's own memory (which a cleared storage does not clear). */
+const forget = () => { localStorage.clear(); readerMemory('play-1', () => null).clear(); };
+const fine = () => screen.getByRole('slider', { name: 'Fine tuning' });
+const hold = () => screen.getByRole('slider', { name: 'Vertical hold' });
+const now = (el: HTMLElement) => Number(el.getAttribute('aria-valuenow'));
+
+beforeEach(() => {
+  forget();
+  observers.length = 0;
+  hub.handles.length = 0;
+  vi.stubGlobal('IntersectionObserver', FakeObserver);
+  HTMLCanvasElement.prototype.getContext = vi.fn(() => ({ createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }), putImageData() {}, clearRect() {}, fillRect() {}, fillText() {}, beginPath() {}, arc() {}, fill() {}, stroke() {}, moveTo() {}, lineTo() {}, ellipse() {}, fillStyle: '' })) as never;
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); vi.restoreAllMocks(); document.documentElement.removeAttribute('data-kb-motion'); });
+
+describe('the dials', () => {
+  test('are two sliders, fine tuning and vertical hold, each with a value from 0 to 1000, and a lamp that is off', () => {
+    show({ dials: { x: 0.3, y: 0.1 } });
+    expect([fine(), hold()].map((d) => [d.getAttribute('aria-valuemin'), d.getAttribute('aria-valuemax'), now(d)])).toEqual([['0', '1000', 300], ['0', '1000', 100]]);
+    expect(screen.getByText('Tuned').closest('[data-dw-lamp]')).toHaveAttribute('data-on', 'false');
+  });
+
+  test('an arrow key moves a dial by the step and sets its value, and Page Up and Page Down move it five', () => {
+    show({ dials: { x: 0.3, y: 0.1 } });
+    fireEvent.keyDown(fine(), { key: 'ArrowRight' });
+    expect(now(fine())).toBe(308);
+    fireEvent.keyDown(fine(), { key: 'ArrowUp' });
+    expect(now(fine())).toBe(316);
+    fireEvent.keyDown(fine(), { key: 'ArrowLeft' });
+    fireEvent.keyDown(fine(), { key: 'ArrowDown' });
+    expect(now(fine())).toBe(300);
+    fireEvent.keyDown(fine(), { key: 'PageUp' });
+    expect(now(fine())).toBe(340);
+    fireEvent.keyDown(fine(), { key: 'PageDown' });
+    expect(now(fine())).toBe(300);
+    expect(now(hold()), 'the other dial stays').toBe(100);
+    fireEvent.keyDown(hold(), { key: 'ArrowRight' });
+    expect(now(hold())).toBe(108);
+  });
+
+  test('the wheel moves a dial by the same step, and a dial stops at both ends of its range', () => {
+    show({ dials: { x: 0.995, y: 0.003 } });
+    fireEvent.wheel(hold(), { deltaY: 100 });
+    expect(now(hold())).toBe(11);
+    fireEvent.wheel(hold(), { deltaY: -100 });
+    fireEvent.wheel(hold(), { deltaY: -100 });
+    expect(now(hold())).toBe(0);
+    fireEvent.keyDown(fine(), { key: 'ArrowRight' });
+    expect(now(fine())).toBe(1000);
+  });
+
+  test('a drag round the dial turns it by the share of its range the angle covers: a quarter turn of a one and a half turn range is a sixth', () => {
+    show({ dials: { x: 0.3, y: 0.1 } });
+    fireEvent.pointerDown(fine(), { clientX: 10, clientY: 0, pointerId: 1 });
+    fireEvent.pointerMove(fine(), { clientX: 0, clientY: 10, pointerId: 1 });
+    fireEvent.pointerUp(fine(), { pointerId: 1 });
+    expect(now(fine())).toBe(467);
+    /* Moving with no press does nothing. */
+    fireEvent.pointerMove(fine(), { clientX: 10, clientY: 0, pointerId: 1 });
+    expect(now(fine())).toBe(467);
+  });
+
+  test('the step and the turns are the instance\'s settings', () => {
+    show({ dials: { x: 0.3, y: 0.1 }, settings: { 'tuneItOut.step': 0.02 } });
+    fireEvent.keyDown(fine(), { key: 'ArrowRight' });
+    expect(now(fine())).toBe(320);
+  });
+});
+
+describe('what the screen says', () => {
+  test('the state in words follows the dials: heavy snow and a rolling picture far from the station, light and steady near it', () => {
+    show({ dials: { x: 0.0, y: 0.9 } });
+    expect(screen.getByRole('status')).toHaveTextContent('Snow heavy, picture rolling');
+    cleanup();
+    show({ dials: { x: 0.47, y: 0.4 } });
+    expect(screen.getByRole('status')).toHaveTextContent('Snow light, picture steady');
+  });
+
+  test('the post is drawn on the screen as the row has it, aside from the cover, and out of reach of a reader and a screen reader', () => {
+    keep({ station: STATION, dials: { x: 0.3, y: 0.1 }, channels: [] });
+    const { container } = renderInWorld(
+      <div className="kb-act-grid"><p>The words of the post</p><div className="kb-row-cover"><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></div></div>,
+      { settings: { cardSettings: NO_CHANNELS } as never },
+    );
+    const pic = container.querySelector('[data-dw-pic]')!;
+    expect(within(pic as HTMLElement).getAllByText('The words of the post').length).toBeGreaterThan(0);
+    expect(pic.querySelector('.kb-row-cover')).toBeNull();
+    expect(pic.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(pic.closest('[inert]')).not.toBeNull();
+  });
+});
+
+describe('the lock', () => {
+  const nearlyThere = { x: 0.57, y: 0.4 };
+
+  test('both dials in tolerance release the reader from the play, light the lamp, and open the row once the reveal is over, not before', () => {
+    vi.useFakeTimers();
+    const { c, rel } = show({ dials: nearlyThere });
+    expect(rel).not.toHaveBeenCalled();
+    fireEvent.keyDown(fine(), { key: 'ArrowRight' });
+    expect(rel).toHaveBeenCalledTimes(1);
+    expect(rel).toHaveBeenCalledWith('play-1');
+    expect(screen.getByText('Tuned').closest('[data-dw-lamp]')).toHaveAttribute('data-on', 'true');
+    expect(screen.getByRole('status')).toHaveTextContent('Tuned');
+    act(() => { vi.advanceTimersByTime(REVEAL_MS - 50); });
+    expect(c.open).not.toHaveBeenCalled();
+    act(() => { vi.advanceTimersByTime(100); });
+    expect(c.open).toHaveBeenCalledTimes(1);
+  });
+
+  test('a dial no longer moves once locked, and one dial in tolerance is not a lock', () => {
+    vi.useFakeTimers();
+    const { rel } = show({ dials: { x: 0.57, y: 0.2 } });
+    fireEvent.keyDown(fine(), { key: 'ArrowRight' });
+    expect(rel).not.toHaveBeenCalled();
+    for (let i = 0; i < 5; i++) fireEvent.keyDown(hold(), { key: 'PageUp' });
+    expect(rel).toHaveBeenCalledTimes(1);
+    const was = now(fine());
+    fireEvent.keyDown(fine(), { key: 'ArrowRight' });
+    expect(now(fine())).toBe(was);
+  });
+
+  test('a reader whose dials are already on the station (a release that failed, a reload) is let through without turning anything, and asks to be released again', () => {
+    vi.useFakeTimers();
+    const { c, rel } = show({ dials: { x: 0.6, y: 0.4 } });
+    expect(rel).toHaveBeenCalledWith('play-1');
+    act(() => { vi.advanceTimersByTime(REVEAL_MS + 100); });
+    expect(c.open).toHaveBeenCalledTimes(1);
+  });
+
+  test('a reader released from the play, on this device or any other, sees no cover at all and the row opens at once', () => {
+    const { c, container } = show({ released: true });
+    expect(container.querySelector('[role="slider"]')).toBeNull();
+    expect(container.querySelector('[data-dw-tune]')).toBeNull();
+    expect(c.open).toHaveBeenCalledTimes(1);
+  });
+
+  test('under reduced motion the reveal is a plain crossfade, over the same time', () => {
+    vi.useFakeTimers();
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const { c, container } = show({ dials: nearlyThere });
+    fireEvent.keyDown(fine(), { key: 'ArrowRight' });
+    expect(container.querySelector('[data-dw-tune]')).toHaveAttribute('data-phase', 'fade');
+    expect(container.querySelector('[data-dw-tune]')).toHaveAttribute('data-dw-crossfade', 'true');
+    act(() => { vi.advanceTimersByTime(REVEAL_MS + 100); });
+    expect(c.open).toHaveBeenCalledTimes(1);
+  });
+
+  test('with motion on, the reveal goes from the catch through the degauss to the fade', () => {
+    vi.useFakeTimers();
+    const { container } = show({ dials: nearlyThere });
+    const phase = () => container.querySelector('[data-dw-tune]')?.getAttribute('data-phase') ?? 'open';
+    expect(phase()).toBe('tuning');
+    fireEvent.keyDown(fine(), { key: 'ArrowRight' });
+    const seen = [phase()];
+    for (let t = 0; t < REVEAL_MS; t += 50) { act(() => { vi.advanceTimersByTime(50); }); const p = phase(); if (p !== seen.at(-1)) seen.push(p); }
+    expect(seen).toEqual(['catch', 'degauss', 'fade', 'open']);
+  });
+});
+
+describe('what a reader keeps', () => {
+  test('a station is chosen at random for each reader, and kept with the dials and the channels in their browser', () => {
+    forget();
+    let n = 0;
+    vi.spyOn(Math, 'random').mockImplementation(() => ((n += 1) * 0.37) % 1);
+    renderInWorld(<TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} />);
+    const first = kept()!;
+    cleanup();
+    forget();
+    renderInWorld(<TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} />);
+    const second = kept()!;
+    expect(first.station).not.toEqual(second.station);
+    expect(first.channels).toHaveLength(3);
+    expect(first.dials).toEqual({ x: expect.any(Number), y: expect.any(Number) });
+  });
+
+  test('a turn is kept as it is made, and a remount (a reload, another post and back) starts from the kept dials and station', () => {
+    show({ dials: { x: 0.3, y: 0.1 } });
+    fireEvent.keyDown(fine(), { key: 'PageUp' });
+    fireEvent.keyDown(hold(), { key: 'ArrowRight' });
+    expect(kept()).toEqual({ station: STATION, dials: { x: expect.closeTo(0.34, 6), y: expect.closeTo(0.108, 6) }, channels: [] });
+    cleanup();
+    renderInWorld(<TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} />, { settings: { cardSettings: NO_CHANNELS } as never });
+    expect([now(fine()), now(hold())]).toEqual([340, 108]);
+    expect(kept()!.station).toEqual(STATION);
+  });
+});
+
+describe('the sound', () => {
+  const hiss = () => hub.handles.filter((h) => h.key === 'tuneItOut.hiss');
+  const lastGain = (h: { setGain: ReturnType<typeof vi.fn> }) => h.setGain.mock.calls.at(-1)?.[0] as number;
+
+  test('no hiss runs until the post is in view, and it is gone when the post is out of it again', () => {
+    show({ dials: { x: 0.42, y: 0.4 } });
+    expect(hiss()).toHaveLength(0);
+    ratio(0.5);
+    expect(hiss()).toHaveLength(1);
+    ratio(0);
+    expect(hiss()[0]!.stop).toHaveBeenCalled();
+  });
+
+  test('the hiss\'s gain is the share of the post in view times the snow', () => {
+    show({ dials: { x: 0.6 - 0.18, y: 0.4 } });
+    const snow = 1 - Math.exp(-0.5);
+    ratio(0.5);
+    expect(lastGain(hiss()[0]!)).toBeCloseTo(0.5 * snow, 6);
+    ratio(1);
+    expect(lastGain(hiss()[0]!)).toBeCloseTo(snow, 6);
+    fireEvent.keyDown(fine(), { key: 'PageUp' });
+    expect(lastGain(hiss()[0]!)).toBeCloseTo(1 - Math.exp(-((0.6 - 0.46) ** 2) / (2 * 0.18 ** 2)), 6);
+  });
+
+  test('on a channel its own sound plays, mixed against the snow and the roll by the dials, and the hiss lets go as the signal clears', () => {
+    show({ dials: { x: 0.2, y: 0.8 }, channels: [{ x: 0.2, y: 0.8 }] });
+    ratio(1);
+    const own = hub.handles.filter((h) => h.key === 'tuneItOut.bars');
+    expect(own).toHaveLength(1);
+    expect(lastGain(own[0]!)).toBeCloseTo(1, 6);
+    expect(lastGain(hiss()[0]!)).toBeCloseTo(0, 6);
+    fireEvent.keyDown(fine(), { key: 'PageUp' });
+    expect(lastGain(own[0]!)).toBeLessThan(1);
+    expect(lastGain(hiss()[0]!)).toBeGreaterThan(0);
+    ratio(0.5);
+    expect(lastGain(own[0]!)).toBeLessThan(0.5);
+  });
+
+  test('leaving the screen ends every loop', () => {
+    const { unmount } = show({ dials: { x: 0.2, y: 0.8 }, channels: [{ x: 0.2, y: 0.8 }] });
+    ratio(1);
+    unmount();
+    expect(hub.handles.length).toBeGreaterThan(0);
+    for (const h of hub.handles) expect(h.stop, `${h.key} was stopped`).toHaveBeenCalled();
+  });
+
+  test('the lock silences the hiss for good', () => {
+    vi.useFakeTimers();
+    show({ dials: { x: 0.57, y: 0.4 } });
+    ratio(1);
+    fireEvent.keyDown(fine(), { key: 'ArrowRight' });
+    expect(lastGain(hiss()[0]!)).toBe(0);
+    act(() => { vi.advanceTimersByTime(REVEAL_MS + 100); });
+    expect(hiss()[0]!.stop).toHaveBeenCalled();
+  });
+});
+
+describe('the channels', () => {
+  const videos = (c: HTMLElement) => [...c.querySelectorAll('video')];
+
+  test('no clip is loaded until the post is near the view, and then only the channel nearest the fine tuning', () => {
+    const { container } = show({ dials: { x: 0.25, y: 0.4 }, channels: [{ x: 0.2, y: 0.8 }, { x: 0.9, y: 0.1 }] });
+    expect(videos(container)).toHaveLength(0);
+    near(true);
+    expect(videos(container)).toHaveLength(1);
+    expect(videos(container)[0]!.querySelector('source')!.getAttribute('src')).toBe('/a.webm');
+    expect(videos(container)[0]!.getAttribute('preload')).toBe('auto');
+    near(false);
+    expect(videos(container)).toHaveLength(0);
+  });
+
+  test('turning toward the next channel loads it instead', () => {
+    const { container } = show({ dials: { x: 0.6, y: 0.1 }, channels: [{ x: 0.2, y: 0.8 }, { x: 0.9, y: 0.1 }] });
+    near(true);
+    expect(videos(container)[0]!.querySelector('source')!.getAttribute('src')).toBe('/b.webm');
+    for (let i = 0; i < 12; i++) fireEvent.keyDown(fine(), { key: 'PageDown' });
+    expect(videos(container)[0]!.querySelector('source')!.getAttribute('src')).toBe('/a.webm');
+  });
+
+  test('a channel plays its segment and then the signal slips: its station moves away from the post\'s, and the dials are left on static', () => {
+    vi.useFakeTimers();
+    show({ dials: { x: 0.2, y: 0.8 }, channels: [{ x: 0.2, y: 0.8 }], settings: { 'tuneItOut.segmentMs': 5000 } });
+    act(() => { vi.advanceTimersByTime(4900); });
+    expect(kept()!.channels[0]).toEqual({ x: 0.2, y: 0.8 });
+    act(() => { vi.advanceTimersByTime(200); });
+    const moved = kept()!.channels[0]!;
+    expect(Math.hypot(moved.x - STATION.x, moved.y - STATION.y)).toBeGreaterThanOrEqual(0.2);
+    expect(moved).not.toEqual({ x: 0.2, y: 0.8 });
+    expect(screen.getByRole('status')).not.toHaveTextContent('[clip');
+  });
+});

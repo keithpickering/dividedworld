@@ -1563,7 +1563,9 @@ describe('Divided World\'s sounds', () => {
     { key: 'its-curtains.whoosh', file: 'its-curtains-whoosh.mp3', caption: 'Curtain whooshes open', ink: 'var(--kb-pepperoni)', level: 0.9 },
     { key: 'its-curtains.tada', file: 'its-curtains-tada.mp3', caption: 'Ta-da!', ink: 'var(--kb-pepperoni)', level: 0.9 },
   ];
-  const slots = instanceUi.sounds?.slots ?? [];
+  /* Tune It Out's four slots are made in the page and are tested below; the rest are files. */
+  const allSlots = instanceUi.sounds?.slots ?? [];
+  const slots = allSlots.filter((s) => s.bytes === undefined);
 
   test('there are exactly the twenty-nine slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
@@ -1597,6 +1599,20 @@ describe('Divided World\'s sounds', () => {
   test('every caption is non-empty and every key is unique', () => {
     for (const slot of slots) expect(slot.caption.trim(), `${slot.key}'s caption`).not.toBe('');
     expect(new Set(slots.map((s) => s.key)).size).toBe(slots.length);
+  });
+  test('Tune It Out\'s four sounds are made in the page: loops on the game bus, captioned in brackets, with bytes of their own and no file', () => {
+    const made = allSlots.filter((s) => s.bytes !== undefined);
+    expect(made.map((s) => [s.key, s.caption, s.loop])).toEqual([
+      ['tuneItOut.hiss', '[static hiss]', true],
+      ['tuneItOut.bars', '[color bars: a steady tone]', true],
+      ['tuneItOut.card', '[test card: a beep every second]', true],
+      ['tuneItOut.weather', '[weather map: lounge music]', true],
+    ]);
+    for (const s of made) {
+      expect(s.bus, `${s.key}'s bus`).toBe('game');
+      expect(s.gain, `${s.key}'s gain`).toBeGreaterThan(0);
+      expect(s.bytes!().byteLength, `${s.key}'s bytes`).toBeGreaterThan(44);
+    }
   });
   test('the preview names a slot, the game bus\'s', () => {
     expect(instanceUi.sounds?.preview?.game).toBe('laugh-track.laugh-1');

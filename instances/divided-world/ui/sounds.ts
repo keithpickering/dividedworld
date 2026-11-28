@@ -1,6 +1,6 @@
 /**
  * Divided World's sounds: the audience's laugh track, Steel Chair's (the chair's and its other objects') and It's Curtains', each with its caption and the ink of its dot.
- * The files are in `sounds/`, listed in `sounds/sounds.json` (tools/check-sounds.mjs holds the two to each other).
+ * The files are in `sounds/`, listed in `sounds/sounds.json` (tools/check-sounds.mjs holds the two to each other); Tune It Out's four are made in the page and have none.
  * The engine plays them on the game bus (engine/ui/audio/types.ts), each with the `gain` that brings its measured
  * loudness (the manifest's `lufs` and `peak`, written by tools/measure-sounds.mjs) to the same level.
  */
@@ -35,6 +35,7 @@ import itsCurtainsDrumroll from './sounds/its-curtains-drumroll.mp3?url';
 import itsCurtainsCrash from './sounds/its-curtains-crash.mp3?url';
 import itsCurtainsWhoosh from './sounds/its-curtains-whoosh.mp3?url';
 import itsCurtainsTada from './sounds/its-curtains-tada.mp3?url';
+import { barsBytes, cardBytes, hissBytes, weatherBytes } from './tune-it-out/audio.ts';
 
 const LAUGH = 'The audience laughs';
 const CHEER = 'The audience cheers';
@@ -61,6 +62,12 @@ const slot = (key: string, file: string, src: string, caption: string, ink: stri
   if (!m) throw new Error(`sounds/sounds.json has no entry for ${file} (tools/check-sounds.mjs holds that there is one)`);
   return Object.freeze({ key, src, bus: 'game', caption, ink, gain: gainOf(m) * level, ...(loop ? { loop } : {}) });
 };
+
+/*
+ * Tune It Out's sounds are made in the page (tune-it-out/audio.ts), so they have no file, no manifest entry and no measured loudness: `level` is the gain they are mixed at, set by ear
+ * against the files'. The three channels' are placeholders, as their pictures are (tune-it-out/channels.ts); the owner's clips bring their own sound.
+ */
+const made = (key: string, bytes: () => ArrayBuffer, caption: string, level: number): SoundSlot => Object.freeze({ key, src: `generated:${key}`, bus: 'game', caption, ink: 'var(--kb-salty)', gain: level, loop: true, bytes });
 
 export const sounds: SoundsUi = Object.freeze({
   slots: Object.freeze([
@@ -93,6 +100,10 @@ export const sounds: SoundsUi = Object.freeze({
     slot('its-curtains.crash', 'its-curtains-crash.mp3', itsCurtainsCrash, 'Cymbal crash', 'var(--kb-pepperoni)'),
     slot('its-curtains.whoosh', 'its-curtains-whoosh.mp3', itsCurtainsWhoosh, 'Curtain whooshes open', 'var(--kb-pepperoni)', { level: 0.9 }),
     slot('its-curtains.tada', 'its-curtains-tada.mp3', itsCurtainsTada, 'Ta-da!', 'var(--kb-pepperoni)', { level: 0.9 }),
+    made('tuneItOut.hiss', hissBytes, '[static hiss]', 0.5),
+    made('tuneItOut.bars', barsBytes, '[color bars: a steady tone]', 0.35),
+    made('tuneItOut.card', cardBytes, '[test card: a beep every second]', 0.3),
+    made('tuneItOut.weather', weatherBytes, '[weather map: lounge music]', 0.35),
   ]),
   preview: Object.freeze({ game: 'laugh-track.laugh-1' }),
 });

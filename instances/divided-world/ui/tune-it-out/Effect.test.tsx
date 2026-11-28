@@ -1,0 +1,105 @@
+/**
+ * Tune It Out's effect on a post (the plan's Task 10): the engine draws the set over the row (Cover.tsx), so the effect draws the words alone and tells the Lens what the set
+ * shows and how it ends, and says the reader has met the card. Where a post has no row it draws the words alone, and the Lens says so.
+ */
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
+import { viewProblems } from '../../../../engine/ui/cards/lens-words.ts';
+import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
+import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
+import { readerMemory } from '../../../../engine/ui/cards/reader-memory.ts';
+import { REVEAL_MS } from './Cover.tsx';
+import { LENS_ENDS, TuneItOutEffect } from './Effect.tsx';
+import { setSetWords } from './status.ts';
+
+const play: CardPlay = { id: 'play-9', card: 'tune-it-out', layer: 1, caster: 'c2', message: '', config: {}, playedAt: '2026-11-28T10:00:00.000Z', post: 'p1' };
+const props = (over: Partial<EffectProps> = {}): EffectProps => ({
+  covered: false, post: { id: 'p1' } as never, plays: [play], states: {}, released: new Set(), written: new Map(), reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false, moment: null,
+  show: () => {}, met: () => {}, holdScreen: () => {}, ink: NO_INK, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
+  children: <p>the words</p>, ...over,
+});
+const forget = () => { localStorage.clear(); readerMemory('play-9', () => null).clear(); };
+const row = (shut: number) => ({ shut, total: 1, open: vi.fn(), encore: vi.fn() });
+afterEach(() => { cleanup(); setSetWords('play-9', null); });
+
+describe('on a post with a row', () => {
+  test('draws the words alone, over which the engine draws the set', () => {
+    const { container } = render(<TuneItOutEffect {...props({ cover: row(1) })} />);
+    expect(container.innerHTML).toBe('<p>the words</p>');
+  });
+
+  test('tells the Lens what the set shows, as it changes, with the way out while it is shut, and no controls of its own', () => {
+    const show = vi.fn<(v: CardView | null) => void>();
+    render(<TuneItOutEffect {...props({ cover: row(1), show })} />);
+    expect(show.mock.calls.at(-1)![0]).toMatchObject({ state: 'Static on the screen', ends: LENS_ENDS, yours: true, controls: [] });
+    act(() => { setSetWords('play-9', 'Snow heavy, picture rolling'); });
+    expect(show.mock.calls.at(-1)![0]!.state).toBe('Snow heavy, picture rolling');
+    act(() => { setSetWords('play-9', 'Snow light, picture steady'); });
+    expect(show.mock.calls.at(-1)![0]!.state).toBe('Snow light, picture steady');
+    for (const v of show.mock.calls.map((c) => c[0]).filter((v): v is CardView => v !== null)) expect(viewProblems(v, { holds: false, covers: true })).toEqual([]);
+  });
+
+  test('once the row is open, or the reader released, the Lens says tuned in and the reader holds nothing', () => {
+    const open = vi.fn<(v: CardView | null) => void>();
+    render(<TuneItOutEffect {...props({ cover: row(0), show: open })} />);
+    expect(open.mock.calls.at(-1)![0]).toMatchObject({ state: 'Tuned in', yours: false });
+    cleanup();
+    const gone = vi.fn<(v: CardView | null) => void>();
+    render(<TuneItOutEffect {...props({ cover: row(1), released: new Set(['play-9']), show: gone })} />);
+    expect(gone.mock.calls.at(-1)![0]).toMatchObject({ state: 'Tuned in', yours: false });
+  });
+
+  test('clears its view when it goes, and says the reader has met the card once', () => {
+    const show = vi.fn<(v: CardView | null) => void>();
+    const met = vi.fn();
+    const { unmount, rerender } = render(<TuneItOutEffect {...props({ cover: row(1), show, met })} />);
+    rerender(<TuneItOutEffect {...props({ cover: row(1), show, met })} />);
+    expect(met).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(show.mock.calls.at(-1)![0]).toBeNull();
+  });
+});
+
+describe('where a post has no row (the ORIGIN box, a moment, History)', () => {
+  const keep = (dials: { x: number; y: number }) => localStorage.setItem('kb-reader:play-9', JSON.stringify({ station: { x: 0.6, y: 0.4 }, dials, channels: [] }));
+  const quiet = { settings: { cardSettings: { 'tuneItOut.channels': 0 } } as never };
+  const area = (c: HTMLElement) => c.querySelector('[data-dw-tune-host]')!;
+  beforeEach(() => { forget(); vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } }); HTMLCanvasElement.prototype.getContext = vi.fn(() => null) as never; });
+  afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+  test('covers the content area it stands in with the set, and its words are covered and out of reach', () => {
+    keep({ x: 0.3, y: 0.1 });
+    const { container } = renderInWorld(<TuneItOutEffect {...props()} />, quiet);
+    expect(area(container).querySelector('.dw-tune-overlay [data-dw-tune]')).not.toBeNull();
+    expect(screen.getByRole('slider', { name: 'Fine tuning' })).toBeInTheDocument();
+    expect(area(container).querySelector('[data-dw-words]')).toHaveAttribute('inert');
+  });
+
+  test('tuning shows the words: the set goes and the words are no longer inert, and the reader is released', () => {
+    vi.useFakeTimers();
+    keep({ x: 0.57, y: 0.4 });
+    const release = vi.fn(async () => ({ ok: true as const, value: { play: 'play-9', releasedAt: 'now' } }));
+    const { container } = renderInWorld(<TuneItOutEffect {...props({ release })} />, quiet);
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Fine tuning' }), { key: 'ArrowRight' });
+    expect(release).toHaveBeenCalledWith('play-9');
+    act(() => { vi.advanceTimersByTime(REVEAL_MS + 100); });
+    expect(container.querySelector('[data-dw-tune]')).toBeNull();
+    expect(screen.getByText('the words').closest('[inert]')).toBeNull();
+  });
+
+  test('a released reader is never covered', () => {
+    const { container } = renderInWorld(<TuneItOutEffect {...props({ released: new Set(['play-9']) })} />, quiet);
+    expect(container.querySelector('[data-dw-tune]')).toBeNull();
+    expect(screen.getByText('the words').closest('[inert]')).toBeNull();
+  });
+
+  test('in a moment it is covered as it is on the post, meets nothing, and says what the set shows', () => {
+    keep({ x: 0.3, y: 0.1 });
+    const [met, show] = [vi.fn(), vi.fn()];
+    const { container } = renderInWorld(<TuneItOutEffect {...props({ met, show, moment: { at: 0 } as never })} />, quiet);
+    expect(container.querySelector('[data-dw-tune]')).not.toBeNull();
+    expect(met).not.toHaveBeenCalled();
+    expect(show.mock.calls.at(-1)![0]).toMatchObject({ yours: true, ends: LENS_ENDS });
+  });
+});

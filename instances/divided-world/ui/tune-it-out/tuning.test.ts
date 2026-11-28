@@ -1,0 +1,128 @@
+/**
+ * Tune It Out's dials, as numbers (docs/plans/2026-11-27-season-two-cards-design.md, section 4.1): which station the fine tuning is nearest, how thick the snow and how fast the
+ * roll, whether both dials are within tolerance, and where a channel goes when its signal slips. Pure, no DOM. Each test names the defect it is for.
+ *
+ *   node --experimental-strip-types --no-warnings=ExperimentalWarning --test instances/divided-world/ui/tune-it-out/tuning.test.ts
+ */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { catchRoll, fresh, nudge, settingsOf, signal, slip, stateWords, turnedBy, type Plane, type TuneSettings } from './tuning.ts';
+
+const S: TuneSettings = { snowWidth: 0.18, rollWidth: 0.18, tolerance: 0.025, channelWidth: 0.08 };
+const STATION: Plane = { x: 0.6, y: 0.4 };
+const CH: Plane[] = [{ x: 0.2, y: 0.8 }, { x: 0.9, y: 0.1 }];
+const at = (x: number, y: number) => ({ x, y });
+const close = (a: number, b: number, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} is not within ${eps} of ${b}`);
+
+test('on the station both faults are gone, and the dials lock', () => {
+  const s = signal(at(0.6, 0.4), STATION, CH, S);
+  assert.deepEqual([s.on, s.snow, s.roll, s.locked], ['post', 0, 0, true]);
+});
+
+test('fine tuning alone owns the snow: moving it off thickens the snow, never the roll', () => {
+  const near = signal(at(0.55, 0.4), STATION, [], S);
+  const far = signal(at(0.35, 0.4), STATION, [], S);
+  assert.ok(near.snow > 0 && far.snow > near.snow, `${near.snow} then ${far.snow}`);
+  assert.equal(near.roll, 0);
+  assert.equal(far.roll, 0);
+});
+
+test('vertical hold alone owns the roll: moving it off speeds the roll, never the snow', () => {
+  const near = signal(at(0.6, 0.45), STATION, [], S);
+  const far = signal(at(0.6, 0.7), STATION, [], S);
+  assert.ok(near.roll > 0 && far.roll > near.roll, `${near.roll} then ${far.roll}`);
+  assert.equal(near.snow, 0);
+  assert.equal(far.snow, 0);
+});
+
+test('the falloffs are wide: a dial a whole width off is still short of the worst, and the settings set the width', () => {
+  const s = signal(at(0.6 + 0.18, 0.4), STATION, [], S);
+  close(s.snow, 1 - Math.exp(-0.5));
+  const tight = signal(at(0.6 + 0.18, 0.4), STATION, [], { ...S, snowWidth: 0.09 });
+  assert.ok(tight.snow > s.snow);
+});
+
+test('the lock needs both dials in tolerance: one is not enough, and the edge is out', () => {
+  assert.equal(signal(at(0.6 + 0.02, 0.4 - 0.02), STATION, [], S).locked, true);
+  assert.equal(signal(at(0.6 + 0.03, 0.4), STATION, [], S).locked, false, 'fine tuning off');
+  assert.equal(signal(at(0.6, 0.4 + 0.03), STATION, [], S).locked, false, 'hold off');
+  assert.equal(signal(at(0.6 + 0.025, 0.4), STATION, [], S).locked, false, 'exactly the tolerance is out');
+});
+
+test('a channel\'s station wins the picture near it, with its own snow and roll, and never locks', () => {
+  const s = signal(at(0.2, 0.8), STATION, CH, S);
+  assert.equal(s.on, 0);
+  assert.deepEqual([s.snow, s.roll, s.locked], [0, 0, false]);
+  const edge = signal(at(0.2 + 0.05, 0.5), STATION, CH, S);
+  assert.equal(edge.on, 0);
+  assert.ok(edge.snow > 0 && edge.roll > 0);
+  assert.equal(signal(at(0.9, 0.1), STATION, CH, S).on, 1);
+});
+
+test('away from every channel the picture is the post\'s, and the post wins where its own fall is stronger than a channel\'s', () => {
+  assert.equal(signal(at(0.45, 0.4), STATION, CH, S).on, 'post');
+  /* A channel whose fine tuning sits near the post's: the post is nearer for most of the way between. */
+  const near: Plane[] = [{ x: 0.66, y: 0.1 }];
+  assert.equal(signal(at(0.6, 0.4), STATION, near, S).on, 'post');
+  assert.equal(signal(at(0.66, 0.4), STATION, near, S).on, 0);
+});
+
+test('a slip moves a channel at least a fifth of the plane from the post\'s station, inside the plane, whatever the dice say', () => {
+  for (const r of [0, 0.25, 0.5, 0.75, 0.999]) {
+    const seq = [r, 1 - r, r, 1 - r, r, 1 - r];
+    let i = 0;
+    const moved = slip(CH[0]!, STATION, () => seq[i++ % seq.length]!);
+    assert.ok(Math.hypot(moved.x - STATION.x, moved.y - STATION.y) >= 0.2, `${JSON.stringify(moved)} is too near`);
+    assert.ok(moved.x >= 0 && moved.x <= 1 && moved.y >= 0 && moved.y <= 1);
+  }
+  /* Dice that keep landing on the station still give a place away from it. */
+  const stuck = slip(CH[0]!, STATION, () => 0.6);
+  assert.ok(Math.hypot(stuck.x - STATION.x, stuck.y - STATION.y) >= 0.2);
+});
+
+test('a dial is clamped to its range, and a fresh set is never already locked', () => {
+  assert.equal(nudge(0.99, 0.05), 1);
+  assert.equal(nudge(0.01, -0.05), 0);
+  close(nudge(0.5, 0.008), 0.508);
+  let n = 0;
+  const dice = () => { n += 1; return ((n * 0.6180339887) % 1); };
+  for (let k = 0; k < 50; k++) {
+    const f = fresh(dice, 3, S);
+    assert.equal(f.channels.length, 3);
+    assert.equal(signal(f.dials, f.station, f.channels, S).locked, false);
+    assert.ok(f.station.x >= 0.1 && f.station.x <= 0.9 && f.station.y >= 0.1 && f.station.y <= 0.9);
+    for (const c of f.channels) assert.ok(Math.hypot(c.x - f.station.x, c.y - f.station.y) >= 0.2);
+  }
+  assert.deepEqual(fresh(() => 0.5, 0, S).channels, []);
+});
+
+test('the state in words says the snow and the roll separately, so a reader knows which dial is left', () => {
+  const words = (snow: number, roll: number, on: 'post' | number = 'post', locked = false) => stateWords({ on, snow, roll, locked });
+  assert.equal(words(0.95, 0.95), 'Snow heavy, picture rolling');
+  assert.equal(words(0.5, 0.2), 'Snow thick, picture drifting');
+  assert.equal(words(0.2, 0.01), 'Snow light, picture steady');
+  assert.equal(words(0.01, 0.01), 'Snow clear, picture steady');
+  assert.equal(words(0.01, 0.9), 'Snow clear, picture rolling');
+  assert.equal(words(0, 0, 'post', true), 'Tuned in');
+  assert.equal(words(0.2, 0.9, 1), 'Another channel, picture rolling');
+  assert.equal(words(0.9, 0.9, 1), 'Snow heavy, picture rolling', 'a channel lost in the snow reads as snow');
+});
+
+test('a quarter turn round a dial of one and a half turns is a sixth of its range, the short way round, either way', () => {
+  close(turnedBy(0, Math.PI / 2, 1.5), 1 / 6);
+  close(turnedBy(Math.PI / 2, 0, 1.5), -1 / 6);
+  close(turnedBy(Math.PI - 0.1, -Math.PI + 0.1, 1), 0.2 / (2 * Math.PI));
+});
+
+test('the settings are read with the plan\'s defaults where an instance gives none, and as given where it does', () => {
+  assert.deepEqual(settingsOf({}), { snowWidth: 0.18, rollWidth: 0.18, tolerance: 0.025, step: 0.008, turns: 1.5, channels: 3, channelWidth: 0.08, segmentMs: 12000, mostRoll: 2.2 });
+  assert.equal(settingsOf({ 'tuneItOut.step': 0.02, 'tuneItOut.channels': 1 }).step, 0.02);
+  assert.equal(settingsOf({ 'tuneItOut.channels': 1 }).channels, 1);
+});
+
+test('the roll catches with a small bounce: it runs from where it was to a whole screen, passes it a little and settles on it', () => {
+  close(catchRoll(0.3, 0), 0.3);
+  close(catchRoll(0.3, 1), 1);
+  const path = Array.from({ length: 21 }, (_, i) => catchRoll(0.3, i / 20));
+  assert.ok(Math.max(...path) > 1 && Math.max(...path) < 1.1, `it passes the whole screen by ${Math.max(...path) - 1}`);
+});

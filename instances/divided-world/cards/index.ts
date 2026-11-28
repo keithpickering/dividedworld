@@ -11,6 +11,7 @@
 import { QUADRANTS, type Hundredths } from '../../../engine/rules/types.ts';
 import { atOrBelow, castOnPost, type CardRules } from '../../../engine/rules/cards.ts';
 import { fourDChess as fourDChessBase, price as fourDChessPrice } from './4d-chess.ts';
+import { adflockMinus, price as adflockMinusPrice } from './adflock-minus.ts';
 import { autocorrect, price as autocorrectPrice } from './autocorrect.ts';
 import { belowTheFold, price as belowTheFoldPrice } from './below-the-fold.ts';
 import { blindStudy, price as blindStudyPrice } from './blind-study.ts';
@@ -59,6 +60,7 @@ import { thickSkin, price as thickSkinPrice } from './thick-skin.ts';
 import { thisCard, price as thisCardPrice } from './this.ts';
 import { timeMachine, price as timeMachinePrice } from './time-machine.ts';
 import { toll, price as tollPrice } from './toll.ts';
+import { tuneItOut, price as tuneItOutPrice } from './tune-it-out.ts';
 import { ultraHappyHeart, price as ultraHappyHeartPrice } from './ultra-happy-heart.ts';
 import { whodunnit, price as whodunnitPrice } from './whodunnit.ts';
 import { whoopeeCushion, price as whoopeeCushionPrice } from './whoopee-cushion.ts';
@@ -67,6 +69,7 @@ import { youWereSaying, price as youWereSayingPrice } from './you-were-saying.ts
 
 const listed: readonly (readonly [CardRules, Hundredths])[] = [
   [fourDChessBase as CardRules, fourDChessPrice],
+  [adflockMinus as CardRules, adflockMinusPrice],
   [autocorrect as CardRules, autocorrectPrice],
   [belowTheFold as CardRules, belowTheFoldPrice],
   [blindStudy as CardRules, blindStudyPrice],
@@ -115,6 +118,7 @@ const listed: readonly (readonly [CardRules, Hundredths])[] = [
   [thisCard as CardRules, thisCardPrice],
   [timeMachine as CardRules, timeMachinePrice],
   [toll as CardRules, tollPrice],
+  [tuneItOut as CardRules, tuneItOutPrice],
   [ultraHappyHeart as CardRules, ultraHappyHeartPrice],
   [whodunnit as CardRules, whodunnitPrice],
   [whoopeeCushion as CardRules, whoopeeCushionPrice],
