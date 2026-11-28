@@ -68,6 +68,8 @@ import { usePlayer } from '../player.tsx';
 import { registerHref, signInHref } from '../account/next.ts';
 import { isLeaving } from '../glass/Held.tsx';
 import { Avatar } from '../glass/Avatar.tsx';
+import { BanStamp } from '../glass/BanStamp.tsx';
+import { useAhead } from '../composer/until.ts';
 import { publishHudTab } from './hud-tab.ts';
 import { dayAndTime } from '../characters/format.ts';
 import { useBoot } from '../boot.tsx';
@@ -105,6 +107,8 @@ const TAB = 24;
 const TAB_OUT = 20;
 /** The room the picker's own chevron takes at the name's right, in the phone's px (the name is drawn by the HUD, and stops short of it). */
 const PICKER_CHEVRON = 16;
+/** How many tenths the picked name may step down to fit its lines in its box (0.9^20 is under a fifth, far below frame.css's floor). */
+const FIT_STEPS = 20;
 
 /** Everything the sheet's `overlay` preset (glass/motion.ts) can write inline on the drawer, fade, scale, blur or the Skew feel's mask and clip, and its origin: a stopped run leaves them where they stood. */
 const SHEET_INLINE = ['opacity', 'transform', 'transform-origin', 'filter', 'clip-path', 'mask-image', '-webkit-mask-image'] as const;
@@ -112,6 +116,12 @@ const unposeSheet = (el: HTMLElement) => { for (const p of SHEET_INLINE) el.styl
 
 /** The count as the HUD says it: nothing at none, the number to 9, "9+" at the bound. */
 export const unreadText = (n: number | null): string | null => (n === null || n <= 0 ? null : n >= ALERTS_UNREAD_BOUND ? `${ALERTS_UNREAD_BOUND - 1}+` : String(n));
+
+/** One mask's option in the picker: "(banned)" drops at the ban's end by itself (`useAhead`), with no read, for a mask that is not the HUD's own. */
+function HudOption({ id, name, bannedUntil }: { readonly id: string; readonly name: string; readonly bannedUntil: string | null | undefined }) {
+  const banned = useAhead(bannedUntil);
+  return <option value={id}>{name}{banned ? ' (banned)' : ''}</option>;
+}
 
 export function Hud() {
   const { api, instance, settings, ui } = useKayfa();
@@ -140,6 +150,7 @@ export function Hud() {
   const plate = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLSelectElement>(null);
   const wordProbe = useRef<HTMLSpanElement>(null);
+  const picked = useRef<HTMLSpanElement>(null);
   /* How much of the phone's name size the picker's name keeps so its widest word fits its room, from 0 to 1 (frame.css floors the size, then wraps inside a word). */
   const [fit, setFit] = useState(1);
   /* On the Phone board Menu is always its glyph, with the word kept for a screen reader: a Menu that measured the row and chose between its word and its glyph flipped between them from one visit to the next. */
@@ -311,26 +322,49 @@ export function Hud() {
   }), []);
 
   /*
-   * The mask's name is drawn over the picker (frame.css) and wraps at its spaces, so what must fit is its widest word: the size it keeps is what the
-   * picker's room allows. It is judged again whenever the bar, the name or the picker changes size, and when the text size does.
+   * The mask's name is drawn over the picker (frame.css) and wraps at its spaces, so what must fit is its widest word and its lines: the size it keeps
+   * is what the picker's room allows for the word, then stepped down until the wrapped name's height fits the box (a name of three words, as a banned
+   * one is, would otherwise be three lines in a box for two, clipped top and bottom). It is judged again whenever the bar, the name or the picker changes size, and when the text size does.
    */
   const hudName = hud?.name ?? null;
+  /* The mask is banned while its end is ahead: it ends by itself at that time, so the stamp, the link's name and "(banned)" go with no read. */
+  const hudBanned = useAhead(hud?.bannedUntil);
+  const shownName = hud && hudBanned ? `${hud.name} (banned)` : hudName;
   const size = useTextSize();
   useEffect(() => {
     const bar = section.current;
     const choose = picker.current;
     const widest = wordProbe.current;
-    if (wide || !bar || !choose || !widest || typeof ResizeObserver === 'undefined') { setFit(1); return undefined; }
+    const drawn = picked.current;
+    if (wide || !bar || !choose || !widest || !drawn || typeof ResizeObserver === 'undefined') { setFit(1); return undefined; }
     const judge = () => {
       const wordWidth = widest.getBoundingClientRect().width;
       const roomNow = choose.getBoundingClientRect().width - PICKER_CHEVRON;
-      setFit(wordWidth > 0 && roomNow > 0 ? Math.min(1, roomNow / wordWidth) : 1);
+      let kept = wordWidth > 0 && roomNow > 0 ? Math.min(1, roomNow / wordWidth) : 1;
+      /*
+       * The name's own lines, counted as drawn at each size (a range's rects, one or more per line): a step down is a tenth less, and frame.css floors the
+       * size (at the floor three lines of 16px are 48 in a 47px box: the half pixel each side is spare leading, no glyph is cut).
+       */
+      const lines = document.createRange();
+      lines.selectNodeContents(drawn);
+      const count = () => new Set([...lines.getClientRects()].map((r) => Math.round(r.top))).size;
+      /* Past frame.css's floor a step changes nothing drawn, so the loop stops when the computed size does not move between steps. */
+      let before = NaN;
+      for (let step = 0; step <= FIT_STEPS; step++) {
+        drawn.style.setProperty('--kb-hud-pick-fit', String(kept));
+        if (drawn.clientHeight <= 0) break;
+        const drawnSize = parseFloat(getComputedStyle(drawn).fontSize);
+        if (count() * drawnSize <= drawn.clientHeight + 0.5 || drawnSize === before) break;
+        before = drawnSize;
+        if (step < FIT_STEPS) kept *= 0.9;
+      }
+      setFit(kept);
     };
     judge();
     const watch = new ResizeObserver(judge);
-    for (const el of [bar, choose, widest]) watch.observe(el);
+    for (const el of [bar, choose, widest, drawn]) watch.observe(el);
     return () => watch.disconnect();
-  }, [wide, hudName, board, scale, size]);
+  }, [wide, shownName, board, scale, size]);
 
   /* The opened hand takes focus, so the keyboard is in it at once (a focus after a mouse press does not lift the card: the lift follows :focus-visible, frame.css): the armed card's button, else the first card's; with no card, the sheet. On the phone the card's focus brings it to the middle (Hand), and the page is not scrolled for it. */
   useEffect(() => {
@@ -658,9 +692,10 @@ export function Hud() {
                         source={avatarWait.source}
                         data-kb-pending={avatarWait.pending ? '' : undefined}
                         className="kb-hud-avatar"
-                        aria-label="My characters"
+                        aria-label={hudBanned && hud.bannedUntil ? `My characters. ${hud.name} is banned until ${dayAndTime(hud.bannedUntil)}.` : 'My characters'}
                       >
-                        <Avatar src={face?.avatarSquare ?? null} name={hud.name} />
+                        <Avatar src={face?.avatarSquare ?? null} name={hud.name} className={hudBanned ? 'kb-banned' : undefined} />
+                        <BanStamp character={hud.id} until={hud.bannedUntil ?? null} size={wide ? 'small' : 'mark'} />
                         {avatarWait.pending && <span className="kb-hud-wait"><Spinner /></span>}
                       </Link>
                       <span className="kb-hud-who">
@@ -691,13 +726,13 @@ export function Hud() {
                         <label htmlFor={selectId} className="kb-hud-swap-label">{wide ? 'Swap mask' : 'Posting as'}</label>
                         {/* The phone's HUD has no name line: the mark stands by the mask it names. */}
                         {!wide && hiddenMark}
-                        {!wide && <span ref={wordProbe} className="kb-hud-name-probe kb-hud-name-probe--word" aria-hidden="true">{hud.name}</span>}
+                        {!wide && <span ref={wordProbe} className="kb-hud-name-probe kb-hud-name-probe--word" aria-hidden="true">{shownName}</span>}
                         <span className="kb-hud-pick" style={{ '--kb-hud-chevron': `${PICKER_CHEVRON}px` } as CSSProperties}>
                           <select ref={picker} id={selectId} className="kb-hud-select" value={hud.id} onChange={(e) => player.setHudCharacter(e.target.value)}>
-                            {player.actingCharacters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                            {player.actingCharacters.map((c) => <HudOption key={c.id} id={c.id} name={c.name} bannedUntil={c.bannedUntil} />)}
                           </select>
                           {/* The phone's picker shows the name here, over its own text (which is clear): a native picker clips the name to its box, this wraps it and sizes it to fit. */}
-                          {!wide && <span className="kb-hud-picked" aria-hidden="true" style={{ '--kb-hud-pick-fit': fit } as CSSProperties}>{hud.name}</span>}
+                          {!wide && <span ref={picked} className="kb-hud-picked" aria-hidden="true" style={{ '--kb-hud-pick-fit': fit } as CSSProperties}>{shownName}</span>}
                           {!wide && <svg className="kb-hud-chevron" aria-hidden="true" focusable="false" width="14" height="10" viewBox="0 0 14 10"><path d="M1 2l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" /></svg>}
                         </span>
                       </CalmRegion>

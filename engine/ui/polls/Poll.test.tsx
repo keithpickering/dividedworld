@@ -230,7 +230,7 @@ describe('who can vote', () => {
     const poll = await group();
     expect(within(poll).queryAllByRole('radio')).toHaveLength(0);
     const note = within(poll).getByText(/is banned until/u).closest('p')!;
-    expect(note).toHaveTextContent(/^Pipewrench is banned until .+\. The ban ends by itself then, and it holds only this character: switch to another in the HUD to post as her\. Appeal to the Boss/u);
+    expect(note).toHaveTextContent(/^Pipewrench is banned until .+\. The ban ends by itself then, and it holds only this character: switch to another in the HUD to post as usual\. Appeal to the Boss/u);
     expect(within(note).getByRole('button', { name: /^Appeal to the Boss/u })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Switch to Zed' }));
     await waitFor(() => expect(within(poll).getAllByRole('radio')).toHaveLength(3));

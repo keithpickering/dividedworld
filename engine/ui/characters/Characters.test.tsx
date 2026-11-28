@@ -1565,3 +1565,108 @@ describe('a read-back that never answers', () => {
     expect(screen.getByRole('status')).toHaveTextContent("Pipewrench's Turn is waiting for the next settlement. This page may be out of date until you reload it.");
   });
 });
+
+describe('a banned character', () => {
+  const stampsIn = (el: HTMLElement) => el.querySelectorAll('.kb-ban-stamp');
+  /** Pipewrench is banned for three days, by the seed a full bar writes. */
+  const banned = () => {
+    const w = world();
+    const clerk = w.fake.seed.staff('clerk', 'The Clerk', 'mod');
+    const post = w.fake.seed.thread('general', w.pipe, 'A thread', 'Hello').act;
+    const visit = w.fake.seed.visit(clerk, post, { at: w.fake.clock.now() - 3_600_000, endsInMs: 60_000 });
+    const inf = w.fake.seed.infraction(visit, { points: 10, band: 'severe' });
+    w.fake.seed.ban(w.pipe, w.fake.clock.now() + 3 * DAY, { days: 3, infraction: inf });
+    return w;
+  };
+
+  test('her card carries the stamp and "Banned until"; the other cards have neither', async () => {
+    const w = banned();
+    open(w);
+    await ready();
+    expect(stampsIn(card('Pipewrench'))).toHaveLength(1);
+    expect(card('Pipewrench')).toHaveTextContent(/Banned until [A-Z][a-z]{2} \d+, \d+:\d{2} [AP]M/u);
+    for (const name of ['Mrs. Hooligan', 'Spritey']) {
+      expect(stampsIn(card(name))).toHaveLength(0);
+      expect(card(name)).not.toHaveTextContent('Banned until');
+    }
+  });
+
+  test("the stamp's parent holds the grayed portrait and the stamp alone", async () => {
+    const w = banned();
+    open(w);
+    await ready();
+    const stamp = stampsIn(card('Pipewrench'))[0]!;
+    const kids = [...stamp.parentElement!.children];
+    expect(kids).toHaveLength(2);
+    expect(kids.filter((k) => k !== stamp)[0]).toHaveClass('kb-banned');
+    expect(stamp.parentElement).toHaveClass('kb-roster-portrait');
+  });
+
+  test("her panel has the note's words and an Appeal button; another's has no note", async () => {
+    const w = banned();
+    open(w);
+    await ready();
+    const note = within(row('Pipewrench')).getByRole('status');
+    expect(note).toHaveTextContent(/^Pipewrench is banned until [A-Z][a-z]{2} \d+, \d+:\d{2} [AP]M\. The ban ends by itself then, and it holds only this character: your other characters can post as usual\. Appeal to the Boss/u);
+    expect(within(note).getByRole('button', { name: /^Appeal to the Boss/u })).toBeInTheDocument();
+    /* The glass's own button, not the board's chrome (the board's `.kb-button` drew dark on the glass), and the note is a notice the glass ruled in CSS. */
+    expect(within(note).getByRole('button', { name: /^Appeal to the Boss/u })).toHaveClass('kb-glass-button', 'kb-ban-appeal');
+    expect(within(note).getByRole('button', { name: /^Appeal to the Boss/u })).not.toHaveClass('kb-button');
+    expect(note).toHaveClass('kb-notice');
+    expect(within(row('Spritey')).queryByText(/is banned until/u)).toBeNull();
+    expect(within(row('Spritey')).queryByRole('button', { name: /^Appeal to the Boss/u })).toBeNull();
+  });
+
+  /** All three masks banned: Pipewrench and Spritey for three days, Mrs. Hooligan for one. */
+  const allBanned = () => {
+    const w = banned();
+    const clerk = w.fake.seed.staff('clerk2', 'The Other Clerk', 'mod');
+    const post = w.fake.seed.thread('general', w.hoolie, 'Another thread', 'Hello').act;
+    const visit = w.fake.seed.visit(clerk, post, { at: w.fake.clock.now() - 3_600_000, endsInMs: 60_000 });
+    const inf = w.fake.seed.infraction(visit, { points: 10, band: 'severe' });
+    w.fake.seed.ban(w.hoolie, w.fake.clock.now() + DAY, { days: 1, infraction: inf });
+    w.fake.seed.ban(w.spritey, w.fake.clock.now() + 3 * DAY, { days: 3, infraction: inf });
+    return w;
+  };
+
+  test('with every other mask banned too, the note says only that it holds this character', async () => {
+    const w = allBanned();
+    open(w);
+    await ready();
+    const note = within(row('Pipewrench')).getByRole('status');
+    expect(note).toHaveTextContent(/is banned until [A-Z][a-z]{2} \d+, \d+:\d{2} [AP]M\. The ban ends by itself then, and it holds only this character\. Appeal to the Boss/u);
+    expect(note).not.toHaveTextContent('can post as usual');
+  });
+
+  test("one other mask's ban ends: the clause comes back with no read", async () => {
+    const w = allBanned();
+    open(w);
+    await ready();
+    const note = within(row('Pipewrench')).getByRole('status');
+    expect(note).not.toHaveTextContent('can post as usual');
+    w.fake.clock.advance(DAY + 1000);
+    await act(async () => { await vi.advanceTimersByTimeAsync(DAY + 1000); });
+    await waitFor(() => expect(within(row('Pipewrench')).getByRole('status')).toHaveTextContent('it holds only this character: your other characters can post as usual.'));
+  });
+
+  test('the clock passes the end: stamp, line and note go', async () => {
+    const w = banned();
+    open(w);
+    await ready();
+    row('Pipewrench');
+    expect(screen.getByText(/is banned until/u)).toBeInTheDocument();
+    w.fake.clock.advance(3 * DAY + 1000);
+    await act(async () => { await vi.advanceTimersByTimeAsync(3 * DAY + 1000); });
+    await waitFor(() => expect(screen.queryByText(/is banned until/u)).toBeNull());
+    expect(stampsIn(roster())).toHaveLength(0);
+    expect(roster()).not.toHaveTextContent('Banned until');
+  });
+
+  test('axe finds no violation on the banned roster', async () => {
+    const w = banned();
+    open(w);
+    await ready();
+    const found = await axeViolations(document.body);
+    expect(found, describeViolations(found)).toEqual([]);
+  });
+});

@@ -579,6 +579,8 @@ html[data-kb-float='sheet'] .kb-frame {
 }
 
 .kb-hud-avatar {
+  /* The ban stamp (glass/BanStamp.tsx) fills it, border to border. */
+  position: relative;
   display: block;
   /* Square at every text size: both sides grow with the plate, in rem. */
   width: 5.25rem;
@@ -1814,7 +1816,7 @@ button.kb-hud-secret:focus-visible {
 
 /*
  * The mask's name, whole: it takes the picker's width less the chevron's room, wraps at its spaces, and steps down in size until its widest word
- * fits (--kb-hud-pick-fit, set by Hud.tsx from the room it measures), to the label's phone size and no further; below that a word wraps inside
+ * fits and its lines fit the box (--kb-hud-pick-fit, set by Hud.tsx from the room it measures), to the label's phone size and no further; below that a word wraps inside
  * itself before the name is ever cut (e2e/onboarding-polish.spec.ts reads that it is whole).
  */
 :where(:root[data-kb-layout='phone']) .kb-hud-picked {

@@ -85,7 +85,7 @@ describe('New thread for a banned mask', () => {
     renderInWorld(page(), { settings: { groups: GROUPS }, seed: (f) => seed(f, { banned: true }) });
     const form = await openForm();
     const note = await within(form).findByText(/is banned until/u);
-    expect(note.closest('p')).toHaveTextContent(/^Pipewrench is banned until .+\. The ban ends by itself then, and it holds only this character: switch to another in the HUD to post as it\./u);
+    expect(note.closest('p')).toHaveTextContent(/^Pipewrench is banned until .+\. The ban ends by itself then, and it holds only this character: switch to another in the HUD to post as usual\./u);
     expect(within(form).queryByRole('textbox', { name: 'Title' })).toBeNull();
     expect(within(form).queryByRole('heading', { name: /can't post on General/u })).toBeNull();
     expect(within(form).queryByRole('button', { name: 'Write an apology' })).toBeNull();

@@ -338,7 +338,7 @@ export function AppealForm({ infraction, visit, nameOf, modPronouns = null, ban,
  * in a ban mode over the page: the Boss hears it, with the ban's end and the terms. The ban's Act is what an appeal names (`my_bans`): `ban` where the caller already holds it (the log's
  * line), else read for `character` when the form opens. Shown only where the screen is the banned character's own player's (the composer, the player's own log).
  */
-export function BanAppeal({ character, ban, onSpin }: { readonly character: Id; readonly ban?: MyBan; /** The host's spin: the form closes, then it opens its spin form from the ruling. */ readonly onSpin?: SpinAnswer }) {
+export function BanAppeal({ character, ban, onSpin, glass }: { readonly character: Id; readonly ban?: MyBan; /** Drawn on a glass screen: the glass's own small button, where the board's page keeps the board's. */ readonly glass?: boolean; /** The host's spin: the form closes, then it opens its spin form from the ruling. */ readonly onSpin?: SpinAnswer }) {
   const { api, instance } = useKayfa();
   const opener = useRef<HTMLButtonElement>(null);
   /* The ban is read before the overlay opens (the glass-load design, section 4); a ban the caller holds opens at once. A ban that has ended answers nothing, which is a read that failed. */
@@ -352,12 +352,18 @@ export function BanAppeal({ character, ban, onSpin }: { readonly character: Id; 
   const { data: shown, busy, failed, open, cancel } = prepared;
   return (
     <>
-      <button
-        ref={opener} type="button" className="kb-button kb-ban-appeal" aria-haspopup="dialog" aria-busy={busy ? 'true' : undefined}
-        onClick={() => { if (!busy) void open(); }} {...rest}
-      >
-        Appeal to the Boss · {auraWords(instance.settings.modBots.appealPrice)}
-      </button>
+      {glass ? (
+        <GlassButton ref={opener} size="s" className="kb-ban-appeal" aria-haspopup="dialog" busy={busy} onClick={() => { if (!busy) void open(); }} {...rest}>
+          Appeal to the Boss · {auraWords(instance.settings.modBots.appealPrice)}
+        </GlassButton>
+      ) : (
+        <button
+          ref={opener} type="button" className="kb-button kb-ban-appeal" aria-haspopup="dialog" aria-busy={busy ? 'true' : undefined}
+          onClick={() => { if (!busy) void open(); }} {...rest}
+        >
+          Appeal to the Boss · {auraWords(instance.settings.modBots.appealPrice)}
+        </button>
+      )}
       {failed && <span role="alert" className="kb-visit-terms"> {PREPARED_FAILED}</span>}
       <Layers>
       {shown !== null && (
