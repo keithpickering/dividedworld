@@ -477,5 +477,10 @@ describe('AdFlock Minus: smaller things held', () => {
     pool.ads = [ad('plain', null)];
     mountRow({ settings: { 'adFlock.most': 1 } });
     expect(screen.getByRole('group', { name: 'Pop-up ads' })).toBe(windows()[0]!.parentElement);
+    const layer = windows()[0]!.parentElement!;
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(windows()).toEqual([]);
+    expect(layer.hasAttribute('role')).toBe(false);
+    expect(layer.hasAttribute('aria-label')).toBe(false);
   });
 });
