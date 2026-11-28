@@ -1,11 +1,11 @@
--- A box that gives, in the database (supabase/migrations/0459_giftbox_gives.sql; docs/plans/2026-11-28-gear-in-the-giftbox-plan.md, Task 1; design docs/plans/2026-11-28-gear-in-the-giftbox-design.md, sections 1 to 4, 8 and 9).
+-- A box that gives, in the database (supabase/migrations/0463_giftbox_gives.sql; docs/plans/2026-11-28-gear-in-the-giftbox-plan.md, Task 1; design docs/plans/2026-11-28-gear-in-the-giftbox-design.md, sections 1 to 4, 8 and 9).
 --   * gear_held is the rows in minus the rows out: a gear wrap writes a `wrapped` row (out), an open a `given` row (in, to the opener), an admin's end an `unwrapped` row (in, back to the giver); my_wardrobe counts the same way.
 --   * a copy a mask wears is no free copy: the wrap is refused in plain words, and nothing is written.
 --   * a given card: the box's open writes did `given` with `how` and `inside`, a `given` card ledger row at price 0 for the opener, and lands nothing.
 --   * a returned Move's open Act names its card (my_returned_gifts is gone).
 --   * an admin's end of a gear box gives the copy back, unworn; of a card to give, the card.
 --   * a box holds a card or a gear, never both, and a gear is always given; the new gear rows are append-only; a trap that catches the box at the wrap holds nothing.
--- The cards and gear are this file's own (gg...). The race is 0459-giftbox-gives-race.sql.
+-- The cards and gear are this file's own (gg...). The race is 0463-giftbox-gives-race.sql.
 
 create function pg_temp.hand(who uuid, variadic keys text[]) returns void language sql as $$
   insert into card_ledger (account, card, kind, price) select who, k, 'bought', 0 from unnest(keys) k, generate_series(1, 6)

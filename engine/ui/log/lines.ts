@@ -559,7 +559,7 @@ function cosmeticRows(data: LogData, words: Words): LogRow[] {
       const what = name === null ? (copies === 1 ? 'a piece of gear' : `${copies} pieces of gear`) : copies === 1 ? aOrAn(name) : `${copies} ${pluralName(name)}`;
       rows.push(row(`gearGranted:${e.id}`, 'gearGranted', 'An admin gave you gear', `An admin gave you ${what}${e.character === null ? '' : `, through ${who}`}.`, []));
     } else if (e.kind === 'given' || e.kind === 'unwrapped') {
-      /* A gear a present gave the player, or one an admin's end of their own present gave back (0459). Plain and true: the gear and the post, never who the other player was. */
+      /* A gear a present gave the player, or one an admin's end of their own present gave back (0463). Plain and true: the gear and the post, never who the other player was. */
       const name = gearName(e.item) ?? 'a piece of gear';
       const act = e.act ?? e.id;
       const box = e.kind === 'given' ? giveFold(act, data, instance).boxPlay : data.acts.get(act)?.targetActId ? data.acts.get(data.acts.get(act)!.targetActId!) : undefined;
@@ -1422,7 +1422,7 @@ function endedRows(data: LogData, words: Words): LogRow[] {
     const back = up && cut && typeof cutEnds === 'string'
       ? [Date.parse(cutEnds) > words.now ? ` Your ${cardName(cut.card)} is back up until ${utcWhen(cutEnds)} UTC.` : ` Your ${cardName(cut.card)} came back and has since ended.`]
       : [];
-    /* A gift box an admin ended gives its gift back (reverse_card, 0459), so the giver's line says what is back and keeps the true cost sentence: the box's price is never refunded, nor a sprung Move's. The gift is named from the giver's own read of the box (`gives`), or from the `returned` row the end wrote. */
+    /* A gift box an admin ended gives its gift back (reverse_card, 0463), so the giver's line says what is back and keeps the true cost sentence: the box's price is never refunded, nor a sprung Move's. The gift is named from the giver's own read of the box (`gives`), or from the `returned` row the end wrote. */
     const give = data.gives?.get(e.play);
     const backCard = give?.card ?? data.log.cards.find((c) => c.kind === 'returned' && c.act === e.cardEnd)?.card;
     const gearKey = give?.gear ?? data.log.cosmetics.find((c) => c.kind === 'unwrapped' && c.act === e.cardEnd)?.item ?? undefined;

@@ -185,7 +185,7 @@ begin
   if opening then perform require_old_voice(place_cast.card); end if;
   -- A card wrapped in another (design 1.4): a wrapper carries a gift and no other card does; the gift is one a present may hold, in giftProblem's words (engine/rules/cards.ts). The gift's own configuration is the Edge Function's to read with the card's rules,
   -- as every card's is; the hand's check and the price are play_card's. Left in the order the fake answers them.
-  -- A present holds one of three things (0459): a Move to spring, a card to give, or a gear to give. `gift_how` says which way a card goes; a gear is always given. A box with a gift holds exactly one of a card and a gear.
+  -- A present holds one of three things (0463): a Move to spring, a card to give, or a gear to give. `gift_how` says which way a card goes; a gear is always given. A box with a gift holds exactly one of a card and a gear.
   if gift_how is null or gift_how not in ('spring', 'give') then raise exception 'a present is sprung or given' using hint = 'kayfabb.refusal', errcode = '22023'; end if;
   if gift_card is not null and gift_gear is not null then raise exception 'a present holds a card or a gear, not both' using hint = 'kayfabb.refusal', errcode = '22023'; end if;
   if gift_gear is not null and gift_how <> 'give' then raise exception 'a gear is given, never sprung' using hint = 'kayfabb.refusal', errcode = '22023'; end if;
@@ -696,14 +696,14 @@ begin
   perform require_old_voice(card);
   perform require_write_tokens(card, tokens);
   -- A card wrapped in a present that writes meets the old voice and buys its tokens here, at the wrap (#1274); a present with no gift, or a gift that writes nothing, buys none.
-  -- A card to give is no play of it, so it meets neither the old voice nor a write's tokens (0459).
+  -- A card to give is no play of it, so it meets neither the old voice nor a write's tokens (0463).
   if gift_how is distinct from 'give' then
     perform require_old_voice(gift_card);
     perform require_write_tokens(gift_card, gift_tokens);
   end if;
   -- One player's plays at a time, so two at once cannot both spend the last card.
   perform 1 from accounts where id = who for no key update;
-  -- A gear to give takes set_outfit's own lock for the account, after the account's row and before anything is read of the wardrobe, so a wear and a wrap at once cannot both use the last free copy (0459). It waits only on the caller's own wear.
+  -- A gear to give takes set_outfit's own lock for the account, after the account's row and before anything is read of the wardrobe, so a wear and a wrap at once cannot both use the last free copy (0463). It waits only on the caller's own wear.
   if gift_gear is not null then perform pg_advisory_xact_lock(hashtext('kayfabb.outfit'), hashtext(who::text)); end if;
   held := card_held(who, play_card.card);
   if held < 1 then raise exception 'you hold no "%" card; the Vending Machine sells them', card using hint = 'kayfabb.refusal', errcode = 'P0001'; end if;
@@ -776,7 +776,7 @@ begin
   select * into held from gift_box g where g.box = b.id for update;
   if not found then raise exception 'there is no present to open' using hint = 'kayfabb.refusal', errcode = 'P0002'; end if;
   if card_ended(b.id) then raise exception 'this present was already opened or ended' using hint = 'kayfabb.refusal', errcode = '55000'; end if;
-  -- What was inside is told on the open Act for every outcome, a Move that went back included (0459; design section 4). The giver's account is never locked here: a give adds rows only.
+  -- What was inside is told on the open Act for every outcome, a Move that went back included (0463; design section 4). The giver's account is never locked here: a give adds rows only.
   inside := case when held.gear is not null then jsonb_build_object('gear', held.gear) else jsonb_build_object('card', held.card) end;
   if held.how = 'give' then
     -- A card or a gear given: the open lands nothing and calls no place_cast. The item goes to the opener's account (`who`, the post's author's owner) in a row naming the open, at price 0.
@@ -873,7 +873,7 @@ begin
   perform set_config('kayfabb.card_end_writer', '', true);
   -- An unopened present ended by an admin gives its gift back to the giver, as a refund outcome does: a card to the hand (a `returned` row naming the end), a gear to the wardrobe.
   insert into card_ledger (account, card, kind, act, price) select g.account, g.card, 'returned', written, 0 from gift_box g where g.box = p.id and g.card is not null;
-  -- A gear box gives its copy back, unworn: an `unwrapped` row (in) for the giver naming the end (0459).
+  -- A gear box gives its copy back, unworn: an `unwrapped` row (in) for the giver naming the end (0463).
   insert into gear_ledger (account, gear, kind, act) select g.account, g.gear, 'unwrapped', written from gift_box g where g.box = p.id and g.gear is not null;
   -- The caster's alert (Task 4; for a lockout, the setter's, as the spring is the setter's Act): one, in this transaction, for the caster's own player, about the card_end. write_alert writes none
   -- for a staff character (no owner), so a staff play's end tells nobody. `acting` is null: the admin is not told apart from the caster.
@@ -1305,7 +1305,7 @@ begin
            WHERE (t."character" IN ( SELECT m.id
                     FROM mine m))
          ), gv AS MATERIALIZED (
-          -- 8. What the caller's own boxes on this page hold: how each was wrapped and the card or gear inside (gift_box, 0457, 0459). The boxes are the ones the page's own card rows name by Act (`cd`, at most 200),
+          -- 8. What the caller's own boxes on this page hold: how each was wrapped and the card or gear inside (gift_box, 0457, 0463). The boxes are the ones the page's own card rows name by Act (`cd`, at most 200),
           -- found by gift_box's primary key; and only the caller's, by account = auth.uid() as well as by gift_box's own policy, so another player's box is in no one's page. Run as the caller (this function is security invoker).
           SELECT g.box,
              g.how,
@@ -1601,13 +1601,13 @@ language sql stable security definer set search_path = public, pg_temp as $$
   from gear_ledger g where g.kind = 'granted' and g.account = auth.uid() and (g.at <= coalesce(in_before, 'infinity')) group by g.at, g.gear, g.through
    order by g.at desc, min(g.id)::text limit least(greatest(most, 0), 1000))
   union all
-  (-- A gear a present gave the caller (0459): the `given` row names the open Act, which is this row's id. The line folds into "You opened a present" where the box's row is loaded, and stands alone where it is not.
+  (-- A gear a present gave the caller (0463): the `given` row names the open Act, which is this row's id. The line folds into "You opened a present" where the box's row is loaded, and stands alone where it is not.
   select 'given', g.act::text, g.at, null, null, g.gear, null, 1,
          null, null, null, null, null, null, null, null
   from gear_ledger g where g.kind = 'given' and g.account = auth.uid() and g.act is not null and (g.at <= coalesce(in_before, 'infinity'))
    order by g.at desc, g.act::text limit least(greatest(most, 0), 1000))
   union all
-  (-- A gear an admin's end of the caller's own unopened box gave back (0459): the `unwrapped` row names the end Act, which is this row's id.
+  (-- A gear an admin's end of the caller's own unopened box gave back (0463): the `unwrapped` row names the end Act, which is this row's id.
   select 'unwrapped', g.act::text, g.at, null, null, g.gear, null, 1,
          null, null, null, null, null, null, null, null
   from gear_ledger g where g.kind = 'unwrapped' and g.account = auth.uid() and g.act is not null and (g.at <= coalesce(in_before, 'infinity'))

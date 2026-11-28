@@ -1,4 +1,4 @@
--- Two wraps of the last free copy (supabase/migrations/0459_giftbox_gives.sql; docs/plans/2026-11-28-gear-in-the-giftbox-plan.md, Task 1).
+-- Two wraps of the last free copy (supabase/migrations/0463_giftbox_gives.sql; docs/plans/2026-11-28-gear-in-the-giftbox-plan.md, Task 1).
 -- A gear wrap takes the account's row and then set_outfit's own lock for the account (pg_advisory_xact_lock(hashtext('kayfabb.outfit'), hashtext(account))), and reads gear_held minus the copies the account's characters wear under it, so:
 --   * two wraps of the last free copy at once, on two posts: one box and one refusal ("You hold no free ..."), one `wrapped` row, one copy left in no wardrobe.
 --   * a wear and a wrap of the last copy at once: exactly one of them gets the copy; never a copy both worn and in a box.

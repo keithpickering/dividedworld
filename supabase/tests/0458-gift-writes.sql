@@ -183,7 +183,7 @@ begin
   perform pg_temp.expect((select o.payload from acts o where o.id = open_id) = jsonb_build_object('box', r.id, 'did', 'returned', 'how', 'spring', 'inside', jsonb_build_object('card', 'gwwrite'), 'gift', null, 'why', res ->> 'why'), 'the open Act does not say why');
 end $$;
 
--- ---- The open Act names the card of a returned gift, and a landed one (0459 retired my_returned_gifts: what was inside is public once the box is opened) ----
+-- ---- The open Act names the card of a returned gift, and a landed one (0463 retired my_returned_gifts: what was inside is public once the box is opened) ----
 select tests.unbecome();
 do $$
 declare

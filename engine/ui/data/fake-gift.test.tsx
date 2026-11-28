@@ -367,8 +367,8 @@ describe('a card wrapped in another, as the server holds it (season two design, 
     expect(Object.keys(open!.payload).sort()).toEqual(['box', 'did', 'gift', 'how', 'inside', 'why']);
     expect(open!.payload).toEqual({ box: wrapped.id, did: 'landed', how: 'spring', inside: { card: 'blot' }, gift: opened.gift!.id, why: null });
     expect(opened.gift!.payload.caught).toBeDefined();
-    /* The database's own: every open Act open_gift writes (the landing's, written first, and the return's) names these keys, read from the migration that holds the function (0459 copies it whole from 0458). */
-    const sql = readFileSync('supabase/migrations/0459_giftbox_gives.sql', 'utf8');
+    /* The database's own: every open Act open_gift writes (the landing's, written first, and the return's) names these keys, read from the migration that holds the function (0463 copies it whole from 0458). */
+    const sql = readFileSync('supabase/migrations/0463_giftbox_gives.sql', 'utf8');
     const body = sql.slice(sql.indexOf('create or replace function open_gift'), sql.indexOf('revoke execute on function open_gift'));
     const written = [...body.matchAll(/'open_gift', b\.thread, b\.id, (jsonb_build_object\(([^;]*?)\)) returning id into open_id/gu)].map((m) => [...m[2]!.matchAll(/'(\w+)',/gu)].map((k) => k[1]!).filter((k) => ['box', 'did', 'how', 'inside', 'gift', 'why'].includes(k)).sort());
     expect(written).toEqual(Array(3).fill(['box', 'did', 'gift', 'how', 'inside', 'why']));

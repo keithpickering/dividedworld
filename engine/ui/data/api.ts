@@ -2309,7 +2309,7 @@ export interface Log {
 export interface LogCosmetic {
   readonly kind: 'found' | 'granted' | 'awarded' | 'reversed' | 'lost' | 'beltBack' | 'given' | 'unwrapped';
   readonly id: string;
-  /** The Act a `given` or an `unwrapped` row names (0459): the open that gave the caller a gear, or an admin's end that gave one back to its giver. Null or absent for every other kind. */
+  /** The Act a `given` or an `unwrapped` row names (0463): the open that gave the caller a gear, or an admin's end that gave one back to its giver. Null or absent for every other kind. */
   readonly act?: Id | null;
   readonly at: string;
   readonly character: Id | null;

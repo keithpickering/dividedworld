@@ -796,7 +796,7 @@ function toLogRead(src: Readonly<Record<'ledger' | 'wallet' | 'cards' | 'packs' 
     })),
     cosmetics: src['cosmetics'].map((r): LogCosmetic => ({
       kind: COSMETIC_KINDS.find((k) => k === r['kind']) ?? 'found', id: String(r['id']), at: r['at'], character: str(r['character']),
-      /* A gear move's `id` is the Act it names (0459). */
+      /* A gear move's `id` is the Act it names (0463). */
       act: r['kind'] === 'given' || r['kind'] === 'unwrapped' ? String(r['id']) : null,
       outcome: COSMETIC_OUTCOMES.find((o) => o === r['outcome']) ?? null, item: str(r['item']), text: str(r['text']), copies: typeof r['copies'] === 'number' ? r['copies'] : null,
       trophy: str(r['trophy']), name: str(r['name']), by: COSMETIC_BYS.find((b) => b === r['by']) ?? null, byName: str(r['by_name']),
@@ -1285,7 +1285,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   };
 
   /*
-   * What the caller's own boxes among a page's card rows hold (`my_gives`, 0459: the giver's own gift_box rows, none of anyone else's), by the boxes' Acts the rows name: the older pages' counterpart of `log_page`'s `gives`.
+   * What the caller's own boxes among a page's card rows hold (`my_gives`, 0463: the giver's own gift_box rows, none of anyone else's), by the boxes' Acts the rows name: the older pages' counterpart of `log_page`'s `gives`.
    * One read for the page's boxes, in chunks of ids. A read that fails leaves the lines to say what they did before the field, never an unread page.
    */
   const readGives = async (cards: readonly { readonly act: string | null }[]): Promise<LogGive[]> => {

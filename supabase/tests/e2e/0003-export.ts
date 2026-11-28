@@ -169,7 +169,7 @@ test('an instance exported and imported into a fresh database is the same instan
         opened_box := (play_card(ann, 'expbox', a, open_post, '{}', 0, '', 'post', null, null, null, null, '{}', null, 'expgift', '{}', 0) ->> 'id')::uuid;
         perform open_gift(bob, opened_box);
       end;
-      -- A box that gives (0459): a gear box Bob opened, a card box Bob opened, and a gear box left unopened. Each is a gift_box row (how give, a card or a gear), the giver's wrapped gear row, the opener's given rows (a gear and a card, naming the open), and open Acts that name what was inside.
+      -- A box that gives (0463): a gear box Bob opened, a card box Bob opened, and a gear box left unopened. Each is a gift_box row (how give, a card or a gear), the giver's wrapped gear row, the opener's given rows (a gear and a card, naming the open), and open Acts that name what was inside.
       declare give_gear_open uuid := tests.post(b, t, 'A post that was given gear.'); give_card_open uuid := tests.post(b, t, 'A post that was given a card.'); give_gear_shut uuid := tests.post(b, t, 'A post whose gear box is still shut.'); box_gear uuid; box_card uuid;
       begin
         insert into gear_ledger (account, gear, kind) values (ann, 'expgear', 'granted'), (ann, 'expgear', 'granted');
@@ -1122,7 +1122,7 @@ test('an instance exported and imported into a fresh database is the same instan
     assert.match(gearRows(from), /"kind": "found"/, 'the found copy is in the export');
     assert.match(gearRows(from), /"turn": -30/, 'the worn piece is in the export');
     assert.equal(gearRows(fresh.toString()), gearRows(from), 'gear_kinds, gear_ledger and gear_worn survive the round trip');
-    // The boxes that give (0459): their rows, the gear rows naming Acts, the card rows given, and the open Acts that name what was inside, as they were.
+    // The boxes that give (0463): their rows, the gear rows naming Acts, the card rows given, and the open Acts that name what was inside, as they were.
     assert.match(gearRows(from), /"kind": "wrapped"/, 'the wrapped copy is in the export');
     assert.match(gearRows(from), /"kind": "given"/, 'the given copy is in the export');
     const giveRows = (url: string) => psqlOn(url, `select coalesce(string_agg(x, ' | ' order by x), '') from (

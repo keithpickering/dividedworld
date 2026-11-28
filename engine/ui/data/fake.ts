@@ -3051,9 +3051,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const giving = cardGift?.how === 'give';
     const giftConfig = giftRules === undefined ? undefined : giving ? { ok: true as const, value: {} } : giftRules.validateConfig(cardGift!.config);
     const giftPrice = giftRules === undefined || giving || !giftConfig?.ok ? 0 : Math.max(0, giftRules.playPrice(settings, here, giftConfig.value, effects));
-    /* The card's own copy is still in the hand here, so a card that is the box's own kind needs a second one (play_card, 0459). */
+    /* The card's own copy is still in the hand here, so a card that is the box's own kind needs a second one (play_card, 0463). */
     if (cardGift !== undefined && (account.cards[cardGift.card] ?? 0) < 1 + (cardGift.card === card ? 1 : 0)) return refuse(`you hold no "${cardGift.card}" card to wrap; the Vending Machine sells them`, 'gift');
-    /* A gear to give is one copy no mask of the account wears (play_card, 0459): gear_held minus what its characters wear. */
+    /* A gear to give is one copy no mask of the account wears (play_card, 0463): gear_held minus what its characters wear. */
     const wornCopies = (g: string) => [...characters.values()].filter((c) => c.owner === account.id).reduce((n, c) => n + c.outfit.filter((o) => o.gear === g).length, 0);
     if (gearGift !== undefined && (account.gear[gearGift.gear] ?? 0) - wornCopies(gearGift.gear) < 1) return refuse(gearNotFreeWords(gearRules!.name), 'gift');
     const short = asGiver ? null : covers(account, decided.value.price + giftPrice);
