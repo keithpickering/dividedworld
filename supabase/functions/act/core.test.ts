@@ -226,6 +226,11 @@ test('a present that gives sends the card with no price, tokens or configuration
   const worn: Db = { rpc: async (fn) => { if (fn === 'play_card') throw new DatabaseError('play_card: no', 'P0001', 400, 'You hold no free hat', REFUSAL_HINT); return (fn === 'whoami' ? whoami : fn === 'card_target_reach' ? reach : fn === 'instance_settings' ? { economy: instance.settings.economy } : null) as never; } };
   const none = await runAction({ player: worn, service: worn }, where, wrap({ kind: 'gear', gear: 'hat' }));
   assert.deepEqual(none, { status: 400, body: { error: "You hold no free Top Hat. Gear your masks wear can't be wrapped: take it off on the dress-up page first.", code: 'P0001' } }, 'the instance\'s name for the gear, in the engine\'s words');
+  for (const other of ['a gear buys no tokens', 'You hold no free hat and something else']) {
+    const refuses: Db = { rpc: async (fn) => { if (fn === 'play_card') throw new DatabaseError('play_card: no', 'P0001', 400, other, REFUSAL_HINT); return (fn === 'whoami' ? whoami : fn === 'card_target_reach' ? reach : fn === 'instance_settings' ? { economy: instance.settings.economy } : null) as never; } };
+    const said = await runAction({ player: refuses, service: refuses }, where, wrap({ kind: 'gear', gear: 'hat' }));
+    assert.deepEqual(said, { status: 400, body: { error: other, code: 'P0001' } }, 'any other refusal of a gear wrap is passed on as the database said it');
+  }
 });
 
 test('a present that holds a card that writes sends the tokens the gift\'s rules decided at the wrap, refuses it where the old voice is off, and kicks the writer for the post an open landed it on (#1274)', async () => {

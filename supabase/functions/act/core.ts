@@ -432,7 +432,7 @@ export async function runAction(dbs: { player: Db; service: Db }, instance: Inst
     if (e instanceof DatabaseError && e.hint === REFUSAL_HINT) {
       // The database holds no gear names, so it refuses a wrap of a gear that is not free by the gear's key; the instance's name for it is said in the engine's words.
       const gear = typeof decision.args.gift_gear === 'string' ? instance.gear.find((g) => g.key === decision.args.gift_gear) : undefined;
-      const reason = gear !== undefined && e.reason.startsWith(`You hold no free ${gear.key}`) ? gearNotFreeWords(gear.name) : e.reason;
+      const reason = gear !== undefined && e.reason === `You hold no free ${gear.key}` ? gearNotFreeWords(gear.name) : e.reason;
       const answer: ActionAnswer = { status: e.status >= 400 && e.status < 500 ? e.status : 400, body: { error: reason, code: e.code } };
       // 28000: the SQL function found no account behind the session (0002, 0005, 0009 raise it so).
       return e.code === NO_ACCOUNT ? { ...answer, nobodyNamed: true } : answer;
