@@ -12,6 +12,9 @@ import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/card
 import { viewProblems } from '../../../../engine/ui/cards/lens-words.ts';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
+import { TextLayer, type TextRun } from '../../../../engine/ui/bbcode/layers.tsx';
+import { GroundLayer, type Sparkle } from '../../../../engine/ui/cards/ground.tsx';
+import { contrast } from './forms.ts';
 import { ConsoleSlogEffect } from './Effect.tsx';
 
 const NAME = 'Console Slog: press any key or tap to type out this post';
@@ -30,7 +33,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
-interface Options { readonly releaseWith?: () => Promise<{ ok: boolean }>; readonly body?: string; readonly released?: boolean; readonly still?: boolean; readonly bands?: number; readonly reader?: { author: boolean; caster: boolean }; readonly rewound?: string }
+interface Options { readonly releaseWith?: () => Promise<{ ok: boolean }>; readonly body?: string; readonly released?: boolean; readonly still?: boolean; readonly bands?: number; readonly reader?: { author: boolean; caster: boolean }; readonly rewound?: string; readonly runs?: readonly TextRun[]; readonly inks?: readonly string[]; readonly sparkle?: Sparkle }
 function mount(o: Options = {}) {
   const release = vi.fn(async (id: string) => (o.releaseWith ? o.releaseWith() : { ok: true as const, value: { play: id, releasedAt: '2026-11-28T12:00:00.000Z' } }));
   const show = vi.fn<(view: CardView | null) => void>();
@@ -41,11 +44,16 @@ function mount(o: Options = {}) {
   });
   const settings = { cardSettings: { 'consoleSlog.rhythmMs': 450, 'consoleSlog.perStep': 5, 'consoleSlog.mostPerPress': 8, 'consoleSlog.drain': 12, 'consoleSlog.bands': o.bands ?? 16 } };
   /* The post is edited, and the play released, from outside: a host holds both, as the engine does. */
+  const runs = o.runs ?? [];
   let set: (next: { body: string; released: boolean; rewound: string | null }) => void = () => {};
   function Host() {
     const [now, setNow] = useState<{ body: string; released: boolean; rewound: string | null }>({ body: o.body ?? SIXTY, released: o.released ?? false, rewound: o.rewound ?? null });
     set = setNow;
-    return <ConsoleSlogEffect {...props(now.body, now.released, now.rewound)} />;
+    return (
+      <TextLayer runs={runs}>
+        <GroundLayer {...(o.inks ? { inks: o.inks } : {})} {...(o.sparkle ? { sparkle: o.sparkle } : {})}><ConsoleSlogEffect {...props(now.body, now.released, now.rewound)} /></GroundLayer>
+      </TextLayer>
+    );
   }
   const world = renderInWorld(<Host />, { settings });
   return { ...world, release, show, again: (body: string, released = false) => act(() => set({ body, released, rewound: null })), rewind: (body: string | null, current = o.body ?? SIXTY) => act(() => set({ body: current, released: false, rewound: body })) };
@@ -296,5 +304,143 @@ describe('Console Slog', () => {
     expect(view.state).toBe('5 of 10 typed for you');
     expect(view.yours).toBe(true);
     expect(viewProblems(view, { holds: false, covers: false })).toEqual([]);
+  });
+});
+
+
+/* ---- The forms ---- */
+
+const run = (start: number, end: number, plain: NonNullable<TextRun['plain']>, mode: TextRun['mode'] = 'wrap', key = `r${start}`): TextRun => ({ start, end, key, z: 0, mode, render: () => null, plain });
+/** The terminal measured: a character is 8 px wide, the terminal's text `columns` of them. */
+function measured(columns: number): void {
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const width = this.tagName === 'SPAN' && this.textContent === 'M'.repeat(50) ? 400 : this.classList.contains('dw-slog-out') ? columns * 8 : 0;
+    return { width, height: 0, top: 0, left: 0, right: width, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+  });
+}
+/** The lines typed so far, as the page draws them: a break where the terminal wrapped or the art begins, and no label for a reader of the page. */
+const lines = (): string[] => {
+  const shown = document.querySelector('[data-kb-slog-shown]')!.cloneNode(true) as HTMLElement;
+  shown.querySelectorAll('.dw-slog-sr').forEach((e) => e.remove());
+  shown.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
+  return (shown.textContent ?? '').split('\n');
+};
+const mash = (times: number) => { for (let i = 0; i < times; i++) { act(() => { vi.advanceTimersByTime(1000); }); press(); } };
+const THIS = (column: number, columns: number, label: string): string[] => {
+  const pad = (n: number) => ' '.repeat(Math.max(0, n));
+  if (column + 5 + label.length <= columns) return [`${pad(column)}^`, `${pad(column)}|`, `${pad(column)}|___ ${label}`];
+  if (column >= label.length + 4) return [`${pad(column)}^`, `${pad(column)}|`, `${pad(column - label.length - 4)}${label} ___|`];
+  return [`${pad(column)}^`, `${pad(column)}|`, `${pad(column)}|`, label];
+};
+
+describe('Console Slog, with the forms the cards around it lend', () => {
+  afterEach(() => { vi.restoreAllMocks(); document.documentElement.removeAttribute('data-kb-motion'); });
+
+  test('a replace form\'s characters are typed and cost presses, the words it stands for cost none, and the kept place counts only the post\'s own', () => {
+    const runs = [run(2, 3, { text: '[B]' }, 'replace')];
+    const first = mount({ body: 'a b c', runs });
+    mash(2);
+    expect(typed()).toBe('a ');
+    mash(3);
+    expect(typed(), 'three presses typed the form, and the ghost of the word it replaces was stepped over').toBe('a [B]');
+    expect(JSON.parse(localStorage.getItem(`kb-reader:${play.id}`) ?? '{}')).toEqual({ shown: 3 });
+    first.unmount();
+    mount({ body: 'a b c', runs });
+    expect(typed(), 'the form before the place is drawn whole').toBe('a [B]');
+    mash(1);
+    expect(typed()).toBe('a [B] ');
+  });
+
+  test('a play landing before the cursor keeps the place: the same words of the post are out, and the form before them is drawn', () => {
+    const first = mount({ body: 'a b c d' });
+    mash(4);
+    expect(typed()).toBe('a b ');
+    first.unmount();
+    mount({ body: 'a b c d', runs: [run(0, 1, { before: '<<' })] });
+    expect(typed()).toBe('<<a b ');
+  });
+
+  test('below art goes under the line its run ends on, at a wide width and a narrow one, and a screen reader reads its label once', () => {
+    const below = { art: THIS, label: 'THIS: x' };
+    for (const [columns, expected] of [
+      [40, ['aa bb THIS cc', '         ^', '         |', '         |___ THIS: x']],
+      [12, ['aa bb THIS ', '         ^', '         |', '         |', 'THIS: x', 'cc']],
+    ] as const) {
+      measured(columns);
+      const { unmount } = mount({ body: 'aa bb THIS cc', runs: [run(6, 10, { below })] });
+      mash(40);
+      expect(lines(), `${columns} columns`).toEqual([...expected]);
+      expect(document.querySelectorAll('[data-kb-slog-shown] .dw-slog-sr')).toHaveLength(1);
+      expect(document.querySelector('[data-kb-slog-shown] .dw-slog-sr')).toHaveTextContent('THIS: x');
+      expect(document.querySelectorAll('[data-kb-slog-shown] [aria-hidden="true"]').length).toBeGreaterThan(0);
+      unmount();
+      localStorage.clear();
+      play = { ...play, id: `${play.id}-w` };
+    }
+  });
+
+  test('near rises as the cursor closes on a run\'s end, and typed fires once on the press that passes it, never on a load with the place already past it', () => {
+    const calls: string[] = [];
+    const cue = run(6, 8, { near: (n) => calls.push(`near ${n}`), typed: () => calls.push('typed') });
+    const first = mount({ body: 'abcdefghij', runs: [cue] });
+    mash(5);
+    expect(calls.at(-1)).toMatch(/^near 0\./);
+    expect(calls).not.toContain('typed');
+    const rising = calls.map((c) => Number(c.split(' ')[1]));
+    expect(rising).toEqual([...rising].sort((a, b) => a - b));
+    mash(3);
+    expect(calls.filter((c) => c === 'typed')).toHaveLength(1);
+    expect(calls.slice(-2)).toEqual(['near 0', 'typed']);
+    mash(2);
+    expect(calls.filter((c) => c === 'typed'), 'once').toHaveLength(1);
+    first.unmount();
+    calls.length = 0;
+    mount({ body: 'abcdefghij', runs: [cue] });
+    expect(typed()).toBe('abcdefghij'.slice(0, 10));
+    expect(calls, 'a place only loaded tells no one').toEqual([]);
+  });
+
+  test('an appendix is a blank line, a dimmed prompt line, then its text typed', () => {
+    measured(60);
+    mount({ body: 'the post.', runs: [run(9, 9, { appendix: { name: 'continued.txt', text: 'the rest' } }, 'mark')] });
+    mash(9 + 31 + 8);
+    expect(lines()).toEqual(['the post.', '', 'C:\\DW\\POSTS> type continued.txt', 'the rest']);
+    expect(document.querySelector('.dw-slog-dim')).toHaveTextContent('C:\\DW\\POSTS> type continued.txt');
+  });
+
+  test('a line ink under 7:1 on the ground is lifted until it reads, one that reads is left alone', () => {
+    mount({ body: 'one\ntwo', inks: ['#223344', '#33ff66'] });
+    mash(8);
+    const colors = [...document.querySelectorAll<HTMLElement>('[data-kb-slog-shown] span')].map((e) => e.style.color).filter(Boolean);
+    expect(colors).toHaveLength(2);
+    const hex = (c: string) => `#${c.match(/\d+/gu)!.map((n) => Number(n).toString(16).padStart(2, '0')).join('')}`;
+    expect(contrast(hex(colors[0]!), '#050805')).toBeGreaterThanOrEqual(7);
+    expect(hex(colors[0]!)).not.toBe('#223344');
+    expect(hex(colors[1]!)).toBe('#33ff66');
+  });
+
+  test('the sparkle twinkles, and holds still under reduced motion and when it is still', () => {
+    const sparkle = { glyphs: '*+.', density: 0.4, seed: 5, still: false };
+    const frames = (o: { still?: boolean; motion?: 'reduce' }): string[] => {
+      vi.useRealTimers();
+      vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+      if (o.motion) document.documentElement.setAttribute('data-kb-motion', o.motion); else document.documentElement.removeAttribute('data-kb-motion');
+      measured(30);
+      const { unmount } = mount({ body: 'some words here', sparkle: { ...sparkle, still: o.still ?? false } });
+      const seen: string[] = [];
+      for (let i = 0; i < 4; i++) { seen.push(document.querySelector('[data-kb-slog-sparkle]')?.textContent ?? ''); act(() => { vi.advanceTimersByTime(700); }); }
+      expect(document.querySelector('[data-kb-slog-sparkle]')).toHaveAttribute('aria-hidden', 'true');
+      unmount();
+      return seen;
+    };
+    expect(new Set(frames({})).size, 'it twinkles').toBeGreaterThan(1);
+    expect(frames({ motion: 'reduce' }).every((f) => f !== '' && f === frames({ motion: 'reduce' })[0])).toBe(true);
+    expect(new Set(frames({ still: true })).size).toBe(1);
+  });
+
+  test('a rewound post types the rewound words, forms and all', () => {
+    mount({ rewound: 'older words', runs: [run(0, 5, { before: '>' })] });
+    mash(3);
+    expect(typed()).toBe('>ol');
   });
 });

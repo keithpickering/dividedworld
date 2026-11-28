@@ -26,13 +26,14 @@ export const consoleSlog: CardRules<Record<string, never>> = {
   drawsEffect: {},
   seen: (p) => `${who(p)} turned this post into a command prompt, ${p.ago}. A reader types it out by pressing keys.`,
   reads: [{ key: 'consoleSlog.perLength', whole: true, min: 0 }, { key: 'consoleSlog.lengthStep', whole: true, min: 1 }, { key: 'consoleSlog.mostAdded', whole: true, min: 1 }],
-  /** The mash's numbers, read by the screens: the rhythm window, the presses a step takes, the most a press reveals, the presses a second a pause drains, and an image's bands. */
+  /** The mash's numbers, read by the screens: the rhythm window, the presses a step takes, the most a press reveals, the presses a second a pause drains, an image's bands, and how many units before a form's end the cursor is told it is near. */
   screenReads: [
     { key: 'consoleSlog.rhythmMs', min: 150, max: 1500 },
     { key: 'consoleSlog.perStep', whole: true, min: 1, max: 20 },
     { key: 'consoleSlog.mostPerPress', whole: true, min: 1, max: 24 },
     { key: 'consoleSlog.drain', min: 1, max: 60 },
     { key: 'consoleSlog.bands', whole: true, min: 4, max: 40 },
+    { key: 'consoleSlog.near', whole: true, min: 1, max: 200 },
   ],
   // As Whoops! is priced; Console Slog lands on a post alone, so a target that is none is priced nothing, and landsOn refuses it first.
   playPrice: (settings, target) => target.reach !== 'post' ? 0 :
