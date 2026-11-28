@@ -362,6 +362,7 @@ select 'function', n, m, w from (values
   ('span_interval', 'no author', 'a pure function of its argument'),
   ('spin', 'no author', 'a write: answers the Act it wrote through the projection, to its author'),
   ('staff_career', 'no author', 'a staff character''s career: public'),
+  ('staff_request_days', 'no author', 'how many days a request waits for a ruling (0461): one setting, the same for every caller'),
   ('standing_place', 'no author', 'a character''s place: public'),
   ('standings_page', 'no author', 'standings: public, per character'),
   ('standings_season', 'no author', 'a season number'),

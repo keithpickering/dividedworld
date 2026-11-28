@@ -123,6 +123,8 @@ declare
                            'warn_points(uuid)', 'banned_until(uuid)', 'lockout_ends(uuid)', 'locked_out_until(uuid,uuid)',
                            -- The group (0128): a column of characters_public and my_characters, whose reader executes the function; public facts, the same for any id.
                            'group_now(uuid)', 'move_expires_at(uuid)',
+                           -- A request's days to wait (0461): moves_log's lapses_at, whose reader executes the function; one setting, the same for every caller.
+                           'staff_request_days()',
                            -- The bar and the apology (0130): barred() is a public fact, from bars_now, for any character and board; apologize() is the barred character's door, which verifies the caller
                            -- plays the character and that it is not banned. The ruling and the judge's queue are the service's.
                            'barred(uuid,uuid)', 'bars_of(uuid)', 'apologize(uuid,uuid,text,text,uuid[],text)',
@@ -207,6 +209,8 @@ declare
                            'kind_plays(uuid,text,timestampwithtimezone,uuid,integer)'];
   -- What a visitor (anon) may execute, on purpose; each is also in the list above.
   visitor_callable text[] := array['move_progress(uuid)', 'staff_career(text)',
+                           -- A move's end and a request's days to wait (0461): moves_log and bars_now, which a visitor reads, call them, and each answers what those views already show, the same for every caller.
+                           'move_expires_at(uuid)', 'staff_request_days()',
                            -- A visit's outcome posts (0451): a visitor reads the thread and its Lens, and the answer is public posts' ids, the same for every caller; and the page's join thread_page reads for them.
                            'visit_outcome_posts(uuid)', 'outcome_page_rows(uuid[])',
                            -- The contact (0081): the player who most needs a person is often one who cannot sign in. One setting, the same for every caller.
