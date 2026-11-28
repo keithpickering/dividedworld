@@ -32,14 +32,14 @@ const pending: World = (fake, instance) => {
 };
 export const PendingTurn: Story = { parameters: { world: pending } };
 
-/** Pipewrench banned for three days, by the seed a full bar writes: the stamp on her card, her panel's note and an Appeal button. */
+/** Pipewrench banned until a fixed far date (the page clock is the real one, so a ban seeded from the fake's start would have ended), by the seed a full bar writes: the stamp on her card, her panel's note and an Appeal button. */
 const banned: World = (fake, instance) => {
   const { pipe } = seeded(fake, instance);
   const clerk = fake.seed.staff('clerk', 'The Clerk', 'mod');
   const post = fake.seed.thread('general', pipe, 'A thread', 'Hello').act;
   const visit = fake.seed.visit(clerk, post, { at: fake.clock.now() - 3_600_000, endsInMs: 60_000 });
   const infraction = fake.seed.infraction(visit, { points: 10, band: 'severe' });
-  fake.seed.ban(pipe, fake.clock.now() + 3 * 86_400_000, { days: 3, infraction });
+  fake.seed.ban(pipe, Date.parse('2099-01-15T00:00:00Z'), { days: 3, infraction });
 };
 export const Banned: Story = { parameters: { world: banned } };
 

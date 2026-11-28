@@ -25,14 +25,14 @@ const seeded = (fake: Parameters<World>[0], instance: Parameters<World>[1]) => {
 };
 const full: World = (fake, instance) => { seeded(fake, instance); };
 
-/** The HUD's own mask (the first acting character, Mrs. Hooligan) banned for three days: the stamp over her avatar and the picked name's (banned). */
+/** The HUD's own mask (the first acting character, Mrs. Hooligan) banned until a fixed far date (the page clock is the real one, so a ban seeded from the fake's start would have ended): the stamp over her avatar and the picked name's (banned). */
 const banned: World = (fake, instance) => {
   const { hoolie } = seeded(fake, instance);
   const clerk = fake.seed.staff('clerk', 'The Clerk', 'mod');
   const post = fake.seed.thread('general', hoolie, 'A thread', 'Hello').act;
   const visit = fake.seed.visit(clerk, post, { at: fake.clock.now() - 3_600_000, endsInMs: 60_000 });
   const infraction = fake.seed.infraction(visit, { points: 10, band: 'severe' });
-  fake.seed.ban(hoolie, fake.clock.now() + 3 * 86_400_000, { days: 3, infraction });
+  fake.seed.ban(hoolie, Date.parse('2099-01-15T00:00:00Z'), { days: 3, infraction });
 };
 
 /** The same player with Pipewrench's class public: the HUD line reads Revealed beside an open lock, where the hidden one reads "Hidden". */
