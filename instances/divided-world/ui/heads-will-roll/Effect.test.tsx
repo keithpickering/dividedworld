@@ -497,4 +497,19 @@ describe('Heads Will Roll under a redrawn post', () => {
     expect(document.querySelector('.dw-hwr-ground')).not.toBeNull();
     expect(seen.at(-1)!.sparkles).toEqual([]);
   });
+
+  test('a release (redrawn to not redrawn on one mounted post) places the starfield it draws again', () => {
+    let release = () => {};
+    const Flip = () => {
+      const [held, setHeld] = useState(true);
+      release = () => setHeld(false);
+      return <HeadsWillRollEffect {...propsOf(deckOf().deck, [])} {...(held ? { redrawn: true as const } : {})}><Probe /></HeadsWillRollEffect>;
+    };
+    renderInWorld(<Flip />);
+    expect(document.querySelector('.dw-hwr-ground')).toBeNull();
+    act(() => release());
+    const ground = document.querySelector('.dw-hwr-ground') as HTMLElement;
+    expect(ground).not.toBeNull();
+    expect(ground.style.width).toBe('300px');
+  });
 });

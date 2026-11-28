@@ -1035,4 +1035,29 @@ describe("Feelin' Fab under a redrawn post", () => {
     expect(seen.at(-1)!.inks).toBeUndefined();
     expect(canvas()).not.toBeNull();
   });
+
+  test('the inks are the palette the foil paints for the same board, bright or not', () => {
+    for (const [mode, effects] of [['light', null], ['dark', null], ['dark', 'bright']] as const) {
+      document.documentElement.setAttribute('data-kb-mode', mode);
+      if (effects) document.documentElement.setAttribute('data-kb-effects', effects); else document.documentElement.removeAttribute('data-kb-effects');
+      made.length = 0; seen.length = 0;
+      const drawn = render(<FeelinFabEffect {...props(2)} />);
+      void see(canvas(), true);
+      frames(2);
+      const painted = made[0]!.opts.palette;
+      drawn.unmount();
+      render(<FeelinFabEffect {...redrawn(2)} />);
+      expect(seen.at(-1)!.inks).toEqual(painted);
+      cleanup();
+    }
+  });
+
+  test('a release (redrawn to not redrawn on one mounted post) brings the foil back', () => {
+    const view = render(<FeelinFabEffect {...redrawn(2)} />);
+    expect(foils()).toHaveLength(0);
+    view.rerender(<FeelinFabEffect {...props(2)} />);
+    void see(canvas(), true);
+    frames(2);
+    expect(foils()).toHaveLength(1);
+  });
 });

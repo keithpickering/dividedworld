@@ -156,7 +156,7 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
     resize?.observe(el);
     measure();
     return () => { resize?.disconnect(); el.removeAttribute('data-kb-bleed'); };
-  }, [orbit, paint]);
+  }, [orbit, paint, !!redrawn]); // eslint-disable-line react-hooks/exhaustive-deps -- a release draws the starfield, which is placed here
 
   /* The heads change (a kind joined, a count moved): they are put where the orbit has them before the browser paints. */
   useLayoutEffect(() => { projected.current = null; paint(); }, [paint, specs, orbitSettings]);

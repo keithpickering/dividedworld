@@ -867,4 +867,14 @@ describe('Glitter Bomb under a redrawn post', () => {
     expect(seen.at(-1)!.sparkles).toEqual([]);
     expect(under()).not.toBeNull();
   });
+
+  test('a release (redrawn to not redrawn on one mounted post) wires its canvases and builds its flakes', () => {
+    const view = render(<GlitterBombEffect {...redrawn()} />);
+    expect(makeFlakes).not.toHaveBeenCalled();
+    view.rerender(<GlitterBombEffect {...props()} />);
+    see(1);
+    frames(2);
+    expect(under()).not.toBeNull();
+    expect(makeFlakes).toHaveBeenCalled();
+  });
 });

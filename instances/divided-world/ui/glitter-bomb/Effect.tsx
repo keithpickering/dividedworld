@@ -323,7 +323,7 @@ export function GlitterBombEffect({ post, plays, kept, covered, redrawn, childre
       hear(null);
       el.removeAttribute('data-kb-bleed');
     };
-  }, [seed]);
+  }, [seed, !!redrawn]); // eslint-disable-line react-hooks/exhaustive-deps -- a release builds the canvases again
 
   return (
     <div ref={host} className="dw-glitter" data-kb-glitter="">
