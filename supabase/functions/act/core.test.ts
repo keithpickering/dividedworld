@@ -49,7 +49,7 @@ test('a database error that is not a refusal meant for a player is answered with
   for (const [code, status, message] of [['23505', 409, 'duplicate key value violates unique constraint "acts_card_layers"'], ['PGRST202', 404, 'Could not find the function public.post'], ['42501', 403, 'permission denied for table characters']] as const) {
     const db: Db = { rpc: async () => { throw new DatabaseError(`post: ${message}`, code, status, message); } };
     const out = await runAction({ player: db, service: db }, instance, { action: 'post', thread: id, character: id, body: 'Hello.' });
-    assert.deepEqual(out, { status: 500, body: { error: 'something went wrong. Try again' } }, code);
+    assert.deepEqual(out, { status: 500, body: { error: 'something went wrong. Try again', sent: false } }, code);
   }
 });
 
@@ -57,7 +57,7 @@ test('anything else that fails before the write is sent is a plain 500 that carr
   // A read that runs before the write (a card's whoami) throws: nothing was sent.
   const db: Db = { rpc: async () => { throw new TypeError('socket hang up at 10.0.0.5'); } };
   const out = await runAction({ player: db, service: db }, instance, { action: 'buyCard', slot: id, price: 100 });
-  assert.deepEqual(out, { status: 500, body: { error: 'something went wrong. Try again' } });
+  assert.deepEqual(out, { status: 500, body: { error: 'something went wrong. Try again', sent: false } });
 });
 
 const target = '22222222-2222-4222-8222-222222222222';
@@ -1637,7 +1637,7 @@ test('the catch-all and the lost answer are typed in core.ts and held equal to t
   assert.equal(BROKE, 'something went wrong. Try again');
   const db: Db = { rpc: async () => { throw new TypeError('x'); } };
   const out = await runAction({ player: db, service: db }, instance, { action: 'buyCard', slot: id, price: 100 });
-  assert.deepEqual(out.body, { error: BROKE });
+  assert.deepEqual(out.body, { error: BROKE, sent: false });
   const lost: Db = { rpc: async () => { throw new Error('the connection dropped'); } };
   const l = await runAction({ player: lost, service: lost }, instance, { action: 'post', thread: id, character: id, body: 'x' });
   assert.deepEqual({ status: l.status, body: l.body }, { status: 503, body: { error: LOST_ANSWER } });
@@ -1646,7 +1646,7 @@ test('the catch-all and the lost answer are typed in core.ts and held equal to t
 test('a DatabaseError thrown by the write without the refusal hint is the catch-all, since a refused statement wrote nothing', async () => {
   const db: Db = { rpc: async () => { throw new DatabaseError('post: boom', '23505', 409, 'duplicate key'); } };
   const out = await runAction({ player: db, service: db }, instance, { action: 'post', thread: id, character: id, body: 'x' });
-  assert.deepEqual(out, { status: 500, body: { error: BROKE } });
+  assert.deepEqual(out, { status: 500, body: { error: BROKE, sent: false } });
 });
 
 test('a write that returned keeps its answer when building the live updates throws: 200, no broadcasts, logged', async () => {
