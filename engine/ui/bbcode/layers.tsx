@@ -46,6 +46,30 @@ export interface TextRun {
   readonly trail?: (key: string) => ReactNode;
   /** Its trail is drawn at the run's end whatever run is drawn there. Only a wrap run with a `trail` may set it. */
   readonly stands?: true;
+  /** How a redrawer that prints the post as plain text (see `PlainForm`) shows this run. The renderer (render.tsx) ignores it. A mark may carry it too, for a form at its one offset. */
+  readonly plain?: PlainForm;
+}
+
+/**
+ * A run's form when a card redraws the post as plain text in a medium of its own (a terminal). A redrawer reads these in its own
+ * way and the renderer ignores them: the engine names no card and no medium. Everything is optional.
+ */
+export interface PlainForm {
+  /** Printed in place of the run's words (a replace). */
+  readonly text?: string;
+  /** Printed just before and just after the run's words. */
+  readonly before?: string;
+  readonly after?: string;
+  /** Lines printed under the line the run's last character ends on, the art laid out from that character's `column` and the line's width in `columns`; `label` is the one part a screen reader reads (the art is hidden from it), and is given to `art` to place. */
+  readonly below?: { readonly art: (column: number, columns: number, label: string) => string[]; readonly label: string };
+  /** A piece printed after the post, as another file. */
+  readonly appendix?: { readonly name: string; readonly text: string };
+  /** How the run's printed characters stand out: each a redrawer's own drawing of it (reverse video, brighter phosphor). */
+  readonly ink?: 'inverse' | 'bright';
+  /** Told, from 0 to 1, how near the cursor is to the run's end as the reader types toward it (over a redrawer's last few units); 0 once passed. */
+  readonly near?: (share: number) => void;
+  /** Called once when a reader's press types past the run's end. Never on load. */
+  readonly typed?: () => void;
 }
 
 const Layers = createContext<readonly TextRun[]>([]);
@@ -98,5 +122,77 @@ export function stretchesOf(length: number, runs: readonly TextRun[]): Stretch[]
     if (last && last.run === run && last.end === start) out[out.length - 1] = { ...last, end };
     else out.push({ start, end, run });
   }
+  return out;
+}
+
+
+/**
+ * A piece of the plain-text view of a post: the post's own characters (`own`), a run's `text` standing for the visible offsets it
+ * replaces (`text`; a later stretch of the same run stands for its offsets with `text: ''`), a run's `before` or `after`, or a mark's
+ * `appendix` (named `name`). `start` and `end` are visible offsets: a form with no words of its own (before, after, appendix) is
+ * zero-width, so a redrawer counts the post's own units under any piece. `run` is the run on top there (null for none), whose
+ * `ink`, `near`, `typed` and `below` the redrawer reads; the last piece of a run is the one that ends where the run does.
+ */
+export interface PlainPiece {
+  readonly kind: 'own' | 'text' | 'before' | 'after' | 'appendix';
+  readonly start: number;
+  readonly end: number;
+  readonly text: string;
+  readonly name?: string;
+  readonly run: TextRun | null;
+}
+
+/**
+ * The visible `text` cut into pieces for a plain-text redraw: stretches by `stretchesOf`'s rule for which run is on top, each the
+ * post's own characters or the run's `plain.text`, with `before` and `after` around a run's first and last stretch, and each mark's
+ * forms at its offset (by `z`, then list order; a stretch with `plain.text` is not split, so a mark inside it comes just after it).
+ */
+export function plainOf(text: string, runs: readonly TextRun[]): PlainPiece[] {
+  const length = text.length;
+  const marks = runs
+    .map((run, i) => ({ run, i, at: Math.min(length, Math.max(0, run.start)) }))
+    .filter((m) => m.run.mode === 'mark' && m.run.plain)
+    .sort((a, b) => a.at - b.at || a.run.z - b.run.z || a.i - b.i);
+  const stretches = stretchesOf(length, runs);
+  const out: PlainPiece[] = [];
+  let m = 0;
+  const forms = (upTo: number, inclusive: boolean) => {
+    while (m < marks.length && (inclusive ? marks[m]!.at <= upTo : marks[m]!.at < upTo)) {
+      const { run } = marks[m++]!;
+      const at = Math.min(length, Math.max(0, run.start));
+      const p = run.plain!;
+      if (p.before !== undefined) out.push({ kind: 'before', start: at, end: at, text: p.before, run });
+      if (p.text !== undefined) out.push({ kind: 'text', start: at, end: at, text: p.text, run });
+      if (p.after !== undefined) out.push({ kind: 'after', start: at, end: at, text: p.after, run });
+      if (p.appendix) out.push({ kind: 'appendix', start: at, end: at, text: p.appendix.text, name: p.appendix.name, run });
+    }
+  };
+  const first = new Map<TextRun, number>();
+  const last = new Map<TextRun, number>();
+  stretches.forEach((s, i) => {
+    if (!s.run) return;
+    if (!first.has(s.run)) first.set(s.run, i);
+    last.set(s.run, i);
+  });
+  stretches.forEach((s, i) => {
+    const run = s.run;
+    const p = run?.plain;
+    if (run && p && first.get(run) === i && p.before !== undefined) { forms(s.start, true); out.push({ kind: 'before', start: s.start, end: s.start, text: p.before, run }); }
+    if (run && p?.text !== undefined) {
+      forms(s.start, true);
+      out.push({ kind: 'text', start: s.start, end: s.end, text: first.get(run) === i ? p.text : '', run });
+    } else {
+      let from = s.start;
+      while (from < s.end) {
+        forms(from, true);
+        const cut = marks[m] && marks[m]!.at < s.end ? marks[m]!.at : s.end;
+        out.push({ kind: 'own', start: from, end: cut, text: text.slice(from, cut), run });
+        from = cut;
+      }
+    }
+    forms(s.end, false);
+    if (run && p && last.get(run) === i && p.after !== undefined) out.push({ kind: 'after', start: s.end, end: s.end, text: p.after, run });
+  });
+  forms(length, true);
   return out;
 }

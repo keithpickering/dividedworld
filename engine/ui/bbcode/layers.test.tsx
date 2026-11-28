@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { describe, expect, test } from 'vitest';
 import { BbCode } from './render.tsx';
-import { TextLayer, stretchesOf, type TextRun } from './layers.tsx';
+import { TextLayer, plainOf, stretchesOf, type TextRun } from './layers.tsx';
 import { RouterProvider } from '../router.tsx';
 import { parse } from '../../bbcode/parse.ts';
 import { visibleText } from '../../bbcode/visible.ts';
@@ -217,5 +217,59 @@ describe('text layers', () => {
       const marked = show(text, [mark(8, 'm')]).container.textContent;
       expect(marked).toBe(plain);
     });
+  });
+
+  describe('plainOf', () => {
+    const text = 'one two three four';
+    const pl = (r: TextRun, plain: TextRun['plain']): TextRun => ({ ...r, plain });
+    const shape = (ps: ReturnType<typeof plainOf>) => ps.map((p) => `${p.kind}:${p.start}-${p.end}:${p.text}`);
+
+    test('with no runs the text is one piece of the post\'s own characters', () => {
+      expect(shape(plainOf(text, []))).toEqual(['own:0-18:one two three four']);
+    });
+    test('a replace over a wrap: the replace is on top, the wrap shows either side', () => {
+      const ps = plainOf(text, [pl(band(0, 7), { ink: 'bright' }), pl(strip(4, 13, 'x'), { text: '[X]', ink: 'inverse' })]);
+      expect(shape(ps)).toEqual(['own:0-4:one ', 'text:4-13:[X]', 'own:13-18: four']);
+      expect(ps[0]!.run?.key).toBe('b0-7-0');
+      expect(ps[1]!.run?.key).toBe('s4-13-0');
+      expect(ps[2]!.run).toBeNull();
+    });
+    test('two wraps by z: the higher is on top where they overlap, and the lower stands for what is left', () => {
+      const lo = band(0, 7, 0), hi = band(4, 13, 1);
+      const ps = plainOf(text, [lo, hi]);
+      expect(shape(ps)).toEqual(['own:0-4:one ', 'own:4-13:two three', 'own:13-18: four']);
+      expect(ps.map((p) => p.run)).toEqual([lo, hi, null]);
+    });
+    test('a run with text stands for its words\' offsets, and a later stretch of it stands for its offsets with nothing printed', () => {
+      const r = pl(strip(0, 13, 'x'), { text: '[X]' });
+      const ps = plainOf(text, [r, band(4, 7, 1)]);
+      // the wrap is under the replace, so the replace covers it: one text piece for 0-13
+      expect(shape(ps)).toEqual(['text:0-13:[X]', 'own:13-18: four']);
+    });
+    test('before and after are zero-width around the run\'s words', () => {
+      const r = pl(band(4, 7), { before: '<', after: '>', ink: 'bright' });
+      expect(shape(plainOf(text, [r]))).toEqual(['own:0-4:one ', 'before:4-4:<', 'own:4-7:two', 'after:7-7:>', 'own:7-18: three four']);
+    });
+    test('a mark with an appendix at the text\'s end gives a zero-width appendix piece there', () => {
+      const m = pl(mark(18, 'tail'), { appendix: { name: 'continued.txt', text: 'and so on' } });
+      const ps = plainOf(text, [m]);
+      expect(shape(ps)).toEqual(['own:0-18:one two three four', 'appendix:18-18:and so on']);
+      expect(ps[1]!.name).toBe('continued.txt');
+    });
+    test('a mark inside the text splits the post\'s characters', () => {
+      const ps = plainOf(text, [pl(mark(3, 'a'), { before: '!' })]);
+      expect(shape(ps)).toEqual(['own:0-3:one', 'before:3-3:!', 'own:3-18: two three four']);
+    });
+  });
+
+  test('a run\'s plain form changes nothing the renderer draws', () => {
+    const base = [strip(3, 6, 'x'), band(7, 12), mark(0, 'm')];
+    const withPlain = base.map((r) => ({ ...r, plain: { text: '[Z]', before: '<', after: '>', below: { art: () => ['^'], label: 'l' }, appendix: { name: 'n', text: 't' }, ink: 'inverse' as const, near: () => {}, typed: () => {} } }));
+    const t = 'one two three four';
+    show(t, base);
+    const a = out().innerHTML;
+    cleanup();
+    show(t, withPlain);
+    expect(out().innerHTML).toBe(a);
   });
 });
