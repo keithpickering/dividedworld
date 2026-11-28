@@ -44,8 +44,8 @@ test('six tiles lie in two rows of three on Settings\' column at the desktop wid
   }
 });
 
-test('six tiles lie in one row where their column is wide enough for six whole tiles (the welcome page\'s)', async ({ page }) => {
-  const r = await rowsOf(page, STORY('six-themes'), { width: 1440, height: 900 }, 820);
+test('six tiles lie in one row where their column is wide enough for six whole tiles (the welcome page\'s: six real tiles need about 935px)', async ({ page }) => {
+  const r = await rowsOf(page, STORY('six-themes'), { width: 1440, height: 900 }, 1000);
   expect(r.perRow).toEqual([6]);
   expect(r.overflow).toBe(false);
 });
@@ -57,13 +57,21 @@ test('six tiles lie in two rows of three on the phone, never a row of one', asyn
 });
 
 test('four tiles are one row on the wide column, and on a narrow one never a row of one', async ({ page }) => {
-  const wide = await rowsOf(page, STORY('four-themes'), { width: 1440, height: 900 }, 820);
+  const wide = await rowsOf(page, STORY('four-themes'), { width: 1440, height: 900 }, 1000);
   expect(wide.perRow).toEqual([4]);
   const narrow = await rowsOf(page, STORY('four-themes'), { width: 1440, height: 900 }, 400);
   expect(narrow.perRow.every((c) => c >= 2)).toBe(true);
 });
 
 test('seven tiles on the wide column are five and two, never six and one', async ({ page }) => {
-  const r = await rowsOf(page, STORY('seven-themes'), { width: 1440, height: 900 }, 820);
+  const r = await rowsOf(page, STORY('seven-themes'), { width: 1440, height: 900 }, 1000);
   expect(r.perRow).toEqual([5, 2]);
+});
+
+test('longer theme names never overflow the row at the desktop widths, and no row is one tile', async ({ page }) => {
+  for (const [width, box] of [[1440, undefined], [1280, undefined], [1440, 820], [1440, 1100], [1440, 600]] as const) {
+    const r = await rowsOf(page, STORY('long-names'), { width, height: 900 }, box);
+    expect(r.overflow, `at ${width}, box ${box ?? 'natural'}`).toBe(false);
+    expect(r.perRow.every((c) => c >= 2), `at ${width}, box ${box ?? 'natural'}: ${r.perRow}`).toBe(true);
+  }
 });

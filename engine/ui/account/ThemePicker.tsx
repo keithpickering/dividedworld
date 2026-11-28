@@ -12,7 +12,7 @@
  * ModeRow is Follow my device, Light and Dark. A theme that holds one mode holds the row to it, the others greyed, and says why on the screen
  * and names the house theme, which holds both: the way out of a held mode is on the screen where it shows.
  */
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { Preferences } from '../data/api.ts';
 import type { ThemeOption, ThemePreview } from '../types.ts';
@@ -126,18 +126,25 @@ export function tileColumns(count: number, width: number, floor = 120, gap = 12)
   return noLone.length ? noLone[noLone.length - 1]! : 2;
 }
 
-/** The column count the tile row takes at its measured width (tile floor and gap read from the stylesheet); undefined before the first measure. */
+/** The column count the tile row takes at its measured width (the tiles' own widest line and the stylesheet's gap); undefined before the first measure. */
 function useTileColumns(count: number) {
   const box = useRef<HTMLDivElement>(null);
   const [cols, setCols] = useState<number | undefined>(undefined);
-  useEffect(() => {
+  /* A layout effect, so the first measure lands before paint and the row never jumps from its fallback. */
+  useLayoutEffect(() => {
     const el = box.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
     const measure = () => {
-      const tile = el.querySelector<HTMLElement>('.kb-tp-tile');
+      const tiles = [...el.querySelectorAll<HTMLElement>('.kb-tp-tile')];
       const grid = el.firstElementChild;
-      if (!tile || !grid) return;
-      const floor = parseFloat(getComputedStyle(tile).minWidth);
+      if (!tiles.length || !grid) return;
+      /* What a tile needs is its own: the widest of its two nowrap lines (a text range's width, whatever column the line is drawn in) plus the tile's padding and border. */
+      const text = (line: Element) => { const r = document.createRange(); r.selectNodeContents(line); return r.getBoundingClientRect().width; };
+      const floor = Math.max(...tiles.map((t) => {
+        const cs = getComputedStyle(t);
+        const edges = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
+        return Math.max(...[...t.querySelectorAll(':scope > b, :scope > span:last-child')].map(text)) + edges;
+      }));
       const gap = parseFloat(getComputedStyle(grid).columnGap);
       const width = el.getBoundingClientRect().width;
       if (!(floor > 0) || !(width > 0)) return;
@@ -146,7 +153,10 @@ function useTileColumns(count: number) {
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(el);
-    return () => watch.disconnect();
+    /* The words' widths change when a face finishes loading, though the box does not. */
+    const fonts = document.fonts;
+    fonts?.addEventListener?.('loadingdone', measure);
+    return () => { watch.disconnect(); fonts?.removeEventListener?.('loadingdone', measure); };
   }, [count]);
   return { box, cols };
 }
