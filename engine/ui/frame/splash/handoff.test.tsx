@@ -41,3 +41,10 @@ test('takeSplashLanding is true once after an end, and false when no splash was 
   expect(takeSplashLanding()).toBe(true);
   expect(takeSplashLanding()).toBe(false);
 });
+
+test('a landing not taken in the commit that ended the splash is dropped, so a later meter starts empty', async () => {
+  put();
+  render(<End />);
+  await Promise.resolve();
+  expect(takeSplashLanding()).toBe(false);
+});

@@ -11,13 +11,12 @@ import { instanceUi } from '../../instances/divided-world/ui/index.ts';
 import { App } from './App.tsx';
 import { createBackend } from './data/backend.ts';
 import { storyFromAddress } from './data/fixtures/address.ts';
-import { claimSplash, useEndSplash } from '../../engine/ui/frame/splash/handoff.ts';
+import { claimSplash, EndSplash } from '../../engine/ui/frame/splash/handoff.ts';
 import { StartError } from './StartError.tsx';
 
 claimSplash();
 // The device decides until the account's preferences are read (App's Appearance applies them then).
 applyAppearance(document, { theme: 'system', motion: 'system' }, instanceUi.themes);
-function EndSplash() { useEndSplash(); return null; }
 const root = createRoot(document.getElementById('root')!);
 /* The end-to-end build's story route (web/src/data/fixtures/stories.tsx): the board match's stories, with no app around them. */
 const story = import.meta.env.MODE === 'e2e' ? storyFromAddress(globalThis.location.search) : null;

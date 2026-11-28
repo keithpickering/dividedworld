@@ -7,7 +7,12 @@
 import { useLayoutEffect } from 'react';
 
 const SPLASH_ID = 'kb-splash';
-/* True from an end that removed a splash until the meter takes it. One page, one splash, so one flag. */
+/*
+ * True from an end that removed a splash until the meter takes it, within that same commit. One page, one splash, so one flag.
+ * The banner's meter takes it in its layout effect, which runs in the commit that ends the splash; a first page with no banner
+ * (a glass page) leaves it untaken, and a microtask after the commit drops it, so a banner mounted later never lands full over
+ * no load.
+ */
 let ended = false;
 
 export function claimSplash(doc: Document = document): void {
@@ -22,11 +27,18 @@ function endSplash(doc: Document): void {
   doc.documentElement.removeAttribute('aria-busy');
   doc.documentElement.classList.remove('kb-splash-js');
   ended = true;
+  queueMicrotask(() => { ended = false; });
 }
 
 /** A layout effect, so the splash goes in the same commit the page draws in. Strict mode's second run finds it gone. */
 export function useEndSplash(): void {
   useLayoutEffect(() => { endSplash(document); }, []);
+}
+
+/** What draws in place of the wait puts this first, so the splash ends in the commit that draws it. */
+export function EndSplash(): null {
+  useEndSplash();
+  return null;
 }
 
 /** True once if a splash was ended, then false: the meter's first value is read from it. */

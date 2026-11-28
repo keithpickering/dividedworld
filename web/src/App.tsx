@@ -8,7 +8,7 @@ import { failureKind } from '../../engine/ui/data/api.ts';
 import type { AlertsPage, BoardPage, Boot, ContactLink, Estimate, IndexPage, KayfaApi, MyCharactersPage, MyInvite, ProfilePage, QueuePage, RecordPage, ScreenSettings, SeasonPage, Session, ThreadPage, UpdatesPage } from '../../engine/ui/data/api.ts';
 import { fallbackSettings } from './data/settings.ts';
 import { BootProvider } from '../../engine/ui/boot.tsx';
-import { useEndSplash } from '../../engine/ui/frame/splash/handoff.ts';
+import { EndSplash } from '../../engine/ui/frame/splash/handoff.ts';
 import { CannotDisplay } from '../../engine/ui/frame/Unavailable.tsx';
 import { applyAppearance } from '../../engine/ui/appearance.ts';
 import { setTiltPreference } from '../../engine/ui/shine/tilt.ts';
@@ -382,7 +382,6 @@ function Booted({ api, known, first, children }: { readonly api: KayfaApi; reado
  * without a loader needs none.
  */
 /** Ends the first-load splash in the commit it mounts in: what draws in place of Gate's wait carries one. */
-function EndSplash() { useEndSplash(); return null; }
 
 function Gate({ routes, ready, children }: { readonly routes: readonly Route[]; readonly ready: boolean; readonly children: ReactNode }) {
   const { shown, attach } = useRouterInternals();
