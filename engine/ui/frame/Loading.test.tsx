@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ratio, tokensOf } from '../contrast.ts';
 import type { Location, Navigation } from '../router.tsx';
-import { Loading, shortenPath } from './Loading.tsx';
+import { shortenPath } from './address.ts';
+import { Loading } from './Loading.tsx';
 
 /* The router's two signals the meter reads, held here so a test moves them. */
 const nav: { value: Navigation } = { value: { pending: null, tracking: 0, outcome: null, track: (p) => p } };
