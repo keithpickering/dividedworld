@@ -46,10 +46,24 @@ const BOXES: Record<string, { left: number; top: number; width: number; height: 
   'kb-words-box': { left: 150, top: 0, width: 838, height: 420 },
 };
 const rectOf = (el: Element) => {
+  if (el.hasAttribute('data-nb')) { const top = 420 + Number(el.getAttribute('data-nb')); return { x: 0, y: top, left: 0, top, right: 988, bottom: top + 100, width: 988, height: 100, toJSON: () => ({}) }; }
+  if (el.hasAttribute('data-col')) return { x: 0, y: 0, left: 0, top: 0, right: 988, bottom: 900, width: 988, height: 900, toJSON: () => ({}) };
   const key = el.classList.contains('kb-act-grid') ? 'kb-act-grid' : el.hasAttribute('data-kb-words-box') || el.hasAttribute('data-kb-content-area') ? 'kb-words-box' : null;
   const b = key ? BOXES[key]! : { left: 0, top: 0, width: 300, height: 200 };
   return { x: b.left, y: b.top, left: b.left, top: b.top, right: b.left + b.width, bottom: b.top + b.height, width: b.width, height: b.height, toJSON: () => ({}) };
 };
+
+/* The row inside the post's article and the column, as the thread draws it, with a neighbor `gap` px below the row (none when null) and one above it (none when `above` is null). */
+function Posted({ props, gap, above }: { props: EffectProps; gap: number | null; above?: number | null }) {
+  return (
+    <div data-col>
+      {above != null ? <article data-nb={-above - 100 - 420}><p>Above.</p></article> : null}
+      <article><Row props={props} /></article>
+      {gap !== null ? <article data-nb={gap}><p>Next.</p></article> : null}
+    </div>
+  );
+}
+const mountPosted = (gap: number | null) => renderInWorld(<Posted props={propsOf([])} gap={gap} />, { settings: { cardSettings: CARDS } as never, random: seeded('t') });
 
 const mountRow = (o: { views?: (CardView | null)[]; covered?: boolean; settings?: Record<string, number>; random?: () => number } = {}) =>
   renderInWorld(<Row props={propsOf(o.views ?? [], { covered: o.covered })} />, { settings: { cardSettings: { ...CARDS, ...o.settings } } as never, random: o.random ?? seeded('t') });
@@ -92,6 +106,28 @@ describe('AdFlock Minus: the flock', () => {
       expect(topOf(w)).toBeGreaterThanOrEqual(0);
       expect(leftOf(w) + 230).toBeLessThanOrEqual(1016);
     }
+  });
+
+  test('with a neighbor post 6 px below, the layer stops at it, and with none the full overhang is used', () => {
+    pool.ads = [ad('a', null), ad('b', null), ad('c', null)];
+    mountPosted(6);
+    let layer = windows()[0]!.parentElement!;
+    expect(layer.style.top).toBe('-14px');
+    expect(parseFloat(layer.style.height)).toBe(420 + 14 + 6);
+    for (const w of windows()) expect(topOf(w) + 190).toBeLessThanOrEqual(420 + 14 + 6);
+    cleanup();
+    mountPosted(null);
+    layer = windows()[0]!.parentElement!;
+    expect(parseFloat(layer.style.height)).toBe(420 + 14 + 14);
+  });
+
+  test('a neighbor above and a column that is no wider than the row take the overhang there too', () => {
+    pool.ads = [ad('a', null)];
+    renderInWorld(<Posted props={propsOf([])} gap={null} above={3} />, { settings: { cardSettings: CARDS } as never, random: seeded('t') });
+    const layer = windows()[0]!.parentElement!;
+    expect(layer.style.top).toBe('-3px');
+    expect(layer.style.left).toBe('0px');
+    expect(layer.style.width).toBe('988px');
   });
 
   test('where there is no row it fills the content area and the words are still drawn', () => {
@@ -317,5 +353,53 @@ describe('AdFlock Minus: what it says', () => {
     cleanup();
     mountArea({ met });
     expect(met).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('AdFlock Minus: focus when a window closes', () => {
+  const inPost = () => document.activeElement !== null && document.activeElement !== document.body && document.querySelector('.kb-act-grid')!.contains(document.activeElement);
+  const focusClose = (w: HTMLElement) => { const b = closeOf(w); b.focus(); return { click: () => fireEvent.click(b) }; };
+
+  test('a plain ×: focus goes to the next window\'s title bar, and to the post when none remain', () => {
+    pool.ads = [ad('a', null), ad('b', null)];
+    mountRow({ settings: { 'adFlock.most': 2 } });
+    const first = windows()[0]!;
+    focusClose(first).click();
+    expect(windows().length).toBe(1);
+    expect(document.activeElement).toBe(within(windows()[0]!).getByRole('group'));
+    focusClose(windows()[0]!).click();
+    expect(windows()).toEqual([]);
+    expect(inPost()).toBe(true);
+  });
+
+  test("a hydra's ×, the no-thanks line, the dodge's third press and the call to action keep focus in the post", () => {
+    pool.ads = [ad('h', 'hydra')];
+    mountRow({ settings: { 'adFlock.most': 1, 'adFlock.spawns': 1 } });
+    focusClose(windows()[0]!).click();
+    expect(document.activeElement).toBe(within(windows()[0]!).getByRole('group'));
+    focusClose(windows()[0]!).click();
+    expect(windows()).toEqual([]);
+    expect(inPost()).toBe(true);
+    cleanup();
+    pool.ads = [ad('nt', 'nothanks', { noThanks: 'nope' })];
+    mountRow({ settings: { 'adFlock.most': 1 } });
+    const line = screen.getByRole('button', { name: 'nope' });
+    line.focus();
+    fireEvent.click(line);
+    expect(inPost()).toBe(true);
+    cleanup();
+    pool.ads = [ad('d', 'dodge')];
+    mountRow({ settings: { 'adFlock.most': 1 } });
+    for (let i = 0; i < 3; i++) focusClose(windows()[0]!).click();
+    expect(windows()).toEqual([]);
+    expect(inPost()).toBe(true);
+    cleanup();
+    pool.ads = [ad('p', null)];
+    mountRow({ settings: { 'adFlock.most': 1, 'adFlock.spawns': 1 } });
+    const cta = screen.getByRole('button', { name: 'Cta p' });
+    cta.focus();
+    fireEvent.click(cta);
+    expect(windows().length).toBe(2);
+    expect(inPost()).toBe(true);
   });
 });

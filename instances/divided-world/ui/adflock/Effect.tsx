@@ -77,14 +77,20 @@ export function AdFlockEffect({ covered, still, moment, show, met, children }: E
     el.toggleAttribute('data-kb-row', grid !== null);
     if (grid) {
       const g = rect(grid), hang = flock.overhang;
-      flockEl.style.left = px(-hang);
-      flockEl.style.top = px(-hang);
-      flockEl.style.width = px(g.width + 2 * hang);
-      flockEl.style.height = px(g.height + 2 * hang);
+      /* The overhang on each side is the smaller of the setting and the room there is: the gap to the neighboring post above or below, the column's edge at the sides, so another post is never covered. */
+      const post = grid.closest('article');
+      const above = post?.previousElementSibling, below = post?.nextElementSibling, column = post?.parentElement;
+      const room = (gap: number | null): number => (gap === null ? hang : Math.max(0, Math.min(hang, gap)));
+      const ht = room(above ? g.top - rect(above).bottom : null), hb = room(below ? rect(below).top - g.bottom : null);
+      const hl = room(column ? g.left - rect(column).left : null), hr = room(column ? rect(column).right - g.right : null);
+      flockEl.style.left = px(-hl);
+      flockEl.style.top = px(-ht);
+      flockEl.style.width = px(g.width + hl + hr);
+      flockEl.style.height = px(g.height + ht + hb);
       const area = grid.querySelector<HTMLElement>(':scope > [data-kb-content-area]');
       const words = area ? wordsBoxOf(area) ?? area : null;
       const w = words ? rect(words) : g;
-      return { layer: { width: g.width + 2 * hang, height: g.height + 2 * hang }, words: { left: w.left - g.left + hang, top: w.top - g.top + hang, width: w.width, height: w.height } };
+      return { layer: { width: g.width + hl + hr, height: g.height + ht + hb }, words: { left: w.left - g.left + hl, top: w.top - g.top + ht, width: w.width, height: w.height } };
     }
     const box = bodyBox(el, bodyOf(el));
     placeLayer(flockEl, box);
@@ -120,6 +126,20 @@ export function AdFlockEffect({ covered, still, moment, show, met, children }: E
   const open = covered ? [] : wins ?? [];
   useEffect(() => { if (moment === null && open.length > 0) met(); }, [moment, open.length > 0, met]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /* A window that held focus closed: focus goes to the title bar now where it stood (the next window's), or to the post when none is left, so a keyboard reader is never dropped to the page's top. */
+  useLayoutEffect(() => {
+    const at = refocus.current;
+    if (at === null) return;
+    refocus.current = null;
+    const target = open[at] ?? open[open.length - 1];
+    const bar = target ? bars.current.get(target.id) : undefined;
+    if (bar) { bar.focus(); return; }
+    const el = root.current;
+    const post = el ? bodyOf(el) ?? el.closest<HTMLElement>('.kb-act-grid')?.querySelector<HTMLElement>(':scope > [data-kb-content-area]') ?? el : null;
+    if (post && !post.hasAttribute('tabindex') && !post.matches('a, button, input, select, textarea')) post.setAttribute('tabindex', '-1');
+    post?.focus();
+  });
+
   /* What the Lens says. */
   const view = useMemo<CardView | null>(() => {
     if (still) return null;
@@ -144,7 +164,14 @@ export function AdFlockEffect({ covered, still, moment, show, met, children }: E
     const w = was.find((x) => x.id === id);
     return w ? [...was.filter((x) => x.id !== id), w] : was;
   });
-  const close = (id: number): void => setWins((was) => was?.filter((w) => w.id !== id) ?? was);
+  /** Where focus goes when the window that holds it closes: the place it stood in the list, read after the list changes (`useLayoutEffect` below). */
+  const refocus = useRef<number | null>(null);
+  const keepFocus = (id: number): void => {
+    const el = bars.current.get(id)?.parentElement;
+    const at = open.findIndex((w) => w.id === id);
+    refocus.current = el && at >= 0 && el.contains(document.activeElement) ? at : null;
+  };
+  const close = (id: number): void => { keepFocus(id); setWins((was) => was?.filter((w) => w.id !== id) ?? was); };
   /** Another ad on the words, if this load has spawns left. */
   const spawn = (): void => {
     const g = geo.current;
