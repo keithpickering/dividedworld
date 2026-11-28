@@ -2,7 +2,7 @@
 
 Record, written 2026-11-28. Carries out `docs/plans/2026-11-28-gear-in-the-giftbox-design.md`. It builds on #1279's
 Present For You and starts once #1279 has merged. Read the files below on main then, not on #1279's branch. Take each
-migration's number from main at build time, the next free after #1279's `0458`. Eight tasks, in order: the database,
+migration's number from main at build time, the next free after #1279's `0458`. Seven tasks, in order: the database,
 the rules and the act function, the screens' engine, the logs, the card, the browser checks, then the words. Each task
 goes test first, with its red run shown. Postgres on localhost only. No task touches a deployed database, bucket or
 connector, and none edits an Act already written. Run `npm run typecheck` and `npm run build` once after the last task,
