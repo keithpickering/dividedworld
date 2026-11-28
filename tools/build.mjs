@@ -119,6 +119,8 @@ export const STEPS = [
   'node tools/check-guide.mjs',
   'node tools/test-privacy-copy.mjs',
   'node tools/check-privacy-copy.mjs',
+  'node tools/test-refusal-lines.mjs',
+  'node tools/check-refusal-lines.mjs',
   'node tools/test-web-reads.mjs',
   'node tools/check-web-reads.mjs',
   'node tools/test-id-reads.mjs',
