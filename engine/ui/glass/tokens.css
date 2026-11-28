@@ -39,6 +39,8 @@
   --kb-glass-loss: #fff;
   --kb-glass-over: #fff;
   --kb-glass-hurt: #fff;
+  /* The ban stamp's neon red (glass/BanStamp.tsx): ink, frame and the roster's "Banned until" line. */
+  --kb-glass-ban: #fff;
 
   /* The ink set on a bright fill. */
   --kb-glass-ink-neon: #000;
