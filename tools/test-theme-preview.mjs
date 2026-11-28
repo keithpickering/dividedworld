@@ -53,7 +53,7 @@ check('a theme that sets neither previews the engine\'s 0 and its monospace, res
   const tokens = themeBlocks(fs.readFileSync('engine/ui/tokens.css', 'utf8')).root;
   const mono = tokens.get('--kb-font-mono');
   const p = previewOf(full()).light;
-  return mono !== undefined && p?.['--kb-radius'] === '0' && p?.['--kb-font-heading'] === mono;
+  return mono !== undefined && p?.['--kb-radius'] === '0px' && p?.['--kb-font-heading'] === mono;
 })(), JSON.stringify(previewOf(full()).light));
 check('--kb-button-case is read into the preview (the miniature wears the theme\'s own case)', previewOf(full('--kb-button-case: lowercase;')).light?.['--kb-button-case'] === 'lowercase' && previewOf(full()).light?.['--kb-button-case'] === 'none');
 check('a light-only theme fills only light', (() => { const p = previewOf(full()); return p.light !== undefined && p.dark === undefined; })());
