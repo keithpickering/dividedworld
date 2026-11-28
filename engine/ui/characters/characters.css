@@ -476,7 +476,7 @@
 
 /* ---- the class: a chip, and the class cards ---- */
 
-/* An inline flex box, so the upright a skewed chip holds is a flex item and stands (glass/base.css). */
+/* An inline flex box: a plain chip's words lay out as one line would in an inline block, and the upright a skewed chip holds (the Strategy Guide's) is a flex item and stands (glass/base.css). */
 .kb-class-chip {
   display: inline-flex;
   align-items: center;

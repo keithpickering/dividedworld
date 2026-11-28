@@ -323,7 +323,7 @@ describe('the layout judgment', () => {
     expect(out).toHaveLength(1);
     expect(out[0]).toContain('leaning upright');
     expect(out[0]).toContain('kb-glass-upright');
-    expect(out[0]).toContain('-10');
+    expect(out[0]).toContain('net skew of -10 degrees');
     expect(out[0]).toContain(SCREEN);
   });
 
@@ -352,7 +352,7 @@ describe('the layout judgment', () => {
     expect(out[0]).toContain('6.5px');
   });
 
-  test('two parts on different lines (a wrapped label) are not compared, and a pixel of difference is not refused', () => {
+  test('two parts on different lines (a wrapped label) are not compared, and a pixel of difference or a lean under 0.01 is not refused', () => {
     const [icon, name] = upright.parts;
     const wrapped: UprightFact = {
       ...upright, content: { x: 20, y: 60, width: 120, height: 80 }, rect: { x: 30, y: 70, width: 100, height: 60 },
@@ -360,5 +360,7 @@ describe('the layout judgment', () => {
     };
     expect(refusals({ uprights: [wrapped] })).toEqual([]);
     expect(refusals({ uprights: [{ ...upright, parts: [icon!, { ...name!, rect: { x: 62, y: 72.8, width: 68, height: 20 } }] }] })).toEqual([]);
+    /* Half the lean the check allows: an upright a rounding off true stands. */
+    expect(refusals({ uprights: [{ ...upright, lean: 0.005 }] })).toEqual([]);
   });
 });

@@ -339,16 +339,20 @@ function rowsOf(all: readonly Element[]): RowFact[] {
 /**
  * The transform the element is drawn at, which is not always its computed one: a transform on a plain inline box does not apply, yet
  * Chrome still computes it. So it is measured: the box is read with its transform and again with it set aside, and a transform that moves
- * nothing is not drawn.
+ * nothing is not drawn. A transition on the transform is set aside with it, so the bare box is read at once; and the element's inline style
+ * is left as it was found, with no empty `style` attribute added.
  */
 function matrixOf(el: Element): DOMMatrix {
   const m = linearOf(el);
   if (!m || m.isIdentity || !(el instanceof HTMLElement || el instanceof SVGElement)) return new DOMMatrix();
   const drawn = el.getBoundingClientRect();
-  const was = [el.style.getPropertyValue('transform'), el.style.getPropertyPriority('transform')] as const;
+  const hadStyle = el.hasAttribute('style');
+  const was = (['transition', 'transform'] as const).map((p) => [p, el.style.getPropertyValue(p), el.style.getPropertyPriority(p)] as const);
+  el.style.setProperty('transition', 'none', 'important');
   el.style.setProperty('transform', 'none', 'important');
   const bare = el.getBoundingClientRect();
-  el.style.setProperty('transform', was[0], was[1]);
+  for (const [p, v, priority] of was) el.style.setProperty(p, v, priority);
+  if (!hadStyle && el.getAttribute('style') === '') el.removeAttribute('style');
   const moved = Math.abs(drawn.left - bare.left) + Math.abs(drawn.right - bare.right) + Math.abs(drawn.top - bare.top) + Math.abs(drawn.bottom - bare.bottom);
   return moved > 0.25 ? m : new DOMMatrix();
 }

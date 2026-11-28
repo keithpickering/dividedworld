@@ -69,7 +69,7 @@ import type { Box } from './glass-text.ts';
  *     the edge inside it is still refused.
  *   - A CALM REGION is an element marked `data-kb-calm-region` (CalmRegion); its box is its border box.
  *   - An UPRIGHT is a visible `.kb-glass-upright` whose `position` is static (an absolute or fixed one, as `.kb-hud-wait`, is placed
- *     by its own rule) and whose parent element is its face. `content` is the face's border box less its border and padding widths;
+ *     by its own rule) and whose parent element is its face. `content` is the face's drawn box less its border and padding widths (only its top and bottom are judged);
  *     `rect` the upright's bounding rect; `lean` the `c` entry of the face's transform times the upright's, each as drawn: a transform that
  *     moves nothing when it is set aside is not drawn (a plain inline box's, which Chrome still computes), and counts as identity. So
  *     `lean` is 0 when the counter-skew applies and tan of the face's skew when it does not. Its PARTS are its direct element children that
@@ -118,8 +118,8 @@ export interface ControlFact extends Located { readonly seen?: Box | null; reado
 export interface ClipFact extends Located { readonly x: boolean; readonly y: boolean }
 
 /**
- * A `.kb-glass-upright` that stands upright inside the skewed face that is its parent: `content` is the face's content box (its border box
- * less border and padding), `rect` the upright's own box (only its vertical extent matters; a skewX does not change it), `lean` the net
+ * A `.kb-glass-upright` that stands upright inside the skewed face that is its parent: `content` is the face's content box (its drawn
+ * box less border and padding; only its vertical extent is judged, as the face's skew widens it sideways), `rect` the upright's own box (only its vertical extent matters; a skewX does not change it), `lean` the net
  * horizontal skew it is drawn at relative to the page (the face's transform times its own, matrix entry `c`; 0 when the counter-skew applies),
  * and `parts` the visible, static, opaque element children it holds (the icon and the name of a Lens tab).
  */
@@ -264,7 +264,7 @@ export function judgeLayout(facts: LayoutFacts): string[] {
 
   /* 6. a leaning or sunken upright */
   for (const u of facts.uprights) {
-    if (Math.abs(u.lean) > LEAN) at('leaning upright', u.path, `drawn at a net skew of ${px(Math.atan(u.lean) * 180 / Math.PI)} degrees, so its face's skew (${shortPath(u.face)}) is not cancelled`);
+    if (Math.abs(u.lean) > LEAN) at('leaning upright', u.path, `drawn at a net skew of ${Math.round(Math.atan(u.lean) * 1800 / Math.PI) / 10} degrees, so its face's skew (${shortPath(u.face)}) is not cancelled`);
     const above = u.rect.y - u.content.y;
     const below = u.content.y + u.content.height - (u.rect.y + u.rect.height);
     if (above < -EDGE || below < -EDGE) at('sunken upright', u.path, `${px(above)} above and ${px(below)} below it in the content box of ${shortPath(u.face)}, so it pokes past the face's padding`);
