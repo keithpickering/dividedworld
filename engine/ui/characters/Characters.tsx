@@ -74,13 +74,28 @@ function BanLine({ c }: { readonly c: MyCharacter }) {
   return banned && c.bannedUntil ? <span className="kb-roster-ban">Banned until {dayAndTime(c.bannedUntil)}</span> : null;
 }
 
-/** The panel's plain note on a ban, with the way out beside it (the appeal); gone at the ban's end. */
-function BanNote({ c }: { readonly c: MyCharacter }) {
+/**
+ * Whether another of the player's masks can post as usual right now: one that is acting (debuted, not retired) and not banned.
+ * A board bar or a thread lockout is per place and does not stop a mask posting elsewhere, so neither counts. While every
+ * other mask is banned, it waits on the soonest of their ends (`useAhead`), so the answer turns true by itself with no read.
+ */
+function useOthersCanPost(others: readonly MyCharacter[], now: number): boolean {
+  const acting = others.filter((o) => o.debutedAt !== null && o.retiredAt === null);
+  const free = acting.some((o) => o.bannedUntil === undefined || Date.parse(o.bannedUntil) <= now);
+  const soonest = free ? null : acting.map((o) => o.bannedUntil!).sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null;
+  useAhead(soonest);
+  return free;
+}
+
+/** The panel's plain note on a ban, with the way out beside it (the appeal); gone at the ban's end. It says the others can post only while one can. */
+function BanNote({ c, others }: { readonly c: MyCharacter; readonly others: readonly MyCharacter[] }) {
+  const { api } = useKayfa();
   const banned = useAhead(c.bannedUntil);
+  const othersCanPost = useOthersCanPost(others, api.now());
   if (!banned || !c.bannedUntil) return null;
   return (
     <p className="kb-notice" role="status">
-      <b>{c.name} is banned until {dayAndTime(c.bannedUntil)}.</b> The ban ends by itself then, and it holds only this character: your other characters can post as usual.{' '}
+      <b>{c.name} is banned until {dayAndTime(c.bannedUntil)}.</b> The ban ends by itself then, and it holds only this character{othersCanPost ? ': your other characters can post as usual.' : '.'}{' '}
       <BanAppeal character={c.id} glass />
     </p>
   );
@@ -329,7 +344,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
           <h2 className="kb-roster-panel-name kb-glass-display">{c.name}</h2>
           {face?.title && <p className="kb-roster-line kb-character-sub">{face.title}</p>}
         </div>
-        <BanNote c={c} />
+        <BanNote c={c} others={mine.filter((o) => o.id !== c.id)} />
         <dl className="kb-roster-facts">
           <dt>Class</dt>
           <dd>

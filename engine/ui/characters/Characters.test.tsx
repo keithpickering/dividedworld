@@ -1617,6 +1617,38 @@ describe('a banned character', () => {
     expect(within(row('Spritey')).queryByRole('button', { name: /^Appeal to the Boss/u })).toBeNull();
   });
 
+  /** All three masks banned: Pipewrench and Spritey for three days, Mrs. Hooligan for one. */
+  const allBanned = () => {
+    const w = banned();
+    const clerk = w.fake.seed.staff('clerk2', 'The Other Clerk', 'mod');
+    const post = w.fake.seed.thread('general', w.hoolie, 'Another thread', 'Hello').act;
+    const visit = w.fake.seed.visit(clerk, post, { at: w.fake.clock.now() - 3_600_000, endsInMs: 60_000 });
+    const inf = w.fake.seed.infraction(visit, { points: 10, band: 'severe' });
+    w.fake.seed.ban(w.hoolie, w.fake.clock.now() + DAY, { days: 1, infraction: inf });
+    w.fake.seed.ban(w.spritey, w.fake.clock.now() + 3 * DAY, { days: 3, infraction: inf });
+    return w;
+  };
+
+  test('with every other mask banned too, the note says only that it holds this character', async () => {
+    const w = allBanned();
+    open(w);
+    await ready();
+    const note = within(row('Pipewrench')).getByRole('status');
+    expect(note).toHaveTextContent(/is banned until [A-Z][a-z]{2} \d+, \d+:\d{2} [AP]M\. The ban ends by itself then, and it holds only this character\. Appeal to the Boss/u);
+    expect(note).not.toHaveTextContent('can post as usual');
+  });
+
+  test("one other mask's ban ends: the clause comes back with no read", async () => {
+    const w = allBanned();
+    open(w);
+    await ready();
+    const note = within(row('Pipewrench')).getByRole('status');
+    expect(note).not.toHaveTextContent('can post as usual');
+    w.fake.clock.advance(DAY + 1000);
+    await act(async () => { await vi.advanceTimersByTimeAsync(DAY + 1000); });
+    await waitFor(() => expect(within(row('Pipewrench')).getByRole('status')).toHaveTextContent('it holds only this character: your other characters can post as usual.'));
+  });
+
   test('the clock passes the end: stamp, line and note go', async () => {
     const w = banned();
     open(w);
