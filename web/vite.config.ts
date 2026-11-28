@@ -11,6 +11,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { themePreviewPlugin } from '../tools/theme-preview.mjs';
+import { splashPlugin } from '../tools/splash.mjs';
 import { fileURLToPath } from 'node:url';
 import { SECURITY_HEADERS } from './headers.ts';
 
@@ -19,7 +20,12 @@ const repo = fileURLToPath(new URL('..', import.meta.url));
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
   publicDir: fileURLToPath(new URL('../instances/divided-world/ui/public', import.meta.url)),
-  plugins: [themePreviewPlugin(), react()],
+  plugins: [
+    themePreviewPlugin(),
+    /* The first-load splash's fallback colors are this theme's; the script puts the last-seen ones on top (docs/plans/2026-11-27-first-load-splash-design.md). */
+    splashPlugin({ fallbackTheme: fileURLToPath(new URL('../instances/divided-world/ui/theme.css', import.meta.url)) }),
+    react(),
+  ],
   server: { fs: { allow: [repo] } },
   /* `vite preview` answers with the headers the site is served with (headers.ts), so the e2e run is under the real policy. */
   preview: { headers: { ...SECURITY_HEADERS } },
