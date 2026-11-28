@@ -68,6 +68,8 @@ import { usePlayer } from '../player.tsx';
 import { registerHref, signInHref } from '../account/next.ts';
 import { isLeaving } from '../glass/Held.tsx';
 import { Avatar } from '../glass/Avatar.tsx';
+import { BanStamp } from '../glass/BanStamp.tsx';
+import { useAhead } from '../composer/until.ts';
 import { publishHudTab } from './hud-tab.ts';
 import { dayAndTime } from '../characters/format.ts';
 import { useBoot } from '../boot.tsx';
@@ -315,6 +317,9 @@ export function Hud() {
    * picker's room allows. It is judged again whenever the bar, the name or the picker changes size, and when the text size does.
    */
   const hudName = hud?.name ?? null;
+  /* The mask is banned while its end is ahead: it ends by itself at that time, so the stamp, the link's name and "(banned)" go with no read. */
+  const hudBanned = useAhead(hud?.bannedUntil);
+  const shownName = hud && hudBanned ? `${hud.name} (banned)` : hudName;
   const size = useTextSize();
   useEffect(() => {
     const bar = section.current;
@@ -330,7 +335,7 @@ export function Hud() {
     const watch = new ResizeObserver(judge);
     for (const el of [bar, choose, widest]) watch.observe(el);
     return () => watch.disconnect();
-  }, [wide, hudName, board, scale, size]);
+  }, [wide, shownName, board, scale, size]);
 
   /* The opened hand takes focus, so the keyboard is in it at once (a focus after a mouse press does not lift the card: the lift follows :focus-visible, frame.css): the armed card's button, else the first card's; with no card, the sheet. On the phone the card's focus brings it to the middle (Hand), and the page is not scrolled for it. */
   useEffect(() => {
@@ -658,9 +663,10 @@ export function Hud() {
                         source={avatarWait.source}
                         data-kb-pending={avatarWait.pending ? '' : undefined}
                         className="kb-hud-avatar"
-                        aria-label="My characters"
+                        aria-label={hudBanned && hud.bannedUntil ? `My characters. ${hud.name} is banned until ${dayAndTime(hud.bannedUntil)}.` : 'My characters'}
                       >
-                        <Avatar src={face?.avatarSquare ?? null} name={hud.name} />
+                        <Avatar src={face?.avatarSquare ?? null} name={hud.name} className={hudBanned ? 'kb-banned' : undefined} />
+                        <BanStamp character={hud.id} until={hud.bannedUntil ?? null} size={wide ? 'small' : 'mark'} />
                         {avatarWait.pending && <span className="kb-hud-wait"><Spinner /></span>}
                       </Link>
                       <span className="kb-hud-who">
@@ -691,13 +697,13 @@ export function Hud() {
                         <label htmlFor={selectId} className="kb-hud-swap-label">{wide ? 'Swap mask' : 'Posting as'}</label>
                         {/* The phone's HUD has no name line: the mark stands by the mask it names. */}
                         {!wide && hiddenMark}
-                        {!wide && <span ref={wordProbe} className="kb-hud-name-probe kb-hud-name-probe--word" aria-hidden="true">{hud.name}</span>}
+                        {!wide && <span ref={wordProbe} className="kb-hud-name-probe kb-hud-name-probe--word" aria-hidden="true">{shownName}</span>}
                         <span className="kb-hud-pick" style={{ '--kb-hud-chevron': `${PICKER_CHEVRON}px` } as CSSProperties}>
                           <select ref={picker} id={selectId} className="kb-hud-select" value={hud.id} onChange={(e) => player.setHudCharacter(e.target.value)}>
-                            {player.actingCharacters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                            {player.actingCharacters.map((c) => <option key={c.id} value={c.id}>{c.name}{c.bannedUntil && Date.parse(c.bannedUntil) > api.now() ? ' (banned)' : ''}</option>)}
                           </select>
                           {/* The phone's picker shows the name here, over its own text (which is clear): a native picker clips the name to its box, this wraps it and sizes it to fit. */}
-                          {!wide && <span className="kb-hud-picked" aria-hidden="true" style={{ '--kb-hud-pick-fit': fit } as CSSProperties}>{hud.name}</span>}
+                          {!wide && <span className="kb-hud-picked" aria-hidden="true" style={{ '--kb-hud-pick-fit': fit } as CSSProperties}>{shownName}</span>}
                           {!wide && <svg className="kb-hud-chevron" aria-hidden="true" focusable="false" width="14" height="10" viewBox="0 0 14 10"><path d="M1 2l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" /></svg>}
                         </span>
                       </CalmRegion>

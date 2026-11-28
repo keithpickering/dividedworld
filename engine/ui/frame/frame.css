@@ -573,6 +573,8 @@ html[data-kb-float='sheet'] .kb-frame {
 }
 
 .kb-hud-avatar {
+  /* The ban stamp (glass/BanStamp.tsx) fills it, border to border. */
+  position: relative;
   display: block;
   /* Square at every text size: both sides grow with the plate, in rem. */
   width: 5.25rem;
