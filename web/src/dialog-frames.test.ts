@@ -33,8 +33,10 @@ describe('the markup: no component draws a dialog frame', () => {
      * all, as its boards draw it: engine/ui/vending/PackOpening.tsx, on the glass's modal layer) are not glass dialogs; the other two are the frame's.
      * The hand's drawer (Hud.tsx) is the HUD's own sheet, a modal on both boards since the phone's hand
      * (docs/plans/2026-11-13-phone-hand-design.md, section 3); it was a dialog on the Main board before that, behind a ternary this test could not read.
+     * AdFlock Minus's windows (instances/divided-world/ui/adflock/Effect.tsx) are a card's effect inside a post: fake pop-up ads, each a non-modal
+     * dialog labelled by its title, drawn as the ad's own art and never the glass (docs/plans/2026-11-27-season-two-cards-design.md, AdFlock Minus).
      */
-    expect(own).toEqual(['engine/ui/frame/Hud.tsx', 'engine/ui/glass/Float.tsx', 'engine/ui/glass/Overlay.tsx', 'engine/ui/modal.tsx', 'engine/ui/tips/Spotlight.tsx', 'engine/ui/vending/PackOpening.tsx']);
+    expect(own).toEqual(['engine/ui/frame/Hud.tsx', 'engine/ui/glass/Float.tsx', 'engine/ui/glass/Overlay.tsx', 'engine/ui/modal.tsx', 'engine/ui/tips/Spotlight.tsx', 'engine/ui/vending/PackOpening.tsx', 'instances/divided-world/ui/adflock/Effect.tsx']);
     for (const f of ['engine/ui/glass/Float.tsx', 'engine/ui/glass/Overlay.tsx']) expect(fs.readFileSync(path.join(root, f), 'utf8')).toContain('FRAME');
   });
 
