@@ -66,15 +66,16 @@ function engineTokens() {
  * A theme's preview and its faults.
  * @param {string} text the theme stylesheet
  * @param {Map<string,string>} [defaults] the engine's tokens (default: engine/ui/tokens.css)
+ * @param {string[]} [wanted] the tokens to resolve (default: PREVIEW_TOKENS); the first-load splash resolves its own list by the same walk
  * @returns {{ light?: Record<string,string>, dark?: Record<string,string>, faults: string[] }}
  */
-export function previewOf(text, defaults = engineTokens()) {
+export function previewOf(text, defaults = engineTokens(), wanted = PREVIEW_TOKENS) {
   const b = themeBlocks(text);
   const faults = [];
   const mode = (name, own, faults) => {
     const scope = new Map([...defaults, ...own]);
     const tokens = {};
-    for (const t of PREVIEW_TOKENS) {
+    for (const t of wanted) {
       if (REQUIRED_TOKENS.includes(t) && !own.has(t)) faults.push(`${name}: the theme sets no ${t}, so its preview would show the engine's default`);
       const v = scope.has(t) ? resolve(scope.get(t), scope, [t]) : null;
       if (v === null) faults.push(`${name}: ${t} resolves to nothing (a var() with no value, or a loop)`);

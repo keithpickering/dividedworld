@@ -13,15 +13,17 @@ import type { SoundSlot } from '../audio/types.ts';
 import { landsOn, ok, type CardRules } from '../../rules/cards.ts';
 import type { Instance } from '../../rules/types.ts';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
-import type { Act } from '../data/api.ts';
+import type { Act, PlayMoment, Rewind } from '../data/api.ts';
 import { PlayerProvider } from '../player.tsx';
 import { buildWorld, testGlass, testInstance } from '../test-world.tsx';
 import { createClaims } from './claims.ts';
-import { nestOrder, PostEffects, VersionEffects } from './Effects.tsx';
+import { MomentEffects, nestOrder, PostEffects, VersionEffects } from './Effects.tsx';
+import { CalloutProvider } from './Callout.tsx';
+import { LensProvider, useLensStore } from './Lens.tsx';
 import { CoveredCtx, RowCoverCtx, type RowCover } from '../thread/cover.tsx';
 import { RowFoldCtx } from '../thread/fold.tsx';
 import { PlayProvider, usePlay, type PlayTarget } from './play.tsx';
-import { createPlays, playOf } from './plays.ts';
+import { createPlays, hydrate, playOf } from './plays.ts';
 import type { CardUi, EffectProps, Written } from './types.ts';
 
 /* Every rank a post's registry hands an effect, as `claims.at(key, rank)` is called: the rank an effect really receives. */
@@ -156,6 +158,78 @@ function drawn(cards: CardUi[], played: (string | Act)[], more?: ReactNode, fold
   const view = render(<KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PlayProvider><RowFoldCtx.Provider value={fold}><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>hi</span></PostEffects></RowFoldCtx.Provider>{more}</PlayProvider></PlayerProvider></KayfaProvider>);
   return { ...view, words: view.container.querySelector('[data-kb-words]')! };
 }
+
+describe('a card that redraws the words nests innermost (CardUi.redraws)', () => {
+  const cards = [ui('one', { beneath: true }), ui('two'), ui('three', { takeover: true }), writer('scribe'), ui('typist', { redraws: true })];
+  const names = (list: readonly { readonly key: string }[]) => list.map((c) => c.key);
+  test('nestOrder holds it in a group of its own, first or last in play order, apart from every other group', () => {
+    for (const order of [['typist', 'one', 'two', 'scribe', 'three'], ['one', 'two', 'scribe', 'three', 'typist']]) {
+      const got = nestOrder(order.map((key) => ({ key })), cards, new Set(['scribe']));
+      expect(names(got.redraws)).toEqual(['typist']);
+      expect(names(got.writing)).toEqual(['scribe']);
+      expect(names(got.rest)).toEqual(['one', 'two']);
+      expect(names(got.takeovers)).toEqual(['three']);
+    }
+  });
+  test('only on the post\'s own reach: a character-reach play of it is no redrawer', () => {
+    const got = nestOrder([{ key: 'typist', reach: 'character' as const }], cards, new Set(['scribe']));
+    expect(got.redraws).toEqual([]);
+    expect(names(got.rest)).toEqual(['typist']);
+  });
+  test('two redrawing cards nest in play order', () => {
+    const two = [ui('a', { redraws: true }), ui('b', { redraws: true })];
+    expect(names(nestOrder([{ key: 'b' }, { key: 'a' }], two, new Set()).redraws)).toEqual(['b', 'a']);
+  });
+  test('mounted, the typist is the words\' innermost wrap, inside the writing card\'s tail and every other card', () => {
+    const { words } = drawn(cards, ['typist', 'one', 'two', 'scribe']);
+    expect(tailsAfter(words.parentElement!)).toEqual(['scribe']);
+    expect(outward(words)).toEqual(['typist', 'one', 'two']);
+  });
+});
+
+describe('an effect is given redrawn while a redrawer holds the post (EffectProps.redrawn)', () => {
+  const seen: Record<string, boolean | undefined> = {};
+  const Spy = (key: string) => function Spy({ children, redrawn }: EffectProps): ReactNode { seen[key] = redrawn; return <div data-kb-wrap={key}>{children}</div>; };
+  const cards = [ui('typist', { redraws: true, Effect: Spy('typist') }), ui('two', { Effect: Spy('two') })];
+  const mount = (store: ReturnType<typeof createPlays>) => {
+    const kayfa = kayfaOf(cards);
+    return <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>hi</span></PostEffects></PlayerProvider></KayfaProvider>;
+  };
+  test('the other card has it until the play is released, and the redrawer never does', () => {
+    for (const k of Object.keys(seen)) delete seen[k];
+    const store = createPlays();
+    store.add([play('typist', 1), play('two', 2)]);
+    const view = render(mount(store));
+    expect(seen['two']).toBe(true);
+    expect(seen['typist']).toBeUndefined();
+    act(() => { store.setReleased(['play-typist']); });
+    view.rerender(mount(store));
+    expect(seen['two']).toBeUndefined();
+    expect(seen['typist']).toBeUndefined();
+  });
+  test('with no redrawing play on the post it is never given', () => {
+    for (const k of Object.keys(seen)) delete seen[k];
+    const store = createPlays();
+    store.add([play('two', 1)]);
+    render(mount(store));
+    expect(seen['two']).toBeUndefined();
+  });
+  test('a redrawing play on the character\'s reach holds no post: the other card is not given it', () => {
+    for (const k of Object.keys(seen)) delete seen[k];
+    const store = createPlays();
+    store.add([above('typist'), play('two', 2)]);
+    render(mount(store));
+    expect(seen['two']).toBeUndefined();
+  });
+  test('a moment releases nothing, so the redrawer\'s play in it gives the other card redrawn and never the redrawer', () => {
+    for (const k of Object.keys(seen)) delete seen[k];
+    const kayfa = kayfaOf(cards);
+    const moment: PlayMoment = { version: words, layers: [{ act: play('typist', 1), state: null }, { act: play('two', 2), state: null }], above: [], recorded: true, at: play('two', 2).createdAt };
+    render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><MomentEffects moment={moment} place="thread" nameOf={() => 'x'} onView={() => {}}><span data-kb-words>hi</span></MomentEffects></CalloutProvider></KayfaProvider>);
+    expect(seen['two']).toBe(true);
+    expect(seen['typist']).toBeUndefined();
+  });
+});
 
 describe('a card names the sounds its effect may play', () => {
   afterEach(() => { resetSound(); });
@@ -404,5 +478,33 @@ describe('a card that covers the row is given the row\'s cover (CardUi.coversRow
     expect(seen.at(-1)?.covered).toBe(true);
     inRow([coverer({ coversRow: undefined })], ['folder'], null, false);
     expect(seen.at(-1)?.covered).toBe(false);
+  });
+});
+
+describe('a rewind\'s present frames the post with the redrawer innermost', () => {
+  const clock = rules('clock', { rarity: 'rare', rewind: { upTo: 'rare' }, lasts: { unit: 'day', count: 1 } });
+  const own: Instance = { ...testInstance, cards: [rules('typist'), rules('two'), clock] };
+  const soon = new Date(Date.now() + 3_600_000).toISOString();
+  const T = (m: number) => `2026-10-29T12:0${m}:00.000Z`;
+  const old: Act = { ...words, currentPayload: { body: 'old' } };
+  const rewind: Rewind = { play: 'play-clock', post: 'p1', at: T(0), version: old };
+  const rewinding: Act = { ...play('clock', 3), payload: { card: 'clock', message: '', config: {}, layer: 1, ends: soon } };
+  const Show = () => { const lens = useLensStore(); useEffect(() => { lens.showPresent('play-clock'); }, [lens]); return null; };
+  const frame = () => {
+    const api = buildWorld({}, own);
+    const kayfa = { api, instance: own, ui: { cards: [ui('typist', { redraws: true }), ui('two'), ui('clock')], glass: testGlass }, settings: {} } as unknown as Kayfa;
+    const store = createPlays();
+    hydrate(store, [play('typist', 1), play('two', 2), rewinding], {}, [], {}, {}, [], [], [rewind]);
+    const body = (v: Act) => <span data-kb-words>{String(v.currentPayload.body)}</span>;
+    const view = render(<KayfaProvider value={kayfa}><PlayerProvider api={api}><PlayProvider><LensProvider><Show /><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'} bodyOf={body}>{body(words)}</PostEffects></LensProvider></PlayProvider></PlayerProvider></KayfaProvider>);
+    return view.container;
+  };
+  test('the words sit inside the typist, then the other card, then the present\'s frame', async () => {
+    const container = frame();
+    await waitFor(() => expect(container.querySelector('.kb-moment')).not.toBeNull());
+    const w = container.querySelector('[data-kb-words]')!;
+    expect(outward(w)).toEqual(['typist', 'two']);
+    expect(w.closest('[data-kb-wrap="typist"]')!.closest('[data-kb-wrap="two"]')!.closest('.kb-moment')).not.toBeNull();
+    expect(w.closest('.kb-moment')!.querySelector(':scope [data-kb-wrap="two"]')).not.toBeNull();
   });
 });

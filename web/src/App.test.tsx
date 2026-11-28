@@ -6,6 +6,7 @@ import { createFake, TEST_LINK } from '../../engine/ui/data/fake.ts';
 import { instance } from '../../instances/divided-world/index.ts';
 import { instanceUi } from '../../instances/divided-world/ui/index.ts';
 import { App, ESTIMATE_WAIT_MS, NO_MENU } from './App.tsx';
+import { LOAD_LIMIT_MS } from '../../engine/ui/router.tsx';
 import { startLoad } from '../../engine/ui/log/Settlement.tsx';
 import { seedDemo } from './demo.ts';
 import { seedMoves } from '../../engine/ui/board/move-world.ts';
@@ -1068,5 +1069,101 @@ describe('The emailed link, through the app', () => {
     window.history.pushState(null, '', '/sign-in?next=%2Fsettings');
     render(<App api={fake} />);
     await waitFor(() => expect(window.location.pathname).toBe('/settings'));
+  });
+});
+
+/* The first-load splash (index.html's #kb-splash) covers Gate's wait and goes in the commit the page draws in. */
+describe('the first-load splash', () => {
+  const splash = () => document.getElementById('kb-splash');
+  beforeEach(() => { document.body.insertAdjacentHTML('afterbegin', '<div id="kb-splash"></div>'); });
+  afterEach(() => { splash()?.remove(); });
+
+  test('it stays up while boot is held and is gone in the render that opens the page', async () => {
+    const fake = createFake({ instance, settings: fallbackSettings });
+    seedDemo(fake);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const boot = fake.boot.bind(fake);
+    vi.spyOn(fake, 'boot').mockImplementation(async () => { await held; return boot(); });
+    render(<App api={fake} />);
+    expect(splash()).not.toBeNull();
+    const gone: boolean[] = [];
+    const watch = new MutationObserver(() => {
+      if (document.querySelector('main[aria-busy="true"]') === null && document.querySelector('[role="banner"], header') !== null) gone.push(splash() === null);
+    });
+    watch.observe(document.body, { childList: true, subtree: true, attributes: true });
+    release();
+    await screen.findByRole('banner');
+    watch.disconnect();
+    expect(splash()).toBeNull();
+    expect(gone.length).toBeGreaterThan(0);
+    expect(gone.every(Boolean)).toBe(true);
+    expect(screen.getAllByRole('status').some((e) => e.textContent === 'Page loaded')).toBe(true);
+  });
+
+  test('with boot rejected it is gone when CannotDisplay draws', async () => {
+    const fake = createFake({ instance, settings: fallbackSettings });
+    fake.signInAs(fake.seed.account('unread'));
+    vi.spyOn(fake, 'boot').mockRejectedValue(new ReadFailure('offline'));
+    render(<App api={fake} />);
+    await screen.findByText(/You are not connected/u);
+    expect(splash()).toBeNull();
+  });
+
+  /* Issue #1301: the app claims the splash, so its own 20 s script limit stands down; a boot that never answers must still end in CannotDisplay. */
+  describe('a first load that never answers', () => {
+    afterEach(() => { vi.useRealTimers(); });
+    const hang = () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+      const fake = createFake({ instance, settings: fallbackSettings });
+      seedDemo(fake);
+      fake.signInAs(fake.seed.account('unread'));
+      let release = () => {};
+      const held = new Promise<void>((resolve) => { release = resolve; });
+      const boot = fake.boot.bind(fake);
+      const spy = vi.spyOn(fake, 'boot').mockImplementation(async () => { await held; return boot(); });
+      return { fake, release, boot, spy };
+    };
+    const SILENT = /did not answer in time/u;
+
+    test('one tick short of the limit the splash is still up and nothing failed', async () => {
+      const { fake } = hang();
+      render(<App api={fake} />);
+      await act(async () => { vi.advanceTimersByTime(LOAD_LIMIT_MS - 1); });
+      expect(splash()).not.toBeNull();
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    });
+
+    test('at the limit the splash is gone and CannotDisplay offers Try again', async () => {
+      const { fake } = hang();
+      render(<App api={fake} />);
+      await act(async () => { vi.advanceTimersByTime(LOAD_LIMIT_MS); });
+      expect(await screen.findByText(SILENT)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+      expect(splash()).toBeNull();
+    });
+
+    test('a boot that answers after the limit does not replace CannotDisplay', async () => {
+      const { fake, release } = hang();
+      render(<App api={fake} />);
+      await act(async () => { vi.advanceTimersByTime(LOAD_LIMIT_MS); });
+      await screen.findByText(SILENT);
+      release();
+      await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+      expect(screen.getByText(SILENT)).toBeInTheDocument();
+      expect(screen.queryByRole('banner')).toBeNull();
+    });
+
+    test('Try again after the limit, with boot answering, draws the page', async () => {
+      const { fake, boot, spy } = hang();
+      render(<App api={fake} />);
+      await act(async () => { vi.advanceTimersByTime(LOAD_LIMIT_MS); });
+      await screen.findByText(SILENT);
+      spy.mockImplementation(async () => boot());
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      await waitFor(() => expect(document.querySelector('.kb-world')).not.toBeNull());
+      /* The frame is drawn again (the bare failure page has none) and the splash is over; the route's own load had hit its own limit at the same moment, which Try again does not rerun. */
+      expect(splash()).toBeNull();
+    });
   });
 });
