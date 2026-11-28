@@ -36,6 +36,14 @@
   color: var(--kb-glass-text);
 }
 
+/* The panel's ban note: the notice's box ruled in the ban's red (its rule is the board's black, which the glass's ground swallows), its Appeal beside the words. */
+.kb-glass .kb-roster-panel .kb-notice[role='status'] {
+  max-width: none;
+  margin: 0;
+  padding: 12px 16px;
+  border-color: var(--kb-glass-ban-text);
+}
+
 .kb-glass .kb-notice[data-kb-tone='refusal'] {
   color: var(--kb-glass-salty-text);
 }

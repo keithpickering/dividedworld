@@ -1609,6 +1609,10 @@ describe('a banned character', () => {
     const note = within(row('Pipewrench')).getByRole('status');
     expect(note).toHaveTextContent(/^Pipewrench is banned until [A-Z][a-z]{2} \d+, \d+:\d{2} [AP]M\. The ban ends by itself then, and it holds only this character: your other characters can post as usual\. Appeal to the Boss/u);
     expect(within(note).getByRole('button', { name: /^Appeal to the Boss/u })).toBeInTheDocument();
+    /* The glass's own button, not the board's chrome (the board's `.kb-button` drew dark on the glass), and the note is a notice the glass ruled in CSS. */
+    expect(within(note).getByRole('button', { name: /^Appeal to the Boss/u })).toHaveClass('kb-glass-button', 'kb-ban-appeal');
+    expect(within(note).getByRole('button', { name: /^Appeal to the Boss/u })).not.toHaveClass('kb-button');
+    expect(note).toHaveClass('kb-notice');
     expect(within(row('Spritey')).queryByText(/is banned until/u)).toBeNull();
     expect(within(row('Spritey')).queryByRole('button', { name: /^Appeal to the Boss/u })).toBeNull();
   });

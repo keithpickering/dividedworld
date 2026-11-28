@@ -81,7 +81,7 @@ function BanNote({ c }: { readonly c: MyCharacter }) {
   return (
     <p className="kb-notice" role="status">
       <b>{c.name} is banned until {dayAndTime(c.bannedUntil)}.</b> The ban ends by itself then, and it holds only this character: your other characters can post as usual.{' '}
-      <BanAppeal character={c.id} />
+      <BanAppeal character={c.id} glass />
     </p>
   );
 }

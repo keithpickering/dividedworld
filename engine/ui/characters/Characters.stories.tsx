@@ -3,8 +3,14 @@ import type { World } from '../story.tsx';
 import { Characters } from './Characters.tsx';
 import { LoadedCharacters } from '../loaded.tsx';
 import { NewCharacter } from './NewCharacter.tsx';
+import { Page } from '../glass/Page.tsx';
 
-const meta: Meta<typeof Characters> = { title: 'Characters/My characters', component: Characters, parameters: { path: '/characters' }, render: () => <LoadedCharacters /> };
+/** The screen as the app draws it: on the glass page (`.kb-glass`, the characters' smoke), which is where the glass's text, notices and buttons get their colors. */
+function InPage() {
+  return <Page surface="characters"><LoadedCharacters /></Page>;
+}
+
+const meta: Meta<typeof Characters> = { title: 'Characters/My characters', component: Characters, parameters: { path: '/characters' }, render: () => <InPage /> };
 export default meta;
 type Story = StoryObj<typeof Characters>;
 
@@ -49,6 +55,6 @@ export const Empty: Story = {
 };
 
 export const NewCharacterForm: StoryObj<typeof NewCharacter> = {
-  render: () => <NewCharacter />,
+  render: () => <Page surface="characters"><NewCharacter /></Page>,
   parameters: { path: '/characters/new', world: ((fake, instance) => { const me = fake.seed.account('story-player'); fake.seed.character(me, 'Pipewrench', instance.classes[0]!.key); fake.signInAs(me); }) satisfies World },
 };

@@ -129,7 +129,7 @@ function Row({ row, data, words, tab, open, onToggle, entering, onSpin }: { read
         <td className="kb-log-what" data-kb-label="What">{row.what}</td>
         <td className="kb-log-details" data-kb-label="Details">
           <Said parts={row.details} />
-          {row.appealBan && <p className="kb-log-ban-appeal"><BanAppeal character={row.appealBan.character} ban={row.appealBan} onSpin={(id, label, opener) => onSpin({ id, label, opener })} /></p>}
+          {row.appealBan && <p className="kb-log-ban-appeal"><BanAppeal glass character={row.appealBan.character} ban={row.appealBan} onSpin={(id, label, opener) => onSpin({ id, label, opener })} /></p>}
           {row.spinAnswer && (
             <p className="kb-log-spin-answer">
               <button type="button" className="kb-link-button" aria-label={`Spin thread from ${row.spinAnswer.label}`} onClick={(e) => onSpin({ id: row.spinAnswer!.id, label: row.spinAnswer!.label, opener: e.currentTarget })}>Spin thread</button>
