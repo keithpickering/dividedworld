@@ -1,0 +1,106 @@
+/*
+ * AdFlock Minus (Effect.tsx): pop-up windows over a post's row. The flock layer is the row plus the overhang (in a row) or the content area (elsewhere), clipped there, so a window
+ * never reaches another post; Effect.tsx places it in px. The layer takes no pointer, so what a reader presses under the windows stays pressable; each window takes its own.
+ * Every level here is a small one inside the layer; the row's own levels (engine/ui/thread/cover.tsx `rowZ`) start at 100 and a test holds the cards' stylesheets under it.
+ * The windows are drawn in their own fixed palettes, as an ad is, whatever the board's theme.
+ */
+.dw-adflock {
+  position: relative;
+}
+.dw-adflock[data-kb-row] {
+  position: absolute;
+  inset: 0;
+}
+.dw-adflock-layer {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.dw-ad {
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: auto;
+  width: 230px;
+  max-width: calc(100% - 8px);
+  background: #c0c0c0;
+  border: 2px solid;
+  border-color: #fff #404040 #404040 #fff;
+  box-shadow: 2px 3px 0 rgba(0, 0, 0, 0.35);
+  font: 12px/1.35 Tahoma, Verdana, sans-serif;
+  color: #000;
+}
+.dw-ad-loud { width: 240px; background: #ff0; border-color: #f0f; }
+.dw-ad-chat { width: 210px; background: #fff; border: 1px solid #ccc; border-radius: 10px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); }
+.dw-ad-slick { width: 250px; background: #fff; border: 1px solid #ddd; border-radius: 6px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); font-family: system-ui, sans-serif; }
+
+.dw-ad-tb {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 3px 2px 6px;
+  background: linear-gradient(90deg, #000080, #1084d0);
+  color: #fff;
+  font-weight: bold;
+  cursor: move;
+  user-select: none;
+  touch-action: none;
+}
+.dw-ad-loud .dw-ad-tb { background: linear-gradient(90deg, #f0f, #0ff); color: #000; }
+.dw-ad-chat .dw-ad-tb { background: #1f6f4a; border-radius: 9px 9px 0 0; }
+.dw-ad-slick .dw-ad-tb { background: #fff; color: #595959; font-weight: normal; border-bottom: 1px solid #eee; border-radius: 5px 5px 0 0; }
+.dw-ad-title {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dw-ad-x {
+  flex: none;
+  width: 18px;
+  height: 16px;
+  padding: 0;
+  font: bold 11px/1 Tahoma, sans-serif;
+  background: #c0c0c0;
+  border: 2px solid;
+  border-color: #fff #404040 #404040 #fff;
+  color: #000;
+  cursor: pointer;
+}
+.dw-ad-x[data-tiny] { width: 10px; height: 10px; font-size: 7px; border-width: 1px; }
+.dw-ad-slick .dw-ad-x { background: #fff; border: 0; color: #595959; }
+
+.dw-ad-bd { display: grid; gap: 6px; padding: 8px; }
+.dw-ad-art { display: grid; place-items: center; height: 64px; font-size: 34px; border: 1px inset #808080; }
+.dw-ad-art img { max-width: 100%; max-height: 100%; }
+.dw-ad-cta {
+  justify-self: center;
+  padding: 4px 12px;
+  font: bold 12px Tahoma, sans-serif;
+  background: #c0c0c0;
+  color: #000;
+  border: 2px solid;
+  border-color: #fff #404040 #404040 #fff;
+  cursor: pointer;
+}
+.dw-ad-slick .dw-ad-cta { background: #4338ca; color: #fff; border: 0; border-radius: 20px; padding: 6px 16px; }
+.dw-ad-nt {
+  justify-self: center;
+  padding: 0;
+  font: 9px Tahoma, sans-serif;
+  color: #333;
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.dw-ad-slick .dw-ad-nt { color: #555; }
+
+/* A focus ring that shows on every window's palette: a dark ring with a light one beside it. */
+.dw-ad :is(button, [tabindex]):focus-visible {
+  outline: 2px solid #0033cc;
+  outline-offset: 1px;
+  box-shadow: 0 0 0 4px #fff;
+}

@@ -1,0 +1,87 @@
+/**
+ * The deal (deal.ts, pure; docs/plans/2026-11-27-season-two-cards-plan.md, Task 11): a hand of ads that covers the share asked of the words' box, at most `most` of them, one to each
+ * jittered cell of a grid over the words, every window inside the layer (the row plus its overhang). A fixed random makes a load repeatable here; the effect gives it a new one on
+ * each mount.
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ADS } from './ads.ts';
+import { clampTo, deal, scatter, sizeOf, type Box } from './deal.ts';
+import { seeded } from '../seeded.ts';
+
+/* A wide row (988 px, the postbit's 150 beside the words) and a phone-width one (340 px, the postbit above the words), each with the overhang's 14 px all round. */
+const WIDE = { layer: { width: 1016, height: 420 }, words: { left: 14 + 150, top: 14, width: 838, height: 392 } satisfies Box };
+const NARROW = { layer: { width: 368, height: 620 }, words: { left: 14, top: 14 + 90, width: 340, height: 506 } satisfies Box };
+const SETTINGS = { cover: 1.1, most: 9 };
+
+/** The share of the words' box some window covers, sampled on a 6 px grid. */
+function union(words: Box, wins: readonly { x: number; y: number; w: number; h: number }[]): number {
+  let hit = 0, all = 0;
+  for (let y = words.top + 3; y < words.top + words.height; y += 6) for (let x = words.left + 3; x < words.left + words.width; x += 6) {
+    all++;
+    if (wins.some((w) => x >= w.x && x < w.x + w.w && y >= w.y && y < w.y + w.h)) hit++;
+  }
+  return hit / all;
+}
+
+for (const [name, { layer, words }] of [['a wide row', WIDE], ['a narrow row', NARROW]] as const) {
+  test(`${name}: the hand's windows add up to the share asked of the words' box, or the hand is as many as may be dealt`, () => {
+    for (let seed = 1; seed <= 25; seed++) {
+      const wins = deal(ADS, words, layer, SETTINGS, seeded(`s${seed}`));
+      const area = wins.reduce((n, w) => n + w.w * w.h, 0);
+      assert.ok(wins.length > 0);
+      assert.ok(area >= words.width * words.height * SETTINGS.cover || wins.length === Math.min(SETTINGS.most, ADS.length), `seed ${seed}`);
+    }
+  });
+
+  test(`${name}: the windows are spread one to each cell, so they cover the words rather than pile up`, () => {
+    const shares = Array.from({ length: 25 }, (_, i) => union(words, deal(ADS, words, layer, SETTINGS, seeded(`s${i}`))));
+    assert.ok(Math.min(...shares) > 0.5, `least ${Math.min(...shares)}`);
+  });
+
+  test(`${name}: never more than most, and none inside the layer is lost: every window is wholly inside it`, () => {
+    for (const most of [2, 3, 9, 16]) for (let seed = 1; seed <= 25; seed++) {
+      const wins = deal(ADS, words, layer, { cover: 1.6, most }, seeded(`m${seed}`));
+      assert.ok(wins.length <= most);
+      for (const w of wins) {
+        assert.ok(w.x >= 0);
+        assert.ok(w.y >= 0);
+        assert.ok(w.x + w.w <= layer.width);
+        assert.ok(w.y + w.h <= layer.height);
+      }
+    }
+  });
+
+  test(`${name}: a window made later (a spawn) is inside the layer too`, () => {
+    for (let seed = 1; seed <= 25; seed++) {
+      const w = scatter(ADS[seed % ADS.length]!, words, layer, seeded(`p${seed}`));
+      assert.ok(w.x >= 0);
+      assert.ok(w.y >= 0);
+      assert.ok(w.x + w.w <= layer.width);
+      assert.ok(w.y + w.h <= layer.height);
+    }
+  });
+}
+
+test('a fixed random makes the same deal, and another random another', () => {
+  const key = (r: () => number) => deal(ADS, WIDE.words, WIDE.layer, SETTINGS, r).map((w) => `${w.ad.key}@${Math.round(w.x)},${Math.round(w.y)}`).join(' ');
+  assert.equal(key(seeded('a')), key(seeded('a')));
+  assert.notEqual(key(seeded('a')), key(seeded('b')));
+});
+
+test('a window is never wider than its layer leaves room for', () => {
+  assert.equal(sizeOf(ADS[0]!, 1016).w, 250);
+  assert.equal(sizeOf(ADS[0]!, 200).w, 192);
+});
+
+test('clampTo keeps a window inside the layer, and a window taller than the layer at its top', () => {
+  const layer = { width: 300, height: 200 };
+  assert.deepEqual(clampTo(layer, { x: -40, y: -5, w: 100, h: 80 }), { x: 0, y: 0 });
+  assert.deepEqual(clampTo(layer, { x: 290, y: 190, w: 100, h: 80 }), { x: 200, y: 120 });
+  assert.deepEqual(clampTo(layer, { x: 50, y: 30, w: 100, h: 80 }), { x: 50, y: 30 });
+  assert.deepEqual(clampTo(layer, { x: 10, y: 50, w: 100, h: 260 }), { x: 10, y: 0 });
+});
+
+test('no ads deal nothing', () => {
+  assert.deepEqual(deal([], WIDE.words, WIDE.layer, SETTINGS, seeded('x')), []);
+});
