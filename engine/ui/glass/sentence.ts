@@ -11,11 +11,16 @@ function opensWith(text: string, name: string): boolean {
   return next === '' || next === ' ' || !LETTER.test(next);
 }
 
-/** `text` as a sentence: its first lowercase letter capitalized unless it opens with one of `names`, and a stop added unless it ends in one. */
+/** A stop, optionally inside closing quotes or brackets: `stop.`, `"stop."`, `(really.)` already end a sentence. */
+const ENDS = /[.!?…]["'”’»)\]]*$/u;
+
+/** `text` as a sentence: its first lowercase letter capitalized unless it opens with one of `names`, and a stop added unless it ends in one.
+ * A letter whose capital is longer than itself (`ß` to `SS`) is left alone, so only casing ever changes. */
 export function sentence(text: string, names: readonly string[]): string {
-  const trimmed = text.replace(/ +$/, '');
-  if (trimmed === '') return '';
+  const trimmed = text.trimEnd();
+  if (trimmed.trim() === '') return '';
   const first = trimmed.charAt(0);
-  const capitalized = first !== first.toUpperCase() && !names.some((n) => opensWith(trimmed, n)) ? first.toUpperCase() + trimmed.slice(1) : trimmed;
-  return /[.!?…]$/.test(capitalized) ? capitalized : `${capitalized}.`;
+  const upper = first.toUpperCase();
+  const capitalized = first !== upper && upper.length === first.length && !names.some((n) => opensWith(trimmed, n)) ? upper + trimmed.slice(1) : trimmed;
+  return ENDS.test(capitalized) ? capitalized : `${capitalized}.`;
 }

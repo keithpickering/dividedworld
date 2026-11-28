@@ -9,7 +9,10 @@
  * So this check refuses a `role="alert"` JSX attribute (also `role={'alert'}` and `role={"alert"}`) and a `role: 'alert'` property in an object
  * literal (a spread onto an element), outside RefusalLine.tsx, unless the line just above its own line carries a marker with a reason:
  * `{/* refusal-line: <why> *\/}` or `// refusal-line: <why>`. Such a line is either not a refusal (a gift's reveal, an offline notice drawn by a
- * part of its own) or shows `sentence(...)` itself. A marker with no reason is refused too, so an exemption always says why.
+ * part of its own) or shows `sentence(...)` itself. A marker with no reason is refused too, so an exemption always says why. "Above" is exact: the line just above the line the attribute (or property) itself
+ * starts on, so in a multi-line opening tag the marker sits on its own line directly above the `role` attribute line; a marker above the element's
+ * start, or on the same line as the site, does not count. The role value is unwrapped through parentheses, `as`, `satisfies`, `!` and both branches
+ * of a conditional, so `role={c ? 'alert' : 'status'}` is a site. Out of scope: a constant held elsewhere (`role={R}`), which no line shows.
  *
  * Read: every `.tsx` file git tracks under `engine/ui/` and `instances/`, leaving out `*.test.*` and `*.stories.*`. Read from git, so an
  * untracked scratch file neither fails the build nor makes it pass. The detection is exported and pure so tools/test-refusal-lines.mjs drives
@@ -49,8 +52,15 @@ function markerReason(text) {
   return m ? m[1].replace(/\*\/\s*\}?\s*$/, '').trim() : null;
 }
 
-const isAlert = (node) =>
-  ts.isStringLiteralLike(node) && node.text === 'alert';
+/** Whether a role value can be the literal 'alert': the literal itself, or one branch of a conditional, through parentheses, `as`, `satisfies` and `!`. */
+function isAlert(node) {
+  if (!node) return false;
+  if (ts.isStringLiteralLike(node)) return node.text === 'alert';
+  if (ts.isJsxExpression(node)) return isAlert(node.expression);
+  if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isNonNullExpression(node) || ts.isTypeAssertionExpression(node)) return isAlert(node.expression);
+  if (ts.isConditionalExpression(node)) return isAlert(node.whenTrue) || isAlert(node.whenFalse);
+  return false;
+}
 
 /** The `{line}` of every `role="alert"` attribute and `role: 'alert'` property in one source. */
 function alertSites(file, sf) {
@@ -59,7 +69,7 @@ function alertSites(file, sf) {
   const visit = (node) => {
     if (ts.isJsxAttribute(node) && node.name.getText(sf) === 'role' && node.initializer) {
       const init = node.initializer;
-      if (isAlert(init) || (ts.isJsxExpression(init) && init.expression && isAlert(init.expression))) sites.push(at(node));
+      if (isAlert(init)) sites.push(at(node));
     } else if (ts.isPropertyAssignment(node) && (ts.isIdentifier(node.name) || ts.isStringLiteralLike(node.name)) && node.name.text === 'role' && isAlert(node.initializer)) {
       sites.push(at(node));
     }

@@ -41,6 +41,20 @@ describe('sentence', () => {
     expect(sentence('3 cards at most', [])).toBe('3 cards at most.');
   });
 
+  test('a stop inside a closing quote or bracket is the stop, so none is added', () => {
+    for (const s of ['He said "stop."', 'Done (really.)', 'Gone.”', 'Wait…\'']) expect(sentence(s, [])).toBe(s);
+    expect(sentence('he said "stop"', [])).toBe('He said "stop".');
+  });
+
+  test('trailing whitespace of any kind is trimmed, and blank text stays empty', () => {
+    expect(sentence('no such board\n', [])).toBe('No such board.');
+    expect(sentence(' \n\t', [])).toBe('');
+  });
+
+  test('a letter whose capital is longer is left alone rather than adding letters', () => {
+    expect(sentence('ßeta is gone', [])).toBe('ßeta is gone.');
+  });
+
   test('the empty string stays empty', () => {
     expect(sentence('', [])).toBe('');
     expect(sentence('   ', [])).toBe('');
@@ -61,6 +75,11 @@ describe('RefusalLine', () => {
   test('as div draws a div', () => {
     render(<RefusalLine as="div">gone</RefusalLine>);
     expect(screen.getByRole('alert').tagName).toBe('DIV');
+  });
+
+  test('draws nothing for blank text', () => {
+    const { container } = render(<RefusalLine>{'  \n'}</RefusalLine>);
+    expect(container).toBeEmptyDOMElement();
   });
 
   test('draws nothing for null or an empty string', () => {

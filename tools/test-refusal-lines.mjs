@@ -34,6 +34,17 @@ for (const [name, source, line, why] of [
   ['a marker with an empty reason', 'export const J = () => (\n  <div>\n    {/* refusal-line: */}\n    <p role="alert">{refusal}</p>\n  </div>\n);\n', 3, /reason/],
   ['a // marker with an empty reason', "const a = {\n  // refusal-line:\n  role: 'alert',\n};\n", 2, /reason/],
   ['a marker two lines above the attribute', 'export const J = () => (\n  <div>\n    {/* refusal-line: not a refusal */}\n\n    <p role="alert">{refusal}</p>\n  </div>\n);\n', 5, /RefusalLine/],
+  ['role={cond ? \'alert\' : \'status\'} (alert in a branch)', "export const J = () => (\n  <p role={c ? 'alert' : 'status'}>{x}</p>\n);\n", 2, /RefusalLine/],
+  ['role={cond ? undefined : \'alert\'} (alert in the other branch)', "export const J = () => (\n  <p role={c ? undefined : 'alert'}>{x}</p>\n);\n", 2, /RefusalLine/],
+  ['role={\'alert\' as const}', "export const J = () => (\n  <p role={'alert' as const}>{x}</p>\n);\n", 2, /RefusalLine/],
+  ['role={(\'alert\')} in parentheses', "export const J = () => (\n  <p role={('alert')}>{x}</p>\n);\n", 2, /RefusalLine/],
+  ['role={\'alert\'!} non-null', "export const J = () => (\n  <p role={'alert'!}>{x}</p>\n);\n", 2, /RefusalLine/],
+  ['role={\'alert\' satisfies string}', "export const J = () => (\n  <p role={'alert' satisfies string}>{x}</p>\n);\n", 2, /RefusalLine/],
+  ['a quoted-key property {\'role\': \'alert\'}', "const a = {\n  'role': 'alert',\n};\n", 2, /RefusalLine/],
+  ['a double-quoted-key property {"role": "alert"}', 'const a = {\n  "role": "alert",\n};\n', 2, /RefusalLine/],
+  ['a property { role: cond ? \'alert\' : undefined }', "const a = {\n  role: c ? 'alert' : undefined,\n};\n", 2, /RefusalLine/],
+  ['a JSX-comment marker above the element start with role="alert" on a later attribute line', 'export const J = () => (\n  <div>\n    {/* refusal-line: not a refusal */}\n    <p\n      className="x"\n      role="alert"\n    >{x}</p>\n  </div>\n);\n', 6, /RefusalLine/],
+  ['a marker on the same line as the site', 'export const J = () => (\n  <p role="alert">{x}</p> {/* refusal-line: same line */}\n);\n', 2, /RefusalLine/],
 ]) {
   const r = faultsOf(source);
   const hit = r.filter((f) => f.line === line && why.test(f.why));
@@ -43,6 +54,8 @@ for (const [name, source, line, why] of [
 /* ---- clean ---- */
 check('a reasoned JSX marker on the line above passes', faultsOf('export const J = () => (\n  <div>\n    {/* refusal-line: a gift reveal, not a refusal */}\n    <p role="alert">{x}</p>\n  </div>\n);\n').length === 0);
 check('a reasoned // marker on the line above a property passes', faultsOf("const a = {\n  // refusal-line: shows sentence() itself\n  role: 'alert',\n};\n").length === 0);
+check('a // marker on its own line between attributes, directly above role="alert", passes', faultsOf('export const J = () => (\n  <p\n    className="x"\n    // refusal-line: a gift reveal, not a refusal\n    role="alert"\n  >{x}</p>\n);\n').length === 0);
+check('role={cond ? \'status\' : undefined} passes', faultsOf("export const J = () => <p role={c ? 'status' : undefined}>{x}</p>;\n").length === 0);
 check('role="alert" inside RefusalLine.tsx passes', faultsOf('export const R = () => <p role="alert">{x}</p>;\n', 'engine/ui/glass/RefusalLine.tsx').length === 0);
 check('role="status" passes', faultsOf('export const J = () => <p role="status">{x}</p>;\n').length === 0);
 check('role: \'status\' passes', faultsOf("const a = { role: 'status' };\n").length === 0);

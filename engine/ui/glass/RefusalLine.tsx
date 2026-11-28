@@ -5,7 +5,7 @@
  *
  * `sentence` changes casing and a final stop and nothing else: the first letter is capitalized when it is a lowercase letter and the text does
  * not open with a known name (a mask the player plays, a card's key or name), which keeps its own case; a period is added unless the text,
- * trailing spaces trimmed, already ends in `.`, `!`, `?` or `…`. A sentence run through it again comes back the same. The names come from the
+ * trailing whitespace trimmed, already ends in `.`, `!`, `?` or `…` (inside closing quotes or brackets or not). A sentence run through it again comes back the same. The names come from the
  * player's own store and the instance's public rules, so they decide only the case of one letter in text the server already sent; nothing
  * is requested, sent or timed ("A response never proves a private fact"). The sign-in and admin screens, and a story, draw without a
  * player or an instance, so both are read where there is one.
@@ -31,7 +31,8 @@ export function useRefusalNames(): readonly string[] {
 
 export function RefusalLine({ children, as = 'p', ...rest }: { readonly children: string | null; readonly as?: 'p' | 'div'; readonly className?: string; readonly id?: string } & DataAttributes): ReactNode {
   const names = useRefusalNames();
-  if (children === null || children === '') return null;
+  const words = children === null ? '' : sentence(children, names);
+  if (words === '') return null;
   const Tag = as;
-  return <Tag role="alert" {...rest}>{sentence(children, names)}</Tag>;
+  return <Tag role="alert" {...rest}>{words}</Tag>;
 }
