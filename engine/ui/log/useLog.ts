@@ -175,12 +175,12 @@ export function useLog(api: KayfaApi, doc: LogDoc, mine: readonly MyCharacter[],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each document
   }, [api, doc]);
 
-  /* The opens of the boxes the player's lines are about (useBoxOpens): added to the Acts the lines read. The boxes left on the player's posts, and the boxes the player's own characters wrapped a gift in (the giver's wrap row says which), whose open says what became of the gift. */
+  /* The opens of the boxes the player's lines are about (useBoxOpens): added to the Acts the lines read. The boxes left on the player's posts, and the boxes the player's own characters left (the box's own `played` row says which, whatever it holds: a gear leaves no row of its own), whose open says what was inside and what became of it. One read for the page's boxes, asked once for each box (useBoxOpens). */
   const wraps = useCallback((key: unknown) => instance.cards.some((c) => c.wraps === true && c.key === key), [instance.cards]);
   const authored = useMemo(() => new Set(current.log.playsOnMine.filter((p) => p.reach === 'post' && wraps(current.acts.get(p.play)?.payload.card)).map((p) => p.play)), [current.log.playsOnMine, current.acts, wraps]);
   const boxes = useMemo(() => [...new Set([...authored, ...current.log.cards.flatMap((c) => {
     const play = c.kind === 'played' && c.act !== null ? current.acts.get(c.act) : undefined;
-    return play?.kind === 'card' && play.payload.card !== c.card && wraps(play.payload.card) ? [play.id] : [];
+    return play?.kind === 'card' && wraps(play.payload.card) ? [play.id] : [];
   })])], [authored, current.log.cards, current.acts, wraps]);
   useBoxOpens(api, doc, boxes,
     (forDoc, opens) => setHeld((now) => (now.doc !== forDoc ? now : { ...now, acts: new Map([...now.acts, ...opens.map((a) => [a.id, a] as const)]) })));

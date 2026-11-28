@@ -1,10 +1,12 @@
 /**
- * A present's two log lines, end to end on the fake (#1288 and the owner's "name the item"): the giver's "Your present was opened" and the author's "it was {Card}, which could not land".
- * Each is read from what both backends write for real: the giver's own wrap row and the box's open Act (the giver's line), and the author's own line, read from the open Act's `inside`. Nothing here is built by hand.
+ * A present's log lines on both sides, end to end on the fake (#1288 and the owner's "name the item"): wrap as the giver, open as the author with `openGift`, and render both `logRows`. Nothing here is built by hand.
+ * Each of the four outcomes (landed, returned, a card given, a gear given) says the same thing to both players, from what both backends write: the giver's own wrap row and the box's open Act (which names what was inside),
+ * and the author's own line from the same Act. A third account's log holds no row about the box.
  */
 import { cleanup, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Instance, Settings } from '../../rules/types.ts';
+import type { Gift } from '../../rules/cards.ts';
 import { landsOn, type CardEffect, type CardTarget } from '../../rules/cards.ts';
 import type { Fake } from '../data/fake.ts';
 import { loadLog, type LogDoc } from '../glass-docs.ts';
@@ -18,7 +20,7 @@ const base = { playPrice: () => 0, validateConfig: (c: unknown) => okv(c ?? {}) 
 const blot = { ...base, key: 'blot', name: 'Blot', alignment: 'salty' as const, rarity: 'common' as const, stack: 2, canApply: () => okv(undefined) };
 const shield = { ...base, key: 'shield', name: 'Shield', alignment: 'sweet' as const, rarity: 'uncommon' as const, play: 'use' as const, gimmick: { kind: 'ward' as const, upTo: 'uncommon' as const }, lasts: { unit: 'day' as const, count: 7 }, canApply: () => okv(undefined) };
 const box = { ...base, key: 'present', name: 'Present For You', alignment: 'sweet' as const, rarity: 'uncommon' as const, wraps: true as const, stack: 1, playPrice: () => 150, canApply: (t: CardTarget, e: readonly CardEffect[], _c: unknown, now?: Date) => landsOn({ key: 'present', stack: 1 }, t, e, now) };
-const world: Instance = { ...testInstance, cards: [...testInstance.cards, blot, shield, box], settings: { ...testInstance.settings, economy: {} } as Settings };
+const world: Instance = { ...testInstance, gear: [{ key: 'hat', name: 'Top Hat', line: 'Tall.', rarity: 'common' }], cards: [...testInstance.cards, blot, shield, box], settings: { ...testInstance.settings, economy: {} } as Settings };
 
 function setup() {
   const fake = buildWorld(undefined, world);
@@ -29,12 +31,15 @@ function setup() {
   const { act: opener } = fake.seed.thread('general', boFace, 'Hello', 'x'.repeat(30));
   fake.seed.cards(ana, { present: 2, blot: 2 });
   fake.seed.cards(bo, { shield: 1 });
+  fake.seed.gear(ana, { hat: 1 });
+  const carol = fake.seed.account('carol');
   fake.seed.wallet(ana, 600);
   fake.signInAs(ana);
-  return { fake, ana, bo, anaFace, boFace, opener };
+  return { fake, ana, bo, carol, anaFace, boFace, opener };
 }
 const must = async <T,>(p: Promise<{ ok: true; value: T } | { ok: false; error: string }>): Promise<T> => { const a = await p; if (!a.ok) throw new Error(a.error); return a.value; };
-const wrap = (fake: Fake, anaFace: string, opener: string) => must(fake.playCard('present', anaFace, opener, {}, '', 'post', undefined, undefined, undefined, undefined, { kind: 'card', card: 'blot', config: {}, how: 'spring' }));
+const wrapGift = (fake: Fake, anaFace: string, opener: string, gift: Gift) => must(fake.playCard('present', anaFace, opener, {}, '', 'post', undefined, undefined, undefined, undefined, gift));
+const wrap = (fake: Fake, anaFace: string, opener: string) => wrapGift(fake, anaFace, opener, { kind: 'card', card: 'blot', config: {}, how: 'spring' });
 const logOf = async (fake: Fake) => {
   const boot = await fake.boot();
   const doc = await loadLog({ api: fake, signedIn: () => true }, () => Promise.resolve());
@@ -42,28 +47,27 @@ const logOf = async (fake: Fake) => {
 };
 const rowText = () => [...document.querySelectorAll('tbody tr')].map((r) => r.textContent ?? '');
 
+const row = (text: string) => rowText().find((t) => t.includes(text));
+const OPENED = 'Your present was opened';
+
 describe('a present in the log', () => {
-  test('the giver is told their present was opened and what landed, from the rows the backend wrote', async () => {
+  test('landed: the giver is told what landed, and the author that they opened it', async () => {
     const { fake, ana, bo, anaFace, opener } = setup();
     const wrapped = await wrap(fake, anaFace, opener);
     fake.signInAs(bo);
     expect((await must(fake.openGift(wrapped.id))).did).toBe('landed');
+    await logOf(fake);
+    await waitFor(() => expect(row('You opened a present')).toBeDefined());
+    expect(row('You opened a present')).toContain('You opened a present from Ana Face on your post #1: it was Blot.');
+    cleanup();
     fake.signInAs(ana);
     await logOf(fake);
-    await waitFor(() => expect(screen.getByText('Your present was opened')).toBeInTheDocument());
-    const row = rowText().find((t) => t.includes('Your present was opened'))!;
-    expect(row).toContain('Bo Face opened your Present For You on Bo Face\'s post #1, and your Blot landed.');
+    await waitFor(() => expect(screen.getByText(OPENED)).toBeInTheDocument());
+    expect(row(OPENED)).toContain("Bo Face opened your present on Bo Face's post #1: Blot landed.");
+    expect(screen.getByText('You wrapped Blot in Present For You')).toBeInTheDocument();
   });
 
-  test('the giver of a present still shut is told nothing of an open', async () => {
-    const { fake, anaFace, opener } = setup();
-    await wrap(fake, anaFace, opener);
-    await logOf(fake);
-    await screen.findByText('You wrapped Blot in Present For You');
-    expect(screen.queryByText('Your present was opened')).toBeNull();
-  });
-
-  test('the author of a post is told what was in a gift that went back, and the giver\'s log still says only that it came back', async () => {
+  test('returned: the author is told what was inside and that it went back; the giver\'s log says only that it came back', async () => {
     const { fake, ana, bo, boFace, anaFace, opener } = setup();
     const wrapped = await wrap(fake, anaFace, opener);
     fake.signInAs(bo);
@@ -71,11 +75,88 @@ describe('a present in the log', () => {
     expect((await must(fake.openGift(wrapped.id))).did).toBe('returned');
     await logOf(fake);
     await waitFor(() => expect(rowText().some((t) => t.includes('it was Blot, which could not land'))).toBe(true));
-    expect(rowText().find((t) => t.includes('it was Blot'))).toContain('You opened a present from Ana Face on your post #1: it was Blot, which could not land: this post\'s Shield turns away cards up to uncommon, so it went back to Ana Face.');
+    expect(row('it was Blot')).toContain('You opened a present from Ana Face on your post #1: it was Blot, which could not land: this post\'s Shield turns away cards up to uncommon, so it went back to Ana Face.');
     cleanup();
     fake.signInAs(ana);
     await logOf(fake);
     await screen.findByText('Your Blot came back');
-    expect(screen.queryByText('Your present was opened')).toBeNull();
+    expect(screen.queryByText(OPENED)).toBeNull();
+  });
+
+  test('a card given: the author is told it is in their hand, once, and the giver is told who got it', async () => {
+    const { fake, ana, bo, anaFace, opener } = setup();
+    const wrapped = await wrapGift(fake, anaFace, opener, { kind: 'card', card: 'blot', config: {}, how: 'give' });
+    fake.signInAs(bo);
+    expect((await must(fake.openGift(wrapped.id))).did).toBe('given');
+    await logOf(fake);
+    await waitFor(() => expect(row('You opened a present')).toBeDefined());
+    expect(row('You opened a present')).toContain("You opened a present from Ana Face on your post #1: it was Blot, and it's in your hand now.");
+    /* The opener's own `given` ledger row is that line, not a second one. */
+    expect(rowText().filter((t) => t.includes('Blot'))).toHaveLength(1);
+    cleanup();
+    fake.signInAs(ana);
+    await logOf(fake);
+    await waitFor(() => expect(screen.getByText(OPENED)).toBeInTheDocument());
+    expect(row(OPENED)).toContain("Bo Face opened your present on Bo Face's post #1: Bo Face got your Blot.");
+    expect(screen.getByText('You wrapped Blot to give in Present For You')).toBeInTheDocument();
+    expect(row('You wrapped Blot to give')).toContain('If an admin ends the box, it comes back to you. Nothing comes back for a box left unopened.');
+  });
+
+  test('a gear given: the author is told it is in their wardrobe, and the giver is told who got it', async () => {
+    const { fake, ana, bo, anaFace, opener } = setup();
+    const wrapped = await wrapGift(fake, anaFace, opener, { kind: 'gear', gear: 'hat' });
+    fake.signInAs(bo);
+    expect((await must(fake.openGift(wrapped.id))).did).toBe('given');
+    await logOf(fake);
+    await waitFor(() => expect(row('You opened a present')).toBeDefined());
+    expect(row('You opened a present')).toContain("You opened a present from Ana Face on your post #1: it was Top Hat, and it's in your wardrobe now.");
+    cleanup();
+    fake.signInAs(ana);
+    await logOf(fake);
+    await waitFor(() => expect(screen.getByText(OPENED)).toBeInTheDocument());
+    expect(row(OPENED)).toContain("Bo Face opened your present on Bo Face's post #1: Bo Face got your Top Hat.");
+    expect(screen.getByText('You wrapped Top Hat in Present For You')).toBeInTheDocument();
+    expect(row('You wrapped Top Hat')).toContain('If an admin ends the box, it comes back to your wardrobe. Nothing comes back for a box left unopened.');
+    /* A gear's wrap has no Aura of its own beyond the box's. */
+    expect(rowText().filter((t) => t.includes('Top Hat'))).toHaveLength(2);
+  });
+
+  test('a third account\'s log holds no row about the box', async () => {
+    const { fake, bo, carol, anaFace, opener } = setup();
+    const { act: other } = fake.seed.thread('general', fake.seed.character(bo, 'Bo Alt', 'face'), 'Again', 'y'.repeat(30));
+    const wrapped = await wrap(fake, anaFace, opener);
+    const gear = await wrapGift(fake, anaFace, other, { kind: 'gear', gear: 'hat' });
+    fake.signInAs(bo);
+    await must(fake.openGift(wrapped.id));
+    await must(fake.openGift(gear.id));
+    fake.signInAs(carol);
+    await logOf(fake);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(rowText().filter((t) => /present|Present For You|Blot|Top Hat/u.test(t))).toEqual([]);
+  });
+
+  test('the giver of presents still shut is told nothing of an open', async () => {
+    const { fake, anaFace, opener } = setup();
+    await wrap(fake, anaFace, opener);
+    await logOf(fake);
+    await screen.findByText('You wrapped Blot in Present For You');
+    expect(screen.queryByText(OPENED)).toBeNull();
+  });
+
+  test('the opens of a page of boxes are read in one call, not one for each box', async () => {
+    const { fake, ana, bo, anaFace, opener } = setup();
+    const a = await wrap(fake, anaFace, opener);
+    const { act: other } = fake.seed.thread('general', fake.seed.character(bo, 'Bo Alt', 'face'), 'Again', 'y'.repeat(30));
+    const b = await wrapGift(fake, anaFace, other, { kind: 'card', card: 'blot', config: {}, how: 'give' });
+    fake.signInAs(bo);
+    await must(fake.openGift(a.id));
+    await must(fake.openGift(b.id));
+    fake.signInAs(ana);
+    const spy = vi.spyOn(fake, 'cardEnds');
+    await logOf(fake);
+    await waitFor(() => expect(screen.getAllByText(OPENED)).toHaveLength(2));
+    const asked = spy.mock.calls.filter(([ids]) => ids.includes(a.id) || ids.includes(b.id));
+    expect(asked).toHaveLength(1);
+    expect([...asked[0]![0]].sort()).toEqual([a.id, b.id].sort());
   });
 });

@@ -2320,7 +2320,7 @@ describe('a present and its gift', () => {
 
   /* The author's side and the giver's, once a box is opened: the gift's own play carries the open that landed it (`opened`), and a box still shut says only that a present was left. */
   describe('left, opened and landed', () => {
-    const landed = [...acts.slice(0, 2), act('open2', 'open_gift', 's', { targetActId: 'box1', payload: { box: 'box1', did: 'landed', gift: 'gift1', why: null } }),
+    const landed = [...acts.slice(0, 2), act('open2', 'open_gift', 's', { targetActId: 'box1', payload: { box: 'box1', did: 'landed', how: 'spring', inside: { card: 'typist' }, gift: 'gift1', why: null } }),
       act('gift1', 'card', 'p', { targetActId: 'post3', payload: { card: 'typist', opened: 'open2' } })];
     const author = [char('s', 'Spritey', 'face')];
     const asAuthor = (acts2: readonly Act[], plays: Log['playsOnMine']) =>
@@ -2347,7 +2347,7 @@ describe('a present and its gift', () => {
     test('the giver is told their present was opened and what landed, and that nothing more was charged: from their own wrap row and the box\'s open, not from a row of the landed play', () => {
       const giver = (acts2: readonly Act[]) => logRows(data({ log: { ...empty, cards: [{ card: 'present', kind: 'played', act: 'box1', price: 150, at }, { card: 'typist', kind: 'played', act: 'box1', price: 0, at }] }, mine, acts: new Map(acts2.map((a) => [a.id, a])), names: new Map([['s', 'Spritey']]) }), w, 600, null);
       const row = giver(landed).find((r) => r.what === 'Your present was opened')!;
-      expect(text(row)).toBe('Spritey opened your Present For You on Spritey\'s post #3, and your Typist landed.');
+      expect(text(row)).toBe('Spritey opened your present on Spritey\'s post #3: Typist landed.');
       expect(row.aura).toBe(0);
       expect(row.key).toBe('opened:open2');
       /* Still shut, or sent back (that is the returned row's): no such line. */

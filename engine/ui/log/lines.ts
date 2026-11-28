@@ -885,6 +885,8 @@ function cardRows(data: LogData, words: Words): LogRow[] {
     if (e.kind === 'found') return;
     /* A seed's rows (the card retirement design, section 4): a renamed copy's `renamedIn` is the `renamedOut`'s line's, and a withdrawn copy in a pack is its opening's. */
     if (e.kind === 'renamedIn') return;
+    /* A card a present gave the player is the open's line, "You opened a present" (`playsOnMineRows`), once. */
+    if (e.kind === 'given') return;
     const sameSeed = (x: CardEvent) => x.kind === e.kind && x.card === e.card && x.pack === undefined && micros(x.at) === at(e.at);
     if (e.kind === 'withdrawn' && e.pack === undefined) {
       const group = data.log.cards.filter(sameSeed);
@@ -1004,27 +1006,52 @@ function cardRows(data: LogData, words: Words): LogRow[] {
     const play = e.act ? data.acts.get(e.act) : undefined;
     const post = play?.targetActId ? data.acts.get(play.targetActId) : undefined;
     const caster = play?.character ?? null;
-    /* The card a present holds, bought at the wrap (design 1.4): its row names the box's Act, whose own card is the present. Said plainly: what it cost and what it will not give back (the Aura of a box left unopened or ended is never refunded, #1274). */
-    if (play?.kind === 'card' && typeof play.payload.card === 'string' && play.payload.card !== e.card && instance.cards.find((c) => c.key === play.payload.card)?.wraps === true) {
+    /* The card a present holds, bought at the wrap (design 1.4): its row names the box's Act, whose own card is the present. Said plainly: what it cost and what comes back. */
+    const boxCard = play?.kind === 'card' && typeof play.payload.card === 'string' && instance.cards.find((c) => c.key === play.payload.card)?.wraps === true ? play.payload.card : null;
+    /* The open Act of the box (public): it names what was inside and how it ended, for every outcome, and is the only thing the giver's own reads say of a box's contents once it is open. */
+    const opening = boxCard === null ? undefined : [...data.acts.values()].find((a) => a.kind === 'open_gift' && a.targetActId === e.act);
+    const inside = opening?.payload.inside as { readonly card?: unknown; readonly gear?: unknown } | undefined;
+    if (boxCard !== null && play && boxCard !== e.card) {
       const writes = instance.cards.find((c) => c.key === e.card)?.writes !== undefined;
       const place = post ? actLink(post, data, words, caster ?? undefined) : null;
+      /* A card to give carries no price, and so does a Move that costs nothing: what the giver's own rows show cannot tell the two apart until the open names how, so an unopened box says only what is true of both. */
+      const given = opening?.payload.how === 'give';
+      /* An open written before a box could give has no `how`, and was a spring. */
+      const sprung = opening === undefined ? e.price > 0 : !given;
       rows.push({
-        key: `wrapped:${e.act}:${e.card}`, kind: 'played', at: e.at, what: `You wrapped ${cardName(e.card)} in ${cardName(play.payload.card)}`,
-        details: [`As ${nameOf(caster, 'one of your characters')}, you left ${cardName(play.payload.card)} on `, place ?? 'a post', ` with ${cardName(e.card)} inside, for the post's author to open. `,
+        key: `wrapped:${e.act}:${e.card}`, kind: 'played', at: e.at, what: `You wrapped ${cardName(e.card)}${given ? ' to give' : ''} in ${cardName(boxCard)}`,
+        details: [`As ${nameOf(caster, 'one of your characters')}, you left ${cardName(boxCard)} on `, place ?? 'a post', ` with ${cardName(e.card)} inside, for the post's author to open. `,
           e.price > 0 ? `${cardName(e.card)} cost ${plain(e.price)} more${writes ? ', for the words it writes' : ''}, paid now.` : `${cardName(e.card)} cost nothing more.`,
-          ` If the author opens the box and the card cannot land, it comes back to your hand and what it cost is refunded; the box's own price is not. If an admin ends the box, the card comes back and nothing is refunded. Nothing is refunded for a box left unopened.`],
+          sprung
+            ? ` If the author opens the box and the card cannot land, it comes back to your hand and what it cost is refunded; the box's own price is not. If an admin ends the box, the card comes back and nothing is refunded. Nothing is refunded for a box left unopened.`
+            : ' If an admin ends the box, it comes back to you. Nothing comes back for a box left unopened.'],
         aura: -e.price, wallet: null, characters: caster ? [caster] : [],
       });
-      /* The author's open of the box, if it landed the gift (the box's open Act is public, and the giver's own wrap row above is what names the gift): the giver's own line says the author opened the box and what landed. Nothing more was charged: the gift was paid at the wrap. A gift that went back is the returned row's. */
-      const opening = [...data.acts.values()].find((a) => a.kind === 'open_gift' && a.targetActId === e.act && a.payload.did === 'landed');
-      if (opening) {
+      return;
+    }
+    /* The box's own row: the giver's line for the open ("Your present was opened"), read from this row and the open Act alone, and for a gear the wrap's row, which no other row of the giver's names (a gear leaves no card row). No ledger row names a landing, and none is needed. */
+    if (boxCard !== null && play && boxCard === e.card && opening) {
+      const place = post ? actLink(post, data, words, caster ?? undefined) : null;
+      const author = nameOf(opening.character, "The post's author");
+      const gearKey = typeof inside?.gear === 'string' ? inside.gear : null;
+      const gearName = gearKey === null ? null : instance.gear.find((g) => g.key === gearKey)?.name ?? 'a piece of gear';
+      if (gearName !== null) {
         rows.push({
-          key: `opened:${opening.id}`, kind: 'played', at: opening.createdAt, what: 'Your present was opened',
-          details: [`${nameOf(opening.character, "The post's author")} opened your ${cardName(play.payload.card)} on `, place ?? 'a post', `, and your ${cardName(e.card)} landed.`],
+          key: `wrapped:${e.act}:gear`, kind: 'played', at: e.at, what: `You wrapped ${gearName} in ${cardName(boxCard)}`,
+          details: [`As ${nameOf(caster, 'one of your characters')}, you left ${cardName(boxCard)} on `, place ?? 'a post', ` with ${gearName} inside, for the post's author to open. ${gearName} cost nothing more. If an admin ends the box, it comes back to your wardrobe. Nothing comes back for a box left unopened.`],
           aura: 0, wallet: null, characters: caster ? [caster] : [],
         });
       }
-      return;
+      const said = opening.payload.did === 'landed' ? `${cardName(inside?.card)} landed.`
+        : opening.payload.did === 'given' ? `${author} got your ${gearName ?? cardName(inside?.card)}.` : null;
+      /* A gift that went back is the returned row's. */
+      if (said !== null) {
+        rows.push({
+          key: `opened:${opening.id}`, kind: 'played', at: opening.createdAt, what: 'Your present was opened',
+          details: [`${author} opened your present on `, place ?? 'a post', `: ${said}`],
+          aura: 0, wallet: null, characters: caster ? [caster] : [],
+        });
+      }
     }
     /* A play beyond a post is named by its target's public name, and says nothing of the post it sits on. */
     const place = play ? placeOf(play, data) : null;
@@ -1147,6 +1174,17 @@ function cardRows(data: LogData, words: Words): LogRow[] {
           /* The card is named from the open Act's own `inside`; an open written before that was added names none, and the line says what is true without it. */
           details: gift ? [`You opened a present from ${giver} on `, place, `: it was ${cardName(gift)}, which could not land${why ? `: ${why}` : ''}, so it went back to ${giver}.`]
             : [`You opened a present from ${giver} on `, place, `. It could not land${why ? `: ${why}` : ''}, so it went back to ${giver}.`],
+          aura: 0, wallet: null, characters: post?.character ? [post.character] : [],
+        });
+      }
+      /* An open that gave a card or a gear lands no play of the giver's, so it is the author's own row: what was inside is in their hand or their wardrobe now. The player's own `given` ledger row is this line, not another. */
+      if (opening && opening.payload.did === 'given') {
+        const inside = opening.payload.inside as { readonly card?: unknown; readonly gear?: unknown } | undefined;
+        const gearKey = typeof inside?.gear === 'string' ? inside.gear : null;
+        const item = gearKey === null ? cardName(inside?.card) : instance.gear.find((g) => g.key === gearKey)?.name ?? 'a piece of gear';
+        rows.push({
+          key: `onMine:${opening.id}`, kind: 'onMine', at: opening.createdAt, what: 'You opened a present',
+          details: [`You opened a present from ${giver} on `, place, `: it was ${item}, and it's in your ${gearKey === null ? 'hand' : 'wardrobe'} now.`],
           aura: 0, wallet: null, characters: post?.character ? [post.character] : [],
         });
       }

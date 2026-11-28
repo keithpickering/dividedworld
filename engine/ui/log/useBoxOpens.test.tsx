@@ -52,4 +52,13 @@ describe('useBoxOpens', () => {
     expect(api.cardEnds).toHaveBeenCalledTimes(2);
     expect(got).toEqual(['open-a']);
   });
+
+  test('a page of boxes is one read, however many boxes it holds', async () => {
+    const api = apiOf(async (ids) => ids.map(open));
+    const doc = {};
+    renderHook(() => useBoxOpens(api, doc, ['a', 'b', 'c', 'd'], () => undefined));
+    await flush();
+    expect(api.cardEnds).toHaveBeenCalledTimes(1);
+    expect(api.cardEnds).toHaveBeenCalledWith(['a', 'b', 'c', 'd']);
+  });
 });
