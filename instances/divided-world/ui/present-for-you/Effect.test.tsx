@@ -132,7 +132,18 @@ describe('the box, for the post\'s author', () => {
       expect(two().getByRole('button', { name: 'Open' })).toHaveFocus();
     });
 
-    test('a box the page\'s plays report opened is dropped from the memory, so nothing of it is kept', async () => {
+    test('a box the page\'s plays report opened, with no open of this screen\'s own out, is dropped from the memory, so nothing of it is kept', async () => {
+      let hear: (opened: boolean) => void = () => {};
+      const Host = () => { const [opened, set] = useState(false); hear = set; return <PresentEffect {...propsOf({ author: true, plays: [box(opened ? { opened: true } : {})] })} />; };
+      const { container } = renderInWorld(<Host />, { instance, cards: cardsUi });
+      expect(openButton()).toBeEnabled();
+      act(() => { hear(true); });
+      expect(container.querySelector('.dw-present')).toBeNull();
+      act(() => { hear(false); });
+      expect(openButton()).toBeEnabled();
+    });
+
+    test('a box heard opened while this screen\'s own open of it is still out stays drawn, mid-unwrap, until the answer says what became of it', async () => {
       let hear: (opened: boolean) => void = () => {};
       const Host = () => { const [opened, set] = useState(false); hear = set; return <PresentEffect {...propsOf({ author: true, plays: [box(opened ? { opened: true } : {})] })} />; };
       let held: Fake | undefined;
@@ -141,10 +152,8 @@ describe('the box, for the post\'s author', () => {
       await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Open' })); });
       expect(openButton()).toBeDisabled();
       act(() => { hear(true); });
-      expect(container.querySelector('.dw-present')).toBeNull();
-      /* Were the entry kept, a box of this id shown again would still be mid-unwrap and disabled. */
-      act(() => { hear(false); });
-      expect(openButton()).toBeEnabled();
+      expect(container.querySelector('.dw-present')).not.toBeNull();
+      expect(openButton()).toBeDisabled();
     });
 
     test('a sign-out and a sign-in as another account on the same backend starts with nothing remembered', async () => {

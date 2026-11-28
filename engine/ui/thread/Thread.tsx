@@ -858,6 +858,12 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
           if (ended) dispatch({ type: 'uncut', act: ended.act });
           return;
         }
+        /* The post's author opened a box: it is over for every reader, the opening is public, and the box's mark says so (`cardEnds` reads the same Act after a page is read again). */
+        if (a.kind === 'open_gift') {
+          const opening = openingOf(a);
+          if (typeof a.targetActId === 'string') plays.setOpened([a.targetActId], opening ? { [a.targetActId]: opening } : {});
+          return;
+        }
         /* A card set face down is a back on its post; a spring reveals the back in its place, moving no mark (the card mechanic's design). */
         if (a.kind === 'set' || a.kind === 'spring') {
           /* A lockout spring stamps LOCKED OUT on the character it locks, for this thread, until its time (or an admin's end of it). */

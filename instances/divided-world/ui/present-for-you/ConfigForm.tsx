@@ -15,6 +15,7 @@ import { Postcard } from '../../../../engine/ui/cards/Postcard.tsx';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import type { ConfigFormProps } from '../../../../engine/ui/cards/types.ts';
 import { presentForYou } from '../../cards/present-for-you.ts';
+import './present.css';
 
 export const LEAD = "Choose what to wrap: a Move to play on the post when it's opened, a card to give, or a piece of gear. Only the post's author can open it. Until then no other player sees what's inside; once it's opened, everyone can.";
 export const NONE = "You hold nothing a present can hold.";

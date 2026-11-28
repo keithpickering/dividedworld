@@ -43,17 +43,18 @@
  * The play form's two groups (ConfigForm.tsx): a heading (the form's shared label), then entries, each a face or default view beside its name and choice. The radios are native, so focus is
  * the platform's ring; every choice is at least 44px tall.
  */
-.dw-present-form { display: grid; gap: 14px; }
-.dw-present-cards, .dw-present-group { display: grid; gap: 8px; }
+.dw-present-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.dw-present-cards, .dw-present-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 /* Fieldsets drawn as plain groups: no border, padding or margin of the browser's own, and free to shrink in the grid. */
 fieldset.dw-present-cards, fieldset.dw-present-group { border: 0; padding: 0; margin: 0; min-width: 0; }
 .dw-present-group > legend { padding: 0; margin-bottom: 8px; }
-.dw-present-form .dw-present-entry { display: flex; align-items: center; gap: 0.75rem; margin-block: 0; }
+/* An entry stacks: its face (or the gear's view), then its name, then its choices, each on its own line within the panel's width. */
+.dw-present-form .dw-present-entry { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; margin-block: 0 0.5rem; min-width: 0; max-width: 100%; }
 .dw-present-face { flex: none; display: block; }
 .dw-present-face .kb-postcard { max-width: 4.5rem; }
 .dw-present-name { font-weight: 800; color: var(--kb-glass-text); }
-.dw-present-ways { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
-.dw-present-card { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; cursor: pointer; color: var(--kb-glass-text); }
+.dw-present-ways { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; min-width: 0; max-width: 100%; }
+.dw-present-card { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; min-width: 0; max-width: 100%; overflow-wrap: anywhere; cursor: pointer; color: var(--kb-glass-text); }
 .dw-present-card input { flex: none; margin: 0; }
 .dw-present-card:has(input:focus-visible) { outline: 2px solid var(--kb-glass-ready-text); outline-offset: 2px; }
 .dw-present-gear { width: 3rem; max-height: 4.5rem; object-fit: contain; flex: none; }

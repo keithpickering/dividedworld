@@ -20,6 +20,7 @@ import type { Id } from '../../../../engine/ui/data/api.ts';
 import { faceOf, plainRefusal, withCardEconomy } from '../../../../engine/ui/cards/faces.ts';
 import { Postcard } from '../../../../engine/ui/cards/Postcard.tsx';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
+import { memoryOf, remember, type Entry, type Inside } from './memory.ts';
 import './present.css';
 
 /** How long the unwrap plays, ms. The same wait is the box's whole open under motion; under reduced motion there is none. */
@@ -41,7 +42,6 @@ const returnedWords = (why: string | null, giver: string): string => `It could n
 /** What an open came to: the gift landed, or went back with the words the refusal used. */
 type Outcome = { readonly did: 'landed' | 'returned' | 'given'; readonly why: string | null };
 /** What a given box held, as the open Act names it. */
-type Inside = { readonly card: string } | { readonly gear: string };
 const insideOf = (v: unknown): Inside | null => { const o = v as Record<string, unknown> | null; return o && typeof o.card === 'string' ? { card: o.card } : o && typeof o.gear === 'string' ? { gear: o.gear } : null; };
 const outcomeOf = (payload: Readonly<Record<string, unknown>>): Outcome => ({ did: payload.did === 'returned' ? 'returned' : payload.did === 'given' ? 'given' : 'landed', why: typeof payload.why === 'string' && payload.why !== '' ? payload.why : null });
 
@@ -61,33 +61,6 @@ function Box() {
     </svg>
   );
 }
-
-/**
- * What this screen has seen of its boxes' opens, kept outside the component. When the gift lands the post's effects nest anew (the gift's card wraps, or is wrapped by, this one), and React mounts
- * this effect afresh: state held in it, and the timer it set, are lost with the unwrap half played, and the box (which the page's own plays learn is opened only later) is drawn again with its Open.
- * It is kept per box (its unwrap, its being over, the line saying what became of it, whether focus is owed to that line), per account (a sign-out and a sign-in as another on the same backend starts
- * empty) and per backend (`api`, so a world and a test start empty). An entry is dropped once the page's own plays report its box opened, keeping only the line a returned gift said.
- */
-interface Entry { readonly post: Id; readonly gone: boolean; readonly unwrapping: boolean; readonly said: string | null; readonly inside: Inside | null; readonly moved: boolean }
-interface Memory { boxes: ReadonlyMap<Id, Entry>; readonly listeners: Set<() => void> }
-const memories = new WeakMap<object, Map<string, Memory>>();
-const memoryOf = (api: object, account: Id | null): Memory => {
-  let byAccount = memories.get(api);
-  if (!byAccount) { byAccount = new Map(); memories.set(api, byAccount); }
-  const key = account ?? '';
-  let m = byAccount.get(key);
-  if (!m) { m = { boxes: new Map(), listeners: new Set() }; byAccount.set(key, m); }
-  return m;
-};
-const fresh = (post: Id): Entry => ({ post, gone: false, unwrapping: false, said: null, inside: null, moved: false });
-/** Changes one box's entry (made when there is none), or drops it when the change says null. */
-const remember = (m: Memory, box: Id, post: Id, change: (was: Entry) => Entry | null): void => {
-  const next = new Map(m.boxes);
-  const to = change(m.boxes.get(box) ?? fresh(post));
-  if (to === null) next.delete(box); else next.set(box, to);
-  m.boxes = next;
-  for (const l of [...m.listeners]) l();
-};
 
 /**
  * What a given box held, lifting out of it: the card's face or the gear's default view, placed against the box where it sat. It fills nothing. Under reduced motion it is shown at once, with no lift.
@@ -130,10 +103,16 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
 
   /* A box the page's own plays report opened has no more to remember but a returned gift's words. */
   useEffect(() => {
-    for (const p of plays) if (p.opened && mine(p.id) !== undefined) remember(memory, p.id, post.id, (was) => (was.said === null ? null : { ...was, gone: false, unwrapping: false, moved: false }));
+    /* The thread's channel can say the box is opened before this screen's own open has its answer: the entry of an open still out (unwrapping, nothing said yet) is kept for the answer to fill. */
+    for (const p of plays) {
+      const was = p.opened ? mine(p.id) : undefined;
+      /* Only a change is written: every write is heard by this effect again. */
+      if (was !== undefined && !(was.said === null && was.unwrapping) && !(was.said !== null && !was.gone && !was.unwrapping && !was.moved)) remember(memory, p.id, post.id, (e) => (e.said === null ? null : { ...e, gone: false, unwrapping: false, moved: false }));
+    }
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const live: readonly CardPlay[] = plays.filter((p) => !p.opened && !p.reversed && mine(p.id)?.gone !== true);
+  /* A box heard opened is still drawn while this screen's own open of it plays out (its unwrap), and goes with it. */
+  const live: readonly CardPlay[] = plays.filter((p) => (!p.opened || mine(p.id)?.unwrapping === true) && !p.reversed && mine(p.id)?.gone !== true);
   const author = nameOf(post.character);
   const acts = reader.author && moment === null && !still;
   const shown = live.length > 0;

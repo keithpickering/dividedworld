@@ -20,7 +20,7 @@ import { DIAL_STEP } from '../instances/divided-world/ui/tune-it-out/tuning.ts';
  * it is drawn (`plant`): a head pushed past the border, a key that does nothing, a close that really closes, a layer that takes no pointer. It never removes the card or skips the action, and the case fails at the assertion its comment names.
  * Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run, so a misspelled poison cannot pass for a green case.
  */
-const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-reel', 'heads-keys', 'heads-still', 'slog-type', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-lock', 'tune-reload', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-open', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'order', 'order-ads', 'axe', 'axe-small', 'yws-offset'] as const;
+const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-reel', 'heads-keys', 'heads-still', 'slog-type', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-lock', 'tune-reload', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-open', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'axe-small', 'yws-offset'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key) && !key.startsWith('season-two')) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/season-two-cards.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: string): boolean => { if (!(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`poisoned('${key}'): not in POISON_KEYS`); return POISONED.has(key) || POISONED.has('all'); };
@@ -761,11 +761,10 @@ test.describe('Present For You, what it holds', () => {
   }
 
   /**
-   * The page reads the thread again, as it does when its channel rejoins: that read is where a page learns a box was opened (the channel's own `open_gift` Act is not heard live, which this suite reports), and the post's mark says so.
+   * The page hears the box opened on its channel, with no read again (no rejoin): the post's mark says so.
    */
   const presentMark = (page: Page) => article(page).locator('.kb-mark[data-kb-card="present-for-you"]');
-  const caughtUp = async (page: Page) => {
-    await page.evaluate(() => (globalThis as unknown as E2eWindow).__kbFake.broadcast.rejoin());
+  const heardOpen = async (page: Page) => {
     await expect(presentMark(page), 'the page learned the box was opened').toHaveAttribute('aria-label', /Opened/, { timeout: 10_000 });
   };
 
@@ -791,9 +790,14 @@ test.describe('Present For You, what it holds', () => {
     await expect(said.locator('.dw-present-reveal img'), 'the gear is drawn').toBeVisible();
     await expect(article(page).locator('.dw-present-open')).toHaveCount(0);
     await shot(page, '1-gear-reveal', article(page));
-    await caughtUp(page);
+    await heardOpen(page);
     const lens = await lensRow(page);
     await expect(lens, 'the Lens says the gear was given').toContainText(/Opened by Spritey, .*: it held Baseball Cap, given to Spritey\./);
+    /* The note is read in full on the row: not clipped by the row's width and not cut to an ellipsis. */
+    const note = lens.locator('.kb-lens-compact-words', { hasText: /^Opened by Spritey/ });
+    await expect(note).toBeVisible();
+    const clipped = await note.evaluate((el) => ({ across: el.scrollWidth > el.clientWidth, down: el.scrollHeight > el.clientHeight, ellipsis: getComputedStyle(el).textOverflow === 'ellipsis' && getComputedStyle(el).overflow !== 'visible' }));
+    expect(clipped, "the Lens shows the opened note in full").toEqual({ across: false, down: false, ellipsis: false });
     await shot(page, '4a-lens-gear-given');
   });
 
@@ -809,7 +813,7 @@ test.describe('Present For You, what it holds', () => {
     await expect(said, 'the reveal names the card').toContainText("You got Whoops!. It's in your hand.", { timeout: 10_000 });
     await expect(said.locator('.dw-present-reveal'), 'the card is drawn').toBeVisible();
     await shot(page, '2-card-reveal', article(page));
-    await caughtUp(page);
+    await heardOpen(page);
     const lens = await lensRow(page);
     await expect(lens, 'the Lens says the card was given').toContainText(/Opened by Spritey, .*: it held Whoops!, given to Spritey\./);
     await shot(page, '4b-lens-card-given');
@@ -826,7 +830,7 @@ test.describe('Present For You, what it holds', () => {
     await expect(article(page).locator('.dw-present-outcome')).toContainText('You opened it, and it landed on this post.', { timeout: 10_000 });
     await expect.poll(() => article(page).locator('canvas.kb-whoops-ink, .kb-whoops').count(), { message: 'the Move draws on the post', timeout: 10_000 }).toBeGreaterThan(0);
     await shot(page, '3-spring-landed', article(page));
-    await caughtUp(page);
+    await heardOpen(page);
     const lens = await lensRow(page);
     await expect(lens, 'the Lens says the Move was played').toContainText(/Opened by Spritey, .*: it held Whoops!, played on this post\./);
   });
@@ -843,7 +847,7 @@ test.describe('Present For You, what it holds', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
     await expect(article(page).locator('.dw-present-outcome'), 'the line says it went back').toContainText("It went back to Mrs. Hooligan's hand.", { timeout: 10_000 });
     await shot(page, '3b-returned', article(page));
-    await caughtUp(page);
+    await heardOpen(page);
     const lens = await lensRow(page);
     await expect(lens, 'the Lens names the return').toContainText(/it held Whoops!, which could not land: .*It went back to Mrs\. Hooligan\./);
   });
@@ -860,12 +864,15 @@ test.describe('Present For You, what it holds', () => {
       const w = globalThis as E2eWindow;
       const fake = w.__kbFake;
       const reader = (await fake.session()).account!;
+      /* The page is let settle as the author, and then as the reader again, so each sign-in's own read of the thread is done before the next (a switch of session is this test's device; a reader never makes one). */
       fake.signInAs(w.__kbDemo.other);
+      await new Promise((r) => setTimeout(r, 1500));
       const opened = await fake.openGift(id);
       if (!opened.ok) throw new Error(opened.error);
+      await new Promise((r) => setTimeout(r, 500));
       fake.signInAs(reader);
     }, box);
-    await caughtUp(page);
+    await heardOpen(page);
     await plant(page, 'gift-reader', () => { const reveal = document.createElement('span'); reveal.className = 'dw-present-reveal'; reveal.textContent = 'Baseball Cap'; [...document.querySelectorAll('.kb-act-main')].find((m) => m.textContent?.includes('THE-WORDS-OF-THE-SEASON-TWO-POST'))!.append(reveal); }, undefined);
     await expect(article(page).locator('.dw-present'), 'the box leaves').toHaveCount(0, { timeout: 10_000 });
     await expect(article(page).locator('.dw-present-reveal, .dw-present-outcome'), 'the reader sees no reveal').toHaveCount(0);
@@ -873,12 +880,9 @@ test.describe('Present For You, what it holds', () => {
     await expect(lens, 'the mark stays, with the Lens\'s words').toContainText(/Opened by Spritey, .*: it held Baseball Cap, given to Spritey\./);
   });
 
-  /**
-   * An axe check over the play form with both groups: Present For You chosen in the hand, a card and a piece of gear to wrap.
-   * Poison `gift-axe`: a radio with no label in the form; fails at axe's `label`.
-   */
-  test('axe finds nothing on the play form with both groups', async ({ page }) => {
-    await page.setViewportSize(DESK);
+  /** The play form for Present For You, as a player who holds the box, a card to wrap and a piece of gear sees it on a page `width` CSS pixels wide. */
+  async function openWrapForm(page: Page, width: number) {
+    await page.setViewportSize(width === DESK.width ? DESK : { width, height: 1500 });
     quiet(page);
     /* The hand and the wardrobe are read when the app starts, so the player holds the box, a card to wrap and a piece of gear from the first frame, with every card met so no callout hangs off a mark. */
     await page.addInitScript((gear) => {
@@ -905,6 +909,15 @@ test.describe('Present For You, what it holds', () => {
     await page.getByRole('button', { name: /^Play Present For You on post \d+$/u }).last().click();
     const dialog = page.getByRole('dialog', { name: 'Present For You' });
     await expect(dialog).toBeVisible();
+    return dialog;
+  }
+
+  /**
+   * An axe check over the play form with both groups: Present For You chosen in the hand, a card and a piece of gear to wrap.
+   * Poison `gift-axe`: a radio with no label in the form; fails at axe's `label`.
+   */
+  test('axe finds nothing on the play form with both groups', async ({ page }) => {
+    const dialog = await openWrapForm(page, DESK.width);
     await expect(dialog.getByText('From your hand')).toBeVisible();
     await expect(dialog.getByText('From your wardrobe')).toBeVisible();
     /* The defect: a choice with no name in the form. Fails at axe's `label`. */
@@ -913,6 +926,26 @@ test.describe('Present For You, what it holds', () => {
     await shot(page, '5-wrap-form', dialog);
     expect(await pageViolations(page), 'the form has no violation').toEqual([]);
   });
+
+  /**
+   * The play form's groups fit the panel: no entry, choice or group is wider than the panel that holds it, and the panel does not scroll sideways, on a desktop page and on a phone's width.
+   * Poison `gift-fit`: a choice that will not wrap (a long unbreakable label) in the form; fails at "nothing runs past the panel".
+   */
+  for (const width of [DESK.width, 374]) {
+    test(`the play form fits its panel at ${width}px wide`, async ({ page }) => {
+      const dialog = await openWrapForm(page, width);
+      await expect(dialog.getByText('From your wardrobe')).toBeVisible();
+      await plant(page, 'gift-fit', () => { const l = document.querySelector('.dw-present-card span')!; l.textContent = 'X'.repeat(80); (l as HTMLElement).style.whiteSpace = 'nowrap'; }, undefined);
+      await settled(page, { loops: true });
+      await shot(page, `5-wrap-form-${width}`, dialog);
+      const over = await dialog.evaluate((panel) => {
+        const box = panel.getBoundingClientRect();
+        const wide = [...panel.querySelectorAll<HTMLElement>('.dw-present-form, .dw-present-form *')].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.right > box.right + 0.5; }).map((el) => `${el.className || el.tagName}: ${Math.round(el.getBoundingClientRect().right - box.right)}px past`);
+        return { wide, scrolls: panel.scrollWidth > panel.clientWidth + 1 };
+      });
+      expect(over, 'nothing runs past the panel').toEqual({ wide: [], scrolls: false });
+    });
+  }
 });
 
 /* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ The order */

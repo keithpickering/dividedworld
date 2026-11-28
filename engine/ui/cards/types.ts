@@ -525,6 +525,11 @@ export interface CardUi {
    * (`rowOrderProblems`).
    */
   readonly fillsRow?: true;
+  /**
+   * Whether this card's `Effect` is still drawn for a play of it that has been opened (`CardPlay.opened`) on this reader's screen: the author who opened a box sees what became of it, in the effect, though the box
+   * itself is over. The engine asks for each opened play of the card on a post; the effect keeps its own memory of what it was asked to show, per backend (`api`) and account.
+   */
+  readonly lingers?: (api: object, account: Id | null, play: CardPlay) => boolean;
   /** What the engine mounts over a post's row while a play of this card is shut for this reader (`coversRow`); it is given the post's covering plays and the reader's state. */
   readonly Cover?: ComponentType<CoverProps>;
   /**

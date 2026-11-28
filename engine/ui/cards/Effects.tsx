@@ -87,7 +87,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   readonly nameOf: (character: Id | null) => string; readonly children: ReactNode;
 }) {
   const { api, ui, instance } = useKayfa();
-  const { actingCharacters, writingCharacters, hudCharacter, wallet, refresh } = usePlayer();
+  const { actingCharacters, writingCharacters, hudCharacter, wallet, refresh, session } = usePlayer();
   const play = usePlay();
   const here = usePlays(plays, post.id);
   /*
@@ -239,9 +239,11 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const keeping = useMemo(() => keepingKeys(instance.cards), [instance.cards]);
   /* The post's plays with the sign's count (`withHandedOut`), so a refunded cast arriving live redraws the sign. Only the post layer handed to Effects reads it; the moment, tails and drives reads below use `here.plays`, which carry no count. */
   const counted = useMemo(() => withHandedOut(here.plays), [here.plays]);
+  /* An opened play whose card says its effect still has something to show this reader (an author's reveal of what a box held) stays on the post's layer until it has shown it. */
+  const lingering = (p: CardPlay): boolean => p.opened === true && !p.reversed && !p.caught && !p.cut && !p.untaken && !p.faceDown && !p.reach && ui.cards.find((c) => c.key === p.card)?.lingers?.(api, session.account, p) === true;
   const layers = [
     ...above.map((l) => ({ reach: l.reach as Reach, acting: (l.reach === 'thread' || l.reach === 'character' ? playsFallingOn(l.drawn, post, keeping, now) : livePlays(l.drawn, now)).filter((p) => rewound === null || presenting || rewound.shows(p)), of: l.of })),
-    { reach: 'post' as Reach, acting: counted.filter((p) => actsOnPost(p) && !hidden.has(p.id)), of: here },
+    { reach: 'post' as Reach, acting: counted.filter((p) => (actsOnPost(p) || lingering(p)) && !hidden.has(p.id)), of: here },
   ];
   /*
    * A play's moment shown here (As it landed): it replaces the post's words and every effect inside the takeovers, which keep wrapping
