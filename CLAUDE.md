@@ -308,8 +308,10 @@ one plan, reviews it and owns its PR. The owner merges, except as Merging below 
   dispatches build sessions merges their PRs, its own design and plan PRs, and the owner's PRs the owner asks it to
   merge, once the PR's head is green in CI, it has no merge conflict, its review findings are answered, and no question
   to the owner waits on it. Merging changes no deployed database: applying migrations to an instance stays the owner's
-  go-ahead each time. A PR that changes this file, or that turns on a rule the owner was asked about, still waits on the
-  owner. This bullet is rewritten when the owner says the game has players.
+  go-ahead each time. A PR that changes this file, or whose work waits on a rule that fights the product (one the owner
+  was asked to clarify, whose answer is not yet written into the rule), still waits on the owner. A PR that builds the
+  owner's recorded answer to a question about applying a rule is merged like any other. This bullet is rewritten when
+  the owner says the game has players.
 - **Ticking the license box.** A session that opens a PR ticks the template's license box, "I license this
   contribution under the terms of the folders it changes", for the owner. It leaves the box unticked, and says why in the
   PR, when the PR carries new material made by the owner or anyone else that was not meant to be offered under the
