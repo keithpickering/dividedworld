@@ -63,8 +63,8 @@ const TIGHT = [
 ];
 
 /** The Lens's plain line for the sweep's rest, for a reader and for the author's airing. */
-const REST = 'Let go and the line you stopped on, and the one just read, stay clear until you hold again or leave the page.';
-const AUTHOR_REST = 'Let go and you keep what you cleared, and the line you stopped on stays clear until you hold again or leave the page.';
+const REST = 'Let go and the line you stopped on, and any line just read, stay clear until you hold again or leave the page.';
+const AUTHOR_REST = 'Let go and you keep what you cleared for good, any line just read with it, and the line you stopped on stays clear until you hold again or leave the page.';
 const DAY = 86_400_000;
 const NOW = Date.parse('2026-11-15T12:00:00Z');
 const ENDS = NOW + 3 * DAY;
@@ -394,7 +394,7 @@ describe('which play', () => {
   test('the control\'s description is the plan\'s, and the hidden live region is polite', () => {
     const s = setup();
     expect(WAVE_DESCRIBE).toContain(`for ${SMOKE.waved / 1000} seconds.`);
-    expect(wave(s).describe).toBe('Hold Space or Enter on this button to wave the smoke off line by line, at the pace of a hand. Let go and the lines you passed roll back in, but the line you stopped on and the one just read stay clear until you hold again. Hold to the end and the post stays clear for 20 seconds.');
+    expect(wave(s).describe).toBe('Hold Space or Enter on this button to wave the smoke off line by line, at the pace of a hand. Let go and the lines you passed roll back in, but the line you stopped on and any line just read stay clear until you hold again. Hold to the end and the post stays clear for 20 seconds.');
     expect(s.container.querySelector('[aria-live="polite"]')).toHaveClass('kb-visually-hidden');
   });
 
@@ -2999,6 +2999,45 @@ describe('what the smoke covers, said to the engine', () => {
       pass(LINE_MS / 2, 50);
       expect(reading(s, 700, 430)).toBe(true);
       release(s);
+    } finally {
+      Range.prototype.getClientRects = real;
+    }
+  });
+
+  /*
+   * A hold the post's laying out again ends (the words reflow mid-sweep, so the hold is let go) rests on the words it was on before the reflow: each line's words and the clearing's word are taken
+   * as the sweep reaches them, against the layout it read its lines in, and never by mapping the old layout's px onto the new one. Mapped so, the stopped line's band (420 to 480 of the box) would
+   * now find the read-out line's words (moved to 420 to 440), and the read-out line's (240 to 300) would find none and sit where they were.
+   */
+  test('a hold ended by the post being laid out again rests on the words it was on before the reflow', () => {
+    const lineTop: Record<string, number> = { 1: 170, 2: 350, 3: 530 };
+    const real = Range.prototype.getClientRects;
+    Range.prototype.getClientRects = function (this: Range) {
+      const ids = new Set<string>();
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) {
+        if (this.collapsed || !this.intersectsNode(n) || (n === this.endContainer && this.endOffset === 0) || (n === this.startContainer && this.startOffset >= n.data.length)) continue;
+        const id = n.parentElement?.closest('[data-line]')?.getAttribute('data-line');
+        if (id) ids.add(id);
+      }
+      return [...ids].map((id) => ({ left: 10, top: lineTop[id]!, width: 780, height: 20, right: 790, bottom: lineTop[id]! + 20, x: 10, y: lineTop[id]! })) as unknown as DOMRectList;
+    } as typeof real;
+    try {
+      const s = setup({ children: <div><span data-line="1">First line of the post.</span> <span data-line="2">Second line, <a href="https://example.com/">a link</a>.</span> <span data-line="3">Third line.</span></div> });
+      press(s);
+      pass(2 * LINE_MS + 500, 50);
+      expect(readout(s)).toBe('Second line.');
+      /* Still held, the post is laid out again: the hold is let go by the reflow, with the words already where they stand now. */
+      lineTop[2] = 520;
+      lineTop[3] = 640;
+      sizes = { ...BOX, height: 700 };
+      act(() => { for (const cb of sizeWatchers) cb(); });
+      pass(SMOKE.roll * 4);
+      expect(reading(s, 700, 430), 'the read-out line\'s words are open where they stand now').toBe(false);
+      expect(reading(s, 700, 550), 'and the stopped line\'s').toBe(false);
+      expect(reading(s, 700, 270), 'where the read-out line stood is smoke').toBe(true);
+      expect(reading(s, 200, 575), 'the clearing where it stopped is open where its words stand now').toBe(false);
+      expect(reading(s, 200, 450), 'and smoke where it stood').toBe(true);
     } finally {
       Range.prototype.getClientRects = real;
     }

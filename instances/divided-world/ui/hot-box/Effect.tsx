@@ -102,7 +102,7 @@ import { FOG, cellOrigin, coverageOf, makeField, pageCloud, paintFog, rowsOf, st
 import { SMOKE, airedOut, airedTop, coveredForPress, extendTrail, fogAlpha, hardDiscs, holeRadius, maskAlpha, openness, strength, sweepAt, type Clearing, type SweepLine, type TrailPoint } from './smoke.ts';
 import { FOG_BUDGET_MS, FOG_LEVEL_MOST, FOG_SHARE, RUNGS, forceFogLevel, forcedFogLevel, joinRest, ladder, nextPainterId, resetFogLadder, spend, type Rung } from './ladder.ts';
 import { IDLE_MS, emptyPointer, openClearings, prunePointer, usePointerClearings, velocityOf, type PointerModel } from './pointer.ts';
-import { bandsOf, pointOf, pointOn, wordsOn, type Band, type RestLine, type RestPoint } from './rest.ts';
+import { bandsOf, lineOn, pointFrom, pointOf, pointOn, wordsOn, type Band, type Mark, type RestLine, type RestPoint, type RestWords } from './rest.ts';
 import './hot-box.css';
 
 /* The ladder, the forced-colors hook and the scratch canvas moved to ladder.ts and paint.ts when the puff came to share them; what this file's tests and stories import is still here. */
@@ -110,7 +110,7 @@ export { FOG_BUDGET_MS, FOG_SHARE, forceFogLevel, resetFogLadder, forgetScratch,
 
 /** The control's label and its hidden description, which the Lens is given. */
 export const WAVE_LABEL = 'Wave the smoke';
-export const WAVE_DESCRIBE = `Hold Space or Enter on this button to wave the smoke off line by line, at the pace of a hand. Let go and the lines you passed roll back in, but the line you stopped on and the one just read stay clear until you hold again. Hold to the end and the post stays clear for ${SMOKE.waved / 1000} seconds.`;
+export const WAVE_DESCRIBE = `Hold Space or Enter on this button to wave the smoke off line by line, at the pace of a hand. Let go and the lines you passed roll back in, but the line you stopped on and any line just read stay clear until you hold again. Hold to the end and the post stays clear for ${SMOKE.waved / 1000} seconds.`;
 /** The line that stands where the words are for a screen reader while they are under smoke: the glass's voice, plain and true. It names the control the reader is given, `label` (the author is given Air it out once the hold is over). */
 export const smokedWay = (label: string): string => `This post is under smoke. To read it, open Hot Box in the cards on this post and hold ${label}.`;
 /** The same line for a post with a band aired from its top: it follows the aired lines' own words, and the smoke is over the rest. */
@@ -126,10 +126,11 @@ const STATE_WAVING = 'Waving it away';
 const STATE_AIRING = 'Airing it out';
 const STATE_WAVED = 'Waved clear for you';
 const STATE_AIRED = 'Aired out';
-/** How the sweep's rest ends, said plainly (the design's section 3, as issue #1356's answer widened it): the line it stopped on and the last line it read out stay clear until it is held again or the reader leaves the page. */
-const REST_NOTE = `Let go and the line you stopped on, and the one just read, stay clear until you hold again or leave the page.`;
+/** How the sweep's rest ends, said plainly (the design's section 3, as issue #1356's answer widened it): the line it stopped on and the last line it read out stay clear until it is held again or the reader leaves the page. "Any line just read" holds where the sweep was let go before it read one out. */
+const REST_NOTE = `Let go and the line you stopped on, and any line just read, stay clear until you hold again or leave the page.`;
 const ENDS_READER = `Point at the smoke, or hold ${WAVE_LABEL}, to read. ${REST_NOTE}`;
-const ENDS_AUTHOR = `Hold ${AIR_LABEL} to clear the smoke line by line, for good and for everyone. Let go and you keep what you cleared, and the line you stopped on stays clear until you hold again or leave the page.`;
+/* The author's sweep airs each line it finishes, so the last one it read out is among what is kept for good; only the line it stopped on rests until the next hold. "Any line just read" holds where none was read yet. */
+const ENDS_AUTHOR = `Hold ${AIR_LABEL} to clear the smoke line by line, for good and for everyone. Let go and you keep what you cleared for good, any line just read with it, and the line you stopped on stays clear until you hold again or leave the page.`;
 const ENDS_AIRED = 'Its author aired it out for good.';
 
 /** How long after the last line the author's save waits for another, ms (Whoops!'s). */
@@ -219,6 +220,18 @@ function leadOf(sw: Sweep | null, now: number, reduced: boolean): Clearing | nul
   if (!sw || sw.releasedAt !== null || reduced) return null;
   const s = sweepAt(sw.lines, now - sw.startedAt, sw.width, SWEEP_PX_S);
   return s.done ? null : { x: sw.x0 + s.x, y: s.y, openedAt: sw.startedAt, leftAt: null, hold: 0 };
+}
+
+/**
+ * Whether the words have reflowed, or moved in the area, since the sweep read its lines (`frame` is the box as measured now): its lines are then the old layout's, so a hold is let go and nothing
+ * more is taken from where its lines were. Within half a px is the same layout (a float's rounding, a sign that re-wraps by a sliver), not a move. A row's sweep is on the row's box (and on the words'
+ * too, where they stand in it); around the words it is the words'.
+ */
+function movedFrom(sw: Sweep, frame: Frame): boolean {
+  const off = (a: number, b: number) => Math.abs(a - b) > SHIFT_PX;
+  const [bx, by, bw, bh] = sw.row ? [0, 0, frame.w, frame.h] : [frame.wx, frame.wy, frame.ww, frame.wh];
+  return off(sw.width, bw) || off(sw.height, bh) || off(sw.x0, bx) || off(sw.y0, by)
+    || (sw.row && (off(sw.words.w, frame.ww) || off(sw.words.h, frame.wh) || off(sw.words.x, frame.wx) || off(sw.words.y, frame.wy)));
 }
 
 /** The held sweep leaves a trail as a pointer does: where its clearing is now is added to it. */
@@ -534,6 +547,25 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, met, 
     const rest: Rest = { bands: sw.rest.flatMap((line) => bandsOf(line, roots, L.areaEl)), disc: at ? { x: at.x, y: at.y, openedAt: sw.startedAt, leftAt: null, hold: 0 } : null };
     restCache.current = { sweep: sw, frame: L.frame, rest };
     return rest;
+  }, [restRoots]);
+  /*
+   * What the held sweep has taken of its lines as it reached them (rest.ts, `lineOn`): each line's words, and the words near the line it is on with their boxes, which its clearing is placed among
+   * if it is let go there. Taken against the layout the sweep read its lines in, so a hold the post's laying out again lets go rests on the words it was on, never on the old px read against the new
+   * layout. Only the line the sweep is on keeps its near words; a new sweep starts afresh.
+   */
+  const taken = useRef<{ sweep: Sweep | null; words: Map<number, readonly RestWords[]>; near: { line: number; marks: readonly Mark[] } | null }>({ sweep: null, words: new Map(), near: null });
+  const reach = useCallback((sw: Sweep, from: number, to: number) => {
+    const k = taken.current, box = latest.current.areaEl;
+    if (k.sweep !== sw) { k.sweep = sw; k.words = new Map(); k.near = null; }
+    /* Once the box is measured anew the layout is no longer the sweep's (the hold is about to be let go): nothing is taken from it. */
+    if (!box || movedFrom(sw, latest.current.frame)) return;
+    const roots = restRoots();
+    for (let i = Math.max(0, from); i < Math.min(to, sw.lines.length); i++) if (!k.words.has(i)) k.words.set(i, wordsOn(roots, box, sw.lines[i]!));
+    if (to < sw.lines.length && k.near?.line !== to) {
+      const got = lineOn(roots, box, sw.lines[to]!);
+      k.words.set(to, got.words);
+      k.near = { line: to, marks: got.near };
+    }
   }, [restRoots]);
   /* The band the server holds changed (this screen's own save came back, or another reader's of the author heard of it): the tiles are drawn again. */
   useLayoutEffect(() => { layerRef.current?.stale(); }, [savedKey]);
@@ -971,17 +1003,22 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, met, 
       x0: box.x, y0: box.y, width: box.w, height: box.h, per: (w / SWEEP_PX_S) * 1000, releasedAt: null,
       row: grid !== null, words: { x: wx, y: wy, w: ww, h: wh }, rest: [], restAt: null,
     };
+    reach(m.sweep, 0, 0);
     m.said = 0;
     setSpoken('');
     refresh();
-  }, [api, refresh]);
+  }, [api, refresh, reach]);
 
-  /** Catches a held sweep up to `t`: the lines it finished are read out, and one that reached the end makes the post waved from the moment its last line finished. */
-  const settle = useCallback((t: number) => {
+  /**
+   * Catches a held sweep up to `t`: the lines it finished are read out, and one that reached the end makes the post waved from the moment its last line finished. The words of each line it has reached
+   * are taken (`reach`), unless the post has just been laid out again (`live` false), when they are no longer where the sweep read them.
+   */
+  const settle = useCallback((t: number, live = true) => {
     const m = model.current, sw = m.sweep;
     if (!sw || sw.releasedAt !== null) return;
     const s = sweepAt(sw.lines, t - sw.startedAt, sw.width, SWEEP_PX_S);
     if (s.finished + 1 > m.said) {
+      if (live) reach(sw, m.said, s.finished + 1);
       const said = sw.texts.slice(m.said, s.finished + 1).filter((row) => row !== '').join(' ');
       if (said !== '') setSpoken(said);
       m.said = s.finished + 1;
@@ -996,49 +1033,51 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, met, 
       m.wavedAt = sw.startedAt + sw.lines.length * sw.per;
       m.sweep = null;
     }
-  }, [queueSave]);
+  }, [queueSave, reach]);
 
   /*
    * The lines a sweep let go at `t` keeps open (issue #1356's answer): the line it stopped on, and the last line it read out (the last finished line with words: an author's row of empty canvas is read
-   * out as nothing), each with the words on it now, so that its band follows them (rest.ts).
+   * out as nothing), each with the words that lay on it when the sweep reached it (`reach`), so that its band follows them (rest.ts). A line not yet taken is read now where the layout is still the
+   * sweep's (`live`), and left out where the post has just been laid out again: its px are the old layout's, and read against the new one they would find other words.
    */
-  const restOf = useCallback((sw: Sweep, t: number): Pick<Sweep, 'rest' | 'restAt'> => {
+  const restOf = useCallback((sw: Sweep, t: number, live: boolean): Pick<Sweep, 'rest' | 'restAt'> => {
     const s = sweepAt(sw.lines, t - sw.startedAt, sw.width, SWEEP_PX_S);
     if (s.done) return { rest: [], restAt: null };
     let readOut = s.finished;
     while (readOut >= 0 && sw.texts[readOut] === '') readOut--;
+    const k = taken.current.sweep === sw ? taken.current : null;
     const roots = restRoots(), box = latest.current.areaEl;
-    const rest = [...(readOut >= 0 ? [readOut] : []), s.finished + 1].map((i): RestLine => {
+    const rest = [...(readOut >= 0 ? [readOut] : []), s.finished + 1].flatMap((i): RestLine[] => {
       const px = { top: sw.lines[i]!.top, bottom: sw.lines[i]!.bottom };
-      return { px, words: box ? wordsOn(roots, box, px) : [] };
+      const words = k?.words.get(i) ?? (live ? (box ? wordsOn(roots, box, px) : []) : null);
+      return words ? [{ px, words }] : [];
     });
-    /* The clearing where it stopped (under reduced motion too, where none travelled: a mouse's stays open there the same). */
+    /* The clearing where it stopped (under reduced motion too, where none travelled: a mouse's stays open there the same), placed among the words taken with its line, in that line's layout. */
     const at = { x: sw.x0 + s.x, y: s.y };
-    return { rest, restAt: box ? pointOn(roots, box, at) : { px: at, word: null } };
+    const near = k?.near?.line === s.finished + 1 ? k.near.marks : null;
+    const restAt = near ? pointFrom(near, at) : !live ? null : box ? pointOn(roots, box, at) : { px: at, word: null };
+    return { rest, restAt };
   }, [restRoots]);
-  const stop = useCallback(() => {
+  /** Lets the hold go at once: by the reader (`live`), or because the post was laid out again (the words have already moved, so nothing is read from where they stand now). */
+  const letGo = useCallback((live: boolean) => {
     const m = model.current;
     if (!m.sweep || m.sweep.releasedAt !== null) return;
     const t = api.now();
     /* A release handled before the timer for the last line fires (a late timer) still finds the hold at its end. */
-    settle(t);
+    settle(t, live);
     const held = model.current.sweep;
-    if (held && held.releasedAt === null) m.sweep = { ...held, releasedAt: t, ...restOf(held, t) };
+    if (held && held.releasedAt === null) m.sweep = { ...held, releasedAt: t, ...restOf(held, t, live) };
     refresh();
   }, [api, refresh, settle, restOf]);
+  const stop = useCallback(() => { letGo(true); }, [letGo]);
   /* Words that reflow, or move in the area, mid-hold leave the sweep on the old layout, so the hold is let go. */
   useEffect(() => {
     const sw = model.current.sweep;
-    /* Within half a px is the same layout (a float's rounding, a sign that re-wraps by a sliver), not a move. */
-    const off = (a: number, b: number) => Math.abs(a - b) > SHIFT_PX;
     if (!sw) return;
     /* A sweep let go rests on its lines' words, which the new measure may have moved: the cover is said again and the tiles drawn again where they stand now. */
     if (sw.releasedAt !== null) { refresh(); return; }
-    /* A row's sweep is on the row's box (and on the words' too, where they stand in it); around the words it is the words'. */
-    const [bx, by, bw, bh] = sw.row ? [0, 0, frame.w, frame.h] : [frame.wx, frame.wy, frame.ww, frame.wh];
-    if (off(sw.width, bw) || off(sw.height, bh) || off(sw.x0, bx) || off(sw.y0, by)
-      || (sw.row && (off(sw.words.w, frame.ww) || off(sw.words.h, frame.wh) || off(sw.words.x, frame.wx) || off(sw.words.y, frame.wy)))) stop();
-  }, [frame.w, frame.h, frame.ww, frame.wh, frame.wx, frame.wy, stop, refresh]);
+    if (movedFrom(sw, frame)) letGo(false);
+  }, [frame.w, frame.h, frame.ww, frame.wh, frame.wx, frame.wy, letGo, refresh]);
   /* The post has gone. The hold ends with the effect (nothing is drawn or timed after it), but the lines it finished since the last tick are settled first so their share is queued; then nothing more is set and nothing retried, and what waits on its debounce is sent at once. */
   useEffect(() => () => {
     const m = model.current, q = queue.current;
