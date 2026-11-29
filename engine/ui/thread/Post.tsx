@@ -242,7 +242,7 @@ export const ActArticle = memo(function ActArticle({ act, person, layout, slid, 
 
 const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }: Props & { readonly cut?: Cut | undefined }) {
   const { thread, perPage, observer, plays, tallies, mine, nameOf: casterName, faceOf, pronounsOf, summary, know, knowAgain, visits, answered, authorOf } = useThread();
-  const { api, ui, instance } = useKayfa();
+  const { api, ui, instance, settings: { systemEnabled } } = useKayfa();
   const ref = useRef<HTMLElement>(null);
   const narrow = useNarrow();
   const seq = act.seq!;
@@ -287,12 +287,12 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
     wasEditing.current = editing;
   }, [editing]);
   const plain = act.kind === 'unmask';
-  /* The staff tip (docs/plans/2026-11-29-staff-tip-design.md, section 2): asked on the group span of a Core's postbit, once it is fully in view, while the staff are
-     on and the tip is unseen. The span is the postbit's own (found by its class after render, so nothing is handed to Postbit and its memo holds); the stand-in
-     a veil shows (office `anonymous`) draws no span, so it is left out here as well. The watch is registered only while all of it holds; the tip's being unseen is read from the store as it changes
-     (preferences loaded after the post is drawn, a Got it or Skip all tips), so every post's watch is let go in the load the tip is seen or skipped. */
+  /* The staff tip (docs/plans/2026-11-29-staff-tip-design.md, section 2): asked on the group span of a Core's postbit, once it is fully in view,
+     while the staff are on and the tip is unseen. The span is the postbit's own (found by its class after render, so nothing is handed to
+     Postbit and its memo holds); the stand-in a veil shows (office `anonymous`) draws no span, so it is left out here as well. The watch is
+     registered only while all of it holds; the tip's being unseen is read from the store as it changes (preferences loaded after the post is
+     drawn, a Got it or Skip all tips), so every post's watch is let go in the load the tip is seen or skipped. */
   const tips = useTipsStore();
-  const { systemEnabled } = useKayfa().settings;
   const staffUnseen = useSyncExternalStore(tips.subscribe, () => tips.unseen('staff'), () => tips.unseen('staff'));
   const staffRef = useRef<HTMLElement | null>(null);
   const [badgeInView, setBadgeInView] = useState(false);
