@@ -662,6 +662,50 @@ describe('a clip on the set', () => {
     expect(localStorage.getItem('kb-reader:play-1') ?? '', 'never kept in the reader\'s memory').not.toContain('7.5');
   });
 
+  test('a clip that plays out is not remembered: pause fires before ended, and its end is no place to come back to', () => {
+    const { container } = show({ ...ON_A });
+    near(true);
+    const v = video(container);
+    Object.defineProperty(v, 'ended', { configurable: true, get: () => true });
+    t = 30;
+    fireEvent.pause(v);
+    near(false);
+    t = 0;
+    near(true);
+    fireEvent.loadedMetadata(video(container));
+    expect(t, 'coming back starts at the beginning, though no slip forgot the place').toBe(0);
+  });
+
+  test('a play() the browser rejects throws nothing and leaves no unhandled rejection', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    HTMLMediaElement.prototype.play = vi.fn(() => Promise.reject(new Error('NotAllowedError'))) as never;
+    expect(() => { show({ ...ON_A }); near(true); }).not.toThrow();
+    await settle();
+    await new Promise((r) => setTimeout(r, 0));
+    process.off('unhandledRejection', unhandled);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+    expect(unhandled).not.toHaveBeenCalled();
+  });
+
+  test('tuned away and back at once, the old element\'s handle is stopped and only one is live', () => {
+    const { container } = show({ dials: DIALS, channels: [{ x: 0.2, y: 0.8 }, { x: 0.9, y: 0.1 }] });
+    ratio(1);
+    near(true);
+    expect(elements()).toHaveLength(1);
+    const first = video(container);
+    for (let i = 0; i < 20; i++) fireEvent.keyDown(fine(), { key: 'PageUp' });
+    const away = video(container);
+    expect(away, 'the other station is its own element').not.toBe(first);
+    expect(elements()[0]!.stop).toHaveBeenCalledWith(150);
+    for (let i = 0; i < 20; i++) fireEvent.keyDown(fine(), { key: 'PageDown' });
+    const back = video(container);
+    expect(back).not.toBe(away);
+    expect(elements().filter((h) => !h.stop.mock.calls.length), 'one live handle, on the element that is mounted').toHaveLength(1);
+    expect(elements().filter((h) => !h.stop.mock.calls.length)[0]!.el).toBe(back);
+    expect(elements().filter((h) => h.stop.mock.calls.length).every((h) => h.el !== back)).toBe(true);
+  });
+
   test('a clip keeps its place on unmount too', () => {
     const { container, unmount } = show({ ...ON_A });
     near(true);
@@ -709,6 +753,26 @@ describe('a clip on the set', () => {
     await settle();
     fireEvent.timeUpdate(video(second.container));
     expect(sub(second.container).textContent).toBe('');
+  });
+
+  test('a subtitle fetch that failed is tried again on the next mount, and its cues show', async () => {
+    const f = srtWith('', 404);
+    const first = show({ ...ON_A });
+    near(true);
+    await settle();
+    expect(f).toHaveBeenCalledTimes(1);
+    cleanup();
+    observers.length = 0;
+    const good = vi.fn(async () => ({ ok: true, text: async () => SRT }));
+    vi.stubGlobal('fetch', good);
+    const second = show({ ...ON_A });
+    near(true);
+    await settle();
+    expect(good).toHaveBeenCalledTimes(1);
+    t = 2;
+    fireEvent.timeUpdate(video(second.container));
+    expect(sub(second.container).textContent).toBe('Hello there');
+    expect(first.container).toBeTruthy();
   });
 
   test('the .srt is fetched once for two mounts, and never for a post that is not near', async () => {

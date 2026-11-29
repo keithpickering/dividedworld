@@ -268,9 +268,8 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
   const clipShows = clip?.clip !== undefined && on?.key === clip.key;
   /* Where the reader left a clip is kept for the station and the key it is dealt, and only in this page: a slip forgets it, and it is never written to `readerMemory`. */
   const posKey = clip?.clip ? `${nearestNow}:${clip.key}` : null;
-  /* Videos that ran to their end: their time is the end, not where anyone left off. */
-  const finished = useRef(new WeakSet<HTMLVideoElement>());
-  const remember = (v: HTMLVideoElement): void => { if (posKey !== null && !finished.current.has(v)) positions.current.set(posKey, v.currentTime); };
+  /* A clip that ran to its end is not remembered: browsers fire `pause` before `ended`, so its time is the end, not where anyone left off (`ended` holds on a detached element too). */
+  const remember = (v: HTMLVideoElement): void => { if (posKey !== null && !v.ended) positions.current.set(posKey, v.currentTime); };
   const clipPlays = clipShows && tuning;
   useEffect(() => {
     const v = video.current;
@@ -339,7 +338,7 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
   const clipVoice = showing && on?.clip !== undefined && clipShows ? on : null;
   useEffect(() => {
     const el = video.current;
-    if (!clipVoice || !el) return;
+    if (!clipVoice || !el) return; /* guards a clip not mounted (the post is far); the reveal (`through`) path ends the handle via `showing` going false, in the previous run's cleanup */
     const h = heard.current.element(el, { id: `tune-it-out:${play.id}:voice`, caption: { text: clipVoice.caption } });
     voice.current = h;
     return () => { voice.current = null; h.stop(150); };
@@ -431,8 +430,7 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
         {clip?.clip ? (
           <video
             key={posKey} ref={video} className="dw-tune-clip" muted playsInline preload="metadata" hidden={!clipShows}
-            onEnded={(e) => {
-              finished.current.add(e.currentTarget);
+            onEnded={() => {
               const L = live.current;
               if (L.phase === 'tuning' && typeof L.sig.on === 'number' && L.on?.clip !== undefined) slipStation(L.sig.on);
             }}
