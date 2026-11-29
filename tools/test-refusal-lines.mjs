@@ -26,7 +26,7 @@ const P = 'engine/ui/x/Thing.tsx';
 const faultsOf = (source, path = P) => refusalFaults({ [path]: source });
 
 /* ---- planted: each must fire, once, on the right line ---- */
-for (const [name, source, line, why] of [
+for (const [name, source, line, why] of /** @type {Array<[string, string, number, RegExp]>} */ ([
   ['a role="alert" attribute', 'export const J = () => (\n  <p role="alert">{refusal}</p>\n);\n', 2, /RefusalLine/],
   ['a role={\'alert\'} attribute', "export const J = () => (\n  <p role={'alert'}>{refusal}</p>\n);\n", 2, /RefusalLine/],
   ['a role={"alert"} attribute', 'export const J = () => (\n  <p role={"alert"}>{refusal}</p>\n);\n', 2, /RefusalLine/],
@@ -45,7 +45,7 @@ for (const [name, source, line, why] of [
   ['a property { role: cond ? \'alert\' : undefined }', "const a = {\n  role: c ? 'alert' : undefined,\n};\n", 2, /RefusalLine/],
   ['a JSX-comment marker above the element start with role="alert" on a later attribute line', 'export const J = () => (\n  <div>\n    {/* refusal-line: not a refusal */}\n    <p\n      className="x"\n      role="alert"\n    >{x}</p>\n  </div>\n);\n', 6, /RefusalLine/],
   ['a marker on the same line as the site', 'export const J = () => (\n  <p role="alert">{x}</p> {/* refusal-line: same line */}\n);\n', 2, /RefusalLine/],
-]) {
+])) {
   const r = faultsOf(source);
   const hit = r.filter((f) => f.line === line && why.test(f.why));
   check(`${name} fires on line ${line}`, hit.length === 1 && r.every((f) => f.file === P), JSON.stringify(r));
