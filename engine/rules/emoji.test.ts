@@ -88,3 +88,9 @@ test('a mapped emoji scores where the map says, by its base, and returns as type
   assert.deepEqual(localReaction({ emoji: '👍🏽' }, [], { quadrants }), { ok: true, value: { emoji: '👍🏽', quadrant: 'calmPositive' } });
   assert.deepEqual(localReaction({ emoji: '🦆' }, [], { quadrants }), { ok: false, why: 'choose the quadrant it scores in' });
 });
+
+test('a padded, mixed-case codeword comes back folded, and the map never lets a forum reaction back in', () => {
+  const secret = [{ hash: codewordHash(':example:'), name: 'a grinning face', quadrant: 'calmPositive' as const }];
+  assert.deepEqual(localReaction({ emoji: ' :Example: ' }, [], { secret }), { ok: true, value: { emoji: ':example:', quadrant: 'calmPositive' } });
+  assert.deepEqual(localReaction({ emoji: '😂' }, [{ emoji: '😂' }], { quadrants: { '😂': 'excitedPositive' } }), { ok: false, why: 'this forum already has that reaction' });
+});

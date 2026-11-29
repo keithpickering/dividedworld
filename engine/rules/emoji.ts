@@ -76,7 +76,7 @@ export function emojiOfKey(key: string): string | null {
 
 /**
  * The one validator a `reaction` card's `validateConfig` calls: a codeword, then the emoji, then the quadrant, each refused in the caster's words.
- * `fixed.secret` is the pool of secret emoji; `fixed.quadrants` maps a plain emoji's base to the quadrant it always scores in.
+ * `fixed.secret` is the pool of secret emoji; `fixed.quadrants` maps a plain emoji's base (keys already in `emojiBase` form, or they never match) to the quadrant it always scores in.
  */
 export function localReaction(
   config: unknown,
@@ -86,7 +86,8 @@ export function localReaction(
   const c = typeof config === 'object' && config !== null ? config as { emoji?: unknown; quadrant?: unknown } : {};
   const word = codeword(c.emoji);
   if (word !== null) {
-    const entry = fixed.secret?.find((e) => e.hash === codewordHash(word));
+    const hash = codewordHash(word);
+    const entry = fixed.secret?.find((e) => e.hash === hash);
     return entry ? ok({ emoji: word, quadrant: entry.quadrant }) : refuse('choose one emoji');
   }
   const emoji = singleEmoji(c.emoji);
