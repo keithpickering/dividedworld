@@ -911,37 +911,50 @@ test.describe('Present For You, what it holds', () => {
   }
 
   /**
-   * An axe check over the play form with both groups: Present For You chosen in the hand, a card and a piece of gear to wrap.
+   * An axe check over the play form with both tabs populated: Present For You chosen in the hand, a card in "Your hand" and a piece of gear in "Your wardrobe", each tab checked open.
    * Poison `gift-axe`: a radio with no label in the form; fails at axe's `label`.
    */
-  test('axe finds nothing on the play form with both groups', async ({ page }) => {
+  test('axe finds nothing on the play form with both tabs', async ({ page }) => {
     const dialog = await openWrapForm(page, DESK.width);
-    await expect(dialog.getByText('From your hand')).toBeVisible();
-    await expect(dialog.getByText('From your wardrobe')).toBeVisible();
+    const hand = dialog.getByRole('tab', { name: /^Your hand \(\d+\)$/u });
+    const wardrobe = dialog.getByRole('tab', { name: /^Your wardrobe \(\d+\)$/u });
+    await expect(hand).toHaveAttribute('aria-selected', 'true');
+    await expect(wardrobe).toBeEnabled();
     /* The defect: a choice with no name in the form. Fails at axe's `label`. */
     await plant(page, 'gift-axe', () => { const r = document.createElement('input'); r.type = 'radio'; document.querySelector('.dw-present-form')!.append(r); }, undefined);
     await settled(page, { loops: true });
     await shot(page, '5-wrap-form', dialog);
-    expect(await pageViolations(page), 'the form has no violation').toEqual([]);
+    expect(await pageViolations(page), 'the form has no violation, its hand open').toEqual([]);
+    await wardrobe.click();
+    await expect(dialog.getByRole('tabpanel').getByRole('radio', { name: 'Baseball Cap' })).toHaveCount(1);
+    await settled(page, { loops: true });
+    expect(await pageViolations(page), 'the form has no violation, its wardrobe open').toEqual([]);
   });
 
   /**
-   * The play form's groups fit the panel: no entry, choice or group is wider than the panel that holds it, and the panel does not scroll sideways, on a desktop page and on a phone's width.
-   * Poison `gift-fit`: a choice that will not wrap (a long unbreakable label) in the form; fails at "nothing runs past the panel".
+   * The play form fits the panel: no tab, tile, detail row or choice is wider than the panel that holds it, and the panel does not scroll sideways, on a desktop page and on a phone's width, with either tab open.
+   * Poison `gift-fit`: a tile whose name will not wrap (a long unbreakable name) in the form; fails at "nothing runs past the panel".
    */
   for (const width of [DESK.width, 374]) {
     test(`the play form fits its panel at ${width}px wide`, async ({ page }) => {
       const dialog = await openWrapForm(page, width);
-      await expect(dialog.getByText('From your wardrobe')).toBeVisible();
-      await plant(page, 'gift-fit', () => { const l = document.querySelector('.dw-present-card span')!; l.textContent = 'X'.repeat(80); (l as HTMLElement).style.whiteSpace = 'nowrap'; }, undefined);
-      await settled(page, { loops: true });
-      await shot(page, `5-wrap-form-${width}`, dialog);
-      const over = await dialog.evaluate((panel) => {
+      const fits = () => dialog.evaluate((panel) => {
         const box = panel.getBoundingClientRect();
         const wide = [...panel.querySelectorAll<HTMLElement>('.dw-present-form, .dw-present-form *')].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.right > box.right + 0.5; }).map((el) => `${el.className || el.tagName}: ${Math.round(el.getBoundingClientRect().right - box.right)}px past`);
         return { wide, scrolls: panel.scrollWidth > panel.clientWidth + 1 };
       });
-      expect(over, 'nothing runs past the panel').toEqual({ wide: [], scrolls: false });
+      await expect(dialog.getByRole('tab', { name: /^Your wardrobe \(\d+\)$/u })).toBeVisible();
+      /* A tile chosen, so its detail row is drawn too. */
+      const tile = (name: string) => dialog.locator('label.dw-present-tile', { has: page.getByRole('radio', { name, exact: true }) });
+      await tile('Whoops!').click();
+      await plant(page, 'gift-fit', () => { const l = document.querySelector('.dw-present-tile-name')!; l.textContent = 'X'.repeat(80); (l as HTMLElement).style.whiteSpace = 'nowrap'; }, undefined);
+      await settled(page, { loops: true });
+      await shot(page, `5-wrap-form-${width}`, dialog);
+      expect(await fits(), 'nothing runs past the panel').toEqual({ wide: [], scrolls: false });
+      await dialog.getByRole('tab', { name: /^Your wardrobe \(\d+\)$/u }).click();
+      await tile('Baseball Cap').click();
+      await settled(page, { loops: true });
+      expect(await fits(), 'nothing runs past the panel, its wardrobe open').toEqual({ wide: [], scrolls: false });
     });
   }
 });

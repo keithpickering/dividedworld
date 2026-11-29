@@ -40,21 +40,90 @@
 .dw-present-open:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
 /*
- * The play form's two groups (ConfigForm.tsx): a heading (the form's shared label), then entries, each a face or default view beside its name and choice. The radios are native, so focus is
- * the platform's ring; every choice is at least 44px tall.
+ * The play form (ConfigForm.tsx): the lead, then the two tabs, then the open tab's grid of tiles, then the one detail row for the chosen item, then what the choice costs. The tabs are drawn in the
+ * play form's label type (`.kb-play-label`), side by side over a hairline, each as wide as its words, the open one in the full text color over a neon bar the width of its tab: the glass's skewed controls are too wide for two
+ * across the panel, and a filled one would compete with the play button. A tile takes the glass's choice look (characters.css's `.kb-choice-option`): a hairline
+ * edge, and the neon edge, wash and glow when chosen; its radio is hidden from sight but not from the keyboard, and its focus ring is drawn on the tile. Nothing here moves, so reduced motion has
+ * nothing to stop. Every tile and choice is at least 44px each way.
  */
 .dw-present-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-.dw-present-cards, .dw-present-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-/* Fieldsets drawn as plain groups: no border, padding or margin of the browser's own, and free to shrink in the grid. */
-fieldset.dw-present-cards, fieldset.dw-present-group { border: 0; padding: 0; margin: 0; min-width: 0; }
-.dw-present-group > legend { padding: 0; margin-bottom: 8px; }
-/* An entry stacks: its face (or the gear's view), then its name, then its choices, each on its own line within the panel's width. */
-.dw-present-form .dw-present-entry { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; margin-block: 0 0.5rem; min-width: 0; max-width: 100%; }
-.dw-present-face { flex: none; display: block; }
-.dw-present-face .kb-postcard { max-width: 4.5rem; }
-.dw-present-name { font-weight: 800; color: var(--kb-glass-text); }
-.dw-present-ways { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; min-width: 0; max-width: 100%; }
-.dw-present-card { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; min-width: 0; max-width: 100%; overflow-wrap: anywhere; cursor: pointer; color: var(--kb-glass-text); }
-.dw-present-card input { flex: none; margin: 0; }
-.dw-present-card:has(input:focus-visible) { outline: 2px solid var(--kb-glass-ready-text); outline-offset: 2px; }
-.dw-present-gear { width: 3rem; max-height: 4.5rem; object-fit: contain; flex: none; }
+.dw-present-pick { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
+.dw-present-tabs { display: flex; flex-wrap: wrap; column-gap: 12px; border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-text) 30%, transparent); }
+.dw-present-tab {
+  min-height: 44px;
+  margin: 0 0 -1px;
+  padding: 8px 6px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  font-family: var(--kb-glass-font-body);
+  font-size: calc(var(--kb-glass-size-label) * 0.9);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  text-align: center;
+  overflow-wrap: anywhere;
+  color: var(--kb-glass-text-2);
+  cursor: pointer;
+}
+.dw-present-tab:hover:not(:disabled) { color: var(--kb-glass-text-hi); border-bottom-color: color-mix(in srgb, var(--kb-glass-neon) 50%, transparent); }
+.dw-present-tab[aria-selected='true'] { color: var(--kb-glass-text-hi); border-bottom-color: var(--kb-glass-neon); }
+.dw-present-tab:disabled { opacity: 0.55; cursor: default; }
+.dw-present-tab:focus-visible { outline: 3px solid var(--kb-glass-text-hi); outline-offset: -3px; }
+:where(:root[data-kb-layout='phone']) .dw-present-tab { font-size: var(--kb-glass-size-phone-small); }
+.dw-present-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
+.dw-present-find { display: block; }
+.dw-present-find input::-webkit-search-cancel-button { filter: invert(1); }
+
+/* The grid: as many columns of at least 5.25rem as the panel takes (four on a desktop's panel, three on a phone's). A tab long enough to have a filter scrolls inside a box of its own around the grid (the grid itself is never the scroller, so its rows keep their tiles' height), so the detail row and the play button stay near. */
+.dw-present-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr)); gap: 8px; min-width: 0; }
+.dw-present-scroll[data-kb-many] {
+  max-height: min(27rem, 55vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Room for the chosen tile's glow and ring inside the scrolling box, which would clip them at its edge. */
+  padding: 6px;
+  margin: -6px;
+  scrollbar-color: color-mix(in srgb, var(--kb-glass-text) 45%, transparent) transparent;
+}
+.dw-present-tile {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto auto;
+  justify-items: center;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 8px 4px 6px;
+  border: 1px solid color-mix(in srgb, var(--kb-glass-text) 35%, transparent);
+  color: var(--kb-glass-text-2);
+  text-align: center;
+  cursor: pointer;
+}
+.dw-present-tile:hover { border-color: var(--kb-glass-neon); }
+.dw-present-tile[data-kb-chosen] {
+  border: 2px solid var(--kb-glass-neon);
+  padding: 7px 3px 5px;
+  background: color-mix(in srgb, var(--kb-glass-neon) 8%, transparent);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--kb-glass-neon) 45%, transparent);
+  color: var(--kb-glass-text);
+}
+.dw-present-tile:has(input:focus-visible) { outline: 3px solid var(--kb-glass-text-hi); outline-offset: 2px; }
+/* The art sits in a box of one height per tab, so the names line up across a row: a card face's 2:3, or the gear's view. */
+.dw-present-tile-art { display: flex; align-items: center; justify-content: center; height: 4.5rem; pointer-events: none; }
+.dw-present-tile-art .kb-postcard { width: 3rem; max-width: 3rem; }
+.dw-present-grid[data-kb-tab='wardrobe'] .dw-present-tile-art { height: 3rem; }
+.dw-present-tile-art img { display: block; max-width: 3.5rem; max-height: 3rem; object-fit: contain; }
+.dw-present-tile-name { max-width: 100%; font-size: 0.8em; font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; hyphens: auto; }
+.dw-present-tile-free { font-size: 0.75em; font-weight: 500; line-height: 1.15; color: var(--kb-glass-text-2); }
+
+/* The detail row: the chosen item's name, then its way (two choices side by side where they fit), or the one line that says how it goes. */
+.dw-present-detail { padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 25%, transparent); min-width: 0; }
+.dw-present-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 8px; min-width: 0; }
+.dw-present-detail-name { grid-column: 1 / -1; font-weight: 800; color: var(--kb-glass-text); overflow-wrap: anywhere; }
+.dw-present-way { min-width: 0; overflow-wrap: anywhere; }
+.dw-present-detail-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin: 0; min-width: 0; }
+.dw-present-detail-says { color: var(--kb-glass-text-2); overflow-wrap: anywhere; }
