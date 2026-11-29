@@ -335,7 +335,9 @@ ${settingsSql(clone, url)}`;
  * trigger passed this suite and refused every post on dw.gripe (#1305). So a file's clone stores `session_preload_libraries`, and its
  * own psql and every dblink session it opens (a racer, tests.commit) load the library, as each session the deployed role opens does. The
  * template does not: the migrations and the fixtures replay without it, as a deployed instance's migrations run as postgres without it,
- * and so do the snapshots an upgrade test replays later migrations onto (supabase/tests/e2e/psql-db.ts). supautils is Supabase's own and
+ * and so do the snapshots an upgrade test replays later migrations onto, and the databases supabase/tests/e2e/psql-db.ts clones from them: an
+ * upgrade test's subject is a migration run on old rows, which a deployed instance runs without it, so those are left unloaded on purpose and
+ * a client write such a test makes after the replay is not held to it (its file's own clone is). supautils is Supabase's own and
  * holds no rule a write here meets, so it is left out. The source is built from one pinned commit (scripts/install-safeupdate.sh); a
  * server without it fails the run before the template is made (preloadMissing). supabase/tests/0000-harness.sql goes red on a clone
  * without it.

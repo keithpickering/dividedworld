@@ -41,9 +41,14 @@ if command -v pg_lsclusters >/dev/null 2>&1; then
   fi
   # pg-safeupdate, which test:sql and the rehearsal refuse to run without (#1305): built from its pinned commit when a server lacks it.
   # A container set up before the library was added has Postgres and not it.
-  if ls /usr/lib/postgresql/*/lib/safeupdate.so >/dev/null 2>&1; then
+  # Every server under /usr/lib/postgresql/ needs it, and the build is bounded so a stalled fetch cannot hold the session's start.
+  missing=no
+  for server in /usr/lib/postgresql/*/bin/postgres; do
+    [ -e "$(dirname "$(dirname "$server")")/lib/safeupdate.so" ] || missing=yes
+  done
+  if [ "$missing" = no ]; then
     echo "session-start: pg-safeupdate is installed"
-  elif bash "$CLAUDE_PROJECT_DIR/scripts/install-safeupdate.sh" >/dev/null 2>&1; then
+  elif timeout 300 bash "$CLAUDE_PROJECT_DIR/scripts/install-safeupdate.sh" >/dev/null 2>&1; then
     echo "session-start: pg-safeupdate built and installed"
   else
     echo "session-start: pg-safeupdate could NOT be installed, so test:sql will refuse to start; run scripts/install-safeupdate.sh"
