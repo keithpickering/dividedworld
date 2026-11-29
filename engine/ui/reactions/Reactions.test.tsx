@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Act, Id } from '../data/api.ts';
 import { createPlays } from '../cards/plays.ts';
 import { dayAndTime } from '../characters/format.ts';
-import { localKey } from '../../rules/emoji.ts';
+import { codewordHash, localKey } from '../../rules/emoji.ts';
 import type { Instance, Quadrant } from '../../rules/types.ts';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -1784,5 +1784,37 @@ describe('a picker that offers only new kinds (onlyNew)', () => {
     const p = within(await screen.findByRole('dialog', { name: /^React to / }));
     expect(p.getByRole('button', { name: 'Fire, Hype' })).toBeInTheDocument();
     expect(p.getByRole('button', { name: new RegExp(`${SKULL}.*added by a card`, 'u') })).toBeInTheDocument();
+  });
+});
+
+describe('a secret emoji as a reaction', () => {
+  const ART = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>')}`;
+  const pool = [{ hash: codewordHash(':example:'), name: 'a grinning face', art: ART }];
+  const key = localKey(':example:');
+  const otherKey = localKey(':other_1:');
+
+  test('a chip for a codeword in the pool draws its picture and is named with its codeword', async () => {
+    const w = world();
+    const tallies = createTallies();
+    renderIn(w.fake, <Reactions act={w.theirs} author={w.spritey} authorName="Spritey" tallies={tallies} mine={createMine()} />, { secretEmoji: pool });
+    act(() => { tallies.merge(w.theirs, { [key]: 2 }); });
+    const chip = await screen.findByRole('button', { name: /^a grinning face, :example:, added by a card, 2\./u });
+    expect(chip.querySelector('img')).toHaveAttribute('src', ART);
+  });
+  test('a chip for a codeword not in the pool draws its text, with its count', async () => {
+    const w = world();
+    const tallies = createTallies();
+    renderIn(w.fake, <Reactions act={w.theirs} author={w.spritey} authorName="Spritey" tallies={tallies} mine={createMine()} />, { secretEmoji: pool });
+    act(() => { tallies.merge(w.theirs, { [otherKey]: 3 }); });
+    const chip = await screen.findByRole('button', { name: /^:other_1:, added by a card, 3\./u });
+    expect(chip.querySelector('img')).toBeNull();
+    expect(chip).toHaveTextContent(':other_1: 3');
+  });
+  test('a picker button for a codeword in the pool draws its picture', async () => {
+    const local = [{ key, emoji: ':example:', quadrant: 'excitedPositive' as Quadrant, play: 'p1', ended: false }];
+    const w = world();
+    renderIn(w.fake, <Picker subject="Spritey's post" as={null} own={[]} pending={[]} local={local} press={() => 'held'} undo={() => {}} anchor={{ current: document.body }} onClose={() => {}} />, { secretEmoji: pool });
+    const button = await screen.findByRole('button', { name: /^a grinning face, :example:, Hype, added by a card/u });
+    expect(button.querySelector('img')).toHaveAttribute('src', ART);
   });
 });

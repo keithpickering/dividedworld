@@ -24,6 +24,7 @@ import type { Quadrant } from '../../rules/types.ts';
 import { Overlay, type Placed } from '../glass/Overlay.tsx';
 import { useTip } from '../tips/Tips.tsx';
 import { CANT_TAKE_BACK, localName, readable } from './Reactions.tsx';
+import { EmojiText, useSecrets } from '../emoji/SecretEmoji.tsx';
 import { Tooltip } from '../glass/index.ts';
 import type { LocalKind } from '../cards/plays.ts';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
@@ -93,6 +94,7 @@ interface Props {
 
 export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost = [], press, undo, refusal: given = null, anchor, onClose }: Props) {
   const { instance, ui, settings } = useKayfa();
+  const secrets = useSecrets();
   const [placed, setPlaced] = useState<Placed | null>(null);
   const grid = useRef<HTMLDivElement>(null);
   const [refusal, setRefusal] = useState<string | null>(given);
@@ -147,7 +149,7 @@ export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost 
   const taken = onlyNew ? new Set(onPost) : null;
   const kindsOf = (q: Quadrant) => [
     ...instance.reactions.filter((r) => r.quadrant === q && !taken?.has(r.key)).map((r) => ({ key: r.key, emoji: r.emoji, name: `${readable(r.key)}, ${ui.quadrantLabels[q]}` })),
-    ...local.filter((k) => k.quadrant === q && !k.ended && !onlyNew).map((k) => ({ key: k.key, emoji: k.emoji, name: localName(k.emoji, ui.quadrantLabels[q]) })),
+    ...local.filter((k) => k.quadrant === q && !k.ended && !onlyNew).map((k) => ({ key: k.key, emoji: k.emoji, name: localName(k.emoji, ui.quadrantLabels[q], secrets) })),
   ];
   const at = cells(GRID.map((q) => kindsOf(q).length), columns);
   return (
@@ -187,7 +189,7 @@ export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost 
                             aria-label={`${r.name}${waits ? ', your reaction, sending. Press again to undo' : yours ? ', your reaction' : ''}`}
                             onClick={(e) => choose(r.key, e.currentTarget)}
                           >
-                            <span aria-hidden="true">{r.emoji}</span>
+                            <span aria-hidden="true"><EmojiText text={r.emoji} /></span>
                           </button>
                         );
                       })}
