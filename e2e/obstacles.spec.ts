@@ -14,7 +14,7 @@ import { SMOKE } from '../instances/divided-world/ui/hot-box/smoke.ts';
  * Each case names the defect that turns it red, its poison, and `KB_POISON=<key>[,<key>]` (or `all`) plants it. A poison plants the defect in the page and never removes the card or skips the action: the case fails at the
  * assertion its comment names. Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run, so a misspelled poison cannot pass for a green case.
  */
-const POISON_KEYS = ['gate-stuck', 'gate-open', 'sweep-closes', 'copy-all', 'spans-open'] as const;
+const POISON_KEYS = ['gate-stuck', 'gate-open', 'sweep-closes', 'rest-px', 'copy-all', 'spans-open'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/obstacles.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: (typeof POISON_KEYS)[number]): boolean => POISONED.has(key) || POISONED.has('all');
@@ -180,8 +180,9 @@ test('Hot Box: a click on a link opens it where the mouse has cleared the smoke,
 });
 
 /**
- * Hot Box, the keyboard: Tab never reaches a link under smoke. "Wave the smoke" held to the link and let go leaves its clearing open where it stopped, and once the roll has passed (the pointer's clearings never count for Tab) Tab reaches the link.
- * On a phone: at the desktop's width the Lens stands beside the post and narrows it, so the words reflow when it closes and the released sweep's clearing is left on the old layout (reported with this task, not hidden by it).
+ * Hot Box, the keyboard: Tab never reaches a link under smoke. "Wave the smoke" held past the link's line and let go keeps that line open, the last one read out (issue #1356's answer), and once the roll has passed (the pointer's clearings never count for Tab) Tab reaches the link.
+ * The hold is let go on the read-out, not the moment the link opens: the clearing can open a link on the next line before the sweep reaches it, and a page under load lets go a beat late, past it.
+ * On a phone, where the Lens does not stand beside the post; the desktop's case, where it does, is below.
  * Poison `sweep-closes`: the sweep's resting clearing closed on release (the link is taken out of the Tab order again once the control is let go). The Tab assertion after the release goes red.
  */
 test('Hot Box: Tab never reaches a link under smoke, and reaches it once the held sweep has passed and been let go', async ({ page }) => {
@@ -196,8 +197,9 @@ test('Hot Box: Tab never reaches a link under smoke, and reaches it once the hel
   await page.mouse.move(5, 5);
   await wave.focus();
   await page.keyboard.down('Enter');
-  /* The sweep travels the lines at its pace; it is let go the moment the link is open to a reader who tabs (the engine has put the link back in the order), so its clearing rests where the link is. */
+  /* The sweep travels the lines at its pace: the link is open to a reader who tabs once it reaches it (the engine has put the link back in the order), and it is let go once the link's line has been read out. */
   await expect.poll(() => link.evaluate((el) => el.getAttribute('tabindex')), { message: 'the sweep reaches the link', timeout: 60_000, intervals: [30] }).not.toBe('-1');
+  await expect.poll(() => article(page).locator('.dw-hotbox [aria-live="polite"]').textContent(), { message: 'the link\'s line is read out', timeout: 30_000, intervals: [30] }).toContain('defaults');
   await page.keyboard.up('Enter');
   /* The Lens is a dialog, and Tab stays inside it: it is closed for the Tab to reach the post. */
   await page.keyboard.press('Escape');
@@ -207,6 +209,45 @@ test('Hot Box: Tab never reaches a link under smoke, and reaches it once the hel
   await page.waitForTimeout(SMOKE.roll + 300);
   const after = await tabThrough(page, 25);
   expect(after.filter((s) => s.includes(SMOKE_LINK)).length, 'Tab reaches the link once the sweep has passed and been let go').toBeGreaterThan(0);
+});
+
+/** Two short lines after a long paragraph, each a link: at the desktop's width with the Lens open, the paragraph wraps to more lines than with it shut, so the two lines stand lower while the sweep is held than once the Lens closes. */
+const READ_LINK = 'https://links.test/the-line-read-out';
+const STOP_LINK = 'https://links.test/the-line-it-stopped-on';
+const REST_WORDS = `${TAG} ${'The physics in the original engine were never the problem, and I will say so again and again. '.repeat(9)}\n\nThe line read out holds [url=${READ_LINK}]this link[/url] here.\nThe line it stopped on holds [url=${STOP_LINK}]that link[/url] here.\n\n${'I played forty of the contest entries last weekend, and the ones that felt good all used the defaults. '.repeat(4)}`;
+
+/**
+ * Hot Box, the keyboard, at the desktop's width: the Lens stands beside the post and narrows it while Wave the smoke is held, and the post widens back when it closes. The sweep is held until the line holding
+ * the first link has been read out, and let go on the next, which holds the second; once the Lens is closed and the roll has passed, Tab reaches both links, where the words now stand (issue #1356's answer: the line
+ * it stopped on and the last line it read out rest open, held by their words). Before the rest was held by its words, it was a disc kept in px: it missed the read-out line, and after the Lens closed it sat over other words.
+ * Poison `rest-px`: the words' text changed by a character after the release, so the rest cannot find its words again and stays in px where they stood with the Lens open. The Tab assertion goes red.
+ */
+test('Hot Box, keyboard, desktop: the line the sweep stopped on and the line it read out stay open to Tab after the Lens closes and the post widens', async ({ page }) => {
+  /* The sweep crosses the long paragraph line by line at the pace of a hand before it reaches the two lines. */
+  test.setTimeout(120_000);
+  await open(page, [HOT_BOX], REST_WORDS, DESK);
+  const read = wordsBox(page).locator(`a[href="${READ_LINK}"]`);
+  await expect(read).toBeVisible();
+  const narrow = await area(page).evaluate((el) => el.getBoundingClientRect().width);
+  await article(page).locator('.kb-mark[data-kb-card="hot-box"]:not(.kb-ghost-mark)').click();
+  const wave = page.getByRole('button', { name: 'Wave the smoke' });
+  await expect(wave).toBeVisible();
+  expect(await area(page).evaluate((el) => el.getBoundingClientRect().width), 'the Lens narrows the post').toBeLessThan(narrow - 100);
+  await page.mouse.move(5, 5);
+  await wave.focus();
+  await page.keyboard.down('Enter');
+  /* Let go the moment the read-out line is announced: the sweep has finished it and is at the start of the next. */
+  const spoken = article(page).locator('.dw-hotbox [aria-live="polite"]');
+  await expect.poll(() => spoken.textContent(), { message: 'the sweep reads out the line with the first link', timeout: 90_000, intervals: [30] }).toContain('this link');
+  await page.keyboard.up('Enter');
+  /* The defect: the words' text is a character longer after the release, so the rest's words are not found again and it stays where they stood. Fails at "Tab reaches both links". */
+  await plant(page, 'rest-px', () => { document.querySelector('[data-obstacles-post] [data-kb-words-box]')!.appendChild(document.createTextNode('\u200b')); }, undefined);
+  await page.keyboard.press('Escape');
+  await expect(wave).toHaveCount(0);
+  await expect.poll(() => area(page).evaluate((el) => el.getBoundingClientRect().width), { message: 'the post widens back' }).toBeGreaterThan(narrow - 2);
+  await page.waitForTimeout(SMOKE.roll + 300);
+  const after = await tabThrough(page, 40);
+  expect([READ_LINK, STOP_LINK].filter((l) => !after.includes(l)), 'Tab reaches both links once the sweep has been let go and the post has widened').toEqual([]);
 });
 
 /* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ Whoops! */

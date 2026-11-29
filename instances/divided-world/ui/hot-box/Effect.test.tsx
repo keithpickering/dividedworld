@@ -63,8 +63,8 @@ const TIGHT = [
 ];
 
 /** The Lens's plain line for the sweep's rest, for a reader and for the author's airing. */
-const REST = 'Let go and the spot you stopped at stays clear until you hold again or leave the page.';
-const AUTHOR_REST = 'Let go and you keep what you cleared, and the spot you stopped at stays clear until you hold again or leave the page.';
+const REST = 'Let go and the line you stopped on, and the one just read, stay clear until you hold again or leave the page.';
+const AUTHOR_REST = 'Let go and you keep what you cleared, and the line you stopped on stays clear until you hold again or leave the page.';
 const DAY = 86_400_000;
 const NOW = Date.parse('2026-11-15T12:00:00Z');
 const ENDS = NOW + 3 * DAY;
@@ -394,7 +394,7 @@ describe('which play', () => {
   test('the control\'s description is the plan\'s, and the hidden live region is polite', () => {
     const s = setup();
     expect(WAVE_DESCRIBE).toContain(`for ${SMOKE.waved / 1000} seconds.`);
-    expect(wave(s).describe).toBe('Hold Space or Enter on this button to wave the smoke off line by line, at the pace of a hand. Let go and the lines you passed roll back in, and the spot you stopped at stays clear until you hold again. Hold to the end and the post stays clear for 20 seconds.');
+    expect(wave(s).describe).toBe('Hold Space or Enter on this button to wave the smoke off line by line, at the pace of a hand. Let go and the lines you passed roll back in, but the line you stopped on and the one just read stay clear until you hold again. Hold to the end and the post stays clear for 20 seconds.');
     expect(s.container.querySelector('[aria-live="polite"]')).toHaveClass('kb-visually-hidden');
   });
 
@@ -911,26 +911,30 @@ describe('the held sweep', () => {
     expect(alphaAt(s, 400, 500)).toBe(whole());
   });
 
-  test('letting go early rolls the finished lines back in, rests the clearing where it stopped, and leaves the post smoked', () => {
+  test('letting go early rolls the finished lines back in but the last one read out, rests open on the line it stopped on, and leaves the post smoked', () => {
     const s = setup();
     press(s);
-    pass(LINE_MS + 500, 50);
+    pass(2 * LINE_MS + 500, 50);
     expect(rowMean(s, 90)).toBe(0);
+    expect(rowMean(s, 270)).toBe(0);
     release(s);
     expect(last(s).state).toBe('Smoke over the post');
     pass(SMOKE.roll / 2, 50);
     expect(rowMean(s, 90)).toBeGreaterThan(0);
     expect(rowMean(s, 90)).toBeLessThan(whole());
     pass(SMOKE.roll / 2 + 3 * SMOKE.wake, 50);
-    /* The first line is fog again; the clearing rests open on the second, a quarter of the way along, and does not close however long it is left. */
+    /* The first line is fog again; the second (the last one read out) and the third (where it stopped, a quarter of the way along) rest open across the box, however long they are left. */
     expect(alphaAt(s, 600, 90)).toBe(whole());
-    expect(alphaAt(s, 200, 270)).toBe(0);
+    expect(rowMean(s, 270)).toBe(0);
+    expect(rowMean(s, 450)).toBe(0);
     pass(SMOKE.roll * 4);
-    expect(alphaAt(s, 200, 270)).toBe(0);
+    expect(rowMean(s, 270)).toBe(0);
+    expect(rowMean(s, 450)).toBe(0);
+    expect(alphaAt(s, 400, 560)).toBe(whole());
     expect(smoked(s)).toBe(true);
     /* Nothing more is read out once the hold is over, and the post never becomes waved. */
     pass(SWEEP_MS);
-    expect(readout(s)).toBe('First line of the post.');
+    expect(readout(s)).toBe('Second line.');
     expect(smoked(s)).toBe(true);
   });
 
@@ -1405,16 +1409,18 @@ describe('forced colors: a hard circular mask', () => {
     expect(smoked(s)).toBe(false);
   });
 
-  test('letting go early rolls the finished lines closed over roll', () => {
+  test('letting go early rolls the finished lines closed over roll, and keeps the two lines it rests on', () => {
     const s = setup();
     press(s);
     pass(LINE_MS + 200);
     release(s);
     pass(SMOKE.roll / 2);
-    expect(rectLayers(s)).toHaveLength(1);
-    expect(rectLayers(s)[0]!.alpha).toBeLessThan(1);
+    /* The finished first line rolling shut, and the two it rests on (the first, read out last, and the second, where it stopped) whole. */
+    expect(rectLayers(s).filter((l) => l.alpha < 1)).toHaveLength(1);
+    expect(rectLayers(s).filter((l) => l.alpha === 1).map((l) => [l.top, l.height])).toEqual([[60, 60], [240, 60]]);
     pass(SMOKE.roll / 2 + 100);
-    expect(rectLayers(s)).toHaveLength(0);
+    expect(rectLayers(s).filter((l) => l.alpha < 1)).toHaveLength(0);
+    expect(rectLayers(s)).toHaveLength(2);
     expect(smoked(s)).toBe(true);
   });
 
@@ -1607,9 +1613,10 @@ describe('the content area is the container', () => {
     /* The hold really stopped: no line is announced, the post is never waved, and the fog is whole again. */
     expect(readout(s)).toBe('');
     expect(last(s).state).toBe('Smoke over the post');
-    /* The sweep rests where it was let go: its clearing stays open, and the fog is whole away from it. */
+    /* The sweep rests on the line it was let go on (110 to 170 of the area, the words 50 px down it): the line stays open across the area, and the fog is whole away from it. */
     settle();
-    expect(alphaAt(s, 400, 90)).toBe(0);
+    expect(alphaAt(s, 400, 140)).toBe(0);
+    expect(alphaAt(s, 850, 140)).toBe(0);
     expect(alphaAt(s, 700, 560)).toBe(whole());
   });
 
@@ -2437,7 +2444,13 @@ describe('the author airs it out', () => {
     release(s);
     pass(SMOKE.roll + 1000);
     expect(alphaAt(s, 400, 60), 'the saved band is clear').toBe(0);
-    expect(alphaAt(s, 400, 200), 'the line the refused save carried is smoke again').toBeGreaterThan(0);
+    /* The line the refused save carried is the last one read out, which rests open on this screen only; a reader back on the page finds it smoke. */
+    expect(alphaAt(s, 400, 200), 'the last line read out rests open here').toBe(0);
+    s.unmount();
+    const again = setup({ reader: AUTHOR, plays: [endless(30)], save, states: kept({ aired: 0.2 }) });
+    settle();
+    expect(alphaAt(again, 400, 60)).toBe(0);
+    expect(alphaAt(again, 400, 200), 'the line the refused save carried is smoke again').toBeGreaterThan(0);
   });
 
   test('a reload with a saved share draws no fog above it, and the sweep starts at the first line below it', async () => {
@@ -2927,8 +2940,8 @@ describe('what the smoke covers, said to the engine', () => {
     expect(reading(s, 200, 270), 'the resting clearing stays open past roll').toBe(false);
     expect(at(s, 200, 270)).toBe(false);
     expect(reading(s, 700, 560)).toBe(true);
-    /* The first line it finished is fog to the keyboard again. */
-    expect(reading(s, 600, 90)).toBe(true);
+    /* The first line it finished is the last one it read out, and rests open to the keyboard too. */
+    expect(reading(s, 600, 90)).toBe(false);
     expect(coverOf(s)!.version).toBeGreaterThan(held.version - 1);
     /* Holding again moves it: the new sweep starts at the first line, and the old place is fog. */
     press(s);
@@ -2936,6 +2949,59 @@ describe('what the smoke covers, said to the engine', () => {
     expect(reading(s, 400, 90)).toBe(false);
     expect(reading(s, 200, 270)).toBe(true);
     release(s);
+  });
+
+  /*
+   * The rest is held by the words (rest.ts; issue #1356's answer): the line the sweep stopped on and the last line it read out stay open, with the clearing where it stopped, and when the post is laid
+   * out again (the Lens closing at the desktop's width) each band and the clearing move with their words. jsdom lays nothing out, so each line's words are given a box by the line they are in (`data-line`), in the page's px.
+   */
+  test('a sweep let go keeps open the line it stopped on and the last line it read out, held by their words when the post is laid out again', () => {
+    const lineTop: Record<string, number> = { 1: 170, 2: 350, 3: 530 };
+    const real = Range.prototype.getClientRects;
+    Range.prototype.getClientRects = function (this: Range) {
+      const ids = new Set<string>();
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) {
+        if (this.collapsed || !this.intersectsNode(n) || (n === this.endContainer && this.endOffset === 0) || (n === this.startContainer && this.startOffset >= n.data.length)) continue;
+        const id = n.parentElement?.closest('[data-line]')?.getAttribute('data-line');
+        if (id) ids.add(id);
+      }
+      return [...ids].map((id) => ({ left: 10, top: lineTop[id]!, width: 780, height: 20, right: 790, bottom: lineTop[id]! + 20, x: 10, y: lineTop[id]! })) as unknown as DOMRectList;
+    } as typeof real;
+    try {
+      const s = setup({ children: <div><span data-line="1">First line of the post.</span> <span data-line="2">Second line, <a href="https://example.com/">a link</a>.</span> <span data-line="3">Third line.</span></div> });
+      /* Held into the third line, a quarter of the way along (the disc at x 200): the second line is the last one read out. */
+      press(s);
+      pass(2 * LINE_MS + 500, 50);
+      expect(readout(s)).toBe('Second line.');
+      release(s);
+      pass(SMOKE.roll * 4);
+      expect(reading(s, 700, 270), 'the last line read out stays open past roll').toBe(false);
+      expect(reading(s, 700, 450), 'the line it stopped on is open across the box, not only at the disc').toBe(false);
+      expect(at(s, 700, 270)).toBe(false);
+      expect(reading(s, 700, 90), 'the line before them rolls back in').toBe(true);
+      const before = coverOf(s)!.version;
+      /* The post is laid out again: the second line's words now stand at 420 to 440 of the box, the third's at 540 to 560, and the words box is taller. */
+      lineTop[2] = 520;
+      lineTop[3] = 640;
+      sizes = { ...BOX, height: 700 };
+      act(() => { for (const cb of sizeWatchers) cb(); });
+      pass(100);
+      expect(coverOf(s)!.version, 'the new layout is said with a new cover').toBeGreaterThan(before);
+      expect(reading(s, 700, 430), 'the read-out line\'s words are open where they stand now').toBe(false);
+      expect(reading(s, 700, 550), 'and the stopped line\'s').toBe(false);
+      expect(reading(s, 700, 270), 'where they stood is smoke').toBe(true);
+      /* The clearing where it stopped (x 200, 20 px below the top of the third line's words) went with them: from 450 of the box to 560. */
+      expect(reading(s, 200, 575), 'the clearing where it stopped is open where its words stand now').toBe(false);
+      expect(reading(s, 200, 450), 'and smoke where it stood').toBe(true);
+      /* Holding again replaces the rest. */
+      press(s);
+      pass(LINE_MS / 2, 50);
+      expect(reading(s, 700, 430)).toBe(true);
+      release(s);
+    } finally {
+      Range.prototype.getClientRects = real;
+    }
   });
 
   test('a sweep let go under reduced motion rests open too, and a held one reads by the lines it has finished', () => {
@@ -2947,8 +3013,11 @@ describe('what the smoke covers, said to the engine', () => {
     expect(reading(s, 700, 560)).toBe(true);
     release(s);
     pass(SMOKE.roll * 4);
+    /* It rests on the line it stopped on and on the last one read out, the first. */
     expect(reading(s, 200, 270)).toBe(false);
-    expect(reading(s, 700, 90)).toBe(true);
+    expect(reading(s, 700, 270)).toBe(false);
+    expect(reading(s, 700, 90)).toBe(false);
+    expect(reading(s, 700, 560)).toBe(true);
   });
 
   test('a first touch\'s own clearing does not open the press that made it; the next touch there does', () => {

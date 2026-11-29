@@ -63,8 +63,9 @@
  * press-gate.ts, judge.ts), so this effect only says where it covers, as `obscure` (the cover, below the model). For a press, a copy and a quote every clearing counts (the mouse's and the touch's, the trail, the sweep's),
  * the waved window and the aired band are open, and a point is covered where `smoke.ts`'s `coveredForPress` says (the fog's share over `SMOKE.trailHard`, `hardOpen` under forced colors); what a press itself opened
  * (a first touch's clearing) is left out, so a first tap clears and a second one within `touchHold` lands. For Tab and a screen reader the pointer's clearings never count: the words open to them are those the held
- * "Wave the smoke" sweep has cleared (its clearing and its trail, and the lines it has finished), the waved window and the aired band, word by word. The sweep rests: let go and its clearing stays open where it
- * stopped, as a mouse's does, until it is held again or the post goes. A line in the body, hidden from sight and never inert, stands where the words are and says the way: the post's Hot Box mark opens the cards on the
+ * "Wave the smoke" sweep has cleared (its clearing and its trail, and the lines it has finished), the waved window and the aired band, word by word. The sweep rests (issue #1356's answer): let go and the line it
+ * stopped on and the last line it read out stay open across the box, with its clearing where it stopped, to a press, to reading and to the eye alike, until it is held again or the post goes. Each is held by its words, not by px (rest.ts), so when the
+ * post is laid out again (the Lens narrows it at the desktop's width while the sweep is held, and it widens when the Lens closes) what rests open moves with its words and never comes to sit over others. A line in the body, hidden from sight and never inert, stands where the words are and says the way: the post's Hot Box mark opens the cards on the
  * post, and Wave the smoke is there. Each line the sweep finishes is put in a hidden live region, one at a time. A held sweep that reaches the end makes the post waved: for `SMOKE.waved` no fog is drawn and nothing is
  * covered, and then the smoke rolls back over `roll`. Focus is never thrown here: where the smoke comes to cover the words a focused control is in, the engine moves it to the post's Hot Box mark. The words box
  * carries `data-dw-smoked` while the smoke stands (not in the waved window): while it does nothing inside it is lifted above the fog (hot-box.css), so a fold's bar under smoke is under it like the words and is pressed
@@ -101,6 +102,7 @@ import { FOG, cellOrigin, coverageOf, makeField, pageCloud, paintFog, rowsOf, st
 import { SMOKE, airedOut, airedTop, coveredForPress, extendTrail, fogAlpha, hardDiscs, holeRadius, maskAlpha, openness, strength, sweepAt, type Clearing, type SweepLine, type TrailPoint } from './smoke.ts';
 import { FOG_BUDGET_MS, FOG_LEVEL_MOST, FOG_SHARE, RUNGS, forceFogLevel, forcedFogLevel, joinRest, ladder, nextPainterId, resetFogLadder, spend, type Rung } from './ladder.ts';
 import { IDLE_MS, emptyPointer, openClearings, prunePointer, usePointerClearings, velocityOf, type PointerModel } from './pointer.ts';
+import { bandsOf, pointOf, pointOn, wordsOn, type Band, type RestLine, type RestPoint } from './rest.ts';
 import './hot-box.css';
 
 /* The ladder, the forced-colors hook and the scratch canvas moved to ladder.ts and paint.ts when the puff came to share them; what this file's tests and stories import is still here. */
@@ -108,7 +110,7 @@ export { FOG_BUDGET_MS, FOG_SHARE, forceFogLevel, resetFogLadder, forgetScratch,
 
 /** The control's label and its hidden description, which the Lens is given. */
 export const WAVE_LABEL = 'Wave the smoke';
-export const WAVE_DESCRIBE = `Hold Space or Enter on this button to wave the smoke off line by line, at the pace of a hand. Let go and the lines you passed roll back in, and the spot you stopped at stays clear until you hold again. Hold to the end and the post stays clear for ${SMOKE.waved / 1000} seconds.`;
+export const WAVE_DESCRIBE = `Hold Space or Enter on this button to wave the smoke off line by line, at the pace of a hand. Let go and the lines you passed roll back in, but the line you stopped on and the one just read stay clear until you hold again. Hold to the end and the post stays clear for ${SMOKE.waved / 1000} seconds.`;
 /** The line that stands where the words are for a screen reader while they are under smoke: the glass's voice, plain and true. It names the control the reader is given, `label` (the author is given Air it out once the hold is over). */
 export const smokedWay = (label: string): string => `This post is under smoke. To read it, open Hot Box in the cards on this post and hold ${label}.`;
 /** The same line for a post with a band aired from its top: it follows the aired lines' own words, and the smoke is over the rest. */
@@ -124,10 +126,10 @@ const STATE_WAVING = 'Waving it away';
 const STATE_AIRING = 'Airing it out';
 const STATE_WAVED = 'Waved clear for you';
 const STATE_AIRED = 'Aired out';
-/** How the sweep's rest ends, said plainly (the design's section 3): the spot it stopped at stays clear until it is held again or the reader leaves the page. */
-const REST_NOTE = `Let go and the spot you stopped at stays clear until you hold again or leave the page.`;
+/** How the sweep's rest ends, said plainly (the design's section 3, as issue #1356's answer widened it): the line it stopped on and the last line it read out stay clear until it is held again or the reader leaves the page. */
+const REST_NOTE = `Let go and the line you stopped on, and the one just read, stay clear until you hold again or leave the page.`;
 const ENDS_READER = `Point at the smoke, or hold ${WAVE_LABEL}, to read. ${REST_NOTE}`;
-const ENDS_AUTHOR = `Hold ${AIR_LABEL} to clear the smoke line by line, for good and for everyone. Let go and you keep what you cleared, and the spot you stopped at stays clear until you hold again or leave the page.`;
+const ENDS_AUTHOR = `Hold ${AIR_LABEL} to clear the smoke line by line, for good and for everyone. Let go and you keep what you cleared, and the line you stopped on stays clear until you hold again or leave the page.`;
 const ENDS_AIRED = 'Its author aired it out for good.';
 
 /** How long after the last line the author's save waits for another, ms (Whoops!'s). */
@@ -171,13 +173,17 @@ interface Sweep {
   readonly row: boolean;
   /** Where the words stood and how big they were when the lines were read: a reflow of them lets the hold go in a row too. */
   readonly words: { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
+  /** Once let go, the lines it keeps open, each held by its words (rest.ts): the line it stopped on and the last line it read out. None while held. */
+  readonly rest: readonly RestLine[];
+  /** Once let go, where its clearing stopped, held by the word nearest it (rest.ts); null while held. */
+  readonly restAt: RestPoint | null;
 }
 /**
  * What this screen's reader has done to the smoke, in memory only: the mouse's clearing, the last touch's, the clearings left behind, the trail, the sweep,
  * and when the post was waved. `moves` is where the pointer last was (three of them, for its speed) and `mover` whose clearing it is moving.
  */
 interface Model extends PointerModel {
-  /** The sweep: held, or resting where it was let go (`releasedAt` set), until it is held again or the post goes. */
+  /** The sweep: held, or let go (`releasedAt` set) and resting on its lines (`rest`), until it is held again or the post goes. */
   sweep: Sweep | null;
   /** The points the sweep's clearing passed, kept for the keyboard's and the screen reader's reading (`reading`) apart from the pointer's: the fog's own trail (`trail`) has both. */
   sweepTrail: TrailPoint[];
@@ -206,12 +212,12 @@ function prune(m: Model, now: number): void {
 }
 
 /**
- * Where the sweep's clearing is at `now`: while it travels (with motion only: under reduced motion a travelling clearing is drawn as the lines it has finished), and
- * resting open where it was let go, as a mouse at rest holds its clearing (`leftAt` null), until it is held again or the post goes. Null otherwise.
+ * Where the sweep's clearing is at `now`, while it travels (with motion only: under reduced motion a travelling clearing is drawn as the lines it has finished). Null otherwise: once let go, the
+ * clearing rests where it stopped, held by its words, which the effect reads (`restsNow`).
  */
 function leadOf(sw: Sweep | null, now: number, reduced: boolean): Clearing | null {
-  if (!sw || (reduced && sw.releasedAt === null)) return null;
-  const s = sweepAt(sw.lines, (sw.releasedAt ?? now) - sw.startedAt, sw.width, SWEEP_PX_S);
+  if (!sw || sw.releasedAt !== null || reduced) return null;
+  const s = sweepAt(sw.lines, now - sw.startedAt, sw.width, SWEEP_PX_S);
   return s.done ? null : { x: sw.x0 + s.x, y: s.y, openedAt: sw.startedAt, leftAt: null, hold: 0 };
 }
 
@@ -226,15 +232,23 @@ function feedSweep(m: Model, now: number, reduced: boolean, radius: number): voi
   }
 }
 
-/** What is open at `now`: each clearing and, from the sweep, a band for each finished line and (with motion) the clearing travelling along the line. */
-function cutsAt(m: Model, now: number, reduced: boolean): Cuts {
+/** What a sweep let go keeps open (rest.ts), in the box's px as its words stand now: the lines it rests on, and its clearing where it stopped, open until it is held again. */
+interface Rest { readonly bands: readonly Band[]; readonly disc: Clearing | null }
+const NO_REST: Rest = { bands: [], disc: null };
+
+/**
+ * What is open at `now`: each clearing and, from the sweep, a band for each finished line, (with motion) the clearing travelling along the line, and once it is let go what it rests on (`rest`): the
+ * lines, and the clearing (named as `lead` then).
+ */
+function cutsAt(m: Model, now: number, reduced: boolean, rest: Rest): Cuts {
   const clearings = openClearings(m, now, reduced);
-  const { lead, rects } = sweepCuts(m, now, reduced);
+  const cut = sweepCuts(m, now, reduced);
+  const lead = cut.lead ?? rest.disc;
   if (lead) clearings.push(lead);
-  return { clearings, lead, rects };
+  return { clearings, lead, rects: rest.bands.length === 0 ? cut.rects : [...cut.rects, ...rest.bands.map((b) => ({ top: b.top, bottom: b.bottom, o: 1 }))] };
 }
 
-/** What the sweep alone has open at `now`: the bands of its finished lines (fading once it is let go) and its clearing (travelling, then resting). */
+/** What the sweep alone has open at `now`: the bands of its finished lines (fading once it is let go) and its travelling clearing. The lines it rests on are `rests`'. */
 function sweepCuts(m: Model, now: number, reduced: boolean): Pick<Cuts, 'lead' | 'rects'> {
   const rects: { top: number; bottom: number; o: number }[] = [];
   const sw = m.sweep;
@@ -494,6 +508,33 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, met, 
   const fixedAt = moment ? moment.at : null;
   const latest = useRef({ frame, reduced, forced, fixedAt, loop, rgb, seed, playedAt, ends, inView, saved, airing, save, playId: play.id, areaEl });
   useLayoutEffect(() => { latest.current = { frame, reduced, forced, fixedAt, loop, rgb, seed, playedAt, ends, inView, saved, airing, save, playId: play.id, areaEl }; });
+  /*
+   * The parts of the post a resting line's words are found in (rest.ts): the words, or in a row each of the row's parts but the layers (the postbit's lines are the row's too), with the post's content area
+   * given as its words box alone, so that a count or a label beside the words changing its text does not lose the words' place. Found afresh each time, as the words box is.
+   */
+  const restRoots = useCallback((): Element[] => {
+    const here = hostRef.current, grid = here ? rowOf(here) : null;
+    if (!grid) return wordsRef.current ? [wordsRef.current] : [];
+    const area = areaIn(grid), words = rowWordsOf(grid);
+    const parts = [...grid.children].filter((c) => c instanceof HTMLElement && c !== area && !c.classList.contains('kb-row-layer') && !c.classList.contains('kb-row-cover'));
+    return words ? [...parts, words] : parts;
+  }, []);
+  /*
+   * The bands the sweep let go rests open on, in the box's px as their words stand now. Read again when the box is measured anew (a new `frame`) or the sweep changes, and kept between: the cover asks
+   * this for every point it judges, and the words cannot have moved without the box being measured again.
+   */
+  const restCache = useRef<{ sweep: Sweep; frame: Frame; rest: Rest } | null>(null);
+  const restsNow = useCallback((): Rest => {
+    const sw = model.current.sweep, L = latest.current;
+    if (!sw || sw.releasedAt === null) return NO_REST;
+    const c = restCache.current;
+    if (c && c.sweep === sw && c.frame === L.frame) return c.rest;
+    const roots = restRoots();
+    const at = sw.restAt ? pointOf(sw.restAt, roots, L.areaEl) : null;
+    const rest: Rest = { bands: sw.rest.flatMap((line) => bandsOf(line, roots, L.areaEl)), disc: at ? { x: at.x, y: at.y, openedAt: sw.startedAt, leftAt: null, hold: 0 } : null };
+    restCache.current = { sweep: sw, frame: L.frame, rest };
+    return rest;
+  }, [restRoots]);
   /* The band the server holds changed (this screen's own save came back, or another reader's of the author heard of it): the tiles are drawn again. */
   useLayoutEffect(() => { layerRef.current?.stale(); }, [savedKey]);
 
@@ -532,40 +573,44 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, met, 
   /* ---- what this covers, said to the engine ("An obstacle blocks only what it sits on") ---- */
   /*
    * The engine holds the gate; this says only where the smoke covers, as `smoke.ts` judges it. `at` is for a press, a copy and a quote: every clearing counts (the mouse's and the touch's, the trail, the sweep's), the waved window and the aired band
-   * are open, and what the press itself opened (`by`) is left out. `reading` is for Tab and a screen reader: the waved window, the aired band and the sweep alone (never the pointer's clearings), with the sweep's clearing
-   * resting open where it was let go. Both read the live model through refs, so one cover object answers for the pointer as it is; a new object is said only when `version` is bumped (`syncCover`), since the engine measures every word of the post for each.
+   * are open, and what the press itself opened (`by`) is left out. `reading` is for Tab and a screen reader: the waved window, the aired band and the sweep alone (never the pointer's clearings), with its
+   * resting lines once it is let go (`restsNow`). Both read the live model through refs, so one cover object answers for the pointer as it is; a new object is said only when `version` is bumped (`syncCover`), since the engine measures every word of the post for each.
    */
-  const said = useRef<{ version: number; waved: boolean; band: number; held: boolean; finished: number; lead: { x: number; y: number } | null } | null>(null);
+  const said = useRef<{ version: number; waved: boolean; band: number; held: boolean; finished: number; lead: { x: number; y: number } | null; rests: string } | null>(null);
   const coverAt = useCallback((reading: boolean, x: number, y: number, press?: number): boolean => {
     const L = latest.current, m = model.current, el = L.areaEl;
     if (!el) return false;
     const r = el.getBoundingClientRect(), t = api.now();
     const bx = x - r.left - el.clientLeft, by = y - r.top - el.clientTop;
     if (isWaved(m.wavedAt, t) || by < airedTop(L.saved, L.frame.h)) return false;
-    const { lead, rects } = sweepCuts(m, t, L.reduced);
+    const rest = restsNow(), cut = sweepCuts(m, t, L.reduced), rects = cut.rects, lead = cut.lead ?? rest.disc;
     const held = m.sweep !== null && m.sweep.releasedAt === null;
-    /* A finished line of a held sweep is open across the box; the bands of a sweep let go are fading back to fog, and are not read. */
+    /* The lines a sweep let go rests on are open across the box, to a press and to reading alike, for as long as it rests. */
+    if (rest.bands.some((b) => by >= b.top && by <= b.bottom)) return false;
+    /* A finished line of a held sweep is open across the box; the other bands of a sweep let go are fading back to fog, and are not read. */
     if (rects.some((rc) => (!reading || held) && by >= rc.top && by <= rc.bottom && rc.o >= SMOKE.trailHard)) return false;
     const radius = holeRadius(L.frame.w);
     const clearings = reading ? (lead ? [lead] : []) : [...openClearings(m, t, L.reduced), ...(lead ? [lead] : [])];
     const trail = reading ? (held ? m.sweepTrail : []) : m.trail;
     return coveredForPress(bx, by, clearings, trail, radius, t, L.reduced, L.forced, press);
-  }, [api]);
+  }, [api, restsNow]);
   const syncCover = useCallback(() => {
     const L = latest.current, m = model.current, t = api.now();
     if (moment !== null) return;
     const waved = isWaved(m.wavedAt, t), band = airedTop(L.saved, L.frame.h);
     const sw = m.sweep, held = sw !== null && sw.releasedAt === null;
-    const { lead, rects } = sweepCuts(m, t, L.reduced);
+    const rest = restsNow(), cut = sweepCuts(m, t, L.reduced), rects = cut.rects, lead = cut.lead ?? rest.disc;
+    /* Where the resting lines stand, to the px: their words moving (the post laid out again) says it anew, as the resting clearing's moving does (`moved`). */
+    const rests = rest.bands.map((b) => `${Math.round(b.top)}:${Math.round(b.bottom)}`).join(' ');
     const was = said.current;
     /* The sweep's clearing moving a trail step of a radius since the last time says it, as does a line finishing (reduced motion draws no travelling clearing) and the sweep let go or held again. */
     const moved = was !== null && ((lead === null) !== (was.lead === null) || (lead !== null && was.lead !== null && Math.hypot(lead.x - was.lead.x, lead.y - was.lead.y) >= SMOKE.trailStep * holeRadius(L.frame.w)));
-    if (was !== null && !moved && was.waved === waved && was.band === band && was.held === held && was.finished === rects.length) return;
+    if (was !== null && !moved && was.waved === waved && was.band === band && was.held === held && was.finished === rects.length && was.rests === rests) return;
     const version = (was?.version ?? 0) + 1;
-    said.current = { version, waved, band, held, finished: rects.length, lead: lead ? { x: lead.x, y: lead.y } : null };
+    said.current = { version, waved, band, held, finished: rects.length, lead: lead ? { x: lead.x, y: lead.y } : null, rests };
     const cover: Obscured = { at: (x, y, press) => coverAt(false, x, y, press), reading: (x, y) => coverAt(true, x, y), version };
     obscure(cover);
-  }, [api, moment, obscure, coverAt]);
+  }, [api, moment, obscure, coverAt, restsNow]);
   useEffect(() => { syncCover(); });
   /* The play is not drawn any more (aired clean, or over): the engine is told it covers nothing, and a cover said again when the effect comes back (a strict render's second mount). */
   useEffect(() => () => { said.current = null; obscure(null); }, [obscure]);
@@ -625,7 +670,7 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, met, 
     syncCover();
     const dt = t - p.steppedAt;
     p.steppedAt = t;
-    const cuts = cutsAt(m, t, false);
+    const cuts = cutsAt(m, t, false, restsNow());
     if (!direct) {
       const v = velocityOf(m, t), mover = m.mover === 'mouse' ? m.mouse : m.mover === 'touch' ? m.touch : null;
       const clearings: FogClearing[] = cuts.clearings.map((c) => ({
@@ -648,7 +693,7 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, met, 
     const reach = radius * FOG.reach, moved = m.moves.length > 0 && t - m.moves[m.moves.length - 1]!.t <= IDLE_MS;
     for (const point of m.trail) span(point.y - radius, point.y + radius);
     for (const c of cuts.clearings) {
-      /* A clearing left behind is closing or (a tap) bursting; one a pointer holds is happening while the pointer moves; the sweep's travels while held, and rests as still as a mouse's. */
+      /* A clearing left behind is closing or (a tap) bursting; one a pointer holds is happening while the pointer moves; the sweep's travels while held (once let go it is no clearing: its lines rest as bands). */
       const live = c.leftAt !== null ? t > c.leftAt + c.hold || t - c.openedAt < FOG.burst.ms : c === cuts.lead ? m.sweep?.releasedAt === null : moved;
       if (live) span(c.y - reach, c.y + reach);
     }
@@ -658,7 +703,7 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, met, 
     p.live = g > 0 && g < 1 ? 'all' : bottom > top ? { top, bottom } : null;
     if (p.live === 'all') layer?.stale();
     else if (p.live) layer?.stale(p.live);
-  }, [syncCover]);
+  }, [syncCover, restsNow]);
 
   /* A tile's canvas has been cleared, transformed to the box's px and clipped to the tile's rows by the layer (engine/ui/cards/tiles.ts), so this draws the fog's rows for the tile and one more at each end, and only the tile's rows are kept. */
   const paintTile = useCallback((draw: TileDraw) => {
@@ -686,7 +731,7 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, met, 
     p.seen.add(draw.index);
     const alpha = fogAlpha(s) * (1 - g);
     const [r, gr, b] = L.rgb;
-    const swept: Cuts = cutsAt(m, t, L.reduced);
+    const swept: Cuts = cutsAt(m, t, L.reduced, restsNow());
     /* The band the author aired out is clear across the whole area from its top border: a band of its own, which the fog, a clearing's coverage and the picture's rows all start below. */
     const band = airedTop(L.saved, h);
     const cuts: Cuts = band > 0 ? { ...swept, rects: [{ top: 0, bottom: band, o: 1 }, ...swept.rects] } : swept;
@@ -724,7 +769,7 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, met, 
     if (draw.frame !== null && live !== null && (live === 'all' || (live.top < bottom && live.bottom > draw.top))) layerRef.current?.stale({ top: draw.top, bottom });
     spend(`${own}:${draw.index}`, draw.frame, performance.now() - began);
     if (draw.frame !== null) p.paintedIn = ladder.frames;
-  }, [api, turn, own]);
+  }, [api, turn, own, restsNow]);
 
   /* The layer is made in the commit that mounts the effect, and paints its first tiles in it (from the box and the window), so the words are never bare while an observer is awaited. Not on the forced-colors path, which draws no canvas. The fog asks for a density of 1. */
   useLayoutEffect(() => {
@@ -924,7 +969,7 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, met, 
     m.sweep = {
       air: L.airing, startedAt: api.now(), lines: rows.map((l) => ({ top: l.top, bottom: l.bottom })), texts: rows.map((l) => l.text),
       x0: box.x, y0: box.y, width: box.w, height: box.h, per: (w / SWEEP_PX_S) * 1000, releasedAt: null,
-      row: grid !== null, words: { x: wx, y: wy, w: ww, h: wh },
+      row: grid !== null, words: { x: wx, y: wy, w: ww, h: wh }, rest: [], restAt: null,
     };
     m.said = 0;
     setSpoken('');
@@ -953,6 +998,24 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, met, 
     }
   }, [queueSave]);
 
+  /*
+   * The lines a sweep let go at `t` keeps open (issue #1356's answer): the line it stopped on, and the last line it read out (the last finished line with words: an author's row of empty canvas is read
+   * out as nothing), each with the words on it now, so that its band follows them (rest.ts).
+   */
+  const restOf = useCallback((sw: Sweep, t: number): Pick<Sweep, 'rest' | 'restAt'> => {
+    const s = sweepAt(sw.lines, t - sw.startedAt, sw.width, SWEEP_PX_S);
+    if (s.done) return { rest: [], restAt: null };
+    let readOut = s.finished;
+    while (readOut >= 0 && sw.texts[readOut] === '') readOut--;
+    const roots = restRoots(), box = latest.current.areaEl;
+    const rest = [...(readOut >= 0 ? [readOut] : []), s.finished + 1].map((i): RestLine => {
+      const px = { top: sw.lines[i]!.top, bottom: sw.lines[i]!.bottom };
+      return { px, words: box ? wordsOn(roots, box, px) : [] };
+    });
+    /* The clearing where it stopped (under reduced motion too, where none travelled: a mouse's stays open there the same). */
+    const at = { x: sw.x0 + s.x, y: s.y };
+    return { rest, restAt: box ? pointOn(roots, box, at) : { px: at, word: null } };
+  }, [restRoots]);
   const stop = useCallback(() => {
     const m = model.current;
     if (!m.sweep || m.sweep.releasedAt !== null) return;
@@ -960,26 +1023,28 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, met, 
     /* A release handled before the timer for the last line fires (a late timer) still finds the hold at its end. */
     settle(t);
     const held = model.current.sweep;
-    if (held && held.releasedAt === null) m.sweep = { ...held, releasedAt: t };
+    if (held && held.releasedAt === null) m.sweep = { ...held, releasedAt: t, ...restOf(held, t) };
     refresh();
-  }, [api, refresh, settle]);
+  }, [api, refresh, settle, restOf]);
   /* Words that reflow, or move in the area, mid-hold leave the sweep on the old layout, so the hold is let go. */
   useEffect(() => {
     const sw = model.current.sweep;
     /* Within half a px is the same layout (a float's rounding, a sign that re-wraps by a sliver), not a move. */
     const off = (a: number, b: number) => Math.abs(a - b) > SHIFT_PX;
-    if (!sw || sw.releasedAt !== null) return;
+    if (!sw) return;
+    /* A sweep let go rests on its lines' words, which the new measure may have moved: the cover is said again and the tiles drawn again where they stand now. */
+    if (sw.releasedAt !== null) { refresh(); return; }
     /* A row's sweep is on the row's box (and on the words' too, where they stand in it); around the words it is the words'. */
     const [bx, by, bw, bh] = sw.row ? [0, 0, frame.w, frame.h] : [frame.wx, frame.wy, frame.ww, frame.wh];
     if (off(sw.width, bw) || off(sw.height, bh) || off(sw.x0, bx) || off(sw.y0, by)
       || (sw.row && (off(sw.words.w, frame.ww) || off(sw.words.h, frame.wh) || off(sw.words.x, frame.wx) || off(sw.words.y, frame.wy)))) stop();
-  }, [frame.w, frame.h, frame.ww, frame.wh, frame.wx, frame.wy, stop]);
+  }, [frame.w, frame.h, frame.ww, frame.wh, frame.wx, frame.wy, stop, refresh]);
   /* The post has gone. The hold ends with the effect (nothing is drawn or timed after it), but the lines it finished since the last tick are settled first so their share is queued; then nothing more is set and nothing retried, and what waits on its debounce is sent at once. */
   useEffect(() => () => {
     const m = model.current, q = queue.current;
     if (m.sweep && m.sweep.releasedAt === null) {
       settle(api.now());
-      if (m.sweep) m.sweep = { ...m.sweep, releasedAt: api.now() };
+      if (m.sweep) m.sweep = { ...m.sweep, releasedAt: api.now(), rest: [], restAt: null };
     }
     q.gone = true;
     clearTimeout(q.timer);
@@ -1040,7 +1105,7 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, met, 
 
   void tick;
   const radius = holeRadius(frame.w);
-  const cuts = forced ? cutsAt(m, at, reduced) : null;
+  const cuts = forced ? cutsAt(m, at, reduced, restsNow()) : null;
   const discs = cuts ? hardDiscs(cuts.clearings, m.trail, at) : [];
   /* The aired band is a rect of the mask like a finished line, from the area's top border: the words above its bottom show, and the mask starts below it. */
   const band = airedTop(saved, frame.h);
