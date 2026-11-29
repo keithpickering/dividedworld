@@ -239,7 +239,7 @@ export const ActArticle = memo(function ActArticle({ act, person, layout, slid, 
 });
 
 const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }: Props & { readonly cut?: Cut | undefined }) {
-  const { thread, perPage, observer, plays, tallies, mine, nameOf: casterName, faceOf, pronounsOf, summary, know, visits, answered, authorOf } = useThread();
+  const { thread, perPage, observer, plays, tallies, mine, nameOf: casterName, faceOf, pronounsOf, summary, know, knowAgain, visits, answered, authorOf } = useThread();
   const { api, ui, instance } = useKayfa();
   const ref = useRef<HTMLElement>(null);
   const narrow = useNarrow();
@@ -318,10 +318,10 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
   const characterMarks = useMemo(() => (shown && isPost(act.kind) && act.character !== null
     ? <PostMarks
         post={act.character} postAt={act.createdAt} plays={plays} compare={false} to={null} nameOf={casterName} faceOf={faceOf} tallies={tallies} mine={mine}
-        reachAt={{ reach: 'character', target: act.character, name, ...(person ? { pronouns: person.character.pronouns } : {}), fromPost: act, thread, board: summary.board, title: summary.title, to: href, plays, know: know ?? (async () => {}), focusBack: () => document.getElementById(`post-${seq}`) }}
+        reachAt={{ reach: 'character', target: act.character, name, ...(person ? { pronouns: person.character.pronouns } : {}), fromPost: act, thread, board: summary.board, title: summary.title, to: href, plays, know: know ?? (async () => {}), ...(knowAgain ? { knowAgain } : {}), focusBack: () => document.getElementById(`post-${seq}`) }}
         onSpin={(play, label, opener) => setSpinOrigin({ id: play.id, label, opener, at: act.id })}
       />
-    : null), [shown, act, plays, thread, seq, perPage, casterName, faceOf, tallies, mine, name, person?.character.pronouns, summary.board, summary.title, know]);
+    : null), [shown, act, plays, thread, seq, perPage, casterName, faceOf, tallies, mine, name, person?.character.pronouns, summary.board, summary.title, know, knowAgain]);
   return (
     <AppealCtx.Provider value={askAppeal}>
     <article

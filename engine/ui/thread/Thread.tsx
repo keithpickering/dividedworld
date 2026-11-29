@@ -35,6 +35,7 @@ import { billPost, drawnOf } from '../cards/billing.ts';
 import { CalloutProvider } from '../cards/Callout.tsx';
 import { LensProvider } from '../cards/Lens.tsx';
 import { takeInOrigin } from '../spin/Origin.tsx';
+import { barMoves } from '../cards/discipline.ts';
 import { createPlays, effectCards, hydrate, keepingKeys, openingOf, readEffects, readRewinds, readSurface, rewindCards, rewoundOf, rereadSurfaces, TIMER_MOST, usePlays, useRewound } from '../cards/plays.ts';
 import { Composer, SystemBoardNote, type ComposerHandle } from '../composer/Composer.tsx';
 import { useKayfa } from '../context.tsx';
@@ -214,6 +215,32 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     }
     await Promise.all(wanted.map((id) => asked.current.get(id)));
   }, [api]);
+
+  /*
+   * Read these characters again, for what a play changed on their postbits as it landed (a heart's warn points, an unban's ban: `barMoves`). Only the character is read: its posts,
+   * standing and reveal are as the page held them, and a lockout heard since stays laid over it. A read asked later wins over an earlier one that answers after it.
+   */
+  const relearnTicket = useRef(new Map<Id, number>());
+  const relearns = useRef(0);
+  const knowAgain = useCallback(async (ids: readonly (Id | null)[]): Promise<void> => {
+    const wanted = [...new Set(ids.filter((c): c is Id => c !== null))];
+    if (wanted.length === 0) return;
+    const ticket = ++relearns.current;
+    for (const id of wanted) relearnTicket.current.set(id, ticket);
+    const chars = await api.characters(wanted);
+    let moved = false;
+    for (const c of chars) {
+      const held = people.current.get(c.id);
+      if (!held || relearnTicket.current.get(c.id) !== ticket) continue;
+      const until = latestLock(c.id);
+      const { lockedUntil: _read, ...rest } = c;
+      const person: PostbitPerson = { ...held, character: until === undefined ? rest : { ...rest, lockedUntil: until } };
+      if (JSON.stringify(held) === JSON.stringify(person)) continue;
+      people.current.set(c.id, person);
+      moved = true;
+    }
+    if (moved) bump((n) => n + 1);
+  }, [api, latestLock]);
 
   /* The casters of a page of older plays the Lens read (`kindPlays`' `cast`): people the thread knows by name and face from now on. One the thread already holds is left as its page read it, with its counts. */
   const takeCast = useCallback((cast: readonly Character[]) => {
@@ -953,11 +980,13 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
         : reach === 'board' ? boardOf.current !== null && a.payload.board === boardOf.current
         : reach === 'character' ? typeof a.payload.character === 'string' && people.current.has(a.payload.character) : false;
       if (!shown) return;
+      /* A heart or an unban changed the character's postbit as it landed: read it again, so its warn bar and ban are drawn as they stand. */
+      if (reach === 'character' && barMoves(instance.cards.find((c) => c.key === a.payload.card))) void knowAgain([a.payload.character as Id]).catch(quietly);
       void ensurePeople([a.character]).then(() => { plays.add([a]); return readEffects(api, plays, [a], effects); }).catch(quietly);
     },
     });
     return () => { off(); joined.current.reach = false; };
-  }, [api, thread, ensurePeople, plays, effects, joinedAt]);
+  }, [api, thread, ensurePeople, knowAgain, instance.cards, plays, effects, joinedAt]);
 
   /* The page's one timer for veils: when the soonest veil still up ends, the page is read again, since nothing says so on the channel. Re-armed as plays come and go. */
   useEffect(() => {
@@ -1046,8 +1075,8 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   const authorOf = useMemo<ReadonlyMap<Id, Id | null>>(() => new Map(authorsHeld.current), [visitTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const veiled = useMemo<ReadonlyMap<Id, Veiled>>(() => new Map(veiledHeld.current), [veilTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const context = useMemo<ThreadContext | null>(
-    () => (feed.summary ? { thread, perPage: P, summary: feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, underOf, nameOf, standIn, staffOf, faceOf, pronounsOf, know: ensurePeople, reread, catchUp, observer, quote: canReply ? quote : null, changed } : null),
-    [thread, P, feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, underOf, nameOf, standIn, staffOf, faceOf, pronounsOf, ensurePeople, reread, catchUp, observer, canReply, quote, changed],
+    () => (feed.summary ? { thread, perPage: P, summary: feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, underOf, nameOf, standIn, staffOf, faceOf, pronounsOf, know: ensurePeople, knowAgain, reread, catchUp, observer, quote: canReply ? quote : null, changed } : null),
+    [thread, P, feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, underOf, nameOf, standIn, staffOf, faceOf, pronounsOf, ensurePeople, knowAgain, reread, catchUp, observer, canReply, quote, changed],
   );
   const shown = useMemo(() => ordered(feed.shown), [feed.shown]);
   /* Each board card goes under the newest shown Act written before it (the first, for one older than every Act shown). */

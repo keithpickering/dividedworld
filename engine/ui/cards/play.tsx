@@ -66,6 +66,8 @@ export interface PlayTarget {
   readonly plays: Plays;
   /** Have the thread read these characters, so a tag naming one is drawn with the name. */
   readonly know: (characters: readonly (Id | null)[]) => Promise<void>;
+  /** Have the thread read these characters again, for what the play changed on their postbits as it landed (a heart's warn points, an unban's ban). Absent where the screen draws no postbits. */
+  readonly knowAgain?: (characters: readonly (Id | null)[]) => Promise<void>;
   /** Read the thread's page that holds the post again, for what a play drew under it (a reply): asked when a lost answer's play is found landed. Absent where the screen draws no replies. */
   readonly reread?: (post: Id) => Promise<void>;
 }
