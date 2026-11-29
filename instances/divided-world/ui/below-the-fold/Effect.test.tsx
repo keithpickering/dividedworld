@@ -178,7 +178,7 @@ describe('Below the Fold', () => {
 
   test('in a post\'s row (given `fold`) it draws the children and no bar of its own, and tells the Lens the row\'s state with the row\'s press', () => {
     const toggle = vi.fn();
-    const { container, show, met, rerender, props } = setup({ fold: { open: false, toggle } });
+    const { container, show, met, rerender, props } = setup({ fold: { open: false, toggle, moves: false } });
     expect(container.querySelector('.dw-fold-bar')).toBeNull();
     expect(screen.getByText('The words of the post.')).toBeVisible();
     const folded = last(show);
@@ -186,7 +186,7 @@ describe('Below the Fold', () => {
     expect(folded.controls).toHaveLength(1);
     expect(folded.controls[0]).toMatchObject({ kind: 'press', label: 'Show post', run: toggle });
     expect(met).toHaveBeenCalledTimes(1);
-    rerender(<BelowTheFoldEffect {...props} fold={{ open: true, toggle }} />);
+    rerender(<BelowTheFoldEffect {...props} fold={{ open: true, toggle, moves: false }} />);
     const open = last(show);
     expect(open).toMatchObject({ state: 'Open for you', yours: false });
     expect(open.controls[0]).toMatchObject({ kind: 'press', label: 'Hide post', run: toggle });
