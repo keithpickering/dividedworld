@@ -22,6 +22,7 @@
 .kb-act-grid[data-dw-tune-set] { min-height: 14rem; }
 
 .dw-tune-screen {
+  container-type: size;
   position: absolute;
   top: 0;
   left: 0;
@@ -58,6 +59,33 @@
 }
 
 .dw-tune-clip { object-fit: cover; background: #000; }
+
+/* A clip's subtitles: on the screen's own layer (not the post's), above the status bubble, under the snow (it comes before the snow canvas). The screen already stops short of the dials, on a phone as on a wide screen, so unlike the cap (which stands in the whole set) this needs no panel offset. */
+.dw-tune-sub {
+  position: absolute;
+  left: 0;
+  right: 0;
+  /* Clears the status bubble (.dw-tune-cap): its 10px offset plus its height, 13px * 1.3 line-height + 2 * 2px padding = 20.9px, and a little air. Fixed, so it does not scale with this box's own clamped font. */
+  bottom: calc(10px + 2.6 * 13px);
+  margin: 0 auto;
+  width: fit-content;
+  max-width: 92%;
+  box-sizing: border-box;
+  padding: 2px 8px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  text-align: center;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font: normal 14px/1.3 Verdana, Geneva, sans-serif; /* where container-query units are unknown, the next line is invalid and this one stands */
+  font: normal clamp(12px, 4.2cqh, 20px)/1.3 Verdana, Geneva, sans-serif;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+.dw-tune-sub:empty,
+.dw-tune-sub[hidden] { display: none; }
 .dw-tune-snow { image-rendering: pixelated; transition: opacity 0.35s ease; }
 
 /* The tear line, for a reader who has reduced motion: it straightens as the hold comes in, in place of the roll. */
@@ -203,7 +231,8 @@
 .dw-tune[data-phase='fade'] { background: transparent; transition: background 0.6s ease; }
 .dw-tune[data-phase='fade'] .dw-tune-screen { right: 0; bottom: 0; }
 .dw-tune[data-phase='fade'] .dw-tune-vignette,
-.dw-tune[data-phase='fade'] .dw-tune-cap { opacity: 0; }
+.dw-tune[data-phase='fade'] .dw-tune-cap,
+.dw-tune[data-phase='fade'] .dw-tune-sub { opacity: 0; }
 .dw-tune[data-phase='fade'] .dw-tune-panel { transform: translateX(100%); opacity: 0; }
 @media (max-width: 600px) { .dw-tune[data-phase='fade'] .dw-tune-panel { transform: translateY(100%); } }
 
@@ -231,5 +260,6 @@
   .dw-tune-knob:focus-visible { outline: 3px solid Highlight; }
   .dw-tune-lamp { background: Canvas; border: 2px solid CanvasText; box-shadow: none; }
   [data-dw-lamp][data-on='true'] .dw-tune-lamp { background: Highlight; border-color: Highlight; }
-  .dw-tune-cap { background: Canvas; color: CanvasText; border: 1px solid CanvasText; }
+  .dw-tune-cap,
+  .dw-tune-sub { background: Canvas; color: CanvasText; border: 1px solid CanvasText; }
 }
