@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cueAt, lastEnd, parseSrt, type Cue } from './srt.ts';
 
-const TWO = '﻿1\r\n00:00:01,000 --> 00:00:02,500\r\nHello there.\r\n\r\n2\r\n00:01:03,250 --> 00:01:04,000\r\nGoodbye.\r\n\r\n\r\n';
+const TWO = '\uFEFF1\r\n00:00:01,000 --> 00:00:02,500\r\nHello there.\r\n\r\n2\r\n00:01:03,250 --> 00:01:04,000\r\nGoodbye.\r\n\r\n\r\n';
 
 test('a two-cue file with a BOM and CRLF parses to two cues in seconds', () => {
   const { cues, faults } = parseSrt(TWO);
@@ -75,7 +75,55 @@ test('the cues are returned even when there are faults', () => {
 });
 
 test('an empty file has no cues and no faults', () => {
-  for (const text of ['', '﻿', '\r\n\r\n', '  \n']) assert.deepEqual(parseSrt(text), { cues: [], faults: [] });
+  for (const text of ['', '\uFEFF', '\r\n\r\n', '  \n']) assert.deepEqual(parseSrt(text), { cues: [], faults: [] });
+});
+
+test('a bare < in text is kept as text', () => {
+  const { cues, faults } = parseSrt('1\n00:00:01,000 --> 00:00:02,000\nif a < b and c > d\n');
+  assert.deepEqual(faults, []);
+  assert.deepEqual(cues[0]!.lines, [[{ text: 'if a < b and c > d', italic: false }]]);
+});
+
+test('italic carries across the lines of a cue and resets at the next cue', () => {
+  const { cues } = parseSrt('1\n00:00:01,000 --> 00:00:02,000\n<i>one\ntwo</i>\n\n2\n00:00:03,000 --> 00:00:04,000\n<i>open\n\n3\n00:00:05,000 --> 00:00:06,000\nplain\n');
+  assert.deepEqual(cues[0]!.lines, [[{ text: 'one', italic: true }], [{ text: 'two', italic: true }]]);
+  assert.deepEqual(cues[2]!.lines, [[{ text: 'plain', italic: false }]]);
+});
+
+test('an overlap fault names the last block that parsed, not a bad-timing block between', () => {
+  const { faults } = parseSrt('1\n00:00:01,000 --> 00:00:05,000\nok\n\n2\nnot a time\nok\n\n3\n00:00:03,000 --> 00:00:06,000\nok\n');
+  assert.deepEqual(faults, ['block 2: the timing line is not HH:MM:SS,mmm --> HH:MM:SS,mmm', 'block 3: starts before block 1 ends']);
+});
+
+test('a zero-length cue is its own fault, and does not move the previous end', () => {
+  const { faults } = parseSrt('1\n00:00:01,000 --> 00:00:05,000\nok\n\n2\n00:00:06,000 --> 00:00:06,000\nok\n\n3\n00:00:05,500 --> 00:00:07,000\nok\n');
+  assert.deepEqual(faults, ['block 2: ends the moment it starts']);
+});
+
+test('a cue that ends before it starts does not move the previous end either', () => {
+  const { faults } = parseSrt('1\n00:00:01,000 --> 00:00:05,000\nok\n\n2\n00:00:09,000 --> 00:00:08,000\nok\n\n3\n00:00:05,500 --> 00:00:07,000\nok\n');
+  assert.deepEqual(faults, ['block 2: ends before it starts']);
+});
+
+test('a start equal to the previous start, after a cue with length, is an overlap', () => {
+  const { faults } = parseSrt('1\n00:00:01,000 --> 00:00:03,000\nok\n\n2\n00:00:01,000 --> 00:00:02,000\nok\n');
+  assert.deepEqual(faults, ['block 2: starts before block 1 ends']);
+});
+
+test('{\\an8} on its own line is stripped and the next line keeps its text', () => {
+  const { cues, faults } = parseSrt('1\n00:00:01,000 --> 00:00:02,000\n{\\an8}\nHigh text\n');
+  assert.deepEqual(faults, []);
+  assert.deepEqual(cues[0]!.lines, [[{ text: 'High text', italic: false }]]);
+});
+
+test('a line of only tags is no text', () => {
+  const { faults } = parseSrt('1\n00:00:01,000 --> 00:00:02,000\n<i></i>\n');
+  assert.deepEqual(faults, ['block 1: has no text']);
+});
+
+test('a timestamp with missing millisecond digits is the timing-line fault', () => {
+  const { faults } = parseSrt('1\n00:00:01,5 --> 00:00:02,000\nok\n');
+  assert.deepEqual(faults, ['block 1: the timing line is not HH:MM:SS,mmm --> HH:MM:SS,mmm']);
 });
 
 const many: Cue[] = Array.from({ length: 1000 }, (_, i) => ({ start: i * 2, end: i * 2 + 1, lines: [[{ text: `c${i}`, italic: false }]] }));
