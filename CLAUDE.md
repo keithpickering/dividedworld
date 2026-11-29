@@ -111,7 +111,9 @@ onboarding tips (on whatever page a tip appears), which are committed to the rep
 review. The persona may tell tall tales about himself and about where the game came from, which no player could take
 for the game's rules, and may be cheerfully wrong about how his own decisions will turn out. Whatever he says about how
 the game works, what is switched on, and what was done to a player's characters is always true: the glass's copy may
-joke wherever it describes the game, but never bluffs about it.
+joke wherever it describes the game, but never bluffs about it. An Easter egg may go unmentioned: the glass and the persona may leave a hidden thing out so a player can find it, as long
+as nothing they say is made false by it, and once a player finds it, it works as the log and the glass describe what it
+does.
 
 ## An accessible path costs what the obstacle costs
 
@@ -126,6 +128,19 @@ wash control is timed like a scrub, and reduced motion makes Stick Around's snap
 The front door, shown to a visitor who has no settings yet, draws card effects at their full colors unless the device
 asks for more contrast: it demonstrates the game, and a reader who needs contrast gets it from their device's own
 setting.
+
+## An obstacle blocks only what it sits on
+
+**An effect that covers part of a post's words blocks a reader only from the words it covers; what lies clear of it is
+pressed, tabbed to, read out, selected, copied and quoted as on any post.**
+
+A reader may want one part of a long post, so clearing a few lines is enough to use those lines. A cover makes the
+post's words inert as a whole only when it sits on the whole post (a shut curtain, a fold). A press is judged where it
+lands, against the cover as it stood just before the press, so the clearing the press itself opens does not count. Tab,
+a screen reader and a selection are judged word by word: a word is covered when half of it or more is hidden. A copy or a
+quote is judged when it is made and leaves the covered words out. A card says what it covers through the engine's cover
+contract, and the engine holds the gate, so a card supplies only its model. A plan that adds a covering effect says what
+it covers and how each of those paths is judged.
 
 ## An effect fills the post, border to border
 
