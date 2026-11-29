@@ -18,6 +18,7 @@ import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { usePlayer } from '../../../../engine/ui/player.tsx';
 import type { Id } from '../../../../engine/ui/data/api.ts';
 import { endingSentence } from '../../../../engine/ui/log/lines.ts';
+import { cardNameOf } from '../../../../engine/rules/card-names.ts';
 import { faceOf, withCardEconomy } from '../../../../engine/ui/cards/faces.ts';
 import { Postcard } from '../../../../engine/ui/cards/Postcard.tsx';
 import { CARD_GONE_WHY } from '../../../../engine/ui/cards/marks.ts';
@@ -38,7 +39,7 @@ const endsWords = (author: string): string => `Ends when ${author} opens it, or 
 export const LANDED = 'You opened it, and it landed on this post.';
 export const GIVEN_UNSEEN = "You opened it, and what was inside is yours: it's in your hand or your wardrobe.";
 export const OPEN_NOTE = 'Once you open it, everyone can see what was inside.';
-const gotCard = (name: string): string => `You got ${endingSentence(name)} It's in your hand.`;
+const gotCard = (name: string, was?: string): string => `You got ${endingSentence(name)} It's in your hand.${was === undefined ? '' : ` It was ${was} when it was wrapped.`}`;
 const gotGear = (name: string): string => `You got ${endingSentence(name)} It's in your wardrobe.`;
 /* A card that left the game while in the box went nowhere: card_leaves had already refunded or renamed the giver's copy (0463), so the line says only that. */
 const returnedWords = (why: string | null, giver: string): string => why === CARD_GONE_WHY ? 'It held a card that has left the game.' : `It could not land${why ? `: ${why}` : ''}. It went back to ${giver}'s hand.`;
@@ -46,7 +47,7 @@ const returnedWords = (why: string | null, giver: string): string => why === CAR
 /** What an open came to: the gift landed, or went back with the words the refusal used. */
 type Outcome = { readonly did: 'landed' | 'returned' | 'given'; readonly why: string | null };
 /** What a given box held, as the open Act names it. */
-const insideOf = (v: unknown): Inside | null => { const o = v as Record<string, unknown> | null; return o && typeof o.card === 'string' ? { card: o.card } : o && typeof o.gear === 'string' ? { gear: o.gear } : null; };
+const insideOf = (v: unknown): Inside | null => { const o = v as Record<string, unknown> | null; return o && typeof o.card === 'string' ? { card: o.card, ...(typeof o.became === 'string' ? { became: o.became } : {}) } : o && typeof o.gear === 'string' ? { gear: o.gear } : null; };
 const outcomeOf = (payload: Readonly<Record<string, unknown>>): Outcome => ({ did: payload.did === 'returned' ? 'returned' : payload.did === 'given' ? 'given' : 'landed', why: typeof payload.why === 'string' && payload.why !== '' ? payload.why : null });
 
 /** The wrapped box, small enough to sit under a line of words: a body, a lid, a ribbon and a bow, all of the card's ink. */
@@ -73,7 +74,7 @@ function Reveal({ inside, lift }: { readonly inside: Inside; readonly lift: bool
   const { instance, settings, ui } = useKayfa();
   let picture = null;
   if ('card' in inside) {
-    const rules = instance.cards.find((c) => c.key === inside.card);
+    const rules = instance.cards.find((c) => c.key === (inside.became ?? inside.card));
     if (rules) picture = <Postcard face={faceOf(rules, ui.cards.find((c) => c.key === rules.key), withCardEconomy(instance.settings, settings.cardEconomy), ui.copy.cardKinds)} size="slot" />;
   } else {
     const shipped = ui.gear[inside.gear];
@@ -124,8 +125,10 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
   /* The box is over: it goes after the unwrap, and a gift that went back says so. */
   /* What a given box held, named by the instance's rules: a card or gear it no longer lists is not named by its key, and the plain line says where it went. */
   const givenWords = (inside: Inside | null): string => {
-    const name = inside === null ? undefined : 'card' in inside ? instance.cards.find((c) => c.key === inside.card)?.name : instance.gear.find((g) => g.key === inside.gear)?.name;
-    return inside === null || name === undefined ? GIVEN_UNSEEN : 'card' in inside ? gotCard(name) : gotGear(name);
+    const name = inside === null ? undefined : 'card' in inside ? instance.cards.find((c) => c.key === (inside.became ?? inside.card))?.name : instance.gear.find((g) => g.key === inside.gear)?.name;
+    /* A card renamed while the box waited is the new card in the hand; the old name is said only where the instance still remembers it (`formerly`). */
+    const was = inside !== null && 'card' in inside && inside.became !== undefined ? cardNameOf(instance, inside.card) : undefined;
+    return inside === null || name === undefined ? GIVEN_UNSEEN : 'card' in inside ? gotCard(name, was) : gotGear(name);
   };
   const finish = (play: CardPlay, outcome: Outcome, inside: Inside | null = null) => {
     const given = outcome.did === 'given';

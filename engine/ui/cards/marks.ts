@@ -158,7 +158,11 @@ export function openedWords(opening?: Opening, names?: OpenedNames): string {
   const by = `Opened by ${names.author}, ${dayAndTime(opening.at)}`;
   if ('gear' in opening.inside) return `${by}: it held ${names.gear(opening.inside.gear) ?? 'a piece of gear no longer in the game'}, given to ${names.author}.`;
   const card = names.card(opening.inside.card) ?? 'a card no longer in the game';
-  if (opening.did === 'given') return `${by}: it held ${card}, given to ${names.author}.`;
+  if (opening.did === 'given') {
+    /* A card given that was renamed while the box waited: what it held, and what the opener was given. A new card the instance cannot name is left out rather than guessed. */
+    const became = opening.inside.became === undefined ? undefined : names.card(opening.inside.became);
+    return `${by}: it held ${card}, given to ${names.author}${became === undefined ? '' : ` as ${became}`}.`;
+  }
   if (opening.did === 'returned' && opening.why === CARD_GONE_WHY) return `${by}: it held ${card}, which had left the game.`;
   if (opening.did === 'returned') return `${by}: it held ${card}, which could not land${opening.why ? `: ${opening.why.replace(/\.$/u, '')}` : ''}. It went back to ${names.giver}.`;
   return `${by}: it held ${card}, played on this post.`;

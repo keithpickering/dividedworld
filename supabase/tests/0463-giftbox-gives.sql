@@ -441,11 +441,13 @@ begin
     -- The six copies, the four in boxes among them, are moved once; one row for each, a box's naming the box's Act.
     perform pg_temp.expect(pg_temp.held(ann, c) = 0, format('%s: card_held keeps a card that left: %s', c, pg_temp.held(ann, c)));
     perform pg_temp.expect((select count(*) from card_ledger l where l.account = ann and l.card = c and l.kind = case when ncard is null then 'withdrawn' else 'renamedOut' end and l.act is null) = 2
-      and (select count(*) from card_ledger l where l.account = ann and l.card = c and l.kind = case when ncard is null then 'withdrawn' else 'renamedOut' end and l.act = any (boxes)) = 4, format('%s: the held copies and the boxes'' copies have not a row each', c));
+      -- A renamed card's give boxes keep their copy (the owner's answer on renames: it goes to the opener as the new card), so only the two spring boxes' copies have a row; a withdrawn card refunds all four.
+      and (select count(*) from card_ledger l where l.account = ann and l.card = c and l.kind = case when ncard is null then 'withdrawn' else 'renamedOut' end and l.act = any (boxes)) = case when ncard is null then 4 else 2 end, format('%s: the held copies and the boxes'' copies have not the rows they should', c));
     if ncard is null then
       perform pg_temp.expect(w1 - w0 = 60, format('%s: the giver was not refunded for the six copies: %s', c, w1 - w0));
     else
-      perform pg_temp.expect((select count(*) from card_ledger l where l.account = ann and l.card = ncard and l.kind = 'renamedIn') = 6 and pg_temp.held(ann, ncard) = 6, format('%s: the giver was not given six renamed copies in hand: %s', c, pg_temp.held(ann, ncard)));
+      perform pg_temp.expect((select count(*) from card_ledger l where l.account = ann and l.card = ncard and l.kind = 'renamedIn') = 4 and pg_temp.held(ann, ncard) = 4, format('%s: the giver was not given four renamed copies in hand (the two give boxes keep theirs): %s', c, pg_temp.held(ann, ncard)));
+      perform pg_temp.expect(not exists (select 1 from card_ledger l where l.card in (c, ncard) and l.kind in ('renamedOut', 'renamedIn') and l.act = any (array[boxes[1], boxes[3]])), format('%s: card_leaves wrote a row naming a give box', c));
     end if;
     -- The author opens a give box and a spring box: each answers returned with the words, writes no card row and lands nothing.
     for i in 1..2 loop
@@ -459,6 +461,14 @@ begin
       perform tests.unbecome();
       perform pg_temp.expect(said is null, format('%s: the author could not open a %s box whose card left: %s', c, hows[i], said));
       open_id := (res #>> '{open,id}')::uuid;
+      if ncard is not null and hows[i] = 'give' then
+        -- A give box under a rename: the opener is given the new card, the open Act keeps the wrapped key and names the new one.
+        perform pg_temp.expect(res ->> 'did' = 'given' and res -> 'why' = 'null'::jsonb and res -> 'gift' = 'null'::jsonb, format('%s: the open of a renamed give box answered %s', c, res));
+        perform pg_temp.expect((select o.payload from acts o where o.id = open_id) = jsonb_build_object('box', boxes[i], 'did', 'given', 'how', 'give', 'inside', jsonb_build_object('card', c, 'became', ncard), 'gift', null, 'why', null), format('%s: the open Act is %s', c, (select o.payload from acts o where o.id = open_id)));
+        perform pg_temp.expect((select count(*) from card_ledger) = ledger_before + 1 and (select count(*) from card_ledger l where l.account = bob and l.card = ncard and l.kind = 'given' and l.act = open_id and l.price = 0) = 1 and pg_temp.held(bob, ncard) = 1 and pg_temp.held(bob, c) = 0, format('%s: the opener was not given one %s', c, ncard));
+        perform pg_temp.expect((select count(*) from acts where kind = 'card') = acts_before, format('%s: the open of a give box wrote a card Act', c));
+        continue;
+      end if;
       perform pg_temp.expect(res ->> 'did' = 'returned' and res ->> 'why' = 'that card has left the game' and res -> 'gift' = 'null'::jsonb, format('%s: the open answered %s', c, res));
       perform pg_temp.expect((select o.payload from acts o where o.id = open_id) = jsonb_build_object('box', boxes[i], 'did', 'returned', 'how', hows[i], 'inside', jsonb_build_object('card', c), 'gift', null, 'why', 'that card has left the game'), format('%s: the open Act is %s', c, (select o.payload from acts o where o.id = open_id)));
       perform pg_temp.expect((select count(*) from card_ledger) = ledger_before and (select count(*) from acts where kind = 'card') = acts_before, format('%s: the open of a %s box wrote a card row or a card Act', c, hows[i]));
@@ -474,9 +484,14 @@ begin
       end;
       perform tests.unbecome();
       perform pg_temp.expect(said is null, format('%s: an admin could not end a %s box whose card left: %s', c, hows[i], said));
-      perform pg_temp.expect(exists (select 1 from acts e where e.id = (ended ->> 'id')::uuid and e.kind = 'card_end' and e.target_act_id = boxes[i]) and (select count(*) from card_ledger) = ledger_before, format('%s: the end of a %s box has no card_end, or wrote a card row', c, hows[i]));
+      perform pg_temp.expect(exists (select 1 from acts e where e.id = (ended ->> 'id')::uuid and e.kind = 'card_end' and e.target_act_id = boxes[i]), format('%s: the end of a %s box has no card_end', c, hows[i]));
+      if ncard is not null and hows[i] = 'give' then
+        perform pg_temp.expect((select count(*) from card_ledger) = ledger_before + 1 and (select count(*) from card_ledger l where l.account = ann and l.card = ncard and l.kind = 'returned' and l.act = (ended ->> 'id')::uuid and l.price = 0) = 1, format('%s: the end of a renamed give box did not return one %s to the giver', c, ncard));
+      else
+        perform pg_temp.expect((select count(*) from card_ledger) = ledger_before, format('%s: the end of a %s box wrote a card row', c, hows[i]));
+      end if;
     end loop;
-    perform pg_temp.expect(pg_temp.held(ann, c) = 0 and pg_temp.held(ann, coalesce(ncard, c)) = case when ncard is null then 0 else 6 end, format('%s: card_held moved after the opens and ends', c));
+    perform pg_temp.expect(pg_temp.held(ann, c) = 0 and pg_temp.held(ann, coalesce(ncard, c)) = case when ncard is null then 0 else 5 end, format('%s: card_held moved after the opens and ends', c));
     -- Moved once ever: the card left already, so a second move changes nothing.
     rows_after := (select count(*) from card_ledger);
     perform pg_temp.expect(card_leaves(c, ncard, case when ncard is null then 10 end) = 0 and (select count(*) from card_ledger) = rows_after, format('%s: moving a card that left again changed something', c));
@@ -511,12 +526,12 @@ begin
     perform card_leaves(c, ncard, case when ncard is null then 10 end);
     select coalesce(sum(e.change), 0) into w1 from wallet_events e where e.account = ann and e.kind = 'withdrawal';
     perform pg_temp.expect((select count(*) from card_ledger l where l.account = ann and l.card = c and l.kind = rowkind and l.act = any (array[opened_box, ended_box])) = 0, format('%s: the giver has a row for a box that was opened or ended', c));
-    perform pg_temp.expect((select count(*) from card_ledger l where l.account = ann and l.card = c and l.kind = rowkind and l.act = live_box) = 1, format('%s: the waiting box has not one row', c));
-    perform pg_temp.expect((select count(*) from card_ledger l where l.account = ann and l.card = c and l.kind = rowkind) = 5, format('%s: the giver has not five moved copies', c));
+    perform pg_temp.expect((select count(*) from card_ledger l where l.account = ann and l.card = c and l.kind = rowkind and l.act = live_box) = case when ncard is null then 1 else 0 end, format('%s: the waiting give box has not the rows it should', c));
+    perform pg_temp.expect((select count(*) from card_ledger l where l.account = ann and l.card = c and l.kind = rowkind) = case when ncard is null then 5 else 4 end, format('%s: the giver has not the moved copies they should', c));
     if ncard is null then
       perform pg_temp.expect(w1 - w0 = 50, format('%s: the giver was refunded for a box that was opened or ended: %s', c, w1 - w0));
     else
-      perform pg_temp.expect(pg_temp.held(ann, ncard) = 5, format('%s: the giver holds %s renamed copies, not five', c, pg_temp.held(ann, ncard)));
+      perform pg_temp.expect(pg_temp.held(ann, ncard) = 4, format('%s: the giver holds %s renamed copies, not four (the waiting give box keeps its copy)', c, pg_temp.held(ann, ncard)));
     end if;
   end loop;
 end $$;
@@ -539,4 +554,39 @@ begin
   select count(*), coalesce(sum(e.change), 0) into refunds, amount from wallet_events e where e.account = ann and e.kind = 'refund' and e.ref = open_id;
   perform pg_temp.expect(refunds = 1 and amount = 40, format('the paid open made %s refunds of %s, not one of 40', refunds, amount));
   perform pg_temp.expect((select count(*) from wallet_events e where e.account = ann and e.kind = 'refund' and e.change = 40) = 1, 'the refund of 40 is not the only one');
+end $$;
+
+-- ---- A give box whose card is renamed gives the new card at the open; a rename after a rename gives the last; a card renamed and then withdrawn refunds the giver and the box opens returned ----
+select tests.unbecome();
+do $$
+declare
+  ann uuid := pg_temp.fix('ann'); bob uuid := pg_temp.fix('bob'); a uuid := pg_temp.fix('a'); b uuid := pg_temp.fix('b'); t uuid := pg_temp.fix('t');
+  r record; box_a uuid; box_w uuid; box_s uuid; res jsonb; w0 bigint; w1 bigint; said text; before_n bigint;
+begin
+  set constraints card_ledger_gone_card immediate;
+  -- A chain of renames: gcA to gcB to gcC; the box on gcA gives gcC.
+  insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, stack, draws_effect) values
+    ('gca', 'Gg A', 'salty', 'common', 'cast', '{post}', null, 2, false), ('gcb', 'Gg B', 'salty', 'common', 'cast', '{post}', null, 2, false), ('gcc', 'Gg C', 'salty', 'common', 'cast', '{post}', null, 2, false),
+    ('gcw', 'Gg W', 'salty', 'common', 'cast', '{post}', null, 2, false);
+  perform pg_temp.hand(ann, 'gca', 'ggbox');
+  r := pg_temp.wrap(ann, a, tests.post(b, t, 'A post for the chain box.'), 'give', 'gca'); perform pg_temp.expect(r.said is null, format('the chain wrap was refused: %s', r.said)); box_a := r.id;
+  perform card_leaves('gca', 'gcb', null);
+  perform card_leaves('gcb', 'gcc', null);
+  res := pg_temp.opened(bob, box_a);
+  perform pg_temp.expect(res ->> 'did' = 'given' and (select o.payload -> 'inside' from acts o where o.id = (res #>> '{open,id}')::uuid) = jsonb_build_object('card', 'gca', 'became', 'gcc'), format('the chain open answered %s', res));
+  perform pg_temp.expect(pg_temp.held(bob, 'gcc') = 1 and pg_temp.held(bob, 'gca') = 0 and pg_temp.held(bob, 'gcb') = 0, 'the chain open did not give one gcc');
+  -- A rename and then a withdrawal of the new card: the give box's copy is refunded to the giver at the withdrawal, and the open answers returned.
+  perform pg_temp.hand(ann, 'gcw', 'ggbox');
+  r := pg_temp.wrap(ann, a, tests.post(b, t, 'A post for the withdrawn chain box.'), 'give', 'gcw'); perform pg_temp.expect(r.said is null, format('the withdrawn chain wrap was refused: %s', r.said)); box_w := r.id;
+  insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, stack, draws_effect) values ('gcx', 'Gg X', 'salty', 'common', 'cast', '{post}', null, 2, false);
+  perform card_leaves('gcw', 'gcx', null);
+  perform pg_temp.expect(not exists (select 1 from card_ledger l where l.act = box_w and l.kind in ('renamedOut', 'renamedIn', 'withdrawn')), 'the rename wrote a row for the give box');
+  update wallets set balance = 0 where account = ann;
+  select coalesce(sum(e.change), 0) into w0 from wallet_events e where e.account = ann and e.kind = 'withdrawal';
+  perform card_leaves('gcx', null, 10);
+  select coalesce(sum(e.change), 0) into w1 from wallet_events e where e.account = ann and e.kind = 'withdrawal';
+  perform pg_temp.expect(w1 - w0 = 60, format('the withdrawal refunded %s, not 60 (five copies in hand and the give box''s, at 10 each)', w1 - w0));
+  perform pg_temp.expect((select count(*) from card_ledger l where l.account = ann and l.card = 'gcx' and l.kind = 'withdrawn' and l.act = box_w) = 1, 'the withdrawal wrote no row for the renamed give box');
+  res := pg_temp.opened(bob, box_w);
+  perform pg_temp.expect(res ->> 'did' = 'returned' and res ->> 'why' = 'that card has left the game' and pg_temp.held(bob, 'gcx') = 0, format('the withdrawn chain open answered %s', res));
 end $$;

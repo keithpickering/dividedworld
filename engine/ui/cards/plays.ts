@@ -374,10 +374,10 @@ const endMark = (act: Act): { readonly reversed: true } | { readonly opened: tru
 export function openingOf(act: Act): Opening | undefined {
   if (act.kind !== 'open_gift') return undefined;
   const p = act.payload as { did?: unknown; inside?: unknown; why?: unknown };
-  const inside = p.inside as { card?: unknown; gear?: unknown } | null | undefined;
+  const inside = p.inside as { card?: unknown; gear?: unknown; became?: unknown } | null | undefined;
   if (typeof inside !== 'object' || inside === null || act.character === null) return undefined;
   if (p.did !== 'landed' && p.did !== 'returned' && p.did !== 'given') return undefined;
-  const held = typeof inside.card === 'string' ? { card: inside.card } : typeof inside.gear === 'string' ? { gear: inside.gear } : undefined;
+  const held = typeof inside.card === 'string' ? { card: inside.card, ...(typeof inside.became === 'string' ? { became: inside.became } : {}) } : typeof inside.gear === 'string' ? { gear: inside.gear } : undefined;
   if (!held) return undefined;
   return { at: act.createdAt, by: act.character, did: p.did, inside: held, why: typeof p.why === 'string' && p.why !== '' ? p.why : null };
 }

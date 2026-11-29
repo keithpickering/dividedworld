@@ -67,6 +67,7 @@ import './visit.css';
 import { Layers } from '../glass/layer.tsx';
 import { useStaged } from '../staged.ts';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
+import { cardNameOf } from '../../rules/card-names.ts';
 
 /** A play's name, as its row is named and the spin form says it: "Mrs. Hooligan's Whoops!". */
 export const playName = (caster: string, card: string): string => `${caster}'s ${card}`;
@@ -303,7 +304,7 @@ export function useResolvedView(store: Plays, post: Id, kind: string, nameOf?: (
     /* A play an admin ended says so, in plain words; its layer is off for everyone. */
     for (const p of ofKind) if (p.reversed) caught[p.id] = endedWords();
     /* A box its post's author opened says so in plain words: it is over, and no admin ended it (`openedWords`). */
-    for (const p of ofKind) if (p.opened) caught[p.id] = openedWords(p.opening, p.opening ? { author: nameOf?.(p.opening.by) ?? 'someone', giver: nameOf?.(p.caster) ?? 'someone', card: (key) => instance.cards.find((c) => c.key === key)?.name, gear: (key) => instance.gear.find((g) => g.key === key)?.name } : undefined);
+    for (const p of ofKind) if (p.opened) caught[p.id] = openedWords(p.opening, p.opening ? { author: nameOf?.(p.opening.by) ?? 'someone', giver: nameOf?.(p.caster) ?? 'someone', card: (key) => cardNameOf(instance, key), gear: (key) => instance.gear.find((g) => g.key === key)?.name } : undefined);
     /* A Gimmick a cutting card ended says what ended it (`cutByWords`); an admin's end of that card brings it back, and this line with it. */
     for (const p of ofKind) if (p.cut && !p.reversed && !p.opened) caught[p.id] = cutByWords(cardName(p.cut.card));
     /* A play that did not take says so in plain words: its text never arrived, so it is not in effect (`untakenWords`). */

@@ -1570,6 +1570,8 @@ describe('buying and playing a card', () => {
     expect(await given.api.openGift(A)).toEqual({ ok: true, value: { box: A, did: 'given', gift: null, why: null, inside: { gear: 'hat' } } });
     const card = harness((r) => (r.url.pathname === '/functions/v1/act' ? json({ box: A, did: 'given', why: null, open: { ...ACT_ROW, payload: { inside: { card: 'blot' } } }, gift: null }) : undefined));
     expect(await card.api.openGift(A)).toEqual({ ok: true, value: { box: A, did: 'given', gift: null, why: null, inside: { card: 'blot' } } });
+    const renamed = harness((r) => (r.url.pathname === '/functions/v1/act' ? json({ box: A, did: 'given', why: null, open: { ...ACT_ROW, payload: { inside: { card: 'blot', became: 'smudge' } } }, gift: null }) : undefined));
+    expect(await renamed.api.openGift(A)).toEqual({ ok: true, value: { box: A, did: 'given', gift: null, why: null, inside: { card: 'blot', became: 'smudge' } } });
     const odd = harness((r) => (r.url.pathname === '/functions/v1/act' ? json({ box: A, did: 'given', why: null, open: { ...ACT_ROW, payload: { inside: { card: 3, gear: ['x'] } } }, gift: null }) : undefined));
     expect(await odd.api.openGift(A)).toEqual({ ok: true, value: { box: A, did: 'given', gift: null, why: null, inside: null } });
     const gear = harness((r) => (r.url.pathname === '/functions/v1/act' ? json(ACT_ROW) : undefined));

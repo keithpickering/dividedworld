@@ -499,6 +499,8 @@ describe('a play an admin ended', () => {
     const open = (payload: Record<string, unknown>, character: string | null = 'c1') => ({ ...act('o', 'open_gift', payload, 'k1'), character });
     const good = { box: 'k1', did: 'landed', inside: { card: 'present' }, why: null };
     expect(openingOf(open(good))).toMatchObject({ did: 'landed', by: 'c1', inside: { card: 'present' } });
+    expect(openingOf(open({ ...good, did: 'given', inside: { card: 'present', became: 'gift' } }))).toMatchObject({ did: 'given', inside: { card: 'present', became: 'gift' } });
+    expect(openingOf(open({ ...good, did: 'given', inside: { card: 'present', became: 3 } }))?.inside).toEqual({ card: 'present' });
     expect(openingOf(open({ ...good, inside: null }))).toBeUndefined();
     expect(openingOf(open({ ...good, inside: 'present' }))).toBeUndefined();
     expect(openingOf(open({ ...good, inside: ['present'] }))).toBeUndefined();

@@ -302,10 +302,10 @@ const toPollParts = (d: Row) => ({
   votersMore: (Array.isArray(d['votersMore']) ? d['votersMore'] : []).filter((x): x is Id => typeof x === 'string'),
   myBallots: rowsOf(d['myBallots']).map((b): Ballot => ({ act: b['act'] as Id, poll: b['poll'] as Id, character: b['character'] as Id, picks: toPicks(b['picks']), at: String(b['at']) })),
 });
-/** What a given box held, from the open Act the answer carries: its payload's `inside`, a card key or a gear key; anything else is null. */
-const insideOf = (open: unknown): { readonly card: string } | { readonly gear: string } | null => {
+/** What a given box held, from the open Act the answer carries: its payload's `inside`, a card key (and the key it became, when a given card was renamed) or a gear key; anything else is null. */
+const insideOf = (open: unknown): { readonly card: string; readonly became?: string } | { readonly gear: string } | null => {
   const inside = isObject(open) && isObject(open['payload']) ? open['payload']['inside'] : null;
-  return !isObject(inside) ? null : typeof inside['card'] === 'string' ? { card: inside['card'] } : typeof inside['gear'] === 'string' ? { gear: inside['gear'] } : null;
+  return !isObject(inside) ? null : typeof inside['card'] === 'string' ? { card: inside['card'], ...(typeof inside['became'] === 'string' ? { became: inside['became'] } : {}) } : typeof inside['gear'] === 'string' ? { gear: inside['gear'] } : null;
 };
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isText = (v: unknown): v is string => typeof v === 'string';

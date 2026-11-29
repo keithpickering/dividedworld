@@ -909,7 +909,12 @@ function cardRows(data: LogData, words: Words): LogRow[] {
   /* A card that left the game while it sat in a present nobody had opened or ended (`card_leaves`, 0463): its copy was refunded or renamed into the giver's hand at that moment, so the box has nothing of it to give back. Said after the box's own promises, which no longer stand for it. */
   const leftSaid = (box: Id | null, card: string): string[] => {
     const left = leftInBox(data, box);
-    if (left === undefined) return [];
+    if (left === undefined) {
+      /* A card given that was renamed keeps its copy in the box, so no row names the box: the box's own read says it gives, the card's `formerly` says what it is called now, and the box is still shut and not ended. */
+      const renamed = box !== null && data.gives?.get(box)?.how === 'give' ? instance.cards.find((c) => c.formerly?.some((f) => f.key === card)) : undefined;
+      const over = box !== null && ([...data.acts.values()].some((a) => a.kind === 'open_gift' && a.targetActId === box) || data.log.ended.some((x) => x.play === box));
+      return renamed === undefined || over ? [] : [` ${cardName(card)} has been renamed ${renamed.name} since, so the box will give ${renamed.name}.`];
+    }
     const became = left.kind === 'renamedOut' ? becameOf(left, data, instance)?.name ?? 'another card' : null;
     return [` ${cardName(card)} has left the game since: your copy ${became === null ? `was refunded${left.price > 0 ? ` ${orbs(left.price)}` : ''}` : `became ${aOrAn(became)} in your hand`}, and it will not come back from the box.`];
   };
@@ -1077,7 +1082,7 @@ function cardRows(data: LogData, words: Words): LogRow[] {
     const boxCard = play?.kind === 'card' && typeof play.payload.card === 'string' && instance.cards.find((c) => c.key === play.payload.card)?.wraps === true ? play.payload.card : null;
     /* The open Act of the box (public): it names what was inside and how it ended, for every outcome, and is the only thing the giver's own reads say of a box's contents once it is open. */
     const opening = boxCard === null ? undefined : [...data.acts.values()].find((a) => a.kind === 'open_gift' && a.targetActId === e.act);
-    const inside = opening?.payload.inside as { readonly card?: unknown; readonly gear?: unknown } | undefined;
+    const inside = opening?.payload.inside as { readonly card?: unknown; readonly gear?: unknown; readonly became?: unknown } | undefined;
     /* What the giver's own box holds, read before any open (`gives`, the caller's own boxes alone). */
     const give = e.act === null ? undefined : data.gives?.get(e.act);
     if (boxCard !== null && play && boxCard !== e.card) {
@@ -1115,7 +1120,7 @@ function cardRows(data: LogData, words: Words): LogRow[] {
       /* An open written before it named what was inside leaves the gift to the wrap's own read (`gives`) or the wrap's other card row; "a card" only where nothing names it. */
       const wrapped = give?.card ?? data.log.cards.find((c) => c.act === e.act && c.card !== boxCard && c.kind === 'played')?.card;
       const said = opening === undefined ? null : opening.payload.did === 'landed' ? `${cardName(inside?.card ?? wrapped)} landed.`
-        : opening.payload.did === 'given' ? `${author} got your ${gearName ?? cardName(inside?.card)}.` : null;
+        : opening.payload.did === 'given' ? `${author} got your ${gearName ?? cardName(inside?.card)}${typeof inside?.became === 'string' ? `, now called ${cardName(inside.became)}` : ''}.` : null;
       /* A gift whose card had left the game by the open has no `returned` row (nothing of it was written), so this is the giver's only line for it, and for the price that came back with it. */
       if (opening?.payload.did === 'returned' && opening.payload.why === CARD_GONE_WHY && !data.log.cards.some((c) => c.kind === 'returned' && c.act === opening.id)) {
         const refund = data.log.wallet.find((w) => w.kind === 'refund' && w.ref === opening.id);
@@ -1261,12 +1266,14 @@ function cardRows(data: LogData, words: Words): LogRow[] {
       }
       /* An open that gave a card or a gear lands no play of the giver's, so it is the author's own row: what was inside is in their hand or their wardrobe now. The player's own `given` ledger row is this line, not another. */
       if (opening && opening.payload.did === 'given') {
-        const inside = opening.payload.inside as { readonly card?: unknown; readonly gear?: unknown } | undefined;
+        const inside = opening.payload.inside as { readonly card?: unknown; readonly gear?: unknown; readonly became?: unknown } | undefined;
         const gearKey = typeof inside?.gear === 'string' ? inside.gear : null;
         const item = gearKey === null ? cardName(inside?.card) : instance.gear.find((g) => g.key === gearKey)?.name ?? 'a piece of gear';
+        /* A card given that was renamed while the box waited: the open names the key it was wrapped as (`card`) and the key the opener got (`became`). */
+        const renamed = gearKey === null && typeof inside?.became === 'string' ? cardName(inside.became) : null;
         rows.push({
           key: `onMine:${opening.id}`, kind: 'onMine', at: opening.createdAt, what: 'You opened a present',
-          details: [`You opened a present from ${giver} on `, place, `: it was ${item}, and it's in your ${gearKey === null ? 'hand' : 'wardrobe'} now.`],
+          details: [`You opened a present from ${giver} on `, place, renamed === null ? `: it was ${item}, and it's in your ${gearKey === null ? 'hand' : 'wardrobe'} now.` : `: it held ${item}, now called ${renamed}, and it's in your hand.`],
           aura: 0, wallet: null, characters: post?.character ? [post.character] : [],
         });
       }
@@ -1452,7 +1459,8 @@ function endedRows(data: LogData, words: Words): LogRow[] {
       : [];
     /* A gift box an admin ended gives its gift back (reverse_card, 0463), so the giver's line says what is back and keeps the true cost sentence: the box's price is never refunded, nor a sprung Move's. The gift is named from the giver's own read of the box (`gives`), or from the `returned` row the end wrote. */
     const give = data.gives?.get(e.play);
-    const backCard = give?.card ?? data.log.cards.find((c) => c.kind === 'returned' && c.act === e.cardEnd)?.card;
+    /* The `returned` row the end wrote names the card that came back, which is the new card for a given card that was renamed; the box's own read names the card as it was wrapped. */
+    const backCard = data.log.cards.find((c) => c.kind === 'returned' && c.act === e.cardEnd)?.card ?? give?.card;
     const gearKey = give?.gear ?? data.log.cosmetics.find((c) => c.kind === 'unwrapped' && c.act === e.cardEnd)?.item ?? undefined;
     /* A box whose card had left the game was settled when it left (`card_leaves`): the copy was refunded, or renamed into the giver's hand, and the end returned nothing of it. */
     const left = leftInBox(data, e.play);

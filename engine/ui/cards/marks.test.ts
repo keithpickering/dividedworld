@@ -145,6 +145,17 @@ describe('openedWords', () => {
   });
 });
 
+describe('openedWords for a card given that was renamed', () => {
+  const names = { author: 'Gloomba', giver: 'Spritey', card: (k: string) => ({ k1: 'K1', k2: 'K2' } as Record<string, string>)[k], gear: (k: string) => k };
+  const at = '2026-10-01T00:00:00Z';
+  test('says it held the old card, given as the new one', () => {
+    assert.equal(openedWords({ at, by: 'c', did: 'given', inside: { card: 'k1', became: 'k2' }, why: null }, names), `Opened by Gloomba, ${dayAndTime(at)}: it held K1, given to Gloomba as K2.`);
+  });
+  test('a new card the instance cannot name says only that it was given', () => {
+    assert.equal(openedWords({ at, by: 'c', did: 'given', inside: { card: 'k1', became: 'k9' }, why: null }, names), `Opened by Gloomba, ${dayAndTime(at)}: it held K1, given to Gloomba.`);
+  });
+});
+
 describe('openedWords for a card that had left the game', () => {
   test('says it held the card, which had left the game, and does not say it went back', () => {
     const names = { author: 'Gloomba', giver: 'Spritey', card: (k: string) => k.toUpperCase(), gear: (k: string) => k };

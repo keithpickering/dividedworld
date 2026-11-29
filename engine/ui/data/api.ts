@@ -385,7 +385,7 @@ export type ActKind = 'post' | 'spin' | 'card' | 'edit' | 'tally' | 'reveal' | '
   | 'draw' | 'wash'
   /* A poll (0395): a poll on a post, a ballot on a poll, and a close of a poll. Acts of the post's thread, no place in the thread (`seq` null). */
   | 'poll' | 'ballot' | 'poll_close'
-  /* The post's author opening a present (design 1.4): an Act of the box's thread on the box, no place in the thread (`seq` null). It ends the box's play; its payload is `{ box, did, how, inside, gift, why }`: `did` is `landed`, `returned` or `given`, and `inside` names what the box held (`{ card }` or `{ gear }`) for every outcome. */
+  /* The post's author opening a present (design 1.4): an Act of the box's thread on the box, no place in the thread (`seq` null). It ends the box's play; its payload is `{ box, did, how, inside, gift, why }`: `did` is `landed`, `returned` or `given`, and `inside` names what the box held (`{ card }` or `{ gear }`) for every outcome; a card given that was renamed while the box waited adds `became`, the key the opener was given. */
   | 'open_gift';
 
 /** A poll as the page draws it (`thread_page`'s `polls`, 0396): the poll's Act, its counts for each option, how many characters voted, when it ends, whether it has, and its close (an Act of kind `poll_close`) if one was written. */
@@ -3406,7 +3406,7 @@ export interface KayfaApi {
   /**
    * Open a present (design 1.4): only the account that owns the post's character can; anyone else is refused ("only this post's author can open it"), and so is a box already opened or ended. The box's play ends and its slot is free, then a Move to spring is tried on the post as a cast by the giver's character, at no price: `did` is `landed` with the gift's own play, or `returned` with the words the landing refused it in (a ward, a full post), the gift then back in its giver's hand and `gift` null. A card or a gear given goes to the opener's hand or wardrobe: `did` is `given` and `gift` is null.
    */
-  openGift(box: Id): Promise<Answer<{ readonly box: Id; readonly did: 'landed' | 'returned' | 'given'; readonly gift: Act | null; readonly why: string | null; readonly inside: { readonly card: string } | { readonly gear: string } | null }>>;
+  openGift(box: Id): Promise<Answer<{ readonly box: Id; readonly did: 'landed' | 'returned' | 'given'; readonly gift: Act | null; readonly why: string | null; readonly inside: { readonly card: string; readonly became?: string } | { readonly gear: string } | null }>>;
   /**
    * Give `amount` (hundredths, one the drive offers) to a drive, as one of the player's characters: the gift's Act and the giver's balance after.
    * A closed drive, an amount not offered, a short wallet, a banned character and a thing that is no drive are refused in the database's words.

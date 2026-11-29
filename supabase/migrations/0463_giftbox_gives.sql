@@ -19,7 +19,10 @@
 --  10. cosmetic_log_rows copied whole from 0367_cursor_bounds.sql (its latest definition, per-branch cursor bounds kept): the caller's own gear `given` (from an opened box) and `unwrapped` (from an admin's end of their own box) rows join the cosmetics read, so the log has a true row for each wherever the box's own rows are not loaded.
 --  11. card_row_sign, card_held, card_leaves   card_row_sign (new) says which card_ledger kinds are in and which are out; card_held (section 2) and card_leaves (copied whole from 0404) both count through it, so a `given` copy is moved as a bought one is. card_leaves also moves the copy inside
 --                         each unopened, unended box holding the card as it moves a live back's, its rows naming the box's Act. open_gift (section 5), on a box whose card has left the game, writes its open Act as `returned` with the why "that card has left the game" and no card row, and calls no place_cast;
---                         reverse_card (section 6) writes the end and no `returned` row for such a card. (Sections 2, 5 and 6 are edited in place: this file is unmerged.)
+--                         reverse_card (section 6) writes the end and no `returned` row for such a card.
+--                         The exception is a card GIVEN (how 'give') that is RENAMED (the owner's answer on renames): card_leaves leaves its copy in the box, the open gives the opener a `given` row of the card's current key (card_now) with the open Act's `inside` {card: as wrapped, became: the key given},
+--                         and an admin's end returns that current key to the giver. A Move to spring that is renamed, and any box whose card is withdrawn, are moved and refunded as above; a withdrawal also refunds a give box whose card was renamed to the withdrawn one earlier.
+--                         (Sections 2, 5 and 6 are edited in place: this file is unmerged.)
 --
 -- Append-only: nothing here updates or deletes a row. Ways out: an unopened box waits, with its copy or card inside, until the author opens it or an admin ends it, and an admin's end gives it back to the giver. Masks: the open Act names what was inside only once the box is opened, which both players were told
 -- before acting; the wrap's refusals are computed from the caller's own hand and wardrobe. Cost at a busy instance's scale: a wrap adds one gift_box row and one gear row, an open one Act and one ledger row; gear_held counts a gear's rows for one account, by (account, gear).
@@ -777,6 +780,8 @@ declare
   hint text;
   moved integer;
   inside jsonb;
+  now_key text;
+  now_refund integer;
 begin
   select a.* into b from acts a
   where a.id = open_gift.box and a.kind = 'card' and a.target_act_id is not null and not (a.payload ? 'caught') and coalesce(a.payload ->> 'reach', 'post') = 'post'
@@ -793,7 +798,20 @@ begin
   if card_ended(b.id) then raise exception 'this present was already opened or ended' using hint = 'kayfabb.refusal', errcode = '55000'; end if;
   -- What was inside is told on the open Act for every outcome, a Move that went back included (0463; design section 4). The giver's account is never locked here: a give adds rows only.
   inside := case when held.gear is not null then jsonb_build_object('gear', held.gear) else jsonb_build_object('card', held.card) end;
-  -- A card that left the game while the box waited (card_leaves moved the copy inside already, naming this box): nothing of it can be written, and the opener is told in the words the ledger's own refusal uses. The gift's own price (`paid`) goes back to the giver as it does when a Move is returned, the box's own price stays paid, and no card row is written.
+  -- A card given that was renamed while the box waited goes to the opener as the renamed card (the owner's answer on renames): card_leaves left the copy in the box, and the open reads the card's current key from the one source
+  -- 0404 keeps (card_now, which follows `became` to the card in print). The open Act keeps `card` as the box was wrapped and adds `became` with the key the opener got, so the one shape of the open stays (box, did, how, inside, gift, why).
+  -- A card that was withdrawn (the chain ends in a refund) is not given: it falls through to the returned branch below.
+  if held.card is not null and held.how = 'give' then
+    select n.key, n.refund into now_key, now_refund from card_now(held.card) n;
+    if now_refund is null and now_key is distinct from held.card and exists (select 1 from card_kinds k where k.key = now_key and k.gone_at is null) then
+      inside := jsonb_build_object('card', held.card, 'became', now_key);
+      insert into acts (character, kind, thread, target_act_id, payload)
+      values (post_character, 'open_gift', b.thread, b.id, jsonb_build_object('box', b.id, 'did', 'given', 'how', 'give', 'inside', inside, 'gift', null, 'why', null)) returning id into open_id;
+      insert into card_ledger (account, card, kind, act, price) values (who, now_key, 'given', open_id, 0);
+      return jsonb_build_object('box', b.id, 'did', 'given', 'why', null, 'open', act_projection(open_id), 'gift', null);
+    end if;
+  end if;
+  -- A card that left the game while the box waited (card_leaves moved the copy inside already, naming this box, unless it is a given card that was renamed, handled above): nothing of it can be written, and the opener is told in the words the ledger's own refusal uses. The gift's own price (`paid`) goes back to the giver as it does when a Move is returned, the box's own price stays paid, and no card row is written.
   -- The same predicate card_ledger_gone_card reads. A gear box never comes here: a gear is not a card kind.
   if held.card is not null and exists (select 1 from card_kinds k where k.key = held.card and k.gone_at is not null) then
     said := 'that card has left the game';
@@ -896,9 +914,13 @@ begin
   values (null, 'card_end', p.thread, p.id, jsonb_build_object('why', 'reversed', 'by', 'admin')) returning id into written;
   perform set_config('kayfabb.card_end_writer', '', true);
   -- An unopened present ended by an admin gives its gift back to the giver, as a refund outcome does: a card to the hand (a `returned` row naming the end), a gear to the wardrobe. A card that left the game is not returned: card_leaves moved
-  -- the copy inside the box already (refunded or renamed in hand, a row naming this box), and a row for a gone card is refused at commit.
+  -- the copy inside the box already (refunded or renamed in hand, a row naming this box), and a row for a gone card is refused at commit. The one exception is a card given that was renamed: its copy stayed in the box, and
+  -- the giver gets the renamed card, as the opener would have (card_now, the one source of the card's current key).
   insert into card_ledger (account, card, kind, act, price) select g.account, g.card, 'returned', written, 0 from gift_box g
     where g.box = p.id and g.card is not null and not exists (select 1 from card_kinds k where k.key = g.card and k.gone_at is not null);
+  insert into card_ledger (account, card, kind, act, price) select g.account, n.key, 'returned', written, 0 from gift_box g, card_now(g.card) n
+    where g.box = p.id and g.card is not null and g.how = 'give' and n.key <> g.card and n.refund is null and exists (select 1 from card_kinds k where k.key = g.card and k.gone_at is not null)
+      and exists (select 1 from card_kinds k where k.key = n.key and k.gone_at is null);
   -- A gear box gives its copy back, unworn: an `unwrapped` row (in) for the giver naming the end (0463).
   insert into gear_ledger (account, gear, kind, act) select g.account, g.gear, 'unwrapped', written from gift_box g where g.box = p.id and g.gear is not null;
   -- The caster's alert (Task 4; for a lockout, the setter's, as the spring is the setter's Act): one, in this transaction, for the caster's own player, about the card_end. write_alert writes none
@@ -1703,11 +1725,11 @@ begin
   if exists (select 1 from card_kinds k where k.key = card_leaves.old and k.gone_at is not null) then return 0; end if;
   select coalesce(array_agg(h.account), '{}') into holders
   from (select l.account from card_ledger l where l.card = card_leaves.old union select f.account from face_down f where f.card = card_leaves.old and f.account is not null
-        union select g.account from gift_box g where g.card = card_leaves.old) h;
+        union select g.account from gift_box g where g.card = card_leaves.old or (g.how = 'give' and card_leaves.refund is not null and exists (select 1 from card_kinds e where e.key = g.card and e.became = card_leaves.old and e.gone_at is not null))) h;
   perform 1 from accounts a where a.id = any (holders) order by a.id for no key update;
   -- The boxes that hold the card: their rows are locked, in box order and after the accounts (open_gift takes the opener's account and then the box's row), so an open or an end in flight commits first and is counted, and none starts
   -- between this count and the write (open_gift's and reverse_card's own checks then see the card gone). Before the table lock below, never after it: an open holds its box's row and then inserts.
-  perform 1 from gift_box g where g.card = card_leaves.old order by g.box for update;
+  perform 1 from gift_box g where g.card = card_leaves.old or (g.how = 'give' and card_leaves.refund is not null and exists (select 1 from card_kinds e where e.key = g.card and e.became = card_leaves.old and e.gone_at is not null)) order by g.box for update;
   -- A withdrawal's wallets, in id order and before the table lock below: the refund locks a wallet after the table, and a purchase (buy_card, buy_pack) locks the wallet first and inserts into the ledger after, taking no account row,
   -- so a purchase holding a wallet and waiting for the table would deadlock with a move that took the table first and then waited for that wallet. Taken here, the move waits for the purchase to commit and counts its copy.
   -- (An account that holds nothing yet, and so is not in `holders`, is refunded only if a purchase in flight commits first; its wallet is free by the time the refund wants it.)
@@ -1739,9 +1761,12 @@ begin
     select f.account, f.play from face_down f where f.card = card_leaves.old and f.account is not null and f.ends_at > now() and not back_closed(f.play)
     -- A copy inside a present nobody has opened or ended is held as a live back's copy is: the play already took it out of the hand, so its row names the box's Act and only marks the box, and it is refunded or renamed in hand with the rest.
     -- An opened box has handed its copy on (a give) or sent it back (a returned row), and an ended one has returned it.
+    -- A card given that is renamed keeps its copy in the box: the opener (or the giver, at an admin's end) is given the new card from the box itself (open_gift, reverse_card), so only a Move to spring is moved by a rename.
+    -- A withdrawal takes every box: the one on the card, and a given one whose card was renamed to this one earlier (its earlier name points at it still), so its copy is refunded here, once.
     union all
     select g.account, g.box from gift_box g
-    where g.card = card_leaves.old and not exists (select 1 from acts o where o.kind = 'open_gift' and o.target_act_id = g.box) and not card_ended(g.box)
+    where (card_leaves.refund is not null or g.how = 'spring') and (g.card = card_leaves.old or (g.how = 'give' and card_leaves.refund is not null and exists (select 1 from card_kinds e where e.key = g.card and e.became = card_leaves.old and e.gone_at is not null)))
+      and not exists (select 1 from acts o where o.kind = 'open_gift' and o.target_act_id = g.box) and not card_ended(g.box)
   ), tot as materialized (
     select coalesce(h.account, v.account) as account, coalesce(h.n, 0) + coalesce(v.n, 0) as n
     from held h full join (select x.account, count(*) as n from live x group by x.account) v on v.account = h.account

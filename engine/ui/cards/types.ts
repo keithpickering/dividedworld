@@ -40,7 +40,8 @@ export interface Opening {
   readonly at: string;
   readonly by: Id;
   readonly did: 'landed' | 'returned' | 'given';
-  readonly inside: { readonly card: string } | { readonly gear: string };
+  /** `became` is only on a card given that was renamed while the box waited: `card` is the key it was wrapped as, `became` the key the opener was given. */
+  readonly inside: { readonly card: string; readonly became?: string } | { readonly gear: string };
   readonly why: string | null;
 }
 

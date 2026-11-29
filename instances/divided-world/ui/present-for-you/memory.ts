@@ -10,8 +10,8 @@ import type { CardPlay } from '../../../../engine/ui/cards/types.ts';
  * It is kept per box (its unwrap, its being over, the line saying what became of it, whether focus is owed to that line), per account (a sign-out and a sign-in as another on the same backend starts
  * empty) and per backend (`api`, so a world and a test start empty). An entry is dropped once the page's own plays report its box opened, keeping only the line a returned gift said.
  */
-/** What an open Act says was inside a box: a card or a piece of gear. */
-export type Inside = { readonly card: string } | { readonly gear: string };
+/** What an open Act says was inside a box: a card or a piece of gear. `became` is the card given when the wrapped one was renamed while the box waited. */
+export type Inside = { readonly card: string; readonly became?: string } | { readonly gear: string };
 export interface Entry { readonly post: Id; readonly gone: boolean; readonly unwrapping: boolean; readonly said: string | null; readonly inside: Inside | null; readonly moved: boolean }
 export interface Memory { boxes: ReadonlyMap<Id, Entry>; readonly listeners: Set<() => void> }
 const memories = new WeakMap<object, Map<string, Memory>>();

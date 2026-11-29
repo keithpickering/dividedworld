@@ -334,7 +334,7 @@ describe('in a moment', () => {
 });
 
 describe('a box that gives', () => {
-  const given = (what: { card: string } | { gear: string } | null) => async () => ({ ok: true as const, value: { box: 'box1', did: 'given' as const, gift: null, why: null, inside: what } });
+  const given = (what: { card: string; became?: string } | { gear: string } | null) => async () => ({ ok: true as const, value: { box: 'box1', did: 'given' as const, gift: null, why: null, inside: what } });
   const inside = (what: Record<string, string>) => async () => [openAct({ did: 'given', gift: null, inside: what })];
 
   test('the author\'s line says everyone can see what was inside once it is opened', () => {
@@ -383,6 +383,21 @@ describe('a box that gives', () => {
     await later(UNWRAP_MS + 50);
     expect(container.querySelector('.dw-present-reveal')).not.toBeNull();
     expect(cardEnds).not.toHaveBeenCalled();
+  });
+
+  test('a card given that was renamed lifts the new card, and the line says it is the new card in the hand and what it was when wrapped', async () => {
+    const { container } = draw({ author: true }, { open: given({ card: 'trap-card', became: 'card-collector' }) });
+    await press();
+    await later(UNWRAP_MS + 50);
+    expect(container.querySelector('.dw-present-reveal .kb-postcard[data-kb-card="card-collector"]')).not.toBeNull();
+    expect(screen.getByText("You got Card Collector. It's in your hand. It was Trap Card when it was wrapped.")).toBeInTheDocument();
+  });
+
+  test('a renamed card read back from the open Act (the answer was lost) says the same', async () => {
+    draw({ author: true }, { open: async () => ({ ok: false as const, uncertain: true, error: 'no answer' }), ends: inside({ card: 'trap-card', became: 'card-collector' }) });
+    await press();
+    await later(0);
+    expect(screen.getByText("You got Card Collector. It's in your hand. It was Trap Card when it was wrapped.")).toBeInTheDocument();
   });
 
   test('a card or gear the instance no longer lists is not named by its key', async () => {
