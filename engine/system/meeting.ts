@@ -46,6 +46,11 @@ const DAY = 24 * HOUR;
 
 /** The most a move may be asked to wait before it lands, after which it is clamped: a day. */
 export const GO_LIVE_MOST_MS = DAY;
+/**
+ * The most days back a meeting's window starts. A meeting's window starts at the last good meeting, so the days of a failed meeting are seen by the next good one; this is how far back
+ * that reaches (the owner's choice, staff reliability design D4). The digest's own per-list ceilings bound what a long window reads, so seven days reads no more than its ceilings allow.
+ */
+export const CATCH_UP_DAYS = 7;
 /** The meltdown's last stretch, in which a Boss may name its successor. */
 export const SUCCESSOR_WINDOW_MS = 7 * DAY;
 

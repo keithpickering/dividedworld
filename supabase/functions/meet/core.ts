@@ -39,6 +39,7 @@ import {
   MEETING_PARTS,
   movesAsk,
   partAsk,
+  CATCH_UP_DAYS,
   REFERENCE_MOST,
   SUCCESSOR_WINDOW_MS,
   farewellFactsText,
@@ -102,7 +103,7 @@ export type MeetingOutcome =
 interface Context {
   readonly season: { readonly startsAt: number; readonly endsAt: number } | null;
   readonly boss: string | null;
-  /** The slot of the last meeting that closed ok or failed: where this window starts. Null before the first. */
+  /** The slot of the last meeting that closed ok (a failed one is not counted, 0465): where this window starts, within CATCH_UP_DAYS. Null before the first good one. */
   readonly lastSlot: string | null;
   readonly boards: readonly { readonly id: string; readonly name: string }[];
   /** The keys a nomination may name (0082): the roster's unretired personas that are not benched, waiting ones included, without the Boss. */
@@ -282,9 +283,11 @@ export async function runMeeting(
     const now = clock();
     const phase = phaseAt(context.season, now, settings, boss);
 
-    // The window: from where the last meeting's ended (the first meeting: the season's start, or a day back if the season is older).
+    // The window: from the last good meeting's slot (0465: a failed meeting is not one, so its days are read by the next good one), at most CATCH_UP_DAYS back and never before the season.
+    // The first meeting reads the season's start, or a day back if the season is older.
     const first = Math.max(context.season.startsAt, slotAt - DAY);
-    const sinceAt = Math.min(context.lastSlot ? Date.parse(context.lastSlot) : first, slotAt - 60_000);
+    const lastOk = context.lastSlot ? Date.parse(context.lastSlot) : null;
+    const sinceAt = Math.min(Math.max(lastOk ?? first, slotAt - CATCH_UP_DAYS * DAY, context.season.startsAt), slotAt - 60_000);
     // A character with no profile row reads null; it takes the instance's default, else the engine's it-set. A persona's own set is its file's, else the same.
     const instanceSet = pronounsOr(settings.pronouns, ENGINE_DEFAULT_PRONOUNS);
     const personaSet = (own: Parameters<typeof pronounsOr>[0]) => pronounsOr(own, instanceSet);

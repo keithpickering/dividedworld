@@ -59,6 +59,10 @@ interface World {
   bank?: number;
   /** The season's end, relative to NOW. */
   endsIn?: number;
+  /** The slot of the last good meeting, as meeting_context() hands it over (default: the day before SLOT; null: no meeting has been ok). */
+  lastSlot?: string | null;
+  /** How old the season is at NOW (default 30 days). */
+  seasonAge?: number;
   /** The moves the Boss inherits, as meeting_context() hands them over (absent: an older database that does not). */
   inheritanceDue?: unknown[];
   memories?: Record<string, Memory>;
@@ -145,7 +149,7 @@ function fakeDb(w: World = {}) {
           return { status: 'begun', meeting: state.meeting } as T;
         case 'fail_meeting': state.failed.push(args); state.closed = true; return { status: 'closed' } as T;
         case 'meeting_context':
-          return { season: { startsAt: NOW - 30 * DAY, endsAt: NOW + (w.endsIn ?? 60 * DAY) }, boss: w.boss ?? BOSS, lastSlot: '2026-10-31T09:23:00.000Z', boards: [{ id: BOARD, name: 'Mario Fan Games' }, { id: BOARD2, name: 'Off Topic' }], successors: w.successors ?? dividedWorld.system.roster.map((b) => b.key).filter((k) => k !== (w.boss ?? BOSS)), ...(w.inheritanceDue ? { inheritanceDue: w.inheritanceDue } : {}), ...(w.mods ? { mods: w.mods } : {}), ...(w.rules ? { rules: w.rules } : {}), ...(w.groups ? { groups: w.groups } : {}), ...(w.machine ? { machine: w.machine } : {}), ...(w.arc ? { arc: w.arc } : {}), ...(w.plot ? { plot: w.plot } : {}), ...(w.leadIns ? { leadIns: w.leadIns } : {}), ...(w.handoffFacts !== undefined ? { handoffFacts: w.handoffFacts } : {}), ...(w.predecessor !== undefined ? { predecessor: w.predecessor } : {}), ...(w.nomination !== undefined ? { nomination: w.nomination } : {}) } as T;
+          return { season: { startsAt: NOW - (w.seasonAge ?? 30 * DAY), endsAt: NOW + (w.endsIn ?? 60 * DAY) }, boss: w.boss ?? BOSS, lastSlot: w.lastSlot === undefined ? '2026-10-31T09:23:00.000Z' : w.lastSlot, boards: [{ id: BOARD, name: 'Mario Fan Games' }, { id: BOARD2, name: 'Off Topic' }], successors: w.successors ?? dividedWorld.system.roster.map((b) => b.key).filter((k) => k !== (w.boss ?? BOSS)), ...(w.inheritanceDue ? { inheritanceDue: w.inheritanceDue } : {}), ...(w.mods ? { mods: w.mods } : {}), ...(w.rules ? { rules: w.rules } : {}), ...(w.groups ? { groups: w.groups } : {}), ...(w.machine ? { machine: w.machine } : {}), ...(w.arc ? { arc: w.arc } : {}), ...(w.plot ? { plot: w.plot } : {}), ...(w.leadIns ? { leadIns: w.leadIns } : {}), ...(w.handoffFacts !== undefined ? { handoffFacts: w.handoffFacts } : {}), ...(w.predecessor !== undefined ? { predecessor: w.predecessor } : {}), ...(w.nomination !== undefined ? { nomination: w.nomination } : {}) } as T;
         case 'pool_context': return { season: null, boss: w.boss ?? BOSS, predecessor: null, offices: w.offices ?? {}, characters: {}, boards: {}, lockouts: [] } as T;
         case 'digest_characters': return (w.digestCharacters ?? [{ id: ANN, name: 'Ann the Great', staff: false, pronouns: null }]) as T;
         case 'character_groups': return (args.ids as string[]).map((id) => ({ id, group: id === ANN ? 'Trial Members' : 'Members' })) as T;
@@ -226,6 +230,22 @@ test('seven moves with a bank of five and nine tenths queue five, and the trim i
   assert.equal(payload.moves.length, 5);
   assert.equal(payload.boss, BOSS);
   assert.deepEqual([payload.weekly_moves, payload.bank_cap], [5, 10], 'the reign\'s numbers: the database debits from the bank it computes itself');
+});
+
+test('the window starts at the last good meeting, at most seven days back, and never before the season', async () => {
+  const sinceOf = async (w: World): Promise<string> => {
+    const d = fakeDb(w);
+    await run(d.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds);
+    return d.calls.find((c) => c.fn === DIGEST_PARTS[0]!.fn)!.args.since as string;
+  };
+  const slotAt = Date.parse(SLOT);
+  // The context's lastSlot is the last meeting that was ok (0465), so after a failed meeting it is the slot before it: three days back here.
+  assert.equal(await sinceOf({ lastSlot: '2026-10-29T09:23:00.000Z' }), '2026-10-29T09:23:00.000Z', 'after a failed meeting the window starts at the last good slot');
+  assert.equal(await sinceOf({ lastSlot: new Date(slotAt - 10 * DAY).toISOString() }), new Date(slotAt - 7 * DAY).toISOString(), 'after ten days without a good meeting it is seven days back');
+  assert.equal(await sinceOf({ lastSlot: new Date(slotAt - 10 * DAY).toISOString(), seasonAge: 2 * DAY + 3 * H }), new Date(NOW - 2 * DAY - 3 * H).toISOString(), 'a season younger than that starts at the season');
+  assert.equal(await sinceOf({ lastSlot: null }), new Date(slotAt - DAY).toISOString(), 'the first meeting of an old season reads a day back, as it did');
+  assert.equal(await sinceOf({ lastSlot: null, seasonAge: 5 * H }), new Date(NOW - 5 * H).toISOString(), 'the first meeting of a young season starts at the season');
+  assert.equal(await sinceOf({ lastSlot: new Date(slotAt - 10_000).toISOString() }), new Date(slotAt - 60_000).toISOString(), 'a window is never shorter than a minute');
 });
 
 test('the call is a strong-tier meeting call for the Boss, naming the meeting, with a schema and rules', async () => {

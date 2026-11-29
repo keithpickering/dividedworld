@@ -447,6 +447,9 @@ export function renderDigest(digest: Digest, memory: Memory | null, feed: readon
   };
 
   out.push(`# The board from ${digest.since} to ${digest.until}`);
+  // A window longer than a day and a half means meetings did not happen since the last good one: said first, so the staff read the gap before what the parts could not read.
+  const spanMs = Date.parse(digest.until) - Date.parse(digest.since);
+  if (spanMs > 36 * 3_600_000) out.push(`Your last meeting was ${Math.round(spanMs / 86_400_000)} days ago; the meetings since did not happen.`);
   // A part that could not be read is said, in `DIGEST_PARTS`' order and in plain words, so its empty section is never taken for a quiet board.
   const unread = DIGEST_PARTS.filter((p) => (digest.missing ?? []).includes(p.key)).map((p) => DIGEST_PART_WORDS[p.key] ?? p.key);
   if (unread.length > 0) out.push(`These parts of the board could not be read today: ${unread.join(', ')}. Do not take them as empty.`);

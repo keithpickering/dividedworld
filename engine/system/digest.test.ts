@@ -526,6 +526,19 @@ test('a covered excerpt is never longer than the post limit, however long the co
   assert.ok(text.length - plain.length <= 0, `${text.length} against ${plain.length}`);
 });
 
+test('a window longer than a day and a half says how long it has been since the last meeting, ahead of any part that could not be read', () => {
+  const line = (t: string) => t.split('\n').find((l) => l.startsWith('Your last meeting was'));
+  const day = (d: number) => ({ ...small, since: new Date(Date.parse(small.until) - d * 24 * 3_600_000).toISOString() });
+  assert.equal(line(renderDigest(day(2), null, [])), 'Your last meeting was 2 days ago; the meetings since did not happen.');
+  assert.equal(line(renderDigest(day(7), null, [])), 'Your last meeting was 7 days ago; the meetings since did not happen.');
+  assert.equal(line(renderDigest(day(1), null, [])), undefined, 'a one-day window is an ordinary meeting');
+  assert.equal(line(renderDigest(day(1.5), null, [])), undefined, 'a day and a half exactly is not longer than it');
+  assert.equal(line(renderDigest(day(1.6), null, [])), 'Your last meeting was 2 days ago; the meetings since did not happen.', 'rounded to whole days');
+  const both = renderDigest({ ...day(3), missing: ['threads'] }, null, []).split('\n');
+  assert.match(both[1]!, /^Your last meeting was 3 days ago/, 'the heading\'s next line');
+  assert.match(both[2]!, /^These parts of the board could not be read today/);
+});
+
 test('parts that could not be read are named in plain words after the heading, in the digest\'s order, and a digest with none missing says nothing of it', () => {
   const line = (t: string) => t.split('\n').find((l) => l.startsWith('These parts of the board could not be read today'));
   assert.equal(line(renderDigest(small, memory, [])), undefined);
