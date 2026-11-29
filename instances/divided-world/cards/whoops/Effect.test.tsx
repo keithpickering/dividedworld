@@ -1,7 +1,7 @@
 /**
  * Whoops!'s drawing (cards plan Task 5; design section 11), as a reader and the post's author meet it.
  * jsdom has no layout and no canvas, so the body's box is stubbed (the cell's client size; its rects sit at 0, 0) and the model the component
- * keeps (which layers are live, how much of each is washed, which lines are read) is read from the
+ * keeps (which layers are live, how much of each is washed, what its cover answers) is read from the
  * attributes it publishes; the pure rules behind them are scrub.test.ts's, and the pixels are the board
  * match's and e2e/whoops.spec.ts's.
  */
@@ -1049,7 +1049,7 @@ describe('the author\'s pen strokes belong to their layer', () => {
   const saved = (id: string, strokes: Stroke[]): Record<string, EffectState> => ({ [id]: { state: { strokes: strokes.map(packStroke) }, savedAt: '2026-10-29T22:00:00.000Z' } });
   const name = nameOfLine;
 
-  test('a line under a pen stroke is hidden from a screen reader as from the eye, and one clear of it is read', () => {
+  test('a line under a pen stroke is covered for a screen reader as for the eye, and one clear of it is open', () => {
     const plain = mount();
     expect(lineCovered(plain.root, penLine)).toBe(false);
     plain.unmount();
@@ -2710,7 +2710,7 @@ describe('the ink field: the picture a layer is drawn from', () => {
     expect(apart(got, referenceOf([...asked.strokes, ...asked.strokes, open])), 'the finished one is in once').toBeGreaterThan(5 * boxNow().w);
     expect(apart(got, referenceOf([...asked.strokes, open, open])), 'and so is the open one').toBeGreaterThan(5 * boxNow().w);
     expect(apart(got, referenceOf(asked.strokes)), 'the open one is in').toBeGreaterThan(5 * boxNow().w);
-    /* The model has both: the line under each is hidden from a screen reader. */
+    /* The model has both: the line under each is covered. */
     expect(lineCovered(root, k1)).toBe(true);
     expect(lineCovered(root, k1 + 3)).toBe(true);
     expect(lineCovered(root, k1 + 6), 'a line clear of both is still read').toBe(false);

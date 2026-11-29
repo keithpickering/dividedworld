@@ -1472,8 +1472,8 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     });
   }, [anyLive, coverTick, held, size.box.w, size.box.h, size.left, size.top, surface, near, built, cleanOf, obscure]);
   useEffect(() => () => obscure(null), [obscure]);
-  /* What the lines are, as the view has them, and which are covered: only for the news of what a scrub uncovers. */
   /*
+   * What the lines are, as the view has them, and which are covered: only for the news of what a scrub uncovers.
    * What each change of the view uncovered: a line covered before and readable now, known by its words (and which of the same words
    * it is), so a relayout that renumbers the lines says nothing. The first view only sets what was readable, and a post washed clean
    * says nothing: its own words are read then, once.
