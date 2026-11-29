@@ -5,7 +5,7 @@ import type { Quadrant } from '../../engine/rules/types.ts';
  * clear, so Overreaction fixes their quadrant and a caster cannot mislabel them. Keyed by `emojiBase` (no U+FE0F, no skin tone), so `❤️` is
  * found as `❤`. An emoji people use both ways (🤔 😐 😑 😶 🙃 😏 🫠 💀 👀 🤷 and many more), one that pictures a thing, and every emoji in
  * Divided World's own reactions are left out; an emoji left out is the caster's call. When in doubt, leave it out: a wink, a tongue, a
- * halo, fear that reads as awe, a rude gesture friends trade, and sympathy (a tear, a sick face, a broken heart, which Groan would
+ * halo, fear that reads as awe, a rude gesture friends trade, and sympathy (a tear, a worried face, a hug, a sick face, a broken heart, which Groan would
  * score against a sad post's author) are each used both ways.
  */
 export const emojiQuadrants: Readonly<Record<string, Quadrant>> = {
@@ -24,7 +24,6 @@ export const emojiQuadrants: Readonly<Record<string, Quadrant>> = {
   '😚': 'excitedPositive',
   '😙': 'excitedPositive',
   '😋': 'excitedPositive',
-  '🤗': 'excitedPositive',
   '🥳': 'excitedPositive',
   '😎': 'excitedPositive',
   '😸': 'excitedPositive',
@@ -71,12 +70,9 @@ export const emojiQuadrants: Readonly<Record<string, Quadrant>> = {
   // Low energy and negative: let down, weary, asleep
   '😞': 'boredNegative',
   '😔': 'boredNegative',
-  '😟': 'boredNegative',
   '🙁': 'boredNegative',
   '☹': 'boredNegative',
   '😒': 'boredNegative',
-  '😓': 'boredNegative',
-  '😥': 'boredNegative',
   '😪': 'boredNegative',
   '😴': 'boredNegative',
   '💤': 'boredNegative',

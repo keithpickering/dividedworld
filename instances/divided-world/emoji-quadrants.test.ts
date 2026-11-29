@@ -23,6 +23,13 @@ test('every key is one emoji and already its own base', () => {
 test('no key is the base of one of the instance reactions', () => {
   const own = new Set(reactions.map((r) => emojiBase(r.emoji)));
   for (const k of keys) assert.ok(!own.has(k), `${k} is a reaction of the instance`);
+  for (const r of reactions) assert.equal(emojiQuadrants[emojiBase(r.emoji)], undefined, `${r.emoji} is mapped`);
+});
+
+test('an emoji is found however it is typed: with its selector or a skin tone', () => {
+  for (const [typed, q] of [['✌️', 'excitedPositive'], ['✌🏽', 'excitedPositive'], ['🤘🏿', 'excitedPositive'], ['☺️', 'calmPositive'], ['🤝🏽', 'calmPositive'], ['☹️', 'boredNegative']] as const) {
+    assert.equal(emojiQuadrants[emojiBase(typed)], q, typed);
+  }
 });
 
 test('every value is a quadrant', () => {
@@ -35,7 +42,7 @@ test('😎 is not a negative quadrant', () => {
 });
 
 test('emoji people use both ways are left out', () => {
-  for (const e of ['🤔', '😐', '😑', '😶', '🙃', '😏', '🫠', '💀', '👀', '🤷', '😉', '😜', '😇', '🖕', '😢', '💔']) assert.equal(emojiQuadrants[emojiBase(e)], undefined, `${e} is mapped`);
+  for (const e of ['🤔', '😐', '😑', '😶', '🙃', '😏', '🫠', '💀', '👀', '🤷', '😉', '😜', '😇', '🖕', '😢', '💔', '😟', '🤗', '🤒', '😅', '😭']) assert.equal(emojiQuadrants[emojiBase(e)], undefined, `${e} is mapped`);
 });
 
 test('every quadrant is used', () => {
