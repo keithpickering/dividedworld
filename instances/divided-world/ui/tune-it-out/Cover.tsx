@@ -480,7 +480,7 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
                 >
                   <source src={clip.clip.webm} type="video/webm" />
                   <source src={clip.clip.mp4} type="video/mp4" />
-              </video>
+                </video>
               ) : null}
               {clip?.clip?.srt ? <div ref={sub} className="dw-tune-sub" aria-hidden="true" hidden={!clipShows} /> : null}
             </div>
