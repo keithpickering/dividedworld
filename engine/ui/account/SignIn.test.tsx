@@ -8,6 +8,7 @@ import { buildWorld, renderIn } from '../test-world.tsx';
 import { LinkHandProvider } from './LinkHand.tsx';
 import { useLocation, useNavigate } from '../router.tsx';
 import { SignInScreen } from './SignIn.tsx';
+import { sentence } from '../glass/sentence.ts';
 
 beforeEach(() => { localStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -138,7 +139,7 @@ describe('Sign in', () => {
     await ask('known@example.test');
     const field = (await screen.findByLabelText('Code from the email')) as HTMLInputElement;
     await userEvent.type(field, '000000{Enter}');
-    expect(await screen.findByRole('alert')).toHaveTextContent('that code does not match, or it has expired: ask for a new one');
+    expect(await screen.findByRole('alert')).toHaveTextContent('That code does not match, or it has expired: ask for a new one');
     expect(field).toHaveFocus();
     expect([field.selectionStart, field.selectionEnd]).toEqual([0, 6]);
   });
@@ -177,7 +178,7 @@ describe('Sign in', () => {
     await ask('known@example.test');
     await userEvent.type(await screen.findByLabelText('Code from the email'), '12345678{Enter}');
     await waitFor(() => expect(spy).toHaveBeenCalledWith('known@example.test', '12345678'));
-    expect(await screen.findByRole('alert')).toHaveTextContent('that code does not match, or it has expired: ask for a new one');
+    expect(await screen.findByRole('alert')).toHaveTextContent('That code does not match, or it has expired: ask for a new one');
   });
 
   test('the send is a busy button while the server answers: aria-busy, its name kept, a second press asks once, and no Sending… line', async () => {
@@ -636,7 +637,7 @@ describe('The emailed link', () => {
     const w = await linked();
     open(w, 'sign-in', '/sign-in#token_hash=aaaaaaaaaaaaaaaaaaaa');
     await userEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('that link does not work, or it has expired: ask for a new code');
+    expect(await screen.findByRole('alert')).toHaveTextContent('That link does not work, or it has expired: ask for a new code');
     expect(screen.getByLabelText('Email address')).toBeInTheDocument();
     expect(screen.getByLabelText('Email address')).not.toHaveAttribute('aria-invalid');
   });
@@ -646,7 +647,7 @@ describe('The emailed link', () => {
     vi.spyOn(w.fake, 'verifyLink').mockRejectedValueOnce(new Error('network'));
     open(w, 'sign-in', `/sign-in${FRAGMENT}`);
     await userEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(LOST_ANSWER);
+    expect(await screen.findByRole('alert')).toHaveTextContent(sentence(LOST_ANSWER, []));
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('You are signed in as known@example.test.')).toBeInTheDocument();
   });
@@ -686,7 +687,7 @@ describe('The emailed link', () => {
       const w = await other();
       open(w, 'sign-in', '/sign-in?next=%2Fstandings#token_hash=aaaaaaaaaaaaaaaaaaaa');
       await userEvent.click(await screen.findByRole('button', { name: 'Sign in with the link' }));
-      expect(await screen.findByRole('alert')).toHaveTextContent('that link does not work, or it has expired: ask for a new code');
+      expect(await screen.findByRole('alert')).toHaveTextContent('That link does not work, or it has expired: ask for a new code');
       expect(screen.getByLabelText('Email address')).toBeInTheDocument();
       await new Promise((r) => setTimeout(r, 50));
       expect(window.location.pathname).toBe('/sign-in');
@@ -811,7 +812,7 @@ describe('The emailed link', () => {
       const w = await linked();
       openHeld(w, '/sign-in#token_hash=aaaaaaaaaaaaaaaaaaaa');
       await userEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
-      expect(await screen.findByRole('alert')).toHaveTextContent('that link does not work');
+      expect(await screen.findByRole('alert')).toHaveTextContent('That link does not work');
       await userEvent.click(screen.getByRole('button', { name: 'Start afresh' }));
       expect(await screen.findByLabelText('Email address')).toBeInTheDocument();
       expect(screen.queryByText('This link signs you in. It works once.')).toBeNull();

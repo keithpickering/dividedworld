@@ -42,6 +42,7 @@ import { Layers } from '../glass/layer.tsx';
 import { useStaged } from '../staged.ts';
 import { useMotionReduced } from '../appearance.ts';
 import type { Quadrant } from '../../rules/types.ts';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 
 /** The tooltip's words on a press of your own sent kind, in the row and in the picker (reaction-grace design, section 7). */
 export const CANT_TAKE_BACK = "Reactions can't be taken back.";
@@ -519,7 +520,7 @@ function RowView({ pickerAt = 'row', row, loose }: Props & { readonly row: React
       )}
       {/* Mounted from the first press on, so its exit plays when it closes, and keyed by the last kind pressed: a press on another own tile moves it there, and a quiet row holds no tooltip. */}
       {tipKind !== null && <Tooltip key={tipKind} anchor={tipAt} open={tipOpen} onClose={() => setTipOpen(false)} restart={tipRestart}>{CANT_TAKE_BACK}</Tooltip>}
-      {rowRefusal !== null && <p className="kb-notice kb-reactions-refusal" data-kb-tone="refusal" role="alert">{rowRefusal}</p>}
+      {rowRefusal !== null && <RefusalLine className="kb-notice kb-reactions-refusal" data-kb-tone="refusal">{rowRefusal}</RefusalLine>}
       {line !== null && <p className="kb-reactions-line kb-small">{line}</p>}
       {canReact && <span role="status" className="kb-visually-hidden" data-kb-row-status="">{said}</span>}
       {row.picker.node}

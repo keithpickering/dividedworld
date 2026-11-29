@@ -1554,7 +1554,7 @@ describe('End this card', () => {
     expect(reverse).not.toHaveBeenCalled();
     await userEvent.click(endButton()!);
     await userEvent.click(screen.getByRole('button', { name: 'End it' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('an admin has already ended that card');
+    expect(await screen.findByRole('alert')).toHaveTextContent('An admin has already ended that card');
     expect(screen.getByRole('dialog', { name: 'End this card?' })).toBeInTheDocument();
   });
 });

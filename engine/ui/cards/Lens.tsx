@@ -46,7 +46,7 @@ import { spunCount, useSpunInto } from '../spin/spun.ts';
 import { day, when } from '../thread/lines.tsx';
 import type { Tallies } from '../thread/tallies.ts';
 import { inkOf, momentParts, useOnInk, useSheet, useUntil } from './Effects.tsx';
-import { plainRefusal, withCardEconomy } from './faces.ts';
+import { withCardEconomy } from './faces.ts';
 import { Kit } from './Kit.tsx';
 import { CUT_STATE, PRESENT_TILE, cutByWords, cutWords, hiddenWords, olderWords, pierceWords, surfaceShare, surfaceWords } from './lens-words.ts';
 import { backWords, CAUGHT_STATE, caughtWords, ENDED_STATE, endedWords, endsWords, gimmickWords, kindsOf, openedWords, OVER_STATE, playsPhrase, sumOf, UNTAKEN_STATE, untakenWords } from './marks.ts';
@@ -66,6 +66,7 @@ import './lens.css';
 import './visit.css';
 import { Layers } from '../glass/layer.tsx';
 import { useStaged } from '../staged.ts';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 
 /** A play's name, as its row is named and the spin form says it: "Mrs. Hooligan's Whoops!". */
 export const playName = (caster: string, card: string): string => `${caster}'s ${card}`;
@@ -478,6 +479,7 @@ function AsItLanded({ play }: { readonly play: Id }) {
       <button type="button" className="kb-kit-tile kb-lens-action" aria-pressed={pressed} aria-busy={read.busy ? 'true' : undefined} onClick={press} {...rest}>
         <span className="kb-kit-tile-label">As it landed</span>{read.busy && <Spinner />}
       </button>
+      {/* refusal-line: the screen's own sentence, never server text */}
       {read.failed && <p role="alert" className="kb-lens-note">{PREPARED_FAILED}</p>}
     </>
   );
@@ -519,7 +521,7 @@ export function EndCardDialog({ play, card, caster, onClose, onEnded, returnFocu
     <Overlay title="End this card?" surface="settings" className="kb-lens-end" onClose={onClose} returnFocusTo={returnFocusTo}>
       <div className="kb-lens-end-body">
         <p>End this {card} by {caster}? Its layer comes off for everyone, and nothing is refunded.</p>
-        {refusal && <p role="alert" className="kb-lens-end-refusal">{refusal}</p>}
+        {refusal && <RefusalLine className="kb-lens-end-refusal">{refusal}</RefusalLine>}
         <ButtonRow align="end">
           <GlassButton onClick={onClose}>Cancel</GlassButton>
           <GlassButton kind="primary" busy={busy} onClick={() => void submit()}>End it</GlassButton>
@@ -574,7 +576,7 @@ function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Pl
     setRefusal(null);
     try {
       const answer = await api.takeBack(play.caster, play.id);
-      if (!answer.ok) { setRefusal(plainRefusal(answer.error)); return; }
+      if (!answer.ok) { setRefusal(answer.error); return; }
       /* The back's mark goes with it, so focus goes to the post it was on (the mark is read before it goes): never to the page's body. */
       const mark = document.querySelector<HTMLElement>('.kb-mark[aria-expanded="true"]');
       const post = mark?.closest<HTMLElement>('article') ?? null;
@@ -594,7 +596,7 @@ function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Pl
         <span className="kb-kit-tile-label">Take back</span>{busy && <Spinner />}
       </button>
       <p id={said} className="kb-lens-note">Take this card back into your hand. The card back leaves the post.</p>
-      {refusal && <p role="alert" className="kb-lens-note">{refusal}</p>}
+      {refusal && <RefusalLine className="kb-lens-note">{refusal}</RefusalLine>}
     </>
   );
 }
@@ -1226,6 +1228,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
         <div className="kb-lens-fade-top" aria-hidden="true" />
         {/* The grid is the whole body while it shows: the Report foot link goes with the tab's sections, and is back with them. */}
         {gridOn ? <KindsGrid kinds={kinds} labelOf={labelOf} artOf={tabArtOf} billed={billed} counts={here.counts} now={now} keeping={keeping} onChoose={pick} /> : <>
+        {/* refusal-line: the screen's own sentence, never server text */}
         {(waiting ?? visitP).data === null && (waiting ?? visitP).failed && <p role="alert" className="kb-lens-line">{PREPARED_FAILED}</p>}
         {onForm && form.kind === REPORT_KIND && reportP.data && <ReportForm post={form.post} seq={form.seq} ready={reportP.data} {...spinAnswer} />}
         {onForm && form.kind === APPEAL_KIND && appealP.data && <AppealForm infraction={form.infraction} visit={form.visit} nameOf={nameOf} modPronouns={modPronouns} facts={appealP.data} {...spinAnswer} />}

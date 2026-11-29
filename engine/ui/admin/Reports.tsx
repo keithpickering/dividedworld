@@ -27,6 +27,7 @@ import { AdminPages } from './AdminPages.tsx';
 import './queue.css';
 import './write-update.css';
 import { LateNote } from '../jobs/LateNote.tsx';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 import './reports.css';
 
 const LABELS: Readonly<Record<ReportOutcomeKey, string>> = {
@@ -89,6 +90,7 @@ function Reports({ page }: { readonly page: ReportsPage }) {
         Reports from players about a post. Decide each one: the reporter is told it was read, the same whatever you decide, and the author is told what happened to their words.
       </CalmRegion>
       <AdminPages current="reports" />
+      {/* refusal-line: the screen's own sentence, never server text */}
       {failedRead && <CalmRegion as="p" className="kb-queue-note" role="alert">The page could not be read again. Reload it to see where things stand.</CalmRegion>}
       <div role="status" className="kb-write-update-status">{said}</div>
       {!shown.addressSet && (
@@ -226,7 +228,7 @@ function ReportItem({ report, section, onDecided }: { readonly report: AdminRepo
         </div>
         <p>A hidden post&apos;s words stay with its author and with admins. A suspension ends on its date by itself; a ban and a hide end when an admin lifts them. The note goes into the author&apos;s mail.</p>
         <ButtonRow><GlassButton type="submit" kind="primary" busy={busy}>Decide</GlassButton></ButtonRow>
-        {refusal !== null && <p role="alert" className="kb-write-update-refusal">{refusal}</p>}
+        {refusal !== null && <RefusalLine className="kb-write-update-refusal">{refusal}</RefusalLine>}
       </form>
     </article>
   );
@@ -272,7 +274,7 @@ function ReviewItem({ review, onDecided }: { readonly review: AdminReview; reado
         <GlassButton kind="primary" busy={busy} onClick={() => void decide('approve')}>Approve the edit</GlassButton>
         <GlassButton busy={busy} onClick={() => void decide('hideUntilEdited')}>Hide again until edited</GlassButton>
       </ButtonRow>
-      {refusal !== null && <p role="alert" className="kb-write-update-refusal">{refusal}</p>}
+      {refusal !== null && <RefusalLine className="kb-write-update-refusal">{refusal}</RefusalLine>}
     </article>
   );
 }

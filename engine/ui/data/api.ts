@@ -75,6 +75,8 @@ export interface Refusal {
 export const NOT_SENT = "You're offline, so this was not sent.";
 /** The words of a write the server certainly did not run (mirrored in `supabase/functions/act/core.ts`). */
 export const NOT_RUN = 'it did not go through; try again';
+/** The words of an unexpected failure the server answers with (mirrored in `supabase/functions/act/core.ts`). */
+export const BROKE = 'something went wrong. Try again';
 
 /** The words of a lost answer; the adapter and the in-memory backend both say them. */
 export const LOST_ANSWER = 'no answer came back, so this may have gone through: look before you try again';

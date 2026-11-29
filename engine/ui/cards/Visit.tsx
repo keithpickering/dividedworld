@@ -411,6 +411,7 @@ export function VisitPanel({ visit, thread, author, nameOf, modPronouns, tallies
           <p className="kb-visit-terms">{appealTerms(mod, modPronouns, inf)}</p>
         </div>
       )}
+      {/* refusal-line: the screen's own sentence, never server text */}
       {failed && <p className="kb-visit-terms" role="alert">How it went could not be read. Close this and open it again.</p>}
       {rows.length > 0 && (
         <div className="kb-lens-section kb-lens-who-section">

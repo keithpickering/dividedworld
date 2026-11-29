@@ -36,6 +36,7 @@ import { PageHead } from '../glass/PageHead.tsx';
 import { shortDate } from '../postbit/dates.ts';
 import { Link } from '../router.tsx';
 import { AdminPages } from './AdminPages.tsx';
+import { RefusalLine, sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
 import './machine.css';
 
 type Availability = AdminSlot['availability'];
@@ -68,6 +69,7 @@ interface Problem { readonly slot: string | null; readonly field: 'availability'
 
 export function MachineScreen() {
   const { api, instance, ui } = useKayfa();
+  const names = useRefusalNames();
   const id = useId();
   const [admin, setAdmin] = useState<boolean | null>(null);
   const [slots, setSlots] = useState<readonly AdminSlot[] | null>(null);
@@ -198,7 +200,7 @@ export function MachineScreen() {
         /* The server saved none of it: the refusal names the slot and which field, where it is about one. */
         const [slot, field] = (answer.field ?? '').split('/');
         const at = changes.find((c) => c.s.id === slot)?.s;
-        const words = at ? `${nameOf(at).name}: ${answer.error}` : answer.error;
+        const words = sentence(at ? `${nameOf(at).name}: ${answer.error}` : answer.error, names);
         setProblem({ slot: at?.id ?? null, field: at && (field === 'availability' || field === 'price') ? field : null, words: answer.uncertain ? words : `${words} Nothing was saved.` });
         return;
       }
@@ -220,6 +222,7 @@ export function MachineScreen() {
         The slots in the order players see them. A hidden slot draws nothing; a sold-out slot shows greyed. What a pack can roll is set in the code, with the cards.
       </CalmRegion>
       <AdminPages current="machine" />
+      {/* refusal-line: the screen's own sentence, never server text */}
       {failed && <CalmRegion as="p" className="kb-machine-note" role="alert">The machine could not be read. Reload the page to try again.</CalmRegion>}
       {slots && (
         <CalmRegion as="section" aria-label="The slots" className="kb-machine-calm">
@@ -268,7 +271,7 @@ export function MachineScreen() {
               </p>
             </ButtonRow>
             <div role="status" className="kb-machine-status">{busy ? 'Saving…' : status}</div>
-            {problem && <p role="alert" id={`${id}-problem`} className="kb-machine-problem">{problem.words}</p>}
+            {problem && <RefusalLine id={`${id}-problem`} className="kb-machine-problem">{problem.words}</RefusalLine>}
           </form>
         </CalmRegion>
       )}
@@ -305,6 +308,7 @@ function StaffPins({ pins, failed, onChange }: { readonly pins: readonly StaffPi
   return (
     <CalmRegion as="section" aria-labelledby={`${id}-pins`} className="kb-machine-calm kb-machine-pins">
       <h2 id={`${id}-pins`} ref={heading} tabIndex={-1} className="kb-queue-group-head kb-glass-display">{ui.copy.adminStaffPins}</h2>
+      {/* refusal-line: the screen's own sentence, never server text */}
       {failed ? <p role="alert" className="kb-machine-problem">The pinned staff threads could not be read. Reload the page to try again.</p> : pins.length === 0 ? <p className="kb-machine-note">No staff thread is pinned.</p> : (
         <ul className="kb-machine-pin-list">
           {pins.map((p) => (
@@ -316,7 +320,7 @@ function StaffPins({ pins, failed, onChange }: { readonly pins: readonly StaffPi
           ))}
         </ul>
       )}
-      {problem && <p role="alert" className="kb-machine-problem">{problem}</p>}
+      {problem && <RefusalLine className="kb-machine-problem">{problem}</RefusalLine>}
     </CalmRegion>
   );
 }

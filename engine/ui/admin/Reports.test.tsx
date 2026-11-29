@@ -99,7 +99,7 @@ describe('the reports screen', () => {
     vi.spyOn(fake, 'decideReport').mockResolvedValue({ ok: false, error: 'that report is already decided; use decide to act further' });
     await user.click(within(form).getByRole('checkbox', { name: 'Close with no word to the author' }));
     await user.click(within(form).getByRole('button', { name: 'Decide' }));
-    expect(await within(form).findByRole('alert')).toHaveTextContent('that report is already decided');
+    expect(await within(form).findByRole('alert')).toHaveTextContent('That report is already decided');
   });
 
   test('re-review lists the edit, and approve sends decide with the version', async () => {

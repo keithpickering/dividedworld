@@ -30,6 +30,7 @@ import type { PictureIo } from './crops.ts';
 import '../characters/characters.css';
 import './profile-edit.css';
 import { CalmRegion } from '../glass/Calm.tsx';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 
 const TITLE_MAX = 40;
 const SIGNATURE_MAX = 500;
@@ -171,7 +172,7 @@ function Editor({ page, io }: { readonly page: MyCharactersPage; readonly io?: P
         </label>
         {pronouns && <PronounPicker key={profile.id} name={mine.name} value={pronouns} onChange={setPronouns} />}
         {pronouns === null && <CalmRegion as="p" className="kb-notice" data-kb-tone="refusal">{mine.name}'s pronouns could not be loaded, so this profile cannot be saved right now. Nothing has been changed. Reload the page to try again.</CalmRegion>}
-        {refusal && <p role="alert" className="kb-notice" data-kb-tone="refusal">{refusal}</p>}
+        {refusal && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
         <ButtonRow><GlassButton type="submit" kind="primary" busy={busy} disabled={pronouns === null || !pronounsHold(pronouns)}>Save the profile</GlassButton></ButtonRow>
         <div role="status">{saved && <p className="kb-notice">{saved}</p>}</div>
       </CalmRegion>

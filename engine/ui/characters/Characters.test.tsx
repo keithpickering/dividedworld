@@ -562,7 +562,7 @@ describe('the Turn', () => {
     await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
     await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm Turn' }));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('this character can Turn again at 2026-11-28T12:00:00Z');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('This character can Turn again at 2026-11-28T12:00:00Z');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 });
@@ -807,11 +807,11 @@ describe('My characters: stale words', () => {
     await turnIt();
     vi.spyOn(w.fake, 'withdrawTurn').mockResolvedValueOnce({ ok: false, error: 'there is nothing to withdraw' });
     await userEvent.click(within(row('Pipewrench')).getByRole('button', { name: 'Withdraw Pipewrench\'s Turn' }));
-    expect(await within(row('Pipewrench')).findByText('there is nothing to withdraw')).toBeInTheDocument();
+    expect(await within(row('Pipewrench')).findByText('There is nothing to withdraw.')).toBeInTheDocument();
     await userEvent.click(within(row('Pipewrench')).getByRole('button', { name: 'Change Pipewrench\'s Turn' }));
     await screen.findByRole('dialog');
     await userEvent.keyboard('{Escape}');
-    expect(within(row('Pipewrench')).queryByText('there is nothing to withdraw')).toBeNull();
+    expect(within(row('Pipewrench')).queryByText('There is nothing to withdraw.')).toBeNull();
   });
 
   test('a failed load is the glass\'s, and Try again reads the document again', async () => {
@@ -1218,7 +1218,7 @@ describe('the panel\'s pip style (the Roster board)', () => {
     await ready();
     const select = await pipSelect();
     await userEvent.selectOptions(select, 'stars');
-    expect(await within(row('Pipewrench')).findByRole('alert')).toHaveTextContent('there is no pip style "stars"');
+    expect(await within(row('Pipewrench')).findByRole('alert')).toHaveTextContent('There is no pip style "stars"');
     expect(select).toHaveValue('default');
   });
 });
@@ -1415,7 +1415,7 @@ describe('the panel\'s online status', () => {
     await ready();
     const select = await status();
     await userEvent.selectOptions(select, 'hidden');
-    expect(await within(row('Pipewrench')).findByRole('alert')).toHaveTextContent('you do not play that character');
+    expect(await within(row('Pipewrench')).findByRole('alert')).toHaveTextContent('You do not play that character');
     expect(select).toHaveValue('shown');
   });
 

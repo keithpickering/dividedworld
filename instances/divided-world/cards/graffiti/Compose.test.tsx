@@ -20,6 +20,7 @@ import { createPortal } from 'react-dom';
 import { BbCode } from '../../../../engine/ui/bbcode/render.tsx';
 import { Compose, DrawMode, type DrawModeProps } from './Compose.tsx';
 import * as spray from './spray.ts';
+import { sentence } from '../../../../engine/ui/glass/sentence.ts';
 
 vi.mock('../whoops/cursor.ts', () => ({ cursor: { over: vi.fn(), press: vi.fn(), leave: vi.fn() } }));
 vi.mock('./spray.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('./spray.ts')>()), paintWall: vi.fn() }));
@@ -209,7 +210,7 @@ describe('Compose, on the post a card is played on', () => {
     const { surface } = mountCompose({ submit: async () => ({ ok: false, error: LOST_ANSWER, uncertain: true }) });
     drag(surface, LINE);
     await user.click(tag());
-    expect(await screen.findByRole('alert')).toHaveTextContent(LOST_ANSWER);
+    expect(await screen.findByRole('alert')).toHaveTextContent(sentence(LOST_ANSWER, []));
     expect(strokes(surface)).toBe(1);
   });
 });

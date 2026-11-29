@@ -128,6 +128,7 @@ export function JobsScreen() {
       <div className="kb-jobs">
         <PageHead title="Jobs" />
         <AdminPages current="jobs" />
+        {/* refusal-line: the screen's own sentence, never server text */}
         <CalmRegion as="p" className="kb-jobs-note" role="alert">The jobs could not be read. Reload the page to try again.</CalmRegion>
       </div>
     );
