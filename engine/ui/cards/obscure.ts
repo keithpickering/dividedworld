@@ -14,6 +14,8 @@ export interface Covers {
   set(key: string, cover: Obscured | null): void;
   /** The covers now registered, in the order the cards first said one: a card that clears and covers again keeps its place. */
   all(): readonly Obscured[];
+  /** The same covers with the key of the card that said each, in the same order: what the engine needs to name the card that hid a focused element (judging the words, Effects.tsx). */
+  keyed(): readonly (readonly [string, Obscured])[];
   /** Hear every change; returns the way to stop. */
   subscribe(listener: () => void): () => void;
   /** What `useCovers` reads: the same object until a cover changes. */
@@ -42,6 +44,7 @@ export function createCovers(): Covers {
       for (const l of [...listeners]) l();
     },
     all: () => now.covers,
+    keyed: () => [...held.entries()].sort(([a], [b]) => places.get(a)! - places.get(b)!),
     subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     snapshot: () => now,
   };
@@ -51,7 +54,7 @@ export function createCovers(): Covers {
 export const CoversCtx = createContext<Covers | null>(null);
 
 const NONE: CoversNow = { covers: [], version: 0 };
-const NO_STORE: Covers = { set() {}, all: () => NONE.covers, subscribe: () => () => {}, snapshot: () => NONE };
+const NO_STORE: Covers = { set() {}, all: () => NONE.covers, keyed: () => [], subscribe: () => () => {}, snapshot: () => NONE };
 
 /**
  * The covers on the post whose words this is drawn inside, and a version that changes whenever any of them does, for an effect or a redrawer inside the words to read. Outside one it

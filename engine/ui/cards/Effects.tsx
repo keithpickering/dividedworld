@@ -52,6 +52,9 @@ import { actsOnPost, createPlays, hiddenByRewind, inPlayOrder, keepingKeys, live
 import { createClaims, NO_INK } from './claims.ts';
 import { createCovers, CoversCtx, type Covers } from './obscure.ts';
 import { usePressGate } from './press-gate.ts';
+import { judgeWords, reachable } from './judge.ts';
+import { markOf } from './marks.ts';
+import { CoverPieces, type CoveredRange } from '../bbcode/cover.tsx';
 import { WORDS_BOX } from './body.ts';
 import { surfaceMost, type CardRules, type Reach } from '../../rules/cards.ts';
 import type { Span } from '../../rules/types.ts';
@@ -438,19 +441,96 @@ function ComposeSlot({ composing, Compose, post, play, body, children }: {
   );
 }
 
-/** The post's words box, the plain block that holds them (`WORDS_BOX`), with the press gate on it (press-gate.ts): a press where a card covers the words does nothing to them. */
+/** What judging a post's words found: whether a cover is registered at all, and the covered stretches of the visible text. */
+interface Judged { readonly on: boolean; readonly covered: readonly CoveredRange[] }
+
+const NO_RANGES: readonly CoveredRange[] = [];
+const sameRanges = (a: readonly CoveredRange[], b: readonly CoveredRange[]): boolean => a === b || (a.length === b.length && a.every((r, i) => r[0] === b[i]![0] && r[1] === b[i]![1]));
+
+/**
+ * How many judgments the observers may make in `WINDOW_MS` before the rest wait for the window to pass. The judging cannot feed itself (the covered spans add no padding or border and change no text, and a
+ * judgment that finds the same ranges sets nothing), so this is a floor under the argument, not a part of it: whatever a browser does, a post's words are never measured faster than this.
+ */
+const WINDOW_MS = 100;
+const WINDOW_MOST = 4;
+
+/**
+ * The covered words of a post, judged (judge.ts) against the covers its cards have said (obscure.ts), for the BBCode renderer inside `box` (cover.tsx), and Tab and focus kept in step ("An obstacle blocks only what it sits on").
+ *
+ * It judges when the covers' version changes (a card says a new cover, or none), when `box` changes size (ResizeObserver) and when the words are drawn again (MutationObserver, which only listens for a change of the box's *text*:
+ * the renderer cutting its own spans changes none, so its own redrawing never wakes it). Never on a pointer move, and only the post whose covers changed: each post has its own store and its own observers, none while it holds no cover.
+ * A judgment sets the ranges only when they differ, which is what ends the render it causes. Then, once the renderer has drawn them (a layout effect on the ranges), `reachable` takes the links and buttons the cover leaves no way to out of the
+ * Tab order, and focus that was on one goes to the mark of the card that covered it, with no scroll, so the way back to the post's state is the next thing Tab finds.
+ */
+function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
+  const now = useSyncExternalStore(covers.subscribe, covers.snapshot, covers.snapshot);
+  const on = now.covers.length > 0;
+  const [covered, setCovered] = useState<readonly CoveredRange[]>(NO_RANGES);
+  /* The words as they were when last judged: a mutation that leaves the text alone is the renderer's own cutting (or a card's drawing around the words), and is not a reason to measure. */
+  const judgedText = useRef<string | null>(null);
+  const isCovered = useCallback((x: number, y: number) => covers.all().some((c) => (c.reading ?? c.at)(x, y)), [covers]);
+  const judge = useCallback(() => {
+    if (!box) return;
+    judgedText.current = box.textContent;
+    const found = covers.all().length > 0 ? judgeWords(box, 'data-kb-at', isCovered) : NO_RANGES;
+    setCovered((was) => (sameRanges(was, found) ? was : found));
+  }, [box, covers, isCovered]);
+
+  /* On the covers' version (and when a cover first comes or the last goes). */
+  useLayoutEffect(() => { judge(); }, [judge, on, now.version]);
+
+  /* On the box's size and on the words drawn again: only while a cover is registered, and never faster than WINDOW_MOST per WINDOW_MS (the rest wait, and are made once the window has passed). */
+  useLayoutEffect(() => {
+    if (!box || !on) return undefined;
+    let stamps: number[] = [];
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const observed = () => {
+      const t = Date.now();
+      stamps = stamps.filter((s) => t - s < WINDOW_MS);
+      if (stamps.length >= WINDOW_MOST) {
+        timer ??= setTimeout(() => { timer = null; stamps = []; judge(); }, WINDOW_MS);
+        return;
+      }
+      stamps.push(t);
+      judge();
+    };
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(observed);
+    resize?.observe(box);
+    const mutate = new MutationObserver(() => { if (box.textContent !== judgedText.current) observed(); });
+    mutate.observe(box, { childList: true, characterData: true, subtree: true });
+    return () => { resize?.disconnect(); mutate.disconnect(); if (timer) clearTimeout(timer); };
+  }, [box, on, judge]);
+
+  /* After the renderer has drawn the ranges: Tab, then focus. The covers' version is a dependency too, since a control with no words is judged at its center whatever the ranges did. */
+  useLayoutEffect(() => {
+    if (!box) return;
+    const hid = reachable(box, on ? isCovered : null);
+    const active = document.activeElement;
+    if (!on || !(active instanceof HTMLElement) || !hid.includes(active)) return;
+    const at = active.getBoundingClientRect();
+    const keyed = covers.keyed();
+    const card = (keyed.find(([, c]) => (c.reading ?? c.at)(at.left + at.width / 2, at.top + at.height / 2)) ?? keyed[0])?.[0];
+    if (card !== undefined) markOf(box, card)?.focus({ preventScroll: true });
+  }, [box, covers, isCovered, on, covered, now.version]);
+
+  return { on, covered };
+}
+
+/** The post's words box, the plain block that holds them (`WORDS_BOX`), with the press gate on it (press-gate.ts) and its words judged (`useJudgedWords`): a press where a card covers the words does nothing to them, and the covered words are hidden from a selection and a screen reader. */
 function WordsBox({ covers, children }: { readonly covers: Covers; readonly children: ReactNode }) {
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   usePressGate(box, covers);
-  return <div {...{ [WORDS_BOX]: '' }} ref={setBox}>{children}</div>;
+  const judged = useJudgedWords(box, covers);
+  return <div {...{ [WORDS_BOX]: '' }} ref={setBox}><CoverPieces on={judged.on} covered={judged.covered}>{children}</CoverPieces></div>;
 }
 
 /** The post's words inside the compose's own body element, wherever in the tree the layers put it: the element is the slot's, so it never changes. */
 function WordsIn({ el, covers, children }: { readonly el: HTMLDivElement; readonly covers: Covers; readonly children: ReactNode }) {
   usePressGate(el, covers);
+  const judged = useJudgedWords(el, covers);
   const host = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { const h = host.current; if (h && el.parentNode !== h) h.appendChild(el); });
-  return <><div ref={host} className="kb-compose-body" />{createPortal(children, el)}</>;
+  return <><div ref={host} className="kb-compose-body" />{createPortal(<CoverPieces on={judged.on} covered={judged.covered}>{children}</CoverPieces>, el)}</>;
 }
 
 /** What the store takes from a draw or a wash that landed: the cells now covered and the live ids, and the live Acts read again where they are wanted. */

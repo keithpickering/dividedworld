@@ -5,7 +5,9 @@
  * test cards, never an instance's.
  */
 import { act, render, waitFor } from '@testing-library/react';
-import { lazy, useEffect, type ReactNode } from 'react';
+import { BbCode } from '../bbcode/render.tsx';
+import { RouterProvider } from '../router.tsx';
+import { lazy, useEffect, useState, type ReactNode } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { fakeSound } from '../audio/test-sound.ts';
 import { resetSound, setSoundPreference } from '../audio/sound.ts';
@@ -545,5 +547,106 @@ describe('a card says what it covers of the words (EffectProps.obscure)', () => 
     expect(count).toBeGreaterThan(1);
     expect(fns.size).toBe(1);
     expect(typeof [...fns][0]).toBe('function');
+  });
+});
+
+describe('the engine judges the words a cover hides (useJudgedWords)', () => {
+  /* Jsdom has no layout: every word of the post's words box gets a box 100px wide at its place in the text, one line high. */
+  const POST = 'open shut words [url=/x]link phrase[/url] more';
+  const originals = Object.getOwnPropertyDescriptor(Range.prototype, 'getClientRects');
+  let measured: Element[] = [];
+  afterEach(() => {
+    if (originals) Object.defineProperty(Range.prototype, 'getClientRects', originals); else delete (Range.prototype as { getClientRects?: unknown }).getClientRects;
+    measured = [];
+  });
+  const stub = () => {
+    Object.defineProperty(Range.prototype, 'getClientRects', {
+      configurable: true,
+      value(this: Range) {
+        const box = (this.commonAncestorContainer instanceof Element ? this.commonAncestorContainer : this.commonAncestorContainer.parentElement)!.closest('[data-kb-words-box]')!;
+        measured.push(box);
+        const order: string[] = (box.textContent ?? '').match(/\S+/g) ?? [];
+        const at = order.indexOf(this.toString());
+        return [{ left: at * 100, right: at * 100 + 100, top: 0, bottom: 10, width: 100, height: 10 }];
+      },
+    });
+  };
+  /* The cover: covered where x is in [100, 300) while `shut`, which is "shut", "words" and the link's two words; no cover at all while open. */
+  let setShut: (shut: boolean) => void = () => {};
+  const Hider = ({ children, obscure }: EffectProps): ReactNode => {
+    const [shut, set] = useState(false);
+    setShut = set;
+    useEffect(() => { obscure(shut ? { at: (x) => x >= 100 && x < 500, version: 1 } : null); }, [obscure, shut]);
+    return <>{children}</>;
+  };
+  const mount = (name = 'one') => {
+    const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: [ui(name, { Effect: Hider })], glass: {} }, settings: {} } as unknown as Kayfa;
+    const store = createPlays();
+    store.add([play(name, 1)]);
+    return render(
+      <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><RouterProvider>
+        <article className="kb-act">
+          <button type="button" className="kb-mark" data-kb-card={name}>mark</button>
+          <PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><BbCode text={POST} /></PostEffects>
+        </article>
+      </RouterProvider></PlayerProvider></KayfaProvider>,
+    );
+  };
+
+  test('the covered words are drawn covered, and a link whose words are all covered leaves the tab order', () => {
+    stub();
+    const { container } = mount();
+    expect(container.querySelector('[data-kb-covered]')).toBeNull();
+    act(() => setShut(true));
+    expect([...container.querySelectorAll('[data-kb-covered]')].map((e) => e.textContent)).toEqual(['shut words']);
+    expect(container.querySelector('a')!.getAttribute('tabindex')).toBe('-1');
+    act(() => setShut(false));
+    expect(container.querySelector('[data-kb-covered]')).toBeNull();
+    expect(container.querySelector('a')!.hasAttribute('tabindex')).toBe(false);
+  });
+
+  test('focus on a link that becomes covered moves to the mark of the card that covered it', () => {
+    stub();
+    const { container } = mount();
+    const link = container.querySelector<HTMLElement>('a')!;
+    link.focus();
+    expect(document.activeElement).toBe(link);
+    act(() => setShut(true));
+    expect(document.activeElement).toBe(container.querySelector('.kb-mark[data-kb-card="one"]'));
+  });
+
+  test('focus on a link that stays open is not moved', () => {
+    stub();
+    const { container } = mount();
+    act(() => setShut(true));
+    const mark = container.querySelector<HTMLElement>('.kb-mark')!;
+    mark.focus();
+    act(() => setShut(false));
+    expect(document.activeElement).toBe(mark);
+  });
+
+  test('a browser that cannot measure a range finds every word covered while a cover is registered', () => {
+    const { container } = mount();
+    act(() => setShut(true));
+    expect([...container.querySelectorAll('[data-kb-covered]')].map((e) => e.textContent).join('')).toBe('open shut words  more');
+    expect(container.querySelector('a')!.getAttribute('tabindex')).toBe('-1');
+  });
+
+  test('judging settles: nothing measures again until the covers, the size or the words change', async () => {
+    stub();
+    const { container } = mount();
+    act(() => setShut(true));
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    const settled = measured.length;
+    expect(settled).toBeGreaterThan(0);
+    await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
+    expect(measured.length).toBe(settled);
+    expect(container.querySelector('[data-kb-covered]')).not.toBeNull();
+  });
+
+  test('a post with no cover is never measured', () => {
+    stub();
+    mount();
+    expect(measured).toEqual([]);
   });
 });

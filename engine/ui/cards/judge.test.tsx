@@ -1,0 +1,157 @@
+/**
+ * The engine's judging of a post's words (judge.ts), in jsdom, which has no layout: `Range.prototype.getClientRects` is stubbed to give each word a box of its own (a hundred pixels wide, by its place in the text), and the cover is a stub
+ * over x. Note for the plan: DOM tests are `.test.tsx` (vitest's jsdom project); the plan named `judge.test.ts`, which runs under node with no DOM.
+ */
+import { afterEach, describe, expect, test } from 'vitest';
+import { judgeWords, reachable } from './judge.ts';
+
+const WIDTH = 100;
+let restore: (() => void) | null = null;
+
+/** Gives every word a 100px-wide box at `index * 100` (words are numbered over the whole root, in order), one line high. */
+function measure(root: HTMLElement): void {
+  const words = [...root.querySelectorAll('[data-kb-at]')].flatMap((el) => [...(el.textContent ?? '').matchAll(/\S+/g)].map((m) => m[0]));
+  const had = Object.getOwnPropertyDescriptor(Range.prototype, 'getClientRects');
+  Object.defineProperty(Range.prototype, 'getClientRects', {
+    configurable: true,
+    value(this: Range) {
+      const at = words.indexOf(this.toString());
+      const box = { left: at * WIDTH, right: (at + 1) * WIDTH, top: 0, bottom: 10, width: WIDTH, height: 10, x: at * WIDTH, y: 0 };
+      return [box];
+    },
+  });
+  restore = () => { if (had) Object.defineProperty(Range.prototype, 'getClientRects', had); else delete (Range.prototype as { getClientRects?: unknown }).getClientRects; };
+}
+afterEach(() => { restore?.(); restore = null; document.body.innerHTML = ''; });
+
+const mount = (html: string): HTMLElement => {
+  const root = document.createElement('div');
+  root.innerHTML = html;
+  document.body.append(root);
+  return root;
+};
+
+/** Covered where x is under `edge`. */
+const under = (edge: number) => (x: number) => x < edge;
+
+describe('judgeWords', () => {
+  test('a word half covered is covered, one less than half is not, and one more than half is', () => {
+    const root = mount('<span data-kb-at="0">one two three</span>');
+    measure(root);
+    // "two" lies from x=100 to 200: x < 140 covers 20 of 51 samples, x < 160 covers 31.
+    expect(judgeWords(root, 'data-kb-at', under(140))).toEqual([[0, 3]]);
+    expect(judgeWords(root, 'data-kb-at', under(160))).toEqual([[0, 7]]);
+  });
+
+  test('a quarter of a word covered leaves it open', () => {
+    const root = mount('<span data-kb-at="0">one two three</span>');
+    measure(root);
+    expect(judgeWords(root, 'data-kb-at', under(125))).toEqual([[0, 3]]);
+  });
+
+  test('covered words that meet are one range; an open word between keeps them apart', () => {
+    const root = mount('<span data-kb-at="0">one two three four</span>');
+    measure(root);
+    const covered = (x: number) => x < 200 || x >= 300;
+    expect(judgeWords(root, 'data-kb-at', covered)).toEqual([[0, 7], [14, 18]]);
+  });
+
+  test('offsets follow each piece\'s own attribute, across pieces', () => {
+    const root = mount('<span data-kb-at="0">one </span><b><span data-kb-at="4">two</span></b><span data-kb-at="7"> three</span>');
+    measure(root);
+    expect(judgeWords(root, 'data-kb-at', (x) => x >= 100 && x < 200)).toEqual([[4, 7]]);
+  });
+
+  test('a piece that says where it ends (a replace stretch) is one unit, from its start to that end', () => {
+    const root = mount('<span data-kb-at="0">one </span><span data-kb-at="4" data-kb-at-end="12"><mark>X</mark></span>');
+    measure(root);
+    // "X" is the second word here, at x 100 to 200.
+    expect(judgeWords(root, 'data-kb-at', (x) => x >= 100 && x < 200)).toEqual([[4, 12]]);
+  });
+
+  test('a browser that cannot measure a range finds every piece covered', () => {
+    const root = mount('<span data-kb-at="0">one two</span><span data-kb-at="8">three</span>');
+    expect(typeof Range.prototype.getClientRects).not.toBe('function');
+    expect(judgeWords(root, 'data-kb-at', () => false)).toEqual([[0, 13]]);
+  });
+
+  test('a word with no box (hidden in a closed fold) is open', () => {
+    const root = mount('<span data-kb-at="0">one two</span>');
+    Object.defineProperty(Range.prototype, 'getClientRects', { configurable: true, value: () => [] });
+    restore = () => { delete (Range.prototype as { getClientRects?: unknown }).getClientRects; };
+    expect(judgeWords(root, 'data-kb-at', () => true)).toEqual([]);
+  });
+
+  test('no pieces, no ranges', () => {
+    expect(judgeWords(mount('<p>none</p>'), 'data-kb-at', () => true)).toEqual([]);
+  });
+});
+
+describe('reachable', () => {
+  const covered = '<span data-kb-at="0" data-kb-covered="" aria-hidden="true">covered words</span>';
+  const open = '<span data-kb-at="20">open words</span>';
+
+  test('a link whose words are all covered gets tabindex -1, and its own back once it is open', () => {
+    const root = mount(`<a href="/x" id="l">${covered}</a>`);
+    const link = root.querySelector('a')!;
+    expect(reachable(root, () => false)).toEqual([link]);
+    expect(link.getAttribute('tabindex')).toBe('-1');
+    link.querySelector('[data-kb-covered]')!.removeAttribute('data-kb-covered');
+    reachable(root, () => false);
+    expect(link.hasAttribute('tabindex')).toBe(false);
+  });
+
+  test('a link with one open word keeps its tabindex', () => {
+    const root = mount(`<a href="/x" tabindex="0">${covered}${open}</a>`);
+    expect(reachable(root, () => false)).toEqual([]);
+    expect(root.querySelector('a')!.getAttribute('tabindex')).toBe('0');
+  });
+
+  test('a link restores the tabindex it had, not only none', () => {
+    const root = mount(`<a href="/x" tabindex="0">${covered}</a>`);
+    const link = root.querySelector('a')!;
+    reachable(root, () => false);
+    expect(link.getAttribute('tabindex')).toBe('-1');
+    link.querySelector('[data-kb-covered]')!.removeAttribute('data-kb-covered');
+    reachable(root, () => false);
+    expect(link.getAttribute('tabindex')).toBe('0');
+  });
+
+  test('a tabindex the page drew since is never clobbered on restore', () => {
+    const root = mount(`<a href="/x" tabindex="0">${covered}</a>`);
+    const link = root.querySelector('a')!;
+    reachable(root, () => false);
+    link.setAttribute('tabindex', '3');
+    link.querySelector('[data-kb-covered]')!.removeAttribute('data-kb-covered');
+    reachable(root, () => false);
+    expect(link.getAttribute('tabindex')).toBe('3');
+  });
+
+  test('a button with no text is judged at the center of its box', () => {
+    const root = mount('<button type="button">  </button>');
+    const button = root.querySelector('button')!;
+    button.getBoundingClientRect = () => ({ left: 10, top: 10, width: 20, height: 20, right: 30, bottom: 30, x: 10, y: 10, toJSON: () => ({}) });
+    const seen: [number, number][] = [];
+    expect(reachable(root, (x, y) => { seen.push([x, y]); return true; })).toEqual([button]);
+    expect(seen).toEqual([[20, 20]]);
+    expect(button.getAttribute('tabindex')).toBe('-1');
+    reachable(root, () => false);
+    expect(button.hasAttribute('tabindex')).toBe(false);
+  });
+
+  test('a focusable inside what a card lifted over its cover is never touched', () => {
+    const root = mount(`<span data-kb-over-ink=""><a href="/x">${covered}</a><button type="button"></button></span>`);
+    for (const b of root.querySelectorAll('button')) b.getBoundingClientRect = () => ({ left: 0, top: 0, width: 10, height: 10, right: 10, bottom: 10, x: 0, y: 0, toJSON: () => ({}) });
+    expect(reachable(root, () => true)).toEqual([]);
+    expect(root.querySelector('[tabindex]')).toBeNull();
+  });
+
+  test('a link that was already out of the tab order is left as it is, covered or not', () => {
+    const root = mount(`<a href="/x" tabindex="-1">${covered}</a>`);
+    const link = root.querySelector('a')!;
+    expect(reachable(root, () => false)).toEqual([]);
+    link.querySelector('[data-kb-covered]')!.removeAttribute('data-kb-covered');
+    reachable(root, () => false);
+    expect(link.getAttribute('tabindex')).toBe('-1');
+  });
+});
