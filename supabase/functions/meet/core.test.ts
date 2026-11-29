@@ -516,6 +516,20 @@ test('every part failing fails the meeting with the plain error, and the record 
   assert.deepEqual(d.state.failed[0]!.record.digest.missing.map((x: any) => x.part), DIGEST_PARTS.map((p) => p.key));
 });
 
+test('a digest_characters failure after missing parts closes the row with those parts, not with none', async () => {
+  const d = fakeDb({ failParts: { excerpts: TIMEOUT() }, failOn: 'digest_characters' });
+  await assert.rejects(run(d.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds), /digest_characters/);
+  assert.deepEqual(d.state.failed[0]!.record.digest.missing.map((x: any) => x.part), ['excerpts']);
+});
+
+test('a ten-day-old last meeting is told as ten days ago, with the seven-day cap named', async () => {
+  const d = fakeDb({ lastSlot: new Date(Date.parse(SLOT) - 10 * DAY).toISOString() });
+  const m = fakeModels(answer());
+  await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  const prompt = m.chats[0]!.messages[0]!.content;
+  assert.match(prompt, /Your last meeting was 10 days ago; the meetings since did not happen\. This digest covers only the last 7 days\./);
+});
+
 test('the parts are read one at a time, in the digest\'s order, then the characters they name', async () => {
   const d = fakeDb();
   await run(d.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds);

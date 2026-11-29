@@ -526,15 +526,25 @@ test('a covered excerpt is never longer than the post limit, however long the co
   assert.ok(text.length - plain.length <= 0, `${text.length} against ${plain.length}`);
 });
 
-test('a window longer than a day and a half says how long it has been since the last meeting, ahead of any part that could not be read', () => {
-  const line = (t: string) => t.split('\n').find((l) => l.startsWith('Your last meeting was'));
-  const day = (d: number) => ({ ...small, since: new Date(Date.parse(small.until) - d * 24 * 3_600_000).toISOString() });
-  assert.equal(line(renderDigest(day(2), null, [])), 'Your last meeting was 2 days ago; the meetings since did not happen.');
-  assert.equal(line(renderDigest(day(7), null, [])), 'Your last meeting was 7 days ago; the meetings since did not happen.');
-  assert.equal(line(renderDigest(day(1), null, [])), undefined, 'a one-day window is an ordinary meeting');
-  assert.equal(line(renderDigest(day(1.5), null, [])), undefined, 'a day and a half exactly is not longer than it');
-  assert.equal(line(renderDigest(day(1.6), null, [])), 'Your last meeting was 2 days ago; the meetings since did not happen.', 'rounded to whole days');
-  const both = renderDigest({ ...day(3), missing: ['threads'] }, null, []).split('\n');
+test('a window longer than a day and a half says only what is true of where it starts, ahead of any part that could not be read', () => {
+  const line = (t: string) => t.split('\n').find((l) => l.startsWith('Your last meeting was') || l.startsWith('This digest covers'));
+  const H = 3_600_000;
+  const until = Date.parse(small.until);
+  const at = (ms: number) => new Date(ms).toISOString();
+  const day = (d: number) => ({ ...small, since: at(until - d * 24 * H) });
+  const last = (d: number) => ({ window: { lastMeetingAt: at(until - d * 24 * H), seasonStartsAt: until - 100 * 24 * H } });
+  assert.equal(line(renderDigest(day(2), null, [], undefined, last(2))), 'Your last meeting was 2 days ago; the meetings since did not happen.');
+  assert.equal(line(renderDigest(day(7), null, [], undefined, last(7))), 'Your last meeting was 7 days ago; the meetings since did not happen.');
+  assert.equal(line(renderDigest(day(1), null, [], undefined, last(1))), undefined, 'a one-day window is an ordinary meeting');
+  assert.equal(line(renderDigest(day(1.5), null, [], undefined, last(1.5))), undefined, 'a day and a half exactly is not longer than it');
+  assert.equal(line(renderDigest(day(1.6), null, [], undefined, last(1.6))), 'Your last meeting was 2 days ago; the meetings since did not happen.', 'rounded to whole days');
+  assert.equal(line(renderDigest(day(7), null, [], undefined, last(10))), 'Your last meeting was 10 days ago; the meetings since did not happen. This digest covers only the last 7 days.', 'the cap: the days come from the last meeting, not the window');
+  assert.equal(line(renderDigest(day(3), null, [])), undefined, 'a caller that says nothing of the window says nothing of past meetings');
+  const young = { window: { lastMeetingAt: null, seasonStartsAt: until - 3 * 24 * H } };
+  assert.equal(line(renderDigest(day(3), null, [], undefined, young)), 'This digest covers the 3 days since the season began.', 'a young season has no meetings to have missed');
+  assert.equal(line(renderDigest(day(3), null, [], undefined, { window: { lastMeetingAt: at(until - 9 * 24 * H), seasonStartsAt: until - 3 * 24 * H } })), 'This digest covers the 3 days since the season began.', 'a last meeting from before the season is not told');
+  assert.equal(line(renderDigest(day(3), null, [], undefined, { window: { lastMeetingAt: null, seasonStartsAt: until - 90 * 24 * H } })), undefined, 'no good meeting yet, season older than the window: nothing to say');
+  const both = renderDigest({ ...day(3), missing: ['threads'] }, null, [], undefined, last(3)).split('\n');
   assert.match(both[1]!, /^Your last meeting was 3 days ago/, 'the heading\'s next line');
   assert.match(both[2]!, /^These parts of the board could not be read today/);
 });

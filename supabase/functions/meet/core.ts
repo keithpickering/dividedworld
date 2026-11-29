@@ -213,7 +213,14 @@ export async function readDigest(db: Db, since: string, until: string): Promise<
   }
   if (missing.length === DIGEST_PARTS.length) throw new DigestUnreadable(missing);
   const ids = [...new Set(Object.values(got).flatMap((a) => a.named ?? []))];
-  const characters = await db.rpc<RawDigest['characters']>('digest_characters', { ids });
+  let characters: RawDigest['characters'];
+  try {
+    characters = await db.rpc<RawDigest['characters']>('digest_characters', { ids });
+  } catch (e) {
+    // The parts already found missing travel with the failure, so the close records them (the caller reads `missing` off the error).
+    if (e instanceof Error) (e as Error & { missing?: readonly MissingPart[] }).missing = missing;
+    throw e;
+  }
   const list = <T>(key: string): readonly T[] => (got[key]?.list ?? []) as readonly T[];
   // The lists a database before 0433 never had stay absent when their part is missing, so their section is left out and not read as empty; `missing` names them.
   const optional = <K extends 'polls' | 'spins' | 'plays' | 'standouts' | 'requests'>(key: K): Partial<Pick<RawDigest, K>> => (got[key] === undefined ? {} : { [key]: got[key]!.list } as Partial<Pick<RawDigest, K>>);
@@ -312,7 +319,8 @@ export async function runMeeting(
     try {
       read = await readDigest(db, new Date(sinceAt).toISOString(), slotIso);
     } catch (e) {
-      if (e instanceof DigestUnreadable) missingParts = e.missing;
+      const parts = (e as { missing?: unknown }).missing;
+      if (Array.isArray(parts)) missingParts = parts as readonly MissingPart[];
       throw e;
     }
     missingParts = read.missing;
@@ -435,6 +443,7 @@ export async function runMeeting(
         seen: (card, p) => (card === null ? null : cardsByKey.get(card)?.seen?.(p) ?? null),
         covers: (card, p) => (card === null ? null : cardsByKey.get(card)?.covers?.(p) ?? null),
         coveredMost: settings.postMaxLength,
+        window: { lastMeetingAt: context.lastSlot, seasonStartsAt: context.season.startsAt },
         cardName: (key) => cardsByKey.get(key)?.name,
       }),
       ...(due.length ? ['', ...inheritedText(due, settings.inheritanceGraceDays)] : []),
