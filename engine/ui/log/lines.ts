@@ -573,6 +573,8 @@ function cosmeticRows(data: LogData, words: Words): LogRow[] {
           aura: 0, wallet: null, characters: where?.character ? [where.character] : [],
         });
       } else {
+        /* Folded into the giver's ended row ("Your {Box} was ended", `endedRows`) exactly where that row is built: the end Act's entry is loaded and its box is not a spring. Where it is not (an older page), this plain row is the only one that says the gear came back. */
+        if (data.log.ended.some((x) => x.cardEnd === act && data.acts.get(x.play)?.kind !== 'spring')) continue;
         rows.push({
           key: `gearBack:${act}`, kind: 'returned', at: e.at, what: 'A present came back',
           details: [`An admin ended your present${place ? ' on ' : ''}`, ...(place ? [place] : []), `, and ${name} is back in your wardrobe.`],

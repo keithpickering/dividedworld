@@ -235,16 +235,17 @@ describe('a present in the log', () => {
     expect(row('You got Top Hat from a present')).toBeUndefined();
   });
 
-  test('an admin ending a gear box tells the giver the gear is back in the wardrobe, and no one else', async () => {
+  test('an admin ending a gear box tells the giver once, in the ended row, and no one else', async () => {
     const { fake, ana, bo, carol, anaFace, opener } = setup();
     const wrapped = await wrapGift(fake, anaFace, opener, { kind: 'gear', gear: 'hat' });
     fake.signInAs(fake.seed.account('boss', { admin: true }));
     expect((await fake.reverseCard(wrapped.id)).ok).toBe(true);
     fake.signInAs(ana);
     await logOf(fake);
-    await waitFor(() => expect(row('A present came back')).toBeDefined());
-    expect(row('A present came back')).toContain('An admin ended your present on Bo Face\'s post #1, and Top Hat is back in your wardrobe.');
-    expect(rowText().filter((t) => t.includes('A present came back'))).toHaveLength(1);
+    await waitFor(() => expect(row('Your Present For You was ended')).toBeDefined());
+    expect(row('Your Present For You was ended')).toContain("Top Hat is back in your wardrobe; the box's cost is not refunded.");
+    expect(rowText().filter((t) => t.includes('back in your wardrobe'))).toHaveLength(1);
+    expect(row('A present came back')).toBeUndefined();
     for (const other of [bo, carol]) {
       cleanup();
       fake.signInAs(other);
@@ -252,6 +253,20 @@ describe('a present in the log', () => {
       await waitFor(() => expect(screen.getAllByRole('row').length).toBeGreaterThan(0));
       expect(rowText().filter((t) => /came back|Top Hat/u.test(t))).toEqual([]);
     }
+  });
+
+  test('an admin ending a gear box whose ended row is not on the page: the plain "A present came back" row stays', async () => {
+    const { fake, ana, anaFace, opener } = setup();
+    const wrapped = await wrapGift(fake, anaFace, opener, { kind: 'gear', gear: 'hat' });
+    fake.signInAs(fake.seed.account('boss', { admin: true }));
+    expect((await fake.reverseCard(wrapped.id)).ok).toBe(true);
+    fake.signInAs(ana);
+    const page = await fake.logPage(null);
+    vi.spyOn(fake, 'logPage').mockResolvedValue({ ...page, log: { ...page.log, ended: [] } });
+    await logOf(fake);
+    await waitFor(() => expect(row('A present came back')).toBeDefined());
+    expect(row('A present came back')).toContain("An admin ended your present on Bo Face's post #1, and Top Hat is back in your wardrobe.");
+    expect(row('Your Present For You was ended')).toBeUndefined();
   });
 
   test('a landed open written before it named what was inside: the giver\'s line names the gift from the wrap\'s own read', async () => {
