@@ -243,6 +243,7 @@ select 'function', n, m, w from (values
   ('kind_plays', 'swept', 'a page of a kind''s older plays on a post (0410): the Acts through acts_public and the casters'' heads through characters_public, so the veil is applied as in thread_page'),
   ('card_ended', 'no author', 'whether a play has ended'),
   ('card_held', 'no author', 'the count of a card in the caller''s own hand'),
+  ('card_row_sign', 'no author', 'which way a card row moves a copy (0463): pure, reads no table and takes no post or character'),
   ('card_of_play', 'no author', 'the card a play is of'),
   ('play_landed_at', 'no author', 'when a play landed: its card Act''s public time'),
   ('card_target', 'no author', 'a post''s words, length and the plays on it: no character'),

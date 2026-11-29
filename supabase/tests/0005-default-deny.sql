@@ -205,6 +205,8 @@ declare
                            'kind_play_ids(uuid,text,timestampwithtimezone,uuid,integer)',
                            -- A post's plays and counts in one read (0410): the plays of up to 200 posts, in force and each kind's stand-ins, with their riders, through acts_public. An invoker for a signed-in player, writing nothing, the same for every caller.
                            'post_plays(uuid[])',
+                           -- Which way a card row moves a copy (0463): pure, reading no table; card_held, a security invoker the signed-in player calls, counts through it.
+                           'card_row_sign(text,uuid,uuid)',
                            -- A kind's older plays on a post, a page at a time (0410): an invoker for a signed-in player, writing nothing; the page is the same for every caller but for the caller's own reactions (`mine`), read through my_reactions.
                            'kind_plays(uuid,text,timestampwithtimezone,uuid,integer)'];
   -- What a visitor (anon) may execute, on purpose; each is also in the list above.
