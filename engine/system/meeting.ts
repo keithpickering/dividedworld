@@ -416,7 +416,7 @@ export interface PromptFacts {
   /** The Boss's own pronouns: the persona file's, else `Settings.pronouns`, else the engine's it-set. Told to the Boss after its persona. */
   readonly bossPronouns: PronounSet;
   readonly system: Pick<SystemContent, 'nameStyleBrief' | 'realWorld' | 'offices'>;
-  readonly settings: Pick<Settings, 'structuralHoldHours' | 'boardNameMaxLength' | 'moveExpiryLeastHours' | 'reactionCap' | 'memoryOpinions' | 'memoryGrudges' | 'memoryWheelhouse' | 'memoryRealWorld' | 'moveExpiryMostDays' | 'pool' | 'modBots' | 'bundleMostParts' | 'staffRequests' | 'titleMaxLength'> & { readonly economy?: Readonly<Record<string, number>> };
+  readonly settings: Pick<Settings, 'structuralHoldHours' | 'talkingPointsHours' | 'boardNameMaxLength' | 'moveExpiryLeastHours' | 'reactionCap' | 'memoryOpinions' | 'memoryGrudges' | 'memoryWheelhouse' | 'memoryRealWorld' | 'moveExpiryMostDays' | 'pool' | 'modBots' | 'bundleMostParts' | 'staffRequests' | 'titleMaxLength'> & { readonly economy?: Readonly<Record<string, number>> };
   /** The Mod Bots on staff, in the order the roster lists them. */
   readonly mods: readonly ModFacts[];
   /** Every persona in a posting office (the Boss, each Mod, each member), in the roster's order: the personas the staff part writes talking points for. */
@@ -549,7 +549,7 @@ export function meetingSystemPrompt(f: PromptFacts): string {
       ...minutesNaming(f.beats ?? []),
     ].join('\n'),
     modsText(f),
-    pointsText(f),
+    pointsText(f, s.talkingPointsHours),
     ...((f.requestsWaiting ?? 0) > 0 ? [requestsText(f)] : []),
     ...(f.farewell ? [farewellText(f.farewell.postMaxLength, s.structuralHoldHours, f.farewell.seasonEndsAt)] : []),
     ...(f.successorAllowed
@@ -643,10 +643,10 @@ function minutesNaming(beats: readonly ShownBeat[]): string[] {
  * The talking points (the chattier staff design, section 4): one line for each persona that posts. The staff part is asked for them whether or not any Mod is on staff. A persona left out has none today.
  * Everything shown is public: its name, office and temperament.
  */
-function pointsText(f: PromptFacts): string {
+function pointsText(f: PromptFacts, talkingPointsHours: number): string {
   if (f.posting.length === 0) return 'No persona posts today. Do not answer with points.';
   return [
-    `Talking points. Give each persona that posts one line on the day in "points": {staff (its key), line (at most ${POINTS_MOST} characters, in your voice: its stance, who it is needling, what it defends or resents; it is read by that persona's posts until the next meeting and never acted on)}. One line for each key; a persona you leave out has no talking points today. A point must never mention a move you are proposing or one still waiting on admins, unless it is part of an initiative you have announced (the plot so far); otherwise points speak only of what has landed. The personas that post:`,
+    `Talking points. Give each persona that posts one line on the day in "points": {staff (its key), line (at most ${POINTS_MOST} characters, in your voice: its stance, who it is needling, what it defends or resents; it is read by that persona's posts for up to ${talkingPointsHours} hours, until the next meeting and never acted on)}. One line for each key; a persona you leave out has no talking points today. A point must never mention a move you are proposing or one still waiting on admins, unless it is part of an initiative you have announced (the plot so far); otherwise points speak only of what has landed. The personas that post:`,
     ...f.posting.map((p) => `- ${p.key}: ${oneLineText(p.name, 64)} (${pronounLabel(p.pronouns)}, ${oneLineText(p.office, 20)}). Temperament: ${oneLineText(p.temperament, 200)}`),
   ].join('\n');
 }

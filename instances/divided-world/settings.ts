@@ -109,6 +109,8 @@ export const defaults: Settings = deepFreeze<Settings>({
   movedStubDays: 7,
   /** The Boss writes its farewell and its handoff at its last meeting, within a day and a half of the season's end. */
   farewellWindowHours: 36,
+  /** A talking point is read for a day and a margin (30 hours): a meeting that failed or ran late does not leave a stance from two days ago speaking for a persona. */
+  talkingPointsHours: 30,
   /** A bundle the Boss composes in a meeting holds at most four parts. */
   bundleMostParts: 4,
   /** A bundle an arc's beat authors holds at most eight: it costs nothing from the bank, so a writer's bundle is bounded here and not by the bank. */

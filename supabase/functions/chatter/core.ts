@@ -285,7 +285,7 @@ export function cronMinutes(cron: string): number {
 
 const isPosting = (office: string | undefined): boolean => office !== undefined && (POSTING_OFFICES as readonly string[]).includes(office);
 
-export async function runChatter(db: Db, models: Models, instance: Instance, slot: string): Promise<ChatterOutcome> {
+export async function runChatter(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now): Promise<ChatterOutcome> {
   const slotAt = Date.parse(slot);
   if (Number.isNaN(slotAt)) throw new Error(`chatter: slot is not a time: ${JSON.stringify(slot)}`);
   const tuned = await withDatabaseSettings(instance, db);
@@ -373,7 +373,7 @@ export async function runChatter(db: Db, models: Models, instance: Instance, slo
 
     const record = await onePick({
       db, models, tuned, persona, office: p.office, p, day: k.on, slugs, cardsOnOffer,
-      threadsLeft, cardRoom: k.own && p.cardSlot && used + 2 <= todays,
+      threadsLeft, cardRoom: k.own && p.cardSlot && used + 2 <= todays, clock,
     });
     records.push(record);
     // A thread start whose spend failed is still a thread started: the rerun adopts it, and no second starts meanwhile.
@@ -387,7 +387,7 @@ export async function runChatter(db: Db, models: Models, instance: Instance, slo
     }
   }
 
-  const turns = await takeTurns({ db, models, tuned, context, slotAt, day });
+  const turns = await takeTurns({ db, models, tuned, context, slotAt, day, clock });
   return { status: 'ok', day, allowance: todays, picks: records, adopted, kept, turns };
 }
 
@@ -542,6 +542,7 @@ interface RulingRead {
  */
 async function readRuling(r: TurnRun, answering: readonly string[]): Promise<RulingRead | { readonly unoffered: string } | null> {
   const { db, tuned, persona, planned } = r;
+  const now = r.clock();
   const settings = tuned.settings;
   if (r.office !== 'boss' && r.office !== 'mod') return null;
   // The persona-level reads are kept for the run; only the thread's board and the replies answered vary per turn. A turn that queues a move drops them (`oneTurn`): the allowance and the bank are spent, so the next turn reads them again.
@@ -625,11 +626,14 @@ async function recordTheRuling(r: TurnRun, post: string, quoting: string, raw: u
   return request ? { reply: request.reply, ruling: request.ruling, ...(written ? { written } : {}), ...(refused ? { refused } : {}), recorded } : undefined;
 }
 
+/** A persona's talking point as the database answers it: the line and the slot of the meeting that wrote it; null when none, or when it has lapsed. */
+interface StaffPoint { readonly line: string; readonly slot: string }
+
 /** What a call reads of a thread beside the posts: the public record and the persona's talking point. A spin start reads the same of the origin's thread. */
-async function recordReads(db: Db, persona: Persona, roster: readonly Persona[], thread: string) {
+async function recordReads(db: Db, persona: Persona, roster: readonly Persona[], thread: string, at: string) {
   const [record, points] = await Promise.all([
     db.rpc<PublicRecord>('pool_record', { in_thread: thread, staff_key: persona.key }),
-    db.rpc<string | null>('staff_points_latest', { staff_key: persona.key }),
+    db.rpc<StaffPoint | null>('staff_points_latest', { staff_key: persona.key, at }),
   ]);
   return { record: withMoods(record, persona, roster), points };
 }
@@ -650,6 +654,8 @@ async function plotRead(db: Db, staff: string, thread: string): Promise<PlotRead
 }
 
 interface TurnsRun {
+  /** The run's own clock (`runChatter`'s): the time a talking point's age is counted to. */
+  readonly clock: () => number;
   readonly db: Db;
   readonly models: Models;
   readonly tuned: Instance;
@@ -708,6 +714,7 @@ interface PersonaReading {
 /** One turn, from its reads to its note. Never throws except for a run-stopping error. A write that was refused spends nothing and its replies wait; a call that failed, was rejected or was refused writes an attempt (below), which decides whether its replies wait. */
 async function oneTurn(r: TurnRun): Promise<TurnRecord> {
   const { db, tuned, persona, planned } = r;
+  const now = r.clock();
   const settings = tuned.settings;
   const base = { staff: planned.staff, thread: planned.thread, session: planned.session };
   const skip = (why: string, answers: readonly string[] = planned.answers): TurnRecord => ({ ...base, status: 'skipped', why, answers, trims: [] });
@@ -733,12 +740,12 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
     // One read of the thread for the persona: the opener, the newest window, the replies it answers (`named`), its own posts and what replies to them, whole (pool_read). The reader chooses from it.
     const [pooled, extra, reads] = await Promise.all([
       db.rpc<PoolRead>('pool_read', { in_thread: planned.thread, staff_key: planned.staff, named: planned.answers, window: READ_WINDOW }),
-      recordReads(db, persona, tuned.system.roster, planned.thread),
+      recordReads(db, persona, tuned.system.roster, planned.thread, new Date(now).toISOString()),
       personaReads(db, settings, planned.staff),
     ]);
     // A turn answers the replies the reader took, newest first while they fit `readMost` (the newest is always taken); a reply it did not take is not named, and stays waiting. A reply that cannot be read is not answered either
     // (the database would find it no longer waiting).
-    const read = readOf(pooled, instanceSet, planned.answers, settings.pool.readMost, readContext(tuned, Date.now()));
+    const read = readOf(pooled, instanceSet, planned.answers, settings.pool.readMost, readContext(tuned, now));
     const answers = read.answered;
     if (answers.length === 0) return skip('none of the waiting replies can be read');
     const quoting = answers.at(-1)!;
@@ -760,7 +767,7 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
       } else {
         const frame = chatterPrompt({
           premise: ruling ? STAFF_TURN_PREMISE : TURN_PREMISE, persona, callerKey: persona.key, office: r.office, offices: tuned.system.offices, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, title: pooled.title, read,
-          trigger: 'answered', record: extra.record, points: extra.points,
+          trigger: 'answered', record: extra.record, points: extra.points, now,
           // A turn offers no card: the ceiling counts characters and nothing else.
           offeredCards: [], startThread: false, limits, names: namesOf(faces, instanceSet), ...(ruling ? { ruling: ruling.words } : {}),
         });
@@ -826,6 +833,7 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
 }
 
 interface PickRun {
+  readonly clock: () => number;
   readonly db: Db;
   readonly models: Models;
   readonly tuned: Instance;
@@ -842,6 +850,7 @@ interface PickRun {
 /** One pick, from its inputs to its spend. Never throws except for a run-stopping error. */
 async function onePick(r: PickRun): Promise<PickRecord> {
   const { db, tuned, persona, p, day } = r;
+  const now = r.clock();
   const settings = tuned.settings;
   const sender = counted(r.models);
   const base = { staff: p.staff, trigger: p.trigger };
@@ -867,7 +876,7 @@ async function onePick(r: PickRun): Promise<PickRecord> {
       ? await db.rpc<PoolRead>('pool_read', { in_thread: p.thread, staff_key: p.staff, named: quotes === null ? [] : [quotes], window: READ_WINDOW })
       : null;
     // A spin start reads the origin's thread as no one in it: the persona's own posts and what answers them are not part of what it reads (no marks, no tiers by relation to it); only the origin is named.
-    const read = pooled === null ? null : readOf(spins ? { ...pooled, self: null } : pooled, instanceSet, quotes === null ? [] : [quotes], settings.pool.readMost, readContext(tuned, Date.now()));
+    const read = pooled === null ? null : readOf(spins ? { ...pooled, self: null } : pooled, instanceSet, quotes === null ? [] : [quotes], settings.pool.readMost, readContext(tuned, now));
     const quotedPost = read && quotes ? (read.posts.find((x) => x.act === quotes) ?? null) : null;
 
     // The cards on offer: a Cast needs a post to land on (the post it replies to, which it was shown), a Set lands on its own new post. Only
@@ -887,10 +896,10 @@ async function onePick(r: PickRun): Promise<PickRecord> {
 
     const { career, memory, notes, faces } = await personaReads(db, settings, p.staff, [p.subject]);
     // The public record and the persona's talking point, as a turn is given them (the old voice writes its words from the thread alone).
-    const extra = read && persona.voice === 'chat' ? await recordReads(db, persona, tuned.system.roster, p.thread!) : null;
+    const extra = read && persona.voice === 'chat' ? await recordReads(db, persona, tuned.system.roster, p.thread!, new Date(now).toISOString()) : null;
     // The old voice carries the plot so far as one line and nothing else of the record.
     const plot = read && persona.voice === 'oldVoice' ? await plotRead(db, p.staff, p.thread!) : undefined;
-    const points = persona.voice !== 'chat' ? null : extra !== null ? extra.points : await db.rpc<string | null>('staff_points_latest', { staff_key: p.staff });
+    const points = persona.voice !== 'chat' ? null : extra !== null ? extra.points : await db.rpc<StaffPoint | null>('staff_points_latest', { staff_key: p.staff, at: new Date(now).toISOString() });
 
     const limits = limitsOf(settings);
     const title = pooled === null ? null : pooled.title;
@@ -909,7 +918,7 @@ async function onePick(r: PickRun): Promise<PickRecord> {
       } else {
         const frame = chatterPrompt({
           premise: POOL_PREMISE, persona, callerKey: persona.key, office: r.office, offices: tuned.system.offices, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, title, read,
-          record: extra?.record ?? null, points,
+          record: extra?.record ?? null, points, now,
           trigger: p.trigger, subject: p.subject && faces[p.subject] ? p.subject : null, offeredCards: offered, startThread: startsThread, spinning: spins, limits, names: namesOf(faces, instanceSet),
         });
         const out = await sender.models.chat({

@@ -1720,7 +1720,7 @@ test('a point for a persona that posts is kept; the prompt names every posting p
   const posting = [posted(P_BOSS, 'Bossy', 'boss'), posted(P_MOD, 'Modly', 'mod'), posted(P_MEMBER, 'Memby', 'member')];
   const prompt = meetingSystemPrompt(promptFacts({ posting }));
   for (const p of posting) assert.ok(prompt.includes(p.key) && prompt.includes(p.name) && prompt.includes(`TEMPER-${p.key}`), `${p.key} is named with its office and temperament`);
-  assert.ok(prompt.includes(`at most ${POINTS_MOST} characters`) && prompt.includes('read by that persona\'s posts until the next meeting and never acted on'), prompt);
+  assert.ok(prompt.includes(`at most ${POINTS_MOST} characters`) && prompt.includes('read by that persona\'s posts for up to 30 hours, until the next meeting and never acted on'), prompt);
   assert.ok(prompt.includes('a persona you leave out has no talking points today'), 'a persona left out has none');
   const r = repairAnswer(withPoints([{ staff: P_MOD, line: 'Needle Bossy about the toast rule.' }, { staff: P_MEMBER, line: 'Defend the Pineapple thread.' }]), postingCtx());
   assert.ok(r.ok, JSON.stringify(r));
