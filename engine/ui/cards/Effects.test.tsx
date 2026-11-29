@@ -533,13 +533,16 @@ describe('a card says what it covers of the words (EffectProps.obscure)', () => 
 
   test('every effect is given the same obscure on each render', () => {
     const fns = new Set<EffectProps['obscure']>();
-    const Spy = ({ children, obscure }: EffectProps): ReactNode => { fns.add(obscure); return <>{children}</>; };
+    let count = 0;
+    const Spy = ({ children, obscure }: EffectProps): ReactNode => { count += 1; fns.add(obscure); return <>{children}</>; };
     const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: [ui('one', { Effect: Spy })], glass: {} }, settings: {} } as unknown as Kayfa;
     const store = createPlays();
     store.add([play('one', 1)]);
-    const el = <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>hi</span></PostEffects></PlayerProvider></KayfaProvider>;
-    const { rerender } = render(el);
-    rerender(el);
+    /* A fresh element each time, so React renders the effect again rather than bailing out on an identical one. */
+    const el = (text: string): ReactNode => <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>{text}</span></PostEffects></PlayerProvider></KayfaProvider>;
+    const { rerender } = render(el('hi'));
+    rerender(el('hi again'));
+    expect(count).toBeGreaterThan(1);
     expect(fns.size).toBe(1);
     expect(typeof [...fns][0]).toBe('function');
   });

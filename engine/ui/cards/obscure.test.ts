@@ -15,6 +15,16 @@ describe('createCovers', () => {
     assert.deepEqual(covers.all(), []);
   });
 
+  test('a card that only ever clears takes no place: order is by the first cover said', () => {
+    const covers = createCovers();
+    const a = cover(1);
+    const b = cover(2);
+    covers.set('a', null);
+    covers.set('b', b);
+    covers.set('a', a);
+    assert.deepEqual(covers.all(), [b, a]);
+  });
+
   test('a subscriber hears each change once, and nothing for a change that changes nothing', () => {
     const covers = createCovers();
     let heard = 0;

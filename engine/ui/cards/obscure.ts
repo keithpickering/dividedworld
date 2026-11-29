@@ -35,8 +35,8 @@ export function createCovers(): Covers {
   };
   return {
     set(key, cover) {
-      if (!places.has(key)) places.set(key, places.size);
       if ((held.get(key) ?? null) === cover) return;
+      if (cover !== null && !places.has(key)) places.set(key, places.size);
       if (cover === null) held.delete(key); else held.set(key, cover);
       rebuild();
       for (const l of [...listeners]) l();
