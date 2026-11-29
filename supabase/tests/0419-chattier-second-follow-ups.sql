@@ -146,9 +146,9 @@ begin
       raise exception '%''s append-only triggers must fire always', t;
     end if;
     if not (select c.relrowsecurity from pg_class c where c.oid = ('public.' || t)::regclass) then raise exception '% has no row-level security', t; end if;
-    said := pg_temp.refused(format('update %I set %I = %I', t, case t when 'pool_attempts' then 'paid' else 'reply' end, case t when 'pool_attempts' then 'paid' else 'reply' end));
+    said := pg_temp.refused(format('update %I set %I = %I where true', t, case t when 'pool_attempts' then 'paid' else 'reply' end, case t when 'pool_attempts' then 'paid' else 'reply' end));
     if said is null or said !~ '^P0001' then raise exception '% was updated: %', t, said; end if;
-    said := pg_temp.refused(format('delete from %I', t));
+    said := pg_temp.refused(format('delete from %I where true', t));
     if said is null or said !~ '^P0001' then raise exception '% was deleted from: %', t, said; end if;
     said := pg_temp.refused(format('truncate %I cascade', t));
     if said is null or said !~ '^P0001' then raise exception '% was truncated: %', t, said; end if;

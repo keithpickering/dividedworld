@@ -39,7 +39,7 @@ begin
       begin execute format('select count(*) from %I', t); exception when insufficient_privilege then denied := true; end;
       if not denied then raise exception '% can read %', who, t; end if;
       denied := false;
-      begin execute format('delete from %I', t); exception when insufficient_privilege then denied := true; end;
+      begin execute format('delete from %I where true', t); exception when insufficient_privilege then denied := true; end;
       if not denied then raise exception '% can write %', who, t; end if;
     end loop;
     denied := false;
@@ -63,10 +63,10 @@ begin
   -- Append-only: no edit, no removal, no truncate, even as the table's owner.
   foreach t in array array['staff_memory', 'staff_profiles'] loop
     denied := false;
-    begin execute format('update %I set at = at', t); exception when sqlstate 'P0001' then denied := true; end;
+    begin execute format('update %I set at = at where true', t); exception when sqlstate 'P0001' then denied := true; end;
     if not denied then raise exception '% can be updated', t; end if;
     denied := false;
-    begin execute format('delete from %I', t); exception when sqlstate 'P0001' then denied := true; end;
+    begin execute format('delete from %I where true', t); exception when sqlstate 'P0001' then denied := true; end;
     if not denied then raise exception '% can be deleted from', t; end if;
     denied := false;
     begin execute format('truncate %I cascade', t); exception when sqlstate 'P0001' then denied := true; end;
@@ -114,10 +114,10 @@ begin
   perform set_config('session_replication_role', 'replica', true);
   foreach t in array array['meetings', 'staff_memory', 'staff_profiles'] loop
     denied := false;
-    begin execute format('update %I set %I = %I', t, case t when 'meetings' then 'started_at' else 'staff' end, case t when 'meetings' then 'started_at' else 'staff' end); exception when raise_exception then denied := true; end;
+    begin execute format('update %I set %I = %I where true', t, case t when 'meetings' then 'started_at' else 'staff' end, case t when 'meetings' then 'started_at' else 'staff' end); exception when raise_exception then denied := true; end;
     if not denied then perform set_config('session_replication_role', 'origin', true); raise exception '% was updated in replica mode', t; end if;
     denied := false;
-    begin execute format('delete from %I', t); exception when raise_exception then denied := true; end;
+    begin execute format('delete from %I where true', t); exception when raise_exception then denied := true; end;
     if not denied then perform set_config('session_replication_role', 'origin', true); raise exception '% was deleted from in replica mode', t; end if;
     denied := false;
     begin execute format('truncate %s', case t when 'meetings' then 'meetings, model_calls, staff_memory, staff_profiles, queued_moves, staff_orders, patrols, staff_call_records, staff_points, staff_requests, staff_request_rulings, staff_requests_open, lines_owed, lines_owed_open, lines_paid' else t end); exception when raise_exception then denied := true; end;
