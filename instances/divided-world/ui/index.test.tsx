@@ -200,6 +200,12 @@ describe('Divided World\'s Strategy Guide', () => {
       expect(last, name).toEqual({ t: 'p', children: [{ t: 'text', text: 'Have fun,' }, { t: 'br' }, { t: 'text', text: 'Gabe' }] });
     }
   });
+  test('the staff passage says the Mod Bots are under the Boss, and how to tell the Boss and a Mod Bot apart on a post', () => {
+    const md = instanceUi.guide.markdown;
+    expect(md).toContain('Under the Boss are the **Mod Bots**.');
+    expect(md).toContain('ADMINISTRATOR beside the group bar is the Boss, MODERATOR is a Mod Bot');
+    expect(md).not.toContain('The other Cores are **Mod Bots**.');
+  });
   test('never says "The System" in what a player reads (the comment at its top is not read)', () => {
     const shown = instanceUi.guide.markdown.replace(/<!--[\s\S]*?-->/gu, '');
     expect(shown).not.toContain('The System');
