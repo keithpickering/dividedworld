@@ -734,3 +734,26 @@ begin
   -- a function owned by the role that reads a private fact is still refused: the parts read what the role may
   perform pg_temp.expect(not has_table_privilege('kayfabb_digest', 'acts', 'select'), 'the digest role reads acts');
 end $$;
+
+-- ---- 6. the shape of every part on an empty window (a window before anything happened): the staff meeting reads `list` as an array (or, for the standouts, system_digest's object of six arrays) and counts any other answer as unreadable
+do $$
+declare
+  f text; r jsonb; k text;
+begin
+  perform tests.become_service();
+  foreach f in array array['digest_threads', 'digest_boards', 'digest_standings', 'digest_moves', 'digest_quotes', 'digest_boss_reactions', 'digest_excerpts', 'digest_conversations',
+      'digest_polls_list', 'digest_spins_list', 'digest_plays_list', 'digest_standouts_list', 'digest_requests'] loop
+    execute format('select %I(%L::timestamptz, %L::timestamptz)', f, '2000-01-01', '2000-01-02') into r;
+    perform pg_temp.expect(jsonb_typeof(r) = 'object', f || ' on an empty window does not answer an object: ' || coalesce(r::text, 'null'));
+    perform pg_temp.expect(jsonb_typeof(r -> 'named') = 'array', f || ' on an empty window has no array `named`: ' || r::text);
+    if f = 'digest_standouts_list' then
+      perform pg_temp.expect(jsonb_typeof(r -> 'list') = 'object' and jsonb_typeof(r -> 'list' -> 'days') = 'number', f || ' on an empty window has no object `list` with its days: ' || r::text);
+      foreach k in array array['cards', 'received', 'polls', 'ballots', 'spun', 'exchanges'] loop
+        perform pg_temp.expect(jsonb_typeof(r -> 'list' -> k) = 'array', f || ' on an empty window: `list.' || k || '` is not an array: ' || r::text);
+      end loop;
+    else
+      perform pg_temp.expect(jsonb_typeof(r -> 'list') = 'array', f || ' on an empty window: `list` is not an array: ' || r::text);
+    end if;
+  end loop;
+  perform tests.unbecome();
+end $$;

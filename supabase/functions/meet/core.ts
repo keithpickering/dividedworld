@@ -200,7 +200,9 @@ export async function readDigest(db: Db, since: string, until: string): Promise<
   for (const part of DIGEST_PARTS) {
     try {
       const answer = await db.rpc<PartAnswer | null>(part.fn, { since, until });
-      if (answer === null || typeof answer !== 'object' || Array.isArray(answer) || !Array.isArray(answer.list)) {
+      // Every part's list is an array but the standouts', which is system_digest's object of six lists (days, cards, received, ...).
+      const wanted = part.key === 'standouts' ? (l: unknown) => l !== null && typeof l === 'object' && !Array.isArray(l) : Array.isArray;
+      if (answer === null || typeof answer !== 'object' || Array.isArray(answer) || !wanted(answer.list)) {
         missing.push({ part: part.key, error: `${part.fn}: an unreadable answer` });
         continue;
       }

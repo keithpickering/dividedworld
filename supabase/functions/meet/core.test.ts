@@ -138,7 +138,7 @@ function fakeDb(w: World = {}) {
         if (failure) throw failure;
         const whole: Record<string, unknown> = { threads: [{ thread: HOT, title: 'Pineapple', board: 'Mario Fan Games', posts: 4, heat: 1, controversy: 0.5, length: 9 }], boards: [{ id: HOT, name: 'Mario Fan Games', premise: 'Games by fans.', posts: 4 }], standings: [], moves: [], quotes: [], bossReactions: [], excerpts: [], conversations: [], ...(w.requests ? { requests: w.requests } : {}), ...(w.digest ?? {}) };
         const list = whole[part.key];
-        return { list: list === undefined ? [] : list, named: [], ...(part.key === 'boards' ? { boardDays: 21 } : {}), ...(part.key === 'requests' && w.requests ? { requestsWaiting: w.requests.length } : {}) } as T;
+        return { list: list === undefined ? (part.key === 'standouts' ? { days: 7, cards: [], received: [], polls: [], ballots: [], spun: [], exchanges: [] } : []) : list, named: [], ...(part.key === 'boards' ? { boardDays: 21 } : {}), ...(part.key === 'requests' && w.requests ? { requestsWaiting: w.requests.length } : {}) } as T;
       }
       switch (fn) {
         case 'instance_settings': return { economy: dividedWorld.settings.economy, systemEnabled: w.enabled ?? true } as T;
@@ -483,6 +483,15 @@ test('a database error\'s details (which can carry a row\'s values) never reach 
   const record = d.state.applied[0]!.payload.record;
   assert.doesNotMatch(JSON.stringify(record), new RegExp(SENTINEL));
   assert.deepEqual(record.digest.missing, [{ part: 'excerpts', error: 'digest_excerpts: boom', code: '23505' }]);
+});
+
+test('the standouts part answers an object of lists, which is readable, and the digest carries it', async () => {
+  // digest_standouts_list answers `list: { days, cards, received, polls, ballots, spun, exchanges }` (the shape system_digest's `standouts` always had), not an array: every other part's list is one.
+  const standouts = { days: 7, cards: [{ character: HOT, name: 'Ann', count: 2 }], received: [], polls: [], ballots: [], spun: [], exchanges: [] };
+  const d = fakeDb({ digest: { standouts } });
+  const out = await run(d.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok');
+  assert.deepEqual(d.state.applied[0]!.payload.record.digest, { missing: [] });
 });
 
 test('a part that answers null, a non-object, an array or an object with no list is left out as unreadable, not thrown as a TypeError', async () => {
