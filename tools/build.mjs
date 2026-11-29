@@ -109,6 +109,8 @@ export const STEPS = [
   'node tools/check-licenses.mjs',
   'node tools/test-card-art.mjs',
   'node tools/check-card-art.mjs',
+  'node tools/test-secret-emoji.mjs',
+  'node tools/check-secret-emoji.mjs',
   'node tools/test-gear-art.mjs',
   'node tools/check-gear-art.mjs',
   'node tools/test-sounds.mjs',
