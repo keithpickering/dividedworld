@@ -69,7 +69,15 @@ for server in "${servers[@]}"; do
   if [ ! -x "$pg_config" ] || [ ! -f "$("$pg_config" --pgxs 2>/dev/null || echo /nonexistent)" ] \
     || [ ! -f "$("$pg_config" --includedir-server 2>/dev/null || echo /nonexistent)/postgres.h" ] || ! command -v make >/dev/null || ! command -v gcc >/dev/null; then
     [ "$updated" = yes ] || { sudo_or_plain apt-get update -qq; updated=yes; }
-    sudo_or_plain apt-get install -y -qq --no-install-recommends make gcc libc6-dev "postgresql-server-dev-$major" >/dev/null
+    # The headers at the installed server's own version first, so nothing else moves. Where the archive no longer holds that
+    # version, or its packages pin another client (a runner whose Postgres came from elsewhere), the major's server, client and
+    # headers are installed together at one version: safe on a machine whose server is not running, which is why a live
+    # server's container never runs this.
+    owner="$(dpkg-query -S "$server" 2>/dev/null | cut -d: -f1 || true)"
+    version="$( [ -n "$owner" ] && dpkg-query -W -f='${Version}' "$owner" 2>/dev/null || true)"
+    if [ -z "$version" ] || ! sudo_or_plain apt-get install -y -qq --no-install-recommends make gcc libc6-dev "postgresql-server-dev-$major=$version" >/dev/null 2>&1; then
+      sudo_or_plain apt-get install -y -qq --no-install-recommends make gcc libc6-dev "postgresql-$major" "postgresql-client-$major" "postgresql-server-dev-$major" >/dev/null
+    fi
   fi
   build="$work/build-$major"
   cp -r "$src" "$build"
