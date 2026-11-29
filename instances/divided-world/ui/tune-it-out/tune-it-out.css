@@ -33,8 +33,9 @@
   transition: right 0.6s ease, bottom 0.6s ease;
 }
 
-/* The roll is this box's scroll, set from the frame loop; the picture is two copies of the post, so it wraps. */
-.dw-tune-roll {
+/* The roll is this box's scroll, set from the frame loop; the picture is two copies of the post, so it wraps. A channel's picture rolls the same way, in its own strip (`.dw-tune-chan-roll`) of two screen-high frames with the same bar between them, scrolled by the same roll (Cover.tsx's BAR is this bar's height). */
+.dw-tune-roll,
+.dw-tune-chan-roll {
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -47,9 +48,22 @@
 }
 
 .dw-tune-pic > * { width: 100%; box-sizing: border-box; }
-.dw-tune-pic > .dw-tune-blank { height: 18px; background: #000; }
+.dw-tune-pic > .dw-tune-blank,
+.dw-tune-chan-pic > .dw-tune-blank { height: 18px; background: #000; }
+
+/* The channel's picture, as high as the screen and leaning by the hold as the post's does; its frames are the screen's height, so the subtitles' `bottom` and `cqh` font stand as they did on the screen. */
+.dw-tune-chan-pic {
+  position: relative;
+  height: 100%;
+  transform-origin: 50% 0;
+}
+.dw-tune-frame {
+  position: relative;
+  height: 100%;
+}
 
 .dw-tune-chan,
+.dw-tune-chan-copy,
 .dw-tune-clip,
 .dw-tune-snow {
   position: absolute;
