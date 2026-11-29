@@ -10,6 +10,9 @@ import { readRange } from './SelectionQuote.tsx';
 import { render } from '@testing-library/react';
 import { BbCode } from '../bbcode/render.tsx';
 import { RouterProvider } from '../router.tsx';
+import { SelectionQuote } from './SelectionQuote.tsx';
+import { createCovers, registerCovers } from '../cards/obscure.ts';
+import type { Act } from '../data/api.ts';
 
 beforeEach(() => {
   vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } });
@@ -387,5 +390,105 @@ describe('the Quote button\'s text is never forged (a property)', () => {
       view.unmount();
     }
     expect(read).toBeGreaterThan(50);
+  });
+});
+
+describe('the offer is judged once, when the selection has settled', () => {
+  const WIDTH = 100;
+  /* jsdom has no layout: a word's box is 100px wide at its place in the text, as copy.test.tsx stubs it. A range of several words has its own place at its start offset. */
+  function stubRects(words: string[]) {
+    Object.defineProperty(Range.prototype, 'getClientRects', {
+      configurable: true,
+      value(this: Range) {
+        const at = words.indexOf(this.toString());
+        const left = at >= 0 ? at * WIDTH : this.startOffset * 10;
+        return [{ left, right: left + WIDTH, top: 0, bottom: 10, width: WIDTH, height: 10, x: left, y: 0 }];
+      },
+    });
+  }
+  const middle = (x: number) => x >= 100 && x < 200;
+  const quoted: string[] = [];
+  const ACT = { id: 'act-1' } as unknown as Act;
+  let un: (() => void) | null = null;
+
+  /** One post as the thread draws it, with `SelectionQuote` mounted beside it and `cover` registered on its words box. */
+  function mount(html: string, cover?: (x: number, y: number) => boolean) {
+    document.body.innerHTML = `<article class="kb-act" data-kb-seq="1"><div data-kb-words-box><div class="kb-bb">${html}</div></div></article>`;
+    const covers = createCovers();
+    if (cover) covers.set('card', { at: cover, version: 0 });
+    un = registerCovers(document.querySelector<HTMLElement>('[data-kb-words-box]')!, covers);
+    const host = document.createElement('div');
+    document.body.append(host);
+    render(<SelectionQuote actOf={() => ACT} quote={(_, words) => { quoted.push(words); }} />, { container: host });
+    return document.querySelector<HTMLElement>('.kb-bb')!;
+  }
+  const choose = (a: Node, from: number, b: Node, to: number) => {
+    act(() => {
+      window.getSelection()!.setBaseAndExtent(a, from, b, to);
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+  };
+  const wait = (ms: number) => { act(() => { vi.advanceTimersByTime(ms); }); };
+  const button = () => screen.queryByRole('button', { name: 'Quote the selected text' });
+
+  beforeEach(() => { vi.useFakeTimers(); quoted.length = 0; });
+  afterEach(() => {
+    un?.();
+    un = null;
+    vi.useRealTimers();
+    delete (Range.prototype as { getClientRects?: unknown }).getClientRects;
+    document.body.innerHTML = '';
+  });
+
+  test('nothing is read until the selection has rested, and the press quotes the words the reader saw, covered ones left out', () => {
+    stubRects(['one', 'two', 'three']);
+    const body = mount('one two three', middle);
+    const t = body.firstChild!;
+    choose(t, 0, t, 13);
+    wait(100);
+    choose(t, 0, t, 13);
+    wait(100);
+    expect(button()).toBeNull();
+    wait(60);
+    expect(button()).not.toBeNull();
+    /* The cover moves after the offer (Hot Box follows the mouse to the button): the press still quotes what was offered. */
+    act(() => { document.querySelector('.kb-selection-quote')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(quoted).toEqual(['one three']);
+    expect(button()).toBeNull();
+  });
+
+  test('a press quotes the offer as offered even when the range has gone stale', () => {
+    stubRects(['one', 'two', 'three']);
+    const body = mount('one two three', middle);
+    const t = body.firstChild!;
+    choose(t, 0, t, 13);
+    wait(150);
+    body.textContent = 'rewritten';
+    act(() => { document.querySelector('.kb-selection-quote')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(quoted).toEqual(['one three']);
+  });
+
+  test('a selection of covered words only offers nothing', () => {
+    stubRects(['one', 'two', 'three']);
+    const body = mount('one two three', () => true);
+    const t = body.firstChild!;
+    choose(t, 0, t, 13);
+    wait(150);
+    expect(button()).toBeNull();
+  });
+
+  test('the same words selected at a second place are a new offer', () => {
+    stubRects([]);
+    const body = mount('aaa bbb aaa');
+    const t = body.firstChild!;
+    choose(t, 0, t, 3);
+    wait(150);
+    const first = document.querySelector<HTMLElement>('.kb-selection-quote')!.style.left;
+    choose(t, 8, t, 11);
+    wait(150);
+    const second = document.querySelector<HTMLElement>('.kb-selection-quote')!.style.left;
+    expect(second).not.toBe(first);
+    act(() => { document.querySelector('.kb-selection-quote')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(quoted).toEqual(['aaa']);
   });
 });

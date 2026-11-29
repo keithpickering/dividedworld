@@ -159,7 +159,7 @@ describe('readRange on a covered post', () => {
     covers.set('card', { at: middle, version: 0 });
     const un = registerCovers(box, covers);
     expect(readRange(r)?.text).toBe('one three');
-    /* The look at a selection (every selectionchange) does not judge; the quote, made when the button is pressed, does. */
+    /* The unjudged read is the cheap one; the offer judges once, when the selection has settled (SelectionQuote.test.tsx). */
     expect(readRange(r, false)?.text).toBe('one two three');
     un();
     expect(readRange(r)?.text).toBe('one two three');

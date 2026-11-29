@@ -50,8 +50,7 @@ function bodyAt(node: Node): { readonly body: HTMLElement; readonly seq: number 
  * What the range quotes, or null when it is not a selection of one post's shown words: both ends in the same body (an end at the very start
  * of whatever follows the body, which is where a triple click on its last paragraph ends, counts as inside it), and some shown words between.
  *
- * `judged` says whether the words a card covers are left out. Judging measures every selected word, which is too much for what runs on every `selectionchange` (each move of a drag):
- * the offer's look passes false (the words the shown walk reads, which says whether there is anything to offer) and the press reads again judged, when the quote is made.
+ * `judged` says whether the words a card covers are left out. Judging measures every selected word, which is too much for each move of a drag, so the offer is judged once, when the selection has settled (`SelectionQuote`).
  */
 export function readRange(range: Range, judged = true): Selected | null {
   if (range.collapsed) return null;
@@ -72,8 +71,22 @@ function placeFor(range: Range, body: HTMLElement): { readonly x: number; readon
   return { x: Math.max(0, Math.min(last.right, wide - 120)) + window.scrollX, y: last.bottom + window.scrollY + 4 };
 }
 
-/** `range` is a copy of the selection's range: the press reads it again, judged, and some browsers collapse the selection as the press lands. */
-interface Offer { readonly act: Act; readonly text: string; readonly range: Range; readonly x: number; readonly y: number; readonly key: string }
+/** `text` is what the offer was judged to quote, and the press quotes exactly that. */
+interface Offer { readonly act: Act; readonly text: string; readonly x: number; readonly y: number; readonly key: string }
+
+/** How long the selection must rest, with no further `selectionchange`, before it is read and offered. */
+const SETTLE_MS = 150;
+
+/** A number for each node, so a key can say which node a range's end lies in. */
+const nodeIds = new WeakMap<Node, number>();
+let nextNodeId = 1;
+const idOf = (node: Node): number => {
+  let id = nodeIds.get(node);
+  if (id === undefined) { id = nextNodeId++; nodeIds.set(node, id); }
+  return id;
+};
+/** The same words selected at a second place are a new offer: the key is the act and where the range starts and ends, not only its text. */
+const keyOf = (act: Act, range: Range) => `${act.id}\n${idOf(range.startContainer)}:${range.startOffset}-${idOf(range.endContainer)}:${range.endOffset}`;
 
 export function SelectionQuote({ actOf, quote }: {
   /** The quotable Act of a post number on this page, if any. */
@@ -87,10 +100,16 @@ export function SelectionQuote({ actOf, quote }: {
   const pressing = useRef(false);
 
   useEffect(() => {
-    const look = () => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const stop = () => { if (timer !== null) { clearTimeout(timer); timer = null; } };
+    /* The offer is judged here, once, when the reader's selection has rested: the quote is judged as the reader made the selection, which is what a reader under a cover that follows the
+       mouse (Hot Box) saw while selecting. Judging at the press would be after the mouse moved to the button. The copy event is judged at the copy itself, since the mouse rests while Ctrl+C. */
+    const settle = () => {
+      timer = null;
       const selection = window.getSelection();
       const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
-      const read = range ? readRange(range, false) : null;
+      /* Judged only when a cover is registered (readRange): with none the read is the cheap one and the same. Everything covered reads as nothing, and nothing is offered. */
+      const read = range ? readRange(range) : null;
       const act = read ? actOf(read.seq) : undefined;
       if (!range || !read || !act) {
         if (pressing.current) return;
@@ -98,12 +117,18 @@ export function SelectionQuote({ actOf, quote }: {
         setOffer(null);
         return;
       }
-      const key = `${act.id}\n${read.text}`;
+      const key = keyOf(act, range);
       if (dismissed.current === key) { setOffer(null); return; }
-      setOffer((was) => (was && was.key === key ? was : { act, text: read.text, range: range.cloneRange(), key, ...placeFor(range, read.body) }));
+      setOffer((was) => (was && was.key === key ? was : { act, text: read.text, key, ...placeFor(range, read.body) }));
+    };
+    const look = () => {
+      stop();
+      const selection = window.getSelection();
+      if (!selection || selection.rangeCount === 0 || selection.isCollapsed) { settle(); return; }
+      timer = setTimeout(settle, SETTLE_MS);
     };
     document.addEventListener('selectionchange', look);
-    return () => document.removeEventListener('selectionchange', look);
+    return () => { document.removeEventListener('selectionchange', look); stop(); };
   }, [actOf]);
 
   const key = offer?.key ?? null;
@@ -128,9 +153,8 @@ export function SelectionQuote({ actOf, quote }: {
   const press = useCallback(() => {
     if (!offer) return;
     pressing.current = false;
-    /* Judged now, once: the words a card covers as they stand when the quote is made. */
-    const read = readRange(offer.range);
-    if (read) quote(offer.act, read.text);
+    /* The words as they were offered, judged then: no second read, so a range gone stale in a re-render cannot drop them. */
+    quote(offer.act, offer.text);
     window.getSelection()?.removeAllRanges();
     setOffer(null);
   }, [offer, quote]);
