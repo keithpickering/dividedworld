@@ -29,6 +29,7 @@ function BoxForm({ wrap }: ConfigFormProps) {
   return (
     <div>
       <ul aria-label="Cards to wrap">{giftChoices(box, wrap.hand).filter((c) => c.spring).map((c) => c.card).map((c) => <li key={c.key}><button type="button" onClick={() => spring(c.key, c.key === 'inky' ? { color: 'red' } : {})}>{`Wrap ${c.name}`}</button></li>)}</ul>
+      <ul aria-label="Cards to give">{giftChoices(box, wrap.hand).filter((c) => c.give).map((c) => <li key={c.card.key}>{`Give ${c.card.name}`}</li>)}</ul>
       {wrap.wardrobe === 'reading' && <p>Reading your wardrobe.</p>}
       {wrap.wardrobe === 'failed' && <p>Your wardrobe could not be read.</p>}
       <ul aria-label="Gear to wrap">{(Array.isArray(wrap.wardrobe) ? wrap.wardrobe : []).map((w) => <li key={w.gear}><button type="button" onClick={() => wrap.onGift({ kind: 'gear', gear: w.gear })}>{`Give ${w.gear}, ${w.free} free`}</button></li>)}</ul>
@@ -50,14 +51,14 @@ const cards: CardUi[] = [
 
 class Observer { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } }
 
-function world() {
+function world(extra: Record<string, number> = {}) {
   const fake = buildWorld({ postMaxLength: 1000 }, instance);
   const me = fake.seed.account('me');
   const other = fake.seed.account('other');
   const pipe = fake.seed.character(me, 'Pipewrench', 'heel');
   const gloomba = fake.seed.character(other, 'Gloomba', 'heel');
   const { thread } = fake.seed.thread('general', gloomba, 'a thread', 'the first post');
-  fake.seed.cards(me, { box: 1, blot: 1, inky: 1, shield: 1 });
+  fake.seed.cards(me, { box: 1, blot: 1, inky: 1, shield: 1, ...extra });
   fake.seed.wallet(me, 462);
   fake.signInAs(me);
   localStorage.setItem(hudKey(me), pipe);
@@ -66,7 +67,7 @@ function world() {
 async function openForm(w: ReturnType<typeof world>, user: ReturnType<typeof userEvent.setup>) {
   renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance, cards, settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy } });
   await screen.findByRole('article', { name: /^Post 1 /u });
-  await user.click(await screen.findByRole('button', { name: /^Hand, 4 postcards/u }));
+  await user.click(await screen.findByRole('button', { name: /^Hand, \d+ postcards/u }));
   await user.click(within(screen.getByRole('dialog', { name: 'Your hand' })).getByRole('button', { name: /^Box, Pepperoni/u }));
   await user.click(await screen.findByRole('button', { name: 'Play Box on post 1' }));
   return screen.findByRole('dialog', { name: /Box/u });
@@ -86,6 +87,15 @@ describe('the play form of a card that wraps another', () => {
     const dialog = await openForm(world(), user);
     const wrapped = within(within(dialog).getByRole('list', { name: 'Cards to wrap' })).getAllByRole('listitem').map((li) => li.textContent);
     expect(wrapped).toEqual(['Wrap Blot', 'Wrap Inky']);
+  });
+
+  test('the box\'s own kind is offered as a gift only when a second copy is held, the one being played being no gift (#1323)', async () => {
+    const user = userEvent.setup();
+    const one = await openForm(world(), user);
+    expect(within(within(one).getByRole('list', { name: 'Cards to give' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Give Blot', 'Give Inky', 'Give Shield']);
+    cleanup();
+    const two = await openForm(world({ box: 2 }), user);
+    expect(within(within(two).getByRole('list', { name: 'Cards to give' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Give Box', 'Give Blot', 'Give Inky', 'Give Shield']);
   });
 
   test('with no gift chosen it waits, and says so', async () => {

@@ -227,6 +227,14 @@ test('a present that gives sends the card with no price, tokens or configuration
   const worn: Db = { rpc: async (fn) => { if (fn === 'play_card') throw new DatabaseError('play_card: no', 'P0001', 400, 'You hold no free hat', REFUSAL_HINT); return (fn === 'whoami' ? whoami : fn === 'card_target_reach' ? reach : fn === 'instance_settings' ? { economy: instance.settings.economy } : null) as never; } };
   const none = await runAction({ player: worn, service: worn }, where, wrap({ kind: 'gear', gear: 'hat' }));
   assert.deepEqual(none, { status: 400, body: { error: "You hold no free Top Hat. Gear your masks wear can't be wrapped: take it off on the dress-up page first.", code: 'P0001' } }, 'the instance\'s name for the gear, in the engine\'s words');
+  const unheld = (words: string): Db => ({ rpc: async (fn) => { if (fn === 'play_card') throw new DatabaseError('play_card: no', 'P0001', 400, words, REFUSAL_HINT); return (fn === 'whoami' ? whoami : fn === 'card_target_reach' ? reach : fn === 'instance_settings' ? { economy: instance.settings.economy } : null) as never; } });
+  const cardWrap = wrap({ kind: 'card', card: 'whoops', config: { color: 'blue', seed: 3 }, how: 'give' });
+  const nameless = await runAction({ player: unheld('you hold no "whoops" card to wrap; the Vending Machine sells them'), service: unheld('you hold no "whoops" card to wrap; the Vending Machine sells them') }, where, cardWrap);
+  assert.deepEqual(nameless, { status: 400, body: { error: 'You hold no Whoops! card to wrap; the Vending Machine sells them.', code: 'P0001' } }, 'the card to wrap is named, never its key (#1323)');
+  for (const other of ['you hold no "whoops" card to wrap; the Vending Machine sells them and more', 'you hold no "typist" card to wrap; the Vending Machine sells them']) {
+    const said = await runAction({ player: unheld(other), service: unheld(other) }, where, cardWrap);
+    assert.deepEqual(said, { status: 400, body: { error: other, code: 'P0001' } }, 'only the exact refusal for the card being wrapped is renamed');
+  }
   for (const other of ['a gear buys no tokens', 'You hold no free hat and something else']) {
     const refuses: Db = { rpc: async (fn) => { if (fn === 'play_card') throw new DatabaseError('play_card: no', 'P0001', 400, other, REFUSAL_HINT); return (fn === 'whoami' ? whoami : fn === 'card_target_reach' ? reach : fn === 'instance_settings' ? { economy: instance.settings.economy } : null) as never; } };
     const said = await runAction({ player: refuses, service: refuses }, where, wrap({ kind: 'gear', gear: 'hat' }));

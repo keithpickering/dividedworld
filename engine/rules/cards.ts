@@ -1011,6 +1011,21 @@ export function giftProblem(wrapper: Pick<CardRules, 'name' | 'wraps'>, gift: Ca
   return checked.ok ? null : checked.why;
 }
 
+/**
+ * What the database says when a card to wrap is not held: its key in quotes, since the database holds no names (play_card, 0463). The act function and the fake say it with the card's name, and a player reads this one.
+ * Exact, so it names only this refusal and rewrites no other.
+ */
+export const giftNotHeldKey = (key: string): string => `you hold no "${key}" card to wrap; the Vending Machine sells them`;
+export const giftNotHeldWords = (name: string): string => `You hold no ${name} card to wrap; the Vending Machine sells them.`;
+
+/**
+ * The player's hand as a present's form may offer it: every card held, in the hand's order, with the box being played taken out of its own count. play_card (0463) wraps a copy beyond the box's own, so a card of the box's kind
+ * is offered only when two or more are held (#1323). Feed the result to `giftChoices`.
+ */
+export function giftHand(wrapper: Pick<CardRules, 'key'>, held: readonly { readonly card: CardRules; readonly held: number }[]): CardRules[] {
+  return held.filter((h) => h.held - (h.card.key === wrapper.key ? 1 : 0) >= 1).map((h) => h.card);
+}
+
 /** The part of `giftProblem` that is about the card itself, with no configuration: what a form asks of each card in a hand before the giver has configured any. */
 function giftKindProblem(wrapper: Pick<CardRules, 'name' | 'wraps'>, gift: CardRules): string | null {
   if (wrapper.wraps !== true) return `${wrapper.name} holds no card`;

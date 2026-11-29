@@ -17,7 +17,7 @@
  */
 import { decide } from '../../../engine/rules/actions.ts';
 import { hintFor, windowStart, type HintSettings, type QuadrantCounts } from '../../../engine/rules/hints.ts';
-import { casterMessage, gearNotFreeWords, giftProblem, refusalTime, decideDraw, decidePlay, decideSet, decideUse, decideWash, effectsOnTarget, postTarget, type CardEffect, type CardRules, type SetConditions, type CardTarget, type EffectsAbove, type PostTarget, type Reach } from '../../../engine/rules/cards.ts';
+import { casterMessage, gearNotFreeWords, giftNotHeldKey, giftNotHeldWords, giftProblem, refusalTime, decideDraw, decidePlay, decideSet, decideUse, decideWash, effectsOnTarget, postTarget, type CardEffect, type CardRules, type SetConditions, type CardTarget, type EffectsAbove, type PostTarget, type Reach } from '../../../engine/rules/cards.ts';
 import { forgedList, forgedSet } from '../../../engine/bbcode/quoted.ts';
 import { contentOf, mapPlaces, type Attachment } from '../../../engine/rules/anchor.ts';
 import { frameProblem } from '../../../engine/rules/frame.ts';
@@ -446,7 +446,9 @@ export async function runAction(dbs: { player: Db; service: Db }, instance: Inst
     if (e instanceof DatabaseError && e.hint === REFUSAL_HINT) {
       // The database holds no gear names, so it refuses a wrap of a gear that is not free by the gear's key; the instance's name for it is said in the engine's words.
       const gear = typeof decision.args.gift_gear === 'string' ? instance.gear.find((g) => g.key === decision.args.gift_gear) : undefined;
-      const reason = gear !== undefined && e.reason === `You hold no free ${gear.key}` ? gearNotFreeWords(gear.name) : e.reason;
+      const wrapped = typeof decision.args.gift_card === 'string' ? instance.cards.find((c) => c.key === decision.args.gift_card) : undefined;
+      const reason = gear !== undefined && e.reason === `You hold no free ${gear.key}` ? gearNotFreeWords(gear.name)
+        : wrapped !== undefined && e.reason === giftNotHeldKey(wrapped.key) ? giftNotHeldWords(wrapped.name) : e.reason;
       const answer: ActionAnswer = { status: e.status >= 400 && e.status < 500 ? e.status : 400, body: { error: reason, code: e.code } };
       // 28000: the SQL function found no account behind the session (0002, 0005, 0009 raise it so).
       return e.code === NO_ACCOUNT ? { ...answer, nobodyNamed: true } : answer;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { coatsOf, fromCoatString, takesOf } from './surface.ts';
-import { giftChoices, RARITIES, quadrantFree, faceUpOnly, instant, cuttable, OLD_VOICE_OFF, DISCIPLINE_KINDS, openDrive, giftSplit, wardTurnsAway, matchWords, SET_PHRASE_MOST, atOrBelow, refusalTime, spanMs, decidePlay, isLive, decideSet, decideDraw, decideWash, decideUse, effectsOnTarget, landsOn, noQuoteWords, quoteStop, ok, staffConfigOf, staffDrawOf, staffOffers, giftProblem, gearNotFreeWords, fallsOn, castOnPost, postTarget, refuse, effectsUp, postFullWords, roomOnPost, writeTokensMost, WRITE_TOKENS_MOST, rewindWords, type Writes, type CardEffect, type CardRules, type CardTarget } from './cards.ts';
+import { giftChoices, RARITIES, quadrantFree, faceUpOnly, instant, cuttable, OLD_VOICE_OFF, DISCIPLINE_KINDS, openDrive, giftSplit, wardTurnsAway, matchWords, SET_PHRASE_MOST, atOrBelow, refusalTime, spanMs, decidePlay, isLive, decideSet, decideDraw, decideWash, decideUse, effectsOnTarget, landsOn, noQuoteWords, quoteStop, ok, staffConfigOf, staffDrawOf, staffOffers, giftProblem, gearNotFreeWords, giftHand, giftNotHeldWords, fallsOn, castOnPost, postTarget, refuse, effectsUp, postFullWords, roomOnPost, writeTokensMost, WRITE_TOKENS_MOST, rewindWords, type Writes, type CardEffect, type CardRules, type CardTarget } from './cards.ts';
 import { isPost, type ActKind, type Settings } from './types.ts';
 
 // The engine's own test cards: no instance's names (the engine/instance boundary).
@@ -1170,6 +1170,16 @@ test('giftChoices lists, for each card of the hand a present can hold, the ways 
   assert.deepEqual(keys(giftChoices(present, hand, { oldVoice: false })).filter(([k]) => k === 'writer'), [['writer', false, true]], 'the old voice off keeps a card that writes from springing, never from being given');
   assert.deepEqual(giftChoices(plain, hand, { oldVoice: true }), [], 'only a wrapper holds a gift');
   assert.equal(giftProblem(present, plain, {}), null);
+});
+
+test('giftHand leaves the box\'s own copy out of the hand, so a card of the box\'s kind is offered only when the player holds a second (#1323)', () => {
+  const held = (n: number) => [{ card: plain, held: 2 }, { card: present, held: n }, { card: inky, held: 1 }];
+  assert.deepEqual(giftHand(present, held(1)).map((c) => c.key), [plain.key, inky.key], 'one Present For You is the box being played: nothing left to wrap');
+  assert.deepEqual(giftHand(present, held(2)).map((c) => c.key), [plain.key, 'present', inky.key], 'two: one is the box, one is the gift');
+  assert.deepEqual(giftHand(present, held(0)).map((c) => c.key), [plain.key, inky.key], 'none held is none listed');
+  assert.deepEqual(giftChoices(present, giftHand(present, held(1))).map((c) => c.card.key), [plain.key, inky.key]);
+  assert.deepEqual(giftChoices(present, giftHand(present, held(2))).filter((c) => c.card.key === 'present').map((c) => c.give), [true]);
+  assert.equal(giftNotHeldWords('Present For You'), 'You hold no Present For You card to wrap; the Vending Machine sells them.');
 });
 
 test('a card to give is refused only when it is out of print; a retired Move still springs, and a Present For You is given but never sprung', () => {
