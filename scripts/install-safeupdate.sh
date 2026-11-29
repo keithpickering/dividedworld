@@ -75,6 +75,12 @@ for server in "${servers[@]}"; do
     # server's container never runs this.
     owner="$(dpkg-query -S "$server" 2>/dev/null | cut -d: -f1 || true)"
     version="$( [ -n "$owner" ] && dpkg-query -W -f='${Version}' "$owner" 2>/dev/null || true)"
+    # A server from the PGDG archive whose source is gone (GitHub's runner image: Postgres 18.7 from PGDG, while Ubuntu's archive
+    # holds 18.6, whose headers pin another client) gets that source back first, by postgresql-common's own script.
+    pgdg_setup=/usr/share/postgresql-common/pgdg/apt.postgresql.org.sh
+    if [[ "$version" == *pgdg* ]] && ! grep -rqs apt.postgresql.org /etc/apt/sources.list /etc/apt/sources.list.d/ && [ -x "$pgdg_setup" ]; then
+      sudo_or_plain "$pgdg_setup" -y >/dev/null
+    fi
     if [ -z "$version" ] || ! sudo_or_plain apt-get install -y -qq --no-install-recommends make gcc libc6-dev "postgresql-server-dev-$major=$version" >/dev/null 2>&1; then
       if ! sudo_or_plain apt-get install -y -qq --no-install-recommends make gcc libc6-dev "postgresql-$major" "postgresql-client-$major" "postgresql-server-dev-$major" >/dev/null; then
         # What the archive offers against what is installed, so a failure here says which package stands in the way.
