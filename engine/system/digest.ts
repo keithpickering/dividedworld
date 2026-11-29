@@ -19,6 +19,7 @@ import { amountWords, ago } from './when.ts';
 import { originLine, playLine, pollLines, pollStanding, pollTime, rewoundLine, type ReadOrigin, type ReadPlay, type ReadPoll, type Extras } from './extras.ts';
 import type { Cover, CoverPlay, SeenPlay } from '../rules/cards.ts';
 import { coveredBody } from './cover.ts';
+import { CATCH_UP_DAYS } from './meeting.ts';
 
 /**
  * What the board shows on a post besides its words, as `system_digest` answers it (0433; the digest-sees-the-board design, section 1): `post_extras`' entry minus the post and its body.
@@ -55,6 +56,8 @@ export interface DigestWords {
   readonly covers?: (card: string | null, p: CoverPlay) => readonly Cover[] | null;
   /** The longest a covered text may be, as the reader takes it (`ReadOptions.coveredMost`); absent with `covers` given, a text may not grow at all. */
   readonly coveredMost?: number;
+  /** Where the window came from, for the catch-up line: the last good meeting's slot (null before the first) and the season's start in ms. Absent, the digest says nothing about past meetings. */
+  readonly window?: { readonly lastMeetingAt: string | null; readonly seasonStartsAt: number };
 }
 
 export interface DigestThread {
@@ -204,7 +207,47 @@ export interface Digest {
    * characters (dropping `staff` ones if the Boss should hold no opinion of staff).
    */
   readonly characters: readonly DigestCharacter[];
+  /** The `DIGEST_PARTS` keys that could not be read for this meeting (a part's statement failed): the renderer says so and never lets them read as empty. Absent when every part was read. */
+  readonly missing?: readonly string[];
 }
+
+/**
+ * The parts the meeting reads the digest in (supabase/migrations/0464_digest_parts.sql), in the order `renderDigest` shows them: `key` is the Digest field the part fills and `fn` the SQL function that reads it.
+ * Each is one statement with its own limit, so one slow list leaves out its own section and no other (the staff reliability design, D2 and D3).
+ * The one list the reader and its tests both read. The characters the parts name are read after them by `digest_characters`, which is not a part: without it no one in the digest can be named.
+ */
+export const DIGEST_PARTS: readonly { readonly key: string; readonly fn: string }[] = Object.freeze([
+  Object.freeze({ key: 'threads', fn: 'digest_threads' }),
+  Object.freeze({ key: 'boards', fn: 'digest_boards' }),
+  Object.freeze({ key: 'standings', fn: 'digest_standings' }),
+  Object.freeze({ key: 'moves', fn: 'digest_moves' }),
+  Object.freeze({ key: 'quotes', fn: 'digest_quotes' }),
+  Object.freeze({ key: 'bossReactions', fn: 'digest_boss_reactions' }),
+  Object.freeze({ key: 'excerpts', fn: 'digest_excerpts' }),
+  Object.freeze({ key: 'polls', fn: 'digest_polls_list' }),
+  Object.freeze({ key: 'spins', fn: 'digest_spins_list' }),
+  Object.freeze({ key: 'plays', fn: 'digest_plays_list' }),
+  Object.freeze({ key: 'standouts', fn: 'digest_standouts_list' }),
+  Object.freeze({ key: 'conversations', fn: 'digest_conversations' }),
+  Object.freeze({ key: 'requests', fn: 'digest_requests' }),
+]);
+
+/** Each part in plain words, as the prompt names a part that could not be read. Keyed like `DIGEST_PARTS`. */
+export const DIGEST_PART_WORDS: Readonly<Record<string, string>> = Object.freeze({
+  threads: 'the busiest threads',
+  boards: 'the boards',
+  standings: 'the standings',
+  moves: 'the moves',
+  quotes: 'the quotes between characters',
+  bossReactions: 'the reactions to your own posts',
+  excerpts: 'the top posts',
+  polls: 'the polls',
+  spins: 'the spun threads',
+  plays: 'the cards on the board',
+  standouts: 'the standouts',
+  conversations: 'the conversations',
+  requests: 'the requests waiting for your ruling',
+});
 
 /** The digest as `system_digest` returns it: a character with no profile row reads `pronouns: null`. */
 export type RawDigest = Omit<Digest, 'characters'> & { readonly characters: readonly (Omit<DigestCharacter, 'pronouns'> & { readonly pronouns: PronounSet | null })[] };
@@ -407,6 +450,21 @@ export function renderDigest(digest: Digest, memory: Memory | null, feed: readon
   };
 
   out.push(`# The board from ${digest.since} to ${digest.until}`);
+  // A window longer than a day and a half is said first, so the staff read the gap before what the parts could not read. It says only what is true of where the window starts:
+  // at the last good meeting's slot, meetings did not happen since; before `since` (the CATCH_UP_DAYS cap), the same with the cap named; at the season's start, only that the digest covers the season so far.
+  const sinceMs = Date.parse(digest.since);
+  const spanMs = Date.parse(digest.until) - sinceMs;
+  const win = words.window;
+  if (win && spanMs > 36 * 3_600_000) {
+    const lastMs = win.lastMeetingAt === null ? null : Date.parse(win.lastMeetingAt);
+    const daysSince = (ms: number) => Math.round((Date.parse(digest.until) - ms) / 86_400_000);
+    if (lastMs !== null && lastMs === sinceMs) out.push(`Your last meeting was ${daysSince(lastMs)} days ago; the meetings since did not happen.`);
+    else if (lastMs !== null && lastMs < sinceMs && sinceMs !== win.seasonStartsAt) out.push(`Your last meeting was ${daysSince(lastMs)} days ago; the meetings since did not happen. This digest covers only the last ${CATCH_UP_DAYS} days.`);
+    else if (sinceMs === win.seasonStartsAt) out.push(`This digest covers the ${Math.round(spanMs / 86_400_000)} days since the season began.`);
+  }
+  // A part that could not be read is said, in `DIGEST_PARTS`' order and in plain words, so its empty section is never taken for a quiet board.
+  const unread = DIGEST_PARTS.filter((p) => (digest.missing ?? []).includes(p.key)).map((p) => DIGEST_PART_WORDS[p.key] ?? p.key);
+  if (unread.length > 0) out.push(`These parts of the board could not be read today: ${unread.join(', ')}. Do not take them as empty.`);
   section('What you remember', memoryText(memory, name), '');
   section(
     'Hot threads',

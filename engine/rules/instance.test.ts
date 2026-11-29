@@ -74,6 +74,7 @@ const settings: Settings = {
   movedStubDays: 7,
   bundleMostParts: 4,
   farewellWindowHours: 36,
+  talkingPointsHours: 30,
   bundleAuthoredMostParts: 8,
   digestExcerpts: 8,
   digestConversations: 6,
@@ -804,7 +805,7 @@ test('the new settings are checked like the others', () => {
   assert.match(bad('meetingCron', 'daily'), /meetingCron/);
   assert.match(bad('phases', { ...settings.phases, reign: { weeklyMoves: 0, bankCap: 10, moveExpiryMostDays: 28 } }), /phases/);
   assert.match(bad('phases', { ...settings.phases, honeymoon: { weeklyMoves: 2, bankCap: 4, moveExpiryMostDays: 7 } }), /phases/);
-  for (const k of ['inheritanceGraceDays', 'rosterRecentExcluded', 'structuralHoldHours', 'microEventDailyCalls', 'digestThreads', 'digestBoards', 'digestBoardDays', 'movedStubDays', 'farewellWindowHours', 'bundleMostParts', 'bundleAuthoredMostParts', 'digestExcerpts', 'digestExcerptChars', 'memoryOpinions', 'memoryGrudges', 'memoryWheelhouse', 'memoryRealWorld', 'boardNameMaxLength', 'moveExpiryMostDays', 'moveExpiryLeastHours', 'demandCheckMinutes', 'demandChecksPerTick']) {
+  for (const k of ['inheritanceGraceDays', 'rosterRecentExcluded', 'structuralHoldHours', 'microEventDailyCalls', 'digestThreads', 'digestBoards', 'digestBoardDays', 'movedStubDays', 'farewellWindowHours', 'talkingPointsHours', 'bundleMostParts', 'bundleAuthoredMostParts', 'digestExcerpts', 'digestExcerptChars', 'memoryOpinions', 'memoryGrudges', 'memoryWheelhouse', 'memoryRealWorld', 'boardNameMaxLength', 'moveExpiryMostDays', 'moveExpiryLeastHours', 'demandCheckMinutes', 'demandChecksPerTick']) {
     assert.match(bad(k, -1), new RegExp(k), k);
     assert.match(bad(k, 1.5), new RegExp(k), k);
   }
@@ -1314,6 +1315,11 @@ test('each reach\'s least rarity and longest time are settings', () => {
   for (const bad of [{ character: { unit: 'day', count: 7 }, thread: { unit: 'day', count: 1 } }, { character: { unit: 'minute', count: 7 }, thread: { unit: 'day', count: 1 }, board: { unit: 'day', count: 1 } }, 7]) {
     assert.match(settingsProblems({ ...settings, reachLasts: bad as never }).join('\n'), /setting "reachLasts" .*; it must be an object giving character, thread and board each a span/, JSON.stringify(bad));
   }
+});
+
+test('talkingPointsHours is a whole number of hours from 1 to 168', () => {
+  for (const good of [1, 30, 168]) assert.deepEqual(settingsProblems({ ...settings, talkingPointsHours: good }), [], String(good));
+  for (const bad of [0, 169, 1.5, '30', null, true]) assert.match(settingsProblems({ ...settings, talkingPointsHours: bad as never }).join('\n'), /setting "talkingPointsHours"/, String(bad));
 });
 
 test('jobGraceMinutes is keyed by job name, each a whole number of minutes from 1 to 1440', () => {
