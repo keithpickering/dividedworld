@@ -4,6 +4,7 @@
 --  1. The catalog of keys: an instance kind may not start with `x-`; post_reaction_kinds is insert-only and readable by a signed-in player; the helpers are for no API role; the key and the base are the engine's.
 --  2. The landing: three land on one post and a fourth is refused by the stack; the key and the row a play writes; the refusals (the same emoji twice, an instance emoji with and without U+FE0F or a skin tone, a configuration
 --     that is none), each in the engine's words under its SQLSTATE; a retried play writes one row; a face-down one lands on the quoting post with its configuration, and one that cannot land stays set.
+--  2c. A codeword (`:example:`, made up) lands as a local reaction with no migration: its key, its row, a react and its quadrant (docs/plans/2026-11-29-secret-emoji-design.md, section 0).
 --  3. react: a reaction of the local kind is taken, counted in reaction_tallies and sent to settlement and the estimate with its quadrant; the same kind on another post is "there is no reaction"; after an admin's end a new
 --     reaction is refused and the old ones still settle; the readers by quadrant (act_window_counts, demand_progress, demand_contributors, system_digest) count it in its own.
 --  4. The triggers that replace the dropped foreign keys: a kind that is neither an instance kind nor one of that Act's post-local kinds is refused on reactions and on reaction_tallies.
