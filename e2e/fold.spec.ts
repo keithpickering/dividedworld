@@ -168,39 +168,47 @@ test('a close jolts the banner, the nav, the page and the footer, and never the 
   await expect(body(page)).toBeVisible();
   await settled(page, { loops: true });
   const seen = await page.evaluate(async (parts) => {
+    /* A script's animation, not a CSS one: the jolt is Web Animations (frame/jolt.ts), and a part or the HUD may hold CSS animations of its own. */
+    const isScript = (a: Animation) => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition);
     const toggle = [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => /^Hide post #\d+ by /u.test(b.getAttribute('aria-label') ?? ''))!;
     const t0 = performance.now();
     toggle.click();
-    const counts = (): number[] => parts.map((p) => document.getAnimations().filter((a) => (a.effect as KeyframeEffect | null)?.target === document.querySelector(p)).length);
-    const inHud = (): number => document.getAnimations().filter((a) => { const t = (a.effect as KeyframeEffect | null)?.target; return t instanceof Element && t.closest('.kb-hud') !== null && !(a instanceof CSSAnimation) && !(a instanceof CSSTransition); }).length; /* the HUD's smoke drifts by CSS, always; only a script's animation is the jolt's */
+    const counts = (): number[] => parts.map((p) => document.getAnimations().filter((a) => isScript(a) && (a.effect as KeyframeEffect | null)?.target === document.querySelector(p)).length);
+    /* The HUD's smoke drifts by CSS, always; only a script's animation is the jolt's. */
+    const inHud = (): number => document.getAnimations().filter((a) => { const t = (a.effect as KeyframeEffect | null)?.target; return isScript(a) && t instanceof Element && t.closest('.kb-hud') !== null; }).length;
     let firstAt = -1;
     let counted: number[] = [];
     let hud = 0;
     let fixed: string[] = [];
-    while (performance.now() - t0 < 700) {
+    let marked = 0;
+    /* A window past the jolt's end (410 + 260 ms), so a slow runner's stalled frames still see it. */
+    while (performance.now() - t0 < 900) {
       await new Promise((done) => requestAnimationFrame(done));
       const c = counts();
       hud += inHud();
       if (firstAt < 0 && c.every((n) => n > 0)) {
         firstAt = performance.now() - t0;
         counted = c;
-        /* The walk, once, while the jolt runs: every descendant of every marked part. */
+        /* The walk, once, while the jolt runs: every descendant of every marked part (four of them, so the walk is never of nothing). */
+        marked = document.querySelectorAll('[data-kb-jolt]').length;
         for (const part of document.querySelectorAll('[data-kb-jolt]')) {
           for (const el of part.querySelectorAll('*')) if (getComputedStyle(el).position === 'fixed') fixed.push(`${el.tagName.toLowerCase()}.${(el as HTMLElement).className} in ${part.tagName.toLowerCase()}.${(part as HTMLElement).className}`);
         }
       }
     }
-    return { firstAt, counted, hud, fixed };
+    return { firstAt, counted, hud, fixed, marked };
   }, PARTS);
   expect(seen.firstAt, 'the parts held an animation after the close press').toBeGreaterThan(0);
   expect(seen.firstAt).toBeLessThanOrEqual(600);
   expect(seen.counted).toEqual([1, 1, 1, 1]);
   expect(seen.hud).toBe(0);
+  expect(seen.marked).toBe(4);
   expect(seen.fixed).toEqual([]);
   /* After a second, nothing is left on any part. */
   await page.waitForTimeout(1000);
-  const left = await page.evaluate(() => [...document.querySelectorAll('[data-kb-jolt]')].map((el) => getComputedStyle(el).transform).filter((t) => t !== 'none'));
-  expect(left).toEqual([]);
+  const left = await page.evaluate(() => [...document.querySelectorAll('[data-kb-jolt]')].map((el) => getComputedStyle(el).transform));
+  expect(left).toHaveLength(4);
+  expect(left.filter((t) => t !== 'none')).toEqual([]);
 });
 
 test.describe('with reduced motion on the root', () => {
@@ -210,16 +218,18 @@ test.describe('with reduced motion on the root', () => {
     await bar(page).click();
     await expect(body(page)).toBeVisible();
     await settled(page, { loops: true });
-    const ran = await page.evaluate(async () => {
+    const ran = await page.evaluate(async (parts) => {
+      const isScript = (a: Animation) => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition);
       [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => /^Hide post #\d+ by /u.test(b.getAttribute('aria-label') ?? ''))!.click();
       let most = 0;
       const t0 = performance.now();
-      while (performance.now() - t0 < 700) {
+      while (performance.now() - t0 < 900) {
         await new Promise((done) => requestAnimationFrame(done));
-        most = Math.max(most, document.getAnimations().filter((a) => { const t = (a.effect as KeyframeEffect | null)?.target; return t instanceof Element && t.matches('[data-kb-jolt]'); }).length);
+        most = Math.max(most, document.getAnimations().filter((a) => { const t = (a.effect as KeyframeEffect | null)?.target; return isScript(a) && t instanceof Element && parts.some((p) => t.matches(p)); }).length);
       }
-      return most;
-    });
-    expect(ran).toBe(0);
+      return { most, marked: document.querySelectorAll('[data-kb-jolt]').length };
+    }, PARTS);
+    expect(ran.marked).toBe(4);
+    expect(ran.most).toBe(0);
   });
 });
