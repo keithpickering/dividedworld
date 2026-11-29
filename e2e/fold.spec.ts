@@ -153,3 +153,73 @@ test.describe('at a phone\'s width', () => {
     expect(lines.height).toBeLessThanOrEqual(lines.line + 1);
   });
 });
+
+/**
+ * The jolt on a close (docs/plans/2026-11-29-below-the-fold-sounds-design.md, items 5, 8 and 9, Task 6): the close of a row that moves shakes the
+ * board's four parts and never the glass, no fixed element sits inside a part while it runs (a transform makes a part the containing block of any),
+ * and nothing is left on a part afterward. Under reduced motion no part is animated.
+ */
+const PARTS = ['.kb-banner', '.kb-nav', 'main.kb-page', '.kb-footer'];
+
+test('a close jolts the banner, the nav, the page and the footer, and never the HUD, with no fixed element inside a part', async ({ page }) => {
+  await open(page, 'folded-light');
+  await page.evaluate(() => document.documentElement.setAttribute('data-kb-motion', 'full'));
+  await bar(page).click();
+  await expect(body(page)).toBeVisible();
+  await settled(page, { loops: true });
+  const seen = await page.evaluate(async (parts) => {
+    const toggle = [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => /^Hide post #\d+ by /u.test(b.getAttribute('aria-label') ?? ''))!;
+    const t0 = performance.now();
+    toggle.click();
+    const counts = (): number[] => parts.map((p) => document.getAnimations().filter((a) => (a.effect as KeyframeEffect | null)?.target === document.querySelector(p)).length);
+    const inHud = (): number => document.getAnimations().filter((a) => { const t = (a.effect as KeyframeEffect | null)?.target; return t instanceof Element && t.closest('.kb-hud') !== null && !(a instanceof CSSAnimation) && !(a instanceof CSSTransition); }).length; /* the HUD's smoke drifts by CSS, always; only a script's animation is the jolt's */
+    let firstAt = -1;
+    let counted: number[] = [];
+    let hud = 0;
+    let fixed: string[] = [];
+    while (performance.now() - t0 < 700) {
+      await new Promise((done) => requestAnimationFrame(done));
+      const c = counts();
+      hud += inHud();
+      if (firstAt < 0 && c.every((n) => n > 0)) {
+        firstAt = performance.now() - t0;
+        counted = c;
+        /* The walk, once, while the jolt runs: every descendant of every marked part. */
+        for (const part of document.querySelectorAll('[data-kb-jolt]')) {
+          for (const el of part.querySelectorAll('*')) if (getComputedStyle(el).position === 'fixed') fixed.push(`${el.tagName.toLowerCase()}.${(el as HTMLElement).className} in ${part.tagName.toLowerCase()}.${(part as HTMLElement).className}`);
+        }
+      }
+    }
+    return { firstAt, counted, hud, fixed };
+  }, PARTS);
+  expect(seen.firstAt, 'the parts held an animation after the close press').toBeGreaterThan(0);
+  expect(seen.firstAt).toBeLessThanOrEqual(600);
+  expect(seen.counted).toEqual([1, 1, 1, 1]);
+  expect(seen.hud).toBe(0);
+  expect(seen.fixed).toEqual([]);
+  /* After a second, nothing is left on any part. */
+  await page.waitForTimeout(1000);
+  const left = await page.evaluate(() => [...document.querySelectorAll('[data-kb-jolt]')].map((el) => getComputedStyle(el).transform).filter((t) => t !== 'none'));
+  expect(left).toEqual([]);
+});
+
+test.describe('with reduced motion on the root', () => {
+  test('a close starts no animation on any part', async ({ page }) => {
+    await open(page, 'folded-light');
+    await page.evaluate(() => document.documentElement.setAttribute('data-kb-motion', 'reduce'));
+    await bar(page).click();
+    await expect(body(page)).toBeVisible();
+    await settled(page, { loops: true });
+    const ran = await page.evaluate(async () => {
+      [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => /^Hide post #\d+ by /u.test(b.getAttribute('aria-label') ?? ''))!.click();
+      let most = 0;
+      const t0 = performance.now();
+      while (performance.now() - t0 < 700) {
+        await new Promise((done) => requestAnimationFrame(done));
+        most = Math.max(most, document.getAnimations().filter((a) => { const t = (a.effect as KeyframeEffect | null)?.target; return t instanceof Element && t.matches('[data-kb-jolt]'); }).length);
+      }
+      return most;
+    });
+    expect(ran).toBe(0);
+  });
+});

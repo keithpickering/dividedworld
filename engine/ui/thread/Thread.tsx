@@ -1140,10 +1140,11 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     } catch { setBoardUnread(true); }
   };
 
-  /* The bar's way out: read what is missing before the held posts if there is a gap (and show them anyway if it cannot be read). */
   /* The bar is fixed, so it is mounted in the frame, outside every jolted part (frame/glass-host.ts); with no frame it stays in place. */
   const glassHost = useContext(GlassHostCtx);
   const drawBar = (el: ReactElement) => glassHost ? createPortal(el, glassHost) : el;
+
+  /* The bar's way out: read what is missing before the held posts if there is a gap (and show them anyway if it cannot be read). */
   const showHeld = async () => {
     const f = feedRef.current;
     let first = ordered(f.held)[0]?.seq ?? null;
