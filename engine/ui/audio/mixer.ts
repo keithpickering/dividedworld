@@ -22,7 +22,7 @@
  *
  * A slot that carries `bytes` is a sound the instance makes itself (a generated hiss): the mixer asks it for its WAV in place of fetching `src`, and decodes, caches and plays it as a file's.
  *
- * A media element (a video's own sound) is routed through the graph by `element`: its source is made once (made once per element, since a second would throw), through a
+ * A media element (a video's own sound) is routed through the graph by `element`: its source is made once per element (a second would throw), through a
  * gain of its own that starts at 0 into the bus, and the element is unmuted only after it is connected, so the browser's autoplay rules let the picture run
  * before the unlock. A context that cannot make a source, or throws, leaves it muted. Unlike a loop, a bus turned off does not end it: the bus's level is 0
  * and the element plays on. `stop` fades its gain and then mutes it.
@@ -76,10 +76,13 @@ export interface Mixer {
   loop(slot: SoundSlot, o?: { group?: string; onStop?: (why: LoopStop) => void; cancelled?: () => boolean }): Promise<LoopHandle | null>;
   /**
    * Routes a media element's sound through the graph: its own gain into `bus`'s node, so the bus's setting, the limiter and the handle's `setGain`
-   * rule it. It returns at once. The handle works before the mixer is unlocked (the latest `setGain` wins) and the element stays as it is, muted,
-   * so the picture may play; at the unlock the element gets its source (made once per element, since a second would throw), the gain ramps from 0, and only
-   * then is it unmuted. A second `element` on the same element takes it over: the first's voice fades out over `EDGE_MS` and is disconnected. A context that cannot make a source, or throws, leaves it muted and the handle inert. A bus turned off ends nothing: its
-   * level is 0 and the element keeps playing. `stop` fades it out and mutes it.
+   * rule it. It returns at once. The handle works before the mixer is unlocked (the latest `setGain` wins). The element stays as it is, muted,
+   * so the picture may play. At the unlock the element gets its source (made once per element, since a second would throw).
+   * The gain then ramps from 0, and only after that is the element unmuted.
+   * A second `element` on the same element takes it over. The first's voice fades out over `EDGE_MS` and is disconnected, and the first handle's `setGain` and `stop` then do nothing.
+   * A context that cannot make a source, or throws, leaves the element muted and the handle inert.
+   * A bus turned off ends nothing: its level is 0 and the element keeps playing.
+   * `stop` fades it out and mutes it.
    */
   element(el: MediaElementLike, bus: SoundBus, o?: { gain?: number }): LoopHandle;
 }
@@ -378,7 +381,7 @@ export function createMixer(deps: MixerDeps): Mixer {
       return {
         setGain(g) {
           kept = typeof g === 'number' && Number.isFinite(g) ? Math.min(Math.max(g, 0), 1) : 0;
-          if (stopped || !node || !at) return;
+          if (stopped || !node || !at || voices.get(el) !== node) return;
           const now = at.currentTime;
           node.gain.cancelScheduledValues(now);
           node.gain.setValueAtTime(node.gain.value, now);
@@ -388,7 +391,8 @@ export function createMixer(deps: MixerDeps): Mixer {
           if (stopped) return;
           stopped = true;
           unattached.delete(attach);
-          if (!node || !at) return;
+          /* A superseded voice is already fading out and will be released; a re-ramp would be cut by that release. */
+          if (!node || !at || voices.get(el) !== node) return;
           const wanted = Math.max(typeof fadeMs === 'number' && Number.isFinite(fadeMs) ? fadeMs : 0, EDGE_MS);
           const now = at.currentTime;
           const voice = node;

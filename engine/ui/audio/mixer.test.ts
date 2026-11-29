@@ -1223,6 +1223,46 @@ describe('mixer', () => {
       for (const g of voices) assert.equal(g.disconnected, !live.has(g), 'only a live voice stays connected');
     });
 
+    it('62f. a superseded handle`s setGain is ignored: inside the supersede window the old voice keeps ramping to 0', async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const m = make();
+      await m.unlock();
+      const el = video();
+      const h1 = m.element(el, 'game');
+      h1.setGain(1);
+      const old = ctx.gains.find((g) => g === ctx.mediaSources[0]!.to)!;
+      const h2 = m.element(el, 'game');
+      h2.setGain(1);
+      const before = [...old.gain.log];
+      const targets = old.gain.targets.length;
+      h1.setGain(1);
+      assert.deepEqual(old.gain.log, before, 'the old voice`s gain was not touched');
+      assert.equal(old.gain.targets.length, targets, 'no new target set on the old voice');
+      assert.equal(lastRamp(old)![0], 0);
+      t.mock.timers.tick(EDGE_MS);
+      assert.equal(old.disconnected, true);
+    });
+
+    it('62g. a superseded handle`s stop does not re-ramp the old voice over its own fadeMs, and does not mute the element the new handle owns', async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const m = make();
+      await m.unlock();
+      const el = video();
+      const h1 = m.element(el, 'game');
+      h1.setGain(1);
+      const old = ctx.gains.find((g) => g === ctx.mediaSources[0]!.to)!;
+      const h2 = m.element(el, 'game');
+      h2.setGain(1);
+      const before = [...old.gain.log];
+      h1.stop(EDGE_MS * 10);
+      assert.deepEqual(old.gain.log, before, 'the old voice is already fading and is not re-ramped');
+      t.mock.timers.tick(EDGE_MS * 10 + 1);
+      assert.equal(old.disconnected, true);
+      assert.equal(el.muted, false, 'the new handle owns the element');
+      const live = ctx.gains.find((g) => g === ctx.mediaSources[0]!.to)!;
+      assert.equal(live.disconnected, false);
+    });
+
     it('63. a bus turned off takes the bus level to 0, keeps the element unmuted and attached, and fires no stop', async () => {
       const m = make();
       await m.unlock();
