@@ -156,7 +156,7 @@ function Host({ o }: { o: Options }) {
   const [covered, setCovered] = useState(o.covered ?? false);
   hub.setCovered = setCovered;
   const props: EffectProps = {
-    covered,
+    covered, obscure: () => {},
     post, plays, states: {}, released: new Set(), written: new Map(), reader: o.reader ?? { author: false, caster: false }, place: o.place ?? 'thread', reach: 'post', still: o.still ?? false, moment: o.moment ?? null,
     show: made.show, met: made.met, ink: NO_INK, holdScreen: () => {}, marks: null, save: made.save, release: made.release, nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
     children: <div data-kb-words-box><p data-kb-words>The words of the post.</p></div>,

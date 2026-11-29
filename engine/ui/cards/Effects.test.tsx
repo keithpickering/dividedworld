@@ -17,6 +17,7 @@ import type { Act, PlayMoment, Rewind } from '../data/api.ts';
 import { PlayerProvider } from '../player.tsx';
 import { buildWorld, testGlass, testInstance } from '../test-world.tsx';
 import { createClaims } from './claims.ts';
+import { useCovers } from './obscure.ts';
 import { MomentEffects, nestOrder, PostEffects, VersionEffects } from './Effects.tsx';
 import { CalloutProvider } from './Callout.tsx';
 import { LensProvider, useLensStore } from './Lens.tsx';
@@ -24,7 +25,7 @@ import { CoveredCtx, RowCoverCtx, type RowCover } from '../thread/cover.tsx';
 import { RowFoldCtx } from '../thread/fold.tsx';
 import { PlayProvider, usePlay, type PlayTarget } from './play.tsx';
 import { createPlays, hydrate, playOf } from './plays.ts';
-import type { CardUi, EffectProps, Written } from './types.ts';
+import type { CardUi, EffectProps, Obscured, Written } from './types.ts';
 
 /* Every rank a post's registry hands an effect, as `claims.at(key, rank)` is called: the rank an effect really receives. */
 const handed = vi.hoisted(() => ({ ranks: new Map<string, number>() }));
@@ -506,5 +507,40 @@ describe('a rewind\'s present frames the post with the redrawer innermost', () =
     expect(outward(w)).toEqual(['typist', 'two']);
     expect(w.closest('[data-kb-wrap="typist"]')!.closest('[data-kb-wrap="two"]')!.closest('.kb-moment')).not.toBeNull();
     expect(w.closest('.kb-moment')!.querySelector(':scope [data-kb-wrap="two"]')).not.toBeNull();
+  });
+});
+
+describe('a card says what it covers of the words (EffectProps.obscure)', () => {
+  const cover: Obscured = { at: () => true, version: 1 };
+  const Coverer = ({ children, obscure }: EffectProps): ReactNode => { useEffect(() => { obscure(cover); }, [obscure]); return <>{children}</>; };
+  const Probe = ({ seen }: { readonly seen: { covers: readonly Obscured[]; version: number }[] }): ReactNode => { seen.push(useCovers()); return <span data-kb-words>hi</span>; };
+  const mount = (seen: { covers: readonly Obscured[]; version: number }[]) => {
+    const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: [ui('one', { Effect: Coverer }), ui('two')], glass: {} }, settings: {} } as unknown as Kayfa;
+    const el = (names: string[]) => { const own = createPlays(); own.add(names.map((c, i) => play(c, i + 1))); return <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PostEffects plays={own} post={words} place="thread" nameOf={() => 'x'}><Probe seen={seen} /></PostEffects></PlayerProvider></KayfaProvider>; };
+    return { el };
+  };
+
+  test('useCovers inside the words sees the cover, and it is gone when the card unmounts', () => {
+    const seen: { covers: readonly Obscured[]; version: number }[] = [];
+    const { el } = mount(seen);
+    const { rerender } = render(el(['one']));
+    expect(seen.at(-1)?.covers).toEqual([cover]);
+    const versionWith = seen.at(-1)!.version;
+    rerender(el([]));
+    expect(seen.at(-1)?.covers).toEqual([]);
+    expect(seen.at(-1)?.version).not.toBe(versionWith);
+  });
+
+  test('every effect is given the same obscure on each render', () => {
+    const fns = new Set<EffectProps['obscure']>();
+    const Spy = ({ children, obscure }: EffectProps): ReactNode => { fns.add(obscure); return <>{children}</>; };
+    const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: [ui('one', { Effect: Spy })], glass: {} }, settings: {} } as unknown as Kayfa;
+    const store = createPlays();
+    store.add([play('one', 1)]);
+    const el = <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>hi</span></PostEffects></PlayerProvider></KayfaProvider>;
+    const { rerender } = render(el);
+    rerender(el);
+    expect(fns.size).toBe(1);
+    expect(typeof [...fns][0]).toBe('function');
   });
 });

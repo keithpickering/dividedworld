@@ -50,11 +50,12 @@ import { driveStore, drivesOfPlays, giftOf, useDriveGifts, type Gifts, type Play
 import { currentVersion, resolveWritten, versionAt, versionsOf } from './written.ts';
 import { actsOnPost, createPlays, hiddenByRewind, inPlayOrder, keepingKeys, livePlays, nextEnd, playOf, playsFallingOn, readSurface, shownPlays, TIMER_MOST, useAt, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
 import { createClaims, NO_INK } from './claims.ts';
+import { createCovers, CoversCtx, type Covers } from './obscure.ts';
 import { WORDS_BOX } from './body.ts';
 import { surfaceMost, type CardRules, type Reach } from '../../rules/cards.ts';
 import type { Span } from '../../rules/types.ts';
 import type { PostPlays } from './plays.ts';
-import type { CardPlay, CardUi, CardView, Drive, EffectPlace, EffectProps, Written } from './types.ts';
+import type { CardPlay, CardUi, CardView, Drive, EffectPlace, EffectProps, Obscured, Written } from './types.ts';
 import { glassInk } from './ink.ts';
 import { useOwnerOf } from '../thread/context.ts';
 import { CoveredCtx, rowRank, useCovered, useRowCover } from '../thread/cover.tsx';
@@ -163,6 +164,8 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const staged = useStaged();
   /* The post's ink registry, one for all its effects (claims.ts). */
   const claims = useMemo(createClaims, []);
+  /* What its effects cover of the words, one store for the post (obscure.ts), provided around the words box. */
+  const covering = useMemo(createCovers, []);
   /*
    * A surface play's face for its effect (`EffectProps.surface`): its cells and live Acts as the store holds them, and the three things an effect
    * does with it. Each play's `near`, and the object handed to its effect, are the same until what they say changes, so an effect may list them in its dependencies.
@@ -261,7 +264,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   /* The slot is the outermost thing here, so a play landing on the post mid-compose (a layer wrapping the words) never moves it in the tree: it would remount, and the card's drawing with it. */
   const slot = (inner: ReactNode) => (composing && play && Compose && bodyEl ? <ComposeSlot composing={composing} Compose={Compose} post={post} play={play} body={bodyEl}>{inner}</ComposeSlot> : inner);
   /* The post's words sit in `bodyEl`, a div the slot owns (so it is one element however the layers wrap it), innermost inside every layer but a card that writes's. */
-  const plain = (inner: ReactNode) => (composing && Compose && bodyEl ? <WordsIn el={bodyEl}>{inner}</WordsIn> : <div {...{ [WORDS_BOX]: '' }}>{inner}</div>);
+  const plain = (inner: ReactNode) => (composing && Compose && bodyEl ? <CoversCtx.Provider value={covering}><WordsIn el={bodyEl}>{inner}</WordsIn></CoversCtx.Provider> : <CoversCtx.Provider value={covering}><div {...{ [WORDS_BOX]: '' }}>{inner}</div></CoversCtx.Provider>);
   if (layers.every((l) => l.acting.length === 0) && !momentAct && !presenting) return <>{slot(plain(words))}</>;
   /* Each layer's cards in the order each was first played there; `nestOrder` says the order they nest in. */
   const firsts = layers.flatMap((l) => [...new Set(l.acting.map((p) => p.card))].map((key): Wrap => ({ reach: l.reach, key, mine: l.acting.filter((p) => p.card === key), of: l.of })));
@@ -290,7 +293,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
       if (layer && hosted === null) continue;
       const bound = (
         <BoundEffect
-          key={`${reach}:${key}`} Effect={Effect} store={plays} reach={reach} cardKey={key}
+          key={`${reach}:${key}`} Effect={Effect} store={plays} covers={covering} reach={reach} cardKey={key}
           post={post} plays={mine} states={of.states} released={of.released} place={place} marks={card.takeover ? marks : null}
           {...(drawnBody !== undefined ? { body: drawnBody } : {})}
           {...(redrawn && card.redraws !== true ? { redrawn: true as const } : {})}
@@ -539,19 +542,30 @@ export function useUntil(plays: readonly CardPlay[]): number {
  * not by where the post is drawn: a post is drawn once on a page, in its thread or in the ORIGIN box of a thread spun
  * from it, never both, so the two places never share a key at once.
  */
-function BoundEffect({ Effect, store, marks, cardKey: card, ...props }: Omit<EffectProps, 'show' | 'met' | 'holdScreen' | 'still' | 'moment' | 'covered'> & { readonly Effect: ComponentType<EffectProps>; readonly store: Plays; /** The card whose effect this is: not always its first play's card, where plays are lent to it (`handedOn`). */ readonly cardKey: string }) {
+function BoundEffect({ Effect, store, covers, marks, cardKey: card, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'met' | 'holdScreen' | 'still' | 'moment' | 'covered'> & { readonly Effect: ComponentType<EffectProps>; readonly store: Plays; /** The post's covers (obscure.ts), which `obscure` says this card's into. */ readonly covers: Covers; /** The card whose effect this is: not always its first play's card, where plays are lent to it (`handedOn`). */ readonly cardKey: string }) {
   const post = props.post.id;
   /* A view is a post's: an effect above the post, drawn on many posts at once, says none (its mark is its target's). */
   const own = props.reach === 'post';
   const show = useCallback((view: CardView | null) => { if (own) store.setView(post, card, view); }, [store, post, card, own]);
   useEffect(() => () => { if (own) store.setView(post, card, null); }, [store, post, card, own]);
+  const obscure = useObscure(covers, card, own);
   const met = useMeet(card);
   const holdScreen = useHoldScreen();
   const covered = useCovered();
   /* The card's sounds warm while its effect's code loads, so they are ready when the effect asks (`CardUi.sounds`). */
   useWarmSounds(useKayfa().ui.cards.find((c) => c.key === card)?.sounds);
   /* An effect may load on first use: until it lands the post shows its words (`children`), so a post never pops in without them. */
-  return <Suspense fallback={props.children}><Effect {...props} still={false} moment={null} show={show} met={met} holdScreen={holdScreen} covered={covered} marks={marks} /></Suspense>;
+  return <Suspense fallback={props.children}><Effect {...props} still={false} moment={null} show={show} obscure={obscure} met={met} holdScreen={holdScreen} covered={covered} marks={marks} /></Suspense>;
+}
+
+/**
+ * A card's `obscure`, bound to the post's covers and the card's key: stable for the pair, so an effect may list it in its dependencies. The card's cover is cleared when its effect is gone, as
+ * its view is, so a cover never outlives the effect that drew it. A card above the post covers none of this post's words (`own` is false), so it says nothing.
+ */
+function useObscure(covers: Covers, card: string, own: boolean): (cover: Obscured | null) => void {
+  const obscure = useCallback((cover: Obscured | null) => { if (own) covers.set(card, cover); }, [covers, card, own]);
+  useEffect(() => () => { if (own) covers.set(card, null); }, [covers, card, own]);
+  return obscure;
 }
 
 /* ------------------------------------------------------------------------------ a play's moment ---- */
@@ -715,6 +729,7 @@ export function MomentEffects({ moment, place, nameOf, onView, children }: {
   const counted = useMemo(() => withHandedOut(here.plays), [here.plays]);
   /* The moment's ink registry, one for all its effects (claims.ts), ranked as PostEffects ranks them. */
   const claims = useMemo(createClaims, []);
+  const covering = useMemo(createCovers, []);
   const at = useMemo(() => momentTime(moment), [moment]);
   /*
    * The tails of the plays then that write, at the version the play landed on (the post's own rows for it alone, so a tail that was made
@@ -744,18 +759,19 @@ export function MomentEffects({ moment, place, nameOf, onView, children }: {
   }, [counted, parts.above, ui.cards, writing, written]);
   /* The words box holds the words and the writing cards' wraps; every other wrap is outside it, as in PostEffects. */
   let wrapped: ReactNode = children;
-  if (order.inside === 0) wrapped = <div {...{ [WORDS_BOX]: '' }}>{wrapped}</div>;
+  const words = (node: ReactNode) => <CoversCtx.Provider value={covering}><div {...{ [WORDS_BOX]: '' }}>{node}</div></CoversCtx.Provider>;
+  if (order.inside === 0) wrapped = words(wrapped);
   for (const [rank, { key, reach, mine, written: tails }] of order.list.entries()) {
     const Effect = ui.cards.find((c) => c.key === key)!.Effect!;
     wrapped = (
-      <MomentEffect key={`${reach}:${key}`} Effect={Effect} card={key} at={at} onView={onView}
+      <MomentEffect key={`${reach}:${key}`} Effect={Effect} card={key} at={at} onView={onView} covers={covering}
         post={moment.version} {...(bodyText(moment.version) !== undefined ? { body: bodyText(moment.version)! } : {})} {...(order.redrawn && !redrawers.has(key) ? { redrawn: true as const } : {})} plays={mine} states={reach === 'post' ? here.states : NO_STATES} released={NONE_RELEASED}
         written={tails} {...(drawnAt !== null && reach === 'post' ? { version: drawnAt } : {})}
         reader={MOMENT_READER} place={place} reach={reach} nameOf={nameOf} ink={claims.at(`${reach}:${key}`, rank)}>
         {wrapped}
       </MomentEffect>
     );
-    if (rank + 1 === order.inside) wrapped = <div {...{ [WORDS_BOX]: '' }}>{wrapped}</div>;
+    if (rank + 1 === order.inside) wrapped = words(wrapped);
   }
   return <>{wrapped}</>;
 }
@@ -791,20 +807,21 @@ export function VersionEffects({ post, version, body, plays, written, nameOf = (
   const { ui, instance } = useKayfa();
   const writing = useMemo(() => writingKeys(instance.cards), [instance.cards]);
   const has = plays.filter((p) => written.has(p.id));
+  const covering = useMemo(createCovers, []);
   const order = nestOrder([...new Set(has.map((p) => p.card))].filter((k) => ui.cards.find((c) => c.key === k)?.Effect).map((key) => ({ key })), ui.cards, writing, ui.rowOrder);
   /* A redrawer has no written rows, so it never reaches `has`: the version is drawn as written, and no effect here is given `redrawn`. */
   let wrapped = children;
   for (const { key } of [...order.redraws, ...order.writing, ...order.rest, ...order.takeovers, ...order.covers]) {
     const Effect = ui.cards.find((c) => c.key === key)!.Effect!;
     wrapped = (
-      <StillEffect key={key} Effect={Effect} card={key}
+      <StillEffect key={key} Effect={Effect} card={key} covers={covering}
         post={post} {...(body !== undefined ? { body } : {})} plays={has.filter((p) => p.card === key)} states={NO_STATES} released={NONE_RELEASED} written={written} version={version}
         reader={{ author: false, caster: false }} place="thread" reach="post" nameOf={nameOf}>
         {wrapped}
       </StillEffect>
     );
   }
-  return <>{wrapped}</>;
+  return <CoversCtx.Provider value={covering}>{wrapped}</CoversCtx.Provider>;
 }
 const NO_STATES: Readonly<Record<Id, EffectState>> = Object.freeze({});
 
@@ -813,8 +830,8 @@ const NO_STATES: Readonly<Record<Id, EffectState>> = Object.freeze({});
  * handing the whole view to `onView`, which hears null when the effect is gone. Nothing it does is saved or sent: `save`, `release`, `give`
  * and a surface refuse without asking, `met` and `holdScreen` do nothing, and it has no marks and no wallet.
  */
-function MomentEffect({ Effect, card, at, onView, ...props }: Omit<EffectProps, 'show' | 'met' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'save' | 'release' | 'marks' | 'drives' | 'give' | 'moreGifts' | 'wallet' | 'surface'> & {
-  readonly Effect: ComponentType<EffectProps>; readonly card: string; readonly at: number; readonly onView: (card: string, view: CardView | null) => void;
+function MomentEffect({ Effect, card, at, onView, covers, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'met' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'save' | 'release' | 'marks' | 'drives' | 'give' | 'moreGifts' | 'wallet' | 'surface'> & {
+  readonly Effect: ComponentType<EffectProps>; readonly card: string; readonly at: number; readonly onView: (card: string, view: CardView | null) => void; readonly covers: Covers;
 }) {
   const { instance, ui } = useKayfa();
   const rules = instance.cards.find((c) => c.key === card);
@@ -827,21 +844,23 @@ function MomentEffect({ Effect, card, at, onView, ...props }: Omit<EffectProps, 
   const own = props.reach === 'post';
   const show = useCallback((view: CardView | null) => { if (own) latest.current(card, view); }, [card, own]);
   useEffect(() => () => { if (own) latest.current(card, null); }, [card, own]);
+  const obscure = useObscure(covers, card, own);
   useWarmSounds(ui.cards.find((c) => c.key === card)?.sounds);
-  return <Suspense fallback={props.children}><Effect {...props} still={false} moment={moment} covered={false} show={show} met={nothing} holdScreen={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} {...(surface ? { surface } : {})} /></Suspense>;
+  return <Suspense fallback={props.children}><Effect {...props} still={false} moment={moment} covered={false} show={show} obscure={obscure} met={nothing} holdScreen={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} {...(surface ? { surface } : {})} /></Suspense>;
 }
 
 /**
  * One card's effect on a History version, still: it draws a writing card's tail whole from that version's own rows and takes no input
  * (`EffectProps.still`). Nothing it does is saved or sent, and it says nothing to any frame.
  */
-function StillEffect({ Effect, card, ...props }: Omit<EffectProps, 'show' | 'met' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'save' | 'release' | 'marks' | 'drives' | 'give' | 'moreGifts' | 'wallet' | 'surface' | 'ink'> & {
-  readonly Effect: ComponentType<EffectProps>; readonly card: string;
+function StillEffect({ Effect, card, covers, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'met' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'save' | 'release' | 'marks' | 'drives' | 'give' | 'moreGifts' | 'wallet' | 'surface' | 'ink'> & {
+  readonly Effect: ComponentType<EffectProps>; readonly card: string; readonly covers: Covers;
 }) {
   const { instance } = useKayfa();
   const rules = instance.cards.find((c) => c.key === card);
   const surface = useMemo(() => (rules?.surface ? momentSurface(surfaceMost(card, rules.surface.limitKey, instance.settings)) : undefined), [rules, card, instance.settings]);
-  return <Suspense fallback={props.children}><Effect {...props} still moment={null} covered={false} show={nothing} met={nothing} holdScreen={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} ink={NO_INK} {...(surface ? { surface } : {})} /></Suspense>;
+  const obscure = useObscure(covers, card, true);
+  return <Suspense fallback={props.children}><Effect {...props} still moment={null} covered={false} show={nothing} obscure={obscure} met={nothing} holdScreen={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} ink={NO_INK} {...(surface ? { surface } : {})} /></Suspense>;
 }
 
 export { useNarrow, useSheet } from '../media.ts';
