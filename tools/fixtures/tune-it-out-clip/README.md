@@ -5,7 +5,8 @@ only `instances/divided-world/ui/tune-it-out/clips/`. They are ours, made from f
 they carry the repository's terms and show no one else's work.
 
 `tools/test-clips.mjs` runs `tools/check-clips.mjs` over them, so its duration readers are driven over the files ffmpeg
-really writes and not only over hand-made boxes.
+really writes and not only over hand-made boxes. The browser shots in
+`docs/research/2026-11-29-tune-it-out-clips-shots/` play them.
 
 They were made with `tools/cut-clip.mjs`, the owner's own tool, from a six-second source:
 
