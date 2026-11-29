@@ -1,0 +1,72 @@
+/**
+ * The words a post SHOWED in a range of its body, for a quote (thread/SelectionQuote.tsx) and a copy (copy.ts); neutral ground, so the two depend on this and not on each other.
+ *
+ * What is quoted is what the post SHOWED, read by walking the selected range through the body's own DOM, never `Selection.toString()`:
+ * that would carry a shut spoiler's hidden words, the spoiler's screen-reader name, a picture's alt text and the words of a layer
+ * that left (inert), and a quote must never hold words the reader did not see. The walk leaves out anything hidden from sight or
+ * from a screen reader (`aria-hidden`, `hidden`, `inert`, `.kb-visually-hidden`), a Lens, a shut `<details>`'s body, a quoted
+ * author's line (it names the author, it is not the post's words) and anything that is not text (images, video). A line break
+ * stays a line break, between paragraphs and at a `<br>`.
+ *
+ * The data-kb-quotable contract. A renderer says what a quote may hold by marking an element, and the mark outranks every other
+ * rule above on that element (the engine never names an instance's classes; an instance marks its own markup):
+ *   data-kb-quotable="shown"   words the post shows although they are aria-hidden (a layer that replaces the words under it, such as
+ *                              a strip of label tape bearing its replacement): read.
+ *   data-kb-quotable="hidden"  chrome or words the post does not show as its own (a control, a face label, the words a layer covers,
+ *                              an older version drawn inside the same article): skipped, and a selection that starts or ends in one
+ *                              is no selection of the post.
+ */
+import { wordCovered, type CoveredAt } from './judge.ts';
+
+const SKIPPED = '[aria-hidden="true"], [hidden], [inert], .kb-visually-hidden, .kb-lens, cite.kb-quote-from, script, style, template, img, svg, video, iframe, audio, canvas';
+/** What a renderer marked an element as: see the contract above. */
+const quotable = (el: Element) => el.getAttribute('data-kb-quotable');
+const BLOCKS = new Set(['P', 'DIV', 'LI', 'UL', 'OL', 'BLOCKQUOTE', 'PRE', 'HR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'TABLE', 'TR', 'DETAILS', 'SUMMARY']);
+
+/**
+ * The shown words of `range` inside `body`. With a `judge` (where a card's cover is, in viewport px) a word covered at its box's center row, half or more of it, is left out too, as a skipped element is: the word
+ * and the spaces after it go, so no double space is left and a line break stays (docs/plans/2026-11-29-obstacles-block-what-they-cover-design.md, section 2.3).
+ */
+export function shownWords(body: HTMLElement, range: Range, judge?: CoveredAt): string {
+  let out = '';
+  /* True while the last thing written is a line break the walk made itself (a block edge), not one the player typed. */
+  let fresh = false;
+  /* True right after the walk skipped an element, until the next words are written: the spaces on both sides of what it skipped are one gap, not two. */
+  let skipped = false;
+  const line = () => { out = out.replace(/[ \t]+$/u, ''); if (out !== '' && !out.endsWith('\n')) { out += '\n'; fresh = true; } };
+  const walk = (n: Node) => {
+    if (n.nodeType === 3) {
+      if (!range.intersectsNode(n)) return;
+      const data = (n as Text).data;
+      const from = n === range.startContainer ? range.startOffset : 0;
+      let part = data.slice(from, n === range.endContainer ? range.endOffset : data.length);
+      if (judge) part = part.replace(/\S+[ \t]*/gu, (word, at: number) => {
+        const r = document.createRange();
+        r.setStart(n, from + at);
+        r.setEnd(n, from + at + word.trimEnd().length);
+        return wordCovered(r, judge) ? '' : word;
+      });
+      /* A line the walk started begins at its first word: the space a skipped element left behind is not the line's. Words as typed keep
+         their spaces, and so does everything in preformatted text. */
+      const keep = (!fresh && !(skipped && /[ \t]$/u.test(out))) || n.parentElement?.closest('pre') != null;
+      const add = keep ? part : part.replace(/^[ \t]+/u, '');
+      if (add !== '') { out += add; fresh = false; skipped = false; }
+      return;
+    }
+    if (n.nodeType !== 1) return;
+    const el = n as Element;
+    const mark = quotable(el);
+    if (!range.intersectsNode(el)) return;
+    if (mark === 'hidden' || (mark !== 'shown' && el.matches(SKIPPED))) { skipped = true; return; }
+    if (el.tagName === 'BR') { out += '\n'; fresh = false; return; }
+    const block = BLOCKS.has(el.tagName);
+    if (block) line();
+    /* A shut spoiler shows its title and hides its body. */
+    const shut = el.tagName === 'DETAILS' && !(el as HTMLDetailsElement).open;
+    for (const child of el.childNodes) if (!shut || (child as Element).tagName === 'SUMMARY') walk(child);
+    if (block) line();
+  };
+  walk(body);
+  return out.replace(/^\n+/u, '').trimEnd();
+}
+

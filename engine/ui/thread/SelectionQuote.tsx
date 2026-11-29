@@ -4,7 +4,7 @@
  * selection that crosses posts, or lies outside a body (the postbit, a signature, the reactions), shows nothing. The whole-post
  * Quote button and trimming in the reply box stay the keyboard path.
  *
- * What is quoted is what the post SHOWED, read by walking the selected range through the body's own DOM, never `Selection.toString()`:
+ * What is quoted is what the post SHOWED (the walk is `shownWords`, cards/shown.ts, which also holds the data-kb-quotable contract and is what a copy reads, cards/copy.ts), read by walking the selected range through the body's own DOM, never `Selection.toString()`:
  * that would carry a shut spoiler's hidden words, the spoiler's screen-reader name, a picture's alt text and the words of a layer
  * that left (inert), and a quote must never hold words the reader did not see. The walk leaves out anything hidden from sight or
  * from a screen reader (`aria-hidden`, `hidden`, `inert`, `.kb-visually-hidden`), a Lens, a shut `<details>`'s body, a quoted
@@ -22,8 +22,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Act } from '../data/api.ts';
-import { coversOfBody } from '../cards/obscure.ts';
-import { wordCovered } from '../cards/judge.ts';
+import { coveredAt, coversOfBody } from '../cards/obscure.ts';
+import { shownWords } from '../cards/shown.ts';
 
 export interface Selected {
   /** The post body the selection lies in. */
@@ -35,11 +35,6 @@ export interface Selected {
 }
 
 const BODY = '.kb-bb';
-const SKIPPED = '[aria-hidden="true"], [hidden], [inert], .kb-visually-hidden, .kb-lens, cite.kb-quote-from, script, style, template, img, svg, video, iframe, audio, canvas';
-/** What a renderer marked an element as: see the contract above. */
-const quotable = (el: Element) => el.getAttribute('data-kb-quotable');
-const BLOCKS = new Set(['P', 'DIV', 'LI', 'UL', 'OL', 'BLOCKQUOTE', 'PRE', 'HR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'TABLE', 'TR', 'DETAILS', 'SUMMARY']);
-
 /** The post body a node is in: a post's own words, not a signature's, with the number of the post it belongs to. */
 function bodyAt(node: Node): { readonly body: HTMLElement; readonly seq: number } | null {
   const el = node.nodeType === 1 ? (node as Element) : node.parentElement;
@@ -52,61 +47,20 @@ function bodyAt(node: Node): { readonly body: HTMLElement; readonly seq: number 
 }
 
 /**
- * The shown words of `range` inside `body`. With a `judge` (where a card's cover is, in viewport px) a word covered at its box's center row, half or more of it, is left out too, as a skipped element is: the word
- * and the spaces after it go, so no double space is left and a line break stays (docs/plans/2026-11-29-obstacles-block-what-they-cover-design.md, section 2.3).
- */
-export function shownWords(body: HTMLElement, range: Range, judge?: (x: number, y: number) => boolean): string {
-  let out = '';
-  /* True while the last thing written is a line break the walk made itself (a block edge), not one the player typed. */
-  let fresh = false;
-  const line = () => { out = out.replace(/[ \t]+$/u, ''); if (out !== '' && !out.endsWith('\n')) { out += '\n'; fresh = true; } };
-  const walk = (n: Node) => {
-    if (n.nodeType === 3) {
-      if (!range.intersectsNode(n)) return;
-      const data = (n as Text).data;
-      const from = n === range.startContainer ? range.startOffset : 0;
-      let part = data.slice(from, n === range.endContainer ? range.endOffset : data.length);
-      if (judge) part = part.replace(/\S+[ \t]*/gu, (word, at: number) => {
-        const r = document.createRange();
-        r.setStart(n, from + at);
-        r.setEnd(n, from + at + word.trimEnd().length);
-        return wordCovered(r, judge) ? '' : word;
-      });
-      /* A line the walk started begins at its first word: the space a skipped element left behind is not the line's. Words as typed keep
-         their spaces, and so does everything in preformatted text. */
-      const keep = !fresh || n.parentElement?.closest('pre') != null;
-      const add = keep ? part : part.replace(/^[ \t]+/u, '');
-      if (add !== '') { out += add; fresh = false; }
-      return;
-    }
-    if (n.nodeType !== 1) return;
-    const el = n as Element;
-    const mark = quotable(el);
-    if (mark === 'hidden' || (mark !== 'shown' && el.matches(SKIPPED)) || !range.intersectsNode(el)) return;
-    if (el.tagName === 'BR') { out += '\n'; fresh = false; return; }
-    const block = BLOCKS.has(el.tagName);
-    if (block) line();
-    /* A shut spoiler shows its title and hides its body. */
-    const shut = el.tagName === 'DETAILS' && !(el as HTMLDetailsElement).open;
-    for (const child of el.childNodes) if (!shut || (child as Element).tagName === 'SUMMARY') walk(child);
-    if (block) line();
-  };
-  walk(body);
-  return out.replace(/^\n+/u, '').trimEnd();
-}
-
-/**
  * What the range quotes, or null when it is not a selection of one post's shown words: both ends in the same body (an end at the very start
  * of whatever follows the body, which is where a triple click on its last paragraph ends, counts as inside it), and some shown words between.
+ *
+ * `judged` says whether the words a card covers are left out. Judging measures every selected word, which is too much for what runs on every `selectionchange` (each move of a drag):
+ * the offer's look passes false (the words the shown walk reads, which says whether there is anything to offer) and the press reads again judged, when the quote is made.
  */
-export function readRange(range: Range): Selected | null {
+export function readRange(range: Range, judged = true): Selected | null {
   if (range.collapsed) return null;
   const from = bodyAt(range.startContainer);
   if (!from) return null;
   const to = bodyAt(range.endContainer);
   if (to ? to.body !== from.body : range.endOffset !== 0 || [...document.querySelectorAll<HTMLElement>(BODY)].some((b) => b !== from.body && range.intersectsNode(b))) return null;
   const covers = coversOfBody(from.body);
-  const text = shownWords(from.body, range, covers && covers.all().length > 0 ? (x, y) => covers.all().some((c) => c.at(x, y)) : undefined);
+  const text = shownWords(from.body, range, judged && covers && covers.all().length > 0 ? coveredAt(covers) : undefined);
   return text === '' ? null : { ...from, text };
 }
 
@@ -118,7 +72,8 @@ function placeFor(range: Range, body: HTMLElement): { readonly x: number; readon
   return { x: Math.max(0, Math.min(last.right, wide - 120)) + window.scrollX, y: last.bottom + window.scrollY + 4 };
 }
 
-interface Offer { readonly act: Act; readonly text: string; readonly x: number; readonly y: number; readonly key: string }
+/** `range` is a copy of the selection's range: the press reads it again, judged, and some browsers collapse the selection as the press lands. */
+interface Offer { readonly act: Act; readonly text: string; readonly range: Range; readonly x: number; readonly y: number; readonly key: string }
 
 export function SelectionQuote({ actOf, quote }: {
   /** The quotable Act of a post number on this page, if any. */
@@ -135,7 +90,7 @@ export function SelectionQuote({ actOf, quote }: {
     const look = () => {
       const selection = window.getSelection();
       const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
-      const read = range ? readRange(range) : null;
+      const read = range ? readRange(range, false) : null;
       const act = read ? actOf(read.seq) : undefined;
       if (!range || !read || !act) {
         if (pressing.current) return;
@@ -145,7 +100,7 @@ export function SelectionQuote({ actOf, quote }: {
       }
       const key = `${act.id}\n${read.text}`;
       if (dismissed.current === key) { setOffer(null); return; }
-      setOffer((was) => (was && was.key === key ? was : { act, text: read.text, key, ...placeFor(range, read.body) }));
+      setOffer((was) => (was && was.key === key ? was : { act, text: read.text, range: range.cloneRange(), key, ...placeFor(range, read.body) }));
     };
     document.addEventListener('selectionchange', look);
     return () => document.removeEventListener('selectionchange', look);
@@ -173,7 +128,9 @@ export function SelectionQuote({ actOf, quote }: {
   const press = useCallback(() => {
     if (!offer) return;
     pressing.current = false;
-    quote(offer.act, offer.text);
+    /* Judged now, once: the words a card covers as they stand when the quote is made. */
+    const read = readRange(offer.range);
+    if (read) quote(offer.act, read.text);
     window.getSelection()?.removeAllRanges();
     setOffer(null);
   }, [offer, quote]);

@@ -23,6 +23,11 @@ export interface Covers {
   snapshot(): CoversNow;
 }
 
+/** The judge of a post's covers, as the quote and the copy ask it: where any card's cover is over a point (viewport px), as the covers stand when it is called. */
+export function coveredAt(covers: Covers): (x: number, y: number) => boolean {
+  return (x, y) => covers.all().some((c) => c.at(x, y));
+}
+
 /** The covers and a number that changes whenever any of them does (a cover set, replaced or cleared). */
 export interface CoversNow { readonly covers: readonly Obscured[]; readonly version: number }
 
