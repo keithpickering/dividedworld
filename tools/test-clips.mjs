@@ -138,6 +138,7 @@ function clip(key, seconds, { rowOver = {}, extra = {}, webmOpts = {}, mp4Opts =
 
 /* ---- green: the empty folder, no folder, and a good clip with and without an .srt ---- */
 green('an empty folder (clips.json of [] and a CREDITS.md)', scratch({ 'CREDITS.md': '# Credits\n' }, []));
+green('the owner\'s how-to (README.md) beside the clips', scratch({ 'CREDITS.md': '# Credits\n', 'README.md': '# Clips\n' }, []));
 {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'clips-'));
   fs.mkdirSync(path.join(root, 'instances', 'x', 'ui'), { recursive: true });
@@ -192,6 +193,7 @@ green('an empty folder (clips.json of [] and a CREDITS.md)', scratch({ 'CREDITS.
 }
 { /* 3 */
   const c = clip('big-bunny', 30);
+  red('a stray NOTES.md (only README.md and CREDITS.md are documents here)', scratch({ ...c.files, 'NOTES.md': 'hello' }, [c.row]), /NOTES\.md.*is not a clip file/);
   red('a stray notes.txt', scratch({ ...c.files, 'notes.txt': 'hello' }, [c.row]), /notes\.txt.*is not a clip file/);
   red('a folder inside clips/', scratch({ ...c.files, 'deeper': null }, [c.row]), /deeper.*is a folder/);
 }

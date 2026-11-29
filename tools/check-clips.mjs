@@ -12,7 +12,8 @@
  * Every such folder, of every instance, must pass:
  *
  * 1. every `.webm` and `.mp4` has a manifest row, and every row's two files are in the folder;
- * 2. the folder holds nothing but `.webm`, `.mp4` and `.srt` regular files, `clips.json` and `CREDITS.md`: a stray
+ * 2. the folder holds nothing but `.webm`, `.mp4` and `.srt` regular files, `clips.json`, `CREDITS.md` and the
+ *    owner's how-to, `README.md` (which the plan adds beside the clips, past the design's list): a stray
  *    file is a fault of its own, named, and so is a folder;
  * 3. every key is kebab case, and no key has two rows;
  * 4. every caption is non-blank and in `[brackets]`, and every source is non-blank;
@@ -164,11 +165,11 @@ function folderFaults(dir) {
 
   const files = [];
   for (const n of fs.readdirSync(dir).sort()) {
-    if (n === 'clips.json' || n === 'CREDITS.md') continue;
+    if (n === 'clips.json' || n === 'CREDITS.md' || n === 'README.md') continue;
     const st = fs.statSync(path.join(dir, n));
-    if (st.isDirectory()) at(n, 'is a folder (only clip files, clips.json and CREDITS.md belong in clips/)');
+    if (st.isDirectory()) at(n, 'is a folder (only clip files, clips.json, CREDITS.md and README.md belong in clips/)');
     else if (!st.isFile()) at(n, 'is not a regular file');
-    else if (!/\.(webm|mp4|srt)$/.test(n)) at(n, 'is not a clip file (only .webm, .mp4, .srt, clips.json and CREDITS.md belong in clips/)');
+    else if (!/\.(webm|mp4|srt)$/.test(n)) at(n, 'is not a clip file (only .webm, .mp4, .srt, clips.json, CREDITS.md and README.md belong in clips/)');
     else files.push(n);
   }
 
