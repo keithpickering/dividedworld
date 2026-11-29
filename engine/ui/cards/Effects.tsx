@@ -488,7 +488,7 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
     let stamps: number[] = [];
     let timer: ReturnType<typeof setTimeout> | null = null;
     const observed = () => {
-      const t = Date.now();
+      const t = performance.now();
       stamps = stamps.filter((s) => t - s < WINDOW_MS);
       if (stamps.length >= WINDOW_MOST) {
         timer ??= setTimeout(() => { timer = null; stamps = []; judge(); }, WINDOW_MS);
