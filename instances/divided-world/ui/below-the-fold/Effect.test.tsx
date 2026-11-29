@@ -240,6 +240,16 @@ describe('Below the Fold', () => {
       expect(jolt).toHaveBeenCalledTimes(1);
     });
 
+    test("the Lens's press control sounds once per press, as the bar does", () => {
+      vi.useFakeTimers();
+      const { show } = setup();
+      act(() => { (last(show).controls[0] as { run: () => void }).run(); });
+      expect(played).toEqual([['below-the-fold.open', OPTS]]);
+      act(() => { (last(show).controls[0] as { run: () => void }).run(); });
+      expect(keys()).toEqual(['below-the-fold.open', 'below-the-fold.slam']);
+      expect(jolt).toHaveBeenCalledTimes(1);
+    });
+
     test('a row that moves: opening plays the open; closing plays the close and jolts once, at 410 ms', () => {
       vi.useFakeTimers();
       const { rerender, props } = setup(row(false, true));

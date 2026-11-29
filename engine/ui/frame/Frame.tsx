@@ -103,7 +103,7 @@ export function Frame({ children }: { readonly children: ReactNode }) {
       <OpenThreadProvider>
         <PlayProvider>
         <GlassHostCtx.Provider value={host}>
-        <div ref={setHost} className="kb-frame" data-kb-loading={pending ? true : undefined}>
+        <div className="kb-frame" data-kb-loading={pending ? true : undefined}>
           <Wobble />
           <header className="kb-banner" data-kb-jolt="">
             {/* The name and, under it, the tagline: the masthead (frame.css, .kb-masthead). */}
@@ -134,6 +134,8 @@ export function Frame({ children }: { readonly children: ReactNode }) {
             </ul>
           </nav>
           <main ref={main} className="kb-page" data-kb-jolt="" tabIndex={-1} aria-busy={pending ? true : undefined}>{children}</main>
+          {/* The glass host (glass-host.ts): glass a screen draws, mounted outside every jolted part, in the tab order where the page ends. */}
+          <div ref={setHost} className="kb-glass-host" />
           {/*
             * The footer ends every board page: the credit, two links (Source, where this deployment's source can be had, which AGPL section 13
             * asks of every deployment, and License & credits, the /license page), the credit for the theme's art while a theme with art is on

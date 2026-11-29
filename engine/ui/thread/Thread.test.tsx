@@ -956,14 +956,19 @@ describe('live updates', () => {
       deliver(() => { tapped().onAct?.(live(w.thread, 6, w.spritey)); tapped().onAct?.(live(w.thread, 7, w.pipe)); });
     };
 
-    test('in a frame, the bar is a child of the frame and outside the page, so no jolted part holds it; its button still shows the held posts', async () => {
+    test('in a frame, the bar is drawn in the frame\'s glass host, outside the page, so no jolted part holds it, and keeps its tab order; its button still shows the held posts', async () => {
       const w = world(5);
       await arrive(w);
       const bar = await screen.findByRole('button', { name: '2 new posts' });
       const box = bar.closest('.kb-new-bar')!;
-      expect(box.parentElement).toBe(document.querySelector('.kb-frame'));
+      expect(box.parentElement).toBe(document.querySelector('.kb-frame > .kb-glass-host'));
       expect(document.querySelector('main.kb-page')!.contains(box)).toBe(false);
       expect(box.closest('[data-kb-jolt]')).toBeNull();
+      /* It keeps its place in the tab order: after the page's posts, before the footer and the HUD. */
+      const after = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      expect(after(document.querySelector('main.kb-page')!, box)).toBe(true);
+      expect(after(box, document.querySelector('footer.kb-footer')!)).toBe(true);
+      expect(after(box, document.querySelector('.kb-hud')!)).toBe(true);
       await userEvent.click(bar);
       await screen.findByRole('article', { name: /^Post 7 /u });
       expect(screen.queryByRole('button', { name: /new posts?$/u })).toBeNull();
@@ -977,7 +982,7 @@ describe('live updates', () => {
       deliver(() => tapped().onAct?.(live(w.thread, 46, w.spritey)));
       const bar = await screen.findByRole('link', { name: '1 new post on page 3' });
       expect(bar).toHaveAttribute('href', `/t/${w.thread}?page=3#post-46`);
-      expect(bar.closest('.kb-new-bar')!.parentElement).toBe(document.querySelector('.kb-frame'));
+      expect(bar.closest('.kb-new-bar')!.parentElement).toBe(document.querySelector('.kb-frame > .kb-glass-host'));
     });
 
     test('with no frame, the bar is drawn in the thread as before', async () => {
