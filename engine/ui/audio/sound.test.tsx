@@ -433,14 +433,17 @@ describe('the page sound', () => {
 
     test('with the game bus off, the caption is still held by gain, and the element stays attached', async () => {
       const { result } = renderHook(() => useSound(), { wrapper: wrap });
+      on('interface'); // the game bus off, said rather than left to the default
       await gesture();
       const el = video();
       let handle!: Loop;
       await act(async () => { handle = result.current.element(el, { id: 'clip', caption: words }); await Promise.resolve(); });
+      expect(el.muted).toBe(false);
       act(() => handle.setGain(0.9));
       expect(captions.lines().at(-1)).toMatchObject({ text: 'clip caption', held: true });
       act(() => handle.setGain(0));
       expect(captions.lines()).toEqual([]);
+      expect(el.muted).toBe(false);
       act(() => handle.stop(0));
     });
   });
