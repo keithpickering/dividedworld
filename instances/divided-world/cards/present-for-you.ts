@@ -3,6 +3,10 @@
  * post's author can open it (docs/plans/2026-11-27-season-two-cards-design.md, sections 1.4 and 6). Opening lands the gift on the post as the giver's own play, tried then through every
  * landing check a cast would meet; a gift that cannot land goes back to the giver's hand, and so does a gift in a box an admin ends.
  *
+ * A box holds one of three things (docs/plans/2026-11-28-gear-in-the-giftbox-design.md): a Move to spring (landed on the post when the box is opened, as above), a card to give (into the opener's
+ * hand, any card but one out of print, a present included), or a piece of gear to give (into the opener's wardrobe). A given card or gear lands nowhere, so it meets no landing check, and costs
+ * the giver nothing but the box; if an admin ends the box first it goes back to the giver. Once a box is opened, its open Act names what was inside, for every reader.
+ *
  * Its rules are its place and what it carries. The box is configured with nothing: the gift is the wrapper's second argument (`CardRules.wraps`), kept in a table the giver alone reads, so
  * nothing the box's Act, its payload or its price says hints at what is inside. The box costs nothing more to play than the 1.50 it sold for. What the gift costs to play on the post
  * (a long post's surcharge, a writing card's words) is charged at the wrap beside it, from the gift's own rules, and never given back for a box left unopened or ended (#1274).

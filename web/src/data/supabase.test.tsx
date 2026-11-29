@@ -1104,15 +1104,6 @@ describe('failures', () => {
     expect(h.to('rpc/cutting_acts')).toHaveLength(1);
   });
 
-  it('reads the card of a returned gift through my_returned_gifts, asks only for ids, and keeps what the server answers', async () => {
-    const h = harness((r) => (r.url.pathname === `${REST}/rpc/my_returned_gifts` ? json([{ box: A, card: 'typist' }, { box: 5, card: 'x' }, { box: B }]) : rows([])));
-    expect(await h.api.returnedGifts([A, B, A, 'not an id', "1),(2"])).toEqual({ [A]: 'typist' });
-    expect(h.to('rpc/my_returned_gifts')).toHaveLength(1);
-    expect(h.to('rpc/my_returned_gifts')[0]?.body).toEqual({ boxes: [A, B] });
-    expect(await h.api.returnedGifts([])).toEqual({});
-    expect(h.to('rpc/my_returned_gifts')).toHaveLength(1);
-  });
-
   it('reads no Acts where cutting_acts finds none', async () => {
     const h = harness((r) => (r.url.pathname === `${REST}/rpc/cutting_acts` ? json([]) : rows([ACT_ROW])));
     expect(await h.api.actsCutting([A])).toEqual([]);
@@ -1567,14 +1558,25 @@ describe('buying and playing a card', () => {
 
   it('wraps a card in a present apart from the box\'s configuration, and opens one through the act function, answering what landed or why not', async () => {
     const h = harness((r) => (r.url.pathname === '/functions/v1/act' ? json(r.body && (r.body as { action?: string }).action === 'openGift' ? { box: A, did: 'returned', why: 'this post\'s Shield turns away cards up to uncommon', open: ACT_ROW, gift: null } : ACT_ROW) : undefined));
-    expect(await h.api.playCard('present', B, A, {}, '', undefined, undefined, undefined, undefined, undefined, { card: 'blot', config: { size: 2 } })).toEqual({ ok: true, value: ACT });
-    expect(await h.api.openGift(A)).toEqual({ ok: true, value: { box: A, did: 'returned', gift: null, why: 'this post\'s Shield turns away cards up to uncommon' } });
+    expect(await h.api.playCard('present', B, A, {}, '', undefined, undefined, undefined, undefined, undefined, { kind: 'card', card: 'blot', config: { size: 2 }, how: 'spring' })).toEqual({ ok: true, value: ACT });
+    expect(await h.api.openGift(A)).toEqual({ ok: true, value: { box: A, did: 'returned', gift: null, why: 'this post\'s Shield turns away cards up to uncommon', inside: null } });
     expect(h.log.filter((r) => r.url.pathname === '/functions/v1/act').map((r) => r.body)).toEqual([
-      { action: 'playCard', card: 'present', character: B, target: A, config: {}, message: '', gift: { card: 'blot', config: { size: 2 } } },
+      { action: 'playCard', card: 'present', character: B, target: A, config: {}, message: '', gift: { kind: 'card', card: 'blot', config: { size: 2 }, how: 'spring' } },
       { action: 'openGift', box: A },
     ]);
     const landed = harness((r) => (r.url.pathname === '/functions/v1/act' ? json({ box: A, did: 'landed', why: null, open: ACT_ROW, gift: ACT_ROW }) : undefined));
-    expect(await landed.api.openGift(A)).toEqual({ ok: true, value: { box: A, did: 'landed', gift: ACT, why: null } });
+    expect(await landed.api.openGift(A)).toEqual({ ok: true, value: { box: A, did: 'landed', gift: ACT, why: null, inside: null } });
+    const given = harness((r) => (r.url.pathname === '/functions/v1/act' ? json({ box: A, did: 'given', why: null, open: { ...ACT_ROW, payload: { box: A, did: 'given', inside: { gear: 'hat' } } }, gift: null }) : undefined));
+    expect(await given.api.openGift(A)).toEqual({ ok: true, value: { box: A, did: 'given', gift: null, why: null, inside: { gear: 'hat' } } });
+    const card = harness((r) => (r.url.pathname === '/functions/v1/act' ? json({ box: A, did: 'given', why: null, open: { ...ACT_ROW, payload: { inside: { card: 'blot' } } }, gift: null }) : undefined));
+    expect(await card.api.openGift(A)).toEqual({ ok: true, value: { box: A, did: 'given', gift: null, why: null, inside: { card: 'blot' } } });
+    const renamed = harness((r) => (r.url.pathname === '/functions/v1/act' ? json({ box: A, did: 'given', why: null, open: { ...ACT_ROW, payload: { inside: { card: 'blot', became: 'smudge' } } }, gift: null }) : undefined));
+    expect(await renamed.api.openGift(A)).toEqual({ ok: true, value: { box: A, did: 'given', gift: null, why: null, inside: { card: 'blot', became: 'smudge' } } });
+    const odd = harness((r) => (r.url.pathname === '/functions/v1/act' ? json({ box: A, did: 'given', why: null, open: { ...ACT_ROW, payload: { inside: { card: 3, gear: ['x'] } } }, gift: null }) : undefined));
+    expect(await odd.api.openGift(A)).toEqual({ ok: true, value: { box: A, did: 'given', gift: null, why: null, inside: null } });
+    const gear = harness((r) => (r.url.pathname === '/functions/v1/act' ? json(ACT_ROW) : undefined));
+    await gear.api.playCard('present', B, A, {}, '', undefined, undefined, undefined, undefined, undefined, { kind: 'gear', gear: 'hat' });
+    expect(gear.log.filter((r) => r.url.pathname === '/functions/v1/act').map((r) => (r.body as { gift?: unknown }).gift)).toEqual([{ kind: 'gear', gear: 'hat' }]);
   });
 
   it('takes a face-down card back through the act function, naming the character and the set, and reads the take-back\'s Act', async () => {
@@ -2225,9 +2227,10 @@ describe('the log', () => {
   const SHARES = [
     { settlement: 9, character: B, reason: 'heel.drewHeat', act: A, quadrant: 'excitedNegative', amount: 20 },
   ];
-  function logHarness(shares: unknown[] = SHARES) {
+  function logHarness(shares: unknown[] = SHARES, gives: unknown[] = []) {
     return harness((r) => {
       const name = r.url.pathname.replace(`${REST}/`, '');
+      if (name === 'my_gives') return rows(gives);
       if (name === 'my_ledger') return rows(LEDGER);
       if (name === 'my_ledger_shares') {
         const offset = Number(r.url.searchParams.get('offset') ?? 0);
@@ -2280,6 +2283,16 @@ describe('the log', () => {
     });
   }
 
+  it('reads what the boxes on an older page hold from my_gives, once for the page, keyed by the page\'s boxes', async () => {
+    const h = logHarness(SHARES, [{ box: C, how: 'give', card: null, gear: 'hat' }]);
+    const log = await h.api.log();
+    expect(log.gives).toEqual([{ box: C, how: 'give', card: null, gear: 'hat' }]);
+    const asked = h.to('my_gives');
+    expect(asked).toHaveLength(1);
+    expect(asked[0]!.url.searchParams.get('box')).toContain(C);
+    expect(asked[0]!.url.searchParams.get('select')).toBe('box,how,card,gear');
+  });
+
   it('reads the player\'s own views, each newest first and a page long, and the shares of the settlements it read', async () => {
     const h = logHarness();
     const log = await h.api.log();
@@ -2315,7 +2328,7 @@ describe('the log', () => {
         ...(['veiled', 'visited', null] as const).map((refund, i) => ({ report: `r${i + 2}`, character: B, at: '2026-10-29T16:00:00+00:00', post: A, postSeq: 41, thread: T, verdict: 'visit' as const, verdictAt: '2026-10-29T16:00:03+00:00', mod: 'The Clerk', refund, answer: i === 0 ? 'v2' : null }))],
       appeals: [{ appeal: 'a1', character: B, at: '2026-10-29T21:00:00+00:00', punishment: 'i1', punishmentKind: 'infraction', postSeq: 41, thread: T, verdict: 'reduced', ruledAt: '2026-10-29T21:00:04+00:00', pointsDelta: -1, hearer: 'The Clerk', refund: null, answer: 'u1' },
         { appeal: 'a2', character: B, at: '2026-10-29T20:50:00+00:00', punishment: 'g1', punishmentKind: 'move', postSeq: null, thread: T, verdict: null, ruledAt: null, pointsDelta: null, hearer: null, refund: null, answer: null }],
-      cosmetics: [{ kind: 'lost', id: 'l1', at: '2026-10-29T19:30:00+00:00', character: B, outcome: null, item: null, text: null, copies: null, trophy: 'belt', name: 'The Belt', by: 'boss', byName: 'Sighbot', season: null, place: null, line: null, toName: 'Sock Puppet' }],
+      cosmetics: [{ kind: 'lost', id: 'l1', act: null, at: '2026-10-29T19:30:00+00:00', character: B, outcome: null, item: null, text: null, copies: null, trophy: 'belt', name: 'The Belt', by: 'boss', byName: 'Sighbot', season: null, place: null, line: null, toName: 'Sock Puppet' }],
       before: null,
     });
     const [ledger] = h.to('my_ledger');

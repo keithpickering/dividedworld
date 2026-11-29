@@ -53,33 +53,12 @@ describe('useBoxOpens', () => {
     expect(got).toEqual(['open-a']);
   });
 
-  describe('the card of a gift that went back', () => {
-    const back = (box: string): Act => ({ id: `open-${box}`, kind: 'open_gift', payload: { box, did: 'returned' } }) as unknown as Act;
-    const landed = (box: string): Act => ({ id: `open-${box}`, kind: 'open_gift', payload: { box, did: 'landed' } }) as unknown as Act;
-    const apiWith = (opens: readonly Act[], gifts: (ids: readonly string[]) => Promise<Readonly<Record<string, string>>>) =>
-      ({ cardEnds: vi.fn(async () => opens), returnedGifts: vi.fn(gifts) }) as unknown as KayfaApi & { returnedGifts: ReturnType<typeof vi.fn> };
-
-    test('is asked only for the returned opens of boxes on the player\'s own posts, and handed on', async () => {
-      const api = apiWith([back('mine'), back('given'), landed('landed')], async () => ({ mine: 'typist' }));
-      const found: Record<string, string>[] = [];
-      const doc = {};
-      renderHook(() => useBoxOpens(api, doc, ['mine', 'given', 'landed'], () => {}, new Set(['mine', 'landed']), (_d, g) => { found.push({ ...g }); }));
-      await flush();
-      expect(api.returnedGifts).toHaveBeenCalledTimes(1);
-      expect(api.returnedGifts).toHaveBeenCalledWith(['mine']);
-      expect(found).toEqual([{ mine: 'typist' }]);
-    });
-
-    test('is not asked for at all where nothing is the player\'s own, and a failed read leaves the opens as they were', async () => {
-      const none = apiWith([back('given')], async () => ({}));
-      renderHook(() => useBoxOpens(none, {}, ['given'], () => {}, new Set(), () => {}));
-      await flush();
-      expect(none.returnedGifts).not.toHaveBeenCalled();
-      const failing = apiWith([back('mine')], async () => { throw new Error('down'); });
-      const opens: string[] = [];
-      renderHook(() => useBoxOpens(failing, {}, ['mine'], (_d, o) => { opens.push(...o.map((a) => a.id)); }, new Set(['mine']), () => { throw new Error('should not be called'); }));
-      await flush();
-      expect(opens).toEqual(['open-mine']);
-    });
+  test('a page of boxes is one read, however many boxes it holds', async () => {
+    const api = apiOf(async (ids) => ids.map(open));
+    const doc = {};
+    renderHook(() => useBoxOpens(api, doc, ['a', 'b', 'c', 'd'], () => undefined));
+    await flush();
+    expect(api.cardEnds).toHaveBeenCalledTimes(1);
+    expect(api.cardEnds).toHaveBeenCalledWith(['a', 'b', 'c', 'd']);
   });
 });

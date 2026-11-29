@@ -190,10 +190,10 @@ test('a play that wraps a card checks the gift by its own rules, adds its price 
   const present = { key: 'present', name: 'Present', alignment: 'sweet' as const, rarity: 'uncommon' as const, wraps: true as const, stack: 1, playPrice: () => 150, validateConfig: (c: unknown) => okv(c ?? {}), canApply: () => okv(undefined) };
   const where = { ...instance, cards: [...instance.cards, present] };
   const { dbs, calls } = pair({ whoami, card_target_reach: { reach: 'post', act: target, kind: 'post', length: 1200, body: 'x'.repeat(1200), effects: [] }, play_card: { id: 'k', kind: 'card' } });
-  const out = await runAction(dbs, where, { action: 'playCard', card: 'present', character: id, target, config: {}, message: '', gift: { card: 'whoops', config: { color: 'Red', seed: 7 } } });
+  const out = await runAction(dbs, where, { action: 'playCard', card: 'present', character: id, target, config: {}, message: '', gift: { kind: 'card', card: 'whoops', config: { color: 'Red', seed: 7 }, how: 'spring' } });
   assert.equal(out.status, 200, JSON.stringify(out.body));
-  assert.equal(calls.at(-1), `service:play_card:${JSON.stringify({ card: 'present', through: id, target, config: {}, message: '', gift_card: 'whoops', gift_config: { color: 'red' }, who: whoami, price: 200, gift_price: 50 })}`);
-  const wrapper = await runAction(pair({ whoami, card_target_reach: { reach: 'post', act: target, kind: 'post', length: 1200, body: 'x', effects: [] } }).dbs, where, { action: 'playCard', card: 'present', character: id, target, config: {}, message: '', gift: { card: 'present', config: {} } });
+  assert.equal(calls.at(-1), `service:play_card:${JSON.stringify({ card: 'present', through: id, target, config: {}, message: '', gift_card: 'whoops', gift_config: { color: 'red' }, gift_how: 'spring', who: whoami, price: 200, gift_price: 50 })}`);
+  const wrapper = await runAction(pair({ whoami, card_target_reach: { reach: 'post', act: target, kind: 'post', length: 1200, body: 'x', effects: [] } }).dbs, where, { action: 'playCard', card: 'present', character: id, target, config: {}, message: '', gift: { kind: 'card', card: 'present', config: {}, how: 'spring' } });
   assert.deepEqual({ status: wrapper.status, body: wrapper.body }, { status: 400, body: { error: "a present can't hold another present", field: 'gift' } });
   const thread = '44444444-4444-4444-8444-444444444444';
   const opened = await runAction(pair({ whoami, open_gift: { box: id, did: 'landed', why: null, open: { id: 'o', thread }, gift: { id: 'g', thread } } }).dbs, where, { action: 'openGift', box: id });
@@ -203,12 +203,51 @@ test('a play that wraps a card checks the gift by its own rules, adds its price 
   assert.deepEqual(returned.broadcasts, [{ topic: `thread:${thread}`, event: 'act', payload: { id: 'o', thread } }]);
 });
 
+test('a present that gives sends the card with no price, tokens or configuration, and a gear by its key; the database\'s refusal of a gear that is not free names the gear the instance does', async () => {
+  const okv = <T,>(value: T) => ({ ok: true as const, value });
+  const present = { key: 'present', name: 'Present', alignment: 'sweet' as const, rarity: 'uncommon' as const, wraps: true as const, stack: 1, playPrice: () => 150, validateConfig: (c: unknown) => okv(c ?? {}), canApply: () => okv(undefined) };
+  const typist = { key: 'typist', name: 'Typist', alignment: 'salty' as const, rarity: 'common' as const, retired: true as const, stack: 1, playPrice: () => 70, validateConfig: () => ({ ok: false as const, why: 'no config' }), canApply: () => okv(undefined), writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 37, frame: () => ({ prompt: 'p', stop: [] as string[] }) } } as never;
+  const where = { ...instance, settings: { ...instance.settings, oldVoice: false }, cards: [...instance.cards, present, typist], gear: [...instance.gear, { key: 'hat', name: 'Top Hat', line: 'A hat.', rarity: 'common' as const }] } as typeof instance;
+  const reach = { reach: 'post', act: target, kind: 'post', length: 10, body: 'x'.repeat(10), effects: [] };
+  const wrap = (gift: object) => ({ action: 'playCard', card: 'present', character: id, target, config: {}, message: '', gift });
+  const sentBy = (c: ReturnType<typeof pair>['calls']) => JSON.parse(c.find((x) => x.startsWith('service:play_card:'))!.slice('service:play_card:'.length)) as Record<string, unknown>;
+  const given = pair({ whoami, card_target_reach: reach, play_card: { id: 'k', kind: 'card' } });
+  const out = await runAction(given.dbs, where, wrap({ kind: 'card', card: 'whoops', config: { color: 'blue', seed: 3 }, how: 'give' }));
+  assert.equal(out.status, 200, JSON.stringify(out.body));
+  assert.deepEqual(sentBy(given.calls), { card: 'present', through: id, target, config: {}, message: '', gift_card: 'whoops', gift_config: {}, gift_how: 'give', who: whoami, price: 150 }, 'no gift price, no tokens, and the box\'s price alone');
+  const old = await runAction(pair({ whoami, card_target_reach: reach }).dbs, where, wrap({ kind: 'card', card: 'typist', config: {}, how: 'give' }));
+  assert.deepEqual({ status: old.status, body: old.body }, { status: 400, body: { error: "Typist is out of print, so it can't be given", field: 'gift' } });
+  const sprung = await runAction(pair({ whoami, card_target_reach: reach }).dbs, where, wrap({ kind: 'card', card: 'typist', config: {}, how: 'spring' }));
+  assert.equal(sprung.status, 400, 'the same card is still checked as a Move to spring');
+  const gear = pair({ whoami, card_target_reach: reach, play_card: { id: 'k', kind: 'card' } });
+  assert.equal((await runAction(gear.dbs, where, wrap({ kind: 'gear', gear: 'hat' }))).status, 200);
+  assert.deepEqual(sentBy(gear.calls), { card: 'present', through: id, target, config: {}, message: '', gift_how: 'give', gift_gear: 'hat', who: whoami, price: 150 });
+  const nothing = await runAction(pair({ whoami, card_target_reach: reach }).dbs, where, wrap({ kind: 'gear', gear: 'crown' }));
+  assert.deepEqual({ status: nothing.status, body: nothing.body }, { status: 400, body: { error: 'there is no gear "crown"', field: 'gift' } });
+  const worn: Db = { rpc: async (fn) => { if (fn === 'play_card') throw new DatabaseError('play_card: no', 'P0001', 400, 'You hold no free hat', REFUSAL_HINT); return (fn === 'whoami' ? whoami : fn === 'card_target_reach' ? reach : fn === 'instance_settings' ? { economy: instance.settings.economy } : null) as never; } };
+  const none = await runAction({ player: worn, service: worn }, where, wrap({ kind: 'gear', gear: 'hat' }));
+  assert.deepEqual(none, { status: 400, body: { error: "You hold no free Top Hat. Gear your masks wear can't be wrapped: take it off on the dress-up page first.", code: 'P0001' } }, 'the instance\'s name for the gear, in the engine\'s words');
+  const unheld = (words: string): Db => ({ rpc: async (fn) => { if (fn === 'play_card') throw new DatabaseError('play_card: no', 'P0001', 400, words, REFUSAL_HINT); return (fn === 'whoami' ? whoami : fn === 'card_target_reach' ? reach : fn === 'instance_settings' ? { economy: instance.settings.economy } : null) as never; } });
+  const cardWrap = wrap({ kind: 'card', card: 'whoops', config: { color: 'blue', seed: 3 }, how: 'give' });
+  const nameless = await runAction({ player: unheld('you hold no "whoops" card to wrap; the Vending Machine sells them'), service: unheld('you hold no "whoops" card to wrap; the Vending Machine sells them') }, where, cardWrap);
+  assert.deepEqual(nameless, { status: 400, body: { error: 'You hold no Whoops! card to wrap; the Vending Machine sells them.', code: 'P0001' } }, 'the card to wrap is named, never its key (#1323)');
+  for (const other of ['you hold no "whoops" card to wrap; the Vending Machine sells them and more', 'you hold no "typist" card to wrap; the Vending Machine sells them']) {
+    const said = await runAction({ player: unheld(other), service: unheld(other) }, where, cardWrap);
+    assert.deepEqual(said, { status: 400, body: { error: other, code: 'P0001' } }, 'only the exact refusal for the card being wrapped is renamed');
+  }
+  for (const other of ['a gear buys no tokens', 'You hold no free hat and something else']) {
+    const refuses: Db = { rpc: async (fn) => { if (fn === 'play_card') throw new DatabaseError('play_card: no', 'P0001', 400, other, REFUSAL_HINT); return (fn === 'whoami' ? whoami : fn === 'card_target_reach' ? reach : fn === 'instance_settings' ? { economy: instance.settings.economy } : null) as never; } };
+    const said = await runAction({ player: refuses, service: refuses }, where, wrap({ kind: 'gear', gear: 'hat' }));
+    assert.deepEqual(said, { status: 400, body: { error: other, code: 'P0001' } }, 'any other refusal of a gear wrap is passed on as the database said it');
+  }
+});
+
 test('a present that holds a card that writes sends the tokens the gift\'s rules decided at the wrap, refuses it where the old voice is off, and kicks the writer for the post an open landed it on (#1274)', async () => {
   const okv = <T,>(value: T) => ({ ok: true as const, value });
   const present = { key: 'present', name: 'Present', alignment: 'sweet' as const, rarity: 'uncommon' as const, wraps: true as const, stack: 1, playPrice: () => 150, validateConfig: (c: unknown) => okv(c ?? {}), canApply: () => okv(undefined) };
   const typist = { key: 'typist', name: 'Typist', alignment: 'salty' as const, rarity: 'common' as const, stack: 1, playPrice: () => 70, validateConfig: (c: unknown) => okv(c ?? {}), canApply: () => okv(undefined), writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 37, frame: () => ({ prompt: 'p', stop: [] as string[] }) } };
   const where = { ...instance, settings: { ...instance.settings, oldVoice: true }, cards: [...instance.cards, present, typist] } as typeof instance;
-  const wrap = { action: 'playCard', card: 'present', character: id, target, config: {}, message: '', gift: { card: 'typist', config: {} } };
+  const wrap = { action: 'playCard', card: 'present', character: id, target, config: {}, message: '', gift: { kind: 'card', card: 'typist', config: {}, how: 'spring' } };
   const reach = { reach: 'post', act: target, kind: 'post', length: 10, body: 'x'.repeat(10), effects: [] };
   const { dbs, calls } = pair({ whoami, card_target_reach: reach, play_card: { id: 'k', kind: 'card' } });
   const out = await runAction(dbs, where, wrap);

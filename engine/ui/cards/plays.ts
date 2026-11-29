@@ -16,7 +16,7 @@ import { useKayfa } from '../context.tsx';
 import { BEYOND_POST, fallsOn, type BeyondPost, type CardRules } from '../../rules/cards.ts';
 import { localKey, singleEmoji } from '../../rules/emoji.ts';
 import { QUADRANTS, type Quadrant, type Settings, type Span } from '../../rules/types.ts';
-import type { CardPlay, CardUi, CardView, KitControl } from './types.ts';
+import type { CardPlay, CardUi, CardView, KitControl, Opening } from './types.ts';
 import { endsWords, keptEndedWords } from './marks.ts';
 import { backoff, REPEAT_TRIES } from './tails.ts';
 
@@ -362,7 +362,25 @@ const takeBackOf = (act: Act): { readonly set: Id; readonly at: string } | null 
 /** The play a `card_end` Act (or the `open_gift` that opens a box) ends, or null for any other Act. */
 const endOf = (act: Act): Id | null => ((act.kind === 'card_end' || act.kind === 'open_gift') && typeof act.targetActId === 'string' ? act.targetActId : null);
 /** How an end ended its play: an admin's `card_end` marks it `reversed`; the post's author's `open_gift` marks the box `opened`, which no reader calls an admin's end (#1269). */
-const endMark = (act: Act): { readonly reversed: true } | { readonly opened: true } => (act.kind === 'open_gift' ? { opened: true as const } : { reversed: true as const });
+const endMark = (act: Act): { readonly reversed: true } | { readonly opened: true; readonly opening?: Opening } => {
+  if (act.kind !== 'open_gift') return { reversed: true as const };
+  const opening = openingOf(act);
+  return { opened: true as const, ...(opening ? { opening } : {}) };
+};
+/**
+ * What an open Act says about the box it opened (gear in the giftbox design, section 4): when, by whom, how it came out and what was inside, all public. An open Act from before the payload named `inside`
+ * says nothing of it, so it sets no opening and the Lens keeps its plain words.
+ */
+export function openingOf(act: Act): Opening | undefined {
+  if (act.kind !== 'open_gift') return undefined;
+  const p = act.payload as { did?: unknown; inside?: unknown; why?: unknown };
+  const inside = p.inside as { card?: unknown; gear?: unknown; became?: unknown } | null | undefined;
+  if (typeof inside !== 'object' || inside === null || act.character === null) return undefined;
+  if (p.did !== 'landed' && p.did !== 'returned' && p.did !== 'given') return undefined;
+  const held = typeof inside.card === 'string' ? { card: inside.card, ...(typeof inside.became === 'string' ? { became: inside.became } : {}) } : typeof inside.gear === 'string' ? { gear: inside.gear } : undefined;
+  if (!held) return undefined;
+  return { at: act.createdAt, by: act.character, did: p.did, inside: held, why: typeof p.why === 'string' && p.why !== '' ? p.why : null };
+}
 
 /** Layer first, then when it was played, then its id: the order plays are laid over a post, the first innermost. */
 export const inPlayOrder = (a: CardPlay, b: CardPlay): number =>
@@ -456,7 +474,7 @@ export interface Plays {
   /** Mark each of these plays reversed in place, as its `card_end` would (one not held yet is remembered, as an early `card_end` is); true when a play was marked or newly remembered. */
   setEnded(plays: readonly Id[]): boolean;
   /** These boxes were opened by their post's author (a page that lost them from its list cannot say whether an admin ended them or an open did; `cardEnds` can): each is marked opened in place, replacing the admin's end `setEnded` assumed; true when any changed. */
-  setOpened(plays: readonly Id[]): boolean;
+  setOpened(plays: readonly Id[], openings?: Readonly<Record<Id, Opening>>): boolean;
   /** A filing spent these Take the Fall plays (the thread page's `spent`): each is marked spent in place, stays a mark and is no longer live. One for a play not here is kept for when it is; true when any was new. */
   setSpent(plays: readonly Id[]): boolean;
   /** The reader released themselves from these plays. */
@@ -533,6 +551,8 @@ export function createPlays(): Plays {
   const ended = new Set<Id>();
   /* The boxes the post's author opened (an `open_gift` that arrived before its box is kept here too): over, though no admin ended them, and never in `ended`, which names an admin's ends. */
   const opened = new Set<Id>();
+  /* What each open Act said of its box (`openingOf`), kept beside `opened` for a box that arrives after its open. */
+  const openings = new Map<Id, Opening>();
   /* Every cutting play of a Gimmick, by the Gimmick play's id, in the order they arrived (one that came before its Gimmick is kept for when it does): the first one an admin has not ended is what cut it. */
   const cutters = new Map<Id, { readonly by: Id; readonly card: string }[]>();
   /* Each cutting play's Gimmick, by the cutting play's id. */
@@ -640,6 +660,8 @@ export function createPlays(): Plays {
         const target = endOf(act);
         if (target !== null) {
           (act.kind === 'open_gift' ? opened : ended).add(target);
+          const opening = openingOf(act);
+          if (opening) openings.set(target, opening);
           /* The end of a spring (a lockout) ends the back it sprang from. */
           const marked = setOfSpring.get(target) ?? target;
           const home = postOf.get(marked);
@@ -679,7 +701,7 @@ export function createPlays(): Plays {
             if (mine && was && was.cut?.by !== mark.by) { mine.set(was.id, { ...was, cut: mark }); touched.add(at!); }
           }
         }
-        const withEnd = ended.has(found.id) || (early !== undefined && ended.has(early.spring)) ? { ...withTaken, reversed: true as const } : opened.has(found.id) ? { ...withTaken, opened: true as const } : withTaken;
+        const withEnd = ended.has(found.id) || (early !== undefined && ended.has(early.spring)) ? { ...withTaken, reversed: true as const } : opened.has(found.id) ? { ...withTaken, opened: true as const, ...(openings.has(found.id) ? { opening: openings.get(found.id)! } : {}) } : withTaken;
         const withSpent = spentPlays.has(found.id) ? { ...withEnd, spent: true as const } : withEnd;
         const cutNow = cutOf(found.id);
         const play = cutNow ? { ...withSpent, cut: cutNow } : withSpent;
@@ -730,18 +752,20 @@ export function createPlays(): Plays {
       changed(touched);
       return remembered || touched.size > 0;
     },
-    setOpened(next) {
+    setOpened(next, said) {
       const touched = new Set<Id>();
       let remembered = false;
       for (const target of next) {
         if (!opened.has(target)) { opened.add(target); remembered = true; }
+        const opening = said?.[target];
+        if (opening && !openings.has(target)) { openings.set(target, opening); remembered = true; }
         ended.delete(target);
         const home = postOf.get(target);
         const own = home === undefined ? undefined : byPost.get(home);
         const was = own?.get(target);
-        if (own && was && !was.opened) {
+        if (own && was && (!was.opened || (was.opening === undefined && opening !== undefined))) {
           const { reversed: _reversed, ...rest } = was;
-          own.set(target, { ...rest, opened: true });
+          own.set(target, { ...rest, opened: true, ...(opening ? { opening } : {}) });
           touched.add(home!);
         }
       }

@@ -132,7 +132,18 @@ describe('the box, for the post\'s author', () => {
       expect(two().getByRole('button', { name: 'Open' })).toHaveFocus();
     });
 
-    test('a box the page\'s plays report opened is dropped from the memory, so nothing of it is kept', async () => {
+    test('a box the page\'s plays report opened, with no open of this screen\'s own out, is dropped from the memory, so nothing of it is kept', async () => {
+      let hear: (opened: boolean) => void = () => {};
+      const Host = () => { const [opened, set] = useState(false); hear = set; return <PresentEffect {...propsOf({ author: true, plays: [box(opened ? { opened: true } : {})] })} />; };
+      const { container } = renderInWorld(<Host />, { instance, cards: cardsUi });
+      expect(openButton()).toBeEnabled();
+      act(() => { hear(true); });
+      expect(container.querySelector('.dw-present')).toBeNull();
+      act(() => { hear(false); });
+      expect(openButton()).toBeEnabled();
+    });
+
+    test('a box heard opened while this screen\'s own open of it is still out stays drawn, mid-unwrap, until the answer says what became of it', async () => {
       let hear: (opened: boolean) => void = () => {};
       const Host = () => { const [opened, set] = useState(false); hear = set; return <PresentEffect {...propsOf({ author: true, plays: [box(opened ? { opened: true } : {})] })} />; };
       let held: Fake | undefined;
@@ -141,10 +152,8 @@ describe('the box, for the post\'s author', () => {
       await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Open' })); });
       expect(openButton()).toBeDisabled();
       act(() => { hear(true); });
-      expect(container.querySelector('.dw-present')).toBeNull();
-      /* Were the entry kept, a box of this id shown again would still be mid-unwrap and disabled. */
-      act(() => { hear(false); });
-      expect(openButton()).toBeEnabled();
+      expect(container.querySelector('.dw-present')).not.toBeNull();
+      expect(openButton()).toBeDisabled();
     });
 
     test('a sign-out and a sign-in as another account on the same backend starts with nothing remembered', async () => {
@@ -171,6 +180,14 @@ describe('the box, for the post\'s author', () => {
     draw({ author: true }, { open: async () => ({ ok: true, value: { box: 'box1', did: 'returned', gift: null, why: 'this post is warded' } }) });
     await press();
     expect(screen.getByRole('status')).toHaveTextContent("It could not land: this post is warded. It went back to Wario's hand.");
+  });
+
+  test('a gift whose card left the game says so, and never that it went back to the giver', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    draw({ author: true }, { open: async () => ({ ok: true, value: { box: 'box1', did: 'returned', gift: null, why: 'that card has left the game' } }) });
+    await press();
+    expect(screen.getByRole('status')).toHaveTextContent('It held a card that has left the game.');
+    expect(screen.getByRole('status')).not.toHaveTextContent(/went back/u);
   });
 
   test('the gift the open answered with is added to the thread\'s plays at once, so it shows though the channel dropped', async () => {
@@ -313,5 +330,108 @@ describe('in a moment', () => {
     const met = vi.fn();
     draw({ author: false, met });
     expect(met).toHaveBeenCalled();
+  });
+});
+
+describe('a box that gives', () => {
+  const given = (what: { card: string; became?: string } | { gear: string } | null) => async () => ({ ok: true as const, value: { box: 'box1', did: 'given' as const, gift: null, why: null, inside: what } });
+  const inside = (what: Record<string, string>) => async () => [openAct({ did: 'given', gift: null, inside: what })];
+
+  test('the author\'s line says everyone can see what was inside once it is opened', () => {
+    draw({ author: true });
+    expect(screen.getByText('Once you open it, everyone can see what was inside.')).toBeInTheDocument();
+  });
+
+  test('a given card lifts its face out of the box, with the line, and focus goes to the line', async () => {
+    const { container } = draw({ author: true }, { open: given({ card: 'whoops' }) });
+    await press();
+    await later(UNWRAP_MS + 50);
+    expect(container.querySelector('.dw-present')).toBeNull();
+    const reveal = container.querySelector('.dw-present-reveal');
+    expect(reveal).not.toBeNull();
+    expect(reveal).toHaveClass('is-lifting');
+    expect(reveal!.querySelector('.kb-postcard[data-kb-card="whoops"]')).not.toBeNull();
+    const line = screen.getByText("You got Whoops! It's in your hand.");
+    expect(line.parentElement!.parentElement).toHaveFocus();
+  });
+
+  test('a given piece of gear lifts its default view, and the line names it and says it is in the wardrobe', async () => {
+    const { container } = draw({ author: true }, { open: given({ gear: 'band' }) });
+    await press();
+    await later(UNWRAP_MS + 50);
+    expect(container.querySelector('.dw-present-reveal img')).not.toBeNull();
+    cleanup();
+    draw({ author: true }, { open: given({ gear: 'baseball-cap' }) });
+    await press();
+    await later(UNWRAP_MS + 50);
+    expect(screen.getByText("You got Baseball Cap. It's in your wardrobe.")).toBeInTheDocument();
+  });
+
+  test('under reduced motion the item is shown at once, with no lift', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const { container } = draw({ author: true }, { open: given({ card: 'whoops' }) });
+    await press();
+    expect(container.querySelector('.dw-present')).toBeNull();
+    expect(container.querySelector('.dw-present-reveal')).not.toBeNull();
+    expect(container.querySelector('.is-lifting')).toBeNull();
+    expect(screen.getByText("You got Whoops! It's in your hand.")).toBeInTheDocument();
+  });
+
+  test('an answer that carries what was inside shows the reveal with no read of the open Act', async () => {
+    const { container, cardEnds } = draw({ author: true }, { open: given({ card: 'whoops' }) });
+    await press();
+    await later(UNWRAP_MS + 50);
+    expect(container.querySelector('.dw-present-reveal')).not.toBeNull();
+    expect(cardEnds).not.toHaveBeenCalled();
+  });
+
+  test('a card given that was renamed lifts the new card, and the line says it is the new card in the hand and what it was when wrapped', async () => {
+    const { container } = draw({ author: true }, { open: given({ card: 'trap-card', became: 'card-collector' }) });
+    await press();
+    await later(UNWRAP_MS + 50);
+    expect(container.querySelector('.dw-present-reveal .kb-postcard[data-kb-card="card-collector"]')).not.toBeNull();
+    expect(screen.getByText("You got Card Collector. It's in your hand. It was Trap Card when it was wrapped.")).toBeInTheDocument();
+  });
+
+  test('a renamed card read back from the open Act (the answer was lost) says the same', async () => {
+    draw({ author: true }, { open: async () => ({ ok: false as const, uncertain: true, error: 'no answer' }), ends: inside({ card: 'trap-card', became: 'card-collector' }) });
+    await press();
+    await later(0);
+    expect(screen.getByText("You got Card Collector. It's in your hand. It was Trap Card when it was wrapped.")).toBeInTheDocument();
+  });
+
+  test('a card or gear the instance no longer lists is not named by its key', async () => {
+    const { container } = draw({ author: true }, { open: given({ card: 'long-gone' }) });
+    await press();
+    await later(UNWRAP_MS + 50);
+    expect(screen.getByText("You opened it, and what was inside is yours: it's in your hand or your wardrobe.")).toBeInTheDocument();
+    expect(screen.queryByText(/long-gone/u)).toBeNull();
+    expect(container.querySelector('.dw-present-reveal')).toBeNull();
+    cleanup();
+    draw({ author: true }, { open: given({ gear: 'long-gone' }) });
+    await press();
+    await later(UNWRAP_MS + 50);
+    expect(screen.getByText("You opened it, and what was inside is yours: it's in your hand or your wardrobe.")).toBeInTheDocument();
+  });
+
+  test('when the answer says nothing of what was inside the line is plain and the open still stands', async () => {
+    const { container } = draw({ author: true }, { open: given(null) });
+    await press();
+    await later(UNWRAP_MS + 50);
+    expect(screen.getByText("You opened it, and what was inside is yours: it's in your hand or your wardrobe.")).toBeInTheDocument();
+    expect(container.querySelector('.dw-present-reveal')).toBeNull();
+  });
+
+  test('a lost answer is read from the open Act, which says what was inside', async () => {
+    const { container } = draw({ author: true }, { open: async () => ({ ok: false, error: 'x', uncertain: true }), ends: inside({ gear: 'band' }) });
+    await press();
+    await later(UNWRAP_MS + 50);
+    expect(container.querySelector('.dw-present-reveal img')).not.toBeNull();
+  });
+
+  test('a moment draws no reveal', async () => {
+    const { container } = draw({ author: true, moment: { at: Date.parse('2026-11-27T11:30:00.000Z') } });
+    expect(container.querySelector('.dw-present-reveal')).toBeNull();
+    expect(openButton()).toBeNull();
   });
 });

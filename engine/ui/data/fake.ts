@@ -26,7 +26,7 @@ import { countedBallots, lastsHours, pickRefusal, pollCounts, pollDraftProblems,
 import { isFixed, rollPack } from '../../rules/packs.ts';
 import { beltHolder, eventRarity as lineRarity, GEAR_VIEWS, outfitProblems, PIECE_TURN_MOST, PIECE_WIDTH, type Piece } from '../../rules/cosmetics.ts';
 import { fallsOn, inPrint, instant, RARITIES, type Rarity } from '../../rules/cards.ts';
-import { atOrBelow, giftProblem, isLive, wardTurnsAway, giftSplit, refusalTime, spanMs, OLD_VOICE_OFF, withheld, playOf as kindOfPlay, postTarget, casterMessage, decidePlay, decideSet, decideUse, decideDraw, decideWash, effectsOnTarget, noQuoteWords, quoteStop, type BeyondPost, type CardEffect, type CardRules, type CardTarget, type EffectsAbove, type PostTarget, type Reach, type SetConditions } from '../../rules/cards.ts';
+import { atOrBelow, gearNotFreeWords, giftNotHeldWords, giftProblem, isLive, wardTurnsAway, giftSplit, refusalTime, spanMs, OLD_VOICE_OFF, withheld, playOf as kindOfPlay, postTarget, casterMessage, decidePlay, decideSet, decideUse, decideDraw, decideWash, effectsOnTarget, noQuoteWords, quoteStop, type BeyondPost, type CardEffect, type CardRules, type CardTarget, type EffectsAbove, type Gift, type PostTarget, type Reach, type SetConditions } from '../../rules/cards.ts';
 import { sameName } from '../../rules/names.ts';
 import { pointAt, rewindConfig, rewindPointProblem } from '../../rules/rewind.ts';
 import { fromBits, fromCoatString, legacyCoats, minusCoats, paintedCount, PAINTED, type Coats } from '../../rules/surface.ts';
@@ -569,7 +569,7 @@ const refuse = (error: string, field?: string): Refusal => (field === undefined 
 const ok = <T,>(value: T): Answer<T> => ({ ok: true, value });
 const iso = (ms: number) => new Date(ms).toISOString();
 /** A `my_cosmetic_log` row with nothing said: each kind fills what it uses. */
-const NO_COSMETIC = { character: null, outcome: null, item: null, text: null, copies: null, trophy: null, name: null, by: null, byName: null, season: null, place: null, line: null, toName: null } as const;
+const NO_COSMETIC = { act: null, character: null, outcome: null, item: null, text: null, copies: null, trophy: null, name: null, by: null, byName: null, season: null, place: null, line: null, toName: null } as const;
 /** The kinds of Act that take no place in a thread (`acts_take_seq`, supabase/migrations/0109): an edit, a card's marks and the Mod Bots' meta acts. */
 const UNPLACED: ReadonlySet<ActKind> = new Set<ActKind>(['edit', 'card', 'set', 'take_back', 'spring', 'card_end', 'visit', 'visit_join', 'visit_end', 'report', 'report_verdict', 'intercept', 'infraction', 'ban', 'appeal', 'appeal_ruling', 'donation', 'draw', 'wash', 'poll', 'ballot', 'poll_close', 'open_gift']);
 
@@ -2950,19 +2950,19 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
    * Read only by the giver's own calls (an open lands it as the giver's play or returns it to them, an admin's end hands it back); no Act, payload or answer names it before the open.
    * An entry is cleared when the box is opened or ended.
    */
-  const gifts = new Map<Id, { readonly account: Id; readonly card: string; readonly config: Readonly<Record<string, unknown>>; readonly tokens?: number; /** The gift's own price paid at the wrap (the write's included): what a returned open gives back. */ readonly paid: number }>();
+  const gifts = new Map<Id, { readonly account: Id; readonly how: 'spring' | 'give'; /** A card or a gear, never both (gift_box.card, gift_box.gear). */ readonly card?: string; readonly gear?: string; readonly config: Readonly<Record<string, unknown>>; readonly tokens?: number; /** The gift's own price paid at the wrap (the write's included): what a returned open gives back. */ readonly paid: number }>();
   /** Boxes whose open was written: an admin's end of one says so (reverseCard). */
   const openedBoxes = new Set<Id>();
-  /** The gift each returned open sent back, by box (gift_box, which the open Act does not name): read only through `returnedGifts`, by the post's author. */
-  const returnedCards = new Map<Id, string>();
   /** Boxes an admin ended unopened: an open of one says it is over, in the words of an open of any ended box. */
   const endedBoxes = new Set<Id>();
+  /* The row of a box an admin ended, kept as gift_box keeps it (no row is updated or deleted), so the giver's own read of the box still names what was inside. */
+  const endedGifts = new Map<Id, NonNullable<ReturnType<typeof gifts.get>>>();
   /**
    * The Edge Function's reading of a play, then `play_card` (0016_cards_screens.sql): the post is read and priced by its card's rules
    * (`decidePlay`), then the character, the card in hand and the layer are the database's, in that order.
    */
-  function playCard(card: string, character: Id, target: Id, config: Readonly<Record<string, unknown>>, message: string, reach: Reach = 'post', fromPost?: Id, first?: unknown, reply?: { readonly body: string; readonly framing?: readonly Id[] }, boardThread?: Id, gift?: { readonly card: string; readonly config: Readonly<Record<string, unknown>> }, asGiver?: { readonly account: AccountRec; readonly tokens?: number }): Answer<Act> {
-    const bad = asGiver ? null : request({ action: 'playCard', card, character, target, config, message, ...(reach !== 'post' ? { reach, post: fromPost } : {}), ...(boardThread === undefined ? {} : { boardThread }), ...(first === undefined ? {} : { first }), ...(reply === undefined ? {} : { body: reply.body, ...(reply.framing ? { framing: reply.framing } : {}) }) });
+  function playCard(card: string, character: Id, target: Id, config: Readonly<Record<string, unknown>>, message: string, reach: Reach = 'post', fromPost?: Id, first?: unknown, reply?: { readonly body: string; readonly framing?: readonly Id[] }, boardThread?: Id, gift?: Gift, asGiver?: { readonly account: AccountRec; readonly tokens?: number; /** The open that lands this play (place_cast's `opened` marker): the play's payload names it. */ readonly opened?: Id }): Answer<Act> {
+    const bad = asGiver ? null : request({ action: 'playCard', card, character, target, config, message, ...(gift === undefined ? {} : { gift }), ...(reach !== 'post' ? { reach, post: fromPost } : {}), ...(boardThread === undefined ? {} : { boardThread }), ...(first === undefined ? {} : { first }), ...(reply === undefined ? {} : { body: reply.body, ...(reply.framing ? { framing: reply.framing } : {}) }) });
     if (bad) return bad;
     if (reach !== 'post') return gift === undefined ? playBeyond('cast', card, character, target, config, message, reach, fromPost, boardThread) : refuse('a present is left on a post', 'gift');
     const on = acts.get(target);
@@ -2971,11 +2971,18 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     /* A card wrapped in another (design 1.4): a wrapper carries a gift and no other card does; the gift is one a present may hold, in giftProblem's words. */
     if (rules.wraps === true && gift === undefined) return refuse(`${rules.name} holds a card: choose the card to wrap in it`, 'gift');
     if (rules.wraps !== true && gift !== undefined) return refuse(`only a present holds a card, and ${rules.name} is not one`, 'gift');
-    const giftRules = gift === undefined ? undefined : instance.cards.find((c) => c.key === gift.card);
+    /* A present holds a card (to spring or to give) or a piece of gear (to give); the gear's refusals are the database's, said in the engine's words. */
+    const cardGift = gift?.kind === 'card' ? gift : undefined;
+    const gearGift = gift?.kind === 'gear' ? gift : undefined;
+    const giftRules = cardGift === undefined ? undefined : instance.cards.find((c) => c.key === cardGift.card);
+    const gearRules = gearGift === undefined ? undefined : instance.gear.find((g) => g.key === gearGift.gear);
     if (gift !== undefined) {
-      if (!giftRules) return refuse(`there is no card "${gift.card}"`, 'gift');
-      const problem = giftProblem(rules, giftRules, gift.config, settings);
-      if (problem !== null) return refuse(problem, 'gift');
+      if (gearGift !== undefined && !gearRules) return refuse(`there is no gear "${gearGift.gear}"`, 'gift');
+      if (cardGift !== undefined) {
+        if (!giftRules) return refuse(`there is no card "${cardGift.card}"`, 'gift');
+        const problem = giftProblem(rules, giftRules, cardGift.config, settings, cardGift.how);
+        if (problem !== null) return refuse(problem, 'gift');
+      }
       /* Only a post's author opens its box, so a post no account owns (a staff character's) is turned away at the wrap, in the same words for every caster: who is on staff is public. The giver's own post is allowed. */
       if (on.character === null || !characters.get(on.character)?.owner) return refuse("a present is left on a player's post, since only its author can open it", 'target');
     }
@@ -3040,9 +3047,15 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     settleBacks(account);
     if (!asGiver && (account.cards[card] ?? 0) < 1) return refuse(`you hold no "${card}" card; the Vending Machine sells them`);
     /* A wrapped card is held too, and its own price on this post is charged with the box's (a gift's landing is already paid for). */
-    const giftConfig = giftRules === undefined ? undefined : giftRules.validateConfig(gift!.config);
-    const giftPrice = giftRules === undefined || !giftConfig?.ok ? 0 : Math.max(0, giftRules.playPrice(settings, here, giftConfig.value, effects));
-    if (gift !== undefined && (account.cards[gift.card] ?? 0) < 1) return refuse(`you hold no "${gift.card}" card to wrap; the Vending Machine sells them`, 'gift');
+    /* A card to give is no play of it: no configuration, no price and no write. A card to spring is priced on this post. */
+    const giving = cardGift?.how === 'give';
+    const giftConfig = giftRules === undefined ? undefined : giving ? { ok: true as const, value: {} } : giftRules.validateConfig(cardGift!.config);
+    const giftPrice = giftRules === undefined || giving || !giftConfig?.ok ? 0 : Math.max(0, giftRules.playPrice(settings, here, giftConfig.value, effects));
+    /* The card's own copy is still in the hand here, so a card that is the box's own kind needs a second one (play_card, 0463). */
+    if (cardGift !== undefined && (account.cards[cardGift.card] ?? 0) < 1 + (cardGift.card === card ? 1 : 0)) return refuse(giftNotHeldWords(giftRules!.name), 'gift');
+    /* A gear to give is one copy no mask of the account wears (play_card, 0463): gear_held minus what its characters wear. */
+    const wornCopies = (g: string) => [...characters.values()].filter((c) => c.owner === account.id).reduce((n, c) => n + c.outfit.filter((o) => o.gear === g).length, 0);
+    if (gearGift !== undefined && (account.gear[gearGift.gear] ?? 0) - wornCopies(gearGift.gear) < 1) return refuse(gearNotFreeWords(gearRules!.name), 'gift');
     const short = asGiver ? null : covers(account, decided.value.price + giftPrice);
     if (short) return short;
     if (!asGiver) account.cards[card]! -= 1;
@@ -3075,9 +3088,11 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const locks = catches && outcome === 'lockout';
     const lands = !catches || rides || returns || locks;
     /* A box a trap caught holds nothing: the gift stays in the hand and is not charged. */
-    const wrapped = gift !== undefined && giftConfig?.ok === true && lands;
+    const wrapped = gift !== undefined && (gearGift !== undefined || giftConfig?.ok === true) && lands;
     const charged = asGiver ? 0 : decided.value.price + (wrapped ? giftPrice : 0);
-    if (wrapped) account.cards[gift!.card]! -= 1;
+    if (wrapped && cardGift !== undefined) account.cards[cardGift.card]! -= 1;
+    /* A gear wrapped is a row out of the wardrobe (gear_ledger `wrapped`). */
+    if (wrapped && gearGift !== undefined) account.gear[gearGift.gear]! -= 1;
     /* A skim play carries its end, as a Use's does (place_cast, 0151). */
     const at = stamp ?? now();
     /* The play's id is chosen first, so the spring can name it and be written before it, as play_card writes them (each takes its moment then). */
@@ -3116,7 +3131,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const wardPassed = shot === null ? undefined : passedWard(rules, effects, 'post', shot.upTo, at);
     /* A card that writes buys its tokens at the wrap, and the open lands the write with those, whatever the settings are by then (gift_box.tokens, 0458). */
     const tokensOf = asGiver?.tokens ?? decided.value.tokens;
-    const written = write({ id: playId, character, kind: 'card', thread: on.thread, target, payload: { card, message: decided.value.message, config: decided.value.config, ...(shot === null ? {} : { pierce: { by: shot.play, card: shot.card, ...(wardPassed === undefined ? {} : { ward: wardPassed }) } }), ...(tokensOf === undefined ? {} : { tokens: tokensOf }), ...(!lands ? { caught: trap!.set } : cutting ? {} : { layer }), ...(cutting && lands ? { instant: true } : {}), ...(cutting && lands ? { cut: { play: (decided.value.config as { play: string }).play, card: String(acts.get((decided.value.config as { play: string }).play)!.payload.card) } } : {}), ...(rides ? { rode: trap!.set } : {}), ...(spring && locks ? { lockedOut: spring.id } : {}), ...(handed ? { handedBack: handed } : {}), ...(replyId === undefined ? {} : { reply: replyId }), ...(rules.lasts && lands && !cutting ? { ends: iso(at + span(rules.lasts)) } : {}), ...(pointAtMs !== null && lands ? { rewind_at: iso(pointAtMs) } : {}), ...(drive === undefined ? {} : { drive }) } });
+    const written = write({ id: playId, character, kind: 'card', thread: on.thread, target, payload: { card, message: decided.value.message, config: decided.value.config, ...(shot === null ? {} : { pierce: { by: shot.play, card: shot.card, ...(wardPassed === undefined ? {} : { ward: wardPassed }) } }), ...(tokensOf === undefined ? {} : { tokens: tokensOf }), ...(asGiver?.opened === undefined ? {} : { opened: asGiver.opened }), ...(!lands ? { caught: trap!.set } : cutting ? {} : { layer }), ...(cutting && lands ? { instant: true } : {}), ...(cutting && lands ? { cut: { play: (decided.value.config as { play: string }).play, card: String(acts.get((decided.value.config as { play: string }).play)!.payload.card) } } : {}), ...(rides ? { rode: trap!.set } : {}), ...(spring && locks ? { lockedOut: spring.id } : {}), ...(handed ? { handedBack: handed } : {}), ...(replyId === undefined ? {} : { reply: replyId }), ...(rules.lasts && lands && !cutting ? { ends: iso(at + span(rules.lasts)) } : {}), ...(pointAtMs !== null && lands ? { rewind_at: iso(pointAtMs) } : {}), ...(drive === undefined ? {} : { drive }) } });
     if (shot !== null) spentPierces.add(shot.play);
     if (passedBack) seededAlerts.push({ account: account.id, kind: 'trapStruck', sub: 'passed', act: written.id, character, at: written.at });
     /* What a landed play on a post writes beside its Act (land_rows, 0357): not for a caught one. */
@@ -3131,9 +3146,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       spend(account, charged, 'play', written.id);
       /* The box's row carries the box's own price; the wrapped card has its own row beside it, at the extra price it costs on this post. */
       recordCard(account.id, written.at, { card, kind: 'played', act: written.id, price: decided.value.price });
-      if (wrapped) recordCard(account.id, written.at, { card: gift!.card, kind: 'played', act: written.id, price: giftPrice });
+      if (wrapped && cardGift !== undefined) recordCard(account.id, written.at, { card: cardGift.card, kind: 'played', act: written.id, price: giftPrice });
     }
-    if (wrapped) gifts.set(written.id, { account: account.id, card: gift!.card, paid: giftPrice, config: giftConfig!.ok ? (giftConfig!.value as Record<string, unknown>) : {}, ...(giftRules!.writes === undefined || !giftConfig!.ok ? {} : { tokens: giftRules!.writes.tokens(giftConfig!.value, settings) }) });
+    if (wrapped && gearGift !== undefined) gifts.set(written.id, { account: account.id, how: 'give', gear: gearGift.gear, paid: 0, config: {} });
+    if (wrapped && cardGift !== undefined) gifts.set(written.id, { account: account.id, how: cardGift.how, card: cardGift.card, paid: giftPrice, config: giftConfig!.ok ? (giftConfig!.value as Record<string, unknown>) : {}, ...(giving || giftRules!.writes === undefined || !giftConfig!.ok ? {} : { tokens: giftRules!.writes.tokens(giftConfig!.value, settings) }) });
     sendAct(written);
     /* The reply is heard as `under`, after its card, and never as an act of its own: no screen draws it at the thread's tail first. */
     if (replied) {
@@ -3168,7 +3184,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
    * character through playCard's own landing, at no price. A landing refused for any reason (a ward, a full post) hands the gift back to the giver's hand and says why. The open Act,
    * an `open_gift` Act, is written once, after the landing is tried, with its outcome: `did` and the landed play or the refusal's words.
    */
-  function openGift(boxId: Id): Answer<{ readonly box: Id; readonly did: 'landed' | 'returned'; readonly gift: Act | null; readonly why: string | null }> {
+  function openGift(boxId: Id): Answer<{ readonly box: Id; readonly did: 'landed' | 'returned' | 'given'; readonly gift: Act | null; readonly why: string | null; readonly inside: { readonly card: string } | { readonly gear: string } }> {
     const account = me();
     if (!account) return refuse('sign in to act');
     const box = acts.get(boxId);
@@ -3178,19 +3194,33 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     if (post.character === null || characters.get(post.character)?.owner !== account.id) return refuse("only this post's author can open it");
     if (over(boxId) || !held) return refuse('this present was already opened or ended');
     const giver = accounts.get(held.account)!;
+    /* What was inside is told on the open Act for every outcome, a Move that went back included (design section 4). */
+    const inside = held.gear !== undefined ? { gear: held.gear } : { card: held.card! };
     reversedPlays.add(boxId);
-    const tried = playCard(held.card, box.character!, box.target, held.config, '', 'post', undefined, undefined, undefined, undefined, undefined, { account: giver, ...(held.tokens === undefined ? {} : { tokens: held.tokens }) });
-    const open = write({ character: post.character, kind: 'open_gift', thread: box.thread, target: boxId, payload: { box: boxId, did: tried.ok ? 'landed' : 'returned', gift: tried.ok ? tried.value.id : null, why: tried.ok ? null : tried.error } });
+    if (held.how === 'give') {
+      /* A card or a gear given lands nothing: the item goes to the opener's own account, at price 0, naming the open. The giver's account is not touched. */
+      const open = write({ character: post.character, kind: 'open_gift', thread: box.thread, target: boxId, payload: { box: boxId, did: 'given', how: 'give', inside, gift: null, why: null } });
+      sendAct(open);
+      gifts.delete(boxId);
+      openedBoxes.add(boxId);
+      if (held.gear !== undefined) {
+        account.gear[held.gear] = (account.gear[held.gear] ?? 0) + 1;
+        cosmeticEvents.push({ account: account.id, ms: open.at, row: { ...NO_COSMETIC, kind: 'given', id: open.id, act: open.id, at: iso(open.at), item: held.gear } });
+      } else { account.cards[held.card!] = (account.cards[held.card!] ?? 0) + 1; recordCard(account.id, open.at, { card: held.card!, kind: 'given', act: open.id, price: 0 }); }
+      return ok({ box: boxId, did: 'given', gift: null, why: null, inside });
+    }
+    const openId = uuid();
+    const tried = playCard(held.card!, box.character!, box.target, held.config, '', 'post', undefined, undefined, undefined, undefined, undefined, { account: giver, opened: openId, ...(held.tokens === undefined ? {} : { tokens: held.tokens }) });
+    const open = write({ id: openId, character: post.character, kind: 'open_gift', thread: box.thread, target: boxId, payload: { box: boxId, did: tried.ok ? 'landed' : 'returned', how: 'spring', inside, gift: tried.ok ? tried.value.id : null, why: tried.ok ? null : tried.error } });
     sendAct(open);
     gifts.delete(boxId);
     openedBoxes.add(boxId);
-    if (tried.ok) return ok({ box: boxId, did: 'landed', gift: tried.value, why: null });
-    returnedCards.set(boxId, held.card);
-    giver.cards[held.card] = (giver.cards[held.card] ?? 0) + 1;
+    if (tried.ok) return ok({ box: boxId, did: 'landed', gift: tried.value, why: null, inside });
+    giver.cards[held.card!] = (giver.cards[held.card!] ?? 0) + 1;
     /* The gift's own price comes back with the card, once (open_gift, 0458); the box's price stays paid. */
     const moved = giveBack(giver, held.paid, open.id);
-    recordCard(giver.id, open.at, { card: held.card, kind: 'returned', act: open.id, price: moved });
-    return ok({ box: boxId, did: 'returned', gift: null, why: tried.error });
+    recordCard(giver.id, open.at, { card: held.card!, kind: 'returned', act: open.id, price: moved });
+    return ok({ box: boxId, did: 'returned', gift: null, why: tried.error, inside });
   }
 
   /**
@@ -4845,9 +4875,14 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       sendAct(end);
       /* An unopened present ended by an admin gives its gift back to the giver's hand (design 1.4). */
       const kept = gifts.get(play);
-      if (kept !== undefined) { gifts.delete(play); endedBoxes.add(play); }
+      if (kept !== undefined) { gifts.delete(play); endedBoxes.add(play); endedGifts.set(play, kept); }
       const giver = kept === undefined ? undefined : accounts.get(kept.account);
-      if (kept !== undefined && giver) { giver.cards[kept.card] = (giver.cards[kept.card] ?? 0) + 1; recordCard(giver.id, end.at, { card: kept.card, kind: 'returned', act: end.id, price: 0 }); }
+      if (kept?.card !== undefined && giver) { giver.cards[kept.card] = (giver.cards[kept.card] ?? 0) + 1; recordCard(giver.id, end.at, { card: kept.card, kind: 'returned', act: end.id, price: 0 }); }
+      /* A gear box gives its copy back, unworn (gear_ledger `unwrapped`). */
+      if (kept?.gear !== undefined && giver) {
+        giver.gear[kept.gear] = (giver.gear[kept.gear] ?? 0) + 1;
+        cosmeticEvents.push({ account: giver.id, ms: end.at, row: { ...NO_COSMETIC, kind: 'unwrapped', id: end.id, act: end.id, at: iso(end.at), item: kept.gear } });
+      }
       if (!onPost(p)) { const shown = publicAct(end); send('reach', 'effect', () => { for (const l of [...reachListeners]) l.onPlay?.(shown); }); }
       return ok({ act: end.id, play });
     },
@@ -5086,17 +5121,6 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const wanted = new Set(targets);
       return [...acts.values()].filter((a) => (a.kind === 'card_end' || a.kind === 'open_gift') && a.target !== null && wanted.has(a.target)).sort((a, b) => a.at - b.at || a.order - b.order).map(publicAct);
     },
-    returnedGifts(boxes) {
-      const account = me();
-      const out: Record<Id, string> = {};
-      if (!account) return out;
-      for (const box of new Set(boxes)) {
-        const card = returnedCards.get(box);
-        const open = card === undefined ? undefined : [...acts.values()].find((a) => a.kind === 'open_gift' && a.target === box && a.payload.did === 'returned');
-        if (card !== undefined && open?.character && characters.get(open.character)?.owner === account.id) out[box] = card;
-      }
-      return out;
-    },
     tails: (posts) => tails(posts),
     effectStates(plays) {
       const out: Record<Id, EffectState> = {};
@@ -5109,7 +5133,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     log(before) {
       const account = me()?.id;
       /* Each source as the adapter reads its view (web/src/data/supabase.ts): newest first at or before the cursor, a page long, or all at one instant. */
-      return readLogPageNow((range) => {
+      const page = readLogPageNow((range) => {
         const until = 'at' in range || range.before === null ? Infinity : micros(range.before);
         const at = 'at' in range ? micros(range.at) : null;
         const fits = (ms: number) => account !== undefined && (at === null ? ms * 1000 <= until : ms * 1000 === at);
@@ -5213,6 +5237,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
           ...modLogOf(account, newest, fits),
         };
       }, before ?? null);
+      /* my_gives, as the adapter reads it for the page's boxes: the caller's own boxes among the page's card rows, and no one else's. */
+      const gives = page.cards.flatMap((c) => { const g = c.act === null ? undefined : gifts.get(c.act) ?? endedGifts.get(c.act); return g !== undefined && g.account === account ? [{ box: c.act!, how: g.how, card: g.card ?? null, gear: g.gear ?? null }] : []; }).filter((g, i, all) => all.findIndex((x) => x.box === g.box) === i);
+      return gives.length === 0 ? page : { ...page, gives };
     },
     playMoment,
     rewindView,
@@ -5882,6 +5909,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         log, acts: [...acts.values()], states: core.effectStates([...new Set(log.saves.map((s) => s.play))]), people: core.characters(others),
         threads: threads.flatMap((id) => core.thread(id) ?? []), boards: [...new Set(unnamed.board)].flatMap((id) => core.board(id) ?? []),
         standings: core.standingAmounts(ids), turns: announced, season: core.season(),
+        /* gift_box as log_page's `gives` reads it: the caller's own unopened boxes among the boxes the page's card rows name by Act, and no one else's. */
+        gives: log.cards.flatMap((c) => { const g = c.act === null ? undefined : gifts.get(c.act) ?? endedGifts.get(c.act); return g !== undefined && g.account === me()?.id ? [{ box: c.act!, how: g.how, card: g.card ?? null, gear: g.gear ?? null }] : []; }).filter((g, i, all) => all.findIndex((x) => x.box === g.box) === i),
       };
     },
     setPresenceHidden(character, hidden) {

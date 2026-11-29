@@ -4,10 +4,10 @@
  * banner's foot, on the black ground set here, and the footer credits it.
  * As on the red ezboards it pays homage to, the posts sit on black inside a red grid and the small print (dates, post counts) is red;
  * a visited link turns amber, a hue step from the gold as far as Midnight's and Fan Site's visited links step from theirs, at the
- * gold's full color. Its buttons are Bowser Tech's from 2003 in spirit: a #999 face pillowed by a black glow inside its edge, with
- * black bold lettering, softened to sit beside the theme's gradients (a faint sheen down the face, a highlight along the top, the
- * glow at 60%); the primary one is the same pillow in fire orange with a scarlet glow, which black would wash out, and a
- * disabled one is flat and dark. Dark only, so it sets its tokens on :root and in both dark blocks alike (the board look design, section 1). Its
+ * gold's full color. Its buttons are embers: a coal face in the frame's red edge, lit orange from below as if it sat on the
+ * fire, with gold bold lettering that glows (Bowser Tech's gray pillow with a black glow went before, and read as a gray box on
+ * a burning board); the primary one is the column head's own fire, yellow to red, with a faint glow outside it, a pressed one
+ * sinks into shadow, and a disabled one is flat, dark and ash-colored. Dark only, so it sets its tokens on :root and in both dark blocks alike (the board look design, section 1). Its
  * key stays `hot-rod`, the name it shipped under, since accounts store the key. The game's own pieces keep the house theme's colors.
  */
 :root {
@@ -18,8 +18,8 @@
   --kb-logo-spacing: 0.09em;
   --kb-logo-leading: 1;
   --kb-font-badge: Silkscreen, "Courier New", monospace;
-  --kb-button-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), inset 0 0 4px 2px rgb(0 0 0 / 0.6);
-  --kb-button-primary-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), inset 0 0 4px 2px #c41e00;
+  --kb-button-shadow: inset 0 1px 0 rgb(255 140 60 / 0.25), inset 0 -6px 8px -4px rgb(255 90 0 / 0.55);
+  --kb-button-primary-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 0 6px rgb(255 74 0 / 0.6);
   --kb-button-weight: bold;
   --kb-button-tracking: normal;
   --kb-button-tracking-small: normal;
@@ -85,21 +85,21 @@
   --kb-input-bg: #0a0403;
   --kb-input-edge: #7a1e00;
   --kb-input-shadow: inset 1px 1px 2px rgb(0 0 0 / 0.6);
-  --kb-button-bg: linear-gradient(#a6a6a6, #999999 50%, #8f8f8f);
-  --kb-button-edge: #000;
-  --kb-button-fg: #000;
-  --kb-button-fg-shadow: 0 1px 0 rgb(255 255 255 / 0.3);
+  --kb-button-bg: linear-gradient(#2a0d04, #140500 55%, #3d0f00);
+  --kb-button-edge: #b00000;
+  --kb-button-fg: #ffcc00;
+  --kb-button-fg-shadow: 0 0 4px #ff4a00;
   --kb-button-case: none;
-  --kb-button-primary-bg: linear-gradient(#ffa64d, #ff8c1a 50%, #f27d0c);
-  --kb-button-primary-fg: #000;
-  --kb-button-primary-fg-shadow: 0 1px 0 rgb(255 255 255 / 0.3);
-  --kb-button-hover-bg: linear-gradient(#bfbfbf, #b3b3b3 50%, #a8a8a8);
-  --kb-button-hover-fg: #000;
-  --kb-button-primary-hover-bg: linear-gradient(#ffc07a, #ffad4d 50%, #ff9f33);
-  --kb-button-primary-hover-fg: #000;
-  --kb-button-pressed-shadow: inset 0 0 6px 3px #000;
-  --kb-button-disabled-bg: #262626;
-  --kb-button-disabled-fg: #9a9a9a;
+  --kb-button-primary-bg: linear-gradient(#ffe36a, #ffae00 35%, #ff6a00 75%, #ff5a00);
+  --kb-button-primary-fg: #1a0500;
+  --kb-button-primary-fg-shadow: 0 1px 0 rgb(255 255 255 / 0.4);
+  --kb-button-hover-bg: linear-gradient(#3a1406, #1f0800 55%, #5a1800);
+  --kb-button-hover-fg: #ffe36a;
+  --kb-button-primary-hover-bg: linear-gradient(#fff09a, #ffc233 35%, #ff8a2a 75%, #ff6a00);
+  --kb-button-primary-hover-fg: #1a0500;
+  --kb-button-pressed-shadow: inset 0 2px 6px #000;
+  --kb-button-disabled-bg: #140906;
+  --kb-button-disabled-fg: #a87868;
   --kb-badge-a: #ff5a00;
   --kb-badge-a-fg: #000;
   --kb-badge-b: #000;
@@ -118,8 +118,8 @@
     --kb-logo-spacing: 0.09em;
     --kb-logo-leading: 1;
     --kb-font-badge: Silkscreen, "Courier New", monospace;
-    --kb-button-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), inset 0 0 4px 2px rgb(0 0 0 / 0.6);
-    --kb-button-primary-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), inset 0 0 4px 2px #c41e00;
+    --kb-button-shadow: inset 0 1px 0 rgb(255 140 60 / 0.25), inset 0 -6px 8px -4px rgb(255 90 0 / 0.55);
+    --kb-button-primary-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 0 6px rgb(255 74 0 / 0.6);
     --kb-button-weight: bold;
     --kb-button-tracking: normal;
     --kb-button-tracking-small: normal;
@@ -185,21 +185,21 @@
     --kb-input-bg: #0a0403;
     --kb-input-edge: #7a1e00;
     --kb-input-shadow: inset 1px 1px 2px rgb(0 0 0 / 0.6);
-    --kb-button-bg: linear-gradient(#a6a6a6, #999999 50%, #8f8f8f);
-    --kb-button-edge: #000;
-    --kb-button-fg: #000;
-    --kb-button-fg-shadow: 0 1px 0 rgb(255 255 255 / 0.3);
+    --kb-button-bg: linear-gradient(#2a0d04, #140500 55%, #3d0f00);
+    --kb-button-edge: #b00000;
+    --kb-button-fg: #ffcc00;
+    --kb-button-fg-shadow: 0 0 4px #ff4a00;
     --kb-button-case: none;
-    --kb-button-primary-bg: linear-gradient(#ffa64d, #ff8c1a 50%, #f27d0c);
-    --kb-button-primary-fg: #000;
-    --kb-button-primary-fg-shadow: 0 1px 0 rgb(255 255 255 / 0.3);
-    --kb-button-hover-bg: linear-gradient(#bfbfbf, #b3b3b3 50%, #a8a8a8);
-    --kb-button-hover-fg: #000;
-    --kb-button-primary-hover-bg: linear-gradient(#ffc07a, #ffad4d 50%, #ff9f33);
-    --kb-button-primary-hover-fg: #000;
-    --kb-button-pressed-shadow: inset 0 0 6px 3px #000;
-    --kb-button-disabled-bg: #262626;
-    --kb-button-disabled-fg: #9a9a9a;
+    --kb-button-primary-bg: linear-gradient(#ffe36a, #ffae00 35%, #ff6a00 75%, #ff5a00);
+    --kb-button-primary-fg: #1a0500;
+    --kb-button-primary-fg-shadow: 0 1px 0 rgb(255 255 255 / 0.4);
+    --kb-button-hover-bg: linear-gradient(#3a1406, #1f0800 55%, #5a1800);
+    --kb-button-hover-fg: #ffe36a;
+    --kb-button-primary-hover-bg: linear-gradient(#fff09a, #ffc233 35%, #ff8a2a 75%, #ff6a00);
+    --kb-button-primary-hover-fg: #1a0500;
+    --kb-button-pressed-shadow: inset 0 2px 6px #000;
+    --kb-button-disabled-bg: #140906;
+    --kb-button-disabled-fg: #a87868;
     --kb-badge-a: #ff5a00;
     --kb-badge-a-fg: #000;
     --kb-badge-b: #000;
@@ -218,8 +218,8 @@
   --kb-logo-spacing: 0.09em;
   --kb-logo-leading: 1;
   --kb-font-badge: Silkscreen, "Courier New", monospace;
-  --kb-button-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), inset 0 0 4px 2px rgb(0 0 0 / 0.6);
-  --kb-button-primary-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), inset 0 0 4px 2px #c41e00;
+  --kb-button-shadow: inset 0 1px 0 rgb(255 140 60 / 0.25), inset 0 -6px 8px -4px rgb(255 90 0 / 0.55);
+  --kb-button-primary-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 0 6px rgb(255 74 0 / 0.6);
   --kb-button-weight: bold;
   --kb-button-tracking: normal;
   --kb-button-tracking-small: normal;
@@ -285,21 +285,21 @@
   --kb-input-bg: #0a0403;
   --kb-input-edge: #7a1e00;
   --kb-input-shadow: inset 1px 1px 2px rgb(0 0 0 / 0.6);
-  --kb-button-bg: linear-gradient(#a6a6a6, #999999 50%, #8f8f8f);
-  --kb-button-edge: #000;
-  --kb-button-fg: #000;
-  --kb-button-fg-shadow: 0 1px 0 rgb(255 255 255 / 0.3);
+  --kb-button-bg: linear-gradient(#2a0d04, #140500 55%, #3d0f00);
+  --kb-button-edge: #b00000;
+  --kb-button-fg: #ffcc00;
+  --kb-button-fg-shadow: 0 0 4px #ff4a00;
   --kb-button-case: none;
-  --kb-button-primary-bg: linear-gradient(#ffa64d, #ff8c1a 50%, #f27d0c);
-  --kb-button-primary-fg: #000;
-  --kb-button-primary-fg-shadow: 0 1px 0 rgb(255 255 255 / 0.3);
-  --kb-button-hover-bg: linear-gradient(#bfbfbf, #b3b3b3 50%, #a8a8a8);
-  --kb-button-hover-fg: #000;
-  --kb-button-primary-hover-bg: linear-gradient(#ffc07a, #ffad4d 50%, #ff9f33);
-  --kb-button-primary-hover-fg: #000;
-  --kb-button-pressed-shadow: inset 0 0 6px 3px #000;
-  --kb-button-disabled-bg: #262626;
-  --kb-button-disabled-fg: #9a9a9a;
+  --kb-button-primary-bg: linear-gradient(#ffe36a, #ffae00 35%, #ff6a00 75%, #ff5a00);
+  --kb-button-primary-fg: #1a0500;
+  --kb-button-primary-fg-shadow: 0 1px 0 rgb(255 255 255 / 0.4);
+  --kb-button-hover-bg: linear-gradient(#3a1406, #1f0800 55%, #5a1800);
+  --kb-button-hover-fg: #ffe36a;
+  --kb-button-primary-hover-bg: linear-gradient(#fff09a, #ffc233 35%, #ff8a2a 75%, #ff6a00);
+  --kb-button-primary-hover-fg: #1a0500;
+  --kb-button-pressed-shadow: inset 0 2px 6px #000;
+  --kb-button-disabled-bg: #140906;
+  --kb-button-disabled-fg: #a87868;
   --kb-badge-a: #ff5a00;
   --kb-badge-a-fg: #000;
   --kb-badge-b: #000;

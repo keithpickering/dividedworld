@@ -980,16 +980,50 @@ export function fallsOn(play: { readonly at: string; readonly ends?: string }, p
 }
 
 /**
- * What stops a card being wrapped in a wrapper, in plain words, or null (design 1.4): the gift is a Move cast on a post, is not itself a wrapper, needs no words of its own, and its own
+ * What a present holds (gear in the giftbox, design section 1): a card the giver holds and the way it goes, or a piece of gear. A card goes `spring` (a Move that lands on the post as the giver's play
+ * when the box is opened, with the giver's configuration of it) or `give` (into the opener's hand, with no configuration, price or tokens). A gear is always given, and whether a free copy is held is the database's.
+ * The shape the forms send to `playCard` and `wrapped` (actions.ts) carries to the server as `gift_card`, `gift_config`, `gift_how` and `gift_gear`.
+ */
+export type GiftHow = 'spring' | 'give';
+export type Gift =
+  | { readonly kind: 'card'; readonly card: string; readonly config: Readonly<Record<string, unknown>>; readonly how: GiftHow }
+  | { readonly kind: 'gear'; readonly gear: string };
+
+/**
+ * The words of a wrap refused for a gear that is not free, with the gear's own name: "You hold no free {name}" and the way out (take it off on the dress-up page). The database, which holds no names, says it with the gear's key; the act function and the fake say it with the
+ * instance's name, and the form with the same function, so every place says one thing.
+ */
+export const gearNotFreeWords = (name: string): string => `You hold no free ${name}. Gear your masks wear can't be wrapped: take it off on the dress-up page first.`;
+
+/**
+ * What stops a card being wrapped in a wrapper, in plain words, or null (design 1.4). Sprung (`how` 'spring', the default): the gift is a Move cast on a post, is not itself a wrapper, needs no words of its own, and its own
  * `validateConfig` takes the configuration it is wrapped with. Its landing on the post is not asked here: that is tried when the box is opened. A card that writes is a gift (the owner's
  * answer on #1274): the giver buys its write at the wrap and the open lands it with the tokens bought; the one thing that stops it is the old voice being off (`settings.oldVoice === false`, as at any play of it).
+ * Given (`how` 'give'): any card, a present included, of any rarity and type; only a card out of print (`retired`) is refused. It lands nowhere, so it has no configuration, no write and no old voice to meet.
+ * A gear to give has no rules problem here: whether it is held and free is the database's.
  */
-export function giftProblem(wrapper: Pick<CardRules, 'name' | 'wraps'>, gift: CardRules, config: unknown, settings: Partial<Pick<Settings, 'oldVoice'>> = {}): string | null {
+export function giftProblem(wrapper: Pick<CardRules, 'name' | 'wraps'>, gift: CardRules, config: unknown, settings: Partial<Pick<Settings, 'oldVoice'>> = {}, how: GiftHow = 'spring'): string | null {
+  if (how === 'give') return wrapper.wraps !== true ? `${wrapper.name} holds no card` : gift.retired === true ? `${gift.name} is out of print, so it can't be given` : null;
   const kind = giftKindProblem(wrapper, gift);
   if (kind !== null) return kind;
   if (withheld(gift, settings)) return OLD_VOICE_OFF;
   const checked = gift.validateConfig(config);
   return checked.ok ? null : checked.why;
+}
+
+/**
+ * What the database says when a card to wrap is not held: its key in quotes, since the database holds no names (play_card, 0463). The act function and the fake say it with the card's name, and a player reads this one.
+ * Exact, so it names only this refusal and rewrites no other.
+ */
+export const giftNotHeldKey = (key: string): string => `you hold no "${key}" card to wrap; the Vending Machine sells them`;
+export const giftNotHeldWords = (name: string): string => `You hold no ${name} card to wrap; the Vending Machine sells them.`;
+
+/**
+ * The player's hand as a present's form may offer it: every card held, in the hand's order, with the box being played taken out of its own count. play_card (0463) wraps a copy beyond the box's own, so a card of the box's kind
+ * is offered only when two or more are held (#1323). Feed the result to `giftChoices`.
+ */
+export function giftHand(wrapper: Pick<CardRules, 'key'>, held: readonly { readonly card: CardRules; readonly held: number }[]): CardRules[] {
+  return held.filter((h) => h.held - (h.card.key === wrapper.key ? 1 : 0) >= 1).map((h) => h.card);
 }
 
 /** The part of `giftProblem` that is about the card itself, with no configuration: what a form asks of each card in a hand before the giver has configured any. */
@@ -1003,11 +1037,13 @@ function giftKindProblem(wrapper: Pick<CardRules, 'name' | 'wraps'>, gift: CardR
 }
 
 /**
- * The cards of a hand a present can hold, in the hand's order: the form's picker (#1263: it leaves out every card a present cannot hold, so no one picks a gift only to be refused). Asked of the cards
- * alone; whether a gift lands on a particular post is tried at the open, never at the wrap, so it is no part of this list.
+ * The cards of a hand a present can hold, in the hand's order, each with the ways it can go: the form's picker (#1263: it leaves out every card a present cannot hold either way, so no one picks a gift only to be refused).
+ * A card that can go either way is listed once, with both flags. Asked of the cards alone; whether a gift lands on a particular post is tried at the open, never at the wrap, so it is no part of this list.
  */
-export function giftChoices(wrapper: Pick<CardRules, 'name' | 'wraps'>, hand: readonly CardRules[], settings: Partial<Pick<Settings, 'oldVoice'>> = {}): readonly CardRules[] {
-  return hand.filter((card) => giftKindProblem(wrapper, card) === null && !withheld(card, settings));
+export function giftChoices(wrapper: Pick<CardRules, 'name' | 'wraps'>, hand: readonly CardRules[], settings: Partial<Pick<Settings, 'oldVoice'>> = {}): readonly { readonly card: CardRules; readonly spring: boolean; readonly give: boolean }[] {
+  return hand
+    .map((card) => ({ card, spring: giftKindProblem(wrapper, card) === null && !withheld(card, settings), give: giftProblem(wrapper, card, {}, settings, 'give') === null }))
+    .filter((c) => c.spring || c.give);
 }
 
 /** Whether a card is cast on a post: the cards a cast trap may name, since a caught card is one a caster played there. */
