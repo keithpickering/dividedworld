@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EXCERPT_WORDS } from './excerpt.ts';
 import { READ_WORDS } from './read.ts';
-import { CLIPS, DIGEST_MOST, renderDigest, standingWords, type Digest, type DigestConversation } from './digest.ts';
+import { CLIPS, DIGEST_MOST, DIGEST_PARTS, DIGEST_PART_WORDS, renderDigest, standingWords, type Digest, type DigestConversation } from './digest.ts';
 import type { Memory } from './memory.ts';
 import { PRONOUN_PRESETS } from '../rules/pronouns.ts';
 
@@ -524,4 +524,21 @@ test('a covered excerpt is never longer than the post limit, however long the co
   const text = renderDigest(d, memory, [], undefined, { ...seeOpts, covers: every, coveredMost: 20_000 });
   const plain = renderDigest(d, memory, [], undefined, seeOpts);
   assert.ok(text.length - plain.length <= 0, `${text.length} against ${plain.length}`);
+});
+
+test('parts that could not be read are named in plain words after the heading, in the digest\'s order, and a digest with none missing says nothing of it', () => {
+  const line = (t: string) => t.split('\n').find((l) => l.startsWith('These parts of the board could not be read today'));
+  assert.equal(line(renderDigest(small, memory, [])), undefined);
+  assert.equal(line(renderDigest({ ...small, missing: [] }, memory, [])), undefined);
+  // Given out of order, named in the order the sections are shown.
+  const text = renderDigest({ ...small, missing: ['conversations', 'excerpts', 'threads'] }, memory, []);
+  assert.equal(line(text), 'These parts of the board could not be read today: the busiest threads, the top posts, the conversations. Do not take them as empty.');
+  assert.equal(text.split('\n')[1], line(text), 'it follows the heading');
+  assert.ok(!/excerpts|bossReactions/.test(line(text)!), 'no field name reaches the model');
+});
+
+test('every part has plain words and a function of its own, and the list is frozen', () => {
+  assert.deepEqual(DIGEST_PARTS.map((p) => p.key).sort(), Object.keys(DIGEST_PART_WORDS).sort());
+  assert.equal(new Set(DIGEST_PARTS.map((p) => p.fn)).size, DIGEST_PARTS.length);
+  assert.ok(Object.isFrozen(DIGEST_PARTS));
 });
