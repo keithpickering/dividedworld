@@ -146,7 +146,7 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
   };
   /* The latest of what the timers and the frame loop read, so each is made once. */
   const live = useRef<{ cover: RowCover; release: CoverProps['release']; sig: ReturnType<typeof signal>; phase: Phase; surge: boolean; cfg: Config; on: ReturnType<typeof channelOf>; kept: Kept; showCue: () => void; strip: 'chan' | 'clip' | null }>({ cover, release, sig, phase, surge, cfg, on, kept, showCue: () => {}, strip: null });
-  live.current = { cover, release, sig, phase, surge, cfg, on, kept, showCue: live.current.showCue, strip: null };
+  live.current = { cover, release, sig, phase, surge, cfg, on, kept, showCue: live.current.showCue, strip: live.current.strip };
   /* What the frame loop measured when the picture was made, so it reads no layout at a frame. */
   const size = useRef({ row: 0, screen: 0, canvasW: CHANNEL_CANVAS_W, canvasH: CHANNEL_CANVAS_W / 2 });
   const chanCtx = useRef<CanvasRenderingContext2D | null>(null);
@@ -414,10 +414,11 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
       if (copyCtx && copy) {
         const v = video.current;
         if (L.strip === 'chan' && chan.current) copyCtx.drawImage(chan.current, 0, 0);
-        else if (L.strip === 'clip' && v && v.readyState >= 2) {
-          const c = coverCrop(v.videoWidth, v.videoHeight, copy.width, copy.height);
-          /* A video with no size yet has an empty crop, and nothing is drawn. */
-          if (c.w > 0 && c.h > 0) copyCtx.drawImage(v, c.x, c.y, c.w, c.h, 0, 0, copy.width, copy.height);
+        else if (L.strip === 'clip') {
+          /* A video with no frame or no size yet has an empty crop: the copy is blanked, so the strip never wraps onto the last channel's picture. */
+          const c = v && v.readyState >= 2 ? coverCrop(v.videoWidth, v.videoHeight, copy.width, copy.height) : { x: 0, y: 0, w: 0, h: 0 };
+          if (v && c.w > 0 && c.h > 0) copyCtx.drawImage(v, c.x, c.y, c.w, c.h, 0, 0, copy.width, copy.height);
+          else copyCtx.clearRect(0, 0, copy.width, copy.height);
         }
       }
       raf = requestAnimationFrame(frame);
@@ -466,21 +467,21 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
           <div className="dw-tune-chan-pic" style={skew}>
             <div className="dw-tune-frame">
               <canvas ref={chan} className="dw-tune-chan" style={{ display: strip === 'chan' ? undefined : 'none' }} />
-          {clip?.clip ? (
-            <video
-              key={posKey} ref={video} className="dw-tune-clip" muted playsInline preload="metadata" hidden={!clipShows}
-              onEnded={() => {
-                const L = live.current;
-                if (L.phase === 'tuning' && typeof L.sig.on === 'number' && L.on?.clip !== undefined) slipStation(L.sig.on);
-              }}
-              onPause={(e) => remember(e.currentTarget)}
-              onLoadedMetadata={(e) => { const at = posKey === null ? undefined : positions.current.get(posKey); if (at !== undefined) e.currentTarget.currentTime = at; }}
-              onTimeUpdate={showCue}
-            >
-              <source src={clip.clip.webm} type="video/webm" />
-              <source src={clip.clip.mp4} type="video/mp4" />
-            </video>
-          ) : null}
+              {clip?.clip ? (
+                <video
+                  key={posKey} ref={video} className="dw-tune-clip" muted playsInline preload="metadata" hidden={!clipShows}
+                  onEnded={() => {
+                    const L = live.current;
+                    if (L.phase === 'tuning' && typeof L.sig.on === 'number' && L.on?.clip !== undefined) slipStation(L.sig.on);
+                  }}
+                  onPause={(e) => remember(e.currentTarget)}
+                  onLoadedMetadata={(e) => { const at = posKey === null ? undefined : positions.current.get(posKey); if (at !== undefined) e.currentTarget.currentTime = at; }}
+                  onTimeUpdate={showCue}
+                >
+                  <source src={clip.clip.webm} type="video/webm" />
+                  <source src={clip.clip.mp4} type="video/mp4" />
+              </video>
+              ) : null}
               {clip?.clip?.srt ? <div ref={sub} className="dw-tune-sub" aria-hidden="true" hidden={!clipShows} /> : null}
             </div>
             <div className="dw-tune-blank" />

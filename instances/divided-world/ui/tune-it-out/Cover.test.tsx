@@ -587,13 +587,13 @@ describe('the frame loop', () => {
   });
 
   describe('the copy that lets the strip wrap', () => {
-    const contexts = new Map<Element, { drawImage: ReturnType<typeof vi.fn> }>();
+    const contexts = new Map<Element, { drawImage: ReturnType<typeof vi.fn>; clearRect: ReturnType<typeof vi.fn> }>();
     beforeEach(() => {
       contexts.clear();
       HTMLCanvasElement.prototype.getContext = vi.fn(function (this: HTMLCanvasElement) {
         let g = contexts.get(this);
-        if (!g) { g = { drawImage: vi.fn() }; contexts.set(this, g); }
-        return Object.assign(g, { createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }), putImageData() {}, clearRect() {}, fillRect() {}, fillText() {}, beginPath() {}, arc() {}, fill() {}, stroke() {}, moveTo() {}, lineTo() {}, ellipse() {}, fillStyle: '' });
+        if (!g) { g = { drawImage: vi.fn(), clearRect: vi.fn() }; contexts.set(this, g); }
+        return Object.assign(g, { createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }), putImageData() {}, fillRect() {}, fillText() {}, beginPath() {}, arc() {}, fill() {}, stroke() {}, moveTo() {}, lineTo() {}, ellipse() {}, fillStyle: '' });
       }) as never;
     });
     const drawn = (c: HTMLElement) => contexts.get(c.querySelector('.dw-tune-chan-copy')!)?.drawImage;
@@ -621,6 +621,7 @@ describe('the frame loop', () => {
       frame(1050);
       expect(drawn(container), 'a copy canvas stands in the second frame').toBeDefined();
       expect(drawn(container)!.mock.calls.filter((c) => c[0] === v), 'no frame yet').toHaveLength(0);
+      expect(contexts.get(container.querySelector('.dw-tune-chan-copy')!)!.clearRect, 'the copy is blank until the clip has a frame, never the last channel\'s picture').toHaveBeenCalled();
       Object.defineProperty(v, 'readyState', { configurable: true, value: 2 });
       Object.defineProperty(v, 'videoWidth', { configurable: true, value: 0 });
       frame(1075);
