@@ -18,7 +18,10 @@ const TIMING = new RegExp(`^\\s*${TIME}\\s*-->\\s*${TIME}\\s*$`);
 
 const seconds = (h: string, m: string, s: string, ms: string): number => Number(h) * 3600 + Number(m) * 60 + Number(s) + Number(ms) / 1000;
 
-const TAG = /^<\/?[A-Za-z][^>]*>$/;
+/* Only the tags SRT files use are tags (`a<b and c>d` is prose); any other `<` is text. */
+const TAG_SOURCE = String.raw`<\/?(?:i|b|u|s)>|<font(?:\s[^>]*)?>|<\/font>`;
+const TAG = new RegExp(`^(?:${TAG_SOURCE})$`, 'i');
+const SPLIT = new RegExp(`(${TAG_SOURCE})`, 'i'); // one group, so split keeps the tags
 
 /** One line as runs; `state.italic` is threaded through a cue's lines, so `<i>a` / `b</i>` italicizes both. */
 function runsOf(line: string, state: { italic: boolean }): CueLine {
@@ -29,7 +32,7 @@ function runsOf(line: string, state: { italic: boolean }): CueLine {
     if (text) runs.push({ text, italic });
     text = '';
   };
-  for (const part of line.replace(/\{\\[^}]*\}/g, '').split(/(<\/?[A-Za-z][^>]*>)/)) {
+  for (const part of line.replace(/\{\\[^}]*\}/g, '').split(SPLIT)) {
     if (TAG.test(part)) {
       const tag = part.slice(1, -1).trim().toLowerCase();
       if (tag === 'i' || tag === '/i') {

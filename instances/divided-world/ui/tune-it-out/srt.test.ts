@@ -84,6 +84,11 @@ test('a bare < in text is kept as text', () => {
   assert.deepEqual(cues[0]!.lines, [[{ text: 'if a < b and c > d', italic: false }]]);
 });
 
+test('prose with a letter after < is kept as text: only the tags SRT files use are tags', () => {
+  const { cues } = parseSrt('1\n00:00:01,000 --> 00:00:02,000\na<b and c>d, <font color="red">red</font>, <U>u</U>\n');
+  assert.deepEqual(cues[0]!.lines, [[{ text: 'a<b and c>d, red, u', italic: false }]]);
+});
+
 test('italic carries across the lines of a cue and resets at the next cue', () => {
   const { cues } = parseSrt('1\n00:00:01,000 --> 00:00:02,000\n<i>one\ntwo</i>\n\n2\n00:00:03,000 --> 00:00:04,000\n<i>open\n\n3\n00:00:05,000 --> 00:00:06,000\nplain\n');
   assert.deepEqual(cues[0]!.lines, [[{ text: 'one', italic: true }], [{ text: 'two', italic: true }]]);
