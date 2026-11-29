@@ -64,6 +64,16 @@ jobs:
       # Installed only when missing, so the day a runner image stops shipping it fails loudly here.
       - run: command -v psql >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends postgresql-client)
       - run: psql --version
+      # pg-safeupdate in the service's Postgres, built from its pinned commit (scripts/install-safeupdate.sh), because a deployed
+      # instance's `authenticator` preloads it and every session on a file's clone loads it as that role's do (#1305; PRELOAD in
+      # tools/test-sql.mjs). The image holds no git, so the runner fetches the commit and the container builds it against its own
+      # server's headers. The suite refuses to start without it.
+      - run: scripts/install-safeupdate.sh --fetch "$RUNNER_TEMP/safeupdate"
+      - run: |
+          docker cp scripts/install-safeupdate.sh "$PG:/tmp/install-safeupdate.sh"
+          docker cp "$RUNNER_TEMP/safeupdate" "$PG:/tmp/safeupdate"
+          docker exec "$PG" bash /tmp/install-safeupdate.sh /tmp/safeupdate
+        env: { PG: '${{ job.services.postgres.id }}' }
       - run: npm ci --no-audit --no-fund
       - run: npm run test:sql -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --report=sql-report-${{ matrix.shard }}.json
         env:

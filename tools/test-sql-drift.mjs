@@ -6,7 +6,7 @@
  * tools/test-sql.mjs reads play_post_drift() (supabase/migrations/0408_play_post.sql) on each file's clone after the file, and
  * `readAfterFile` is the runner's own path after a file (afterFileSql, parseAfterFile, driftFailure), run here on a clone. A check that has only
  * ever passed proves that it runs, not that it detects ("A guard that has never been red is not known to work"), and tools/test-sql-refusal.mjs can only stand a psql in for the database. So this builds
- * a real template from the migrations and the fixtures, as the suite does (its settings first, the one `vacuum (analyze)` last), clones it as the suite does (cloneSql), plays a card on a
+ * a real template from the migrations and the fixtures, as the suite does (its settings first, the one `vacuum (analyze)` last), clones it as the suite does (fileCloneSql), plays a card on a
  * post on the clone, and writes the refund the play's own trigger (play_post_on_refund) would have kept a row for, with that trigger
  * disabled: that path must fail naming the play. A clone nothing was done to must pass.
  *
@@ -14,7 +14,7 @@
  * on the same refusal of any database but this machine's.
  */
 import { execFileSync } from 'node:child_process';
-import { buildTemplate, cloneSql, readAfterFile, refusal } from './test-sql.mjs';
+import { buildTemplate, fileCloneSql, readAfterFile, refusal } from './test-sql.mjs';
 
 const url = process.env.DATABASE_URL;
 const why = refusal(url);
@@ -36,7 +36,7 @@ try {
   /* The suite's own builder: the settings, the shim, every migration, the fixtures and the one vacuum, so this cannot build another template than the suite's. */
   const built = await buildTemplate(url, template, { step: (label, err) => { if (err) console.error(`  ${label}: ${err}`); return !err; } });
   if (!built.ok) throw new Error('the template did not build');
-  psql(url, cloneSql(template, clone, url));
+  psql(url, fileCloneSql(template, clone, url));
   const target = at(clone);
   /* The runner's own path after a file: afterFileSql on the clone, parseAfterFile, driftFailure (readAfterFile); null when the clone drifts from nothing. */
   const drift = async () => (await readAfterFile(target)).failure;

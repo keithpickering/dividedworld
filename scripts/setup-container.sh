@@ -26,6 +26,10 @@ if [ ! -e /usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1 ] && [[ "$faketime
   sudo_or_plain apt-get install -y -qq faketime
 fi
 
+# pg-safeupdate, built from its pinned commit, which the SQL suite and the rehearsal load for every client session as a deployed
+# instance's `authenticator` does (#1305); both refuse to run without it.
+bash "$(dirname "$0")/install-safeupdate.sh"
+
 # Start the cluster the package created and give the default superuser a known password. The
 # statement lives in one script, which the session-start hook runs too.
 sudo_or_plain service postgresql start
