@@ -4,7 +4,7 @@
  * stand in the dialog, each with focus on its heading, in plain words that never lean on a color.
  */
 import { readFileSync } from 'node:fs';
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { axeViolations, describeViolations } from '../a11y.ts';
@@ -224,6 +224,18 @@ describe('the report dialog', () => {
     await userEvent.click(within(dialog).getByRole('radio', { name: /No hate/u }));
     await userEvent.click(within(foot(dialog)).getByRole('button', { name: 'Send to admins' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('That did not send: a note is at most 1000 characters. What you typed is still here.');
+  });
+
+  test('a refusal that ends in its own mark keeps it, with no stop added, and a stop is never doubled', async () => {
+    for (const [error, shown] of [['is this yours?', 'is this yours?'], ['no such post.', 'no such post.']] as const) {
+      cleanup();
+      const w = world();
+      vi.spyOn(w.fake, 'reportPost').mockResolvedValueOnce({ ok: false, error });
+      const dialog = await dialogFrom(w);
+      await userEvent.click(within(dialog).getByRole('radio', { name: /No hate/u }));
+      await userEvent.click(within(foot(dialog)).getByRole('button', { name: 'Send to admins' }));
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(`That did not send: ${shown} What you typed is still here.`);
+    }
   });
 
   test('Esc closes only the dialog: the Lens stays open, and focus returns to the Lens\'s link', async () => {

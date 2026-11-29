@@ -19,6 +19,7 @@ import { Layers } from '../glass/layer.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
 import { Link } from '../router.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
+import { withStop } from '../glass/sentence.ts';
 import './report.css';
 import '../cards/forms.css';
 
@@ -121,7 +122,7 @@ function ReportBody({ post, version, lead, onClose }: { readonly post: Id; reado
         setSaid({ kind: 'limit', n: held === null ? null : held.open });
         return;
       }
-      setProblem(a.uncertain === true ? OFFLINE : `That did not send: ${a.error.replace(/[.!?…]+$/, '')}. What you typed is still here.`);
+      setProblem(a.uncertain === true ? OFFLINE : `That did not send: ${withStop(a.error)} What you typed is still here.`);
     } catch {
       setProblem(OFFLINE);
     } finally {

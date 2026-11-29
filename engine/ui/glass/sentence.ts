@@ -14,6 +14,12 @@ function opensWith(text: string, name: string): boolean {
 /** A stop, optionally inside closing quotes or brackets: `stop.`, `"stop."`, `(really.)` already end a sentence. */
 const ENDS = /[.!?…]["'”’»)\]]*$/u;
 
+/** `text`, trailing whitespace trimmed, with a stop added unless it ends in one: for server words a screen's own sentence goes on after. */
+export function withStop(text: string): string {
+  const trimmed = text.trimEnd();
+  return trimmed === '' || ENDS.test(trimmed) ? trimmed : `${trimmed}.`;
+}
+
 /** `text` as a sentence: its first lowercase letter capitalized unless it opens with one of `names`, and a stop added unless it ends in one.
  * A letter whose capital is longer than itself (`ß` to `SS`) is left alone, so only casing ever changes. */
 export function sentence(text: string, names: readonly string[]): string {
@@ -22,5 +28,5 @@ export function sentence(text: string, names: readonly string[]): string {
   const first = trimmed.charAt(0);
   const upper = first.toUpperCase();
   const capitalized = first !== upper && upper.length === first.length && !names.some((n) => opensWith(trimmed, n)) ? upper + trimmed.slice(1) : trimmed;
-  return ENDS.test(capitalized) ? capitalized : `${capitalized}.`;
+  return withStop(capitalized);
 }
