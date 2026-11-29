@@ -13,7 +13,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSound } from '../../../../engine/ui/audio/sound.ts';
 import type { LoopHandle } from '../../../../engine/ui/audio/mixer.ts';
-import { readerMemory } from '../../../../engine/ui/cards/reader-memory.ts';
+import { readerMemory, type ReaderMemory } from '../../../../engine/ui/cards/reader-memory.ts';
 import type { CardPlay, CoverProps, RowCover } from '../../../../engine/ui/cards/types.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { useFeel } from '../../../../engine/ui/glass/motion.ts';
@@ -94,6 +94,9 @@ function startOf(kept: Kept | null, cfg: Config): Kept {
   return same ? kept : { ...kept, channels, deal: dealt };
 }
 
+/** A moment's memory: nothing is had from it and nothing put in it reaches the reader's live set. */
+const FORGETS: ReaderMemory<Kept> = { get: () => null, set: () => {}, clear: () => {} };
+
 type Phase = 'tuning' | 'catch' | 'degauss' | 'fade' | 'open';
 
 export function TuneItOutCover({ plays, cover, released, release }: CoverProps) {
@@ -105,12 +108,14 @@ export function TuneItOutCover({ plays, cover, released, release }: CoverProps) 
 /**
  * The set itself. `rowless`: there is no row to cover (the ORIGIN box, a moment, History), so the Effect stands it over the content area, and its picture is the words'
  * own box (`[data-dw-words]` in the host `[data-dw-tune-host]`) at the set's own width, not the row's. `silent`: a moment shows the post as it was, so its set makes no sound.
+ * `forgets`: a moment's set starts as the play landed, on static, and nothing done in it is kept or sent: it neither reads nor writes the reader's memory of the live set (else a
+ * reader who tuned the post in would find the moment's set already on their station, locking at once), and its lock releases nothing.
  */
-export function TvSet({ play, cover, released, release, rowless = false, silent = false, statusKey = play.id }: { readonly play: CardPlay; readonly cover: RowCover; readonly released: boolean; readonly release: CoverProps['release']; readonly rowless?: boolean; readonly silent?: boolean; readonly statusKey?: string }) {
+export function TvSet({ play, cover, released, release, rowless = false, silent = false, forgets = false, statusKey = play.id }: { readonly play: CardPlay; readonly cover: RowCover; readonly released: boolean; readonly release: CoverProps['release']; readonly rowless?: boolean; readonly silent?: boolean; readonly forgets?: boolean; readonly statusKey?: string }) {
   const { settings } = useKayfa();
   const cfg = useMemo(() => settingsOf(settings.cardSettings), [settings.cardSettings]);
   const reduced = useFeel() === null;
-  const memory = useMemo(() => readerMemory(play.id, parseKept), [play.id]);
+  const memory = useMemo(() => (forgets ? FORGETS : readerMemory(play.id, parseKept)), [play.id, forgets]);
   /* A reader released when the set mounts is never covered; one released by this set's own lock stays to finish the reveal. */
   const through = useRef(released).current;
   const [kept, setKept] = useState<Kept>(() => startOf(memory.get(), cfg));
@@ -225,7 +230,7 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
   /* The lock: the reader is released on every device, and the reveal runs to the row's opening. */
   useEffect(() => {
     if (through || phase !== 'tuning' || !sig.locked) return;
-    void live.current.release?.(play.id);
+    if (!forgets) void live.current.release?.(play.id);
     const finish = (): void => {
       /* The dial the reader was on goes with the set: focus is handed to the post, so it does not drop to the page. The row is inert while the cover is drawn, so it is taken once the engine has opened it. */
       const el = root.current;
@@ -241,7 +246,7 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
     later(CATCH_MS, () => setPhase('degauss'));
     later(CATCH_MS + DEGAUSS_MS, () => setPhase('fade'));
     later(REVEAL_MS, finish);
-  }, [through, phase, sig.locked, play.id, reduced]);
+  }, [through, phase, sig.locked, play.id, reduced, forgets]);
 
   /* A channel plays its segment, and then the signal slips: its station moves away, the dials are left on static, and the snow surges. */
   /* A drawn channel runs for the segment; a clip runs to its own end (`ended`). Both slip the station through here, and a slip forgets where the reader was in it. */
