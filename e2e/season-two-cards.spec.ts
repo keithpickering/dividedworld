@@ -20,7 +20,7 @@ import { DIAL_STEP } from '../instances/divided-world/ui/tune-it-out/tuning.ts';
  * it is drawn (`plant`): a head pushed past the border, a key that does nothing, a close that really closes, a layer that takes no pointer. It never removes the card or skips the action, and the case fails at the assertion its comment names.
  * Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run, so a misspelled poison cannot pass for a green case.
  */
-const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-lock', 'tune-reload', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-open', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'axe-small', 'yws-offset'] as const;
+const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-open', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'axe-small', 'yws-offset'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key) && !key.startsWith('season-two')) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/season-two-cards.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: string): boolean => { if (!(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`poisoned('${key}'): not in POISON_KEYS`); return POISONED.has(key) || POISONED.has('all'); };
@@ -411,6 +411,44 @@ test('Tune It Out: arrow keys turn each dial, and the snow and the roll change w
   expect(rollNear?.toLowerCase(), 'on the station the picture is steady').toContain('steady');
   /* Each dial is readable whatever the other is: the first still says what it says. */
   expect(await fine(page).getAttribute('aria-valuetext')).toContain('clear');
+});
+
+/**
+ * Poison `tune-chan-roll`: the channel's strip put back to the top every few milliseconds and after each frame's own write, so its picture never rolls.
+ */
+test('Tune It Out: another channel rolls with the hold, and steadies on its own station', async ({ page }) => {
+  await open(page, TUNE);
+  await expect(set(page)).toBeVisible();
+  /* The defect: the channel's strip never leaves the top. Fails at "the channel's picture rolls". */
+  await plant(page, 'tune-chan-roll', () => { const home = () => { const r = document.querySelector('.dw-tune-chan-roll'); if (r) r.scrollTop = 0; }; setInterval(home, 5); const again = () => { home(); requestAnimationFrame(again); }; requestAnimationFrame(again); }, undefined);
+  const kept = (await keptSet(page, PLAY.tune))!;
+  /* The channel that stands clearest of the station and the others, so the fine tuning on its x is on it and on nothing else. */
+  const gap = (i: number): number => Math.min(...[kept.station.x, ...kept.channels.filter((_, j) => j !== i).map((c) => c.x)].map((m) => Math.abs(m - kept.channels[i]!.x)));
+  const chan = kept.channels.reduce((best, c, i) => (gap(i) > gap(kept.channels.indexOf(best)) ? c : best), kept.channels[0]!);
+  const strip = set(page).locator('.dw-tune-chan-roll');
+  /* The scroll over a stretch of frames: how far the strip moved, as the least and the most it stood at. */
+  const spread = async (): Promise<number> => {
+    const seen: number[] = [];
+    for (let i = 0; i < 12; i++) { seen.push(await strip.evaluate((el) => el.scrollTop)); await frames(page, 2); }
+    return Math.max(...seen) - Math.min(...seen);
+  };
+  /* The fine tuning on the channel puts its picture on the screen (the snow thins); the hold far from the channel's own rolls it. */
+  await turnDialTo(page, fine(page), chan.x);
+  await expect.poll(() => strip.evaluate((el) => getComputedStyle(el).display), { message: 'the channel\'s picture is on the screen' }).not.toBe('none');
+  await turnDialTo(page, holdDial(page), chan.y > 0.5 ? 0 : 1);
+  await expect.poll(spread, { message: 'the channel\'s picture rolls', timeout: 10_000 }).toBeGreaterThan(8);
+  /* The hold on the channel's own: the picture stands where it is. */
+  await turnDialTo(page, holdDial(page), chan.y);
+  expect((await holdDial(page).getAttribute('aria-valuetext'))?.toLowerCase(), 'on the channel the hold says steady').toContain('steady');
+  await frames(page, 4);
+  expect(await spread(), 'on the channel\'s own hold its picture stays put').toBeLessThanOrEqual(3);
+  /* The picture is a clip's or a drawn channel's, and its copy in the second frame is drawn from it: the copy has a pixel that is not black once it plays. */
+  await expect.poll(() => set(page).locator('canvas.dw-tune-chan-copy').evaluate((c) => {
+    const k = c as HTMLCanvasElement;
+    const d = k.getContext('2d')!.getImageData(0, 0, k.width, k.height).data;
+    for (let i = 0; i < d.length; i += 4) if (d[i]! + d[i + 1]! + d[i + 2]! > 30) return true;
+    return false;
+  }), { message: 'the copy in the second frame holds a picture', timeout: 15_000 }).toBe(true);
 });
 
 /**
