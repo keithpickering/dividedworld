@@ -25,7 +25,7 @@ let observers: FakeObserver[] = [];
 let watched: Element[] = [];
 class FakeObserver {
   readonly seen = new Set<Element>();
-  constructor(readonly cb: IntersectionObserverCallback) { observers.push(this); }
+  constructor(readonly cb: IntersectionObserverCallback, readonly options?: IntersectionObserverInit) { observers.push(this); }
   observe(el: Element) { this.seen.add(el); watched.push(el); }
   unobserve(el: Element) { this.seen.delete(el); }
   disconnect() { this.seen.clear(); }
@@ -47,7 +47,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
   localStorage.clear();
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { document.documentElement.style.removeProperty('--kb-hud-measured'); cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 /** A thread with a player's post, then `staffPosts` Cores' posts (a Boss, then a Mod Bot), for an account that saw the welcome and the tour. */
 async function world(options: { staffPosts?: number; office?: 'boss' | 'mod' | 'anonymous'; seen?: boolean; off?: boolean } = {}) {
@@ -225,6 +225,30 @@ describe('the staff tip', () => {
     await settle();
     expect(observing(first)).toBe(false);
     expect(observing(second)).toBe(false);
+  });
+
+  /* The HUD is fixed over the bottom of the viewport (Hud.tsx publishes its height), so a bar behind it is not in view: the watch's viewport stops above it. */
+  const marginOf = (el: Element) => observers.find((o) => o.seen.has(el))?.options?.rootMargin;
+
+  test('the watch leaves out the HUD\'s strip: the span is watched with the measured height cut off the viewport\'s bottom', async () => {
+    document.documentElement.style.setProperty('--kb-hud-measured', '120px');
+    open(await world());
+    await screen.findByText('Boss words.');
+    expect(marginOf(barOf('Boss words.'))).toBe('0px 0px -120px 0px');
+  });
+
+  test('the HUD measuring after the watch registered, or again: the span is watched with the new margin, and the old watch lets go', async () => {
+    open(await world());
+    await screen.findByText('Boss words.');
+    const bar = barOf('Boss words.');
+    expect(marginOf(bar)).toBeUndefined();
+    act(() => { document.documentElement.style.setProperty('--kb-hud-measured', '120px'); });
+    await settle();
+    act(() => { document.documentElement.style.setProperty('--kb-hud-measured', '90px'); });
+    await settle();
+    const holding = observers.filter((o) => o.seen.has(bar));
+    expect(holding).toHaveLength(1);
+    expect(holding[0]!.options?.rootMargin).toBe('0px 0px -90px 0px');
   });
 
   test('the memo holds: a staff post\'s in-view change redraws no postbit', async () => {

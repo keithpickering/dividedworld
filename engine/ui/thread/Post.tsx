@@ -291,7 +291,9 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
      while the staff are on and the tip is unseen. The span is the postbit's own (found by its class after render, so nothing is handed to
      Postbit and its memo holds); the stand-in a veil shows (office `anonymous`) draws no span, so it is left out here as well. The watch is
      registered only while all of it holds; the tip's being unseen is read from the store as it changes (preferences loaded after the post is
-     drawn, a Got it or Skip all tips), so every post's watch is let go in the load the tip is seen or skipped. */
+     drawn, a Got it or Skip all tips), so every post's watch is let go in the load the tip is seen or skipped. The HUD is fixed over the
+     bottom of the window, so its strip is not in view: the watch's viewport stops above the height the HUD publishes (--kb-hud-measured),
+     and the watch is made again when the HUD measures after the post's effect first runs or measures anew (a resize). */
   const tips = useTipsStore();
   const staffUnseen = useSyncExternalStore(tips.subscribe, () => tips.unseen('staff'), () => tips.unseen('staff'));
   const staffRef = useRef<HTMLElement | null>(null);
@@ -303,8 +305,20 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
     const badge = ref.current?.querySelector<HTMLElement>('.kb-postbit-group') ?? null;
     staffRef.current = badge;
     if (!badge) return;
-    const stop = watchInView(badge, setBadgeInView, { threshold: 1 });
-    return () => { stop(); setBadgeInView(false); staffRef.current = null; };
+    const root = document.documentElement;
+    const hud = () => Number.parseFloat(root.style.getPropertyValue('--kb-hud-measured')) || 0;
+    const watch = (h: number) => watchInView(badge, setBadgeInView, { threshold: 1, ...(h > 0 ? { rootMargin: `0px 0px -${h}px 0px` } : {}) });
+    let height = hud();
+    let stop = watch(height);
+    const remeasured = new MutationObserver(() => {
+      if (hud() === height) return;
+      /* The new watch reports the span's state on its first callback, so a tip already showing is not withdrawn by a remeasure. */
+      stop();
+      height = hud();
+      stop = watch(height);
+    });
+    remeasured.observe(root, { attributes: true, attributeFilter: ['style'] });
+    return () => { remeasured.disconnect(); stop(); setBadgeInView(false); staffRef.current = null; };
   }, [staffUnseen, isStaff, plain, systemEnabled, person]);
   useTip('staff', staffRef, { when: badgeInView });
   const [spinOrigin, setSpinOrigin] = useState<SpinOrigin | null>(null);
