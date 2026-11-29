@@ -2,7 +2,7 @@
  * The press gate (press-gate.ts) against a stub cover, in jsdom, which has no layout: the points are whatever the test dispatches. A press is a `pointerdown`, then (as a browser does)
  * `mousedown`, `pointerup`, `mouseup` and `click`; jsdom's `click()` helpers do not carry coordinates, so every event is built by hand.
  */
-import { fireEvent, render } from '@testing-library/react';
+import { act, fireEvent, render } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { createCovers, pressCovered, type Covers } from './obscure.ts';
@@ -34,10 +34,10 @@ function corner(seen: number[] = []): Obscured {
 function press(target: Element, at: { x: number; y: number }) {
   const init = { bubbles: true, cancelable: true, clientX: at.x, clientY: at.y };
   const down = new MouseEvent('pointerdown', init);
-  const mousedown = new MouseEvent('mousedown', init);
+  const mousedown = new MouseEvent('mousedown', { ...init, detail: 1 });
   const up = new MouseEvent('pointerup', init);
-  const mouseup = new MouseEvent('mouseup', init);
-  const click = new MouseEvent('click', init);
+  const mouseup = new MouseEvent('mouseup', { ...init, detail: 1 });
+  const click = new MouseEvent('click', { ...init, detail: 1 });
   for (const e of [down, mousedown, up, mouseup, click]) fireEvent(target, e);
   return { down, mousedown, click };
 }
@@ -133,8 +133,52 @@ describe('usePressGate', () => {
     const { getByTestId } = render(<Box covers={covers} onClick={onClick} />);
     fireEvent(getByTestId('link'), new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
     vi.advanceTimersByTime(1100);
-    fireEvent(getByTestId('link'), new MouseEvent('click', { bubbles: true, cancelable: true }));
+    fireEvent(getByTestId('link'), new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  test('a covered press\'s own click ends its swallowing: a later click runs', () => {
+    const covers = createCovers();
+    covers.set('a', corner());
+    const onClick = vi.fn();
+    const { getByTestId } = render(<Box covers={covers} onClick={onClick} />);
+    press(getByTestId('link'), COVERED);
+    const later = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
+    fireEvent(getByTestId('link'), later);
+    expect(later.defaultPrevented).toBe(false);
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  test('a cancelled covered press ends its swallowing', () => {
+    const covers = createCovers();
+    covers.set('a', corner());
+    const onClick = vi.fn();
+    const { getByTestId } = render(<Box covers={covers} onClick={onClick} />);
+    fireEvent(getByTestId('link'), new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+    fireEvent(getByTestId('link'), new MouseEvent('pointercancel', { bubbles: true }));
+    fireEvent(getByTestId('link'), new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  test('a click no pointer made (Enter on a link) is never swallowed, even mid-press', () => {
+    const covers = createCovers();
+    covers.set('a', corner());
+    const onClick = vi.fn();
+    const { getByTestId } = render(<Box covers={covers} onClick={onClick} />);
+    fireEvent(getByTestId('link'), new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+    fireEvent(getByTestId('link'), new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  test('a cover registered after the words are drawn puts the listener on', () => {
+    const covers = createCovers();
+    const seen: number[] = [];
+    const { getByTestId } = render(<Box covers={covers} onClick={() => {}} />);
+    press(getByTestId('link'), COVERED);
+    expect(seen).toEqual([]);
+    act(() => covers.set('a', corner(seen)));
+    press(getByTestId('link'), COVERED);
+    expect(seen.length).toBe(1);
   });
 
   test('with the cover set to null the listener is gone: at is never asked', () => {

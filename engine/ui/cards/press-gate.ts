@@ -6,7 +6,7 @@
  * The `pointerdown` is never stopped or prevented: an ancestor that listens for it (a row's own press, the card's own controls) hears it as ever, and it is marked (`markPressCovered`) so an
  * effect inside the words that acts on a pointer-down itself can ask `pressCovered`. What follows it is the press's other half, and that is what is swallowed: its `mousedown`, `click`,
  * `auxclick` and `selectstart`, caught on the way down at the words box, marked, defaulted away and stopped, so a link does not navigate, an `onClick` inside does not run and no selection
- * starts. A press whose pointer went elsewhere never clicks, so the swallowing also ends after a second; and the next pointer-down ends it first, so nothing of the next press is ever swallowed.
+ * starts. A press whose pointer went elsewhere never clicks, so the swallowing also ends when the browser cancels the pointer or after a second; the next pointer-down ends it first, so nothing of the next press is ever swallowed; and a click no pointer made (Enter on a link, `detail` 0) is never the press's.
  *
  * A press on something drawn over the covers (`[data-kb-over-ink]`, `liftedOver`) is never judged: what a card lifts above its own cover stays pressable. No listener is on the box while no
  * card covers anything, so a post with no cover pays nothing for this.
@@ -20,6 +20,9 @@ const SWALLOW_MS = 1000;
 
 const FOLLOWING = ['mousedown', 'click', 'auxclick', 'selectstart'] as const;
 
+/** What ends a covered press without a click: the browser took the pointer (a pan, a scroll) or the menu opened. */
+const ENDING = ['pointercancel', 'contextmenu'] as const;
+
 /** Judge each press on `box` (the post's words box; null until it is drawn) against `covers`, while any is registered. */
 export function usePressGate(box: HTMLElement | null, covers: Covers): void {
   const any = useSyncExternalStore(covers.subscribe, () => covers.snapshot().covers.length > 0, () => false);
@@ -27,6 +30,8 @@ export function usePressGate(box: HTMLElement | null, covers: Covers): void {
     if (!box || !any) return;
     let end: (() => void) | null = null;
     const swallow = (event: Event) => {
+      /* A click with no clicks counted (`detail` 0) came from no pointer: Enter on a focused link, or a script. It is not this press's, and the keyboard's own way to a link is judged by Tab. */
+      if (event.type === 'click' && (event as MouseEvent).detail === 0) return;
       markPressCovered(event);
       event.preventDefault();
       event.stopPropagation();
@@ -40,10 +45,13 @@ export function usePressGate(box: HTMLElement | null, covers: Covers): void {
       if (!covers.all().some((c) => c.at(down.clientX, down.clientY, down.timeStamp))) return;
       markPressCovered(down);
       for (const type of FOLLOWING) box.addEventListener(type, swallow, true);
+      const stop = () => end?.();
+      for (const type of ENDING) box.addEventListener(type, stop, true);
       const timer = setTimeout(() => end?.(), SWALLOW_MS);
       end = () => {
         clearTimeout(timer);
         for (const type of FOLLOWING) box.removeEventListener(type, swallow, true);
+        for (const type of ENDING) box.removeEventListener(type, stop, true);
         end = null;
       };
     };
