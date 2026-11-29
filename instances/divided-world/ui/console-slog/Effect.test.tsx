@@ -593,7 +593,7 @@ describe('Console Slog under a cover', () => {
     expect(held).toBe('ab '.repeat(7));
   });
 
-  test('a resize of the terminal that leaves its columns as they were is judged again, and the first report of the observer is not', () => {
+  test('a resize of the terminal that leaves its columns as they were is judged again, and a report of the size already judged is not', () => {
     measure();
     const watchers: { cb: () => void; target: Element }[] = [];
     vi.stubGlobal('ResizeObserver', class { cb: () => void; constructor(cb: () => void) { this.cb = cb; } observe(target: Element) { watchers.push({ cb: this.cb, target }); this.cb(); } unobserve() {} disconnect() {} });
@@ -602,10 +602,16 @@ describe('Console Slog under a cover', () => {
       covers.set('smoke', { at: (x) => x >= 150, version: 0 });
       mount({ body: 'ab '.repeat(40), covers });
       const spy = vi.spyOn(Range.prototype, 'getClientRects');
-      const before = spy.mock.calls.length;
-      const pre = document.querySelector('[data-kb-slog-out]')!;
-      /* A report from the observer on the terminal's text: its box changed. */
-      act(() => { for (const w of watchers) if (w.target === pre) w.cb(); });
+      const pre = document.querySelector<HTMLElement>('[data-kb-slog-out]')!;
+      const report = () => act(() => { for (const w of watchers) if (w.target === pre) w.cb(); });
+      /* A report with the size the mount judged (the observer's first) judges nothing again. */
+      let before = spy.mock.calls.length;
+      report();
+      expect(spy.mock.calls.length).toBe(before);
+      /* A report from the observer on the terminal's text after its box changed. */
+      Object.defineProperty(pre, 'offsetWidth', { configurable: true, value: 333 });
+      before = spy.mock.calls.length;
+      report();
       expect(spy.mock.calls.length).toBeGreaterThan(before);
     } finally { vi.unstubAllGlobals(); }
   });

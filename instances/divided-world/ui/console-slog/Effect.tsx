@@ -432,10 +432,12 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
   useLayoutEffect(() => {
     const el = pre.current;
     if (!drawn || !el || typeof ResizeObserver !== 'function') return;
-    let first = true;
+    /* An observer reports once as it starts; only a size other than the one the judgment on mount saw is judged again, so a change folded into that first report is not missed. */
+    let was = { w: el.offsetWidth, h: el.offsetHeight };
     const watch = new ResizeObserver(() => {
-      /* An observer reports once as it starts, which the judgment on mount already covers. */
-      if (first) { first = false; return; }
+      const now = { w: el.offsetWidth, h: el.offsetHeight };
+      if (now.w === was.w && now.h === was.h) return;
+      was = now;
       setResized((n) => n + 1);
     });
     watch.observe(el);
@@ -446,7 +448,7 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     const found = drawn && el && covers.length > 0 ? judgeWords(el, 'data-kb-slog-at', (x, y) => covers.some((c) => (c.reading ?? c.at)(x, y))) : NO_RANGES;
     /* Only a different judgment sets the state, which is what ends the render it causes (the cut spans change no word's place). */
     setHeld((was) => (was.length === found.length && was.every((r, i) => r[0] === found[i]![0] && r[1] === found[i]![1]) ? was : found));
-    /* Not `shown`: the untyped words are laid out in place after the cursor, so a press moves none, and `cutOf` re-cuts the stored character ranges at render. `covers` is a new list whenever any cover changes (its `version` too). */
+    /* Not `shown`: the untyped words are laid out in place after the cursor, which takes no room (slog.css), so a press moves none, and `cutOf` re-cuts the stored character ranges at render. `covers` is a new list whenever any cover changes (its `version` too). */
   }, [drawn, covers, columns, units, resized]);
   const cut = useMemo(() => cutOf(held, offsets), [held, offsets]);
   const ink = useMemo<Ink>(() => ({ colors, cut, offsets }), [colors, cut, offsets]);
