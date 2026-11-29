@@ -1113,8 +1113,9 @@ describe('the first-load splash', () => {
   /* Issue #1301: the app claims the splash, so its own 20 s script limit stands down; a boot that never answers must still end in CannotDisplay. */
   describe('a first load that never answers', () => {
     afterEach(() => { vi.useRealTimers(); });
-    const hang = () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+    /* shouldAdvanceTime lets the fake clock creep forward with real time (20 ms per real 20 ms); a test that stops the clock one tick short of the limit passes false, or a slow machine crosses the limit by itself. */
+    const hang = (shouldAdvanceTime = true) => {
+      vi.useFakeTimers({ shouldAdvanceTime, toFake: ['setTimeout', 'clearTimeout'] });
       const fake = createFake({ instance, settings: fallbackSettings });
       seedDemo(fake);
       fake.signInAs(fake.seed.account('unread'));
@@ -1127,7 +1128,7 @@ describe('the first-load splash', () => {
     const SILENT = /did not answer in time/u;
 
     test('one tick short of the limit the splash is still up and nothing failed', async () => {
-      const { fake } = hang();
+      const { fake } = hang(false);
       render(<App api={fake} />);
       await act(async () => { vi.advanceTimersByTime(LOAD_LIMIT_MS - 1); });
       expect(splash()).not.toBeNull();
