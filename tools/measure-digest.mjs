@@ -213,7 +213,7 @@ try {
   else {
     console.log('measure-digest: loading the busy week …');
     execFileSync('psql', ['-v', 'ON_ERROR_STOP=1', '-q', '-X', scratchUrl, '-f', '-'], {
-      input: `\\i supabase/tests/fixtures/digest-busy-week.sql\n${FIXTURE_TABLES.map((t) => `alter table ${t} set (autovacuum_enabled = false);`).join('\n')}\n`,
+      input: `select set_config('kayfabb.digest_day_rows', 'on', false);\n\\i supabase/tests/fixtures/digest-busy-week.sql\n${FIXTURE_TABLES.map((t) => `alter table ${t} set (autovacuum_enabled = false);`).join('\n')}\n`,
       cwd: repoRoot, stdio: ['pipe', 'inherit', 'inherit'], encoding: 'utf8',
     });
     /* The fixture's temp table sc dies with that session; the rows it made stay. */

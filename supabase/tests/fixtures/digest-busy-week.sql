@@ -1,11 +1,15 @@
 -- The busy week of a busy instance, shared: supabase/tests/0433-digest-sees-the-board-scale.sql includes it (psql's \i, run from the repository root) and
 -- tools/measure-digest.mjs loads it, so the test and the measurement read one fixture and cannot drift. It needs what supabase/tests/setup/fixtures.sql
 -- gives (tests.thread, tests.account), runs with the triggers off for its own statements, and leaves the temp table `sc` of the counts it made.
+-- With `select set_config('kayfabb.digest_day_rows', 'on', false)` before it, the last day (the window of the day) also holds 600 replies that quote earlier ones and 12 more turns of the persona: the parts of
+-- supabase/tests/0464-digest-parts-scale.sql and tools/measure-digest.mjs read them. Without it the last day holds no post and no turn, as 0433's test (supabase/tests/0433-digest-sees-the-board-scale.sql) has measured it,
+-- whose system_digest is the one statement that reads a window that holds posts and turns whole (it is dropped with the release after the parts').
 create temp table sc (k text primary key, v bigint);
 grant all on sc to public;
 do $$
 declare
   until_at timestamptz := '2050-01-08T12:00:00Z'; since_at timestamptz := '2050-01-07T12:00:00Z'; span_at timestamptz := '2050-01-01T12:00:00Z';
+  day_rows boolean := coalesce(current_setting('kayfabb.digest_day_rows', true), '') = 'on';
   owners uuid[]; chars uuid[]; t uuid := tests.thread('Dsc busy'); told uuid := tests.thread('Dsc old'); posts uuid[]; po uuid; th uuid; i integer;
 begin
   insert into card_kinds (key, name, alignment, rarity, play, trap, reaches, lasts, stack)
@@ -53,15 +57,18 @@ begin
   insert into acts (character, kind, thread, target_act_id, payload, created_at)
   select chars[g % 200 + 1], 'poll', told, (select id from acts where thread = told and seq = 100003 + g % 100), jsonb_build_object('question', 'Older', 'options', '["a", "b"]'::jsonb, 'pick', 1, 'secret', false, 'closes_at', until_at - interval '80 days'), until_at - interval '85 days' + g * interval '1 minute' from generate_series(1, 3000) g;
   insert into threads (board, title, origin_act_id, origin_board, created_at) select b.id, 'Dsc old spin ' || g, posts[1 + g % 60], b.id, until_at - interval '60 days' + g * interval '1 minute' from boards b cross join generate_series(1, 300) g where b.slug = 'general';
-  -- 70 turns of a persona in the week (one every two hours, each answering three of the week's replies, the first quoted): the exchanges' standouts and the conversations read them
+  -- (with digest_day_rows) 600 replies in the last day, each quoting one of the week's first 600 replies (a post's target_act_id is the post it quotes): the window of the day holds posts to rank, to quote and to excerpt, as the week does
+  insert into acts (character, kind, thread, target_act_id, payload, seq, created_at)
+  select chars[g % 200 + 1], 'post', t, (select q.id from acts q where q.thread = t and q.seq = 2000 + g), jsonb_build_object('body', 'Day reply ' || g), 30000 + g, since_at + g * interval '2 minutes' from generate_series(1, 600) g where day_rows;
+  -- 70 turns of a persona, or 82 with digest_day_rows (one every two hours from the start of the week, each answering three of the week's first replies, the first quoted): 71 in the days before the last day and 11 in it with digest_day_rows, none in it without. The exchanges' standouts and the conversations read them
   insert into characters (name, staff, staff_kind, debuted_at) values ('Dsc Mod', 'dsc-mod', 'persona', '2000-01-02');
   insert into staff_sessions (day, staff, starts_at, ends_at) select (span_at + g * interval '1 day')::date, 'dsc-mod', (span_at + g * interval '1 day')::date, (span_at + g * interval '1 day')::date + 1 from generate_series(-1, 7) g;
   insert into acts (character, kind, thread, payload, seq, created_at)
-  select (select id from characters where staff = 'dsc-mod'), 'post', t, jsonb_build_object('body', 'Turn ' || g), 20000 + g, span_at + g * interval '2 hours' from generate_series(1, 70) g;
+  select (select id from characters where staff = 'dsc-mod'), 'post', t, jsonb_build_object('body', 'Turn ' || g), 20000 + g, span_at + g * interval '2 hours' from generate_series(1, case when day_rows then 82 else 70 end) g;
   insert into pool_turns (day, staff, session, thread, post_act, quoting, at)
   select (p.created_at at time zone 'UTC')::date, 'dsc-mod', (select s.id from staff_sessions s where s.day = (p.created_at at time zone 'UTC')::date and s.staff = 'dsc-mod'), t, p.id,
          (select r.id from acts r where r.thread = t and r.seq = 2000 + 3 * (p.seq - 20000)), p.created_at
-  from acts p where p.thread = t and p.seq between 20001 and 20070;
+  from acts p where p.thread = t and p.seq between 20001 and 20082;
   insert into pool_answered (reply, turn)
   select r.id, pt.id from pool_turns pt join acts p on p.id = pt.post_act cross join generate_series(0, 2) k join acts r on r.thread = t and r.seq = 2000 + 3 * (p.seq - 20000) + k;
   alter table acts enable trigger user; alter table threads enable trigger user;

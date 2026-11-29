@@ -642,11 +642,37 @@ begin
   perform pg_temp.same('0057, three days', base - interval '3 days', base + interval '1 hour');
 end $$;
 
+-- ---- the staff requests waiting: twelve of them, with staffRequests.meetingMost set (4 of them are listed, 12 wait) and with the setting unset (digest_requests' own fallback, 10 of them listed, as system_digest's)
+do $$
+declare
+  th uuid := tests.thread('Dp requests'); who uuid := tests.character(tests.account('dp-rq'), 'Dp Rq Asker'); staffc uuid; opener uuid; r uuid; tn uuid; i integer;
+  base timestamptz := '2041-05-01T12:00:00Z'; kept jsonb := (select value from settings where key = 'staffRequests'); d jsonb;
+begin
+  insert into characters (name, staff, staff_kind, debuted_at) values ('Dp Rq Staff', 'dp-rq-staff', 'persona', now()) returning id into staffc;
+  perform set_config('kayfabb.staff_writer', 'on', true);
+  opener := tests.post(staffc, th, 'An opening from the persona.', base);
+  for i in 1..12 loop
+    r := tests.act(who, 'post', th, jsonb_build_object('body', 'Please move this thread ' || i), opener, base + i * interval '1 minute');
+    tn := tests.act(staffc, 'post', th, jsonb_build_object('body', 'A turn for request ' || i), r, base + i * interval '1 minute' + interval '30 seconds');
+    insert into staff_requests (request_act, thread, asker, staff, turn_act, ruling, office) values (r, th, who, 'dp-rq-staff', tn, 'confer', 'mod');
+  end loop;
+  perform set_config('kayfabb.staff_writer', '', true);
+  insert into settings (key, value) values ('staffRequests', '{"daysMost": 3, "meetingMost": 4}') on conflict (key) do update set value = excluded.value;
+  perform pg_temp.same('requests, meetingMost 4', base - interval '1 day', base + interval '1 day');
+  perform tests.become_service(); d := system_digest(base - interval '1 day', base + interval '1 day'); perform tests.unbecome();
+  perform pg_temp.expect(jsonb_array_length(d -> 'requests') = 4 and (d ->> 'requestsWaiting')::integer = 12, 'meetingMost 4 did not list 4 of 12 waiting requests: ' || left((d -> 'requests')::text, 300));
+  delete from settings where key = 'staffRequests';
+  perform pg_temp.same('requests, staffRequests unset', base - interval '1 day', base + interval '1 day');
+  perform tests.become_service(); d := system_digest(base - interval '1 day', base + interval '1 day'); perform tests.unbecome();
+  perform pg_temp.expect(jsonb_array_length(d -> 'requests') = 10 and (d ->> 'requestsWaiting')::integer = 12, 'the unset staffRequests did not fall back to 10 of 12 waiting requests: ' || left((d -> 'requests')::text, 300));
+  if kept is not null then insert into settings (key, value) values ('staffRequests', kept) on conflict (key) do update set value = excluded.value; end if;
+end $$;
+
 -- ---- 1. what the fixtures covered: each list held rows in at least one window
 do $$
 declare k text; bad text := '';
 begin
-  foreach k in array array['threads', 'boards', 'standings', 'moves', 'quotes', 'bossReactions', 'excerpts', 'conversations', 'polls', 'spins', 'plays', 'characters', 'standouts rows'] loop
+  foreach k in array array['threads', 'boards', 'standings', 'moves', 'quotes', 'bossReactions', 'excerpts', 'conversations', 'polls', 'spins', 'plays', 'requests', 'characters', 'standouts rows'] loop
     if coalesce((select n from seen where seen.list = k), 0) = 0 then bad := bad || ' ' || k; end if;
   end loop;
   perform pg_temp.expect(bad = '', 'these lists were empty in every comparison, so the equivalence proves nothing about them:' || bad);

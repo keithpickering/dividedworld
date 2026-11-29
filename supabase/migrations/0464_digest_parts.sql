@@ -63,7 +63,8 @@ begin
            round(coalesce(1 - s.biggest::numeric / nullif(s.total, 0), 0), 4) as controversy,
            tl.last_seq as length
     from (select w.thread, count(*) as posts from w group by w.thread) h
-    join thread_list tl on tl.id = h.thread
+    -- thread_list of each thread of the window by its key (`offset 0` keeps the view a lookup, so no plan joins the view's every thread with the whole of `acts` for their origins); the view still says which threads are listed.
+    cross join lateral (select l.id, l.title, l.board, l.last_seq from thread_list l where l.id = h.thread offset 0) tl
     left join split s on s.thread = h.thread
     order by h.posts desc, coalesce(1 - s.biggest::numeric / nullif(s.total, 0), 0) desc, tl.id
     limit threads_cap
@@ -509,14 +510,17 @@ begin
   turn_r as (
     select t.id as turn, t.thread, t.staff, t.at, t.post_act, t.quoting,
            (select coalesce(sum(rt.count), 0)::integer from reaction_tallies_open rt where rt.act = t.post_act) as reactions
-    from pool_turns t join acts_public pa on pa.id = t.post_act
+    from pool_turns t
+    -- each turn's post by its key through acts_public (a lookup, so no plan hashes the view's whole of `acts` against the turns' ids)
+    cross join lateral (select p.id from acts_public p where p.id = t.post_act offset 0) pa
     -- `day` is the UTC day of the session a turn belongs to, which began no later than the turn; the day bounds (a day wider before, for a session that ran past midnight) let the (day) index serve the read, the `at` bounds make it exact.
     where t.day >= (since at time zone 'UTC')::date - 1 and t.day <= (until at time zone 'UTC')::date and t.at >= since and t.at < until
   ),
   conv as (
     select g.thread, g.staff, g.turns, g.reactions, left(tl.title, 120) as title, cp.id as persona
     from (select tr.thread, tr.staff, count(*)::integer as turns, sum(tr.reactions)::integer as reactions from turn_r tr group by tr.thread, tr.staff) g
-    join thread_list tl on tl.id = g.thread
+    -- thread_list of each conversation's thread by its key (see digest_threads)
+    cross join lateral (select l.title from thread_list l where l.id = g.thread offset 0) tl
     join characters_public cp on cp.staff = g.staff
     order by g.reactions desc, g.turns desc, g.thread, g.staff
     limit conv_cap
@@ -529,22 +533,26 @@ begin
       from conv c
       join turn_r tr on tr.thread = c.thread and tr.staff = c.staff
       join pool_answered pan on pan.turn = tr.turn
-      join acts_public r on r.id = pan.reply
+      cross join lateral (select y.character from acts_public y where y.id = pan.reply offset 0) r
       join characters_public cp on cp.id = r.character
       group by c.thread, c.staff, r.character, cp.name
     ) x
     where x.rn <= 8
   ),
-  -- The hottest exchange: the turn the crowd reacted to most (the later one on a tie) and the reply it quoted, each cut to the excerpt setting.
+  -- The hottest exchange: the turn the crowd reacted to most (the later one on a tie) whose quoted reply the board shows with an author, and that reply, each cut to the excerpt setting. The turns of a conversation are taken in that order
+  -- and each one's quoted reply is read by its key through acts_public until one is shown (`limit 1`), so a conversation reads its hottest turn's reply and rarely another; its turn's post is then read by key as well.
   conv_best as (
-    select distinct on (c.thread, c.staff) c.thread, c.staff, pa.id as turn_act, q.id as reply_act, q.thread as reply_thread,
+    select c.thread, c.staff, pa.id as turn_act, k.reply_act, k.reply_thread,
            left(pa.current_payload ->> 'body', chars) as turn_text, coalesce(length(pa.current_payload ->> 'body') > chars, false) as turn_cut,
-           q.character as reply_by, left(q.current_payload ->> 'body', chars) as reply_text, coalesce(length(q.current_payload ->> 'body') > chars, false) as reply_cut
+           k.reply_by, left(k.reply_payload ->> 'body', chars) as reply_text, coalesce(length(k.reply_payload ->> 'body') > chars, false) as reply_cut
     from conv c
-    join turn_r tr on tr.thread = c.thread and tr.staff = c.staff
-    join acts_public pa on pa.id = tr.post_act
-    join acts_public q on q.id = tr.quoting and q.character is not null
-    order by c.thread, c.staff, tr.reactions desc, tr.at desc, tr.turn desc
+    cross join lateral (
+      select t.post_act, q.id as reply_act, q.thread as reply_thread, q.character as reply_by, q.current_payload as reply_payload
+      from (select tr.post_act, tr.quoting from turn_r tr where tr.thread = c.thread and tr.staff = c.staff order by tr.reactions desc, tr.at desc, tr.turn desc offset 0) t
+      cross join lateral (select y.id, y.thread, y.character, y.current_payload from acts_public y where y.id = t.quoting and y.character is not null offset 0) q
+      limit 1
+    ) k
+    cross join lateral (select y.id, y.current_payload from acts_public y where y.id = k.post_act offset 0) pa
   ),
   shown_ids as (
     select b.turn_act as act, b.thread from conv_best b
