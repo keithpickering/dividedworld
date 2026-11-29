@@ -18,6 +18,7 @@ import type { CardPlay, CoverProps, RowCover } from '../../../../engine/ui/cards
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { useFeel } from '../../../../engine/ui/glass/motion.ts';
 import { channelOf, LIBRARY } from './channels.ts';
+import { cueAt, parseSrt, type Cue } from './srt.ts';
 import { Dial } from './Dial.tsx';
 import { NOISE, noiseFrames } from './noise.ts';
 import { setSetWords } from './status.ts';
@@ -44,6 +45,22 @@ let snowImages: ImageData[] | null = null;
 function imagesOf(g: CanvasRenderingContext2D): ImageData[] {
   snowImages ??= noiseFrames().map((f) => { const im = g.createImageData(NOISE.w, NOISE.h); im.data.set(f); return im; });
   return snowImages;
+}
+
+/** A clip's subtitles, fetched and parsed once a page for each file: a same-origin static file. A file with a fault, or one that cannot be had, has no cues, and nothing is thrown. */
+const SUBTITLES = new Map<string, Promise<Cue[]>>();
+function cuesOf(url: string): Promise<Cue[]> {
+  let p = SUBTITLES.get(url);
+  if (!p) {
+    p = (async () => {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('no subtitles');
+      const { cues, faults } = parseSrt(await res.text());
+      return faults.length === 0 ? cues : [];
+    })().catch(() => { SUBTITLES.delete(url); return []; });
+    SUBTITLES.set(url, p);
+  }
+  return p;
 }
 
 /** What a reader keeps of their set: where the post is on the plane, where their dials are, where the false stations are, and which library key each station plays. */
@@ -117,8 +134,8 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
     timers.current.add(t);
   };
   /* The latest of what the timers and the frame loop read, so each is made once. */
-  const live = useRef({ cover, release, sig, phase, surge, cfg, on, kept });
-  live.current = { cover, release, sig, phase, surge, cfg, on, kept };
+  const live = useRef<{ cover: RowCover; release: CoverProps['release']; sig: ReturnType<typeof signal>; phase: Phase; surge: boolean; cfg: Config; on: ReturnType<typeof channelOf>; kept: Kept; showCue: () => void }>({ cover, release, sig, phase, surge, cfg, on, kept, showCue: () => {} });
+  live.current = { cover, release, sig, phase, surge, cfg, on, kept, showCue: live.current.showCue };
   /* What the frame loop measured when the picture was made, so it reads no layout at a frame. */
   const size = useRef({ row: 0, canvasW: CHANNEL_CANVAS_W, canvasH: CHANNEL_CANVAS_W / 2 });
   const chanCtx = useRef<CanvasRenderingContext2D | null>(null);
@@ -226,17 +243,79 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
   }, [through, phase, sig.locked, play.id, reduced]);
 
   /* A channel plays its segment, and then the signal slips: its station moves away, the dials are left on static, and the snow surges. */
-  const listening = tuning && typeof sig.on === 'number' && sig.snow < WATCHING ? sig.on : null;
+  /* A drawn channel runs for the segment; a clip runs to its own end (`ended`). Both slip the station through here, and a slip forgets where the reader was in it. */
+  const positions = useRef(new Map<string, number>());
+  const slipStation = (i: number): void => {
+    const k = live.current.kept;
+    for (const at of [...positions.current.keys()]) if (at.startsWith(`${i}:`)) positions.current.delete(at);
+    setKept({ ...k, channels: k.channels.map((c, j) => (j === i ? slip(c, k.station, Math.random) : c)), deal: k.deal.map((d, j) => (j === i ? redeal(k, j, Math.random) : d)) });
+    setSurge(true);
+    later(SURGE_MS, () => setSurge(false));
+  };
+  const listening = tuning && typeof sig.on === 'number' && sig.snow < WATCHING && on?.clip === undefined ? sig.on : null;
   useEffect(() => {
     if (listening === null || through) return;
-    const t = setTimeout(() => {
-      const k = live.current.kept;
-      setKept({ ...k, channels: k.channels.map((c, i) => (i === listening ? slip(c, k.station, Math.random) : c)), deal: k.deal.map((d, i) => (i === listening ? redeal(k, i, Math.random) : d)) });
-      setSurge(true);
-      later(SURGE_MS, () => setSurge(false));
-    }, cfg.segmentMs);
+    const t = setTimeout(() => slipStation(listening), cfg.segmentMs);
     return () => clearTimeout(t);
   }, [listening, cfg.segmentMs, through]);
+
+  /* The clip that is loaded is the channel nearest the fine tuning, and only while the post is near the view; it plays only while its channel is the picture, and is paused when it is not. */
+  const video = useRef<HTMLVideoElement>(null);
+  const sub = useRef<HTMLDivElement>(null);
+  const nearestNow = kept.channels.reduce<number>((best, c, i) => (best < 0 || Math.abs(kept.dials.x - c.x) < Math.abs(kept.dials.x - kept.channels[best]!.x) ? i : best), -1);
+  const clip = drawn && nearestNow >= 0 ? channelOf(kept.deal[nearestNow]) : undefined;
+  const clipShows = clip?.clip !== undefined && on?.key === clip.key;
+  /* Where the reader left a clip is kept for the station and the key it is dealt, and only in this page: a slip forgets it, and it is never written to `readerMemory`. */
+  const posKey = clip?.clip ? `${nearestNow}:${clip.key}` : null;
+  /* Videos that ran to their end: their time is the end, not where anyone left off. */
+  const finished = useRef(new WeakSet<HTMLVideoElement>());
+  const remember = (v: HTMLVideoElement): void => { if (posKey !== null && !finished.current.has(v)) positions.current.set(posKey, v.currentTime); };
+  const clipPlays = clipShows && tuning;
+  useEffect(() => {
+    const v = video.current;
+    if (!v) return;
+    if (clipPlays) void v.play?.()?.catch(() => { /* a browser that will not play it leaves the picture still */ });
+    else v.pause?.();
+  }, [clipPlays, posKey]);
+  useEffect(() => {
+    const v = video.current;
+    return () => { if (v) remember(v); };
+  }, [posKey]);
+
+  /* The subtitles: the cues of the mounted clip, and the one at the video's time, written to the DOM only when it changes. */
+  const cues = useRef<Cue[]>([]);
+  const shownCue = useRef<Cue | null | undefined>(undefined);
+  const showCue = (): void => {
+    const el = sub.current;
+    if (!el) return;
+    const v = video.current;
+    const cue = v && cues.current.length > 0 ? cueAt(cues.current, v.currentTime) : null;
+    if (cue === shownCue.current) return;
+    shownCue.current = cue;
+    const nodes: Node[] = [];
+    cue?.lines.forEach((line, n) => {
+      if (n > 0) nodes.push(document.createElement('br'));
+      for (const run of line) {
+        const text = document.createTextNode(run.text);
+        if (!run.italic) { nodes.push(text); continue; }
+        const i = document.createElement('i');
+        i.appendChild(text);
+        nodes.push(i);
+      }
+    });
+    el.replaceChildren(...nodes);
+  };
+  live.current.showCue = showCue;
+  const srt = clip?.clip?.srt;
+  useEffect(() => {
+    cues.current = [];
+    shownCue.current = undefined;
+    showCue();
+    if (!srt || typeof fetch !== 'function') return;
+    let gone = false;
+    void cuesOf(srt).then((c) => { if (gone) return; cues.current = c; showCue(); });
+    return () => { gone = true; };
+  }, [srt, posKey]);
 
   /* The hiss runs while the post shows at all and the set is tuning; a channel's sound runs while its picture is the screen's. */
   const hiss = useRef<LoopHandle | null>(null);
@@ -248,18 +327,27 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
     hiss.current = h;
     return () => { hiss.current = null; h.stop(150); };
   }, [showing, play.id]);
-  const voiceKey = showing && on?.sound ? on.sound : null;
+  const voiceKey = showing && on?.sound && on.clip === undefined ? on.sound : null;
   useEffect(() => {
     if (voiceKey === null) return;
     const h = heard.current.loop(voiceKey, { id: `tune-it-out:${play.id}:voice` });
     voice.current = h;
     return () => { voice.current = null; h.stop(150); };
   }, [voiceKey, play.id]);
+  /* A clip's sound is its own element's, routed through the mixer while its channel is the picture and the post shows. */
+  const clipVoice = showing && on?.clip !== undefined && clipShows ? on : null;
+  useEffect(() => {
+    const el = video.current;
+    if (!clipVoice || !el) return;
+    const h = heard.current.element(el, { id: `tune-it-out:${play.id}:voice`, caption: { text: clipVoice.caption } });
+    voice.current = h;
+    return () => { voice.current = null; h.stop(150); };
+  }, [clipVoice?.key, posKey, play.id]);
   useEffect(() => {
     const live1 = tuning ? view : 0;
     hiss.current?.setGain(live1 * sig.snow);
     voice.current?.setGain(live1 * (1 - sig.snow) * (1 - 0.6 * sig.roll));
-  }, [tuning, view, sig.snow, sig.roll, showing, voiceKey]);
+  }, [tuning, view, sig.snow, sig.roll, showing, voiceKey, clipVoice?.key, posKey]);
 
   /* What the Lens says, the reader's own: kept for the card's effect to read. */
   const words = tuning ? stateWords(sig) : 'Tuned in';
@@ -299,6 +387,7 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
       if (scroller) scroller.scrollTop = Math.round((roll % 1) * (size.current.row + 18));
       const at = Math.floor(now / 80) % images.length;
       if (sctx && at !== shown && images[at]) { sctx.putImageData(images[at], 0, 0); shown = at; }
+      L.showCue();
       if (cctx && L.on?.draw && L.sig.snow < 0.999) L.on.draw(cctx, now / 1000, size.current.canvasW, size.current.canvasH);
       raf = requestAnimationFrame(frame);
     };
@@ -320,25 +409,9 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
     if (canvas && g && on?.draw) { canvas.width = CHANNEL_CANVAS_W; canvas.height = Math.round(CHANNEL_CANVAS_W * 0.5); on.draw(g, 0, canvas.width, canvas.height); }
   }, [reduced, on, through]);
 
-  /* The clip plays only while its channel is the picture and is paused when it is not. */
-  const video = useRef<HTMLVideoElement>(null);
-  const nearestNow = kept.channels.reduce<number>((best, c, i) => (best < 0 || Math.abs(kept.dials.x - c.x) < Math.abs(kept.dials.x - kept.channels[best]!.x) ? i : best), -1);
-  const clipNow = drawn && nearestNow >= 0 ? channelOf(kept.deal[nearestNow]) : undefined;
-  const clipPlays = clipNow?.clip !== undefined && on?.key === clipNow.key && tuning;
-  useEffect(() => {
-    const v = video.current;
-    if (!v) return;
-    if (clipPlays) void v.play?.()?.catch(() => { /* a browser that will not play it leaves the picture still */ });
-    else v.pause?.();
-  }, [clipPlays, clipNow?.key]);
-
   if (through || phase === 'open') return null;
 
   const turn = (axis: 'x' | 'y') => (by: number): void => setKept((k) => ({ ...k, dials: { ...k.dials, [axis]: nudge(k.dials[axis], by) } }));
-  /* The clip that is loaded is the channel nearest the fine tuning, and only while the post is near the view. */
-  const clip = clipNow;
-  /* The clip is muted: a clip's own sound is unbuilt until the owner's clips arrive (channels.ts); the channel's generated loop is what sounds. */
-  const clipShows = clip?.clip !== undefined && on?.key === clip.key;
   const lit = !tuning || sig.locked;
   const snowShown = !tuning ? 0 : surge ? 1 : Math.min(1, 0.08 + sig.snow * 1.02);
   const hold = surge ? 1 : sig.roll;
@@ -355,11 +428,22 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
         </div>
         <canvas ref={chan} className="dw-tune-chan" style={{ display: on?.draw && !clipShows && sig.snow < 0.999 ? undefined : 'none' }} />
         {clip?.clip ? (
-          <video key={clip.key} ref={video} className="dw-tune-clip" muted playsInline loop preload="auto" hidden={!clipShows}>
+          <video
+            key={posKey} ref={video} className="dw-tune-clip" muted playsInline preload="metadata" hidden={!clipShows}
+            onEnded={(e) => {
+              finished.current.add(e.currentTarget);
+              const L = live.current;
+              if (L.phase === 'tuning' && typeof L.sig.on === 'number' && L.on?.clip !== undefined) slipStation(L.sig.on);
+            }}
+            onPause={(e) => remember(e.currentTarget)}
+            onLoadedMetadata={(e) => { const at = posKey === null ? undefined : positions.current.get(posKey); if (at !== undefined) e.currentTarget.currentTime = at; }}
+            onTimeUpdate={showCue}
+          >
             <source src={clip.clip.webm} type="video/webm" />
             <source src={clip.clip.mp4} type="video/mp4" />
           </video>
         ) : null}
+        {clip?.clip?.srt ? <div ref={sub} className="dw-tune-sub" aria-hidden="true" hidden={!clipShows} /> : null}
         <canvas ref={snow} className="dw-tune-snow" width={NOISE.w} height={NOISE.h} style={{ opacity: snowShown }} />
         {reduced ? <div className="dw-tune-tear" data-dw-tear="" style={{ opacity: hold > 0.04 ? 1 : 0, transform: `translateX(${(hold * 16).toFixed(1)}%)` }} /> : null}
         <div className="dw-tune-vignette" />
