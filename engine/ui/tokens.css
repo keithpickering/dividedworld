@@ -183,10 +183,11 @@
   --kb-button-pressed-shadow: inset 1px 2px 3px rgb(0 0 0 / 0.45);
   --kb-button-radius: 0;
   /* The corners of the page's own boxes (the banner and the boards bar, tables, the thread's frame, panels and forms, modals, text
-     fields, avatars, the loading meter). Never a box a post's words draw (the spun thread's ORIGIN box, BBCode's quotes, code and
-     spoilers): a fill effect on a post paints border to border, and a square fill past a rounded corner reads as a fault (CLAUDE.md,
-     "An effect fills the post, border to border"). Unset, square, as the 2003 board drew them. A theme gives it a length with a unit
-     (8px): a bare 0 would make the calc() below invalid and drop every inner corner. */
+     fields, avatars unless a theme sets --kb-avatar-radius, the loading meter). Never a box a post's words draw (the spun thread's
+     ORIGIN box, BBCode's quotes, code and spoilers): a fill effect on a post paints border to border, and a square fill past a
+     rounded corner reads as a fault (CLAUDE.md, "An effect fills the post, border to border"). Unset, square, as the 2003 board
+     drew them. A theme gives it a length with a unit (8px): a bare 0 would make the calc() below invalid and drop every inner
+     corner. */
   --kb-radius: 0px;
   /* One pixel less than --kb-radius, floored at 0: what a cell that paints its own ground at a box's corner takes, inside the box's
      1px edge. It resolves on :root, where a theme sets --kb-radius (a box that sets its own would not change it). */
