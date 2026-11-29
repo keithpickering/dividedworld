@@ -5,12 +5,21 @@
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Act } from '../../../../engine/ui/data/api.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { viewProblems } from '../../../../engine/ui/cards/lens-words.ts';
 import { BelowTheFoldEffect } from './Effect.tsx';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
+import { jolt } from '../../../../engine/ui/frame/jolt.ts';
+
+/* `useSound` is faked and records each `play(key, opts)`; `jolt` is mocked, so a test sees what plays and shakes (docs/plans/2026-11-29-below-the-fold-sounds-design.md). */
+const played = vi.hoisted(() => [] as Array<[string, unknown]>);
+vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => {
+  const actual = await original<typeof import('../../../../engine/ui/audio/sound.ts')>();
+  return { ...actual, useSound: () => ({ play: async (key: string, opts: unknown) => { played.push([key, opts]); return null; }, loop: () => ({ setGain() {}, stop() {} }), caption() {} }) };
+});
+vi.mock('../../../../engine/ui/frame/jolt.ts', () => ({ jolt: vi.fn() }));
 
 const post: Act = { id: 'p1', character: 'c1', kind: 'post', thread: 't1', targetActId: null, seq: 1, createdAt: '2026-11-11T12:00:00Z', payload: { body: 'hi' }, currentPayload: { body: 'hi' }, editedAt: null } as unknown as Act;
 const play: CardPlay = { id: 'f1', card: 'below-the-fold', layer: 1, caster: 'c2', message: '', config: {}, playedAt: '2026-11-11T12:00:00Z', post: 'p1' };
@@ -31,7 +40,8 @@ function setup(over: Partial<EffectProps> = {}) {
 const bar = () => screen.getByRole('button', { name: /Show post|Hide post/u });
 const last = (show: ReturnType<typeof setup>['show']): CardView => show.mock.calls.filter((c) => c[0] !== null).at(-1)![0]!;
 
-afterEach(cleanup);
+beforeEach(() => { played.length = 0; vi.mocked(jolt).mockClear(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('Below the Fold', () => {
   test('is folded at mount: the bar says Show post, and the post\'s words are not visible', () => {
@@ -201,5 +211,77 @@ describe('Below the Fold', () => {
     expect(el.firstElementChild).toHaveTextContent('Show post');
     expect(el.lastElementChild?.tagName.toLowerCase()).toBe('svg');
     expect(el.lastElementChild).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  describe('sounds and the jolt', () => {
+    const OPTS = { group: 'below-the-fold', voices: 1 };
+    const keys = () => played.map((p) => p[0]);
+    const row = (open: boolean, moves: boolean) => ({ fold: { open, toggle: () => {}, moves } });
+
+    test('mount, folded or open, plays nothing and jolts nothing', () => {
+      vi.useFakeTimers();
+      setup();
+      setup(row(false, true));
+      setup(row(true, true));
+      act(() => { vi.advanceTimersByTime(1000); });
+      expect(played).toEqual([]);
+      expect(jolt).not.toHaveBeenCalled();
+    });
+
+    test('the in-words bar: a press plays the open, a second plays the slam and jolts once, at once', () => {
+      vi.useFakeTimers();
+      setup();
+      fireEvent.click(bar());
+      expect(played).toEqual([['below-the-fold.open', OPTS]]);
+      expect(jolt).not.toHaveBeenCalled();
+      fireEvent.click(bar());
+      expect(keys()).toEqual(['below-the-fold.open', 'below-the-fold.slam']);
+      expect(played[1]![1]).toEqual(OPTS);
+      expect(jolt).toHaveBeenCalledTimes(1);
+    });
+
+    test('a row that moves: opening plays the open; closing plays the close and jolts once, at 410 ms', () => {
+      vi.useFakeTimers();
+      const { rerender, props } = setup(row(false, true));
+      rerender(<BelowTheFoldEffect {...props} {...row(true, true)} />);
+      expect(played).toEqual([['below-the-fold.open', OPTS]]);
+      rerender(<BelowTheFoldEffect {...props} {...row(false, true)} />);
+      expect(keys()).toEqual(['below-the-fold.open', 'below-the-fold.close']);
+      expect(played[1]![1]).toEqual(OPTS);
+      act(() => { vi.advanceTimersByTime(409); });
+      expect(jolt).not.toHaveBeenCalled();
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(jolt).toHaveBeenCalledTimes(1);
+      act(() => { vi.advanceTimersByTime(2000); });
+      expect(jolt).toHaveBeenCalledTimes(1);
+    });
+
+    test('a row that moves: closing, then reopening at 200 ms, plays the open and never jolts', () => {
+      vi.useFakeTimers();
+      const { rerender, props } = setup(row(true, true));
+      rerender(<BelowTheFoldEffect {...props} {...row(false, true)} />);
+      act(() => { vi.advanceTimersByTime(200); });
+      rerender(<BelowTheFoldEffect {...props} {...row(true, true)} />);
+      expect(keys()).toEqual(['below-the-fold.close', 'below-the-fold.open']);
+      act(() => { vi.advanceTimersByTime(2000); });
+      expect(jolt).not.toHaveBeenCalled();
+    });
+
+    test('a row that does not move: a close plays the slam and jolts at once', () => {
+      vi.useFakeTimers();
+      const { rerender, props } = setup(row(true, false));
+      rerender(<BelowTheFoldEffect {...props} {...row(false, false)} />);
+      expect(played).toEqual([['below-the-fold.slam', OPTS]]);
+      expect(jolt).toHaveBeenCalledTimes(1);
+    });
+
+    test('unmounting with a slam pending jolts nothing afterwards', () => {
+      vi.useFakeTimers();
+      const { rerender, props, unmount } = setup(row(true, true));
+      rerender(<BelowTheFoldEffect {...props} {...row(false, true)} />);
+      unmount();
+      act(() => { vi.advanceTimersByTime(2000); });
+      expect(jolt).not.toHaveBeenCalled();
+    });
   });
 });
