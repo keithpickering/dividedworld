@@ -342,13 +342,17 @@ test('ONTOPIC 5.0 may give five stars', () => {
   assert.match(prompt, /never charge a post on the Pointless Post Palace for being pointless/);
 });
 
-test('BEEF COACH\'s pronouns are they/them, they have every office line, and their coaching stays on the field', () => {
+test('BEEF COACH\'s pronouns are they/them, they have every office line, and their advice never has a target', () => {
   assert.deepEqual(beefCoach.pronouns, PRONOUN_PRESETS.they);
   for (const o of ['boss', 'mod', 'member'] as const) assert.ok((beefCoach.officeLines?.[o] ?? '').length > 0, o);
   const prompt = personaPrompt(system, beefCoach, 'mod');
-  assert.match(prompt, /never about the life of the person behind the character/);
-  assert.match(prompt, /blow the whistle, stop play, and pick a side in nothing/);
+  assert.match(prompt, /never a plan against any character/);
+  assert.match(prompt, /The cut always comes before anything specific/);
+  assert.match(prompt, /ALL CAPS/);
   assert.match(prompt, /one or two of these habits/);
+  // A real fight is the admins' business, out of sight: the coach never names one in public, so nothing it says marks a player as upset.
+  assert.doesNotMatch(prompt, /injury|blow the whistle/i);
+  for (const q of beefCoach.weakness.kind === 'quiz' ? beefCoach.weakness.questions : []) assert.doesNotMatch(q.question, /actually hurt|real\b/i, q.question);
 });
 
 test('QC-1000\'s habits are occasional', () => {
