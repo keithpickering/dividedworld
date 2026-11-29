@@ -194,6 +194,28 @@ describe('reachable, words the renderer did not tag (a [url]\'s)', () => {
     expect(link.hasAttribute('data-kb-quotable')).toBe(false);
   });
 
+  test('an aria-hidden the page drew while the link was hidden is never clobbered on restore', () => {
+    boxes();
+    const root = mount('<a href="/x">link words</a>');
+    const link = root.querySelector('a')!;
+    reachable(root, () => true);
+    link.setAttribute('aria-hidden', 'false');
+    reachable(root, () => false);
+    expect(link.getAttribute('aria-hidden')).toBe('false');
+    expect(link.hasAttribute('data-kb-covered')).toBe(false);
+  });
+
+  test('a link the page took out of the Tab order still has its covered words hidden, and keeps its own tabindex', () => {
+    boxes();
+    const root = mount('<a href="/x" tabindex="-1">link words</a>');
+    const link = root.querySelector('a')!;
+    expect(reachable(root, () => true)).toEqual([]);
+    expect(link.getAttribute('aria-hidden')).toBe('true');
+    reachable(root, () => false);
+    expect(link.getAttribute('tabindex')).toBe('-1');
+    expect(link.hasAttribute('aria-hidden')).toBe(false);
+  });
+
   test('a link with one open untagged word is left alone, and one the cover marked is not held shut by its own mark', () => {
     boxes();
     const root = mount('<a href="/x">one <span data-kb-at="0">two</span></a>');

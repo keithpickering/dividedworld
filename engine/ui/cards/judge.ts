@@ -169,20 +169,29 @@ export function reachable(root: HTMLElement, isCovered: CoveredAt | null): HTMLE
     }
     const mine = found.get(el);
     if (cut) {
-      if (mine || el.getAttribute('tabindex') === OUT) continue;
+      if (mine) continue;
       // Words the renderer did not tag (a link's) have no span to hide them, so the focusable that holds them is hidden whole.
       const hidden = words?.untagged ? Object.fromEntries(Object.keys(HIDING).map((a) => [a, el.getAttribute(a)])) : undefined;
+      /* One the page already took out of the Tab order keeps that as it is; its untagged words are still hidden, since they are covered all the same. */
+      const out = el.getAttribute('tabindex') === OUT;
+      if (out && !hidden) continue;
       found.set(el, { was: el.getAttribute('tabindex'), ...(hidden ? { hidden } : null) });
       el.setAttribute('tabindex', OUT);
       if (hidden) for (const [a, v] of Object.entries(HIDING)) el.setAttribute(a, v);
-      hid.push(el);
+      if (!out) hid.push(el);
     } else if (mine) {
       found.delete(el);
       /* Only what the engine wrote is undone: a tabindex the page drew since is the page's. */
       if (el.getAttribute('tabindex') === OUT) {
         if (mine.was === null) el.removeAttribute('tabindex'); else el.setAttribute('tabindex', mine.was);
       }
-      if (mine.hidden) for (const [a, v] of Object.entries(mine.hidden)) { if (v === null) el.removeAttribute(a); else el.setAttribute(a, v); }
+      /* The same for what it wrote to hide the words: an attribute the page has drawn since is the page's. */
+      if (mine.hidden) {
+        for (const [a, v] of Object.entries(mine.hidden)) {
+          if (el.getAttribute(a) !== HIDING[a as keyof typeof HIDING]) continue;
+          if (v === null) el.removeAttribute(a); else el.setAttribute(a, v);
+        }
+      }
     }
   }
   return hid;
