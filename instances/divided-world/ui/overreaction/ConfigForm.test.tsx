@@ -72,6 +72,40 @@ describe('Overreaction\'s form', () => {
     expect(field()).toHaveAccessibleDescription(expect.stringContaining('One emoji. Your keyboard\'s emoji picker works here.'));
   });
 
+  test('the fixed line and the chosen line are announced as status', async () => {
+    const user = userEvent.setup();
+    render(<Held onChange={vi.fn()} />);
+    await user.type(field(), '😆');
+    expect(screen.getByRole('status')).toHaveTextContent('😆 scores as Up here.');
+    await user.clear(field());
+    await user.type(field(), '🦆');
+    await user.click(screen.getByRole('radio', { name: labels.boredNegative }));
+    expect(screen.getByRole('status')).toHaveTextContent('🦆 will score as Down on this post.');
+  });
+
+  test('replacing a mapped emoji with an unmapped one sends the emoji with no quadrant', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Held onChange={onChange} />);
+    await user.type(field(), '😆');
+    await user.clear(field());
+    await user.type(field(), '🦆');
+    expect(onChange).toHaveBeenLastCalledWith({ emoji: '🦆' });
+  });
+
+  test('a toned gesture is mapped, and padding around a mapped emoji does not stop it', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Held onChange={onChange} />);
+    await user.type(field(), '✌🏽');
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    expect(onChange).toHaveBeenLastCalledWith({ emoji: '✌🏽', quadrant: 'excitedPositive' });
+    await user.clear(field());
+    await user.type(field(), ' 😆 ');
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    expect(onChange).toHaveBeenLastCalledWith({ emoji: ' 😆 ', quadrant: 'excitedPositive' });
+  });
+
   test('an emoji the map leaves out keeps the radios, and typing one after a mapped emoji brings them back', async () => {
     const user = userEvent.setup();
     render(<Held onChange={vi.fn()} />);

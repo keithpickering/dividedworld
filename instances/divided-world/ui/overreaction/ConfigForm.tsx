@@ -22,9 +22,12 @@ export function OverreactionForm({ config, onChange, id }: ConfigFormProps) {
   const own = useId();
   const typed = typeof config?.emoji === 'string' ? config.emoji : '';
   const quadrant = QUADRANTS.find((q) => q === config?.quadrant) as Quadrant | undefined;
-  /* The typed text is asked of the rules with no quadrant: an answer of ok is a fixed one (a mapped emoji, or a codeword in the pool). */
-  const fixedAnswer = typed.trim() === '' ? null : overreaction.validateConfig({ emoji: typed });
-  const fixed = fixedAnswer !== null && fixedAnswer.ok ? fixedAnswer.value : null;
+  /* Text is asked of the rules with no quadrant: an answer of ok is a fixed one (a mapped emoji, or a codeword in the pool). */
+  const fixedOf = (text: unknown) => {
+    const answer = typeof text === 'string' && text.trim() !== '' ? overreaction.validateConfig({ emoji: text }) : null;
+    return answer !== null && answer.ok ? answer.value : null;
+  };
+  const fixed = fixedOf(typed);
   /* Otherwise it is asked once more with a quadrant they will take, so what comes back is a word about the emoji. */
   const asked = typed.trim() === '' || fixed !== null ? null : overreaction.validateConfig({ emoji: typed, quadrant: 'excitedPositive' });
   const refusal = asked !== null && !asked.ok ? asked.why : '';
@@ -34,8 +37,8 @@ export function OverreactionForm({ config, onChange, id }: ConfigFormProps) {
     let q = 'quadrant' in next ? next.quadrant : quadrant;
     if ('emoji' in next) {
       /* A fixed quadrant follows the emoji: it is the map's or the pool's, never one the caster chose, so it leaves with the emoji it was fixed by. */
-      const now = typeof emoji === 'string' && emoji.trim() !== '' ? overreaction.validateConfig({ emoji }) : null;
-      if (now !== null && now.ok) q = now.value.quadrant;
+      const now = fixedOf(emoji);
+      if (now !== null) q = now.quadrant;
       else if (fixed !== null && !('quadrant' in next)) q = undefined;
     }
     onChange({ ...(emoji !== undefined ? { emoji } : {}), ...(q !== undefined ? { quadrant: q } : {}) });
@@ -53,13 +56,13 @@ export function OverreactionForm({ config, onChange, id }: ConfigFormProps) {
         {refusal !== '' && <RefusalLine id={`${own}-why`} className="dw-overreaction-why">{refusal}</RefusalLine>}
       </div>
       {fixed !== null ? (
-        <p className="dw-overreaction-say">
+        <p className="dw-overreaction-say" role="status">
           <EmojiText text={fixed.emoji} /> scores as {ui.quadrantLabels[fixed.quadrant]} here.
         </p>
       ) : (
         <QuadrantPick legend="Scores as" id={id} value={quadrant} onChange={(picked) => put({ quadrant: picked.quadrant })} />
       )}
-      {chosen !== null && <p className="dw-overreaction-say">{chosen.emoji} will score as {chosen.label} on this post.</p>}
+      {chosen !== null && <p className="dw-overreaction-say" role="status">{chosen.emoji} will score as {chosen.label} on this post.</p>}
     </div>
   );
 }
