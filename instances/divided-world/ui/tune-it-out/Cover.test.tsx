@@ -8,10 +8,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { CardPlay, RowCover } from '../../../../engine/ui/cards/types.ts';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { readerMemory } from '../../../../engine/ui/cards/reader-memory.ts';
-import { TuneItOutCover } from './Cover.tsx';
+import { LIBRARY } from './channels.ts';
+import { TuneItOutCover, TvSet } from './Cover.tsx';
 import { REVEAL_MS } from './Cover.tsx';
 
-const hub = vi.hoisted(() => ({ handles: [] as { key: string; id: string; setGain: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }[] }));
+const hub = vi.hoisted(() => ({ handles: [] as { key: string; id: string; setGain: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn>; el?: unknown; caption?: unknown }[], draw: vi.fn() }));
 vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => {
   const actual = await original<typeof import('../../../../engine/ui/audio/sound.ts')>();
   const loop = (key: string, o: { id: string }) => {
@@ -19,15 +20,21 @@ vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => {
     hub.handles.push(h);
     return h;
   };
-  return { ...actual, useSound: () => ({ play: vi.fn(async () => null), loop, caption: vi.fn() }) };
+  const element = (el: unknown, o: { id: string; caption: unknown }) => {
+    const h = { key: 'element', id: o.id, el, caption: o.caption, setGain: vi.fn(), stop: vi.fn() };
+    hub.handles.push(h);
+    return h;
+  };
+  return { ...actual, useSound: () => ({ play: vi.fn(async () => null), loop, element, caption: vi.fn() }) };
 });
-/* Two channels with clips, so that "only the nearest loads" has a nearest; each is voiced by the bars' tone slot. */
+/* Two channels with clips (their own sound is their element's), so that "only the nearest loads" has a nearest, and a drawn one voiced by the bars' tone slot. */
 vi.mock('./channels.ts', () => {
   const list = [
-    { key: 'a', caption: '[clip a]', sound: 'tuneItOut.bars', video: { webm: '/a.webm', mp4: '/a.mp4' } },
-    { key: 'b', caption: '[clip b]', sound: 'tuneItOut.card', video: { webm: '/b.webm', mp4: '/b.mp4' } },
+    { key: 'a', caption: '[clip a]', clip: { webm: '/a.webm', mp4: '/a.mp4' } },
+    { key: 'b', caption: '[clip b]', clip: { webm: '/b.webm', mp4: '/b.mp4' } },
+    { key: 'd', caption: '[drawn d]', sound: 'tuneItOut.bars', draw: hub.draw },
   ];
-  return { CHANNELS: list, channelAt: (i: number) => list[((i % 2) + 2) % 2] };
+  return { CHANNELS: list, LIBRARY: list, channelOf: (k: string | undefined) => list.find((c) => c.key === k) };
 });
 
 /* The view's two observers: one for how much of the post shows, one (with a margin) for whether it is near. */
@@ -44,14 +51,15 @@ const play: CardPlay = { id: 'play-1', card: 'tune-it-out', layer: 1, caster: 'c
 const cover = () => ({ shut: 1, total: 1, open: vi.fn(), encore: vi.fn() }) satisfies RowCover;
 const release = () => vi.fn(async (id: string) => ({ ok: true as const, value: { play: id, releasedAt: '2026-11-28T10:01:00.000Z' } }));
 const keep = (kept: unknown) => localStorage.setItem('kb-reader:play-1', JSON.stringify(kept));
-const kept = () => JSON.parse(localStorage.getItem('kb-reader:play-1') ?? 'null') as { station: { x: number; y: number }; dials: { x: number; y: number }; channels: { x: number; y: number }[] } | null;
+const kept = () => JSON.parse(localStorage.getItem('kb-reader:play-1') ?? 'null') as { station: { x: number; y: number }; dials: { x: number; y: number }; channels: { x: number; y: number }[]; deal?: string[] } | null;
 const STATION = { x: 0.6, y: 0.4 };
 const NO_CHANNELS = { 'tuneItOut.channels': 0 };
-function show(over: { dials?: { x: number; y: number }; channels?: { x: number; y: number }[]; released?: boolean; settings?: Record<string, number>; c?: RowCover; rel?: ReturnType<typeof release> } = {}) {
+function show(over: { deal?: string[]; dials?: { x: number; y: number }; channels?: { x: number; y: number }[]; released?: boolean; settings?: Record<string, number>; c?: RowCover; rel?: ReturnType<typeof release> } = {}) {
   const c = over.c ?? cover();
   const rel = over.rel ?? release();
   const channels = over.channels ?? [];
-  keep({ station: STATION, dials: over.dials ?? { x: 0.3, y: 0.1 }, channels });
+  /* Station i is dealt the library's i-th key (a, b, a, ...), so which clip a station plays does not depend on the dice. */
+  keep({ station: STATION, dials: over.dials ?? { x: 0.3, y: 0.1 }, channels, deal: over.deal ?? channels.map((_, i) => (i % 2 === 0 ? 'a' : 'b')) });
   const view = renderInWorld(
     <TuneItOutCover plays={[play]} cover={c} post="p1" released={new Set(over.released ? [play.id] : [])} release={rel} />,
     { settings: { cardSettings: { ...(channels.length === 0 ? NO_CHANNELS : { 'tuneItOut.channels': channels.length }), ...over.settings } } as never },
@@ -266,13 +274,21 @@ describe('what a reader keeps', () => {
     expect(first.dials).toEqual({ x: expect.any(Number), y: expect.any(Number) });
   });
 
+  test('a kept deal with a non-string in it keeps the other stations\' keys where they were, and redeals only that one', () => {
+    show({ channels: [{ x: 0.2, y: 0.8 }, { x: 0.5, y: 0.5 }, { x: 0.8, y: 0.2 }], deal: ['a', 5, 'b'] as unknown as string[] });
+    const d = kept()!.deal!;
+    expect(d[0]).toBe('a');
+    expect(d[2]).toBe('b');
+    expect(d[1]).toBe('d');
+  });
+
   test('a turn is kept as it is made, and a remount (a reload, another post and back) starts from the kept dials and station', () => {
     show({ dials: { x: 0.3, y: 0.1 } });
     vi.useFakeTimers();
     fireEvent.keyDown(fine(), { key: 'PageUp' });
     fireEvent.keyDown(hold(), { key: 'ArrowRight' });
     act(() => { vi.advanceTimersByTime(500); });
-    expect(kept()).toEqual({ station: STATION, dials: { x: expect.closeTo(0.34, 6), y: expect.closeTo(0.108, 6) }, channels: [] });
+    expect(kept()).toEqual({ station: STATION, dials: { x: expect.closeTo(0.34, 6), y: expect.closeTo(0.108, 6) }, channels: [], deal: [] });
     cleanup();
     renderInWorld(<TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} />, { settings: { cardSettings: NO_CHANNELS } as never });
     expect([now(fine()), now(hold())]).toEqual([340, 108]);
@@ -305,7 +321,7 @@ describe('the sound', () => {
   });
 
   test('on a channel its own sound plays, mixed against the snow and the roll by the dials, and the hiss lets go as the signal clears', () => {
-    show({ dials: { x: 0.2, y: 0.8 }, channels: [{ x: 0.2, y: 0.8 }] });
+    show({ dials: { x: 0.2, y: 0.8 }, channels: [{ x: 0.2, y: 0.8 }], deal: ['d'] });
     ratio(1);
     const own = hub.handles.filter((h) => h.key === 'tuneItOut.bars');
     expect(own).toHaveLength(1);
@@ -346,7 +362,9 @@ describe('the channels', () => {
     near(true);
     expect(videos(container)).toHaveLength(1);
     expect(videos(container)[0]!.querySelector('source')!.getAttribute('src')).toBe('/a.webm');
-    expect(videos(container)[0]!.getAttribute('preload')).toBe('auto');
+    expect(videos(container)[0]!.getAttribute('preload')).toBe('metadata');
+    expect(videos(container)[0]!.hasAttribute('loop'), 'a clip ends and the station slips, it does not loop').toBe(false);
+    expect(videos(container)[0]!.muted, 'muted in its markup; the mixer unmutes it once connected').toBe(true);
     near(false);
     expect(videos(container)).toHaveLength(0);
   });
@@ -363,7 +381,7 @@ describe('the channels', () => {
     vi.useFakeTimers();
     /* The dice put it at the far corner, so that the picture it leaves is not another one's. */
     vi.spyOn(Math, 'random').mockReturnValue(0.9);
-    show({ dials: { x: 0.2, y: 0.8 }, channels: [{ x: 0.2, y: 0.8 }], settings: { 'tuneItOut.segmentMs': 5000 } });
+    show({ dials: { x: 0.2, y: 0.8 }, channels: [{ x: 0.2, y: 0.8 }], deal: ['d'], settings: { 'tuneItOut.segmentMs': 5000 } });
     act(() => { vi.advanceTimersByTime(4900); });
     expect(kept()!.channels[0]).toEqual({ x: 0.2, y: 0.8 });
     act(() => { vi.advanceTimersByTime(200); });
@@ -371,7 +389,38 @@ describe('the channels', () => {
     const moved = kept()!.channels[0]!;
     expect(Math.hypot(moved.x - STATION.x, moved.y - STATION.y)).toBeGreaterThanOrEqual(0.2);
     expect(moved).not.toEqual({ x: 0.2, y: 0.8 });
-    expect(screen.getByRole('status')).not.toHaveTextContent('[clip');
+    expect(screen.getByRole('status')).not.toHaveTextContent('[drawn');
+  });
+});
+
+describe('the deal', () => {
+  test('a kept set with no deal (as kept before clips) is dealt from the library, keeps its dials, and is written back with one', () => {
+    const dials = { x: 0.31, y: 0.12 };
+    keep({ station: STATION, dials, channels: [{ x: 0.2, y: 0.8 }, { x: 0.9, y: 0.1 }] });
+    renderInWorld(<TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} />, { settings: { cardSettings: { 'tuneItOut.channels': 2 } as never } as never });
+    const k = kept()!;
+    expect(k.dials).toEqual(dials);
+    expect(k.station).toEqual(STATION);
+    expect(k.channels).toHaveLength(2);
+    expect(k.deal).toHaveLength(2);
+    expect(new Set(k.deal).size).toBe(2);
+    for (const key of k.deal!) expect(['a', 'b', 'd']).toContain(key);
+  });
+
+  test('a dealt key the library no longer has is dealt again', () => {
+    keep({ station: STATION, dials: { x: 0.3, y: 0.1 }, channels: [{ x: 0.2, y: 0.8 }], deal: ['gone'] });
+    renderInWorld(<TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} />, { settings: { cardSettings: { 'tuneItOut.channels': 1 } as never } as never });
+    expect(['a', 'b', 'd']).toContain(kept()!.deal![0]);
+  });
+
+  test('a slip deals that station a fresh key, one not on the set while the library has a spare', () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, 'random').mockReturnValue(0.9);
+    show({ dials: { x: 0.2, y: 0.8 }, channels: [{ x: 0.2, y: 0.8 }], deal: ['d'], settings: { 'tuneItOut.segmentMs': 5000 } });
+    expect(kept()!.deal).toEqual(['d']);
+    act(() => { vi.advanceTimersByTime(5100); });
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(kept()!.deal).toEqual(['b']);
   });
 });
 
@@ -512,5 +561,259 @@ describe('the frame loop', () => {
     for (let t = 1050; t < 1500; t += 50) frame(t);
     expect(reads).not.toHaveBeenCalled();
     expect(container.querySelector('.dw-tune-roll')).not.toBeNull();
+  });
+});
+
+/* A clip's own sound, its end, where the reader left it, and its subtitles (docs/plans/2026-11-29-tune-it-out-clips-plan.md, Task 5). */
+describe('a clip on the set', () => {
+  const DIALS = { x: 0.2, y: 0.8 };
+  const ON_A = { dials: DIALS, channels: [{ x: 0.2, y: 0.8 }] };
+  const video = (c: HTMLElement) => c.querySelector('video')!;
+  const elements = () => hub.handles.filter((h) => h.key === 'element');
+  const gain = (h: { setGain: ReturnType<typeof vi.fn> }) => h.setGain.mock.calls.at(-1)?.[0] as number;
+  const SRT = '1\n00:00:01,000 --> 00:00:03,000\nHello <i>there</i>\n\n2\n00:00:05,000 --> 00:00:06,000\nBye\n';
+  const FAULTY = '1\n00:00:01,000 --> nonsense\nHello\n';
+  let t = 0;
+  let original: PropertyDescriptor | undefined;
+  let nth = 0;
+  const srtWith = (text: string, status = 200) => { nth += 1; (LIBRARY[0] as { clip: { srt?: string } }).clip.srt = `/a-${nth}.srt`; const f = vi.fn(async () => ({ ok: status === 200, text: async () => text })); vi.stubGlobal('fetch', f); return f; };
+  const settle = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
+  const sub = (c: HTMLElement) => c.querySelector('.dw-tune-sub')!;
+
+  beforeEach(() => {
+    t = 0;
+    original = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime');
+    Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { configurable: true, get: () => t, set: (v: number) => { t = v; } });
+    HTMLMediaElement.prototype.play = vi.fn(async () => {}) as never;
+    HTMLMediaElement.prototype.pause = vi.fn() as never;
+    delete (LIBRARY[0] as { clip: { srt?: string } }).clip.srt;
+  });
+  afterEach(() => {
+    if (original) Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', original);
+    else delete (HTMLMediaElement.prototype as { currentTime?: unknown }).currentTime;
+    delete (LIBRARY[0] as { clip: { srt?: string } }).clip.srt;
+  });
+
+  test('tuned onto a clip in view, the set routes its element with the clip\'s caption and mixes it by the dials; tuned away, it stops it', () => {
+    const { container } = show({ ...ON_A });
+    ratio(1);
+    near(true);
+    expect(elements()).toHaveLength(1);
+    expect(elements()[0]!.el).toBe(video(container));
+    expect(elements()[0]!.id).toBe('tune-it-out:play-1:voice');
+    expect(elements()[0]!.caption).toEqual({ text: '[clip a]' });
+    expect(gain(elements()[0]!)).toBeCloseTo(1, 6);
+    expect(hub.handles.filter((h) => h.key === 'tuneItOut.bars'), 'a clip has no generated loop').toHaveLength(0);
+    ratio(0.5);
+    expect(gain(elements()[0]!)).toBeCloseTo(0.5, 6);
+    for (let i = 0; i < 12; i++) fireEvent.keyDown(fine(), { key: 'PageUp' });
+    expect(elements()[0]!.stop).toHaveBeenCalledWith(150);
+  });
+
+  test('a moment (silent) never routes the element', () => {
+    keep({ station: STATION, dials: DIALS, channels: [{ x: 0.2, y: 0.8 }], deal: ['a'] });
+    renderInWorld(<TvSet play={play} cover={cover()} released={false} release={release()} silent />, { settings: { cardSettings: { 'tuneItOut.channels': 1 } as never } as never });
+    ratio(1);
+    near(true);
+    expect(elements()).toHaveLength(0);
+  });
+
+  test('the video is no sound for a post that is not in view', () => {
+    show({ ...ON_A });
+    near(true);
+    expect(elements()).toHaveLength(0);
+  });
+
+  test('its end, while tuning, slips the station and surges the snow, and the timer never slips a clip', () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, 'random').mockReturnValue(0.9);
+    const { container } = show({ ...ON_A, settings: { 'tuneItOut.segmentMs': 5000 } });
+    near(true);
+    act(() => { vi.advanceTimersByTime(20000); });
+    expect(kept()!.channels[0], 'no timer slip for a clip').toEqual({ x: 0.2, y: 0.8 });
+    expect(kept()!.deal).toEqual(['a']);
+    fireEvent.ended(video(container));
+    expect(container.querySelector('[data-dw-tune]')).toHaveAttribute('data-dw-surge', 'true');
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(kept()!.channels[0]).not.toEqual({ x: 0.2, y: 0.8 });
+    expect(kept()!.deal).toEqual(['d']);
+  });
+
+  test('where the reader paused is where it comes back; a slip starts it over', () => {
+    const { container } = show({ ...ON_A });
+    near(true);
+    t = 7.5;
+    fireEvent.pause(video(container));
+    near(false);
+    expect(container.querySelector('video')).toBeNull();
+    t = 0;
+    near(true);
+    fireEvent.loadedMetadata(video(container));
+    expect(t).toBe(7.5);
+    t = 9;
+    fireEvent.pause(video(container));
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    fireEvent.ended(video(container));
+    t = 0;
+    near(false);
+    near(true);
+    fireEvent.loadedMetadata(video(container));
+    expect(t, 'a slip forgets where the station was').toBe(0);
+    expect(localStorage.getItem('kb-reader:play-1') ?? '', 'never kept in the reader\'s memory').not.toContain('7.5');
+  });
+
+  test('a clip that plays out is not remembered: pause fires before ended, and its end is no place to come back to', () => {
+    const { container } = show({ ...ON_A });
+    near(true);
+    const v = video(container);
+    Object.defineProperty(v, 'ended', { configurable: true, get: () => true });
+    t = 30;
+    fireEvent.pause(v);
+    near(false);
+    t = 0;
+    near(true);
+    fireEvent.loadedMetadata(video(container));
+    expect(t, 'coming back starts at the beginning, though no slip forgot the place').toBe(0);
+  });
+
+  test('a play() the browser rejects throws nothing and leaves no unhandled rejection', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    HTMLMediaElement.prototype.play = vi.fn(() => Promise.reject(new Error('NotAllowedError'))) as never;
+    expect(() => { show({ ...ON_A }); near(true); }).not.toThrow();
+    await settle();
+    await new Promise((r) => setTimeout(r, 0));
+    process.off('unhandledRejection', unhandled);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+    expect(unhandled).not.toHaveBeenCalled();
+  });
+
+  test('tuned away and back at once, the old element\'s handle is stopped and only one is live', () => {
+    const { container } = show({ dials: DIALS, channels: [{ x: 0.2, y: 0.8 }, { x: 0.9, y: 0.1 }] });
+    ratio(1);
+    near(true);
+    expect(elements()).toHaveLength(1);
+    const first = video(container);
+    for (let i = 0; i < 20; i++) fireEvent.keyDown(fine(), { key: 'PageUp' });
+    const away = video(container);
+    expect(away, 'the other station is its own element').not.toBe(first);
+    expect(elements()[0]!.stop).toHaveBeenCalledWith(150);
+    for (let i = 0; i < 20; i++) fireEvent.keyDown(fine(), { key: 'PageDown' });
+    const back = video(container);
+    expect(back).not.toBe(away);
+    expect(elements().filter((h) => !h.stop.mock.calls.length), 'one live handle, on the element that is mounted').toHaveLength(1);
+    expect(elements().filter((h) => !h.stop.mock.calls.length)[0]!.el).toBe(back);
+    expect(elements().filter((h) => h.stop.mock.calls.length).every((h) => h.el !== back)).toBe(true);
+  });
+
+  test('a clip keeps its place on unmount too', () => {
+    const { container, unmount } = show({ ...ON_A });
+    near(true);
+    t = 4;
+    unmount();
+    expect(container).toBeTruthy();
+    const again = show({ ...ON_A });
+    near(true);
+    again.container.ownerDocument.body.querySelectorAll('video').forEach((v) => fireEvent.loadedMetadata(v));
+    expect(t).toBe(4);
+  });
+
+  test('its subtitles follow the cue at the video\'s time, out of reach of a screen reader, before the snow, and empty between cues', async () => {
+    const f = srtWith(SRT);
+    const { container } = show({ ...ON_A });
+    near(true);
+    await settle();
+    expect(f).toHaveBeenCalledTimes(1);
+    const el = sub(container);
+    expect(el).toHaveAttribute('aria-hidden', 'true');
+    expect(el.compareDocumentPosition(container.querySelector('.dw-tune-snow')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(video(container).compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(el.textContent).toBe('');
+    t = 2;
+    fireEvent.timeUpdate(video(container));
+    expect(el.textContent).toBe('Hello there');
+    expect(el.querySelector('i')?.textContent).toBe('there');
+    t = 4;
+    fireEvent.timeUpdate(video(container));
+    expect(el.textContent).toBe('');
+  });
+
+  test('a file with a fault shows no subtitles, and throws nothing', async () => {
+    srtWith(FAULTY);
+    const { container } = show({ ...ON_A });
+    near(true);
+    await settle();
+    t = 2;
+    fireEvent.timeUpdate(video(container));
+    expect(sub(container).textContent).toBe('');
+    srtWith('', 404);
+    cleanup();
+    const second = show({ ...ON_A });
+    near(true);
+    await settle();
+    fireEvent.timeUpdate(video(second.container));
+    expect(sub(second.container).textContent).toBe('');
+  });
+
+  test('a subtitle fetch that failed is tried again on the next mount, and its cues show', async () => {
+    const f = srtWith('', 404);
+    const first = show({ ...ON_A });
+    near(true);
+    await settle();
+    expect(f).toHaveBeenCalledTimes(1);
+    cleanup();
+    observers.length = 0;
+    const good = vi.fn(async () => ({ ok: true, text: async () => SRT }));
+    vi.stubGlobal('fetch', good);
+    const second = show({ ...ON_A });
+    near(true);
+    await settle();
+    expect(good).toHaveBeenCalledTimes(1);
+    t = 2;
+    fireEvent.timeUpdate(video(second.container));
+    expect(sub(second.container).textContent).toBe('Hello there');
+    expect(first.container).toBeTruthy();
+  });
+
+  test('the .srt is fetched once for two mounts, and never for a post that is not near', async () => {
+    const f = srtWith(SRT);
+    show({ ...ON_A });
+    await settle();
+    expect(f).not.toHaveBeenCalled();
+    near(true);
+    await settle();
+    cleanup();
+    observers.length = 0;
+    show({ ...ON_A });
+    near(true);
+    await settle();
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  describe('under reduced motion, which changes none of it', () => {
+    beforeEach(() => { document.documentElement.setAttribute('data-kb-motion', 'reduce'); });
+
+    test('it still plays, sounds, follows its cues by timeupdate alone, and slips at its end', async () => {
+      srtWith(SRT);
+      vi.spyOn(Math, 'random').mockReturnValue(0.9);
+      const { container } = show({ ...ON_A });
+      ratio(1);
+      near(true);
+      await settle();
+      expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+      expect(elements()).toHaveLength(1);
+      t = 2;
+      fireEvent.timeUpdate(video(container));
+      expect(sub(container).textContent).toBe('Hello there');
+      fireEvent.ended(video(container));
+      expect(container.querySelector('[data-dw-tune]')).toHaveAttribute('data-dw-surge', 'true');
+    });
+
+    test('a drawn channel is still one still picture, drawn once at 0', () => {
+      hub.draw.mockClear();
+      show({ dials: DIALS, channels: [{ x: 0.2, y: 0.8 }], deal: ['d'] });
+      expect(hub.draw).toHaveBeenCalledTimes(1);
+      expect(hub.draw.mock.calls[0]![1]).toBe(0);
+    });
   });
 });
