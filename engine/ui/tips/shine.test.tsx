@@ -287,8 +287,9 @@ describe('the shine tip', () => {
     const tip = await screen.findByRole('dialog', { name: 'Title of shine' });
     fake.seed.offline(true);
     fireEvent.click(within(tip).getByRole('button', { name: 'Action of shine' }));
-    await screen.findByRole('alert');
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    const line = await screen.findByRole('alert');
+    /* The words are the alert; Dismiss sits beside them in the refusal's own box. */
+    fireEvent.click(within(line.closest('.kb-tips-refusal') as HTMLElement).getByRole('button', { name: 'Dismiss' }));
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
