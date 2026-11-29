@@ -110,7 +110,7 @@
   z-index: 1;
   display: block;
   border: 1px solid var(--kb-rule);
-  border-radius: var(--kb-radius);
+  border-radius: var(--kb-avatar-radius);
   overflow: hidden;
   box-sizing: border-box;
 }
@@ -121,7 +121,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: var(--kb-radius);
+  border-radius: var(--kb-avatar-radius);
 }
 
 /* An image fills the slot to its edge, so it draws no frame; a placeholder (the initial, no image) keeps the frame. */

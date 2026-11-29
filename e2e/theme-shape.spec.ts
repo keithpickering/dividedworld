@@ -93,6 +93,7 @@ test('set: every heading piece takes the heading face; code, .kb-mono and the or
 const SHAPE = `
 <div class="kb-banner" id="banner">Banner</div><nav class="kb-nav" id="nav">Nav</nav>
 <table class="kb-table" id="table"><thead><tr><th id="th-first">A</th><th id="th-last">B</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr><tr><td id="td-first">3</td><td id="td-last">4</td></tr></tbody></table>
+<table class="kb-table" id="ctable"><caption>Boards</caption><thead><tr><th id="cth-first">A</th><th id="cth-last">B</th></tr></thead><tbody><tr><td id="ctd-first">1</td><td id="ctd-last">2</td></tr></tbody></table>
 <div class="kb-acts" id="acts"><div class="kb-acts-head" id="acts-head"><span id="head-first">Author</span><span id="head-last">Message</span></div>
 <article class="kb-act"><div class="kb-act-grid"><div class="kb-postbit">P</div><div class="kb-act-meta">m</div><div class="kb-act-main">main</div><div class="kb-act-foot">f</div></div></article></div>
 <div class="kb-box" id="box"><div class="kb-box-head" id="box-head">Box</div>x</div>
@@ -118,10 +119,16 @@ const ROUND: [string, string, string, string][] = [
   ['table head last cell', '#th-last', 'borderTopRightRadius', I],
   ['table last row first cell', '#td-first', 'borderBottomLeftRadius', I],
   ['table last row last cell', '#td-last', 'borderBottomRightRadius', I],
+  ['captioned table head first cell', '#cth-first', 'borderTopLeftRadius', I],
+  ['captioned table head last cell', '#cth-last', 'borderTopRightRadius', I],
+  ['captioned table last row first cell', '#ctd-first', 'borderBottomLeftRadius', I],
+  ['captioned table last row last cell', '#ctd-last', 'borderBottomRightRadius', I],
   ['thread frame top-left', '#acts', 'borderTopLeftRadius', T],
   ['thread frame bottom-right', '#acts', 'borderBottomRightRadius', T],
   ['thread head first end', '#head-first', 'borderTopLeftRadius', I],
   ['thread head last end', '#head-last', 'borderTopRightRadius', I],
+  ['thread head row top-left', '#acts-head', 'borderTopLeftRadius', I],
+  ['thread head row top-right', '#acts-head', 'borderTopRightRadius', I],
   ['box top-left', '#box', 'borderTopLeftRadius', T],
   ['box bottom-right', '#box', 'borderBottomRightRadius', T],
   ['box head top-left', '#box-head', 'borderTopLeftRadius', I],
@@ -173,6 +180,16 @@ test('set: the page\'s own boxes are rounded, an inner child by one pixel less, 
   for (const [what, , , want] of ROUND) expect.soft(got.corners[what], what).toBe(want);
   for (const [what] of SQUARE) expect.soft(got.squares[what], what).toEqual(['0px', '0px', '0px', '0px']);
   for (const s of CLIPLESS) expect.soft(got.overflow[s], `${s} overflow`).toBe('visible visible');
+});
+
+/**
+ * A theme may square its avatars while its boxes stay rounded, with `--kb-avatar-radius` (the owner's review of the Minimal Green sample
+ * build, PR #1348). Unset, an avatar takes `--kb-radius`, as the "set" case above reads; set, the slot and its image take it, and no
+ * other piece moves.
+ */
+test('set: --kb-avatar-radius squares the avatar and its image, and leaves every other piece rounded', async ({ page }) => {
+  const got = await shape(page, ':root{--kb-radius:8px;--kb-avatar-radius:0px}');
+  for (const [what, , , want] of ROUND) expect.soft(got.corners[what], what).toBe(what.startsWith('avatar') ? '0px' : want);
 });
 
 /**

@@ -56,6 +56,10 @@
   grid-template-columns: var(--kb-postbit-column) minmax(0, 1fr);
   background: var(--kb-grid);
   border-bottom: 1px solid var(--kb-grid);
+  /* The row's own ground (the grid line between its two cells) is square unless it takes the frame's corners too: square, it paints over
+     the inside of the frame's rounded edge, a dark wedge between the edge and the cells' curve. */
+  border-top-left-radius: var(--kb-acts-corner);
+  border-top-right-radius: var(--kb-acts-corner);
 }
 
 /* The type is on the cells, so the column's em is the posts' and the rules line up. */

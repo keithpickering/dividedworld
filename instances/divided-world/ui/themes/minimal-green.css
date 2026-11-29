@@ -5,8 +5,8 @@
  * that turn gold, rows that alternate, a #003f03 boards bar and uppercase pill buttons. The head band is #006904, a hair
  * under the skin's #006f05, so its gold #ffcc00 holds 4.5:1. The primary button's text is dark, since the skin's white
  * on #0cb14b is 2.8:1. Flat: no gradient, shadow or glow of its own (the rank bars keep the engine's gloss, as on every
- * theme), 8px corners on the page's own boxes, 19px on buttons. Dark only, so it sets its tokens on :root and in both
- * dark blocks alike. The game's own pieces keep the house theme's colors.
+ * theme), 8px corners on the page's own boxes, square avatars (the owner's review), 19px on buttons. Dark only, so it
+ * sets its tokens on :root and in both dark blocks alike. The game's own pieces keep the house theme's colors.
  */
 :root {
   --kb-font-body: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -24,6 +24,7 @@
   --kb-button-tracking-small: 0.02em;
   --kb-button-radius: 19px;
   --kb-radius: 8px;
+  --kb-avatar-radius: 0px;
   --kb-orb-1: #9b59b6;
   --kb-orb-2: #3498db;
   --kb-orb-3: #2ecc71;
@@ -124,6 +125,7 @@
     --kb-button-tracking-small: 0.02em;
     --kb-button-radius: 19px;
     --kb-radius: 8px;
+    --kb-avatar-radius: 0px;
     --kb-orb-1: #9b59b6;
     --kb-orb-2: #3498db;
     --kb-orb-3: #2ecc71;
@@ -224,6 +226,7 @@
   --kb-button-tracking-small: 0.02em;
   --kb-button-radius: 19px;
   --kb-radius: 8px;
+  --kb-avatar-radius: 0px;
   --kb-orb-1: #9b59b6;
   --kb-orb-2: #3498db;
   --kb-orb-3: #2ecc71;
