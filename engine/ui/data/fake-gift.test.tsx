@@ -371,7 +371,9 @@ describe('a card wrapped in another, as the server holds it (season two design, 
     const sql = readFileSync('supabase/migrations/0463_giftbox_gives.sql', 'utf8');
     const body = sql.slice(sql.indexOf('create or replace function open_gift'), sql.indexOf('revoke execute on function open_gift'));
     const written = [...body.matchAll(/'open_gift', b\.thread, b\.id, (jsonb_build_object\(([^;]*?)\)) returning id into open_id/gu)].map((m) => [...m[2]!.matchAll(/'(\w+)',/gu)].map((k) => k[1]!).filter((k) => ['box', 'did', 'how', 'inside', 'gift', 'why'].includes(k)).sort());
-    expect(written).toEqual(Array(3).fill(['box', 'did', 'gift', 'how', 'inside', 'why']));
+    /* Every writer, however many there are (the landing's, the return's, the give's and a gone card's), writes the one shape. */
+    expect(written.length).toBeGreaterThanOrEqual(3);
+    expect(written).toEqual(Array(written.length).fill(['box', 'did', 'gift', 'how', 'inside', 'why']));
     expect(Object.keys(open!.payload).sort()).toEqual(written[0]);
   });
 
