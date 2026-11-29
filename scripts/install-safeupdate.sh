@@ -11,13 +11,15 @@
 #   scripts/install-safeupdate.sh            fetch the pinned commit, then build and install it for each server here
 #   scripts/install-safeupdate.sh --fetch <dir>   only fetch the pinned commit into <dir>, a new directory
 #   scripts/install-safeupdate.sh <dir>           build and install from <dir>, fetched by --fetch elsewhere
-#                                                 (CI's Postgres service container has no git: the runner fetches, and
-#                                                 docker cp's the checkout and this script in)
+#                                                 (CI's Postgres service image has no git: the runner fetches, and a
+#                                                 throwaway container of the service's image builds; see sql.yml)
 #
 # The pin is a commit, not a tag or a branch: git checks the commit's id against what it fetched, so the source is exactly the
 # one read (tag 1.7, the commit #1306 read safeupdate.c at). To move it, change PIN in a PR of its own; the suite then runs on it.
 # A server's headers (postgresql-server-dev-<major>) are installed when missing; within a major version Postgres keeps its ABI, so
-# headers a minor release apart build a library the server loads. JIT bitcode is not built (with_llvm=no): safeupdate is a parse
+# headers a minor release apart build a library the server loads. Installing them can upgrade that major's server packages,
+# which a server already running cannot survive (its plpgsql.so no longer matches it), so never run this inside a live server's
+# container: sql.yml builds in a throwaway one. JIT bitcode is not built (with_llvm=no): safeupdate is a parse
 # hook, and the bitcode would need clang.
 #
 # Idempotent: it rebuilds and reinstalls each time. Run by scripts/setup-container.sh, .claude/hooks/session-start.sh (when
@@ -63,7 +65,9 @@ updated=no
 for server in "${servers[@]}"; do
   major="$(basename "$(dirname "$(dirname "$server")")")"
   pg_config="/usr/lib/postgresql/$major/bin/pg_config"
-  if [ ! -x "$pg_config" ] || [ ! -f "$("$pg_config" --pgxs 2>/dev/null || echo /nonexistent)" ] || ! command -v make >/dev/null || ! command -v gcc >/dev/null; then
+  # Both PGXS and this major's own server headers: a machine can hold one major's makefiles and another's headers.
+  if [ ! -x "$pg_config" ] || [ ! -f "$("$pg_config" --pgxs 2>/dev/null || echo /nonexistent)" ] \
+    || [ ! -f "$("$pg_config" --includedir-server 2>/dev/null || echo /nonexistent)/postgres.h" ] || ! command -v make >/dev/null || ! command -v gcc >/dev/null; then
     [ "$updated" = yes ] || { sudo_or_plain apt-get update -qq; updated=yes; }
     sudo_or_plain apt-get install -y -qq --no-install-recommends make gcc libc6-dev "postgresql-server-dev-$major" >/dev/null
   fi
