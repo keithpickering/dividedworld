@@ -288,7 +288,7 @@ describe('a card wrapped in another, as the server holds it (season two design, 
 
   test('a wrap is refused when the giver holds no copy of the gift, or the wallet is short of the box and the gift together, and nothing changes hands', async () => {
     const none = setup(600, { present: 1 });
-    expect(await none.fake.playCard('present', none.anaFace, none.opener, {}, '', 'post', undefined, undefined, undefined, undefined, gift)).toEqual(refused('you hold no "blot" card to wrap; the Vending Machine sells them', 'gift'));
+    expect(await none.fake.playCard('present', none.anaFace, none.opener, {}, '', 'post', undefined, undefined, undefined, undefined, gift)).toEqual(refused('You hold no Blot card to wrap; the Vending Machine sells them.', 'gift'));
     expect(await held(none.fake)).toEqual({ present: 1 });
     expect((await none.fake.wallet()).balance).toBe(600);
     /* The box is 1.50 and the gift 0.50 more on this post: 1.99 pays the box and not both. */
@@ -464,9 +464,9 @@ describe('a card wrapped in another, as the server holds it (season two design, 
 
     test('a given card may be a present, needs a second copy when it is the box\'s own kind, and is refused when out of print', async () => {
       const f = setupIn(hatWorld, { present: 1, old: 1 });
-      expect(await play(f, give('present'))).toEqual(refused('you hold no "present" card to wrap; the Vending Machine sells them', 'gift'));
+      expect(await play(f, give('present'))).toEqual(refused('You hold no Present For You card to wrap; the Vending Machine sells them.', 'gift'));
       expect(await play(f, give('old'))).toEqual(refused("Old Move is out of print, so it can't be given", 'gift'));
-      expect(await play(f, give('blot'))).toEqual(refused('you hold no "blot" card to wrap; the Vending Machine sells them', 'gift'));
+      expect(await play(f, give('blot'))).toEqual(refused('You hold no Blot card to wrap; the Vending Machine sells them.', 'gift'));
       expect(await held(f.fake)).toEqual({ present: 1, old: 1 });
       expect((await f.fake.wallet()).balance).toBe(600);
       f.fake.seed.cards(f.ana, { present: 2, old: 1 });

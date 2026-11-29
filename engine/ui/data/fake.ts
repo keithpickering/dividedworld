@@ -26,7 +26,7 @@ import { countedBallots, lastsHours, pickRefusal, pollCounts, pollDraftProblems,
 import { isFixed, rollPack } from '../../rules/packs.ts';
 import { beltHolder, eventRarity as lineRarity, GEAR_VIEWS, outfitProblems, PIECE_TURN_MOST, PIECE_WIDTH, type Piece } from '../../rules/cosmetics.ts';
 import { fallsOn, inPrint, instant, RARITIES, type Rarity } from '../../rules/cards.ts';
-import { atOrBelow, gearNotFreeWords, giftProblem, isLive, wardTurnsAway, giftSplit, refusalTime, spanMs, OLD_VOICE_OFF, withheld, playOf as kindOfPlay, postTarget, casterMessage, decidePlay, decideSet, decideUse, decideDraw, decideWash, effectsOnTarget, noQuoteWords, quoteStop, type BeyondPost, type CardEffect, type CardRules, type CardTarget, type EffectsAbove, type Gift, type PostTarget, type Reach, type SetConditions } from '../../rules/cards.ts';
+import { atOrBelow, gearNotFreeWords, giftNotHeldWords, giftProblem, isLive, wardTurnsAway, giftSplit, refusalTime, spanMs, OLD_VOICE_OFF, withheld, playOf as kindOfPlay, postTarget, casterMessage, decidePlay, decideSet, decideUse, decideDraw, decideWash, effectsOnTarget, noQuoteWords, quoteStop, type BeyondPost, type CardEffect, type CardRules, type CardTarget, type EffectsAbove, type Gift, type PostTarget, type Reach, type SetConditions } from '../../rules/cards.ts';
 import { sameName } from '../../rules/names.ts';
 import { pointAt, rewindConfig, rewindPointProblem } from '../../rules/rewind.ts';
 import { fromBits, fromCoatString, legacyCoats, minusCoats, paintedCount, PAINTED, type Coats } from '../../rules/surface.ts';
@@ -3052,7 +3052,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const giftConfig = giftRules === undefined ? undefined : giving ? { ok: true as const, value: {} } : giftRules.validateConfig(cardGift!.config);
     const giftPrice = giftRules === undefined || giving || !giftConfig?.ok ? 0 : Math.max(0, giftRules.playPrice(settings, here, giftConfig.value, effects));
     /* The card's own copy is still in the hand here, so a card that is the box's own kind needs a second one (play_card, 0463). */
-    if (cardGift !== undefined && (account.cards[cardGift.card] ?? 0) < 1 + (cardGift.card === card ? 1 : 0)) return refuse(`you hold no "${cardGift.card}" card to wrap; the Vending Machine sells them`, 'gift');
+    if (cardGift !== undefined && (account.cards[cardGift.card] ?? 0) < 1 + (cardGift.card === card ? 1 : 0)) return refuse(giftNotHeldWords(giftRules!.name), 'gift');
     /* A gear to give is one copy no mask of the account wears (play_card, 0463): gear_held minus what its characters wear. */
     const wornCopies = (g: string) => [...characters.values()].filter((c) => c.owner === account.id).reduce((n, c) => n + c.outfit.filter((o) => o.gear === g).length, 0);
     if (gearGift !== undefined && (account.gear[gearGift.gear] ?? 0) - wornCopies(gearGift.gear) < 1) return refuse(gearNotFreeWords(gearRules!.name), 'gift');
