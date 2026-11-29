@@ -107,6 +107,21 @@ describe('Heads Will Roll: the heads', () => {
     ]);
   });
 
+  test('a head is its emoji alone, floating: no ball under it and no count drawn, the count said in its label and shown by its size', () => {
+    mount(deckOf().deck);
+    const kinds = heads().slice(0, -1);
+    expect(kinds.map((h) => h.querySelector('.dw-hwr-face')?.textContent)).toEqual(['F', 'W', 'T']);
+    expect(document.querySelector('.dw-hwr-ball')).toBeNull();
+    expect(heads().at(-1)!.querySelector('.dw-hwr-face')?.textContent).toBe('+');
+  });
+
+  test('the emoji itself rolls as the head moves, and the React head\'s "+" does not', () => {
+    mount(deckOf().deck);
+    const face = heads()[0]!.querySelector<HTMLElement>('.dw-hwr-face')!;
+    expect(face.style.transform).toMatch(/^rotate\(/);
+    expect(heads().at(-1)!.querySelector<HTMLElement>('.dw-hwr-face')!.style.transform, 'the "+" stays upright: turned, it reads as a close').toBe('');
+  });
+
   test("a kind the reader sent says it is theirs, and a pending one says how to undo it", () => {
     mount(deckOf({ own: ['fire'], chips: [chip('fire', 'F', 6), chip('tea', 'T', 1, { pending: { kind: 'tea', until: 0 } as never })] }).deck);
     expect(labels().slice(0, 2)).toEqual(['F 6, press to catch, yours', 'T 1, press to catch, counting soon, press to undo']);
@@ -234,6 +249,19 @@ describe('Heads Will Roll: the heads', () => {
     fireEvent.pointerLeave(h, { pointerType: 'mouse' });
     act(() => { fireEvent.click(h); });
     expect(document.querySelector('.dw-hwr-reel')).not.toBeNull();
+  });
+
+  test('a pointer press on the React head opens nothing until its click, so the release does not land on the picker it opened and close it', () => {
+    const { deck, open } = deckOf();
+    mount(deck);
+    const react = heads().at(-1)!;
+    fireEvent.pointerDown(react, { button: 0, pointerType: 'touch' });
+    expect(open).not.toHaveBeenCalled();
+    fireEvent.pointerUp(react, { button: 0, pointerType: 'touch' });
+    fireEvent.pointerLeave(react, { pointerType: 'touch' });
+    fireEvent.click(react);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledWith(react, true);
   });
 
   test('the React head opens the picker with only the new kinds, and a press on it needs no reel', () => {
