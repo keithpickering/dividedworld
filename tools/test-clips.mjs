@@ -148,6 +148,22 @@ function clip(key, seconds, { rowOver = {}, extra = {}, webmOpts = {}, mp4Opts =
 }
 
 /* ---- green: the empty folder, no folder, and a good clip with and without an .srt ---- */
+/* A real clip, cut by tools/cut-clip.mjs from an ffmpeg test pattern (tools/fixtures/tune-it-out-clip/README.md): the
+   readers above are driven over hand-made boxes, and this is the same check over what ffmpeg actually writes. */
+{
+  const fixture = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'tune-it-out-clip');
+  const read = (name) => fs.readFileSync(path.join(fixture, name));
+  const files = { 'test-pattern.webm': read('test-pattern.webm'), 'test-pattern.mp4': read('test-pattern.mp4'), 'test-pattern.srt': read('test-pattern.srt'), 'CREDITS.md': '# Credits\n' };
+  const manifest = JSON.parse(read('clips.json').toString('utf8'));
+  check('the ffmpeg fixture\'s mp4 has the duration its row says', Math.abs(mp4Duration(new Uint8Array(files['test-pattern.mp4'])) - manifest[0].duration) <= 0.5, String(mp4Duration(new Uint8Array(files['test-pattern.mp4']))));
+  check('the ffmpeg fixture\'s webm has the duration its row says', Math.abs(webmDuration(new Uint8Array(files['test-pattern.webm'])) - manifest[0].duration) <= 0.5, String(webmDuration(new Uint8Array(files['test-pattern.webm']))));
+  green('a real clip cut by ffmpeg, with its .srt', scratch(files, manifest));
+  const bent = Buffer.from(files['test-pattern.webm']);
+  bent[bent.length - 1] ^= 0xff;
+  red('a real clip whose webm changed after its row was written', scratch({ ...files, 'test-pattern.webm': bent }, manifest), /test-pattern\.webm.*sha256/);
+  const late = Buffer.from(files['test-pattern.srt'].toString('utf8').replace('00:00:04,800', '00:00:09,000'));
+  red('a real clip whose .srt runs past its end', scratch({ ...files, 'test-pattern.srt': late }, manifest), /test-pattern\.srt/);
+}
 green('an empty folder (clips.json of [] and a CREDITS.md)', scratch({ 'CREDITS.md': '# Credits\n' }, []));
 green('the owner\'s how-to (README.md) beside the clips', scratch({ 'CREDITS.md': '# Credits\n', 'README.md': '# Clips\n' }, []));
 {
