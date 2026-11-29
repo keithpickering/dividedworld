@@ -542,7 +542,6 @@ interface RulingRead {
  */
 async function readRuling(r: TurnRun, answering: readonly string[]): Promise<RulingRead | { readonly unoffered: string } | null> {
   const { db, tuned, persona, planned } = r;
-  const now = r.clock();
   const settings = tuned.settings;
   if (r.office !== 'boss' && r.office !== 'mod') return null;
   // The persona-level reads are kept for the run; only the thread's board and the replies answered vary per turn. A turn that queues a move drops them (`oneTurn`): the allowance and the bank are spent, so the next turn reads them again.
