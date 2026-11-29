@@ -416,7 +416,8 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
         if (L.strip === 'chan' && chan.current) copyCtx.drawImage(chan.current, 0, 0);
         else if (L.strip === 'clip' && v && v.readyState >= 2) {
           const c = coverCrop(v.videoWidth, v.videoHeight, copy.width, copy.height);
-          copyCtx.drawImage(v, c.x, c.y, c.w, c.h, 0, 0, copy.width, copy.height);
+          /* A video with no size yet has an empty crop, and nothing is drawn. */
+          if (c.w > 0 && c.h > 0) copyCtx.drawImage(v, c.x, c.y, c.w, c.h, 0, 0, copy.width, copy.height);
         }
       }
       raf = requestAnimationFrame(frame);

@@ -622,6 +622,10 @@ describe('the frame loop', () => {
       expect(drawn(container), 'a copy canvas stands in the second frame').toBeDefined();
       expect(drawn(container)!.mock.calls.filter((c) => c[0] === v), 'no frame yet').toHaveLength(0);
       Object.defineProperty(v, 'readyState', { configurable: true, value: 2 });
+      Object.defineProperty(v, 'videoWidth', { configurable: true, value: 0 });
+      frame(1075);
+      expect(drawn(container)!.mock.calls.filter((c) => c[0] === v), 'a frame with no size has no crop to draw').toHaveLength(0);
+      Object.defineProperty(v, 'videoWidth', { configurable: true, value: 1600 });
       frame(1100);
       const calls = drawn(container)!.mock.calls.filter((c) => c[0] === v);
       expect(calls.length).toBeGreaterThan(0);
