@@ -48,7 +48,7 @@ begin
   $sql$, general));
   if (select threads from board_counts where board = general) is distinct from (select count(*)::integer from threads where board = general) then raise exception 'the thread started meanwhile counts'; end if;
   -- Zeroed and replayed, the backfill says what the trigger kept.
-  update board_thread_counts set threads = 0;
+  update board_thread_counts set threads = 0 where true;
   perform backfill_board_counts();
   if exists (select 1 from boards b where (select threads from board_counts c where c.board = b.id) is distinct from (select count(*)::integer from thread_list t where t.board = b.id)) then
     raise exception 'the backfill counts every board''s threads: %', (select jsonb_agg(to_jsonb(c)) from board_counts c);
@@ -80,7 +80,7 @@ begin
     insert into characters (owner, name, debuted_at) values ('00000000-0000-4000-8000-0000000000a1', 'Bd Meanwhile', now());
   $sql$);
   if (select characters from season_size) is distinct from (select count(*)::integer from characters where debuted_at is not null) then raise exception 'the character created meanwhile counts'; end if;
-  update debuted_count set characters = 0;
+  update debuted_count set characters = 0 where true;
   perform backfill_debuted_count();
   if (select characters from season_size) is distinct from (select count(*)::integer from characters where debuted_at is not null) then raise exception 'the backfill counts the debuted characters'; end if;
 end $$;

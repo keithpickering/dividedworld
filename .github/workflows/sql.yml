@@ -64,6 +64,20 @@ jobs:
       # Installed only when missing, so the day a runner image stops shipping it fails loudly here.
       - run: command -v psql >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends postgresql-client)
       - run: psql --version
+      # pg-safeupdate in the service's Postgres, built from its pinned commit (scripts/install-safeupdate.sh), because a deployed
+      # instance's `authenticator` preloads it and every session on a file's clone loads it as that role's do (#1305; PRELOAD in
+      # tools/test-sql.mjs). The image holds no git, so the runner fetches the commit. It is built in a throwaway container of the
+      # service's own image (read from the service, so the digest stays one string), never in the service: the server headers' package
+      # upgrades the image's Postgres libraries, and the running 17.11 server then cannot load its own plpgsql.so. Only the built
+      # library is copied into the service, whose packages stay the image's. The suite refuses to start without it.
+      - run: scripts/install-safeupdate.sh --fetch "$RUNNER_TEMP/safeupdate"
+      - run: |
+          mkdir "$RUNNER_TEMP/built"
+          docker run --rm -v "$RUNNER_TEMP/safeupdate:/src:ro" -v "$PWD/scripts/install-safeupdate.sh:/install.sh:ro" -v "$RUNNER_TEMP/built:/out" \
+            "$(docker inspect --format '{{.Config.Image}}' "$PG")" bash -c 'bash /install.sh /src && cd / && cp --parents usr/lib/postgresql/*/lib/safeupdate.so /out/'
+          docker cp "$RUNNER_TEMP/built/usr/." "$PG:/usr/"
+          docker exec "$PG" psql -U postgres -c "load 'safeupdate'"
+        env: { PG: '${{ job.services.postgres.id }}' }
       - run: npm ci --no-audit --no-fund
       - run: npm run test:sql -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --report=sql-report-${{ matrix.shard }}.json
         env:

@@ -157,8 +157,8 @@ declare
   due text := 'this character''s Turn takes effect at the settlement now due; reveal once it has run, or withdraw the Turn';
 begin
   begin
-    update settlements set starts_at = starts_at - interval '100 years', ends_at = ends_at - interval '100 years';
-    delete from settlement_claims;
+    update settlements set starts_at = starts_at - interval '100 years', ends_at = ends_at - interval '100 years' where true;
+    delete from settlement_claims where true;
     perform write_unmask(a, t, 'act', now() - interval '1 day');
     perform tests.become(ann);
     perform turn(a, 'beta', 'silent', false, false);

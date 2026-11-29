@@ -420,8 +420,8 @@ begin
   if n < 30 then raise exception 'the scenes wrote only % cover rows', n; end if;
 
   -- Insert-only: an update, a delete and a truncate are refused, with 55000.
-  if left(coalesce(pg_temp.coded('update post_veil_cover set play = play'), ''), 5) is distinct from '55000' then raise exception 'an update of post_veil_cover: %', pg_temp.coded('update post_veil_cover set play = play'); end if;
-  if left(coalesce(pg_temp.coded('delete from post_veil_cover'), ''), 5) is distinct from '55000' then raise exception 'a delete from post_veil_cover: %', pg_temp.coded('delete from post_veil_cover'); end if;
+  if left(coalesce(pg_temp.coded('update post_veil_cover set play = play where true'), ''), 5) is distinct from '55000' then raise exception 'an update of post_veil_cover: %', pg_temp.coded('update post_veil_cover set play = play where true'); end if;
+  if left(coalesce(pg_temp.coded('delete from post_veil_cover where true'), ''), 5) is distinct from '55000' then raise exception 'a delete from post_veil_cover: %', pg_temp.coded('delete from post_veil_cover where true'); end if;
   if left(coalesce(pg_temp.coded('truncate post_veil_cover'), ''), 5) is distinct from '55000' then raise exception 'a truncate of post_veil_cover: %', pg_temp.coded('truncate post_veil_cover'); end if;
   if (select count(*) from post_veil_cover) is distinct from n then raise exception 'a refused write changed post_veil_cover'; end if;
 end $$;

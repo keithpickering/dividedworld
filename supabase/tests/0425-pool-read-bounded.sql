@@ -281,7 +281,7 @@ begin
     union all
     select boss, other, 'Elsewhere ' || i, base + interval '1 day' + i * interval '1 second' from generate_series(1, 30000) i) q
   order by md5(q.b);
-  update fixture set dom = d, dom_small = ds;
+  update fixture set dom = d, dom_small = ds where true;
 end $$;
 -- every row is sampled, so that the statistics, and with them the plans below, are the same on every run
 alter table acts alter column thread set statistics 1000;

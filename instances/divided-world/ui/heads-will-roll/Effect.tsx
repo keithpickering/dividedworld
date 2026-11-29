@@ -6,17 +6,19 @@
  * foil), a ground and a starfield under the words, which are drawn over it in light ink with a shadow; the heads lie in a layer over the same box. The layer takes no pointer but its heads,
  * so whatever a reader presses in the words stays pressable. No head ever crosses the box's borders: the orbit fits its rings to the box.
  *
- * The heads. Each chip of the deck (`EffectProps.reactions`) is a round head, and the React tile is the last one. They are placed once in the order the orbit projects them, heaviest
- * first (the tab order), and each frame only moves them: `transform` on the head, and the roll on the ball under its count, which stays upright. A head's size is laid out when it changes
+ * The heads. Each chip of the deck (`EffectProps.reactions`) is a head, and the React tile is the last one. A head is its emoji alone, floating in the space like a planet, with no
+ * ball or ring around it and no count drawn: its size is its count (the orbit sizes it by mass), and its label says the number. The React head is a bare "+". They are placed once in the
+ * order the orbit projects them, heaviest first (the tab order), and each frame only moves them: `transform` on the head, and the roll on its emoji (the "+" stays upright). A head's size is laid out when it changes
  * (the mass changed), never in a frame; its `z-index` is written only when its rank does. A kind that joins arrives at a count of one.
  *
  * The cost. Nothing steps while the post is off screen (`watchInView`), covered (`covered`), or still (reduced motion, or History's `still`): the heads stand in loose places, put there once
  * and again when the box or the heads change. A frame is one orbit step and one write of each head's transform.
  *
- * Catching. A pointer press is the deck's `press` at once. The reel-in is the way through for keys, switches and every input under reduced motion, which cost the same as a catch: Enter or Space
+ * Catching. A pointer press is the deck's `press` at once (the React head's waits for its click, below). The reel-in is the way through for keys, switches and every input under reduced motion, which cost the same as a catch: Enter or Space
  * on a head, or a click the browser reports with no pointer press before it (a switch), locks onto the head and the reaction lands after `reelSeconds(speed)`, the head's own speed at the press
  * (design 2.3), drawn as a thin bar under it; pressing again cancels. One head is reeled at a time. Under reduced motion a pointer press reels in too, for the same time: the speed is the one the head would have had moving (`movingSpeedOf`, the orbit's `pace` over its size).
- * The React head opens the deck's picker with only the kinds not yet on the post, at once on any input, since a picker is no catch.
+ * The React head opens the deck's picker with only the kinds not yet on the post, at once on any input, since a picker is no catch; a pointer's opens on its click, not its press, because
+ * the picker's dimmed page comes up under the finger and the release would land on it and close it (a touch held long enough to send no click was the only way it stayed open).
  *
  * A reel lets go when the post is covered (`covered` turns true), when its head's kind leaves the post, and when the post goes; going off screen does not cancel it.
  * Focus. The heads are drawn in tab order, so a change of counts reorders them. A browser drops focus from a node that is moved, and React puts it back on the focused node when it commits (its own selection restore), so a keyboard reader stays on their head; a test holds it.
@@ -42,8 +44,8 @@ const REACT_ID = 'react';
 const kindId = (key: string): string => `k:${key}`;
 /** A click this soon after a pointer press is the same gesture (the press already caught it). */
 const SAME_GESTURE_MS = 800;
-/** A head's count is drawn at this share of its size. */
-const FONT_SHARE = 0.4;
+/** A head's emoji is drawn at this share of its size: the emoji is the head, so its size alone says its count. */
+const FONT_SHARE = 0.9;
 
 export const STATE_LOOSE = 'Reactions loose in this post';
 export const STATE_REELING = 'Reeling in a head';
@@ -124,8 +126,9 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
       }
       el.style.transform = `translate(${p.x - p.size / 2}px, ${p.y - p.size / 2}px) scale(${p.scale})`;
       if (ranks.current.get(p.id) !== p.rank) { ranks.current.set(p.id, p.rank); el.style.zIndex = String(p.rank); }
-      const ball = el.firstElementChild as HTMLElement | null;
-      if (ball) ball.style.transform = `rotate(${p.angle}rad)`;
+      /* The emoji rolls; the "+" stays upright, since a turned "+" reads as a close. */
+      const face = el.firstElementChild as HTMLElement | null;
+      if (face && p.id !== REACT_ID) face.style.transform = `rotate(${p.angle}rad)`;
     }
   }, [projection]);
 
@@ -225,8 +228,10 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
     reelIn(id, key);
   }
 
+  /* The React head opens on its click alone: opened at the press, the picker's dimmed page would be under the release, and a press there closes it (glass/Overlay.tsx). */
   const onPointerDown = (e: ReactPointerEvent<HTMLElement>, id: string, key: string | null): void => {
     if (e.button > 0) return;
+    if (key === null) { lastPointer.current = 0; return; }
     lastPointer.current = Date.now();
     pointerHeld.current = true;
     activate(id, key, true, e.currentTarget);
@@ -271,13 +276,12 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
           if (!p.react && !chip) return null;
           const ref = (el: HTMLElement | null): void => { if (el) nodes.current.set(p.id, el); else { nodes.current.delete(p.id); sizes.current.delete(p.id); ranks.current.delete(p.id); } };
           const face = p.react
-            ? <span className="dw-hwr-face" aria-hidden="true"><b>+</b></span>
-            : <span className="dw-hwr-face" aria-hidden="true"><span>{chip!.emoji}</span><b>{Math.max(1, chip!.count ?? 1)}</b></span>;
+            ? <span className="dw-hwr-face" aria-hidden="true">+</span>
+            : <span className="dw-hwr-face" aria-hidden="true">{chip!.emoji}</span>;
           const common = { ref, className: `dw-hwr-head${canReact ? '' : ' dw-hwr-plain'}`, 'data-head': p.id, ...(p.react ? { 'data-react': '' } : {}), ...(p.local ? { 'data-local': '' } : {}) };
           if (!canReact) {
             return (
               <span key={p.id} {...common} role="img" aria-label={headLabel(chip!.emoji, Math.max(1, chip!.count ?? 1), { local: chip!.local, mine: false, pending: false, plain: true })}>
-                <span className="dw-hwr-ball" aria-hidden="true" />
                 {face}
               </span>
             );
@@ -300,7 +304,6 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
               onKeyDown={(e) => onKeyDown(e, p.id, key)}
               onKeyUp={onKeyUp}
             >
-              <span className="dw-hwr-ball" aria-hidden="true" />
               {face}
               {reeling?.id === p.id && <span className="dw-hwr-reel" aria-hidden="true" style={{ animationDuration: `${reeling.seconds}s` }} />}
             </button>

@@ -329,6 +329,36 @@ where s.setdatabase = (select oid from pg_database where datname = '${template}'
 ${settingsSql(clone, url)}`;
 
 /**
+ * The library every session on a file's clone loads at its start: pg-safeupdate, which refuses a DELETE or UPDATE whose WHERE is empty
+ * (SQLSTATE 21000), inside a function or a trigger as at the top level. A deployed instance's `authenticator`, the role every PostgREST
+ * request (and so every Edge Function's call) logs in as, preloads `supautils, safeupdate`; on 28 November a bare drain in a commit
+ * trigger passed this suite and refused every post on dw.gripe (#1305). So a file's clone stores `session_preload_libraries`, and its
+ * own psql and every dblink session it opens (a racer, tests.commit) load the library, as each session the deployed role opens does. The
+ * template does not: the migrations and the fixtures replay without it, as a deployed instance's migrations run as postgres without it,
+ * and so do the snapshots an upgrade test replays later migrations onto, and the databases supabase/tests/e2e/psql-db.ts clones from them: an
+ * upgrade test's subject is a migration run on old rows, which a deployed instance runs without it, so those are left unloaded on purpose and
+ * a client write such a test makes after the replay is not held to it (its file's own clone is). supautils is Supabase's own and
+ * holds no rule a write here meets, so it is left out. The source is built from one pinned commit (scripts/install-safeupdate.sh); a
+ * server without it fails the run before the template is made (preloadMissing). supabase/tests/0000-harness.sql goes red on a clone
+ * without it.
+ */
+export const PRELOAD = 'safeupdate';
+export const preloadSql = (db) => `alter database ${db} set session_preload_libraries to '${PRELOAD}';`;
+
+/** The SQL that makes a file's clone: the clone (cloneSql) and the library its sessions load (PRELOAD), in one call, before anything connects. */
+export const fileCloneSql = (template, clone, url) => `${cloneSql(template, clone, url)}\n${preloadSql(clone)}`;
+
+/**
+ * Why the server DATABASE_URL names cannot run the suite as a deployed instance runs client writes, or null: `load` needs the library in
+ * the server's own library directory, which a stock Postgres lacks. Asked once, before the template is made, so a missing library is one
+ * line that says how to build it and never a failure in every file.
+ */
+export async function preloadMissing(url) {
+  const { error } = await psqlAsync(url, `load '${PRELOAD}';`);
+  return error ? `pg-safeupdate is not installed in the Postgres DATABASE_URL names, so no file could run as a deployed instance runs client writes (${error.split('\n')[0]}); build it from its pinned commit with scripts/install-safeupdate.sh` : null;
+}
+
+/**
  * The drift check, read on a file's clone after the file: every row the kept tables `play_post` and `post_kinds` hold that
  * the Acts do not say, and every Act they miss (supabase/migrations/0408_play_post.sql and 0409_post_kinds.sql). A trigger that does not
  * run, a write that goes around one and an end nobody added to the table's mirror all show here, whichever file did it. The first rows
@@ -833,6 +863,8 @@ async function main() {
   const points = allPoints.filter((p) => selectedE2e.some((f) => pointOfFile(f) === p));
   /** @type {Record<string, string>} point to the database that holds the replay before it, and `migrated` */
   const snapshots = {};
+  const missing = await preloadMissing(url);
+  if (missing) { console.error(`  test-sql: ${missing}`); return 2; }
   const template = `kayfabb_scratch_${process.pid}_${Date.now()}`;
   /* An interrupt, or a terminate, ends the run here (the `finally` below is not reached by a signal): exit 130 or 143 after the sweep. The template's build
      awaits each of its steps (one psql each), so the handler runs between them and kills the one in flight, the build included. */
@@ -874,7 +906,7 @@ async function main() {
     const clone = `${template}_${place}`;
     const cloneUrl = withDatabase(url, clone);
     const began = Date.now();
-    let err = (await psqlAsync(url, cloneSql(template, clone, url))).error;
+    let err = (await psqlAsync(url, fileCloneSql(template, clone, url))).error;
     let calls = [];
     let kept = false;
     let extra = '';

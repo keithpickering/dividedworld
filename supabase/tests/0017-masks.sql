@@ -180,7 +180,7 @@ begin
   -- An announced Turn queued before Turns were announced at once (0435) takes effect in the window and is announced by the settlement, the one announcement here.
   perform tests.queue_old_turn(tests.character(ann, 'Outboxed', 'alpha', now() - interval '60 days'), 'beta', false, true);
   update pending_turns set asked_at = start_at + interval '1 hour' where character = (select id from characters where name = 'Outboxed');
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   -- A row from a send that failed a run ago (a day, at a daily cron) is still sent.
   insert into broadcasts_due (topic, event, payload, made_at) values ('thread:late', 'act', '{"id": "late"}', now() - interval '2 days');
   said := pg_temp.settle_day();
@@ -283,7 +283,7 @@ begin
   update pending_turns set asked_at = start_at + interval '1 hour' where character in (select id from characters where name like 'Many Masks %');
   -- The season's first loud Turn opens its Turns thread, and says so to its board.
   update seasons set turns_thread = null where ends_at is null;
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   tallies := (select count(*) from acts where kind = 'announce');
   said := pg_temp.settle_day();
   if (select debuted_at from characters where id = later) is not null then raise exception 'a character made after the window debuted at its end'; end if;
@@ -408,7 +408,7 @@ begin
   if coalesce(pg_temp.refusal(format('select apply_settlement(%L, %L, %L)', w ->> 'start', next_start + interval '2 days', '[]')), '') not like '%season%' then
     raise exception 'a window running past its season''s end was applied';
   end if;
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   -- One character made in the last window, which debuts at the reveal's own settlement, and one
   -- still waiting: neither played in the season, and neither is in its reveal.
   insert into characters (owner, name, created_at) values (ann, 'Debuts At The Reveal', (w ->> 'start')::timestamptz + interval '1 hour'), (ann, 'Still Waiting', 'infinity');

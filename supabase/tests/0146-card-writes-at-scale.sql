@@ -47,8 +47,8 @@ end $$;
 -- does for its fixture. Rows that pointed at them are left dangling; nothing below reads them.
 alter table acts disable trigger user;
 set local session_replication_role = replica;
-delete from card_texts;
-delete from acts;
+delete from card_texts where true;
+delete from acts where true;
 set local session_replication_role = origin;
 alter table acts enable trigger user;
 

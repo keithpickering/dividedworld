@@ -1398,7 +1398,7 @@ begin
   update settings set value = '5' where key = 'presencePollSeconds';
   alter table settings enable trigger settings_held;
   begin
-    update settings set value = value;
+    update settings set value = value where true;
     raise exception 'a row already breaking its rule passed the hold';
   exception when check_violation then
     if sqlerrm not like 'presencePollSeconds is %' then raise exception 'the pass names the key that broke: %', sqlerrm; end if;

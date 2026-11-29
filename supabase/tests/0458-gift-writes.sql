@@ -104,7 +104,7 @@ begin
   select a2.payload into payload from acts a2 where a2.id = r.id;
   perform pg_temp.expect(payload = jsonb_build_object('card', 'gwbox', 'message', '', 'config', '{}'::jsonb, 'layer', 1), format('the box''s payload names the gift or its tokens: %s', payload));
   perform pg_temp.expect(not exists (select 1 from card_writes w where w.post = p), 'a write was queued for a box');
-  perform pg_temp.expect(pg_temp.coded('update gift_box set tokens = 1') is not null, 'gift_box.tokens was edited');
+  perform pg_temp.expect(pg_temp.coded('update gift_box set tokens = 1 where true') is not null, 'gift_box.tokens was edited');
 end $$;
 
 -- ---- The open lands the write with the tokens the wrap bought, and charges nothing ----

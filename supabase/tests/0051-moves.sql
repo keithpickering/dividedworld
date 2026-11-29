@@ -68,8 +68,8 @@ begin
   perform seed_instance(jsonb_set(seed, '{system,moves}', jsonb_build_array(jsonb_build_object('key', 'lockThread', 'structural', true))));
   if (select count(*) from move_kinds) is distinct from 2 or (select structural from move_kinds where key = 'lockThread') is distinct from true then raise exception 'a reseed did not upsert move_kinds'; end if;
   -- The catalogs the rest of this file builds on are its own.
-  delete from move_kinds;
-  delete from demand_kinds;
+  delete from move_kinds where true;
+  delete from demand_kinds where true;
   perform pg_temp.end_all();
 end $$;
 

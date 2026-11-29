@@ -20,7 +20,7 @@ import { DIAL_STEP } from '../instances/divided-world/ui/tune-it-out/tuning.ts';
  * it is drawn (`plant`): a head pushed past the border, a key that does nothing, a close that really closes, a layer that takes no pointer. It never removes the card or skips the action, and the case fails at the assertion its comment names.
  * Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run, so a misspelled poison cannot pass for a green case.
  */
-const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-reel', 'heads-keys', 'heads-still', 'slog-type', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-lock', 'tune-reload', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-open', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'axe-small', 'yws-offset'] as const;
+const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-lock', 'tune-reload', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-open', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'axe-small', 'yws-offset'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key) && !key.startsWith('season-two')) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/season-two-cards.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: string): boolean => { if (!(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`poisoned('${key}'): not in POISON_KEYS`); return POISONED.has(key) || POISONED.has('all'); };
@@ -97,7 +97,8 @@ async function open(page: Page, setup: Setup, size: { width: number; height: num
 const HEADS: Setup = { plays: [{ card: 'heads-will-roll', id: PLAY.heads }], reactions: ['thumbs-up', 'thumbs-up', 'fire'] };
 const heads = (page: Page) => area(page).locator('.dw-hwr-head');
 const headOf = (page: Page, kind: string) => area(page).locator(`.dw-hwr-head[data-head="k:${kind}"]`);
-const countOf = (head: Locator) => head.locator('.dw-hwr-face b').innerText().then(Number);
+/* A head draws no count (its size is its count); its label says it: "<emoji> <count>, ...". */
+const countOf = (head: Locator) => head.getAttribute('aria-label').then((l) => Number((l ?? '').split(',')[0]!.split(' ').at(-1)));
 
 const orbitRun = (page: Page, ms: number) => sampleHeads(page, 'article:has(.dw-hwr) .kb-act-main[data-kb-content-area]', ms);
 
@@ -148,6 +149,40 @@ test('Heads Will Roll: a click catches a head, and its count rises after the gra
   await expect(head, 'and the head is the reader\'s own, no longer pending').not.toHaveAttribute('data-pending', '');
   await expect(head).toHaveAttribute('data-yours', '');
   expect(await countOf(head), 'the count is one more than it was').toBe(3);
+});
+
+/**
+ * A tap on the React head opens the picker and leaves it open. Opened at the press, the picker's dimmed page came up under the finger, and on a phone the tap's mouse events, sent after the
+ * touch ends, landed on it and closed the picker: only a press held long enough to send no mouse events kept it open. Chromium sends those events to the element the touch began on, which hides
+ * the defect, so the case sends them as WebKit does: the touch's own are cancelled and a click is made at the point, on whatever lies there once the touch has ended.
+ * Poison `heads-picker`: the picker opened at the press, by a click sent on the React head as the finger goes down.
+ */
+test.describe('Heads Will Roll on a touch screen', () => {
+  test.use({ isMobile: true, hasTouch: true });
+  test('a tap on the React head opens the picker, and it stays open after the release', async ({ page }) => {
+    await page.clock.install({ time: Date.now() });
+    /* No reactions yet, so the React head is the only head and none passes in front of it. */
+    await open(page, { ...HEADS, reactions: [] }, PHONE);
+    const react = area(page).locator('.dw-hwr-head[data-react]');
+    await expect(react).toBeVisible();
+    await expect(area(page).locator('.dw-hwr-head')).toHaveCount(1);
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+    /* The head near the top of the screen, above the sheet the picker opens as on a phone, where the dimmed page is: the tap's mouse events land on what is under the finger. */
+    await react.evaluate((el) => { el.scrollIntoView({ block: 'start' }); window.scrollBy(0, -120); });
+    const r = await borderBox(react);
+    const at = { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+    expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-react]') !== null, at), 'the React head is under the finger').toBe(true);
+    /* The defect: the picker opens at the press. Fails at "the picker is still open after the tap". */
+    await plant(page, 'heads-picker', () => document.addEventListener('pointerdown', (e) => { const h = (e.target as Element).closest<HTMLElement>('.dw-hwr-head[data-react]'); if (h) h.click(); }, true), undefined);
+    /* WebKit's tap: the touch, then its mouse events hit-tested at the point. A cancelled touchend sends none of Chromium's own. */
+    await page.evaluate(() => document.addEventListener('touchend', (e) => e.preventDefault(), { capture: true, passive: false, once: true }));
+    await page.touchscreen.tap(at.x, at.y);
+    await page.mouse.click(at.x, at.y);
+    await page.clock.runFor(1000);
+    const sheetTop = await page.locator('.kb-picker').evaluate((el) => el.getBoundingClientRect().top).catch(() => Infinity);
+    expect(sheetTop, 'the case is a tap on the dimmed page, outside the picker').toBeGreaterThan(at.y);
+    await expect(page.getByRole('dialog', { name: /^React to / }), 'the picker is still open after the tap').toBeVisible();
+  });
 });
 
 /**

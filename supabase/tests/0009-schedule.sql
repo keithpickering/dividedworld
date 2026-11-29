@@ -46,7 +46,7 @@ declare
 begin
   perform schedule_settlement();
   select command into cmd from cron.job where jobname = 'kayfabb-settle';
-  delete from net.http_request_queue;
+  delete from net.http_request_queue where true;
   execute cmd;
   if exists (select 1 from net.http_request_queue) then raise exception 'the job sent a request with no secrets'; end if;
   insert into vault.decrypted_secrets values ('kayfabb_functions_url', 'https://project.example');

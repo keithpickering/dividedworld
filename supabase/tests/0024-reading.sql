@@ -80,8 +80,8 @@ begin
   perform mark_read(t, 3, b);
   perform tests.unbecome();
   -- Every thread's readers first came before the last run.
-  update thread_reads set first_read_at = first_read_at - interval '2 hours';
-  update view_count_runs set ran_at = ran_at - interval '1 hour';
+  update thread_reads set first_read_at = first_read_at - interval '2 hours' where true;
+  update view_count_runs set ran_at = ran_at - interval '1 hour' where true;
   perform count_thread_views();
   if (select counted_at from thread_view_counts where thread = quiet) is distinct from counted then raise exception 'a thread no new reader came to was recounted'; end if;
   -- Bob's re-read of t through the same mask is no new reader: t is not recounted, and its count holds.

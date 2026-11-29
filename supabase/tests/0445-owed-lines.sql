@@ -329,10 +329,10 @@ begin
       if why is null or why not like '42501:%' then raise exception '% could read %: %', f, t, why; end if;
     end loop;
   end loop;
-  if pg_temp.refusal('delete from lines_owed') is null then raise exception 'lines_owed took a delete'; end if;
-  if pg_temp.refusal('delete from lines_paid') is null then raise exception 'lines_paid took a delete'; end if;
-  if pg_temp.refusal('update lines_paid set reason = ''x''') is null then raise exception 'lines_paid took an update'; end if;
-  if pg_temp.refusal('update lines_owed set staff = staff') is null then raise exception 'lines_owed took an update'; end if;
+  if pg_temp.refusal('delete from lines_owed where true') is null then raise exception 'lines_owed took a delete'; end if;
+  if pg_temp.refusal('delete from lines_paid where true') is null then raise exception 'lines_paid took a delete'; end if;
+  if pg_temp.refusal('update lines_paid set reason = ''x'' where true') is null then raise exception 'lines_paid took an update'; end if;
+  if pg_temp.refusal('update lines_owed set staff = staff where true') is null then raise exception 'lines_owed took an update'; end if;
   foreach f in array array['owe_line(text,text,uuid,uuid,uuid,bigint,jsonb)', 'owed_lines_due(integer)', 'pay_owed_line(bigint,text)', 'standing_order_line_calls_today()', 'pay_owed_unsaid(bigint,text)', 'owed_grace_minutes()'] loop
     if has_function_privilege('anon', f, 'execute') or has_function_privilege('authenticated', f, 'execute') or has_function_privilege('public', f, 'execute') then raise exception 'a client can run %', f; end if;
   end loop;

@@ -84,12 +84,11 @@ export interface Setup {
   readonly notes: readonly string[];
 }
 
-/** The files a database is built from, in order: the same list the SQL suite reads (tools/test-sql.mjs). */
-async function sqlFiles(): Promise<string[]> {
+/** The SQL suite's runner (tools/test-sql.mjs), which holds the list of files a database is built from and the library its client sessions load. */
+async function suite(): Promise<{ migrationFiles(): string[]; PRELOAD: string }> {
   // A variable specifier: TypeScript does not resolve it, so the .mjs needs no declaration file.
   const where = new URL("../test-sql.mjs", import.meta.url).href;
-  const mod = (await import(where)) as { migrationFiles(): string[] };
-  return mod.migrationFiles();
+  return (await import(where)) as { migrationFiles(): string[]; PRELOAD: string };
 }
 
 const hex = (n: number): string => randomBytes(n).toString("hex");
@@ -124,7 +123,16 @@ async function build(cluster: Cluster, admin: Connection, instance: Instance, co
   const conn = await connect(cluster.dir, cluster.port, DATABASE);
   opened(conn);
   const service = conn.db("service");
-  for (const file of await sqlFiles()) await conn.sql(readFileSync(file, "utf8"));
+  const runner = await suite();
+  for (const file of runner.migrationFiles()) await conn.sql(readFileSync(file, "utf8"));
+  /*
+   * From here the connection runs what a deployed instance's clients run (the seed through the service role, every player's call, every
+   * job's), so it loads what each session a deployed `authenticator` opens preloads: pg-safeupdate, which refuses a DELETE or UPDATE with
+   * no WHERE (#1305; PRELOAD in tools/test-sql.mjs, built by scripts/install-safeupdate.sh). Loaded after the migrations, which a
+   * deployed instance runs as postgres without it. `load` lasts for the session, `discard all` included; a cluster without the library
+   * fails setup here, naming it.
+   */
+  await conn.sql(`load '${runner.PRELOAD}'`);
   hold();
 
   await service.rpc("seed_instance", { payload: instanceSeed(instance, conduct) });

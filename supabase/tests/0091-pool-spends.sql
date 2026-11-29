@@ -63,9 +63,9 @@ begin
   if said is null or said !~ '^23505' then raise exception 'the table took two spends for a persona and a day: %', said; end if;
   said := pg_temp.refused(format('insert into pool_spends (day, staff, trigger, post_act) values (%L, %L, %L, %L)', '2030-01-08', 'ps-boss', 'nonsense', p3));
   if said is null or said !~ '^23514' then raise exception 'a trigger the pool does not have was recorded: %', said; end if;
-  said := pg_temp.refused('update pool_spends set started_thread = true');
+  said := pg_temp.refused('update pool_spends set started_thread = true where true');
   if said is null then raise exception 'a spend was updated'; end if;
-  said := pg_temp.refused('delete from pool_spends');
+  said := pg_temp.refused('delete from pool_spends where true');
   if said is null then raise exception 'a spend was deleted'; end if;
   said := pg_temp.refused('truncate pool_spends');
   if said is null then raise exception 'the spends were truncated'; end if;
@@ -268,9 +268,9 @@ begin
   -- Two claimers cannot both win: the function takes the day's lock itself.
   if pg_get_functiondef('claim_pool_run(date, interval)'::regprocedure) !~ 'pg_advisory_xact_lock' then raise exception 'the claim does not lock'; end if;
   if (select prosecdef and proconfig::text ~ 'search_path' from pg_proc where oid = 'claim_pool_run(date, interval)'::regprocedure) is not true then raise exception 'the claim is not definer with a pinned search_path'; end if;
-  said := pg_temp.refused('update pool_run_claims set day = day');
+  said := pg_temp.refused('update pool_run_claims set day = day where true');
   if said is null then raise exception 'a claim was updated'; end if;
-  said := pg_temp.refused('delete from pool_run_claims');
+  said := pg_temp.refused('delete from pool_run_claims where true');
   if said is null then raise exception 'a claim was deleted'; end if;
   if not (select relrowsecurity from pg_class where oid = 'public.pool_run_claims'::regclass) then raise exception 'the claims have no row level security'; end if;
   if has_table_privilege('anon', 'public.pool_run_claims', 'select,insert,update,delete') or has_table_privilege('authenticated', 'public.pool_run_claims', 'select,insert,update,delete') then raise exception 'a client reaches the claims'; end if;
@@ -374,7 +374,7 @@ begin
   if sched is distinct from '41 3 * * *' then raise exception 'the chatter is scheduled at %', sched; end if;
   if cmd !~ '/functions/v1/chatter' or cmd !~ 'kayfabb_jobs_key' or cmd ~ 'kayfabb_service_key' then raise exception 'the chatter job: %', cmd; end if;
   delete from vault.decrypted_secrets where name in ('kayfabb_functions_url', 'kayfabb_service_key', 'kayfabb_jobs_key');
-  delete from net.http_request_queue;
+  delete from net.http_request_queue where true;
   execute cmd;
   if exists (select 1 from net.http_request_queue) then raise exception 'the chatter''s job sent a request with no secrets'; end if;
   insert into vault.decrypted_secrets values ('kayfabb_functions_url', 'https://project.example');

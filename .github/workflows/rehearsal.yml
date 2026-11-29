@@ -34,6 +34,11 @@ jobs:
       - run: ls -d /usr/lib/postgresql/*/bin >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends postgresql)
       - run: ls /usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1 >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends faketime)
       - run: ls -d /usr/lib/postgresql/*/bin
+      # pg-safeupdate in the runner's own Postgres, which the rehearsal's cluster runs on, built from its pinned commit: the run's
+      # connection loads it once the migrations are in, as each session a deployed instance's `authenticator` opens does (#1305;
+      # tools/rehearse/setup.ts). The Postgres service serves the database client's test and the release seed, which run no
+      # client's write, so it is not built there.
+      - run: scripts/install-safeupdate.sh
       - run: npm ci --no-audit --no-fund
       - run: npm run test:rehearse
         env:

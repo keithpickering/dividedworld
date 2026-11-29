@@ -18,7 +18,7 @@ insert into settings (key, value) values
   ('systemAnnouncements', to_jsonb(pg_temp.mk('Announcements', 'sta')::text)),
   ('updatesThread', to_jsonb(pg_temp.mk('Updates', 'sta')::text))
 on conflict (key) do update set value = excluded.value;
-update seasons set turns_thread = null;
+update seasons set turns_thread = null where true;
 update seasons set turns_thread = pg_temp.mk('Turns', 'sta') where number = 1;
 select pg_temp.mk('Ordinary', 'sta');
 

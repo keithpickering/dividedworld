@@ -71,7 +71,7 @@ begin
 end $$;
 -- A player's post lands the demands of one post; a tick otherwise skips a move checked a moment ago, so a test that expects the next
 -- tick to see a new post says its moves are due for a check.
-create function pg_temp.recheck() returns void language sql as $$ update open_moves set checked_at = null $$;
+create function pg_temp.recheck() returns void language sql as $$ update open_moves set checked_at = null where true $$;
 create function pg_temp.queued(new_name text, go_live timestamptz, held boolean default false, boss text default 'tk-boss') returns bigint language plpgsql as $$
 declare
   m bigint;

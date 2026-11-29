@@ -125,7 +125,7 @@ test('a rename is queued, lands, is met by three characters and ends, and the ne
   assert.ok(lines.length > 0 && lines.map((l) => l.replace('{move}', words)).includes(body), `the move's body is a stock line: ${body}`);
 
   // ---- Characters post until the demand is met; the tick checks the demand a few times, paced. ----
-  const recheck = () => sql(`update open_moves set checked_at = null`);
+  const recheck = () => sql(`update open_moves set checked_at = null where true`);
   const ada = say('Dayrun Ada', 'Ada one.');
   say('Dayrun Ada', 'Ada two.');
   say('Dayrun Bea', 'Bea one.');

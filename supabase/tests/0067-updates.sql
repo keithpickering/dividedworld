@@ -459,7 +459,7 @@ begin
   begin
     -- Foreign keys and triggers are set aside for the one subtransaction that is rolled back below.
     set local session_replication_role = replica;
-    delete from boards;
+    delete from boards where true;
     if system_board() is not null then raise exception 'the boards are gone but system_board() is not null'; end if;
     delete from characters where staff_kind = 'developer';
     delete from settings where key = 'updatesThread';
