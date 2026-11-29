@@ -6,12 +6,15 @@
  */
 import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, screen } from '@testing-library/react';
-import { useState } from 'react';
+import { useLayoutEffect, useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Act } from '../../../../engine/ui/data/api.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { viewProblems } from '../../../../engine/ui/cards/lens-words.ts';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
+import { CoversCtx, createCovers, type Covers } from '../../../../engine/ui/cards/obscure.ts';
+import { usePressGate } from '../../../../engine/ui/cards/press-gate.ts';
+import { reachable } from '../../../../engine/ui/cards/judge.ts';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { TextLayer, type TextRun } from '../../../../engine/ui/bbcode/layers.tsx';
 import { GroundLayer, type Sparkle } from '../../../../engine/ui/cards/ground.tsx';
@@ -34,7 +37,45 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
-interface Options { readonly releaseWith?: () => Promise<{ ok: boolean }>; readonly body?: string; readonly released?: boolean; readonly still?: boolean; readonly bands?: number; readonly reader?: { author: boolean; caster: boolean }; readonly rewound?: string; readonly runs?: readonly TextRun[]; readonly inks?: readonly string[]; readonly sparkle?: Sparkle }
+/** The post's words box as the engine draws it (Effects.tsx `WordsBox`): the press gate on it, and `reachable` run over it as the covers change. The covers are the test's own stubs. */
+function Words({ covers, children }: { readonly covers: Covers; readonly children: ReactNode }) {
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  usePressGate(box, covers);
+  useLayoutEffect(() => {
+    if (!box) return undefined;
+    const run = (): void => { reachable(box, covers.all().length > 0 ? (x, y) => covers.all().some((c) => (c.reading ?? c.at)(x, y)) : null); };
+    run();
+    return covers.subscribe(run);
+  }, [box, covers]);
+  return <CoversCtx.Provider value={covers}><div data-kb-words-box="" ref={setBox}>{children}</div></CoversCtx.Provider>;
+}
+
+/** jsdom has no layout: a word of the terminal's text is 10px a character at its place in the text, and any other word (the prompt's) sits at 0 to 100, as does the prompt bar's own box. Restored after each test. */
+let unmeasure: (() => void) | null = null;
+function measure(): void {
+  const had = Object.getOwnPropertyDescriptor(Range.prototype, 'getClientRects');
+  Object.defineProperty(Range.prototype, 'getClientRects', {
+    configurable: true,
+    value(this: Range) {
+      const out = document.querySelector('[data-kb-slog-out]');
+      const word = this.toString();
+      if (!out || !out.contains(this.startContainer)) return [{ left: 0, right: 100, top: 0, bottom: 10, width: 100, height: 10, x: 0, y: 0 }];
+      let at = 0;
+      const walk = document.createTreeWalker(out, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n && n !== this.startContainer; n = walk.nextNode()) at += (n.nodeValue ?? '').length;
+      at += this.startOffset;
+      return [{ left: at * 10, right: (at + word.length) * 10, top: 0, bottom: 10, width: word.length * 10, height: 10, x: at * 10, y: 0 }];
+    },
+  });
+  const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const w = this.classList.contains('dw-slog-bar') ? 100 : 0;
+    return { left: 0, right: w, top: 0, bottom: w ? 10 : 0, width: w, height: w ? 10 : 0, x: 0, y: 0, toJSON: () => ({}) };
+  });
+  unmeasure = () => { rect.mockRestore(); if (had) Object.defineProperty(Range.prototype, 'getClientRects', had); else delete (Range.prototype as { getClientRects?: unknown }).getClientRects; };
+}
+afterEach(() => { unmeasure?.(); unmeasure = null; });
+
+interface Options { readonly releaseWith?: () => Promise<{ ok: boolean }>; readonly body?: string; readonly released?: boolean; readonly still?: boolean; readonly bands?: number; readonly reader?: { author: boolean; caster: boolean }; readonly rewound?: string; readonly runs?: readonly TextRun[]; readonly inks?: readonly string[]; readonly sparkle?: Sparkle; readonly covers?: Covers }
 function mount(o: Options = {}) {
   const release = vi.fn(async (id: string) => (o.releaseWith ? o.releaseWith() : { ok: true as const, value: { play: id, releasedAt: '2026-11-28T12:00:00.000Z' } }));
   const show = vi.fn<(view: CardView | null) => void>();
@@ -56,7 +97,7 @@ function mount(o: Options = {}) {
       </TextLayer>
     );
   }
-  const world = renderInWorld(<Host />, { settings });
+  const world = renderInWorld(o.covers ? <Words covers={o.covers}><Host /></Words> : <Host />, { settings });
   return { ...world, release, show, again: (body: string, released = false) => act(() => set({ body, released, rewound: null })), rewind: (body: string | null, current = o.body ?? SIXTY) => act(() => set({ body: current, released: false, rewound: body })) };
 }
 const PROMPT = /^C:\\DW\\POSTS> type /u;
@@ -490,5 +531,79 @@ describe('Console Slog, with the forms the cards around it lend', () => {
     mount({ rewound: 'older words', runs: [run(0, 5, { before: '>' })] });
     mash(3);
     expect(typed()).toBe('>ol');
+  });
+});
+
+describe('Console Slog under a cover', () => {
+  /** Smoke over the viewport's x from `from` up to `to` (default no end). */
+  const over = (from: number, to = Infinity): Covers => { const covers = createCovers(); covers.set('smoke', { at: (x) => x >= from && x < to, version: 0 }); return covers; };
+  /** A whole press at a point, as a mouse makes it (pointer down, mouse down, up, click). */
+  const tap = (x: number) => {
+    const init = { bubbles: true, cancelable: true, clientX: x, clientY: 5 };
+    const target = region();
+    for (const [type, extra] of [['pointerdown', {}], ['mousedown', { detail: 1 }], ['pointerup', {}], ['mouseup', { detail: 1 }], ['click', { detail: 1 }]] as const) fireEvent(target, new MouseEvent(type, { ...init, ...extra }));
+  };
+
+  test('a press the gate judged covered types nothing, and one on open ground types', () => {
+    measure();
+    mount({ covers: over(150) });
+    act(() => { vi.advanceTimersByTime(1000); });
+    tap(200);
+    expect(typed()).toBe('');
+    act(() => { vi.advanceTimersByTime(1000); });
+    tap(50);
+    expect(typed()).toBe('a');
+  });
+
+  test('typed words under a cover are drawn covered, hidden from a reader and a selection, and the open half is not', () => {
+    measure();
+    const covers = createCovers();
+    mount({ body: 'ab '.repeat(40), covers });
+    slow(30);
+    expect(typed()).toBe('ab '.repeat(10));
+    expect(document.querySelector('[data-kb-covered]')).toBeNull();
+    act(() => { covers.set('smoke', { at: (x) => x >= 150, version: 0 }); });
+    const held = [...document.querySelectorAll('[data-kb-slog-shown] [data-kb-covered]')];
+    expect(held.map((e) => e.textContent).join('')).toBe('ab '.repeat(5));
+    for (const el of held) {
+      expect(el.getAttribute('aria-hidden')).toBe('true');
+      expect(el.getAttribute('data-kb-quotable')).toBe('hidden');
+    }
+    expect(typed()).toBe('ab '.repeat(10));
+    const open = [...document.querySelectorAll('[data-kb-slog-shown] [data-kb-slog-at]:not([data-kb-covered])')].map((e) => e.textContent).join('');
+    expect(open).toBe('ab '.repeat(5));
+    expect(document.querySelector('[data-kb-slog-term]')?.hasAttribute('inert')).toBe(false);
+    /* The cover goes: the words are drawn open again. */
+    act(() => { covers.set('smoke', null); });
+    expect(document.querySelector('[data-kb-covered]')).toBeNull();
+  });
+
+  test('more typed under a standing cover is judged too, and nothing is judged for a pointer move', () => {
+    measure();
+    const covers = createCovers();
+    covers.set('smoke', { at: (x) => x >= 150, version: 0 });
+    mount({ body: 'ab '.repeat(40), covers });
+    slow(30);
+    const held = () => [...document.querySelectorAll('[data-kb-slog-shown] [data-kb-covered]')].map((e) => e.textContent).join('');
+    expect(held()).toBe('ab '.repeat(5));
+    slow(12);
+    expect(held()).toBe('ab '.repeat(9));
+    const spy = vi.spyOn(Range.prototype, 'getClientRects');
+    fireEvent.pointerMove(region(), { clientX: 10, clientY: 5 });
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  test('the prompt bar leaves the Tab order while its center is covered, and has its own back once open', () => {
+    measure();
+    const covers = createCovers();
+    mount({ covers });
+    /* The engine hides the prompt's words from a reader as it takes the bar out of the Tab order, so it is found by its class. */
+    const bar = () => document.querySelector('.dw-slog-bar')!;
+    expect(bar().getAttribute('tabindex')).toBe('0');
+    act(() => { covers.set('smoke', { at: (x) => x < 100, version: 0 }); });
+    expect(bar().getAttribute('tabindex')).toBe('-1');
+    act(() => { covers.set('smoke', null); });
+    expect(bar().getAttribute('tabindex')).toBe('0');
+    expect(bar().hasAttribute('aria-hidden')).toBe(false);
   });
 });

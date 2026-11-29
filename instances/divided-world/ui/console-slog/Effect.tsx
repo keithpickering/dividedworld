@@ -11,7 +11,7 @@
  * post has its height from the first press: what has not been typed is laid out hidden after the cursor, so no line breaks later than it will when it has typed.
  *
  * The mash. A press is a fresh key press (the browser's repeats of a held key are ignored), a tap or a click on the terminal, or an assistive technology's
- * activation of the button. Only typing keys press (a character, Enter, Backspace): modifiers, shortcuts, function keys, arrows, paging, Escape, Tab (the way out of it) and a composing key are left alone. A steady rhythm makes each press worth more (slog.ts). The
+ * activation of the button, none of them for a press the engine's gate judged covered (a cover over the point: a tap on smoke clears it and types nothing, `pressCovered`). Only typing keys press (a character, Enter, Backspace): modifiers, shortcuts, function keys, arrows, paging, Escape, Tab (the way out of it) and a composing key are left alone. A steady rhythm makes each press worth more (slog.ts). The
  * same for every reader, the post's author and the caster among them: "An accessible path costs what the obstacle costs", so the accessible path is the same
  * mash (a key, a tap or a switch press each reveal the same), and reduced motion changes only the cursor, which holds still, and never what a press costs.
  *
@@ -24,13 +24,15 @@
  * post as written (`children`). A release that did not land is tried again on the next press, so the reader is never stuck at the end.
  *
  * Screen readers. The prompt line is the button, named by its own visible text (label in name) and described by "Console Slog: press any key or tap to type out this post", and the typed text is plain text in the
- * page after it, so what has been typed can be read; a press is announced by nothing, since a character a press would be too much to say. A link is a link
+ * page after it, so what has been typed can be read; a press is announced by nothing, since a character a press would be too much to say. Under a cover ("An obstacle blocks only what it sits on") the terminal is never inert: `useCovers` and `judgeWords` find the typed words a cover holds, and those units are drawn covered (`data-kb-covered`, `aria-hidden`, left out of a selection and a quote) while the rest is read, selected and quoted as ever; the prompt button leaves the Tab order only when the engine's `reachable` finds it covered. A link is a link
  * once all of its text and address are out, and its dead form is plain text. Only a writing card reads `still` (types.ts), so this one never does: History draws no
  * terminal. In a play's moment the reader is nobody: the count is the screen's own, kept in no memory, and nothing is released.
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { parse } from '../../../../engine/bbcode/parse.ts';
 import { bodyBox, bodyOf, placeLayer, sameBox, type BodyBox } from '../../../../engine/ui/cards/body.ts';
+import { judgeWords } from '../../../../engine/ui/cards/judge.ts';
+import { pressCovered, useCovers } from '../../../../engine/ui/cards/obscure.ts';
 import { readerMemory } from '../../../../engine/ui/cards/reader-memory.ts';
 import type { CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
@@ -55,39 +57,47 @@ const kept = (raw: unknown): { readonly shown: number } | null => {
 
 type Char = Extract<Unit, { kind: 'char' }>;
 
-/** How a unit stands out: its run's ink, the appendix's dimming, whether it is art, and its line's color. */
-const lookOf = (u: Char, colors: readonly string[] | undefined): string => `${u.ink ?? ''}|${u.dim ? 1 : 0}|${u.art ? 1 : 0}|${colors && colors.length > 0 ? colors[(u.row ?? 0) % colors.length]! : ''}`;
+/** What the text groups are drawn with: the line colors, the units the covers hold (1 where covered), and each unit's offset into the typed characters (the judging's own measure, `charsOf`). */
+interface Ink { readonly colors: readonly string[] | undefined; readonly cut: Uint8Array | null; readonly offsets: readonly number[] }
 
-/** A group of units that look alike, drawn as one span (or bare, when it looks like nothing). Art is hidden from a screen reader; its label is plain text in its place. */
-function lookNode(look: string, children: ReactNode[], key: string): ReactNode {
-  const [ink, dim, art, color] = look.split('|');
-  if (!ink && dim === '0' && art === '0' && !color) return children;
+/** How a unit stands out: its run's ink, the appendix's dimming, whether it is art, its line's color, and whether a cover holds it. */
+const lookOf = (u: Char, i: number, ink: Ink): string => `${u.ink ?? ''}|${u.dim ? 1 : 0}|${u.art ? 1 : 0}|${ink.colors && ink.colors.length > 0 ? ink.colors[(u.row ?? 0) % ink.colors.length]! : ''}|${ink.cut?.[i] ? 1 : 0}`;
+
+/**
+ * A group of units that look alike, drawn as one span carrying the unit it starts at (`data-kb-slog-at`, which the judging of the covered words reads). Art is hidden from a screen reader, its label is plain text in its place,
+ * and so is a group a cover holds (and from a selection and a quote: `data-kb-covered`, `data-kb-quotable`).
+ */
+function lookNode(look: string, children: ReactNode[], key: string, at: number): ReactNode {
+  const [ink, dim, art, color, held] = look.split('|');
   const base = ink === 'inverse' ? { background: color || 'var(--dw-slog-ink)', color: 'var(--dw-slog-ground)' } : ink === 'bright' ? undefined : color ? { color } : undefined;
   /* The appendix's prompt is dimmed by color, kept at 7:1 on the ground (an opacity would not be). */
   const style = dim === '1' ? { ...base, color: dimmed(color || PHOSPHOR) } : base;
   const className = [ink ? `dw-slog-${ink}` : '', dim === '1' ? 'dw-slog-dim' : ''].filter(Boolean).join(' ');
-  return <span key={key} {...(className ? { className } : {})} {...(style ? { style } : {})} {...(art === '1' ? { 'aria-hidden': true } : {})}>{children}</span>;
+  return (
+    <span key={key} data-kb-slog-at={at} {...(className ? { className } : {})} {...(style ? { style } : {})} {...(art === '1' || held === '1' ? { 'aria-hidden': true } : {})} {...(held === '1' ? { 'data-kb-covered': '', 'data-kb-quotable': 'hidden' } : {})}>{children}</span>
+  );
 }
 
 /** The characters of units `from` to `to` (none of them a band): spans by how they look, a break where the terminal wrapped, and an art's label as hidden text before it. */
-function textNodes(units: readonly Unit[], from: number, to: number, colors: readonly string[] | undefined, key: string): ReactNode[] {
+function textNodes(units: readonly Unit[], from: number, to: number, ink: Ink, key: string): ReactNode[] {
   const out: ReactNode[] = [];
   let look = '';
+  let at = 0;
   let group: ReactNode[] = [];
   let text = '';
   let any = false;
   const flushText = (): void => { if (text !== '') { group.push(text); text = ''; } };
   const flush = (): void => {
     flushText();
-    if (any && group.length > 0) out.push(lookNode(look, group, `${key}${out.length}`));
+    if (any && group.length > 0) out.push(lookNode(look, group, `${key}${out.length}`, at));
     group = [];
     any = false;
   };
   for (let i = from; i < to; i++) {
     const u = units[i] as Char;
-    const now = lookOf(u, colors);
+    const now = lookOf(u, i, ink);
     if (u.art && u.label !== undefined) { flush(); out.push(<span key={`${key}s${i}`} className="dw-slog-sr">{u.label}</span>); }
-    if (!any || now !== look) { flush(); look = now; any = true; }
+    if (!any || now !== look) { flush(); look = now; at = ink.offsets[i] ?? 0; any = true; }
     for (let b = 0; b < (u.br ?? 0); b++) { flushText(); group.push(<br key={`${key}b${i}.${b}`} />); }
     text += u.ch;
   }
@@ -95,11 +105,32 @@ function textNodes(units: readonly Unit[], from: number, to: number, colors: rea
   return out;
 }
 
+/** Where each unit starts in the typed characters (a band has none), and where the last ends: the measure the judging reports its covered stretches in. */
+function charsOf(units: readonly Unit[]): number[] {
+  const offsets: number[] = [];
+  let at = 0;
+  for (const u of units) { offsets.push(at); if (u.kind === 'char') at += u.ch.length; }
+  offsets.push(at);
+  return offsets;
+}
+
+/** The units the covered stretches (in typed characters) hold: 1 where covered. Null when nothing is. */
+function cutOf(ranges: readonly (readonly [number, number])[], offsets: readonly number[]): Uint8Array | null {
+  if (ranges.length === 0) return null;
+  const cut = new Uint8Array(offsets.length - 1);
+  let r = 0;
+  for (let i = 0; i < cut.length; i++) {
+    while (r < ranges.length && ranges[r]![1] <= offsets[i]!) r++;
+    if (r < ranges.length && offsets[i]! >= ranges[r]![0] && offsets[i + 1]! > offsets[i]!) cut[i] = 1;
+  }
+  return cut;
+}
+
 /** What the first `to` units draw: text, a link (live once all of it is out) and an image's box with the bands out so far. */
-function draw(units: readonly Unit[], to: number, colors: readonly string[] | undefined): ReactNode[] {
+function draw(units: readonly Unit[], to: number, ink: Ink): ReactNode[] {
   const out: ReactNode[] = [];
   let from = 0;
-  const flush = (upTo: number): void => { if (upTo > from) out.push(...textNodes(units, from, upTo, colors, `t${from}`)); };
+  const flush = (upTo: number): void => { if (upTo > from) out.push(...textNodes(units, from, upTo, ink, `t${from}`)); };
   let i = 0;
   while (i < to) {
     const u = units[i]!;
@@ -126,12 +157,12 @@ function draw(units: readonly Unit[], to: number, colors: readonly string[] | un
       const stop = Math.min(all, to);
       let split = i;
       while (split < stop && (units[split] as Char).part !== 'address') split++;
-      const words = textNodes(units, i, split, colors, `l${i}w`);
+      const words = textNodes(units, i, split, ink, `l${i}w`);
       out.push(
         all <= to
           ? <a key={`l${i}`} className="dw-slog-link" href={u.href} target="_blank" rel="noopener noreferrer">{words}</a>
           : <span key={`l${i}`} className="dw-slog-dead">{words}</span>,
-        ...textNodes(units, split, stop, colors, `l${i}a`),
+        ...textNodes(units, split, stop, ink, `l${i}a`),
       );
       i = stop;
       from = i;
@@ -144,10 +175,10 @@ function draw(units: readonly Unit[], to: number, colors: readonly string[] | un
 }
 
 /** What is not out yet, laid out hidden in its place: its text, and each image that has not begun as a box at full height with no band showing. */
-function drawRest(units: readonly Unit[], from: number, colors: readonly string[] | undefined): ReactNode[] {
+function drawRest(units: readonly Unit[], from: number, ink: Ink): ReactNode[] {
   const out: ReactNode[] = [];
   let start = from;
-  const flush = (upTo: number): void => { if (upTo > start) out.push(...textNodes(units, start, upTo, colors, `r${start}t`)); };
+  const flush = (upTo: number): void => { if (upTo > start) out.push(...textNodes(units, start, upTo, ink, `r${start}t`)); };
   for (let i = from; i < units.length; i++) {
     const u = units[i]!;
     if (u.kind === 'char') continue;
@@ -189,6 +220,8 @@ function lineHeightOf(pre: HTMLElement): number {
   probe.remove();
   return height;
 }
+
+const NO_RANGES: readonly (readonly [number, number])[] = [];
 
 /** `lessMotion`, kept current: it follows the glass's setting and the system's, so a toggle while the terminal is up takes hold at once. */
 function useLessMotion(): boolean {
@@ -390,8 +423,20 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
   }, [ground.sparkles, columns, lengths, images, bandRows, frame, reduced]);
 
   /* What is drawn depends on the units, the place and the line colors alone: a sparkle's tick redoes neither. */
-  const shownNodes = useMemo(() => draw(units, shown, colors), [units, shown, colors]);
-  const restNodes = useMemo(() => drawRest(units, shown, colors), [units, shown, colors]);
+  const offsets = useMemo(() => charsOf(units), [units]);
+  /* The covers on the post, and the stretches of the typed words they hold, judged (judge.ts) when the covers change, the columns change or more is typed: never on a pointer move. */
+  const { covers, version } = useCovers();
+  const [held, setHeld] = useState<readonly (readonly [number, number])[]>(NO_RANGES);
+  useLayoutEffect(() => {
+    const el = pre.current;
+    const found = drawn && el && covers.length > 0 ? judgeWords(el, 'data-kb-slog-at', (x, y) => covers.some((c) => (c.reading ?? c.at)(x, y))) : NO_RANGES;
+    /* Only a different judgment sets the state, which is what ends the render it causes (the cut spans change no word's place). */
+    setHeld((was) => (was.length === found.length && was.every((r, i) => r[0] === found[i]![0] && r[1] === found[i]![1]) ? was : found));
+  }, [drawn, covers, version, columns, shown, units]);
+  const cut = useMemo(() => cutOf(held, offsets), [held, offsets]);
+  const ink = useMemo<Ink>(() => ({ colors, cut, offsets }), [colors, cut, offsets]);
+  const shownNodes = useMemo(() => draw(units, shown, ink), [units, shown, ink]);
+  const restNodes = useMemo(() => drawRest(units, shown, ink), [units, shown, ink]);
 
   const bar = useRef<HTMLDivElement>(null);
   /* The button's name is its visible prompt (WCAG 2.5.3, label in name); what to do with it is its description. */
@@ -408,6 +453,8 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     press();
   };
   const onPointerDown = (e: PointerEvent<HTMLDivElement>): void => {
+    /* A press the engine's gate judged covered (a cover over the point) does nothing: a tap on smoke clears and types nothing. */
+    if (pressCovered(e.nativeEvent)) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (e.target instanceof Element && e.target.closest('a') !== null) return;
     bar.current?.focus({ preventScroll: true });
@@ -415,7 +462,7 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
   };
   /* An assistive technology's activation arrives as a click with no pointer before it (detail 0); a real click's press was its pointer's. */
   const onClick = (e: MouseEvent<HTMLDivElement>): void => {
-    if (e.detail !== 0) return;
+    if (e.detail !== 0 || pressCovered(e.nativeEvent)) return;
     if (e.target instanceof Element && e.target.closest('a') !== null) return;
     press();
   };
