@@ -106,7 +106,7 @@ test.each(drawn.map((c) => [c.key, c] as const))('%s, drawn in a moment, saves, 
     show: (v) => { view = v; }, met, holdScreen, ink: NO_INK, marks: null, save, release, nameOf: () => 'Spritey', give, moreGifts: async () => {}, wallet: null, children: key === 'autocorrect' ? <BbCode text="hi" /> : <p>hi</p>,
   };
   if (key === 'autocorrect') standInLayout();
-  const { container, unmount } = renderInWorld(<Effect {...props} />, { settings: { cardSettings: { 'whoops.clean': 95 }, economy: { 'autocorrect.holdHours': 24 } } as never });
+  const { container, unmount } = renderInWorld(<Effect {...props} />, { sounds: instanceUi.sounds!, settings: { cardSettings: { 'whoops.clean': 95 }, economy: { 'autocorrect.holdHours': 24 } } as never });
   const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
   /* A card's effect loads on first use (`lazy`): it is awaited, or what is pressed below is the words alone. */
   await act(async () => { await vi.dynamicImportSettled(); await vi.advanceTimersByTimeAsync(100); });
