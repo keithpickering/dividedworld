@@ -20,8 +20,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useKayfa } from '../context.tsx';
-import { captions } from './captions.ts';
-import type { CaptionWords } from './captions.ts';
+import { captions, type CaptionWords } from './captions.ts';
 import { createMixer, type AudioContextLike, type LoopHandle, type MediaElementLike, type Mixer, type MixerDeps } from './mixer.ts';
 import type { SoundBus, SoundSlot } from './types.ts';
 

@@ -96,12 +96,15 @@ class FakeSource {
 }
 class FakeMediaSource {
   el: unknown;
-  to: unknown;
+  /** Every node it feeds; a targeted disconnect drops one, a bare one drops all, as the real node's does. */
+  targets = new Set<unknown>();
+  /** The node it was last connected to. */
+  get to(): unknown { return [...this.targets].at(-1); }
   /** Whether the element was unmuted by the time this source was connected on: it must not be before. */
   mutedAtConnect: boolean | undefined;
   constructor(el: unknown) { this.el = el; }
-  connect(to?: unknown) { this.to = to; this.mutedAtConnect = (this.el as { muted: boolean }).muted; }
-  disconnect() { this.to = undefined; }
+  connect(to?: unknown) { this.targets.add(to); this.mutedAtConnect = (this.el as { muted: boolean }).muted; }
+  disconnect(to?: unknown) { if (to === undefined) this.targets.clear(); else this.targets.delete(to); }
 }
 class FakeContext {
   now = 10;
@@ -1145,19 +1148,79 @@ describe('mixer', () => {
       assert.equal(ctx.mediaSources.length, 1);
     });
 
-    it('62. a second element() of the same element makes no second source, and stopping the first leaves the second sounding', async () => {
+    it('62. a second element() of the same element makes no second source; stopping the first, even with its timer still to fire, leaves the second sounding', async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
       const m = make();
       await m.unlock();
       const el = video();
       const a = m.element(el, 'game');
       a.setGain(1);
       assert.equal(ctx.mediaSources.length, 1);
-      a.stop(0);
+      a.stop(100);
       const b = m.element(el, 'game');
       b.setGain(1);
       assert.equal(ctx.mediaSources.length, 1);
-      assert.equal(el.muted, false);
+      t.mock.timers.tick(Math.max(100, EDGE_MS) + 1);
+      assert.equal(el.muted, false, 'the first handle`s late mute is not the second`s');
       assert.notEqual(ctx.mediaSources[0]!.to, undefined);
+    });
+
+    it('62b. a stopped element with no successor is muted once the timer fires', async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const m = make();
+      await m.unlock();
+      const el = video();
+      m.element(el, 'game').stop(50);
+      assert.equal(el.muted, false);
+      t.mock.timers.tick(50);
+      assert.equal(el.muted, true);
+    });
+
+    it('62c. a stopped voice is disconnected from its bus once its fade is down, and not before', async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const m = make();
+      await m.unlock();
+      m.element(video(), 'game').stop(100);
+      const voice = ctx.gains.find((g) => g === ctx.mediaSources[0]!.to)!;
+      t.mock.timers.tick(99);
+      assert.equal(voice.disconnected, false, 'still fading');
+      t.mock.timers.tick(1);
+      assert.equal(voice.disconnected, true);
+      assert.equal(ctx.mediaSources[0]!.targets.has(voice), false, 'the source no longer feeds it');
+    });
+
+    it('62d. a second element() fades the superseded voice out over EDGE_MS and then disconnects it; the source feeds only the new one, and the cut is never abrupt', async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const m = make();
+      await m.unlock();
+      const el = video();
+      m.element(el, 'game').setGain(1);
+      const old = ctx.gains.find((g) => g === ctx.mediaSources[0]!.to)!;
+      m.element(el, 'game').setGain(1);
+      const live = ctx.gains.find((g) => g === ctx.mediaSources[0]!.to)!;
+      assert.notEqual(live, old);
+      assert.equal(old.disconnected, false, 'not cut at once');
+      const [v, at] = lastRamp(old)!;
+      assert.equal(v, 0);
+      assert.ok(Math.abs(at - (ctx.now + EDGE_MS / 1000)) < 1e-9, 'faded over EDGE_MS');
+      t.mock.timers.tick(EDGE_MS);
+      assert.equal(old.disconnected, true);
+      assert.deepEqual([...ctx.mediaSources[0]!.targets], [live]);
+      assert.equal(live.disconnected, false);
+    });
+
+    it('62e. N elements and N re-elements leave only the live voices connected', async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const m = make();
+      await m.unlock();
+      const els = [video(), video(), video()];
+      for (const el of els) { m.element(el, 'game').stop(0); m.element(el, 'game').setGain(1); m.element(el, 'game').setGain(1); }
+      t.mock.timers.tick(1000);
+      const live = new Set(ctx.mediaSources.map((s) => s.to));
+      assert.equal(live.size, 3);
+      const voices = ctx.gains.filter((g) => g.to !== ctx.compressors[0]);
+      assert.equal(voices.length, 9);
+      for (const g of voices) assert.equal(g.disconnected, !live.has(g), 'only a live voice stays connected');
     });
 
     it('63. a bus turned off takes the bus level to 0, keeps the element unmuted and attached, and fires no stop', async () => {
@@ -1208,11 +1271,13 @@ describe('mixer', () => {
       assert.ok(Math.abs(at - (ctx.now + EDGE_MS / 1000)) < 1e-9);
     });
 
-    it('66. a stop before the unlock means it never attaches', async () => {
+    it('66. a stop before the unlock means it never attaches', async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
       const m = make();
       const el = video();
       m.element(el, 'game').stop(0);
       await m.unlock();
+      t.mock.timers.tick(1000);
       assert.equal(ctx.mediaSources.length, 0);
       assert.equal(el.muted, true);
     });
@@ -1249,7 +1314,7 @@ describe('mixer', () => {
       assert.equal(el.muted, true);
     });
 
-    it('70. a NaN setGain is read as 0, and a slot gain that is not above 0 is 1', async () => {
+    it('70. a NaN or infinite setGain is read as 0, and a slot gain that is not a finite number above 0 is 1', async () => {
       const m = make();
       await m.unlock();
       const h = m.element(video(), 'game', { gain: -3 });
@@ -1258,6 +1323,12 @@ describe('mixer', () => {
       assert.equal(voice.gain.targets.at(-1)![0], 0);
       h.setGain(0.5);
       assert.equal(voice.gain.targets.at(-1)![0], 0.5);
+      assert.doesNotThrow(() => h.setGain(Number.POSITIVE_INFINITY));
+      assert.equal(voice.gain.targets.at(-1)![0], 0, 'Infinity is not finite, so it reads 0');
+      const h2 = m.element(video(), 'game', { gain: Number.POSITIVE_INFINITY });
+      const voice2 = ctx.gains.find((g) => g === ctx.mediaSources[1]!.to)!;
+      h2.setGain(1);
+      assert.equal(voice2.gain.targets.at(-1)![0], 1, 'an Infinity slot gain reads 1');
     });
   });
 });

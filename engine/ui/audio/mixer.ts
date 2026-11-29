@@ -22,7 +22,7 @@
  *
  * A slot that carries `bytes` is a sound the instance makes itself (a generated hiss): the mixer asks it for its WAV in place of fetching `src`, and decodes, caches and plays it as a file's.
  *
- * A media element (a video's own sound) is routed through the graph by `element`: its source is made once (a second on one element throws), through a
+ * A media element (a video's own sound) is routed through the graph by `element`: its source is made once (made once per element, since a second would throw), through a
  * gain of its own that starts at 0 into the bus, and the element is unmuted only after it is connected, so the browser's autoplay rules let the picture run
  * before the unlock. A context that cannot make a source, or throws, leaves it muted. Unlike a loop, a bus turned off does not end it: the bus's level is 0
  * and the element plays on. `stop` fades its gain and then mutes it.
@@ -40,7 +40,8 @@ export interface CompressorLike { threshold: { value: number }; knee: { value: n
 export interface SourceLike { buffer: unknown; loop: boolean; onended: (() => void) | null; connect(to: unknown): unknown; disconnect(): unknown; start(when?: number): unknown; stop(when?: number): unknown }
 /** The slice of a media element (a video's, an audio's) the mixer touches: whether it sounds on its own. */
 export interface MediaElementLike { muted: boolean }
-export interface MediaSourceLike { connect(to: unknown): unknown; disconnect(): unknown }
+/** `disconnect(to)` drops one connection and leaves the others (a bare `disconnect()` drops all). */
+export interface MediaSourceLike { connect(to: unknown): unknown; disconnect(to?: unknown): unknown }
 export interface AudioContextLike {
   readonly currentTime: number; readonly destination: unknown;
   /** The context's own state (`'running'` once it sounds); a browser may run it before the `resume()` promise settles, or never settle it. */
@@ -76,8 +77,8 @@ export interface Mixer {
   /**
    * Routes a media element's sound through the graph: its own gain into `bus`'s node, so the bus's setting, the limiter and the handle's `setGain`
    * rule it. It returns at once. The handle works before the mixer is unlocked (the latest `setGain` wins) and the element stays as it is, muted,
-   * so the picture may play; at the unlock the element gets its source (one a page, since a second would throw), the gain ramps from 0, and only
-   * then is it unmuted. A context that cannot make a source, or throws, leaves it muted and the handle inert. A bus turned off ends nothing: its
+   * so the picture may play; at the unlock the element gets its source (made once per element, since a second would throw), the gain ramps from 0, and only
+   * then is it unmuted. A second `element` on the same element takes it over: the first's voice fades out over `EDGE_MS` and is disconnected. A context that cannot make a source, or throws, leaves it muted and the handle inert. A bus turned off ends nothing: its
    * level is 0 and the element keeps playing. `stop` fades it out and mutes it.
    */
   element(el: MediaElementLike, bus: SoundBus, o?: { gain?: number }): LoopHandle;
@@ -109,7 +110,9 @@ export function createMixer(deps: MixerDeps): Mixer {
   const mediaSources = new WeakMap<MediaElementLike, MediaSourceLike>();
   /** The latest handle made for an element: a stop's late mute is its own only while no later handle took the element over. */
   const owners = new WeakMap<MediaElementLike, object>();
-  /** The elements given before the unlock, each with the way to attach it; emptied at the unlock. Bounded by the elements a page makes before its first gesture. */
+  /** An element's live voice gain: the one its source feeds, which a later handle on the element supersedes. */
+  const voices = new WeakMap<MediaElementLike, GainNodeLike>();
+  /** The elements given before the unlock, each with the way to attach it; emptied at the unlock, and a handle's stop takes its own out. Bounded by the elements a page makes before its first gesture. */
   const unattached = new Set<(c: AudioContextLike) => void>();
   /** The mixer's clock in milliseconds (the context's own clock, in seconds, is always `c.currentTime`). */
   const clockMs = deps.now ?? (() => performance.now());
@@ -207,6 +210,17 @@ export function createMixer(deps: MixerDeps): Mixer {
       else if (!bytes.has(slot.src) && !buffers.has(slot.src)) void fetched(slot.src, slot.bytes);
     } catch { /* a warm never throws */ }
   }
+  /** Take a gain from where it is now down to 0 at `at`, replacing whatever was scheduled. */
+  function rampToZero(g: GainNodeLike, now: number, at: number): void {
+    g.gain.cancelScheduledValues(now);
+    g.gain.setValueAtTime(g.gain.value, now);
+    g.gain.linearRampToValueAtTime(0, at);
+  }
+  /** Cut an element's voice out of the graph: off its bus, and the source no longer feeds it. Safe to repeat. */
+  function release(source: MediaSourceLike, voice: GainNodeLike): void {
+    try { source.disconnect(voice); } catch { /* already apart */ }
+    try { voice.disconnect(); } catch { /* already apart */ }
+  }
   /**
    * Fade a voice out over `fadeMs` and stop its source then; the source's end disconnects both, once, whichever of the natural end or this
    * stop comes first. A played voice has a natural end (`naturalEnd`, on the context's clock) and its source stops there on its own, so
@@ -218,9 +232,7 @@ export function createMixer(deps: MixerDeps): Mixer {
     const edge = EDGE_MS / 1000;
     const wanted = Math.max(fadeMs, EDGE_MS) / 1000;
     const at = now + (naturalEnd === undefined ? wanted : Math.min(wanted, Math.max(naturalEnd - now, edge)));
-    voice.gain.cancelScheduledValues(now);
-    voice.gain.setValueAtTime(voice.gain.value, now);
-    voice.gain.linearRampToValueAtTime(0, at);
+    rampToZero(voice, now, at);
     source.stop(at);
   }
   /**
@@ -348,9 +360,15 @@ export function createMixer(deps: MixerDeps): Mixer {
           const now = c.currentTime;
           voice.gain.setValueAtTime(0, now);
           voice.gain.linearRampToValueAtTime(kept * own, now + EDGE_MS / 1000);
-          source.disconnect();
+          /* The superseded voice keeps its feed while it fades out over EDGE_MS and is cut after: a cut now would click. */
+          const old = voices.get(el);
+          if (old && old !== voice) {
+            rampToZero(old, now, now + EDGE_MS / 1000);
+            setTimeout(() => release(source, old), EDGE_MS);
+          }
           source.connect(voice);
           voice.connect(busNode(c, bus));
+          voices.set(el, voice);
           node = voice;
           at = c;
           el.muted = false;
@@ -373,11 +391,14 @@ export function createMixer(deps: MixerDeps): Mixer {
           if (!node || !at) return;
           const wanted = Math.max(typeof fadeMs === 'number' && Number.isFinite(fadeMs) ? fadeMs : 0, EDGE_MS);
           const now = at.currentTime;
-          node.gain.cancelScheduledValues(now);
-          node.gain.setValueAtTime(node.gain.value, now);
-          node.gain.linearRampToValueAtTime(0, now + wanted / 1000);
-          /* Muted once the ramp is down: a mute at once would cut the fade. */
-          setTimeout(() => { try { if (owners.get(el) === me) el.muted = true; } catch { /* a stopped element is silent by its gain already */ } }, wanted);
+          const voice = node;
+          rampToZero(voice, now, now + wanted / 1000);
+          /* Cut once the ramp is down (a cut at once would click), and muted too if no later handle took the element over. */
+          setTimeout(() => {
+            const source = mediaSources.get(el);
+            if (source) release(source, voice);
+            try { if (owners.get(el) === me) el.muted = true; } catch { /* a stopped element is silent by its gain already */ }
+          }, wanted);
         },
       };
     },
