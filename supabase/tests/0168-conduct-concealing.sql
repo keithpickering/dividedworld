@@ -478,11 +478,11 @@ begin
     g record;
   begin
     for g in select * from (values
-      ('update quote_layers set body = null', 'a quote layer is never edited%'), ('delete from quote_layers', 'a quote layer is never edited%'), ('truncate quote_layers cascade', 'a quote layer is never edited%'),
-      ('update quote_refs set quoted = quoted', 'a quote reference is never edited%'), ('delete from quote_refs', 'a quote reference is never edited%'), ('truncate quote_refs', 'a quote reference is never edited%'),
-      ('update conceal_requests set act = act', 'a request to conceal is never edited%'), ('delete from conceal_requests', 'a request to conceal is never edited%'),
+      ('update quote_layers set body = null where true', 'a quote layer is never edited%'), ('delete from quote_layers where true', 'a quote layer is never edited%'), ('truncate quote_layers cascade', 'a quote layer is never edited%'),
+      ('update quote_refs set quoted = quoted where true', 'a quote reference is never edited%'), ('delete from quote_refs where true', 'a quote reference is never edited%'), ('truncate quote_refs', 'a quote reference is never edited%'),
+      ('update conceal_requests set act = act where true', 'a request to conceal is never edited%'), ('delete from conceal_requests where true', 'a request to conceal is never edited%'),
       ('truncate conceal_requests cascade', 'a request to conceal is never edited%'),
-      ('update conceal_answers set layer = null', 'an answer to a request to conceal is never edited%'), ('delete from conceal_answers', 'an answer to a request to conceal is never edited%'),
+      ('update conceal_answers set layer = null where true', 'an answer to a request to conceal is never edited%'), ('delete from conceal_answers where true', 'an answer to a request to conceal is never edited%'),
       ('truncate conceal_answers', 'an answer to a request to conceal is never edited%')) v(stmt, msg) loop
       said := coalesce(tests.refusal(g.stmt), 'ran');
       if said not like 'P0001|%|' || g.msg then raise exception 'a conceal table was edited or emptied, or refused by another table''s guard: % -> %', g.stmt, said; end if;

@@ -512,7 +512,7 @@ begin
     || ' ' ||
     coalesce((select string_agg(format('update board_thread_counts set threads = %s where board = (select id from boards where is_system) and shard = %s;', p.value ->> 'threads', p.value ->> 'shard'), ' ') from prior p where p.what like 'count shard %'), '')
     -- The count of debuted characters (0030) moved with the two masks' debuts; it goes back to the shards it had.
-    || ' delete from debuted_count; ' ||
+    || ' delete from debuted_count where true; ' ||
     coalesce((select string_agg(format('insert into debuted_count (shard, characters) values (%s, %s);', p.value ->> 'shard', p.value ->> 'characters'), ' ') from prior p where p.what like 'debuted shard %'), '')
     || ' ' || format('update seasons set boss = %L where ends_at is null and boss = ''il-boss'';', (select p.value #>> '{}' from prior p where p.what = 'boss')));
 end $$;

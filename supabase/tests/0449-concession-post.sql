@@ -201,7 +201,7 @@ begin
     perform tests.unbecome();
     if why is null or why !~ '^42501' then raise exception 'a signed-in player read %: %', tbl, why; end if;
     perform tests.become(pg_temp.ann());
-    why := pg_temp.refusal(format('delete from %I', tbl));
+    why := pg_temp.refusal(format('delete from %I where true', tbl));
     perform tests.unbecome();
     if why is null or why !~ '^42501' then raise exception 'a signed-in player deleted from %: %', tbl, why; end if;
     perform tests.become_anon();

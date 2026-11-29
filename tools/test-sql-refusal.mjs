@@ -112,6 +112,8 @@ const once = (file, text = '1') => { try { fs.writeFileSync(file, text, { flag: 
 if (process.env.DRIFT && /^select pg_stat_force_next_flush\\(\\);/.test(sql) && once(STATE + '/hung.drift')) process.stdout.write('drift|' + process.env.DRIFT + '\\n');
 /* CALLS answers each after-file call with one function count row (\`calls|name|n\`), so that a report holds counts to sum. */
 if (process.env.CALLS && /^select pg_stat_force_next_flush\\(\\);/.test(sql)) process.stdout.write('calls|' + process.env.CALLS + '\\n');
+/* A server without pg-safeupdate: the runner's \`load\` before anything is made answers as such a server does. */
+if (process.env.NO_PRELOAD && /^load 'safeupdate';/.test(sql)) { process.stderr.write('ERROR:  could not access file "safeupdate": No such file or directory'); process.exit(1); }
 /* The template's creation, with its settings in the same call: the database is made, then the settings fail. */
 if (process.env.FAIL_SETTINGS && /^create database kayfabb_scratch_\\d+_\\d+;/.test(sql)) { process.stderr.write('ERROR:  planted settings failure'); process.exit(1); }
 if (/^begin;\\n/.test(sql)) {
@@ -240,6 +242,7 @@ const runs = {
   kept: { pattern: small, fail: true, keep: 'failed', workers: '1' },
   drifted: { pattern: small, workers: '1', drift: '00000000-0000-4000-8000-0000000000d1|a play with no row' },
   noSettings: { pattern: first, extraEnv: { FAIL_SETTINGS: '1' } },
+  noPreload: { pattern: first, extraEnv: { NO_PRELOAD: '1' } },
   part: { pattern: first },
   one: { pattern: '0001' },
   none: { pattern: 'no-such-file-anywhere' },
@@ -327,6 +330,12 @@ const full = boundedSuite(runs.full);
   check('each clone is named for the template and a number, so a leftover is attributable', clones.length > 0 && clones.every((c) => new RegExp(`^${tmpl}_\\d+$`).test(c)), clones.slice(0, 2).join(','));
   check('each assertion file runs on a clone of its own, not on the template', fileCalls.every((c) => clones.includes(dbOf(c))) && new Set(fileCalls.map(dbOf)).size === fileCalls.length);
   check('made before the file, with the template left alone after the fixtures', fileCalls.every((c) => r.records.findIndex((x) => createdClone(x)?.[1] === dbOf(c)) < r.records.indexOf(c)) && r.records.indexOf(fileCalls[0]) > lastBuild);
+  /* pg-safeupdate (#1305): every file's clone loads it at each session's start, in the call that makes the clone; the template,
+     where the migrations replay, never does, as a deployed instance's migrations run without it. */
+  const preload = "set session_preload_libraries to 'safeupdate';";
+  const cloneMade = (db) => r.records.find((c) => createdClone(c)?.[1] === db);
+  check('every file\'s clone stores session_preload_libraries = safeupdate in the call that makes it', clones.length > 0 && clones.every((db) => (cloneMade(db) ?? '').includes(`alter database ${db} ${preload}`)), clones.find((db) => !(cloneMade(db) ?? '').includes(preload)) ?? '');
+  check('and the template does not, so the migrations and the fixtures replay without it', Boolean(tmpl) && !r.records.some((c) => c.includes(`alter database ${tmpl} ${preload}`)));
   /* What `alter database … set` does not carry to a clone. The poison is a runner that sets these on the template only. */
   const settingsText = (db) => r.records.filter((c) => dbOf(c) === 'postgres' && new RegExp(`alter database ${db} set`).test(bodyOf(c))).map(bodyOf).join('\n');
   const firstConnection = (db) => r.records.findIndex((c) => dbOf(c) === db);
@@ -394,6 +403,12 @@ const full = boundedSuite(runs.full);
   const madeTemplate = noSettings.records.map((c) => /^create database (kayfabb_scratch_\d+_\d+);/.exec(bodyOf(c))?.[1]).find(Boolean);
   check('a template whose settings fail fails the run before any file', noSettings.status === 1 && /planted settings failure/.test(noSettings.out) && noSettings.records.filter(isFile).length === 0, `status ${noSettings.status}`);
   check('and the template that was made is dropped, not leaked', Boolean(madeTemplate) && noSettings.records.some((c) => droppedDb(c) === madeTemplate), `${madeTemplate}: ${noSettings.records.length} calls`);
+
+  /* A server without pg-safeupdate (#1305): the run stops before it makes anything, saying how to build the library. */
+  const noPreload = boundedSuite(runs.noPreload);
+  check('a server without pg-safeupdate fails the run before the template is made, naming the script that builds it',
+    noPreload.status === 2 && /pg-safeupdate is not installed/.test(noPreload.out) && /scripts\/install-safeupdate\.sh/.test(noPreload.out) && !noPreload.records.some((c) => /^create database /.test(bodyOf(c))),
+    `status ${noPreload.status}, ${noPreload.records.length} calls: ${noPreload.out.slice(-200)}`);
 
   /* A pattern run reads part of the suite: it says so under coverage, and compares nothing. */
   const part = boundedSuite(runs.part);

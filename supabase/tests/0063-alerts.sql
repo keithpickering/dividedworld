@@ -98,7 +98,7 @@ begin
   end if;
   if (select payload::text from broadcasts_due where event = 'alert' and topic = 'account:' || ann) ~ (bob::text || '|' || b1::text) then raise exception 'the broadcast names the caster'; end if;
   delete from broadcasts_due where event = 'alert' and topic like 'account:%';
-  delete from alerts;
+  delete from alerts where true;
 
   -- Quoting a staff post, one's own post, and one's own other mask's post write nothing.
   perform tests.become(bob);
@@ -117,7 +117,7 @@ begin
     raise exception 'a card on a post is Ann''s cardOnYours about the play: % / %', to_jsonb(r), (select count(*) from alerts);
   end if;
   if (select count(*) from broadcasts_due where event = 'alert' and topic = 'account:' || ann) is distinct from 1 or pg_temp.queued() is distinct from 1 then raise exception 'a card on a post queued % account broadcasts', pg_temp.queued(); end if;
-  delete from broadcasts_due where event = 'alert' and topic like 'account:%'; delete from alerts;
+  delete from broadcasts_due where event = 'alert' and topic like 'account:%'; delete from alerts where true;
 
   -- A card on a character: Ann's Ann One, from her post.
   said := play_card(bob, 'glint', b1, a1, '{}', 0, '', 'character', a1_post);
@@ -126,7 +126,7 @@ begin
     raise exception 'a card on a character is Ann''s cardOnYours: % / %', to_jsonb(r), (select count(*) from alerts);
   end if;
   if (select count(*) from broadcasts_due where event = 'alert' and topic = 'account:' || ann) is distinct from 1 or pg_temp.queued() is distinct from 1 then raise exception 'a card on a character queued % account broadcasts', pg_temp.queued(); end if;
-  delete from broadcasts_due where event = 'alert' and topic like 'account:%'; delete from alerts;
+  delete from broadcasts_due where event = 'alert' and topic like 'account:%'; delete from alerts where true;
 
   -- A card on a thread: the player of the character that started it.
   said := play_card(bob, 'marquee', b1, mine_t, '{}', 0, '', 'thread');
@@ -135,7 +135,7 @@ begin
     raise exception 'a card on a thread is its starter''s player''s: % / %', to_jsonb(r), (select count(*) from alerts);
   end if;
   if pg_temp.queued() <> 1 then raise exception 'a card on a thread queued % account broadcasts', pg_temp.queued(); end if;
-  delete from broadcasts_due where event = 'alert' and topic like 'account:%'; delete from alerts;
+  delete from broadcasts_due where event = 'alert' and topic like 'account:%'; delete from alerts where true;
 
   -- A board play writes none; a play on a staff character and on a staff post none; a play by Ann's own other mask on Ann's none.
   perform play_card(bob, 'quake', b1, brd, '{}', 0, '', 'board', null, null, null, null, '{}', (select x.id from threads x where x.board = brd));
@@ -166,7 +166,7 @@ begin
     raise exception 'a trap set off against another player''s is the replier''s trapStruck: %', (select jsonb_agg(to_jsonb(x)) from alerts x);
   end if;
   if (select count(*) from broadcasts_due where event = 'alert' and topic like 'account:%') is distinct from 3 then raise exception 'a quote that sprang a trap queued % broadcasts, not 3', pg_temp.queued(); end if;
-  delete from broadcasts_due where event = 'alert' and topic like 'account:%'; delete from alerts;
+  delete from broadcasts_due where event = 'alert' and topic like 'account:%'; delete from alerts where true;
 
   -- A trap Bob set on his other mask's post, set off by his Bob One: his own doing to himself, so no alert at all.
   perform pg_temp.hand(bob, 'quoter');
@@ -193,7 +193,7 @@ begin
     raise exception 'the same spring is also the setter''s trapSprang: %', to_jsonb(r);
   end if;
   if pg_temp.queued() <> 2 then raise exception 'a landing and its spring queued % account broadcasts, not 2', pg_temp.queued(); end if;
-  delete from broadcasts_due where event = 'alert' and topic like 'account:%'; delete from alerts;
+  delete from broadcasts_due where event = 'alert' and topic like 'account:%'; delete from alerts where true;
 end $$;
 
 -- ---- The caster's answer is the same whatever owns the target, and never holds the alert ----
@@ -304,7 +304,7 @@ begin
   if (select count(*) from alerts where kind = 'trapSprang') is distinct from 1 or r.character is distinct from a1 or r.act is distinct from (said -> 'sprung' ->> 'id')::uuid then
     raise exception 'a cast that springs another''s trap is the setter''s trapSprang: %', (select jsonb_agg(to_jsonb(x)) from alerts x where kind = 'trapSprang');
   end if;
-  delete from broadcasts_due where event = 'alert' and topic like 'account:%'; delete from alerts;
+  delete from broadcasts_due where event = 'alert' and topic like 'account:%'; delete from alerts where true;
 
   -- Bob's other mask casts on Bob's own trapped post: his own doing, no alert at all.
   perform pg_temp.hand(bob, 'sweetie');
@@ -344,7 +344,7 @@ begin
   perform set_card(ann, 'quoter', a1, anns, '{}', 0);
   perform set_card(cat, 'quoter', c1, cats, '{}', 0);
   perform set_card(bob, 'quoter', b2, bobs, '{}', 0);
-  delete from broadcasts_due where event = 'alert' and topic like 'account:%'; delete from alerts;
+  delete from broadcasts_due where event = 'alert' and topic like 'account:%'; delete from alerts where true;
 
   -- A reaction springs nothing, whoever set the back: it writes no alert and queues no broadcast.
   perform tests.become(bob);
@@ -377,7 +377,7 @@ begin
   if r::text ~ (bob::text || '|' || b1::text) or exists (select 1 from broadcasts_due where event = 'alert' and topic = 'account:' || ann and payload::text ~ (bob::text || '|' || b1::text)) then
     raise exception 'an alert names the quoter or its account';
   end if;
-  delete from broadcasts_due where event = 'alert' and topic like 'account:%'; delete from alerts;
+  delete from broadcasts_due where event = 'alert' and topic like 'account:%'; delete from alerts where true;
 
   -- The answer is the same shape whoever set the Move.
   perform tests.become(bob);
@@ -389,7 +389,7 @@ begin
     raise exception 'post''s answer differs in shape with who set the Move: % / %', said, said_other;
   end if;
   if said::text ~* 'alert' or said_other::text ~* 'alert' then raise exception 'post''s answer holds the alert'; end if;
-  delete from broadcasts_due where event = 'alert' and topic like 'account:%'; delete from alerts;
+  delete from broadcasts_due where event = 'alert' and topic like 'account:%'; delete from alerts where true;
 
   -- A reaction by the account that owns the setter is refused outright, so it springs nothing and writes nothing.
   perform tests.become(bob);
@@ -439,17 +439,17 @@ begin
   perform tests.become(ann);
   why := pg_temp.refusal(format('insert into alerts (account, kind, act) values (%L, %L, %L)', ann, 'quote', q));
   if why is null then raise exception 'a player inserted an alert'; end if;
-  why := pg_temp.refusal('update alerts set kind = ''hint''');
+  why := pg_temp.refusal('update alerts set kind = ''hint'' where true');
   if why is null then raise exception 'a player updated an alert'; end if;
-  why := pg_temp.refusal('delete from alerts');
+  why := pg_temp.refusal('delete from alerts where true');
   if why is null then raise exception 'a player deleted an alert'; end if;
   perform tests.unbecome();
   perform tests.become_service();
   why := pg_temp.refusal(format('insert into alerts (account, kind, act) values (%L, %L, %L)', ann, 'quote', q));
   if why is null then raise exception 'the service role inserted an alert'; end if;
-  why := pg_temp.refusal('update alerts set kind = ''hint''');
+  why := pg_temp.refusal('update alerts set kind = ''hint'' where true');
   if why is null then raise exception 'the service role updated an alert'; end if;
-  why := pg_temp.refusal('delete from alerts');
+  why := pg_temp.refusal('delete from alerts where true');
   if why is null then raise exception 'the service role deleted an alert'; end if;
   perform tests.unbecome();
   if exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r

@@ -31,7 +31,7 @@ end $$;
 -- A fresh set of lines: (key, outcome, rarity, item).
 create function pg_temp.lines(rows jsonb) returns void language plpgsql as $$
 begin
-  delete from event_lines;
+  delete from event_lines where true;
   insert into event_lines (key, outcome, text, rarity, item)
   select e ->> 'key', e ->> 'outcome', 'Text of ' || (e ->> 'key') || '.', coalesce(e ->> 'rarity', 'common'), e ->> 'item' from jsonb_array_elements(rows) e;
 end $$;
@@ -58,7 +58,7 @@ begin
   if pg_temp.refusal(format($q$insert into random_events (account, character, outcome, item, line, line_text, rarity) values (%L, %L, 'gear', 'ev-cap', 'ev-default', 'Default.', 'mythic')$q$, ann, a1)) is null then raise exception 'an event of a rarity outside the four'; end if;
   insert into random_events (account, character, outcome, item, line, line_text, rarity) values (ann, a1, 'gear', 'ev-cap', 'ev-default', 'Default.', 'rare');
   if (select count(*) from random_events where account = ann and rarity = 'rare') is distinct from 1 then raise exception 'an event row keeps its rarity'; end if;
-  delete from event_lines;
+  delete from event_lines where true;
 end $$;
 
 -- ---- The pool leaves an event-only item out, for the draw and the pack ----

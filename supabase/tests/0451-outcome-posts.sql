@@ -800,9 +800,9 @@ begin
   perform pg_temp.expect(why ~ '^P0001', 'an outcome post was deleted: ' || coalesce(why, 'allowed'));
   why := pg_temp.refusal('truncate outcome_posts');
   perform pg_temp.expect(why ~ '^P0001', 'outcome_posts was truncated: ' || coalesce(why, 'allowed'));
-  why := pg_temp.refusal('update concessions_owed set how = ''paid''');
+  why := pg_temp.refusal('update concessions_owed set how = ''paid'' where true');
   perform pg_temp.expect(why ~ '^P0001', 'a concessions_owed row was edited: ' || coalesce(why, 'allowed'));
-  why := pg_temp.refusal('delete from bans_owed');
+  why := pg_temp.refusal('delete from bans_owed where true');
   perform pg_temp.expect(why ~ '^P0001', 'a bans_owed row was deleted: ' || coalesce(why, 'allowed'));
   -- Posted or refused, never both and never neither; a second row for one outcome is refused.
   why := pg_temp.refusal(format('insert into outcome_posts (about_act, kind, source) values (%L, ''filed'', ''stock'')', gen_random_uuid()));

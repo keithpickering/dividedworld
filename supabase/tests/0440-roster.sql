@@ -238,8 +238,8 @@ begin
   perform pg_temp.expect((select count(*) from acts a where a.thread = th and a.kind = 'post') = posts, 'a second call posts nothing');
   perform pg_temp.expect((select count(*) from roster_entries where window_end = w1) = 1, 'one entry for the window');
   -- Insert-only.
-  perform pg_temp.expect(pg_temp.refusal('update roster_entries set season = season') like '55000%', 'an entry is never changed');
-  perform pg_temp.expect(pg_temp.refusal('delete from roster_seen') like '55000%', 'what was listed is never taken back');
+  perform pg_temp.expect(pg_temp.refusal('update roster_entries set season = season where true') like '55000%', 'an entry is never changed');
+  perform pg_temp.expect(pg_temp.refusal('delete from roster_seen where true') like '55000%', 'what was listed is never taken back');
   -- 5. Listed once in its life.
   perform pg_temp.expect(not (pg_temp.ids(roster_facts((select v::timestamptz from rr where k = 'w2')), 'newcomers') @> array[n1]), 'a character listed in one window is not listed in the next');
   perform pg_temp.expect(pg_temp.ids(roster_facts((select v::timestamptz from rr where k = 'w2')), 'newcomers') @> array[(select v::uuid from rr where k = 'n5')], 'one not yet listed still is');
@@ -602,7 +602,7 @@ begin
   r := write_roster_entry(w + interval '1 hour', '{}'::uuid[], array['Quiet'], '{}'::jsonb);
   perform pg_temp.expect(not exists (select 1 from roster_newcomers(w + interval '2 hours') x where x.who = any(made)), 'and neither does the one after that');
   perform pg_temp.expect(to_regclass('roster_pending') is not null and (select count(*) from roster_pending p where p.character = any(made)) = 90, 'pending is insert-only: what was listed stays in it');
-  perform pg_temp.expect(pg_temp.refusal('delete from roster_pending') like '55000%', 'and it is never taken back');
+  perform pg_temp.expect(pg_temp.refusal('delete from roster_pending where true') like '55000%', 'and it is never taken back');
 end $$;
 
 -- ---- 14. What a skipped entry holds is re-read when it is listed; a card is no post; a held list is read by range ----

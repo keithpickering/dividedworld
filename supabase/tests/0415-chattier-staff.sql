@@ -63,10 +63,10 @@ begin
     if not (select c.relrowsecurity from pg_class c where c.oid = ('public.' || t)::regclass) then raise exception '% has no row-level security', t; end if;
     execute format('select count(*) from %I', t) into n;
     if n is distinct from 1 then raise exception '% holds % rows, not the 1 this test wrote', t, n; end if;
-    said := pg_temp.refused(format('update %I set %I = %I', t, case t when 'pool_answered' then 'turn' when 'staff_points' then 'line' when 'pool_round_claims' then 'slot' else 'day' end,
+    said := pg_temp.refused(format('update %I set %I = %I where true', t, case t when 'pool_answered' then 'turn' when 'staff_points' then 'line' when 'pool_round_claims' then 'slot' else 'day' end,
                                    case t when 'pool_answered' then 'turn' when 'staff_points' then 'line' when 'pool_round_claims' then 'slot' else 'day' end));
     if said is null or said !~ '^P0001' then raise exception '% was updated: %', t, said; end if;
-    said := pg_temp.refused(format('delete from %I', t));
+    said := pg_temp.refused(format('delete from %I where true', t));
     if said is null or said !~ '^P0001' then raise exception '% was deleted from: %', t, said; end if;
     said := pg_temp.refused(format('truncate %I cascade', t));
     if said is null or said !~ '^P0001' then raise exception '% was truncated: %', t, said; end if;

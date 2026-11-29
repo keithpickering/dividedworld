@@ -771,17 +771,17 @@ begin
     'a seed edited a back');
   perform pg_temp.expect((select h from before_rows where t = 'packs') = (select md5(coalesce(string_agg(p::text, '|' order by p.id), '')) from packs p), 'a seed edited a pack');
   perform pg_temp.expect((select h from before_rows where t = 'machine_slots') = (select md5(coalesce(string_agg(s::text, '|' order by s.id), '')) from machine_slots s where s.card is distinct from 'crea'), 'a seed edited a machine slot');
-  why := pg_temp.coded($q$update card_ledger set price = price + 1$q$);
+  why := pg_temp.coded($q$update card_ledger set price = price + 1 where true$q$);
   perform pg_temp.expect(why is not null, 'card_ledger took an update');
-  why := pg_temp.coded($q$delete from card_ledger$q$);
+  why := pg_temp.coded($q$delete from card_ledger where true$q$);
   perform pg_temp.expect(why is not null, 'card_ledger took a delete');
-  why := pg_temp.coded($q$update face_down set catches = null$q$);
+  why := pg_temp.coded($q$update face_down set catches = null where true$q$);
   perform pg_temp.expect(why is not null, 'face_down took an update');
-  why := pg_temp.coded($q$delete from face_down$q$);
+  why := pg_temp.coded($q$delete from face_down where true$q$);
   perform pg_temp.expect(why is not null, 'face_down took a delete');
-  why := pg_temp.coded($q$update packs set price = 0$q$);
+  why := pg_temp.coded($q$update packs set price = 0 where true$q$);
   perform pg_temp.expect(why is not null, 'packs took an update');
-  why := pg_temp.coded($q$delete from packs$q$);
+  why := pg_temp.coded($q$delete from packs where true$q$);
   perform pg_temp.expect(why is not null, 'packs took a delete');
   perform pg_temp.expect((select count(*) from pg_trigger where tgrelid in ('card_ledger'::regclass, 'face_down'::regclass, 'packs'::regclass) and tgname in ('card_ledger_no_update', 'face_down_no_update', 'packs_no_update') and tgenabled = 'A') = 3,
     'a append-only trigger is not enabled as it was');

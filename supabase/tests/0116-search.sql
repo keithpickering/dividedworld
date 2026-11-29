@@ -20,7 +20,7 @@ end $$;
 
 insert into settings (key, value) values ('searchLanguage', '"english"'), ('searchRankPool', '5000');
 -- Rows another file committed (a race test does) make the first write of the language record a rebuild; this file starts with none under way.
-delete from search_rebuild;
+delete from search_rebuild where true;
 
 create function pg_temp.matches(act_id uuid, q text) returns boolean language sql as $$
   select coalesce((select words @@ websearch_to_tsquery('english', q) from post_search where act = act_id), false)
@@ -224,7 +224,7 @@ begin
   begin
     delete from post_search where act = p;
     perform tests.unbecome();
-    raise exception 'a player can delete from the index';
+    raise exception 'a player can delete from the index where true';
   exception when insufficient_privilege then
     perform tests.unbecome();
   end;

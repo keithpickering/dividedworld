@@ -1117,7 +1117,7 @@ begin
   made := pg_temp.quote(a1, t1, 'Quoting myself.', p1);
   if made -> 'sprung' is null or pg_temp.sprung_of(set1) is null then raise exception 'a character quoting its own post did not spring its back: %', made; end if;
   -- The setter's other mask: it springs, and the setter's account is told nothing.
-  delete from alerts; delete from broadcasts_due where topic like 'account:%';
+  delete from alerts where true; delete from broadcasts_due where topic like 'account:%';
   made := pg_temp.quote(a2, t1, 'Quoting from my other mask.', p2);
   if made -> 'sprung' is null or pg_temp.sprung_of(set2) is null then raise exception 'the setter''s other mask did not spring the back: %', made; end if;
   if exists (select 1 from alerts where account = ann) or exists (select 1 from broadcasts_due where topic = 'account:' || ann) then raise exception 'the setter was alerted to their own masks'' doing'; end if;

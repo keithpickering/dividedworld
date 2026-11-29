@@ -204,7 +204,7 @@ begin
   if exists (select 1 from staff_memory where staff in ('od-m3', 'nobody')) then raise exception 'a memory was written for a Mod not on staff'; end if;
   if mod_allowance('od-m1') is distinct from 3 or mod_allowance('od-m2') is distinct from 1 or mod_allowance('od-m3') is distinct from 0 then raise exception 'mod_allowance after the orders'; end if;
   -- The orders are an append-only log.
-  if pg_temp.refusal($q$ update staff_orders set allowance = 9 $q$) is null or pg_temp.refusal($q$ delete from staff_orders $q$) is null then raise exception 'staff_orders was edited'; end if;
+  if pg_temp.refusal($q$ update staff_orders set allowance = 9 where true $q$) is null or pg_temp.refusal($q$ delete from staff_orders where true $q$) is null then raise exception 'staff_orders was edited'; end if;
 end $$;
 
 -- ---- 4. The guard ----

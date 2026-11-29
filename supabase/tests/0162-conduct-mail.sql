@@ -204,16 +204,16 @@ begin
   perform tests.unbecome();
 
   -- ---- Append-only ----
-  seen := tests.refusal('update mail_outbox set template = ''lifted''');
+  seen := tests.refusal('update mail_outbox set template = ''lifted'' where true');
   if seen is null or seen not like 'P0001|%never edited%' then raise exception 'mail_outbox was updated: %', seen; end if;
-  seen := tests.refusal('delete from mail_outbox');
+  seen := tests.refusal('delete from mail_outbox where true');
   if seen is null or seen not like 'P0001|%never edited%' then raise exception 'mail_outbox was deleted from: %', seen; end if;
   seen := tests.refusal('truncate mail_outbox');
   -- (A referenced table is refused by Postgres itself before the guard is asked; either way it is refused.)
   if seen is null then raise exception 'mail_outbox was truncated'; end if;
-  seen := tests.refusal('update mail_attempts set kind = ''failed''');
+  seen := tests.refusal('update mail_attempts set kind = ''failed'' where true');
   if seen is null or seen not like 'P0001|%never edited%' then raise exception 'mail_attempts was updated: %', seen; end if;
-  seen := tests.refusal('delete from mail_attempts');
+  seen := tests.refusal('delete from mail_attempts where true');
   if seen is null or seen not like 'P0001|%never edited%' then raise exception 'mail_attempts was deleted from: %', seen; end if;
   seen := tests.refusal('truncate mail_attempts');
   if seen is null or seen not like 'P0001|%' then raise exception 'mail_attempts was truncated: %', seen; end if;

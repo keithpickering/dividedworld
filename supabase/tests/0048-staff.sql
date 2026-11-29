@@ -243,7 +243,7 @@ begin
   perform react(decree, b, 'up');
   perform react(own, b, 'up');
   perform tests.unbecome();
-  update reactions set created_at = s + interval '2 hours';
+  update reactions set created_at = s + interval '2 hours' where true;
   card := tests.act(b, 'card', t, '{"card": "sweetie"}', decree, s + interval '3 hours');
   insert into threads (board, title, origin_act_id) select board, 'Spun from the decree', decree from threads where id = t returning id into spun;
   spin := tests.act(a, 'spin', spun, '{"title": "Spun from the decree"}', decree, s + interval '4 hours');

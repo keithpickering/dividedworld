@@ -456,9 +456,9 @@ begin
   declare t text;
   begin
     foreach t in array array['conduct_acceptances', 'conduct_reports', 'conduct_decisions'] loop
-      seen := tests.refusal(format('update %I set at = now()', t));
+      seen := tests.refusal(format('update %I set at = now() where true', t));
       if seen is null or seen not like '%never edited or removed%' then raise exception '% accepted an update: %', t, seen; end if;
-      seen := tests.refusal(format('delete from %I', t));
+      seen := tests.refusal(format('delete from %I where true', t));
       if seen is null or seen not like '%never edited or removed%' then raise exception '% accepted a delete: %', t, seen; end if;
       seen := tests.refusal(format('truncate %I cascade', t));
       if seen is null or seen not like '%never edited or removed%' then raise exception '% accepted a truncate: %', t, seen; end if;

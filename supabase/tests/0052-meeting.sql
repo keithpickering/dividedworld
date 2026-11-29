@@ -265,7 +265,7 @@ begin
   delete from vault.decrypted_secrets where name in ('kayfabb_functions_url', 'kayfabb_service_key', 'kayfabb_jobs_key');
   perform schedule_meeting();
   select command into cmd from cron.job where jobname = 'kayfabb-meet';
-  delete from net.http_request_queue;
+  delete from net.http_request_queue where true;
   execute cmd;
   if exists (select 1 from net.http_request_queue) then raise exception 'the meeting''s job sent a request with no secrets'; end if;
   insert into vault.decrypted_secrets values ('kayfabb_functions_url', 'https://project.example');

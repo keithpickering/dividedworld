@@ -302,9 +302,9 @@ begin
   perform pg_temp.expect(pg_temp.state('an-boss', 'again') = 'unlocked', 'setup: the repeatable beat did not unlock again');
   r := pg_temp.apply('an-boss', b, jsonb_build_array(pg_temp.ann('again', 'Again, two', 'Second time.')));
   perform pg_temp.expect((select count(*) from arc_announcements where beat = 'again') = 2, 'a repeatable beat was not announced for its second play: ' || pg_temp.record('announcementsSkipped')::text);
-  msg := pg_temp.refusal('update arc_announcements set title = ''Changed''');
+  msg := pg_temp.refusal('update arc_announcements set title = ''Changed'' where true');
   perform pg_temp.expect(msg like 'P0001%only ever added%', 'an announcement was edited: ' || coalesce(msg, 'allowed'));
-  msg := pg_temp.refusal('delete from arc_announcements');
+  msg := pg_temp.refusal('delete from arc_announcements where true');
   perform pg_temp.expect(msg like 'P0001%only ever added%', 'an announcement was deleted: ' || coalesce(msg, 'allowed'));
   msg := pg_temp.refusal('truncate arc_announcements');
   perform pg_temp.expect(msg like 'P0001%only ever added%', 'announcements were truncated: ' || coalesce(msg, 'allowed'));
@@ -312,9 +312,9 @@ begin
   perform pg_temp.expect(msg like '23505%', 'one play was announced twice: ' || coalesce(msg, 'allowed'));
   msg := pg_temp.refusal(format('insert into arc_announcements (season, staff, beat, thread, act, title, play) select season, staff, %L, thread, act, title, 999999 from arc_announcements where beat = %L limit 1', 'split', 'split'));
   perform pg_temp.expect(msg like '23514%not one of%', 'an announcement was written for a play that does not exist: ' || coalesce(msg, 'allowed'));
-  msg := pg_temp.refusal('update staff_pin_events set event = ''unpinned''');
+  msg := pg_temp.refusal('update staff_pin_events set event = ''unpinned'' where true');
   perform pg_temp.expect(msg like 'P0001%only ever added%', 'a pin event was edited: ' || coalesce(msg, 'allowed'));
-  msg := pg_temp.refusal('delete from staff_pin_events');
+  msg := pg_temp.refusal('delete from staff_pin_events where true');
   perform pg_temp.expect(msg like 'P0001%only ever added%', 'a pin event was deleted: ' || coalesce(msg, 'allowed'));
   msg := pg_temp.refusal(format('insert into arc_announcements (season, staff, beat, thread, act, title, play, pitch) select season, staff, beat, thread, act, title, play + 1000, repeat(%L, 201) from arc_announcements limit 1', 'x'));
   perform pg_temp.expect(msg like '23514%', 'a pitch over 200 characters was kept: ' || coalesce(msg, 'allowed'));
@@ -836,7 +836,7 @@ begin
   -- (4) A facts row is only ever added.
   msg := pg_temp.refusal(format('update handover_facts set facts = ''{}'' where handover = %s', hid));
   perform pg_temp.expect(msg like 'P0001:%', 'a facts row was updated: ' || coalesce(msg, 'no refusal'));
-  msg := pg_temp.refusal('delete from handover_facts');
+  msg := pg_temp.refusal('delete from handover_facts where true');
   perform pg_temp.expect(msg like 'P0001:%', 'a facts row was deleted: ' || coalesce(msg, 'no refusal'));
   msg := pg_temp.refusal('truncate handover_facts');
   perform pg_temp.expect(msg like 'P0001:%', 'handover_facts was truncated: ' || coalesce(msg, 'no refusal'));

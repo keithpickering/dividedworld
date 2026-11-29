@@ -67,7 +67,7 @@ end $$;
 -- ---- 5. A seed's own writes leave no row marked, new rows included ----
 do $$
 begin
-  update settings set tuned_at = null;
+  update settings set tuned_at = null where true;
   perform pg_temp.seed('{"registrationMode": "invite", "postsPerPage": 25, "brandNewKey": {"a": 1}, "economy": {"sweetie.price": 100}}');
   if exists (select 1 from settings where tuned_at is not null) then
     raise exception 'a seed marked rows tuned: %', (select string_agg(key, ', ') from settings where tuned_at is not null);

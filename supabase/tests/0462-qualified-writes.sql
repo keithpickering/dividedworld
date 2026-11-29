@@ -7,7 +7,8 @@
 -- 1. The thread and the reply are committed, the queue is empty after each commit, and each commit sent the thread's `row` on its board and the board's entry on `index`.
 -- 2. A transaction that queues twice, flushing between, drains both: the second flush is not skipped as one already sent.
 --
--- What this file cannot show: the suite's Postgres loads no pg-safeupdate, so the bare drain passed here before 0462 too. The guard that is red on 0455 as written is tools/check-qualified-writes.mjs, in the build.
+-- Every session on a file's clone loads pg-safeupdate, as a deployed session does (#1305; tools/test-sql.mjs, PRELOAD), so with 0462 removed this file fails as dw.gripe did: `DELETE requires a WHERE clause`,
+-- from live_lists_flush() line 16, at the first commit. tools/check-qualified-writes.mjs is red on 0455 as written too, in the build, before any database.
 
 do $$
 declare

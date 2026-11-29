@@ -65,9 +65,9 @@ begin
     or (select d.season from handover_dismissals d) is distinct from (select id from public.seasons where number = 9002) then
     raise exception 'the old dismissal was not carried to its season''s handover, with its season kept';
   end if;
-  begin update handover_dismissals set at = now(); said := null; exception when others then said := sqlstate; end;
+  begin update handover_dismissals set at = now() where true; said := null; exception when others then said := sqlstate; end;
   if said is null then raise exception 'the dismissals'' append-only guard did not survive the migration (update accepted)'; end if;
-  begin delete from handover_dismissals; said := null; exception when others then said := sqlstate; end;
+  begin delete from handover_dismissals where true; said := null; exception when others then said := sqlstate; end;
   if said is null then raise exception 'a dismissal was removed after the migration'; end if;
   begin
     insert into season_handovers (season, how, cause) select id, 'rotation', 'departure' from public.seasons where number = 9002; said := null;
@@ -84,6 +84,6 @@ end $$;
 
 test('the migration\'s table part, run on old rows, makes each a roll-over with an id and carries each dismissal to its handover', () => {
   const part = tablePart(migration);
-  const out = sql(`begin;\n${OLD_SHAPE}\nset local search_path to dp_held, public;\n${part}\n${asserts}\nreset search_path;\nrollback;\nselect 'ok';`);
+  const out = sql(`begin;\n${OLD_SHAPE}\nset local search_path to dp_held, public;\n-- Deployed migrations run without pg-safeupdate (#1305), so the migration's own text runs without it here too.\nset local safeupdate.enabled = off;\n${part}\nset local safeupdate.enabled = on;\n${asserts}\nreset search_path;\nrollback;\nselect 'ok';`);
   assert.ok(out.endsWith('ok'), out);
 });

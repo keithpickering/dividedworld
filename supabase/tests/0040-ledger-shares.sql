@@ -74,14 +74,14 @@ begin
   end if;
 
   -- Append-only: no update, delete or truncate.
-  if coalesce(pg_temp.refusal('update ledger_shares set amount = 1'), '') not like 'a ledger row is never edited or removed%'
-     or coalesce(pg_temp.refusal('delete from ledger_shares'), '') not like 'a ledger row is never edited or removed%'
+  if coalesce(pg_temp.refusal('update ledger_shares set amount = 1 where true'), '') not like 'a ledger row is never edited or removed%'
+     or coalesce(pg_temp.refusal('delete from ledger_shares where true'), '') not like 'a ledger row is never edited or removed%'
      or coalesce(pg_temp.refusal('truncate ledger_shares'), '') not like 'a ledger row is never edited or removed%' then
-    raise exception 'a share was changed: %, %, %', pg_temp.refusal('update ledger_shares set amount = 1'), pg_temp.refusal('delete from ledger_shares'), pg_temp.refusal('truncate ledger_shares');
+    raise exception 'a share was changed: %, %, %', pg_temp.refusal('update ledger_shares set amount = 1 where true'), pg_temp.refusal('delete from ledger_shares where true'), pg_temp.refusal('truncate ledger_shares');
   end if;
   -- Not even in replica mode, as a restore with triggers disabled runs.
   perform set_config('session_replication_role', 'replica', true);
-  changed := coalesce(pg_temp.refusal('delete from ledger_shares'), '') || ' / ' || coalesce(pg_temp.refusal('truncate ledger_shares'), '');
+  changed := coalesce(pg_temp.refusal('delete from ledger_shares where true'), '') || ' / ' || coalesce(pg_temp.refusal('truncate ledger_shares'), '');
   perform set_config('session_replication_role', 'origin', true);
   if changed not like 'a ledger row is never edited or removed% / a ledger row is never edited or removed%' then raise exception 'a share was changed in replica mode: %', changed; end if;
 end $$;

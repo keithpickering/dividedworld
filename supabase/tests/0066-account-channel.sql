@@ -13,7 +13,7 @@ declare
   claims jsonb;
 begin
   perform tests.commit($sql$
-    delete from broadcasts_due;
+    delete from broadcasts_due where true;
     insert into broadcasts_due (topic, event, payload) values ('reach', 'effect', '{"n": 1}'), ('reach', 'effect', '{"n": 2}');
     drop table if exists race_claims;
     create table race_claims (racer text, id bigint);
@@ -28,10 +28,10 @@ begin
     from extensions.dblink(current_setting('kayfabb.scratch_url'), 'select racer, id from race_claims') as r(racer text, id bigint);
   exception when others then
     -- Nothing is left behind, whatever went wrong.
-    perform tests.commit($sql$ drop table if exists race_claims; delete from broadcasts_due; $sql$);
+    perform tests.commit($sql$ drop table if exists race_claims; delete from broadcasts_due where true; $sql$);
     raise;
   end;
-  perform tests.commit($sql$ drop table if exists race_claims; delete from broadcasts_due; $sql$);
+  perform tests.commit($sql$ drop table if exists race_claims; delete from broadcasts_due where true; $sql$);
   if said[1] is not null or said[2] is not null then raise exception 'a racing drain failed: %', said; end if;
   if (select count(*) from jsonb_array_elements(coalesce(claims, '[]')) c where c ->> 0 = 'a') is distinct from 1
      or (select count(*) from jsonb_array_elements(coalesce(claims, '[]')) c where c ->> 0 = 'b') is distinct from 1 then
@@ -113,7 +113,7 @@ declare
   first_claim jsonb;
   second_claim jsonb;
 begin
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   perform broadcast_later('reach', 'effect', '{"n": 1}');
   perform broadcast_later('reach', 'effect', '{"n": 2}');
   first_claim := due_broadcasts(1);
@@ -124,7 +124,7 @@ begin
   end if;
   if jsonb_array_length(due_broadcasts(10)) is distinct from 0 then raise exception 'rows both drains hold were handed out again'; end if;
   -- Neither was cleared (their sends failed): after the lease both are due again, oldest first.
-  update broadcasts_due set claimed_until = now() - interval '1 second';
+  update broadcasts_due set claimed_until = now() - interval '1 second' where true;
   if (select jsonb_agg(b -> 'payload' ->> 'n' order by (b ->> 'id')::bigint) from jsonb_array_elements(due_broadcasts(10)) b) is distinct from '["1", "2"]'::jsonb then
     raise exception 'a lapsed claim was lost';
   end if;
@@ -140,7 +140,7 @@ declare
   one jsonb;
   row_id bigint;
 begin
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   perform broadcast_later('reach', 'effect', '{"n": 1}');
   one := due_broadcasts(10);
   row_id := (one -> 0 ->> 'id')::bigint;
@@ -150,30 +150,30 @@ begin
   if (select claimed_until from broadcasts_due where id = row_id) is not distinct from null then raise exception 'a released row keeps a backoff'; end if;
   if (select claimed_until - clock_timestamp() from broadcasts_due where id = row_id) > interval '1 minute' then raise exception 'the first backoff is short, not the lease'; end if;
   if jsonb_array_length(due_broadcasts(10)) is distinct from 0 then raise exception 'a released row was due again inside its backoff'; end if;
-  update broadcasts_due set claimed_until = clock_timestamp() - interval '1 second';
+  update broadcasts_due set claimed_until = clock_timestamp() - interval '1 second' where true;
   if (due_broadcasts(10) -> 0 ->> 'attempts')::integer is distinct from 2 then raise exception 'the second claim is attempt 2'; end if;
   -- A later attempt backs off longer.
   perform broadcasts_release(jsonb_build_array(row_id));
   if (select claimed_until - clock_timestamp() from broadcasts_due where id = row_id) <= (interval '4 seconds') then raise exception 'a later attempt backs off longer'; end if;
   -- Renewed: the lease is the full lease again.
-  update broadcasts_due set claimed_until = clock_timestamp() + interval '1 second';
+  update broadcasts_due set claimed_until = clock_timestamp() + interval '1 second' where true;
   perform broadcasts_renew(jsonb_build_array(row_id));
   if (select claimed_until - clock_timestamp() from broadcasts_due where id = row_id) < interval '90 seconds' then raise exception 'a renewed claim holds the lease again'; end if;
   -- Isolated failures are counted apart from claims: a row claimed many times in an outage has failed alone none.
-  update broadcasts_due set claimed_until = null;
+  update broadcasts_due set claimed_until = null where true;
   if (due_broadcasts(10) -> 0 ->> 'failures')::integer is distinct from 0 then raise exception 'claims are not failures'; end if;
   perform broadcasts_failed(jsonb_build_array(row_id));
   perform broadcasts_failed(jsonb_build_array(row_id));
   if (select failures from broadcasts_due where id = row_id) is distinct from 2 then raise exception 'a row that failed alone twice counts 2 failures, not %', (select failures from broadcasts_due where id = row_id); end if;
   -- Dead: kept in full, never handed out, and sending the others clears nothing of it.
   perform broadcasts_dead(jsonb_build_array(row_id), 'refused');
-  update broadcasts_due set claimed_until = null;
+  update broadcasts_due set claimed_until = null where true;
   if jsonb_array_length(due_broadcasts(10)) is distinct from 0 then raise exception 'a dead row was handed out'; end if;
   if (select payload from broadcasts_due where id = row_id) is distinct from '{"n": 1}' or (select dead_why from broadcasts_due where id = row_id) is distinct from 'refused'
      or (select dead_at from broadcasts_due where id = row_id) is null then
     raise exception 'a dead row keeps its record';
   end if;
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   -- The claim does not walk dead rows: its predicate has an index of its own.
   if not exists (select 1 from pg_indexes where tablename = 'broadcasts_due' and indexdef ~* '\(id\) WHERE \(?dead_at IS NULL') then
     raise exception 'the claim has no partial index on live rows: %', (select string_agg(indexdef, '; ') from pg_indexes where tablename = 'broadcasts_due');

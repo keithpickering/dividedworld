@@ -110,10 +110,10 @@ declare
   why text;
 begin
   -- As it stood: no board flagged, so The System posted on the first board.
-  update boards set is_system = false;
+  update boards set is_system = false where true;
   if system_board() is distinct from general then raise exception 'an instance with no board flagged posts on its first, as before'; end if;
   -- No Turns thread yet, so the announcement opens one afresh on the board The System posts on now.
-  update seasons set turns_thread = null;
+  update seasons set turns_thread = null where true;
   settled := pg_temp.settle_day_with_turn(ann, 'Sys Old Debut');
   old_turns := (select thread from acts where id = (settled ->> 'tally')::uuid);
   if (select board from threads where id = old_turns) is distinct from general then raise exception 'the old instance''s announcement opened on its first board'; end if;

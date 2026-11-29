@@ -198,8 +198,8 @@ begin
   -- A second box on the post is refused as any card's stack is.
   r := pg_temp.wrap(ann, a, p, 'gblong', 50); perform pg_temp.expect(r.said = '23505 this post already carries that card', format('a second box: %s', r.said));
   -- gift_box is append-only.
-  perform pg_temp.expect(pg_temp.coded('update gift_box set paid = 0') is not null, 'gift_box was edited');
-  perform pg_temp.expect(pg_temp.coded('delete from gift_box') is not null, 'gift_box was deleted from');
+  perform pg_temp.expect(pg_temp.coded('update gift_box set paid = 0 where true') is not null, 'gift_box was edited');
+  perform pg_temp.expect(pg_temp.coded('delete from gift_box where true') is not null, 'gift_box was deleted from');
 end $$;
 
 -- ---- Only the post's author opens it; the author's open lands the gift as the giver's play and frees the box's slot ----

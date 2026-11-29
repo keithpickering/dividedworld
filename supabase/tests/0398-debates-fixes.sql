@@ -177,8 +177,8 @@ begin
   if pg_temp.coded(format($c$insert into tallied_lines (settlement, act, reason, amount) values (%s, %L, 'tweener.outvoted', 4)$c$, s, p)) not like '23505 %' then raise exception 'a second row for one settlement, Act and reason was taken'; end if;
   if pg_temp.coded(format($c$insert into tallied_lines (settlement, act, reason, amount) values (%s, %L, 'tweener.shrugged', 0)$c$, s, p)) not like '23514 %' then raise exception 'a row of 0 was taken'; end if;
   if pg_temp.coded(format($c$insert into tallied_lines (settlement, act, reason, amount) values (%s, %L, 'Tweener', 4)$c$, s, p)) not like '23514 %' then raise exception 'a row with a reason that is no ledger reason was taken'; end if;
-  if pg_temp.coded('update tallied_lines set amount = 9') is null then raise exception 'a tallied row was updated'; end if;
-  if pg_temp.coded('delete from tallied_lines') is null then raise exception 'a tallied row was deleted'; end if;
+  if pg_temp.coded('update tallied_lines set amount = 9 where true') is null then raise exception 'a tallied row was updated'; end if;
+  if pg_temp.coded('delete from tallied_lines where true') is null then raise exception 'a tallied row was deleted'; end if;
   if pg_temp.coded('truncate tallied_lines') is null then raise exception 'tallied_lines was truncated'; end if;
   perform tests.become(ann);
   if pg_temp.coded('select * from tallied_lines') not like '42501 %' then raise exception 'a player read tallied_lines'; end if;

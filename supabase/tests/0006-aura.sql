@@ -78,7 +78,7 @@ begin
   begin update wallets set balance = -1 where account = ann; exception when check_violation then refused := true; end;
   if not refused then raise exception 'a wallet was set below zero'; end if;
   refused := false;
-  begin update ledger set amount = 1; exception when raise_exception then refused := true; end;
+  begin update ledger set amount = 1 where true; exception when raise_exception then refused := true; end;
   if not refused then raise exception 'a ledger row was edited'; end if;
 
   -- Another account reads neither the wallet, the ledger nor the wallet's history; standings are public.
