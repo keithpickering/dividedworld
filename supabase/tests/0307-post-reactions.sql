@@ -326,6 +326,26 @@ begin
   if exists (select 1 from post_reaction_kinds k where k.post = q2) or exists (select 1 from acts s where s.kind = 'spring' and (s.payload ->> 'set') = back2::text) or fd.play is null then raise exception 'a back that could not land was spent or landed'; end if;
 end $$;
 
+-- ---- 2c. A codeword is an emoji to the database: no migration, the same row, the same key, a reaction with it ----
+select tests.unbecome();
+do $$
+declare
+  ann uuid := tests.account('pr-wann'); bob uuid := tests.account('pr-wbob'); cat uuid := tests.account('pr-wcat');
+  a uuid := tests.character(ann, 'Pr Wann'); b uuid := tests.character(bob, 'Pr Wbob'); c uuid := tests.character(cat, 'Pr Wcat');
+  t uuid := tests.thread('Pr codeword');
+  p uuid := tests.post(a, t, 'A codeword lands here.');
+  got text; res jsonb;
+begin
+  perform pg_temp.cards();
+  perform pg_temp.hand(bob, 'prover');
+  got := pg_temp.cast_(bob, 'prover', b, p, '{"emoji": ":example:", "quadrant": "calmPositive"}');
+  if got is not null then raise exception 'an Overreaction of a codeword: %', got; end if;
+  if pg_temp.rows_of(p) is distinct from 'x-3a-65-78-61-6d-70-6c-65-3a :example: calmPositive' then raise exception 'the row a codeword wrote: %', pg_temp.rows_of(p); end if;
+  res := pg_temp.reacts(cat, c, p, 'x-3a-65-78-61-6d-70-6c-65-3a', now());
+  if res is null or jsonb_typeof(res) = 'string' then raise exception 'a reaction with the codeword''s key: %', res; end if;
+  if reaction_quadrant(p, 'x-3a-65-78-61-6d-70-6c-65-3a') is distinct from 'calmPositive' then raise exception 'the codeword''s quadrant: %', reaction_quadrant(p, 'x-3a-65-78-61-6d-70-6c-65-3a'); end if;
+end $$;
+
 -- ---- 3. react, the settlement and the readers by quadrant ----
 select tests.unbecome();
 do $$
