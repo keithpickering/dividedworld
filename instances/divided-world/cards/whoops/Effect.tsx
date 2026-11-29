@@ -131,6 +131,14 @@ function seedOf(play: CardPlay): number {
 
 /** A saved state as one string, whatever order the server's copy lists its keys in, to tell a copy of what was just sent from a different state. */
 const canonical = (state: unknown): string => JSON.stringify(savedOf(state));
+/** Whether a saved state says its layer is clean, kept by the state object: a state is the server's data and never changed in place, so one read of it holds. */
+const CLEAN = new WeakMap<object, boolean>();
+const cleanState = (state: unknown): boolean => {
+  if (typeof state !== 'object' || state === null) return savedOf(state).clean;
+  let clean = CLEAN.get(state);
+  if (clean === undefined) { clean = savedOf(state).clean; CLEAN.set(state, clean); }
+  return clean;
+};
 
 /** A stroke being made: its brush as the card keeps it (a share of the box's width, and the box's proportions), and its points in shares of the box. */
 interface Live {
@@ -496,15 +504,18 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
    * save answered after the post has gone is heard by nobody here, and the strokes made since are saved on top of it, not of the
    * version before it (#86).
    */
-  const savedFor = useCallback((id: string) => {
+  /** The state a layer's saved strokes are read from: the server's, or this screen's own save where the server has not caught up with it. */
+  const stateFor = useCallback((id: string): unknown => {
     const held = now.current.states[id];
     const own = acked.current.get(id);
-    return savedOf(own && (!held || Date.parse(own.savedAt) > Date.parse(held.savedAt)) ? own.state : held?.state);
+    return own && (!held || Date.parse(own.savedAt) > Date.parse(held.savedAt)) ? own.state : held?.state;
   }, []);
+  const savedFor = useCallback((id: string) => savedOf(stateFor(id)), [stateFor]);
+  /* Whether a layer is clean is asked at every point the engine judges the words at (the cover, below), so it is read from the state once per state, not decoded at each point. */
   const cleanOf = useCallback((i: number) => {
     const id = now.current.layers[i]!.play.id;
-    return savedFor(id).clean || localClean.current.has(id);
-  }, [savedFor]);
+    return cleanState(stateFor(id)) || localClean.current.has(id);
+  }, [stateFor]);
   const liveInks = useCallback((): (LayerInk | null)[] => inks.current.map((ink, i) => (cleanOf(i) ? null : ink)), [cleanOf]);
 
   /* ------------------------------------------------------------- the pictures ---- */
@@ -1458,18 +1469,17 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
   const coverVersion = useRef(0);
   useEffect(() => {
     if (!anyLive) { obscure(null); return; }
-    obscure({
-      version: ++coverVersion.current,
-      at: (x, y) => {
-        const { layers: all, built: ready, surface: el, size: sz } = now.current;
-        const live = all.map((_, i) => !cleanOf(i));
-        if (!live.some(Boolean)) return false;
-        if (!ready || inks.current.length !== all.length || !el || sz.box.w <= 0 || sz.box.h <= 0) return true;
-        const rect = el.getBoundingClientRect();
-        const px = (x - rect.left - el.clientLeft) / sz.box.w, py = (y - rect.top - el.clientTop) / sz.box.h;
-        return inks.current.some((ink, i) => live[i] && ink.covers(px, py));
-      },
-    });
+    /* `exact` is a press's, a copy's and a quote's (`LayerInk.covers`, the point's own field). The reading is the engine's judging of every word, 51 points each: `coversReading` takes the cells' word where they all lie well inside the ink or well clear of it and asks `covers` only near an edge, so a judgment works out a fraction of its points. */
+    const coveredAt = (exact: boolean) => (x: number, y: number) => {
+      const { layers: all, built: ready, surface: el, size: sz } = now.current;
+      const live = all.map((_, i) => !cleanOf(i));
+      if (!live.some(Boolean)) return false;
+      if (!ready || inks.current.length !== all.length || !el || sz.box.w <= 0 || sz.box.h <= 0) return true;
+      const rect = el.getBoundingClientRect();
+      const px = (x - rect.left - el.clientLeft) / sz.box.w, py = (y - rect.top - el.clientTop) / sz.box.h;
+      return inks.current.some((ink, i) => live[i] && (exact ? ink.covers(px, py) : ink.coversReading(px, py)));
+    };
+    obscure({ version: ++coverVersion.current, at: coveredAt(true), reading: coveredAt(false) });
   }, [anyLive, coverTick, held, size.box.w, size.box.h, size.left, size.top, surface, near, built, cleanOf, obscure]);
   useEffect(() => () => obscure(null), [obscure]);
   /*

@@ -23,7 +23,7 @@
  * own; for the same strokes the shares are close, not equal.
  */
 import { STROKES } from '../whoops.ts';
-import { COVER_OVER, addBall, beginLine, penAt, cellGrid, endsOf, kOf, linesOf, pointGrid, radiusOf, splatInto, type Ball, type Grid, type Rect } from './field.ts';
+import { COVER_OVER, addBall, beginLine, penAt, cellGrid, endsOf, kOf, linesOf, pointGrid, radiusOf, splatInto, splatPoints, type Ball, type Grid, type Rect } from './field.ts';
 import { THRESHOLD, type Box, type Splat } from './splat.ts';
 
 /** The wash's brush and the author's pen, in px: a hand-sized brush on the board's 15px type, the pen about half of it. */
@@ -177,6 +177,12 @@ export function fits(strokes: readonly Stroke[]): boolean {
 
 /** How many points' splat values a layer keeps, at most, checked on every insert. It serves `has` (a post's lines sampled across, a few thousand points, and the pointer's own). */
 const MEMO_MOST = 20_000;
+/**
+ * How far past the thresholds the four cells around a point must all lie for `coversReading` to take their word for it. The field between cells 12.5px apart
+ * moves little from theirs: over 240,000 points of 60 splats with 15 strokes each, a margin of 0.25 differed from `covers` at 9 (all under the thin rim of a pen
+ * line between cells), against 21 at 0.1, while working out under half of the points itself.
+ */
+const SURE = 0.25;
 
 /** Squared distance from (px, py) to the segment a-b. */
 function segment2(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
@@ -242,10 +248,12 @@ export class LayerInk {
   /** Each bucket's version: a fresh number whenever a segment within reach of it is filed or a line that reaches it is ended. */
   private readonly versions = new Map<number, number>();
   private tick = 0;
+  /** The splat's field at a point (px), made the first time a point is asked (`splatPoints`). */
+  private splatAt: ((x: number, y: number) => number) | null = null;
   /** One point's grid, reused by every replay. */
   private readonly scratch = pointGrid(0, 0);
-  /** Work done, for a cost test: replays of a point's lines, and a pen line's ends worked out. */
-  readonly stats = { replays: 0, ends: 0 };
+  /** Work done, for a cost test: replays of a point's lines, a pen line's ends worked out, and the splat's field evaluated at a point not asked before. */
+  readonly stats = { replays: 0, ends: 0, splats: 0 };
   private memoed = 0;
   /** The buckets' size in shares across and down, and how many lie across and down the box. */
   private readonly bw: number;
@@ -431,6 +439,28 @@ export class LayerInk {
   }
 
   /**
+   * Whether the ink hides the words at a point (shares of the box), as `covers` says, for judging a post's words for a screen reader, Tab and a selection
+   * (the cover's `reading`, Effect.tsx). The engine asks 51 points along every word (engine/ui/cards/judge.ts), so a long post is thousands of points at each
+   * judgment, and `covers` works out each point it has not seen: the splat there, and every line near it replayed. Most of a word lies well inside the ink
+   * or well clear of it, and there the cells already say: where the four cells around the point all hold ink thick enough to hide the words whether washed or
+   * not, or all hold none, each by `SURE` past the threshold, the point is taken to say the same; any other point, near an edge of the ink, is asked of `covers`
+   * itself. It is `covers` but at the rare point under a pen line's thin rim between cells (`SURE`), which a word's half-or-more is judged over. A press asks
+   * `covers` (it is one point, and it must agree with whether a stroke begins there), and so does a point past the box, where there are no cells.
+   */
+  coversReading(x: number, y: number): boolean {
+    const { cols, rows, step, ox, oy } = this.cells;
+    if (cols === 0 || rows === 0 || x < 0 || x > 1 || y < 0 || y > 1) return this.covers(x, y);
+    const fx = clamp((x * this.box.w - ox) / step, 0, cols - 1), fy = clamp((y * this.box.h - oy) / step, 0, rows - 1);
+    const i0 = Math.floor(fx), j0 = Math.floor(fy), i1 = Math.min(i0 + 1, cols - 1), j1 = Math.min(j0 + 1, rows - 1);
+    const { values } = this.cells;
+    const lo = Math.min(values[j0 * cols + i0]!, values[j0 * cols + i1]!, values[j1 * cols + i0]!, values[j1 * cols + i1]!);
+    const hi = Math.max(values[j0 * cols + i0]!, values[j0 * cols + i1]!, values[j1 * cols + i0]!, values[j1 * cols + i1]!);
+    if (lo >= THRESHOLD + COVER_OVER + SURE) return true;
+    if (hi < THRESHOLD - SURE) return false;
+    return this.covers(x, y);
+  }
+
+  /**
    * The splat's own field at a point, with the entry the point's last answer is kept in. The splat's never changes, and the lines under ink are
    * asked about the same points again at each refresh of a sweep, so an answer is kept (by the point, exactly). The memory is
    * bounded: it never holds more than `MEMO_MOST` points, and starts over when it would.
@@ -438,9 +468,9 @@ export class LayerInk {
   private splatValue(x: number, y: number): { splat: number; ver: number; value: number; washed: number } {
     const held = this.memo.get(x)?.get(y);
     if (held) return held;
-    const g = pointGrid(x * this.box.w, y * this.box.h);
-    splatInto(g, this.splat, this.box);
-    const entry = { splat: g.values[0]!, ver: -1, value: 0, washed: 0 };
+    this.stats.splats++;
+    this.splatAt ??= splatPoints(this.splat, this.box, BUCKET_PX);
+    const entry = { splat: this.splatAt(x * this.box.w, y * this.box.h), ver: -1, value: 0, washed: 0 };
     if (this.memoed >= MEMO_MOST) {
       this.memo.clear();
       this.memoed = 0;

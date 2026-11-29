@@ -162,6 +162,46 @@ export function splatInto(grid: Grid, splat: Splat, box: Box): Rect {
 }
 
 /**
+ * The splat's field at one point at a time, as `splatInto` gives it on a one-point grid (`pointGrid`), for the questions asked of single points (a press, and the engine
+ * judging every word of a post at 51 points each, engine/ui/cards/judge.ts). `splatInto` visits every ball of the splat for each point, two hundred or so; here the balls are
+ * filed by the squares `cell` px across that their discs reach, so a point sums only the balls that can reach it, in the splat's order and rounded at each step as the grid's
+ * Float32 values are, which is the same sum. The squares cover every disc, wherever it lies past the box.
+ */
+export function splatPoints(splat: Splat, box: Box, cell: number): (x: number, y: number) => number {
+  const unit = unitPx(box);
+  const n = splat.balls.length;
+  const bx = new Float64Array(n), by = new Float64Array(n), r2 = new Float64Array(n);
+  const filed = new Map<number, number[]>();
+  /* Square (i, j) as one number: a box is at most a few thousand squares either way, and a ball's disc a few past it. */
+  const keyOf = (i: number, j: number) => (j + 32_768) * 65_536 + (i + 32_768);
+  splat.balls.forEach((b, k) => {
+    const R = 2 * b.r * unit;
+    bx[k] = (b.x / DESIGN.w) * box.w;
+    by[k] = b.y * box.h;
+    r2[k] = R * R;
+    for (let j = Math.floor((by[k]! - R) / cell); j <= Math.floor((by[k]! + R) / cell); j++) {
+      for (let i = Math.floor((bx[k]! - R) / cell); i <= Math.floor((bx[k]! + R) / cell); i++) {
+        const key = keyOf(i, j), list = filed.get(key);
+        if (list) list.push(k); else filed.set(key, [k]);
+      }
+    }
+  });
+  const value = new Float32Array(1);
+  return (x, y) => {
+    const list = filed.get(keyOf(Math.floor(x / cell), Math.floor(y / cell)));
+    value[0] = 0;
+    if (!list) return 0;
+    for (const k of list) {
+      const dx = x - bx[k]!, dy = y - by[k]!, d2 = dx * dx + dy * dy, R2 = r2[k]!;
+      if (dy * dy >= R2 || d2 >= R2) continue;
+      const q = 1 - d2 / R2;
+      value[0] = value[0]! + q * q * q;
+    }
+    return value[0]!;
+  };
+}
+
+/**
  * Apply `f(value, falloff)` to every point within a disc of radius `R` round-space px at (cx, cy) (round space; k
  * stretches it down), where falloff is (1 - d^2/R^2)^3. `f` returns the new value.
  */
