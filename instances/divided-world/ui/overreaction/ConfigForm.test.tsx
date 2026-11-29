@@ -59,6 +59,30 @@ describe('Overreaction\'s form', () => {
     expect(screen.getByText('💀 will score as Down on this post.')).toBeInTheDocument();
   });
 
+  test('a mapped emoji fixes its quadrant: the radios go, onChange carries the map\'s quadrant, and the line says so', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Held onChange={onChange} />);
+    await user.type(field(), '😆');
+    expect(onChange).toHaveBeenLastCalledWith({ emoji: '😆', quadrant: 'excitedPositive' });
+    expect(overreaction.validateConfig(onChange.mock.calls.at(-1)![0]).ok).toBe(true);
+    expect(screen.queryByRole('group', { name: 'Scores as' })).toBeNull();
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    expect(screen.getByText('😆 scores as Up here.')).toBeInTheDocument();
+    expect(field()).toHaveAccessibleDescription(expect.stringContaining('One emoji. Your keyboard\'s emoji picker works here.'));
+  });
+
+  test('an emoji the map leaves out keeps the radios, and typing one after a mapped emoji brings them back', async () => {
+    const user = userEvent.setup();
+    render(<Held onChange={vi.fn()} />);
+    await user.type(field(), '😆');
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    await user.clear(field());
+    await user.type(field(), '🦆');
+    expect(screen.getAllByRole('radio')).toHaveLength(4);
+    expect(screen.queryByText(/scores as Up here/u)).toBeNull();
+  });
+
   test('the labels come from the instance, in the picker\'s order', () => {
     render(<Held onChange={vi.fn()} />);
     expect(screen.getAllByRole('radio').map((r) => r.closest('label')!.textContent)).toEqual(QUADRANTS.map((q) => labels[q]));

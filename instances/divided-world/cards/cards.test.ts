@@ -295,6 +295,24 @@ test('Overreaction is a common Pepperoni Move on a post, three to a post, that a
   for (const r of reactions) assert.deepEqual(overreaction.validateConfig({ emoji: r.emoji, quadrant: r.quadrant }), { ok: false, why: 'this forum already has that reaction' }, r.key);
 });
 
+test('Overreaction fixes the quadrant of a plain emoji the map holds, and of a codeword in a pool', async () => {
+  const { overreaction } = await import('./overreaction.ts');
+  const { localReaction, codewordHash } = await import('../../../engine/rules/emoji.ts');
+  const { emojiQuadrants } = await import('../emoji-quadrants.ts');
+  // A mapped emoji scores where the map says, whatever the caster sends or leaves out.
+  assert.deepEqual(overreaction.validateConfig({ emoji: '😆', quadrant: 'boredNegative' }), { ok: true, value: { emoji: '😆', quadrant: 'excitedPositive' } });
+  assert.deepEqual(overreaction.validateConfig({ emoji: '😆' }), { ok: true, value: { emoji: '😆', quadrant: 'excitedPositive' } });
+  // An emoji the map leaves out is the caster's call, and asks for a quadrant.
+  assert.deepEqual(overreaction.validateConfig({ emoji: '🦆' }), { ok: false, why: 'choose the quadrant it scores in' });
+  assert.deepEqual(overreaction.validateConfig({ emoji: '🦆', quadrant: 'calmPositive' }), { ok: true, value: { emoji: '🦆', quadrant: 'calmPositive' } });
+  // A codeword is read in a pool: the card's own pool ships empty, so a fixture pool goes through the same validator.
+  const pool = [{ hash: codewordHash(':example:'), name: 'a grinning face', quadrant: 'calmPositive' as const }];
+  const fixed = { secret: pool, quadrants: emojiQuadrants };
+  assert.deepEqual(localReaction({ emoji: ':example:', quadrant: 'boredNegative' }, reactions, fixed), { ok: true, value: { emoji: ':example:', quadrant: 'calmPositive' } });
+  assert.deepEqual(localReaction({ emoji: ':other_1:' }, reactions, fixed), { ok: false, why: 'choose one emoji' });
+  assert.deepEqual(overreaction.validateConfig({ emoji: ':example:', quadrant: 'calmPositive' }), { ok: false, why: 'choose one emoji' }, 'the shipped pool is empty');
+});
+
 test('the anonymous poster stands in for a withheld author, with no picture of its own yet', () => {
   assert.deepEqual(instance.anonymous, { name: 'Anonymous', tagline: 'Could be anyone.' });
 });
