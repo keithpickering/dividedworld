@@ -19,6 +19,15 @@ describe('splitSecrets', () => {
     expect(splitSecrets('hi :example: there', pool)).toEqual(['hi ', { codeword: ':example:', entry }, ' there']);
     expect(splitSecrets(':EXAMPLE:', pool)).toEqual([{ codeword: ':example:', entry }]);
   });
+  test('adjacent, nested, edge and punctuated runs', () => {
+    const c = { codeword: ':example:', entry };
+    expect(splitSecrets(':example::example:', pool)).toEqual([c, c]);
+    expect(splitSecrets(':a_:example:', pool)).toEqual([':a_', c]);
+    expect(splitSecrets(':example: end', pool)).toEqual([c, ' end']);
+    expect(splitSecrets('start :example:', pool)).toEqual(['start ', c]);
+    expect(splitSecrets('(:example:),', pool)).toEqual(['(', c, '),']);
+    expect(splitSecrets('12:30:45', pool)).toEqual(['12:30:45']);
+  });
   test('a codeword not in the pool, or no pool, is text', () => {
     expect(splitSecrets('a :other_1: b', pool)).toEqual(['a :other_1: b']);
     expect(splitSecrets('a :example: b', new Map())).toEqual(['a :example: b']);
@@ -32,11 +41,16 @@ describe('a secret emoji drawn', () => {
     expect(img).toHaveAttribute('src', ART);
     expect(img).toHaveAttribute('draggable', 'false');
   });
+  test('a chip\'s or button\'s picture takes no focus of its own', () => {
+    const { container } = render(withPool(<EmojiText text=":example:" />));
+    expect(container.querySelector('.kb-secret-emoji')).not.toHaveAttribute('tabindex');
+  });
   test('in a post it carries a tip with its codeword, hidden from a screen reader', () => {
     const { container } = render(withPool(<BbCode text="hi :example:" />));
     const tip = container.querySelector('.kb-secret-tip');
     expect(tip).toHaveTextContent(':example:');
     expect(tip).toHaveAttribute('aria-hidden', 'true');
+    expect(tip).toHaveAttribute('data-kb-quotable', 'shown');
     expect(container.querySelector('.kb-secret-emoji')).toHaveAttribute('tabindex', '-1');
   });
   test('text that is not in the pool is drawn as the text', () => {
