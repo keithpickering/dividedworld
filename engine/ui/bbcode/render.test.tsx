@@ -740,7 +740,7 @@ describe('the cover (cover.tsx): a post whose words a card covers part of', () =
   });
 
   test('a wrap run over "quick": its element is still drawn, once, and the covered span is inside it', () => {
-    const wrapRun: TextRun = { start: 4, end: 9, key: 'w', z: 0, mode: 'wrap', render: ({ text, key }) => <i key={key} data-band="">{text}</i> };
+    const wrapRun: TextRun = { start: 4, end: 9, key: 'w', z: 0, mode: 'wrap', render: ({ text, drawn, key }) => <i key={key} data-band="">{drawn ?? text}</i> };
     covered('the quick brown', [[4, 9]], [wrapRun]);
     const bands = out().querySelectorAll('i[data-band]');
     expect(bands).toHaveLength(1);
@@ -750,8 +750,21 @@ describe('the cover (cover.tsx): a post whose words a card covers part of', () =
     expect(bands[0]!.textContent).toBe('quick');
   });
 
+  test('a run is given the plain words as `text` under the cover, and the covered span in `drawn`, which it draws inside its element', () => {
+    const seen: unknown[] = [];
+    const wrapRun: TextRun = {
+      start: 4, end: 9, key: 'w', z: 0, mode: 'wrap',
+      render: ({ text, drawn, key }) => { seen.push(text); return <i key={key} data-band="" aria-label={`${text}. Play`}>{drawn ?? text}</i>; },
+    };
+    covered('the quick brown', [[4, 9]], [wrapRun]);
+    expect(seen).toEqual(['quick']);
+    const band = out().querySelector('i[data-band]')!;
+    expect(band).toHaveAttribute('aria-label', 'quick. Play');
+    expect(band.querySelector('[data-kb-at="4"]')).toHaveAttribute('data-kb-covered');
+  });
+
   test('a wrap run cut by a covered range is drawn once per part, each part inside the run', () => {
-    const wrapRun: TextRun = { start: 0, end: 15, key: 'w', z: 0, mode: 'wrap', render: ({ text, key }) => <i key={key} data-band="">{text}</i> };
+    const wrapRun: TextRun = { start: 0, end: 15, key: 'w', z: 0, mode: 'wrap', render: ({ text, drawn, key }) => <i key={key} data-band="">{drawn ?? text}</i> };
     covered('the quick brown', [[4, 9]], [wrapRun]);
     expect([...out().querySelectorAll('i[data-band]')].map((b) => [b.textContent, b.querySelector('[data-kb-at]')!.hasAttribute('data-kb-covered')])).toEqual([['the ', false], ['quick', true], [' brown', false]]);
   });

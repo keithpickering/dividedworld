@@ -7,7 +7,7 @@ import type { TextRun } from './layers.tsx';
 export const COVER_OFF_TEXT = 'the [b]quick brown[/b] fox [i]jumps[/i] over';
 
 export const coverOffRuns: readonly TextRun[] = [
-  { start: 4, end: 9, key: 'wrap', z: 0, mode: 'wrap', render: ({ text, key }) => <i key={key} data-band="">{text}</i>, stands: true, trail: (key) => <b key={key} data-trail="t" /> },
+  { start: 4, end: 9, key: 'wrap', z: 0, mode: 'wrap', render: ({ text, drawn, key }) => <i key={key} data-band="">{drawn ?? text}</i>, stands: true, trail: (key) => <b key={key} data-trail="t" /> },
   { start: 16, end: 20, key: 'rep', z: 1, mode: 'replace', render: ({ text, key }) => <mark key={key} data-strip="x" data-covers={text}>x</mark> },
   { start: 10, end: 10, key: 'mk', z: 0, mode: 'mark', render: ({ key }) => <span key={key} aria-hidden="true" data-mark="m" /> },
 ];

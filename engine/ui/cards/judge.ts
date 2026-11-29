@@ -8,8 +8,8 @@
  * with the post's length. A piece that says where it ends (`[attr]-end`, a replace stretch: what it draws is not the words it stands for) is one unit, judged as a whole.
  *
  * `reachable` takes the focusables the covered words leave behind out of the Tab order (`tabindex="-1"`) and puts them back when they are open again. It writes only what it found and only
- * undoes what it wrote: what it replaced is kept in a WeakMap, and a tabindex the page has drawn since (React's own `tabIndex`) is never overwritten by the restore. What a card lifted over its own
- * cover (`[data-kb-over-ink]`) is never touched.
+ * undoes what it wrote: what it replaced is kept in a WeakMap, and a tabindex the page has drawn since (React's own `tabIndex`) is never overwritten by the restore. A focusable whose words are wholly covered but not in tagged pieces (a `[url]`'s) is also hidden from a screen reader, a quote and a selection (`aria-hidden`, `data-kb-covered`, `data-kb-quotable`),
+ * which is put back as it was. What a card lifted over its own cover (`[data-kb-over-ink]`) is never touched.
  *
  * Neither reads who owns what: the covers are models of the picture alone.
  */
@@ -45,11 +45,11 @@ function share(range: Range, isCovered: CoveredAt): number | null {
 }
 
 /**
- * Whether the cover is over half of `range` or more, which is the share that makes a word covered everywhere (`judgeWords`, `textCovered`). A range with no box to judge, or in a browser that cannot
- * measure one, is not covered here: the quote and the copy keep what they cannot judge (the renderer's own hiding is what `judgeWords` decides).
+ * Whether the cover is over half of `range` or more, which is the share that makes a word covered everywhere (`judgeWords`, `textCovered`). A range with no box to judge (hidden, in a closed fold) is open here, as in `judgeWords`; in a
+ * browser that cannot measure one every range is covered, which is all the engine can promise there while a cover is registered (the quote and the copy ask only then).
  */
 export function wordCovered(range: Range, isCovered: CoveredAt): boolean {
-  if (!measures()) return false;
+  if (!measures()) return true;
   const s = share(range, isCovered);
   return s !== null && s >= HALF;
 }
@@ -75,7 +75,8 @@ export function judgeWords(root: HTMLElement, attr: string, isCovered: CoveredAt
       const range = document.createRange();
       range.selectNodeContents(piece);
       const s = share(range, isCovered);
-      if (s !== null) units.push({ start, end, covered: s >= HALF });
+      // A stretch with no box is an open unit: it breaks a merge, as a word with no box does.
+      units.push({ start, end, covered: s !== null && s >= HALF });
       continue;
     }
     if (!canMeasure) {
@@ -92,7 +93,8 @@ export function judgeWords(root: HTMLElement, attr: string, isCovered: CoveredAt
         range.setStart(node, m.index!);
         range.setEnd(node, m.index! + m[0].length);
         const s = share(range, isCovered);
-        if (s !== null) units.push({ start: at + m.index!, end: at + m.index! + m[0].length, covered: s >= HALF });
+        // A word with no box (hidden, in a closed fold) is an open unit of its own, so covered words either side of it are not one range.
+        units.push({ start: at + m.index!, end: at + m.index! + m[0].length, covered: s !== null && s >= HALF });
       }
       at += data.length;
     }
@@ -109,8 +111,11 @@ export function judgeWords(root: HTMLElement, attr: string, isCovered: CoveredAt
   return out;
 }
 
-/** What `reachable` found on an element it took out of the Tab order: its tabindex as it was (null for none). */
-const found = new WeakMap<Element, { readonly was: string | null }>();
+/** What `reachable` found on an element it took out of the Tab order: its tabindex as it was (null for none), and, where its words were not tagged by the renderer, the three attributes it hid them with as they were. */
+const found = new WeakMap<Element, { readonly was: string | null; readonly hidden?: Readonly<Record<string, string | null>> }>();
+
+/** What a covered focusable's own untagged words are hidden with: from a screen reader, from a quote, and (bbcode.css) from a selection. */
+const HIDING: Readonly<Record<string, string>> = { 'aria-hidden': 'true', 'data-kb-covered': '', 'data-kb-quotable': 'hidden' };
 
 /** The tabindex the engine writes: out of the Tab order, still focusable by a script and a press. */
 const OUT = '-1';
@@ -119,29 +124,33 @@ const OUT = '-1';
  * Whether the text of `el` lies wholly under the cover: it has some, and no word of it is outside. A word in a piece the renderer tagged (`[data-kb-at]`) is covered when its piece lies in a covered span (judged
  * once, by `judgeWords`); a word the renderer has no offset for (the words of a `[url]` are not in the post's visible text) is judged here by its own box, as `judgeWords` judges one. Null when `el` has no words.
  */
-function textCovered(el: Element, root: Element, isCovered: CoveredAt): boolean | null {
+function textCovered(el: Element, root: Element, isCovered: CoveredAt): { readonly covered: boolean; readonly untagged: boolean } | null {
   const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   let any = false;
+  let untagged = false;
   for (let node = walk.nextNode(); node; node = walk.nextNode()) {
     const data = node.nodeValue ?? '';
     if (!data.trim()) continue;
     any = true;
     const parent = node.parentElement;
-    if (parent?.closest(`[data-kb-at]`)) {
-      const holder = parent.closest('[data-kb-covered]');
-      if (!holder || !root.contains(holder)) return false;
+    const piece = parent?.closest('[data-kb-at]');
+    if (piece) {
+      // The piece's own mark, never one this function put on `el` (a link marked covered would otherwise hold its own open words shut).
+      if (!piece.hasAttribute('data-kb-covered') || !root.contains(piece)) return { covered: false, untagged };
       continue;
     }
+    untagged = true;
     if (!measures()) continue;
     for (const m of data.matchAll(/\S+/g)) {
       const range = document.createRange();
       range.setStart(node, m.index!);
       range.setEnd(node, m.index! + m[0].length);
       const s = share(range, isCovered);
-      if (s !== null && s < HALF) return false;
+      // A word with no box is open (as in `judgeWords`), so a link holding one is never wholly covered.
+      if (s === null || s < HALF) return { covered: false, untagged };
     }
   }
-  return any ? true : null;
+  return any ? { covered: true, untagged } : null;
 }
 
 /**
@@ -152,16 +161,20 @@ export function reachable(root: HTMLElement, isCovered: CoveredAt | null): HTMLE
   const hid: HTMLElement[] = [];
   for (const el of Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE))) {
     if (el.closest('[data-kb-over-ink]')) continue;
-    let cut = isCovered === null ? false : textCovered(el, root, isCovered);
-    if (cut === null && isCovered !== null) {
+    const words = isCovered === null ? null : textCovered(el, root, isCovered);
+    let cut = words?.covered ?? false;
+    if (words === null && isCovered !== null) {
       const rect = el.getBoundingClientRect();
       cut = rect.width > 0 && rect.height > 0 && isCovered(rect.left + rect.width / 2, rect.top + rect.height / 2);
     }
     const mine = found.get(el);
     if (cut) {
       if (mine || el.getAttribute('tabindex') === OUT) continue;
-      found.set(el, { was: el.getAttribute('tabindex') });
+      // Words the renderer did not tag (a link's) have no span to hide them, so the focusable that holds them is hidden whole.
+      const hidden = words?.untagged ? Object.fromEntries(Object.keys(HIDING).map((a) => [a, el.getAttribute(a)])) : undefined;
+      found.set(el, { was: el.getAttribute('tabindex'), ...(hidden ? { hidden } : null) });
       el.setAttribute('tabindex', OUT);
+      if (hidden) for (const [a, v] of Object.entries(HIDING)) el.setAttribute(a, v);
       hid.push(el);
     } else if (mine) {
       found.delete(el);
@@ -169,6 +182,7 @@ export function reachable(root: HTMLElement, isCovered: CoveredAt | null): HTMLE
       if (el.getAttribute('tabindex') === OUT) {
         if (mine.was === null) el.removeAttribute('tabindex'); else el.setAttribute('tabindex', mine.was);
       }
+      if (mine.hidden) for (const [a, v] of Object.entries(mine.hidden)) { if (v === null) el.removeAttribute(a); else el.setAttribute(a, v); }
     }
   }
   return hid;

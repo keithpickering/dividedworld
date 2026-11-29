@@ -199,7 +199,7 @@ const COVERED_ATTRS = { 'data-kb-covered': '', 'aria-hidden': true, 'data-kb-quo
 
 /**
  * A text piece's words as the engine finds them again: inside a span that says the piece's offset into the visible text, and, where the piece lies in a covered range, hidden from a screen reader, a quote and a selection.
- * Drawn inside whatever run draws the piece (a run's `render` is given this as its `text`, which every run draws as a child, never reads as a string), so a covered run is still the run's element.
+ * Drawn inside whatever run draws the piece (a run's `render` is given this as `drawn`, which every run draws as its child in place of `text`, so `text` stays the plain words), so a covered run is still the run's element.
  */
 function pieceAt(words: string, at: number, cover: readonly CoveredRange[]): ReactNode {
   return <span key={`at${at}`} data-kb-at={at} {...(isCoveredAt(cover, at) ? COVERED_ATTRS : null)}>{words}</span>;
@@ -238,9 +238,9 @@ function layeredText(n: Extract<BbNode, { type: 'text' | 'noparse' | 'autolink' 
       let part = from;
       for (const e of cuts || layered.cover ? cutsOf(layered, from, to, cuts) : [to]) {
         const words = n.text.slice(part - at, e - at);
-        // With a cover registered the words go in a span of their own; the run is given it in the words' place, so the run's element is still drawn around it.
+        // With a cover registered the words go in a span of their own; the run is given it as `drawn`, to draw in the words' place, so the run's element is still drawn around it.
         const drawn: ReactNode = layered.cover ? pieceAt(words, part, layered.cover) : words;
-        out.push(st.run ? st.run.render({ text: drawn as string, key: `${st.run.key}@${part}` }) : drawn);
+        out.push(st.run ? st.run.render({ text: words, drawn, key: `${st.run.key}@${part}` }) : drawn);
         // The trail follows the piece that ends the run's drawn words: the stretch ends here, and at the run's own end (not under a higher run).
         // A run that stands draws its trail by the standing rule, once.
         if (e === to && st.run?.trail && !st.run.stands && st.end === to && st.end === Math.min(st.run.end, layered.text.length)) out.push(st.run.trail(`${st.run.key}~trail`));

@@ -3,7 +3,7 @@
  * over x. Note for the plan: DOM tests are `.test.tsx` (vitest's jsdom project); the plan named `judge.test.ts`, which runs under node with no DOM.
  */
 import { afterEach, describe, expect, test } from 'vitest';
-import { judgeWords, reachable } from './judge.ts';
+import { judgeWords, reachable, wordCovered } from './judge.ts';
 
 const WIDTH = 100;
 let restore: (() => void) | null = null;
@@ -82,6 +82,17 @@ describe('judgeWords', () => {
     expect(judgeWords(root, 'data-kb-at', () => true)).toEqual([]);
   });
 
+  test('a word with no box between two covered words is open: it keeps them apart', () => {
+    const root = mount('<span data-kb-at="0">one two three</span>');
+    const had = Object.getOwnPropertyDescriptor(Range.prototype, 'getClientRects');
+    Object.defineProperty(Range.prototype, 'getClientRects', {
+      configurable: true,
+      value(this: Range) { return this.toString() === 'two' ? [] : [{ left: 0, right: 100, top: 0, bottom: 10, width: 100, height: 10 }]; },
+    });
+    restore = () => { if (had) Object.defineProperty(Range.prototype, 'getClientRects', had); else delete (Range.prototype as { getClientRects?: unknown }).getClientRects; };
+    expect(judgeWords(root, 'data-kb-at', () => true)).toEqual([[0, 3], [8, 13]]);
+  });
+
   test('no pieces, no ranges', () => {
     expect(judgeWords(mount('<p>none</p>'), 'data-kb-at', () => true)).toEqual([]);
   });
@@ -153,5 +164,73 @@ describe('reachable', () => {
     link.querySelector('[data-kb-covered]')!.removeAttribute('data-kb-covered');
     reachable(root, () => false);
     expect(link.getAttribute('tabindex')).toBe('-1');
+  });
+});
+
+describe('reachable, words the renderer did not tag (a [url]\'s)', () => {
+  /** Every word has the same box, so the cover stub decides alone. */
+  const boxes = (except?: string) => {
+    const had = Object.getOwnPropertyDescriptor(Range.prototype, 'getClientRects');
+    Object.defineProperty(Range.prototype, 'getClientRects', {
+      configurable: true,
+      value(this: Range) { return this.toString() === except ? [] : [{ left: 0, right: 100, top: 0, bottom: 10, width: 100, height: 10 }]; },
+    });
+    restore = () => { if (had) Object.defineProperty(Range.prototype, 'getClientRects', had); else delete (Range.prototype as { getClientRects?: unknown }).getClientRects; };
+  };
+
+  test('a link whose own words are covered is hidden from a screen reader and a quote too, and restored exactly when open', () => {
+    boxes();
+    const root = mount('<a href="/x" tabindex="0" aria-hidden="false">link words</a>');
+    const link = root.querySelector('a')!;
+    reachable(root, () => true);
+    expect(link.getAttribute('tabindex')).toBe('-1');
+    expect(link.getAttribute('aria-hidden')).toBe('true');
+    expect(link.hasAttribute('data-kb-covered')).toBe(true);
+    expect(link.getAttribute('data-kb-quotable')).toBe('hidden');
+    reachable(root, () => false);
+    expect(link.getAttribute('tabindex')).toBe('0');
+    expect(link.getAttribute('aria-hidden')).toBe('false');
+    expect(link.hasAttribute('data-kb-covered')).toBe(false);
+    expect(link.hasAttribute('data-kb-quotable')).toBe(false);
+  });
+
+  test('a link with one open untagged word is left alone, and one the cover marked is not held shut by its own mark', () => {
+    boxes();
+    const root = mount('<a href="/x">one <span data-kb-at="0">two</span></a>');
+    const link = root.querySelector('a')!;
+    reachable(root, (x) => x < 0);
+    expect(link.hasAttribute('aria-hidden')).toBe(false);
+    expect(link.hasAttribute('data-kb-covered')).toBe(false);
+  });
+
+  test('a link with an untagged word that has no box is open (a word with no box is never covered)', () => {
+    boxes('two');
+    const root = mount('<a href="/x">one two three</a>');
+    expect(reachable(root, () => true)).toEqual([]);
+    expect(root.querySelector('a')!.hasAttribute('aria-hidden')).toBe(false);
+  });
+
+  test('what a card lifted over its cover is never marked', () => {
+    boxes();
+    const root = mount('<span data-kb-over-ink=""><a href="/x">link words</a></span>');
+    reachable(root, () => true);
+    expect(root.querySelector('a')!.hasAttribute('aria-hidden')).toBe(false);
+  });
+});
+
+describe('wordCovered', () => {
+  const range = (root: HTMLElement): Range => { const r = document.createRange(); r.selectNodeContents(root); return r; };
+
+  test('a browser that cannot measure a range finds it covered, as judgeWords does', () => {
+    const root = mount('<span>one</span>');
+    expect(typeof Range.prototype.getClientRects).not.toBe('function');
+    expect(wordCovered(range(root), () => false)).toBe(true);
+  });
+
+  test('a range with no box is open, and a measured one is covered at half or more', () => {
+    const root = mount('<span data-kb-at="0">one</span>');
+    measure(root);
+    expect(wordCovered(range(root), under(40))).toBe(false);
+    expect(wordCovered(range(root), under(60))).toBe(true);
   });
 });

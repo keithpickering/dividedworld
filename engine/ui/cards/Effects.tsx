@@ -469,6 +469,8 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
   const [covered, setCovered] = useState<readonly CoveredRange[]>(NO_RANGES);
   /* The words as they were when last judged: a mutation that leaves the text alone is the renderer's own cutting (or a card's drawing around the words), and is not a reason to measure. */
   const judgedText = useRef<string | null>(null);
+  /* Whether `reachable` has been run with a cover on and not yet given everything back: only then is there anything for it to undo. */
+  const touched = useRef(false);
   const isCovered = useCallback((x: number, y: number) => covers.all().some((c) => (c.reading ?? c.at)(x, y)), [covers]);
   const judge = useCallback(() => {
     if (!box) return;
@@ -505,6 +507,9 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
   /* After the renderer has drawn the ranges: Tab, then focus. The covers' version is a dependency too, since a control with no words is judged at its center whatever the ranges did. */
   useLayoutEffect(() => {
     if (!box) return;
+    /* A post no cover has been on has nothing to take out or give back: it is not searched, on mount or on any later version. */
+    if (!on && !touched.current) return;
+    touched.current = on;
     const hid = reachable(box, on ? isCovered : null);
     const active = document.activeElement;
     if (!on || !(active instanceof HTMLElement) || !hid.includes(active)) return;

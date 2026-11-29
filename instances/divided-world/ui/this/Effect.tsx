@@ -83,7 +83,7 @@ export function ThisEffect({ post, plays, show, redrawn, children }: EffectProps
     const plain = { ink: 'bright' as const, below: { label: labelOf(wordsOf(play)), art: artOf } };
     return {
       start: at.start, end: at.end, key: `this:${play.id}`, z: Z, mode: 'wrap', plain,
-      render: ({ text: words, key }) => <span key={key} className="dw-this-hl" data-dw-this-piece={play.id}>{words}</span>,
+      render: ({ text: words, drawn, key }) => <span key={key} className="dw-this-hl" data-dw-this-piece={play.id}>{drawn ?? words}</span>,
       /* A card that redraws the words as plain text opens no gap: the note is its `plain.below`. */
       ...(redrawn ? null : {
         stands: true as const,

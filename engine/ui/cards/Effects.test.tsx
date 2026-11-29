@@ -598,11 +598,25 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
     const { container } = mount();
     expect(container.querySelector('[data-kb-covered]')).toBeNull();
     act(() => setShut(true));
-    expect([...container.querySelectorAll('[data-kb-covered]')].map((e) => e.textContent)).toEqual(['shut words']);
+    expect([...container.querySelectorAll('[data-kb-covered]')].map((e) => e.textContent)).toEqual(['shut words', 'link phrase']);
     expect(container.querySelector('a')!.getAttribute('tabindex')).toBe('-1');
+    expect(container.querySelector('a')!.getAttribute('aria-hidden')).toBe('true');
     act(() => setShut(false));
     expect(container.querySelector('[data-kb-covered]')).toBeNull();
     expect(container.querySelector('a')!.hasAttribute('tabindex')).toBe(false);
+  });
+
+  test('a post no cover has ever been on is never searched for focusables', () => {
+    stub();
+    const seen = vi.spyOn(Element.prototype, 'querySelectorAll');
+    const { container } = mount();
+    const searched = () => seen.mock.calls.filter(([q], i) => String(q).includes('a[href]') && (seen.mock.contexts[i] as Element).hasAttribute('data-kb-words-box')).length;
+    expect(searched()).toBe(0);
+    act(() => setShut(true));
+    expect(searched()).toBeGreaterThan(0);
+    act(() => setShut(false));
+    expect(container.querySelector('a')!.hasAttribute('tabindex')).toBe(false);
+    seen.mockRestore();
   });
 
   test('focus on a link that becomes covered moves to the mark of the card that covered it', () => {
@@ -628,7 +642,7 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
   test('a browser that cannot measure a range finds every word covered while a cover is registered', () => {
     const { container } = mount();
     act(() => setShut(true));
-    expect([...container.querySelectorAll('[data-kb-covered]')].map((e) => e.textContent).join('')).toBe('open shut words  more');
+    expect([...container.querySelectorAll('[data-kb-covered]')].map((e) => e.textContent).join('')).toBe('open shut words link phrase more');
     expect(container.querySelector('a')!.getAttribute('tabindex')).toBe('-1');
   });
 
