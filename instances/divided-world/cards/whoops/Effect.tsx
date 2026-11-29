@@ -26,7 +26,7 @@
  * under ink are answered without reading a pixel, each screen's own. A wash takes some of the field each pass (`WASH_TAKES`), so a
  * thin arm clears in a pass and a core takes several; a pen adds to the field and melts into it, with a bulb at its end and
  * drops from a quick lift. The author's pen strokes (written back in a layer's ink) are that layer's ink like the splat: a reader's
- * stroke scrubs them on their screen, a line under one is hidden from a screen reader, and the layers above them cover them. A
+ * stroke scrubs them on their screen, a line under one is covered, and the layers above them cover them. A
  * stroke's points are packed when saved (points.ts). The canvases only show the model, and only for the bands of a post near the
  * viewport (docs/plans/2026-11-12-whoops-followups-design.md, section 1): a page can hold many splatted posts, one post can be
  * 20,000px tall, and a canvas is megabytes, so nothing is sized to the post, and a tall post is drawn at the density a short one is.
@@ -47,9 +47,12 @@
  * replaces the saved state, so sending it twice is the same as once); a refusal is shown and not retried. A layer washed to the instance's share (`cardSettings['whoops.clean']`) is
  * clean: the author's save says so for everyone, and a reader who gets there sees it fade on their own.
  *
- * Screen readers. A line of text under ink is hidden from them as from the eye (the body is `inert`
- * while any line is covered) and the lines clear of it are read out from a hidden copy, each once it is
- * uncovered. A post with no ink left is plain again.
+ * What the ink covers ("An obstacle blocks only what it sits on"). The words are never `inert` as a whole: the card says where its
+ * live ink covers them (`EffectProps.obscure`: `LayerInk.covers` at a viewport point, or everywhere while the ink is not built, as
+ * nothing is read before the model says what is) and the engine holds the gate. A line clear of the ink is pressed, tabbed to, read
+ * out, selected, copied and quoted as on any post, and a line under it is not. A cover is a new object whenever what it says may
+ * have changed (a stroke ends, a saved state is built, the box is measured again, a layer is washed clean), never during a move.
+ * The lines a scrub has just uncovered are said as news in a polite region. A post with no ink left covers nothing.
  *
  * In a play's moment (`moment`, docs/plans/2026-11-16-playable-moments-design.md, sections 2, 3 and 6) it is the live effect for a reader who
  * is nobody: each layer starts as its saved state says and a scrub washes more on this screen, with the reader's controls and a fade for a layer
@@ -295,7 +298,7 @@ interface View {
   readonly fading: boolean;
 }
 
-export function Effect({ post, plays, states, reader: given, save, place, show, met, moment, ink: registry, children }: EffectProps) {
+export function Effect({ post, plays, states, reader: given, save, place, show, obscure, met, moment, ink: registry, children }: EffectProps) {
   /* A moment's reader is nobody by the engine's word, and the effect does not rest on that alone: in a moment no one is the author, so nothing is saved and no tool is chosen. */
   const reader = useMemo(() => (moment === null || !given.author ? given : { ...given, author: false }), [moment, given]);
   const { settings } = useKayfa();
@@ -325,6 +328,9 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
    * the same words said again are a change a screen reader hears (a trailing no-break space on every other one).
    */
   const [uncovered, setUncovered] = useState({ words: '', n: 0 });
+  /** Bumped when what the ink covers may have changed beyond what the cover's own dependencies watch (a stroke ends, a saved state is built); each bump says a new cover. */
+  const [coverTick, setCoverTick] = useState(0);
+  const bumpCover = useCallback(() => setCoverTick((t) => t + 1), []);
   const readBefore = useRef<ReadonlySet<string> | null>(null);
   const [view, setView] = useState<View | null>(null);
   /** How many layers' models (`LayerInk`) are held: none for a post that has left the viewport. */
@@ -678,6 +684,8 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     const before = wasClean.current;
     clean.forEach((c, i) => { if (c && !(before?.[i] ?? true)) cleanedAt.current.set(all[i]!.play.id, performance.now()); });
     wasClean.current = clean;
+    /* A layer washed clean (or live again) changes what is covered. */
+    if (before && clean.some((c, i) => c !== before[i])) bumpCover();
     const lines = textLines.current;
     const fading = !motionReduced() && [...cleanedAt.current.values()].some((t) => performance.now() - t < FADE_MS);
     if (fading) {
@@ -688,7 +696,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
       clean, washed: inks.current.map((ink) => ink.washed), lines,
       covered: coveredLines(lines, inks.current.map((ink, i) => (clean[i] ? null : ink))), fading,
     });
-  }, [cleanOf]);
+  }, [cleanOf, bumpCover]);
 
   /* Rebuild every layer's ink when the splats change (the plays), the box changes (the body's size, or where the frame lies in it) or a saved state arrives, and let it go when the post is far from the viewport. */
   const splats = useMemo<readonly Splat[] | null>(() => (built ? layers.map((l) => makeSplat(l.seed)) : null), [built, layers]);
@@ -710,6 +718,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
       && layers.every((l) => fromStates.get(l.play.id) === was.states.get(l.play.id) || fromStates.get(l.play.id) === lastSent.current.get(l.play.id));
     builtFrom.current = { seeds, w: box.w, h: box.h, top: size.top, payload: post.currentPayload, states: fromStates };
     if (echo) {
+      bumpCover();
       refresh();
       schedulePaint();
       return;
@@ -731,6 +740,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
       const off = size.top / box.h;
       textLines.current = read.length > 0 ? read.map((l) => ({ ...l, top: l.top + off, bottom: l.bottom + off })) : [{ top: 0, bottom: 1, text: body.textContent ?? '' }];
     }
+    bumpCover();
     refresh();
     schedulePaint();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -977,6 +987,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
    * picture is still being built, the stroke is queued on it as the model has it, to be applied once to the grid that arrives.
    */
   const conclude = useCallback((s: Live, lifted?: number) => {
+    bumpCover();
     const drops: Drops | undefined = s.tool === 'ink' ? (lifted === undefined ? 0 : dropsOf(s.trail, lifted)) : undefined;
     lineEnd(s, drops);
     const id = now.current.layers[s.layer]?.play.id;
@@ -991,7 +1002,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     mine.current.set(id, [...(mine.current.get(id) ?? []), ...kept]);
     if (now.current.reader.author) queueSave(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the line helpers are plain functions over refs
-  }, [queueSave]);
+  }, [queueSave, bumpCover]);
 
   /* ------------------------------------------------------------------ a stroke ---- */
 
@@ -1438,10 +1449,30 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
   /* ------------------------------------------------------------------ rendering ---- */
 
   const anyLive = view ? view.clean.some((c) => !c) : true;
-  const covers = view ? view.covered.some(Boolean) : true;
-  /* Until the ink is built the post is treated as covered: nothing is read before the model says what is. */
-  const hidden = anyLive && covers;
-  const read = view && hidden ? view.lines.filter((_, i) => !view.covered[i]) : null;
+  /*
+   * What the ink covers, said to the engine (`EffectProps.obscure`) while any layer is live. `at` maps a viewport point into the box's shares by the
+   * surface's rect, as a press is (`shareAt`), and is true where a live layer's ink covers it, or anywhere while the ink is not built yet: nothing is
+   * read before the model says what is. A new cover is said when the effect runs again, which is when the box is measured again or a bump says what is
+   * covered may have changed; a move changes only the model the same cover reads, so it says nothing.
+   */
+  const coverVersion = useRef(0);
+  useEffect(() => {
+    if (!anyLive) { obscure(null); return; }
+    obscure({
+      version: ++coverVersion.current,
+      at: (x, y) => {
+        const { layers: all, built: ready, surface: el, size: sz } = now.current;
+        const live = all.map((_, i) => !cleanOf(i));
+        if (!live.some(Boolean)) return false;
+        if (!ready || inks.current.length !== all.length || !el || sz.box.w <= 0 || sz.box.h <= 0) return true;
+        const rect = el.getBoundingClientRect();
+        const px = (x - rect.left - el.clientLeft) / sz.box.w, py = (y - rect.top - el.clientTop) / sz.box.h;
+        return inks.current.some((ink, i) => live[i] && ink.covers(px, py));
+      },
+    });
+  }, [anyLive, coverTick, held, size.box.w, size.box.h, size.left, size.top, surface, near, built, cleanOf, obscure]);
+  useEffect(() => () => obscure(null), [obscure]);
+  /* What the lines are, as the view has them, and which are covered: only for the news of what a scrub uncovers. */
   /*
    * What each change of the view uncovered: a line covered before and readable now, known by its words (and which of the same words
    * it is), so a relayout that renumbers the lines says nothing. The first view only sets what was readable, and a post washed clean
@@ -1539,7 +1570,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
       data-kb-splat={splats?.map((sp) => `${sp.placement.cx},${sp.placement.cy}`).join(' ')}
     >
       <div ref={frameRef} className="kb-whoops-frame" style={cellEl ? { overflow: 'visible' } : undefined}>
-        <div ref={layoutRef} data-kb-whoops-layout="" inert={hidden}>
+        <div ref={layoutRef} data-kb-whoops-layout="">
           {children}
         </div>
         {near && fixed && built && (
@@ -1564,15 +1595,9 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
           </>
         )}
       </div>
-      {read && read.length > 0 && (
-        <div className="kb-visually-hidden" data-kb-readout>
-          {read.map((line, i) => <span key={i}>{line.text} </span>)}
-        </div>
-      )}
       {/*
         * What a screen reader is told, in regions on the page from the start and empty until they speak (WCAG 4.1.3; #89 P2-1): the
-        * lines a scrub has just uncovered, and the save's report. The readout above is for reading, never said as news. The
-        * report's visible copy is the Lens's (`CardView.report`).
+        * lines a scrub has just uncovered, and the save's report. The report's visible copy is the Lens's (`CardView.report`).
         */}
       <p className="kb-visually-hidden" aria-live="polite" data-kb-uncovered>{uncovered.words}{uncovered.words && uncovered.n % 2 === 0 ? '\u00a0' : ''}</p>
       <p className="kb-visually-hidden" role="status" data-kb-report>{report}</p>
