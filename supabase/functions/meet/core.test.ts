@@ -134,7 +134,7 @@ function fakeDb(w: World = {}) {
         mostInFlight = Math.max(mostInFlight, inFlight);
         await new Promise((r) => setTimeout(r, 1));
         inFlight -= 1;
-        const failure = w.failParts === 'all' ? new DatabaseError(`${fn}: canceling statement due to statement timeout`, '57014', 500) : w.failParts?.[part.key];
+        const failure = w.failParts === 'all' ? new DatabaseError(`${fn}: canceling statement due to statement timeout`, '57014', 500, 'canceling statement due to statement timeout') : w.failParts?.[part.key];
         if (failure) throw failure;
         const whole: Record<string, unknown> = { threads: [{ thread: HOT, title: 'Pineapple', board: 'Mario Fan Games', posts: 4, heat: 1, controversy: 0.5, length: 9 }], boards: [{ id: HOT, name: 'Mario Fan Games', premise: 'Games by fans.', posts: 4 }], standings: [], moves: [], quotes: [], bossReactions: [], excerpts: [], conversations: [], ...(w.requests ? { requests: w.requests } : {}), ...(w.digest ?? {}) };
         const list = whole[part.key];
@@ -443,7 +443,7 @@ test('a meeting that throws after it begins closes its row failed with the real 
   assert.match(f.state.failed[0]!.error, /apply_meeting/);
 });
 
-const TIMEOUT = () => new DatabaseError('digest_excerpts: canceling statement due to statement timeout', '57014', 500);
+const TIMEOUT = () => new DatabaseError('digest_excerpts: canceling statement due to statement timeout', '57014', 500, 'canceling statement due to statement timeout');
 
 test('26 Nov: a digest part that times out is left out, the meeting goes on and says so to the model and on its record', async () => {
   const d = fakeDb({ failParts: { excerpts: TIMEOUT() } });
@@ -456,7 +456,8 @@ test('26 Nov: a digest part that times out is left out, the meeting goes on and 
   const prompt = m.chats[0]!.messages[0]!.content;
   assert.match(prompt, /These parts of the board could not be read today: the top posts\. Do not take them as empty\./);
   assert.match(prompt, /Pineapple/, 'the parts that were read are shown');
-  assert.deepEqual(d.state.applied[0]!.payload.record.digest, { missing: [{ part: 'excerpts', error: 'digest_excerpts: canceling statement due to statement timeout' }] });
+  assert.deepEqual(d.state.applied[0]!.payload.record.digest, { missing: [{ part: 'excerpts', error: 'digest_excerpts: canceling statement due to statement timeout', code: '57014' }] });
+  assert.equal(d.count('digest_excerpts'), 1, 'a part that fails is skipped, not retried');
   const clean = fakeDb();
   const cm = fakeModels(answer([rename(0)]));
   await run(clean.db, cm.models, quiet, SLOT, clock, noFeeds);
@@ -472,6 +473,36 @@ test('a transport failure leaves a part out as a database error does, and any ot
   const bug = fakeDb({ failParts: { moves: new TypeError('x is not a function') } });
   await assert.rejects(run(bug.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds), /x is not a function/);
   assert.deepEqual(bug.state.failed.map((f) => f.outcome), ['failed']);
+});
+
+test('a database error\'s details (which can carry a row\'s values) never reach the meeting record', async () => {
+  const SENTINEL = 'SECRET-ROW-VALUE-7731';
+  const d = fakeDb({ failParts: { excerpts: new DatabaseError(`digest_excerpts: boom (Key (owner)=(${SENTINEL}))`, '23505', 500, 'boom') } });
+  const out = await run(d.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok');
+  const record = d.state.applied[0]!.payload.record;
+  assert.doesNotMatch(JSON.stringify(record), new RegExp(SENTINEL));
+  assert.deepEqual(record.digest.missing, [{ part: 'excerpts', error: 'digest_excerpts: boom', code: '23505' }]);
+});
+
+test('a part that answers null or a non-object is left out as unreadable, not thrown as a TypeError', async () => {
+  for (const bad of [null, 'text', 7]) {
+    const d = fakeDb();
+    const base = d.db.rpc.bind(d.db);
+    d.db.rpc = (async (fn: string, args: Record<string, unknown>) => (fn === 'digest_quotes' ? bad : base(fn, args))) as typeof d.db.rpc;
+    const out = await run(d.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds);
+    assert.equal(out.status, 'ok', JSON.stringify(bad));
+    assert.deepEqual(d.state.applied[0]!.payload.record.digest, { missing: [{ part: 'quotes', error: 'digest_quotes: an unreadable answer' }] });
+  }
+});
+
+test('once the digest read was attempted, every close carries digest.missing, empty when nothing was missing', async () => {
+  const a = fakeDb({ failOn: 'apply_meeting' });
+  await assert.rejects(run(a.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds), /connection dropped/);
+  assert.deepEqual(a.state.failed[0]!.record.digest, { missing: [] });
+  const b = fakeDb({ failOn: 'staff_memory_latest' });
+  await assert.rejects(run(b.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds), /connection dropped/);
+  assert.deepEqual(b.state.failed[0]!.record.digest, { missing: [] });
 });
 
 test('every part failing fails the meeting with the plain error, and the record keeps each part\'s error', async () => {
@@ -903,8 +934,8 @@ test('no judgment reads who owns a mask: the meeting reads no owner, class or re
   const d = fakeDb(modWorld());
   const m = fakeModels(answer([], { orders: [orderFor(MOD_A, [BOARD], 1)] }));
   await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
-  // The digest's own parts read public counts only (digest_boss_reactions holds the tallies on the Boss's own posts), so they are not what this reads.
-  const reads = new Set(d.calls.map((c) => c.fn).filter((fn) => !DIGEST_PARTS.some((p) => p.fn === fn)));
+  // digest_boss_reactions is the one exemption: it reads only the reaction counts on the Boss's own public posts.
+  const reads = new Set(d.calls.map((c) => c.fn).filter((fn) => fn !== 'digest_boss_reactions'));
   assert.deepEqual([...reads].filter((fn) => /owner|class|reactor|reaction/.test(fn)), []);
   assert.ok(!/owner|reactor/i.test(m.chats[0]!.system.slice(m.chats[0]!.system.indexOf('Your Mod Bots.'))));
 });

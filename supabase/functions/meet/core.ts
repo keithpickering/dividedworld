@@ -176,34 +176,48 @@ type PartResult = { part: string; outcome: 'ok' } | { part: string; outcome: 're
 
 const said = (e: unknown): string => clip(e instanceof Error ? e.message : String(e), 500);
 
-/** A digest part that could not be read, and what the database or the network said. */
-export interface MissingPart { readonly part: string; readonly error: string }
+/** A digest part that could not be read, and what the database or the network said (a database error's code too; never its details, which can carry a row's values). */
+export interface MissingPart { readonly part: string; readonly error: string; readonly code?: string }
+
+/** Thrown when no digest part could be read; carries each part's reason so the meeting's record keeps it. */
+export class DigestUnreadable extends Error {
+  readonly missing: readonly MissingPart[];
+  constructor(missing: readonly MissingPart[]) { super('the digest could not be read: every part failed'); this.missing = missing; }
+}
 
 /** What a digest part answers (0464): its list, the ids of the characters it names, and the one extra key a part carries. */
 interface PartAnswer { readonly list: unknown; readonly named?: readonly string[]; readonly boardDays?: number; readonly requestsWaiting?: number }
 
 /**
  * Reads the digest part by part (supabase/migrations/0464_digest_parts.sql; the staff reliability design, D2 and D3), one after another and never in parallel, each its own statement with its own limit.
- * A part that fails with a database error or a transport failure (after the rpc layer's own retry) is left out and pushed onto `missing`; the renderer then says it could not be read. Any other error is a bug and is thrown.
- * The characters the parts name are read last, in one call whose failure fails the meeting: without it no one in the digest can be named. So does a digest in which every part failed.
+ * A part that fails with a database error or a transport failure, or answers something that is not an object, is left out and returned in `missing`; the renderer then says it could not be read. Any other error is a bug and is thrown.
+ * A TransportError reaches here only after rpc.ts's own retries, so a dead network costs up to 13 retried reads before the meeting fails. That is accepted: design D3 says a transport failure after the rpc layer's retry is left out, and each part is read once.
+ * The characters the parts name are read last, in one call whose failure fails the meeting: without it no one in the digest can be named. So does a digest in which every part failed (DigestUnreadable).
  */
-export async function readDigest(db: Db, since: string, until: string, missing: MissingPart[] = []): Promise<RawDigest> {
+export async function readDigest(db: Db, since: string, until: string): Promise<{ digest: RawDigest; missing: MissingPart[] }> {
   const got: Record<string, PartAnswer> = {};
+  const missing: MissingPart[] = [];
   for (const part of DIGEST_PARTS) {
     try {
-      got[part.key] = await db.rpc<PartAnswer>(part.fn, { since, until });
+      const answer = await db.rpc<PartAnswer | null>(part.fn, { since, until });
+      if (answer === null || typeof answer !== 'object') {
+        missing.push({ part: part.key, error: `${part.fn}: an unreadable answer` });
+        continue;
+      }
+      got[part.key] = answer;
     } catch (e) {
-      if (!(e instanceof DatabaseError || e instanceof TransportError)) throw e;
-      missing.push({ part: part.key, error: said(e) });
+      if (e instanceof DatabaseError) missing.push({ part: part.key, error: clip(`${part.fn}: ${e.reason}`, 500), code: e.code });
+      else if (e instanceof TransportError) missing.push({ part: part.key, error: said(e) });
+      else throw e;
     }
   }
-  if (missing.length === DIGEST_PARTS.length) throw new Error('the digest could not be read: every part failed');
+  if (missing.length === DIGEST_PARTS.length) throw new DigestUnreadable(missing);
   const ids = [...new Set(Object.values(got).flatMap((a) => a.named ?? []))];
   const characters = await db.rpc<RawDigest['characters']>('digest_characters', { ids });
   const list = <T>(key: string): readonly T[] => (got[key]?.list ?? []) as readonly T[];
   // The lists a database before 0433 never had stay absent when their part is missing, so their section is left out and not read as empty; `missing` names them.
   const optional = <K extends 'polls' | 'spins' | 'plays' | 'standouts' | 'requests'>(key: K): Partial<Pick<RawDigest, K>> => (got[key] === undefined ? {} : { [key]: got[key]!.list } as Partial<Pick<RawDigest, K>>);
-  return {
+  const digest: RawDigest = {
     since,
     until,
     threads: list('threads'),
@@ -220,6 +234,7 @@ export async function readDigest(db: Db, since: string, until: string, missing: 
     characters,
     ...(missing.length ? { missing: DIGEST_PARTS.filter((p) => missing.some((m) => m.part === p.key)).map((p) => p.key) } : {}),
   };
+  return { digest, missing };
 }
 
 /** The most tokens each part of the meeting may answer with, by the part's key (the moves are the long one). */
@@ -249,13 +264,14 @@ export async function runMeeting(
   // The parts run so far, outside the try so that a close after an infrastructure error still carries them.
   const parts: PartResult[] = [];
   // The digest parts that could not be read, kept outside the try for the same reason: a meeting that fails later still says what it was not shown.
-  const missingParts: MissingPart[] = [];
-  const digestRecord = () => ({ digest: { missing: missingParts } });
+  // Null until the digest read was attempted; from then on every close carries it, `[]` when nothing was missing.
+  let missingParts: readonly MissingPart[] | null = null;
+  const digestRecord = () => (missingParts ? { digest: { missing: missingParts } } : {});
   // Past this point the row is open: whatever throws is written onto it (best effort) and thrown again, so the error survives the next slot's generic close.
   try {
 
     const close = async (outcome: 'failed' | 'rejected' | 'off', error: string | null, record: Record<string, unknown> = {}) => {
-      await db.rpc('fail_meeting', { meeting, outcome, error, record: { ...record, ...(missingParts.length ? digestRecord() : {}) } });
+      await db.rpc('fail_meeting', { meeting, outcome, error, record: { ...record, ...digestRecord() } });
     };
 
     if (!settings.systemEnabled) {
@@ -291,7 +307,16 @@ export async function runMeeting(
     // A character with no profile row reads null; it takes the instance's default, else the engine's it-set. A persona's own set is its file's, else the same.
     const instanceSet = pronounsOr(settings.pronouns, ENGINE_DEFAULT_PRONOUNS);
     const personaSet = (own: Parameters<typeof pronounsOr>[0]) => pronounsOr(own, instanceSet);
-    const digest = withPronouns(await readDigest(db, new Date(sinceAt).toISOString(), slotIso, missingParts), instanceSet);
+    missingParts = []; // the read is attempted: a failure inside it still closes the row with what it found
+    let read;
+    try {
+      read = await readDigest(db, new Date(sinceAt).toISOString(), slotIso);
+    } catch (e) {
+      if (e instanceof DigestUnreadable) missingParts = e.missing;
+      throw e;
+    }
+    missingParts = read.missing;
+    const digest = withPronouns(read.digest, instanceSet);
     // The requests waiting for the Boss's ruling, as the digest renders them: bounded by meetingMost and then by the reader's readMost over the bodies, whole or left out. The ones left out are not shown, so not answerable, and stay waiting.
     const requestLimits: RequestLimits = { readMost: settings.pool.readMost, meetingMost: settings.staffRequests.meetingMost };
     const shownReqs = shownRequests(digest.requests ?? [], requestLimits).shown;
@@ -619,7 +644,7 @@ export async function runMeeting(
     };
   } catch (e) {
     try {
-      await db.rpc('fail_meeting', { meeting, outcome: 'failed', error: said(e), record: { ...(parts.length ? { parts } : {}), ...(missingParts.length ? digestRecord() : {}) } });
+      await db.rpc('fail_meeting', { meeting, outcome: 'failed', error: said(e), record: { ...(parts.length ? { parts } : {}), ...digestRecord() } });
     } catch {
       // The close failed too: the original error is the one that matters.
     }
