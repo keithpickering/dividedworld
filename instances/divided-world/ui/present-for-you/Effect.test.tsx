@@ -182,6 +182,14 @@ describe('the box, for the post\'s author', () => {
     expect(screen.getByRole('status')).toHaveTextContent("It could not land: this post is warded. It went back to Wario's hand.");
   });
 
+  test('a gift whose card left the game says so, and never that it went back to the giver', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    draw({ author: true }, { open: async () => ({ ok: true, value: { box: 'box1', did: 'returned', gift: null, why: 'that card has left the game' } }) });
+    await press();
+    expect(screen.getByRole('status')).toHaveTextContent('It held a card that has left the game.');
+    expect(screen.getByRole('status')).not.toHaveTextContent(/went back/u);
+  });
+
   test('the gift the open answered with is added to the thread\'s plays at once, so it shows though the channel dropped', async () => {
     document.documentElement.setAttribute('data-kb-motion', 'reduce');
     const add = vi.fn();
