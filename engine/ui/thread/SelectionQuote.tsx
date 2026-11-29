@@ -22,6 +22,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Act } from '../data/api.ts';
+import { coversOfBody } from '../cards/obscure.ts';
+import { wordCovered } from '../cards/judge.ts';
 
 export interface Selected {
   /** The post body the selection lies in. */
@@ -49,8 +51,11 @@ function bodyAt(node: Node): { readonly body: HTMLElement; readonly seq: number 
   return Number.isInteger(seq) && seq > 0 ? { body, seq } : null;
 }
 
-/** The shown words of `range` inside `body`. */
-function shownWords(body: HTMLElement, range: Range): string {
+/**
+ * The shown words of `range` inside `body`. With a `judge` (where a card's cover is, in viewport px) a word covered at its box's center row, half or more of it, is left out too, as a skipped element is: the word
+ * and the spaces after it go, so no double space is left and a line break stays (docs/plans/2026-11-29-obstacles-block-what-they-cover-design.md, section 2.3).
+ */
+export function shownWords(body: HTMLElement, range: Range, judge?: (x: number, y: number) => boolean): string {
   let out = '';
   /* True while the last thing written is a line break the walk made itself (a block edge), not one the player typed. */
   let fresh = false;
@@ -59,7 +64,14 @@ function shownWords(body: HTMLElement, range: Range): string {
     if (n.nodeType === 3) {
       if (!range.intersectsNode(n)) return;
       const data = (n as Text).data;
-      const part = data.slice(n === range.startContainer ? range.startOffset : 0, n === range.endContainer ? range.endOffset : data.length);
+      const from = n === range.startContainer ? range.startOffset : 0;
+      let part = data.slice(from, n === range.endContainer ? range.endOffset : data.length);
+      if (judge) part = part.replace(/\S+[ \t]*/gu, (word, at: number) => {
+        const r = document.createRange();
+        r.setStart(n, from + at);
+        r.setEnd(n, from + at + word.trimEnd().length);
+        return wordCovered(r, judge) ? '' : word;
+      });
       /* A line the walk started begins at its first word: the space a skipped element left behind is not the line's. Words as typed keep
          their spaces, and so does everything in preformatted text. */
       const keep = !fresh || n.parentElement?.closest('pre') != null;
@@ -93,7 +105,8 @@ export function readRange(range: Range): Selected | null {
   if (!from) return null;
   const to = bodyAt(range.endContainer);
   if (to ? to.body !== from.body : range.endOffset !== 0 || [...document.querySelectorAll<HTMLElement>(BODY)].some((b) => b !== from.body && range.intersectsNode(b))) return null;
-  const text = shownWords(from.body, range);
+  const covers = coversOfBody(from.body);
+  const text = shownWords(from.body, range, covers && covers.all().length > 0 ? (x, y) => covers.all().some((c) => c.at(x, y)) : undefined);
   return text === '' ? null : { ...from, text };
 }
 

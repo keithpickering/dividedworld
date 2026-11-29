@@ -44,6 +44,16 @@ function share(range: Range, isCovered: CoveredAt): number | null {
   return total === 0 ? null : hits / total;
 }
 
+/**
+ * Whether the cover is over half of `range` or more, which is the share that makes a word covered everywhere (`judgeWords`, `textCovered`). A range with no box to judge, or in a browser that cannot
+ * measure one, is not covered here: the quote and the copy keep what they cannot judge (the renderer's own hiding is what `judgeWords` decides).
+ */
+export function wordCovered(range: Range, isCovered: CoveredAt): boolean {
+  if (!measures()) return false;
+  const s = share(range, isCovered);
+  return s !== null && s >= HALF;
+}
+
 /** A word, or a whole replace stretch, and whether it is covered. */
 interface Unit { readonly start: number; readonly end: number; readonly covered: boolean }
 

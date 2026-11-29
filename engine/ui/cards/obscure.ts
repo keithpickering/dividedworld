@@ -6,6 +6,7 @@
  * The store is pure and holds no DOM, so a test drives it with none. `PostEffects` makes one per post (as it makes the ink registry), `MomentEffects` and `VersionEffects` one each.
  */
 import { createContext, useContext, useSyncExternalStore } from 'react';
+import { WORDS_BOX } from './body.ts';
 import type { Obscured } from './types.ts';
 
 /** One post's covers, by card key. */
@@ -73,3 +74,25 @@ export function markPressCovered(event: Event): void { covered.add(event); }
 
 /** Whether the press behind this event was judged covered: an effect inside the words that acts on a pointer-down itself does nothing for a covered press. False for an event the gate never saw. */
 export function pressCovered(event: Event): boolean { return covered.has(event); }
+
+/* The covers of each post's words box, found by the box: a WeakMap, so a box that leaves the page takes its entry with it. */
+const ofBox = new WeakMap<HTMLElement, Covers>();
+
+/** Record `covers` as those of the words box `box` while it is drawn (`PostEffects` does, in `WordsBox` and `WordsIn`); returns the way to take it back, which is cleared on unmount. */
+export function registerCovers(box: HTMLElement, covers: Covers): () => void {
+  ofBox.set(box, covers);
+  return () => { if (ofBox.get(box) === covers) ofBox.delete(box); };
+}
+
+/**
+ * The covers of the post whose words `body` is (or is inside: the renderer's own `.kb-bb` sits inside the words box), or null for words drawn with no effects. What a selection quote and a copy
+ * ask, so they leave out what the post's cards cover, as the reader sees it.
+ */
+export function coversOfBody(body: Element): Covers | null {
+  for (let el: Element | null = body; el; el = el.parentElement) {
+    const found = ofBox.get(el as HTMLElement);
+    if (found) return found;
+    if (el.hasAttribute(WORDS_BOX)) return null;
+  }
+  return null;
+}

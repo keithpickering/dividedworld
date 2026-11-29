@@ -50,7 +50,8 @@ import { driveStore, drivesOfPlays, giftOf, useDriveGifts, type Gifts, type Play
 import { currentVersion, resolveWritten, versionAt, versionsOf } from './written.ts';
 import { actsOnPost, createPlays, hiddenByRewind, inPlayOrder, keepingKeys, livePlays, nextEnd, playOf, playsFallingOn, readSurface, shownPlays, TIMER_MOST, useAt, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
 import { createClaims, NO_INK } from './claims.ts';
-import { createCovers, CoversCtx, type Covers } from './obscure.ts';
+import { createCovers, CoversCtx, registerCovers, type Covers } from './obscure.ts';
+import { useCopyGate } from './copy.ts';
 import { usePressGate } from './press-gate.ts';
 import { judgeWords, reachable } from './judge.ts';
 import { markOf } from './marks.ts';
@@ -520,6 +521,8 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
 function WordsBox({ covers, children }: { readonly covers: Covers; readonly children: ReactNode }) {
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   usePressGate(box, covers);
+  useCopyGate(box, covers);
+  useEffect(() => (box ? registerCovers(box, covers) : undefined), [box, covers]);
   const judged = useJudgedWords(box, covers);
   return <div {...{ [WORDS_BOX]: '' }} ref={setBox}><CoverPieces on={judged.on} covered={judged.covered}>{children}</CoverPieces></div>;
 }
@@ -527,6 +530,8 @@ function WordsBox({ covers, children }: { readonly covers: Covers; readonly chil
 /** The post's words inside the compose's own body element, wherever in the tree the layers put it: the element is the slot's, so it never changes. */
 function WordsIn({ el, covers, children }: { readonly el: HTMLDivElement; readonly covers: Covers; readonly children: ReactNode }) {
   usePressGate(el, covers);
+  useCopyGate(el, covers);
+  useEffect(() => registerCovers(el, covers), [el, covers]);
   const judged = useJudgedWords(el, covers);
   const host = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { const h = host.current; if (h && el.parentNode !== h) h.appendChild(el); });
