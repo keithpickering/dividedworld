@@ -145,8 +145,9 @@ great if we can swing it."
   station in their browser (`readerMemory`). So with ten clips, each post and each reader gets a different lineup. While
   the folder holds no clips, the three drawn placeholders are the library. Once one clip is there, the clips are the
   library and the placeholders are not dealt. A kept set from before the deal, or one whose dealt key the library no
-  longer holds, is dealt again for the stations that need it. **The session's call, for review:** a station that slips
-  is also dealt a fresh channel, so the slip changes what is on as well as where it is. The deal lives in the reader's
+  longer holds, is dealt again for the stations that need it. **A station that slips is also dealt a fresh channel**,
+  so the slip changes what is on as well as where it is. This was the session's proposal, which the owner kept in the PR's
+  review ("Agreed with the recommendations"). The deal lives in the reader's
   browser, not in a setting, so nothing here lands over two releases.
 - **The guard** is `tools/check-clips.mjs` with its self-test `tools/test-clips.mjs`, both in `STEPS`. It fails on:
   - a file in `clips/` with no manifest row, or a row missing its webm or its mp4;
@@ -199,10 +200,16 @@ great if we can swing it."
 - "Where they come from" and "Until the clips arrive" are unchanged. The clips themselves remain open, as section 11
   of that design says.
 
-## 8. Open
+## 8. Reduced motion and a playing clip
+
+**Decided** (the owner, in the PR's review: "Agreed with the recommendations"). **A clip keeps playing under reduced
+motion**, as it does today. A clip is the broadcast picture, not motion the effect adds. The snow and the roll already
+follow reduced motion: the snow is a still pattern that thins, and the hold is a tear line that straightens. Holding the
+clip still would hand those readers a different channel from everyone else's, with no dialogue to follow and no end to
+be kicked along by, and "An accessible path costs what the obstacle costs" asks for the same challenge for every
+reader. A drawn placeholder channel stays one still picture under reduced motion, as now. Its drawing is motion the effect adds.
+
+## 9. Open
 
 - **The clips** themselves: the owner's to cut with `tools/cut-clip.mjs` and to credit. The plan ships the machinery and
   a test fixture, and no clip. Until the first clip lands, the drawn placeholders play as today.
-- **Reduced motion and a playing clip.** Today a clip plays under reduced motion, while a drawn channel is one still
-  picture. This design does not change that. If the owner wants clips held still under reduced motion, that is a
-  separate question.

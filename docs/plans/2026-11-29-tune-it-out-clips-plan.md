@@ -196,6 +196,8 @@ Files: `instances/divided-world/ui/tune-it-out/Cover.tsx`, `Cover.test.tsx`, `tu
   - The `<video>` is `preload="metadata"` and no longer `loop`.
   - Its `ended` event, while tuning, slips the station (the same slip and surge as the timer's, through one `slipStation(i)`
     function both call). The `segmentMs` timer runs only for a drawn channel.
+  - None of this depends on reduced motion: under it, a clip plays, sounds, shows its subtitles and slips at its end
+    exactly as without it (design section 8).
   - The set keeps a `positions` ref, keyed by station and dealt key: the video's `currentTime` is written to it at
     `pause` and on unmount, and set on `loadedmetadata` when the reader comes back. A slip deletes that station's entry,
     so finding the channel again starts the clip over. It is never written to `readerMemory`.
@@ -226,6 +228,11 @@ Files: `instances/divided-world/ui/tune-it-out/Cover.tsx`, `Cover.test.tsx`, `tu
   - with a stubbed `fetch` of a two-cue `.srt` and `currentTime` stubbed at a cue, `.dw-tune-sub` holds the cue's text,
     is `aria-hidden`, comes before the snow canvas in the DOM, and is empty between cues;
   - an `.srt` with a fault shows no subtitles;
+  - **reduced motion** (design section 8; `useFeel` mocked to `null`):
+    - tuned onto a clip, the set still calls the video's `play()`, and still calls `element` for its sound;
+    - `.dw-tune-sub` follows the cues by `timeupdate` alone, because the frame loop does not run;
+    - firing `ended` still slips the station;
+    - a drawn channel is still one still picture (its `draw` is called once at 0, as today);
   - the `.srt` is fetched once for two mounts of the same clip, and never for a post not near the view.
 
 ## Task 6: cutting a clip, and the owner's how-to
@@ -277,6 +284,8 @@ Files: new `tools/cut-clip.mjs`, new `tools/clips/cut.ts`, new `tools/clips/cut.
   `play()` on a clip whose channel is not the picture, so a thread with many tuned posts fetches metadata only.
 - **Kept sets from before.** Readers' browsers already hold kept sets with no `deal`. Check that they are dealt and kept,
   and never refused into a fresh station that loses the reader's dials.
+- **Reduced motion.** A clip keeps playing under reduced motion (design section 8). Check that no reduced-motion branch
+  pauses the clip, skips its sound or skips its slip.
 - **The masks.** Check that nothing in the deal, the positions or the subtitles is sent anywhere, and that the subtitle
   fetch is a same-origin static file.
 - **The build and the page reading one parser.** Check that `check-clips.mjs` imports `srt.ts` itself, and does not copy
