@@ -40,10 +40,14 @@ import type { BoardManifest, Landmark } from '../../board-match.ts';
 
 /** How much lower the bar and what stands under it are than the board draws them: the clearance from the top right cut (the header's last departure). */
 export const CHAMFER_CLEAR = 22;
-/* The card's icon on its tab (docs/plans/2026-11-20-spent-marks-design.md, section 5) is why the Whoops! tab is wider than the record's, and why the tab after it stands further right. */
-export const TAB_ICON_WIDTH = 25.15;
-export const TAB_ICON_SHIFT = 31.67;
-export const TAB_ICON_PHONE_SHIFT = 25.87;
+/*
+ * The card's icon on its tab (docs/plans/2026-11-20-spent-marks-design.md, section 5) is why the Whoops! tab is wider than the record's, and why the tab after it stands further right:
+ * the icon and the 8px gap lens.css sets between it and the name. Each was first measured while base.css's inline-block on the tab's upright beat
+ * lens.css's inline-flex, with no gap, and is 8px more now that the tab lays its icon out as lens.css says.
+ */
+export const TAB_ICON_WIDTH = 33.15;
+export const TAB_ICON_SHIFT = 39.67;
+export const TAB_ICON_PHONE_SHIFT = 33.87;
 
 /** A part of the Lens, held by its place from the dialog's corner. */
 export const part = (id: string, role: string, name: string, more: Partial<Landmark> = {}): Landmark => ({ id, role, name, within: 'dialog', origin: 'dialog', box: 'position', type: false, ...more });
