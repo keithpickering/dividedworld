@@ -136,7 +136,9 @@
 
 /* The Boss's move on a slot: a skewed tag with its words upright, and the link to reverse it in the queue. */
 .kb-machine-tag {
-  display: inline-block;
+  /* An inline flex box, so its upright is a flex item and stands (glass/base.css). */
+  display: inline-flex;
+  align-items: center;
   padding: 2px 10px;
   border: 1px solid var(--kb-glass-salty-text);
   font-size: var(--kb-glass-size-label);

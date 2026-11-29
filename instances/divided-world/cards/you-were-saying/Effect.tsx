@@ -32,12 +32,17 @@
  * whole text and never from what has typed so far. A polite status after it says the start of an erase and its end, and nothing between;
  * when a held key clears the tail, focus moves to that status so the reader is not dropped.
  *
+ * Redrawn (`EffectProps.redrawn`: a card that redraws the post's words holds the reader): no tail is drawn and no clock runs. One mark of a
+ * `TextLayer`, at the text's end, carries the chained texts as an appendix named continued.txt (`TextRun.plain`), joined with nothing between
+ * them as the block draws them; a cleared play is not in it and a play still being written has no text yet, and none is laid when nothing would show.
+ *
  * In a version of the post (`still`: History's version rows) the text is drawn whole from `written`, minus each play whose snapshot says this
  * version was cleared, with no typing, no input, no focus and a cursor that does not blink. In a play's moment (`moment` not null, `still`
  * false) it is the live effect for a reader who is nobody: it types in on view, the erase works and is the screen's own (nothing is saved),
  * and a tail still being written is not drawn.
  */
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import { TextLayer, type TextRun } from '../../../../engine/ui/bbcode/layers.tsx';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import type { EffectProps } from '../../../../engine/ui/cards/types.ts';
@@ -67,7 +72,7 @@ type Holder = 'pointer' | 'key' | 'toggle';
 const clearedFor = (state: unknown, version: string | undefined): boolean =>
   version !== undefined && typeof state === 'object' && state !== null && (state as { cleared?: unknown }).cleared === version;
 
-export function YouWereSayingEffect({ plays, states, written, version, reader, still, moment, save, covered, children }: EffectProps) {
+export function YouWereSayingEffect({ plays, states, written, version, reader, still, moment, save, covered, redrawn, children }: EffectProps) {
   const { settings } = useKayfa();
   const reduced = useMotionReduced();
   const cfg: EraseSettings = {
@@ -87,6 +92,12 @@ export function YouWereSayingEffect({ plays, states, written, version, reader, s
   const spoken = whole.trim().replace(/\.$/u, '');
   /* A tail still being written is not drawn in a moment: the moment's clock does not advance, so it would wait forever. */
   const drawn = texts.length > 0 || (!still && moment === null && waiting);
+
+  /* Redrawn: the chain as one appendix, at the end of the visible text (offsets clamp to it). */
+  const runs = useMemo<readonly TextRun[]>(() => (redrawn && whole !== '' ? [{
+    start: Number.MAX_SAFE_INTEGER, end: Number.MAX_SAFE_INTEGER, key: 'kbywst', z: 0, mode: 'mark',
+    render: ({ key }) => <span key={key} aria-hidden="true" />, plain: { appendix: { name: 'continued.txt', text: whole } },
+  }] : []), [redrawn, whole]);
 
   const latest = useRef({ cfg, total, live, written, version, reader, save, still, moment, covered });
   latest.current = { cfg, total, live, written, version, reader, save, still, moment, covered };
@@ -222,7 +233,7 @@ export function YouWereSayingEffect({ plays, states, written, version, reader, s
       see(showing && !latest.current.covered);
     });
     return () => { stopWatching(); watched.current = false; inView.current = false; stop(); };
-  }, [showing, still, stop, see]);
+  }, [showing, still, redrawn, stop, see]);
   useEffect(() => { if (watched.current && inView.current === covered) see(!covered); }, [covered, see]);
 
   /* Words that arrive while the post is in view type in after the ones before; a new version (an edit) types in whole, and is not the old one's clear. */
@@ -293,6 +304,7 @@ export function YouWereSayingEffect({ plays, states, written, version, reader, s
     onContextMenu: (e: { preventDefault: () => void }) => { if (holds.current.size > 0) e.preventDefault(); },
     onKeyDown, onKeyUp: (e: KeyboardEvent<HTMLSpanElement>) => { if (e.key === 'Backspace') drop('key'); }, onBlur: dropAll,
   } : still ? { role: 'group', 'aria-label': 'Continued by You Were Saying?' } : { 'aria-hidden': true };
+  if (redrawn) return <TextLayer runs={runs}>{children}</TextLayer>;
   return (
     <>
       {children}

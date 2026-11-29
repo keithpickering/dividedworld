@@ -8,6 +8,7 @@ import { failureKind } from '../../engine/ui/data/api.ts';
 import type { AlertsPage, BoardPage, Boot, ContactLink, Estimate, IndexPage, KayfaApi, MyCharactersPage, MyInvite, ProfilePage, QueuePage, RecordPage, ScreenSettings, SeasonPage, Session, ThreadPage, UpdatesPage } from '../../engine/ui/data/api.ts';
 import { fallbackSettings } from './data/settings.ts';
 import { BootProvider } from '../../engine/ui/boot.tsx';
+import { EndSplash } from '../../engine/ui/frame/splash/handoff.ts';
 import { CannotDisplay } from '../../engine/ui/frame/Unavailable.tsx';
 import { applyAppearance } from '../../engine/ui/appearance.ts';
 import { setTiltPreference } from '../../engine/ui/shine/tilt.ts';
@@ -32,7 +33,7 @@ import { seasonAt } from '../../engine/ui/season/Season.tsx';
 import { Captions } from '../../engine/ui/audio/Captions.tsx';
 import { SendToWelcome } from '../../engine/ui/welcome/Welcome.tsx';
 import { SettlementOnLoad } from '../../engine/ui/log/Settlement.tsx';
-import { match, RouterProvider, useLocation, useNavigate, useRouterAccount, useRouterInternals } from '../../engine/ui/router.tsx';
+import { LOAD_LIMIT_MS, match, RouterProvider, useLocation, useNavigate, useRouterAccount, useRouterInternals } from '../../engine/ui/router.tsx';
 import { effectCards } from '../../engine/ui/cards/plays.ts';
 import { boardKey, loadBoard, loadIndex, loadProfile, loadRecord, loadSearch, loadThread, recordKey, searchKey, threadKey, type LoadEnv, type ScreenDoc, type SearchDoc } from '../../engine/ui/screen-docs.ts';
 import { SearchScreen } from '../../engine/ui/search/SearchScreen.tsx';
@@ -378,7 +379,7 @@ function Booted({ api, known, first, children }: { readonly api: KayfaApi; reado
 /**
  * The page waits, empty and busy, for the first load (boot) and for the first route's load: both started together, so the page is as slow as
  * the slower of the two, never the two in a row. The routes are handed to the router at once, which starts the first route's load; a route
- * without a loader needs none.
+ * without a loader needs none. What draws in place of the wait ends the first-load splash in the commit it mounts in.
  */
 function Gate({ routes, ready, children }: { readonly routes: readonly Route[]; readonly ready: boolean; readonly children: ReactNode }) {
   const { shown, attach } = useRouterInternals();
@@ -389,7 +390,7 @@ function Gate({ routes, ready, children }: { readonly routes: readonly Route[]; 
   const waiting = loads && !shown.ready && !shown.failure;
   if (!opened && ready && !waiting) setOpened(true);
   if (!ready || (!opened && waiting)) return <main className="kb-page" aria-busy="true" />;
-  return <>{children}</>;
+  return <><EndSplash />{children}</>;
 }
 
 const EFFECTS: readonly string[] = [...effectCards(instanceUi)];
@@ -409,8 +410,10 @@ export function App({ api }: { readonly api: KayfaApi }) {
   useEffect(() => {
     let live = true;
     setFailed(null);
-    void firstLoad(api, known.current).then((f) => { if (live) { known.current.settings = f.settings; setFirst(f); } }, (error: unknown) => { if (live) setFailed(failureKind(error)); });
-    return () => { live = false; };
+    /* The first load has no other limit once the app claims the splash (the router's LOAD_LIMIT_MS bounds only the route's load): one that has not settled by then ends in CannotDisplay with Try again, and an answer after that is ignored (issue #1301). */
+    const limit = setTimeout(() => { if (live) { live = false; setFailed('silent'); } }, LOAD_LIMIT_MS);
+    void firstLoad(api, known.current).then((f) => { clearTimeout(limit); if (live) { known.current.settings = f.settings; setFirst(f); } }, (error: unknown) => { clearTimeout(limit); if (live) setFailed(failureKind(error)); });
+    return () => { live = false; clearTimeout(limit); };
   }, [api, attempt]);
   const retry = useCallback(() => { known.current.session = null; setFirst(null); setAttempt((n) => n + 1); }, []);
   const initial: PlayerInitial | null = first ? { session: first.session, boot: first.boot, estimate: first.estimate, ...(first.estimateLater ? { estimateLater: first.estimateLater } : {}) } : null;
@@ -420,7 +423,7 @@ export function App({ api }: { readonly api: KayfaApi }) {
         /* No boot: the bare page, with the instance's own words and the way to try again. */
         ? (
           <KayfaProvider value={{ api, instance, ui: instanceUi, settings: fallbackSettings, ...FIXED_CHANCE }}>
-            <main className="kb-page"><CannotDisplay kind={failed} address={window.location.pathname + window.location.search} onRetry={retry} /></main>
+            <main className="kb-page"><EndSplash /><CannotDisplay kind={failed} address={window.location.pathname + window.location.search} onRetry={retry} /></main>
           </KayfaProvider>
         )
         : (

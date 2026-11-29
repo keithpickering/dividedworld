@@ -1,0 +1,64 @@
+/**
+ * What both sides of the splash's color storage share: the engine writes it once a theme is applied, and the
+ * splash script (boot.ts) reads it before first paint. It imports nothing, because boot.ts bundles it into a
+ * classic script that runs before the app.
+ */
+export const SPLASH_KEY = 'kb-splash';
+
+export const SPLASH_TOKENS = [
+  '--kb-page-bg',
+  '--kb-fg',
+  '--kb-meter-face',
+  '--kb-meter-lo',
+  '--kb-meter-hi',
+  '--kb-meter-dark',
+  '--kb-meter-fill',
+] as const;
+
+export type SplashToken = (typeof SPLASH_TOKENS)[number];
+
+export type Stored = {
+  v: 1;
+  mode: 'light' | 'dark';
+  /** True when the theme or the player fixed the mode; false when it followed the device. */
+  fixed: boolean;
+  motion: 'reduce' | 'full' | null;
+  tokens: Record<SplashToken, string>;
+};
+
+/**
+ * A plain color and nothing else, so a stored value is never put on the page as a url(), a var() or an expression.
+ * The list is the forms a browser serializes a resolved color in, which is what the engine stores (getComputedStyle,
+ * color-mix() results included): `#hex`; rgb(), rgba(), hsl(), hsla(), hwb(), lab(), lch(), oklab() and oklch() with
+ * only numbers, separators, signs and `none` (a missing component) inside; color(<space> ...) with a predefined space
+ * and the same arguments; and a bare keyword. No argument can hold a letter other than `none`, a parenthesis, a quote,
+ * a semicolon or a backslash, so nothing else can reach setProperty. An unresolved color-mix() is rejected: it names
+ * its inputs with letters. A value over MAX_LENGTH characters is rejected before the pattern runs.
+ */
+const MAX_LENGTH = 64;
+const ARGS = String.raw`(?:[\d.,\s%/+-]|none)+`;
+const FUNCTION = String.raw`(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(${ARGS}\)`;
+const SPACES = 'srgb|srgb-linear|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz|xyz-d50|xyz-d65';
+const PLAIN_COLOR = new RegExp(`^(?:#[0-9a-f]{3,8}|${FUNCTION}|color\\((?:${SPACES})\\s${ARGS}\\)|[a-z]+)$`, 'iu');
+
+/** The stored shape, or null for anything else: bad JSON, a wrong shape, a missing token, a value that is not a plain color. */
+export function parseStored(text: string | null): Stored | null {
+  if (text === null) return null;
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch { return null; }
+  if (typeof raw !== 'object' || raw === null) return null;
+  const o = raw as Record<string, unknown>;
+  if (o.v !== 1) return null;
+  if (o.mode !== 'light' && o.mode !== 'dark') return null;
+  if (typeof o.fixed !== 'boolean') return null;
+  if (o.motion !== 'reduce' && o.motion !== 'full' && o.motion !== null) return null;
+  if (typeof o.tokens !== 'object' || o.tokens === null) return null;
+  const t = o.tokens as Record<string, unknown>;
+  const tokens = {} as Record<SplashToken, string>;
+  for (const name of SPLASH_TOKENS) {
+    const value = t[name];
+    if (typeof value !== 'string' || value.length > MAX_LENGTH || !PLAIN_COLOR.test(value.trim())) return null;
+    tokens[name] = value.trim();
+  }
+  return { v: 1, mode: o.mode, fixed: o.fixed, motion: o.motion, tokens };
+}

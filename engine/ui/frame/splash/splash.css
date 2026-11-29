@@ -1,0 +1,119 @@
+/*
+ * The first-load splash: a lone copy of the banner's sunken loading meter (frame.css, .kb-meter), at twice its size, centered on the
+ * empty page while the bundle loads. Plain CSS the splash plugin (tools/splash.mjs) reads and prepends with a :root block that gives
+ * each custom property below its fallback, so this file holds no color: each one is a --kb-splash-* token, and the splash script
+ * puts the last theme's saved values on the root before first paint. The roles follow the meter's own:
+ *   --kb-splash-page-bg      the page ground          (--kb-page-bg)
+ *   --kb-splash-fg           the words and the link   (--kb-fg)
+ *   --kb-splash-meter-face   the well                 (--kb-meter-face)
+ *   --kb-splash-meter-lo     the well's top and left edge, in shadow    (--kb-meter-lo)
+ *   --kb-splash-meter-hi     the well's bottom and right edge, in light (--kb-meter-hi)
+ *   --kb-splash-meter-dark   the inset line inside the top and left edge (--kb-meter-dark)
+ *   --kb-splash-meter-fill   the fill's blocks        (--kb-meter-fill)
+ * Four more are not colors and are not saved: --kb-splash-font, --kb-splash-size, --kb-splash-radius and --kb-splash-radius-inner
+ * (--kb-font-body, --kb-size-small, --kb-radius, --kb-radius-inner), because the theme is not on the page yet.
+ * The meter is 192 by 24 where the banner's is 96 by 12: edges, padding and the inset line double, blocks are 16px with 4px gaps.
+ */
+
+/* The page's own background governs once the splash is taken out of the document. */
+html:has(#kb-splash),
+html:has(#kb-splash) body {
+  background: var(--kb-splash-page-bg);
+}
+
+/* Shown only once the script has put its class on the root, so with JavaScript off the <noscript> line shows and no meter does. */
+.kb-splash {
+  display: none;
+}
+
+html.kb-splash-js .kb-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+  box-sizing: border-box;
+  background: var(--kb-splash-page-bg);
+  color: var(--kb-splash-fg);
+  font: var(--kb-splash-size) / 1.2 var(--kb-splash-font);
+  text-align: center;
+}
+
+.kb-splash-text {
+  margin: 0;
+}
+
+.kb-splash-text:empty {
+  display: none;
+}
+
+.kb-splash-meter {
+  box-sizing: border-box;
+  flex: none;
+  display: block;
+  width: 192px;
+  height: 24px;
+  padding: 2px;
+  background: var(--kb-splash-meter-face);
+  border: 2px solid;
+  border-color: var(--kb-splash-meter-lo) var(--kb-splash-meter-hi) var(--kb-splash-meter-hi) var(--kb-splash-meter-lo);
+  border-radius: var(--kb-splash-radius);
+  box-shadow: inset 2px 2px 0 var(--kb-splash-meter-dark);
+}
+
+.kb-splash-fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: repeating-linear-gradient(90deg, var(--kb-splash-meter-fill) 0 16px, transparent 16px 20px);
+  border-radius: var(--kb-splash-radius-inner);
+  animation: kb-splash-fill 12s cubic-bezier(0.1, 0.6, 0.3, 1) forwards;
+}
+
+@keyframes kb-splash-fill {
+  to {
+    width: 90%;
+  }
+}
+
+/* Reduced motion: the device's, unless the player chose full motion; or the player chose reduced. It steps and does not march. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-kb-motion="full"]) .kb-splash-fill {
+    animation-timing-function: steps(9);
+  }
+}
+
+:root[data-kb-motion="reduce"] .kb-splash-fill {
+  animation-timing-function: steps(9);
+}
+
+/* When the bundle never runs, the script puts plain words in place of the meter. */
+.kb-splash h1 {
+  margin: 0;
+  font-size: 1.2em;
+}
+
+.kb-splash p {
+  margin: 0;
+}
+
+.kb-splash a {
+  color: var(--kb-splash-fg);
+  text-decoration: underline;
+}
+
+.kb-splash a:focus-visible {
+  outline: 2px solid var(--kb-splash-fg);
+  outline-offset: 2px;
+}
+
+.kb-splash-noscript {
+  margin: 16px;
+  color: var(--kb-splash-fg);
+  font: var(--kb-splash-size) / 1.2 var(--kb-splash-font);
+  text-align: center;
+}
