@@ -195,8 +195,9 @@ export const SCRIPTS = {
   'build:ci': 'node tools/build.mjs',
 };
 
-/* A node step may carry node flags (`--experimental-strip-types`, for a tool that imports TypeScript). */
-const NODE_STEP = /^node((?: --[\w=.-]+)*) (tools\/[\w.-]+\.mjs)$/;
+/* A node step may carry only these node flags: `--experimental-strip-types` (a tool that imports TypeScript) and
+   `--no-warnings=<Name>`; any other flag (`--inspect-brk`, `--require`) is not a step the runner spawns. */
+const NODE_STEP = /^node((?: --(?:experimental-strip-types|no-warnings=\w+))*) (tools\/[\w.-]+\.mjs)$/;
 const NPM_STEP = /^npm run ([\w:.-]+)$/;
 const CHECK_STEP = 'npm run typecheck';
 

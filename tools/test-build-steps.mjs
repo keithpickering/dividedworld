@@ -74,6 +74,8 @@ red('an npm script names itself',
   /reaches itself/);
 red('a step the runner cannot spawn',
   { plain: [...REAL.plain, 'esbuild src/x.ts'], checked: [...REAL.checked, 'esbuild src/x.ts'] }, /not a step the runner can spawn/);
+red('a step carrying a node flag that is not allow-listed',
+  { plain: [...REAL.plain, 'node --inspect-brk tools/check-x.mjs'], checked: [...REAL.checked, 'node --inspect-brk tools/check-x.mjs'] }, /not a step the runner can spawn/);
 
 /* ---- once ---- */
 red('a guard listed twice',

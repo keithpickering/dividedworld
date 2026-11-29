@@ -16,7 +16,7 @@
  *    owner's how-to, `README.md` (which the plan adds beside the clips, past the design's list): a stray
  *    file is a fault of its own, named, and so is a folder;
  * 3. every key is kebab case, and no key has two rows;
- * 4. every caption is non-blank, in `[brackets]` and not the `[TODO]` tools/cut-clip.mjs leaves for the owner, and every source is non-blank;
+ * 4. every caption is non-blank and in `[brackets]`, and every source is non-blank;
  * 5. no clip is over 75 s, read from the files themselves (the mp4's `mvhd` box, the webm's Segment Info
  *    `Duration` with its `TimecodeScale`, in plain JavaScript, so the build needs no decoder), and a file
  *    that holds no duration the check can read is a fault of its own;
@@ -38,6 +38,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+// @ts-expect-error: node runs the .ts file itself (--experimental-strip-types); tsconfig.tools.json cannot import a .ts path
 import { lastEnd, parseSrt } from '../instances/divided-world/ui/tune-it-out/srt.ts';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -163,12 +164,19 @@ function folderFaults(dir) {
   const at = (name, text) => faults.push(`${path.join(dir, name)}: ${text}`);
 
   const files = [];
+  const named = new Set(); // names already faulted, so a row does not fault them a second time
   for (const n of fs.readdirSync(dir).sort()) {
     if (n === 'clips.json' || n === 'CREDITS.md' || n === 'README.md') continue;
-    const st = fs.statSync(path.join(dir, n));
-    if (st.isDirectory()) at(n, 'is a folder (only clip files, clips.json, CREDITS.md and README.md belong in clips/)');
+    const st = fs.lstatSync(path.join(dir, n));
+    if (st.isSymbolicLink()) {
+      named.add(n);
+      at(n, 'is a symlink, not a regular file (the clip must be the file itself)');
+    } else if (st.isDirectory()) at(n, 'is a folder (only clip files, clips.json, CREDITS.md and README.md belong in clips/)');
     else if (!st.isFile()) at(n, 'is not a regular file');
-    else if (!/\.(webm|mp4|srt)$/.test(n)) at(n, 'is not a clip file (only .webm, .mp4, .srt, clips.json, CREDITS.md and README.md belong in clips/)');
+    else if (/\.(webm|mp4|srt)$/i.test(n) && !/\.(webm|mp4|srt)$/.test(n)) {
+      named.add(n);
+      at(n, 'extension must be lowercase (.webm, .mp4 or .srt)');
+    } else if (!/\.(webm|mp4|srt)$/.test(n)) at(n, 'is not a clip file (only .webm, .mp4, .srt, clips.json, CREDITS.md and README.md belong in clips/)');
     else files.push(n);
   }
 
@@ -218,12 +226,17 @@ function folderFaults(dir) {
     for (const ext of ['webm', 'mp4']) {
       const n = `${key}.${ext}`;
       if (!have.has(n)) {
-        at(n, 'the manifest row names a file with no such file in the folder');
+        if (!named.has(n)) at(n, 'the manifest row names a file with no such file in the folder');
+        continue;
+      }
+      const most = ext === 'webm' ? MOST_WEBM : MOST_MP4;
+      const size = fs.statSync(path.join(dir, n)).size;
+      if (size > most) {
+        // over the cap: say so from the stat, and read nothing (a file past 2 GiB cannot be read whole at all)
+        at(n, `is over ${most / (1024 * 1024)} MB`);
         continue;
       }
       const data = fs.readFileSync(path.join(dir, n));
-      const most = ext === 'webm' ? MOST_WEBM : MOST_MP4;
-      if (data.length > most) at(n, `is over ${most / (1024 * 1024)} MB`);
       const m = r[ext];
       if (!m || typeof m !== 'object') at(n, `the manifest row has no ${ext} measurement { bytes, sha256 }`);
       else {

@@ -68,6 +68,17 @@ function webm(seconds, { scale = 1000000, float = 8, sized = false, pad = 0, dur
   return Buffer.concat([el('1a45dfa3', el('4282', Buffer.from('webm'))), seg]);
 }
 
+/* ---- more container shapes, for the readers' edge cases ---- */
+const mvhd0 = (timescale, seconds) => box('mvhd', Buffer.concat([Buffer.from([0, 0, 0, 0]), u32(0), u32(0), u32(timescale), u32(Math.round(seconds * timescale))]), Buffer.alloc(80));
+const FTYP = box('ftyp', Buffer.from('isom'), u32(0), Buffer.from('isom'));
+/** A box with a 64-bit largesize (size field 1). */
+const bigBox = (type, ...parts) => { const body = Buffer.concat(parts); return Buffer.concat([u32(1), Buffer.from(type, 'latin1'), u64(16 + body.length), body]); };
+/** An EBML element with the smallest vint size that holds the body, or `sizeLen` bytes. */
+const elN = (idHex, sizeLen, ...parts) => { const body = Buffer.concat(parts); return Buffer.concat([Buffer.from(idHex, 'hex'), vint(body.length, sizeLen), body]); };
+const f64 = (n) => { const b = Buffer.alloc(8); b.writeDoubleBE(n); return b; };
+/** A webm whose Segment holds exactly `children` (sized). */
+const webmOf = (...children) => { const rest = Buffer.concat(children); return Buffer.concat([el('1a45dfa3', el('4282', Buffer.from('webm'))), Buffer.from('18538067', 'hex'), vint(rest.length, 8), rest]); };
+
 /* ---- scratch repositories ---- */
 const sha = (data) => crypto.createHash('sha256').update(data).digest('hex');
 const SRT = '1\n00:00:01,000 --> 00:00:03,000\nHello there\n\n2\n00:00:04,000 --> 00:00:06,500\n<i>Goodbye</i>\n';
@@ -177,6 +188,32 @@ green('the owner\'s how-to (README.md) beside the clips', scratch({ 'CREDITS.md'
   check('webmDuration is null over junk and empty bytes', webmDuration(new Uint8Array(0)) === null && webmDuration(Buffer.from('not a webm at all')) === null);
 }
 
+/* ---- the mp4 reader's box walking ---- */
+{
+  const near = (a, b) => a !== null && Math.abs(a - b) < 1e-3;
+  const moov = box('moov', mvhd0(1000, 20));
+  check('mp4Duration steps over a size-1 (64-bit) box before moov', near(mp4Duration(Buffer.concat([FTYP, bigBox('free', Buffer.alloc(30)), moov])), 20));
+  check('mp4Duration reads a moov that follows a big mdat', near(mp4Duration(Buffer.concat([FTYP, box('mdat', Buffer.alloc(200000)), moov])), 20));
+  const last = Buffer.concat([u32(0), Buffer.from('moov'), mvhd0(1000, 20)]);
+  check('mp4Duration reads a size-0 last box (to the end of the file)', near(mp4Duration(Buffer.concat([FTYP, last])), 20));
+  check('mp4Duration is null for a timescale of 0', mp4Duration(mp4(10, { timescale: 0 })) === null);
+  const cut = Buffer.concat([FTYP, u32(5000), Buffer.from('free'), Buffer.alloc(20)]);
+  check('mp4Duration is null for a truncated box before moov', mp4Duration(Buffer.concat([cut, moov])) === null);
+}
+
+/* ---- the webm reader's element walking ---- */
+{
+  const near = (a, b) => a !== null && Math.abs(a - b) < 1e-3;
+  const dur = (s) => Buffer.concat([Buffer.from('4489', 'hex'), Buffer.from([0x88]), f64(s)]);
+  const scaleEl = (n) => el('2ad7b1', u32(n));
+  check('webmDuration reads multi-byte size vints (2- and 8-byte sizes on Info and Duration)', near(webmDuration(webmOf(elN('1549a966', 2, scaleEl(1000000), Buffer.concat([Buffer.from('4489', 'hex'), vint(8, 2), f64(15e3)])))), 15));
+  const seek = el('114d9b74', Buffer.alloc(40));
+  const cluster = el('1f43b675', Buffer.alloc(300));
+  check('webmDuration finds Info after a SeekHead and a Cluster in the Segment', near(webmDuration(webmOf(seek, cluster, el('1549a966', dur(12e3)))), 12));
+  check('webmDuration honors an explicit non-default TimecodeScale', near(webmDuration(webmOf(el('1549a966', scaleEl(2000000), dur(5000)))), 10));
+  check('webmDuration is null for a TimecodeScale of 0', webmDuration(webmOf(el('1549a966', scaleEl(0), dur(5000)))) === null);
+}
+
 /* ---- red: each poison ---- */
 { /* 1 */
   const c = clip('big-bunny', 30);
@@ -262,6 +299,39 @@ green('the owner\'s how-to (README.md) beside the clips', scratch({ 'CREDITS.md'
   red('an mp4 with no mvhd', scratch(a.files, [a.row]), /big-bunny\.mp4.*has no duration the check can read/);
   const b = clip('big-bunny', 30, { webmOpts: { duration: false } });
   red('a webm with no Duration', scratch(b.files, [b.row]), /big-bunny\.webm.*has no duration the check can read/);
+}
+{ /* 13: the size cap is read from stat, before a byte is read */
+  const MOST_WEBM = 2.5 * 1024 * 1024;
+  const c = clip('big-bunny', 30);
+  const root = scratch(c.files, [c.row]);
+  const f = path.join(root, 'instances', 'x', 'ui', 'tune-it-out', 'clips', 'big-bunny.webm');
+  fs.truncateSync(f, 3 * 1024 * 1024 * 1024);
+  const t0 = Date.now();
+  let faults;
+  try { faults = clipsFaults(root); } catch (e) { faults = ['threw ' + e]; }
+  const ms = Date.now() - t0;
+  check('a sparse 3 GB webm reports the size fault and nothing else about it', faults.length === 1 && /big-bunny\.webm.*is over 2\.5 MB/.test(faults[0]) && MOST_WEBM > 0, faults.join(' | '));
+  check('a sparse 3 GB webm is reported without reading it', ms < 2000, ms + ' ms');
+  fs.rmSync(root, { recursive: true, force: true });
+}
+{ /* 14: symlinks are a named fault, not a crash */
+  const c = clip('big-bunny', 30);
+  const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'clips-target-'));
+  fs.writeFileSync(path.join(elsewhere, 'real.webm'), c.files['big-bunny.webm']);
+  const root = scratch({ 'big-bunny.mp4': c.files['big-bunny.mp4'] }, [c.row]);
+  const dir = path.join(root, 'instances', 'x', 'ui', 'tune-it-out', 'clips');
+  fs.symlinkSync(path.join(elsewhere, 'real.webm'), path.join(dir, 'big-bunny.webm'));
+  red('a symlink to a real file', root, /big-bunny\.webm.*is a symlink, not a regular file/);
+  const root2 = scratch(c.files, [c.row]);
+  fs.symlinkSync(path.join(elsewhere, 'gone.srt'), path.join(root2, 'instances', 'x', 'ui', 'tune-it-out', 'clips', 'dangling.srt'));
+  red('a dangling symlink', root2, /dangling\.srt.*is a symlink, not a regular file/);
+  fs.rmSync(elsewhere, { recursive: true, force: true });
+}
+{ /* 15: an uppercase extension is named as such */
+  const c = clip('big-bunny', 30);
+  for (const ext of ['WEBM', 'MP4', 'SRT']) {
+    red(`a .${ext} file`, scratch({ ...c.files, ['extra.' + ext]: 'x' }, [c.row]), new RegExp(`extra\\.${ext}.*extension must be lowercase`));
+  }
 }
 red('invalid JSON in the manifest', scratch({}, '{nope'), /clips\.json.*is not valid JSON/);
 red('a manifest that is not a list', scratch({}, { key: 'a' }), /clips\.json.*is not a list/);
