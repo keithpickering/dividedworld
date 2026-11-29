@@ -111,7 +111,9 @@ onboarding tips (on whatever page a tip appears), which are committed to the rep
 review. The persona may tell tall tales about himself and about where the game came from, which no player could take
 for the game's rules, and may be cheerfully wrong about how his own decisions will turn out. Whatever he says about how
 the game works, what is switched on, and what was done to a player's characters is always true: the glass's copy may
-joke wherever it describes the game, but never bluffs about it.
+joke wherever it describes the game, but never bluffs about it. An Easter egg may go unmentioned: the glass and the persona may leave a hidden thing out so a player can find it, as long
+as nothing they say is made false by it, and once a player finds it, it works as the log and the glass describe what it
+does.
 
 ## An accessible path costs what the obstacle costs
 
