@@ -87,6 +87,21 @@ describe('how effects nest', () => {
     expect(nesting([ui('one', { beneath: true }), ui('two'), ui('three', { beneath: true })], ['one', 'two', 'three'])).toEqual(['two', 'three', 'one']);
   });
 
+  /*
+   * A card that draws the post's reactions stands in for the reactions row, which the engine draws outside every effect's words: nested inside another card, its reactions would be
+   * inside that card's words, and a card that makes its words inert while they are covered (Whoops!'s ink) would leave reactions drawn over the ink that take no press.
+   */
+  test('a card that draws the reactions is outside every other card of the rest, whatever the play order', () => {
+    const cards = [ui('loose', { drawsReactions: true }), ui('two'), ui('three', { beneath: true })];
+    expect(nesting(cards, ['loose', 'two', 'three'])).toEqual(['loose', 'two', 'three']);
+    expect(nesting(cards, ['two', 'loose', 'three'])).toEqual(['loose', 'two', 'three']);
+  });
+
+  test('a card that draws the reactions is still inside a takeover and a card that covers the row', () => {
+    const cards = [ui('loose', { drawsReactions: true }), ui('two'), ui('over', { takeover: true }), ui('cover', { coversRow: true })];
+    expect(nesting(cards, ['over', 'cover', 'two', 'loose'])).toEqual(['cover', 'over', 'loose', 'two']);
+  });
+
   test('a takeover is outermost whatever else is beneath it', () => {
     expect(nesting([ui('one', { takeover: true }), ui('two', { beneath: true }), ui('three')], ['one', 'two', 'three'])).toEqual(['one', 'three', 'two']);
   });

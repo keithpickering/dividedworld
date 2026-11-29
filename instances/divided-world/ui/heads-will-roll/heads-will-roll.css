@@ -50,11 +50,16 @@
   z-index: 0;
 }
 
-.dw-hwr-heads {
+/*
+ * The layer is `data-kb-over-ink` (Effect.tsx, "Over ink"), and the engine lifts what carries that mark into a chip in the flow (`[data-kb-content-area] [data-kb-over-ink]`,
+ * engine/ui/thread/thread.css: position relative, width fit-content); this selector is stronger (three to two), so the layer stays the absolute box over the content area at the same level.
+ */
+.dw-hwr.dw-hwr > .dw-hwr-heads {
   position: absolute;
   top: 0;
   left: 0;
   width: 100%;
+  max-width: none;
   height: 100%;
   z-index: 2;
   pointer-events: none;

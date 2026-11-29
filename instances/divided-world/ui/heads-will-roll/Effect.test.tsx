@@ -16,6 +16,7 @@ import { viewProblems } from '../../../../engine/ui/cards/lens-words.ts';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
 import { useGround, type GroundNow } from '../../../../engine/ui/cards/ground.tsx';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
+import { liftedOver } from '../../../../engine/ui/cards/body.ts';
 import { reelSeconds } from './orbit.ts';
 
 /* The orbit is the real one; its steps are counted. */
@@ -486,6 +487,15 @@ describe('Heads Will Roll: where it fills', () => {
     renderInWorld(<div className="kb-act-main" data-kb-content-area><HeadsWillRollEffect {...propsOf(deckOf().deck, [])} /></div>);
     expect(boxes()).toEqual([['-20px', '-60px', '900px', '700px'], ['-20px', '-60px', '900px', '700px']]);
     expect(document.querySelector('[data-kb-hwr]')!.hasAttribute('data-kb-bleed')).toBe(true);
+  });
+
+  /* The heads are the post's reactions, drawn over any ink as the reactions row is: a press on one is the head's, and a card scrubbed on the post (Whoops!, Graffiti) starts nothing under it. */
+  test("the heads are lifted over a post's ink, as the reactions row is", () => {
+    places('kb-act-main');
+    renderInWorld(<div className="kb-act-main" data-kb-content-area><HeadsWillRollEffect {...propsOf(deckOf().deck, [])} /></div>);
+    const body = document.querySelector('.kb-act-main')!;
+    for (const head of heads()) expect(liftedOver(head.firstElementChild, body), head.getAttribute('aria-label')!).toBe(true);
+    expect(liftedOver(document.querySelector('.dw-hwr-words p'), body), 'the words are not lifted').toBe(false);
   });
 
   test("in the ORIGIN box they are the box's area, not the opening post's body around it", () => {

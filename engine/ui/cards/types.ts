@@ -516,7 +516,8 @@ export interface CardUi {
   readonly foldsRow?: true;
   /**
    * The card draws the post's reactions itself (design, section 1.3): while a live play of it is on a post, the post's row draws no tiles, only one line saying they are loose, and the
-   * card's `Effect` is given `EffectProps.reactions`. On the post's own author's screen the deck is plain: no press, no picker.
+   * card's `Effect` is given `EffectProps.reactions`. On the post's own author's screen the deck is plain: no press, no picker. `nestOrder` nests its effect outside every card but
+   * a takeover and a row's layer, as the row is outside every effect's words, and what it draws to be pressed carries `data-kb-over-ink`, as the row does.
    */
   readonly drawsReactions?: true;
   /**
