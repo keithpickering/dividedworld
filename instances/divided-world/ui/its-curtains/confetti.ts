@@ -149,8 +149,10 @@ export function throwConfetti(box: Element | null, pieces: readonly Piece[]): vo
     made.setAttribute('aria-hidden', 'true');
     const ctx = made.getContext('2d');
     if (!ctx) return;
-    document.body.appendChild(made);
     canvas = made; g = ctx;
+    /* Sized before it is attached, so no reader (a player's frame, a test's measure) ever sees the 300 by 150 a canvas has until it is told otherwise. */
+    fit();
+    document.body.appendChild(made);
   }
   const rect = box?.getBoundingClientRect();
   const anchor: Anchor = { el: box, left: rect?.left ?? 0, top: rect?.top ?? 0, sx: window.scrollX, sy: window.scrollY };

@@ -149,15 +149,22 @@ const played = (r: Fields, instance: Instance, play: 'cast' | 'use'): Fields => 
 };
 
 /**
- * The card a play wraps (design 1.4), sent apart from the box's own `config` so it never joins the box's payload: a card from the caster's hand and the caster's configuration of it. Which card may be wrapped, its configuration and its price
- * are the card's rules' to say (the act function, with `giftProblem`), and whether the caster holds it is the database's.
+ * What a play wraps (design 1.4; gear in the giftbox), sent apart from the box's own `config` so it never joins the box's payload. It is one of three shapes (`Gift`, engine/rules/cards.ts): a card from the caster's hand to
+ * spring on the post with the caster's configuration of it, a card to give, or a piece of gear to give. Which card may be wrapped, its configuration and its price are the card's rules' to say (the act function, with
+ * `giftProblem`), and whether the caster holds it, or holds a free copy of the gear, is the database's.
  */
-const wrapped = (r: Fields): { gift_card?: string; gift_config?: object } => {
+const wrapped = (r: Fields): { gift_card?: string; gift_config?: object; gift_how?: string; gift_gear?: string } => {
   const g = r.gift;
   if (g === undefined || g === null) return {};
-  const { card: key, config } = (typeof g === 'object' && !Array.isArray(g) ? g : {}) as Fields;
-  if (typeof key !== 'string' || typeof config !== 'object' || config === null || Array.isArray(config)) throw new Refused('gift', 'is a card and its configuration');
-  return { gift_card: key, gift_config: config };
+  const wrong = new Refused('gift', 'is a card to play or give, or a gear');
+  if (typeof g !== 'object' || Array.isArray(g)) throw wrong;
+  const { kind, card: key, config, how, gear } = g as Fields;
+  if (kind === 'gear') {
+    if (typeof gear !== 'string') throw wrong;
+    return { gift_how: 'give', gift_gear: gear };
+  }
+  if (kind !== 'card' || typeof key !== 'string' || typeof config !== 'object' || config === null || Array.isArray(config) || (how !== 'spring' && how !== 'give')) throw wrong;
+  return { gift_card: key, gift_config: config, gift_how: how };
 };
 
 /**

@@ -6,7 +6,7 @@
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { giftChoices, landsOn, ok, refuse, type CardRules } from '../../rules/cards.ts';
+import { gearNotFreeWords, giftChoices, landsOn, ok, refuse, type CardRules } from '../../rules/cards.ts';
 import type { Instance } from '../../rules/types.ts';
 import { Frame } from '../frame/Frame.tsx';
 import { hudKey } from '../player.tsx';
@@ -20,17 +20,26 @@ const blot: CardRules = { ...base, key: 'blot', name: 'Blot', alignment: 'salty'
 const inky: CardRules = { ...base, key: 'inky', name: 'Inky', alignment: 'salty', rarity: 'common', stack: 3, canApply: (t, e, _c, now) => landsOn({ key: 'inky', stack: 3 }, t, e, now), validateConfig: (c) => ((c as { color?: unknown } | null)?.color === 'red' ? ok(c) : refuse('the ink is red')) };
 const shield: CardRules = { ...base, key: 'shield', name: 'Shield', alignment: 'sweet', rarity: 'common', play: 'use', gimmick: { kind: 'ward', upTo: 'uncommon' }, lasts: { unit: 'day', count: 7 }, canApply: (t, e, _c, now) => landsOn({ key: 'shield', stack: 1 }, t, e, now) };
 const box: CardRules = { ...base, key: 'box', name: 'Box', alignment: 'pepperoni', rarity: 'uncommon', stack: 1, wraps: true, drawsEffect: {}, canApply: (t, e, _c, now) => landsOn({ key: 'box', stack: 1 }, t, e, now) };
-const instance: Instance = { ...testInstance, cards: [blot, inky, shield, box] };
+const instance: Instance = { ...testInstance, cards: [blot, inky, shield, box], gear: [{ key: 'hat', name: 'Top Hat', line: 'Tall.', rarity: 'common' }, { key: 'cap', name: 'Flat Cap', line: 'Flat.', rarity: 'common' }] };
 
 /** A box's form, as the instance gives it: a button for each card of the hand a present can hold (`giftChoices`), choosing it with the configuration the button names; none clears it. */
 function BoxForm({ wrap }: ConfigFormProps) {
   if (!wrap) return <p>No wrap given.</p>;
+  const spring = (key: string, config: Record<string, unknown> = {}) => wrap.onGift({ kind: 'card', card: key, config, how: 'spring' });
   return (
     <div>
-      <ul aria-label="Cards to wrap">{giftChoices(box, wrap.hand).map((c) => <li key={c.key}><button type="button" onClick={() => wrap.onGift({ card: c.key, config: c.key === 'inky' ? { color: 'red' } : {} })}>{`Wrap ${c.name}`}</button></li>)}</ul>
-      <button type="button" onClick={() => wrap.onGift({ card: 'inky', config: { color: 'blue' } })}>Wrap Inky badly</button>
+      <ul aria-label="Cards to wrap">{giftChoices(box, wrap.hand).filter((c) => c.spring).map((c) => c.card).map((c) => <li key={c.key}><button type="button" onClick={() => spring(c.key, c.key === 'inky' ? { color: 'red' } : {})}>{`Wrap ${c.name}`}</button></li>)}</ul>
+      <ul aria-label="Cards to give">{giftChoices(box, wrap.hand).filter((c) => c.give).map((c) => <li key={c.card.key}>{`Give ${c.card.name}`}</li>)}</ul>
+      {wrap.wardrobe === 'reading' && <p>Reading your wardrobe.</p>}
+      {wrap.wardrobe === 'failed' && <p>Your wardrobe could not be read.</p>}
+      <ul aria-label="Gear to wrap">{(Array.isArray(wrap.wardrobe) ? wrap.wardrobe : []).map((w) => <li key={w.gear}><button type="button" onClick={() => wrap.onGift({ kind: 'gear', gear: w.gear })}>{`Give ${w.gear}, ${w.free} free`}</button></li>)}</ul>
+      {Array.isArray(wrap.wardrobe) && wrap.wardrobe.length === 0 && <p>No gear is free.</p>}
+      {wrap.heldGear === true && <p>Every listed copy is worn.</p>}
+      <button type="button" onClick={() => wrap.onGift({ kind: 'gear', gear: 'cap' })}>Give a cap you cannot</button>
+      <button type="button" onClick={() => wrap.onGift({ kind: 'card', card: 'blot', config: {}, how: 'give' })}>Give Blot</button>
+      <button type="button" onClick={() => spring('inky', { color: 'blue' })}>Wrap Inky badly</button>
       <button type="button" onClick={() => wrap.onGift(null)}>Wrap nothing</button>
-      <p data-testid="chosen">{wrap.gift ? `chosen ${wrap.gift.card}` : 'none chosen'}</p>
+      <p data-testid="chosen">{wrap.gift ? `chosen ${wrap.gift.kind === 'card' ? wrap.gift.card : wrap.gift.gear}` : 'none chosen'}</p>
     </div>
   );
 }
@@ -42,23 +51,23 @@ const cards: CardUi[] = [
 
 class Observer { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } }
 
-function world() {
+function world(extra: Record<string, number> = {}) {
   const fake = buildWorld({ postMaxLength: 1000 }, instance);
   const me = fake.seed.account('me');
   const other = fake.seed.account('other');
   const pipe = fake.seed.character(me, 'Pipewrench', 'heel');
   const gloomba = fake.seed.character(other, 'Gloomba', 'heel');
   const { thread } = fake.seed.thread('general', gloomba, 'a thread', 'the first post');
-  fake.seed.cards(me, { box: 1, blot: 1, inky: 1, shield: 1 });
+  fake.seed.cards(me, { box: 1, blot: 1, inky: 1, shield: 1, ...extra });
   fake.seed.wallet(me, 462);
   fake.signInAs(me);
   localStorage.setItem(hudKey(me), pipe);
-  return { fake, thread };
+  return { fake, thread, me, pipe };
 }
 async function openForm(w: ReturnType<typeof world>, user: ReturnType<typeof userEvent.setup>) {
   renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance, cards, settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy } });
   await screen.findByRole('article', { name: /^Post 1 /u });
-  await user.click(await screen.findByRole('button', { name: /^Hand, 4 postcards/u }));
+  await user.click(await screen.findByRole('button', { name: /^Hand, \d+ postcards/u }));
   await user.click(within(screen.getByRole('dialog', { name: 'Your hand' })).getByRole('button', { name: /^Box, Pepperoni/u }));
   await user.click(await screen.findByRole('button', { name: 'Play Box on post 1' }));
   return screen.findByRole('dialog', { name: /Box/u });
@@ -80,12 +89,21 @@ describe('the play form of a card that wraps another', () => {
     expect(wrapped).toEqual(['Wrap Blot', 'Wrap Inky']);
   });
 
+  test('the box\'s own kind is offered as a gift only when a second copy is held, the one being played being no gift (#1323)', async () => {
+    const user = userEvent.setup();
+    const one = await openForm(world(), user);
+    expect(within(within(one).getByRole('list', { name: 'Cards to give' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Give Blot', 'Give Inky', 'Give Shield']);
+    cleanup();
+    const two = await openForm(world({ box: 2 }), user);
+    expect(within(within(two).getByRole('list', { name: 'Cards to give' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Give Box', 'Give Blot', 'Give Inky', 'Give Shield']);
+  });
+
   test('with no gift chosen it waits, and says so', async () => {
     const user = userEvent.setup();
     const dialog = await openForm(world(), user);
     expect(within(dialog).getByTestId('chosen')).toHaveTextContent('none chosen');
     expect(within(dialog).getByRole('button', { name: /^Play as / })).toBeDisabled();
-    expect(within(dialog).getByRole('status', { name: 'Cost' })).toHaveTextContent('Choose the card to wrap');
+    expect(within(dialog).getByRole('status', { name: 'Cost' })).toHaveTextContent('Choose what to wrap');
   });
 
   test('the gift\'s play price is added to what is paid now, and named in the cost beside the box\'s own', async () => {
@@ -119,8 +137,92 @@ describe('the play form of a card that wraps another', () => {
     const args = play.mock.calls[0]!;
     expect(args[0]).toBe('box');
     expect(args[3]).toEqual({});
-    expect(args[10]).toEqual({ card: 'blot', config: {} });
+    expect(args[10]).toEqual({ kind: 'card', card: 'blot', config: {}, how: 'spring' });
     expect((await w.fake.wallet()).balance).toBe(412);
+  });
+
+  test('a card given and a gear carry no gift price, and go as their own argument', async () => {
+    const user = userEvent.setup();
+    const w = world();
+    w.fake.seed.gear(w.me, { hat: 1 });
+    const play = vi.spyOn(w.fake, 'playCard');
+    const dialog = await openForm(w, user);
+    await user.click(within(dialog).getByRole('button', { name: 'Give Blot' }));
+    expect(within(dialog).getByText('To pay now').nextElementSibling).toHaveTextContent('0.00');
+    expect(within(dialog).queryByText('Blot, wrapped inside')).toBeNull();
+    expect(within(dialog).getByRole('button', { name: /^Play as / })).toBeEnabled();
+    await user.click(within(dialog).getByRole('button', { name: 'Give hat, 1 free' }));
+    expect(within(dialog).getByText('To pay now').nextElementSibling).toHaveTextContent('0.00');
+    expect(within(dialog).getByRole('button', { name: /^Play as / })).toBeEnabled();
+    await user.click(within(dialog).getByRole('button', { name: /^Play as / }));
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+    expect(play.mock.calls[0]![10]).toEqual({ kind: 'gear', gear: 'hat' });
+  });
+
+  test('the form is given only free copies: a copy a mask wears is not offered, and none free says so', async () => {
+    const user = userEvent.setup();
+    const w = world();
+    w.fake.seed.gear(w.me, { hat: 2, cap: 1 });
+    expect((await w.fake.setOutfit(w.pipe, [{ gear: 'hat', x: 0, y: 0, w: 1, turn: 0, layer: 0, view: null }, { gear: 'cap', x: 0, y: 0, w: 1, turn: 0, layer: 1, view: null }])).ok).toBe(true);
+    const dialog = await openForm(w, user);
+    await waitFor(() => expect(within(within(dialog).getByRole('list', { name: 'Gear to wrap' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Give hat, 1 free']));
+    expect(within(dialog).queryByText('No gear is free.')).toBeNull();
+    /* A copy the form did not list is refused in the words every place says, and the box waits. */
+    await user.click(within(dialog).getByRole('button', { name: 'Give a cap you cannot' }));
+    expect(within(dialog).getByRole('button', { name: /^Play as / })).toBeDisabled();
+    expect(within(dialog).getByRole('status', { name: 'Cost' })).toHaveTextContent(gearNotFreeWords('Flat Cap'));
+  });
+
+  test('the form is told gear is worn only for gear it can list: a held kind the instance no longer lists says nothing', async () => {
+    const user = userEvent.setup();
+    const unlisted = world();
+    /* The server may hold a kind the instance's list no longer carries; the fake seeds only listed gear, so the read says it. */
+    vi.spyOn(unlisted.fake, 'wardrobe').mockResolvedValue({ ok: true, value: [{ gear: 'mystery', held: 1, wornBy: ['someone'] }] } as never);
+    const dialog = await openForm(unlisted, user);
+    await waitFor(() => expect(within(dialog).getByText('No gear is free.')).toBeInTheDocument());
+    expect(within(dialog).queryByText('Every listed copy is worn.')).toBeNull();
+    cleanup();
+    const worn = world();
+    worn.fake.seed.gear(worn.me, { hat: 1 });
+    expect((await worn.fake.setOutfit(worn.pipe, [{ gear: 'hat', x: 0, y: 0, w: 1, turn: 0, layer: 0, view: null }])).ok).toBe(true);
+    const again = await openForm(worn, user);
+    await waitFor(() => expect(within(again).getByText('Every listed copy is worn.')).toBeInTheDocument());
+  });
+
+  test('with no gear held the form is given an empty wardrobe', async () => {
+    const user = userEvent.setup();
+    const dialog = await openForm(world(), user);
+    await waitFor(() => expect(within(dialog).getByText('No gear is free.')).toBeInTheDocument());
+  });
+
+  test('while the wardrobe is being read the form is told so, and a gear chosen then waits without a word about copies', async () => {
+    const user = userEvent.setup();
+    const w = world();
+    w.fake.seed.gear(w.me, { hat: 1 });
+    let release: (v: Awaited<ReturnType<typeof w.fake.wardrobe>>) => void = () => {};
+    const real = w.fake.wardrobe.bind(w.fake);
+    vi.spyOn(w.fake, 'wardrobe').mockImplementation(() => new Promise((r) => { release = r; }));
+    const dialog = await openForm(w, user);
+    expect(within(dialog).getByText('Reading your wardrobe.')).toBeInTheDocument();
+    expect(within(dialog).queryByText('No gear is free.')).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Give a cap you cannot' }));
+    expect(within(dialog).getByRole('button', { name: /^Play as / })).toBeDisabled();
+    expect(within(dialog).queryByRole('status', { name: 'Cost' })?.textContent ?? '').not.toContain(gearNotFreeWords('Flat Cap'));
+    release(await real());
+    await waitFor(() => expect(within(dialog).getByRole('status', { name: 'Cost' })).toHaveTextContent(gearNotFreeWords('Flat Cap')));
+    expect(within(dialog).queryByText('Reading your wardrobe.')).toBeNull();
+  });
+
+  test('a wardrobe read that fails says so, never that no gear is free', async () => {
+    const user = userEvent.setup();
+    const w = world();
+    vi.spyOn(w.fake, 'wardrobe').mockRejectedValue(new Error('offline'));
+    const dialog = await openForm(w, user);
+    await waitFor(() => expect(within(dialog).getByText('Your wardrobe could not be read.')).toBeInTheDocument());
+    expect(within(dialog).queryByText('No gear is free.')).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Give a cap you cannot' }));
+    expect(within(dialog).getByRole('button', { name: /^Play as / })).toBeDisabled();
+    expect(within(dialog).queryByRole('status', { name: 'Cost' })?.textContent ?? '').not.toContain(gearNotFreeWords('Flat Cap'));
   });
 
   test('a present on a staff post is refused before a gift is chosen, in the server\'s words, and a player\'s own post stays allowed', async () => {

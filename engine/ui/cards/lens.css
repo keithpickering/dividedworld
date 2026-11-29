@@ -780,9 +780,8 @@
 .kb-lens-compact-words {
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* A fate's words are the log's own (who opened a box, what it held): they wrap in full, never an ellipsis. */
+  overflow-wrap: anywhere;
 }
 
 .kb-lens-compact-chips {

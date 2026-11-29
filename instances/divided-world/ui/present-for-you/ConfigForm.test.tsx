@@ -1,91 +1,257 @@
 /**
- * Present For You's settings in the play form (docs/plans/2026-11-27-season-two-cards-plan.md, Task 12; design sections 1.4 and 6): the cards of the hand a present can hold (only a Move
- * the rules let it hold, #1263), the chosen card's own form for this post, and what the giver pays and loses said before anything is paid (#1274). The gift goes to the play form through
- * `wrap.onGift`, which sends it apart from the box's `config`.
+ * Present For You's settings in the play form (docs/plans/2026-11-27-season-two-cards-plan.md, Task 12; design sections 1.4 and 6; the wrap form's grid, 2026-11-29): what a present can hold, as two tabs,
+ * "Your hand (n)" and "Your wardrobe (n)", each a grid of tiles (one native radio set, its arrow keys the grid's own), one detail row under it for the chosen item, and a filter by name over a tab of more
+ * than twenty. The chosen card's own form for this post, and what the giver pays and loses, are said before anything is paid (#1274). The gift goes to the play form through `wrap.onGift`, apart from the box's `config`.
  */
 import { useState } from 'react';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { axeViolations } from '../../../../engine/ui/a11y.ts';
 import type { Act } from '../../../../engine/ui/data/api.ts';
+import type { CardRules, Gift } from '../../../../engine/rules/cards.ts';
 import type { ConfigFormProps } from '../../../../engine/ui/cards/types.ts';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { instance } from '../../index.ts';
 import { cardsUi } from '../cards.ts';
-import { ConfigForm } from './ConfigForm.tsx';
+import { ConfigForm, FILTER_AT } from './ConfigForm.tsx';
 
 const post = { id: 'p', currentPayload: { body: 'Hello there.' } } as unknown as Act;
 const rulesOf = (key: string) => instance.cards.find((c) => c.key === key)!;
 const HAND = ['whoops', 'force-field', 'glitter-bomb', 'graffiti', 'hot-box', 'you-were-saying', 'present-for-you'].map(rulesOf);
+type Wardrobe = NonNullable<ConfigFormProps['wrap']>['wardrobe'];
+const CAPS: Wardrobe = [{ gear: 'baseball-cap', free: 2 }, { gear: 'baseball-cap-blue', free: 1 }];
 
 /** The play form's part: it holds the gift the form chooses, as the engine's play form does, and reports each choice. */
-function Host({ onGift, hand = HAND, gimmicks }: { readonly gimmicks?: ConfigFormProps['gimmicks']; readonly onGift: (gift: ConfigFormProps['wrap'] extends infer W ? (W extends { gift: infer G } ? G : never) : never) => void; readonly hand?: typeof HAND }) {
-  const [gift, setGift] = useState<{ readonly card: string; readonly config: Readonly<Record<string, unknown>> } | null>(null);
-  return <ConfigForm config={undefined} onChange={() => {}} post={post} id="play" faceDown="no" {...(gimmicks ? { gimmicks } : {})} wrap={{ hand, gift, onGift: (next) => { setGift(next); onGift(next); } }} />;
+function Host({ onGift, hand = HAND, gimmicks, wardrobe = [], heldGear }: { readonly wardrobe?: Wardrobe; readonly heldGear?: boolean; readonly gimmicks?: ConfigFormProps['gimmicks']; readonly onGift: (gift: Gift | null) => void; readonly hand?: readonly CardRules[] }) {
+  const [gift, setGift] = useState<Gift | null>(null);
+  return <ConfigForm config={undefined} onChange={() => {}} post={post} id="play" faceDown="no" {...(gimmicks ? { gimmicks } : {})} wrap={{ hand, wardrobe, ...(heldGear === undefined ? {} : { heldGear }), gift, onGift: (next) => { setGift(next); onGift(next); } }} />;
 }
-const form = (onGift = vi.fn(), hand = HAND, gimmicks?: ConfigFormProps['gimmicks']) => ({ onGift, ...renderInWorld(<Host onGift={onGift} hand={hand} {...(gimmicks ? { gimmicks } : {})} />, { instance, cards: cardsUi }) });
-const choice = (name: string) => screen.getByRole('radio', { name });
+const form = (onGift = vi.fn(), hand: readonly CardRules[] = HAND, gimmicks?: ConfigFormProps['gimmicks'], extra: { wardrobe?: Wardrobe; heldGear?: boolean } = {}) => ({ onGift, ...renderInWorld(<Host onGift={onGift} hand={hand} {...(gimmicks ? { gimmicks } : {})} {...extra} />, { instance, cards: cardsUi }) });
+const panel = () => screen.getByRole('tabpanel');
+/** A tile in the open tab: one radio, named by the item's name. */
+const tile = (name: string) => within(panel()).getByRole('radio', { name });
+const tiles = () => within(panel()).getAllByRole('radio');
+/** The detail row's way for a card that goes both ways: its group is named by the card. */
+const way = (name: string, option: RegExp | string) => within(screen.getByRole('group', { name })).getByRole('radio', { name: option });
+/** A Move chosen to play on the post: its tile, then "Play it on the post" in the detail row. */
+const spring = (name: string) => { fireEvent.click(tile(name)); fireEvent.click(way(name, 'Play it on the post')); };
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('Present For You\'s play form', () => {
-  test('offers only the Moves of the hand that a present can hold, in the hand\'s order', () => {
-    form();
-    const group = screen.getByRole('radiogroup', { name: 'The card to wrap' });
-    expect(within(group).getAllByRole('radio').map((r) => (r as HTMLInputElement).labels?.[0]?.textContent)).toEqual(['Whoops!', 'Hot Box', 'You Were Saying?']);
-  });
-
   test('says what a present is before anything is chosen', () => {
     form();
-    expect(screen.getByText("Choose a Move from your hand to wrap. Only the post's author can open the box, and no other player sees what is inside.")).toBeInTheDocument();
+    expect(screen.getByText("Choose what to wrap: a Move to play on the post when it's opened, a card to give, or a piece of gear. Only the post's author can open it. Until then no other player sees what's inside; once it's opened, everyone can.")).toBeInTheDocument();
   });
 
-  test('a hand with nothing to wrap says so, and offers no choice', () => {
-    form(vi.fn(), ['force-field', 'glitter-bomb'].map(rulesOf));
-    expect(screen.queryByRole('radiogroup')).toBeNull();
-    expect(screen.getByRole('status')).toHaveTextContent('You hold no Move a present can hold.');
+  test('two tabs, "Your hand (n)" and "Your wardrobe (n)", with the hand open first and one list shown at a time', () => {
+    form(vi.fn(), HAND, undefined, { wardrobe: CAPS, heldGear: true });
+    const list = screen.getByRole('tablist', { name: 'What to wrap' });
+    expect(within(list).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Your hand (7)', 'Your wardrobe (2)']);
+    expect(within(list).getByRole('tab', { name: 'Your hand (7)' })).toHaveAttribute('aria-selected', 'true');
+    expect(panel()).toHaveAccessibleName('Your hand (7)');
+    expect(tiles()).toHaveLength(7);
+    expect(within(panel()).queryByRole('radio', { name: 'Baseball Cap' })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Your wardrobe (2)' }));
+    expect(screen.getByRole('tab', { name: 'Your wardrobe (2)' })).toHaveAttribute('aria-selected', 'true');
+    expect(tiles()).toEqual([tile('Baseball Cap'), tile('Blue Baseball Cap')]);
+    expect(within(panel()).queryByRole('radio', { name: 'Whoops!' })).toBeNull();
   });
 
-  test('choosing a card gives it to the play form with no settings yet, and shows that card\'s own form for the post', () => {
+  test('the tabs follow the tabs pattern: arrow keys move between them, and only the open tab is a Tab stop', () => {
+    form(vi.fn(), HAND, undefined, { wardrobe: CAPS });
+    const [hand, wardrobe] = screen.getAllByRole('tab') as [HTMLElement, HTMLElement];
+    expect(hand.tabIndex).toBe(0);
+    expect(wardrobe.tabIndex).toBe(-1);
+    hand.focus();
+    fireEvent.keyDown(hand, { key: 'ArrowRight' });
+    expect(wardrobe).toHaveFocus();
+    expect(wardrobe).toHaveAttribute('aria-selected', 'true');
+    expect(wardrobe.tabIndex).toBe(0);
+    fireEvent.keyDown(wardrobe, { key: 'Home' });
+    expect(hand).toHaveFocus();
+  });
+
+  test('the wardrobe opens first when the hand holds nothing a present can hold and the wardrobe does', () => {
+    form(vi.fn(), [], undefined, { wardrobe: CAPS });
+    expect(screen.getByRole('tab', { name: 'Your wardrobe (2)' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Your hand (0)' })).toBeDisabled();
+  });
+
+  test('while the wardrobe is read its tab has no count and cannot open, and the form says so; a read that failed says how to try again; neither says nothing is free', () => {
+    const { unmount } = form(vi.fn(), HAND, undefined, { wardrobe: 'reading' });
+    expect(screen.getByText('Reading your wardrobe…')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Your wardrobe' })).toBeDisabled();
+    expect(screen.queryByText('You hold nothing a present can hold.')).toBeNull();
+    unmount();
+    form(vi.fn(), [], undefined, { wardrobe: 'failed' });
+    expect(screen.getByText("Your wardrobe couldn't be read. Close this and open it again to try again.")).toBeInTheDocument();
+    expect(screen.queryByText('You hold nothing a present can hold.')).toBeNull();
+    expect(screen.queryByRole('tablist')).toBeNull();
+  });
+
+  test('a hand and wardrobe with nothing a present can hold say so, and offer no choice', () => {
+    form(vi.fn(), []);
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('You hold nothing a present can hold.');
+  });
+
+  test('gear held but all worn is not listed, and the form says why; no gear held at all says nothing about worn gear', () => {
+    const { unmount } = form(vi.fn(), HAND, undefined, { wardrobe: [], heldGear: true });
+    expect(screen.getByRole('tab', { name: 'Your wardrobe (0)' })).toBeDisabled();
+    expect(screen.getByText("Gear your masks wear can't be wrapped: take it off on the dress-up page first.")).toBeInTheDocument();
+    unmount();
+    form(vi.fn(), HAND, undefined, { wardrobe: [], heldGear: false });
+    expect(screen.queryByText(/take it off on the dress-up page/u)).toBeNull();
+  });
+
+  test('a tile is one radio named by its card, and choosing a card that goes both ways shows its two ways in one detail row, with nothing sent until a way is chosen', () => {
     const { onGift } = form();
-    fireEvent.click(choice('Hot Box'));
-    expect(onGift).toHaveBeenNthCalledWith(1, { card: 'hot-box', config: {} });
+    expect(screen.queryByRole('group', { name: 'Whoops!' })).toBeNull();
+    fireEvent.click(tile('Whoops!'));
+    expect(tile('Whoops!')).toBeChecked();
+    expect(onGift).not.toHaveBeenCalled();
+    const row = screen.getByRole('group', { name: 'Whoops!' });
+    expect(within(row).getAllByRole('radio').map((r) => (r as HTMLInputElement).labels?.[0]?.textContent)).toEqual(['Play it on the post', 'Give it to the author']);
+    expect(within(row).getAllByRole('radio').some((r) => (r as HTMLInputElement).checked)).toBe(false);
+    /* One detail row: choosing another card replaces it. */
+    fireEvent.click(tile('Hot Box'));
+    expect(screen.queryByRole('group', { name: 'Whoops!' })).toBeNull();
+    expect(screen.getAllByRole('group', { name: 'Hot Box' })).toHaveLength(1);
+  });
+
+  test('choosing to give a card sends it with how give and no form of its own', () => {
+    const { onGift } = form();
+    fireEvent.click(tile('Whoops!'));
+    fireEvent.click(way('Whoops!', /^Give it to/u));
+    expect(onGift).toHaveBeenLastCalledWith({ kind: 'card', card: 'whoops', config: {}, how: 'give' });
+    expect(screen.getByText('Whoops! leaves your hand now and goes to the author when they open the box. If an admin ends the box first, it comes back to you.')).toBeInTheDocument();
+    expect(screen.queryByText(/is paid for now/u)).toBeNull();
+  });
+
+  test('a card that can only be given is sent as given when its tile is chosen, and its row says "Given to" the author', () => {
+    const { onGift } = form();
+    fireEvent.click(tile('Force Field'));
+    expect(onGift).toHaveBeenLastCalledWith({ kind: 'card', card: 'force-field', config: {}, how: 'give' });
+    expect(screen.getByText('Given to the author')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Force Field' })).toBeNull();
+    expect(screen.getByText(/Force Field leaves your hand now/u)).toBeInTheDocument();
+  });
+
+  test('choosing a card to play on the post sends it with no settings yet, and shows that card\'s own form for the post', () => {
+    const { onGift } = form();
+    spring('Hot Box');
+    expect(onGift).toHaveBeenNthCalledWith(1, { kind: 'card', card: 'hot-box', config: {}, how: 'spring' });
     /* The chosen card's own form then gives its first settings (Hot Box's first swatch), as the gift's. */
-    expect(onGift).toHaveBeenLastCalledWith({ card: 'hot-box', config: { color: expect.stringMatching(/^#[0-9a-f]{6}$/u) } });
-    expect(choice('Hot Box')).toBeChecked();
-    /* Hot Box's form picks the smoke's color. */
+    expect(onGift).toHaveBeenLastCalledWith({ kind: 'card', card: 'hot-box', config: { color: expect.stringMatching(/^#[0-9a-f]{6}$/u) }, how: 'spring' });
+    expect(way('Hot Box', 'Play it on the post')).toBeChecked();
+    expect(tile('Hot Box')).toBeChecked();
     expect(screen.getByRole('group', { name: /color/iu })).toBeInTheDocument();
-  });
-
-  test('the chosen card\'s form reports its settings as the gift\'s, and the card stays chosen', () => {
-    const { onGift } = form();
-    fireEvent.click(choice('Whoops!'));
-    const picked = onGift.mock.calls.at(-1)![0];
-    expect(picked.card).toBe('whoops');
-    expect(typeof picked.config.color === 'string' || Object.keys(picked.config).length === 0).toBe(true);
-    expect(choice('Whoops!')).toBeChecked();
   });
 
   test('says what is paid now and not given back for any gift, and that a writing card\'s words are paid for now too (#1274)', () => {
     form();
-    fireEvent.click(choice('Hot Box'));
+    spring('Hot Box');
     expect(screen.getByText("Hot Box is paid for now, with the box. That Aura is not refunded if the box is never opened or an admin ends it. If it is opened and the card can't land, the card comes back and its price is refunded; the box's price is not.")).toBeInTheDocument();
     expect(screen.queryByText(/writes words/u)).toBeNull();
-    fireEvent.click(choice('You Were Saying?'));
-    expect(screen.getByText("You Were Saying? is paid for now, with the box. That Aura is not refunded if the box is never opened or an admin ends it. If it is opened and the card can't land, the card comes back and its price is refunded; the box's price is not.")).toBeInTheDocument();
+    spring('You Were Saying?');
     expect(screen.getByText('You Were Saying? writes words when it lands, and you pay for those words now too.')).toBeInTheDocument();
   });
 
   test('a wrapped Buzzkill is given the Gimmicks the post carries, so it can name what it ends', () => {
     const { onGift } = form(vi.fn(), ['buzzkill', 'whoops'].map(rulesOf), [{ play: '3f1c2a54-8d1e-4b0a-9a56-0c6d1b7e2f10', card: 'force-field', caster: 'c2' }]);
-    fireEvent.click(choice('Buzzkill'));
+    spring('Buzzkill');
     const ends = screen.getByRole('group', { name: 'The Gimmick it ends' });
     fireEvent.click(within(ends).getAllByRole('radio')[0]!);
-    expect(onGift).toHaveBeenLastCalledWith({ card: 'buzzkill', config: { play: '3f1c2a54-8d1e-4b0a-9a56-0c6d1b7e2f10' } });
+    expect(onGift).toHaveBeenLastCalledWith({ kind: 'card', card: 'buzzkill', config: { play: '3f1c2a54-8d1e-4b0a-9a56-0c6d1b7e2f10' }, how: 'spring' });
   });
 
-  test('has no accessibility violations', async () => {
-    const { container } = form();
-    fireEvent.click(choice('Hot Box'));
+  test('a gear tile is named by the gear and described by its free copies; choosing it sends the gear, and the row says how many are free', () => {
+    const { onGift } = form(vi.fn(), HAND, undefined, { wardrobe: CAPS });
+    fireEvent.click(screen.getByRole('tab', { name: 'Your wardrobe (2)' }));
+    const cap = tile('Baseball Cap');
+    expect(cap).toHaveAccessibleDescription('2 free');
+    fireEvent.click(cap);
+    expect(onGift).toHaveBeenLastCalledWith({ kind: 'gear', gear: 'baseball-cap' });
+    expect(cap).toBeChecked();
+    expect(within(document.querySelector<HTMLElement>('.dw-present-detail')!).getByText('2 free')).toBeInTheDocument();
+    expect(screen.getByText('Baseball Cap leaves your wardrobe now and goes to the author when they open the box. If an admin ends the box first, it comes back to you.')).toBeInTheDocument();
+  });
+
+  test('the choice stays across a change of tab: the chosen item stays sent, its row stays, and its tile is checked on return', () => {
+    const { onGift } = form(vi.fn(), HAND, undefined, { wardrobe: CAPS });
+    fireEvent.click(tile('Force Field'));
+    fireEvent.click(screen.getByRole('tab', { name: 'Your wardrobe (2)' }));
+    expect(onGift).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Given to the author')).toBeInTheDocument();
+    expect(tiles().some((t) => (t as HTMLInputElement).checked)).toBe(false);
+    fireEvent.click(screen.getByRole('tab', { name: 'Your hand (7)' }));
+    expect(tile('Force Field')).toBeChecked();
+  });
+
+  test('every tile in both tabs is one native radio set, inside the tab\'s labelled panel, with no radiogroup role', () => {
+    form(vi.fn(), HAND, undefined, { wardrobe: CAPS });
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    const names = new Set(tiles().map((r) => (r as HTMLInputElement).name));
+    fireEvent.click(screen.getByRole('tab', { name: 'Your wardrobe (2)' }));
+    tiles().forEach((r) => names.add((r as HTMLInputElement).name));
+    expect(names).toEqual(new Set(['play-gift']));
+  });
+
+  test('the keyboard: arrow keys move the choice through the grid, only one tile is a Tab stop, and Tab leaves the grid', async () => {
+    const user = userEvent.setup();
+    const { onGift } = form();
+    const all = tiles() as HTMLInputElement[];
+    expect(all.filter((t) => t.tabIndex === 0)).toHaveLength(1);
+    expect(all[0]!.tabIndex).toBe(0);
+    all[0]!.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(all[1]).toHaveFocus();
+    expect(all[1]).toBeChecked();
+    expect(onGift).toHaveBeenLastCalledWith({ kind: 'card', card: 'force-field', config: {}, how: 'give' });
+    await user.keyboard('{ArrowLeft}');
+    expect(all[0]).toHaveFocus();
+    expect(all[0]).toBeChecked();
+    await user.keyboard('{End}');
+    expect(all.at(-1)).toHaveFocus();
+    await user.keyboard('{Home}');
+    expect(all[0]).toHaveFocus();
+    expect((tiles() as HTMLInputElement[]).filter((t) => t.tabIndex === 0)).toEqual([all[0]]);
+    await user.tab();
+    expect(tiles()).not.toContain(document.activeElement);
+  });
+
+  test(`a filter by name shows only over a tab of more than ${FILTER_AT} items, and narrows the tiles`, () => {
+    const { unmount } = form();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    unmount();
+    form(vi.fn(), instance.cards);
+    const find = screen.getByRole('searchbox', { name: 'Find by name' });
+    expect(tiles().length).toBeGreaterThan(FILTER_AT);
+    fireEvent.change(find, { target: { value: 'happy' } });
+    const shown = tiles().map((t) => (t as HTMLInputElement).labels?.[0]?.querySelector('.dw-present-tile-name')?.textContent);
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown.every((n) => /happy/iu.test(n ?? ''))).toBe(true);
+    fireEvent.change(find, { target: { value: 'zzzz' } });
+    expect(within(panel()).queryAllByRole('radio')).toHaveLength(0);
+    expect(screen.getByText('Nothing here matches “zzzz”.')).toBeInTheDocument();
+  });
+
+  test('has no accessibility violations on the hand, a Move chosen to play', async () => {
+    const { container } = form(vi.fn(), HAND, undefined, { wardrobe: CAPS, heldGear: true });
+    spring('Hot Box');
     expect(await axeViolations(container)).toEqual([]);
+  });
+
+  test('has no accessibility violations on the wardrobe, a gear chosen, and on a full hand with its filter', async () => {
+    const { container, unmount } = form(vi.fn(), HAND, undefined, { wardrobe: CAPS, heldGear: true });
+    fireEvent.click(screen.getByRole('tab', { name: 'Your wardrobe (2)' }));
+    fireEvent.click(tile('Baseball Cap'));
+    expect(await axeViolations(container)).toEqual([]);
+    unmount();
+    const full = form(vi.fn(), instance.cards, undefined, { wardrobe: CAPS });
+    fireEvent.click(tile('Whoops!'));
+    expect(await axeViolations(full.container)).toEqual([]);
   });
 });

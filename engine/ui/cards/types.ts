@@ -10,7 +10,7 @@
  */
 import type { ComponentType, ReactNode } from 'react';
 import type { Settings } from '../../rules/types.ts';
-import type { BeyondPost, CardRules, Reach } from '../../rules/cards.ts';
+import type { BeyondPost, CardRules, Gift, Reach } from '../../rules/cards.ts';
 import type { Act, Answer, Donated, DriveGift, EffectState, Id, SurfaceAct, Wallet } from '../data/api.ts';
 import type { CardFace } from './faces.ts';
 import type { ReactionDeck } from '../reactions/deck.ts';
@@ -33,6 +33,16 @@ export interface CoverProps {
   readonly released?: ReadonlySet<Id>;
   /** Release the reader from a play for good, as `EffectProps.release` does, and show it at once. Given by the engine; absent only in a test that draws a cover alone. */
   readonly release?: EffectProps['release'];
+}
+
+/** What an open Act says of its box (gear in the giftbox design, section 4): `inside` is the card or the gear's key; `why` is the landing's refusal, for a card that went back. */
+export interface Opening {
+  readonly at: string;
+  readonly by: Id;
+  readonly did: 'landed' | 'returned' | 'given';
+  /** `became` is only on a card given that was renamed while the box waited: `card` is the key it was wrapped as, `became` the key the opener was given. */
+  readonly inside: { readonly card: string; readonly became?: string } | { readonly gear: string };
+  readonly why: string | null;
 }
 
 export interface CardPlay {
@@ -79,6 +89,8 @@ export interface CardPlay {
   readonly reversed?: true;
   /** The post's author opened this present (an `open_gift` Act names it): the box is over, though no admin ended it and its giver's gift was tried then. Engine words say so (`openedWords`), never an admin's end's. */
   readonly opened?: true;
+  /** What the open Act said of the box (`openingOf`): when and by whom it was opened, how it came out and what was inside, all public. Absent for an open from before the payload named `inside`; `opened` is true either way. */
+  readonly opening?: Opening;
   /** A Gimmick a cutting card ended early (the Buzzkill): the cutting play and its card, public, marked by the store. Its layer is off like a reversed play's, and comes back when the cutting play is ended by an admin. */
   readonly cut?: { readonly by: Id; readonly card: string };
   /** On a cutting play itself: the Gimmick play it ended and that play's card, from its payload (`cut`). */
@@ -367,13 +379,20 @@ export interface ConfigFormProps {
   readonly gimmicks?: readonly { readonly play: Id; readonly card: string; readonly caster: Id; readonly ends?: string }[];
   /**
    * For a card that wraps another (`CardRules.wraps`, design 1.4) and no other: the cards of the player's hand (`hand`, in the hand's order, every one, for the form to narrow with the engine's `giftChoices`),
-   * the gift chosen so far with its configuration, and where to put the next choice (null takes it back). The form sends the chosen gift to `playCard` as its own argument, never inside the card's
-   * `config`, adds the gift's play price on this post to what is paid now and names it in the cost, and waits while none is chosen or the gift's own rules refuse it (`giftProblem`, said in the cost's status).
+   * the caller's free gear (`wardrobe`: the list, or `'reading'` until the read answers and `'failed'` when it did not, so a form never says "none free" of a wardrobe it has not seen), the gift chosen so far (a card to spring or to give, or a gear), and where to put the next choice (null takes it back). The form sends the chosen gift to `playCard` as its own argument, never inside the card's
+   * `config`, adds the play price on this post of a card sprung (a card given or a gear carries none) to what is paid now and names it in the cost, and waits while none is chosen or the gift's own rules refuse it (`giftProblem`, and `gearNotFreeWords` for a gear, said in the cost's status).
    */
   readonly wrap?: {
     readonly hand: readonly CardRules[];
-    readonly gift: { readonly card: string; readonly config: Readonly<Record<string, unknown>> } | null;
-    readonly onGift: (gift: { readonly card: string; readonly config: Readonly<Record<string, unknown>> } | null) => void;
+    /**
+     * The caller's own gear a present may hold: each item with its free copies (held, less those any of the account's masks wear), only those with a copy free. `'reading'` while the read is out (and again if the account changes), `'failed'`
+     * when it was refused or never answered: neither says that no gear is free, and the form names no copy as taken while it is either.
+     */
+    readonly wardrobe: readonly { readonly gear: string; readonly free: number }[] | 'reading' | 'failed';
+    /** Whether the caller holds any gear at all, free or worn, so a form that lists only the free can say why it lists none ("Gear your masks wear can't be wrapped"). False while the read is out or after it failed. Absent is false. */
+    readonly heldGear?: boolean;
+    readonly gift: Gift | null;
+    readonly onGift: (gift: Gift | null) => void;
   };
 }
 
@@ -513,6 +532,11 @@ export interface CardUi {
    * (`rowOrderProblems`).
    */
   readonly fillsRow?: true;
+  /**
+   * Whether this card's `Effect` is still drawn for a play of it that has been opened (`CardPlay.opened`) on this reader's screen: the author who opened a box sees what became of it, in the effect, though the box
+   * itself is over. The engine asks for each opened play of the card on a post; the effect keeps its own memory of what it was asked to show, per backend (`api`) and account.
+   */
+  readonly lingers?: (api: object, account: Id | null, play: CardPlay) => boolean;
   /** What the engine mounts over a post's row while a play of this card is shut for this reader (`coversRow`); it is given the post's covering plays and the reader's state. */
   readonly Cover?: ComponentType<CoverProps>;
   /**

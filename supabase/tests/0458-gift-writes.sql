@@ -180,49 +180,32 @@ begin
   perform pg_temp.expect((select count(*) from wallet_events e where e.kind = 'refund' and e.ref = open_id and e.change = 70) = 1, 'the refund is not one refund event naming the open');
   perform pg_temp.expect((select (l.card, l.kind, l.price) from card_ledger l where l.act = open_id) = row('gwwrite'::text, 'returned'::text, 70), 'the return is not in the ledger at the gift''s price');
   perform pg_temp.expect(not exists (select 1 from acts k where k.kind = 'card' and k.target_act_id = p and k.payload ->> 'card' = 'gwwrite') and not exists (select 1 from card_writes w where w.post = p), 'a returned gift left a play or a write');
-  perform pg_temp.expect((select o.payload from acts o where o.id = open_id) = jsonb_build_object('box', r.id, 'did', 'returned', 'gift', null, 'why', res ->> 'why'), 'the open Act does not say why');
+  perform pg_temp.expect((select o.payload from acts o where o.id = open_id) = jsonb_build_object('box', r.id, 'did', 'returned', 'how', 'spring', 'inside', jsonb_build_object('card', 'gwwrite'), 'gift', null, 'why', res ->> 'why'), 'the open Act does not say why');
 end $$;
 
--- ---- The card of a returned gift reaches the post's author alone, and only once the open has sent it back (#1288's neighbor: the owner's "name the item") ----
--- The open Act is public and holds gift: null; gift_box is the giver's alone. my_returned_gifts is the one path that names the card to the author, for a box the caller's own character's post holds whose open returned it.
+-- ---- The open Act names the card of a returned gift, and a landed one (0463 retired my_returned_gifts: what was inside is public once the box is opened) ----
 select tests.unbecome();
 do $$
 declare
-  ann uuid := pg_temp.fix('ann'); bob uuid := pg_temp.fix('bob'); cy uuid := tests.account('gw-cy'); a uuid := pg_temp.fix('a'); b uuid := pg_temp.fix('b'); t uuid := pg_temp.fix('t');
-  p uuid := tests.post(b, t, 'A post whose present comes back, and one that waits.'); q uuid := tests.post(b, t, 'A post whose present lands.'); shut record; back record; landed record; res jsonb; found text[]; boxes uuid[];
+  ann uuid := pg_temp.fix('ann'); bob uuid := pg_temp.fix('bob'); a uuid := pg_temp.fix('a'); b uuid := pg_temp.fix('b'); t uuid := pg_temp.fix('t');
+  p uuid := tests.post(b, t, 'A post whose present comes back, and one that waits.'); q uuid := tests.post(b, t, 'A post whose present lands.'); shut record; back record; landed record; res jsonb; res2 jsonb;
 begin
   back := pg_temp.wrap(ann, a, p, 'gwwrite', 70, 40); perform pg_temp.expect(back.said is null, format('the wrap was refused: %s', back.said));
   landed := pg_temp.wrap(ann, a, q, 'gwplain', 0); perform pg_temp.expect(landed.said is null, format('the wrap was refused: %s', landed.said));
   shut := pg_temp.wrap(ann, a, tests.post(b, t, 'A post whose present stays shut.'), 'gwplain', 0); perform pg_temp.expect(shut.said is null, format('the wrap was refused: %s', shut.said));
-  boxes := array[back.id, landed.id, shut.id];
-  -- Before any open: nobody reads a card, the author included.
-  perform tests.become(bob);
-  perform pg_temp.expect((select count(*) from my_returned_gifts(boxes)) = 0, 'the author read a gift before opening the box');
-  perform tests.unbecome();
+  -- Before any open: no Act names a card.
+  perform pg_temp.expect(not exists (select 1 from acts o where o.kind = 'open_gift' and o.target_act_id in (back.id, landed.id, shut.id)), 'an open Act exists before the open');
   update settings set value = 'false' where key = 'oldVoice';
   res := pg_temp.opened(bob, back.id);
   update settings set value = 'true' where key = 'oldVoice';
   perform pg_temp.expect(res ->> 'did' = 'returned', format('the gift did not go back: %s', res));
-  res := pg_temp.opened(bob, landed.id);
-  perform pg_temp.expect(res ->> 'did' = 'landed', format('the gift did not land: %s', res));
-  -- The author reads the card of the returned box and no other.
-  perform tests.become(bob);
-  select array_agg(r.box::text || ':' || r.card order by r.box) into found from my_returned_gifts(boxes) r;
-  perform tests.unbecome();
-  perform pg_temp.expect(found = array[back.id::text || ':gwwrite'], format('the author did not read exactly the returned gift: %s', found));
-  -- Nobody else does: not the giver (who reads their own gift_box instead), not a stranger.
+  res2 := pg_temp.opened(bob, landed.id);
+  perform pg_temp.expect(res2 ->> 'did' = 'landed', format('the gift did not land: %s', res2));
+  perform pg_temp.expect((select o.payload #>> '{inside,card}' from acts o where o.id = (res #>> '{open,id}')::uuid) = 'gwwrite', 'the returned open Act does not name the card');
+  perform pg_temp.expect((select o.payload #>> '{inside,card}' from acts o where o.id = (res2 #>> '{open,id}')::uuid) = 'gwplain', 'the landed open Act does not name the card');
+  -- The giver's own box row is still the giver's alone.
   perform tests.become(ann);
-  perform pg_temp.expect((select count(*) from my_returned_gifts(boxes)) = 0, 'the giver read a gift through the author''s function');
   perform pg_temp.expect((select g.card from gift_box g where g.box = back.id) = 'gwwrite', 'the giver cannot read their own gift_box row');
   perform tests.unbecome();
-  perform tests.become(cy);
-  perform pg_temp.expect((select count(*) from my_returned_gifts(boxes)) = 0, 'a stranger read a returned gift');
-  perform pg_temp.expect((select count(*) from gift_box g where g.box = back.id) = 0, 'a stranger read a gift_box row');
-  perform tests.unbecome();
-  -- The open Act and the public projection still hold no card.
-  perform pg_temp.expect(not exists (select 1 from acts o where o.kind = 'open_gift' and o.target_act_id = back.id and o.payload::text like '%gwwrite%'), 'the open Act names the card');
-  perform pg_temp.expect(pg_temp.coded('select my_returned_gifts(array[gen_random_uuid()])') is null, 'a read of an unknown box failed');
-  perform tests.become_anon();
-  perform pg_temp.expect(pg_temp.coded('select * from my_returned_gifts(array[gen_random_uuid()])') is not null, 'a visitor called my_returned_gifts');
-  perform tests.unbecome();
+  perform pg_temp.expect(not exists (select 1 from pg_proc p where p.proname = 'my_returned_gifts' and p.pronamespace = 'public'::regnamespace), 'my_returned_gifts still exists');
 end $$;

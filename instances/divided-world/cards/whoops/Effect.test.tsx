@@ -90,6 +90,8 @@ beforeEach(() => {
   frameBox = null;
   vi.clearAllMocks();
   seam.client = null;
+  /* The default client is made for each test: its one-frame-at-a-time queue holds a flag for a frame it asked for, and a test that ends before that frame runs (a real-timer test's real frame, or a fake one the clock let go) would leave the flag set and every later test's builds waiting for it. Its pace, learned from the clocks of earlier tests, goes too. */
+  seam.real = null;
   /* The body's box (the cell in the thread, the frame in the ORIGIN box); jsdom lays nothing out, so every rect is at 0, 0 and the frame sits at the cell's corner. */
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get(this: HTMLElement) { return this.classList?.contains('kb-whoops-frame') && frameBox ? frameBox.w : isBox(this) ? boxNow().w : 0; } });
   Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get(this: HTMLElement) { return this.classList?.contains('kb-whoops-frame') && frameBox ? frameBox.h : isBox(this) ? boxNow().h : 0; } });

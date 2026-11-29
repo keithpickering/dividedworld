@@ -23,13 +23,14 @@ import { matchWords, playOf as playKindOf, reachesOf } from '../../rules/cards.t
 import { cardNameOf } from '../../rules/card-names.ts';
 import { rankIndex } from '../../rules/ranks.ts';
 import type { Instance, Quadrant } from '../../rules/types.ts';
-import type { Act, CardEvent, ConductLogRow, LogCosmetic, LogPlace, MyBan, SurfaceLogRow, Estimate, EstimateLine, Id, Log, LogLine, LogSettlement, MyCharacter, ScoredAs, Season, TurnAnnounced, WalletEvent } from '../data/api.ts';
+import type { Act, CardEvent, ConductLogRow, LogCosmetic, LogGive, LogPlace, MyBan, SurfaceLogRow, Estimate, EstimateLine, Id, Log, LogLine, LogSettlement, MyCharacter, ScoredAs, Season, TurnAnnounced, WalletEvent } from '../data/api.ts';
 import { micros } from '../data/log-page.ts';
 import { officeRole } from '../board/move-words.ts';
 import { pageOf, threadHref } from '../thread/pages.ts';
 import { paramsOf } from '../economy.ts';
 import type { InstanceUi } from '../types.ts';
 import { shareWords, upperFirst } from '../copy-words.ts';
+import { CARD_GONE_WHY } from '../cards/marks.ts';
 import { quotedWords, shortQuote, springConditions, surfaceShare, surfaceWords, whoWords } from '../cards/lens-words.ts';
 
 /** A piece of a line's words: plain text, or a link to an Act or a thread. */
@@ -103,10 +104,10 @@ export interface LogData {
   readonly staff?: ReadonlySet<Id>;
   /** Titles of the threads the lines name (The System's Turn announcements). */
   readonly titles: ReadonlyMap<Id, string>;
-  /** The card of each gift that went back at an open, by box: the post's author's own read (`returnedGifts`), which no one else can make. Absent where none has been read. */
-  readonly gifts?: ReadonlyMap<Id, string>;
   /** The state each play's effect was last saved with, for the saves the log reads (`effectStates`, public). */
   readonly states: ReadonlyMap<Id, unknown>;
+  /** What the player's own boxes on the page hold, by the box's Act (`log_page`'s `gives`), from the first minute: how each was wrapped, and the card or gear inside. Absent: none is known, and a line reads the open Act as it did. */
+  readonly gives?: ReadonlyMap<Id, LogGive>;
   /** What admins did to the player's own posts (`my_conduct_log`): newest first, read once with the first page. Absent: none. */
   readonly conduct?: readonly ConductLogRow[];
 }
@@ -501,11 +502,39 @@ export function crowdRows(data: LogData, words: Words): LogRow[] {
   return rows;
 }
 
+/** The card a seed renamed a copy into: the card whose `formerly` names the old one, or, where one card alone took copies at that seed, that card; undefined where it would be a guess. */
+function becameOf(e: CardEvent, data: Pick<LogData, 'log'>, instance: Instance): Instance['cards'][number] | undefined {
+  return instance.cards.find((c) => c.formerly?.some((f) => f.key === e.card))
+    ?? (() => {
+      const into = instance.cards.filter((c) => data.log.cards.some((x) => x.kind === 'renamedIn' && x.card === c.key && micros(x.at) === micros(e.at)));
+      return into.length === 1 ? into[0] : undefined;
+    })();
+}
+/** The row a card leaving the game wrote for a copy inside a present nobody had opened or ended (`card_leaves`, 0463): a `withdrawn` or `renamedOut` row naming the box's Act. Undefined for a box whose copy never left. */
+const leftInBox = (data: Pick<LogData, 'log'>, box: Id | null | undefined): CardEvent | undefined =>
+  box === null || box === undefined ? undefined : data.log.cards.find((c) => (c.kind === 'withdrawn' || c.kind === 'renamedOut') && c.act === box);
+
+/**
+ * What a `given` ledger row (a card or a gear a present gave the player) names: the open Act, the box's play, and whether the open's own line, "You opened a present" (`playsOnMineRows`), is built, so that this row folds into it.
+ * That line is built only where the open is loaded and did `given`, the box's play is among the loaded Acts and a wrapping card's, and the box's own row (`playsOnMine`) is loaded; where any of it is not, the ledger row is the only one
+ * that says the gift came, and says so itself.
+ */
+function giveFold(act: Id | null, data: LogData, instance: Words['instance']) {
+  const open = act ? data.acts.get(act) : undefined;
+  const boxId = open?.kind === 'open_gift' && typeof open.payload.box === 'string' ? open.payload.box : null;
+  const boxPlay = boxId === null ? undefined : data.acts.get(boxId);
+  const folded = open?.payload.did === 'given' && boxPlay?.kind === 'card' && instance.cards.find((c) => c.key === boxPlay.payload.card)?.wraps === true
+    && data.log.playsOnMine.some((p) => p.play === boxId && p.reach === 'post');
+  return { open, boxPlay, folded };
+}
+
 const aOrAn = (name: string) => `${/^[aeiou]/iu.test(name) ? 'an' : 'a'} ${name}`;
 /** A name's plural as a sentence needs it: "Headbands", "Mustaches", and a name already in the plural ("Shades") as it is. */
 const pluralName = (name: string) => (/s$/iu.test(name) ? name : /(x|z|ch|sh)$/iu.test(name) ? `${name}es` : `${name}s`);
 /** A trophy's name inside a sentence: "The Hardcore Belt" is "the Hardcore Belt". */
 export const inSentence = (name: string) => name.replace(/^The /u, 'the ');
+/** A name that closes a sentence: "Whoops!" already ends it, "Baseball Cap" gets its period. */
+export const endingSentence = (name: string) => (/[.!?]$/u.test(name) ? name : `${name}.`);
 const PLACES = ['first', 'second', 'third'];
 
 /**
@@ -542,6 +571,29 @@ function cosmeticRows(data: LogData, words: Words): LogRow[] {
       const copies = e.copies ?? 1;
       const what = name === null ? (copies === 1 ? 'a piece of gear' : `${copies} pieces of gear`) : copies === 1 ? aOrAn(name) : `${copies} ${pluralName(name)}`;
       rows.push(row(`gearGranted:${e.id}`, 'gearGranted', 'An admin gave you gear', `An admin gave you ${what}${e.character === null ? '' : `, through ${who}`}.`, []));
+    } else if (e.kind === 'given' || e.kind === 'unwrapped') {
+      /* A gear a present gave the player, or one an admin's end of their own present gave back (0463). Plain and true: the gear and the post, never who the other player was. */
+      const name = gearName(e.item) ?? 'a piece of gear';
+      const act = e.act ?? e.id;
+      const box = e.kind === 'given' ? giveFold(act, data, instance).boxPlay : data.acts.get(act)?.targetActId ? data.acts.get(data.acts.get(act)!.targetActId!) : undefined;
+      const where = box?.targetActId ? data.acts.get(box.targetActId) : undefined;
+      const place = where ? actLink(where, data, words, (e.kind === 'given' ? where.character : box?.character) ?? undefined) ?? 'a post' : null;
+      if (e.kind === 'given') {
+        if (giveFold(act, data, instance).folded) continue;
+        rows.push({
+          key: `gearGiven:${act}`, kind: 'onMine', at: e.at, what: `You got ${name} from a present`,
+          details: [`You opened a present${place ? ' on ' : ''}`, ...(place ? [place] : []), ` and ${name} is in your wardrobe now.`],
+          aura: 0, wallet: null, characters: where?.character ? [where.character] : [],
+        });
+      } else {
+        /* Folded into the giver's ended row ("Your {Box} was ended", `endedRows`) exactly where that row is built: the end Act's entry is loaded and its box is not a spring. Where it is not (an older page), this plain row is the only one that says the gear came back. */
+        if (data.log.ended.some((x) => x.cardEnd === act && data.acts.get(x.play)?.kind !== 'spring')) continue;
+        rows.push({
+          key: `gearBack:${act}`, kind: 'returned', at: e.at, what: 'A present came back',
+          details: [`An admin ended your present${place ? ' on ' : ''}`, ...(place ? [place] : []), `, and ${name} is back in your wardrobe.`],
+          aura: 0, wallet: null, characters: box?.character ? [box.character] : [],
+        });
+      }
     } else if (e.kind === 'awarded') {
       const why = e.by === 'season' ? `, for ${e.place !== null ? PLACES[e.place - 1] ?? `place ${e.place}` : 'its place'} place${e.season !== null ? ` in Season ${e.season}` : ''}` : e.by === 'demand' ? ', for posting toward it' : ` ${byWords}`;
       rows.push(row(`trophy:${e.id}`, 'trophy', `${who} was given a trophy`, `${who} was given ${trophy}${why}.`, mine));
@@ -854,6 +906,18 @@ function cardRows(data: LogData, words: Words): LogRow[] {
   };
   /* A card the instance no longer has, or a play the log could not read, is said plainly: never a key, never "undefined". */
   const cardName = (key: unknown) => (typeof key === 'string' ? cardNameOf(instance, key) : undefined) ?? 'a card';
+  /* A card that left the game while it sat in a present nobody had opened or ended (`card_leaves`, 0463): its copy was refunded or renamed into the giver's hand at that moment, so the box has nothing of it to give back. Said after the box's own promises, which no longer stand for it. */
+  const leftSaid = (box: Id | null, card: string): string[] => {
+    const left = leftInBox(data, box);
+    if (left === undefined) {
+      /* A card given that was renamed keeps its copy in the box, so no row names the box: the box's own read says it gives, the card's `formerly` says what it is called now, and the box is still shut and not ended. */
+      const renamed = box !== null && data.gives?.get(box)?.how === 'give' ? instance.cards.find((c) => c.formerly?.some((f) => f.key === card)) : undefined;
+      const over = box !== null && ([...data.acts.values()].some((a) => a.kind === 'open_gift' && a.targetActId === box) || data.log.ended.some((x) => x.play === box));
+      return renamed === undefined || over ? [] : [` ${cardName(card)} has been renamed ${renamed.name} since, so the box will give ${renamed.name}.`];
+    }
+    const became = left.kind === 'renamedOut' ? becameOf(left, data, instance)?.name ?? 'another card' : null;
+    return [` ${cardName(card)} has left the game since: your copy ${became === null ? `was refunded${left.price > 0 ? ` ${orbs(left.price)}` : ''}` : `became ${aOrAn(became)} in your hand`}, and it will not come back from the box.`];
+  };
   /* A cutting card's player says what it ended; the Gimmick's player says what ended it, and when. Both from the Act's public `cut` alone. */
   const cutSaid = (play: Act | undefined): string[] => { const cut = cutOf(play); return cut ? [` It ended the ${cardName(cut.card)} there.`] : []; };
   const cutOnMine = (play: Act | undefined, when: string): string[] => { const cut = cutOf(play); return cut ? [` It ended your ${cardName(cut.card)} early, at ${utcWhen(when)} UTC.`] : []; };
@@ -887,6 +951,19 @@ function cardRows(data: LogData, words: Words): LogRow[] {
     if (e.kind === 'found') return;
     /* A seed's rows (the card retirement design, section 4): a renamed copy's `renamedIn` is the `renamedOut`'s line's, and a withdrawn copy in a pack is its opening's. */
     if (e.kind === 'renamedIn') return;
+    /* A card a present gave the player is the open's line, "You opened a present" (`playsOnMineRows`), once, but only where that line is built: the box's row is among the loaded rows and the open Act is loaded.
+       Where either is not (the box on an older page, the open's read failing or waiting), this row is the only one that says the card came, so it says so, plainly. */
+    if (e.kind === 'given') {
+      const { open, boxPlay, folded } = giveFold(e.act, data, words.instance);
+      if (folded) return;
+      const where = boxPlay?.targetActId ? data.acts.get(boxPlay.targetActId) : undefined;
+      rows.push({
+        key: `given:${e.act ?? i}`, kind: 'onMine', at: e.at, what: `You got ${cardName(e.card)} from a present`,
+        details: [`You opened a present${where ? ' on ' : ''}`, ...(where ? [actLink(where, data, words, where.character ?? undefined) ?? 'a post'] : []), ` and ${cardName(e.card)} is in your hand now.`],
+        aura: 0, wallet: null, characters: where?.character ? [where.character] : [],
+      });
+      return;
+    }
     const sameSeed = (x: CardEvent) => x.kind === e.kind && x.card === e.card && x.pack === undefined && micros(x.at) === at(e.at);
     if (e.kind === 'withdrawn' && e.pack === undefined) {
       const group = data.log.cards.filter(sameSeed);
@@ -904,12 +981,7 @@ function cardRows(data: LogData, words: Words): LogRow[] {
     if (e.kind === 'renamedOut') {
       const group = data.log.cards.filter(sameSeed);
       if (group[0] !== e) return;
-      const became = words.instance.cards.find((c) => c.formerly?.some((f) => f.key === e.card))
-        ?? (() => {
-          /* Only when one card took copies at this seed; two candidates would be a guess. */
-          const into = words.instance.cards.filter((c) => data.log.cards.some((x) => x.kind === 'renamedIn' && x.card === c.key && micros(x.at) === at(e.at)));
-          return into.length === 1 ? into[0] : undefined;
-        })();
+      const became = becameOf(e, data, words.instance);
       const now = became?.name ?? 'another card';
       const n = group.length;
       rows.push({
@@ -1006,27 +1078,66 @@ function cardRows(data: LogData, words: Words): LogRow[] {
     const play = e.act ? data.acts.get(e.act) : undefined;
     const post = play?.targetActId ? data.acts.get(play.targetActId) : undefined;
     const caster = play?.character ?? null;
-    /* The card a present holds, bought at the wrap (design 1.4): its row names the box's Act, whose own card is the present. Said plainly: what it cost and what it will not give back (the Aura of a box left unopened or ended is never refunded, #1274). */
-    if (play?.kind === 'card' && typeof play.payload.card === 'string' && play.payload.card !== e.card && instance.cards.find((c) => c.key === play.payload.card)?.wraps === true) {
+    /* The card a present holds, bought at the wrap (design 1.4): its row names the box's Act, whose own card is the present. Said plainly: what it cost and what comes back. */
+    const boxCard = play?.kind === 'card' && typeof play.payload.card === 'string' && instance.cards.find((c) => c.key === play.payload.card)?.wraps === true ? play.payload.card : null;
+    /* The open Act of the box (public): it names what was inside and how it ended, for every outcome, and is the only thing the giver's own reads say of a box's contents once it is open. */
+    const opening = boxCard === null ? undefined : [...data.acts.values()].find((a) => a.kind === 'open_gift' && a.targetActId === e.act);
+    const inside = opening?.payload.inside as { readonly card?: unknown; readonly gear?: unknown; readonly became?: unknown } | undefined;
+    /* What the giver's own box holds, read before any open (`gives`, the caller's own boxes alone). */
+    const give = e.act === null ? undefined : data.gives?.get(e.act);
+    if (boxCard !== null && play && boxCard !== e.card) {
       const writes = instance.cards.find((c) => c.key === e.card)?.writes !== undefined;
       const place = post ? actLink(post, data, words, caster ?? undefined) : null;
+      /* A card to give carries no price, and so does a Move that costs nothing: the box's own read (`gives`, on every page) says which it is, so the line says how it was wrapped from the first minute; only a box with no such read (a payload older than the field) is told from its open, or from its price, as before. */
+      /* The box's own read says how it was wrapped from the first minute (`gives`); a box older than that read says it on its open, and an open written before a box could give has no `how` and was a spring. */
+      const given = give !== undefined ? give.how === 'give' : opening?.payload.how === 'give';
+      const sprung = give !== undefined ? !given : opening === undefined ? e.price > 0 : !given;
       rows.push({
-        key: `wrapped:${e.act}:${e.card}`, kind: 'played', at: e.at, what: `You wrapped ${cardName(e.card)} in ${cardName(play.payload.card)}`,
-        details: [`As ${nameOf(caster, 'one of your characters')}, you left ${cardName(play.payload.card)} on `, place ?? 'a post', ` with ${cardName(e.card)} inside, for the post's author to open. `,
+        key: `wrapped:${e.act}:${e.card}`, kind: 'played', at: e.at, what: `You wrapped ${cardName(e.card)}${given ? ' to give' : ''} in ${cardName(boxCard)}`,
+        details: [`As ${nameOf(caster, 'one of your characters')}, you left ${cardName(boxCard)} on `, place ?? 'a post', ` with ${cardName(e.card)} inside, for the post's author to open. `,
           e.price > 0 ? `${cardName(e.card)} cost ${plain(e.price)} more${writes ? ', for the words it writes' : ''}, paid now.` : `${cardName(e.card)} cost nothing more.`,
-          ` If the author opens the box and the card cannot land, it comes back to your hand and what it cost is refunded; the box's own price is not. If an admin ends the box, the card comes back and nothing is refunded. Nothing is refunded for a box left unopened.`],
+          sprung
+            ? ` If the author opens the box and the card cannot land, it comes back to your hand and what it cost is refunded; the box's own price is not. If an admin ends the box, the card comes back and nothing is refunded. Nothing is refunded for a box left unopened.`
+            : ' If an admin ends the box, it comes back to you. Nothing comes back for a box left unopened.',
+          ...leftSaid(e.act, e.card)],
         aura: -e.price, wallet: null, characters: caster ? [caster] : [],
       });
-      /* The author's open of the box, if it landed the gift (the box's open Act is public, and the giver's own wrap row above is what names the gift): the giver's own line says the author opened the box and what landed. Nothing more was charged: the gift was paid at the wrap. A gift that went back is the returned row's. */
-      const opening = [...data.acts.values()].find((a) => a.kind === 'open_gift' && a.targetActId === e.act && a.payload.did === 'landed');
-      if (opening) {
+      return;
+    }
+    /* The box's own row: the giver's line for the open ("Your present was opened"), read from this row and the open Act alone, and for a gear the wrap's row, which no other row of the giver's names (a gear leaves no card row). No ledger row names a landing, and none is needed. */
+    if (boxCard !== null && play && boxCard === e.card && (opening || give?.gear)) {
+      const place = post ? actLink(post, data, words, caster ?? undefined) : null;
+      const gearKey = give?.gear ?? (typeof inside?.gear === 'string' ? inside.gear : null);
+      const gearName = gearKey === null ? null : instance.gear.find((g) => g.key === gearKey)?.name ?? 'a piece of gear';
+      if (gearName !== null) {
         rows.push({
-          key: `opened:${opening.id}`, kind: 'played', at: opening.createdAt, what: 'Your present was opened',
-          details: [`${nameOf(opening.character, "The post's author")} opened your ${cardName(play.payload.card)} on `, place ?? 'a post', `, and your ${cardName(e.card)} landed.`],
+          key: `wrapped:${e.act}:gear`, kind: 'played', at: e.at, what: `You wrapped ${gearName} in ${cardName(boxCard)}`,
+          details: [`As ${nameOf(caster, 'one of your characters')}, you left ${cardName(boxCard)} on `, place ?? 'a post', ` with ${gearName} inside, for the post's author to open. ${gearName} cost nothing more. If an admin ends the box, it comes back to your wardrobe. Nothing comes back for a box left unopened.`],
           aura: 0, wallet: null, characters: caster ? [caster] : [],
         });
       }
-      return;
+      const author = nameOf(opening?.character, "The post's author");
+      /* An open written before it named what was inside leaves the gift to the wrap's own read (`gives`) or the wrap's other card row; "a card" only where nothing names it. */
+      const wrapped = give?.card ?? data.log.cards.find((c) => c.act === e.act && c.card !== boxCard && c.kind === 'played')?.card;
+      const said = opening === undefined ? null : opening.payload.did === 'landed' ? `${cardName(inside?.card ?? wrapped)} landed.`
+        : opening.payload.did === 'given' ? `${author} got your ${gearName ?? cardName(inside?.card)}${typeof inside?.became === 'string' ? `, now called ${cardName(inside.became)}` : ''}.` : null;
+      /* A gift whose card had left the game by the open has no `returned` row (nothing of it was written), so this is the giver's only line for it, and for the price that came back with it. */
+      if (opening?.payload.did === 'returned' && opening.payload.why === CARD_GONE_WHY && !data.log.cards.some((c) => c.kind === 'returned' && c.act === opening.id)) {
+        const refund = data.log.wallet.find((w) => w.kind === 'refund' && w.ref === opening.id);
+        rows.push({
+          key: `returned:${opening.id}`, kind: 'returned', at: opening.createdAt, what: 'Your present could not open its card',
+          details: [`${author} opened your present on `, place ?? 'a post', `, but ${cardName(inside?.card ?? wrapped)} had left the game.${refund && refund.change > 0 ? ` ${orbs(refund.change)} for it came back to you.` : ''}`],
+          aura: refund?.change ?? 0, wallet: refund?.balanceAfter ?? null, characters: caster ? [caster] : [],
+        });
+      }
+      /* A gift that went back is the returned row's. */
+      if (opening !== undefined && said !== null) {
+        rows.push({
+          key: `opened:${opening.id}`, kind: 'played', at: opening.createdAt, what: 'Your present was opened',
+          details: [`${author} opened your present on `, place ?? 'a post', `: ${said}`],
+          aura: 0, wallet: null, characters: caster ? [caster] : [],
+        });
+      }
     }
     /* A play beyond a post is named by its target's public name, and says nothing of the post it sits on. */
     const place = play ? placeOf(play, data) : null;
@@ -1139,15 +1250,30 @@ function cardRows(data: LogData, words: Words): LogRow[] {
         details: [`${giver} left a present on `, place, opening ? '. You opened it.' : adminEnded ? '. An admin ended it, so it is gone.' : '. Only you can open it, from the post. What is inside stays hidden until you do.'],
         aura: 0, wallet: null, characters: post?.character ? [post.character] : [],
       });
-      /* An open that sent the gift back is the author's own Act and lands no play of the giver's, so no other line is theirs: it says they opened it, why it could not land, and that it went back. It names the card only through `data.gifts`, the author's own read. */
+      /* An open that sent the gift back is the author's own Act and lands no play of the giver's, so no other line is theirs: it says they opened it, why it could not land, and that it went back. The open Act names the card (`inside`), for every outcome. */
       if (opening && opening.payload.did === 'returned') {
         const why = typeof opening.payload.why === 'string' && opening.payload.why !== '' ? opening.payload.why : null;
-        const gift = data.gifts?.get(p.play);
+        const inside = opening.payload.inside as { readonly card?: unknown } | undefined;
+        const gift = typeof inside?.card === 'string' ? inside.card : undefined;
         rows.push({
           key: `onMine:${opening.id}`, kind: 'onMine', at: opening.createdAt, what: 'A present went back',
-          /* The gift's card is named when the author's own read of it (`returnedGifts`) has come back: the open Act is public and holds none. Until then, or where that read failed, the line says what is true without it. */
-          details: gift ? [`You opened a present from ${giver} on `, place, `: it was ${cardName(gift)}, which could not land${why ? `: ${why}` : ''}, so it went back to ${giver}.`]
+          /* The card is named from the open Act's own `inside`; an open written before that was added names none, and the line says what is true without it. */
+          details: gift && opening.payload.why === CARD_GONE_WHY ? [`You opened a present from ${giver} on `, place, `: it held ${cardName(gift)}, which had left the game.`]
+            : gift ? [`You opened a present from ${giver} on `, place, `: it was ${cardName(gift)}, which could not land${why ? `: ${why}` : ''}, so it went back to ${giver}.`]
             : [`You opened a present from ${giver} on `, place, `. It could not land${why ? `: ${why}` : ''}, so it went back to ${giver}.`],
+          aura: 0, wallet: null, characters: post?.character ? [post.character] : [],
+        });
+      }
+      /* An open that gave a card or a gear lands no play of the giver's, so it is the author's own row: what was inside is in their hand or their wardrobe now. The player's own `given` ledger row is this line, not another. */
+      if (opening && opening.payload.did === 'given') {
+        const inside = opening.payload.inside as { readonly card?: unknown; readonly gear?: unknown; readonly became?: unknown } | undefined;
+        const gearKey = typeof inside?.gear === 'string' ? inside.gear : null;
+        const item = gearKey === null ? cardName(inside?.card) : instance.gear.find((g) => g.key === gearKey)?.name ?? 'a piece of gear';
+        /* A card given that was renamed while the box waited: the open names the key it was wrapped as (`card`) and the key the opener got (`became`). */
+        const renamed = gearKey === null && typeof inside?.became === 'string' ? cardName(inside.became) : null;
+        rows.push({
+          key: `onMine:${opening.id}`, kind: 'onMine', at: opening.createdAt, what: 'You opened a present',
+          details: [`You opened a present from ${giver} on `, place, renamed === null ? `: it was ${item}, and it's in your ${gearKey === null ? 'hand' : 'wardrobe'} now.` : `: it held ${item}, now called ${renamed}, and it's in your hand.`],
           aura: 0, wallet: null, characters: post?.character ? [post.character] : [],
         });
       }
@@ -1331,12 +1457,25 @@ function endedRows(data: LogData, words: Words): LogRow[] {
     const back = up && cut && typeof cutEnds === 'string'
       ? [Date.parse(cutEnds) > words.now ? ` Your ${cardName(cut.card)} is back up until ${utcWhen(cutEnds)} UTC.` : ` Your ${cardName(cut.card)} came back and has since ended.`]
       : [];
+    /* A gift box an admin ended gives its gift back (reverse_card, 0463), so the giver's line says what is back and keeps the true cost sentence: the box's price is never refunded, nor a sprung Move's. The gift is named from the giver's own read of the box (`gives`), or from the `returned` row the end wrote. */
+    const give = data.gives?.get(e.play);
+    /* The `returned` row the end wrote names the card that came back, which is the new card for a given card that was renamed; the box's own read names the card as it was wrapped. */
+    const backCard = data.log.cards.find((c) => c.kind === 'returned' && c.act === e.cardEnd)?.card ?? give?.card;
+    const gearKey = give?.gear ?? data.log.cosmetics.find((c) => c.kind === 'unwrapped' && c.act === e.cardEnd)?.item ?? undefined;
+    /* A box whose card had left the game was settled when it left (`card_leaves`): the copy was refunded, or renamed into the giver's hand, and the end returned nothing of it. */
+    const left = leftInBox(data, e.play);
+    const leftEnd = left === undefined ? undefined
+      : left.kind === 'withdrawn' ? ` ${cardName(left.card)} had already left the game and was refunded${left.price > 0 ? ` ${orbs(left.price)}` : ''} to you; the box's cost is not refunded.`
+      : ` ${cardName(left.card)} had already left the game and became ${becameOf(left, data, words.instance)?.name ?? 'another card'} in your hand; the box's cost is not refunded.`;
+    const boxEnd = leftEnd !== undefined ? leftEnd : gearKey !== undefined ? ` ${words.instance.gear.find((g) => g.key === gearKey)?.name ?? 'A piece of gear'} is back in your wardrobe; the box's cost is not refunded.`
+      : backCard !== undefined ? ` ${cardName(backCard)} is back in your hand; ${give?.how === 'give' ? "the box's cost is" : "the box's cost, and the cost of a Move in it, are"} not refunded.`
+      : ' Its cost and the card are not refunded.';
     return {
       key: `ended:${e.cardEnd}`, kind: 'ended', at: e.at,
       what: mine ? `${e.casterName ?? 'Someone'}'s ${card} was ended` : `Your ${card} was ended`,
       details: mine
         ? [`An admin ended ${e.casterName ?? 'someone'}'s ${card} on `, ...place, '.', ...back]
-        : [`An admin ended your ${card} on `, ...place, '. Its cost and the card are not refunded.'],
+        : [`An admin ended your ${card} on `, ...place, `.${boxEnd}`],
       aura: 0, wallet: null,
       characters: [e.character],
     };
@@ -1564,6 +1703,8 @@ export function actsNamed(log: Log, estimate: Estimate | null, turns: readonly T
   for (const l of estimate?.lines ?? []) if (l.act) ids.add(l.act);
   for (const t of turns) ids.add(t.act);
   for (const c of log.cards) if (c.act) ids.add(c.act);
+  /* A gear move's Act (the open that gave it, an admin's end that gave it back) is read to say where it happened. */
+  for (const c of log.cosmetics) if (c.act) ids.add(c.act);
   for (const p of log.playsOnMine) { ids.add(p.play); ids.add(p.post); }
   for (const w of log.writes) { ids.add(w.play); ids.add(w.post); }
   /* A draw's or a wash's own Act holds its strokes and is never named: its play and post are, and its character is named beside the page. */

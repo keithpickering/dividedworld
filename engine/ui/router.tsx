@@ -616,8 +616,16 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
       const found = routeFor(w.location.pathname);
       if (found?.route.load) { startLoad({ full: w.location.pathname + w.location.search + w.location.hash, popped: true, kb: unwrap(w.history.state).kb, silent: true }, found); return; }
     }
-    /* The shown document was read for the earlier account: read it again for this one, in place. */
+    /*
+     * The shown document was read for the earlier account: read it again for this one, in place. A second change heard while a read is
+     * still out for the first finds the document already off the screen (`ready` false) and nothing shown to read again; the read just
+     * stopped is the page's way back, so it is asked again under the newest account, or the page would stay blank for good.
+     */
     const sh = shownRef.current;
+    if (!sh.ready && was?.req.replace && !was.popped && !was.initial) {
+      const again = routeFor(new URL(was.req.full, w.location.href).pathname);
+      if (again?.route.load) { startLoad(was.req, again); return; }
+    }
     const found = sh.ready ? routeFor(sh.location.path) : null;
     if (found?.route.load) {
       /* Not drawn under the new account until the read lands; a read is not a move, so onMove is not told. */

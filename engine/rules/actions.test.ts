@@ -46,16 +46,27 @@ test('each action is decided into the SQL function that writes it, with that fun
     { ok: true, rpc: 'react', args: { target: other, through: id, reaction: 'x-1f480' } });
 });
 
-test('a play carries the card it wraps as gift_card and gift_config, apart from the box\'s own configuration; an open names the box', () => {
+test('a play carries what it wraps as gift_card, gift_config, gift_how and gift_gear, apart from the box\'s own configuration; an open names the box', () => {
   const present = { ...splat, key: 'present', name: 'Present', wraps: true as const };
   const where: Instance = { ...instance, cards: [...instance.cards, present] };
   const play = (more: object = {}) => ({ action: 'playCard', card: 'present', character: id, target: other, ...more });
-  assert.deepEqual((decide(play({ gift: { card: 'splat', config: { color: 'red' } } }), where) as unknown as { args: object }).args,
-    { card: 'present', through: id, target: other, config: {}, message: '', gift_card: 'splat', gift_config: { color: 'red' } }, 'the gift travels apart from config');
-  assert.deepEqual((decide(play(), where) as unknown as { args: object }).args, { card: 'present', through: id, target: other, config: {}, message: '' }, 'no gift is no argument');
-  assert.equal(refusal2(play({ gift: 'splat' }), where), 'gift: is a card and its configuration');
-  assert.equal(refusal2(play({ gift: { card: 7, config: {} } }), where), 'gift: is a card and its configuration');
-  assert.equal(refusal2(play({ gift: { card: 'splat', config: [] } }), where), 'gift: is a card and its configuration');
+  const argsOf = (r: object) => (decide(r, where) as unknown as { args: object }).args;
+  const base = { card: 'present', through: id, target: other, config: {}, message: '' };
+  assert.deepEqual(argsOf(play({ gift: { kind: 'card', card: 'splat', config: { color: 'red' }, how: 'spring' } })),
+    { ...base, gift_card: 'splat', gift_config: { color: 'red' }, gift_how: 'spring' }, 'a card to spring travels apart from config');
+  assert.deepEqual(argsOf(play({ gift: { kind: 'card', card: 'splat', config: {}, how: 'give' } })),
+    { ...base, gift_card: 'splat', gift_config: {}, gift_how: 'give' }, 'a card to give');
+  assert.deepEqual(argsOf(play({ gift: { kind: 'gear', gear: 'hat' } })), { ...base, gift_how: 'give', gift_gear: 'hat' }, 'a gear is always given, and names no card');
+  assert.deepEqual(argsOf(play()), base, 'no gift is no argument');
+  const wrong = 'gift: is a card to play or give, or a gear';
+  assert.equal(refusal2(play({ gift: 'splat' }), where), wrong);
+  assert.equal(refusal2(play({ gift: { card: 'splat', config: {} } }), where), wrong, 'a card with no kind and no how is neither');
+  assert.equal(refusal2(play({ gift: { kind: 'card', card: 7, config: {}, how: 'spring' } }), where), wrong);
+  assert.equal(refusal2(play({ gift: { kind: 'card', card: 'splat', config: [], how: 'spring' } }), where), wrong);
+  assert.equal(refusal2(play({ gift: { kind: 'card', card: 'splat', config: {}, how: 'lend' } }), where), wrong);
+  assert.equal(refusal2(play({ gift: { kind: 'gear', gear: 7 } }), where), wrong);
+  assert.equal(refusal2(play({ gift: { kind: 'gear' } }), where), wrong);
+  assert.equal(refusal2(play({ gift: { kind: 'sock', gear: 'hat' } }), where), wrong);
   assert.deepEqual(decide({ action: 'openGift', box: other }, instance), { ok: true, rpc: 'open_gift', args: { box: other }, asService: true });
   assert.match(refusal({ action: 'openGift' }) ?? '', /^box:/);
 });

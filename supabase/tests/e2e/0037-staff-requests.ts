@@ -43,7 +43,9 @@ test('a Mod grants a request on its beat; one off its beat is conferred and the 
   const db = psqlDb();
   await db.rpc('seed_instance', { payload: scratchSeed(instance) });
   sql(`update settings set value = 'true' where key = 'systemEnabled'`);
-  sql(`update settings set value = value || '{"weekly": 1, "threadsWeekly": 0}'::jsonb where key = 'pool'`);
+  // charsPerDay is earned evenly by the clock (roundShare), so just after UTC midnight a round has earned about 8,300 of 800,000 characters and one 8,400-character turn spends it, leaving b and c without a turn.
+  // The round makes three turns at any hour of the day, so the day's budget is raised until its first slice covers them.
+  sql(`update settings set value = value || '{"weekly": 1, "threadsWeekly": 0, "charsPerDay": 20000000}'::jsonb where key = 'pool'`);
   const daysMost = Number(sql(`select value ->> 'daysMost' from settings where key = 'staffRequests'`));
   assert.ok(daysMost >= 1, `the setting is seeded: ${daysMost}`);
 

@@ -217,7 +217,7 @@ begin
   perform pg_temp.expect(res ->> 'did' = 'landed' and res -> 'why' = 'null'::jsonb, format('the author''s open did not land: %s', res));
   gift := (res #>> '{gift,id}')::uuid; open_id := (res #>> '{open,id}')::uuid;
   perform pg_temp.expect((select (k.kind, k.character, k.target_act_id, k.payload ->> 'card', k.payload ->> 'opened') from acts k where k.id = gift) = row('card'::text, a, p, 'gblong'::text, open_id::text), 'the gift is not the giver''s play on the post, naming the open');
-  perform pg_temp.expect((select o.payload from acts o where o.id = open_id) = jsonb_build_object('box', bx, 'did', 'landed', 'gift', gift, 'why', null), format('the open Act is %s', (select o.payload from acts o where o.id = open_id)));
+  perform pg_temp.expect((select o.payload from acts o where o.id = open_id) = jsonb_build_object('box', bx, 'did', 'landed', 'how', 'spring', 'inside', jsonb_build_object('card', 'gblong'), 'gift', gift, 'why', null), format('the open Act is %s', (select o.payload from acts o where o.id = open_id)));
   perform pg_temp.expect((select (o.character, o.target_act_id) from acts o where o.id = open_id) = row(b, bx), 'the open is the author''s Act on the box');
   perform pg_temp.expect(card_ended(bx) and (select over_at is not null from play_post where play = bx), 'the box''s play is not over');
   perform pg_temp.expect((select balance from wallets where account = ann) = balance_before and pg_temp.held(ann, 'gblong') = hand_before, 'the open charged the wallet or took a card');
@@ -268,7 +268,7 @@ begin
   res := pg_temp.opened(bob, r.id);
   open_id := (res #>> '{open,id}')::uuid;
   perform pg_temp.expect(res ->> 'did' = 'returned' and res -> 'gift' = 'null'::jsonb and '42501 ' || (res ->> 'why') = ward_said, format('the open did not return the gift with the ward''s words: %s (a cast says %s)', res, ward_said));
-  perform pg_temp.expect((select o.payload from acts o where o.id = open_id) = jsonb_build_object('box', r.id, 'did', 'returned', 'gift', null, 'why', res ->> 'why'), 'the open Act does not say why');
+  perform pg_temp.expect((select o.payload from acts o where o.id = open_id) = jsonb_build_object('box', r.id, 'did', 'returned', 'how', 'spring', 'inside', jsonb_build_object('card', 'gblong'), 'gift', null, 'why', res ->> 'why'), 'the open Act does not say why');
   perform pg_temp.expect(pg_temp.held(ann, 'gblong') = hand + 1, 'the gift did not go back to the giver''s hand');
   perform pg_temp.expect((select (l.card, l.kind, l.price) from card_ledger l where l.act = open_id) = row('gblong'::text, 'returned'::text, 50), 'the return has no ledger row naming the open at the gift''s price');
   perform pg_temp.expect((select balance from wallets where account = ann) = paid + 50 and (select count(*) from wallet_events e where e.kind = 'refund' and e.ref = open_id and e.change = 50) = 1, 'a returned open did not refund the gift''s price once, as a refund');

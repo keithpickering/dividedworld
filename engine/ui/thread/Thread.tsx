@@ -35,7 +35,7 @@ import { billPost, drawnOf } from '../cards/billing.ts';
 import { CalloutProvider } from '../cards/Callout.tsx';
 import { LensProvider } from '../cards/Lens.tsx';
 import { takeInOrigin } from '../spin/Origin.tsx';
-import { createPlays, effectCards, hydrate, keepingKeys, readEffects, readRewinds, readSurface, rewindCards, rewoundOf, rereadSurfaces, TIMER_MOST, usePlays, useRewound } from '../cards/plays.ts';
+import { createPlays, effectCards, hydrate, keepingKeys, openingOf, readEffects, readRewinds, readSurface, rewindCards, rewoundOf, rereadSurfaces, TIMER_MOST, usePlays, useRewound } from '../cards/plays.ts';
 import { Composer, SystemBoardNote, type ComposerHandle } from '../composer/Composer.tsx';
 import { useKayfa } from '../context.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
@@ -353,7 +353,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
         const gone = [...was.ids].filter((id) => !above.has(id));
         plays.setEnded(gone);
         /* A box its post's author opened leaves the list as an admin's end does, and a page cannot say which: the ends themselves can (`cardEnds` reads an open as well), so a box an open ended is marked opened, never ended by an admin. */
-        if (gone.length > 0) void api.cardEnds(gone).then((ends) => { const opened = ends.filter((e) => e.kind === 'open_gift' && e.targetActId !== null).map((e) => e.targetActId!); if (opened.length > 0) plays.setOpened(opened); }).catch(() => {});
+        if (gone.length > 0) void api.cardEnds(gone).then((ends) => { const opens = ends.filter((e) => e.kind === 'open_gift' && e.targetActId !== null); if (opens.length > 0) plays.setOpened(opens.map((e) => e.targetActId!), Object.fromEntries(opens.flatMap((e) => { const o = openingOf(e); return o ? [[e.targetActId!, o]] : []; }))); }).catch(() => {});
       }
       aboveOf.current.set(page.page, { ticket, ids: above });
     }
@@ -856,6 +856,12 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
           const ended = typeof a.targetActId === 'string' ? dropNested(a.targetActId) : undefined;
           if (typeof a.targetActId === 'string') heard(a.targetActId, ended?.act.seq ?? null, ended?.act);
           if (ended) dispatch({ type: 'uncut', act: ended.act });
+          return;
+        }
+        /* The post's author opened a box: it is over for every reader, the opening is public, and the box's mark says so (`cardEnds` reads the same Act after a page is read again). */
+        if (a.kind === 'open_gift') {
+          const opening = openingOf(a);
+          if (typeof a.targetActId === 'string') plays.setOpened([a.targetActId], opening ? { [a.targetActId]: opening } : {});
           return;
         }
         /* A card set face down is a back on its post; a spring reveals the back in its place, moving no mark (the card mechanic's design). */

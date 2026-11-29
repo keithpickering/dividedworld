@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import type { Instance, Settings } from '../../rules/types.ts';
-import { landsOn, type CardEffect, type CardTarget } from '../../rules/cards.ts';
+import { gearNotFreeWords, landsOn, type CardEffect, type CardTarget } from '../../rules/cards.ts';
 import type { Refusal } from './api.ts';
 import { createFake } from './fake.ts';
 import { systemSettings, testCosmeticsContent, testSystem, testGroups } from '../../rules/test-system.ts';
@@ -71,15 +71,15 @@ describe('a card wrapped in another, as the server holds it (season two design, 
     fake.signInAs(ana);
     return { fake, ana, bo, anaFace, boFace, thread, opener };
   }
-  const gift = { card: 'blot', config: {} };
+  const gift = { kind: 'card' as const, card: 'blot', config: {}, how: 'spring' as const };
   const held = async (fake: { myCards(): Promise<readonly { card: string; held: number }[]> }) => Object.fromEntries((await fake.myCards()).map((c) => [c.card, c.held]));
 
   test('a box takes two cards and charges its price plus the gift\'s, and its Act and payload hold no gift', async () => {
     const { fake, anaFace, opener } = setup();
     expect(await fake.playCard('present', anaFace, opener, {}, '')).toEqual(refused('Present For You holds a card: choose the card to wrap in it', 'gift'));
     expect(await fake.playCard('blot', anaFace, opener, {}, '', 'post', undefined, undefined, undefined, undefined, gift)).toEqual(refused('only a present holds a card, and Blot is not one', 'gift'));
-    expect(await fake.playCard('present', anaFace, opener, {}, '', 'post', undefined, undefined, undefined, undefined, { card: 'present', config: {} })).toEqual(refused("a present can't hold another present", 'gift'));
-    expect(await fake.playCard('present', anaFace, opener, {}, '', 'post', undefined, undefined, undefined, undefined, { card: 'shield', config: {} })).toEqual(refused('a present holds a Move that is cast on a post', 'gift'));
+    expect(await fake.playCard('present', anaFace, opener, {}, '', 'post', undefined, undefined, undefined, undefined, { kind: 'card', card: 'present', config: {}, how: 'spring' })).toEqual(refused("a present can't hold another present", 'gift'));
+    expect(await fake.playCard('present', anaFace, opener, {}, '', 'post', undefined, undefined, undefined, undefined, { kind: 'card', card: 'shield', config: {}, how: 'spring' })).toEqual(refused('a present holds a Move that is cast on a post', 'gift'));
     expect(await held(fake)).toEqual({ present: 2, blot: 2 });
     const wrapped = must(await fake.playCard('present', anaFace, opener, {}, '', 'post', undefined, undefined, undefined, undefined, gift));
     /* The post is 30 characters: the gift's own 0.50 and the box's 1.50. */
@@ -97,7 +97,7 @@ describe('a card wrapped in another, as the server holds it (season two design, 
     expect(await fake.openGift(wrapped.id)).toEqual(refused("only this post's author can open it"));
     fake.signInAs(bo);
     const opened = must(await fake.openGift(wrapped.id));
-    expect(opened).toMatchObject({ box: wrapped.id, did: 'landed', why: null });
+    expect(opened).toMatchObject({ box: wrapped.id, did: 'landed', why: null, inside: { card: 'blot' } });
     expect(opened.gift).toMatchObject({ kind: 'card', character: anaFace, targetActId: opener, payload: { card: 'blot' } });
     expect(await fake.openGift(wrapped.id)).toEqual(refused('this present was already opened or ended'));
     /* Nothing more was charged for the open, and the box's slot is free again for another present. */
@@ -115,32 +115,6 @@ describe('a card wrapped in another, as the server holds it (season two design, 
     expect(opened).toMatchObject({ did: 'returned', gift: null, why: 'this post\'s Shield turns away cards up to uncommon' });
     fake.signInAs(ana);
     expect(await held(fake)).toEqual({ present: 1, blot: 2 });
-  });
-
-  test('the card of a gift that went back reaches the post\'s author alone, and only once it has gone back (returnedGifts, my_returned_gifts)', async () => {
-    const { fake, ana, bo, boFace, anaFace, opener } = setup();
-    const wrapped = must(await fake.playCard('present', anaFace, opener, {}, '', 'post', undefined, undefined, undefined, undefined, gift));
-    const other = fake.seed.account('cy');
-    /* Before the open nobody reads it, the author included. */
-    for (const who of [ana, bo, other]) { fake.signInAs(who); expect(await fake.returnedGifts([wrapped.id])).toEqual({}); }
-    fake.signInAs(bo);
-    must(await fake.useCard('shield', boFace, opener, {}, ''));
-    expect(must(await fake.openGift(wrapped.id)).did).toBe('returned');
-    expect(await fake.returnedGifts([wrapped.id, 'not a box'])).toEqual({ [wrapped.id]: 'blot' });
-    /* Not the giver (their own hand and log say it), not a stranger, not a visitor. */
-    for (const who of [ana, other, null]) { fake.signInAs(who); expect(await fake.returnedGifts([wrapped.id])).toEqual({}); }
-    /* And nothing public holds it: the open Act and every read of acts. */
-    fake.signInAs(other);
-    const ends = await fake.cardEnds([wrapped.id]);
-    expect(JSON.stringify(ends)).not.toContain('blot');
-  });
-
-  test('a gift that landed is named by no returnedGifts read, and neither is one an admin ended', async () => {
-    const { fake, bo, anaFace, opener } = setup();
-    const wrapped = must(await fake.playCard('present', anaFace, opener, {}, '', 'post', undefined, undefined, undefined, undefined, gift));
-    fake.signInAs(bo);
-    expect(must(await fake.openGift(wrapped.id)).did).toBe('landed');
-    expect(await fake.returnedGifts([wrapped.id])).toEqual({});
   });
 
   test('an admin\'s end of an unopened box returns the gift to the giver, and the box can then never be opened', async () => {
@@ -208,7 +182,7 @@ describe('a card wrapped in another, as the server holds it (season two design, 
     must(await fake.useCard('shield', boFace, opener, {}, ''));
     const returned = must(await fake.openGift(wrapped.id));
     const act = (await fake.characterActs(boFace, ['open_gift'], { offset: 0, limit: 5 }))[0];
-    expect(act?.payload).toMatchObject({ box: wrapped.id, did: 'returned', gift: null, why: returned.why });
+    expect(act?.payload).toMatchObject({ box: wrapped.id, did: 'returned', how: 'spring', inside: { card: 'blot' }, gift: null, why: returned.why });
     const boss = fake.seed.account('boss', { admin: true });
     fake.signInAs(boss);
     expect(await fake.reverseCard(wrapped.id)).toEqual(refused('that present was already opened'));
@@ -279,7 +253,7 @@ describe('a card wrapped in another, as the server holds it (season two design, 
     expect(opened).toMatchObject({ did: 'landed', why: null });
     expect(opened.gift!.payload.caught).toBeDefined();
     const act = (await fake.characterActs(boFace, ['open_gift'], { offset: 0, limit: 5 }))[0]!;
-    expect(act.payload).toEqual({ box: wrapped.id, did: 'landed', gift: opened.gift!.id, why: null });
+    expect(act.payload).toEqual({ box: wrapped.id, did: 'landed', how: 'spring', inside: { card: 'blot' }, gift: opened.gift!.id, why: null });
     expect((await held(fake)).blot).toBe(1);
     fake.signInAs(ana);
     expect(await held(fake)).toEqual({ present: 1, blot: 1 });
@@ -290,7 +264,7 @@ describe('a card wrapped in another, as the server holds it (season two design, 
     const ink = { ...blot, key: 'ink', name: 'Ink', drawsEffect: {}, canApply: (t: CardTarget, e: readonly CardEffect[], _c: unknown, now?: Date) => landsOn({ key: 'ink', stack: 2, drawsEffect: {} }, t, e, now) };
     const tight: Instance = { ...world, cards: [ink, drawing], settings: { ...settings, postEffects: 1 } };
     const { fake, ana, bo, anaFace, opener } = setupIn(tight, { present: 1, ink: 1 });
-    const wrapped = must(await fake.playCard('present', anaFace, opener, {}, '', 'post', undefined, undefined, undefined, undefined, { card: 'ink', config: {} }));
+    const wrapped = must(await fake.playCard('present', anaFace, opener, {}, '', 'post', undefined, undefined, undefined, undefined, { kind: 'card', card: 'ink', config: {}, how: 'spring' }));
     /* The box holds the post's one slot while it waits: a second effect is refused there. */
     expect((await fake.playCard('ink', anaFace, opener, {}, '')).ok).toBe(false);
     fake.signInAs(bo);
@@ -314,7 +288,7 @@ describe('a card wrapped in another, as the server holds it (season two design, 
 
   test('a wrap is refused when the giver holds no copy of the gift, or the wallet is short of the box and the gift together, and nothing changes hands', async () => {
     const none = setup(600, { present: 1 });
-    expect(await none.fake.playCard('present', none.anaFace, none.opener, {}, '', 'post', undefined, undefined, undefined, undefined, gift)).toEqual(refused('you hold no "blot" card to wrap; the Vending Machine sells them', 'gift'));
+    expect(await none.fake.playCard('present', none.anaFace, none.opener, {}, '', 'post', undefined, undefined, undefined, undefined, gift)).toEqual(refused('You hold no Blot card to wrap; the Vending Machine sells them.', 'gift'));
     expect(await held(none.fake)).toEqual({ present: 1 });
     expect((await none.fake.wallet()).balance).toBe(600);
     /* The box is 1.50 and the gift 0.50 more on this post: 1.99 pays the box and not both. */
@@ -330,7 +304,7 @@ describe('a card wrapped in another, as the server holds it (season two design, 
     const typewriter = { ...base, key: 'typewriter', name: 'Typewriter', alignment: 'salty' as const, rarity: 'common' as const, stack: 1, playPrice: () => 70, canApply: () => okv(undefined), writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 40, frame: () => ({ prompt: '', stop: [] as string[] }) } };
     const writing: Instance = { ...world, cards: [...world.cards, typewriter], settings: { ...world.settings, oldVoice: true } };
     const voiceless: Instance = { ...writing, settings: { ...writing.settings, oldVoice: false } };
-    const writer = { card: 'typewriter', config: {} };
+    const writer = { kind: 'card' as const, card: 'typewriter', config: {}, how: 'spring' as const };
     const hand = { present: 2, typewriter: 2 };
 
     test('the wrap charges the box and the write together; the open lands the gift with the tokens bought and queues its write', async () => {
@@ -377,7 +351,7 @@ describe('a card wrapped in another, as the server holds it (season two design, 
     test('a card that needs words of its own is still no gift (#1263)', async () => {
       const talker = { ...blot, key: 'talker', name: 'Talker', needsMessage: 'Say something.' };
       const { fake, anaFace, opener } = setupIn({ ...writing, cards: [...writing.cards, talker] }, { present: 1, talker: 1 });
-      expect(await fake.playCard('present', anaFace, opener, {}, '', 'post', undefined, undefined, undefined, undefined, { card: 'talker', config: {} })).toEqual(refused("a present can't hold a card that needs words of its own", 'gift'));
+      expect(await fake.playCard('present', anaFace, opener, {}, '', 'post', undefined, undefined, undefined, undefined, { kind: 'card', card: 'talker', config: {}, how: 'spring' })).toEqual(refused("a present can't hold a card that needs words of its own", 'gift'));
     });
   });
 
@@ -390,14 +364,137 @@ describe('a card wrapped in another, as the server holds it (season two design, 
     must(await fake.setCard('snare', boFace, opener, {}));
     const opened = must(await fake.openGift(wrapped.id));
     const [open] = await fake.cardEnds([wrapped.id]);
-    expect(Object.keys(open!.payload).sort()).toEqual(['box', 'did', 'gift', 'why']);
-    expect(open!.payload).toEqual({ box: wrapped.id, did: 'landed', gift: opened.gift!.id, why: null });
+    expect(Object.keys(open!.payload).sort()).toEqual(['box', 'did', 'gift', 'how', 'inside', 'why']);
+    expect(open!.payload).toEqual({ box: wrapped.id, did: 'landed', how: 'spring', inside: { card: 'blot' }, gift: opened.gift!.id, why: null });
     expect(opened.gift!.payload.caught).toBeDefined();
-    /* The database's own: every open Act open_gift writes (the landing's, written first, and the return's) names these keys, read from the migration that holds the function (0458 copies it whole from 0457). */
-    const sql = readFileSync('supabase/migrations/0458_gift_writes.sql', 'utf8');
+    /* The database's own: every open Act open_gift writes (the landing's, written first, and the return's) names these keys, read from the migration that holds the function (0463 copies it whole from 0458). */
+    const sql = readFileSync('supabase/migrations/0463_giftbox_gives.sql', 'utf8');
     const body = sql.slice(sql.indexOf('create or replace function open_gift'), sql.indexOf('revoke execute on function open_gift'));
-    const written = [...body.matchAll(/'open_gift', b\.thread, b\.id, (jsonb_build_object\(([^;]*?)\)) returning id into open_id/gu)].map((m) => [...m[2]!.matchAll(/'(\w+)',/gu)].map((k) => k[1]!).filter((k) => ['box', 'did', 'gift', 'why'].includes(k)).sort());
-    expect(written).toEqual([['box', 'did', 'gift', 'why'], ['box', 'did', 'gift', 'why']]);
+    const written = [...body.matchAll(/'open_gift', b\.thread, b\.id, (jsonb_build_object\(([^;]*?)\)) returning id into open_id/gu)].map((m) => [...m[2]!.matchAll(/'(\w+)',/gu)].map((k) => k[1]!).filter((k) => ['box', 'did', 'how', 'inside', 'gift', 'why'].includes(k)).sort());
+    /* Every writer, however many there are (the landing's, the return's, the give's and a gone card's), writes the one shape. */
+    expect(written.length).toBeGreaterThanOrEqual(3);
+    expect(written).toEqual(Array(written.length).fill(['box', 'did', 'gift', 'how', 'inside', 'why']));
     expect(Object.keys(open!.payload).sort()).toEqual(written[0]);
+  });
+
+  describe('a box that gives (gear in the giftbox, task 2)', () => {
+    const ok2 = <T,>(value: T) => ({ ok: true as const, value });
+    const hatWorld: Instance = {
+      ...world,
+      cards: [...world.cards, { ...base, key: 'old', name: 'Old Move', alignment: 'salty' as const, rarity: 'common' as const, retired: true as const, canApply: () => ok2(undefined) }],
+      gear: [{ key: 'hat', name: 'Hat', line: 'A hat.', rarity: 'common' }, { key: 'mustache', name: 'Mustache', line: 'A mustache.', rarity: 'rare' }],
+    };
+    const gear = (key: string) => ({ kind: 'gear' as const, gear: key });
+    const give = (card: string) => ({ kind: 'card' as const, card, config: {}, how: 'give' as const });
+    const wear = (id: string, g: string) => ({ gear: g, x: 0.5, y: 0.5, w: 0.4, turn: 0, layer: 0, view: null as null });
+    const play = (f: ReturnType<typeof setupIn>, g: object) => f.fake.playCard('present', f.anaFace, f.opener, {}, '', 'post', undefined, undefined, undefined, undefined, g as never);
+    const wardrobe = async (fake: { wardrobe(): Promise<Refusal | { ok: true; value: readonly { gear: string; held: number }[] }> }) => {
+      const w = must(await fake.wardrobe());
+      return Object.fromEntries(w.map((i) => [i.gear, i.held]));
+    };
+
+    test('a gear wrap takes one free copy out of the wardrobe at the wrap, and an admin\'s end gives it back; the box says nothing of it', async () => {
+      const f = setupIn(hatWorld); f.fake.seed.gear(f.ana, { hat: 2 });
+      const wrapped = must(await play(f, gear('hat')));
+      expect(await wardrobe(f.fake)).toEqual({ hat: 1 });
+      expect((await f.fake.wallet()).balance).toBe(450);
+      expect(await held(f.fake)).toEqual({ present: 1, blot: 2 });
+      expect(JSON.stringify(wrapped)).not.toMatch(/hat|gear/);
+      const boss = f.fake.seed.account('boss', { admin: true });
+      f.fake.signInAs(boss);
+      must(await f.fake.reverseCard(wrapped.id));
+      f.fake.signInAs(f.ana);
+      expect(await wardrobe(f.fake)).toEqual({ hat: 2 });
+      expect(must(await f.fake.wardrobe()).find((i) => i.gear === 'hat')!.wornBy).toEqual([]);
+    });
+
+    test('a copy a mask wears is not free: the wrap is refused in the engine\'s words, with the gear\'s name, and changes nothing', async () => {
+      const f = setupIn(hatWorld); f.fake.seed.gear(f.ana, { hat: 1, mustache: 1 });
+      must(await f.fake.setOutfit(f.anaFace, [wear(f.anaFace, 'hat')]));
+      expect(await play(f, gear('hat'))).toEqual(refused(gearNotFreeWords('Hat'), 'gift'));
+      expect(await play(f, gear('hat'))).toEqual(refused("You hold no free Hat. Gear your masks wear can't be wrapped: take it off on the dress-up page first.", 'gift'));
+      expect(await play(f, gear('crown'))).toEqual(refused('there is no gear "crown"', 'gift'));
+      expect(await wardrobe(f.fake)).toEqual({ hat: 1, mustache: 1 });
+      expect((await f.fake.wallet()).balance).toBe(600);
+      expect(await held(f.fake)).toEqual({ present: 2, blot: 2 });
+      /* One copy of two worn leaves one free, and the last free copy goes once. */
+      f.fake.seed.gear(f.ana, { hat: 1 });
+      must(await play(f, gear('hat')));
+      const other = f.fake.seed.thread('general', f.boFace, 'Other', 'x'.repeat(30)).act;
+      expect(await f.fake.playCard('present', f.anaFace, other, {}, '', 'post', undefined, undefined, undefined, undefined, gear('hat') as never)).toEqual(refused(gearNotFreeWords('Hat'), 'gift'));
+    });
+
+    test('the open of a gear box puts the copy in the opener\'s wardrobe, unworn, and the Act names it', async () => {
+      const f = setupIn(hatWorld); f.fake.seed.gear(f.ana, { hat: 1 });
+      const wrapped = must(await play(f, gear('hat')));
+      expect(await wardrobe(f.fake)).toEqual({});
+      f.fake.signInAs(f.bo);
+      expect(await wardrobe(f.fake)).toEqual({});
+      const opened = must(await f.fake.openGift(wrapped.id));
+      expect(opened).toMatchObject({ box: wrapped.id, did: 'given', gift: null, why: null });
+      expect(await wardrobe(f.fake)).toEqual({ hat: 1 });
+      expect(must(await f.fake.wardrobe())[0]!.wornBy).toEqual([]);
+      const [open] = await f.fake.cardEnds([wrapped.id]);
+      expect(open!.payload).toEqual({ box: wrapped.id, did: 'given', how: 'give', inside: { gear: 'hat' }, gift: null, why: null });
+      f.fake.signInAs(f.ana);
+      expect(await wardrobe(f.fake)).toEqual({});
+      expect(await f.fake.openGift(wrapped.id)).toEqual(refused("only this post's author can open it"));
+      f.fake.signInAs(f.bo);
+      expect(await f.fake.openGift(wrapped.id)).toEqual(refused('this present was already opened or ended'));
+    });
+
+    test('a card to give leaves the hand at the wrap, at the box\'s price alone, and the open puts it in the opener\'s hand at price 0, landing nothing', async () => {
+      const f = setupIn(hatWorld, { present: 2, blot: 1, shield: 1 });
+      const wrapped = must(await play(f, give('shield')));
+      expect((await f.fake.wallet()).balance).toBe(450);
+      expect(await held(f.fake)).toEqual({ present: 1, blot: 1 });
+      expect(await f.fake.playCard('present', f.anaFace, f.opener, {}, '', 'post', undefined, undefined, undefined, undefined, give('shield'))).toEqual(refused('this post already carries that card', 'config'));
+      f.fake.signInAs(f.bo);
+      const before = (await held(f.fake)).shield ?? 0;
+      const opened = must(await f.fake.openGift(wrapped.id));
+      expect(opened).toMatchObject({ did: 'given', gift: null, why: null });
+      expect((await held(f.fake)).shield).toBe(before + 1);
+      expect((await f.fake.log()).cards.filter((e) => e.kind === 'given')).toMatchObject([{ card: 'shield', price: 0 }]);
+      const [open] = await f.fake.cardEnds([wrapped.id]);
+      expect(open!.payload).toMatchObject({ did: 'given', how: 'give', inside: { card: 'shield' }, gift: null });
+      expect((await f.fake.postPlays([f.opener])).plays.filter((a) => a.kind === 'card' && a.payload.card === 'shield')).toEqual([]);
+      f.fake.signInAs(f.ana);
+      expect((await f.fake.wallet()).balance).toBe(450);
+    });
+
+    test('a given card may be a present, needs a second copy when it is the box\'s own kind, and is refused when out of print', async () => {
+      const f = setupIn(hatWorld, { present: 1, old: 1 });
+      expect(await play(f, give('present'))).toEqual(refused('You hold no Present For You card to wrap; the Vending Machine sells them.', 'gift'));
+      expect(await play(f, give('old'))).toEqual(refused("Old Move is out of print, so it can't be given", 'gift'));
+      expect(await play(f, give('blot'))).toEqual(refused('You hold no Blot card to wrap; the Vending Machine sells them.', 'gift'));
+      expect(await held(f.fake)).toEqual({ present: 1, old: 1 });
+      expect((await f.fake.wallet()).balance).toBe(600);
+      f.fake.seed.cards(f.ana, { present: 2, old: 1 });
+      const had = (await held(f.fake)).present!;
+      expect(had).toBeGreaterThanOrEqual(2);
+      must(await play(f, give('present')));
+      expect((await held(f.fake)).present ?? 0).toBe(had - 2);
+      f.fake.seed.cards(f.ana, { present: 2, old: 1 });
+      expect(must(await f.fake.playCard('present', f.anaFace, f.fake.seed.thread('general', f.boFace, 'T2', 'x'.repeat(30)).act, {}, '', 'post', undefined, undefined, undefined, undefined, { kind: 'card', card: 'old', config: {}, how: 'spring' })).id).toBeTruthy();
+    });
+
+    test('a Move that went back at the open names its card on the open Act, and the giver gets it back', async () => {
+      const f = setupIn(hatWorld);
+      const wrapped = must(await play(f, gift));
+      f.fake.signInAs(f.bo);
+      must(await f.fake.useCard('shield', f.boFace, f.opener, {}, ''));
+      expect(must(await f.fake.openGift(wrapped.id)).did).toBe('returned');
+      const [open] = await f.fake.cardEnds([wrapped.id]);
+      expect(open!.payload).toMatchObject({ did: 'returned', how: 'spring', inside: { card: 'blot' }, gift: null });
+    });
+
+    test('an admin\'s end of an unopened card to give returns the card to the giver', async () => {
+      const f = setupIn(hatWorld, { present: 2, shield: 1 });
+      const wrapped = must(await play(f, give('shield')));
+      f.fake.signInAs(f.fake.seed.account('boss', { admin: true }));
+      must(await f.fake.reverseCard(wrapped.id));
+      f.fake.signInAs(f.ana);
+      expect(await held(f.fake)).toEqual({ present: 1, shield: 1 });
+    });
   });
 });
