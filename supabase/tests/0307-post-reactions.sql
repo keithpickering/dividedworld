@@ -343,7 +343,8 @@ begin
   if got is not null then raise exception 'an Overreaction of a codeword: %', got; end if;
   if pg_temp.rows_of(p) is distinct from 'x-3a-65-78-61-6d-70-6c-65-3a :example: calmPositive' then raise exception 'the row a codeword wrote: %', pg_temp.rows_of(p); end if;
   res := pg_temp.reacts(cat, c, p, 'x-3a-65-78-61-6d-70-6c-65-3a', now());
-  if res is null or jsonb_typeof(res) = 'string' then raise exception 'a reaction with the codeword''s key: %', res; end if;
+  if res -> 'tally' is distinct from '{"x-3a-65-78-61-6d-70-6c-65-3a": 1}'::jsonb then raise exception 'react of a codeword answered %', res; end if;
+  if (select t2.count from reaction_tallies t2 where t2.act = p and t2.kind = 'x-3a-65-78-61-6d-70-6c-65-3a') is distinct from 1 then raise exception 'the tally of the codeword is not counted'; end if;
   if reaction_quadrant(p, 'x-3a-65-78-61-6d-70-6c-65-3a') is distinct from 'calmPositive' then raise exception 'the codeword''s quadrant: %', reaction_quadrant(p, 'x-3a-65-78-61-6d-70-6c-65-3a'); end if;
 end $$;
 
