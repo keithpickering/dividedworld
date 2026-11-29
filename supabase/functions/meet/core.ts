@@ -190,7 +190,7 @@ interface PartAnswer { readonly list: unknown; readonly named?: readonly string[
 
 /**
  * Reads the digest part by part (supabase/migrations/0464_digest_parts.sql; the staff reliability design, D2 and D3), one after another and never in parallel, each its own statement with its own limit.
- * A part that fails with a database error or a transport failure, or answers something that is not an object, is left out and returned in `missing`; the renderer then says it could not be read. Any other error is a bug and is thrown.
+ * A part that fails with a database error or a transport failure, or answers something that is not an object holding a list, is left out and returned in `missing`; the renderer then says it could not be read. Any other error is a bug and is thrown.
  * A TransportError reaches here only after rpc.ts's own retries, so a dead network costs up to 13 retried reads before the meeting fails. That is accepted: design D3 says a transport failure after the rpc layer's retry is left out, and each part is read once.
  * The characters the parts name are read last, in one call whose failure fails the meeting: without it no one in the digest can be named. So does a digest in which every part failed (DigestUnreadable).
  */
@@ -200,7 +200,7 @@ export async function readDigest(db: Db, since: string, until: string): Promise<
   for (const part of DIGEST_PARTS) {
     try {
       const answer = await db.rpc<PartAnswer | null>(part.fn, { since, until });
-      if (answer === null || typeof answer !== 'object') {
+      if (answer === null || typeof answer !== 'object' || Array.isArray(answer) || !Array.isArray(answer.list)) {
         missing.push({ part: part.key, error: `${part.fn}: an unreadable answer` });
         continue;
       }

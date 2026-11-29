@@ -485,8 +485,8 @@ test('a database error\'s details (which can carry a row\'s values) never reach 
   assert.deepEqual(record.digest.missing, [{ part: 'excerpts', error: 'digest_excerpts: boom', code: '23505' }]);
 });
 
-test('a part that answers null or a non-object is left out as unreadable, not thrown as a TypeError', async () => {
-  for (const bad of [null, 'text', 7]) {
+test('a part that answers null, a non-object, an array or an object with no list is left out as unreadable, not thrown as a TypeError', async () => {
+  for (const bad of [null, 'text', 7, [], {}, { list: 'x' }]) {
     const d = fakeDb();
     const base = d.db.rpc.bind(d.db);
     d.db.rpc = (async (fn: string, args: Record<string, unknown>) => (fn === 'digest_quotes' ? bad : base(fn, args))) as typeof d.db.rpc;
