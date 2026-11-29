@@ -251,6 +251,19 @@ describe('the staff tip', () => {
     expect(holding[0]!.options?.rootMargin).toBe('0px 0px -90px 0px');
   });
 
+  test('a remeasure that leaves the badge in view keeps the tip showing', async () => {
+    open(await world());
+    await screen.findByText('Boss words.');
+    const bar = barOf('Boss words.');
+    await see(bar, true);
+    await screen.findByRole('dialog', { name: 'Title of staff' });
+    act(() => { document.documentElement.style.setProperty('--kb-hud-measured', '60px'); });
+    await settle();
+    await see(bar, true);
+    await settle();
+    expect(staffDialog()).toBeInTheDocument();
+  });
+
   test('the memo holds: a staff post\'s in-view change redraws no postbit', async () => {
     open(await world({ staffPosts: 2 }));
     await screen.findByText('Mod words.');

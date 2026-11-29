@@ -37,6 +37,7 @@ import { lowerFirst } from '../copy-words.ts';
 import { cardNameOf } from '../../rules/card-names.ts';
 import { useKayfa } from '../context.tsx';
 import { watchInView } from '../shine/inView.ts';
+import { hudInset, onHudInset } from '../frame/hud-inset.ts';
 import { useTip, useTipsStore } from '../tips/Tips.tsx';
 import { ThreadCtx, useOwnerOf, useThread, type ThreadContext, type Under } from './context.ts';
 import { moveOffice } from '../board/move-words.ts';
@@ -305,20 +306,12 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
     const badge = ref.current?.querySelector<HTMLElement>('.kb-postbit-group') ?? null;
     staffRef.current = badge;
     if (!badge) return;
-    const root = document.documentElement;
-    const hud = () => Number.parseFloat(root.style.getPropertyValue('--kb-hud-measured')) || 0;
     const watch = (h: number) => watchInView(badge, setBadgeInView, { threshold: 1, ...(h > 0 ? { rootMargin: `0px 0px -${h}px 0px` } : {}) });
-    let height = hud();
-    let stop = watch(height);
-    const remeasured = new MutationObserver(() => {
-      if (hud() === height) return;
-      /* The new watch reports the span's state on its first callback, so a tip already showing is not withdrawn by a remeasure. */
-      stop();
-      height = hud();
-      stop = watch(height);
-    });
-    remeasured.observe(root, { attributes: true, attributeFilter: ['style'] });
-    return () => { remeasured.disconnect(); stop(); setBadgeInView(false); staffRef.current = null; };
+    let stop = watch(hudInset());
+    /* The new watch reports the span's state on its first callback: a remeasure that leaves the badge in view keeps a tip showing, and
+       one that leaves it under the HUD withdraws it, as leaving view does. */
+    const unlisten = onHudInset((h) => { stop(); stop = watch(h); });
+    return () => { unlisten(); stop(); setBadgeInView(false); staffRef.current = null; };
   }, [staffUnseen, isStaff, plain, systemEnabled, person]);
   useTip('staff', staffRef, { when: badgeInView });
   const [spinOrigin, setSpinOrigin] = useState<SpinOrigin | null>(null);

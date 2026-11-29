@@ -133,11 +133,11 @@ for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) 
     const dialog = tip(page, 'The Staff');
     /* The HUD is fixed over the bottom of the window: a bar behind it is not in view to the player, so nothing is asked until the bar is above it. */
     const hudTop = () => page.locator('section[aria-label="Game HUD"]').evaluate((el) => el.getBoundingClientRect().top);
-    if ((await bar.evaluate((el) => el.getBoundingClientRect().bottom)) > await hudTop()) {
-      await page.waitForTimeout(1000);
-      await expect(page.getByRole('dialog')).toHaveCount(0);
-      await bar.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-    }
+    /* The thread's first post is tall enough that the staff post's bar opens behind the HUD at both sizes: the case this test is for. */
+    expect(await bar.evaluate((el) => el.getBoundingClientRect().bottom), 'the bar opens behind the HUD').toBeGreaterThan(await hudTop());
+    await page.waitForTimeout(1000);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await bar.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     await expect(dialog).toBeVisible({ timeout: 10_000 });
     /* Visible to the player: what is drawn at the bar's center, under the spotlight's own layer, is the bar, and the bar ends above the HUD. */
     const seen = await bar.evaluate((el) => {
