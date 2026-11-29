@@ -157,9 +157,9 @@ begin
   said := pg_temp.refused('select pg_temp.dismiss(1)');
   if said is null or said not like '%no to-do%' then raise exception 'a dismissal of a season with no to-do was not refused in words: %', said; end if;
   -- The ledger is append-only and no client's.
-  said := pg_temp.refused('update handover_dismissals set at = now()');
+  said := pg_temp.refused('update handover_dismissals set at = now() where true');
   if said is null then raise exception 'a dismissal was edited'; end if;
-  said := pg_temp.refused('delete from handover_dismissals');
+  said := pg_temp.refused('delete from handover_dismissals where true');
   if said is null then raise exception 'a dismissal was removed'; end if;
   perform pg_temp.as_admin();
   said := pg_temp.refused('select * from handover_dismissals');

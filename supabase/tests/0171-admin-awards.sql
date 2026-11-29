@@ -112,7 +112,7 @@ begin
     declare
       stmt text;
     begin
-      foreach stmt in array array['update trophy_failure_resolutions set at = now()', 'delete from trophy_failure_resolutions', 'truncate trophy_failure_resolutions'] loop
+      foreach stmt in array array['update trophy_failure_resolutions set at = now() where true', 'delete from trophy_failure_resolutions where true', 'truncate trophy_failure_resolutions'] loop
         begin
           execute stmt;
           raise exception 'a resolution was changed by: %', stmt;
