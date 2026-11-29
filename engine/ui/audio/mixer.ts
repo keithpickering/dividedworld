@@ -22,6 +22,11 @@
  *
  * A slot that carries `bytes` is a sound the instance makes itself (a generated hiss): the mixer asks it for its WAV in place of fetching `src`, and decodes, caches and plays it as a file's.
  *
+ * A media element (a video's own sound) is routed through the graph by `element`: its source is made once (a second on one element throws), through a
+ * gain of its own that starts at 0 into the bus, and the element is unmuted only after it is connected, so the browser's autoplay rules let the picture run
+ * before the unlock. A context that cannot make a source, or throws, leaves it muted. Unlike a loop, a bus turned off does not end it: the bus's level is 0
+ * and the element plays on. `stop` fades its gain and then mutes it.
+ *
  * Engine code: it names no card and no instance.
  */
 import type { SoundBus, SoundSlot } from './types.ts';
@@ -33,6 +38,9 @@ export interface AudioParamLike { value: number; cancelScheduledValues(t: number
 export interface GainNodeLike { gain: AudioParamLike; connect(to: unknown): unknown; disconnect(): unknown }
 export interface CompressorLike { threshold: { value: number }; knee: { value: number }; ratio: { value: number }; attack: { value: number }; release: { value: number }; connect(to: unknown): unknown; disconnect(): unknown }
 export interface SourceLike { buffer: unknown; loop: boolean; onended: (() => void) | null; connect(to: unknown): unknown; disconnect(): unknown; start(when?: number): unknown; stop(when?: number): unknown }
+/** The slice of a media element (a video's, an audio's) the mixer touches: whether it sounds on its own. */
+export interface MediaElementLike { muted: boolean }
+export interface MediaSourceLike { connect(to: unknown): unknown; disconnect(): unknown }
 export interface AudioContextLike {
   readonly currentTime: number; readonly destination: unknown;
   /** The context's own state (`'running'` once it sounds); a browser may run it before the `resume()` promise settles, or never settle it. */
@@ -41,6 +49,8 @@ export interface AudioContextLike {
   /** The promise form, or the legacy callback form (old WebKit) that returns nothing: the mixer takes either. */
   decodeAudioData(bytes: ArrayBuffer, ok?: (b: { readonly duration: number }) => void, fail?: (e: unknown) => void): Promise<{ readonly duration: number }> | void;
   createGain(): GainNodeLike; createBufferSource(): SourceLike;
+  /** Absent on a browser with no media source: an element is then left muted. */
+  createMediaElementSource?(el: MediaElementLike): MediaSourceLike;
   /** Absent on an old WebKit: the buses then connect straight to the destination. */
   createDynamicsCompressor?(): CompressorLike;
 }
@@ -63,6 +73,14 @@ export interface Mixer {
    * with no source made and no group voice replaced, for an owner that gave up while the file loaded.
    */
   loop(slot: SoundSlot, o?: { group?: string; onStop?: (why: LoopStop) => void; cancelled?: () => boolean }): Promise<LoopHandle | null>;
+  /**
+   * Routes a media element's sound through the graph: its own gain into `bus`'s node, so the bus's setting, the limiter and the handle's `setGain`
+   * rule it. It returns at once. The handle works before the mixer is unlocked (the latest `setGain` wins) and the element stays as it is, muted,
+   * so the picture may play; at the unlock the element gets its source (one a page, since a second would throw), the gain ramps from 0, and only
+   * then is it unmuted. A context that cannot make a source, or throws, leaves it muted and the handle inert. A bus turned off ends nothing: its
+   * level is 0 and the element keeps playing. `stop` fades it out and mutes it.
+   */
+  element(el: MediaElementLike, bus: SoundBus, o?: { gain?: number }): LoopHandle;
 }
 interface Voice { source: SourceLike; end(fadeMs: number): void }
 export function createMixer(deps: MixerDeps): Mixer {
@@ -87,6 +105,12 @@ export function createMixer(deps: MixerDeps): Mixer {
   const buffers = new Map<string, Promise<{ readonly duration: number } | null>>();
   /** Every slot `warm` was asked for, by bus and src together (two slots may share a src on different buses, and keyed by src alone one would hide the other from its bus turning on), so a bus turned on or an unlock can warm them again. */
   const warmed = new Map<string, SoundSlot>();
+  /** An element's source, made once, because a second `createMediaElementSource` on one element throws. */
+  const mediaSources = new WeakMap<MediaElementLike, MediaSourceLike>();
+  /** The latest handle made for an element: a stop's late mute is its own only while no later handle took the element over. */
+  const owners = new WeakMap<MediaElementLike, object>();
+  /** The elements given before the unlock, each with the way to attach it; emptied at the unlock. Bounded by the elements a page makes before its first gesture. */
+  const unattached = new Set<(c: AudioContextLike) => void>();
   /** The mixer's clock in milliseconds (the context's own clock, in seconds, is always `c.currentTime`). */
   const clockMs = deps.now ?? (() => performance.now());
 
@@ -167,6 +191,9 @@ export function createMixer(deps: MixerDeps): Mixer {
     if (!ctx) {
       ctx = c;
       for (const slot of warmed.values()) warmSlot(slot);
+      const attach = [...unattached];
+      unattached.clear();
+      for (const a of attach) a(c);
     }
     const settle = [...waiting];
     waiting.clear();
@@ -302,6 +329,57 @@ export function createMixer(deps: MixerDeps): Mixer {
         }
         return { lengthMs: Math.round(buffer.duration * 1000) };
       } catch { return null; }
+    },
+    element(el, bus, o = {}) {
+      const own = typeof o.gain === 'number' && Number.isFinite(o.gain) && o.gain > 0 ? o.gain : 1;
+      let kept = 0;
+      let stopped = false;
+      let node: GainNodeLike | null = null;
+      let at: AudioContextLike | null = null;
+      const me = {};
+      owners.set(el, me);
+      const attach = (c: AudioContextLike): void => {
+        if (stopped) return;
+        try {
+          if (!c.createMediaElementSource) return;
+          let source = mediaSources.get(el);
+          if (!source) { source = c.createMediaElementSource(el); mediaSources.set(el, source); }
+          const voice = c.createGain();
+          const now = c.currentTime;
+          voice.gain.setValueAtTime(0, now);
+          voice.gain.linearRampToValueAtTime(kept * own, now + EDGE_MS / 1000);
+          source.disconnect();
+          source.connect(voice);
+          voice.connect(busNode(c, bus));
+          node = voice;
+          at = c;
+          el.muted = false;
+        } catch { node = null; }
+      };
+      if (ctx) attach(ctx); else unattached.add(attach);
+      return {
+        setGain(g) {
+          kept = typeof g === 'number' && Number.isFinite(g) ? Math.min(Math.max(g, 0), 1) : 0;
+          if (stopped || !node || !at) return;
+          const now = at.currentTime;
+          node.gain.cancelScheduledValues(now);
+          node.gain.setValueAtTime(node.gain.value, now);
+          node.gain.setTargetAtTime(kept * own, now, 0.05);
+        },
+        stop(fadeMs) {
+          if (stopped) return;
+          stopped = true;
+          unattached.delete(attach);
+          if (!node || !at) return;
+          const wanted = Math.max(typeof fadeMs === 'number' && Number.isFinite(fadeMs) ? fadeMs : 0, EDGE_MS);
+          const now = at.currentTime;
+          node.gain.cancelScheduledValues(now);
+          node.gain.setValueAtTime(node.gain.value, now);
+          node.gain.linearRampToValueAtTime(0, now + wanted / 1000);
+          /* Muted once the ramp is down: a mute at once would cut the fade. */
+          setTimeout(() => { try { if (owners.get(el) === me) el.muted = true; } catch { /* a stopped element is silent by its gain already */ } }, wanted);
+        },
+      };
     },
     async loop(slot, o = {}) {
       try {

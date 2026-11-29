@@ -94,6 +94,15 @@ class FakeSource {
   start() { this.started = true; }
   stop(when?: number) { this.stops += 1; this.stoppedAt = when ?? 0; }
 }
+class FakeMediaSource {
+  el: unknown;
+  to: unknown;
+  /** Whether the element was unmuted by the time this source was connected on: it must not be before. */
+  mutedAtConnect: boolean | undefined;
+  constructor(el: unknown) { this.el = el; }
+  connect(to?: unknown) { this.to = to; this.mutedAtConnect = (this.el as { muted: boolean }).muted; }
+  disconnect() { this.to = undefined; }
+}
 class FakeContext {
   now = 10;
   /** True once a test wants every gain to evaluate its timeline (EvalParam). */
@@ -125,6 +134,14 @@ class FakeContext {
     return g;
   }
   createBufferSource() { const s = new FakeSource(); this.sources.push(s); return s; }
+  mediaSources: FakeMediaSource[] = [];
+  /** Set by a test to make the call throw; a test deletes the method itself for a context with none. */
+  throwMedia = false;
+  createMediaElementSource?: (el: unknown) => FakeMediaSource = (el) => {
+    if (this.throwMedia) throw new Error('InvalidStateError');
+    if (this.mediaSources.some((s) => s.el === el)) throw new Error('InvalidStateError: already connected');
+    const s = new FakeMediaSource(el); this.mediaSources.push(s); return s;
+  };
   /** Like the real one, it detaches the bytes it is given: handed the same ArrayBuffer twice, it rejects. */
   consumed = new WeakSet<ArrayBuffer>();
   async decodeAudioData(b: ArrayBuffer) {
@@ -1094,6 +1111,153 @@ describe('mixer', () => {
       assert.equal(await m.loop(sick), null);
       broken = false;
       assert.notEqual(await m.loop(sick), null);
+    });
+  });
+  describe('a media element (`Mixer.element`)', () => {
+    const video = () => ({ muted: true });
+    const lastRamp = (g: FakeGain) => g.gain.ramps.at(-1);
+
+    it('60. before the unlock it stays muted and makes no source; at the unlock it gets one, is unmuted after connecting, and ramps from 0 to the last setGain', async () => {
+      const m = make();
+      const el = video();
+      const h = m.element(el, 'game', { gain: 0.5 });
+      h.setGain(0.4);
+      h.setGain(0.8);
+      assert.equal(el.muted, true);
+      await m.unlock();
+      assert.equal(ctx.mediaSources.length, 1);
+      assert.equal(ctx.mediaSources[0]!.mutedAtConnect, true, 'unmuted only after it was connected');
+      assert.equal(el.muted, false);
+      const voice = ctx.gains.find((g) => g === ctx.mediaSources[0]!.to)!;
+      assert.ok(voice, 'the source goes through a gain of its own');
+      assert.ok(voice.gain.log[0]!.startsWith('set 0 '), `starts at 0, got ${voice.gain.log[0]}`);
+      const [v, t] = lastRamp(voice)!;
+      assert.ok(Math.abs(v - 0.4) < 1e-9, `ramps to the last setGain times the slot gain, got ${v}`);
+      assert.ok(t - ctx.now >= EDGE_MS / 1000 - 1e-9, 'over at least EDGE_MS');
+      assert.equal(voice.to, ctx.gains.find((g) => g !== voice && g.to === ctx.compressors[0]), 'into the bus node');
+    });
+
+    it('61. an element given before the unlock makes no source until then', async () => {
+      const m = make();
+      m.element(video(), 'game');
+      assert.equal(makeContext.mock.callCount(), 0);
+      await m.unlock();
+      assert.equal(ctx.mediaSources.length, 1);
+    });
+
+    it('62. a second element() of the same element makes no second source, and stopping the first leaves the second sounding', async () => {
+      const m = make();
+      await m.unlock();
+      const el = video();
+      const a = m.element(el, 'game');
+      a.setGain(1);
+      assert.equal(ctx.mediaSources.length, 1);
+      a.stop(0);
+      const b = m.element(el, 'game');
+      b.setGain(1);
+      assert.equal(ctx.mediaSources.length, 1);
+      assert.equal(el.muted, false);
+      assert.notEqual(ctx.mediaSources[0]!.to, undefined);
+    });
+
+    it('63. a bus turned off takes the bus level to 0, keeps the element unmuted and attached, and fires no stop', async () => {
+      const m = make();
+      await m.unlock();
+      m.setBus('game', { on: true, volume: 100 });
+      const el = video();
+      const h = m.element(el, 'game');
+      h.setGain(1);
+      const bus = ctx.gains.find((g) => g.to === ctx.compressors[0])!;
+      assert.equal(bus.gain.value, 1);
+      m.setBus('game', { on: false, volume: 100 });
+      assert.equal(bus.gain.targets.at(-1)![0], 0);
+      assert.equal(el.muted, false);
+      assert.notEqual(ctx.mediaSources[0]!.to, undefined);
+      const voice = ctx.gains.find((g) => g === ctx.mediaSources[0]!.to)!;
+      assert.equal(voice.disconnected, false);
+      assert.ok(!voice.gain.ramps.some(([v]) => v === 0 && voice.gain.ramps.length > 1), 'its own gain is not ramped down');
+    });
+
+    it('64. stop ramps its gain to 0 over at least EDGE_MS and mutes the element once the ramp is done', async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const m = make();
+      await m.unlock();
+      const el = video();
+      const h = m.element(el, 'game');
+      h.setGain(1);
+      h.stop(100);
+      const voice = ctx.gains.find((g) => g === ctx.mediaSources[0]!.to)!;
+      const [v, at] = lastRamp(voice)!;
+      assert.equal(v, 0);
+      assert.ok(Math.abs(at - (ctx.now + 0.1)) < 1e-9);
+      assert.equal(el.muted, false, 'not muted until the fade is down');
+      t.mock.timers.tick(100);
+      assert.equal(el.muted, true);
+      h.setGain(1);
+      assert.equal(voice.gain.targets.length <= 1, true, 'a stopped handle takes no more gain');
+    });
+
+    it('65. a stop of 0 still ramps over EDGE_MS', async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const m = make();
+      await m.unlock();
+      const h = m.element(video(), 'game');
+      h.stop(0);
+      const voice = ctx.gains.find((g) => g === ctx.mediaSources[0]!.to)!;
+      const [, at] = lastRamp(voice)!;
+      assert.ok(Math.abs(at - (ctx.now + EDGE_MS / 1000)) < 1e-9);
+    });
+
+    it('66. a stop before the unlock means it never attaches', async () => {
+      const m = make();
+      const el = video();
+      m.element(el, 'game').stop(0);
+      await m.unlock();
+      assert.equal(ctx.mediaSources.length, 0);
+      assert.equal(el.muted, true);
+    });
+
+    it('67. a context with no createMediaElementSource leaves the element muted, and never throws into the caller', async () => {
+      const m = make();
+      await m.unlock();
+      delete ctx.createMediaElementSource;
+      const el = video();
+      const h = m.element(el, 'game');
+      assert.doesNotThrow(() => { h.setGain(1); h.stop(0); });
+      assert.equal(el.muted, true);
+    });
+
+    it('68. a context whose createMediaElementSource throws leaves the element muted, inert and never throws', async () => {
+      const m = make();
+      await m.unlock();
+      ctx.throwMedia = true;
+      const el = video();
+      const h = m.element(el, 'game');
+      assert.doesNotThrow(() => { h.setGain(1); h.stop(0); });
+      assert.equal(el.muted, true);
+      const before = m.element(video(), 'game');
+      assert.doesNotThrow(() => before.setGain(1));
+    });
+
+    it('69. an element given before the unlock on such a context is left muted too', async () => {
+      const m = make();
+      const el = video();
+      const h = m.element(el, 'game');
+      h.setGain(1);
+      makeContext.mock.mockImplementationOnce(() => { const c = new FakeContext(); delete c.createMediaElementSource; ctx = c; return c; });
+      await m.unlock();
+      assert.equal(el.muted, true);
+    });
+
+    it('70. a NaN setGain is read as 0, and a slot gain that is not above 0 is 1', async () => {
+      const m = make();
+      await m.unlock();
+      const h = m.element(video(), 'game', { gain: -3 });
+      const voice = ctx.gains.find((g) => g === ctx.mediaSources[0]!.to)!;
+      assert.doesNotThrow(() => h.setGain(Number.NaN));
+      assert.equal(voice.gain.targets.at(-1)![0], 0);
+      h.setGain(0.5);
+      assert.equal(voice.gain.targets.at(-1)![0], 0.5);
     });
   });
 });

@@ -36,6 +36,7 @@ const makeContext = vi.fn((): AudioContextLike => {
     resume: vi.fn(async () => {}), suspend: vi.fn(async () => {}),
     decodeAudioData: vi.fn(async () => ({ duration: 1.5 })),
     createGain: () => { const g = { gain: param(), connect: vi.fn(), disconnect: vi.fn() }; gains.push(g); return g; },
+    createMediaElementSource: () => ({ connect: vi.fn(), disconnect: vi.fn() }),
     createBufferSource: () => { const s = { buffer: null, loop: false, onended: null, connect: vi.fn(), disconnect: vi.fn(), start: vi.fn(), stop: vi.fn() }; sources.push(s); return s; },
   };
   context = ctx;
@@ -404,6 +405,44 @@ describe('the page sound', () => {
     act(() => handle.stop(0));
     expect(captions.lines()).toEqual([]);
     expect(fetchBytes).not.toHaveBeenCalled();
+  });
+
+  describe('element', () => {
+    const video = () => ({ muted: true });
+    const words = { text: 'clip caption', ink: 'red' } as const;
+
+    test('holds its caption under id at a gain of 0.5, releases it at 0.1 and at stop', async () => {
+      const { result } = renderHook(() => useSound(), { wrapper: wrap });
+      on('game');
+      await gesture();
+      const el = video();
+      let handle!: Loop;
+      await act(async () => { handle = result.current.element(el, { id: 'clip', caption: words }); await Promise.resolve(); });
+      expect(el.muted).toBe(false);
+      act(() => handle.setGain(0.5));
+      expect(captions.lines().at(-1)).toMatchObject({ text: 'clip caption', held: true });
+      act(() => handle.setGain(0.1));
+      expect(captions.lines()).toEqual([]);
+      act(() => handle.setGain(0.5));
+      expect(captions.lines().at(-1)).toMatchObject({ held: true });
+      act(() => handle.stop(0));
+      expect(captions.lines()).toEqual([]);
+      act(() => handle.setGain(0.9));
+      expect(captions.lines()).toEqual([]);
+    });
+
+    test('with the game bus off, the caption is still held by gain, and the element stays attached', async () => {
+      const { result } = renderHook(() => useSound(), { wrapper: wrap });
+      await gesture();
+      const el = video();
+      let handle!: Loop;
+      await act(async () => { handle = result.current.element(el, { id: 'clip', caption: words }); await Promise.resolve(); });
+      act(() => handle.setGain(0.9));
+      expect(captions.lines().at(-1)).toMatchObject({ text: 'clip caption', held: true });
+      act(() => handle.setGain(0));
+      expect(captions.lines()).toEqual([]);
+      act(() => handle.stop(0));
+    });
   });
 
   test('a skipped interface loop holds no caption', async () => {

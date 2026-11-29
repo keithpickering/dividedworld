@@ -21,8 +21,9 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useKayfa } from '../context.tsx';
 import { captions } from './captions.ts';
-import { createMixer, type AudioContextLike, type LoopHandle, type Mixer, type MixerDeps } from './mixer.ts';
-import type { SoundSlot } from './types.ts';
+import type { CaptionWords } from './captions.ts';
+import { createMixer, type AudioContextLike, type LoopHandle, type MediaElementLike, type Mixer, type MixerDeps } from './mixer.ts';
+import type { SoundBus, SoundSlot } from './types.ts';
 
 /** How long a skipped game sound's caption shows, in milliseconds. */
 export const CAPTION_MS = 2500;
@@ -179,6 +180,12 @@ export interface SoundPlay {
    * the gain is above `HELD_FROM`. A key the instance does not supply gives an inert handle (in production).
    */
   loop(key: string, opts: { group?: string; id: string }): LoopHandle;
+  /**
+   * Routes a media element's sound through the mixer and returns its handle at once, as `loop` does; `bus` is the game bus when not given. Its
+   * `caption` is held under `id` while the gain is above `HELD_FROM`, released below it and at `stop`, and a game element stays captioned by gain
+   * when its bus is off (the element plays on, silent).
+   */
+  element(el: MediaElementLike, opts: { id: string; caption: CaptionWords; bus?: SoundBus }): LoopHandle;
   /** Says a slot's caption without playing it. */
   caption(key: string): void;
 }
@@ -279,6 +286,25 @@ export function useSound(): SoundPlay {
           live = false;
           captions.release(opts.id);
           if (answered) inner?.stop(fadeMs);
+        },
+      };
+    },
+    element(el, opts) {
+      const bus = opts.bus ?? 'game';
+      /* No decode to wait for, so the caption follows the gain from the start: held while it is above HELD_FROM, released below it and at stop. */
+      let stopped = false;
+      const inner = page.mixer.element(el, bus);
+      return {
+        setGain(g) {
+          if (stopped) return;
+          inner.setGain(g);
+          if (typeof g === 'number' && g > HELD_FROM) captions.hold(opts.id, opts.caption);
+          else captions.release(opts.id);
+        },
+        stop(fadeMs) {
+          stopped = true;
+          captions.release(opts.id);
+          inner.stop(fadeMs);
         },
       };
     },
