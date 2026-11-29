@@ -98,6 +98,20 @@ red('a check whose test is not immediately before it',
   { plain: moved(REAL.plain), checked: ['npm run typecheck', ...moved(REAL.plain)] },
   /test-working-rules\.mjs must run immediately before tools\/check-working-rules\.mjs/);
 
+/* ---- a step with node flags (a tool that imports TypeScript runs under --experimental-strip-types) ---- */
+const FLAGS = 'node --experimental-strip-types --no-warnings=ExperimentalWarning';
+red('a flagged step names a tool git does not track',
+  { plain: [...REAL.plain, `${FLAGS} tools/check-nothing-here.mjs`], checked: [...REAL.checked, `${FLAGS} tools/check-nothing-here.mjs`] },
+  /check-nothing-here\.mjs names a file git does not track/);
+const movedFlagged = (list) => {
+  const out = list.filter((s) => s !== `${FLAGS} tools/test-clips.mjs`);
+  out.push(`${FLAGS} tools/test-clips.mjs`);
+  return out;
+};
+red('a flagged check whose test is not immediately before it',
+  { plain: movedFlagged(REAL.plain), checked: ['npm run typecheck', ...movedFlagged(REAL.plain)] },
+  /test-clips\.mjs must run immediately before tools\/check-clips\.mjs/);
+
 /* ---- package.json ---- */
 red('the chain creeps back into package.json',
   { scripts: { ...PKG, build: 'node tools/test-build-steps.mjs && node tools/build.mjs --check' } }, /package\.json "build" is/);
