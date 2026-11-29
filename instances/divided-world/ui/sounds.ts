@@ -1,5 +1,5 @@
 /**
- * Divided World's sounds: the audience's laugh track, Steel Chair's (the chair's and its other objects') and It's Curtains', each with its caption and the ink of its dot.
+ * Divided World's sounds: the audience's laugh track, Steel Chair's (the chair's and its other objects'), It's Curtains' and Below the Fold's, each with its caption and the ink of its dot.
  * The files are in `sounds/`, listed in `sounds/sounds.json` (tools/check-sounds.mjs holds the two to each other); Tune It Out's four are made in the page and have none.
  * The engine plays them on the game bus (engine/ui/audio/types.ts), each with the `gain` that brings its measured
  * loudness (the manifest's `lufs` and `peak`, written by tools/measure-sounds.mjs) to the same level.
@@ -35,6 +35,9 @@ import itsCurtainsDrumroll from './sounds/its-curtains-drumroll.mp3?url';
 import itsCurtainsCrash from './sounds/its-curtains-crash.mp3?url';
 import itsCurtainsWhoosh from './sounds/its-curtains-whoosh.mp3?url';
 import itsCurtainsTada from './sounds/its-curtains-tada.mp3?url';
+import belowTheFoldOpen from './sounds/below-the-fold-open.mp3?url';
+import belowTheFoldClose from './sounds/below-the-fold-close.mp3?url';
+import belowTheFoldSlam from './sounds/below-the-fold-slam.mp3?url';
 import chipMurmur from './sounds/chip/chip-murmur.wav?url';
 import chipLaugh from './sounds/chip/chip-laugh.wav?url';
 import chipCheer from './sounds/chip/chip-cheer.wav?url';
@@ -47,6 +50,7 @@ const BOO = 'The audience boos';
 const CLATTER = 'A chair clatters to the floor';
 /** The can-settle takes are the lid landing out of sight, a beat after it leaves (steel-chair/Effect.tsx plays them LID_LANDS_MS after the hit); the can itself uses the chair's sounds. */
 const LID_LANDS = 'A trash can lid clatters down somewhere';
+const SLAMS = 'A heavy metal door slams shut';
 
 /** The loudness every sound is brought to, in LUFS. */
 export const TARGET_LUFS = -18;
@@ -109,6 +113,9 @@ export const sounds: SoundsUi = Object.freeze({
     slot('its-curtains.crash', 'its-curtains-crash.mp3', itsCurtainsCrash, 'Cymbal crash', 'var(--kb-pepperoni)'),
     slot('its-curtains.whoosh', 'its-curtains-whoosh.mp3', itsCurtainsWhoosh, 'Curtain whooshes open', 'var(--kb-pepperoni)', { level: 0.9 }),
     slot('its-curtains.tada', 'its-curtains-tada.mp3', itsCurtainsTada, 'Ta-da!', 'var(--kb-pepperoni)', { level: 0.9 }),
+    slot('below-the-fold.open', 'below-the-fold-open.mp3', belowTheFoldOpen, 'A heavy metal door creaks open', 'var(--kb-salty)'),
+    slot('below-the-fold.close', 'below-the-fold-close.mp3', belowTheFoldClose, SLAMS, 'var(--kb-salty)'),
+    slot('below-the-fold.slam', 'below-the-fold-slam.mp3', belowTheFoldSlam, SLAMS, 'var(--kb-salty)'),
     made('tuneItOut.hiss', hissBytes, '[static hiss]', 0.5),
     made('tuneItOut.bars', barsBytes, '[color bars: a steady tone]', 0.35),
     made('tuneItOut.card', cardBytes, '[test card: a beep every second]', 0.3),

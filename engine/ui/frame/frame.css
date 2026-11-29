@@ -19,6 +19,11 @@
   overflow-x: clip;
 }
 
+/* The glass host (glass-host.ts) draws no box of its own: what it holds is fixed glass, laid out as if it were the frame's child. */
+.kb-glass-host {
+  display: contents;
+}
+
 .kb-banner {
   display: flex;
   flex-wrap: wrap;

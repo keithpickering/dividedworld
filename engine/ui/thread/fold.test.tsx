@@ -40,7 +40,7 @@ const instance: Instance = {
 const Counter = ({ fold, children }: EffectProps) => {
   const [n, setN] = useState(0);
   return (
-    <div data-testid="fx-folder">
+    <div data-testid="fx-folder" data-moves={fold ? String(fold.moves) : 'none'}>
       <button type="button" onClick={() => setN(n + 1)}>count {n}</button>
       <button type="button" onClick={fold?.toggle}>fold from inside</button>
       {children}
@@ -216,6 +216,28 @@ describe('a post that wears a card that folds the row', () => {
     expect(toggleOf(third)).toHaveAccessibleName('Show post #3 by Spritey');
     await userEvent.click(toggleOf(third));
     expect(toggleOf(third)).toHaveAccessibleName('Hide post #3 by Spritey');
+  });
+});
+
+describe('whether the row moves', () => {
+  const moves = async () => {
+    const w = world();
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'folder');
+    open(w);
+    const second = await screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
+    return within(second).getByTestId('fx-folder').getAttribute('data-moves');
+  };
+  test('tells the effect false in jsdom, which has no Web Animations', async () => {
+    expect(await moves()).toBe('false');
+  });
+  test('tells the effect false where the feel is Off, though the browser can animate', async () => {
+    canAnimate();
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    expect(await moves()).toBe('false');
+  });
+  test('tells the effect true where the feel is on and the browser can animate', async () => {
+    canAnimate();
+    expect(await moves()).toBe('true');
   });
 });
 

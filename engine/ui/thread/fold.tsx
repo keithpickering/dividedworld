@@ -12,7 +12,11 @@ import { CoveredCtx, RowCoverCtx, type RowCovering } from './cover.tsx';
 import { RowFillCtx, type RowFilling } from './fill.tsx';
 import { FoldBar } from './FoldBar.tsx';
 
-export interface RowFold { readonly open: boolean; readonly toggle: () => void }
+/**
+ * `moves` is whether a change of `open` runs the row's motion (the feel is not Off and the browser can animate), so an effect that times something to the
+ * motion reads it at the press.
+ */
+export interface RowFold { readonly open: boolean; readonly toggle: () => void; readonly moves: boolean }
 
 export const RowFoldCtx = createContext<RowFold | null>(null);
 
@@ -133,7 +137,8 @@ export function useRowFolding({ plays, actId, eligible, now, cards, article }: {
   const toggle = useCallback(() => setFolded((was) => !was), []);
   const grid = useRef<HTMLDivElement>(null);
   useFoldMotion(folded, folding, grid, article);
-  const rowFold = useMemo(() => (folding ? { open: folded, toggle } : null), [folding, folded, toggle]);
+  const moves = useFeel() !== null && canAnimate();
+  const rowFold = useMemo(() => (folding ? { open: folded, toggle, moves } : null), [folding, folded, toggle, moves]);
   return { folding, folded, toggle, rowFold, grid };
 }
 

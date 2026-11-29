@@ -287,9 +287,10 @@ export interface EffectProps {
   readonly still: boolean;
   /**
    * The post's row, for this reader: whether it is open, and the press that changes it. Given only to a card with `CardUi.foldsRow`, on its post's own reach, and only in a
-   * thread's post: absent in the ORIGIN box, the front door, a moment and History, where the effect draws its own fold.
+   * thread's post: absent in the ORIGIN box, the front door, a moment and History, where the effect draws its own fold. `moves` is whether a change of `open` runs the
+   * row's motion (the feel is not Off and the browser can animate): an effect that times something to the row's motion, a sound or a jolt, reads it at the press.
    */
-  readonly fold?: { readonly open: boolean; readonly toggle: () => void };
+  readonly fold?: { readonly open: boolean; readonly toggle: () => void; readonly moves: boolean };
   /**
    * The post's covers, for this reader: how many of the post's live covering plays are still shut, and the presses that open one or shut them all again. Given only to
    * a card with `CardUi.coversRow`, on its post's own reach, and only in a thread's post: absent in the ORIGIN box, the front door, a moment and History, where the effect covers the content area itself.
