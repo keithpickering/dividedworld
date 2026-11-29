@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LOCAL_PREFIX, emojiBase, emojiOfKey, localKey, localReaction, singleEmoji } from './emoji.ts';
+import type { SecretEmoji } from './types.ts';
+import { LOCAL_PREFIX, codeword, codewordHash, emojiBase, emojiOfKey, localKey, localReaction, singleEmoji } from './emoji.ts';
 
 const set = [{ emoji: '👍' }, { emoji: '❤️' }];
 const samples = {
@@ -51,4 +52,39 @@ test('the quadrant must be one of the four, and a good configuration is returned
 
 test('only a local key turns back into an emoji', () => {
   for (const k of ['like', 'x-', 'x-zz', 'x-1f480-', 'X-1f480', 'x-110000', 'x-d83d-de00', 'x-0023-fe0f-20e3', '']) assert.equal(emojiOfKey(k), null, k);
+});
+
+test('a codeword is folded and bounded', () => {
+  assert.equal(codeword(' :Example: '), ':example:');
+  for (const bad of [':a:', ':fifteen_chars_x:', ':ex ample:', 'example', ':exa-mple:', 42]) assert.equal(codeword(bad), null, String(bad));
+});
+
+test('the codeword hash is pinned', () => {
+  assert.equal(codewordHash(':example:'), '9ffda9e65b87f14b');
+  assert.equal(codewordHash(':other_1:'), '4f101da9b1e6714b');
+});
+
+test('a codeword has one key, and only a folded codeword decodes', () => {
+  assert.equal(localKey(':example:'), 'x-3a-65-78-61-6d-70-6c-65-3a');
+  assert.equal(emojiOfKey('x-3a-65-78-61-6d-70-6c-65-3a'), ':example:');
+  assert.equal(emojiOfKey(localKey(':Example:')), null);
+  assert.equal(emojiOfKey(localKey('example')), null);
+});
+
+const pool: SecretEmoji[] = [{ hash: codewordHash(':example:'), name: 'a grinning face', quadrant: 'calmPositive' }];
+
+test('a codeword in the pool takes the pool quadrant; any other is refused as before', () => {
+  const want = { ok: true, value: { emoji: ':example:', quadrant: 'calmPositive' } };
+  assert.deepEqual(localReaction({ emoji: ':example:', quadrant: 'boredNegative' }, set, { secret: pool }), want);
+  assert.deepEqual(localReaction({ emoji: ':example:' }, set, { secret: pool }), want);
+  assert.deepEqual(localReaction({ emoji: ':other_1:', quadrant: 'boredNegative' }, set, { secret: pool }), { ok: false, why: 'choose one emoji' });
+  assert.deepEqual(localReaction({ emoji: ':example:', quadrant: 'boredNegative' }, set), { ok: false, why: 'choose one emoji' });
+});
+
+test('a mapped emoji scores where the map says, by its base, and returns as typed', () => {
+  const quadrants = { '😂': 'excitedPositive', '👍': 'calmPositive' } as const;
+  assert.deepEqual(localReaction({ emoji: '😂', quadrant: 'boredNegative' }, [], { quadrants }), { ok: true, value: { emoji: '😂', quadrant: 'excitedPositive' } });
+  assert.deepEqual(localReaction({ emoji: '😂' }, [], { quadrants }), { ok: true, value: { emoji: '😂', quadrant: 'excitedPositive' } });
+  assert.deepEqual(localReaction({ emoji: '👍🏽' }, [], { quadrants }), { ok: true, value: { emoji: '👍🏽', quadrant: 'calmPositive' } });
+  assert.deepEqual(localReaction({ emoji: '🦆' }, [], { quadrants }), { ok: false, why: 'choose the quadrant it scores in' });
 });
