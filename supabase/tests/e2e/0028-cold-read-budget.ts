@@ -125,7 +125,7 @@ function makeFixture(): Fixture {
       end loop;
       -- Who is online, pinned (the header): every presence row an earlier file left is set a day back, one of the fixture's masks browses the fixture's thread, and the
       -- fixture's own persona has just posted in it (a staff character acts only through write_staff_act).
-      update presence set seen_at = now() - interval '1 day';
+      update presence set seen_at = now() - interval '1 day' where true;
       insert into presence (character, place_kind, place, board, place_since, online_since, seen_at) values (c3, 'thread', t, bd, now(), now(), now());
       insert into characters (name, staff, staff_kind, debuted_at) values ('Cold ${tag} Mod', 'cold-${tag}', 'persona', now() - interval '60 days') returning id into mod;
       perform write_staff_act('cold-${tag}', 'post', t, null, '{"body": "Cold post by the persona."}');

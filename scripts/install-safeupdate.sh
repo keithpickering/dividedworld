@@ -76,7 +76,14 @@ for server in "${servers[@]}"; do
     owner="$(dpkg-query -S "$server" 2>/dev/null | cut -d: -f1 || true)"
     version="$( [ -n "$owner" ] && dpkg-query -W -f='${Version}' "$owner" 2>/dev/null || true)"
     if [ -z "$version" ] || ! sudo_or_plain apt-get install -y -qq --no-install-recommends make gcc libc6-dev "postgresql-server-dev-$major=$version" >/dev/null 2>&1; then
-      sudo_or_plain apt-get install -y -qq --no-install-recommends make gcc libc6-dev "postgresql-$major" "postgresql-client-$major" "postgresql-server-dev-$major" >/dev/null
+      if ! sudo_or_plain apt-get install -y -qq --no-install-recommends make gcc libc6-dev "postgresql-$major" "postgresql-client-$major" "postgresql-server-dev-$major" >/dev/null; then
+        # What the archive offers against what is installed, so a failure here says which package stands in the way.
+        echo "install-safeupdate: no headers for Postgres $major; $server is from ${owner:-no package} ${version:-of no version}" >&2
+        dpkg-query -W 'postgresql*' 'libpq*' >&2 || true
+        apt-cache policy "postgresql-$major" "postgresql-client-$major" "postgresql-server-dev-$major" >&2 || true
+        apt-mark showhold >&2 || true
+        exit 1
+      fi
     fi
   fi
   build="$work/build-$major"
