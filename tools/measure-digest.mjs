@@ -15,6 +15,7 @@
  *     planning of that one statement; the functions and views it reaches are planned when they run, and count as execution.
  * "true statistics" analyzes the fixture's eight tables only, as the scale test's regime does; "analyzed all" analyzes every table of the database, so the
  * difference of the two rows is what `analyze` on the small tables (settings, boards, card kinds …) changes.
+ * The plan and exec columns come from `explain (analyze, buffers, summary)` of that one lifted statement (instrumented, and leaving out the function's other statements), so they need not sum to the call column.
  * Each cell is the median of --repeat runs (default 3). The scratch database is dropped at the end (--keep leaves it and prints its name).
  * Only ever a database on this machine: tools/test-sql.mjs's refusal is used as it is.
  */
@@ -22,7 +23,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { buildTemplate, refusal } from './test-sql.mjs';
+import { buildTemplate, refusal, withDatabase } from './test-sql.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SINCE = '2050-01-07T12:00:00Z';
@@ -30,16 +31,16 @@ const UNTIL = '2050-01-08T12:00:00Z';
 const FIXTURE_TABLES = ['acts', 'play_post', 'threads', 'poll_latest_ballots', 'pool_turns', 'pool_answered', 'characters', 'staff_sessions'];
 
 const argv = process.argv.slice(2);
-const opt = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 && argv[i + 1] ? argv[i + 1] : fallback; };
+const opt = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : fallback; };
 const fns = opt('--fns', 'system_digest').split(',').map((s) => s.trim()).filter(Boolean);
-const repeat = Math.max(1, Number(opt('--repeat', '3')));
+const repeat = Number(opt('--repeat', '3'));
+if (!Number.isInteger(repeat) || repeat < 1) { console.error('  measure-digest: --repeat is a positive whole number'); process.exit(2); }
 const keep = argv.includes('--keep');
 
 const url = process.env.DATABASE_URL;
 const why = refusal(url);
 if (why) { console.error(`  measure-digest: ${why}`); process.exit(2); }
 const dbName = `kayfabb_measure_${process.pid}_${Date.now()}`;
-const withDatabase = (u, db) => { const x = new URL(u); x.pathname = `/${db}`; return x.toString(); };
 const scratchUrl = withDatabase(url, dbName);
 
 const median = (xs) => { const s = xs.filter((x) => Number.isFinite(x)).sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : NaN; };
@@ -83,7 +84,7 @@ async function describe(c, name) {
     `select p.oid, pg_get_function_identity_arguments(p.oid) as args, p.prosrc, l.lanname,
             (select array_agg(format_type(t, null) order by o) from unnest(p.proargtypes::oid[]) with ordinality as a(t, o)) as types
        from pg_proc p join pg_language l on l.oid = p.prolang where p.pronamespace = 'public'::regnamespace and p.proname = $1`, [name]);
-  if (rows.length !== 1) throw new Error(`${name}: expected one function, found ${rows.length}`);
+  if (rows.length !== 1) throw new Error(`expected one function, found ${rows.length}`);
   return rows[0];
 }
 
@@ -104,7 +105,7 @@ async function callSql(c, name, types) {
 /** Makes `<name>__explain(<same arguments>) returns setof text`, which runs `explain (analyze, summary)` of the function's statement; null when it cannot lift one. */
 async function makeExplain(c, name, info) {
   const target = `${name}__explain`;
-  const ex = 'explain (analyze, summary)';
+  const ex = 'explain (analyze, buffers, summary)';
   if (info.lanname === 'sql') {
     const stmt = info.prosrc.trim().replace(/;\s*$/, '');
     await c.query(`create or replace function ${target}(${info.args}) returns setof text language plpgsql as $f$ declare l text; begin for l in ${ex} ${stmt} loop return next l; end loop; end $f$`);
@@ -133,6 +134,14 @@ async function makeExplain(c, name, info) {
   return null;
 }
 
+/** The shared blocks (hit + read) of the statement's top node: the first `Buffers:` line of the plan (the planning's own line comes after `Planning:`). */
+const blocksOf = (lines) => {
+  const l = lines.find((x) => /^\s*Buffers:/.test(x));
+  if (!l) return NaN;
+  const m = /shared ([^,]*)/.exec(l);
+  if (!m) return NaN;
+  return [...m[1].matchAll(/(?:hit|read)=(\d+)/g)].reduce((a, x) => a + Number(x[1]), 0);
+};
 const msOf = (lines, what) => { const m = lines.map((l) => new RegExp(`${what} Time: ([0-9.]+) ms`).exec(l)).find(Boolean); return m ? Number(m[1]) : NaN; };
 
 async function measureFn(name) {
@@ -144,7 +153,7 @@ async function measureFn(name) {
   const rowsOut = [];
   for (const rg of regimes) {
     await setStats(setup, rg.stats);
-    const cells = { call: [[], [], []], plan: [[], [], []], exec: [[], [], []], rows: NaN };
+    const cells = { call: [[], [], []], plan: [[], [], []], exec: [[], [], []], rows: NaN, blocks: [] };
     for (let r = 0; r < repeat; r++) {
       const settings = rg.generic ? { plan_cache_mode: 'force_generic_plan' } : {};
       const c1 = await connect(settings);
@@ -159,21 +168,22 @@ async function measureFn(name) {
         const c2 = await connect(settings);
         for (let i = 0; i < 3; i++) {
           const lines = (await c2.query(exSql, params)).rows.map((x) => Object.values(x)[0]);
+          if (i === 0) cells.blocks.push(blocksOf(lines));
           cells.plan[i].push(msOf(lines, 'Planning'));
           cells.exec[i].push(msOf(lines, 'Execution'));
         }
         await c2.end();
       }
     }
-    rowsOut.push({ rg, call: cells.call.map(median), plan: cells.plan.map(median), exec: cells.exec.map(median), rows: cells.rows });
+    rowsOut.push({ rg, call: cells.call.map(median), plan: cells.plan.map(median), exec: cells.exec.map(median), blocks: median(cells.blocks), rows: cells.rows });
   }
   await setup.end();
   return { name, exLifted: !!exName, rowsOut };
 }
 
 function print({ name, exLifted, rowsOut }) {
-  const head = ['regime', 'call 1 (cold)', 'call 2', 'call 3', 'plan 1', 'exec 1', 'plan 2', 'exec 2', 'plan 3', 'exec 3', 'plan/(plan+exec) cold'];
-  const body = rowsOut.map(({ rg, call, plan, exec }) => [rg.label, ...call.map(fmt), ...[0, 1, 2].flatMap((i) => [fmt(plan[i]), fmt(exec[i])]), exLifted ? `${Math.round((100 * plan[0]) / (plan[0] + exec[0]))}%` : 'n/a']);
+  const head = ['regime', 'call 1 (cold)', 'call 2', 'call 3', 'plan 1', 'exec 1', 'plan 2', 'exec 2', 'plan 3', 'exec 3', 'plan/(plan+exec) cold', 'shared blocks cold'];
+  const body = rowsOut.map(({ rg, call, plan, exec, blocks }) => [rg.label, ...call.map(fmt), ...[0, 1, 2].flatMap((i) => [fmt(plan[i]), fmt(exec[i])]), exLifted && Number.isFinite(plan[0] + exec[0]) ? `${Math.round((100 * plan[0]) / (plan[0] + exec[0]))}%` : 'n/a', Number.isFinite(blocks) ? String(Math.round(blocks)) : 'n/a']);
   const widths = head.map((h, i) => Math.max(h.length, ...body.map((r) => r[i].length)));
   const line = (r) => r.map((x, i) => (i === 0 ? x.padEnd(widths[i]) : x.padStart(widths[i]))).join('  ');
   console.log(`\n${name} (ms, median of ${repeat} fresh connections; busy week ${SINCE} to ${UNTIL}; ${rowsOut[0].rows} row(s) returned)`);
@@ -193,6 +203,7 @@ const drop = async () => {
   try { await c.connect(); await c.query(`drop database if exists ${dbName} with (force)`); } catch (err) { console.error(`  measure-digest: could not drop ${dbName}: ${err.message}`); } finally { await c.end().catch(() => {}); }
 };
 process.on('SIGINT', async () => { await drop(); process.exit(130); });
+process.on('SIGTERM', async () => { await drop(); process.exit(143); });
 
 try {
   console.log(`measure-digest: replaying the migrations into ${dbName} …`);
