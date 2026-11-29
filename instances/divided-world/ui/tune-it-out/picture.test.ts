@@ -27,7 +27,7 @@ test('a source of the box\'s own shape is whole', () => {
 });
 test('a side that is 0, negative or not a number gives no crop to draw, never a division by zero or a NaN in drawImage', () => {
   const none = { x: 0, y: 0, w: 0, h: 0 };
-  for (const args of [[0, 0, 320, 180], [640, 0, 320, 180], [640, 360, 0, 180], [640, 360, 320, 0], [-5, 360, 320, 180], [Number.NaN, 360, 320, 180], [640, 360, Number.POSITIVE_INFINITY, 180]] as const) {
-    assert.deepEqual(coverCrop(...args), none, JSON.stringify(args));
+  for (const [sw, sh, dw, dh] of [[0, 0, 320, 180], [640, 0, 320, 180], [640, 360, 0, 180], [640, 360, 320, 0], [-5, 360, 320, 180], [Number.NaN, 360, 320, 180], [640, 360, Number.POSITIVE_INFINITY, 180]] as const) {
+    assert.deepEqual(coverCrop(sw, sh, dw, dh), none, JSON.stringify([sw, sh, dw, dh]));
   }
 });

@@ -419,12 +419,17 @@ test('Tune It Out: arrow keys turn each dial, and the snow and the roll change w
 test('Tune It Out: another channel rolls with the hold, and steadies on its own station', async ({ page }) => {
   await open(page, TUNE);
   await expect(set(page)).toBeVisible();
+  /* The stations are the reader's dice, and a channel's x can sit on the post's (a channel is kept away from the post on the plane, not on each dial). So the set is
+     given known stations, its first channel standing clear of the post and of the others on the fine tuning, and the page is loaded again to read them. */
+  const dealt = (await page.evaluate((id) => JSON.parse(localStorage.getItem(`kb-reader:${id}`) ?? 'null') as { deal?: string[] } | null, PLAY.tune))?.deal;
+  const chan = { x: 0.2, y: 0.3 };
+  await page.evaluate(([id, seeded]) => localStorage.setItem(`kb-reader:${id}`, seeded), [PLAY.tune, JSON.stringify({ station: { x: 0.85, y: 0.5 }, dials: { x: 0.5, y: 0.5 }, channels: [chan, { x: 0.45, y: 0.8 }, { x: 0.65, y: 0.2 }], ...(dealt ? { deal: dealt } : {}) })] as const);
+  await page.reload();
+  await open(page, TUNE);
+  await expect(set(page)).toBeVisible();
+  expect((await keptSet(page, PLAY.tune))?.channels[0], 'the set reads the stations it was given').toEqual(chan);
   /* The defect: the channel's strip never leaves the top. Fails at "the channel's picture rolls". */
   await plant(page, 'tune-chan-roll', () => { const home = () => { const r = document.querySelector('.dw-tune-chan-roll'); if (r) r.scrollTop = 0; }; setInterval(home, 5); const again = () => { home(); requestAnimationFrame(again); }; requestAnimationFrame(again); }, undefined);
-  const kept = (await keptSet(page, PLAY.tune))!;
-  /* The channel that stands clearest of the station and the others, so the fine tuning on its x is on it and on nothing else. */
-  const gap = (i: number): number => Math.min(...[kept.station.x, ...kept.channels.filter((_, j) => j !== i).map((c) => c.x)].map((m) => Math.abs(m - kept.channels[i]!.x)));
-  const chan = kept.channels.reduce((best, c, i) => (gap(i) > gap(kept.channels.indexOf(best)) ? c : best), kept.channels[0]!);
   const strip = set(page).locator('.dw-tune-chan-roll');
   /* The scroll over a stretch of frames: how far the strip moved, as the least and the most it stood at. */
   const spread = async (): Promise<number> => {
