@@ -197,6 +197,47 @@ try {
   const BIG = path.join(root, 'big.svg');
   fs.writeFileSync(BIG, `<svg ${NS} viewBox="0 0 64 64"><!-- ${'x'.repeat(33 * 1024)} --><circle r="3"/></svg>`);
   refuse('add refuses a picture over 32 KB', ['add', ':example:', BIG, 'calmPositive', 'a face'], /32 KB/);
+
+  /* ---- refusals that are plain, and a write that is all or nothing ---- */
+  refuse('add refuses a name holding a newline', ['add', ':example:', SRC, 'calmPositive', 'a\nface'], /name/);
+  refuse('add refuses a name holding a control character', ['add', ':example:', SRC, 'calmPositive', 'a\u0007face'], /name/);
+  {
+    const dir = fresh();
+    const c = runAdd(dir, 'add', ':example:', SRC, 'calmPositive', 'a "quoted" \\ name');
+    check('add takes a name with a quote and a backslash', c.status === 0, c.stderr);
+    const { readPool } = await import('./check-secret-emoji.mjs');
+    const got = readPool(fs.readFileSync(path.join(dir, POOL), 'utf8')).entries;
+    check('  and the check reads the name back as written', got.length === 1 && got[0].name === 'a "quoted" \\ name', JSON.stringify(got));
+    check('  and the guard passes', secretEmojiFaults(dir).length === 0, JSON.stringify(secretEmojiFaults(dir)));
+  }
+  const plain = (name, prepare, want) => {
+    const dir = fresh();
+    prepare(dir);
+    const before = snapshot(dir);
+    const c = runAdd(dir, 'add', ':example:', SRC, 'calmPositive', 'a face');
+    check(name, c.status === 1 && want.test(c.stderr) && !/\n\s+at /.test(c.stderr) && !/example/.test(c.stderr), `${c.status} ${c.stderr}`);
+    check('  and writes nothing', JSON.stringify(snapshot(dir)) === JSON.stringify(before));
+  };
+  plain('add refuses plainly when the pool file is missing', (d) => fs.rmSync(path.join(d, POOL)), /pool/);
+  plain('add refuses plainly when the pool has no array', (d) => fs.writeFileSync(path.join(d, POOL), 'export const x = 1;\n'), /pool/);
+  const lic = (d, body) => { fs.mkdirSync(path.join(d, ART), { recursive: true }); fs.writeFileSync(path.join(d, LIC), body); };
+  plain('add refuses plainly when licenses.json is not JSON', (d) => lic(d, '{nope'), /licenses\.json/);
+  plain('add refuses plainly when licenses.json is not an array', (d) => lic(d, '{}'), /licenses\.json/);
+  plain('add refuses plainly when licenses.json has no row with files', (d) => lic(d, '[{"maker":"x"}]'), /licenses\.json/);
+  {
+    const dir = fresh();
+    lic(dir, licFile(`${H1}.svg`));
+    const c = runAdd(dir, 'add', ':example:', SRC, 'calmPositive', 'a face');
+    check('add of a hash already listed in licenses.json adds it once', c.status === 0 && JSON.parse(fs.readFileSync(path.join(dir, LIC), 'utf8'))[0].files.join() === `${H1}.svg`, `${c.status} ${c.stderr}`);
+  }
+  {
+    const dir = fresh();
+    fs.mkdirSync(path.join(dir, POOL + '.tmp')); /* a write to the pool's temp file fails after the picture's has been written */
+    const c = runAdd(dir, 'add', ':example:', SRC, 'calmPositive', 'a face');
+    const left = Object.keys(snapshot(dir)).filter((f) => f.startsWith(ART));
+    check('a failed write leaves no picture, no licenses.json and no temp file', c.status === 1 && left.length === 0 && !/\n\s+at /.test(c.stderr), `${c.status} ${c.stderr} ${left}`);
+    check('  and the pool is as it was', fs.readFileSync(path.join(dir, POOL), 'utf8') === poolFile());
+  }
   refuse('add with too few arguments says how it is used', ['add', ':example:'], /usage/i);
   refuse('an unknown command says how the command is used', ['frobnicate'], /usage/i);
 } finally {
