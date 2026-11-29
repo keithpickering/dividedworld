@@ -76,12 +76,30 @@ export function emojiOfKey(key: string): string | null {
 
 /**
  * The one validator a `reaction` card's `validateConfig` calls: a codeword, then the emoji, then the quadrant, each refused in the caster's words.
- * `fixed.secret` is the pool of secret emoji; `fixed.quadrants` maps a plain emoji's base (keys already in `emojiBase` form, or they never match) to the quadrant it always scores in.
+ * `fixed.secret` is the pool of secret emoji; `fixed.quadrants` maps a plain emoji's base (keys already in `emojiBase` form, or they never match) to the
+ * quadrants it may score in: a list of one is where it always scores, whatever was sent; a longer list is a whitelist, and the quadrant sent must be on it.
  */
+export type FixedEmoji = { secret?: readonly SecretEmoji[]; quadrants?: Readonly<Record<string, readonly Quadrant[]>> };
+
+/**
+ * The quadrants this text may score in, or null when the caster's call is free (not one emoji, not in the map, not a codeword in the pool).
+ * One entry means the quadrant is fixed. A codeword in the pool gives its one quadrant. Pure, so the play form asks what the validator will.
+ */
+export function quadrantsFor(emoji: unknown, fixed: FixedEmoji = {}): readonly Quadrant[] | null {
+  const word = codeword(emoji);
+  if (word !== null) {
+    const hash = codewordHash(word);
+    const entry = fixed.secret?.find((e) => e.hash === hash);
+    return entry ? [entry.quadrant] : null;
+  }
+  const one = singleEmoji(emoji);
+  return one === null ? null : fixed.quadrants?.[emojiBase(one)] ?? null;
+}
+
 export function localReaction(
   config: unknown,
   instanceReactions: readonly Pick<ReactionKind, 'emoji'>[],
-  fixed: { secret?: readonly SecretEmoji[]; quadrants?: Readonly<Record<string, Quadrant>> } = {},
+  fixed: FixedEmoji = {},
 ): Verdict<{ emoji: string; quadrant: Quadrant }> {
   const c = typeof config === 'object' && config !== null ? config as { emoji?: unknown; quadrant?: unknown } : {};
   const word = codeword(c.emoji);
@@ -98,7 +116,8 @@ export function localReaction(
   const base = emojiBase(emoji);
   if (instanceReactions.some((r) => emojiBase(r.emoji) === base)) return refuse('this forum already has that reaction');
   const mapped = fixed.quadrants?.[base];
-  if (mapped !== undefined) return ok({ emoji, quadrant: mapped });
+  if (mapped !== undefined && mapped.length === 1) return ok({ emoji, quadrant: mapped[0]! });
+  if (mapped !== undefined) return mapped.includes(c.quadrant as Quadrant) ? ok({ emoji, quadrant: c.quadrant as Quadrant }) : refuse('choose the quadrant it scores in');
   if (!QUADRANTS.includes(c.quadrant as Quadrant)) return refuse('choose the quadrant it scores in');
   return ok({ emoji, quadrant: c.quadrant as Quadrant });
 }

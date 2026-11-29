@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { SecretEmoji } from './types.ts';
-import { LOCAL_PREFIX, codeword, codewordHash, emojiBase, emojiOfKey, localKey, localReaction, singleEmoji } from './emoji.ts';
+import { LOCAL_PREFIX, codeword, codewordHash, emojiBase, emojiOfKey, localKey, localReaction, quadrantsFor, singleEmoji } from './emoji.ts';
 
 const set = [{ emoji: '👍' }, { emoji: '❤️' }];
 const samples = {
@@ -81,16 +81,38 @@ test('a codeword in the pool takes the pool quadrant; any other is refused as be
   assert.deepEqual(localReaction({ emoji: ':example:', quadrant: 'boredNegative' }, set), { ok: false, why: 'choose one emoji' });
 });
 
-test('a mapped emoji scores where the map says, by its base, and returns as typed', () => {
-  const quadrants = { '😂': 'excitedPositive', '👍': 'calmPositive' } as const;
+test('a mapped emoji with one quadrant scores there, by its base, whatever is sent, and returns as typed', () => {
+  const quadrants = { '😂': ['excitedPositive'], '👍': ['calmPositive'] } as const;
   assert.deepEqual(localReaction({ emoji: '😂', quadrant: 'boredNegative' }, [], { quadrants }), { ok: true, value: { emoji: '😂', quadrant: 'excitedPositive' } });
   assert.deepEqual(localReaction({ emoji: '😂' }, [], { quadrants }), { ok: true, value: { emoji: '😂', quadrant: 'excitedPositive' } });
   assert.deepEqual(localReaction({ emoji: '👍🏽' }, [], { quadrants }), { ok: true, value: { emoji: '👍🏽', quadrant: 'calmPositive' } });
   assert.deepEqual(localReaction({ emoji: '🦆' }, [], { quadrants }), { ok: false, why: 'choose the quadrant it scores in' });
 });
 
+test('a mapped emoji with several quadrants scores in the one sent when it is on the list, and is refused otherwise', () => {
+  const quadrants = { '😎': ['excitedPositive', 'calmPositive'] } as const;
+  assert.deepEqual(localReaction({ emoji: '😎', quadrant: 'calmPositive' }, [], { quadrants }), { ok: true, value: { emoji: '😎', quadrant: 'calmPositive' } });
+  assert.deepEqual(localReaction({ emoji: '😎', quadrant: 'excitedPositive' }, [], { quadrants }), { ok: true, value: { emoji: '😎', quadrant: 'excitedPositive' } });
+  assert.deepEqual(localReaction({ emoji: '😎', quadrant: 'boredNegative' }, [], { quadrants }), { ok: false, why: 'choose the quadrant it scores in' });
+  assert.deepEqual(localReaction({ emoji: '😎', quadrant: 'nope' }, [], { quadrants }), { ok: false, why: 'choose the quadrant it scores in' });
+  assert.deepEqual(localReaction({ emoji: '😎' }, [], { quadrants }), { ok: false, why: 'choose the quadrant it scores in' });
+});
+
+test('quadrantsFor gives the list by base, the pool\'s one quadrant for a codeword, and null for anything free', () => {
+  const quadrants = { '👍': ['calmPositive'], '😎': ['excitedPositive', 'calmPositive'] } as const;
+  const secret = [{ hash: codewordHash(':example:'), name: 'a grinning face', quadrant: 'boredNegative' as const }];
+  assert.deepEqual(quadrantsFor('😎', { quadrants }), ['excitedPositive', 'calmPositive']);
+  assert.deepEqual(quadrantsFor(' 👍🏽 ', { quadrants }), ['calmPositive']);
+  assert.deepEqual(quadrantsFor(':Example:', { secret, quadrants }), ['boredNegative']);
+  assert.equal(quadrantsFor(':other_1:', { secret, quadrants }), null);
+  assert.equal(quadrantsFor('🦆', { quadrants }), null);
+  assert.equal(quadrantsFor('😎😎', { quadrants }), null);
+  assert.equal(quadrantsFor(7, { quadrants }), null);
+  assert.equal(quadrantsFor('😎'), null);
+});
+
 test('a padded, mixed-case codeword comes back folded, and the map never lets a forum reaction back in', () => {
   const secret = [{ hash: codewordHash(':example:'), name: 'a grinning face', quadrant: 'calmPositive' as const }];
   assert.deepEqual(localReaction({ emoji: ' :Example: ' }, [], { secret }), { ok: true, value: { emoji: ':example:', quadrant: 'calmPositive' } });
-  assert.deepEqual(localReaction({ emoji: '😂' }, [{ emoji: '😂' }], { quadrants: { '😂': 'excitedPositive' } }), { ok: false, why: 'this forum already has that reaction' });
+  assert.deepEqual(localReaction({ emoji: '😂' }, [{ emoji: '😂' }], { quadrants: { '😂': ['excitedPositive'] } }), { ok: false, why: 'this forum already has that reaction' });
 });

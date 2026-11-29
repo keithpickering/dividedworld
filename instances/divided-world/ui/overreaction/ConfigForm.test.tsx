@@ -117,6 +117,48 @@ describe('Overreaction\'s form', () => {
     expect(screen.queryByText(/scores as Up here/u)).toBeNull();
   });
 
+  test('an emoji that reads two ways shows only the radios it may take, and sends the one chosen', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Held onChange={onChange} />);
+    await user.type(field(), '😎');
+    expect(screen.getByRole('group', { name: 'Scores as' })).toBeInTheDocument();
+    expect(screen.getAllByRole('radio').map((r) => r.closest('label')!.textContent)).toEqual(['Up', 'Cool']);
+    expect(screen.queryByText(/scores as .* here/u)).toBeNull();
+    await user.click(screen.getByRole('radio', { name: 'Cool' }));
+    expect(onChange).toHaveBeenLastCalledWith({ emoji: '😎', quadrant: 'calmPositive' });
+    expect(overreaction.validateConfig(onChange.mock.calls.at(-1)![0]).ok).toBe(true);
+    expect(screen.getByRole('status')).toHaveTextContent('😎 will score as Cool on this post.');
+  });
+
+  test('a quadrant chosen for one emoji is dropped when the next emoji does not allow it, and a fixed one replaces it', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Held onChange={onChange} />);
+    await user.type(field(), '😎');
+    await user.click(screen.getByRole('radio', { name: 'Cool' }));
+    await user.clear(field());
+    await user.type(field(), '😡');
+    expect(onChange).toHaveBeenLastCalledWith({ emoji: '😡', quadrant: 'excitedNegative' });
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    await user.clear(field());
+    await user.type(field(), '😢');
+    expect(onChange).toHaveBeenLastCalledWith({ emoji: '😢' });
+    expect(screen.getAllByRole('radio').map((r) => r.closest('label')!.textContent)).toEqual(['Cool', 'Down']);
+  });
+
+  test('a chosen quadrant is cleared when it is not on the new emoji\'s list', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Held onChange={onChange} />);
+    await user.type(field(), '😎');
+    await user.click(screen.getByRole('radio', { name: 'Up' }));
+    await user.clear(field());
+    await user.type(field(), '😢');
+    expect(onChange).toHaveBeenLastCalledWith({ emoji: '😢' });
+    for (const r of screen.getAllByRole('radio')) expect(r).not.toBeChecked();
+  });
+
   test('the labels come from the instance, in the picker\'s order', () => {
     render(<Held onChange={vi.fn()} />);
     expect(screen.getAllByRole('radio').map((r) => r.closest('label')!.textContent)).toEqual(QUADRANTS.map((q) => labels[q]));

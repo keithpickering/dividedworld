@@ -302,6 +302,10 @@ test('Overreaction fixes the quadrant of a plain emoji the map holds, and of a c
   // A mapped emoji scores where the map says, whatever the caster sends or leaves out.
   assert.deepEqual(overreaction.validateConfig({ emoji: '😆', quadrant: 'boredNegative' }), { ok: true, value: { emoji: '😆', quadrant: 'excitedPositive' } });
   assert.deepEqual(overreaction.validateConfig({ emoji: '😆' }), { ok: true, value: { emoji: '😆', quadrant: 'excitedPositive' } });
+  // An emoji that reads two ways takes either of its two, and nothing else.
+  assert.deepEqual(overreaction.validateConfig({ emoji: '😎', quadrant: 'calmPositive' }), { ok: true, value: { emoji: '😎', quadrant: 'calmPositive' } });
+  assert.deepEqual(overreaction.validateConfig({ emoji: '😎', quadrant: 'boredNegative' }), { ok: false, why: 'choose the quadrant it scores in' });
+  assert.deepEqual(overreaction.validateConfig({ emoji: '😎' }), { ok: false, why: 'choose the quadrant it scores in' });
   // An emoji the map leaves out is the caster's call, and asks for a quadrant.
   assert.deepEqual(overreaction.validateConfig({ emoji: '🦆' }), { ok: false, why: 'choose the quadrant it scores in' });
   assert.deepEqual(overreaction.validateConfig({ emoji: '🦆', quadrant: 'calmPositive' }), { ok: true, value: { emoji: '🦆', quadrant: 'calmPositive' } });
