@@ -22,7 +22,10 @@ The engine's core loop is built (`docs/plans/2026-10-28-core-loop-engine-plan.md
   keyboard flows in `e2e/`, which need a browser).
 - `npm run build`: the guard chain (`tools/build.mjs`), which CI runs on every ready pull request.
 - `npm run test:sql`: the migrations replayed into a scratch database on a local Postgres, with the assertion files and
-  end-to-end tests in `supabase/tests/` (`tools/test-sql.mjs`; it refuses any database but localhost).
+  end-to-end tests in `supabase/tests/` (`tools/test-sql.mjs`; it refuses any database but localhost). Every file's
+  sessions load pg-safeupdate, as a deployed instance's client sessions do, so the local Postgres needs it:
+  `scripts/install-safeupdate.sh` builds it from its pinned commit for each server under `/usr/lib/postgresql/*`
+  (`scripts/setup-container.sh` runs it, and a web session's start hook runs it when it is missing).
 - `tools/export-instance.mjs` and `tools/import-instance.mjs`: an instance's every table, private ones included, out to
   a directory and back into a fresh instance.
 
@@ -30,8 +33,9 @@ The engine's core loop is built (`docs/plans/2026-10-28-core-loop-engine-plan.md
 
 A rehearsal runs the real schema and the real scheduled jobs on a Postgres of its own, on a fake clock, through a
 scenario's days, with filler players acting as people would (`docs/plans/2026-11-11-system-rehearsal-design.md`). It
-needs Linux, the Postgres binaries under `/usr/lib/postgresql/*` and libfaketime (`apt-get install -y postgresql
-faketime`). It touches no deployed database.
+needs Linux, the Postgres binaries under `/usr/lib/postgresql/*`, libfaketime (`apt-get install -y postgresql
+faketime`) and pg-safeupdate (`scripts/install-safeupdate.sh`), which its connection loads once the migrations are in.
+It touches no deployed database.
 
     npm run rehearse -- small-circle-reign --stub --days 2
 
