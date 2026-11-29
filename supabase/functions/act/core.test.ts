@@ -1691,3 +1691,44 @@ test('a plain Error while the write was in flight may have landed: the lost answ
   const out = await runAction({ player: db, service: db }, instance, { action: 'post', thread: id, character: id, body: 'x' });
   assert.deepEqual(out, { status: 503, body: { error: LOST_ANSWER } });
 });
+
+// An answer that is not PostgREST's JSON says nothing about whether the write ran, so a plain resend could duplicate the Act.
+const answering = (answers: Record<string, () => Response>) => {
+  const fetch = (async (url: string) => (answers[url.split('/').pop()!] ?? (() => new Response('1', { status: 200 })))()) as unknown as typeof globalThis.fetch;
+  return actDbs({ url: 'https://p.example', key: 'service', publishable: 'sb_publishable_p', session: 'tok', fetch, sleep: async () => {} });
+};
+const posting = { action: 'post', thread: id, character: id, body: 'x' };
+
+test('a write answered with something that is not PostgREST\'s JSON may have run: the lost-answer words, with no `sent`', async () => {
+  const was = console.error;
+  console.error = () => {};
+  try {
+    for (const [name, answer] of [
+      ['a 200 whose body is not JSON', () => new Response('<html>ok</html>', { status: 200 })],
+      ['a proxy\'s 520 page', () => new Response('<html>Unknown error</html>', { status: 520 })],
+      ['a 500 in plain text', () => new Response('upstream broke', { status: 500 })],
+    ] as const) {
+      const out = await runAction(answering({ post: answer }), instance, posting);
+      assert.deepEqual(out, { status: 503, body: { error: LOST_ANSWER } }, name);
+      assert.equal('sent' in (out.body as object), false, name);
+    }
+  } finally { console.error = was; }
+});
+
+test('a write PostgREST itself refused (its own JSON error) wrote nothing: the broke words, sent false', async () => {
+  const was = console.error;
+  console.error = () => {};
+  try {
+    const out = await runAction(answering({ post: () => new Response(JSON.stringify({ code: '23505', message: 'duplicate key' }), { status: 409 }) }), instance, posting);
+    assert.deepEqual(out, { status: 500, body: { error: BROKE, sent: false } });
+  } finally { console.error = was; }
+});
+
+test('a read before the write answered with something that is not JSON wrote nothing: the broke words, sent false', async () => {
+  const was = console.error;
+  console.error = () => {};
+  try {
+    const out = await runAction(answering({ whoami: () => new Response('<html>ok</html>', { status: 200 }) }), instance, { action: 'buyCard', slot: id, price: 100 });
+    assert.deepEqual(out, { status: 500, body: { error: BROKE, sent: false } });
+  } finally { console.error = was; }
+});

@@ -11,7 +11,7 @@
  * its field, or a refusal of the SQL function's own (raised with the `kayfabb.refusal` hint) in
  * its own words. Any other failure is a plain answer carrying nothing from inside: not
  * PostgREST's detail, which can quote a row, nor a constraint's or a table's name. A throw before
- * the write, or a DatabaseError from it, is the BROKE words (500, `sent: false`); any other throw while the
+ * the write, or PostgREST's own error answer to it (a refused statement), is the BROKE words (500, `sent: false`); any other throw while the
  * write is in flight is the lost-answer words (503, it may have landed); a throw building the
  * broadcasts after the write returned keeps the write's own answer with no broadcasts, logged.
  */
@@ -22,7 +22,7 @@ import { forgedList, forgedSet } from '../../../engine/bbcode/quoted.ts';
 import { contentOf, mapPlaces, type Attachment } from '../../../engine/rules/anchor.ts';
 import { frameProblem } from '../../../engine/rules/frame.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
-import { DatabaseError, TransportError, barredAnswer, postgrest, sessionRefused, type Db } from '../_shared/rpc.ts';
+import { DatabaseError, TransportError, UnreadableAnswer, barredAnswer, postgrest, sessionRefused, type Db } from '../_shared/rpc.ts';
 import type { Broadcast } from '../_shared/broadcast.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 
@@ -445,8 +445,8 @@ export async function runAction(dbs: { player: Db; service: Db }, instance: Inst
       return { status: 503, body: { error: LOST_ANSWER_WORDS } };
     }
     console.error('act failed', decision.rpc, e);
-    // A refused statement rolled back, so a DatabaseError wrote nothing; any other throw with the write in flight may have landed.
-    if (writing && !(e instanceof DatabaseError)) return { status: 503, body: { error: LOST_ANSWER_WORDS } };
+    // PostgREST's own error answer is a refused statement, which rolled back; any other throw with the write in flight, an answer that could not be read included, may have landed.
+    if (writing && (!(e instanceof DatabaseError) || e instanceof UnreadableAnswer)) return { status: 503, body: { error: LOST_ANSWER_WORDS } };
     // Nothing was written, so it says so: the screen keeps what the player typed and "Try again" is true (#1313).
     return { status: 500, body: { error: BROKE_WORDS, sent: false } };
   }
