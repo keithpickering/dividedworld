@@ -48,6 +48,7 @@ import { caughtWords } from './marks.ts';
 import { endsWords, landing, landingOn, landsWords, lengthOf, springWords, targetOf, waysOn } from './land.ts';
 import type { CardPlay, ConfigFormProps } from './types.ts';
 import { usePierce } from './pierce.ts';
+import { barMoves } from './discipline.ts';
 import { effectCards, livePlays, readEffects, stackPlays, usePlays } from './plays.ts';
 import { usePostVersion } from './tails.ts';
 import { RewindPoints } from './RewindPoints.tsx';
@@ -311,6 +312,8 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     await target.know([act.character]);
     if (accountNow.current !== account) return;
     target.plays.add([act]);
+    /* A heart or an unban changed its character's postbit as it landed: the thread reads the character again now, without waiting on the live broadcast. */
+    if (act.kind === 'card' && act.payload.reach === 'character' && barMoves(rules)) { try { await target.knowAgain?.([act.payload.character as Id]); } catch { /* the broadcast's read, or the page's next, draws it */ } }
     /* The setter's own card under their new back, without waiting on the live broadcast. */
     if (act.kind === 'set') target.plays.setFaces(await api.myFaceDown([act.id]).catch(() => ({})));
     await player.refresh();

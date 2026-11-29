@@ -61,6 +61,8 @@ export interface ThreadContext {
    * without it (a story) knows its names already.
    */
   readonly know?: (characters: readonly (Id | null)[]) => Promise<void>;
+  /** Read these characters again, for what a play changed on their postbits as it landed (a heart's warn points, an unban's ban); a character the thread does not hold is left alone. */
+  readonly knowAgain?: (characters: readonly (Id | null)[]) => Promise<void>;
   /** Read the page that holds this post again and take what it says (the replies a play drew under its posts too): what a play form asks after a play it found landed on a lost answer, so a reply the answer should have carried is drawn. */
   readonly reread?: (post: Id) => Promise<void>;
   /** Read the thread's pages again and take what they say (a rewind's view that could not be read comes with its page's `rewinds`): the ORIGIN box asks it when its own read gave up. */
