@@ -5,8 +5,8 @@
  * (docs/plans/2026-11-11-card-notes-part-3-plan.md, Task 9).
  *
  * The emoji may also be a codeword: the codewords are a pool kept as hashes (secret-emoji.ts; docs/plans/2026-11-29-secret-emoji-design.md,
- * section 2), and a codeword in it scores where its entry says. The map (emoji-quadrants.ts) fixes the quadrant of a plain emoji whose feeling is
- * clear, whatever the caster sends. Only this validator reads the pool and the map, so a play already on a post never changes quadrant on read.
+ * section 2), and a codeword in it scores where its entry says. The map (emoji-quadrants.ts) lists the quadrants a plain emoji may score in: a list of one fixes it, whatever the caster sends, and a
+ * longer list is a whitelist the sent quadrant must be on. Only this validator reads the pool and the map, so a play already on a post never changes quadrant on read.
  */
 import { landsOn, type CardRules } from '../../../engine/rules/cards.ts';
 import { localReaction } from '../../../engine/rules/emoji.ts';

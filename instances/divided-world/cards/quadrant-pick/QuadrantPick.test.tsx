@@ -25,6 +25,12 @@ function Held({ onChange, start, id = 'play' }: { readonly onChange: (c: { reado
 }
 
 describe('the reactions a card names', () => {
+  test('`only` shows just those radios, in the engine\'s order, under the same legend', () => {
+    render(<KayfaProvider value={kayfa}><QuadrantPick legend="Scores as" id="p" value={undefined} only={['boredNegative', 'excitedPositive']} onChange={() => {}} /></KayfaProvider>);
+    const group = screen.getByRole('group', { name: 'Scores as' });
+    expect(within(group).getAllByRole('radio').map((r) => r.closest('label')!.textContent)).toEqual([labels.excitedPositive, labels.boredNegative]);
+  });
+
   test('is a group under its legend with a radio for each of the four, named by the instance\'s own labels, in the engine\'s order', () => {
     render(<Held onChange={() => {}} />);
     const group = screen.getByRole('group', { name: 'The reactions to mooch' });

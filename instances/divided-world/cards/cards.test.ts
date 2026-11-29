@@ -295,7 +295,7 @@ test('Overreaction is a common Pepperoni Move on a post, three to a post, that a
   for (const r of reactions) assert.deepEqual(overreaction.validateConfig({ emoji: r.emoji, quadrant: r.quadrant }), { ok: false, why: 'this forum already has that reaction' }, r.key);
 });
 
-test('Overreaction fixes the quadrant of a plain emoji the map holds, and of a codeword in a pool', async () => {
+test('Overreaction fixes a one-quadrant emoji, holds a two-quadrant emoji to its list, and fixes the quadrant of a codeword in a pool', async () => {
   const { overreaction } = await import('./overreaction.ts');
   const { localReaction, codewordHash } = await import('../../../engine/rules/emoji.ts');
   const { emojiQuadrants } = await import('../emoji-quadrants.ts');

@@ -131,6 +131,13 @@ describe('Overreaction\'s form', () => {
     expect(screen.getByRole('status')).toHaveTextContent('😎 will score as Cool on this post.');
   });
 
+  test('a toned 👌🏽 shows exactly its two allowed radios', async () => {
+    const user = userEvent.setup();
+    render(<Held onChange={vi.fn()} />);
+    await user.type(field(), '👌🏽');
+    expect(screen.getAllByRole('radio').map((r) => r.closest('label')!.textContent)).toEqual(['Up', 'Cool']);
+  });
+
   test('a quadrant chosen for one emoji is dropped when the next emoji does not allow it, and a fixed one replaces it', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
