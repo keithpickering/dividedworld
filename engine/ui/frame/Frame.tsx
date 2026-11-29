@@ -29,6 +29,7 @@ import { PlayProvider } from '../cards/play.tsx';
 import { BannerSearch } from '../search/BannerSearch.tsx';
 import { TipsProvider } from '../tips/Tips.tsx';
 import { Hud } from './Hud.tsx';
+import { GlassHostCtx } from './glass-host.ts';
 import { OpenThreadProvider } from '../thread/open.tsx';
 import { Loading } from './Loading.tsx';
 import './frame.css';
@@ -38,6 +39,8 @@ export function Frame({ children }: { readonly children: ReactNode }) {
   const { session } = usePlayer();
   const boot = useBoot();
   const [open, setOpen] = useState(false);
+  /* The frame's own element, for glass a screen must draw outside the jolted parts (glass-host.ts). */
+  const [host, setHost] = useState<HTMLElement | null>(null);
   const [boards, setBoards] = useState<readonly BoardSummary[]>([]);
   const navId = useId();
   const theme = useThemeKey();
@@ -99,7 +102,8 @@ export function Frame({ children }: { readonly children: ReactNode }) {
       {/* The open thread is read by the play form (a board card is played in a thread on its board, defaulting to this one), which PlayProvider draws: so the thread is provided outside it. */}
       <OpenThreadProvider>
         <PlayProvider>
-        <div className="kb-frame" data-kb-loading={pending ? true : undefined}>
+        <GlassHostCtx.Provider value={host}>
+        <div ref={setHost} className="kb-frame" data-kb-loading={pending ? true : undefined}>
           <Wobble />
           <header className="kb-banner" data-kb-jolt="">
             {/* The name and, under it, the tagline: the masthead (frame.css, .kb-masthead). */}
@@ -158,6 +162,7 @@ export function Frame({ children }: { readonly children: ReactNode }) {
           <div className="kb-vignette" aria-hidden="true" />
           <Hud />
         </div>
+        </GlassHostCtx.Provider>
         </PlayProvider>
       </OpenThreadProvider>
     </TipsProvider>
