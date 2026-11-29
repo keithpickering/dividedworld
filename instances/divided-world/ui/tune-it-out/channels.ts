@@ -1,19 +1,21 @@
 /**
- * Tune It Out's channels (docs/plans/2026-11-27-season-two-cards-design.md, section 4.3): the pictures and sounds the false stations on the plane tune into.
+ * Tune It Out's channels (docs/plans/2026-11-27-season-two-cards-design.md, section 4.3; docs/plans/2026-11-29-tune-it-out-clips-design.md, section 4): the pictures and sounds the false stations on the plane tune into.
  *
- * PLACEHOLDERS. The card's channels are short clips the owner supplies (a segment of about 12 seconds, 360p, mono, as webm with an mp4 fallback, listed with their credits in
- * a `CREDITS.md` beside them). Until they arrive each channel is drawn on the screen's canvas and voiced by a generated loop (audio.ts), so the card ships and plays whole: color
- * bars and a tone, a test card and a beep, a weather map and a chord. A channel that has a `video` shows it in place of its drawing, but a clip's own sound is NOT BUILT: the video is muted, and the channel's `sound` stays the generated placeholder loop until the owner's clips arrive and the clip's audio is wired through the mixer.
+ * The library is the owner's clips: each a row in `clips/clips.json` with its `.webm`, `.mp4` and, where it has one, `.srt` beside it (`library.ts` reads them), listed with their credits in a `CREDITS.md`. A clip's sound and
+ * subtitles are its element's, mixed by the set (Cover.tsx); a clip channel has no generated `sound`. Until a first clip is added, the PLACEHOLDERS are the library: each channel drawn on the screen's canvas and voiced by a
+ * generated loop (audio.ts), so the card ships and plays whole: color bars and a tone, a test card and a beep, a weather map and a chord. Each reader is dealt a key for each station from the whole library (tuning.ts's `deal`).
  */
+
+import { MANIFEST, URLS } from './library.ts';
 
 export interface Channel {
   readonly key: string;
   /** What the sound's caption says, in brackets; the screen's status says it too. */
   readonly caption: string;
-  /** The key of the instance's sound slot this channel plays (`ui.sounds`). */
-  readonly sound: string;
-  /** The owner's clip, when it arrives: its sources, loaded only once the post is near the view. Picture only for now: the clip is muted (see the header). */
-  readonly video?: { readonly webm: string; readonly mp4: string };
+  /** The key of the instance's sound slot a drawn channel plays (`ui.sounds`). A clip has none: its sound is its element's. */
+  readonly sound?: string;
+  /** The owner's clip: its sources, loaded only once the post is near the view, and its subtitles where it has them. */
+  readonly clip?: { readonly webm: string; readonly mp4: string; readonly srt?: string };
   /** The placeholder drawing, at `seconds` into the segment, over the whole of a `w` by `h` canvas. */
   readonly draw?: (g: CanvasRenderingContext2D, seconds: number, w: number, h: number) => void;
 }
@@ -74,5 +76,23 @@ export const CHANNELS: readonly Channel[] = Object.freeze([
   { key: 'weather', caption: '[weather map: lounge music]', sound: 'tuneItOut.weather', draw: weather },
 ]);
 
-/** The channel a station number plays: the list repeats round, so the setting's channels (up to six) are always something. */
-export const channelAt = (i: number): Channel | undefined => CHANNELS[((i % CHANNELS.length) + CHANNELS.length) % CHANNELS.length];
+/** The channels the files and the manifest make, in the manifest's order: a row whose two files did not arrive (a build check holds this to never happening) is left out. */
+export function clipChannels(rows: readonly { readonly key: string; readonly caption: string }[], urls: Readonly<Record<string, string>>): Channel[] {
+  const out: Channel[] = [];
+  for (const { key, caption } of rows) {
+    const webm = urls[`./clips/${key}.webm`];
+    const mp4 = urls[`./clips/${key}.mp4`];
+    const srt = urls[`./clips/${key}.srt`];
+    if (webm === undefined || mp4 === undefined) continue;
+    out.push({ key, caption, clip: srt === undefined ? { webm, mp4 } : { webm, mp4, srt } });
+  }
+  return out;
+}
+
+const CLIPS = clipChannels(MANIFEST, URLS);
+
+/** What a reader can be dealt: the owner's clips when there is at least one, else the drawn placeholders. */
+export const LIBRARY: readonly Channel[] = CLIPS.length > 0 ? Object.freeze(CLIPS) : CHANNELS;
+
+/** The channel a dealt key names, or nothing where the library no longer has it (a clip taken out since the reader's set was kept). */
+export const channelOf = (key: string | undefined): Channel | undefined => (key === undefined ? undefined : LIBRARY.find((c) => c.key === key));

@@ -132,7 +132,7 @@ begin
 
   -- The reads.
   r := meeting_context();
-  if r #>> '{season,startsAt}' is distinct from '946684800000' or r ->> 'boss' is distinct from 'mt-boss' or (r ->> 'lastSlot')::timestamptz is distinct from slot1 + interval '6 days' then
+  if r #>> '{season,startsAt}' is distinct from '946684800000' or r ->> 'boss' is distinct from 'mt-boss' or (r ->> 'lastSlot')::timestamptz is distinct from slot1 + interval '4 days' then
     raise exception 'meeting_context: %', r;
   end if;
   if not (r -> 'boards' @> jsonb_build_array(jsonb_build_object('id', general, 'name', 'General'))) or jsonb_array_length(r -> 'boards') is distinct from 1 then

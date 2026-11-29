@@ -159,7 +159,7 @@ export function refusal(url) {
 }
 
 /** The URL with its database swapped for another on the same server. */
-const withDatabase = (url, db) => { const u = new URL(url); u.pathname = `/${db}`; return u.toString(); };
+export const withDatabase = (url, db) => { const u = new URL(url); u.pathname = `/${db}`; return u.toString(); };
 
 /* The program run as psql. tools/test-sql-refusal.mjs stands a recording psql in for the real one through
    KAYFABB_PSQL_SHIM, a Node script this Node runs: a shell script put first on PATH, the way it used to stand in,

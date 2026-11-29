@@ -29,7 +29,7 @@
 import type { Instance } from '../../../engine/rules/types.ts';
 import { shownBeats, type ArcRead, type PlotRead } from '../../../engine/system/beats.ts';
 import type { Career } from '../../../engine/system/career.ts';
-import { DIGEST_MOST, renderDigest, shownRequests, withPronouns, type RawDigest, type RequestLimits } from '../../../engine/system/digest.ts';
+import { DIGEST_MOST, DIGEST_PARTS, renderDigest, shownRequests, withPronouns, type RawDigest, type RequestLimits } from '../../../engine/system/digest.ts';
 import { ENGINE_DEFAULT_PRONOUNS, pronounsOr, taggedName } from '../../../engine/rules/pronouns.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import { feedTitles } from '../../../engine/system/feed.ts';
@@ -39,6 +39,7 @@ import {
   MEETING_PARTS,
   movesAsk,
   partAsk,
+  CATCH_UP_DAYS,
   REFERENCE_MOST,
   SUCCESSOR_WINDOW_MS,
   farewellFactsText,
@@ -102,7 +103,7 @@ export type MeetingOutcome =
 interface Context {
   readonly season: { readonly startsAt: number; readonly endsAt: number } | null;
   readonly boss: string | null;
-  /** The slot of the last meeting that closed ok or failed: where this window starts. Null before the first. */
+  /** The slot of the last meeting that closed ok (a failed one is not counted, 0465): where this window starts, within CATCH_UP_DAYS. Null before the first good one. */
   readonly lastSlot: string | null;
   readonly boards: readonly { readonly id: string; readonly name: string }[];
   /** The keys a nomination may name (0082): the roster's unretired personas that are not benched, waiting ones included, without the Boss. */
@@ -175,6 +176,76 @@ type PartResult = { part: string; outcome: 'ok' } | { part: string; outcome: 're
 
 const said = (e: unknown): string => clip(e instanceof Error ? e.message : String(e), 500);
 
+/** A digest part that could not be read, and what the database or the network said (a database error's code too; never its details, which can carry a row's values). */
+export interface MissingPart { readonly part: string; readonly error: string; readonly code?: string }
+
+/** Thrown when no digest part could be read; carries each part's reason so the meeting's record keeps it. */
+export class DigestUnreadable extends Error {
+  readonly missing: readonly MissingPart[];
+  constructor(missing: readonly MissingPart[]) { super('the digest could not be read: every part failed'); this.missing = missing; }
+}
+
+/** What a digest part answers (0464): its list, the ids of the characters it names, and the one extra key a part carries. */
+interface PartAnswer { readonly list: unknown; readonly named?: readonly string[]; readonly boardDays?: number; readonly requestsWaiting?: number }
+
+/**
+ * Reads the digest part by part (supabase/migrations/0464_digest_parts.sql; the staff reliability design, D2 and D3), one after another and never in parallel, each its own statement with its own limit.
+ * A part that fails with a database error or a transport failure, or answers something that is not an object holding a list, is left out and returned in `missing`; the renderer then says it could not be read. Any other error is a bug and is thrown.
+ * A TransportError reaches here only after rpc.ts's own retries, so a dead network costs up to 13 retried reads before the meeting fails. That is accepted: design D3 says a transport failure after the rpc layer's retry is left out, and each part is read once.
+ * The characters the parts name are read last, in one call whose failure fails the meeting: without it no one in the digest can be named. So does a digest in which every part failed (DigestUnreadable).
+ */
+export async function readDigest(db: Db, since: string, until: string): Promise<{ digest: RawDigest; missing: MissingPart[] }> {
+  const got: Record<string, PartAnswer> = {};
+  const missing: MissingPart[] = [];
+  for (const part of DIGEST_PARTS) {
+    try {
+      const answer = await db.rpc<PartAnswer | null>(part.fn, { since, until });
+      // Every part's list is an array but the standouts', which is system_digest's object of six lists (days, cards, received, ...).
+      const wanted = part.key === 'standouts' ? (l: unknown) => l !== null && typeof l === 'object' && !Array.isArray(l) : Array.isArray;
+      if (answer === null || typeof answer !== 'object' || Array.isArray(answer) || !wanted(answer.list)) {
+        missing.push({ part: part.key, error: `${part.fn}: an unreadable answer` });
+        continue;
+      }
+      got[part.key] = answer;
+    } catch (e) {
+      if (e instanceof DatabaseError) missing.push({ part: part.key, error: clip(`${part.fn}: ${e.reason}`, 500), code: e.code });
+      else if (e instanceof TransportError) missing.push({ part: part.key, error: said(e) });
+      else throw e;
+    }
+  }
+  if (missing.length === DIGEST_PARTS.length) throw new DigestUnreadable(missing);
+  const ids = [...new Set(Object.values(got).flatMap((a) => a.named ?? []))];
+  let characters: RawDigest['characters'];
+  try {
+    characters = await db.rpc<RawDigest['characters']>('digest_characters', { ids });
+  } catch (e) {
+    // The parts already found missing travel with the failure, so the close records them (the caller reads `missing` off the error).
+    if (e instanceof Error) (e as Error & { missing?: readonly MissingPart[] }).missing = missing;
+    throw e;
+  }
+  const list = <T>(key: string): readonly T[] => (got[key]?.list ?? []) as readonly T[];
+  // The lists a database before 0433 never had stay absent when their part is missing, so their section is left out and not read as empty; `missing` names them.
+  const optional = <K extends 'polls' | 'spins' | 'plays' | 'standouts' | 'requests'>(key: K): Partial<Pick<RawDigest, K>> => (got[key] === undefined ? {} : { [key]: got[key]!.list } as Partial<Pick<RawDigest, K>>);
+  const digest: RawDigest = {
+    since,
+    until,
+    threads: list('threads'),
+    boards: list('boards'),
+    boardDays: got['boards']?.boardDays ?? 0,
+    standings: list('standings'),
+    moves: list('moves'),
+    quotes: list('quotes'),
+    bossReactions: list('bossReactions'),
+    excerpts: list('excerpts'),
+    conversations: list('conversations'),
+    ...optional('polls'), ...optional('spins'), ...optional('plays'), ...optional('standouts'), ...optional('requests'),
+    ...(got['requests']?.requestsWaiting !== undefined ? { requestsWaiting: got['requests'].requestsWaiting } : {}),
+    characters,
+    ...(missing.length ? { missing: DIGEST_PARTS.filter((p) => missing.some((m) => m.part === p.key)).map((p) => p.key) } : {}),
+  };
+  return { digest, missing };
+}
+
 /** The most tokens each part of the meeting may answer with, by the part's key (the moves are the long one). */
 const PART_TOKENS = { moves: 6_000, bundle: 4_000, staff: 3_000, self: 4_800 } as const;
 
@@ -201,11 +272,15 @@ export async function runMeeting(
 
   // The parts run so far, outside the try so that a close after an infrastructure error still carries them.
   const parts: PartResult[] = [];
+  // The digest parts that could not be read, kept outside the try for the same reason: a meeting that fails later still says what it was not shown.
+  // Null until the digest read was attempted; from then on every close carries it, `[]` when nothing was missing.
+  let missingParts: readonly MissingPart[] | null = null;
+  const digestRecord = () => (missingParts ? { digest: { missing: missingParts } } : {});
   // Past this point the row is open: whatever throws is written onto it (best effort) and thrown again, so the error survives the next slot's generic close.
   try {
 
     const close = async (outcome: 'failed' | 'rejected' | 'off', error: string | null, record: Record<string, unknown> = {}) => {
-      await db.rpc('fail_meeting', { meeting, outcome, error, record });
+      await db.rpc('fail_meeting', { meeting, outcome, error, record: { ...record, ...digestRecord() } });
     };
 
     if (!settings.systemEnabled) {
@@ -233,13 +308,25 @@ export async function runMeeting(
     const now = clock();
     const phase = phaseAt(context.season, now, settings, boss);
 
-    // The window: from where the last meeting's ended (the first meeting: the season's start, or a day back if the season is older).
+    // The window: from the last good meeting's slot (0465: a failed meeting is not one, so its days are read by the next good one), at most CATCH_UP_DAYS back and never before the season.
+    // The first meeting reads the season's start, or a day back if the season is older.
     const first = Math.max(context.season.startsAt, slotAt - DAY);
-    const sinceAt = Math.min(context.lastSlot ? Date.parse(context.lastSlot) : first, slotAt - 60_000);
+    const lastOk = context.lastSlot ? Date.parse(context.lastSlot) : null;
+    const sinceAt = Math.min(Math.max(lastOk ?? first, slotAt - CATCH_UP_DAYS * DAY, context.season.startsAt), slotAt - 60_000);
     // A character with no profile row reads null; it takes the instance's default, else the engine's it-set. A persona's own set is its file's, else the same.
     const instanceSet = pronounsOr(settings.pronouns, ENGINE_DEFAULT_PRONOUNS);
     const personaSet = (own: Parameters<typeof pronounsOr>[0]) => pronounsOr(own, instanceSet);
-    const digest = withPronouns(await db.rpc<RawDigest>('system_digest', { since: new Date(sinceAt).toISOString(), until: slotIso }), instanceSet);
+    missingParts = []; // the read is attempted: a failure inside it still closes the row with what it found
+    let read;
+    try {
+      read = await readDigest(db, new Date(sinceAt).toISOString(), slotIso);
+    } catch (e) {
+      const parts = (e as { missing?: unknown }).missing;
+      if (Array.isArray(parts)) missingParts = parts as readonly MissingPart[];
+      throw e;
+    }
+    missingParts = read.missing;
+    const digest = withPronouns(read.digest, instanceSet);
     // The requests waiting for the Boss's ruling, as the digest renders them: bounded by meetingMost and then by the reader's readMost over the bodies, whole or left out. The ones left out are not shown, so not answerable, and stay waiting.
     const requestLimits: RequestLimits = { readMost: settings.pool.readMost, meetingMost: settings.staffRequests.meetingMost };
     const shownReqs = shownRequests(digest.requests ?? [], requestLimits).shown;
@@ -358,6 +445,7 @@ export async function runMeeting(
         seen: (card, p) => (card === null ? null : cardsByKey.get(card)?.seen?.(p) ?? null),
         covers: (card, p) => (card === null ? null : cardsByKey.get(card)?.covers?.(p) ?? null),
         coveredMost: settings.postMaxLength,
+        window: { lastMeetingAt: context.lastSlot, seasonStartsAt: context.season.startsAt },
         cardName: (key) => cardsByKey.get(key)?.name,
       }),
       ...(due.length ? ['', ...inheritedText(due, settings.inheritanceGraceDays)] : []),
@@ -488,6 +576,7 @@ export async function runMeeting(
       beatsDefaulted: repaired.defaulted,
       // Each part's outcome: a part that was not kept left its fields out of the answer.
       parts,
+      ...digestRecord(),
     };
     const applied = await db.rpc<{ status: 'applied' | 'already applied'; queued?: number; beats_played?: string[]; bank_before?: number; bank_after?: number; requests?: RuledRequest[] }>('apply_meeting', {
       meeting,
@@ -566,7 +655,7 @@ export async function runMeeting(
     };
   } catch (e) {
     try {
-      await db.rpc('fail_meeting', { meeting, outcome: 'failed', error: said(e), record: parts.length ? { parts } : {} });
+      await db.rpc('fail_meeting', { meeting, outcome: 'failed', error: said(e), record: { ...(parts.length ? { parts } : {}), ...digestRecord() } });
     } catch {
       // The close failed too: the original error is the one that matters.
     }

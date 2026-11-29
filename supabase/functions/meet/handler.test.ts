@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handle } from './handler.ts';
+import { DIGEST_PARTS } from '../../../engine/system/digest.ts';
 import { instance as dividedWorld } from '../_shared/instance.ts';
 import { KEY, SLOT, TIERS, fakeDeps, post, refusals } from '../_shared/handler-test-kit.ts';
 
@@ -13,14 +14,17 @@ test('meet: a good request runs the meeting on the database deps.db made, with m
       case 'begin_meeting': return { status: 'begun', meeting: 7 };
       case 'fail_meeting': return { status: 'closed' };
       case 'meeting_context': return { season: { startsAt: Date.now() - 1e9, endsAt: Date.now() + 1e10 }, boss: dividedWorld.system.firstBoss, lastSlot: null, boards: [], successors: [] };
-      case 'system_digest': return { since: SLOT, until: SLOT, threads: [], boards: [], boardDays: 21, standings: [], moves: [], quotes: [], bossReactions: [], excerpts: [], conversations: [], characters: [] };
+      case 'digest_characters': return [];
+      case 'digest_boards': return { list: [], named: [], boardDays: 21 };
       case 'pool_context': return { offices: {} };
       case 'staff_memory_latest': return null;
       case 'staff_career': return { led: [], offices: [] };
       case 'staff_notes_recent': return [];
       case 'bank_now': return 5;
       case 'boss_trophies': return [];
-      default: throw new Error(`the fake database has no ${fn}`);
+      default:
+        if (DIGEST_PARTS.some((p) => p.fn === fn)) return { list: [], named: [] };
+        throw new Error(`the fake database has no ${fn}`);
     }
   }, { fetch: (async (url: unknown) => { fetched.push(String(url)); throw new Error('feed down'); }) as typeof fetch });
   const res = await handle(post({ slot: SLOT }), d.deps);

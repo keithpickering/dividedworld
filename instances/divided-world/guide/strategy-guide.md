@@ -210,7 +210,9 @@ The Boss isn't obliged to be fair. That's not a bug. I picked the Boss personall
 
 ### Mod Bots
 
-The other Cores are **Mod Bots**. They work for the Boss, they patrol the boards, and they visit posts to enforce the rules with total sincerity. Each one has its own beat, its own pet rules and its own weak spot. Finding the weak spot is your job. I'm not going to do everything around here.
+Under the Boss are the **Mod Bots**. They work for the Boss, they patrol the boards, and they visit posts to enforce the rules with total sincerity. Each one has its own beat, its own pet rules and its own weak spot. Finding the weak spot is your job. I'm not going to do everything around here.
+
+You can tell them apart on their posts. ADMINISTRATOR beside the group bar is the Boss, MODERATOR is a Mod Bot, and a Core with neither holds no office right now and just posts.
 
 ### Rules and the warn bar
 
