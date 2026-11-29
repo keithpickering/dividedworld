@@ -147,6 +147,8 @@ export interface OpenedNames {
   readonly gear: (key: string) => string | undefined;
 }
 
+/** The open Act's `why` for a gift whose card left the game while the box waited (open_gift, 0463): its words say the card had left, and claim no "went back", since nothing of it was written. */
+export const CARD_GONE_WHY = 'that card has left the game';
 /**
  * The Lens's state for a present its post's author opened (gear in the giftbox design, section 4): in the glass's plain voice, what the box held and how it came out, whichever it was: public from the open.
  * An open from before the Act named what was inside has no `opening`, and says only who opened it. No admin ended it, whatever the words.
@@ -157,6 +159,7 @@ export function openedWords(opening?: Opening, names?: OpenedNames): string {
   if ('gear' in opening.inside) return `${by}: it held ${names.gear(opening.inside.gear) ?? 'a piece of gear no longer in the game'}, given to ${names.author}.`;
   const card = names.card(opening.inside.card) ?? 'a card no longer in the game';
   if (opening.did === 'given') return `${by}: it held ${card}, given to ${names.author}.`;
+  if (opening.did === 'returned' && opening.why === CARD_GONE_WHY) return `${by}: it held ${card}, which had left the game.`;
   if (opening.did === 'returned') return `${by}: it held ${card}, which could not land${opening.why ? `: ${opening.why.replace(/\.$/u, '')}` : ''}. It went back to ${names.giver}.`;
   return `${by}: it held ${card}, played on this post.`;
 }

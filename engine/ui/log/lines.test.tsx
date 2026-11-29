@@ -2313,6 +2313,55 @@ describe('a present and its gift', () => {
     expect(text(asAuthor(payload()))).toBe('You opened a present from Pipewrench on your post #3. It could not land: this post is warded, so it went back to Pipewrench.');
   });
 
+  /* A card that left the game while its box waited (`card_leaves`, 0463): the copy was refunded or renamed into the giver's hand and its row names the box's Act; the open or the end then returns nothing of it. */
+  describe('a card that left the game while it was in the box', () => {
+    const gone = 'that card has left the game';
+    const goneOpen = { ...acts[2]!, payload: { box: 'box1', did: 'returned', how: 'spring', inside: { card: 'typist' }, gift: null, why: gone } };
+    const withOpen = (open: Act = goneOpen) => new Map([acts[0]!, acts[1]!, open].map((a) => [a.id, a]));
+    const refund = (change: number): WalletEvent => ({ settlement: null, kind: 'refund', change, overflow: 0, floored: 0, balanceAfter: 700, ref: 'open1', at });
+    const boxRow = { card: 'present', kind: 'played' as const, act: 'box1', price: 150, at };
+    const asGiver = (cards: Log['cards'], wallet: WalletEvent[] = [], ended: Log['ended'] = [], actsIn = withOpen()) =>
+      logRows(data({ log: { ...empty, cards, wallet, ended }, mine, acts: actsIn, names: new Map([['s', 'Spritey']]) }), w, 600, null);
+
+    test('the giver whose box was opened is told the card had left and what came back; with nothing paid, no amount', () => {
+      const paid = asGiver([boxRow, { card: 'typist', kind: 'played', act: 'box1', price: 70, at }, { card: 'typist', kind: 'withdrawn', act: 'box1', price: 100, at }], [refund(70)]);
+      const row = paid.find((r) => r.key === 'returned:open1')!;
+      expect(row.kind).toBe('returned');
+      expect(row.what).toBe('Your present could not open its card');
+      expect(text(row)).toBe('Spritey opened your present on Spritey\'s post #3, but Typist had left the game. 0.70 orbs for it came back to you.');
+      expect(row.aura).toBe(70);
+      const free = asGiver([boxRow, { card: 'typist', kind: 'withdrawn', act: 'box1', price: 100, at }]).find((r) => r.key === 'returned:open1')!;
+      expect(text(free)).toBe('Spritey opened your present on Spritey\'s post #3, but Typist had left the game.');
+      expect(free.aura).toBe(0);
+    });
+
+    test('an open that did write a returned row keeps that row\'s line and adds no second', () => {
+      const rows = asGiver([boxRow, { card: 'typist', kind: 'returned', act: 'open1', price: 0, at }]);
+      expect(rows.filter((r) => r.kind === 'returned').map((r) => r.what)).toEqual(['Your Typist came back']);
+    });
+
+    test('the author is told it held the card, which had left the game, and not that it went back', () => {
+      const onMine = logRows(data({ log: { ...empty, playsOnMine: [{ play: 'box1', post: 'post3', at, reach: 'post', targetName: null, targetCharacter: 's' }] }, mine: [char('s', 'Spritey', 'face')], acts: withOpen({ ...goneOpen, character: 's' }), names: new Map([['p', 'Pipewrench']]) }), w, 600, null);
+      expect(text(onMine.find((r) => r.key === 'onMine:open1')!)).toBe('You opened a present from Pipewrench on your post #3: it held Typist, which had left the game.');
+    });
+
+    test('an admin\'s end says what happened to the copy when the card left, never that it is back in the hand', () => {
+      const end = (card: Log['cards']) => asGiver(card, [], [{ cardEnd: 'e1', play: 'box1', card: 'present', at, side: 'cast', reach: 'post', targetName: null, postAuthorName: 'Spritey', casterName: 'Pipewrench', character: 'p' }] as never, new Map([acts[0]!, acts[1]!].map((a) => [a.id, a]))).find((r) => r.kind === 'ended')!;
+      expect(text(end([boxRow, { card: 'typist', kind: 'withdrawn', act: 'box1', price: 100, at }]))).toBe('An admin ended your Present For You on Spritey\'s post #3. Typist had already left the game and was refunded 1.00 orb to you; the box\'s cost is not refunded.');
+      const renamedTo: Words = { ...w, instance: { ...world, cards: [...world.cards, { ...typist, key: 'scribe', name: 'Scribe', formerly: [{ key: 'typist', name: 'Typist' }] }] } };
+      const renamed = logRows(data({ log: { ...empty, cards: [boxRow, { card: 'typist', kind: 'renamedOut', act: 'box1', price: 0, at }, { card: 'scribe', kind: 'renamedIn', act: null, price: 0, at }], ended: [{ cardEnd: 'e1', play: 'box1', card: 'present', at, side: 'cast', reach: 'post', targetName: null, postAuthorName: 'Spritey', casterName: 'Pipewrench', character: 'p' }] as never }, mine, acts: new Map([acts[0]!, acts[1]!].map((a) => [a.id, a])), names: new Map([['s', 'Spritey']]) }), renamedTo, 600, null).find((r) => r.kind === 'ended')!;
+      expect(text(renamed)).toBe('An admin ended your Present For You on Spritey\'s post #3. Typist had already left the game and became Scribe in your hand; the box\'s cost is not refunded.');
+      for (const r of [end([boxRow, { card: 'typist', kind: 'withdrawn', act: 'box1', price: 100, at }]), renamed]) expect(text(r)).not.toMatch(/back in your hand/u);
+    });
+
+    test('the wrap\'s promises are qualified when the copy left the box with its card', () => {
+      const wrapOf = (cards: Log['cards']) => asGiver([{ card: 'typist', kind: 'played', act: 'box1', price: 0, at }, ...cards], [], [], new Map(acts.slice(0, 2).map((a) => [a.id, a]))).find((r) => r.key.startsWith('wrapped:'))!;
+      expect(text(wrapOf([{ card: 'typist', kind: 'withdrawn', act: 'box1', price: 100, at }]))).toContain(' Typist has left the game since: your copy was refunded 1.00 orb, and it will not come back from the box.');
+      expect(text(wrapOf([{ card: 'typist', kind: 'withdrawn', act: 'box1', price: 0, at }]))).toContain(' Typist has left the game since: your copy was refunded, and it will not come back from the box.');
+      expect(text(wrapOf([]))).not.toContain('has left the game since');
+    });
+  });
+
   test('the acts a returned open leads to are the box, then its post', () => {
     const open = new Map([[ 'open1', acts[2]! ]]);
     expect(actsFollowed(open)).toEqual(['box1']);

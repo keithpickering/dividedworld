@@ -100,3 +100,84 @@ begin
   select count(*) into boxes from gift_box g where g.account = ann;
   perform pg_temp.expect(boxes = 0, 'a wrap that waited for a wear left a box');
 end $$;
+
+-- A card that leaves the game and a present's open or end, told in order. card_leaves takes the row of every gift_box that holds the card (`for update`) before it reads which boxes are unopened, and open_gift and reverse_card hold that row;
+-- so an open or an end that holds the box is waited for, and the copy is then counted where the open or end put it, never twice (never a withdrawn row for the box and the opener's or giver's own copy as well).
+-- Two racers at an instant can pass without the lock, so this is told in order: a session holds the box's row, card_leaves starts and must be seen waiting on that row, the open (or end) is done under the lock and committed, and card_leaves finishes after it.
+-- Each of the two rounds is fresh and committed.
+do $$
+declare
+  rnd integer; kind text; ann uuid; bob uuid; boss uuid; a uuid; b uuid; t uuid; p uuid; bx uuid; waiting integer; tries integer; said text; moved integer; named integer; wallet_moves bigint; work text; gc text;
+begin
+  perform tests.commit($sql$
+    insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, stack, draws_effect) values ('ggr-gone-open', 'Ggr Gone Open', 'salty', 'common', 'cast', '{post}', null, 3, false), ('ggr-gone-end', 'Ggr Gone End', 'salty', 'common', 'cast', '{post}', null, 3, false);
+  $sql$);
+  for rnd in 1..2 loop
+    kind := case rnd when 1 then 'open' else 'end' end;
+    ann := gen_random_uuid(); bob := gen_random_uuid(); boss := gen_random_uuid(); a := gen_random_uuid(); b := gen_random_uuid(); t := gen_random_uuid(); p := gen_random_uuid(); tries := 0; gc := 'ggr-gone-' || kind;
+    perform tests.commit(format($sql$
+      insert into auth.users (id, email) values (%1$L, 'ggr-ann-l%7$s@test.invalid'), (%2$L, 'ggr-bob-l%7$s@test.invalid'), (%3$L, 'ggr-boss-l%7$s@test.invalid');
+      insert into accounts (id, created_at) values (%1$L, '2000-01-01T00:00:00Z'), (%2$L, '2000-01-01T00:00:00Z'), (%3$L, '2000-01-01T00:00:00Z');
+      insert into admins (account) values (%3$L);
+      insert into characters (id, owner, name, created_at, debuted_at) values (%4$L, %1$L, 'Ggr Ann L%7$s', now(), now()), (%5$L, %2$L, 'Ggr Bob L%7$s', now(), now());
+      insert into class_history (character, class_key) values (%4$L, 'alpha'), (%5$L, 'alpha');
+      insert into card_ledger (account, card, kind, price) values (%1$L, 'ggr-box', 'bought', 0), (%1$L, '%9$s', 'bought', 0), (%1$L, '%9$s', 'bought', 0);
+      insert into wallets (account, balance) values (%1$L, 600), (%2$L, 0) on conflict (account) do update set balance = excluded.balance;
+      insert into threads (id, board, title) select %6$L, bd.id, 'Ggr thread l%7$s' from boards bd where bd.slug = 'general';
+      insert into acts (id, character, kind, thread, payload) values (%8$L, %5$L, 'post', %6$L, '{"body": "A post that gets a present."}');
+    $sql$, ann, bob, boss, a, b, t, rnd, p, gc));
+    -- The wrap, committed on a connection of its own.
+    perform extensions.dblink_connect('leave_s', current_setting('kayfabb.scratch_url'));
+    select r.said into said from extensions.dblink('leave_s', format($s$select tests.raced(null, %L)$s$,
+      format($w$select play_card(%L, 'ggr-box', %L, %L, '{}', 150, '', 'post', null, null, null, null, '{}', null, %L, '{}', 0, null, gift_how => 'give')$w$, ann, a, p, gc))) as r(said text);
+    perform extensions.dblink_disconnect('leave_s');
+    perform pg_temp.expect(said is null, format('round %s: the wrap was refused: %s', rnd, said));
+    select g.box into bx from gift_box g where g.account = ann and g.card = gc;
+    perform pg_temp.expect(bx is not null, format('round %s: no box', rnd));
+    work := case kind
+      when 'open' then format($q$select open_gift(%L, %L)::text$q$, bob, bx)
+      else format($q$select reverse_card(%L)::text$q$, bx) end;
+    begin
+      -- Holds the box's row as an open or an end does, and has done nothing else yet.
+      perform extensions.dblink_connect('leave_a', current_setting('kayfabb.scratch_url'));
+      perform extensions.dblink_exec('leave_a', 'begin');
+      perform * from extensions.dblink('leave_a', format($q$select 1::text from gift_box where box = %L for update$q$, bx)) as r(x text);
+      perform extensions.dblink_connect('leave_b', current_setting('kayfabb.scratch_url'));
+      perform extensions.dblink_exec('leave_b', 'set lock_timeout = ''20s''');
+      perform extensions.dblink_send_query('leave_b', format($s$select coalesce((select tests.raced(null, %L)), 'left')$s$, format($c$select card_leaves(%L, null, 10)$c$, gc)));
+      loop
+        -- pg_stat_activity is read once per transaction; a fresh read each look.
+        perform pg_stat_clear_snapshot();
+        select count(*) into waiting from pg_locks l join pg_stat_activity s on s.pid = l.pid where l.locktype in ('transactionid', 'tuple') and not l.granted and s.datname = current_database();
+        exit when waiting >= 1;
+        tries := tries + 1;
+        if tries > 400 then exit; end if;
+        perform pg_sleep(0.025);
+      end loop;
+      if waiting < 1 then raise exception 'round %: card_leaves did not wait for the box''s row ', rnd; end if;
+      -- The open (or the end) is done under the lock, as the service role or the admin, and committed.
+      if kind = 'end' then
+        perform * from extensions.dblink('leave_a', format($q$select set_config('request.jwt.claims', jsonb_build_object('sub', %L, 'role', 'authenticated')::text, true) || set_config('role', 'authenticated', true)$q$, boss)) as r(x text);
+      else
+        perform * from extensions.dblink('leave_a', $q$select set_config('request.jwt.claims', '{"role": "service_role"}', true) || set_config('role', 'service_role', true)$q$) as r(x text);
+      end if;
+      perform * from extensions.dblink('leave_a', work) as r(x text);
+      perform extensions.dblink_exec('leave_a', 'commit');
+      select r.said into said from extensions.dblink_get_result('leave_b') as r(said text);
+      perform * from extensions.dblink_get_result('leave_b') as r(said text);
+      perform extensions.dblink_disconnect('leave_b');
+      perform extensions.dblink_disconnect('leave_a');
+    exception when others then
+      begin perform extensions.dblink_disconnect('leave_a'); exception when others then null; end;
+      begin perform extensions.dblink_disconnect('leave_b'); exception when others then null; end;
+      raise;
+    end;
+    perform pg_temp.expect(said = 'left', format('round %s: card_leaves said %s', rnd, said));
+    -- Two copies in all (the hand's, and the one the box's open handed on or its end returned), none of them the box's own row.
+    select count(*) into moved from card_ledger l where l.card = gc and l.kind = 'withdrawn' and l.account in (ann, bob);
+    select count(*) into named from card_ledger l where l.card = gc and l.kind = 'withdrawn' and l.act = bx;
+    perform pg_temp.expect(moved = 2 and named = 0, format('round %s (%s): %s copies withdrawn, %s of them naming the box; two and none were wanted', rnd, kind, moved, named));
+    select count(*) into wallet_moves from wallet_events e where e.kind = 'withdrawal' and e.account in (ann, bob);
+    perform pg_temp.expect(wallet_moves = (case kind when 'open' then 2 else 1 end), format('round %s (%s): %s withdrawal refunds', rnd, kind, wallet_moves));
+  end loop;
+end $$;

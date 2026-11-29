@@ -25,13 +25,13 @@ exception when others then
 end $$;
 
 -- A wrap as the Edge Function makes it: the box's card, then what it holds (a card to spring or give, or a gear to give).
-create function pg_temp.wrap(who uuid, through uuid, target uuid, how text, gift_card text, gift_gear text default null, box text default 'ggbox', out id uuid, out said text) language plpgsql as $$
+create function pg_temp.wrap(who uuid, through uuid, target uuid, how text, gift_card text, gift_gear text default null, box text default 'ggbox', gift_price integer default 0, out id uuid, out said text) language plpgsql as $$
 begin
   -- The giver can always pay: the wallet's own refusal is not what this file asks.
   update wallets set balance = 600 where account = who;
   perform tests.become_service();
   begin
-    id := (play_card(who, box, through, target, '{}', 150, '', 'post', null, null, null, null, '{}', null, gift_card, '{}', 0, null, gift_how => how, gift_gear => gift_gear) ->> 'id')::uuid;
+    id := (play_card(who, box, through, target, '{}', 150, '', 'post', null, null, null, null, '{}', null, gift_card, '{}', gift_price, null, gift_how => how, gift_gear => gift_gear) ->> 'id')::uuid;
   exception when others then
     said := sqlstate || ' ' || sqlerrm;
   end;
@@ -481,4 +481,62 @@ begin
     rows_after := (select count(*) from card_ledger);
     perform pg_temp.expect(card_leaves(c, ncard, case when ncard is null then 10 end) = 0 and (select count(*) from card_ledger) = rows_after, format('%s: moving a card that left again changed something', c));
   end loop;
+end $$;
+
+-- ---- A box already opened, or already ended, when its card leaves is no copy in a box: the giver gets no row and no refund for it ----
+select tests.unbecome();
+do $$
+declare
+  ann uuid := pg_temp.fix('ann'); bob uuid := pg_temp.fix('bob'); boss uuid := pg_temp.fix('boss'); a uuid := pg_temp.fix('a'); b uuid := pg_temp.fix('b'); t uuid := pg_temp.fix('t');
+  c text; ncard text; rowkind text; opened_box uuid; ended_box uuid; live_box uuid; r record; w0 bigint; w1 bigint; said text;
+begin
+  set constraints card_ledger_gone_card immediate;
+  foreach c in array array['ggxw', 'ggxr'] loop
+    ncard := case c when 'ggxr' then 'ggxn' else null end;
+    rowkind := case when ncard is null then 'withdrawn' else 'renamedOut' end;
+    insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, stack, draws_effect) values (c, 'Gg ' || c, 'salty', 'common', 'cast', '{post}', null, 2, false);
+    if ncard is not null then insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, stack, draws_effect) values (ncard, 'Gg ' || ncard, 'salty', 'common', 'cast', '{post}', null, 2, false); end if;
+    perform pg_temp.hand(ann, c, 'ggbox');
+    r := pg_temp.wrap(ann, a, tests.post(b, t, format('A post for the %s box that opens first.', c)), 'spring', c); perform pg_temp.expect(r.said is null, format('the spring wrap was refused: %s', r.said)); opened_box := r.id;
+    r := pg_temp.wrap(ann, a, tests.post(b, t, format('A post for the %s box that ends first.', c)), 'give', c); perform pg_temp.expect(r.said is null, format('the give wrap was refused: %s', r.said)); ended_box := r.id;
+    r := pg_temp.wrap(ann, a, tests.post(b, t, format('A post for the %s box that waits.', c)), 'give', c); perform pg_temp.expect(r.said is null, format('the waiting wrap was refused: %s', r.said)); live_box := r.id;
+    perform pg_temp.expect((pg_temp.opened(bob, opened_box) ->> 'did') = 'landed', format('%s: the spring box did not land', c));
+    perform tests.become(boss);
+    perform reverse_card(ended_box);
+    perform tests.unbecome();
+    -- Three copies are left in hand and the ended box's copy came back: four held, and the waiting box's copy is the fifth.
+    perform pg_temp.expect(pg_temp.held(ann, c) = 4, format('%s: ann holds %s after the open and the end', c, pg_temp.held(ann, c)));
+    update wallets set balance = 0 where account = ann;
+    select coalesce(sum(e.change), 0) into w0 from wallet_events e where e.account = ann and e.kind = 'withdrawal';
+    perform card_leaves(c, ncard, case when ncard is null then 10 end);
+    select coalesce(sum(e.change), 0) into w1 from wallet_events e where e.account = ann and e.kind = 'withdrawal';
+    perform pg_temp.expect((select count(*) from card_ledger l where l.account = ann and l.card = c and l.kind = rowkind and l.act = any (array[opened_box, ended_box])) = 0, format('%s: the giver has a row for a box that was opened or ended', c));
+    perform pg_temp.expect((select count(*) from card_ledger l where l.account = ann and l.card = c and l.kind = rowkind and l.act = live_box) = 1, format('%s: the waiting box has not one row', c));
+    perform pg_temp.expect((select count(*) from card_ledger l where l.account = ann and l.card = c and l.kind = rowkind) = 5, format('%s: the giver has not five moved copies', c));
+    if ncard is null then
+      perform pg_temp.expect(w1 - w0 = 50, format('%s: the giver was refunded for a box that was opened or ended: %s', c, w1 - w0));
+    else
+      perform pg_temp.expect(pg_temp.held(ann, ncard) = 5, format('%s: the giver holds %s renamed copies, not five', c, pg_temp.held(ann, ncard)));
+    end if;
+  end loop;
+end $$;
+
+-- ---- The gift's own price comes back when a box's card has left: one refund, ref the open ----
+select tests.unbecome();
+do $$
+declare
+  ann uuid := pg_temp.fix('ann'); bob uuid := pg_temp.fix('bob'); a uuid := pg_temp.fix('a'); b uuid := pg_temp.fix('b'); t uuid := pg_temp.fix('t');
+  r record; res jsonb; open_id uuid; refunds integer; amount bigint; refs uuid;
+begin
+  set constraints card_ledger_gone_card immediate;
+  insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, stack, draws_effect) values ('ggvw', 'Gg Paid', 'salty', 'common', 'cast', '{post}', null, 2, false);
+  perform pg_temp.hand(ann, 'ggvw', 'ggbox');
+  r := pg_temp.wrap(ann, a, tests.post(b, t, 'A post for a paid spring box.'), 'spring', 'ggvw', null, 'ggbox', 40); perform pg_temp.expect(r.said is null, format('the paid wrap was refused: %s', r.said));
+  perform pg_temp.expect((select g.paid from gift_box g where g.box = r.id) = 40, 'the box does not hold a gift that cost 40');
+  perform card_leaves('ggvw', null, 10);
+  res := pg_temp.opened(bob, r.id); open_id := (res #>> '{open,id}')::uuid;
+  perform pg_temp.expect(res ->> 'did' = 'returned' and res ->> 'why' = 'that card has left the game', format('the paid open answered %s', res));
+  select count(*), coalesce(sum(e.change), 0) into refunds, amount from wallet_events e where e.account = ann and e.kind = 'refund' and e.ref = open_id;
+  perform pg_temp.expect(refunds = 1 and amount = 40, format('the paid open made %s refunds of %s, not one of 40', refunds, amount));
+  perform pg_temp.expect((select count(*) from wallet_events e where e.account = ann and e.kind = 'refund' and e.change = 40) = 1, 'the refund of 40 is not the only one');
 end $$;

@@ -793,7 +793,7 @@ begin
   if card_ended(b.id) then raise exception 'this present was already opened or ended' using hint = 'kayfabb.refusal', errcode = '55000'; end if;
   -- What was inside is told on the open Act for every outcome, a Move that went back included (0463; design section 4). The giver's account is never locked here: a give adds rows only.
   inside := case when held.gear is not null then jsonb_build_object('gear', held.gear) else jsonb_build_object('card', held.card) end;
-  -- A card that left the game while the box waited (card_leaves moved the copy inside already, naming this box): nothing of it can be written, and the opener is told in the words the ledger's own refusal uses. The box's own price goes back as ever, and no card row is written.
+  -- A card that left the game while the box waited (card_leaves moved the copy inside already, naming this box): nothing of it can be written, and the opener is told in the words the ledger's own refusal uses. The gift's own price (`paid`) goes back to the giver as it does when a Move is returned, the box's own price stays paid, and no card row is written.
   -- The same predicate card_ledger_gone_card reads. A gear box never comes here: a gear is not a card kind.
   if held.card is not null and exists (select 1 from card_kinds k where k.key = held.card and k.gone_at is not null) then
     said := 'that card has left the game';

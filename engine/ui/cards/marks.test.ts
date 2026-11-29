@@ -145,6 +145,14 @@ describe('openedWords', () => {
   });
 });
 
+describe('openedWords for a card that had left the game', () => {
+  test('says it held the card, which had left the game, and does not say it went back', () => {
+    const names = { author: 'Gloomba', giver: 'Spritey', card: (k: string) => k.toUpperCase(), gear: (k: string) => k };
+    const at = '2026-10-01T00:00:00Z';
+    assert.equal(openedWords({ at, by: 'c', did: 'returned', inside: { card: 'k1' }, why: 'that card has left the game' }, names), `Opened by Gloomba, ${dayAndTime(at)}: it held K1, which had left the game.`);
+  });
+});
+
 describe('endedWords', () => {
   test('says an admin ended the play, in plain words', () => {
     assert.equal(endedWords(), 'Ended by an admin');
