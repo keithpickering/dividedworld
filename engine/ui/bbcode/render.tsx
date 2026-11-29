@@ -57,8 +57,10 @@ const REL = 'noopener noreferrer nofollow ugc';
 interface ImageCount {
   n: number;
   /** The instance's secret emoji by hash (SecretEmoji.tsx), which plain words draw as pictures. */
-  readonly secrets: ReadonlyMap<string, SecretEntry>;
+  secrets: ReadonlyMap<string, SecretEntry>;
 }
+
+const NO_SECRETS: ReadonlyMap<string, SecretEntry> = new Map();
 
 /** Split words drawn: a plain string where no codeword in the pool is in them, else the words and each codeword's picture, keyed from `key`. */
 function drawSecrets(text: string, secrets: ReadonlyMap<string, SecretEntry>, key: string): ReactNode {
@@ -306,7 +308,11 @@ function node(n: BbNode, key: number, quoteHead: BbCodeProps['quoteHead'], layer
     case 'color': return <span key={key} style={{ color: n.color }}>{nodes(n.children, quoteHead, layered, imgs)}</span>;
     case 'size': return <span key={key} className={`kb-bb-size-${n.size}`}>{nodes(n.children, quoteHead, layered, imgs)}</span>;
     case 'url': {
+      /* A link's words show a codeword as written (secret-emoji design, section 3), so the pool is set aside while they are drawn. */
+      const pool = imgs.secrets;
+      imgs.secrets = NO_SECRETS;
       const inside = nodes(n.children, quoteHead, layered, imgs);
+      imgs.secrets = pool;
       /* A path on this site moves within the app; every other address leaves it. */
       return n.href.startsWith('/')
         ? <Link key={key} to={n.href} rel={REL} referrerPolicy="no-referrer">{inside}</Link>

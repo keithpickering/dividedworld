@@ -722,6 +722,14 @@ describe('a secret emoji in a post', () => {
     expect(out().querySelector('.kb-secret-emoji')!.previousSibling?.textContent).toBe('hi ');
     expect(out().querySelector('.kb-secret-emoji')!.nextSibling?.textContent).toBe(' there');
   });
+  test('a link\'s words show a codeword as written', () => {
+    showWith('[url=https://example.com]:example:[/url] and [url]https://example.com/a[/url]');
+    expect(out().querySelector('img')).toBeNull();
+    expect(screen.getByRole('link', { name: ':example:' })).toBeInTheDocument();
+    cleanup();
+    showWith('[url=https://example.com]:example:[/url] :example:');
+    expect(out().querySelectorAll('img')).toHaveLength(1);
+  });
   test('upper case draws it too', () => {
     showWith(':EXAMPLE:');
     expect(within(out()).getAllByRole('img')).toHaveLength(1);

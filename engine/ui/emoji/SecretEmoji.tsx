@@ -68,5 +68,6 @@ export function SecretGlyph({ codeword, entry, focusable = true }: { readonly co
 export function EmojiText({ text }: { readonly text: string }): ReactNode {
   const secrets = useSecrets();
   const found = secretOf(text, secrets);
+  /* A chip or a button is itself the focus target, so its picture takes no focus of its own (`focusable={false}`). */
   return found === undefined ? text : <SecretGlyph codeword={found.codeword} entry={found.entry} focusable={false} />;
 }
