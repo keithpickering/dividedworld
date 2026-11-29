@@ -681,6 +681,11 @@
   box-sizing: border-box;
 }
 
+/* A refusal beside the button is a line of its own (RefusalLine draws a p), sitting in the strip without a paragraph's margins. */
+.kb-thread-controls > p {
+  margin: 0;
+}
+
 .kb-thread-follow[aria-disabled] {
   cursor: progress;
 }

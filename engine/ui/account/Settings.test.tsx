@@ -181,7 +181,7 @@ describe('Settings, as board 11 draws it', () => {
     open(w.fake);
     await screen.findByRole('radiogroup', { name: 'Posts' });
     await userEvent.click(radio('Posts', 'Stacked'));
-    expect(await screen.findByRole('alert')).toHaveTextContent('the postbit is side or stacked');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The postbit is side or stacked');
     expect(radio('Posts', 'Side by side')).toBeChecked();
   });
 
@@ -209,7 +209,7 @@ describe('Settings, as board 11 draws it', () => {
     await waitFor(() => expect(calls).toHaveLength(2));
     expect(calls[1]!.patch).toEqual({ motion: 'reduce' });
     calls[1]!.settle({ ok: true, value: { ...DEFAULT_PREFERENCES, motion: 'reduce' } });
-    expect(await screen.findByRole('alert')).toHaveTextContent('the smoke is full, low or off');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The smoke is full, low or off');
     expect(radio('Smoke', 'Full')).toBeChecked();
     expect(radio('Motion', 'Off')).toBeChecked();
     expect(document.documentElement.getAttribute('data-kb-motion')).toBe('reduce');
@@ -270,11 +270,11 @@ describe('Settings, as board 11 draws it', () => {
     open(w.fake);
     const tips = await screen.findByRole('switch', { name: 'Tips' });
     await userEvent.click(tips);
-    expect(await screen.findByRole('alert')).toHaveTextContent('try again later');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Try again later');
     expect(tips).toBeChecked();
     w.fake.restoreTips = async () => ({ ok: false, error: 'not now' });
     await userEvent.click(screen.getByRole('button', { name: 'Show tips again' }));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('not now'));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Not now'));
   });
 
   test('the switch clicked off and on again with the first save held: the switch shows each click at once and the account ends on', async () => {
@@ -588,7 +588,7 @@ describe('Settings › Notifications', () => {
     renderIn(w.fake, <LoadedSettings />, { path: at, settings: { toastDefaults: ['quote'] } });
     await screen.findByRole('switch', { name: 'Hints' });
     await userEvent.click(kindSwitch('Hints'));
-    expect(await screen.findByRole('alert')).toHaveTextContent('not a kind of alert: hint');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not a kind of alert: hint');
     expect(kindSwitch('Hints')).not.toBeChecked();
   });
 

@@ -46,12 +46,12 @@ describe('the reply box', () => {
     await userEvent.click(await replyBox());
     await userEvent.paste('With a poll.');
     await userEvent.click(screen.getByRole('button', { name: 'Send' }));
-    expect(await within(set).findByRole('alert')).toHaveTextContent('question is empty');
+    expect(await within(set).findByRole('alert')).toHaveTextContent('Question is empty');
     await userEvent.type(within(set).getByRole('textbox', { name: 'Question' }), 'Best?');
     await userEvent.type(within(set).getByRole('textbox', { name: 'Option 1' }), 'Same');
     await userEvent.type(within(set).getByRole('textbox', { name: 'Option 2' }), 'Same');
     await userEvent.click(screen.getByRole('button', { name: 'Send' }));
-    expect(await within(set).findByRole('alert')).toHaveTextContent('no two options are the same');
+    expect(await within(set).findByRole('alert')).toHaveTextContent('No two options are the same');
     await userEvent.click(within(set).getByRole('button', { name: 'Remove poll' }));
     expect(screen.queryByRole('group', { name: 'Poll' })).toBeNull();
   });

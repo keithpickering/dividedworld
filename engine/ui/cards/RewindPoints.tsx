@@ -50,6 +50,7 @@ export function RewindPoints({ post, plays, config, onChange, id }: {
   /* A point that stopped being offered (a play ended meanwhile) is let go, so the play is never sent for a point the server would refuse. */
   useEffect(() => { if (chosen !== null && Array.isArray(versions) && !points.some((p) => p.version === chosen)) onChange({}); }, [chosen, points, versions, onChange]);
   if (versions === null) return <p className="kb-play-fine" aria-busy="true">Loading the History…</p>;
+  // refusal-line: the screen's own sentence, never server text
   if (versions === 'failed') return <p className="kb-play-fine" role="alert">The History could not be loaded, so no point can be offered. Close this and try again.</p>;
   if (points.length === 0) return <p className="kb-play-fine" role="status">{REWIND_NOTHING}</p>;
   const byId = new Map<Id, Act>(versions.map((v) => [v.id, v]));

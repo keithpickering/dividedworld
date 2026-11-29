@@ -61,7 +61,7 @@ describe('Write an update', () => {
     await fill('Traps bite', 'Words.');
     await userEvent.type(within(form()).getByRole('textbox', { name: 'Change 1 label' }), 'Orphan');
     await userEvent.click(within(form()).getByRole('button', { name: 'Post update' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('change 1 has a label and no text; give it a text, or leave the row out');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Change 1 has a label and no text; give it a text, or leave the row out');
     expect(within(form()).getByLabelText('Title')).toHaveValue('Traps bite');
     expect(within(form()).getByRole('textbox', { name: 'Change 1 label' })).toHaveValue('Orphan');
     // Mended, it goes.
@@ -75,7 +75,7 @@ describe('Write an update', () => {
     renderIn(world(false), <WriteUpdate />, { instance });
     await fill('Mine', 'Words.');
     await userEvent.click(within(form()).getByRole('button', { name: 'Post update' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('only an admin writes an update');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Only an admin writes an update');
   });
 
   test('a row is added and removed, at most 30, and the last one left is cleared rather than removed', async () => {

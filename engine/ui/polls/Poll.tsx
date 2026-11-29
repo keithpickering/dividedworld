@@ -29,6 +29,7 @@ import { BannedNote } from '../composer/BannedNote.tsx';
 import { ThreadCtx } from '../thread/context.ts';
 import { usePoll, type PollView, type Polls } from './store.ts';
 import { ballotLine, closing } from './words.ts';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 import './poll.css';
 
 /** The first names an option lists before "and N more". */
@@ -266,7 +267,7 @@ function PollBody({ view, store, board }: { readonly view: PollView; readonly st
           </span>
           <SpunInto act={id} here={thread?.summary.board ?? null} />
           <span className="kb-visually-hidden" role="status" aria-live="polite">{said || (reading ? 'Reading the rest of the voters' : listed === 'reading' ? 'Reading the ballots' : '')}</span>
-          {refusal !== null && <p className="kb-poll-refusal" role="alert">{refusal}</p>}
+          {refusal !== null && <RefusalLine className="kb-poll-refusal">{refusal}</RefusalLine>}
         </div>
         {listing && (
           <div className="kb-poll-record">
@@ -286,6 +287,7 @@ function PollBody({ view, store, board }: { readonly view: PollView; readonly st
             )}
             {history?.ballots.length === 0 && <p className="kb-small">No ballots have been cast.</p>}
             {listed === 'reading' && <p className="kb-small">Reading the ballots…</p>}
+            {/* refusal-line: the screen's own sentence, never server text */}
             {listed === 'failed' && <p className="kb-small" role="alert">The ballots could not be read. Press Ballots to try again.</p>}
             {history?.more === true && listed !== 'reading' && <button type="button" className="kb-button" data-kb-size="small" onClick={() => void readBallots(true)}>Show older ballots</button>}
           </div>

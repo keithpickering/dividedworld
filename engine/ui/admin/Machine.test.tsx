@@ -229,7 +229,7 @@ describe('the machine\'s admin page', () => {
     await user.click(screen.getByRole('button', { name: 'Booster: move down' }));
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Dud: a slot is on sale, sold out or hidden Nothing was saved.');
+    expect(alert).toHaveTextContent('Dud: a slot is on sale, sold out or hidden. Nothing was saved.');
     const select = screen.getByRole('combobox', { name: 'Dud: availability' });
     expect(select).toHaveAttribute('aria-invalid', 'true');
     expect(select.getAttribute('aria-describedby')).toBe(alert.id);

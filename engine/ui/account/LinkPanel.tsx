@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useKayfa } from '../context.tsx';
 import { LOST_ANSWER } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { useLocation } from '../router.tsx';
 import { useLinkHand } from './LinkHand.tsx';
 import { setWhy, useSession } from './session.ts';
@@ -102,7 +103,8 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
   return (
     <div aria-busy={busy}>
       <p role="status" ref={lead} tabIndex={-1} className="kb-acct-lead">{names}</p>
-      {lost && <p role="alert" className="kb-acct-refusal">{LOST_ANSWER}</p>}
+      {lost && <RefusalLine className="kb-acct-refusal">{LOST_ANSWER}</RefusalLine>}
+      {/* refusal-line: the screen's own sentence, never server text */}
       {stillIn && <p role="alert" className="kb-acct-refusal">{address !== null ? `Signing out did not work. You are still signed in as ${address}.` : 'Signing out did not work. You are still signed in.'}</p>}
       {phase === 'done' ? (
         <ButtonRow>

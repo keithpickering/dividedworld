@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { isLive, landsOn, ok, refuse, type CardRules } from '../../rules/cards.ts';
 import type { Instance } from '../../rules/types.ts';
 import { LOST_ANSWER } from '../data/api.ts';
-import { plainRefusal } from './faces.ts';
+import { sentence } from '../glass/sentence.ts';
 import { LensHost } from './Lens.tsx';
 import { Frame } from '../frame/Frame.tsx';
 import { hudKey, usePlayer } from '../player.tsx';
@@ -688,7 +688,7 @@ describe('the play form', () => {
     const before = rows.mock.calls.length;
     await user.click(within(form).getByRole('button', { name: 'Play as Pipewrench' }));
     const words = await within(form).findByRole('alert');
-    expect(words).toHaveTextContent(plainRefusal(LOST_ANSWER));
+    expect(words).toHaveTextContent(sentence(LOST_ANSWER, []));
     expect(words).toHaveTextContent('Your play is not on the post yet.');
     expect(rows.mock.calls.length).toBeGreaterThan(before);
     /* Never a blind resend: it waits for the player, who presses what the button now says. */

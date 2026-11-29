@@ -175,7 +175,7 @@ describe('the chips', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Fire, 2. React as Mrs. Hooligan' }));
       await afterGrace();
       const alert = await screen.findByRole('alert');
-      expect(alert).toHaveTextContent('you have left 3 reactions here, the most there are');
+      expect(alert).toHaveTextContent('You have left 3 reactions here, the most there are');
       expect(v.container.querySelector('.kb-reactions')).toContainElement(alert);
       expect(screen.queryByRole('dialog')).toBeNull();
     });
@@ -195,7 +195,7 @@ describe('the chips', () => {
       release();
       await new Promise((r) => setTimeout(r, 50));
       /* The pressed reaction is still the first mask's and is still refused; the words are plain, and nothing opens or stamps. */
-      expect(await screen.findByRole('alert')).toHaveTextContent('too late to matter');
+      expect(await screen.findByRole('alert')).toHaveTextContent('Too late to matter');
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(document.querySelector('[data-kb-landed]')).toBeNull();
     });
@@ -660,7 +660,7 @@ describe('reacting', () => {
     await userEvent.click(p.getByRole('button', { name: 'Tea, Calm' }));
     await afterGrace();
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('you have left 3 reactions here, the most there are');
+    expect(alert).toHaveTextContent('You have left 3 reactions here, the most there are');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(alert).toHaveClass('kb-reactions-refusal');
     expect(landed).not.toHaveBeenCalled();
@@ -738,7 +738,7 @@ describe('from the Task 6 quality review', () => {
     expect(p0.getByText('3 of 3 left')).toBeInTheDocument();
     await userEvent.click(p0.getByRole('button', { name: 'Tea, Calm' }));
     await afterGrace();
-    expect(await screen.findByRole('alert')).toHaveTextContent('you have already left that reaction here');
+    expect(await screen.findByRole('alert')).toHaveTextContent('You have already left that reaction here');
     /* The picker went at the choice; opened again it shows what the re-read found. */
     const p = await open();
     await waitFor(() => expect(p.getByText('2 of 3 left')).toBeInTheDocument());
@@ -1178,7 +1178,7 @@ describe('the grace', () => {
     await press(await screen.findByRole('button', { name: 'Fire, 1. React as Mrs. Hooligan' }));
     await wait(REACTION_GRACE_MS);
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('you have left 3 reactions here, the most there are');
+    expect(alert).toHaveTextContent('You have left 3 reactions here, the most there are');
     expect(alert).toHaveClass('kb-notice', 'kb-reactions-refusal');
     expect(alert).toHaveAttribute('data-kb-tone', 'refusal');
     expect(alert.closest('.kb-reactions')).not.toBeNull();

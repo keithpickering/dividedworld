@@ -13,7 +13,7 @@ import { LoadedThread } from '../loaded.tsx';
 import type { CardUi } from './types.ts';
 import { landsOn, postFullWords, type CardRules } from '../../rules/cards.ts';
 import type { Act, EffectState } from '../data/api.ts';
-import { plainRefusal } from './faces.ts';
+import { sentence } from '../glass/sentence.ts';
 import { effectsOf, landing, targetOf, waysOn } from './land.ts';
 import type { CardPlay } from './types.ts';
 
@@ -44,7 +44,7 @@ describe('a full post, as the form asks it', () => {
   test('refuses a card that draws, in the words, and takes a card that only marks', () => {
     const lands = landing(filler, post, full, ctx());
     expect(lands.ok).toBe(false);
-    expect(!lands.ok && plainRefusal(lands.why)).toBe(`T${postFullWords(FULL).slice(1)}.`);
+    expect(!lands.ok && sentence(lands.why, [])).toBe(`T${postFullWords(FULL).slice(1)}.`);
     expect(landing(mark, post, full, ctx()).ok).toBe(true);
   });
   test('refuses the set of a card as well: a face-down card takes a slot', () => {
@@ -142,6 +142,6 @@ describe('the limit on the screen', () => {
     await user.click(await within(post(2)).findByRole('button', { name: 'Play Whoops! on post 2' }));
     const form = await screen.findByRole('dialog', { name: 'Whoops!' });
     await act(async () => { fill(w, 2, true); });
-    await waitFor(() => expect(within(form).getByRole('status', { name: 'Cost' })).toHaveTextContent(plainRefusal(postFullWords(FULL))));
+    await waitFor(() => expect(within(form).getByRole('status', { name: 'Cost' })).toHaveTextContent(sentence(postFullWords(FULL), [])));
   });
 });

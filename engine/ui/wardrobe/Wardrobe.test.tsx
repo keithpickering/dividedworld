@@ -345,7 +345,7 @@ describe('saving', () => {
     press(await item('Headband'), 'Enter');
     press(selected(), 'ArrowRight');
     fireEvent.click(screen.getByRole('button', { name: 'Save the outfit' }));
-    expect(await screen.findByText('the server says no')).toBeInTheDocument();
+    expect(await screen.findByText('The server says no.')).toBeInTheDocument();
     expect(worn()).toHaveLength(1);
     expect(selected().style.left).toBe('51%');
   });

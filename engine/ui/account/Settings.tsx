@@ -47,6 +47,7 @@ import { usePreferenceSaves, type TipsChange } from './preferences.ts';
 import { useSession } from './session.ts';
 import './account.css';
 import { CalmRegion } from '../glass/Calm.tsx';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 
 const SMOKE: readonly Option<Preferences['smoke']>[] = [
   { value: 'full', label: 'Full' },
@@ -205,7 +206,7 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
     return <Frame section={null}><CalmRegion as="p" className="kb-acct-lead"><GlassLink to="/sign-in">Sign in</GlassLink> to change your settings.</CalmRegion></Frame>;
   }
   if (prefs === null) {
-    return <Frame section={section}><CalmRegion className="kb-settings-section" aria-busy="true">{refusal && <p role="alert" className="kb-acct-refusal">{refusal}</p>}</CalmRegion></Frame>;
+    return <Frame section={section}><CalmRegion className="kb-settings-section" aria-busy="true">{refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}</CalmRegion></Frame>;
   }
 
   const signOut = async () => {
@@ -220,7 +221,7 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
 
   const said = (
     <>
-      {refusal && <p role="alert" className="kb-acct-refusal">{refusal}</p>}
+      {refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}
       <p role="status" className="kb-acct-note">{saved && !refusal ? 'Saved to your account.' : ''}</p>
     </>
   );

@@ -56,6 +56,7 @@ import { CalmRegion } from '../glass/Calm.tsx';
 import { Layers } from '../glass/layer.tsx';
 import { shortTime } from '../postbit/dates.ts';
 import { useJobLate } from '../jobs/useJobHealth.ts';
+import { RefusalLine, sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -182,6 +183,7 @@ function Queue({ page, now }: { readonly page: QueuePageDoc; readonly now?: numb
         Moves that reshape a board wait here before they land, and land unless you hold them. Anything in force can be reversed. Players never see a held move.
       </CalmRegion>
       <AdminPages current="moves" />
+      {/* refusal-line: the screen's own sentence, never server text */}
       {failed && <CalmRegion as="p" className="kb-queue-note" role="alert">The queue could not be read. Reload the page to try again.</CalmRegion>}
       <Todos rows={queue.todos} onDismissed={load} />
       <Waiting rows={queue.waiting} more={queue.more.waiting} boards={boards} bosses={bosses} roster={queue.roster} now={clock} onHold={(row) => setAsked({ kind: 'hold', row })} onReplaced={load} />
@@ -260,7 +262,7 @@ function Replace({ row, roster, bosses, onReplaced }: { readonly row: QueuedMove
         {choices.map((b) => <option key={b.staff} value={b.staff}>{b.name}</option>)}
       </select>
       <ButtonRow><GlassButton size="s" busy={busy} disabled={!pick} aria-label={`Replace the nominated Boss, ${bosses.find((b) => b.staff === row.params['boss'])?.name ?? 'the Boss it names'}`} onClick={() => void submit()}>REPLACE</GlassButton></ButtonRow>
-      {refusal && <p role="alert" className="kb-queue-failure">{refusal}</p>}
+      {refusal && <RefusalLine className="kb-queue-failure">{refusal}</RefusalLine>}
       {done && <p role="status" className="kb-small kb-muted">{done}</p>}
     </div>
   );
@@ -276,6 +278,7 @@ function ReplaceDescription({ id, about, saved, save, onSaved, lead }: { readonl
   const [words, setWords] = useState('');
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const names = useRefusalNames();
   const [done, setDone] = useState<string | null>(null);
   const submit = async () => {
     if (words.trim() === '' || busy) return;
@@ -311,7 +314,8 @@ function ReplaceDescription({ id, about, saved, save, onSaved, lead }: { readonl
           </>
         )}
         {/* Always in the page, filled on change, so a reader of the page is told of it. */}
-        <p role="alert" className="kb-queue-failure">{refusal}</p>
+        {/* refusal-line: shows sentence() itself */}
+        <p role="alert" className="kb-queue-failure">{sentence(refusal ?? '', names)}</p>
         <p role="status" className="kb-small kb-muted">{done}</p>
       </div>
     </>
@@ -385,7 +389,7 @@ function Todos({ rows, onDismissed }: { readonly rows: readonly HandoverTodo[]; 
     <CalmRegion as="section" className="kb-queue-group" aria-labelledby="queue-todo" data-kb-group="todo">
       <GroupHead id="queue-todo" title="To do" count={rows.length} more={false} />
       {rows.length === 0 && <p className="kb-queue-empty">Nothing to do.</p>}
-      {refusal && <p role="alert" className="kb-queue-failure">{refusal}</p>}
+      {refusal && <RefusalLine className="kb-queue-failure">{refusal}</RefusalLine>}
       {rows.map((t) => (
         <article key={t.handover} className="kb-queue-move" data-kb-state="todo">
           <div className="kb-queue-when">
@@ -628,7 +632,7 @@ function Confirm({ asked, boards, bosses, onClose, onDone, onRefused, returnFocu
         {hold && row.bundleName !== null && <p>Any part of “{row.bundleName}” that builds on it is held with it. The parts it builds on are left.</p>}
         {!hold && row.bundleName !== null && <p>What builds on it is reversed with it: the parts of “{row.bundleName}” that name it, and later moves into a board it made.</p>}
         {!hold && row.bundleName === null && row.kind === 'createBoard' && <p>What builds on it is reversed with it: later moves into the board it made.</p>}
-        {refusal && <p role="alert" className="kb-queue-failure">{refusal}</p>}
+        {refusal && <RefusalLine className="kb-queue-failure">{refusal}</RefusalLine>}
         <ButtonRow align="end">
           <GlassButton onClick={onClose}>Cancel</GlassButton>
           <GlassButton kind="primary" busy={busy} onClick={() => void submit()}>{hold ? 'Hold it' : 'Reverse it'}</GlassButton>

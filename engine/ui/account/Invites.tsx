@@ -13,6 +13,7 @@ import { useRouterInternals } from '../router.tsx';
 import type { MyInvite } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { spanWords } from './words.ts';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 import './account.css';
 
 interface Shown {
@@ -134,7 +135,7 @@ export function Invites({ invites: rows }: { readonly invites: readonly MyInvite
       <ButtonRow>
         <GlassButton kind="primary" busy={pending === 'make'} disabled={atCap || (pending !== null && pending !== 'make')} aria-describedby="kb-invite-count" onClick={() => void run('make', () => api.createInvite(), false)}>Make an invite</GlassButton>
       </ButtonRow>
-      {refusal && <p role="alert" className="kb-acct-refusal">{refusal}</p>}
+      {refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}
       <p role="status" className="kb-acct-note">{note}</p>
 
       {shown && (

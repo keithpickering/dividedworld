@@ -377,3 +377,8 @@ export function usePlayer(): Player {
   if (!p) throw new Error('a screen is rendered inside a PlayerProvider');
   return p;
 }
+
+/** The player where there is one, else null: for a screen that is also drawn without a player (sign-in, the admin screens, a story). */
+export function usePlayerIfAny(): Player | null {
+  return useContext(PlayerContext);
+}

@@ -26,6 +26,7 @@ import { useTip } from '../tips/Tips.tsx';
 import { CANT_TAKE_BACK, localName, readable } from './Reactions.tsx';
 import { Tooltip } from '../glass/index.ts';
 import type { LocalKind } from '../cards/plays.ts';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 
 /** Top-left, top-right, bottom-left, bottom-right. */
 const GRID: readonly Quadrant[] = ['excitedNegative', 'excitedPositive', 'boredNegative', 'calmPositive'];
@@ -200,7 +201,7 @@ export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost 
             <span className="kb-picker-cross" data-kb-cross="down" aria-hidden="true" />
           </div>
         )}
-        {refusal && <p className="kb-notice kb-picker-refusal" data-kb-tone="refusal" role="alert">{refusal}</p>}
+        {refusal && <RefusalLine className="kb-notice kb-picker-refusal" data-kb-tone="refusal">{refusal}</RefusalLine>}
         {left > 0 && <p className="kb-picker-hint">Arrow keys move, Enter reacts. Outlined: yours.</p>}
       </div>
       {/* Mounted from the first press on, so its exit plays when it closes, and keyed by the last kind pressed (see Reactions.tsx). */}

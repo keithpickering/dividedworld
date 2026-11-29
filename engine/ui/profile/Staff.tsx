@@ -136,6 +136,7 @@ function CareerList({ staff, pronouns }: { readonly staff: string; readonly pron
   const lines = career && career !== 'failed' ? careerText(career) : null;
   return (
     <>
+      {/* refusal-line: the screen's own sentence, never server text */}
       {career === 'failed' && <p role="alert" className="kb-notice" data-kb-tone="refusal">{pw.Their} career could not be loaded. Reload the page to try again.</p>}
       <div role="status">{career === null && <p className="kb-visually-hidden">Reading the career</p>}</div>
       {career === null && <p className="kb-muted" aria-hidden="true">Loading the career…</p>}

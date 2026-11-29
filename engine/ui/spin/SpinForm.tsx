@@ -16,6 +16,7 @@ import { usePlayer } from '../player.tsx';
 import { CharactersFailed } from '../characters/CharactersFailed.tsx';
 import { Link, useNavigate } from '../router.tsx';
 import { expectOrigin, spunLoader } from './spun.ts';
+import { RefusalLine, sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
 import './spin.css';
 
 /**
@@ -58,6 +59,7 @@ export function SpinForm({ origin, label: named, at, onClose, draft, onDraft, ap
   readonly draft?: SpinDraft; readonly onDraft?: (draft: SpinDraft | null) => void;
 }) {
   const { api, settings } = useKayfa();
+  const names = useRefusalNames();
   const { hudCharacter, characters, refresh, charactersFailed } = usePlayer();
   const navigate = useNavigate();
   const [title, setTitleNow] = useState(draft?.title ?? '');
@@ -132,7 +134,7 @@ export function SpinForm({ origin, label: named, at, onClose, draft, onDraft, ap
     } catch { looked = false; }
     if (found) { went(found); return; }
     setAgain(true);
-    setRefusal(`${words ?? 'No answer came back.'} ${looked ? 'The thread is not there yet.' : 'The threads spun from this Act could not be checked.'} Press “${apology ? 'Send again anyway' : 'Spin again anyway'}” to ${apology ? 'send it' : 'spin it'} again.`);
+    setRefusal(`${words === null ? 'No answer came back.' : sentence(words, names)} ${looked ? 'The thread is not there yet.' : 'The threads spun from this Act could not be checked.'} Press “${apology ? 'Send again anyway' : 'Spin again anyway'}” to ${apology ? 'send it' : 'spin it'} again.`);
   };
   /* A refusal that names a field is worded with that field's label, as the form shows it; any other reads as the server said it. */
   const fieldWords = (field: string | undefined) => (field === 'title' ? 'The thread title ' : field === 'body' ? (apology ? 'Your apology ' : 'Your opening post ') : '');
@@ -207,7 +209,7 @@ export function SpinForm({ origin, label: named, at, onClose, draft, onDraft, ap
         <textarea id={`spin-body-${origin}`} className="kb-textarea" rows={3} value={body} onChange={(e) => { setBody(e.target.value); edited(); }} />
         <span className="kb-small kb-muted kb-num">{[...body].length} of {settings.postMaxLength}</span>
       </div>
-      {refusal && <p role="alert" className="kb-notice" data-kb-tone="refusal">{refusal}</p>}
+      {refusal && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
       <div className="kb-spin-actions">
         <button type="submit" className="kb-button" data-kb-primary="" disabled={busy || reading || (list !== null && board === '') || title.trim() === '' || (apology !== undefined && body.trim() === '') || [...body].length > settings.postMaxLength}>
           {who.changed ? `Confirm posting as ${hudCharacter.name}` : again ? (apology ? 'Send again anyway' : 'Spin again anyway') : verb}

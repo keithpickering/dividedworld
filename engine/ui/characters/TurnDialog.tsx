@@ -31,6 +31,7 @@ import { dayAndTime, figure, spanWords, withArticle } from './format.ts';
 import { PreviewBox } from './PreviewBox.tsx';
 import { turnPreview } from './previews.ts';
 import { ThreadPicker, type ChosenThread } from './ThreadPicker.tsx';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 import './characters.css';
 
 export interface TurnDialogProps {
@@ -192,7 +193,7 @@ export function TurnDialog({ character, face, standing, nextSettlement, onClose,
               Takes effect at the next settlement{when ? `, ${dayAndTime(when)}` : ''}. Until then {character.name} is still {withArticle(now)}, and you can change this Turn, withdraw it or announce it.
             </p>
           )}
-          {refusal && <p role="alert" className="kb-notice" data-kb-tone="refusal">{refusal}</p>}
+          {refusal && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
           <ButtonRow>
             <GlassButton disabled={busy} onClick={onClose}>Cancel</GlassButton>
             <GlassButton type="submit" kind="primary" busy={busy} disabled={!to || needsThread}>{announce ? 'Announce the Turn' : pending ? 'Change the Turn' : 'Confirm Turn'}</GlassButton>

@@ -276,7 +276,7 @@ describe('An account that has not accepted the code (the conduct plan, Task 4)',
     vi.spyOn(fake, 'acceptConduct').mockResolvedValue({ ok: false, error: 'that is not the current code' });
     renderIn(fake, <AccountGate><p>The page</p></AccountGate>, { path: '/' });
     await userEvent.click(await screen.findByRole('button', { name: 'I agree' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('that is not the current code');
+    expect(await screen.findByRole('alert')).toHaveTextContent('That is not the current code');
     expect(screen.getByRole('button', { name: 'I agree' })).toBeInTheDocument();
   });
 });

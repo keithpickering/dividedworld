@@ -47,6 +47,7 @@ import { TurnDialog } from './TurnDialog.tsx';
 import './characters.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { Layers } from '../glass/layer.tsx';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 
 type Dialog =
   | { readonly kind: 'turn' | 'reveal' | 'announce'; readonly id: Id };
@@ -298,7 +299,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
             <GlassButton aria-label={`Announce ${c.name}'s Turn`} onClick={() => show({ kind: 'announce', id: c.id })}>Announce</GlassButton>
             <GlassButton aria-label={`Withdraw ${c.name}'s Turn`} busy={busy === c.id} onClick={() => void withdraw(c)}>Withdraw</GlassButton>
           </ButtonRow>
-          {problem?.id === c.id && !problem.pip && <p role="alert" className="kb-notice" data-kb-tone="refusal">{problem.text}</p>}
+          {problem?.id === c.id && !problem.pip && <RefusalLine className="kb-notice" data-kb-tone="refusal">{problem.text}</RefusalLine>}
         </div>
       );
     }
@@ -390,7 +391,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
             <p id={`presence-help-${c.id}`} className="kb-roster-line">A hidden character isn't listed in Who is online or Users browsing. While you post as {words(c.pronouns).them}, no other player sees {words(c.pronouns).them} there.</p>
           </>
         )}
-        {problem?.id === c.id && problem.pip && <p role="alert" className="kb-notice" data-kb-tone="refusal">{problem.text}</p>}
+        {problem?.id === c.id && problem.pip && <RefusalLine className="kb-notice" data-kb-tone="refusal">{problem.text}</RefusalLine>}
         <div className="kb-roster-actions">
           {turnCell(c)}
           {live && <GlassButton to="/characters/edit" state={{ character: c.id }} aria-label="Edit profile">Edit profile</GlassButton>}

@@ -33,6 +33,7 @@ import { SignInPrompt } from '../mini.tsx';
 import { usePlayer } from '../player.tsx';
 import { useLocation } from '../router.tsx';
 import { dragged, dragSized, dragTurned, fit, hit, layered, nudge, renumber, resized, STEP, turned } from './moves.ts';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 import '../vending/vending.css';
 import './wardrobe.css';
 
@@ -516,7 +517,7 @@ function Dressing({ id, name, face, items, reload, drafts, wear }: { readonly id
         <p className="kb-wardrobe-note">{pieces.length} of {most} pieces worn. A new portrait takes all of them off; recropping the square keeps them.{dirty ? ` You have changes not saved yet. Your changes to ${name} are kept until you save or leave this page.` : ''}</p>
         <ButtonRow><GlassButton kind="primary" busy={busy} onClick={() => void save()}>Save the outfit</GlassButton></ButtonRow>
         <div role="status" aria-label="Outfit messages" className="kb-wardrobe-say"><span key={sayN}>{say}</span></div>
-        {refusal !== null && <p role="alert" className="kb-notice" data-kb-tone="refusal">{refusal}</p>}
+        {refusal !== null && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
 
         <Trophies key={id} id={id} face={face} reload={reload} />
       </div>
@@ -618,7 +619,7 @@ const Trophies = memo(function Trophies({ id, face, reload }: { readonly id: Id;
         </>
       )}
       <div role="status" aria-label="Trophy messages" className="kb-wardrobe-say">{saved}</div>
-      {refusal !== null && <p role="alert" className="kb-notice" data-kb-tone="refusal">{refusal}</p>}
+      {refusal !== null && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
     </section>
   );
 });

@@ -1045,7 +1045,7 @@ describe('The emailed link, through the app', () => {
     window.history.pushState(null, '', '/sign-in#token_hash=aaaaaaaaaaaaaaaaaaaa');
     render(<App api={fake} />);
     await userEvent.click(await screen.findByRole('button', { name: /^Sign in$/u }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('that link does not work, or it has expired: ask for a new code');
+    expect(await screen.findByRole('alert')).toHaveTextContent('That link does not work, or it has expired: ask for a new code');
     expect(screen.getByLabelText('Email address')).toBeInTheDocument();
     expect(screen.queryByText('This link signs you in. It works once.')).toBeNull();
   });

@@ -24,6 +24,7 @@ import type { PronounSet } from '../../rules/pronouns.ts';
 import { auraWords, appealTerms, modRole, pointsPlain, rulingWords, shortDate, topCharge, markedAs } from './visit.ts';
 import { Layers } from '../glass/layer.tsx';
 import { lowerFirst } from '../copy-words.ts';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 import './visit.css';
 import './forms.css';
 
@@ -191,6 +192,7 @@ export function ReportForm({ post, seq, ready, onSpin }: { readonly post: Id; re
           onChange={(e) => { setReason(e.target.value); if (refusal) setRefusal(null); }}
         />
         <FieldCount id={`${ids}-count`} text={reason} max={REASON_MAX} />
+        {/* refusal-line: the screen's own sentence, never server text */}
         {over && <p role="alert" className="kb-notice" data-kb-tone="refusal">A reason is at most {REASON_MAX} characters.</p>}
       </div>
       <div className="kb-lens-section kb-visit-appeal-section">
@@ -199,7 +201,7 @@ export function ReportForm({ post, seq, ready, onSpin }: { readonly post: Id; re
           <p className="kb-visit-terms">{mask.name} has {left} {left === 1 ? 'report' : 'reports'} left today.{spent ? ' Reports open again after midnight UTC.' : ''}</p>
         )}
       </div>
-      {refusal && <p role="alert" className="kb-notice" data-kb-tone="refusal">{refusal}</p>}
+      {refusal && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
       <p role="status" className="kb-visit-result">
         {said}
         {result !== null && result.line.trim() !== '' && <> {role} said: {quoted(result.line)}</>}
@@ -317,12 +319,13 @@ export function AppealForm({ infraction, visit, nameOf, modPronouns = null, ban,
           onChange={(e) => { setPlea(e.target.value); if (refusal) setRefusal(null); }}
         />
         <FieldCount id={`${ids}-count`} text={plea} max={PLEA_MAX} />
+        {/* refusal-line: the screen's own sentence, never server text */}
         {over && <p role="alert" className="kb-notice" data-kb-tone="refusal">A plea is at most {PLEA_MAX} characters.</p>}
       </div>
       <div className="kb-lens-section kb-visit-appeal-section">
         <GlassButton type="submit" kind="secondary" className="kb-visit-appeal" busy={busy} aria-disabled={blank || over || (f === null && !known) ? 'true' : undefined}>Appeal · {auraWords(price)}</GlassButton>
       </div>
-      {refusal && <p role="alert" className="kb-notice" data-kb-tone="refusal">{refusal}</p>}
+      {refusal && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
       <p role="status" className="kb-visit-result">
         {result !== null && (result.verdict === null
           ? <>Your appeal was made, and it is public. Its ruling will be in the thread.</>
@@ -364,6 +367,7 @@ export function BanAppeal({ character, ban, onSpin, glass }: { readonly characte
           Appeal to the Boss · {auraWords(instance.settings.modBots.appealPrice)}
         </button>
       )}
+      {/* refusal-line: the screen's own sentence, never server text */}
       {failed && <span role="alert" className="kb-visit-terms"> {PREPARED_FAILED}</span>}
       <Layers>
       {shown !== null && (

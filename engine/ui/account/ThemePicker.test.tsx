@@ -123,7 +123,7 @@ describe('Settings › The board', () => {
     open(w.fake);
     await screen.findByRole('radiogroup', { name: 'Theme' });
     await userEvent.click(tile(/^Sepia/u));
-    expect(await screen.findByRole('alert')).toHaveTextContent('the theme could not be saved');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The theme could not be saved');
     expect(tile(/^House/u)).toBeChecked();
   });
 

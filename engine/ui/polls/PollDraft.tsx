@@ -9,6 +9,7 @@ import { useId, type KeyboardEvent } from 'react';
 import { lastsHours, pollDraftProblems, spanWords, type PollDraft, type PollSettings } from '../../rules/polls.ts';
 import type { Span } from '../../rules/types.ts';
 import type { Poll } from '../data/api.ts';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 import './poll-draft.css';
 
 /** What "Closes in" offers, before the settings' bounds are applied. */
@@ -82,7 +83,7 @@ export function PollEditor({ value, onChange, settings, problem = null, disabled
     return <p className="kb-poll-add"><button type="button" className="kb-button" disabled={disabled} onClick={() => onChange(emptyPoll(settings))}>Add a poll</button></p>;
   }
   const field = problem === null ? null : fieldOf(problem);
-  const say = (f: PollField) => (field === f ? <p role="alert" className="kb-notice" data-kb-tone="refusal" id={`${id}-${f}-problem`}>{problem}</p> : null);
+  const say = (f: PollField) => (field === f ? <RefusalLine className="kb-notice" data-kb-tone="refusal" id={`${id}-${f}-problem`}>{problem}</RefusalLine> : null);
   const desc = (f: PollField) => (field === f ? { 'aria-describedby': `${id}-${f}-problem`, 'aria-invalid': true as const } : {});
   const set = (patch: Partial<PollDraft>) => onChange({ ...value, ...patch });
   const options = value.options;

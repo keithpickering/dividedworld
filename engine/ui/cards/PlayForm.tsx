@@ -42,7 +42,8 @@ import { useOpenThread } from '../thread/open.tsx';
 import { usePlayer } from '../player.tsx';
 import { Link } from '../router.tsx';
 import { newer } from '../thread/feed.ts';
-import { faceOf, orbs, plainRefusal, withCardEconomy } from './faces.ts';
+import { faceOf, orbs, withCardEconomy } from './faces.ts';
+import { RefusalLine, sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
 import { caughtWords } from './marks.ts';
 import { endsWords, landing, landingOn, landsWords, lengthOf, springWords, targetOf, waysOn } from './land.ts';
 import type { CardPlay, ConfigFormProps } from './types.ts';
@@ -82,6 +83,7 @@ const MESSAGE_NEAR = MESSAGE_MOST - 20;
 
 export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown = false, onChoose, onSpent }: PlayFormProps) {
   const { api, instance, settings: screen, ui } = useKayfa();
+  const names = useRefusalNames();
   /* Priced as the server will charge (withCardEconomy): a surcharge an admin has tuned is the one shown. */
   const priced = useMemo(() => withCardEconomy(instance.settings, screen.cardEconomy), [instance.settings, screen.cardEconomy]);
   const player = usePlayer();
@@ -260,7 +262,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     if (!when || !rules || !watched) return {};
     const decided = decideSet(rules, priced, watched, [], config ?? {}, instance.cards, when);
     const field = decided.ok ? null : fieldOfRefusal(decided.why);
-    return decided.ok || field === null ? {} : { [field]: plainRefusal(decided.why) };
+    return decided.ok || field === null ? {} : { [field]: sentence(decided.why, names) };
   }, [when, rules, watched, priced, config, instance.cards]);
   const shown: Problems = Object.keys(problems).length > 0 ? problems : placed ? { [placed.field]: placed.why } : {};
 
@@ -271,7 +273,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const ownBoth = hud !== null && other !== null && other !== hud.id && player.actingCharacters.some((c) => c.id === other);
   const after = wallet ? wallet.balance - price : null;
   const short = wallet !== null && after !== null && after < 0;
-  const shortWords = short && wallet ? plainRefusal(`that costs ${orbs(price)}, and your wallet holds ${orbs(wallet.balance)}`) : '';
+  const shortWords = short && wallet ? sentence(`that costs ${orbs(price)}, and your wallet holds ${orbs(wallet.balance)}`, names) : '';
   /* A Set waits for the card's own settings to be accepted, as a cast's price does (a set card that names a card has no card until the player names one). */
   const unsettled = setting && !rules.validateConfig(config).ok;
   /* A rewind names the point it goes back to, and a form with none picked (or none offered) plays nothing. */
@@ -302,7 +304,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     else if (now < MESSAGE_NEAR || (now < MESSAGE_MOST && was === MESSAGE_MOST)) sayCount('');
     if (again) { setAgain(false); setRefusal(null); }
   };
-  const settle = (words: string | null) => (words === null ? null : plainRefusal(words));
+  const settle = (words: string | null) => (words === null ? null : sentence(words, names));
 
   const landed = async (act: Act) => {
     /* The caster is named before the tag is drawn: a player's character may never have posted in this thread. */
@@ -343,14 +345,14 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       onPlayed(); return;
     }
     setAgain(true);
-    setRefusal(`${words === null ? 'No answer came back.' : plainRefusal(words)} ${looked ? `Your play is not on the ${beyond?.reach ?? 'post'} yet.` : `The ${beyond?.reach ?? 'post'} could not be checked for it.`} Press “${verb} again anyway” to ${verb.toLowerCase()} it again.`);
+    setRefusal(`${words === null ? 'No answer came back.' : sentence(words, names)} ${looked ? `Your play is not on the ${beyond?.reach ?? 'post'} yet.` : `The ${beyond?.reach ?? 'post'} could not be checked for it.`} Press “${verb} again anyway” to ${verb.toLowerCase()} it again.`);
   };
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
     if (blocked || !hud || !setter) return;
     const said = setting ? { ok: true as const, value: '' } : casterMessage(message);
-    if (!said.ok) { setRefusal(plainRefusal(said.why)); return; }
+    if (!said.ok) { setRefusal(sentence(said.why, names)); return; }
     const before = new Set(carried.map((p) => p.id));
     setBusy(true);
     setRefusal(null);
@@ -376,7 +378,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
         /* A refusal that belongs to a condition stands beside its field, which takes the focus; any other is the form's alert. */
         const field = when ? fieldOfRefusal(answer.error) : null;
         if (field !== null) {
-          setPlaced({ field, why: plainRefusal(answer.error) });
+          setPlaced({ field, why: sentence(answer.error, names) });
           setWhenOpen(true);
           focusField.current = field;
         } else setRefusal(settle(answer.error));
@@ -482,7 +484,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
             </div>
           </div>}
           {setting
-            ? <p className="kb-play-fine" role="status" aria-label="Whether it can be set">{!lands.ok ? plainRefusal(lands.why) : whenOpen ? '' : Object.values(shown)[0] ?? ''}</p>
+            ? <p className="kb-play-fine" role="status" aria-label="Whether it can be set">{!lands.ok ? sentence(lands.why, names) : whenOpen ? '' : Object.values(shown)[0] ?? ''}</p>
             : <div className="kb-play-sum">
               <dl className="kb-play-cost">
                 <div><dt>Card</dt><dd>Paid</dd></div>
@@ -498,7 +500,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
                   <span className="kb-play-wallet-sum kb-num">{orbs(wallet.balance)} → <b>{orbs(Math.max(0, after))}</b> solid</span>
                 </div>
               )}
-              <p className="kb-play-fine" role="status" aria-label="Cost">{shortWords || (!lands.ok ? plainRefusal(lands.why) : giftWords !== null ? plainRefusal(giftWords) : '')}</p>
+              <p className="kb-play-fine" role="status" aria-label="Cost">{shortWords || (!lands.ok ? sentence(lands.why, names) : giftWords !== null ? sentence(giftWords, names) : '')}</p>
             </div>}
           {lockedUntil !== null && named && <LockedOutNote character={named} until={lockedUntil} />}
           {unsettled && <p className="kb-play-fine" id={`${id}-unsettled`} role="status">Choose the card's settings above to set it.</p>}
@@ -508,7 +510,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
               : `${verb === 'Play' ? 'Playing' : 'Using'} is a public Act${hud ? ` under ${hud.name}'s name` : ''}. Only solid Aura is spent; the ghost doesn't count.`}
           </p>
         </div>
-        {refusal && <p role="alert" className="kb-notice" data-kb-tone="refusal">{refusal}</p>}
+        {refusal && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
         <ButtonRow>
           <GlassButton type="submit" kind="primary" disabled={blocked} {...(waitsOnThread || unsettled ? { 'aria-describedby': [waitsOnThread ? `${id}-thread` : '', unsettled ? `${id}-unsettled` : ''].filter(Boolean).join(' ') } : {})}>{again ? `${verb} again anyway` : setting ? (named ? `Set face down as ${named.name}` : 'Set face down') : hud ? `${verb} as ${hud.name}` : verb}</GlassButton>
           <GlassButton onClick={onClose}>Cancel</GlassButton>

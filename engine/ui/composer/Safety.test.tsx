@@ -10,6 +10,7 @@ import { LOST_ANSWER, type Id } from '../data/api.ts';
 import { renderIn } from '../test-world.tsx';
 import { Composer } from './Composer.tsx';
 import { openThread, replyBox, threadWorld } from './support.tsx';
+import { sentence } from '../glass/sentence.ts';
 
 beforeEach(() => {
   localStorage.clear();
@@ -49,7 +50,7 @@ describe('an answer that never came back', () => {
     const box = await say('It did not.');
     w.fake.seed.loseNextAnswer(false);
     await userEvent.click(screen.getByRole('button', { name: 'Send' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(LOST_ANSWER);
+    expect(await screen.findByRole('alert')).toHaveTextContent(sentence(LOST_ANSWER, []));
     expect(screen.getByRole('alert')).toHaveTextContent(/not in the thread/u);
     expect(box).toHaveValue('It did not.');
     expect(post(3)).toBeNull();
@@ -94,7 +95,7 @@ describe('an answer that never came back', () => {
     await userEvent.type(box, ' (fixed)');
     w.fake.seed.loseNextAnswer(false);
     await userEvent.click(within(mine).getByRole('button', { name: 'Save' }));
-    expect(await within(mine).findByRole('alert')).toHaveTextContent(LOST_ANSWER);
+    expect(await within(mine).findByRole('alert')).toHaveTextContent(sentence(LOST_ANSWER, []));
     expect(box).toHaveValue('post 2 (fixed)');
     w.fake.seed.loseNextAnswer(true);
     await userEvent.click(within(mine).getByRole('button', { name: 'Save again anyway' }));

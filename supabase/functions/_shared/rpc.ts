@@ -44,6 +44,13 @@ export class DatabaseError extends Error {
 }
 
 /**
+ * The database may have run the request: its answer could not be read (a 2xx whose body is not JSON, or a proxy's page).
+ * Only PostgREST's own JSON error means a statement was refused and nothing was written; this is still a DatabaseError for
+ * callers that do not care, but a caller deciding whether sending again is safe must tell the two apart.
+ */
+export class UnreadableAnswer extends DatabaseError {}
+
+/**
  * Whether an error is PostgREST's refusal of the session itself (a bearer it cannot verify, or one
  * whose role may not call the function): a 401 with no hint. A refusal a SQL function raises for a
  * player carries its hint, and is not this.
@@ -127,8 +134,8 @@ export function postgrest(options: PostgrestOptions): Db {
         let body: unknown = null;
         try { body = text ? JSON.parse(text) : null; } catch {
           // Not PostgREST's JSON (a proxy's page): an error with the status, or a reply nothing can read.
-          if (!response.ok) throw new DatabaseError(`${fn}: HTTP ${response.status} ${text.slice(0, 200)}`, '', response.status);
-          throw new DatabaseError(`${fn}: an answer that is not JSON`, '', response.status);
+          if (!response.ok) throw new UnreadableAnswer(`${fn}: HTTP ${response.status} ${text.slice(0, 200)}`, '', response.status);
+          throw new UnreadableAnswer(`${fn}: an answer that is not JSON`, '', response.status);
         }
         if (!response.ok) {
           const b = (body ?? {}) as { code?: string; message?: string; details?: string; hint?: string };

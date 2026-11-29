@@ -26,6 +26,7 @@ import { PageHead } from '../glass/PageHead.tsx';
 import { shortDate } from '../postbit/dates.ts';
 import { AdminPages } from './AdminPages.tsx';
 import { trophyArt } from './trophy-art.ts';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 import './trophies.css';
 
 /** Turns the file an admin chose into the WebP the trophy-art function takes; the browser's own io, loaded only when a picture is chosen. */
@@ -69,7 +70,7 @@ function Said({ write, id }: { readonly write: ReturnType<typeof useWrite>; read
   return (
     <>
       <div role="status" className="kb-trophies-status">{write.busy ? 'Working…' : write.status}</div>
-      {write.problem !== '' && <p role="alert" id={`${id}-problem`} className="kb-trophies-problem">{write.problem}</p>}
+      {write.problem !== '' && <RefusalLine id={`${id}-problem`} className="kb-trophies-problem">{write.problem}</RefusalLine>}
     </>
   );
 }
@@ -139,6 +140,7 @@ export function TrophiesScreen({ makeArt = browserArt }: { readonly makeArt?: (f
         Give a trophy, grant gear, make a one-off trophy for an event run by hand, and take an award back. Plain words: nothing here is in character.
       </CalmRegion>
       <AdminPages current="trophies" />
+      {/* refusal-line: the screen's own sentence, never server text */}
       {failed && <CalmRegion as="p" className="kb-trophies-note" role="alert">This page could not be read. Reload the page to try again.</CalmRegion>}
       {awards && failures && (
         <div className="kb-trophies-grid">

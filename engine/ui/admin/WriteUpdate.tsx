@@ -26,6 +26,7 @@ import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { FieldCount } from '../glass/FieldCount.tsx';
 import { UpdateArticle } from '../updates/UpdateArticle.tsx';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 import './write-update.css';
 
 /** The most changes an update lists (supabase/migrations/0062_updates.sql, update_payload_problem). */
@@ -145,7 +146,7 @@ export function WriteUpdate({ onWritten, initial }: WriteUpdateProps) {
         </ButtonRow>
         <div id={`${id}-why`} aria-live="polite" className="kb-write-update-why">{why}</div>
         <div role="status" className="kb-write-update-status">{posted ? 'Posted. Every player has it in their alerts.' : ''}</div>
-        {refusal && <p role="alert" className="kb-write-update-refusal">{refusal}</p>}
+        {refusal && <RefusalLine className="kb-write-update-refusal">{refusal}</RefusalLine>}
       </form>
       <CalmRegion as="section" className="kb-write-update-preview" aria-labelledby={`${id}-preview`}>
         <h3 id={`${id}-preview`} className="kb-write-update-preview-head">What everyone will see</h3>
