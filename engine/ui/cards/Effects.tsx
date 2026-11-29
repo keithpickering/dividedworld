@@ -51,6 +51,7 @@ import { currentVersion, resolveWritten, versionAt, versionsOf } from './written
 import { actsOnPost, createPlays, hiddenByRewind, inPlayOrder, keepingKeys, livePlays, nextEnd, playOf, playsFallingOn, readSurface, shownPlays, TIMER_MOST, useAt, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
 import { createClaims, NO_INK } from './claims.ts';
 import { createCovers, CoversCtx, type Covers } from './obscure.ts';
+import { usePressGate } from './press-gate.ts';
 import { WORDS_BOX } from './body.ts';
 import { surfaceMost, type CardRules, type Reach } from '../../rules/cards.ts';
 import type { Span } from '../../rules/types.ts';
@@ -264,7 +265,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   /* The slot is the outermost thing here, so a play landing on the post mid-compose (a layer wrapping the words) never moves it in the tree: it would remount, and the card's drawing with it. */
   const slot = (inner: ReactNode) => (composing && play && Compose && bodyEl ? <ComposeSlot composing={composing} Compose={Compose} post={post} play={play} body={bodyEl}>{inner}</ComposeSlot> : inner);
   /* The post's words sit in `bodyEl`, a div the slot owns (so it is one element however the layers wrap it), innermost inside every layer but a card that writes's. */
-  const plain = (inner: ReactNode) => (composing && Compose && bodyEl ? <CoversCtx.Provider value={covering}><WordsIn el={bodyEl}>{inner}</WordsIn></CoversCtx.Provider> : <CoversCtx.Provider value={covering}><div {...{ [WORDS_BOX]: '' }}>{inner}</div></CoversCtx.Provider>);
+  const plain = (inner: ReactNode) => (composing && Compose && bodyEl ? <CoversCtx.Provider value={covering}><WordsIn el={bodyEl} covers={covering}>{inner}</WordsIn></CoversCtx.Provider> : <CoversCtx.Provider value={covering}><WordsBox covers={covering}>{inner}</WordsBox></CoversCtx.Provider>);
   if (layers.every((l) => l.acting.length === 0) && !momentAct && !presenting) return <>{slot(plain(words))}</>;
   /* Each layer's cards in the order each was first played there; `nestOrder` says the order they nest in. */
   const firsts = layers.flatMap((l) => [...new Set(l.acting.map((p) => p.card))].map((key): Wrap => ({ reach: l.reach, key, mine: l.acting.filter((p) => p.card === key), of: l.of })));
@@ -437,8 +438,16 @@ function ComposeSlot({ composing, Compose, post, play, body, children }: {
   );
 }
 
+/** The post's words box, the plain block that holds them (`WORDS_BOX`), with the press gate on it (press-gate.ts): a press where a card covers the words does nothing to them. */
+function WordsBox({ covers, children }: { readonly covers: Covers; readonly children: ReactNode }) {
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  usePressGate(box, covers);
+  return <div {...{ [WORDS_BOX]: '' }} ref={setBox}>{children}</div>;
+}
+
 /** The post's words inside the compose's own body element, wherever in the tree the layers put it: the element is the slot's, so it never changes. */
-function WordsIn({ el, children }: { readonly el: HTMLDivElement; readonly children: ReactNode }) {
+function WordsIn({ el, covers, children }: { readonly el: HTMLDivElement; readonly covers: Covers; readonly children: ReactNode }) {
+  usePressGate(el, covers);
   const host = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { const h = host.current; if (h && el.parentNode !== h) h.appendChild(el); });
   return <><div ref={host} className="kb-compose-body" />{createPortal(children, el)}</>;
@@ -759,7 +768,7 @@ export function MomentEffects({ moment, place, nameOf, onView, children }: {
   }, [counted, parts.above, ui.cards, writing, written]);
   /* The words box holds the words and the writing cards' wraps; every other wrap is outside it, as in PostEffects. */
   let wrapped: ReactNode = children;
-  const words = (node: ReactNode) => <CoversCtx.Provider value={covering}><div {...{ [WORDS_BOX]: '' }}>{node}</div></CoversCtx.Provider>;
+  const words = (node: ReactNode) => <CoversCtx.Provider value={covering}><WordsBox covers={covering}>{node}</WordsBox></CoversCtx.Provider>;
   if (order.inside === 0) wrapped = words(wrapped);
   for (const [rank, { key, reach, mine, written: tails }] of order.list.entries()) {
     const Effect = ui.cards.find((c) => c.key === key)!.Effect!;
