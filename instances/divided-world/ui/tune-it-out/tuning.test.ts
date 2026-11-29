@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { catchRoll, fresh, nudge, settingsOf, signal, slip, stateWords, turnedBy, type Plane, type TuneSettings } from './tuning.ts';
+import { catchRoll, deal, fresh, nudge, settingsOf, signal, slip, stateWords, turnedBy, type Plane, type TuneSettings } from './tuning.ts';
 
 const S: TuneSettings = { snowWidth: 0.18, rollWidth: 0.18, tolerance: 0.025, channelWidth: 0.08 };
 const STATION: Plane = { x: 0.6, y: 0.4 };
@@ -140,4 +140,47 @@ test('a step never exceeds the lock window: at the widest step and narrowest tol
     for (let i = 0; i < 400 && !locked; i++) { x = nudge(x, -c.step); locked = Math.abs(x - station) < c.tolerance; }
     assert.ok(locked, `stepping down never locked station ${station}`);
   }
+});
+
+/** Dice that walk a fixed sequence, so a deal is repeatable. */
+const dice = (...v: number[]) => { let i = 0; return () => v[i++ % v.length]!; };
+const FIVE = ['a', 'b', 'c', 'd', 'e'];
+
+test('a deal of three from five keys has no repeat, whatever the dice say', () => {
+  for (const seed of [0, 0.1, 0.5, 0.99]) {
+    const d = deal(3, FIVE, dice(seed, 1 - seed, 0.37));
+    assert.equal(d.length, 3);
+    assert.equal(new Set(d).size, 3, d.join());
+    for (const k of d) assert.ok(FIVE.includes(k));
+  }
+});
+
+test('a deal of three from two keys repeats round: every key is used, and none past the library', () => {
+  const d = deal(3, ['x', 'y'], dice(0.2, 0.8, 0.5));
+  assert.equal(d.length, 3);
+  assert.deepEqual(new Set(d), new Set(['x', 'y']));
+});
+
+test('a kept key survives where it is, and the rest are dealt around it without repeating it', () => {
+  const d = deal(3, FIVE, dice(0, 0, 0, 0), [undefined, 'c', undefined]);
+  assert.equal(d[1], 'c');
+  assert.equal(new Set(d).size, 3);
+});
+
+test('a kept key the library lost is dealt again, and a nothing-to-deal library deals nothing', () => {
+  const d = deal(2, ['a', 'b', 'c'], dice(0.5), ['gone', 'b']);
+  assert.equal(d[1], 'b');
+  assert.ok(['a', 'c'].includes(d[0]!), d[0]);
+  assert.deepEqual(deal(2, [], dice(0.5)), []);
+  assert.deepEqual(deal(0, FIVE, dice(0.5)), []);
+});
+
+test('the same dice give the same deal', () => {
+  assert.deepEqual(deal(4, FIVE, dice(0.3, 0.9, 0.1, 0.6)), deal(4, FIVE, dice(0.3, 0.9, 0.1, 0.6)));
+});
+
+test('a fresh set is dealt a key for each station from the keys it is given', () => {
+  const f = fresh(dice(0.2, 0.7, 0.4), 3, S, FIVE);
+  assert.equal(f.deal.length, 3);
+  assert.equal(new Set(f.deal).size, 3);
 });

@@ -24,10 +24,10 @@ vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => {
 /* Two channels with clips, so that "only the nearest loads" has a nearest; each is voiced by the bars' tone slot. */
 vi.mock('./channels.ts', () => {
   const list = [
-    { key: 'a', caption: '[clip a]', sound: 'tuneItOut.bars', video: { webm: '/a.webm', mp4: '/a.mp4' } },
-    { key: 'b', caption: '[clip b]', sound: 'tuneItOut.card', video: { webm: '/b.webm', mp4: '/b.mp4' } },
+    { key: 'a', caption: '[clip a]', sound: 'tuneItOut.bars', clip: { webm: '/a.webm', mp4: '/a.mp4' } },
+    { key: 'b', caption: '[clip b]', sound: 'tuneItOut.card', clip: { webm: '/b.webm', mp4: '/b.mp4' } },
   ];
-  return { CHANNELS: list, channelAt: (i: number) => list[((i % 2) + 2) % 2] };
+  return { CHANNELS: list, LIBRARY: list, channelOf: (k: string | undefined) => list.find((c) => c.key === k) };
 });
 
 /* The view's two observers: one for how much of the post shows, one (with a margin) for whether it is near. */
@@ -44,14 +44,15 @@ const play: CardPlay = { id: 'play-1', card: 'tune-it-out', layer: 1, caster: 'c
 const cover = () => ({ shut: 1, total: 1, open: vi.fn(), encore: vi.fn() }) satisfies RowCover;
 const release = () => vi.fn(async (id: string) => ({ ok: true as const, value: { play: id, releasedAt: '2026-11-28T10:01:00.000Z' } }));
 const keep = (kept: unknown) => localStorage.setItem('kb-reader:play-1', JSON.stringify(kept));
-const kept = () => JSON.parse(localStorage.getItem('kb-reader:play-1') ?? 'null') as { station: { x: number; y: number }; dials: { x: number; y: number }; channels: { x: number; y: number }[] } | null;
+const kept = () => JSON.parse(localStorage.getItem('kb-reader:play-1') ?? 'null') as { station: { x: number; y: number }; dials: { x: number; y: number }; channels: { x: number; y: number }[]; deal?: string[] } | null;
 const STATION = { x: 0.6, y: 0.4 };
 const NO_CHANNELS = { 'tuneItOut.channels': 0 };
 function show(over: { dials?: { x: number; y: number }; channels?: { x: number; y: number }[]; released?: boolean; settings?: Record<string, number>; c?: RowCover; rel?: ReturnType<typeof release> } = {}) {
   const c = over.c ?? cover();
   const rel = over.rel ?? release();
   const channels = over.channels ?? [];
-  keep({ station: STATION, dials: over.dials ?? { x: 0.3, y: 0.1 }, channels });
+  /* Station i is dealt the library's i-th key (a, b, a, ...), so which clip a station plays does not depend on the dice. */
+  keep({ station: STATION, dials: over.dials ?? { x: 0.3, y: 0.1 }, channels, deal: channels.map((_, i) => (i % 2 === 0 ? 'a' : 'b')) });
   const view = renderInWorld(
     <TuneItOutCover plays={[play]} cover={c} post="p1" released={new Set(over.released ? [play.id] : [])} release={rel} />,
     { settings: { cardSettings: { ...(channels.length === 0 ? NO_CHANNELS : { 'tuneItOut.channels': channels.length }), ...over.settings } } as never },
@@ -272,7 +273,7 @@ describe('what a reader keeps', () => {
     fireEvent.keyDown(fine(), { key: 'PageUp' });
     fireEvent.keyDown(hold(), { key: 'ArrowRight' });
     act(() => { vi.advanceTimersByTime(500); });
-    expect(kept()).toEqual({ station: STATION, dials: { x: expect.closeTo(0.34, 6), y: expect.closeTo(0.108, 6) }, channels: [] });
+    expect(kept()).toEqual({ station: STATION, dials: { x: expect.closeTo(0.34, 6), y: expect.closeTo(0.108, 6) }, channels: [], deal: [] });
     cleanup();
     renderInWorld(<TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} />, { settings: { cardSettings: NO_CHANNELS } as never });
     expect([now(fine()), now(hold())]).toEqual([340, 108]);
@@ -372,6 +373,36 @@ describe('the channels', () => {
     expect(Math.hypot(moved.x - STATION.x, moved.y - STATION.y)).toBeGreaterThanOrEqual(0.2);
     expect(moved).not.toEqual({ x: 0.2, y: 0.8 });
     expect(screen.getByRole('status')).not.toHaveTextContent('[clip');
+  });
+});
+
+describe('the deal', () => {
+  test('a kept set with no deal (as kept before clips) is dealt from the library, keeps its dials, and is written back with one', () => {
+    const dials = { x: 0.31, y: 0.12 };
+    keep({ station: STATION, dials, channels: [{ x: 0.2, y: 0.8 }, { x: 0.9, y: 0.1 }] });
+    renderInWorld(<TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} />, { settings: { cardSettings: { 'tuneItOut.channels': 2 } as never } as never });
+    const k = kept()!;
+    expect(k.dials).toEqual(dials);
+    expect(k.station).toEqual(STATION);
+    expect(k.channels).toHaveLength(2);
+    expect(k.deal).toHaveLength(2);
+    expect([...k.deal!].sort()).toEqual(['a', 'b']);
+  });
+
+  test('a dealt key the library no longer has is dealt again', () => {
+    keep({ station: STATION, dials: { x: 0.3, y: 0.1 }, channels: [{ x: 0.2, y: 0.8 }], deal: ['gone'] });
+    renderInWorld(<TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} />, { settings: { cardSettings: { 'tuneItOut.channels': 1 } as never } as never });
+    expect(['a', 'b']).toContain(kept()!.deal![0]);
+  });
+
+  test('a slip deals that station a fresh key, one not on the set while the library has a spare', () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, 'random').mockReturnValue(0.9);
+    show({ dials: { x: 0.2, y: 0.8 }, channels: [{ x: 0.2, y: 0.8 }], settings: { 'tuneItOut.segmentMs': 5000 } });
+    expect(kept()!.deal).toEqual(['a']);
+    act(() => { vi.advanceTimersByTime(5100); });
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(kept()!.deal).toEqual(['b']);
   });
 });
 

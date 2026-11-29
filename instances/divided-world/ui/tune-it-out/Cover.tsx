@@ -17,11 +17,11 @@ import { readerMemory } from '../../../../engine/ui/cards/reader-memory.ts';
 import type { CardPlay, CoverProps, RowCover } from '../../../../engine/ui/cards/types.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { useFeel } from '../../../../engine/ui/glass/motion.ts';
-import { channelAt } from './channels.ts';
+import { channelOf, LIBRARY } from './channels.ts';
 import { Dial } from './Dial.tsx';
 import { NOISE, noiseFrames } from './noise.ts';
 import { setSetWords } from './status.ts';
-import { catchRoll, fresh, nudge, placeChannels, rollText, settingsOf, signal, slip, snowText, stateWords, type Config, type Plane } from './tuning.ts';
+import { catchRoll, deal, fresh, nudge, placeChannels, rollText, settingsOf, signal, slip, snowText, stateWords, type Config, type Plane } from './tuning.ts';
 import './tune-it-out.css';
 
 /** The reveal at the lock (design section 4.2): the roll catches with a bounce, the picture gives a degauss wobble, then the frame and dials fade away. */
@@ -46,20 +46,34 @@ function imagesOf(g: CanvasRenderingContext2D): ImageData[] {
   return snowImages;
 }
 
-/** What a reader keeps of their set: where the post is on the plane, where their dials are, and where the false stations are. */
-interface Kept { station: Plane; dials: Plane; channels: Plane[] }
+/** What a reader keeps of their set: where the post is on the plane, where their dials are, where the false stations are, and which library key each station plays. */
+interface Kept { station: Plane; dials: Plane; channels: Plane[]; deal: string[] }
+const KEYS = LIBRARY.map((c) => c.key);
 const isUnit = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 1;
 const isPlane = (v: unknown): v is Plane => typeof v === 'object' && v !== null && isUnit((v as Plane).x) && isUnit((v as Plane).y);
 function parseKept(raw: unknown): Kept | null {
   const r = raw as Partial<Kept> | null;
   if (typeof r !== 'object' || r === null || !isPlane(r.station) || !isPlane(r.dials) || !Array.isArray(r.channels) || !r.channels.every(isPlane)) return null;
-  return { station: r.station, dials: r.dials, channels: r.channels };
+  /* A set kept before clips has no deal: it is accepted as it is, so the reader keeps their dials, and startOf deals it. */
+  const dealt = Array.isArray(r.deal) ? r.deal.filter((k): k is string => typeof k === 'string') : [];
+  return { station: r.station, dials: r.dials, channels: r.channels, deal: dealt };
+}
+
+/** The key a slipping station is dealt: one not on the set where the library has a spare, else any but its own, else its own. */
+function redeal(k: Kept, i: number, random: () => number): string {
+  const own = k.deal[i];
+  const pick = (from: string[]): string | undefined => from[Math.min(from.length - 1, Math.floor(random() * from.length))];
+  return pick(KEYS.filter((key) => !k.deal.includes(key))) ?? pick(KEYS.filter((key) => key !== own)) ?? own ?? '';
 }
 
 /** The reader's set: what they kept, with the false stations laid again if the instance now has a different number of them, or a fresh one. */
 function startOf(kept: Kept | null, cfg: Config): Kept {
-  if (!kept) return fresh(Math.random, cfg.channels, cfg);
-  return kept.channels.length === cfg.channels ? kept : { ...kept, channels: placeChannels(cfg.channels, kept.station, Math.random) };
+  if (!kept) return fresh(Math.random, cfg.channels, cfg, KEYS);
+  const channels = kept.channels.length === cfg.channels ? kept.channels : placeChannels(cfg.channels, kept.station, Math.random);
+  /* What is missing, or no longer in the library, is dealt; what is kept stays. */
+  const dealt = deal(cfg.channels, KEYS, Math.random, kept.deal);
+  const same = channels === kept.channels && dealt.length === kept.deal.length && dealt.every((k, i) => k === kept.deal[i]);
+  return same ? kept : { ...kept, channels, deal: dealt };
 }
 
 type Phase = 'tuning' | 'catch' | 'degauss' | 'fade' | 'open';
@@ -88,7 +102,7 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
   const [near, setNear] = useState(false);
   const sig = signal(kept.dials, kept.station, kept.channels, cfg);
   const tuning = phase === 'tuning';
-  const on = typeof sig.on === 'number' ? channelAt(sig.on) : undefined;
+  const on = typeof sig.on === 'number' ? channelOf(kept.deal[sig.on]) : undefined;
 
   const root = useRef<HTMLDivElement>(null);
   const pic = useRef<HTMLDivElement>(null);
@@ -217,7 +231,7 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
     if (listening === null || through) return;
     const t = setTimeout(() => {
       const k = live.current.kept;
-      setKept({ ...k, channels: k.channels.map((c, i) => (i === listening ? slip(c, k.station, Math.random) : c)) });
+      setKept({ ...k, channels: k.channels.map((c, i) => (i === listening ? slip(c, k.station, Math.random) : c)), deal: k.deal.map((d, i) => (i === listening ? redeal(k, i, Math.random) : d)) });
       setSurge(true);
       later(SURGE_MS, () => setSurge(false));
     }, cfg.segmentMs);
@@ -234,7 +248,7 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
     hiss.current = h;
     return () => { hiss.current = null; h.stop(150); };
   }, [showing, play.id]);
-  const voiceKey = showing && on ? on.sound : null;
+  const voiceKey = showing && on?.sound ? on.sound : null;
   useEffect(() => {
     if (voiceKey === null) return;
     const h = heard.current.loop(voiceKey, { id: `tune-it-out:${play.id}:voice` });
@@ -309,8 +323,8 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
   /* The clip plays only while its channel is the picture and is paused when it is not. */
   const video = useRef<HTMLVideoElement>(null);
   const nearestNow = kept.channels.reduce<number>((best, c, i) => (best < 0 || Math.abs(kept.dials.x - c.x) < Math.abs(kept.dials.x - kept.channels[best]!.x) ? i : best), -1);
-  const clipNow = drawn && nearestNow >= 0 ? channelAt(nearestNow) : undefined;
-  const clipPlays = clipNow?.video !== undefined && on?.key === clipNow.key && tuning;
+  const clipNow = drawn && nearestNow >= 0 ? channelOf(kept.deal[nearestNow]) : undefined;
+  const clipPlays = clipNow?.clip !== undefined && on?.key === clipNow.key && tuning;
   useEffect(() => {
     const v = video.current;
     if (!v) return;
@@ -324,7 +338,7 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
   /* The clip that is loaded is the channel nearest the fine tuning, and only while the post is near the view. */
   const clip = clipNow;
   /* The clip is muted: a clip's own sound is unbuilt until the owner's clips arrive (channels.ts); the channel's generated loop is what sounds. */
-  const clipShows = clip?.video !== undefined && on?.key === clip.key;
+  const clipShows = clip?.clip !== undefined && on?.key === clip.key;
   const lit = !tuning || sig.locked;
   const snowShown = !tuning ? 0 : surge ? 1 : Math.min(1, 0.08 + sig.snow * 1.02);
   const hold = surge ? 1 : sig.roll;
@@ -340,10 +354,10 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
           <div className="dw-tune-pic" data-dw-pic="" ref={pic} inert style={reduced ? { transform: `skewX(${(hold * 12).toFixed(1)}deg)` } : undefined} />
         </div>
         <canvas ref={chan} className="dw-tune-chan" style={{ display: on?.draw && !clipShows && sig.snow < 0.999 ? undefined : 'none' }} />
-        {clip?.video ? (
+        {clip?.clip ? (
           <video key={clip.key} ref={video} className="dw-tune-clip" muted playsInline loop preload="auto" hidden={!clipShows}>
-            <source src={clip.video.webm} type="video/webm" />
-            <source src={clip.video.mp4} type="video/mp4" />
+            <source src={clip.clip.webm} type="video/webm" />
+            <source src={clip.clip.mp4} type="video/mp4" />
           </video>
         ) : null}
         <canvas ref={snow} className="dw-tune-snow" width={NOISE.w} height={NOISE.h} style={{ opacity: snowShown }} />

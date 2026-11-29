@@ -77,14 +77,36 @@ export const knobDegrees = (value: number, turns: number): number => value * tur
 /** Where the false stations go for a reader whose post is at `station`: each away from it, anywhere else on the plane. */
 export const placeChannels = (n: number, station: Plane, random: () => number): Plane[] => Array.from({ length: n }, () => slip({ x: random(), y: random() }, station, random));
 
-/** What a reader starts with: a station on the plane (in the middle four fifths), false channels away from it, and dials that are not already on it. */
-export function fresh(random: () => number, channels: number, s: TuneSettings): { station: Plane; dials: Plane; channels: Plane[] } {
+/**
+ * A key for each of `n` stations, dealt from `keys` at random. A kept key that is still in `keys` stays where it was; the rest are dealt around them. While `keys` has at least `n` no key is dealt twice;
+ * past that the list repeats round (every key once before any twice). A `keep` entry the library lost is dealt again. Pure: the dice are handed in.
+ */
+export function deal(n: number, keys: readonly string[], random: () => number, keep: readonly (string | undefined)[] = []): string[] {
+  if (keys.length === 0 || n <= 0) return [];
+  const out: (string | undefined)[] = Array.from({ length: n }, (_, i) => { const k = keep[i]; return k !== undefined && keys.includes(k) ? k : undefined; });
+  /* The pile is every key not yet on the set (every key again once the set holds them all), so a repeat comes only after the whole library is used. */
+  let pile: string[] = [];
+  for (let i = 0; i < n; i++) {
+    if (out[i] !== undefined) continue;
+    if (pile.length === 0) {
+      const held = new Set(out.filter((k): k is string => k !== undefined));
+      pile = keys.filter((k) => !held.has(k));
+      if (pile.length === 0) pile = [...keys];
+    }
+    const at = Math.min(pile.length - 1, Math.floor(random() * pile.length));
+    out[i] = pile.splice(at, 1)[0];
+  }
+  return out as string[];
+}
+
+/** What a reader starts with: a station on the plane (in the middle four fifths), false channels away from it and a key dealt each from `keys`, and dials that are not already on it. */
+export function fresh(random: () => number, channels: number, s: TuneSettings, keys: readonly string[] = []): { station: Plane; dials: Plane; channels: Plane[]; deal: string[] } {
   const station = { x: 0.1 + random() * 0.8, y: 0.1 + random() * 0.8 };
   const stations = placeChannels(channels, station, random);
   let dials = { x: random(), y: random() };
   for (let tries = 0; tries < 8 && signal(dials, station, stations, s).locked; tries++) dials = { x: random(), y: random() };
   if (signal(dials, station, stations, s).locked) dials = { x: station.x >= 0.5 ? 0.05 : 0.95, y: dials.y };
-  return { station, dials, channels: stations };
+  return { station, dials, channels: stations, deal: deal(channels, keys, random) };
 }
 
 /** The snow's word for how thick it is, and the roll's for how far off the hold is. */
