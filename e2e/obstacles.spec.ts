@@ -1,0 +1,342 @@
+import { expect, test, type Page } from '@playwright/test';
+import type { E2eWindow } from './glass-screens.ts';
+import { slogTyped } from './boxes.ts';
+import { settled } from './settled.ts';
+import { SMOKE } from '../instances/divided-world/ui/hot-box/smoke.ts';
+
+/**
+ * An obstacle blocks only what it sits on, in a browser (docs/plans/2026-11-29-obstacles-block-what-they-cover-plan.md, Task 8; design
+ * docs/plans/2026-11-29-obstacles-block-what-they-cover-design.md): a card that covers part of a post's words stops a reader only at the words it covers, and what lies clear of it is pressed,
+ * tabbed to, read out, selected, copied and quoted as on any post. The parts are Vitest's (engine/ui/cards/{obscure,press-gate,judge,copy,shown}, the Whoops!, Hot Box and Console Slog effects);
+ * what is here is what only a browser decides: a real touch, a real mouse press, a real Tab, a real selection and its clipboard, and the accessibility tree.
+ *
+ * Seeded as e2e/season-two-cards.spec.ts is: a thread through `__kbFake` with a post by Spritey, the cards cast by a third player's character, so the reader (the demo's player) owns none of it.
+ * Each case names the defect that turns it red, its poison, and `KB_POISON=<key>[,<key>]` (or `all`) plants it. A poison plants the defect in the page and never removes the card or skips the action: the case fails at the
+ * assertion its comment names. Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run, so a misspelled poison cannot pass for a green case.
+ */
+const POISON_KEYS = ['gate-stuck', 'gate-open', 'sweep-closes', 'copy-all', 'spans-open'] as const;
+const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
+for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/obstacles.spec.ts: ${POISON_KEYS.join(', ')}`);
+const poisoned = (key: (typeof POISON_KEYS)[number]): boolean => POISONED.has(key) || POISONED.has('all');
+test.use({ bypassCSP: true });
+
+const DESK = { width: 1280, height: 800 } as const;
+const PHONE = { width: 390, height: 844 } as const;
+
+const PLAY = { slog: '00000000-0000-4000-8000-000000000c01', hotbox: '00000000-0000-4000-8000-000000000c02', whoops: '00000000-0000-4000-8000-000000000c03' } as const;
+const TAG = 'THE-WORDS-OF-THE-OBSTACLES-POST';
+const SLOG_WORDS = `${TAG} The physics in the original engine were never the problem, and I will say so again. I played forty of the contest entries last weekend, and the ones that felt good all used the default settings. Anyway the new level editor is fine. Stop asking for slopes. That is all, and I will not be taking questions. Thank you for reading, and good night.`;
+/** The link the smoke sits over: a address nothing serves, answered by the case's own route so a click that opens it can be counted. */
+const SMOKE_LINK = 'https://links.test/under-the-smoke';
+const SMOKE_WORDS = `${TAG} The physics in the original engine were never the problem, and I will say so again. I played forty of the contest entries last weekend, and the ones that felt good all used [url=${SMOKE_LINK}]defaults[/url] there. Anyway the new level editor is fine. Stop asking for slopes. That is all, and I will not be taking questions. Thank you for reading, and good night.`;
+/** Three lines, each one line wide at the desktop's width; the second holds a link, and so does the third. */
+/** Nine paragraphs, a link to its own address mid-way along each (`line-1` to `line-9`): the splat covers the post's middle, and the case picks the covered link nearest its center to scrub and one far from it to leave inked. */
+const LINE_LINK = (n: number) => `https://links.test/line-${n}`;
+const WHOOPS_WORDS = `${TAG} start\n\n` + Array.from({ length: 9 }, (_, i) => `line ${i + 1} has some words before [url=${LINE_LINK(i + 1)}]link ${i + 1}[/url] and some after it`).join('\n\n');
+
+interface Play { readonly card: string; readonly id: string; readonly layer: number; readonly config?: Readonly<Record<string, unknown>>; readonly ends?: boolean }
+
+/** Plants a defect in the page when the case is poisoned that way: `fn` runs in the page with `arg`. */
+const plant = async <A>(page: Page, key: (typeof POISON_KEYS)[number], fn: (arg: A) => void, arg: A): Promise<void> => { if (poisoned(key)) await page.evaluate(fn as never, arg as never); };
+
+const article = (page: Page) => page.locator('article', { has: page.locator('.kb-act-main', { hasText: TAG }) }).last();
+const area = (page: Page) => article(page).locator('.kb-act-main[data-kb-content-area]').first();
+const wordsBox = (page: Page) => article(page).locator('[data-kb-words-box]').first();
+
+/** The page's sound is off, once for the page. */
+const quieted = new WeakSet<Page>();
+function quiet(page: Page): void {
+  if (quieted.has(page)) return;
+  quieted.add(page);
+  void page.addInitScript(() => { try { sessionStorage.setItem('kb-demo-preferences', JSON.stringify({ gameSound: 'off' })); } catch { /* not kept */ } });
+}
+
+/** Seeds a thread with the post and its plays through the fake, and opens it in the app. Returns once the post is drawn. */
+async function open(page: Page, plays: readonly Play[], words: string, size: { width: number; height: number }) {
+  await page.setViewportSize(size);
+  quiet(page);
+  await page.goto('/b/general');
+  await page.waitForFunction(() => '__kbFake' in globalThis);
+  const thread = await page.evaluate(({ plays, words }) => {
+    const w = globalThis as E2eWindow;
+    const fake = w.__kbFake;
+    const { characters } = w.__kbDemo;
+    const made = fake.seed.thread('general', characters.spritey, 'Obstacles', 'The thread the obstacles are on.');
+    const post = fake.seed.post(made.thread, characters.spritey, words);
+    const caster = fake.seed.character(fake.seed.account('obstacles-caster', { seasoned: true }), 'Casty', 'face');
+    plays.forEach((p) => {
+      const end = p.ends ? { ends: new Date(Date.now() + 3 * 86_400_000).toISOString(), at: Date.now() } : {};
+      fake.seed.card(caster, post, p.card, { layer: p.layer, live: true, config: p.config ?? {}, message: 'Obstacles', id: p.id, ...end });
+    });
+    return made.thread;
+  }, { plays, words });
+  await page.evaluate((t) => { history.pushState(null, '', `/t/${t}`); window.dispatchEvent(new PopStateEvent('popstate')); }, thread);
+  await expect(article(page)).toBeVisible({ timeout: 20_000 });
+  /* The post is marked, so that a plant in the page finds this post's words box and not the thread opener's. */
+  await article(page).evaluate((el) => el.setAttribute('data-obstacles-post', ''));
+  await page.evaluate(() => document.fonts.ready);
+  await article(page).scrollIntoViewIfNeeded();
+}
+
+/** What Tab reaches, one stop at a time, from the start of the post until focus leaves it (or `limit` stops): each stop's href, or its tag and label. */
+async function tabThrough(page: Page, limit: number): Promise<string[]> {
+  await article(page).evaluate((el) => { (document.activeElement as HTMLElement | null)?.blur(); el.setAttribute('data-kb-tab-start', ''); const s = getSelection()!; s.removeAllRanges(); const r = document.createRange(); r.setStart(el, 0); r.collapse(true); s.addRange(r); });
+  const seen: string[] = [];
+  for (let i = 0; i < limit; i++) {
+    await page.keyboard.press('Tab');
+    const stop = await page.evaluate(() => {
+      const e = document.activeElement;
+      if (!e || e === document.body) return null;
+      return { here: !!e.closest('[data-kb-tab-start]'), name: e.getAttribute('href') ?? `${e.tagName} ${e.getAttribute('aria-label') ?? ''}` };
+    });
+    if (!stop || !stop.here) break;
+    seen.push(stop.name);
+  }
+  return seen;
+}
+
+const HOT_BOX: Play = { card: 'hot-box', id: PLAY.hotbox, layer: 2, config: { color: '#ff69b4' }, ends: true };
+const smokeLink = (page: Page) => wordsBox(page).locator('a');
+
+/** The middle of the first line box of the words' link (a link may wrap), in the viewport. */
+const linkPoint = (page: Page) => smokeLink(page).evaluate((el) => { const r = el.getClientRects()[0]!; return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+
+/**
+ * Records the links a click would open. A click that reaches the window with its default not prevented is one the browser would navigate on (the links have no target, so it would leave the app and end the case); the recorder
+ * prevents it and notes the address. A press the engine's gate swallowed is stopped on the words box, in capture, and never gets here.
+ */
+async function armOpens(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (globalThis as unknown as { __opens: string[] }).__opens = seen;
+    window.addEventListener('click', (e) => { const a = (e.target as Element | null)?.closest('a[href]'); if (a && !e.defaultPrevented) { seen.push(a.getAttribute('href')!); e.preventDefault(); } });
+  });
+  return () => page.evaluate(() => [...(globalThis as unknown as { __opens: string[] }).__opens]);
+}
+
+/**
+ * Hot Box under Console Slog, on a phone with a finger: a first tap on smoke clears it and types nothing, a second tap at the same spot within the touch's hold lands and types, and tapping on types more.
+ * Poison `gate-stuck`: the words box made `inert` again after it is drawn (the old all-or-nothing cover). The second tap's assertion goes red: nothing is typed.
+ */
+test.describe('Hot Box on a phone', () => {
+  test.use({ hasTouch: true });
+
+  test('Console Slog under Hot Box: a first tap types nothing, a second at the same spot types, and ten taps type more', async ({ page }) => {
+    await open(page, [{ card: 'console-slog', id: PLAY.slog, layer: 1 }, HOT_BOX], SLOG_WORDS, PHONE);
+    const bar = area(page).locator('.dw-slog-bar');
+    const out = area(page).locator('[data-kb-slog-out]');
+    await expect(bar).toBeVisible();
+    await expect.poll(() => slogTyped(out), { message: 'nothing is typed at first' }).toBe(0);
+    const at = await bar.evaluate((el) => { el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: r.left + Math.min(r.width / 2, 120), y: r.top + r.height / 2 }; });
+    /* The defect: the words box is made inert again, as soon as it is drawn and each time it is redrawn. Fails at "the second tap types". */
+    await plant(page, 'gate-stuck', () => { const box = () => document.querySelector<HTMLElement>('[data-obstacles-post] [data-kb-words-box]'); setInterval(() => { const b = box(); if (b && !b.inert) b.inert = true; }, 20); }, undefined);
+    await page.touchscreen.tap(at.x, at.y);
+    await page.waitForTimeout(300);
+    expect(await slogTyped(out), 'a first tap on smoke clears it and types nothing').toBe(0);
+    await page.touchscreen.tap(at.x, at.y);
+    await expect.poll(() => slogTyped(out), { message: 'the second tap types' }).toBeGreaterThan(0);
+    const one = await slogTyped(out);
+    for (let i = 0; i < 10; i++) await page.touchscreen.tap(at.x, at.y);
+    await expect.poll(() => slogTyped(out), { message: 'ten more taps type more' }).toBeGreaterThan(one);
+  });
+});
+
+/**
+ * Hot Box, a mouse, a link in the words: with the mouse resting at the link its clearing is open there, and a click opens it; with that clearing gone (the mouse left the row and the clearing rolled shut) a press at the same
+ * spot is a press on smoke, so the link opens nothing.
+ * Poison `gate-open`: the press gate's listener never stands (`pressCovered` is never true, nothing is swallowed). The second click's assertion goes red: the link opened.
+ */
+test('Hot Box: a click on a link opens it where the mouse has cleared the smoke, and not once the clearing has closed', async ({ page }) => {
+  /* The defect: the press gate's `pointerdown` listener (and with it the swallowing of the press's other events) is never added on the words box. It has to be in before the post draws, so it is an init script. */
+  if (poisoned('gate-open')) await page.addInitScript(() => {
+    const add = EventTarget.prototype.addEventListener;
+    EventTarget.prototype.addEventListener = function (this: EventTarget, type: string, ...rest: unknown[]) {
+      if (type === 'pointerdown' && this instanceof HTMLElement && this.hasAttribute('data-kb-words-box') && (rest[1] === true || (typeof rest[1] === 'object' && (rest[1] as AddEventListenerOptions | null)?.capture))) return;
+      return (add as (...a: unknown[]) => void).call(this, type, ...rest);
+    } as typeof add;
+  });
+  await open(page, [HOT_BOX], SMOKE_WORDS, DESK);
+  const opened = await armOpens(page);
+  const link = smokeLink(page);
+  await expect(link).toBeVisible();
+  await link.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await settled(page, { loops: true });
+  const at = await linkPoint(page);
+  /* The mouse comes in over a few moves and rests: the smoke is drawn and its pointer heard a moment after the scroll. */
+  await page.mouse.move(at.x - 20, at.y, { steps: 4 });
+  await page.mouse.move(at.x + 5, at.y + 3, { steps: 5 });
+  await page.mouse.move(at.x, at.y, { steps: 4 });
+  await page.waitForTimeout(400);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect.poll(opened, { message: 'a click where the mouse has cleared the smoke opens the link' }).toEqual([SMOKE_LINK]);
+  /* The clearing goes: the pointer leaves the row (the model's own `pointerleave`) while the mouse stays where it is, and the clearing and its wake roll shut. */
+  await article(page).locator('.kb-act-grid').first().evaluate((grid) => { grid.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' })); });
+  await page.waitForTimeout(SMOKE.roll + SMOKE.wake + 500);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.waitForTimeout(800);
+  expect(await opened(), 'a click on the same link with no clearing there opens nothing more').toEqual([SMOKE_LINK]);
+});
+
+/**
+ * Hot Box, the keyboard: Tab never reaches a link under smoke. "Wave the smoke" held to the link and let go leaves its clearing open where it stopped, and once the roll has passed (the pointer's clearings never count for Tab) Tab reaches the link.
+ * On a phone: at the desktop's width the Lens stands beside the post and narrows it, so the words reflow when it closes and the released sweep's clearing is left on the old layout (reported with this task, not hidden by it).
+ * Poison `sweep-closes`: the sweep's resting clearing closed on release (the link is taken out of the Tab order again once the control is let go). The Tab assertion after the release goes red.
+ */
+test('Hot Box: Tab never reaches a link under smoke, and reaches it once the held sweep has passed and been let go', async ({ page }) => {
+  await open(page, [HOT_BOX], SMOKE_WORDS, PHONE);
+  const link = smokeLink(page);
+  await expect(link).toBeVisible();
+  const before = await tabThrough(page, 25);
+  expect(before.filter((s) => s.includes(SMOKE_LINK)), 'Tab does not reach the link under smoke').toHaveLength(0);
+  await article(page).locator('.kb-mark[data-kb-card="hot-box"]:not(.kb-ghost-mark)').click();
+  const wave = page.getByRole('button', { name: 'Wave the smoke' });
+  await expect(wave).toBeVisible();
+  await page.mouse.move(5, 5);
+  await wave.focus();
+  await page.keyboard.down('Enter');
+  /* The sweep travels the lines at its pace; it is let go the moment the link is open to a reader who tabs (the engine has put the link back in the order), so its clearing rests where the link is. */
+  await expect.poll(() => link.evaluate((el) => el.getAttribute('tabindex')), { message: 'the sweep reaches the link', timeout: 60_000, intervals: [30] }).not.toBe('-1');
+  await page.keyboard.up('Enter');
+  /* The Lens is a dialog, and Tab stays inside it: it is closed for the Tab to reach the post. */
+  await page.keyboard.press('Escape');
+  await expect(wave).toHaveCount(0);
+  /* The defect: the sweep's resting clearing closes on release, so the link is out of the Tab order again. Fails at "Tab reaches the link once the sweep has passed". */
+  await plant(page, 'sweep-closes', () => { const a = document.querySelector<HTMLElement>('[data-obstacles-post] [data-kb-words-box] a')!; setInterval(() => a.setAttribute('tabindex', '-1'), 10); }, undefined);
+  await page.waitForTimeout(SMOKE.roll + 300);
+  const after = await tabThrough(page, 25);
+  expect(after.filter((s) => s.includes(SMOKE_LINK)).length, 'Tab reaches the link once the sweep has passed and been let go').toBeGreaterThan(0);
+});
+
+/* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ Whoops! */
+
+/** The line scrubbed (its link is `line-5`), and the lines left inked (`line-8`, `line-9`, `line-2`). */
+const SCRUBBED = 5;
+const SCRUBBED_LINK = LINE_LINK(SCRUBBED);
+const INKED_LINKS = [2, 8, 9].map(LINE_LINK);
+
+/** Whoops! ink over the post, its tip put away, and the line of link 5 scrubbed away with the mouse; the lines two or more away stay inked. */
+async function scrubbedLine(page: Page): Promise<void> {
+  await open(page, [{ card: 'whoops', id: PLAY.whoops, layer: 1, config: { color: '#19e3ff', seed: 2591 } }], WHOOPS_WORDS, DESK);
+  await expect(article(page).locator('canvas.kb-whoops-ink').first()).toBeVisible();
+  await expect.poll(() => article(page).locator('a[data-kb-covered]').count(), { message: 'the ink covers the words, links included' }).toBe(9);
+  /* The first-ink tip stands over the post until it is put away; a stroke that crosses it would be a press on the tip. */
+  const tip = article(page).locator('.kb-callout').getByRole('button', { name: 'Got it' });
+  await tip.click({ timeout: 5000 }).catch(() => undefined);
+  await expect(article(page).locator('.kb-callout')).toBeHidden();
+  await area(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await settled(page, { loops: true });
+  const y = await linkLineY(page, SCRUBBED_LINK);
+  const box = (await area(page).boundingBox())!;
+  /* A pass is a press and a stroke along the line; a press while the field is being rebuilt is the page's, so each pass waits for the build to be back, and the thick of a splat takes some passes (e2e/whoops.spec.ts). */
+  for (let pass = 0; pass < 14; pass++) {
+    if ((await coveredLinks(page)).length < 9 && !(await coveredLinks(page)).includes(SCRUBBED_LINK)) break;
+    await built(page);
+    /* The press is in the splat's thick (a press with no ink under it is the page's); the stroke runs out to each side along the line. */
+    await page.mouse.move(box.x + box.width * 0.5, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.96, y, { steps: 16 });
+    await page.mouse.move(box.x + box.width * 0.04, y, { steps: 32 });
+    await page.mouse.up();
+    await page.waitForTimeout(150);
+  }
+}
+
+/** The post's field is built: a picture is held for each live layer in each band near the viewport (e2e/whoops.spec.ts holds the reading of it). */
+const built = (page: Page) => expect.poll(() => article(page).locator('.kb-whoops').first().evaluate((el) => {
+  const bands = (el.getAttribute('data-kb-bands') ?? '').split(' ').filter(Boolean).length;
+  const live = (el.getAttribute('data-kb-layers') ?? '').split(' ').filter((l) => l === 'live').length;
+  return bands > 0 && Number(el.getAttribute('data-kb-pictures')) === live * bands;
+}), { timeout: 20_000 }).toBe(true);
+
+/** The viewport y of the middle of the line a link is on. */
+const linkLineY = (page: Page, href: string) => wordsBox(page).locator(`a[href="${href}"]`).evaluate((el) => { const r = el.getClientRects()[0]!; return r.top + r.height / 2; });
+
+/** The addresses of the post's links that are covered now. */
+const coveredLinks = (page: Page) => wordsBox(page).locator('a[data-kb-covered]').evaluateAll((els) => els.map((e) => e.getAttribute('href') ?? ''));
+
+/**
+ * Whoops!, a partial scrub: the scrubbed line's link is clickable and reachable by Tab, and the links on inked lines are neither; a selection from the scrubbed line into the inked lines below it, copied, holds only the scrubbed
+ * words, and the selection's quote is the same.
+ * Poison `copy-all`: the copy listener never stands (the browser's own copy carries the covered words). The clipboard assertion goes red.
+ */
+test.describe('Whoops! partly scrubbed', () => {
+  test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
+
+  test('the scrubbed line\'s link is reached, the inked lines\' are not, and a copy and a quote leave the inked words out', async ({ page }) => {
+    /* The defect: the engine's `copy` listener on the words box is never added. It has to be out before the post draws, so it is an init script. */
+    if (poisoned('copy-all')) await page.addInitScript(() => {
+      const add = EventTarget.prototype.addEventListener;
+      EventTarget.prototype.addEventListener = function (this: EventTarget, type: string, ...rest: unknown[]) {
+        if (type === 'copy' && this instanceof HTMLElement && this.hasAttribute('data-kb-words-box')) return;
+        return (add as (...a: unknown[]) => void).call(this, type, ...rest);
+      } as typeof add;
+    });
+    await scrubbedLine(page);
+    const opened = await armOpens(page);
+    await expect.poll(() => coveredLinks(page), { message: 'the scrubbed line\'s link is no longer covered', timeout: 15_000 }).not.toContain(SCRUBBED_LINK);
+    const covered = await coveredLinks(page);
+    for (const href of INKED_LINKS) expect(covered, `the link on an inked line (${href}) is still covered`).toContain(href);
+
+    /* Tab: the scrubbed line's link is reached, the inked lines' are not. */
+    const seen = await tabThrough(page, 30);
+    expect(seen, 'Tab reaches the link on the scrubbed line').toContain(SCRUBBED_LINK);
+    for (const href of INKED_LINKS) expect(seen, `Tab never reaches the link on an inked line (${href})`).not.toContain(href);
+
+    /* A click: the link on the scrubbed line opens, the ones under the ink open nothing. */
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    const at = async (href: string) => { const r = await wordsBox(page).locator(`a[href="${href}"]`).evaluate((el) => { const q = el.getClientRects()[0]!; return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; }); return r; };
+    const clear = await at(SCRUBBED_LINK);
+    await page.mouse.click(clear.x, clear.y);
+    await expect.poll(opened, { message: 'a click on the scrubbed line\'s link opens it' }).toEqual([SCRUBBED_LINK]);
+    const under = await at(INKED_LINKS[1]!);
+    await page.mouse.click(under.x, under.y);
+    await page.waitForTimeout(600);
+    expect(await opened(), 'a click on an inked line\'s link opens nothing').toEqual([SCRUBBED_LINK]);
+
+    /* A selection from the scrubbed line down into the inked lines, copied, and quoted. */
+    await wordsBox(page).evaluate((root) => {
+      const text = (s: string) => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) if ((n.textContent ?? '').includes(s)) return n as Text; throw new Error(`no text holds ${s}`); };
+      /* From the start of line 5's words down to the clear edge of line 8's, across the covered middles of lines 5 to 7 (a selection that ends in a covered word is no selection of the post, so it ends in clear ones). */
+      const from = text('line 5 has some words before'), to = text('line 8 has');
+      const range = document.createRange();
+      range.setStart(from, 0);
+      range.setEnd(to, to.data.indexOf('line 8 has') + 'line 8 has'.length);
+      const s = getSelection()!;
+      s.removeAllRanges();
+      s.addRange(range);
+    });
+    /* The renderer holds covered words out of a selection (`user-select: none`), so a script's range would never carry them anyway. The case stands for a selection made before the ink landed, which does carry them, by lifting that: the engine's copy is the backstop that has to leave them out. */
+    await page.addStyleTag({ content: '[data-kb-covered] { -webkit-user-select: text !important; user-select: text !important; }' });
+    /* The offer is judged once the selection has settled (about 150 ms), before the copy. */
+    const quote = page.getByRole('button', { name: 'Quote the selected text' });
+    await expect(quote).toBeVisible();
+    await page.keyboard.press('ControlOrMeta+c');
+    /* The copy comes from the page's own `copy` event, a moment after the key. */
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()), { message: 'the clipboard holds the copy' }).toContain('link 5');
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied, 'the copy holds the scrubbed words').toContain('line 5 has some words before');
+    expect(copied, 'and none of the words the ink still covers (the links on the lines below)').not.toMatch(/link [1-46-9]/u);
+
+    await quote.click();
+    const said = await page.getByRole('textbox').last().inputValue();
+    expect(said, 'the quote holds the scrubbed words').toContain('link 5');
+    expect(said, 'and none of the words the ink still covers (the links on the lines below)').not.toMatch(/link [1-46-9]/u);
+  });
+});
+
+/**
+ * A screen reader's view: the post's accessibility tree holds the scrubbed line's words and none of an inked line's (Playwright's `page.accessibility` is gone from this version; the tree is read with `locator.ariaSnapshot()`).
+ * Poison `spans-open`: every covered span's `aria-hidden` removed, kept off as the page redraws. The assertion that the inked words are not in the tree goes red.
+ */
+test('A screen reader\'s view of a partly scrubbed post holds the scrubbed line\'s words and none of the inked lines\'', async ({ page }) => {
+  await scrubbedLine(page);
+  await expect.poll(() => coveredLinks(page), { message: 'the scrubbed line is no longer covered', timeout: 15_000 }).not.toContain(SCRUBBED_LINK);
+  /* The defect: a covered span is no longer hidden from a screen reader. */
+  await plant(page, 'spans-open', () => { const strip = () => document.querySelectorAll('[data-kb-covered][aria-hidden]').forEach((e) => e.removeAttribute('aria-hidden')); strip(); new MutationObserver(strip).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-hidden'] }); }, undefined);
+  const tree = await wordsBox(page).ariaSnapshot();
+  expect(tree, 'the scrubbed line\'s words are in the tree').toContain('link 5');
+  /* The splat leaves the edges of its lines clear, so what is read of an inked line is the words in its middle: its link. */
+  expect(tree, 'the inked lines\' links are not').not.toMatch(/link [1-46-9]/u);
+});
