@@ -8,7 +8,7 @@
  * A post is memoized on its Act, its person and its layout, and its reactions read their own tally
  * from the tallies store, so a reaction re-renders the post it is on and nothing else.
  */
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { BbCode } from '../bbcode/render.tsx';
 import { MoveTag } from '../board/MoveNotice.tsx';
 import { PostEffects, WriteLateNote } from '../cards/Effects.tsx';
@@ -36,6 +36,9 @@ import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
 import { lowerFirst } from '../copy-words.ts';
 import { cardNameOf } from '../../rules/card-names.ts';
 import { useKayfa } from '../context.tsx';
+import { watchInView } from '../shine/inView.ts';
+import { hudInset, onHudInset } from '../frame/hud-inset.ts';
+import { useTip, useTipsStore } from '../tips/Tips.tsx';
 import { ThreadCtx, useOwnerOf, useThread, type ThreadContext, type Under } from './context.ts';
 import { moveOffice } from '../board/move-words.ts';
 import { GroupMoveLine, RulingTag, rulingOf } from './GroupMove.tsx';
@@ -240,7 +243,7 @@ export const ActArticle = memo(function ActArticle({ act, person, layout, slid, 
 
 const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }: Props & { readonly cut?: Cut | undefined }) {
   const { thread, perPage, observer, plays, tallies, mine, nameOf: casterName, faceOf, pronounsOf, summary, know, knowAgain, visits, answered, authorOf } = useThread();
-  const { api, ui, instance } = useKayfa();
+  const { api, ui, instance, settings: { systemEnabled } } = useKayfa();
   const ref = useRef<HTMLElement>(null);
   const narrow = useNarrow();
   const seq = act.seq!;
@@ -285,6 +288,32 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
     wasEditing.current = editing;
   }, [editing]);
   const plain = act.kind === 'unmask';
+  /* The staff tip (docs/plans/2026-11-29-staff-tip-design.md, section 2): asked on the group span of a Core's postbit, once it is fully in view,
+     while the staff are on and the tip is unseen. The span is the postbit's own (found by its class after render, so nothing is handed to
+     Postbit and its memo holds); the stand-in a veil shows (office `anonymous`) draws no span, so it is left out here as well. The watch is
+     registered only while all of it holds; the tip's being unseen is read from the store as it changes (preferences loaded after the post is
+     drawn, a Got it or Skip all tips), so every post's watch is let go in the load the tip is seen or skipped. The HUD is fixed over the
+     bottom of the window, so its strip is not in view: the watch's viewport stops above the height the HUD publishes (--kb-hud-measured),
+     and the watch is made again when the HUD measures after the post's effect first runs or measures anew (a resize). */
+  const tips = useTipsStore();
+  const staffUnseen = useSyncExternalStore(tips.subscribe, () => tips.unseen('staff'), () => tips.unseen('staff'));
+  const staffRef = useRef<HTMLElement | null>(null);
+  const [badgeInView, setBadgeInView] = useState(false);
+  const isStaff = Boolean(person?.character.staff) && person?.character.office !== 'anonymous';
+  useEffect(() => {
+    staffRef.current = null;
+    if (!isStaff || plain || !systemEnabled || !staffUnseen) return;
+    const badge = ref.current?.querySelector<HTMLElement>('.kb-postbit-group') ?? null;
+    staffRef.current = badge;
+    if (!badge) return;
+    const watch = (h: number) => watchInView(badge, setBadgeInView, { threshold: 1, ...(h > 0 ? { rootMargin: `0px 0px -${h}px 0px` } : {}) });
+    let stop = watch(hudInset());
+    /* The new watch reports the span's state on its first callback: a remeasure that leaves the badge in view keeps a tip showing, and
+       one that leaves it under the HUD withdraws it, as leaving view does. */
+    const unlisten = onHudInset((h) => { stop(); stop = watch(h); });
+    return () => { unlisten(); stop(); setBadgeInView(false); staffRef.current = null; };
+  }, [staffUnseen, isStaff, plain, systemEnabled, person]);
+  useTip('staff', staffRef, { when: badgeInView });
   const [spinOrigin, setSpinOrigin] = useState<SpinOrigin | null>(null);
   /* A form the post's strip opens its Lens on: Report from the foot links, Appeal from a filed visit's tab (AppealCtx below). */
   const [ask, setAsk] = useState<FormAsk | null>(null);

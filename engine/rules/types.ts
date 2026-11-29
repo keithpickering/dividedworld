@@ -398,6 +398,8 @@ export interface Settings {
   readonly movedStubDays: number;
   /** How many hours before a season's end a Boss's meeting is told to write its farewell (in character) and its handoff note (out of character); a meeting outside the window is not. The bound is held in SQL's settings_held too. */
   readonly farewellWindowHours: number;
+  /** How many hours a meeting's talking point is read by a persona's posts after the meeting's slot, from 1 to 168 (a week); past it the persona has none until the next meeting. The bound is held in SQL's settings_held too. */
+  readonly talkingPointsHours: number;
   /** The most parts a bundle the Boss composes in a meeting holds (the design's section 5; 4 by default). The bound is held in SQL's settings_held too. */
   readonly bundleMostParts: number;
   /** The most parts a bundle a persona's file authors (an arc beat's template) holds. An authored bundle costs nothing from the bank, so it is bounded by what a writer may write (8 by default). */

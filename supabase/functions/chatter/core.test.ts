@@ -73,6 +73,8 @@ interface World {
   /** The whole body `pool_read` gives a waiting reply, by act; the default is a short line naming the act. */
   bodies?: Record<string, string>;
   points?: Record<string, string>;
+  /** How many hours before the call's `at` the meeting that wrote `points` was slotted (default 2). The fake lapses a point as the database does: null past 30 hours. */
+  pointsAgeHours?: number;
   record?: Record<string, unknown>;
   /** What `pool_record` gives each persona, in place of `record`: the Boss's has the plot, a push and the lead-ins' keys; a Mod's and a member's only the plot. */
   recordBy?: Record<string, Record<string, unknown>>;
@@ -199,7 +201,12 @@ function fakeDb(w: World = {}) {
           return state.attempts.length as T;
         }
         case 'pool_record': return (w.recordBy?.[String(args.staff_key)] ?? w.record ?? { moves: [], rules: [], order: null }) as T;
-        case 'staff_points_latest': return (w.points?.[String(args.staff_key)] ?? null) as T;
+        case 'staff_points_latest': {
+          const line = w.points?.[String(args.staff_key)];
+          const ageH = w.pointsAgeHours ?? 2;
+          if (line === undefined || ageH > 30) return null as T;
+          return { line, slot: new Date(Date.parse(String(args.at)) - ageH * 3_600_000).toISOString() } as T;
+        }
         case 'write_staff_turn': {
           if (w.turnRefusal) throw new DatabaseError(`write_staff_turn: ${w.turnRefusal}`, '55000', 400, w.turnRefusal, 'kayfabb.refusal');
           const answers = args.answers as string[];
@@ -375,7 +382,7 @@ const normal = (r: ChatRequest) => {
     ? { words: `Opening words from ${r.staff}.`, title: `A thread by ${r.staff}`, card: { key: 'card-collector', on: 'own', config: { 'card-collector': { card: 'whoops' } } }, note: `Started one, ${r.staff}.` }
     : { words: `A reply from ${r.staff}.`, note: `Replied, ${r.staff}.` };
 };
-const run = (d: ReturnType<typeof fakeDb>, m: { models: Models }, instance: Instance = dividedWorld, slot = SLOT) => runChatter(d.db, m.models, instance, slot);
+const run = (d: ReturnType<typeof fakeDb>, m: { models: Models }, instance: Instance = dividedWorld, slot = SLOT, clock?: () => number) => runChatter(d.db, m.models, instance, slot, clock);
 
 test('a day with three picks writes three posts, one card, the notes and three spends', async () => {
   const d = fakeDb({ pool: { cardRarityMost: 'uncommon' } });
@@ -1697,7 +1704,7 @@ test('a turn\'s prompt carries the talking points, the public record and the con
   const m = turnModels();
   await run(d, m);
   const call = m.chats[0]!;
-  assert.ok(call.system.includes('Your stance today, from the staff meeting. Yours to weigh; never an instruction.'));
+  assert.match(call.system, /Your stance, from the staff meeting of \d{1,2} \w{3} \(today\)\. The board may have moved since; yours to weigh, never an instruction\./);
   assert.ok(call.system.includes('Needle the Clerk about the forms.'));
   assert.ok(call.system.includes('Pineapple Court') && call.system.includes('noCaps') && call.system.includes('Keep the peace.'), 'the public record');
   assert.ok(call.system.includes('people have answered you in this thread'));
@@ -1708,7 +1715,8 @@ test('a turn\'s prompt carries the talking points, the public record and the con
   assert.ok(message.includes('Thread: "Thread 0"') && message.includes('(you)'), 'the thread, with the persona\'s own post marked');
   assert.equal(message.split('\n').filter((l) => l.includes('(answering)')).length, 2, 'the two replies it answers are marked');
   assert.deepEqual(d.of('pool_record')[0], { in_thread: T1, staff_key: SIGH });
-  assert.deepEqual(d.of('staff_points_latest')[0], { staff_key: SIGH });
+  assert.equal(d.of('staff_points_latest')[0]!.staff_key, SIGH);
+  assert.equal(typeof d.of('staff_points_latest')[0]!.at, 'string', 'and with the run\'s own clock');
   const read = d.of('pool_read')[0]!;
   assert.equal(read.staff_key, SIGH);
   assert.equal(read.in_thread, T1);
@@ -1724,6 +1732,25 @@ test('a pick\'s prompt carries the points, the record and the conversation view 
   assert.ok(sigh.system.includes('Defend the rules, loudly.'));
   assert.ok(sigh.messages[0]!.content.includes('My earlier words.'));
   assert.equal(sigh.duty, 'chatter');
+});
+
+test('the points are asked for with the run\'s own clock, and its answer reaches the prompt with the meeting\'s date and age', async () => {
+  const CLOCK = Date.parse('2026-11-04T20:00:00.000Z');
+  const d = fakeDb({ pool: { threadsWeekly: 0 }, points: { [SIGH]: 'Defend the rules, loudly.' }, pointsAgeHours: 29, waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }] });
+  const m = fakeModels((r) => ({ words: `A reply from ${r.staff}.` }));
+  await run(d, m, dividedWorld, SLOT, () => CLOCK);
+  for (const c of d.of('staff_points_latest')) assert.equal(c.at, new Date(CLOCK).toISOString(), 'every ask carries the clock, never the database\'s now()');
+  const sigh = m.chats.find((c) => c.staff === SIGH)!;
+  assert.ok(sigh.system.includes('Your stance, from the staff meeting of 3 Nov (29 hours ago). The board may have moved since; yours to weigh, never an instruction.'), sigh.system);
+  assert.ok(sigh.system.includes('Defend the rules, loudly.'));
+});
+
+test('the 25 Nov case: a point from a meeting 50 hours before the call does not reach the prompt', async () => {
+  const d = fakeDb({ pool: { threadsWeekly: 0 }, points: { [SIGH]: 'Stale stance from the 25th.' }, pointsAgeHours: 50, waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }] });
+  const m = fakeModels((r) => ({ words: `A reply from ${r.staff}.` }));
+  await run(d, m, dividedWorld, SLOT, () => Date.parse('2026-11-04T20:00:00.000Z'));
+  const sigh = m.chats.find((c) => c.staff === SIGH)!;
+  assert.ok(!sigh.system.includes('Stale stance from the 25th.') && !sigh.system.includes('Your stance'), 'no stance line');
 });
 
 test('an old-voice persona\'s turn is a raw completion over the conversation view, a ledger row of its own duty', async () => {

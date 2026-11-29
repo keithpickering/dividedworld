@@ -115,6 +115,8 @@ export const STEPS = [
   'node tools/check-gear-art.mjs',
   'node tools/test-sounds.mjs',
   'node tools/check-sounds.mjs',
+  'node --experimental-strip-types --no-warnings=ExperimentalWarning tools/test-clips.mjs',
+  'node --experimental-strip-types --no-warnings=ExperimentalWarning tools/check-clips.mjs',
   'node tools/test-theme.mjs',
   'node tools/check-theme.mjs',
   'node tools/test-theme-preview.mjs',
@@ -195,7 +197,9 @@ export const SCRIPTS = {
   'build:ci': 'node tools/build.mjs',
 };
 
-const NODE_STEP = /^node (tools\/[\w.-]+\.mjs)$/;
+/* A node step may carry only these node flags: `--experimental-strip-types` (a tool that imports TypeScript) and
+   `--no-warnings=<Name>`; any other flag (`--inspect-brk`, `--require`) is not a step the runner spawns. */
+const NODE_STEP = /^node((?: --(?:experimental-strip-types|no-warnings=\w+))*) (tools\/[\w.-]+\.mjs)$/;
 const NPM_STEP = /^npm run ([\w:.-]+)$/;
 const CHECK_STEP = 'npm run typecheck';
 
@@ -272,7 +276,7 @@ export function problems({ plain, checked, tracked, scripts, outside = OUTSIDE_T
   out.push(...reach);
   for (const s of flat) {
     const m = s.match(NODE_STEP);
-    if (m && !tracked.has(m[1])) out.push(`${s} names a file git does not track`);
+    if (m && !tracked.has(m[2])) out.push(`${s} names a file git does not track`);
   }
 
   /* Once: no tool step twice, after expansion. Sub-scripts may share a prep step that is
@@ -285,7 +289,7 @@ export function problems({ plain, checked, tracked, scripts, outside = OUTSIDE_T
   }
 
   /* Coverage: every check/test tool is in the build or excused, and no excuse is stale. */
-  const inBuild = new Set(flat.map((s) => s.match(NODE_STEP)?.[1]).filter(Boolean));
+  const inBuild = new Set(flat.map((s) => s.match(NODE_STEP)?.[2]).filter(Boolean));
   for (const f of tracked) {
     if (!/^tools\/(check|test)-[\w.-]+\.mjs$/.test(f)) continue;
     if (!inBuild.has(f) && !(f in outside)) out.push(`${f} is in neither the build nor OUTSIDE_THE_BUILD`);
@@ -304,9 +308,10 @@ export function problems({ plain, checked, tracked, scripts, outside = OUTSIDE_T
     if (!m) continue;
     const test = `tools/test-${m[1]}.mjs`;
     if (!tracked.has(test)) { out.push(`${f} has no ${test}`); continue; }
-    const at = flat.indexOf(`node ${f}`);
+    const file = (step) => step?.match(NODE_STEP)?.[2];
+    const at = flat.findIndex((step) => file(step) === f);
     if (at === -1) continue; // excused checks are covered above
-    if (flat[at - 1] !== `node ${test}`) out.push(`${test} must run immediately before ${f}`);
+    if (file(flat[at - 1]) !== test) out.push(`${test} must run immediately before ${f}`);
   }
 
   /* package.json: the two scripts call this file and hold no chain of their own. */
@@ -326,7 +331,7 @@ function tracked() {
 /** argv and a spawn shape for one step; the shapes are the two `problems()` admits. */
 function command(step) {
   let m;
-  if ((m = step.match(NODE_STEP))) return { file: process.execPath, args: [m[1]] };
+  if ((m = step.match(NODE_STEP))) return { file: process.execPath, args: [...m[1].split(' ').filter(Boolean), m[2]] };
   if ((m = step.match(NPM_STEP))) {
     /* Under npm, npm_execpath is npm's own entry point — spawn it with this node, which
        is portable and avoids a shell. Run bare, fall back to whatever `npm` resolves to. */

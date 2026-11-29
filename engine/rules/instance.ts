@@ -491,6 +491,8 @@ const SETTINGS: { readonly [K in keyof Settings]-?: (v: unknown) => string | nul
   movedStubDays: whole(1, 'days', 365),
   /** A month at most (720 hours): the window before a season's end in which the Boss writes its farewell and its handoff. SQL's settings_held holds the same. */
   farewellWindowHours: whole(1, 'hours', 720),
+  /** A week at most: how long a meeting's talking point is read by a persona's posts, counted from the meeting's slot. SQL's settings_held holds the same. */
+  talkingPointsHours: whole(1, 'hours', 168),
   /** A bundle holds one to sixteen parts, as SQL's settings_held holds: a composed bundle is bounded by a setting, never by what a model proposes. */
   bundleMostParts: whole(1, 'parts', 16),
   bundleAuthoredMostParts: whole(1, 'parts', 16),

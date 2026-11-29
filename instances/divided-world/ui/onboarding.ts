@@ -35,6 +35,10 @@ export const onboarding: OnboardingUi = Object.freeze({
       title: 'That is a card',
       line: 'Press a card\'s mark to open the Lens. It says what the card is doing to the post and how it ends.',
     },
+    staff: {
+      title: 'The Staff',
+      line: 'The game\'s moderation, a trifling thing, has been taken out of human hands and given to my fleet of Personality Cores. You can trust the Boss and Mod Bots to lead with great reason and nuance. (Results may vary)',
+    },
     shine: {
       title: 'This post is shiny',
       line: 'Tilt your phone and the light moves across it, like tilting a real foil card.',

@@ -2,7 +2,7 @@ import { stockLinesOf } from '../../../engine/system/stock.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runMeeting } from './core.ts';
-import { DatabaseError, type Db } from '../_shared/rpc.ts';
+import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
 import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
@@ -10,6 +10,7 @@ import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 const dividedWorld: WorldInstance = placeholderWorld(realInstance);
 import { AnswerRejected, LedgerWriteFailed, SchemaRefused } from '../_shared/models/index.ts';
 import { TransportFailure } from '../_shared/models/transport.ts';
+import { DIGEST_PARTS } from '../../../engine/system/digest.ts';
 import { MEETING_PARTS, movesAsk, partAsk, partRule, partSchema, type MeetingPartKey } from '../../../engine/system/meeting.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
@@ -58,14 +59,20 @@ interface World {
   bank?: number;
   /** The season's end, relative to NOW. */
   endsIn?: number;
+  /** The slot of the last good meeting, as meeting_context() hands it over (default: the day before SLOT; null: no meeting has been ok). */
+  lastSlot?: string | null;
+  /** How old the season is at NOW (default 30 days). */
+  seasonAge?: number;
   /** The moves the Boss inherits, as meeting_context() hands them over (absent: an older database that does not). */
   inheritanceDue?: unknown[];
   memories?: Record<string, Memory>;
   closed?: boolean;
   open?: boolean;
   failOn?: string | string[];
+  /** A digest part (a DIGEST_PARTS key) that fails with this error, once its own retries are spent; `'all'` fails every part. */
+  failParts?: Record<string, Error> | 'all';
   publicIds?: string[];
-  /** The digest's characters as system_digest hands them over (pronouns null: no profile row). */
+  /** The digest's characters as digest_characters hands them over (pronouns null: no profile row). */
   digestCharacters?: unknown[];
   boss?: string;
   /** The keys meeting_context() lists as a nomination's candidates (default: the roster but the Boss). */
@@ -102,7 +109,7 @@ interface World {
   predecessor?: unknown | null;
   /** The offices pool_context() lists, by persona key (boss, mod, member, waiting, benched); absent: none listed. */
   offices?: Record<string, string>;
-  /** The requests system_digest() lists as waiting (0424); absent: none, or an older database that does not. */
+  /** The requests digest_requests lists as waiting (0424); absent: none, or an older database that does not. */
   requests?: { id: number; requestAct: string; thread: string; title: string; board: string | null; boardName: string; askerName: string; staff: string; staffName: string; body: string; at: string; lapsesAt: string }[];
   /** The request threads where requests_ruled had no reply to write (no line given, no stock line set): no post, and no failure. */
   replySilent?: string[];
@@ -113,11 +120,26 @@ interface World {
 }
 function fakeDb(w: World = {}) {
   const calls: { fn: string; args: Record<string, any> }[] = [];
+  let inFlight = 0;
+  let mostInFlight = 0;
   const state = { closed: w.closed ?? false, open: w.open ?? false, applied: [] as Record<string, any>[], failed: [] as Record<string, any>[], meeting: 7 };
   const db: Db = {
     async rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
       calls.push({ fn, args });
       if ([w.failOn ?? []].flat().includes(fn)) throw new DatabaseError(`${fn}: the connection dropped`, '08006', 500);
+      const part = DIGEST_PARTS.find((p) => p.fn === fn);
+      if (part) {
+        // Each part answers `{ list, named }`; one that overlaps another is counted, and the wait lets an overlap show.
+        inFlight += 1;
+        mostInFlight = Math.max(mostInFlight, inFlight);
+        await new Promise((r) => setTimeout(r, 1));
+        inFlight -= 1;
+        const failure = w.failParts === 'all' ? new DatabaseError(`${fn}: canceling statement due to statement timeout`, '57014', 500, 'canceling statement due to statement timeout') : w.failParts?.[part.key];
+        if (failure) throw failure;
+        const whole: Record<string, unknown> = { threads: [{ thread: HOT, title: 'Pineapple', board: 'Mario Fan Games', posts: 4, heat: 1, controversy: 0.5, length: 9 }], boards: [{ id: HOT, name: 'Mario Fan Games', premise: 'Games by fans.', posts: 4 }], standings: [], moves: [], quotes: [], bossReactions: [], excerpts: [], conversations: [], ...(w.requests ? { requests: w.requests } : {}), ...(w.digest ?? {}) };
+        const list = whole[part.key];
+        return { list: list === undefined ? (part.key === 'standouts' ? { days: 7, cards: [], received: [], polls: [], ballots: [], spun: [], exchanges: [] } : []) : list, named: [], ...(part.key === 'boards' ? { boardDays: 21 } : {}), ...(part.key === 'requests' && w.requests ? { requestsWaiting: w.requests.length } : {}) } as T;
+      }
       switch (fn) {
         case 'instance_settings': return { economy: dividedWorld.settings.economy, systemEnabled: w.enabled ?? true } as T;
         case 'begin_meeting':
@@ -127,10 +149,9 @@ function fakeDb(w: World = {}) {
           return { status: 'begun', meeting: state.meeting } as T;
         case 'fail_meeting': state.failed.push(args); state.closed = true; return { status: 'closed' } as T;
         case 'meeting_context':
-          return { season: { startsAt: NOW - 30 * DAY, endsAt: NOW + (w.endsIn ?? 60 * DAY) }, boss: w.boss ?? BOSS, lastSlot: '2026-10-31T09:23:00.000Z', boards: [{ id: BOARD, name: 'Mario Fan Games' }, { id: BOARD2, name: 'Off Topic' }], successors: w.successors ?? dividedWorld.system.roster.map((b) => b.key).filter((k) => k !== (w.boss ?? BOSS)), ...(w.inheritanceDue ? { inheritanceDue: w.inheritanceDue } : {}), ...(w.mods ? { mods: w.mods } : {}), ...(w.rules ? { rules: w.rules } : {}), ...(w.groups ? { groups: w.groups } : {}), ...(w.machine ? { machine: w.machine } : {}), ...(w.arc ? { arc: w.arc } : {}), ...(w.plot ? { plot: w.plot } : {}), ...(w.leadIns ? { leadIns: w.leadIns } : {}), ...(w.handoffFacts !== undefined ? { handoffFacts: w.handoffFacts } : {}), ...(w.predecessor !== undefined ? { predecessor: w.predecessor } : {}), ...(w.nomination !== undefined ? { nomination: w.nomination } : {}) } as T;
+          return { season: { startsAt: NOW - (w.seasonAge ?? 30 * DAY), endsAt: NOW + (w.endsIn ?? 60 * DAY) }, boss: w.boss ?? BOSS, lastSlot: w.lastSlot === undefined ? '2026-10-31T09:23:00.000Z' : w.lastSlot, boards: [{ id: BOARD, name: 'Mario Fan Games' }, { id: BOARD2, name: 'Off Topic' }], successors: w.successors ?? dividedWorld.system.roster.map((b) => b.key).filter((k) => k !== (w.boss ?? BOSS)), ...(w.inheritanceDue ? { inheritanceDue: w.inheritanceDue } : {}), ...(w.mods ? { mods: w.mods } : {}), ...(w.rules ? { rules: w.rules } : {}), ...(w.groups ? { groups: w.groups } : {}), ...(w.machine ? { machine: w.machine } : {}), ...(w.arc ? { arc: w.arc } : {}), ...(w.plot ? { plot: w.plot } : {}), ...(w.leadIns ? { leadIns: w.leadIns } : {}), ...(w.handoffFacts !== undefined ? { handoffFacts: w.handoffFacts } : {}), ...(w.predecessor !== undefined ? { predecessor: w.predecessor } : {}), ...(w.nomination !== undefined ? { nomination: w.nomination } : {}) } as T;
         case 'pool_context': return { season: null, boss: w.boss ?? BOSS, predecessor: null, offices: w.offices ?? {}, characters: {}, boards: {}, lockouts: [] } as T;
-        case 'system_digest':
-          return { since: args.since, until: args.until, threads: [{ thread: HOT, title: 'Pineapple', board: 'Mario Fan Games', posts: 4, heat: 1, controversy: 0.5, length: 9 }], boards: [{ id: HOT, name: 'Mario Fan Games', premise: 'Games by fans.', posts: 4 }], boardDays: 21, standings: [], moves: [], quotes: [], bossReactions: [], excerpts: [], conversations: [], ...(w.requests ? { requests: w.requests } : {}), characters: w.digestCharacters ?? [{ id: ANN, name: 'Ann the Great', staff: false, pronouns: null }], ...(w.digest ?? {}) } as T;
+        case 'digest_characters': return (w.digestCharacters ?? [{ id: ANN, name: 'Ann the Great', staff: false, pronouns: null }]) as T;
         case 'character_groups': return (args.ids as string[]).map((id) => ({ id, group: id === ANN ? 'Trial Members' : 'Members' })) as T;
         case 'staff_notes_recent': return (w.notes ?? []) as T;
         case 'staff_career': return (w.career ?? { led: [], offices: [] }) as T;
@@ -155,7 +176,7 @@ function fakeDb(w: World = {}) {
       }
     },
   };
-  return { db, calls, state, count: (fn: string) => calls.filter((c) => c.fn === fn).length };
+  return { db, calls, state, count: (fn: string) => calls.filter((c) => c.fn === fn).length, mostInFlight: () => mostInFlight };
 }
 
 function fakeModels(reply: unknown | ((r: ChatRequest) => unknown), completion: string | Error | ((r: CompletionRequest) => string) = 'a very fine board indeed') {
@@ -193,7 +214,7 @@ test('a disabled System writes an off meeting and calls no model', async () => {
   assert.equal(m.completions.length, 0);
   assert.deepEqual(d.state.failed.map((f) => [f.meeting, f.outcome]), [[7, 'off']], 'the row is opened and closed off');
   assert.equal(d.count('apply_meeting'), 0);
-  assert.equal(d.count('system_digest'), 0, 'nothing is read for a meeting that does not happen');
+  assert.equal(d.calls.filter((c) => c.fn.startsWith('digest_')).length, 0, 'nothing is read for a meeting that does not happen');
 });
 
 test('seven moves with a bank of five and nine tenths queue five, and the trim is recorded', async () => {
@@ -209,6 +230,22 @@ test('seven moves with a bank of five and nine tenths queue five, and the trim i
   assert.equal(payload.moves.length, 5);
   assert.equal(payload.boss, BOSS);
   assert.deepEqual([payload.weekly_moves, payload.bank_cap], [5, 10], 'the reign\'s numbers: the database debits from the bank it computes itself');
+});
+
+test('the window starts at the last good meeting, at most seven days back, and never before the season', async () => {
+  const sinceOf = async (w: World): Promise<string> => {
+    const d = fakeDb(w);
+    await run(d.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds);
+    return d.calls.find((c) => c.fn === DIGEST_PARTS[0]!.fn)!.args.since as string;
+  };
+  const slotAt = Date.parse(SLOT);
+  // The context's lastSlot is the last meeting that was ok (0465), so after a failed meeting it is the slot before it: three days back here.
+  assert.equal(await sinceOf({ lastSlot: '2026-10-29T09:23:00.000Z' }), '2026-10-29T09:23:00.000Z', 'after a failed meeting the window starts at the last good slot');
+  assert.equal(await sinceOf({ lastSlot: new Date(slotAt - 10 * DAY).toISOString() }), new Date(slotAt - 7 * DAY).toISOString(), 'after ten days without a good meeting it is seven days back');
+  assert.equal(await sinceOf({ lastSlot: new Date(slotAt - 10 * DAY).toISOString(), seasonAge: 2 * DAY + 3 * H }), new Date(NOW - 2 * DAY - 3 * H).toISOString(), 'a season younger than that starts at the season');
+  assert.equal(await sinceOf({ lastSlot: null }), new Date(slotAt - DAY).toISOString(), 'the first meeting of an old season reads a day back, as it did');
+  assert.equal(await sinceOf({ lastSlot: null, seasonAge: 5 * H }), new Date(NOW - 5 * H).toISOString(), 'the first meeting of a young season starts at the season');
+  assert.equal(await sinceOf({ lastSlot: new Date(slotAt - 10_000).toISOString() }), new Date(slotAt - 60_000).toISOString(), 'a window is never shorter than a minute');
 });
 
 test('the call is a strong-tier meeting call for the Boss, naming the meeting, with a schema and rules', async () => {
@@ -227,10 +264,12 @@ test('the call is a strong-tier meeting call for the Boss, naming the meeting, w
   assert.match(r.messages[0]!.content, new RegExp(BOARD), 'the model is given the ids it may name');
   assert.match(r.messages[0]!.content, /Pineapple/);
   assert.match(r.messages[0]!.content, /Mario Fan Games \(Games by fans\.\): 4 posts in 21 days\./);
-  assert.ok(d.calls.findIndex((c) => c.fn === 'begin_meeting') < d.calls.findIndex((c) => c.fn === 'system_digest'));
-  const digest = d.calls.find((c) => c.fn === 'system_digest')!;
-  assert.equal(digest.args.since, '2026-10-31T09:23:00.000Z', 'the window starts where the last meeting\'s ended');
-  assert.equal(digest.args.until, SLOT);
+  assert.ok(d.calls.findIndex((c) => c.fn === 'begin_meeting') < d.calls.findIndex((c) => c.fn === DIGEST_PARTS[0]!.fn));
+  for (const part of DIGEST_PARTS) {
+    const call = d.calls.find((c) => c.fn === part.fn)!;
+    assert.equal(call.args.since, '2026-10-31T09:23:00.000Z', `${part.fn}: the window starts where the last meeting's ended`);
+    assert.equal(call.args.until, SLOT);
+  }
 });
 
 test('every character the model is shown carries its pronouns, a character with no profile row takes the instance default, and the Boss is told its own', async () => {
@@ -383,7 +422,7 @@ test('a merged answer the repair rejects closes the meeting rejected with each p
 });
 
 test('a database error is thrown, not swallowed, and so is an unrecorded model call', async () => {
-  const d = fakeDb({ failOn: 'system_digest' });
+  const d = fakeDb({ failOn: 'digest_characters' });
   await assert.rejects(run(d.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds), /connection dropped/);
   const e = fakeDb();
   await assert.rejects(run(e.db, fakeModels(new LedgerWriteFailed('the ledger is down')).models, quiet, SLOT, clock, noFeeds), /ledger is down/);
@@ -392,10 +431,10 @@ test('a database error is thrown, not swallowed, and so is an unrecorded model c
 });
 
 test('a meeting that throws after it begins closes its row failed with the real error, and the error is still thrown', async () => {
-  const d = fakeDb({ failOn: 'system_digest' });
+  const d = fakeDb({ failOn: 'digest_characters' });
   await assert.rejects(run(d.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds), /connection dropped/);
   assert.deepEqual(d.state.failed.map((f) => [f.meeting, f.outcome]), [[7, 'failed']]);
-  assert.match(d.state.failed[0]!.error, /system_digest: the connection dropped/);
+  assert.match(d.state.failed[0]!.error, /digest_characters: the connection dropped/);
   const e = fakeDb();
   await assert.rejects(run(e.db, fakeModels(new LedgerWriteFailed('the ledger is down')).models, quiet, SLOT, clock, noFeeds), /ledger is down/);
   assert.match(e.state.failed[0]!.error, /ledger is down/);
@@ -404,9 +443,140 @@ test('a meeting that throws after it begins closes its row failed with the real 
   assert.match(f.state.failed[0]!.error, /apply_meeting/);
 });
 
+const TIMEOUT = () => new DatabaseError('digest_excerpts: canceling statement due to statement timeout', '57014', 500, 'canceling statement due to statement timeout');
+
+test('26 Nov: a digest part that times out is left out, the meeting goes on and says so to the model and on its record', async () => {
+  const d = fakeDb({ failParts: { excerpts: TIMEOUT() } });
+  const m = fakeModels(answer([rename(0)]));
+  const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok', JSON.stringify(out));
+  assert.equal(d.state.applied.length, 1, 'its moves and points are applied');
+  assert.equal(d.state.applied[0]!.payload.moves.length, 1);
+  assert.equal(d.state.failed.length, 0);
+  const prompt = m.chats[0]!.messages[0]!.content;
+  assert.match(prompt, /These parts of the board could not be read today: the top posts\. Do not take them as empty\./);
+  assert.match(prompt, /Pineapple/, 'the parts that were read are shown');
+  assert.deepEqual(d.state.applied[0]!.payload.record.digest, { missing: [{ part: 'excerpts', error: 'digest_excerpts: canceling statement due to statement timeout', code: '57014' }] });
+  assert.equal(d.count('digest_excerpts'), 1, 'a part that fails is skipped, not retried');
+  const clean = fakeDb();
+  const cm = fakeModels(answer([rename(0)]));
+  await run(clean.db, cm.models, quiet, SLOT, clock, noFeeds);
+  assert.doesNotMatch(cm.chats[0]!.messages[0]!.content, /could not be read today/);
+  assert.deepEqual(clean.state.applied[0]!.payload.record.digest, { missing: [] });
+});
+
+test('a transport failure leaves a part out as a database error does, and any other error is thrown and closes the meeting', async () => {
+  const t = fakeDb({ failParts: { moves: new TransportError('fetch failed') } });
+  const out = await run(t.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok');
+  assert.deepEqual(t.state.applied[0]!.payload.record.digest.missing.map((x: any) => x.part), ['moves']);
+  const bug = fakeDb({ failParts: { moves: new TypeError('x is not a function') } });
+  await assert.rejects(run(bug.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds), /x is not a function/);
+  assert.deepEqual(bug.state.failed.map((f) => f.outcome), ['failed']);
+});
+
+test('a database error\'s details (which can carry a row\'s values) never reach the meeting record', async () => {
+  const SENTINEL = 'SECRET-ROW-VALUE-7731';
+  const d = fakeDb({ failParts: { excerpts: new DatabaseError(`digest_excerpts: boom (Key (owner)=(${SENTINEL}))`, '23505', 500, 'boom') } });
+  const out = await run(d.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok');
+  const record = d.state.applied[0]!.payload.record;
+  assert.doesNotMatch(JSON.stringify(record), new RegExp(SENTINEL));
+  assert.deepEqual(record.digest.missing, [{ part: 'excerpts', error: 'digest_excerpts: boom', code: '23505' }]);
+});
+
+test('the standouts part answers an object of lists, which is readable, and the digest carries it', async () => {
+  // digest_standouts_list answers `list: { days, cards, received, polls, ballots, spun, exchanges }` (the shape system_digest's `standouts` always had), not an array: every other part's list is one.
+  const standouts = { days: 7, cards: [{ character: HOT, name: 'Ann', count: 2 }], received: [], polls: [], ballots: [], spun: [], exchanges: [] };
+  const d = fakeDb({ digest: { standouts } });
+  const out = await run(d.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok');
+  assert.deepEqual(d.state.applied[0]!.payload.record.digest, { missing: [] });
+});
+
+test('a part that answers null, a non-object, an array or an object with no list is left out as unreadable, not thrown as a TypeError', async () => {
+  for (const bad of [null, 'text', 7, [], {}, { list: 'x' }]) {
+    const d = fakeDb();
+    const base = d.db.rpc.bind(d.db);
+    d.db.rpc = (async (fn: string, args: Record<string, unknown>) => (fn === 'digest_quotes' ? bad : base(fn, args))) as typeof d.db.rpc;
+    const out = await run(d.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds);
+    assert.equal(out.status, 'ok', JSON.stringify(bad));
+    assert.deepEqual(d.state.applied[0]!.payload.record.digest, { missing: [{ part: 'quotes', error: 'digest_quotes: an unreadable answer' }] });
+  }
+});
+
+test('once the digest read was attempted, every close carries digest.missing, empty when nothing was missing', async () => {
+  const a = fakeDb({ failOn: 'apply_meeting' });
+  await assert.rejects(run(a.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds), /connection dropped/);
+  assert.deepEqual(a.state.failed[0]!.record.digest, { missing: [] });
+  const b = fakeDb({ failOn: 'staff_memory_latest' });
+  await assert.rejects(run(b.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds), /connection dropped/);
+  assert.deepEqual(b.state.failed[0]!.record.digest, { missing: [] });
+});
+
+test('every part failing fails the meeting with the plain error, and the record keeps each part\'s error', async () => {
+  const d = fakeDb({ failParts: 'all' });
+  const m = fakeModels(answer());
+  await assert.rejects(run(d.db, m.models, quiet, SLOT, clock, noFeeds), /the digest could not be read: every part failed/);
+  assert.equal(m.chats.length, 0);
+  assert.equal(d.count('digest_characters'), 0, 'nothing is left to name');
+  assert.equal(d.state.failed.length, 1);
+  assert.equal(d.state.failed[0]!.error, 'the digest could not be read: every part failed');
+  assert.deepEqual(d.state.failed[0]!.record.digest.missing.map((x: any) => x.part), DIGEST_PARTS.map((p) => p.key));
+});
+
+test('a digest_characters failure after missing parts closes the row with those parts, not with none', async () => {
+  const d = fakeDb({ failParts: { excerpts: TIMEOUT() }, failOn: 'digest_characters' });
+  await assert.rejects(run(d.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds), /digest_characters/);
+  assert.deepEqual(d.state.failed[0]!.record.digest.missing.map((x: any) => x.part), ['excerpts']);
+});
+
+test('a ten-day-old last meeting is told as ten days ago, with the seven-day cap named', async () => {
+  const d = fakeDb({ lastSlot: new Date(Date.parse(SLOT) - 10 * DAY).toISOString() });
+  const m = fakeModels(answer());
+  await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  const prompt = m.chats[0]!.messages[0]!.content;
+  assert.match(prompt, /Your last meeting was 10 days ago; the meetings since did not happen\. This digest covers only the last 7 days\./);
+});
+
+test('the parts are read one at a time, in the digest\'s order, then the characters they name', async () => {
+  const d = fakeDb();
+  await run(d.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds);
+  assert.deepEqual(d.calls.filter((c) => c.fn.startsWith('digest_')).map((c) => c.fn), [...DIGEST_PARTS.map((p) => p.fn), 'digest_characters']);
+  assert.equal(d.mostInFlight(), 1, 'at most one part is in flight');
+});
+
+test('a part names the characters it holds, and digest_characters is asked for the union of them, once', async () => {
+  const d = fakeDb();
+  const base = d.db.rpc.bind(d.db);
+  d.db.rpc = (async (fn: string, args: Record<string, unknown>) => {
+    const got: any = await base(fn, args);
+    if (fn === 'digest_standings') return { ...got, named: [ANN, BOB] };
+    if (fn === 'digest_quotes') return { ...got, named: [BOB, HIDDEN] };
+    return got;
+  }) as Db['rpc'];
+  await run(d.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds);
+  const asked = d.calls.filter((c) => c.fn === 'digest_characters');
+  assert.equal(asked.length, 1);
+  assert.deepEqual([...asked[0]!.args.ids].sort(), [ANN, BOB, HIDDEN].sort());
+});
+
+test('a thread only the missing threads part held is repaired as an unknown id', async () => {
+  const move = rename(0, { kind: 'moveThread', params: { thread: HOT, board: BOARD2, into: '', name: '', premise: '' }, demand: undefined, expires_in_hours: 0, why: 'It belongs there.' });
+  const whole = fakeDb();
+  const wo = await run(whole.db, fakeModels(answer([move])).models, quiet, SLOT, clock, noFeeds);
+  assert.equal(wo.status, 'ok', JSON.stringify(wo));
+  assert.equal(whole.state.applied[0]!.payload.moves.length, 1, 'with the threads read, the thread may be named');
+  const d = fakeDb({ failParts: { threads: TIMEOUT() } });
+  const out = await run(d.db, fakeModels(answer([move])).models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok', JSON.stringify(out));
+  assert.equal(d.state.applied[0]!.payload.moves.length, 0);
+  assert.ok(out.trims.some((t: any) => t.path === 'moves[0].params.thread' && t.predicate === 'isThread'), JSON.stringify(out.trims));
+});
+
 test('if closing the row fails too, the original error is the one thrown', async () => {
-  const d = fakeDb({ failOn: ['system_digest', 'fail_meeting'] });
-  await assert.rejects(run(d.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds), /system_digest: the connection dropped/);
+  const d = fakeDb({ failOn: ['digest_characters', 'fail_meeting'] });
+  await assert.rejects(run(d.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds), /digest_characters: the connection dropped/);
   assert.equal(d.count('fail_meeting'), 1, 'the close was attempted');
 });
 
@@ -561,7 +731,7 @@ test('a retry of a slot already met does nothing, and a slot begun and never clo
   assert.equal(out.status, 'already met');
   assert.equal(m.chats.length, 0);
   assert.equal(d.count('apply_meeting'), 0);
-  assert.equal(d.count('system_digest'), 0);
+  assert.equal(d.calls.filter((c) => c.fn.startsWith('digest_')).length, 0);
 
   const crashed = fakeDb({ open: true });
   const cm = fakeModels(answer([rename(0)]));
@@ -787,7 +957,8 @@ test('no judgment reads who owns a mask: the meeting reads no owner, class or re
   const d = fakeDb(modWorld());
   const m = fakeModels(answer([], { orders: [orderFor(MOD_A, [BOARD], 1)] }));
   await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
-  const reads = new Set(d.calls.map((c) => c.fn));
+  // digest_boss_reactions is the one exemption: it reads only the reaction counts on the Boss's own public posts.
+  const reads = new Set(d.calls.map((c) => c.fn).filter((fn) => fn !== 'digest_boss_reactions'));
   assert.deepEqual([...reads].filter((fn) => /owner|class|reactor|reaction/.test(fn)), []);
   assert.ok(!/owner|reactor/i.test(m.chats[0]!.system.slice(m.chats[0]!.system.indexOf('Your Mod Bots.'))));
 });

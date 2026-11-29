@@ -87,6 +87,8 @@ test('a meeting with a fake model queues a rename, writes memory and profile ver
   assert.equal(row.slot, slot.replace('Z', '+00:00').replace(/\.000/, ''));
   assert.ok(Math.abs(row.bank_before - 3) < 0.01 && Math.abs(row.bank_after - 2) < 0.01);
   assert.equal(row.consecutive_failures, 0);
+  // The digest was read by the parts (0464) on the real migrations, and none was missing: the record says so.
+  assert.deepEqual(row.record.digest, { missing: [] }, JSON.stringify(row.record));
 
   // The ledger rows of the meeting's model calls, one for each part, name the meeting that was opened before it; no completion is asked for.
   const calls = JSON.parse(sql(`select coalesce(json_agg(json_build_object('duty', duty, 'staff', staff, 'outcome', outcome, 'model', model) order by id), '[]') from model_calls where meeting = ${first.meeting}`));

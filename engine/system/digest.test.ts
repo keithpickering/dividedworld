@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EXCERPT_WORDS } from './excerpt.ts';
 import { READ_WORDS } from './read.ts';
-import { CLIPS, DIGEST_MOST, renderDigest, standingWords, type Digest, type DigestConversation } from './digest.ts';
+import { CLIPS, DIGEST_MOST, DIGEST_PARTS, DIGEST_PART_WORDS, renderDigest, standingWords, type Digest, type DigestConversation } from './digest.ts';
 import type { Memory } from './memory.ts';
 import { PRONOUN_PRESETS } from '../rules/pronouns.ts';
 
@@ -524,4 +524,44 @@ test('a covered excerpt is never longer than the post limit, however long the co
   const text = renderDigest(d, memory, [], undefined, { ...seeOpts, covers: every, coveredMost: 20_000 });
   const plain = renderDigest(d, memory, [], undefined, seeOpts);
   assert.ok(text.length - plain.length <= 0, `${text.length} against ${plain.length}`);
+});
+
+test('a window longer than a day and a half says only what is true of where it starts, ahead of any part that could not be read', () => {
+  const line = (t: string) => t.split('\n').find((l) => l.startsWith('Your last meeting was') || l.startsWith('This digest covers'));
+  const H = 3_600_000;
+  const until = Date.parse(small.until);
+  const at = (ms: number) => new Date(ms).toISOString();
+  const day = (d: number) => ({ ...small, since: at(until - d * 24 * H) });
+  const last = (d: number) => ({ window: { lastMeetingAt: at(until - d * 24 * H), seasonStartsAt: until - 100 * 24 * H } });
+  assert.equal(line(renderDigest(day(2), null, [], undefined, last(2))), 'Your last meeting was 2 days ago; the meetings since did not happen.');
+  assert.equal(line(renderDigest(day(7), null, [], undefined, last(7))), 'Your last meeting was 7 days ago; the meetings since did not happen.');
+  assert.equal(line(renderDigest(day(1), null, [], undefined, last(1))), undefined, 'a one-day window is an ordinary meeting');
+  assert.equal(line(renderDigest(day(1.5), null, [], undefined, last(1.5))), undefined, 'a day and a half exactly is not longer than it');
+  assert.equal(line(renderDigest(day(1.6), null, [], undefined, last(1.6))), 'Your last meeting was 2 days ago; the meetings since did not happen.', 'rounded to whole days');
+  assert.equal(line(renderDigest(day(7), null, [], undefined, last(10))), 'Your last meeting was 10 days ago; the meetings since did not happen. This digest covers only the last 7 days.', 'the cap: the days come from the last meeting, not the window');
+  assert.equal(line(renderDigest(day(3), null, [])), undefined, 'a caller that says nothing of the window says nothing of past meetings');
+  const young = { window: { lastMeetingAt: null, seasonStartsAt: until - 3 * 24 * H } };
+  assert.equal(line(renderDigest(day(3), null, [], undefined, young)), 'This digest covers the 3 days since the season began.', 'a young season has no meetings to have missed');
+  assert.equal(line(renderDigest(day(3), null, [], undefined, { window: { lastMeetingAt: at(until - 9 * 24 * H), seasonStartsAt: until - 3 * 24 * H } })), 'This digest covers the 3 days since the season began.', 'a last meeting from before the season is not told');
+  assert.equal(line(renderDigest(day(3), null, [], undefined, { window: { lastMeetingAt: null, seasonStartsAt: until - 90 * 24 * H } })), undefined, 'no good meeting yet, season older than the window: nothing to say');
+  const both = renderDigest({ ...day(3), missing: ['threads'] }, null, [], undefined, last(3)).split('\n');
+  assert.match(both[1]!, /^Your last meeting was 3 days ago/, 'the heading\'s next line');
+  assert.match(both[2]!, /^These parts of the board could not be read today/);
+});
+
+test('parts that could not be read are named in plain words after the heading, in the digest\'s order, and a digest with none missing says nothing of it', () => {
+  const line = (t: string) => t.split('\n').find((l) => l.startsWith('These parts of the board could not be read today'));
+  assert.equal(line(renderDigest(small, memory, [])), undefined);
+  assert.equal(line(renderDigest({ ...small, missing: [] }, memory, [])), undefined);
+  // Given out of order, named in the order the sections are shown.
+  const text = renderDigest({ ...small, missing: ['conversations', 'excerpts', 'threads'] }, memory, []);
+  assert.equal(line(text), 'These parts of the board could not be read today: the busiest threads, the top posts, the conversations. Do not take them as empty.');
+  assert.equal(text.split('\n')[1], line(text), 'it follows the heading');
+  assert.ok(!/excerpts|bossReactions/.test(line(text)!), 'no field name reaches the model');
+});
+
+test('every part has plain words and a function of its own, and the list is frozen', () => {
+  assert.deepEqual(DIGEST_PARTS.map((p) => p.key).sort(), Object.keys(DIGEST_PART_WORDS).sort());
+  assert.equal(new Set(DIGEST_PARTS.map((p) => p.fn)).size, DIGEST_PARTS.length);
+  assert.ok(Object.isFrozen(DIGEST_PARTS));
 });
