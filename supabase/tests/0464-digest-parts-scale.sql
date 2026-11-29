@@ -194,7 +194,7 @@ begin
     sum_bounds := (select sum(pg_temp.bound_of(fn, case when weekly then win else 'day' end)) from parts);
     raise notice 'the % window: 0433''s whole bound %, the sum of the parts'' bounds %', win, pg_temp.whole_bound_of(win), sum_bounds;
     foreach label in array array['empty statistics', 'empty statistics, generic plans', 'true statistics'] loop
-            for f in select fn from parts where win = 'day' or weekly order by fn loop
+      for f in select fn from parts where win = 'day' or weekly order by fn loop
         n1 := (select v from sc where k = win || ' ' || f || ' ' || label); n2 := (select v from sc where k = 'grown ' || win || ' ' || f || ' ' || label);
         b := pg_temp.bound_of(f, win);
         raise notice '[%] % over the %: % rows of acts, % with 10,000 more Acts, bound %', label, f, win, n1, n2, b;

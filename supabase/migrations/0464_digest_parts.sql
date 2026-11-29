@@ -548,8 +548,10 @@ begin
     from conv c
     cross join lateral (
       select t.post_act, q.id as reply_act, q.thread as reply_thread, q.character as reply_by, q.current_payload as reply_payload
-      from (select tr.post_act, tr.quoting from turn_r tr where tr.thread = c.thread and tr.staff = c.staff order by tr.reactions desc, tr.at desc, tr.turn desc offset 0) t
+      from (select tr.post_act, tr.quoting, tr.reactions, tr.at, tr.turn from turn_r tr where tr.thread = c.thread and tr.staff = c.staff order by tr.reactions desc, tr.at desc, tr.turn desc offset 0) t
       cross join lateral (select y.id, y.thread, y.character, y.current_payload from acts_public y where y.id = t.quoting and y.character is not null offset 0) q
+      -- The order is stated beside the limit, so the turn chosen never rests on a plan keeping its input's order; the subquery's own order lets the plan stop at the first shown reply.
+      order by t.reactions desc, t.at desc, t.turn desc
       limit 1
     ) k
     cross join lateral (select y.id, y.current_payload from acts_public y where y.id = k.post_act offset 0) pa
