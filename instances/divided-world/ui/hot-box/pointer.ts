@@ -73,17 +73,24 @@ export function usePointerClearings(areaEl: HTMLElement | null, options: Pointer
     const lifted = (e: Event) => latest.current.lifted(e);
     const at = (e: PointerEvent) => { const r = area.getBoundingClientRect(); return { x: e.clientX - r.left - area.clientLeft, y: e.clientY - r.top - area.clientTop }; };
     /* Where the pointer is now: its clearing moves there, its speed is kept from its last three moves, and the trail takes the point. */
-    const track = (who: 'mouse' | 'touch', x: number, y: number, t: number) => {
+    const track = (who: 'mouse' | 'touch', x: number, y: number, t: number, by?: number) => {
       const m = model.current;
       if (m.mover !== who) m.moves = [];
       m.mover = who;
       m.moves = [...m.moves.slice(-2), { x, y, t }];
+      const before = m.trail.length > 0 ? m.trail[m.trail.length - 1] : undefined;
       m.trail = extendTrail(m.trail, x, y, t, latest.current.radius());
+      /* The point a press leaves is named for it, as its clearing is. */
+      const added = m.trail[m.trail.length - 1];
+      if (by !== undefined && added && added !== before && added.x === x && added.y === y) m.trail[m.trail.length - 1] = { ...added, by };
     };
     const follow = (e: PointerEvent) => {
       const m = model.current, { x, y } = at(e), t = now();
-      m.mouse = { x, y, openedAt: m.mouse?.openedAt ?? t, leftAt: null, hold: 0 };
-      track('mouse', x, y, t);
+      /* A press that finds no clearing under the mouse opens it itself, and is named for it (`by`): that press does not get through (`coveredForPress`). A mouse that has been there has its clearing already, as the reader sees it. */
+      const was = m.mouse !== null;
+      const by = m.mouse ? m.mouse.by : e.type === 'pointerdown' ? e.timeStamp : undefined;
+      m.mouse = { x, y, openedAt: m.mouse?.openedAt ?? t, leftAt: null, hold: 0, ...(by === undefined ? null : { by }) };
+      track('mouse', x, y, t, e.type === 'pointerdown' && !was ? e.timeStamp : undefined);
       return y;
     };
     /* The mouse's clearing closes where it is and rolls out, as when the pointer leaves the area. */
@@ -116,7 +123,7 @@ export function usePointerClearings(areaEl: HTMLElement | null, options: Pointer
       if (e.pointerType === 'touch') {
         /* A finger cannot stay in place and scroll too: its clearing is opened where it lands and holds `touchHold`, replacing the last. */
         const { x, y } = at(e), t = now(), m = model.current;
-        m.touch = { x, y, openedAt: t, leftAt: t, hold: SMOKE.touchHold };
+        m.touch = { x, y, openedAt: t, leftAt: t, hold: SMOKE.touchHold, by: e.timeStamp };
         m.mover = 'touch';
         m.moves = [{ x, y, t }];
         changed(y);
