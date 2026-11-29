@@ -3,15 +3,16 @@
  * one reads as a sentence whatever its source. The sources (SQL and edge texts, a screen's own words) stay as they are, and a prefix a
  * screen puts in front keeps working, because the sentence is made from the whole line.
  *
- * `sentence` changes casing and a final stop and nothing else: the first letter is capitalized when it is a lowercase letter and the text does
- * not open with a known name (a mask the player plays, a card's key or name), which keeps its own case; a period is added unless the text,
- * trailing whitespace trimmed, already ends in `.`, `!`, `?` or `…` (inside closing quotes or brackets or not). A sentence run through it again comes back the same. The names come from the
- * player's own store and the instance's public rules, so they decide only the case of one letter in text the server already sent; nothing
- * is requested, sent or timed ("A response never proves a private fact"). The sign-in and admin screens, and a story, draw without a
- * player or an instance, so both are read where there is one.
+ * `sentence` changes casing and a final stop and nothing else: the first letter is capitalized when it is a lowercase letter and the text
+ * does not open with the name of a mask the player plays, which keeps its own case; a period is added unless the text, trailing whitespace
+ * trimmed, already ends in `.`, `!`, `?` or `…` (inside closing quotes or brackets or not). A sentence run through it again comes back the
+ * same. Card keys and names are not among the names (the owner, #1315): a key opens a refusal only in quotes, which already keep it, a
+ * display name is already capitalized, and the key `this` would otherwise keep hundreds of refusals that open with the word "this"
+ * lowercase. The masks come from the player's own store, so they decide only the case of one letter in text the server already sent;
+ * nothing is requested, sent or timed ("A response never proves a private fact"). The sign-in and admin screens, and a story, draw without
+ * a player, so the masks are read where there is one.
  */
 import { useMemo, type ReactNode } from 'react';
-import { useKayfaIfAny } from '../context.tsx';
 import { usePlayerIfAny } from '../player.tsx';
 import { sentence } from './sentence.ts';
 
@@ -19,14 +20,10 @@ export { sentence };
 
 type DataAttributes = { readonly [name: `data-${string}`]: string | number | boolean | undefined };
 
-/** The names a refusal may open with: the player's own masks and each card's key and name in the instance's rules, where there are any. */
+/** The names a refusal may open with that keep their case: the player's own masks, where there is a player. */
 export function useRefusalNames(): readonly string[] {
   const characters = usePlayerIfAny()?.characters;
-  const cards = useKayfaIfAny()?.instance?.cards;
-  return useMemo(() => [
-    ...(characters ?? []).map((c) => c.name),
-    ...(cards ?? []).flatMap((c) => [c.key, c.name]),
-  ], [characters, cards]);
+  return useMemo(() => (characters ?? []).map((c) => c.name), [characters]);
 }
 
 export function RefusalLine({ children, as = 'p', ...rest }: { readonly children: string | null; readonly as?: 'p' | 'div'; readonly className?: string; readonly id?: string } & DataAttributes): ReactNode {

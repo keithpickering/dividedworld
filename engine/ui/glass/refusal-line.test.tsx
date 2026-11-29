@@ -104,22 +104,17 @@ describe('RefusalLine', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/^bob is locked out\.$/);
   });
 
-  test("inside a KayfaProvider, a card's key and name keep their case", () => {
-    const card = testInstance.cards[0]!;
-    const fake = buildWorld();
-    renderIn(fake, <><RefusalLine>{`${card.key} is face down`}</RefusalLine><RefusalLine>{`${card.name.toLowerCase()} is gone`}</RefusalLine></>);
-    const [byKey, byName] = screen.getAllByRole('alert');
-    expect(byKey).toHaveTextContent(new RegExp(`^${card.key} is face down\\.$`));
-    expect(byName).toHaveTextContent(new RegExp(`^${card.name.toLowerCase()} is gone\\.$`));
+  test("a card's key opens a refusal like any other word, so it is capitalized (the owner, #1315: only the player's own masks keep their case)", () => {
+    renderIn(buildWorld(), <><RefusalLine>this post already carries that card</RefusalLine><RefusalLine>{`${testInstance.cards[0]!.key} is face down`}</RefusalLine></>);
+    const [byThis, byKey] = screen.getAllByRole('alert');
+    expect(byThis).toHaveTextContent(/^This post already carries that card\.$/u);
+    const key = testInstance.cards[0]!.key;
+    expect(byKey).toHaveTextContent(new RegExp(`^${key.charAt(0).toUpperCase()}${key.slice(1)} is face down\\.$`, 'u'));
   });
 
-  test("the names hold every card's name as well as its key", () => {
+  test('the names hold no card key or card name', () => {
     function Names() { return <output>{JSON.stringify(useRefusalNames())}</output>; }
     renderIn(buildWorld(), <Names />);
-    const names = JSON.parse(screen.getByRole('status').textContent ?? '[]') as string[];
-    for (const card of testInstance.cards) {
-      expect(names).toContain(card.key);
-      expect(names).toContain(card.name);
-    }
+    expect(JSON.parse(screen.getByRole('status').textContent ?? '[]')).toEqual([]);
   });
 });
