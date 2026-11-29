@@ -424,15 +424,30 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
 
   /* What is drawn depends on the units, the place and the line colors alone: a sparkle's tick redoes neither. */
   const offsets = useMemo(() => charsOf(units), [units]);
-  /* The covers on the post, and the stretches of the typed words they hold, judged (judge.ts) when the covers change, the columns change or more is typed: never on a pointer move. */
-  const { covers, version } = useCovers();
+  /* The covers on the post, and the stretches of the words they hold (typed or not), judged (judge.ts) when the covers change, the columns change or the box resizes, never on a press or a pointer move. */
+  const { covers } = useCovers();
   const [held, setHeld] = useState<readonly (readonly [number, number])[]>(NO_RANGES);
+  /* The terminal's box resized, which can move a word with the columns unchanged (a font, a zoom, a neighbor): judged again. */
+  const [resized, setResized] = useState(0);
+  useLayoutEffect(() => {
+    const el = pre.current;
+    if (!drawn || !el || typeof ResizeObserver !== 'function') return;
+    let first = true;
+    const watch = new ResizeObserver(() => {
+      /* An observer reports once as it starts, which the judgment on mount already covers. */
+      if (first) { first = false; return; }
+      setResized((n) => n + 1);
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [drawn]);
   useLayoutEffect(() => {
     const el = pre.current;
     const found = drawn && el && covers.length > 0 ? judgeWords(el, 'data-kb-slog-at', (x, y) => covers.some((c) => (c.reading ?? c.at)(x, y))) : NO_RANGES;
     /* Only a different judgment sets the state, which is what ends the render it causes (the cut spans change no word's place). */
     setHeld((was) => (was.length === found.length && was.every((r, i) => r[0] === found[i]![0] && r[1] === found[i]![1]) ? was : found));
-  }, [drawn, covers, version, columns, shown, units]);
+    /* Not `shown`: the untyped words are laid out in place after the cursor, so a press moves none, and `cutOf` re-cuts the stored character ranges at render. `covers` is a new list whenever any cover changes (its `version` too). */
+  }, [drawn, covers, columns, units, resized]);
   const cut = useMemo(() => cutOf(held, offsets), [held, offsets]);
   const ink = useMemo<Ink>(() => ({ colors, cut, offsets }), [colors, cut, offsets]);
   const shownNodes = useMemo(() => draw(units, shown, ink), [units, shown, ink]);
@@ -453,14 +468,14 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     press();
   };
   const onPointerDown = (e: PointerEvent<HTMLDivElement>): void => {
-    /* A press the engine's gate judged covered (a cover over the point) does nothing: a tap on smoke clears and types nothing. */
+    /* The engine's gate stops a covered press in capture, before this runs; this check is defense in depth, for a press the gate did not see. */
     if (pressCovered(e.nativeEvent)) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (e.target instanceof Element && e.target.closest('a') !== null) return;
     bar.current?.focus({ preventScroll: true });
     press();
   };
-  /* An assistive technology's activation arrives as a click with no pointer before it (detail 0); a real click's press was its pointer's. */
+  /* An assistive technology's activation arrives as a click with no pointer before it (detail 0); a real click's press was its pointer's (and a covered click never gets here: the gate stops it in capture, so `pressCovered` is defense in depth). */
   const onClick = (e: MouseEvent<HTMLDivElement>): void => {
     if (e.detail !== 0 || pressCovered(e.nativeEvent)) return;
     if (e.target instanceof Element && e.target.closest('a') !== null) return;

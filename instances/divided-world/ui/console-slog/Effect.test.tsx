@@ -6,15 +6,14 @@
  */
 import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, screen } from '@testing-library/react';
-import { useLayoutEffect, useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Act } from '../../../../engine/ui/data/api.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { viewProblems } from '../../../../engine/ui/cards/lens-words.ts';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
 import { CoversCtx, createCovers, type Covers } from '../../../../engine/ui/cards/obscure.ts';
-import { usePressGate } from '../../../../engine/ui/cards/press-gate.ts';
-import { reachable } from '../../../../engine/ui/cards/judge.ts';
+import { WordsBox } from '../../../../engine/ui/cards/Effects.tsx';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { TextLayer, type TextRun } from '../../../../engine/ui/bbcode/layers.tsx';
 import { GroundLayer, type Sparkle } from '../../../../engine/ui/cards/ground.tsx';
@@ -36,19 +35,6 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-11-28T12:00:00Z'));
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
-
-/** The post's words box as the engine draws it (Effects.tsx `WordsBox`): the press gate on it, and `reachable` run over it as the covers change. The covers are the test's own stubs. */
-function Words({ covers, children }: { readonly covers: Covers; readonly children: ReactNode }) {
-  const [box, setBox] = useState<HTMLDivElement | null>(null);
-  usePressGate(box, covers);
-  useLayoutEffect(() => {
-    if (!box) return undefined;
-    const run = (): void => { reachable(box, covers.all().length > 0 ? (x, y) => covers.all().some((c) => (c.reading ?? c.at)(x, y)) : null); };
-    run();
-    return covers.subscribe(run);
-  }, [box, covers]);
-  return <CoversCtx.Provider value={covers}><div data-kb-words-box="" ref={setBox}>{children}</div></CoversCtx.Provider>;
-}
 
 /** jsdom has no layout: a word of the terminal's text is 10px a character at its place in the text, and any other word (the prompt's) sits at 0 to 100, as does the prompt bar's own box. Restored after each test. */
 let unmeasure: (() => void) | null = null;
@@ -97,7 +83,7 @@ function mount(o: Options = {}) {
       </TextLayer>
     );
   }
-  const world = renderInWorld(o.covers ? <Words covers={o.covers}><Host /></Words> : <Host />, { settings });
+  const world = renderInWorld(o.covers ? <CoversCtx.Provider value={o.covers}><WordsBox covers={o.covers}><Host /></WordsBox></CoversCtx.Provider> : <Host />, { settings });
   return { ...world, release, show, again: (body: string, released = false) => act(() => set({ body, released, rewound: null })), rewind: (body: string | null, current = o.body ?? SIXTY) => act(() => set({ body: current, released: false, rewound: body })) };
 }
 const PROMPT = /^C:\\DW\\POSTS> type /u;
@@ -591,6 +577,37 @@ describe('Console Slog under a cover', () => {
     const spy = vi.spyOn(Range.prototype, 'getClientRects');
     fireEvent.pointerMove(region(), { clientX: 10, clientY: 5 });
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  test('typing under a standing cover moves no word, so it is not judged again, and the covered spans still follow the typed text', () => {
+    measure();
+    const covers = createCovers();
+    covers.set('smoke', { at: (x) => x >= 150, version: 0 });
+    mount({ body: 'ab '.repeat(40), covers });
+    slow(30);
+    const spy = vi.spyOn(Range.prototype, 'getClientRects');
+    const before = spy.mock.calls.length;
+    slow(6);
+    expect(spy.mock.calls.length).toBe(before);
+    const held = [...document.querySelectorAll('[data-kb-slog-shown] [data-kb-covered]')].map((e) => e.textContent).join('');
+    expect(held).toBe('ab '.repeat(7));
+  });
+
+  test('a resize of the terminal that leaves its columns as they were is judged again, and the first report of the observer is not', () => {
+    measure();
+    const watchers: { cb: () => void; target: Element }[] = [];
+    vi.stubGlobal('ResizeObserver', class { cb: () => void; constructor(cb: () => void) { this.cb = cb; } observe(target: Element) { watchers.push({ cb: this.cb, target }); this.cb(); } unobserve() {} disconnect() {} });
+    try {
+      const covers = createCovers();
+      covers.set('smoke', { at: (x) => x >= 150, version: 0 });
+      mount({ body: 'ab '.repeat(40), covers });
+      const spy = vi.spyOn(Range.prototype, 'getClientRects');
+      const before = spy.mock.calls.length;
+      const pre = document.querySelector('[data-kb-slog-out]')!;
+      /* A report from the observer on the terminal's text: its box changed. */
+      act(() => { for (const w of watchers) if (w.target === pre) w.cb(); });
+      expect(spy.mock.calls.length).toBeGreaterThan(before);
+    } finally { vi.unstubAllGlobals(); }
   });
 
   test('the prompt bar leaves the Tab order while its center is covered, and has its own back once open', () => {

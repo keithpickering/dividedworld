@@ -522,8 +522,9 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
   return { on, covered };
 }
 
+/** Exported for tests of effects that draw inside the words. */
 /** The post's words box, the plain block that holds them (`WORDS_BOX`), with the press gate on it (press-gate.ts) and its words judged (`useJudgedWords`): a press where a card covers the words does nothing to them, and the covered words are hidden from a selection and a screen reader. */
-function WordsBox({ covers, children }: { readonly covers: Covers; readonly children: ReactNode }) {
+export function WordsBox({ covers, children }: { readonly covers: Covers; readonly children: ReactNode }) {
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   usePressGate(box, covers);
   useCopyGate(box, covers);
