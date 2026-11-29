@@ -144,6 +144,19 @@ describe('the vignette', () => {
   });
 });
 
+describe('the jolt\'s parts', () => {
+  test('are the banner, the nav, the page and the footer, and nothing of the HUD or the vignette', async () => {
+    setup();
+    const marked = [...document.querySelectorAll('[data-kb-jolt]')].map((e) => e.tagName);
+    expect(marked).toEqual(['HEADER', 'NAV', 'MAIN', 'FOOTER']);
+    expect(document.querySelector('.kb-frame')).not.toHaveAttribute('data-kb-jolt');
+    expect(document.querySelector('.kb-vignette')).not.toHaveAttribute('data-kb-jolt');
+    const h = await hud();
+    expect(h.closest('[data-kb-jolt]')).toBeNull();
+    expect(h.querySelector('[data-kb-jolt]')).toBeNull();
+  });
+});
+
 describe('the banner: the board\'s own', () => {
   test('holds the instance\'s name, then Index and the boards, and nothing of the glass', async () => {
     setup();

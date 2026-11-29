@@ -101,7 +101,7 @@ export function Frame({ children }: { readonly children: ReactNode }) {
         <PlayProvider>
         <div className="kb-frame" data-kb-loading={pending ? true : undefined}>
           <Wobble />
-          <header className="kb-banner">
+          <header className="kb-banner" data-kb-jolt="">
             {/* The name and, under it, the tagline: the masthead (frame.css, .kb-masthead). */}
             <div className="kb-masthead">
               <Link to="/" className="kb-logo">{ui.copy.siteName}</Link>
@@ -115,7 +115,7 @@ export function Frame({ children }: { readonly children: ReactNode }) {
               Boards
             </button>
           </header>
-          <nav id={navId} className="kb-nav" aria-label="Main" data-kb-open={open || undefined}>
+          <nav id={navId} className="kb-nav" data-kb-jolt="" aria-label="Main" data-kb-open={open || undefined}>
             <ul>
               {links.map((l) => (
                 <li key={l.to}><Link to={l.to} onClick={() => setOpen(false)}>{l.icon && <Icon name={l.icon} />}{l.label}</Link></li>
@@ -129,13 +129,13 @@ export function Frame({ children }: { readonly children: ReactNode }) {
               )}
             </ul>
           </nav>
-          <main ref={main} className="kb-page" tabIndex={-1} aria-busy={pending ? true : undefined}>{children}</main>
+          <main ref={main} className="kb-page" data-kb-jolt="" tabIndex={-1} aria-busy={pending ? true : undefined}>{children}</main>
           {/*
             * The footer ends every board page: the credit, two links (Source, where this deployment's source can be had, which AGPL section 13
             * asks of every deployment, and License & credits, the /license page), the credit for the theme's art while a theme with art is on
             * (links to the work and its license, as the license asks), and the instance's badges, which are decoration.
             */}
-          <footer className="kb-footer">
+          <footer className="kb-footer" data-kb-jolt="">
             <p className="kb-footer-credit">
               Powered by KayfaBB
               <span className="kb-footer-links">
