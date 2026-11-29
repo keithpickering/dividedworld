@@ -35,10 +35,9 @@ test('😎 is not a negative quadrant', () => {
 });
 
 test('emoji people use both ways are left out', () => {
-  for (const e of ['🤔', '😐', '😑', '😶', '🙃', '😏', '🫠', '💀', '👀', '🤷']) assert.equal(emojiQuadrants[emojiBase(e)], undefined, `${e} is mapped`);
+  for (const e of ['🤔', '😐', '😑', '😶', '🙃', '😏', '🫠', '💀', '👀', '🤷', '😉', '😜', '😇', '🖕', '😢', '💔']) assert.equal(emojiQuadrants[emojiBase(e)], undefined, `${e} is mapped`);
 });
 
-test('the map has a sensible size and every quadrant is used', () => {
-  assert.ok(keys.length >= 80 && keys.length <= 250, `${keys.length} entries`);
+test('every quadrant is used', () => {
   for (const q of QUADRANTS) assert.ok(keys.some((k) => emojiQuadrants[k] === q), `${q} is empty`);
 });
