@@ -16,7 +16,7 @@
  *    owner's how-to, `README.md` (which the plan adds beside the clips, past the design's list): a stray
  *    file is a fault of its own, named, and so is a folder;
  * 3. every key is kebab case, and no key has two rows;
- * 4. every caption is non-blank and in `[brackets]`, and every source is non-blank;
+ * 4. every caption is non-blank, in `[brackets]` and not the `[TODO]` tools/cut-clip.mjs leaves for the owner, and every source is non-blank;
  * 5. no clip is over 75 s, read from the files themselves (the mp4's `mvhd` box, the webm's Segment Info
  *    `Duration` with its `TimecodeScale`, in plain JavaScript, so the build needs no decoder), and a file
  *    that holds no duration the check can read is a fault of its own;
@@ -38,7 +38,6 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-// @ts-expect-error: node runs the .ts file itself (--experimental-strip-types); the type check only reads .mjs
 import { lastEnd, parseSrt } from '../instances/divided-world/ui/tune-it-out/srt.ts';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -199,6 +198,7 @@ function folderFaults(dir) {
     if (!KEBAB.test(key)) at(key, 'key is not kebab case (lowercase words and digits joined by single hyphens)');
     if (blank(r.caption)) at(key, 'caption is blank or missing');
     else if (!/^\[.+\]$/.test(r.caption.trim())) at(key, 'caption is not a [bracketed] line');
+    else if (/^\[\s*todo\s*\]$/i.test(r.caption.trim())) at(key, 'caption is still [TODO], the placeholder tools/cut-clip.mjs writes: set the clip\'s own');
     if (blank(r.source)) at(key, 'source is blank or missing');
   }
 

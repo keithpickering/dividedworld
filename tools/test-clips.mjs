@@ -208,6 +208,7 @@ green('the owner\'s how-to (README.md) beside the clips', scratch({ 'CREDITS.md'
   /** @type {[string, object, RegExp][]} */
   const cases = [
     ['the caption "a cartoon"', { caption: 'a cartoon' }, /big-bunny.*caption is not a \[bracketed\] line/],
+    ['the caption cut-clip.mjs writes until the owner sets one, "[TODO]"', { caption: '[TODO]' }, /big-bunny.*caption is still \[TODO\]/],
     ['a blank caption', { caption: '  ' }, /big-bunny.*caption is blank/],
     ['a blank source', { source: ' ' }, /big-bunny.*source is blank or missing/],
     ['a missing source', { source: undefined }, /big-bunny.*source is blank or missing/],
