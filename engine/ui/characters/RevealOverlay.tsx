@@ -19,6 +19,7 @@ import { PreviewBox } from './PreviewBox.tsx';
 import { ThreadPicker, type ChosenThread } from './ThreadPicker.tsx';
 import { revealPreview } from './previews.ts';
 import { MAX, revealWords, useReveal } from './reveal.ts';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 import './characters.css';
 
 export interface RevealOverlayProps {
@@ -64,8 +65,9 @@ export function RevealOverlay({ character, onClose, onDone, returnFocusTo, at = 
           <FieldCount id="reveal-count" hint="Plain text." text={r.message} max={MAX} />
         </div>
         <PreviewBox preview={revealPreview({ name: character.name, className: r.className, message: r.message, threadTitle: title })} />
+        {/* refusal-line: the screen's own sentence, never server text */}
         {r.over && <p role="alert" className="kb-notice" data-kb-tone="refusal">The message is at most {MAX} characters.</p>}
-        {r.refusal && <p role="alert" className="kb-notice" data-kb-tone="refusal">{r.refusal}</p>}
+        {r.refusal && <RefusalLine className="kb-notice" data-kb-tone="refusal">{r.refusal}</RefusalLine>}
         <FormFoot line={revealFooter(ui.copy.gameWord)}>
           <GlassButton disabled={r.busy} onClick={onClose}>Cancel</GlassButton>
           <GlassButton type="submit" kind="primary" busy={r.busy} disabled={!chosen || r.over}>{words.button}</GlassButton>

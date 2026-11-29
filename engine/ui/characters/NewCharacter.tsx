@@ -23,6 +23,7 @@ import { words, type PronounSet } from '../../rules/pronouns.ts';
 import { newCharacterFooter } from './footers.ts';
 import './characters.css';
 import { CalmRegion } from '../glass/Calm.tsx';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 
 /** The most characters of a name, as the server holds it. */
 const NAME_MAX = 40;
@@ -93,7 +94,7 @@ export function NewCharacter() {
           <p className="kb-roster-line">No other player will know {words(pronouns).their} class, unless you choose to reveal it.</p>
         </div>
         <PronounPicker name={name} value={pronouns} onChange={setPronouns} />
-        {refusal && <p role="alert" className="kb-notice" data-kb-tone="refusal">{refusal}</p>}
+        {refusal && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
         {/* In a calm, since "Make the character" waits drawn as text on a dashed edge until a name and a class are chosen. */}
         <FormFoot line={newCharacterFooter({ name, pronouns })}>
           <GlassButton to="/characters">Cancel</GlassButton>

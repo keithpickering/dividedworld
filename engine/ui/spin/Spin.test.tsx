@@ -132,7 +132,7 @@ describe('the Spin thread link', () => {
     const form = within(article).getByRole('form', { name: 'Spin a thread from post 2' });
     await userEvent.type(within(form).getByLabelText('Thread title'), 'Keep me');
     await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
-    expect(await within(form).findByRole('alert')).toHaveTextContent('a title is at most 40 characters');
+    expect(await within(form).findByRole('alert')).toHaveTextContent('A title is at most 40 characters');
     expect(within(form).getByLabelText('Thread title')).toHaveValue('Keep me');
     expect(window.location.pathname).toBe(`/t/${w.thread}`);
   });
@@ -166,9 +166,9 @@ describe('the spin form words a refusal that names a field', () => {
     vi.spyOn(w.fake, 'spin').mockResolvedValueOnce({ ok: false, error: 'sign in to act' }).mockResolvedValueOnce({ ok: false, error: 'is not an id', field: 'origin' });
     const form = await open(w);
     await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
-    await waitFor(() => expect(within(form).getByRole('alert').textContent).toBe('sign in to act'));
+    await waitFor(() => expect(within(form).getByRole('alert').textContent).toBe('Sign in to act.'));
     await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
-    await waitFor(() => expect(within(form).getByRole('alert').textContent).toBe('is not an id'));
+    await waitFor(() => expect(within(form).getByRole('alert').textContent).toBe('Is not an id.'));
   });
 
   test('a field named like something every object has reads as the server said it too', async () => {
@@ -176,7 +176,7 @@ describe('the spin form words a refusal that names a field', () => {
     vi.spyOn(w.fake, 'spin').mockResolvedValueOnce({ ok: false, error: 'is not a field', field: 'constructor' });
     const form = await open(w);
     await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
-    await waitFor(() => expect(within(form).getByRole('alert').textContent).toBe('is not a field'));
+    await waitFor(() => expect(within(form).getByRole('alert').textContent).toBe('Is not a field.'));
   });
 });
 
@@ -1525,7 +1525,7 @@ describe('a thread spun from a card on a character', () => {
     const form = screen.getByRole('form', { name: 'Spin a thread from Spritey\'s Glint' });
     await userEvent.type(within(form).getByLabelText('Thread title'), 'x');
     await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
-    expect(await within(form).findByRole('alert')).toHaveTextContent('a title is at most 40 characters');
+    expect(await within(form).findByRole('alert')).toHaveTextContent('A title is at most 40 characters');
     await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
     await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
     expect(send.mock.calls[1]![5]).toBe(w.pressed);
@@ -2090,7 +2090,7 @@ describe('the spin form\'s Board field', () => {
     await boardSelect(form);
     await userEvent.type(within(form).getByLabelText('Thread title'), 'Late');
     await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
-    expect(await within(form).findByRole('alert')).toHaveTextContent('this board was closed, and its threads are in General; start your thread there instead');
+    expect(await within(form).findByRole('alert')).toHaveTextContent('This board was closed, and its threads are in General; start your thread there instead');
   });
 
   test('the choice survives the form closing and opening again, as the title does', async () => {

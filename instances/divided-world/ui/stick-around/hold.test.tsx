@@ -450,7 +450,7 @@ describe('for a keyboard and a screen reader', () => {
     vi.spyOn(w.fake, 'releaseEffect').mockResolvedValueOnce({ ok: false, error: 'the server would not' });
     fireEvent.click(within(view()!).getByRole('checkbox'));
     await wait(50);
-    expect(within(view()!).getByRole('alert')).toHaveTextContent('the server would not');
+    expect(within(view()!).getByRole('alert')).toHaveTextContent('The server would not');
     expect(within(view()!).getByRole('checkbox')).not.toBeChecked();
     fireEvent.click(within(view()!).getByRole('checkbox'));
     await wait(50);

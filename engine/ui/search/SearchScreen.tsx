@@ -306,6 +306,7 @@ function SearchForm({ doc }: { readonly doc: SearchDoc }) {
         </div>
         <button type="submit" className="kb-button" data-kb-primary="">Search</button>
       </div>
+      {/* refusal-line: the screen's own sentence, never server text */}
       {needed && <p role="alert" className="kb-notice" data-kb-tone="refusal">Type a word to search for, or choose a board or a character.</p>}
       <p className="kb-small kb-muted kb-search-help">Quote a phrase, put - before a word to leave it out, and use or between words to match either.</p>
     </form>

@@ -165,7 +165,7 @@ describe('the quick reply', () => {
     openThread(w);
     const box = await say('Too much.');
     await userEvent.click(send());
-    expect(await screen.findByRole('alert')).toHaveTextContent('you are posting too fast');
+    expect(await screen.findByRole('alert')).toHaveTextContent('You are posting too fast');
     expect(box).toHaveValue('Too much.');
     expect(JSON.parse(localStorage.getItem(draftKey(w))!).text).toBe('Too much.');
   });
@@ -395,7 +395,7 @@ describe('editing', () => {
     const box = within(mine).getByRole('textbox', { name: 'Your edit' });
     await userEvent.type(box, ' more');
     await userEvent.click(within(mine).getByRole('button', { name: 'Save' }));
-    expect(await within(mine).findByRole('alert')).toHaveTextContent('that is not a post of this character\'s');
+    expect(await within(mine).findByRole('alert')).toHaveTextContent('That is not a post of this character\'s');
     expect(box).toHaveValue('post 2 more');
     await userEvent.click(within(mine).getByRole('button', { name: 'Cancel' }));
     expect(mine.querySelector('form')).toBeNull();

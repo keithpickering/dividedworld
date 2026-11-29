@@ -158,7 +158,7 @@ describe('the avatar cropper', () => {
     await mount(w, io().api);
     await pick();
     await userEvent.click(screen.getByRole('button', { name: 'Save the avatar' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('that character is retired; an admin can restore it');
+    expect(await screen.findByRole('alert')).toHaveTextContent('That character is retired; an admin can restore it');
   });
 
   test('says plainly when the file is not a picture', async () => {

@@ -287,8 +287,8 @@ describe('the shine tip', () => {
     const tip = await screen.findByRole('dialog', { name: 'Title of shine' });
     fake.seed.offline(true);
     fireEvent.click(within(tip).getByRole('button', { name: 'Action of shine' }));
-    const line = await screen.findByRole('alert');
-    fireEvent.click(within(line).getByRole('button', { name: 'Dismiss' }));
+    await screen.findByRole('alert');
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(screen.queryByRole('alert')).toBeNull();
   });
 

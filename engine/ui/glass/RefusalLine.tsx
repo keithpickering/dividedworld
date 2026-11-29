@@ -22,7 +22,7 @@ type DataAttributes = { readonly [name: `data-${string}`]: string | number | boo
 /** The names a refusal may open with: the player's own masks and each card's key and name in the instance's rules, where there are any. */
 export function useRefusalNames(): readonly string[] {
   const characters = usePlayerIfAny()?.characters;
-  const cards = useKayfaIfAny()?.instance.cards;
+  const cards = useKayfaIfAny()?.instance?.cards;
   return useMemo(() => [
     ...(characters ?? []).map((c) => c.name),
     ...(cards ?? []).flatMap((c) => [c.key, c.name]),

@@ -230,7 +230,7 @@ describe('the report form', () => {
     const { panel } = await opened(w);
     await userEvent.type(within(panel).getByRole('textbox'), 'it was rude');
     await userEvent.click(within(panel).getByRole('button', { name: /^Report ·/u }));
-    expect(await within(panel).findByRole('alert')).toHaveTextContent(/this character is banned until/u);
+    expect(await within(panel).findByRole('alert')).toHaveTextContent(/This character is banned until/u);
     expect(within(panel).getByRole('textbox')).toHaveValue('it was rude');
   });
 
@@ -349,7 +349,7 @@ describe('the appeal form', () => {
     expect(await w.fake.wallet()).toMatchObject({ balance: 500 });
     await userEvent.type(within(panel).getByRole('textbox'), 'Again.');
     await userEvent.click(within(panel).getByRole('button', { name: 'Appeal · 0.50 Aura' }));
-    expect(await within(panel).findByRole('alert')).toHaveTextContent('this punishment has already been appealed; each punishment is appealed once');
+    expect(await within(panel).findByRole('alert')).toHaveTextContent('This punishment has already been appealed; each punishment is appealed once');
   });
 
   test('a plea past 1000 says so and sends nothing; a blank one sends nothing', async () => {

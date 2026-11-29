@@ -155,7 +155,7 @@ describe('voting', () => {
     const user = userEvent.setup();
     await user.click(within(poll).getByRole('radio', { name: 'Badwagon' }));
     await user.click(within(poll).getByRole('button', { name: 'Vote as Pipewrench' }));
-    expect(await within(poll).findByRole('alert')).toHaveTextContent('that poll has closed');
+    expect(await within(poll).findByRole('alert')).toHaveTextContent('That poll has closed');
     expect(within(poll).getByRole('radio', { name: 'Badwagon' })).toBeChecked();
     expect(within(poll).getByRole('button', { name: 'Vote as Pipewrench' })).toHaveAttribute('aria-disabled', 'false');
     expect(within(poll).getByRole('status')).toBeEmptyDOMElement();
@@ -173,7 +173,7 @@ describe('a poll that lets more than one be picked', () => {
     const user = userEvent.setup();
     for (const n of ['One', 'Two', 'Three']) await user.click(within(poll).getByRole('checkbox', { name: n }));
     await user.click(within(poll).getByRole('button', { name: 'Vote as Pipewrench' }));
-    expect(await within(poll).findByRole('alert')).toHaveTextContent('pick up to 2 options');
+    expect(await within(poll).findByRole('alert')).toHaveTextContent('Pick up to 2 options');
     expect(cast).not.toHaveBeenCalled();
     await user.click(within(poll).getByRole('checkbox', { name: 'Three' }));
     await user.click(within(poll).getByRole('button', { name: 'Vote as Pipewrench' }));

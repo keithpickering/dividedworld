@@ -17,8 +17,8 @@ import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { usePlayer } from '../../../../engine/ui/player.tsx';
 import type { Id } from '../../../../engine/ui/data/api.ts';
-import { plainRefusal } from '../../../../engine/ui/cards/faces.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
+import { RefusalLine } from '../../../../engine/ui/glass/RefusalLine.tsx';
 import './present.css';
 
 /** How long the unwrap plays, ms. The same wait is the box's whole open under motion; under reduced motion there is none. */
@@ -133,7 +133,7 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
       finish(play, outcomeOf({ did: answer.value.did, why: answer.value.why }));
       return;
     }
-    if (answer !== undefined && !answer.uncertain) { setUnwrapping(play.id, false); setProblem({ box: play.id, words: plainRefusal(answer.error) }); return; }
+    if (answer !== undefined && !answer.uncertain) { setUnwrapping(play.id, false); setProblem({ box: play.id, words: answer.error }); return; }
     /* No answer: the open may have gone through, so read what the box's open Act says before anything more is offered. */
     try {
       const read = await api.cardEnds([play.id]);
@@ -183,7 +183,7 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
               {acts && (
                 <button type="button" className="dw-present-open" ref={(el) => { if (el) buttons.current.set(play.id, el); else buttons.current.delete(play.id); }} disabled={mine(play.id)?.unwrapping === true} onClick={() => void open(play)} aria-describedby={problem?.box === play.id ? `${play.id}-present-problem` : undefined}>Open</button>
               )}
-              {problem?.box === play.id && <p id={`${play.id}-present-problem`} className="dw-present-problem" role="alert">{problem.words}</p>}
+              {problem?.box === play.id && <RefusalLine id={`${play.id}-present-problem`} className="dw-present-problem">{problem.words}</RefusalLine>}
             </div>
           </aside>
         ))}

@@ -278,7 +278,7 @@ describe('profile edit', () => {
     await open(w);
     await screen.findByLabelText('Title');
     await userEvent.click(screen.getByRole('button', { name: 'Save the profile' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('a title is at most 40 characters');
+    expect(await screen.findByRole('alert')).toHaveTextContent('A title is at most 40 characters');
   });
 
   test('has the avatar cropper: a secondary button labels a file input the eye never sees, beside the two crops\' frames', async () => {

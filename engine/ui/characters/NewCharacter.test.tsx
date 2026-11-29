@@ -156,7 +156,7 @@ describe('New character', () => {
     await userEvent.type(within(f).getByLabelText('Name'), 'Pipewrench');
     await userEvent.click(within(f).getByRole('radio', { name: /^Heel/u }));
     await userEvent.click(within(f).getByRole('button', { name: 'Make the character' }));
-    expect(await within(f).findByRole('alert')).toHaveTextContent('that name is taken');
+    expect(await within(f).findByRole('alert')).toHaveTextContent('That name is taken');
     expect(within(f).getByLabelText('Name')).toHaveValue('Pipewrench');
   });
 

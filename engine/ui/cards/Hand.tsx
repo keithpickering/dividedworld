@@ -61,9 +61,10 @@ import { Layers } from '../glass/layer.tsx';
 import { useBoard } from '../glass/useBoard.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { Postcard, cardLabel } from './Postcard.tsx';
-import { plainRefusal, refundedFace, unknownFace, type CardFace } from './faces.ts';
+import { refundedFace, unknownFace, type CardFace } from './faces.ts';
 import { useSealedPacks } from './sealed.ts';
 import { CalmRegion } from '../glass/Calm.tsx';
+import { sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
 import { SWIPE_REACH, SWIPE_STEP, arcSlots, handOrder, placesOf, swipeKeyframes, swipeMiddle, swipePose } from './arc.ts';
 
 /** An armed card's tag, and the end of its name: while it is being played they say where. */
@@ -158,6 +159,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
   const { board } = useBoard();
   const main = board === 'main';
   const { api, instance, ui } = useKayfa();
+  const names = useRefusalNames();
   const own = useSealedPacks(given === undefined, held);
   const sealed = given ?? own.sealed;
   const arc = handOrder(held, faces);
@@ -367,7 +369,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
       const answer = await api.openPack(p.pack);
       if (!answer.ok) {
         /* Whatever the refusal, the rows are read again: a pack opened in another tab goes with its message. */
-        setRefusal(plainRefusal(answer.error));
+        setRefusal(answer.error);
         await settleRows();
         return;
       }
@@ -520,9 +522,10 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
         </ul>
       )}
       {shown > 0 && (refusal !== null || inView || packInView) && (
+        /* refusal-line: shows sentence() itself */
         <CalmRegion as="p" className="kb-hand-says" {...(refusal !== null ? { role: 'alert', 'data-kb-refusal': '' } : {})}>
           {refusal !== null
-            ? refusal
+            ? sentence(refusal, names)
             : packInView
               ? <><b>{nameOf(packInView)}.</b> Sealed. Press it to open it{rulesOf(packInView) ? `: its ${packSize(rulesOf(packInView)!)} cards go into your hand` : ''}.</>
               : inView && armed === inView.key

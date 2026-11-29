@@ -9,9 +9,9 @@ import { useId } from 'react';
 import { QUADRANTS, type Quadrant } from '../../../../engine/rules/types.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import type { ConfigFormProps } from '../../../../engine/ui/cards/types.ts';
-import { plainRefusal } from '../../../../engine/ui/cards/faces.ts';
 import { overreaction } from '../../cards/overreaction.ts';
 import { QuadrantPick } from '../../cards/quadrant-pick/QuadrantPick.tsx';
+import { RefusalLine } from '../../../../engine/ui/glass/RefusalLine.tsx';
 import './form.css';
 
 export function OverreactionForm({ config, onChange, id }: ConfigFormProps) {
@@ -21,7 +21,7 @@ export function OverreactionForm({ config, onChange, id }: ConfigFormProps) {
   const quadrant = QUADRANTS.find((q) => q === config?.quadrant) as Quadrant | undefined;
   /* The emoji alone is asked of the rules, with a quadrant they will take, so what comes back is a word about the emoji. */
   const asked = typed.trim() === '' ? null : overreaction.validateConfig({ emoji: typed, quadrant: 'excitedPositive' });
-  const refusal = asked !== null && !asked.ok ? plainRefusal(asked.why) : '';
+  const refusal = asked !== null && !asked.ok ? asked.why : '';
   const chosen = asked !== null && asked.ok && quadrant !== undefined ? { emoji: asked.value.emoji, label: ui.quadrantLabels[quadrant] } : null;
   const put = (next: { emoji?: string; quadrant?: Quadrant }) => {
     const emoji = 'emoji' in next ? next.emoji : config?.emoji;
@@ -38,7 +38,7 @@ export function OverreactionForm({ config, onChange, id }: ConfigFormProps) {
           onChange={(e) => put({ emoji: e.target.value })}
         />
         <p id={`${own}-help`} className="dw-overreaction-help">One emoji. Your keyboard's emoji picker works here.</p>
-        {refusal !== '' && <p id={`${own}-why`} className="dw-overreaction-why" role="alert">{refusal}</p>}
+        {refusal !== '' && <RefusalLine id={`${own}-why`} className="dw-overreaction-why">{refusal}</RefusalLine>}
       </div>
       <QuadrantPick legend="Scores as" id={id} value={quadrant} onChange={(picked) => put({ quadrant: picked.quadrant })} />
       {chosen !== null && <p className="dw-overreaction-say">{chosen.emoji} will score as {chosen.label} on this post.</p>}

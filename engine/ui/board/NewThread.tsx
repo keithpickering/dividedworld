@@ -17,6 +17,7 @@ import { PollEditor, problemOf } from '../polls/PollDraft.tsx';
 import type { PollDraft } from '../data/api.ts';
 import { Icon } from './Icons.tsx';
 import { Link, useNavigate } from '../router.tsx';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 
 export function NewThread({ board, boardId }: { readonly board: string; /** The board's id, which a bar names. */ readonly boardId: string }) {
   const { api, settings } = useKayfa();
@@ -105,7 +106,7 @@ export function NewThread({ board, boardId }: { readonly board: string; /** The 
               </Editor>
             </div>
             <PollEditor value={poll} onChange={(next) => { setPoll(next); setPollProblem(null); }} settings={settings} problem={pollProblem} />
-            {refusal && <p role="alert" className="kb-notice" data-kb-tone="refusal">{refusal}</p>}
+            {refusal && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
           </>
         )}
       </form>

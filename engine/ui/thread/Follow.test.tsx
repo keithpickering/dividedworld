@@ -103,7 +103,7 @@ describe('the follow control', () => {
     w.fake.follow = (() => ({ ok: false, error: 'there is no such thread' })) as unknown as typeof w.fake.follow;
     show(w, w.elsewhere);
     await userEvent.click(await screen.findByRole('button', { name: 'Follow this thread' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('there is no such thread');
+    expect(await screen.findByRole('alert')).toHaveTextContent('There is no such thread');
     expect(screen.getByRole('button', { name: 'Follow this thread' })).toBeInTheDocument();
   });
 

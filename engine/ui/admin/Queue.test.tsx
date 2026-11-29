@@ -229,7 +229,7 @@ describe('holding and reversing', () => {
     /* Another admin held it first. */
     fake.seed.holdQueued(1);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Hold it' }));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('that move is already held');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('That move is already held');
     await waitFor(() => expect(screen.queryByText('Nothing is waiting.')).not.toBeNull());
   });
 });
@@ -683,7 +683,7 @@ describe('How players reach you, on the admin screen', () => {
     await fill(2, 'Script', 'javascript:alert(1)');
     await userEvent.click(within(f).getByRole('button', { name: 'Save how players reach you' }));
     const alert = await within(row(2)).findByRole('alert');
-    expect(alert).toHaveTextContent('row 2 has an address that is https: or mailto:');
+    expect(alert).toHaveTextContent('Row 2 has an address that is https: or mailto:');
     expect(within(row(1)).queryByRole('alert')).toBeNull();
     expect(within(row(2)).getByLabelText('Link 2 address')).toHaveAttribute('aria-invalid', 'true');
     expect((within(row(2)).getByLabelText('Link 2 address') as HTMLInputElement).value).toBe('javascript:alert(1)');
@@ -696,10 +696,10 @@ describe('How players reach you, on the admin screen', () => {
     const f = await form();
     await fill(1, 'Sneaky', 'javascript:a@b.example');
     await userEvent.click(within(f).getByRole('button', { name: 'Save how players reach you' }));
-    expect(await within(row(1)).findByRole('alert')).toHaveTextContent('row 1');
+    expect(await within(row(1)).findByRole('alert')).toHaveTextContent('Row 1');
     await userEvent.clear(within(row(1)).getByLabelText('Link 1 label'));
     await userEvent.click(within(f).getByRole('button', { name: 'Save how players reach you' }));
-    expect(await within(row(1)).findByRole('alert')).toHaveTextContent('row 1 has an address and no label');
+    expect(await within(row(1)).findByRole('alert')).toHaveTextContent('Row 1 has an address and no label');
   });
 
   test('holds at five rows, and a row can be removed', async () => {
@@ -827,7 +827,7 @@ describe('How players reach you, on the admin screen', () => {
       await userEvent.click(within(g).getByRole('button', { name: /^End:/u }));
       const dialog = await screen.findByRole('dialog');
       await userEvent.click(within(dialog).getByRole('button', { name: 'End it' }));
-      expect(await within(dialog).findByRole('alert')).toHaveTextContent('that card has already worn off');
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent('That card has already worn off');
       expect(screen.getByRole('dialog')).toBeInTheDocument();
     });
   });
@@ -886,7 +886,7 @@ describe('replacing a description', () => {
     await userEvent.type(within(card).getByRole('textbox', { name: /^Replace description/u }), '   x');
     vi.spyOn(fake, 'describeBoard').mockResolvedValueOnce({ ok: false, error: 'there is no such board' });
     await userEvent.click(within(card).getByRole('button', { name: `Save the description of ${first.name}` }));
-    expect(await within(card).findByRole('alert')).toHaveTextContent('there is no such board');
+    expect(await within(card).findByRole('alert')).toHaveTextContent('There is no such board');
   });
 });
 

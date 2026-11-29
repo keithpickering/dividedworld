@@ -16,6 +16,7 @@ import { draftOfPoll, PollEditor, problemOf, samePoll } from '../polls/PollDraft
 import { usePoll } from '../polls/store.ts';
 import type { PollDraft } from '../data/api.ts';
 import { Editor } from './Editor.tsx';
+import { RefusalLine, sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
 
 const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
 
@@ -25,6 +26,7 @@ export function EditPost({ act, seq, onDone, onSaved, start }: {
   readonly start?: string;
 }) {
   const { api, settings } = useKayfa();
+  const names = useRefusalNames();
   const { characters } = usePlayer();
   const was = start ?? textOf(act.currentPayload.body);
   const [text, setText] = useState(was);
@@ -62,7 +64,7 @@ export function EditPost({ act, seq, onDone, onSaved, start }: {
     } catch { looked = false; }
     if (found) { await landed(); return; }
     setAgain(true);
-    setRefusal(`${words ?? 'No answer came back.'} ${looked ? 'Your edit is not in the History yet.' : 'The History could not be checked for it.'} Press “Save again anyway” to save it again.`);
+    setRefusal(`${words === null ? 'No answer came back.' : sentence(words, names)} ${looked ? 'Your edit is not in the History yet.' : 'The History could not be checked for it.'} Press “Save again anyway” to save it again.`);
   };
 
   const save = async (e?: FormEvent) => {
@@ -101,7 +103,7 @@ export function EditPost({ act, seq, onDone, onSaved, start }: {
         ? <p className="kb-small">{view.poll.closed || view.poll.close !== null ? "This poll is closed, so it can't change." : "This poll has ballots, so it can't change. You can still close it."}</p>
         : <PollEditor value={poll} onChange={setPoll} settings={settings} problem={pollProblem} />}
       <p className="kb-small kb-muted">Every version stays in History. An edit within {grace} of posting does not show “Last edited”.</p>
-      {refusal && <p role="alert" className="kb-notice" data-kb-tone="refusal">{refusal}</p>}
+      {refusal && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
     </form>
   );
 }

@@ -18,6 +18,7 @@ import { FieldCount } from '../glass/FieldCount.tsx';
 import { Layers } from '../glass/layer.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
 import { Link } from '../router.tsx';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 import './report.css';
 import '../cards/forms.css';
 
@@ -120,7 +121,7 @@ function ReportBody({ post, version, lead, onClose }: { readonly post: Id; reado
         setSaid({ kind: 'limit', n: held === null ? null : held.open });
         return;
       }
-      setProblem(a.uncertain === true ? OFFLINE : `That did not send: ${a.error}. What you typed is still here.`);
+      setProblem(a.uncertain === true ? OFFLINE : `That did not send: ${a.error.replace(/[.!?…]+$/, '')}. What you typed is still here.`);
     } catch {
       setProblem(OFFLINE);
     } finally {
@@ -139,7 +140,7 @@ function ReportBody({ post, version, lead, onClose }: { readonly post: Id; reado
   return (
     <div ref={root} className="kb-report-body">
       <p id={lead} className="kb-acct-text">{LEAD}</p>
-      {problem !== null && <p role="alert" className="kb-report-said">{problem}</p>}
+      {problem !== null && <RefusalLine className="kb-report-said">{problem}</RefusalLine>}
       <form onSubmit={(e) => void submit(e)} noValidate>
         <fieldset className="kb-report-sections">
           <legend className="kb-visually-hidden">Which part of the code of conduct</legend>

@@ -33,6 +33,7 @@ import { usePlayer } from '../player.tsx';
 import { PersonaMark } from '../updates/Persona.tsx';
 import './welcome.css';
 import { CalmRegion } from '../glass/Calm.tsx';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 
 export const WELCOME_PATH = '/welcome';
 
@@ -93,7 +94,7 @@ export function Welcome() {
             <h3 id={setup} className="kb-welcome-setup-title kb-glass-display">Before you start</h3>
             <p className="kb-welcome-setup-lede">How the board and the glass look and move. None of it changes how the game plays.</p>
             {prefs === null ? (
-              <div aria-busy={refusal === null || undefined}>{refusal && <p role="alert" className="kb-acct-refusal">{refusal}</p>}</div>
+              <div aria-busy={refusal === null || undefined}>{refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}</div>
             ) : (
               <>
                 <ThemeRow level={4} value={prefs} onChange={(theme) => change({ theme })} />
@@ -102,7 +103,7 @@ export function Welcome() {
                 <EffectsRow level={4} value={prefs.effects} onChange={(v) => change({ effects: v })} />
                 <SoundRow level={4} bus="game" value={prefs.gameSound} volume={prefs.gameVolume} onChange={(v) => change({ gameSound: v })} onVolume={(v) => change({ gameVolume: v })} />
                 <SoundRow level={4} bus="interface" value={prefs.interfaceSound} volume={prefs.interfaceVolume} onChange={(v) => change({ interfaceSound: v })} onVolume={(v) => change({ interfaceVolume: v })} />
-                {refusal && <p role="alert" className="kb-acct-refusal">{refusal}</p>}
+                {refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}
                 <p role="status" className="kb-acct-note">{saved && !refusal ? 'Saved to your account.' : ''}</p>
               </>
             )}

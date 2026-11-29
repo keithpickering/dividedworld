@@ -33,7 +33,7 @@ import type { Act, Answer, Id } from '../data/api.ts';
 import { PlayForm } from './PlayForm.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
-import { plainRefusal } from './faces.ts';
+import { sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
 import type { Plays } from './plays.ts';
 import type { PronounSet } from '../../rules/pronouns.ts';
 import type { BeyondPost, EffectsAbove } from '../../rules/cards.ts';
@@ -147,6 +147,7 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
   const [saidHeld, setSaidHeld] = useState<{ readonly words: string; readonly for: Id | null }>({ words: '', for: null });
   const [handOpen, setHandOpenState] = useState(false);
   const { api } = useKayfa();
+  const names = useRefusalNames();
   const player = usePlayer();
   /* The compose is the account's like the form: kept with it, and read as nothing under another. `ask` is the card's question while it holds work. */
   const [composeHeld, setComposeHeld] = useState<(Composing & { readonly for: Id | null }) | null>(null);
@@ -274,7 +275,7 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
         return { ok: false, error: 'no answer came back, so the play may or may not have gone through', uncertain: true };
       }
       if (accountNow.current !== owner) return answer;
-      if (!answer.ok) { setSaid(plainRefusal(answer.error)); return answer; }
+      if (!answer.ok) { setSaid(sentence(answer.error, names)); return answer; }
       const act = answer.value;
       try {
         await c.target.know([act.character]);

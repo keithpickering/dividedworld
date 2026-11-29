@@ -16,6 +16,7 @@ import type { Character, Frame } from '../data/api.ts';
 import { cutAvatar, type Picture, type PictureIo } from './crops.ts';
 import { composeFrames, defaultPortrait, defaultSquare, framePixels, moveFrame, portraitProblem, reshapeSquare, scaleFrame, stretchFrame, tallness } from './frames.ts';
 import { browserIo } from './picture.ts';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 
 type Cutting =
   | { readonly kind: 'new'; readonly picture: Picture; readonly portrait: Frame; readonly square: Frame }
@@ -236,11 +237,11 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
               <Preview picture={cutting.picture} frame={cutting.kind === 'new' ? cutting.portrait : { x: 0, y: 0, w: 1, h: 1 }} className="kb-crop-preview-portrait" aspect={cutting.kind === 'new' ? Math.min(2, Math.max(1, tallness(cutting.portrait, cutting.picture))) : cutting.picture.height / cutting.picture.width} />
               <Preview picture={cutting.picture} frame={squarePlace} className="kb-crop-preview-square" aspect={1} />
             </div>
-            {shapeProblem && <p role="alert" className="kb-notice" data-kb-tone="refusal">{shapeProblem}</p>}
+            {shapeProblem && <RefusalLine className="kb-notice" data-kb-tone="refusal">{shapeProblem}</RefusalLine>}
           </div>
         </div>
       )}
-      {problem && <p role="alert" className="kb-notice" data-kb-tone="refusal">{problem}</p>}
+      {problem && <RefusalLine className="kb-notice" data-kb-tone="refusal">{problem}</RefusalLine>}
       {cutting && (
         <p className="kb-dialog-actions">
           <GlassButton kind="secondary" onClick={() => replace(null)}>Cancel</GlassButton>
