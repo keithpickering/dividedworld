@@ -80,7 +80,9 @@ describe('the staff tip', () => {
   test('shows on the badge: a dialog, with the spotlight on the staff post\'s group span', async () => {
     const real = Element.prototype.getBoundingClientRect;
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      return this.classList.contains('kb-postbit-group') ? rect(100, 200, 300, 40) : real.call(this);
+      /* The staff post's span alone stands at this rect; the player's post's group span (a group bar shows for ordinary groups too) stands elsewhere, so the ring proves which span is the target. */
+      if (!this.classList.contains('kb-postbit-group')) return real.call(this);
+      return this.closest('article')?.textContent?.includes('Boss words.') ? rect(100, 200, 300, 40) : rect(500, 600, 20, 10);
     });
     open(await world());
     await screen.findByText('Boss words.');
@@ -124,7 +126,7 @@ describe('the staff tip', () => {
   test('not for the stand-in: a staff post under a veil\'s stand-in draws no span, and no dialog shows', async () => {
     open(await world({ office: 'anonymous' }));
     await screen.findByText('Boss words.');
-    expect(within(screen.getByText('Boss words.').closest('article')!).queryByRole('group')?.querySelector('.kb-postbit-group') ?? null).toBeNull();
+    expect(screen.getByText('Boss words.').closest('article')!.querySelector('.kb-postbit-group')).toBeNull();
     for (const bar of bars()) await see(bar, true);
     await settle();
     expect(staffDialog()).toBeNull();
