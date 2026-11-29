@@ -35,7 +35,7 @@ begin
   -- All ten are scheduled, as on a deployed instance; the three SQL jobs through their own schedule functions.
   foreach j in array jobs loop perform cron.schedule(j, '* * * * *', 'select 1'); end loop;
   perform schedule_system_tick(); perform schedule_search_rebuild(); perform schedule_view_counts();
-  delete from job_runs;
+  delete from job_runs where true;
 
   -- 1. record_job_run
   perform record_job_run('kayfabb-settle');
@@ -159,11 +159,11 @@ begin
 
   -- 8. A stray name is skipped by the migration's bulk insert (its statement, as written in 0450) and by the settings trigger's.
   insert into cron.job (jobname, schedule, command) values ('kayfabb-x1', '* * * * *', 'select 1');
-  delete from job_runs;
+  delete from job_runs where true;
   insert into job_runs (job) select jobname from cron.job where jobname ~ '^kayfabb-[a-z-]+$' and exists (select 1 from settings) on conflict do nothing;
   if exists (select 1 from job_runs where job = 'kayfabb-x1') then raise exception 'the bulk insert made a row for a stray name'; end if;
   if (select count(*) from job_runs) is distinct from 10 then raise exception 'the bulk insert made % rows, not 10', (select count(*) from job_runs); end if;
-  delete from job_runs;
+  delete from job_runs where true;
   insert into settings (key, value) values ('jhProbe', '1');
   if exists (select 1 from job_runs where job = 'kayfabb-x1') then raise exception 'the settings trigger made a row for a stray name'; end if;
   delete from settings where key = 'jhProbe';
@@ -203,12 +203,12 @@ declare
 begin
   -- The fixtures' instance, kept to be seeded again.
   select jsonb_object_agg(key, value) into kept from settings;
-  delete from job_runs;
+  delete from job_runs where true;
   delete from cron.job where jobname like 'kayfabb-%';
 
   -- A database with no settings: the schedule functions that read none add no row.
   set local session_replication_role = replica;  -- the economy's guard refuses a delete of the settings; this is a database that never had them
-  delete from settings;
+  delete from settings where true;
   set local session_replication_role = origin;
   perform schedule_card_writes(); perform schedule_mail(); perform schedule_conceal(); perform schedule_system_tick(); perform schedule_search_rebuild();
   if (select count(*) from job_runs) is distinct from 0 then raise exception 'a schedule function made a row in a database with no settings: %', (select string_agg(job, ', ') from job_runs); end if;
@@ -235,7 +235,7 @@ begin
   if (select count(*) from job_runs) is distinct from 10 then raise exception 'job_runs holds % rows after a seed, not 10', (select count(*) from job_runs); end if;
 
   -- A reschedule keeps first_seen and a recorded run.
-  update job_runs set first_seen = now() - interval '3 days';
+  update job_runs set first_seen = now() - interval '3 days' where true;
   perform record_job_run('kayfabb-settle');
   update settings set value = '"7 7 * * *"' where key = 'settlementCron';
   perform schedule_card_writes(); perform schedule_mail(); perform schedule_conceal(); perform schedule_system_tick(); perform schedule_search_rebuild(); perform schedule_view_counts();

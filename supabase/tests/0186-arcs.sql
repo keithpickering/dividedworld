@@ -194,7 +194,7 @@ begin
   perform set_config('session_replication_role', 'replica', true);
   said := pg_temp.refusal(format('insert into arc_beat_events (season, staff, beat, event) values (%s, %L, %L, %L)', s, 'ar-boss', 'no-such-beat', 'unlocked'));
   perform pg_temp.expect(said is null, 'an import was refused a beat event whose persona it had not yet written: ' || coalesce(said, ''));
-  said := pg_temp.refusal('update arc_beat_events set event = ''lapsed''');
+  said := pg_temp.refusal('update arc_beat_events set event = ''lapsed'' where true');
   perform pg_temp.expect(said like '%only ever added%', 'a replica edited a beat event: ' || coalesce(said, 'allowed'));
   perform set_config('session_replication_role', 'origin', true);
   said := pg_temp.refusal(format('insert into arc_beat_events (season, staff, beat, event) values (%s, %L, %L, %L)', s, 'ar-boss', 'split', 'tired'));
@@ -222,9 +222,9 @@ begin
   said := pg_temp.refusal(format('insert into arc_beat_events (season, staff, beat, event) values (%s, %L, %L, %L)', s, 'ar-boss', 'g-lapse', 'unlocked'));
   perform pg_temp.expect(said is not null, 'a lapsed beat unlocked again');
   -- Insert-only: no update, no delete, no truncate, whoever asks.
-  said := pg_temp.refusal('update arc_beat_events set at = now()');
+  said := pg_temp.refusal('update arc_beat_events set at = now() where true');
   perform pg_temp.expect(said like '%only ever added%', 'an event was updated: ' || coalesce(said, 'allowed'));
-  said := pg_temp.refusal('delete from arc_beat_events');
+  said := pg_temp.refusal('delete from arc_beat_events where true');
   perform pg_temp.expect(said like '%only ever added%', 'an event was deleted: ' || coalesce(said, 'allowed'));
   said := pg_temp.refusal('truncate arc_beat_events');
   perform pg_temp.expect(said like '%only ever added%', 'the events were truncated: ' || coalesce(said, 'allowed'));

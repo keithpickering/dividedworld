@@ -81,7 +81,7 @@ begin
   select x.board into board from threads x where x.id = t;
   first_post := tests.post(a, t, 'The first post.');
   perform pg_temp.flush();
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
 
   -- 1. A post queues one row on its board and one board entry on the index, equal to what the readers give.
   second_post := tests.post(b, t, 'A reply.');
@@ -112,7 +112,7 @@ begin
 
   -- A new thread's first post is a row too.
   perform pg_temp.flush();
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   declare
     fresh uuid := tests.thread('A fresh thread');
   begin
@@ -141,14 +141,14 @@ begin
 
   -- 2. An edit has no place number and queues neither; a reaction is not an Act in a thread.
   perform pg_temp.flush();
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   perform tests.act(a, 'edit', t, jsonb_build_object('body', 'The first post, edited.'), first_post);
   perform pg_temp.flush();
   if exists (select 1 from broadcasts_due where topic like 'board:%' or topic = 'index') then
     raise exception 'an edit queued a list event: %', (select jsonb_agg(topic || ' ' || event) from broadcasts_due);
   end if;
   perform pg_temp.flush();
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   perform tests.become(bob);
   perform react(first_post, b, 'up');
   perform tests.unbecome();
@@ -167,7 +167,7 @@ declare
 begin
   insert into unlisted_threads (thread) values (t);
   perform pg_temp.flush();
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   perform tests.post(a, t, 'Nobody lists me.');
   perform pg_temp.flush();
   if exists (select 1 from broadcasts_due where topic like 'board:%' or topic = 'index') then
@@ -188,7 +188,7 @@ begin
   select x.board into board from threads x where x.id = t;
   perform tests.post(a, t, 'Opening.');
   perform pg_temp.flush();
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   insert into acts (character, kind, thread, payload) select a, 'post', t, jsonb_build_object('body', 'Again ' || g) from generate_series(1, 50) g;
   perform pg_temp.flush();
   if (select count(*) from broadcasts_due where topic = 'board:' || board) is distinct from 1 or (select count(*) from broadcasts_due where topic = 'index') is distinct from 1 then
@@ -217,7 +217,7 @@ begin
   end loop;
   select x.board into board from threads x where x.id = ts[1];
   perform pg_temp.flush();
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   insert into acts (character, kind, thread, payload) select a, 'post', x, jsonb_build_object('body', 'Reply again') from unnest(ts) x;
   got := pg_temp.queued('board:' || board);
   if (select count(*) from jsonb_array_elements(got) e where e ->> 'event' = 'row') is distinct from 3 or jsonb_array_length(got) is distinct from 3 then
@@ -234,7 +234,7 @@ begin
     ts := ts || t;
   end loop;
   perform pg_temp.flush();
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   insert into acts (character, kind, thread, payload) select a, 'post', x, jsonb_build_object('body', 'Reply') from unnest(ts) x;
   got := pg_temp.queued('board:' || board);
   if jsonb_array_length(got) is distinct from 1 or got -> 0 is distinct from jsonb_build_object('event', 'changed', 'payload', '{}'::jsonb) then
@@ -276,7 +276,7 @@ begin
   perform set_card(ann, 'lvauthor', a, held, '{}', 0);
   perform tests.unbecome();
   perform pg_temp.flush();
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   perform tests.become(bob);
   made := post(t, b, 'Quoting the back.', held);
   perform tests.unbecome();
@@ -321,7 +321,7 @@ begin
   update pending_turns set asked_at = s - interval '1 hour' where character = turner;
   update seasons set turns_thread = null where ends_at is null;
   perform pg_temp.flush();
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   perform set_config('role', 'service_role', true);
   perform apply_settlement(s, s + interval '1 day', '[]');
   perform tests.unbecome();
@@ -345,7 +345,7 @@ declare
   bob uuid := tests.account('live-hear-bob');
   n integer;
 begin
-  delete from realtime.messages;
+  delete from realtime.messages where true;
   insert into realtime.messages (topic, payload, event) values ('index', '{}', 'board'), ('account:' || ann, '{}', 'alert');
   perform set_config('realtime.topic', 'index', true);
   perform tests.become(bob);
@@ -434,7 +434,7 @@ declare
   a uuid := tests.character(ann, 'Poke Ann', 'alpha', now() - interval '60 days');
   said jsonb;
 begin
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   perform grant_aura(ann, 100);
   if pg_temp.selfs(ann) is distinct from 1 then raise exception 'grant_aura should queue one self on its account, queued: %', pg_temp.all_selfs(); end if;
   if pg_temp.selfs(bob) is distinct from 0 then raise exception 'grant_aura poked another account'; end if;
@@ -442,7 +442,7 @@ begin
   if exists (select 1 from broadcasts_due where event = 'self' and payload is distinct from '{}'::jsonb) then raise exception 'a self carries something: %', pg_temp.all_selfs(); end if;
 
   -- A settlement writes wallet rows of kind settlement and pokes nobody.
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   said := apply_settlement(w1, w2, jsonb_build_array(jsonb_build_object('player', ann, 'character', a, 'reason', 'alpha.cheered', 'amount', 350)), '{"alpha": 350}');
   if not (said ->> 'applied')::boolean then raise exception 'the settlement did not apply, so this proves nothing: %', said; end if;
   if not exists (select 1 from wallet_events where account = ann and kind = 'settlement') then raise exception 'the settlement wrote no settlement wallet row, so this proves nothing'; end if;
@@ -457,7 +457,7 @@ begin
   begin
     insert into reactions (act, reactor_character, reactor_account, kind, slot, created_at) values (cp, a, ann, 'up', 1, w2 + interval '1 hour');
     update settings set value = '2' where key = 'crowdPayEach';
-    delete from broadcasts_due;
+    delete from broadcasts_due where true;
     said := apply_settlement(w2, w3, '[]', '{}', '[]', '[]', jsonb_build_array(jsonb_build_object('player', ann, 'acts', jsonb_build_array(cp))));
     if not (said ->> 'applied')::boolean then raise exception 'the crowd window did not apply, so this proves nothing: %', said; end if;
     if not exists (select 1 from wallet_events where account = ann and kind = 'crowd' and settlement is not null) then raise exception 'the settlement wrote no crowd wallet row, so this proves nothing'; end if;
@@ -465,15 +465,15 @@ begin
   end;
 
   -- A card_ledger row.
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   insert into card_ledger (account, card, kind, price) select bob, key, 'bought', 0 from card_kinds limit 1;
   if pg_temp.selfs(bob) is distinct from 1 or (select count(*) from broadcasts_due where event = 'self') is distinct from 1 then raise exception 'a card_ledger row should queue one self for its account: %', pg_temp.all_selfs(); end if;
 
   -- One statement, one poke for each account.
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   insert into card_ledger (account, card, kind, price) select x, k.key, 'bought', 0 from (values (ann), (ann), (ann), (bob)) v(x), (select key from card_kinds limit 1) k;
   if pg_temp.selfs(ann) is distinct from 1 or pg_temp.selfs(bob) is distinct from 1 then raise exception 'a statement of four ledger rows should poke each of two accounts once: %', pg_temp.all_selfs(); end if;
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   insert into wallet_events (account, settlement, kind, change, balance_after) values (ann, null, 'grant', 1, 1), (ann, null, 'grant', 1, 2), (bob, (select max(id) from settlements), 'settlement', 1, 1);
   if pg_temp.selfs(ann) is distinct from 1 or pg_temp.selfs(bob) is distinct from 0 then raise exception 'wallet rows: ann once, bob (a settlement row) not at all: %', pg_temp.all_selfs(); end if;
 end $$;
@@ -506,37 +506,37 @@ begin
     if not k = any (fixtures) then raise exception 'self_kinds() names "%" and this test has no fixture for it: add one, so the kind is held to the poke', k; end if;
     -- The setup, then the queue emptied, then the one Act of the kind.
     if k = 'infraction' then
-      delete from broadcasts_due;
+      delete from broadcasts_due where true;
       insert into acts (character, kind, thread, payload) values (null, 'infraction', t, pg_temp.infraction_of(mine));
     elsif k = 'ban' then
-      delete from broadcasts_due;
+      delete from broadcasts_due where true;
       insert into acts (character, kind, thread, payload) values (null, 'ban', t, pg_temp.ban_of(mine));
     elsif k = 'move' then
-      delete from broadcasts_due;
+      delete from broadcasts_due where true;
       insert into acts (character, kind, thread, payload) values (staff, 'move', t, pg_temp.move_of(mine));
     elsif k = 'move_end' then
       insert into acts (character, kind, thread, payload) values (staff, 'move', t, pg_temp.move_of(mine)) returning id into moved;
-      delete from broadcasts_due;
+      delete from broadcasts_due where true;
       insert into acts (character, kind, thread, target_act_id, payload) values (null, 'move_end', t, moved, '{"why": "met", "by": "tick"}');
     elsif k = 'card_end' then
       insert into acts (character, kind, thread, target_act_id, payload) values (theirs, 'spring', t, theirs_post, pg_temp.lockout_of(mine)) returning id into target;
-      delete from broadcasts_due;
+      delete from broadcasts_due where true;
       insert into acts (character, kind, thread, target_act_id, payload) values (null, 'card_end', t, target, '{"why": "reversed", "by": "admin"}');
     elsif k = 'appeal_ruling' then
       insert into acts (character, kind, thread, payload) values (null, 'ban', t, pg_temp.ban_of(mine)) returning id into ban;
       insert into acts (character, kind, thread, target_act_id, payload) values (mine, 'appeal', t, ban, '{"plea": "Please."}') returning id into target;
-      delete from broadcasts_due;
+      delete from broadcasts_due where true;
       insert into acts (character, kind, thread, target_act_id, payload) values (staff, 'appeal_ruling', t, target, jsonb_build_object('appeal_act', target::text, 'verdict', 'overturned', 'points_delta', -3, 'line', 'Gone.'));
     elsif k = 'unmask' then
-      delete from broadcasts_due;
+      delete from broadcasts_due where true;
       insert into acts (character, kind, thread, payload) values (mine, 'unmask', t, '{"class": "alpha", "message": "", "via": "act"}');
     elsif k = 'spring' then
-      delete from broadcasts_due;
+      delete from broadcasts_due where true;
       insert into acts (character, kind, thread, target_act_id, payload) values (theirs, 'spring', t, theirs_post, pg_temp.lockout_of(mine));
     elsif k = 'open_gift' then
       -- A present the character left and opened itself: the opener and the box's character are one owner's, so one poke (a stranger's box is asked below).
       insert into acts (character, kind, thread, target_act_id, payload) values (mine, 'card', t, theirs_post, '{"card": "pokebox", "message": "", "config": {}, "layer": 1}') returning id into target;
-      delete from broadcasts_due;
+      delete from broadcasts_due where true;
       insert into acts (character, kind, thread, target_act_id, payload) values (mine, 'open_gift', t, target, jsonb_build_object('box', target, 'did', 'returned', 'gift', null, 'why', 'No.'));
     end if;
     if pg_temp.selfs(ann) is distinct from 1 then raise exception 'a "%" Act on a character should queue one self for its owner, queued: [%]', k, pg_temp.all_selfs(); end if;
@@ -547,39 +547,39 @@ begin
   -- An appeal_ruling reaches the punished character's owner through two hops: the ruling points at the appeal, which points at the infraction (or the move) that names the character.
   insert into acts (character, kind, thread, payload) values (null, 'infraction', t, pg_temp.infraction_of(mine)) returning id into infraction;
   insert into acts (character, kind, thread, target_act_id, payload) values (mine, 'appeal', t, infraction, '{"plea": "Please."}') returning id into target;
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   insert into acts (character, kind, thread, target_act_id, payload) values (staff, 'appeal_ruling', t, target, jsonb_build_object('appeal_act', target::text, 'verdict', 'overturned', 'points_delta', -3, 'line', 'Gone.'));
   if pg_temp.selfs(ann) is distinct from 1 or (select count(*) from broadcasts_due where event = 'self') is distinct from 1 then raise exception 'an appeal_ruling on an infraction should poke the infracted character''s owner alone: [%]', pg_temp.all_selfs(); end if;
   insert into acts (character, kind, thread, payload) values (staff, 'move', t, pg_temp.move_of(mine)) returning id into moved;
   insert into acts (character, kind, thread, target_act_id, payload) values (mine, 'appeal', t, moved, '{"plea": "Please."}') returning id into target;
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   insert into acts (character, kind, thread, target_act_id, payload) values (staff, 'appeal_ruling', t, target, jsonb_build_object('appeal_act', target::text, 'verdict', 'overturned', 'points_delta', 0, 'line', 'Gone.'));
   if pg_temp.selfs(ann) is distinct from 1 or (select count(*) from broadcasts_due where event = 'self') is distinct from 1 then raise exception 'an appeal_ruling on a move should poke the moved character''s owner alone: [%]', pg_temp.all_selfs(); end if;
   -- An open of a stranger's present pokes the opener and the giver (0457): the giver's hand changes on a return, and the open Act names the box's character and not the giver's owner.
   insert into acts (character, kind, thread, target_act_id, payload) values (theirs, 'card', t, theirs_post, '{"card": "pokebox", "message": "", "config": {}, "layer": 2}') returning id into target;
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   insert into acts (character, kind, thread, target_act_id, payload) values (mine, 'open_gift', t, target, jsonb_build_object('box', target, 'did', 'returned', 'gift', null, 'why', 'No.'));
   if pg_temp.selfs(ann) is distinct from 1 or pg_temp.selfs(bob) is distinct from 1 or (select count(*) from broadcasts_due where event = 'self') is distinct from 2 then raise exception 'an open_gift should poke the opener and the giver, once each: [%]', pg_temp.all_selfs(); end if;
   -- A card_end that ends a lockout's spring reaches the locked character's owner through `locks`, and not the caster's.
   insert into acts (character, kind, thread, target_act_id, payload) values (theirs, 'spring', t, theirs_post, pg_temp.lockout_of(mine)) returning id into target;
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   insert into acts (character, kind, thread, target_act_id, payload) values (null, 'card_end', t, target, '{"why": "reversed", "by": "admin"}');
   if pg_temp.selfs(ann) is distinct from 1 or pg_temp.selfs(bob) is distinct from 0 or (select count(*) from broadcasts_due where event = 'self') is distinct from 1 then raise exception 'a card_end of a lockout''s spring should poke the locked character''s owner alone: [%]', pg_temp.all_selfs(); end if;
 
   -- A character of someone else's is poked for its own owner: the same fixture on `theirs` reaches bob alone.
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   insert into acts (character, kind, thread, payload) values (null, 'ban', t, pg_temp.ban_of(theirs));
   if pg_temp.selfs(bob) is distinct from 1 or pg_temp.selfs(ann) is distinct from 0 then raise exception 'a ban on bob''s character should poke bob alone: [%]', pg_temp.all_selfs(); end if;
 
   -- P4. Quiet: a post, an edit, a card play, an announcement queue none, whatever character they name.
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   perform tests.post(mine, t, 'A post.');
   insert into acts (character, kind, thread, payload) values (mine, 'announce', t, jsonb_build_object('what', 'turn', 'character', mine));
   insert into acts (character, kind, thread, target_act_id, payload) values (theirs, 'card', t, theirs_post, jsonb_build_object('card', 'splat', 'reach', 'character', 'character', mine));
   if exists (select 1 from broadcasts_due where event = 'self') then raise exception 'a quiet kind queued a self: [%]', pg_temp.all_selfs(); end if;
 
   -- An Act whose character cannot be found pokes no one: none named, one that is not a uuid, one that is no character, one with no owner (a staff persona); the end of an ordinary card play, which names no character.
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   insert into acts (character, kind, thread, payload) values (staff, 'move', t, '{"kind": "conferGroup", "params": {}}');
   insert into acts (character, kind, thread, payload) values (staff, 'move', t, '{"kind": "conferGroup", "params": {"character": "not-a-uuid"}}');
   insert into acts (character, kind, thread, payload) values (null, 'ban', t, pg_temp.ban_of(gen_random_uuid()));
@@ -592,14 +592,14 @@ begin
   insert into acts (character, kind, thread, payload) values (null, 'ban', t, pg_temp.ban_of(mine)) returning id into ban;
   insert into acts (character, kind, thread, payload) values (null, 'infraction', t, pg_temp.infraction_of(mine)) returning id into infraction;
   insert into acts (character, kind, thread, target_act_id, payload) values (theirs, 'card', t, theirs_post, '{"card": "unban", "reach": "character", "instant": true}') returning id into target;
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   insert into ban_lifts (play, ban) values (target, ban);
   if pg_temp.selfs(ann) is distinct from 1 or (select count(*) from broadcasts_due where event = 'self') is distinct from 1 then raise exception 'a ban_lifts row should poke the banned character''s owner alone: [%]', pg_temp.all_selfs(); end if;
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   insert into warn_reliefs (play, infraction, points) values (target, infraction, 1);
   if pg_temp.selfs(ann) is distinct from 1 or (select count(*) from broadcasts_due where event = 'self') is distinct from 1 then raise exception 'a warn_reliefs row should poke the infracted character''s owner alone: [%]', pg_temp.all_selfs(); end if;
   -- An admin's end of the unban's play puts the ban back: it reaches the banned character's owner through the lift.
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   insert into acts (character, kind, thread, target_act_id, payload) values (null, 'card_end', t, target, '{"why": "reversed", "by": "admin"}');
   if pg_temp.selfs(ann) is distinct from 1 or pg_temp.selfs(bob) is distinct from 0 then raise exception 'ending a play that lifted a ban should poke the banned character''s owner: [%]', pg_temp.all_selfs(); end if;
 
@@ -663,7 +663,7 @@ begin
   update settings set value = value || jsonb_build_object('rosterThreadTitle', 'Season {season}: Roster Report') where key = 'copy';
   select id into sid from seasons where ends_at is null;
   insert into settlements (starts_at, ends_at, season) values (base - interval '1 day', base, sid);
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   said := write_roster_entry(base, '{}', array['A roster body.'], '{}'::jsonb);
   if not (said ->> 'written')::boolean or (said ->> 'posts')::integer is distinct from 1 then raise exception 'the roster entry did not post, so this proves nothing: %', said; end if;
   th := (said ->> 'thread')::uuid;
@@ -744,7 +744,7 @@ begin
   perform tests.post(a, t, 'First post.');
   perform tests.post(a, t, 'Second post.');
   perform pg_temp.flush();
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
 
   -- M1. The move.
   mv := pg_temp.mv_land(pg_temp.mv_queue('moveThread', jsonb_build_object('thread', t, 'board', two)));
@@ -791,7 +791,7 @@ begin
 
   -- M3. A reversal: the thread is back on the first board, which hears its row; the second lists no stub of it, so it hears `gone` with the id alone. A non-move update queues nothing.
   select id into mv from acts where kind = 'move' and thread is not null and payload ->> 'kind' = 'moveThread' order by created_at desc limit 1;
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   perform end_move(mv, 'reversed', 'admin');
   if (select board from threads where id = t) is distinct from one then raise exception 'the reversal did not move the thread back, so this proves nothing'; end if;
   if (select count(*) from jsonb_array_elements(pg_temp.queued('board:' || one)) e where e ->> 'event' = 'row' and e -> 'payload' ->> 'id' = t::text) is distinct from 1 then
@@ -803,7 +803,7 @@ begin
      or (select e -> 'payload' from jsonb_array_elements(got) e where e ->> 'event' = 'gone') is distinct from jsonb_build_object('id', t) then
     raise exception 'a reversal should queue one gone with the thread id alone on the board it leaves, queued %', got;
   end if;
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   update threads set title = title where id = t;
   update threads set last_at = last_at where id = t;
   perform pg_temp.flush();
@@ -825,7 +825,7 @@ begin
     perform set_config('session_replication_role', 'replica', true);
     update threads set board = two where id = any (ts);
     perform set_config('session_replication_role', 'origin', true);
-    delete from broadcasts_due;
+    delete from broadcasts_due where true;
     if rebuild_thread_places(ts) is distinct from 3 then raise exception 'the rebuild did not move the three threads'; end if;
     if (select count(*) from jsonb_array_elements(pg_temp.queued('board:' || one)) e where e ->> 'event' = 'row') is distinct from 3 then
       raise exception 'three threads joining a board should send three rows, queued %', pg_temp.queued('board:' || one);
@@ -847,7 +847,7 @@ begin
     perform set_config('session_replication_role', 'replica', true);
     update threads set board = two where id = any (ts);
     perform set_config('session_replication_role', 'origin', true);
-    delete from broadcasts_due;
+    delete from broadcasts_due where true;
     if rebuild_thread_places(ts) is distinct from 55 then raise exception 'the rebuild did not move the 55 threads'; end if;
     foreach mv in array array[one, two] loop
       got := pg_temp.queued('board:' || mv);
@@ -881,7 +881,7 @@ declare
 begin
   perform tests.post(a, t, 'Seed.');
   perform pg_temp.flush();
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   for i in 1..2000 loop
     insert into acts (character, kind, thread, payload) values (a, 'post', t, jsonb_build_object('body', 'Statement ' || i));
   end loop;
@@ -893,7 +893,7 @@ begin
   if reads_after - reads_before > 3 then raise exception '2,000 statements flushed with % reads of live_list_queue', reads_after - reads_before; end if;
   if (select count(*) from broadcasts_due where event = 'row') is distinct from 1 then raise exception 'one thread, one row expected, queued %', (select count(*) from broadcasts_due where event = 'row'); end if;
   -- A statement after the flush, in the same transaction, is flushed too.
-  delete from broadcasts_due;
+  delete from broadcasts_due where true;
   insert into acts (character, kind, thread, payload) values (a, 'post', t, jsonb_build_object('body', 'After the flush.'));
   perform pg_temp.flush();
   if (select count(*) from broadcasts_due where event = 'row') is distinct from 1 then raise exception 'a post queued after a flush should flush its row, queued %', (select count(*) from broadcasts_due); end if;

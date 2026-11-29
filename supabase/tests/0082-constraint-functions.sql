@@ -35,7 +35,7 @@ select set_config('tests.writer', tests.account('constraint-writer')::text, true
 set local role constraint_writer;
 insert into account_preferences (account, tips_seen) values (current_setting('tests.writer')::uuid, array['tour-plate', 'tour-orbs']);
 -- No WHERE and no read of the old value: either would need SELECT, which the writer is not given.
-update account_preferences set tips_seen = array['tour-plate', 'tour-orbs', 'tour-hand'];
+update account_preferences set tips_seen = array['tour-plate', 'tour-orbs', 'tour-hand'] where true;
 reset role;
 do $$ begin
   if (select cardinality(tips_seen) from account_preferences where account = current_setting('tests.writer')::uuid) is distinct from 3 then

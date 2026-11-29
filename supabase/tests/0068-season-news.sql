@@ -432,7 +432,7 @@ begin
     returning thread
   )
   select count(*) into gone from gone g;
-  delete from news_landed;
+  delete from news_landed where true;
   update board_thread_counts set threads = threads + gone where board = sys and shard = 0;
   if (select threads from board_counts where board = sys) is not distinct from listed then
     raise exception 'the staged old database counts the reveal threads (the test would prove nothing)';

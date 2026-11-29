@@ -102,7 +102,7 @@ begin
       raise exception 'a quote and a cast at once, round %: cast said %, back sprang %', round, said[2], exists (select 1 from acts where kind = 'spring' and target_act_id = x);
     end if;
   end loop;
-  if made then perform tests.commit('delete from settlements'); end if;
+  if made then perform tests.commit('delete from settlements where true'); end if;
 end $$;
 
 -- ---- The class, the window, one per window, and what is written ----

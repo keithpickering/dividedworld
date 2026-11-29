@@ -156,10 +156,10 @@ declare
   dee uuid := tests.account('tg-dee'); said text;
 begin
   insert into gear_ledger (account, gear, kind) values (dee, 'tg-hat', 'granted');
-  said := pg_temp.error('update gear_ledger set gear = ''tg-mustache''');
+  said := pg_temp.error('update gear_ledger set gear = ''tg-mustache'' where true');
   if said is null or said not like 'a ledger row is never edited or removed%' then raise exception 'an update of the gear ledger: %', said; end if;
-  said := pg_temp.error('delete from gear_ledger');
-  if said is null or said not like 'a ledger row is never edited or removed%' then raise exception 'a delete from the gear ledger: %', said; end if;
+  said := pg_temp.error('delete from gear_ledger where true');
+  if said is null or said not like 'a ledger row is never edited or removed%' then raise exception 'a delete from the gear ledger: % where true', said; end if;
   said := pg_temp.error('truncate gear_ledger');
   if said is null or said not like 'a ledger row is never edited or removed%' then raise exception 'a truncate of the gear ledger: %', said; end if;
   said := pg_temp.error('insert into gear_ledger (account, gear, kind) values (''' || dee || ''', ''tg-hat'', ''found'')');

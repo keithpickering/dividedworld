@@ -333,8 +333,8 @@ begin
   insert into staff_request_rulings (request, ruling) values (rid, 'lapsed');
   if exists (select 1 from staff_requests_open where request = rid) then raise exception 'a ruled request is still in the queue of what waits'; end if;
   foreach stmt in array array[
-    'update staff_requests set ruling = ''reject''', 'delete from staff_requests', 'truncate staff_requests',
-    'update staff_request_rulings set ruling = ''reject''', 'delete from staff_request_rulings', 'truncate staff_request_rulings'] loop
+    'update staff_requests set ruling = ''reject'' where true', 'delete from staff_requests where true', 'truncate staff_requests',
+    'update staff_request_rulings set ruling = ''reject'' where true', 'delete from staff_request_rulings where true', 'truncate staff_request_rulings'] loop
     seen := pg_temp.refusal(stmt);
     if seen is null or (seen not like '%never edited or removed%' and stmt <> 'truncate staff_requests') then raise exception '% was not refused by the append-only guard: %', stmt, seen; end if;
   end loop;

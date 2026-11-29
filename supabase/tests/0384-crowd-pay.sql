@@ -197,9 +197,9 @@ begin
   perform tests.unbecome();
 
   -- Append-only, as the ledger's rows are: no edit, no delete, no truncate.
-  why := pg_temp.refusal('update crowd_paid set act = act');
+  why := pg_temp.refusal('update crowd_paid set act = act where true');
   if why is null or why not like '% a ledger row is never edited or removed%' then raise exception 'crowd_paid was updated: %', why; end if;
-  why := pg_temp.refusal('delete from crowd_paid');
+  why := pg_temp.refusal('delete from crowd_paid where true');
   if why is null or why not like '% a ledger row is never edited or removed%' then raise exception 'crowd_paid was deleted from: %', why; end if;
   why := pg_temp.refusal('truncate crowd_paid');
   if why is null or why not like '% a ledger row is never edited or removed%' then raise exception 'crowd_paid was truncated: %', why; end if;

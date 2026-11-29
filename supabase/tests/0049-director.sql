@@ -73,10 +73,10 @@ begin
     if not denied then raise exception '% can be truncated', t; end if;
   end loop;
   denied := false;
-  begin update meetings set error = 'edited'; exception when sqlstate 'P0001' then denied := true; end;
+  begin update meetings set error = 'edited' where true; exception when sqlstate 'P0001' then denied := true; end;
   if not denied then raise exception 'meetings can be updated'; end if;
   denied := false;
-  begin delete from meetings; exception when sqlstate 'P0001' then denied := true; end;
+  begin delete from meetings where true; exception when sqlstate 'P0001' then denied := true; end;
   if not denied then raise exception 'meetings can be deleted from'; end if;
   denied := false;
   begin truncate meetings cascade; exception when sqlstate 'P0001' then denied := true; end;

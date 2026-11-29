@@ -404,7 +404,7 @@ begin
   if sched is distinct from '7,37 * * * *' then raise exception 'the filing run is scheduled at %', sched; end if;
   if cmd !~ '/functions/v1/staff' or cmd !~ 'kayfabb_jobs_key' or cmd ~ 'kayfabb_service_key' then raise exception 'the filing job: %', cmd; end if;
   delete from vault.decrypted_secrets where name in ('kayfabb_functions_url', 'kayfabb_service_key', 'kayfabb_jobs_key');
-  delete from net.http_request_queue;
+  delete from net.http_request_queue where true;
   execute cmd;
   if exists (select 1 from net.http_request_queue) then raise exception 'the filing job sent a request with no secrets'; end if;
   insert into vault.decrypted_secrets values ('kayfabb_functions_url', 'https://project.example');
