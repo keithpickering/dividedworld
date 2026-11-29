@@ -175,6 +175,31 @@ test('a kept key the library lost is dealt again, and a nothing-to-deal library 
   assert.deepEqual(deal(0, FIVE, dice(0.5)), []);
 });
 
+test('a keep with a repeat is honored once while the library has spare keys, and the repeat is dealt again', () => {
+  const d = deal(2, ['a', 'b', 'c'], dice(0.5), ['a', 'a']);
+  assert.equal(d[0], 'a');
+  assert.notEqual(d[1], 'a');
+  assert.equal(new Set(d).size, 2);
+  /* with no spare key a repeat stays */
+  assert.deepEqual(deal(2, ['a'], dice(0.5), ['a', 'a']), ['a', 'a']);
+});
+
+test('dice that answer exactly 1 stay in range', () => {
+  const d = deal(3, FIVE, () => 1);
+  assert.equal(d.length, 3);
+  assert.equal(new Set(d).size, 3);
+  for (const k of d) assert.ok(FIVE.includes(k));
+});
+
+test('a keep longer than the stations is ignored past them', () => {
+  assert.deepEqual(deal(2, FIVE, dice(0.5), ['e', 'd', 'c', 'b']).slice(0, 2), ['e', 'd']);
+  assert.equal(deal(2, FIVE, dice(0.5), ['e', 'd', 'c', 'b']).length, 2);
+});
+
+test('a one-key library is dealt to three stations', () => {
+  assert.deepEqual(deal(3, ['solo'], dice(0.5)), ['solo', 'solo', 'solo']);
+});
+
 test('the same dice give the same deal', () => {
   assert.deepEqual(deal(4, FIVE, dice(0.3, 0.9, 0.1, 0.6)), deal(4, FIVE, dice(0.3, 0.9, 0.1, 0.6)));
 });

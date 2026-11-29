@@ -274,6 +274,14 @@ describe('what a reader keeps', () => {
     expect(first.dials).toEqual({ x: expect.any(Number), y: expect.any(Number) });
   });
 
+  test('a kept deal with a non-string in it keeps the other stations\' keys where they were, and redeals only that one', () => {
+    show({ channels: [{ x: 0.2, y: 0.8 }, { x: 0.5, y: 0.5 }, { x: 0.8, y: 0.2 }], deal: ['a', 5, 'b'] as unknown as string[] });
+    const d = kept()!.deal!;
+    expect(d[0]).toBe('a');
+    expect(d[2]).toBe('b');
+    expect(d[1]).toBe('d');
+  });
+
   test('a turn is kept as it is made, and a remount (a reload, another post and back) starts from the kept dials and station', () => {
     show({ dials: { x: 0.3, y: 0.1 } });
     vi.useFakeTimers();

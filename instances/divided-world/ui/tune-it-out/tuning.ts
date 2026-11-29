@@ -83,7 +83,13 @@ export const placeChannels = (n: number, station: Plane, random: () => number): 
  */
 export function deal(n: number, keys: readonly string[], random: () => number, keep: readonly (string | undefined)[] = []): string[] {
   if (keys.length === 0 || n <= 0) return [];
-  const out: (string | undefined)[] = Array.from({ length: n }, (_, i) => { const k = keep[i]; return k !== undefined && keys.includes(k) ? k : undefined; });
+  /* A kept key stays only where the library still has it, and a later repeat of one is dealt again while the library has a key to spare. */
+  const spare = keys.length >= n;
+  const out: (string | undefined)[] = Array.from({ length: n }, (_, i) => {
+    const k = keep[i];
+    if (k === undefined || !keys.includes(k)) return undefined;
+    return spare && keep.indexOf(k) < i ? undefined : k;
+  });
   /* The pile is every key not yet on the set (every key again once the set holds them all), so a repeat comes only after the whole library is used. */
   let pile: string[] = [];
   for (let i = 0; i < n; i++) {

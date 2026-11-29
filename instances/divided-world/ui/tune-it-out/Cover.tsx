@@ -4,10 +4,10 @@
  * own size, snowed by one dial and rolled by the other, with the set's two dials and a Tuned lamp beside it (under it on a phone). Both dials within tolerance of the reader's own
  * hidden station lock it: the reader is released from the play on every device, the picture becomes the post in a short reveal, and the engine's cover opens.
  *
- * Between the dials and the post are a few false stations, other channels with their own pictures and sounds; a channel plays its segment and then slips. The hiss swells as the
+ * Between the dials and the post are a few false stations, other channels with their own pictures and sounds; a drawn channel plays its segment and then slips, and a clip plays to its end (its own sound, routed through the mixer). The hiss swells as the
  * post comes into view and a channel's sound is mixed against it by the dials, as its picture is. Nothing runs or loads for a post that is not near the view.
  *
- * The reader's station, dials and channels are theirs alone, in their browser (`readerMemory`); nothing is sent until the lock, which is the reader's own release. A reader already
+ * The reader's station, dials, channels and dealt keys are theirs alone, in their browser (`readerMemory`); nothing is sent until the lock, which is the reader's own release. A reader already
  * released is never covered. Reduced motion shows the snow as a still pattern that thins and the hold as a tear line that straightens, and the reveal as a crossfade.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -72,7 +72,8 @@ function parseKept(raw: unknown): Kept | null {
   const r = raw as Partial<Kept> | null;
   if (typeof r !== 'object' || r === null || !isPlane(r.station) || !isPlane(r.dials) || !Array.isArray(r.channels) || !r.channels.every(isPlane)) return null;
   /* A set kept before clips has no deal: it is accepted as it is, so the reader keeps their dials, and startOf deals it. */
-  const dealt = Array.isArray(r.deal) ? r.deal.filter((k): k is string => typeof k === 'string') : [];
+  /* A key that is not a string is mapped to '' (the library has none, so deal redeals it) and never dropped, which would shift later keys onto the wrong stations. */
+  const dealt = Array.isArray(r.deal) ? r.deal.map((k) => (typeof k === 'string' ? k : '')) : [];
   return { station: r.station, dials: r.dials, channels: r.channels, deal: dealt };
 }
 

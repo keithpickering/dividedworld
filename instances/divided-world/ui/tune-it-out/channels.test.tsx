@@ -67,6 +67,13 @@ describe('the library', () => {
     expect(LIBRARY[1]!.clip).not.toHaveProperty('srt');
   });
 
+  test('a row with only one of its two files is left out, and the others stay', async () => {
+    rows.manifest = [{ key: 'one', caption: 'one' }, { key: 'half', caption: 'half' }, { key: 'mp', caption: 'mp' }, { key: 'two', caption: 'two' }];
+    rows.urls = { './clips/one.webm': '/1.webm', './clips/one.mp4': '/1.mp4', './clips/half.webm': '/h.webm', './clips/mp.mp4': '/m.mp4', './clips/two.webm': '/2.webm', './clips/two.mp4': '/2.mp4' };
+    const { LIBRARY } = await load();
+    expect(LIBRARY.map((c) => c.key)).toEqual(['one', 'two']);
+  });
+
   test('a station\'s key finds its channel in the library, or the drawn ones, and a key nobody has finds none', async () => {
     const { channelOf, LIBRARY } = await load();
     expect(channelOf(LIBRARY[1]!.key)).toBe(LIBRARY[1]);
