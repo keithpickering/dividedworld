@@ -127,6 +127,19 @@ The front door, shown to a visitor who has no settings yet, draws card effects a
 asks for more contrast: it demonstrates the game, and a reader who needs contrast gets it from their device's own
 setting.
 
+## An obstacle blocks only what it sits on
+
+**An effect that covers part of a post's words blocks a reader only from the words it covers; what lies clear of it is
+pressed, tabbed to, read out, selected, copied and quoted as on any post.**
+
+A reader may want one part of a long post, so clearing a few lines is enough to use those lines. A cover makes the
+post's words inert as a whole only when it sits on the whole post (a shut curtain, a fold). A press is judged where it
+lands, against the cover as it stood just before the press, so the clearing the press itself opens does not count. Tab,
+a screen reader and a selection are judged word by word: a word is covered when half of it or more is hidden. A copy or a
+quote is judged when it is made and leaves the covered words out. A card says what it covers through the engine's cover
+contract, and the engine holds the gate, so a card supplies only its model. A plan that adds a covering effect says what
+it covers and how each of those paths is judged.
+
 ## An effect fills the post, border to border
 
 **An effect drawn on a post is designed against the content area the post is shown in, the bordered box that holds the
