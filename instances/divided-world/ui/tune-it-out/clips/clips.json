@@ -1,1 +1,114 @@
-[]
+[
+  {
+    "key": "border-1",
+    "caption": "[A cartoon: Toad, Mario and Luigi argue over Peach's border wall]",
+    "source": "President Peach's Beautiful Border Wall (the owner's YouTube channel), part 1",
+    "start": "0",
+    "end": "73.52",
+    "duration": 73.52,
+    "webm": {
+      "bytes": 555357,
+      "sha256": "a6351a95f06ae65d7e20b37be8673694016e27b8b0546e61fc5fd5b0d5bf17b2"
+    },
+    "mp4": {
+      "bytes": 608412,
+      "sha256": "df397eef00574ded74d54bb86a548ddea0ce7db10f9c05dcf2569a2deb7fb2b3"
+    }
+  },
+  {
+    "key": "border-2",
+    "caption": "[A cartoon: President Peach makes her case for the wall]",
+    "source": "President Peach's Beautiful Border Wall (the owner's YouTube channel), part 2",
+    "start": "0",
+    "end": "70.81",
+    "duration": 70.81,
+    "webm": {
+      "bytes": 560993,
+      "sha256": "d96dc6aa955bac197bd32e7a57eabb4c727849c3724f9b89865fea3e7d3eccc4"
+    },
+    "mp4": {
+      "bytes": 608858,
+      "sha256": "e4a7310c27c06d33d55a1abea83922e3d03172851a126d51e5da190e8bf37807"
+    }
+  },
+  {
+    "key": "border-3",
+    "caption": "[A cartoon: the border wall saga goes on, to Paper Mario music]",
+    "source": "President Peach's Beautiful Border Wall (the owner's YouTube channel), part 3",
+    "start": "0",
+    "end": "73.52",
+    "duration": 73.52,
+    "webm": {
+      "bytes": 518656,
+      "sha256": "398c568b96d3ca69dc06f37e022978edf1095bed462edb5be6396fc14d33eee4"
+    },
+    "mp4": {
+      "bytes": 612555,
+      "sha256": "d7e5c5d7c0876f01ff6f9f11ab9987f92b24cc347e2cc738bb80cf87bec527c5"
+    }
+  },
+  {
+    "key": "island-1",
+    "caption": "[A cartoon: Mario and Luigi wash up on an island]",
+    "source": "Hotel Mario 2: Escape from Isle Epstein (the owner's YouTube channel), part 1",
+    "start": "0",
+    "end": "52.81",
+    "duration": 52.81,
+    "webm": {
+      "bytes": 470668,
+      "sha256": "9c5ef45b47d6a81d0d875cff6b3da2ed5f2d6ec3f3399c6a522db0eadcea3197"
+    },
+    "mp4": {
+      "bytes": 518388,
+      "sha256": "9459aadf82c59407088621e39c79403a925062ae25f4df9e592b40f30ccdea2d"
+    }
+  },
+  {
+    "key": "island-2",
+    "caption": "[A cartoon: a Pianta prosecutor makes his case]",
+    "source": "Hotel Mario 2: Escape from Isle Epstein (the owner's YouTube channel), part 2",
+    "start": "0",
+    "end": "73.30",
+    "duration": 73.3,
+    "webm": {
+      "bytes": 543669,
+      "sha256": "6c6829a0ee827f683e98d1cf4dc290d8be0af15a468ae077cb0a0b71782f65ea"
+    },
+    "mp4": {
+      "bytes": 616575,
+      "sha256": "4cef167710a4e17fe6efa4e88c6c377ca5021d40a96e9683711df1d70de82b0c"
+    }
+  },
+  {
+    "key": "rabbitroll",
+    "caption": "[A music video: Dr. Rabbit sings Never Gonna Give Teeth Up]",
+    "source": "RabbitRoll (FULL VERSION): Never Gonna Give Teeth Up (ft. Dr. Rabbit) (the owner's YouTube channel)",
+    "start": "0",
+    "end": "65.30",
+    "duration": 65.3,
+    "webm": {
+      "bytes": 441803,
+      "sha256": "a26daf80c44b144758b355b661afd853d8069a9ae43f6569763f6397b8a889f7"
+    },
+    "mp4": {
+      "bytes": 580565,
+      "sha256": "1a1d4769b5688d5df61bce2066472a80fea8cb1cd306321608e2a3b4c6058877"
+    }
+  },
+  {
+    "key": "rapture",
+    "caption": "[A paper cutout cartoon: two friends leave a rambling voicemail]",
+    "source": "Rapture, an animation by the owner from 2011 (the owner's YouTube channel)",
+    "start": "0",
+    "end": "71.41",
+    "duration": 71.41,
+    "webm": {
+      "bytes": 525755,
+      "sha256": "fe12d793398b27697dbeb506d0af3c04cd6f4d758c9159081ac6958e1bb9be50"
+    },
+    "mp4": {
+      "bytes": 606296,
+      "sha256": "657b538bab04b08c3878ce06c24d2c281018c36e58fab2e0d2a71a40b7039c9f"
+    }
+  }
+]
