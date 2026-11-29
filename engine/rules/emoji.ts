@@ -31,7 +31,6 @@ export function singleEmoji(value: unknown): string | null {
   return parts.length === 1 && rgi.test(t) ? t : null;
 }
 
-/** The emoji without its variation selector (U+FE0F) and skin tone (U+1F3FB to U+1F3FF), for comparing: `❤` is `❤️`, and `👍🏽` is `👍`. */
 /** A codeword: a colon, 2 to 14 of a-z, 0-9 and _, and a colon (16 in all, post_reaction_kinds.emoji's bound). */
 export const CODEWORD = /^:[a-z0-9_]{2,14}:$/;
 
@@ -52,6 +51,7 @@ export function codewordHash(word: string): string {
   return h.toString(16).padStart(16, '0');
 }
 
+/** The emoji without its variation selector (U+FE0F) and skin tone (U+1F3FB to U+1F3FF), for comparing: `❤` is `❤️`, and `👍🏽` is `👍`. */
 export function emojiBase(emoji: string): string {
   return emoji.replace(/[\u{FE0F}\u{1F3FB}-\u{1F3FF}]/gu, '');
 }
