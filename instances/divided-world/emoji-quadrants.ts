@@ -5,7 +5,7 @@ import type { Quadrant } from '../../engine/rules/types.ts';
  * Overreaction limits what a caster may call them. Keyed by `emojiBase` (no U+FE0F, no skin tone), so `❤️` is found as `❤`. A list is in the
  * picker's order, never empty, never all four. One quadrant where the feeling is plain: the caster cannot mislabel it, and it scores there
  * whatever is sent. Two where it reads two ways (a wink is flirty or sly, a tear is sorrow or relief, a gasp is shock or awe): the caster
- * picks one of the two. Left out where it reads every way (🤔 😐 😑 😶 🙃 😏 🫠 💀 👀 🤷 🙂 😳 🥺 🤡 😈 🖤 and many more), or pictures a thing,
+ * picks one of the two. Three where only one reading is ruled out (a broken heart is anything but Hype). Left out where it reads every way (🤔 😐 😑 😶 🙃 😏 🫠 💀 👀 🤷 🙂 😳 🥺 🤡 😈 🖤 and many more), or pictures a thing,
  * and every emoji in Divided World's own reactions: an emoji left out is the caster's call, among all four. When in doubt, leave it out.
  */
 export const emojiQuadrants: Readonly<Record<string, readonly Quadrant[]>> = {
@@ -76,10 +76,11 @@ export const emojiQuadrants: Readonly<Record<string, readonly Quadrant[]>> = {
   '😪': ['boredNegative'],
   '😴': ['boredNegative'],
   '💤': ['boredNegative'],
+  // Reads three ways: anything but Hype, since a heel turn can break your heart (the owner's call)
+  '💔': ['excitedNegative', 'calmPositive', 'boredNegative'],
   // Reads two ways: the caster picks one of the two
   '😢': ['calmPositive', 'boredNegative'],
   '😿': ['calmPositive', 'boredNegative'],
-  '💔': ['calmPositive', 'boredNegative'],
   '🤗': ['calmPositive', 'boredNegative'],
   '😟': ['calmPositive', 'boredNegative'],
   '😥': ['calmPositive', 'boredNegative'],

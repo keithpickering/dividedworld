@@ -131,6 +131,17 @@ describe('Overreaction\'s form', () => {
     expect(screen.getByRole('status')).toHaveTextContent('😎 will score as Cool on this post.');
   });
 
+  test('an emoji that reads three ways shows exactly those three radios', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Held onChange={onChange} />);
+    await user.type(field(), '💔');
+    expect(screen.getAllByRole('radio').map((r) => r.closest('label')!.textContent)).toEqual(['Warm', 'Cool', 'Down']);
+    await user.click(screen.getByRole('radio', { name: 'Warm' }));
+    expect(onChange).toHaveBeenLastCalledWith({ emoji: '💔', quadrant: 'excitedNegative' });
+    expect(overreaction.validateConfig(onChange.mock.calls.at(-1)![0]).ok).toBe(true);
+  });
+
   test('a toned 👌🏽 shows exactly its two allowed radios', async () => {
     const user = userEvent.setup();
     render(<Held onChange={vi.fn()} />);
