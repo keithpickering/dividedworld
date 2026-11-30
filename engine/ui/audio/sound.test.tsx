@@ -494,12 +494,24 @@ describe('the page sound', () => {
     expect(fetchBytes).not.toHaveBeenCalled();
   });
 
+  test('holdCaption(key, id) holds a slot words and ink without playing it, and releaseCaption(id) releases it', () => {
+    const { result } = renderHook(() => useSound(), { wrapper: wrap });
+    act(() => result.current.holdCaption('boo', 'h1'));
+    expect(captions.lines().map((l) => ({ text: l.text, ink: l.ink, held: l.held }))).toEqual([{ text: 'boo caption', ink: 'red', held: true }]);
+    expect(fetchBytes).not.toHaveBeenCalled();
+    act(() => result.current.caption('boo'));
+    expect(captions.lines()).toHaveLength(1);
+    act(() => result.current.releaseCaption('h1'));
+    expect(captions.lines()).toEqual([]);
+  });
+
   test('an unknown key throws in development', () => {
     expect(import.meta.env.DEV).toBe(true);
     const { result } = renderHook(() => useSound(), { wrapper: wrap });
     expect(() => result.current.play('nope')).toThrow(/nope/);
     expect(() => result.current.loop('nope', { id: 'x' })).toThrow(/nope/);
     expect(() => result.current.caption('nope')).toThrow(/nope/);
+    expect(() => result.current.holdCaption('nope', 'x')).toThrow(/nope/);
   });
 
   test('an unknown key does nothing in production', async () => {
@@ -507,6 +519,8 @@ describe('the page sound', () => {
     try {
       const { result } = renderHook(() => useSound(), { wrapper: wrap });
       expect(await result.current.play('nope')).toBeNull();
+      expect(() => result.current.holdCaption('nope', 'x')).not.toThrow();
+      expect(() => result.current.releaseCaption('x')).not.toThrow();
       expect(captions.lines()).toEqual([]);
     } finally { vi.unstubAllEnvs(); }
   });

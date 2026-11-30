@@ -188,6 +188,10 @@ export interface SoundPlay {
   element(el: MediaElementLike, opts: { id: string; caption: CaptionWords; bus?: SoundBus }): LoopHandle;
   /** Says a slot's caption without playing it. */
   caption(key: string): void;
+  /** Holds a slot's caption (its words and ink) under `id` without playing it, until `releaseCaption(id)`; a say of the same words and ink folds into it. */
+  holdCaption(key: string, id: string): void;
+  /** Releases the caption `holdCaption` held under `id`; an id that holds nothing does nothing. */
+  releaseCaption(id: string): void;
 }
 
 /** A key the instance does not supply: it throws in development, and in production does nothing. */
@@ -311,6 +315,13 @@ export function useSound(): SoundPlay {
     caption(key) {
       const slot = find(key);
       if (slot) captions.say({ ...wordsOf(slot), ms: CAPTION_MS });
+    },
+    holdCaption(key, id) {
+      const slot = find(key);
+      if (slot) captions.hold(id, wordsOf(slot));
+    },
+    releaseCaption(id) {
+      captions.release(id);
     },
   }), [find]);
 }

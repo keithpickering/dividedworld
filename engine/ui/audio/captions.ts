@@ -60,6 +60,8 @@ interface Entry {
   announced: number;
   /** A held line's hold ids. */
   readonly holders: Set<string>;
+  /** A held line: whether a say folded into it has been announced. */
+  foldAnnounced: boolean;
 }
 
 export function createCaptions(): Captions {
@@ -130,6 +132,15 @@ export function createCaptions(): Captions {
 
   return {
     say({ text, ink, ms }) {
+      const heldLine = entries.find((e) => same(e, text, ink, true));
+      if (heldLine) {
+        if (!heldLine.foldAnnounced) {
+          heldLine.foldAnnounced = true;
+          announce(text);
+          commit();
+        }
+        return;
+      }
       const end = Date.now() + ms;
       const found = entries.find((e) => same(e, text, ink, false));
       if (found) {
@@ -145,7 +156,7 @@ export function createCaptions(): Captions {
         const oldest = entries.find((e) => !e.held);
         if (oldest) leave(oldest);
       }
-      const e: Entry = { id: nextId++, text, ink, held: false, count: 1, end, endTimer: null, quietTimer: null, announced: 1, holders: new Set() };
+      const e: Entry = { id: nextId++, text, ink, held: false, count: 1, end, endTimer: null, quietTimer: null, announced: 1, holders: new Set(), foldAnnounced: false };
       entries.push(e);
       linesDirty = true;
       scheduleEnd(e);
@@ -162,7 +173,7 @@ export function createCaptions(): Captions {
       }
       let target = entries.find((e) => same(e, text, ink, true));
       if (!target) {
-        target = { id: nextId++, text, ink, held: true, count: 1, end: 0, endTimer: null, quietTimer: null, announced: 1, holders: new Set() };
+        target = { id: nextId++, text, ink, held: true, count: 1, end: 0, endTimer: null, quietTimer: null, announced: 1, holders: new Set(), foldAnnounced: false };
         entries.push(target);
         linesDirty = true;
       }

@@ -194,19 +194,54 @@ describe('the caption store', () => {
     assert.notEqual(c.announcements(), before);
   });
 
-  test('a hold with the words of a said line is its own line, in either order', () => {
+  test('a hold after a said line with the same words is its own line; a say after the hold folds into it', () => {
     const c = createCaptions();
     c.say({ text: 'X', ms: 5000 });
     c.hold('h', { text: 'X' });
     assert.deepEqual(shape(c), ['X x1', 'X (held) x1']);
     c.release('h');
     assert.deepEqual(shape(c), ['X x1']);
-    const d = createCaptions();
-    d.hold('h', { text: 'X' });
-    d.say({ text: 'X', ms: 5000 });
-    assert.deepEqual(shape(d), ['X (held) x1', 'X x1']);
-    mock.timers.tick(5000);
-    assert.deepEqual(shape(d), ['X (held) x1']);
+  });
+
+  test('a say with the text and ink of a held line adds no line and no count', () => {
+    const c = createCaptions();
+    c.hold('h', { text: 'X', ink: 'red' });
+    c.say({ text: 'X', ink: 'red', ms: 5000 });
+    c.say({ text: 'X', ink: 'red', ms: 5000 });
+    assert.deepEqual(shape(c), ['X (held) x1']);
+    mock.timers.tick(10000);
+    assert.deepEqual(shape(c), ['X (held) x1']);
+  });
+
+  test('the first say folded into a held line announces its text once, later ones nothing', () => {
+    const c = createCaptions();
+    c.hold('h', { text: 'X' });
+    assert.deepEqual(anns(c), []);
+    c.say({ text: 'X', ms: 5000 });
+    assert.deepEqual(anns(c).map((a) => a.text), ['X']);
+    c.say({ text: 'X', ms: 5000 });
+    mock.timers.tick(QUIET_MS);
+    assert.deepEqual(anns(c).map((a) => a.text), ['X']);
+  });
+
+  test('a say with the text of a held line but another ink is its own line', () => {
+    const c = createCaptions();
+    c.hold('h', { text: 'X', ink: 'red' });
+    c.say({ text: 'X', ink: 'blue', ms: 5000 });
+    assert.deepEqual(shape(c), ['X (held) x1', 'X x1']);
+  });
+
+  test('after the hold is released a say is its own line again, and a new hold announces its first fold afresh', () => {
+    const c = createCaptions();
+    c.hold('h', { text: 'X' });
+    c.say({ text: 'X', ms: 5000 });
+    c.release('h');
+    c.say({ text: 'X', ms: 5000 });
+    assert.deepEqual(shape(c), ['X x1']);
+    c.hold('h', { text: 'X' });
+    mock.timers.tick(SAID_MS);
+    c.say({ text: 'X', ms: 5000 });
+    assert.deepEqual(anns(c).map((a) => a.text), ['X']);
   });
 
   test('subscribers hear each change, and stop when they unsubscribe', () => {
