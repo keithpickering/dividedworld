@@ -18,7 +18,9 @@
  * sounds. The two buses meet in a limiter before the speakers, so overlapping sounds press down instead of clipping, and a sound at or under
  * -1 dBFS passes it unchanged (where a context cannot make one, the buses go straight to the speakers). No voice ever steps, though: a voice starts at 0 and ramps to its level, and ramps back to 0 when
  * it ends or is replaced, over at least `EDGE_MS`, because a level that jumps is a click in the speaker. A play may ask for a `tailMs`,
- * a fade to nothing over the last of its file, so a take ends by fading, not by stopping. A bus's volume moves to its new level over
+ * a fade to nothing over the last of its file, so a take ends by fading, not by stopping. A play may ask for a `rate`, the speed its file plays at (pitch
+ * with it, as a tape's); its ramps, its natural end and the length it answers are of the file as heard at that rate; a rate that is not a finite number
+ * above 0 is read as 1, and a context whose sources have no rate plays at 1. A bus's volume moves to its new level over
  * a few milliseconds for the same reason. Each slot's `gain` multiplies the level its voice ramps to, so an instance levels its files
  * against each other (a gain that is not a finite number above 0 is read as 1). A level the caller hands in that is not a finite number (a bus's volume, a loop's `setGain`) is read as 0, since a param throws on it.
  *
@@ -39,7 +41,7 @@ export const LIMITER = { threshold: -1, knee: 0, ratio: 20, attack: 0.002, relea
 export interface AudioParamLike { value: number; cancelScheduledValues(t: number): unknown; setValueAtTime(v: number, t: number): unknown; linearRampToValueAtTime(v: number, t: number): unknown; setTargetAtTime(v: number, t: number, c: number): unknown }
 export interface GainNodeLike { gain: AudioParamLike; connect(to: unknown): unknown; disconnect(): unknown }
 export interface CompressorLike { threshold: { value: number }; knee: { value: number }; ratio: { value: number }; attack: { value: number }; release: { value: number }; connect(to: unknown): unknown; disconnect(): unknown }
-export interface SourceLike { buffer: unknown; loop: boolean; onended: (() => void) | null; connect(to: unknown): unknown; disconnect(): unknown; start(when?: number): unknown; stop(when?: number): unknown }
+export interface SourceLike { /** Absent on a context that cannot change a source's rate, which then plays at 1. */ playbackRate?: AudioParamLike; buffer: unknown; loop: boolean; onended: (() => void) | null; connect(to: unknown): unknown; disconnect(): unknown; start(when?: number): unknown; stop(when?: number): unknown }
 /** The slice of a media element (a video's, an audio's) the mixer touches: whether it sounds on its own. */
 export interface MediaElementLike { muted: boolean }
 /** `disconnect(to)` drops one connection and leaves the others (a bare `disconnect()` drops all). */
@@ -70,7 +72,7 @@ export interface Mixer {
    */
   unlock(): Promise<boolean>; suspend(): Promise<void>; resume(): Promise<void>;
   warm(slots: readonly SoundSlot[]): void;
-  play(slot: SoundSlot, o?: { group?: string; fadeMs?: number; tailMs?: number; lateMs?: number; voices?: number }): Promise<{ lengthMs: number } | null>;
+  play(slot: SoundSlot, o?: { group?: string; fadeMs?: number; tailMs?: number; lateMs?: number; voices?: number; rate?: number }): Promise<{ lengthMs: number } | null>;
   /**
    * A loop starts at gain 0, silent until its owner's `setGain` raises it. `cancelled` is asked once the sound is decoded: true resolves null
    * with no source made and no group voice replaced, for an owner that gave up while the file loaded.
@@ -256,18 +258,21 @@ export function createMixer(deps: MixerDeps): Mixer {
    * start of the fade-in would be the click the ramps exist to remove). A loop gets no ramp up and no tail, and stays silent until its owner's `setGain`.
    * A play also returns its natural end (a loop has none), which a later fade-out needs.
    */
-  function start(c: AudioContextLike, slot: SoundSlot, buffer: { readonly duration: number }, looped: boolean, fadeInMs: number, tailMs = 0) {
+  function start(c: AudioContextLike, slot: SoundSlot, buffer: { readonly duration: number }, looped: boolean, fadeInMs: number, tailMs = 0, rate = 1) {
     const bus = busNode(c, slot.bus);
     const source = c.createBufferSource();
     const voice = c.createGain();
     source.buffer = buffer;
     source.loop = looped;
     const now = c.currentTime;
+    const heard = source.playbackRate ? rate : 1;
+    if (source.playbackRate && heard !== 1) source.playbackRate.setValueAtTime(heard, now);
+    const duration = buffer.duration / heard;
     voice.gain.setValueAtTime(0, now);
-    const naturalEnd = looped ? undefined : now + buffer.duration;
+    const naturalEnd = looped ? undefined : now + duration;
     if (naturalEnd !== undefined) {
       const level = gainOf(slot);
-      const fadeIn = Math.min(Math.max(fadeInMs, EDGE_MS) / 1000, buffer.duration / 2);
+      const fadeIn = Math.min(Math.max(fadeInMs, EDGE_MS) / 1000, duration / 2);
       const tail = Math.max(tailMs, EDGE_MS) / 1000;
       const rampedUp = now + fadeIn;
       voice.gain.linearRampToValueAtTime(level, rampedUp);
@@ -278,7 +283,7 @@ export function createMixer(deps: MixerDeps): Mixer {
     voice.connect(bus);
     source.onended = () => { source.disconnect(); voice.disconnect(); };
     source.start();
-    return { source, voice, naturalEnd };
+    return { source, voice, naturalEnd, duration };
   }
   /** Both entry points' shared gate: null where nothing may sound, else the context and the decoded buffer. */
   async function ready(slot: SoundSlot) {
@@ -345,14 +350,15 @@ export function createMixer(deps: MixerDeps): Mixer {
             oldest.end(fadeMs);
           }
         }
-        const { source, voice, naturalEnd } = start(c, slot, buffer, false, o.group === undefined ? 0 : fadeMs, o.tailMs);
+        const rate = typeof o.rate === 'number' && Number.isFinite(o.rate) && o.rate > 0 ? o.rate : 1;
+        const { source, voice, naturalEnd, duration } = start(c, slot, buffer, false, o.group === undefined ? 0 : fadeMs, o.tailMs, rate);
         if (o.group !== undefined) {
           const group = o.group;
           groups.set(group, [...(groups.get(group) ?? []), { source, end: (ms) => fadeOut(c, voice, source, ms, naturalEnd) }]);
           const done = source.onended;
           source.onended = () => { leave(group, source); done?.(); };
         }
-        return { lengthMs: Math.round(buffer.duration * 1000) };
+        return { lengthMs: Math.round(duration * 1000) };
       } catch { return null; }
     },
     element(el, bus, o = {}) {

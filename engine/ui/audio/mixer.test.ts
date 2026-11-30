@@ -87,6 +87,8 @@ class FakeSource {
   stops = 0;
   disconnects = 0;
   onended: (() => void) | null = null;
+  /** A test deletes it to make a context that cannot change a source's rate. */
+  playbackRate?: FakeParam = new FakeParam();
   /** The node this source was connected to: its voice's gain. */
   to: unknown;
   connect(to?: unknown) { this.to = to; }
@@ -568,6 +570,33 @@ describe('mixer', () => {
     assert.ok(near(marks(v, 'set').at(-1)![1], rampIn[1]) && marks(v, 'set').at(-1)![0] === 1, 'the tail starts at the ramp-in end');
     assert.deepEqual(marks(v, 'set').filter(([lv, t]) => lv !== 0 && t < rampIn[1] - 1e-9), []);
     assert.ok(near(marks(v, 'ramp').at(-1)![1], 10.3) && marks(v, 'ramp').at(-1)![0] === 0);
+  });
+
+  it('16d. a play at a rate sets the source\'s rate, and its ramps, its tail and its answered length are of the file as heard at that rate', async () => {
+    const m = make();
+    await m.unlock();
+    m.setBus('game', { on: true, volume: 100 });
+    longer(2);
+    const r = await m.play(boo, { rate: 1.25, tailMs: 250 });
+    assert.deepEqual(r, { lengthMs: 1600 });
+    assert.equal(ctx.sources[0]!.playbackRate!.value, 1.25);
+    const v = ctx.gains[1]!;
+    assert.deepEqual(marks(v, 'ramp').at(-1), [0, 11.6]);
+    assert.ok(near(marks(v, 'set').at(-1)![1], 11.35), 'the tail is the same 250 ms of real time');
+  });
+
+  it('16e. a rate that is not a finite number above 0 plays at 1, and a context whose sources have no rate plays at 1', async () => {
+    const m = make();
+    await m.unlock();
+    m.setBus('game', { on: true, volume: 100 });
+    longer(2);
+    for (const rate of [0, -1, NaN, Infinity]) {
+      assert.deepEqual(await m.play(boo, { rate }), { lengthMs: 2000 }, `rate ${rate}`);
+      assert.equal(ctx.sources.at(-1)!.playbackRate!.value, 1, `rate ${rate} leaves the source at 1`);
+    }
+    const make1 = ctx.createBufferSource.bind(ctx);
+    ctx.createBufferSource = () => { const s = make1(); delete s.playbackRate; return s; };
+    assert.deepEqual(await m.play(boo, { rate: 1.25 }), { lengthMs: 2000 });
   });
 
   it('17. a voice replaced during its tail has the tail\'s ramp cancelled before its fade-out', async () => {
