@@ -142,6 +142,17 @@ describe('Overreaction\'s form', () => {
     expect(overreaction.validateConfig(onChange.mock.calls.at(-1)![0]).ok).toBe(true);
   });
 
+  test('an anxious face 😰 offers exactly Heat and Groan, and sends the one chosen', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Held onChange={onChange} />);
+    await user.type(field(), '😰');
+    expect(screen.getAllByRole('radio').map((r) => r.closest('label')!.textContent)).toEqual(['Warm', 'Down']);
+    await user.click(screen.getByRole('radio', { name: 'Down' }));
+    expect(onChange).toHaveBeenLastCalledWith({ emoji: '😰', quadrant: 'boredNegative' });
+    expect(overreaction.validateConfig(onChange.mock.calls.at(-1)![0]).ok).toBe(true);
+  });
+
   test('a toned 👌🏽 shows exactly its two allowed radios', async () => {
     const user = userEvent.setup();
     render(<Held onChange={vi.fn()} />);

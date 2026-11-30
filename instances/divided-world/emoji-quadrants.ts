@@ -54,7 +54,6 @@ export const emojiQuadrants: Readonly<Record<string, readonly Quadrant[]>> = {
   '👿': ['excitedNegative'],
   '😖': ['excitedNegative'],
   '😣': ['excitedNegative'],
-  '😰': ['excitedNegative'],
   '🤢': ['excitedNegative'],
   '💢': ['excitedNegative'],
   // Calm and positive: warmth, quiet hearts, agreement
@@ -114,4 +113,5 @@ export const emojiQuadrants: Readonly<Record<string, readonly Quadrant[]>> = {
   '😬': ['excitedNegative', 'boredNegative'],
   '😩': ['excitedNegative', 'boredNegative'],
   '😫': ['excitedNegative', 'boredNegative'],
+  '😰': ['excitedNegative', 'boredNegative'],
 };
