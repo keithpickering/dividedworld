@@ -1097,6 +1097,20 @@ describe('the sponge, heard', () => {
     }
   });
 
+  test('the capture the browser drops after an ordinary pointerup leaves the cursor shown and the drips going', () => {
+    vi.useFakeTimers();
+    const { frame } = mount({ layers: 2 });
+    const [x, y] = inkSpot(inkOf(0));
+    held(frame, [[x, y], [x + 0.005, y], [x, y]]);
+    frames(200);
+    expect(loops('sponge.drips'), 'the pointer rests over the ink').toHaveLength(1);
+    vi.mocked(cursor.leave).mockClear();
+    act(() => { fireEvent(frame, new PointerEvent('lostpointercapture', { pointerId: 1, pointerType: 'mouse' })); });
+    frames(IDLE_MS + 2000);
+    expect(vi.mocked(cursor.leave), 'the cursor is not taken away after the up').not.toHaveBeenCalled();
+    expect(loops('sponge.drips')[0]!.stop, 'the hover goes on while the pointer rests').not.toHaveBeenCalled();
+  });
+
   test('with only a hover live, the window losing focus ends it', () => {
     vi.useFakeTimers();
     const { frame } = mount();
