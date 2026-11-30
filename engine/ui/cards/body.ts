@@ -28,7 +28,10 @@ export interface BodyBox {
 
 /** The content area an effect paints: the nearest element above `host` (or `host` itself) that carries the marker, or null where it paints only its own element. Found afresh each time: a takeover may move the element. */
 export function bodyOf(host: Element): HTMLElement | null {
-  return host.closest<HTMLElement>('[data-kb-content-area]');
+  const area = host.closest<HTMLElement>('[data-kb-content-area]');
+  /* A host in a row's layer or cover is drawn against the row (`rowOf`), whose box it fills. An area above the layer is another post's body that holds the row (the ORIGIN box in a post's words), never this host's: it is not the box. */
+  const row = host.closest('.kb-row-layer, .kb-row-cover');
+  return area && row && area.contains(row) ? null : area;
 }
 
 /**
