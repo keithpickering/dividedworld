@@ -601,9 +601,9 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     const fold = instanceUi.cards.find((c) => c.key === 'below-the-fold')!;
     expect(fold.sounds).toEqual(['below-the-fold.open', 'below-the-fold.close', 'below-the-fold.slam']);
     expect([...fold.sounds!].sort()).toEqual(sounds.slots.map((s) => s.key).filter((k) => k.startsWith('below-the-fold.')).sort());
-    const SLAMS = 'A heavy metal door slams shut';
+    const SLAMS = 'Door slams';
     const rows: [string, string][] = [
-      ['below-the-fold.open', 'A heavy metal door creaks open'],
+      ['below-the-fold.open', 'Door creaks open'],
       ['below-the-fold.close', SLAMS],
       ['below-the-fold.slam', SLAMS],
     ];
@@ -1595,9 +1595,9 @@ describe('Divided World\'s sounds', () => {
     { key: 'its-curtains.crash', file: 'its-curtains-crash.mp3', caption: 'Cymbal crash', ink: 'var(--kb-pepperoni)' },
     { key: 'its-curtains.whoosh', file: 'its-curtains-whoosh.mp3', caption: 'Curtain whooshes', ink: 'var(--kb-pepperoni)', level: 0.9 },
     { key: 'its-curtains.tada', file: 'its-curtains-tada.mp3', caption: 'Ta-da!', ink: 'var(--kb-pepperoni)', level: 0.9 },
-    { key: 'below-the-fold.open', file: 'below-the-fold-open.mp3', caption: 'A heavy metal door creaks open', ink: 'var(--kb-salty)' },
-    { key: 'below-the-fold.close', file: 'below-the-fold-close.mp3', caption: 'A heavy metal door slams shut', ink: 'var(--kb-salty)' },
-    { key: 'below-the-fold.slam', file: 'below-the-fold-slam.mp3', caption: 'A heavy metal door slams shut', ink: 'var(--kb-salty)' },
+    { key: 'below-the-fold.open', file: 'below-the-fold-open.mp3', caption: 'Door creaks open', ink: 'var(--kb-salty)' },
+    { key: 'below-the-fold.close', file: 'below-the-fold-close.mp3', caption: 'Door slams', ink: 'var(--kb-salty)' },
+    { key: 'below-the-fold.slam', file: 'below-the-fold-slam.mp3', caption: 'Door slams', ink: 'var(--kb-salty)' },
   ];
   /* Tune It Out's four slots are made in the page and are tested below; the rest are files. */
   const allSlots = instanceUi.sounds?.slots ?? [];

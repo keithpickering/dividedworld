@@ -50,7 +50,7 @@ const BOO = 'The audience boos';
 /** The landings: the chair's settles, the ladder's, and the can-settle takes, which are the lid landing out of sight a beat after the can leaves (steel-chair/Effect.tsx plays them LID_LANDS_MS after the hit). The can itself uses the chair's sounds. They share one caption, so the caption stack counts them on one line. */
 const CLATTER = 'Clatter';
 const CLUNK = 'Clunk';
-const SLAMS = 'A heavy metal door slams shut';
+const SLAMS = 'Door slams';
 
 /** The loudness every sound is brought to, in LUFS. */
 export const TARGET_LUFS = -18;
@@ -113,7 +113,7 @@ export const sounds: SoundsUi = Object.freeze({
     slot('its-curtains.crash', 'its-curtains-crash.mp3', itsCurtainsCrash, 'Cymbal crash', 'var(--kb-pepperoni)'),
     slot('its-curtains.whoosh', 'its-curtains-whoosh.mp3', itsCurtainsWhoosh, 'Curtain whooshes', 'var(--kb-pepperoni)', { level: 0.9 }),
     slot('its-curtains.tada', 'its-curtains-tada.mp3', itsCurtainsTada, 'Ta-da!', 'var(--kb-pepperoni)', { level: 0.9 }),
-    slot('below-the-fold.open', 'below-the-fold-open.mp3', belowTheFoldOpen, 'A heavy metal door creaks open', 'var(--kb-salty)'),
+    slot('below-the-fold.open', 'below-the-fold-open.mp3', belowTheFoldOpen, 'Door creaks open', 'var(--kb-salty)'),
     slot('below-the-fold.close', 'below-the-fold-close.mp3', belowTheFoldClose, SLAMS, 'var(--kb-salty)'),
     slot('below-the-fold.slam', 'below-the-fold-slam.mp3', belowTheFoldSlam, SLAMS, 'var(--kb-salty)'),
     made('tuneItOut.hiss', hissBytes, '[static hiss]', 0.5),
