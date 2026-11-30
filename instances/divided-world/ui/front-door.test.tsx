@@ -1,4 +1,4 @@
-/** The real front door on the real instance: Below the Fold on #9 folds the row as a thread's post does, with the bar the engine draws. */
+/** The real front door on the real instance: Below the Fold on #9 folds the row as a thread's post does, with the bar the engine draws, and It's Curtains on #10 covers its row. */
 import { within } from '@testing-library/react';
 import { describe, expect, test } from 'vitest';
 import { FrontDoor } from '../../../engine/ui/front-door/FrontDoor.tsx';
@@ -22,5 +22,12 @@ describe('the Divided World front door', () => {
     const bar = post.querySelector('.kb-fold-bar') as HTMLElement;
     expect(within(bar).getByRole('button', { name: /^Show post #9/u })).toHaveAttribute('aria-expanded', 'false');
     expect(post.querySelector('.dw-fold-bar')).toBeNull();
+  });
+  test('post #10 is behind a curtain over its whole row, author and all, until the visitor opens it', () => {
+    renderInWorld(<RealDoor />, { cards: cardsUi, instance });
+    const post = document.getElementById('front-door-post-10')!;
+    const grid = post.querySelector('.kb-act-grid')!;
+    expect(grid.querySelector(':scope > .kb-row-cover')).not.toBeNull();
+    expect(grid.querySelector(':scope > .kb-postbit')).toHaveAttribute('inert');
   });
 });

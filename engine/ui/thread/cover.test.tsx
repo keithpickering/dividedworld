@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { lazy } from 'react';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -24,7 +25,7 @@ const rules = (key: string, extra: Partial<CardRules> = {}): CardRules => ({
 const here = path.dirname(fileURLToPath(import.meta.url));
 const instance: Instance = {
   ...testInstance,
-  cards: [...testInstance.cards, rules('cover-card', { lasts: { unit: 'day', count: 1 }, stack: 3 }), rules('cover-b', { lasts: { unit: 'day', count: 1 } }), rules('bare', { lasts: { unit: 'day', count: 1 } }), rules('probe', { lasts: { unit: 'day', count: 1 } }), rules('folder', { lasts: { unit: 'day', count: 1 } }), rules('filler', { lasts: { unit: 'day', count: 1 } }), rules('releaser', { lasts: { unit: 'day', count: 1 } })],
+  cards: [...testInstance.cards, rules('cover-card', { lasts: { unit: 'day', count: 1 }, stack: 3 }), rules('cover-b', { lasts: { unit: 'day', count: 1 } }), rules('bare', { lasts: { unit: 'day', count: 1 } }), rules('probe', { lasts: { unit: 'day', count: 1 } }), rules('folder', { lasts: { unit: 'day', count: 1 } }), rules('filler', { lasts: { unit: 'day', count: 1 } }), rules('releaser', { lasts: { unit: 'day', count: 1 } }), rules('slow', { lasts: { unit: 'day', count: 1 } })],
 };
 
 /* The cover says how many are shut and opens one; the effect says what it was given and shuts them all again. */
@@ -52,6 +53,9 @@ const Releaser = ({ plays, release, released }: CoverProps) => (
   </div>
 );
 const art = { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' };
+/* A Cover whose code has not loaded yet: it loads the first time a post wears it, as a card's cover does, and the test says when it lands. */
+let landSlow: () => void = () => {};
+const SlowCover = lazy(() => new Promise<{ default: typeof Cover }>((resolve) => { landSlow = () => resolve({ default: Cover }); }));
 const cards: CardUi[] = [
   { key: 'cover-card', art, describe: () => 'cover-card', Effect: Curtain, Cover, coversRow: true },
   { key: 'cover-b', art, describe: () => 'b', Effect: Probe, Cover: CoverB, coversRow: true },
@@ -60,6 +64,7 @@ const cards: CardUi[] = [
   { key: 'folder', art, describe: () => 'folder', Effect: Fold, foldsRow: true },
   { key: 'filler', art, describe: () => 'filler', Effect: Fill, fillsRow: true },
   { key: 'releaser', art, describe: () => 'releaser', Effect: Probe, Cover: Releaser, coversRow: true },
+  { key: 'slow', art, describe: () => 'slow', Effect: Probe, Cover: SlowCover, coversRow: true },
 ];
 
 function world() {
@@ -88,6 +93,20 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('a post that wears a card that covers the row', () => {
+  test('while its Cover loads, the row stays hidden and inert under a plain cover, and the rest of the thread is drawn; once it lands it is the Cover', async () => {
+    const w = world();
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'slow');
+    open(w, ['slow']);
+    const second = await screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
+    expect(screen.getByRole('article', { name: /^Post 3 by Spritey$/u })).toBeInTheDocument();
+    expect(covers(second)).toHaveLength(1);
+    expect(covers(second)[0]!.querySelector(':scope > .kb-row-cover-wait')).not.toBeNull();
+    expect(under(second).every((el) => el.hasAttribute('inert'))).toBe(true);
+    await act(async () => { landSlow(); });
+    await waitFor(() => expect(within(covers(second)[0]!).getByTestId('cover')).toHaveAttribute('data-shut', '1'));
+    expect(covers(second)[0]!.querySelector('.kb-row-cover-wait')).toBeNull();
+  });
+
   test('gives the Cover the reader\'s releases and a release of its own, which the page then shows at once', async () => {
     const w = world();
     w.fake.seed.card(w.spritey, w.ids[1]!, 'releaser');

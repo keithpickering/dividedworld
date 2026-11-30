@@ -104,13 +104,14 @@ describe('Divided World\'s onboarding words', () => {
     expect(problems.length).toBeGreaterThan(0);
     expect(problems.every((p) => /is copy 0$/u.test(p))).toBe(true);
   });
-  test('Snuckles\'s exit is hit by the three who argued, united: two folding chairs, then a fire extinguisher', () => {
+  test('Snuckles\'s exit is behind his own red curtain, and hit by the three who argued, united: two folding chairs, then a fire extinguisher', () => {
     const exit = instanceUi.frontDoor.posts[9]!;
     expect(exit.by).toBe('snuckles');
-    const plays = exit.plays ?? [];
+    const [curtain, ...plays] = exit.plays ?? [];
+    expect([curtain?.card, curtain?.by, curtain?.config]).toEqual(['its-curtains', 'snuckles', { fabric: 'red' }]);
     expect(plays.map((p) => [p.card, p.by])).toEqual([['steel-chair', 'hotelmario'], ['steel-chair', 'chadluminum'], ['steel-chair', 'deer']]);
     /* What each throws is rolled from its play's id (./steel-chair/objects.ts), so the ids are the instance's, picked for these rolls. */
-    expect(plays.map((p, j) => objectOf(frontDoorPlayId(9, j, p)))).toEqual(['chair', 'chair', 'extinguisher']);
+    expect(plays.map((p, j) => objectOf(frontDoorPlayId(9, j + 1, p)))).toEqual(['chair', 'chair', 'extinguisher']);
   });
   test('Hotel Mario\'s wash is a couple of hurried streaks: every line of #3 is just legible at a desktop box and a phone\'s, and most of the ink stays', () => {
     const play = instanceUi.frontDoor.posts[2]!.plays![0]!;
