@@ -326,6 +326,74 @@ test('a reader\'s pointer peek on one line of a wrapped strip lifts only that li
   assert.equal(h.view('s:0:1').lift, null);
 });
 
+/* A strip partly peeled has its roll waiting at the peel line: the roll is that end of the tape, and anchors it. */
+const peeledFromStart = () => piece({ stuck: [[40, 200, 1 * 3 + 0]] });
+
+test('a peek on a partly peeled strip lifts no further than the roll: the fold stops at the peel line', () => {
+  const h = make([peeledFromStart()], false);
+  h.press('s:0:0', 195, 1);
+  h.move(1, -300);
+  run(h, 16);
+  assert.equal(h.view('s:0:0').lift!.side, 'b');
+  assert.equal(h.view('s:0:0').lift!.lift, 160, 'only the 160px still stuck lifts');
+  assert.equal(h.view('s:0:0').lift!.fold, 40, 'folded at the roll, never past it');
+  assert.deepEqual(h.view('s:0:0').shown, []);
+});
+
+test('a peek never lifts from the end a roll anchors: a press near the roll lifts from the other end, from nothing', () => {
+  const h = make([peeledFromStart()], false);
+  assert.equal(h.press('s:0:0', 45, 1), 'peeking');
+  run(h, 16);
+  assert.equal(h.view('s:0:0').lift, null, 'the press alone lifts nothing');
+  h.move(1, 15);
+  run(h, 16);
+  assert.equal(h.view('s:0:0').lift!.side, 'b', 'the free end comes up');
+  assert.equal(h.view('s:0:0').lift!.lift, 30);
+  assert.equal(h.view('s:0:0').lift!.fold, 170);
+});
+
+test('the author\'s drag near a waiting roll is a peek from the free end too', () => {
+  const h = make([peeledFromStart()]);
+  /* Far enough from the roll's grip (reach 18) that it is no peel: a peek. */
+  assert.equal(h.press('s:0:0', 60, 1), 'peeking');
+  h.move(1, 40);
+  run(h, 16);
+  assert.equal(h.view('s:0:0').lift!.side, 'b');
+  assert.equal(h.view('s:0:0').lift!.lift, 20);
+});
+
+test('a key\'s peek on a strip peeled from its start lifts from its end, and no further than the roll', () => {
+  const h = make([peeledFromStart()], false);
+  assert.equal(h.keyDown('s:0', 'peek'), true);
+  run(h, 2000);
+  assert.equal(h.view('s:0:0').lift!.side, 'b');
+  assert.equal(h.view('s:0:0').lift!.lift, 160);
+  assert.equal(h.view('s:0:0').lift!.fold, 40);
+});
+
+test('a piece under a peek lifts from its own free end when a roll anchors the carrier\'s side of it', () => {
+  const h = make([
+    piece({ id: 'a:0', strip: 'a', w: 100, stuck: [[0, 100, 0]], under: ['b:0'] }),
+    piece({ id: 'b:0', strip: 'b', w: 100, open: false, stuck: [[30, 100, 1 * 3 + 0]] }),
+  ], false);
+  h.press('a:0', 0, 1);
+  h.move(1, 300);
+  run(h, 16);
+  assert.equal(h.view('b:0').lift!.side, 'b');
+  assert.equal(h.view('b:0').lift!.lift, 70);
+  assert.equal(h.view('b:0').lift!.fold, 30);
+});
+
+test('rolls at both ends: a peek comes from the nearer one as before, and stops at the other', () => {
+  const h = make([piece({ stuck: [[40, 160, 1 * 3 + 1]] })], false);
+  h.press('s:0:0', 45, 1);
+  h.move(1, 400);
+  run(h, 16);
+  assert.equal(h.view('s:0:0').lift!.side, 'a');
+  assert.equal(h.view('s:0:0').lift!.lift, 120);
+  assert.equal(h.view('s:0:0').lift!.fold, 160);
+});
+
 test('shares go back through fromPieces: clamped, rounded to four places, and a cut edge kind 0 away from the ends becomes a peel line', () => {
   const h = make([piece({ id: 's:0:0', w: 100, stuck: [[0, 100, 0]] }), piece({ id: 's:0:1', index: 1, w: 100, stuck: [[0, 100, 0]] })]);
   assert.deepEqual(h.sharesOf('s:0'), [[0, 1, 0]]);
