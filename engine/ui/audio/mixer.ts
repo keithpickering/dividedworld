@@ -256,7 +256,8 @@ export function createMixer(deps: MixerDeps): Mixer {
    * The tail never starts inside the fade-in: it starts at the later of "`tailMs` before the end" and "the end of the ramp up", so a tail as
    * long as the file, or a file shorter than fade-in plus tail, still ramps up fully and then down, and neither is a step (a level set at the
    * start of the fade-in would be the click the ramps exist to remove). A loop gets no ramp up and no tail, and stays silent until its owner's `setGain`.
-   * A play also returns its natural end (a loop has none), which a later fade-out needs.
+   * A play also returns its natural end (a loop has none), which a later fade-out needs. "The file" is the file as heard at `rate`: a play at
+   * 1.25 lasts 0.8 of its file, and its ramps and end follow; a source with no `playbackRate` plays at 1 whatever is asked.
    */
   function start(c: AudioContextLike, slot: SoundSlot, buffer: { readonly duration: number }, looped: boolean, fadeInMs: number, tailMs = 0, rate = 1) {
     const bus = busNode(c, slot.bus);
