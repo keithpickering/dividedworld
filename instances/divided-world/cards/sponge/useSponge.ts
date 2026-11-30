@@ -1,0 +1,112 @@
+/**
+ * The sponge's sounds for an Effect (docs/plans/2026-11-30-whoops-graffiti-sounds-design.md, sections 2.5 and 2.7): a Voice (voice.ts)
+ * driven by the moves the Effect hands it, its takes played and its loops held through useSound. The Effect says what the hand did
+ * (`move`, `pen`, `end`, `hover`) and knows nothing of the sounds; the rules of what plays are the Voice's.
+ *
+ * - A move that turns plays one take, `sponge.scrub-<kind>-<n>`, in the `sponge.scrub` group (two voices, so a take fades under the
+ *   next), at the take's own rate.
+ * - The loops (drag, swipe, suds, drips, and the goop when the Effect has ink) follow the Voice's levels, one animation frame at a
+ *   time. A loop is started only once its level has been above 0, so a card that never makes a sound never holds a source, and is
+ *   keyed by this hook's own id, so two Effects for one post keep theirs apart.
+ * - The frame loop runs only while there is something to follow. Once every level has been 0 and the sponge has not shown for IDLE_MS
+ *   it stops each held loop, forgets it and stops itself; the next move or hover wakes it and starts the loops again. An unmount stops
+ *   every held loop at once, so a post that leaves the page mid-scrub leaves nothing sounding.
+ *
+ * The returned object is stable, so an Effect's callbacks need not depend on it.
+ */
+import { useEffect, useId, useMemo, useRef } from 'react';
+import { useSound, type SoundPlay } from '../../../../engine/ui/audio/sound.ts';
+import { Voice } from './voice.ts';
+
+/** How long every level must sit at 0, with the sponge not shown, before the loops are stopped and the frame loop rests, ms. */
+export const IDLE_MS = 1000;
+
+/** The longest frame the Voice is told of, ms: a tab that was hidden must not be read as one long frame of a hand at rest. */
+const MAX_FRAME_MS = 100;
+
+export interface Sponge {
+  /** The sponge moved from `a` to `b`, px of the post's box; `overInk` when ink lay under it (only the goop asks). */
+  move(a: { readonly x: number; readonly y: number }, b: { readonly x: number; readonly y: number }, overInk: boolean): void;
+  /** The author's pen moved `px`. */
+  pen(px: number): void;
+  /** A stroke, or a sweep's line, ended. */
+  end(): void;
+  /** Whether the drawn sponge cursor is over this post now. */
+  hover(on: boolean): void;
+}
+
+type LoopName = 'drag' | 'swipe' | 'pops' | 'drips' | 'goop';
+type Held = ReturnType<SoundPlay['loop']>;
+
+export function useSponge(o: { readonly goop: boolean }): Sponge {
+  const sound = useRef<SoundPlay | null>(null);
+  sound.current = useSound();
+  const goop = useRef(o.goop);
+  goop.current = o.goop;
+  const id = useId();
+  const idRef = useRef(id);
+  idRef.current = id;
+  const voice = useRef<Voice | null>(null);
+  const held = useRef(new Map<LoopName, Held>());
+  const cleanup = useRef<() => void>(() => undefined);
+  const frame = useRef({ raf: 0, last: null as number | null, quiet: 0 });
+
+  const sponge = useMemo<Sponge>(() => {
+    const v = (voice.current ??= new Voice());
+    const f = frame.current;
+
+    const release = (fadeMs: number) => {
+      for (const h of held.current.values()) h.stop(fadeMs);
+      held.current.clear();
+    };
+
+    const tick = (now: number) => {
+      f.raf = 0;
+      const ms = Math.min(f.last === null ? 16 : now - f.last, MAX_FRAME_MS);
+      f.last = now;
+      if (ms <= 0) { f.raf = requestAnimationFrame(tick); return; }
+      const busy = v.frame(ms);
+      const levels: [LoopName, number][] = [['drag', v.drag], ['swipe', v.swipe], ['pops', v.pops], ['drips', v.drips]];
+      if (goop.current) levels.push(['goop', v.goop]);
+      for (const [name, level] of levels) {
+        let h = held.current.get(name);
+        if (!h) {
+          if (!(level > 0)) continue;
+          h = sound.current!.loop(`sponge.${name}`, { id: `${idRef.current}:${name}` });
+          held.current.set(name, h);
+        }
+        h.setGain(level);
+      }
+      f.quiet = busy ? 0 : f.quiet + ms;
+      if (f.quiet >= IDLE_MS) { release(120); f.last = null; f.quiet = 0; return; }
+      f.raf = requestAnimationFrame(tick);
+    };
+
+    const wake = () => {
+      f.quiet = 0;
+      if (!f.raf && typeof requestAnimationFrame === 'function') f.raf = requestAnimationFrame(tick);
+    };
+
+    const stop = () => {
+      if (f.raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(f.raf);
+      f.raf = 0;
+      f.last = null;
+      release(0);
+    };
+    cleanup.current = stop;
+
+    return {
+      move(a, b, overInk) {
+        const take = v.wash(b.x - a.x, b.y - a.y, performance.now(), overInk);
+        if (take) void sound.current!.play(`sponge.scrub-${take.kind}-${take.n}`, { group: 'sponge.scrub', voices: 2, fadeMs: 40, rate: take.rate });
+        wake();
+      },
+      pen(px) { v.pen(px); wake(); },
+      end() { v.end(); },
+      hover(on) { v.hover(on); if (on) wake(); },
+    };
+  }, []);
+
+  useEffect(() => () => cleanup.current(), []);
+  return sponge;
+}

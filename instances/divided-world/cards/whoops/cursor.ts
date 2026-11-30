@@ -100,7 +100,8 @@ let puffs: Puff[] = [];
 let puffColor = '#000';
 let puffAcc = 0;
 
-const canAct = (e: CursorPointer) => e.pointerType === 'mouse' && (window.matchMedia?.(FINE).matches ?? false);
+/** Whether the drawn cursor would show for this pointer: a mouse on a fine pointer. An Effect asks it too, so its sounds agree with the cursor. */
+export const canShow = (e: CursorPointer) => e.pointerType === 'mouse' && (window.matchMedia?.(FINE).matches ?? false);
 
 function make(svg: string): SVGSVGElement {
   const box = document.createElement('div');
@@ -238,7 +239,7 @@ function tick(now: number): void {
 }
 
 function over(el: HTMLElement, e: CursorPointer, want: CursorMode, ink?: string): void {
-  if (!want || !canAct(e)) { if (host === el) release(); return; }
+  if (!want || !canShow(e)) { if (host === el) release(); return; }
   ensure();
   if (host !== el) {
     if (host) host.style.cursor = hostCursor;
