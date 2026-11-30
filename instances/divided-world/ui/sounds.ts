@@ -1,5 +1,5 @@
 /**
- * Divided World's sounds: the audience's laugh track, Steel Chair's (the chair's and its other objects'), It's Curtains', Below the Fold's and Autocorrect's, each with its caption and the ink of its dot.
+ * Divided World's sounds: the audience's laugh track, Steel Chair's (the chair's and its other objects'), It's Curtains', Below the Fold's, Autocorrect's, the sponge's (Whoops!'s and Graffiti's) and Whoops!'s ink's, each with its caption and the ink of its dot.
  * The files are in `sounds/`, listed in `sounds/sounds.json` (tools/check-sounds.mjs holds the two to each other); Tune It Out's four are made in the page and have none.
  * The engine plays them on the game bus (engine/ui/audio/types.ts), each with the `gain` that brings its measured
  * loudness (the manifest's `lufs` and `peak`, written by tools/measure-sounds.mjs) to the same level.
@@ -49,6 +49,22 @@ import autocorrectPeekSlowLoop from './sounds/autocorrect-peek-slow-loop.mp3?url
 import autocorrectPick from './sounds/autocorrect-pick.mp3?url';
 import autocorrectRollLoop from './sounds/autocorrect-roll-loop.mp3?url';
 import autocorrectPop from './sounds/autocorrect-pop.mp3?url';
+import spongeScrubSlow1 from './sounds/sponge-scrub-slow-1.mp3?url';
+import spongeScrubSlow2 from './sounds/sponge-scrub-slow-2.mp3?url';
+import spongeScrubSlow3 from './sounds/sponge-scrub-slow-3.mp3?url';
+import spongeScrubSlow4 from './sounds/sponge-scrub-slow-4.mp3?url';
+import spongeScrubSlow5 from './sounds/sponge-scrub-slow-5.mp3?url';
+import spongeScrubSlow6 from './sounds/sponge-scrub-slow-6.mp3?url';
+import spongeScrubFast1 from './sounds/sponge-scrub-fast-1.mp3?url';
+import spongeScrubFast2 from './sounds/sponge-scrub-fast-2.mp3?url';
+import spongeScrubFast3 from './sounds/sponge-scrub-fast-3.mp3?url';
+import spongeScrubFast4 from './sounds/sponge-scrub-fast-4.mp3?url';
+import spongeDrag from './sounds/sponge-drag-loop.mp3?url';
+import spongeSwipe from './sounds/sponge-swipe-loop.mp3?url';
+import spongePops from './sounds/sponge-pops-loop.mp3?url';
+import spongeDrips from './sounds/sponge-drips-loop.mp3?url';
+import whoopsGoop from './sounds/whoops-goop-loop.mp3?url';
+import whoopsSplat from './sounds/whoops-splat.mp3?url';
 import { barsBytes, cardBytes, hissBytes, weatherBytes } from './tune-it-out/audio.ts';
 
 const LAUGH = 'The audience laughs';
@@ -58,6 +74,8 @@ const BOO = 'The audience boos';
 const CLATTER = 'Clatter';
 const CLUNK = 'Clunk';
 const SLAMS = 'Door slams';
+/** The sponge's caption, shared by every sponge slot (the takes, the drag, the swipe, the suds and the drips): the cleaning is one thing, so the caption stack shows one line while it goes on (useSponge holds it, and the loops' holds and the takes' says fold into it). Whoops!'s goop and splat keep their own. */
+const SCRUB = 'Sponge scrubs';
 
 /** The loudness every sound is brought to, in LUFS. */
 export const TARGET_LUFS = -18;
@@ -97,6 +115,20 @@ const AUTOCORRECT_SETTLE_LEVEL = 0.35;
 const AUTOCORRECT_CORNER_LEVEL = 0.5;
 /** The unroll's loop, softer than the peel's: tuned by ear (design section 4). */
 const AUTOCORRECT_UNROLL_LEVEL = 0.6;
+/** The fast scrub takes, under the slow ones: tuned by ear (design section 5). Too short for a loudness reading, they measure at the -70 LUFS floor and their peak alone sets their gain, as the owner heard them. */
+const SPONGE_FAST_LEVEL = 0.5;
+/** The drag loop: tuned by ear (design section 5). */
+const SPONGE_DRAG_LEVEL = 0.5;
+/** The swipe loop: tuned by ear (design section 5). */
+const SPONGE_SWIPE_LEVEL = 0.7;
+/** The suds' pops loop: tuned by ear (design section 5). */
+const SPONGE_POPS_LEVEL = 0.25;
+/** The drips loop: a starting point, tuned by ear (design section 5). */
+const SPONGE_DRIPS_LEVEL = 0.3;
+/** The ink's squelch loop: tuned by ear (design section 5). */
+const WHOOPS_GOOP_LEVEL = 0.4;
+/** The ink's splat: tuned by ear (design section 5). */
+const WHOOPS_SPLAT_LEVEL = 0.6;
 
 export const sounds: SoundsUi = Object.freeze({
   slots: Object.freeze([
@@ -149,6 +181,22 @@ export const sounds: SoundsUi = Object.freeze({
     /* A tear is an early pop: the owner's paper flick (2026-11-30), since the recorded tear was too massive. */
     slot('autocorrect.tear', 'autocorrect-pop.mp3', autocorrectPop, 'Tape tears', 'var(--kb-pepperoni)'),
     slot('autocorrect.pop', 'autocorrect-pop.mp3', autocorrectPop, 'Tape pops off', 'var(--kb-pepperoni)'),
+    slot('sponge.scrub-slow-1', 'sponge-scrub-slow-1.mp3', spongeScrubSlow1, SCRUB, 'var(--kb-salty)'),
+    slot('sponge.scrub-slow-2', 'sponge-scrub-slow-2.mp3', spongeScrubSlow2, SCRUB, 'var(--kb-salty)'),
+    slot('sponge.scrub-slow-3', 'sponge-scrub-slow-3.mp3', spongeScrubSlow3, SCRUB, 'var(--kb-salty)'),
+    slot('sponge.scrub-slow-4', 'sponge-scrub-slow-4.mp3', spongeScrubSlow4, SCRUB, 'var(--kb-salty)'),
+    slot('sponge.scrub-slow-5', 'sponge-scrub-slow-5.mp3', spongeScrubSlow5, SCRUB, 'var(--kb-salty)'),
+    slot('sponge.scrub-slow-6', 'sponge-scrub-slow-6.mp3', spongeScrubSlow6, SCRUB, 'var(--kb-salty)'),
+    slot('sponge.scrub-fast-1', 'sponge-scrub-fast-1.mp3', spongeScrubFast1, SCRUB, 'var(--kb-salty)', { level: SPONGE_FAST_LEVEL }),
+    slot('sponge.scrub-fast-2', 'sponge-scrub-fast-2.mp3', spongeScrubFast2, SCRUB, 'var(--kb-salty)', { level: SPONGE_FAST_LEVEL }),
+    slot('sponge.scrub-fast-3', 'sponge-scrub-fast-3.mp3', spongeScrubFast3, SCRUB, 'var(--kb-salty)', { level: SPONGE_FAST_LEVEL }),
+    slot('sponge.scrub-fast-4', 'sponge-scrub-fast-4.mp3', spongeScrubFast4, SCRUB, 'var(--kb-salty)', { level: SPONGE_FAST_LEVEL }),
+    slot('sponge.drag', 'sponge-drag-loop.mp3', spongeDrag, SCRUB, 'var(--kb-salty)', { loop: true, level: SPONGE_DRAG_LEVEL }),
+    slot('sponge.swipe', 'sponge-swipe-loop.mp3', spongeSwipe, SCRUB, 'var(--kb-salty)', { loop: true, level: SPONGE_SWIPE_LEVEL }),
+    slot('sponge.pops', 'sponge-pops-loop.mp3', spongePops, SCRUB, 'var(--kb-salty)', { loop: true, level: SPONGE_POPS_LEVEL }),
+    slot('sponge.drips', 'sponge-drips-loop.mp3', spongeDrips, SCRUB, 'var(--kb-salty)', { loop: true, level: SPONGE_DRIPS_LEVEL }),
+    slot('whoops.goop', 'whoops-goop-loop.mp3', whoopsGoop, 'Ink squelches', 'var(--kb-salty)', { loop: true, level: WHOOPS_GOOP_LEVEL }),
+    slot('whoops.splat', 'whoops-splat.mp3', whoopsSplat, 'Ink splats', 'var(--kb-salty)', { level: WHOOPS_SPLAT_LEVEL }),
     made('tuneItOut.hiss', hissBytes, '[static hiss]', 0.5),
     made('tuneItOut.bars', barsBytes, '[color bars: a steady tone]', 0.35),
     made('tuneItOut.card', cardBytes, '[test card: a beep every second]', 0.3),

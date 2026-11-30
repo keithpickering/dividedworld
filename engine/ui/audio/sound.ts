@@ -171,8 +171,9 @@ export interface SoundPlay {
    * sounded and the skipped path. Resolves with what the mixer answered (null when nothing sounded). A play
    * the mixer drops for being later than `lateMs` answers null like any skipped play, so it is captioned through the game-bus branch below.
    * `voices` is the group's cap: how many of its voices may sound at once (1 when it is not given), the oldest fading out to make room.
+   * `rate` is the speed the file plays at, and its pitch with it (1 when it is not given); the caption lasts the file as heard at that rate.
    */
-  play(key: string, opts?: { group?: string; fadeMs?: number; tailMs?: number; lateMs?: number; voices?: number; caption?: string }): Promise<{ lengthMs: number } | null>;
+  play(key: string, opts?: { group?: string; fadeMs?: number; tailMs?: number; lateMs?: number; voices?: number; rate?: number; caption?: string }): Promise<{ lengthMs: number } | null>;
   /**
    * Starts a loop and returns its handle at once; the handle works before the sound has loaded (a gain set meanwhile applies when it does, the
    * latest winning; a `stop` meanwhile means it never sounds). The loop starts silent, and `setGain` holds the slot's caption under `id` while
@@ -187,6 +188,10 @@ export interface SoundPlay {
   element(el: MediaElementLike, opts: { id: string; caption: CaptionWords; bus?: SoundBus }): LoopHandle;
   /** Says a slot's caption without playing it. */
   caption(key: string): void;
+  /** Holds a slot's caption (its words and ink) under `id` without playing it, until `releaseCaption(id)`; a say of the same words and ink folds into it. */
+  holdCaption(key: string, id: string): void;
+  /** Releases the caption `holdCaption` held under `id`; an id that holds nothing does nothing. */
+  releaseCaption(id: string): void;
 }
 
 /** A key the instance does not supply: it throws in development, and in production does nothing. */
@@ -310,6 +315,14 @@ export function useSound(): SoundPlay {
     caption(key) {
       const slot = find(key);
       if (slot) captions.say({ ...wordsOf(slot), ms: CAPTION_MS });
+    },
+    holdCaption(key, id) {
+      /* Holds whatever the bus and sound state, as a skipped game loop does: the caption is for a reader with the sound off too. */
+      const slot = find(key);
+      if (slot) captions.hold(id, wordsOf(slot));
+    },
+    releaseCaption(id) {
+      captions.release(id);
     },
   }), [find]);
 }

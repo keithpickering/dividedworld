@@ -47,7 +47,8 @@ import { BOUNDS, CANS, type Can } from '../graffiti.ts';
 import { DrawMode, Marked } from './Compose.tsx';
 import { dockHostOf } from './Toolbar.tsx';
 import { lastCan } from './draft.ts';
-import { cursor } from '../whoops/cursor.ts';
+import { canShow, cursor } from '../whoops/cursor.ts';
+import { useSponge } from '../sponge/useSponge.ts';
 import { SWEEP_PX_S, sweepStep, type Sweep } from '../whoops/scrub.ts';
 import * as suds from '../whoops/suds.ts';
 import { HOLD_MS, MAX_SAVE_RETRIES, RETRY_AFTER_MS, SUPPRESS_MS, overInk, swipeKind } from '../wiping.ts';
@@ -353,9 +354,11 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
     const host = sudsHost.current;
     return () => suds.unregister(host);
   }, [near, fixed]);
+  const sponge = useSponge({ goop: false });
   const throwSuds = (a: Pt, b: Pt) => {
-    if (motionReduced()) return;
     const { box: bx } = now.current.size;
+    sponge.move({ x: a[0] * bx.w, y: a[1] * bx.h }, { x: b[0] * bx.w, y: b[1] * bx.h }, false);
+    if (motionReduced()) return;
     suds.wash(sudsHost.current, { x: a[0] * bx.w, y: a[1] * bx.h }, { x: b[0] * bx.w, y: b[1] * bx.h }, true);
   };
 
@@ -474,10 +477,11 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
   const finish = useCallback(() => {
     const s = live.current;
     live.current = null;
+    sponge.end();
     if (!s) return;
     keep(s);
     schedulePaint();
-  }, [keep, schedulePaint]);
+  }, [keep, schedulePaint, sponge]);
 
   const suppress = useRef(false);
   const suppressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -527,6 +531,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
     const over = !live.current && !overInk(e.target, bodyNow()) && !now.current.drawing && hitAtClient(e.clientX, e.clientY);
     shown.current = live.current && !live.current.touch ? 'sponge' : over ? 'sponge' : null;
     cursor.over(el, e, shown.current);
+    sponge.hover(shown.current === 'sponge' && canShow(e));
   };
 
   const ensure = () => {
@@ -546,6 +551,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
     shown.current = 'sponge';
     cursor.press(true);
     if (now.current.surfaceEl) cursor.over(now.current.surfaceEl, e, 'sponge');
+    sponge.hover(canShow(e));
   };
   const onPointerMove = (e: PointerEvent) => {
     if (e.pointerType === 'touch') return;
@@ -562,12 +568,27 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
     if (was) {
       cursor.press(false);
       if (e.type === 'pointerup') showCursor(e);
-      else if (now.current.surfaceEl) cursor.leave(now.current.surfaceEl);
+      else {
+        if (now.current.surfaceEl) cursor.leave(now.current.surfaceEl);
+        sponge.hover(false);
+      }
     }
+  };
+  /** The stroke's pointer was taken from it (capture lost), or the window lost focus or went hidden: no pointerup may come, so a mouse or pen stroke ends here, kept as at any end. */
+  const onStrokeLost = (e?: PointerEvent) => {
+    const s = live.current;
+    /* A hovering sponge with no stroke live still ends: blur and hidden leave no pointerleave to come. A capture lost with no stroke live is the browser's release after a pointerup, which leaves the cursor and the hover as the up set them. */
+    if (!s || s.touch) { if (!e) sponge.hover(false); return; }
+    if (e && s.pointer !== null && e.pointerId !== s.pointer) return;
+    finish();
+    cursor.press(false);
+    if (now.current.surfaceEl) cursor.leave(now.current.surfaceEl);
+    sponge.hover(false);
   };
   const onPointerLeave = (e: PointerEvent) => {
     if (e.pointerType === 'touch' || live.current) return;
     if (now.current.surfaceEl) cursor.leave(now.current.surfaceEl);
+    sponge.hover(false);
   };
 
   /* ---------------------------------------------------------------------- a finger ---- */
@@ -640,8 +661,10 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
    */
   const finishNow = useRef(finish);
   finishNow.current = finish;
-  const handlers = useRef({ onPointerDown, onPointerMove, onPointerEnd, onPointerLeave, onTouchStart, onTouchMove, onTouchEnd });
-  handlers.current = { onPointerDown, onPointerMove, onPointerEnd, onPointerLeave, onTouchStart, onTouchMove, onTouchEnd };
+  const handlers = useRef({ onPointerDown, onPointerMove, onPointerEnd, onStrokeLost, onPointerLeave, onTouchStart, onTouchMove, onTouchEnd });
+  handlers.current = { onPointerDown, onPointerMove, onPointerEnd, onStrokeLost, onPointerLeave, onTouchStart, onTouchMove, onTouchEnd };
+  /* Draw mode opening takes the sponge off the wall: a pointer resting over it stops dripping until it moves. */
+  useEffect(() => { if (drawing) sponge.hover(false); }, [drawing, sponge]);
   useEffect(() => {
     const f = frameRef.current;
     if (!f || still) return;
@@ -666,6 +689,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
       const move = (e: PointerEvent) => { if (mine(el, e)) handlers.current.onPointerMove(e); };
       const end = (e: PointerEvent) => { if (mine(el, e)) handlers.current.onPointerEnd(e); };
       const leave = (e: PointerEvent) => { if (mine(el, e)) handlers.current.onPointerLeave(e); };
+      const lostCapture = (e: PointerEvent) => { if (mine(el, e)) handlers.current.onStrokeLost(e); };
       const tstart = (e: TouchEvent) => { if (mine(el, e)) handlers.current.onTouchStart(e); };
       const tmove = (e: TouchEvent) => { if (mine(el, e)) handlers.current.onTouchMove(e); };
       const tend = (e: TouchEvent) => { if (mine(el, e)) handlers.current.onTouchEnd(e); };
@@ -675,6 +699,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
       el.addEventListener('pointerup', end);
       el.addEventListener('pointercancel', end);
       el.addEventListener('pointerleave', leave);
+      el.addEventListener('lostpointercapture', lostCapture);
       el.addEventListener('touchstart', tstart, { passive: true });
       el.addEventListener('touchmove', tmove, { passive: false });
       el.addEventListener('touchend', tend);
@@ -686,6 +711,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
         el.removeEventListener('pointerup', end);
         el.removeEventListener('pointercancel', end);
         el.removeEventListener('pointerleave', leave);
+        el.removeEventListener('lostpointercapture', lostCapture);
         el.removeEventListener('touchstart', tstart);
         el.removeEventListener('touchmove', tmove);
         el.removeEventListener('touchend', tend);
@@ -693,9 +719,17 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
         el.removeEventListener('click', click, true);
         el.style.touchAction = wasTouch.get(el)!;
         cursor.leave(el);
+        sponge.hover(false);
       };
     });
+    /* A window that loses focus or is hidden may never send the pointerup (an alt-tab or a dialog mid-stroke). */
+    const away = () => handlers.current.onStrokeLost();
+    const hidden = () => { if (document.hidden) away(); };
+    window.addEventListener('blur', away);
+    document.addEventListener('visibilitychange', hidden);
     return () => {
+      window.removeEventListener('blur', away);
+      document.removeEventListener('visibilitychange', hidden);
       for (const off of offs) off();
       if (gesture.current) { settle(gesture.current); gesture.current = null; }
       /* A stroke under way when the listeners go is the author's work: it is kept and sent as at any end. */
@@ -713,17 +747,19 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
   const closeSweepStroke = useCallback(() => {
     const s = sweepStroke.current;
     sweepStroke.current = null;
+    sponge.end();
     if (s) keep(s);
-  }, [keep]);
+  }, [keep, sponge]);
   const stopSweep = useCallback(() => {
     const run = sweeping.current;
     if (!run) return;
     cancelAnimationFrame(run.raf);
     sweepFrom.current = run.sweep.row;
     sweeping.current = null;
+    sponge.end();
     closeSweepStroke();
     schedulePaint();
-  }, [closeSweepStroke, schedulePaint]);
+  }, [closeSweepStroke, schedulePaint, sponge]);
 
   /** Sweeps the wall line by line at the pace of a hand: on this screen alone, or (the author's Wash) saved for everyone too. */
   const startSweep = useCallback((save: boolean) => {

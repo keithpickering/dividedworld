@@ -23,6 +23,7 @@ import { cursor } from './cursor.ts';
 import { MAX_CANVAS_PX, paintSplat } from './paint.ts';
 import { decodePoints, packStroke } from './points.ts';
 import { BRUSH_PX, LayerInk, PEN_PX, ROW_PX, brushOf, coveredLines, fits, fitStroke, minStepOf, type Pt, type Stroke } from './scrub.ts';
+import { IDLE_MS } from '../sponge/useSponge.ts';
 import { DESIGN, THRESHOLD, makeSplat, unitPx, type Box } from './splat.ts';
 import { bandGrid, strokesInto } from './field.ts';
 import * as suds from './suds.ts';
@@ -30,7 +31,18 @@ import { createClaims } from '../../../../engine/ui/cards/claims.ts';
 
 /* The suds and the drawn cursor are their own modules' (suds.test.ts, cursor.test.tsx): here the effect is seen to call them. */
 vi.mock('./suds.ts', () => ({ register: vi.fn(), unregister: vi.fn(), wash: vi.fn(), puff: vi.fn() }));
-vi.mock('./cursor.ts', () => ({ cursor: { over: vi.fn(), press: vi.fn(), leave: vi.fn() } }));
+vi.mock('./cursor.ts', () => ({ cursor: { over: vi.fn(), press: vi.fn(), leave: vi.fn() }, canShow: () => true }));
+/* The sounds are the sponge hook's and the sound stack's (useSponge.test.tsx): the world these tests mount has no instance sounds, so here the effect is seen to ask for them. */
+const sounds = vi.hoisted(() => ({
+  now: {
+    play: vi.fn(async (_key: string, _opts?: unknown) => null),
+    loop: vi.fn((_key: string, _o: unknown) => ({ setGain: vi.fn(), stop: vi.fn() })),
+    caption: vi.fn(),
+    holdCaption: vi.fn(),
+    releaseCaption: vi.fn(),
+  },
+}));
+vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => ({ ...(await original<typeof import('../../../../engine/ui/audio/sound.ts')>()), useSound: () => sounds.now, useWarmSounds: () => undefined }));
 /* The splat's painter is the config form's preview now: nothing in a post's drawing calls it, and a test says so. */
 vi.mock('./paint.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('./paint.ts')>();
@@ -965,6 +977,30 @@ describe('motion', () => {
     expect(washed(root)[0]).toBeGreaterThan(0);
   });
 
+  test('a straight drag across the ink plays no scrub take', () => {
+    const { frame } = mount();
+    const [x, y] = inkSpot(inkOf(0));
+    const takes = () => sounds.now.play.mock.calls.filter(([k]) => k.startsWith('sponge.scrub-'));
+    drag(frame, [[x, y], [x + 0.05, y], [x + 0.1, y], [x + 0.15, y]]);
+    expect(takes(), 'a straight drag plays nothing').toHaveLength(0);
+  });
+
+  test('a drag across the ink that turns plays a scrub take', () => {
+    const { frame } = mount();
+    const [x, y] = inkSpot(inkOf(0));
+    drag(frame, [[x, y], [x + 0.1, y], [x, y], [x + 0.1, y]]);
+    expect(sounds.now.play.mock.calls.filter(([k]) => k.startsWith('sponge.scrub-')).length).toBeGreaterThan(0);
+  });
+
+  test('under reduced motion a scrub still reaches the sponge, and plays its take on a turn', () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const { frame } = mount();
+    const [x, y] = inkSpot(inkOf(0));
+    drag(frame, [[x, y], [x + 0.1, y], [x, y], [x + 0.1, y]]);
+    expect(vi.mocked(suds.wash)).not.toHaveBeenCalled();
+    expect(sounds.now.play.mock.calls.some(([k]) => k.startsWith('sponge.scrub-'))).toBe(true);
+  });
+
   test('under reduced motion there are none, and the scrubbing still works', () => {
     document.documentElement.setAttribute('data-kb-motion', 'reduce');
     const { root } = scrubOnce();
@@ -993,6 +1029,110 @@ describe('motion', () => {
     scrubTo(instant.frame, instant.root, 0, inkOf(0), 0.5);
     expect(states(instant.root)).toEqual(['clean']);
     expect(instant.root).not.toHaveAttribute('data-kb-fading');
+  });
+});
+
+describe('the sponge, heard', () => {
+  type Held = { setGain: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> };
+  /** The loops asked for under a key so far, with the handles the mock gave them. */
+  const loops = (key: string) => sounds.now.loop.mock.calls.flatMap(([k], i) => (k === key ? [sounds.now.loop.mock.results[i]!.value as Held] : []));
+  const frames = (ms: number) => { for (let t = 0; t < ms; t += 16) act(() => { vi.advanceTimersByTime(16); }); };
+  const hoverAt = (frame: HTMLElement, type: 'pointerMove' | 'pointerLeave' | 'pointerCancel') => {
+    const [x, y] = px(...inkSpot(inkOf(0)));
+    act(() => { fireEvent[type](frame, { clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse' }); });
+  };
+  const timed = (points: readonly (readonly [number, number])[]) => {
+    const [first, ...rest] = points.map(([x, y]) => px(x, y));
+    return { first: first!, rest };
+  };
+  /** A drag of a held pointer that frames the clock between its moves, so the sponge's loops follow it. */
+  const held = (frame: HTMLElement, points: readonly (readonly [number, number])[]) => {
+    const { first, rest } = timed(points);
+    act(() => { fireEvent.pointerDown(frame, { clientX: first[0], clientY: first[1], pointerId: 1, button: 0, pointerType: 'mouse' }); });
+    for (const [x, y] of rest) {
+      act(() => { fireEvent.pointerMove(frame, { buttons: 1, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse' }); });
+      frames(32);
+    }
+    const [lx, ly] = rest.at(-1) ?? first;
+    act(() => { fireEvent.pointerUp(frame, { clientX: lx, clientY: ly, pointerId: 1, pointerType: 'mouse' }); });
+  };
+  /** Left and right across the width of the box at a row, `n` times: a hand fast enough for the goop. */
+  const zigzag = (y: number, n: number): [number, number][] => Array.from({ length: n }, (_, i): [number, number] => [i % 2 === 0 ? 0.1 : 0.4, y]);
+
+  test("the author's pen drag starts the goop loop, from the pen's px", () => {
+    vi.useFakeTimers();
+    const { frame } = mount({ author: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Write in ink' }));
+    held(frame, zigzag(0.985, 8));
+    expect(loops('whoops.goop'), 'the pen goops').toHaveLength(1);
+    expect(Math.max(...loops('whoops.goop')[0]!.setGain.mock.calls.map(([g]) => g as number))).toBeGreaterThan(0);
+  });
+
+  test("a reader's drag over bare post plays the sponge's takes and starts no goop loop", () => {
+    vi.useFakeTimers();
+    const { frame } = mount();
+    const [x, y] = inkSpot(inkOf(0));
+    held(frame, [[x, y], ...zigzag(0.985, 8)]);
+    expect(sounds.now.play.mock.calls.filter(([k]) => k.startsWith('sponge.scrub-')).length, 'the sponge is heard').toBeGreaterThan(0);
+    expect(loops('whoops.goop'), 'bare post is no ink to goop').toHaveLength(0);
+  });
+
+  test('the sponge hovering over ink starts the drips loop; pointerleave, pointercancel and a lost capture each end the hover', () => {
+    for (const how of ['pointerLeave', 'pointerCancel', 'lostpointercapture'] as const) {
+      vi.useFakeTimers();
+      sounds.now.loop.mockClear();
+      const { frame, unmount } = mount();
+      hoverAt(frame, 'pointerMove');
+      frames(200);
+      expect(loops('sponge.drips'), `${how}: hovering over ink drips`).toHaveLength(1);
+      expect(loops('sponge.drips')[0]!.stop).not.toHaveBeenCalled();
+      /* A capture is lost only from a stroke, and the release after a lift must not end the hover it just made, so this one is a live stroke's. */
+      if (how === 'lostpointercapture') {
+        const [x, y] = px(...inkSpot(inkOf(0)));
+        act(() => { fireEvent.pointerDown(frame, { clientX: x, clientY: y, pointerId: 1, button: 0, pointerType: 'mouse' }); });
+        act(() => { fireEvent(frame, new PointerEvent('lostpointercapture', { pointerId: 1, pointerType: 'mouse' })); });
+      } else hoverAt(frame, how);
+      frames(IDLE_MS + 2000);
+      expect(loops('sponge.drips')[0]!.stop, `${how} ends the hover`).toHaveBeenCalled();
+      unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  test('the capture the browser drops after an ordinary pointerup leaves the cursor shown and the drips going', () => {
+    vi.useFakeTimers();
+    const { frame } = mount({ layers: 2 });
+    const [x, y] = inkSpot(inkOf(0));
+    held(frame, [[x, y], [x + 0.005, y], [x, y]]);
+    frames(200);
+    expect(loops('sponge.drips'), 'the pointer rests over the ink').toHaveLength(1);
+    vi.mocked(cursor.leave).mockClear();
+    act(() => { fireEvent(frame, new PointerEvent('lostpointercapture', { pointerId: 1, pointerType: 'mouse' })); });
+    frames(IDLE_MS + 2000);
+    expect(vi.mocked(cursor.leave), 'the cursor is not taken away after the up').not.toHaveBeenCalled();
+    expect(loops('sponge.drips')[0]!.stop, 'the hover goes on while the pointer rests').not.toHaveBeenCalled();
+  });
+
+  test('with only a hover live, the window losing focus ends it', () => {
+    vi.useFakeTimers();
+    const { frame } = mount();
+    hoverAt(frame, 'pointerMove');
+    frames(200);
+    expect(loops('sponge.drips')).toHaveLength(1);
+    act(() => { fireEvent.blur(window); });
+    frames(IDLE_MS + 2000);
+    expect(loops('sponge.drips')[0]!.stop, 'blur ends a hover with no stroke').toHaveBeenCalled();
+  });
+
+  test("switching to the author's pen while the pointer rests over ink ends the hover", () => {
+    vi.useFakeTimers();
+    const { frame } = mount({ author: true });
+    hoverAt(frame, 'pointerMove');
+    frames(200);
+    expect(loops('sponge.drips')).toHaveLength(1);
+    act(() => { fireEvent.click(screen.getByRole('button', { name: 'Write in ink' })); });
+    frames(IDLE_MS + 2000);
+    expect(loops('sponge.drips')[0]!.stop, 'the pen is no sponge').toHaveBeenCalled();
   });
 });
 
@@ -2595,6 +2735,20 @@ describe('the ink field: the picture a layer is drawn from', () => {
     dragTimed(slow.frame, BARE, 100);
     await settle(SAVE_AFTER_MS);
     expect((slow.save.mock.calls.at(-1)![1] as { strokes: { drops?: number }[] }).strokes.at(-1)!.drops).toBe(0);
+  });
+
+  test('a fast pen lift with drops plays the splat, and a slow one does not', () => {
+    authorClock();
+    const fast = mount({ author: true });
+    writeInk();
+    dragTimed(fast.frame, BARE, 5);
+    expect(sounds.now.play.mock.calls.filter(([k]) => k === 'whoops.splat')).toHaveLength(1);
+    fast.unmount();
+    sounds.now.play.mockClear();
+    const slow = mount({ author: true });
+    writeInk();
+    dragTimed(slow.frame, BARE, 100);
+    expect(sounds.now.play.mock.calls.filter(([k]) => k === 'whoops.splat')).toHaveLength(0);
   });
 
   test('what is saved is encoded, simplified and within fits, and what is kept is the same', async () => {
