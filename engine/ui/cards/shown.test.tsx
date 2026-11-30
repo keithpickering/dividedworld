@@ -51,9 +51,11 @@ describe('shownWords judged against a cover', () => {
   };
   const PICTURE = renderToStaticMarkup(<SecretGlyph codeword=":example:" entry={{ hash: 'h', name: 'a face', art: 'data:,' }} />);
   const GLYPH = `<span data-kb-at="0">before </span><span data-kb-at="7" data-kb-at-end="16">${PICTURE}</span><span data-kb-at="16"> after</span>`;
-  const judged = (html: string, covered: (x: number) => boolean): string => {
+  const judged = (html: string, covered: (x: number) => boolean, pending = false): string => {
     document.body.innerHTML = `<div class="kb-bb">${html}</div>`;
     const body = document.querySelector<HTMLElement>('.kb-bb')!;
+    /* Jsdom fetches no picture, so it reports each as incomplete; a picture is loaded here unless `pending`. */
+    for (const img of Array.from(body.querySelectorAll('img'))) Object.defineProperty(img, 'complete', { configurable: true, get: () => !pending });
     const r = document.createRange();
     r.setStart(body, 0);
     r.setEnd(body, body.childNodes.length);
@@ -67,6 +69,13 @@ describe('shownWords judged against a cover', () => {
     expect(judged(GLYPH, () => false)).toBe('before :example: after');
     // Only the tip's box under the cover: the picture is open, so its codeword is read.
     expect(judged(GLYPH, (x) => x >= 300)).toBe('before :example: after');
+  });
+
+  test('a secret emoji\'s picture that has not loaded is left out of a quote and a copy while a cover is registered, wherever the cover is, as judgeWords holds it covered', () => {
+    stub();
+    expect(judged(GLYPH, (x) => x >= 300, true)).toBe('before after');
+    expect(judged(GLYPH, () => false, true)).toBe('before after');
+    expect(judged(GLYPH, () => false)).toBe('before :example: after');
   });
 
   test('a replace stretch (a unit that says where it ends) is judged whole, by its words\' boxes together: just over half of it covered leaves all of it out, the open word too', () => {

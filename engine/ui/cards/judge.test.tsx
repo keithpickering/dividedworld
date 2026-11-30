@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { SecretGlyph } from '../emoji/SecretEmoji.tsx';
-import { judgeWords, reachable, wordCovered } from './judge.ts';
+import { judgeWords, reachable, unitCovered, wordCovered } from './judge.ts';
 
 const WIDTH = 100;
 let restore: (() => void) | null = null;
@@ -57,6 +57,11 @@ function measureGlyph(): void {
   restore = () => { if (had) Object.defineProperty(Range.prototype, 'getClientRects', had); else delete (Range.prototype as { getClientRects?: unknown }).getClientRects; };
 }
 
+/** Says each picture under `root` has (or has not) loaded: jsdom fetches no picture, so it reports one it has not fetched as incomplete. */
+function loaded(root: Element, complete: boolean): void {
+  for (const img of Array.from(root.querySelectorAll('img'))) Object.defineProperty(img, 'complete', { configurable: true, get: () => complete });
+}
+
 describe('judgeWords', () => {
   test('a word half covered is covered, one less than half is not, and one more than half is', () => {
     const root = mount('<span data-kb-at="0">one two three</span>');
@@ -95,12 +100,43 @@ describe('judgeWords', () => {
   test('a secret emoji\'s picture (render.tsx: a piece of its own that says where its codeword ends) is one unit over the codeword\'s offsets, judged by the picture\'s box and never by its tip\'s', () => {
     const root = mount(`<span data-kb-at="0">hi </span><span data-kb-at="3" data-kb-at-end="12">${GLYPH}</span><span data-kb-at="12"> there</span>`);
     measureGlyph();
+    loaded(root, true);
     // "hi" at x 0 to 100, the picture at 100 to 200, "there" at 200 to 300, and the tip's codeword apart from them all, at 300 to 400 (a Chromium range over the unit's contents holds the tip's boxes too).
     expect(judgeWords(root, 'data-kb-at', (x) => x >= 100 && x < 200)).toEqual([[3, 12]]);
     expect(judgeWords(root, 'data-kb-at', (x) => x < 200)).toEqual([[0, 12]]);
     expect(judgeWords(root, 'data-kb-at', (x) => x >= 200)).toEqual([[13, 18]]);
     // Only the tip under the cover: the picture is open.
     expect(judgeWords(root, 'data-kb-at', (x) => x >= 300)).toEqual([]);
+  });
+
+  test('a secret emoji\'s picture that has not loaded is covered while a cover is registered, wherever the cover is: its box is not yet the picture\'s', () => {
+    const root = mount(`<span data-kb-at="0">hi </span><span data-kb-at="3" data-kb-at-end="12">${GLYPH}</span><span data-kb-at="12"> there</span>`);
+    measureGlyph();
+    const img = root.querySelector('img')!;
+    loaded(root, false);
+    // The cover over the tip alone, or over nothing near the picture: the unit is covered all the same, failing closed as a browser that cannot measure does.
+    expect(judgeWords(root, 'data-kb-at', (x) => x >= 300)).toEqual([[3, 12]]);
+    expect(judgeWords(root, 'data-kb-at', () => false)).toEqual([[3, 12]]);
+    expect(unitCovered(img.closest('[data-kb-at-end]')!, () => false)).toBe(true);
+    // Loaded, it is judged by its box again.
+    loaded(root, true);
+    expect(judgeWords(root, 'data-kb-at', () => false)).toEqual([]);
+  });
+
+  test('a secret emoji\'s picture with no box of its own (loaded, but drawn zero wide) is covered while a cover is registered', () => {
+    const root = mount(`<span data-kb-at="0">hi </span><span data-kb-at="3" data-kb-at-end="12">${GLYPH}</span><span data-kb-at="12"> there</span>`);
+    loaded(root, true);
+    const had = Object.getOwnPropertyDescriptor(Range.prototype, 'getClientRects');
+    Object.defineProperty(Range.prototype, 'getClientRects', {
+      configurable: true,
+      value(this: Range) {
+        const one = this.startContainer === this.endContainer && this.endOffset === this.startOffset + 1 ? this.startContainer.childNodes[this.startOffset] : undefined;
+        const width = one instanceof HTMLImageElement ? 0 : WIDTH;
+        return [{ left: 0, right: width, top: 0, bottom: 10, width, height: 10, x: 0, y: 0 }];
+      },
+    });
+    restore = () => { if (had) Object.defineProperty(Range.prototype, 'getClientRects', had); else delete (Range.prototype as { getClientRects?: unknown }).getClientRects; };
+    expect(judgeWords(root, 'data-kb-at', () => false)).toEqual([[3, 12]]);
   });
 
   test('a browser that cannot measure a range finds every piece covered', () => {

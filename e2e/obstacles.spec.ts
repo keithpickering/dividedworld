@@ -14,7 +14,7 @@ import { SMOKE } from '../instances/divided-world/ui/hot-box/smoke.ts';
  * Each case names the defect that turns it red, its poison, and `KB_POISON=<key>[,<key>]` (or `all`) plants it. A poison plants the defect in the page and never removes the card or skips the action: the case fails at the
  * assertion its comment names. Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run, so a misspelled poison cannot pass for a green case.
  */
-const POISON_KEYS = ['gate-stuck', 'gate-open', 'sweep-closes', 'rest-px', 'copy-all', 'spans-open', 'tip-measured'] as const;
+const POISON_KEYS = ['gate-stuck', 'gate-open', 'sweep-closes', 'rest-px', 'copy-all', 'spans-open', 'tip-measured', 'load-unheard'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/obstacles.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: (typeof POISON_KEYS)[number]): boolean => POISONED.has(key) || POISONED.has('all');
@@ -384,25 +384,104 @@ test('A screen reader\'s view of a partly scrubbed post holds the scrubbed line\
 
 /* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- A secret emoji */
 
-/**
- * A secret emoji under Whoops! ink (instances/divided-world/ui/whoops/Codeword.board.stories.tsx): the picture is one unit over its codeword, judged by the picture's own box. Its tip stands off the picture (above it on a
- * hover or a tap, and a Chromium range over the unit holds the tip's text boxes), so the case stands the tip, shown, far to the left of the post where no ink is, and makes the engine judge again: the picture stays covered,
- * hidden from a screen reader, and its codeword out of a copy, since the ink is over the picture whatever its tip does.
- * Poison `tip-measured`: the tip's `data-kb-measure="skip"` taken off, kept off as the page redraws, so the unit is measured with its tip's boxes. The assertion that the picture stays covered goes red.
- */
-test('Whoops!: a secret emoji under the ink is judged by its picture, and stays covered wherever its tip stands', async ({ page }) => {
-  await page.setViewportSize(DESK);
-  await page.goto('/?fixture=boards&story=boards-01-whoops-codeword--inked');
-  const glyph = page.locator('[data-kb-at-end]', { has: page.locator('.kb-secret-emoji') });
-  await expect(page.locator('canvas.kb-whoops-ink').first()).toBeVisible({ timeout: 20_000 });
-  await expect(glyph, 'the ink covers the picture').toHaveAttribute('data-kb-covered', '', { timeout: 15_000 });
-  /* The defect: the tip is measured with the picture. */
-  await plant(page, 'tip-measured', () => { const strip = () => document.querySelectorAll('[data-kb-measure="skip"]').forEach((e) => e.removeAttribute('data-kb-measure')); strip(); new MutationObserver(strip).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-kb-measure'] }); }, undefined);
-  /* The tip shown (as on a hover or a tap) and stood far off the post, where no ink is: wider than the picture, so a judgment that read its boxes would find the unit open. */
-  await page.addStyleTag({ content: '.kb-secret-tip, [data-kb-covered] .kb-secret-tip { display: block !important; clip-path: none !important; width: auto !important; height: auto !important; overflow: visible !important; font-size: 2em !important; translate: -3000px 0 !important; }' });
-  /* The engine judges again when the words' text changes (Effects.tsx's observer): a character that draws nothing, at the words' end. */
-  await page.locator('[data-kb-words-box]', { has: glyph }).first().evaluate((box) => box.appendChild(document.createTextNode('\u200b')));
-  await page.waitForTimeout(800);
-  await expect(glyph, 'the picture stays covered after the engine judges again').toHaveAttribute('data-kb-covered', '');
-  await expect(glyph, 'and hidden from a screen reader').toHaveAttribute('aria-hidden', 'true');
+const CODEWORD_STORY = '/?fixture=boards&story=boards-01-whoops-codeword--inked';
+const glyphOf = (page: Page) => page.locator('[data-kb-at-end]', { has: page.locator('.kb-secret-emoji') });
+
+/** Copies the whole of the words box that holds the picture (Ctrl+C on a selection of all of it), with covered words made selectable as a selection made before the ink landed would be, and returns what the clipboard holds. */
+async function copyAll(page: Page): Promise<string> {
+  const box = page.locator('[data-kb-words-box]', { has: glyphOf(page) }).first();
+  await page.evaluate(() => navigator.clipboard.writeText('NOT-YET-COPIED'));
+  await page.addStyleTag({ content: '[data-kb-covered] { -webkit-user-select: text !important; user-select: text !important; }' });
+  await box.evaluate((root) => { const s = getSelection()!; s.removeAllRanges(); const r = document.createRange(); r.selectNodeContents(root); s.addRange(r); });
+  await page.keyboard.press('ControlOrMeta+c');
+  /* The copy comes from the page's own `copy` event, a moment after the key. */
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()), { message: 'the clipboard holds the copy' }).not.toBe('NOT-YET-COPIED');
+  return page.evaluate(() => navigator.clipboard.readText());
+}
+
+test.describe('A secret emoji under Whoops! ink', () => {
+  test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
+
+  /**
+   * A secret emoji under Whoops! ink (instances/divided-world/ui/whoops/Codeword.board.stories.tsx): the picture is one unit over its codeword, judged by the picture's own box. Its tip stands off the picture (above it on a
+   * hover or a tap, and a Chromium range over the unit holds the tip's text boxes), so the case stands the tip, shown, far to the left of the post where no ink is, and makes the engine judge again: the picture stays covered,
+   * hidden from a screen reader, and its codeword out of a copy, since the ink is over the picture whatever its tip does.
+   * Poison `tip-measured`: the tip's `data-kb-measure="skip"` taken off, kept off as the page redraws, so the unit is measured with its tip's boxes. The assertion that the picture stays covered goes red.
+   */
+  test('Whoops!: a secret emoji under the ink is judged by its picture, and stays covered wherever its tip stands', async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await page.goto(CODEWORD_STORY);
+    const glyph = glyphOf(page);
+    await expect(page.locator('canvas.kb-whoops-ink').first()).toBeVisible({ timeout: 20_000 });
+    await expect(glyph, 'the ink covers the picture').toHaveAttribute('data-kb-covered', '', { timeout: 15_000 });
+    /* The defect: the tip is measured with the picture. */
+    await plant(page, 'tip-measured', () => { const strip = () => document.querySelectorAll('[data-kb-measure="skip"]').forEach((e) => e.removeAttribute('data-kb-measure')); strip(); new MutationObserver(strip).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-kb-measure'] }); }, undefined);
+    /* The tip shown (as on a hover or a tap) and stood far off the post, where no ink is: wider than the picture, so a judgment that read its boxes would find the unit open. */
+    await page.addStyleTag({ content: '.kb-secret-tip, [data-kb-covered] .kb-secret-tip { display: block !important; clip-path: none !important; width: auto !important; height: auto !important; overflow: visible !important; font-size: 2em !important; translate: -3000px 0 !important; }' });
+    /* The engine judges again when the words' text changes (Effects.tsx's observer): a character that draws nothing, at the words' end. */
+    await page.locator('[data-kb-words-box]', { has: glyph }).first().evaluate((box) => box.appendChild(document.createTextNode('\u200b')));
+    await page.waitForTimeout(800);
+    await expect(glyph, 'the picture stays covered after the engine judges again').toHaveAttribute('data-kb-covered', '');
+    await expect(glyph, 'and hidden from a screen reader').toHaveAttribute('aria-hidden', 'true');
+    expect(await copyAll(page), 'and its codeword is out of a copy of the post').not.toContain(':example:');
+  });
+
+  /**
+   * The picture is served as a file, as a real instance serves art, and the case holds the file's answer back: until it loads, the picture's box is not the picture's (zero wide), so a unit judged by it would be open under the
+   * ink, its alt and its tip read out with the codeword. It is covered and hidden from a screen reader while it waits, and after it loads.
+   * Unpoisoned, it is red on the defect itself: a picture that has not loaded judged by its empty box (judge.ts's `unsized` gone) is open before the load.
+   */
+  test('Whoops!: a secret emoji whose picture is slow to load is covered while it waits and once it has loaded', async ({ page }) => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    await page.route('**/codeword-face*.svg', async (route) => { await held; await route.continue(); });
+    await page.setViewportSize(DESK);
+    await page.goto(CODEWORD_STORY);
+    const glyph = glyphOf(page);
+    const img = glyph.locator('img');
+    await expect(page.locator('canvas.kb-whoops-ink').first()).toBeVisible({ timeout: 20_000 });
+    await page.waitForTimeout(1000);
+    expect(await img.evaluate((i: HTMLImageElement) => i.complete), 'the picture has not loaded').toBe(false);
+    await expect(glyph, 'the picture that has not loaded is covered').toHaveAttribute('data-kb-covered', '', { timeout: 15_000 });
+    await expect(glyph, 'and hidden from a screen reader').toHaveAttribute('aria-hidden', 'true');
+    release();
+    await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0), { message: 'the picture loads' }).toBe(true);
+    await page.waitForTimeout(800);
+    await expect(glyph, 'the loaded picture is covered').toHaveAttribute('data-kb-covered', '');
+    await expect(glyph, 'and hidden from a screen reader').toHaveAttribute('aria-hidden', 'true');
+    expect(await copyAll(page), 'and its codeword is out of a copy of the post').not.toContain(':example:');
+  });
+
+  /**
+   * The same slow picture stood far off the post while it waits, where no ink is: covered until it loads (its box is not yet its own), then open, which only a judgment made when it loads can find, since a picture loading
+   * changes no text and need not change the words box's size.
+   * Poison `load-unheard`: the words box's capture listeners for `load` and `error` are never added (Effects.tsx's `useJudgedWords`). The assertion that the loaded picture is open goes red.
+   */
+  test('Whoops!: a slow picture standing clear of the ink is judged again when it loads, and is open', async ({ page }) => {
+    /* The defect: the engine never hears a picture load in the words. It has to be out before the post draws, so it is an init script. */
+    if (poisoned('load-unheard')) await page.addInitScript(() => {
+      const add = EventTarget.prototype.addEventListener;
+      EventTarget.prototype.addEventListener = function (this: EventTarget, type: string, ...rest: unknown[]) {
+        if ((type === 'load' || type === 'error') && this instanceof HTMLElement && this.hasAttribute('data-kb-words-box')) return;
+        return (add as (...a: unknown[]) => void).call(this, type, ...rest);
+      } as typeof add;
+    });
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    await page.route('**/codeword-face*.svg', async (route) => { await held; await route.continue(); });
+    await page.setViewportSize(DESK);
+    await page.goto(CODEWORD_STORY);
+    const glyph = glyphOf(page);
+    const img = glyph.locator('img');
+    await expect(page.locator('canvas.kb-whoops-ink').first()).toBeVisible({ timeout: 20_000 });
+    /* The picture stood far to the left of the post, where no ink is, before it loads. */
+    await page.addStyleTag({ content: '.kb-secret-emoji img { translate: -3000px 0 !important; }' });
+    await page.waitForTimeout(1000);
+    expect(await img.evaluate((i: HTMLImageElement) => i.complete), 'the picture has not loaded').toBe(false);
+    await expect(glyph, 'the picture that has not loaded is covered, wherever it stands').toHaveAttribute('data-kb-covered', '', { timeout: 15_000 });
+    release();
+    await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0), { message: 'the picture loads' }).toBe(true);
+    await expect(glyph, 'the loaded picture, clear of the ink, is open').not.toHaveAttribute('data-kb-covered', /.*/u, { timeout: 5_000 });
+    await expect(glyph, 'and read by a screen reader').not.toHaveAttribute('aria-hidden', 'true');
+  });
 });

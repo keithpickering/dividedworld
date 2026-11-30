@@ -6,7 +6,7 @@
  * range and asks the cover at points along the middle of it: 51 of them, the way Whoops!'s `coveredLines` samples a line. A word is covered when half of it or more is, which is the share the
  * design settled on for every card, so none judges its own. The covered words that sit together come back as one range, so the spans the renderer draws grow with how patchy the cover is, never
  * with the post's length. A piece that says where it ends (`[attr]-end`, a replace stretch: what it draws is not the words it stands for) is one unit, judged as a whole by its own boxes, leaving out a part marked
- * `data-kb-measure="skip"` (a secret emoji's tip, which stands off its picture).
+ * `data-kb-measure="skip"` (a secret emoji's tip, which stands off its picture). A unit whose picture has not loaded, or has no box, is covered while a cover is registered: its box is not yet the picture's.
  *
  * `reachable` takes the focusables the covered words leave behind out of the Tab order (`tabindex="-1"`) and puts them back when they are open again. It writes only what it found and only
  * undoes what it wrote: what it replaced is kept in a WeakMap, and a tabindex the page has drawn since (React's own `tabIndex`) is never overwritten by the restore. A focusable whose words are wholly covered but not in tagged pieces (a `[url]`'s) is also hidden from a screen reader, a quote and a selection (`aria-hidden`, `data-kb-covered`, `data-kb-quotable`),
@@ -61,9 +61,29 @@ function unitRects(unit: Element): DOMRect[] {
   return out;
 }
 
-/** Whether the cover is over half or more of a unit the renderer drew as one (`[attr]-end`: a replace stretch, a secret emoji's picture), by its own boxes (`unitRects`); open where it has none, covered where nothing can be measured, as `wordCovered`. */
+/**
+ * Whether a picture the unit is measured by (an `img` outside its `UNMEASURED` part: a secret emoji's) cannot be judged yet: it has not loaded, or it has no box with any width. Until a picture loads, its box is not the
+ * picture's (the secret emoji's is 1.25em tall and as wide as the picture, so zero wide), and a unit judged by it would be open under any cover, its alt and its tip read out with the codeword. Such a unit fails closed,
+ * as a browser that cannot measure does; Effects.tsx judges the words again when a picture in them loads.
+ */
+function unsized(unit: Element): boolean {
+  for (const img of Array.from(unit.querySelectorAll('img'))) {
+    if (img.closest(UNMEASURED)) continue;
+    if (!img.complete) return true;
+    const range = document.createRange();
+    range.selectNode(img);
+    if (!Array.from(range.getClientRects()).some((r) => r.width > 0)) return true;
+  }
+  return false;
+}
+
+/**
+ * Whether the cover is over half or more of a unit the renderer drew as one (`[attr]-end`: a replace stretch, a secret emoji's picture), by its own boxes (`unitRects`); open where it has none, covered where nothing can be
+ * measured, as `wordCovered`, and covered while a picture it is judged by has no box yet (`unsized`). It is asked only while a cover is registered (`judgeWords`, and `shownWords` with a judge).
+ */
 export function unitCovered(unit: Element, isCovered: CoveredAt): boolean {
   if (!measures()) return true;
+  if (unsized(unit)) return true;
   const s = shareOf(unitRects(unit), isCovered);
   return s !== null && s >= HALF;
 }

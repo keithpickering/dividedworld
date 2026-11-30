@@ -716,6 +716,27 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
     expect(container.querySelector('[data-kb-covered]')).not.toBeNull();
   });
 
+  test('a picture loading (or failing to) inside the words judges them again while a cover is registered, since it changes no text and may change no size', async () => {
+    stub();
+    const { container } = mount();
+    const box = container.querySelector<HTMLElement>('[data-kb-words-box]')!;
+    const img = document.createElement('img');
+    box.append(img);
+    /* No cover: a load measures nothing. */
+    act(() => { img.dispatchEvent(new Event('load')); });
+    expect(measured).toEqual([]);
+    act(() => setShut(true));
+    await act(async () => { await new Promise((r) => setTimeout(r, 120)); });
+    const settled = measured.length;
+    expect(settled).toBeGreaterThan(0);
+    /* A load does not bubble: the words box hears it in capture. */
+    act(() => { img.dispatchEvent(new Event('load')); });
+    expect(measured.length).toBeGreaterThan(settled);
+    const loaded = measured.length;
+    act(() => { img.dispatchEvent(new Event('error')); });
+    expect(measured.length).toBeGreaterThan(loaded);
+  });
+
   test('a post with no cover is never measured', () => {
     stub();
     mount();

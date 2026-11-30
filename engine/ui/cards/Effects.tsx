@@ -459,8 +459,8 @@ const WINDOW_MOST = 4;
 /**
  * The covered words of a post, judged (judge.ts) against the covers its cards have said (obscure.ts), for the BBCode renderer inside `box` (cover.tsx), and Tab and focus kept in step ("An obstacle blocks only what it sits on").
  *
- * It judges when the covers' version changes (a card says a new cover, or none), when `box` changes size (ResizeObserver) and when the words are drawn again (MutationObserver, which only listens for a change of the box's *text*:
- * the renderer cutting its own spans changes none, so its own redrawing never wakes it). Never on a pointer move, and only the post whose covers changed: each post has its own store and its own observers, none while it holds no cover.
+ * It judges when the covers' version changes (a card says a new cover, or none), when `box` changes size (ResizeObserver), when the words are drawn again (MutationObserver, which only listens for a change of the box's *text*:
+ * the renderer cutting its own spans changes none, so its own redrawing never wakes it) and when a picture in the words loads or fails to (a capture listener: a secret emoji's picture is judged covered until it has a box). Never on a pointer move, and only the post whose covers changed: each post has its own store and its own observers, none while it holds no cover.
  * A judgment sets the ranges only when they differ, which is what ends the render it causes. Then, once the renderer has drawn them (a layout effect on the ranges), `reachable` takes the links and buttons the cover leaves no way to out of the
  * Tab order, and focus that was on one goes to the mark of the card that covered it, with no scroll, so the way back to the post's state is the next thing Tab finds.
  */
@@ -483,7 +483,7 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
   /* On the covers' version (and when a cover first comes or the last goes). */
   useLayoutEffect(() => { judge(); }, [judge, on, now.version]);
 
-  /* On the box's size and on the words drawn again: only while a cover is registered, and never faster than WINDOW_MOST per WINDOW_MS (the rest wait, and are made once the window has passed). */
+  /* On the box's size, on the words drawn again and on a picture loading: only while a cover is registered, and never faster than WINDOW_MOST per WINDOW_MS (the rest wait, and are made once the window has passed). */
   useLayoutEffect(() => {
     if (!box || !on) return undefined;
     let stamps: number[] = [];
@@ -502,7 +502,10 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
     resize?.observe(box);
     const mutate = new MutationObserver(() => { if (box.textContent !== judgedText.current) observed(); });
     mutate.observe(box, { childList: true, characterData: true, subtree: true });
-    return () => { resize?.disconnect(); mutate.disconnect(); if (timer) clearTimeout(timer); };
+    /* A picture in the words loading (or failing to) changes no text and need not change the box's size, but a unit judged by it (judge.ts's `unsized`) is covered only until then. A load does not bubble, so it is heard in capture. */
+    box.addEventListener('load', observed, true);
+    box.addEventListener('error', observed, true);
+    return () => { resize?.disconnect(); mutate.disconnect(); box.removeEventListener('load', observed, true); box.removeEventListener('error', observed, true); if (timer) clearTimeout(timer); };
   }, [box, on, judge]);
 
   /* After the renderer has drawn the ranges: Tab, then focus. The covers' version is a dependency too, since a control with no words is judged at its center whatever the ranges did. */

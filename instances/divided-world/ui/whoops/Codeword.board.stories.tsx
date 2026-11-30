@@ -9,12 +9,15 @@ import { KayfaProvider, useKayfa } from '../../../../engine/ui/context.tsx';
 import { codewordHash } from '../../../../engine/rules/emoji.ts';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
 import type { World } from '../../../../engine/ui/story.tsx';
+import ART from './codeword-face.svg?url&no-inline';
 
 const TITLE = 'Ink over a codeword';
 const T0 = Date.UTC(2026, 10, 29, 9, 0);
 const MIN = 60_000;
-/* A made-up codeword and a plain circle for its picture, as the BBCode tags' board has: no real picture is used. */
-const ART = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#fc0"/></svg>')}`;
+/*
+ * A made-up codeword and a plain circle for its picture, as the BBCode tags' board has: no real picture is used. It is served as a file (`?url&no-inline`, never a data URI, however small), as a real instance serves its
+ * art, so a picture that has not loaded yet is a case e2e/obstacles.spec.ts can make, by holding the file's answer back.
+ */
 const POOL = [{ hash: codewordHash(':example:'), name: 'a grinning face', art: ART }];
 const WORDS = Array.from({ length: 9 }, (_, i) => (i === 4 ? 'line 5 has some words before :example: and some after it' : `line ${i + 1} has some words before the middle and some after it`)).join('\n\n');
 
