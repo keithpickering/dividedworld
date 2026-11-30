@@ -48,6 +48,10 @@ export interface SoundPage {
   setSoundPreference(p: SoundPreference): void;
   /** Hold the game bus at `gameSound` over the account's preference until the returned release is called (the front door's, see `stageSound`). */
   stageSound(s: SoundStage): () => void;
+  /** Whether the game bus is set on now (a stage's setting over the preference's). */
+  gameOn(): boolean;
+  /** Tell `fn` each time the buses are set with the game bus on (a loop the bus ended asks the mixer again then); returns the way to stop. */
+  onGameOn(fn: () => void): () => void;
   /** Add the listeners, once; called by everything that uses the page's sound. */
   arm(): void;
   /** Remove every listener, for a test. */
@@ -80,7 +84,17 @@ export function createSound(deps: MixerDeps): SoundPage {
   /* The last preference told, and the stages held, oldest first; the newest stage's game setting wins over the preference's. */
   let preference: SoundPreference | null = null;
   const stages: SoundStage[] = [];
+  const gameOnListeners = new Set<() => void>();
+  const gameOn = (): boolean => {
+    const top = stages.at(-1);
+    return (top ? top.gameSound : preference?.gameSound) === 'on';
+  };
   const applyBuses = (): void => {
+    applyBusesNow();
+    if (!gameOn()) return;
+    for (const fn of [...gameOnListeners]) fn();
+  };
+  const applyBusesNow = (): void => {
     const p = preference;
     const top = stages.at(-1);
     if (!p) {
@@ -110,6 +124,11 @@ export function createSound(deps: MixerDeps): SoundPage {
         stages.splice(i, 1);
         applyBuses();
       };
+    },
+    gameOn,
+    onGameOn(fn) {
+      gameOnListeners.add(fn);
+      return () => { gameOnListeners.delete(fn); };
     },
     arm,
     dispose() {
@@ -247,32 +266,51 @@ export function useSound(): SoundPlay {
          `live`: the caption follows the gain. A loop the mixer ended because its bus went off releases its caption; a game loop then stays
          captioned by gain alone (the captions-with-sound-off path, as a skipped one is), and an interface loop, or one that was stopped or
          replaced, is done. The caption shows iff the sound would be audible, or is captioned, at that gain. An interface loop is captioned only
-         once it sounds, so until the mixer answers (and when it skips) its gain is kept but nothing is held. */
+         once it sounds, so until the mixer answers (and when it skips) its gain is kept but nothing is held. A game loop the mixer ended for its bus,
+         or skipped for it, asks the mixer again when the game bus is next set on (once, and not after a stop), with the kept gain. */
       let live = true;
       let stopped = false;
       let gain: number | null = null;
       let inner: LoopHandle | null = null;
       let answered = false;
+      /* A game loop its bus ended is asked for again when the bus is on again, with the kept gain (`ended`); `asking` holds a request still out. */
+      let ended = false;
+      let asking = false;
       const caption = (): void => {
         if (!live || gain === null || (slot.bus !== 'game' && !inner)) return;
         if (gain > HELD_FROM) captions.hold(opts.id, wordsOf(slot));
         else captions.release(opts.id);
       };
-      void page.mixer.loop(slot, {
-        ...(opts.group === undefined ? {} : { group: opts.group }),
-        cancelled: () => stopped,
-        onStop: (why) => {
-          captions.release(opts.id);
-          if (why !== 'bus' || slot.bus !== 'game') live = false;
-        },
-      }).then((made) => {
-        answered = true;
-        if (stopped) { made?.stop(0); return; }
-        inner = made;
-        if (gain !== null) inner?.setGain(gain);
-        if (!inner && slot.bus !== 'game') live = false;
-        caption();
-      });
+      const request = (): void => {
+        asking = true;
+        const busWasOn = page.gameOn();
+        void page.mixer.loop(slot, {
+          ...(opts.group === undefined ? {} : { group: opts.group }),
+          cancelled: () => stopped,
+          onStop: (why) => {
+            captions.release(opts.id);
+            if (why !== 'bus' || slot.bus !== 'game') live = false;
+            else { inner = null; ended = true; }
+          },
+        }).then((made) => {
+          asking = false;
+          answered = true;
+          if (stopped) { made?.stop(0); return; }
+          inner = made;
+          /* A game loop whose bus was off when it was asked answers null at once: it is kept to be asked again when the bus is on. One skipped
+             with the bus on (an unknown file, a failed decode) is not: asking again would only fail again. */
+          if (!made && slot.bus === 'game' && !busWasOn) ended = true;
+          if (gain !== null) inner?.setGain(gain);
+          if (!inner && slot.bus !== 'game') live = false;
+          caption();
+        });
+      };
+      request();
+      const off = slot.bus === 'game' ? page.onGameOn(() => {
+        if (!ended || asking) return;
+        ended = false;
+        request();
+      }) : null;
       return {
         setGain(g) {
           if (stopped) return;
@@ -283,6 +321,7 @@ export function useSound(): SoundPlay {
         stop(fadeMs) {
           stopped = true;
           live = false;
+          off?.();
           captions.release(opts.id);
           if (answered) inner?.stop(fadeMs);
         },
