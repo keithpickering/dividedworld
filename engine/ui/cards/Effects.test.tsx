@@ -87,6 +87,21 @@ describe('how effects nest', () => {
     expect(nesting([ui('one', { beneath: true }), ui('two'), ui('three', { beneath: true })], ['one', 'two', 'three'])).toEqual(['two', 'three', 'one']);
   });
 
+  /*
+   * A card that draws the post's reactions stands in for the reactions row, which the engine draws outside every effect's words: nested inside another card, its reactions would be
+   * inside that card's words, and a card that makes its words inert while they are covered (Whoops!'s ink) would leave reactions drawn over the ink that take no press.
+   */
+  test('a card that draws the reactions is outside every other card of the rest, whatever the play order', () => {
+    const cards = [ui('loose', { drawsReactions: true }), ui('two'), ui('three', { beneath: true })];
+    expect(nesting(cards, ['loose', 'two', 'three'])).toEqual(['loose', 'two', 'three']);
+    expect(nesting(cards, ['two', 'loose', 'three'])).toEqual(['loose', 'two', 'three']);
+  });
+
+  test('a card that draws the reactions is still inside a takeover and a card that covers the row', () => {
+    const cards = [ui('loose', { drawsReactions: true }), ui('two'), ui('over', { takeover: true }), ui('cover', { coversRow: true })];
+    expect(nesting(cards, ['over', 'cover', 'two', 'loose'])).toEqual(['cover', 'over', 'loose', 'two']);
+  });
+
   test('a takeover is outermost whatever else is beneath it', () => {
     expect(nesting([ui('one', { takeover: true }), ui('two', { beneath: true }), ui('three')], ['one', 'two', 'three'])).toEqual(['one', 'three', 'two']);
   });
@@ -151,7 +166,7 @@ const tailsAfter = (words: Element): string[] => {
   for (let el = words.nextElementSibling; el && el.hasAttribute('data-kb-tail'); el = el.nextElementSibling) out.push(el.getAttribute('data-kb-tail')!);
   return out;
 };
-function drawn(cards: CardUi[], played: (string | Act)[], more?: ReactNode, fold: { open: boolean; toggle: () => void } | null = null) {
+function drawn(cards: CardUi[], played: (string | Act)[], more?: ReactNode, fold: { open: boolean; toggle: () => void; moves: boolean } | null = null) {
   const kayfa = kayfaOf(cards);
   const store = createPlays();
   store.add(played.map((c, i) => (typeof c === 'string' ? play(c, i + 1) : c)));
@@ -414,15 +429,15 @@ describe('a card that folds the row is given the row\'s fold (CardUi.foldsRow)',
   const seen: (EffectProps['fold'] | 'none')[] = [];
   const Spy = ({ children, fold }: EffectProps): ReactNode => { seen.push(fold ?? 'none'); return <>{children}</>; };
   const folder = (extra: Partial<CardUi> = {}) => ui('folder', { Effect: Spy, foldsRow: true, ...extra });
-  const inRow = (cards: CardUi[], played: (string | Act)[], value: { open: boolean; toggle: () => void } | null) => {
+  const inRow = (cards: CardUi[], played: (string | Act)[], value: { open: boolean; toggle: () => void; moves: boolean } | null) => {
     seen.length = 0;
     return drawn(cards, played, undefined, value);
   };
 
   test('inside a row it is given the reader\'s state and the press that changes it', () => {
     const toggle = vi.fn();
-    inRow([folder()], ['folder'], { open: false, toggle });
-    expect(seen.at(-1)).toEqual({ open: false, toggle });
+    inRow([folder()], ['folder'], { open: false, toggle, moves: false });
+    expect(seen.at(-1)).toEqual({ open: false, toggle, moves: false });
   });
 
   test('outside a row it is given none', () => {
@@ -431,12 +446,12 @@ describe('a card that folds the row is given the row\'s fold (CardUi.foldsRow)',
   });
 
   test('a card without foldsRow is never given it', () => {
-    inRow([folder({ foldsRow: undefined })], ['folder'], { open: true, toggle: vi.fn() });
+    inRow([folder({ foldsRow: undefined })], ['folder'], { open: true, toggle: vi.fn(), moves: false });
     expect(seen.at(-1)).toBe('none');
   });
 
   test('a play on the thread\'s reach is never given it', () => {
-    inRow([folder()], [above('folder')], { open: true, toggle: vi.fn() });
+    inRow([folder()], [above('folder')], { open: true, toggle: vi.fn(), moves: false });
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.every((f) => f === 'none')).toBe(true);
   });

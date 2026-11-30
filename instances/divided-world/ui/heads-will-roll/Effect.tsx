@@ -6,6 +6,10 @@
  * foil), a ground and a starfield under the words, which are drawn over it in light ink with a shadow; the heads lie in a layer over the same box. The layer takes no pointer but its heads,
  * so whatever a reader presses in the words stays pressable. No head ever crosses the box's borders: the orbit fits its rings to the box.
  *
+ * Over ink. The heads are the post's reactions row, loose, so they stand where the row does: the engine nests this effect outside every other card's (`nestOrder`, for
+ * `CardUi.drawsReactions`), so no card's words hold them and none that makes its words inert while they are covered (Whoops!'s ink) takes their presses, and the layer carries
+ * `data-kb-over-ink`, so another card's ink lies under them and a press on a head starts no scrub there. The layer takes no pointer itself, so a press beside every head is the ink's.
+ *
  * The heads. Each chip of the deck (`EffectProps.reactions`) is a head, and the React tile is the last one. A head is its emoji alone, floating in the space like a planet, with no
  * ball or ring around it and no count drawn: its size is its count (the orbit sizes it by mass), and its label says the number. The React head is a bare "+". They are placed once in the
  * order the orbit projects them, heaviest first (the tab order), and each frame only moves them: `transform` on the head, and the roll on its emoji (the "+" stays upright). A head's size is laid out when it changes
@@ -270,7 +274,7 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
     <div ref={host} className="dw-hwr" data-kb-hwr="">
       {redrawn ? null : <div ref={ground} className="dw-hwr-ground" aria-hidden="true" />}
       <div className="dw-hwr-words">{redrawn ? <GroundLayer sparkle={stars}>{children}</GroundLayer> : children}</div>
-      <div ref={layer} className="dw-hwr-heads">
+      <div ref={layer} className="dw-hwr-heads" data-kb-over-ink="">
         {deck && order.map((p) => {
           const chip = p.react ? null : chips.find((c) => kindId(c.key) === p.id);
           if (!p.react && !chip) return null;

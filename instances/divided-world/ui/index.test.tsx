@@ -597,6 +597,23 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
       'laugh-track.titter', 'laugh-track.ooh', 'laugh-track.grumble',
     ]);
   });
+  test('Below the Fold names its three sounds, which are the instance\'s slots starting below-the-fold., each captioned and inked', () => {
+    const fold = instanceUi.cards.find((c) => c.key === 'below-the-fold')!;
+    expect(fold.sounds).toEqual(['below-the-fold.open', 'below-the-fold.close', 'below-the-fold.slam']);
+    expect([...fold.sounds!].sort()).toEqual(sounds.slots.map((s) => s.key).filter((k) => k.startsWith('below-the-fold.')).sort());
+    const SLAMS = 'A heavy metal door slams shut';
+    const rows: [string, string][] = [
+      ['below-the-fold.open', 'A heavy metal door creaks open'],
+      ['below-the-fold.close', SLAMS],
+      ['below-the-fold.slam', SLAMS],
+    ];
+    for (const [key, caption] of rows) {
+      const slot = sounds.slots.find((s) => s.key === key)!;
+      expect(slot, `${key} is a slot`).toBeDefined();
+      expect(slot.caption, `${key}'s caption`).toBe(caption);
+      expect(slot.ink, `${key}'s ink`).toBe('var(--kb-salty)');
+    }
+  });
   /* postcard.css writes the play tag's words 8% toward white (color-mix in sRGB), which is rounded per channel here. */
   const playTagInk = (hex: string) => `#${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.92 + 255 * 0.08).toString(16).padStart(2, '0')).join('')}`;
   /* The small words on a face (the alignment tag in the card's ink on its color, the play's tag in its color on the card's ground) are 11px at the
@@ -1578,12 +1595,15 @@ describe('Divided World\'s sounds', () => {
     { key: 'its-curtains.crash', file: 'its-curtains-crash.mp3', caption: 'Cymbal crash', ink: 'var(--kb-pepperoni)' },
     { key: 'its-curtains.whoosh', file: 'its-curtains-whoosh.mp3', caption: 'Curtain whooshes open', ink: 'var(--kb-pepperoni)', level: 0.9 },
     { key: 'its-curtains.tada', file: 'its-curtains-tada.mp3', caption: 'Ta-da!', ink: 'var(--kb-pepperoni)', level: 0.9 },
+    { key: 'below-the-fold.open', file: 'below-the-fold-open.mp3', caption: 'A heavy metal door creaks open', ink: 'var(--kb-salty)' },
+    { key: 'below-the-fold.close', file: 'below-the-fold-close.mp3', caption: 'A heavy metal door slams shut', ink: 'var(--kb-salty)' },
+    { key: 'below-the-fold.slam', file: 'below-the-fold-slam.mp3', caption: 'A heavy metal door slams shut', ink: 'var(--kb-salty)' },
   ];
   /* Tune It Out's four slots are made in the page and are tested below; the rest are files. */
   const allSlots = instanceUi.sounds?.slots ?? [];
   const slots = allSlots.filter((s) => s.bytes === undefined);
 
-  test('there are exactly the thirty-three slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the thirty-six slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1592,7 +1612,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.ink, `${row.key}'s ink`).toBe(row.ink);
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
     }
-    expect(slots).toHaveLength(33);
+    expect(slots).toHaveLength(36);
   });
   /* The owner's mix for It's Curtains (2026-11-25): a level is a multiplier on the loudness the manifest brings a sound to. */
   test('every slot\'s gain is its manifest loudness times the level the design gives it', () => {

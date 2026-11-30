@@ -20,7 +20,7 @@ import { DIAL_STEP } from '../instances/divided-world/ui/tune-it-out/tuning.ts';
  * it is drawn (`plant`): a head pushed past the border, a key that does nothing, a close that really closes, a layer that takes no pointer. It never removes the card or skips the action, and the case fails at the assertion its comment names.
  * Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run, so a misspelled poison cannot pass for a green case.
  */
-const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-open', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'axe-small', 'yws-offset'] as const;
+const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-open', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'axe-small', 'yws-offset'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key) && !key.startsWith('season-two')) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/season-two-cards.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: string): boolean => { if (!(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`poisoned('${key}'): not in POISON_KEYS`); return POISONED.has(key) || POISONED.has('all'); };
@@ -30,7 +30,7 @@ const DESK = { width: 1280, height: 800 } as const;
 const PHONE = { width: 390, height: 844 } as const;
 
 /** The plays' ids, fixed so that a reload names the same play (a reader's memory is keyed by it). */
-const PLAY = { heads: '00000000-0000-4000-8000-000000000a01', slog: '00000000-0000-4000-8000-000000000a02', tune: '00000000-0000-4000-8000-000000000a03', ads: '00000000-0000-4000-8000-000000000a04', present: '00000000-0000-4000-8000-000000000a05', curtains: '00000000-0000-4000-8000-000000000a06', hotbox: '00000000-0000-4000-8000-000000000a07' } as const;
+const PLAY = { heads: '00000000-0000-4000-8000-000000000a01', slog: '00000000-0000-4000-8000-000000000a02', tune: '00000000-0000-4000-8000-000000000a03', ads: '00000000-0000-4000-8000-000000000a04', present: '00000000-0000-4000-8000-000000000a05', curtains: '00000000-0000-4000-8000-000000000a06', hotbox: '00000000-0000-4000-8000-000000000a07', whoops: '00000000-0000-4000-8000-000000000a8' } as const;
 
 const WORDS = 'The physics in the original engine were never the problem, and I will say so again. I played forty of the contest entries last weekend, and the ones that felt good all used the default settings. Anyway the new level editor is fine. Stop asking for slopes. That is all, and I will not be taking questions. Thank you for reading, and good night.';
 const TAG = 'THE-WORDS-OF-THE-SEASON-TWO-POST';
@@ -149,6 +149,40 @@ test('Heads Will Roll: a click catches a head, and its count rises after the gra
   await expect(head, 'and the head is the reader\'s own, no longer pending').not.toHaveAttribute('data-pending', '');
   await expect(head).toHaveAttribute('data-yours', '');
   expect(await countOf(head), 'the count is one more than it was').toBe(3);
+});
+
+/**
+ * Heads Will Roll under Whoops! played after it: the heads are drawn over the ink, as the reactions row is, and a press on one catches it at once, with no scrub first. The ink
+ * made the words inert while any line was covered, and the heads were inside them (Whoops! nested outside), so a head over the ink took no press until the ink was scrubbed away.
+ * Nor does a press that starts on a head scrub the ink, dragged across it.
+ * Poison `heads-ink`: the heads put back inside an inert element, as they were inside the ink's words. `heads-ink-lift`: the heads' layer not lifted over the ink (`data-kb-over-ink`), so a
+ * press on a head starts a scrub too.
+ */
+/* Three layers of Whoops! over Heads Will Roll, played after it: enough ink that a line of the words is covered, so the words are inert. */
+const INKS: readonly Play[] = [2591, 202, 77].map((seed, i) => ({ card: 'whoops', id: `${PLAY.whoops}${i}`, layer: i + 1, config: { color: ['#19e3ff', '#ff3d7f', '#ffd23f'][i]!, seed } }));
+test('Heads Will Roll under Whoops! ink: a press on a head catches it at once, and scrubs nothing', async ({ page }) => {
+  await page.clock.install({ time: Date.now() });
+  await open(page, { ...HEADS, plays: [...HEADS.plays, ...INKS] });
+  await expect(area(page).locator('canvas.kb-whoops-ink').first(), 'the ink is on the post').toBeAttached({ timeout: 10_000 });
+  await expect(area(page).locator('[data-kb-whoops-layout]'), 'the ink covers the words, so they are inert').toHaveAttribute('inert', '');
+  const head = headOf(page, 'thumbs-up');
+  await expect(head).toBeVisible();
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+  const washed = () => area(page).locator('.kb-whoops').getAttribute('data-kb-washed');
+  const before = await washed();
+  /* The defect: the heads inside an inert element, as they were inside the ink's words. Fails at "the catch is pending". */
+  await plant(page, 'heads-ink', () => document.querySelector('article:has(.dw-hwr) .dw-hwr')?.setAttribute('inert', ''), undefined);
+  /* The defect: the heads' layer not lifted over the ink. Fails at "scrubbed none of the ink". */
+  await plant(page, 'heads-ink-lift', () => document.querySelector('article:has(.dw-hwr) .dw-hwr-heads')?.removeAttribute('data-kb-over-ink'), undefined);
+  /* A press on the head dragged across the ink: a stroke started there would wash a share the layers' numbers show. */
+  const r = await borderBox(head);
+  const [x, y] = [(r.left + r.right) / 2, (r.top + r.bottom) / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  for (let i = 1; i <= 12; i++) await page.mouse.move(x + i * 15, y + (i % 2) * 20);
+  await page.mouse.up();
+  await expect(head, 'the catch is pending: the press reached the head through the ink').toHaveAttribute('data-pending', '');
+  expect(await washed(), 'the press on the head, dragged across the ink, scrubbed none of it').toBe(before);
 });
 
 /**

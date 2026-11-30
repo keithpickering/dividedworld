@@ -20,10 +20,21 @@
  *
  * In a play's moment there is no `fold`, so the effect draws its own bar as in the ORIGIN box: the post starts folded, the bar opens it and folds it
  * again, and the Lens is given the same press control. The Lens says how the fold ends (`show`): the reader's press on Show post.
+ *
+ * Sounds and the jolt (docs/plans/2026-11-29-below-the-fold-sounds-design.md): an open plays `below-the-fold.open`; a close plays the close take
+ * and, when the row moves, jolts the page as that take's slam lands, or plays the slam take and jolts at once where nothing moves. The row's bar is
+ * the engine's, so the effect hangs these on a change of `shown` it saw happen (never its first value), which every press makes, from the engine's
+ * bar, the in-words bar or the Lens alike, and no mount or unmount does. Nothing here is saved or sent: they are the reader's own page.
  */
 import { useEffect, useId, useRef, useState } from 'react';
 import type { CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
+import { useSound } from '../../../../engine/ui/audio/sound.ts';
+import { jolt } from '../../../../engine/ui/frame/jolt.ts';
 import './fold.css';
+
+const SOUND_OPTS = { group: 'below-the-fold', voices: 1 } as const;
+/** The close take's slam starts about 420 ms in, and the row's close is 380 ms (engine/ui/thread/fold.tsx); the owner approved 410 on the bench. */
+const SLAM_AT_MS = 410;
 
 /** The Lens's way out of the fold, for either state (the bar is its own way out and its own way back). */
 export const LENS_ENDS = 'Ends when you press Show post.';
@@ -34,6 +45,27 @@ export function BelowTheFoldEffect({ show, met, moment, fold, children }: Effect
   const shown = fold ? fold.open : ownOpen;
   const toggle = fold ? fold.toggle : () => setOwnOpen((o) => !o);
   const press = fold?.toggle;
+  const sound = useSound();
+  const moves = fold?.moves === true;
+
+  /* The sounds and the jolt follow a change of `shown` seen here, never its first value. */
+  const seen = useRef(shown);
+  const slam = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (seen.current === shown) return;
+    seen.current = shown;
+    if (slam.current !== null) { clearTimeout(slam.current); slam.current = null; }
+    if (shown) {
+      void sound.play('below-the-fold.open', SOUND_OPTS);
+    } else if (moves) {
+      void sound.play('below-the-fold.close', SOUND_OPTS);
+      slam.current = setTimeout(() => { slam.current = null; jolt(); }, SLAM_AT_MS);
+    } else {
+      void sound.play('below-the-fold.slam', SOUND_OPTS);
+      jolt();
+    }
+  }, [shown, moves, sound]);
+  useEffect(() => () => { if (slam.current !== null) clearTimeout(slam.current); }, []);
 
   /* The Lens's tab: what the fold is doing to this reader now, its one control (the bar's own press), and no edge. */
   useEffect(() => {

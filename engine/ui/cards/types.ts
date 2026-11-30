@@ -287,9 +287,10 @@ export interface EffectProps {
   readonly still: boolean;
   /**
    * The post's row, for this reader: whether it is open, and the press that changes it. Given only to a card with `CardUi.foldsRow`, on its post's own reach, and only in a
-   * thread's post: absent in the ORIGIN box, the front door, a moment and History, where the effect draws its own fold.
+   * thread's post: absent in the ORIGIN box, the front door, a moment and History, where the effect draws its own fold. `moves` is whether a change of `open` runs the
+   * row's motion (the feel is not Off and the browser can animate): an effect that times something to the row's motion, a sound or a jolt, reads it at the press.
    */
-  readonly fold?: { readonly open: boolean; readonly toggle: () => void };
+  readonly fold?: { readonly open: boolean; readonly toggle: () => void; readonly moves: boolean };
   /**
    * The post's covers, for this reader: how many of the post's live covering plays are still shut, and the presses that open one or shut them all again. Given only to
    * a card with `CardUi.coversRow`, on its post's own reach, and only in a thread's post: absent in the ORIGIN box, the front door, a moment and History, where the effect covers the content area itself.
@@ -516,7 +517,8 @@ export interface CardUi {
   readonly foldsRow?: true;
   /**
    * The card draws the post's reactions itself (design, section 1.3): while a live play of it is on a post, the post's row draws no tiles, only one line saying they are loose, and the
-   * card's `Effect` is given `EffectProps.reactions`. On the post's own author's screen the deck is plain: no press, no picker.
+   * card's `Effect` is given `EffectProps.reactions`. On the post's own author's screen the deck is plain: no press, no picker. `nestOrder` nests its effect outside every card but
+   * a takeover and a row's layer, as the row is outside every effect's words, and what it draws to be pressed carries `data-kb-over-ink`, as the row does.
    */
   readonly drawsReactions?: true;
   /**

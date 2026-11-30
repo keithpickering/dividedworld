@@ -12,7 +12,8 @@
  * a post's body in a thread and the area of the ORIGIN box (spin/Origin.tsx). The order they nest in is `nestOrder`'s, the one
  * place it is stated, from the innermost out: the cards that write (`CardRules.writes`, on the post's own reach) wrap the words
  * first, so a tail they draw is the words' next sibling under every other card, whatever the play order; then the cards with
- * `CardUi.beneath` (the layer other cards' ink lies on); then every other card, so the latest played is outermost; then the
+ * `CardUi.beneath` (the layer other cards' ink lies on); then every other card, so the latest played is outermost; then the cards that
+ * draw the post's reactions (`CardUi.drawsReactions`), outside those as the reactions row is outside every effect; then the
  * takeovers (Stick Around, which lifts the post out of its thread), so every other card's effect is inside a takeover's
  * `children`; and last the cards that cover the row (`CardUi.coversRow`), outside even a takeover. Each group keeps play order, and a card that writes and takes over is a takeover. The thread's and the board's
  * plays wrap as their own layers do. The moment (`MomentEffects`) and a History version (`VersionEffects`) nest by the same
@@ -452,7 +453,9 @@ function afterSurface(plays: Plays, api: KayfaApi, play: Id, covered: number, li
  * cards to wrap in play order (one entry for each card of a layer, `reach` naming the layer where it is not the post's own), it returns the
  * cards that redraw the words (`CardUi.redraws`) on the post's own reach as `redraws`, which wrap the words before every other card (the words' innermost),
  * then the cards that write on the post's own reach as `writing`, which wrap them next so their tail is the words' next sibling under every other
- * card, then `rest` outward from them (the `beneath` cards, then the others), then `takeovers`, then `covers` outermost, each group in the order given. A
+ * card, then `rest` outward from them (the `beneath` cards, then the others, then the cards that draw the post's reactions, `CardUi.drawsReactions`: they stand in for the
+ * reactions row, which is drawn outside every effect's words, so no card's words hold them, and a card that makes its words inert while they are covered, as Whoops!'s ink
+ * does, never takes their presses), then `takeovers`, then `covers` outermost, each group in the order given. A
  * takeover is a takeover whatever else it is, so `rest` never holds one; a card that covers the row (`CardUi.coversRow`) is in `covers` whatever else it is, so
  * neither `rest` nor `takeovers` holds one. It reads the cards' rules and UI alone, never who played a card or
  * who owns a character.
@@ -463,14 +466,16 @@ export function nestOrder<T extends { readonly key: string; readonly reach?: Rea
   const layer = (key: string) => { const c = ui.find((u) => u.key === key); return c?.coversRow === true || c?.fillsRow === true; };
   const take = (key: string) => ui.find((c) => c.key === key)?.takeover === true;
   const under = (key: string) => ui.find((c) => c.key === key)?.beneath === true;
+  const loose = (key: string) => ui.find((c) => c.key === key)?.drawsReactions === true;
   const own = (c: T) => c.reach === undefined || c.reach === 'post';
   const redraw = (c: T) => ui.find((u) => u.key === c.key)?.redraws === true && own(c);
   const inside = (c: T) => !redraw(c) && !layer(c.key) && !take(c.key) && writing.has(c.key) && own(c);
   const others = cards.filter((c) => !redraw(c) && !inside(c));
+  const restOf = others.filter((c) => !layer(c.key) && !take(c.key));
   return {
     redraws: cards.filter(redraw),
     writing: cards.filter(inside),
-    rest: [...others.filter((c) => !layer(c.key) && !take(c.key) && under(c.key)), ...others.filter((c) => !layer(c.key) && !take(c.key) && !under(c.key))],
+    rest: [...restOf.filter((c) => !loose(c.key) && under(c.key)), ...restOf.filter((c) => !loose(c.key) && !under(c.key)), ...restOf.filter((c) => loose(c.key))],
     takeovers: others.filter((c) => !layer(c.key) && take(c.key)),
     /* Innermost first, as every list here is wrapped: the later in `order` the nearer the words, and a card the order does not list outermost. The sort is stable, so the plays of one card keep the order given. */
     covers: others.filter((c) => layer(c.key)).sort((a, b) => rowRank(order, b.key) - rowRank(order, a.key)),
