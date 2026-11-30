@@ -320,3 +320,51 @@ test.describe('on a phone', () => {
     await opened(page);
   });
 });
+
+/**
+ * A moment's row (docs/plans/2026-11-29-origin-row-design.md, decision 3; plan Task 8): a thread post opened to As it landed for a play that landed under a curtain draws that curtain at
+ * row level, over the whole row, and not inside the moment's words; the curtain is the moment's own, so pressing it opens the moment and not the live post; and Back to now returns the live row,
+ * its cells the ones that were there. The live curtain is opened first, so the live row and the moment's differ: a moment that showed the live row would show no curtain.
+ * Poison: a moment that drew the curtain around its words (the stand-in), or one that kept the live row's open state.
+ */
+test("As it landed for a play under a curtain shows the curtain at row level, and Back to now returns the live row", async ({ page }) => {
+  /* Wide, so that the Lens, which goes with the moment, stands clear of the post. */
+  await openInApp(page, { size: { width: 1920, height: 1000 } });
+  await curtain(page).click();
+  await opened(page);
+  await settled(page, { loops: true });
+  const post = row(page);
+  const grid = post.locator('.kb-act-grid').first();
+  /* The live row's own cells, marked, to be found again after Back to now. */
+  await post.evaluate((el) => { el.querySelector('.kb-act-grid')!.setAttribute('data-test-live', ''); el.querySelector('.kb-postbit')!.setAttribute('data-test-live', ''); });
+  await post.getByRole('button', { name: /It.s Curtains/u }).first().click();
+  const lens = page.getByRole('dialog');
+  const landed = lens.getByRole('button', { name: 'As it landed' });
+  if (!(await landed.isVisible())) await lens.getByText(/\d+ plays?/u).first().click();
+  await landed.click();
+  /* The moment's curtain is shut over the whole row: in the grid's cover, over the postbit as over the words, and nothing of the moment holds one. */
+  await expect(post.locator('.kb-moment')).toBeAttached();
+  await expect(curtain(page)).toBeVisible();
+  await expect(post.locator('.kb-act-grid > .kb-row-cover .dw-curtain-button')).toHaveCount(1);
+  if (process.env.KB_POISON === 'origin-row') await post.evaluate((el) => el.querySelector('.kb-act-main')!.append(el.querySelector('.dw-curtain')!.cloneNode(true)));
+  await expect(post.locator('.kb-act-main .dw-curtain, .kb-moment .dw-curtain')).toHaveCount(0);
+  const rect = (await grid.boundingBox())!;
+  const c = (await curtain(page).boundingBox())!;
+  expect(Math.abs(c.y - rect.y), "the moment's curtain starts at the row's top").toBeLessThanOrEqual(1);
+  expect(Math.abs(c.y + c.height - (rect.y + rect.height)), 'and ends at its bottom').toBeLessThanOrEqual(1);
+  expect(Math.abs(c.x - rect.x) <= 1 && Math.abs(c.width - rect.width) <= 1, "and spans the row's width, the postbit's column too").toBe(true);
+  expect(await topAtMiddle(page)).toMatchObject({ curtain: true, inPost: false });
+  expect(await grid.evaluate((el) => [...el.children].filter((k) => !k.classList.contains('kb-row-cover')).every((k) => k.hasAttribute('inert'))), "everything of the moment's row is inert").toBe(true);
+  /* Opening it is the moment's own: the moment's words show, with the tag and its Back to now. */
+  await curtain(page).click({ position: { x: 40, y: 80 } });
+  await expect(page.locator('.kb-row-cover')).toHaveCount(0, { timeout: 5000 });
+  const back = post.getByRole('button', { name: 'Back to now', exact: true });
+  await expect(back).toBeVisible();
+  await back.click();
+  await expect(post.locator('.kb-moment')).toHaveCount(0);
+  /* The live row is back as the reader left it: open, its own grid and postbit, never remounted. */
+  await expect(page.locator('.kb-row-cover')).toHaveCount(0);
+  await expect(words(page).first()).toBeVisible();
+  if (process.env.KB_POISON === 'origin-row') await post.evaluate((el) => el.querySelector('.kb-postbit')!.removeAttribute('data-test-live'));
+  await expect(post.locator('.kb-act-grid[data-test-live] > .kb-postbit[data-test-live]'), "the live row's cells are the ones from before").toHaveCount(1);
+});
