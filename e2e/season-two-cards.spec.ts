@@ -406,7 +406,7 @@ test('Tune It Out: arrow keys turn each dial, and the snow and the roll change w
   /* The defect: a dial does not hear the arrow keys. Fails at "an arrow is one step". */
   await plant(page, 'tune-keys', () => document.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' && (e.target as Element).getAttribute('role') === 'slider') e.stopImmediatePropagation(); }, true), undefined);
   const kept = (await keptSet(page, PLAY.tune))!;
-  const snowOpacity = () => set(page).locator('.dw-tune-snow').evaluate((el) => Number((el as HTMLElement).style.opacity));
+  const snowOpacity = () => set(page).locator('.dw-tune-snow').evaluate((el) => Number(getComputedStyle(el).opacity));
   /* A step: each arrow is one step of the dial, a page key five. */
   await fine(page).focus();
   await page.keyboard.press('Home');

@@ -100,7 +100,8 @@
 }
 .dw-tune-sub:empty,
 .dw-tune-sub[hidden] { display: none; }
-.dw-tune-snow { image-rendering: pixelated; transition: opacity 0.35s ease; }
+/* The snow's level is the custom property the markup sets (--dw-snow), not an inline opacity: a steady level between 0 and 1 is the static as drawn, and the e2e settle wait reads an inline opacity in between as an entrance still under way. */
+.dw-tune-snow { image-rendering: pixelated; opacity: var(--dw-snow, 0); transition: opacity 0.35s ease; }
 
 /* The tear line, for a reader who has reduced motion: it straightens as the hold comes in, in place of the roll. */
 .dw-tune-tear {

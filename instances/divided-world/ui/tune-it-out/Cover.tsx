@@ -14,7 +14,7 @@
  * The reader's station, dials, channels and dealt keys are theirs alone, in their browser (`readerMemory`); nothing is sent until the lock, which is the reader's own release. A reader already
  * released is never covered. Reduced motion shows the snow as a still pattern that thins and the hold as a tear line that straightens, and the reveal as a crossfade.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSound } from '../../../../engine/ui/audio/sound.ts';
 import type { LoopHandle } from '../../../../engine/ui/audio/mixer.ts';
 import { areaOfRow, rowOf } from '../../../../engine/ui/cards/body.ts';
@@ -497,7 +497,7 @@ export function TvSet({ play, cover, released, release, forgets = false }: { rea
             </div>
           </div>
         </div>
-        <canvas ref={snow} className="dw-tune-snow" width={NOISE.w} height={NOISE.h} style={{ opacity: snowShown }} />
+        <canvas ref={snow} className="dw-tune-snow" width={NOISE.w} height={NOISE.h} style={{ '--dw-snow': snowShown } as CSSProperties} />
         {reduced ? <div className="dw-tune-tear" data-dw-tear="" style={{ opacity: hold > 0.04 ? 1 : 0, transform: `translateX(${(hold * 16).toFixed(1)}%)` }} /> : null}
         <div className="dw-tune-vignette" />
       </div>
