@@ -58,13 +58,13 @@ export interface MomentRow {
 
 /**
  * The arguments `usePostRow` takes for a post shown in a moment, or null when no moment is shown: the moment's own store (`momentStore`, which `MomentEffects` reads too), its version's Act,
- * the moment's own time, and a release that refuses without asking. `run` is the Lens store's run for the moment (Reset adds one): the fold and cover state is keyed by the act and the run, so a
+ * the moment's own time, and a release that refuses without asking. `run` is the Lens store's run for the moment (Reset adds one): the fold and cover state is keyed by the Lens key (the play shown; the act when none is given) and the run, so two moments of different plays on one post keep their own and a
  * Reset shuts what the reader opened, and Back to now leaves the live row's own state as it was. A caller spreads it over its live arguments, so it calls `usePostRow` once either way.
  */
-export function useMomentRow(moment: PlayMoment | null, run: number): MomentRow | null {
+export function useMomentRow(moment: PlayMoment | null, run: number, key?: string): MomentRow | null {
   const { instance, ui } = useKayfa();
   return useMemo(() => (moment === null ? null : {
     plays: momentStore(moment, instance.cards, ui.cards), actId: moment.version.id, now: momentTime(moment), release: momentRowRelease,
-    stateKey: `moment:${moment.version.id}:${run}`, moment: true as const,
+    stateKey: `moment:${key ?? moment.version.id}:${run}`, moment: true as const,
   }), [moment, run, instance.cards, ui.cards]);
 }

@@ -276,7 +276,7 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
   const keptMoment = useSyncExternalStore(lens.subscribe, () => (momentHere ? lens.kept(shownMoment) : undefined), () => undefined);
   const momentRun = useSyncExternalStore(lens.subscribe, () => (momentHere ? lens.run(shownMoment) : 0), () => 0);
   /* While the Lens shows a moment of a play on this post, the row is the moment's (its fold, covers and fills are those of the plays it drew); Back to now returns it to the live one. */
-  const inMoment = useMomentRow(keptMoment ?? null, momentRun);
+  const inMoment = useMomentRow(keptMoment ?? null, momentRun, shownMoment ?? undefined);
   const { fold, cover, fill } = usePostRow({ plays, actId: act.id, eligible: act.kind === 'post' || act.kind === 'spin', now: api.now(), cards: ui.cards, order: ui.rowOrder, article: ref, ...inMoment });
   const { folding } = fold;
   /* The row's one logic, held for the post: its tiles draw from it, and so does a card that draws the reactions (`CardUi.drawsReactions`), whose live play leaves the row one line. */

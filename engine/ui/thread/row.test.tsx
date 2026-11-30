@@ -173,7 +173,7 @@ describe('a post shown in a moment draws the moment\'s row', () => {
   });
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-  const keyed = ['plain', 'folder', 'curtain', 'inker'];
+  const keyed = ['plain', 'folder', 'folderb', 'curtain', 'inker'];
   const inst: Instance = { ...testInstance, cards: [...testInstance.cards, ...keyed.map((k) => ({ ...rules(k), lasts: { unit: 'day' as const, count: 1 } }))] };
   const lens: { current: LensStore | null } = { current: null };
   const covers: { moment: boolean | undefined; release: CoverProps['release'] }[] = [];
@@ -181,6 +181,7 @@ describe('a post shown in a moment draws the moment\'s row', () => {
     /* A live play of this card only gives the test the page's Lens store. */
     ui('plain', { Effect: ({ children }: EffectProps) => { lens.current = useLensStore(); return <>{children}</>; } }),
     ui('folder', { foldsRow: true }),
+    ui('folderb', { foldsRow: true }),
     ui('curtain', {
       coversRow: true,
       Cover: ({ cover, plays, post, release, moment }: CoverProps) => {
@@ -299,5 +300,20 @@ describe('a post shown in a moment draws the moment\'s row', () => {
     await show(null);
     expect(await within(post).findByRole('button', { name: /^Show post #/u })).toHaveAttribute('aria-expanded', 'false');
     expect(await within(post).findByTestId('cover')).toBeInTheDocument();
+  });
+
+  test('two moments of different plays on one post keep their own fold state', async () => {
+    const w = world(['folder', 'folderb']);
+    open(w);
+    const post = await article();
+    await waitFor(() => expect(lens.current).not.toBeNull());
+    const bar = () => within(post).findByRole('button', { name: /^(Show|Hide) post #/u });
+    await show(momentOf(w, 'folder'), 'play-folder');
+    await userEvent.click(await bar());
+    expect(await bar()).toHaveAttribute('aria-expanded', 'true');
+    await show(momentOf(w, 'folderb'), 'play-folderb');
+    expect(await bar()).toHaveAttribute('aria-expanded', 'false');
+    await show(momentOf(w, 'folder'), 'play-folder');
+    expect(await bar()).toHaveAttribute('aria-expanded', 'true');
   });
 });

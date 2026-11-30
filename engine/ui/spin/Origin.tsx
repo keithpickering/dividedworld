@@ -278,7 +278,7 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
   /* The Lens store's run of the box's moment (Reset adds one), which keys the moment row's fold and cover state. */
   const run = useSyncExternalStore(lens.subscribe, () => (momentKey === null ? 0 : lens.run(momentKey)), () => 0);
   /* The box's row (thread/row.tsx): the post's own where the box shows it live, the moment's where it shows a moment (none while that is unread), and no row state for anything else. */
-  const inMoment = useMomentRow(momentKey === null ? null : kept ?? null, run);
+  const inMoment = useMomentRow(momentKey === null ? null : kept ?? null, run, momentKey ?? undefined);
   const { fold, cover, fill } = usePostRow({
     plays, actId: originId, eligible: momentKey === null ? act !== null && isPostLike(act.kind) : inMoment !== null, now: api.now(), cards: ui.cards, order: ui.rowOrder, article: box, ...inMoment,
   });

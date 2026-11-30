@@ -332,7 +332,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
       />
     );
     /* A card that fills the row is drawn by the moment's own row (`MomentEffects`, in the row's layer), so the live post's is not drawn around the moment as well. */
-    const unfilled = (list: readonly Wrap[]) => list.filter((w) => !row.fills(ui.cards.find((c) => c.key === w.key)!, w.reach));
+    const unfilled = (list: readonly Wrap[]) => list.filter((w) => { const c = ui.cards.find((x) => x.key === w.key); return c === undefined || !row.fills(c, w.reach); });
     const [over, under] = [unfilled(takeovers), unfilled(covers)];
     return <>{slot(wrapIn(wrapIn(shown, over, 0), under, over.length))}</>;
   }
