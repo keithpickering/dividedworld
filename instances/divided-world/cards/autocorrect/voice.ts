@@ -1,7 +1,7 @@
 /**
  * The voice (docs/plans/2026-11-30-autocorrect-sounds-design.md, sections 2.1 and 2.2): what the tape's loops sound like and which
- * one-shots a peek plays, from how far tape moved each frame. Its start plays one of two fast takes, in turn, or the slow start (a soft
- * cut of the slow loop's own tape: the owner's decision, 2026-11-30, after the first slow start clacked and none at all left a slow lift
+ * one-shots a peek plays, from how far tape moved each frame. Its start plays one of two fast takes, in turn, or the slow start (a few
+ * soft ticks of tape: the owner's decision and take, 2026-11-30, after the first slow start clacked and none at all left a slow lift
  * with no pick-up). A slow peek that speeds up then plays a fast take too (the owner's, the same day), once until it slows again. Pure: no
  * DOM and no mixer, so the whole rule is tested without either. The Effect feeds it `Hands.travel()` and the frame's length, and plays
  * what it returns.

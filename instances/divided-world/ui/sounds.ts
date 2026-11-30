@@ -85,10 +85,10 @@ const slot = (key: string, file: string, src: string, caption: string, ink: stri
 const made = (key: string, bytes: () => ArrayBuffer, caption: string, level: number): SoundSlot => Object.freeze({ key, src: `generated:${key}`, bus: 'game', caption, ink: 'var(--kb-salty)', gain: level, loop: true, bytes });
 
 /**
- * The slow start: a 350 ms cut of the slow loop's own tape, too short to measure (−70 LUFS), so its gain comes from its peak alone and
- * would put it 13 dB over the loop. This brings it to about 3 dB over the loop and 6 dB under the fast takes: tuned by ear (design section 4).
+ * The slow start: three soft ticks of tape, 270 ms (the owner's take, 2026-11-30), too short to measure (−70 LUFS), so its gain comes from
+ * its peak alone and would put it about 8 dB over the loop. This brings it to about 2 dB over the loop: tuned by ear (design section 4).
  */
-const AUTOCORRECT_SLOW_START_LEVEL = 0.3;
+const AUTOCORRECT_SLOW_START_LEVEL = 0.5;
 /** The peek's loop, under its start: tuned by ear (design section 4). */
 const AUTOCORRECT_PEEK_LEVEL = 0.9;
 /** The lay-down's loop, faint: tuned by ear (design section 4). */
