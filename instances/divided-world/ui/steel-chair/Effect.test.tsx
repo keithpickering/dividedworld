@@ -1267,19 +1267,20 @@ describe('sound by object', () => {
   const calls = () => hub.sound.play.mock.calls as unknown as [string, { caption?: string }][];
   const captionsOf = (re: RegExp) => calls().filter((c) => re.test(c[0])).map((c) => c[1].caption);
 
-  test('a can (play-6) plays the chair\'s hit and floor sound, captioned for the can', () => {
+  test('a can (play-6) hits captioned "Can bangs", and its settles pass no override', () => {
     pin(2);
     mount({ plays: [{ ...play(1), id: 'play-6' }] });
     run();
-    expect(captionsOf(/^steel-chair\.hit$/u)).toEqual(['A trash can bangs']);
-    expect(captionsOf(/^steel-chair\.settle-[1-4]$/u)).toEqual(['A trash can clatters to the floor']);
+    expect(captionsOf(/^steel-chair\.hit$/u)).toEqual(['Can bangs']);
+    expect(calls().filter((c) => /^steel-chair\.settle-[1-4]$/u.test(c[0]))).toHaveLength(1);
+    expect(captionsOf(/^steel-chair\.settle-[1-4]$/u)).toEqual([undefined]);
   });
 
-  test('a ladder (play-2) hits captioned "A ladder clangs", and its settles pass no override', () => {
+  test('a ladder (play-2) hits captioned "Ladder clangs", and its settles pass no override', () => {
     pin(2);
     mount({ plays: [{ ...play(1), id: 'play-2' }] });
     run();
-    expect(captionsOf(/^steel-chair\.hit$/u)).toEqual(['A ladder clangs']);
+    expect(captionsOf(/^steel-chair\.hit$/u)).toEqual(['Ladder clangs']);
     expect(calls().filter((c) => /^steel-chair\.ladder-settle-[12]$/u.test(c[0]))).toHaveLength(1);
     expect(captionsOf(/^steel-chair\.ladder-settle-[12]$/u)).toEqual([undefined]);
   });

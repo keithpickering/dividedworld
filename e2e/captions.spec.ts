@@ -63,7 +63,7 @@ for (const [width, height] of [[390, 844], [1280, 800]] as const) {
     const hud = page.getByRole('region', { name: 'Game HUD' });
     await expect(hud).toBeVisible();
     const say = (text: string) => page.evaluate((t) => ((globalThis as unknown as { __kbCaptions: Says }).__kbCaptions).say({ text: t, ms: 60_000 }), text);
-    for (const t of ['A steel chair clangs', 'A chair clatters to the floor', 'Crowd laughs']) await say(t);
+    for (const t of ['Chair clangs', 'Clatter', 'Crowd laughs']) await say(t);
     const bars = page.locator('.kb-captions-bar');
     await expect(bars).toHaveCount(3);
     await page.evaluate(() => document.fonts.ready);
@@ -83,7 +83,7 @@ for (const [width, height] of [[390, 844], [1280, 800]] as const) {
     }).toPass({ timeout: 4000 });
     await say('A fourth line');
     await expect(bars).toHaveCount(3);
-    await expect(bars.filter({ hasText: 'A steel chair clangs' })).toHaveCount(0);
+    await expect(bars.filter({ hasText: 'Chair clangs' })).toHaveCount(0);
     await expect(bars.last()).toHaveText(/a fourth line/i);
   });
 }

@@ -165,8 +165,8 @@ const HISS = 'steel-chair.extinguisher-hiss';
 /** An object that borrows another's takes says its own words for them: `hitCaption` and `settleCaption` replace the slot's caption (the slot's ink stays). */
 const SOUNDS: Readonly<Record<ThrownObject, { readonly hit: string; readonly settle: string; readonly settles: number; readonly hitCaption?: string; readonly settleCaption?: string }>> = Object.freeze({
   chair: { hit: 'steel-chair.hit', settle: 'steel-chair.settle', settles: 4 },
-  can: { hit: 'steel-chair.hit', settle: 'steel-chair.settle', settles: 4, hitCaption: 'A trash can bangs', settleCaption: 'A trash can clatters to the floor' },
-  ladder: { hit: 'steel-chair.hit', settle: 'steel-chair.ladder-settle', settles: 2, hitCaption: 'A ladder clangs' },
+  can: { hit: 'steel-chair.hit', settle: 'steel-chair.settle', settles: 4, hitCaption: 'Can bangs' },
+  ladder: { hit: 'steel-chair.hit', settle: 'steel-chair.ladder-settle', settles: 2, hitCaption: 'Ladder clangs' },
   extinguisher: { hit: 'steel-chair.extinguisher-hit', settle: 'steel-chair.extinguisher-settle', settles: 2 },
 });
 /**
