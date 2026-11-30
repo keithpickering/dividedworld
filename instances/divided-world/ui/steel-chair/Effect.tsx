@@ -386,11 +386,12 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       el.style.setProperty(ROOM_VAR, px);
     };
     give(bodyOf(el));
-    /* A host moved under another content area (covered or not) is noticed here, not by the run: any change to the tree is checked by one cheap lookup. */
-    const watch = new MutationObserver(() => { const next = bodyOf(el); if (next !== area) give(next); });
-    watch.observe(el.getRootNode(), { childList: true, subtree: true });
+    /* A host moved under another content area (covered or not) is noticed here, not by the run: a host removed and put back changes its size and
+       so wakes this observer, whose one `closest` lookup finds the area again. It watches the host alone, never the document. */
+    const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { const next = bodyOf(el); if (next !== area) give(next); }) : null;
+    watch?.observe(el);
     return () => {
-      watch.disconnect();
+      watch?.disconnect();
       give(null);
       el.removeAttribute('data-kb-bleed');
       el.style.removeProperty(ROOM_VAR);
