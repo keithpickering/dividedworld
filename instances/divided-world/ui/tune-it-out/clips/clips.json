@@ -110,5 +110,37 @@
       "bytes": 606296,
       "sha256": "657b538bab04b08c3878ce06c24d2c281018c36e58fab2e0d2a71a40b7039c9f"
     }
+  },
+  {
+    "key": "snuckles-1",
+    "caption": "[A cartoon: Snuckles, Sonic and Tails open presents, and the Naughty Pirate arrives]",
+    "source": "A Very Snuckles Christmas (the owner's 2010 Flash animation, rendered from its SWF, credits cut), part 1",
+    "start": "0",
+    "end": "58.542",
+    "duration": 58.61,
+    "webm": {
+      "bytes": 1583505,
+      "sha256": "2a3d314b15360854a6f5c21f7ae7bd30c0daeb355cc623042eb7e653154c4c1e"
+    },
+    "mp4": {
+      "bytes": 2424596,
+      "sha256": "b717d3404310f13b36362f81cfc8c2b2f009f6f347fe5b5b3566a280db6523d9"
+    }
+  },
+  {
+    "key": "snuckles-2",
+    "caption": "[A cartoon: Snuckles gives the Naughty Pirate a gift and rides off into the night]",
+    "source": "A Very Snuckles Christmas (the owner's 2010 Flash animation, rendered from its SWF, credits cut), part 2",
+    "start": "58.542",
+    "end": "105",
+    "duration": 46.51,
+    "webm": {
+      "bytes": 1295206,
+      "sha256": "67a273c2097b50afd1ddf3f1cc5a45df96afbab2b33ea00c932f496c3ab53d1e"
+    },
+    "mp4": {
+      "bytes": 2146376,
+      "sha256": "efbc6db1c6d3f368cc5ae6a07d60223ec8863a89aa428b4fa62eff80d1bb4c48"
+    }
   }
 ]
