@@ -163,7 +163,7 @@ function stubWindow() {
   })) as unknown as typeof window.matchMedia;
   globalThis.ResizeObserver = class { constructor(cb: () => void) { sizeWatchers.push(cb); } observe(el: Element) { observed.push(el); } unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
   HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
-    const r = this.classList.contains('dw-hotbox-words') || this.classList.contains('kb-row-words') ? sizes : this.classList.contains('kb-act-grid') ? HOST : this.classList.contains('kb-postbit') ? POSTBIT : this.classList.contains('dw-hotbox') ? HOST : this.classList.contains('kb-act-main') ? (OUTER ?? AREA) : this.classList.contains('kb-origin-area') ? AREA : { left: 0, top: 0, width: 0, height: 0 };
+    const r = this.classList.contains('dw-hotbox-words') || this.classList.contains('kb-row-words') ? sizes : this.classList.contains('kb-act-grid') || this.classList.contains('kb-origin-row') ? HOST : this.classList.contains('kb-postbit') ? POSTBIT : this.classList.contains('dw-hotbox') ? HOST : this.classList.contains('kb-act-main') ? (OUTER ?? AREA) : this.classList.contains('kb-origin-area') ? AREA : { left: 0, top: 0, width: 0, height: 0 };
     return { ...r, x: r.left, y: r.top, right: r.left + r.width, bottom: r.top + r.height, toJSON: () => r } as DOMRect;
   };
   /* The area's padding box, as the engine's `bodyBox` reads it. */
@@ -196,7 +196,7 @@ function Covering({ props }: { props: EffectProps }) {
   reword = setChildren;
   return <HotBoxEffect {...props} covered={covered} children={children} />;
 }
-function setup(over: Partial<EffectProps> = {}, strict = false, bare = false, nested = false, inPost = false, row = false) {
+function setup(over: Partial<EffectProps> = {}, strict = false, bare = false, nested = false, inPost = false, row = false, rowClass: 'kb-act-grid' | 'kb-origin-row' = 'kb-act-grid') {
   const show = vi.fn<(view: CardView | null) => void>();
   const met = vi.fn();
   const obscure = vi.fn<(cover: Obscured | null) => void>();
@@ -217,10 +217,10 @@ function setup(over: Partial<EffectProps> = {}, strict = false, bare = false, ne
     : <div className="kb-act-main" data-kb-content-area>{effect}</div>;
   const rowPage = (
     <article className="kb-act">
-      <div className="kb-act-grid">
+      <div className={rowClass} data-kb-post-row="">
         <div className="kb-row-layer">{effect}</div>
         <aside className="kb-postbit"><a className="postbit-link" href="https://example.com/spritey">Spritey</a></aside>
-        <div className="kb-act-main" data-kb-content-area><div className="kb-row-words" data-kb-words-box {...(PRE_INERT ? { inert: true } : {})}>{props.children}</div></div>
+        <div className={rowClass === 'kb-origin-row' ? 'kb-origin-area' : 'kb-act-main'} data-kb-content-area><div className="kb-row-words" data-kb-words-box {...(PRE_INERT ? { inert: true } : {})}>{props.children}</div></div>
       </div>
     </article>
   );
@@ -2684,6 +2684,31 @@ describe('over the row', () => {
     expect(canvas(origin)!.style, 'the ORIGIN box has no row').toMatchObject({ left: '10px', top: '40px', width: '600px', height: '300px' });
   });
 
+  describe.each([['a thread\'s row', 'kb-act-grid'], ['the ORIGIN box\'s row', 'kb-origin-row']] as const)('in %s', (_name, klass) => {
+    const inRow = (over: Partial<EffectProps> = {}) => setup(over, false, false, false, false, true, klass);
+    test('the effect is in the row\'s layer: the smoke is the row\'s box, and the words in the row\'s own area are found (masked under forced colors, never made inert), then given back', () => {
+      const s = inRow();
+      expect(s.container.querySelector(`.${klass} > .kb-row-layer .dw-hotbox`)).not.toBeNull();
+      expect(canvas(s)!.style).toMatchObject({ left: '0px', top: '0px', width: '800px', height: '512px' });
+      expect(rowWords(s).hasAttribute('inert')).toBe(false);
+      s.unmount();
+      forced = true;
+      const f = inRow();
+      const el = rowWords(f);
+      expect(el.style.maskImage).toContain('linear-gradient');
+      f.unmount();
+      expect(el.style.maskImage).toBe('');
+    });
+
+    test('the row\'s lines are swept: the held sweep finishes and the words are waved', () => {
+      const s = inRow();
+      press(s);
+      pass(SWEEP_MS);
+      expect(last(s).state).toBe('Waved clear for you');
+      release(s);
+    });
+  });
+
   test('the words are never made inert where they stand, and the postbit never is', () => {
     const s = rowSetup();
     expect(rowWords(s).hasAttribute('inert')).toBe(false);
@@ -2884,6 +2909,33 @@ describe('what the smoke covers, said to the engine', () => {
     leave(s);
     pass(SMOKE.roll + 100);
     expect(at(s, 300, 150)).toBe(true);
+  });
+
+  /*
+   * The engine judges a post by asking the cover about about 49 points of every word, one synchronous run (judge.ts `judgeWords`): a long post is tens of thousands of questions at each bump of the version,
+   * and each must not measure the area again. The area is measured once for the run, and again for the next one.
+   */
+  test('the area is measured once for a judgment of many points, and again for the next judgment', async () => {
+    const s = setup();
+    const cover = coverOf(s)!;
+    const measure = HTMLElement.prototype.getBoundingClientRect;
+    let reads = 0;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      if (this.classList.contains('kb-act-main')) reads += 1;
+      return measure.call(this);
+    };
+    try {
+      const judgment = () => { for (let i = 0; i < 400; i++) { cover.at(300 + (i % 49), 150 + i, undefined); cover.reading!(300 + (i % 49), 150 + i); } };
+      judgment();
+      expect(reads, 'one measure for 800 points').toBeLessThanOrEqual(1);
+      await Promise.resolve();
+      AREA = { ...AREA, top: AREA.top + 50 };
+      expect(cover.at(300, 150 + 50, undefined), 'a later judgment sees the area where it stands').toBe(true);
+      expect(reads, 'measured again').toBe(2);
+      judgment();
+      expect(reads).toBe(2);
+    } finally { HTMLElement.prototype.getBoundingClientRect = measure; }
+    s.unmount();
   });
 
   test('one cover object answers for the pointer as it moves: a new one is said only when the version bumps', () => {

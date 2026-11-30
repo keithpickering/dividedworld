@@ -279,13 +279,11 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const { redraws, writing: within, rest, takeovers, covers } = nestOrder(wraps, ui.cards, writing, ui.rowOrder);
   /* A live redrawing play this reader has not released: every other effect is given `redrawn` (computed from the plays and releases alone). */
   const redrawn = redrawnBy(wraps, redrawers);
-  const rowFold = useRowFold();
-  const rowCover = useRowCover();
-  const rowFill = useRowFill();
+  const row = useRowBinding();
   const deck = useReactionDeck();
   /* The fill layers' portals, drawn beside the post's own tree so that a layer coming or going never remounts the words. */
   const filled: ReactNode[] = [];
-  /* `inRow`: a card that fills the row is drawn in its layer over the row (thread/fill.tsx), not around the words; a shown moment and a present have no row to fill. */
+  /* `inRow`: a card that fills the row is drawn in its layer over the row (thread/fill.tsx), not around the words; a shown moment and a present have no row to fill (the moment's own row is drawn by `MomentEffects`). */
   const wrapIn = (node: ReactNode, list: readonly Wrap[], from: number, inRow = false): ReactNode => {
     let wrapped = node;
     for (const [i, { key, reach, mine, of }] of list.entries()) {
@@ -294,8 +292,8 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
       const Effect = card.Effect;
       /* Every play here is beyond the post and over: the effect draws what the post keeps of it (`kept`), not a live effect. */
       const kept = mine.length > 0 && mine.every((p) => p.reach !== undefined && p.ends !== undefined && Date.parse(p.ends) <= now);
-      const layer = inRow && rowFill !== null && place === 'thread' && reach === 'post' && card.fillsRow === true;
-      const hosted = layer ? rowFill.host(key) : null;
+      const layer = inRow && row.fills(card, reach);
+      const hosted = layer ? row.host(key) : null;
       if (layer && hosted === null) continue;
       const bound = (
         <BoundEffect
@@ -308,15 +306,14 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
           give={give} moreGifts={moreGifts} wallet={wallet}
           {...(reach === 'post' && driving.has(key) ? { drives: drivesOf(played, key, gifts, at) } : {})}
           reader={{ author: author !== null, caster: mine.some((p) => actingCharacters.some((c) => c.id === p.caster)) }}
-          {...(rowFold !== null && reach === 'post' && card.foldsRow ? { fold: rowFold } : {})}
-          {...(rowCover !== null && reach === 'post' && card.coversRow ? { cover: rowCover } : {})}
+          {...row.props(card, reach)}
           {...(deck !== undefined && reach === 'post' && card.drawsReactions ? { reactions: deck } : {})}
           ink={claims.at(`${reach}:${key}`, from + i)} {...(reach === 'post' ? { surface: surfaceOf(key, mine, of) } : {})}
         >
           {layer ? null : wrapped}
         </BoundEffect>
       );
-      if (hosted !== null) filled.push(createPortal(<CoveredCtx.Provider key={`${reach}:${key}`} value={rowFill!.covered(key)}>{bound}</CoveredCtx.Provider>, hosted, `${reach}:${key}`));
+      if (hosted !== null) filled.push(row.portal(bound, key, `${reach}:${key}`, hosted));
       else wrapped = bound;
     }
     return wrapped;
@@ -342,7 +339,10 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
         back={() => lens.showMoment(null)} onView={(card, view) => plays.setView(post.id, card, view)}
       />
     );
-    return <>{slot(wrapIn(wrapIn(shown, takeovers, 0), covers, takeovers.length))}</>;
+    /* A card that fills the row is drawn by the moment's own row (`MomentEffects`, in the row's layer), so the live post's is not drawn around the moment as well. */
+    const unfilled = (list: readonly Wrap[]) => list.filter((w) => { const c = ui.cards.find((x) => x.key === w.key); return c === undefined || !row.fills(c, w.reach); });
+    const [over, under] = [unfilled(takeovers), unfilled(covers)];
+    return <>{slot(wrapIn(wrapIn(shown, over, 0), under, over.length))}</>;
   }
   /* The effects of the cards that write wrap the words first, so a tail is their next sibling under every other card; a compose's body holds both. */
   const inner = redraws.length + within.length;
@@ -710,6 +710,30 @@ export function playsInMoment(rules: CardRules | undefined, ui: CardUi | undefin
   return ui?.Effect !== undefined && ui.takeover !== true && rules?.surface === undefined && rules?.drive === undefined;
 }
 
+/**
+ * A post's row as an effect stands in it, read once for every place that draws effects around a post's words (`PostEffects`, `MomentEffects`): what a card's effect is given of the row
+ * (`fold` for a card that folds it, `cover` for one that covers it, each only on the post's own reach), and the fill layer of a card that fills it (thread/fill.tsx). A card fills
+ * the row wherever a `RowFillCtx` is given (a thread's post, the ORIGIN box, the front door, a moment), whatever the place; where none is, it wraps the words as any other.
+ */
+function useRowBinding() {
+  const fold = useRowFold();
+  const cover = useRowCover();
+  const fill = useRowFill();
+  return {
+    /** The `fold` and `cover` props the card's effect is given on this reach. */
+    props: (card: CardUi, reach: Reach): Pick<EffectProps, 'fold' | 'cover'> => ({
+      ...(fold !== null && reach === 'post' && card.foldsRow ? { fold } : {}),
+      ...(cover !== null && reach === 'post' && card.coversRow ? { cover } : {}),
+    }),
+    /** Whether the card's effect is drawn in the row's layer rather than around the words. */
+    fills: (card: CardUi, reach: Reach): boolean => fill !== null && reach === 'post' && card.fillsRow === true,
+    /** The layer's element for a card that fills (null until it is in the page). */
+    host: (key: string): HTMLElement | null => fill?.host(key) ?? null,
+    /** The effect drawn into its layer, covered while a cover ranked outside it is shut. */
+    portal: (bound: ReactNode, key: string, id: string, host: HTMLElement): ReactNode => createPortal(<CoveredCtx.Provider key={id} value={fill!.covered(key)}>{bound}</CoveredCtx.Provider>, host, id),
+  };
+}
+
 /** The moment's own time as an epoch: a play's is its own date, a spin's is the spin's, and every play is judged live or over at it. */
 export function momentTime(moment: PlayMoment): number {
   const stated = Date.parse(moment.at);
@@ -792,6 +816,30 @@ export function momentParts(moment: PlayMoment, rules: readonly CardRules[], ui:
   };
 }
 
+/** What a moment draws: its parts, and the store of its drawn plays and their saved states. Kept by the moment object, built again only for other rules or other cards. */
+interface Drawing { readonly rules: readonly CardRules[]; readonly ui: readonly CardUi[]; readonly parts: MomentParts; readonly store: Plays }
+const drawings = new WeakMap<PlayMoment, Drawing>();
+function momentDrawing(moment: PlayMoment, rules: readonly CardRules[], ui: readonly CardUi[]): Drawing {
+  const kept = drawings.get(moment);
+  if (kept && kept.rules === rules && kept.ui === ui) return kept;
+  /* What is drawn does not depend on names, so the parts are made with none. */
+  const parts = momentParts(moment, rules, ui, () => '');
+  const store = createPlays();
+  store.add(moment.layers.map((l) => l.act).filter((a) => parts.drawn.some((p) => p.id === a.id)));
+  store.setStates(parts.states);
+  const made = { rules, ui, parts, store };
+  drawings.set(moment, made);
+  return made;
+}
+
+/**
+ * The Plays store of a moment's drawn plays with the states they had saved then (`momentParts`), one for a moment (the cache holds one entry per moment, replaced when its rules or cards change): the moment's effects (`MomentEffects`) and the row a moment is
+ * drawn in (thread/row.tsx `usePostRow`) read the same store, so the fold, the covers and the fills of the row are those of the plays the moment draws. Nothing here reads or changes a live post's store.
+ */
+export function momentStore(moment: PlayMoment, rules: readonly CardRules[], ui: readonly CardUi[]): Plays {
+  return momentDrawing(moment, rules, ui).store;
+}
+
 const NOTHING_SAVED = 'nothing in a moment is saved';
 const momentSave: EffectProps['save'] = async () => ({ ok: false, error: NOTHING_SAVED });
 const momentRelease: EffectProps['release'] = async () => ({ ok: false, error: NOTHING_SAVED });
@@ -827,18 +875,14 @@ export function MomentEffects({ moment, place, nameOf, onView, children }: {
   readonly children: ReactNode;
 }) {
   const { instance, ui } = useKayfa();
-  /* What is drawn does not depend on names, so a caller's new `nameOf` never builds the store again. */
-  const parts = useMemo(() => momentParts(moment, instance.cards, ui.cards, () => ''), [moment, instance.cards, ui.cards]);
-  const store = useMemo(() => {
-    const own = createPlays();
-    own.add(moment.layers.map((l) => l.act).filter((a) => parts.drawn.some((p) => p.id === a.id)));
-    own.setStates(parts.states);
-    return own;
-  }, [moment, parts]);
+  /* What is drawn does not depend on names, so a caller's new `nameOf` never builds the store again; the store is the moment's own, which its row reads too (`momentStore`). */
+  const { parts, store } = momentDrawing(moment, instance.cards, ui.cards);
   const here = store.get(moment.version.id);
   const counted = useMemo(() => withHandedOut(here.plays), [here.plays]);
   /* The moment's ink registry, one for all its effects (claims.ts), ranked as PostEffects ranks them. */
   const claims = useMemo(createClaims, []);
+  const row = useRowBinding();
+  const filled: ReactNode[] = [];
   const covering = useMemo(createCovers, []);
   const at = useMemo(() => momentTime(moment), [moment]);
   /*
@@ -872,18 +916,26 @@ export function MomentEffects({ moment, place, nameOf, onView, children }: {
   const words = (node: ReactNode) => <CoversCtx.Provider value={covering}><WordsBox covers={covering}>{node}</WordsBox></CoversCtx.Provider>;
   if (order.inside === 0) wrapped = words(wrapped);
   for (const [rank, { key, reach, mine, written: tails }] of order.list.entries()) {
-    const Effect = ui.cards.find((c) => c.key === key)!.Effect!;
-    wrapped = (
-      <MomentEffect key={`${reach}:${key}`} Effect={Effect} card={key} at={at} onView={onView} covers={covering}
-        post={moment.version} {...(bodyText(moment.version) !== undefined ? { body: bodyText(moment.version)! } : {})} {...(order.redrawn && !redrawers.has(key) ? { redrawn: true as const } : {})} plays={mine} states={reach === 'post' ? here.states : NO_STATES} released={NONE_RELEASED}
-        written={tails} {...(drawnAt !== null && reach === 'post' ? { version: drawnAt } : {})}
-        reader={MOMENT_READER} place={place} reach={reach} nameOf={nameOf} ink={claims.at(`${reach}:${key}`, rank)}>
-        {wrapped}
-      </MomentEffect>
-    );
+    const card = ui.cards.find((c) => c.key === key)!;
+    const Effect = card.Effect!;
+    /* A card that fills the row is drawn in its layer over the row, not around the words, as on a live post (`PostEffects`); until the layer is in the page it draws nothing. */
+    const layer = row.fills(card, reach);
+    const hosted = layer ? row.host(key) : null;
+    if (!layer || hosted !== null) {
+      const bound = (
+        <MomentEffect key={`${reach}:${key}`} Effect={Effect} card={key} at={at} onView={onView} covers={covering}
+          post={moment.version} {...(bodyText(moment.version) !== undefined ? { body: bodyText(moment.version)! } : {})} {...(order.redrawn && !redrawers.has(key) ? { redrawn: true as const } : {})} plays={mine} states={reach === 'post' ? here.states : NO_STATES} released={NONE_RELEASED}
+          written={tails} {...(drawnAt !== null && reach === 'post' ? { version: drawnAt } : {})}
+          reader={MOMENT_READER} place={place} reach={reach} nameOf={nameOf} ink={claims.at(`${reach}:${key}`, rank)} {...row.props(card, reach)}>
+          {layer ? null : wrapped}
+        </MomentEffect>
+      );
+      if (hosted !== null) filled.push(row.portal(bound, key, `${reach}:${key}`, hosted));
+      else wrapped = bound;
+    }
     if (rank + 1 === order.inside) wrapped = words(wrapped);
   }
-  return <>{wrapped}</>;
+  return <>{wrapped}{filled}</>;
 }
 
 /** The id of the version a moment's post is drawn at, read from the post's History once it is wanted; null until then and where it is not found. */

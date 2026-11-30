@@ -1,7 +1,7 @@
 /**
  * The curtain, drawn and moved (docs/plans/2026-11-23-its-curtains-design.md, sections 2.8 to 2.11; the plan's Task 6; the look and motion are the owner's approved
- * bench of 2026-11-25, and every number of them is in tuning.ts). It is shared by the two places a curtain hangs: the row cover the engine mounts over a thread's post
- * (Cover.tsx) and the effect's own cover of a content area where a post has no row (Effect.tsx). It fills the box it is given, which is its parent's.
+ * bench of 2026-11-25, and every number of them is in tuning.ts). It hangs in one place: the row cover the engine mounts over a post's row (Cover.tsx),
+ * wherever a post is drawn with one. It fills the box it is given, which is its parent's.
  *
  * What is drawn: two halves of pleats, each pleat the fabric's dark, mid, light, mid and dark shades at the Minus World drawing's stops, a row of swags with gold
  * trim and beads along the top edge, and the next curtain of the stack under it. Two soft spotlights sit dim either side of the middle and, while the drumroll plays,

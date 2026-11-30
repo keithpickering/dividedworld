@@ -20,8 +20,12 @@ import { CalloutProvider } from './Callout.tsx';
 import { MomentView } from './Moment.tsx';
 import { when } from '../thread/lines.tsx';
 import type { CardPlay } from './types.ts';
-import { MomentEffects, momentParts, playsInMoment } from './Effects.tsx';
+import { MomentEffects, momentParts, momentStore, momentTime, playsInMoment } from './Effects.tsx';
 import { createPlays } from './plays.ts';
+import { useRef } from 'react';
+import { useKayfa } from '../context.tsx';
+import { FoldedRow } from '../thread/fold.tsx';
+import { usePostRow } from '../thread/row.tsx';
 import type { CardUi, EffectProps } from './types.ts';
 
 const base = { alignment: 'salty' as const, rarity: 'common' as const, playPrice: () => 0, validateConfig: (c: unknown) => ok(c) };
@@ -707,5 +711,70 @@ describe('a moment whose time cannot be read', () => {
     const parts = momentParts(m, instance.cards, cards, () => '');
     expect(parts.above?.id).toBe('k1');
     expect(parts.drawn.map((p) => p.id)).toEqual([]);
+  });
+});
+
+describe('a moment binds the row it stands in (CardUi.foldsRow, coversRow, fillsRow)', () => {
+  const rowInstance: Instance = { ...instance, cards: [...instance.cards, rule('foldy', 'Foldy', { lasts: { unit: 'day', count: 1 } }), rule('curtainy', 'Curtainy', { lasts: { unit: 'day', count: 1 } }), rule('inky', 'Inky', { lasts: { unit: 'day', count: 1 } })] };
+  const got: { fold?: EffectProps['fold']; cover?: EffectProps['cover'] } = {};
+  const rowCards: CardUi[] = [
+    ui('foldy', { foldsRow: true, Effect: ({ children, fold }: EffectProps) => { got.fold = fold; return <div data-kb-wrap="foldy">{children}</div>; } }),
+    ui('curtainy', { coversRow: true, Effect: ({ children, cover }: EffectProps) => { got.cover = cover; return <div data-kb-wrap="curtainy">{children}</div>; } }),
+    ui('inky', { fillsRow: true, Effect: ({ children }: EffectProps) => <div data-kb-fill="inky">{children}</div> }),
+  ];
+  /* The harness row: what `usePostRow` gives over the moment's own store, drawn by FoldedRow, with the moment's effects inside it. */
+  function Harness({ m }: { readonly m: PlayMoment }) {
+    const { instance: inst, ui: kui } = useKayfa();
+    const article = useRef<HTMLElement>(null);
+    const store = momentStore(m, inst.cards, kui.cards);
+    const { fold, cover, fill } = usePostRow({ plays: store, actId: m.version.id, eligible: true, now: momentTime(m), cards: kui.cards, order: undefined, article, release: async () => ({ ok: false, error: 'nothing in a moment is saved' }) });
+    return (
+      <article ref={article}>
+        <FoldedRow fold={fold} cover={cover} fill={fill} id="row" bar={{ person: undefined, name: 'Someone', spoken: 'someone', seq: 1, marks: null }}>
+          <MomentEffects moment={m} place="thread" nameOf={() => 'x'} onView={() => {}}><span data-kb-words>then</span></MomentEffects>
+        </FoldedRow>
+      </article>
+    );
+  }
+  const drawRow = (key: string) => {
+    got.fold = undefined; got.cover = undefined;
+    const api = buildWorld({}, rowInstance);
+    const kayfa = { api, instance: rowInstance, ui: { cards: rowCards, glass: {} }, settings: {} } as unknown as Kayfa;
+    const m = moment([{ act: card('r1', key, 1), state: null }], [], at(2));
+    return render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><Harness m={m} /></CalloutProvider></KayfaProvider>);
+  };
+
+  test('a foldsRow card is given the row\'s fold', () => {
+    drawRow('foldy');
+    expect(got.fold).toMatchObject({ open: false });
+    expect(typeof got.fold?.toggle).toBe('function');
+  });
+  test('a coversRow card is given the row\'s cover', () => {
+    drawRow('curtainy');
+    expect(got.cover).toMatchObject({ total: 1, shut: 1 });
+  });
+  test('a fillsRow card\'s effect mounts in the row\'s layer, not around the words', async () => {
+    const { container } = drawRow('inky');
+    await waitFor(() => expect(container.querySelector('.kb-row-layer [data-kb-fill="inky"]')).not.toBeNull());
+    expect(screen.getByText('then').closest('[data-kb-fill]')).toBeNull();
+  });
+  test('one store for one moment: momentStore gives the same store again', () => {
+    const m = moment([{ act: card('r1', 'foldy', 1), state: null }], [], at(2));
+    expect(momentStore(m, rowInstance.cards, rowCards)).toBe(momentStore(m, rowInstance.cards, rowCards));
+  });
+  test('where no row is given (History, Stick Around\'s lifted view) a fillsRow card\'s effect still wraps the words', () => {
+    const api = buildWorld({}, rowInstance);
+    const kayfa = { api, instance: rowInstance, ui: { cards: rowCards, glass: {} }, settings: {} } as unknown as Kayfa;
+    const m = moment([{ act: card('r1', 'inky', 1), state: null }], [], at(2));
+    render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><MomentEffects moment={m} place="thread" nameOf={() => 'x'} onView={() => {}}><span data-kb-words>then</span></MomentEffects></CalloutProvider></KayfaProvider>);
+    expect(screen.getByText('then').closest('[data-kb-fill="inky"]')).not.toBeNull();
+  });
+  test('momentStore gives a new store for new rules or new cards, and the same one for the same arrays', () => {
+    const m = moment([{ act: card('r1', 'foldy', 1), state: null }], [], at(2));
+    const first = momentStore(m, rowInstance.cards, rowCards);
+    expect(momentStore(m, rowInstance.cards, rowCards)).toBe(first);
+    expect(momentStore(m, [...rowInstance.cards], rowCards)).not.toBe(first);
+    const again = momentStore(m, rowInstance.cards, rowCards);
+    expect(momentStore(m, rowInstance.cards, [...rowCards])).not.toBe(again);
   });
 });

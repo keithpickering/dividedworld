@@ -7,7 +7,7 @@
 .dw-adflock {
   position: relative;
 }
-.dw-adflock[data-kb-row] {
+.dw-adflock[data-dw-in-row] {
   position: absolute;
   inset: 0;
 }

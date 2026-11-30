@@ -6,8 +6,7 @@
  */
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode, type RefObject } from 'react';
 import { livePlays, usePlays, type Plays } from '../cards/plays.ts';
-import { useReleaseEffect } from '../cards/release.ts';
-import type { CardUi, CoverProps, RowCover } from '../cards/types.ts';
+import type { CardUi, CoverProps, EffectProps, RowCover } from '../cards/types.ts';
 
 export type { CoverProps, RowCover };
 
@@ -16,6 +15,11 @@ export type { CoverProps, RowCover };
  * happens in a test), which sorts outside every listed one, as the latest play did before the order existed.
  */
 export const rowRank = (order: readonly string[] | undefined, key: string): number => order?.indexOf(key) ?? -1;
+
+/** The key of the live row's state (`useRowFolding`, `useRowCovering`): a row shown for a moment is given another, so what the reader opened in it is its own. */
+export const LIVE_STATE = 'live';
+
+const NONE_OPENED: ReadonlySet<string> = new Set();
 
 export const RowCoverCtx = createContext<RowCover | null>(null);
 
@@ -65,24 +69,30 @@ export const overInkZ = (order: readonly string[] | undefined, cover: string | u
  * drawn cover is the latest play not yet opened; `open` adds its id and `encore` clears the set. While the host draws a Cover, every child of the grid but the host is made `inert`,
  * so nothing under it can be focused or pressed; only what the effect marked is lifted again.
  */
-export function useRowCovering({ plays, actId, eligible, now, cards, grid, post, order }: {
+export function useRowCovering({ plays, actId, eligible, now, cards, grid, post, order, release, stateKey = LIVE_STATE, moment = false }: {
   readonly plays: Plays; readonly actId: string; readonly eligible: boolean; readonly now: number; readonly cards: readonly CardUi[]; readonly grid: RefObject<HTMLElement | null>; readonly post: string;
   /** `InstanceUi.rowOrder`. */
   readonly order?: readonly string[] | undefined;
+  /** The release a row's `Cover` is handed (`CoverProps.release`): the caller's, so a row that cannot be released from (a moment's) hands one that refuses. `usePostRow` defaults it to `useReleaseEffect(plays)`. */
+  readonly release: EffectProps['release'];
+  /** Whose state this is (`useRowFolding`'s `stateKey`): the set of plays the reader has opened is kept for each key. */
+  readonly stateKey?: string;
+  /** The row stands in a moment (`CoverProps.moment`). */
+  readonly moment?: boolean;
 }): RowCovering {
   const here = usePlays(plays, actId);
   const own = here.plays;
-  const release = useReleaseEffect(plays);
   /* Outermost first: by the instance's rank, and the latest play first among the plays of one card (the sort is stable, and the plays run latest first before it). */
   const covering = eligible ? livePlays(own, now).filter((p) => !p.reach && cards.find((c) => c.key === p.card)?.coversRow === true).reverse().sort((a, b) => rowRank(order, a.card) - rowRank(order, b.card)) : [];
   const total = covering.length;
   /* Ids of plays gone from `covering` are harmless: they are never looked up. */
-  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
+  const [openedBy, setOpenedBy] = useState<ReadonlyMap<string, ReadonlySet<string>>>(() => new Map());
+  const opened = openedBy.get(stateKey) ?? NONE_OPENED;
   const stillShut = covering.filter((p) => !opened.has(p.id));
   const shut = stillShut.length;
   const next = stillShut[0];
-  const open = useCallback(() => { if (next) setOpened((was) => new Set(was).add(next.id)); }, [next?.id]);
-  const encore = useCallback(() => setOpened(new Set()), []);
+  const open = useCallback(() => { if (next) setOpenedBy((was) => new Map(was).set(stateKey, new Set(was.get(stateKey)).add(next.id))); }, [next?.id, stateKey]);
+  const encore = useCallback(() => setOpenedBy((was) => new Map(was).set(stateKey, new Set())), [stateKey]);
   const rowCover = useMemo<RowCover | null>(() => (total > 0 ? { shut, total, open, encore } : null), [total, shut, open, encore]);
   const shown = next ? cards.find((c) => c.key === next.card) : undefined;
   const Cover = shown?.Cover;
@@ -96,6 +106,6 @@ export function useRowCovering({ plays, actId, eligible, now, cards, grid, post,
     if (drawn) for (const el of g.children) if (!el.classList.contains('kb-row-cover') && !(el.classList.contains('kb-row-layer') && el.getAttribute('data-kb-covered') !== 'true') && !el.hasAttribute('inert')) { el.setAttribute('inert', ''); marked.push(el); }
     return () => { for (const el of marked) el.removeAttribute('inert'); };
   });
-  const host = drawn && Cover && rowCover ? <div className="kb-row-cover" style={{ zIndex: rowZ(order, next!.card) }}><Cover plays={same} cover={rowCover} post={post} released={here.released} release={release} /></div> : null;
+  const host = drawn && Cover && rowCover ? <div className="kb-row-cover" style={{ zIndex: rowZ(order, next!.card) }}><Cover plays={same} cover={rowCover} post={post} released={here.released} release={release} {...(moment ? { moment } : {})} /></div> : null;
   return { covering: total > 0, shut, overZ: overInkZ(order, drawn ? next!.card : undefined), shutCards: stillShut.map((p) => p.card), rowCover, host };
 }
