@@ -584,7 +584,11 @@ export interface CardUi {
   readonly drawnBy?: string;
   /** The card is played on the post itself: its ghost mark mounts this in the post's effect slot, innermost, instead of opening the play form. */
   readonly Compose?: ComponentType<ComposeProps>;
-  /** One short line the Lens gives a reader who has not yet met the card's effect: the first-meet line. */
+  /**
+   * One short line the first-time callout gives a reader who has not yet met the card (engine/ui/cards/Callout.tsx): the first-meet line.
+   * It is for a rule the screen cannot show (what a card pays, what it hides, a setting it needs). A card whose effect shows the player
+   * what to do gives none, so its puzzle is the player's to work out, and the Lens explains it (docs/plans/2026-11-30-fewer-callouts-design.md).
+   */
   readonly hint?: string;
   /**
    * The status a card with no live view of its own shows as the Lens's heading (`CardView.state`), in place of `summary`: a short

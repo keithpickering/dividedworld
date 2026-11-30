@@ -299,7 +299,7 @@ describe('Divided World\'s cards in the guide, in the glass\'s words about setti
     expect(t.describe).toMatch(/^A Sweet card, rare, cast on a thread from its title\. For a week, every post in the thread is drawn with one more level of Feelin' Fab's rainbow, up to Feelin' Fab's three\. It takes none/u);
     expect(t.describe).not.toContain('make the full prism');
     expect(t.describe).toContain("It takes none of a post's three Feelin' Fab places. A post written in the thread during that time keeps its extra level after it; every other post loses it when the time is up. If an admin ends the card, every post loses the level. One fits on a thread at a time.");
-    expect(ui.hint).toBe("A Feelin' Glam: every post in this thread glows one level more.");
+    expect(ui.hint).toBeUndefined();
     expect(typeof ui.status === 'function' && [ui.status([{} as never]), ui.status([])]).toEqual(['One more rainbow level here', 'Kept by posts from its week']);
   });
   test("Glitter Bomb's words say what the week leaves, and never promise more than an admin's end allows (issue #635)", () => {
@@ -641,7 +641,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     expect(ui.art.tagline).toBe('Give a post a studio audience.');
     expect(ui.summary).toBe('Cues a studio audience to laugh, cheer or boo at the words you choose, wherever they appear in a post.');
     expect(ui.status).toBe('A studio audience on cue');
-    expect(ui.hint).toBe('A Laugh Track: the audience stirs as you get close to certain words. Point at one, or tap it, to hear them react. Turn on Game sounds in Settings to hear it.');
+    expect(ui.hint).toBe('A Laugh Track. Turn on Game sounds in Settings to hear it.');
     expect(ui.Effect).toBeDefined();
     expect(ui.ConfigForm).toBeDefined();
     expect(ui.logPlay!({}, {} as never)).toBe('It gave the post a studio audience.');
@@ -691,7 +691,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     expect(ui.art.tagline).toBe('Point at it.');
     expect(ui.summary).toBe('Point at a line of a post and say something about it.');
     expect(ui.status).toBe('Notes on its words');
-    expect(ui.hint).toBe('Someone pointed at these words. The Lens says who.');
+    expect(ui.hint).toBeUndefined();
     expect(ui.Effect).toBeDefined();
     expect(ui.ConfigForm).toBeDefined();
     expect(ui.logPlay!({ phrase: 'the same old', words: 'again' }, {} as never)).toBe('It pointed at “the same old” and wrote “THIS again”.');
@@ -709,7 +709,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     expect(ui.art.tagline).toBe('Smoke out a post.');
     expect(ui.summary).toBe('Fills a post with smoke in your color. Readers wave it away to read, and it rolls back in.');
     expect(ui.status).toBe('Smoke on this post');
-    expect(ui.hint).toBe('Point at the smoke to part it.');
+    expect(ui.hint).toBeUndefined();
     expect(ui.Effect).toBeDefined();
     expect(ui.ConfigForm).toBeDefined();
     const body = (thins: string, air: string) => `A Salty card, ${hotBox.rarity}. It fills a post with smoke in the color you choose. Under the smoke the post can't be read until a reader waves it away, and the smoke rolls back in. It is the same for every reader, the post's author and you included. Over ${thins} it thins to a haze, and the haze stays. ${air} One fits on a post at a time. ${setMoveWords('the quoting post')} It costs nothing more to play.`;
@@ -755,7 +755,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     expect(whoops.tag!(play('d', 'teal'), [play('d', 'teal')])).toMatch(/^#[0-9a-f]{6}$/u);
     expect(instanceUi.cards.find((c) => c.key === 'stick-around')!.tag).toBeUndefined();
   });
-  test('both cards have their own mark icon, apart from the face, and Whoops! hints at the gesture', () => {
+  test('both cards have their own mark icon, apart from the face, and Whoops! gives no first-time hint', () => {
     for (const key of ['whoops', 'stick-around']) {
       const art = instanceUi.cards.find((c) => c.key === key)!.art;
       expect(art.mark, key).toBeTruthy();
@@ -763,7 +763,22 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     /* Stick Around's mark is a bolder drawing than its face, for a 22px icon; Whoops!'s face is already one blot, so its mark is the same drawing. */
     const stick = instanceUi.cards.find((c) => c.key === 'stick-around')!.art;
     expect(stick.mark).not.toBe(stick.canvas);
-    expect(instanceUi.cards.find((c) => c.key === 'whoops')!.hint).toBe('Drag across the ink to scrub it off your screen.');
+    expect(instanceUi.cards.find((c) => c.key === 'whoops')!.hint).toBeUndefined();
+  });
+
+  /* A card's first-time callout is for a rule the screen cannot show; a card whose effect shows the player what to do gives no hint (docs/plans/2026-11-30-fewer-callouts-design.md, section 2). */
+  test('only the cards whose rule the screen cannot show give a first-time hint', () => {
+    const hintOf = (key: string) => {
+      const card = instanceUi.cards.find((c) => c.key === key);
+      expect(card, key).toBeDefined();
+      return card!.hint;
+    };
+    const none = ['adflock', 'autocorrect', 'below-the-fold', 'console-slog', 'graffiti', 'heads-will-roll', 'hot-box', 'its-curtains', 'tune-it-out', 'whoops', 'feelin-fab', 'feelin-glam', 'steel-chair', 'this', 'overreaction'];
+    const kept = ['blind-study', 'whodunnit', 'laugh-track', 'jimmy-wails', 'line-cutter', 'mooch', 'toll', 'off-day', 'tattle-tale', 'happy-heart', 'super-happy-heart', 'ultra-happy-heart', 'present-for-you', 'take-the-fall', 'time-machine'];
+    for (const key of none) expect(hintOf(key), key).toBeUndefined();
+    for (const key of kept) expect(hintOf(key), key).toEqual(expect.any(String));
+    const hinted = instanceUi.cards.filter((c) => c.hint !== undefined).map((c) => c.key).sort();
+    expect(hinted).toEqual([...kept].sort());
   });
   test('Jimmy Wails draws its drive, says its rules from the settings, and its log says whether a play opened the drive or joined it', () => {
     const jw = instanceUi.cards.find((c) => c.key === 'jimmy-wails')!;
@@ -786,7 +801,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     expect(ac.Effect).toBeDefined();
     expect(ac.ConfigForm).toBeDefined();
     expect(ac.art.mark).toBeTruthy();
-    expect(ac.hint).toBe('Lift a strip by one end to read what is under it.');
+    expect(ac.hint).toBeUndefined();
     const said = ac.describe(instance.settings);
     expect(said).toContain('A Pepperoni card');
     expect(said).toContain("Any reader can lift a strip to read under it. Only the post's author can peel strips off for everyone, and the author's words are always under the tape and in the post's History. The author can't peel any of a play's tape for the first 24 hours after it lands.");
@@ -1532,8 +1547,7 @@ describe('Mooch, Toll, 4D Chess, Off Day and Rope Break in plain words (card not
     expect(g.summary).toBe('Turn a post into a wall anyone can tag. The author can wash it off; anyone can tag it again.');
     expect(g.status).toBe('A wall anyone can tag');
     expect(wordsProblems('status', g.status as string)).toEqual([]);
-    expect(g.hint).toBe('Press Draw to tag this wall. Scrub it away on your screen any time.');
-    expect(g.hint).not.toMatch(/\d/u);
+    expect(g.hint).toBeUndefined();
     const said = g.describe(instance.settings);
     expect(said).toContain('up to 40% of the post');
     expect(said).toContain('The post\'s author can wash it off for everyone, and anyone can tag it again.');
@@ -1708,7 +1722,7 @@ describe('Steel Chair in plain words (the Steel Chair plan, Task 6)', () => {
     expect(chair.art.ink).toBe('#14030a');
     expect(chair.art.tagline).toBe('Dent a post.');
     expect(chair.summary).toBe('Hits a post with a folding chair and leaves a dent.');
-    expect(chair.hint).toBe('Someone took a chair to this post. The Lens says who.');
+    expect(chair.hint).toBeUndefined();
   });
 
   test('its status names each play\'s object, counting repeats, one kind after another', () => {
