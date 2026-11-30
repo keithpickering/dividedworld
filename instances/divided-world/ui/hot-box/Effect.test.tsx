@@ -2687,14 +2687,16 @@ describe('over the row', () => {
   describe.each([['a thread\'s row', 'kb-act-grid'], ['the ORIGIN box\'s row', 'kb-origin-row']] as const)('in %s', (_name, klass) => {
     const inRow = (over: Partial<EffectProps> = {}) => setup(over, false, false, false, false, true, klass);
     test('the effect is in the row\'s layer: the smoke is the row\'s box, and the words in the row\'s own area are found (masked under forced colors, never made inert), then given back', () => {
-      forced = true;
       const s = inRow();
       expect(s.container.querySelector(`.${klass} > .kb-row-layer .dw-hotbox`)).not.toBeNull();
       expect(canvas(s)!.style).toMatchObject({ left: '0px', top: '0px', width: '800px', height: '512px' });
-      const el = rowWords(s);
-      expect(el.style.maskImage).toContain('linear-gradient');
-      expect(el.hasAttribute('inert')).toBe(false);
+      expect(rowWords(s).hasAttribute('inert')).toBe(false);
       s.unmount();
+      forced = true;
+      const f = inRow();
+      const el = rowWords(f);
+      expect(el.style.maskImage).toContain('linear-gradient');
+      f.unmount();
       expect(el.style.maskImage).toBe('');
     });
 
