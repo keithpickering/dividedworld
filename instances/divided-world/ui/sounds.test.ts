@@ -86,7 +86,7 @@ test('the autocorrect tape: eight slots on the game bus, captioned as the design
   assert.deepEqual(tape.map((s) => s.bus), Array(8).fill('game'));
   assert.deepEqual(tape.map((s) => s.caption), [
     'Tape lifts', 'Tape lifts', 'Tape lifts',
-    'Tape sticks back down', 'A corner of tape lifts', 'Tape peels away', 'Tape presses back down', 'Tape tears',
+    'Tape sticks back down', 'Corner lifts', 'Tape peels away', 'Tape presses back down', 'Tape tears',
   ]);
   assert.deepEqual(tape.map((s) => s.loop === true), [false, false, true, true, false, true, true, false]);
   const file = (key: string) => fileOf(tape.find((s) => s.key === key)?.src ?? '');

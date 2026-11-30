@@ -1603,7 +1603,7 @@ describe('Divided World\'s sounds', () => {
     { key: 'autocorrect.peek-fast-2', file: 'autocorrect-peek-fast-2.mp3', caption: 'Tape lifts', ink: 'var(--kb-pepperoni)' },
     { key: 'autocorrect.peek', file: 'autocorrect-peek-slow-loop.mp3', caption: 'Tape lifts', ink: 'var(--kb-pepperoni)', loop: true, level: 0.9 },
     { key: 'autocorrect.settle', file: 'autocorrect-peek-slow-loop.mp3', caption: 'Tape sticks back down', ink: 'var(--kb-pepperoni)', loop: true, level: 0.35 },
-    { key: 'autocorrect.pick', file: 'autocorrect-pick.mp3', caption: 'A corner of tape lifts', ink: 'var(--kb-pepperoni)' },
+    { key: 'autocorrect.pick', file: 'autocorrect-pick.mp3', caption: 'Corner lifts', ink: 'var(--kb-pepperoni)' },
     { key: 'autocorrect.peel', file: 'autocorrect-roll-loop.mp3', caption: 'Tape peels away', ink: 'var(--kb-pepperoni)', loop: true },
     { key: 'autocorrect.unroll', file: 'autocorrect-roll-loop.mp3', caption: 'Tape presses back down', ink: 'var(--kb-pepperoni)', loop: true, level: 0.6 },
     { key: 'autocorrect.tear', file: 'autocorrect-tear.mp3', caption: 'Tape tears', ink: 'var(--kb-pepperoni)' },

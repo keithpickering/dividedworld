@@ -133,7 +133,7 @@ export const sounds: SoundsUi = Object.freeze({
     slot('autocorrect.peek-fast-2', 'autocorrect-peek-fast-2.mp3', autocorrectPeekFast2, 'Tape lifts', 'var(--kb-pepperoni)'),
     slot('autocorrect.peek', 'autocorrect-peek-slow-loop.mp3', autocorrectPeekSlowLoop, 'Tape lifts', 'var(--kb-pepperoni)', { loop: true, level: AUTOCORRECT_PEEK_LEVEL }),
     slot('autocorrect.settle', 'autocorrect-peek-slow-loop.mp3', autocorrectPeekSlowLoop, 'Tape sticks back down', 'var(--kb-pepperoni)', { loop: true, level: AUTOCORRECT_SETTLE_LEVEL }),
-    slot('autocorrect.pick', 'autocorrect-pick.mp3', autocorrectPick, 'A corner of tape lifts', 'var(--kb-pepperoni)'),
+    slot('autocorrect.pick', 'autocorrect-pick.mp3', autocorrectPick, 'Corner lifts', 'var(--kb-pepperoni)'),
     slot('autocorrect.peel', 'autocorrect-roll-loop.mp3', autocorrectRollLoop, 'Tape peels away', 'var(--kb-pepperoni)', { loop: true }),
     slot('autocorrect.unroll', 'autocorrect-roll-loop.mp3', autocorrectRollLoop, 'Tape presses back down', 'var(--kb-pepperoni)', { loop: true, level: AUTOCORRECT_UNROLL_LEVEL }),
     slot('autocorrect.tear', 'autocorrect-tear.mp3', autocorrectTear, 'Tape tears', 'var(--kb-pepperoni)'),
