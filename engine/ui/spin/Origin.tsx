@@ -271,10 +271,6 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
   const reset = momentKey !== null && kept !== undefined && kept !== null ? (
     <button type="button" className="kb-origin-reset" onClick={(e) => { e.currentTarget.focus(); lens.reset(momentKey); }}>Reset</button>
   ) : null;
-  /*
-   * What the moment's effects say reaches the strip of the post they are drawn on, under the moment's post: a mark's Lens reads the moment's views as a post's reads its live effects'. Only
-   * an effect on the post's own reach says a view (`MomentEffect`), so a card played on a character, drawn around the post as the spun play, says none to the character's strip or to any other.
-   */
   /* The Lens store's run of the box's moment (Reset adds one), which keys the moment row's fold and cover state. */
   const run = useSyncExternalStore(lens.subscribe, () => (momentKey === null ? 0 : lens.run(momentKey)), () => 0);
   /* The box's row (thread/row.tsx): the post's own where the box shows it live, the moment's where it shows a moment (none while that is unread), and no row state for anything else. */
@@ -283,6 +279,10 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
     plays, actId: originId, eligible: momentKey === null ? act !== null && isPostLike(act.kind) : inMoment !== null, now: api.now(), cards: ui.cards, order: ui.rowOrder, article: box, ...inMoment,
   });
   const postKey = kept === undefined || kept === null ? null : kept.version.id;
+  /*
+   * What the moment's effects say reaches the strip of the post they are drawn on, under the moment's post: a mark's Lens reads the moment's views as a post's reads its live effects'. Only
+   * an effect on the post's own reach says a view (`MomentEffect`), so a card played on a character, drawn around the post as the spun play, says none to the character's strip or to any other.
+   */
   const onView = useCallback((card: string, view: CardView | null) => { if (postKey !== null) plays.setView(postKey, card, view); }, [plays, postKey]);
   /*
    * A mark for each card the moment draws on the post (the Acts of its drawn plays join the box's store, kept by id so a box drawn again adds none twice): the Lens lists each of those plays as it
@@ -395,10 +395,10 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
     if (act.kind === 'update' || isPostLike(act.kind)) return <Byline who={<b>{nameOf(act.character)}</b>} at={act.createdAt} />;
     return null;
   })();
-  /* The area keeps a post's room where it shows a post's words, live or as a moment, so an effect on a short post has room to play (spin.css). */
   /* The fold's bar names the byline's person and the post's number. */
   const barName = act === null ? 'A character' : act.kind === 'card' && cardPlay?.on ? nameOf(cardPlay.on) : nameOf(act.character);
   const barSeq = (momentKey !== null ? kept?.version.seq : act?.seq) ?? 0;
+  /* The area keeps a post's room where it shows a post's words, live or as a moment, so an effect on a short post has room to play (spin.css). */
   const roomy = act !== null && content !== null && (act.kind === 'card' || isPostLike(act.kind));
   return (
     <>
