@@ -48,6 +48,8 @@ export interface SoundPage {
   setSoundPreference(p: SoundPreference): void;
   /** Hold the game bus at `gameSound` over the account's preference until the returned release is called (the front door's, see `stageSound`). */
   stageSound(s: SoundStage): () => void;
+  /** Whether the game bus is set on now (a stage's setting over the preference's). */
+  gameOn(): boolean;
   /** Tell `fn` each time the buses are set with the game bus on (a loop the bus ended asks the mixer again then); returns the way to stop. */
   onGameOn(fn: () => void): () => void;
   /** Add the listeners, once; called by everything that uses the page's sound. */
@@ -83,10 +85,13 @@ export function createSound(deps: MixerDeps): SoundPage {
   let preference: SoundPreference | null = null;
   const stages: SoundStage[] = [];
   const gameOnListeners = new Set<() => void>();
+  const gameOn = (): boolean => {
+    const top = stages.at(-1);
+    return (top ? top.gameSound : preference?.gameSound) === 'on';
+  };
   const applyBuses = (): void => {
     applyBusesNow();
-    const top = stages.at(-1);
-    if ((top ? top.gameSound : preference?.gameSound) !== 'on') return;
+    if (!gameOn()) return;
     for (const fn of [...gameOnListeners]) fn();
   };
   const applyBusesNow = (): void => {
@@ -120,6 +125,7 @@ export function createSound(deps: MixerDeps): SoundPage {
         applyBuses();
       };
     },
+    gameOn,
     onGameOn(fn) {
       gameOnListeners.add(fn);
       return () => { gameOnListeners.delete(fn); };
@@ -277,6 +283,7 @@ export function useSound(): SoundPlay {
       };
       const request = (): void => {
         asking = true;
+        const busWasOn = page.gameOn();
         void page.mixer.loop(slot, {
           ...(opts.group === undefined ? {} : { group: opts.group }),
           cancelled: () => stopped,
@@ -290,8 +297,9 @@ export function useSound(): SoundPlay {
           answered = true;
           if (stopped) { made?.stop(0); return; }
           inner = made;
-          /* A game loop whose bus is off answers null at once: it is kept to be asked again when the bus is on. */
-          if (!made && slot.bus === 'game') ended = true;
+          /* A game loop whose bus was off when it was asked answers null at once: it is kept to be asked again when the bus is on. One skipped
+             with the bus on (an unknown file, a failed decode) is not: asking again would only fail again. */
+          if (!made && slot.bus === 'game' && !busWasOn) ended = true;
           if (gain !== null) inner?.setGain(gain);
           if (!inner && slot.bus !== 'game') live = false;
           caption();

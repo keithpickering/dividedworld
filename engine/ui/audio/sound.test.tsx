@@ -456,6 +456,33 @@ describe('the page sound', () => {
     expect(gains.at(-1)!.gain.setTargetAtTime).toHaveBeenLastCalledWith(0.9, 0, 0.05);
   });
 
+  test('a loop the mixer skips while the game bus is on is not asked for again when the bus is set on again', async () => {
+    const created = makeContext.getMockImplementation()!;
+    makeContext.mockImplementationOnce(() => { const c = created(); c.decodeAudioData = vi.fn(async () => { throw new Error('undecodable'); }); return c; });
+    const { result } = renderHook(() => useSound(), { wrapper: wrap });
+    on('game');
+    await gesture();
+    await loopLoaded(result.current, 'build', { id: 'meter' });
+    await settle();
+    expect(fetchBytes).toHaveBeenCalledTimes(1);
+    on('game');
+    await settle();
+    expect(fetchBytes).toHaveBeenCalledTimes(1);
+    expect(sources).toHaveLength(0);
+  });
+
+  test('an interface loop is not asked for again when the game bus is set on', async () => {
+    const { result } = renderHook(() => useSound(), { wrapper: withSlots([interfaceLoop]) });
+    const handle = await loopLoaded(result.current, 'hum', { id: 'hum' });
+    act(() => handle.setGain(0.9));
+    expect(fetchBytes).not.toHaveBeenCalled();
+    setSoundPreference({ gameSound: 'on', gameVolume: 100, interfaceSound: 'on', interfaceVolume: 100 });
+    await gesture();
+    await settle();
+    expect(fetchBytes).not.toHaveBeenCalled();
+    expect(sources).toHaveLength(0);
+  });
+
   test('a loop stopped while its bus was off is not started when the bus comes back on', async () => {
     const { result } = renderHook(() => useSound(), { wrapper: wrap });
     const handle = await loopLoaded(result.current, 'build', { id: 'meter' });
