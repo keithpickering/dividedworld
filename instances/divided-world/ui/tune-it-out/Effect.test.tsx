@@ -130,4 +130,32 @@ describe('where a post has no row (the ORIGIN box, a moment, History)', () => {
     expect(met).not.toHaveBeenCalled();
     expect(show.mock.calls.at(-1)![0]).toMatchObject({ yours: true, ends: LENS_ENDS });
   });
+
+  test('a moment starts as it landed and keeps nothing: a reader who tuned the live post in finds static, and their live set is untouched', () => {
+    vi.useFakeTimers();
+    /* The reader tuned the live post in: their kept dials sit on their station. */
+    keep({ x: 0.6, y: 0.4 });
+    const before = localStorage.getItem('kb-reader:play-9');
+    const release = vi.fn(async () => ({ ok: false as const, error: 'no' }));
+    const { container } = renderInWorld(<TuneItOutEffect {...props({ release, moment: { at: 0 } as never })} />, quiet);
+    act(() => { vi.advanceTimersByTime(REVEAL_MS + 100); });
+    expect(container.querySelector('[data-dw-tune]'), 'the moment\'s set is still on static').not.toBeNull();
+    expect(release).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Fine tuning' }), { key: 'ArrowRight' });
+    act(() => { vi.advanceTimersByTime(1000); });
+    cleanup();
+    expect(localStorage.getItem('kb-reader:play-9'), 'the reader\'s live set is as they left it').toBe(before);
+  });
+
+  test('tuning a moment\'s set in opens it and releases nothing', () => {
+    vi.useFakeTimers();
+    /* A tolerance this wide locks the moment's fresh set wherever it is dealt. */
+    const wide = { settings: { cardSettings: { 'tuneItOut.channels': 0, 'tuneItOut.tolerance': 2 } } as never };
+    const release = vi.fn(async () => ({ ok: true as const, value: { play: 'play-9', releasedAt: 'now' } }));
+    const { container } = renderInWorld(<TuneItOutEffect {...props({ release, moment: { at: 0 } as never })} />, wide);
+    act(() => { vi.advanceTimersByTime(REVEAL_MS + 100); });
+    expect(container.querySelector('[data-dw-tune]')).toBeNull();
+    expect(release).not.toHaveBeenCalled();
+    expect(localStorage.getItem('kb-reader:play-9')).toBeNull();
+  });
 });

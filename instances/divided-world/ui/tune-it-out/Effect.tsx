@@ -23,7 +23,7 @@ export function TuneItOutEffect({ plays, cover, released, release, show, met, mo
   const rowless = cover === undefined;
   const statusKey = rowless && id !== undefined ? `${id}#${mine}` : id;
   const said = useSetWords(statusKey);
-  /* Where there is no row, this covers the content area itself and keeps its own state: the reader's set, opened when they lock it (a moment's release refuses, and the set opens all the same). */
+  /* Where there is no row, this covers the content area itself and keeps its own state: the reader's set, opened when they lock it. A moment's set starts on static whatever the reader did on the live post, and keeps and sends nothing (TvSet's `forgets`). */
   const [opened, setOpened] = useState(false);
   const own = useMemo<RowCover>(() => ({ shut: opened ? 0 : 1, total: 1, open: () => setOpened(true), encore: () => setOpened(false) }), [opened]);
   const through = id !== undefined && released.has(id);
@@ -70,7 +70,7 @@ export function TuneItOutEffect({ plays, cover, released, release, show, met, mo
         <div data-dw-words="" inert={covered}>{children}</div>
         {covered && play && box && (
           <div className="dw-tune-overlay" style={{ left: box.left, top: box.top, width: box.w, height: box.h }}>
-            <TvSet key={play.id} play={play} cover={own} released={false} release={release} rowless silent={moment !== null} statusKey={statusKey!} />
+            <TvSet key={play.id} play={play} cover={own} released={false} release={release} rowless silent={moment !== null} forgets={moment !== null} statusKey={statusKey!} />
           </div>
         )}
       </div>

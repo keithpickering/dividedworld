@@ -40,7 +40,13 @@ export function shownWords(body: HTMLElement, range: Range, judge?: CoveredAt): 
       const data = (n as Text).data;
       const from = n === range.startContainer ? range.startOffset : 0;
       let part = data.slice(from, n === range.endContainer ? range.endOffset : data.length);
-      if (judge) part = part.replace(/\S+[ \t]*/gu, (word, at: number) => {
+      /* A unit the renderer drew for words it does not draw as text (`data-kb-at-end`: a replace stretch, a secret emoji's picture) is judged whole, by its own box, as `judgeWords` judges it. */
+      const unit = judge ? n.parentElement?.closest('[data-kb-at-end]') : null;
+      if (judge && unit && body.contains(unit)) {
+        const r = document.createRange();
+        r.selectNodeContents(unit);
+        if (wordCovered(r, judge)) { part = ''; skipped = true; }
+      } else if (judge) part = part.replace(/\S+[ \t]*/gu, (word, at: number) => {
         const r = document.createRange();
         r.setStart(n, from + at);
         r.setEnd(n, from + at + word.trimEnd().length);

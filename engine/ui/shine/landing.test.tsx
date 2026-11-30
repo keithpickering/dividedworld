@@ -188,6 +188,32 @@ describe('a post with an inner grid', () => {
   });
 });
 
+describe('a post with a layer over its row', () => {
+  /*
+   * A fill's layer and a cover (thread/fill.tsx, thread/cover.tsx) are drawn over the row as children of the grid, `position: absolute; inset: 0`. They are
+   * no cells: a landed cell is `position: relative` (thread.css), which put an AdFlock layer back in the grid's flow, under and outside the row, once glitter
+   * flung at a window in it landed there. So they take no glitter: a flake that comes down on a window in one is not the layer's.
+   */
+  it('registers neither a row layer nor a row cover, and glitter dropped on a window in the layer leaves the layer unmarked', () => {
+    const article = box(0, 0, 0, 0, document.body, false);
+    const grid = box(0, 100, 700, 400, article, false);
+    grid.className = 'kb-act-grid';
+    const layer = box(0, 100, 700, 400, grid);
+    layer.className = 'kb-row-layer';
+    const cover = box(0, 100, 700, 400, grid, false);
+    cover.className = 'kb-row-cover';
+    box(100, 100, 600, 30, grid); box(100, 130, 600, 300, grid);
+    keep(landPost(article));
+    expect(FakeResize.live()).toBe(2);
+    drop(300, 250);
+    settle();
+    expect(layer.hasAttribute('data-kb-landed')).toBe(false);
+    expect(cover.hasAttribute('data-kb-landed')).toBe(false);
+    expect(loose(layer)).toHaveLength(0);
+    expect(layer.querySelector('canvas')).toBeNull();
+  });
+});
+
 describe('where a flake lands', () => {
   it('a plain post\'s body takes it in the cell\'s own px and makes one tile; a second landing in that tile makes none and one draw a frame', () => {
     const { article, main, postbit } = post();

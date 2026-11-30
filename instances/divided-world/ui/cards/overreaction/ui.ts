@@ -15,7 +15,7 @@ export const ui: CardUi = {
   hint: 'This post has an extra reaction. Its label says how it scores.',
   ConfigForm: OverreactionForm,
   describe: () =>
-    `A Pepperoni card, ${overreaction.rarity}. It adds one emoji you choose to this post's reactions, and you say whether it scores as ${quadrantNames()}. Anyone can then leave it, here and nowhere else; it does not react for you. It can be any single emoji the forum does not already use. Up to three fit on a post. It does not end. ${setMoveWords('the quoting post')} It costs nothing more to play.`,
+    `A Pepperoni card, ${overreaction.rarity}. It adds one emoji you choose to this post's reactions. A face, a gesture or a heart can score only the ways it plausibly reads; for anything else, you say whether it scores as ${quadrantNames()}. Anyone can then leave it, here and nowhere else; it does not react for you. It can be any single emoji the forum does not already use. Up to three fit on a post. It does not end. ${setMoveWords('the quoting post')} It costs nothing more to play.`,
   logPlay: (config) => {
     const emoji = typeof config.emoji === 'string' ? config.emoji : undefined;
     const label = quadrantOf(config);

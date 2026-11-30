@@ -29,7 +29,8 @@
  * first appears live costs the same, once. Tallies live in a keyed store, so a storm of them
  * re-renders the posts it lands on and not the page.
  */
-import { Fragment, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Fragment, useContext, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactElement } from 'react';
 import { lowerFirst } from '../copy-words.ts';
 import { billPost, drawnOf } from '../cards/billing.ts';
 import { CalloutProvider } from '../cards/Callout.tsx';
@@ -44,6 +45,7 @@ import { isPost } from '../../rules/types.ts';
 import type { Act, Character, EffectState, Id, PageOrigin, ThreadListener, ThreadPage, ThreadSummary, Visit } from '../data/api.ts';
 import { pageList, useIsAdmin } from '../mini.tsx';
 import { useBoot } from '../boot.tsx';
+import { GlassHostCtx } from '../frame/glass-host.ts';
 import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { FrontDoor } from '../front-door/FrontDoor.tsx';
 import { motionReduced } from '../appearance.ts';
@@ -1138,6 +1140,10 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     } catch { setBoardUnread(true); }
   };
 
+  /* The bar is fixed, so it is mounted in the frame, outside every jolted part (frame/glass-host.ts); with no frame it stays in place. */
+  const glassHost = useContext(GlassHostCtx);
+  const drawBar = (el: ReactElement) => glassHost ? createPortal(el, glassHost) : el;
+
   /* The bar's way out: read what is missing before the held posts if there is a gap (and show them anyway if it cannot be read). */
   const showHeld = async () => {
     const f = feedRef.current;
@@ -1246,12 +1252,12 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       <div className="kb-visually-hidden" role="status" aria-live="polite" aria-atomic="false">
         {lines.map((l) => <p key={l.key}>{l.text}</p>)}
       </div>
-      {bar && (
+      {bar && drawBar(
         <div className="kb-new-bar">
           {bar.href
             ? <Link className="kb-button" data-kb-primary="" to={bar.href}>{bar.text}</Link>
             : <button type="button" className="kb-button" data-kb-primary="" onClick={() => void showHeld()}>{bar.text}</button>}
-        </div>
+        </div>,
       )}
     </div>
   );

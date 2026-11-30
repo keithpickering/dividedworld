@@ -144,6 +144,19 @@ describe('the vignette', () => {
   });
 });
 
+describe('the jolt\'s parts', () => {
+  test('are the banner, the nav, the page and the footer, and nothing of the HUD or the vignette', async () => {
+    setup();
+    const marked = [...document.querySelectorAll('[data-kb-jolt]')].map((e) => e.tagName);
+    expect(marked).toEqual(['HEADER', 'NAV', 'MAIN', 'FOOTER']);
+    expect(document.querySelector('.kb-frame')).not.toHaveAttribute('data-kb-jolt');
+    expect(document.querySelector('.kb-vignette')).not.toHaveAttribute('data-kb-jolt');
+    const h = await hud();
+    expect(h.closest('[data-kb-jolt]')).toBeNull();
+    expect(h.querySelector('[data-kb-jolt]')).toBeNull();
+  });
+});
+
 describe('the banner: the board\'s own', () => {
   test('holds the instance\'s name, then Index and the boards, and nothing of the glass', async () => {
     setup();
@@ -1123,10 +1136,15 @@ describe('the HUD opens the Reveal, and says when a class is public', () => {
     expect(await screen.findByText(/Pipewrench revealed as Face in The tea thread\./u)).toBeInTheDocument();
   });
 
-  test('on a thread, the HUD opens the Turn dialog on that thread: the picker starts on it, and focus lands on the HUD\'s mask picker, which stays, when the opener is gone', async () => {
+  test('on a thread, the HUD\'s class tag opens the Turn dialog on that thread: the picker starts on it, and focus lands on the HUD\'s mask picker, which stays, when the opener is gone', async () => {
     const w = RevealWorld();
     await onThread(w);
-    await userEvent.click(await screen.findByRole('button', { name: 'Turn Pipewrench' }));
+    /* The class tag is the Turn's opener: its name starts with the class it shows, and no separate Turn button stands in the HUD. */
+    const opener = await screen.findByRole('button', { name: 'Face: Turn Pipewrench' });
+    expect(opener).toHaveClass('kb-hud-class');
+    expect(opener).toHaveTextContent(/^Face$/u);
+    expect(screen.queryByRole('button', { name: 'Turn Pipewrench' })).toBeNull();
+    await userEvent.click(opener);
     const dialog = await screen.findByRole('dialog', { name: 'Turn Pipewrench' });
     expect(within(dialog).getByRole('combobox', { name: 'Thread' })).toHaveValue('The tea thread');
     const turn = vi.spyOn(w.fake, 'turn');
@@ -1136,7 +1154,9 @@ describe('the HUD opens the Reveal, and says when a class is public', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(await screen.findByText(/Pipewrench's Turn is announced in The tea thread\./u)).toBeInTheDocument();
     /* A Turn waiting, announced or not, is My characters' to show: the opener is gone from the HUD. */
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Turn Pipewrench' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Face: Turn Pipewrench' })).toBeNull());
+    /* The tag stays, as a plain tag. */
+    expect(screen.getByText('Face', { selector: 'span.kb-hud-class' })).toBeInTheDocument();
     /* The opener unmounted with the Turn: focus is on the HUD's mask picker, a persistent control, not on the body and not on the status line (a live region that empties). */
     const picker = await screen.findByRole('combobox', { name: 'Swap mask' });
     await waitFor(() => expect(document.activeElement).toBe(picker));

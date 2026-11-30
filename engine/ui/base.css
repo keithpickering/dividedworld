@@ -156,12 +156,14 @@ canvas[data-kb-landing='page'] {
   border-radius: var(--kb-radius);
 }
 
-/* The cells at the table's four corners, one pixel inside its 1px edge. Only the corner rows count: a table has a head, a body, or both. */
-.kb-table > :first-child > tr:first-child > :first-child {
+/* The cells at the table's four corners, one pixel inside its 1px edge. Only the corner rows count: a table has a head, a body, or both.
+   The top row is the first row group's, not the first child's: a table that names itself with a <caption> (the board list) has it
+   first, and the head band would keep square corners inside the rounded frame. */
+.kb-table > :is(thead, tbody, tfoot):not(:is(thead, tbody, tfoot) ~ *) > tr:first-child > :first-child {
   border-top-left-radius: var(--kb-radius-inner);
 }
 
-.kb-table > :first-child > tr:first-child > :last-child {
+.kb-table > :is(thead, tbody, tfoot):not(:is(thead, tbody, tfoot) ~ *) > tr:first-child > :last-child {
   border-top-right-radius: var(--kb-radius-inner);
 }
 

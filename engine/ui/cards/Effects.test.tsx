@@ -90,6 +90,21 @@ describe('how effects nest', () => {
     expect(nesting([ui('one', { beneath: true }), ui('two'), ui('three', { beneath: true })], ['one', 'two', 'three'])).toEqual(['two', 'three', 'one']);
   });
 
+  /*
+   * A card that draws the post's reactions stands in for the reactions row, which the engine draws outside every effect's words: nested inside another card, its reactions would be
+   * inside that card's words, and a card that makes its words inert while they are covered (Whoops!'s ink) would leave reactions drawn over the ink that take no press.
+   */
+  test('a card that draws the reactions is outside every other card of the rest, whatever the play order', () => {
+    const cards = [ui('loose', { drawsReactions: true }), ui('two'), ui('three', { beneath: true })];
+    expect(nesting(cards, ['loose', 'two', 'three'])).toEqual(['loose', 'two', 'three']);
+    expect(nesting(cards, ['two', 'loose', 'three'])).toEqual(['loose', 'two', 'three']);
+  });
+
+  test('a card that draws the reactions is still inside a takeover and a card that covers the row', () => {
+    const cards = [ui('loose', { drawsReactions: true }), ui('two'), ui('over', { takeover: true }), ui('cover', { coversRow: true })];
+    expect(nesting(cards, ['over', 'cover', 'two', 'loose'])).toEqual(['cover', 'over', 'loose', 'two']);
+  });
+
   test('a takeover is outermost whatever else is beneath it', () => {
     expect(nesting([ui('one', { takeover: true }), ui('two', { beneath: true }), ui('three')], ['one', 'two', 'three'])).toEqual(['one', 'three', 'two']);
   });
@@ -154,7 +169,7 @@ const tailsAfter = (words: Element): string[] => {
   for (let el = words.nextElementSibling; el && el.hasAttribute('data-kb-tail'); el = el.nextElementSibling) out.push(el.getAttribute('data-kb-tail')!);
   return out;
 };
-function drawn(cards: CardUi[], played: (string | Act)[], more?: ReactNode, fold: { open: boolean; toggle: () => void } | null = null) {
+function drawn(cards: CardUi[], played: (string | Act)[], more?: ReactNode, fold: { open: boolean; toggle: () => void; moves: boolean } | null = null) {
   const kayfa = kayfaOf(cards);
   const store = createPlays();
   store.add(played.map((c, i) => (typeof c === 'string' ? play(c, i + 1) : c)));
@@ -417,15 +432,15 @@ describe('a card that folds the row is given the row\'s fold (CardUi.foldsRow)',
   const seen: (EffectProps['fold'] | 'none')[] = [];
   const Spy = ({ children, fold }: EffectProps): ReactNode => { seen.push(fold ?? 'none'); return <>{children}</>; };
   const folder = (extra: Partial<CardUi> = {}) => ui('folder', { Effect: Spy, foldsRow: true, ...extra });
-  const inRow = (cards: CardUi[], played: (string | Act)[], value: { open: boolean; toggle: () => void } | null) => {
+  const inRow = (cards: CardUi[], played: (string | Act)[], value: { open: boolean; toggle: () => void; moves: boolean } | null) => {
     seen.length = 0;
     return drawn(cards, played, undefined, value);
   };
 
   test('inside a row it is given the reader\'s state and the press that changes it', () => {
     const toggle = vi.fn();
-    inRow([folder()], ['folder'], { open: false, toggle });
-    expect(seen.at(-1)).toEqual({ open: false, toggle });
+    inRow([folder()], ['folder'], { open: false, toggle, moves: false });
+    expect(seen.at(-1)).toEqual({ open: false, toggle, moves: false });
   });
 
   test('outside a row it is given none', () => {
@@ -434,12 +449,12 @@ describe('a card that folds the row is given the row\'s fold (CardUi.foldsRow)',
   });
 
   test('a card without foldsRow is never given it', () => {
-    inRow([folder({ foldsRow: undefined })], ['folder'], { open: true, toggle: vi.fn() });
+    inRow([folder({ foldsRow: undefined })], ['folder'], { open: true, toggle: vi.fn(), moves: false });
     expect(seen.at(-1)).toBe('none');
   });
 
   test('a play on the thread\'s reach is never given it', () => {
-    inRow([folder()], [above('folder')], { open: true, toggle: vi.fn() });
+    inRow([folder()], [above('folder')], { open: true, toggle: vi.fn(), moves: false });
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.every((f) => f === 'none')).toBe(true);
   });
@@ -547,6 +562,49 @@ describe('a card says what it covers of the words (EffectProps.obscure)', () => 
     expect(count).toBeGreaterThan(1);
     expect(fns.size).toBe(1);
     expect(typeof [...fns][0]).toBe('function');
+  });
+});
+
+/*
+ * Heads Will Roll under Whoops! ink, under the cover contract ("An obstacle blocks only what it sits on"): the card that draws the post's reactions nests outside every other card (#1362), so its
+ * heads lie outside the post's words box, where the press gate (press-gate.ts) and `reachable` (judge.ts) work, and the heads' layer is lifted over the ink (`data-kb-over-ink`). A press on a head
+ * at a point the ink covers reaches the head, and Tab still reaches it. The poison: the same head drawn inside the words, not lifted, is the gate's, and its press does nothing.
+ */
+describe('a card that draws the reactions, under a card that covers the words', () => {
+  const press = (target: Element) => {
+    const init = { bubbles: true, cancelable: true, clientX: 10, clientY: 10 };
+    for (const [type, detail] of [['pointerdown', 0], ['mousedown', 1], ['pointerup', 0], ['mouseup', 1], ['click', 1]] as const) target.dispatchEvent(new MouseEvent(type, { ...init, detail }));
+  };
+  const Ink = ({ children, obscure }: EffectProps): ReactNode => { useEffect(() => { obscure({ at: () => true, version: 1 }); }, [obscure]); return <div data-kb-wrap="ink">{children}</div>; };
+  const mount = (heads: (onHead: () => void) => { outside: ReactNode; inside: ReactNode }, onHead: () => void) => {
+    const { outside, inside } = heads(onHead);
+    const Loose = ({ children }: EffectProps): ReactNode => <div data-kb-wrap="loose">{children}{outside}</div>;
+    const kayfa = kayfaOf([ui('loose', { Effect: Loose, drawsReactions: true }), ui('ink', { Effect: Ink })]);
+    const store = createPlays();
+    /* Whoops! played after the heads, as in e2e/season-two-cards.spec.ts. */
+    store.add([play('loose', 1), play('ink', 2)]);
+    return render(<KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PlayProvider><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>hi{inside}</span></PostEffects></PlayProvider></PlayerProvider></KayfaProvider>);
+  };
+
+  test('a press on a head at a covered point reaches the head, and the head stays in the Tab order', async () => {
+    const onHead = vi.fn();
+    const { container } = mount((on) => ({ outside: <div className="heads" data-kb-over-ink=""><button type="button" data-head="" onClick={on}>head</button></div>, inside: null }), onHead);
+    const head = container.querySelector('[data-head]')!;
+    await waitFor(() => expect(container.querySelector('[data-kb-words-box]')).not.toBeNull());
+    expect(container.querySelector('[data-kb-words-box]')!.contains(head), 'the heads lie outside the words box').toBe(false);
+    expect(head.closest('[data-kb-wrap="ink"]'), 'the ink\'s card is inside the heads\' card').toBeNull();
+    press(head);
+    expect(onHead).toHaveBeenCalledTimes(1);
+    expect(head.hasAttribute('tabindex')).toBe(false);
+  });
+
+  test('the poison: a head drawn inside the words, not lifted over the ink, is the gate\'s, and its press does nothing', async () => {
+    const onHead = vi.fn();
+    const { container } = mount((on) => ({ outside: null, inside: <button type="button" data-head="" onClick={on}>head</button> }), onHead);
+    const head = container.querySelector('[data-head]')!;
+    expect(container.querySelector('[data-kb-words-box]')!.contains(head)).toBe(true);
+    press(head);
+    expect(onHead).not.toHaveBeenCalled();
   });
 });
 

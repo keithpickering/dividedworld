@@ -69,6 +69,15 @@ describe('judgeWords', () => {
     expect(judgeWords(root, 'data-kb-at', (x) => x >= 100 && x < 200)).toEqual([[4, 12]]);
   });
 
+  test('a secret emoji\'s picture (render.tsx: a piece of its own that says where its codeword ends) is one unit over the codeword\'s offsets, so the words after it keep theirs', () => {
+    const root = mount('<span data-kb-at="0">hi </span><span data-kb-at="3" data-kb-at-end="12"><span class="kb-secret-emoji" tabindex="-1"><img alt="a face, :example:"><span class="kb-secret-tip" aria-hidden="true" data-kb-quotable="shown">:example:</span></span></span><span data-kb-at="12"> there</span>');
+    measure(root);
+    // "hi" at x 0 to 100, the picture (its only text is its tip's codeword) at 100 to 200, "there" at 200 to 300.
+    expect(judgeWords(root, 'data-kb-at', (x) => x >= 100 && x < 200)).toEqual([[3, 12]]);
+    expect(judgeWords(root, 'data-kb-at', (x) => x < 200)).toEqual([[0, 12]]);
+    expect(judgeWords(root, 'data-kb-at', (x) => x >= 200)).toEqual([[13, 18]]);
+  });
+
   test('a browser that cannot measure a range finds every piece covered', () => {
     const root = mount('<span data-kb-at="0">one two</span><span data-kb-at="8">three</span>');
     expect(typeof Range.prototype.getClientRects).not.toBe('function');

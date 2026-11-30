@@ -26,6 +26,7 @@ import { Mini } from '../mini.tsx';
 import { Link } from '../router.tsx';
 import { Video } from './Video.tsx';
 import { useCoverPieces, type CoveredRange } from './cover.tsx';
+import { SecretGlyph, splitSecrets, useSecrets, type SecretEntry, type Piece } from '../emoji/SecretEmoji.tsx';
 import './bbcode.css';
 
 export interface BbCodeProps {
@@ -54,7 +55,20 @@ function defaultHead(q: QuoteOf): ReactNode {
 const REL = 'noopener noreferrer nofollow ugc';
 
 /** The count of pictures drawn so far in one render, in tree order and quotes included: `data-kb-img` on an image is its place in it, the same numbering `contentOf` (engine/rules/anchor.ts) gives, so a mark attached to an image finds it. An `http:` image is drawn as a link and takes no number. */
-interface ImageCount { n: number }
+interface ImageCount {
+  n: number;
+  /** The instance's secret emoji by hash (SecretEmoji.tsx), which plain words draw as pictures. */
+  secrets: ReadonlyMap<string, SecretEntry>;
+}
+
+const NO_SECRETS: ReadonlyMap<string, SecretEntry> = new Map();
+
+/** Split words drawn: a plain string where no codeword in the pool is in them, else the words and each codeword's picture, keyed from `key`. */
+function drawSecrets(text: string, secrets: ReadonlyMap<string, SecretEntry>, key: string): ReactNode {
+  const pieces = splitSecrets(text, secrets);
+  if (pieces.length === 1 && typeof pieces[0] === 'string') return text;
+  return pieces.map((p: Piece, i) => (typeof p === 'string' ? p : <SecretGlyph key={`${key}~${i}`} codeword={p.codeword} entry={p.entry} />));
+}
 
 /** Alt text for a picture a player linked: where it comes from, since nothing says what it shows. */
 function altFor(src: string): string {
@@ -200,7 +214,29 @@ const COVERED_ATTRS = { 'data-kb-covered': '', 'aria-hidden': true, 'data-kb-quo
 /**
  * A text piece's words as the engine finds them again: inside a span that says the piece's offset into the visible text, and, where the piece lies in a covered range, hidden from a screen reader, a quote and a selection.
  * Drawn inside whatever run draws the piece (a run's `render` is given this as `drawn`, which every run draws as its child in place of `text`, so `text` stays the plain words), so a covered run is still the run's element.
+ *
+ * A codeword in `secrets` (plain words only; SecretEmoji.tsx) is drawn as its picture in a piece of its own, which says where it ends (`data-kb-at-end`), as a replace stretch's does: what it
+ * draws is not the words it stands for, so the engine judges the picture's box as one unit spanning the codeword's offsets (judge.ts), and the words either side keep offsets that match the
+ * visible text, where the codeword is its text. A covered picture is hidden as covered words are.
  */
+function piecesAt(words: string, at: number, cover: readonly CoveredRange[], secrets: ReadonlyMap<string, SecretEntry>): ReactNode {
+  const pieces = splitSecrets(words, secrets);
+  if (pieces.length === 1 && typeof pieces[0] === 'string') return pieceAt(words, at, cover);
+  const out: ReactNode[] = [];
+  let o = at;
+  for (const p of pieces) {
+    if (typeof p === 'string') { out.push(pieceAt(p, o, cover)); o += p.length; continue; }
+    out.push(
+      <span key={`at${o}`} data-kb-at={o} data-kb-at-end={o + p.codeword.length} {...(isCoveredAt(cover, o) ? COVERED_ATTRS : null)}>
+        <SecretGlyph codeword={p.codeword} entry={p.entry} />
+      </span>,
+    );
+    o += p.codeword.length;
+  }
+  return <Fragment key={`at${at}`}>{out}</Fragment>;
+}
+
+/** One piece of words, tagged with its offset (and hidden where it is covered). */
 function pieceAt(words: string, at: number, cover: readonly CoveredRange[]): ReactNode {
   return <span key={`at${at}`} data-kb-at={at} {...(isCoveredAt(cover, at) ? COVERED_ATTRS : null)}>{words}</span>;
 }
@@ -222,7 +258,7 @@ function firstAfter(stretches: readonly Stretch[], at: number): number {
 }
 
 /** A text node's words under the layers: plain where no run is, each wrap piece by its run, a replace stretch once where it starts. */
-function layeredText(n: Extract<BbNode, { type: 'text' | 'noparse' | 'autolink' }>, key: number, layered: Layered): ReactNode {
+function layeredText(n: Extract<BbNode, { type: 'text' | 'noparse' | 'autolink' }>, key: number, layered: Layered, secrets: ReadonlyMap<string, SecretEntry>): ReactNode {
   const at = layered.offsets.get(n);
   if (at === undefined || !n.text) return n.text;
   const end = at + n.text.length;
@@ -239,8 +275,12 @@ function layeredText(n: Extract<BbNode, { type: 'text' | 'noparse' | 'autolink' 
       for (const e of cuts || layered.cover ? cutsOf(layered, from, to, cuts) : [to]) {
         const words = n.text.slice(part - at, e - at);
         // With a cover registered the words go in a span of their own; the run is given it as `drawn`, to draw in the words' place, so the run's element is still drawn around it.
-        const drawn: ReactNode = layered.cover ? pieceAt(words, part, layered.cover) : words;
-        out.push(st.run ? st.run.render({ text: words, drawn, key: `${st.run.key}@${part}` }) : drawn);
+        // Only plain words draw a codeword as its picture; a run is given its words as strings, as it was before.
+        const pool = !st.run && n.type === 'text' ? secrets : NO_SECRETS;
+        if (layered.cover) {
+          const drawn = piecesAt(words, part, layered.cover, pool);
+          out.push(st.run ? st.run.render({ text: words, drawn, key: `${st.run.key}@${part}` }) : drawn);
+        } else out.push(st.run ? st.run.render({ text: words, key: `${st.run.key}@${part}` }) : drawSecrets(words, pool, `${key}@${part}`));
         // The trail follows the piece that ends the run's drawn words: the stretch ends here, and at the run's own end (not under a higher run).
         // A run that stands draws its trail by the standing rule, once.
         if (e === to && st.run?.trail && !st.run.stands && st.end === to && st.end === Math.min(st.run.end, layered.text.length)) out.push(st.run.trail(`${st.run.key}~trail`));
@@ -330,9 +370,10 @@ function nodes(list: readonly BbNode[], quoteHead: BbCodeProps['quoteHead'], lay
 
 function node(n: BbNode, key: number, quoteHead: BbCodeProps['quoteHead'], layered: Layered | undefined, imgs: ImageCount): ReactNode {
   switch (n.type) {
-    case 'text': case 'noparse': return layered ? layeredText(n, key, layered) : n.text;
+    case 'text': return layered ? layeredText(n, key, layered, imgs.secrets) : drawSecrets(n.text, imgs.secrets, `t${key}`);
+    case 'noparse': return layered ? layeredText(n, key, layered, imgs.secrets) : n.text;
     case 'autolink':
-      return <a key={key} href={n.href} rel={REL} referrerPolicy="no-referrer">{layered ? layeredText(n, 0, layered) : n.text}</a>;
+      return <a key={key} href={n.href} rel={REL} referrerPolicy="no-referrer">{layered ? layeredText(n, 0, layered, imgs.secrets) : n.text}</a>;
     case 'bold': return <strong key={key}>{nodes(n.children, quoteHead, layered, imgs)}</strong>;
     case 'italic': return <em key={key}>{nodes(n.children, quoteHead, layered, imgs)}</em>;
     case 'underline': return <u key={key}>{nodes(n.children, quoteHead, layered, imgs)}</u>;
@@ -340,7 +381,11 @@ function node(n: BbNode, key: number, quoteHead: BbCodeProps['quoteHead'], layer
     case 'color': return <span key={key} style={{ color: n.color }}>{nodes(n.children, quoteHead, layered, imgs)}</span>;
     case 'size': return <span key={key} className={`kb-bb-size-${n.size}`}>{nodes(n.children, quoteHead, layered, imgs)}</span>;
     case 'url': {
+      /* A link's words show a codeword as written (secret-emoji design, section 3), so the pool is set aside while they are drawn. */
+      const pool = imgs.secrets;
+      imgs.secrets = NO_SECRETS;
       const inside = nodes(n.children, quoteHead, layered, imgs);
+      imgs.secrets = pool;
       /* A path on this site moves within the app; every other address leaves it. */
       return n.href.startsWith('/')
         ? <Link key={key} to={n.href} rel={REL} referrerPolicy="no-referrer">{inside}</Link>
@@ -409,6 +454,7 @@ function node(n: BbNode, key: number, quoteHead: BbCodeProps['quoteHead'], layer
 export const BbCode = memo(function BbCode({ text, quoteHead, forged }: BbCodeProps) {
   /* The verdict is keyed by its ids, so a list made again with the same ids does not parse the words again. */
   const verdict = forged && forged.length > 0 ? forged.join(',') : '';
+  const secrets = useSecrets();
   const tree = useMemo(() => parse(text, undefined, verdict === '' ? undefined : new Set(verdict.split(','))), [text, verdict]);
   const runs = useTextLayers();
   const cover = useCoverPieces();
@@ -430,5 +476,5 @@ export const BbCode = memo(function BbCode({ text, quoteHead, forged }: BbCodePr
   const standing = useMemo(() => (!walk ? null : spans && anyStands ? standingTrails(walk.text.length, runs, spans) : NO_STANDING), [walk, spans, anyStands, runs]);
   const marked = useMemo(() => (!walk ? null : spans && anyMarks ? markPlaces(walk.text.length, runs, spans) : NO_MARKS), [walk, spans, anyMarks, runs]);
   const layered = walk && standing && marked ? { text: walk.text, offsets: walk.offsets, stretches, drawn: new Set<Stretch>(), ...standing, ...marked, cover: cover.on ? cover.covered : null } : undefined;
-  return <div className="kb-bb">{nodes(tree, quoteHead, layered, { n: 0 })}</div>;
+  return <div className="kb-bb">{nodes(tree, quoteHead, layered, { n: 0, secrets })}</div>;
 });

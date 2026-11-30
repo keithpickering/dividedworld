@@ -244,11 +244,18 @@ function release(): void { if (--hooked === 0) { setLanding(null); marked.clear(
  * Registers a post's cells as landing places. Called when the post mounts; the way out is for when it unmounts. A cell the post adds
  * later is not one (the cells are read once).
  */
+/**
+ * What the engine draws over a whole row as a child of its grid, `position: absolute; inset: 0`: a fill's layer (thread/fill.tsx) and a cover (thread/cover.tsx). They are
+ * no cells and take no glitter. A landed cell is `position: relative` (thread.css), which would put such a layer back in the grid's flow, outside and under the row (an
+ * AdFlock window flung at put its whole flock there); and glitter that comes down on what one draws (a window, a curtain) is not the post's.
+ */
+const OVER_ROW = '.kb-row-layer, .kb-row-cover';
+
 export function landPost(article: HTMLElement): () => void {
   const cells = article.querySelector(':scope > .kb-act-grid') ?? article;
   const mine: Array<() => void> = [];
   for (const child of Array.from(cells.children)) {
-    if (!(child instanceof HTMLElement) || child.classList.contains('kb-visually-hidden')) continue;
+    if (!(child instanceof HTMLElement) || child.classList.contains('kb-visually-hidden') || child.matches(OVER_ROW)) continue;
     mine.push(landCell(child));
   }
   return heldWhile(mine);

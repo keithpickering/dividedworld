@@ -4,6 +4,7 @@
 --  1. The catalog of keys: an instance kind may not start with `x-`; post_reaction_kinds is insert-only and readable by a signed-in player; the helpers are for no API role; the key and the base are the engine's.
 --  2. The landing: three land on one post and a fourth is refused by the stack; the key and the row a play writes; the refusals (the same emoji twice, an instance emoji with and without U+FE0F or a skin tone, a configuration
 --     that is none), each in the engine's words under its SQLSTATE; a retried play writes one row; a face-down one lands on the quoting post with its configuration, and one that cannot land stays set.
+--  2c. A codeword (`:example:`, made up) lands as a local reaction with no migration: its key, its row, a react and its quadrant (docs/plans/2026-11-29-secret-emoji-design.md, section 0).
 --  3. react: a reaction of the local kind is taken, counted in reaction_tallies and sent to settlement and the estimate with its quadrant; the same kind on another post is "there is no reaction"; after an admin's end a new
 --     reaction is refused and the old ones still settle; the readers by quadrant (act_window_counts, demand_progress, demand_contributors, system_digest) count it in its own.
 --  4. The triggers that replace the dropped foreign keys: a kind that is neither an instance kind nor one of that Act's post-local kinds is refused on reactions and on reaction_tallies.
@@ -324,6 +325,27 @@ begin
   why := (spring_facts(fd, 'quote', q2, null)).land_why;
   if why is distinct from 'this forum already has that reaction' then raise exception 'spring_facts land_why for a reaction the instance has: %', why; end if;
   if exists (select 1 from post_reaction_kinds k where k.post = q2) or exists (select 1 from acts s where s.kind = 'spring' and (s.payload ->> 'set') = back2::text) or fd.play is null then raise exception 'a back that could not land was spent or landed'; end if;
+end $$;
+
+-- ---- 2c. A codeword is an emoji to the database: no migration, the same row, the same key, a reaction with it ----
+select tests.unbecome();
+do $$
+declare
+  ann uuid := tests.account('pr-wann'); bob uuid := tests.account('pr-wbob'); cat uuid := tests.account('pr-wcat');
+  a uuid := tests.character(ann, 'Pr Wann'); b uuid := tests.character(bob, 'Pr Wbob'); c uuid := tests.character(cat, 'Pr Wcat');
+  t uuid := tests.thread('Pr codeword');
+  p uuid := tests.post(a, t, 'A codeword lands here.');
+  got text; res jsonb;
+begin
+  perform pg_temp.cards();
+  perform pg_temp.hand(bob, 'prover');
+  got := pg_temp.cast_(bob, 'prover', b, p, '{"emoji": ":example:", "quadrant": "calmPositive"}');
+  if got is not null then raise exception 'an Overreaction of a codeword: %', got; end if;
+  if pg_temp.rows_of(p) is distinct from 'x-3a-65-78-61-6d-70-6c-65-3a :example: calmPositive' then raise exception 'the row a codeword wrote: %', pg_temp.rows_of(p); end if;
+  res := pg_temp.reacts(cat, c, p, 'x-3a-65-78-61-6d-70-6c-65-3a', now());
+  if res -> 'tally' is distinct from '{"x-3a-65-78-61-6d-70-6c-65-3a": 1}'::jsonb then raise exception 'react of a codeword answered %', res; end if;
+  if (select t2.count from reaction_tallies t2 where t2.act = p and t2.kind = 'x-3a-65-78-61-6d-70-6c-65-3a') is distinct from 1 then raise exception 'the tally of the codeword is not counted'; end if;
+  if reaction_quadrant(p, 'x-3a-65-78-61-6d-70-6c-65-3a') is distinct from 'calmPositive' then raise exception 'the codeword''s quadrant: %', reaction_quadrant(p, 'x-3a-65-78-61-6d-70-6c-65-3a'); end if;
 end $$;
 
 -- ---- 3. react, the settlement and the readers by quadrant ----

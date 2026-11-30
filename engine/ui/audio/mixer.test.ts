@@ -173,11 +173,10 @@ function make() {
   return createMixer({ makeContext, fetchBytes, now: () => clock } as never);
 }
 describe('mixer', () => {
-  it('1. before unlock, play and loop return null and make no context', async () => {
+  it('1. before unlock, play returns null and makes no context', async () => {
     const m = make();
     m.setBus('game', { on: true, volume: 100 });
     assert.equal(await m.play(boo), null);
-    assert.equal(await m.loop(boo), null);
     assert.equal(makeContext.mock.callCount(), 0);
     assert.equal(fetchBytes.mock.callCount(), 0);
     await m.unlock();
@@ -185,6 +184,68 @@ describe('mixer', () => {
     await m.unlock();
     assert.equal(makeContext.mock.callCount(), 1);
     assert.ok(ctx.resume.mock.callCount() > 0);
+  });
+
+  it('1b. a loop asked before the unlock makes no context and no source, and starts at the unlock', async () => {
+    const m = make();
+    m.setBus('game', { on: true, volume: 100 });
+    const pending = m.loop(slot('build', { loop: true }));
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+    assert.equal(makeContext.mock.callCount(), 0);
+    assert.equal(fetchBytes.mock.callCount(), 0);
+    await m.unlock();
+    const h = await pending;
+    assert.notEqual(h, null);
+    assert.equal(ctx.sources.length, 1);
+    assert.equal(ctx.sources[0]!.loop, true);
+    assert.equal(ctx.sources[0]!.started, true);
+  });
+
+  it('1c. a loop asked before the unlock whose cancelled() turns true makes no source at the unlock', async () => {
+    const m = make();
+    m.setBus('game', { on: true, volume: 100 });
+    let cancelled = false;
+    const pending = m.loop(slot('build', { loop: true }), { cancelled: () => cancelled });
+    cancelled = true;
+    await m.unlock();
+    assert.equal(await pending, null);
+    assert.equal(ctx.sources.length, 0);
+  });
+
+  it('1d. a loop asked before the unlock on a bus that is off answers null at once', async () => {
+    const m = make();
+    assert.equal(await m.loop(slot('build', { loop: true })), null);
+    assert.equal(makeContext.mock.callCount(), 0);
+    await m.unlock();
+    assert.equal(ctx.sources.length, 0);
+  });
+
+  it('1e. a loop asked before the unlock, on a bus turned off before the unlock, answers null at the unlock', async () => {
+    const m = make();
+    m.setBus('game', { on: true, volume: 100 });
+    const pending = m.loop(slot('build', { loop: true }));
+    m.setBus('game', { on: false, volume: 100 });
+    await m.unlock();
+    assert.equal(await pending, null);
+    assert.equal(ctx.sources.length, 0);
+  });
+
+  it('1f. waiters whose cancelled() is true are dropped at the next request', async () => {
+    const m = make();
+    m.setBus('game', { on: true, volume: 100 });
+    const flags = Array.from({ length: 10 }, () => ({ cancelled: false, asked: 0 }));
+    const pending = flags.map((f, i) => m.loop(slot(`b${i}`, { loop: true }), { cancelled: () => { f.asked += 1; return f.cancelled; } }));
+    for (const f of flags.slice(1)) f.cancelled = true;
+    for (const f of flags) f.asked = 0;
+    const last = m.loop(slot('last', { loop: true }));
+    /* The request that came in asked every waiter once (counted from here), and dropped the nine that were cancelled. */
+    assert.deepEqual(flags.map((f) => f.asked), [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
+    await m.unlock();
+    const handles = await Promise.all([...pending, last]);
+    assert.equal(ctx.sources.length, 2);
+    assert.deepEqual(handles.map((h) => h !== null), [true, false, false, false, false, false, false, false, false, false, true]);
+    /* The dropped nine were not asked again at the unlock: only the live waiter was. */
+    assert.deepEqual(flags.map((f) => f.asked), [2, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
   });
 
   it('2. an off bus returns null and fetches nothing; turned on later it fetches on first play', async () => {
@@ -372,10 +433,12 @@ describe('mixer', () => {
     m.setBus('game', { on: true, volume: 100 });
     assert.equal(await m.unlock(), false, 'a refused resume says it is still locked');
     assert.equal(await m.play(boo), null);
-    assert.equal(await m.loop(boo), null);
+    /* A loop waits through the refused resume (it is no unlock), and starts at the one that works. */
+    const waiting = m.loop(boo);
     assert.equal(fetchBytes.mock.callCount(), 0);
     ctx.resume = mock.fn(async () => {});
     assert.equal(await m.unlock(), true, 'a resume that resolves says it is unlocked');
+    assert.notEqual(await waiting, null);
     assert.equal(makeContext.mock.callCount(), 1);
     assert.deepEqual(await m.play(boo), { lengthMs: 1500 });
   });

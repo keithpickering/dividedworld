@@ -17,6 +17,7 @@ import { ACT_CACHE_SIZE, actLoader } from './locate.tsx';
 import { returnState } from '../glass/back.ts';
 import { useNavigation } from '../router.tsx';
 import { LoadedThread } from '../loaded.tsx';
+import { Frame } from '../frame/Frame.tsx';
 import { spunLoader } from '../spin/spun.ts';
 import { SIGNED_OUT_DOC } from '../screen-docs.ts';
 import { tokensOf } from '../contrast.ts';
@@ -944,6 +945,56 @@ describe('live updates', () => {
     await screen.findByRole('article', { name: /^Post 8 /u });
     expect(screen.queryByRole('button', { name: /new posts?$/u })).toBeNull();
     expect((Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>).mock.contexts.at(-1)).toBe(post(6));
+  });
+
+  describe('the new-posts bar and the frame', () => {
+    const arrive = async (w: ReturnType<typeof world>) => {
+      const tapped = tapThread(w.fake);
+      renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}` });
+      await screen.findByRole('article', { name: /^Post 5 /u });
+      see(sentinel(), false);
+      deliver(() => { tapped().onAct?.(live(w.thread, 6, w.spritey)); tapped().onAct?.(live(w.thread, 7, w.pipe)); });
+    };
+
+    test('in a frame, the bar is drawn in the frame\'s glass host, outside the page, so no jolted part holds it, and keeps its tab order; its button still shows the held posts', async () => {
+      const w = world(5);
+      await arrive(w);
+      const bar = await screen.findByRole('button', { name: '2 new posts' });
+      const box = bar.closest('.kb-new-bar')!;
+      expect(box.parentElement).toBe(document.querySelector('.kb-frame > .kb-glass-host'));
+      expect(document.querySelector('main.kb-page')!.contains(box)).toBe(false);
+      expect(box.closest('[data-kb-jolt]')).toBeNull();
+      /* It keeps its place in the tab order: after the page's posts, before the footer and the HUD. */
+      const after = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      expect(after(document.querySelector('main.kb-page')!, box)).toBe(true);
+      expect(after(box, document.querySelector('footer.kb-footer')!)).toBe(true);
+      expect(after(box, document.querySelector('.kb-hud')!)).toBe(true);
+      await userEvent.click(bar);
+      await screen.findByRole('article', { name: /^Post 7 /u });
+      expect(screen.queryByRole('button', { name: /new posts?$/u })).toBeNull();
+    });
+
+    test('in a frame, the link bar still goes to its page', async () => {
+      const w = world(45);
+      const tapped = tapThread(w.fake);
+      renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}?page=1` });
+      await screen.findByRole('article', { name: /^Post 20 /u });
+      deliver(() => tapped().onAct?.(live(w.thread, 46, w.spritey)));
+      const bar = await screen.findByRole('link', { name: '1 new post on page 3' });
+      expect(bar).toHaveAttribute('href', `/t/${w.thread}?page=3#post-46`);
+      expect(bar.closest('.kb-new-bar')!.parentElement).toBe(document.querySelector('.kb-frame > .kb-glass-host'));
+    });
+
+    test('with no frame, the bar is drawn in the thread as before', async () => {
+      const w = world(5);
+      const tapped = tapThread(w.fake);
+      open(w);
+      await screen.findByRole('article', { name: /^Post 5 /u });
+      see(sentinel(), false);
+      deliver(() => tapped().onAct?.(live(w.thread, 6, w.spritey)));
+      const bar = await screen.findByRole('button', { name: '1 new post' });
+      expect(bar.closest('.kb-new-bar')!.parentElement).toBe(document.querySelector('.kb-thread'));
+    });
   });
 
   test('one new post says "1 new post"', async () => {

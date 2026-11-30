@@ -626,6 +626,7 @@ export function Hud() {
   const armedName = !wide && armed !== null ? instance.cards.find((c) => c.key === armed)?.name ?? armed : null;
   const handName = armedName !== null ? `${playing ? 'Playing' : 'Armed'} · ${armedName}, press to put it back` : `Hand, ${held} ${held === 1 ? 'postcard' : 'postcards'}${sealedWord}${handOpen ? ', open' : ''}`;
   const className = hud ? instance.classes.find((c) => c.key === hud.class)?.name ?? hud.class : null;
+  const classTagStyle = hud ? { '--kb-hud-class-fill': `var(--kb-glass-class-${hud.class}-fill)`, '--kb-hud-class-ink': `var(--kb-glass-class-${hud.class}-ink)` } as CSSProperties : undefined;
   const tabVars = tab ? { '--tab-a': `${tab[0]}px`, '--tab-b': `${tab[1]}px`, '--tab-c': `${tab[2]}px`, '--tab-d': `${tab[3]}px` } as CSSProperties : undefined;
   const seam = tab ? `0,${TAB + 6} ${tab[0]},${TAB + 6} ${tab[1]},6 ${tab[2]},6 ${tab[3]},${TAB + 6} 10000,${TAB + 6}` : `0,${TAB + 6} 10000,${TAB + 6}`;
 
@@ -701,9 +702,16 @@ export function Hud() {
                       <span className="kb-hud-who">
                         <span className="kb-hud-name kb-glass-display" style={{ '--kb-name-chars': hud.name.length } as CSSProperties}>{hud.name}</span>
                         <span className="kb-hud-class-line">
-                          <span className="kb-hud-class kb-glass-skew-tag" style={{ '--kb-hud-class-fill': `var(--kb-glass-class-${hud.class}-fill)`, '--kb-hud-class-ink': `var(--kb-glass-class-${hud.class}-ink)` } as CSSProperties}>
-                            {className}
-                          </span>
+                          {/* The class tag opens the Turn (a change of class) where the character may Turn now and has no Turn waiting (My characters changes, withdraws or announces a waiting one); otherwise it is a plain tag. A Turn from here is posted in the thread being read (`at`), or in one the player picks. Its name starts with the class it shows, so a voice command that reads the tag finds it. */}
+                          {hud.retiredAt === null && hud.debutedAt !== null && hud.pendingTurn === null && hud.turnOpensAt === null ? (
+                            <button ref={turnButton} type="button" className="kb-hud-class kb-glass-skew-tag" style={classTagStyle} aria-label={`${className}: Turn ${hud.name}`} onClick={() => setTurning(true)}>
+                              {className}
+                            </button>
+                          ) : (
+                            <span className="kb-hud-class kb-glass-skew-tag" style={classTagStyle}>
+                              {className}
+                            </span>
+                          )}
                           {hud.classShownAt !== null ? (
                             <span ref={revealedLine} tabIndex={-1} className="kb-hud-secret"><SecretLock open />Revealed</span>
                           ) : hud.debutedAt !== null && hud.retiredAt === null ? (
@@ -716,10 +724,6 @@ export function Hud() {
                         </span>
                         <span role="status" className="kb-hud-flash">{done}</span>
                       </span>
-                      {/* A Turn from here, under the avatar (the class line has no room for it, and a wrapped line makes the HUD taller): it is posted in the thread being read (`at`), or in one the player picks; it opens only where the character may Turn now and has no Turn waiting (My characters changes, withdraws or announces a waiting one). */}
-                      {hud.retiredAt === null && hud.debutedAt !== null && hud.pendingTurn === null && hud.turnOpensAt === null && (
-                        <button ref={turnButton} type="button" className="kb-hud-secret kb-hud-turn" aria-label={`Turn ${hud.name}`} onClick={() => setTurning(true)}>Turn</button>
-                      )}
                       {turning && <TurnDialog kicker="Turn" character={hud} face={face ?? undefined} nextSettlement={null} at={openThread} onClose={() => setTurning(false)} onDone={(m) => { setDone(m); setTurning(false); }} returnFocusTo={() => turnButton.current ?? picker.current} />}
                       {revealing && <RevealOverlay kicker="Reveal" character={hud} at={openThread} onClose={() => setRevealing(false)} onDone={setDone} returnFocusTo={() => secret.current ?? revealedLine.current} />}
                       <CalmRegion as="span" calm={!wide} className="kb-hud-swap">

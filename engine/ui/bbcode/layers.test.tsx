@@ -5,6 +5,8 @@ import { TextLayer, plainOf, stretchesOf, type TextRun } from './layers.tsx';
 import { RouterProvider } from '../router.tsx';
 import { parse } from '../../bbcode/parse.ts';
 import { visibleText } from '../../bbcode/visible.ts';
+import { codewordHash } from '../../rules/emoji.ts';
+import { KayfaProvider, type Kayfa } from '../context.tsx';
 
 const ACT = '0f8fad5b-d9cb-469f-a165-70867728950e';
 
@@ -342,5 +344,35 @@ describe('text layers', () => {
     cleanup();
     show(t, withPlain);
     expect(out().innerHTML).toBe(a);
+  });
+});
+
+describe('a secret emoji under text layers', () => {
+  const ART = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>')}`;
+  const pool = [{ hash: codewordHash(':example:'), name: 'a grinning face', art: ART }];
+  const showPool = (text: string, runs: readonly TextRun[]) =>
+    render(<RouterProvider><KayfaProvider value={{ ui: { secretEmoji: pool } } as unknown as Kayfa}><div data-testid="out"><TextLayer runs={runs}><BbCode text={text} /></TextLayer></div></KayfaProvider></RouterProvider>);
+
+  test('plain words under a layer that touches none of the codeword still draw it as a picture', () => {
+    showPool('hi :example: there cats', [band(at('hi :example: there cats', 'cats'), at('hi :example: there cats', 'cats') + 4)]);
+    expect(out().querySelectorAll('img')).toHaveLength(1);
+  });
+  test('a replace run over the codeword draws the run\'s own render and no picture', () => {
+    const text = 'hi :example: there';
+    const from = at(text, ':example:');
+    showPool(text, [strip(from, from + 9, 'dogs')]);
+    expect(out().querySelector('img')).toBeNull();
+    expect(out().querySelectorAll('[data-strip]')).toHaveLength(1);
+    expect(out().textContent).toBe('hi dogs there');
+  });
+  test('a wrap run over the codeword is handed the string and draws no picture', () => {
+    const text = 'hi :example: there';
+    const from = at(text, ':example:');
+    const seen: string[] = [];
+    const spy: TextRun = { ...band(from, from + 9), render: ({ text: t, key }) => { seen.push(t); return <i key={key} data-band="">{t}</i>; } };
+    showPool(text, [spy]);
+    expect(seen).toEqual([':example:']);
+    expect(out().querySelector('img')).toBeNull();
+    expect(out().querySelector('[data-band]')?.textContent).toBe(':example:');
   });
 });

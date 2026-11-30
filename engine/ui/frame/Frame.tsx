@@ -29,6 +29,7 @@ import { PlayProvider } from '../cards/play.tsx';
 import { BannerSearch } from '../search/BannerSearch.tsx';
 import { TipsProvider } from '../tips/Tips.tsx';
 import { Hud } from './Hud.tsx';
+import { GlassHostCtx } from './glass-host.ts';
 import { OpenThreadProvider } from '../thread/open.tsx';
 import { Loading } from './Loading.tsx';
 import './frame.css';
@@ -38,6 +39,8 @@ export function Frame({ children }: { readonly children: ReactNode }) {
   const { session } = usePlayer();
   const boot = useBoot();
   const [open, setOpen] = useState(false);
+  /* The frame's own element, for glass a screen must draw outside the jolted parts (glass-host.ts). */
+  const [host, setHost] = useState<HTMLElement | null>(null);
   const [boards, setBoards] = useState<readonly BoardSummary[]>([]);
   const navId = useId();
   const theme = useThemeKey();
@@ -99,9 +102,10 @@ export function Frame({ children }: { readonly children: ReactNode }) {
       {/* The open thread is read by the play form (a board card is played in a thread on its board, defaulting to this one), which PlayProvider draws: so the thread is provided outside it. */}
       <OpenThreadProvider>
         <PlayProvider>
+        <GlassHostCtx.Provider value={host}>
         <div className="kb-frame" data-kb-loading={pending ? true : undefined}>
           <Wobble />
-          <header className="kb-banner">
+          <header className="kb-banner" data-kb-jolt="">
             {/* The name and, under it, the tagline: the masthead (frame.css, .kb-masthead). */}
             <div className="kb-masthead">
               <Link to="/" className="kb-logo">{ui.copy.siteName}</Link>
@@ -115,7 +119,7 @@ export function Frame({ children }: { readonly children: ReactNode }) {
               Boards
             </button>
           </header>
-          <nav id={navId} className="kb-nav" aria-label="Main" data-kb-open={open || undefined}>
+          <nav id={navId} className="kb-nav" data-kb-jolt="" aria-label="Main" data-kb-open={open || undefined}>
             <ul>
               {links.map((l) => (
                 <li key={l.to}><Link to={l.to} onClick={() => setOpen(false)}>{l.icon && <Icon name={l.icon} />}{l.label}</Link></li>
@@ -129,13 +133,15 @@ export function Frame({ children }: { readonly children: ReactNode }) {
               )}
             </ul>
           </nav>
-          <main ref={main} className="kb-page" tabIndex={-1} aria-busy={pending ? true : undefined}>{children}</main>
+          <main ref={main} className="kb-page" data-kb-jolt="" tabIndex={-1} aria-busy={pending ? true : undefined}>{children}</main>
+          {/* The glass host (glass-host.ts): glass a screen draws, mounted outside every jolted part, in the tab order where the page ends. */}
+          <div ref={setHost} className="kb-glass-host" />
           {/*
             * The footer ends every board page: the credit, two links (Source, where this deployment's source can be had, which AGPL section 13
             * asks of every deployment, and License & credits, the /license page), the credit for the theme's art while a theme with art is on
             * (links to the work and its license, as the license asks), and the instance's badges, which are decoration.
             */}
-          <footer className="kb-footer">
+          <footer className="kb-footer" data-kb-jolt="">
             <p className="kb-footer-credit">
               Powered by KayfaBB
               <span className="kb-footer-links">
@@ -158,6 +164,7 @@ export function Frame({ children }: { readonly children: ReactNode }) {
           <div className="kb-vignette" aria-hidden="true" />
           <Hud />
         </div>
+        </GlassHostCtx.Provider>
         </PlayProvider>
       </OpenThreadProvider>
     </TipsProvider>

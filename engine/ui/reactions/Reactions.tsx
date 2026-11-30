@@ -35,6 +35,7 @@ import type { Chip, Landed, ReactionDeck } from './deck.ts';
 export type { Chip, Landed, ReactionDeck };
 import { useReactionSend, type Answered } from './send.ts';
 import { Tooltip } from '../glass/index.ts';
+import { EmojiText, secretOf, useSecrets, type SecretEntry } from '../emoji/SecretEmoji.tsx';
 import '../cards/kit.css';
 import '../glass/meta-tile.css';
 import './reactions.css';
@@ -54,7 +55,10 @@ export const readable = (key: string): string => {
 };
 
 /** A local kind's name for a reader and a screen reader: the emoji (which a screen reader speaks by its own name), the quadrant's label where a play says it, then that a card added it. */
-export const localName = (emoji: string, label: string | null): string => `${emoji}${label === null ? '' : `, ${label}`}, added by a card`;
+export const localName = (emoji: string, label: string | null, secrets?: ReadonlyMap<string, SecretEntry>): string => {
+  const secret = secrets === undefined ? undefined : secretOf(emoji, secrets);
+  return `${secret === undefined ? emoji : `${secret.entry.name}, ${secret.codeword}`}${label === null ? '' : `, ${label}`}, added by a card`;
+};
 
 /** Nobody's plays: a row drawn outside a thread has no card on its post to read. */
 const NO_PLAYS = createPlays();
@@ -106,6 +110,7 @@ const STAMP_MS = 1400;
  */
 export function useReactionChips(act: Id, author: Id | null, tallies: Tallies, mine: Mine, plays: Plays = NO_PLAYS) {
   const { instance, ui } = useKayfa();
+  const secrets = useSecrets();
   const player = usePlayer();
   const tally = useTally(tallies, act);
   const own = useMine(mine, act);
@@ -135,7 +140,7 @@ export function useReactionChips(act: Id, author: Id | null, tallies: Tallies, m
     const emoji = emojiOfKey(key);
     if (emoji === null) return null;
     const kind = kindOf(key);
-    return { key, name: localName(emoji, label(kind)), emoji, quadrant: kind?.quadrant ?? null, count, open: kind?.ended !== true, pending, local: true };
+    return { key, name: localName(emoji, label(kind), secrets), emoji, quadrant: kind?.quadrant ?? null, count, open: kind?.ended !== true, pending, local: true };
   };
   /* A pending kind is drawn as its tally's count and one more (its own press), and a kind with no chip yet gets one. */
   const counted = [...new Set([...Object.keys(tally).filter((k) => (tally[k] ?? 0) > 0), ...waiting.map((p) => p.kind)])];
@@ -453,7 +458,7 @@ function RowView({ pickerAt = 'row', row, loose }: Props & { readonly row: React
             const yours = waits === null && kinds.has(r.key);
             const face = (
               <span className="kb-meta-tile-in" aria-hidden="true">
-                <span className="kb-reaction-emoji">{r.emoji}</span>
+                <span className="kb-reaction-emoji"><EmojiText text={r.emoji} /></span>
                 {n === null ? '' : <>{' '}<span className="kb-reaction-count"><span key={n}>{n}</span></span></>}
                 {waits !== null && reduced && <span className="kb-reaction-grace">{left5}</span>}
               </span>

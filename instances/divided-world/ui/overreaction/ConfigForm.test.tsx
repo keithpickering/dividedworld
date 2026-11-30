@@ -59,6 +59,135 @@ describe('Overreaction\'s form', () => {
     expect(screen.getByText('💀 will score as Down on this post.')).toBeInTheDocument();
   });
 
+  test('a mapped emoji fixes its quadrant: the radios go, onChange carries the map\'s quadrant, and the line says so', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Held onChange={onChange} />);
+    await user.type(field(), '😆');
+    expect(onChange).toHaveBeenLastCalledWith({ emoji: '😆', quadrant: 'excitedPositive' });
+    expect(overreaction.validateConfig(onChange.mock.calls.at(-1)![0]).ok).toBe(true);
+    expect(screen.queryByRole('group', { name: 'Scores as' })).toBeNull();
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    expect(screen.getByText('😆 scores as Up here.')).toBeInTheDocument();
+    expect(field()).toHaveAccessibleDescription(expect.stringContaining('One emoji. Your keyboard\'s emoji picker works here.'));
+  });
+
+  test('the fixed line and the chosen line are announced as status', async () => {
+    const user = userEvent.setup();
+    render(<Held onChange={vi.fn()} />);
+    await user.type(field(), '😆');
+    expect(screen.getByRole('status')).toHaveTextContent('😆 scores as Up here.');
+    await user.clear(field());
+    await user.type(field(), '🦆');
+    await user.click(screen.getByRole('radio', { name: labels.boredNegative }));
+    expect(screen.getByRole('status')).toHaveTextContent('🦆 will score as Down on this post.');
+  });
+
+  test('replacing a mapped emoji with an unmapped one sends the emoji with no quadrant', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Held onChange={onChange} />);
+    await user.type(field(), '😆');
+    await user.clear(field());
+    await user.type(field(), '🦆');
+    expect(onChange).toHaveBeenLastCalledWith({ emoji: '🦆' });
+  });
+
+  test('a toned gesture is mapped, and padding around a mapped emoji does not stop it', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Held onChange={onChange} />);
+    await user.type(field(), '✌🏽');
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    expect(onChange).toHaveBeenLastCalledWith({ emoji: '✌🏽', quadrant: 'excitedPositive' });
+    await user.clear(field());
+    await user.type(field(), ' 😆 ');
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    expect(onChange).toHaveBeenLastCalledWith({ emoji: ' 😆 ', quadrant: 'excitedPositive' });
+  });
+
+  test('an emoji the map leaves out keeps the radios, and typing one after a mapped emoji brings them back', async () => {
+    const user = userEvent.setup();
+    render(<Held onChange={vi.fn()} />);
+    await user.type(field(), '😆');
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    await user.clear(field());
+    await user.type(field(), '🦆');
+    expect(screen.getAllByRole('radio')).toHaveLength(4);
+    expect(screen.queryByText(/scores as Up here/u)).toBeNull();
+  });
+
+  test('an emoji that reads two ways shows only the radios it may take, and sends the one chosen', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Held onChange={onChange} />);
+    await user.type(field(), '😎');
+    expect(screen.getByRole('group', { name: 'Scores as' })).toBeInTheDocument();
+    expect(screen.getAllByRole('radio').map((r) => r.closest('label')!.textContent)).toEqual(['Up', 'Cool']);
+    expect(screen.queryByText(/scores as .* here/u)).toBeNull();
+    await user.click(screen.getByRole('radio', { name: 'Cool' }));
+    expect(onChange).toHaveBeenLastCalledWith({ emoji: '😎', quadrant: 'calmPositive' });
+    expect(overreaction.validateConfig(onChange.mock.calls.at(-1)![0]).ok).toBe(true);
+    expect(screen.getByRole('status')).toHaveTextContent('😎 will score as Cool on this post.');
+  });
+
+  test('an emoji that reads three ways shows exactly those three radios', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Held onChange={onChange} />);
+    await user.type(field(), '💔');
+    expect(screen.getAllByRole('radio').map((r) => r.closest('label')!.textContent)).toEqual(['Warm', 'Cool', 'Down']);
+    await user.click(screen.getByRole('radio', { name: 'Warm' }));
+    expect(onChange).toHaveBeenLastCalledWith({ emoji: '💔', quadrant: 'excitedNegative' });
+    expect(overreaction.validateConfig(onChange.mock.calls.at(-1)![0]).ok).toBe(true);
+  });
+
+  test('an anxious face 😰 offers exactly Heat and Groan, and sends the one chosen', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Held onChange={onChange} />);
+    await user.type(field(), '😰');
+    expect(screen.getAllByRole('radio').map((r) => r.closest('label')!.textContent)).toEqual(['Warm', 'Down']);
+    await user.click(screen.getByRole('radio', { name: 'Down' }));
+    expect(onChange).toHaveBeenLastCalledWith({ emoji: '😰', quadrant: 'boredNegative' });
+    expect(overreaction.validateConfig(onChange.mock.calls.at(-1)![0]).ok).toBe(true);
+  });
+
+  test('a toned 👌🏽 shows exactly its two allowed radios', async () => {
+    const user = userEvent.setup();
+    render(<Held onChange={vi.fn()} />);
+    await user.type(field(), '👌🏽');
+    expect(screen.getAllByRole('radio').map((r) => r.closest('label')!.textContent)).toEqual(['Up', 'Cool']);
+  });
+
+  test('a quadrant chosen for one emoji is dropped when the next emoji does not allow it, and a fixed one replaces it', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Held onChange={onChange} />);
+    await user.type(field(), '😎');
+    await user.click(screen.getByRole('radio', { name: 'Cool' }));
+    await user.clear(field());
+    await user.type(field(), '😡');
+    expect(onChange).toHaveBeenLastCalledWith({ emoji: '😡', quadrant: 'excitedNegative' });
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    await user.clear(field());
+    await user.type(field(), '😢');
+    expect(onChange).toHaveBeenLastCalledWith({ emoji: '😢' });
+    expect(screen.getAllByRole('radio').map((r) => r.closest('label')!.textContent)).toEqual(['Cool', 'Down']);
+  });
+
+  test('a chosen quadrant is cleared when it is not on the new emoji\'s list', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Held onChange={onChange} />);
+    await user.type(field(), '😎');
+    await user.click(screen.getByRole('radio', { name: 'Up' }));
+    await user.clear(field());
+    await user.type(field(), '😢');
+    expect(onChange).toHaveBeenLastCalledWith({ emoji: '😢' });
+    for (const r of screen.getAllByRole('radio')) expect(r).not.toBeChecked();
+  });
+
   test('the labels come from the instance, in the picker\'s order', () => {
     render(<Held onChange={vi.fn()} />);
     expect(screen.getAllByRole('radio').map((r) => r.closest('label')!.textContent)).toEqual(QUADRANTS.map((q) => labels[q]));

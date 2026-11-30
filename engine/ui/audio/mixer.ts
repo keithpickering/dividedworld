@@ -4,8 +4,10 @@
  * under node with no browser, and the page hands it the real ones.
  *
  * `play` and `loop` return promises, not values: a sound is fetched and decoded before it sounds, and both are async, so the
- * plan's `{ lengthMs } | null` is a promise of it. Nothing is queued: a call before `unlock()`, or on a bus that is off,
- * resolves null at once and fetches nothing. A file is fetched and decoded once a page, by a play or by `warm`; a failure resolves
+ * plan's `{ lengthMs } | null` is a promise of it. A `play` before `unlock()`, or any call on a bus that is off,
+ * resolves null at once and fetches nothing: a one-shot marks a moment, and sounding late would be wrong. A `loop` asked for on a bus that is on before `unlock()` waits
+ * for it instead, and starts then (unless its `cancelled()` is true by then, or its bus was turned off meanwhile), because a loop is a state that
+ * should hold for as long as its owner keeps it, and a reader who scrolled to it before the first gesture would otherwise never hear it. A file is fetched and decoded once a page, by a play or by `warm`; a failure resolves
  * null for that play and is tried again on the next, and the mixer never throws into its caller. `warm` fetches at once and decodes
  * at the first unlock (once unlocked, at once), and a bus that is off fetches nothing until it is turned on. A play may ask for a
  * `lateMs`: if its sound cannot start within that long of the call, it is dropped and resolves null rather than sounding late. A
@@ -72,6 +74,9 @@ export interface Mixer {
   /**
    * A loop starts at gain 0, silent until its owner's `setGain` raises it. `cancelled` is asked once the sound is decoded: true resolves null
    * with no source made and no group voice replaced, for an owner that gave up while the file loaded.
+   * Asked before the unlock on a bus that is on, a loop waits for the unlock and then goes the same way (a one-shot does not wait: it would sound late).
+   * Each such request first drops the waiting loops whose `cancelled()` is true (they resolve null), so only the loops still wanted are held.
+   * A bus that is off answers null at once, and a bus turned off while a loop waits answers null at the unlock.
    */
   loop(slot: SoundSlot, o?: { group?: string; onStop?: (why: LoopStop) => void; cancelled?: () => boolean }): Promise<LoopHandle | null>;
   /**
@@ -117,6 +122,8 @@ export function createMixer(deps: MixerDeps): Mixer {
   const voices = new WeakMap<MediaElementLike, GainNodeLike>();
   /** The elements given before the unlock, each with the way to attach it; emptied at the unlock, and a handle's stop takes its own out. Bounded by the elements a page makes before its first gesture. */
   const unattached = new Set<(c: AudioContextLike) => void>();
+  /** The loops asked for before the unlock, each with the way to wake it; `open` empties the set, and each new request first drops the cancelled ones, so it holds only the loops still wanted. */
+  const loopsBeforeUnlock = new Set<{ cancelled?: () => boolean; go: () => void }>();
   /** The mixer's clock in milliseconds (the context's own clock, in seconds, is always `c.currentTime`). */
   const clockMs = deps.now ?? (() => performance.now());
 
@@ -197,6 +204,9 @@ export function createMixer(deps: MixerDeps): Mixer {
     if (!ctx) {
       ctx = c;
       for (const slot of warmed.values()) warmSlot(slot);
+      const asleep = [...loopsBeforeUnlock];
+      loopsBeforeUnlock.clear();
+      for (const l of asleep) l.go();
       const attach = [...unattached];
       unattached.clear();
       for (const a of attach) a(c);
@@ -408,6 +418,15 @@ export function createMixer(deps: MixerDeps): Mixer {
     },
     async loop(slot, o = {}) {
       try {
+        if (!ctx && buses[slot.bus].on) {
+          /* A waiter that gave up is woken to answer null (ctx is still null, so `ready` says so) and leaves the set, so a reader scrolling past many posts holds only the live ones. */
+          for (const l of [...loopsBeforeUnlock]) {
+            let gone = false;
+            try { gone = l.cancelled?.() === true; } catch { gone = true; }
+            if (gone) { loopsBeforeUnlock.delete(l); l.go(); }
+          }
+          await new Promise<void>((go) => { loopsBeforeUnlock.add({ cancelled: o.cancelled, go }); });
+        }
         const r = await ready(slot);
         if (!r || o.cancelled?.()) return null;
         const { c, buffer } = r;

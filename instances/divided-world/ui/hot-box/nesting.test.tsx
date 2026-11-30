@@ -23,6 +23,7 @@ import { createFake } from '../../../../engine/ui/data/fake.ts';
 import { renderIn } from '../../../../engine/ui/test-world.tsx';
 import { instance } from '../../index.ts';
 import { cardsUi } from '../cards.ts';
+import { sounds } from '../sounds.ts';
 import { forgetScratch, resetFogLadder } from './Effect.tsx';
 /*
  * The cards' effects are lazy (their `ui.ts`): a first draw imports the module, which takes real time, while `ready` waits in fake time
@@ -117,7 +118,7 @@ function mount(cards: readonly Act[]) {
       </div>
     </PlayProvider>
   );
-  const out = renderIn(world, page, { instance, cards: cardsUi });
+  const out = renderIn(world, page, { instance, cards: cardsUi, sounds });
   return { plays, ...out };
 }
 type Page = ReturnType<typeof mount>;

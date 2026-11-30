@@ -481,6 +481,11 @@ export interface InstanceUi {
    * order they were played in (a stack of one card is latest outermost). The fold (`foldsRow`) is outside all of them and is not listed. `rowOrderProblems` holds it to the cards.
    */
   readonly rowOrder?: readonly string[];
+  /**
+   * The instance's secret emoji pool (docs/plans/2026-11-29-secret-emoji-design.md, section 3): each entry's `hash` is `codewordHash` of its codeword (the codeword is never written here),
+   * its spoken `name`, and its picture's address (`art`). A codeword in a post's plain words, and a reaction's chip or picker button for one, is drawn as its picture. Absent means none.
+   */
+  readonly secretEmoji?: readonly { readonly hash: string; readonly name: string; readonly art: string }[];
   /** Each class's look, by the class's key. */
   readonly classLooks: Readonly<Record<string, ClassLook>>;
   /**

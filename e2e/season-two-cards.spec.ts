@@ -20,7 +20,7 @@ import { DIAL_STEP } from '../instances/divided-world/ui/tune-it-out/tuning.ts';
  * it is drawn (`plant`): a head pushed past the border, a key that does nothing, a close that really closes, a layer that takes no pointer. It never removes the card or skips the action, and the case fails at the assertion its comment names.
  * Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run, so a misspelled poison cannot pass for a green case.
  */
-const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-lock', 'tune-reload', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-open', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'axe-small', 'yws-offset'] as const;
+const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-open', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'axe-small', 'yws-offset'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key) && !key.startsWith('season-two')) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/season-two-cards.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: string): boolean => { if (!(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`poisoned('${key}'): not in POISON_KEYS`); return POISONED.has(key) || POISONED.has('all'); };
@@ -30,7 +30,7 @@ const DESK = { width: 1280, height: 800 } as const;
 const PHONE = { width: 390, height: 844 } as const;
 
 /** The plays' ids, fixed so that a reload names the same play (a reader's memory is keyed by it). */
-const PLAY = { heads: '00000000-0000-4000-8000-000000000a01', slog: '00000000-0000-4000-8000-000000000a02', tune: '00000000-0000-4000-8000-000000000a03', ads: '00000000-0000-4000-8000-000000000a04', present: '00000000-0000-4000-8000-000000000a05', curtains: '00000000-0000-4000-8000-000000000a06', hotbox: '00000000-0000-4000-8000-000000000a07' } as const;
+const PLAY = { heads: '00000000-0000-4000-8000-000000000a01', slog: '00000000-0000-4000-8000-000000000a02', tune: '00000000-0000-4000-8000-000000000a03', ads: '00000000-0000-4000-8000-000000000a04', present: '00000000-0000-4000-8000-000000000a05', curtains: '00000000-0000-4000-8000-000000000a06', hotbox: '00000000-0000-4000-8000-000000000a07', whoops: '00000000-0000-4000-8000-000000000a8' } as const;
 
 const WORDS = 'The physics in the original engine were never the problem, and I will say so again. I played forty of the contest entries last weekend, and the ones that felt good all used the default settings. Anyway the new level editor is fine. Stop asking for slopes. That is all, and I will not be taking questions. Thank you for reading, and good night.';
 const TAG = 'THE-WORDS-OF-THE-SEASON-TWO-POST';
@@ -149,6 +149,42 @@ test('Heads Will Roll: a click catches a head, and its count rises after the gra
   await expect(head, 'and the head is the reader\'s own, no longer pending').not.toHaveAttribute('data-pending', '');
   await expect(head).toHaveAttribute('data-yours', '');
   expect(await countOf(head), 'the count is one more than it was').toBe(3);
+});
+
+/**
+ * Heads Will Roll under Whoops! played after it: the heads are drawn over the ink, as the reactions row is, and a press on one catches it at once, with no scrub first. The ink
+ * made the words inert while any line was covered, and the heads were inside them (Whoops! nested outside), so a head over the ink took no press until the ink was scrubbed away.
+ * Nor does a press that starts on a head scrub the ink, dragged across it.
+ * Poison `heads-ink`: the heads put back inside an inert element, as they were inside the ink's words. `heads-ink-lift`: the heads' layer not lifted over the ink (`data-kb-over-ink`), so a
+ * press on a head starts a scrub too.
+ */
+/* Three layers of Whoops! over Heads Will Roll, played after it: enough ink that a line of the words is covered. */
+const INKS: readonly Play[] = [2591, 202, 77].map((seed, i) => ({ card: 'whoops', id: `${PLAY.whoops}${i}`, layer: i + 1, config: { color: ['#19e3ff', '#ff3d7f', '#ffd23f'][i]!, seed } }));
+test('Heads Will Roll under Whoops! ink: a press on a head catches it at once, and scrubs nothing', async ({ page }) => {
+  await page.clock.install({ time: Date.now() });
+  await open(page, { ...HEADS, plays: [...HEADS.plays, ...INKS] });
+  await expect(area(page).locator('canvas.kb-whoops-ink').first(), 'the ink is on the post').toBeAttached({ timeout: 10_000 });
+  /* Under the cover contract ("An obstacle blocks only what it sits on") the ink's words are never inert as a whole: the words it covers are drawn covered, and the press gate holds them. */
+  await expect(area(page).locator('[data-kb-covered]').first(), 'the ink covers some of the words').toBeAttached({ timeout: 10_000 });
+  await expect(area(page).locator('[data-kb-whoops-layout]'), 'the words are not inert as a whole').not.toHaveAttribute('inert', '');
+  const head = headOf(page, 'thumbs-up');
+  await expect(head).toBeVisible();
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+  const washed = () => area(page).locator('.kb-whoops').getAttribute('data-kb-washed');
+  const before = await washed();
+  /* The defect: the heads inside an inert element, as they were inside the ink's words. Fails at "the catch is pending". */
+  await plant(page, 'heads-ink', () => document.querySelector('article:has(.dw-hwr) .dw-hwr')?.setAttribute('inert', ''), undefined);
+  /* The defect: the heads' layer not lifted over the ink. Fails at "scrubbed none of the ink". */
+  await plant(page, 'heads-ink-lift', () => document.querySelector('article:has(.dw-hwr) .dw-hwr-heads')?.removeAttribute('data-kb-over-ink'), undefined);
+  /* A press on the head dragged across the ink: a stroke started there would wash a share the layers' numbers show. */
+  const r = await borderBox(head);
+  const [x, y] = [(r.left + r.right) / 2, (r.top + r.bottom) / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  for (let i = 1; i <= 12; i++) await page.mouse.move(x + i * 15, y + (i % 2) * 20);
+  await page.mouse.up();
+  await expect(head, 'the catch is pending: the press reached the head through the ink').toHaveAttribute('data-pending', '');
+  expect(await washed(), 'the press on the head, dragged across the ink, scrubbed none of it').toBe(before);
 });
 
 /**
@@ -411,6 +447,91 @@ test('Tune It Out: arrow keys turn each dial, and the snow and the roll change w
   expect(rollNear?.toLowerCase(), 'on the station the picture is steady').toContain('steady');
   /* Each dial is readable whatever the other is: the first still says what it says. */
   expect(await fine(page).getAttribute('aria-valuetext')).toContain('clear');
+});
+
+/**
+ * Poison `tune-chan-roll`: the channel's strip put back to the top every few milliseconds and after each frame's own write, so its picture never rolls.
+ */
+test('Tune It Out: another channel rolls with the hold, and steadies on its own station', async ({ page }) => {
+  await open(page, TUNE);
+  await expect(set(page)).toBeVisible();
+  /* The stations are the reader's dice, and a channel's x can sit on the post's (a channel is kept away from the post on the plane, not on each dial). So the set is
+     given known stations, its first channel standing clear of the post and of the others on the fine tuning, and the page is loaded again to read them. */
+  const dealt = (await page.evaluate((id) => JSON.parse(localStorage.getItem(`kb-reader:${id}`) ?? 'null') as { deal?: string[] } | null, PLAY.tune))?.deal;
+  const chan = { x: 0.2, y: 0.3 };
+  await page.evaluate(([id, seeded]) => localStorage.setItem(`kb-reader:${id}`, seeded), [PLAY.tune, JSON.stringify({ station: { x: 0.85, y: 0.5 }, dials: { x: 0.5, y: 0.5 }, channels: [chan, { x: 0.45, y: 0.8 }, { x: 0.65, y: 0.2 }], ...(dealt ? { deal: dealt } : {}) })] as const);
+  await page.reload();
+  await open(page, TUNE);
+  await expect(set(page)).toBeVisible();
+  expect((await keptSet(page, PLAY.tune))?.channels[0], 'the set reads the stations it was given').toEqual(chan);
+  /* The defect: the channel's strip never leaves the top. Fails at "the channel's picture rolls". */
+  await plant(page, 'tune-chan-roll', () => { const home = () => { const r = document.querySelector('.dw-tune-chan-roll'); if (r) r.scrollTop = 0; }; setInterval(home, 5); const again = () => { home(); requestAnimationFrame(again); }; requestAnimationFrame(again); }, undefined);
+  const strip = set(page).locator('.dw-tune-chan-roll');
+  /* The scroll over a stretch of frames: how far the strip moved, as the least and the most it stood at. */
+  const spread = async (): Promise<number> => {
+    const seen: number[] = [];
+    for (let i = 0; i < 12; i++) { seen.push(await strip.evaluate((el) => el.scrollTop)); await frames(page, 2); }
+    return Math.max(...seen) - Math.min(...seen);
+  };
+  /* The fine tuning on the channel puts its picture on the screen (the snow thins); the hold far from the channel's own rolls it. */
+  await turnDialTo(page, fine(page), chan.x);
+  await expect.poll(() => strip.evaluate((el) => getComputedStyle(el).display), { message: 'the channel\'s picture is on the screen' }).not.toBe('none');
+  await turnDialTo(page, holdDial(page), chan.y > 0.5 ? 0 : 1);
+  await expect.poll(spread, { message: 'the channel\'s picture rolls', timeout: 10_000 }).toBeGreaterThan(8);
+  /* The hold on the channel's own: the picture stands where it is. */
+  await turnDialTo(page, holdDial(page), chan.y);
+  expect((await holdDial(page).getAttribute('aria-valuetext'))?.toLowerCase(), 'on the channel the hold says steady').toContain('steady');
+  await frames(page, 4);
+  expect(await spread(), 'on the channel\'s own hold its picture stays put').toBeLessThanOrEqual(3);
+  /* The picture is a clip's or a drawn channel's, and its copy in the second frame is drawn from it: the copy has a pixel that is not black once it plays. */
+  await expect.poll(() => set(page).locator('canvas.dw-tune-chan-copy').evaluate((c) => {
+    const k = c as HTMLCanvasElement;
+    const d = k.getContext('2d')!.getImageData(0, 0, k.width, k.height).data;
+    for (let i = 0; i < d.length; i += 4) if (d[i]! + d[i + 1]! + d[i + 2]! > 30) return true;
+    return false;
+  }), { message: 'the copy in the second frame holds a picture', timeout: 15_000 }).toBe(true);
+});
+
+/**
+ * Poison `tune-hiss`: a looping source's start does nothing, so the hiss never plays.
+ */
+test('Tune It Out: the hiss plays when the post was in view before the first gesture', async ({ page }) => {
+  /* Each looping source started, and the gain node it connects to, are written down before the page's own code runs. */
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __loops: { gain: GainNode | null }[] };
+    w.__loops = [];
+    const started = new Map<AudioBufferSourceNode, { gain: GainNode | null }>();
+    const connect = AudioNode.prototype.connect as (this: AudioNode, ...a: unknown[]) => unknown;
+    AudioNode.prototype.connect = function (this: AudioNode, ...a: unknown[]) {
+      if (this instanceof AudioBufferSourceNode && this.loop && a[0] instanceof GainNode) { const r = started.get(this) ?? { gain: null }; r.gain = a[0]; started.set(this, r); }
+      return connect.apply(this, a);
+    } as never;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (this: AudioBufferSourceNode, ...a: unknown[]) {
+      if (this.loop) { const r = started.get(this) ?? { gain: null }; started.set(this, r); w.__loops.push(r); }
+      return (start as (...b: unknown[]) => void).apply(this, a);
+    } as never;
+  });
+  /* The defect: a looping source never starts. Fails at "the hiss is playing". */
+  if (poisoned('tune-hiss')) await page.addInitScript(() => { const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (this: AudioBufferSourceNode, ...a: unknown[]) { if (this.loop) return; return (start as (...b: unknown[]) => void).apply(this, a); } as never; });
+  await open(page, TUNE);
+  await expect(set(page)).toBeVisible();
+  /* Game sound goes on after the spec's quiet (init scripts run in the order they were added), and the set is given known stations on static. */
+  await page.addInitScript(() => { try { sessionStorage.setItem('kb-demo-preferences', JSON.stringify({ gameSound: 'on' })); } catch { /* not kept */ } });
+  const dealt = (await page.evaluate((id) => JSON.parse(localStorage.getItem(`kb-reader:${id}`) ?? 'null') as { deal?: string[] } | null, PLAY.tune))?.deal;
+  await page.evaluate(([id, seeded]) => localStorage.setItem(`kb-reader:${id}`, seeded), [PLAY.tune, JSON.stringify({ station: { x: 0.85, y: 0.5 }, dials: { x: 0.02, y: 0.02 }, channels: [{ x: 0.2, y: 0.3 }, { x: 0.45, y: 0.8 }, { x: 0.65, y: 0.2 }], ...(dealt ? { deal: dealt } : {}) })] as const);
+  await page.reload();
+  await open(page, TUNE);
+  await expect(set(page)).toBeVisible();
+  /* The set has shown for a second with no gesture: the hiss was asked for while the mixer was locked. */
+  await page.waitForTimeout(1000);
+  const started = () => page.evaluate(() => (globalThis as unknown as { __loops: unknown[] }).__loops.length);
+  expect(await started(), 'nothing sounds before the first gesture (the mixer is still locked, so the hiss waits)').toBe(0);
+  await fine(page).focus();
+  await page.keyboard.press('ArrowRight');
+  const playing = () => page.evaluate(() => (globalThis as unknown as { __loops: { gain: GainNode | null }[] }).__loops.filter((l) => (l.gain?.gain.value ?? 0) > 0.3).length);
+  /* A slow runner decodes the hiss after the unlock; the poll ends as soon as it plays. */
+  await expect.poll(playing, { message: 'the hiss is playing', timeout: 5000 }).toBe(1);
 });
 
 /**

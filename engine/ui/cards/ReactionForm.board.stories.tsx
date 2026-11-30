@@ -13,6 +13,7 @@ import { usePlayer } from '../player.tsx';
 import { useLocation } from '../router.tsx';
 import { usePlay } from './play.tsx';
 import { cardOf } from '../story.tsx';
+import { screen, userEvent } from 'storybook/test';
 
 /** The card whose play form this draws: a card that adds a reaction to one post. */
 const REACTION = 'overreaction';
@@ -68,3 +69,10 @@ type S = StoryObj<typeof Scene>;
 /** The reaction card's play form: an emoji field and the four quadrants it can score as, nothing chosen until the player chooses. */
 export const Form: S = {};
 export const FormPhone: S = { parameters: { moment: '02-phone' } };
+/** Overreaction's form with 😆 typed: a mapped emoji, so its quadrant is fixed by the map and the radios are gone. */
+export const Typed: S = {
+  /* The play form is portaled out of the story's container, so the field is found on the whole screen. */
+  play: async () => {
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Emoji' }, { timeout: 5000 }), '😆');
+  },
+};

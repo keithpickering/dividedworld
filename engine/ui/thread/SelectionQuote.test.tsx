@@ -13,6 +13,8 @@ import { RouterProvider } from '../router.tsx';
 import { SelectionQuote } from './SelectionQuote.tsx';
 import { createCovers, registerCovers } from '../cards/obscure.ts';
 import type { Act } from '../data/api.ts';
+import { KayfaProvider, type Kayfa } from '../context.tsx';
+import { codewordHash } from '../../rules/emoji.ts';
 
 beforeEach(() => {
   vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } });
@@ -490,5 +492,17 @@ describe('the offer is judged once, when the selection has settled', () => {
     expect(second).not.toBe(first);
     act(() => { document.querySelector('.kb-selection-quote')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
     expect(quoted).toEqual(['aaa']);
+  });
+});
+
+describe('a secret emoji in a quote', () => {
+  test('a selection over a post holding one reads its codeword exactly once', () => {
+    const entry = { hash: codewordHash(':example:'), name: 'a grinning face', art: 'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E' };
+    const { container } = render(<RouterProvider><KayfaProvider value={{ ui: { secretEmoji: [entry] } } as unknown as Kayfa}><article className="kb-act" data-kb-seq="1"><div className="kb-act-main"><BbCode text="hi :example: there" /></div></article></KayfaProvider></RouterProvider>);
+    const body = container.querySelector<HTMLElement>('.kb-bb')!;
+    expect(body.querySelector('img')).not.toBeNull();
+    const read = readRange(range(body, 0, body, body.childNodes.length));
+    expect(read?.text.split(':example:').length).toBe(2);
+    expect(read?.text.replace(/\s+/gu, ' ')).toBe('hi :example: there');
   });
 });
