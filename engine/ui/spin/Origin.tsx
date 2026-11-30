@@ -30,7 +30,7 @@ import { ReactionRowScope } from '../reactions/Reactions.tsx';
 import { useLooseReactions } from '../thread/loose.ts';
 import { useLensStore } from '../cards/Lens.tsx';
 import { PostMarks } from '../cards/Marks.tsx';
-import { MomentView } from '../cards/Moment.tsx';
+import { MomentView, useShownMoment } from '../cards/Moment.tsx';
 import { createPlays, effectCards, holdsEffects, homeOf, keepingKeys, markedPlays, playOf, readEffects, readRewinds, rewindCards, shownPlays, usePlays, useRewound, type Plays } from '../cards/plays.ts';
 import type { CardPlay, CardView } from '../cards/types.ts';
 import { useKayfa } from '../context.tsx';
@@ -273,10 +273,15 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
   ) : null;
   /* The Lens store's run of the box's moment (Reset adds one), which keys the moment row's fold and cover state. */
   const run = useSyncExternalStore(lens.subscribe, () => (momentKey === null ? 0 : lens.run(momentKey)), () => 0);
+  /* A live box also takes the page's shown moment when it is of a play on the box's post (opened from the box's marks, As it landed), as a thread's post does (Post.tsx): its row is then that moment's. */
+  const shownMoment = useShownMoment(lens);
+  const momentHere = momentKey === null && shownMoment !== null && played.some((p) => p.id === shownMoment);
+  const keptHere = useSyncExternalStore(lens.subscribe, () => (momentHere ? lens.kept(shownMoment) : undefined), () => undefined);
+  const runHere = useSyncExternalStore(lens.subscribe, () => (momentHere ? lens.run(shownMoment) : 0), () => 0);
   /* The box's row (thread/row.tsx): the post's own where the box shows it live, the moment's where it shows a moment (none while that is unread), and no row state for anything else. */
-  const inMoment = useMomentRow(momentKey === null ? null : kept ?? null, run, momentKey ?? undefined);
+  const inMoment = useMomentRow(momentKey === null ? keptHere ?? null : kept ?? null, momentKey === null ? runHere : run, momentKey ?? (momentHere ? shownMoment : undefined));
   const { fold, cover, fill } = usePostRow({
-    plays, actId: originId, eligible: momentKey === null ? act !== null && isPostLike(act.kind) : inMoment !== null, now: api.now(), cards: ui.cards, order: ui.rowOrder, article: box, ...inMoment,
+    plays, actId: originId, eligible: momentKey === null && inMoment === null ? act !== null && isPostLike(act.kind) : inMoment !== null, now: api.now(), cards: ui.cards, order: ui.rowOrder, article: box, ...inMoment,
   });
   const postKey = kept === undefined || kept === null ? null : kept.version.id;
   /*
