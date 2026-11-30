@@ -170,11 +170,10 @@ export function underBand(row: HTMLElement): boolean {
   return row.previousElementSibling?.classList.contains('kb-origin-head') === true;
 }
 
-/** The content area of `row`: the first element carrying `data-kb-content-area` in it that is not inside a nested ORIGIN box (`.kb-origin`), whose area is that box's own. */
+/**
+ * The content area of `row`: its child that carries `data-kb-content-area` (a thread's `.kb-act-main`, the ORIGIN box's `.kb-origin-area`, the front door's). Only a child: a nested ORIGIN box's
+ * area lies deeper and is that box's own, and an effect that fills the row asks this on every frame it judges, so it reads the row's children and never searches the post.
+ */
 export function areaOfRow(row: HTMLElement): HTMLElement | null {
-  for (const area of row.querySelectorAll<HTMLElement>('[data-kb-content-area]')) {
-    const box = area.closest('.kb-origin');
-    if (!box || box === row || !row.contains(box)) return area;
-  }
-  return null;
+  return row.querySelector<HTMLElement>(':scope > [data-kb-content-area]');
 }
