@@ -4,6 +4,7 @@
  * which also fake requestAnimationFrame and performance.now, so a move is timed by the frames that pass.
  */
 import { act, renderHook } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { IDLE_MS, useSponge, type Sponge } from './useSponge.ts';
 
@@ -126,6 +127,42 @@ describe('useSponge', () => {
     expect(vi.getTimerCount()).toBe(0);
     vi.advanceTimersByTime(3000);
     expect(sounds.now.loop.mock.calls.length).toBe(count);
+  });
+
+  test('after unmount a late move, pen or hover starts no loop and plays no take, and no frame is left running', () => {
+    const { result, unmount } = renderHook(() => useSponge({ goop: true }));
+    const s = result.current;
+    unmount();
+    scrub(s, 6, true);
+    act(() => { s.pen(300); s.hover(true); });
+    frames(64);
+    expect(sounds.now.loop).not.toHaveBeenCalled();
+    expect(takes()).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test('a frame already queued when the hook unmounts starts no loop', () => {
+    const { result, unmount } = renderHook(() => useSponge({ goop: true }));
+    act(() => { result.current.hover(true); });
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    unmount();
+    vi.advanceTimersByTime(3000);
+    expect(sounds.now.loop).not.toHaveBeenCalled();
+  });
+
+  test('under StrictMode the loops and takes still work, and unmount stops every loop', () => {
+    const { result, unmount } = renderHook(() => useSponge({ goop: true }), { wrapper: StrictMode });
+    scrub(result.current, 6);
+    expect(takes().length).toBeGreaterThan(0);
+    drive(result.current, { x: 0, y: 0 }, 16, 0, 30);
+    act(() => { result.current.hover(true); });
+    frames(5);
+    const started = [...sounds.handles];
+    expect(loopKeys()).toContain('sponge.swipe');
+    expect(loopKeys()).toContain('sponge.drips');
+    unmount();
+    for (const h of started) expect(h.stop).toHaveBeenCalledWith(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   test('the returned object is the same across renders, and two hooks key their loops apart', () => {

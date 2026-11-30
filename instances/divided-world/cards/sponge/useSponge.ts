@@ -49,6 +49,8 @@ export function useSponge(o: { readonly goop: boolean }): Sponge {
   const voice = useRef<Voice | null>(null);
   const held = useRef(new Map<LoopName, Held>());
   const cleanup = useRef<() => void>(() => undefined);
+  /** Set by the mount effect, cleared by its cleanup (StrictMode runs the pair twice); a late call after unmount does nothing. */
+  const live = useRef(false);
   const frame = useRef({ raf: 0, last: null as number | null, quiet: 0 });
 
   const sponge = useMemo<Sponge>(() => {
@@ -62,6 +64,7 @@ export function useSponge(o: { readonly goop: boolean }): Sponge {
 
     const tick = (now: number) => {
       f.raf = 0;
+      if (!live.current) return;
       const ms = Math.min(f.last === null ? 16 : now - f.last, MAX_FRAME_MS);
       f.last = now;
       if (ms <= 0) { f.raf = requestAnimationFrame(tick); return; }
@@ -83,6 +86,7 @@ export function useSponge(o: { readonly goop: boolean }): Sponge {
     };
 
     const wake = () => {
+      if (!live.current) return;
       f.quiet = 0;
       if (!f.raf && typeof requestAnimationFrame === 'function') f.raf = requestAnimationFrame(tick);
     };
@@ -97,16 +101,20 @@ export function useSponge(o: { readonly goop: boolean }): Sponge {
 
     return {
       move(a, b, overInk) {
+        if (!live.current) return;
         const take = v.wash(b.x - a.x, b.y - a.y, performance.now(), overInk);
         if (take) void sound.current!.play(`sponge.scrub-${take.kind}-${take.n}`, { group: 'sponge.scrub', voices: 2, fadeMs: 40, rate: take.rate });
         wake();
       },
-      pen(px) { v.pen(px); wake(); },
+      pen(px) { if (live.current) { v.pen(px); wake(); } },
       end() { v.end(); },
-      hover(on) { v.hover(on); if (on) wake(); },
+      hover(on) { if (!live.current) return; v.hover(on); if (on) wake(); },
     };
   }, []);
 
-  useEffect(() => () => cleanup.current(), []);
+  useEffect(() => {
+    live.current = true;
+    return () => { live.current = false; cleanup.current(); };
+  }, []);
   return sponge;
 }
