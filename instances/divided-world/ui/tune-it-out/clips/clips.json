@@ -113,50 +113,34 @@
   },
   {
     "key": "snuckles-1",
-    "caption": "[A cartoon: A Very Snuckles Christmas begins by the tree]",
-    "source": "/tmp/claude-0/-home-user-dividedworld/7eade912-4974-5a0b-a834-956c2b27953b/scratchpad/master.mkv",
+    "caption": "[A cartoon: Snuckles, Sonic and Tails open presents, and the Naughty Pirate arrives]",
+    "source": "A Very Snuckles Christmas (the owner's 2010 Flash animation, rendered from its SWF, credits cut), part 1",
     "start": "0",
-    "end": "50.75",
-    "duration": 50.81,
+    "end": "58.542",
+    "duration": 58.61,
     "webm": {
-      "bytes": 1814465,
-      "sha256": "f6ada0423ddf6af67eb8e88c5318e731da879cd7bede3da6cacdb3791d6299e4"
+      "bytes": 3239374,
+      "sha256": "248ea840f20df12d59a0b97483c3d4af27a52e0edf3bcc51229e1d5c839713ca"
     },
     "mp4": {
-      "bytes": 1611609,
-      "sha256": "8639f3c394282a47c62ba0dbf6b747b506ddaf81d25b5a5a07586a6da362f442"
+      "bytes": 2424596,
+      "sha256": "b717d3404310f13b36362f81cfc8c2b2f009f6f347fe5b5b3566a280db6523d9"
     }
   },
   {
     "key": "snuckles-2",
-    "caption": "[A cartoon: presents are opened, and a bearded pirate brings a gift]",
-    "source": "/tmp/claude-0/-home-user-dividedworld/7eade912-4974-5a0b-a834-956c2b27953b/scratchpad/master.mkv",
-    "start": "50.75",
-    "end": "108.958",
-    "duration": 58.31,
+    "caption": "[A cartoon: Snuckles gives the Naughty Pirate a gift and rides off into the night]",
+    "source": "A Very Snuckles Christmas (the owner's 2010 Flash animation, rendered from its SWF, credits cut), part 2",
+    "start": "58.542",
+    "end": "105",
+    "duration": 46.51,
     "webm": {
-      "bytes": 3144783,
-      "sha256": "5ae93334f851603a98e0ad0e6aced46a135569e970ce01e78c180ad0b7020cd9"
+      "bytes": 2562087,
+      "sha256": "34581338d44036333d6e7aa0f0117eb059507dff881e4a2e690fff05dc71b8a8"
     },
     "mp4": {
-      "bytes": 2098903,
-      "sha256": "90344b6cd72704b0f5d8249da20847bc2d8e90d61f4ba4f2ff29dd664c4762f5"
-    }
-  },
-  {
-    "key": "snuckles-3",
-    "caption": "[A cartoon: a motorcycle ride into the snowy night, then the credits]",
-    "source": "/tmp/claude-0/-home-user-dividedworld/7eade912-4974-5a0b-a834-956c2b27953b/scratchpad/master.mkv",
-    "start": "108.958",
-    "end": "179.85",
-    "duration": 70.92,
-    "webm": {
-      "bytes": 2311839,
-      "sha256": "1b8f5005b22a54adbe56cec2e3404eadbb603339748cc6b3b524e9e31834b9bd"
-    },
-    "mp4": {
-      "bytes": 1862999,
-      "sha256": "88ef0a4917ba0849639895dec8ea729218649cc064de36806c5036ccfede8d10"
+      "bytes": 2146376,
+      "sha256": "efbc6db1c6d3f368cc5ae6a07d60223ec8863a89aa428b4fa62eff80d1bb4c48"
     }
   }
 ]
