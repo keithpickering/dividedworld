@@ -15,6 +15,12 @@
  * Enter or Space. `Picking*` hold a pick at 0.6 on the author's first strip, the corner folded back (docs/plans/2026-11-20-autocorrect-feel-plan.md,
  * Task 4): the play presses its left end and, once the hold has run to 0.6, stops the animation frames so the hand's clock stands there (the
  * story's `beforeEach` gives them back); nothing in the card is changed for it. (The story lives under ui/, where Storybook looks; the card's screens are in cards/autocorrect/.)
+ *
+ * The tape's sounds (docs/plans/2026-11-30-autocorrect-sounds-design.md) are for the owner's ear: with Game sounds on (the toolbar's
+ * speaker, .storybook/preview.tsx), peek and peel
+ * `OneLight` (a reader) and `OneAuthor` (the author) to hear the peek's start, its loop and its lay-down, the pick, the peel, the unroll
+ * and the tear. The start's thresholds, the speeds for full volume and the attack and release are in `cards/autocorrect/voice.ts`; the
+ * loops' levels are in `ui/sounds.ts` (`AUTOCORRECT_*_LEVEL`).
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useState } from 'react';

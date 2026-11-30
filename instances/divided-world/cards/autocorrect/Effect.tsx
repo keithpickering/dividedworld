@@ -55,10 +55,13 @@ import type { Stretch } from '../autocorrect.ts';
 import { economyNow } from '../../../../engine/ui/economy.ts';
 import { heldUntil, holdLeft } from '../hold.ts';
 import { dropRoll } from './drop.ts';
+import type { LoopHandle } from '../../../../engine/ui/audio/mixer.ts';
+import { useSound } from '../../../../engine/ui/audio/sound.ts';
 import { Hands, type HandEvent, type HandSettings, type PieceSpec, type PieceView } from './hands.ts';
 import { drawPaper, PAPER, tearJag, type PaperContext } from './paper.ts';
 import { facesKey, FOLD_PAD, makeFaces, paintFold, type FoldFaces } from './foldpaint.ts';
 import { savedAfterPeel } from './peel.ts';
+import { Voice, type Loop } from './voice.ts';
 import { fibersAt, filmAlpha, filmSize, GLOSS_ALPHA, GLOSS_STOPS, glossAt, RESIDUE_TINT, residueInk } from './residue.ts';
 import { dealWords, dropsInPieces, exposed, flapOf, piecesOf, rollDiameter, roomOf, stripsOf, stuckOf, type Measure, type SavedTape, type TapeStrip } from './tape.ts';
 import './autocorrect.css';
@@ -68,6 +71,14 @@ const SLOP = 8;
 const CORNER_DELAY_MS = 150;
 /** The numbers the hands read from the card's settings when the instance has not set them (autocorrect.ts `screenReads`). */
 const DEFAULTS = { pace: 90, pickMs: 1000, give: 34, peekStayMs: 300, peekSettle: 300 } as const;
+/** The card's one-shots share a group of this many voices on the page (sounds design, 2.4). */
+const ONCE_VOICES = 2;
+const ONCE = { group: 'autocorrect', voices: ONCE_VOICES } as const;
+/** A loop held at gain 0 this long is stopped and forgotten; a stopped frame loop stops them after this long. */
+const IDLE_MS = 1000;
+/** A hand that has not moved a frame's worth in this long is held still, and its loops go silent. */
+const QUIET_MS = 100;
+const NO_TRAVEL = { lift: 0, lay: 0, peel: 0, unroll: 0, starts: 0, corner: 0 } as const;
 /** What a screen reader hears when a strip is pressed under another. */
 const COVERED = 'Another strip is stuck over this one. That one comes off first.';
 /** The buzz of a pick that is up, on the author's own phone: two short pulses (the owner's pick). */
@@ -571,6 +582,9 @@ type Local = Readonly<Record<string, Readonly<Record<string, Entry>>>>;
 
 export function AutocorrectEffect({ post, plays, states, reader, moment, save, show, met, redrawn, children }: EffectProps) {
   const { settings, instance } = useKayfa();
+  const sound = useSound();
+  const soundNow = useRef(sound);
+  soundNow.current = sound;
   /* Only a live post's author peels for good and holds the tape on: in a moment, whoever the reader is, a hand is a peek that lays back. */
   const author = reader.author && moment === null;
   const body = typeof post.currentPayload.body === 'string' ? post.currentPayload.body : '';
@@ -776,11 +790,71 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
    * reaches it. One animation-frame loop ticks it while anything is in hand and runs no more once nothing is.
    */
   const hands = useRef<Hands | null>(null);
+  /*
+   * The voice and the loops it holds (sounds design, 2.2 and 2.4): a loop is made the first time its gain is above 0, keyed by post and loop,
+   * and stopped once it has sat at 0 for IDLE_MS. The frame loop does not tick while the hands are idle, so a timer stops what it left held.
+   */
+  const voice = useRef<Voice | null>(null);
+  const held = useRef(new Map<Loop, { h: LoopHandle; zero: number }>());
+  const idle = useRef<{ quiet: ReturnType<typeof setTimeout> | null; stop: ReturnType<typeof setTimeout> | null }>({ quiet: null, stop: null });
+  const hush = useCallback((fadeMs: number) => {
+    for (const { h } of held.current.values()) { h.setGain(0); h.stop(fadeMs); }
+    held.current.clear();
+  }, []);
+  const unwind = useCallback(() => {
+    if (idle.current.quiet !== null) clearTimeout(idle.current.quiet);
+    if (idle.current.stop !== null) clearTimeout(idle.current.stop);
+    idle.current = { quiet: null, stop: null };
+  }, []);
+  /* When the voice was last stepped; null until the first step, which reads the frame's own dt. A pause is clamped, not reset. */
+  const sungAt = useRef<number | null>(null);
+  /* When a hand last took hold (a press, or a key accepted): the press's own frame is timed from here, so it is about 0 ms long. */
+  const pressAt = useRef<number | null>(null);
+  const sing = useCallback((frame: number, busy: boolean) => {
+    unwind();
+    /* The frame loop restarts at each pointer move, so its dt is the default 16 ms; the voice is given the wall time since its last step instead. */
+    const at0 = performance.now();
+    const since = sungAt.current === null && pressAt.current === null ? null : Math.max(sungAt.current ?? -Infinity, pressAt.current ?? -Infinity);
+    const ms = since === null ? frame : Math.min(100, Math.max(0, at0 - since));
+    sungAt.current = at0;
+    const v = voice.current, hs = hands.current;
+    if (!v || !hs) return;
+    const { once, gains } = v.step(hs.travel(), ms);
+    for (const o of once) void soundNow.current.play(`autocorrect.${o}`, ONCE);
+    for (const l of Object.keys(gains) as Loop[]) {
+      const g = gains[l];
+      let at = held.current.get(l);
+      if (g > 0) {
+        if (!at) { at = { h: soundNow.current.loop(`autocorrect.${l}`, { id: `autocorrect:${post.id}:${l}` }), zero: 0 }; held.current.set(l, at); }
+        at.zero = 0;
+        at.h.setGain(g);
+      } else if (at) {
+        at.h.setGain(0);
+        at.zero += ms;
+        if (at.zero >= IDLE_MS) { at.h.stop(120); held.current.delete(l); }
+      }
+    }
+    /*
+     * The frame loop stops when the hands have nothing to do, and a hand held still on a peek has none: no tick says it is still. So a quiet
+     * timer follows a frame that ends the loop and sets what is held to 0 (the voice settled with it); after IDLE_MS more, what is left is stopped.
+     */
+    if (!busy && held.current.size > 0) {
+      idle.current.quiet = setTimeout(() => {
+        v.step(NO_TRAVEL, IDLE_MS);
+        for (const at of held.current.values()) { at.h.setGain(0); at.zero = 0; }
+        idle.current.quiet = null;
+        idle.current.stop = setTimeout(() => { idle.current.stop = null; hush(120); }, IDLE_MS);
+      }, QUIET_MS);
+    }
+  }, [post.id, hush, unwind]);
+  useEffect(() => () => { unwind(); hush(0); }, [hush, unwind]);
   const handsNow = useCallback((): Hands => {
     const cards = now.current.cards;
     const read = (key: keyof typeof DEFAULTS) => cards[`autocorrect.${key}`] ?? DEFAULTS[key];
     const cfg: HandSettings = { pace: read('pace'), pickMs: read('pickMs'), give: read('give'), peekStayMs: read('peekStayMs'), peekSettle: read('peekSettle'), reduced: motionReduced(), author: model.current.author, slop: SLOP, cornerDelayMs: CORNER_DELAY_MS };
     if (hands.current) hands.current.setSettings(cfg); else hands.current = new Hands(cfg);
+    const voiced = { pace: cfg.pace, peekSettle: cfg.peekSettle };
+    if (voice.current) voice.current.setSettings(voiced); else voice.current = new Voice(voiced);
     return hands.current;
   }, []);
   /* A strip peeled while focused takes the reader's place with it: focus goes to the next exposed strip on the post, or to the post. */
@@ -796,10 +870,14 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
   /* Whether the hold now in hand is a key's, so a pick says its words and does not buzz. */
   const byKey = useRef(false);
   const apply = useCallback((events: readonly HandEvent[]) => {
+    /* A roll that falls at the end of its stretch pops off (the owner's, 2026-11-30); one that falls with a tear has the tear's sound. */
+    const torn = new Set(events.flatMap((e) => (e.kind === 'torn' ? [e.piece] : [])));
     for (const ev of events) {
       const strip = ev.kind === 'change' || ev.kind === 'off' ? model.current.strips.find((s) => s.key === ev.strip) : undefined;
+      if (ev.kind === 'torn') void soundNow.current.play('autocorrect.tear', ONCE);
       if (ev.kind === 'covered') say(COVERED);
       else if (ev.kind === 'picked') {
+        void soundNow.current.play('autocorrect.pick', ONCE);
         /* The author's own screen only: nothing is sent. A key pick has no hand to feel it, so it is said instead. */
         if (byKey.current) say(PICKED);
         else try { navigator.vibrate?.(BUZZ); } catch { /* not offered here */ }
@@ -811,6 +889,7 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
         say(`Peeled. Under it: “${model.current.text.slice(strip.from, strip.to)}”.`);
         focusAfter(strip);
       } else if (ev.kind === 'drop') {
+        if (!torn.has(ev.piece)) void soundNow.current.play('autocorrect.pop', ONCE);
         /* The roll in the hand falls from where it is, and the one on the page is gone: a copy falls, or under reduced motion nothing. */
         const line = ev.piece.slice(ev.piece.lastIndexOf(':') + 1), key = ev.piece.slice(0, ev.piece.lastIndexOf(':'));
         const roll = box.current?.querySelector<HTMLElement>(`[data-kb-ac-piece="${key}"][data-kb-ac-line="${line}"] [data-kb-ac-roll="live"]`);
@@ -830,11 +909,12 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
       loop.current.last = t;
       handsNow().tick(dt);
       apply(hs.drain());
+      sing(dt, hs.busy());
       setFrame((n) => n + 1);
       if (hs.busy()) loop.current.raf = requestAnimationFrame(step);
     };
     loop.current.raf = requestAnimationFrame(step);
-  }, [apply, handsNow]);
+  }, [apply, handsNow, sing]);
   useEffect(() => () => { if (loop.current.raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(loop.current.raf); loop.current.raf = 0; }, []);
   /* What the hands did just now is drawn, and the loop runs while they still have something to do. */
   const after = useCallback((hs: Hands) => { apply(hs.drain()); setFrame((n) => n + 1); if (hs.busy()) run(); }, [apply, run]);
@@ -846,7 +926,7 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
     if (down) {
       onMeet();
       const busy = hs.occupied();
-      if (hs.keyDown(strip.key, mode)) { byKey.current = true; heldKey.current = which ?? null; }
+      if (hs.keyDown(strip.key, mode)) { pressAt.current = performance.now(); byKey.current = true; heldKey.current = which ?? null; }
       /* A refusal says why, unless the hands are busy with something else; a covered strip's own words, if the hands have them, come after and stand. */
       else if (mode === 'unroll' && !busy && !hs.rollWaiting(strip.key)) say(NOTHING_BACK);
     } else if (which === undefined || which === heldKey.current) {
@@ -867,6 +947,7 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
     /* A pointer pick is not a key's: a key hold whose strip went without a key-up or a blur must not leave its words and its silence on this one. */
     byKey.current = false;
     onMeet();
+    pressAt.current = performance.now();
     const did = hs.press(id, placeOf(e), e.pointerId ?? 0);
     if (did === 'pending' || did === 'peeling' || did === 'peeking') {
       /* Only a press that is taken stops the page's own selection and drag: a press that is not leaves the words and links alone. */

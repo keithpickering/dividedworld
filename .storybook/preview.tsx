@@ -5,9 +5,11 @@
  * never import an instance; this file hands them one. A board story asks for a moment of the boards
  * fixture instead (`parameters.moment`), which this file seeds from web/src/data/fixtures/boards.ts,
  * the composition root's, and opens at the moment's route, as the end-to-end build's backend does for the app.
+ * The toolbar's "Game sounds" switch holds the game bus on for every story (`stageSound`, as the front door's toggle does), since a
+ * story's account starts with Game sounds off and has no Settings screen to turn them on; the browser still wants one press first.
  */
 import type { Decorator, Preview } from '@storybook/react-vite';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import '../engine/ui/base.css';
 import '../instances/divided-world/ui/theme.css';
 import '../engine/ui/glass/tokens.css';
@@ -16,6 +18,7 @@ import '../engine/ui/glass/calm.css';
 import '../engine/ui/glass/parts.css';
 import '../engine/ui/glass/contrast.css';
 import '../instances/divided-world/ui/vending/vending.css';
+import { stageSound } from '../engine/ui/audio/sound.ts';
 import { applyGlass, installGlassFonts } from '../engine/ui/glass/index.ts';
 import { boardSwitch } from '../engine/ui/glass/board.ts';
 import { createFake } from '../engine/ui/data/fake.ts';
@@ -65,8 +68,22 @@ const withWorld: Decorator = (Story, context) => {
   );
 };
 
+/* Game sounds on from the toolbar: held over the story's account preference for as long as the switch is on. */
+const withSound: Decorator = (Story, context) => {
+  const on = context.globals.gameSound === 'on';
+  useEffect(() => (on ? stageSound({ gameSound: 'on' }) : undefined), [on]);
+  return <Story />;
+};
+
 const preview: Preview = {
-  decorators: [withWorld],
+  decorators: [withWorld, withSound],
+  globalTypes: {
+    gameSound: {
+      description: 'Game sounds, for every story',
+      toolbar: { title: 'Game sounds', icon: 'speaker', items: [{ value: 'off', title: 'Game sounds off' }, { value: 'on', title: 'Game sounds on' }], dynamicTitle: true },
+    },
+  },
+  initialGlobals: { gameSound: 'off' },
   parameters: {
     a11y: { test: 'error' },
     /*
