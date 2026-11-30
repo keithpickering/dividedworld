@@ -1,5 +1,5 @@
 /**
- * Tune It Out's row cover (docs/plans/2026-11-27-season-two-cards-design.md, section 4; the plan's Task 10): what the engine mounts over a thread's whole post row, the postbit
+ * Tune It Out's row cover (docs/plans/2026-11-27-season-two-cards-design.md, section 4; the plan's Task 10): what the engine mounts over a post's whole row (a thread's post, the ORIGIN box, the front door, a moment), the postbit
  * included, while a play of the card is shut for this reader (engine/ui/thread/cover.tsx). The row is an old TV tuned to static: its screen is a picture of the post at the row's
  * own size, snowed by one dial and rolled by the other, with the set's two dials and a Tuned lamp beside it (under it on a phone). Both dials within tolerance of the reader's own
  * hidden station lock it: the reader is released from the play on every device, the picture becomes the post in a short reveal, and the engine's cover opens.
@@ -17,6 +17,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSound } from '../../../../engine/ui/audio/sound.ts';
 import type { LoopHandle } from '../../../../engine/ui/audio/mixer.ts';
+import { areaOfRow, rowOf } from '../../../../engine/ui/cards/body.ts';
 import { readerMemory, type ReaderMemory } from '../../../../engine/ui/cards/reader-memory.ts';
 import type { CardPlay, CoverProps, RowCover } from '../../../../engine/ui/cards/types.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
@@ -106,19 +107,19 @@ const FORGETS: ReaderMemory<Kept> = { get: () => null, set: () => {}, clear: () 
 
 type Phase = 'tuning' | 'catch' | 'degauss' | 'fade' | 'open';
 
-export function TuneItOutCover({ plays, cover, released, release }: CoverProps) {
+export function TuneItOutCover({ plays, cover, released, release, moment }: CoverProps) {
   const play = plays[0];
   if (!play) return null;
-  return <TvSet key={play.id} play={play} cover={cover} released={released?.has(play.id) === true} release={release} />;
+  return <TvSet key={play.id} play={play} cover={cover} released={released?.has(play.id) === true} release={release} forgets={moment === true} />;
 }
 
 /**
- * The set itself. `rowless`: there is no row to cover (the ORIGIN box, a moment, History), so the Effect stands it over the content area, and its picture is the words'
- * own box (`[data-dw-words]` in the host `[data-dw-tune-host]`) at the set's own width, not the row's. `silent`: a moment shows the post as it was, so its set makes no sound.
- * `forgets`: a moment's set starts as the play landed, on static, and nothing done in it is kept or sent: it neither reads nor writes the reader's memory of the live set (else a
- * reader who tuned the post in would find the moment's set already on their station, locking at once), and its lock releases nothing.
+ * The set itself, over the row's own cells (the row is `rowOf` the set's element: a thread's `.kb-act-grid`, the ORIGIN box's `.kb-origin-row`, the front door's and a moment's), at the row's width.
+ * `forgets`: a moment's set (`CoverProps.moment`) starts as the play landed, on static, and nothing done in it is kept or sent: it neither reads nor writes the reader's memory of the live set (else a
+ * reader who tuned the post in would find the moment's set already on their station, locking at once), and its lock releases nothing. It sounds as a live set does, since a moment's effects sound as on a live post
+ * (docs/plans/2026-11-16-playable-moments-design.md, section 8).
  */
-export function TvSet({ play, cover, released, release, rowless = false, silent = false, forgets = false, statusKey = play.id }: { readonly play: CardPlay; readonly cover: RowCover; readonly released: boolean; readonly release: CoverProps['release']; readonly rowless?: boolean; readonly silent?: boolean; readonly forgets?: boolean; readonly statusKey?: string }) {
+export function TvSet({ play, cover, released, release, forgets = false }: { readonly play: CardPlay; readonly cover: RowCover; readonly released: boolean; readonly release: CoverProps['release']; readonly forgets?: boolean }) {
   const { settings } = useKayfa();
   const cfg = useMemo(() => settingsOf(settings.cardSettings), [settings.cardSettings]);
   const reduced = useFeel() === null;
@@ -174,11 +175,11 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
 
   /* The row is given the set's room: a TV needs a screen and its dials, whatever the post's length. */
   useLayoutEffect(() => {
-    const grid = root.current?.closest('.kb-act-grid');
-    if (!grid || through || rowless) return;
+    const grid = root.current ? rowOf(root.current) : null;
+    if (!grid || through) return;
     grid.setAttribute('data-dw-tune-set', '');
     return () => grid.removeAttribute('data-dw-tune-set');
-  }, [through, rowless]);
+  }, [through]);
 
   /* Whether the post is near enough to be drawn: the picture, the frames and the clip are made only then, and let go when it is far. A set that is revealing keeps them. */
   const drawn = (near || view > 0 || phase !== 'tuning') && !through;
@@ -186,7 +187,7 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
   /* The screen's picture of the post: the row's own cells, drawn twice (so a roll wraps) at the row's width, out of reach of a press and of a screen reader. It is made while the post is near and dropped when it is far. */
   useLayoutEffect(() => {
     const el = root.current;
-    const grid = rowless ? el?.closest('[data-dw-tune-host]')?.querySelector('[data-dw-words]') : el?.closest('.kb-act-grid');
+    const grid = el ? rowOf(el) : null;
     const holder = pic.current;
     const screen = el?.querySelector('.dw-tune-screen');
     if (!el || !grid || !holder || !screen || !drawn) return;
@@ -200,7 +201,7 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
       for (const c of [chan.current, chanCopy.current]) if (c && (c.width !== w || c.height !== size.current.canvasH)) { c.width = w; c.height = size.current.canvasH; }
     };
     const build = (): void => {
-      el.style.setProperty('--dw-tune-w', `${rowless ? el.clientWidth : grid.clientWidth}px`);
+      el.style.setProperty('--dw-tune-w', `${grid.clientWidth}px`);
       const copy = (): Element => {
         const c = grid.cloneNode(true) as HTMLElement;
         for (const child of [...c.children]) if (child.classList.contains('kb-row-cover')) child.remove();
@@ -219,11 +220,10 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
     if (typeof ResizeObserver !== 'function') return () => holder.replaceChildren();
     const rows = new ResizeObserver(build);
     rows.observe(grid);
-    if (rowless) rows.observe(el);
     const screens = new ResizeObserver(measure);
     screens.observe(screen);
     return () => { rows.disconnect(); screens.disconnect(); holder.replaceChildren(); };
-  }, [drawn, rowless]);
+  }, [drawn]);
 
   /* How much of the post shows, and whether it is near the view: nothing runs without the first, and no clip loads without the second. Where the browser cannot say, the post is taken as near and never as showing, so it stays silent. */
   useEffect(() => {
@@ -244,9 +244,8 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
     const finish = (): void => {
       /* The dial the reader was on goes with the set: focus is handed to the post, so it does not drop to the page. The row is inert while the cover is drawn, so it is taken once the engine has opened it. */
       const el = root.current;
-      const target = el && el.contains(document.activeElement)
-        ? (rowless ? el.closest('[data-dw-tune-host]')?.querySelector<HTMLElement>('[data-dw-words]') : el.closest('.kb-act-grid')?.querySelector<HTMLElement>('[data-kb-content-area]') ?? el.closest<HTMLElement>('.kb-act-grid'))
-        : null;
+      const row = el && el.contains(document.activeElement) ? rowOf(el) : null;
+      const target = row ? areaOfRow(row) ?? row : null;
       setPhase('open');
       live.current.cover.open();
       if (target) setTimeout(() => { if (!target.hasAttribute('tabindex')) target.tabIndex = -1; target.focus({ preventScroll: true }); }, 0);
@@ -342,7 +341,7 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
   /* The hiss runs while the post shows at all and the set is tuning; a channel's sound runs while its picture is the screen's. */
   const hiss = useRef<LoopHandle | null>(null);
   const voice = useRef<LoopHandle | null>(null);
-  const showing = view > 0 && phase !== 'open' && !through && !silent;
+  const showing = view > 0 && phase !== 'open' && !through;
   useEffect(() => {
     if (!showing) return;
     const h = heard.current.loop('tuneItOut.hiss', { id: `tune-it-out:${play.id}:hiss` });
@@ -376,8 +375,8 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
 
   /* What the Lens says, the reader's own: kept for the card's effect to read. */
   const words = tuning ? stateWords(sig) : 'Tuned in';
-  useEffect(() => { setSetWords(statusKey, words); }, [statusKey, words]);
-  useEffect(() => () => setSetWords(statusKey, null), [statusKey]);
+  useEffect(() => { setSetWords(play.id, words); }, [play.id, words]);
+  useEffect(() => () => setSetWords(play.id, null), [play.id]);
 
   /*
    * The frames: the snow cycles, the picture rolls with the hold, a drawn channel is drawn, and the lock catches the roll with a bounce. It runs only while the post is near, and

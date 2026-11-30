@@ -23,14 +23,14 @@
  * second Hot Box cast after the first ended or was aired out is the one that shows. With none, the words are drawn alone (a play aired out clean only says so).
  *
  * The row (docs/plans/2026-11-27-season-two-cards-design.md, sections 1.1 and 7; the owner, 2026-11-27: "I'd be fine making it one"). In a thread's post Hot Box fills the post's row (`CardUi.fillsRow`): the
- * engine draws this effect in a layer over the post's `div.kb-act-grid`, with no words (`children` is null), so the smoke is the row's, postbit included, and the layer is the box. "Air it out" sweeps the row's lines
+ * engine draws this effect in a layer (`div.kb-row-layer`) inside the post's row (`[data-kb-row]`: a thread's `div.kb-act-grid`, the ORIGIN box's `div.kb-origin-row`, the front door's and a moment's, found with the engine's `rowOf` and `areaOfRow`), with no words (`children` is null), so the smoke is the row's, postbit included, and the layer is the box. "Air it out" sweeps the row's lines
  * (the postbit's and the words' together, `rowLines`), and its saved `{ aired }` is a share of the row's height. The layer takes no presses, so the pointer is read on the grid (which hears the postbit's and
  * the words' moves alike) and a press on a postbit control under the smoke is its own. The words are the engine's: this effect finds the post's words box in the row and makes it inert (and, under forced colors,
- * masks it) on the element, giving both up when it goes. Where a post has no row (the ORIGIN box, the front door, a moment, History) the effect wraps the words and fills the content area, as below.
+ * masks it) on the element, giving both up when it goes. Where the engine draws it around the words instead (the one place is the rewind's Present, engine/ui/cards/Effects.tsx, which wraps the framed post in the cards that cover or fill the row; Stick Around's lifted view is the other such place by design, a takeover's own view) there is no row layer, `rowOf` is null, and the effect wraps the words and fills the content area, as below.
  *
- * The container (the owner, 2026-11-15). Where there is no row the smoke fills the post's whole content area, border to border, as Feelin' Fab's foil and Whoops!'s ink do: the
+ * The container (the owner, 2026-11-15). Where it is drawn around the words the smoke fills the post's whole content area, border to border, as Feelin' Fab's foil and Whoops!'s ink do: the
  * post body (`.kb-act-main`) in the thread and the ORIGIN box's area (`.kb-origin-area`) in the box, found and measured with the engine's `bodyOf` and
- * `bodyBox` (engine/ui/cards/body.ts), and this effect's own element where there is none (Stick Around's view). Everything below that says "the box" means
+ * `bodyBox` (engine/ui/cards/body.ts), and this effect's own element where there is none. Everything below that says "the box" means
  * that area: the fog's field, a clearing's radius, where a pointer clears. Only the words' own lines are the words': the held sweep travels them (offset
  * into the area), and under forced colors the mask is the words' (so its coordinates are theirs).
  *
@@ -77,7 +77,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
-import { bodyBox, bodyOf, liftedOver, wordsBoxOf, type BodyBox } from '../../../../engine/ui/cards/body.ts';
+import { areaOfRow, bodyBox, bodyOf, liftedOver, rowOf, wordsBoxOf, type BodyBox } from '../../../../engine/ui/cards/body.ts';
 import { endsWords, markOf, spanMs } from '../../../../engine/ui/cards/marks.ts';
 import { TIMER_MOST, useAt } from '../../../../engine/ui/cards/plays.ts';
 import { makeTileLayer, type TileDraw, type TileLayer } from '../../../../engine/ui/cards/tiles.ts';
@@ -305,22 +305,9 @@ function seedOf(id: string): number {
 interface Frame { readonly w: number; readonly h: number; readonly top: number; readonly left: number; readonly wx: number; readonly wy: number; readonly ww: number; readonly wh: number }
 const NO_FRAME: Frame = { w: 0, h: 0, top: 0, left: 0, wx: 0, wy: 0, ww: 0, wh: 0 };
 
-/**
- * The row this effect fills, when the engine draws it in the row's layer (`CardUi.fillsRow`, engine/ui/thread/fill.tsx: a `div.kb-row-layer` inside the post's `div.kb-act-grid`);
- * null where it is drawn around the words (the ORIGIN box, the front door, a moment, History, Stick Around's view). Found afresh each time, as the content area is.
- */
-function rowOf(host: Element): HTMLElement | null {
-  return host.closest('.kb-row-layer') ? host.closest<HTMLElement>('.kb-act-grid') : null;
-}
-
-/** The post's own content area in its row (its body: the ORIGIN box inside it is another), or null. */
-function areaIn(grid: HTMLElement): HTMLElement | null {
-  return grid.querySelector<HTMLElement>(':scope > [data-kb-content-area]');
-}
-
 /** The post's words in its row: the engine's words box in the post's own content area, or the area itself where there is none. The engine gives a row's effect no words to wrap, so this is where they are found. */
 function rowWordsOf(grid: HTMLElement): HTMLElement | null {
-  const area = areaIn(grid);
+  const area = areaOfRow(grid);
   return area ? wordsBoxOf(area) ?? area : null;
 }
 
@@ -768,7 +755,7 @@ function Smoke({ place, play, states, reader, moment, save, show, met, covered, 
       const here = hostRef.current;
       /* In a row the post's content area is its body in the row's grid (the host's own box is the row's, and holds the postbit too). */
       const row = here ? rowOf(here) : null;
-      return liftedOver(e.target, here ? (row ? areaIn(row) : bodyOf(here)) : null);
+      return liftedOver(e.target, here ? (row ? areaOfRow(row) : bodyOf(here)) : null);
     },
   });
 

@@ -5,7 +5,7 @@
  * and the spotlights are plain alpha (tools/check-effect-blend.mjs).
  *
  * Two halves of pleats (each half `--dw-half` of the box wide, the right one over the left with a soft shadow), the swags along the top edge, two spotlights, and a label
- * for a reader who does not see the cloth. The curtain fills its parent, which is positioned: the row cover the engine draws over a post's row, or the effect's overlay.
+ * for a reader who does not see the cloth. The curtain fills its parent, which is positioned: the row cover the engine draws over a post's row.
  */
 .dw-curtain {
   position: absolute;
@@ -198,16 +198,6 @@
   left: 0;
   z-index: 70;
   pointer-events: none;
-}
-
-/* The effect's own cover where a post has no row (Effect.tsx): the host holds the words, the overlay is placed over the content area, border to border. */
-.dw-curtain-host {
-  position: relative;
-}
-
-.dw-curtain-overlay {
-  position: absolute;
-  z-index: 5;
 }
 
 /* Forced colors: a solid CanvasText panel with "Open the curtain" in Canvas, so the post stays hidden and the press is the same. */

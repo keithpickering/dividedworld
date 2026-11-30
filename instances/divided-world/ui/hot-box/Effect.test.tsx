@@ -160,7 +160,7 @@ function stubWindow() {
   })) as unknown as typeof window.matchMedia;
   globalThis.ResizeObserver = class { constructor(cb: () => void) { sizeWatchers.push(cb); } observe(el: Element) { observed.push(el); } unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
   HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
-    const r = this.classList.contains('dw-hotbox-words') || this.classList.contains('kb-row-words') ? sizes : this.classList.contains('kb-act-grid') ? HOST : this.classList.contains('kb-postbit') ? POSTBIT : this.classList.contains('dw-hotbox') ? HOST : this.classList.contains('kb-act-main') ? (OUTER ?? AREA) : this.classList.contains('kb-origin-area') ? AREA : { left: 0, top: 0, width: 0, height: 0 };
+    const r = this.classList.contains('dw-hotbox-words') || this.classList.contains('kb-row-words') ? sizes : this.classList.contains('kb-act-grid') || this.classList.contains('kb-origin-row') ? HOST : this.classList.contains('kb-postbit') ? POSTBIT : this.classList.contains('dw-hotbox') ? HOST : this.classList.contains('kb-act-main') ? (OUTER ?? AREA) : this.classList.contains('kb-origin-area') ? AREA : { left: 0, top: 0, width: 0, height: 0 };
     return { ...r, x: r.left, y: r.top, right: r.left + r.width, bottom: r.top + r.height, toJSON: () => r } as DOMRect;
   };
   /* The area's padding box, as the engine's `bodyBox` reads it. */
@@ -193,7 +193,7 @@ function Covering({ props }: { props: EffectProps }) {
   reword = setChildren;
   return <HotBoxEffect {...props} covered={covered} children={children} />;
 }
-function setup(over: Partial<EffectProps> = {}, strict = false, bare = false, nested = false, inPost = false, row = false) {
+function setup(over: Partial<EffectProps> = {}, strict = false, bare = false, nested = false, inPost = false, row = false, rowClass: 'kb-act-grid' | 'kb-origin-row' = 'kb-act-grid') {
   const show = vi.fn<(view: CardView | null) => void>();
   const met = vi.fn();
   const save = vi.fn(async () => ({ ok: false as const, error: 'no' }));
@@ -213,10 +213,10 @@ function setup(over: Partial<EffectProps> = {}, strict = false, bare = false, ne
     : <div className="kb-act-main" data-kb-content-area>{effect}</div>;
   const rowPage = (
     <article className="kb-act">
-      <div className="kb-act-grid">
+      <div className={rowClass} data-kb-row="">
         <div className="kb-row-layer">{effect}</div>
         <aside className="kb-postbit"><a className="postbit-link" href="https://example.com/spritey">Spritey</a></aside>
-        <div className="kb-act-main" data-kb-content-area><div className="kb-row-words" data-kb-words-box {...(PRE_INERT ? { inert: true } : {})}>{props.children}</div></div>
+        <div className={rowClass === 'kb-origin-row' ? 'kb-origin-area' : 'kb-act-main'} data-kb-content-area><div className="kb-row-words" data-kb-words-box {...(PRE_INERT ? { inert: true } : {})}>{props.children}</div></div>
       </div>
     </article>
   );
@@ -2650,6 +2650,27 @@ describe('over the row', () => {
     AREA = { left: 10, top: 40, width: 600, height: 300 };
     const origin = setup({}, false, false, true);
     expect(canvas(origin)!.style, 'the ORIGIN box has no row').toMatchObject({ left: '10px', top: '40px', width: '600px', height: '300px' });
+  });
+
+  describe.each([['a thread\'s row', 'kb-act-grid'], ['the ORIGIN box\'s row', 'kb-origin-row']] as const)('in %s', (_name, klass) => {
+    const inRow = (over: Partial<EffectProps> = {}) => setup(over, false, false, false, false, true, klass);
+    test('the effect is in the row\'s layer: the smoke is the row\'s box, and the words in the row\'s own area are found and made inert, then given back', () => {
+      const s = inRow();
+      expect(s.container.querySelector(`.${klass} > .kb-row-layer .dw-hotbox`)).not.toBeNull();
+      expect(canvas(s)!.style).toMatchObject({ left: '0px', top: '0px', width: '800px', height: '512px' });
+      const el = rowWords(s);
+      expect(el.hasAttribute('inert')).toBe(true);
+      s.unmount();
+      expect(el.hasAttribute('inert')).toBe(false);
+    });
+
+    test('the row\'s lines are swept: the held sweep finishes and the words are waved', () => {
+      const s = inRow();
+      press(s);
+      pass(SWEEP_MS);
+      expect(last(s).state).toBe('Waved clear for you');
+      release(s);
+    });
   });
 
   test('the words are made inert by the effect where they stand, and the postbit never is', () => {

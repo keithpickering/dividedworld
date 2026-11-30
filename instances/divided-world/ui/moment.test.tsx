@@ -85,8 +85,13 @@ test('the cards a moment draws are these, Stick Around, Graffiti and Jimmy Wails
   for (const key of ['stick-around', 'graffiti', 'jimmy-wails']) expect(drawn.map((c) => c.key)).not.toContain(key);
 });
 
-/** Cards that draw nothing but the words in jsdom (no canvas context, no layout, no motion), listed by name so that a card drawing nothing never passes by accident. The two veils change nothing on the post's words in a moment (they only say their state to the Lens), so the contract test holds them to having said a view instead; so does Tune It Out, whose set is the engine's cover over a thread's row, which a moment has none of. */
-const BARE: readonly string[] = ['whodunnit', 'blind-study', 'tune-it-out'];
+/** Cards that draw nothing but the words in jsdom (no canvas context, no layout, no motion), listed by name so that a card drawing nothing never passes by accident. The two veils change nothing on the post's words in a moment (they only say their state to the Lens), so the contract test holds them to having said a view instead. Below the Fold, It's Curtains and Tune It Out draw the words alone and let the engine's row do the rest (a moment has the row too, `usePostRow`), so each is given the row's `fold` or `cover` here, and holds to having said a view. */
+const BARE: readonly string[] = ['whodunnit', 'blind-study', 'tune-it-out', 'below-the-fold', 'its-curtains'];
+/** What the engine gives a card that folds or covers the row, as a stand-in: nothing here is pressed through it but the Lens's own control. */
+const rowProps = (card: { readonly foldsRow?: boolean; readonly coversRow?: boolean }): Partial<EffectProps> => ({
+  ...(card.foldsRow ? { fold: { open: false, toggle: () => {}, moves: false } } : {}),
+  ...(card.coversRow ? { cover: { shut: 1, total: 1, open: () => {}, encore: () => {} } } : {}),
+});
 const WORDS = '<p>hi</p>';
 
 test.each(drawn.map((c) => [c.key, c] as const))('%s, drawn in a moment, saves, releases, gives, meets and holds nothing, whatever is pressed, held, keyed, touched or chosen in its Lens', async (key, card) => {
@@ -104,6 +109,7 @@ test.each(drawn.map((c) => [c.key, c] as const))('%s, drawn in a moment, saves, 
     covered: false,
     post: POST, plays, states: {}, released: new Set(), written: new Map(), reader: { author: true, caster: true }, place: 'thread', reach: 'post', still: false, moment: { at: AT },
     show: (v) => { view = v; }, met, holdScreen, ink: NO_INK, marks: null, save, release, nameOf: () => 'Spritey', give, moreGifts: async () => {}, wallet: null, children: key === 'autocorrect' ? <BbCode text="hi" /> : <p>hi</p>,
+    ...rowProps(card),
   };
   if (key === 'autocorrect') standInLayout();
   const { container, unmount } = renderInWorld(<Effect {...props} />, { sounds: instanceUi.sounds!, settings: { cardSettings: { 'whoops.clean': 95 }, economy: { 'autocorrect.holdHours': 24 } } as never });
@@ -182,7 +188,7 @@ test.each(unreactive.map((c) => [c.key, c] as const))('%s draws the same markup 
     const props: EffectProps = {
       covered: false,
       post: POST, plays, states: {}, released: new Set(), written: new Map(), reader: { author: false, caster: false }, place: 'thread', reach: 'post', still, moment: null,
-      show: () => {}, met: () => {}, holdScreen: () => {}, ink: NO_INK, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null, children: <p>hi</p>,
+      show: () => {}, met: () => {}, holdScreen: () => {}, ink: NO_INK, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null, children: <p>hi</p>, ...rowProps(card),
     };
     const { container, unmount } = renderInWorld(<Effect {...props} />);
     await act(async () => { await vi.dynamicImportSettled(); await vi.advanceTimersByTimeAsync(5_000); });

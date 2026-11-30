@@ -19,7 +19,7 @@
 }
 
 /* A TV needs a screen and its dials, whatever the post's length. */
-.kb-act-grid[data-dw-tune-set] { min-height: 14rem; }
+[data-kb-row][data-dw-tune-set] { min-height: 14rem; }
 
 .dw-tune-screen {
   container-type: size;
@@ -223,7 +223,7 @@
 }
 
 @media (max-width: 600px) {
-  .kb-act-grid[data-dw-tune-set] { min-height: 22rem; }
+  [data-kb-row][data-dw-tune-set] { min-height: 22rem; }
   .dw-tune-screen { right: 0; bottom: var(--dw-tune-panel-h); }
   .dw-tune-panel { top: auto; left: 0; width: auto; height: var(--dw-tune-panel-h); flex-direction: row; justify-content: space-around; border-left: 0; border-top: 2px solid #120b05; }
   .dw-tune-knob { width: 48px; height: 48px; }
@@ -258,13 +258,6 @@
   .dw-tune[data-dw-crossfade='true'] .dw-tune-screen { right: 0; bottom: var(--dw-tune-panel-h); }
   .dw-tune[data-dw-crossfade='true'] .dw-tune-panel { transform: none; }
 }
-
-/* Where a post has no row, the set stands over the content area (Effect.tsx), as It's Curtains' curtain does. */
-.dw-tune-host { position: relative; }
-/* A TV needs a screen and its dials, whatever the post's length: while the set is up the host gives the content area that room (as `data-dw-tune-set` gives a row), and the room goes when the set opens, so the post returns to its own height. */
-.dw-tune-host[data-dw-tune-room] { min-height: 14rem; }
-.dw-tune-overlay { position: absolute; z-index: 5; }
-@media (max-width: 600px) { .dw-tune-host[data-dw-tune-room] { min-height: 22rem; } }
 
 /* A device that forces its colors takes away the wood, the brass and the lamp's glow: the knob, its notch, the lamp and the panel are drawn in system colors, so each is still seen. */
 @media (forced-colors: active) {

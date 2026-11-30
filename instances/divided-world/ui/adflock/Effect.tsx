@@ -3,10 +3,10 @@
  * post deals a fresh hand of pop-up windows over its row, enough to cover the words, and a reader drags them aside or closes them. The deal is deal.ts's; the ads are ads.ts's. Nothing is
  * saved, sent or counted: the flock is dealt in the reader's browser, and a window closed stays closed until the page loads again.
  *
- * Where. In a thread's post the card fills the row (`CardUi.fillsRow`): the engine draws this effect in a `div.kb-row-layer` inside the post's `div.kb-act-grid` and gives it no words. The
+ * Where. In a thread's post the card fills the row (`CardUi.fillsRow`): the engine draws this effect in a `div.kb-row-layer` inside the post's row (`[data-kb-row]`: a thread's `div.kb-act-grid`, the ORIGIN box's `div.kb-origin-row`, the front door's and a moment's, found with the engine's `rowOf` and `areaOfRow`) and gives it no words. The
  * flock layer is the row plus `adFlock.overhang` px, clipped there (`overflow: hidden`), so a window may hang a little over the row's border and never reaches another post, the HUD or
- * the page's controls. The windows are dealt over the post's words (the content area's words box, found as Hot Box finds them). Where a post has no row (the ORIGIN box, the front door,
- * a moment, History) the effect wraps the words and the flock layer is the content area, border to border, with no overhang (`bodyOf`, `bodyBox`): the windows are clipped to the frame.
+ * the page's controls. The windows are dealt over the post's words (the content area's words box, found as Hot Box finds them). Where the engine draws it around the words instead (the rewind's Present, engine/ui/cards/Effects.tsx, which wraps the framed post in the cards that cover or fill the row, and Stick Around's lifted view by design) there is
+ * no row layer, `rowOf` is null, and the effect wraps the words and the flock layer is the content area, border to border, with no overhang (`bodyOf`, `bodyBox`): the windows are clipped to the frame.
  * Nothing starts while a cover ranked outside is shut (`covered`): no window is drawn, the words alone are, and the deal is made once the cover is open.
  *
  * The windows. Each is a `role="dialog"` labelled by its title. Its title bar is a focusable group: dragged by a pointer, or moved 20 px an arrow key, and kept inside the layer. A pressed
@@ -19,7 +19,7 @@
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
-import { bodyBox, bodyOf, placeLayer, wordsBoxOf } from '../../../../engine/ui/cards/body.ts';
+import { areaOfRow, bodyBox, bodyOf, placeLayer, rowOf, wordsBoxOf } from '../../../../engine/ui/cards/body.ts';
 import type { CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { seeded } from '../seeded.ts';
@@ -77,8 +77,8 @@ export function AdFlockEffect({ post, plays, covered, still, moment, show, met, 
   const measure = useCallback((): Geometry | null => {
     const el = root.current, flockEl = layer.current;
     if (!el || !flockEl) return null;
-    const grid = el.closest('.kb-row-layer') ? el.closest<HTMLElement>('.kb-act-grid') : null;
-    el.toggleAttribute('data-kb-row', grid !== null);
+    const grid = rowOf(el);
+    el.toggleAttribute('data-dw-in-row', grid !== null);
     if (grid) {
       const g = rect(grid), hang = flock.overhang;
       /* The overhang on each side is the smaller of the setting and the room there is: the gap to the neighboring post above or below, the column's edge at the sides, so another post is never covered. A side with no neighbor post (the first post's top, the last post's bottom) has the thread's header, pagination, reply controls or the HUD past it, so it gets none at all.
@@ -92,7 +92,7 @@ export function AdFlockEffect({ post, plays, covered, still, moment, show, met, 
       flockEl.style.top = px(-ht);
       flockEl.style.width = px(g.width + hl + hr);
       flockEl.style.height = px(g.height + ht + hb);
-      const area = grid.querySelector<HTMLElement>(':scope > [data-kb-content-area]');
+      const area = areaOfRow(grid);
       const words = area ? wordsBoxOf(area) ?? area : null;
       const w = words ? rect(words) : g;
       return { layer: { width: g.width + hl + hr, height: g.height + ht + hb }, words: { left: w.left - g.left + hl, top: w.top - g.top + ht, width: w.width, height: w.height } };
@@ -117,7 +117,7 @@ export function AdFlockEffect({ post, plays, covered, still, moment, show, met, 
   useEffect(() => {
     const el = root.current;
     if (still || covered || !el || typeof ResizeObserver !== 'function') return;
-    const target = el.closest('.kb-row-layer') ? el.closest<HTMLElement>('.kb-act-grid') : bodyOf(el);
+    const target = rowOf(el) ?? bodyOf(el);
     const watch = new ResizeObserver(() => {
       const g = measure();
       if (!g) return;
@@ -165,7 +165,8 @@ export function AdFlockEffect({ post, plays, covered, still, moment, show, met, 
     const bar = target ? bars.current.get(target.id) : undefined;
     if (bar) { bar.focus(); return; }
     const el = root.current;
-    const post = el ? bodyOf(el) ?? el.closest<HTMLElement>('.kb-act-grid')?.querySelector<HTMLElement>(':scope > [data-kb-content-area]') ?? el : null;
+    const row = el ? rowOf(el) : null;
+    const post = el ? bodyOf(el) ?? (row ? areaOfRow(row) : null) ?? el : null;
     /* A tabindex lent to take focus is this effect's to take back: when focus leaves, or the effect goes. One the element had before is left alone. */
     if (post && !post.hasAttribute('tabindex') && !post.matches('a, button, input, select, textarea')) {
       post.setAttribute('tabindex', '-1');

@@ -173,7 +173,7 @@
 /*
  * The list as a strip (`data-kb-strip`): in the thread it stands first in the post's foot, right under the ring, and in a play-spun ORIGIN box in the box's foot
  * (spin.css), outside the content area either way, so it is the frame's small print and never part of the post (the owner, 2026-11-21). It borrows Below the
- * Fold's bar (instances/divided-world/ui/below-the-fold/fold.css), the board's bold mono small print in a band the post's width, and is told from it at a
+ * Fold's bar (the row's own, engine/ui/thread/fold.css), the board's bold mono small print in a band the post's width, and is told from it at a
  * glance: it stands on the post's own ground, not the header's, in the muted ink, its one mark of color the play's ink down its left edge, and it presses nothing.
  */
 .kb-moment-list[data-kb-strip] {

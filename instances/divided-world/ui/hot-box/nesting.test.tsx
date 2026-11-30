@@ -4,8 +4,8 @@
  *
  *  1. Whoops! and Hot Box where the post has no row (Hot Box fills the row, so it is outermost whatever the play order): the smoke draws no button of its own, so there is nothing of Hot Box's for Whoops! to make
  *     inert; its way to read is the Lens's hold, which is in its view and sweeps.
- *  2. Below the Fold inside Hot Box (the fold played first): while smoked the fold's bar is inside the inert words and so is its own Lens press,
- *     which works; after a finished sweep the bar is live and a click on it works.
+ *  2. Below the Fold and Hot Box in the post's row (the fold played first): the fold's bar is the row's own, outside the smoke and never inert, so a press on it and the fold's Lens
+ *     press both work while the post is smoked.
  *  3. While the words are inert nothing inside them is lifted above the fog (`data-kb-over-ink` computes a z-index of 0, under the fog's 1),
  *     and in the read window it is lifted again (2). The cascade is read from the real sheets (hot-box.css and the engine's thread.css).
  *
@@ -14,7 +14,11 @@
 import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { useRef } from 'react';
 import { PlayProvider } from '../../../../engine/ui/cards/play.tsx';
+import { FoldedRow } from '../../../../engine/ui/thread/fold.tsx';
+import { usePostRow } from '../../../../engine/ui/thread/row.tsx';
+import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { PostEffects } from '../../../../engine/ui/cards/Effects.tsx';
 import { createPlays, type Plays } from '../../../../engine/ui/cards/plays.ts';
 import type { CardView, KitControl } from '../../../../engine/ui/cards/types.ts';
@@ -114,6 +118,8 @@ function mount(cards: readonly Act[]) {
       <div className="kb-act-main" data-kb-content-area>
         <PostEffects plays={plays} post={post} place="thread" nameOf={() => 'Spritey'}>
           <p>The words of the post. <a href="https://example.com/">A link</a></p>
+          {/* A stand-in for a piece the engine lifts over a post's ink (the reactions row, say): the cascade tests below read what the smoke does to it. */}
+          <span data-kb-over-ink="" className="stand-in">Lifted</span>
         </PostEffects>
       </div>
     </PlayProvider>
@@ -123,6 +129,29 @@ function mount(cards: readonly Act[]) {
 }
 type Page = ReturnType<typeof mount>;
 
+/** The post in its row, as the thread draws it (`usePostRow`, `FoldedRow`): Hot Box fills the row in a layer and Below the Fold's bar is the engine's. */
+function RowPost({ plays }: { readonly plays: Plays }) {
+  const { ui } = useKayfa();
+  const article = useRef<HTMLElement>(null);
+  const { fold, cover, fill } = usePostRow({ plays, actId: post.id, eligible: true, now: Date.now(), cards: ui.cards, order: ui.rowOrder, article });
+  return (
+    <article ref={article}>
+      <FoldedRow fold={fold} cover={cover} fill={fill} id="row" bar={{ person: undefined, name: 'Someone', spoken: 'someone', seq: 1, marks: null }}>
+        <div className="kb-act-main" data-kb-content-area>
+          <PostEffects plays={plays} post={post} place="thread" nameOf={() => 'Spritey'}><p>The words of the post.</p></PostEffects>
+        </div>
+      </FoldedRow>
+    </article>
+  );
+}
+function mountRow(cards: readonly Act[]) {
+  const plays: Plays = createPlays();
+  plays.add(cards);
+  const world = createFake({ instance, now: () => Date.now() });
+  const out = renderIn(world, <PlayProvider><RowPost plays={plays} /></PlayProvider>, { instance, cards: cardsUi, sounds });
+  return { plays, ...out };
+}
+
 /** Waits for the lazy effects to land: the Hot Box element is drawn (and Below the Fold's bar, where it is asked for). */
 async function ready(p: Page, until: string) {
   for (let i = 0; i < 50 && !p.container.querySelector(until); i++) await act(async () => { await vi.advanceTimersByTimeAsync(10); });
@@ -131,7 +160,8 @@ async function ready(p: Page, until: string) {
 const hot = (p: Page) => p.plays.view('p1', 'hot-box');
 const fold = (p: Page) => p.plays.view('p1', 'below-the-fold');
 const wave = (p: Page): Extract<KitControl, { kind: 'hold' }> => hot(p)!.controls[0] as Extract<KitControl, { kind: 'hold' }>;
-const bar = (p: Page) => p.container.querySelector<HTMLButtonElement>('button.dw-fold-bar')!;
+const bar = (p: Page) => p.container.querySelector<HTMLButtonElement>('.kb-fold-bar button')!;
+const standIn = (p: Page) => p.container.querySelector<HTMLElement>('span.stand-in')!;
 const words = (p: Page) => p.container.querySelector<HTMLElement>('.dw-hotbox-words')!;
 /** Every button that stands inside an inert subtree. */
 const buttonsUnderInert = (p: Page) => [...p.container.querySelectorAll<HTMLButtonElement>('button')].filter((b) => b.closest('[inert]') !== null);
@@ -185,31 +215,24 @@ describe('Whoops! and Hot Box where the post has no row (Hot Box fills the row, 
   });
 });
 
-describe('Below the Fold inside Hot Box (the fold played first)', () => {
-  test('smoked: the bar is inside the inert words, and the fold\'s own Lens press works', async () => {
-    const p = mount([FOLD(1), HOT_BOX(2)]);
-    await ready(p, 'button.dw-fold-bar');
-    expect(words(p)).toContainElement(bar(p));
-    expect(bar(p).closest('[inert]')).toBe(words(p));
-    expect(bar(p)).toHaveAttribute('aria-expanded', 'false');
-    const press = fold(p)!.controls[0] as Extract<KitControl, { kind: 'press' }>;
-    expect(press).toMatchObject({ kind: 'press', label: 'Show post' });
-    act(() => { press.run(); });
-    expect(bar(p)).toHaveAttribute('aria-expanded', 'true');
-    expect(fold(p)).toMatchObject({ state: 'Open for you' });
-  });
-
-  test('after a finished sweep the bar is not inert and a click on it works', async () => {
-    const p = mount([FOLD(1), HOT_BOX(2)]);
-    await ready(p, 'button.dw-fold-bar');
-    act(() => { wave(p).start(); });
-    pass(SWEEP_MS);
-    expect(hot(p)!.state).toBe('Waved clear for you');
+describe('Below the Fold and Hot Box in the post\'s row (the fold played first)', () => {
+  const row = (p: Page) => p.container.querySelector<HTMLElement>('[data-kb-row]')!;
+  test('smoked: the bar is the row\'s, outside the smoke and not inert, and a press on it and the fold\'s Lens press both work', async () => {
+    const p = mountRow([FOLD(1), HOT_BOX(2)]);
+    await ready(p, '.kb-row-layer .dw-hotbox');
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+    expect(bar(p)).toBeInTheDocument();
+    expect(row(p)).toHaveAttribute('hidden');
+    expect(row(p).contains(bar(p))).toBe(false);
     expect(bar(p).closest('[inert]')).toBeNull();
     expect(bar(p)).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(bar(p));
     expect(bar(p)).toHaveAttribute('aria-expanded', 'true');
-    act(() => { wave(p).stop(); });
+    expect(row(p)).not.toHaveAttribute('hidden');
+    const press = fold(p)!.controls[0] as Extract<KitControl, { kind: 'press' }>;
+    expect(press).toMatchObject({ kind: 'press', label: 'Hide post' });
+    act(() => { press.run(); });
+    expect(bar(p)).toHaveAttribute('aria-expanded', 'false');
   });
 });
 
@@ -224,27 +247,27 @@ describe('nothing inside the smoked words is lifted above the fog', () => {
   const load = (css: string) => { const s = document.createElement('style'); s.setAttribute('data-nesting', ''); s.textContent = css; document.head.appendChild(s); };
   const z = (el: Element) => getComputedStyle(el).zIndex;
 
-  test('the bar computes z-index 0 while the words are inert, and the engine\'s 2 in the read window', async () => {
+  test('a lifted piece computes z-index 0 while the words are inert, and the engine\'s 2 in the read window', async () => {
     load(THREAD_CSS);
     load(HOT_BOX_CSS);
-    const p = mount([FOLD(1), HOT_BOX(2)]);
-    await ready(p, 'button.dw-fold-bar');
-    expect(bar(p)).toHaveAttribute('data-kb-over-ink');
+    const p = mount([HOT_BOX(1)]);
+    await ready(p, 'span.stand-in');
+    expect(words(p)).toContainElement(standIn(p));
     expect(words(p)).toHaveAttribute('inert');
-    expect(Number(z(bar(p)))).toBeLessThan(1);
-    expect(z(bar(p))).toBe('0');
+    expect(Number(z(standIn(p)))).toBeLessThan(1);
+    expect(z(standIn(p))).toBe('0');
     act(() => { wave(p).start(); });
     pass(SWEEP_MS);
     expect(words(p)).not.toHaveAttribute('inert');
-    expect(z(bar(p))).toBe('2');
+    expect(z(standIn(p))).toBe('2');
     act(() => { wave(p).stop(); });
   });
 
   test('every lifted element inside inert words computes under the fog\'s z-index', async () => {
     load(THREAD_CSS);
     load(HOT_BOX_CSS);
-    const p = mount([FOLD(1), HOT_BOX(2)]);
-    await ready(p, 'button.dw-fold-bar');
+    const p = mount([HOT_BOX(1)]);
+    await ready(p, 'span.stand-in');
     const lifted = [...words(p).querySelectorAll('[data-kb-over-ink]')];
     expect(lifted.length).toBeGreaterThan(0);
     for (const el of lifted) expect(Number(z(el))).toBeLessThan(1);
