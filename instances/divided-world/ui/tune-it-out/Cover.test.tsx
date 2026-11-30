@@ -336,7 +336,7 @@ describe('the sound', () => {
     expect(lastGain(own[0]!)).toBeLessThan(0.5);
   });
 
-  test('a slip\'s surge raises the hiss to the share in view, as the snow surges', () => {
+  test('a slip\'s surge raises the hiss to the share in view as the snow surges, and the channel\'s sound is gone under it', () => {
     vi.useFakeTimers();
     show({ dials: { x: 0.2, y: 0.8 }, channels: [{ x: 0.2, y: 0.8 }], deal: ['d'] });
     ratio(1);
@@ -344,8 +344,10 @@ describe('the sound', () => {
     /* A drawn channel's segment runs out, and the signal slips: its station moves and the snow surges to full. */
     act(() => { vi.advanceTimersByTime(12_100); });
     expect(lastGain(hiss()[0]!), 'the hiss surges with the snow').toBeCloseTo(1, 6);
+    /* The slip moved the channel's station off the dials, so its sound is let go (faded out) under the surge, not left playing. */
     const own = hub.handles.filter((h) => h.key === 'tuneItOut.bars');
-    expect(own.every((h) => h.stop.mock.calls.length > 0 || lastGain(h) === 0), 'the channel is drowned under the noise').toBe(true);
+    expect(own.length).toBeGreaterThan(0);
+    for (const h of own) expect(h.stop, 'the channel\'s sound is let go under the surge').toHaveBeenCalled();
     vi.useRealTimers();
   });
 
