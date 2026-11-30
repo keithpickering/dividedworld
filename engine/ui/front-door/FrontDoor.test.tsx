@@ -481,3 +481,36 @@ describe('the front door\'s pictures', () => {
     });
   });
 });
+
+/* The door's post has the whole row (docs/plans/2026-11-29-origin-row-design.md, decision 5): a card that covers or fills the row is drawn over it as a thread does. */
+describe('a post wearing a card that covers or fills the row', () => {
+  const art = { color: 'currentColor', ink: 'currentColor', canvas: '', mark: '', credit: 'Test' };
+  const curtainUi: CardUi = { key: 'curtain', art, describe: () => 'curtain', Effect: (p) => <div>{p.children}</div>, coversRow: true, Cover: ({ cover }) => <div data-testid="door-cover"><button type="button" onClick={cover.open}>open the curtain</button></div> };
+  const inkerUi: CardUi = { key: 'inker', art, describe: () => 'inker', Effect: (p) => <div data-testid="door-ink">{p.children}</div>, fillsRow: true };
+  const inst = { ...doorInstance, cards: [...doorInstance.cards, rulesOf('curtain', {}), rulesOf('inker', {})] };
+  const rowPosts: readonly FrontDoorPost[] = [
+    { by: 'bo', body: 'Covered words.', reactions: {}, plays: [{ card: 'curtain', by: 'ann', config: {} }] },
+    { by: 'ann', body: 'Inked words.', reactions: {}, plays: [{ card: 'inker', by: 'bo', config: {} }] },
+  ];
+  function Row() {
+    const k = useKayfa();
+    return <KayfaProvider value={{ ...k, instance: inst, ui: { ...k.ui, frontDoor: { ...k.ui.frontDoor, posts: rowPosts } } }}><FrontDoor /></KayfaProvider>;
+  }
+  const draw = () => renderInWorld(<Row />, { cards: [curtainUi, inkerUi, test_card], instance: inst });
+  const article = (seq: number) => document.querySelector<HTMLElement>(`#front-door-post-${seq}`)!;
+
+  test('a Cover is drawn over the door\'s row until the visitor opens it', async () => {
+    draw();
+    const row = article(1).querySelector<HTMLElement>('[data-kb-row]')!;
+    expect(within(row).getByTestId('door-cover')).toBeInTheDocument();
+    await userEvent.click(within(row).getByRole('button', { name: 'open the curtain' }));
+    expect(within(row).queryByTestId('door-cover')).toBeNull();
+  });
+
+  test('a card that fills the row mounts its effect in the door\'s row layer', () => {
+    draw();
+    const layer = article(2).querySelector('[data-kb-row] .kb-row-layer[data-kb-card="inker"]');
+    expect(layer).not.toBeNull();
+    expect(layer!.querySelector('[data-testid="door-ink"]')).not.toBeNull();
+  });
+});

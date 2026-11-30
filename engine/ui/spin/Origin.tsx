@@ -45,6 +45,8 @@ import { newer } from '../thread/feed.ts';
 import { AnnounceLine, LastEdited, SystemPost, UnmaskLine, quoteHead, text, useHistory, when } from '../thread/lines.tsx';
 import { useThread } from '../thread/context.ts';
 import { pageOf, threadHref } from '../thread/pages.ts';
+import { FoldedRow } from '../thread/fold.tsx';
+import { useMomentRow, usePostRow } from '../thread/row.tsx';
 import { ChangedList, Prose, updateOf } from '../updates/UpdateWords.tsx';
 import type { Tallies } from '../thread/tallies.ts';
 import { spunCount, takeOrigin, type Spun } from './spun.ts';
@@ -273,6 +275,13 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
    * What the moment's effects say reaches the strip of the post they are drawn on, under the moment's post: a mark's Lens reads the moment's views as a post's reads its live effects'. Only
    * an effect on the post's own reach says a view (`MomentEffect`), so a card played on a character, drawn around the post as the spun play, says none to the character's strip or to any other.
    */
+  /* The Lens store's run of the box's moment (Reset adds one), which keys the moment row's fold and cover state. */
+  const run = useSyncExternalStore(lens.subscribe, () => (momentKey === null ? 0 : lens.run(momentKey)), () => 0);
+  /* The box's row (thread/row.tsx): the post's own where the box shows it live, the moment's where it shows a moment (none while that is unread), and no row state for anything else. */
+  const inMoment = useMomentRow(momentKey === null ? null : kept ?? null, run);
+  const { fold, cover, fill } = usePostRow({
+    plays, actId: originId, eligible: momentKey === null ? act !== null && isPostLike(act.kind) : inMoment !== null, now: api.now(), cards: ui.cards, order: ui.rowOrder, article: box, ...inMoment,
+  });
   const postKey = kept === undefined || kept === null ? null : kept.version.id;
   const onView = useCallback((card: string, view: CardView | null) => { if (postKey !== null) plays.setView(postKey, card, view); }, [plays, postKey]);
   /*
@@ -387,6 +396,9 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
     return null;
   })();
   /* The area keeps a post's room where it shows a post's words, live or as a moment, so an effect on a short post has room to play (spin.css). */
+  /* The fold's bar names the byline's person and the post's number. */
+  const barName = act === null ? 'A character' : act.kind === 'card' && cardPlay?.on ? nameOf(cardPlay.on) : nameOf(act.character);
+  const barSeq = (momentKey !== null ? kept?.version.seq : act?.seq) ?? 0;
   const roomy = act !== null && content !== null && (act.kind === 'card' || isPostLike(act.kind));
   return (
     <>
@@ -400,15 +412,22 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
           {/* The strip hangs on the box's head, as it does on a post's date row. A card play's is compared with nothing: the post it landed on is in another thread. */}
           {marks}{postMarks}
         </p>
-        {byline}
-        {content !== null && (
-          <div className="kb-origin-area" data-kb-content-area data-kb-room={roomy ? '' : undefined}>
-            {content}
-          </div>
+        {(content !== null || momentKey !== null) && (
+          <FoldedRow
+            fold={fold} cover={cover} fill={fill} id={`origin-${originId}-row`} className="kb-origin-row"
+            bar={{ person: undefined, name: barName, spoken: barName, seq: barSeq, marks: null }}
+          >
+            {byline}
+            {content !== null && (
+              <div className="kb-origin-area" data-kb-content-area data-kb-room={roomy ? '' : undefined}>
+                {content}
+              </div>
+            )}
+            {/* The write job's late note, under the area and not in it: only where the box shows the post live (a moment is a past version). */}
+            {content !== null && act !== null && momentKey === null && isPostLike(act.kind) && <WriteLateNote plays={plays} post={act} />}
+            {momentKey !== null && <div ref={setFoot} className="kb-origin-foot" data-kb-over-ink />}
+          </FoldedRow>
         )}
-        {/* The write job's late note, under the area and not in it: only where the box shows the post live (a moment is a past version). */}
-        {content !== null && act !== null && momentKey === null && isPostLike(act.kind) && <WriteLateNote plays={plays} post={act} />}
-        {momentKey !== null && <div ref={setFoot} className="kb-origin-foot" data-kb-over-ink />}
       </div>
       {spinOrigin && (
         <SpinForm
