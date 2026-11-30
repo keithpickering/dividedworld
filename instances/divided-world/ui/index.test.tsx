@@ -1637,6 +1637,14 @@ describe('Divided World\'s sounds', () => {
     expect([...(ac.sounds ?? [])].sort()).toEqual(TABLE.filter((t) => t.key.startsWith('autocorrect.')).map((t) => t.key).sort());
   });
 
+  test("Whoops! and Graffiti warm the sponge's slots, and Whoops! its ink's too, so none is fetched only when the sponge first moves", () => {
+    const keysOf = (card: string) => [...(instanceUi.cards.find((c) => c.key === card)!.sounds ?? [])].sort();
+    const sponge = TABLE.filter((t) => t.key.startsWith('sponge.')).map((t) => t.key);
+    const ink = TABLE.filter((t) => t.key.startsWith('whoops.')).map((t) => t.key);
+    expect(keysOf('whoops')).toEqual([...sponge, ...ink].sort());
+    expect(keysOf('graffiti')).toEqual([...sponge].sort());
+  });
+
   test('there are exactly the sixty-three slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {

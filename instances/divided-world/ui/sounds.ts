@@ -115,7 +115,7 @@ const AUTOCORRECT_SETTLE_LEVEL = 0.35;
 const AUTOCORRECT_CORNER_LEVEL = 0.5;
 /** The unroll's loop, softer than the peel's: tuned by ear (design section 4). */
 const AUTOCORRECT_UNROLL_LEVEL = 0.6;
-/** The fast scrub takes, under the slow ones: tuned by ear (design section 5). */
+/** The fast scrub takes, under the slow ones: tuned by ear (design section 5). Too short for a loudness reading, they measure at the -70 LUFS floor and their peak alone sets their gain, as the owner heard them. */
 const SPONGE_FAST_LEVEL = 0.5;
 /** The drag loop: tuned by ear (design section 5). */
 const SPONGE_DRAG_LEVEL = 0.5;
