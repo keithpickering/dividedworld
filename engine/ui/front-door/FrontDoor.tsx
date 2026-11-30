@@ -40,6 +40,8 @@ import { createMine, type Mine } from '../reactions/mine.ts';
 import { Reactions } from '../reactions/Reactions.tsx';
 import { useLocation } from '../router.tsx';
 import { StagedCtx } from '../staged.ts';
+import { useRowCovering } from '../thread/cover.tsx';
+import { useRowFilling } from '../thread/fill.tsx';
 import { FoldedRow, useRowFolding } from '../thread/fold.tsx';
 import { createTallies, type Tallies } from '../thread/tallies.ts';
 import type { FrontDoorCharacter } from '../types.ts';
@@ -96,17 +98,23 @@ function Post({ staged, stores, nameOf }: { readonly staged: Staged; readonly st
   /* The sample cast has no pictures. */
   const marks = <PostMarks post={act.id} plays={stores.plays} to={null} moments={false} nameOf={nameOf} faceOf={() => null} tallies={stores.tallies} mine={stores.mine} onSpin={noSpin} />;
   const body = typeof act.currentPayload.body === 'string' ? act.currentPayload.body : '';
-  /* A post wearing a card that folds the row is drawn as the thread draws it (thread/fold.tsx): a bar with the marks in it, and the row behind. A staged post's plays are live at the staged instant. */
+  /*
+   * A post wearing a card that folds, covers or fills the row is drawn as the thread draws it: a fold is a bar with the marks in it and the row behind (thread/fold.tsx),
+   * a cover is drawn over the whole row until the visitor opens it (thread/cover.tsx), and a fill is a layer in the row's grid (thread/fill.tsx). A staged post's plays are live at the staged instant.
+   */
   const { ui } = useKayfa();
   const ref = useRef<HTMLElement>(null);
-  const fold = useRowFolding({ plays: stores.plays, actId: act.id, eligible: true, now: Date.parse(STAGED_AT), cards: ui.cards, article: ref });
+  const now = Date.parse(STAGED_AT);
+  const fold = useRowFolding({ plays: stores.plays, actId: act.id, eligible: true, now, cards: ui.cards, article: ref });
+  const cover = useRowCovering({ plays: stores.plays, actId: act.id, eligible: true, now, cards: ui.cards, grid: fold.grid, post: act.id, order: ui.rowOrder });
+  const fill = useRowFilling({ plays: stores.plays, actId: act.id, eligible: true, now, cards: ui.cards, order: ui.rowOrder, covering: cover });
   return (
     <article
       ref={ref} id={`front-door-post-${seq}`} className="kb-act" aria-labelledby={`front-door-post-${seq}-title`} data-kb-seq={seq} data-kb-kind="post" data-kb-postbit="side"
       data-kb-fold={fold.folding ? (fold.folded ? 'open' : 'folded') : undefined}
     >
       <h2 id={`front-door-post-${seq}-title`} className="kb-visually-hidden">Post {seq} by {name}</h2>
-      <FoldedRow fold={fold} id={`front-door-post-${seq}-row`} bar={{ person, name, spoken: name, seq, marks }}>
+      <FoldedRow fold={fold} cover={cover} fill={fill} id={`front-door-post-${seq}-row`} bar={{ person, name, spoken: name, seq, marks }}>
         {person && <Postbit person={person} layout="side" link={false} />}
         <header className="kb-act-meta">{!fold.folding && marks}<span className="kb-act-number">#{seq}</span></header>
         <div className="kb-act-main" data-kb-content-area>

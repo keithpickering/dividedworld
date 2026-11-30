@@ -480,4 +480,45 @@ describe('the front door\'s pictures', () => {
       expect(article(2).querySelector('.kb-act-meta .kb-mark')).not.toBeNull();
     });
   });
+
+  describe('a post wearing a card that covers the row, and one wearing a card that fills it', () => {
+    let covered: EffectProps | null = null;
+    const coverUi: CardUi = {
+      ...plain('curtain', (p) => { covered = p; }), coversRow: true,
+      Cover: ({ cover }) => <button type="button" className="test-cover" onClick={cover.open}>Open the curtain</button>,
+    };
+    const fillUi: CardUi = { ...plain('filler', () => {}), fillsRow: true };
+    const coverInstance = { ...doorInstance, cards: [...doorInstance.cards, rulesOf('curtain', {}), rulesOf('filler', {})] };
+    const coverPosts: readonly FrontDoorPost[] = [
+      { by: 'bo', body: 'Hidden words.', reactions: {}, plays: [{ card: 'curtain', by: 'ann', config: {} }] },
+      { by: 'ann', body: 'Filled words.', reactions: {}, plays: [{ card: 'filler', by: 'bo', config: {} }] },
+    ];
+    function Covered() {
+      const k = useKayfa();
+      return <KayfaProvider value={{ ...k, instance: coverInstance, ui: { ...k.ui, frontDoor: { ...k.ui.frontDoor, posts: coverPosts } } }}><FrontDoor /></KayfaProvider>;
+    }
+    const drawCovered = () => renderInWorld(<Covered />, { cards: [coverUi, fillUi, test_card], instance: coverInstance });
+    const article = (seq: number) => document.querySelector<HTMLElement>(`#front-door-post-${seq}`)!;
+
+    test('the cover is drawn over the whole row, as a thread draws it: the postbit under it is inert, and the effect is given the cover', () => {
+      drawCovered();
+      const grid = article(1).querySelector('.kb-act-grid') as HTMLElement;
+      expect(grid.querySelector(':scope > .kb-row-cover .test-cover')).not.toBeNull();
+      expect(grid.querySelector(':scope > .kb-postbit')).toHaveAttribute('inert');
+      expect(covered!.cover).toMatchObject({ shut: 1, total: 1 });
+    });
+
+    test('the reader\'s press opens it, and the row is theirs to read again', async () => {
+      drawCovered();
+      await userEvent.click(within(article(1)).getByRole('button', { name: 'Open the curtain' }));
+      expect(article(1).querySelector('.kb-row-cover')).toBeNull();
+      expect(article(1).querySelector('.kb-act-grid > .kb-postbit')).not.toHaveAttribute('inert');
+    });
+
+    test('a card that fills the row draws its layer in the row\'s grid, and a post with neither has no cover', () => {
+      drawCovered();
+      expect(article(2).querySelector('.kb-act-grid > .kb-row-layer[data-kb-card="filler"]')).not.toBeNull();
+      expect(article(2).querySelector('.kb-row-cover')).toBeNull();
+    });
+  });
 });
