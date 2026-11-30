@@ -523,10 +523,13 @@ test('Tune It Out: the hiss plays when the post was in view before the first ges
   await expect(set(page)).toBeVisible();
   /* The set has shown for a second with no gesture: the hiss was asked for while the mixer was locked. */
   await page.waitForTimeout(1000);
+  const started = () => page.evaluate(() => (globalThis as unknown as { __loops: unknown[] }).__loops.length);
+  expect(await started(), 'nothing sounds before the first gesture (the mixer is still locked, so the hiss waits)').toBe(0);
   await fine(page).focus();
   await page.keyboard.press('ArrowRight');
   const playing = () => page.evaluate(() => (globalThis as unknown as { __loops: { gain: GainNode | null }[] }).__loops.filter((l) => (l.gain?.gain.value ?? 0) > 0.3).length);
-  await expect.poll(playing, { message: 'the hiss is playing', timeout: 2000 }).toBe(1);
+  /* A slow runner decodes the hiss after the unlock; the poll ends as soon as it plays. */
+  await expect.poll(playing, { message: 'the hiss is playing', timeout: 5000 }).toBe(1);
 });
 
 /**
