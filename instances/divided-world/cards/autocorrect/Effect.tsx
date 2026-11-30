@@ -808,11 +808,14 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
   }, []);
   /* When the voice was last stepped; null until the first step, which reads the frame's own dt. A pause is clamped, not reset. */
   const sungAt = useRef<number | null>(null);
+  /* When a hand last took hold (a press, or a key accepted): the press's own frame is timed from here, so it is about 0 ms long. */
+  const pressAt = useRef<number | null>(null);
   const sing = useCallback((frame: number, busy: boolean) => {
     unwind();
     /* The frame loop restarts at each pointer move, so its dt is the default 16 ms; the voice is given the wall time since its last step instead. */
     const at0 = performance.now();
-    const ms = sungAt.current === null ? frame : Math.min(100, Math.max(0, at0 - sungAt.current));
+    const since = sungAt.current === null && pressAt.current === null ? null : Math.max(sungAt.current ?? -Infinity, pressAt.current ?? -Infinity);
+    const ms = since === null ? frame : Math.min(100, Math.max(0, at0 - since));
     sungAt.current = at0;
     const v = voice.current, hs = hands.current;
     if (!v || !hs) return;
@@ -920,7 +923,7 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
     if (down) {
       onMeet();
       const busy = hs.occupied();
-      if (hs.keyDown(strip.key, mode)) { byKey.current = true; heldKey.current = which ?? null; }
+      if (hs.keyDown(strip.key, mode)) { pressAt.current = performance.now(); byKey.current = true; heldKey.current = which ?? null; }
       /* A refusal says why, unless the hands are busy with something else; a covered strip's own words, if the hands have them, come after and stand. */
       else if (mode === 'unroll' && !busy && !hs.rollWaiting(strip.key)) say(NOTHING_BACK);
     } else if (which === undefined || which === heldKey.current) {
@@ -941,6 +944,7 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
     /* A pointer pick is not a key's: a key hold whose strip went without a key-up or a blur must not leave its words and its silence on this one. */
     byKey.current = false;
     onMeet();
+    pressAt.current = performance.now();
     const did = hs.press(id, placeOf(e), e.pointerId ?? 0);
     if (did === 'pending' || did === 'peeling' || did === 'peeking') {
       /* Only a press that is taken stops the page's own selection and drag: a press that is not leaves the words and links alone. */

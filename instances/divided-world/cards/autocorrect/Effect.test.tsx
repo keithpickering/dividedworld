@@ -1852,6 +1852,21 @@ describe('Autocorrect: the sounds', () => {
     up(piece);
   });
 
+  test('a second fast peek, long after the first, plays a fast take again', async () => {
+    vi.useFakeTimers();
+    mount({ body: 'Mario' });
+    const piece = pieces()[0]!;
+    const fast = () => ['autocorrect.peek-fast-1', 'autocorrect.peek-fast-2'].flatMap((k) => played(k));
+    await pull(piece, 3, 30);
+    up(piece);
+    await pass(2000);
+    expect(fast()).toHaveLength(1);
+    await pull(piece, 3, 30);
+    expect(fast()).toHaveLength(2);
+    expect(played('autocorrect.peek-slow-start')).toHaveLength(0);
+    up(piece);
+  });
+
   test('the author\'s pointer pick plays the pick sound once', async () => {
     vi.useFakeTimers();
     mount({ author: true, body: 'Mario' });
