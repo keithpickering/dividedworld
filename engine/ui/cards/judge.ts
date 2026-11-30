@@ -5,7 +5,8 @@
  * Pure apart from measuring. `judgeWords` reads the text in the pieces the renderer tagged (`[attr]`, the piece's offset into the post's visible text), measures each word's box with a
  * range and asks the cover at points along the middle of it: 51 of them, the way Whoops!'s `coveredLines` samples a line. A word is covered when half of it or more is, which is the share the
  * design settled on for every card, so none judges its own. The covered words that sit together come back as one range, so the spans the renderer draws grow with how patchy the cover is, never
- * with the post's length. A piece that says where it ends (`[attr]-end`, a replace stretch: what it draws is not the words it stands for) is one unit, judged as a whole.
+ * with the post's length. A piece that says where it ends (`[attr]-end`, a replace stretch: what it draws is not the words it stands for) is one unit, judged as a whole by its own boxes, leaving out a part marked
+ * `data-kb-measure="skip"` (a secret emoji's tip, which stands off its picture).
  *
  * `reachable` takes the focusables the covered words leave behind out of the Tab order (`tabindex="-1"`) and puts them back when they are open again. It writes only what it found and only
  * undoes what it wrote: what it replaced is kept in a WeakMap, and a tabindex the page has drawn since (React's own `tabIndex`) is never overwritten by the restore. A focusable whose words are wholly covered but not in tagged pieces (a `[url]`'s) is also hidden from a screen reader, a quote and a selection (`aria-hidden`, `data-kb-covered`, `data-kb-quotable`),
@@ -31,9 +32,47 @@ const measures = (): boolean => typeof document.createRange().getClientRects ===
 
 /** The share of `range`'s boxes the cover is over, by samples along each box's middle, weighed by the box's width; null when the range has no box to judge (it is hidden, or empty). */
 function share(range: Range, isCovered: CoveredAt): number | null {
+  return shareOf(Array.from(range.getClientRects()), isCovered);
+}
+
+/**
+ * What marks the part of a unit (`[attr]-end`) that is not what the unit draws, and is left out of its boxes: a secret emoji's tip (SecretEmoji.tsx), which stands off the picture, so a range over the whole unit (whose
+ * boxes a browser gives for its text, the tip's included) would judge the picture by where its tip stands.
+ */
+const UNMEASURED = '[data-kb-measure="skip"]';
+
+/**
+ * The boxes of a unit (`[attr]-end`): a range over its contents, as a replace stretch's words are measured, unless something in it is marked `UNMEASURED`; then each node beside the marked ones, by its own range, so a
+ * secret emoji's picture is its `img`'s box alone.
+ */
+function unitRects(unit: Element): DOMRect[] {
+  const range = document.createRange();
+  if (!unit.querySelector(UNMEASURED)) {
+    range.selectNodeContents(unit);
+    return Array.from(range.getClientRects());
+  }
+  const out: DOMRect[] = [];
+  for (const child of Array.from(unit.childNodes)) {
+    if (child instanceof Element && child.matches(UNMEASURED)) continue;
+    if (child instanceof Element && child.querySelector(UNMEASURED)) { out.push(...unitRects(child)); continue; }
+    range.selectNode(child);
+    out.push(...Array.from(range.getClientRects()));
+  }
+  return out;
+}
+
+/** Whether the cover is over half or more of a unit the renderer drew as one (`[attr]-end`: a replace stretch, a secret emoji's picture), by its own boxes (`unitRects`); open where it has none, covered where nothing can be measured, as `wordCovered`. */
+export function unitCovered(unit: Element, isCovered: CoveredAt): boolean {
+  if (!measures()) return true;
+  const s = shareOf(unitRects(unit), isCovered);
+  return s !== null && s >= HALF;
+}
+
+/** The share of `rects` the cover is over (see `share`). */
+function shareOf(rects: readonly DOMRect[], isCovered: CoveredAt): number | null {
   let hits = 0;
   let total = 0;
-  for (const rect of Array.from(range.getClientRects())) {
+  for (const rect of rects) {
     if (rect.width <= 0) continue;
     const y = rect.top + rect.height / 2;
     let own = 0;
@@ -71,12 +110,8 @@ export function judgeWords(root: HTMLElement, attr: string, isCovered: CoveredAt
     const endAttr = piece.getAttribute(`${attr}-end`);
     if (endAttr !== null) {
       const end = Number(endAttr);
-      if (!canMeasure) { units.push({ start, end, covered: true }); continue; }
-      const range = document.createRange();
-      range.selectNodeContents(piece);
-      const s = share(range, isCovered);
-      // A stretch with no box is an open unit: it breaks a merge, as a word with no box does.
-      units.push({ start, end, covered: s !== null && s >= HALF });
+      // A stretch with no box is an open unit: it breaks a merge, as a word with no box does. A browser that cannot measure finds it covered.
+      units.push({ start, end, covered: unitCovered(piece, isCovered) });
       continue;
     }
     if (!canMeasure) {

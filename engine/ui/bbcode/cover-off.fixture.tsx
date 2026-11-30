@@ -15,7 +15,8 @@ export const coverOffRuns: readonly TextRun[] = [
 
 /**
  * The same post with two secret emoji (engine/ui/emoji/SecretEmoji.tsx), the second under a wrap run, drawn with `COVER_OFF_POOL`: `cover-off-secret.fixture.html` is its markup as main's
- * renderer drew it when secret emoji arrived, before the cover's pieces were merged with them (plain words draw the picture; a run's words stay text).
+ * renderer drew it when secret emoji arrived, before the cover's pieces were merged with them (plain words draw the picture; a run's words stay text). One change since, the picture's own and not the renderer's:
+ * its tip carries `data-kb-measure="skip"`, so a cover judges the picture by its own box (engine/ui/cards/judge.ts).
  */
 export const COVER_OFF_SECRET_TEXT = `${COVER_OFF_TEXT} :example: and :example:`;
 

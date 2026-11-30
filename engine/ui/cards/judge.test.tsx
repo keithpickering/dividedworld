@@ -3,6 +3,8 @@
  * over x. Note for the plan: DOM tests are `.test.tsx` (vitest's jsdom project); the plan named `judge.test.ts`, which runs under node with no DOM.
  */
 import { afterEach, describe, expect, test } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { SecretGlyph } from '../emoji/SecretEmoji.tsx';
 import { judgeWords, reachable, wordCovered } from './judge.ts';
 
 const WIDTH = 100;
@@ -33,6 +35,27 @@ const mount = (html: string): HTMLElement => {
 
 /** Covered where x is under `edge`. */
 const under = (edge: number) => (x: number) => x < edge;
+
+/** A secret emoji's picture as the engine draws it (SecretEmoji.tsx), its tip and all. */
+const GLYPH = renderToStaticMarkup(<SecretGlyph codeword=":example:" entry={{ hash: 'h', name: 'a face', art: 'data:,' }} />);
+
+/**
+ * Boxes for a post holding a picture: a range over the picture's `img` is at x 100 to 200, a range whose text is the tip's codeword at 300 to 400, and "hi" or "there" at 0 or 200. So a judgment made by a range over the
+ * picture's whole unit (which holds the tip's text and nothing else) finds the tip's box, and one made by the picture's own finds the picture's.
+ */
+function measureGlyph(): void {
+  const PLACE: Record<string, number> = { hi: 0, before: 0, there: 2, after: 2, ':example:': 3 };
+  const had = Object.getOwnPropertyDescriptor(Range.prototype, 'getClientRects');
+  Object.defineProperty(Range.prototype, 'getClientRects', {
+    configurable: true,
+    value(this: Range) {
+      const one = this.startContainer === this.endContainer && this.endOffset === this.startOffset + 1 ? this.startContainer.childNodes[this.startOffset] : undefined;
+      const at = one instanceof HTMLImageElement ? 1 : PLACE[this.toString().trim()];
+      return at === undefined ? [] : [{ left: at * WIDTH, right: (at + 1) * WIDTH, top: 0, bottom: 10, width: WIDTH, height: 10, x: at * WIDTH, y: 0 }];
+    },
+  });
+  restore = () => { if (had) Object.defineProperty(Range.prototype, 'getClientRects', had); else delete (Range.prototype as { getClientRects?: unknown }).getClientRects; };
+}
 
 describe('judgeWords', () => {
   test('a word half covered is covered, one less than half is not, and one more than half is', () => {
@@ -69,13 +92,15 @@ describe('judgeWords', () => {
     expect(judgeWords(root, 'data-kb-at', (x) => x >= 100 && x < 200)).toEqual([[4, 12]]);
   });
 
-  test('a secret emoji\'s picture (render.tsx: a piece of its own that says where its codeword ends) is one unit over the codeword\'s offsets, so the words after it keep theirs', () => {
-    const root = mount('<span data-kb-at="0">hi </span><span data-kb-at="3" data-kb-at-end="12"><span class="kb-secret-emoji" tabindex="-1"><img alt="a face, :example:"><span class="kb-secret-tip" aria-hidden="true" data-kb-quotable="shown">:example:</span></span></span><span data-kb-at="12"> there</span>');
-    measure(root);
-    // "hi" at x 0 to 100, the picture (its only text is its tip's codeword) at 100 to 200, "there" at 200 to 300.
+  test('a secret emoji\'s picture (render.tsx: a piece of its own that says where its codeword ends) is one unit over the codeword\'s offsets, judged by the picture\'s box and never by its tip\'s', () => {
+    const root = mount(`<span data-kb-at="0">hi </span><span data-kb-at="3" data-kb-at-end="12">${GLYPH}</span><span data-kb-at="12"> there</span>`);
+    measureGlyph();
+    // "hi" at x 0 to 100, the picture at 100 to 200, "there" at 200 to 300, and the tip's codeword apart from them all, at 300 to 400 (a Chromium range over the unit's contents holds the tip's boxes too).
     expect(judgeWords(root, 'data-kb-at', (x) => x >= 100 && x < 200)).toEqual([[3, 12]]);
     expect(judgeWords(root, 'data-kb-at', (x) => x < 200)).toEqual([[0, 12]]);
     expect(judgeWords(root, 'data-kb-at', (x) => x >= 200)).toEqual([[13, 18]]);
+    // Only the tip under the cover: the picture is open.
+    expect(judgeWords(root, 'data-kb-at', (x) => x >= 300)).toEqual([]);
   });
 
   test('a browser that cannot measure a range finds every piece covered', () => {

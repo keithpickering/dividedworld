@@ -16,7 +16,7 @@
  *                              an older version drawn inside the same article): skipped, and a selection that starts or ends in one
  *                              is no selection of the post.
  */
-import { wordCovered, type CoveredAt } from './judge.ts';
+import { unitCovered, wordCovered, type CoveredAt } from './judge.ts';
 
 const SKIPPED = '[aria-hidden="true"], [hidden], [inert], .kb-visually-hidden, .kb-lens, cite.kb-quote-from, script, style, template, img, svg, video, iframe, audio, canvas';
 /** What a renderer marked an element as: see the contract above. */
@@ -40,12 +40,10 @@ export function shownWords(body: HTMLElement, range: Range, judge?: CoveredAt): 
       const data = (n as Text).data;
       const from = n === range.startContainer ? range.startOffset : 0;
       let part = data.slice(from, n === range.endContainer ? range.endOffset : data.length);
-      /* A unit the renderer drew for words it does not draw as text (`data-kb-at-end`: a replace stretch, a secret emoji's picture) is judged whole, by its own box, as `judgeWords` judges it. */
+      /* A unit the renderer drew for words it does not draw as text (`data-kb-at-end`: a replace stretch, a secret emoji's picture) is judged whole, by its own box (a picture's, never its tip's), as `judgeWords` judges it. */
       const unit = judge ? n.parentElement?.closest('[data-kb-at-end]') : null;
       if (judge && unit && body.contains(unit)) {
-        const r = document.createRange();
-        r.selectNodeContents(unit);
-        if (wordCovered(r, judge)) { part = ''; skipped = true; }
+        if (unitCovered(unit, judge)) { part = ''; skipped = true; }
       } else if (judge) part = part.replace(/\S+[ \t]*/gu, (word, at: number) => {
         const r = document.createRange();
         r.setStart(n, from + at);
