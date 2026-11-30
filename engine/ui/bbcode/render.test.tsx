@@ -7,6 +7,8 @@ import { RouterProvider } from '../router.tsx';
 import { MAX_DEPTH } from '../../bbcode/parse.ts';
 import { contentOf } from '../../rules/anchor.ts';
 import { concealQuotes } from '../../bbcode/conceal.ts';
+import { codewordHash } from '../../rules/emoji.ts';
+import { KayfaProvider, type Kayfa } from '../context.tsx';
 
 const show = (text: string, quoteHead?: (q: QuoteOf) => React.ReactNode, forged?: readonly string[]) =>
   render(<RouterProvider><div data-testid="out"><BbCode text={text} quoteHead={quoteHead} forged={forged} /></div></RouterProvider>);
@@ -703,5 +705,47 @@ describe('a quote nested past the cap', () => {
     expect(within(out()).queryByRole('note')).toBeNull();
     expect(out().querySelector('[data-kb-cut]')).toBeNull();
     expect(out().textContent).toContain('fits');
+  });
+});
+
+describe('a secret emoji in a post', () => {
+  const ART = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>')}`;
+  const pool = [{ hash: codewordHash(':example:'), name: 'a grinning face', art: ART }];
+  const showWith = (text: string, secretEmoji: typeof pool | undefined = pool) =>
+    render(<RouterProvider><KayfaProvider value={{ ui: { secretEmoji } } as unknown as Kayfa}><div data-testid="out"><BbCode text={text} /></div></KayfaProvider></RouterProvider>);
+
+  test('a codeword in the pool between words is drawn as its picture, named by its name and its codeword', () => {
+    showWith('hi :example: there');
+    const imgs = within(out()).getAllByRole('img');
+    expect(imgs).toHaveLength(1);
+    expect(imgs[0]).toHaveAccessibleName('a grinning face, :example:');
+    expect(out().querySelector('.kb-secret-emoji')!.previousSibling?.textContent).toBe('hi ');
+    expect(out().querySelector('.kb-secret-emoji')!.nextSibling?.textContent).toBe(' there');
+  });
+  test('a link\'s words show a codeword as written', () => {
+    showWith('[url=https://example.com]:example:[/url] and [url]https://example.com/a[/url]');
+    expect(out().querySelector('img')).toBeNull();
+    expect(screen.getByRole('link', { name: ':example:' })).toBeInTheDocument();
+    cleanup();
+    showWith('[url=https://example.com]:example:[/url] :example:');
+    expect(out().querySelectorAll('img')).toHaveLength(1);
+  });
+  test('upper case draws it too', () => {
+    showWith(':EXAMPLE:');
+    expect(within(out()).getAllByRole('img')).toHaveLength(1);
+  });
+  test('a codeword not in the pool, one in code or noparse, one split by formatting, and any with no pool are text', () => {
+    for (const text of [':other_1:', '[code]:example:[/code]', '[noparse]:example:[/noparse]', ':exa[b]mple[/b]:']) {
+      cleanup();
+      showWith(text);
+      expect(out().querySelector('img'), text).toBeNull();
+    }
+    cleanup();
+    showWith('hi :example:', []);
+    expect(out().querySelector('img')).toBeNull();
+    expect(out()).toHaveTextContent('hi :example:');
+    cleanup();
+    show('hi :example:');
+    expect(out().querySelector('img')).toBeNull();
   });
 });

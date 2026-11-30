@@ -46,6 +46,7 @@ import { hints } from '../guide/hints.ts';
 import { conduct } from './conduct.ts';
 import { defaults } from '../settings.ts';
 import { credits } from './credits.ts';
+import { secretEmojiUi } from './secret-emoji/index.ts';
 import { HOT_DEBATE_CREDIT } from './hot-debate-credit.ts';
 
 /* Restates instances/divided-world/LICENSE.md in the glass's plain words, in the guide's Markdown (engine/ui/guide/markdown.ts). */
@@ -317,6 +318,8 @@ export const instanceUi: InstanceUi = Object.freeze({
   /* The row's layers, outermost first (the fold is outside all of them): each task that adds a card that covers or fills the row adds its key here. */
   rowOrder: Object.freeze(['tune-it-out', 'its-curtains', 'hot-box', 'adflock']),
   packs: packsUi,
+  /* The secret emoji pool's pictures (ui/secret-emoji/); empty until the owner adds one with `npm run secret-emoji`. */
+  secretEmoji: secretEmojiUi,
   /* The laugh track: the audience's sounds, each with its caption (sounds.ts). */
   sounds,
   gear: gearUi,

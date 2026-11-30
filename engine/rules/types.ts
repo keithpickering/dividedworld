@@ -36,6 +36,9 @@ export interface ReactionKind {
   readonly quadrant: Quadrant;
 }
 
+/** One secret emoji as the rules see it: the codeword's hash (never the codeword), its name, and the quadrant it scores in. */
+export interface SecretEmoji { readonly hash: string; readonly name: string; readonly quadrant: Quadrant }
+
 /** A card's alignment: Sweet enhances, Salty defuses, Pepperoni depends on context. */
 export type Alignment = 'sweet' | 'salty' | 'pepperoni';
 

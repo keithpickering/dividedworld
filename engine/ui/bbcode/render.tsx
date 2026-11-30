@@ -25,6 +25,7 @@ import { actLoader } from '../thread/locate.tsx';
 import { Mini } from '../mini.tsx';
 import { Link } from '../router.tsx';
 import { Video } from './Video.tsx';
+import { SecretGlyph, splitSecrets, useSecrets, type SecretEntry, type Piece } from '../emoji/SecretEmoji.tsx';
 import './bbcode.css';
 
 export interface BbCodeProps {
@@ -53,7 +54,20 @@ function defaultHead(q: QuoteOf): ReactNode {
 const REL = 'noopener noreferrer nofollow ugc';
 
 /** The count of pictures drawn so far in one render, in tree order and quotes included: `data-kb-img` on an image is its place in it, the same numbering `contentOf` (engine/rules/anchor.ts) gives, so a mark attached to an image finds it. An `http:` image is drawn as a link and takes no number. */
-interface ImageCount { n: number }
+interface ImageCount {
+  n: number;
+  /** The instance's secret emoji by hash (SecretEmoji.tsx), which plain words draw as pictures. */
+  secrets: ReadonlyMap<string, SecretEntry>;
+}
+
+const NO_SECRETS: ReadonlyMap<string, SecretEntry> = new Map();
+
+/** Split words drawn: a plain string where no codeword in the pool is in them, else the words and each codeword's picture, keyed from `key`. */
+function drawSecrets(text: string, secrets: ReadonlyMap<string, SecretEntry>, key: string): ReactNode {
+  const pieces = splitSecrets(text, secrets);
+  if (pieces.length === 1 && typeof pieces[0] === 'string') return text;
+  return pieces.map((p: Piece, i) => (typeof p === 'string' ? p : <SecretGlyph key={`${key}~${i}`} codeword={p.codeword} entry={p.entry} />));
+}
 
 /** Alt text for a picture a player linked: where it comes from, since nothing says what it shows. */
 function altFor(src: string): string {
@@ -180,7 +194,7 @@ function firstAfter(stretches: readonly Stretch[], at: number): number {
 }
 
 /** A text node's words under the layers: plain where no run is, each wrap piece by its run, a replace stretch once where it starts. */
-function layeredText(n: Extract<BbNode, { type: 'text' | 'noparse' | 'autolink' }>, key: number, layered: Layered): ReactNode {
+function layeredText(n: Extract<BbNode, { type: 'text' | 'noparse' | 'autolink' }>, key: number, layered: Layered, secrets: ReadonlyMap<string, SecretEntry>): ReactNode {
   const at = layered.offsets.get(n);
   if (at === undefined || !n.text) return n.text;
   const end = at + n.text.length;
@@ -196,7 +210,8 @@ function layeredText(n: Extract<BbNode, { type: 'text' | 'noparse' | 'autolink' 
       let part = from;
       for (const e of cuts ? [...cutsBetween(layered, from, to), to] : [to]) {
         const words = n.text.slice(part - at, e - at);
-        out.push(st.run ? st.run.render({ text: words, key: `${st.run.key}@${part}` }) : words);
+        // Only plain words draw a codeword as its picture; a run's render is given strings, as it was before.
+        out.push(st.run ? st.run.render({ text: words, key: `${st.run.key}@${part}` }) : n.type === 'text' ? drawSecrets(words, secrets, `${key}@${part}`) : words);
         // The trail follows the piece that ends the run's drawn words: the stretch ends here, and at the run's own end (not under a higher run).
         // A run that stands draws its trail by the standing rule, once.
         if (e === to && st.run?.trail && !st.run.stands && st.end === to && st.end === Math.min(st.run.end, layered.text.length)) out.push(st.run.trail(`${st.run.key}~trail`));
@@ -282,9 +297,10 @@ function nodes(list: readonly BbNode[], quoteHead: BbCodeProps['quoteHead'], lay
 
 function node(n: BbNode, key: number, quoteHead: BbCodeProps['quoteHead'], layered: Layered | undefined, imgs: ImageCount): ReactNode {
   switch (n.type) {
-    case 'text': case 'noparse': return layered ? layeredText(n, key, layered) : n.text;
+    case 'text': return layered ? layeredText(n, key, layered, imgs.secrets) : drawSecrets(n.text, imgs.secrets, `t${key}`);
+    case 'noparse': return layered ? layeredText(n, key, layered, imgs.secrets) : n.text;
     case 'autolink':
-      return <a key={key} href={n.href} rel={REL} referrerPolicy="no-referrer">{layered ? layeredText(n, 0, layered) : n.text}</a>;
+      return <a key={key} href={n.href} rel={REL} referrerPolicy="no-referrer">{layered ? layeredText(n, 0, layered, imgs.secrets) : n.text}</a>;
     case 'bold': return <strong key={key}>{nodes(n.children, quoteHead, layered, imgs)}</strong>;
     case 'italic': return <em key={key}>{nodes(n.children, quoteHead, layered, imgs)}</em>;
     case 'underline': return <u key={key}>{nodes(n.children, quoteHead, layered, imgs)}</u>;
@@ -292,7 +308,11 @@ function node(n: BbNode, key: number, quoteHead: BbCodeProps['quoteHead'], layer
     case 'color': return <span key={key} style={{ color: n.color }}>{nodes(n.children, quoteHead, layered, imgs)}</span>;
     case 'size': return <span key={key} className={`kb-bb-size-${n.size}`}>{nodes(n.children, quoteHead, layered, imgs)}</span>;
     case 'url': {
+      /* A link's words show a codeword as written (secret-emoji design, section 3), so the pool is set aside while they are drawn. */
+      const pool = imgs.secrets;
+      imgs.secrets = NO_SECRETS;
       const inside = nodes(n.children, quoteHead, layered, imgs);
+      imgs.secrets = pool;
       /* A path on this site moves within the app; every other address leaves it. */
       return n.href.startsWith('/')
         ? <Link key={key} to={n.href} rel={REL} referrerPolicy="no-referrer">{inside}</Link>
@@ -361,6 +381,7 @@ function node(n: BbNode, key: number, quoteHead: BbCodeProps['quoteHead'], layer
 export const BbCode = memo(function BbCode({ text, quoteHead, forged }: BbCodeProps) {
   /* The verdict is keyed by its ids, so a list made again with the same ids does not parse the words again. */
   const verdict = forged && forged.length > 0 ? forged.join(',') : '';
+  const secrets = useSecrets();
   const tree = useMemo(() => parse(text, undefined, verdict === '' ? undefined : new Set(verdict.split(','))), [text, verdict]);
   const runs = useTextLayers();
   // Only a post with layers over it is walked; one with none draws exactly as it always has. The walk reads the tree alone, so
@@ -381,5 +402,5 @@ export const BbCode = memo(function BbCode({ text, quoteHead, forged }: BbCodePr
   const standing = useMemo(() => (!walk ? null : spans && anyStands ? standingTrails(walk.text.length, runs, spans) : NO_STANDING), [walk, spans, anyStands, runs]);
   const marked = useMemo(() => (!walk ? null : spans && anyMarks ? markPlaces(walk.text.length, runs, spans) : NO_MARKS), [walk, spans, anyMarks, runs]);
   const layered = walk && standing && marked ? { text: walk.text, offsets: walk.offsets, stretches, drawn: new Set<Stretch>(), ...standing, ...marked } : undefined;
-  return <div className="kb-bb">{nodes(tree, quoteHead, layered, { n: 0 })}</div>;
+  return <div className="kb-bb">{nodes(tree, quoteHead, layered, { n: 0, secrets })}</div>;
 });
