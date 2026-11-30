@@ -341,5 +341,14 @@
     "terms": "layer",
     "work": "Test pictures",
     "note": "Flat-color test fixtures of the wrong and right shape for the staff picture check, used only by ui/index.test.tsx."
+  },
+  {
+    "files": [
+      "ui/whoops/codeword-face.svg"
+    ],
+    "maker": "Divided World",
+    "terms": "layer",
+    "work": "Story test picture",
+    "note": "A plain circle standing in for a secret emoji's picture in the Whoops codeword board story (ui/whoops/Codeword.board.stories.tsx), served as a file so e2e/obstacles.spec.ts can hold its load back."
   }
 ]

@@ -753,7 +753,7 @@
     "hot-box.spec.ts › the post holds no control of its own, and nothing else of it is hit or under the fog": 2.3,
     "hot-box.spec.ts › the smoke fills the post's content area border to border, beyond the words' box": 2.3,
     "hot-box.spec.ts › the wake closes: a point the pointer left is clearer than rest at 300 ms and at rest by 2.5 s": 3.7,
-    "hot-box.spec.ts › the words under the smoke are covered in the caster's color, and inert": 1.6,
+    "hot-box.spec.ts › the words under the smoke are covered in the caster's color, and covered to a reader: hidden from a screen reader and a selection where the smoke sits": 1.6,
     "hot-box.spec.ts › twelve clicks on the Lens's hold, 900 ms apart, finish the short post's sweep": 4,
     "hot-box.spec.ts › under forced colors › axe finds nothing on the smoked post": 2.2,
     "hot-box.spec.ts › under forced colors › fresh-light: the words are masked and a hard circle clears them, with a ring and a sign": 3.7,

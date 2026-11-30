@@ -6,7 +6,7 @@
  *     inert; its way to read is the Lens's hold, which is in its view and sweeps.
  *  2. Below the Fold and Hot Box in the post's row (the fold played first): the fold's bar is the row's own, outside the smoke and never inert, so a press on it and the fold's Lens
  *     press both work while the post is smoked.
- *  3. While the words are inert nothing inside them is lifted above the fog (`data-kb-over-ink` computes a z-index of 0, under the fog's 1),
+ *  3. While the words are smoked (`data-dw-smoked`) nothing inside them is lifted above the fog (`data-kb-over-ink` computes a z-index of 0, under the fog's 1),
  *     and in the read window it is lifted again (2). The cascade is read from the real sheets (hot-box.css and the engine's thread.css).
  *
  * jsdom has no canvas, frames or layout, so each is stubbed as Effect.test.tsx stubs them; the pixels are the board match's and e2e/hot-box.spec.ts's.
@@ -190,12 +190,13 @@ afterEach(() => {
 /* ================================================================================================ the tests ==== */
 
 describe('Whoops! and Hot Box where the post has no row (Hot Box fills the row, so it is outermost)', () => {
-  test('the smoke draws no button for Whoops! to make inert: none in the smoke, none inert', async () => {
+  test('the smoke draws no button for Whoops! to cover: none in the smoke, none inert', async () => {
     const p = mount([HOT_BOX(1), WHOOPS(2)]);
     await ready(p, '.dw-hotbox [data-kb-whoops-layout]');
     /* The nesting is the one under test: a card that fills the row ranks outside the others (`InstanceUi.rowOrder`), and where there is no row it wraps them, so Whoops!'s layout stands inside the smoke. */
     expect(p.container.querySelectorAll('.dw-hotbox button')).toHaveLength(0);
-    expect(words(p)).toHaveAttribute('inert');
+    expect(words(p)).toHaveAttribute('data-dw-smoked');
+    expect(words(p)).not.toHaveAttribute('inert');
     expect(buttonsUnderInert(p)).toHaveLength(0);
   });
 
@@ -210,7 +211,7 @@ describe('Whoops! and Hot Box where the post has no row (Hot Box fills the row, 
     expect(hot(p)!.state).toBe('Waving it away');
     pass(SWEEP_MS);
     expect(hot(p)).toMatchObject({ state: 'Waved clear for you', yours: false });
-    expect(words(p)).not.toHaveAttribute('inert');
+    expect(words(p)).not.toHaveAttribute('data-dw-smoked');
     act(() => { wave(p).stop(); });
   });
 });
@@ -237,7 +238,7 @@ describe('Below the Fold and Hot Box in the post\'s row (the fold played first)'
 });
 
 /*
- * Case 3 is computed here, from the real sheets: jsdom reads the cascade for these selectors (the `[inert]` attribute selector and the engine's
+ * Case 3 is computed here, from the real sheets: jsdom reads the cascade for these selectors (the `[data-dw-smoked]` attribute selector and the engine's
  * `data-kb-content-area` rule), so the fold's bar is asked for its `z-index` as a reader's browser would. Under smoke it is 0, under the fog's own 1;
  * in the read window the engine's lift (2) stands. What a browser paints of that is e2e/hot-box.spec.ts's.
  */
@@ -247,23 +248,23 @@ describe('nothing inside the smoked words is lifted above the fog', () => {
   const load = (css: string) => { const s = document.createElement('style'); s.setAttribute('data-nesting', ''); s.textContent = css; document.head.appendChild(s); };
   const z = (el: Element) => getComputedStyle(el).zIndex;
 
-  test('a lifted piece computes z-index 0 while the words are inert, and the engine\'s 2 in the read window', async () => {
+  test('a lifted piece computes z-index 0 while the words are smoked, and the engine\'s 2 in the read window', async () => {
     load(THREAD_CSS);
     load(HOT_BOX_CSS);
     const p = mount([HOT_BOX(1)]);
     await ready(p, 'span.stand-in');
     expect(words(p)).toContainElement(standIn(p));
-    expect(words(p)).toHaveAttribute('inert');
+    expect(words(p)).toHaveAttribute('data-dw-smoked');
     expect(Number(z(standIn(p)))).toBeLessThan(1);
     expect(z(standIn(p))).toBe('0');
     act(() => { wave(p).start(); });
     pass(SWEEP_MS);
-    expect(words(p)).not.toHaveAttribute('inert');
+    expect(words(p)).not.toHaveAttribute('data-dw-smoked');
     expect(z(standIn(p))).toBe('2');
     act(() => { wave(p).stop(); });
   });
 
-  test('every lifted element inside inert words computes under the fog\'s z-index', async () => {
+  test('every lifted element inside smoked words computes under the fog\'s z-index', async () => {
     load(THREAD_CSS);
     load(HOT_BOX_CSS);
     const p = mount([HOT_BOX(1)]);

@@ -40,8 +40,11 @@ export interface TextRun {
   /** Its place in the stack: higher is on top. */
   readonly z: number;
   readonly mode: 'replace' | 'wrap' | 'mark';
-  /** What stands for the run (replace), or for one piece of it (wrap), given the words it covers; for a mark, the empty element at its offset (`text` is ''). */
-  readonly render: (covered: { readonly text: string; readonly key: string }) => ReactNode;
+  /**
+   * What stands for the run (replace), or for one piece of it (wrap), given the words it covers (`text`, always the plain words as a string). With a cover registered (cover.tsx) the words are drawn in a span the engine finds them by, given as `drawn`:
+   * a run draws `drawn ?? text` as its child, inside its own element, and reads `text` for anything that needs the words themselves (a label, say).
+   *  for a mark, the empty element at its offset (`text` is ''). */
+  readonly render: (covered: { readonly text: string; readonly key: string; readonly drawn?: ReactNode }) => ReactNode;
   /** A wrap run's trail: drawn once after the run's last drawn piece, given React's key for it. Never drawn for a replace run. */
   readonly trail?: (key: string) => ReactNode;
   /** Its trail is drawn at the run's end whatever run is drawn there. Only a wrap run with a `trail` may set it. */

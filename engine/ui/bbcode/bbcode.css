@@ -295,3 +295,9 @@
 .kb-bb-video-link {
   overflow-wrap: anywhere;
 }
+
+/* A piece of the post's words that a card covers (cover.tsx; "An obstacle blocks only what it sits on"): left out of a selection, so a drag from a clear line into a covered one takes only the open words. It is not inert: a press through a clearing still reaches what is in it. */
+[data-kb-covered] {
+  -webkit-user-select: none;
+  user-select: none;
+}

@@ -4,7 +4,7 @@
  * selection that crosses posts, or lies outside a body (the postbit, a signature, the reactions), shows nothing. The whole-post
  * Quote button and trimming in the reply box stay the keyboard path.
  *
- * What is quoted is what the post SHOWED, read by walking the selected range through the body's own DOM, never `Selection.toString()`:
+ * What is quoted is what the post SHOWED (the walk is `shownWords`, cards/shown.ts, which also holds the data-kb-quotable contract and is what a copy reads, cards/copy.ts), read by walking the selected range through the body's own DOM, never `Selection.toString()`:
  * that would carry a shut spoiler's hidden words, the spoiler's screen-reader name, a picture's alt text and the words of a layer
  * that left (inert), and a quote must never hold words the reader did not see. The walk leaves out anything hidden from sight or
  * from a screen reader (`aria-hidden`, `hidden`, `inert`, `.kb-visually-hidden`), a Lens, a shut `<details>`'s body, a quoted
@@ -22,6 +22,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Act } from '../data/api.ts';
+import { coveredAt, coversOfBody } from '../cards/obscure.ts';
+import { shownWords } from '../cards/shown.ts';
 
 export interface Selected {
   /** The post body the selection lies in. */
@@ -33,11 +35,6 @@ export interface Selected {
 }
 
 const BODY = '.kb-bb';
-const SKIPPED = '[aria-hidden="true"], [hidden], [inert], .kb-visually-hidden, .kb-lens, cite.kb-quote-from, script, style, template, img, svg, video, iframe, audio, canvas';
-/** What a renderer marked an element as: see the contract above. */
-const quotable = (el: Element) => el.getAttribute('data-kb-quotable');
-const BLOCKS = new Set(['P', 'DIV', 'LI', 'UL', 'OL', 'BLOCKQUOTE', 'PRE', 'HR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'TABLE', 'TR', 'DETAILS', 'SUMMARY']);
-
 /** The post body a node is in: a post's own words, not a signature's, with the number of the post it belongs to. */
 function bodyAt(node: Node): { readonly body: HTMLElement; readonly seq: number } | null {
   const el = node.nodeType === 1 ? (node as Element) : node.parentElement;
@@ -49,51 +46,20 @@ function bodyAt(node: Node): { readonly body: HTMLElement; readonly seq: number 
   return Number.isInteger(seq) && seq > 0 ? { body, seq } : null;
 }
 
-/** The shown words of `range` inside `body`. */
-function shownWords(body: HTMLElement, range: Range): string {
-  let out = '';
-  /* True while the last thing written is a line break the walk made itself (a block edge), not one the player typed. */
-  let fresh = false;
-  const line = () => { out = out.replace(/[ \t]+$/u, ''); if (out !== '' && !out.endsWith('\n')) { out += '\n'; fresh = true; } };
-  const walk = (n: Node) => {
-    if (n.nodeType === 3) {
-      if (!range.intersectsNode(n)) return;
-      const data = (n as Text).data;
-      const part = data.slice(n === range.startContainer ? range.startOffset : 0, n === range.endContainer ? range.endOffset : data.length);
-      /* A line the walk started begins at its first word: the space a skipped element left behind is not the line's. Words as typed keep
-         their spaces, and so does everything in preformatted text. */
-      const keep = !fresh || n.parentElement?.closest('pre') != null;
-      const add = keep ? part : part.replace(/^[ \t]+/u, '');
-      if (add !== '') { out += add; fresh = false; }
-      return;
-    }
-    if (n.nodeType !== 1) return;
-    const el = n as Element;
-    const mark = quotable(el);
-    if (mark === 'hidden' || (mark !== 'shown' && el.matches(SKIPPED)) || !range.intersectsNode(el)) return;
-    if (el.tagName === 'BR') { out += '\n'; fresh = false; return; }
-    const block = BLOCKS.has(el.tagName);
-    if (block) line();
-    /* A shut spoiler shows its title and hides its body. */
-    const shut = el.tagName === 'DETAILS' && !(el as HTMLDetailsElement).open;
-    for (const child of el.childNodes) if (!shut || (child as Element).tagName === 'SUMMARY') walk(child);
-    if (block) line();
-  };
-  walk(body);
-  return out.replace(/^\n+/u, '').trimEnd();
-}
-
 /**
  * What the range quotes, or null when it is not a selection of one post's shown words: both ends in the same body (an end at the very start
  * of whatever follows the body, which is where a triple click on its last paragraph ends, counts as inside it), and some shown words between.
+ *
+ * `judged` says whether the words a card covers are left out. Judging measures every selected word, which is too much for each move of a drag, so the offer is judged once, when the selection has settled (`SelectionQuote`).
  */
-export function readRange(range: Range): Selected | null {
+export function readRange(range: Range, judged = true): Selected | null {
   if (range.collapsed) return null;
   const from = bodyAt(range.startContainer);
   if (!from) return null;
   const to = bodyAt(range.endContainer);
   if (to ? to.body !== from.body : range.endOffset !== 0 || [...document.querySelectorAll<HTMLElement>(BODY)].some((b) => b !== from.body && range.intersectsNode(b))) return null;
-  const text = shownWords(from.body, range);
+  const covers = coversOfBody(from.body);
+  const text = shownWords(from.body, range, judged && covers && covers.all().length > 0 ? coveredAt(covers) : undefined);
   return text === '' ? null : { ...from, text };
 }
 
@@ -105,7 +71,22 @@ function placeFor(range: Range, body: HTMLElement): { readonly x: number; readon
   return { x: Math.max(0, Math.min(last.right, wide - 120)) + window.scrollX, y: last.bottom + window.scrollY + 4 };
 }
 
+/** `text` is what the offer was judged to quote, and the press quotes exactly that. */
 interface Offer { readonly act: Act; readonly text: string; readonly x: number; readonly y: number; readonly key: string }
+
+/** How long the selection must rest, with no further `selectionchange`, before it is read and offered. */
+const SETTLE_MS = 150;
+
+/** A number for each node, so a key can say which node a range's end lies in. */
+const nodeIds = new WeakMap<Node, number>();
+let nextNodeId = 1;
+const idOf = (node: Node): number => {
+  let id = nodeIds.get(node);
+  if (id === undefined) { id = nextNodeId++; nodeIds.set(node, id); }
+  return id;
+};
+/** The same words selected at a second place are a new offer: the key is the act and where the range starts and ends, not only its text. */
+const keyOf = (act: Act, range: Range) => `${act.id}\n${idOf(range.startContainer)}:${range.startOffset}-${idOf(range.endContainer)}:${range.endOffset}`;
 
 export function SelectionQuote({ actOf, quote }: {
   /** The quotable Act of a post number on this page, if any. */
@@ -119,9 +100,15 @@ export function SelectionQuote({ actOf, quote }: {
   const pressing = useRef(false);
 
   useEffect(() => {
-    const look = () => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const stop = () => { if (timer !== null) { clearTimeout(timer); timer = null; } };
+    /* The offer is judged here, once, when the reader's selection has rested: the quote is judged as the reader made the selection, which is what a reader under a cover that follows the
+       mouse (Hot Box) saw while selecting. Judging at the press would be after the mouse moved to the button. The copy event is judged at the copy itself, since the mouse rests while Ctrl+C. */
+    const settle = () => {
+      timer = null;
       const selection = window.getSelection();
       const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
+      /* Judged only when a cover is registered (readRange): with none the read is the cheap one and the same. Everything covered reads as nothing, and nothing is offered. */
       const read = range ? readRange(range) : null;
       const act = read ? actOf(read.seq) : undefined;
       if (!range || !read || !act) {
@@ -130,12 +117,18 @@ export function SelectionQuote({ actOf, quote }: {
         setOffer(null);
         return;
       }
-      const key = `${act.id}\n${read.text}`;
+      const key = keyOf(act, range);
       if (dismissed.current === key) { setOffer(null); return; }
       setOffer((was) => (was && was.key === key ? was : { act, text: read.text, key, ...placeFor(range, read.body) }));
     };
+    const look = () => {
+      stop();
+      const selection = window.getSelection();
+      if (!selection || selection.rangeCount === 0 || selection.isCollapsed) { settle(); return; }
+      timer = setTimeout(settle, SETTLE_MS);
+    };
     document.addEventListener('selectionchange', look);
-    return () => document.removeEventListener('selectionchange', look);
+    return () => { document.removeEventListener('selectionchange', look); stop(); };
   }, [actOf]);
 
   const key = offer?.key ?? null;
@@ -160,6 +153,7 @@ export function SelectionQuote({ actOf, quote }: {
   const press = useCallback(() => {
     if (!offer) return;
     pressing.current = false;
+    /* The words as they were offered, judged then: no second read, so a range gone stale in a re-render cannot drop them. */
     quote(offer.act, offer.text);
     window.getSelection()?.removeAllRanges();
     setOffer(null);

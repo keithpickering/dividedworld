@@ -25,6 +25,7 @@ import { actLoader } from '../thread/locate.tsx';
 import { Mini } from '../mini.tsx';
 import { Link } from '../router.tsx';
 import { Video } from './Video.tsx';
+import { useCoverPieces, type CoveredRange } from './cover.tsx';
 import { SecretGlyph, splitSecrets, useSecrets, type SecretEntry, type Piece } from '../emoji/SecretEmoji.tsx';
 import './bbcode.css';
 
@@ -92,6 +93,8 @@ interface Layered {
   readonly marks: ReadonlyMap<number, readonly TextRun[]>;
   readonly markAt: readonly number[];
   readonly markLeading: ReadonlySet<number>;
+  /** The covered words (cover.tsx), or null while no cover is registered: then no piece is tagged and none is cut for it, and the post is drawn exactly as a post with layers always was. */
+  readonly cover: readonly CoveredRange[] | null;
 }
 
 /** The index of the first span that ends at or after `o`, in spans that are ascending and do not overlap (the walk's own order), or their count when none does. */
@@ -177,6 +180,67 @@ function cutsBetween(layered: Layered, lo: number, hi: number): number[] {
   return y.length === 0 ? x : [...new Set([...x, ...y])].sort((p, q) => p - q);
 }
 
+/** The index of the first covered range that ends after `o`, in ranges that are ascending and do not overlap, or their count when none does. */
+function firstCoveredAfter(ranges: readonly CoveredRange[], o: number): number {
+  let [lo, hi] = [0, ranges.length];
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (ranges[mid]![1] <= o) lo = mid + 1; else hi = mid; }
+  return lo;
+}
+
+/** Whether the character at `o` lies in a covered range. */
+function isCoveredAt(ranges: readonly CoveredRange[], o: number): boolean {
+  const r = ranges[firstCoveredAfter(ranges, o)];
+  return r !== undefined && r[0] <= o;
+}
+
+/** Where a piece from `from` to `to` is cut: every offset inside it that a standing trail, a mark or a covered range's end falls at, ascending, then `to` itself. */
+function cutsOf(layered: Layered, from: number, to: number, stands: boolean): number[] {
+  const inner = stands ? cutsBetween(layered, from, to) : [];
+  const ranges = layered.cover;
+  if (ranges !== null) {
+    const found: number[] = [];
+    for (let i = firstCoveredAfter(ranges, from); i < ranges.length && ranges[i]![0] < to; i++) {
+      if (ranges[i]![0] > from) found.push(ranges[i]![0]);
+      if (ranges[i]![1] < to) found.push(ranges[i]![1]);
+    }
+    if (found.length > 0) return [...new Set([...inner, ...found])].sort((p, q) => p - q).concat(to);
+  }
+  return [...inner, to];
+}
+
+/** What a covered piece carries: hidden from a screen reader, from a quote (`data-kb-quotable`), and (bbcode.css) from a selection. */
+const COVERED_ATTRS = { 'data-kb-covered': '', 'aria-hidden': true, 'data-kb-quotable': 'hidden' } as const;
+
+/**
+ * A text piece's words as the engine finds them again: inside a span that says the piece's offset into the visible text, and, where the piece lies in a covered range, hidden from a screen reader, a quote and a selection.
+ * Drawn inside whatever run draws the piece (a run's `render` is given this as `drawn`, which every run draws as its child in place of `text`, so `text` stays the plain words), so a covered run is still the run's element.
+ *
+ * A codeword in `secrets` (plain words only; SecretEmoji.tsx) is drawn as its picture in a piece of its own, which says where it ends (`data-kb-at-end`), as a replace stretch's does: what it
+ * draws is not the words it stands for, so the engine judges the picture's box as one unit spanning the codeword's offsets (judge.ts), and the words either side keep offsets that match the
+ * visible text, where the codeword is its text. A covered picture is hidden as covered words are.
+ */
+function piecesAt(words: string, at: number, cover: readonly CoveredRange[], secrets: ReadonlyMap<string, SecretEntry>): ReactNode {
+  const pieces = splitSecrets(words, secrets);
+  if (pieces.length === 1 && typeof pieces[0] === 'string') return pieceAt(words, at, cover);
+  const out: ReactNode[] = [];
+  let o = at;
+  for (const p of pieces) {
+    if (typeof p === 'string') { out.push(pieceAt(p, o, cover)); o += p.length; continue; }
+    out.push(
+      <span key={`at${o}`} data-kb-at={o} data-kb-at-end={o + p.codeword.length} {...(isCoveredAt(cover, o) ? COVERED_ATTRS : null)}>
+        <SecretGlyph codeword={p.codeword} entry={p.entry} />
+      </span>,
+    );
+    o += p.codeword.length;
+  }
+  return <Fragment key={`at${at}`}>{out}</Fragment>;
+}
+
+/** One piece of words, tagged with its offset (and hidden where it is covered). */
+function pieceAt(words: string, at: number, cover: readonly CoveredRange[]): ReactNode {
+  return <span key={`at${at}`} data-kb-at={at} {...(isCoveredAt(cover, at) ? COVERED_ATTRS : null)}>{words}</span>;
+}
+
 /** Whether a run draws a standing trail. */
 const stands = (run: TextRun): boolean => run.mode === 'wrap' && run.stands === true && run.trail !== undefined;
 
@@ -206,12 +270,17 @@ function layeredText(n: Extract<BbNode, { type: 'text' | 'noparse' | 'autolink' 
     const st = layered.stretches[i]!;
     const [from, to] = [Math.max(st.start, at), Math.min(st.end, end)];
     if (!st.run || st.run.mode === 'wrap') {
-      // Plain words and a wrap piece are cut at every standing offset inside them, each part drawn as the piece was.
+      // Plain words and a wrap piece are cut at every standing offset and every covered range's end inside them, each part drawn as the piece was.
       let part = from;
-      for (const e of cuts ? [...cutsBetween(layered, from, to), to] : [to]) {
+      for (const e of cuts || layered.cover ? cutsOf(layered, from, to, cuts) : [to]) {
         const words = n.text.slice(part - at, e - at);
-        // Only plain words draw a codeword as its picture; a run's render is given strings, as it was before.
-        out.push(st.run ? st.run.render({ text: words, key: `${st.run.key}@${part}` }) : n.type === 'text' ? drawSecrets(words, secrets, `${key}@${part}`) : words);
+        // With a cover registered the words go in a span of their own; the run is given it as `drawn`, to draw in the words' place, so the run's element is still drawn around it.
+        // Only plain words draw a codeword as its picture; a run is given its words as strings, as it was before.
+        const pool = !st.run && n.type === 'text' ? secrets : NO_SECRETS;
+        if (layered.cover) {
+          const drawn = piecesAt(words, part, layered.cover, pool);
+          out.push(st.run ? st.run.render({ text: words, drawn, key: `${st.run.key}@${part}` }) : drawn);
+        } else out.push(st.run ? st.run.render({ text: words, key: `${st.run.key}@${part}` }) : drawSecrets(words, pool, `${key}@${part}`));
         // The trail follows the piece that ends the run's drawn words: the stretch ends here, and at the run's own end (not under a higher run).
         // A run that stands draws its trail by the standing rule, once.
         if (e === to && st.run?.trail && !st.run.stands && st.end === to && st.end === Math.min(st.run.end, layered.text.length)) out.push(st.run.trail(`${st.run.key}~trail`));
@@ -221,7 +290,11 @@ function layeredText(n: Extract<BbNode, { type: 'text' | 'noparse' | 'autolink' 
     }
     else if (!layered.drawn.has(st)) {
       layered.drawn.add(st);
-      out.push(st.run.render({ text: layered.text.slice(st.start, st.end), key: `${st.run.key}@${st.start}` }));
+      const stood = st.run.render({ text: layered.text.slice(st.start, st.end), key: `${st.run.key}@${st.start}` });
+      // A replace stretch is one unit: one span at its start, which says where the stretch ends (what it draws is not the words it stands for), covered when its start is.
+      out.push(layered.cover
+        ? <span key={`at${st.start}`} data-kb-at={st.start} data-kb-at-end={st.end} {...(isCoveredAt(layered.cover, st.start) ? COVERED_ATTRS : null)}>{stood}</span>
+        : stood);
       // A leading trail is drawn at its own node's start, so the replace stretch passing over it does not draw it too.
       if (cuts) {
         for (const e of cutsBetween(layered, st.start, st.end + 1)) {
@@ -384,9 +457,10 @@ export const BbCode = memo(function BbCode({ text, quoteHead, forged }: BbCodePr
   const secrets = useSecrets();
   const tree = useMemo(() => parse(text, undefined, verdict === '' ? undefined : new Set(verdict.split(','))), [text, verdict]);
   const runs = useTextLayers();
-  // Only a post with layers over it is walked; one with none draws exactly as it always has. The walk reads the tree alone, so
+  const cover = useCoverPieces();
+  // Only a post with layers over it, or a cover on its words, is walked; one with neither draws exactly as it always has. The walk reads the tree alone, so
   // it is kept while layers come and go, and only made again when the words change or the first layer arrives.
-  const layeredOn = runs.length > 0;
+  const layeredOn = runs.length > 0 || cover.on;
   const walk = useMemo(() => (layeredOn ? visibleWalk(tree) : null), [tree, layeredOn]);
   const stretches = useMemo(() => (walk ? stretchesOf(walk.text.length, runs) : []), [walk, runs]);
   // The text pieces' spans, in the walk's order, which is ascending: `visibleWalk` fills `offsets` as it reads the tree in order, each text node
@@ -401,6 +475,6 @@ export const BbCode = memo(function BbCode({ text, quoteHead, forged }: BbCodePr
   }, [walk, anyStands, anyMarks]);
   const standing = useMemo(() => (!walk ? null : spans && anyStands ? standingTrails(walk.text.length, runs, spans) : NO_STANDING), [walk, spans, anyStands, runs]);
   const marked = useMemo(() => (!walk ? null : spans && anyMarks ? markPlaces(walk.text.length, runs, spans) : NO_MARKS), [walk, spans, anyMarks, runs]);
-  const layered = walk && standing && marked ? { text: walk.text, offsets: walk.offsets, stretches, drawn: new Set<Stretch>(), ...standing, ...marked } : undefined;
+  const layered = walk && standing && marked ? { text: walk.text, offsets: walk.offsets, stretches, drawn: new Set<Stretch>(), ...standing, ...marked, cover: cover.on ? cover.covered : null } : undefined;
   return <div className="kb-bb">{nodes(tree, quoteHead, layered, { n: 0, secrets })}</div>;
 });

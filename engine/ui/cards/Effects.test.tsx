@@ -5,7 +5,9 @@
  * test cards, never an instance's.
  */
 import { act, render, waitFor } from '@testing-library/react';
-import { lazy, useEffect, type ReactNode } from 'react';
+import { BbCode } from '../bbcode/render.tsx';
+import { RouterProvider } from '../router.tsx';
+import { lazy, useEffect, useState, type ReactNode } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { fakeSound } from '../audio/test-sound.ts';
 import { resetSound, setSoundPreference } from '../audio/sound.ts';
@@ -17,6 +19,7 @@ import type { Act, PlayMoment, Rewind } from '../data/api.ts';
 import { PlayerProvider } from '../player.tsx';
 import { buildWorld, testGlass, testInstance } from '../test-world.tsx';
 import { createClaims } from './claims.ts';
+import { useCovers } from './obscure.ts';
 import { MomentEffects, nestOrder, PostEffects, VersionEffects } from './Effects.tsx';
 import { CalloutProvider } from './Callout.tsx';
 import { LensProvider, useLensStore } from './Lens.tsx';
@@ -25,7 +28,7 @@ import { RowFoldCtx } from '../thread/fold.tsx';
 import { RowFillCtx } from '../thread/fill.tsx';
 import { PlayProvider, usePlay, type PlayTarget } from './play.tsx';
 import { createPlays, hydrate, playOf } from './plays.ts';
-import type { CardUi, EffectProps, Written } from './types.ts';
+import type { CardUi, EffectProps, Obscured, Written } from './types.ts';
 
 /* Every rank a post's registry hands an effect, as `claims.at(key, rank)` is called: the rank an effect really receives. */
 const handed = vi.hoisted(() => ({ ranks: new Map<string, number>() }));
@@ -537,5 +540,222 @@ describe('a card that fills the row is drawn in the row\'s layer wherever a row 
     expect(layer.querySelector('[data-kb-fill="one"]')).not.toBeNull();
     expect(container.querySelector('[data-kb-fill]')).toBeNull();
     layer.remove();
+  });
+});
+
+describe('a card says what it covers of the words (EffectProps.obscure)', () => {
+  const cover: Obscured = { at: () => true, version: 1 };
+  const Coverer = ({ children, obscure }: EffectProps): ReactNode => { useEffect(() => { obscure(cover); }, [obscure]); return <>{children}</>; };
+  const Probe = ({ seen }: { readonly seen: { covers: readonly Obscured[]; version: number }[] }): ReactNode => { seen.push(useCovers()); return <span data-kb-words>hi</span>; };
+  const mount = (seen: { covers: readonly Obscured[]; version: number }[]) => {
+    const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: [ui('one', { Effect: Coverer }), ui('two')], glass: {} }, settings: {} } as unknown as Kayfa;
+    const el = (names: string[]) => { const own = createPlays(); own.add(names.map((c, i) => play(c, i + 1))); return <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PostEffects plays={own} post={words} place="thread" nameOf={() => 'x'}><Probe seen={seen} /></PostEffects></PlayerProvider></KayfaProvider>; };
+    return { el };
+  };
+
+  test('useCovers inside the words sees the cover, and it is gone when the card unmounts', () => {
+    const seen: { covers: readonly Obscured[]; version: number }[] = [];
+    const { el } = mount(seen);
+    const { rerender } = render(el(['one']));
+    expect(seen.at(-1)?.covers).toEqual([cover]);
+    const versionWith = seen.at(-1)!.version;
+    rerender(el([]));
+    expect(seen.at(-1)?.covers).toEqual([]);
+    expect(seen.at(-1)?.version).not.toBe(versionWith);
+  });
+
+  test('every effect is given the same obscure on each render', () => {
+    const fns = new Set<EffectProps['obscure']>();
+    let count = 0;
+    const Spy = ({ children, obscure }: EffectProps): ReactNode => { count += 1; fns.add(obscure); return <>{children}</>; };
+    const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: [ui('one', { Effect: Spy })], glass: {} }, settings: {} } as unknown as Kayfa;
+    const store = createPlays();
+    store.add([play('one', 1)]);
+    /* A fresh element each time, so React renders the effect again rather than bailing out on an identical one. */
+    const el = (text: string): ReactNode => <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>{text}</span></PostEffects></PlayerProvider></KayfaProvider>;
+    const { rerender } = render(el('hi'));
+    rerender(el('hi again'));
+    expect(count).toBeGreaterThan(1);
+    expect(fns.size).toBe(1);
+    expect(typeof [...fns][0]).toBe('function');
+  });
+});
+
+/*
+ * Heads Will Roll under Whoops! ink, under the cover contract ("An obstacle blocks only what it sits on"): the card that draws the post's reactions nests outside every other card (#1362), so its
+ * heads lie outside the post's words box, where the press gate (press-gate.ts) and `reachable` (judge.ts) work, and the heads' layer is lifted over the ink (`data-kb-over-ink`). A press on a head
+ * at a point the ink covers reaches the head, and Tab still reaches it. The poison: the same head drawn inside the words, not lifted, is the gate's, and its press does nothing.
+ */
+describe('a card that draws the reactions, under a card that covers the words', () => {
+  const press = (target: Element) => {
+    const init = { bubbles: true, cancelable: true, clientX: 10, clientY: 10 };
+    for (const [type, detail] of [['pointerdown', 0], ['mousedown', 1], ['pointerup', 0], ['mouseup', 1], ['click', 1]] as const) target.dispatchEvent(new MouseEvent(type, { ...init, detail }));
+  };
+  const Ink = ({ children, obscure }: EffectProps): ReactNode => { useEffect(() => { obscure({ at: () => true, version: 1 }); }, [obscure]); return <div data-kb-wrap="ink">{children}</div>; };
+  const mount = (heads: (onHead: () => void) => { outside: ReactNode; inside: ReactNode }, onHead: () => void) => {
+    const { outside, inside } = heads(onHead);
+    const Loose = ({ children }: EffectProps): ReactNode => <div data-kb-wrap="loose">{children}{outside}</div>;
+    const kayfa = kayfaOf([ui('loose', { Effect: Loose, drawsReactions: true }), ui('ink', { Effect: Ink })]);
+    const store = createPlays();
+    /* Whoops! played after the heads, as in e2e/season-two-cards.spec.ts. */
+    store.add([play('loose', 1), play('ink', 2)]);
+    return render(<KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PlayProvider><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>hi{inside}</span></PostEffects></PlayProvider></PlayerProvider></KayfaProvider>);
+  };
+
+  test('a press on a head at a covered point reaches the head, and the head stays in the Tab order', async () => {
+    const onHead = vi.fn();
+    const { container } = mount((on) => ({ outside: <div className="heads" data-kb-over-ink=""><button type="button" data-head="" onClick={on}>head</button></div>, inside: null }), onHead);
+    const head = container.querySelector('[data-head]')!;
+    await waitFor(() => expect(container.querySelector('[data-kb-words-box]')).not.toBeNull());
+    expect(container.querySelector('[data-kb-words-box]')!.contains(head), 'the heads lie outside the words box').toBe(false);
+    expect(head.closest('[data-kb-wrap="ink"]'), 'the ink\'s card is inside the heads\' card').toBeNull();
+    press(head);
+    expect(onHead).toHaveBeenCalledTimes(1);
+    expect(head.hasAttribute('tabindex')).toBe(false);
+  });
+
+  test('the poison: a head drawn inside the words, not lifted over the ink, is the gate\'s, and its press does nothing', async () => {
+    const onHead = vi.fn();
+    const { container } = mount((on) => ({ outside: null, inside: <button type="button" data-head="" onClick={on}>head</button> }), onHead);
+    const head = container.querySelector('[data-head]')!;
+    expect(container.querySelector('[data-kb-words-box]')!.contains(head)).toBe(true);
+    press(head);
+    expect(onHead).not.toHaveBeenCalled();
+  });
+});
+
+describe('the engine judges the words a cover hides (useJudgedWords)', () => {
+  /* Jsdom has no layout: every word of the post's words box gets a box 100px wide at its place in the text, one line high. */
+  const POST = 'open shut words [url=/x]link phrase[/url] more';
+  const originals = Object.getOwnPropertyDescriptor(Range.prototype, 'getClientRects');
+  let measured: Element[] = [];
+  afterEach(() => {
+    if (originals) Object.defineProperty(Range.prototype, 'getClientRects', originals); else delete (Range.prototype as { getClientRects?: unknown }).getClientRects;
+    measured = [];
+  });
+  const stub = () => {
+    Object.defineProperty(Range.prototype, 'getClientRects', {
+      configurable: true,
+      value(this: Range) {
+        const box = (this.commonAncestorContainer instanceof Element ? this.commonAncestorContainer : this.commonAncestorContainer.parentElement)!.closest('[data-kb-words-box]')!;
+        measured.push(box);
+        const order: string[] = (box.textContent ?? '').match(/\S+/g) ?? [];
+        const at = order.indexOf(this.toString());
+        return [{ left: at * 100, right: at * 100 + 100, top: 0, bottom: 10, width: 100, height: 10 }];
+      },
+    });
+  };
+  /* The cover: covered where x is in [100, 300) while `shut`, which is "shut", "words" and the link's two words; no cover at all while open. */
+  let setShut: (shut: boolean) => void = () => {};
+  const Hider = ({ children, obscure }: EffectProps): ReactNode => {
+    const [shut, set] = useState(false);
+    setShut = set;
+    useEffect(() => { obscure(shut ? { at: (x) => x >= 100 && x < 500, version: 1 } : null); }, [obscure, shut]);
+    return <>{children}</>;
+  };
+  const mount = (name = 'one') => {
+    const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: [ui(name, { Effect: Hider })], glass: {} }, settings: {} } as unknown as Kayfa;
+    const store = createPlays();
+    store.add([play(name, 1)]);
+    return render(
+      <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><RouterProvider>
+        <article className="kb-act">
+          <button type="button" className="kb-mark" data-kb-card={name}>mark</button>
+          <PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><BbCode text={POST} /></PostEffects>
+        </article>
+      </RouterProvider></PlayerProvider></KayfaProvider>,
+    );
+  };
+
+  test('the covered words are drawn covered, and a link whose words are all covered leaves the tab order', () => {
+    stub();
+    const { container } = mount();
+    expect(container.querySelector('[data-kb-covered]')).toBeNull();
+    act(() => setShut(true));
+    expect([...container.querySelectorAll('[data-kb-covered]')].map((e) => e.textContent)).toEqual(['shut words', 'link phrase']);
+    expect(container.querySelector('a')!.getAttribute('tabindex')).toBe('-1');
+    expect(container.querySelector('a')!.getAttribute('aria-hidden')).toBe('true');
+    act(() => setShut(false));
+    expect(container.querySelector('[data-kb-covered]')).toBeNull();
+    expect(container.querySelector('a')!.hasAttribute('tabindex')).toBe(false);
+  });
+
+  test('a post no cover has ever been on is never searched for focusables', () => {
+    stub();
+    const seen = vi.spyOn(Element.prototype, 'querySelectorAll');
+    const { container } = mount();
+    const searched = () => seen.mock.calls.filter(([q], i) => String(q).includes('a[href]') && (seen.mock.contexts[i] as Element).hasAttribute('data-kb-words-box')).length;
+    expect(searched()).toBe(0);
+    act(() => setShut(true));
+    expect(searched()).toBeGreaterThan(0);
+    act(() => setShut(false));
+    expect(container.querySelector('a')!.hasAttribute('tabindex')).toBe(false);
+    seen.mockRestore();
+  });
+
+  test('focus on a link that becomes covered moves to the mark of the card that covered it', () => {
+    stub();
+    const { container } = mount();
+    const link = container.querySelector<HTMLElement>('a')!;
+    link.focus();
+    expect(document.activeElement).toBe(link);
+    act(() => setShut(true));
+    expect(document.activeElement).toBe(container.querySelector('.kb-mark[data-kb-card="one"]'));
+  });
+
+  test('focus on a link that stays open is not moved', () => {
+    stub();
+    const { container } = mount();
+    act(() => setShut(true));
+    const mark = container.querySelector<HTMLElement>('.kb-mark')!;
+    mark.focus();
+    act(() => setShut(false));
+    expect(document.activeElement).toBe(mark);
+  });
+
+  test('a browser that cannot measure a range finds every word covered while a cover is registered', () => {
+    const { container } = mount();
+    act(() => setShut(true));
+    expect([...container.querySelectorAll('[data-kb-covered]')].map((e) => e.textContent).join('')).toBe('open shut words link phrase more');
+    expect(container.querySelector('a')!.getAttribute('tabindex')).toBe('-1');
+  });
+
+  test('judging settles: nothing measures again until the covers, the size or the words change', async () => {
+    stub();
+    const { container } = mount();
+    act(() => setShut(true));
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    const settled = measured.length;
+    expect(settled).toBeGreaterThan(0);
+    await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
+    expect(measured.length).toBe(settled);
+    expect(container.querySelector('[data-kb-covered]')).not.toBeNull();
+  });
+
+  test('a picture loading (or failing to) inside the words judges them again while a cover is registered, since it changes no text and may change no size', async () => {
+    stub();
+    const { container } = mount();
+    const box = container.querySelector<HTMLElement>('[data-kb-words-box]')!;
+    const img = document.createElement('img');
+    box.append(img);
+    /* No cover: a load measures nothing. */
+    act(() => { img.dispatchEvent(new Event('load')); });
+    expect(measured).toEqual([]);
+    act(() => setShut(true));
+    await act(async () => { await new Promise((r) => setTimeout(r, 120)); });
+    const settled = measured.length;
+    expect(settled).toBeGreaterThan(0);
+    /* A load does not bubble: the words box hears it in capture. */
+    act(() => { img.dispatchEvent(new Event('load')); });
+    expect(measured.length).toBeGreaterThan(settled);
+    const loaded = measured.length;
+    act(() => { img.dispatchEvent(new Event('error')); });
+    expect(measured.length).toBeGreaterThan(loaded);
+  });
+
+  test('a post with no cover is never measured', () => {
+    stub();
+    mount();
+    expect(measured).toEqual([]);
   });
 });
