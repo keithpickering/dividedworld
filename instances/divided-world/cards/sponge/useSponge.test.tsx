@@ -6,21 +6,37 @@
 import { act, renderHook } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { captions } from '../../../../engine/ui/audio/captions.ts';
 import { sounds as instanceSounds } from '../../ui/sounds.ts';
-import { IDLE_MS, useSponge, type Sponge } from './useSponge.ts';
+import { CAPTION_TAIL_MS, IDLE_MS, useSponge, type Sponge } from './useSponge.ts';
 
 const sounds = vi.hoisted(() => {
   const handles: { key: string; id: string; group: string | undefined; setGain: ReturnType<typeof import('vitest').vi.fn>; stop: ReturnType<typeof import('vitest').vi.fn> }[] = [];
+  /** Whether the mock says and holds captions as the engine's useSound does, on the real caption store (set by the caption tests). */
+  const route = {
+    on: false,
+    words: (_key: string): { text: string; ink?: string } => ({ text: '' }),
+    captions: null as null | typeof import('../../../../engine/ui/audio/captions.ts').captions,
+  };
   const now = {
-    play: vi.fn(async (_key: string, _opts?: { group?: string; voices?: number; fadeMs?: number; rate?: number }) => null),
+    play: vi.fn(async (key: string, _opts?: { group?: string; voices?: number; fadeMs?: number; rate?: number }) => {
+      if (route.on) route.captions!.say({ ...route.words(key), ms: 400 });
+      return null;
+    }),
     loop: vi.fn((key: string, o: { id: string; group?: string }) => {
-      const h = { key, id: o.id, group: o.group, setGain: vi.fn(), stop: vi.fn() };
+      const h = {
+        key, id: o.id, group: o.group,
+        setGain: vi.fn((g: number) => { if (route.on) { if (g > 0) route.captions!.hold(o.id, route.words(key)); else route.captions!.release(o.id); } }),
+        stop: vi.fn(() => { if (route.on) route.captions!.release(o.id); }),
+      };
       handles.push(h);
       return h;
     }),
     caption: vi.fn(),
+    holdCaption: vi.fn((key: string, id: string) => { route.captions!.hold(id, route.words(key)); }),
+    releaseCaption: vi.fn((id: string) => { route.captions!.release(id); }),
   };
-  return { handles, now };
+  return { handles, now, route };
 });
 vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => ({ ...(await original<typeof import('../../../../engine/ui/audio/sound.ts')>()), useSound: () => sounds.now }));
 
@@ -29,6 +45,15 @@ beforeEach(() => {
   sounds.handles.length = 0;
   sounds.now.play.mockClear();
   sounds.now.loop.mockClear();
+  sounds.now.holdCaption.mockClear();
+  sounds.now.releaseCaption.mockClear();
+  sounds.route.on = false;
+  sounds.route.captions = captions;
+  sounds.route.words = (key) => {
+    const slot = instanceSounds.slots.find((x) => x.key === key)!;
+    return { text: slot.caption, ...(slot.ink ? { ink: slot.ink } : {}) };
+  };
+  captions.reset();
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -190,5 +215,105 @@ describe('useSponge', () => {
     const ids = sounds.handles.filter((h) => h.key === 'sponge.drips').map((h) => h.id);
     expect(ids).toHaveLength(2);
     expect(new Set(ids).size).toBe(2);
+  });
+
+  describe("the sponge's one caption", () => {
+    const held = () => captions.lines().filter((l) => l.held);
+
+    test('a scrub back and forth, takes and loops together, shows exactly one line, "Sponge scrubs", throughout', () => {
+      sounds.route.on = true;
+      const { result } = renderHook(() => useSponge({ goop: false }));
+      const at = { x: 100, y: 100 };
+      for (let i = 0; i < 12; i++) {
+        drive(result.current, at, i % 2 === 0 ? 6 : -6, 0, 10);
+        expect(captions.lines().map((l) => ({ text: l.text, held: l.held, count: l.count }))).toEqual([{ text: 'Sponge scrubs', held: true, count: 1 }]);
+      }
+      expect(takes().length).toBeGreaterThan(1);
+      expect(loopKeys().length).toBeGreaterThan(0);
+      expect(sounds.now.holdCaption.mock.calls[0]).toEqual(['sponge.scrub-slow-1', expect.stringMatching(/:caption$/)]);
+      expect(sounds.now.holdCaption).toHaveBeenCalledTimes(1);
+    });
+
+    test('the line is held before the first take plays', () => {
+      sounds.route.on = true;
+      let heldAtPlay = -1;
+      sounds.now.play.mockImplementationOnce(async () => { heldAtPlay = sounds.now.holdCaption.mock.calls.length; return null; });
+      const { result } = renderHook(() => useSponge({ goop: false }));
+      scrub(result.current, 2);
+      expect(heldAtPlay).toBe(1);
+    });
+
+    test('a hover alone holds the line while its drips sound', () => {
+      sounds.route.on = true;
+      const { result } = renderHook(() => useSponge({ goop: false }));
+      act(() => { result.current.hover(true); });
+      frames(64);
+      expect(captions.lines().map((l) => l.text)).toEqual(['Sponge scrubs']);
+    });
+
+    test("the goop, which is Whoops!'s own caption, does not hold the sponge's line", () => {
+      const { result } = renderHook(() => useSponge({ goop: true }));
+      act(() => { result.current.pen(300); });
+      frames(10);
+      expect(sounds.now.holdCaption).not.toHaveBeenCalled();
+    });
+
+    test('once the sponge falls quiet the line is released after the tail, and not before', () => {
+      sounds.route.on = true;
+      const { result } = renderHook(() => useSponge({ goop: false }));
+      drive(result.current, { x: 0, y: 0 }, 16, 0, 30);
+      expect(held()).toHaveLength(1);
+      // The loops fall away with the hand; the line outlasts the quiet by the tail.
+      let quietAt = -1;
+      for (let i = 0; i < 200 && held().length > 0; i++) {
+        frames(1);
+        const levels = sounds.handles.map((h) => h.setGain.mock.calls.at(-1)?.[0] ?? 0);
+        if (quietAt < 0 && levels.every((l) => l === 0)) quietAt = i;
+      }
+      expect(quietAt).toBeGreaterThan(0);
+      expect(held()).toHaveLength(0);
+      expect(sounds.now.releaseCaption).toHaveBeenCalledTimes(1);
+    });
+
+    test('the line outlasts the last sound by a take: still held just inside the tail, gone just past it', () => {
+      sounds.route.on = true;
+      const { result } = renderHook(() => useSponge({ goop: false }));
+      scrub(result.current, 1);
+      act(() => { result.current.end(); });
+      // Wait for every loop level to reach 0, then count the tail from there.
+      for (let i = 0; i < 200 && sounds.handles.some((h) => (h.setGain.mock.calls.at(-1)?.[0] ?? 0) > 0); i++) frames(1);
+      expect(held()).toHaveLength(1);
+      frames(Math.floor((CAPTION_TAIL_MS - 2 * FRAME) / FRAME));
+      expect(held()).toHaveLength(1);
+      frames(4);
+      expect(held()).toHaveLength(0);
+    });
+
+    test('the idle stop releases the line, and a new move holds it again', () => {
+      sounds.route.on = true;
+      const { result } = renderHook(() => useSponge({ goop: false }));
+      drive(result.current, { x: 0, y: 0 }, 16, 0, 30);
+      frames(Math.ceil((IDLE_MS + 2000) / FRAME));
+      expect(sounds.now.releaseCaption).toHaveBeenCalled();
+      expect(held()).toHaveLength(0);
+      drive(result.current, { x: 0, y: 0 }, 16, 0, 30);
+      expect(held()).toHaveLength(1);
+    });
+
+    test('unmounting releases the line, and a late move holds nothing', () => {
+      sounds.route.on = true;
+      const { result, unmount } = renderHook(() => useSponge({ goop: false }));
+      const s = result.current;
+      scrub(s, 3);
+      expect(held()).toHaveLength(1);
+      unmount();
+      expect(sounds.now.releaseCaption).toHaveBeenCalledTimes(1);
+      sounds.now.holdCaption.mockClear();
+      scrub(s, 3);
+      act(() => { s.pen(300); s.hover(true); });
+      frames(64);
+      expect(sounds.now.holdCaption).not.toHaveBeenCalled();
+      expect(held()).toHaveLength(0);
+    });
   });
 });

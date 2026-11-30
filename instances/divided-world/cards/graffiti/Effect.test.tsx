@@ -29,7 +29,7 @@ vi.mock('../whoops/suds.ts', () => ({ register: vi.fn(), unregister: vi.fn(), wa
 vi.mock('../whoops/cursor.ts', () => ({ cursor: { over: vi.fn(), press: vi.fn(), leave: vi.fn() }, canShow: () => true }));
 /* The sounds are the sponge hook's and the sound stack's (useSponge.test.tsx): the world these tests mount has no instance sounds, so here the effect is seen to ask for them. */
 const sounds = vi.hoisted(() => ({
-  now: { play: vi.fn(async (_key: string, _opts?: unknown) => null), loop: vi.fn((_key: string, _o: unknown) => ({ setGain: vi.fn(), stop: vi.fn() })), caption: vi.fn() },
+  now: { play: vi.fn(async (_key: string, _opts?: unknown) => null), loop: vi.fn((_key: string, _o: unknown) => ({ setGain: vi.fn(), stop: vi.fn() })), caption: vi.fn(), holdCaption: vi.fn(), releaseCaption: vi.fn() },
 }));
 vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => ({ ...(await original<typeof import('../../../../engine/ui/audio/sound.ts')>()), useSound: () => sounds.now, useWarmSounds: () => undefined }));
 vi.mock('./spray.ts', async (importOriginal) => {

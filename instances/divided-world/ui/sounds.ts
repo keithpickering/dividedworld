@@ -74,7 +74,7 @@ const BOO = 'The audience boos';
 const CLATTER = 'Clatter';
 const CLUNK = 'Clunk';
 const SLAMS = 'Door slams';
-/** The sponge's takes, all of them: every take shares it, so a hand scrubbing back and forth is one line on the caption stack. */
+/** The sponge's caption, shared by every sponge slot (the takes, the drag, the swipe, the suds and the drips): the cleaning is one thing, so the caption stack shows one line while it goes on (useSponge holds it, and the loops' holds and the takes' says fold into it). Whoops!'s goop and splat keep their own. */
 const SCRUB = 'Sponge scrubs';
 
 /** The loudness every sound is brought to, in LUFS. */
@@ -191,10 +191,10 @@ export const sounds: SoundsUi = Object.freeze({
     slot('sponge.scrub-fast-2', 'sponge-scrub-fast-2.mp3', spongeScrubFast2, SCRUB, 'var(--kb-salty)', { level: SPONGE_FAST_LEVEL }),
     slot('sponge.scrub-fast-3', 'sponge-scrub-fast-3.mp3', spongeScrubFast3, SCRUB, 'var(--kb-salty)', { level: SPONGE_FAST_LEVEL }),
     slot('sponge.scrub-fast-4', 'sponge-scrub-fast-4.mp3', spongeScrubFast4, SCRUB, 'var(--kb-salty)', { level: SPONGE_FAST_LEVEL }),
-    slot('sponge.drag', 'sponge-drag-loop.mp3', spongeDrag, 'Sponge drags', 'var(--kb-salty)', { loop: true, level: SPONGE_DRAG_LEVEL }),
-    slot('sponge.swipe', 'sponge-swipe-loop.mp3', spongeSwipe, 'Sponge swipes', 'var(--kb-salty)', { loop: true, level: SPONGE_SWIPE_LEVEL }),
-    slot('sponge.pops', 'sponge-pops-loop.mp3', spongePops, 'Suds pop', 'var(--kb-salty)', { loop: true, level: SPONGE_POPS_LEVEL }),
-    slot('sponge.drips', 'sponge-drips-loop.mp3', spongeDrips, 'Sponge drips', 'var(--kb-salty)', { loop: true, level: SPONGE_DRIPS_LEVEL }),
+    slot('sponge.drag', 'sponge-drag-loop.mp3', spongeDrag, SCRUB, 'var(--kb-salty)', { loop: true, level: SPONGE_DRAG_LEVEL }),
+    slot('sponge.swipe', 'sponge-swipe-loop.mp3', spongeSwipe, SCRUB, 'var(--kb-salty)', { loop: true, level: SPONGE_SWIPE_LEVEL }),
+    slot('sponge.pops', 'sponge-pops-loop.mp3', spongePops, SCRUB, 'var(--kb-salty)', { loop: true, level: SPONGE_POPS_LEVEL }),
+    slot('sponge.drips', 'sponge-drips-loop.mp3', spongeDrips, SCRUB, 'var(--kb-salty)', { loop: true, level: SPONGE_DRIPS_LEVEL }),
     slot('whoops.goop', 'whoops-goop-loop.mp3', whoopsGoop, 'Ink squelches', 'var(--kb-salty)', { loop: true, level: WHOOPS_GOOP_LEVEL }),
     slot('whoops.splat', 'whoops-splat.mp3', whoopsSplat, 'Ink splats', 'var(--kb-salty)', { level: WHOOPS_SPLAT_LEVEL }),
     made('tuneItOut.hiss', hissBytes, '[static hiss]', 0.5),

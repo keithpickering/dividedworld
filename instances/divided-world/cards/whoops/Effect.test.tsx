@@ -38,6 +38,8 @@ const sounds = vi.hoisted(() => ({
     play: vi.fn(async (_key: string, _opts?: unknown) => null),
     loop: vi.fn((_key: string, _o: unknown) => ({ setGain: vi.fn(), stop: vi.fn() })),
     caption: vi.fn(),
+    holdCaption: vi.fn(),
+    releaseCaption: vi.fn(),
   },
 }));
 vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => ({ ...(await original<typeof import('../../../../engine/ui/audio/sound.ts')>()), useSound: () => sounds.now, useWarmSounds: () => undefined }));
