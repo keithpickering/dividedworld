@@ -244,6 +244,21 @@ describe('the caption store', () => {
     assert.deepEqual(anns(c).map((a) => a.text), ['X']);
   });
 
+  test('two holders share a held line: one releasing keeps the line, and a later fold announces nothing more', () => {
+    const c = createCaptions();
+    c.hold('a', { text: 'X' });
+    c.hold('b', { text: 'X' });
+    c.say({ text: 'X', ms: 5000 });
+    assert.deepEqual(anns(c).map((a) => a.text), ['X']);
+    c.release('a');
+    assert.deepEqual(shape(c), ['X (held) x1']);
+    mock.timers.tick(SAID_MS);
+    assert.deepEqual(anns(c), []);
+    c.say({ text: 'X', ms: 5000 });
+    assert.deepEqual(shape(c), ['X (held) x1']);
+    assert.deepEqual(anns(c), []);
+  });
+
   test('subscribers hear each change, and stop when they unsubscribe', () => {
     const c = createCaptions();
     let heard = 0;

@@ -317,6 +317,7 @@ export function useSound(): SoundPlay {
       if (slot) captions.say({ ...wordsOf(slot), ms: CAPTION_MS });
     },
     holdCaption(key, id) {
+      /* Holds whatever the bus and sound state, as a skipped game loop does: the caption is for a reader with the sound off too. */
       const slot = find(key);
       if (slot) captions.hold(id, wordsOf(slot));
     },

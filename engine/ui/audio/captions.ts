@@ -2,16 +2,21 @@
  * The caption stack's store (the sound stack plan, Task 2): what the page says in words for a reader with the sound off, and for one with it on.
  * No React.
  *
- * The store holds lines, oldest first, in the order each first showed. `say` shows a line for `ms`; the same words and ink said again are not a
- * second line but a count on the first (`count` goes up, the line's end moves to the later of the two, and its place does not move). At most
- * `CAPTIONS_SHOWN` lines show: a new say that would make more pushes the oldest said line out. `hold` and `release` are for a loop's caption: a
- * held line stays until it is released and is never pushed out, so holds can take the stack past the limit; two holds with the same words share
- * one line. Every line names its way out: a said line ends by itself, a hold ends at its release (the sound that holds it releases it when the
- * sound stops), and `reset` ends everything.
+ * The store holds lines, oldest first, in the order each first showed. `say` shows a line for `ms`; the same words and ink said again while
+ * that said line shows are not a second line but a count on the first (`count` goes up, the line's end moves to the later of the two, and its
+ * place does not move). At most `CAPTIONS_SHOWN` lines show: a new say that would make more pushes the oldest said line out. `hold` and
+ * `release` are for a loop's caption: a held line stays until it is released and is never pushed out, so holds can take the stack past the
+ * limit; two holds with the same words share one line. A say with the words and ink of a held line folds into it: no line and no count. Every
+ * line names its way out: a said line ends by itself, a hold ends at its release (the sound that holds it releases it when the sound stops),
+ * and `reset` ends everything.
+ *
+ * A hold that arrives after a said line with the same words is a line of its own; later says fold into the held one, and the older said line
+ * is left to end by itself.
  *
  * The announcements are what a screen reader's live region holds. A new said line announces its text at once; a count that has grown is announced
- * as "text, N times" once the repeats go quiet for `QUIET_MS`, or as the line leaves (at its end, or pushed out), whichever is first. Each
- * announcement removes itself after `SAID_MS`. Held lines announce nothing, and `reset` is not a leave.
+ * as "text, N times" once the repeats go quiet for `QUIET_MS`, or as the line leaves (at its end, or pushed out), whichever is first. A held
+ * line announces nothing when it is held, but the first say that folds into it announces its words once (later folds announce nothing more, and
+ * a release of one of several holders does not start that over). Each announcement removes itself after `SAID_MS`, and `reset` is not a leave.
  */
 export const CAPTIONS_SHOWN = 3;
 export const QUIET_MS = 700;
@@ -186,8 +191,7 @@ export function createCaptions(): Captions {
       if (!e) return;
       holds.delete(id);
       e.holders.delete(id);
-      if (e.holders.size === 0) removeHeld(e);
-      commit();
+      if (e.holders.size === 0) removeHeld(e);      commit();
     },
     reset() {
       for (const e of entries) clearTimers(e);
