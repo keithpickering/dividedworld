@@ -6,10 +6,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BRUSH_PX, CELL_PX, LayerInk, MIN_STEP_PX, PEN_PX, ROW_PX, SWEEP_BRUSH_ROWS, SWEEP_PX_S,
+  BRUSH_PX, BUCKET_PX, CELL_PX, LayerInk, MIN_STEP_PX, PEN_PX, ROW_PX, SWEEP_BRUSH_ROWS, SWEEP_PX_S,
   bandsOf, brushOf, coveredLines, fits, fitStroke, minStepOf, sweepStep, topLayer, type Drops, type LiveLine, type Pt, type Stroke, type Sweep,
 } from './scrub.ts';
-import { COVER_OVER, WASH_TAKES, cellGrid, fieldAtPoint, splatInto, strokesInto } from './field.ts';
+import { COVER_OVER, WASH_TAKES, cellGrid, fieldAtPoint, pointGrid, splatInto, splatPoints, strokesInto } from './field.ts';
 import { encodePoints } from './points.ts';
 import { THRESHOLD, covers, makeSplat, mulberry32, type Box, type Splat } from './splat.ts';
 import { whoops, STROKES } from '../whoops.ts';
@@ -690,4 +690,31 @@ test('the LiveLine handle: end twice and to after end are no-ops, and a second o
   const b = ink.begin(penIn(box, []));
   b.to([0.1, 0.1]); b.end();
   assert.equal(lines(), 2, 'the pen can begin again once lifted');
+});
+
+test('coversReading is covers but at a rare point: it reads the cells well inside the ink and well clear of it, and asks covers only near an edge', () => {
+  /* The engine judges a post's words at 51 points along each word (engine/ui/cards/judge.ts): a judgment of a 70-word post asked `covers` 3,600 times, each a point it had not seen. */
+  for (const seed of [11, 12, 13, 21, 22, 202]) {
+    const splat = splatOf(seed), ink = new LayerInk(splat, randomStrokes(splat, DESK, 12, seed), DESK), probe = new LayerInk(splat, randomStrokes(splat, DESK, 12, seed), DESK);
+    const rnd = mulberry32(seed + 100);
+    const asked: Pt[] = Array.from({ length: 6000 }, () => [rnd(), rnd()]);
+    const before = { ...ink.stats };
+    const read = asked.map((p) => ink.coversReading(...p));
+    const worked = ink.stats.splats - before.splats;
+    const differ = asked.filter((p, n) => read[n] !== probe.covers(...p));
+    /* A point under a pen line's thin rim between cells may differ (scrub.ts `SURE`): a few in ten thousand. */
+    assert.ok(differ.length <= asked.length / 2000, `seed ${seed}: reading is covers at all but ${differ.length} of ${asked.length} points: ${JSON.stringify(differ.slice(0, 4))}`);
+    assert.ok(worked < asked.length / 2, `seed ${seed}: reading worked out ${worked} of ${asked.length} points itself`);
+  }
+});
+
+test('splatPoints is splatInto at a point: the same value at every point, past the box too, from the few balls that reach it', () => {
+  for (const seed of [11, 12, 13, 202]) {
+    const splat = splatOf(seed), at = splatPoints(splat, DESK, BUCKET_PX), rnd = mulberry32(seed);
+    for (let n = 0; n < 3000; n++) {
+      const x = (rnd() * 1.4 - 0.2) * DESK.w, y = (rnd() * 1.4 - 0.2) * DESK.h, g = pointGrid(x, y);
+      splatInto(g, splat, DESK);
+      assert.equal(at(x, y), g.values[0], `seed ${seed}: (${x}, ${y})`);
+    }
+  }
 });

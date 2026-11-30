@@ -7,7 +7,7 @@ import { settled } from './settled.ts';
 /**
  * Hot Box as a browser draws it (docs/plans/2026-11-15-hot-box-plan.md, Task 7, as amended for forced colors, and docs/plans/2026-11-15-hot-box-fog-plan.md,
  * Task 7; design docs/plans/2026-11-15-hot-box-fog-design.md): the smoke is a shaded fog painted into the engine's tile canvases over the words, so the words
- * under it are covered and inert; a mouse moves the fog aside where it points, leaving a wake that closes from its rim; a touch opens a clearing that holds, a drag
+ * under it are covered (never inert: the engine judges what the smoke sits on, docs/plans/2026-11-29-obstacles-block-what-they-cover-design.md); a mouse moves the fog aside where it points, leaving a wake that closes from its rim; a touch opens a clearing that holds, a drag
  * leaves a wake and a vertical swipe still scrolls; the post holds no button: Tab reaches the card's mark, the Lens opens from it and holds "Wave the smoke", which
  * a held Enter takes to the end (the post is clear for 20 seconds) and a click holds for one second; the Lens shows the card's state and its way out; under reduced
  * motion nothing is drawn after the first paint and the hold still takes its time; and under forced colors, where a canvas's fog cannot be drawn in system colors,
@@ -62,6 +62,11 @@ const LENS = (page: Page) => page.getByRole('dialog', { name: 'Cards on this pos
 const WORDS = `${POST} .kb-act-grid > [data-kb-content-area] [data-kb-words-box]`;
 const words = (page: Page) => page.locator(WORDS);
 const link = (page: Page) => words(page).locator('a');
+/**
+ * The line in the body that says the way out while the smoke stands (hidden from sight, read by a screen reader): it is drawn while the post is smoked and is gone only while
+ * the post is waved, so it is how a test knows a held sweep reached the end of the post. The words are never inert to say so ("An obstacle blocks only what it sits on").
+ */
+const smokeStands = (page: Page) => page.locator(`${POST} .dw-hotbox-way`);
 
 /**
  * Counts each time the smoke's canvas is cleared, which is each time it is drawn, and each call to `requestAnimationFrame`, so "nothing is drawn and no frame is
@@ -306,7 +311,7 @@ async function heldToEnd(page: Page, step = 250): Promise<number> {
   for (;;) {
     await run(page, step);
     const spent = (await page.evaluate(() => Date.now())) - began;
-    if (!(await words(page).evaluate((el) => (el as HTMLElement).inert))) return spent;
+    if ((await smokeStands(page).count()) === 0) return spent;
     if (spent > 900_000) throw new Error('the hold never reached the end of the post');
   }
 }
@@ -338,16 +343,21 @@ const systemColor = (page: Page, name: string) => page.evaluate((color) => {
 
 /* ------------------------------------------------------------------------------------------ the smoke ---- */
 
-test('the words under the smoke are covered in the caster\'s color, and inert', async ({ page }) => {
+test('the words under the smoke are covered in the caster\'s color, and covered to a reader: hidden from a screen reader and a selection where the smoke sits', async ({ page }) => {
   await open(page, 'fresh-light');
   const { line } = await aim(page);
   const px = (await fogAt(page, line.x + line.w / 2, line.y + line.h / 2, 3))!;
   expect(px, 'the post has a smoke canvas with something in it').not.toBeNull();
   expect(px.a).toBeGreaterThanOrEqual((fogAlpha(1) - 0.06) * 255);
   expect(inFogHue(px), `the fog over the words is in the smoke's hue (${JSON.stringify(px)})`).toBe(true);
-  expect(await words(page).evaluate((el) => (el as HTMLElement).inert)).toBe(true);
-  /* Inert for a pointer too: what the point over a word hits is not the words. */
-  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('[data-kb-words-box]') ?? null, [line.x + 40, line.y + line.h / 2] as const)).toBeNull();
+  /* The words are never inert: what the point over a word hits is the words, and the word there is judged covered (hidden from a screen reader and a selection), so a press on it is the engine's gate's to swallow. */
+  expect(await words(page).evaluate((el) => (el as HTMLElement).inert), 'the words are not inert').toBe(false);
+  const hit = await page.evaluate(([x, y]) => {
+    const top = document.elementFromPoint(x!, y!);
+    const word = top?.closest('[data-kb-covered]');
+    return { inWords: !!top?.closest('[data-kb-words-box]'), covered: !!word, hidden: word?.getAttribute('aria-hidden') ?? null };
+  }, [line.x + 40, line.y + line.h / 2] as const);
+  expect(hit, 'the point over a word hits the words, in a word judged covered and hidden from a screen reader').toEqual({ inWords: true, covered: true, hidden: 'true' });
 });
 
 test('the smoke fills the post\'s row border to border, postbit included, beyond the words\' box', async ({ page }) => {
@@ -491,9 +501,10 @@ test('Tab reaches the mark, Enter opens the Lens, Tab reaches "Wave the smoke", 
   await expect(LENS(page)).toBeVisible();
   for (let i = 0; i < 20 && !(await wave(page).evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
   await expect(wave(page), 'Tab reaches "Wave the smoke" in the Lens').toBeFocused();
-  /* The words are inert: a link in them cannot be reached before a sweep. */
-  await link(page).focus();
-  await expect(link(page)).not.toBeFocused();
+  /* The smoke covers the link: it cannot be reached before a sweep. Out of the Tab order and hidden from a screen reader (a script could still focus it; Tab cannot). */
+  await expect(link(page)).toHaveAttribute('tabindex', '-1');
+  await expect(link(page)).toHaveAttribute('aria-hidden', 'true');
+  await expect(link(page)).toHaveAttribute('data-kb-covered', '');
   const spent = await heldToEnd(page);
   test.info().annotations.push({ type: 'sweep', description: `${(await lines(page)).length} lines, held to the end in ${(spent / 1000).toFixed(1)} s` });
   console.log(`hot-box long-post: ${(await lines(page)).length} lines, held to the end in ${(spent / 1000).toFixed(1)} s`);
@@ -515,20 +526,23 @@ test('Tab reaches the mark, Enter opens the Lens, Tab reaches "Wave the smoke", 
     const l = await view(index);
     await expect.poll(() => alphaAt(page, l.x + l.w / 2, l.y + l.h / 2), `the waved post has no smoke over line ${index}`).toBeLessThanOrEqual(2);
   }
-  await expect(words(page)).not.toHaveJSProperty('inert', true);
+  await expect(smokeStands(page), 'the post is waved').toHaveCount(0);
+  await expect(link(page), 'the waved link is back in the Tab order').not.toHaveAttribute('tabindex', '-1');
+  await expect(link(page)).not.toHaveAttribute('aria-hidden', 'true');
   await link(page).focus();
   await expect(link(page), 'the link can be focused once the post is waved').toBeFocused();
-  /* Twenty seconds on the page's own clock (a jump: the effect's timer is late and catches up): the smoke is back and the words inert again. */
+  /* Twenty seconds on the page's own clock (a jump: the effect's timer is late and catches up): the smoke is back and covers the link again. */
   await page.clock.fastForward(SMOKE.waved + 200);
   await run(page, SMOKE.roll + 300);
-  await expect(words(page)).toHaveJSProperty('inert', true);
+  await expect(smokeStands(page), 'the smoke stands again').toHaveCount(1);
+  await expect(link(page), 'the link is out of the Tab order again').toHaveAttribute('tabindex', '-1');
   /* Under the fog again: the last line, still in view, whose tile was held cleared through the wave, and then the first, whose tile is made after it (fogged, not bare). */
   for (const index of [-1, 0]) {
     const l = await view(index);
     /* The page's clock is frozen, and a tile is repainted in the frame that follows a move of it: each look at the pixel moves the clock a frame, as `view` does until the tile is held. */
     await expect.poll(async () => { const a = await alphaAt(page, l.x + l.w / 2, l.y + l.h / 2); if (!(a >= (fogAlpha(1) - 0.06) * 255)) await run(page, 16); return a; }, `the smoke is back over line ${index}`).toBeGreaterThanOrEqual((fogAlpha(1) - 0.06) * 255);
   }
-  /* Focus was in the words when they went inert: it goes to the post's mark (No player is ever stuck), and nowhere else is it moved. */
+  /* Focus was on the link when the smoke came to cover it: the engine moves it to the post's mark (No player is ever stuck), and nowhere else is it moved. */
   await expect(page.locator(MARK)).toBeFocused();
 });
 
@@ -601,7 +615,7 @@ test('one click on the Lens\'s hold holds for a second and does not finish a pos
   await openLens(page);
   await wave(page).dispatchEvent('click');
   await run(page, 1500);
-  await expect(words(page), 'one click does not take a post\'s sweep to its end').toHaveJSProperty('inert', true);
+  await expect(smokeStands(page), 'one click does not take a post\'s sweep to its end').toHaveCount(1);
 });
 
 test('clicks on the Lens\'s hold, 900 ms apart, finish the short post\'s sweep of the row', async ({ page }) => {
@@ -614,13 +628,13 @@ test('clicks on the Lens\'s hold, 900 ms apart, finish the short post\'s sweep o
   const most = Math.ceil((row.h / 12) * (row.w / SWEEP_PX_S) * 1000 / 900);
   let clicks = 0;
   /* Each click comes before the last one's second is out, so the hold goes on from one to the next. */
-  while (clicks < most && await words(page).evaluate((el) => (el as HTMLElement).inert)) {
+  while (clicks < most && (await smokeStands(page).count()) > 0) {
     await wave(page).dispatchEvent('click');
     await run(page, 900);
     clicks += 1;
   }
   expect(clicks, 'it took more than the one click that does not finish a post').toBeGreaterThan(1);
-  await expect(words(page), `the held sweep reached the end of the post (${clicks} clicks of at most ${most})`).not.toHaveJSProperty('inert', true);
+  await expect(smokeStands(page), `the held sweep reached the end of the post (${clicks} clicks of at most ${most})`).toHaveCount(0);
 });
 
 test('the fog fills the area at rest, and its repaints are at most 20 a second', async ({ page }) => {

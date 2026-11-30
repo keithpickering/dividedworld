@@ -16,7 +16,7 @@ import { act, cleanup } from '@testing-library/react';
 import { StrictMode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Act } from '../../../../engine/ui/data/api.ts';
-import type { CardPlay, CardView, EffectProps, KitControl } from '../../../../engine/ui/cards/types.ts';
+import type { CardPlay, CardView, EffectProps, KitControl, Obscured } from '../../../../engine/ui/cards/types.ts';
 import { viewProblems } from '../../../../engine/ui/cards/lens-words.ts';
 import { endsWords } from '../../../../engine/ui/cards/marks.ts';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
@@ -62,6 +62,9 @@ const TIGHT = [
   { top: 0.3, bottom: 0.4, text: 'Third line.' },
 ];
 
+/** The Lens's plain line for the sweep's rest, for a reader and for the author's airing. */
+const REST = 'Let go and the line you stopped on, and any line just read, stay clear until you hold again or leave the page.';
+const AUTHOR_REST = 'Let go and you keep what you cleared for good, any line just read with it, and the line you stopped on stays clear until you hold again or leave the page.';
 const DAY = 86_400_000;
 const NOW = Date.parse('2026-11-15T12:00:00Z');
 const ENDS = NOW + 3 * DAY;
@@ -196,10 +199,11 @@ function Covering({ props }: { props: EffectProps }) {
 function setup(over: Partial<EffectProps> = {}, strict = false, bare = false, nested = false, inPost = false, row = false) {
   const show = vi.fn<(view: CardView | null) => void>();
   const met = vi.fn();
+  const obscure = vi.fn<(cover: Obscured | null) => void>();
   const save = vi.fn(async () => ({ ok: false as const, error: 'no' }));
   const release = vi.fn(async () => ({ ok: false as const, error: 'no' }));
   const props: EffectProps = {
-    covered: false,
+    covered: false, obscure,
     post, plays: [play()], states: {}, released: new Set(), written: new Map(), reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false, moment: null,
     show, met, ink: NO_INK, holdScreen: () => {}, marks: null, save, release, nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
     children: <p>The words of the post. <a href="https://example.com/">A link</a></p>, ...over,
@@ -224,7 +228,7 @@ function setup(over: Partial<EffectProps> = {}, strict = false, bare = false, ne
     ? <div><article className="kb-act"><header><button type="button" className="kb-mark kb-meta-tile" data-kb-card="hot-box">Hot Box</button></header>{inArea}</article><button type="button" className="outside">Elsewhere</button></div>
     : inArea;
   const out = renderIn(world, strict ? <StrictMode>{page}</StrictMode> : page, { settings: { economy: { 'whoops.price': 100, 'hotBox.holdHours': HOLD_HOURS } } as never });
-  return { show, met, save, release, props, ...out };
+  return { show, met, obscure, save, release, props, ...out };
 }
 type Setup = ReturnType<typeof setup>;
 
@@ -241,7 +245,17 @@ const asked = () => vi.mocked(window.requestAnimationFrame).mock.calls.length;
 const readout = (s: Setup) => s.container.querySelector('[aria-live="polite"]')!.textContent;
 const sign = (s: Setup) => s.container.querySelector('.dw-hotbox-sign');
 const rings = (s: Setup) => [...s.container.querySelectorAll<HTMLElement>('.dw-hotbox-ring')];
-const inert = (s: Setup) => words(s).hasAttribute('inert');
+/** The words are under smoke: Hot Box marks them so (hot-box.css), and never makes them inert. */
+const smoked = (s: Setup) => words(s).hasAttribute('data-dw-smoked');
+/** What Hot Box last said it covers, and every cover it said. */
+const coverOf = (s: Setup): Obscured | null => s.obscure.mock.calls.at(-1)?.[0] ?? null;
+const covers = (s: Setup): Obscured[] => s.obscure.mock.calls.flatMap((c) => (c[0] ? [c[0]] : []));
+/** A pointer event with a time stamp of its own (jsdom's are the clock's), as the press the engine's gate is given. */
+function stamped(el: Element, type: string, x: number, y: number, pointerType: string, stamp: number): void {
+  const e = new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerType, pointerId: 1 });
+  Object.defineProperty(e, 'timeStamp', { value: stamp });
+  act(() => { el.dispatchEvent(e); });
+}
 const views = (s: Setup): CardView[] => s.show.mock.calls.flatMap((c) => (c[0] ? [c[0]] : []));
 const last = (s: Setup): CardView => views(s).at(-1)!;
 const wave = (s: Setup): Extract<KitControl, { kind: 'hold' }> => last(s).controls[0] as Extract<KitControl, { kind: 'hold' }>;
@@ -363,7 +377,7 @@ describe('which play', () => {
     expect(canvas(s)).not.toBeNull();
     expect(canvas(s)).toHaveAttribute('aria-hidden', 'true');
     expect(canvas(s)).toHaveAttribute('data-kb-effect-ink');
-    expect(inert(s)).toBe(true);
+    expect(smoked(s)).toBe(true);
     expect(words(s)).toHaveTextContent('The words of the post.');
     expect(picture(s)).toBe(true);
   });
@@ -380,7 +394,7 @@ describe('which play', () => {
   test('the control\'s description is the plan\'s, and the hidden live region is polite', () => {
     const s = setup();
     expect(WAVE_DESCRIBE).toContain(`for ${SMOKE.waved / 1000} seconds.`);
-    expect(wave(s).describe).toBe('Hold Space or Enter on this button to wave the smoke off line by line, at the pace of a hand. Let go and it rolls back in. Hold to the end and the post stays clear for 20 seconds.');
+    expect(wave(s).describe).toBe('Hold Space or Enter on this button to wave the smoke off line by line, at the pace of a hand. Let go and the lines you passed roll back in, but the line you stopped on and any line just read stay clear until you hold again. Hold to the end and the post stays clear for 20 seconds.');
     expect(s.container.querySelector('[aria-live="polite"]')).toHaveClass('kb-visually-hidden');
   });
 
@@ -897,40 +911,48 @@ describe('the held sweep', () => {
     expect(alphaAt(s, 400, 500)).toBe(whole());
   });
 
-  test('letting go early restores the fog over roll and leaves the words inert', () => {
+  test('letting go early rolls the finished lines back in but the last one read out, rests open on the line it stopped on, and leaves the post smoked', () => {
     const s = setup();
     press(s);
-    pass(LINE_MS + 500, 50);
+    pass(2 * LINE_MS + 500, 50);
     expect(rowMean(s, 90)).toBe(0);
+    expect(rowMean(s, 270)).toBe(0);
     release(s);
     expect(last(s).state).toBe('Smoke over the post');
     pass(SMOKE.roll / 2, 50);
     expect(rowMean(s, 90)).toBeGreaterThan(0);
     expect(rowMean(s, 90)).toBeLessThan(whole());
     pass(SMOKE.roll / 2 + 3 * SMOKE.wake, 50);
-    for (const c of tiles(s)) expect(alphas(recOf(c))).toEqual(new Set([whole()]));
-    expect(inert(s)).toBe(true);
+    /* The first line is fog again; the second (the last one read out) and the third (where it stopped, a quarter of the way along) rest open across the box, however long they are left. */
+    expect(alphaAt(s, 600, 90)).toBe(whole());
+    expect(rowMean(s, 270)).toBe(0);
+    expect(rowMean(s, 450)).toBe(0);
+    pass(SMOKE.roll * 4);
+    expect(rowMean(s, 270)).toBe(0);
+    expect(rowMean(s, 450)).toBe(0);
+    expect(alphaAt(s, 400, 560)).toBe(whole());
+    expect(smoked(s)).toBe(true);
     /* Nothing more is read out once the hold is over, and the post never becomes waved. */
     pass(SWEEP_MS);
-    expect(readout(s)).toBe('First line of the post.');
-    expect(inert(s)).toBe(true);
+    expect(readout(s)).toBe('Second line.');
+    expect(smoked(s)).toBe(true);
   });
 
-  test('holding to the end removes inert for waved, draws no fog, and then restores both', () => {
+  test('holding to the end clears the smoke mark for waved, draws no fog, and then restores both', () => {
     const s = setup();
     press(s);
     pass(SWEEP_MS - 100);
-    expect(inert(s)).toBe(true);
+    expect(smoked(s)).toBe(true);
     pass(100);
-    expect(inert(s)).toBe(false);
+    expect(smoked(s)).toBe(false);
     expect(last(s)).toMatchObject({ state: 'Waved clear for you', yours: false });
     expect(picture(s)).toBe(false);
     release(s);
     pass(SMOKE.waved - 200);
-    expect(inert(s)).toBe(false);
+    expect(smoked(s)).toBe(false);
     expect(picture(s)).toBe(false);
     pass(200);
-    expect(inert(s)).toBe(true);
+    expect(smoked(s)).toBe(true);
     expect(last(s).state).toBe('Smoke over the post');
     pass(SMOKE.roll / 2, 50);
     expect(Math.max(...alphas(recOf(canvas(s))))).toBeLessThan(whole());
@@ -941,10 +963,10 @@ describe('the held sweep', () => {
   test('a link in the words can be focused after a finished sweep, not before', () => {
     const s = setup();
     const link = s.container.querySelector('a')!;
-    expect(link.closest('[inert]')).not.toBeNull();
+    expect(link.closest('[data-dw-smoked]')).not.toBeNull();
     press(s);
     pass(SWEEP_MS);
-    expect(link.closest('[inert]')).toBeNull();
+    expect(link.closest('[data-dw-smoked]')).toBeNull();
   });
 
   test('unmounting mid-hold stops it, and stop is safe to call again or without a start', () => {
@@ -968,24 +990,22 @@ describe('the held sweep', () => {
     act(() => { vi.setSystemTime(NOW + SWEEP_MS + 500); });
     release(s);
     expect(last(s).state).toBe('Waved clear for you');
-    expect(inert(s)).toBe(false);
+    expect(smoked(s)).toBe(false);
     expect(readout(s)).toBe('First line of the post. Second line. Third line.');
   });
 
-  test('focus on a link in the words moves to the post\'s Hot Box mark when the waved window ends, not before', () => {
+  test('Hot Box moves no focus when the waved window ends: where the smoke comes to cover a focused control, the engine moves it', () => {
     const s = setup({}, false, false, false, true);
     const link = s.container.querySelector('a')!;
-    const mark = s.container.querySelector<HTMLElement>('button.kb-mark[data-kb-card="hot-box"]')!;
     press(s);
     pass(SWEEP_MS);
     release(s);
     act(() => { link.focus(); });
+    pass(SMOKE.waved + 200);
+    expect(smoked(s)).toBe(true);
     expect(document.activeElement).toBe(link);
-    pass(SMOKE.waved - 200);
-    expect(document.activeElement).toBe(link);
-    pass(300);
-    expect(inert(s)).toBe(true);
-    expect(document.activeElement).toBe(mark);
+    /* It said the window ended: a new cover (the engine judges the words again and moves focus off what is then hidden). */
+    expect(covers(s).length).toBeGreaterThanOrEqual(3);
   });
 
   test('focus on a button outside the post is not moved when the waved window ends', () => {
@@ -996,7 +1016,7 @@ describe('the held sweep', () => {
     release(s);
     act(() => { outside.focus(); });
     pass(SMOKE.waved + SMOKE.roll);
-    expect(inert(s)).toBe(true);
+    expect(smoked(s)).toBe(true);
     expect(document.activeElement).toBe(outside);
   });
 
@@ -1009,7 +1029,7 @@ describe('the held sweep', () => {
     act(() => { for (const cb of sizeWatchers) cb(); });
     expect(last(s).state).toBe('Smoke over the post');
     pass(SWEEP_MS * 2);
-    expect(inert(s)).toBe(true);
+    expect(smoked(s)).toBe(true);
   });
 
   test('no frame and no rest timer runs while the post is waved, and frames resume when the smoke rolls back', () => {
@@ -1017,14 +1037,14 @@ describe('the held sweep', () => {
     press(s);
     pass(SWEEP_MS);
     release(s);
-    expect(inert(s)).toBe(false);
+    expect(smoked(s)).toBe(false);
     act(() => { runFrame(); });
     const before = asked();
     pass(SMOKE.waved - 1000);
     expect(asked()).toBe(before);
     expect(frames.size).toBe(0);
     pass(1200);
-    expect(inert(s)).toBe(true);
+    expect(smoked(s)).toBe(true);
     expect(asked()).toBeGreaterThan(before);
   });
 
@@ -1033,9 +1053,9 @@ describe('the held sweep', () => {
     const s = setup();
     press(s);
     pass(LINE_MS - 100);
-    expect(inert(s)).toBe(true);
+    expect(smoked(s)).toBe(true);
     pass(100);
-    expect(inert(s)).toBe(false);
+    expect(smoked(s)).toBe(false);
     expect(readout(s)).toBe(words(s).textContent);
     expect(readout(s)).toContain('The words of the post.');
   });
@@ -1050,9 +1070,9 @@ describe('the held sweep', () => {
     expect(sign(s)).not.toBeNull();
     expect(rectLayers(s)).toHaveLength(1);
     pass(SWEEP_MS - LINE_MS - 500 - 100);
-    expect(inert(s)).toBe(true);
+    expect(smoked(s)).toBe(true);
     pass(100);
-    expect(inert(s)).toBe(false);
+    expect(smoked(s)).toBe(false);
     expect(words(s).style.maskImage).toBe('');
     forced = false;
     act(() => { for (const l of forcedListeners) l(); runFrame(); });
@@ -1086,7 +1106,7 @@ describe('the held sweep', () => {
     act(() => { wave(s).start(); });
     expect(last(s).state).toBe('Waving it away');
     pass(SWEEP_MS);
-    expect(inert(s)).toBe(false);
+    expect(smoked(s)).toBe(false);
     act(() => { wave(s).stop(); wave(s).stop(); });
     expect(last(s).state).toBe('Waved clear for you');
   });
@@ -1098,16 +1118,16 @@ describe('the in-body line', () => {
     expect(way(s)).toHaveTextContent(smokedWay('Wave the smoke'));
     expect(smokedWay('Wave the smoke')).toBe('This post is under smoke. To read it, open Hot Box in the cards on this post and hold Wave the smoke.');
     expect(way(s)).toHaveClass('kb-visually-hidden');
-    expect(way(s)!.closest('[inert]')).toBeNull();
+    expect(way(s)!.closest('[data-dw-smoked]')).toBeNull();
     expect(words(s).contains(way(s))).toBe(false);
     expect(way(s)!.parentElement).toBe(host(s));
     press(s);
     pass(SWEEP_MS);
-    expect(inert(s)).toBe(false);
+    expect(smoked(s)).toBe(false);
     expect(way(s)).toBeNull();
     release(s);
     pass(SMOKE.waved);
-    expect(inert(s)).toBe(true);
+    expect(smoked(s)).toBe(true);
     expect(way(s)).toHaveTextContent(smokedWay('Wave the smoke'));
   });
 
@@ -1255,9 +1275,9 @@ describe('reduced motion', () => {
     const s = setup();
     press(s);
     pass(SWEEP_MS - 1, LINE_MS);
-    expect(inert(s)).toBe(true);
+    expect(smoked(s)).toBe(true);
     pass(1, 1);
-    expect(inert(s)).toBe(false);
+    expect(smoked(s)).toBe(false);
   });
 
   test('a held sweep clears each line as it finishes, with no clearing sliding along it', () => {
@@ -1384,22 +1404,24 @@ describe('forced colors: a hard circular mask', () => {
     expect(rectLayers(s)).toHaveLength(2);
     expect(readout(s)).toBe('Second line.');
     pass(LINE_MS - 1, 1);
-    expect(inert(s)).toBe(true);
+    expect(smoked(s)).toBe(true);
     pass(1, 1);
-    expect(inert(s)).toBe(false);
+    expect(smoked(s)).toBe(false);
   });
 
-  test('letting go early rolls the finished lines closed over roll', () => {
+  test('letting go early rolls the finished lines closed over roll, and keeps the two lines it rests on', () => {
     const s = setup();
     press(s);
     pass(LINE_MS + 200);
     release(s);
     pass(SMOKE.roll / 2);
-    expect(rectLayers(s)).toHaveLength(1);
-    expect(rectLayers(s)[0]!.alpha).toBeLessThan(1);
+    /* The finished first line rolling shut, and the two it rests on (the first, read out last, and the second, where it stopped) whole. */
+    expect(rectLayers(s).filter((l) => l.alpha < 1)).toHaveLength(1);
+    expect(rectLayers(s).filter((l) => l.alpha === 1).map((l) => [l.top, l.height])).toEqual([[60, 60], [240, 60]]);
     pass(SMOKE.roll / 2 + 100);
-    expect(rectLayers(s)).toHaveLength(0);
-    expect(inert(s)).toBe(true);
+    expect(rectLayers(s).filter((l) => l.alpha < 1)).toHaveLength(0);
+    expect(rectLayers(s)).toHaveLength(2);
+    expect(smoked(s)).toBe(true);
   });
 
   test('waved removes the mask for waved, and then it is back', () => {
@@ -1412,7 +1434,7 @@ describe('forced colors: a hard circular mask', () => {
     pass(SMOKE.waved - 200);
     expect(words(s).style.maskImage).toBe('');
     pass(200);
-    expect(inert(s)).toBe(true);
+    expect(smoked(s)).toBe(true);
     pass(SMOKE.roll + 200);
     expect(flat(s)!.alpha).toBeCloseTo(maskAlpha(strength(Date.now(), NOW, ENDS)), 2);
   });
@@ -1430,9 +1452,9 @@ describe('forced colors: a hard circular mask', () => {
 
   test('the words are inert, as on the canvas path, and the in-body line is not', () => {
     const s = setup();
-    expect(inert(s)).toBe(true);
+    expect(smoked(s)).toBe(true);
     expect(way(s)).toHaveTextContent(smokedWay('Wave the smoke'));
-    expect(way(s)!.closest('[inert]')).toBeNull();
+    expect(way(s)!.closest('[data-dw-smoked]')).toBeNull();
   });
 
   test('stubbed not to match, the wrapper has no mask, no ring and no sign: the full effect is untouched', () => {
@@ -1473,9 +1495,9 @@ describe('forced colors: a hard circular mask', () => {
     release(s);
     press(s);
     pass(SWEEP_MS - 1, 1);
-    expect(inert(s)).toBe(true);
+    expect(smoked(s)).toBe(true);
     pass(1, 1);
-    expect(inert(s)).toBe(false);
+    expect(smoked(s)).toBe(false);
     expect(window.requestAnimationFrame).not.toHaveBeenCalled();
   });
 
@@ -1489,7 +1511,7 @@ describe('forced colors: a hard circular mask', () => {
     expect(circleLayers(s).length).toBeGreaterThan(0);
     expect(rings(s).length).toBeGreaterThan(0);
     expect(host(s).querySelector('button')).toBeNull();
-    expect(inert(s)).toBe(true);
+    expect(smoked(s)).toBe(true);
   });
 });
 
@@ -1575,7 +1597,7 @@ describe('the content area is the container', () => {
     /* The finished line's rows, 110 to 170 of the area, are open. */
     expect(alphaAt(s, 30, 140)).toBe(0);
     expect(alphaAt(s, 790, 140)).toBe(0);
-    expect(inert(s)).toBe(true);
+    expect(smoked(s)).toBe(true);
   });
 
   test('words that move in the area let go of a held sweep', () => {
@@ -1587,11 +1609,15 @@ describe('the content area is the container', () => {
     act(() => { for (const cb of sizeWatchers) cb(); });
     expect(last(s).state).toBe('Smoke over the post');
     pass(LINE_MS * 4, 50);
-    expect(inert(s)).toBe(true);
+    expect(smoked(s)).toBe(true);
     /* The hold really stopped: no line is announced, the post is never waved, and the fog is whole again. */
     expect(readout(s)).toBe('');
     expect(last(s).state).toBe('Smoke over the post');
-    for (const c of tiles(s)) expect(alphas(recOf(c))).toEqual(new Set([whole()]));
+    /* The sweep rests on the line it was let go on (110 to 170 of the area, the words 50 px down it): the line stays open across the area, and the fog is whole away from it. */
+    settle();
+    expect(alphaAt(s, 400, 140)).toBe(0);
+    expect(alphaAt(s, 850, 140)).toBe(0);
+    expect(alphaAt(s, 700, 560)).toBe(whole());
   });
 
   test('a sub-pixel shift of the words mid-hold keeps the hold, and a 5 px shift lets it go', () => {
@@ -1741,7 +1767,7 @@ describe('what it tells the Lens', () => {
     const s = setup();
     expect(last(s)).toMatchObject({
       state: 'Smoke over the post',
-      ends: `Point at the smoke, or hold Wave the smoke, to read. ${endsWords(iso(ENDS), NOW)}.`,
+      ends: `Point at the smoke, or hold Wave the smoke, to read. ${REST} ${endsWords(iso(ENDS), NOW)}.`,
       yours: true,
       notes: {},
     });
@@ -1949,7 +1975,7 @@ describe('the tiles', () => {
     expect(Math.abs(later - fogAlpha(strength(Date.now(), NOW, ENDS)))).toBeLessThan(0.02);
   });
 
-  test('the stylesheet: the far mark has the fog\'s flat color and the held mark nothing; the host lets a finger\'s drag reach the effect; nothing in inert words is lifted; no in-post control', () => {
+  test('the stylesheet: the far mark has the fog\'s flat color and the held mark nothing; the host lets a finger\'s drag reach the effect; nothing in smoked words is lifted; no in-post control', () => {
     const css = readFileSync('instances/divided-world/ui/hot-box/hot-box.css', 'utf8');
     const far = /\.dw-hotbox-far\[data-kb-tile="far"\]\s*\{([^}]*)\}/u.exec(css);
     expect(far, 'a rule for the far mark').not.toBeNull();
@@ -1959,8 +1985,8 @@ describe('the tiles', () => {
     expect(css).not.toMatch(/\[data-kb-tile="held"\][^{]*\{[^}]*background/u);
     const hostRule = /(?:^|\n)\.dw-hotbox\s*\{([^}]*)\}/u.exec(css);
     expect(hostRule![1]).toContain('touch-action: pan-y pinch-zoom');
-    const under = /\.dw-hotbox-words\[inert\] \[data-kb-over-ink\]\s*\{([^}]*)\}/u.exec(css);
-    expect(under, 'a rule for what is lifted inside inert words').not.toBeNull();
+    const under = /\.dw-hotbox-words\[data-dw-smoked\] \[data-kb-over-ink\]\s*\{([^}]*)\}/u.exec(css);
+    expect(under, 'a rule for what is lifted inside smoked words').not.toBeNull();
     expect(under![1]).toContain('z-index: 0');
     expect(css).not.toContain('dw-hotbox-wave');
   });
@@ -2072,7 +2098,7 @@ describe('a moment', () => {
 
   test('the way out says "Ends" at the moment, though the page\'s clock is past the end', () => {
     const s = past();
-    expect(last(s).ends).toBe(`Point at the smoke, or hold Wave the smoke, to read. ${endsWords(iso(ENDS), AT)}.`);
+    expect(last(s).ends).toBe(`Point at the smoke, or hold Wave the smoke, to read. ${REST} ${endsWords(iso(ENDS), AT)}.`);
     expect(last(s).ends).toContain('Ends ');
     expect(last(s).ends).not.toContain('Ended');
   });
@@ -2097,14 +2123,14 @@ describe('a moment', () => {
     pass(LINE_MS);
     expect(readout(s)).toBe('First line of the post.');
     pass(SWEEP_MS - LINE_MS);
-    expect(inert(s)).toBe(false);
+    expect(smoked(s)).toBe(false);
     expect(last(s)).toMatchObject({ state: 'Waved clear for you' });
     release(s);
   });
 
   test('the words are inert while smoked, with the way-line standing in them', () => {
     const s = past();
-    expect(inert(s)).toBe(true);
+    expect(smoked(s)).toBe(true);
     expect(way(s)).toHaveTextContent(smokedWay('Wave the smoke'));
     expect(s.container.querySelector('[aria-live]')).not.toBeNull();
     expect(last(s)).toMatchObject({ state: 'Smoke over the post' });
@@ -2119,7 +2145,7 @@ describe('a moment', () => {
     act(() => { link.focus(); });
     expect(document.activeElement).toBe(link);
     pass(SMOKE.waved + 200);
-    expect(inert(s)).toBe(true);
+    expect(smoked(s)).toBe(true);
     expect(document.activeElement).toBe(link);
   });
 
@@ -2127,7 +2153,7 @@ describe('a moment', () => {
     const timers = (over: Partial<EffectProps>) => { const s = setup(over); pass(100, 50); const n = vi.getTimerCount(); s.unmount(); return n; };
     vi.setSystemTime(NOW + 4 * DAY);
     expect(timers({ moment })).toBe(timers({ moment, plays: [play({ ends: undefined })] }));
-    const m = { mouse: null, touch: null, rest: [], trail: [], moves: [], mover: null, sweep: null, said: 0, wavedAt: null };
+    const m = { mouse: null, touch: null, rest: [], trail: [], moves: [], mover: null, sweep: null, said: 0, wavedAt: null, sweepTrail: [] };
     const o = { reduced: false, animate: false, frames: true, playedAt: NOW, ends: ENDS };
     expect(nextWake(m, AT, { ...o, fixed: false })).not.toBeNull();
     expect(nextWake(m, AT, { ...o, fixed: true })).toBeNull();
@@ -2259,7 +2285,7 @@ describe('the author airs it out', () => {
       const s = setup({ plays: [endless(hoursAgo)] });
       expect(label(s)).toBe('Wave the smoke');
       expect(wave(s).describe).toBe(WAVE_DESCRIBE);
-      expect(last(s).ends).toBe('Point at the smoke, or hold Wave the smoke, to read.');
+      expect(last(s).ends).toBe('Point at the smoke, or hold Wave the smoke, to read. ' + REST);
       s.unmount();
     }
   });
@@ -2267,15 +2293,15 @@ describe('the author airs it out', () => {
   test('the author sees Wave the smoke during the hold, with the countdown, then Air it out once the clock passes it, with no reload', () => {
     const s = setup({ reader: AUTHOR, plays: [{ ...endless(0), playedAt: iso(NOW - (24 * 60 - 312) * 60_000) }] });
     expect(label(s)).toBe('Wave the smoke');
-    expect(last(s).ends).toBe('You can air it out for good in 5h 12m. Until then, point at the smoke, or hold Wave the smoke, to read.');
+    expect(last(s).ends).toBe('You can air it out for good in 5h 12m. Until then, point at the smoke, or hold Wave the smoke, to read. ' + REST);
     pass(HOUR, 60_000);
-    expect(last(s).ends).toBe('You can air it out for good in 4h 12m. Until then, point at the smoke, or hold Wave the smoke, to read.');
+    expect(last(s).ends).toBe('You can air it out for good in 4h 12m. Until then, point at the smoke, or hold Wave the smoke, to read. ' + REST);
     pass(4 * HOUR + 11 * 60_000, 60_000);
     expect(label(s)).toBe('Wave the smoke');
     pass(2 * 60_000, 60_000);
     expect(label(s)).toBe('Air it out');
     expect(wave(s).describe).toBe(AIR_DESCRIBE);
-    expect(last(s).ends).toBe('Hold Air it out to clear the smoke line by line, for good and for everyone. Let go and you keep what you cleared.');
+    expect(last(s).ends).toBe('Hold Air it out to clear the smoke line by line, for good and for everyone. ' + AUTHOR_REST);
   });
 
   test('a hold of 0 hours has no countdown: the author airs it out from the first minute, and a moment is nobody\'s', () => {
@@ -2418,7 +2444,13 @@ describe('the author airs it out', () => {
     release(s);
     pass(SMOKE.roll + 1000);
     expect(alphaAt(s, 400, 60), 'the saved band is clear').toBe(0);
-    expect(alphaAt(s, 400, 200), 'the line the refused save carried is smoke again').toBeGreaterThan(0);
+    /* The line the refused save carried is the last one read out, which rests open on this screen only; a reader back on the page finds it smoke. */
+    expect(alphaAt(s, 400, 200), 'the last line read out rests open here').toBe(0);
+    s.unmount();
+    const again = setup({ reader: AUTHOR, plays: [endless(30)], save, states: kept({ aired: 0.2 }) });
+    settle();
+    expect(alphaAt(again, 400, 60)).toBe(0);
+    expect(alphaAt(again, 400, 200), 'the line the refused save carried is smoke again').toBeGreaterThan(0);
   });
 
   test('a reload with a saved share draws no fog above it, and the sweep starts at the first line below it', async () => {
@@ -2472,7 +2504,7 @@ describe('the author airs it out', () => {
     vi.setSystemTime(NOW + 7 * DAY);
     const s = setup({ plays: [endless(0)] });
     expect(canvas(s)).not.toBeNull();
-    expect(inert(s)).toBe(true);
+    expect(smoked(s)).toBe(true);
     settle();
     expect(alphaAt(s, 400, 300)).toBe(Math.round(SMOKE.least * 255));
     pass(3 * HOUR, 60_000);
@@ -2497,7 +2529,7 @@ describe('the author airs it out', () => {
   });
 
   test('the smoke that stays wakes the screen no more once it is at its floor', () => {
-    const m = { mouse: null, touch: null, rest: [], trail: [], moves: [], mover: null, sweep: null, said: 0, wavedAt: null };
+    const m = { mouse: null, touch: null, rest: [], trail: [], moves: [], mover: null, sweep: null, said: 0, wavedAt: null, sweepTrail: [] };
     const span = spanMs(HOT_BOX_THINS);
     const o = { reduced: false, animate: false, frames: true, fixed: false, playedAt: NOW, ends: NOW + span };
     expect(nextWake(m, NOW + span / 2, o)).not.toBeNull();
@@ -2508,9 +2540,9 @@ describe('the author airs it out', () => {
   test('the Lens says part of the post aired for every reader, and the author\'s ends line adds the play\'s own end', () => {
     const s = setup({ plays: [play()], states: kept({ aired: 0.5 }) });
     expect(last(s).state).toBe('Smoke over part of the post');
-    expect(last(s).ends).toBe(`Point at the smoke, or hold Wave the smoke, to read. ${endsWords(iso(ENDS), NOW)}.`);
+    expect(last(s).ends).toBe(`Point at the smoke, or hold Wave the smoke, to read. ${REST} ${endsWords(iso(ENDS), NOW)}.`);
     const t = setup({ reader: AUTHOR, plays: [play({ playedAt: iso(NOW - 30 * HOUR) })] });
-    expect(last(t).ends).toBe(`Hold Air it out to clear the smoke line by line, for good and for everyone. Let go and you keep what you cleared. ${endsWords(iso(ENDS), NOW)}.`);
+    expect(last(t).ends).toBe(`Hold Air it out to clear the smoke line by line, for good and for everyone. ${AUTHOR_REST} ${endsWords(iso(ENDS), NOW)}.`);
   });
 
   test('a partly aired post gives a screen reader the aired lines, then the way to the rest; one with nothing aired keeps the whole-post line', () => {
@@ -2518,7 +2550,7 @@ describe('the author airs it out', () => {
     expect(way(s)).toHaveTextContent(`First line of the post. Second line. ${smokedRestWay('Wave the smoke')}`);
     expect(way(s)).not.toHaveTextContent('Third line.');
     expect(way(s)).toHaveClass('kb-visually-hidden');
-    expect(way(s)!.closest('[inert]')).toBeNull();
+    expect(way(s)!.closest('[data-dw-smoked]')).toBeNull();
     expect(smokedRestWay('Wave the smoke')).toBe('The rest of this post is under smoke. To read it, open Hot Box in the cards on this post and hold Wave the smoke.');
     const t = setup({ plays: [play()], states: kept({ aired: 0.05 }) });
     expect(way(t)).toHaveTextContent(smokedWay('Wave the smoke'));
@@ -2652,40 +2684,31 @@ describe('over the row', () => {
     expect(canvas(origin)!.style, 'the ORIGIN box has no row').toMatchObject({ left: '10px', top: '40px', width: '600px', height: '300px' });
   });
 
-  test('the words are made inert by the effect where they stand, and the postbit never is', () => {
+  test('the words are never made inert where they stand, and the postbit never is', () => {
     const s = rowSetup();
-    expect(rowWords(s).hasAttribute('inert')).toBe(true);
+    expect(rowWords(s).hasAttribute('inert')).toBe(false);
     expect(s.container.querySelector('.kb-postbit')!.hasAttribute('inert')).toBe(false);
     expect(s.container.querySelector('.dw-hotbox-words'), 'the effect draws no words of its own in the row').toBeNull();
-    /* The words are the engine's and outlive the effect: what was lent is given back on them. */
-    const el = rowWords(s);
-    s.unmount();
-    expect(el.hasAttribute('inert')).toBe(false);
-    expect(el.style.maskImage).toBe('');
+    pass(SMOKE.waved);
+    expect(rowWords(s).hasAttribute('inert')).toBe(false);
   });
 
-  test('inert is given back when the play ends, with the words still in the post', () => {
-    const s = rowSetup({ plays: [play({ ends: iso(NOW + 1000) })] });
-    const el = rowWords(s);
-    expect(el.hasAttribute('inert')).toBe(true);
-    pass(2000);
-    expect(el.hasAttribute('inert'), 'the smoke is over').toBe(false);
-  });
-
-  test('a words box the engine replaces mid-play is the one made inert, and the old one is given back', () => {
+  test('a words box the engine replaces mid-play is the one masked under forced colors, and the old one is given back', () => {
+    forced = true;
     const s = rowSetup();
     const old = rowWords(s);
+    expect(old.style.maskImage).toContain('linear-gradient');
     const next = document.createElement('div');
     next.className = 'kb-row-words';
     next.setAttribute('data-kb-words-box', '');
     old.replaceWith(next);
     sizes = { ...BOX, height: 500 };
     act(() => { for (const f of sizeWatchers) f(); });
-    expect(next.hasAttribute('inert')).toBe(true);
-    expect(old.hasAttribute('inert')).toBe(false);
+    expect(next.style.maskImage).toContain('linear-gradient');
+    expect(old.style.maskImage).toBe('');
   });
 
-  test('only what Hot Box lent is taken back: words that were inert before it stay so', () => {
+  test('words the engine made inert stay so: Hot Box lends them nothing to take back', () => {
     PRE_INERT = true;
     const s = rowSetup();
     const el = rowWords(s);
@@ -2803,5 +2826,277 @@ describe('over the row', () => {
     expect(alphaAt(s, 100, 300)).toBe(0);
     expect(alphaAt(s, 100, 400), 'smoke below the band').toBeGreaterThan(0);
     expect(alphaAt(s, 100, 400)).toBe(alphaAt(s, 100, 650));
+  });
+});
+
+/* ================================================================================================ what the smoke covers ==== */
+
+/*
+ * "An obstacle blocks only what it sits on": Hot Box makes nothing inert and says where the smoke covers (`obscure`), as the engine's gate asks it (engine/ui/cards/press-gate.ts judges at the press,
+ * judge.ts per word). The cover answers from the live model through refs, so the one object serves every pointer; a new one is said only when its `version` is bumped.
+ */
+describe('what the smoke covers, said to the engine', () => {
+  /* The area's own box starts 100 px down, so a point of the box at (x, y) is the page's (x, y + 100). */
+  const at = (s: Setup, x: number, y: number, press?: number) => coverOf(s)!.at(x, y + 100, press);
+  const reading = (s: Setup, x: number, y: number) => coverOf(s)!.reading!(x, y + 100);
+
+  test('the words box is never inert while the smoke stands, nor after a sweep, nor under forced colors', () => {
+    const s = setup();
+    const inertAny = () => s.container.querySelector('[inert]') !== null;
+    expect(smoked(s)).toBe(true);
+    expect(inertAny()).toBe(false);
+    press(s);
+    pass(SWEEP_MS);
+    expect(smoked(s)).toBe(false);
+    expect(inertAny()).toBe(false);
+    pass(SMOKE.waved + SMOKE.roll);
+    expect(smoked(s)).toBe(true);
+    expect(inertAny()).toBe(false);
+    s.unmount();
+    forced = true;
+    const f = setup();
+    expect(f.container.querySelector('[inert]')).toBeNull();
+  });
+
+  test('a cover is said while the play is drawn: one with a version, and none once it is aired out clean, in a moment, or gone', () => {
+    const s = setup();
+    expect(covers(s)).toHaveLength(1);
+    expect(covers(s)[0]!.version).toBeGreaterThan(0);
+    expect(typeof covers(s)[0]!.reading).toBe('function');
+    s.unmount();
+    expect(s.obscure).toHaveBeenLastCalledWith(null);
+    const clean = setup({ states: { h1: { state: { clean: true }, savedAt: iso(NOW) } } });
+    expect(covers(clean)).toHaveLength(0);
+    const shown = setup({ moment });
+    expect(covers(shown)).toHaveLength(0);
+  });
+
+  test('a press is covered on fog and open under a mouse\'s clearing, wherever the mouse rests', () => {
+    const s = setup();
+    expect(at(s, 300, 150)).toBe(true);
+    move(s, 300, 250);
+    expect(at(s, 300, 150)).toBe(false);
+    expect(at(s, 300 + 40, 150)).toBe(false);
+    expect(at(s, 700, 450)).toBe(true);
+    /* It stays open as long as the mouse is there, however long it rests. */
+    pass(SMOKE.touchHold + SMOKE.roll * 2);
+    expect(at(s, 300, 150)).toBe(false);
+    leave(s);
+    pass(SMOKE.roll + 100);
+    expect(at(s, 300, 150)).toBe(true);
+  });
+
+  test('one cover object answers for the pointer as it moves: a new one is said only when the version bumps', () => {
+    const s = setup();
+    const first = coverOf(s)!;
+    const said = s.obscure.mock.calls.length;
+    for (let x = 100; x < 700; x += 20) move(s, x, 250);
+    pass(500, 50);
+    expect(s.obscure.mock.calls.length).toBe(said);
+    expect(coverOf(s)).toBe(first);
+    expect(first.at(700, 250)).toBe(false);
+    /* The waved window starting and ending, each bumps it. */
+    press(s);
+    pass(SWEEP_MS);
+    release(s);
+    const waved = covers(s);
+    expect(waved.length).toBeGreaterThan(1);
+    expect(waved.at(-1)!.version).toBeGreaterThan(first.version);
+    expect(at(s, 700, 550)).toBe(false);
+    expect(reading(s, 700, 550)).toBe(false);
+    pass(SMOKE.waved + 100);
+    expect(covers(s).at(-1)!.version).toBeGreaterThan(waved.at(-1)!.version);
+    expect(at(s, 700, 550)).toBe(true);
+    expect(reading(s, 700, 550)).toBe(true);
+    const versions = covers(s).map((c) => c.version);
+    expect(versions).toEqual([...versions].sort((a, b) => a - b));
+    expect(new Set(versions).size).toBe(versions.length);
+  });
+
+  test('the aired band is open to a press and to reading, and the smoke below it is covered', () => {
+    const s = setup({ states: { h1: { state: { aired: 0.5 }, savedAt: iso(NOW) } }, plays: [{ ...play(), ends: undefined }] });
+    expect(at(s, 400, 100)).toBe(false);
+    expect(reading(s, 400, 100)).toBe(false);
+    expect(at(s, 400, 400)).toBe(true);
+    expect(reading(s, 400, 400)).toBe(true);
+  });
+
+  test('the sweep: reading is unchanged by a pointer\'s clearing, and a sweep let go rests open where it stopped, long after roll', () => {
+    const s = setup();
+    expect(reading(s, 300, 150)).toBe(true);
+    move(s, 300, 250);
+    expect(at(s, 300, 150)).toBe(false);
+    expect(reading(s, 300, 150), 'a screen-reader player is not reading with the mouse').toBe(true);
+    leave(s);
+    pass(SMOKE.roll + 500);
+    /* Hold to the second line, a quarter of the way along: x 200, y 270. */
+    press(s);
+    pass(LINE_MS + 500, 50);
+    expect(reading(s, 200, 270)).toBe(false);
+    expect(reading(s, 700, 560)).toBe(true);
+    release(s);
+    const held = coverOf(s)!;
+    pass(SMOKE.roll * 4);
+    expect(reading(s, 200, 270), 'the resting clearing stays open past roll').toBe(false);
+    expect(at(s, 200, 270)).toBe(false);
+    expect(reading(s, 700, 560)).toBe(true);
+    /* The first line it finished is the last one it read out, and rests open to the keyboard too. */
+    expect(reading(s, 600, 90)).toBe(false);
+    expect(coverOf(s)!.version).toBeGreaterThan(held.version - 1);
+    /* Holding again moves it: the new sweep starts at the first line, and the old place is fog. */
+    press(s);
+    pass(LINE_MS / 2, 50);
+    expect(reading(s, 400, 90)).toBe(false);
+    expect(reading(s, 200, 270)).toBe(true);
+    release(s);
+  });
+
+  /*
+   * The rest is held by the words (rest.ts; issue #1356's answer): the line the sweep stopped on and the last line it read out stay open, with the clearing where it stopped, and when the post is laid
+   * out again (the Lens closing at the desktop's width) each band and the clearing move with their words. jsdom lays nothing out, so each line's words are given a box by the line they are in (`data-line`), in the page's px.
+   */
+  test('a sweep let go keeps open the line it stopped on and the last line it read out, held by their words when the post is laid out again', () => {
+    const lineTop: Record<string, number> = { 1: 170, 2: 350, 3: 530 };
+    const real = Range.prototype.getClientRects;
+    Range.prototype.getClientRects = function (this: Range) {
+      const ids = new Set<string>();
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) {
+        if (this.collapsed || !this.intersectsNode(n) || (n === this.endContainer && this.endOffset === 0) || (n === this.startContainer && this.startOffset >= n.data.length)) continue;
+        const id = n.parentElement?.closest('[data-line]')?.getAttribute('data-line');
+        if (id) ids.add(id);
+      }
+      return [...ids].map((id) => ({ left: 10, top: lineTop[id]!, width: 780, height: 20, right: 790, bottom: lineTop[id]! + 20, x: 10, y: lineTop[id]! })) as unknown as DOMRectList;
+    } as typeof real;
+    try {
+      const s = setup({ children: <div><span data-line="1">First line of the post.</span> <span data-line="2">Second line, <a href="https://example.com/">a link</a>.</span> <span data-line="3">Third line.</span></div> });
+      /* Held into the third line, a quarter of the way along (the disc at x 200): the second line is the last one read out. */
+      press(s);
+      pass(2 * LINE_MS + 500, 50);
+      expect(readout(s)).toBe('Second line.');
+      release(s);
+      pass(SMOKE.roll * 4);
+      expect(reading(s, 700, 270), 'the last line read out stays open past roll').toBe(false);
+      expect(reading(s, 700, 450), 'the line it stopped on is open across the box, not only at the disc').toBe(false);
+      expect(at(s, 700, 270)).toBe(false);
+      expect(reading(s, 700, 90), 'the line before them rolls back in').toBe(true);
+      const before = coverOf(s)!.version;
+      /* The post is laid out again: the second line's words now stand at 420 to 440 of the box, the third's at 540 to 560, and the words box is taller. */
+      lineTop[2] = 520;
+      lineTop[3] = 640;
+      sizes = { ...BOX, height: 700 };
+      act(() => { for (const cb of sizeWatchers) cb(); });
+      pass(100);
+      expect(coverOf(s)!.version, 'the new layout is said with a new cover').toBeGreaterThan(before);
+      expect(reading(s, 700, 430), 'the read-out line\'s words are open where they stand now').toBe(false);
+      expect(reading(s, 700, 550), 'and the stopped line\'s').toBe(false);
+      expect(reading(s, 700, 270), 'where they stood is smoke').toBe(true);
+      /* The clearing where it stopped (x 200, 20 px below the top of the third line's words) went with them: from 450 of the box to 560. */
+      expect(reading(s, 200, 575), 'the clearing where it stopped is open where its words stand now').toBe(false);
+      expect(reading(s, 200, 450), 'and smoke where it stood').toBe(true);
+      /* Holding again replaces the rest. */
+      press(s);
+      pass(LINE_MS / 2, 50);
+      expect(reading(s, 700, 430)).toBe(true);
+      release(s);
+    } finally {
+      Range.prototype.getClientRects = real;
+    }
+  });
+
+  /*
+   * A hold the post's laying out again ends (the words reflow mid-sweep, so the hold is let go) rests on the words it was on before the reflow: each line's words and the clearing's word are taken
+   * as the sweep reaches them, against the layout it read its lines in, and never by mapping the old layout's px onto the new one. Mapped so, the stopped line's band (420 to 480 of the box) would
+   * now find the read-out line's words (moved to 420 to 440), and the read-out line's (240 to 300) would find none and sit where they were.
+   */
+  test('a hold ended by the post being laid out again rests on the words it was on before the reflow', () => {
+    const lineTop: Record<string, number> = { 1: 170, 2: 350, 3: 530 };
+    const real = Range.prototype.getClientRects;
+    Range.prototype.getClientRects = function (this: Range) {
+      const ids = new Set<string>();
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) {
+        if (this.collapsed || !this.intersectsNode(n) || (n === this.endContainer && this.endOffset === 0) || (n === this.startContainer && this.startOffset >= n.data.length)) continue;
+        const id = n.parentElement?.closest('[data-line]')?.getAttribute('data-line');
+        if (id) ids.add(id);
+      }
+      return [...ids].map((id) => ({ left: 10, top: lineTop[id]!, width: 780, height: 20, right: 790, bottom: lineTop[id]! + 20, x: 10, y: lineTop[id]! })) as unknown as DOMRectList;
+    } as typeof real;
+    try {
+      const s = setup({ children: <div><span data-line="1">First line of the post.</span> <span data-line="2">Second line, <a href="https://example.com/">a link</a>.</span> <span data-line="3">Third line.</span></div> });
+      press(s);
+      pass(2 * LINE_MS + 500, 50);
+      expect(readout(s)).toBe('Second line.');
+      /* Still held, the post is laid out again: the hold is let go by the reflow, with the words already where they stand now. */
+      lineTop[2] = 520;
+      lineTop[3] = 640;
+      sizes = { ...BOX, height: 700 };
+      act(() => { for (const cb of sizeWatchers) cb(); });
+      pass(SMOKE.roll * 4);
+      expect(reading(s, 700, 430), 'the read-out line\'s words are open where they stand now').toBe(false);
+      expect(reading(s, 700, 550), 'and the stopped line\'s').toBe(false);
+      expect(reading(s, 700, 270), 'where the read-out line stood is smoke').toBe(true);
+      expect(reading(s, 200, 575), 'the clearing where it stopped is open where its words stand now').toBe(false);
+      expect(reading(s, 200, 450), 'and smoke where it stood').toBe(true);
+    } finally {
+      Range.prototype.getClientRects = real;
+    }
+  });
+
+  test('a sweep let go under reduced motion rests open too, and a held one reads by the lines it has finished', () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const s = setup();
+    press(s);
+    pass(LINE_MS + 500, 50);
+    expect(reading(s, 700, 90), 'a finished line is open').toBe(false);
+    expect(reading(s, 700, 560)).toBe(true);
+    release(s);
+    pass(SMOKE.roll * 4);
+    /* It rests on the line it stopped on and on the last one read out, the first. */
+    expect(reading(s, 200, 270)).toBe(false);
+    expect(reading(s, 700, 270)).toBe(false);
+    expect(reading(s, 700, 90)).toBe(false);
+    expect(reading(s, 700, 560)).toBe(true);
+  });
+
+  test('a first touch\'s own clearing does not open the press that made it; the next touch there does', () => {
+    const s = setup();
+    expect(at(s, 300, 300, 1000)).toBe(true);
+    stamped(host(s), 'pointerdown', 300, 400, 'touch', 1000);
+    expect(at(s, 300, 300, 1000), 'the press that opened the clearing is judged without it').toBe(true);
+    /* The next touch is judged before its own clearing is made (the engine's gate is in the capture phase): the first one's is there. */
+    expect(at(s, 300, 300, 2000)).toBe(false);
+    stamped(host(s), 'pointerdown', 300, 400, 'touch', 2000);
+    expect(at(s, 300, 300, 2000)).toBe(true);
+    /* Within the touch's hold the second still opens the one after it; after the hold it does not. */
+    expect(at(s, 300, 300, 3000)).toBe(false);
+    pass(SMOKE.touchHold + SMOKE.roll + 100);
+    expect(at(s, 300, 300, 4000)).toBe(true);
+  });
+
+  test('a pen or mouse press with no hover first is not let through by the clearing it opens itself', () => {
+    const s = setup();
+    stamped(host(s), 'pointerdown', 300, 400, 'mouse', 500);
+    expect(at(s, 300, 300, 500)).toBe(true);
+    expect(at(s, 300, 300, 600)).toBe(false);
+  });
+
+  test('forced colors judges a press by the hard discs: a clearing more open than not', () => {
+    forced = true;
+    const s = setup();
+    move(s, 300, 250);
+    expect(at(s, 300, 150)).toBe(false);
+    expect(at(s, 700, 450)).toBe(true);
+    leave(s);
+    pass(SMOKE.roll * SMOKE.trailHard + 100, 50);
+    expect(at(s, 300, 150)).toBe(true);
+  });
+
+  test('in a row the point is the row\'s: a clearing parted over the postbit opens the words under it', () => {
+    const s = setup({}, false, false, false, false, true);
+    pointer(s.container.querySelector('.kb-postbit')!, 'pointermove', 100, 300);
+    expect(coverOf(s)!.at(100, 300)).toBe(false);
+    expect(coverOf(s)!.at(700, 600)).toBe(true);
+    expect(s.container.querySelector('.kb-row-words')!.hasAttribute('inert')).toBe(false);
   });
 });

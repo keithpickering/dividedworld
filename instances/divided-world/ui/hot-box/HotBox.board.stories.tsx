@@ -6,7 +6,7 @@
  *
  * `FreshLight` and `FreshDark` are the smoke as it lands, at full strength, on the light board and on the dark. `Thinning` is the same post two and a
  * half days in, with half a day left, so the fog has thinned most of the way to its least. `LongPost` gives the post twelve paragraphs with a link in the
- * ninth, which the smoke makes inert until a sweep is held to its end. `Reduced` is the fresh smoke with motion reduced (`data-kb-motion="reduce"`), where
+ * ninth, which the smoke covers until a sweep is held to its end or a clearing opens it. `Reduced` is the fresh smoke with motion reduced (`data-kb-motion="reduce"`), where
  * nothing drifts and a clearing opens and closes with no steps between. Open them at 1440 by 1120.
  *
  * `Parted` is the fog with a mouse parked on the post's second line and a trail behind it. The story route renders no play function, so the story drives the
