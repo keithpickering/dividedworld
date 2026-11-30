@@ -12,13 +12,16 @@
  */
 import { composeStories, setProjectAnnotations } from '@storybook/react-vite';
 import type { ComponentType } from 'react';
+import { setSoundPreference } from '../../../../engine/ui/audio/sound.ts';
+import { DEFAULT_PREFERENCES } from '../../../../engine/ui/data/api.ts';
+import type { WorldParameters } from '../../../../engine/ui/story.tsx';
 import * as preview from '../../../../.storybook/preview.tsx';
 
 setProjectAnnotations(preview as never);
 
 const modules = import.meta.glob<Record<string, unknown>>(['../../../../engine/ui/**/*.board.stories.tsx', '../../../../instances/*/ui/**/*.board.stories.tsx'], { eager: true });
 
-type Composed = ComponentType & { readonly id: string };
+type Composed = ComponentType & { readonly id: string; readonly parameters?: WorldParameters };
 const STORIES: ReadonlyMap<string, Composed> = new Map(
   Object.values(modules).flatMap((mod) => Object.values(composeStories(mod as never) as Record<string, Composed>).map((s) => [s.id, s] as const)),
 );
@@ -30,5 +33,8 @@ export const BOARD_STORY_IDS: readonly string[] = [...STORIES.keys()].sort();
 export function boardStory(id: string): ComponentType {
   const story = STORIES.get(id);
   if (!story) throw new Error(`There is no board story with the id "${id}". The board stories are: ${BOARD_STORY_IDS.join(', ')}.`);
+  /* The app turns the game bus on from the account's preferences; a story has no account, so it is told the device's defaults with game sound on, and
+     a sound story can be listened to. A story that must stay silent says `parameters.silent`. */
+  setSoundPreference({ ...DEFAULT_PREFERENCES, gameSound: story.parameters?.silent ? 'off' : 'on' });
   return story;
 }

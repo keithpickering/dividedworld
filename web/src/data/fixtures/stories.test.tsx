@@ -7,11 +7,25 @@
  */
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_PREFERENCES } from '../../../../engine/ui/data/api.ts';
 import { storyFromAddress } from './address.ts';
 import { boardStory, BOARD_STORY_IDS } from './stories.tsx';
 
+/** Every preference the story route tells the page's sound, in order. */
+const told = vi.hoisted(() => ({ calls: [] as unknown[] }));
+vi.mock('../../../../engine/ui/audio/sound.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../../engine/ui/audio/sound.ts')>();
+  return { ...real, setSoundPreference: (p: unknown) => { told.calls.push(p); real.setSoundPreference(p as never); } };
+});
+
 describe('the story route', () => {
+  it('turns the game bus on for a story, so a sound story can be listened to, and leaves the interface bus as the device has it', () => {
+    told.calls.length = 0;
+    boardStory('boards-04-orbs--board');
+    expect(told.calls.at(-1)).toEqual({ ...DEFAULT_PREFERENCES, gameSound: 'on' });
+  });
+
   it('has every board story, by the id Storybook gives it', () => {
     expect(BOARD_STORY_IDS).toContain('boards-04-orbs--board');
     expect(BOARD_STORY_IDS.every((id) => id.startsWith('boards-'))).toBe(true);
