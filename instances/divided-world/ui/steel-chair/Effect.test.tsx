@@ -372,6 +372,23 @@ describe('which plays, and what is drawn', () => {
     expect(host()).toHaveAttribute('data-kb-bleed');
   });
 
+  test('2e. under a curtain the room is there at the rolled object\'s height, opening the curtain leaves it as it was, and the play ending takes it off', () => {
+    mount({ covered: true });
+    const body = document.querySelector<HTMLElement>('.kb-act-main')!;
+    const want = `${roomHeightOf([objectOf(chairId(1))])}px`;
+    expect(body, 'the covered post has its room before the curtain opens').toHaveAttribute('data-dw-chair-room');
+    expect(body.style.getPropertyValue('--dw-chair-room')).toBe(want);
+    act(() => { hub.setCovered(false); });
+    expect(body).toHaveAttribute('data-dw-chair-room');
+    expect(body.style.getPropertyValue('--dw-chair-room'), 'opening the curtain does not move the room').toBe(want);
+    act(() => { hub.setCovered(true); });
+    expect(body).toHaveAttribute('data-dw-chair-room');
+    expect(body.style.getPropertyValue('--dw-chair-room')).toBe(want);
+    act(() => { hub.setPlays([]); });
+    expect(body, 'the mark is gone with the play').not.toHaveAttribute('data-dw-chair-room');
+    expect(body.style.getPropertyValue('--dw-chair-room')).toBe('');
+  });
+
   test('2d. the effect moved under another body before its first measure: the old body is unmarked and the new one marked', () => {
     mount();
     const first = document.querySelector<HTMLElement>('.kb-act-main')!;
