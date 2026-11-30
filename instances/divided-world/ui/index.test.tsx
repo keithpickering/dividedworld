@@ -766,7 +766,8 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     expect(instanceUi.cards.find((c) => c.key === 'whoops')!.hint).toBeUndefined();
   });
 
-  /* A card's first-time callout is for a rule the screen cannot show; a card whose effect shows the player what to do gives no hint (docs/plans/2026-11-30-fewer-callouts-design.md, section 2). */
+  /* A card's first-time callout is for a rule the screen cannot show; a card whose effect shows the player what to do gives no hint (docs/plans/2026-11-30-fewer-callouts-design.md, section 2).
+     `kept` is the design's fourteen and Laugh Track, whose hint is trimmed to the setting it needs. */
   test('only the cards whose rule the screen cannot show give a first-time hint', () => {
     const hintOf = (key: string) => {
       const card = instanceUi.cards.find((c) => c.key === key);
