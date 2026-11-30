@@ -146,7 +146,7 @@ export function useRowFolding({ plays, actId, eligible, now, cards, article }: {
  * A post's row under the fold's context: the bar while it folds, then the grid, hidden until the reader opens it. `id` names the row for the bar's press;
  * `before` is drawn ahead of the bar and is not part of the row.
  */
-export function FoldedRow({ fold, cover, fill, id, bar, before, children }: {
+export function FoldedRow({ fold, cover, fill, id, bar, before, className = 'kb-act-grid', children }: {
   readonly fold: RowFolding;
   /** The post's covers (thread/cover.tsx), where it has them: their host is drawn over the grid and the grid's context carries them. The fold's bar stays outside the grid, so it is outermost. */
   readonly cover?: RowCovering;
@@ -154,8 +154,10 @@ export function FoldedRow({ fold, cover, fill, id, bar, before, children }: {
   readonly fill?: RowFilling;
   /** The row's element id, which the bar's press controls: unique on the page. */
   readonly id: string;
-  readonly bar: { readonly person: PostbitPerson | undefined; readonly name: string; readonly spoken: string; readonly seq: number; readonly marks: ReactNode };
+  readonly bar: { readonly person: PostbitPerson | undefined; readonly name: string; readonly spoken: string; readonly seq: number; readonly marks: ReactNode | null };
   readonly before?: ReactNode;
+  /** The row element's class: a thread's post is `kb-act-grid`; another place that draws a post with a row (the ORIGIN box) names its own. The element is marked `data-kb-row` whatever it is (thread/fold.css, `rowOf`). */
+  readonly className?: string;
   readonly children: ReactNode;
 }) {
   return (
@@ -165,7 +167,7 @@ export function FoldedRow({ fold, cover, fill, id, bar, before, children }: {
       <RowCoverCtx.Provider value={cover?.rowCover ?? null}>
         <CoveredCtx.Provider value={(cover?.shut ?? 0) > 0}>
           <RowFillCtx.Provider value={fill?.value ?? null}>
-            <div ref={fold.grid} className="kb-act-grid" style={fill?.layers ? ({ '--kb-over-z': fill.overZ } as CSSProperties) : undefined} {...(fold.folding ? { id, hidden: !fold.folded } : {})}>{cover?.host}{fill?.layers}{children}</div>
+            <div ref={fold.grid} className={className} data-kb-row="" style={fill?.layers ? ({ '--kb-over-z': fill.overZ } as CSSProperties) : undefined} {...(fold.folding ? { id, hidden: !fold.folded } : {})}>{cover?.host}{fill?.layers}{children}</div>
           </RowFillCtx.Provider>
         </CoveredCtx.Provider>
       </RowCoverCtx.Provider>

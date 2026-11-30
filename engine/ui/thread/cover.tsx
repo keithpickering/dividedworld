@@ -6,8 +6,7 @@
  */
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode, type RefObject } from 'react';
 import { livePlays, usePlays, type Plays } from '../cards/plays.ts';
-import { useReleaseEffect } from '../cards/release.ts';
-import type { CardUi, CoverProps, RowCover } from '../cards/types.ts';
+import type { CardUi, CoverProps, EffectProps, RowCover } from '../cards/types.ts';
 
 export type { CoverProps, RowCover };
 
@@ -65,14 +64,15 @@ export const overInkZ = (order: readonly string[] | undefined, cover: string | u
  * drawn cover is the latest play not yet opened; `open` adds its id and `encore` clears the set. While the host draws a Cover, every child of the grid but the host is made `inert`,
  * so nothing under it can be focused or pressed; only what the effect marked is lifted again.
  */
-export function useRowCovering({ plays, actId, eligible, now, cards, grid, post, order }: {
+export function useRowCovering({ plays, actId, eligible, now, cards, grid, post, order, release }: {
   readonly plays: Plays; readonly actId: string; readonly eligible: boolean; readonly now: number; readonly cards: readonly CardUi[]; readonly grid: RefObject<HTMLElement | null>; readonly post: string;
   /** `InstanceUi.rowOrder`. */
   readonly order?: readonly string[] | undefined;
+  /** The release a row's `Cover` is handed (`CoverProps.release`): the caller's, so a row that cannot be released from (a moment's) hands one that refuses. `usePostRow` defaults it to `useReleaseEffect(plays)`. */
+  readonly release: EffectProps['release'];
 }): RowCovering {
   const here = usePlays(plays, actId);
   const own = here.plays;
-  const release = useReleaseEffect(plays);
   /* Outermost first: by the instance's rank, and the latest play first among the plays of one card (the sort is stable, and the plays run latest first before it). */
   const covering = eligible ? livePlays(own, now).filter((p) => !p.reach && cards.find((c) => c.key === p.card)?.coversRow === true).reverse().sort((a, b) => rowRank(order, a.card) - rowRank(order, b.card)) : [];
   const total = covering.length;

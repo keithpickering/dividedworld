@@ -149,3 +149,21 @@ export function wordsBoxOf(host: HTMLElement): HTMLElement | null {
   for (const box of host.querySelectorAll<HTMLElement>(`[${WORDS_BOX}]`)) if (bodyOf(box) === own) return box;
   return null;
 }
+
+/**
+ * The row a post is drawn in (`data-kb-row`, thread/fold.tsx `FoldedRow`) as found from something inside one of its layers or covers (`.kb-row-layer`, `.kb-row-cover`): the nearest
+ * row, or null where `el` is in neither, such as inside the post's words. Instances find the row only through this, so nothing outside the engine names the row's class (a thread's
+ * post is `.kb-act-grid`, the ORIGIN box's row another).
+ */
+export function rowOf(el: Element): HTMLElement | null {
+  return el.closest('.kb-row-layer, .kb-row-cover') ? el.closest<HTMLElement>('[data-kb-row]') : null;
+}
+
+/** The content area of `row`: the first element carrying `data-kb-content-area` in it that is not inside a nested ORIGIN box (`.kb-origin`), whose area is that box's own. */
+export function areaOfRow(row: HTMLElement): HTMLElement | null {
+  for (const area of row.querySelectorAll<HTMLElement>('[data-kb-content-area]')) {
+    const box = area.closest('.kb-origin');
+    if (!box || box === row || !row.contains(box)) return area;
+  }
+  return null;
+}

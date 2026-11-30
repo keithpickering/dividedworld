@@ -286,14 +286,14 @@ export interface EffectProps {
    */
   readonly still: boolean;
   /**
-   * The post's row, for this reader: whether it is open, and the press that changes it. Given only to a card with `CardUi.foldsRow`, on its post's own reach, and only in a
-   * thread's post: absent in the ORIGIN box, the front door, a moment and History, where the effect draws its own fold. `moves` is whether a change of `open` runs the
+   * The post's row, for this reader: whether it is open, and the press that changes it. Given only to a card with `CardUi.foldsRow`, on its post's own reach, and wherever a post is
+   * drawn with a row (a thread's post, the ORIGIN box, the front door, a moment): absent in History and Stick Around's lifted view, where the effect draws its own fold. `moves` is whether a change of `open` runs the
    * row's motion (the feel is not Off and the browser can animate): an effect that times something to the row's motion, a sound or a jolt, reads it at the press.
    */
   readonly fold?: { readonly open: boolean; readonly toggle: () => void; readonly moves: boolean };
   /**
    * The post's covers, for this reader: how many of the post's live covering plays are still shut, and the presses that open one or shut them all again. Given only to
-   * a card with `CardUi.coversRow`, on its post's own reach, and only in a thread's post: absent in the ORIGIN box, the front door, a moment and History, where the effect covers the content area itself.
+   * a card with `CardUi.coversRow`, on its post's own reach, and wherever a post is drawn with a row (a thread's post, the ORIGIN box, the front door, a moment): absent in History and Stick Around's lifted view, where the effect covers the content area itself.
    */
   readonly cover?: RowCover;
   /**
@@ -511,8 +511,8 @@ export interface CardUi {
    */
   readonly sounds?: readonly string[];
   /**
-   * A live play of this card on a post folds the post's whole row behind a bar the engine draws (thread/fold.tsx). The card's effect is given `fold` where the post has a row,
-   * and draws its own fold where it has none (`EffectProps.fold`). It must have an `Effect` and must not be a `takeover` (`instanceUiProblems`).
+   * A live play of this card on a post folds the post's whole row behind a bar the engine draws (thread/fold.tsx). The card's effect is given `fold` wherever a post is drawn with a row (a thread's post, the ORIGIN box,
+   * the front door, a moment), and draws its own fold where it has none (History, Stick Around's lifted view; `EffectProps.fold`). It must have an `Effect` and must not be a `takeover` (`instanceUiProblems`).
    */
   readonly foldsRow?: true;
   /**
@@ -522,14 +522,14 @@ export interface CardUi {
    */
   readonly drawsReactions?: true;
   /**
-   * A live play of this card on a post covers the post's whole row in a thread; the engine mounts `Cover` over the row and holds the reader's state (thread/cover.tsx);
-   * where a post has no row, the card's `Effect` covers the content area itself. It must have both `Cover` and `Effect`, must not be a `takeover` and must not also set
+   * A live play of this card on a post covers the post's whole row wherever a post is drawn with one (a thread's post, the ORIGIN box, the front door, a moment); the engine mounts `Cover` over the row and holds the reader's state (thread/cover.tsx);
+   * where a post has no row (History, Stick Around's lifted view), the card's `Effect` covers the content area itself. It must have both `Cover` and `Effect`, must not be a `takeover` and must not also set
    * `foldsRow` (`instanceUiProblems`).
    */
   readonly coversRow?: true;
   /**
    * A live play of this card on a post draws the card's `Effect` over the post's whole row (`div.kb-row-layer`, inside the row's grid as `kb-row-cover` is) instead of
-   * around the words, in a thread's post; where a post has no row (the ORIGIN box, the front door, a moment, History) it wraps the words as any effect does. It makes nothing
+   * around the words, wherever a post is drawn with a row (a thread's post, the ORIGIN box, the front door, a moment); where a post has no row (History, Stick Around's lifted view) it wraps the words as any effect does. It makes nothing
    * inert, and the effect is given `covered` while a cover ranked outside it in `InstanceUi.rowOrder` is shut. A card is never both `coversRow` and `fillsRow`
    * (`rowOrderProblems`).
    */

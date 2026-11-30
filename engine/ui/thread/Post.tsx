@@ -47,9 +47,8 @@ import { AnnounceLine, LastEdited, MoveEndLine, MoveKeepLine, SystemPost, Unmask
 import { pageOf, threadHref } from './pages.ts';
 import { forgedList } from '../../bbcode/quoted.ts';
 import { Poll } from '../polls/Poll.tsx';
-import { useRowCovering } from './cover.tsx';
-import { useRowFilling } from './fill.tsx';
-import { FoldedRow, useRowFolding } from './fold.tsx';
+import { FoldedRow } from './fold.tsx';
+import { usePostRow } from './row.tsx';
 
 export { ThreadCtx, type ThreadContext };
 
@@ -267,13 +266,9 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
   /* The name as it reads inside a sentence: the staff's word is set for a name slot ("The staff"), so it is lowered here ("Post 3 by the staff"). */
   const spoken = act.character === null ? lowerFirst(name) : name;
   const [editing, setEditing] = useState(false);
-  /* The row folds behind a bar while the post wears a live play, on its own reach, of a card that folds the row (`CardUi.foldsRow`). */
-  const fold = useRowFolding({ plays, actId: act.id, eligible: act.kind === 'post' || act.kind === 'spin', now: api.now(), cards: ui.cards, article: ref });
+  /* The row's fold, covers and fills (`CardUi.foldsRow`, `coversRow`, `fillsRow`), held together for every place that draws a post with a row (thread/row.tsx). */
+  const { fold, cover, fill } = usePostRow({ plays, actId: act.id, eligible: act.kind === 'post' || act.kind === 'spin', now: api.now(), cards: ui.cards, order: ui.rowOrder, article: ref });
   const { folding } = fold;
-  /* The row is covered while the post wears a live play, on its own reach, of a card that covers the row (`CardUi.coversRow`); the reader opens the covers one at a time. */
-  const cover = useRowCovering({ plays, actId: act.id, eligible: act.kind === 'post' || act.kind === 'spin', now: api.now(), cards: ui.cards, grid: fold.grid, post: act.id, order: ui.rowOrder });
-  /* A card that fills the row (`CardUi.fillsRow`) has its effect drawn in a layer over the row, in the instance's order; it is covered while a cover outside it is shut. */
-  const fill = useRowFilling({ plays, actId: act.id, eligible: act.kind === 'post' || act.kind === 'spin', now: api.now(), cards: ui.cards, order: ui.rowOrder, covering: cover });
   /* The row's one logic, held for the post: its tiles draw from it, and so does a card that draws the reactions (`CardUi.drawsReactions`), whose live play leaves the row one line. */
   const ownerOf = useOwnerOf();
   const loose = useLooseReactions({ plays, actId: act.id, eligible: (act.kind === 'post' || act.kind === 'spin') && !editing && act.hidden !== true && act.concealing !== true, cards: ui.cards });
