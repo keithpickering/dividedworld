@@ -66,7 +66,9 @@ import { LOST_ANSWER, type Answer } from '../../../../engine/ui/data/api.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import type { CardPlay, CardView, EffectProps, KitControl } from '../../../../engine/ui/cards/types.ts';
 import { HOLD_MS, MAX_SAVE_RETRIES, RETRY_AFTER_MS, SLOP_PX, SUPPRESS_MS, overInk, swipeKind } from '../wiping.ts';
-import { cursor, type CursorMode } from './cursor.ts';
+import { useSound } from '../../../../engine/ui/audio/sound.ts';
+import { useSponge } from '../sponge/useSponge.ts';
+import { canShow, cursor, type CursorMode } from './cursor.ts';
 import { readLines } from './lines.ts';
 import { MAX_CANVAS_PX, MAX_DPR, paintStandIn, shadeField, type PixelsOut } from './paint.ts';
 import { DROPS_MOST, beginLine, strokesInto, unionRect, type Grid, type Line, type Rect } from './field.ts';
@@ -310,6 +312,8 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
   /* A moment's reader is nobody by the engine's word, and the effect does not rest on that alone: in a moment no one is the author, so nothing is saved and no tool is chosen. */
   const reader = useMemo(() => (moment === null || !given.author ? given : { ...given, author: false }), [moment, given]);
   const { settings } = useKayfa();
+  const sound = useSound();
+  const sponge = useSponge({ goop: true });
   const layers = useMemo<readonly Layer[]>(() => plays.map((play) => ({ play, color: inkOf(play), seed: seedOf(play) })), [plays]);
   /** The body's box on this screen, and the frame's offset in it (px): the ink canvas reaches out of the frame to the box's corner. */
   const [size, setSize] = useState<{ box: Box; left: number; top: number }>({ box: { w: 0, h: 0 }, left: 0, top: 0 });
@@ -885,10 +889,14 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
 
   /** What a move of the brush from `a` to `b` (shares of the box) throws up, in px of the box. */
   const throwSuds = useCallback((a: Pt, b: Pt, overInk: boolean) => {
-    if (motionReduced()) return;
     const { box: bx } = now.current.size;
-    suds.wash(sudsHost.current, { x: a[0] * bx.w, y: a[1] * bx.h }, { x: b[0] * bx.w, y: b[1] * bx.h }, overInk);
-  }, []);
+    const from = { x: a[0] * bx.w, y: a[1] * bx.h };
+    const to = { x: b[0] * bx.w, y: b[1] * bx.h };
+    /* Every wash is heard, motion reduced or not (the sounds are no motion). */
+    sponge.move(from, to, overInk);
+    if (motionReduced()) return;
+    suds.wash(sudsHost.current, from, to, overInk);
+  }, [sponge]);
 
   /* ------------------------------------------------------------------- saving ---- */
 
@@ -1001,6 +1009,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     bumpCover();
     const drops: Drops | undefined = s.tool === 'ink' ? (lifted === undefined ? 0 : dropsOf(s.trail, lifted)) : undefined;
     lineEnd(s, drops);
+    if (drops) void sound.play('whoops.splat');
     const id = now.current.layers[s.layer]?.play.id;
     if (!id || s.points.length === 0) return;
     const stroke: Stroke = s.tool === 'wash'
@@ -1054,12 +1063,13 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
   const finish = useCallback((lifted?: number) => {
     const s = live.current;
     live.current = null;
+    sponge.end();
     if (!s) return;
     conclude(s, lifted);
     checkClean();
     refresh();
     schedulePaint();
-  }, [checkClean, conclude, refresh, schedulePaint]);
+  }, [checkClean, conclude, refresh, schedulePaint, sponge]);
 
   const suppress = useRef(false);
   const suppressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1120,6 +1130,8 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
       if (checkClean()) refresh();
     } else {
       lineTo(s, p);
+      const { box: pb } = now.current.size;
+      sponge.pen(Math.hypot((p[0] - last[0]) * pb.w, (p[1] - last[1]) * pb.h));
     }
     schedulePaint();
   };
@@ -1141,6 +1153,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     if (!el) return;
     shown.current = cursorAt(e);
     cursor.over(el, e, shown.current.mode, shown.current.ink);
+    sponge.hover(shown.current.mode === 'sponge' && canShow(e));
   };
 
   /**
@@ -1188,7 +1201,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     if (was) {
       cursor.press(false);
       if (e.type === 'pointerup') showCursor(e);
-      else if (now.current.surface) cursor.leave(now.current.surface);
+      else if (now.current.surface) { cursor.leave(now.current.surface); sponge.hover(false); }
     }
   };
 
@@ -1200,11 +1213,13 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     finish();
     cursor.press(false);
     if (now.current.surface) cursor.leave(now.current.surface);
+    sponge.hover(false);
   };
 
   const onPointerLeave = (e: PointerEvent) => {
     if (e.pointerType === 'touch' || live.current) return;
     if (now.current.surface) cursor.leave(now.current.surface);
+    sponge.hover(false);
   };
 
   /* ---------------------------------------------------------------------- a finger ---- */
@@ -1343,6 +1358,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
         el.removeEventListener('click', click, true);
         el.style.touchAction = wasTouch.get(el)!;
         cursor.leave(el);
+        sponge.hover(false);
       };
     });
     /* A window that loses focus or is hidden may never send the pointerup (an alt-tab or a dialog mid-stroke). */
@@ -1370,8 +1386,9 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
   const closeSweepStroke = useCallback(() => {
     const s = sweepStroke.current;
     sweepStroke.current = null;
+    sponge.end();
     if (s) conclude(s);
-  }, [conclude]);
+  }, [conclude, sponge]);
 
   const stopSweep = useCallback(() => {
     const run = sweeping.current;
@@ -1379,11 +1396,12 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     cancelAnimationFrame(run.raf);
     sweepFrom.current = run.sweep.row;
     sweeping.current = null;
+    sponge.end();
     closeSweepStroke();
     checkClean();
     refresh();
     schedulePaint();
-  }, [checkClean, closeSweepStroke, refresh, schedulePaint]);
+  }, [checkClean, closeSweepStroke, refresh, schedulePaint, sponge]);
 
   const startSweep = useCallback(() => {
     if (sweeping.current || !built || inks.current.length !== now.current.layers.length) return;

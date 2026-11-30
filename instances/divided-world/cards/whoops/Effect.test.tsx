@@ -30,7 +30,16 @@ import { createClaims } from '../../../../engine/ui/cards/claims.ts';
 
 /* The suds and the drawn cursor are their own modules' (suds.test.ts, cursor.test.tsx): here the effect is seen to call them. */
 vi.mock('./suds.ts', () => ({ register: vi.fn(), unregister: vi.fn(), wash: vi.fn(), puff: vi.fn() }));
-vi.mock('./cursor.ts', () => ({ cursor: { over: vi.fn(), press: vi.fn(), leave: vi.fn() } }));
+vi.mock('./cursor.ts', () => ({ cursor: { over: vi.fn(), press: vi.fn(), leave: vi.fn() }, canShow: () => true }));
+/* The sounds are the sponge hook's and the sound stack's (useSponge.test.tsx): the world these tests mount has no instance sounds, so here the effect is seen to ask for them. */
+const sounds = vi.hoisted(() => ({
+  now: {
+    play: vi.fn(async (_key: string, _opts?: unknown) => null),
+    loop: vi.fn((_key: string, _o: unknown) => ({ setGain: vi.fn(), stop: vi.fn() })),
+    caption: vi.fn(),
+  },
+}));
+vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => ({ ...(await original<typeof import('../../../../engine/ui/audio/sound.ts')>()), useSound: () => sounds.now, useWarmSounds: () => undefined }));
 /* The splat's painter is the config form's preview now: nothing in a post's drawing calls it, and a test says so. */
 vi.mock('./paint.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('./paint.ts')>();
@@ -963,6 +972,30 @@ describe('motion', () => {
     expect(to.y).toBeCloseTo(from.y, 5);
     expect(overInk).toBe(true);
     expect(washed(root)[0]).toBeGreaterThan(0);
+  });
+
+  test('a straight drag across the ink plays no scrub take', () => {
+    const { frame } = mount();
+    const [x, y] = inkSpot(inkOf(0));
+    const takes = () => sounds.now.play.mock.calls.filter(([k]) => k.startsWith('sponge.scrub-'));
+    drag(frame, [[x, y], [x + 0.05, y], [x + 0.1, y], [x + 0.15, y]]);
+    expect(takes(), 'a straight drag plays nothing').toHaveLength(0);
+  });
+
+  test('a drag across the ink that turns plays a scrub take', () => {
+    const { frame } = mount();
+    const [x, y] = inkSpot(inkOf(0));
+    drag(frame, [[x, y], [x + 0.1, y], [x, y], [x + 0.1, y]]);
+    expect(sounds.now.play.mock.calls.filter(([k]) => k.startsWith('sponge.scrub-')).length).toBeGreaterThan(0);
+  });
+
+  test('under reduced motion a scrub still reaches the sponge, and plays its take on a turn', () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const { frame } = mount();
+    const [x, y] = inkSpot(inkOf(0));
+    drag(frame, [[x, y], [x + 0.1, y], [x, y], [x + 0.1, y]]);
+    expect(vi.mocked(suds.wash)).not.toHaveBeenCalled();
+    expect(sounds.now.play.mock.calls.some(([k]) => k.startsWith('sponge.scrub-'))).toBe(true);
   });
 
   test('under reduced motion there are none, and the scrubbing still works', () => {
@@ -2595,6 +2628,20 @@ describe('the ink field: the picture a layer is drawn from', () => {
     dragTimed(slow.frame, BARE, 100);
     await settle(SAVE_AFTER_MS);
     expect((slow.save.mock.calls.at(-1)![1] as { strokes: { drops?: number }[] }).strokes.at(-1)!.drops).toBe(0);
+  });
+
+  test('a fast pen lift with drops plays the splat, and a slow one does not', () => {
+    authorClock();
+    const fast = mount({ author: true });
+    writeInk();
+    dragTimed(fast.frame, BARE, 5);
+    expect(sounds.now.play.mock.calls.filter(([k]) => k === 'whoops.splat')).toHaveLength(1);
+    fast.unmount();
+    sounds.now.play.mockClear();
+    const slow = mount({ author: true });
+    writeInk();
+    dragTimed(slow.frame, BARE, 100);
+    expect(sounds.now.play.mock.calls.filter(([k]) => k === 'whoops.splat')).toHaveLength(0);
   });
 
   test('what is saved is encoded, simplified and within fits, and what is kept is the same', async () => {
