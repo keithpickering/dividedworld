@@ -77,7 +77,7 @@ beforeEach(() => {
   observers.length = 0;
   hub.handles.length = 0;
   vi.stubGlobal('IntersectionObserver', FakeObserver);
-  HTMLCanvasElement.prototype.getContext = vi.fn(() => ({ createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }), putImageData() {}, clearRect() {}, fillRect() {}, fillText() {}, beginPath() {}, arc() {}, fill() {}, stroke() {}, moveTo() {}, lineTo() {}, ellipse() {}, fillStyle: '' })) as never;
+  HTMLCanvasElement.prototype.getContext = vi.fn(() => ({ createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }), putImageData() {}, drawImage() {}, clearRect() {}, fillRect() {}, fillText() {}, beginPath() {}, arc() {}, fill() {}, stroke() {}, moveTo() {}, lineTo() {}, ellipse() {}, fillStyle: '' })) as never;
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); vi.restoreAllMocks(); document.documentElement.removeAttribute('data-kb-motion'); });
 
@@ -514,14 +514,29 @@ describe('the frame loop', () => {
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { queue.push(cb); return queue.length; });
     vi.stubGlobal('cancelAnimationFrame', () => { cancelled += 1; queue.length = 0; });
     Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => 400 });
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 300 });
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 600 });
   });
-  afterEach(() => { delete (HTMLElement.prototype as { offsetHeight?: unknown }).offsetHeight; });
+  afterEach(() => {
+    delete (HTMLElement.prototype as { offsetHeight?: unknown }).offsetHeight;
+    delete (HTMLElement.prototype as { clientHeight?: unknown }).clientHeight;
+    delete (HTMLElement.prototype as { clientWidth?: unknown }).clientWidth;
+  });
 
   const inGrid = (dials: { x: number; y: number }) => {
     keep({ station: STATION, dials, channels: [] });
     return renderInWorld(
       <div className="kb-act-grid"><p>The words of the post</p><div className="kb-row-cover"><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></div></div>,
       { settings: { cardSettings: NO_CHANNELS } as never },
+    );
+  };
+
+  /** The set in a row, the dials on a false station's fine tuning and at the given hold; the station at (0.6, 0.4) is the post's, so a hold of 0.1 is far from both. */
+  const onChannel = (key: string, y: number) => {
+    keep({ station: STATION, dials: { x: 0.2, y }, channels: [{ x: 0.2, y: 0.8 }], deal: [key] });
+    return renderInWorld(
+      <div className="kb-act-grid"><p>The words of the post</p><div className="kb-row-cover"><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></div></div>,
+      { settings: { cardSettings: { 'tuneItOut.channels': 1 } } as never },
     );
   };
 
@@ -550,6 +565,85 @@ describe('the frame loop', () => {
     const before = cancelled;
     unmount();
     expect(cancelled, 'the set going stops it').toBeGreaterThan(before);
+  });
+
+  test('another channel\'s picture rolls with the hold, and is steady with the hold on its own station', () => {
+    const far = onChannel('d', 0.1);
+    near(true);
+    frame(1000);
+    frame(1050);
+    expect(far.container.querySelector('.dw-tune-chan-roll'), 'the channel has a strip').not.toBeNull();
+    expect(far.container.querySelector<HTMLElement>('.dw-tune-chan-roll')!.scrollTop, 'the hold is far from the channel, so its picture has rolled').toBeGreaterThan(0);
+    cleanup();
+    observers.length = 0;
+    queue.length = 0;
+    const steady = onChannel('d', 0.8);
+    near(true);
+    frame(1000);
+    frame(1050);
+    frame(1100);
+    expect(steady.container.querySelector('.dw-tune-chan-roll'), 'the channel has a strip').not.toBeNull();
+    expect(steady.container.querySelector<HTMLElement>('.dw-tune-chan-roll')!.scrollTop, 'the hold is on the channel, so its picture is steady').toBeLessThanOrEqual(1);
+  });
+
+  describe('the copy that lets the strip wrap', () => {
+    const contexts = new Map<Element, { drawImage: ReturnType<typeof vi.fn>; clearRect: ReturnType<typeof vi.fn> }>();
+    beforeEach(() => {
+      contexts.clear();
+      HTMLCanvasElement.prototype.getContext = vi.fn(function (this: HTMLCanvasElement) {
+        let g = contexts.get(this);
+        if (!g) { g = { drawImage: vi.fn(), clearRect: vi.fn() }; contexts.set(this, g); }
+        return Object.assign(g, { createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }), putImageData() {}, fillRect() {}, fillText() {}, beginPath() {}, arc() {}, fill() {}, stroke() {}, moveTo() {}, lineTo() {}, ellipse() {}, fillStyle: '' });
+      }) as never;
+    });
+    const drawn = (c: HTMLElement) => contexts.get(c.querySelector('.dw-tune-chan-copy')!)?.drawImage;
+
+    test('is drawn from the channel\'s canvas on a drawn channel', () => {
+      const { container } = onChannel('d', 0.1);
+      near(true);
+      frame(1000);
+      frame(1050);
+      const copy = drawn(container);
+      expect(copy, 'a copy canvas stands in the second frame').toBeDefined();
+      expect(copy).toHaveBeenCalledWith(container.querySelector('.dw-tune-chan'), 0, 0);
+    });
+
+    test('is drawn from the video, cropped, once it has a frame, and not before', () => {
+      HTMLMediaElement.prototype.play = vi.fn(async () => {}) as never;
+      HTMLMediaElement.prototype.pause = vi.fn() as never;
+      const { container } = onChannel('a', 0.1);
+      near(true);
+      const v = container.querySelector('video')!;
+      Object.defineProperty(v, 'videoWidth', { configurable: true, value: 1600 });
+      Object.defineProperty(v, 'videoHeight', { configurable: true, value: 900 });
+      Object.defineProperty(v, 'readyState', { configurable: true, value: 1 });
+      frame(1000);
+      frame(1050);
+      expect(drawn(container), 'a copy canvas stands in the second frame').toBeDefined();
+      expect(drawn(container)!.mock.calls.filter((c) => c[0] === v), 'no frame yet').toHaveLength(0);
+      expect(contexts.get(container.querySelector('.dw-tune-chan-copy')!)!.clearRect, 'the copy is blank until the clip has a frame, never the last channel\'s picture').toHaveBeenCalled();
+      Object.defineProperty(v, 'readyState', { configurable: true, value: 2 });
+      Object.defineProperty(v, 'videoWidth', { configurable: true, value: 0 });
+      frame(1075);
+      expect(drawn(container)!.mock.calls.filter((c) => c[0] === v), 'a frame with no size has no crop to draw').toHaveLength(0);
+      Object.defineProperty(v, 'videoWidth', { configurable: true, value: 1600 });
+      frame(1100);
+      const calls = drawn(container)!.mock.calls.filter((c) => c[0] === v);
+      expect(calls.length).toBeGreaterThan(0);
+      expect(calls[0]).toHaveLength(9);
+    });
+  });
+
+  test('does not read the layout at each frame with a channel on the set', () => {
+    const { container } = onChannel('d', 0.1);
+    near(true);
+    frame(1000);
+    const reads = vi.fn(() => 400);
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: reads });
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: reads });
+    for (let t = 1050; t < 1500; t += 50) frame(t);
+    expect(reads).not.toHaveBeenCalled();
+    expect(container.querySelector('.dw-tune-chan-roll')).not.toBeNull();
   });
 
   test('does not read the layout at each frame: the row\'s height is read when the picture is made', () => {
@@ -790,6 +884,25 @@ describe('a clip on the set', () => {
     expect(f).toHaveBeenCalledTimes(1);
   });
 
+  test('the subtitles\' twin in the strip\'s second frame holds the same cue, italics included, and changes with it', async () => {
+    srtWith(SRT);
+    const { container } = show({ ...ON_A });
+    ratio(1);
+    near(true);
+    await settle();
+    const both = () => [...container.querySelectorAll('.dw-tune-sub')];
+    t = 2;
+    fireEvent.timeUpdate(video(container));
+    expect(both(), 'a subtitle box in each frame').toHaveLength(2);
+    expect(both().map((e) => e.innerHTML)).toEqual(['Hello <i>there</i>', 'Hello <i>there</i>']);
+    t = 5.5;
+    fireEvent.timeUpdate(video(container));
+    expect(both().map((e) => e.innerHTML)).toEqual(['Bye', 'Bye']);
+    t = 4;
+    fireEvent.timeUpdate(video(container));
+    expect(both().map((e) => e.innerHTML)).toEqual(['', '']);
+  });
+
   describe('under reduced motion, which changes none of it', () => {
     beforeEach(() => { document.documentElement.setAttribute('data-kb-motion', 'reduce'); });
 
@@ -807,6 +920,17 @@ describe('a clip on the set', () => {
       expect(sub(container).textContent).toBe('Hello there');
       fireEvent.ended(video(container));
       expect(container.querySelector('[data-dw-tune]')).toHaveAttribute('data-dw-surge', 'true');
+    });
+
+    test('the channel\'s picture leans by the hold as the post\'s does, and is upright with the hold on its station', () => {
+      const lean = (c: HTMLElement) => [c.querySelector<HTMLElement>('.dw-tune-chan-pic')?.style.transform, c.querySelector<HTMLElement>('.dw-tune-pic')!.style.transform];
+      const far = show({ dials: { x: 0.2, y: 0.1 }, channels: [{ x: 0.2, y: 0.8 }], deal: ['d'] });
+      const [strip, post] = lean(far.container);
+      expect(post).toMatch(/^skewX\((?!0\.0deg)/);
+      expect(strip, 'the same value as the post\'s').toBe(post);
+      cleanup();
+      const on = show({ dials: DIALS, channels: [{ x: 0.2, y: 0.8 }], deal: ['d'] });
+      expect(lean(on.container)).toEqual(['skewX(0.0deg)', 'skewX(0.0deg)']);
     });
 
     test('a drawn channel is still one still picture, drawn once at 0', () => {
