@@ -20,11 +20,14 @@ import { DESIGN, makeSplat } from '../whoops/splat.ts';
 import { Effect, MAX_SAVE_RETRIES, RETRY_AFTER_MS, WASH_AFTER_MS } from './Effect.tsx';
 import * as spray from './spray.ts';
 import * as suds from '../whoops/suds.ts';
+import { cursor } from '../whoops/cursor.ts';
+import { IDLE_MS } from '../sponge/useSponge.ts';
 import { COATS } from '../graffiti.ts';
 import { HOLD_MS } from '../wiping.ts';
 
 vi.mock('../whoops/suds.ts', () => ({ register: vi.fn(), unregister: vi.fn(), wash: vi.fn(), puff: vi.fn() }));
 vi.mock('../whoops/cursor.ts', () => ({ cursor: { over: vi.fn(), press: vi.fn(), leave: vi.fn() }, canShow: () => true }));
+/* The sounds are the sponge hook's and the sound stack's (useSponge.test.tsx): the world these tests mount has no instance sounds, so here the effect is seen to ask for them. */
 const sounds = vi.hoisted(() => ({
   now: { play: vi.fn(async (_key: string, _opts?: unknown) => null), loop: vi.fn((_key: string, _o: unknown) => ({ setGain: vi.fn(), stop: vi.fn() })), caption: vi.fn() },
 }));
@@ -153,7 +156,7 @@ describe('the ink layer', () => {
 });
 
 describe('a reader\'s scrub, heard', () => {
-  test('a scrub of the wall that turns plays a sponge.scrub take, and no whoops.goop loop is ever asked for', () => {
+  test('a scrub of the wall that turns plays a sponge.scrub take, and asks for no goop loop', () => {
     vi.useFakeTimers();
     const { frame } = mount();
     const at = { x: 100, y: 0.5 * BOX.h };
@@ -168,8 +171,80 @@ describe('a reader\'s scrub, heard', () => {
     act(() => { fireEvent.pointerUp(frame, { clientX: at.x, clientY: at.y, pointerId: 1, pointerType: 'mouse' }); });
     act(() => { vi.advanceTimersByTime(200); });
     expect(sounds.now.play.mock.calls.filter(([k]) => k.startsWith('sponge.scrub-')).length).toBeGreaterThan(0);
-    expect(sounds.now.loop.mock.calls.filter(([k]) => k === 'whoops.goop')).toHaveLength(0);
     expect(sounds.now.loop.mock.calls.filter(([k]) => k.startsWith('sponge.goop'))).toHaveLength(0);
+  });
+
+  /** The drips loops asked for so far, with the handles the mock gave them. */
+  const drips = () => sounds.now.loop.mock.calls.flatMap(([k], i) => (k === 'sponge.drips' ? [sounds.now.loop.mock.results[i]!.value as { setGain: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }] : []));
+  const frames = (ms: number) => { for (let t = 0; t < ms; t += 16) act(() => { vi.advanceTimersByTime(16); }); };
+  const over = (frame: HTMLElement, type: 'pointerMove' | 'pointerLeave') => act(() => { fireEvent[type](frame, { clientX: 300, clientY: 0.5 * BOX.h, pointerId: 1, pointerType: 'mouse' }); });
+
+  test('the sponge hovering over the wall starts the drips loop, and leaving ends it', () => {
+    vi.useFakeTimers();
+    const { frame } = mount();
+    over(frame, 'pointerMove');
+    frames(200);
+    expect(drips(), 'hovering over ink drips').toHaveLength(1);
+    expect(drips()[0]!.stop).not.toHaveBeenCalled();
+    over(frame, 'pointerLeave');
+    frames(IDLE_MS + 2000);
+    expect(drips()[0]!.stop, 'the drips stop once the pointer leaves').toHaveBeenCalled();
+  });
+
+  test.each(['blur', 'lostpointercapture'] as const)('a stroke lost by %s ends it and stops the hover, so the drips stop', (how) => {
+    vi.useFakeTimers();
+    const { frame, root } = mount();
+    act(() => { fireEvent.pointerDown(frame, { clientX: 300, clientY: 0.5 * BOX.h, pointerId: 1, button: 0, pointerType: 'mouse' }); });
+    over(frame, 'pointerMove');
+    frames(200);
+    expect(drips()).toHaveLength(1);
+    act(() => { if (how === 'blur') fireEvent.blur(window); else fireEvent(frame, new PointerEvent('lostpointercapture', { pointerId: 1, pointerType: 'mouse' })); });
+    frames(IDLE_MS + 2000);
+    expect(drips()[0]!.stop, 'the lost stroke leaves nothing sounding').toHaveBeenCalled();
+    expect(vi.mocked(cursor.leave)).toHaveBeenCalled();
+    expect(root).toBeTruthy();
+  });
+
+  test('a window blur with no stroke live still stops the hover, so the drips stop', () => {
+    vi.useFakeTimers();
+    const { frame } = mount();
+    over(frame, 'pointerMove');
+    frames(200);
+    expect(drips()).toHaveLength(1);
+    act(() => { fireEvent.blur(window); });
+    frames(IDLE_MS + 2000);
+    expect(drips()[0]!.stop, 'a hovering pointer left behind by an alt-tab leaves nothing sounding').toHaveBeenCalled();
+    expect(vi.mocked(cursor.leave)).toHaveBeenCalled();
+  });
+
+  test('under reduced motion a scrub that turns still plays a sponge.scrub take', () => {
+    vi.useFakeTimers();
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    try {
+      const { frame } = mount();
+      const at = { x: 100, y: 0.5 * BOX.h };
+      act(() => { fireEvent.pointerDown(frame, { clientX: at.x, clientY: at.y, pointerId: 1, button: 0, pointerType: 'mouse' }); });
+      for (let stroke = 0; stroke < 6; stroke++) {
+        for (let i = 0; i < 10; i++) {
+          at.x += stroke % 2 === 0 ? 6 : -6;
+          act(() => { fireEvent.pointerMove(frame, { clientX: at.x, clientY: at.y, pointerId: 1, pointerType: 'mouse', buttons: 1 }); });
+          act(() => { vi.advanceTimersByTime(16); });
+        }
+      }
+      expect(vi.mocked(suds.wash)).not.toHaveBeenCalled();
+      expect(sounds.now.play.mock.calls.some(([k]) => k.startsWith('sponge.scrub-'))).toBe(true);
+    } finally { document.documentElement.removeAttribute('data-kb-motion'); }
+  });
+
+  test('opening draw mode while the pointer rests over the wall stops the hover', () => {
+    vi.useFakeTimers();
+    const { frame } = mount();
+    over(frame, 'pointerMove');
+    frames(200);
+    expect(drips()).toHaveLength(1);
+    act(() => { fireEvent.click(screen.getByRole('button', { name: /draw/i })); });
+    frames(IDLE_MS + 2000);
+    expect(drips()[0]!.stop, 'draw mode ends the hover').toHaveBeenCalled();
   });
 });
 
