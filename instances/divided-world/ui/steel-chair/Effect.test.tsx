@@ -389,7 +389,28 @@ describe('which plays, and what is drawn', () => {
     expect(body.style.getPropertyValue('--dw-chair-room')).toBe('');
   });
 
-  test('2d. the effect moved under another body before its first measure: the old body is unmarked and the new one marked', () => {
+  test('2f. covered, the host moved under another content area: the old body is unmarked and the new one marked at the room\'s height', async () => {
+    mount({ covered: true });
+    const first = document.querySelector<HTMLElement>('.kb-act-main')!;
+    const other = document.createElement('div');
+    other.className = 'kb-act-main';
+    other.setAttribute('data-kb-content-area', '');
+    document.body.appendChild(other);
+    const h = host()!;
+    try {
+      await act(async () => { first.removeChild(h); other.appendChild(h); await Promise.resolve(); });
+      expect(other, 'the new body has the mark').toHaveAttribute('data-dw-chair-room');
+      expect(other.style.getPropertyValue('--dw-chair-room')).toBe(`${roomHeightOf([objectOf(chairId(1))])}px`);
+      expect(first, 'the old one lost it').not.toHaveAttribute('data-dw-chair-room');
+      expect(first.style.getPropertyValue('--dw-chair-room')).toBe('');
+    } finally {
+      other.removeChild(h);
+      first.appendChild(h);
+      other.remove();
+    }
+  });
+
+  test('2d. the effect moved under another body before its first measure: the old body is unmarked and the new one marked', async () => {
     mount();
     const first = document.querySelector<HTMLElement>('.kb-act-main')!;
     expect(first).toHaveAttribute('data-dw-chair-room');
@@ -401,6 +422,7 @@ describe('which plays, and what is drawn', () => {
     first.removeChild(h);
     other.appendChild(h);
     try {
+      await act(async () => { await Promise.resolve(); });
       run();
       expect(other, 'the new body has the mark').toHaveAttribute('data-dw-chair-room');
       expect(first, 'the old one lost it').not.toHaveAttribute('data-dw-chair-room');
@@ -526,7 +548,7 @@ describe('the layers and the world fill the content area', () => {
     expectOnFloor(groups()[0]!, originArea.h);
   });
 
-  test('5. a body that changes: the mark moves with it', () => {
+  test('5. a body that changes: the mark moves with it', async () => {
     mount();
     run();
     const first = document.querySelector<HTMLElement>('.kb-act-main')!;
@@ -539,6 +561,7 @@ describe('the layers and the world fill the content area', () => {
     first.removeChild(h);
     other.appendChild(h);
     try {
+      await act(async () => { await Promise.resolve(); });
       act(() => { for (const r of sized) r.cb(); });
       expect(other, 'the new body has the mark').toHaveAttribute('data-dw-chair-room');
       expect(first, 'the old one lost it').not.toHaveAttribute('data-dw-chair-room');

@@ -364,7 +364,6 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
   const latest = useRef<{ live: readonly CardPlay[]; sound: typeof sound; met: typeof met; bend: Bend | null }>({ live, sound, met, bend: null });
   latest.current = { live, sound, met, bend: latest.current.bend };
   /* The room's height now, from the live plays' objects. */
-  const regive = useRef<((area: HTMLElement | null) => void) | null>(null);
   const roomNow = useCallback((): number => roomHeightOf(latest.current.live.map((p) => objectOf(p.id))), []);
 
   const key = live.map((p) => p.id).join('|');
@@ -387,10 +386,11 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       el.style.setProperty(ROOM_VAR, px);
     };
     give(bodyOf(el));
-    /* The run's measure hands over the body it finds where it is not the one marked (a host moved under another content area). */
-    regive.current = give;
+    /* A host moved under another content area (covered or not) is noticed here, not by the run: any change to the tree is checked by one cheap lookup. */
+    const watch = new MutationObserver(() => { const next = bodyOf(el); if (next !== area) give(next); });
+    watch.observe(el.getRootNode(), { childList: true, subtree: true });
     return () => {
-      regive.current = null;
+      watch.disconnect();
       give(null);
       el.removeAttribute('data-kb-bleed');
       el.style.removeProperty(ROOM_VAR);
@@ -463,7 +463,6 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
         if (body) size?.unobserve(body);
         if (next) size?.observe(next);
         body = next;
-        regive.current?.(next);
         rebend();
         /* A shake still running on the old area ends with it (a quarter second at most); the next hit shakes the new one. */
         if (shaken && shaken !== (next ?? el)) { shaken.removeAttribute(SHAKE_MARK); shaken = null; }
