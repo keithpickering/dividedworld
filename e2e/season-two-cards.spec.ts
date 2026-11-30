@@ -20,7 +20,7 @@ import { DIAL_STEP } from '../instances/divided-world/ui/tune-it-out/tuning.ts';
  * it is drawn (`plant`): a head pushed past the border, a key that does nothing, a close that really closes, a layer that takes no pointer. It never removes the card or skips the action, and the case fails at the assertion its comment names.
  * Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run, so a misspelled poison cannot pass for a green case.
  */
-const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-open', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'axe-small', 'yws-offset'] as const;
+const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-open', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'axe-small', 'yws-offset'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key) && !key.startsWith('season-two')) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/season-two-cards.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: string): boolean => { if (!(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`poisoned('${key}'): not in POISON_KEYS`); return POISONED.has(key) || POISONED.has('all'); };
@@ -488,6 +488,45 @@ test('Tune It Out: another channel rolls with the hold, and steadies on its own 
     for (let i = 0; i < d.length; i += 4) if (d[i]! + d[i + 1]! + d[i + 2]! > 30) return true;
     return false;
   }), { message: 'the copy in the second frame holds a picture', timeout: 15_000 }).toBe(true);
+});
+
+/**
+ * Poison `tune-hiss`: a looping source's start does nothing, so the hiss never plays.
+ */
+test('Tune It Out: the hiss plays when the post was in view before the first gesture', async ({ page }) => {
+  /* Each looping source started, and the gain node it connects to, are written down before the page's own code runs. */
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __loops: { gain: GainNode | null }[] };
+    w.__loops = [];
+    const started = new Map<AudioBufferSourceNode, { gain: GainNode | null }>();
+    const connect = AudioNode.prototype.connect as (this: AudioNode, ...a: unknown[]) => unknown;
+    AudioNode.prototype.connect = function (this: AudioNode, ...a: unknown[]) {
+      if (this instanceof AudioBufferSourceNode && this.loop && a[0] instanceof GainNode) { const r = started.get(this) ?? { gain: null }; r.gain = a[0]; started.set(this, r); }
+      return connect.apply(this, a);
+    } as never;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (this: AudioBufferSourceNode, ...a: unknown[]) {
+      if (this.loop) { const r = started.get(this) ?? { gain: null }; started.set(this, r); w.__loops.push(r); }
+      return (start as (...b: unknown[]) => void).apply(this, a);
+    } as never;
+  });
+  /* The defect: a looping source never starts. Fails at "the hiss is playing". */
+  if (poisoned('tune-hiss')) await page.addInitScript(() => { const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (this: AudioBufferSourceNode, ...a: unknown[]) { if (this.loop) return; return (start as (...b: unknown[]) => void).apply(this, a); } as never; });
+  await open(page, TUNE);
+  await expect(set(page)).toBeVisible();
+  /* Game sound goes on after the spec's quiet (init scripts run in the order they were added), and the set is given known stations on static. */
+  await page.addInitScript(() => { try { sessionStorage.setItem('kb-demo-preferences', JSON.stringify({ gameSound: 'on' })); } catch { /* not kept */ } });
+  const dealt = (await page.evaluate((id) => JSON.parse(localStorage.getItem(`kb-reader:${id}`) ?? 'null') as { deal?: string[] } | null, PLAY.tune))?.deal;
+  await page.evaluate(([id, seeded]) => localStorage.setItem(`kb-reader:${id}`, seeded), [PLAY.tune, JSON.stringify({ station: { x: 0.85, y: 0.5 }, dials: { x: 0.02, y: 0.02 }, channels: [{ x: 0.2, y: 0.3 }, { x: 0.45, y: 0.8 }, { x: 0.65, y: 0.2 }], ...(dealt ? { deal: dealt } : {}) })] as const);
+  await page.reload();
+  await open(page, TUNE);
+  await expect(set(page)).toBeVisible();
+  /* The set has shown for a second with no gesture: the hiss was asked for while the mixer was locked. */
+  await page.waitForTimeout(1000);
+  await fine(page).focus();
+  await page.keyboard.press('ArrowRight');
+  const playing = () => page.evaluate(() => (globalThis as unknown as { __loops: { gain: GainNode | null }[] }).__loops.filter((l) => (l.gain?.gain.value ?? 0) > 0.3).length);
+  await expect.poll(playing, { message: 'the hiss is playing', timeout: 2000 }).toBe(1);
 });
 
 /**
