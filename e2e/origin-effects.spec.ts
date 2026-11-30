@@ -308,7 +308,7 @@ test('5. under Brighter effects the box\'s words and quote wear the bright ink; 
 
 /* ------------------------------------------------------------------------------------------ 6. Hot Box ---- */
 
-test('6. Hot Box fills the area and not the byline, History stands over it, and a clearing opens on the words and not on History', async ({ page }) => {
+test('6. Hot Box fills the box\'s row, the byline included, History stands over it, and a clearing opens on the words and not on History', async ({ page }) => {
   /* Poison: the History `<p>` loses its `data-kb-over-ink` mark (the smoke is then over the button, and a pointer on it opens a clearing). */
   /* The smoke's canvas is sized (its picture made on a frame the paused clock would not give) before the clock stops. */
   await open(page, 'hot-box', { frozen: true, ready: () => expect.poll(() => page.evaluate(() => (document.querySelector<HTMLCanvasElement>('.kb-origin canvas.dw-hotbox-smoke')?.width ?? 0) > 0), { message: 'the smoke is sized', timeout: 15_000 }).toBe(true) });
@@ -1202,8 +1202,14 @@ test("26. Tune It Out: the set fills the box's row, border to border, and nothin
   /* The defect (KB_POISON=season-two): the set stands 60 px past the area's bottom, as it did with a short post. Fails at "the set fills the area". */
   if (POISON === 'season-two') await page.evaluate(() => { document.querySelector<HTMLElement>('.kb-origin-row .dw-tune')!.style.minHeight = '600px'; });
   await fills(rowEl(page).locator('.dw-tune'), rowEl(page), 'the set');
-  /* Everything of the set, the dials and the lamp among it, is inside the row's borders. */
+  /* The set is its screen and its panel, side by side: together they are the row's three borders (top, bottom and the screen's left, the panel's right) with nothing between them. */
   const a = await padBox(rowEl(page));
+  const screen = await borderBox(rowEl(page).locator('.dw-tune-screen'));
+  const panel = await borderBox(rowEl(page).locator('.dw-tune-panel'));
+  expect(Math.abs(screen.left - a.left) <= 1 && Math.abs(panel.right - a.right) <= 1, "the screen and the panel reach the row's left and right borders").toBe(true);
+  expect(Math.abs(screen.top - a.top) <= 1 && Math.abs(panel.top - a.top) <= 1 && Math.abs(screen.bottom - a.bottom) <= 1 && Math.abs(panel.bottom - a.bottom) <= 1, "the screen and the panel are the row's height").toBe(true);
+  expect(Math.abs(screen.right - panel.left), 'and meet each other').toBeLessThanOrEqual(1);
+  /* Everything of the set, the dials and the lamp among it, is inside the row's borders. */
   for (const part of await rowEl(page).locator('.dw-tune-knob, .dw-tune-lamp, .dw-tune-screen').all()) {
     const r = await borderBox(part);
     expect(r.left >= a.left - 1 && r.top >= a.top - 1 && r.right <= a.right + 1 && r.bottom <= a.bottom + 1, `a part of the set (${await part.getAttribute('class')}) is inside the row`).toBe(true);
@@ -1236,7 +1242,8 @@ test('26b. Tune It Out: the words under the set are inert, the picture is the wo
 
 /**
  * 27. AdFlock: the row's layer (`div.kb-row-layer`, case 29) holds the flock's own layer, which is the row plus the card's overhang (14 px, `adFlock.overhang`) on each side and clips there; the windows are dealt inside it and none past it.
- * The overhang is the card's own in a row (instances/divided-world/ui/adflock/Effect.tsx), and in the box it hangs over the band's foot and the box's sides: plan gap, reported in the PR.
+ * The overhang is the card's own in a row (instances/divided-world/ui/adflock/Effect.tsx). The box's row sits under its band, which stays in view (design, decision 2), so the layer starts at the row's top edge, never over the band; on the other three sides it hangs out
+ * 0 to 15 px, bounded by the opening post the box is inside.
  * Poison: an overhang of 40 px, which the card never has.
  */
 test("27. AdFlock: the flock's layer is the box's row plus the card's overhang, with its windows inside it", async ({ page }) => {
@@ -1248,7 +1255,14 @@ test("27. AdFlock: the flock's layer is the box's row plus the card's overhang, 
   expect(await layer.evaluate((el) => getComputedStyle(el).overflow), 'the layer clips its windows at its frame').toBe('hidden');
   const r = await borderBox(rowEl(page));
   const l = await borderBox(layer);
-  for (const k of SIDES) expect(Math.abs(l[k] - r[k]), `the flock's layer's ${k} is the row's, less the overhang`).toBeLessThanOrEqual(15);
+  const head = await borderBox(band(page));
+  expect(l.top, `the flock's layer starts at or below the band's bottom edge (layer ${l.top.toFixed(1)}, band ${head.bottom.toFixed(1)})`).toBeGreaterThanOrEqual(head.bottom - 1);
+  expect(Math.abs(l.top - r.top), "the layer's top is the row's: no overhang above").toBeLessThanOrEqual(1);
+  const out: Record<'left' | 'right' | 'bottom', number> = { left: r.left - l.left, right: l.right - r.right, bottom: l.bottom - r.bottom };
+  for (const k of ['left', 'right', 'bottom'] as const) {
+    expect(out[k], `the flock's layer's ${k} hangs outward of the row's, never inset`).toBeGreaterThanOrEqual(-0.5);
+    expect(out[k], `the flock's layer's ${k} hangs at most the overhang (14 px) past the row's`).toBeLessThanOrEqual(15);
+  }
   for (const win of await windows.all()) {
     const w = await borderBox(win);
     expect(w.left >= l.left - 1 && w.top >= l.top - 1 && w.right <= l.right + 1 && w.bottom <= l.bottom + 1, "every window lies inside the flock's layer").toBe(true);
@@ -1302,7 +1316,8 @@ for (const [name, size, kind] of ROW_STORIES) {
     await poisonRow(page);
     const cover = rowEl(page).locator(`:scope > ${kind}`);
     await expect(cover).toHaveCount(1);
-    await page.waitForTimeout(500);
+    /* The cover is placed from a ResizeObserver: wait until it is the row's rect, within a pixel, then measure. */
+    await expect.poll(async () => { const rr = await borderBox(rowEl(page)); const cc = await borderBox(cover); return SIDES.every((k) => Math.abs(cc[k] - rr[k]) <= 1); }, { message: 'the cover has taken its place', timeout: 10_000 }).toBe(true);
     const r = await borderBox(rowEl(page));
     const c = await borderBox(cover);
     const inside = await boxInside(page);
@@ -1318,17 +1333,18 @@ for (const [name, size, kind] of ROW_STORIES) {
 
 /**
  * 30. The band is never covered: its link is not inert and a press at its middle lands on it, while the row is shut.
- * Poison: the same row off the left border; a cover that took the band would fail here by an inert band or another element on top.
+ * Poison (KB_POISON=origin-row): the band made inert; a cover that took the band would fail here by an inert band or another element on top.
  */
 for (const [name, size] of ROW_STORIES) {
   test(`30. ${name}: the band's link is pressable while the row is shut`, async ({ page }) => {
     await page.setViewportSize(size);
     await openBox(page, name);
+    /* Poison (KB_POISON=origin-row): the band made inert, as a cover that took it would. Fails at "the band is not inert". */
+    if (POISON === 'origin-row') await page.evaluate(() => document.querySelector('.kb-origin-head')!.setAttribute('inert', ''));
     const link = band(page).getByRole('link').first();
     await expect(link).toBeVisible();
     expect(await link.evaluate((el) => el.closest('[inert]') !== null), 'the band is not inert').toBe(false);
     expect(await link.evaluate((a) => { const r = a.getClientRects()[0]!; const el = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); return el !== null && el.closest('a') === a; }), "a press at the middle of the link's first line lands on the link").toBe(true);
-    if (POISON === 'origin-row') await page.evaluate(() => { throw new Error('poisoned: the row is off its border'); });
   });
 }
 
@@ -1382,7 +1398,7 @@ for (const [motion, moves] of [['full', true], ['reduce', false]] as const) {
     await foldToggle(page).click();
     await expect(rowEl(page)).toBeVisible();
     if (!moves) expect(await rowEl(page).evaluate((el) => el.getBoundingClientRect().height), 'the row is open by the next frame').toBeGreaterThan(20);
-    await page.waitForTimeout(1200);
+    await expect.poll(() => page.evaluate(() => document.querySelector('[data-kb-fold-moving]') !== null), { message: 'the unfold ends', timeout: 10_000 }).toBe(false);
     const seen = await page.evaluate(() => ({ marks: (window as unknown as { __moving: string[] }).__moving, left: document.querySelector('[data-kb-fold-moving]') !== null }));
     if (moves) expect(seen.marks.some((c) => c.includes('kb-origin')), `the box carried data-kb-fold-moving during the unfold (saw ${JSON.stringify(seen.marks)})`).toBe(true);
     else expect(seen.marks, 'nothing carried data-kb-fold-moving').toEqual([]);
@@ -1398,11 +1414,11 @@ for (const [motion, moves] of [['full', true], ['reduce', false]] as const) {
 test('33. curtains-over-chair: the box is as tall a second after the curtain opens as it was shut', async ({ page }) => {
   await openBox(page, 'curtains-over-chair');
   await settled(page, { loops: true });
-  await page.waitForTimeout(1500);
   const cover = rowEl(page).locator(':scope > .kb-row-cover');
   await expect(cover).toHaveCount(1);
-  const before = (await borderBox(box(page)));
-  const h0 = before.bottom - before.top;
+  /* The shut box is measured once its height has held for a few frames. */
+  let h0 = -1;
+  await expect.poll(async () => { const b = await borderBox(box(page)); const h = b.bottom - b.top; const held = Math.abs(h - h0) < 0.5; h0 = h; return held; }, { message: 'the shut box has stopped growing', intervals: [100, 100, 100, 100, 250], timeout: 10_000 }).toBe(true);
   const m = await centerOf(area(page));
   await page.mouse.click(m.x, m.y);
   await expect(cover).toHaveCount(0, { timeout: 5000 });
@@ -1414,10 +1430,11 @@ test('33. curtains-over-chair: the box is as tall a second after the curtain ope
 
 /**
  * 33b. A fold a moment shows: the box's band says "as it landed", and the bar is drawn from the moment, under the band, over the box's width, with the row shut.
- * Poison: a moment that draws the stand-in (no bar of the row's).
+ * Poison (KB_POISON=origin-row): the moment's bar hidden, as a moment that drew the stand-in (no bar of the row's) has none. Fails at the bar being visible.
  */
 test("33b. fold-landed: the band says it is the moment, and the bar is drawn from the moment's play", async ({ page }) => {
   await openBox(page, 'fold-landed');
+  if (POISON === 'origin-row') await page.addStyleTag({ content: '.kb-origin .kb-fold-bar { display: none !important; }' });
   await expect(band(page)).toContainText(/as it landed/iu);
   await expect(foldBar(page)).toBeVisible();
   await expect(rowEl(page)).toBeHidden();

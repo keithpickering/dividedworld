@@ -63,7 +63,7 @@ describe('bodyOf from a row layer', () => {
 });
 
 describe('liftedOver', () => {
-  const area =() => mount('<div id="body" data-kb-content-area><div id="lift" data-kb-over-ink><button id="in">History</button></div><p id="words">words</p></div>').querySelector<HTMLElement>('#body')!;
+  const area = () => mount('<div id="body" data-kb-content-area><div id="lift" data-kb-over-ink><button id="in">History</button></div><p id="words">words</p></div>').querySelector<HTMLElement>('#body')!;
 
   test('a target inside a lifted element inside the body is lifted over', () => {
     const b = area();
