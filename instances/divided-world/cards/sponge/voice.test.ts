@@ -309,11 +309,15 @@ test('A frame of 0, a negative or a non-finite length changes nothing', () => {
   odd.voice.hover(true);
   plain.voice.hover(true);
   for (const move of backAndForth(700, 6, 6)) {
+    // The odd frames fall between a move and its real frame, so the move must wait for that frame, not be lost.
+    const take = odd.voice.wash(move[0], move[1], odd.t, true);
+    if (take) odd.takes.push(take);
     odd.voice.frame(0);
     odd.voice.frame(-5);
     odd.voice.frame(Number.NaN);
     odd.voice.frame(Number.POSITIVE_INFINITY);
-    odd.move(move[0], move[1]);
+    odd.voice.frame(FRAME_MS);
+    odd.t += FRAME_MS;
     plain.move(move[0], move[1]);
     assert.ok(levels(odd).every(Number.isFinite), `finite: ${levels(odd)}`);
     assert.deepEqual(levels(odd), levels(plain));
