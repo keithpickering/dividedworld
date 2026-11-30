@@ -80,7 +80,7 @@ test('the chip crowd: one murmur loop and a laugh, a cheer and a boo, on the gam
 test('the autocorrect tape: nine slots on the game bus, captioned as the design says, loops where it says, and two pairs share a file', () => {
   const tape = sounds.slots.filter((s) => s.key.startsWith('autocorrect.'));
   assert.deepEqual(tape.map((s) => s.key), [
-    'autocorrect.peek-slow-start', 'autocorrect.peek-fast-1', 'autocorrect.peek-fast-2', 'autocorrect.peek',
+    'autocorrect.peek-start', 'autocorrect.peek-fast-1', 'autocorrect.peek-fast-2', 'autocorrect.peek',
     'autocorrect.settle', 'autocorrect.pick', 'autocorrect.peel', 'autocorrect.unroll', 'autocorrect.tear',
   ]);
   assert.deepEqual(tape.map((s) => s.bus), Array(9).fill('game'));
@@ -94,5 +94,5 @@ test('the autocorrect tape: nine slots on the game bus, captioned as the design 
   assert.equal(file('autocorrect.unroll'), file('autocorrect.peel'));
   assert.equal(file('autocorrect.peek'), 'autocorrect-peek-slow-loop.mp3');
   assert.equal(file('autocorrect.peel'), 'autocorrect-roll-loop.mp3');
-  assert.equal(file('autocorrect.peek-slow-start'), 'autocorrect-peek-slow-start.mp3');
+  assert.equal(file('autocorrect.peek-start'), 'autocorrect-peek-start.mp3');
 });

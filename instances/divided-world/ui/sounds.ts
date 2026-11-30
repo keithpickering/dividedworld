@@ -42,7 +42,7 @@ import chipMurmur from './sounds/chip/chip-murmur.wav?url';
 import chipLaugh from './sounds/chip/chip-laugh.wav?url';
 import chipCheer from './sounds/chip/chip-cheer.wav?url';
 import chipBoo from './sounds/chip/chip-boo.wav?url';
-import autocorrectPeekSlowStart from './sounds/autocorrect-peek-slow-start.mp3?url';
+import autocorrectPeekStart from './sounds/autocorrect-peek-start.mp3?url';
 import autocorrectPeekFast1 from './sounds/autocorrect-peek-fast-1.mp3?url';
 import autocorrectPeekFast2 from './sounds/autocorrect-peek-fast-2.mp3?url';
 import autocorrectPeekSlowLoop from './sounds/autocorrect-peek-slow-loop.mp3?url';
@@ -85,10 +85,10 @@ const slot = (key: string, file: string, src: string, caption: string, ink: stri
 const made = (key: string, bytes: () => ArrayBuffer, caption: string, level: number): SoundSlot => Object.freeze({ key, src: `generated:${key}`, bus: 'game', caption, ink: 'var(--kb-salty)', gain: level, loop: true, bytes });
 
 /**
- * The slow start: three soft ticks of tape, 270 ms (the owner's take, 2026-11-30), too short to measure (−70 LUFS), so its gain comes from
+ * The pick-up, at every peek's start: three soft ticks of tape, 270 ms (the owner's take, 2026-11-30), too short to measure (−70 LUFS), so its gain comes from
  * its peak alone and would put it about 8 dB over the loop. This brings it to about 2 dB over the loop: tuned by ear (design section 4).
  */
-const AUTOCORRECT_SLOW_START_LEVEL = 0.5;
+const AUTOCORRECT_START_LEVEL = 0.5;
 /** The peek's loop, under its start: tuned by ear (design section 4). */
 const AUTOCORRECT_PEEK_LEVEL = 0.9;
 /** The lay-down's loop, faint: tuned by ear (design section 4). */
@@ -135,7 +135,7 @@ export const sounds: SoundsUi = Object.freeze({
     slot('below-the-fold.open', 'below-the-fold-open.mp3', belowTheFoldOpen, 'Door creaks open', 'var(--kb-salty)'),
     slot('below-the-fold.close', 'below-the-fold-close.mp3', belowTheFoldClose, SLAMS, 'var(--kb-salty)'),
     slot('below-the-fold.slam', 'below-the-fold-slam.mp3', belowTheFoldSlam, SLAMS, 'var(--kb-salty)'),
-    slot('autocorrect.peek-slow-start', 'autocorrect-peek-slow-start.mp3', autocorrectPeekSlowStart, 'Tape lifts', 'var(--kb-pepperoni)', { level: AUTOCORRECT_SLOW_START_LEVEL }),
+    slot('autocorrect.peek-start', 'autocorrect-peek-start.mp3', autocorrectPeekStart, 'Tape lifts', 'var(--kb-pepperoni)', { level: AUTOCORRECT_START_LEVEL }),
     slot('autocorrect.peek-fast-1', 'autocorrect-peek-fast-1.mp3', autocorrectPeekFast1, 'Tape lifts', 'var(--kb-pepperoni)'),
     slot('autocorrect.peek-fast-2', 'autocorrect-peek-fast-2.mp3', autocorrectPeekFast2, 'Tape lifts', 'var(--kb-pepperoni)'),
     slot('autocorrect.peek', 'autocorrect-peek-slow-loop.mp3', autocorrectPeekSlowLoop, 'Tape lifts', 'var(--kb-pepperoni)', { loop: true, level: AUTOCORRECT_PEEK_LEVEL }),

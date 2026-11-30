@@ -29,7 +29,7 @@ export const ui: CardUi = {
   status: 'Words taped over',
   Effect: AutocorrectEffect,
   sounds: [
-    'autocorrect.peek-slow-start', 'autocorrect.peek-fast-1', 'autocorrect.peek-fast-2', 'autocorrect.peek',
+    'autocorrect.peek-start', 'autocorrect.peek-fast-1', 'autocorrect.peek-fast-2', 'autocorrect.peek',
     'autocorrect.settle', 'autocorrect.pick', 'autocorrect.peel', 'autocorrect.unroll', 'autocorrect.tear',
   ],
   ConfigForm: AutocorrectConfigForm,

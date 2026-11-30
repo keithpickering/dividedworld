@@ -1793,15 +1793,28 @@ describe('Autocorrect: the sounds', () => {
     for (let i = 1; i <= frames; i++) { move(piece, 2 + i * step); await pass(16); }
   };
 
-  test('a reader\'s slow drag plays the slow start once, and starts the peek loop and holds it', async () => {
+  test('a press with no move plays the pick-up at once, not on the let-go', async () => {
+    vi.useFakeTimers();
+    mount({ body: 'Mario' });
+    const piece = pieces()[0]!;
+    down(piece, 2);
+    await pass(16);
+    expect(played('autocorrect.peek-start')).toHaveLength(1);
+    up(piece);
+    await pass(1000);
+    expect(played('autocorrect.peek-start')).toHaveLength(1);
+    expect(['autocorrect.peek-fast-1', 'autocorrect.peek-fast-2'].flatMap((k) => played(k))).toHaveLength(0);
+  });
+
+  test('a reader\'s slow drag plays the pick-up once, and starts the peek loop and holds it', async () => {
     vi.useFakeTimers();
     mount({ body: 'Mario' });
     const piece = pieces()[0]!;
     await pull(piece, 24, 1.2);
     const starts = ['autocorrect.peek-fast-1', 'autocorrect.peek-fast-2'].flatMap((k) => played(k));
     expect(starts).toHaveLength(0);
-    expect(played('autocorrect.peek-slow-start')).toHaveLength(1);
-    expect(played('autocorrect.peek-slow-start')[0]![1]).toEqual({ group: 'autocorrect', voices: 2 });
+    expect(played('autocorrect.peek-start')).toHaveLength(1);
+    expect(played('autocorrect.peek-start')[0]![1]).toEqual({ group: 'autocorrect', voices: 2 });
     const peeks = loopsOf('autocorrect.peek');
     expect(peeks).toHaveLength(1);
     expect(peeks[0]!.id).toMatch(/^autocorrect:.+:peek$/u);
@@ -1859,16 +1872,16 @@ describe('Autocorrect: the sounds', () => {
     await pass(300);
     for (let i = 1; i <= 3; i++) { move(piece, 2 + i * 15); await pass(16); }
     expect(['autocorrect.peek-fast-1', 'autocorrect.peek-fast-2'].flatMap((k) => played(k))).toHaveLength(1);
-    expect(played('autocorrect.peek-slow-start')).toHaveLength(0);
+    expect(played('autocorrect.peek-start')).toHaveLength(1);
     up(piece);
   });
 
-  test('a slow drag that turns quick plays a fast take as it speeds up, after the slow start', async () => {
+  test('a slow drag that turns quick plays a fast take as it speeds up, after the pick-up', async () => {
     vi.useFakeTimers();
     mount({ body: 'Mario' });
     const piece = pieces()[0]!;
     await pull(piece, 24, 1.2);
-    expect(played('autocorrect.peek-slow-start')).toHaveLength(1);
+    expect(played('autocorrect.peek-start')).toHaveLength(1);
     for (let i = 1; i <= 6; i++) { move(piece, 2 + 24 * 1.2 + i * 12); await pass(16); }
     expect(['autocorrect.peek-fast-1', 'autocorrect.peek-fast-2'].flatMap((k) => played(k))).toHaveLength(1);
     up(piece);

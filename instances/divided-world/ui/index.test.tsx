@@ -1599,7 +1599,7 @@ describe('Divided World\'s sounds', () => {
     { key: 'below-the-fold.close', file: 'below-the-fold-close.mp3', caption: 'Door slams', ink: 'var(--kb-salty)' },
     { key: 'below-the-fold.slam', file: 'below-the-fold-slam.mp3', caption: 'Door slams', ink: 'var(--kb-salty)' },
     /* Autocorrect's (docs/plans/2026-11-30-autocorrect-sounds-design.md, section 2.1): two files each carry two slots. */
-    { key: 'autocorrect.peek-slow-start', file: 'autocorrect-peek-slow-start.mp3', caption: 'Tape lifts', ink: 'var(--kb-pepperoni)', level: 0.5 },
+    { key: 'autocorrect.peek-start', file: 'autocorrect-peek-start.mp3', caption: 'Tape lifts', ink: 'var(--kb-pepperoni)', level: 0.5 },
     { key: 'autocorrect.peek-fast-1', file: 'autocorrect-peek-fast-1.mp3', caption: 'Tape lifts', ink: 'var(--kb-pepperoni)' },
     { key: 'autocorrect.peek-fast-2', file: 'autocorrect-peek-fast-2.mp3', caption: 'Tape lifts', ink: 'var(--kb-pepperoni)' },
     { key: 'autocorrect.peek', file: 'autocorrect-peek-slow-loop.mp3', caption: 'Tape lifts', ink: 'var(--kb-pepperoni)', loop: true, level: 0.9 },

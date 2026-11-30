@@ -13,12 +13,12 @@ const move = (p: Partial<Travel>): Travel => ({ ...still, ...p });
 
 test('a fast drag plays a fast take, and the next fast peek plays the other', () => {
   const v = new Voice(S);
-  assert.deepEqual(v.step(move({ lift: 30, starts: 1 }), 50).once, ['peek-fast-1']);
+  assert.deepEqual(v.step(move({ lift: 30, starts: 1 }), 50).once, ['peek-start', 'peek-fast-1']);
   for (let i = 0; i < 40; i++) v.step(still, 16);
-  assert.deepEqual(v.step(move({ lift: 30, starts: 1 }), 50).once, ['peek-fast-2']);
+  assert.deepEqual(v.step(move({ lift: 30, starts: 1 }), 50).once, ['peek-start', 'peek-fast-2']);
 });
 
-test('a slow drag plays the slow start once, and the peek loop\'s lead-in begins when the window closes, at 80 ms', () => {
+test('a slow drag plays the pick-up once, and the peek loop\'s lead-in begins when the window closes, at 80 ms', () => {
   const v = new Voice(S);
   const once: string[] = [];
   const gains: number[] = [];
@@ -27,13 +27,13 @@ test('a slow drag plays the slow start once, and the peek loop\'s lead-in begins
     once.push(...r.once);
     gains.push(r.gains.peek);
   }
-  assert.deepEqual(once, ['peek-slow-start']);
+  assert.deepEqual(once, ['peek-start']);
   assert.equal(gains[4], 0, 'gain on the closing frame (80 ms)');
   assert.ok(gains[5]! > 0, `gain after the close ${gains[5]}`);
   assert.ok(gains[11]! > gains[5]!, 'still rising');
 });
 
-test('a peek that stops before 24 px still closes its window at 80 ms, on the frame that brings it to 80, and plays the slow start', () => {
+test('a peek that stops before 24 px still closes its window at 80 ms, on the frame that brings it to 80, and plays the pick-up once, at its start', () => {
   const v = new Voice(S);
   const once: string[] = [];
   const gains: number[] = [];
@@ -45,19 +45,17 @@ test('a peek that stops before 24 px still closes its window at 80 ms, on the fr
   frame(move({ lift: 10, starts: 1 }));
   for (let i = 0; i < 4; i++) frame(move({ lift: 0.1 }));
   frame(move({ lift: 3 }));
-  assert.deepEqual(once, ['peek-slow-start']);
+  assert.deepEqual(once, ['peek-start']);
   assert.equal(gains[4], 0, 'gain on the closing frame (80 ms)');
   assert.ok(gains[5]! > 0, `lead-in rising after the close ${gains[5]}`);
 });
 
 test('a start while a window is open is ignored', () => {
   const v = new Voice(S);
-  v.step(move({ lift: 2, starts: 1 }), 16);
-  v.step(move({ lift: 2, starts: 1 }), 16);
-  const once: string[] = [];
+  const once: string[] = [...v.step(move({ lift: 2, starts: 1 }), 16).once, ...v.step(move({ lift: 2, starts: 1 }), 16).once];
   let g = 0;
   for (let i = 0; i < 10; i++) { const r = v.step(move({ lift: 2 }), 16); once.push(...r.once); if (i === 2) g = r.gains.peek; }
-  assert.deepEqual(once, ['peek-slow-start'], 'one start, one start sound');
+  assert.deepEqual(once, ['peek-start'], 'one start, one start sound');
   assert.equal(g, 0, 'the second start did not restart the window: it closed at 80 ms from the first');
 });
 
@@ -78,7 +76,7 @@ test('the peek loop is exactly 0 when the window closes, and rises through the l
 });
 
 test('a start whose window closes on a 0 ms frame with px above 0 plays a fast take', () => {
-  assert.deepEqual(new Voice(S).step(move({ lift: 30, starts: 1 }), 0).once, ['peek-fast-1']);
+  assert.deepEqual(new Voice(S).step(move({ lift: 30, starts: 1 }), 0).once, ['peek-start', 'peek-fast-1']);
 });
 
 test('a pace or peekSettle of 0 gives target 0 and no NaN gain', () => {
@@ -146,7 +144,7 @@ test('a frame of 0 ms leaves the gains as they were', () => {
 test('a press held still, then a flick: the still time before the move is not the move\'s, so the flick plays a fast take', () => {
   const v = new Voice(S);
   /* The press's own frame: the peek begins with no lift. Then the hand rests, and the first move after the rest is a frame of 100 ms (the Effect's clamp). */
-  assert.deepEqual(v.step(move({ starts: 1 }), 0).once, []);
+  assert.deepEqual(v.step(move({ starts: 1 }), 0).once, ['peek-start'], 'the pick-up plays on the press, before any lift');
   assert.deepEqual(v.step(move({ lift: 26 }), 100).once, ['peek-fast-1']);
 });
 
@@ -156,19 +154,19 @@ test('a slow peek that speeds up plays a fast take, once, until it slows again; 
   const frames = (n: number, lift: number): void => { for (let i = 0; i < n; i++) once.push(...v.step(move({ lift }), 16).once); };
   once.push(...v.step(move({ lift: 2, starts: 1 }), 16).once);
   frames(15, 2);
-  assert.deepEqual(once, ['peek-slow-start']);
+  assert.deepEqual(once, ['peek-start']);
   frames(10, 10);
-  assert.deepEqual(once, ['peek-slow-start', 'peek-fast-1'], 'a fast take on the speed-up, and only one while it stays fast');
+  assert.deepEqual(once, ['peek-start', 'peek-fast-1'], 'a fast take on the speed-up, and only one while it stays fast');
   frames(10, 1);
   frames(10, 10);
-  assert.deepEqual(once, ['peek-slow-start', 'peek-fast-1', 'peek-fast-2']);
+  assert.deepEqual(once, ['peek-start', 'peek-fast-1', 'peek-fast-2']);
 });
 
-test('a fast start does not play a second take while it stays fast', () => {
+test('a fast start plays the pick-up and a fast take, and no second take while it stays fast', () => {
   const v = new Voice(S);
   const once: string[] = [...v.step(move({ lift: 30, starts: 1 }), 50).once];
   for (let i = 0; i < 20; i++) once.push(...v.step(move({ lift: 10 }), 16).once);
-  assert.deepEqual(once, ['peek-fast-1']);
+  assert.deepEqual(once, ['peek-start', 'peek-fast-1']);
 });
 
 test('one quick twitch of a few px mid-peek is not a speed-up', () => {
@@ -177,5 +175,5 @@ test('one quick twitch of a few px mid-peek is not a speed-up', () => {
   for (let i = 0; i < 16; i++) once.push(...v.step(move({ lift: 1, starts: i === 0 ? 1 : 0 }), 16).once);
   once.push(...v.step(move({ lift: 6 }), 8).once);
   for (let i = 0; i < 4; i++) once.push(...v.step(move({ lift: 1 }), 16).once);
-  assert.deepEqual(once, ['peek-slow-start']);
+  assert.deepEqual(once, ['peek-start']);
 });

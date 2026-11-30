@@ -1,8 +1,9 @@
 /**
  * The voice (docs/plans/2026-11-30-autocorrect-sounds-design.md, sections 2.1 and 2.2): what the tape's loops sound like and which
- * one-shots a peek plays, from how far tape moved each frame. Its start plays one of two fast takes, in turn, or the slow start (a few
- * soft ticks of tape: the owner's decision and take, 2026-11-30, after the first slow start clacked and none at all left a slow lift
- * with no pick-up). A slow peek that speeds up then plays a fast take too (the owner's, the same day), once until it slows again. Pure: no
+ * one-shots a peek plays, from how far tape moved each frame. A peek plays the pick-up the moment it begins (a few soft ticks of tape:
+ * the owner's decision and take, 2026-11-30, after the first slow start clacked, none at all left a slow lift with no pick-up, and one
+ * held for the start's verdict sounded only on a still press's let-go). A start that proves fast then plays one of two fast takes, in
+ * turn, and a slow peek that speeds up plays one too (the owner's, the same day), once until it slows again. Pure: no
  * DOM and no mixer, so the whole rule is tested without either. The Effect feeds it `Hands.travel()` and the frame's length, and plays
  * what it returns.
  *
@@ -12,10 +13,10 @@
 import type { Travel } from './hands.ts';
 
 export type Loop = 'peek' | 'settle' | 'peel' | 'unroll';
-export type Once = 'peek-fast-1' | 'peek-fast-2' | 'peek-slow-start';
+export type Once = 'peek-fast-1' | 'peek-fast-2' | 'peek-start';
 export interface VoiceSettings { readonly pace: number; readonly peekSettle: number }
 
-/** A peek's start is chosen (a fast take, or the slow start) once it has lifted this far, or has moved for this long, whichever comes first. */
+/** Whether a peek's start was fast (a fast take follows its pick-up) is decided once it has lifted this far, or has moved for this long, whichever comes first. */
 export const DECIDE_PX = 24;
 export const DECIDE_MS = 80;
 /** At or above this speed over the deciding stretch, a fast take plays; after the start, at or above it over the last SPEED_MS. */
@@ -70,6 +71,7 @@ export class Voice {
       this.since = 0;
     };
     if (t.starts > 0 && this.window === null) {
+      once.push('peek-start');
       this.window = { px: 0, ms: 0 };
       this.since = null;
       this.recent = [];
@@ -87,7 +89,7 @@ export class Voice {
         const fast = w.ms > 0 ? w.px / (w.ms / 1000) >= FAST_PX_S : w.px > 0;
         this.window = null;
         if (fast) fastTake();
-        else { once.push('peek-slow-start'); this.armed = true; this.since = 0; }
+        else { this.armed = true; this.since = 0; }
       }
     } else {
       const px = this.recent.reduce((n, f) => n + f.px, 0);
