@@ -47,7 +47,8 @@ import { BOUNDS, CANS, type Can } from '../graffiti.ts';
 import { DrawMode, Marked } from './Compose.tsx';
 import { dockHostOf } from './Toolbar.tsx';
 import { lastCan } from './draft.ts';
-import { cursor } from '../whoops/cursor.ts';
+import { canShow, cursor } from '../whoops/cursor.ts';
+import { useSponge } from '../sponge/useSponge.ts';
 import { SWEEP_PX_S, sweepStep, type Sweep } from '../whoops/scrub.ts';
 import * as suds from '../whoops/suds.ts';
 import { HOLD_MS, MAX_SAVE_RETRIES, RETRY_AFTER_MS, SUPPRESS_MS, overInk, swipeKind } from '../wiping.ts';
@@ -353,9 +354,11 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
     const host = sudsHost.current;
     return () => suds.unregister(host);
   }, [near, fixed]);
+  const sponge = useSponge({ goop: false });
   const throwSuds = (a: Pt, b: Pt) => {
-    if (motionReduced()) return;
     const { box: bx } = now.current.size;
+    sponge.move({ x: a[0] * bx.w, y: a[1] * bx.h }, { x: b[0] * bx.w, y: b[1] * bx.h }, false);
+    if (motionReduced()) return;
     suds.wash(sudsHost.current, { x: a[0] * bx.w, y: a[1] * bx.h }, { x: b[0] * bx.w, y: b[1] * bx.h }, true);
   };
 
@@ -474,10 +477,11 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
   const finish = useCallback(() => {
     const s = live.current;
     live.current = null;
+    sponge.end();
     if (!s) return;
     keep(s);
     schedulePaint();
-  }, [keep, schedulePaint]);
+  }, [keep, schedulePaint, sponge]);
 
   const suppress = useRef(false);
   const suppressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -527,6 +531,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
     const over = !live.current && !overInk(e.target, bodyNow()) && !now.current.drawing && hitAtClient(e.clientX, e.clientY);
     shown.current = live.current && !live.current.touch ? 'sponge' : over ? 'sponge' : null;
     cursor.over(el, e, shown.current);
+    sponge.hover(shown.current === 'sponge' && canShow(e));
   };
 
   const ensure = () => {
@@ -546,6 +551,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
     shown.current = 'sponge';
     cursor.press(true);
     if (now.current.surfaceEl) cursor.over(now.current.surfaceEl, e, 'sponge');
+    sponge.hover(canShow(e));
   };
   const onPointerMove = (e: PointerEvent) => {
     if (e.pointerType === 'touch') return;
@@ -562,12 +568,16 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
     if (was) {
       cursor.press(false);
       if (e.type === 'pointerup') showCursor(e);
-      else if (now.current.surfaceEl) cursor.leave(now.current.surfaceEl);
+      else {
+        if (now.current.surfaceEl) cursor.leave(now.current.surfaceEl);
+        sponge.hover(false);
+      }
     }
   };
   const onPointerLeave = (e: PointerEvent) => {
     if (e.pointerType === 'touch' || live.current) return;
     if (now.current.surfaceEl) cursor.leave(now.current.surfaceEl);
+    sponge.hover(false);
   };
 
   /* ---------------------------------------------------------------------- a finger ---- */
@@ -693,6 +703,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
         el.removeEventListener('click', click, true);
         el.style.touchAction = wasTouch.get(el)!;
         cursor.leave(el);
+        sponge.hover(false);
       };
     });
     return () => {
@@ -713,17 +724,19 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
   const closeSweepStroke = useCallback(() => {
     const s = sweepStroke.current;
     sweepStroke.current = null;
+    sponge.end();
     if (s) keep(s);
-  }, [keep]);
+  }, [keep, sponge]);
   const stopSweep = useCallback(() => {
     const run = sweeping.current;
     if (!run) return;
     cancelAnimationFrame(run.raf);
     sweepFrom.current = run.sweep.row;
     sweeping.current = null;
+    sponge.end();
     closeSweepStroke();
     schedulePaint();
-  }, [closeSweepStroke, schedulePaint]);
+  }, [closeSweepStroke, schedulePaint, sponge]);
 
   /** Sweeps the wall line by line at the pace of a hand: on this screen alone, or (the author's Wash) saved for everyone too. */
   const startSweep = useCallback((save: boolean) => {

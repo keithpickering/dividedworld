@@ -24,7 +24,11 @@ import { COATS } from '../graffiti.ts';
 import { HOLD_MS } from '../wiping.ts';
 
 vi.mock('../whoops/suds.ts', () => ({ register: vi.fn(), unregister: vi.fn(), wash: vi.fn(), puff: vi.fn() }));
-vi.mock('../whoops/cursor.ts', () => ({ cursor: { over: vi.fn(), press: vi.fn(), leave: vi.fn() } }));
+vi.mock('../whoops/cursor.ts', () => ({ cursor: { over: vi.fn(), press: vi.fn(), leave: vi.fn() }, canShow: () => true }));
+const sounds = vi.hoisted(() => ({
+  now: { play: vi.fn(async (_key: string, _opts?: unknown) => null), loop: vi.fn((_key: string, _o: unknown) => ({ setGain: vi.fn(), stop: vi.fn() })), caption: vi.fn() },
+}));
+vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => ({ ...(await original<typeof import('../../../../engine/ui/audio/sound.ts')>()), useSound: () => sounds.now, useWarmSounds: () => undefined }));
 vi.mock('./spray.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('./spray.ts')>();
   return { ...real, paintWall: vi.fn(), hitAt: vi.fn(real.hitAt) };
@@ -145,6 +149,27 @@ describe('the ink layer', () => {
     const { root } = mount({ acts: null });
     expect(root).toHaveTextContent('The post\'s words.');
     expect(vi.mocked(spray.paintWall).mock.calls.every((c) => wallOf(c).groups.length === 0)).toBe(true);
+  });
+});
+
+describe('a reader\'s scrub, heard', () => {
+  test('a scrub of the wall that turns plays a sponge.scrub take, and no whoops.goop loop is ever asked for', () => {
+    vi.useFakeTimers();
+    const { frame } = mount();
+    const at = { x: 100, y: 0.5 * BOX.h };
+    act(() => { fireEvent.pointerDown(frame, { clientX: at.x, clientY: at.y, pointerId: 1, button: 0, pointerType: 'mouse' }); });
+    for (let stroke = 0; stroke < 6; stroke++) {
+      for (let i = 0; i < 10; i++) {
+        at.x += stroke % 2 === 0 ? 6 : -6;
+        act(() => { fireEvent.pointerMove(frame, { clientX: at.x, clientY: at.y, pointerId: 1, pointerType: 'mouse', buttons: 1 }); });
+        act(() => { vi.advanceTimersByTime(16); });
+      }
+    }
+    act(() => { fireEvent.pointerUp(frame, { clientX: at.x, clientY: at.y, pointerId: 1, pointerType: 'mouse' }); });
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(sounds.now.play.mock.calls.filter(([k]) => k.startsWith('sponge.scrub-')).length).toBeGreaterThan(0);
+    expect(sounds.now.loop.mock.calls.filter(([k]) => k === 'whoops.goop')).toHaveLength(0);
+    expect(sounds.now.loop.mock.calls.filter(([k]) => k.startsWith('sponge.goop'))).toHaveLength(0);
   });
 });
 
