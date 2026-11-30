@@ -1598,12 +1598,22 @@ describe('Divided World\'s sounds', () => {
     { key: 'below-the-fold.open', file: 'below-the-fold-open.mp3', caption: 'A heavy metal door creaks open', ink: 'var(--kb-salty)' },
     { key: 'below-the-fold.close', file: 'below-the-fold-close.mp3', caption: 'A heavy metal door slams shut', ink: 'var(--kb-salty)' },
     { key: 'below-the-fold.slam', file: 'below-the-fold-slam.mp3', caption: 'A heavy metal door slams shut', ink: 'var(--kb-salty)' },
+    /* Autocorrect's (docs/plans/2026-11-30-autocorrect-sounds-design.md, section 2.1): two files each carry two slots. */
+    { key: 'autocorrect.peek-slow-start', file: 'autocorrect-peek-slow-start.mp3', caption: 'Tape lifts', ink: 'var(--kb-pepperoni)' },
+    { key: 'autocorrect.peek-fast-1', file: 'autocorrect-peek-fast-1.mp3', caption: 'Tape lifts', ink: 'var(--kb-pepperoni)' },
+    { key: 'autocorrect.peek-fast-2', file: 'autocorrect-peek-fast-2.mp3', caption: 'Tape lifts', ink: 'var(--kb-pepperoni)' },
+    { key: 'autocorrect.peek', file: 'autocorrect-peek-slow-loop.mp3', caption: 'Tape lifts', ink: 'var(--kb-pepperoni)', loop: true, level: 0.9 },
+    { key: 'autocorrect.settle', file: 'autocorrect-peek-slow-loop.mp3', caption: 'Tape sticks back down', ink: 'var(--kb-pepperoni)', loop: true, level: 0.35 },
+    { key: 'autocorrect.pick', file: 'autocorrect-pick.mp3', caption: 'A corner of tape lifts', ink: 'var(--kb-pepperoni)' },
+    { key: 'autocorrect.peel', file: 'autocorrect-roll-loop.mp3', caption: 'Tape peels away', ink: 'var(--kb-pepperoni)', loop: true },
+    { key: 'autocorrect.unroll', file: 'autocorrect-roll-loop.mp3', caption: 'Tape presses back down', ink: 'var(--kb-pepperoni)', loop: true, level: 0.6 },
+    { key: 'autocorrect.tear', file: 'autocorrect-tear.mp3', caption: 'Tape tears', ink: 'var(--kb-pepperoni)' },
   ];
   /* Tune It Out's four slots are made in the page and are tested below; the rest are files. */
   const allSlots = instanceUi.sounds?.slots ?? [];
   const slots = allSlots.filter((s) => s.bytes === undefined);
 
-  test('there are exactly the thirty-six slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the forty-five slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1612,7 +1622,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.ink, `${row.key}'s ink`).toBe(row.ink);
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
     }
-    expect(slots).toHaveLength(36);
+    expect(slots).toHaveLength(45);
   });
   /* The owner's mix for It's Curtains (2026-11-25): a level is a multiplier on the loudness the manifest brings a sound to. */
   test('every slot\'s gain is its manifest loudness times the level the design gives it', () => {

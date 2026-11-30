@@ -28,6 +28,10 @@ export const ui: CardUi = {
   hint: 'Lift a strip by one end to read what is under it.',
   status: 'Words taped over',
   Effect: AutocorrectEffect,
+  sounds: [
+    'autocorrect.peek-slow-start', 'autocorrect.peek-fast-1', 'autocorrect.peek-fast-2', 'autocorrect.peek',
+    'autocorrect.settle', 'autocorrect.pick', 'autocorrect.peel', 'autocorrect.unroll', 'autocorrect.tear',
+  ],
   ConfigForm: AutocorrectConfigForm,
   surcharge: (settings: Settings) => {
     const e = settings.economy;

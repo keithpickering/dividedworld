@@ -1,5 +1,5 @@
 /**
- * Divided World's sounds: the audience's laugh track, Steel Chair's (the chair's and its other objects'), It's Curtains' and Below the Fold's, each with its caption and the ink of its dot.
+ * Divided World's sounds: the audience's laugh track, Steel Chair's (the chair's and its other objects'), It's Curtains', Below the Fold's and Autocorrect's, each with its caption and the ink of its dot.
  * The files are in `sounds/`, listed in `sounds/sounds.json` (tools/check-sounds.mjs holds the two to each other); Tune It Out's four are made in the page and have none.
  * The engine plays them on the game bus (engine/ui/audio/types.ts), each with the `gain` that brings its measured
  * loudness (the manifest's `lufs` and `peak`, written by tools/measure-sounds.mjs) to the same level.
@@ -42,6 +42,13 @@ import chipMurmur from './sounds/chip/chip-murmur.wav?url';
 import chipLaugh from './sounds/chip/chip-laugh.wav?url';
 import chipCheer from './sounds/chip/chip-cheer.wav?url';
 import chipBoo from './sounds/chip/chip-boo.wav?url';
+import autocorrectPeekSlowStart from './sounds/autocorrect-peek-slow-start.mp3?url';
+import autocorrectPeekFast1 from './sounds/autocorrect-peek-fast-1.mp3?url';
+import autocorrectPeekFast2 from './sounds/autocorrect-peek-fast-2.mp3?url';
+import autocorrectPeekSlowLoop from './sounds/autocorrect-peek-slow-loop.mp3?url';
+import autocorrectPick from './sounds/autocorrect-pick.mp3?url';
+import autocorrectRollLoop from './sounds/autocorrect-roll-loop.mp3?url';
+import autocorrectTear from './sounds/autocorrect-tear.mp3?url';
 import { barsBytes, cardBytes, hissBytes, weatherBytes } from './tune-it-out/audio.ts';
 
 const LAUGH = 'The audience laughs';
@@ -76,6 +83,13 @@ const slot = (key: string, file: string, src: string, caption: string, ink: stri
  * against the files'. The three channels' are placeholders, as their pictures are (tune-it-out/channels.ts); the owner's clips bring their own sound.
  */
 const made = (key: string, bytes: () => ArrayBuffer, caption: string, level: number): SoundSlot => Object.freeze({ key, src: `generated:${key}`, bus: 'game', caption, ink: 'var(--kb-salty)', gain: level, loop: true, bytes });
+
+/** The peek's loop, under its start: tuned by ear (design section 4). */
+const AUTOCORRECT_PEEK_LEVEL = 0.9;
+/** The lay-down's loop, faint: tuned by ear (design section 4). */
+const AUTOCORRECT_SETTLE_LEVEL = 0.35;
+/** The unroll's loop, softer than the peel's: tuned by ear (design section 4). */
+const AUTOCORRECT_UNROLL_LEVEL = 0.6;
 
 export const sounds: SoundsUi = Object.freeze({
   slots: Object.freeze([
@@ -116,6 +130,15 @@ export const sounds: SoundsUi = Object.freeze({
     slot('below-the-fold.open', 'below-the-fold-open.mp3', belowTheFoldOpen, 'A heavy metal door creaks open', 'var(--kb-salty)'),
     slot('below-the-fold.close', 'below-the-fold-close.mp3', belowTheFoldClose, SLAMS, 'var(--kb-salty)'),
     slot('below-the-fold.slam', 'below-the-fold-slam.mp3', belowTheFoldSlam, SLAMS, 'var(--kb-salty)'),
+    slot('autocorrect.peek-slow-start', 'autocorrect-peek-slow-start.mp3', autocorrectPeekSlowStart, 'Tape lifts', 'var(--kb-pepperoni)'),
+    slot('autocorrect.peek-fast-1', 'autocorrect-peek-fast-1.mp3', autocorrectPeekFast1, 'Tape lifts', 'var(--kb-pepperoni)'),
+    slot('autocorrect.peek-fast-2', 'autocorrect-peek-fast-2.mp3', autocorrectPeekFast2, 'Tape lifts', 'var(--kb-pepperoni)'),
+    slot('autocorrect.peek', 'autocorrect-peek-slow-loop.mp3', autocorrectPeekSlowLoop, 'Tape lifts', 'var(--kb-pepperoni)', { loop: true, level: AUTOCORRECT_PEEK_LEVEL }),
+    slot('autocorrect.settle', 'autocorrect-peek-slow-loop.mp3', autocorrectPeekSlowLoop, 'Tape sticks back down', 'var(--kb-pepperoni)', { loop: true, level: AUTOCORRECT_SETTLE_LEVEL }),
+    slot('autocorrect.pick', 'autocorrect-pick.mp3', autocorrectPick, 'A corner of tape lifts', 'var(--kb-pepperoni)'),
+    slot('autocorrect.peel', 'autocorrect-roll-loop.mp3', autocorrectRollLoop, 'Tape peels away', 'var(--kb-pepperoni)', { loop: true }),
+    slot('autocorrect.unroll', 'autocorrect-roll-loop.mp3', autocorrectRollLoop, 'Tape presses back down', 'var(--kb-pepperoni)', { loop: true, level: AUTOCORRECT_UNROLL_LEVEL }),
+    slot('autocorrect.tear', 'autocorrect-tear.mp3', autocorrectTear, 'Tape tears', 'var(--kb-pepperoni)'),
     made('tuneItOut.hiss', hissBytes, '[static hiss]', 0.5),
     made('tuneItOut.bars', barsBytes, '[color bars: a steady tone]', 0.35),
     made('tuneItOut.card', cardBytes, '[test card: a beep every second]', 0.3),

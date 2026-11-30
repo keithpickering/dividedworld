@@ -322,5 +322,68 @@
     "lufs": -16.9,
     "peak": -3.8,
     "sha256": "ad03e343642f876df8f54da77867806e25bdaac8dd89af5e7582be3accf1eaf7"
+  },
+  {
+    "file": "autocorrect-peek-slow-start.mp3",
+    "source": "ElevenLabs Sound Effects",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -19.4,
+    "peak": -1.7,
+    "sha256": "604d2e8a9052e8b29835b6fae268bad4a95e710223b0882d7a1642e806bed613"
+  },
+  {
+    "file": "autocorrect-peek-fast-1.mp3",
+    "source": "ElevenLabs Sound Effects",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -18.2,
+    "peak": -1.3,
+    "sha256": "5dc232e4a6946f66a125448de2d8ff574afe83dc6627044294a05105b1792d58"
+  },
+  {
+    "file": "autocorrect-peek-fast-2.mp3",
+    "source": "ElevenLabs Sound Effects",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -70,
+    "peak": -1.3,
+    "sha256": "645e147876df1b57f163d1999345dee49dc13ee52a998dfd84cd5cb4c4d4e334"
+  },
+  {
+    "file": "autocorrect-peek-slow-loop.mp3",
+    "source": "ElevenLabs Sound Effects",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -26.7,
+    "peak": -2.7,
+    "sha256": "6b4bb8f76880dedf3639226a04ff5efba6385b9345225c593001a9efc6850909"
+  },
+  {
+    "file": "autocorrect-pick.mp3",
+    "source": "ElevenLabs Sound Effects",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -18.4,
+    "peak": -4.1,
+    "sha256": "60b9645a66f92e8c92d976fcb6d850371edec78ee0b72578b561c744d2bc2632"
+  },
+  {
+    "file": "autocorrect-roll-loop.mp3",
+    "source": "ElevenLabs Sound Effects",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -20,
+    "peak": -1,
+    "sha256": "ffbed06ecc46d08612cdb8bb0d31f7f26cb214b23bea9d7bcc1c2da7f6d12316"
+  },
+  {
+    "file": "autocorrect-tear.mp3",
+    "source": "ElevenLabs Sound Effects",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -70,
+    "peak": -1.2,
+    "sha256": "311a17f495bdb5a28af82251be69d321d6331b05dc152c7a21e6c735589d7c8f"
   }
 ]
