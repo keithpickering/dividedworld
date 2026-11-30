@@ -1598,16 +1598,18 @@ describe('Divided World\'s sounds', () => {
     { key: 'below-the-fold.open', file: 'below-the-fold-open.mp3', caption: 'Door creaks open', ink: 'var(--kb-salty)' },
     { key: 'below-the-fold.close', file: 'below-the-fold-close.mp3', caption: 'Door slams', ink: 'var(--kb-salty)' },
     { key: 'below-the-fold.slam', file: 'below-the-fold-slam.mp3', caption: 'Door slams', ink: 'var(--kb-salty)' },
-    /* Autocorrect's (docs/plans/2026-11-30-autocorrect-sounds-design.md, section 2.1): two files each carry two slots. */
+    /* Autocorrect's (docs/plans/2026-11-30-autocorrect-sounds-design.md, section 2.1): the slow loop carries three slots and the roll loop two. */
     { key: 'autocorrect.peek-start', file: 'autocorrect-peek-start.mp3', caption: 'Tape lifts', ink: 'var(--kb-pepperoni)', level: 0.5 },
     { key: 'autocorrect.peek-fast-1', file: 'autocorrect-peek-fast-1.mp3', caption: 'Tape lifts', ink: 'var(--kb-pepperoni)' },
     { key: 'autocorrect.peek-fast-2', file: 'autocorrect-peek-fast-2.mp3', caption: 'Tape lifts', ink: 'var(--kb-pepperoni)' },
     { key: 'autocorrect.peek', file: 'autocorrect-peek-slow-loop.mp3', caption: 'Tape lifts', ink: 'var(--kb-pepperoni)', loop: true, level: 0.9 },
     { key: 'autocorrect.settle', file: 'autocorrect-peek-slow-loop.mp3', caption: 'Tape sticks back down', ink: 'var(--kb-pepperoni)', loop: true, level: 0.35 },
+    { key: 'autocorrect.corner', file: 'autocorrect-peek-slow-loop.mp3', caption: 'Corner lifts', ink: 'var(--kb-pepperoni)', loop: true, level: 0.5 },
     { key: 'autocorrect.pick', file: 'autocorrect-pick.mp3', caption: 'Corner lifts', ink: 'var(--kb-pepperoni)' },
     { key: 'autocorrect.peel', file: 'autocorrect-roll-loop.mp3', caption: 'Tape peels away', ink: 'var(--kb-pepperoni)', loop: true },
     { key: 'autocorrect.unroll', file: 'autocorrect-roll-loop.mp3', caption: 'Tape presses back down', ink: 'var(--kb-pepperoni)', loop: true, level: 0.6 },
     { key: 'autocorrect.tear', file: 'autocorrect-tear.mp3', caption: 'Tape tears', ink: 'var(--kb-pepperoni)' },
+    { key: 'autocorrect.pop', file: 'autocorrect-pop.mp3', caption: 'Tape pops off', ink: 'var(--kb-pepperoni)' },
   ];
   /* Tune It Out's four slots are made in the page and are tested below; the rest are files. */
   const allSlots = instanceUi.sounds?.slots ?? [];
@@ -1618,7 +1620,7 @@ describe('Divided World\'s sounds', () => {
     expect([...(ac.sounds ?? [])].sort()).toEqual(TABLE.filter((t) => t.key.startsWith('autocorrect.')).map((t) => t.key).sort());
   });
 
-  test('there are exactly the forty-five slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the forty-seven slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1627,7 +1629,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.ink, `${row.key}'s ink`).toBe(row.ink);
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
     }
-    expect(slots).toHaveLength(45);
+    expect(slots).toHaveLength(47);
   });
   /* The caption stack counts repeats of one caption on one line, so every landing (the chair's settles, the can's lid, the ladder's) shares one caption and ink. */
   test('every landing slot (the chair\'s settles, the can\'s lid, the ladder\'s) shares one caption and one ink, so the stack counts them on one line', () => {

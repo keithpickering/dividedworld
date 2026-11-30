@@ -30,7 +30,7 @@ export const ui: CardUi = {
   Effect: AutocorrectEffect,
   sounds: [
     'autocorrect.peek-start', 'autocorrect.peek-fast-1', 'autocorrect.peek-fast-2', 'autocorrect.peek',
-    'autocorrect.settle', 'autocorrect.pick', 'autocorrect.peel', 'autocorrect.unroll', 'autocorrect.tear',
+    'autocorrect.settle', 'autocorrect.corner', 'autocorrect.pick', 'autocorrect.peel', 'autocorrect.unroll', 'autocorrect.tear', 'autocorrect.pop',
   ],
   ConfigForm: AutocorrectConfigForm,
   surcharge: (settings: Settings) => {

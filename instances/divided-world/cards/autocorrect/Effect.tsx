@@ -78,7 +78,7 @@ const ONCE = { group: 'autocorrect', voices: ONCE_VOICES } as const;
 const IDLE_MS = 1000;
 /** A hand that has not moved a frame's worth in this long is held still, and its loops go silent. */
 const QUIET_MS = 100;
-const NO_TRAVEL = { lift: 0, lay: 0, peel: 0, unroll: 0, starts: 0 } as const;
+const NO_TRAVEL = { lift: 0, lay: 0, peel: 0, unroll: 0, starts: 0, corner: 0 } as const;
 /** What a screen reader hears when a strip is pressed under another. */
 const COVERED = 'Another strip is stuck over this one. That one comes off first.';
 /** The buzz of a pick that is up, on the author's own phone: two short pulses (the owner's pick). */
@@ -870,6 +870,8 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
   /* Whether the hold now in hand is a key's, so a pick says its words and does not buzz. */
   const byKey = useRef(false);
   const apply = useCallback((events: readonly HandEvent[]) => {
+    /* A roll that falls at the end of its stretch pops off (the owner's, 2026-11-30); one that falls with a tear has the tear's sound. */
+    const torn = new Set(events.flatMap((e) => (e.kind === 'torn' ? [e.piece] : [])));
     for (const ev of events) {
       const strip = ev.kind === 'change' || ev.kind === 'off' ? model.current.strips.find((s) => s.key === ev.strip) : undefined;
       if (ev.kind === 'torn') void soundNow.current.play('autocorrect.tear', ONCE);
@@ -887,6 +889,7 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
         say(`Peeled. Under it: “${model.current.text.slice(strip.from, strip.to)}”.`);
         focusAfter(strip);
       } else if (ev.kind === 'drop') {
+        if (!torn.has(ev.piece)) void soundNow.current.play('autocorrect.pop', ONCE);
         /* The roll in the hand falls from where it is, and the one on the page is gone: a copy falls, or under reduced motion nothing. */
         const line = ev.piece.slice(ev.piece.lastIndexOf(':') + 1), key = ev.piece.slice(0, ev.piece.lastIndexOf(':'));
         const roll = box.current?.querySelector<HTMLElement>(`[data-kb-ac-piece="${key}"][data-kb-ac-line="${line}"] [data-kb-ac-roll="live"]`);

@@ -49,6 +49,7 @@ import autocorrectPeekSlowLoop from './sounds/autocorrect-peek-slow-loop.mp3?url
 import autocorrectPick from './sounds/autocorrect-pick.mp3?url';
 import autocorrectRollLoop from './sounds/autocorrect-roll-loop.mp3?url';
 import autocorrectTear from './sounds/autocorrect-tear.mp3?url';
+import autocorrectPop from './sounds/autocorrect-pop.mp3?url';
 import { barsBytes, cardBytes, hissBytes, weatherBytes } from './tune-it-out/audio.ts';
 
 const LAUGH = 'The audience laughs';
@@ -93,6 +94,8 @@ const AUTOCORRECT_START_LEVEL = 0.5;
 const AUTOCORRECT_PEEK_LEVEL = 0.9;
 /** The lay-down's loop, faint: tuned by ear (design section 4). */
 const AUTOCORRECT_SETTLE_LEVEL = 0.35;
+/** The corner's loop, the peek's tape under a pick's corner as it lifts, below the peel's roll that follows it: tuned by ear (design section 4). */
+const AUTOCORRECT_CORNER_LEVEL = 0.5;
 /** The unroll's loop, softer than the peel's: tuned by ear (design section 4). */
 const AUTOCORRECT_UNROLL_LEVEL = 0.6;
 
@@ -140,10 +143,12 @@ export const sounds: SoundsUi = Object.freeze({
     slot('autocorrect.peek-fast-2', 'autocorrect-peek-fast-2.mp3', autocorrectPeekFast2, 'Tape lifts', 'var(--kb-pepperoni)'),
     slot('autocorrect.peek', 'autocorrect-peek-slow-loop.mp3', autocorrectPeekSlowLoop, 'Tape lifts', 'var(--kb-pepperoni)', { loop: true, level: AUTOCORRECT_PEEK_LEVEL }),
     slot('autocorrect.settle', 'autocorrect-peek-slow-loop.mp3', autocorrectPeekSlowLoop, 'Tape sticks back down', 'var(--kb-pepperoni)', { loop: true, level: AUTOCORRECT_SETTLE_LEVEL }),
+    slot('autocorrect.corner', 'autocorrect-peek-slow-loop.mp3', autocorrectPeekSlowLoop, 'Corner lifts', 'var(--kb-pepperoni)', { loop: true, level: AUTOCORRECT_CORNER_LEVEL }),
     slot('autocorrect.pick', 'autocorrect-pick.mp3', autocorrectPick, 'Corner lifts', 'var(--kb-pepperoni)'),
     slot('autocorrect.peel', 'autocorrect-roll-loop.mp3', autocorrectRollLoop, 'Tape peels away', 'var(--kb-pepperoni)', { loop: true }),
     slot('autocorrect.unroll', 'autocorrect-roll-loop.mp3', autocorrectRollLoop, 'Tape presses back down', 'var(--kb-pepperoni)', { loop: true, level: AUTOCORRECT_UNROLL_LEVEL }),
     slot('autocorrect.tear', 'autocorrect-tear.mp3', autocorrectTear, 'Tape tears', 'var(--kb-pepperoni)'),
+    slot('autocorrect.pop', 'autocorrect-pop.mp3', autocorrectPop, 'Tape pops off', 'var(--kb-pepperoni)'),
     made('tuneItOut.hiss', hissBytes, '[static hiss]', 0.5),
     made('tuneItOut.bars', barsBytes, '[color bars: a steady tone]', 0.35),
     made('tuneItOut.card', cardBytes, '[test card: a beep every second]', 0.3),

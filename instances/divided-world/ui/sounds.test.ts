@@ -77,20 +77,21 @@ test('the chip crowd: one murmur loop and a laugh, a cheer and a boo, on the gam
   }
 });
 
-test('the autocorrect tape: nine slots on the game bus, captioned as the design says, loops where it says, and two pairs share a file', () => {
+test('the autocorrect tape: eleven slots on the game bus, captioned as the design says, loops where it says, and the loops share their two files', () => {
   const tape = sounds.slots.filter((s) => s.key.startsWith('autocorrect.'));
   assert.deepEqual(tape.map((s) => s.key), [
     'autocorrect.peek-start', 'autocorrect.peek-fast-1', 'autocorrect.peek-fast-2', 'autocorrect.peek',
-    'autocorrect.settle', 'autocorrect.pick', 'autocorrect.peel', 'autocorrect.unroll', 'autocorrect.tear',
+    'autocorrect.settle', 'autocorrect.corner', 'autocorrect.pick', 'autocorrect.peel', 'autocorrect.unroll', 'autocorrect.tear', 'autocorrect.pop',
   ]);
-  assert.deepEqual(tape.map((s) => s.bus), Array(9).fill('game'));
+  assert.deepEqual(tape.map((s) => s.bus), Array(11).fill('game'));
   assert.deepEqual(tape.map((s) => s.caption), [
     'Tape lifts', 'Tape lifts', 'Tape lifts', 'Tape lifts',
-    'Tape sticks back down', 'Corner lifts', 'Tape peels away', 'Tape presses back down', 'Tape tears',
+    'Tape sticks back down', 'Corner lifts', 'Corner lifts', 'Tape peels away', 'Tape presses back down', 'Tape tears', 'Tape pops off',
   ]);
-  assert.deepEqual(tape.map((s) => s.loop === true), [false, false, false, true, true, false, true, true, false]);
+  assert.deepEqual(tape.map((s) => s.loop === true), [false, false, false, true, true, true, false, true, true, false, false]);
   const file = (key: string) => fileOf(tape.find((s) => s.key === key)?.src ?? '');
   assert.equal(file('autocorrect.settle'), file('autocorrect.peek'));
+  assert.equal(file('autocorrect.corner'), file('autocorrect.peek'));
   assert.equal(file('autocorrect.unroll'), file('autocorrect.peel'));
   assert.equal(file('autocorrect.peek'), 'autocorrect-peek-slow-loop.mp3');
   assert.equal(file('autocorrect.peel'), 'autocorrect-roll-loop.mp3');

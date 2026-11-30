@@ -1923,7 +1923,36 @@ describe('Autocorrect: the sounds', () => {
     await pass(3000);
     expect(played('autocorrect.tear')).toHaveLength(1);
     expect(played('autocorrect.tear')[0]![1]).toEqual({ group: 'autocorrect', voices: 2 });
+    expect(played('autocorrect.pop'), 'a torn roll falls with the tear\'s sound, not the pop').toHaveLength(0);
     up(piece);
+  });
+
+  test('the author\'s hold at an end sounds the corner loop while the corner lifts, and lets it go once the pick is up', async () => {
+    vi.useFakeTimers();
+    mount({ author: true, body: 'Mario' });
+    const piece = pieces()[0]!;
+    down(piece, 3);
+    await pass(100);
+    expect(loopsOf('autocorrect.corner'), 'nothing before the corner shows').toHaveLength(0);
+    await pass(400);
+    const corner = loopsOf('autocorrect.corner');
+    expect(corner).toHaveLength(1);
+    expect(corner[0]!.id).toMatch(/^autocorrect:.+:corner$/u);
+    expect(corner[0]!.setGain.mock.calls.at(-1)![0]).toBeGreaterThan(0.5);
+    await pass(PICK + 1500);
+    expect(played('autocorrect.pick')).toHaveLength(1);
+    expect(corner[0]!.setGain.mock.calls.at(-1)![0]).toBe(0);
+    up(piece);
+  });
+
+  test('a strip peeled to its end plays the pop once, as its roll falls off', async () => {
+    vi.useFakeTimers();
+    mount({ author: true, body: 'Mario' });
+    await hold(buttons()[0]!, through(wide(pieces()[0]!)));
+    expect(played('autocorrect.pop')).toHaveLength(1);
+    expect(played('autocorrect.pop')[0]![1]).toEqual({ group: 'autocorrect', voices: 2 });
+    expect(played('autocorrect.tear')).toHaveLength(0);
+    letGo(buttons()[0]!);
   });
 
   test('a key pick plays the pick sound and still says so', async () => {

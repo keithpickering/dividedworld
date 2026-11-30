@@ -8,7 +8,7 @@ import type { Travel } from './hands.ts';
 import { Voice, LOOP_IN_MS } from './voice.ts';
 
 const S = { pace: 90, peekSettle: 120 };
-const still: Travel = { lift: 0, lay: 0, peel: 0, unroll: 0, starts: 0 };
+const still: Travel = { lift: 0, lay: 0, peel: 0, unroll: 0, starts: 0, corner: 0 };
 const move = (p: Partial<Travel>): Travel => ({ ...still, ...p });
 
 test('a fast drag plays a fast take, and the next fast peek plays the other', () => {
@@ -83,7 +83,7 @@ test('a pace or peekSettle of 0 gives target 0 and no NaN gain', () => {
   const v = new Voice({ pace: 0, peekSettle: 0 });
   let r!: ReturnType<Voice['step']>;
   for (let i = 0; i < 20; i++) r = v.step(move({ peel: 5, unroll: 5, lay: 5 }), 16);
-  assert.deepEqual(r.gains, { peek: 0, settle: 0, peel: 0, unroll: 0 });
+  assert.deepEqual(r.gains, { peek: 0, settle: 0, peel: 0, unroll: 0, corner: 0 });
 });
 
 test('with no start ever, a peek lift drives the peek loop up', () => {
@@ -111,7 +111,7 @@ test('frames with no travel bring every gain to 0', () => {
   for (let i = 0; i < 60; i++) v.step(move({ peel: 2, unroll: 2, lay: 2 }), 16);
   let r!: ReturnType<Voice['step']>;
   for (let i = 0; i < 100; i++) r = v.step(still, 16);
-  assert.deepEqual(r.gains, { peek: 0, settle: 0, peel: 0, unroll: 0 });
+  assert.deepEqual(r.gains, { peek: 0, settle: 0, peel: 0, unroll: 0, corner: 0 });
 });
 
 test('the release is slower than the attack', () => {
@@ -176,4 +176,15 @@ test('one quick twitch of a few px mid-peek is not a speed-up', () => {
   once.push(...v.step(move({ lift: 6 }), 8).once);
   for (let i = 0; i < 4; i++) once.push(...v.step(move({ lift: 1 }), 16).once);
   assert.deepEqual(once, ['peek-start']);
+});
+
+test('the corner loop sounds while a pick\'s corner lifts, alone, and falls once it stops', () => {
+  const v = new Voice(S);
+  let r!: ReturnType<Voice['step']>;
+  for (let i = 0; i < 20; i++) r = v.step(move({ corner: 16 }), 16);
+  assert.ok(r.gains.corner > 0.9, `${r.gains.corner}`);
+  assert.deepEqual([r.gains.peek, r.gains.settle, r.gains.peel, r.gains.unroll], [0, 0, 0, 0]);
+  assert.deepEqual(r.once, []);
+  for (let i = 0; i < 100; i++) r = v.step(still, 16);
+  assert.equal(r.gains.corner, 0);
 });

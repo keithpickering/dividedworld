@@ -32,7 +32,8 @@
  *   `dropsOf` gives the drops the same way, joined over the pieces' widths, rounded, in order, each once, none inside a stuck stretch.
  * - **Travel** (the sounds design, section 2.2): `travel()` says, and resets, how far tape moved since it was last asked, as `drain()`
  *   does for events: a peek lifted or lowered by a hand or a key, a let-go peek laying down (never under reduced motion), a peel line
- *   forward, a roll pressed back, and how many peeks began (a pull from 0 to above 0; picking a peek still up is no start).
+ *   forward, a roll pressed back, how many peeks began (a pull from 0 to above 0; picking a peek still up is no start), and how
+ *   long a pick's corner lifted (from `cornerDelayMs` until the pick is up, as the drawn corner does).
  */
 import type { Stretch } from '../autocorrect.ts';
 import { fromPieces, liftsOf, peelStep, settle } from './tape.ts';
@@ -93,6 +94,8 @@ export interface Travel {
   readonly unroll: number;
   /** How many peeks began: a peek whose pull went from 0 to above 0. */
   readonly starts: number;
+  /** How long a pick's corner lifted, ms: the hold past `cornerDelayMs`, until the pick is up. */
+  readonly corner: number;
 }
 
 /** What the hands tell the Effect. */
@@ -164,7 +167,7 @@ export class Hands {
   private lifts = new Map<string, { side: Side; lift: number }>();
   private readonly out: HandEvent[] = [];
   private readonly changed = new Set<string>();
-  private moved = { lift: 0, lay: 0, peel: 0, unroll: 0, starts: 0 };
+  private moved = { lift: 0, lay: 0, peel: 0, unroll: 0, starts: 0, corner: 0 };
 
   constructor(settings: HandSettings) {
     this.settings = settings;
@@ -465,6 +468,8 @@ export class Hands {
     const s = p?.stuck[w.k];
     if (!p || !s) { this.work = null; return; }
     if (w.pick !== null) {
+      const { cornerDelayMs, pickMs } = this.settings;
+      this.moved.corner += Math.max(0, Math.min(w.pick + ms, pickMs) - Math.max(w.pick, cornerDelayMs));
       w.pick += ms;
       if (w.pick >= this.settings.pickMs) {
         w.pick = null;
@@ -659,7 +664,7 @@ export class Hands {
   /** How far tape moved since the last call, and the count reset, as `drain` does for events. */
   travel(): Travel {
     const out = { ...this.moved };
-    this.moved = { lift: 0, lay: 0, peel: 0, unroll: 0, starts: 0 };
+    this.moved = { lift: 0, lay: 0, peel: 0, unroll: 0, starts: 0, corner: 0 };
     return out;
   }
 

@@ -12,7 +12,7 @@
  */
 import type { Travel } from './hands.ts';
 
-export type Loop = 'peek' | 'settle' | 'peel' | 'unroll';
+export type Loop = 'peek' | 'settle' | 'peel' | 'unroll' | 'corner';
 export type Once = 'peek-fast-1' | 'peek-fast-2' | 'peek-start';
 export interface VoiceSettings { readonly pace: number; readonly peekSettle: number }
 
@@ -37,12 +37,12 @@ export const PEEK_FULL_PX_S = 300;
 export const ATTACK_MS = 40;
 export const RELEASE_MS = 120;
 
-const LOOPS: readonly Loop[] = ['peek', 'settle', 'peel', 'unroll'];
+const LOOPS: readonly Loop[] = ['peek', 'settle', 'peel', 'unroll', 'corner'];
 const clamp01 = (n: number): number => (n < 0 ? 0 : n > 1 ? 1 : n);
 
 export class Voice {
   private settings: VoiceSettings;
-  private readonly gains: Record<Loop, number> = { peek: 0, settle: 0, peel: 0, unroll: 0 };
+  private readonly gains: Record<Loop, number> = { peek: 0, settle: 0, peel: 0, unroll: 0, corner: 0 };
   private window: { px: number; ms: number } | null = null;
   private take: 1 | 2 = 1;
   /** The latest frames' travel and moving time, at most SPEED_MS of it, for the speed after the start. */
@@ -106,6 +106,8 @@ export class Voice {
         settle: clamp01(t.lay / s / full(this.settings.peekSettle)),
         peel: clamp01(t.peel / s / full(this.settings.pace)),
         unroll: clamp01(t.unroll / s / full(this.settings.pace)),
+        /* A pick's corner lifting (the owner's, 2026-11-30: a peel starting should sound before its roll does): full while it lifts the whole frame. */
+        corner: clamp01(t.corner / ms),
       };
       for (const l of LOOPS) {
         const g = this.gains[l];

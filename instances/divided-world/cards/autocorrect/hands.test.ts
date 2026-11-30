@@ -610,7 +610,7 @@ test('a join keeps the outer kinds, not the inner ones', () => {
 
 /* How far tape moved (docs/plans/2026-11-30-autocorrect-sounds-plan.md, Task 2): what `travel()` says since it was last asked. */
 
-const ZERO = { lift: 0, lay: 0, peel: 0, unroll: 0, starts: 0 };
+const ZERO = { lift: 0, lay: 0, peel: 0, unroll: 0, starts: 0, corner: 0 };
 
 test('travel: a hand drag on a reader\'s peek is a lift equal to the pull\'s change and one start; asking again gives zeros', () => {
   const h = make(chain(), false);
@@ -713,4 +713,18 @@ test('travel: a press away from the end lifts the flap to the hand at once, whic
   run(h, 16);
   const t = h.travel();
   assert.ok(Math.abs(t.lift - 30) < 1e-6, `the hand moved 30 (${t.lift})`);
+});
+
+test('travel: a pick held still is corner time from cornerDelayMs until the pick is up, and none after', () => {
+  const h = make([piece()]);
+  h.press('s:0:0', 3, 1);
+  run(h, 96);
+  assert.equal(h.travel().corner, 0, 'no corner before the delay');
+  run(h, 208);
+  assert.ok(Math.abs(h.travel().corner - (304 - SETTINGS.cornerDelayMs)) < 1e-6);
+  run(h, 400);
+  assert.ok(Math.abs(h.travel().corner - (SETTINGS.pickMs - 304)) < 1e-6, 'it stops when the pick is up');
+  assert.equal(events(h, 'picked').length, 1);
+  run(h, 100);
+  assert.equal(h.travel().corner, 0);
 });
