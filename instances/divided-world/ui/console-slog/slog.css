@@ -125,13 +125,25 @@
   visibility: hidden;
 }
 
+/*
+ * The block cursor takes no room in the line: it is drawn over the cell of the next character, as a terminal's is. So a press moves no word of the
+ * hidden rest after it and no line breaks later than it will, which is also what lets a cover's judgment of the words (Effect.tsx) stand while the
+ * reader types.
+ */
 .dw-slog-cursor {
   display: inline-block;
-  width: 0.6em;
+  position: relative;
+  width: 0;
   height: 1.05em;
   vertical-align: -0.15em;
-  background: var(--dw-slog-ink);
   animation: dw-slog-blink 1s steps(1) infinite;
+}
+.dw-slog-cursor::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0.6em;
+  background: var(--dw-slog-ink);
 }
 .dw-slog-cursor[data-kb-still] {
   animation: none;

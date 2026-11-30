@@ -7,8 +7,9 @@
  * A tool run by hand with ffmpeg, outside the build (it is not in STEPS), as tools/measure-sounds.mjs is: the build
  * needs no decoder, and tools/check-clips.mjs only holds that the manifest is true to the files. The design is
  * docs/plans/2026-11-29-tune-it-out-clips-design.md, section 4. It refuses a cut over 75 s, or a key that is not
- * kebab case, before running anything; with no ffmpeg on the path it says so and exits 1, changing nothing. It runs
- * ffmpeg twice into `instances/<instance>/ui/tune-it-out/clips/` (<key>.webm, <key>.mp4), reads each file's duration
+ * kebab case, before running anything; with no ffmpeg on the path it says so and exits 1, changing nothing. It encodes
+ * <key>.webm in two passes and <key>.mp4 in one (tools/clips/cut.ts says why; the pass log stays in its temp
+ * directory) into `instances/<instance>/ui/tune-it-out/clips/`, reads each file's duration
  * with ffprobe, and upserts the row in `clips.json`: `duration` (the longer of the two, two decimals), `bytes` and
  * `sha256` of each file, `source`, `start`, `end`, and `caption` (the flag, else the row's existing one, else the
  * "[TODO]" that check-clips.mjs refuses, so the caption cannot be forgotten). Then it runs check-clips.mjs and prints
@@ -141,8 +142,11 @@ function main() {
     const made = {};
     for (const kind of /** @type {const} */ (['webm', 'mp4'])) {
       made[kind] = path.join(tmp, `${key}.${kind}`);
-      const run = spawnSync('ffmpeg', cutArgs({ source, start, end, out: made[kind], kind, lufs }), { encoding: 'utf8' });
-      if (run.status !== 0) fail(`ffmpeg failed on the ${kind}:\n${(run.stderr ?? '').split('\n').slice(-12).join('\n')}`);
+      const passes = cutArgs({ source, start, end, out: made[kind], kind, lufs, passlog: path.join(tmp, `${key}-${kind}`) });
+      for (const [i, args] of passes.entries()) {
+        const run = spawnSync('ffmpeg', args, { encoding: 'utf8' });
+        if (run.status !== 0) fail(`ffmpeg failed on the ${kind}${passes.length > 1 ? `'s pass ${i + 1}` : ''}:\n${(run.stderr ?? '').split('\n').slice(-12).join('\n')}`);
+      }
     }
     const probed = [probeDuration(made.webm), probeDuration(made.mp4)];
     if (Math.min(...probed) < length - SHORT_BY) {

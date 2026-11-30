@@ -601,9 +601,9 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     const fold = instanceUi.cards.find((c) => c.key === 'below-the-fold')!;
     expect(fold.sounds).toEqual(['below-the-fold.open', 'below-the-fold.close', 'below-the-fold.slam']);
     expect([...fold.sounds!].sort()).toEqual(sounds.slots.map((s) => s.key).filter((k) => k.startsWith('below-the-fold.')).sort());
-    const SLAMS = 'A heavy metal door slams shut';
+    const SLAMS = 'Door slams';
     const rows: [string, string][] = [
-      ['below-the-fold.open', 'A heavy metal door creaks open'],
+      ['below-the-fold.open', 'Door creaks open'],
       ['below-the-fold.close', SLAMS],
       ['below-the-fold.slam', SLAMS],
     ];
@@ -1578,26 +1578,26 @@ describe('Divided World\'s sounds', () => {
     { key: 'laugh-track.chip-laugh', file: 'chip/chip-laugh.wav', caption: 'The audience laughs', ink: 'var(--kb-pepperoni)' },
     { key: 'laugh-track.chip-cheer', file: 'chip/chip-cheer.wav', caption: 'The audience cheers', ink: 'var(--kb-sweet)', level: 0.8 },
     { key: 'laugh-track.chip-boo', file: 'chip/chip-boo.wav', caption: 'The audience boos', ink: 'var(--kb-salty)', level: 0.8 },
-    { key: 'steel-chair.hit', file: 'steel-chair-hit.mp3', caption: 'A steel chair clangs', ink: 'var(--kb-salty)' },
-    { key: 'steel-chair.settle-1', file: 'steel-chair-settle-1.mp3', caption: 'A chair clatters to the floor', ink: 'var(--kb-salty)' },
-    { key: 'steel-chair.settle-2', file: 'steel-chair-settle-2.mp3', caption: 'A chair clatters to the floor', ink: 'var(--kb-salty)' },
-    { key: 'steel-chair.settle-3', file: 'steel-chair-settle-3.mp3', caption: 'A chair clatters to the floor', ink: 'var(--kb-salty)' },
-    { key: 'steel-chair.settle-4', file: 'steel-chair-settle-4.mp3', caption: 'A chair clatters to the floor', ink: 'var(--kb-salty)' },
-    { key: 'steel-chair.can-settle-1', file: 'steel-chair-can-settle-1.mp3', caption: 'A trash can lid clatters down somewhere', ink: 'var(--kb-salty)' },
-    { key: 'steel-chair.can-settle-2', file: 'steel-chair-can-settle-2.mp3', caption: 'A trash can lid clatters down somewhere', ink: 'var(--kb-salty)' },
-    { key: 'steel-chair.ladder-settle-1', file: 'steel-chair-ladder-settle-1.mp3', caption: 'A ladder clatters to the floor', ink: 'var(--kb-salty)' },
-    { key: 'steel-chair.ladder-settle-2', file: 'steel-chair-ladder-settle-2.mp3', caption: 'A ladder clatters to the floor', ink: 'var(--kb-salty)' },
-    { key: 'steel-chair.extinguisher-hit', file: 'steel-chair-extinguisher-hit.mp3', caption: 'A fire extinguisher thunks', ink: 'var(--kb-salty)' },
-    { key: 'steel-chair.extinguisher-settle-1', file: 'steel-chair-extinguisher-settle-1.mp3', caption: 'A fire extinguisher clunks to the floor', ink: 'var(--kb-salty)' },
-    { key: 'steel-chair.extinguisher-settle-2', file: 'steel-chair-extinguisher-settle-2.mp3', caption: 'A fire extinguisher clunks to the floor', ink: 'var(--kb-salty)' },
-    { key: 'steel-chair.extinguisher-hiss', file: 'steel-chair-extinguisher-hiss.mp3', caption: 'A fire extinguisher hisses', ink: 'var(--kb-salty)' },
+    { key: 'steel-chair.hit', file: 'steel-chair-hit.mp3', caption: 'Chair clangs', ink: 'var(--kb-salty)' },
+    { key: 'steel-chair.settle-1', file: 'steel-chair-settle-1.mp3', caption: 'Clatter', ink: 'var(--kb-salty)' },
+    { key: 'steel-chair.settle-2', file: 'steel-chair-settle-2.mp3', caption: 'Clatter', ink: 'var(--kb-salty)' },
+    { key: 'steel-chair.settle-3', file: 'steel-chair-settle-3.mp3', caption: 'Clatter', ink: 'var(--kb-salty)' },
+    { key: 'steel-chair.settle-4', file: 'steel-chair-settle-4.mp3', caption: 'Clatter', ink: 'var(--kb-salty)' },
+    { key: 'steel-chair.can-settle-1', file: 'steel-chair-can-settle-1.mp3', caption: 'Clatter', ink: 'var(--kb-salty)' },
+    { key: 'steel-chair.can-settle-2', file: 'steel-chair-can-settle-2.mp3', caption: 'Clatter', ink: 'var(--kb-salty)' },
+    { key: 'steel-chair.ladder-settle-1', file: 'steel-chair-ladder-settle-1.mp3', caption: 'Clatter', ink: 'var(--kb-salty)' },
+    { key: 'steel-chair.ladder-settle-2', file: 'steel-chair-ladder-settle-2.mp3', caption: 'Clatter', ink: 'var(--kb-salty)' },
+    { key: 'steel-chair.extinguisher-hit', file: 'steel-chair-extinguisher-hit.mp3', caption: 'Extinguisher thunks', ink: 'var(--kb-salty)' },
+    { key: 'steel-chair.extinguisher-settle-1', file: 'steel-chair-extinguisher-settle-1.mp3', caption: 'Clunk', ink: 'var(--kb-salty)' },
+    { key: 'steel-chair.extinguisher-settle-2', file: 'steel-chair-extinguisher-settle-2.mp3', caption: 'Clunk', ink: 'var(--kb-salty)' },
+    { key: 'steel-chair.extinguisher-hiss', file: 'steel-chair-extinguisher-hiss.mp3', caption: 'Extinguisher hisses', ink: 'var(--kb-salty)' },
     { key: 'its-curtains.drumroll', file: 'its-curtains-drumroll.mp3', caption: 'Drumroll', ink: 'var(--kb-pepperoni)', loop: true, level: 0.8 },
     { key: 'its-curtains.crash', file: 'its-curtains-crash.mp3', caption: 'Cymbal crash', ink: 'var(--kb-pepperoni)' },
-    { key: 'its-curtains.whoosh', file: 'its-curtains-whoosh.mp3', caption: 'Curtain whooshes open', ink: 'var(--kb-pepperoni)', level: 0.9 },
+    { key: 'its-curtains.whoosh', file: 'its-curtains-whoosh.mp3', caption: 'Curtain whooshes', ink: 'var(--kb-pepperoni)', level: 0.9 },
     { key: 'its-curtains.tada', file: 'its-curtains-tada.mp3', caption: 'Ta-da!', ink: 'var(--kb-pepperoni)', level: 0.9 },
-    { key: 'below-the-fold.open', file: 'below-the-fold-open.mp3', caption: 'A heavy metal door creaks open', ink: 'var(--kb-salty)' },
-    { key: 'below-the-fold.close', file: 'below-the-fold-close.mp3', caption: 'A heavy metal door slams shut', ink: 'var(--kb-salty)' },
-    { key: 'below-the-fold.slam', file: 'below-the-fold-slam.mp3', caption: 'A heavy metal door slams shut', ink: 'var(--kb-salty)' },
+    { key: 'below-the-fold.open', file: 'below-the-fold-open.mp3', caption: 'Door creaks open', ink: 'var(--kb-salty)' },
+    { key: 'below-the-fold.close', file: 'below-the-fold-close.mp3', caption: 'Door slams', ink: 'var(--kb-salty)' },
+    { key: 'below-the-fold.slam', file: 'below-the-fold-slam.mp3', caption: 'Door slams', ink: 'var(--kb-salty)' },
     /* Autocorrect's (docs/plans/2026-11-30-autocorrect-sounds-design.md, section 2.1): two files each carry two slots. */
     { key: 'autocorrect.peek-fast-1', file: 'autocorrect-peek-fast-1.mp3', caption: 'Tape lifts', ink: 'var(--kb-pepperoni)' },
     { key: 'autocorrect.peek-fast-2', file: 'autocorrect-peek-fast-2.mp3', caption: 'Tape lifts', ink: 'var(--kb-pepperoni)' },
@@ -1622,6 +1622,13 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
     }
     expect(slots).toHaveLength(44);
+  });
+  /* The caption stack counts repeats of one caption on one line, so every landing (the chair's settles, the can's lid, the ladder's) shares one caption and ink. */
+  test('every landing slot (the chair\'s settles, the can\'s lid, the ladder\'s) shares one caption and one ink, so the stack counts them on one line', () => {
+    const landings = sounds.slots.filter((s) => /^steel-chair\.(settle-|can-settle-|ladder-settle-)\d$/u.test(s.key));
+    expect(landings).toHaveLength(8);
+    expect([...new Set(landings.map((s) => s.caption))]).toEqual(['Clatter']);
+    expect(new Set(landings.map((s) => s.ink)).size).toBe(1);
   });
   /* The owner's mix for It's Curtains (2026-11-25): a level is a multiplier on the loudness the manifest brings a sound to. */
   test('every slot\'s gain is its manifest loudness times the level the design gives it', () => {

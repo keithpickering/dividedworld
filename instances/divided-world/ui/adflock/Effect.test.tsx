@@ -36,12 +36,15 @@ const propsOf = (views: (CardView | null)[], o: { covered?: boolean; moment?: { 
 }) as unknown as EffectProps;
 
 /* A row as the engine draws one: the grid, the post's content area with its words box, and the row's layer holding the effect (which is given no words). */
-function Row({ props }: { props: EffectProps }) {
+function Row({ props, klass = 'kb-act-grid' }: { props: EffectProps; klass?: 'kb-act-grid' | 'kb-origin-row' }) {
   return (
-    <div className="kb-act-grid">
+    <>
+    {klass === 'kb-origin-row' && <p className="kb-origin-head">ORIGIN</p>}
+    <div className={klass} data-kb-post-row="">
       <div data-kb-content-area><div data-kb-words-box><p>Hello.</p></div></div>
       <div className="kb-row-layer"><AdFlockEffect {...props} children={null} /></div>
     </div>
+    </>
   );
 }
 const BOXES: Record<string, { left: number; top: number; width: number; height: number }> = {
@@ -51,7 +54,7 @@ const BOXES: Record<string, { left: number; top: number; width: number; height: 
 const rectOf = (el: Element) => {
   if (el.hasAttribute('data-nb')) { const top = 420 + Number(el.getAttribute('data-nb')); return { x: 0, y: top, left: 0, top, right: 988, bottom: top + 100, width: 988, height: 100, toJSON: () => ({}) }; }
   if (el.hasAttribute('data-col')) return { x: -14, y: 0, left: -14, top: 0, right: 1002, bottom: 900, width: 1016, height: 900, toJSON: () => ({}) };
-  const key = el.classList.contains('kb-act-grid') ? 'kb-act-grid' : el.hasAttribute('data-kb-words-box') || el.hasAttribute('data-kb-content-area') ? 'kb-words-box' : null;
+  const key = el.classList.contains('kb-act-grid') || el.classList.contains('kb-origin-row') ? 'kb-act-grid' : el.hasAttribute('data-kb-words-box') || el.hasAttribute('data-kb-content-area') ? 'kb-words-box' : null;
   const b = key ? BOXES[key]! : { left: 0, top: 0, width: 300, height: 200 };
   return { x: b.left, y: b.top, left: b.left, top: b.top, right: b.left + b.width, bottom: b.top + b.height, width: b.width, height: b.height, toJSON: () => ({}) };
 };
@@ -159,7 +162,26 @@ describe('AdFlock: the flock', () => {
     expect([layer.style.left, layer.style.top, layer.style.width, layer.style.height]).toEqual(['0px', '0px', '988px', '420px']);
   });
 
-  test('where there is no row it fills the content area and the words are still drawn', () => {
+  test.each([['a thread\'s row', 'kb-act-grid'], ['the ORIGIN box\'s row', 'kb-origin-row']] as const)('in %s the layer is the row plus the overhang, and the effect is not itself taken for a row', (_name, klass) => {
+    pool.ads = [ad('a', null), ad('b', null)];
+    renderInWorld(<article><Row props={propsOf([])} klass={klass} /></article>, { settings: { cardSettings: CARDS } as never, random: seeded('t') });
+    const layer = windows()[0]!.parentElement!;
+    expect(layer.style.width).toBe('988px');
+    expect(layer.style.height).toBe('420px');
+    /* The engine's row marker (`data-kb-post-row`, `rowOf`) is the row element's alone: the effect's root inside the layer must not carry it, or the row would be found as the effect. */
+    expect(document.querySelectorAll('[data-kb-post-row]')).toHaveLength(1);
+    expect(document.querySelector('[data-kb-post-row]')).toHaveClass(klass);
+  });
+
+  test('an ORIGIN box\'s row sits under its band: the layer starts at the row\'s top, with no overhang above, however much room the post has above', () => {
+    pool.ads = [ad('a', null), ad('b', null)];
+    renderInWorld(<div data-col><article data-nb={-120 - 100 - 420}><p>Above.</p></article><article><div className="kb-origin"><Row props={propsOf([])} klass="kb-origin-row" /></div></article></div>, { settings: { cardSettings: CARDS } as never, random: seeded('t') });
+    const layer = windows()[0]!.parentElement!;
+    expect(layer.style.top).toBe('0px');
+    expect(layer.style.height).toBe('420px');
+  });
+
+  test('where the engine draws it around the words (the rewind\'s Present, Stick Around\'s view) it fills the content area and the words are still drawn', () => {
     pool.ads = [ad('a', null), ad('b', null)];
     mountArea();
     expect(screen.getByText('Hello.')).not.toBeNull();

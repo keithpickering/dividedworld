@@ -1,7 +1,7 @@
 /**
  * It's Curtains' effect (docs/plans/2026-11-23-its-curtains-plan.md, Task 6). In a thread's post the engine draws the cover over the row and gives the effect `cover`: it
- * draws the words alone and only tells the Lens. Where a post has no row (the ORIGIN box, a moment, History) it covers the content area itself, keeps its own count of
- * opened curtains, makes the words under it inert and says they are covered, and the Lens's state and controls follow the reader's presses: Open, then Encore.
+ * draws the words alone and only tells the Lens. The ORIGIN box, the front door and a moment have the row too, so it is given `cover` there as well; where a post has none (History) it
+ * draws the words alone and says nothing.
  */
 import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -32,7 +32,7 @@ function mount(over: Partial<EffectProps> = {}) {
   const show = vi.fn<(view: CardView | null) => void>();
   const met = vi.fn();
   const props: EffectProps = {
-    covered: false,
+    covered: false, obscure: () => {},
     post, plays: [play('a', 1)], states: {}, released: new Set(), written: new Map(), reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false, moment: null,
     show, met, ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
     children: <Probe />, ...over,
@@ -103,81 +103,13 @@ describe('with the engine\'s cover (a post in a thread)', () => {
   });
 });
 
-describe('without a cover (the ORIGIN box, a moment, History)', () => {
-  test('covers the content area it stands in, and says its words are covered', () => {
-    const { container } = mount();
-    const area = container.querySelector('[data-kb-content-area]')!;
-    expect(area.querySelector('.dw-curtain-overlay button')).toHaveAccessibleName('Open the curtain');
-    expect(words()).toHaveAttribute('data-covered', 'true');
-    expect(words().closest('[inert]')).not.toBeNull();
-  });
-
-  test('the curtain\'s overlay is the content area\'s box, measured from the host: left, top, width and height', () => {
-    const rect = (l: number, t: number, w: number, h: number) => ({ x: l, y: t, left: l, top: t, right: l + w, bottom: t + h, width: w, height: h, toJSON: () => ({}) }) as DOMRect;
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      return this.hasAttribute('data-kb-content-area') ? rect(30, 50, 300, 120) : rect(10, 20, 400, 200);
-    });
-    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { get() { return this.hasAttribute('data-kb-content-area') ? 296 : 0; }, configurable: true });
-    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { get() { return this.hasAttribute('data-kb-content-area') ? 116 : 0; }, configurable: true });
-    Object.defineProperty(HTMLElement.prototype, 'clientLeft', { get() { return this.hasAttribute('data-kb-content-area') ? 2 : 0; }, configurable: true });
-    Object.defineProperty(HTMLElement.prototype, 'clientTop', { get() { return this.hasAttribute('data-kb-content-area') ? 2 : 0; }, configurable: true });
-    const { container } = mount();
-    const overlay = container.querySelector<HTMLElement>('.dw-curtain-overlay')!;
-    expect(overlay.style.left).toBe('22px');
-    expect(overlay.style.top).toBe('32px');
-    expect(overlay.style.width).toBe('296px');
-    expect(overlay.style.height).toBe('116px');
-  });
-
-  test('the Lens goes from "Shut for you" with Open to "Open for you" with Encore, and back on Encore', () => {
-    const { show } = mount();
-    expect(last(show).state).toBe('Shut for you');
-    expect(last(show).yours).toBe(true);
-    expect(last(show).controls.map((c) => c.kind === 'press' && c.label)).toEqual(['Open the curtain']);
-    fireEvent.click(screen.getByRole('button', { name: 'Open the curtain' }), { detail: 1 });
-    expect(screen.queryByRole('button', { name: 'Open the curtain' })).toBeNull();
-    expect(words()).toHaveAttribute('data-covered', 'false');
-    expect(words().closest('[inert]')).toBeNull();
-    expect(last(show).state).toBe('Open for you');
-    expect(last(show).yours).toBe(false);
-    const encore = last(show).controls[0]!;
-    expect(encore).toMatchObject({ kind: 'press', label: 'Encore' });
-    act(() => { if (encore.kind === 'press') encore.run(); });
-    expect(last(show).state).toBe('Shut for you');
-    expect(screen.getByRole('button', { name: 'Open the curtain' })).toBeInTheDocument();
-    expect(words()).toHaveAttribute('data-covered', 'true');
-  });
-
-  test('a stack is opened one at a time, outermost first, and the Lens counts them', () => {
-    const { show } = mount({ plays: [play('a', 1, 'gold'), play('b', 2, 'royal-blue')] });
-    expect(last(show).state).toBe('2 of 2 shut for you');
-    expect(screen.getByRole('button', { name: 'Open the curtain, 1 of 2' })).toHaveAttribute('data-dw-fabric', 'royal-blue');
-    fireEvent.click(screen.getByRole('button'), { detail: 1 });
-    expect(screen.getByRole('button', { name: 'Open the curtain, 2 of 2' })).toHaveAttribute('data-dw-fabric', 'gold');
-    expect(last(show).state).toBe('1 of 2 shut for you');
-    expect(words()).toHaveAttribute('data-covered', 'true');
-    fireEvent.click(screen.getByRole('button'), { detail: 1 });
-    expect(last(show).state).toBe('Open for you');
-  });
-
-  test('the Lens\'s Open control opens one too', () => {
-    const { show } = mount();
-    const open = last(show).controls[0]!;
-    act(() => { if (open.kind === 'press') open.run(); });
-    expect(last(show).state).toBe('Open for you');
-  });
-
-  test('every view it gives holds to the Lens\'s words', () => {
-    const { show } = mount({ plays: [play('a', 1), play('b', 2)] });
-    fireEvent.click(screen.getByRole('button'), { detail: 1 });
-    fireEvent.click(screen.getByRole('button'), { detail: 1 });
-    for (const [v] of show.mock.calls) if (v) expect(viewProblems(v, { holds: false, covers: v.yours })).toEqual([]);
-  });
-
-  test('has met the card at its first draw, once', () => {
-    const { met } = mount();
-    fireEvent.click(screen.getByRole('button'), { detail: 1 });
-    expect(met).toHaveBeenCalledTimes(1);
+describe('without a cover (History, which draws no row card)', () => {
+  test('draws the words alone: no curtain, no overlay, no host, nothing inert, nothing said to the words about being covered, and nothing said to the Lens', () => {
+    const { container, show, met } = mount();
+    expect(container.innerHTML).toBe('<div data-kb-content-area=""><p data-covered="false">The words of the post.</p></div>');
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(show.mock.calls.filter((c) => c[0] !== null)).toEqual([]);
+    expect(met).not.toHaveBeenCalled();
   });
 });
 

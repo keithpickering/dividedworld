@@ -6,7 +6,8 @@
  *
  * The picture teaches its codeword: hover, a tap (the span takes `tabIndex={-1}` so a tap focuses it) or focus inside it shows the
  * codeword in a tip. The tip is `aria-hidden` because the picture's `alt` already says it, and it is `data-kb-quotable="shown"` and only
- * clipped (never `display: none`) until then, so a quote or a copy of the words reads the codeword once: the image itself is skipped by both.
+ * clipped (never `display: none`) until then, so a quote or a copy of the words reads the codeword once: the image itself is skipped by both. It stands off the picture, so it is
+ * `data-kb-measure="skip"`: a cover judges the picture by the picture's own box (engine/ui/cards/judge.ts), never by where its tip stands.
  */
 import { useMemo, type ReactNode } from 'react';
 import { CODEWORD, codewordHash } from '../../rules/emoji.ts';
@@ -59,7 +60,7 @@ export function SecretGlyph({ codeword, entry, focusable = true }: { readonly co
   return (
     <span className="kb-secret-emoji" {...(focusable ? { tabIndex: -1 } : {})}>
       <img src={entry.art} alt={`${entry.name}, ${codeword}`} draggable={false} />
-      <span className="kb-secret-tip" aria-hidden="true" data-kb-quotable="shown">{codeword}</span>
+      <span className="kb-secret-tip" aria-hidden="true" data-kb-quotable="shown" data-kb-measure="skip">{codeword}</span>
     </span>
   );
 }

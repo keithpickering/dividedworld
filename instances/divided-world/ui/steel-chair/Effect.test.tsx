@@ -156,7 +156,7 @@ function Host({ o }: { o: Options }) {
   const [covered, setCovered] = useState(o.covered ?? false);
   hub.setCovered = setCovered;
   const props: EffectProps = {
-    covered,
+    covered, obscure: () => {},
     post, plays, states: {}, released: new Set(), written: new Map(), reader: o.reader ?? { author: false, caster: false }, place: o.place ?? 'thread', reach: 'post', still: o.still ?? false, moment: o.moment ?? null,
     show: made.show, met: made.met, ink: NO_INK, holdScreen: () => {}, marks: null, save: made.save, release: made.release, nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
     children: <div data-kb-words-box><p data-kb-words>The words of the post.</p></div>,
@@ -372,6 +372,46 @@ describe('which plays, and what is drawn', () => {
     expect(host()).toHaveAttribute('data-kb-bleed');
   });
 
+  test('2e. under a curtain the room is there at the rolled object\'s height, opening the curtain leaves it as it was, and the play ending takes it off', () => {
+    mount({ covered: true });
+    const body = document.querySelector<HTMLElement>('.kb-act-main')!;
+    const want = `${roomHeightOf([objectOf(chairId(1))])}px`;
+    expect(body, 'the covered post has its room before the curtain opens').toHaveAttribute('data-dw-chair-room');
+    expect(body.style.getPropertyValue('--dw-chair-room')).toBe(want);
+    act(() => { hub.setCovered(false); });
+    expect(body).toHaveAttribute('data-dw-chair-room');
+    expect(body.style.getPropertyValue('--dw-chair-room'), 'opening the curtain does not move the room').toBe(want);
+    act(() => { hub.setCovered(true); });
+    expect(body).toHaveAttribute('data-dw-chair-room');
+    expect(body.style.getPropertyValue('--dw-chair-room')).toBe(want);
+    act(() => { hub.setPlays([]); });
+    expect(body, 'the mark is gone with the play').not.toHaveAttribute('data-dw-chair-room');
+    expect(body.style.getPropertyValue('--dw-chair-room')).toBe('');
+  });
+
+  test('2f. covered, the host moved under another content area: the old body is unmarked and the new one marked at the room\'s height', () => {
+    mount({ covered: true });
+    const first = document.querySelector<HTMLElement>('.kb-act-main')!;
+    const other = document.createElement('div');
+    other.className = 'kb-act-main';
+    other.setAttribute('data-kb-content-area', '');
+    document.body.appendChild(other);
+    const h = host()!;
+    try {
+      first.removeChild(h);
+      other.appendChild(h);
+      act(() => { for (const r of sized) r.cb(); });
+      expect(other, 'the new body has the mark').toHaveAttribute('data-dw-chair-room');
+      expect(other.style.getPropertyValue('--dw-chair-room')).toBe(`${roomHeightOf([objectOf(chairId(1))])}px`);
+      expect(first, 'the old one lost it').not.toHaveAttribute('data-dw-chair-room');
+      expect(first.style.getPropertyValue('--dw-chair-room')).toBe('');
+    } finally {
+      other.removeChild(h);
+      first.appendChild(h);
+      other.remove();
+    }
+  });
+
   test('2d. the effect moved under another body before its first measure: the old body is unmarked and the new one marked', () => {
     mount();
     const first = document.querySelector<HTMLElement>('.kb-act-main')!;
@@ -384,6 +424,8 @@ describe('which plays, and what is drawn', () => {
     first.removeChild(h);
     other.appendChild(h);
     try {
+      /* Removed and put back, the host's size changes and the room's observer wakes. */
+      act(() => { for (const r of sized) r.cb(); });
       run();
       expect(other, 'the new body has the mark').toHaveAttribute('data-dw-chair-room');
       expect(first, 'the old one lost it').not.toHaveAttribute('data-dw-chair-room');
@@ -1036,7 +1078,8 @@ describe('when a run starts and ends', () => {
     run();
     expect(sized.some((r) => r.watching.size > 0)).toBe(true);
     see(false);
-    expect(sized.every((r) => r.watching.size === 0)).toBe(true);
+    /* The room's own observer watches the host alone and stays while a play is live; the run's size observer (the host and its area) is gone. */
+    expect(sized.every((r) => r.watching.size === 0 || (r.watching.size === 1 && r.watching.has(host()!)))).toBe(true);
     expect(queue.size).toBe(0);
     expect(watched()).toBe(1);
     expect(watching.filter((o) => o.seen.size > 0)[0]!.opts?.rootMargin).toBe('-20% 0px -20% 0px');
@@ -1267,19 +1310,20 @@ describe('sound by object', () => {
   const calls = () => hub.sound.play.mock.calls as unknown as [string, { caption?: string }][];
   const captionsOf = (re: RegExp) => calls().filter((c) => re.test(c[0])).map((c) => c[1].caption);
 
-  test('a can (play-6) plays the chair\'s hit and floor sound, captioned for the can', () => {
+  test('a can (play-6) hits captioned "Can bangs", and its settles pass no override', () => {
     pin(2);
     mount({ plays: [{ ...play(1), id: 'play-6' }] });
     run();
-    expect(captionsOf(/^steel-chair\.hit$/u)).toEqual(['A trash can bangs']);
-    expect(captionsOf(/^steel-chair\.settle-[1-4]$/u)).toEqual(['A trash can clatters to the floor']);
+    expect(captionsOf(/^steel-chair\.hit$/u)).toEqual(['Can bangs']);
+    expect(calls().filter((c) => /^steel-chair\.settle-[1-4]$/u.test(c[0]))).toHaveLength(1);
+    expect(captionsOf(/^steel-chair\.settle-[1-4]$/u)).toEqual([undefined]);
   });
 
-  test('a ladder (play-2) hits captioned "A ladder clangs", and its settles pass no override', () => {
+  test('a ladder (play-2) hits captioned "Ladder clangs", and its settles pass no override', () => {
     pin(2);
     mount({ plays: [{ ...play(1), id: 'play-2' }] });
     run();
-    expect(captionsOf(/^steel-chair\.hit$/u)).toEqual(['A ladder clangs']);
+    expect(captionsOf(/^steel-chair\.hit$/u)).toEqual(['Ladder clangs']);
     expect(calls().filter((c) => /^steel-chair\.ladder-settle-[12]$/u.test(c[0]))).toHaveLength(1);
     expect(captionsOf(/^steel-chair\.ladder-settle-[12]$/u)).toEqual([undefined]);
   });

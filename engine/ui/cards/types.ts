@@ -33,6 +33,11 @@ export interface CoverProps {
   readonly released?: ReadonlySet<Id>;
   /** Release the reader from a play for good, as `EffectProps.release` does, and show it at once. Given by the engine; absent only in a test that draws a cover alone. */
   readonly release?: EffectProps['release'];
+  /**
+   * True when the cover stands over a post shown in a moment (As it landed): it keeps and sends nothing of the reader's (its `release` refuses), and its sounds play as on a live post
+   * (docs/plans/2026-11-16-playable-moments-design.md section 8). Absent on a live post.
+   */
+  readonly moment?: boolean;
 }
 
 /** What an open Act says of its box (gear in the giftbox design, section 4): `inside` is the card or the gear's key; `why` is the landing's refusal, for a card that went back. */
@@ -204,10 +209,24 @@ export interface CardView {
 export type Written = { readonly text: string } | { readonly waiting: true } | { readonly failed: true };
 
 /**
+ * What a card that covers part of a post's words says of where it covers them ("An obstacle blocks only what it sits on"; docs/plans/2026-11-29-obstacles-block-what-they-cover-design.md,
+ * section 5). It is a model of the cover, never the engine's gate: the engine holds the press gate, the judging of the words, Tab and focus and the copy filter, and a card supplies only this.
+ */
+export interface Obscured {
+  /** Covered now at this point (viewport px), for a press, a copy or a quote. Given a press's `timeStamp`, what that press itself opened is left out. */
+  readonly at: (x: number, y: number, press?: number) => boolean;
+  /** Covered for Tab and a screen reader. Absent means `at`. */
+  readonly reading?: (x: number, y: number) => boolean;
+  /** Bumped when `reading` may have changed, so the engine judges the words again. */
+  readonly version: number;
+}
+
+/**
  * What an effect is given. It wraps `children`, the post's words as they would be drawn without it,
  * and draws whatever it likes around them or over them; with several cards played on a post each
  * card's `Effect` wraps the one played before it, the latest outermost, so a card's `children`
- * already carry the earlier cards' effects.
+ * already carry the earlier cards' effects. An effect that covers part of the words does not block them itself: it says where it covers with `obscure`, and the engine
+ * holds the gate (the press, the reading and copying of the words, Tab) so every covering card follows the rule by construction.
  *
  * An effect that works on the post's own words (Autocorrect's strips) does not search the drawn page for them: it wraps
  * `children` in a `TextLayer` (engine/ui/bbcode/layers.tsx) with runs at offsets into the post's visible text
@@ -265,6 +284,11 @@ export interface EffectProps {
    * it when the effect is gone. Call it from a passive effect (`useEffect`): a moment's effect and the live effect it replaces say their views on one key, and the order that holds (the live one clears, then the moment's says its own) is that of passive effects' cleanup and mount.
    */
   readonly show: (view: CardView | null) => void;
+  /**
+   * Say what this card covers of the post's words, as `show` says its view: a cover (`Obscured`), or null when it covers nothing. Bound to this post and this card by the engine, stable for the pair;
+   * say it again with a new cover when `version` changes. The engine clears it when the effect is gone. Call it from a passive effect (`useEffect`).
+   */
+  readonly obscure: (cover: Obscured | null) => void;
   /** The reader has met this card's effect (the first-time callout). */
   readonly met: () => void;
   /**
@@ -286,14 +310,14 @@ export interface EffectProps {
    */
   readonly still: boolean;
   /**
-   * The post's row, for this reader: whether it is open, and the press that changes it. Given only to a card with `CardUi.foldsRow`, on its post's own reach, and only in a
-   * thread's post: absent in the ORIGIN box, the front door, a moment and History, where the effect draws its own fold. `moves` is whether a change of `open` runs the
+   * The post's row, for this reader: whether it is open, and the press that changes it. Given only to a card with `CardUi.foldsRow`, on its post's own reach, and wherever a post is
+   * drawn with a row (a thread's post, the ORIGIN box, the front door, a moment): absent where a post has no row (History, the rewind's Present, Stick Around's lifted view), where no card folds and the effect draws its children alone. `moves` is whether a change of `open` runs the
    * row's motion (the feel is not Off and the browser can animate): an effect that times something to the row's motion, a sound or a jolt, reads it at the press.
    */
   readonly fold?: { readonly open: boolean; readonly toggle: () => void; readonly moves: boolean };
   /**
    * The post's covers, for this reader: how many of the post's live covering plays are still shut, and the presses that open one or shut them all again. Given only to
-   * a card with `CardUi.coversRow`, on its post's own reach, and only in a thread's post: absent in the ORIGIN box, the front door, a moment and History, where the effect covers the content area itself.
+   * a card with `CardUi.coversRow`, on its post's own reach, and wherever a post is drawn with a row (a thread's post, the ORIGIN box, the front door, a moment): absent where a post has no row (History, the rewind's Present, Stick Around's lifted view), where no card draws a cover and the effect draws its children alone.
    */
   readonly cover?: RowCover;
   /**
@@ -511,8 +535,8 @@ export interface CardUi {
    */
   readonly sounds?: readonly string[];
   /**
-   * A live play of this card on a post folds the post's whole row behind a bar the engine draws (thread/fold.tsx). The card's effect is given `fold` where the post has a row,
-   * and draws its own fold where it has none (`EffectProps.fold`). It must have an `Effect` and must not be a `takeover` (`instanceUiProblems`).
+   * A live play of this card on a post folds the post's whole row behind a bar the engine draws (thread/fold.tsx). The card's effect is given `fold` wherever a post is drawn with a row (a thread's post, the ORIGIN box,
+   * the front door, a moment), and, where a post has no row (History, the rewind's Present, Stick Around's lifted view), folds nothing: the effect draws its children alone (`EffectProps.fold` is absent). It must have an `Effect` and must not be a `takeover` (`instanceUiProblems`).
    */
   readonly foldsRow?: true;
   /**
@@ -522,14 +546,14 @@ export interface CardUi {
    */
   readonly drawsReactions?: true;
   /**
-   * A live play of this card on a post covers the post's whole row in a thread; the engine mounts `Cover` over the row and holds the reader's state (thread/cover.tsx);
-   * where a post has no row, the card's `Effect` covers the content area itself. It must have both `Cover` and `Effect`, must not be a `takeover` and must not also set
+   * A live play of this card on a post covers the post's whole row wherever a post is drawn with one (a thread's post, the ORIGIN box, the front door, a moment); the engine mounts `Cover` over the row and holds the reader's state (thread/cover.tsx);
+   * where a post has no row (History, the rewind's Present, Stick Around's lifted view) nothing is covered: the card's `Effect` draws its children alone. It must have both `Cover` and `Effect`, must not be a `takeover` and must not also set
    * `foldsRow` (`instanceUiProblems`).
    */
   readonly coversRow?: true;
   /**
    * A live play of this card on a post draws the card's `Effect` over the post's whole row (`div.kb-row-layer`, inside the row's grid as `kb-row-cover` is) instead of
-   * around the words, in a thread's post; where a post has no row (the ORIGIN box, the front door, a moment, History) it wraps the words as any effect does. It makes nothing
+   * around the words, wherever a post is drawn with a row (a thread's post, the ORIGIN box, the front door, a moment); where a post has no row (the rewind's Present, Stick Around's lifted view) it draws around the words, filling the content area. It makes nothing
    * inert, and the effect is given `covered` while a cover ranked outside it in `InstanceUi.rowOrder` is shut. A card is never both `coversRow` and `fillsRow`
    * (`rowOrderProblems`).
    */

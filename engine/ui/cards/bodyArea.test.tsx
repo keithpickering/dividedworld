@@ -45,6 +45,23 @@ describe('bodyOf', () => {
   });
 });
 
+describe('bodyOf from a row layer', () => {
+  test('a layer in a row that stands inside another post\'s area finds no area: the row is its box, never the post around the row (the ORIGIN box in a post\'s body)', () => {
+    const root = mount('<div id="post" data-kb-content-area><div data-kb-post-row id="row"><div class="kb-row-layer"><div id="host">smoke</div></div><div id="inner" data-kb-content-area>words</div></div></div>');
+    expect(bodyOf(root.querySelector('#host')!)).toBeNull();
+  });
+
+  test('a layer in a row finds no area of the row\'s own either: the host is the row\'s box', () => {
+    const root = mount('<div data-kb-post-row><div class="kb-row-layer"><div id="host">smoke</div></div><div data-kb-content-area>words</div></div>');
+    expect(bodyOf(root.querySelector('#host')!)).toBeNull();
+  });
+
+  test('a host outside any layer still finds the area around it, a row inside or not', () => {
+    const root = mount('<div id="post" data-kb-content-area><div data-kb-post-row><div id="host">words</div></div></div>');
+    expect(bodyOf(root.querySelector('#host')!)?.id).toBe('post');
+  });
+});
+
 describe('liftedOver', () => {
   const area = () => mount('<div id="body" data-kb-content-area><div id="lift" data-kb-over-ink><button id="in">History</button></div><p id="words">words</p></div>').querySelector<HTMLElement>('#body')!;
 

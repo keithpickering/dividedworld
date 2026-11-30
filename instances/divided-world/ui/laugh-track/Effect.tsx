@@ -133,7 +133,7 @@ function useSpots(post: EffectProps['post'], plays: readonly CardPlay[]) {
 }
 
 /** A piece of a place, drawn for `run`: the words in a span that the rest of the effect finds by its place's key. */
-const pieceOf = (spot: Spot, key: string, text: string, extra?: Record<string, unknown>): ReactNode => (
+const pieceOf = (spot: Spot, key: string, text: ReactNode, extra?: Record<string, unknown>): ReactNode => (
   <span key={key} data-sound={spot.sound} data-lt-place={spot.key} data-lt-piece={key} {...extra} className={extra?.['className'] as string | undefined ?? 'dw-lt-cue'}>{text}</span>
 );
 
@@ -337,13 +337,13 @@ export function LaughTrackEffect({ post, plays, show, met, moment, covered, redr
     return {
       start: spot.start, end: spot.end, key: `lt:${spot.key}`, z: Z, mode: 'wrap',
       plain: { near: (share) => { nearer(spot.key, share); }, typed: () => { typed(spot); }, ...(done ? { ink: 'bright' as const } : {}) },
-      render: ({ text, key }) => {
+      render: ({ text, drawn, key }) => {
         const isFirst = first[spot.key] === key;
         const press = (e: KeyboardEvent) => {
           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fire(spot); }
           else if (isFirst && ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'].includes(e.key)) { e.preventDefault(); goTo(spot.key, e.key); }
         };
-        return pieceOf(spot, key, text, {
+        return pieceOf(spot, key, drawn ?? text, {
           className: done ? 'dw-lt-cue dw-lt-fired' : 'dw-lt-cue',
           onPointerEnter: gesture,
           onPointerMove: gesture,

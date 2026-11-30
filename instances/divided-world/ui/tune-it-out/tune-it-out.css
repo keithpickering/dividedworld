@@ -19,7 +19,7 @@
 }
 
 /* A TV needs a screen and its dials, whatever the post's length. */
-.kb-act-grid[data-dw-tune-set] { min-height: 14rem; }
+[data-kb-post-row][data-dw-tune-set] { min-height: 14rem; }
 
 .dw-tune-screen {
   container-type: size;
@@ -100,7 +100,8 @@
 }
 .dw-tune-sub:empty,
 .dw-tune-sub[hidden] { display: none; }
-.dw-tune-snow { image-rendering: pixelated; transition: opacity 0.35s ease; }
+/* The snow's level is the custom property the markup sets (--dw-snow), not an inline opacity: a steady level between 0 and 1 is the static as drawn, and the e2e settle wait reads an inline opacity in between as an entrance still under way. */
+.dw-tune-snow { image-rendering: pixelated; opacity: var(--dw-snow, 0); transition: opacity 0.35s ease; }
 
 /* The tear line, for a reader who has reduced motion: it straightens as the hold comes in, in place of the roll. */
 .dw-tune-tear {
@@ -223,7 +224,7 @@
 }
 
 @media (max-width: 600px) {
-  .kb-act-grid[data-dw-tune-set] { min-height: 22rem; }
+  [data-kb-post-row][data-dw-tune-set] { min-height: 22rem; }
   .dw-tune-screen { right: 0; bottom: var(--dw-tune-panel-h); }
   .dw-tune-panel { top: auto; left: 0; width: auto; height: var(--dw-tune-panel-h); flex-direction: row; justify-content: space-around; border-left: 0; border-top: 2px solid #120b05; }
   .dw-tune-knob { width: 48px; height: 48px; }
@@ -258,13 +259,6 @@
   .dw-tune[data-dw-crossfade='true'] .dw-tune-screen { right: 0; bottom: var(--dw-tune-panel-h); }
   .dw-tune[data-dw-crossfade='true'] .dw-tune-panel { transform: none; }
 }
-
-/* Where a post has no row, the set stands over the content area (Effect.tsx), as It's Curtains' curtain does. */
-.dw-tune-host { position: relative; }
-/* A TV needs a screen and its dials, whatever the post's length: while the set is up the host gives the content area that room (as `data-dw-tune-set` gives a row), and the room goes when the set opens, so the post returns to its own height. */
-.dw-tune-host[data-dw-tune-room] { min-height: 14rem; }
-.dw-tune-overlay { position: absolute; z-index: 5; }
-@media (max-width: 600px) { .dw-tune-host[data-dw-tune-room] { min-height: 22rem; } }
 
 /* A device that forces its colors takes away the wood, the brass and the lamp's glow: the knob, its notch, the lamp and the panel are drawn in system colors, so each is still seen. */
 @media (forced-colors: active) {

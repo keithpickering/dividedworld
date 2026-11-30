@@ -1203,12 +1203,12 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
       return {
         start, end, key: `ac:${id}`, z: 0, mode: 'wrap',
         ...(plain ? { plain } : null),
-        render: ({ text: words, key }) => (
+        render: ({ text: words, drawn, key }) => (
           <Fragment key={key}>
             {!redrawn && key === `ac:${id}@${start}` ? anchors.map((s) => (
               <Anchor key={s.key} strip={s} author={author} heldLeft={heldLeft(s)} open={openKeys.has(s.key)} onKey={onKey} onFocus={setFocused} />
             )) : null}
-            <span data-kb-ac-seg={id} {...wholeAttr} {...(covered ? { 'aria-hidden': true, 'data-kb-quotable': 'hidden' } : null)}>{words}</span>
+            <span data-kb-ac-seg={id} {...wholeAttr} {...(covered ? { 'aria-hidden': true, 'data-kb-quotable': 'hidden' } : null)}>{drawn ?? words}</span>
           </Fragment>
         ),
         ...(room > 0 ? { trail: (key: string) => <span key={key} className="dw-ac-room" aria-hidden="true" data-kb-quotable="hidden" data-kb-ac-room={end} {...wholeAttr}>{' '.repeat(room)}</span> } : null),

@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test';
  * A theme may set the board's headings in a face of its own (minimal-green plan, Task 1). The engine's own stylesheets alone (no
  * instance's files) are loaded in a real browser with a small markup of each heading piece, and `font-family` is read. Unset, every
  * heading piece is the monospace (the 2003 board), as `.kb-bb-code` is. Only the family is read: each selector changed one
- * word of a `font:` shorthand, so size and weight are untouched. An instance's own head bands (Divided World's `.dw-fold-bar`) are
+ * word of a `font:` shorthand, so size and weight are untouched. An instance's own head bands are
  * the instance's to test, not this engine spec's. With `--kb-font-heading` set, each heading piece takes it while
  * `.kb-bb-code`, `.kb-mono` and `.kb-origin-head` (inside a post) keep the monospace. A guard that has been red: before the selectors
  * read the token, the "set" case fails on every piece.

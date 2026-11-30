@@ -165,8 +165,8 @@ const HISS = 'steel-chair.extinguisher-hiss';
 /** An object that borrows another's takes says its own words for them: `hitCaption` and `settleCaption` replace the slot's caption (the slot's ink stays). */
 const SOUNDS: Readonly<Record<ThrownObject, { readonly hit: string; readonly settle: string; readonly settles: number; readonly hitCaption?: string; readonly settleCaption?: string }>> = Object.freeze({
   chair: { hit: 'steel-chair.hit', settle: 'steel-chair.settle', settles: 4 },
-  can: { hit: 'steel-chair.hit', settle: 'steel-chair.settle', settles: 4, hitCaption: 'A trash can bangs', settleCaption: 'A trash can clatters to the floor' },
-  ladder: { hit: 'steel-chair.hit', settle: 'steel-chair.ladder-settle', settles: 2, hitCaption: 'A ladder clangs' },
+  can: { hit: 'steel-chair.hit', settle: 'steel-chair.settle', settles: 4, hitCaption: 'Can bangs' },
+  ladder: { hit: 'steel-chair.hit', settle: 'steel-chair.ladder-settle', settles: 2, hitCaption: 'Ladder clangs' },
   extinguisher: { hit: 'steel-chair.extinguisher-hit', settle: 'steel-chair.extinguisher-settle', settles: 2 },
 });
 /**
@@ -363,8 +363,41 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
   const paintNow = useRef<() => void>(() => {});
   const latest = useRef<{ live: readonly CardPlay[]; sound: typeof sound; met: typeof met; bend: Bend | null }>({ live, sound, met, bend: null });
   latest.current = { live, sound, met, bend: latest.current.bend };
+  /* The room's height now, from the live plays' objects. */
+  const roomNow = useCallback((): number => roomHeightOf(latest.current.live.map((p) => objectOf(p.id))), []);
 
   const key = live.map((p) => p.id).join('|');
+  /* The room is the body's, marked on it and on the host (steel-chair.css): the nearest content area the host is in, so a chair in the ORIGIN
+     box makes room in the box and not in the opening post's body around it. It is layout and shows nothing early, so it is made whether or
+     not the post is covered: the post is its full height before a curtain opens, and the room is there from the moment a play is live, so the
+     post does not grow when a run starts. Its height is the tallest rest of the objects the live plays rolled (chair.ts `roomHeightOf`). One
+     effect draws all of a post's chairs, so the mark has one owner, and this cleanup takes both marks off. */
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    let area: HTMLElement | null = null;
+    const give = (next: HTMLElement | null): void => {
+      if (area && area !== next) { area.removeAttribute(ROOM_MARK); area.style.removeProperty(ROOM_VAR); }
+      area = next;
+      const px = `${roomNow()}px`;
+      next?.setAttribute(ROOM_MARK, '');
+      next?.style.setProperty(ROOM_VAR, px);
+      el.toggleAttribute('data-kb-bleed', next !== null);
+      el.style.setProperty(ROOM_VAR, px);
+    };
+    give(bodyOf(el));
+    /* A host moved under another content area (covered or not) is noticed here, not by the run: a host removed and put back changes its size and
+       so wakes this observer, whose one `closest` lookup finds the area again. It watches the host alone, never the document. */
+    const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { const next = bodyOf(el); if (next !== area) give(next); }) : null;
+    watch?.observe(el);
+    return () => {
+      watch?.disconnect();
+      give(null);
+      el.removeAttribute('data-kb-bleed');
+      el.style.removeProperty(ROOM_VAR);
+    };
+  }, [key, roomNow]);
+
   useEffect(() => {
     const el = host.current, chairLayer = layer.current, dentLayer = shading.current;
     const glowLayer = glows.current;
@@ -381,9 +414,6 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
     let box: BodyBox = { left: 0, top: 0, w: 0, h: 0 };
     let geoNow: Geo | null = null;
     let body: HTMLElement | null = null;
-    /* The body that carries the room's mark: set only by `giveRoom`, so that a run cleared (which forgets `body`) or an effect moved before
-       its first measure cannot leave a mark that nothing will take off. */
-    let marked: HTMLElement | null = null;
     /* Where the bend is set (the content area, or null for the host's own where there is none), while one is; and the element the shake's attribute is on. */
     let bentOn: { area: HTMLElement | null } | null = null;
     let shaken: HTMLElement | null = null;
@@ -411,26 +441,6 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
     /* The lid's own generator: from the run's seed and the play's id, so that none of the numbers a throw draws (this can's or any other's) is moved. */
     let lidSeed = 0;
 
-    /* The room is the body's, marked on it and on the host (steel-chair.css): the nearest content area the host is in, so a chair in the ORIGIN
-       box makes room in the box and not in the opening post's body around it. One effect draws all of a post's chairs, so the mark has one
-       owner, and the cleanup below takes both marks off. */
-    const giveRoom = (next: HTMLElement | null): void => {
-      if (marked && marked !== next) { marked.removeAttribute(ROOM_MARK); marked.style.removeProperty(ROOM_VAR); }
-      marked = next;
-      next?.setAttribute(ROOM_MARK, '');
-      el.toggleAttribute('data-kb-bleed', next !== null);
-      giveHeight();
-    };
-    /* The room's height is the tallest rest of the objects the live plays rolled (chair.ts `roomHeightOf`); it changes as plays come and go. */
-    const roomNow = (): number => roomHeightOf(latest.current.live.map((p) => objectOf(p.id)));
-    const giveHeight = (): void => {
-      const px = `${roomNow()}px`;
-      marked?.style.setProperty(ROOM_VAR, px);
-      el.style.setProperty(ROOM_VAR, px);
-    };
-    /* The room is there from the moment a play is live, as the old `:has(.dw-chair)` rule gave it, so the post does not grow when a run starts. */
-    giveRoom(bodyOf(el));
-
     /* The bend (engine `setBend`) is given up first where the body it stands on is not the one found now, or is no longer wanted. */
     const unbend = (): void => {
       if (!bentOn) return;
@@ -454,7 +464,6 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
         if (body) size?.unobserve(body);
         if (next) size?.observe(next);
         body = next;
-        giveRoom(next);
         rebend();
         /* A shake still running on the old area ends with it (a quarter second at most); the next hit shakes the new one. */
         if (shaken && shaken !== (next ?? el)) { shaken.removeAttribute(SHAKE_MARK); shaken = null; }
@@ -818,7 +827,6 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
           bodyOfPlay.delete(play); playOfBody.delete(id); growing.delete(play); caches.delete(play);
         }
         due = due.filter((d) => ids.has(d.play.id));
-        giveHeight();
         setChairs((c) => c.filter((id) => ids.has(id)));
         setDents((d) => d.filter((x) => ids.has(x.play)));
         const fresh = plays.filter((p) => !bodyOfPlay.has(p.id) && !due.some((d) => d.play.id === p.id));
@@ -840,8 +848,6 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
     return () => {
       stopArm();
       clearTimeout(armTimer);
-      giveRoom(null);
-      el.removeAttribute('data-kb-bleed');
       /* The drawn chairs and dents go with the run that drew them: kept through a re-arm (reduced motion or the moment changing), an old
          dent would stand at its old place while the new run's chair is aimed elsewhere, and the reduced path skips a play that has a dent. */
       clearRun(true);

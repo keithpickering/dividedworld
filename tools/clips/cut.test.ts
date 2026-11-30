@@ -9,24 +9,33 @@ import { cutArgs, parseTime, upsertRow } from './cut.ts';
 
 const base = { source: 'in.mp4', start: '1:02.5', end: '1:30', lufs: -18 };
 
-test('cutArgs gives the webm its listed flags, in order', () => {
-  assert.deepEqual(cutArgs({ ...base, out: 'a.webm', kind: 'webm' }), [
-    '-y', '-hide_banner', '-nostats', '-ss', '1:02.5', '-to', '1:30', '-i', 'in.mp4',
-    '-vf', 'scale=-2:360', '-ac', '1', '-af', 'loudnorm=I=-18:TP=-1:LRA=11',
-    '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuv420p', '-b:v', '180k', '-c:a', 'libopus', '-b:a', '40k', '-cues_to_front', '1', 'a.webm',
+const head = ['-y', '-hide_banner', '-nostats', '-ss', '1:02.5', '-to', '1:30', '-i', 'in.mp4', '-vf', 'scale=-2:360'];
+const audio = ['-ac', '1', '-af', 'loudnorm=I=-18:TP=-1:LRA=11'];
+
+test('cutArgs gives the webm two passes, the first writing only its log', () => {
+  const vp9 = ['-c:v', 'libvpx-vp9', '-pix_fmt', 'yuv420p', '-b:v', '180k'];
+  assert.deepEqual(cutArgs({ ...base, out: 'a.webm', kind: 'webm', passlog: '/t/a-webm' }), [
+    [...head, ...vp9, '-pass', '1', '-passlogfile', '/t/a-webm', '-an', '-f', 'null', '-'],
+    [...head, ...audio, ...vp9, '-pass', '2', '-passlogfile', '/t/a-webm', '-c:a', 'libopus', '-b:a', '40k', '-cues_to_front', '1', 'a.webm'],
   ]);
 });
 
-test('cutArgs gives the mp4 its listed flags, in order', () => {
-  assert.deepEqual(cutArgs({ ...base, out: 'a.mp4', kind: 'mp4' }), [
-    '-y', '-hide_banner', '-nostats', '-ss', '1:02.5', '-to', '1:30', '-i', 'in.mp4',
-    '-vf', 'scale=-2:360', '-ac', '1', '-af', 'loudnorm=I=-18:TP=-1:LRA=11',
-    '-c:v', 'libx264', '-profile:v', 'main', '-pix_fmt', 'yuv420p', '-b:v', '260k', '-c:a', 'aac', '-b:a', '48k', '-movflags', '+faststart', 'a.mp4',
+test('cutArgs gives the mp4 its one run, as it always has', () => {
+  assert.deepEqual(cutArgs({ ...base, out: 'a.mp4', kind: 'mp4', passlog: '/t/a-mp4' }), [
+    [...head, ...audio, '-c:v', 'libx264', '-profile:v', 'main', '-pix_fmt', 'yuv420p', '-b:v', '260k', '-c:a', 'aac', '-b:a', '48k', '-movflags', '+faststart', 'a.mp4'],
   ]);
+});
+
+test("the webm's pass 1 writes no audio and no file, and both passes share the log", () => {
+  const [one, two] = cutArgs({ ...base, out: 'a.webm', kind: 'webm', passlog: '/t/x' });
+  assert.ok(one.includes('-an') && one.at(-1) === '-' && !one.some((a) => a.startsWith('loudnorm')));
+  assert.equal(one[one.indexOf('-passlogfile') + 1], '/t/x');
+  assert.equal(two[two.indexOf('-passlogfile') + 1], '/t/x');
+  assert.equal(two.at(-1), 'a.webm');
 });
 
 test('cutArgs takes the loudness target it is given', () => {
-  assert.ok(cutArgs({ ...base, lufs: -20, out: 'a.mp4', kind: 'mp4' }).includes('loudnorm=I=-20:TP=-1:LRA=11'));
+  assert.ok(cutArgs({ ...base, lufs: -20, out: 'a.mp4', kind: 'mp4', passlog: '/t/x' })[0].includes('loudnorm=I=-20:TP=-1:LRA=11'));
 });
 
 test('parseTime reads SS, MM:SS and HH:MM:SS.mmm', () => {

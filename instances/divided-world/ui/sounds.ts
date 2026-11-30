@@ -53,10 +53,10 @@ import { barsBytes, cardBytes, hissBytes, weatherBytes } from './tune-it-out/aud
 const LAUGH = 'The audience laughs';
 const CHEER = 'The audience cheers';
 const BOO = 'The audience boos';
-const CLATTER = 'A chair clatters to the floor';
-/** The can-settle takes are the lid landing out of sight, a beat after it leaves (steel-chair/Effect.tsx plays them LID_LANDS_MS after the hit); the can itself uses the chair's sounds. */
-const LID_LANDS = 'A trash can lid clatters down somewhere';
-const SLAMS = 'A heavy metal door slams shut';
+/** The landings: the chair's settles, the ladder's, and the can-settle takes, which are the lid landing out of sight a beat after the can leaves (steel-chair/Effect.tsx plays them LID_LANDS_MS after the hit). The can itself uses the chair's sounds. They share one caption, so the caption stack counts them on one line. */
+const CLATTER = 'Clatter';
+const CLUNK = 'Clunk';
+const SLAMS = 'Door slams';
 
 /** The loudness every sound is brought to, in LUFS. */
 export const TARGET_LUFS = -18;
@@ -109,24 +109,24 @@ export const sounds: SoundsUi = Object.freeze({
     slot('laugh-track.chip-laugh', 'chip/chip-laugh.wav', chipLaugh, LAUGH, 'var(--kb-pepperoni)'),
     slot('laugh-track.chip-cheer', 'chip/chip-cheer.wav', chipCheer, CHEER, 'var(--kb-sweet)', { level: 0.8 }),
     slot('laugh-track.chip-boo', 'chip/chip-boo.wav', chipBoo, BOO, 'var(--kb-salty)', { level: 0.8 }),
-    slot('steel-chair.hit', 'steel-chair-hit.mp3', steelChairHit, 'A steel chair clangs', 'var(--kb-salty)'),
+    slot('steel-chair.hit', 'steel-chair-hit.mp3', steelChairHit, 'Chair clangs', 'var(--kb-salty)'),
     slot('steel-chair.settle-1', 'steel-chair-settle-1.mp3', steelChairSettle1, CLATTER, 'var(--kb-salty)'),
     slot('steel-chair.settle-2', 'steel-chair-settle-2.mp3', steelChairSettle2, CLATTER, 'var(--kb-salty)'),
     slot('steel-chair.settle-3', 'steel-chair-settle-3.mp3', steelChairSettle3, CLATTER, 'var(--kb-salty)'),
     slot('steel-chair.settle-4', 'steel-chair-settle-4.mp3', steelChairSettle4, CLATTER, 'var(--kb-salty)'),
-    slot('steel-chair.can-settle-1', 'steel-chair-can-settle-1.mp3', steelChairCanSettle1, LID_LANDS, 'var(--kb-salty)'),
-    slot('steel-chair.can-settle-2', 'steel-chair-can-settle-2.mp3', steelChairCanSettle2, LID_LANDS, 'var(--kb-salty)'),
-    slot('steel-chair.ladder-settle-1', 'steel-chair-ladder-settle-1.mp3', steelChairLadderSettle1, 'A ladder clatters to the floor', 'var(--kb-salty)'),
-    slot('steel-chair.ladder-settle-2', 'steel-chair-ladder-settle-2.mp3', steelChairLadderSettle2, 'A ladder clatters to the floor', 'var(--kb-salty)'),
-    slot('steel-chair.extinguisher-hit', 'steel-chair-extinguisher-hit.mp3', steelChairExtinguisherHit, 'A fire extinguisher thunks', 'var(--kb-salty)'),
-    slot('steel-chair.extinguisher-settle-1', 'steel-chair-extinguisher-settle-1.mp3', steelChairExtinguisherSettle1, 'A fire extinguisher clunks to the floor', 'var(--kb-salty)'),
-    slot('steel-chair.extinguisher-settle-2', 'steel-chair-extinguisher-settle-2.mp3', steelChairExtinguisherSettle2, 'A fire extinguisher clunks to the floor', 'var(--kb-salty)'),
-    slot('steel-chair.extinguisher-hiss', 'steel-chair-extinguisher-hiss.mp3', steelChairExtinguisherHiss, 'A fire extinguisher hisses', 'var(--kb-salty)'),
+    slot('steel-chair.can-settle-1', 'steel-chair-can-settle-1.mp3', steelChairCanSettle1, CLATTER, 'var(--kb-salty)'),
+    slot('steel-chair.can-settle-2', 'steel-chair-can-settle-2.mp3', steelChairCanSettle2, CLATTER, 'var(--kb-salty)'),
+    slot('steel-chair.ladder-settle-1', 'steel-chair-ladder-settle-1.mp3', steelChairLadderSettle1, CLATTER, 'var(--kb-salty)'),
+    slot('steel-chair.ladder-settle-2', 'steel-chair-ladder-settle-2.mp3', steelChairLadderSettle2, CLATTER, 'var(--kb-salty)'),
+    slot('steel-chair.extinguisher-hit', 'steel-chair-extinguisher-hit.mp3', steelChairExtinguisherHit, 'Extinguisher thunks', 'var(--kb-salty)'),
+    slot('steel-chair.extinguisher-settle-1', 'steel-chair-extinguisher-settle-1.mp3', steelChairExtinguisherSettle1, CLUNK, 'var(--kb-salty)'),
+    slot('steel-chair.extinguisher-settle-2', 'steel-chair-extinguisher-settle-2.mp3', steelChairExtinguisherSettle2, CLUNK, 'var(--kb-salty)'),
+    slot('steel-chair.extinguisher-hiss', 'steel-chair-extinguisher-hiss.mp3', steelChairExtinguisherHiss, 'Extinguisher hisses', 'var(--kb-salty)'),
     slot('its-curtains.drumroll', 'its-curtains-drumroll.mp3', itsCurtainsDrumroll, 'Drumroll', 'var(--kb-pepperoni)', { loop: true, level: 0.8 }),
     slot('its-curtains.crash', 'its-curtains-crash.mp3', itsCurtainsCrash, 'Cymbal crash', 'var(--kb-pepperoni)'),
-    slot('its-curtains.whoosh', 'its-curtains-whoosh.mp3', itsCurtainsWhoosh, 'Curtain whooshes open', 'var(--kb-pepperoni)', { level: 0.9 }),
+    slot('its-curtains.whoosh', 'its-curtains-whoosh.mp3', itsCurtainsWhoosh, 'Curtain whooshes', 'var(--kb-pepperoni)', { level: 0.9 }),
     slot('its-curtains.tada', 'its-curtains-tada.mp3', itsCurtainsTada, 'Ta-da!', 'var(--kb-pepperoni)', { level: 0.9 }),
-    slot('below-the-fold.open', 'below-the-fold-open.mp3', belowTheFoldOpen, 'A heavy metal door creaks open', 'var(--kb-salty)'),
+    slot('below-the-fold.open', 'below-the-fold-open.mp3', belowTheFoldOpen, 'Door creaks open', 'var(--kb-salty)'),
     slot('below-the-fold.close', 'below-the-fold-close.mp3', belowTheFoldClose, SLAMS, 'var(--kb-salty)'),
     slot('below-the-fold.slam', 'below-the-fold-slam.mp3', belowTheFoldSlam, SLAMS, 'var(--kb-salty)'),
     slot('autocorrect.peek-fast-1', 'autocorrect-peek-fast-1.mp3', autocorrectPeekFast1, 'Tape lifts', 'var(--kb-pepperoni)'),

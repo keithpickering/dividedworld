@@ -28,7 +28,10 @@ export interface BodyBox {
 
 /** The content area an effect paints: the nearest element above `host` (or `host` itself) that carries the marker, or null where it paints only its own element. Found afresh each time: a takeover may move the element. */
 export function bodyOf(host: Element): HTMLElement | null {
-  return host.closest<HTMLElement>('[data-kb-content-area]');
+  const area = host.closest<HTMLElement>('[data-kb-content-area]');
+  /* A host in a row's layer or cover is drawn against the row (`rowOf`), whose box it fills. An area above the layer is another post's body that holds the row (the ORIGIN box in a post's words), never this host's: it is not the box. */
+  const row = host.closest('.kb-row-layer, .kb-row-cover');
+  return area && row && area.contains(row) ? null : area;
 }
 
 /**
@@ -148,4 +151,29 @@ export function wordsBoxOf(host: HTMLElement): HTMLElement | null {
   const own = bodyOf(host);
   for (const box of host.querySelectorAll<HTMLElement>(`[${WORDS_BOX}]`)) if (bodyOf(box) === own) return box;
   return null;
+}
+
+/**
+ * The row a post is drawn in (`data-kb-post-row`, thread/fold.tsx `FoldedRow`) as found from something inside one of its layers or covers (`.kb-row-layer`, `.kb-row-cover`): the nearest
+ * row, or null where `el` is in neither, such as inside the post's words. Instances find the row only through this, so nothing outside the engine names the row's class (a thread's
+ * post is `.kb-act-grid`, the ORIGIN box's row another).
+ */
+export function rowOf(el: Element): HTMLElement | null {
+  return el.closest('.kb-row-layer, .kb-row-cover') ? el.closest<HTMLElement>('[data-kb-post-row]') : null;
+}
+
+/**
+ * Whether `row` sits directly under a band: the ORIGIN box's head (`.kb-origin-head`) is its previous sibling. The band stays in view and no fill or flock reaches it (docs/plans/2026-11-29-origin-row-design.md,
+ * decision 2), so an effect that hangs over its row's border takes no room above such a row. The box is inside the opening post, so one that hangs elsewhere is bounded by that post, not by the posts around it.
+ */
+export function underBand(row: HTMLElement): boolean {
+  return row.previousElementSibling?.classList.contains('kb-origin-head') === true;
+}
+
+/**
+ * The content area of `row`: its child that carries `data-kb-content-area` (a thread's `.kb-act-main`, the ORIGIN box's `.kb-origin-area`, the front door's). Only a child: a nested ORIGIN box's
+ * area lies deeper and is that box's own, and an effect that fills the row asks this on every frame it judges, so it reads the row's children and never searches the post.
+ */
+export function areaOfRow(row: HTMLElement): HTMLElement | null {
+  return row.querySelector<HTMLElement>(':scope > [data-kb-content-area]');
 }

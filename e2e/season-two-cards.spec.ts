@@ -158,13 +158,15 @@ test('Heads Will Roll: a click catches a head, and its count rises after the gra
  * Poison `heads-ink`: the heads put back inside an inert element, as they were inside the ink's words. `heads-ink-lift`: the heads' layer not lifted over the ink (`data-kb-over-ink`), so a
  * press on a head starts a scrub too.
  */
-/* Three layers of Whoops! over Heads Will Roll, played after it: enough ink that a line of the words is covered, so the words are inert. */
+/* Three layers of Whoops! over Heads Will Roll, played after it: enough ink that a line of the words is covered. */
 const INKS: readonly Play[] = [2591, 202, 77].map((seed, i) => ({ card: 'whoops', id: `${PLAY.whoops}${i}`, layer: i + 1, config: { color: ['#19e3ff', '#ff3d7f', '#ffd23f'][i]!, seed } }));
 test('Heads Will Roll under Whoops! ink: a press on a head catches it at once, and scrubs nothing', async ({ page }) => {
   await page.clock.install({ time: Date.now() });
   await open(page, { ...HEADS, plays: [...HEADS.plays, ...INKS] });
   await expect(area(page).locator('canvas.kb-whoops-ink').first(), 'the ink is on the post').toBeAttached({ timeout: 10_000 });
-  await expect(area(page).locator('[data-kb-whoops-layout]'), 'the ink covers the words, so they are inert').toHaveAttribute('inert', '');
+  /* Under the cover contract ("An obstacle blocks only what it sits on") the ink's words are never inert as a whole: the words it covers are drawn covered, and the press gate holds them. */
+  await expect(area(page).locator('[data-kb-covered]').first(), 'the ink covers some of the words').toBeAttached({ timeout: 10_000 });
+  await expect(area(page).locator('[data-kb-whoops-layout]'), 'the words are not inert as a whole').not.toHaveAttribute('inert', '');
   const head = headOf(page, 'thumbs-up');
   await expect(head).toBeVisible();
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
@@ -404,7 +406,8 @@ test('Tune It Out: arrow keys turn each dial, and the snow and the roll change w
   /* The defect: a dial does not hear the arrow keys. Fails at "an arrow is one step". */
   await plant(page, 'tune-keys', () => document.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' && (e.target as Element).getAttribute('role') === 'slider') e.stopImmediatePropagation(); }, true), undefined);
   const kept = (await keptSet(page, PLAY.tune))!;
-  const snowOpacity = () => set(page).locator('.dw-tune-snow').evaluate((el) => Number((el as HTMLElement).style.opacity));
+  /* The snow's level as the set says it (`--dw-snow`, which the opacity follows through a transition), so a read is never caught mid-fade. */
+  const snowOpacity = () => set(page).locator('.dw-tune-snow').evaluate((el) => Number((el as HTMLElement).style.getPropertyValue('--dw-snow')));
   /* A step: each arrow is one step of the dial, a page key five. */
   await fine(page).focus();
   await page.keyboard.press('Home');

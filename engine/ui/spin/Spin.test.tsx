@@ -650,7 +650,8 @@ describe('the ORIGIN box\'s content area', () => {
     openSpun(w, spun);
     const box = await origin();
     await waitFor(() => expect(box).toHaveTextContent('post 2'));
-    expect([...box.children].map((c) => c.className)).toEqual(['kb-origin-head', 'kb-origin-byline', 'kb-origin-area']);
+    expect([...box.children].map((c) => c.className)).toEqual(['kb-origin-head', 'kb-origin-row']);
+    expect([...box.querySelector('.kb-origin-row')!.children].map((c) => c.className)).toEqual(['kb-origin-byline', 'kb-origin-area']);
     const inside = area(box)!;
     expect(inside, 'the box draws a .kb-origin-area[data-kb-content-area]').not.toBeNull();
     expect(box.querySelectorAll('[data-kb-content-area]')).toHaveLength(1);
@@ -850,7 +851,8 @@ describe('the ORIGIN box of a play-spun thread', () => {
     expect(box.querySelector('.kb-origin-area')!.contains(list), 'the list is not inside the content area').toBe(false);
     expect(list.closest('.kb-origin-foot'), 'the list stands in the box\'s foot').not.toBeNull();
     expect(list.closest('.kb-origin')).toBe(box);
-    expect([...box.children].map((c) => c.className)).toEqual(['kb-origin-head', 'kb-origin-area', 'kb-origin-foot']);
+    expect([...box.children].map((c) => c.className)).toEqual(['kb-origin-head', 'kb-origin-row']);
+    expect([...box.querySelector('.kb-origin-row')!.children].map((c) => c.className)).toEqual(['kb-origin-area', 'kb-origin-foot']);
   });
 
   test('a box spun from a post has no Reset, and neither has a box with no moment to show', async () => {
@@ -2106,5 +2108,132 @@ describe('the spin form\'s Board field', () => {
     await userEvent.click(link());
     const again = await boardSelect(within(article).getByRole('form', { name: 'Spin a thread from post 2' }));
     expect(again).toHaveDisplayValue('Off Topic');
+  });
+});
+
+/* The ORIGIN box draws the post's row (docs/plans/2026-11-29-origin-row-design.md, decisions 2 and 3): everything under the band stands in `.kb-origin-row`, and the row's covers, folds and fills are the thread's own. */
+describe('the ORIGIN box draws the post\'s row', () => {
+  const art = { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' };
+  const rowRules = (key: string): CardRules => ({
+    ...testInstance.cards[0]!, key, name: key, stack: 3, reaches: ['post'], lasts: { unit: 'day', count: 7 },
+    canApply: (t, e, _c, now) => landsOn({ key, reaches: ['post'], stack: 3 }, t, e, now),
+  });
+  const rowInstance: Instance = { ...testInstance, cards: [...testInstance.cards, rowRules('curtain'), rowRules('folder'), rowRules('inker'), rowRules('hold')] };
+  const rowCards: CardUi[] = [
+    { key: 'curtain', art, describe: () => 'x', Effect: ({ children }: EffectProps) => <>{children}</>, coversRow: true, Cover: ({ cover }) => <div data-testid="cover"><button type="button" onClick={cover.open}>open the curtain</button></div> },
+    { key: 'folder', art, describe: () => 'x', Effect: ({ children }: EffectProps) => <>{children}</>, foldsRow: true },
+    { key: 'inker', art, describe: () => 'x', Effect: ({ children }: EffectProps) => <div data-testid="ink">{children}</div>, fillsRow: true },
+    { key: 'hold', art, describe: () => 'x', Effect: ({ children }: EffectProps) => <>{children}</>, takeover: true },
+  ];
+  const openRow = (w: ReturnType<typeof threadWorld>, thread: string) =>
+    renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}`, instance: rowInstance, cards: rowCards });
+  const row = (box: HTMLElement) => box.querySelector<HTMLElement>('.kb-origin-row');
+
+  test('a live Cover is drawn inside the row, the band stays outside it, and the byline, link and marks stay live', async () => {
+    const w = threadWorld(3);
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'curtain', { message: 'shut' });
+    const spun = await spinFrom(w, w.ids[1]!);
+    openRow(w, spun);
+    const box = await origin();
+    const inside = await waitFor(() => { const r = row(box); expect(r).not.toBeNull(); return r!; });
+    const cover = await within(inside).findByTestId('cover');
+    expect(inside).toContainElement(cover);
+    const head = box.querySelector<HTMLElement>('.kb-origin-head')!;
+    expect(inside.contains(head), 'the band is outside the row').toBe(false);
+    const link = within(head).getByRole('link', { name: /#2 in A short thread/u });
+    expect(link.closest('[inert]'), 'the band\'s link is not inert').toBeNull();
+    expect(head.querySelector('.kb-mark')!.closest('[inert]'), 'the band\'s marks are not inert').toBeNull();
+    expect(head.querySelector('.kb-mark')!.getAttribute('tabindex')).not.toBe('-1');
+    await userEvent.click(within(inside).getByRole('button', { name: 'open the curtain' }));
+    expect(within(inside).queryByTestId('cover')).toBeNull();
+  });
+
+  test('a card that folds the row draws the bar in the box and hides the byline and area until it is pressed', async () => {
+    const w = threadWorld(3);
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'folder', { message: 'fold' });
+    const spun = await spinFrom(w, w.ids[1]!);
+    openRow(w, spun);
+    const box = await origin();
+    const bar = await waitFor(() => { const b = box.querySelector<HTMLElement>('.kb-fold-bar'); expect(b).not.toBeNull(); return b!; });
+    expect(box.querySelector('.kb-fold-marks'), 'the ORIGIN bar has no marks anchor').toBeNull();
+    expect(row(box)).toHaveAttribute('hidden');
+    expect(row(box)).toContainElement(box.querySelector('.kb-origin-byline'));
+    expect(row(box)).toContainElement(box.querySelector('.kb-origin-area'));
+    expect(row(box)!.contains(box.querySelector('.kb-origin-head'))).toBe(false);
+    await userEvent.click(within(bar).getByRole('button', { name: /^Show post #2 by Pipewrench/u }));
+    expect(row(box)).not.toHaveAttribute('hidden');
+  });
+
+  test('a card that fills the row mounts its effect in the box\'s row layer', async () => {
+    const w = threadWorld(3);
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'inker', { message: 'ink' });
+    const spun = await spinFrom(w, w.ids[1]!);
+    openRow(w, spun);
+    const box = await origin();
+    const layer = await waitFor(() => { const l = row(box)?.querySelector<HTMLElement>('.kb-row-layer[data-kb-card="inker"]'); expect(l).toBeTruthy(); return l!; });
+    await waitFor(() => expect(layer.querySelector('[data-testid="ink"]')).not.toBeNull());
+  });
+
+  test('a box spun from a play whose moment held a fold draws the fold from the moment', async () => {
+    const w = threadWorld(3);
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'folder', { message: 'fold' });
+    w.fake.clock.advance(60_000);
+    const hold = w.fake.seed.card(w.spritey, w.ids[1]!, 'hold', { message: 'read it' });
+    const spun = await spinFrom(w, hold, 'About that hold');
+    openRow(w, spun);
+    const box = await origin();
+    await waitFor(() => expect(box.querySelector('.kb-fold-bar')).not.toBeNull());
+    expect(row(box)).toHaveAttribute('hidden');
+  });
+  /* A live box opened to As it landed from its marks: the moment's plays make the box's row (Post.tsx does the same in a thread). */
+  const landedLive = async (w: ReturnType<typeof threadWorld>, first: string) => {
+    const played = w.fake.seed.card(w.spritey, w.ids[1]!, first, { message: 'first' });
+    w.fake.clock.advance(60_000);
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'hold', { message: 'read it' });
+    w.fake.clock.advance(60_000);
+    w.fake.seed.cardEnd(played);
+    w.fake.clock.advance(60_000);
+    const spun = await spinFrom(w, w.ids[1]!, 'About the post');
+    openRow(w, spun);
+    const box = await origin();
+    await waitFor(() => expect(row(box)).not.toBeNull());
+    await userEvent.click(await within(box).findByRole('button', { name: /^hold, 1 play/u }));
+    const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
+    await userEvent.click(within(lens).getByRole('button', { name: /^1 play · Spritey/u }));
+    await userEvent.click(within(lens).getByRole('button', { name: 'As it landed' }));
+    await within(box).findByRole('group', { name: /^As it landed/u, hidden: true });
+    return { box, lens };
+  };
+
+  test('a live box opened to As it landed draws the moment\'s curtain over its row, and Back to now returns the live row', async () => {
+    const w = threadWorld(3);
+    const { box } = await landedLive(w, 'curtain');
+    await waitFor(() => expect(within(box).queryByTestId('cover'), 'the moment\'s curtain is drawn').not.toBeNull());
+    expect(row(box)).toContainElement(within(box).getByTestId('cover'));
+    await userEvent.click(within(box).getByRole('button', { name: 'Back to now' }));
+    await waitFor(() => expect(within(box).queryByTestId('cover'), 'the curtain ended live').toBeNull());
+    expect(within(box).queryByRole('group', { name: /^As it landed/u })).toBeNull();
+  });
+
+  test('Esc returns the live row with no cover', async () => {
+    const w = threadWorld(3);
+    const { box } = await landedLive(w, 'curtain');
+    await waitFor(() => expect(within(box).queryByTestId('cover')).not.toBeNull());
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(within(box).queryByTestId('cover')).toBeNull());
+  });
+
+  test('the Lens\'s close returns the live row with no cover', async () => {
+    const w = threadWorld(3);
+    const { box, lens } = await landedLive(w, 'curtain');
+    await waitFor(() => expect(within(box).queryByTestId('cover')).not.toBeNull());
+    await userEvent.click(within(lens).getByRole('button', { name: /^close/iu }));
+    await waitFor(() => expect(within(box).queryByTestId('cover')).toBeNull());
+  });
+
+  test('a live box opened to As it landed with a Below the Fold moment draws the fold\'s bar in the box', async () => {
+    const w = threadWorld(3);
+    const { box } = await landedLive(w, 'folder');
+    await waitFor(() => expect(box.querySelector('.kb-fold-bar')).not.toBeNull());
   });
 });

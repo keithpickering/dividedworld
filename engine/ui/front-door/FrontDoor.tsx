@@ -12,8 +12,8 @@
  * open a mark's Lens and scrub a splat there with its keyboard path, as in play ("An accessible path costs what the obstacle costs"),
  * and nothing is sent anywhere: a reload brings back the thread as the instance wrote it. The postbits are not links, and there is no
  * Quote, Spin, Edit, Report, permalink, Go to post or As it landed: a sample thread has nowhere for them to go.
- * A post wearing a card that folds the row (`CardUi.foldsRow`) folds it as a thread's does (`thread/fold.tsx`): a bar with the marks in it, the row behind,
- * the visitor's own press to open it. Its plays are live at the staged instant, since no clock is read.
+ * The door's post has the whole row (`usePostRow`, thread/row.tsx), as a thread's has: a card that folds the row (`CardUi.foldsRow`) draws a bar with the marks in it and the row behind,
+ * for the visitor's own press to open; a card that covers it (`coversRow`) draws its `Cover` over it, and one that fills it (`fillsRow`) its effect in the row's layer. Its plays are live at the staged instant, since no clock is read.
  *
  * The door is also the first page's impact (docs/plans/2026-11-27-front-door-impact-design.md, section 1): for a visitor it stages bright effects
  * (`stageEffects`, unless the device asks for more contrast or forced colors) and, when a staged play's card has sounds, the game bus
@@ -27,6 +27,7 @@ import { coatsOf, paintedCount } from '../../rules/surface.ts';
 import { BbCode } from '../bbcode/render.tsx';
 import { stageEffects } from '../appearance.ts';
 import { stageSound } from '../audio/sound.ts';
+import type { EffectProps } from '../cards/types.ts';
 import { PostEffects, WriteLateNote } from '../cards/Effects.tsx';
 import { LensProvider } from '../cards/Lens.tsx';
 import { PostMarks } from '../cards/Marks.tsx';
@@ -40,7 +41,8 @@ import { createMine, type Mine } from '../reactions/mine.ts';
 import { Reactions } from '../reactions/Reactions.tsx';
 import { useLocation } from '../router.tsx';
 import { StagedCtx } from '../staged.ts';
-import { FoldedRow, useRowFolding } from '../thread/fold.tsx';
+import { FoldedRow } from '../thread/fold.tsx';
+import { usePostRow } from '../thread/row.tsx';
 import { createTallies, type Tallies } from '../thread/tallies.ts';
 import type { FrontDoorCharacter } from '../types.ts';
 import { PersonaMark } from '../updates/Persona.tsx';
@@ -88,6 +90,7 @@ interface Staged { readonly act: Act; readonly person: PostbitPerson | undefined
 interface Stores { readonly plays: Plays; readonly tallies: Tallies; readonly mine: Mine }
 
 const noSpin = () => {};
+const stagedRelease: EffectProps['release'] = async () => ({ ok: false, error: 'nothing on the front door is saved' });
 
 function Post({ staged, stores, nameOf }: { readonly staged: Staged; readonly stores: Stores; readonly nameOf: (c: Id | null) => string }) {
   const { act, person } = staged;
@@ -99,14 +102,15 @@ function Post({ staged, stores, nameOf }: { readonly staged: Staged; readonly st
   /* A post wearing a card that folds the row is drawn as the thread draws it (thread/fold.tsx): a bar with the marks in it, and the row behind. A staged post's plays are live at the staged instant. */
   const { ui } = useKayfa();
   const ref = useRef<HTMLElement>(null);
-  const fold = useRowFolding({ plays: stores.plays, actId: act.id, eligible: true, now: Date.parse(STAGED_AT), cards: ui.cards, article: ref });
+  /* Staged stores send nothing, so a Cover's release is refused: nothing the visitor does here is saved. */
+  const { fold, cover, fill } = usePostRow({ plays: stores.plays, actId: act.id, eligible: true, now: Date.parse(STAGED_AT), cards: ui.cards, order: ui.rowOrder, article: ref, release: stagedRelease });
   return (
     <article
       ref={ref} id={`front-door-post-${seq}`} className="kb-act" aria-labelledby={`front-door-post-${seq}-title`} data-kb-seq={seq} data-kb-kind="post" data-kb-postbit="side"
       data-kb-fold={fold.folding ? (fold.folded ? 'open' : 'folded') : undefined}
     >
       <h2 id={`front-door-post-${seq}-title`} className="kb-visually-hidden">Post {seq} by {name}</h2>
-      <FoldedRow fold={fold} id={`front-door-post-${seq}-row`} bar={{ person, name, spoken: name, seq, marks }}>
+      <FoldedRow fold={fold} cover={cover} fill={fill} id={`front-door-post-${seq}-row`} bar={{ person, name, spoken: name, seq, marks }}>
         {person && <Postbit person={person} layout="side" link={false} />}
         <header className="kb-act-meta">{!fold.folding && marks}<span className="kb-act-number">#{seq}</span></header>
         <div className="kb-act-main" data-kb-content-area>

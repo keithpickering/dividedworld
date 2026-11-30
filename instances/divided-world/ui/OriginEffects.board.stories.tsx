@@ -14,6 +14,12 @@
  * - `ChairLanded`: a post that reads `!` with Steel Chair on it, spun from the play, so the box shows the play's moment (issue #768). `ChairLandedPhone`: the same at the phone's width.
  * - `HotBox`: three lines with Hot Box on it, live. `Chair`: three lines with Steel Chair on it, live. `ChairShort`: one short line with Steel Chair.
  * - `GlitterOver`: Glitter Bomb on the character who spun the thread (who also has a post on its first page, as the server requires), the box a plain post by another character, live, over the glittered opening post.
+ * - `Curtains` (and its `Phone` twin): It's Curtains, a red curtain, on a three-line post live in the box: it hangs over the box's row under the band, border to border, and the band stays pressable.
+ * - `CurtainsOverChair`: a Steel Chair under It's Curtains on the post, live: the box's height is the same before the curtain opens and after.
+ * - `Fold` (and its `Phone` twin): Below the Fold on a three-line post, live: the row folds to a short bar under the band, and a press unfolds it (the box grows with motion).
+ * - `FoldLanded`: a thread spun from a Below the Fold play, so the box shows the moment's fold, "as it landed".
+ * - `CurtainsLanded`: It's Curtains played and ended on a post the box shows live; opened to As it landed from the box's marks, the moment's curtain covers the box's row.
+ * - `TuneItOut` and `AdFlock` (above): their layers cover the box's row under the band.
  * - `Under`: a plain post in the box (with a 4D Chess play, which draws nothing, so that it has a mark), and Whoops! and Hot Box on the spin's opening post around it: the box stands above them and takes none of their presses.
  *
  * The spin is made through the fake's own `spin`, by the signed-in player's character, and the thread is read once it has answered. The plays on the
@@ -62,7 +68,7 @@ declare global {
   }
 }
 
-type Case = 'whoops' | 'landed' | 'fab' | 'bright' | 'glitter' | 'hotbox' | 'hotbox-landed' | 'chair' | 'chair-short' | 'can' | 'extinguisher' | 'ladder' | 'mixed' | 'chair-landed' | 'chair-whoops' | 'glitter-whoops' | 'under' | 'over' | 'heads' | 'slog' | 'tune' | 'adflock' | 'present';
+type Case = 'whoops' | 'landed' | 'fab' | 'bright' | 'glitter' | 'hotbox' | 'hotbox-landed' | 'chair' | 'chair-short' | 'can' | 'extinguisher' | 'ladder' | 'mixed' | 'chair-landed' | 'chair-whoops' | 'glitter-whoops' | 'under' | 'over' | 'heads' | 'slog' | 'tune' | 'adflock' | 'present' | 'curtains' | 'curtains-chair' | 'fold' | 'fold-landed' | 'curtains-landed';
 
 const DAY = 86_400_000;
 const MINUTE = 60_000;
@@ -106,7 +112,7 @@ const worldOf = (shown: Case): World => (fake, instance) => {
   const board = instance.boards.find((b) => !b.system)!.slug;
   const made = fake.seed.thread(board, author, 'Ranking every Mario Kart', 'Ranking every Mario Kart, worst to best.');
   const now = fake.clock.now();
-  const words = shown === 'whoops' || shown === 'landed' || shown === 'hotbox' || shown === 'hotbox-landed' || shown === 'chair' || shown === 'can' || shown === 'extinguisher' || shown === 'ladder' || shown === 'mixed' || shown === 'chair-whoops' || shown === 'heads' || shown === 'slog' || shown === 'tune' || shown === 'adflock' || shown === 'present' ? THREE
+  const words = shown === 'whoops' || shown === 'landed' || shown === 'hotbox' || shown === 'hotbox-landed' || shown === 'chair' || shown === 'can' || shown === 'extinguisher' || shown === 'ladder' || shown === 'mixed' || shown === 'chair-whoops' || shown === 'heads' || shown === 'slog' || shown === 'tune' || shown === 'adflock' || shown === 'present' || shown === 'curtains' || shown === 'curtains-landed' || shown === 'curtains-chair' || shown === 'fold' || shown === 'fold-landed' ? THREE
     : shown === 'chair-short' ? SHORT
       : shown === 'chair-landed' ? BANG
         : shown === 'bright' ? QUOTED
@@ -118,7 +124,7 @@ const worldOf = (shown: Case): World => (fake, instance) => {
      A search over 60000 seeds for one that clears the threshold over a whole byline band and the corner at every size of that spread found none (a splat is centered, and the byline is a thin strip at the top-left), so the spec reads along the byline's own row for a run of solid ink and does not rely on one point. A splat is only where its seed put it. */
   const whoops = () => ({ layer: 1, live: true, config: { color: CYAN, seed: 2591 }, message: 'cyan, obviously' });
   fake.signInAs(player);
-  quiet = shown === 'under' || shown === 'bright' || shown === 'chair-landed' || shown === 'chair-whoops' || shown === 'hotbox-landed' || shown === 'glitter-whoops';
+  quiet = shown === 'curtains' || shown === 'curtains-landed' || shown === 'curtains-chair' || shown === 'fold' || shown === 'fold-landed' || shown === 'under' || shown === 'bright' || shown === 'chair-landed' || shown === 'chair-whoops' || shown === 'hotbox-landed' || shown === 'glitter-whoops';
   /*
    * The opening post's own plays, seeded on the spin's own Act once the spin has answered: a spun thread's opening Act is a post for every card (cards on a spun
    * thread, docs/plans/2026-11-16-cards-on-a-spun-thread-design.md), so `FabBright`'s Feelin' Fab and `Under`'s Whoops! and Hot Box on the opening post are plays the
@@ -181,6 +187,27 @@ const worldOf = (shown: Case): World => (fake, instance) => {
       });
     }
     fake.seed.card(caster, post, cardOf(instance.cards, key).key, { layer: 1, live: true, config: {}, message: 'Season Two', id: `00000000-0000-4000-8000-0000000002${{ heads: '01', slog: '02', tune: '03', adflock: '04', present: '05' }[shown]}` });
+  }
+  /* The row's covers and folds (docs/plans/2026-11-29-origin-row-design.md): It's Curtains and Below the Fold on a post shown live in the box, and the fold's play as a moment. Every card is met, so that no tip hangs off a mark. */
+  if (shown === 'curtains') fake.seed.card(caster, post, cardOf(instance.cards, 'its-curtains').key, { layer: 1, live: true, config: { fabric: 'red' }, message: 'A red curtain' });
+  if (shown === 'curtains-chair') {
+    /* A chair first, a curtain over it: the chair's room is the box's, so the curtain opening must not change the box's height. */
+    fake.seed.card(caster, post, cardOf(instance.cards, 'steel-chair').key, { layer: 1, live: true, config: {}, message: 'Steel Chair', id: CHAIR_PLAY });
+    fake.seed.card(fake.seed.character(fake.seed.account('curtainer'), 'Gloomba', first!.key), post, cardOf(instance.cards, 'its-curtains').key, { layer: 2, live: true, config: { fabric: 'red' }, message: 'A red curtain' });
+  }
+  if (shown === 'curtains-landed') {
+    /* A curtain that landed and has since ended, and a card after it with a mark to press: the box shows the post live, with no curtain, and As it landed from that mark draws the moment's curtain over the row. */
+    const curtain = fake.seed.card(caster, post, cardOf(instance.cards, 'its-curtains').key, { layer: 1, live: true, config: { fabric: 'red' }, message: 'A red curtain' });
+    fake.clock.advance(MINUTE);
+    fake.seed.card(caster, post, cardOf(instance.cards, '4d-chess').key, { layer: 2, live: true, config: {}, message: 'Check.' });
+    fake.clock.advance(MINUTE);
+    fake.seed.cardEnd(curtain);
+  }
+  if (shown === 'fold') fake.seed.card(caster, post, cardOf(instance.cards, 'below-the-fold').key, { layer: 1, live: true, config: {}, message: 'Below the fold' });
+  if (shown === 'fold-landed') {
+    /* The thread is spun from the fold's play, so the box shows the moment's fold. */
+    spun(fake.seed.card(caster, post, cardOf(instance.cards, 'below-the-fold').key, { layer: 1, live: true, config: {}, message: 'Below the fold' }));
+    return;
   }
   if (shown === 'fab' || shown === 'bright') fake.seed.card(caster, post, cardOf(instance.cards, 'feelin-fab').key, { layer: 1, live: true, config: {}, message: 'Fab' });
   if (shown === 'hotbox') fake.seed.card(caster, post, cardOf(instance.cards, 'hot-box').key, { layer: 1, live: true, config: { color: PINK }, message: 'Smoke out', at: now, ends: new Date(now + 3 * DAY).toISOString() });
@@ -357,3 +384,17 @@ export const HotBoxLandedPhone: Story = { ...of('hotbox-landed'), globals: phone
 export const ChairOverWhoops: Story = of('chair-whoops');
 /** The same at the phone's width. */
 export const ChairOverWhoopsPhone: Story = { ...of('chair-whoops'), globals: phone };
+/** It's Curtains on a three-line post, live: a curtain over the whole box under its band, the band's link still pressable (docs/plans/2026-11-29-origin-row-design.md). */
+export const Curtains: Story = of('curtains');
+/** The same at the phone's width. */
+export const CurtainsPhone: Story = { ...of('curtains'), globals: phone };
+/** A Steel Chair under It's Curtains: the box is as tall for the chair before the curtain opens as after. */
+export const CurtainsOverChair: Story = of('curtains-chair');
+/** It's Curtains played on a post and ended, the box showing the post live: opened to As it landed from its marks, the moment's curtain covers the box's row (#1391). */
+export const CurtainsLanded: Story = of('curtains-landed');
+/** Below the Fold on a three-line post, live: the fold bar covers the box under its band, and a press unfolds it. */
+export const Fold: Story = of('fold');
+/** The same at the phone's width. */
+export const FoldPhone: Story = { ...of('fold'), globals: phone };
+/** The thread spun from a Below the Fold play: the box shows the moment's fold. */
+export const FoldLanded: Story = of('fold-landed');

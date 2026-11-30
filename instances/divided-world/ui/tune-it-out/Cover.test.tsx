@@ -4,11 +4,20 @@
  * sound mixed by the dials and the view, and that only the post in view runs the hiss or loads a clip. The sound hub and the view's observers are stand-ins.
  */
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { CardPlay, RowCover } from '../../../../engine/ui/cards/types.ts';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { readerMemory } from '../../../../engine/ui/cards/reader-memory.ts';
 import { LIBRARY } from './channels.ts';
+import { useRef } from 'react';
+import { MomentEffects, momentStore, momentTime } from '../../../../engine/ui/cards/Effects.tsx';
+import { FoldedRow } from '../../../../engine/ui/thread/fold.tsx';
+import { usePostRow } from '../../../../engine/ui/thread/row.tsx';
+import type { Act, PlayMoment } from '../../../../engine/ui/data/api.ts';
+import { useKayfa } from '../../../../engine/ui/context.tsx';
+import { instance } from '../../index.ts';
+import { instanceUi } from '../index.ts';
 import { TuneItOutCover, TvSet } from './Cover.tsx';
 import { REVEAL_MS } from './Cover.tsx';
 
@@ -46,6 +55,11 @@ class FakeObserver {
 }
 const ratio = (r: number) => act(() => { for (const o of observers.filter((x) => x.margin === undefined)) o.cb([{ intersectionRatio: r, isIntersecting: r > 0 } as IntersectionObserverEntry], {} as IntersectionObserver); });
 const near = (is: boolean) => act(() => { for (const o of observers.filter((x) => x.margin !== undefined)) o.cb([{ intersectionRatio: is ? 1 : 0, isIntersecting: is } as IntersectionObserverEntry], {} as IntersectionObserver); });
+
+/** The row a post is drawn in, as the engine draws it for any place (`FoldedRow`): the element carries `data-kb-post-row` under either class, the cover sits in `.kb-row-cover` beside the words. */
+function Row({ klass = 'kb-act-grid', area = false, children }: { readonly klass?: 'kb-act-grid' | 'kb-origin-row'; readonly area?: boolean; readonly children: ReactNode }) {
+  return <div className={klass} data-kb-post-row="">{area ? <div data-kb-content-area=""><p>The words of the post</p></div> : <p>The words of the post</p>}<div className="kb-row-cover">{children}</div></div>;
+}
 
 const play: CardPlay = { id: 'play-1', card: 'tune-it-out', layer: 1, caster: 'c1', message: '', config: {}, playedAt: '2026-11-28T10:00:00.000Z', post: 'p1' };
 const cover = () => ({ shut: 1, total: 1, open: vi.fn(), encore: vi.fn() }) satisfies RowCover;
@@ -164,7 +178,7 @@ describe('what the screen says', () => {
   test('the post is drawn on the screen as the row has it, aside from the cover, and out of reach of a reader and a screen reader', () => {
     keep({ station: STATION, dials: { x: 0.3, y: 0.1 }, channels: [] });
     const { container } = renderInWorld(
-      <div className="kb-act-grid"><p>The words of the post</p><div className="kb-row-cover"><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></div></div>,
+      <Row><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></Row>,
       { settings: { cardSettings: NO_CHANNELS } as never },
     );
     near(true);
@@ -443,7 +457,7 @@ describe('the deal', () => {
 
 describe('the picture', () => {
   const inGrid = () => renderInWorld(
-    <div className="kb-act-grid"><p>The words of the post</p><div className="kb-row-cover"><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></div></div>,
+    <Row><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></Row>,
     { settings: { cardSettings: NO_CHANNELS } as never },
   );
 
@@ -487,7 +501,7 @@ describe('where focus goes', () => {
     vi.useFakeTimers();
     keep({ station: STATION, dials: { x: 0.57, y: 0.4 }, channels: [] });
     const { container } = renderInWorld(
-      <div className="kb-act-grid"><div data-kb-content-area=""><p>The words of the post</p></div><div className="kb-row-cover"><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></div></div>,
+      <Row area><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></Row>,
       { settings: { cardSettings: NO_CHANNELS } as never },
     );
     fine().focus();
@@ -543,7 +557,7 @@ describe('the frame loop', () => {
   const inGrid = (dials: { x: number; y: number }) => {
     keep({ station: STATION, dials, channels: [] });
     return renderInWorld(
-      <div className="kb-act-grid"><p>The words of the post</p><div className="kb-row-cover"><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></div></div>,
+      <Row><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></Row>,
       { settings: { cardSettings: NO_CHANNELS } as never },
     );
   };
@@ -552,7 +566,7 @@ describe('the frame loop', () => {
   const onChannel = (key: string, y: number) => {
     keep({ station: STATION, dials: { x: 0.2, y }, channels: [{ x: 0.2, y: 0.8 }], deal: [key] });
     return renderInWorld(
-      <div className="kb-act-grid"><p>The words of the post</p><div className="kb-row-cover"><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></div></div>,
+      <Row><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></Row>,
       { settings: { cardSettings: { 'tuneItOut.channels': 1 } } as never },
     );
   };
@@ -719,14 +733,6 @@ describe('a clip on the set', () => {
     expect(gain(elements()[0]!)).toBeCloseTo(0.5 * (1 - 0.08), 6);
     for (let i = 0; i < 12; i++) fireEvent.keyDown(fine(), { key: 'PageUp' });
     expect(elements()[0]!.stop).toHaveBeenCalledWith(150);
-  });
-
-  test('a moment (silent) never routes the element', () => {
-    keep({ station: STATION, dials: DIALS, channels: [{ x: 0.2, y: 0.8 }], deal: ['a'] });
-    renderInWorld(<TvSet play={play} cover={cover()} released={false} release={release()} silent />, { settings: { cardSettings: { 'tuneItOut.channels': 1 } as never } as never });
-    ratio(1);
-    near(true);
-    expect(elements()).toHaveLength(0);
   });
 
   test('the video is no sound for a post that is not in view', () => {
@@ -956,5 +962,127 @@ describe('a clip on the set', () => {
       expect(hub.draw).toHaveBeenCalledTimes(1);
       expect(hub.draw.mock.calls[0]![1]).toBe(0);
     });
+  });
+});
+
+/* A moment's row (CoverProps.moment; docs/plans/2026-11-16-playable-moments-design.md, section 8: a moment's effects sound as on a live post). */
+describe('a set in a moment\'s row', () => {
+  const nearlyThere = { x: 0.57, y: 0.4 };
+  const hiss = () => hub.handles.filter((h) => h.key === 'tuneItOut.hiss');
+  const inMoment = (rel = release(), c = cover()) => renderInWorld(
+    <Row klass="kb-origin-row"><TuneItOutCover plays={[play]} cover={c} post="p1" released={new Set()} release={rel} moment /></Row>,
+    { settings: { cardSettings: NO_CHANNELS } as never },
+  );
+
+  test('starts its hiss once the post is in view and lets it go as it leaves: it is not silent', () => {
+    keep({ station: STATION, dials: { x: 0.3, y: 0.1 }, channels: [] });
+    inMoment();
+    expect(hiss()).toHaveLength(0);
+    ratio(1);
+    expect(hiss()).toHaveLength(1);
+    expect(hiss()[0]!.id).toBe('tune-it-out:play-1:hiss');
+    ratio(0);
+    expect(hiss()[0]!.stop).toHaveBeenCalled();
+  });
+
+  test('keeps nothing: the reader\'s kept set is not loaded (it starts on static) and nothing it does overwrites it', () => {
+    vi.useFakeTimers();
+    /* The reader tuned the live post: their kept dials sit on the station. A set that read them would lock at once. */
+    keep({ station: STATION, dials: nearlyThere, channels: [] });
+    const before = localStorage.getItem('kb-reader:play-1');
+    const rel = release();
+    const c = cover();
+    inMoment(rel, c);
+    act(() => { vi.advanceTimersByTime(REVEAL_MS + 100); });
+    expect(rel, 'the kept dials were not loaded, so the set did not lock on its own').not.toHaveBeenCalled();
+    expect(c.open).not.toHaveBeenCalled();
+    expect(now(fine()), 'it starts as it landed, not where the reader left the live set').not.toBe(570);
+    for (let i = 0; i < 6; i++) fireEvent.keyDown(fine(), { key: 'ArrowRight' });
+    act(() => { vi.advanceTimersByTime(5000); });
+    cleanup();
+    expect(localStorage.getItem('kb-reader:play-1'), 'the reader\'s live set is as they left it').toBe(before);
+  });
+
+  test('a lock in a moment opens the moment\'s row and releases nothing', () => {
+    vi.useFakeTimers();
+    const rel = release();
+    const c = cover();
+    renderInWorld(
+      <Row klass="kb-origin-row"><TuneItOutCover plays={[play]} cover={c} post="p1" released={new Set()} release={rel} moment /></Row>,
+      { settings: { cardSettings: { ...NO_CHANNELS, 'tuneItOut.tolerance': 2 } } as never },
+    );
+    act(() => { vi.advanceTimersByTime(REVEAL_MS + 100); });
+    expect(c.open).toHaveBeenCalledTimes(1);
+    expect(rel).not.toHaveBeenCalled();
+    expect(localStorage.getItem('kb-reader:play-1')).toBeNull();
+  });
+
+  test('a live set (no `moment`) is not told to forget: it starts where the reader kept it', () => {
+    keep({ station: STATION, dials: nearlyThere, channels: [] });
+    show({ dials: nearlyThere });
+    expect(now(fine())).toBe(570);
+  });
+});
+
+/* The row's lookups hold for any row, not the thread's `.kb-act-grid` alone: the ORIGIN box's row is `.kb-origin-row` (engine/ui/cards/body.ts `rowOf`, `areaOfRow`). */
+describe.each([['a thread\'s row', 'kb-act-grid'], ['the ORIGIN box\'s row', 'kb-origin-row']] as const)('in %s', (_name, klass) => {
+  test('the set gives the row its room, and takes it back when the set goes', () => {
+    keep({ station: STATION, dials: { x: 0.3, y: 0.1 }, channels: [] });
+    const { container, unmount } = renderInWorld(<Row klass={klass}><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></Row>, { settings: { cardSettings: NO_CHANNELS } as never });
+    expect(container.querySelector('[data-kb-post-row]')).toHaveAttribute('data-dw-tune-set');
+    unmount();
+  });
+
+  test('the screen draws the row\'s own cells, twice, and out of reach', () => {
+    keep({ station: STATION, dials: { x: 0.3, y: 0.1 }, channels: [] });
+    const { container } = renderInWorld(<Row klass={klass}><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></Row>, { settings: { cardSettings: NO_CHANNELS } as never });
+    near(true);
+    const pic = container.querySelector('[data-dw-pic]')!;
+    expect(pic.childElementCount).toBe(3);
+    expect(within(pic as HTMLElement).getAllByText('The words of the post').length).toBeGreaterThan(0);
+    expect(pic.querySelector('.kb-row-cover')).toBeNull();
+  });
+
+  test('on the lock, focus goes to the row\'s content area', () => {
+    vi.useFakeTimers();
+    keep({ station: STATION, dials: { x: 0.57, y: 0.4 }, channels: [] });
+    const { container } = renderInWorld(<Row klass={klass} area><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></Row>, { settings: { cardSettings: NO_CHANNELS } as never });
+    fine().focus();
+    fireEvent.keyDown(fine(), { key: 'ArrowRight' });
+    act(() => { vi.advanceTimersByTime(REVEAL_MS + 100); });
+    expect(document.activeElement).toBe(container.querySelector('[data-kb-content-area]'));
+  });
+});
+
+/* A whole moment: the ORIGIN box's row over the moment's own store, its effects inside it, the engine drawing the Cover (docs/plans/2026-11-29-origin-row-plan.md, Task 5). */
+describe('a Tune It Out set in a full moment', () => {
+  const POST = { id: 'p1', character: 'c1', kind: 'post', thread: 't1', targetActId: null, seq: 1, createdAt: '2026-11-28T09:00:00.000Z', payload: { body: 'hi' }, currentPayload: { body: 'hi' }, editedAt: null, shownEditedAt: null } as Act;
+  const played: Act = { id: 'play-1', character: 'c1', kind: 'card', thread: 't1', targetActId: 'p1', seq: null, createdAt: '2026-11-28T10:00:00.000Z', payload: { card: 'tune-it-out', message: '', config: {}, layer: 1, ends: '2026-12-05T10:00:00.000Z' }, currentPayload: {}, editedAt: null, shownEditedAt: null };
+  const m: PlayMoment = { version: POST, layers: [{ act: played, state: null }], above: [], recorded: true, at: '2026-11-28T10:30:00.000Z' };
+  function MomentRow() {
+    const { instance: inst, ui } = useKayfa();
+    const article = useRef<HTMLElement>(null);
+    const { fold, cover, fill } = usePostRow({ plays: momentStore(m, inst.cards, ui.cards), actId: m.version.id, eligible: true, now: momentTime(m), cards: ui.cards, order: ui.rowOrder, article, release: async () => ({ ok: false, error: 'nothing in a moment is saved' }), moment: true });
+    return (
+      <article ref={article}>
+        <FoldedRow fold={fold} cover={cover} fill={fill} id="row" className="kb-origin-row" bar={{ person: undefined, name: 'Someone', spoken: 'someone', seq: 1, marks: null }}>
+          <MomentEffects moment={m} place="origin" nameOf={() => 'x'} onView={() => {}}><div data-kb-content-area=""><p>then</p></div></MomentEffects>
+        </FoldedRow>
+      </article>
+    );
+  }
+  const hiss = () => hub.handles.filter((h) => h.key === 'tuneItOut.hiss');
+
+  test('sounds as on a live post, and keeps nothing of the reader\'s live set', async () => {
+    localStorage.setItem('kb-reader:play-1', JSON.stringify({ station: STATION, dials: { x: 0.57, y: 0.4 }, channels: [] }));
+    const before = localStorage.getItem('kb-reader:play-1');
+    const { container } = renderInWorld(<MomentRow />, { instance, cards: instanceUi.cards, settings: { cardSettings: NO_CHANNELS } as never });
+    await vi.waitFor(() => expect(container.querySelector('[data-dw-tune]')).not.toBeNull());
+    ratio(1);
+    expect(hiss(), 'the moment\'s set hisses once the post is in view').toHaveLength(1);
+    fireEvent.keyDown(fine(), { key: 'ArrowRight' });
+    expect(now(fine())).not.toBe(578);
+    cleanup();
+    expect(localStorage.getItem('kb-reader:play-1')).toBe(before);
   });
 });

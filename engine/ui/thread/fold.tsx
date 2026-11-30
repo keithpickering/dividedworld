@@ -8,7 +8,7 @@ import { livePlays, usePlays, type Plays } from '../cards/plays.ts';
 import type { CardUi } from '../cards/types.ts';
 import { useFeel } from '../glass/motion.ts';
 import type { PostbitPerson } from '../postbit/Postbit.tsx';
-import { CoveredCtx, RowCoverCtx, type RowCovering } from './cover.tsx';
+import { CoveredCtx, LIVE_STATE, RowCoverCtx, type RowCovering } from './cover.tsx';
 import { RowFillCtx, type RowFilling } from './fill.tsx';
 import { FoldBar } from './FoldBar.tsx';
 
@@ -128,13 +128,16 @@ export interface RowFolding {
  * renders. `eligible` is whether the Act is a post at all, `now` the instant the plays are live at, and `article` the post's element, which the motion marks.
  * The state is the reader's own, in the page's memory.
  */
-export function useRowFolding({ plays, actId, eligible, now, cards, article }: {
+export function useRowFolding({ plays, actId, eligible, now, cards, article, stateKey = LIVE_STATE }: {
   readonly plays: Plays; readonly actId: string; readonly eligible: boolean; readonly now: number; readonly cards: readonly CardUi[]; readonly article: RefObject<HTMLElement | null>;
+  /** Whose state this is: the live row's, or a moment's and its run (`useMomentRow`). Each key keeps the reader's own open or shut, so showing a moment and coming back leaves the live row as it was, and a Reset shuts the moment's. */
+  readonly stateKey?: string;
 }): RowFolding {
   const own = usePlays(plays, actId).plays;
   const folding = eligible && livePlays(own, now).some((p) => !p.reach && cards.find((c) => c.key === p.card)?.foldsRow === true);
-  const [folded, setFolded] = useState(false);
-  const toggle = useCallback(() => setFolded((was) => !was), []);
+  const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const folded = openKeys.has(stateKey);
+  const toggle = useCallback(() => setOpenKeys((was) => { const next = new Set(was); if (!next.delete(stateKey)) next.add(stateKey); return next; }), [stateKey]);
   const grid = useRef<HTMLDivElement>(null);
   useFoldMotion(folded, folding, grid, article);
   const moves = useFeel() !== null && canAnimate();
@@ -146,7 +149,7 @@ export function useRowFolding({ plays, actId, eligible, now, cards, article }: {
  * A post's row under the fold's context: the bar while it folds, then the grid, hidden until the reader opens it. `id` names the row for the bar's press;
  * `before` is drawn ahead of the bar and is not part of the row.
  */
-export function FoldedRow({ fold, cover, fill, id, bar, before, children }: {
+export function FoldedRow({ fold, cover, fill, id, bar, before, className = 'kb-act-grid', children }: {
   readonly fold: RowFolding;
   /** The post's covers (thread/cover.tsx), where it has them: their host is drawn over the grid and the grid's context carries them. The fold's bar stays outside the grid, so it is outermost. */
   readonly cover?: RowCovering;
@@ -154,8 +157,10 @@ export function FoldedRow({ fold, cover, fill, id, bar, before, children }: {
   readonly fill?: RowFilling;
   /** The row's element id, which the bar's press controls: unique on the page. */
   readonly id: string;
-  readonly bar: { readonly person: PostbitPerson | undefined; readonly name: string; readonly spoken: string; readonly seq: number; readonly marks: ReactNode };
+  readonly bar: { readonly person: PostbitPerson | undefined; readonly name: string; readonly spoken: string; readonly seq: number; readonly marks: ReactNode | null };
   readonly before?: ReactNode;
+  /** The row element's class: a thread's post is `kb-act-grid`; another place that draws a post with a row (the ORIGIN box) names its own. The element is marked `data-kb-post-row` whatever it is (thread/fold.css, `rowOf`). */
+  readonly className?: string;
   readonly children: ReactNode;
 }) {
   return (
@@ -165,7 +170,7 @@ export function FoldedRow({ fold, cover, fill, id, bar, before, children }: {
       <RowCoverCtx.Provider value={cover?.rowCover ?? null}>
         <CoveredCtx.Provider value={(cover?.shut ?? 0) > 0}>
           <RowFillCtx.Provider value={fill?.value ?? null}>
-            <div ref={fold.grid} className="kb-act-grid" style={fill?.layers ? ({ '--kb-over-z': fill.overZ } as CSSProperties) : undefined} {...(fold.folding ? { id, hidden: !fold.folded } : {})}>{cover?.host}{fill?.layers}{children}</div>
+            <div ref={fold.grid} className={className} data-kb-post-row="" style={fill?.layers ? ({ '--kb-over-z': fill.overZ } as CSSProperties) : undefined} {...(fold.folding ? { id, hidden: !fold.folded } : {})}>{cover?.host}{fill?.layers}{children}</div>
           </RowFillCtx.Provider>
         </CoveredCtx.Provider>
       </RowCoverCtx.Provider>

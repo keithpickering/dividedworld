@@ -28,7 +28,7 @@
   pointer-events: none;
 }
 
-.kb-act-grid:has(> .kb-row-layer > .dw-hotbox) {
+[data-kb-post-row]:has(> .kb-row-layer > .dw-hotbox) {
   touch-action: pan-y pinch-zoom;
 }
 
@@ -39,13 +39,13 @@
 }
 
 /*
- * While the words are inert nothing inside them is lifted above the fog (design section 4.4): a fold's bar under smoke is under it like the words, since it
- * can be neither pressed nor focused then and must not look as if it could. The engine lifts it with `[data-kb-content-area] [data-kb-over-ink]`
+ * While the smoke stands (the words carry `data-dw-smoked`, never `inert`) nothing inside them is lifted above the fog (design section 4.4): a fold's bar under smoke is under it like the words, since it
+ * is pressed only where a clearing is open, and must not look as if it could be pressed anywhere. The engine lifts it with `[data-kb-content-area] [data-kb-over-ink]`
  * (engine/ui/thread/thread.css, z-index 2, over the tiles' 1); this selector is more specific (three attributes and classes against two), so it wins in
  * any order, and it takes back only the lift: the engine's `position`, `width` and `max-width` stand, so nothing moves. After a finished wave the words
- * are not inert and the bar is lifted again for the read window. What the engine lifts outside the words (the reactions row, History) is untouched.
+ * carry no mark and the bar is lifted again for the read window. What the engine lifts outside the words (the reactions row, History) is untouched.
  */
-.dw-hotbox-words[inert] [data-kb-over-ink] {
+.dw-hotbox-words[data-dw-smoked] [data-kb-over-ink] {
   z-index: 0;
 }
 

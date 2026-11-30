@@ -233,3 +233,42 @@ test.describe('with reduced motion on the root', () => {
     expect(ran.most).toBe(0);
   });
 });
+
+/**
+ * A moment's row (docs/plans/2026-11-29-origin-row-design.md, decision 3; plan Task 8): the play that folded the post, opened to As it landed after the reader pressed Show post, folds the post again at row level, the bar
+ * the post's own and not a part of the moment's words; Show post on it opens the moment; and Back to now returns the live row, open as the reader left it, its cells the ones from before.
+ * Poison: a moment that drew a bar inside its words (the stand-in), or a Back to now that left the post folded.
+ */
+test('As it landed for the play that folded the post folds it again at row level, and Back to now returns the live row', async ({ page }) => {
+  await open(page, 'folded-light');
+  await bar(page).click();
+  await expect(body(page)).toBeVisible();
+  await settled(page, { loops: true });
+  await article(page).evaluate((el) => { el.querySelector('.kb-act-grid')!.setAttribute('data-test-live', ''); el.querySelector('.kb-postbit')!.setAttribute('data-test-live', ''); });
+  await article(page).locator('.kb-mark').first().click();
+  const lens = page.getByRole('dialog');
+  const landed = lens.getByRole('button', { name: 'As it landed' });
+  if (!(await landed.isVisible())) await lens.getByText(/\d+ plays?/u).first().click();
+  await landed.click();
+  /* Folded again, by the moment's own row: the bar is the post's, over its whole width, and none of the moment is in the words. */
+  await expect(article(page)).toHaveAttribute('data-kb-fold', 'folded');
+  await expect(bar(page)).toHaveText(/Show post/u);
+  await expect(body(page)).toBeHidden();
+  if (process.env.KB_POISON === 'origin-row') await article(page).evaluate((el) => el.querySelector('.kb-act-main')!.append(el.querySelector('.kb-fold-bar')!.cloneNode(true)));
+  await expect(article(page).locator('.kb-act-main .kb-fold-bar, .kb-moment .kb-fold-bar')).toHaveCount(0);
+  expect(await article(page).locator('.kb-moment').count(), 'the moment is drawn, in the folded row').toBe(1);
+  const mine = (await barRow(page).boundingBox())!;
+  const list = await article(page).evaluate((el) => { const l = el.parentElement!; const r = l.getBoundingClientRect(); return { x: r.x + l.clientLeft, width: l.clientWidth }; });
+  expect(Math.abs(mine.width - list.width), "the bar spans the thread's width").toBeLessThanOrEqual(1);
+  /* Show post opens the moment, and Back to now is in its tag. */
+  await bar(page).click();
+  await expect(body(page)).toBeVisible();
+  const back = article(page).getByRole('button', { name: 'Back to now', exact: true });
+  await expect(back).toBeVisible();
+  await back.click();
+  await expect(article(page).locator('.kb-moment')).toHaveCount(0);
+  await expect(article(page)).toHaveAttribute('data-kb-fold', 'open');
+  await expect(body(page)).toBeVisible();
+  if (process.env.KB_POISON === 'origin-row') await article(page).evaluate((el) => el.querySelector('.kb-postbit')!.removeAttribute('data-test-live'));
+  await expect(article(page).locator('.kb-act-grid[data-test-live] > .kb-postbit[data-test-live]'), "the live row's cells are the ones from before").toHaveCount(1);
+});
