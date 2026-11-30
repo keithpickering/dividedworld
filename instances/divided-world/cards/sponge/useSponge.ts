@@ -38,6 +38,15 @@ export interface Sponge {
 type LoopName = 'drag' | 'swipe' | 'pops' | 'drips' | 'goop';
 type Held = ReturnType<SoundPlay['loop']>;
 
+/** The slot each loop plays; the goop is Whoops!'s ink's slot, not the sponge's. */
+const LOOP_KEY: Record<LoopName, string> = {
+  drag: 'sponge.drag',
+  swipe: 'sponge.swipe',
+  pops: 'sponge.pops',
+  drips: 'sponge.drips',
+  goop: 'whoops.goop',
+};
+
 export function useSponge(o: { readonly goop: boolean }): Sponge {
   const sound = useRef<SoundPlay | null>(null);
   sound.current = useSound();
@@ -75,7 +84,7 @@ export function useSponge(o: { readonly goop: boolean }): Sponge {
         let h = held.current.get(name);
         if (!h) {
           if (!(level > 0)) continue;
-          h = sound.current!.loop(`sponge.${name}`, { id: `${idRef.current}:${name}` });
+          h = sound.current!.loop(LOOP_KEY[name], { id: `${idRef.current}:${name}` });
           held.current.set(name, h);
         }
         h.setGain(level);

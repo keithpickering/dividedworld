@@ -1062,8 +1062,8 @@ describe('the sponge, heard', () => {
     const { frame } = mount({ author: true });
     fireEvent.click(screen.getByRole('button', { name: 'Write in ink' }));
     held(frame, zigzag(0.985, 8));
-    expect(loops('sponge.goop'), 'the pen goops').toHaveLength(1);
-    expect(Math.max(...loops('sponge.goop')[0]!.setGain.mock.calls.map(([g]) => g as number))).toBeGreaterThan(0);
+    expect(loops('whoops.goop'), 'the pen goops').toHaveLength(1);
+    expect(Math.max(...loops('whoops.goop')[0]!.setGain.mock.calls.map(([g]) => g as number))).toBeGreaterThan(0);
   });
 
   test("a reader's drag over bare post plays the sponge's takes and starts no goop loop", () => {
@@ -1072,7 +1072,7 @@ describe('the sponge, heard', () => {
     const [x, y] = inkSpot(inkOf(0));
     held(frame, [[x, y], ...zigzag(0.985, 8)]);
     expect(sounds.now.play.mock.calls.filter(([k]) => k.startsWith('sponge.scrub-')).length, 'the sponge is heard').toBeGreaterThan(0);
-    expect(loops('sponge.goop'), 'bare post is no ink to goop').toHaveLength(0);
+    expect(loops('whoops.goop'), 'bare post is no ink to goop').toHaveLength(0);
   });
 
   test('the sponge hovering over ink starts the drips loop; pointerleave, pointercancel and a lost capture each end the hover', () => {

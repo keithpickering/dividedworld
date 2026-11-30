@@ -6,6 +6,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { sounds as instanceSounds } from '../../ui/sounds.ts';
 import { IDLE_MS, useSponge, type Sponge } from './useSponge.ts';
 
 const sounds = vi.hoisted(() => {
@@ -88,13 +89,26 @@ describe('useSponge', () => {
     drive(off.result.current, { x: 0, y: 0 }, 10, 0, 30, true);
     act(() => { off.result.current.pen(300); });
     frames(10);
-    expect(loopKeys().filter((k) => k === 'sponge.goop')).toHaveLength(0);
+    expect(loopKeys().filter((k) => k === 'whoops.goop')).toHaveLength(0);
     expect(loopKeys()).toContain('sponge.drag');
     off.unmount();
     sounds.handles.length = 0;
     const on = renderHook(() => useSponge({ goop: true }));
     drive(on.result.current, { x: 0, y: 0 }, 10, 0, 30, true);
-    expect(loopKeys()).toContain('sponge.goop');
+    expect(loopKeys()).toContain('whoops.goop');
+  });
+
+  test('every key it loops or plays is a slot of the instance sounds, the goop included', () => {
+    const slots = new Set(instanceSounds.slots.map((s) => s.key));
+    const { result } = renderHook(() => useSponge({ goop: true }));
+    scrub(result.current, 6, true);
+    drive(result.current, { x: 0, y: 0 }, 16, 0, 30, true);
+    act(() => { result.current.pen(300); result.current.hover(true); });
+    frames(64);
+    const asked = [...sounds.now.loop.mock.calls.map(([k]) => k), ...sounds.now.play.mock.calls.map(([k]) => k)];
+    expect(asked.length).toBeGreaterThan(0);
+    for (const key of asked) expect(slots.has(key), `${key} is a slot`).toBe(true);
+    expect(loopKeys()).toContain('whoops.goop');
   });
 
   test('once the hand stops and IDLE_MS passes every held loop is stopped, and a new move starts them again', () => {

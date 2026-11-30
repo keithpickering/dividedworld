@@ -171,7 +171,7 @@ describe('a reader\'s scrub, heard', () => {
     act(() => { fireEvent.pointerUp(frame, { clientX: at.x, clientY: at.y, pointerId: 1, pointerType: 'mouse' }); });
     act(() => { vi.advanceTimersByTime(200); });
     expect(sounds.now.play.mock.calls.filter(([k]) => k.startsWith('sponge.scrub-')).length).toBeGreaterThan(0);
-    expect(sounds.now.loop.mock.calls.filter(([k]) => k.startsWith('sponge.goop'))).toHaveLength(0);
+    expect(sounds.now.loop.mock.calls.filter(([k]) => k.startsWith('whoops.goop'))).toHaveLength(0);
   });
 
   /** The drips loops asked for so far, with the handles the mock gave them. */
