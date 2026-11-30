@@ -42,7 +42,6 @@ import chipMurmur from './sounds/chip/chip-murmur.wav?url';
 import chipLaugh from './sounds/chip/chip-laugh.wav?url';
 import chipCheer from './sounds/chip/chip-cheer.wav?url';
 import chipBoo from './sounds/chip/chip-boo.wav?url';
-import autocorrectPeekSlowStart from './sounds/autocorrect-peek-slow-start.mp3?url';
 import autocorrectPeekFast1 from './sounds/autocorrect-peek-fast-1.mp3?url';
 import autocorrectPeekFast2 from './sounds/autocorrect-peek-fast-2.mp3?url';
 import autocorrectPeekSlowLoop from './sounds/autocorrect-peek-slow-loop.mp3?url';
@@ -130,7 +129,6 @@ export const sounds: SoundsUi = Object.freeze({
     slot('below-the-fold.open', 'below-the-fold-open.mp3', belowTheFoldOpen, 'A heavy metal door creaks open', 'var(--kb-salty)'),
     slot('below-the-fold.close', 'below-the-fold-close.mp3', belowTheFoldClose, SLAMS, 'var(--kb-salty)'),
     slot('below-the-fold.slam', 'below-the-fold-slam.mp3', belowTheFoldSlam, SLAMS, 'var(--kb-salty)'),
-    slot('autocorrect.peek-slow-start', 'autocorrect-peek-slow-start.mp3', autocorrectPeekSlowStart, 'Tape lifts', 'var(--kb-pepperoni)'),
     slot('autocorrect.peek-fast-1', 'autocorrect-peek-fast-1.mp3', autocorrectPeekFast1, 'Tape lifts', 'var(--kb-pepperoni)'),
     slot('autocorrect.peek-fast-2', 'autocorrect-peek-fast-2.mp3', autocorrectPeekFast2, 'Tape lifts', 'var(--kb-pepperoni)'),
     slot('autocorrect.peek', 'autocorrect-peek-slow-loop.mp3', autocorrectPeekSlowLoop, 'Tape lifts', 'var(--kb-pepperoni)', { loop: true, level: AUTOCORRECT_PEEK_LEVEL }),

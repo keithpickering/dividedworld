@@ -18,28 +18,36 @@ test('a fast drag plays a fast take, and the next fast peek plays the other', ()
   assert.deepEqual(v.step(move({ lift: 30, starts: 1 }), 50).once, ['peek-fast-2']);
 });
 
-test('a slow drag plays the slow start once, at 80 ms', () => {
+test('a slow drag plays no start sound, and the peek loop\'s lead-in begins when the window closes, at 80 ms', () => {
   const v = new Voice(S);
-  const plays: { at: number; once: readonly string[] }[] = [];
+  let n = 0;
+  const gains: number[] = [];
   for (let i = 1; i <= 12; i++) {
     const r = v.step(move({ lift: 5, starts: i === 1 ? 1 : 0 }), 16);
-    if (r.once.length) plays.push({ at: i * 16, once: r.once });
+    n += r.once.length;
+    gains.push(r.gains.peek);
   }
-  assert.deepEqual(plays, [{ at: 80, once: ['peek-slow-start'] }]);
+  assert.equal(n, 0);
+  assert.equal(gains[4], 0, 'gain on the closing frame (80 ms)');
+  assert.ok(gains[5]! > 0, `gain after the close ${gains[5]}`);
+  assert.ok(gains[11]! > gains[5]!, 'still rising');
 });
 
-test('a peek that stops before 24 px still decides at 80 ms, on the frame that brings the window to 80', () => {
+test('a peek that stops before 24 px still closes its window at 80 ms, on the frame that brings it to 80, and plays nothing', () => {
   const v = new Voice(S);
-  const plays: { at: number; once: readonly string[] }[] = [];
-  let at = 0;
+  let n = 0;
+  const gains: number[] = [];
   const frame = (t: Travel): void => {
-    at += 16;
     const r = v.step(t, 16);
-    if (r.once.length) plays.push({ at, once: r.once });
+    n += r.once.length;
+    gains.push(r.gains.peek);
   };
   frame(move({ lift: 10, starts: 1 }));
-  for (let i = 0; i < 8; i++) frame(still);
-  assert.deepEqual(plays, [{ at: 80, once: ['peek-slow-start'] }]);
+  for (let i = 0; i < 4; i++) frame(move({ lift: 0.1 }));
+  frame(move({ lift: 3 }));
+  assert.equal(n, 0);
+  assert.equal(gains[4], 0, 'gain on the closing frame (80 ms)');
+  assert.ok(gains[5]! > 0, `lead-in rising after the close ${gains[5]}`);
 });
 
 test('a start while a window is open is ignored', () => {
@@ -47,8 +55,10 @@ test('a start while a window is open is ignored', () => {
   v.step(move({ lift: 2, starts: 1 }), 16);
   v.step(move({ lift: 2, starts: 1 }), 16);
   let n = 0;
-  for (let i = 0; i < 10; i++) n += v.step(still, 16).once.length;
-  assert.equal(n, 1);
+  let g = 0;
+  for (let i = 0; i < 10; i++) { const r = v.step(move({ lift: 2 }), 16); n += r.once.length; if (i === 2) g = r.gains.peek; }
+  assert.equal(n, 0);
+  assert.equal(g, 0, 'the second start did not restart the window: it closed at 80 ms from the first');
 });
 
 test('the peek loop is exactly 0 when the window closes, and rises through the lead-in', () => {

@@ -1793,14 +1793,13 @@ describe('Autocorrect: the sounds', () => {
     for (let i = 1; i <= frames; i++) { move(piece, 2 + i * step); await pass(16); }
   };
 
-  test('a reader\'s drag starts the peek loop, holds it, and plays one start, in the card\'s group with two voices', async () => {
+  test('a reader\'s slow drag starts the peek loop and holds it, with no start sound', async () => {
     vi.useFakeTimers();
     mount({ body: 'Mario' });
     const piece = pieces()[0]!;
     await pull(piece, 24, 1.2);
-    const starts = ['autocorrect.peek-slow-start', 'autocorrect.peek-fast-1', 'autocorrect.peek-fast-2'].flatMap((k) => played(k));
-    expect(starts).toHaveLength(1);
-    expect(starts[0]![1]).toEqual({ group: 'autocorrect', voices: 2 });
+    const starts = ['autocorrect.peek-fast-1', 'autocorrect.peek-fast-2'].flatMap((k) => played(k));
+    expect(starts).toHaveLength(0);
     const peeks = loopsOf('autocorrect.peek');
     expect(peeks).toHaveLength(1);
     expect(peeks[0]!.id).toMatch(/^autocorrect:.+:peek$/u);
@@ -1809,13 +1808,12 @@ describe('Autocorrect: the sounds', () => {
     up(piece);
   });
 
-  test('pointer moves 50 ms apart are read at their own pace: a slow drag plays the slow start', async () => {
+  test('pointer moves 50 ms apart are read at their own pace: a slow drag plays no start sound', async () => {
     vi.useFakeTimers();
     mount({ body: 'Mario' });
     const piece = pieces()[0]!;
     down(piece, 2);
     for (let i = 1; i <= 8; i++) { move(piece, 2 + i * 8); await pass(50); }
-    expect(played('autocorrect.peek-slow-start')).toHaveLength(1);
     expect(played('autocorrect.peek-fast-1')).toHaveLength(0);
     expect(played('autocorrect.peek-fast-2')).toHaveLength(0);
     up(piece);
@@ -1828,7 +1826,6 @@ describe('Autocorrect: the sounds', () => {
     down(piece, 2);
     await pass(16);
     for (let i = 1; i <= 6; i++) { move(piece, 2 + i * 8); await pass(150); }
-    expect(played('autocorrect.peek-slow-start')).toHaveLength(1);
     expect(played('autocorrect.peek-fast-1')).toHaveLength(0);
     expect(played('autocorrect.peek-fast-2')).toHaveLength(0);
     up(piece);
@@ -1863,7 +1860,6 @@ describe('Autocorrect: the sounds', () => {
     expect(fast()).toHaveLength(1);
     await pull(piece, 3, 30);
     expect(fast()).toHaveLength(2);
-    expect(played('autocorrect.peek-slow-start')).toHaveLength(0);
     up(piece);
   });
 

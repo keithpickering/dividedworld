@@ -1,15 +1,16 @@
 /**
  * The voice (docs/plans/2026-11-30-autocorrect-sounds-design.md, sections 2.1 and 2.2): what the tape's loops sound like and which
- * one-shot a peek begins with, from how far tape moved each frame. Pure: no DOM and no mixer, so the whole rule is tested without
+ * one-shot a peek begins with, from how far tape moved each frame. A fast start plays one of two takes; a slow start is silent (the
+ * owner's decision, 2026-11-30: tape lifting slowly is nearly silent, and the recording clacked), and only the peek loop's lead-in follows. Pure: no DOM and no mixer, so the whole rule is tested without
  * either. The Effect feeds it `Hands.travel()` and the frame's length, and plays what it returns.
  */
 import type { Travel } from './hands.ts';
 
 export type Loop = 'peek' | 'settle' | 'peel' | 'unroll';
-export type Once = 'peek-slow-start' | 'peek-fast-1' | 'peek-fast-2';
+export type Once = 'peek-fast-1' | 'peek-fast-2';
 export interface VoiceSettings { readonly pace: number; readonly peekSettle: number }
 
-/** A peek's start is chosen once it has lifted this far, or has run this long, whichever comes first. */
+/** A peek's start is chosen (a fast take, or silence for a slow one) once it has lifted this far, or has run this long, whichever comes first. */
 export const DECIDE_PX = 24;
 export const DECIDE_MS = 80;
 /** At or above this speed over the deciding stretch, a fast take plays. */
@@ -59,8 +60,6 @@ export class Voice {
         if (fast) {
           once.push(this.take === 1 ? 'peek-fast-1' : 'peek-fast-2');
           this.take = this.take === 1 ? 2 : 1;
-        } else {
-          once.push('peek-slow-start');
         }
         this.window = null;
         this.since = 0;
