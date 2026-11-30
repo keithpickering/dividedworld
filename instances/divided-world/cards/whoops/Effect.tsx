@@ -313,6 +313,9 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
   const reader = useMemo(() => (moment === null || !given.author ? given : { ...given, author: false }), [moment, given]);
   const { settings } = useKayfa();
   const sound = useSound();
+  /* The sound object is new whenever the instance's sounds change; the stroke's end reads the current one. */
+  const soundRef = useRef(sound);
+  soundRef.current = sound;
   const sponge = useSponge({ goop: true });
   const layers = useMemo<readonly Layer[]>(() => plays.map((play) => ({ play, color: inkOf(play), seed: seedOf(play) })), [plays]);
   /** The body's box on this screen, and the frame's offset in it (px): the ink canvas reaches out of the frame to the box's corner. */
@@ -1009,7 +1012,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     bumpCover();
     const drops: Drops | undefined = s.tool === 'ink' ? (lifted === undefined ? 0 : dropsOf(s.trail, lifted)) : undefined;
     lineEnd(s, drops);
-    if (drops) void sound.play('whoops.splat');
+    if (drops) void soundRef.current.play('whoops.splat');
     const id = now.current.layers[s.layer]?.play.id;
     if (!id || s.points.length === 0) return;
     const stroke: Stroke = s.tool === 'wash'
@@ -1021,7 +1024,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     const kept = fitStroke(stroke, minStepOf(now.current.size.box));
     mine.current.set(id, [...(mine.current.get(id) ?? []), ...kept]);
     if (now.current.reader.author) queueSave(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the line helpers are plain functions over refs
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the line helpers are plain functions over refs, and the sound is read through its ref
   }, [queueSave, bumpCover]);
 
   /* ------------------------------------------------------------------ a stroke ---- */
@@ -1202,13 +1205,14 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
       cursor.press(false);
       if (e.type === 'pointerup') showCursor(e);
       else if (now.current.surface) { cursor.leave(now.current.surface); sponge.hover(false); }
-    }
+    } else if (e.type === 'pointercancel') sponge.hover(false);
   };
 
   /** The stroke's pointer was taken from it (capture lost), or the window lost focus or went hidden: no pointerup may come, so a mouse or pen stroke ends here, kept as at any end. */
   const onStrokeLost = (e?: PointerEvent) => {
     const s = live.current;
-    if (!s || s.touch) return;
+    /* A hovering sponge with no stroke live still ends: blur and hidden leave no pointerleave to come. */
+    if (!s || s.touch) { if (!e) sponge.hover(false); return; }
     if (e && s.pointer !== null && e.pointerId !== s.pointer) return;
     finish();
     cursor.press(false);
@@ -1546,7 +1550,11 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
    * `stopSweep` are the hold, and the author's choice is the effect's own `tool` state ("Your tools, as the author"): the author's stroke is the
    * wash saved for everyone, so there is no third option.
    */
-  const chooseTool = useCallback((value: string) => setTool(value === 'ink' ? 'ink' : 'wash'), []);
+  const chooseTool = useCallback((value: string) => {
+    /* The pen is not the sponge: a pointer resting over ink stops dripping now, and the next move over ink starts it again under the sponge. */
+    if (value === 'ink') sponge.hover(false);
+    setTool(value === 'ink' ? 'ink' : 'wash');
+  }, [sponge]);
   const controls = useMemo<readonly KitControl[]>(() => {
     if (!anyLive) return [];
     const hold: KitControl = { kind: 'hold', label: 'Hold to scrub', describe: HOLD_HELP, start: startSweep, stop: stopSweep };
