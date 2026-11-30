@@ -110,5 +110,53 @@
       "bytes": 606296,
       "sha256": "657b538bab04b08c3878ce06c24d2c281018c36e58fab2e0d2a71a40b7039c9f"
     }
+  },
+  {
+    "key": "snuckles-1",
+    "caption": "[A cartoon: A Very Snuckles Christmas begins by the tree]",
+    "source": "/tmp/claude-0/-home-user-dividedworld/7eade912-4974-5a0b-a834-956c2b27953b/scratchpad/master.mkv",
+    "start": "0",
+    "end": "50.75",
+    "duration": 50.81,
+    "webm": {
+      "bytes": 1814465,
+      "sha256": "f6ada0423ddf6af67eb8e88c5318e731da879cd7bede3da6cacdb3791d6299e4"
+    },
+    "mp4": {
+      "bytes": 1611609,
+      "sha256": "8639f3c394282a47c62ba0dbf6b747b506ddaf81d25b5a5a07586a6da362f442"
+    }
+  },
+  {
+    "key": "snuckles-2",
+    "caption": "[A cartoon: presents are opened, and a bearded pirate brings a gift]",
+    "source": "/tmp/claude-0/-home-user-dividedworld/7eade912-4974-5a0b-a834-956c2b27953b/scratchpad/master.mkv",
+    "start": "50.75",
+    "end": "108.958",
+    "duration": 58.31,
+    "webm": {
+      "bytes": 3144783,
+      "sha256": "5ae93334f851603a98e0ad0e6aced46a135569e970ce01e78c180ad0b7020cd9"
+    },
+    "mp4": {
+      "bytes": 2098903,
+      "sha256": "90344b6cd72704b0f5d8249da20847bc2d8e90d61f4ba4f2ff29dd664c4762f5"
+    }
+  },
+  {
+    "key": "snuckles-3",
+    "caption": "[A cartoon: a motorcycle ride into the snowy night, then the credits]",
+    "source": "/tmp/claude-0/-home-user-dividedworld/7eade912-4974-5a0b-a834-956c2b27953b/scratchpad/master.mkv",
+    "start": "108.958",
+    "end": "179.85",
+    "duration": 70.92,
+    "webm": {
+      "bytes": 2311839,
+      "sha256": "1b8f5005b22a54adbe56cec2e3404eadbb603339748cc6b3b524e9e31834b9bd"
+    },
+    "mp4": {
+      "bytes": 1862999,
+      "sha256": "88ef0a4917ba0849639895dec8ea729218649cc064de36806c5036ccfede8d10"
+    }
   }
 ]
