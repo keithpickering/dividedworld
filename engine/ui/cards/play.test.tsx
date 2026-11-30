@@ -157,7 +157,8 @@ describe('where the ghost mark stands', () => {
     await open(w);
     await arm(user);
     const strip = post(2).querySelector('.kb-act-meta .kb-marks') as HTMLElement;
-    const buttons = within(strip).getAllByRole('button');
+    /* The first card mark ever carries a callout (its Got it is no mark of the strip). */
+    const buttons = within(strip).getAllByRole('button').filter((b) => !b.closest('.kb-callout'));
     expect(buttons).toHaveLength(2);
     expect(buttons[0]).toHaveAccessibleName(/^Stick Around, 1 play, /u);
     expect(buttons[1]).toHaveAccessibleName('Play Whoops! on post 2');

@@ -15,6 +15,7 @@ import { createCalloutStore } from './Callout.tsx';
 import { LensHost } from './Lens.tsx';
 import type { CardUi, EffectProps } from './types.ts';
 import { LoadedThread } from '../loaded.tsx';
+import { TipsProvider } from '../tips/Tips.tsx';
 
 beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); localStorage.clear(); });
 afterEach(() => { vi.restoreAllMocks(); });
@@ -203,6 +204,83 @@ describe('the first-time callout', () => {
     open(w, [cardUi('k1', { hint: 'Do the first thing.', takeover: true, Effect: Holds }), ...hinted.slice(1)]);
     await waitFor(() => expect(tips()).toHaveLength(1));
     expect(screen.getByTestId('hold')).toContainElement(tips()[0]!);
+  });
+});
+
+describe('the first card mark ever, whatever the card', () => {
+  const LINE = /The line of first-card\./u;
+  /* The account's tips are read by the provider; the bare page above has none and shows hinted callouts only. */
+  const open = (w: ReturnType<typeof world>, ui: readonly CardUi[]) => renderIn(w.fake, <TipsProvider><LoadedThread thread={w.thread} /></TipsProvider>, { path: `/t/${w.thread}`, instance, cards: ui });
+  const bare = [cardUi('k1'), cardUi('k2', { hint: 'Do the second thing.' }), cardUi('k3')];
+
+  test('a hintless mark gets a bubble with its name and the first-card line, and no hint paragraph', async () => {
+    const w = world();
+    w.play('k1', w.second);
+    open(w, bare);
+    await waitFor(() => expect(tips()).toHaveLength(1));
+    const tip = tips()[0]!;
+    expect(tip).toHaveTextContent('Card 1');
+    expect(tip).toHaveTextContent(LINE);
+    expect(tip.querySelectorAll('p.kb-callout-hint')).toHaveLength(1);
+    const mark = screen.getByRole('button', { name: /^Card 1, 1 play/u });
+    const line = within(tip).getByText(LINE);
+    expect(mark).toHaveAttribute('aria-describedby', line.id);
+  });
+
+  test('with first-card seen, no bubble', async () => {
+    const w = world();
+    w.play('k1', w.second);
+    await w.fake.seeTip('first-card');
+    open(w, bare);
+    await screen.findAllByRole('button', { name: /^Card 1, 1 play/u });
+    expect(tips()).toHaveLength(0);
+  });
+
+  test('Got it on it: the bubble goes, meetCard is not called, and first-card is done', async () => {
+    const w = world();
+    w.play('k1', w.second);
+    const meet = vi.spyOn(w.fake, 'meetCard');
+    open(w, bare);
+    await waitFor(() => expect(tips()).toHaveLength(1));
+    await userEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    expect(tips()).toHaveLength(0);
+    expect(meet).not.toHaveBeenCalled();
+    await act(async () => { await Promise.resolve(); });
+    expect(tips()).toHaveLength(0);
+  });
+
+  test('opening the Lens from its mark: the bubble goes and does not come back when the Lens closes', async () => {
+    const w = world();
+    w.play('k1', w.second);
+    open(w, bare);
+    await waitFor(() => expect(tips()).toHaveLength(1));
+    await userEvent.click(screen.getByRole('button', { name: /^Card 1, 1 play/u }));
+    expect(screen.getByRole('dialog', { name: 'Cards on this post' })).toBeInTheDocument();
+    expect(tips()).toHaveLength(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await act(async () => { await Promise.resolve(); });
+    expect(tips()).toHaveLength(0);
+  });
+
+  test('a hintless mark before a hinted one: the first carries the line; after Got it the hinted one shows its hint alone', async () => {
+    const w = world();
+    w.play('k1', w.second); w.play('k2', w.third);
+    open(w, bare);
+    await waitFor(() => expect(tips()).toHaveLength(1));
+    expect(within(screen.getByRole('article', { name: /^Post 2 /u })).getByRole('note')).toHaveTextContent(LINE);
+    await userEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    await waitFor(() => expect(within(screen.getByRole('article', { name: /^Post 3 /u })).getByRole('note')).toHaveTextContent('Do the second thing.'));
+    expect(tips()).toHaveLength(1);
+    expect(tips()[0]).not.toHaveTextContent(LINE);
+  });
+
+  test('with the tips off, no bubble for either kind', async () => {
+    const w = world();
+    w.play('k1', w.second); w.play('k2', w.third);
+    await w.fake.skipTips();
+    open(w, bare);
+    await screen.findAllByRole('button', { name: /^Card 2, 1 play/u });
+    expect(tips()).toHaveLength(0);
   });
 });
 

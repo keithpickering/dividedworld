@@ -164,10 +164,10 @@ export function createTipsStore(handlers: TipsHandlers, options: { readonly unga
       prefs.seen.add(key);
       carried.add(key);
       void Promise.resolve(handlers.see(key)).catch(() => {});
-      /* No subscriber reads a seen key, but a queued request for it is now ineligible, and deciding drops it. */
-      decide();
+      /* A queued request for the key is now ineligible, and deciding drops it; whoever reads `unseen` or `calloutOpen` is told. */
+      change();
     },
-    done(key) { carried.delete(key); },
+    done(key) { if (carried.delete(key)) notify(); },
     isOpen: (key) => current?.view.key === key,
     holding: () => holders.size > 0,
     hold(who, held) {
