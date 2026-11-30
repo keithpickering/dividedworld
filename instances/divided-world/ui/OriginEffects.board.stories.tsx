@@ -67,7 +67,7 @@ declare global {
   }
 }
 
-type Case = 'whoops' | 'landed' | 'fab' | 'bright' | 'glitter' | 'hotbox' | 'hotbox-landed' | 'chair' | 'chair-short' | 'can' | 'extinguisher' | 'ladder' | 'mixed' | 'chair-landed' | 'chair-whoops' | 'glitter-whoops' | 'under' | 'over' | 'heads' | 'slog' | 'tune' | 'adflock' | 'present' | 'curtains' | 'curtains-chair' | 'fold' | 'fold-landed';
+type Case = 'whoops' | 'landed' | 'fab' | 'bright' | 'glitter' | 'hotbox' | 'hotbox-landed' | 'chair' | 'chair-short' | 'can' | 'extinguisher' | 'ladder' | 'mixed' | 'chair-landed' | 'chair-whoops' | 'glitter-whoops' | 'under' | 'over' | 'heads' | 'slog' | 'tune' | 'adflock' | 'present' | 'curtains' | 'curtains-chair' | 'fold' | 'fold-landed' | 'curtains-landed';
 
 const DAY = 86_400_000;
 const MINUTE = 60_000;
@@ -111,7 +111,7 @@ const worldOf = (shown: Case): World => (fake, instance) => {
   const board = instance.boards.find((b) => !b.system)!.slug;
   const made = fake.seed.thread(board, author, 'Ranking every Mario Kart', 'Ranking every Mario Kart, worst to best.');
   const now = fake.clock.now();
-  const words = shown === 'whoops' || shown === 'landed' || shown === 'hotbox' || shown === 'hotbox-landed' || shown === 'chair' || shown === 'can' || shown === 'extinguisher' || shown === 'ladder' || shown === 'mixed' || shown === 'chair-whoops' || shown === 'heads' || shown === 'slog' || shown === 'tune' || shown === 'adflock' || shown === 'present' || shown === 'curtains' || shown === 'curtains-chair' || shown === 'fold' || shown === 'fold-landed' ? THREE
+  const words = shown === 'whoops' || shown === 'landed' || shown === 'hotbox' || shown === 'hotbox-landed' || shown === 'chair' || shown === 'can' || shown === 'extinguisher' || shown === 'ladder' || shown === 'mixed' || shown === 'chair-whoops' || shown === 'heads' || shown === 'slog' || shown === 'tune' || shown === 'adflock' || shown === 'present' || shown === 'curtains' || shown === 'curtains-landed' || shown === 'curtains-chair' || shown === 'fold' || shown === 'fold-landed' ? THREE
     : shown === 'chair-short' ? SHORT
       : shown === 'chair-landed' ? BANG
         : shown === 'bright' ? QUOTED
@@ -123,7 +123,7 @@ const worldOf = (shown: Case): World => (fake, instance) => {
      A search over 60000 seeds for one that clears the threshold over a whole byline band and the corner at every size of that spread found none (a splat is centered, and the byline is a thin strip at the top-left), so the spec reads along the byline's own row for a run of solid ink and does not rely on one point. A splat is only where its seed put it. */
   const whoops = () => ({ layer: 1, live: true, config: { color: CYAN, seed: 2591 }, message: 'cyan, obviously' });
   fake.signInAs(player);
-  quiet = shown === 'curtains' || shown === 'curtains-chair' || shown === 'fold' || shown === 'fold-landed' || shown === 'under' || shown === 'bright' || shown === 'chair-landed' || shown === 'chair-whoops' || shown === 'hotbox-landed' || shown === 'glitter-whoops';
+  quiet = shown === 'curtains' || shown === 'curtains-landed' || shown === 'curtains-chair' || shown === 'fold' || shown === 'fold-landed' || shown === 'under' || shown === 'bright' || shown === 'chair-landed' || shown === 'chair-whoops' || shown === 'hotbox-landed' || shown === 'glitter-whoops';
   /*
    * The opening post's own plays, seeded on the spin's own Act once the spin has answered: a spun thread's opening Act is a post for every card (cards on a spun
    * thread, docs/plans/2026-11-16-cards-on-a-spun-thread-design.md), so `FabBright`'s Feelin' Fab and `Under`'s Whoops! and Hot Box on the opening post are plays the
@@ -193,6 +193,14 @@ const worldOf = (shown: Case): World => (fake, instance) => {
     /* A chair first, a curtain over it: the chair's room is the box's, so the curtain opening must not change the box's height. */
     fake.seed.card(caster, post, cardOf(instance.cards, 'steel-chair').key, { layer: 1, live: true, config: {}, message: 'Steel Chair', id: CHAIR_PLAY });
     fake.seed.card(fake.seed.character(fake.seed.account('curtainer'), 'Gloomba', first!.key), post, cardOf(instance.cards, 'its-curtains').key, { layer: 2, live: true, config: { fabric: 'red' }, message: 'A red curtain' });
+  }
+  if (shown === 'curtains-landed') {
+    /* A curtain that landed and has since ended, and a card after it with a mark to press: the box shows the post live, with no curtain, and As it landed from that mark draws the moment's curtain over the row. */
+    const curtain = fake.seed.card(caster, post, cardOf(instance.cards, 'its-curtains').key, { layer: 1, live: true, config: { fabric: 'red' }, message: 'A red curtain' });
+    fake.clock.advance(MINUTE);
+    fake.seed.card(caster, post, cardOf(instance.cards, '4d-chess').key, { layer: 2, live: true, config: {}, message: 'Check.' });
+    fake.clock.advance(MINUTE);
+    fake.seed.cardEnd(curtain);
   }
   if (shown === 'fold') fake.seed.card(caster, post, cardOf(instance.cards, 'below-the-fold').key, { layer: 1, live: true, config: {}, message: 'Below the fold' });
   if (shown === 'fold-landed') {
@@ -382,6 +390,8 @@ export const CurtainsPhone: Story = { ...of('curtains'), globals: phone };
 /** A Steel Chair under It's Curtains: the box is as tall for the chair before the curtain opens as after. */
 export const CurtainsOverChair: Story = of('curtains-chair');
 /** Below the Fold on a three-line post, live: the fold bar covers the box under its band, and a press unfolds it. */
+export const CurtainsLanded: Story = of('curtains-landed');
+
 export const Fold: Story = of('fold');
 /** The same at the phone's width. */
 export const FoldPhone: Story = { ...of('fold'), globals: phone };
