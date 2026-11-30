@@ -1793,13 +1793,15 @@ describe('Autocorrect: the sounds', () => {
     for (let i = 1; i <= frames; i++) { move(piece, 2 + i * step); await pass(16); }
   };
 
-  test('a reader\'s slow drag starts the peek loop and holds it, with no start sound', async () => {
+  test('a reader\'s slow drag plays the slow start once, and starts the peek loop and holds it', async () => {
     vi.useFakeTimers();
     mount({ body: 'Mario' });
     const piece = pieces()[0]!;
     await pull(piece, 24, 1.2);
     const starts = ['autocorrect.peek-fast-1', 'autocorrect.peek-fast-2'].flatMap((k) => played(k));
     expect(starts).toHaveLength(0);
+    expect(played('autocorrect.peek-slow-start')).toHaveLength(1);
+    expect(played('autocorrect.peek-slow-start')[0]![1]).toEqual({ group: 'autocorrect', voices: 2 });
     const peeks = loopsOf('autocorrect.peek');
     expect(peeks).toHaveLength(1);
     expect(peeks[0]!.id).toMatch(/^autocorrect:.+:peek$/u);
@@ -1831,7 +1833,7 @@ describe('Autocorrect: the sounds', () => {
     up(piece);
   });
 
-  test('a pause of a second mid-drag, then a 20 px move, does not jump the peek loop to full gain', async () => {
+  test('a pause of a second mid-drag, then a slow move, does not jump the peek loop to full gain', async () => {
     vi.useFakeTimers();
     mount({ body: 'Mario' });
     const piece = pieces()[0]!;
@@ -1839,13 +1841,36 @@ describe('Autocorrect: the sounds', () => {
     const h = loopsOf('autocorrect.peek')[0]!;
     await pass(1000);
     expect(h.setGain.mock.calls.at(-1)![0]).toBe(0);
-    move(piece, 2 + 24 * 1.2 + 20);
+    move(piece, 2 + 24 * 1.2 + 2);
     await pass(20);
     const gain = h.setGain.mock.calls.at(-1)![0] as number;
-    /* 20 px over the clamped 100 ms is 200 px/s: a target of 0.67, reached by one 100 ms attack (about 0.61); read over 16 ms it would be full speed and rise only 0.33 in a 16 ms attack. */
-    expect(gain).toBeGreaterThan(0.5);
-    expect(gain).toBeLessThan(0.9);
+    /* 2 px read over at most one moving frame (MOVE_MS, 33 ms) is about 60 px/s, a fifth of full: well under the full gain a quick pull reaches. */
+    expect(gain).toBeGreaterThan(0);
+    expect(gain).toBeLessThan(0.3);
     expect(['autocorrect.peek-fast-1', 'autocorrect.peek-fast-2'].flatMap((k) => played(k))).toHaveLength(0);
+    up(piece);
+  });
+
+  test('a press held still before a quick drag plays a fast take: the rest is not read as the drag\'s time', async () => {
+    vi.useFakeTimers();
+    mount({ body: 'Mario' });
+    const piece = pieces()[0]!;
+    down(piece, 2);
+    await pass(300);
+    for (let i = 1; i <= 3; i++) { move(piece, 2 + i * 15); await pass(16); }
+    expect(['autocorrect.peek-fast-1', 'autocorrect.peek-fast-2'].flatMap((k) => played(k))).toHaveLength(1);
+    expect(played('autocorrect.peek-slow-start')).toHaveLength(0);
+    up(piece);
+  });
+
+  test('a slow drag that turns quick plays a fast take as it speeds up, after the slow start', async () => {
+    vi.useFakeTimers();
+    mount({ body: 'Mario' });
+    const piece = pieces()[0]!;
+    await pull(piece, 24, 1.2);
+    expect(played('autocorrect.peek-slow-start')).toHaveLength(1);
+    for (let i = 1; i <= 6; i++) { move(piece, 2 + 24 * 1.2 + i * 12); await pass(16); }
+    expect(['autocorrect.peek-fast-1', 'autocorrect.peek-fast-2'].flatMap((k) => played(k))).toHaveLength(1);
     up(piece);
   });
 
