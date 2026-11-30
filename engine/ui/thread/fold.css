@@ -168,25 +168,31 @@
 }
 
 /* `.kb-act-grid` sets its own display, which would win over the attribute: a folded row is gone from the layout, the tab order and the accessibility tree. */
-.kb-act-grid[hidden] {
+.kb-act-grid[hidden],
+[data-kb-row][hidden] {
   display: none;
 }
 
-/* The newspaper unfold (fold.tsx `useFoldMotion`): everything here is on only while a motion runs (`data-kb-fold-moving` on the article), and at rest nothing is left, since a perspective or a transform would trap a fixed Lens inside the row. */
-.kb-act-grid {
+/* The newspaper unfold (fold.tsx `useFoldMotion`): everything here is on only while a motion runs (`data-kb-fold-moving` on the article), and at rest nothing is left, since a perspective or a transform would trap a fixed Lens inside the row.
+ * The thread's selectors keep their weight; the `[data-kb-row]` ones carry the same unfold to every other place a post has a row (the ORIGIN box, whose article is the box). */
+.kb-act-grid,
+[data-kb-row] {
   transform-origin: top center;
 }
 
-.kb-act[data-kb-fold-moving] {
+.kb-act[data-kb-fold-moving],
+[data-kb-fold-moving]:has(> [data-kb-row]) {
   perspective: 900px;
 }
 
-.kb-act[data-kb-fold-moving] > .kb-act-grid {
+.kb-act[data-kb-fold-moving] > .kb-act-grid,
+[data-kb-fold-moving] > [data-kb-row] {
   position: relative;
   overflow: hidden;
 }
 
-.kb-act[data-kb-fold-moving] > .kb-act-grid::after {
+.kb-act[data-kb-fold-moving] > .kb-act-grid::after,
+[data-kb-fold-moving] > [data-kb-row]::after {
   content: '';
   position: absolute;
   inset: 0;

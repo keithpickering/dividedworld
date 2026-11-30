@@ -44,7 +44,8 @@
 
 /*
  * The byline (Origin.tsx `Byline`): who wrote what the box shows and when, a band of the box's own between the head and the content area, as a post's date bar
- * stands over its body, so it is the frame's and no part of the post an effect fills. The board's fine print on the first row's ground, ruled off from the area.
+ * stands over its body. It is in the box's row (below), so a fold, a cover or a fill takes it with the area as a thread row's takes the author; an effect drawn on the words fills the
+ * area alone. The board's fine print on the first row's ground, ruled off from the area.
  */
 /* The box's row (thread/row.tsx, `FoldedRow`): everything under the band. A cover, a fill or an inert pass reaches the row and never the band; it is the box a row's layers are placed against. */
 .kb-origin-row {
