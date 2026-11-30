@@ -162,6 +162,14 @@ export function rowOf(el: Element): HTMLElement | null {
   return el.closest('.kb-row-layer, .kb-row-cover') ? el.closest<HTMLElement>('[data-kb-row]') : null;
 }
 
+/**
+ * Whether `row` sits directly under a band: the ORIGIN box's head (`.kb-origin-head`) is its previous sibling. The band stays in view and no fill or flock reaches it (docs/plans/2026-11-29-origin-row-design.md,
+ * decision 2), so an effect that hangs over its row's border takes no room above such a row. The box is inside the opening post, so one that hangs elsewhere is bounded by that post, not by the posts around it.
+ */
+export function underBand(row: HTMLElement): boolean {
+  return row.previousElementSibling?.classList.contains('kb-origin-head') === true;
+}
+
 /** The content area of `row`: the first element carrying `data-kb-content-area` in it that is not inside a nested ORIGIN box (`.kb-origin`), whose area is that box's own. */
 export function areaOfRow(row: HTMLElement): HTMLElement | null {
   for (const area of row.querySelectorAll<HTMLElement>('[data-kb-content-area]')) {

@@ -19,7 +19,7 @@
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
-import { areaOfRow, bodyBox, bodyOf, placeLayer, rowOf, wordsBoxOf } from '../../../../engine/ui/cards/body.ts';
+import { areaOfRow, bodyBox, bodyOf, placeLayer, rowOf, underBand, wordsBoxOf } from '../../../../engine/ui/cards/body.ts';
 import type { CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { seeded } from '../seeded.ts';
@@ -86,8 +86,16 @@ export function AdFlockEffect({ post, plays, covered, still, moment, show, met, 
       const post = grid.closest('article');
       const above = post?.previousElementSibling, below = post?.nextElementSibling, column = post?.parentElement;
       const room = (gap: number | null): number => (gap === null ? 0 : Math.max(0, Math.min(hang, gap)));
-      const ht = room(above ? g.top - rect(above).bottom : null), hb = room(below ? rect(below).top - g.bottom : null);
-      const hl = room(column ? g.left - rect(column).left : null), hr = room(column ? rect(column).right - g.right : null);
+      let ht = room(above ? g.top - rect(above).bottom : null), hb = room(below ? rect(below).top - g.bottom : null);
+      let hl = room(column ? g.left - rect(column).left : null), hr = room(column ? rect(column).right - g.right : null);
+      if (post && underBand(grid)) {
+        /* The ORIGIN box's row sits under its band, which stays in view: no overhang above. The box is inside the opening post, so the other sides are bounded by that post, not by the posts around it. */
+        const p = rect(post);
+        ht = 0;
+        hb = room(p.bottom - g.bottom);
+        hl = room(g.left - p.left);
+        hr = room(p.right - g.right);
+      }
       flockEl.style.left = px(-hl);
       flockEl.style.top = px(-ht);
       flockEl.style.width = px(g.width + hl + hr);

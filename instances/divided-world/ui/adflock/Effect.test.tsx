@@ -38,10 +38,13 @@ const propsOf = (views: (CardView | null)[], o: { covered?: boolean; moment?: { 
 /* A row as the engine draws one: the grid, the post's content area with its words box, and the row's layer holding the effect (which is given no words). */
 function Row({ props, klass = 'kb-act-grid' }: { props: EffectProps; klass?: 'kb-act-grid' | 'kb-origin-row' }) {
   return (
+    <>
+    {klass === 'kb-origin-row' && <p className="kb-origin-head">ORIGIN</p>}
     <div className={klass} data-kb-row="">
       <div data-kb-content-area><div data-kb-words-box><p>Hello.</p></div></div>
       <div className="kb-row-layer"><AdFlockEffect {...props} children={null} /></div>
     </div>
+    </>
   );
 }
 const BOXES: Record<string, { left: number; top: number; width: number; height: number }> = {
@@ -168,6 +171,14 @@ describe('AdFlock: the flock', () => {
     /* The engine's row marker (`data-kb-row`, `rowOf`) is the row element's alone: the effect's root inside the layer must not carry it, or the row would be found as the effect. */
     expect(document.querySelectorAll('[data-kb-row]')).toHaveLength(1);
     expect(document.querySelector('[data-kb-row]')).toHaveClass(klass);
+  });
+
+  test('an ORIGIN box\'s row sits under its band: the layer starts at the row\'s top, with no overhang above, however much room the post has above', () => {
+    pool.ads = [ad('a', null), ad('b', null)];
+    renderInWorld(<div data-col><article data-nb={-120 - 100 - 420}><p>Above.</p></article><article><div className="kb-origin"><Row props={propsOf([])} klass="kb-origin-row" /></div></article></div>, { settings: { cardSettings: CARDS } as never, random: seeded('t') });
+    const layer = windows()[0]!.parentElement!;
+    expect(layer.style.top).toBe('0px');
+    expect(layer.style.height).toBe('420px');
   });
 
   test('where the engine draws it around the words (the rewind\'s Present, Stick Around\'s view) it fills the content area and the words are still drawn', () => {
