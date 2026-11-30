@@ -55,12 +55,13 @@ import type { Stretch } from '../autocorrect.ts';
 import { economyNow } from '../../../../engine/ui/economy.ts';
 import { heldUntil, holdLeft } from '../hold.ts';
 import { dropRoll } from './drop.ts';
+import type { LoopHandle } from '../../../../engine/ui/audio/mixer.ts';
 import { useSound } from '../../../../engine/ui/audio/sound.ts';
 import { Hands, type HandEvent, type HandSettings, type PieceSpec, type PieceView } from './hands.ts';
 import { drawPaper, PAPER, tearJag, type PaperContext } from './paper.ts';
 import { facesKey, FOLD_PAD, makeFaces, paintFold, type FoldFaces } from './foldpaint.ts';
 import { savedAfterPeel } from './peel.ts';
-import { Voice, type Loop, type Once } from './voice.ts';
+import { Voice, type Loop } from './voice.ts';
 import { fibersAt, filmAlpha, filmSize, GLOSS_ALPHA, GLOSS_STOPS, glossAt, RESIDUE_TINT, residueInk } from './residue.ts';
 import { dealWords, dropsInPieces, exposed, flapOf, piecesOf, rollDiameter, roomOf, stripsOf, stuckOf, type Measure, type SavedTape, type TapeStrip } from './tape.ts';
 import './autocorrect.css';
@@ -78,7 +79,6 @@ const IDLE_MS = 1000;
 /** A hand that has not moved a frame's worth in this long is held still, and its loops go silent. */
 const QUIET_MS = 100;
 const NO_TRAVEL = { lift: 0, lay: 0, peel: 0, unroll: 0, starts: 0 } as const;
-const SOUND_OF: Record<Once, string> = { 'peek-slow-start': 'autocorrect.peek-slow-start', 'peek-fast-1': 'autocorrect.peek-fast-1', 'peek-fast-2': 'autocorrect.peek-fast-2' };
 /** What a screen reader hears when a strip is pressed under another. */
 const COVERED = 'Another strip is stuck over this one. That one comes off first.';
 /** The buzz of a pick that is up, on the author's own phone: two short pulses (the owner's pick). */
@@ -795,7 +795,7 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
    * and stopped once it has sat at 0 for IDLE_MS. The frame loop does not tick while the hands are idle, so a timer stops what it left held.
    */
   const voice = useRef<Voice | null>(null);
-  const held = useRef(new Map<Loop, { h: { setGain(g: number): void; stop(fadeMs: number): void }; zero: number }>());
+  const held = useRef(new Map<Loop, { h: LoopHandle; zero: number }>());
   const idle = useRef<{ quiet: ReturnType<typeof setTimeout> | null; stop: ReturnType<typeof setTimeout> | null }>({ quiet: null, stop: null });
   const hush = useCallback((fadeMs: number) => {
     for (const { h } of held.current.values()) { h.setGain(0); h.stop(fadeMs); }
@@ -806,7 +806,7 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
     if (idle.current.stop !== null) clearTimeout(idle.current.stop);
     idle.current = { quiet: null, stop: null };
   }, []);
-  /* When the voice was last stepped; null at first and after the quiet timer, when the next step reads the default frame. */
+  /* When the voice was last stepped; null until the first step, which reads the frame's own dt. A pause is clamped, not reset. */
   const sungAt = useRef<number | null>(null);
   const sing = useCallback((frame: number, busy: boolean) => {
     unwind();
@@ -817,7 +817,7 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
     const v = voice.current, hs = hands.current;
     if (!v || !hs) return;
     const { once, gains } = v.step(hs.travel(), ms);
-    for (const o of once) void soundNow.current.play(SOUND_OF[o], ONCE);
+    for (const o of once) void soundNow.current.play(`autocorrect.${o}`, ONCE);
     for (const l of Object.keys(gains) as Loop[]) {
       const g = gains[l];
       let at = held.current.get(l);
@@ -840,7 +840,6 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
         v.step(NO_TRAVEL, IDLE_MS);
         for (const at of held.current.values()) { at.h.setGain(0); at.zero = 0; }
         idle.current.quiet = null;
-        sungAt.current = null;
         idle.current.stop = setTimeout(() => { idle.current.stop = null; hush(120); }, IDLE_MS);
       }, QUIET_MS);
     }

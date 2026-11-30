@@ -1821,6 +1821,37 @@ describe('Autocorrect: the sounds', () => {
     up(piece);
   });
 
+  test('pointer moves 150 ms apart are still read as a slow drag', async () => {
+    vi.useFakeTimers();
+    mount({ body: 'Mario' });
+    const piece = pieces()[0]!;
+    down(piece, 2);
+    await pass(16);
+    for (let i = 1; i <= 6; i++) { move(piece, 2 + i * 8); await pass(150); }
+    expect(played('autocorrect.peek-slow-start')).toHaveLength(1);
+    expect(played('autocorrect.peek-fast-1')).toHaveLength(0);
+    expect(played('autocorrect.peek-fast-2')).toHaveLength(0);
+    up(piece);
+  });
+
+  test('a pause of a second mid-drag, then a 20 px move, does not jump the peek loop to full gain', async () => {
+    vi.useFakeTimers();
+    mount({ body: 'Mario' });
+    const piece = pieces()[0]!;
+    await pull(piece, 24, 1.2);
+    const h = loopsOf('autocorrect.peek')[0]!;
+    await pass(1000);
+    expect(h.setGain.mock.calls.at(-1)![0]).toBe(0);
+    move(piece, 2 + 24 * 1.2 + 20);
+    await pass(20);
+    const gain = h.setGain.mock.calls.at(-1)![0] as number;
+    /* 20 px over the clamped 100 ms is 200 px/s: a target of 0.67, reached by one 100 ms attack (about 0.61); read over 16 ms it would be full speed and rise only 0.33 in a 16 ms attack. */
+    expect(gain).toBeGreaterThan(0.5);
+    expect(gain).toBeLessThan(0.9);
+    expect(['autocorrect.peek-fast-1', 'autocorrect.peek-fast-2'].flatMap((k) => played(k))).toHaveLength(0);
+    up(piece);
+  });
+
   test('the author\'s pointer pick plays the pick sound once', async () => {
     vi.useFakeTimers();
     mount({ author: true, body: 'Mario' });
