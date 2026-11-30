@@ -224,6 +224,17 @@ function leadOf(sw: Sweep | null, now: number, reduced: boolean): Clearing | nul
   return s.done ? null : { x: sw.x0 + s.x, y: s.y, openedAt: sw.startedAt, leftAt: null, hold: 0 };
 }
 
+/** The corner of `el` as measured in this task: kept in `kept` from the first ask and dropped in a microtask (see `coverAt`). */
+function cornerOf(kept: { current: { el: HTMLElement; left: number; top: number } | null }, el: HTMLElement) {
+  const was = kept.current;
+  if (was && was.el === el) return was;
+  const r = el.getBoundingClientRect();
+  const corner = { el, left: r.left, top: r.top };
+  kept.current = corner;
+  queueMicrotask(() => { kept.current = null; });
+  return corner;
+}
+
 /**
  * Whether the words have reflowed, or moved in the area, since the sweep read its lines (`frame` is the box as measured now): its lines are then the old layout's, so a hold is let go and nothing
  * more is taken from where its lines were. Within half a px is the same layout (a float's rounding, a sign that re-wraps by a sliver), not a move. A row's sweep is on the row's box (and on the words'
@@ -598,10 +609,16 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, met, 
    * resting lines once it is let go (`restsNow`). Both read the live model through refs, so one cover object answers for the pointer as it is; a new object is said only when `version` is bumped (`syncCover`), since the engine measures every word of the post for each.
    */
   const said = useRef<{ version: number; waved: boolean; band: number; held: boolean; finished: number; lead: { x: number; y: number } | null; rests: string } | null>(null);
+  /*
+   * The area is measured once per judgment, not once per point. The engine judges a post's words in one synchronous run (judge.ts `judgeWords`, a layout effect after a version bump), asking `at` or `reading` about
+   * some 49 points of every word, so a long post is tens of thousands of asks, and a `getBoundingClientRect` in each forces a layout read each time. The corner is kept from the first ask and dropped in a microtask, so
+   * everything asked in one run shares one measure and the next run (or a press, or a scroll or resize between them) measures anew: nothing is ever read from an earlier task, so there is no key to keep in step.
+   */
+  const areaCorner = useRef<{ el: HTMLElement; left: number; top: number } | null>(null);
   const coverAt = useCallback((reading: boolean, x: number, y: number, press?: number): boolean => {
     const L = latest.current, m = model.current, el = L.areaEl;
     if (!el) return false;
-    const r = el.getBoundingClientRect(), t = api.now();
+    const r = cornerOf(areaCorner, el), t = api.now();
     const bx = x - r.left - el.clientLeft, by = y - r.top - el.clientTop;
     if (isWaved(m.wavedAt, t) || by < airedTop(L.saved, L.frame.h)) return false;
     const rest = restsNow(), cut = sweepCuts(m, t, L.reduced), rects = cut.rects, lead = cut.lead ?? rest.disc;

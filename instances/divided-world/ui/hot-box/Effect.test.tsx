@@ -2911,6 +2911,33 @@ describe('what the smoke covers, said to the engine', () => {
     expect(at(s, 300, 150)).toBe(true);
   });
 
+  /*
+   * The engine judges a post by asking the cover about about 49 points of every word, one synchronous run (judge.ts `judgeWords`): a long post is tens of thousands of questions at each bump of the version,
+   * and each must not measure the area again. The area is measured once for the run, and again for the next one.
+   */
+  test('the area is measured once for a judgment of many points, and again for the next judgment', async () => {
+    const s = setup();
+    const cover = coverOf(s)!;
+    const measure = HTMLElement.prototype.getBoundingClientRect;
+    let reads = 0;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      if (this.classList.contains('kb-act-main')) reads += 1;
+      return measure.call(this);
+    };
+    try {
+      const judgment = () => { for (let i = 0; i < 400; i++) { cover.at(300 + (i % 49), 150 + i, undefined); cover.reading!(300 + (i % 49), 150 + i); } };
+      judgment();
+      expect(reads, 'one measure for 800 points').toBeLessThanOrEqual(1);
+      await Promise.resolve();
+      AREA = { ...AREA, top: AREA.top + 50 };
+      expect(cover.at(300, 150 + 50, undefined), 'a later judgment sees the area where it stands').toBe(true);
+      expect(reads, 'measured again').toBe(2);
+      judgment();
+      expect(reads).toBe(2);
+    } finally { HTMLElement.prototype.getBoundingClientRect = measure; }
+    s.unmount();
+  });
+
   test('one cover object answers for the pointer as it moves: a new one is said only when the version bumps', () => {
     const s = setup();
     const first = coverOf(s)!;
