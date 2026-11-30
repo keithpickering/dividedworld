@@ -1448,3 +1448,22 @@ test("33b. fold-landed: the band says it is the moment, and the bar is drawn fro
   await expect(rowEl(page)).toBeVisible();
   await expect(band(page)).toContainText(/as it landed/iu);
 });
+
+/**
+ * 33c. A live box opened to As it landed (issue #1391): the box shows its post live, with the curtain that ended not drawn; As it landed from its marks draws the moment's curtain over the row, and Esc takes it away.
+ * Poison (KB_POISON=origin-row): the moment's cover removed, as a box that gave the moment's effects the live row's context (which has none) draws no cover. Fails at the cover over the row.
+ */
+test("33c. curtains-landed: As it landed from the marks draws the moment's curtain over the live box's row", async ({ page }) => {
+  await openBox(page, 'curtains-landed');
+  await expect(rowEl(page).locator(':scope > .kb-row-cover'), 'the curtain ended live').toHaveCount(0);
+  await box(page).getByRole('button', { name: /, 1 play/u }).first().click();
+  const lens = page.getByRole('dialog', { name: 'Cards on this post' });
+  await lens.getByRole('button', { name: /^1 play · Spritey/u }).click();
+  await lens.getByRole('button', { name: 'As it landed' }).click();
+  if (POISON === 'origin-row') await page.addStyleTag({ content: '.kb-origin .kb-row-cover { display: none !important; }' });
+  const cover = rowEl(page).locator(':scope > .kb-row-cover');
+  await expect(cover).toHaveCount(1);
+  await expect(cover).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(rowEl(page).locator(':scope > .kb-row-cover')).toHaveCount(0);
+});
