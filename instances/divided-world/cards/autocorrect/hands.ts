@@ -30,6 +30,9 @@
  * - **Shares.** `sharesOf` gives a strip's stuck model back as the card's saved stretches (`fromPieces`), clamped, rounded to four
  *   places, with no empty stretch; an edge that was a line break and is no longer joined to its other half becomes a peel line.
  *   `dropsOf` gives the drops the same way, joined over the pieces' widths, rounded, in order, each once, none inside a stuck stretch.
+ * - **Travel** (the sounds design, section 2.2): `travel()` says, and resets, how far tape moved since it was last asked, as `drain()`
+ *   does for events: a peek lifted or lowered by a hand or a key, a let-go peek laying down (never under reduced motion), a peel line
+ *   forward, a roll pressed back, and how many peeks began (a pull from 0 to above 0; picking a peek still up is no start).
  */
 import type { Stretch } from '../autocorrect.ts';
 import { fromPieces, liftsOf, peelStep, settle } from './tape.ts';
@@ -77,6 +80,20 @@ export interface PieceSpec {
 }
 
 export type Side = 'a' | 'b';
+
+/** How far tape moved since `travel()` was last called, px, every field 0 or above. */
+export interface Travel {
+  /** A peek pulled up or lowered by a hand or a key, the distance whichever way. */
+  readonly lift: number;
+  /** A let-go peek laying itself down. Always 0 under reduced motion, whose lay-down is instant. */
+  readonly lay: number;
+  /** A peel line moved forward. */
+  readonly peel: number;
+  /** A roll pressed back down. */
+  readonly unroll: number;
+  /** How many peeks began: a peek whose pull went from 0 to above 0. */
+  readonly starts: number;
+}
 
 /** What the hands tell the Effect. */
 export type HandEvent =
@@ -147,6 +164,7 @@ export class Hands {
   private lifts = new Map<string, { side: Side; lift: number }>();
   private readonly out: HandEvent[] = [];
   private readonly changed = new Set<string>();
+  private moved = { lift: 0, lay: 0, peel: 0, unroll: 0, starts: 0 };
 
   constructor(settings: HandSettings) {
     this.settings = settings;
@@ -462,6 +480,7 @@ export class Hands {
     const r = peelStep({ rolled: w.rolled, strain: w.strain }, lead, dt, this.settings);
     w.rolled = r.rolled;
     w.strain = r.strain;
+    this.moved.peel += r.moved;
     let next = s;
     if (r.moved > 0) next = withKind(w.side === 'a' ? [s[0] + r.moved, s[1], s[2]] : [s[0], s[1] - r.moved, s[2]], w.side, 1);
     p.stuck[w.k] = next;
@@ -502,6 +521,7 @@ export class Hands {
     const room = Math.max(0, w.side === 'a' ? s[0] - root.at : root.at - s[1]);
     const moved = Math.min(peelStep({ rolled: w.rolled, strain: 0 }, back, dt, this.settings).moved, room);
     if (!(moved > 0)) { this.touch(p); return; }
+    this.moved.unroll += moved;
     const reached = moved >= room - EPS;
     w.rolled = reached ? 0 : Math.max(0, w.rolled - moved);
     const edge = reached ? root.at : (w.side === 'a' ? s[0] - moved : s[1] + moved);
@@ -525,6 +545,8 @@ export class Hands {
     const p = this.pieces.get(pk.carrier);
     if (!p) { this.peeks.delete(pk.carrier); return; }
     const total = this.chainOf(pk.carrier).reduce((t, id) => t + (this.pieces.get(id)?.spec.w ?? 0), 0);
+    const before = pk.pull;
+    const held = this.hand?.carrier === pk.carrier || pk.key;
     if (this.hand?.carrier === pk.carrier) { pk.pull = Math.max(0, pk.base + (this.hand.x - this.hand.x0) * (pk.side === 'a' ? 1 : -1)); pk.dirty = false; }
     else if (pk.key) pk.pull += (p.spec.w / KEY_PEEK_SECONDS) * dt;
     else if (pk.since !== null) {
@@ -538,6 +560,12 @@ export class Hands {
       }
     }
     pk.pull = Math.min(pk.pull, total);
+    const started = before <= 0 && pk.pull > 0;
+    /* A press away from the end lifts the flap to the hand at once: that jump is the start, not the hand's speed, so it is no lift. */
+    const by = Math.max(0, Math.abs(pk.pull - before) - (started && this.hand?.carrier === pk.carrier ? pk.base : 0));
+    if (held) this.moved.lift += by;
+    else if (pk.since !== null && !this.settings.reduced) this.moved.lay += by;
+    if (started) this.moved.starts++;
     if (pk.pull <= 0 && pk.since !== null) this.peeks.delete(pk.carrier);
   }
 
@@ -626,6 +654,13 @@ export class Hands {
       off += p.spec.w;
     }
     return [...shares].sort((a, b) => a - b).filter((x) => !stuck.some(([from, to]) => from < x && x < to));
+  }
+
+  /** How far tape moved since the last call, and the count reset, as `drain` does for events. */
+  travel(): Travel {
+    const out = { ...this.moved };
+    this.moved = { lift: 0, lay: 0, peel: 0, unroll: 0, starts: 0 };
+    return out;
   }
 
   /** The events since the last call, and one `change` for each strip whose stuck model changed. */

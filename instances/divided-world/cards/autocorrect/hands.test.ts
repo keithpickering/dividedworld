@@ -607,3 +607,110 @@ test('a join keeps the outer kinds, not the inner ones', () => {
   const state = { peeled: [], stuck: { '0': h.sharesOf('s:0') } };
   assert.equal(autocorrect.validateState!(state).ok, true, JSON.stringify(state));
 });
+
+/* How far tape moved (docs/plans/2026-11-30-autocorrect-sounds-plan.md, Task 2): what `travel()` says since it was last asked. */
+
+const ZERO = { lift: 0, lay: 0, peel: 0, unroll: 0, starts: 0 };
+
+test('travel: a hand drag on a reader\'s peek is a lift equal to the pull\'s change and one start; asking again gives zeros', () => {
+  const h = make(chain(), false);
+  h.press('a:0', 0, 1);
+  h.move(1, 150);
+  run(h, 16);
+  assert.deepEqual(h.travel(), { ...ZERO, lift: 150, starts: 1 });
+  assert.deepEqual(h.travel(), ZERO, 'it resets, as drain does');
+  h.move(1, 90);
+  run(h, 16);
+  const back = h.travel();
+  assert.ok(Math.abs(back.lift - 60) < 1e-6, `dragging back lifts the distance, whichever way (${back.lift})`);
+  assert.deepEqual({ ...back, lift: 0 }, ZERO, 'and starts nothing');
+});
+
+test('travel: a let-go peek past peekStayMs lays down: lay, and no lift', () => {
+  const h = make(chain(), false);
+  h.press('a:0', 0, 1);
+  h.move(1, 150);
+  run(h, 16);
+  h.release(1);
+  h.travel();
+  run(h, 1500);
+  const t = h.travel();
+  assert.ok(Math.abs(t.lay - 150) < 1e-6, `it laid down what it had lifted (${t.lay})`);
+  assert.equal(t.lift, 0);
+  assert.equal(t.starts, 0);
+});
+
+test('travel: the same under reduced motion lays down at once, so lay is 0', () => {
+  const h = make(chain(), false, { reduced: true });
+  h.press('a:0', 0, 1);
+  h.move(1, 150);
+  run(h, 16);
+  h.release(1);
+  h.travel();
+  run(h, 1500);
+  assert.deepEqual(h.travel(), ZERO);
+  assert.equal(h.view('a:0').lift, null, 'it did lay down');
+});
+
+test('travel: an author\'s pick then peel is peel, equal to the stretch\'s change, and no lift', () => {
+  const h = make([piece({ w: 400, stuck: [[0, 400, 0]] })]);
+  h.press('s:0:0', 3, 1);
+  run(h, 450);
+  h.travel();
+  follow(h, 500);
+  const t = h.travel();
+  assert.ok(lo(h) > 20);
+  assert.ok(Math.abs(t.peel - lo(h)) < 1e-6, `peel ${t.peel} is the line's move ${lo(h)}`);
+  assert.equal(t.lift, 0);
+  assert.equal(t.starts, 0);
+  assert.equal(t.unroll, 0);
+});
+
+test('travel: a hand dragged behind the line is unroll', () => {
+  const h = make([piece({ w: 400, stuck: [[120, 400, 3]], drops: [10] })]);
+  assert.equal(h.press('s:0:0', 124, 1), 'peeling');
+  h.move(1, 0);
+  run(h, 400);
+  const t = h.travel();
+  assert.ok(t.unroll > 0);
+  assert.ok(Math.abs(t.unroll - (120 - lo(h))) < 1e-6, `unroll ${t.unroll} is the line's move back ${120 - lo(h)}`);
+  assert.equal(t.peel, 0);
+  assert.equal(t.lift, 0);
+});
+
+test('travel: a held key peeks a piece\'s width every 0.45 seconds, as lift', () => {
+  const h = make(chain(), false);
+  h.keyDown('a', 'peek');
+  run(h, 450);
+  const t = h.travel();
+  assert.ok(Math.abs(t.lift - 100) < 4, `a piece's width (${t.lift})`);
+  assert.equal(t.starts, 1);
+  assert.equal(t.lay, 0);
+});
+
+test('travel: pressing a peek that is still up and pulling on is no second start', () => {
+  const h = make(chain(), false);
+  h.press('a:0', 0, 1);
+  h.move(1, 150);
+  run(h, 16);
+  h.release(1);
+  run(h, 100);
+  h.travel();
+  assert.equal(h.press('b:0', 10, 2), 'peeking');
+  h.move(2, 40);
+  run(h, 16);
+  const t = h.travel();
+  assert.equal(t.starts, 0, 'the peek was already up');
+  assert.ok(t.lift > 0);
+});
+
+test('travel: a press away from the end lifts the flap to the hand at once, which is a start and no lift; the hand\'s own move is the lift', () => {
+  const h = make(chain(), false);
+  assert.equal(h.press('a:0', 40, 1), 'peeking');
+  run(h, 16);
+  assert.deepEqual(h.travel(), { ...ZERO, starts: 1 }, 'the jump to the hand is not the hand moving, so it cannot make a start sound fast');
+  h.move(1, 70);
+  run(h, 16);
+  const t = h.travel();
+  assert.ok(Math.abs(t.lift - 30) < 1e-6, `the hand moved 30 (${t.lift})`);
+});
