@@ -94,6 +94,11 @@
   width: auto;
 }
 
+/* The fold's bar in the box is a band of it too, the full width of the box: the same rule (thread.css) gives a chip, which the bar is not, its content's width. */
+.kb-origin .kb-fold-bar[data-kb-over-ink] {
+  width: auto;
+}
+
 .kb-origin-foot:empty {
   display: none;
 }
