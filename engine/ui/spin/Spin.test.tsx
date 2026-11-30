@@ -2215,7 +2215,7 @@ describe('the ORIGIN box draws the post\'s row', () => {
     expect(within(box).queryByRole('group', { name: /^As it landed/u })).toBeNull();
   });
 
-  test('showMoment(null) from the page returns the live row with no cover', async () => {
+  test('Esc returns the live row with no cover', async () => {
     const w = threadWorld(3);
     const { box } = await landedLive(w, 'curtain');
     await waitFor(() => expect(within(box).queryByTestId('cover')).not.toBeNull());
@@ -2223,10 +2223,17 @@ describe('the ORIGIN box draws the post\'s row', () => {
     await waitFor(() => expect(within(box).queryByTestId('cover')).toBeNull());
   });
 
+  test('the Lens\'s close returns the live row with no cover', async () => {
+    const w = threadWorld(3);
+    const { box, lens } = await landedLive(w, 'curtain');
+    await waitFor(() => expect(within(box).queryByTestId('cover')).not.toBeNull());
+    await userEvent.click(within(lens).getByRole('button', { name: /^close/iu }));
+    await waitFor(() => expect(within(box).queryByTestId('cover')).toBeNull());
+  });
+
   test('a live box opened to As it landed with a Below the Fold moment draws the fold\'s bar in the box', async () => {
     const w = threadWorld(3);
-    await landedLive(w, 'folder');
-    const box = await origin();
+    const { box } = await landedLive(w, 'folder');
     await waitFor(() => expect(box.querySelector('.kb-fold-bar')).not.toBeNull());
   });
 });

@@ -18,6 +18,7 @@
  * - `CurtainsOverChair`: a Steel Chair under It's Curtains on the post, live: the box's height is the same before the curtain opens and after.
  * - `Fold` (and its `Phone` twin): Below the Fold on a three-line post, live: the row folds to a short bar under the band, and a press unfolds it (the box grows with motion).
  * - `FoldLanded`: a thread spun from a Below the Fold play, so the box shows the moment's fold, "as it landed".
+ * - `CurtainsLanded`: It's Curtains played and ended on a post the box shows live; opened to As it landed from the box's marks, the moment's curtain covers the box's row.
  * - `TuneItOut` and `AdFlock` (above): their layers cover the box's row under the band.
  * - `Under`: a plain post in the box (with a 4D Chess play, which draws nothing, so that it has a mark), and Whoops! and Hot Box on the spin's opening post around it: the box stands above them and takes none of their presses.
  *
@@ -389,9 +390,9 @@ export const Curtains: Story = of('curtains');
 export const CurtainsPhone: Story = { ...of('curtains'), globals: phone };
 /** A Steel Chair under It's Curtains: the box is as tall for the chair before the curtain opens as after. */
 export const CurtainsOverChair: Story = of('curtains-chair');
-/** Below the Fold on a three-line post, live: the fold bar covers the box under its band, and a press unfolds it. */
+/** It's Curtains played on a post and ended, the box showing the post live: opened to As it landed from its marks, the moment's curtain covers the box's row (#1391). */
 export const CurtainsLanded: Story = of('curtains-landed');
-
+/** Below the Fold on a three-line post, live: the fold bar covers the box under its band, and a press unfolds it. */
 export const Fold: Story = of('fold');
 /** The same at the phone's width. */
 export const FoldPhone: Story = { ...of('fold'), globals: phone };
