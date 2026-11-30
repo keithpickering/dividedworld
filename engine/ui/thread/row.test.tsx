@@ -4,23 +4,28 @@
  * give alone, that the row's element is marked `data-kb-row` under either class, and that `rowOf` and `areaOfRow` (cards/body.ts) find the row and its content area from what is inside it.
  * The cards here are the engine's own test cards, never an instance's.
  */
-import { cleanup, render, screen } from '@testing-library/react';
-import { useRef, type ReactNode } from 'react';
-import { afterEach, describe, expect, test } from 'vitest';
+import { act as inAct, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useRef, useState, type ReactNode } from 'react';
+import { vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { landsOn, ok, type CardRules } from '../../rules/cards.ts';
 import type { Instance } from '../../rules/types.ts';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
 import { areaOfRow, rowOf } from '../cards/body.ts';
 import { createPlays, type Plays } from '../cards/plays.ts';
-import type { Act } from '../data/api.ts';
+import type { Act, PlayMoment } from '../data/api.ts';
+import { useLensStore, type LensStore } from '../cards/Lens.tsx';
+import { LoadedThread } from '../loaded.tsx';
 import { useReleaseEffect } from '../cards/release.ts';
 import type { CardUi, EffectProps } from '../cards/types.ts';
-import { buildWorld, testInstance } from '../test-world.tsx';
+import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { useRowCovering } from './cover.tsx';
 import { useRowFilling } from './fill.tsx';
 import { FoldBar } from './FoldBar.tsx';
 import { FoldedRow, useRowFolding } from './fold.tsx';
 import { usePostRow } from './row.tsx';
+import type { CoverProps } from '../cards/types.ts';
 
 const rules = (key: string): CardRules => ({
   key, name: key, alignment: 'pepperoni', rarity: 'rare', reaches: ['post'], playPrice: () => 0, validateConfig: (c) => ok(c ?? {}),
@@ -156,5 +161,143 @@ describe('FoldBar', () => {
     expect(container.querySelector('.kb-fold-marks')).not.toBeNull();
     rerender(bar(null));
     expect(container.querySelector('.kb-fold-marks')).toBeNull();
+  });
+});
+
+/* A thread's post whose Lens shows a moment of a play on it (thread/Post.tsx): the row is the moment's, and Back to now returns the live one. */
+describe('a post shown in a moment draws the moment\'s row', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } });
+  });
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+  const keyed = ['plain', 'folder', 'curtain', 'inker'];
+  const inst: Instance = { ...testInstance, cards: [...testInstance.cards, ...keyed.map((k) => ({ ...rules(k), lasts: { unit: 'day' as const, count: 1 } }))] };
+  const lens: { current: LensStore | null } = { current: null };
+  const covers: { moment: boolean | undefined; release: CoverProps['release'] }[] = [];
+  const kinds: CardUi[] = [
+    /* A live play of this card only gives the test the page's Lens store. */
+    ui('plain', { Effect: ({ children }: EffectProps) => { lens.current = useLensStore(); return <>{children}</>; } }),
+    ui('folder', { foldsRow: true }),
+    ui('curtain', {
+      coversRow: true,
+      Cover: ({ cover, plays, post, release, moment }: CoverProps) => {
+        covers.push({ moment, release });
+        const [said, setSaid] = useState('');
+        return (
+          <div data-testid="cover">
+            <button type="button" onClick={cover.open}>open the curtain</button>
+            <button type="button" onClick={() => { void release?.(plays[0]!.id).then((r) => setSaid(r.ok ? 'released' : 'refused')); }}>release {post}</button>
+            <output>{said}</output>
+          </div>
+        );
+      },
+    }),
+    ui('inker', { fillsRow: true, Effect: ({ children }: EffectProps) => <div data-kb-fill="inker">{children}</div> }),
+  ];
+
+  /* A thread of two posts, with `live` cards played on post 2 (each a play of its own, named by `play-<card>`). */
+  const world = (live: readonly string[]) => {
+    const fake = buildWorld(undefined, inst);
+    const me = fake.seed.account('me');
+    const other = fake.seed.account('other');
+    const pipe = fake.seed.character(me, 'Pipewrench', 'heel');
+    const spritey = fake.seed.character(other, 'Spritey', 'face');
+    const { thread } = fake.seed.thread('general', spritey, 'A thread', 'post 1');
+    const second = fake.seed.post(thread, pipe, 'post 2');
+    fake.signInAs(me);
+    for (const k of ['plain', ...live]) fake.seed.card(spritey, second, k, { id: `play-${k}` });
+    return { fake, thread, second, spritey };
+  };
+  /* The moment of the play `play-<key>`: that card, live then, on post 2. */
+  const momentOf = (w: ReturnType<typeof world>, key: string): PlayMoment => {
+    const payload = { card: key, message: '', config: {}, layer: 1 };
+    const stamp = new Date(Date.now() - 60_000).toISOString();
+    const own: Act = { id: `play-${key}`, character: w.spritey, kind: 'card', thread: w.thread, targetActId: w.second, seq: null, createdAt: stamp, payload, currentPayload: payload, editedAt: null, shownEditedAt: null };
+    const version: Act = { id: w.second, character: w.spritey, kind: 'post', thread: w.thread, targetActId: null, seq: 2, createdAt: stamp, payload: { body: 'then' }, currentPayload: { body: 'then' }, editedAt: null, shownEditedAt: null };
+    return { version, layers: [{ act: own, state: null }], above: [], recorded: true, at: stamp };
+  };
+  const open = (w: ReturnType<typeof world>) => {
+    lens.current = null; covers.length = 0;
+    return renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}`, cards: kinds, instance: inst });
+  };
+  const show = (m: PlayMoment | null, key?: string) => inAct(() => {
+    if (m === null) { lens.current!.showMoment(null); return; }
+    lens.current!.seedMoment(key!, m);
+    lens.current!.showMoment(key!);
+  });
+  const article = async () => screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
+
+  test('a moment whose plays held a fold draws the fold\'s bar; Back to now takes it away', async () => {
+    const w = world([]);
+    open(w);
+    const post = await article();
+    await waitFor(() => expect(lens.current).not.toBeNull());
+    expect(post.querySelector('.kb-fold-bar')).toBeNull();
+    await show(momentOf(w, 'folder'), 'play-plain');
+    await waitFor(() => expect(post.querySelector('.kb-fold-bar')).not.toBeNull());
+    await show(null);
+    await waitFor(() => expect(post.querySelector('.kb-fold-bar')).toBeNull());
+  });
+
+  test('a curtain opened in the moment is shut again after Reset', async () => {
+    const w = world([]);
+    open(w);
+    const post = await article();
+    await waitFor(() => expect(lens.current).not.toBeNull());
+    await show(momentOf(w, 'curtain'), 'play-plain');
+    await userEvent.click(await within(post).findByRole('button', { name: 'open the curtain' }));
+    expect(within(post).queryByTestId('cover')).toBeNull();
+    await inAct(async () => { lens.current!.reset('play-plain'); });
+    expect(await within(post).findByTestId('cover')).toBeInTheDocument();
+  });
+
+  test('a moment\'s Cover is told it stands in a moment, its release refuses and sends nothing; a live Cover is not told', async () => {
+    const w = world(['curtain']);
+    const released = vi.spyOn(w.fake, 'releaseEffect');
+    open(w);
+    const post = await article();
+    await waitFor(() => expect(lens.current).not.toBeNull());
+    await within(post).findByTestId('cover');
+    expect(covers.every((c) => c.moment === undefined)).toBe(true);
+    covers.length = 0;
+    await show(momentOf(w, 'curtain'), 'play-plain');
+    await userEvent.click(await within(post).findByRole('button', { name: /^release / }));
+    expect(await within(post).findByText('refused')).toBeInTheDocument();
+    expect(covers.length).toBeGreaterThan(0);
+    expect(covers.every((c) => c.moment === true)).toBe(true);
+    expect(released).not.toHaveBeenCalled();
+  });
+
+  test('a fill on the live post and in its moment draws once at a time, in the row\'s layer', async () => {
+    const w = world(['inker']);
+    open(w);
+    const post = await article();
+    await waitFor(() => expect(lens.current).not.toBeNull());
+    const fills = () => post.querySelectorAll('[data-kb-fill="inker"]');
+    await waitFor(() => expect(post.querySelectorAll('.kb-row-layer [data-kb-fill="inker"]')).toHaveLength(1));
+    await show(momentOf(w, 'inker'), 'play-inker');
+    await waitFor(() => expect(post.querySelectorAll('.kb-row-layer [data-kb-fill="inker"]')).toHaveLength(1));
+    expect(fills()).toHaveLength(1);
+    await show(null);
+    await waitFor(() => expect(post.querySelectorAll('.kb-row-layer [data-kb-fill="inker"]')).toHaveLength(1));
+    expect(fills()).toHaveLength(1);
+  });
+
+  test('a fold and a cover pressed in the moment leave the live row as it was after Back to now', async () => {
+    const w = world(['folder', 'curtain']);
+    open(w);
+    const post = await article();
+    await waitFor(() => expect(lens.current).not.toBeNull());
+    await within(post).findByTestId('cover');
+    await show(momentOf(w, 'folder'), 'play-folder');
+    await userEvent.click(await within(post).findByRole('button', { name: /^Show post #/u }));
+    await show(momentOf(w, 'curtain'), 'play-curtain');
+    await userEvent.click(await within(post).findByRole('button', { name: 'open the curtain' }));
+    await show(null);
+    expect(await within(post).findByRole('button', { name: /^Show post #/u })).toHaveAttribute('aria-expanded', 'false');
+    expect(await within(post).findByTestId('cover')).toBeInTheDocument();
   });
 });

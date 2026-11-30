@@ -762,4 +762,19 @@ describe('a moment binds the row it stands in (CardUi.foldsRow, coversRow, fills
     const m = moment([{ act: card('r1', 'foldy', 1), state: null }], [], at(2));
     expect(momentStore(m, rowInstance.cards, rowCards)).toBe(momentStore(m, rowInstance.cards, rowCards));
   });
+  test('where no row is given (History, Stick Around\'s lifted view) a fillsRow card\'s effect still wraps the words', () => {
+    const api = buildWorld({}, rowInstance);
+    const kayfa = { api, instance: rowInstance, ui: { cards: rowCards, glass: {} }, settings: {} } as unknown as Kayfa;
+    const m = moment([{ act: card('r1', 'inky', 1), state: null }], [], at(2));
+    render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><MomentEffects moment={m} place="thread" nameOf={() => 'x'} onView={() => {}}><span data-kb-words>then</span></MomentEffects></CalloutProvider></KayfaProvider>);
+    expect(screen.getByText('then').closest('[data-kb-fill="inky"]')).not.toBeNull();
+  });
+  test('momentStore gives a new store for new rules or new cards, and the same one for the same arrays', () => {
+    const m = moment([{ act: card('r1', 'foldy', 1), state: null }], [], at(2));
+    const first = momentStore(m, rowInstance.cards, rowCards);
+    expect(momentStore(m, rowInstance.cards, rowCards)).toBe(first);
+    expect(momentStore(m, [...rowInstance.cards], rowCards)).not.toBe(first);
+    const again = momentStore(m, rowInstance.cards, rowCards);
+    expect(momentStore(m, rowInstance.cards, [...rowCards])).not.toBe(again);
+  });
 });

@@ -48,7 +48,9 @@ import { pageOf, threadHref } from './pages.ts';
 import { forgedList } from '../../bbcode/quoted.ts';
 import { Poll } from '../polls/Poll.tsx';
 import { FoldedRow } from './fold.tsx';
-import { usePostRow } from './row.tsx';
+import { useLensStore } from '../cards/Lens.tsx';
+import { useShownMoment } from '../cards/Moment.tsx';
+import { useMomentRow, usePostRow } from './row.tsx';
 
 export { ThreadCtx, type ThreadContext };
 
@@ -267,7 +269,15 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
   const spoken = act.character === null ? lowerFirst(name) : name;
   const [editing, setEditing] = useState(false);
   /* The row's fold, covers and fills (`CardUi.foldsRow`, `coversRow`, `fillsRow`), held together for every place that draws a post with a row (thread/row.tsx). */
-  const { fold, cover, fill } = usePostRow({ plays, actId: act.id, eligible: act.kind === 'post' || act.kind === 'spin', now: api.now(), cards: ui.cards, order: ui.rowOrder, article: ref });
+  const lens = useLensStore();
+  const shownMoment = useShownMoment(lens);
+  const ownPlays = usePlays(plays, act.id).plays;
+  const momentHere = shownMoment !== null && ownPlays.some((p) => p.id === shownMoment);
+  const keptMoment = useSyncExternalStore(lens.subscribe, () => (momentHere ? lens.kept(shownMoment) : undefined), () => undefined);
+  const momentRun = useSyncExternalStore(lens.subscribe, () => (momentHere ? lens.run(shownMoment) : 0), () => 0);
+  /* While the Lens shows a moment of a play on this post, the row is the moment's (its fold, covers and fills are those of the plays it drew); Back to now returns it to the live one. */
+  const inMoment = useMomentRow(keptMoment ?? null, momentRun);
+  const { fold, cover, fill } = usePostRow({ plays, actId: act.id, eligible: act.kind === 'post' || act.kind === 'spin', now: api.now(), cards: ui.cards, order: ui.rowOrder, article: ref, ...inMoment });
   const { folding } = fold;
   /* The row's one logic, held for the post: its tiles draw from it, and so does a card that draws the reactions (`CardUi.drawsReactions`), whose live play leaves the row one line. */
   const ownerOf = useOwnerOf();

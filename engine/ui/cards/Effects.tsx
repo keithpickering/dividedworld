@@ -331,7 +331,10 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
         back={() => lens.showMoment(null)} onView={(card, view) => plays.setView(post.id, card, view)}
       />
     );
-    return <>{slot(wrapIn(wrapIn(shown, takeovers, 0), covers, takeovers.length))}</>;
+    /* A card that fills the row is drawn by the moment's own row (`MomentEffects`, in the row's layer), so the live post's is not drawn around the moment as well. */
+    const unfilled = (list: readonly Wrap[]) => list.filter((w) => !row.fills(ui.cards.find((c) => c.key === w.key)!, w.reach));
+    const [over, under] = [unfilled(takeovers), unfilled(covers)];
+    return <>{slot(wrapIn(wrapIn(shown, over, 0), under, over.length))}</>;
   }
   /* The effects of the cards that write wrap the words first, so a tail is their next sibling under every other card; a compose's body holds both. */
   const inner = redraws.length + within.length;
@@ -711,7 +714,7 @@ function momentDrawing(moment: PlayMoment, rules: readonly CardRules[], ui: read
 }
 
 /**
- * The Plays store of a moment's drawn plays with the states they had saved then (`momentParts`), one for a moment: the moment's effects (`MomentEffects`) and the row a moment is
+ * The Plays store of a moment's drawn plays with the states they had saved then (`momentParts`), one for a moment (the cache holds one entry per moment, replaced when its rules or cards change): the moment's effects (`MomentEffects`) and the row a moment is
  * drawn in (thread/row.tsx `usePostRow`) read the same store, so the fold, the covers and the fills of the row are those of the plays the moment draws. Nothing here reads or changes a live post's store.
  */
 export function momentStore(moment: PlayMoment, rules: readonly CardRules[], ui: readonly CardUi[]): Plays {

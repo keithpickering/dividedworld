@@ -8,7 +8,7 @@ import { livePlays, usePlays, type Plays } from '../cards/plays.ts';
 import type { CardUi } from '../cards/types.ts';
 import { useFeel } from '../glass/motion.ts';
 import type { PostbitPerson } from '../postbit/Postbit.tsx';
-import { CoveredCtx, RowCoverCtx, type RowCovering } from './cover.tsx';
+import { CoveredCtx, LIVE_STATE, RowCoverCtx, type RowCovering } from './cover.tsx';
 import { RowFillCtx, type RowFilling } from './fill.tsx';
 import { FoldBar } from './FoldBar.tsx';
 
@@ -128,13 +128,16 @@ export interface RowFolding {
  * renders. `eligible` is whether the Act is a post at all, `now` the instant the plays are live at, and `article` the post's element, which the motion marks.
  * The state is the reader's own, in the page's memory.
  */
-export function useRowFolding({ plays, actId, eligible, now, cards, article }: {
+export function useRowFolding({ plays, actId, eligible, now, cards, article, stateKey = LIVE_STATE }: {
   readonly plays: Plays; readonly actId: string; readonly eligible: boolean; readonly now: number; readonly cards: readonly CardUi[]; readonly article: RefObject<HTMLElement | null>;
+  /** Whose state this is: the live row's, or a moment's and its run (`useMomentRow`). Each key keeps the reader's own open or shut, so showing a moment and coming back leaves the live row as it was, and a Reset shuts the moment's. */
+  readonly stateKey?: string;
 }): RowFolding {
   const own = usePlays(plays, actId).plays;
   const folding = eligible && livePlays(own, now).some((p) => !p.reach && cards.find((c) => c.key === p.card)?.foldsRow === true);
-  const [folded, setFolded] = useState(false);
-  const toggle = useCallback(() => setFolded((was) => !was), []);
+  const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const folded = openKeys.has(stateKey);
+  const toggle = useCallback(() => setOpenKeys((was) => { const next = new Set(was); if (!next.delete(stateKey)) next.add(stateKey); return next; }), [stateKey]);
   const grid = useRef<HTMLDivElement>(null);
   useFoldMotion(folded, folding, grid, article);
   const moves = useFeel() !== null && canAnimate();

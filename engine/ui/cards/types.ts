@@ -33,6 +33,11 @@ export interface CoverProps {
   readonly released?: ReadonlySet<Id>;
   /** Release the reader from a play for good, as `EffectProps.release` does, and show it at once. Given by the engine; absent only in a test that draws a cover alone. */
   readonly release?: EffectProps['release'];
+  /**
+   * True when the cover stands over a post shown in a moment (As it landed): it keeps and sends nothing of the reader's (its `release` refuses), and its sounds play as on a live post
+   * (docs/plans/2026-11-16-playable-moments-design.md section 8). Absent on a live post.
+   */
+  readonly moment?: boolean;
 }
 
 /** What an open Act says of its box (gear in the giftbox design, section 4): `inside` is the card or the gear's key; `why` is the landing's refusal, for a card that went back. */
