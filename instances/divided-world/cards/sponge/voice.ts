@@ -16,7 +16,8 @@
  * make them wobble. The drag is a slow trail's, and gives way to the swipe, a forceful one's, as that rises.
  *
  * A take takes over. While a take sounds the drag and the swipe are held silent, so a steady scrub is its takes alone;
- * the hold lasts the take's own length, and ends early once the hand has gone ALONG_PX without turning, so a forceful
+ * the hold lasts the take's own length, and ends early once the hand has gone ALONG_PX since the take (the distance of
+ * the moves that did not turn, counted from the take; a turn that plays no take does not restart it), so a forceful
  * move after a scrub brings the swipe back at once.
  *
  * The suds fill by the distance washed, over bare post as over ink, and drain slowly once the hand stops, as bubbles
@@ -200,6 +201,9 @@ export class Voice {
 
   /** A frame of `ms`: the loops follow the moves since the last frame. True while any loop is above 0 or the sponge shows. */
   frame(ms: number): boolean {
+    // A frame with no length to it (0, negative, NaN or infinite) changes nothing, so no speed is ever 0/0 or negative;
+    // it answers from the levels as they stand, and its moves wait for the next real frame.
+    if (!(ms > 0) || !Number.isFinite(ms)) return this.active();
     const secs = ms / 1000;
     const instant = this.dist / secs;
     this.speed += (instant - this.speed) * (1 - Math.exp(-ms / SPEED_TAU_MS));
@@ -222,6 +226,11 @@ export class Voice {
     this.dist = 0;
     this.inkDist = 0;
 
+    return this.active();
+  }
+
+  /** Whether the sponge shows or any loop is above 0. */
+  private active(): boolean {
     return this.shown || this.dragLevel > 0 || this.swipeLevel > 0 || this.popsLevel > 0 || this.goopLevel > 0 || this.dripsLevel > 0;
   }
 

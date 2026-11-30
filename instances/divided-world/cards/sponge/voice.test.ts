@@ -1,10 +1,10 @@
 /**
- * The sponge's voice (docs/plans/2026-11-30-whoops-graffiti-sounds-plan.md, Task 3). Each test names the defect it was
- * driven red by.
+ * The sponge's voice (docs/plans/2026-11-30-whoops-graffiti-sounds-plan.md, Task 3). Where a test has a defect that
+ * drives it red, a "Poison:" comment under it names the defect.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ALONG_PX, DRAG_FULL_PX_S, PITCH_CENTS, PITCH_STEP_CENTS, SCRUB_PX_S, SWIPE_FROM_PX_S, SWIPE_FULL_PX_S, Voice, type Take } from './voice.ts';
+import { ALONG_PX, DRAG_FULL_PX_S, FAST_PX_S, PITCH_CENTS, PITCH_STEP_CENTS, SCRUB_PX_S, SWIPE_FROM_PX_S, SWIPE_FULL_PX_S, Voice, type Take } from './voice.ts';
 
 const FRAME_MS = 16;
 type Pt = readonly [number, number];
@@ -100,6 +100,7 @@ test('A back and forth below SCRUB_PX_S plays no take', () => {
   assert.equal(rig.takes.length, 0);
 });
 
+// Poison: gate the take on overInk.
 test('A scrub plays the same takes over bare post as over ink', () => {
   const over = new Rig();
   const bare = new Rig();
@@ -125,6 +126,7 @@ test('After end(), the first move back is no turn', () => {
   assert.equal(rig.takes.length, 0);
 });
 
+// Poison: drop the step from the last take.
 test('Each take is within PITCH_CENTS of 1 and a step from the last', () => {
   for (const random of [undefined, () => 0, () => 0.5, () => 0.999]) {
     const rig = new Rig(random);
@@ -140,6 +142,7 @@ test('Each take is within PITCH_CENTS of 1 and a step from the last', () => {
   }
 });
 
+// Poison: a 100,000 px window and a cosine of -0.2.
 test('A quick figure 8, circle and straight line play no take; the swipe takes over from the drag', () => {
   for (const [name, path] of [
     ['figure 8', (): Iterable<Pt> => figure8(SWIPE_FULL_PX_S, 300)],
@@ -154,6 +157,7 @@ test('A quick figure 8, circle and straight line play no take; the swipe takes o
   }
 });
 
+// Poison: the drag never gives way to the swipe.
 test('The drag and the swipe share the hand by its speed', () => {
   const half = new Rig();
   half.play(line(DRAG_FULL_PX_S / 2, 60));
@@ -171,6 +175,7 @@ test('The drag and the swipe share the hand by its speed', () => {
   assert.ok(full.voice.drag < 0.1, `drag ${full.voice.drag}`);
 });
 
+// Poison: the swipe is not held silent.
 test('While quick turns play takes, the drag and the swipe stay silent', () => {
   const rig = new Rig();
   rig.play(backAndForth(1000, 4, 10)); // the first strokes run before a take holds them, so let them die away
@@ -183,6 +188,7 @@ test('While quick turns play takes, the drag and the swipe stay silent', () => {
   assert.ok(loudest < 0.05, `loudest ${loudest}`);
 });
 
+// Poison: no early release of the hold.
 test('After a slow take, a forceful move straight on brings the swipe back once it has gone ALONG_PX, while the take still sounds', () => {
   const rig = new Rig(() => 0.999); // the quickest rate: the shortest take
   rig.play(backAndForth(375, 8, 3));
@@ -201,6 +207,7 @@ test('After a slow take, a forceful move straight on brings the swipe back once 
   assert.ok(swipeAt !== null && swipeAt > 0.5, `swipe ${swipeAt} after ${gone} px, ${rig.t - startT} of ${takeMs} ms`);
 });
 
+// Poison: the raw frame speed instead of the smoothed one.
 test('Moves arriving every fourth frame hold the swipe steady, not wobbling with them', () => {
   const rig = new Rig();
   const px = perFrame(SWIPE_FULL_PX_S) * 4;
@@ -214,6 +221,7 @@ test('Moves arriving every fourth frame hold the swipe steady, not wobbling with
   assert.ok(Math.max(...seen) - Math.min(...seen) < 0.15, `range ${Math.min(...seen)} to ${Math.max(...seen)}`);
 });
 
+// Poison: count every move as ink.
 test('The goop follows the sponge over ink and is 0 over bare post; the pen moves the goop alone; the suds fill over bare post', () => {
   const ink = new Rig();
   ink.play(line(600, 30), true);
@@ -232,6 +240,7 @@ test('The goop follows the sponge over ink and is 0 over bare post; the pen move
   assert.equal(pen.voice.pops, 0);
 });
 
+// Poison: drips that ignore the drag.
 test('Hovering with the hand still brings the drips up; a quick line keeps them down; they return at rest; hover(false) ends them', () => {
   const rig = new Rig();
   rig.voice.hover(true);
@@ -260,4 +269,55 @@ test('When the hand stops the loops end within 900 ms, the suds a little after, 
   assert.equal(rig.voice.frame(FRAME_MS), false);
   rig.voice.hover(true);
   assert.equal(rig.voice.frame(FRAME_MS), true);
+});
+
+// Poison: the fast comparison moved from FAST_PX_S to 700.
+test('A scrub just below FAST_PX_S plays slow takes and just above plays fast ones', () => {
+  const below = new Rig();
+  below.play(backAndForth(FAST_PX_S * 0.97, 8, 6));
+  assert.ok(below.takes.length > 0);
+  assert.deepEqual(below.takes.map((x) => x.kind), Array(below.takes.length).fill('slow'));
+  const above = new Rig();
+  above.play(backAndForth(FAST_PX_S * 1.03, 8, 6));
+  assert.ok(above.takes.length > 0);
+  assert.deepEqual(above.takes.map((x) => x.kind), Array(above.takes.length).fill('fast'));
+});
+
+// Poison: delete the `!(len > 0)` guard in wash.
+test('A zero-length move plays nothing and changes nothing', () => {
+  // A sweep's first point sends wash(0, 0); here one opens the stroke and one sits before each reversal. The reference
+  // rig rests a frame where the other moves nothing, so the two keep the same time.
+  const zeros = new Rig(() => 0.3); // fixed pitches, so the takes compare
+  const plain = new Rig(() => 0.3);
+  for (let s = 0; s < 6; s++) {
+    assert.equal(zeros.move(0, 0), null, 'a zero move is no turn');
+    plain.rest(1);
+    const stroke = [...line(FAST_PX_S * 1.03, 8, s % 2 === 0 ? 1 : -1)];
+    zeros.play(stroke);
+    plain.play(stroke);
+  }
+  assert.ok(plain.takes.length > 0);
+  assert.deepEqual(zeros.takes, plain.takes);
+  assert.equal(zeros.voice.pops, plain.voice.pops);
+});
+
+// Poison: delete the guard at the top of frame.
+test('A frame of 0, a negative or a non-finite length changes nothing', () => {
+  const plain = new Rig(() => 0.3);
+  const odd = new Rig(() => 0.3);
+  const levels = (r: Rig): number[] => [r.voice.drag, r.voice.swipe, r.voice.pops, r.voice.goop, r.voice.drips];
+  odd.voice.hover(true);
+  plain.voice.hover(true);
+  for (const move of backAndForth(700, 6, 6)) {
+    odd.voice.frame(0);
+    odd.voice.frame(-5);
+    odd.voice.frame(Number.NaN);
+    odd.voice.frame(Number.POSITIVE_INFINITY);
+    odd.move(move[0], move[1]);
+    plain.move(move[0], move[1]);
+    assert.ok(levels(odd).every(Number.isFinite), `finite: ${levels(odd)}`);
+    assert.deepEqual(levels(odd), levels(plain));
+  }
+  assert.deepEqual(odd.takes, plain.takes);
+  assert.equal(odd.voice.frame(0), true, 'it answers whether any loop is up, or the sponge shows');
 });
