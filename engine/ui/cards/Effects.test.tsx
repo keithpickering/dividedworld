@@ -22,6 +22,7 @@ import { CalloutProvider } from './Callout.tsx';
 import { LensProvider, useLensStore } from './Lens.tsx';
 import { CoveredCtx, RowCoverCtx, type RowCover } from '../thread/cover.tsx';
 import { RowFoldCtx } from '../thread/fold.tsx';
+import { RowFillCtx } from '../thread/fill.tsx';
 import { PlayProvider, usePlay, type PlayTarget } from './play.tsx';
 import { createPlays, hydrate, playOf } from './plays.ts';
 import type { CardUi, EffectProps, Written } from './types.ts';
@@ -521,5 +522,20 @@ describe('a rewind\'s present frames the post with the redrawer innermost', () =
     expect(outward(w)).toEqual(['typist', 'two']);
     expect(w.closest('[data-kb-wrap="typist"]')!.closest('[data-kb-wrap="two"]')!.closest('.kb-moment')).not.toBeNull();
     expect(w.closest('.kb-moment')!.querySelector(':scope [data-kb-wrap="two"]')).not.toBeNull();
+  });
+});
+
+describe('a card that fills the row is drawn in the row\'s layer wherever a row gives one', () => {
+  test('in an ORIGIN box row (place="origin") the effect mounts in the layer and not around the words', () => {
+    const cards = [ui('one', { fillsRow: true, Effect: ({ children }: EffectProps): ReactNode => <div data-kb-fill="one">{children}</div> })];
+    const kayfa = kayfaOf(cards);
+    const layer = document.createElement('div');
+    document.body.append(layer);
+    const store = createPlays();
+    store.add([play('one', 1)]);
+    const { container } = render(<KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PlayProvider><RowFillCtx.Provider value={{ host: () => layer, covered: () => false }}><PostEffects plays={store} post={words} place="origin" nameOf={() => 'x'}><span data-kb-words>hi</span></PostEffects></RowFillCtx.Provider></PlayProvider></PlayerProvider></KayfaProvider>);
+    expect(layer.querySelector('[data-kb-fill="one"]')).not.toBeNull();
+    expect(container.querySelector('[data-kb-fill]')).toBeNull();
+    layer.remove();
   });
 });
