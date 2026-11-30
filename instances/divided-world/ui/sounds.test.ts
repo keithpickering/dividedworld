@@ -92,6 +92,8 @@ test('the autocorrect tape: eleven slots on the game bus, captioned as the desig
   const file = (key: string) => fileOf(tape.find((s) => s.key === key)?.src ?? '');
   assert.equal(file('autocorrect.settle'), file('autocorrect.peek'));
   assert.equal(file('autocorrect.corner'), file('autocorrect.peek'));
+  /* A tear is an early pop (the owner's, 2026-11-30): the recorded tear was too massive. */
+  assert.equal(file('autocorrect.tear'), 'autocorrect-pop.mp3');
   assert.equal(file('autocorrect.unroll'), file('autocorrect.peel'));
   assert.equal(file('autocorrect.peek'), 'autocorrect-peek-slow-loop.mp3');
   assert.equal(file('autocorrect.peel'), 'autocorrect-roll-loop.mp3');

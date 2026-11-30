@@ -1608,7 +1608,7 @@ describe('Divided World\'s sounds', () => {
     { key: 'autocorrect.pick', file: 'autocorrect-pick.mp3', caption: 'Corner lifts', ink: 'var(--kb-pepperoni)' },
     { key: 'autocorrect.peel', file: 'autocorrect-roll-loop.mp3', caption: 'Tape peels away', ink: 'var(--kb-pepperoni)', loop: true },
     { key: 'autocorrect.unroll', file: 'autocorrect-roll-loop.mp3', caption: 'Tape presses back down', ink: 'var(--kb-pepperoni)', loop: true, level: 0.6 },
-    { key: 'autocorrect.tear', file: 'autocorrect-tear.mp3', caption: 'Tape tears', ink: 'var(--kb-pepperoni)' },
+    { key: 'autocorrect.tear', file: 'autocorrect-pop.mp3', caption: 'Tape tears', ink: 'var(--kb-pepperoni)' },
     { key: 'autocorrect.pop', file: 'autocorrect-pop.mp3', caption: 'Tape pops off', ink: 'var(--kb-pepperoni)' },
   ];
   /* Tune It Out's four slots are made in the page and are tested below; the rest are files. */

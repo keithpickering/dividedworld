@@ -48,7 +48,6 @@ import autocorrectPeekFast2 from './sounds/autocorrect-peek-fast-2.mp3?url';
 import autocorrectPeekSlowLoop from './sounds/autocorrect-peek-slow-loop.mp3?url';
 import autocorrectPick from './sounds/autocorrect-pick.mp3?url';
 import autocorrectRollLoop from './sounds/autocorrect-roll-loop.mp3?url';
-import autocorrectTear from './sounds/autocorrect-tear.mp3?url';
 import autocorrectPop from './sounds/autocorrect-pop.mp3?url';
 import { barsBytes, cardBytes, hissBytes, weatherBytes } from './tune-it-out/audio.ts';
 
@@ -147,7 +146,8 @@ export const sounds: SoundsUi = Object.freeze({
     slot('autocorrect.pick', 'autocorrect-pick.mp3', autocorrectPick, 'Corner lifts', 'var(--kb-pepperoni)'),
     slot('autocorrect.peel', 'autocorrect-roll-loop.mp3', autocorrectRollLoop, 'Tape peels away', 'var(--kb-pepperoni)', { loop: true }),
     slot('autocorrect.unroll', 'autocorrect-roll-loop.mp3', autocorrectRollLoop, 'Tape presses back down', 'var(--kb-pepperoni)', { loop: true, level: AUTOCORRECT_UNROLL_LEVEL }),
-    slot('autocorrect.tear', 'autocorrect-tear.mp3', autocorrectTear, 'Tape tears', 'var(--kb-pepperoni)'),
+    /* A tear is an early pop: the owner's paper flick (2026-11-30), since the recorded tear was too massive. */
+    slot('autocorrect.tear', 'autocorrect-pop.mp3', autocorrectPop, 'Tape tears', 'var(--kb-pepperoni)'),
     slot('autocorrect.pop', 'autocorrect-pop.mp3', autocorrectPop, 'Tape pops off', 'var(--kb-pepperoni)'),
     made('tuneItOut.hiss', hissBytes, '[static hiss]', 0.5),
     made('tuneItOut.bars', barsBytes, '[color bars: a steady tone]', 0.35),
