@@ -40,7 +40,7 @@ function Row({ props, klass = 'kb-act-grid' }: { props: EffectProps; klass?: 'kb
   return (
     <>
     {klass === 'kb-origin-row' && <p className="kb-origin-head">ORIGIN</p>}
-    <div className={klass} data-kb-row="">
+    <div className={klass} data-kb-post-row="">
       <div data-kb-content-area><div data-kb-words-box><p>Hello.</p></div></div>
       <div className="kb-row-layer"><AdFlockEffect {...props} children={null} /></div>
     </div>
@@ -168,9 +168,9 @@ describe('AdFlock: the flock', () => {
     const layer = windows()[0]!.parentElement!;
     expect(layer.style.width).toBe('988px');
     expect(layer.style.height).toBe('420px');
-    /* The engine's row marker (`data-kb-row`, `rowOf`) is the row element's alone: the effect's root inside the layer must not carry it, or the row would be found as the effect. */
-    expect(document.querySelectorAll('[data-kb-row]')).toHaveLength(1);
-    expect(document.querySelector('[data-kb-row]')).toHaveClass(klass);
+    /* The engine's row marker (`data-kb-post-row`, `rowOf`) is the row element's alone: the effect's root inside the layer must not carry it, or the row would be found as the effect. */
+    expect(document.querySelectorAll('[data-kb-post-row]')).toHaveLength(1);
+    expect(document.querySelector('[data-kb-post-row]')).toHaveClass(klass);
   });
 
   test('an ORIGIN box\'s row sits under its band: the layer starts at the row\'s top, with no overhang above, however much room the post has above', () => {

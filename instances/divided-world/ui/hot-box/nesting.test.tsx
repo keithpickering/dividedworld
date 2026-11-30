@@ -217,7 +217,7 @@ describe('Whoops! and Hot Box where the post has no row (Hot Box fills the row, 
 });
 
 describe('Below the Fold and Hot Box in the post\'s row (the fold played first)', () => {
-  const row = (p: Page) => p.container.querySelector<HTMLElement>('[data-kb-row]')!;
+  const row = (p: Page) => p.container.querySelector<HTMLElement>('[data-kb-post-row]')!;
   test('smoked: the bar is the row\'s, outside the smoke and not inert, and a press on it and the fold\'s Lens press both work', async () => {
     const p = mountRow([FOLD(1), HOT_BOX(2)]);
     await ready(p, '.kb-row-layer .dw-hotbox');

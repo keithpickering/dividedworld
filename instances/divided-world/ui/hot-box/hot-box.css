@@ -28,7 +28,7 @@
   pointer-events: none;
 }
 
-[data-kb-row]:has(> .kb-row-layer > .dw-hotbox) {
+[data-kb-post-row]:has(> .kb-row-layer > .dw-hotbox) {
   touch-action: pan-y pinch-zoom;
 }
 

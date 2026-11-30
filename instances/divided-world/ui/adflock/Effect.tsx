@@ -3,7 +3,7 @@
  * post deals a fresh hand of pop-up windows over its row, enough to cover the words, and a reader drags them aside or closes them. The deal is deal.ts's; the ads are ads.ts's. Nothing is
  * saved, sent or counted: the flock is dealt in the reader's browser, and a window closed stays closed until the page loads again.
  *
- * Where. In a thread's post the card fills the row (`CardUi.fillsRow`): the engine draws this effect in a `div.kb-row-layer` inside the post's row (`[data-kb-row]`: a thread's `div.kb-act-grid`, the ORIGIN box's `div.kb-origin-row`, the front door's and a moment's, found with the engine's `rowOf` and `areaOfRow`) and gives it no words. The
+ * Where. In a thread's post the card fills the row (`CardUi.fillsRow`): the engine draws this effect in a `div.kb-row-layer` inside the post's row (`[data-kb-post-row]`: a thread's `div.kb-act-grid`, the ORIGIN box's `div.kb-origin-row`, the front door's and a moment's, found with the engine's `rowOf` and `areaOfRow`) and gives it no words. The
  * flock layer is the row plus `adFlock.overhang` px, clipped there (`overflow: hidden`), so a window may hang a little over the row's border and never reaches another post, the HUD or
  * the page's controls. The windows are dealt over the post's words (the content area's words box, found as Hot Box finds them). Where the engine draws it around the words instead (the rewind's Present, engine/ui/cards/Effects.tsx, which wraps the framed post in the cards that cover or fill the row, and Stick Around's lifted view by design) there is
  * no row layer, `rowOf` is null, and the effect wraps the words and the flock layer is the content area, border to border, with no overhang (`bodyOf`, `bodyBox`): the windows are clipped to the frame.

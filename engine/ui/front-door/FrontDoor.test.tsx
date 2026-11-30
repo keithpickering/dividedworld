@@ -501,7 +501,7 @@ describe('a post wearing a card that covers or fills the row', () => {
 
   test('a Cover is drawn over the door\'s row until the visitor opens it', async () => {
     draw();
-    const row = article(1).querySelector<HTMLElement>('[data-kb-row]')!;
+    const row = article(1).querySelector<HTMLElement>('[data-kb-post-row]')!;
     expect(within(row).getByTestId('door-cover')).toBeInTheDocument();
     await userEvent.click(within(row).getByRole('button', { name: 'open the curtain' }));
     expect(within(row).queryByTestId('door-cover')).toBeNull();
@@ -509,7 +509,7 @@ describe('a post wearing a card that covers or fills the row', () => {
 
   test('a card that fills the row mounts its effect in the door\'s row layer', () => {
     draw();
-    const layer = article(2).querySelector('[data-kb-row] .kb-row-layer[data-kb-card="inker"]');
+    const layer = article(2).querySelector('[data-kb-post-row] .kb-row-layer[data-kb-card="inker"]');
     expect(layer).not.toBeNull();
     expect(layer!.querySelector('[data-testid="door-ink"]')).not.toBeNull();
   });

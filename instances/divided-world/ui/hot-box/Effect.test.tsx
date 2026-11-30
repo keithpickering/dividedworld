@@ -217,7 +217,7 @@ function setup(over: Partial<EffectProps> = {}, strict = false, bare = false, ne
     : <div className="kb-act-main" data-kb-content-area>{effect}</div>;
   const rowPage = (
     <article className="kb-act">
-      <div className={rowClass} data-kb-row="">
+      <div className={rowClass} data-kb-post-row="">
         <div className="kb-row-layer">{effect}</div>
         <aside className="kb-postbit"><a className="postbit-link" href="https://example.com/spritey">Spritey</a></aside>
         <div className={rowClass === 'kb-origin-row' ? 'kb-origin-area' : 'kb-act-main'} data-kb-content-area><div className="kb-row-words" data-kb-words-box {...(PRE_INERT ? { inert: true } : {})}>{props.children}</div></div>

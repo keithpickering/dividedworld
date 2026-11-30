@@ -1,7 +1,7 @@
 /**
  * A post's row, held together for any place that draws a post with one: its fold (thread/fold.tsx), its covers (thread/cover.tsx) and its fills (thread/fill.tsx), made by the same three
  * hooks in the same order, so that a thread's post, the ORIGIN box, the front door and a moment draw one row and give a card's effect the same `fold` and `cover`. The row is drawn
- * by `FoldedRow`, whose element carries `data-kb-row`, and found from inside it by `rowOf` (cards/body.ts). Engine code: it names no card and no instance.
+ * by `FoldedRow`, whose element carries `data-kb-post-row`, and found from inside it by `rowOf` (cards/body.ts). Engine code: it names no card and no instance.
  */
 import type { RefObject } from 'react';
 import type { Plays } from '../cards/plays.ts';

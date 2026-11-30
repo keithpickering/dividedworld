@@ -1,7 +1,7 @@
 /**
  * One row, for any place that draws a post (`usePostRow`, thread/row.tsx): the fold, the covers and the fills held together as the thread's post holds them, so the ORIGIN box,
  * the front door and a moment can draw the same row with the same effects. These tests drive the hook over a `Plays` store in a harness row and say that it gives what the three hooks
- * give alone, that the row's element is marked `data-kb-row` under either class, and that `rowOf` and `areaOfRow` (cards/body.ts) find the row and its content area from what is inside it.
+ * give alone, that the row's element is marked `data-kb-post-row` under either class, and that `rowOf` and `areaOfRow` (cards/body.ts) find the row and its content area from what is inside it.
  * The cards here are the engine's own test cards, never an instance's.
  */
 import { act as inAct, cleanup, render, screen, waitFor, within } from '@testing-library/react';
@@ -101,13 +101,13 @@ describe('usePostRow', () => {
     expect(got.layers).toBe(keys.includes('inker' as never));
   });
 
-  test('the row element carries data-kb-row under either class', () => {
+  test('the row element carries data-kb-post-row under either class', () => {
     const plays = createPlays();
     const { rerender } = render(wrap(<Together plays={plays} on={() => {}} />));
-    expect(screen.getByTestId('words').parentElement).toHaveAttribute('data-kb-row', '');
+    expect(screen.getByTestId('words').parentElement).toHaveAttribute('data-kb-post-row', '');
     expect(screen.getByTestId('words').parentElement).toHaveClass('kb-act-grid');
     rerender(wrap(<Together plays={plays} on={() => {}} className="kb-origin-row" />));
-    expect(screen.getByTestId('words').parentElement).toHaveAttribute('data-kb-row', '');
+    expect(screen.getByTestId('words').parentElement).toHaveAttribute('data-kb-post-row', '');
     expect(screen.getByTestId('words').parentElement).toHaveClass('kb-origin-row');
     expect(screen.getByTestId('words').parentElement).not.toHaveClass('kb-act-grid');
   });
@@ -117,7 +117,7 @@ describe('rowOf and areaOfRow', () => {
   afterEach(cleanup);
   const mount = () => {
     document.body.innerHTML = `
-      <div data-kb-row="" id="row">
+      <div data-kb-post-row="" id="row">
         <div class="kb-row-cover"><span id="in-cover"></span></div>
         <div class="kb-row-layer"><span id="in-layer"></span></div>
         <div class="kb-act-meta"><div class="kb-origin"><div data-kb-content-area="" id="nested-area"></div></div></div>
@@ -146,7 +146,7 @@ describe('rowOf and areaOfRow', () => {
   test('areaOfRow finds the area of a row that is itself inside an ORIGIN box (the box\'s own row)', () => {
     document.body.innerHTML = `
       <div class="kb-origin"><div class="kb-origin-band"></div>
-        <div data-kb-row="" class="kb-origin-row" id="row"><div class="kb-origin-area" data-kb-content-area="" id="area"></div></div>
+        <div data-kb-post-row="" class="kb-origin-row" id="row"><div class="kb-origin-area" data-kb-content-area="" id="area"></div></div>
       </div>`;
     expect(areaOfRow(document.getElementById('row')!)).toBe(document.getElementById('area'));
   });

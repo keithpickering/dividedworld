@@ -56,9 +56,9 @@ class FakeObserver {
 const ratio = (r: number) => act(() => { for (const o of observers.filter((x) => x.margin === undefined)) o.cb([{ intersectionRatio: r, isIntersecting: r > 0 } as IntersectionObserverEntry], {} as IntersectionObserver); });
 const near = (is: boolean) => act(() => { for (const o of observers.filter((x) => x.margin !== undefined)) o.cb([{ intersectionRatio: is ? 1 : 0, isIntersecting: is } as IntersectionObserverEntry], {} as IntersectionObserver); });
 
-/** The row a post is drawn in, as the engine draws it for any place (`FoldedRow`): the element carries `data-kb-row` under either class, the cover sits in `.kb-row-cover` beside the words. */
+/** The row a post is drawn in, as the engine draws it for any place (`FoldedRow`): the element carries `data-kb-post-row` under either class, the cover sits in `.kb-row-cover` beside the words. */
 function Row({ klass = 'kb-act-grid', area = false, children }: { readonly klass?: 'kb-act-grid' | 'kb-origin-row'; readonly area?: boolean; readonly children: ReactNode }) {
-  return <div className={klass} data-kb-row="">{area ? <div data-kb-content-area=""><p>The words of the post</p></div> : <p>The words of the post</p>}<div className="kb-row-cover">{children}</div></div>;
+  return <div className={klass} data-kb-post-row="">{area ? <div data-kb-content-area=""><p>The words of the post</p></div> : <p>The words of the post</p>}<div className="kb-row-cover">{children}</div></div>;
 }
 
 const play: CardPlay = { id: 'play-1', card: 'tune-it-out', layer: 1, caster: 'c1', message: '', config: {}, playedAt: '2026-11-28T10:00:00.000Z', post: 'p1' };
@@ -1029,7 +1029,7 @@ describe.each([['a thread\'s row', 'kb-act-grid'], ['the ORIGIN box\'s row', 'kb
   test('the set gives the row its room, and takes it back when the set goes', () => {
     keep({ station: STATION, dials: { x: 0.3, y: 0.1 }, channels: [] });
     const { container, unmount } = renderInWorld(<Row klass={klass}><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></Row>, { settings: { cardSettings: NO_CHANNELS } as never });
-    expect(container.querySelector('[data-kb-row]')).toHaveAttribute('data-dw-tune-set');
+    expect(container.querySelector('[data-kb-post-row]')).toHaveAttribute('data-dw-tune-set');
     unmount();
   });
 

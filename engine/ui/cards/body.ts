@@ -154,12 +154,12 @@ export function wordsBoxOf(host: HTMLElement): HTMLElement | null {
 }
 
 /**
- * The row a post is drawn in (`data-kb-row`, thread/fold.tsx `FoldedRow`) as found from something inside one of its layers or covers (`.kb-row-layer`, `.kb-row-cover`): the nearest
+ * The row a post is drawn in (`data-kb-post-row`, thread/fold.tsx `FoldedRow`) as found from something inside one of its layers or covers (`.kb-row-layer`, `.kb-row-cover`): the nearest
  * row, or null where `el` is in neither, such as inside the post's words. Instances find the row only through this, so nothing outside the engine names the row's class (a thread's
  * post is `.kb-act-grid`, the ORIGIN box's row another).
  */
 export function rowOf(el: Element): HTMLElement | null {
-  return el.closest('.kb-row-layer, .kb-row-cover') ? el.closest<HTMLElement>('[data-kb-row]') : null;
+  return el.closest('.kb-row-layer, .kb-row-cover') ? el.closest<HTMLElement>('[data-kb-post-row]') : null;
 }
 
 /**

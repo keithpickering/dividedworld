@@ -19,7 +19,7 @@
 }
 
 /* A TV needs a screen and its dials, whatever the post's length. */
-[data-kb-row][data-dw-tune-set] { min-height: 14rem; }
+[data-kb-post-row][data-dw-tune-set] { min-height: 14rem; }
 
 .dw-tune-screen {
   container-type: size;
@@ -223,7 +223,7 @@
 }
 
 @media (max-width: 600px) {
-  [data-kb-row][data-dw-tune-set] { min-height: 22rem; }
+  [data-kb-post-row][data-dw-tune-set] { min-height: 22rem; }
   .dw-tune-screen { right: 0; bottom: var(--dw-tune-panel-h); }
   .dw-tune-panel { top: auto; left: 0; width: auto; height: var(--dw-tune-panel-h); flex-direction: row; justify-content: space-around; border-left: 0; border-top: 2px solid #120b05; }
   .dw-tune-knob { width: 48px; height: 48px; }

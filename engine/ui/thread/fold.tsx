@@ -159,7 +159,7 @@ export function FoldedRow({ fold, cover, fill, id, bar, before, className = 'kb-
   readonly id: string;
   readonly bar: { readonly person: PostbitPerson | undefined; readonly name: string; readonly spoken: string; readonly seq: number; readonly marks: ReactNode | null };
   readonly before?: ReactNode;
-  /** The row element's class: a thread's post is `kb-act-grid`; another place that draws a post with a row (the ORIGIN box) names its own. The element is marked `data-kb-row` whatever it is (thread/fold.css, `rowOf`). */
+  /** The row element's class: a thread's post is `kb-act-grid`; another place that draws a post with a row (the ORIGIN box) names its own. The element is marked `data-kb-post-row` whatever it is (thread/fold.css, `rowOf`). */
   readonly className?: string;
   readonly children: ReactNode;
 }) {
@@ -170,7 +170,7 @@ export function FoldedRow({ fold, cover, fill, id, bar, before, className = 'kb-
       <RowCoverCtx.Provider value={cover?.rowCover ?? null}>
         <CoveredCtx.Provider value={(cover?.shut ?? 0) > 0}>
           <RowFillCtx.Provider value={fill?.value ?? null}>
-            <div ref={fold.grid} className={className} data-kb-row="" style={fill?.layers ? ({ '--kb-over-z': fill.overZ } as CSSProperties) : undefined} {...(fold.folding ? { id, hidden: !fold.folded } : {})}>{cover?.host}{fill?.layers}{children}</div>
+            <div ref={fold.grid} className={className} data-kb-post-row="" style={fill?.layers ? ({ '--kb-over-z': fill.overZ } as CSSProperties) : undefined} {...(fold.folding ? { id, hidden: !fold.folded } : {})}>{cover?.host}{fill?.layers}{children}</div>
           </RowFillCtx.Provider>
         </CoveredCtx.Provider>
       </RowCoverCtx.Provider>
