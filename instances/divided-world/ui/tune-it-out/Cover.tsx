@@ -5,7 +5,7 @@
  * hidden station lock it: the reader is released from the play on every device, the picture becomes the post in a short reveal, and the engine's cover opens.
  *
  * Between the dials and the post are a few false stations, other channels with their own pictures and sounds; a drawn channel plays its segment and then slips, and a clip plays to its end (its own sound, routed through the mixer). The hiss swells as the
- * post comes into view and a channel's sound is mixed against it by the dials, as its picture is. Nothing runs or loads for a post that is not near the view.
+ * post comes into view and follows the static as it is drawn, and a channel's sound is mixed against it, as its picture is. Nothing runs or loads for a post that is not near the view.
  *
  * A channel's picture rolls with the hold exactly as the post's does (docs/plans/2026-11-29-tune-it-out-channel-roll-design.md): it stands in a strip (`.dw-tune-chan-roll`) of two screen-high frames with the same 18px bar between them, scrolled by the
  * same `roll` as the post's box, so the two wrap alike. The first frame holds the live picture (the drawn channel's canvas, or the clip's video, with the subtitles); the second holds a copy of it, since a video or a canvas cannot stand in two places:
@@ -365,11 +365,14 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
     voice.current = h;
     return () => { voice.current = null; h.stop(150); };
   }, [clipVoice?.key, posKey, play.id]);
+  /* The static as it is drawn (the snow canvas's opacity): a faint floor while the picture is clear, full in a slip's surge, none once past tuning. The hiss is this,
+     and a channel's sound is mixed against it, so what is heard is what is seen (docs/plans/2026-11-30-loops-before-unlock-design.md, section 2). */
+  const snowShown = !tuning ? 0 : surge ? 1 : Math.min(1, 0.08 + sig.snow * 1.02);
   useEffect(() => {
     const live1 = tuning ? view : 0;
-    hiss.current?.setGain(live1 * sig.snow);
-    voice.current?.setGain(live1 * (1 - sig.snow) * (1 - 0.6 * sig.roll));
-  }, [tuning, view, sig.snow, sig.roll, showing, voiceKey, clipVoice?.key, posKey]);
+    hiss.current?.setGain(live1 * snowShown);
+    voice.current?.setGain(live1 * (1 - snowShown) * (1 - 0.6 * sig.roll));
+  }, [tuning, view, snowShown, sig.roll, showing, voiceKey, clipVoice?.key, posKey]);
 
   /* What the Lens says, the reader's own: kept for the card's effect to read. */
   const words = tuning ? stateWords(sig) : 'Tuned in';
@@ -453,7 +456,6 @@ export function TvSet({ play, cover, released, release, rowless = false, silent 
 
   const turn = (axis: 'x' | 'y') => (by: number): void => setKept((k) => ({ ...k, dials: { ...k.dials, [axis]: nudge(k.dials[axis], by) } }));
   const lit = !tuning || sig.locked;
-  const snowShown = !tuning ? 0 : surge ? 1 : Math.min(1, 0.08 + sig.snow * 1.02);
   const hold = surge ? 1 : sig.roll;
   /* The post's picture and the channel's strip lean by the same hold under reduced motion, from this one value. */
   const skew = reduced ? { transform: `skewX(${(hold * 12).toFixed(1)}deg)` } : undefined;

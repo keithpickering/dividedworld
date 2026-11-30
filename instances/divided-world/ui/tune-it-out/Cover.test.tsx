@@ -309,29 +309,44 @@ describe('the sound', () => {
     expect(hiss()[0]!.stop).toHaveBeenCalled();
   });
 
-  test('the hiss\'s gain is the share of the post in view times the snow', () => {
+  /* The static as it is drawn (the snow canvas's opacity): a faint floor while the picture is clear, so the hiss is never quieter than the snow looks. */
+  const drawn = (snow: number) => Math.min(1, 0.08 + snow * 1.02);
+  test('the hiss\'s gain is the share of the post in view times the static as it is drawn', () => {
     show({ dials: { x: 0.6 - 0.18, y: 0.4 } });
     const snow = 1 - Math.exp(-0.5);
     ratio(0.5);
-    expect(lastGain(hiss()[0]!)).toBeCloseTo(0.5 * snow, 6);
+    expect(lastGain(hiss()[0]!)).toBeCloseTo(0.5 * drawn(snow), 6);
     ratio(1);
-    expect(lastGain(hiss()[0]!)).toBeCloseTo(snow, 6);
+    expect(lastGain(hiss()[0]!)).toBeCloseTo(drawn(snow), 6);
     fireEvent.keyDown(fine(), { key: 'PageUp' });
-    expect(lastGain(hiss()[0]!)).toBeCloseTo(1 - Math.exp(-((0.6 - 0.46) ** 2) / (2 * 0.18 ** 2)), 6);
+    expect(lastGain(hiss()[0]!)).toBeCloseTo(drawn(1 - Math.exp(-((0.6 - 0.46) ** 2) / (2 * 0.18 ** 2))), 6);
   });
 
-  test('on a channel its own sound plays, mixed against the snow and the roll by the dials, and the hiss lets go as the signal clears', () => {
+  test('on a channel its own sound plays, mixed against the drawn static and the roll by the dials, and the hiss lets go to the static\'s floor as the signal clears', () => {
     show({ dials: { x: 0.2, y: 0.8 }, channels: [{ x: 0.2, y: 0.8 }], deal: ['d'] });
     ratio(1);
     const own = hub.handles.filter((h) => h.key === 'tuneItOut.bars');
     expect(own).toHaveLength(1);
-    expect(lastGain(own[0]!)).toBeCloseTo(1, 6);
-    expect(lastGain(hiss()[0]!)).toBeCloseTo(0, 6);
+    expect(lastGain(own[0]!)).toBeCloseTo(1 - drawn(0), 6);
+    expect(lastGain(hiss()[0]!)).toBeCloseTo(drawn(0), 6);
     fireEvent.keyDown(fine(), { key: 'PageUp' });
-    expect(lastGain(own[0]!)).toBeLessThan(1);
-    expect(lastGain(hiss()[0]!)).toBeGreaterThan(0);
+    expect(lastGain(own[0]!)).toBeLessThan(1 - drawn(0));
+    expect(lastGain(hiss()[0]!)).toBeGreaterThan(drawn(0));
     ratio(0.5);
     expect(lastGain(own[0]!)).toBeLessThan(0.5);
+  });
+
+  test('a slip\'s surge raises the hiss to the share in view, as the snow surges', () => {
+    vi.useFakeTimers();
+    show({ dials: { x: 0.2, y: 0.8 }, channels: [{ x: 0.2, y: 0.8 }], deal: ['d'] });
+    ratio(1);
+    expect(lastGain(hiss()[0]!)).toBeLessThan(0.2);
+    /* A drawn channel's segment runs out, and the signal slips: its station moves and the snow surges to full. */
+    act(() => { vi.advanceTimersByTime(12_100); });
+    expect(lastGain(hiss()[0]!), 'the hiss surges with the snow').toBeCloseTo(1, 6);
+    const own = hub.handles.filter((h) => h.key === 'tuneItOut.bars');
+    expect(own.every((h) => h.stop.mock.calls.length > 0 || lastGain(h) === 0), 'the channel is drowned under the noise').toBe(true);
+    vi.useRealTimers();
   });
 
   test('leaving the screen ends every loop', () => {
@@ -696,10 +711,10 @@ describe('a clip on the set', () => {
     expect(elements()[0]!.el).toBe(video(container));
     expect(elements()[0]!.id).toBe('tune-it-out:play-1:voice');
     expect(elements()[0]!.caption).toEqual({ text: '[clip a]' });
-    expect(gain(elements()[0]!)).toBeCloseTo(1, 6);
+    expect(gain(elements()[0]!)).toBeCloseTo(1 - 0.08, 6); /* under the drawn static's floor */
     expect(hub.handles.filter((h) => h.key === 'tuneItOut.bars'), 'a clip has no generated loop').toHaveLength(0);
     ratio(0.5);
-    expect(gain(elements()[0]!)).toBeCloseTo(0.5, 6);
+    expect(gain(elements()[0]!)).toBeCloseTo(0.5 * (1 - 0.08), 6);
     for (let i = 0; i < 12; i++) fireEvent.keyDown(fine(), { key: 'PageUp' });
     expect(elements()[0]!.stop).toHaveBeenCalledWith(150);
   });
