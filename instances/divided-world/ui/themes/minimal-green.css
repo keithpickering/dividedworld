@@ -88,7 +88,7 @@
   --kb-input-edge: #3d7a3f;
   --kb-input-shadow: none;
   --kb-button-bg: #004f03;
-  --kb-button-edge: #006f05;
+  --kb-button-edge: #006904;
   --kb-button-fg: #ffffff;
   --kb-button-fg-shadow: none;
   --kb-button-case: uppercase;
@@ -105,7 +105,7 @@
   --kb-badge-b-fg: #ffffff;
   --kb-tag-bg: #041f05;
   --kb-mini-bg: #000f00;
-  --kb-mini-rule: #006f05;
+  --kb-mini-rule: #006904;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -189,7 +189,7 @@
     --kb-input-edge: #3d7a3f;
     --kb-input-shadow: none;
     --kb-button-bg: #004f03;
-    --kb-button-edge: #006f05;
+    --kb-button-edge: #006904;
     --kb-button-fg: #ffffff;
     --kb-button-fg-shadow: none;
     --kb-button-case: uppercase;
@@ -206,7 +206,7 @@
     --kb-badge-b-fg: #ffffff;
     --kb-tag-bg: #041f05;
     --kb-mini-bg: #000f00;
-    --kb-mini-rule: #006f05;
+    --kb-mini-rule: #006904;
   }
 }
 
@@ -290,7 +290,7 @@
   --kb-input-edge: #3d7a3f;
   --kb-input-shadow: none;
   --kb-button-bg: #004f03;
-  --kb-button-edge: #006f05;
+  --kb-button-edge: #006904;
   --kb-button-fg: #ffffff;
   --kb-button-fg-shadow: none;
   --kb-button-case: uppercase;
@@ -307,5 +307,5 @@
   --kb-badge-b-fg: #ffffff;
   --kb-tag-bg: #041f05;
   --kb-mini-bg: #000f00;
-  --kb-mini-rule: #006f05;
+  --kb-mini-rule: #006904;
 }
