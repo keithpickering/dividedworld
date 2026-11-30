@@ -5,7 +5,7 @@
  * The cards here are the engine's own test cards, never an instance's.
  */
 import { cleanup, render, screen } from '@testing-library/react';
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { afterEach, describe, expect, test } from 'vitest';
 import { landsOn, ok, type CardRules } from '../../rules/cards.ts';
 import type { Instance } from '../../rules/types.ts';
@@ -18,6 +18,7 @@ import type { CardUi, EffectProps } from '../cards/types.ts';
 import { buildWorld, testInstance } from '../test-world.tsx';
 import { useRowCovering } from './cover.tsx';
 import { useRowFilling } from './fill.tsx';
+import { FoldBar } from './FoldBar.tsx';
 import { FoldedRow, useRowFolding } from './fold.tsx';
 import { usePostRow } from './row.tsx';
 
@@ -89,10 +90,10 @@ describe('usePostRow', () => {
   test.each([['a fold', ['folder']], ['a cover', ['curtain']], ['a fill', ['inker']], ['all three', ['folder', 'curtain', 'inker']], ['none', []]] as const)('gives what the three hooks give alone, for %s', (_name, keys) => {
     const { alone, together } = both([...keys]);
     expect(together).toBe(alone);
-    const said = JSON.parse(together) as { folding: boolean; covering: boolean; layers: boolean };
-    expect(said.folding).toBe(keys.includes('folder' as never));
-    expect(said.covering).toBe(keys.includes('curtain' as never));
-    expect(said.layers).toBe(keys.includes('inker' as never));
+    const got = JSON.parse(together) as { folding: boolean; covering: boolean; layers: boolean };
+    expect(got.folding).toBe(keys.includes('folder' as never));
+    expect(got.covering).toBe(keys.includes('curtain' as never));
+    expect(got.layers).toBe(keys.includes('inker' as never));
   });
 
   test('the row element carries data-kb-row under either class', () => {
@@ -135,5 +136,25 @@ describe('rowOf and areaOfRow', () => {
     expect(areaOfRow(el('row'))).toBe(el('own-area'));
     el('own-area').removeAttribute('data-kb-content-area');
     expect(areaOfRow(el('row'))).toBeNull();
+  });
+
+  test('areaOfRow finds the area of a row that is itself inside an ORIGIN box (the box\'s own row)', () => {
+    document.body.innerHTML = `
+      <div class="kb-origin"><div class="kb-origin-band"></div>
+        <div data-kb-row="" class="kb-origin-row" id="row"><div class="kb-origin-area" data-kb-content-area="" id="area"></div></div>
+      </div>`;
+    expect(areaOfRow(document.getElementById('row')!)).toBe(document.getElementById('area'));
+  });
+});
+
+describe('FoldBar', () => {
+  afterEach(cleanup);
+  const bar = (marks: ReactNode | null) => <FoldBar person={undefined} name="Staff" spoken="Staff" seq={3} open={false} toggle={() => {}} marks={marks} controls="r" />;
+
+  test('draws the marks anchor when given marks, and none when marks is null (the ORIGIN box\'s bar)', () => {
+    const { container, rerender } = render(bar(<span>m</span>));
+    expect(container.querySelector('.kb-fold-marks')).not.toBeNull();
+    rerender(bar(null));
+    expect(container.querySelector('.kb-fold-marks')).toBeNull();
   });
 });
