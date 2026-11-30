@@ -10,6 +10,10 @@
  *
  * The layers are handed to the fake through its seed before the thread is read, and a wash is saved as #41's author
  * (Spritey, the fixture's signed-in player's) saves one: strokes across the top of the splat, or a layer marked clean.
+ *
+ * To hear the sponge (docs/plans/2026-11-30-whoops-graffiti-sounds-design.md), turn on the toolbar's "Game sounds on",
+ * then scrub the ink back and forth, in long sweeps and slowly, and hover the sponge still. The motion's numbers are in
+ * instances/divided-world/cards/sponge/voice.ts and the levels in instances/divided-world/ui/sounds.ts.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useState } from 'react';
