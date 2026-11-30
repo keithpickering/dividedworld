@@ -577,9 +577,11 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
   /** The stroke's pointer was taken from it (capture lost), or the window lost focus or went hidden: no pointerup may come, so a mouse or pen stroke ends here, kept as at any end. */
   const onStrokeLost = (e?: PointerEvent) => {
     const s = live.current;
-    /* A touch stroke, or another pointer's capture, is not this call's; with no stroke live a hovering pointer is still left behind (an alt-tab), so the hover ends below. */
-    if (s && (s.touch || (e && s.pointer !== null && e.pointerId !== s.pointer))) return;
-    if (s) { finish(); cursor.press(false); }
+    /* A hovering sponge with no stroke live still ends: blur and hidden leave no pointerleave to come. A capture lost with no stroke live is the browser's release after a pointerup, which leaves the cursor and the hover as the up set them. */
+    if (!s || s.touch) { if (!e) sponge.hover(false); return; }
+    if (e && s.pointer !== null && e.pointerId !== s.pointer) return;
+    finish();
+    cursor.press(false);
     if (now.current.surfaceEl) cursor.leave(now.current.surfaceEl);
     sponge.hover(false);
   };

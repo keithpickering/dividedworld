@@ -198,11 +198,13 @@ describe('a reader\'s scrub, heard', () => {
     over(frame, 'pointerMove');
     frames(200);
     expect(drips()).toHaveLength(1);
+    vi.mocked(cursor.leave).mockClear();
     act(() => { if (how === 'blur') fireEvent.blur(window); else fireEvent(frame, new PointerEvent('lostpointercapture', { pointerId: 1, pointerType: 'mouse' })); });
     frames(IDLE_MS + 2000);
     expect(drips()[0]!.stop, 'the lost stroke leaves nothing sounding').toHaveBeenCalled();
     expect(vi.mocked(cursor.leave)).toHaveBeenCalled();
-    expect(root).toBeTruthy();
+    expect(vi.mocked(cursor.press)).toHaveBeenLastCalledWith(false);
+    expect(root.dataset.kbScrubbed, 'the stroke counted once').toBe('1');
   });
 
   test('a window blur with no stroke live still stops the hover, so the drips stop', () => {
@@ -214,7 +216,56 @@ describe('a reader\'s scrub, heard', () => {
     act(() => { fireEvent.blur(window); });
     frames(IDLE_MS + 2000);
     expect(drips()[0]!.stop, 'a hovering pointer left behind by an alt-tab leaves nothing sounding').toHaveBeenCalled();
-    expect(vi.mocked(cursor.leave)).toHaveBeenCalled();
+  });
+
+  test('the capture the browser drops after an ordinary pointerup leaves the cursor shown and the drips going', () => {
+    vi.useFakeTimers();
+    const { frame } = mount();
+    drag(frame, [[0.3, 0.5], [0.4, 0.5], [0.5, 0.5]]);
+    frames(200);
+    expect(drips(), 'the pointer rests over the ink').toHaveLength(1);
+    vi.mocked(cursor.leave).mockClear();
+    act(() => { fireEvent(frame, new PointerEvent('lostpointercapture', { pointerId: 1, pointerType: 'mouse' })); });
+    frames(IDLE_MS + 2000);
+    expect(vi.mocked(cursor.leave), 'the cursor is not taken away after the up').not.toHaveBeenCalled();
+    expect(drips()[0]!.stop, 'the hover goes on while the pointer rests').not.toHaveBeenCalled();
+  });
+
+  describe('a window hidden mid-stroke', () => {
+    const hide = (hidden: boolean) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    };
+    afterEach(() => { delete (document as { hidden?: unknown }).hidden; });
+
+    test('ends a live stroke and the hover', () => {
+      vi.useFakeTimers();
+      const { frame } = mount();
+      act(() => { fireEvent.pointerDown(frame, { clientX: 300, clientY: 0.5 * BOX.h, pointerId: 1, button: 0, pointerType: 'mouse' }); });
+      over(frame, 'pointerMove');
+      frames(200);
+      expect(drips()).toHaveLength(1);
+      vi.mocked(cursor.leave).mockClear();
+      hide(true);
+      frames(IDLE_MS + 2000);
+      expect(drips()[0]!.stop, 'a hidden window leaves nothing sounding').toHaveBeenCalled();
+      expect(vi.mocked(cursor.leave)).toHaveBeenCalled();
+      expect(vi.mocked(cursor.press)).toHaveBeenLastCalledWith(false);
+    });
+
+    test('shown again changes nothing', () => {
+      vi.useFakeTimers();
+      const { frame } = mount();
+      act(() => { fireEvent.pointerDown(frame, { clientX: 300, clientY: 0.5 * BOX.h, pointerId: 1, button: 0, pointerType: 'mouse' }); });
+      over(frame, 'pointerMove');
+      frames(200);
+      expect(drips()).toHaveLength(1);
+      vi.mocked(cursor.leave).mockClear();
+      hide(false);
+      frames(IDLE_MS + 2000);
+      expect(drips()[0]!.stop).not.toHaveBeenCalled();
+      expect(vi.mocked(cursor.leave)).not.toHaveBeenCalled();
+    });
   });
 
   test('under reduced motion a scrub that turns still plays a sponge.scrub take', () => {
@@ -303,6 +354,24 @@ describe('the author\'s wash', () => {
     expect([cuts[0]!.draw, cuts[0]!.group]).toEqual(['a1', 0]);
     expect(cuts[0]!.presses.length).toBeGreaterThanOrEqual(4);
     for (const [u, v] of cuts[0]!.presses) { expect(u).toBeGreaterThan(0.25); expect(u).toBeLessThan(0.95); expect(v).toBeCloseTo(0.5, 1); }
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(surface.wash).toHaveBeenCalledTimes(1);
+  });
+
+  test('a stroke lost by blur keeps what was washed, and is saved once as its own pointerup would have', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { frame, surface } = mount({ author: true });
+    const [first, ...rest] = ([[0.3, 0.5], [0.4, 0.5], [0.5, 0.5]] as const).map(([x, y]) => px(x, y));
+    const [x0, y0] = first!;
+    act(() => { fireEvent.pointerDown(frame, { clientX: x0, clientY: y0, pointerId: 1, button: 0, pointerType: 'mouse' }); });
+    for (const [x, y] of rest) act(() => { fireEvent.pointerMove(frame, { clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', buttons: 1 }); });
+    act(() => { fireEvent.blur(window); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(WASH_AFTER_MS + 100); });
+    expect(surface.wash).toHaveBeenCalledTimes(1);
+    const cuts = (vi.mocked(surface.wash).mock.calls[0]![1] as { cuts: { draw: string; presses: [number, number][] }[] }).cuts;
+    expect(cuts).toHaveLength(1);
+    expect(cuts[0]!.draw).toBe('a1');
+    expect(cuts[0]!.presses.length).toBeGreaterThanOrEqual(3);
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
     expect(surface.wash).toHaveBeenCalledTimes(1);
   });
