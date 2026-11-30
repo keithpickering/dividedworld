@@ -340,6 +340,21 @@ describe('the page sound', () => {
     expect(gains[1]!.gain.setTargetAtTime).toHaveBeenLastCalledWith(0.6, 0, 0.05);
   });
 
+  test('a loop asked for before the unlock sounds at the unlock with the latest gain', async () => {
+    const { result } = renderHook(() => useSound(), { wrapper: wrap });
+    on('game');
+    let handle!: Loop;
+    await act(async () => { handle = result.current.loop('build', { id: 'meter' }); handle.setGain(0.7); for (let i = 0; i < 8; i++) await Promise.resolve(); });
+    expect(makeContext).not.toHaveBeenCalled();
+    expect(sources).toHaveLength(0);
+    expect(captions.lines().at(-1)).toMatchObject({ text: 'build caption', held: true });
+    await gesture();
+    await act(async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); });
+    expect(sources).toHaveLength(1);
+    expect(gains[1]!.gain.setTargetAtTime).toHaveBeenLastCalledWith(0.7, 0, 0.05);
+    expect(captions.lines().at(-1)).toMatchObject({ text: 'build caption', held: true });
+  });
+
   test('the handle is there at once: gains set before the sound loads apply when it does, the latest winning', async () => {
     const { result } = renderHook(() => useSound(), { wrapper: wrap });
     on('game');
