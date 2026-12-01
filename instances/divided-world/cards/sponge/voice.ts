@@ -97,7 +97,7 @@ export class Voice {
   /** The sponge moved by (dx, dy) px, over ink or not. Its time is not read: the frame's length is. */
   wash(dx: number, dy: number, _t: number, overInk: boolean): void {
     const len = Math.hypot(dx, dy);
-    if (!(len > 0)) return;
+    if (!(len > 0) || !Number.isFinite(len)) return;
     this.fdx += dx;
     this.fdy += dy;
     if (overInk) this.inkDist += len;

@@ -49,7 +49,6 @@ function scrub(rig: Rig, pxPerSec: number, strokes: number, each: (stroke: numbe
   }
 }
 
-// Poison: set the gain curve to 1, or read the rate from the 30 ms speed with a floor.
 test('A straight line at 900 px/s brings the drag to 1, the tone to 9000 Hz and the rate to 1.3', () => {
   const rig = new Rig();
   rig.play(line(900, 63));
@@ -72,8 +71,9 @@ test('A back and forth dips the drag at every turn and lifts it above 0.6 betwee
     high = Math.max(high, rig.voice.drag);
   });
   assert.ok(lows.length >= 8);
-  // The plan asked for under 0.1; at 16 ms frames the 60 ms release holds the level near 0.59 (see the report), so the
-  // test asks for a clear dip below each stroke's own peak, which a scalar speed or a circle never makes.
+  // The level dips at each turn rather than reaching 0: the 60 ms release the owner chose by ear holds it near 0.59 at
+  // 16 ms frames. A clear dip below each stroke's own peak is what a scalar speed never makes.
+  // Poison: average the scalar speed instead of the velocity vector.
   const dips = lows.map((l, i) => highs[i]! - l);
   assert.ok(Math.min(...dips) > 0.1, `a turn only dipped ${Math.min(...dips)}`);
   assert.ok(Math.min(...highs) > 0.6, `a stroke only reached ${Math.min(...highs)}`);
@@ -164,11 +164,14 @@ test('When the hand stops the loops end within 900 ms, the suds a little after, 
 });
 
 // Poison: delete the `!(len > 0)` guard in wash.
-test('A zero-length move changes nothing', () => {
+// Poison: guard the move only on `len > 0`, which lets an infinite length through.
+test('A zero-length, infinite or NaN move changes nothing', () => {
   const zeros = new Rig();
   const plain = new Rig();
   for (let s = 0; s < 6; s++) {
     zeros.voice.wash(0, 0, zeros.t, true);
+    zeros.voice.wash(Infinity, 3, zeros.t, true);
+    zeros.voice.wash(NaN, 3, zeros.t, true);
     const stroke = [...line(600, 8, s % 2 === 0 ? 1 : -1)];
     zeros.play(stroke);
     plain.play(stroke);
