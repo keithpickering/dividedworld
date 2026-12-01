@@ -1,0 +1,136 @@
+{
+  "grid": 5,
+  "frame": [
+    256,
+    192
+  ],
+  "maxTiltDeg": 16.0,
+  "rollDeg": 12.0,
+  "frames": [
+    {
+      "file": "sponge-x0-y0.png",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "file": "sponge-x25-y0.png",
+      "x": 25,
+      "y": 0
+    },
+    {
+      "file": "sponge-x50-y0.png",
+      "x": 50,
+      "y": 0
+    },
+    {
+      "file": "sponge-x75-y0.png",
+      "x": 75,
+      "y": 0
+    },
+    {
+      "file": "sponge-x100-y0.png",
+      "x": 100,
+      "y": 0
+    },
+    {
+      "file": "sponge-x0-y25.png",
+      "x": 0,
+      "y": 25
+    },
+    {
+      "file": "sponge-x25-y25.png",
+      "x": 25,
+      "y": 25
+    },
+    {
+      "file": "sponge-x50-y25.png",
+      "x": 50,
+      "y": 25
+    },
+    {
+      "file": "sponge-x75-y25.png",
+      "x": 75,
+      "y": 25
+    },
+    {
+      "file": "sponge-x100-y25.png",
+      "x": 100,
+      "y": 25
+    },
+    {
+      "file": "sponge-x0-y50.png",
+      "x": 0,
+      "y": 50
+    },
+    {
+      "file": "sponge-x25-y50.png",
+      "x": 25,
+      "y": 50
+    },
+    {
+      "file": "sponge-x50-y50.png",
+      "x": 50,
+      "y": 50
+    },
+    {
+      "file": "sponge-x75-y50.png",
+      "x": 75,
+      "y": 50
+    },
+    {
+      "file": "sponge-x100-y50.png",
+      "x": 100,
+      "y": 50
+    },
+    {
+      "file": "sponge-x0-y75.png",
+      "x": 0,
+      "y": 75
+    },
+    {
+      "file": "sponge-x25-y75.png",
+      "x": 25,
+      "y": 75
+    },
+    {
+      "file": "sponge-x50-y75.png",
+      "x": 50,
+      "y": 75
+    },
+    {
+      "file": "sponge-x75-y75.png",
+      "x": 75,
+      "y": 75
+    },
+    {
+      "file": "sponge-x100-y75.png",
+      "x": 100,
+      "y": 75
+    },
+    {
+      "file": "sponge-x0-y100.png",
+      "x": 0,
+      "y": 100
+    },
+    {
+      "file": "sponge-x25-y100.png",
+      "x": 25,
+      "y": 100
+    },
+    {
+      "file": "sponge-x50-y100.png",
+      "x": 50,
+      "y": 100
+    },
+    {
+      "file": "sponge-x75-y100.png",
+      "x": 75,
+      "y": 100
+    },
+    {
+      "file": "sponge-x100-y100.png",
+      "x": 100,
+      "y": 100
+    }
+  ]
+}

@@ -31,7 +31,7 @@ import { createClaims } from '../../../../engine/ui/cards/claims.ts';
 
 /* The suds and the drawn cursor are their own modules' (suds.test.ts, cursor.test.tsx): here the effect is seen to call them. */
 vi.mock('./suds.ts', () => ({ register: vi.fn(), unregister: vi.fn(), wash: vi.fn(), puff: vi.fn() }));
-vi.mock('./cursor.ts', () => ({ cursor: { over: vi.fn(), press: vi.fn(), leave: vi.fn() }, canShow: () => true }));
+vi.mock('./cursor.ts', () => ({ cursor: { over: vi.fn(), press: vi.fn(), leave: vi.fn(), warm: vi.fn() }, canShow: () => true }));
 /* The sounds are the sponge hook's and the sound stack's (useSponge.test.tsx): the world these tests mount has no instance sounds, so here the effect is seen to ask for them. */
 const sounds = vi.hoisted(() => ({
   now: {
@@ -1597,6 +1597,13 @@ describe('the body\'s box', () => {
       expect(modes().at(-1), 'a stroke carried off the ink keeps the sponge').toBe('sponge');
       act(() => { fireEvent.pointerUp(cell, { clientX: 0, clientY: 0, pointerId: 1, pointerType: 'mouse' }); });
       expect(vi.mocked(cursor.press)).toHaveBeenLastCalledWith(false);
+    });
+
+    test('has its sponge sheet warmed when the effect mounts, before any pointer comes near', () => {
+      vi.mocked(cursor.warm).mockClear();
+      mount();
+      expect(vi.mocked(cursor.warm)).toHaveBeenCalled();
+      expect(vi.mocked(cursor.over)).not.toHaveBeenCalled();
     });
 
     test('is given back when the pointer leaves, and when the effect goes', () => {

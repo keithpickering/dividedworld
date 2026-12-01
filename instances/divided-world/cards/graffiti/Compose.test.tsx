@@ -22,7 +22,7 @@ import { Compose, DrawMode, type DrawModeProps } from './Compose.tsx';
 import * as spray from './spray.ts';
 import { sentence } from '../../../../engine/ui/glass/sentence.ts';
 
-vi.mock('../whoops/cursor.ts', () => ({ cursor: { over: vi.fn(), press: vi.fn(), leave: vi.fn() } }));
+vi.mock('../whoops/cursor.ts', () => ({ cursor: { over: vi.fn(), press: vi.fn(), leave: vi.fn(), warm: vi.fn() } }));
 vi.mock('./spray.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('./spray.ts')>()), paintWall: vi.fn() }));
 
 const player = vi.hoisted(() => ({ value: null as unknown }));

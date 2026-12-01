@@ -350,5 +350,14 @@
     "terms": "layer",
     "work": "Story test picture",
     "note": "A plain circle standing in for a secret emoji's picture in the Whoops codeword board story (ui/whoops/Codeword.board.stories.tsx), served as a file so e2e/obstacles.spec.ts can hold its load back."
+  },
+  {
+    "files": [
+      "cards/whoops/sponge-sheet.webp"
+    ],
+    "maker": "Divided World",
+    "terms": "layer",
+    "work": "Whoops! sponge sprite sheet",
+    "note": "Rendered in Blender from docs/research/2026-11-30-sponge-renders/sponge.py, built from a model script the owner supplied."
   }
 ]
