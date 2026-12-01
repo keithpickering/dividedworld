@@ -1,7 +1,8 @@
 /**
  * The sponge hook (docs/plans/2026-11-30-sponge-friction-design.md, Task 4): a Voice driven by the moves an Effect hands it,
- * its loops (the drag among them, with its rate and tone) started, set and stopped through useSound; it plays no take. The sound stack is spies; frames run on fake timers,
- * which also fake requestAnimationFrame and performance.now, so a move is timed by the frames that pass.
+ * its loops (the drag among them, with its rate and tone) started, set and stopped through useSound; it plays no take.
+ * The sound stack is spies; frames run on fake timers, which also fake requestAnimationFrame and performance.now, so a
+ * move is timed by the frames that pass.
  */
 import { act, renderHook } from '@testing-library/react';
 import { StrictMode } from 'react';
@@ -193,15 +194,15 @@ describe('useSponge', () => {
   test('after unmount a late move sets no rate or tone on a loop it held', () => {
     const { result, unmount } = renderHook(() => useSponge({ goop: true }));
     drive(result.current, { x: 0, y: 0 }, 16, 0, 30);
-    const drag = sounds.handles.find((h) => h.key === 'sponge.drag')!;
+    expect(sounds.handles.find((h) => h.key === 'sponge.drag')!.setRate).toHaveBeenCalled();
     const s = result.current;
     unmount();
-    const rates = drag.setRate.mock.calls.length;
-    const tones = drag.setTone.mock.calls.length;
+    /* Every handle, a new one too: without the guard a late move would start a fresh drag and set its rate. */
+    const calls = () => sounds.handles.map((h) => h.setRate.mock.calls.length + h.setTone.mock.calls.length);
+    const before = calls();
     drive(s, { x: 0, y: 0 }, 16, 0, 30);
     frames(64);
-    expect(drag.setRate).toHaveBeenCalledTimes(rates);
-    expect(drag.setTone).toHaveBeenCalledTimes(tones);
+    expect(calls()).toEqual(before);
   });
 
   test('after unmount a late move, pen or hover starts no loop and plays nothing, and no frame is left running', () => {
