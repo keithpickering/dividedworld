@@ -31,6 +31,9 @@
  * before the unlock. A context that cannot make a source, or throws, leaves it muted. Unlike a loop, a bus turned off does not end it: the bus's level is 0
  * and the element plays on. `stop` fades its gain and then mutes it.
  *
+ * A loop's slot may ask for a tone filter (`tone`: a lowpass between its source and voice, which its handle's `setTone` moves) and a ring (`resonance`: after its volume, its voice is also sent through a convolver holding a plate's
+ * impulse, built once when the slot warms, into the bus through a wet gain). The ring's nodes are cut only once its tail has died after the loop ends. A context that cannot make a filter, a convolver or a buffer plays it plain.
+ *
  * Engine code: it names no card and no instance.
  */
 import type { SoundBus, SoundSlot } from './types.ts';
@@ -117,14 +120,8 @@ const PLATE_MODES = 16;
 const PLATE_HEADROOM = 1.1;
 /** The golden angle: phases spaced by it never line up, and are the same on every build. */
 const GOLDEN_ANGLE = 2.399963229728653;
-/**
- * The impulse of a metal plate on a frame, as two channels: its 16 lowest modes (f_mn = baseHz x (m^2 + (n/aspect)^2) / (1 + 1/aspect^2), m and n from 1 to 5, below the Nyquist limit
- * over 1.1), each a damped sine of amplitude 1/sqrt(m n) whose 60 dB decay is decayS / (1 + damping x f / 1000), over decayS x 1.5 seconds. The phases are fixed (a golden-angle
- * sequence per mode, offset in the second channel), so the impulse is the same on every build. Each mode runs by the damped resonator recurrence y[i] = 2r cos(w) y[i-1] - r^2 y[i-2],
- * so no sine or exponential is taken per sample (a direct sum took about 160 ms in a browser).
- */
-export function plateImpulse(sampleRate: number, resonance: Resonance): Float32Array[] {
-  const length = Math.max(1, Math.round(sampleRate * resonance.decayS * 1.5));
+/** The plate's modes in rising order: the 16 lowest of f_mn = baseHz x (m^2 + (n/aspect)^2) / (1 + 1/aspect^2), m and n from 1 to 5, below the Nyquist limit over 1.1, each with its amplitude 1/sqrt(m n). */
+export function plateModes(sampleRate: number, resonance: Resonance): Array<{ f: number; amp: number }> {
   const modes: Array<{ f: number; amp: number }> = [];
   for (let m = 1; m <= 5; m++) {
     for (let n = 1; n <= 5; n++) {
@@ -133,7 +130,17 @@ export function plateImpulse(sampleRate: number, resonance: Resonance): Float32A
     }
   }
   modes.sort((a, b) => a.f - b.f);
-  modes.length = Math.min(modes.length, PLATE_MODES);
+  return modes.slice(0, PLATE_MODES);
+}
+/**
+ * The impulse of a metal plate on a frame, as two channels: its 16 lowest modes (f_mn = baseHz x (m^2 + (n/aspect)^2) / (1 + 1/aspect^2), m and n from 1 to 5, below the Nyquist limit
+ * over 1.1), each a damped sine of amplitude 1/sqrt(m n) whose 60 dB decay is decayS / (1 + damping x f / 1000), over decayS x 1.5 seconds. The phases are fixed (a golden-angle
+ * sequence per mode, offset in the second channel), so the impulse is the same on every build. Each mode runs by the damped resonator recurrence y[i] = 2r cos(w) y[i-1] - r^2 y[i-2],
+ * so no sine or exponential is taken per sample (a direct sum took about 160 ms in a browser).
+ */
+export function plateImpulse(sampleRate: number, resonance: Resonance): Float32Array[] {
+  const length = Math.max(1, Math.round(sampleRate * resonance.decayS * 1.5));
+  const modes = plateModes(sampleRate, resonance);
   return [0, 1].map((channel) => {
     const out = new Float32Array(length);
     modes.forEach(({ f, amp }, k) => {
@@ -181,7 +188,7 @@ export function createMixer(deps: MixerDeps): Mixer {
   /** Every slot `warm` was asked for, by bus and src together (two slots may share a src on different buses, and keyed by src alone one would hide the other from its bus turning on), so a bus turned on or an unlock can warm them again. */
   const warmed = new Map<string, SoundSlot>();
   /** A resonance slot's impulse buffer, by its src and the resonance's numbers; built once, when the slot warms (or at its first loop if that came first), never in the middle of a scrub. */
-  const impulses = new Map<string, ImpulseBufferLike>();
+  const impulses = new Map<string, ImpulseBufferLike | null>();
   /** An element's source, made once, because a second `createMediaElementSource` on one element throws. */
   const mediaSources = new WeakMap<MediaElementLike, MediaSourceLike>();
   /** The latest handle made for an element: a stop's late mute is its own only while no later handle took the element over. */
@@ -289,17 +296,18 @@ export function createMixer(deps: MixerDeps): Mixer {
     const rate = c.sampleRate;
     if (!res || !c.createBuffer || typeof rate !== 'number' || !Number.isFinite(rate) || rate <= 0) return null;
     if (![res.baseHz, res.decayS, res.aspect, res.wet].every((n) => Number.isFinite(n) && n > 0) || !Number.isFinite(res.damping) || res.damping < 0) return null;
-    const key = `${slot.src}
-${res.baseHz},${res.decayS},${res.damping},${res.aspect},${res.wet}`;
-    let buffer = impulses.get(key);
-    if (!buffer) {
-      try {
-        const channels = plateImpulse(rate, res);
-        buffer = c.createBuffer(channels.length, channels[0]!.length, rate);
-        channels.forEach((data, i) => buffer!.getChannelData(i).set(data));
-        impulses.set(key, buffer);
-      } catch { return null; }
-    }
+    /* `wet` does not shape the impulse, so it is not in the key. */
+    const key = `${slot.src}|${res.baseHz}|${res.decayS}|${res.damping}|${res.aspect}`;
+    if (impulses.has(key)) return impulses.get(key) ?? null;
+    let buffer: ImpulseBufferLike | null = null;
+    try {
+      const channels = plateImpulse(rate, res);
+      const made = c.createBuffer(channels.length, channels[0]!.length, rate);
+      channels.forEach((data, i) => made.getChannelData(i).set(data));
+      buffer = made;
+    } catch { buffer = null; }
+    /* A failed build is remembered too, so a context that cannot make the buffer is not asked again at every warm and loop. */
+    impulses.set(key, buffer);
     return buffer;
   }
   /** Fetch a warmed slot's bytes if nothing holds its src, and decode it if there is a context. Never throws, makes no context. */
@@ -341,6 +349,7 @@ ${res.baseHz},${res.decayS},${res.damping},${res.aspect},${res.wet}`;
    * The tail never starts inside the fade-in: it starts at the later of "`tailMs` before the end" and "the end of the ramp up", so a tail as
    * long as the file, or a file shorter than fade-in plus tail, still ramps up fully and then down, and neither is a step (a level set at the
    * start of the fade-in would be the click the ramps exist to remove). A loop gets no ramp up and no tail, and stays silent until its owner's `setGain`.
+   * A looped slot with `tone` gets a lowpass between source and voice, where the context can make one (the ring's send is wired by `loop`, after this returns, from the voice).
    * A play also returns its natural end (a loop has none), which a later fade-out needs. "The file" is the file as heard at `rate`: a play at
    * 1.25 lasts 0.8 of its file, and its ramps and end follow; a source with no `playbackRate` plays at 1 whatever is asked.
    */
@@ -355,7 +364,7 @@ ${res.baseHz},${res.decayS},${res.damping},${res.aspect},${res.wet}`;
         filter = c.createBiquadFilter();
         filter.type = 'lowpass';
         filter.frequency.value = TONE_MAX_HZ;
-        filter.Q.value = 0;
+        filter.Q.value = 0; // a lowpass's Q is in dB: 0 dB is a gentle knee with no resonant peak. The audition ran the default (1 dB), and the difference is inaudible.
       } catch { filter = null; }
     }
     source.buffer = buffer;
@@ -541,10 +550,12 @@ ${res.baseHz},${res.decayS},${res.damping},${res.aspect},${res.wet}`;
         let ring: { convolver: ConvolverLike; wet: GainNodeLike } | null = null;
         const impulse = slot.resonance && c.createConvolver ? impulseFor(c, slot) : null;
         if (impulse && slot.resonance) {
+          let convolver: ConvolverLike | null = null;
+          let wet: GainNodeLike | null = null;
           try {
-            const convolver = c.createConvolver!();
+            convolver = c.createConvolver!();
             convolver.normalize = true; // before the buffer: the impulse is scaled to unit power, which is the level the owner heard at wet 0.3
-            const wet = c.createGain();
+            wet = c.createGain();
             convolver.buffer = impulse;
             wet.gain.value = slot.resonance.wet;
             voice.connect(convolver);
@@ -553,7 +564,13 @@ ${res.baseHz},${res.decayS},${res.damping},${res.aspect},${res.wet}`;
             ring = { convolver, wet };
             /* The source ending cuts only the dry path: the voice keeps feeding the convolver until its tail has died. */
             source.onended = () => { source.disconnect(); filter?.disconnect(); try { voice.disconnect(bus); } catch { /* already apart */ } };
-          } catch { ring = null; }
+          } catch {
+            /* A half-wired ring is cut whole, so the loop plays dry with nothing left on the convolver. */
+            ring = null;
+            try { if (convolver) voice.disconnect(convolver); } catch { /* not connected */ }
+            try { convolver?.disconnect(); } catch { /* not connected */ }
+            try { wet?.disconnect(); } catch { /* not connected */ }
+          }
         }
         let stopped = false;
         const end = (why: LoopStop, fadeMs: number): void => {
