@@ -36,7 +36,7 @@ const SPAN_PAD = 48;
 const DEFAULT_INK = '#1a1a1a';
 
 type Kind = 'bubble' | 'foam' | 'run' | 'ring' | 'spray';
-interface Cell { dx: number; dy: number; r: number; die: number }
+export interface Cell { dx: number; dy: number; r: number; die: number }
 interface Part {
   kind: Kind; host: object; x: number; y: number; born: number; life: number;
   vx?: number; vy?: number; r?: number; hue?: number; pop?: boolean; ph?: number;
@@ -45,26 +45,60 @@ interface Part {
 interface Reg { canvas: HTMLCanvasElement; box: Box; density: number; top: number; ink: string; wet: HTMLCanvasElement | null; wetUntil: number; clear: boolean }
 interface Tinted { foam: HTMLCanvasElement; drop: HTMLCanvasElement; rgb: [number, number, number] }
 
-/**
- * Lather softens as it shrinks, so a blob melts into the wet rather than shrinking to a dot. A canvas filter per draw would cost a
- * blur per cell per frame, so the sprite is blurred once to each of these depths (px) and a cell draws the copy its age has reached.
+/*
+ * Lather softens, sags and fades as it dies, so a blob melts down into the wet rather than shrinking to a dot. Its blur is set in
+ * screen px and held as the blob shrinks: a blur baked into a sprite shrinks with it, which would sharpen a dying blob. A canvas
+ * filter per draw would cost a blur per cell per frame, so each sprite is blurred once to each of BLUR_STEPS (sprite px) and a cell
+ * draws the copy nearest the depth its size needs. Late in its life a cell stretches down from its top by up to STRETCH of its
+ * height, each cell by its own share so the lather never sags as one sheet, and narrows as it lengthens so it keeps its area.
  */
-const BLUR_STEPS = [0, 1.5, 3, 5];
+const BLUR_STEPS = [0, 1, 2, 3.5, 5, 7, 9.5, 12.5];
+/** A dying cell's blur at its end, as a share of its full radius (screen px). */
+const BLUR_OF_R = 0.35;
+const STRETCH = 0.5;
+/** How far a dying cell shrinks before it is gone: it ends at 45% of its radius and fades the rest of the way. */
+const SHRINK = 0.55;
+
+export interface LatherLook {
+  /** Its radius, in CSS px. */ rr: number;
+  /** Its width and height factors: sy grows as it sags, sx = 1 / sy so its area holds. */ sx: number; sy: number;
+  alpha: number;
+  /** Its blur, in CSS px on screen. */ blur: number;
+}
+/** How a lather cell looks `age` seconds into a cluster whose life is `k` spent (0 to 1), or null once it is gone. Pure, for tests. */
+export function latherLook(c: Cell, age: number, k: number): LatherLook | null {
+  const gone = Math.min(1, Math.max(0, (k - (c.die - 0.18)) / 0.18));
+  if (gone >= 1) return null;
+  const rr = c.r * (1 - SHRINK * gone) * Math.min(1, age * 8);
+  if (rr <= 0.05) return null;
+  const aged = Math.min(1, k / c.die);
+  const late = Math.min(1, Math.max(0, (aged - 0.4) / 0.6)), ease = late * late * (3 - 2 * late);
+  const own = 0.75 + 0.5 * ((((c.die * 7.31 + c.dx * 0.37) % 1) + 1) % 1);
+  const sy = 1 + STRETCH * own * ease;
+  return { rr, sx: 1 / sy, sy, alpha: (1 - 0.35 * aged) * (1 - gone), blur: aged * BLUR_OF_R * c.r };
+}
+
 const blurred = new WeakMap<HTMLCanvasElement, HTMLCanvasElement[]>();
-/** The sprite padded by half its size each side and blurred `BLUR_STEPS` deep: made once per sprite. Drawn at twice the sprite's size. */
+/** The sprite padded by its own size each side, so the deepest blur is not clipped, blurred BLUR_STEPS deep: made once per sprite. */
 function blurSteps(spr: HTMLCanvasElement): HTMLCanvasElement[] {
   let out = blurred.get(spr);
   if (!out) {
     const Z = spr.width;
     out = BLUR_STEPS.map((b) => {
-      const c = make(Z * 2, Z * 2), g = c.getContext('2d')!;
+      const c = make(Z * 3, Z * 3), g = c.getContext('2d')!;
       if (b > 0) g.filter = `blur(${b}px)`;
-      g.drawImage(spr, Z / 2, Z / 2);
+      g.drawImage(spr, Z, Z);
       return c;
     });
     blurred.set(spr, out);
   }
   return out;
+}
+/** The step nearest `want` sprite px. */
+function nearestStep(want: number): number {
+  let best = 0;
+  for (let i = 1; i < BLUR_STEPS.length; i++) if (Math.abs(BLUR_STEPS[i]! - want) < Math.abs(BLUR_STEPS[best]! - want)) best = i;
+  return best;
 }
 
 const parts: Part[] = [];
@@ -279,13 +313,14 @@ function drawHost(host: object, reg: Reg, mine: Part[], t: number, dt: number): 
     if (p.kind === 'foam') {
       const spr = p.ink ? s.tint.foam : s.foam, sag = age * 3;
       for (const c of p.cells!) {
-        const sc = 1 - Math.min(1, Math.max(0, (k - (c.die - 0.18)) / 0.18));
-        const rr = c.r * sc * Math.min(1, age * 8);
-        if (rr <= 0.05) continue;
-        /* Softer and a little fainter as the cell ages; the copies are padded, so one is drawn at twice the cell's size. */
-        const steps = blurSteps(spr), aged = Math.min(1, k / c.die), i = Math.min(steps.length - 1, Math.floor(aged * steps.length));
-        g.globalAlpha = 1 - 0.35 * aged;
-        g.drawImage(steps[i]!, p.x + c.dx - rr * 2, p.y + c.dy + sag - rr * 2, rr * 4, rr * 4);
+        const look = latherLook(c, age, k);
+        if (!look) continue;
+        const { rr, sx, sy } = look, steps = blurSteps(spr), Z = spr.width;
+        /* The sprite's Z px are 2rr on screen, so a blur of `look.blur` screen px is `look.blur * Z / 2rr` in the sprite; sx * sy = 1 keeps that scale. */
+        const copy = steps[nearestStep((look.blur * Z) / (2 * rr))]!;
+        g.globalAlpha = look.alpha;
+        /* The copy is 3Z square, the blob its middle Z: the blob's top (rr above its middle) stays where an unstretched blob's would be. */
+        g.drawImage(copy, p.x + c.dx - 3 * rr * sx, p.y + c.dy + sag - rr - 2 * rr * sy, 6 * rr * sx, 6 * rr * sy);
         g.globalAlpha = 1;
       }
     } else if (p.kind === 'run') {

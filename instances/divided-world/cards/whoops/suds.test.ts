@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { probe, puff, register, unregister, wash } from './suds.ts';
+import { latherLook, probe, puff, register, unregister, wash, type Cell } from './suds.ts';
 
 interface Drawn { x: number; y: number; w: number; h: number; img: unknown }
 interface Canvas { width: number; height: number; filter?: string; draws: number; clears: number; throwOnDraw: boolean; tf: number[]; drawn: Drawn[]; moves: Array<{ x: number; y: number }>; getContext(kind: string): unknown }
@@ -106,24 +106,64 @@ test('a wash over ink spawns bubbles, lather and, over enough travel, drips; off
   assert.ok(off > 0);
 });
 
-test('lather softens as it ages: drawn from copies of its sprite blurred once, at twice the size of a cell, the older the blurrier', () => {
+test('lather is drawn from copies of its sprite blurred once: new lather sharp, dying lather deep, and a second wash makes none', () => {
   const { host, cv } = mount();
   wash(host, A, B, true);
-  /* The copies are the lather sprite (32px) padded to 64px; nothing else suds makes is that size. */
-  const copies = () => made.filter((c) => c.width === 64 && c.height === 64);
+  /* The copies are the lather sprite (32px) padded to 96px; nothing else suds makes is that size. */
+  const copies = () => made.filter((c) => c.width === 96 && c.height === 96);
   const used = (from: number) => cv.drawn.slice(from).filter((d) => copies().includes(d.img as Canvas)).map((d) => (d.img as Canvas).filter ?? 'none');
   tick(); tick(); tick();
   const early = used(0);
   assert.ok(early.length > 0, 'lather is drawn from the copies');
   assert.ok(early.includes('none'), `new lather is sharp: ${[...new Set(early)]}`);
-  assert.ok(!early.includes('blur(5px)'), 'and none of it is at the deepest blur yet');
   const madeCopies = copies().length;
-  assert.deepEqual([...new Set(copies().map((c) => c.filter ?? 'none'))].sort(), ['blur(1.5px)', 'blur(3px)', 'blur(5px)', 'none']);
+  assert.equal(new Set(copies().map((c) => c.filter ?? 'none')).size, 8, 'eight depths, from sharp to 12.5px');
   const mark = cv.drawn.length;
-  for (let i = 0; i < 60; i++) tick(16);
-  assert.ok(used(mark).includes('blur(5px)'), 'aged lather is drawn from the deepest blur');
+  for (let i = 0; i < 120; i++) tick(16);
+  const late = used(mark).map((f) => (f === 'none' ? 0 : parseFloat(f.slice(5))));
+  assert.ok(Math.max(...late) >= 9.5, `dying lather is drawn from a deep blur: ${Math.max(...late)}`);
   wash(host, A, B, true); tick();
   assert.equal(copies().length, madeCopies, 'a second wash makes no new copies');
+});
+
+/** One lather cell's look over its cluster's life, sampled every 1/200 of it. */
+const lifeOf = (c: Cell, life = 2.2) => {
+  const out: Array<{ k: number; look: NonNullable<ReturnType<typeof latherLook>> }> = [];
+  for (let i = 0; i <= 200; i++) { const k = i / 200, look = latherLook(c, k * life, k); if (look) out.push({ k, look }); }
+  return out;
+};
+const CELLS: Cell[] = [{ dx: 0, dy: 0, r: 1.4, die: 0.35 }, { dx: 3, dy: -2, r: 3, die: 0.6 }, { dx: -4, dy: 1, r: 4.8, die: 1 }];
+
+test('a dying cell blurs more on screen to its end: its blur is in screen px, so shrinking does not sharpen it', () => {
+  for (const c of CELLS) {
+    const life = lifeOf(c);
+    for (let i = 1; i < life.length; i++) assert.ok(life[i]!.look.blur >= life[i - 1]!.look.blur, `r ${c.r}: blur falls at k ${life[i]!.k}`);
+    const last = life.at(-1)!.look;
+    assert.ok(last.blur > 0.3 * c.r, `r ${c.r}: still soft at its end (${last.blur.toFixed(2)} px)`);
+    /* The blur against its own size keeps growing as it shrinks, which is what makes it melt rather than sharpen. */
+    assert.ok(last.blur / last.rr > (life[Math.floor(life.length / 2)]!.look.blur / life[Math.floor(life.length / 2)]!.look.rr), `r ${c.r}: softer for its size at the end`);
+  }
+});
+
+test('a dying cell fades out rather than shrinking to a dot', () => {
+  for (const c of CELLS) {
+    const life = lifeOf(c), last = life.at(-1)!.look;
+    assert.ok(last.alpha < 0.05, `r ${c.r}: nearly clear at its end (${last.alpha.toFixed(3)})`);
+    assert.ok(last.rr > 0.4 * c.r, `r ${c.r}: not a dot (${last.rr.toFixed(2)} of ${c.r})`);
+  }
+});
+
+test('a cell sags late: half again as tall at most, each by its own share, and narrower so its area holds', () => {
+  const ends = new Set<string>();
+  for (const c of CELLS) {
+    const life = lifeOf(c);
+    for (const { look } of life) assert.ok(Math.abs(look.sx * look.sy - 1) < 1e-9, `r ${c.r}: area changes (${look.sx} x ${look.sy})`);
+    assert.equal(life[0]!.look.sy, 1, 'a new cell is round');
+    const last = life.at(-1)!.look;
+    assert.ok(last.sy > 1.2 && last.sy <= 1.5 * 1.25 + 1e-9, `r ${c.r}: sags by ${last.sy}`);
+    ends.add(last.sy.toFixed(3));
+  }
+  assert.equal(ends.size, CELLS.length, 'each cell sags by its own share');
 });
 
 test('a puff is a short wash over ink', () => {
