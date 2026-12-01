@@ -108,11 +108,52 @@ describe('the sponge', () => {
   test('it follows the pointer and squishes while pressed', () => {
     cursor.over(host, mouse(100, 100), 'sponge');
     cursor.over(host, mouse(130, 140), 'sponge');
-    expect(sponge()?.style.transform).toBe('translate(100px, 112px)');
+    // The hot spot is the rendered sponge's middle, (30, 22.5) of its 60 by 45.
+    expect(sponge()?.style.transform).toBe('translate(100px, 117.5px)');
     cursor.press(true);
     expect(sponge()?.classList.contains('kb-whoops-pressing')).toBe(true);
     cursor.press(false);
     expect(sponge()?.classList.contains('kb-whoops-pressing')).toBe(false);
+  });
+
+  describe('its pose', () => {
+    /** The sheet's frame shown, as (column, row) of the 5 by 5, from the image's offset into the sheet. */
+    const pose = () => {
+      const img = sponge()!.querySelector('[data-kb-sponge-sheet]')!;
+      return [Math.abs(Number(img.getAttribute('x'))) / 64, Math.abs(Number(img.getAttribute('y'))) / 48];
+    };
+    const at = (left: number, top: number, width: number, height: number) =>
+      vi.spyOn(host, 'getBoundingClientRect').mockReturnValue({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON() {} } as DOMRect);
+
+    test('follows the pointer across the post: its corners are the sheet\'s corners, its middle the middle', () => {
+      vi.stubGlobal('innerHeight', 1000);
+      at(100, 100, 400, 200);
+      cursor.over(host, mouse(100, 100), 'sponge');
+      expect(pose()).toEqual([0, 0]);
+      cursor.over(host, mouse(500, 300), 'sponge');
+      expect(pose()).toEqual([4, 4]);
+      cursor.over(host, mouse(300, 200), 'sponge');
+      expect(pose()).toEqual([2, 2]);
+      // Three quarters across and one quarter down: column 3, row 1.
+      cursor.over(host, mouse(400, 150), 'sponge');
+      expect(pose()).toEqual([3, 1]);
+    });
+
+    test('a post taller than the window is measured by its part on screen, so every row is reachable', () => {
+      vi.stubGlobal('innerHeight', 800);
+      at(0, -1000, 400, 3000);
+      cursor.over(host, mouse(200, 0), 'sponge');
+      expect(pose()).toEqual([2, 0]);
+      cursor.over(host, mouse(200, 800), 'sponge');
+      expect(pose()).toEqual([2, 4]);
+    });
+
+    test('a pointer past the post\'s edge keeps the edge\'s pose', () => {
+      vi.stubGlobal('innerHeight', 1000);
+      at(100, 100, 400, 200);
+      cursor.over(host, mouse(40, 900), 'sponge');
+      expect(pose()).toEqual([0, 4]);
+    });
   });
 
   test('leaving the host restores the system cursor it had', () => {

@@ -45,6 +45,28 @@ interface Part {
 interface Reg { canvas: HTMLCanvasElement; box: Box; density: number; top: number; ink: string; wet: HTMLCanvasElement | null; wetUntil: number; clear: boolean }
 interface Tinted { foam: HTMLCanvasElement; drop: HTMLCanvasElement; rgb: [number, number, number] }
 
+/**
+ * Lather softens as it shrinks, so a blob melts into the wet rather than shrinking to a dot. A canvas filter per draw would cost a
+ * blur per cell per frame, so the sprite is blurred once to each of these depths (px) and a cell draws the copy its age has reached.
+ */
+const BLUR_STEPS = [0, 1.5, 3, 5];
+const blurred = new WeakMap<HTMLCanvasElement, HTMLCanvasElement[]>();
+/** The sprite padded by half its size each side and blurred `BLUR_STEPS` deep: made once per sprite. Drawn at twice the sprite's size. */
+function blurSteps(spr: HTMLCanvasElement): HTMLCanvasElement[] {
+  let out = blurred.get(spr);
+  if (!out) {
+    const Z = spr.width;
+    out = BLUR_STEPS.map((b) => {
+      const c = make(Z * 2, Z * 2), g = c.getContext('2d')!;
+      if (b > 0) g.filter = `blur(${b}px)`;
+      g.drawImage(spr, Z / 2, Z / 2);
+      return c;
+    });
+    blurred.set(spr, out);
+  }
+  return out;
+}
+
 const parts: Part[] = [];
 const hosts = new Map<object, Reg>();
 let handle: number | null = null;
@@ -260,7 +282,11 @@ function drawHost(host: object, reg: Reg, mine: Part[], t: number, dt: number): 
         const sc = 1 - Math.min(1, Math.max(0, (k - (c.die - 0.18)) / 0.18));
         const rr = c.r * sc * Math.min(1, age * 8);
         if (rr <= 0.05) continue;
-        g.drawImage(spr, p.x + c.dx - rr, p.y + c.dy + sag - rr, rr * 2, rr * 2);
+        /* Softer and a little fainter as the cell ages; the copies are padded, so one is drawn at twice the cell's size. */
+        const steps = blurSteps(spr), aged = Math.min(1, k / c.die), i = Math.min(steps.length - 1, Math.floor(aged * steps.length));
+        g.globalAlpha = 1 - 0.35 * aged;
+        g.drawImage(steps[i]!, p.x + c.dx - rr * 2, p.y + c.dy + sag - rr * 2, rr * 4, rr * 4);
+        g.globalAlpha = 1;
       }
     } else if (p.kind === 'run') {
       const y = p.y0! + p.v! * age + 0.5 * p.acc! * age * age, fade = 1 - Math.max(0, (k - 0.7) / 0.3);

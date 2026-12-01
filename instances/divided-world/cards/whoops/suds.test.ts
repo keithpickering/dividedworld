@@ -8,8 +8,8 @@ import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { probe, puff, register, unregister, wash } from './suds.ts';
 
-interface Drawn { x: number; y: number; w: number; h: number }
-interface Canvas { width: number; height: number; draws: number; clears: number; throwOnDraw: boolean; tf: number[]; drawn: Drawn[]; moves: Array<{ x: number; y: number }>; getContext(kind: string): unknown }
+interface Drawn { x: number; y: number; w: number; h: number; img: unknown }
+interface Canvas { width: number; height: number; filter?: string; draws: number; clears: number; throwOnDraw: boolean; tf: number[]; drawn: Drawn[]; moves: Array<{ x: number; y: number }>; getContext(kind: string): unknown }
 const canvas = (w = 400, h = 300): Canvas => {
   const cv: Canvas = {
     width: w, height: h, draws: 0, clears: 0, throwOnDraw: false, tf: [1, 0, 0, 1, 0, 0], drawn: [], moves: [],
@@ -22,7 +22,7 @@ const canvas = (w = 400, h = 300): Canvas => {
               if (cv.throwOnDraw) throw new Error('draw');
               cv.draws++;
               /* Where it lands on the canvas, in canvas px: the transform set last applied to the destination's corner. */
-              cv.drawn.push({ x: cv.tf[4]! + cv.tf[0]! * x, y: cv.tf[5]! + cv.tf[3]! * y, w, h });
+              cv.drawn.push({ x: cv.tf[4]! + cv.tf[0]! * x, y: cv.tf[5]! + cv.tf[3]! * y, w, h, img: _img });
             };
           }
           if (name === 'moveTo') return (x: number, y: number) => { cv.moves.push({ x: cv.tf[4]! + cv.tf[0]! * x, y: cv.tf[5]! + cv.tf[3]! * y }); };
@@ -31,7 +31,8 @@ const canvas = (w = 400, h = 300): Canvas => {
           if (name === 'createRadialGradient' || name === 'createLinearGradient' || name === 'createConicGradient') return () => grad;
           return () => {};
         },
-        set: () => true,
+        /* A context's filter is kept on its canvas, so a test can tell the lather's blurred copies apart. */
+        set: (_t, name, v) => { if (name === 'filter') cv.filter = v as string; return true; },
       });
     },
   };
@@ -103,6 +104,26 @@ test('a wash over ink spawns bubbles, lather and, over enough travel, drips; off
   }
   assert.ok(over > off * 1.8, `over ink ${over} drips against off ink ${off}`);
   assert.ok(off > 0);
+});
+
+test('lather softens as it ages: drawn from copies of its sprite blurred once, at twice the size of a cell, the older the blurrier', () => {
+  const { host, cv } = mount();
+  wash(host, A, B, true);
+  /* The copies are the lather sprite (32px) padded to 64px; nothing else suds makes is that size. */
+  const copies = () => made.filter((c) => c.width === 64 && c.height === 64);
+  const used = (from: number) => cv.drawn.slice(from).filter((d) => copies().includes(d.img as Canvas)).map((d) => (d.img as Canvas).filter ?? 'none');
+  tick(); tick(); tick();
+  const early = used(0);
+  assert.ok(early.length > 0, 'lather is drawn from the copies');
+  assert.ok(early.includes('none'), `new lather is sharp: ${[...new Set(early)]}`);
+  assert.ok(!early.includes('blur(5px)'), 'and none of it is at the deepest blur yet');
+  const madeCopies = copies().length;
+  assert.deepEqual([...new Set(copies().map((c) => c.filter ?? 'none'))].sort(), ['blur(1.5px)', 'blur(3px)', 'blur(5px)', 'none']);
+  const mark = cv.drawn.length;
+  for (let i = 0; i < 60; i++) tick(16);
+  assert.ok(used(mark).includes('blur(5px)'), 'aged lather is drawn from the deepest blur');
+  wash(host, A, B, true); tick();
+  assert.equal(copies().length, madeCopies, 'a second wash makes no new copies');
 });
 
 test('a puff is a short wash over ink', () => {
@@ -434,7 +455,8 @@ test('the sheen is drawn onto the suds canvas to cover it exactly: canvas y 0 an
      the shifted corner in canvas px and the size as given, in CSS px (the canvas's scale applies it). A `top` applied twice lands at 2 * top * density. */
   const sheen = cv.drawn.filter((d) => d.w === 390);
   assert.equal(sheen.length, 1, 'the sheen is drawn once');
-  assert.deepEqual(sheen[0], { x: 0, y: 0, w: 390, h: SPAN });
+  const { x, y, w, h } = sheen[0]!;
+  assert.deepEqual({ x, y, w, h }, { x: 0, y: 0, w: 390, h: SPAN });
   void host;
 });
 
