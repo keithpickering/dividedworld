@@ -51,13 +51,18 @@ interface Tinted { foam: HTMLCanvasElement; drop: HTMLCanvasElement; rgb: [numbe
  * filter per draw would cost a blur per cell per frame, so each sprite is blurred once to each of BLUR_STEPS (sprite px) and a cell
  * draws the copy nearest the depth its size needs. Late in its life a cell stretches down from its top by up to STRETCH of its
  * height, each cell by its own share so the lather never sags as one sheet, and narrows as it lengthens so it keeps its area.
+ * A blur spreads an edge up as well as down, so the blob is lowered by the reach of its blur: its visible top only ever moves down.
  */
-const BLUR_STEPS = [0, 1, 2, 3.5, 5, 7, 9.5, 12.5];
+export const BLUR_STEPS = [0, 1, 2, 3.5, 5, 7, 9.5, 12.5];
 /** A dying cell's blur at its end, as a share of its full radius (screen px). */
 const BLUR_OF_R = 0.35;
 const STRETCH = 0.5;
 /** How far a dying cell shrinks before it is gone: it ends at 45% of its radius and fades the rest of the way. */
 const SHRINK = 0.55;
+/** How far above a blurred edge it still shows, in its blur's px (two deviations of a Gaussian leave about 2% of the ink). */
+export const BLUR_REACH = 2;
+/** How fast lather slides down the post, CSS px a second. */
+const SAG = 3;
 
 export interface LatherLook {
   /** Its radius, in CSS px. */ rr: number;
@@ -76,6 +81,27 @@ export function latherLook(c: Cell, age: number, k: number): LatherLook | null {
   const own = 0.75 + 0.5 * ((((c.die * 7.31 + c.dx * 0.37) % 1) + 1) % 1);
   const sy = 1 + STRETCH * own * ease;
   return { rr, sx: 1 / sy, sy, alpha: (1 - 0.35 * aged) * (1 - gone), blur: aged * BLUR_OF_R * c.r };
+}
+
+export interface LatherRect {
+  /** Which of BLUR_STEPS to draw. */ step: number;
+  /** The padded copy's box (it is 3Z square, the blob its middle Z), from the cell's spawn point, CSS px. */ x: number; y: number; w: number; h: number;
+  alpha: number;
+}
+/**
+ * Where a lather cell's copy is drawn, for a sprite `Z` px wide, from where the cell was spawned, or null once it is gone. Its
+ * visible top (the blob's top less its blur's reach) sits at its full radius above the spawn point, less the sag: as a new blob
+ * grows, as its blur deepens and as it sags, the top stays or moves down, never up. Pure, for tests.
+ */
+export function latherRect(c: Cell, age: number, k: number, Z: number): LatherRect | null {
+  const look = latherLook(c, age, k);
+  if (!look) return null;
+  const { rr, sx, sy } = look;
+  /* The sprite's Z px are 2rr on screen, so a blur of `look.blur` screen px is `look.blur * Z / 2rr` in the sprite; sx * sy = 1 keeps that scale. */
+  const step = nearestStep((look.blur * Z) / (2 * rr));
+  const reach = BLUR_REACH * BLUR_STEPS[step]! * ((2 * rr * sy) / Z);
+  const top = SAG * age - c.r * (1 - SHRINK * Math.min(1, Math.max(0, (k - (c.die - 0.18)) / 0.18)));
+  return { step, x: -3 * rr * sx, y: top + reach - 2 * rr * sy, w: 6 * rr * sx, h: 6 * rr * sy, alpha: look.alpha };
 }
 
 const blurred = new WeakMap<HTMLCanvasElement, HTMLCanvasElement[]>();
@@ -311,16 +337,12 @@ function drawHost(host: object, reg: Reg, mine: Part[], t: number, dt: number): 
     if (p.kind !== 'run' && (p.y < lo || p.y > hi)) continue;
     const age = Math.max(0, (t - p.born) / 1000), k = age / p.life;
     if (p.kind === 'foam') {
-      const spr = p.ink ? s.tint.foam : s.foam, sag = age * 3;
+      const spr = p.ink ? s.tint.foam : s.foam, steps = blurSteps(spr);
       for (const c of p.cells!) {
-        const look = latherLook(c, age, k);
-        if (!look) continue;
-        const { rr, sx, sy } = look, steps = blurSteps(spr), Z = spr.width;
-        /* The sprite's Z px are 2rr on screen, so a blur of `look.blur` screen px is `look.blur * Z / 2rr` in the sprite; sx * sy = 1 keeps that scale. */
-        const copy = steps[nearestStep((look.blur * Z) / (2 * rr))]!;
-        g.globalAlpha = look.alpha;
-        /* The copy is 3Z square, the blob its middle Z: the blob's top (rr above its middle) stays where an unstretched blob's would be. */
-        g.drawImage(copy, p.x + c.dx - 3 * rr * sx, p.y + c.dy + sag - rr - 2 * rr * sy, 6 * rr * sx, 6 * rr * sy);
+        const at = latherRect(c, age, k, spr.width);
+        if (!at) continue;
+        g.globalAlpha = at.alpha;
+        g.drawImage(steps[at.step]!, p.x + c.dx + at.x, p.y + c.dy + at.y, at.w, at.h);
         g.globalAlpha = 1;
       }
     } else if (p.kind === 'run') {

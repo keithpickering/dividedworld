@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { latherLook, probe, puff, register, unregister, wash, type Cell } from './suds.ts';
+import { BLUR_REACH, BLUR_STEPS, latherLook, latherRect, probe, puff, register, unregister, wash, type Cell } from './suds.ts';
 
 interface Drawn { x: number; y: number; w: number; h: number; img: unknown }
 interface Canvas { width: number; height: number; filter?: string; draws: number; clears: number; throwOnDraw: boolean; tf: number[]; drawn: Drawn[]; moves: Array<{ x: number; y: number }>; getContext(kind: string): unknown }
@@ -164,6 +164,25 @@ test('a cell sags late: half again as tall at most, each by its own share, and n
     ends.add(last.sy.toFixed(3));
   }
   assert.equal(ends.size, CELLS.length, 'each cell sags by its own share');
+});
+
+test('a cell never travels up: the top of what shows (its blob less its blur’s reach) only stays or moves down, frame by frame', () => {
+  const Z = 32;
+  for (const life of [1.2, 2.2, 3.2]) {
+    for (const c of CELLS) {
+      let last = -Infinity, first: number | null = null, n = 0;
+      for (let age = 0; age < life; age += 1 / 60) {
+        const at = latherRect(c, age, age / life, Z);
+        if (!at) continue;
+        /* The copy is 3Z with the blob its middle Z, so the blob is h / 3 tall and its top h / 3 down; its blur, in sprite px, scales by the same. */
+        const blob = at.h / 3, shows = at.y + blob - BLUR_REACH * BLUR_STEPS[at.step]! * (blob / Z);
+        assert.ok(shows >= last - 1e-9, `r ${c.r}, life ${life}: the top rises ${(last - shows).toFixed(3)} px at ${age.toFixed(3)}s`);
+        assert.ok(Math.abs(at.x + at.w / 2) < 1e-9, 'centered on its spawn point across');
+        last = shows; first ??= shows; n++;
+      }
+      assert.ok(n > 10 && last > first! + 1, `r ${c.r}, life ${life}: it sags (${first} to ${last})`);
+    }
+  }
 });
 
 test('a puff is a short wash over ink', () => {
