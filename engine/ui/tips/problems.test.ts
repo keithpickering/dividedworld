@@ -354,8 +354,9 @@ describe('instanceUiProblems', () => {
     const ok = (value: unknown) => ({ ok: true as const, value });
     const no = (why: string) => ({ ok: false as const, why });
     const strokes = (x: number, width = 0.1) => [{ width, aspect: 1, points: [[x, 0.5]] }];
+    const lands = () => ok(undefined);
     const inkRules = {
-      key: 'ink', name: 'Ink', stack: 1,
+      key: 'ink', name: 'Ink', stack: 1, canApply: lands,
       validateConfig: (c: unknown) => (typeof (c as { seed?: unknown })?.seed === 'number' ? ok(c) : no('needs a seed')),
       validateState: (s: unknown) => (typeof (s as { wet?: unknown })?.wet === 'boolean' ? ok(s) : no('wet is yes or no')),
       surface: {
@@ -364,8 +365,15 @@ describe('instanceUiProblems', () => {
         validateWash: () => no('x'),
       },
     };
-    const plainRules = { key: 'plain', name: 'Plain', stack: 1, validateConfig: () => ok({}) };
-    const reactRules = { key: 'react', name: 'React', stack: 1, reaction: true, validateConfig: () => ok({}) };
+    /* Plain lands where its phrase, if it names one, is in the post's visible text, and once on a post: the check hands it both. */
+    const plainRules = {
+      key: 'plain', name: 'Plain', stack: 1, validateConfig: (c: unknown) => ok(c ?? {}),
+      canApply: (t: { text: string }, effects: readonly { card: string | null }[], c?: { phrase?: string }) => {
+        if (c?.phrase !== undefined && !t.text.includes(c.phrase)) return no(`"${c.phrase}" is not in this post`);
+        return effects.some((e) => e.card === 'plain') ? no('this post already wears one') : ok(undefined);
+      },
+    };
+    const reactRules = { key: 'react', name: 'React', stack: 1, reaction: true, validateConfig: () => ok({}), canApply: lands };
     const withRules = { ...(rules as object), cards: [inkRules, plainRules, reactRules], settings: { cardSettings: { wallLimit: 2 } } } as never;
     type Play = NonNullable<FrontDoorUi['posts'][number]['plays']>[number];
     const withPlay = (play: Partial<Play> & { state?: unknown; draws?: unknown }, reactions?: Record<string, number>, card = 'ink') => {
@@ -379,6 +387,16 @@ describe('instanceUiProblems', () => {
       assert.deepEqual(withPlay({ config: { emoji: '💀', quadrant: 'excitedNegative' } }, { tea: 2, [localKey('💀')]: 3 }, 'react'), []);
     });
     test('names a config the card refuses', () => assert.deepEqual(withPlay({ config: {} }), ['front door post 1 play 0 ("ink") has a config the card refuses: needs a seed']));
+    test('names a play the card refuses where it lands, given the post\'s visible text', () => {
+      assert.deepEqual(withPlay({ config: { phrase: 'Yo' } }, undefined, 'plain'), []);
+      assert.deepEqual(withPlay({ config: { phrase: 'Hey' } }, undefined, 'plain'), ['front door post 1 play 0 ("plain") is refused where it lands: "Hey" is not in this post']);
+    });
+    test('gives the card the plays before it on the post, as a thread would', () => {
+      const d = goodDoor() as { -readonly [K in keyof FrontDoorUi]: FrontDoorUi[K] };
+      d.posts = [d.posts[0]!, { ...d.posts[1]!, plays: [{ card: 'plain', by: 'a', config: {} }, { card: 'plain', by: 'b', config: {} }] }];
+      const problems = instanceUiProblems({ ...ui(good, d), cards: [{ key: 'plain', status: 's' }] as unknown as readonly CardUi[] }, withRules);
+      assert.deepEqual(problems, ['front door post 1 play 1 ("plain") is refused where it lands: this post already wears one']);
+    });
     test('names a state the card refuses', () => assert.deepEqual(withPlay({ state: { wet: 'maybe' } }), ['front door post 1 play 0 ("ink") has a state the card refuses: wet is yes or no']));
     test('names a state on a card with no validateState', () => assert.deepEqual(withPlay({ state: { a: 1 } }, undefined, 'plain'), ['front door post 1 play 0 ("plain") has a state, and the card keeps none']));
     test('names draws on a card with no surface', () => assert.deepEqual(withPlay({ draws: [draw('a', 0.2)] }, undefined, 'plain'), ['front door post 1 play 0 ("plain") has draws, and the card has no surface']));

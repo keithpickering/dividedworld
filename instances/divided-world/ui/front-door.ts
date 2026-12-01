@@ -24,10 +24,15 @@
  *   ink stays): the play's saved state is his wash. The Lens reports the wash truthfully, and a visitor can scrub further on their own screen.
  * - **Autocorrect x3 on #5** at layers 1 to 3, each a different caster's tape over Hotel Mario's rant.
  * - **Overreaction on #6**, D-Guy's skull, counted under its local key (`x-1f480`), with two Feelin' Fabs (a stack that glows) and a Steel Chair.
+ * - **Laugh Track on #4**, Chadluminum cueing the studio audience at "Steamboat Willie is a classic", the line Snuckles means sincerely.
+ * - **THIS on #8**, Serious Deer pointing at "I think I fixed it" with nothing after the THIS, the setup for his AI accusation on #9.
  * - **Feelin' Fab on #2** and **Below the Fold on #9**, the thread's small plays.
- * - **Steel Chair x3 on #10**, Snuckles's exit: Hotel Mario, Chadluminum and Serious Deer, who argued all thread, unite against him. The
- *   first two throw folding chairs and the third a fire extinguisher, the rarest thing the card throws. What a throw is gets rolled from its
- *   play's id (./steel-chair/objects.ts), so these three plays name their ids, each picked from a scan for the roll it gives.
+ * - **It's Curtains and Steel Chair x3 on #10**, Snuckles's exit. Snuckles hangs a red curtain over his own grand exit, so a visitor opens it
+ *   to a drumroll and a ta-da, and the post's effects start only then: Hotel Mario, Chadluminum and Serious Deer, who argued all thread, unite
+ *   against him. The first two throw folding chairs and the third a fire extinguisher, the rarest thing the card throws. What a throw is gets
+ *   rolled from its play's id (./steel-chair/objects.ts), so these three plays name their ids, each picked from a scan for the roll it gives.
+ *
+ * #7, Serious Deer's note on the pillow shading, wears nothing: one plain post among the loud ones, and not every card in the deck is shown.
  *
  * The graffiti and the wash are shapes (./front-door/marks.ts: an arrow, a ring, "??", a heart, a scribble, wash passes across bands) turned into
  * the cards' own strokes with a fixed seed, so every visitor sees the same hand-drawn marks; move one by changing a number. A graffiti mark is a group on the
@@ -128,6 +133,7 @@ export const frontDoor: FrontDoorUi = Object.freeze({
       by: 'snuckles',
       body: 'I don\'t understand. Is that good or bad? Steamboat Willie is a classic.',
       reactions: Object.freeze({ laughing: 1 }),
+      plays: Object.freeze([Object.freeze({ card: 'laugh-track', by: 'chadluminum', config: Object.freeze({ cues: Object.freeze([Object.freeze({ phrase: 'Steamboat Willie is a classic', sound: 'laugh' })]) }) })]),
     }),
     Object.freeze({
       by: 'hotelmario',
@@ -159,6 +165,7 @@ export const frontDoor: FrontDoorUi = Object.freeze({
       by: 'snuckles',
       body: `What's shading?\n\nEDIT: ok I looked it up. I think I fixed it.\n\n[img]${sheetShadow}[/img]`,
       reactions: Object.freeze({ facepalm: 2 }),
+      plays: Object.freeze([Object.freeze({ card: 'this', by: 'deer', config: Object.freeze({ phrase: 'I think I fixed it', words: '' }) })]),
     }),
     Object.freeze({
       by: 'deer',
@@ -171,6 +178,7 @@ export const frontDoor: FrontDoorUi = Object.freeze({
       body: 'That does it! I\'ll kindly take my Wigglers elsewhere!!!',
       reactions: Object.freeze({ laughing: 2 }),
       plays: Object.freeze([
+        Object.freeze({ card: 'its-curtains', by: 'snuckles', config: Object.freeze({ fabric: 'red' }) }),
         Object.freeze({ id: 'pile-on-1', card: 'steel-chair', by: 'hotelmario', config: Object.freeze({}) }),
         Object.freeze({ id: 'pile-on-2', card: 'steel-chair', by: 'chadluminum', config: Object.freeze({}) }),
         Object.freeze({ id: 'pile-on-44', card: 'steel-chair', by: 'deer', config: Object.freeze({}) }),
