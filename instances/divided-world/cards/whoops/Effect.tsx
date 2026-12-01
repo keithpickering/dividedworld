@@ -426,6 +426,8 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
   const fadeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /* A fade still running when the post leaves the page is let go with it: nothing redraws a post that is gone. */
   useEffect(() => () => { if (fadeTimer.current) clearTimeout(fadeTimer.current); }, []);
+  /* The sponge's sheet is loaded now, not on the first hover, so the sponge is never drawn empty while it arrives. */
+  useEffect(() => { cursor.warm(); }, []);
 
   const { box } = size;
   const fixed = box.w > 0 && box.h > 0;

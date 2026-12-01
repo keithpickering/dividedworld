@@ -54,6 +54,18 @@ const SPONGE_SVG = `<svg viewBox="0 0 64 48" aria-hidden="true" data-kb-cursor="
   </svg></g>
 </svg>`;
 
+/**
+ * The sheet loaded ahead of the first hover, held for the page's life so it stays in the image cache: fetched on first need, the
+ * sponge would show empty for a moment the first time a reader scrubs. Only where the drawn cursor can show (a fine pointer).
+ */
+let warmed: HTMLImageElement | null = null;
+function warm(): void {
+  if (warmed || typeof Image === 'undefined' || !(window.matchMedia?.(FINE).matches ?? false)) return;
+  warmed = new Image();
+  warmed.decoding = 'async';
+  warmed.src = spongeSheet;
+}
+
 /** The sheet's cell for a pointer at (cx, cy) over `el`: its share of the post's width, and of the post's height on screen. */
 export function poseOf(el: HTMLElement, cx: number, cy: number): number {
   const r = el.getBoundingClientRect();
@@ -291,6 +303,8 @@ export const cursor = {
   press,
   leave,
   tick,
+  /** Loads the sponge's sheet ahead of the first hover; a Whoops! effect calls it when it mounts. Once a page. */
+  warm,
   /** How many drops are falling now. */
   drips: () => drops.length,
   /** How many puffs of spray are in the air now. */

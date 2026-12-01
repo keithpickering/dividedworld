@@ -116,6 +116,28 @@ describe('the sponge', () => {
     expect(sponge()?.classList.contains('kb-whoops-pressing')).toBe(false);
   });
 
+  describe('its sheet, warmed before the first hover', () => {
+    let asked: string[];
+    beforeEach(() => {
+      asked = [];
+      vi.stubGlobal('Image', class { set src(v: string) { asked.push(v); } decoding = ''; });
+    });
+
+    /* Warming is once a page, so this runs before the test that warms it. */
+    test('on a device with no fine pointer, where the sponge never shows, warm asks for nothing', () => {
+      fine = false;
+      cursor.warm();
+      expect(asked).toEqual([]);
+    });
+
+    test('warm asks for the sponge sheet once, however many effects mount, so the first hover never shows an empty sponge', () => {
+      cursor.warm();
+      cursor.warm();
+      expect(asked).toHaveLength(1);
+      expect(asked[0]).toMatch(/sponge-sheet.*\.webp/u);
+    });
+  });
+
   describe('its pose', () => {
     /** The sheet's frame shown, as (column, row) of the 5 by 5, from the image's offset into the sheet. */
     const pose = () => {
