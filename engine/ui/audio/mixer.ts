@@ -34,6 +34,12 @@
  * Engine code: it names no card and no instance.
  */
 import type { SoundBus, SoundSlot } from './types.ts';
+/** The range a loop's tone filter moves in, in Hz; it starts open. */
+const TONE_MIN_HZ = 20;
+const TONE_MAX_HZ = 20000;
+/** The time constant of a loop's gain and tone changes, in seconds, where its slot gives no `glideMs`; and of its rate changes always. */
+const GLIDE_S = 0.05;
+const RATE_GLIDE_S = 0.03;
 /** The shortest ramp any voice gets in or out, in milliseconds. */
 export const EDGE_MS = 8;
 /** The limiter's settings: a sound at or under its threshold passes unchanged, and a pile of them is pressed down instead of clipping. */
@@ -58,11 +64,23 @@ export interface AudioContextLike {
   createMediaElementSource?(el: MediaElementLike): MediaSourceLike;
   /** Absent on an old WebKit: the buses then connect straight to the destination. */
   createDynamicsCompressor?(): CompressorLike;
+  /** The three below are absent on a context that cannot make them: a loop then plays without its tone filter or its ring. */
+  readonly sampleRate?: number;
+  createBiquadFilter?(): FilterLike;
+  createConvolver?(): ConvolverLike;
+  createBuffer?(channels: number, length: number, rate: number): ImpulseBufferLike;
 }
+export interface FilterLike { type: string; frequency: AudioParamLike; Q: AudioParamLike; connect(to: unknown): unknown; disconnect(): unknown }
+export interface ConvolverLike { buffer: unknown; normalize: boolean; connect(to: unknown): unknown; disconnect(): unknown }
+export interface ImpulseBufferLike { getChannelData(i: number): Float32Array }
 export interface MixerDeps { makeContext(): AudioContextLike; fetchBytes(src: string): Promise<ArrayBuffer>; now?: () => number }
 /** Why a loop ended: its own `stop`, its bus turned off, or another sound of its group replacing it. */
 export type LoopStop = 'stopped' | 'bus' | 'replaced';
-export interface LoopHandle { setGain(g: number): void; stop(fadeMs: number): void }
+/**
+ * `setRate(r)` moves the loop's playback speed (pitch with it) toward `r` over 30 ms; `setTone(hz)` moves its lowpass toward `hz` (clamped to 20..20 000) over the slot's glide.
+ * Each does nothing for a value that is not a finite number above 0, for a stopped loop, and where the loop has no rate or no tone filter.
+ */
+export interface LoopHandle { setGain(g: number): void; setRate(r: number): void; setTone(hz: number): void; stop(fadeMs: number): void }
 export interface Mixer {
   setBus(bus: SoundBus, s: { on: boolean; volume: number }): void;
   /**
@@ -93,6 +111,52 @@ export interface Mixer {
    */
   element(el: MediaElementLike, bus: SoundBus, o?: { gain?: number }): LoopHandle;
 }
+type Resonance = NonNullable<SoundSlot['resonance']>;
+/** The lowest modes a plate impulse holds, and how far under the Nyquist limit the highest may lie. */
+const PLATE_MODES = 16;
+const PLATE_HEADROOM = 1.1;
+/** The golden angle: phases spaced by it never line up, and are the same on every build. */
+const GOLDEN_ANGLE = 2.399963229728653;
+/**
+ * The impulse of a metal plate on a frame, as two channels: its 16 lowest modes (f_mn = baseHz x (m^2 + (n/aspect)^2) / (1 + 1/aspect^2), m and n from 1 to 5, below the Nyquist limit
+ * over 1.1), each a damped sine of amplitude 1/sqrt(m n) whose 60 dB decay is decayS / (1 + damping x f / 1000), over decayS x 1.5 seconds. The phases are fixed (a golden-angle
+ * sequence per mode, offset in the second channel), so the impulse is the same on every build. Each mode runs by the damped resonator recurrence y[i] = 2r cos(w) y[i-1] - r^2 y[i-2],
+ * so no sine or exponential is taken per sample (a direct sum took about 160 ms in a browser).
+ */
+export function plateImpulse(sampleRate: number, resonance: Resonance): Float32Array[] {
+  const length = Math.max(1, Math.round(sampleRate * resonance.decayS * 1.5));
+  const modes: Array<{ f: number; amp: number }> = [];
+  for (let m = 1; m <= 5; m++) {
+    for (let n = 1; n <= 5; n++) {
+      const f = (resonance.baseHz * (m * m + (n / resonance.aspect) ** 2)) / (1 + 1 / resonance.aspect ** 2);
+      if (f < sampleRate / 2 / PLATE_HEADROOM) modes.push({ f, amp: 1 / Math.sqrt(m * n) });
+    }
+  }
+  modes.sort((a, b) => a.f - b.f);
+  modes.length = Math.min(modes.length, PLATE_MODES);
+  return [0, 1].map((channel) => {
+    const out = new Float32Array(length);
+    modes.forEach(({ f, amp }, k) => {
+      const t60 = resonance.decayS / (1 + (resonance.damping * f) / 1000);
+      const r = Math.exp(-Math.log(1000) / (t60 * sampleRate));
+      const w = (2 * Math.PI * f) / sampleRate;
+      const phase = (k * GOLDEN_ANGLE + channel * (Math.PI / 2 + 0.7)) % (2 * Math.PI);
+      const a = 2 * r * Math.cos(w);
+      const b = r * r;
+      /* Seeded from the sine's value at i = 0 and its (extended) value at i = -1, so y[1] comes out as amp x r x sin(w + phase). */
+      let y1 = amp * Math.sin(phase);
+      let y2 = (amp * Math.sin(phase - w)) / r;
+      out[0]! += y1;
+      for (let i = 1; i < length; i++) {
+        const y = a * y1 - b * y2;
+        out[i]! += y;
+        y2 = y1;
+        y1 = y;
+      }
+    });
+    return out;
+  });
+}
 interface Voice { source: SourceLike; end(fadeMs: number): void }
 export function createMixer(deps: MixerDeps): Mixer {
   /** The context once made; `ctx` is the same context once it has resumed, and only then may anything sound. */
@@ -116,6 +180,8 @@ export function createMixer(deps: MixerDeps): Mixer {
   const buffers = new Map<string, Promise<{ readonly duration: number } | null>>();
   /** Every slot `warm` was asked for, by bus and src together (two slots may share a src on different buses, and keyed by src alone one would hide the other from its bus turning on), so a bus turned on or an unlock can warm them again. */
   const warmed = new Map<string, SoundSlot>();
+  /** A resonance slot's impulse buffer, by its src and the resonance's numbers; built once, when the slot warms (or at its first loop if that came first), never in the middle of a scrub. */
+  const impulses = new Map<string, ImpulseBufferLike>();
   /** An element's source, made once, because a second `createMediaElementSource` on one element throws. */
   const mediaSources = new WeakMap<MediaElementLike, MediaSourceLike>();
   /** The latest handle made for an element: a stop's late mute is its own only while no later handle took the element over. */
@@ -217,11 +283,30 @@ export function createMixer(deps: MixerDeps): Mixer {
     waiting.clear();
     for (const w of settle) w(true);
   }
+  /** A slot's impulse buffer: the cached one, else built now; null where the slot has no resonance, the numbers are not usable, or the context cannot make a buffer. Never throws. */
+  function impulseFor(c: AudioContextLike, slot: SoundSlot): ImpulseBufferLike | null {
+    const res = slot.resonance;
+    const rate = c.sampleRate;
+    if (!res || !c.createBuffer || typeof rate !== 'number' || !Number.isFinite(rate) || rate <= 0) return null;
+    if (![res.baseHz, res.decayS, res.aspect, res.wet].every((n) => Number.isFinite(n) && n > 0) || !Number.isFinite(res.damping) || res.damping < 0) return null;
+    const key = `${slot.src}
+${res.baseHz},${res.decayS},${res.damping},${res.aspect},${res.wet}`;
+    let buffer = impulses.get(key);
+    if (!buffer) {
+      try {
+        const channels = plateImpulse(rate, res);
+        buffer = c.createBuffer(channels.length, channels[0]!.length, rate);
+        channels.forEach((data, i) => buffer!.getChannelData(i).set(data));
+        impulses.set(key, buffer);
+      } catch { return null; }
+    }
+    return buffer;
+  }
   /** Fetch a warmed slot's bytes if nothing holds its src, and decode it if there is a context. Never throws, makes no context. */
   function warmSlot(slot: SoundSlot): void {
     try {
       if (!buses[slot.bus].on) return;
-      if (ctx) void decoded(ctx, slot.src, slot.bytes);
+      if (ctx) { void decoded(ctx, slot.src, slot.bytes); impulseFor(ctx, slot); }
       else if (!bytes.has(slot.src) && !buffers.has(slot.src)) void fetched(slot.src, slot.bytes);
     } catch { /* a warm never throws */ }
   }
@@ -263,6 +348,16 @@ export function createMixer(deps: MixerDeps): Mixer {
     const bus = busNode(c, slot.bus);
     const source = c.createBufferSource();
     const voice = c.createGain();
+    /* A loop's tone filter sits between its source and its voice; where the context cannot make one the loop is unfiltered. */
+    let filter: FilterLike | null = null;
+    if (looped && slot.tone && c.createBiquadFilter) {
+      try {
+        filter = c.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = TONE_MAX_HZ;
+        filter.Q.value = 0;
+      } catch { filter = null; }
+    }
     source.buffer = buffer;
     source.loop = looped;
     const now = c.currentTime;
@@ -280,11 +375,11 @@ export function createMixer(deps: MixerDeps): Mixer {
       voice.gain.setValueAtTime(level, Math.max(naturalEnd - tail, rampedUp));
       voice.gain.linearRampToValueAtTime(0, naturalEnd);
     }
-    source.connect(voice);
+    if (filter) { source.connect(filter); filter.connect(voice); } else source.connect(voice);
     voice.connect(bus);
-    source.onended = () => { source.disconnect(); voice.disconnect(); };
+    source.onended = () => { source.disconnect(); filter?.disconnect(); voice.disconnect(); };
     source.start();
-    return { source, voice, naturalEnd, duration };
+    return { source, voice, filter, bus, naturalEnd, duration };
   }
   /** Both entry points' shared gate: null where nothing may sound, else the context and the decoded buffer. */
   async function ready(slot: SoundSlot) {
@@ -404,6 +499,8 @@ export function createMixer(deps: MixerDeps): Mixer {
           node.gain.setValueAtTime(node.gain.value, now);
           node.gain.setTargetAtTime(kept * own, now, 0.05);
         },
+        setRate() { /* a media element plays at its own rate */ },
+        setTone() { /* and has no tone filter */ },
         stop(fadeMs) {
           if (stopped) return;
           stopped = true;
@@ -438,7 +535,25 @@ export function createMixer(deps: MixerDeps): Mixer {
         if (!r || o.cancelled?.()) return null;
         const { c, buffer } = r;
         if (o.group !== undefined) for (const v of [...(groups.get(o.group) ?? [])]) v.end(0);
-        const { source, voice } = start(c, slot, buffer, true, 0);
+        const { source, voice, filter, bus } = start(c, slot, buffer, true, 0);
+        const glide = typeof slot.glideMs === 'number' && Number.isFinite(slot.glideMs) && slot.glideMs > 0 ? slot.glideMs / 1000 : GLIDE_S;
+        /* The ring: voice into a convolver holding the plate's impulse, through a wet gain, into the bus. The voice stays dry into the bus too. */
+        let ring: { convolver: ConvolverLike; wet: GainNodeLike } | null = null;
+        const impulse = slot.resonance && c.createConvolver ? impulseFor(c, slot) : null;
+        if (impulse && slot.resonance) {
+          try {
+            const convolver = c.createConvolver!();
+            const wet = c.createGain();
+            convolver.buffer = impulse;
+            wet.gain.value = slot.resonance.wet;
+            voice.connect(convolver);
+            convolver.connect(wet);
+            wet.connect(bus);
+            ring = { convolver, wet };
+            /* The source ending cuts only the dry path: the voice keeps feeding the convolver until its tail has died. */
+            source.onended = () => { source.disconnect(); filter?.disconnect(); try { voice.disconnect(bus); } catch { /* already apart */ } };
+          } catch { ring = null; }
+        }
         let stopped = false;
         const end = (why: LoopStop, fadeMs: number): void => {
           if (stopped) return;
@@ -446,6 +561,11 @@ export function createMixer(deps: MixerDeps): Mixer {
           loops[slot.bus].delete(endNow);
           if (o.group !== undefined) leave(o.group, source);
           fadeOut(c, voice, source, fadeMs);
+          if (ring && slot.resonance) {
+            const rung = ring;
+            const after = Math.max(typeof fadeMs === 'number' && Number.isFinite(fadeMs) ? fadeMs : 0, EDGE_MS) + slot.resonance.decayS * 1500;
+            setTimeout(() => { for (const n of [voice, rung.convolver, rung.wet]) { try { n.disconnect(); } catch { /* already apart */ } } }, after);
+          }
           o.onStop?.(why);
         };
         const endNow = (why: LoopStop): void => end(why, 0);
@@ -455,7 +575,15 @@ export function createMixer(deps: MixerDeps): Mixer {
             const now = c.currentTime;
             voice.gain.cancelScheduledValues(now);
             voice.gain.setValueAtTime(voice.gain.value, now);
-            voice.gain.setTargetAtTime((typeof g === 'number' && Number.isFinite(g) ? Math.min(Math.max(g, 0), 1) : 0) * gainOf(slot), now, 0.05);
+            voice.gain.setTargetAtTime((typeof g === 'number' && Number.isFinite(g) ? Math.min(Math.max(g, 0), 1) : 0) * gainOf(slot), now, glide);
+          },
+          setRate(r) {
+            if (stopped || !source.playbackRate || typeof r !== 'number' || !Number.isFinite(r) || r <= 0) return;
+            source.playbackRate.setTargetAtTime(r, c.currentTime, RATE_GLIDE_S);
+          },
+          setTone(hz) {
+            if (stopped || !filter || typeof hz !== 'number' || !Number.isFinite(hz) || hz <= 0) return;
+            filter.frequency.setTargetAtTime(Math.min(Math.max(hz, TONE_MIN_HZ), TONE_MAX_HZ), c.currentTime, glide);
           },
           stop(fadeMs) { end('stopped', fadeMs); },
         };
