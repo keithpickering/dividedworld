@@ -163,7 +163,6 @@ test('When the hand stops the loops end within 900 ms, the suds a little after, 
   assert.equal(rig.voice.frame(FRAME_MS), true);
 });
 
-// Poison: delete the `!(len > 0)` guard in wash.
 // Poison: guard the move only on `len > 0`, which lets an infinite length through.
 test('A zero-length, infinite or NaN move changes nothing', () => {
   const zeros = new Rig();
