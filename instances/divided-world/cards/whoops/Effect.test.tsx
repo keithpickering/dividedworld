@@ -36,7 +36,7 @@ vi.mock('./cursor.ts', () => ({ cursor: { over: vi.fn(), press: vi.fn(), leave: 
 const sounds = vi.hoisted(() => ({
   now: {
     play: vi.fn(async (_key: string, _opts?: unknown) => null),
-    loop: vi.fn((_key: string, _o: unknown) => ({ setGain: vi.fn(), stop: vi.fn() })),
+    loop: vi.fn((_key: string, _o: unknown) => ({ setGain: vi.fn(), setRate: vi.fn(), setTone: vi.fn(), stop: vi.fn() })),
     caption: vi.fn(),
     holdCaption: vi.fn(),
     releaseCaption: vi.fn(),
@@ -977,30 +977,6 @@ describe('motion', () => {
     expect(washed(root)[0]).toBeGreaterThan(0);
   });
 
-  test('a straight drag across the ink plays no scrub take', () => {
-    const { frame } = mount();
-    const [x, y] = inkSpot(inkOf(0));
-    const takes = () => sounds.now.play.mock.calls.filter(([k]) => k.startsWith('sponge.scrub-'));
-    drag(frame, [[x, y], [x + 0.05, y], [x + 0.1, y], [x + 0.15, y]]);
-    expect(takes(), 'a straight drag plays nothing').toHaveLength(0);
-  });
-
-  test('a drag across the ink that turns plays a scrub take', () => {
-    const { frame } = mount();
-    const [x, y] = inkSpot(inkOf(0));
-    drag(frame, [[x, y], [x + 0.1, y], [x, y], [x + 0.1, y]]);
-    expect(sounds.now.play.mock.calls.filter(([k]) => k.startsWith('sponge.scrub-')).length).toBeGreaterThan(0);
-  });
-
-  test('under reduced motion a scrub still reaches the sponge, and plays its take on a turn', () => {
-    document.documentElement.setAttribute('data-kb-motion', 'reduce');
-    const { frame } = mount();
-    const [x, y] = inkSpot(inkOf(0));
-    drag(frame, [[x, y], [x + 0.1, y], [x, y], [x + 0.1, y]]);
-    expect(vi.mocked(suds.wash)).not.toHaveBeenCalled();
-    expect(sounds.now.play.mock.calls.some(([k]) => k.startsWith('sponge.scrub-'))).toBe(true);
-  });
-
   test('under reduced motion there are none, and the scrubbing still works', () => {
     document.documentElement.setAttribute('data-kb-motion', 'reduce');
     const { root } = scrubOnce();
@@ -1068,13 +1044,32 @@ describe('the sponge, heard', () => {
     expect(Math.max(...loops('whoops.goop')[0]!.setGain.mock.calls.map(([g]) => g as number))).toBeGreaterThan(0);
   });
 
-  test("a reader's drag over bare post plays the sponge's takes and starts no goop loop", () => {
+  test("a reader's drag over bare post drives the sponge's drag loop and starts no goop loop", () => {
     vi.useFakeTimers();
     const { frame } = mount();
     const [x, y] = inkSpot(inkOf(0));
     held(frame, [[x, y], ...zigzag(0.985, 8)]);
-    expect(sounds.now.play.mock.calls.filter(([k]) => k.startsWith('sponge.scrub-')).length, 'the sponge is heard').toBeGreaterThan(0);
+    expect(loops('sponge.drag').length, 'the sponge is heard').toBeGreaterThan(0);
     expect(loops('whoops.goop'), 'bare post is no ink to goop').toHaveLength(0);
+  });
+
+  test('a scrub across the ink starts the sponge.drag loop, and plays no one-shot', () => {
+    vi.useFakeTimers();
+    const { frame } = mount();
+    const [x, y] = inkSpot(inkOf(0));
+    held(frame, [[x, y], ...zigzag(0.985, 8)]);
+    expect(loops('sponge.drag').length, 'the drag is heard').toBeGreaterThan(0);
+    expect(sounds.now.play.mock.calls.filter(([k]) => k.startsWith('sponge.')), 'the sponge plays no take').toHaveLength(0);
+  });
+
+  test('under reduced motion a scrub still reaches the sponge, and starts the drag loop', () => {
+    vi.useFakeTimers();
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const { frame } = mount();
+    const [x, y] = inkSpot(inkOf(0));
+    held(frame, [[x, y], ...zigzag(0.985, 8)]);
+    expect(vi.mocked(suds.wash)).not.toHaveBeenCalled();
+    expect(loops('sponge.drag').length).toBeGreaterThan(0);
   });
 
   test('the sponge hovering over ink starts the drips loop; pointerleave, pointercancel and a lost capture each end the hover', () => {

@@ -49,18 +49,7 @@ import autocorrectPeekSlowLoop from './sounds/autocorrect-peek-slow-loop.mp3?url
 import autocorrectPick from './sounds/autocorrect-pick.mp3?url';
 import autocorrectRollLoop from './sounds/autocorrect-roll-loop.mp3?url';
 import autocorrectPop from './sounds/autocorrect-pop.mp3?url';
-import spongeScrubSlow1 from './sounds/sponge-scrub-slow-1.mp3?url';
-import spongeScrubSlow2 from './sounds/sponge-scrub-slow-2.mp3?url';
-import spongeScrubSlow3 from './sounds/sponge-scrub-slow-3.mp3?url';
-import spongeScrubSlow4 from './sounds/sponge-scrub-slow-4.mp3?url';
-import spongeScrubSlow5 from './sounds/sponge-scrub-slow-5.mp3?url';
-import spongeScrubSlow6 from './sounds/sponge-scrub-slow-6.mp3?url';
-import spongeScrubFast1 from './sounds/sponge-scrub-fast-1.mp3?url';
-import spongeScrubFast2 from './sounds/sponge-scrub-fast-2.mp3?url';
-import spongeScrubFast3 from './sounds/sponge-scrub-fast-3.mp3?url';
-import spongeScrubFast4 from './sounds/sponge-scrub-fast-4.mp3?url';
 import spongeDrag from './sounds/sponge-drag-loop.mp3?url';
-import spongeSwipe from './sounds/sponge-swipe-loop.mp3?url';
 import spongePops from './sounds/sponge-pops-loop.mp3?url';
 import spongeDrips from './sounds/sponge-drips-loop.mp3?url';
 import whoopsGoop from './sounds/whoops-goop-loop.mp3?url';
@@ -74,7 +63,7 @@ const BOO = 'The audience boos';
 const CLATTER = 'Clatter';
 const CLUNK = 'Clunk';
 const SLAMS = 'Door slams';
-/** The sponge's caption, shared by every sponge slot (the takes, the drag, the swipe, the suds and the drips): the cleaning is one thing, so the caption stack shows one line while it goes on (useSponge holds it, and the loops' holds and the takes' says fold into it). Whoops!'s goop and splat keep their own. */
+/** The sponge's caption, shared by every sponge slot (the drag, the suds and the drips): the cleaning is one thing, so the caption stack shows one line while it goes on (useSponge holds it, and the loops' holds fold into it). Whoops!'s goop and splat keep their own. */
 const SCRUB = 'Sponge scrubs';
 
 /** The loudness every sound is brought to, in LUFS. */
@@ -90,10 +79,10 @@ export function gainOf(m: { lufs: number; peak: number }): number {
 const measured = new Map(manifest.map((e) => [e.file, e]));
 
 /* `level` is a mix the design sets on top of the loudness the manifest brings a sound to, as the owner tuned It's Curtains' four (2026-11-25). */
-const slot = (key: string, file: string, src: string, caption: string, ink: string, { loop, level = 1 }: { readonly loop?: true; readonly level?: number } = {}): SoundSlot => {
+const slot = (key: string, file: string, src: string, caption: string, ink: string, { loop, level = 1, tone, glideMs, resonance }: { readonly loop?: true; readonly level?: number; readonly tone?: true; readonly glideMs?: number; readonly resonance?: NonNullable<SoundSlot['resonance']> } = {}): SoundSlot => {
   const m = measured.get(file);
   if (!m) throw new Error(`sounds/sounds.json has no entry for ${file} (tools/check-sounds.mjs holds that there is one)`);
-  return Object.freeze({ key, src, bus: 'game', caption, ink, gain: gainOf(m) * level, ...(loop ? { loop } : {}) });
+  return Object.freeze({ key, src, bus: 'game', caption, ink, gain: gainOf(m) * level, ...(loop ? { loop } : {}), ...(tone ? { tone } : {}), ...(glideMs !== undefined ? { glideMs } : {}), ...(resonance ? { resonance } : {}) });
 };
 
 /*
@@ -115,16 +104,26 @@ const AUTOCORRECT_SETTLE_LEVEL = 0.35;
 const AUTOCORRECT_CORNER_LEVEL = 0.5;
 /** The unroll's loop, softer than the peel's: tuned by ear (design section 4). */
 const AUTOCORRECT_UNROLL_LEVEL = 0.6;
-/** The fast scrub takes, under the slow ones: tuned by ear (design section 5). Too short for a loudness reading, they measure at the -70 LUFS floor and their peak alone sets their gain, as the owner heard them. */
-const SPONGE_FAST_LEVEL = 0.5;
 /** The drag loop: tuned by ear (design section 5). */
 const SPONGE_DRAG_LEVEL = 0.5;
-/** The swipe loop: tuned by ear (design section 5). */
-const SPONGE_SWIPE_LEVEL = 0.7;
 /** The suds' pops loop: tuned by ear (design section 5). */
 const SPONGE_POPS_LEVEL = 0.25;
-/** The drips loop: a starting point, tuned by ear (design section 5). */
-const SPONGE_DRIPS_LEVEL = 0.3;
+/** The drag's pitch glide, in milliseconds: the time constant of its rate and tone changes, short enough that the sound follows the hand and long enough that a turn of the stroke does not click (docs/plans/2026-11-30-sponge-friction-design.md, decision 4). */
+const SPONGE_DRAG_GLIDE_MS = 20;
+/** The panel ring under the drag, the owner's "nice at 0.3" (docs/plans/2026-11-30-sponge-friction-design.md, decision 3): a plate's base pitch in Hz. */
+const SPONGE_RING_BASE_HZ = 260;
+/** The panel ring's decay, in seconds. */
+const SPONGE_RING_DECAY_S = 0.9;
+/** The panel ring's damping: how much faster its higher modes die than its base. */
+const SPONGE_RING_DAMPING = 0.6;
+/** The panel ring's plate aspect, the ratio that spreads its modes. */
+const SPONGE_RING_ASPECT = 0.62;
+/** The panel ring's wet mix: how much of the ring joins the dry drag. */
+const SPONGE_RING_WET = 0.3;
+/** The drips loop's mix. The file is the denoised copy (docs/plans/2026-11-30-sponge-friction-design.md, decision 5), measured -30.8 LUFS, peak -3.8 dBFS; this level makes gainOf(file) x level equal main's drips' (gainOf at -29.9 LUFS, -3.2 dBFS, times 0.3) to within 0.1 dB, so the drips sound as the owner heard them. */
+const SPONGE_DRIPS_LEVEL = 0.28;
+/** The drag's ring as the engine's resonance field takes it. */
+const SPONGE_DRAG_RESONANCE = Object.freeze({ baseHz: SPONGE_RING_BASE_HZ, decayS: SPONGE_RING_DECAY_S, damping: SPONGE_RING_DAMPING, aspect: SPONGE_RING_ASPECT, wet: SPONGE_RING_WET });
 /** The ink's squelch loop: tuned by ear (design section 5). */
 const WHOOPS_GOOP_LEVEL = 0.4;
 /** The ink's splat: tuned by ear (design section 5). */
@@ -181,18 +180,7 @@ export const sounds: SoundsUi = Object.freeze({
     /* A tear is an early pop: the owner's paper flick (2026-11-30), since the recorded tear was too massive. */
     slot('autocorrect.tear', 'autocorrect-pop.mp3', autocorrectPop, 'Tape tears', 'var(--kb-pepperoni)'),
     slot('autocorrect.pop', 'autocorrect-pop.mp3', autocorrectPop, 'Tape pops off', 'var(--kb-pepperoni)'),
-    slot('sponge.scrub-slow-1', 'sponge-scrub-slow-1.mp3', spongeScrubSlow1, SCRUB, 'var(--kb-salty)'),
-    slot('sponge.scrub-slow-2', 'sponge-scrub-slow-2.mp3', spongeScrubSlow2, SCRUB, 'var(--kb-salty)'),
-    slot('sponge.scrub-slow-3', 'sponge-scrub-slow-3.mp3', spongeScrubSlow3, SCRUB, 'var(--kb-salty)'),
-    slot('sponge.scrub-slow-4', 'sponge-scrub-slow-4.mp3', spongeScrubSlow4, SCRUB, 'var(--kb-salty)'),
-    slot('sponge.scrub-slow-5', 'sponge-scrub-slow-5.mp3', spongeScrubSlow5, SCRUB, 'var(--kb-salty)'),
-    slot('sponge.scrub-slow-6', 'sponge-scrub-slow-6.mp3', spongeScrubSlow6, SCRUB, 'var(--kb-salty)'),
-    slot('sponge.scrub-fast-1', 'sponge-scrub-fast-1.mp3', spongeScrubFast1, SCRUB, 'var(--kb-salty)', { level: SPONGE_FAST_LEVEL }),
-    slot('sponge.scrub-fast-2', 'sponge-scrub-fast-2.mp3', spongeScrubFast2, SCRUB, 'var(--kb-salty)', { level: SPONGE_FAST_LEVEL }),
-    slot('sponge.scrub-fast-3', 'sponge-scrub-fast-3.mp3', spongeScrubFast3, SCRUB, 'var(--kb-salty)', { level: SPONGE_FAST_LEVEL }),
-    slot('sponge.scrub-fast-4', 'sponge-scrub-fast-4.mp3', spongeScrubFast4, SCRUB, 'var(--kb-salty)', { level: SPONGE_FAST_LEVEL }),
-    slot('sponge.drag', 'sponge-drag-loop.mp3', spongeDrag, SCRUB, 'var(--kb-salty)', { loop: true, level: SPONGE_DRAG_LEVEL }),
-    slot('sponge.swipe', 'sponge-swipe-loop.mp3', spongeSwipe, SCRUB, 'var(--kb-salty)', { loop: true, level: SPONGE_SWIPE_LEVEL }),
+    slot('sponge.drag', 'sponge-drag-loop.mp3', spongeDrag, SCRUB, 'var(--kb-salty)', { loop: true, level: SPONGE_DRAG_LEVEL, tone: true, glideMs: SPONGE_DRAG_GLIDE_MS, resonance: SPONGE_DRAG_RESONANCE }),
     slot('sponge.pops', 'sponge-pops-loop.mp3', spongePops, SCRUB, 'var(--kb-salty)', { loop: true, level: SPONGE_POPS_LEVEL }),
     slot('sponge.drips', 'sponge-drips-loop.mp3', spongeDrips, SCRUB, 'var(--kb-salty)', { loop: true, level: SPONGE_DRIPS_LEVEL }),
     slot('whoops.goop', 'whoops-goop-loop.mp3', whoopsGoop, 'Ink squelches', 'var(--kb-salty)', { loop: true, level: WHOOPS_GOOP_LEVEL }),

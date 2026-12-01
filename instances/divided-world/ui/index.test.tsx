@@ -1611,20 +1611,9 @@ describe('Divided World\'s sounds', () => {
     { key: 'autocorrect.tear', file: 'autocorrect-pop.mp3', caption: 'Tape tears', ink: 'var(--kb-pepperoni)' },
     { key: 'autocorrect.pop', file: 'autocorrect-pop.mp3', caption: 'Tape pops off', ink: 'var(--kb-pepperoni)' },
     /* The sponge's, shared by Whoops! and Graffiti (docs/plans/2026-11-30-whoops-graffiti-sounds-design.md, section 2.1). */
-    { key: 'sponge.scrub-slow-1', file: 'sponge-scrub-slow-1.mp3', caption: 'Sponge scrubs', ink: 'var(--kb-salty)' },
-    { key: 'sponge.scrub-slow-2', file: 'sponge-scrub-slow-2.mp3', caption: 'Sponge scrubs', ink: 'var(--kb-salty)' },
-    { key: 'sponge.scrub-slow-3', file: 'sponge-scrub-slow-3.mp3', caption: 'Sponge scrubs', ink: 'var(--kb-salty)' },
-    { key: 'sponge.scrub-slow-4', file: 'sponge-scrub-slow-4.mp3', caption: 'Sponge scrubs', ink: 'var(--kb-salty)' },
-    { key: 'sponge.scrub-slow-5', file: 'sponge-scrub-slow-5.mp3', caption: 'Sponge scrubs', ink: 'var(--kb-salty)' },
-    { key: 'sponge.scrub-slow-6', file: 'sponge-scrub-slow-6.mp3', caption: 'Sponge scrubs', ink: 'var(--kb-salty)' },
-    { key: 'sponge.scrub-fast-1', file: 'sponge-scrub-fast-1.mp3', caption: 'Sponge scrubs', ink: 'var(--kb-salty)', level: 0.5 },
-    { key: 'sponge.scrub-fast-2', file: 'sponge-scrub-fast-2.mp3', caption: 'Sponge scrubs', ink: 'var(--kb-salty)', level: 0.5 },
-    { key: 'sponge.scrub-fast-3', file: 'sponge-scrub-fast-3.mp3', caption: 'Sponge scrubs', ink: 'var(--kb-salty)', level: 0.5 },
-    { key: 'sponge.scrub-fast-4', file: 'sponge-scrub-fast-4.mp3', caption: 'Sponge scrubs', ink: 'var(--kb-salty)', level: 0.5 },
     { key: 'sponge.drag', file: 'sponge-drag-loop.mp3', caption: 'Sponge scrubs', ink: 'var(--kb-salty)', loop: true, level: 0.5 },
-    { key: 'sponge.swipe', file: 'sponge-swipe-loop.mp3', caption: 'Sponge scrubs', ink: 'var(--kb-salty)', loop: true, level: 0.7 },
     { key: 'sponge.pops', file: 'sponge-pops-loop.mp3', caption: 'Sponge scrubs', ink: 'var(--kb-salty)', loop: true, level: 0.25 },
-    { key: 'sponge.drips', file: 'sponge-drips-loop.mp3', caption: 'Sponge scrubs', ink: 'var(--kb-salty)', loop: true, level: 0.3 },
+    { key: 'sponge.drips', file: 'sponge-drips-loop.mp3', caption: 'Sponge scrubs', ink: 'var(--kb-salty)', loop: true, level: 0.28 },
     { key: 'whoops.goop', file: 'whoops-goop-loop.mp3', caption: 'Ink squelches', ink: 'var(--kb-salty)', loop: true, level: 0.4 },
     { key: 'whoops.splat', file: 'whoops-splat.mp3', caption: 'Ink splats', ink: 'var(--kb-salty)', level: 0.6 },
   ];
@@ -1645,7 +1634,7 @@ describe('Divided World\'s sounds', () => {
     expect(keysOf('graffiti')).toEqual([...sponge].sort());
   });
 
-  test('there are exactly the sixty-three slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the fifty-two slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1654,7 +1643,14 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.ink, `${row.key}'s ink`).toBe(row.ink);
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
     }
-    expect(slots).toHaveLength(63);
+    expect(slots).toHaveLength(52);
+  });
+  test("the sponge's drag loop is one voice: its pitch glides over 20 ms and a plate rings under it", () => {
+    const drag = slots.find((s) => s.key === 'sponge.drag')!;
+    expect(drag.tone).toBe(true);
+    expect(drag.glideMs).toBe(20);
+    expect(drag.resonance).toEqual({ baseHz: 260, decayS: 0.9, damping: 0.6, aspect: 0.62, wet: 0.3 });
+    for (const s of slots.filter((x) => x.key !== 'sponge.drag')) expect(s.resonance, `${s.key} has no resonance`).toBeUndefined();
   });
   /* The caption stack counts repeats of one caption on one line, so every landing (the chair's settles, the can's lid, the ladder's) shares one caption and ink. */
   test('every landing slot (the chair\'s settles, the can\'s lid, the ladder\'s) shares one caption and one ink, so the stack counts them on one line', () => {

@@ -24,9 +24,7 @@ export const ui: CardUi = {
   Effect: WhoopsEffect,
   ConfigForm: WhoopsConfigForm,
   sounds: [
-    'sponge.scrub-slow-1', 'sponge.scrub-slow-2', 'sponge.scrub-slow-3', 'sponge.scrub-slow-4', 'sponge.scrub-slow-5', 'sponge.scrub-slow-6',
-    'sponge.scrub-fast-1', 'sponge.scrub-fast-2', 'sponge.scrub-fast-3', 'sponge.scrub-fast-4',
-    'sponge.drag', 'sponge.swipe', 'sponge.pops', 'sponge.drips', 'whoops.goop', 'whoops.splat',
+    'sponge.drag', 'sponge.pops', 'sponge.drips', 'whoops.goop', 'whoops.splat',
   ],
   /* The play form's name for what a long post adds, said from the rules' own numbers. */
   surcharge: (settings: Settings) => {
