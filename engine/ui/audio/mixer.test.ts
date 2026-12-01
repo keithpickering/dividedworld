@@ -84,7 +84,7 @@ class FakeFilter {
 }
 class FakeConvolver {
   buffer: unknown = null;
-  normalize = true;
+  normalize = false; // not the browser's default, so a test sees the mixer set it
   to: unknown;
   disconnected = false;
   connect(to?: unknown) { this.to = to; }
@@ -1588,6 +1588,7 @@ describe('mixer', () => {
       assert.equal(conv.to, wet, 'the convolver feeds the wet gain');
       assert.equal(wet.to, bus, 'the wet gain feeds the bus');
       assert.equal(wet.gain.value, 0.3);
+      assert.equal(conv.normalize, true, 'normalized, as the owner heard it at wet 0.3');
       const b = conv.buffer as { channels: number; length: number; rate: number };
       assert.equal(b.length, Math.round(48000 * 0.9 * 1.5));
       assert.equal(b.channels, 2);

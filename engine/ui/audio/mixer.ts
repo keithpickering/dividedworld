@@ -45,7 +45,7 @@ export const EDGE_MS = 8;
 /** The limiter's settings: a sound at or under its threshold passes unchanged, and a pile of them is pressed down instead of clipping. */
 export const LIMITER = { threshold: -1, knee: 0, ratio: 20, attack: 0.002, release: 0.1 } as const;
 export interface AudioParamLike { value: number; cancelScheduledValues(t: number): unknown; setValueAtTime(v: number, t: number): unknown; linearRampToValueAtTime(v: number, t: number): unknown; setTargetAtTime(v: number, t: number, c: number): unknown }
-export interface GainNodeLike { gain: AudioParamLike; connect(to: unknown): unknown; disconnect(): unknown }
+export interface GainNodeLike { gain: AudioParamLike; connect(to: unknown): unknown; disconnect(to?: unknown): unknown }
 export interface CompressorLike { threshold: { value: number }; knee: { value: number }; ratio: { value: number }; attack: { value: number }; release: { value: number }; connect(to: unknown): unknown; disconnect(): unknown }
 export interface SourceLike { /** Absent on a context that cannot change a source's rate, which then plays at 1. */ playbackRate?: AudioParamLike; buffer: unknown; loop: boolean; onended: (() => void) | null; connect(to: unknown): unknown; disconnect(): unknown; start(when?: number): unknown; stop(when?: number): unknown }
 /** The slice of a media element (a video's, an audio's) the mixer touches: whether it sounds on its own. */
@@ -543,6 +543,7 @@ ${res.baseHz},${res.decayS},${res.damping},${res.aspect},${res.wet}`;
         if (impulse && slot.resonance) {
           try {
             const convolver = c.createConvolver!();
+            convolver.normalize = true; // before the buffer: the impulse is scaled to unit power, which is the level the owner heard at wet 0.3
             const wet = c.createGain();
             convolver.buffer = impulse;
             wet.gain.value = slot.resonance.wet;
