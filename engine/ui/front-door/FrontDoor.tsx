@@ -184,7 +184,7 @@ export function FrontDoor() {
         const id = frontDoorPlayId(i, j, p);
         acts.push({
           id, character: idOf(p.by), kind: 'card', thread: idOf('thread'), targetActId: idOf(String(i)), seq: null, createdAt: STAGED_AT,
-          payload: { card: p.card, layer: p.layer ?? 1, config: p.config }, currentPayload: {}, editedAt: null, shownEditedAt: null,
+          payload: { card: p.card, layer: p.layer ?? 1, config: p.config, ...(p.message === undefined ? {} : { message: p.message }) }, currentPayload: {}, editedAt: null, shownEditedAt: null,
         });
         if (p.reactions) tallies.merge(id, p.reactions);
       });

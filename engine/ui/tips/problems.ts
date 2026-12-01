@@ -14,7 +14,7 @@ import type { CardPlay, CardUi } from '../cards/types.ts';
 import { QUADRANTS, type Quadrant } from '../../rules/types.ts';
 import { ACTION_TIPS, TIP_KEYS } from './keys.ts';
 import { wordsProblems } from '../cards/lens-words.ts';
-import { surfaceMost } from '../../rules/cards.ts';
+import { casterMessage, surfaceMost } from '../../rules/cards.ts';
 import { coatsOf, paintedCount } from '../../rules/surface.ts';
 import { localKey, singleEmoji } from '../../rules/emoji.ts';
 import { CONDUCT_TEMPLATES, TEMPLATES } from '../../mail/conduct.ts';
@@ -385,11 +385,13 @@ function frontDoorProblems(ui: Pick<InstanceUi, 'frontDoor' | 'cards'>, instance
   return out;
 }
 
-/** A play held to its card's rules: its config, its state, and the draws on its surface, each as the card itself would take them. */
+/** A play held to its card's rules: its config, its message, its state, and the draws on its surface, each as the card itself would take them. */
 function playRulesProblems(who: string, at: string, play: NonNullable<FrontDoorPost['plays']>[number], rules: CardRules, cast: ReadonlySet<string>, settings: Instance['settings'], post: { readonly version: string; readonly body: string }): string[] {
   const out: string[] = [];
   const config = rules.validateConfig(play.config);
   if (!config.ok) out.push(`${who} has a config the card refuses: ${config.why}`);
+  const said = casterMessage(play.message);
+  if (!said.ok) out.push(`${who} has a message the card refuses: ${said.why}`);
   if (play.state !== undefined) {
     if (rules.validateState === undefined) out.push(`${who} has a state, and the card keeps none`);
     else {

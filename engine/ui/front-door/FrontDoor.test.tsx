@@ -235,6 +235,11 @@ describe('the front door', () => {
     expect(within(lens).getByRole('button', { name: 'Fire, 1. React' })).toBeInTheDocument();
   });
 
+  test('a play\'s message is the caster\'s words on it, as a thread\'s play carries them', () => {
+    drawWith([{ by: 'bo', body: 'Words.', reactions: {}, plays: [{ card: 'noted', by: 'ann', config: {}, message: 'Nice one' }] }]);
+    expect(notedSeen!.plays[0]!.message).toBe('Nice one');
+  });
+
   test('the Lens shows each caster with their own picture, as a thread\'s does', async () => {
     function Faces() {
       const k = useKayfa();

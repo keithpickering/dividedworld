@@ -104,20 +104,32 @@ describe('Divided World\'s onboarding words', () => {
     expect(problems.length).toBeGreaterThan(0);
     expect(problems.every((p) => /is copy 0$/u.test(p))).toBe(true);
   });
-  test('Snuckles\'s exit is behind his own red curtain, and hit by the three who argued, united: two folding chairs, then a fire extinguisher', () => {
+  test('Snuckles\'s exit is behind D-Guy\'s red curtain, and hit by the three who argued, united: two folding chairs, then a fire extinguisher', () => {
     const exit = instanceUi.frontDoor.posts[9]!;
     expect(exit.by).toBe('snuckles');
     const [curtain, ...plays] = exit.plays ?? [];
-    expect([curtain?.card, curtain?.by, curtain?.config]).toEqual(['its-curtains', 'snuckles', { fabric: 'red' }]);
+    expect([curtain?.card, curtain?.by, curtain?.config]).toEqual(['its-curtains', 'dguy', { fabric: 'red' }]);
     expect(plays.map((p) => [p.card, p.by])).toEqual([['steel-chair', 'hotelmario'], ['steel-chair', 'chadluminum'], ['steel-chair', 'deer']]);
     /* What each throws is rolled from its play's id (./steel-chair/objects.ts), so the ids are the instance's, picked for these rolls. */
     expect(plays.map((p, j) => objectOf(frontDoorPlayId(9, j + 1, p)))).toEqual(['chair', 'chair', 'extinguisher']);
   });
-  test('Snuckles\'s defense of Steamboat Willie gets a laugh track, and Serious Deer points at his "fix"', () => {
+  test('Snuckles\'s defense of Steamboat Willie gets a laugh track, and D-Guy points at his "fix" to an eye roll and a light bulb', () => {
     const [laugh] = instanceUi.frontDoor.posts[3]!.plays ?? [];
     expect([laugh?.card, laugh?.by, laugh?.config]).toEqual(['laugh-track', 'chadluminum', { cues: [{ phrase: 'Steamboat Willie is a classic', sound: 'laugh' }] }]);
     const [point] = instanceUi.frontDoor.posts[7]!.plays ?? [];
-    expect([point?.card, point?.by, (point?.config as { phrase?: string } | undefined)?.phrase]).toEqual(['this', 'deer', 'I think I fixed it']);
+    expect([point?.card, point?.by, (point?.config as { phrase?: string } | undefined)?.phrase]).toEqual(['this', 'dguy', 'I think I fixed it']);
+    expect(point?.reactions).toEqual({ 'eye-roll': 1, 'light-bulb': 1 });
+  });
+  test('who casts what: D-Guy the Tweener tags the wall, Chadluminum plays twice on one post, and the Fabs carry their casters\' words', () => {
+    const casts = (i: number) => (instanceUi.frontDoor.posts[i]!.plays ?? []).map((p) => [p.card, p.by, p.message ?? null]);
+    expect(casts(0)).toEqual([['graffiti', 'dguy', null]]);
+    expect(casts(1)).toEqual([['feelin-fab', 'chadluminum', 'Positive World']]);
+    expect(casts(2)).toEqual([['whoops', 'chadluminum', 'Try a taste-a my spaghetti sauce 🤌']]);
+    expect(casts(4)).toEqual([['autocorrect', 'dguy', null], ['autocorrect', 'chadluminum', null], ['autocorrect', 'chadluminum', null]]);
+    expect(casts(5)).toEqual([['overreaction', 'dguy', null], ['feelin-fab', 'dguy', null], ['feelin-fab', 'snuckles', 'I get it!'], ['steel-chair', 'hotelmario', null]]);
+    const [skull, ...fabs] = instanceUi.frontDoor.posts[5]!.plays!;
+    expect(skull!.config).toEqual({ emoji: '💀', quadrant: 'excitedPositive' });
+    expect(fabs.slice(0, 2).every((p) => (p.reactions?.heart ?? 0) > 0)).toBe(true);
   });
   test('Hotel Mario\'s wash is a couple of hurried streaks: every line of #3 is just legible at a desktop box and a phone\'s, and most of the ink stays', () => {
     const play = instanceUi.frontDoor.posts[2]!.plays![0]!;

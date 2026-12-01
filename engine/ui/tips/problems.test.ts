@@ -6,6 +6,7 @@ import { ACTION_TIPS, TIP_KEYS } from './keys.ts';
 import type { CardUi } from '../cards/types.ts';
 import type { FrontDoorUi, InstanceUi, OnboardingUi } from '../types.ts';
 import { localKey } from '../../rules/emoji.ts';
+import { MESSAGE_MOST } from '../../rules/cards.ts';
 import { coatsOf, paintedCount, type SurfaceStroke } from '../../rules/surface.ts';
 
 const tips = () => Object.fromEntries(TIP_KEYS.map((k) => [k, { title: `T ${k}`, line: `L ${k}`, ...((ACTION_TIPS as readonly string[]).includes(k) ? { action: `A ${k}` } : {}) }])) as unknown as Record<string, { title: string; line: string }>;
@@ -396,6 +397,10 @@ describe('instanceUiProblems', () => {
       d.posts = [d.posts[0]!, { ...d.posts[1]!, plays: [{ card: 'plain', by: 'a', config: {} }, { card: 'plain', by: 'b', config: {} }] }];
       const problems = instanceUiProblems({ ...ui(good, d), cards: [{ key: 'plain', status: 's' }] as unknown as readonly CardUi[] }, withRules);
       assert.deepEqual(problems, ['front door post 1 play 1 ("plain") is refused where it lands: this post already wears one']);
+    });
+    test('names a message over the caster\'s bound, as a cast would be refused', () => {
+      assert.deepEqual(withPlay({ message: 'Positive World' }, undefined, 'plain'), []);
+      assert.deepEqual(withPlay({ message: 'x'.repeat(MESSAGE_MOST + 1) }, undefined, 'plain'), [`front door post 1 play 0 ("plain") has a message the card refuses: the message is at most ${MESSAGE_MOST} characters`]);
     });
     test('names a state the card refuses', () => assert.deepEqual(withPlay({ state: { wet: 'maybe' } }), ['front door post 1 play 0 ("ink") has a state the card refuses: wet is yes or no']));
     test('names a state on a card with no validateState', () => assert.deepEqual(withPlay({ state: { a: 1 } }, undefined, 'plain'), ['front door post 1 play 0 ("plain") has a state, and the card keeps none']));
