@@ -4,7 +4,7 @@
  * (`div.kb-row-cover`, inside the row's grid) for each live play of the card on the post's own reach; the reader opens them one
  * at a time, outermost first, and Encore shuts them all again. The state is the reader's own, in the page's memory.
  */
-import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode, type RefObject } from 'react';
+import { createContext, Suspense, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode, type RefObject } from 'react';
 import { livePlays, usePlays, type Plays } from '../cards/plays.ts';
 import type { CardUi, CoverProps, EffectProps, RowCover } from '../cards/types.ts';
 
@@ -106,6 +106,11 @@ export function useRowCovering({ plays, actId, eligible, now, cards, grid, post,
     if (drawn) for (const el of g.children) if (!el.classList.contains('kb-row-cover') && !(el.classList.contains('kb-row-layer') && el.getAttribute('data-kb-covered') !== 'true') && !el.hasAttribute('inert')) { el.setAttribute('inert', ''); marked.push(el); }
     return () => { for (const el of marked) el.removeAttribute('inert'); };
   });
-  const host = drawn && Cover && rowCover ? <div className="kb-row-cover" style={{ zIndex: rowZ(order, next!.card) }}><Cover plays={same} cover={rowCover} post={post} released={here.released} release={release} {...(moment ? { moment } : {})} /></div> : null;
+  /* A card's Cover may load the first time a post wears it (`lazy`): until it lands, a plain cover in the row's color hides the row, so neither the post nor its author shows, and nothing else on the page waits for it. */
+  const host = drawn && Cover && rowCover ? (
+    <div className="kb-row-cover" style={{ zIndex: rowZ(order, next!.card) }}>
+      <Suspense fallback={<div className="kb-row-cover-wait" />}><Cover plays={same} cover={rowCover} post={post} released={here.released} release={release} {...(moment ? { moment } : {})} /></Suspense>
+    </div>
+  ) : null;
   return { covering: total > 0, shut, overZ: overInkZ(order, drawn ? next!.card : undefined), shutCards: stillShut.map((p) => p.card), rowCover, host };
 }
