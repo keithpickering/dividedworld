@@ -1,37 +1,34 @@
 /**
- * The sponge's sounds for an Effect (docs/plans/2026-11-30-whoops-graffiti-sounds-design.md, sections 2.5 and 2.7): a Voice (voice.ts)
- * driven by the moves the Effect hands it, its takes played and its loops held through useSound. The Effect says what the hand did
- * (`move`, `pen`, `end`, `hover`) and knows nothing of the sounds; the rules of what plays are the Voice's.
+ * The sponge's sounds for an Effect (docs/plans/2026-11-30-sponge-friction-design.md, Task 4): a Voice (voice.ts) driven by the moves
+ * the Effect hands it, its loops held through useSound. The Effect says what the hand did (`move`, `pen`, `end`, `hover`) and knows
+ * nothing of the sounds; the rules of what sounds are the Voice's. The sponge plays no take: its one drag follows the hand.
  *
- * - A move that turns plays one take, `sponge.scrub-<kind>-<n>`, in the `sponge.scrub` group (two voices, so a take fades under the
- *   next), at the take's own rate.
- * - The loops (drag, swipe, suds, drips, and the goop when the Effect has ink) follow the Voice's levels, one animation frame at a
- *   time. A loop is started only once its level has been above 0, so a card that never makes a sound never holds a source, and is
- *   keyed by this hook's own id, so two Effects for one post keep theirs apart.
+ * - The loops (drag, suds, drips, and the goop when the Effect has ink) follow the Voice's levels, one animation frame at a time, and
+ *   the drag's rate and tone follow the Voice's too. A loop is started only once its level has been above 0, so a card that never
+ *   makes a sound never holds a source, and is keyed by this hook's own id, so two Effects for one post keep theirs apart.
  * - The frame loop runs only while there is something to follow. Once every level has been 0 and the sponge has not shown for IDLE_MS
  *   it stops each held loop, forgets it and stops itself; the next move or hover wakes it and starts the loops again. An unmount stops
  *   every held loop at once, so a post that leaves the page mid-scrub leaves nothing sounding.
  *
- * - The sponge's one caption ("Sponge scrubs", the slot of the slow take, which every sponge slot shares) is held by this hook, under its own
- *   id, while the sponge makes any sound: from a take about to play, and while any loop's level (the drips of a hover included, the goop
- *   not, which is Whoops!'s own caption) is above 0. It is released once the voice has been quiet for CAPTION_TAIL_MS, at the idle stop
- *   and on unmount. The line is held once per change (a flag), not on every frame, and never after unmount (`live`). The takes' says and
- *   the loops' holds fold into it, so the caption stack shows one line.
+ * - The sponge's one caption ("Sponge scrubs", the slot of the drag, which every sponge slot shares) is held by this hook, under its
+ *   own id, while the drag, the suds or the drips are above 0 (the goop is not, which is Whoops!'s own caption). It is released once
+ *   the voice has been quiet for CAPTION_TAIL_MS, at the idle stop and on unmount. The line is held once per change (a flag), not on
+ *   every frame, and never after unmount (`live`). The loops' holds fold into it, so the caption stack shows one line.
  *
  * The returned object is stable, so an Effect's callbacks need not depend on it.
  */
 import { useEffect, useId, useMemo, useRef } from 'react';
 import { useSound, type SoundPlay } from '../../../../engine/ui/audio/sound.ts';
-import { PITCH_CENTS, SLOW_TAKE_MS, Voice } from './voice.ts';
+import { Voice } from './voice.ts';
 
 /** How long every level must sit at 0, with the sponge not shown, before the loops are stopped and the frame loop rests, ms. */
 export const IDLE_MS = 1000;
 
 /** The slot whose caption is the sponge's (all of its slots share it). */
-const CAPTION_KEY = 'sponge.scrub-slow-1';
+const CAPTION_KEY = 'sponge.drag';
 
-/** How long the voice must be quiet before the sponge's caption is released, ms: the longest a take sounds, a slow take at the lowest pitch it is played at. */
-export const CAPTION_TAIL_MS = SLOW_TAKE_MS / 2 ** (-PITCH_CENTS / 1200);
+/** How long the voice must be quiet before the sponge's caption is released, ms: about the length of a slow take, as decided. */
+export const CAPTION_TAIL_MS = 500;
 
 /** The longest frame the Voice is told of, ms: a tab that was hidden must not be read as one long frame of a hand at rest. */
 const MAX_FRAME_MS = 100;
@@ -47,13 +44,12 @@ export interface Sponge {
   hover(on: boolean): void;
 }
 
-type LoopName = 'drag' | 'swipe' | 'pops' | 'drips' | 'goop';
+type LoopName = 'drag' | 'pops' | 'drips' | 'goop';
 type Held = ReturnType<SoundPlay['loop']>;
 
 /** The slot each loop plays; the goop is Whoops!'s ink's slot, not the sponge's. */
 const LOOP_KEY: Record<LoopName, string> = {
   drag: 'sponge.drag',
-  swipe: 'sponge.swipe',
   pops: 'sponge.pops',
   drips: 'sponge.drips',
   goop: 'whoops.goop',
@@ -105,9 +101,9 @@ export function useSponge(o: { readonly goop: boolean }): Sponge {
       f.last = now;
       if (ms <= 0) { f.raf = requestAnimationFrame(tick); return; }
       const busy = v.frame(ms);
-      const levels: [LoopName, number][] = [['drag', v.drag], ['swipe', v.swipe], ['pops', v.pops], ['drips', v.drips]];
+      const levels: [LoopName, number][] = [['drag', v.drag], ['pops', v.pops], ['drips', v.drips]];
       if (goop.current) levels.push(['goop', v.goop]);
-      if (v.drag > 0 || v.swipe > 0 || v.pops > 0 || v.drips > 0) holdCaption();
+      if (v.drag > 0 || v.pops > 0 || v.drips > 0) holdCaption();
       else if (f.captionHeld && (f.captionQuiet += ms) >= CAPTION_TAIL_MS) releaseCaption();
       for (const [name, level] of levels) {
         let h = held.current.get(name);
@@ -117,6 +113,7 @@ export function useSponge(o: { readonly goop: boolean }): Sponge {
           held.current.set(name, h);
         }
         h.setGain(level);
+        if (name === 'drag') { h.setRate(v.rate); h.setTone(v.tone); }
       }
       f.quiet = busy ? 0 : f.quiet + ms;
       if (f.quiet >= IDLE_MS) { release(120); f.last = null; f.quiet = 0; return; }
@@ -140,9 +137,7 @@ export function useSponge(o: { readonly goop: boolean }): Sponge {
     return {
       move(a, b, overInk) {
         if (!live.current) return;
-        const take = v.wash(b.x - a.x, b.y - a.y, performance.now(), overInk);
-        if (take) holdCaption();
-        if (take) void sound.current!.play(`sponge.scrub-${take.kind}-${take.n}`, { group: 'sponge.scrub', voices: 2, fadeMs: 40, rate: take.rate });
+        v.wash(b.x - a.x, b.y - a.y, performance.now(), overInk);
         wake();
       },
       pen(px) { if (live.current) { v.pen(px); wake(); } },
