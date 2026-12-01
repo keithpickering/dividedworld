@@ -32,9 +32,7 @@ export const ui: CardUi = {
   logWash: GRAFFITI_LOG_WASH,
   beneath: true,
   sounds: [
-    'sponge.scrub-slow-1', 'sponge.scrub-slow-2', 'sponge.scrub-slow-3', 'sponge.scrub-slow-4', 'sponge.scrub-slow-5', 'sponge.scrub-slow-6',
-    'sponge.scrub-fast-1', 'sponge.scrub-fast-2', 'sponge.scrub-fast-3', 'sponge.scrub-fast-4',
-    'sponge.drag', 'sponge.swipe', 'sponge.pops', 'sponge.drips',
+    'sponge.drag', 'sponge.pops', 'sponge.drips',
   ],
   art: { color: '#d24a2c', ink: '#0d0301', canvas: graffitiCanvas, mark: graffitiMark, credit: graffitiArt.credit, tagline: 'Turn a post into a wall.' },
   summary: 'Turn a post into a wall anyone can tag. The author can wash it off; anyone can tag it again.',

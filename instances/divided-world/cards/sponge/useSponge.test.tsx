@@ -1,7 +1,8 @@
 /**
- * The sponge hook (docs/plans/2026-11-30-whoops-graffiti-sounds-plan.md, Task 4): a Voice driven by the moves an Effect hands it,
- * its takes played and its loops started, set and stopped through useSound. The sound stack is spies; frames run on fake timers,
- * which also fake requestAnimationFrame and performance.now, so a move is timed by the frames that pass.
+ * The sponge hook (docs/plans/2026-11-30-sponge-friction-design.md, Task 4): a Voice driven by the moves an Effect hands it,
+ * its loops (the drag among them, with its rate and tone) started, set and stopped through useSound; it plays no take.
+ * The sound stack is spies; frames run on fake timers, which also fake requestAnimationFrame and performance.now, so a
+ * move is timed by the frames that pass.
  */
 import { act, renderHook } from '@testing-library/react';
 import { StrictMode } from 'react';
@@ -9,9 +10,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { captions } from '../../../../engine/ui/audio/captions.ts';
 import { sounds as instanceSounds } from '../../ui/sounds.ts';
 import { CAPTION_TAIL_MS, IDLE_MS, useSponge, type Sponge } from './useSponge.ts';
+import { Voice } from './voice.ts';
 
 const sounds = vi.hoisted(() => {
-  const handles: { key: string; id: string; group: string | undefined; setGain: ReturnType<typeof import('vitest').vi.fn>; stop: ReturnType<typeof import('vitest').vi.fn> }[] = [];
+  const handles: { key: string; id: string; group: string | undefined; setGain: ReturnType<typeof import('vitest').vi.fn>; setRate: ReturnType<typeof import('vitest').vi.fn>; setTone: ReturnType<typeof import('vitest').vi.fn>; stop: ReturnType<typeof import('vitest').vi.fn> }[] = [];
   /** Whether the mock says and holds captions as the engine's useSound does, on the real caption store (set by the caption tests). */
   const route = {
     on: false,
@@ -27,6 +29,8 @@ const sounds = vi.hoisted(() => {
       const h = {
         key, id: o.id, group: o.group,
         setGain: vi.fn((g: number) => { if (route.on) { if (g > 0) route.captions!.hold(o.id, route.words(key)); else route.captions!.release(o.id); } }),
+        setRate: vi.fn(),
+        setTone: vi.fn(),
         stop: vi.fn(() => { if (route.on) route.captions!.release(o.id); }),
       };
       handles.push(h);
@@ -74,31 +78,50 @@ function scrub(s: Sponge, strokes: number, overInk = false) {
   const at = { x: 100, y: 100 };
   for (let i = 0; i < strokes; i++) drive(s, at, i % 2 === 0 ? 6 : -6, 0, 10, overInk);
 }
-const takes = () => sounds.now.play.mock.calls.filter(([k]) => k.startsWith('sponge.scrub-'));
 const loopKeys = () => sounds.handles.map((h) => h.key);
 
 describe('useSponge', () => {
-  test('a back and forth plays sponge.scrub takes in the sponge.scrub group, each with a rate', () => {
+  test('a scrub starts the sponge.drag loop and plays nothing', () => {
     const { result } = renderHook(() => useSponge({ goop: true }));
     scrub(result.current, 6);
-    expect(takes().length).toBeGreaterThan(0);
-    for (const [key, opts] of takes()) {
-      expect(key).toMatch(/^sponge\.scrub-(slow-[1-6]|fast-[1-4])$/);
-      expect(opts).toMatchObject({ group: 'sponge.scrub', voices: 2, fadeMs: 40 });
-      expect(opts!.rate).toBeGreaterThan(0.9);
-      expect(opts!.rate).toBeLessThan(1.1);
-    }
+    expect(sounds.now.play).not.toHaveBeenCalled();
+    expect(loopKeys()).toContain('sponge.drag');
+    expect(loopKeys()).not.toContain('sponge.swipe');
   });
 
-  test('a quick straight line starts the drag and swipe loops and plays no take', () => {
+  test('a quick straight line holds one drag loop at a high gain, and asks for no swipe', () => {
     const { result } = renderHook(() => useSponge({ goop: true }));
     drive(result.current, { x: 0, y: 0 }, 16, 0, 30);
-    expect(takes()).toHaveLength(0);
-    expect(loopKeys()).toContain('sponge.drag');
-    expect(loopKeys()).toContain('sponge.swipe');
-    const swipe = sounds.handles.find((h) => h.key === 'sponge.swipe')!;
-    expect(swipe.group).toBeUndefined();
-    expect(swipe.setGain.mock.calls.at(-1)![0]).toBeGreaterThan(0.5);
+    expect(sounds.now.play).not.toHaveBeenCalled();
+    expect(loopKeys().filter((k) => k === 'sponge.drag')).toHaveLength(1);
+    expect(loopKeys()).not.toContain('sponge.swipe');
+    const drag = sounds.handles.find((h) => h.key === 'sponge.drag')!;
+    expect(drag.group).toBeUndefined();
+    expect(drag.setGain.mock.calls.at(-1)![0]).toBeGreaterThan(0.5);
+  });
+
+  test("a scrub sets the drag's rate and tone from the voice, each frame, as it sets its gain", () => {
+    const { result } = renderHook(() => useSponge({ goop: true }));
+    // The same moves, one frame at a time, through a Voice of our own: the hook must hand the loop the voice's values.
+    const v = new Voice();
+    const at = { x: 100, y: 100 };
+    for (let i = 0; i < 30; i++) {
+      const to = { x: at.x + 16, y: at.y };
+      act(() => { result.current.move(at, to, false); });
+      v.wash(16, 0, 0, false);
+      at.x = to.x;
+      frames(1);
+      v.frame(FRAME);
+    }
+    const drag = sounds.handles.find((h) => h.key === 'sponge.drag')!;
+    expect(drag.setRate.mock.calls.length).toBeGreaterThan(0);
+    expect(drag.setTone.mock.calls.length).toBeGreaterThan(0);
+    expect(drag.setRate.mock.calls.at(-1)![0]).toBeCloseTo(v.rate, 6);
+    expect(drag.setTone.mock.calls.at(-1)![0]).toBeCloseTo(v.tone, 3);
+    expect(drag.setRate.mock.calls.at(-1)![0]).toBeGreaterThan(1);
+    expect(drag.setTone.mock.calls.at(-1)![0]).toBeGreaterThan(3000);
+    expect(drag.setRate).toHaveBeenCalledTimes(drag.setGain.mock.calls.length);
+    expect(drag.setTone).toHaveBeenCalledTimes(drag.setGain.mock.calls.length);
   });
 
   test('hover(true) with no move starts the drips loop alone', () => {
@@ -123,14 +146,14 @@ describe('useSponge', () => {
     expect(loopKeys()).toContain('whoops.goop');
   });
 
-  test('every key it loops or plays is a slot of the instance sounds, the goop included', () => {
+  test('every key it loops is a slot of the instance sounds, the goop included', () => {
     const slots = new Set(instanceSounds.slots.map((s) => s.key));
     const { result } = renderHook(() => useSponge({ goop: true }));
     scrub(result.current, 6, true);
     drive(result.current, { x: 0, y: 0 }, 16, 0, 30, true);
     act(() => { result.current.pen(300); result.current.hover(true); });
     frames(64);
-    const asked = [...sounds.now.loop.mock.calls.map(([k]) => k), ...sounds.now.play.mock.calls.map(([k]) => k)];
+    const asked = sounds.now.loop.mock.calls.map(([k]) => k);
     expect(asked.length).toBeGreaterThan(0);
     for (const key of asked) expect(slots.has(key), `${key} is a slot`).toBe(true);
     expect(loopKeys()).toContain('whoops.goop');
@@ -149,7 +172,7 @@ describe('useSponge', () => {
     }
     sounds.handles.length = 0;
     drive(result.current, { x: 0, y: 0 }, 16, 0, 30);
-    expect(loopKeys()).toContain('sponge.swipe');
+    expect(loopKeys()).toContain('sponge.drag');
     expect(sounds.handles[0]!.stop).not.toHaveBeenCalled();
   });
 
@@ -168,7 +191,21 @@ describe('useSponge', () => {
     expect(sounds.now.loop.mock.calls.length).toBe(count);
   });
 
-  test('after unmount a late move, pen or hover starts no loop and plays no take, and no frame is left running', () => {
+  test('after unmount a late move sets no rate or tone on a loop it held', () => {
+    const { result, unmount } = renderHook(() => useSponge({ goop: true }));
+    drive(result.current, { x: 0, y: 0 }, 16, 0, 30);
+    expect(sounds.handles.find((h) => h.key === 'sponge.drag')!.setRate).toHaveBeenCalled();
+    const s = result.current;
+    unmount();
+    /* Every handle, a new one too: without the guard a late move would start a fresh drag and set its rate. */
+    const calls = () => sounds.handles.map((h) => h.setRate.mock.calls.length + h.setTone.mock.calls.length);
+    const before = calls();
+    drive(s, { x: 0, y: 0 }, 16, 0, 30);
+    frames(64);
+    expect(calls()).toEqual(before);
+  });
+
+  test('after unmount a late move, pen or hover starts no loop and plays nothing, and no frame is left running', () => {
     const { result, unmount } = renderHook(() => useSponge({ goop: true }));
     const s = result.current;
     unmount();
@@ -176,7 +213,7 @@ describe('useSponge', () => {
     act(() => { s.pen(300); s.hover(true); });
     frames(64);
     expect(sounds.now.loop).not.toHaveBeenCalled();
-    expect(takes()).toHaveLength(0);
+    expect(sounds.now.play).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -189,15 +226,14 @@ describe('useSponge', () => {
     expect(sounds.now.loop).not.toHaveBeenCalled();
   });
 
-  test('under StrictMode the loops and takes still work, and unmount stops every loop', () => {
+  test('under StrictMode the loops still work, and unmount stops every loop', () => {
     const { result, unmount } = renderHook(() => useSponge({ goop: true }), { wrapper: StrictMode });
     scrub(result.current, 6);
-    expect(takes().length).toBeGreaterThan(0);
     drive(result.current, { x: 0, y: 0 }, 16, 0, 30);
     act(() => { result.current.hover(true); });
     frames(5);
     const started = [...sounds.handles];
-    expect(loopKeys()).toContain('sponge.swipe');
+    expect(loopKeys()).toContain('sponge.drag');
     expect(loopKeys()).toContain('sponge.drips');
     unmount();
     for (const h of started) expect(h.stop).toHaveBeenCalledWith(0);
@@ -220,7 +256,7 @@ describe('useSponge', () => {
   describe("the sponge's one caption", () => {
     const held = () => captions.lines().filter((l) => l.held);
 
-    test('a scrub back and forth, takes and loops together, shows exactly one line, "Sponge scrubs", throughout', () => {
+    test('a scrub back and forth, its loops, shows exactly one line, "Sponge scrubs", throughout', () => {
       sounds.route.on = true;
       const { result } = renderHook(() => useSponge({ goop: false }));
       const at = { x: 100, y: 100 };
@@ -228,19 +264,9 @@ describe('useSponge', () => {
         drive(result.current, at, i % 2 === 0 ? 6 : -6, 0, 10);
         expect(captions.lines().map((l) => ({ text: l.text, held: l.held, count: l.count }))).toEqual([{ text: 'Sponge scrubs', held: true, count: 1 }]);
       }
-      expect(takes().length).toBeGreaterThan(1);
-      expect(loopKeys().length).toBeGreaterThan(0);
-      expect(sounds.now.holdCaption.mock.calls[0]).toEqual(['sponge.scrub-slow-1', expect.stringMatching(/:caption$/)]);
+      expect(loopKeys()).toContain('sponge.drag');
+      expect(sounds.now.holdCaption.mock.calls[0]).toEqual(['sponge.drag', expect.stringMatching(/:caption$/)]);
       expect(sounds.now.holdCaption).toHaveBeenCalledTimes(1);
-    });
-
-    test('the line is held before the first take plays', () => {
-      sounds.route.on = true;
-      let heldAtPlay = -1;
-      sounds.now.play.mockImplementationOnce(async () => { heldAtPlay = sounds.now.holdCaption.mock.calls.length; return null; });
-      const { result } = renderHook(() => useSponge({ goop: false }));
-      scrub(result.current, 2);
-      expect(heldAtPlay).toBe(1);
     });
 
     test('a hover alone holds the line while its drips sound', () => {
@@ -275,7 +301,8 @@ describe('useSponge', () => {
       expect(sounds.now.releaseCaption).toHaveBeenCalledTimes(1);
     });
 
-    test('the line outlasts the last sound by a take: still held just inside the tail, gone just past it', () => {
+    test('the line outlasts the last sound by about a slow take (500 ms): still held just inside the tail, gone just past it', () => {
+      expect(CAPTION_TAIL_MS).toBe(500);
       sounds.route.on = true;
       const { result } = renderHook(() => useSponge({ goop: false }));
       scrub(result.current, 1);

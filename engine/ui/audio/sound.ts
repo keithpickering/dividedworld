@@ -200,7 +200,7 @@ function missing(key: string): void {
 }
 
 /** What a loop of an unknown key returns: a handle that does nothing. */
-const INERT: LoopHandle = { setGain() { /* nothing sounds */ }, stop() { /* nothing sounds */ } };
+const INERT: LoopHandle = { setGain() { /* nothing sounds */ }, setRate() { /* nothing sounds */ }, setTone() { /* nothing sounds */ }, stop() { /* nothing sounds */ } };
 
 const wordsOf = (slot: SoundSlot, text: string = slot.caption) => ({ text, ...(slot.ink ? { ink: slot.ink } : {}) });
 
@@ -248,7 +248,7 @@ export function useSound(): SoundPlay {
       const slot = find(key);
       if (!slot) return INERT;
       /* The handle is made now and works before the sound has loaded: a gain set meanwhile is kept (the latest wins) and applied when the mixer
-         answers, and a stop meanwhile means the source is never made (the mixer asks `cancelled` once it has decoded) and the caption is released.
+         answers (a rate and a tone likewise), and a stop meanwhile means the source is never made (the mixer asks `cancelled` once it has decoded) and the caption is released.
          `live`: the caption follows the gain. A loop the mixer ended because its bus went off releases its caption; a game loop then stays
          captioned by gain alone (the captions-with-sound-off path, as a skipped one is), and an interface loop, or one that was stopped or
          replaced, is done. The caption shows iff the sound would be audible, or is captioned, at that gain. An interface loop is captioned only
@@ -256,6 +256,8 @@ export function useSound(): SoundPlay {
       let live = true;
       let stopped = false;
       let gain: number | null = null;
+      let rate: number | null = null;
+      let tone: number | null = null;
       let inner: LoopHandle | null = null;
       let answered = false;
       const caption = (): void => {
@@ -275,6 +277,8 @@ export function useSound(): SoundPlay {
         if (stopped) { made?.stop(0); return; }
         inner = made;
         if (gain !== null) inner?.setGain(gain);
+        if (rate !== null) inner?.setRate(rate);
+        if (tone !== null) inner?.setTone(tone);
         if (!inner && slot.bus !== 'game') live = false;
         caption();
       });
@@ -284,6 +288,16 @@ export function useSound(): SoundPlay {
           gain = g;
           inner?.setGain(g);
           caption();
+        },
+        setRate(r) {
+          if (stopped) return;
+          rate = r;
+          inner?.setRate(r);
+        },
+        setTone(hz) {
+          if (stopped) return;
+          tone = hz;
+          inner?.setTone(hz);
         },
         stop(fadeMs) {
           stopped = true;
@@ -305,6 +319,9 @@ export function useSound(): SoundPlay {
           if (typeof g === 'number' && g > HELD_FROM) captions.hold(opts.id, opts.caption);
           else captions.release(opts.id);
         },
+        /* An element plays at its own rate and tone; the mixer's element handle ignores both. */
+        setRate(r) { if (!stopped) inner.setRate(r); },
+        setTone(hz) { if (!stopped) inner.setTone(hz); },
         stop(fadeMs) {
           stopped = true;
           captions.release(opts.id);

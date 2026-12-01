@@ -372,6 +372,48 @@ describe('the page sound', () => {
     expect(gains[1]!.gain.setTargetAtTime).toHaveBeenCalledTimes(1);
   });
 
+  test('a rate and a tone set before the sound loads apply when it does, the latest winning; after stop neither is forwarded', async () => {
+    const filters: { frequency: ReturnType<typeof param> }[] = [];
+    const created = makeContext.getMockImplementation()!;
+    makeContext.mockImplementationOnce(() => {
+      const ctx = created();
+      const make = ctx.createBufferSource;
+      ctx.createBufferSource = () => Object.assign(make(), { playbackRate: param() });
+      return Object.assign(ctx, {
+        createBiquadFilter: () => { const f = { type: '', frequency: param(), Q: param(), connect: vi.fn(), disconnect: vi.fn() }; filters.push(f); return f; },
+      });
+    });
+    resetSound({ makeContext, fetchBytes });
+    const shaped = [slot('drag', 'game', { loop: true, tone: true })];
+    const wrapShaped = ({ children }: { readonly children: ReactNode }) => (
+      <KayfaProvider value={{ ui: { sounds: { slots: shaped } } } as unknown as Kayfa}>{children}</KayfaProvider>
+    );
+    const { result } = renderHook(() => useSound(), { wrapper: wrapShaped });
+    on('game');
+    await gesture();
+    let handle!: Loop;
+    await act(async () => {
+      handle = result.current.loop('drag', { id: 'drag' });
+      handle.setRate(1.1);
+      handle.setRate(1.2);
+      handle.setTone(1000);
+      handle.setTone(3000);
+      for (let i = 0; i < 8; i++) await Promise.resolve();
+    });
+    const rate = (sources[0] as unknown as { playbackRate: ReturnType<typeof param> }).playbackRate;
+    expect(rate.setTargetAtTime).toHaveBeenCalledTimes(1);
+    expect(rate.setTargetAtTime.mock.calls[0]![0]).toBe(1.2);
+    expect(filters).toHaveLength(1);
+    expect(filters[0]!.frequency.setTargetAtTime).toHaveBeenCalledTimes(1);
+    expect(filters[0]!.frequency.setTargetAtTime.mock.calls[0]![0]).toBe(3000);
+    act(() => { handle.setRate(0.9); handle.setTone(500); });
+    expect(rate.setTargetAtTime).toHaveBeenCalledTimes(2);
+    expect(filters[0]!.frequency.setTargetAtTime).toHaveBeenCalledTimes(2);
+    act(() => { handle.stop(0); handle.setRate(1.3); handle.setTone(800); });
+    expect(rate.setTargetAtTime).toHaveBeenCalledTimes(2);
+    expect(filters[0]!.frequency.setTargetAtTime).toHaveBeenCalledTimes(2);
+  });
+
   test('a stop before the sound loads leaves no source and no held caption', async () => {
     const { result } = renderHook(() => useSound(), { wrapper: wrap });
     on('game');

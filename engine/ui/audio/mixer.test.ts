@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it, mock } from 'node:test';
-import { createMixer, EDGE_MS } from './mixer.ts';
+import { createMixer, EDGE_MS, plateImpulse, plateModes } from './mixer.ts';
 import * as mixerModule from './mixer.ts';
 import type { SoundSlot } from './types.ts';
 
@@ -66,6 +66,27 @@ class FakeGain {
   disconnected = false;
   /** The node this gain was connected to: a bus gain's is the output. */
   to: unknown;
+  /** Every node it was connected to, in order. */
+  tos: unknown[] = [];
+  /** The nodes a targeted disconnect dropped (a bare one sets `disconnected`). */
+  droppedTos: unknown[] = [];
+  connect(to?: unknown) { this.to = to; this.tos.push(to); }
+  disconnect(to?: unknown) { if (to === undefined) this.disconnected = true; else this.droppedTos.push(to); }
+}
+class FakeFilter {
+  type = 'lowpass';
+  frequency = new FakeParam();
+  Q = new FakeParam();
+  to: unknown;
+  disconnected = false;
+  connect(to?: unknown) { this.to = to; }
+  disconnect() { this.disconnected = true; }
+}
+class FakeConvolver {
+  buffer: unknown = null;
+  normalize = false; // not the browser's default, so a test sees the mixer set it
+  to: unknown;
+  disconnected = false;
   connect(to?: unknown) { this.to = to; }
   disconnect() { this.disconnected = true; }
 }
@@ -139,6 +160,19 @@ class FakeContext {
     return g;
   }
   createBufferSource() { const s = new FakeSource(); this.sources.push(s); return s; }
+  sampleRate = 48000;
+  filters: FakeFilter[] = [];
+  convolvers: FakeConvolver[] = [];
+  /** Every buffer made: its channel count, length and rate, and the channels. A test deletes the three `create` methods for a context with none. */
+  madeBuffers: Array<{ channels: number; length: number; rate: number; data: Float32Array[]; getChannelData(i: number): Float32Array }> = [];
+  createBiquadFilter?: () => FakeFilter = () => { const f = new FakeFilter(); this.filters.push(f); return f; };
+  createConvolver?: () => FakeConvolver = () => { const c = new FakeConvolver(); this.convolvers.push(c); return c; };
+  createBuffer?: (channels: number, length: number, rate: number) => unknown = (channels, length, rate) => {
+    const data = Array.from({ length: channels }, () => new Float32Array(length));
+    const b = { channels, length, rate, data, getChannelData: (i: number) => data[i]! };
+    this.madeBuffers.push(b);
+    return b;
+  };
   mediaSources: FakeMediaSource[] = [];
   /** Set by a test to make the call throw; a test deletes the method itself for a context with none. */
   throwMedia = false;
@@ -1461,6 +1495,318 @@ describe('mixer', () => {
       const voice2 = ctx.gains.find((g) => g === ctx.mediaSources[1]!.to)!;
       h2.setGain(1);
       assert.equal(voice2.gain.targets.at(-1)![0], 1, 'an Infinity slot gain reads 1');
+    });
+  });
+
+  describe('a loop\'s controls and resonance', () => {
+    const RES = { baseHz: 260, decayS: 0.9, damping: 0.6, aspect: 0.62, wet: 0.3 } as const;
+    const tone = (extra: Partial<SoundSlot> = {}) => slot('tone', { loop: true, tone: true, ...extra });
+    const ring = (extra: Partial<SoundSlot> = {}) => slot('ring', { loop: true, resonance: RES, ...extra });
+    async function ready() {
+      const m = make();
+      await m.unlock();
+      m.setBus('game', { on: true, volume: 100 });
+      return m;
+    }
+
+    it('71. a tone loop runs source, filter, voice, and setTone targets the filter\'s frequency; a loop without tone makes no filter', async () => {
+      const m = await ready();
+      const h = (await m.loop(tone()))!;
+      const f = ctx.filters[0]!;
+      assert.equal(ctx.filters.length, 1);
+      assert.equal(ctx.sources[0]!.to, f, 'the source feeds the filter');
+      assert.equal(f.to, ctx.gains[1], 'the filter feeds the voice');
+      assert.equal(f.type, 'lowpass');
+      assert.equal(f.frequency.value, 20000);
+      assert.equal(f.Q.value, 0);
+      h.setTone(2000);
+      assert.deepEqual(f.frequency.targets.at(-1), [2000, 10, 0.05]);
+      await m.loop(slot('plain', { loop: true }));
+      assert.equal(ctx.filters.length, 1, 'a loop with no tone makes no filter');
+    });
+
+    it('72. setTone clamps to 20..20000 and ignores NaN, 0, a negative and a call after stop', async () => {
+      const m = await ready();
+      const h = (await m.loop(tone()))!;
+      const f = ctx.filters[0]!;
+      h.setTone(50000);
+      assert.equal(f.frequency.targets.at(-1)![0], 20000);
+      h.setTone(5);
+      assert.equal(f.frequency.targets.at(-1)![0], 20);
+      const n = f.frequency.targets.length;
+      for (const hz of [Number.NaN, 0, -5]) h.setTone(hz);
+      assert.equal(f.frequency.targets.length, n, 'NaN, 0 and -5 change nothing');
+      h.stop(0);
+      h.setTone(1000);
+      assert.equal(f.frequency.targets.length, n, 'a stopped loop changes nothing');
+      const plain = (await m.loop(slot('plain', { loop: true })))!;
+      assert.doesNotThrow(() => plain.setTone(1000));
+      assert.equal(ctx.filters.length, 1);
+    });
+
+    it('73. setRate targets playbackRate with a 30 ms constant, and ignores NaN, 0, Infinity, a stopped loop and a source with no rate', async () => {
+      const m = await ready();
+      const h = (await m.loop(slot('r', { loop: true })))!;
+      const rate = ctx.sources[0]!.playbackRate!;
+      h.setRate(1.2);
+      assert.deepEqual(rate.targets.at(-1), [1.2, 10, 0.03]);
+      const n = rate.targets.length;
+      for (const r of [Number.NaN, 0, -1, Number.POSITIVE_INFINITY]) h.setRate(r);
+      assert.equal(rate.targets.length, n, 'NaN, 0, -1 and Infinity change nothing');
+      h.stop(0);
+      h.setRate(2);
+      assert.equal(rate.targets.length, n, 'a stopped loop changes nothing');
+      const make1 = ctx.createBufferSource.bind(ctx);
+      ctx.createBufferSource = () => { const s = make1(); delete s.playbackRate; return s; };
+      const bare = (await m.loop(slot('r2', { loop: true })))!;
+      assert.doesNotThrow(() => bare.setRate(1.5));
+    });
+
+    it('74. glideMs sets the time constant of setGain (20 gives 0.02), and the default stays 0.05', async () => {
+      const m = await ready();
+      const quick = (await m.loop(slot('q', { loop: true, glideMs: 20 })))!;
+      quick.setGain(0.5);
+      assert.equal(ctx.gains[1]!.gain.targets.at(-1)![2], 0.02);
+      const normal = (await m.loop(slot('n', { loop: true })))!;
+      normal.setGain(0.5);
+      assert.equal(ctx.gains[2]!.gain.targets.at(-1)![2], 0.05);
+      const toned = (await m.loop(tone({ glideMs: 20 })))!;
+      toned.setTone(1000);
+      assert.equal(ctx.filters[0]!.frequency.targets.at(-1)![2], 0.02, 'the tone glides by the same constant');
+    });
+
+    it('75. a resonance loop sends its voice through one convolver and a wet gain into the bus; the convolver holds round(rate x decayS x 1.5) frames; two loops share one impulse', async () => {
+      const m = await ready();
+      await m.loop(ring());
+      const bus = ctx.gains[0]!;
+      const voice = ctx.gains[1]!;
+      const wet = ctx.gains[2]!;
+      const conv = ctx.convolvers[0]!;
+      assert.equal(ctx.convolvers.length, 1);
+      assert.ok(voice.tos.includes(bus), 'the voice stays dry into the bus');
+      assert.ok(voice.tos.includes(conv), 'the voice feeds the convolver');
+      assert.equal(conv.to, wet, 'the convolver feeds the wet gain');
+      assert.equal(wet.to, bus, 'the wet gain feeds the bus');
+      assert.equal(wet.gain.value, 0.3);
+      assert.equal(conv.normalize, true, 'normalized, as the owner heard it at wet 0.3');
+      const b = conv.buffer as { channels: number; length: number; rate: number };
+      assert.equal(b.length, Math.round(48000 * 0.9 * 1.5));
+      assert.equal(b.channels, 2);
+      assert.equal(b.rate, 48000);
+      await m.loop(ring());
+      assert.equal(ctx.madeBuffers.length, 1, 'one impulse for the slot');
+      assert.equal(ctx.convolvers[1]!.buffer, b, 'both convolvers hold it');
+    });
+
+    it('76. warming a resonance slot with a context builds the impulse before any loop; with no context it builds nothing', async () => {
+      const m = make();
+      m.setBus('game', { on: true, volume: 100 });
+      m.warm([ring()]);
+      assert.equal(ctx.madeBuffers.length, 0, 'no context yet, nothing built');
+      await m.unlock();
+      assert.equal(ctx.madeBuffers.length, 1, 'the unlock pass builds it');
+      const m2 = await ready();
+      m2.warm([ring({ key: 'ring2', src: '/ring2.mp3' })]);
+      assert.equal(ctx.madeBuffers.length, 1, 'a slot warmed with a context builds it at once');
+      await m2.loop(ring({ key: 'ring2', src: '/ring2.mp3' }));
+      assert.equal(ctx.madeBuffers.length, 1, 'the loop uses the warmed one');
+    });
+
+    it('77. after stop(120) the convolver and wet gain stay connected until 120 + decayS x 1500 ms, then are disconnected', async () => {
+      mock.timers.enable({ apis: ['setTimeout'] });
+      try {
+        const m = await ready();
+        const h = (await m.loop(ring()))!;
+        const wet = ctx.gains[2]!;
+        const conv = ctx.convolvers[0]!;
+        h.stop(120);
+        const at = 120 + 0.9 * 1500;
+        mock.timers.tick(at - 1);
+        assert.equal(conv.disconnected, false);
+        assert.equal(wet.disconnected, false);
+        mock.timers.tick(1);
+        assert.equal(conv.disconnected, true);
+        assert.equal(wet.disconnected, true);
+      } finally { mock.timers.reset(); }
+    });
+
+    it('78. the source ending cuts the source and the dry path but leaves the voice feeding the convolver until the tail is over', async () => {
+      const m = await ready();
+      await m.loop(ring());
+      const bus = ctx.gains[0]!;
+      const voice = ctx.gains[1]!;
+      ctx.sources[0]!.onended!();
+      assert.equal(ctx.sources[0]!.disconnects, 1);
+      assert.deepEqual(voice.droppedTos, [bus], 'the voice leaves the bus alone');
+      assert.equal(voice.disconnected, false, 'and still feeds the convolver');
+    });
+
+    it('79. a context with no createConvolver, createBiquadFilter or createBuffer plays tone and resonance slots as a plain loop, and its setTone changes nothing', async () => {
+      mock.timers.enable({ apis: ['setTimeout'] });
+      try {
+      for (const gone of ['createConvolver', 'createBiquadFilter', 'createBuffer'] as const) {
+        const m = make();
+        makeContext.mock.mockImplementationOnce(() => { const c = new FakeContext(); delete c[gone]; ctx = c; return c; });
+        await m.unlock();
+        m.setBus('game', { on: true, volume: 100 });
+        const h = await m.loop(slot('both', { loop: true, tone: true, resonance: RES }));
+        assert.notEqual(h, null, gone);
+        assert.doesNotThrow(() => { h!.setTone(1000); h!.setGain(1); h!.stop(0); }, gone);
+        if (gone === 'createBiquadFilter') {
+          assert.equal(ctx.sources[0]!.to, ctx.gains[1], 'the source feeds the voice');
+          assert.equal(ctx.convolvers.length, 1, 'the ring still sounds');
+        } else {
+          assert.equal(ctx.filters.length, 1, 'the filter still sounds');
+          assert.equal(ctx.convolvers.length, 0, `${gone}: no ring`);
+        }
+      }
+      } finally { mock.timers.reset(); }
+    });
+
+    it('83. a ring whose wet gain cannot connect leaves the loop dry and nothing connected to the convolver', async () => {
+      const m = await ready();
+      const make1 = ctx.createGain.bind(ctx);
+      let made = 0;
+      ctx.createGain = () => {
+        const g = make1();
+        if (++made === 3) g.connect = () => { throw new Error('InvalidAccessError'); };
+        return g;
+      };
+      const h = await m.loop(ring());
+      assert.notEqual(h, null, 'the loop still plays');
+      const conv = ctx.convolvers[0]!;
+      const voice = ctx.gains[1]!;
+      const wet = ctx.gains[2]!;
+      assert.equal(conv.disconnected, true, 'the convolver is cut');
+      assert.equal(wet.disconnected, true, 'the wet gain is cut');
+      assert.ok(voice.droppedTos.includes(conv), 'the voice no longer feeds the convolver');
+      assert.ok(voice.tos.includes(ctx.gains[0]!), 'the voice stays dry into the bus');
+    });
+
+    it('84. stop(0) on a ring disconnects it after EDGE_MS + decayS x 1500 ms, not before', async () => {
+      mock.timers.enable({ apis: ['setTimeout'] });
+      try {
+        const m = await ready();
+        const h = (await m.loop(ring()))!;
+        h.stop(0);
+        const at = EDGE_MS + 0.9 * 1500;
+        mock.timers.tick(at - 1);
+        assert.equal(ctx.convolvers[0]!.disconnected, false);
+        mock.timers.tick(1);
+        assert.equal(ctx.convolvers[0]!.disconnected, true);
+        assert.equal(ctx.gains[2]!.disconnected, true);
+      } finally { mock.timers.reset(); }
+    });
+
+    it('85. a ring loop replaced in its group still rings out, and its ring disconnects after the tail', async () => {
+      mock.timers.enable({ apis: ['setTimeout'] });
+      try {
+        const m = await ready();
+        await m.loop(ring(), { group: 'g' } as never);
+        await m.loop(ring({ key: 'ring-b', src: '/ring-b.mp3' }), { group: 'g' } as never);
+        const old = ctx.convolvers[0]!;
+        assert.equal(old.disconnected, false, 'not cut at once');
+        mock.timers.tick(EDGE_MS + 0.9 * 1500 - 1);
+        assert.equal(old.disconnected, false);
+        mock.timers.tick(1);
+        assert.equal(old.disconnected, true);
+        assert.equal(ctx.convolvers[1]!.disconnected, false, 'the new loop\'s ring is untouched');
+      } finally { mock.timers.reset(); }
+    });
+
+    it('86. two resonances on one src build two impulses; a different wet alone shares one', async () => {
+      const m = await ready();
+      await m.loop(ring());
+      await m.loop(ring({ resonance: { ...RES, wet: 0.5 } }));
+      assert.equal(ctx.madeBuffers.length, 1, 'wet does not shape the impulse');
+      await m.loop(ring({ resonance: { ...RES, decayS: 0.5 } }));
+      assert.equal(ctx.madeBuffers.length, 2);
+      assert.equal(ctx.convolvers[1]!.buffer, ctx.convolvers[0]!.buffer);
+      assert.notEqual(ctx.convolvers[2]!.buffer, ctx.convolvers[0]!.buffer);
+    });
+
+    it('87. a context whose createBuffer throws is asked once, however many warms and loops follow', async () => {
+      const m = await ready();
+      let asked = 0;
+      ctx.createBuffer = () => { asked += 1; throw new Error('NotSupportedError'); };
+      m.warm([ring()]);
+      m.warm([ring()]);
+      assert.notEqual(await m.loop(ring()), null);
+      assert.notEqual(await m.loop(ring()), null);
+      assert.equal(asked, 1);
+      assert.equal(ctx.convolvers.length, 0, 'played dry');
+    });
+
+    describe('plateImpulse', () => {
+      const rms = (a: Float32Array, from: number, to: number) => { let t = 0; for (let i = from; i < to; i++) t += a[i]! * a[i]!; return Math.sqrt(t / (to - from)); };
+      const modes = (sr: number): number[] => {
+        const out: number[] = [];
+        for (let m = 1; m <= 5; m++) for (let n = 1; n <= 5; n++) out.push(RES.baseHz * (m * m + (n / RES.aspect) ** 2) / (1 + 1 / RES.aspect ** 2));
+        return out.filter((f) => f < sr / 2 / 1.1);
+      };
+
+      it('80. it is the same on two calls, its channels differ, and it is finite throughout', () => {
+        const a = plateImpulse(48000, RES);
+        const b = plateImpulse(48000, RES);
+        assert.equal(a.length, 2);
+        assert.equal(a[0]!.length, Math.round(48000 * 0.9 * 1.5));
+        for (let c = 0; c < 2; c++) assert.deepEqual(a[c], b[c]);
+        assert.notDeepEqual(a[0], a[1]);
+        for (const ch of a) for (const v of ch) assert.ok(Number.isFinite(v));
+      });
+
+      it('88. it uses exactly 16 modes, the lowest, in order and under the Nyquist limit over 1.1', () => {
+        const ms = plateModes(48000, RES);
+        assert.equal(ms.length, 16);
+        assert.deepEqual(ms.map((x) => x.f), [...ms.map((x) => x.f)].sort((a, b) => a - b));
+        const all = modes(48000).sort((a, b) => a - b);
+        assert.ok(all.length > 16, 'there are more candidates than 16');
+        ms.forEach((x, i) => assert.ok(Math.abs(x.f - all[i]!) < 1e-9));
+        const low = plateModes(1000, RES);
+        assert.ok(low.length < 16 && low.every((x) => x.f < 1000 / 2.2), 'a low rate drops the modes above the limit');
+      });
+
+      it('89. channel 0 matches a direct sum of the 16 modes at several indices, within 1e-4', () => {
+        const sr = 48000;
+        const ch = plateImpulse(sr, RES)[0]!;
+        const direct: Array<{ f: number; amp: number }> = [];
+        for (let m = 1; m <= 5; m++) for (let n = 1; n <= 5; n++) direct.push({ f: RES.baseHz * (m * m + (n / RES.aspect) ** 2) / (1 + 1 / RES.aspect ** 2), amp: 1 / Math.sqrt(m * n) });
+        const use = direct.filter((x) => x.f < sr / 2.2).sort((a, b) => a.f - b.f).slice(0, 16);
+        for (const i of [0, 1, 2, 100, 1000, 5000, 20000, 60000]) {
+          let sum = 0;
+          use.forEach(({ f, amp }, k) => {
+            const t60 = RES.decayS / (1 + (RES.damping * f) / 1000);
+            const r = Math.exp(-Math.log(1000) / (t60 * sr));
+            const phase = (k * 2.399963229728653) % (2 * Math.PI);
+            sum += amp * r ** i * Math.sin((2 * Math.PI * f * i) / sr + phase);
+          });
+          assert.ok(Math.abs(ch[i]! - sum) < 1e-4, `index ${i}: ${ch[i]} vs ${sum}`);
+        }
+      });
+
+      it('81. its last tenth is below 1/100 of its first tenth in RMS', () => {
+        const both = plateImpulse(48000, RES);
+        assert.equal(both.length, 2);
+        for (const ch of both) {
+          const n = ch.length;
+          assert.ok(rms(ch, n - Math.floor(n / 10), n) < rms(ch, 0, Math.floor(n / 10)) / 100);
+        }
+      });
+
+      it('82. its strongest frequency, by a plain DFT of the first 4096 frames, is within 2% of a mode', () => {
+        const ch = plateImpulse(48000, RES)[0]!;
+        let best = 0;
+        let bestMag = -1;
+        for (let k = 1; k < 400; k++) {
+          let re = 0;
+          let im = 0;
+          for (let i = 0; i < 4096; i++) { const w = (2 * Math.PI * k * i) / 4096; re += ch[i]! * Math.cos(w); im -= ch[i]! * Math.sin(w); }
+          const mag = re * re + im * im;
+          if (mag > bestMag) { bestMag = mag; best = k; }
+        }
+        const hz = (best * 48000) / 4096;
+        assert.ok(modes(48000).some((f) => Math.abs(hz - f) / f < 0.02), `${hz} Hz is near a mode`);
+      });
     });
   });
 });

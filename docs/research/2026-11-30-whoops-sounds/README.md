@@ -31,3 +31,5 @@ The owner found the pops and the goop "too loud as-is" before they were leveled:
 −40 LUFS) and the game brings every file to −18 LUFS, so their quietness is set by `level` (0.25 and 0.4), not by the
 file. The drips measure −29.9 LUFS with a −3.2 dBFS peak, so the game can raise them only to the −1 dBFS ceiling: about
 2 dB.
+
+2026-11-30: the scrub takes and the swipe loop were removed and the drips replaced by the denoised copy, by docs/plans/2026-11-30-sponge-friction-design.md.

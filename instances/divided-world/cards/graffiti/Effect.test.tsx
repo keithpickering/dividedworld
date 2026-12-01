@@ -29,7 +29,7 @@ vi.mock('../whoops/suds.ts', () => ({ register: vi.fn(), unregister: vi.fn(), wa
 vi.mock('../whoops/cursor.ts', () => ({ cursor: { over: vi.fn(), press: vi.fn(), leave: vi.fn() }, canShow: () => true }));
 /* The sounds are the sponge hook's and the sound stack's (useSponge.test.tsx): the world these tests mount has no instance sounds, so here the effect is seen to ask for them. */
 const sounds = vi.hoisted(() => ({
-  now: { play: vi.fn(async (_key: string, _opts?: unknown) => null), loop: vi.fn((_key: string, _o: unknown) => ({ setGain: vi.fn(), stop: vi.fn() })), caption: vi.fn(), holdCaption: vi.fn(), releaseCaption: vi.fn() },
+  now: { play: vi.fn(async (_key: string, _opts?: unknown) => null), loop: vi.fn((_key: string, _o: unknown) => ({ setGain: vi.fn(), setRate: vi.fn(), setTone: vi.fn(), stop: vi.fn() })), caption: vi.fn(), holdCaption: vi.fn(), releaseCaption: vi.fn() },
 }));
 vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => ({ ...(await original<typeof import('../../../../engine/ui/audio/sound.ts')>()), useSound: () => sounds.now, useWarmSounds: () => undefined }));
 vi.mock('./spray.ts', async (importOriginal) => {
@@ -156,7 +156,7 @@ describe('the ink layer', () => {
 });
 
 describe('a reader\'s scrub, heard', () => {
-  test('a scrub of the wall that turns plays a sponge.scrub take, and asks for no goop loop', () => {
+  test('a scrub of the wall starts the drag loop, and asks for no goop loop', () => {
     vi.useFakeTimers();
     const { frame } = mount();
     const at = { x: 100, y: 0.5 * BOX.h };
@@ -170,7 +170,7 @@ describe('a reader\'s scrub, heard', () => {
     }
     act(() => { fireEvent.pointerUp(frame, { clientX: at.x, clientY: at.y, pointerId: 1, pointerType: 'mouse' }); });
     act(() => { vi.advanceTimersByTime(200); });
-    expect(sounds.now.play.mock.calls.filter(([k]) => k.startsWith('sponge.scrub-')).length).toBeGreaterThan(0);
+    expect(sounds.now.loop.mock.calls.filter(([k]) => k === 'sponge.drag').length).toBeGreaterThan(0);
     expect(sounds.now.loop.mock.calls.filter(([k]) => k.startsWith('whoops.goop'))).toHaveLength(0);
   });
 
@@ -268,7 +268,7 @@ describe('a reader\'s scrub, heard', () => {
     });
   });
 
-  test('under reduced motion a scrub that turns still plays a sponge.scrub take', () => {
+  test('under reduced motion a scrub of the wall still starts the drag loop', () => {
     vi.useFakeTimers();
     document.documentElement.setAttribute('data-kb-motion', 'reduce');
     try {
@@ -283,7 +283,7 @@ describe('a reader\'s scrub, heard', () => {
         }
       }
       expect(vi.mocked(suds.wash)).not.toHaveBeenCalled();
-      expect(sounds.now.play.mock.calls.some(([k]) => k.startsWith('sponge.scrub-'))).toBe(true);
+      expect(sounds.now.loop.mock.calls.some(([k]) => k === 'sponge.drag')).toBe(true);
     } finally { document.documentElement.removeAttribute('data-kb-motion'); }
   });
 
