@@ -19,6 +19,15 @@ export const TUNING = {
   drumFadeOnOpenMs: 15,
   /** A click that moved the pointer farther than this many CSS px since it went down is the end of a drag, and opens nothing. */
   dragSlopPx: 10,
+  /**
+   * A swipe outward from the gap between the halves opens the curtain as a press does: it starts within `seamPercent` of the box's width either side of the middle,
+   * goes at least `minPx` sideways, either way, and goes sideways more than `ratio` times as far as up or down (so a scroll is never a swipe).
+   */
+  swipe: {
+    seamPercent: 12,
+    minPx: 32,
+    ratio: 1.5,
+  },
   spot: {
     /** One lap of the figure 8, in seconds. */
     lapSeconds: 2,

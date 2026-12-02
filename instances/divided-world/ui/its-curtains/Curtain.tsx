@@ -8,7 +8,8 @@
  * trace a figure 8 over the curtain's visible part and brighten the trim and beads they pass. The swags and the nap of the velvet are drawn in drawing.ts; nothing
  * here loads the research files.
  *
- * The curtain is one button over the box. It opens on a click or tap, or Enter or Space, and a click that ends a drag, a scroll or a text selection opens nothing. On a
+ * The curtain is one button over the box. It opens on a click or tap, or Enter or Space, or a swipe outward from the gap between the halves (a finger or a held mouse
+ * button that goes down in the gap and moves sideways, either way); any other click that ends a drag, a scroll or a text selection opens nothing. On a
  * press: the drumroll stops and the cymbal crashes at once, the halves and the swags leave (the fabric's lag on top of their slide, the Web Animations API from one pure
  * function), the whoosh plays as they start and the tada just before they are out, the confetti is thrown part-way through, and `onOpened` is called once they are out.
  * Under reduced motion it opens at once, the spotlights stand still and no confetti flies, and the three sounds still play in order.
@@ -376,9 +377,13 @@ export function Curtain({ fabric, under, seed, n, total, onOpened }: CurtainProp
     });
   }, [opening]);
 
-  /* A press that ends a drag, a scroll or a selection is not an opening. */
-  const down = useRef<{ x: number; y: number; sx: number; sy: number; sel: Held } | null>(null);
-  const onPointerDown = (e: ReactPointer<HTMLButtonElement>): void => { down.current = { x: e.clientX, y: e.clientY, sx: window.scrollX, sy: window.scrollY, sel: held() }; };
+  /* A press that ends a drag, a scroll or a selection is not an opening; a drag that starts in the gap between the halves and goes outward is (`onSwipe`). */
+  const down = useRef<{ x: number; y: number; sx: number; sy: number; sel: Held; gap: boolean } | null>(null);
+  const onPointerDown = (e: ReactPointer<HTMLButtonElement>): void => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const gap = r.width > 0 && Math.abs(e.clientX - (r.left + r.width / 2)) <= (r.width * TUNING.swipe.seamPercent) / 100;
+    down.current = { x: e.clientX, y: e.clientY, sx: window.scrollX, sy: window.scrollY, sel: held(), gap };
+  };
   const open = (): void => {
     if (busy.current) return;
     busy.current = true;
@@ -422,12 +427,32 @@ export function Curtain({ fabric, under, seed, n, total, onOpened }: CurtainProp
     open();
   };
 
+  /**
+   * A swipe outward from the gap opens the curtain as a press does, the moment it has gone far enough: a finger or a held mouse button that went down in the gap and
+   * has moved sideways, either way, at least `minPx` and clearly more than up or down, with the page unscrolled and no selection made. The click that ends it then opens
+   * nothing more. On touch the button lets the browser have only vertical pans and pinches (curtains.css), so a sideways swipe arrives here and is not taken as a pan.
+   */
+  const onSwipe = (e: ReactPointer<HTMLButtonElement>): void => {
+    const d = down.current;
+    if (!d || busy.current) return;
+    if ((e.buttons & 1) === 0) { down.current = null; return; }
+    if (!d.gap) return;
+    const dx = Math.abs(e.clientX - d.x), dy = Math.abs(e.clientY - d.y);
+    if (dx < TUNING.swipe.minPx || dx <= dy * TUNING.swipe.ratio) return;
+    if (window.scrollY !== d.sy || window.scrollX !== d.sx || selectionMadeSince(d.sel)) { down.current = null; return; }
+    down.current = null;
+    open();
+  };
+
   /* A mouse: a real move starts the drumroll, and leaving stops it. */
   const onPointerEnter = (e: ReactPointer<HTMLButtonElement>): void => { if (e.pointerType === 'mouse') moved(e); };
   const onPointerMove = (e: ReactPointer<HTMLButtonElement>): void => {
+    onSwipe(e);
     if (e.pointerType !== 'mouse' || busy.current) return;
     if (moved(e)) { mouseHot.current = true; apply(); }
   };
+  /* The browser took the gesture (a scroll, a pinch): no swipe or press is in progress. */
+  const onPointerCancel = (e: ReactPointer<HTMLButtonElement>): void => { down.current = null; onPointerLeave(e); };
   const onPointerLeave = (e: ReactPointer<HTMLButtonElement>): void => {
     if (e.pointerType !== 'mouse') return;
     mouseHot.current = false;
@@ -444,7 +469,7 @@ export function Curtain({ fabric, under, seed, n, total, onOpened }: CurtainProp
       )}
       <button
         type="button" ref={button} className="dw-curtain-face dw-curtain-button" data-kb-over-ink="" data-dw-fabric={fabric} data-dw-opening={opening ? '' : undefined} style={styleOf(fabric)}
-        onPointerDown={onPointerDown} onPointerEnter={onPointerEnter} onPointerMove={onPointerMove} onPointerLeave={onPointerLeave} onPointerCancel={onPointerLeave} onClick={onClick}
+        onPointerDown={onPointerDown} onPointerEnter={onPointerEnter} onPointerMove={onPointerMove} onPointerLeave={onPointerLeave} onPointerCancel={onPointerCancel} onClick={onClick}
       >
         <span className="dw-curtain-art" aria-hidden="true"><Drawing art={art} glints={glints.current} /></span>
         <span className="dw-curtain-spot" aria-hidden="true" ref={(el) => { spotEls.current[0] = el; }} />
