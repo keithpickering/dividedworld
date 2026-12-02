@@ -27,7 +27,6 @@ export const ui: CardUi = {
   art: { color: '#ff3d7f', ink: '#14030a', canvas: steelChairCanvas, mark: steelChairMark, credit: steelChairArt.credit, tagline: 'Dent a post.' },
   summary: 'Hits a post with a folding chair and leaves a dent.',
   status: (plays) => dentedBy(plays),
-  hint: 'Someone took a chair to this post. The Lens says who.',
   describe: () =>
     `A Salty card, ${steelChair.rarity}. Something is thrown at a post and dents it, and the words bend into the dent. Once it lands it covers none of the words, and it holds nobody. Up to ${steelChair.stack} can stack on one post, each with its own dent, and they stay. ${setMoveWords('the quoting post')} It costs nothing more to play.`,
 };

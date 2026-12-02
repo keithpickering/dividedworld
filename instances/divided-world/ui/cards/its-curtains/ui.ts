@@ -31,7 +31,6 @@ export const ui: CardUi = {
   art: { color: '#f00000', ink: '#1a0000', canvas: itsCurtainsCanvas, mark: itsCurtainsMark, credit: itsCurtainsArt.credit, tagline: 'Hide it behind a curtain. Ta-da!' },
   summary: 'Hangs a curtain over a post, author and all. Each reader opens it with a press, to a drumroll.',
   status: (plays) => (plays.length > 1 ? `${plays.length} curtains stacked` : 'Behind a curtain'),
-  hint: 'Press the curtain to see the post.',
   /* Each play's tag takes the mid shade of its fabric; a fabric the screens do not know says nothing. */
   tag: (play) => {
     const fabric = (play.config as { fabric?: unknown }).fabric;

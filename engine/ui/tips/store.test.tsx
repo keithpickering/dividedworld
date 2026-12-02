@@ -114,6 +114,17 @@ describe('the callout line: unseen and note', () => {
     expect(unhandled).not.toHaveBeenCalled();
   });
 
+  test('done and note tell the store\'s listeners, so a reader of unseen is read again', () => {
+    const { store } = make();
+    store.load({ tips: 'on', seen: [] });
+    const listener = vi.fn();
+    store.subscribe(listener);
+    store.note('first-card');
+    expect(listener, 'note').toHaveBeenCalledTimes(1);
+    store.done('first-card');
+    expect(listener, 'done').toHaveBeenCalledTimes(2);
+  });
+
   test('a callout that moves to another mark keeps the line until Got it; a later load does not show it', () => {
     const { store } = make();
     store.load({ tips: 'on', seen: [] });

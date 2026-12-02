@@ -24,7 +24,6 @@ export const ui: CardUi = {
   art: { color: '#2ee6ff', ink: '#03141a', canvas: feelinFabCanvas, mark: feelinFabMark, credit: feelinFabArt.credit, tagline: 'Give a post a rainbow.' },
   /* Up to the rules' `stack` can be on a post; the status counts the plays there. */
   status: (plays) => `${Math.min(plays.length, feelinFab.stack!)} of ${feelinFab.stack} stacked`,
-  hint: "A Feelin' Fab: the more of them on a post, the more it glows.",
   summary: 'Gives a post a rainbow behind its words. Up to three can stack, and each makes it grander.',
   describe: (_settings: Settings) =>
     `A Sweet card, common. It gives a post a rainbow behind its words, which stay as readable as ever, and each one more on the post makes it grander. Up to three can be on one post, and it stays as long as the post does. ${setMoveWords('the quoting post')} It costs nothing more to play.`,

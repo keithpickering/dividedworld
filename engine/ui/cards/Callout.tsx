@@ -11,6 +11,10 @@
  * The callouts are tips (docs/plans/2026-11-02-onboarding-plan.md, Task 4): they show nothing while the account's tips are off (Skip all
  * tips), and share the page's one-tip budget with the spotlight, which comes first (engine/ui/tips/store.ts).
  *
+ * Which marks offer themselves: a mark whose card gives a hint, while its kind is unmet; and, whatever the card (a hintless card, a card back), the
+ * first card mark a player ever sees, while the `first-card` line is still to be carried (`CalloutStore.setLens`). The hintless bubble is the card's name and that
+ * line alone: "Got it" ends the line, as does opening the Lens, and it meets no kind, so `meetCard` is never called for it.
+ *
  * The first callout a player ever sees also carries the `first-card` line (`ui.onboarding.tips`, "the mark opens the Lens") and marks that
  * tip seen as it shows, so no later callout carries it. The line is fixed when the bubble mounts, so marking it seen does not take it away.
  *
@@ -26,7 +30,7 @@ import { useKayfa } from '../context.tsx';
 import { useTipsStore } from '../tips/Tips.tsx';
 import { useLensHost } from './Lens.tsx';
 
-interface Entry { readonly kind: string; readonly el: HTMLElement; readonly held: boolean }
+interface Entry { readonly kind: string; readonly el: HTMLElement; readonly held: boolean; readonly hinted: boolean }
 
 export interface CalloutStore {
   /** Whether this registered mark is the page's one callout now. */
@@ -34,7 +38,7 @@ export interface CalloutStore {
   /** Listen for a change in whether `id` is the chosen mark. */
   subscribe(id: string, listener: () => void): () => void;
   /** Offer a mark; the returned function withdraws it. */
-  register(id: string, kind: string, el: HTMLElement, held?: boolean): () => void;
+  register(id: string, kind: string, el: HTMLElement, held?: boolean, hinted?: boolean): () => void;
   /** The kind was met (Got it, or the card's first use): hide it now and tell the account once. */
   meet(kind: string): void;
   /** What the page read: the kinds met, or null where nothing is remembered (a visitor, or before the read). */
@@ -43,6 +47,8 @@ export interface CalloutStore {
   closing(closing: boolean): void;
   /** Whether the tips allow a callout now (`TipsStore.calloutOpen`): tips on, and no spotlight first. A store is open until told. */
   setOpen(open: boolean): void;
+  /** Whether the `first-card` line is still to be carried (`TipsStore.unseen`): the marks whose cards give no hint offer themselves while it is. */
+  setLens(unseen: boolean): void;
 }
 
 type Meet = (card: string) => Promise<unknown>;
@@ -55,7 +61,10 @@ export function createCalloutStore(meetCard: Meet, shown: () => void = () => {})
   /* Kinds hidden on this page, whether or not the account took the write: a failed write is tried again on the next read. */
   const hidden = new Set<string>();
   let current: string | null = null;
-  const shows = (kind: string) => open && met !== null && !met.has(kind) && !hidden.has(kind);
+  /* Whether the `first-card` line is still to be carried: a hintless mark offers itself only while it is. */
+  let lens = false;
+  const kindShows = (kind: string) => open && met !== null && !met.has(kind) && !hidden.has(kind);
+  const shows = (e: Entry) => (e.hinted ? kindShows(e.kind) : open && met !== null && lens);
   let closing = false;
   /*
    * Which of two marks holds the callout: a mark in a takeover's view (`held`, Stick Around's hold) over the page's, which
@@ -73,7 +82,7 @@ export function createCalloutStore(meetCard: Meet, shown: () => void = () => {})
   const choose = (next: string | null) => { if (next === current) return; const was = current; current = next; wake(was); wake(next); if (next !== null) shown(); };
   const scan = () => {
     let best: [string, Entry] | undefined;
-    for (const [id, e] of entries) if (shows(e.kind) && (!best || first(best[1], e) === e)) best = [id, e];
+    for (const [id, e] of entries) if (shows(e) && (!best || first(best[1], e) === e)) best = [id, e];
     choose(best?.[0] ?? null);
   };
   return {
@@ -84,17 +93,18 @@ export function createCalloutStore(meetCard: Meet, shown: () => void = () => {})
       set.add(listener);
       return () => { set.delete(listener); if (set.size === 0) listeners.delete(id); };
     },
-    register(id, kind, el, held = false) {
-      entries.set(id, { kind, el, held });
+    register(id, kind, el, held = false, hinted = true) {
+      const entry: Entry = { kind, el, held, hinted };
+      entries.set(id, entry);
       /* Compared with the chosen mark alone; the page's other marks are not looked at. */
-      if (shows(kind)) {
+      if (shows(entry)) {
         const cur = current ? entries.get(current) : undefined;
-        if (!cur || first(cur, entries.get(id)!) !== cur) choose(id);
+        if (!cur || first(cur, entry) !== cur) choose(id);
       }
       return () => { entries.delete(id); if (current === id) { current = null; if (!closing) scan(); } };
     },
     meet(kind) {
-      if (!shows(kind)) return;
+      if (!kindShows(kind)) return;
       hidden.add(kind);
       scan();
       void Promise.resolve(meetCard(kind)).catch(() => {});
@@ -103,6 +113,11 @@ export function createCalloutStore(meetCard: Meet, shown: () => void = () => {})
     setOpen(next) {
       if (open === next) return;
       open = next;
+      scan();
+    },
+    setLens(next) {
+      if (lens === next) return;
+      lens = next;
       scan();
     },
     setMet(next) {
@@ -128,6 +143,9 @@ export function CalloutProvider({ met, children }: { readonly met: readonly stri
   /* Callouts are tips: none while they are off, and a spotlight first. */
   const open = useSyncExternalStore(tips.subscribe, tips.calloutOpen, tips.calloutOpen);
   useLayoutEffect(() => { store.setOpen(open); }, [store, open]);
+  /* The first card mark ever carries the Lens line whatever its card, so a hintless mark offers itself while the line is still to be carried. */
+  const lens = useSyncExternalStore(tips.subscribe, () => tips.unseen('first-card'), () => tips.unseen('first-card'));
+  useLayoutEffect(() => { store.setLens(lens); }, [store, lens]);
   /* A layout effect runs before any mark's passive one, so a mark registering finds the answer. */
   useLayoutEffect(() => { store.setMet(met); }, [store, met]);
   /* Parents' cleanups run before their children's: the marks leaving with the page do not each rescan it. */
@@ -147,16 +165,17 @@ export function useMeet(card: string): () => void {
 }
 
 /**
- * A mark offers itself for the callout when its card gives a hint. Answers the id of the bubble's hint (what the mark is described by) while this mark is the page's
- * one, else null; the mark names it as its description.
+ * Every mark offers itself for the callout: one whose card gives a hint while its kind is unmet, one whose card gives none while the `first-card` line is
+ * still to be carried. Answers the id of the bubble's paragraph (what the mark is described by) while this mark is the page's one, else null; the mark
+ * names it as its description.
  */
 export function useCallout(kind: string, hint: string | undefined, el: RefObject<HTMLElement | null>): string | null {
   const store = useCalloutStore();
   const id = useId();
   const held = useLensHost() !== document.body;
   useEffect(() => {
-    if (!hint || !el.current) return;
-    return store.register(id, kind, el.current, held);
+    if (!el.current) return;
+    return store.register(id, kind, el.current, held, Boolean(hint));
   }, [store, id, kind, hint, el, held]);
   const subscribe = useCallback((l: () => void) => store.subscribe(id, l), [store, id]);
   const mine = useSyncExternalStore(subscribe, () => store.chosen(id), () => false);
@@ -238,10 +257,10 @@ function useRoomOnAPhone(box: RefObject<HTMLElement | null>): void {
 }
 
 /**
- * The bubble: out of the page's flow, a sibling of the mark and never inside its button. `id` is the hint's, which the mark
+ * The bubble: out of the page's flow, a sibling of the mark and never inside its button. `id` is the hint's (the first-card line's, with no hint), which the mark
  * is described by. Its outer box carries the glow, since a clip-path would cut it off the chamfered panel inside.
  */
-export function Callout({ id, kind, name, hint }: { readonly id: string; readonly kind: string; readonly name: string; readonly hint: string }) {
+export function Callout({ id, kind, name, hint }: { readonly id: string; readonly kind: string; readonly name: string; readonly hint?: string }) {
   const store = useCalloutStore();
   const tips = useTipsStore();
   const { ui } = useKayfa();
@@ -255,15 +274,16 @@ export function Callout({ id, kind, name, hint }: { readonly id: string; readonl
     /* The bubble goes with the press, so focus goes back to the mark it hung from (the sibling before it). */
     const mark = box.current?.previousElementSibling;
     if (mark instanceof HTMLElement) mark.focus();
+    /* A hintless bubble has no kind to meet: done takes the line away, and with it every hintless mark's offer. */
     tips.done('first-card');
-    store.meet(kind);
+    if (hint) store.meet(kind);
   };
   return (
     <div className="kb-callout" ref={box} role="note" data-kb-callout={kind}>
       <div className="kb-callout-panel kb-glass kb-glass-cut-panel">
         <p className="kb-callout-name kb-glass-display">{name}</p>
-        <p className="kb-callout-hint" id={id}>{hint}</p>
-        {extra && <p className="kb-callout-hint kb-callout-first">{extra}</p>}
+        {hint && <p className="kb-callout-hint" id={id}>{hint}</p>}
+        {extra && <p className={hint ? 'kb-callout-hint kb-callout-first' : 'kb-callout-hint'} id={hint ? undefined : id}>{extra}</p>}
         <button type="button" className="kb-callout-got kb-glass-skew" onClick={got}><b className="kb-glass-upright">Got it</b></button>
       </div>
     </div>

@@ -25,7 +25,6 @@ export const ui: CardUi = {
   key: 'autocorrect',
   art: { color: '#d24a2c', ink: '#0d0301', canvas: autocorrectCanvas, mark: autocorrectMark, credit: autocorrectArt.credit, tagline: 'Tape over a word, everywhere.' },
   summary: 'Covers a phrase everywhere it appears in a post with words of your choosing.',
-  hint: 'Lift a strip by one end to read what is under it.',
   status: 'Words taped over',
   Effect: AutocorrectEffect,
   sounds: [

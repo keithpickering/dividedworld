@@ -32,6 +32,7 @@ import type { Mine } from '../reactions/mine.ts';
 import type { Tallies } from '../thread/tallies.ts';
 import { inkOf, useNarrow, useOnInk, useUntil } from './Effects.tsx';
 import { Callout, useCallout } from './Callout.tsx';
+import { useTipsStore } from '../tips/Tips.tsx';
 import { Lens, useLensFor, useLensHost, useLensStore, useMomentThen, useResolvedView } from './Lens.tsx';
 import { GhostMark, ReachGhost, type ReachAt } from './PlayActions.tsx';
 import type { LensForm } from './Forms.tsx';
@@ -135,6 +136,10 @@ const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, 
   const button = useRef<HTMLButtonElement>(null);
   const chosen = useCallout(kind, cardUi?.hint, button);
   const callout = lensOpen ? null : chosen;
+  /* The Lens opened on the hintless bubble's mark: its line is spent, so it does not return when the Lens closes. */
+  const tipsStore = useTipsStore();
+  const hintless = !cardUi?.hint;
+  useEffect(() => { if (lensOpen && chosen && hintless) tipsStore.done('first-card'); }, [lensOpen, chosen, hintless, tipsStore]);
   return (
     <>
     <button
@@ -152,7 +157,7 @@ const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, 
       {view.yours && <span className="kb-mark-notch" data-kb-notch="" aria-hidden="true" />}
       {more && <span className="kb-mark-sign" data-kb-more="" aria-hidden="true" />}
     </button>
-    {callout && cardUi?.hint && <Callout id={callout} kind={kind} name={name} hint={cardUi.hint} />}
+    {callout && <Callout id={callout} kind={kind} name={name} hint={cardUi?.hint} />}
     </>
   );
 });

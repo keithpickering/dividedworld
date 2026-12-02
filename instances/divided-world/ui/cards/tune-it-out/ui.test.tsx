@@ -39,7 +39,7 @@ describe('its entry', () => {
     expect(ui.status).toBe('Tuned to static');
     expect(wordsProblems('status', ui.status as string)).toEqual([]);
     expect(ui.summary).toBe('Tunes a post to static. A reader turns two dials to find it.');
-    expect(ui.hint).toBe('Turn both dials until the static clears and the picture holds.');
+    expect(ui.hint).toBeUndefined();
     const lines: string[] = [];
     let line = '';
     for (const word of ui.art.tagline!.split(' ')) {
