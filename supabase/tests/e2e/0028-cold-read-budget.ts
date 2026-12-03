@@ -376,12 +376,15 @@ export const caseName = (key: string): string => key.replace(/ \((?:plain|full)\
  * Staged for 0468_log_page_staged.sql (docs/plans/2026-12-03-cold-reads-plan.md, Task 4), which runs what follows log_page's sources in steps, so a part a page does not show is never planned: measured locally on Postgres 17.11,
  * by the rule above, on the fixtures of 0467's run: log_page from 14.453 to 13.230 MB (13.6), the plain case from 14.081 to 11.957 (12.3) and the full case from 14.603 to 13.430 (13.8). Budgets before: 14.8, 14.2 and 14.9. The sources
  * (about 25 views of the caller's own rows) are all read to know which rows are the page's, so they are planned whatever the page holds, and are about three quarters of the planning. To be confirmed against the workflow's sql job.
+ * Staged for 0469_board_page_staged.sql (docs/plans/2026-12-03-cold-reads-plan.md, Task 5), which runs board_page in steps, so pinned_threads, effects_above and board_stubs are neither planned nor kept for a board with none of what they read:
+ * measured locally on Postgres 17.11, by the rule above, on the fixtures of 0468's run: board_page from 9.683 to 7.700 MB (8.0), the plain case from 9.675 to 7.184 (7.5) and the full case from 9.675 to 7.184 (7.5). Budgets before: 10.0, 10.0 and 10.0.
+ * The full fixture's board holds no pin, no banner and no stub either (its plays are on its threads), so its figure is the plain one. To be confirmed against the workflow's sql job.
  * The plain and full cases (2026-12-03): the header says where their figures come from. As who: the reader (an account of that fixture) for every page but `boot` on the plain fixture, which a new account with no
  * character reads, so that no part of a signed-in player's page is there to plan, and `profile_page`, which on the plain fixture is a plain character read by the other account.
  */
 export const BUDGETS: Record<string, Case[]> = {
   alerts_page: [budget(() => 'public.alerts_page(null)', player, 6.0), onPlain(() => 'public.alerts_page(null)', reader, 5.6), onFull(() => 'public.alerts_page(null)', reader, 6.4)],
-  board_page: [budget((f) => `public.board_page('${f.board}', 1, array[]::text[])`, player, 10.0), onPlain((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 10.0), onFull((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 10.0)],
+  board_page: [budget((f) => `public.board_page('${f.board}', 1, array[]::text[])`, player, 8.0), onPlain((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 7.5), onFull((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 7.5)],
   boot: [budget(() => 'public.boot()', player, 6.8), onPlain(() => 'public.boot()', (f) => f.newcomer, 7.0), onFull(() => 'public.boot()', reader, 7.4)],
   drive_gifts_page: [budget(() => `public.drive_gifts_page(gen_random_uuid(), now(), 'ffffffff-ffff-ffff-ffff-ffffffffffff')`, player, 2.3)],
   index_page: [budget(() => 'public.index_page()', player, 6.3), onPlain(() => 'public.index_page()', reader, 6.7), onFull(() => 'public.index_page()', reader, 6.7)],
