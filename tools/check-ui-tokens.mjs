@@ -208,6 +208,18 @@ export function boardNames(tokensCss) {
 }
 
 /**
+ * The names the glass declares as custom properties: its names files, engine/ui/glass/tokens.css (the type, spacing, measure,
+ * control, weight, leading and tracking steps) and engine/ui/glass/base.css (the chamfers and the skews). A tier's var() takes
+ * a name of its family that is declared there; the check lists none of them.
+ * @param {...string} texts the text of the names files
+ */
+export function glassNames(...texts) {
+  const names = new Set();
+  for (const t of texts) for (const m of blankComments(t).matchAll(/(?:^|[;{\s])(--kb-glass-[\w-]+)\s*:/g)) names.add(m[1]);
+  return names;
+}
+
+/**
  * The sections a stylesheet's world comments open: `{ world, line, end }`, the line of the comment and
  * the last line of the section (the line before the next world comment, or the file's last). A world
  * comment is exactly the comment "world: glass" or "world: board" on a line of its own; a line of its own that
@@ -379,7 +391,7 @@ const SPACE = [['3xs', 2], ['2xs', 4], ['xs', 8], ['s', 12], ['m', 16], ['l', 24
 const ROLES = [['display', 112], ['headline', 52], ['heading', 40], ['subhead', 26], ['title', 34], ['lead', 24], ['read', 22], ['body', 21], ['label', 20], ['eyebrow', 20]];
 const ROLE_NAMES = new Set(ROLES.map(([n]) => n));
 /** Sizes the plan maps by name where the nearest role would not (a tie it settles the other way). */
-const SIZE_PLAN = { 46: 'heading', 64: 'headline', 68: 'headline' };
+const SIZE_PLAN = { 28: 'subhead', 30: 'subhead', 46: 'heading', 64: 'headline', 68: 'headline' };
 /** The old size tokens, and the role each goes to. */
 const OLD_SIZE = { 'display-xl': 'display', 'display-l': 'headline', 'display-m': 'heading', 'display-s': 'subhead', 'display-xs': 'label', title: 'title', lead: 'lead', body: 'body', label: 'label' };
 const WEIGHTS = [['quiet', 500], ['regular', 600], ['strong', 800]];
@@ -558,7 +570,7 @@ function valueFaults(kind, value, ctx) {
     const ls = leaves(v);
     const one = ls.length === 1 && ls[0].name !== undefined && !ls[0].fallback ? ls[0].name : null;
     const role = one && /^--kb-glass-type-([a-z]+)$/.exec(one);
-    if (role && ROLE_NAMES.has(role[1])) return out;
+    if (role && ROLE_NAMES.has(role[1]) && ctx.names.has(one)) return out;
     if (one && !one.startsWith('--kb-glass-')) return followed(kind, one, ctx);
     const px = ls.map((l) => (l.name === undefined ? pxOf(l.text) : null)).find((x) => x !== null && x !== undefined);
     fault(v, px == null ? 'a role, --kb-glass-type-<role>' : `--kb-glass-type-${SIZE_PLAN[px] ?? nearest(ROLES, px)[0]}`);
@@ -566,7 +578,7 @@ function valueFaults(kind, value, ctx) {
   }
   for (const l of leaves(v)) {
     if (l.name !== undefined) {
-      if (OWN_NAME[kind](l.name)) continue;
+      if (OWN_NAME[kind](l.name) && ctx.names.has(l.name)) continue;
       if (l.name.startsWith('--kb-glass-')) {
         const old = kind === 'font-size' && /^--kb-glass-size-(.+)$/.exec(l.name);
         fault(`var(${l.name})`, old && OLD_SIZE[old[1]] ? `--kb-glass-type-${OLD_SIZE[old[1]]}-size` : STEP_NAME[kind], ', a name that is not a step of the property\'s tier');
@@ -604,6 +616,7 @@ function valueFaults(kind, value, ctx) {
     }
     fault(t, nearestStep(kind, t, ctx));
   }
+  if (kind === 'cut' && !out.length && !/^var\(\s*--[\w-]+\s*\)$/i.test(v)) fault(v, STEP_NAME.cut, ' (a --kb-cut is one chamfer step, never derived from one)');
   if (kind === 'skew' && /calc\(/i.test(v) && /--kb-glass-skew/.test(v) && !/\*\s*-1(?![\d.])|(?<![\d.])-1\s*\*/.test(v)) fault(v, '--kb-glass-skew or --kb-glass-skew-tag', ' (a calc() that does not negate one)');
   return out;
 }
@@ -638,8 +651,9 @@ function skewArgs(value) {
  * Every fault in the glass sections of one stylesheet's tiers: `{ file, line, literal, why, prop, tier: true }`.
  * @param {string} file
  * @param {string} text
+ * @param {Set<string>} [names] the glass's declared names (glassNames of its names files); the tree's by default
  */
-export function tierFaults(file, text) {
+export function tierFaults(file, text, names = treeGlassNames()) {
   const bare = blankComments(text);
   const lineAt = (i) => bare.slice(0, i).split('\n').length;
   const decls = declarations(bare).map((d) => ({ ...d, prop: d.prop.toLowerCase(), line: lineAt(d.at) }));
@@ -654,7 +668,7 @@ export function tierFaults(file, text) {
     if (!glass.some((s) => d.line >= s.line && d.line <= s.end)) continue;
     const size = sizeOf(decls.filter((o) => o.block === d.block));
     const add = (kind, value, prop) => {
-      for (const f of valueFaults(kind, value, { prop, size, follow, seen: new Set() })) {
+      for (const f of valueFaults(kind, value, { prop, size, follow, names, seen: new Set() })) {
         const line = f.line ?? d.line;
         const key = `${line}\0${f.literal}\0${f.why}`;
         if (seen.has(key)) continue;
@@ -670,21 +684,21 @@ export function tierFaults(file, text) {
 }
 
 /** The faults of the two lists themselves (see OBJECTS and PENDING), given the files read. */
-function listFaults(files, objects, pending, whole) {
+function listFaults(files, objects, pending, whole, names) {
   const out = [];
   const fault = (file, why) => out.push({ file, line: 1, literal: file, why, tier: true });
   for (const [list, paths] of [['OBJECTS', Object.keys(objects)], ['PENDING', pending]]) {
     for (const p of paths) {
       if (!(p in files)) { if (whole) fault(p, `${list} names ${p}, which is no tracked file under engine/ui/; a path in ${list} is a stylesheet the check reads, so remove it or correct it`); continue; }
       if (list === 'PENDING' && p in objects) fault(p, `${p} is in both OBJECTS and PENDING; a drawn object is never converted, so it is OBJECTS alone`);
-      else if (list === 'PENDING' && !(p.endsWith('.css') ? tierFaults(p, files[p]) : scriptFaults(p, files[p]).filter((f) => f.tier)).length) fault(p, `${p} has no tier fault left (converted: remove it from PENDING)`);
+      else if (list === 'PENDING' && !(p.endsWith('.css') ? tierFaults(p, files[p], names) : scriptFaults(p, files[p], names).filter((f) => f.tier)).length) fault(p, `${p} has no tier fault left (converted: remove it from PENDING)`);
     }
   }
   return out;
 }
 
 /** Every literal in one script, with its line. */
-function scriptFaults(file, text) {
+function scriptFaults(file, text, names = treeGlassNames()) {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const out = [];
   const lineOf = (node) => source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
@@ -722,7 +736,7 @@ function scriptFaults(file, text) {
       const kind = key ? (KIND_OF_KEY[key] ?? (SPACE_KEY.test(key) ? 'space' : null)) : null;
       const prop = key ?? 'a string';
       const report = (kindOf, value) => {
-        for (const f of valueFaults(kindOf, value, { prop, size: null, follow: null, seen: new Set() })) {
+        for (const f of valueFaults(kindOf, value, { prop, size: null, follow: null, names, seen: new Set() })) {
           /* A number is shown as written: the px a style object means is added to read it, and taken off again. */
           const literal = ts.isNumericLiteral(node) ? f.literal.replace(/px$/, '') : f.literal;
           out.push({ file, line: lineOf(node), literal, why: f.why, prop, tier: true });
@@ -764,16 +778,21 @@ export function tokenFaults(files, lists = {}) {
   const out = [];
   /* The board's names come from engine/ui/tokens.css: from the files given when it is among them, else from the tree. */
   const board = boardNames(files['engine/ui/tokens.css'] ?? fs.readFileSync(path.join(repoRoot, 'engine/ui/tokens.css'), 'utf8'));
+  const names = glassNames(files['engine/ui/glass/tokens.css'] ?? readTree('engine/ui/glass/tokens.css'), files['engine/ui/glass/base.css'] ?? readTree('engine/ui/glass/base.css'));
   for (const [file, text] of Object.entries(files)) {
     if (!SOURCE.test(file) || EXEMPT.test(file)) continue;
     if (file.endsWith('.css')) {
       out.push(...cssFaults(file, text), ...worldFaults(file, text, board));
-      if (!(file in objects) && !pending.includes(file)) out.push(...tierFaults(file, text));
-    } else out.push(...scriptFaults(file, text).filter((f) => !f.tier || (!(file in objects) && !pending.includes(file))));
+      if (!(file in objects) && !pending.includes(file)) out.push(...tierFaults(file, text, names));
+    } else out.push(...scriptFaults(file, text, names).filter((f) => !f.tier || (!(file in objects) && !pending.includes(file))));
   }
-  out.push(...listFaults(files, objects, pending, lists.whole ?? false));
+  out.push(...listFaults(files, objects, pending, lists.whole ?? false, names));
   return out;
 }
+
+const readTree = (p) => fs.readFileSync(path.join(repoRoot, p), 'utf8');
+/** The glass's declared names, read from the tree. */
+const treeGlassNames = () => glassNames(readTree('engine/ui/glass/tokens.css'), readTree('engine/ui/glass/base.css'));
 
 /** The tracked engine/ui sources, read from disk. */
 export function treeFiles() {
