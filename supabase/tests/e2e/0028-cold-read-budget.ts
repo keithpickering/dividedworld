@@ -72,6 +72,19 @@
  * board_page's figures as a row's helper is outside drive_gifts_page's. `onlineFaults` holds the pin before the first measurement and after the last: a mask online
  * that is not the fixture's, or the fixture's mask or persona gone from the window (a machine that took five minutes over this file), fails by that name and not as a
  * budget.
+ *
+ * Plain and full cases (cold reads, Task 1; docs/plans/2026-12-03-cold-reads-design.md, sections 4 and 5). A screen function that has optional parts (a spun thread's origin, a
+ * poll, a rewind, a visit, a follow, an alert, a log) plans them only when its data has them, so seven pages (thread_page, board_page, log_page, boot, profile_page, alerts_page
+ * and index_page) are measured on two more fixtures beside the base one, and a function holds one case or more (`BUDGETS`, a case's key is `thread_page (plain)`; the base case keeps
+ * the bare name). The plain budget is the tight one, since it is what shows that the optional parts were not planned when nothing is there: two accounts with a character each,
+ * a board of its own with one thread of 33 posts between them, and nothing else (no play, poll, spin, visit or rewind). The full one is the other end: a spun thread whose origin
+ * holds plays (in force, ended by time and ended by an admin), a poll with a ballot from each of four characters, an edited post, a live rewind, a back that sprang, a quote, and a visit
+ * with its written quiz; the two accounts follow both threads and hold alerts, and the reader has log rows. Both are committed with the triggers on, as the SQL suite's
+ * fixtures write them, and the tables they wrote are analyzed (`SHAPE_TABLES`), so the planner's statistics are settled before the first measurement. None of their characters is online.
+ * They are made after every base case is measured, so the base figures stay what they were recorded as (the new tables' statistics reach the catalog cache of the cases after them, and
+ * moved the base figures by up to 0.28 MB when the shapes were made first). The figures of the new cases were measured on a local Postgres 17.11 (the Ubuntu PGDG build), by the rule
+ * above, with their budgets at 0 (the red run) before they were set; they are to be confirmed against the workflow's sql job, and a figure that run measures differently is the one
+ * its budget is changed to. Three pages measure the same on plain and full (index_page, board_page and profile_page), their plans not depending on what the data holds.
  * Reads only the scratch database tools/test-sql.mjs made (scratchUrl refuses any other); run by tools/test-sql.mjs.
  */
 import { test } from 'node:test';
@@ -137,6 +150,135 @@ function makeFixture(): Fixture {
 let made: Fixture | undefined;
 const fixture = (): Fixture => (made ??= makeFixture());
 
+/** What the plain fixture made: two accounts with a character each, a board of its own with one thread of 33 posts between them, and `newcomer`, an account with no character. */
+interface Plain { board: string; reader: string; other: string; newcomer: string; mine: string; theirs: string; thread: string; }
+/** What the full fixture made: `thread` is the spun thread, `origin` the thread its origin post is in, `mine` a character of the reader's (who spun it) and `theirs` one of the other account's. */
+interface Full { board: string; reader: string; other: string; mine: string; theirs: string; thread: string; origin: string; }
+
+/** The tables the two shapes wrote, analyzed once they are committed so the planner's statistics are settled before the first measurement. */
+const SHAPE_TABLES = ['accounts', 'characters', 'class_history', 'boards', 'threads', 'acts', 'play_post', 'post_kinds', 'poll_latest_ballots', 'face_down', 'visit_quizzes', 'thread_follows',
+  'alerts', 'wallet_events', 'card_ledger', 'settlements', 'ledger', 'ledger_shares'];
+
+/**
+ * Makes the plain and the full fixture once, committed, and answers their ids (design docs/plans/2026-12-03-cold-reads-design.md, section 4: a page with optional parts is
+ * measured on a plain fixture and a full one, and the plain budget is the tight one, since it is what shows the optional parts were not planned).
+ *   - plain: nothing on the board but the thread: no play, poll, spin, visit or rewind, no follow, alert or log row.
+ *   - full: a thread spun from a post that holds plays (three in force, one ended by time and one ended by an admin, whose card_end rides) holds a poll with a ballot from each of four
+ *     characters (the reader's own two among them), an edited post, a live rewind, a back that sprang (its spring rides), cards in force and ended, a quote of the reader's post, and
+ *     a visit by a persona with its written quiz. The two accounts follow both threads and hold alerts, and the reader has log rows (wallet, cards, a settlement's Aura).
+ * None of the new characters is in `presence`, so who is online is still what the base fixture pinned. Everything is written as the SQL suite's own fixtures write it (tests.*), with
+ * the triggers on, so the kept tables (play_post, post_kinds, poll_latest_ballots) are the ones the migrations' triggers keep. A visit's Act is the persona's, dated outside the presence window.
+ */
+function makeShapes(): { plain: Plain; full: Full } {
+  requireRecorded();
+  const tag = `${process.pid}-${Date.now()}`;
+  const out = sql(`
+    do $fx$
+    declare
+      pa uuid := tests.account('cold-${tag}-plain-a');
+      pb uuid := tests.account('cold-${tag}-plain-b');
+      nw uuid := tests.account('cold-${tag}-plain-new');
+      ca uuid := tests.character(pa, 'Cold ${tag} Plain A', 'alpha', now() - interval '60 days');
+      cb uuid := tests.character(pb, 'Cold ${tag} Plain B', 'beta', now() - interval '60 days');
+      pbd uuid; pt uuid; i integer;
+      fr uuid := tests.account('cold-${tag}-full-reader');
+      fo uuid := tests.account('cold-${tag}-full-other');
+      r1 uuid := tests.character(fr, 'Cold ${tag} Full R1', 'alpha', now() - interval '60 days');
+      r2 uuid := tests.character(fr, 'Cold ${tag} Full R2', 'beta', now() - interval '60 days');
+      o1 uuid := tests.character(fo, 'Cold ${tag} Full O1', 'alpha', now() - interval '60 days');
+      o2 uuid := tests.character(fo, 'Cold ${tag} Full O2', 'beta', now() - interval '60 days');
+      chars uuid[] := array[r1, r2, o1, o2];
+      fbd uuid; t0 uuid; t1 uuid; p0 uuid; spun jsonb; ps uuid[] := '{}'; p uuid; poll uuid; s uuid; v uuid; mod uuid; ended uuid; played uuid; cend uuid; quote uuid; edit uuid; ac uuid; ledger_id bigint; sett bigint;
+      origin_at constant timestamptz := now() - interval '30 days';
+      base constant timestamptz := now() - interval '3 hours';
+    begin
+      -- Plain: a board of its own and one thread of 33 posts between the two characters, and nothing else.
+      insert into boards (slug, name) values ('cold-plain-${tag}', 'Cold Plain ${tag}') returning id into pbd;
+      insert into threads (board, title) values (pbd, 'Cold ${tag} plain thread') returning id into pt;
+      for i in 1 .. 33 loop
+        perform tests.post((array[ca, cb])[1 + i % 2], pt, 'Plain post ' || i, now() - interval '2 hours' + i * interval '1 minute');
+      end loop;
+
+      -- Full: the cards it plays (a rewind and a back; the fixtures' sweetie is the plain one).
+      insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, stack, rewind) values ('coldrewind', 'Cold Rewind', 'salty', 'rare', 'cast', '{post}', interval '3 days', 3, 'rare');
+      insert into card_kinds (key, name, alignment, rarity, play, trap, reaches, lasts, stack) values ('coldback', 'Cold Back', 'salty', 'common', 'set', '{"trigger": {"on": "cast"}}', '{post}', null, 1);
+      insert into boards (slug, name) values ('cold-full-${tag}', 'Cold Full ${tag}') returning id into fbd;
+      insert into threads (board, title) values (fbd, 'Cold ${tag} origin thread') returning id into t0;
+      p0 := tests.post(o1, t0, 'The origin post.', origin_at);
+      perform tests.post(r1, t0, 'A reply under the origin.', origin_at + interval '1 hour');
+      -- The reader's second character spins the origin into a thread of its own.
+      perform tests.become(fr);
+      spun := spin(origin => p0, through => r2, title => 'Cold ${tag} spun thread', body => 'Discuss.', at_post => null);
+      perform tests.unbecome();
+      t1 := (select a.thread from acts a where a.id = (spun -> 'act' ->> 'id')::uuid);
+      -- Plays on the origin: two in force, one ended by its time, one ended by an admin (the card_end is a rider of the play).
+      perform tests.act(r1, 'card', t0, '{"card": "sweetie"}', p0, now() - interval '2 days');
+      perform tests.act(o2, 'card', t0, '{"card": "sweetie"}', p0, now() - interval '1 day');
+      perform tests.act(o2, 'card', t0, '{"card": "sweetie"}', p0, now() - interval '12 hours');
+      perform tests.act(o2, 'card', t0, jsonb_build_object('card', 'sweetie', 'ends', now() - interval '5 days'), p0, now() - interval '6 days');
+      ended := tests.act(r1, 'card', t0, '{"card": "sweetie"}', p0, now() - interval '4 days');
+      perform set_config('kayfabb.card_end_writer', 'on', true);
+      perform tests.act(null::uuid, 'card_end', t0, '{"why": "reversed", "by": "admin"}', ended, now() - interval '3 days');
+      perform set_config('kayfabb.card_end_writer', 'off', true);
+
+      -- The spun thread: twenty-four posts from the four characters.
+      for i in 1 .. 24 loop
+        ps := ps || tests.post(chars[1 + i % 4], t1, 'Cold full post ' || i, base + i * interval '1 minute');
+      end loop;
+      -- A public poll of three options on the third post, and a ballot from each of the four characters.
+      poll := tests.act((select a.character from acts a where a.id = ps[3]), 'poll', t1,
+        jsonb_build_object('question', 'Best kart?', 'options', '["Pipe Frame", "Badwagon", "Mach Bike"]'::jsonb, 'pick', 1, 'secret', false, 'closes_at', now() + interval '2 days'), ps[3], base + interval '30 minutes');
+      for i in 1 .. 4 loop
+        perform tests.act(chars[i], 'ballot', t1, jsonb_build_object('picks', jsonb_build_array(i % 3)), poll, base + interval '31 minutes' + i * interval '1 minute');
+      end loop;
+      -- An edited post (past the edit grace), and a live rewind of another post to its first version.
+      edit := tests.act((select a.character from acts a where a.id = ps[4]), 'edit', t1, '{"body": "Cold full post 4, edited."}', ps[4], now() - interval '1 hour');
+      perform tests.act(r1, 'card', t1, jsonb_build_object('card', 'coldrewind', 'reach', 'post', 'ends', now() + interval '2 days', 'rewind_at', rewind_point_at(ps[5], ps[5])), ps[5], now() - interval '30 minutes');
+      -- A back set on a post by the post's own author, and sprung: the spring rides (the sixth post is the first other account's character's).
+      s := tests.act(o1, 'set', t1, '{}', ps[6], base + interval '40 minutes');
+      insert into face_down (play, account, card, post, thread, round, ends_at) values (s, fo, 'coldback', ps[6], t1, 1, now() + interval '2 days');
+      perform tests.act(o1, 'spring', t1, jsonb_build_object('set', s::text, 'card', 'coldback', 'trigger', 'cast', 'did', 'returned'), ps[6], base + interval '41 minutes');
+      -- Plays on posts: in force on two, ended by their time on one, ended by an admin on one.
+      played := tests.act(o1, 'card', t1, '{"card": "sweetie"}', ps[1], base + interval '42 minutes');
+      perform tests.act(o2, 'card', t1, '{"card": "sweetie"}', ps[7], base + interval '43 minutes');
+      perform tests.act(r1, 'card', t1, jsonb_build_object('card', 'sweetie', 'ends', now() - interval '1 hour'), ps[8], base + interval '44 minutes');
+      ac := tests.act(r1, 'card', t1, '{"card": "sweetie"}', ps[9], base + interval '45 minutes');
+      perform set_config('kayfabb.card_end_writer', 'on', true);
+      cend := tests.act(null::uuid, 'card_end', t1, '{"why": "reversed", "by": "admin"}', ac, base + interval '46 minutes');
+      perform set_config('kayfabb.card_end_writer', 'off', true);
+      -- A quote of the reader's first post, by the other account's character.
+      quote := tests.act(o1, 'post', t1, '{"body": "Quoting."}', ps[1], base + interval '47 minutes');
+      -- A visit by a persona on a post, with its written quiz. The persona acts only through the staff writer, and an hour or more before the presence window.
+      insert into characters (name, staff, staff_kind, debuted_at) values ('Cold ${tag} Full Mod', 'cold-full-${tag}', 'persona', now() - interval '60 days') returning id into mod;
+      perform set_config('kayfabb.staff_writer', 'on', true);
+      v := tests.act(mod, 'visit', t1, jsonb_build_object(
+        'charges', jsonb_build_array(jsonb_build_object('rule_number', 1, 'board', fbd::text, 'band', 'minor', 'cause', 'patrol', 'about_act', ps[11]::text)),
+        'ends_at', now() + interval '1 hour', 'challenge', jsonb_build_object('kind', 'quiz'), 'line', 'Looking.'), ps[11], now() - interval '2 hours');
+      perform set_config('kayfabb.staff_writer', 'off', true);
+      perform write_visit_quiz(v, 'bank', 'Which is the heaviest?', '["Stone", "Drum"]'::jsonb, 'Stone');
+
+      -- Both accounts follow both threads; the reader's alerts name a quote, a card on the reader's post and an ended play.
+      insert into thread_follows (account, thread, follow) values (fr, t0, true), (fr, t1, true), (fo, t0, true), (fo, t1, true);
+      insert into alerts (account, kind, act, character, at) values (fr, 'quote', quote, r2, base + interval '48 minutes'), (fr, 'cardOnYours', played, r2, base + interval '49 minutes'), (fr, 'cardEnded', cend, r1, base + interval '50 minutes'),
+        (fo, 'quote', quote, o1, base + interval '51 minutes');
+      -- The reader's log: a wallet, cards bought and played, a settlement's Aura with its shares.
+      insert into wallet_events (account, settlement, kind, change, balance_after, ref, at) values (fr, null, 'refund', 5, 105, null, base + interval '1 hour'), (fr, null, 'refund', 5, 110, null, base + interval '2 hours');
+      insert into card_ledger (account, card, kind, act, price, at) values (fr, 'sweetie', 'bought', null, 5, base + interval '52 minutes'), (fr, 'sweetie', 'played', ac, 5, base + interval '45 minutes');
+      insert into settlements (starts_at, ends_at, season, applied_at) values (now() - interval '2 days', now() - interval '1 day', (select min(id) from seasons), now() - interval '1 day') returning id into sett;
+      insert into ledger (settlement, account, character, reason, amount) values (sett, fr, r2, 'post.reacted', 120) returning id into ledger_id;
+      insert into ledger_shares (ledger, act, quadrant, amount) values (ledger_id, ps[1], 'excitedPositive', 100), (ledger_id, ps[2], 'calmPositive', 20);
+
+      perform set_config('cold.ids', jsonb_build_object(
+        'plain', jsonb_build_object('board', 'cold-plain-${tag}', 'reader', pa, 'other', pb, 'newcomer', nw, 'mine', ca, 'theirs', cb, 'thread', pt),
+        'full', jsonb_build_object('board', 'cold-full-${tag}', 'reader', fr, 'other', fo, 'mine', r1, 'theirs', o1, 'thread', t1, 'origin', t0))::text, false);
+    end $fx$;
+    analyze ${SHAPE_TABLES.join(', ')};
+    select current_setting('cold.ids');`);
+  return JSON.parse(out) as { plain: Plain; full: Full };
+}
+let shaped: { plain: Plain; full: Full } | undefined;
+const shapes = (): { plain: Plain; full: Full } => (shaped ??= makeShapes());
+
 /** What `online` answers: ids, in order. */
 export interface Online { masks: string[]; staff: string[]; }
 /** Who the online boxes would name now: every character with a presence row inside the presence window (hidden ones too, so none is waved through), and every staff persona listed for a post inside it. */
@@ -175,6 +317,9 @@ const HELD = `select json_build_object(
     'caches', count(*) filter (where name = 'CacheMemoryContext'))
   from pg_backend_memory_contexts;`;
 
+/** The SQL that makes the call's caller: the account, or a visitor with no session when `as` is null (`tests.become_anon`). */
+const becomes = (as: string | null): string => (as === null ? 'tests.become_anon()' : `tests.become('${as}')`);
+
 /**
  * What a call kept, in bytes, from what the connection held before it and after it: every context but the catalog cache by the blocks it holds, the catalog cache by
  * the bytes it uses (the header says why). A reading with no CacheMemoryContext, or more than one, throws: the cache would be counted as nothing, or twice.
@@ -205,14 +350,14 @@ export function heldPair(out: string): [Held, Held] {
 /**
  * One cold read: one `sql()` call, so one fresh connection. It reads what the connection's contexts hold as the harness's superuser (the view needs it), then in one
  * transaction becomes the fixture's account, makes the call once and unbecomes, then reads again. Answers what the call kept (`keptBytes`). `call` is a SQL expression
- * and `as` the account that makes it.
+ * and `as` the account that makes it, or null for a visitor with no session.
  */
-export function kept(call: string, as: string): number {
+export function kept(call: string, as: string | null): number {
   requireRecorded();
   const out = sql(`
     ${HELD}
     begin;
-    do $cold$ begin perform tests.become('${as}'); perform ${call}; perform tests.unbecome(); end $cold$;
+    do $cold$ begin perform ${becomes(as)}; perform ${call}; perform tests.unbecome(); end $cold$;
     commit;
     ${HELD}`);
   return keptBytes(...heldPair(out));
@@ -224,11 +369,11 @@ export function kept(call: string, as: string): number {
  * function over its budget names these in the failure, so the message says whether a plan grew or the catalog cache did: planning reads each planned table's
  * statistics into CacheMemoryContext, so the rows the files before this one committed move the figure with no change to any plan.
  */
-export function contexts(call: string, as: string, most = 12): string {
+export function contexts(call: string, as: string | null, most = 12): string {
   requireRecorded();
   return sql(`
     begin;
-    do $cold$ begin perform tests.become('${as}'); perform ${call}; perform tests.unbecome(); end $cold$;
+    do $cold$ begin perform ${becomes(as)}; perform ${call}; perform tests.unbecome(); end $cold$;
     commit;
     select name || coalesce(': ' || left(regexp_replace(ident, '\\s+', ' ', 'g'), 140), '') || ' (' || round(total_bytes / 1024.0) || ' kB'
       || case when name = 'CacheMemoryContext' then ', ' || round(used_bytes / 1024.0) || ' kB used, the figure counted' else '' end || ')'
@@ -237,14 +382,31 @@ export function contexts(call: string, as: string, most = 12): string {
     from pg_statistic s join pg_class c on c.oid = s.starelid where c.relnamespace = 'public'::regnamespace group by starelid, c.reltuples order by sum(pg_column_size(s.*)) desc limit ${most};`);
 }
 
-/** One screen function's call, the account that makes it, and its budget in megabytes to one decimal. */
-interface Budget { call: (f: Fixture) => string; as: (f: Fixture) => string; mb: number; }
+/** The fixtures a case is measured on: `base` (the first, with a persona and plays on a thread of twenty posts), `plain` and `full` (`makeShapes`). */
+type FixtureName = 'base' | 'plain' | 'full';
+/** Every fixture's ids, which a case's call and caller read. */
+interface Ids { base: Fixture; plain: Plain; full: Full; }
+/** One call of a screen function: the fixture it reads, the call, the account that makes it (null for a visitor with no session) and its budget in megabytes to one decimal. */
+interface Case { fixture: FixtureName; call: (i: Ids) => string; as: (i: Ids) => string | null; mb: number; }
 const player = (f: Fixture) => f.player;
 const admin = (f: Fixture) => f.admin;
-const budget = (call: (f: Fixture) => string, as: (f: Fixture) => string, mb: number): Budget => ({ call, as, mb });
+/** A case on the base fixture, the one every screen function has. Its key in the faults is the function's bare name. */
+const budget = (call: (f: Fixture) => string, as: (f: Fixture) => string | null, mb: number): Case => ({ fixture: 'base', call: (i) => call(i.base), as: (i) => as(i.base), mb });
+/** A case on the plain fixture. */
+const onPlain = (call: (f: Plain) => string, as: (f: Plain) => string | null, mb: number): Case => ({ fixture: 'plain', call: (i) => call(i.plain), as: (i) => as(i.plain), mb });
+/** A case on the full fixture. */
+const onFull = (call: (f: Full) => string, as: (f: Full) => string | null, mb: number): Case => ({ fixture: 'full', call: (i) => call(i.full), as: (i) => as(i.full), mb });
+const reader = (f: Plain | Full) => f.reader;
+/** A case's key in the faults and the table: the function's name, and for a case not on the base fixture the fixture beside it, as `thread_page (plain)`. */
+export const caseKey = (name: string, c: { fixture: FixtureName }): string => (c.fixture === 'base' ? name : `${name} (${c.fixture})`);
+/** The function a case's key names. */
+export const caseName = (key: string): string => key.replace(/ \((?:base|plain|full)\)$/u, '');
 
 /**
- * Each screen function, one real call that answers a document; a search read is called with a term and no filter, since the plan it keeps does not depend on the term.
+ * Each screen function, one real call or more that answers a document; a search read is called with a term and no filter, since the plan it keeps does not depend on the term.
+ * Every function has a case on the base fixture; the seven the cold-reads design stages (thread_page, board_page, log_page, boot, profile_page, alerts_page and index_page,
+ * docs/plans/2026-12-03-cold-reads-design.md, sections 4 and 5) have one on the plain fixture and one on the full, whose figures are the two ends of what a read plans: the plain
+ * budget is the tight one, since it is what shows that a part that is optional was not planned when nothing is there.
  * The budgets were re-recorded for #587, when every file began to run on a clone of its own: the figures are the template's and this file's fixture's, and no longer
  * what the files before this one left. They come from the workflow's sql job on Postgres 17, run 45678827582 on e8bf5dc, the first run on clones, and each is rounded
  * up to one decimal plus 0.3 MB. Seven fell by more than the far-under gap: board_page from a budget of 10.4 to a measured 9.167 MB, boot 7.3 to 6.053, index_page
@@ -255,26 +417,32 @@ const budget = (call: (f: Fixture) => string, as: (f: Fixture) => string, mb: nu
  * Before, for #968 (run 45475266814 on c1d072b), the catalog cache began to be counted by what it uses: a function whose call took the cache past a block fell by
  * 1.5 to 2 MB. Counted by blocks, board_page had moved by 2 MB twice, once for a change (0403_departed_personas.sql's two indexes) and once for no change at all,
  * by whether an analyze had run; both were one new block of CacheMemoryContext, which this count no longer reads.
+ * The plain and full cases (2026-12-03) are measured by the rule on a local Postgres 17.11 (the Ubuntu PGDG build, on the template and this file's three fixtures, the kept
+ * figures printed by the red run with every new budget at 0), to be confirmed against the workflow's sql job; a figure that run measures differently is the one
+ * its budget is changed to, as for any other. As who: the reader (an account of that fixture) for every page but `boot` on the plain fixture, which a new account with no
+ * character reads, so that no part of a signed-in player's page is there to plan, and `profile_page`, which on the plain fixture is a plain character read by the other account.
  */
-export const BUDGETS: Record<string, Budget> = {
-  alerts_page: budget(() => 'public.alerts_page(null)', player, 5.4),
-  board_page: budget((f) => `public.board_page('${f.board}', 1, array[]::text[])`, player, 9.5),
-  boot: budget(() => 'public.boot()', player, 6.4),
-  drive_gifts_page: budget(() => `public.drive_gifts_page(gen_random_uuid(), now(), 'ffffffff-ffff-ffff-ffff-ffffffffffff')`, player, 2.3),
-  index_page: budget(() => 'public.index_page()', player, 5.9),
-  log_page: budget(() => 'public.log_page(null)', player, 13.7),
-  my_characters_page: budget(() => 'public.my_characters_page()', player, 3.6),
-  profile_page: budget((f) => `public.profile_page('${f.theirs}')`, player, 5.8),
-  queue_page: budget(() => 'public.queue_page()', admin, 4.1),
-  record_page: budget((f) => `public.record_page('${f.mine}', 'post', 1)`, player, 5.7),
-  results_page: budget(() => 'public.results_page(1, 1)', player, 0.7),
-  search_posts: budget(() => `public.search_posts('post', null, null, null, null, false, null, null, 5)`, player, 5.6),
-  search_suggest: budget(() => `public.search_suggest('co', null, null, false, 5)`, player, 3.0),
-  search_threads: budget(() => `public.search_threads('cold', null, null, null, null, false, null, null, 5)`, player, 6.1),
-  season_page: budget(() => `public.season_page('rankings', null, null, 1)`, player, 2.7),
-  thread_page: budget((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, player, 15.1),
-  updates_page: budget(() => 'public.updates_page(null, null, null)', player, 2.1),
+export const BUDGETS: Record<string, Case[]> = {
+  alerts_page: [budget(() => 'public.alerts_page(null)', player, 5.4), onPlain(() => 'public.alerts_page(null)', reader, 5.6), onFull(() => 'public.alerts_page(null)', reader, 6.0)],
+  board_page: [budget((f) => `public.board_page('${f.board}', 1, array[]::text[])`, player, 9.5), onPlain((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 9.3), onFull((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 9.3)],
+  boot: [budget(() => 'public.boot()', player, 6.4), onPlain(() => 'public.boot()', (f) => f.newcomer, 6.6), onFull(() => 'public.boot()', reader, 6.8)],
+  drive_gifts_page: [budget(() => `public.drive_gifts_page(gen_random_uuid(), now(), 'ffffffff-ffff-ffff-ffff-ffffffffffff')`, player, 2.3)],
+  index_page: [budget(() => 'public.index_page()', player, 5.9), onPlain(() => 'public.index_page()', reader, 6.3), onFull(() => 'public.index_page()', reader, 6.3)],
+  log_page: [budget(() => 'public.log_page(null)', player, 13.7), onPlain(() => 'public.log_page(null)', reader, 13.5), onFull(() => 'public.log_page(null)', reader, 13.9)],
+  my_characters_page: [budget(() => 'public.my_characters_page()', player, 3.6)],
+  profile_page: [budget((f) => `public.profile_page('${f.theirs}')`, player, 5.8), onPlain((f) => `public.profile_page('${f.theirs}')`, reader, 6.2), onFull((f) => `public.profile_page('${f.theirs}')`, reader, 6.2)],
+  queue_page: [budget(() => 'public.queue_page()', admin, 4.1)],
+  record_page: [budget((f) => `public.record_page('${f.mine}', 'post', 1)`, player, 5.7)],
+  results_page: [budget(() => 'public.results_page(1, 1)', player, 0.7)],
+  search_posts: [budget(() => `public.search_posts('post', null, null, null, null, false, null, null, 5)`, player, 5.6)],
+  search_suggest: [budget(() => `public.search_suggest('co', null, null, false, 5)`, player, 3.0)],
+  search_threads: [budget(() => `public.search_threads('cold', null, null, null, null, false, null, null, 5)`, player, 6.1)],
+  season_page: [budget(() => `public.season_page('rankings', null, null, 1)`, player, 2.7)],
+  thread_page: [budget((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, player, 15.1), onPlain((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 15.4), onFull((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 17.2)],
+  updates_page: [budget(() => 'public.updates_page(null, null, null)', player, 2.1)],
 };
+/** Every case's key and budget in megabytes, in the order of BUDGETS. */
+export const budgetList = (): Record<string, number> => Object.fromEntries(Object.entries(BUDGETS).flatMap(([n, cs]) => cs.map((c) => [caseKey(n, c), c.mb] as const)));
 
 /** A budget is its measurement rounded up to one decimal, plus this much room (megabytes). */
 const ROOM_MB = 0.3;
@@ -282,22 +450,24 @@ const ROOM_MB = 0.3;
 const FLOOR_MB = 2 * ROOM_MB;
 
 /**
- * One line for each fault: a screen function with no budget; a budget for a name that is no screen function; a measurement over its budget; a measurement under its
- * budget by more than the larger of a tenth of the budget and FLOOR_MB, so the budget is to be lowered. `budgets` and `measured` are in megabytes; a figure prints with
+ * One line for each fault: a screen function with no case (of any fixture); a case for a name that is no screen function; a measurement over its budget; a measurement under its
+ * budget by more than the larger of a tenth of the budget and FLOOR_MB, so the budget is to be lowered. `budgets` and `measured` are in megabytes, by the case's key (`caseKey`:
+ * the function's name, and the fixture in parentheses for a case that is not on the base fixture), and a fault names the case by that key; a figure prints with
  * three decimals so a small excess is visible.
  */
 export function budgetFaults(names: string[], budgets: Record<string, number>, measured: Record<string, number>): string[] {
   const out: string[] = [];
+  const named = new Set(Object.keys(budgets).map(caseName));
   for (const n of [...names].sort()) {
-    if (!(n in budgets)) out.push(`${n}: it is a screen function with no budget`);
+    if (!named.has(n)) out.push(`${n}: it is a screen function with no budget`);
   }
-  for (const n of Object.keys(budgets).sort()) {
-    if (!names.includes(n)) out.push(`${n}: it has a budget and is no screen function`);
-    const m = measured[n];
+  for (const k of Object.keys(budgets).sort()) {
+    if (!names.includes(caseName(k))) out.push(`${k}: it has a budget and is no screen function`);
+    const m = measured[k];
     if (m === undefined) continue;
-    const b = budgets[n]!;
-    if (m > b) out.push(`${n}: it kept ${m.toFixed(3)} MB, over its budget of ${b.toFixed(3)} MB`);
-    else if (b - m > Math.max(b / 10, FLOOR_MB)) out.push(`${n}: it kept ${m.toFixed(3)} MB, far under its budget of ${b.toFixed(3)} MB; lower the budget`);
+    const b = budgets[k]!;
+    if (m > b) out.push(`${k}: it kept ${m.toFixed(3)} MB, over its budget of ${b.toFixed(3)} MB`);
+    else if (b - m > Math.max(b / 10, FLOOR_MB)) out.push(`${k}: it kept ${m.toFixed(3)} MB, far under its budget of ${b.toFixed(3)} MB; lower the budget`);
   }
   return out;
 }
@@ -313,20 +483,22 @@ test('requireRecorded refuses a Postgres that is not the one the budgets were re
 
 test('every screen function keeps within its budget on a cold read, and no budget is far above it', () => {
   const f = fixture();
+  // The plain and the full fixture are made only when the first case on one is reached, after every case on the base fixture: their rows and the statistics analyzed for them are
+  // in the catalog cache of the cases that follow, and the base figures are the template's and the base fixture's, as they were recorded.
+  const ids: Ids = { base: f, get plain() { return shapes().plain; }, get full() { return shapes().full; } };
   const names = screenNames(sql);
   const measured: Record<string, number> = {};
   const own = { mask: f.theirs, persona: f.persona };
   assert.deepEqual(onlineFaults(online(), own), [], 'who is online is not what the fixture pinned, before the first measurement');
-  for (const n of names) {
-    const b = BUDGETS[n];
-    if (b) measured[n] = mb(kept(b.call(f), b.as(f)));
-  }
+  const cases = names.flatMap((n) => (BUDGETS[n] ?? []).map((c) => ({ key: caseKey(n, c), c })));
+  const baseFirst = [...cases.filter(({ c }) => c.fixture === 'base'), ...cases.filter(({ c }) => c.fixture !== 'base')];
+  for (const { key, c } of baseFirst) measured[key] = mb(kept(c.call(ids), c.as(ids)));
   assert.deepEqual(onlineFaults(online(), own), [], 'who is online is not what the fixture pinned, after the last measurement');
-  const table = names.map((n) => `${n}: ${n in measured ? measured[n]!.toFixed(3) : 'not measured'} MB`).join('\n');
-  const budgets = Object.fromEntries(Object.entries(BUDGETS).map(([n, b]) => [n, b.mb]));
+  const table = [...names.filter((n) => !(n in BUDGETS)).map((n) => `${n}: not measured`), ...cases.map(({ key }) => `${key}: ${measured[key]!.toFixed(3)} MB`)].sort().join('\n');
+  const budgets = budgetList();
   const faults = budgetFaults(names, budgets, measured);
-  const over = names.filter((n) => n in measured && measured[n]! > budgets[n]!);
-  const where = over.map((n) => `\n${n}, its largest contexts on a cold read:\n${contexts(BUDGETS[n]!.call(f), BUDGETS[n]!.as(f))}`).join('');
+  const over = cases.filter(({ key }) => measured[key]! > budgets[key]!);
+  const where = over.map(({ key, c }) => `\n${key}, its largest contexts on a cold read:\n${contexts(c.call(ids), c.as(ids))}`).join('');
   assert.deepEqual(faults, [], `${faults.join('\n')}\nmeasured:\n${table}${where}`);
   console.log(`measured (MB kept by a fresh connection after the first call):\n${table}`);
 });
@@ -340,7 +512,7 @@ test('the guard names a function that reads acts_public thirty times as over thr
   try {
     sql(create);
     const m = mb(kept('public.cold_poison_page()', f.player));
-    const budget = BUDGETS.thread_page?.mb ?? 0;
+    const budget = BUDGETS.thread_page?.find((c) => c.fixture === 'base')?.mb ?? 0;
     const faults = budgetFaults(['cold_poison_page'], { cold_poison_page: budget }, { cold_poison_page: m });
     assert.ok(faults.some((x) => /^cold_poison_page: it kept [\d.]+ MB, over its budget of/.test(x)), `kept ${m.toFixed(3)} MB against thread_page's ${budget.toFixed(3)} MB: ${JSON.stringify(faults)}`);
   } finally {
@@ -399,6 +571,26 @@ test('budgetFaults names a function with no budget, a budget with no function an
   assert.deepEqual(budgetFaults(['a_page'], { a_page: 10 }, { a_page: 10 }), [], 'at the budget is allowed');
   assert.equal(budgetFaults(['a_page'], { a_page: 10 }, { a_page: 10.1 }).length, 1, 'over by a tenth of a megabyte is a fault');
   assert.match(budgetFaults(['a_page'], { a_page: 10 }, { a_page: 10.1234 })[0]!, /kept 10.123 MB, over its budget of 10.000 MB/, 'a fault prints three decimals');
+});
+
+test('budgetFaults names a case with its fixture, takes a function with one case of any fixture as budgeted, and every screen function has a base case', () => {
+  const budgets = { 'a_page': 10, 'a_page (plain)': 4, 'a_page (full)': 12, 'b_page (plain)': 3, 'gone_page (full)': 5 };
+  const measured = { 'a_page': 10, 'a_page (plain)': 4.5, 'a_page (full)': 7, 'b_page (plain)': 3, 'gone_page (full)': 5 };
+  assert.deepEqual(budgetFaults(['a_page', 'b_page', 'c_page'], budgets, measured), [
+    'c_page: it is a screen function with no budget',
+    'a_page (full): it kept 7.000 MB, far under its budget of 12.000 MB; lower the budget',
+    'a_page (plain): it kept 4.500 MB, over its budget of 4.000 MB',
+    'gone_page (full): it has a budget and is no screen function',
+  ]);
+  assert.equal(caseKey('a_page', { fixture: 'base' }), 'a_page');
+  assert.equal(caseKey('a_page', { fixture: 'full' }), 'a_page (full)');
+  assert.equal(caseName('a_page (plain)'), 'a_page');
+  assert.equal(caseName('a_page'), 'a_page');
+  // The seven pages the design stages have the plain and the full case, beside the base one; each is on its own fixture, and no function is without a base case.
+  for (const n of ['thread_page', 'board_page', 'log_page', 'boot', 'profile_page', 'alerts_page', 'index_page']) {
+    assert.deepEqual(BUDGETS[n]!.map((c) => c.fixture), ['base', 'plain', 'full'], `${n} has a base, a plain and a full case`);
+  }
+  for (const [n, cs] of Object.entries(BUDGETS)) assert.ok(cs.some((c) => c.fixture === 'base'), `${n} has no case on the base fixture`);
 });
 
 test('the far-under gap is the larger of a tenth of the budget and 0.6 MB', () => {
