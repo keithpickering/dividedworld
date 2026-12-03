@@ -209,7 +209,7 @@ h1{font:400 112px/0.95 Anton,sans-serif;text-transform:uppercase;letter-spacing:
 .v-a4 .menu .on{color:var(--cyan-text);background:rgba(25,224,255,.09);box-shadow:inset 0 -3px 0 var(--cyan)}
 .v-a4 .head{padding-top:40px}
 .v-a4 .lock{position:relative;padding:20px 60px 0 64px;margin-left:-64px}
-.v-a4 .lock::before{content:'';position:absolute;z-index:-1;inset:0 0 0 -40px;transform:skewX(-10deg);transform-origin:bottom;background:radial-gradient(520px circle at var(--lx,80%) var(--ly,0%),rgba(200,175,255,.26),transparent 70%),rgba(84,34,196,.56);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);box-shadow:inset 0 1px 0 rgba(228,210,255,.5)}
+.v-a4 .lock::before{content:'';position:absolute;z-index:-1;inset:0 0 0 -40px;transform:skewX(-10deg);transform-origin:bottom;background:radial-gradient(520px circle at var(--lx,80%) var(--ly,0%),rgba(190,215,255,.20),transparent 70%),linear-gradient(180deg,rgba(40,84,206,.34),rgba(74,44,202,.44) 55%,rgba(98,38,208,.52));-webkit-backdrop-filter:blur(20px) saturate(1.5);backdrop-filter:blur(20px) saturate(1.5);box-shadow:inset 0 1px 0 rgba(206,226,255,.45)}
 .v-a4 .lock::after{content:'';position:absolute;top:0;bottom:0;right:-24px;width:8px;transform:skewX(-10deg);transform-origin:bottom;background:linear-gradient(180deg,#f4feff,#8fefff 16%,#19e3ff 55%,#0b9fbd);box-shadow:0 0 18px rgba(25,227,255,.6)}
 .v-a4 h1{transform:skewX(-7deg);transform-origin:left bottom;color:#fff;padding-bottom:10px}
 .v-a4 .fact{position:relative;margin-left:-64px;padding:8px 56px 8px 64px;display:inline-block}
@@ -243,11 +243,29 @@ h1{font:400 112px/0.95 Anton,sans-serif;text-transform:uppercase;letter-spacing:
 .pick span{display:none}
 .pick button{padding:6px 10px;font-size:14px}
 @media (prefers-reduced-motion:reduce){.fog,.floorfog svg{animation:none!important}}
-@media (max-width:900px){.v-a4 .lock,.v-a4 .fact{margin-left:-18px;padding-left:18px}.v-a4 .lock{padding-right:28px}.v-a4 .lock::after{right:-14px;width:6px}.v-a4 .fact{padding-right:28px}.v-a4 .menu .back{white-space:nowrap}.v-a4 .stand{font-size:30px}.v-a4 .row{padding-right:14px}.v-a4 .row.cursor{margin:0 -10px;padding:8px 24px 8px 10px}.v-a4 .name{gap:8px;font-size:22px}.v-a4 .legend{display:none}.v-a3 .lock,.v-a3 .fact{margin-left:-18px;padding-left:18px}.v-a2 .lock,.v-a2 .fact{margin-left:-18px;padding-left:18px}.page{padding:0 18px}h1{font-size:64px}.menu a:not(.back):not(.on){display:none}.cols{display:none}.row{grid-template-columns:64px 1fr auto;row-gap:2px;padding-top:8px;padding-bottom:8px}.row .rank{grid-column:2}.row .delta{display:none}.v-a .lock,.v-a .fact{margin-left:-18px;padding-left:18px}.v-b .head{margin:0 -18px;padding:24px 18px}}
+
+/* one seam, on the menu bar and on the HUD's top edge */
+.seam,.hudspec,.pick .sm{display:none}
+.v-a4 .menu::after{display:none}
+.v-a4 .seam{display:block;position:absolute;left:0;width:100%;overflow:visible;pointer-events:none}
+.v-a4 .menu .seam{bottom:-20px;height:40px}
+.seam polyline{fill:none}
+.v-a4 .hudspec{display:block;margin-top:72px}
+.hudspec>p{margin:0 64px 14px;font-size:20px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--ink2)}
+.hudwrap{position:relative;height:104px}
+.hudwrap .seam{top:-20px;height:124px}
+.hud{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:space-between;padding:0 64px 22px;font-weight:800;font-size:22px;text-transform:uppercase;letter-spacing:.07em;background:rgba(6,8,18,.55);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);clip-path:polygon(0 24px,var(--ta) 24px,var(--tb) 0,var(--tc) 0,var(--td) 24px,100% 24px,100% 100%,0 100%)}
+.hud .orbs{position:absolute;left:50%;top:22px;transform:translateX(-50%);display:flex;gap:14px}
+.hud .orbs i{width:30px;height:30px;border-radius:50%;background:var(--gold)}
+.hud .orbs i.off{background:rgba(255,255,255,.14)}
+.v-a4 .pick .sm{display:inline-block}
+.pick .sm.lab{display:none}
+.v-a4 .pick .sm.lab{display:inline;margin:0 2px 0 14px;color:#bbb;font-size:14px;max-width:none}
+@media (max-width:900px){.hudspec>p{margin:0 18px 14px}.hud{padding:0 18px 22px;font-size:20px}.hud .hand{display:none}.v-a4 .lock,.v-a4 .fact{margin-left:-18px;padding-left:18px}.v-a4 .lock{padding-right:28px}.v-a4 .lock::after{right:-14px;width:6px}.v-a4 .fact{padding-right:28px}.v-a4 .menu .back{white-space:nowrap}.v-a4 .stand{font-size:30px}.v-a4 .row{padding-right:14px}.v-a4 .row.cursor{margin:0 -10px;padding:8px 24px 8px 10px}.v-a4 .name{gap:8px;font-size:22px}.v-a4 .legend{display:none}.v-a3 .lock,.v-a3 .fact{margin-left:-18px;padding-left:18px}.v-a2 .lock,.v-a2 .fact{margin-left:-18px;padding-left:18px}.page{padding:0 18px}h1{font-size:64px}.menu a:not(.back):not(.on){display:none}.cols{display:none}.row{grid-template-columns:64px 1fr auto;row-gap:2px;padding-top:8px;padding-bottom:8px}.row .rank{grid-column:2}.row .delta{display:none}.v-a .lock,.v-a .fact{margin-left:-18px;padding-left:18px}.v-b .head{margin:0 -18px;padding:24px 18px}}
 </style></head><body>
 <div class="stage v-a4" id="stage">
  <div class="bg"></div><canvas class="gl" aria-hidden="true"></canvas><div class="grainpng"></div><div class="floorfog"><svg class="f1" preserveAspectRatio="none" viewBox="0 0 1600 700" aria-hidden="true"><filter id="ff1" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".0035 .011" numOctaves="6" seed="4"/><feColorMatrix values="0 0 0 0 .58  0 0 0 0 .26  0 0 0 0 1  2.6 0 0 0 -1.05"/><feGaussianBlur stdDeviation="2.5"/></filter><rect width="1600" height="700" filter="url(#ff1)"/></svg><svg class="f2" preserveAspectRatio="none" viewBox="0 0 1600 700" aria-hidden="true"><filter id="ff2" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".007 .02" numOctaves="5" seed="23"/><feColorMatrix values="0 0 0 0 .80  0 0 0 0 .62  0 0 0 0 1  3 0 0 0 -1.5"/><feGaussianBlur stdDeviation="1.5"/></filter><rect width="1600" height="700" filter="url(#ff2)"/></svg></div><div class="arena"><svg class="fog" preserveAspectRatio="none" viewBox="0 0 1600 1000" aria-hidden="true"><filter id="fog" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".0045 .009" numOctaves="5" seed="11"/><feColorMatrix values="0 0 0 0 .72  0 0 0 0 .80  0 0 0 0 .92  1.9 0 0 0 -.78"/><feGaussianBlur stdDeviation="6"/></filter><rect width="1600" height="1000" filter="url(#fog)"/></svg><div class="beam b1"></div><div class="beam b2"></div><div class="beam b3"></div><div class="beam b4"></div><div class="truss"></div><div class="floor"></div><div class="vig"></div></div><div class="grain"></div>
- <nav class="menu" aria-label="Menu"><a class="back" href="#"><b>Esc · Back to the board</b></a><a href="#"><b>Alerts</b></a><a href="#"><b>Vending Machine</b></a><a href="#"><b>My characters</b></a><a class="on" href="#"><b>Season</b></a><a href="#"><b>My log</b></a><a href="#"><b>Guide</b></a><a href="#"><b>Settings</b></a></nav>
+ <nav class="menu" aria-label="Menu"><a class="back" href="#"><b>Esc · Back to the board</b></a><a href="#"><b>Alerts</b></a><a href="#"><b>Vending Machine</b></a><a href="#"><b>My characters</b></a><a class="on" href="#"><b>Season</b></a><a href="#"><b>My log</b></a><a href="#"><b>Guide</b></a><a href="#"><b>Settings</b></a><svg class="seam" data-seam="menu" aria-hidden="true"></svg></nav>
  <main class="page">
   <div class="head">
    <div><div class="lock"><h1>Season 1</h1></div><p class="fact">Day 12 of 30 · settles at 08:00 UTC</p></div>
@@ -265,20 +283,21 @@ h1{font:400 112px/0.95 Anton,sans-serif;text-transform:uppercase;letter-spacing:
   </div></section>
   <p class="legend"><span><kbd>↑</kbd><kbd>↓</kbd>Move</span><span><kbd>Enter</kbd>Open profile</span><span><kbd>Esc</kbd>Back to the board</span></p>
  </main>
+ <div class="hudspec"><p>Specimen · the HUD's top edge in the same seam</p><div class="hudwrap"><div class="hud"><span>Pipewrench · Midcarder</span><span class="orbs" aria-hidden="true"><i></i><i></i><i></i><i class="off"></i><i class="off"></i></span><span class="hand">Hand · 3 cards</span></div><svg class="seam" data-seam="hud" aria-hidden="true"></svg></div></div>
 </div>
-<div class="pick" role="group" aria-label="Which version"><button data-v="today">Today</button><button data-v="a4" aria-pressed="true">A4 · One light</button><button data-v="a3">A3 · Flat + smoke</button><button data-v="a2">A2 · Layer styles</button><button data-v="a">A · Flat</button><span id="note"></span></div>
+<div class="pick" role="group" aria-label="Which version"><button data-v="today">Today</button><button data-v="a4" aria-pressed="true">A4 · One light</button><button data-v="a3">A3 · Flat + smoke</button><button data-v="a2">A2 · Layer styles</button><button data-v="a">A · Flat</button><span class="sm lab">Seam</span><button class="sm" data-seam-mode="one" aria-pressed="true">One · lit</button><button class="sm" data-seam-mode="prod">Prod</button><button class="sm" data-seam-mode="pen">Pen</button><span id="note"></span></div>
 <script>
 const notes={today:'Roughly what ships now: blurred violet smoke, halo title, glowing selection, hairline table.',a3:'Flat by default. The color is back in the ground: house-violet stage smoke at the floor, seen through translucent plates. One thing is filled and lit, the cursor (here on Pipewrench); current tabs are only cyan ink and a bar.',a4:'',a2:'A with materials: fog and spotlights from above, a cyan floor glow, smoked-glass plates with a lit top edge and dot texture, metal medal blocks, a glossy selected plate. Glow comes from lit things only.',a:'Neutral ground, directional grained haze, violet as the title slab. Only objects (rows, tabs, tags) are plates; running text stands on the ground.',b:'No haze. A violet halftone header band, and every block of content on its own opaque plate.',c:'Today\'s layout and violet, with the smoke given direction and grain and every glow removed.'};
 const stage=document.getElementById('stage'),note=document.getElementById('note');
-function show(v){stage.className='stage v-'+v;document.querySelectorAll('.pick button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));note.textContent=notes[v];}
-document.querySelectorAll('.pick button').forEach(b=>b.onclick=()=>show(b.dataset.v));
+function show(v){stage.className='stage v-'+v;document.querySelectorAll('.pick button[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));note.textContent=notes[v];}
+document.querySelectorAll('.pick button[data-v]').forEach(b=>b.onclick=()=>show(b.dataset.v));
 const _v=new URLSearchParams(location.search).get('v')||'a4';
 show(_v);
 
 /* ---- A4: the lit atmosphere and the light ---- */
 (function(){
 const cv=document.querySelector('.gl');let gl=null;try{gl=cv.getContext('webgl',{antialias:false,alpha:false});}catch(e){}
-const FS=`precision highp float;uniform vec2 R;uniform float T;uniform vec2 L;uniform float TOP;
+const FS=`precision highp float;uniform vec2 R;uniform float T;uniform vec2 L;uniform float TOP;uniform vec4 SL;
 float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(hash(i),hash(i+vec2(1.,0.)),u.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),u.x),u.y);}
 const mat2 M=mat2(1.6,1.2,-1.2,1.6);
@@ -300,7 +319,7 @@ void main(){vec2 uv=gl_FragCoord.xy/R;float a=R.x/R.y;vec2 P=vec2(uv.x*a,uv.y);f
  vec3 cF=vec3(.47,.16,1.);float hot=exp(-uv.y*10.)*.42;vec3 cHot=vec3(.78,.60,1.);
  float kx=(uv.x-.07)/.16;float kick=exp(-uv.y*7.)*exp(-kx*kx)*.22;vec3 cK=vec3(.10,.80,1.);
  vec2 lp=vec2(L.x*a,L.y);float ld=length(P-lp);float pl=.16/(1.+22.*ld*ld);vec3 cP=vec3(.42,.84,1.);
- vec3 light=cH*horizon*1.35+cF*floorL*.82+cHot*hot+cK*kick+cP*pl;
+ vec2 sd=(uv-SL.xy)/SL.zw;float slab=exp(-dot(sd,sd));vec3 light=cH*horizon*1.35*(1.-.55*slab)+cF*floorL*.82+cHot*hot+cK*kick+cP*pl+vec3(.34,.20,.95)*slab*.62;
  float height=mix(1.,.24,smoothstep(0.,.72,uv.y))+.5*smoothstep(.62,1.,uv.y);
  float dens=height*(far*.42+near*.85)+.09;
  vec3 base=mix(vec3(.026,.019,.052),vec3(.010,.032,.066),smoothstep(0.,1.,uv.y));
@@ -313,30 +332,50 @@ void main(){vec2 uv=gl_FragCoord.xy/R;float a=R.x/R.y;vec2 P=vec2(uv.x*a,uv.y);f
  float v=length((uv-.5)*vec2(1.05,1.15));col*=mix(1.,.5,smoothstep(.38,.98,v));
  col+=(hash(gl_FragCoord.xy+fract(t)*91.)-.5)*.016;
  gl_FragColor=vec4(col,1.);}`;
-let prog,uR,uT,uL,uTop,ok=false;
+let prog,uR,uT,uL,uTop,uSL,ok=false;
 if(gl){const sh=(ty,src)=>{const o=gl.createShader(ty);gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.warn(gl.getShaderInfoLog(o));return o;};
  prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);
  ok=gl.getProgramParameter(prog,gl.LINK_STATUS);
  if(ok){gl.useProgram(prog);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);const l=gl.getAttribLocation(prog,'p');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,2,gl.FLOAT,false,0,0);
-  uR=gl.getUniformLocation(prog,'R');uT=gl.getUniformLocation(prog,'T');uL=gl.getUniformLocation(prog,'L');uTop=gl.getUniformLocation(prog,'TOP');}}
+  uR=gl.getUniformLocation(prog,'R');uT=gl.getUniformLocation(prog,'T');uL=gl.getUniformLocation(prog,'L');uTop=gl.getUniformLocation(prog,'TOP');uSL=gl.getUniformLocation(prog,'SL');}}
 if(!ok)cv.style.display='none';
 const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const light={x:innerWidth*.72,y:innerHeight*.62,tx:innerWidth*.72,ty:innerHeight*.62,touched:false};
 function aim(){const c=document.querySelector('.row.cursor');if(c&&!light.touched){const r=c.getBoundingClientRect();light.tx=r.left+r.width*.74;light.ty=r.top+r.height*.4;}}
 addEventListener('pointermove',e=>{light.touched=true;light.tx=e.clientX;light.ty=e.clientY;});
+document.documentElement.addEventListener('pointerleave',()=>{light.touched=false;aim();});
 function size(){const s=.62;cv.width=Math.max(2,Math.round(innerWidth*s));cv.height=Math.max(2,Math.round(innerHeight*s));if(ok)gl.viewport(0,0,cv.width,cv.height);}
 addEventListener('resize',size);size();
 function place(){document.documentElement.style.setProperty('--mxp',(light.x/innerWidth*100).toFixed(2)+'%');const m=document.querySelector('.menu');if(m)m.style.setProperty('--mxp',(light.x/innerWidth*100).toFixed(2)+'%');
  document.querySelectorAll('.lock,.pane>.glass,.row.cursor').forEach(el=>{const r=el.getBoundingClientRect();el.style.setProperty('--lx',(light.x-r.left).toFixed(1)+'px');el.style.setProperty('--ly',(light.y-r.top).toFixed(1)+'px');});}
+
+/* one seam: geometry from prod (a thin core that follows the HUD's tab), lighting from the pen (it is lit along its length) */
+const seams=[...document.querySelectorAll('svg.seam')];let seamMode=new URLSearchParams(location.search).get('seam')||'one';
+function seamBuild(){seams.forEach((sv,i)=>{const W=innerWidth,hud=sv.dataset.seam==='hud';let pts;
+ if(hud){const c=W/2,a=c-128,b=a+28,d=c+128,cc=d-28;const h=sv.parentNode.querySelector('.hud');h.style.setProperty('--ta',a+'px');h.style.setProperty('--tb',b+'px');h.style.setProperty('--tc',cc+'px');h.style.setProperty('--td',d+'px');pts=`0,44 ${a},44 ${b},20 ${cc},20 ${d},44 ${W},44`;}
+ else pts=`0,20 ${W},20`;
+ const pen='<stop offset="0" stop-color="#1f3044"/><stop offset=".25" stop-color="#347eb5"/><stop offset=".42" stop-color="#9af9ff"/><stop offset=".5" stop-color="#347eb5"/><stop offset=".6" stop-color="#9af9ff"/><stop offset="1" stop-color="#1f3044"/>';
+ sv.innerHTML=`<defs><linearGradient id="sgc${i}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${W}" y2="0">${'<stop/>'.repeat(7)}</linearGradient><linearGradient id="sgb${i}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${W}" y2="0">${'<stop stop-color="#19e3ff"/>'.repeat(3)}</linearGradient><linearGradient id="sgp${i}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${W}" y2="0">${pen}</linearGradient><filter id="sgf${i}" filterUnits="userSpaceOnUse" x="-20" y="-40" width="${W+40}" height="140"><feGaussianBlur stdDeviation="5"/></filter></defs><polyline class="s-bloom" points="${pts}" filter="url(#sgf${i})"/><polyline class="s-core" points="${pts}"/><polyline class="s-hi" points="${pts}" transform="translate(0,3.5)"/>`;
+ const q=c=>sv.querySelector(c),bl=q('.s-bloom'),co=q('.s-core'),hi=q('.s-hi');
+ if(seamMode==='prod'){bl.setAttribute('stroke','#19e3ff');bl.setAttribute('stroke-width',6);bl.setAttribute('opacity',.7);co.setAttribute('stroke','#d9fbff');co.setAttribute('stroke-width',1.5);hi.setAttribute('stroke','none');}
+ else if(seamMode==='pen'){bl.setAttribute('stroke','none');co.setAttribute('stroke',`url(#sgp${i})`);co.setAttribute('stroke-width',5);hi.setAttribute('stroke','rgba(255,255,255,.3)');hi.setAttribute('stroke-width',1);}
+ else{bl.setAttribute('stroke',`url(#sgb${i})`);bl.setAttribute('stroke-width',7);co.setAttribute('stroke',`url(#sgc${i})`);co.setAttribute('stroke-width',2);hi.setAttribute('stroke','none');}
+ });seamLight(true);}
+let seamH=-1;
+function seamLight(force){if(seamMode!=='one')return;const h=Math.min(1,Math.max(0,light.x/innerWidth));if(!force&&Math.abs(h-seamH)<.0005)return;seamH=h;const cl=v=>Math.min(1,Math.max(0,v)).toFixed(4);
+ const core=[[0,'#1b3048'],[h-.26,'#2b6c9e'],[h-.07,'#8fefff'],[h,'#f6feff'],[h+.07,'#8fefff'],[h+.26,'#2b6c9e'],[1,'#1b3048']],bloom=[[h-.17,0],[h,.8],[h+.17,0]];
+ seams.forEach((sv,i)=>{sv.querySelectorAll('#sgc'+i+' stop').forEach((st,k)=>{st.setAttribute('offset',cl(core[k][0]));st.setAttribute('stop-color',core[k][1]);});sv.querySelectorAll('#sgb'+i+' stop').forEach((st,k)=>{st.setAttribute('offset',cl(bloom[k][0]));st.setAttribute('stop-opacity',bloom[k][1]);});});}
+document.querySelectorAll('.pick button[data-seam-mode]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.seamMode===seamMode);b.onclick=()=>{seamMode=b.dataset.seamMode;document.querySelectorAll('.pick button[data-seam-mode]').forEach(x=>x.setAttribute('aria-pressed',x===b));seamBuild();};});
+addEventListener('resize',seamBuild);
 let last=0,t0=performance.now();
 function frame(now){requestAnimationFrame(frame);if(!stage.classList.contains('v-a4'))return;if(now-last<33)return;last=now;
- light.x+=(light.tx-light.x)*.16;light.y+=(light.ty-light.y)*.16;place();
- if(!ok)return;const T=still?12.:(now-t0)/1000+12.;gl.uniform2f(uR,cv.width,cv.height);gl.uniform1f(uT,T);gl.uniform2f(uL,light.x/innerWidth,1-light.y/innerHeight);gl.uniform1f(uTop,84/innerHeight);gl.drawArrays(gl.TRIANGLES,0,3);}
+ light.x+=(light.tx-light.x)*.16;light.y+=(light.ty-light.y)*.16;place();seamLight();
+ if(!ok)return;const T=still?12.:(now-t0)/1000+12.;gl.uniform2f(uR,cv.width,cv.height);gl.uniform1f(uT,T);gl.uniform2f(uL,light.x/innerWidth,1-light.y/innerHeight);gl.uniform1f(uTop,84/innerHeight);{const r=document.querySelector('.lock').getBoundingClientRect();gl.uniform4f(uSL,(r.left+r.width*.5)/innerWidth,1-(r.top+r.height*.55)/innerHeight,Math.max(r.width,200)*.62/innerWidth,r.height*1.15/innerHeight);}gl.drawArrays(gl.TRIANGLES,0,3);}
 const rows=[...document.querySelectorAll('.row')];
 function setCursor(r){rows.forEach(x=>x.classList.toggle('cursor',x===r));}
 rows.forEach(r=>r.addEventListener('pointerenter',()=>{if(stage.classList.contains('v-a4'))setCursor(r);}));
 addEventListener('keydown',e=>{if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;const i=rows.findIndex(r=>r.classList.contains('cursor'));const n=rows[Math.max(0,Math.min(rows.length-1,i+(e.key==='ArrowDown'?1:-1)))];setCursor(n);light.touched=false;aim();e.preventDefault();});
-aim();light.x=light.tx;light.y=light.ty;requestAnimationFrame(frame);
+aim();light.x=light.tx;light.y=light.ty;seamBuild();requestAnimationFrame(frame);
 })();
 
 //show(new URLSearchParams(location.search).get('v')||'a4');
