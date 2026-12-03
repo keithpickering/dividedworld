@@ -69,8 +69,8 @@ Asked with a picture of the HUD with and without its glows, and answered "Ambien
 - **The one bloom is also drawn on what was just earned.** The Settlement's new rank, its new pip and its Turn keep
   a gold bloom. The rule is: bloom on the lit control, on a seam's hot spot, and on what was just earned.
 
-The session's own readings of that answer, each for the owner to confirm or reverse in review (the design's §17 holds
-them as open):
+The session's readings of that answer, and of the reference board's Settings (Task 4), which the owner confirmed:
+"Agree with your 5 readings" (the design's §2, item 15).
 
 - **A spend stays filled.** The HUD's Hand, the Vending Machine's Buy and Your Hand, and the play form's Play are
   Salty pink fills at rest today. They stay filled: Salty's fill says the press costs, which is true at rest, where
@@ -296,8 +296,8 @@ Model: sonnet
 | `Barred.tsx`'s and `Accept.tsx`'s own `h1` (`.kb-acct-section-title`) | `PageHead` |
 | `Report.tsx`'s own buttons and its panel | `GlassButton`; `Pane` |
 
-Settings has no side navigation today, and the reference board draws one. The session's own choice, for the owner
-to confirm in review: the column is links to the five sections' anchors, which exist, and every section stays on the
+Settings has no side navigation today, and the reference board draws one. The session's choice, which the owner
+confirmed: the column is links to the five sections' anchors, which exist, and every section stays on the
 page, so a search in the page, a link to a section and the keys work as they do now. The current link follows the
 section in view (an `IntersectionObserver` in `Settings.tsx`, no scroll listener). On the phone layout the column is
 a row that scrolls sideways under the page head. Turning the sections into separate views is not done here: it would
@@ -525,9 +525,9 @@ no pane fails where it passed.
 - **Written before the parts existed.** Every prop and class of step 2a named here is from its plan. A build that
   finds a part unlike its plan follows the part; a reviewer checks that no task worked around a part instead of
   asking.
-- **The session's readings of the owner's answer** ("What the owner decided for this step"): a spend filled at rest,
-  gold on cyan's model, the Vending Machine's title left its own, a state's light turned to paint, the recast flare
-  without its glow. Each is one rule or one prop to reverse, and each is looked at on the picture sheets.
+- **The readings the owner confirmed** ("What the owner decided for this step"): a spend filled at rest, gold on
+  cyan's model, the Vending Machine's title left its own, a state's light turned to paint, the recast flare without
+  its glow. Each was agreed in words, before a picture of it existed, and is looked at on the picture sheets.
 - **Earned is a short list.** `.kb-glass-earned` is the one way to draw a glow at rest, and three things carry it.
   The rendered check passes anything that wears the class, so a fourth use is a review question, not a build
   failure. A screen that reaches for it to mark a state has brought the old glow back.

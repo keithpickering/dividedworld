@@ -74,6 +74,9 @@ In order, each quoted or summarized from the owner's answer.
     a picture of the HUD with and without its glows, the owner chose "Ambient goes, earned stays": a halo that is
     only atmosphere goes everywhere, those screens included, and their layout, colors and shapes are untouched; the
     one bloom is also drawn on what was just earned, the Settlement's new rank, new pip and Turn, in gold (§8).
+15. **The five readings of that answer stand**: "Agree with your 5 readings." A spend stays a Salty fill at rest; gold
+    follows cyan's model; the Vending Machine's title stays its own; a light that marked a state becomes paint, and
+    the HUD's recast flare loses its glow; Settings gains a side column of links to its sections, not separate views.
 
 ## 3. The look
 
@@ -228,7 +231,7 @@ Four states, each drawn one way everywhere.
 - **Gold and Salty pink keep their meanings** and their own lit forms (a New Character slot lights gold). Step 2b's
   plan reads this as: gold follows cyan's model, a border and ink at rest and a fill when lit; a spend (the HUD's
   Hand, the Vending Machine's Buy and Your Hand, the play form's Play) stays a Salty fill at rest, since Salty's fill
-  says the press costs, and brightens when lit. The session's own reading (§17).
+  says the press costs, and brightens when lit. The session's reading, which the owner confirmed (§2, item 15).
 - **The bloom is earned or lit.** A glow at rest is drawn only behind what was just earned (§2, item 14). A light
   that marked a state (an armed card, a chosen tile, a selected card) becomes the border, frame or fill that already
   says it.
@@ -243,7 +246,7 @@ only, and replaces the copies named.
 | Part | What it is | Replaces |
 |---|---|---|
 | `Pane` | A pane: frosted face, lit edge, a chamfer placement (`panel`, `dialog`, `none`) | `.kb-glass-cut-panel` and `.kb-glass-cut-dialog` as panes; the frame of every overlay and float (`Frame.tsx`) |
-| Title lockup | `PageHead`, redrawn: slab, slash, leaning title, optional fact strip | `PageHead`'s present layout; its `count` and `eyebrow` become the fact strip; the account pages' own `h1`s and the four titles of §17 (step 2b). The Vending Machine's title stays its own (§17) |
+| Title lockup | `PageHead`, redrawn: slab, slash, leaning title, optional fact strip | `PageHead`'s present layout; its `count` and `eyebrow` become the fact strip; the account pages' own `h1`s and the four titles of §17 (step 2b). The Vending Machine's title stays its own (§2, item 15) |
 | `Tabs` | A row or a column of tabs with the ARIA and the keys, as links or buttons | The sixteen tab rows of §1 (step 2b; Season's in step 2a, as the part's first caller) |
 | `Tag` | The skewed chip, with a tone (`yours`, a class's colors, `outline`) | `ClassChip`, the two local class chips, "Yours" (step 2b; Season's in step 2a) |
 | `Stat` | A label and its value, in a list | `dl.kb-roster-facts`, `dl.kb-turn-facts`, `.kb-acct-row`, `.kb-settled-line` (step 2b) |
@@ -442,11 +445,9 @@ panels, and the glow in the twenty stylesheets that hold it.
   in step 1's PR show both ends.
 - **Whether the Vending Machine's title fits at the `display` role.** Its 78px is capped by its column's width today.
   Step 1 keeps the cap and takes the role; the before and after pictures settle it.
-- **The session's readings of "Ambient goes, earned stays"** (§2, item 14), each for the owner to confirm or reverse
-  in step 2b's review, where the pictures show them. A spend stays a Salty fill at rest, and gold follows cyan's
-  model (§8). The Vending Machine's title keeps its place, its gold and its shape, loses its halo and does not take
-  the lockup, which reverses one cell of §9's table as first written. The HUD's recast flare, when a new mask takes
-  its plate, keeps its white edge and loses its glow: a recast is not earned.
-- **Settings' side column.** The reference board draws Settings with tabs down the side; the page today is five
-  sections under one another. Step 2b's plan makes the column links to the sections and keeps every section on the
-  page. Turning the sections into separate views is a change to how the page works and was not asked.
+
+Settled after this list was first written (§2, item 15): the session's five readings of "Ambient goes, earned stays".
+A spend stays a Salty fill at rest, and gold follows cyan's model (§8). The Vending Machine's title keeps its place,
+its gold and its shape, loses its halo and does not take the lockup, which reverses one cell of §9's table as first
+written. A light that marked a state becomes paint, and the HUD's recast flare keeps its white edge and loses its
+glow. Settings gains a column of links to its five sections and keeps every section on the page.
