@@ -7,7 +7,8 @@
  *
  * The shapes the fixtures lack, made here: a thread of 45 posts with a reply drawn under its third (a card that replies; `under` and `cut`), a board card, and a thread whose posts a worn-off play of a card that
  * keeps was up over (`kept`); polls on posts (public, secret, closed by its time) with ballots, and three threads spun from a poll, from a ballot and from a secret ballot (the origin is itself a poll); a post that
- * was edited and then rewound; and a thread with live author veils (a veiled author) and a play that an admin ended.
+ * was edited and then rewound; a thread with live author veils (a veiled author) and a play that an admin ended; and a fourth thread that fills the parts the others leave empty: a fall that was spent, with a surface,
+ * a saved state and a release on it, a post under an author's veil read by the author's owner, a poll of 51 voters (more than the 50 shown), and an infraction naming a visit, whose appeal was ruled on.
  *
  * The calls, for each thread: the first page, a middle page, the last page, a page past the last, an `in_seq`, a `per_page` of 10 (and 0 and 101, which are refused), and effect cards named and not. A thread that
  * does not exist answers null. anon cannot call it and its refusal is compared as the text it raises.
@@ -29,7 +30,7 @@ const psqlOn = (url: string, text: string) =>
   execFileSync('psql', ['-v', 'ON_ERROR_STOP=1', '-qtAX', url, '-f', '-'], { input: text, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 }).trim();
 
 /** The ids the extra shapes made. */
-interface Extras { readerA: string; readerB: string; t45: string; tkept: string; tpolls: string; tfrompoll: string; tfromballot: string; tfromsecret: string; tedit: string; tveils: string }
+interface Extras { readerA: string; readerB: string; t45: string; tkept: string; tpolls: string; tfrompoll: string; tfromballot: string; tfromsecret: string; tedit: string; tveils: string; tfill: string }
 
 /** The shapes the plain and the full fixture lack (see the header), written as the SQL suite's own fixtures write them, with the triggers on. */
 function makeExtras(run: (text: string) => string): Extras {
@@ -41,7 +42,8 @@ function makeExtras(run: (text: string) => string): Extras {
       a1 uuid := tests.character(xa, 'Sa ${tag} One'); a2 uuid := tests.character(xa, 'Sa ${tag} Two'); b1 uuid := tests.character(xb, 'Sa ${tag} Three'); cutter uuid := tests.character(xc, 'Sa ${tag} Cutter');
       t45 uuid := tests.thread('Sa forty-five ${tag}'); tkept uuid := tests.thread('Sa kept ${tag}'); tpolls uuid := tests.thread('Sa polls ${tag}');
       tfp uuid := tests.thread('Sa spun from a poll ${tag}'); tfb uuid := tests.thread('Sa spun from a ballot ${tag}'); tfs uuid := tests.thread('Sa spun from a secret ballot ${tag}'); tedit uuid := tests.thread('Sa edited then rewound ${tag}');
-      tveils uuid;
+      tveils uuid; tfill uuid := tests.thread('Sa filled parts ${tag}');
+      fb uuid; fp1 uuid; fp2 uuid; fp3 uuid; fall uuid; veil uuid; fpoll uuid; inf uuid; apl uuid; vchars uuid[] := '{}'; visit uuid; k integer;
       posts uuid[] := '{}'; played jsonb; i integer; p1 uuid; p2 uuid; p3 uuid; worn uuid; plain uuid; live uuid; pub uuid; sec uuid; tmo uuid; pb uuid; sb uuid; ep uuid; mod uuid;
     begin
       insert into card_kinds (key, name, alignment, rarity, play, stack, reaches, replies, keeps, trap, lasts, gimmick) values
@@ -95,9 +97,37 @@ function makeExtras(run: (text: string) => string): Extras {
       perform tests.act(b1, 'card', tedit, jsonb_build_object('card', 'coldrewind', 'reach', 'post', 'ends', now() + interval '2 days', 'rewind_at', rewind_point_at(ep, ep)), ep, now() - interval '30 minutes');
       -- Where two of the readers had read to (the reading row of a thread).
       insert into reading (account, thread, furthest_seq) values (xa, t45, 25), (xb, t45, 3), (xa, tpolls, 4);
+      -- A fourth thread that fills the parts the others leave empty: a fall card that was spent (spent) with a surface, a saved state and a release on it (surfaces, states, releases), a post under a live author veil
+      -- read by its author's owner (veiled), and a poll of 51 characters' ballots (votersMore, more voters than the 50 shown). The infraction that spent the fall also names a visit of the full fixture, and an appeal of it
+      -- has been ruled on, so that visit shows a ruling. Written as the suite's scale tests write what only a staff function writes: with the triggers that guard those kinds off for these rows.
+      insert into card_kinds (key, name, alignment, rarity, play, reaches, discipline) values ('safall', 'Sa Fall', 'sweet', 'uncommon', 'cast', '{post}', '{"kind": "fall"}');
+      insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, veil, stack) values ('saveil', 'Sa Veil', 'salty', 'rare', 'cast', '{post}', interval '3 days', 'author', 1);
+      fp1 := tests.post(a1, tfill, 'The fall lands here.', now() - interval '5 hours');
+      fp2 := tests.post(a1, tfill, 'Veiled by its author.', now() - interval '5 hours' + interval '1 minute');
+      fp3 := tests.post(b1, tfill, 'A crowded poll.', now() - interval '5 hours' + interval '2 minutes');
+      fall := tests.act(b1, 'card', tfill, '{"card": "safall"}', fp1, now() - interval '4 hours');
+      visit := (select v.id from acts v where v.kind = 'visit' order by v.created_at desc, v.id desc limit 1);
+      alter table acts disable trigger user;
+      insert into acts (character, kind, thread, target_act_id, payload, created_at) values (null, 'infraction', tfill, fp1,
+        jsonb_build_object('character', b1::text, 'about_act', fp1::text, 'band', 'minor', 'points', 1, 'rule_number', null, 'board', (select board::text from threads where id = tfill), 'visit_act', visit::text, 'staff', 'sa', 'expires_at', (now() + interval '1 day')::text,
+                           'fall_play', fall::text, 'fall_for', a1::text), now() - interval '3 hours') returning id into inf;
+      insert into acts (character, kind, thread, target_act_id, payload, created_at) values (b1, 'appeal', tfill, inf, '{"plea": "Not me."}', now() - interval '2 hours') returning id into apl;
+      insert into acts (character, kind, thread, target_act_id, payload, created_at) values (b1, 'appeal_ruling', tfill, apl,
+        jsonb_build_object('appeal_act', apl::text, 'verdict', 'upheld', 'points_delta', 0, 'line', 'The System has spoken.', 'infraction_act', inf::text), now() - interval '1 hour');
+      alter table acts enable trigger user;
+      insert into surfaces (play, post, covered, live) values (fall, fp1, 2500, '{}');
+      insert into effect_state (play, state, saved_by) values (fall, '{"scrub": 3}', b1);
+      insert into effect_releases (account, play) values (xa, fall), (xb, fall);
+      veil := tests.act(b1, 'card', tfill, jsonb_build_object('card', 'saveil', 'ends', now() + interval '1 day'), fp2, now() - interval '3 hours');
+      insert into post_veils (play, post, veil, author, ends_at) values (veil, fp2, 'author', a1, now() + interval '1 day');
+      fpoll := tests.act(b1, 'poll', tfill, jsonb_build_object('question', 'Crowded?', 'options', '["A", "B"]'::jsonb, 'pick', 1, 'secret', false, 'closes_at', now() + interval '2 days'), fp3, now() - interval '4 hours');
+      for k in 1 .. 51 loop
+        vchars := vchars || tests.character(tests.account('sa-${tag}-v' || k), 'Sa ${tag} Voter ' || k);
+        perform tests.act(vchars[k], 'ballot', tfill, jsonb_build_object('picks', jsonb_build_array(k % 2)), fpoll, now() - interval '3 hours' + k * interval '1 second');
+      end loop;
       -- Live author veils, and a play an admin ended.
       tveils := tests.plant_live_veils(2, 1);
-      perform set_config('cold.extras', jsonb_build_object('readerA', xa, 'readerB', xb, 't45', t45, 'tkept', tkept, 'tpolls', tpolls, 'tfrompoll', tfp, 'tfromballot', tfb, 'tfromsecret', tfs, 'tedit', tedit, 'tveils', tveils)::text, false);
+      perform set_config('cold.extras', jsonb_build_object('readerA', xa, 'readerB', xb, 't45', t45, 'tkept', tkept, 'tpolls', tpolls, 'tfrompoll', tfp, 'tfromballot', tfb, 'tfromsecret', tfs, 'tedit', tedit, 'tveils', tveils, 'tfill', tfill)::text, false);
     end $x$;
     analyze acts, threads, play_post, post_kinds, poll_latest_ballots, play_reach, post_under, post_veils;
     select current_setting('cold.extras');`);
@@ -110,8 +140,8 @@ interface Case { name: string; as: string | null; call: string; }
 /** The keys of a thread_page document, which the cases together must hold something in. */
 const PARTS = ['summary', 'page', 'boardCards', 'acts', 'people', 'plays', 'counts', 'above', 'kept', 'under', 'cut', 'visits', 'faces', 'veiled', 'states', 'releases', 'spent', 'surfaces', 'tallies', 'mine', 'polls', 'voters',
   'votersMore', 'voterCast', 'myBallots', 'spun', 'reading', 'board', 'following', 'presence', 'unread', 'rewinds', 'origin'];
-/** The parts no shape here fills: what makes them is a card or a crowd none of the fixtures plays (a fall's spent play, a surface, a play above a post, a faced-down set held by the reader, effect state, 50 voters on a poll). */
-const KNOWN_EMPTY = new Set(['above', 'faces', 'veiled', 'states', 'releases', 'spent', 'surfaces', 'votersMore']);
+/** The parts no shape here can fill, each with its reason. None: the fourth thread (tfill) fills `spent`, `surfaces`, `states`, `releases`, `veiled` and `votersMore`, and the full fixture `above` and `faces`. */
+const KNOWN_EMPTY = new Set<string>([]);
 
 test('thread_page answers the same document after 0467 as before it, for the plain and the full thread and the shapes they lack', () => {
   const old = databaseBefore('0467', 'tp');
@@ -142,6 +172,8 @@ test('thread_page answers the same document after 0467 as before it, for the pla
     add('a thread a card that keeps was up over', whoX, x.tkept, 1, null, null, ['sakeep']);
     for (const [label, t] of [['a thread with polls on its posts', x.tpolls], ['a thread spun from a poll', x.tfrompoll], ['a thread spun from a ballot', x.tfromballot], ['a thread spun from a secret ballot', x.tfromsecret]] as const) add(label, whoX, t, 1, null, null, []);
     add('a thread whose post was edited and then rewound', whoX, x.tedit, 1, null, null, ['coldrewind']);
+    for (const page of [1, 2]) add('a thread that fills the parts the others leave empty', whoX, x.tfill, page, null, null, ['safall', 'saveil']);
+    add('a thread that fills the parts the others leave empty', whoX, x.tfill, null, 3, 2, []);
     add('a thread with live author veils', whoX, x.tveils, 1, null, null, ['pvveil']);
     add('a thread that is not there', whoX, '00000000-0000-4000-8000-00000000dead', 1, null, null, []);
 
@@ -178,6 +210,7 @@ test('thread_page answers the same document after 0467 as before it, for the pla
         from generate_series(0, ${cases.length - 1}) g where tests.tp_norm(current_setting('tp.b' || g)) is distinct from tests.tp_norm(current_setting('tp.a' || g));
       select 'HOLDS|' || g || '|' || coalesce((select string_agg(e.key, ',') from jsonb_each(tests.tp_norm(current_setting('tp.b' || g))) e where e.value not in ('[]'::jsonb, '{}'::jsonb, 'null'::jsonb)), '')
         from generate_series(0, ${cases.length - 1}) g where current_setting('tp.b' || g) not like 'ERROR %' and current_setting('tp.b' || g) <> 'NULL';
+      select 'RULED|' || count(*) from generate_series(0, ${cases.length - 1}) g where current_setting('tp.b' || g) like '%"ruling": "upheld"%';
       select 'ERRS|' || g || '|' || left(current_setting('tp.b' || g), 100) from generate_series(0, ${cases.length - 1}) g where current_setting('tp.b' || g) like 'ERROR %' or current_setting('tp.b' || g) = 'NULL';
       rollback;`;
     const lines = run(script).split(/\r?\n/);
@@ -190,6 +223,7 @@ test('thread_page answers the same document after 0467 as before it, for the pla
     for (const l of lines.filter((l) => l.startsWith('HOLDS|'))) for (const k of (l.split('|')[2] ?? '').split(',')) if (k) held.add(k);
     const empty = PARTS.filter((k) => !held.has(k) && !KNOWN_EMPTY.has(k));
     assert.deepEqual(empty, [], `no case holds anything in: ${empty.join(', ')}`);
+    assert.ok(Number(lines.find((l) => l.startsWith('RULED|'))!.split('|')[1]) > 0, 'a visit shows the ruling on an appeal of an infraction that names it, so the ruling chain is compared');
     // Each refusal and each missing thread is the one the case names, so an error is not what was compared by accident.
     const errs = lines.filter((l) => l.startsWith('ERRS|')).map((l) => cases[Number(l.split('|')[1])]!.name);
     const expected = cases.filter((c) => c.as === null || /per (0|101),/.test(c.name) || /not there/.test(c.name)).map((c) => c.name);

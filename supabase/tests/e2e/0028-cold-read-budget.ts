@@ -371,7 +371,7 @@ export const caseName = (key: string): string => key.replace(/ \((?:plain|full)\
  * log_page (13.7 to 14.8; plain 13.5 to 14.2; full 13.9 to 14.9), my_characters_page (3.6 to 4.0), profile_page (5.8 to 6.6; plain and full 6.2 to 6.8), record_page (5.7 to 6.4), search_posts (5.6 to 6.4), search_threads (6.1 to 6.7)
  * and thread_page (15.1 to 16.2; plain 15.4 to 16.6; full 17.2 to 18.9). The others were inside theirs and stay.
  * Staged for 0467_thread_page_staged.sql (docs/plans/2026-12-03-cold-reads-plan.md, Task 3), which runs thread_page in steps, so a statement a page does not need is never planned: measured locally on Postgres 17.11,
- * by the rule above, on 4dba436's fuller fixture: thread_page from 15.815 to 13.054 MB (13.4), the plain case from 16.222 to 12.327 (12.7) and the full case from 18.746 to 20.361 (20.7). Budgets before: 16.2, 16.6 and 18.9. The full case rises: each optional part now keeps a plan of
+ * by the rule above, on 4dba436's fuller fixture: thread_page from 15.815 to 13.146 MB (13.5), the plain case from 16.222 to 12.419 (12.8) and the full case from 18.746 to 19.430 (19.8), after each optional part (polls, visits) was made one read of acts_public by ids. Budgets before: 16.2, 16.6 and 18.9. The full case rises: each optional part now keeps a plan of
  * its own, where the one statement kept a single plan that shared its common parts, and a page that holds every part pays for each. The plain page, which is nearly every page, falls by 3.9 MB. To be confirmed against the workflow's sql job.
  * The plain and full cases (2026-12-03): the header says where their figures come from. As who: the reader (an account of that fixture) for every page but `boot` on the plain fixture, which a new account with no
  * character reads, so that no part of a signed-in player's page is there to plan, and `profile_page`, which on the plain fixture is a plain character read by the other account.
@@ -392,7 +392,7 @@ export const BUDGETS: Record<string, Case[]> = {
   search_suggest: [budget(() => `public.search_suggest('co', null, null, false, 5)`, player, 3.0)],
   search_threads: [budget(() => `public.search_threads('cold', null, null, null, null, false, null, null, 5)`, player, 6.7), onFull((f) => `public.search_threads('cold', '${f.mine}', null, null, null, false, null, null, 5)`, reader, 6.8)],
   season_page: [budget(() => `public.season_page('rankings', null, null, 1)`, player, 2.7)],
-  thread_page: [budget((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, player, 13.4), onPlain((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 12.7), onFull((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 20.7)],
+  thread_page: [budget((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, player, 13.5), onPlain((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 12.8), onFull((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 19.8)],
   updates_page: [budget(() => 'public.updates_page(null, null, null)', player, 2.1)],
 };
 /** The cases with every one on the base fixture before any other, each group in the order it came: the plain and full fixtures are made when the first case on one is reached. */

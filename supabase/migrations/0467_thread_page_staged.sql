@@ -25,9 +25,12 @@
 -- Every branch is on a public fact about the page (what its Acts, plays, polls, visits and spun threads are); none reads who the caller is, who owns a character, a class, or who reacted. The caller's own rows
 -- (my_face_down, my_veiled_posts, my_reactions, my_latest_ballots) are read whenever the step that holds them runs, whoever the caller is.
 --
--- acts_public is read once for a plain thread's page and once more when a play, a nested reply, a board card or an origin box is on it (A and B); a page with a kept play in its window reads it a third time (C: the plays kept past
--- their end), a poll a fourth and fifth (P1, P2), a visit a sixth (V) and its pieces in the statement that makes them; each is a read before of which a plain thread paid the plan. A and B are read by the page's own range
--- and by ids, as before.
+-- acts_public reads, by shape: a plain page reads it once (READ A, the page's own range); a page with a play, a nested reply, a board card or an origin box reads it a second time (READ B, those by id, with the origin's);
+-- a page with a kept play in its window a third (READ C); a page with a poll one more (READ P: the polls, their closes and their voters, by id); a page with a visit one more (READ V1: the visits, their joins and ends, by id).
+-- Each is gated on a public fact the earlier steps already hold: whether the range holds Acts that hang on others, whether a probe of play_reach's window found a play, whether a poll Act or a visit Act targets a post of
+-- the page, never on who the caller is. Each part gathers its ids first, from the tables and definers that answer them, and takes every piece from its one variable. The one place a part reads twice more is the ruling
+-- on a visit: an infraction names its visit only in its payload, which `acts` does not grant, so the infractions are read from acts_public (V2) where an appeal has been ruled on at all, and the rulings on their appeals by id
+-- (V3) where there is one; a page whose visits have no ruling reads V1 alone.
 --
 -- Where two reads of before read the same rows (a play both on a post and in the origin box) the later takes them from the earlier variable. The three lists a page had no order for (tallies, mine, faces, states,
 -- releases) are given one (by act, kind, character), so that the same page is the same document.
@@ -64,15 +67,16 @@ declare
   v_o_act_json jsonb; v_o_kind text; v_o_char uuid; v_o_target uuid; v_o_payload jsonb; v_o_shown acts_public[] := '{}'; v_o_ends acts_public[] := '{}'; v_o_cast uuid[] := '{}'; v_o_post uuid[] := '{}';
   v_o_plays_json jsonb := '[]'; v_o_counts jsonb := '[]'; v_o_at jsonb; v_o_q jsonb;
   -- 6. polls
-  v_pl_post uuid[] := '{}'; v_has_poll boolean := false; v_pl_poll uuid[] := '{}'; v_pl_post_of uuid[] := '{}'; v_pl_ends timestamptz[] := '{}'; v_pl_secret boolean[] := '{}';
+  v_pl_post uuid[] := '{}'; v_has_poll boolean := false; v_pl_poll uuid[] := '{}'; v_pl_post_of uuid[] := '{}'; v_pl_ends timestamptz[] := '{}'; v_pl_secret boolean[] := '{}'; v_pl_cur uuid[] := '{}'; v_pl_close uuid[] := '{}'; v_pl_voter uuid[] := '{}'; v_p_read acts_public[] := '{}';
   v_polls jsonb := '[]'; v_polls_o jsonb := '[]'; v_more jsonb := '[]'; v_more_o jsonb := '[]'; v_voters jsonb := '[]'; v_voters_o jsonb := '[]'; v_pl_cast uuid[] := '{}'; v_pl_cast_o uuid[] := '{}';
   v_mine jsonb := '[]'; v_mine_o jsonb := '[]';
   -- 7. visits
   v_has_visit boolean := false; v_ans_visit uuid[] := '{}'; v_ans_post uuid[] := '{}'; v_ans_at timestamptz[] := '{}'; v_vis_posts uuid[] := '{}'; v_visits jsonb := '[]'; v_vis_chars uuid[] := '{}';
+  v_v_ids uuid[] := '{}'; v_v_joins uuid[] := '{}'; v_v_ends uuid[] := '{}'; v_v_read acts_public[] := '{}'; v_v_infr acts_public[] := '{}'; v_v_rl uuid[] := '{}'; v_v_rl_read acts_public[] := '{}';
   -- 8. heads and the rest
   v_who uuid[] := '{}'; v_head_ids uuid[] := '{}'; v_heads jsonb[] := '{}'; v_people jsonb := '[]'; v_voter_cast jsonb := '[]'; v_o_cast_json jsonb := '[]';
   v_ids uuid[] := '{}'; v_tallies jsonb := '[]'; v_my_reactions jsonb := '[]'; v_faces jsonb := '[]'; v_veiled jsonb := '[]'; v_states jsonb := '[]'; v_releases jsonb := '[]'; v_spent jsonb := '[]'; v_surfaces jsonb := '{}';
-  v_counts jsonb := '[]'; v_spun jsonb := '[]'; v_reading bigint; v_board_json jsonb; v_rw_plays uuid[] := '{}'; v_rewinds jsonb := '[]';
+  v_counts jsonb := '[]'; v_spun jsonb := '[]'; v_reading bigint; v_board_json jsonb; v_rw_plays uuid[] := '{}'; v_rw_at timestamptz[] := '{}'; v_rewinds jsonb := '[]';
   v_result jsonb;
 begin
   -- 0. A page holds 1 to 100 posts.
@@ -283,17 +287,23 @@ begin
     select exists (select 1 from acts a where a.kind = 'poll'::text and a.target_act_id = any (v_pl_post)) into v_has_poll;
   end if;
   if v_has_poll then
+    -- The ids first, from the tables and definers that answer them: the newest poll of each post, the first close of each poll, and the voters each poll lists (poll_voter_acts answers none for a secret poll). acts_public is then
+    -- read once, by all of them (READ P), and every piece below is taken from that variable.
+    select coalesce(array_agg(l.id), '{}') into v_pl_cur from (select distinct on (a.target_act_id) a.id from acts a where a.kind = 'poll'::text and a.target_act_id = any (v_pl_post) order by a.target_act_id, a.created_at desc, a.id desc) l;
+    select coalesce(array_agg(l.id), '{}') into v_pl_close from (select distinct on (a.target_act_id) a.id from acts a where a.kind = 'poll_close'::text and a.target_act_id = any (v_pl_cur) order by a.target_act_id, a.created_at, a.id) l;
+    select coalesce(array_agg(vv.act), '{}') into v_pl_voter from poll_counts n cross join lateral poll_voter_acts(n.poll, n.ends_at, 50) vv(act) where n.poll = any (v_pl_cur);
+    select coalesce(array_agg(a), '{}') into v_p_read from acts_public a where a.id = any (v_pl_cur || v_pl_close || v_pl_voter);
     with cur as materialized (
       select x.id as post, l.id as poll, l.created_at, ((l.payload ->> 'secret'::text))::boolean as secret, to_jsonb(l.*) as act
         from unnest(v_pl_post) x(id)
-        cross join lateral (select a.* from acts_public a where a.kind = 'poll'::text and a.target_act_id = x.id order by a.created_at desc, a.id desc limit 1) l
+        cross join lateral (select a.* from unnest(v_p_read) a where a.kind = 'poll'::text and a.target_act_id = x.id order by a.created_at desc, a.id desc limit 1) l
        where not (l.payload ? 'removed'::text)
     ), pl as materialized (
       select c.post, c.poll, c.created_at, c.secret, c.act, k.counts, k.voters, k.ends_at, k.closed, cl.j as close,
              exists (select 1 from acts b where b.kind = 'ballot'::text and b.target_act_id = c.poll) as balloted
         from cur c
         cross join lateral (select n.counts, n.voters, n.ends_at, n.closed from poll_counts n where n.poll = c.poll) k
-        left join lateral (select to_jsonb(e.*) as j from acts_public e where e.kind = 'poll_close'::text and e.target_act_id = c.poll limit 1) cl on true
+        left join lateral (select to_jsonb(e.*) as j from unnest(v_p_read) e where e.kind = 'poll_close'::text and e.target_act_id = c.poll order by e.created_at, e.id limit 1) cl on true
     )
     select coalesce(array_agg(p.poll order by p.created_at, p.poll), '{}'), coalesce(array_agg(p.post order by p.created_at, p.poll), '{}'),
            coalesce(array_agg(p.ends_at order by p.created_at, p.poll), '{}'), coalesce(array_agg(p.secret order by p.created_at, p.poll), '{}'),
@@ -310,9 +320,8 @@ begin
              coalesce(array_agg(distinct v."character") filter (where v."character" is not null and v.post = any (v_o_post)), '{}')
         into v_voters, v_voters_o, v_pl_cast, v_pl_cast_o
         from (select p.post, p.poll, b.id as act, b."character", (b.payload -> 'picks'::text) as picks, b.created_at
-                from unnest(v_pl_poll, v_pl_post_of, v_pl_ends, v_pl_secret) p(poll, post, ends_at, secret)
-                cross join lateral poll_voter_acts(p.poll, p.ends_at, 50) vv(act)
-                cross join lateral (select x.id, x."character", x.payload, x.created_at from acts_public x where x.id = vv.act) b
+                from unnest(v_pl_poll, v_pl_post_of, v_pl_secret) p(poll, post, secret)
+                join unnest(v_p_read) b on b.kind = 'ballot'::text and b.target_act_id = p.poll and b.id = any (v_pl_voter)
                where not p.secret) v;
     end if;
     -- The caller's own latest ballot of each poll, whoever the caller is (before the poll ends; after it, the last one cast before).
@@ -345,27 +354,39 @@ begin
     end if;
   end if;
   if v_has_visit then
+    -- The ids first: the newest visit on each post and the visits that answer a post, their joins, and the first end of each. acts_public is then read once, by all of them (READ V1).
+    select coalesce(array_agg(distinct x), '{}') into v_v_ids
+      from (select l.id as x from (select distinct on (a.target_act_id) a.id from acts a where a.kind = 'visit'::text and a.target_act_id = any (v_vis_posts) order by a.target_act_id, a.created_at desc, a.id desc) l
+            union select u from unnest(v_ans_visit) u) w;
+    select coalesce(array_agg(a.id), '{}') into v_v_joins from acts a where a.kind = 'visit_join'::text and a.target_act_id = any (v_v_ids);
+    select coalesce(array_agg(l.id), '{}') into v_v_ends from (select distinct on (a.target_act_id) a.id from acts a where a.kind = 'visit_end'::text and a.target_act_id = any (v_v_ids) order by a.target_act_id, a.created_at, a.id) l;
+    select coalesce(array_agg(a), '{}') into v_v_read from acts_public a where a.id = any (v_v_ids || v_v_joins || v_v_ends);
+    -- A visit's ruling is the verdict of the ruling on an appeal of an infraction that names it, and an infraction names its visit only in its payload, which acts does not give: the infractions are read from acts_public
+    -- (READ V2, only where an appeal has been ruled on at all and an infraction names a visit of the page), and the rulings on their appeals by id (READ V3, only where one exists).
+    if exists (select 1 from acts r where r.kind = 'appeal_ruling'::text) then
+      select coalesce(array_agg(i), '{}') into v_v_infr from acts_public i
+       where i.kind = 'infraction'::text and (i.payload ->> 'visit_act'::text) = any (array(select u::text from unnest(v_v_ids) u));
+    end if;
+    if cardinality(v_v_infr) > 0 then
+      select coalesce(array_agg(r.id), '{}') into v_v_rl
+        from acts r join acts ap on ap.kind = 'appeal'::text and ap.id = r.target_act_id join unnest(v_v_infr) i on i.id = ap.target_act_id
+       where r.kind = 'appeal_ruling'::text;
+      if cardinality(v_v_rl) > 0 then
+        select coalesce(array_agg(r), '{}') into v_v_rl_read from acts_public r where r.id = any (v_v_rl);
+      end if;
+    end if;
     with vis as materialized (
-      select distinct on (u.id) u.id, u.post, u."character", u.created_at, u.payload
-        from ((select distinct on (v.target_act_id) v.id, v.target_act_id as post, v."character", v.created_at, v.payload
-                 from acts_public v
-                where v.kind = 'visit'::text and v.target_act_id = any (v_vis_posts)
-                order by v.target_act_id, v.created_at desc, v.id desc)
-              union all
-              select v.id, v.target_act_id, v."character", v.created_at, v.payload
-                from acts_public v
-               where v.kind = 'visit'::text and v.id = any (v_ans_visit)) u
-       order by u.id
+      select v.id, v.target_act_id as post, v."character", v.created_at, v.payload from unnest(v_v_read) v where v.kind = 'visit'::text and v.id = any (v_v_ids)
     )
     select coalesce(jsonb_agg(jsonb_build_object('visit', v.id, 'post', v.post, 'mod', v."character", 'at', v.created_at, 'ends_at', (v.payload -> 'ends_at'::text), 'line', (v.payload -> 'line'::text),
-             'charges', ((v.payload -> 'charges'::text) || coalesce((select jsonb_agg((j.payload -> 'charge'::text) order by j.created_at, j.id) from acts_public j where j.kind = 'visit_join'::text and j.target_act_id = v.id), '[]'::jsonb)),
+             'charges', ((v.payload -> 'charges'::text) || coalesce((select jsonb_agg((j.payload -> 'charge'::text) order by j.created_at, j.id) from unnest(v_v_read) j where j.kind = 'visit_join'::text and j.target_act_id = v.id), '[]'::jsonb)),
              'challenge', (jsonb_strip_nulls(jsonb_build_object('kind', (v.payload #>> '{challenge,kind}'::text[]), 'question_index', (v.payload #> '{challenge,question_index}'::text[]), 'price', (v.payload #> '{challenge,price}'::text[]))) || coalesce(visit_quiz(v.id), '{}'::jsonb)),
-             'end', (select jsonb_build_object('act', e.id, 'at', e.created_at, 'outcome', (e.payload ->> 'outcome'::text), 'by_act', (e.payload -> 'by_act'::text), 'line', (e.payload -> 'line'::text)) from acts_public e where e.kind = 'visit_end'::text and e.target_act_id = v.id limit 1),
+             'end', (select jsonb_build_object('act', e.id, 'at', e.created_at, 'outcome', (e.payload ->> 'outcome'::text), 'by_act', (e.payload -> 'by_act'::text), 'line', (e.payload -> 'line'::text)) from unnest(v_v_read) e where e.kind = 'visit_end'::text and e.target_act_id = v.id order by e.created_at, e.id limit 1),
              'ruling', (select (r.payload ->> 'verdict'::text)
-                          from acts_public i
-                          join acts_public ap on ap.kind = 'appeal'::text and ap.target_act_id = i.id
-                          join acts_public r on r.kind = 'appeal_ruling'::text and r.target_act_id = ap.id
-                         where i.kind = 'infraction'::text and (i.payload ->> 'visit_act'::text) = (v.id)::text
+                          from unnest(v_v_infr) i
+                          join acts ap on ap.kind = 'appeal'::text and ap.target_act_id = i.id
+                          join unnest(v_v_rl_read) r on r.kind = 'appeal_ruling'::text and r.target_act_id = ap.id
+                         where (i.payload ->> 'visit_act'::text) = (v.id)::text
                          limit 1),
              'answers', coalesce((select jsonb_agg(x.post_act order by x.t, x.post_act) from unnest(v_ans_visit, v_ans_post, v_ans_at) x(visit_act, post_act, t) where x.visit_act = v.id), '[]'::jsonb))
              order by v.created_at, v.id), '[]'::jsonb),
@@ -460,13 +481,13 @@ begin
   end if;
   -- The live rewind plays of the page's posts (and the replies drawn under them) and of the ORIGIN post: only where post_rewind_plays answers a play.
   if cardinality(v_posts) > 0 or v_o_on then
-    select coalesce(array_agg(r.play), '{}') into v_rw_plays from post_rewind_plays(v_posts || case when v_o_on then array[v_origin_act] else '{}'::uuid[] end) r;
+    select coalesce(array_agg(r.play), '{}'), coalesce(array_agg(r.played_at), '{}') into v_rw_plays, v_rw_at from post_rewind_plays(v_posts || case when v_o_on then array[v_origin_act] else '{}'::uuid[] end) r;
   end if;
   if cardinality(v_rw_plays) > 0 then
     select coalesce(jsonb_agg(w.view order by w.played_at desc, w.play desc), '[]'::jsonb)
       into v_rewinds
       from (select r.play, r.played_at, rewind_view(r.play) as view
-              from post_rewind_plays(v_posts || case when v_o_on then array[v_origin_act] else '{}'::uuid[] end) r) w
+              from unnest(v_rw_plays, v_rw_at) r(play, played_at)) w
      where w.view is not null;
   end if;
   select r.furthest_seq into v_reading from reading r where r.thread = in_thread limit 1;
