@@ -1,0 +1,195 @@
+/**
+ * The picture sheets: a tool for seeing every screen before and after a change, not a guard (no `check-` or `test-` name, no row in
+ * tools/build.mjs). `npm run shots -- take <label>` photographs every board story and every glass screen into
+ * e2e/report/shots/<label>/<size>/<screen>.png; `npm run shots -- compare <before> <after>` writes e2e/report/shots/compare.html,
+ * each screen's two pictures side by side, the screens that changed most first, with the share of pixels that differ printed.
+ *
+ * It defines no list of screens: the board stories come from e2e/board-stories.ts and the glass screens from e2e/glass-screens.ts, each
+ * brought up by that file's `open`, so a screen added there is photographed here. `take` serves the end-to-end build as playwright.config.ts
+ * does (vite build web --mode e2e, then vite preview on KB_E2E_PORT or 4173, a server already on that port reused) and uses the
+ * Chromium the environment provides, with the config's launch flags, so text is set the same as in the specs. Reduced motion, UTC and
+ * a device scale of 1 hold the pictures still and the same from one run to the next.
+ *
+ * The pure parts (the ordering, the one-side-only list, the pixel share, the PNG reader) are at the top and import nothing heavy, so
+ * e2e/story-shots.test.ts loads them without a browser; the rest loads its modules when a command runs.
+ */
+import { inflateSync } from 'node:zlib';
+
+/** The rows `compare` prints: the screens that differ most first, a tie by name so two runs list alike. */
+export function orderByDifference<T extends { readonly screen: string; readonly share: number }>(rows: readonly T[]): T[] {
+  return [...rows].sort((a, b) => b.share - a.share || (a.screen < b.screen ? -1 : a.screen > b.screen ? 1 : 0));
+}
+
+/** The screens only one folder has: a screen added, removed or renamed between the two takes. */
+export function screensOnOneSide(before: readonly string[], after: readonly string[]): { before: string[]; after: string[] } {
+  const b = new Set(before), a = new Set(after);
+  return { before: before.filter((s) => !a.has(s)).sort(), after: after.filter((s) => !b.has(s)).sort() };
+}
+
+export interface Picture { readonly width: number; readonly height: number; readonly data: Uint8Array }
+
+/** The share of pixels that differ at all between two pictures; what one lacks of the other's area counts as differing. */
+export function shareDiffering(a: Picture, b: Picture): number {
+  const width = Math.max(a.width, b.width), height = Math.max(a.height, b.height);
+  let same = 0;
+  for (let y = 0; y < Math.min(a.height, b.height); y++) {
+    for (let x = 0; x < Math.min(a.width, b.width); x++) {
+      const i = (y * a.width + x) * 4, j = (y * b.width + x) * 4;
+      if (a.data[i] === b.data[j] && a.data[i + 1] === b.data[j + 1] && a.data[i + 2] === b.data[j + 2] && a.data[i + 3] === b.data[j + 3]) same++;
+    }
+  }
+  return 1 - same / (width * height);
+}
+
+/** Reads an 8-bit, non-interlaced RGB or RGBA PNG (what a browser's screenshot is) into RGBA bytes. Chunk checksums are not verified. */
+export function decodePng(png: Uint8Array): Picture {
+  const buf = Buffer.from(png);
+  let width = 0, height = 0, channels = 0;
+  const idat: Buffer[] = [];
+  for (let at = 8; at < buf.length;) {
+    const len = buf.readUInt32BE(at), type = buf.toString('latin1', at + 4, at + 8), body = buf.subarray(at + 8, at + 8 + len);
+    if (type === 'IHDR') {
+      width = body.readUInt32BE(0); height = body.readUInt32BE(4);
+      const depth = body[8], color = body[9], interlace = body[12];
+      if (depth !== 8 || (color !== 2 && color !== 6) || interlace !== 0) throw new Error(`a PNG of bit depth ${depth}, color type ${color}, interlace ${interlace} is not one a screenshot is`);
+      channels = color === 6 ? 4 : 3;
+    } else if (type === 'IDAT') idat.push(body);
+    at += 12 + len;
+  }
+  const raw = inflateSync(Buffer.concat(idat)), stride = width * channels, out = new Uint8Array(width * height * 4);
+  const rows = new Uint8Array(stride * height);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)]!, src = y * (stride + 1) + 1, dst = y * stride;
+    for (let i = 0; i < stride; i++) {
+      const x = raw[src + i]!;
+      const left = i >= channels ? rows[dst + i - channels]! : 0, up = y > 0 ? rows[dst - stride + i]! : 0, upLeft = y > 0 && i >= channels ? rows[dst - stride + i - channels]! : 0;
+      let add = 0;
+      if (filter === 1) add = left; else if (filter === 2) add = up; else if (filter === 3) add = (left + up) >> 1;
+      else if (filter === 4) {
+        const p = left + up - upLeft, pa = Math.abs(p - left), pb = Math.abs(p - up), pc = Math.abs(p - upLeft);
+        add = pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft;
+      } else if (filter !== 0) throw new Error(`PNG filter ${filter} is not one that exists`);
+      rows[dst + i] = (x + add) & 255;
+    }
+  }
+  for (let p = 0; p < width * height; p++) {
+    out[p * 4] = rows[p * channels]!; out[p * 4 + 1] = rows[p * channels + 1]!; out[p * 4 + 2] = rows[p * channels + 2]!;
+    out[p * 4 + 3] = channels === 4 ? rows[p * channels + 3]! : 255;
+  }
+  return { width, height, data: out };
+}
+
+/* Everything below runs a browser or reads the disk; it is not loaded by the test. */
+
+const SIZES = [{ name: '1440x900', width: 1440, height: 900 }, { name: '390x844', width: 390, height: 844 }] as const;
+const OUT = new URL('./report/shots/', import.meta.url).pathname;
+const slug = (s: string) => s.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 120);
+
+async function listScreens() {
+  const { boardStoryIds } = await import('./board-stories.ts');
+  const { PAGES, OVERLAYS, FIXTURE_OVERLAYS, STORIES } = await import('./glass-screens.ts');
+  const glass = [...PAGES, ...OVERLAYS, ...FIXTURE_OVERLAYS, ...STORIES];
+  const seen = new Set<string>();
+  const screens = [
+    ...boardStoryIds().map((id) => ({ file: `board-story-${id}`, probe: { name: id, path: `/?fixture=boards&story=${id}` }, boardStory: true })),
+    ...glass.map((s) => ({ file: `glass-${slug(s.name)}`, probe: s, boardStory: false })),
+  ].filter((s) => !seen.has(s.file) && !!seen.add(s.file));
+  return screens;
+}
+
+async function serve(port: number): Promise<() => void> {
+  const up = () => fetch(`http://localhost:${port}`).then((r) => r.ok, () => false);
+  if (await up()) return () => undefined;
+  const { spawnSync, spawn } = await import('node:child_process');
+  const built = spawnSync('npx', ['vite', 'build', 'web', '--mode', 'e2e'], { stdio: 'inherit' });
+  if (built.status !== 0) throw new Error('the end-to-end build failed');
+  const preview = spawn('npx', ['vite', 'preview', 'web', '--port', String(port), '--strictPort'], { stdio: 'ignore' });
+  for (let i = 0; i < 240 && !(await up()); i++) await new Promise((r) => setTimeout(r, 500));
+  if (!(await up())) { preview.kill(); throw new Error(`nothing answered on port ${port}`); }
+  return () => { preview.kill(); };
+}
+
+async function take(label: string): Promise<void> {
+  const started = Date.now();
+  const port = Number(process.env.KB_E2E_PORT ?? 4173);
+  const { chromium, expect } = await import('@playwright/test');
+  const { open } = await import('./glass-screens.ts');
+  const { settled } = await import('./settled.ts');
+  const { mkdirSync, writeFileSync, rmSync } = await import('node:fs');
+  const stop = await serve(port);
+  const screens = await listScreens();
+  const browser = await chromium.launch({ args: ['--font-render-hinting=none', '--disable-lcd-text', '--force-color-profile=srgb'] });
+  const jobs = SIZES.flatMap((size) => screens.map((screen) => ({ size, screen })));
+  rmSync(`${OUT}${label}`, { recursive: true, force: true });
+  for (const size of SIZES) mkdirSync(`${OUT}${label}/${size.name}`, { recursive: true });
+  const failures: string[] = [];
+  let written = 0, next = 0;
+  const shoot = async ({ size, screen }: (typeof jobs)[number]) => {
+    /* A fresh context each: the demo world starts over on a load, and a screen that signs out or makes an admin leaves nothing for the next. */
+    const context = await browser.newContext({
+      baseURL: `http://localhost:${port}`, viewport: { width: size.width, height: size.height },
+      reducedMotion: 'reduce', timezoneId: 'UTC', deviceScaleFactor: 1,
+    });
+    try {
+      const page = await context.newPage();
+      if (screen.boardStory) {
+        /* As e2e/a11y.spec.ts opens one: a story is up once the route has drawn it. `open` also waits for no aria-busy, which a story that shows a loading state on purpose (glass-parts) never reaches. */
+        await page.goto(screen.probe.path);
+        await expect(page.locator('#root > *').first()).toBeVisible();
+      } else await open(page, screen.probe);
+      await page.waitForFunction(() => [...document.querySelectorAll('.kb-smoke-layers')].every((el) => el.hasAttribute('data-kb-drawn')), null, { timeout: 30_000 });
+      await settled(page, { loops: true });
+      await page.evaluate(() => document.fonts.ready);
+      writeFileSync(`${OUT}${label}/${size.name}/${screen.file}.png`, await page.screenshot({ fullPage: true }));
+      written++;
+    } finally { await context.close(); }
+  };
+  const worker = async () => {
+    for (let job = jobs[next++]; job; job = jobs[next++]) {
+      try { await shoot(job); } catch (first) {
+        try { await shoot(job); } catch (second) { failures.push(`${job.size.name}/${job.screen.file}: ${String(second instanceof Error ? second.message : second).split('\n')[0]} (first try: ${String(first instanceof Error ? first.message : first).split('\n')[0]})`); }
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Number(process.env.KB_SHOTS_WORKERS ?? 4) }, worker));
+  await browser.close();
+  stop();
+  console.log(`${written} pictures of ${jobs.length} written to e2e/report/shots/${label}/ in ${((Date.now() - started) / 1000).toFixed(0)}s`);
+  if (failures.length) { console.error(`${failures.length} failed:\n${failures.join('\n')}`); process.exitCode = 1; }
+}
+
+async function compare(before: string, after: string): Promise<void> {
+  const { readdirSync, readFileSync, writeFileSync, existsSync } = await import('node:fs');
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  const rows: { screen: string; share: number }[] = [];
+  const oneSide: string[] = [];
+  for (const size of SIZES) {
+    const list = (label: string) => existsSync(`${OUT}${label}/${size.name}`) ? readdirSync(`${OUT}${label}/${size.name}`).filter((f) => f.endsWith('.png')).map((f) => f.slice(0, -4)) : [];
+    const b = list(before), a = list(after);
+    const only = screensOnOneSide(b, a);
+    for (const s of only.before) oneSide.push(`${size.name}/${s}: only in ${before}`);
+    for (const s of only.after) oneSide.push(`${size.name}/${s}: only in ${after}`);
+    for (const s of b.filter((x) => a.includes(x))) {
+      const share = shareDiffering(decodePng(readFileSync(`${OUT}${before}/${size.name}/${s}.png`)), decodePng(readFileSync(`${OUT}${after}/${size.name}/${s}.png`)));
+      rows.push({ screen: `${size.name}/${s}`, share });
+    }
+  }
+  const ordered = orderByDifference(rows);
+  const cell = (label: string, screen: string) => `<figure><figcaption>${esc(label)}</figcaption><img loading="lazy" src="${esc(label)}/${esc(screen)}.png" alt="${esc(label)}, ${esc(screen)}"></figure>`;
+  const html = `<!doctype html><meta charset="utf-8"><title>Picture sheets: ${esc(before)} against ${esc(after)}</title>
+<style>body{font:14px system-ui;margin:16px;background:#fff;color:#111}section{margin:0 0 32px}h2{font-size:15px;margin:0 0 6px}.pair{display:flex;gap:12px;align-items:flex-start;overflow-x:auto}figure{margin:0}img{max-width:none;border:1px solid #888;display:block}figcaption{font-size:12px;color:#555}</style>
+<h1>${esc(before)} against ${esc(after)}</h1>
+<p>${ordered.filter((r) => r.share > 0).length} of ${ordered.length} screens differ.</p>
+${oneSide.length ? `<h2>On one side only</h2><ul>${oneSide.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` : '<p>No screen is on one side only.</p>'}
+${ordered.map((r) => { const [size, ...rest] = r.screen.split('/'); const file = rest.join('/'); return `<section><h2>${esc(r.screen)}: ${(r.share * 100).toFixed(4)}% of pixels differ</h2><div class="pair">${cell(`${before}/${size}`, file)}${cell(`${after}/${size}`, file)}</div></section>`; }).join('\n')}`;
+  writeFileSync(`${OUT}compare.html`, html);
+  for (const r of ordered.slice(0, 20)) console.log(`${(r.share * 100).toFixed(4).padStart(9)}%  ${r.screen}`);
+  console.log(`${ordered.length} screens compared, ${ordered.filter((r) => r.share > 0).length} differ, ${oneSide.length} on one side only; written to e2e/report/shots/compare.html`);
+}
+
+if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+  const [command, one, two] = process.argv.slice(2);
+  if (command === 'take' && one) await take(one);
+  else if (command === 'compare' && one && two) await compare(one, two);
+  else { console.error('usage: npm run shots -- take <label>\n       npm run shots -- compare <before> <after>'); process.exit(2); }
+}
