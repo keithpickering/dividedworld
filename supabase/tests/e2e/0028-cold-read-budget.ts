@@ -373,6 +373,9 @@ export const caseName = (key: string): string => key.replace(/ \((?:plain|full)\
  * Staged for 0467_thread_page_staged.sql (docs/plans/2026-12-03-cold-reads-plan.md, Task 3), which runs thread_page in steps, so a statement a page does not need is never planned: measured locally on Postgres 17.11,
  * by the rule above, on 4dba436's fuller fixture: thread_page from 15.815 to 13.146 MB (13.5), the plain case from 16.222 to 12.419 (12.8) and the full case from 18.746 to 19.430 (19.8), after each optional part (polls, visits) was made one read of acts_public by ids. Budgets before: 16.2, 16.6 and 18.9. The full case rises: each optional part now keeps a plan of
  * its own, where the one statement kept a single plan that shared its common parts, and a page that holds every part pays for each. The plain page, which is nearly every page, falls by 3.9 MB. To be confirmed against the workflow's sql job.
+ * Staged for 0468_log_page_staged.sql (docs/plans/2026-12-03-cold-reads-plan.md, Task 4), which runs what follows log_page's sources in steps, so a part a page does not show is never planned: measured locally on Postgres 17.11,
+ * by the rule above, on the fixtures of 0467's run: log_page from 14.453 to 13.230 MB (13.6), the plain case from 14.081 to 11.957 (12.3) and the full case from 14.603 to 13.430 (13.8). Budgets before: 14.8, 14.2 and 14.9. The sources
+ * (about 25 views of the caller's own rows) are all read to know which rows are the page's, so they are planned whatever the page holds, and are about three quarters of the planning. To be confirmed against the workflow's sql job.
  * The plain and full cases (2026-12-03): the header says where their figures come from. As who: the reader (an account of that fixture) for every page but `boot` on the plain fixture, which a new account with no
  * character reads, so that no part of a signed-in player's page is there to plan, and `profile_page`, which on the plain fixture is a plain character read by the other account.
  */
@@ -382,7 +385,7 @@ export const BUDGETS: Record<string, Case[]> = {
   boot: [budget(() => 'public.boot()', player, 6.8), onPlain(() => 'public.boot()', (f) => f.newcomer, 7.0), onFull(() => 'public.boot()', reader, 7.4)],
   drive_gifts_page: [budget(() => `public.drive_gifts_page(gen_random_uuid(), now(), 'ffffffff-ffff-ffff-ffff-ffffffffffff')`, player, 2.3)],
   index_page: [budget(() => 'public.index_page()', player, 6.3), onPlain(() => 'public.index_page()', reader, 6.7), onFull(() => 'public.index_page()', reader, 6.7)],
-  log_page: [budget(() => 'public.log_page(null)', player, 14.8), onPlain(() => 'public.log_page(null)', reader, 14.2), onFull(() => 'public.log_page(null)', reader, 14.9)],
+  log_page: [budget(() => 'public.log_page(null)', player, 13.6), onPlain(() => 'public.log_page(null)', reader, 12.3), onFull(() => 'public.log_page(null)', reader, 13.8)],
   my_characters_page: [budget(() => 'public.my_characters_page()', player, 4.0)],
   profile_page: [budget((f) => `public.profile_page('${f.theirs}')`, player, 6.6), onPlain((f) => `public.profile_page('${f.theirs}')`, reader, 6.8), onFull((f) => `public.profile_page('${f.theirs}')`, reader, 6.8)],
   queue_page: [budget(() => 'public.queue_page()', admin, 4.1)],
