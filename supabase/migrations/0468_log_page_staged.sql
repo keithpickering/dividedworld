@@ -9,8 +9,8 @@
 -- A step that does not run is never planned. The same argument, the same JSON, the same grants, owner, search_path, plan_cache_mode, jit and `stable`.
 --
 -- The steps, in order:
---   1. The sources: the caller's own rows, all of them, in one statement as before (they must all be read to know which rows are the page's, so they are planned whatever the page holds; the cost of that is reported to the owner, and a
---      kept table of log rows would be a design of its own). It answers the 'sources', 'shares', 'scoredAs' and 'turns' parts of the page, and the ids the later steps take: the Acts the rows name (`named`), the caller's characters, the
+--   1. The sources: the caller's own rows, all of them, in one statement as before (they must all be read to know which rows are the page's, so they are planned whatever the page holds: about three quarters of a cold call's planning,
+--      measured for this migration; what a page of the log costs before its sources are known is a design question of its own). It answers the 'sources', 'shares', 'scoredAs' and 'turns' parts of the page, and the ids the later steps take: the Acts the rows name (`named`), the caller's characters, the
 --      characters the draws name, the Acts of the caller's announced Turns that were made at their class's own time, the plays of the saves and the Acts of the card rows.
 --   2. The Acts the rows name, and what they reach: `walk` and `ac` (acts_public), `reach`, only when a row named an Act.
 --   3. The people the page shows (characters_public, character_profiles), only when a row, an Act or a reach names a character who is not the caller's.
@@ -21,8 +21,8 @@
 --   8. The caller's standings (current_standings), for the caller's characters, and the season.
 --   9. The assembly: the jsonb_build_object of before, from the variables.
 -- Every branch is on the caller's own page, which only the caller is shown: log_page reads the caller's own rows (my_*, and gift_box by account = auth.uid()), so what a step is given to do depends only on rows the caller's own account holds.
--- A step that finds no row answers [] as before (the aggregate over no rows is null, so each is coalesced). No other account's request can observe it. Nothing here is computed from who owns a character other than the caller's, a class or who reacted. acts_public is read by walk, by ac and by the two joins of the ballot and poll-close sources,
--- as it was; the sources are not changed.
+-- A step that finds no row answers [] as before (the aggregate over no rows is null, so each is coalesced). No other account's request can observe it. Nothing here is computed from who owns a character other than the caller's, a class or who reacted.
+-- acts_public is read where it was: by the ballot and poll-close sources (two joins each), and by `walk` and `ac` in step 2. The sources are not changed.
 --
 -- Masks: a branch is on whether the caller's own page holds a thing, never on a private fact of anyone else. Ways out: no state is added. A busy instance: the sources are bounded to 200 rows each, as before, and each later step reads
 -- by lists of ids those rows named.
@@ -617,7 +617,7 @@ begin
             FROM ac a), '[]'::jsonb),
            array(SELECT a."character" FROM ac a WHERE ((a."character" IS NOT NULL) AND (NOT (a."character" = ANY (v_mine))))),
            array(SELECT r.target FROM reach r WHERE ((r.kind = 'character'::text) AND (r.target IS NOT NULL) AND (NOT (r.target = ANY (v_mine))))),
-           array(SELECT a.thread FROM ac a WHERE (a.id = ANY (v_turn_acts))),
+           array(SELECT a.thread FROM ac a WHERE ((a.id = ANY (v_turn_acts)) AND (a.thread IS NOT NULL))),
            array(SELECT r.target FROM reach r WHERE ((r.kind = 'thread'::text) AND (r.target IS NOT NULL))),
            array(SELECT r.target FROM reach r WHERE ((r.kind = 'board'::text) AND (r.target IS NOT NULL)))
       INTO v_acts, v_ac_people, v_reach_people, v_th, v_reach_threads, v_reach_boards;
