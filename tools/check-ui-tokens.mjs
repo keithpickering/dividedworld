@@ -28,12 +28,17 @@
  * a color is an instance's (`InstanceUi.classLooks`), handed to the screens as a value.
  *
  * Every stylesheet says which world it is drawn in (docs/plans/2026-12-03-glass-language-design.md,
- * section 10): a line of its own that is exactly the comment "world: glass" or "world: board" (slash-star, the words, star-slash), under
- * the header comment and before the first rule. A section runs to the next such comment or the end
- * of the file, so a stylesheet that draws both is cut where it stands. A board section reads the
- * board's tokens (the names engine/ui/tokens.css declares, read from that file and listed nowhere
- * here) and never a `--kb-glass-*` name; a glass section reads no board name. `worldSections` and
- * `worldFaults` are exported and pure.
+ * section 10): a line of its own that is exactly the comment "world: glass" or "world: board"
+ * (slash-star, the words, star-slash), under the header comment and before the first rule. A
+ * section runs to the next such comment or the end of the file, so a stylesheet that draws both is
+ * cut where it stands. A world comment stands between rules: never inside a declaration block
+ * (an @media block's too, so a section is never cut inside one), never inside a selector list,
+ * and a comment that starts like one but shares its line with anything else is a fault of its own,
+ * never a label and never ignored. Braces inside strings and url() are not blocks. A board section
+ * reads the board's tokens (the names engine/ui/tokens.css declares, read from that file and
+ * listed nowhere here) and never a `--kb-glass-*` name; a glass section reads no board name,
+ * `var(` and its name on separate lines included. `worldSections` and `worldFaults` are exported
+ * and pure.
  *
  * Read from git, so an untracked scratch file neither fails the build nor makes it pass.
  * The detection is exported and pure so tools/test-ui-tokens.mjs drives every branch red.
@@ -209,23 +214,33 @@ export function worldFaults(file, text, board) {
   const firstRule = lines.findIndex((l) => l.trim() !== '') + 1;
   if (!sections.length) fault(firstRule || 1, 'no world comment', 'a stylesheet opens with /* world: glass */ or /* world: board */ on a line of its own, under its header comment');
   else if (firstRule && firstRule < sections[0].line) fault(firstRule, 'a rule above the first world comment', 'every rule sits under a world comment: /* world: glass */ or /* world: board */');
-  /* A world comment stands between rules: not inside a block, and not in the middle of a selector list. */
+  /* A world comment stands between rules: not inside a block (an @media's too), and not in the middle of a selector list. Braces in strings and url() are not blocks. */
+  const plain = bare.replace(/url\(\s*(?:"[^"\n]*"|'[^'\n]*'|[^)]*)\s*\)/gi, 'url()').replace(/(["'])(?:\\.|(?!\1)[^\\\n])*\1/g, '""');
+  const plainLines = plain.split('\n');
   for (const s of sections) {
-    const before = lines.slice(0, s.line - 1).join('\n');
+    const before = plainLines.slice(0, s.line - 1).join('\n');
     let depth = 0;
     for (const ch of before) { if (ch === '{') depth++; else if (ch === '}') depth--; }
     const last = before.trimEnd().slice(-1);
     if (depth > 0) fault(s.line, `/* world: ${s.word} */`, 'a world comment stands between rules, never inside a block');
     else if (last && last !== '}' && last !== ';') fault(s.line, `/* world: ${s.word} */`, 'a world comment stands between rules, never inside a selector list');
   }
+  /* A comment that starts like a world comment but is not on a line of its own is a near miss, never a label and never silent. */
+  const opened = new Set(sections.map((s) => s.line));
+  for (const m of text.matchAll(/\/\*[\s\S]*?\*\//g)) {
+    if (!WORLD_COMMENT.test(m[0])) continue;
+    const line = text.slice(0, m.index).split('\n').length;
+    if (!opened.has(line)) fault(line, m[0].replace(/\s+/g, ' '), 'a world comment stands on a line of its own, with nothing else on the line');
+  }
   for (const s of sections) {
     if (!s.world) { fault(s.line, `/* world: ${s.word} */`, 'a world comment is exactly /* world: glass */ or /* world: board */; the glass and the board are the only two worlds'); continue; }
-    for (let n = s.line; n <= s.end; n++) {
-      for (const m of lines[n - 1].matchAll(/var\(\s*(--[\w-]+)/g)) {
-        const name = m[1];
-        if (s.world === 'board' && name.startsWith('--kb-glass-')) fault(n, name, `a board section reads a glass token (the section opened on line ${s.line}); the board reads the names engine/ui/tokens.css declares`);
-        else if (s.world === 'glass' && board.has(name)) fault(n, name, `a glass section reads a board token (the section opened on line ${s.line}); the glass reads --kb-glass-* names`);
-      }
+    /* The section is read as a whole, so a var( whose name wraps to the next line is read too; a fault is reported on the name's line. */
+    const body = lines.slice(s.line - 1, s.end).join('\n');
+    for (const m of body.matchAll(/var\(\s*(--[\w-]+)/g)) {
+      const name = m[1];
+      const n = s.line + body.slice(0, m.index + m[0].length - name.length).split('\n').length - 1;
+      if (s.world === 'board' && name.startsWith('--kb-glass-')) fault(n, name, `a board section reads a glass token (the section opened on line ${s.line}); the board reads the names engine/ui/tokens.css declares`);
+      else if (s.world === 'glass' && board.has(name)) fault(n, name, `a glass section reads a board token (the section opened on line ${s.line}); the glass reads --kb-glass-* names`);
     }
   }
   return out;

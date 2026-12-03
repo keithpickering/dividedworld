@@ -124,8 +124,10 @@ check('a test file is not held to it (it may assert a computed color)', fires('e
 {
   const r = world('engine/ui/x/arena.css', `/* header */\n/* world: arena */\n.a { color: var(--kb-glass-text); }`);
   check('a world comment with any other word fires', r.length === 1 && r[0].line === 2 && /arena/.test(r[0].literal), JSON.stringify(r));
-  check('a world comment in another spelling fires too', world('engine/ui/x/a.css', `/* world:glass */\n.a { top: 0; }`).length === 1);
-  check('a world comment with more words in it fires', world('engine/ui/x/a.css', `/* world: glass, mostly */\n.a { top: 0; }`).length === 1);
+  const spelled = world('engine/ui/x/a.css', `/* world:glass */\n.a { top: 0; }`);
+  check('a world comment in another spelling fires too', spelled.length === 1 && spelled[0].line === 1 && /exactly \/\* world: glass \*\/ or/.test(spelled[0].why) && spelled[0].literal === '/* world: glass */', JSON.stringify(spelled));
+  const wordy = world('engine/ui/x/a.css', `/* world: glass, mostly */\n.a { top: 0; }`);
+  check('a world comment with more words in it fires', wordy.length === 1 && wordy[0].line === 1 && /exactly \/\* world: glass \*\/ or/.test(wordy[0].why) && wordy[0].literal === '/* world: glass, mostly */', JSON.stringify(wordy));
 }
 {
   const r = world('engine/ui/x/board-reads-glass.css', `/* world: board */\n.a {\n  color: var(--kb-glass-text);\n}`);
@@ -158,6 +160,22 @@ check('a test file is not held to it (it may assert a computed color)', fires('e
   const inBlock = world('engine/ui/x/block.css', `/* world: glass */\n.a {\n  top: 0;\n/* world: board */\n  left: 0;\n}`);
   check('a world comment inside a declaration block fires', inBlock.some((f) => f.line === 4 && /inside a block/.test(f.why)), JSON.stringify(inBlock));
   check('a world comment after an @import or a closed rule is clean', world('engine/ui/x/ok.css', `/* world: board */\n@import "./a.css";\n/* world: glass */\n.a { top: 0; }\n/* world: board */\n@media (min-width: 1px) { .b { top: 0; } }\n/* world: glass */\n.c { top: 0; }`).length === 0);
+}
+
+/* ---- from the Task 3 quality review ---- */
+{
+  const str = world('engine/ui/x/str.css', `/* world: glass */\n.a{content:"{"}\n.b{content:'{{'}\n/* world: board */\n.c{top:0}`);
+  check('a brace inside a string is not a block: the next world comment is clean', str.length === 0, JSON.stringify(str));
+  const url = world('engine/ui/x/url.css', `/* world: glass */\n.a{background:url(data:image/svg+xml,%3Csvg{)}\n.b{background:url("x{.svg")}\n/* world: board */\n.c{top:0}`);
+  check('a brace inside a url() is not a block either', url.length === 0, JSON.stringify(url));
+  const wrapped = world('engine/ui/x/wrap.css', `/* world: glass */\n.a {\n  color: var(\n    --kb-fg\n  );\n}`);
+  check('a var( with its name on the next line is still read, and reported on the name\'s line', wrapped.length === 1 && wrapped[0].line === 4 && wrapped[0].literal === '--kb-fg', JSON.stringify(wrapped));
+  const media = world('engine/ui/x/media.css', `/* world: glass */\n@media (min-width: 1px) {\n  .a { top: 0; }\n/* world: board */\n  .b { top: 0; }\n}`);
+  check('a world comment inside an @media block fires', media.length === 1 && media[0].line === 4 && /inside a block/.test(media[0].why), JSON.stringify(media));
+  const inline = world('engine/ui/x/inline.css', `/* world: glass */\n.a { top: 0; } /* world: board */ .b { top: 0; }`);
+  check('a world comment on the same line as a rule fires as not on a line of its own', inline.length === 1 && inline[0].line === 2 && /stands on a line of its own/.test(inline[0].why), JSON.stringify(inline));
+  const alone = world('engine/ui/x/inline-only.css', `.a { top: 0; } /* world: glass */ .b { top: 0; }`);
+  check('and with no label before it, it is that fault as well as the missing label', alone.some((f) => f.line === 1 && /stands on a line of its own/.test(f.why)) && alone.some((f) => f.literal === 'no world comment'), JSON.stringify(alone));
 }
 
 /* ---- the real tree ---- */
