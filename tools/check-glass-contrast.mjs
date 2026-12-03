@@ -703,7 +703,17 @@ export function glassFaults(glass, classLarge = CLASS_LARGE?.entries ?? {}, over
   }
   /* The ten type roles: a closed list, each in the face its standard key names, at ink and at phone size. */
   const type = glass.type ?? {};
-  const leadings = glass.leadings ?? {};
+  /* A list the scales read by key is a plain object, or a fault names it and the rest reads it as empty. */
+  const plain = (name) => {
+    const v = glass[name];
+    if (v === undefined) return {};
+    if (v === null || typeof v !== 'object' || Array.isArray(v)) { fault(name, 'is not an object'); return {}; }
+    return v;
+  };
+  const leadings = plain('leadings');
+  const weights = plain('weights');
+  const trackings = plain('trackings');
+  const space = plain('space');
   for (const role of TYPE_ROLES) if (!(role in type)) fault(`type ${role}`, 'is missing: the ten type roles are required');
   for (const role of Object.keys(type)) if (!TYPE_ROLES.includes(role)) fault(`type ${role}`, `is not one of the ten roles (${TYPE_ROLES.join(', ')})`);
   for (const [role, t] of Object.entries(type)) {
@@ -713,7 +723,7 @@ export function glassFaults(glass, classLarge = CLASS_LARGE?.entries ?? {}, over
     if (!(t.px > 0)) { fault(where, `${t.px}px is not a size`); continue; }
     if (!(t.phone > 0)) fault(where, `${t.phone}px is not a size on the phone`);
     else if (t.phone < PHONE_FLOOR) fault(where, `${t.phone}px is under ${PHONE_FLOOR}px, the floor for a phone's computed size`);
-    if (!(t.leading in leadings)) fault(where, `leading ${JSON.stringify(t.leading)} is not a key of leadings (${Object.keys(leadings).join(', ')})`);
+    if (!Object.hasOwn(leadings, t.leading)) fault(where, `leading ${JSON.stringify(t.leading)} is not a key of leadings (${Object.keys(leadings).join(', ')})`);
     const family = faceFamily(standard, t.face);
     if (family === undefined) { fault(where, `face ${JSON.stringify(t.face)} has no --kb-glass-font-${t.face} family in the standard key`); continue; }
     const font = fontFor(glass, { family, weight: t.weight });
@@ -723,15 +733,29 @@ export function glassFaults(glass, classLarge = CLASS_LARGE?.entries ?? {}, over
   }
   /* Each named weight is one the body face has a normal face for. */
   const bodyFamily = faceFamily(standard, 'body');
-  for (const [name, w] of Object.entries(glass.weights ?? {})) {
+  for (const [name, w] of Object.entries(weights)) {
     if (!(glass.fonts ?? []).some((f) => f.family === bodyFamily && f.weight === w && f.style === 'normal')) fault(`weights ${name}`, `${w} is a weight ${bodyFamily} has no normal face for in fonts`);
   }
   /* Each spacing step is whole pixels, larger than the one before. */
   let before;
-  for (const [name, px] of Object.entries(glass.space ?? {})) {
+  for (const [name, px] of Object.entries(space)) {
     if (!Number.isInteger(px) || px <= 0) fault(`space ${name}`, `${px} is not a whole number of pixels`);
     else if (before !== undefined && px <= before.px) fault(`space ${name}`, `${px}px is not larger than ${before.name}'s ${before.px}px: the steps rise`);
     if (Number.isInteger(px)) before = { name, px };
+  }
+  /* The skewed controls name steps of those lists: a pad and a gap in space, the spacing in trackings, the size in type. */
+  const controls = glass.controls;
+  if (controls && typeof controls === 'object') {
+    const named = (field, value, list, listName) => {
+      if (!Object.hasOwn(list, value)) fault(`controls ${field}`, `${JSON.stringify(value)} is not a key of ${listName} (${Object.keys(list).join(', ')})`);
+    };
+    for (const k of ['m', 's']) {
+      if (controls[k]?.pad !== undefined) named(`${k} pad`, controls[k].pad, space, 'space');
+      if (controls[k]?.size !== undefined) named(`${k} size`, controls[k].size, type, 'type');
+      if (controls.phone?.[k]?.pad !== undefined) named(`phone ${k} pad`, controls.phone[k].pad, space, 'space');
+    }
+    if (controls.gap !== undefined) named('gap', controls.gap, space, 'space');
+    if (controls.spacing !== undefined) named('spacing', controls.spacing, trackings, 'trackings');
   }
 
   /* The high key: the standard key's tokens and tags, and 7:1 on its own bare ground. */

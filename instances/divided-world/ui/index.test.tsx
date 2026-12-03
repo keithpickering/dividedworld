@@ -938,10 +938,14 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
   test('the names tokens.css declares are the names the glass writes: two lists that must agree are one list', () => {
     const css = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../engine/ui/glass/tokens.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     /* A role's bare size and a measure's bare name are tokens.css's swap between a Main and a phone value; glassVars writes only the two values, since an inline property would beat the phone layout's rule. */
-    const swap = (n: string) => /^--kb-glass-type-[a-z]+-size$/.test(n) || (/^--kb-glass-measure-[a-z-]+$/.test(n) && !/-(main|phone)$/.test(n));
+    const swapped = new Set([
+      ...Object.keys(instanceUi.glass.type).map((r) => `--kb-glass-type-${r}-size`),
+      ...Object.keys(instanceUi.glass.measures).map((m) => `--kb-glass-measure-${m}`),
+    ]);
+    const swap = (n: string) => swapped.has(n);
     const declaredAll = [...css.matchAll(/(--kb-(?:glass|motion)-[\w-]+)\s*:/g)].map((m) => m[1]!).sort();
     const declared = declaredAll.filter((n) => !swap(n));
-    expect([...new Set(declaredAll.filter(swap))], 'the swapped names tokens.css declares').toHaveLength(Object.keys(instanceUi.glass.type).length + Object.keys(instanceUi.glass.measures).length);
+    expect([...new Set(declaredAll.filter(swap))].sort(), 'the swapped names tokens.css declares').toEqual([...swapped].sort());
     /* The orbs' and the classes' properties are named by the instance's own orbs and class keys, so
        tokens.css cannot declare them; they are held to the instance's lists instead. */
     const keyed = /^--kb-glass-(orb|class)-/;

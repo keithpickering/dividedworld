@@ -67,8 +67,8 @@
   --kb-glass-size-phone-display: 20px;
 
   /* The type roles (the glass language design, section 10): each role's two sizes in rem, its bare size (swapped for the phone layout below; glassVars never writes it) and its font shorthand. */
-  --kb-glass-type-display-size-main: 7.0rem;
-  --kb-glass-type-display-size-phone: 4.0rem;
+  --kb-glass-type-display-size-main: 7rem;
+  --kb-glass-type-display-size-phone: 4rem;
   --kb-glass-type-display-size: var(--kb-glass-type-display-size-main);
   --kb-glass-type-display: 400 var(--kb-glass-type-display-size)/var(--kb-glass-leading-solid) var(--kb-glass-font-display);
   --kb-glass-type-headline-size-main: 3.25rem;
@@ -100,11 +100,11 @@
   --kb-glass-type-body-size: var(--kb-glass-type-body-size-main);
   --kb-glass-type-body: 600 var(--kb-glass-type-body-size)/var(--kb-glass-leading-open) var(--kb-glass-font-body);
   --kb-glass-type-label-size-main: 1.25rem;
-  --kb-glass-type-label-size-phone: 1.0rem;
+  --kb-glass-type-label-size-phone: 1rem;
   --kb-glass-type-label-size: var(--kb-glass-type-label-size-main);
   --kb-glass-type-label: 800 var(--kb-glass-type-label-size)/var(--kb-glass-leading-solid) var(--kb-glass-font-body);
   --kb-glass-type-eyebrow-size-main: 1.25rem;
-  --kb-glass-type-eyebrow-size-phone: 1.0rem;
+  --kb-glass-type-eyebrow-size-phone: 1rem;
   --kb-glass-type-eyebrow-size: var(--kb-glass-type-eyebrow-size-main);
   --kb-glass-type-eyebrow: 800 var(--kb-glass-type-eyebrow-size)/var(--kb-glass-leading-solid) var(--kb-glass-font-body);
   --kb-glass-type-eyebrow-tracking: var(--kb-glass-tracking-wide);

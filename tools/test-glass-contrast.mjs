@@ -325,12 +325,24 @@ check('a size of 0px fires', poisoned((g) => { g.type.body.px = 0; }, 'type body
   check('a phone size of 15 fires: under the phone floor', phone.length === 1 && phone[0].why.includes('16'), text(phone));
   const leading = poisoned((g) => { g.type.lead.leading = 'airy'; }, 'type lead', 'airy');
   check('a leading no list has fires, naming it', leading.length === 1 && leading[0].why.includes('leadings'), text(leading));
+  const notList = poisoned((g) => { g.leadings = 'abc'; }, 'leadings');
+  check('a leadings that is not an object faults by name, and does not crash', !crashes(() => poisoned((g) => { g.leadings = 'abc'; })) && notList.length >= 1 && notList[0].why.includes('not an object'), text(notList));
+  const padless = poisoned((g) => { g.controls.m.pad = 'xl2'; }, 'controls', 'xl2');
+  check('a control pad that is no key of space fires, naming it', padless.length === 1 && padless[0].why.includes('space'), text(padless));
+  const phonePad = poisoned((g) => { g.controls.phone.s.pad = 'xl2'; }, 'controls', 'xl2');
+  check('a phone control pad that is no key of space fires', phonePad.length === 1, text(phonePad));
+  const gapless = poisoned((g) => { g.controls.gap = 'xl2'; }, 'controls', 'xl2');
+  check('a control gap that is no key of space fires', gapless.length === 1, text(gapless));
+  const spaced = poisoned((g) => { g.controls.spacing = 'nope'; }, 'controls', 'nope');
+  check('a control spacing that is no key of trackings fires', spaced.length === 1 && spaced[0].why.includes('trackings'), text(spaced));
+  const sized = poisoned((g) => { g.controls.m.size = 'nonesuch'; }, 'controls', 'nonesuch');
+  check('a control size that is no type role fires', sized.length === 1 && sized[0].why.includes('type'), text(sized));
   const weight = poisoned((g) => { g.weights.heavy = 900; }, 'weights', 'heavy');
   check('a weight no face has fires, naming it', weight.length === 1 && weight[0].why.includes('900'), text(weight));
   const order = poisoned((g) => { g.space.m = 10; }, 'space', 'm');
   check('a space list out of order fires, naming the step', order.length === 1 && order[0].why.includes('larger'), text(order));
   const whole = poisoned((g) => { g.space.s = 12.5; }, 'space', 's');
-  check('a space step that is not a whole number of pixels fires', whole.length >= 1 && whole[0].why.includes('whole'), text(whole));
+  check('a space step that is not a whole number of pixels fires', whole.length === 1 && whole[0].why.includes('whole'), text(whole));
 }
 check('a token whose value is not a color fires', poisoned((g) => { g.keys.standard['--kb-glass-text'].value = 'white'; }, '--kb-glass-text', 'not a color').length > 0);
 check('a class with no fill fires', poisoned((g) => { delete g.classes.face.fill; }, 'class face', 'needs a fill').length === 1);
