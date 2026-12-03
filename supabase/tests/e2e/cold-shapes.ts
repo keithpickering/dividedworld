@@ -11,7 +11,7 @@ export interface Full { board: string; reader: string; other: string; mine: stri
 
 /** The tables the two shapes wrote, analyzed in the same call that commits them, so the planner's statistics are settled before the first measurement. */
 export const SHAPE_TABLES = ['accounts', 'characters', 'class_history', 'boards', 'threads', 'acts', 'play_post', 'post_kinds', 'poll_latest_ballots', 'face_down', 'visit_quizzes', 'thread_follows',
-  'alerts', 'wallet_events', 'card_ledger', 'settlements', 'ledger', 'ledger_shares'];
+  'alerts', 'character_profiles', 'gear_worn', 'trophy_awards', 'trophies_shown', 'wallet_events', 'card_ledger', 'settlements', 'ledger', 'ledger_shares'];
 
 /**
  * Makes the plain and the full fixture once, committed, and answers their ids (design docs/plans/2026-12-03-cold-reads-design.md, section 4: a page with optional parts is
@@ -41,7 +41,7 @@ export function makeShapes(run: (text: string) => string): { plain: Plain; full:
       o1 uuid := tests.character(fo, 'Cold ${tag} Full O1', 'alpha', now() - interval '60 days');
       o2 uuid := tests.character(fo, 'Cold ${tag} Full O2', 'beta', now() - interval '60 days');
       chars uuid[] := array[r1, r2, o1, o2];
-      fbd uuid; t0 uuid; t1 uuid; p0 uuid; spun jsonb; ps uuid[] := '{}'; p uuid; poll uuid; s uuid; v uuid; mod uuid; ended uuid; played uuid; cend uuid; quote uuid; edit uuid; ac uuid; ledger_id bigint; sett bigint;
+      fbd uuid; t0 uuid; t1 uuid; p0 uuid; spun jsonb; ps uuid[] := '{}'; p uuid; poll uuid; s uuid; v uuid; mod uuid; ended uuid; played uuid; cend uuid; quote uuid; edit uuid; ac uuid; ledger_id bigint; sett bigint; wall uuid; draw uuid; gift uuid; warn uuid; fall uuid; award uuid; belt uuid; sea bigint; vp uuid; fallplay uuid; rp uuid;
       origin_at constant timestamptz := now() - interval '30 days';
       base constant timestamptz := now() - interval '3 hours';
     begin
@@ -137,6 +137,52 @@ export function makeShapes(run: (text: string) => string): { plain: Plain; full:
       perform infract(o1, 'severe', ps[10], 'cold-full-' || '${tag}');
       perform infract(o1, 'moderate', ps[10], 'cold-full-' || '${tag}');
       perform infract(o1, 'minor', ps[10], 'cold-full-' || '${tag}');
+
+      -- Branches only a character with a profile, gear and trophies takes (profile_cosmetics, which every face on a page runs, calls trophy_shelf and trophy_item for a character with a profile row): the four
+      -- characters have profile rows, the reader's first and the other account's first wear gear, and the reader's first has a shown award and a held belt, and the other account's first a season place.
+      insert into character_profiles (character, title, signature, portrait_tallness) select c, 'The ' || n, 'Sig ' || n, 1.2 from unnest(chars) with ordinality x (c, n);
+      insert into gear_kinds (key, rarity) values ('cold-hat', 'common'), ('cold-scarf', 'common') on conflict do nothing;
+      insert into gear_worn (character, layer, gear, x, y, w, turn, view) values (r1, 0, 'cold-hat', 0.5, 0.1, 0.4, 0, 'front'), (r1, 1, 'cold-scarf', 0.5, 0.7, 0.4, 10, null), (o1, 0, 'cold-hat', 0.5, 0.1, 0.4, 0, null);
+      insert into trophy_kinds (key, name, belt) values ('cold-pet', 'Cold Pet', false), ('cold-belt', 'Cold Belt', true) on conflict do nothing;
+      insert into trophy_awards (trophy, character, by) values ('cold-pet', r1, 'admin') returning id into award;
+      insert into trophy_awards (trophy, character, by) values ('cold-belt', r1, 'admin') returning id into belt;
+      insert into trophies_shown (character, award, position) values (r1, award, 0);
+      sea := (select min(id) from seasons);
+      insert into trophy_kinds (key, name, season_place) values ('cold-place', 'Cold Place', 3) on conflict do nothing;
+      insert into trophy_awards (trophy, character, by, season) values ('cold-place', o1, 'season', sea);
+      -- The reader's ruling, gift and drew alerts (alerts_page runs alert_line_refs only for those kinds): a warning and a fall taken, as an infraction Act each, and a draw and a gift, which the game's own machinery writes
+      -- and which are written here as the Acts it leaves, with the triggers off (as 0044 writes them).
+      wall := tests.act(o2, 'card', t1, '{"card": "sweetie"}', ps[14], base + interval '55 minutes');
+      perform set_config('session_replication_role', 'replica', true);
+      draw := tests.act(o2, 'draw', t1, jsonb_build_object('groups', '[]'::jsonb, 'coats', repeat('0', 10000)), wall, base + interval '56 minutes');
+      gift := tests.act(o2, 'donation', t1, '{"amount": 5, "overhead": 1, "arrives": 4}', wall, base + interval '57 minutes');
+      perform set_config('session_replication_role', 'origin', true);
+      perform set_config('kayfabb.warn_writer', 'on', true);
+      insert into card_kinds (key, name, alignment, rarity, play, reaches, discipline) values ('coldfall', 'Cold Fall', 'sweet', 'uncommon', 'cast', '{post}', '{"kind": "fall"}') on conflict (key) do nothing;
+      fallplay := tests.act(o1, 'card', t1, '{"card": "coldfall"}', ps[16], base + interval '57 minutes 30 seconds');
+      warn := tests.act(null::uuid, 'infraction', t1, jsonb_build_object('character', r1, 'band', 'minor', 'points', 1, 'rule_number', null, 'board', fbd, 'about_act', ps[4], 'visit_act', null, 'staff', 'cold-full-${tag}', 'expires_at', (now() + interval '30 days')::text), null, base + interval '58 minutes');
+      fall := tests.act(null::uuid, 'infraction', t1, jsonb_build_object('character', o1, 'band', 'minor', 'points', 1, 'rule_number', 1, 'board', fbd, 'about_act', ps[16], 'visit_act', v, 'staff', 'cold-full-${tag}', 'expires_at', (now() + interval '30 days')::text, 'fall_play', fallplay, 'fall_for', r1), null, base + interval '59 minutes');
+      perform set_config('kayfabb.warn_writer', 'off', true);
+      insert into alerts (account, kind, sub, act, character, at) values (fr, 'cardOnYours', 'drew', draw, o2, base + interval '60 minutes'), (fr, 'gift', null, gift, o2, base + interval '61 minutes'),
+        (fr, 'ruling', 'warning', warn, r1, base + interval '62 minutes'), (fr, 'ruling', 'fallTaken', fall, r1, base + interval '63 minutes');
+
+      -- Plays that reach a character, a thread and a board and are in force (effects_above reads them, and runs card_ended for each; card_cut_at is the last of its tests).
+      insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, stack) values ('coldreach', 'Cold Reach', 'salty', 'common', 'cast', '{character,thread,board}', interval '3 days', 3) on conflict do nothing;
+      rp := tests.act(o2, 'card', t1, jsonb_build_object('card', 'coldreach', 'message', '', 'config', '{}'::jsonb, 'reach', 'board', 'board', fbd, 'ends', now() + interval '2 days', 'targetName', 'Cold Full'), null, base + interval '64 minutes');
+      insert into play_reach (play, reach, board, ends_at) values (rp, 'board', fbd, now() + interval '2 days');
+      rp := tests.act(o2, 'card', t1, jsonb_build_object('card', 'coldreach', 'message', '', 'config', '{}'::jsonb, 'reach', 'thread', 'thread', t1, 'ends', now() + interval '2 days', 'targetName', 'Cold thread'), ps[17], base + interval '65 minutes');
+      insert into play_reach (play, reach, thread, ends_at) values (rp, 'thread', t1, now() + interval '2 days');
+      rp := tests.act(o2, 'card', t1, jsonb_build_object('card', 'coldreach', 'message', '', 'config', '{}'::jsonb, 'reach', 'character', 'character', r1, 'ends', now() + interval '2 days', 'targetName', 'Cold R1'), ps[18], base + interval '66 minutes');
+      insert into play_reach (play, reach, character, ends_at) values (rp, 'character', r1, now() + interval '2 days');
+      -- A live author veil on a post (author_veil_live calls card_end_written for it).
+      if not exists (select 1 from characters where staff_kind = 'anonymous') then
+        insert into characters (name, staff, staff_kind, debuted_at) values ('Anonymous', 'anonymous', 'anonymous', now());
+      end if;
+      insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, stack) values ('coldveil', 'Cold Veil', 'salty', 'common', 'cast', '{post}', null, 1) on conflict do nothing;
+      vp := tests.act(o2, 'card', t1, jsonb_build_object('card', 'coldveil', 'message', '', 'config', '{}'::jsonb, 'layer', 1), ps[15], base + interval '67 minutes');
+      insert into post_veils (play, post, veil, author, ends_at) values (vp, ps[15], 'author', (select a.character from acts a where a.id = ps[15]), now() + interval '1 day');
+      -- A post with markup that a search's excerpt reads (a link, a video with a query, a quote).
+      perform tests.post(r1, t1, 'Cold markup: [url=https://example.com/a?b=c]a link[/url], [video]https://www.youtube.com/watch?v=abcdefghijk[/video] and [quote=Someone]Cold quoted words...[/quote]', base + interval '68 minutes');
 
       perform set_config('cold.ids', jsonb_build_object(
         'plain', jsonb_build_object('board', 'cold-plain-${tag}', 'reader', pa, 'other', pb, 'newcomer', nw, 'mine', ca, 'theirs', cb, 'thread', pt),

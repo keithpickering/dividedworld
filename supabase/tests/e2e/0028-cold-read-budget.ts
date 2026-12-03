@@ -385,26 +385,31 @@ export const caseName = (key: string): string => key.replace(/ \((?:plain|full)\
  * reached a third link, the openings and reading only when a followed alert names a thread), so a part a page does not show is never planned: measured locally on Postgres 17.11, by the rule above, on the fixtures of 0469's run: alerts_page from 5.653
  * to 4.900 MB (5.2), the plain case from 5.518 to 4.183 (4.5) and the full case from 6.001 to 6.132 (6.5). Budgets before: 6.0, 5.6 and 6.4. The full case rises by 0.13 MB: its page holds every part and each part now keeps a plan of its own, where the one
  * statement shared them; a page that holds fewer parts, which is nearly every page, falls by 0.75 to 1.3 MB. To be confirmed against the workflow's sql job.
+ * The fuller full fixture (cold reads, Task 2 follow-up, 2026-12-03): the full fixture gained what the helper check could not reach without it (its header, in 0466_screen_helpers_keep_plans.sql: characters with profiles, worn gear and a trophy shelf; the reader's
+ * ruling, gift and drew alerts and a fall its character took under a visit; plays in force that reach a board, a thread and a character; a live author veil; a search hit with a link, a video and a quote), so a full case plans and keeps what those branches run, and the helpers
+ * they call, now `plpgsql` with kept plans. Measured locally on Postgres 17.11, by the rule above: alerts_page's full case from 6.636 to 8.425 MB (8.8; before 6.5), board_page's full from 7.205 to 8.636 (9.0; 7.5), boot's full from 7.456 to 8.011 (8.4; 7.4),
+ * index_page's plain and full from 6.321 to 7.029 (7.4; 6.7; the page reads every character's face, so the profiles of the full fixture's characters are in the plain case too: the plain fixture itself is as it was), log_page's full from 14.202 to 14.867 (15.2; 13.8),
+ * profile_page's full from 6.614 to 7.169 (7.5; 6.8), search_threads' full from 6.462 to 8.738 (9.1; 6.8) and thread_page's full from 19.648 to 20.919 (21.3; 19.8). To be confirmed against the workflow's sql job.
  * The plain and full cases (2026-12-03): the header says where their figures come from. As who: the reader (an account of that fixture) for every page but `boot` on the plain fixture, which a new account with no
  * character reads, so that no part of a signed-in player's page is there to plan, and `profile_page`, which on the plain fixture is a plain character read by the other account.
  */
 export const BUDGETS: Record<string, Case[]> = {
-  alerts_page: [budget(() => 'public.alerts_page(null)', player, 5.2), onPlain(() => 'public.alerts_page(null)', reader, 4.5), onFull(() => 'public.alerts_page(null)', reader, 6.5)],
-  board_page: [budget((f) => `public.board_page('${f.board}', 1, array[]::text[])`, player, 8.0), onPlain((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 7.5), onFull((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 7.5)],
-  boot: [budget(() => 'public.boot()', player, 6.8), onPlain(() => 'public.boot()', (f) => f.newcomer, 7.0), onFull(() => 'public.boot()', reader, 7.4)],
+  alerts_page: [budget(() => 'public.alerts_page(null)', player, 5.2), onPlain(() => 'public.alerts_page(null)', reader, 4.5), onFull(() => 'public.alerts_page(null)', reader, 8.8)],
+  board_page: [budget((f) => `public.board_page('${f.board}', 1, array[]::text[])`, player, 8.0), onPlain((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 7.5), onFull((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 9.0)],
+  boot: [budget(() => 'public.boot()', player, 6.8), onPlain(() => 'public.boot()', (f) => f.newcomer, 7.0), onFull(() => 'public.boot()', reader, 8.4)],
   drive_gifts_page: [budget(() => `public.drive_gifts_page(gen_random_uuid(), now(), 'ffffffff-ffff-ffff-ffff-ffffffffffff')`, player, 2.3)],
-  index_page: [budget(() => 'public.index_page()', player, 6.3), onPlain(() => 'public.index_page()', reader, 6.7), onFull(() => 'public.index_page()', reader, 6.7)],
-  log_page: [budget(() => 'public.log_page(null)', player, 13.6), onPlain(() => 'public.log_page(null)', reader, 12.3), onFull(() => 'public.log_page(null)', reader, 13.8)],
+  index_page: [budget(() => 'public.index_page()', player, 6.3), onPlain(() => 'public.index_page()', reader, 7.4), onFull(() => 'public.index_page()', reader, 7.4)],
+  log_page: [budget(() => 'public.log_page(null)', player, 13.6), onPlain(() => 'public.log_page(null)', reader, 12.3), onFull(() => 'public.log_page(null)', reader, 15.2)],
   my_characters_page: [budget(() => 'public.my_characters_page()', player, 4.0)],
-  profile_page: [budget((f) => `public.profile_page('${f.theirs}')`, player, 6.4), onPlain((f) => `public.profile_page('${f.theirs}')`, reader, 6.3), onFull((f) => `public.profile_page('${f.theirs}')`, reader, 6.8)],
+  profile_page: [budget((f) => `public.profile_page('${f.theirs}')`, player, 6.4), onPlain((f) => `public.profile_page('${f.theirs}')`, reader, 6.3), onFull((f) => `public.profile_page('${f.theirs}')`, reader, 7.5)],
   queue_page: [budget(() => 'public.queue_page()', admin, 4.1)],
   record_page: [budget((f) => `public.record_page('${f.mine}', 'post', 1)`, player, 6.4)],
   results_page: [budget(() => 'public.results_page(1, 1)', player, 0.7)],
   search_posts: [budget(() => `public.search_posts('post', null, null, null, null, false, null, null, 5)`, player, 6.4)],
   search_suggest: [budget(() => `public.search_suggest('co', null, null, false, 5)`, player, 3.0)],
-  search_threads: [budget(() => `public.search_threads('cold', null, null, null, null, false, null, null, 5)`, player, 6.7), onFull((f) => `public.search_threads('cold', '${f.mine}', null, null, null, false, null, null, 5)`, reader, 6.8)],
+  search_threads: [budget(() => `public.search_threads('cold', null, null, null, null, false, null, null, 5)`, player, 6.7), onFull((f) => `public.search_threads('cold', '${f.mine}', null, null, null, false, null, null, 5)`, reader, 9.1)],
   season_page: [budget(() => `public.season_page('rankings', null, null, 1)`, player, 2.7)],
-  thread_page: [budget((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, player, 13.5), onPlain((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 12.8), onFull((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 19.8)],
+  thread_page: [budget((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, player, 13.5), onPlain((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 12.8), onFull((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 21.3)],
   updates_page: [budget(() => 'public.updates_page(null, null, null)', player, 2.1)],
 };
 /** The cases with every one on the base fixture before any other, each group in the order it came: the plain and full fixtures are made when the first case on one is reached. */

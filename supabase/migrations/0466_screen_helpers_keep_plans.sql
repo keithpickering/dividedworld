@@ -1,12 +1,12 @@
 -- The helpers a screen read reaches keep their plans (docs/plans/2026-12-03-cold-reads-plan.md, Task 2; design docs/plans/2026-12-03-cold-reads-design.md, section 6).
 --
--- 0368 made every stable client read `plpgsql` with a generic plan kept for the connection. The reads call helpers, and 50 of those were still `language sql` and not inlined (each has `set search_path`, is
+-- 0368 made every stable client read `plpgsql` with a generic plan kept for the connection. The reads call helpers, and 62 of those were still `language sql` and not inlined (each has `set search_path`, is
 -- `security definer`, reads a table, or holds a sub-select, which are what stop Postgres inlining one): a `language sql` function that is not inlined is planned again by every query that calls it, so a page that
 -- calls one pays the planning on every request however well its own statements are kept. supabase/tests/e2e/0028-cold-read-budget.ts now finds them: on a fresh connection it makes each budgeted read's call once and
 -- names every `language sql` function in `public` whose `pg_stat_get_xact_function_calls` is above zero (Postgres counts a call only of a function it did not inline; tools/test-sql.mjs sets track_functions = all).
--- Its names for the 17 reads' 32 cases (base, plain and full) are the functions below: 43 from the first run, and 7 more (author_veiled, back_closed, ban_ends, card_relief, infraction_relief, lockout_ends, move_expires_at) once the full fixture had a ban and its bar, a lock, a conferGroup move, a back whose time has passed and a search by author, the data that sends banned_until, warn_points, locked_out_until, bars_of, card_held and search_thread_matches into the branches that call them (live_infractions, which they reach too, is inlined and so is not a call), and it fails on any that is neither converted nor listed with a reason, so a later helper cannot arrive as `language sql`.
+-- Its names for the 17 reads' 32 cases (base, plain and full) are the functions below: 43 from the first run, 7 more (author_veiled, back_closed, ban_ends, card_relief, infraction_relief, lockout_ends, move_expires_at) once the full fixture had a ban and its bar, a lock, a conferGroup move, a back whose time has passed and a search by author, the data that sends banned_until, warn_points, locked_out_until, bars_of, card_held and search_thread_matches into the branches that call them (live_infractions, which they reach too, is inlined and so is not a call), and it fails on any that is neither converted nor listed with a reason, and 12 more (alert_line_refs, bbcode_plain_pct, bbcode_plain_trim, bbcode_plain_u16len, card_cut_at, card_end_written, card_ended, profile_cosmetics, trophy_given_by, trophy_item, trophy_shelf, visit_charges, of which bbcode_plain_trim and bbcode_plain_u16len are in Part 2) once the full fixture had characters with profiles, worn gear and a trophy shelf (profile_cosmetics, trophy_shelf, trophy_item and trophy_given_by, which every face on a page runs), the reader's ruling, gift and drew alerts (alert_line_refs), a fall the reader's character took under a visit (visit_charges), plays in force that reach a board, a thread and a character (card_ended, card_cut_at), a live author veil (card_end_written) and a search hit with a link, a video and a quote (bbcode_plain_pct, bbcode_plain_trim, bbcode_plain_u16len); it fails on any that is neither converted nor listed with a reason, so a later helper cannot arrive as `language sql`.
 --
--- Part 1 writes each of 48 of them again as `plpgsql`, from its definition in a database with every migration applied (pg_get_functiondef): the same arguments, defaults, return type, volatility, parallel safety, security,
+-- Part 1 writes each of 58 of them again as `plpgsql`, from its definition in a database with every migration applied (pg_get_functiondef): the same arguments, defaults, return type, volatility, parallel safety, security,
 -- cost, rows and settings, and `plan_cache_mode = force_generic_plan` and `jit = off` as 0368 gave the reads (a kept plan is not kept with its JIT output). The owner and the grants are kept by `create or replace`
 -- and none is restated. The body is its one statement: `return (...)` where it returned one value (each reads at most one row: an aggregate, a key, or the unique index characters_one_anonymous) and `return query`
 -- where it returned a set, with `#variable_conflict use_column` so a name that is both a parameter and a column means the column, as it did in SQL; `$1` and the other positions stay as they were. No planner setting is added
@@ -16,10 +16,10 @@
 -- search_suggest_threads is dropped and made again with the same grants (authenticated and service_role, as 0117 gave): its parameter `board` and its result column `board` are one name in plpgsql, which refuses
 -- it, and `create or replace` cannot rename a parameter, so the parameter is `in_board`. Every caller passes it by position (search_suggest, 0368), and nothing depends on it in the catalog.
 --
--- Part 2 does the other thing section 6 allows, for the two helpers that are one immutable expression with no table read and no argument used twice that a caller passes expensive (post_kind and card_row_sign): their
+-- Part 2 does the other thing section 6 allows, for the four helpers that are one immutable expression with no table read and no argument used twice that a caller passes expensive (post_kind, card_row_sign, and bbcode_plain_trim and bbcode_plain_u16len, which only the bbcode parser's own variables are passed to): their
 -- `set search_path` is removed, which is what stopped Postgres inlining them, so each is the expression in its caller's plan and no call (explain (verbose) of a caller shows it). Every name in their bodies is an operator
--- or a function of pg_catalog, which is searched first on any search_path, so none needs a schema in front of it. Their volatility is kept: views depend on them (my_cards_ended, my_posts_written_on), and no policy, index or
--- generated column does. shown_payload and span_interval are the same kind of expression and were tried the same way, but Postgres still does not inline them where their callers (acts_public, alerts_page) pass an
+-- or a function of pg_catalog, which is searched first on any search_path, so none needs a schema in front of it. Their volatility is kept: views depend on post_kind and card_row_sign (my_cards_ended, my_posts_written_on), and no policy, index or
+-- generated column does of any of the four. shown_payload and span_interval are the same kind of expression and were tried the same way, but Postgres still does not inline them where their callers (acts_public, alerts_page) pass an
 -- argument they use more than once that costs more than a few operators (a function call, setting('presenceWindow')), so the helper check still named them; they are in Part 1, immutable as before.
 --
 -- The trade: a connection that has run these reads holds the kept plans of the helpers as well, so the cold budgets in 0028 rise by 0.4 to 1.9 MB a page (thread_page's full case the most). Two more effects of the form: `return query` fills a
@@ -1031,6 +1031,286 @@ begin
 end
 $function$;
 
+CREATE OR REPLACE FUNCTION public.alert_line_refs(doc jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'public', 'pg_temp'
+ SET plan_cache_mode TO 'force_generic_plan'
+ SET jit TO 'off'
+AS $function$
+#variable_conflict use_column
+begin
+  return (
+  with l as materialized (
+    select j ->> 'kind' as line, j ->> 'sub' as sub, x.kind, x."character", x.target_act_id, x.payload
+    from jsonb_array_elements(doc -> 'alerts') j join acts_public x on x.id = case when j ->> 'act' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then (j ->> 'act')::uuid end
+    where j ->> 'kind' in ('ruling', 'gift') or (j ->> 'kind' = 'cardOnYours' and j ->> 'sub' = 'drew')
+  ),
+  -- The third link of a gift's or a drew's chain: the target of the Act the alert's Act targets.
+  deep as materialized (
+    select y.target_act_id as id from l join acts_public y on y.id = l.target_act_id
+    where l.line in ('gift', 'cardOnYours') and y.target_act_id is not null
+  ),
+  ac as materialized (
+          SELECT a.id,
+             a."character",
+             a.kind,
+             a.thread,
+             a.target_act_id,
+             a.seq,
+             a.created_at,
+             a.payload,
+             a.current_payload,
+             a.edited_at,
+             a.shown_edited_at,
+             a.untaken,
+             a.ends_at,
+             a.hidden,
+             a.any_hidden,
+             a.concealing,
+             a.payload_hidden,
+             a.payload_concealing
+            FROM acts_public a
+           WHERE a.id IN (SELECT d.id FROM deep d)
+              OR a.id IN (SELECT (l.payload ->> 'about_act')::uuid FROM l
+                          WHERE l.line = 'ruling' AND l.kind = 'infraction' AND l.payload ->> 'about_act' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+  ),
+  pe as (
+    select a."character" as id from ac a where a.id in (select d.id from deep d)
+    union select l."character" from l where l.line = 'cardOnYours'
+    union select case when l.payload ->> 'character' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then (l.payload ->> 'character')::uuid end from l
+          where l.line = 'ruling' and l.sub = 'fallTaken' and l.kind = 'infraction'
+    union select c.id from characters_public c
+          where c.staff in (select l.payload ->> 'staff' from l where l.line = 'ruling' and l.sub = 'warning' and l.kind = 'infraction')
+  ),
+  moved as (
+    select case when l.payload #>> '{params,board}' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then (l.payload #>> '{params,board}')::uuid end as board,
+           case when l.payload #>> '{params,thread}' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then (l.payload #>> '{params,thread}')::uuid end as thread
+    from l where l.line = 'ruling' and l.sub = 'threadMoved' and l.kind = 'move'
+  )
+  select doc || jsonb_build_object(
+    'acts', (select coalesce(jsonb_agg(u.v order by (u.v ->> 'created_at')::timestamptz, (u.v ->> 'id') collate "C"), '[]')
+             from (select distinct on (e.v ->> 'id') e.v from (select v from jsonb_array_elements(doc -> 'acts') v union all select to_jsonb(a.*) from ac a) e) u),
+    'people', (select coalesce(jsonb_agg(u.v order by u.v ->> 'name'), '[]')
+               from (select distinct on (e.v ->> 'id') e.v from (select v from jsonb_array_elements(doc -> 'people') v union all select f.face from ( SELECT cp.name,
+                     (to_jsonb(cp.*) || jsonb_build_object('profile', ( SELECT (to_jsonb(p.*) || profile_cosmetics(p."character"))
+                            FROM ( SELECT r."character",
+                                     r.title,
+                                     r.signature,
+                                     r.avatar_square,
+                                     r.avatar_portrait,
+                                     r.square_frame,
+                                     r.portrait_frame,
+                                     r.pip_style,
+                                     r.pronouns
+                                    FROM character_profiles r
+                                   WHERE (r."character" = cp.id)) p))) AS face
+                    FROM ( SELECT c.id,
+                             c.name,
+                             c.joined,
+                             c.staff,
+                             c.office,
+                             c."group"
+                            FROM characters_public c
+                           WHERE c.id IN (SELECT p.id FROM pe p)) cp) f) e) u),
+    'boards', coalesce((select jsonb_agg(jsonb_build_object('id', b.id, 'name', b.name) order by b.id::text collate "C") from boards_now b
+                        where b.id in (select m.board from moved m)), '[]'),
+    'threads', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'title', t.title) order by t.id::text collate "C") from threads t
+                         where t.id in (select m.thread from moved m) and t.id is distinct from search_updates_thread()), '[]'))
+  );
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION public.bbcode_plain_pct(s text)
+ RETURNS text
+ LANGUAGE plpgsql
+ IMMUTABLE PARALLEL SAFE
+ SET search_path TO 'public', 'pg_temp'
+ SET plan_cache_mode TO 'force_generic_plan'
+ SET jit TO 'off'
+AS $function$
+#variable_conflict use_column
+begin
+  return (
+  select coalesce(string_agg(
+           case when m[1] ~ '^%' then
+                  case when substr(m[1], 2, 2) ~ '^[0-7][0-9a-fA-F]$' and substr(m[1], 2, 2) <> '00' then chr(('x' || substr(m[1], 2, 2))::bit(8)::int) else '~' end
+                else m[1] end, '' order by o), '')
+  from regexp_matches(replace(s, '+', ' '), '(%[0-9A-Fa-f]{2}|[^%]|%)', 'g') with ordinality as r (m, o)
+  );
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION public.card_cut_at(play uuid)
+ RETURNS timestamp with time zone
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+ SET plan_cache_mode TO 'force_generic_plan'
+ SET jit TO 'off'
+AS $function$
+#variable_conflict use_column
+begin
+  return (
+  select min(c.created_at) from acts c
+  where c.kind = 'card' and (c.payload -> 'cut' ->> 'play') = card_cut_at.play::text
+    and not exists (select 1 from acts e where e.kind = 'card_end' and e.target_act_id = c.id)
+  );
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION public.card_end_written(play uuid)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+ SET enable_seqscan TO 'off'
+ SET enable_bitmapscan TO 'off'
+ SET enable_sort TO 'off'
+ SET enable_incremental_sort TO 'off'
+ SET plan_cache_mode TO 'force_generic_plan'
+ SET jit TO 'off'
+AS $function$
+#variable_conflict use_column
+begin
+  return (
+  -- a scalar subquery, not `exists`: Postgres drops an EXISTS subquery's ORDER BY and LIMIT, and with them the order that makes the other paths cost a sort
+  select (select e.id from acts e where e.kind = 'card_end' and e.target_act_id between card_end_written.play and card_end_written.play order by e.target_act_id limit 1) is not null
+  );
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION public.card_ended(play uuid)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+ SET plan_cache_mode TO 'force_generic_plan'
+ SET jit TO 'off'
+AS $function$
+#variable_conflict use_column
+begin
+  return (
+  select exists (select 1 from acts e where e.kind in ('card_end', 'open_gift') and e.target_act_id = card_ended.play)
+      or exists (select 1 from card_write_refunds r where r.play = card_ended.play)
+      or exists (select 1 from acts c where c.kind = 'card' and c.payload ? 'pierce' and (c.payload #>> '{pierce,by}') = card_ended.play::text)
+      or card_cut_at(card_ended.play) is not null
+  );
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION public.profile_cosmetics(of_character uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+ SET plan_cache_mode TO 'force_generic_plan'
+ SET jit TO 'off'
+AS $function$
+#variable_conflict use_column
+begin
+  return (
+  select case when exists (select 1 from characters_public c where c.id = of_character)
+                or exists (select 1 from characters c where c.id = of_character and c.owner = auth.uid()) then
+    jsonb_build_object(
+      'portrait_tallness', (select p.portrait_tallness from character_profiles p where p.character = of_character),
+      'outfit', coalesce((select jsonb_agg(jsonb_build_object('gear', w.gear, 'x', w.x, 'y', w.y, 'w', w.w, 'turn', w.turn, 'view', w.view, 'layer', w.layer) order by w.layer)
+                          from gear_worn w where w.character = of_character), '[]'::jsonb),
+      'trophies', trophy_shelf(of_character))
+  else jsonb_build_object('portrait_tallness', null, 'outfit', '[]'::jsonb, 'trophies', '[]'::jsonb) end
+  );
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION public.trophy_given_by(a trophy_awards)
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+ SET plan_cache_mode TO 'force_generic_plan'
+ SET jit TO 'off'
+AS $function$
+#variable_conflict use_column
+begin
+  return (
+  select case a."by" when 'season' then 'the season' when 'demand' then 'a met demand' when 'admin' then 'an admin'
+           else coalesce((select c.name || ', the Boss' from acts x join characters c on c.id = x.character where x.id = a.act), 'the Boss') end
+  );
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION public.trophy_item(a trophy_awards)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+ SET plan_cache_mode TO 'force_generic_plan'
+ SET jit TO 'off'
+AS $function$
+#variable_conflict use_column
+begin
+  return (
+  select jsonb_build_object('award', a.id, 'trophy', a.trophy, 'name', k.name, 'line', coalesce(a.line, k.line), 'art', k.art, 'belt', k.belt, 'at', a.at,
+    'by', trophy_given_by(a),
+    'season', (select s.number from seasons s where s.id = a.season),
+    'move', (select jsonb_build_object('act', x.id, 'thread', x.thread, 'seq', x.seq) from acts_public x where x.id = a.act and x.kind = 'move'),
+    'shown', exists (select 1 from trophies_shown s where s.award = a.id),
+    'held', case when k.belt then a.id = (select x.id from trophy_awards x where x.trophy = a.trophy
+                                            and not exists (select 1 from trophy_reversals r where r.award = x.id)
+                                          order by x.at desc, x.id desc limit 1) end)
+  from trophy_kinds k where k.key = a.trophy
+  );
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION public.trophy_shelf(of_character uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+ SET plan_cache_mode TO 'force_generic_plan'
+ SET jit TO 'off'
+AS $function$
+#variable_conflict use_column
+begin
+  return (
+  select coalesce(jsonb_agg(q.item order by q.grp, q.ord, q.at desc), '[]'::jsonb)
+  from (
+    select trophy_item(a) as item, 0 as grp, s.position as ord, a.at
+    from trophies_shown s join trophy_awards a on a.id = s.award
+    where s.character = of_character and not exists (select 1 from trophy_reversals r where r.award = a.id)
+    union all
+    select i.item, 1, 0, a.at
+    from trophy_awards a join trophy_kinds k on k.key = a.trophy and k.belt, lateral (select trophy_item(a) as item) i
+    where a.character = of_character and not exists (select 1 from trophy_reversals r where r.award = a.id)
+      and (i.item ->> 'held')::boolean and not exists (select 1 from trophies_shown s where s.award = a.id)
+  ) q
+  );
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION public.visit_charges(visit uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+ SET plan_cache_mode TO 'force_generic_plan'
+ SET jit TO 'off'
+AS $function$
+#variable_conflict use_column
+begin
+  return (
+  select coalesce(jsonb_agg(x.c order by x.k, x.n), '[]'::jsonb)
+  from (
+    select e.c, 0 as k, e.n from acts v, jsonb_array_elements(v.payload -> 'charges') with ordinality e(c, n) where v.id = visit and v.kind = 'visit'
+    union all
+    select j.payload -> 'charge', 1, row_number() over (order by j.created_at, j.id) from acts j where j.kind = 'visit_join' and j.target_act_id = visit
+  ) x
+  );
+end
+$function$;
+
 -- ---- 2. Inlinable: the same expression, with no setting to stop Postgres inlining it ----
 
 create or replace function public.card_row_sign(kind text, act uuid, pack uuid)
@@ -1049,4 +1329,20 @@ create or replace function public.post_kind(kind text)
  immutable
 as $function$
   select kind in ('post', 'spin')
+$function$;
+
+create or replace function public.bbcode_plain_trim(t text)
+ returns text
+ language sql
+ immutable parallel safe
+as $function$
+  select regexp_replace(t, '^[\u0009-\u000d    -     　﻿]+|[\u0009-\u000d    -     　﻿]+$', '', 'g')
+$function$;
+
+create or replace function public.bbcode_plain_u16len(t text)
+ returns integer
+ language sql
+ immutable parallel safe
+as $function$
+  select length(t) + length(regexp_replace(t, '[^\U00010000-\U0010FFFF]', '', 'g'))
 $function$;
