@@ -6,7 +6,7 @@
  *
  * The characters: `plain` (three posts, a profile, a finished season's result); `bare` (nothing at all: no post, no profile); `rich` (26 posts, a spin, a card play aimed at a post, a reveal, an announced Turn, a result); `rev` (a reveal
  * and no Turn); `trn` (an announced Turn and no reveal); `tly` (a Turn named only by a tally of The System's, no announcement of its own); `old` (a card play aimed at a post, older than the five newer posts, so the play is a row
- * of its own and is not on its page: the targets step does not run while a play exists); `cardless` (a card play aimed at no Act, on its page); `vee`, whose posts a live author veil puts under the stand-in; `stand`, the stand-in
+ * of its own and is not on its page: the targets step does not run while a play exists outside the newest five); `cardless` (a card play aimed at no Act, on its page); `vee`, whose posts a live author veil puts under the stand-in; `stand`, the stand-in
  * (eight live author veils, one ended by a card_end and one over by its time, so its newest five are read by the ids stand_in_acts names); `viewer`; a character that has not debuted and one that does not exist; a null. Each
  * is read as its owner where it has one, as another account, as a third account whose alerts are unread (the full fixture's reader) and as anon (which the function is not granted to, so its refusal is compared as the text it
  * raises). The shapes' own characters are read too.

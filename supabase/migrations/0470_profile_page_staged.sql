@@ -25,7 +25,7 @@
 -- Every branch is on a public fact about the profiled character or what its page holds (it is the stand-in, a play among its newest five aims at an Act, it has an announced Turn). None reads the caller, and the caller's own unread count
 -- is read for every caller alike. A profile read by its owner and by a stranger runs the same steps; nothing here is computed from who owns a character, a class or who reacted. Reveals and Turns are public (the Acts that announce them are
 -- public Acts), and a character with neither runs the same two statements as one with both.
--- The lists the function gave in no order (the targets) are given an order here (by id); the newest five also break a tie in their time by id, newest first, as stand_in_acts does.
+-- The lists the function gave in no order (the targets) are given an order here (by id); a character's own newest five keep 0434's order (`created_at desc` alone, which acts_character (character, created_at) answers directly), and the stand-in's keep stand_in_acts' order.
 --
 -- Masks: no branch is on a private fact. Ways out: no state is added. A busy instance: a profile reads five Acts, the reveals and Turns of one character, and the targets of those five and the Turns by lists of ids, an index read each.
 
@@ -59,14 +59,14 @@ begin
 
   -- 3. The Acts of the page, read once.
   if v_sid is null then
-    select coalesce(jsonb_agg(to_jsonb(a.*) order by a.created_at desc, a.id desc), '[]'::jsonb),
+    select coalesce(jsonb_agg(to_jsonb(a.*) order by a.created_at desc), '[]'::jsonb),
            coalesce(array_agg(a.target_act_id) filter (where a.kind = 'card' and a.target_act_id is not null), '{}')
       into v_acts, v_aimed
       from (select x.id, x."character", x.kind, x.thread, x.target_act_id, x.seq, x.created_at, x.payload, x.current_payload, x.edited_at, x.shown_edited_at, x.untaken, x.ends_at,
                    x.hidden, x.any_hidden, x.concealing, x.payload_hidden, x.payload_concealing
               from acts_public x
              where x."character" = profile_page.in_character and x.kind = any (ARRAY['post'::text, 'spin'::text, 'card'::text])
-             order by x.created_at desc, x.id desc limit 5) a;
+             order by x.created_at desc limit 5) a;
   else
     select coalesce(jsonb_agg(to_jsonb(a.*) order by a.created_at desc, a.id desc), '[]'::jsonb),
            coalesce(array_agg(a.target_act_id) filter (where a.kind = 'card' and a.target_act_id is not null), '{}')
