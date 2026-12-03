@@ -84,6 +84,11 @@ describe('decodePng', () => {
       expect([...data]).toEqual(PIXELS);
     });
   }
+  /* Paeth's ties, which the PNG standard settles left, then up, then up-left: under the second row's second pixel, the red byte ties up with up-left (left 5, up 50, up-left 20) and the green ties left with up-left (left 50, up 5, up-left 20). */
+  test('breaks Paeth ties as the standard orders them', () => {
+    const rows = [[20, 20, 0, 255, 50, 5, 0, 255], [5, 50, 0, 255, 99, 98, 97, 255]];
+    expect([...decodePng(png(2, 2, 6, filtered(rows, 4, 4))).data]).toEqual(rows.flat());
+  });
   test('reads rows each under a different filter', () => {
     const mixed = Buffer.concat([filtered(ROWS.slice(0, 1), 1, 4), filtered(ROWS, 4, 4).subarray(1 + 12)]);
     expect([...decodePng(png(3, 2, 6, mixed)).data]).toEqual(PIXELS);
