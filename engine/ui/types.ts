@@ -327,6 +327,24 @@ export interface GlassSize {
   readonly phone?: boolean;
 }
 
+/** The ten type roles, a closed list the engine names and an instance gives values to (the glass language design, section 10). */
+export type GlassRole = 'display' | 'headline' | 'heading' | 'subhead' | 'title' | 'lead' | 'read' | 'body' | 'label' | 'eyebrow';
+
+/** A type role: its face (`--kb-glass-font-<face>`), weight, size on the Main layout and on the phone layout in px, and the leading (a key of `GlassTheme.leadings`). */
+export interface GlassType {
+  readonly face: 'display' | 'body';
+  readonly weight: number;
+  readonly px: number;
+  readonly phone: number;
+  readonly leading: string;
+}
+
+/** A measure: a length the layout names, in px, and its phone layout's where a stylesheet does not state it. */
+export interface GlassMeasure {
+  readonly px: number;
+  readonly phone?: number;
+}
+
 /** One font file: the family it joins, its weight and style, and its ink ratio (see tools/check-glass-contrast.mjs). */
 export interface GlassFont {
   readonly family: string;
@@ -352,29 +370,35 @@ export interface GlassOrbStops {
   readonly shade: string;
 }
 
-/** One control size's height and horizontal padding in px, and its type size by the size step's name (`body`, `phone-small`). */
+/** One control size's height in px, its horizontal padding by the spacing step's name (`l`), and its type by the role's name (`body`). */
 export interface GlassControlSize {
   readonly height: number;
-  readonly pad: number;
-  readonly size: string;
+  readonly pad: string;
+  readonly size: GlassRole;
 }
 
-/** The skewed controls (GlassButton): sizes m and s on the Main layout and on the phone's, the letter spacing and the gap in a row, in px. */
+/** A control size on the phone layout: its height and padding only, since a role's size changes there by itself. */
+export interface GlassPhoneControlSize {
+  readonly height: number;
+  readonly pad: string;
+}
+
+/** The skewed controls (GlassButton): sizes m and s on the Main layout and on the phone's, the letter spacing by a tracking's name and the gap in a row by a spacing step's. */
 export interface GlassControls {
   readonly m: GlassControlSize;
   readonly s: GlassControlSize;
-  readonly phone: { readonly m: GlassControlSize; readonly s: GlassControlSize };
-  readonly spacing: number;
-  readonly gap: number;
+  readonly phone: { readonly m: GlassPhoneControlSize; readonly s: GlassPhoneControlSize };
+  readonly spacing: string;
+  readonly gap: string;
 }
 
 /** What a theme may give of the controls' measure: any field it leaves out is the engine's default (`glassVars` merges field by field). */
 export interface GlassControlsInput {
   readonly m?: Partial<GlassControlSize>;
   readonly s?: Partial<GlassControlSize>;
-  readonly phone?: { readonly m?: Partial<GlassControlSize>; readonly s?: Partial<GlassControlSize> };
-  readonly spacing?: number;
-  readonly gap?: number;
+  readonly phone?: { readonly m?: Partial<GlassPhoneControlSize>; readonly s?: Partial<GlassPhoneControlSize> };
+  readonly spacing?: string;
+  readonly gap?: string;
 }
 
 /** A feel of the glass's motion: Smooth or Snappy (docs/plans/2026-11-04-glass-polish-design.md, section 9). */
@@ -427,6 +451,18 @@ export interface GlassTheme {
   /** Either feel's tokens, over the engine's defaults (engine/ui/glass/motion-tokens.ts). */
   readonly motion?: GlassMotion;
   readonly sizes: Readonly<Record<string, GlassSize>>;
+  /** The ten type roles (`--kb-glass-type-<role>*`). */
+  readonly type: Readonly<Record<GlassRole, GlassType>>;
+  /** Weights by name (`--kb-glass-weight-<name>`). */
+  readonly weights: Readonly<Record<string, number>>;
+  /** Leadings by name, unitless (`--kb-glass-leading-<name>`). */
+  readonly leadings: Readonly<Record<string, number>>;
+  /** Letter spacings by name, in em (`--kb-glass-tracking-<name>`). */
+  readonly trackings: Readonly<Record<string, number>>;
+  /** Spacing steps by name, in px, whole and rising (`--kb-glass-space-<name>`). */
+  readonly space: Readonly<Record<string, number>>;
+  /** Named lengths of the layout (`--kb-glass-measure-<name>`). */
+  readonly measures: Readonly<Record<string, GlassMeasure>>;
   readonly fonts: readonly GlassFont[];
   /** Each class's glass colors, by the class's key. */
   readonly classes: Readonly<Record<string, GlassClassColor>>;

@@ -15,6 +15,17 @@ const glass = {
   smoke: { recipes: {}, surfaces: {} },
   calm: { opacity: 0.85, feather: 32 },
   sizes: { body: { px: 21, family: 'Barlow Condensed', weight: 600 }, 'display-xl': { px: 96, family: 'Anton', weight: 400 } },
+  type: {
+    display: { face: 'display', weight: 400, px: 112, phone: 64, leading: 'solid' },
+    body: { face: 'body', weight: 600, px: 21, phone: 17, leading: 'open' },
+    label: { face: 'body', weight: 800, px: 20, phone: 16, leading: 'solid' },
+    eyebrow: { face: 'body', weight: 800, px: 20, phone: 16, leading: 'solid' },
+  },
+  weights: { quiet: 500, regular: 600, strong: 800 },
+  leadings: { display: 0.95, solid: 1, snug: 1.2, open: 1.5 },
+  trackings: { none: 0, hair: 0.01, tight: 0.025, open: 0.05, label: 0.09, wide: 0.15 },
+  space: { '3xs': 2, '2xs': 4, xs: 8, s: 12, m: 16, l: 24, xl: 32, '2xl': 48, '3xl': 64, '4xl': 96 },
+  measures: { gutter: { px: 64 }, 'title-gap': { px: 12, phone: 8 } },
   fonts: [
     { family: 'Anton', file: '/assets/Anton-Regular.woff2', weight: 400, style: 'normal', ink: 0.99 },
     { family: 'Barlow Condensed', file: '/assets/BarlowCondensed-BoldItalic.woff2', weight: 700, style: 'italic', ink: 0.9 },
@@ -67,25 +78,65 @@ describe('glassVars', () => {
   it('writes the controls\' measure, the engine\'s defaults where the theme gives none, and the phone\'s as names of their own', () => {
     const v = glassVars(glass, 'standard');
     expect(v['--kb-glass-control-m-height']).toBe('48px');
-    expect(v['--kb-glass-control-s-size-phone']).toBe('var(--kb-glass-size-phone-small)');
-    expect(v['--kb-glass-control-spacing']).toBe('2px');
-    const own = glassVars({ ...glass, controls: { ...DEFAULT_CONTROLS, gap: 14, phone: { ...DEFAULT_CONTROLS.phone, m: { height: 44, pad: 18, size: 'phone-body' } } } }, 'standard');
-    expect(own['--kb-glass-control-gap']).toBe('14px');
+    expect(v['--kb-glass-control-s-size-phone']).toBe('var(--kb-glass-type-label-size-phone)');
+    expect(v['--kb-glass-control-spacing']).toBe('var(--kb-glass-tracking-label)');
+    const own = glassVars({ ...glass, controls: { ...DEFAULT_CONTROLS, gap: 'xl', phone: { ...DEFAULT_CONTROLS.phone, m: { height: 44, pad: 'l' } } } }, 'standard');
+    expect(own['--kb-glass-control-gap']).toBe('var(--kb-glass-space-xl)');
+    expect(own['--kb-glass-control-m-pad-phone']).toBe('var(--kb-glass-space-l)');
     expect(own['--kb-glass-control-m-height-phone']).toBe('44px');
+  });
+});
+
+describe('glassVars: the scales', () => {
+  const v = glassVars(glass, 'standard');
+  it('writes a role\'s two sizes in rem and its font shorthand', () => {
+    expect(v['--kb-glass-type-body-size-main']).toBe('1.3125rem');
+    expect(v['--kb-glass-type-body-size-phone']).toBe('1.0625rem');
+    expect(v['--kb-glass-type-body']).toBe('600 var(--kb-glass-type-body-size)/var(--kb-glass-leading-open) var(--kb-glass-font-body)');
+    expect(v['--kb-glass-type-display']).toBe('400 var(--kb-glass-type-display-size)/var(--kb-glass-leading-solid) var(--kb-glass-font-display)');
+  });
+  it('never writes a role\'s bare size, which an inline property would hold against the phone swap', () => {
+    expect(Object.keys(v).filter((k) => /^--kb-glass-type-[a-z]+-size$/.test(k))).toEqual([]);
+    expect(v['--kb-glass-type-body-size']).toBeUndefined();
+  });
+  it('writes the eyebrow\'s and the label\'s tracking, and no other role\'s', () => {
+    expect(v['--kb-glass-type-eyebrow-tracking']).toBe('var(--kb-glass-tracking-wide)');
+    expect(v['--kb-glass-type-label-tracking']).toBe('var(--kb-glass-tracking-label)');
+    expect(Object.keys(v).filter((k) => k.endsWith('-tracking'))).toHaveLength(2);
+  });
+  it('writes the weights, leadings, trackings, spacing and measures', () => {
+    expect(v['--kb-glass-weight-strong']).toBe('800');
+    expect(v['--kb-glass-leading-display']).toBe('0.95');
+    expect(v['--kb-glass-tracking-label']).toBe('0.09em');
+    expect(v['--kb-glass-tracking-none']).toBe('0');
+    expect(v['--kb-glass-space-3xs']).toBe('2px');
+    expect(v['--kb-glass-space-l']).toBe('24px');
+    expect(v['--kb-glass-measure-gutter-main']).toBe('64px');
+    expect(v['--kb-glass-measure-title-gap-main']).toBe('12px');
+    expect(v['--kb-glass-measure-title-gap-phone']).toBe('8px');
+    expect(v['--kb-glass-measure-gutter-phone']).toBeUndefined();
+    expect(v['--kb-glass-measure-gutter']).toBeUndefined();
+  });
+  it('writes a control\'s pad as a var() of a spacing step, and its gap and spacing the same way', () => {
+    expect(v['--kb-glass-control-m-pad']).toBe('var(--kb-glass-space-l)');
+    expect(v['--kb-glass-control-s-pad']).toBe('var(--kb-glass-space-m)');
+    expect(v['--kb-glass-control-m-pad-phone']).toBe('var(--kb-glass-space-m)');
+    expect(v['--kb-glass-control-s-pad-phone']).toBe('var(--kb-glass-space-s)');
+    expect(v['--kb-glass-control-gap']).toBe('var(--kb-glass-space-s)');
   });
 });
 
 describe('a theme that gives some of the controls\' measure', () => {
   it('takes the engine\'s default for every field it leaves out, field by field, not all or nothing', () => {
-    const v = glassVars({ ...glass, controls: { gap: 14, m: { height: 52 }, phone: { s: { pad: 10 } } } }, 'standard');
+    const v = glassVars({ ...glass, controls: { gap: 'xl', m: { height: 52 }, phone: { s: { pad: '2xs' } } } }, 'standard');
     /* What it gave. */
-    expect(v['--kb-glass-control-gap']).toBe('14px');
+    expect(v['--kb-glass-control-gap']).toBe('var(--kb-glass-space-xl)');
     expect(v['--kb-glass-control-m-height']).toBe('52px');
-    expect(v['--kb-glass-control-s-pad-phone']).toBe('10px');
+    expect(v['--kb-glass-control-s-pad-phone']).toBe('var(--kb-glass-space-2xs)');
     /* What it left out: the default's, down to a size's other fields. */
-    expect(v['--kb-glass-control-spacing']).toBe('2px');
-    expect(v['--kb-glass-control-m-pad']).toBe(`${DEFAULT_CONTROLS.m.pad}px`);
-    expect(v['--kb-glass-control-m-size']).toBe('var(--kb-glass-size-body)');
+    expect(v['--kb-glass-control-spacing']).toBe('var(--kb-glass-tracking-label)');
+    expect(v['--kb-glass-control-m-pad']).toBe(`var(--kb-glass-space-${DEFAULT_CONTROLS.m.pad})`);
+    expect(v['--kb-glass-control-m-size']).toBe('var(--kb-glass-type-body-size)');
     expect(v['--kb-glass-control-s-height']).toBe(`${DEFAULT_CONTROLS.s.height}px`);
     expect(v['--kb-glass-control-s-height-phone']).toBe(`${DEFAULT_CONTROLS.phone.s.height}px`);
     expect(v['--kb-glass-control-m-height-phone']).toBe(`${DEFAULT_CONTROLS.phone.m.height}px`);

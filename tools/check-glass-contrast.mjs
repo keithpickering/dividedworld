@@ -532,8 +532,13 @@ export function overlayCeilings(glass, readings = OVERLAY_READINGS, rules = OVER
 const textTags = (token) => (token?.tags ?? []).filter((t) => TEXT_TAGS.includes(t));
 const isText = (token) => textTags(token).length > 0;
 
-/** The fonts of a glass that a size's face names (family, weight, upright). */
+/** The fonts of a glass that a role's face names (family, weight, upright). */
 const fontFor = (glass, size) => (glass.fonts ?? []).find((f) => f.family === size.family && f.weight === size.weight && f.style === 'normal');
+
+/** The ten type roles, the engine's closed list (GlassRole, engine/ui/types.ts). */
+const TYPE_ROLES = ['display', 'headline', 'heading', 'subhead', 'title', 'lead', 'read', 'body', 'label', 'eyebrow'];
+/** The first family a key's `--kb-glass-font-<face>` names, or undefined. */
+const faceFamily = (key, face) => /^\s*(?:"([^"]+)"|'([^']+)'|([^,\s][^,]*))/.exec(key?.[`--kb-glass-font-${face}`]?.value ?? '')?.slice(1).find(Boolean)?.trim();
 
 /**
  * Every departure of one glass from the contract, as `{ where, why }`; [] is clean. `classLarge`
@@ -690,23 +695,43 @@ export function glassFaults(glass, classLarge = CLASS_LARGE?.entries ?? {}, over
     }
   }
 
-  /* Fonts, and each size in its face. */
+  /* Fonts, and each role in its face. */
   for (const f of glass.fonts ?? []) {
     const where = `font ${f.file ?? '(no file)'}`;
     if (!f.family || !f.file || !Number.isFinite(f.weight) || (f.style !== 'normal' && f.style !== 'italic')) fault(where, 'needs a family, a file, a weight and a style (normal or italic)');
     if (!(typeof f.ink === 'number' && f.ink > 0 && f.ink <= 1)) fault(where, 'has no ink ratio (the share of its em the face inks, above 0 and at most 1)');
   }
-  for (const [name, size] of Object.entries(glass.sizes ?? {})) {
-    const where = `size ${name}`;
-    if (!(size.px > 0)) { fault(where, `${size.px}px is not a size`); continue; }
-    if (size.phone) {
-      if (size.px < PHONE_FLOOR) fault(where, `${size.px}px is under ${PHONE_FLOOR}px, the floor for a phone's computed size`);
-      continue;
-    }
-    const font = fontFor(glass, size);
-    if (!font || typeof font.ink !== 'number') { fault(where, `${size.family} ${size.weight} is not in the instance's fonts with an ink ratio, so its ink cannot be worked out`); continue; }
-    const ink = size.px * font.ink;
-    if (ink < INK_FLOOR) fault(where, `${size.px}px in ${size.family} ${size.weight} inks ${ink.toFixed(1)}px (${font.ink} of its em), needs ${INK_FLOOR}px`);
+  /* The ten type roles: a closed list, each in the face its standard key names, at ink and at phone size. */
+  const type = glass.type ?? {};
+  const leadings = glass.leadings ?? {};
+  for (const role of TYPE_ROLES) if (!(role in type)) fault(`type ${role}`, 'is missing: the ten type roles are required');
+  for (const role of Object.keys(type)) if (!TYPE_ROLES.includes(role)) fault(`type ${role}`, `is not one of the ten roles (${TYPE_ROLES.join(', ')})`);
+  for (const [role, t] of Object.entries(type)) {
+    const where = `type ${role}`;
+    if (!TYPE_ROLES.includes(role)) continue;
+    if (!t || typeof t !== 'object') { fault(where, 'is not an object'); continue; }
+    if (!(t.px > 0)) { fault(where, `${t.px}px is not a size`); continue; }
+    if (!(t.phone > 0)) fault(where, `${t.phone}px is not a size on the phone`);
+    else if (t.phone < PHONE_FLOOR) fault(where, `${t.phone}px is under ${PHONE_FLOOR}px, the floor for a phone's computed size`);
+    if (!(t.leading in leadings)) fault(where, `leading ${JSON.stringify(t.leading)} is not a key of leadings (${Object.keys(leadings).join(', ')})`);
+    const family = faceFamily(standard, t.face);
+    if (family === undefined) { fault(where, `face ${JSON.stringify(t.face)} has no --kb-glass-font-${t.face} family in the standard key`); continue; }
+    const font = fontFor(glass, { family, weight: t.weight });
+    if (!font || typeof font.ink !== 'number') { fault(where, `${family} ${t.weight} is not in the instance's fonts with an ink ratio, so its ink cannot be worked out`); continue; }
+    const ink = t.px * font.ink;
+    if (ink < INK_FLOOR) fault(where, `${t.px}px in ${family} ${t.weight} inks ${ink.toFixed(1)}px (${font.ink} of its em), needs ${INK_FLOOR}px`);
+  }
+  /* Each named weight is one the body face has a normal face for. */
+  const bodyFamily = faceFamily(standard, 'body');
+  for (const [name, w] of Object.entries(glass.weights ?? {})) {
+    if (!(glass.fonts ?? []).some((f) => f.family === bodyFamily && f.weight === w && f.style === 'normal')) fault(`weights ${name}`, `${w} is a weight ${bodyFamily} has no normal face for in fonts`);
+  }
+  /* Each spacing step is whole pixels, larger than the one before. */
+  let before;
+  for (const [name, px] of Object.entries(glass.space ?? {})) {
+    if (!Number.isInteger(px) || px <= 0) fault(`space ${name}`, `${px} is not a whole number of pixels`);
+    else if (before !== undefined && px <= before.px) fault(`space ${name}`, `${px}px is not larger than ${before.name}'s ${before.px}px: the steps rise`);
+    if (Number.isInteger(px)) before = { name, px };
   }
 
   /* The high key: the standard key's tokens and tags, and 7:1 on its own bare ground. */

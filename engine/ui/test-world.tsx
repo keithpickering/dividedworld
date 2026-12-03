@@ -84,6 +84,12 @@ export const testGlass = {
     label: { px: 20, family: 'Body', weight: 700 },
     'phone-small': { px: 16, family: 'Body', weight: 600, phone: true },
   },
+  /* The type roles the switch reads: the smallest of each kind, as Divided World's (16 over 20 gives 1152px). */
+  type: {
+    label: { face: 'body', weight: 800, px: 20, phone: 16, leading: 'solid' },
+    body: { face: 'body', weight: 600, px: 21, phone: 17, leading: 'open' },
+  },
+  weights: {}, leadings: { solid: 1, open: 1.5 }, trackings: {}, space: {}, measures: {},
   fonts: [],
   classes: {},
   orbs: { gradients: [], body: { core: '', edge: '' } },

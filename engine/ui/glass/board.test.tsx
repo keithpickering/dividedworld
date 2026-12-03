@@ -12,10 +12,11 @@ import type { GlassTheme } from '../types.ts';
 import { testGlass } from '../test-world.tsx';
 import { boardLayout, boardSwitch, FOLD_FROM_TEXT_SIZE, MAIN_BOARD_WIDTH } from './board.ts';
 
-const sized = (sizes: Record<string, { px: number; phone?: boolean }>) =>
-  ({ sizes: Object.fromEntries(Object.entries(sizes).map(([k, s]) => [k, { family: 'F', weight: 400, ...s }])) }) as unknown as GlassTheme;
+/** A theme's type roles, each by its Main size and its phone size. */
+const roled = (type: Record<string, { px: number; phone: number }>) =>
+  ({ type: Object.fromEntries(Object.entries(type).map(([k, t]) => [k, { face: 'body', weight: 400, leading: 'solid', ...t }])) }) as unknown as GlassTheme;
 
-const glass = sized({ small: { px: 14 }, body: { px: 18 }, display: { px: 40 }, 'phone-small': { px: 12, phone: true }, 'phone-body': { px: 15, phone: true } });
+const glass = roled({ label: { px: 14, phone: 12 }, body: { px: 18, phone: 15 }, display: { px: 40, phone: 24 } });
 
 describe('boardSwitch', () => {
   test('is the Main board\'s width times the smallest phone size over the smallest Main board size', () => {
@@ -23,11 +24,16 @@ describe('boardSwitch', () => {
     expect(boardSwitch(glass)).toBeCloseTo((1440 * 12) / 14, 9);
   });
   test('reads the smallest of each kind, in whatever order the theme lists them', () => {
-    expect(boardSwitch(sized({ big: { px: 30 }, 'p-big': { px: 24, phone: true }, small: { px: 20 }, 'p-small': { px: 16, phone: true } }))).toBe(1152);
+    expect(boardSwitch(roled({ big: { px: 30, phone: 24 }, small: { px: 20, phone: 16 } }))).toBe(1152);
+    expect(boardSwitch(roled({ small: { px: 20, phone: 16 }, big: { px: 30, phone: 24 } }))).toBe(1152);
   });
-  test('refuses a theme that has no phone size or no Main board size, which it cannot be worked out from', () => {
-    expect(() => boardSwitch(sized({ body: { px: 20 } }))).toThrow(/phone/);
-    expect(() => boardSwitch(sized({ 'phone-body': { px: 16, phone: true } }))).toThrow(/Main board/);
+  test('moves when a role with a smaller phone size or a smaller Main size is added', () => {
+    const base = { big: { px: 30, phone: 24 }, small: { px: 20, phone: 16 } };
+    expect(boardSwitch(roled({ ...base, tiny: { px: 20, phone: 12 } }))).toBe(864);
+    expect(boardSwitch(roled({ ...base, tiny: { px: 16, phone: 16 } }))).toBe(1440);
+  });
+  test('refuses a theme that has no roles, which it cannot be worked out from', () => {
+    expect(() => boardSwitch(roled({}))).toThrow(/role/);
   });
 });
 

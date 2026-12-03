@@ -111,7 +111,8 @@
   /* Skew: buttons, tabs and plates; and the steeper one for tags. */
   --kb-glass-skew: -10deg;
   --kb-glass-skew-tag: -12deg;
-  /* The five chamfer steps. A component picks one with --kb-cut: style={{ '--kb-cut': 'var(--kb-glass-chamfer-4)' }}. */
+  /* The six chamfer steps: 0 is the smallest cut, 12px. A component picks one with --kb-cut: style={{ '--kb-cut': 'var(--kb-glass-chamfer-4)' }}. */
+  --kb-glass-chamfer-0: 12px;
   --kb-glass-chamfer-1: 16px;
   --kb-glass-chamfer-2: 20px;
   --kb-glass-chamfer-3: 24px;
