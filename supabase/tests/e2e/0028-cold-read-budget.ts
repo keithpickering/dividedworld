@@ -155,7 +155,7 @@ interface Plain { board: string; reader: string; other: string; newcomer: string
 /** What the full fixture made: `thread` is the spun thread, `origin` the thread its origin post is in, `mine` a character of the reader's (who spun it) and `theirs` one of the other account's. */
 interface Full { board: string; reader: string; other: string; mine: string; theirs: string; thread: string; origin: string; }
 
-/** The tables the two shapes wrote, analyzed once they are committed so the planner's statistics are settled before the first measurement. */
+/** The tables the two shapes wrote, analyzed in the same call that commits them, so the planner's statistics are settled before the first measurement. */
 const SHAPE_TABLES = ['accounts', 'characters', 'class_history', 'boards', 'threads', 'acts', 'play_post', 'post_kinds', 'poll_latest_ballots', 'face_down', 'visit_quizzes', 'thread_follows',
   'alerts', 'wallet_events', 'card_ledger', 'settlements', 'ledger', 'ledger_shares'];
 
@@ -317,8 +317,20 @@ const HELD = `select json_build_object(
     'caches', count(*) filter (where name = 'CacheMemoryContext'))
   from pg_backend_memory_contexts;`;
 
-/** The SQL that makes the call's caller: the account, or a visitor with no session when `as` is null (`tests.become_anon`). */
-const becomes = (as: string | null): string => (as === null ? 'tests.become_anon()' : `tests.become('${as}')`);
+/** The SQL that makes the call's caller: the account. */
+const becomes = (as: string): string => `tests.become('${as}')`;
+
+/**
+ * The document one call answers as its caller, on a connection of its own that nothing measures: the call's last line of output, parsed. A refusal makes psql fail, so a call
+ * that answers a refusal throws here with its message.
+ */
+export function answer(call: string, as: string): Record<string, unknown> {
+  requireRecorded();
+  const lines = sql(`begin; select ${becomes(as)}; select ${call}; commit;`).split(/\r?\n/).filter(Boolean);
+  const doc = JSON.parse(lines.at(-1) ?? '') as unknown;
+  assert.ok(typeof doc === 'object' && doc !== null && !Array.isArray(doc), `${call} did not answer a document: ${lines.at(-1)}`);
+  return doc as Record<string, unknown>;
+}
 
 /**
  * What a call kept, in bytes, from what the connection held before it and after it: every context but the catalog cache by the blocks it holds, the catalog cache by
@@ -350,9 +362,9 @@ export function heldPair(out: string): [Held, Held] {
 /**
  * One cold read: one `sql()` call, so one fresh connection. It reads what the connection's contexts hold as the harness's superuser (the view needs it), then in one
  * transaction becomes the fixture's account, makes the call once and unbecomes, then reads again. Answers what the call kept (`keptBytes`). `call` is a SQL expression
- * and `as` the account that makes it, or null for a visitor with no session.
+ * and `as` the account that makes it.
  */
-export function kept(call: string, as: string | null): number {
+export function kept(call: string, as: string): number {
   requireRecorded();
   const out = sql(`
     ${HELD}
@@ -369,7 +381,7 @@ export function kept(call: string, as: string | null): number {
  * function over its budget names these in the failure, so the message says whether a plan grew or the catalog cache did: planning reads each planned table's
  * statistics into CacheMemoryContext, so the rows the files before this one committed move the figure with no change to any plan.
  */
-export function contexts(call: string, as: string | null, most = 12): string {
+export function contexts(call: string, as: string, most = 12): string {
   requireRecorded();
   return sql(`
     begin;
@@ -386,21 +398,21 @@ export function contexts(call: string, as: string | null, most = 12): string {
 type FixtureName = 'base' | 'plain' | 'full';
 /** Every fixture's ids, which a case's call and caller read. */
 interface Ids { base: Fixture; plain: Plain; full: Full; }
-/** One call of a screen function: the fixture it reads, the call, the account that makes it (null for a visitor with no session) and its budget in megabytes to one decimal. */
-interface Case { fixture: FixtureName; call: (i: Ids) => string; as: (i: Ids) => string | null; mb: number; }
+/** One call of a screen function: the fixture it reads, the call, the account that makes it and its budget in megabytes to one decimal. */
+interface Case { fixture: FixtureName; call: (i: Ids) => string; as: (i: Ids) => string; mb: number; }
 const player = (f: Fixture) => f.player;
 const admin = (f: Fixture) => f.admin;
-/** A case on the base fixture, the one every screen function has. Its key in the faults is the function's bare name. */
-const budget = (call: (f: Fixture) => string, as: (f: Fixture) => string | null, mb: number): Case => ({ fixture: 'base', call: (i) => call(i.base), as: (i) => as(i.base), mb });
-/** A case on the plain fixture. */
-const onPlain = (call: (f: Plain) => string, as: (f: Plain) => string | null, mb: number): Case => ({ fixture: 'plain', call: (i) => call(i.plain), as: (i) => as(i.plain), mb });
-/** A case on the full fixture. */
-const onFull = (call: (f: Full) => string, as: (f: Full) => string | null, mb: number): Case => ({ fixture: 'full', call: (i) => call(i.full), as: (i) => as(i.full), mb });
 const reader = (f: Plain | Full) => f.reader;
+/** A case on the base fixture, the one every screen function has. Its key in the faults is the function's bare name. */
+const budget = (call: (f: Fixture) => string, as: (f: Fixture) => string, mb: number): Case => ({ fixture: 'base', call: (i) => call(i.base), as: (i) => as(i.base), mb });
+/** A case on the plain fixture. */
+const onPlain = (call: (f: Plain) => string, as: (f: Plain) => string, mb: number): Case => ({ fixture: 'plain', call: (i) => call(i.plain), as: (i) => as(i.plain), mb });
+/** A case on the full fixture. */
+const onFull = (call: (f: Full) => string, as: (f: Full) => string, mb: number): Case => ({ fixture: 'full', call: (i) => call(i.full), as: (i) => as(i.full), mb });
 /** A case's key in the faults and the table: the function's name, and for a case not on the base fixture the fixture beside it, as `thread_page (plain)`. */
 export const caseKey = (name: string, c: { fixture: FixtureName }): string => (c.fixture === 'base' ? name : `${name} (${c.fixture})`);
 /** The function a case's key names. */
-export const caseName = (key: string): string => key.replace(/ \((?:base|plain|full)\)$/u, '');
+export const caseName = (key: string): string => key.replace(/ \((?:plain|full)\)$/u, '');
 
 /**
  * Each screen function, one real call or more that answers a document; a search read is called with a term and no filter, since the plan it keeps does not depend on the term.
@@ -417,9 +429,7 @@ export const caseName = (key: string): string => key.replace(/ \((?:base|plain|f
  * Before, for #968 (run 45475266814 on c1d072b), the catalog cache began to be counted by what it uses: a function whose call took the cache past a block fell by
  * 1.5 to 2 MB. Counted by blocks, board_page had moved by 2 MB twice, once for a change (0403_departed_personas.sql's two indexes) and once for no change at all,
  * by whether an analyze had run; both were one new block of CacheMemoryContext, which this count no longer reads.
- * The plain and full cases (2026-12-03) are measured by the rule on a local Postgres 17.11 (the Ubuntu PGDG build, on the template and this file's three fixtures, the kept
- * figures printed by the red run with every new budget at 0), to be confirmed against the workflow's sql job; a figure that run measures differently is the one
- * its budget is changed to, as for any other. As who: the reader (an account of that fixture) for every page but `boot` on the plain fixture, which a new account with no
+ * The plain and full cases (2026-12-03): the header says where their figures come from. As who: the reader (an account of that fixture) for every page but `boot` on the plain fixture, which a new account with no
  * character reads, so that no part of a signed-in player's page is there to plan, and `profile_page`, which on the plain fixture is a plain character read by the other account.
  */
 export const BUDGETS: Record<string, Case[]> = {
@@ -441,6 +451,10 @@ export const BUDGETS: Record<string, Case[]> = {
   thread_page: [budget((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, player, 15.1), onPlain((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 15.4), onFull((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 17.2)],
   updates_page: [budget(() => 'public.updates_page(null, null, null)', player, 2.1)],
 };
+/** The cases with every one on the base fixture before any other, each group in the order it came: the plain and full fixtures are made when the first case on one is reached. */
+export function orderBaseFirst<T extends { c: { fixture: FixtureName } }>(cases: T[]): T[] {
+  return [...cases.filter(({ c }) => c.fixture === 'base'), ...cases.filter(({ c }) => c.fixture !== 'base')];
+}
 /** Every case's key and budget in megabytes, in the order of BUDGETS. */
 export const budgetList = (): Record<string, number> => Object.fromEntries(Object.entries(BUDGETS).flatMap(([n, cs]) => cs.map((c) => [caseKey(n, c), c.mb] as const)));
 
@@ -491,8 +505,7 @@ test('every screen function keeps within its budget on a cold read, and no budge
   const own = { mask: f.theirs, persona: f.persona };
   assert.deepEqual(onlineFaults(online(), own), [], 'who is online is not what the fixture pinned, before the first measurement');
   const cases = names.flatMap((n) => (BUDGETS[n] ?? []).map((c) => ({ key: caseKey(n, c), c })));
-  const baseFirst = [...cases.filter(({ c }) => c.fixture === 'base'), ...cases.filter(({ c }) => c.fixture !== 'base')];
-  for (const { key, c } of baseFirst) measured[key] = mb(kept(c.call(ids), c.as(ids)));
+  for (const { key, c } of orderBaseFirst(cases)) measured[key] = mb(kept(c.call(ids), c.as(ids)));
   assert.deepEqual(onlineFaults(online(), own), [], 'who is online is not what the fixture pinned, after the last measurement');
   const table = [...names.filter((n) => !(n in BUDGETS)).map((n) => `${n}: not measured`), ...cases.map(({ key }) => `${key}: ${measured[key]!.toFixed(3)} MB`)].sort().join('\n');
   const budgets = budgetList();
@@ -501,6 +514,34 @@ test('every screen function keeps within its budget on a cold read, and no budge
   const where = over.map(({ key, c }) => `\n${key}, its largest contexts on a cold read:\n${contexts(c.call(ids), c.as(ids))}`).join('');
   assert.deepEqual(faults, [], `${faults.join('\n')}\nmeasured:\n${table}${where}`);
   console.log(`measured (MB kept by a fresh connection after the first call):\n${table}`);
+});
+
+/** Whether a document part holds anything: a non-empty array or object, or any other value but null. */
+const holds = (v: unknown): boolean => (Array.isArray(v) ? v.length > 0 : v !== null && v !== undefined && (typeof v !== 'object' || Object.keys(v).length > 0));
+
+test('every plain and full case answers a document, and the full ones hold what they were made to and the plain ones none of it', () => {
+  const ids: Ids = { base: fixture(), ...shapes() };
+  const doc = (name: string, fx: FixtureName) => { const c = BUDGETS[name]!.find((x) => x.fixture === fx)!; return answer(c.call(ids), c.as(ids)); };
+  const thread = (fx: FixtureName) => { const d = doc('thread_page', fx); return { polls: d.polls, origin: d.origin, rewinds: d.rewinds }; };
+  const full = thread('full'), plain = thread('plain');
+  for (const k of ['polls', 'origin', 'rewinds'] as const) {
+    assert.ok(holds(full[k]), `thread_page (full) holds no ${k}: ${JSON.stringify(full[k])}`);
+    assert.ok(!holds(plain[k]), `thread_page (plain) holds ${k}: ${JSON.stringify(plain[k])}`);
+  }
+  assert.ok((doc('alerts_page', 'full').alerts as unknown[]).length >= 3, 'alerts_page (full) holds the 3 alerts the fixture wrote, and the ones the writers made');
+  assert.equal((doc('alerts_page', 'plain').alerts as unknown[]).length, 0, 'alerts_page (plain) holds no alert');
+  const logRows = (fx: FixtureName) => Object.entries((doc('log_page', fx).sources ?? {}) as Record<string, unknown>).filter(([, v]) => holds(v)).map(([k]) => k);
+  assert.ok(logRows('full').length > 0, 'log_page (full) holds no row');
+  assert.deepEqual(logRows('plain'), [], 'log_page (plain) holds rows');
+  for (const n of ['boot', 'profile_page', 'board_page', 'index_page']) {
+    for (const fx of ['plain', 'full'] as const) assert.ok(Object.keys(doc(n, fx)).length > 0, `${n} (${fx}) answered an empty document`);
+  }
+});
+
+test('orderBaseFirst puts every case on the base fixture before any other, and keeps each group\'s order', () => {
+  const mk = (key: string, fixture: FixtureName) => ({ key, c: { fixture } });
+  const got = orderBaseFirst([mk('a (plain)', 'plain'), mk('a', 'base'), mk('b (full)', 'full'), mk('b', 'base'), mk('c', 'base')]).map((x) => x.key);
+  assert.deepEqual(got, ['a', 'b', 'c', 'a (plain)', 'b (full)']);
 });
 
 test('the guard names a function that reads acts_public thirty times as over thread_page\'s budget', () => {
