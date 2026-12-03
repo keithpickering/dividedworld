@@ -379,6 +379,8 @@ export const caseName = (key: string): string => key.replace(/ \((?:plain|full)\
  * Staged for 0469_board_page_staged.sql (docs/plans/2026-12-03-cold-reads-plan.md, Task 5), which runs board_page in steps, so pinned_threads, effects_above and board_stubs are neither planned nor kept for a board with none of what they read:
  * measured locally on Postgres 17.11, by the rule above, on the fixtures of 0468's run: board_page from 9.683 to 7.700 MB (8.0), the plain case from 9.675 to 7.184 (7.5) and the full case from 9.675 to 7.184 (7.5). Budgets before: 10.0, 10.0 and 10.0.
  * The full fixture's board holds no pin, no banner and no stub either (its plays are on its threads), so its figure is the plain one. To be confirmed against the workflow's sql job.
+ * Staged for 0470_profile_page_staged.sql (docs/plans/2026-12-03-cold-reads-plan.md, Task 7), which runs profile_page in steps, so a character's page reads acts_public once, and its targets only where a play among its newest five aims at an Act or it has an announced Turn:
+ * measured locally on Postgres 17.11, by the rule above, on the fixtures of 0469's run: profile_page from 6.215 to 6.032 MB (6.4), the plain case from 6.437 to 5.990 (6.3) and the full case from 6.645 to 6.462 (6.8). Budgets before: 6.6, 6.8 and 6.8. To be confirmed against the workflow's sql job.
  * The plain and full cases (2026-12-03): the header says where their figures come from. As who: the reader (an account of that fixture) for every page but `boot` on the plain fixture, which a new account with no
  * character reads, so that no part of a signed-in player's page is there to plan, and `profile_page`, which on the plain fixture is a plain character read by the other account.
  */
@@ -390,7 +392,7 @@ export const BUDGETS: Record<string, Case[]> = {
   index_page: [budget(() => 'public.index_page()', player, 6.3), onPlain(() => 'public.index_page()', reader, 6.7), onFull(() => 'public.index_page()', reader, 6.7)],
   log_page: [budget(() => 'public.log_page(null)', player, 13.6), onPlain(() => 'public.log_page(null)', reader, 12.3), onFull(() => 'public.log_page(null)', reader, 13.8)],
   my_characters_page: [budget(() => 'public.my_characters_page()', player, 4.0)],
-  profile_page: [budget((f) => `public.profile_page('${f.theirs}')`, player, 6.6), onPlain((f) => `public.profile_page('${f.theirs}')`, reader, 6.8), onFull((f) => `public.profile_page('${f.theirs}')`, reader, 6.8)],
+  profile_page: [budget((f) => `public.profile_page('${f.theirs}')`, player, 6.4), onPlain((f) => `public.profile_page('${f.theirs}')`, reader, 6.3), onFull((f) => `public.profile_page('${f.theirs}')`, reader, 6.8)],
   queue_page: [budget(() => 'public.queue_page()', admin, 4.1)],
   record_page: [budget((f) => `public.record_page('${f.mine}', 'post', 1)`, player, 6.4)],
   results_page: [budget(() => 'public.results_page(1, 1)', player, 0.7)],
