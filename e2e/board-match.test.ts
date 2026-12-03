@@ -329,6 +329,51 @@ describe('compareBoard: a size a decision moved off the board', () => {
   });
 });
 
+describe('compareBoard: a type a decision moved off the board', () => {
+  const at = (change: Partial<TypeRead>) => snap(...board.shots.map((x) => (x.id === 'line' ? { ...x, type: { ...BARLOW, ...change } } : x)));
+  const decide = (buildType: object) => manifest(lm('menu-bar'), lm('tab-boards'), lm('hud-menu'), lm('line', { buildType }));
+
+  test('a build at the decided weight matches where it differs from the board', () => {
+    expect(compareBoard(at({}), at({ weight: 400 }), decide({ weight: 400 }))).toEqual([]);
+  });
+
+  test('a build at neither the decided weight nor the board\'s fails naming the weight and both numbers', () => {
+    const r = compareBoard(at({}), at({ weight: 600 }), decide({ weight: 400 }));
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ landmark: 'line', field: 'font-weight' });
+    expect(r[0]!.message).toContain('600');
+    expect(r[0]!.message).toContain('400');
+  });
+
+  test('a build still at the board\'s weight fails, so the decision is held', () => {
+    expect(compareBoard(at({}), at({ weight: 500 }), decide({ weight: 400 })).map((m) => m.field)).toEqual(['font-weight']);
+  });
+
+  test('a buildType that names the board\'s own weight is a departure that is none', () => {
+    const r = compareBoard(at({}), at({}), decide({ weight: 500 }));
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ landmark: 'line', field: 'font-weight' });
+    expect(r[0]!.message).toContain('departure');
+  });
+
+  test('a field it leaves out is still held to the board\'s', () => {
+    expect(compareBoard(at({}), at({ weight: 400, size: 20 }), decide({ weight: 400 })).map((m) => m.field)).toEqual(['font-size']);
+  });
+
+  test('letter-spacing is held to the decided value within the tolerance, and a decided value inside the board\'s tolerance is none', () => {
+    expect(compareBoard(at({}), at({ letterSpacing: 1.2 }), decide({ letterSpacing: 1.2 }))).toEqual([]);
+    expect(compareBoard(at({}), at({ letterSpacing: 1.5 }), decide({ letterSpacing: 1.2 }))).toEqual([]);
+    expect(compareBoard(at({}), at({ letterSpacing: 2.0 }), decide({ letterSpacing: 1.2 })).map((m) => m.field)).toEqual(['letter-spacing']);
+    expect(compareBoard(at({}), at({}), decide({ letterSpacing: 0.6 })).map((m) => m.field)).toEqual(['letter-spacing']);
+  });
+
+  test('color is held to the decided value, and the board\'s own color is a departure that is none', () => {
+    expect(compareBoard(at({}), at({ color: 'rgb(255, 0, 0)' }), decide({ color: 'rgb(255, 0, 0)' }))).toEqual([]);
+    expect(compareBoard(at({}), at({ color: 'rgb(0, 255, 0)' }), decide({ color: 'rgb(255, 0, 0)' })).map((m) => m.field)).toEqual(['color']);
+    expect(compareBoard(at({}), at({}), decide({ color: 'rgb(228, 222, 247)' })).map((m) => m.field)).toEqual(['color']);
+  });
+});
+
 describe('boardsToRun: the folder\'s boards against the manifests and the pending map', () => {
   const folder = ['01-main.html', '02-phone.html', '03-react.html', 'README.md'];
 
