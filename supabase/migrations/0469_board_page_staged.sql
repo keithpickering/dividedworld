@@ -18,7 +18,7 @@
 --   3. A closed board: where its threads went (`board_closed_to`).
 --   4. An open board: the ids of the page (`board_page_ids`), and, on page 1 of a system board, the staff stickies (`staff_stickies`).
 --   5. The thread rows of the page and the stickies (`thread_list`), read once; and the ids of the threads and of their first and last characters.
---   6. Pins and banner, only where `play_reach` holds a play that is not over yet for this board: pins on page 1 (`pinned_threads`) where one pins the board, the banner (`effects_above`) where one reaches the board. play_reach is
+--   6. Pins (page 1 only) and banner, only where `play_reach` holds a play that is not over yet for this board: pins on page 1 (`pinned_threads`) where one pins the board, the banner (`effects_above`) where one reaches the board. play_reach is
 --      what both helpers read first (a play's reach and its end), a public fact of the board, readable by every signed-in caller; a play that is over but not yet ended by a card still shows nothing, as the helpers decide.
 --   7. The Acts the pins and the banner mark, and what hangs on them (states, releases, tallies, and the caller's own reactions), only where there are marked Acts. With none, those four are empty whoever reads.
 --   8. The caller's reading, the views and the people, once for the page's threads, the pinned threads and the marked Acts' characters: only where a thread or a character is shown.
@@ -89,10 +89,11 @@ begin
         into v_listed, v_stickies, v_threads, v_people;
     end if;
     -- 6. Pins and banner, where a play that is not over reaches the board.
-    select exists (select 1 from play_reach r where r.pins_board = v_id and r.ends_at > now()),
-           exists (select 1 from play_reach r where r.board = v_id and r.ends_at > now())
-      into v_has_pins, v_has_banner;
-    if v_page = 1 and v_has_pins then
+    if v_page = 1 then
+      v_has_pins := exists (select 1 from play_reach r where r.pins_board = v_id and r.ends_at > now());
+    end if;
+    v_has_banner := exists (select 1 from play_reach r where r.board = v_id and r.ends_at > now());
+    if v_has_pins then
       select coalesce(jsonb_agg(to_jsonb(x.*) order by ((x.act ->> 'created_at'))::timestamptz desc, x.play desc), '[]'::jsonb)
         into v_pins from pinned_threads(v_id) x;
     end if;
@@ -115,12 +116,15 @@ begin
              v_people || array(select ((p.thread ->> 'first_character'))::uuid from pinned p) || array(select ((p.thread ->> 'last_character'))::uuid from pinned p)
                       || array(select ((m.act ->> 'character'))::uuid from marks m)
         into v_marked, v_wanted, v_threads, v_people;
-      if cardinality(v_marked) > 0 then
+      if cardinality(v_wanted) > 0 then
         select (select coalesce(jsonb_agg(jsonb_build_object('play', s.play, 'state', s.state, 'saved_at', s.saved_at) order by s.play), '[]'::jsonb) from effect_state s where s.play = any (v_wanted)),
-               (select coalesce(jsonb_agg(jsonb_build_object('play', r.play) order by r.play), '[]'::jsonb) from effect_releases r where r.play = any (v_wanted)),
-               (select coalesce(jsonb_agg(jsonb_build_object('act', t.act, 'kind', t.kind, 'count', t.count) order by t.act, t.kind), '[]'::jsonb) from reaction_tallies t where t.act = any (v_marked)),
+               (select coalesce(jsonb_agg(jsonb_build_object('play', r.play) order by r.play), '[]'::jsonb) from effect_releases r where r.play = any (v_wanted))
+          into v_states, v_releases;
+      end if;
+      if cardinality(v_marked) > 0 then
+        select (select coalesce(jsonb_agg(jsonb_build_object('act', t.act, 'kind', t.kind, 'count', t.count) order by t.act, t.kind), '[]'::jsonb) from reaction_tallies t where t.act = any (v_marked)),
                (select coalesce(jsonb_agg(jsonb_build_object('act', r.act, 'kind', r.kind, 'character', r."character") order by r.act, r.kind), '[]'::jsonb) from my_reactions r where r.act = any (v_marked))
-          into v_states, v_releases, v_tallies, v_mine;
+          into v_tallies, v_mine;
       end if;
     end if;
     -- 8. The caller's reading, the views and the people the page shows.

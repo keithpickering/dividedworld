@@ -27,7 +27,7 @@ const psqlOn = (url: string, text: string) =>
   execFileSync('psql', ['-v', 'ON_ERROR_STOP=1', '-qtAX', url, '-f', '-'], { input: text, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 }).trim();
 
 /** What the extra boards made: three accounts and the slugs of the boards. */
-interface Extras { reader: string; other: string; third: string; many: string; rich: string; ended: string; empty: string; sys: string; merged: string; fall: string; otherBoard: string }
+interface Extras { reader: string; other: string; third: string; many: string; rich: string; ended: string; empty: string; sys: string; merged: string; fall: string; otherBoard: string; paged: string; timed: string }
 
 /** The boards of this file's own, written as the SQL suite's own fixtures write them (tests.*), with the triggers on, so the kept tables are the ones the migrations' triggers keep. */
 function makeExtras(run: (text: string) => string): Extras {
@@ -43,7 +43,7 @@ function makeExtras(run: (text: string) => string): Extras {
       boss uuid;
       many uuid; rich uuid; other uuid; sysb uuid; ended uuid; empty uuid; merged uuid; fall uuid; target uuid;
       t uuid; tp1 uuid; tp2 uuid; tp3 uuid; tmoved uuid; tsys uuid; i integer;
-      p1 uuid; pin1 uuid; pin2 uuid; pin3 uuid; ban1 uuid; ban2 uuid; endpin uuid; cb uuid; me uuid; ce uuid; mv uuid;
+      paged uuid; pgt uuid; tm uuid; tm2 uuid; pgp uuid; pgb uuid; pgm uuid; timed uuid; tt uuid; p1 uuid; pin1 uuid; pin2 uuid; pin3 uuid; ban1 uuid; ban2 uuid; endpin uuid; cb uuid; me uuid; ce uuid; mv uuid;
     begin
       -- The cards the plays below name.
       insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, pins) values
@@ -101,7 +101,7 @@ function makeExtras(run: (text: string) => string): Extras {
       insert into thread_view_counts (thread, views, counted_at) values (tp1, 7, now()), (tp3, 3, now());
       insert into presence (character, place_kind, place, board, place_since, online_since, seen_at) values (c1, 'board', rich, rich, now(), now(), now());
 
-      -- ended: a board whose only pin is ended by an admin and whose only board play is over by time (the probes say yes, the helpers say nothing).
+      -- ended: a board whose only pin and only board play are ended by an admin (card_end), so the probes say yes and the helpers say nothing;
       insert into boards (slug, name) values ('bp-ended-${tag}', 'Bp Ended ${tag}') returning id into ended;
       insert into threads (board, title) values (ended, 'Ended pin thread') returning id into t;
       perform tests.post(a1, t, 'Ended.', now() - interval '3 hours');
@@ -117,6 +117,33 @@ function makeExtras(run: (text: string) => string): Extras {
       perform tests.post(a1, target, 'Old.', now() - interval '12 days');
       mv := tests.act(boss, 'move', target, jsonb_build_object('kind', 'moveThread', 'params', jsonb_build_object('thread', target, 'board', other)), null, now() - interval '10 days');
       perform rebuild_thread_places(array[target]);
+
+      -- paged: three pages, with a live pin, a live board play and, inside the stub window, a thread moved away and one moved away and back (a reversed move: the probe says yes and the stubs are empty).
+      insert into boards (slug, name) values ('bp-paged-${tag}', 'Bp Paged ${tag}') returning id into paged;
+      for i in 1 .. 45 loop
+        insert into threads (board, title) values (paged, 'Paged ' || i) returning id into pgt;
+        perform tests.post((array[a1, b1, c1])[1 + i % 3], pgt, 'Paged post ' || i, now() - interval '4 days' + i * interval '10 minutes');
+        if i = 7 then tm := pgt; elsif i = 8 then tm2 := pgt; elsif i = 9 then tt := pgt; end if;
+      end loop;
+      pgp := tests.act(a1, 'card', tt, jsonb_build_object('card', 'bpbanner', 'reach', 'thread', 'thread', tt), (select id from acts where thread = tt and seq = 1), now() - interval '1 hour');
+      insert into play_reach (play, reach, thread, pins_board, ends_at) values (pgp, 'thread', tt, paged, now() + interval '2 days');
+      pgb := tests.act(b1, 'card', tt, jsonb_build_object('card', 'bpquake', 'reach', 'board', 'board', paged), null, now() - interval '50 minutes');
+      insert into play_reach (play, reach, board, ends_at) values (pgb, 'board', paged, now() + interval '2 days');
+      perform tests.act(boss, 'move', tm, jsonb_build_object('kind', 'moveThread', 'params', jsonb_build_object('thread', tm, 'board', other)), null, now() - interval '2 days');
+      pgm := tests.act(boss, 'move', tm2, jsonb_build_object('kind', 'moveThread', 'params', jsonb_build_object('thread', tm2, 'board', other)), null, now() - interval '2 days');
+      perform set_config('kayfabb.move_end_writer', 'on', true);
+      perform tests.act(null, 'move_end', tm2, '{"why": "reversed", "by": "bp"}', pgm, now() - interval '1 day');
+      perform rebuild_thread_places(array[tm, tm2]);
+      insert into reading (account, thread, furthest_seq) values (xa, tt, 1);
+
+      -- timed: plays whose reach ended a second ago and at the moment this block began (both over when read), and none live.
+      insert into boards (slug, name) values ('bp-timed-${tag}', 'Bp Timed ${tag}') returning id into timed;
+      insert into threads (board, title) values (timed, 'Timed thread') returning id into t;
+      perform tests.post(a1, t, 'Timed.', now() - interval '3 hours');
+      pin3 := tests.act(a1, 'card', t, jsonb_build_object('card', 'bpbanner', 'reach', 'thread', 'thread', t), (select id from acts where thread = t and seq = 1), now() - interval '2 hours');
+      insert into play_reach (play, reach, thread, pins_board, ends_at) values (pin3, 'thread', t, timed, now() - interval '1 second');
+      ban1 := tests.act(a1, 'card', t, jsonb_build_object('card', 'bpquake', 'reach', 'board', 'board', timed), null, now() - interval '3 hours');
+      insert into play_reach (play, reach, board, ends_at) values (ban1, 'board', timed, now());
 
       -- empty: a board with no thread at all.
       insert into boards (slug, name) values ('bp-empty-${tag}', 'Bp Empty ${tag}') returning id into empty;
@@ -139,7 +166,7 @@ function makeExtras(run: (text: string) => string): Extras {
       perform set_config('kayfabb.move_end_writer', 'on', true);
       perform tests.act(null, 'move_end', t, '{"why": "expired", "by": "bp"}', cb, now() - interval '1 day');
       perform set_config('bp.ids', jsonb_build_object('reader', xa, 'other', xb, 'third', xc, 'many', 'bp-many-${tag}', 'rich', 'bp-rich-${tag}', 'ended', 'bp-ended-${tag}', 'empty', 'bp-empty-${tag}',
-        'sys', (select slug from boards where is_system), 'merged', 'bp-merged-${tag}', 'fall', 'bp-fall-${tag}', 'otherBoard', 'bp-other-${tag}')::text, false);
+        'sys', (select slug from boards where is_system), 'merged', 'bp-merged-${tag}', 'fall', 'bp-fall-${tag}', 'otherBoard', 'bp-other-${tag}', 'paged', 'bp-paged-${tag}', 'timed', 'bp-timed-${tag}')::text, false);
     end $x$;
     analyze acts, threads, boards, play_reach, reactions, reaction_tallies, reading, thread_view_counts, effect_state, staff_pin_events, thread_departures, presence;
     select current_setting('bp.ids');`);
@@ -176,8 +203,10 @@ test('board_page answers the same document after 0469 as before it, for plain bo
     for (const [w, as] of eachWho) for (const p of ['1', '2', '3', '4', '99', '0', 'null', '-5']) add(w, as, x.many, p, '');
     // The rich board: pins, banner, stubs, states, tallies, the reader's reactions, reading, views and presence, for each choice of cards.
     for (const [w, as] of eachWho) for (const cards of ['', bothCards, `'bpbanner'`, `'bpquake'`, 'null']) for (const p of ['1', '2']) add(w, as, x.rich, p, cards);
+    // The paged board: a live pin, a board play and stubs, over three pages and past them.
+    for (const [w, as] of eachWho) for (const p of ['1', '2', '3', '4']) add(w, as, x.paged, p, bothCards);
     // The boards with no live pin, no thread, a sticky, a closed one or a destination of a move.
-    for (const [w, as] of eachWho) for (const b of [x.ended, x.empty, x.sys, x.merged, x.fall, x.otherBoard]) for (const p of ['1', '2']) add(w, as, b, p, bothCards);
+    for (const [w, as] of eachWho) for (const b of [x.ended, x.timed, x.empty, x.sys, x.merged, x.fall, x.otherBoard]) for (const p of ['1', '2']) add(w, as, b, p, bothCards);
     // A board by its id, and a slug no board has.
     for (const [w, as] of eachWho) {
       cases.push({ name: `${w}, the rich board by its id`, as, call: `public.board_page((select b.id::text from boards b where b.slug = '${x.rich}'), 1, array[${bothCards}]::text[])` });
