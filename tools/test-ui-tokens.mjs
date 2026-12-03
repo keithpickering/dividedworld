@@ -149,7 +149,7 @@ check('a test file is not held to it (it may assert a computed color)', fires('e
   check('a world comment quoted inside a header comment opens nothing', worldSections(`/*\n/* world: glass */\n*/\n/* world: board */\n.a { top: 0; }`).length === 1);
   const s = worldSections(two);
   check('worldSections gives each section its world, its line and its last line', s.length === 3 && s[0].world === 'glass' && s[0].line === 2 && s[0].end === 3 && s[1].world === 'board' && s[1].end === 5 && s[2].end === 7, JSON.stringify(s));
-  check('a stylesheet that holds a literal is also read for its literals', tokenFaults({ 'engine/ui/tokens.css': BOARD_TOKENS, 'engine/ui/x/lit.css': `/* world: board */\n.a { color: #fff; }` }).length === 1);
+  check('a stylesheet that holds a literal is also read for its literals', tokenFaults({ 'engine/ui/tokens.css': BOARD_TOKENS, 'engine/ui/x/lit.css': `/* world: board */\n.a { color: #fff; }` }, { whole: false }).length === 1);
   check('the names files are not read for a world', world('engine/ui/glass/tokens.css', `:root { --kb-glass-x: 1; }`).length === 0);
   check('boardNames reads what tokens.css declares and not the glass names', [...boardNames(':root { --kb-fg: 1; --kb-glass-x: 2; }\n/* --kb-ghost: 3 */')].join() === '--kb-fg');
   check('worldFaults is pure: the same text gives the same faults', JSON.stringify(worldFaults('a.css', two, boardNames(BOARD_TOKENS))) === '[]');
@@ -310,6 +310,24 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
     check(`the allowed form is clean: ${css.slice(5, -2)}`, r.length === 0, JSON.stringify(r));
   }
   check('a skew calc that does not negate fires', tier('.a { transform: skewX(calc(var(--kb-glass-skew) * 2)); }').length === 1);
+}
+
+/* ---- from the Task 4 quality review ---- */
+{
+  const gone = tokenFaults({ 'engine/ui/x/a.css': g('.a { top: 0; }') }, { objects: { 'engine/ui/x/gone.css': 'a drawn object' }, pending: ['engine/ui/x/gone2.css'] }).filter((f) => f.tier);
+  check('the existence of a listed path is checked unless the caller opts out: omitting `whole` still fails a path that is gone', gone.length === 2, JSON.stringify(gone));
+  check('and a caller with a partial file set opts out with whole: false', tokenFaults({ 'engine/ui/x/a.css': g('.a { top: 0; }') }, { objects: { 'engine/ui/x/gone.css': 'r' }, pending: [], whole: false }).filter((f) => f.tier).length === 0);
+  const f = (src, file = 'engine/ui/x/o.tsx') => tokenFaults({ [file]: src }, { objects: {}, pending: [], whole: false }).filter((x) => x.tier);
+  check('a JSX attribute gap={8} is clean: the plan reads the keys of an object', f(`export const A = () => <Stack gap={8} padding="6px" fontSize={22} />;`).length === 0, JSON.stringify(f(`export const A = () => <Stack gap={8} />;`)));
+  check('and the object { gap: 8 } fires', f(`const s = { gap: 8 };`).length === 1);
+  check('a JSX style object is an object: <div style={{ gap: 8 }} /> fires', f(`export const A = () => <div style={{ gap: 8 }} />;`).length === 1);
+  const k = f(`const s = { 'font-size': '22px', "padding-top": 5, 'line-height': 1.3 };`);
+  check('kebab-case keys are read: a quoted font-size, padding-top and line-height each fire', k.length === 3 && k[0].prop === 'font-size' && k[0].literal === '22px' && k[1].prop === 'padding-top' && k[1].literal === '5' && k[2].literal === '1.3', JSON.stringify(k));
+  const tpl = f('const s = { padding: `${n}px 4px` };');
+  check('a template with substitutions and a literal part holding a digit fires', tpl.length === 1 && tpl[0].prop === 'padding' && /4px/.test(tpl[0].literal), JSON.stringify(tpl));
+  check('a template that is a number with its unit fires', f('const s = { fontSize: `${n}px` };').length === 1);
+  check('a template of substitutions and steps alone is clean', f('const s = { padding: `var(--kb-glass-space-m) ${x}`, gap: `${a}` };').length === 0);
+  check('font-size: 0 fires: the plan\'s row does not list it', tier('.a { font-size: 0; }').length === 1);
 }
 
 /* ---- the real tree ---- */

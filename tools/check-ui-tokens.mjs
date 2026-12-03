@@ -62,9 +62,13 @@
  * a board's specimen at the board's own pixels, section 11) is not read for the tiers; a stylesheet in
  * `PENDING`, which lives for the plan's life only, is skipped until its task converts it, and one with no
  * fault left must come off the list; a path in either that is no tracked file fails, so neither list can
- * hold a path that is gone. In a script a number or a string given to `fontSize`, `fontWeight`,
- * `lineHeight`, `letterSpacing`, `padding*`, `margin*`, `gap`, `rowGap` or `columnGap`, or a `skewX(` in a
- * string, is held to the same lists, in either world.
+ * hold a path that is gone (the check is on unless a caller passes `whole: false` for a partial set of files).
+ * In a script, a number, a string, or a template with a literal part given to `fontSize`, `fontWeight`,
+ * `lineHeight`, `letterSpacing`, `padding*`, `margin*`, `gap`, `rowGap` or `columnGap` of an object
+ * literal (a kebab-case key, `'font-size'`, too; a JSX attribute is no object and is not read) is held to the
+ * same lists, in either world. A string is read when it holds a digit or a `(`, so a step's name given as data
+ * (`gap: 's'`) is not; a template's substitutions are unknown, so a template fires when a literal part holds
+ * a digit or starts with a unit; a `skewX(` in any string is read.
  *
  * Read from git, so an untracked scratch file neither fails the build nor makes it pass.
  * The detection is exported and pure so tools/test-ui-tokens.mjs drives every branch red.
@@ -519,6 +523,7 @@ function nearestStep(kind, text, ctx) {
   if (kind === 'font-size') {
     const px = m ? pxOf(text) : null;
     if (px === null) return 'a role\'s size, --kb-glass-type-<role>-size';
+    if (px === 0) return 'no step: a size of zero is not a role (hide the text another way)';
     const [n, v] = SIZE_PLAN[px] ? ROLES.find(([r]) => r === SIZE_PLAN[px]) : nearest(ROLES, px);
     return `--kb-glass-type-${n}-size (${v}px)`;
   }
@@ -602,7 +607,7 @@ function valueFaults(kind, value, ctx) {
       if (!unit || num === 0 || unit === '%' || unit === 'em' || (unit === 'px' && Math.abs(num) === 1)) continue;
     } else if (kind === 'font-size') {
       if (!unit && l.fn !== null) continue;
-      if (num === 0 || unit === 'em' || unit === '%') continue;
+      if (unit === 'em' || unit === '%') continue;
       if (l.fn !== null && VIEWPORT_UNIT.test(unit)) continue;
     } else if (kind === 'letter-spacing') {
       if (num === 0 && (!unit || unit === 'px' || unit === 'em')) continue;
@@ -703,7 +708,7 @@ function scriptFaults(file, text, names = treeGlassNames()) {
   const out = [];
   const lineOf = (node) => source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
   /** The key a string is given to: a property assignment's name or a JSX attribute's. */
-  const keyOf = (node) => {
+  const keyOf = (node, objectOnly = false) => {
     /* Up through what passes a value along unchanged: parentheses, a ternary's branch, && || ??, a cast. */
     let n = node;
     for (;;) {
@@ -720,7 +725,7 @@ function scriptFaults(file, text, names = treeGlassNames()) {
       if (ts.isComputedPropertyName(p.name)) return ts.isStringLiteralLike(p.name.expression) ? p.name.expression.text : null;
       return p.name.getText(source).replace(/^['"]|['"]$/g, '');
     }
-    if (ts.isJsxAttribute(p)) return p.name.getText(source);
+    if (ts.isJsxAttribute(p)) return objectOnly ? null : p.name.getText(source);
     return null;
   };
   const visit = (node) => {
@@ -728,12 +733,14 @@ function scriptFaults(file, text, names = treeGlassNames()) {
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) s = node.text;
     else if (ts.isTemplateExpression(node)) s = [node.head.text, ...node.templateSpans.map((t) => t.literal.text)].join(' ');
     else if (ts.isJsxText(node)) s = null;
-    /* The tiers: a number or a string given to a type or spacing key is held to the same lists as a stylesheet's value; a skewX( in any string too. */
+    /* The tiers: a number, a string or a template given to a type or spacing key of an object literal (a JSX attribute is no object, and its props are a component's own) is held to the same lists as a stylesheet's value, kebab-case keys read as camel; a skewX( in any string too. */
     const tierText = ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) ? node.text : ts.isNumericLiteral(node) ? node.text : null;
-    if (tierText !== null) {
+    const tierTemplate = ts.isTemplateExpression(node);
+    if (tierText !== null || tierTemplate) {
       const negative = ts.isNumericLiteral(node) && node.parent && ts.isPrefixUnaryExpression(node.parent) && node.parent.operator === ts.SyntaxKind.MinusToken;
-      const key = keyOf(negative ? node.parent : node);
-      const kind = key ? (KIND_OF_KEY[key] ?? (SPACE_KEY.test(key) ? 'space' : null)) : null;
+      const key = keyOf(negative ? node.parent : node, true);
+      const camel = key ? key.replace(/-([a-z])/g, (_, c) => c.toUpperCase()) : null;
+      const kind = camel ? (KIND_OF_KEY[camel] ?? (SPACE_KEY.test(camel) ? 'space' : null)) : null;
       const prop = key ?? 'a string';
       const report = (kindOf, value) => {
         for (const f of valueFaults(kindOf, value, { prop, size: null, follow: null, names, seen: new Set() })) {
@@ -743,9 +750,16 @@ function scriptFaults(file, text, names = treeGlassNames()) {
         }
       };
       /* A bare word in a script is data until it is a CSS word of a tier: a step's name given to a controls object (`gap: 's'`) is no length, while a number, a function or a font-weight keyword is read. */
-      const readable = ts.isNumericLiteral(node) || /[\d(]/.test(node.text) || (kind === 'font-weight' && /^(?:normal|bold|bolder|lighter)$/i.test(node.text.trim()));
-      if (kind && readable) report(kind, ts.isNumericLiteral(node) ? `${negative ? '-' : ''}${node.text}${kind === 'space' || kind === 'font-size' ? 'px' : ''}` : node.text);
-      if (!ts.isNumericLiteral(node)) for (const arg of skewArgs(node.text)) report('skew', arg);
+      if (tierTemplate) {
+        /* A template's substitutions are unknown, so its literal parts are read: one holding a digit, or the unit of a substituted number, is a literal. */
+        if (kind) for (const part of [node.head.text, ...node.templateSpans.map((t) => t.literal.text)]) {
+          if (/\d/.test(part) || /^\s*(?:px|r?em|v[wh]|%)/i.test(part)) out.push({ file, line: lineOf(node), literal: part.trim(), why: `${prop}: a template holding the literal ${JSON.stringify(part.trim())}; ${prop} takes ${LIST[kind]}`, prop, tier: true });
+        }
+      } else {
+        const readable = ts.isNumericLiteral(node) || /[\d(]/.test(node.text) || (kind === 'font-weight' && /^(?:normal|bold|bolder|lighter)$/i.test(node.text.trim()));
+        if (kind && readable) report(kind, ts.isNumericLiteral(node) ? `${negative ? '-' : ''}${node.text}${kind === 'space' || kind === 'font-size' ? 'px' : ''}` : node.text);
+        if (!ts.isNumericLiteral(node)) for (const arg of skewArgs(node.text)) report('skew', arg);
+      }
     }
     if (s !== null) {
       const key = keyOf(node);
@@ -770,7 +784,7 @@ function scriptFaults(file, text, names = treeGlassNames()) {
  * Every literal in a set of files, as `{ file, line, literal, why }`; [] is clean.
  * @param {Record<string, string>} files repository path to text
  * @param {{ objects?: Record<string, string>, pending?: string[], whole?: boolean }} [lists] the OBJECTS and PENDING lists (the real ones
- *   by default); `whole` says the files are the whole tree, so a listed path that is not among them fails
+ *   by default); `whole` (true unless a caller says false, for a partial set of files) means the files are the whole tree, so a listed path that is not among them fails
  */
 export function tokenFaults(files, lists = {}) {
   const objects = lists.objects ?? OBJECTS;
@@ -786,7 +800,7 @@ export function tokenFaults(files, lists = {}) {
       if (!(file in objects) && !pending.includes(file)) out.push(...tierFaults(file, text, names));
     } else out.push(...scriptFaults(file, text, names).filter((f) => !f.tier || (!(file in objects) && !pending.includes(file))));
   }
-  out.push(...listFaults(files, objects, pending, lists.whole ?? false, names));
+  out.push(...listFaults(files, objects, pending, lists.whole ?? true, names));
   return out;
 }
 
