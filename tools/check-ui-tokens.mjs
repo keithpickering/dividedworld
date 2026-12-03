@@ -27,6 +27,14 @@
  * that gives a color word to a `color` key fires, on purpose, because the engine names no color;
  * a color is an instance's (`InstanceUi.classLooks`), handed to the screens as a value.
  *
+ * Every stylesheet says which world it is drawn in (docs/plans/2026-12-03-glass-language-design.md,
+ * section 10): a line of its own that is exactly the comment "world: glass" or "world: board" (slash-star, the words, star-slash), under
+ * the header comment and before the first rule. A section runs to the next such comment or the end
+ * of the file, so a stylesheet that draws both is cut where it stands. A board section reads the
+ * board's tokens (the names engine/ui/tokens.css declares, read from that file and listed nowhere
+ * here) and never a `--kb-glass-*` name; a glass section reads no board name. `worldSections` and
+ * `worldFaults` are exported and pure.
+ *
  * Read from git, so an untracked scratch file neither fails the build nor makes it pass.
  * The detection is exported and pure so tools/test-ui-tokens.mjs drives every branch red.
  */
@@ -139,6 +147,81 @@ function cssFaults(file, text) {
   return out;
 }
 
+/** The comments of a stylesheet blanked to spaces, newlines kept, so a line number still counts. */
+function blankComments(text) {
+  return text.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
+}
+
+/** The one spelling of a world comment, and what looks like one but is not spelled so. */
+const WORLD_COMMENT = /^\/\*\s*world\s*:/;
+const WORLD_WORDS = new Set(['glass', 'board']);
+
+/**
+ * The names a stylesheet declares as custom properties, minus the glass's own: the board's tokens.
+ * @param {string} tokensCss the text of engine/ui/tokens.css
+ */
+export function boardNames(tokensCss) {
+  const names = new Set();
+  for (const m of blankComments(tokensCss).matchAll(/(?:^|[;{\s])(--[\w-]+)\s*:/g)) if (!m[1].startsWith('--kb-glass-')) names.add(m[1]);
+  return names;
+}
+
+/**
+ * The sections a stylesheet's world comments open: `{ world, line, end }`, the line of the comment and
+ * the last line of the section (the line before the next world comment, or the file's last). A world
+ * comment is exactly the comment "world: glass" or "world: board" on a line of its own; a line of its own that
+ * starts a world comment with any other word opens a section whose `world` is null.
+ * @param {string} text
+ */
+export function worldSections(text) {
+  const lines = text.split('\n');
+  const opens = [];
+  let inComment = false;
+  lines.forEach((raw, i) => {
+    const line = raw.trim();
+    const was = inComment;
+    /* A line that begins inside a block comment is that comment's prose, never a world comment. */
+    if (!was && WORLD_COMMENT.test(line) && line.endsWith('*/') && line.indexOf('*/') === line.length - 2) {
+      const word = line.replace(/^\/\*\s*world\s*:\s*/, '').replace(/\s*\*\/$/, '');
+      opens.push({ world: line === `/* world: ${word} */` && WORLD_WORDS.has(word) ? word : null, line: i + 1, word });
+      return;
+    }
+    for (let j = 0; j < raw.length - 1; j++) {
+      if (!inComment && raw[j] === '/' && raw[j + 1] === '*') { inComment = true; j++; }
+      else if (inComment && raw[j] === '*' && raw[j + 1] === '/') { inComment = false; j++; }
+    }
+  });
+  return opens.map((o, k) => ({ world: o.world, word: o.word, line: o.line, end: k + 1 < opens.length ? opens[k + 1].line - 1 : lines.length }));
+}
+
+/**
+ * Every fault in one stylesheet's world labels, `{ file, line, literal, why, world: true }`.
+ * @param {string} file
+ * @param {string} text
+ * @param {Set<string>} board the board's token names (boardNames of engine/ui/tokens.css)
+ */
+export function worldFaults(file, text, board) {
+  const out = [];
+  const bare = blankComments(text);
+  const lines = bare.split('\n');
+  const sections = worldSections(text);
+  const fault = (line, literal, why) => out.push({ file, line, literal, why, world: true });
+  const firstRule = lines.findIndex((l) => l.trim() !== '') + 1;
+  if (!sections.length) fault(firstRule || 1, 'no world comment', 'a stylesheet opens with /* world: glass */ or /* world: board */ on a line of its own, under its header comment');
+  else if (firstRule && firstRule < sections[0].line) fault(firstRule, 'a rule above the first world comment', 'every rule sits under a world comment: /* world: glass */ or /* world: board */');
+  for (const s of sections) {
+    if (!s.world) { fault(s.line, `/* world: ${s.word} */`, 'a world comment is exactly /* world: glass */ or /* world: board */; the glass and the board are the only two worlds'); continue; }
+    for (let n = s.line; n <= s.end; n++) {
+      for (const m of lines[n - 1].matchAll(/var\(\s*(--[\w-]+)/g)) {
+        const name = m[1];
+        if (s.world === 'board' && name.startsWith('--kb-glass-')) fault(n, name, `a board section reads a glass token (the section opened on line ${s.line}); the board reads the names engine/ui/tokens.css declares`);
+        else if (s.world === 'glass' && board.has(name)) fault(n, name, `a glass section reads a board token (the section opened on line ${s.line}); the glass reads --kb-glass-* names`);
+      }
+    }
+  }
+  return out;
+}
+
 /** Every literal in one script, with its line. */
 function scriptFaults(file, text) {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
@@ -195,9 +278,12 @@ function scriptFaults(file, text) {
  */
 export function tokenFaults(files) {
   const out = [];
+  /* The board's names come from engine/ui/tokens.css: from the files given when it is among them, else from the tree. */
+  const board = boardNames(files['engine/ui/tokens.css'] ?? fs.readFileSync(path.join(repoRoot, 'engine/ui/tokens.css'), 'utf8'));
   for (const [file, text] of Object.entries(files)) {
     if (!SOURCE.test(file) || EXEMPT.test(file)) continue;
-    out.push(...(file.endsWith('.css') ? cssFaults(file, text) : scriptFaults(file, text)));
+    if (file.endsWith('.css')) out.push(...cssFaults(file, text), ...worldFaults(file, text, board));
+    else out.push(...scriptFaults(file, text));
   }
   return out;
 }
@@ -222,12 +308,12 @@ function main() {
   }
   const faults = tokenFaults(files);
   if (faults.length) {
-    console.error(`  ui-tokens: ${faults.length} literal(s) in the engine's screens a theme cannot reach:`);
+    console.error(`  ui-tokens: ${faults.length} fault(s) in the engine's screens (a literal a theme cannot reach, or a world label wrong):`);
     for (const f of faults) console.error(`    ${f.file}:${f.line}  ${f.literal}  ${f.why}`);
     console.error('  A theme is a CSS file of --kb- overrides (docs/plans/2026-10-29-screens-design.md, section 12).');
     process.exit(1);
   }
-  console.log(`  ui-tokens: ${Object.keys(files).length} engine/ui file(s), every color and font from a token`);
+  console.log(`  ui-tokens: ${Object.keys(files).length} engine/ui file(s), every color and font from a token, every stylesheet in a world`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

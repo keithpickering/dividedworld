@@ -10,8 +10,11 @@
  * attribute) is planted here and must fire, and each thing that only looks like one (a token, a
  * keyword, a comment, a class name) must stay clean. The last case runs the guard over the real
  * tree, so a guard that has gone quiet over nothing fails here.
+ *
+ * The world labels have their own block: `fires` leaves a world fault out, so the literal cases above
+ * stay about literals, and `world` reads only the world faults.
  */
-import { tokenFaults, treeFiles } from './check-ui-tokens.mjs';
+import { boardNames, tokenFaults, treeFiles, worldFaults, worldSections } from './check-ui-tokens.mjs';
 
 let pass = 0;
 const failures = [];
@@ -27,7 +30,11 @@ function check(name, condition, detail = '') {
   return Boolean(condition);
 }
 
-const fires = (file, text) => tokenFaults({ [file]: text });
+const fires = (file, text) => tokenFaults({ [file]: text }).filter((f) => !f.world);
+const world = (file, text, tokens = BOARD_TOKENS) => tokenFaults({ 'engine/ui/tokens.css': tokens, [file]: text }).filter((f) => f.world);
+
+/* A stand-in for engine/ui/tokens.css: the board's names are read from it, so the poisons plant their own. */
+const BOARD_TOKENS = ':root { --kb-fg: #000; --kb-size-small: 0.86rem; --kb-font-body: Verdana, sans-serif; }';
 
 /* ---- the plan's poisons ---- */
 {
@@ -103,6 +110,46 @@ check('any other story is held to it', fires('engine/ui/account/X.stories.tsx', 
 check('a tokens.css anywhere else under engine/ui/ is held to it', fires('engine/ui/glass/sub/tokens.css', `:root { --kb-x: #fff; }`).length === 1);
 check('a file outside engine/ui is not held to it (an instance holds the values)', fires('instances/divided-world/ui/theme.css', `:root { --kb-fg: #000; }`).length === 0);
 check('a test file is not held to it (it may assert a computed color)', fires('engine/ui/x.test.tsx', `expect(c).toBe('#000');`).length === 0);
+
+/* ---- the world labels ---- */
+{
+  const r = world('engine/ui/x/plain.css', `/* header */\n.a { color: var(--kb-glass-text); }`);
+  check('a stylesheet with no world comment fires', r.length === 1 && r[0].literal === 'no world comment', JSON.stringify(r));
+  check('and it names the file and the line of the first rule', r[0]?.file === 'engine/ui/x/plain.css' && r[0]?.line === 2, JSON.stringify(r));
+}
+{
+  const r = world('engine/ui/x/late.css', `.a { color: var(--kb-glass-text); }\n/* world: glass */\n.b { color: var(--kb-glass-text); }`);
+  check('a rule above the first world comment fires', r.length === 1 && r[0].literal === 'a rule above the first world comment' && r[0].line === 1, JSON.stringify(r));
+}
+{
+  const r = world('engine/ui/x/arena.css', `/* header */\n/* world: arena */\n.a { color: var(--kb-glass-text); }`);
+  check('a world comment with any other word fires', r.length === 1 && r[0].line === 2 && /arena/.test(r[0].literal), JSON.stringify(r));
+  check('a world comment in another spelling fires too', world('engine/ui/x/a.css', `/* world:glass */\n.a { top: 0; }`).length === 1);
+  check('a world comment with more words in it fires', world('engine/ui/x/a.css', `/* world: glass, mostly */\n.a { top: 0; }`).length === 1);
+}
+{
+  const r = world('engine/ui/x/board-reads-glass.css', `/* world: board */\n.a {\n  color: var(--kb-glass-text);\n}`);
+  check('a board section reading var(--kb-glass-text) fires', r.length === 1 && r[0].line === 3 && r[0].literal === '--kb-glass-text', JSON.stringify(r));
+  check('a glass token behind a fallback in a board section fires', world('engine/ui/x/a.css', `/* world: board */\n.a { color: var(--kb-fg, var(--kb-glass-text)); }`).length === 1);
+}
+{
+  const r = world('engine/ui/x/glass-reads-board.css', `/* world: glass */\n.a {\n  font-size: var(--kb-size-small);\n}`);
+  check('a glass section reading var(--kb-size-small) fires', r.length === 1 && r[0].line === 3 && r[0].literal === '--kb-size-small', JSON.stringify(r));
+  check('a name the board file declares is a board name, not a name from a list in the check', world('engine/ui/x/a.css', `/* world: glass */\n.a { color: var(--kb-fg); }`).length === 1
+    && world('engine/ui/x/a.css', `/* world: glass */\n.a { color: var(--kb-fg); }`, ':root { --kb-other: 1; }').length === 0);
+}
+{
+  const two = `/* header */\n/* world: glass */\n.a { color: var(--kb-glass-text); }\n/* world: board */\n.b { color: var(--kb-fg); font-size: var(--kb-size-small); }\n/* world: glass */\n.c { color: var(--kb-glass-text); }`;
+  check('a file with two sections each reading its own tokens is clean', world('engine/ui/x/two.css', two).length === 0, JSON.stringify(world('engine/ui/x/two.css', two)));
+  check('a world comment under a header comment, then its rules, is clean', world('engine/ui/x/one.css', `/*\n * header\n */\n/* world: board */\n.a { color: var(--kb-fg); }`).length === 0);
+  check('a world comment quoted inside a header comment opens nothing', worldSections(`/*\n/* world: glass */\n*/\n/* world: board */\n.a { top: 0; }`).length === 1);
+  const s = worldSections(two);
+  check('worldSections gives each section its world, its line and its last line', s.length === 3 && s[0].world === 'glass' && s[0].line === 2 && s[0].end === 3 && s[1].world === 'board' && s[1].end === 5 && s[2].end === 7, JSON.stringify(s));
+  check('a stylesheet that holds a literal is also read for its literals', tokenFaults({ 'engine/ui/tokens.css': BOARD_TOKENS, 'engine/ui/x/lit.css': `/* world: board */\n.a { color: #fff; }` }).length === 1);
+  check('the names files are not read for a world', world('engine/ui/glass/tokens.css', `:root { --kb-glass-x: 1; }`).length === 0);
+  check('boardNames reads what tokens.css declares and not the glass names', [...boardNames(':root { --kb-fg: 1; --kb-glass-x: 2; }\n/* --kb-ghost: 3 */')].join() === '--kb-fg');
+  check('worldFaults is pure: the same text gives the same faults', JSON.stringify(worldFaults('a.css', two, boardNames(BOARD_TOKENS))) === '[]');
+}
 
 /* ---- the real tree ---- */
 {
