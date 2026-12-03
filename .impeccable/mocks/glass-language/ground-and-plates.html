@@ -167,10 +167,42 @@ h1{font:400 112px/0.95 Anton,sans-serif;text-transform:uppercase;letter-spacing:
 .v-a2 .row.mine{background:linear-gradient(rgba(25,227,255,.30),rgba(10,70,88,.55) 42%,rgba(6,38,50,.75));box-shadow:inset 0 1px 0 rgba(201,248,255,.85),inset 0 0 28px rgba(25,227,255,.22),inset 0 -1px 0 rgba(0,0,0,.6),0 0 30px -8px rgba(25,227,255,.55)}
 .v-a2 .stand{font:400 40px/1 Anton;text-shadow:0 2px 0 rgba(0,0,0,.6)}
 .v-a2 .tag{box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -1px 0 rgba(0,0,0,.3)}
-@media (max-width:900px){.v-a2 .lock,.v-a2 .fact{margin-left:-18px;padding-left:18px}.page{padding:0 18px}h1{font-size:64px}.menu a:not(.back):not(.on){display:none}.cols{display:none}.row{grid-template-columns:64px 1fr auto;row-gap:2px;padding-top:8px;padding-bottom:8px}.row .rank{grid-column:2}.row .delta{display:none}.v-a .lock,.v-a .fact{margin-left:-18px;padding-left:18px}.v-b .head{margin:0 -18px;padding:24px 18px}}
+
+/* ---------- A3: restrained. Flat by default, color in the floor smoke, one lit thing: the cursor ---------- */
+.floorfog{display:none}
+.v-a3 .floorfog{display:block;position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+.v-a3 .bg{background:linear-gradient(#0b1122,#070a16 50%,#05050c)}
+.floorfog::before{content:'';position:absolute;left:0;right:0;bottom:0;height:70%;background:linear-gradient(to top,rgba(110,36,220,.42),rgba(96,30,200,.16) 38%,transparent 78%)}
+.floorfog svg{position:absolute;left:-15%;bottom:-6%;width:130%;height:86%;mix-blend-mode:screen;-webkit-mask-image:linear-gradient(to top,#000 8%,rgba(0,0,0,.55) 42%,transparent 86%);mask-image:linear-gradient(to top,#000 8%,rgba(0,0,0,.55) 42%,transparent 86%)}
+.floorfog .f1{animation:drift 80s ease-in-out infinite alternate}
+.floorfog .f2{animation:drift 55s ease-in-out infinite alternate-reverse;opacity:.4}
+.v-a3 .menu{background:rgba(7,9,20,.82);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-bottom:1px solid rgba(201,220,255,.28)}
+.v-a3 .menu .back{border:0;background:rgba(255,255,255,.08)}
+.v-a3 .menu .on,.v-a3 .tab.on{color:var(--cyan-text);box-shadow:inset 0 -3px 0 var(--cyan)}
+.v-a3 .head{padding-top:36px}
+.v-a3 .lock{position:relative;padding:22px 56px 0 64px;margin-left:-64px}
+.v-a3 .lock::before{content:'';position:absolute;z-index:-1;inset:0 0 0 -40px;background:#4a1fa6;transform:skewX(-10deg);transform-origin:bottom}
+.v-a3 .lock::after{content:'';position:absolute;top:0;bottom:0;right:-26px;width:10px;background:var(--cyan);transform:skewX(-10deg);transform-origin:bottom}
+.v-a3 h1{transform:skewX(-7deg);transform-origin:left bottom;color:#fff;padding-bottom:10px}
+.v-a3 .fact{position:relative;margin-left:-64px;padding:8px 56px 8px 64px;display:inline-block}
+.v-a3 .fact::before{content:'';position:absolute;z-index:-1;inset:0 0 0 -40px;background:#1c0d44;transform:skewX(-10deg);transform-origin:top}
+.v-a3 .tab{background:rgba(18,23,42,.74)}
+.v-a3 .lede{margin:32px 0 36px}
+.v-a3 .cols{padding:0 20px 10px 0;color:var(--ink2)}
+.v-a3 .row{background:rgba(15,19,36,.74);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);margin-bottom:6px;padding-right:20px;min-height:72px}
+.v-a3 .place{align-self:stretch;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.09);clip-path:polygon(0 0,100% 0,calc(100% - 13px) 100%,0 100%)}
+.v-a3 .row.p1 .place{background:var(--gold);color:#1a1403}
+.v-a3 .row.p2 .place{background:#c9ccd6;color:#111}
+.v-a3 .row.p3 .place{background:#c98a4b;color:#1a0d03}
+.v-a3 .stand{font:400 40px/1 Anton}
+/* the cursor: the one filled, lit thing on the screen */
+.v-a3 .row.cursor{background:#19e3ff;color:#03141a;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 0 34px -6px rgba(25,227,255,.6)}
+.v-a3 .row.cursor .rank,.v-a3 .row.cursor .delta{color:#03141a}
+.v-a3 .row.cursor .tag.yours{background:#03141a;color:var(--cyan-text)}
+@media (max-width:900px){.v-a3 .lock,.v-a3 .fact{margin-left:-18px;padding-left:18px}.v-a2 .lock,.v-a2 .fact{margin-left:-18px;padding-left:18px}.page{padding:0 18px}h1{font-size:64px}.menu a:not(.back):not(.on){display:none}.cols{display:none}.row{grid-template-columns:64px 1fr auto;row-gap:2px;padding-top:8px;padding-bottom:8px}.row .rank{grid-column:2}.row .delta{display:none}.v-a .lock,.v-a .fact{margin-left:-18px;padding-left:18px}.v-b .head{margin:0 -18px;padding:24px 18px}}
 </style></head><body>
-<div class="stage v-a2" id="stage">
- <div class="bg"></div><div class="arena"><svg class="fog" preserveAspectRatio="none" viewBox="0 0 1600 1000" aria-hidden="true"><filter id="fog" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".0045 .009" numOctaves="5" seed="11"/><feColorMatrix values="0 0 0 0 .72  0 0 0 0 .80  0 0 0 0 .92  1.9 0 0 0 -.78"/><feGaussianBlur stdDeviation="6"/></filter><rect width="1600" height="1000" filter="url(#fog)"/></svg><div class="beam b1"></div><div class="beam b2"></div><div class="beam b3"></div><div class="beam b4"></div><div class="truss"></div><div class="floor"></div><div class="vig"></div></div><div class="grain"></div>
+<div class="stage v-a3" id="stage">
+ <div class="bg"></div><div class="floorfog"><svg class="f1" preserveAspectRatio="none" viewBox="0 0 1600 700" aria-hidden="true"><filter id="ff1" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".0035 .011" numOctaves="6" seed="4"/><feColorMatrix values="0 0 0 0 .58  0 0 0 0 .26  0 0 0 0 1  2.6 0 0 0 -1.05"/><feGaussianBlur stdDeviation="2.5"/></filter><rect width="1600" height="700" filter="url(#ff1)"/></svg><svg class="f2" preserveAspectRatio="none" viewBox="0 0 1600 700" aria-hidden="true"><filter id="ff2" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".007 .02" numOctaves="5" seed="23"/><feColorMatrix values="0 0 0 0 .80  0 0 0 0 .62  0 0 0 0 1  3 0 0 0 -1.5"/><feGaussianBlur stdDeviation="1.5"/></filter><rect width="1600" height="700" filter="url(#ff2)"/></svg></div><div class="arena"><svg class="fog" preserveAspectRatio="none" viewBox="0 0 1600 1000" aria-hidden="true"><filter id="fog" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".0045 .009" numOctaves="5" seed="11"/><feColorMatrix values="0 0 0 0 .72  0 0 0 0 .80  0 0 0 0 .92  1.9 0 0 0 -.78"/><feGaussianBlur stdDeviation="6"/></filter><rect width="1600" height="1000" filter="url(#fog)"/></svg><div class="beam b1"></div><div class="beam b2"></div><div class="beam b3"></div><div class="beam b4"></div><div class="truss"></div><div class="floor"></div><div class="vig"></div></div><div class="grain"></div>
  <nav class="menu" aria-label="Menu"><a class="back" href="#"><b>Esc · Back to the board</b></a><a href="#"><b>Alerts</b></a><a href="#"><b>Vending Machine</b></a><a href="#"><b>My characters</b></a><a class="on" href="#"><b>Season</b></a><a href="#"><b>My log</b></a><a href="#"><b>Guide</b></a><a href="#"><b>Settings</b></a></nav>
  <main class="page">
   <div class="head">
@@ -181,7 +213,7 @@ h1{font:400 112px/0.95 Anton,sans-serif;text-transform:uppercase;letter-spacing:
   <div class="cols"><span></span><span>Character</span><span>Rank</span><span>Yesterday</span><span>Standing</span></div>
   <div class="rows">
    <div class="row p1"><span class="place">1</span><span class="name">Gloomba</span><span class="rank">Main Eventer</span><span class="delta up">+0.40</span><span class="stand">6.50</span></div>
-   <div class="row p2 mine"><span class="place">2</span><span class="name">Pipewrench <span class="tag yours"><b>Yours</b></span><span class="tag heel"><b>Heel</b></span></span><span class="rank">Midcarder</span><span class="delta up">+0.35</span><span class="stand">5.85</span></div>
+   <div class="row p2 mine cursor"><span class="place">2</span><span class="name">Pipewrench <span class="tag yours"><b>Yours</b></span><span class="tag heel"><b>Heel</b></span></span><span class="rank">Midcarder</span><span class="delta up">+0.35</span><span class="stand">5.85</span></div>
    <div class="row p3"><span class="place">3</span><span class="name">Dr. Clamps</span><span class="rank">Midcarder</span><span class="delta up">+0.10</span><span class="stand">4.40</span></div>
    <div class="row mine"><span class="place">4</span><span class="name">Mrs. Hooligan <span class="tag yours"><b>Yours</b></span><span class="tag face"><b>Face</b></span></span><span class="rank">Midcarder</span><span class="delta down">−0.05</span><span class="stand">4.10</span></div>
    <div class="row"><span class="place">5</span><span class="name">Spritey</span><span class="rank">Jobber</span><span class="delta flat">0.00</span><span class="stand">3.20</span></div>
@@ -189,11 +221,11 @@ h1{font:400 112px/0.95 Anton,sans-serif;text-transform:uppercase;letter-spacing:
   </div>
  </main>
 </div>
-<div class="pick" role="group" aria-label="Which version"><button data-v="today">Today</button><button data-v="a2" aria-pressed="true">A2 · Smoked glass, spotlights</button><button data-v="a">A · Flat</button><button data-v="b">B · Everything on plates</button><button data-v="c">C · Violet smoke, no glow</button><span id="note"></span></div>
+<div class="pick" role="group" aria-label="Which version"><button data-v="today">Today</button><button data-v="a3" aria-pressed="true">A3 · Restrained</button><button data-v="a2">A2 · Layer styles</button><button data-v="a">A · Flat</button><button data-v="b">B · Everything on plates</button><button data-v="c">C · Violet smoke, no glow</button><span id="note"></span></div>
 <script>
-const notes={today:'Roughly what ships now: blurred violet smoke, halo title, glowing selection, hairline table.',a2:'A with materials: fog and spotlights from above, a cyan floor glow, smoked-glass plates with a lit top edge and dot texture, metal medal blocks, a glossy selected plate. Glow comes from lit things only.',a:'Neutral ground, directional grained haze, violet as the title slab. Only objects (rows, tabs, tags) are plates; running text stands on the ground.',b:'No haze. A violet halftone header band, and every block of content on its own opaque plate.',c:'Today\'s layout and violet, with the smoke given direction and grain and every glow removed.'};
+const notes={today:'Roughly what ships now: blurred violet smoke, halo title, glowing selection, hairline table.',a3:'Flat by default. The color is back in the ground: house-violet stage smoke at the floor, seen through translucent plates. One thing is filled and lit, the cursor (here on Pipewrench); current tabs are only cyan ink and a bar.',a2:'A with materials: fog and spotlights from above, a cyan floor glow, smoked-glass plates with a lit top edge and dot texture, metal medal blocks, a glossy selected plate. Glow comes from lit things only.',a:'Neutral ground, directional grained haze, violet as the title slab. Only objects (rows, tabs, tags) are plates; running text stands on the ground.',b:'No haze. A violet halftone header band, and every block of content on its own opaque plate.',c:'Today\'s layout and violet, with the smoke given direction and grain and every glow removed.'};
 const stage=document.getElementById('stage'),note=document.getElementById('note');
 function show(v){stage.className='stage v-'+v;document.querySelectorAll('.pick button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));note.textContent=notes[v];}
 document.querySelectorAll('.pick button').forEach(b=>b.onclick=()=>show(b.dataset.v));
-show(new URLSearchParams(location.search).get('v')||'a2');
+show(new URLSearchParams(location.search).get('v')||'a3');
 </script></body></html>
