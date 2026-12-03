@@ -263,9 +263,9 @@ h1{font:400 112px/0.95 Anton,sans-serif;text-transform:uppercase;letter-spacing:
 .hud .orbs{position:absolute;left:50%;top:22px;transform:translateX(-50%);display:flex;gap:14px}
 .hud .orbs i{width:30px;height:30px;border-radius:50%;background:var(--gold)}
 .hud .orbs i.off{background:rgba(255,255,255,.14)}
-.v-a4 .pick .sm{display:inline-block}
+body[data-v=a4] .pick .sm{display:inline-block}
 .pick .sm.lab{display:none}
-.v-a4 .pick .sm.lab{display:inline;margin:0 2px 0 14px;color:#bbb;font-size:14px;max-width:none}
+body[data-v=a4] .pick .sm.lab{display:inline;margin:0 2px 0 14px;color:#bbb;font-size:14px;max-width:none}
 @media (max-width:900px){.hudspec>p{margin:0 18px 14px}.hud{padding:0 18px 22px;font-size:20px}.hud .hand{display:none}.v-a4 .lock,.v-a4 .fact{margin-left:-18px;padding-left:18px}.v-a4 .lock{padding-right:28px}.v-a4 .lock::after{right:-14px;width:6px}.v-a4 .fact{padding-right:28px}.v-a4 .menu .back{white-space:nowrap}.v-a4 .stand{font-size:30px}.v-a4 .row{padding-right:14px}.v-a4 .row.cursor{margin:0 -10px;padding:8px 24px 8px 10px}.v-a4 .name{gap:8px;font-size:22px}.v-a4 .legend{display:none}.v-a3 .lock,.v-a3 .fact{margin-left:-18px;padding-left:18px}.v-a2 .lock,.v-a2 .fact{margin-left:-18px;padding-left:18px}.page{padding:0 18px}h1{font-size:64px}.menu a:not(.back):not(.on){display:none}.cols{display:none}.row{grid-template-columns:64px 1fr auto;row-gap:2px;padding-top:8px;padding-bottom:8px}.row .rank{grid-column:2}.row .delta{display:none}.v-a .lock,.v-a .fact{margin-left:-18px;padding-left:18px}.v-b .head{margin:0 -18px;padding:24px 18px}}
 </style></head><body>
 <div class="stage v-a4" id="stage">
@@ -290,11 +290,11 @@ h1{font:400 112px/0.95 Anton,sans-serif;text-transform:uppercase;letter-spacing:
  </main>
  <div class="hudspec"><p>Specimen · the HUD's top edge in the same seam</p><div class="hudwrap"><div class="hud"><span>Pipewrench · Midcarder</span><span class="orbs" aria-hidden="true"><i></i><i></i><i></i><i class="off"></i><i class="off"></i></span><span class="hand">Hand · 3 cards</span></div><svg class="seam" data-seam="hud" aria-hidden="true"></svg></div></div>
 </div>
-<div class="pick" role="group" aria-label="Which version"><button data-v="today">Today</button><button data-v="a4" aria-pressed="true">A4 · One light</button><button data-v="a3">A3 · Flat + smoke</button><button data-v="a2">A2 · Layer styles</button><button data-v="a">A · Flat</button><span class="sm lab">Seam</span><button class="sm" data-seam-mode="one" aria-pressed="true">One · lit</button><button class="sm" data-seam-mode="prod">Prod</button><button class="sm" data-seam-mode="pen">Pen</button><span id="note"></span></div>
+<div class="pick" role="group" aria-label="Which version"><button data-v="today">Today</button><button data-v="a4" aria-pressed="true">A4 · One light</button><button data-v="a3">A3 · Flat + smoke</button><button data-v="a2">A2 · Layer styles</button><button data-v="a">A · Flat</button><span class="sm lab">Seam</span><button class="sm" data-seam-mode="one" aria-pressed="true">One · lit</button><button class="sm" data-seam-mode="prod">Prod</button><button class="sm" data-seam-mode="pen">Pen</button><span class="sm lab">Air</span><button class="sm" data-air="live" aria-pressed="true">Live</button><button class="sm" data-air="drift">Drift</button><button class="sm" data-air="still">Still</button><span id="note"></span></div>
 <script>
 const notes={today:'Roughly what ships now: blurred violet smoke, halo title, glowing selection, hairline table.',a3:'Flat by default. The color is back in the ground: house-violet stage smoke at the floor, seen through translucent plates. One thing is filled and lit, the cursor (here on Pipewrench); current tabs are only cyan ink and a bar.',a4:'',a2:'A with materials: fog and spotlights from above, a cyan floor glow, smoked-glass plates with a lit top edge and dot texture, metal medal blocks, a glossy selected plate. Glow comes from lit things only.',a:'Neutral ground, directional grained haze, violet as the title slab. Only objects (rows, tabs, tags) are plates; running text stands on the ground.',b:'No haze. A violet halftone header band, and every block of content on its own opaque plate.',c:'Today\'s layout and violet, with the smoke given direction and grain and every glow removed.'};
 const stage=document.getElementById('stage'),note=document.getElementById('note');
-function show(v){stage.className='stage v-'+v;document.querySelectorAll('.pick button[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));note.textContent=notes[v];}
+function show(v){document.body.dataset.v=v;stage.className='stage v-'+v;document.querySelectorAll('.pick button[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));note.textContent=notes[v];}
 document.querySelectorAll('.pick button[data-v]').forEach(b=>b.onclick=()=>show(b.dataset.v));
 const _v=new URLSearchParams(location.search).get('v')||'a4';
 show(_v);
@@ -302,7 +302,7 @@ show(_v);
 /* ---- A4: the lit atmosphere and the light ---- */
 (function(){
 const cv=document.querySelector('.gl');let gl=null;try{gl=cv.getContext('webgl',{antialias:false,alpha:false});}catch(e){}
-const FS=`precision highp float;uniform vec2 R;uniform float T;uniform vec2 L;uniform float TOP;uniform vec4 SL;
+const FS=`precision highp float;uniform vec2 R;uniform float T;uniform vec2 L;uniform float TOP;uniform vec4 SL;uniform float LIVE;
 float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(hash(i),hash(i+vec2(1.,0.)),u.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),u.x),u.y);}
 const mat2 M=mat2(1.6,1.2,-1.2,1.6);
@@ -313,7 +313,7 @@ float wisp(vec2 p,float t){vec2 q=vec2(fbm4(p+vec2(0.,t*.03)),fbm4(p+vec2(5.2,1.
 void main(){vec2 uv=gl_FragCoord.xy/R;float a=R.x/R.y;vec2 P=vec2(uv.x*a,uv.y);float t=T;
  float far=smoothstep(.28,.9,fbm4(vec2(P.x*.5,P.y*1.1)*1.25+vec2(t*.012,0.)));
  vec2 pn=vec2(P.x*.62,P.y*1.55)*1.8+vec2(-t*.02,t*.006);
- float n0=wisp(pn,t);float dy=mix(-1.,1.,smoothstep(.3,.62,uv.y));float n1=wisp(pn+vec2(0.,dy)*.09,t);
+ float tw=mix(12.,t,LIVE);float n0=wisp(pn,tw);float dy=mix(-1.,1.,smoothstep(.3,.62,uv.y));float n1=wisp(pn+vec2(0.,dy)*.09,tw);
  float relief=clamp(1.+(n0-n1)*7.,.3,2.);
  float near=pow(smoothstep(.40,.84,n0),1.9)*relief;
  float yTop=1.-TOP;float below=max(yTop-uv.y,0.);float above=max(uv.y-yTop,0.);
@@ -332,17 +332,17 @@ void main(){vec2 uv=gl_FragCoord.xy/R;float a=R.x/R.y;vec2 P=vec2(uv.x*a,uv.y);f
  col+=cH*exp(-below*below*190.)*exp(-hx*hx*1.5)*.30*exp(-above*40.);
  vec2 g=vec2(P.x*13.,P.y*13.-t*.22);vec2 id=floor(g);vec2 f=fract(g)-.5;float h=hash(id);
  vec2 o=(vec2(hash(id+3.7),hash(id+9.1))-.5)*.7;
- float m=smoothstep(.055,0.,length(f-o))*step(.82,h)*(.5+.5*sin(t*.8+h*40.));col+=m*light*.8;
+ float m=smoothstep(.055,0.,length(f-o))*step(.82,h)*(.5+.5*sin(t*.8+h*40.));col+=m*light*.8*LIVE;
  col=1.-exp(-col*1.2);
  float v=length((uv-.5)*vec2(1.05,1.15));col*=mix(1.,.5,smoothstep(.38,.98,v));
  col+=(hash(gl_FragCoord.xy+fract(t)*91.)-.5)*.016;
  gl_FragColor=vec4(col,1.);}`;
-let prog,uR,uT,uL,uTop,uSL,ok=false;
+let prog,uR,uT,uL,uTop,uSL,uLive,ok=false;let airMode=new URLSearchParams(location.search).get('air')||'live';
 if(gl){const sh=(ty,src)=>{const o=gl.createShader(ty);gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.warn(gl.getShaderInfoLog(o));return o;};
  prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);
  ok=gl.getProgramParameter(prog,gl.LINK_STATUS);
  if(ok){gl.useProgram(prog);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);const l=gl.getAttribLocation(prog,'p');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,2,gl.FLOAT,false,0,0);
-  uR=gl.getUniformLocation(prog,'R');uT=gl.getUniformLocation(prog,'T');uL=gl.getUniformLocation(prog,'L');uTop=gl.getUniformLocation(prog,'TOP');uSL=gl.getUniformLocation(prog,'SL');}}
+  uR=gl.getUniformLocation(prog,'R');uT=gl.getUniformLocation(prog,'T');uL=gl.getUniformLocation(prog,'L');uTop=gl.getUniformLocation(prog,'TOP');uSL=gl.getUniformLocation(prog,'SL');uLive=gl.getUniformLocation(prog,'LIVE');}}
 if(!ok)cv.style.display='none';
 const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const light={x:innerWidth*.72,y:innerHeight*.62,tx:innerWidth*.72,ty:innerHeight*.62,touched:false};
@@ -372,10 +372,11 @@ function seamLight(force){if(seamMode!=='one')return;const h=Math.min(1,Math.max
  seams.forEach((sv,i)=>{sv.querySelectorAll('#sgc'+i+' stop').forEach((st,k)=>{st.setAttribute('offset',cl(core[k][0]));st.setAttribute('stop-color',core[k][1]);});sv.querySelectorAll('#sgb'+i+' stop').forEach((st,k)=>{st.setAttribute('offset',cl(bloom[k][0]));st.setAttribute('stop-opacity',bloom[k][1]);});});}
 document.querySelectorAll('.pick button[data-seam-mode]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.seamMode===seamMode);b.onclick=()=>{seamMode=b.dataset.seamMode;document.querySelectorAll('.pick button[data-seam-mode]').forEach(x=>x.setAttribute('aria-pressed',x===b));seamBuild();};});
 addEventListener('resize',seamBuild);
+document.querySelectorAll('.pick button[data-air]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.air===airMode);b.onclick=()=>{airMode=b.dataset.air;document.querySelectorAll('.pick button[data-air]').forEach(x=>x.setAttribute('aria-pressed',x===b));};});
 let last=0,t0=performance.now();
 function frame(now){requestAnimationFrame(frame);if(!stage.classList.contains('v-a4'))return;if(now-last<33)return;last=now;
  light.x+=(light.tx-light.x)*.16;light.y+=(light.ty-light.y)*.16;place();seamLight();
- if(!ok)return;const T=still?12.:(now-t0)/1000+12.;gl.uniform2f(uR,cv.width,cv.height);gl.uniform1f(uT,T);gl.uniform2f(uL,light.x/innerWidth,1-light.y/innerHeight);gl.uniform1f(uTop,84/innerHeight);{const r=document.querySelector('.lock').getBoundingClientRect();gl.uniform4f(uSL,(r.left+r.width*.5)/innerWidth,1-(r.top+r.height*.55)/innerHeight,Math.max(r.width,200)*.62/innerWidth,r.height*1.15/innerHeight);}gl.drawArrays(gl.TRIANGLES,0,3);}
+ if(!ok)return;const T=(still||airMode==='still')?12.:(now-t0)/1000+12.;gl.uniform1f(uLive,airMode==='live'?1:0);gl.uniform2f(uR,cv.width,cv.height);gl.uniform1f(uT,T);gl.uniform2f(uL,light.x/innerWidth,1-light.y/innerHeight);gl.uniform1f(uTop,84/innerHeight);{const r=document.querySelector('.lock').getBoundingClientRect();gl.uniform4f(uSL,(r.left+r.width*.5)/innerWidth,1-(r.top+r.height*.55)/innerHeight,Math.max(r.width,200)*.62/innerWidth,r.height*1.15/innerHeight);}gl.drawArrays(gl.TRIANGLES,0,3);}
 const rows=[...document.querySelectorAll('.row')];
 function setCursor(r){rows.forEach(x=>x.classList.toggle('cursor',x===r));}
 rows.forEach(r=>r.addEventListener('pointerenter',()=>{if(stage.classList.contains('v-a4'))setCursor(r);}));
