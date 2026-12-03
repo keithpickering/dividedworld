@@ -26,7 +26,7 @@ const psqlOn = (url: string, text: string) =>
   execFileSync('psql', ['-v', 'ON_ERROR_STOP=1', '-qtAX', url, '-f', '-'], { input: text, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 }).trim();
 
 /** The accounts the extra shape made. */
-interface Extras { reader: string; other: string }
+interface Extras { reader: string; other: string; ghost: string }
 
 /**
  * A reader whose page holds what the plain and the full fixture leave empty: cards reaching a thread, a board and a character (the reader's own plays, and one played on the reader's post) (so the page names a thread, a board and a person);
@@ -55,7 +55,19 @@ function makeExtras(run: (text: string) => string): Extras {
       poll := tests.act(b1, 'poll', t, jsonb_build_object('question', 'Best?', 'options', '["One", "Two"]'::jsonb, 'pick', 1, 'secret', false, 'closes_at', now() + interval '2 days'), p2, now() - interval '1 hour 30 minutes');
       perform tests.act(a1, 'ballot', t, jsonb_build_object('picks', jsonb_build_array(0)), poll, now() - interval '1 hour');
       perform tests.act(a1, 'ballot', t, jsonb_build_object('picks', jsonb_build_array(1)), poll, now() - interval '50 minutes');
-      perform set_config('lp.ids', jsonb_build_object('reader', xa, 'other', xb)::text, false);
+      -- A Turn announced at the class's own time: a class history row, and the tally that names the character (turns_announced), so the page names the tally's Act and its thread.
+      insert into class_history (character, class_key, started_at) values (a1, 'beta', now() - interval '6 hours');
+      perform tests.act(null::uuid, 'tally', t, jsonb_build_object('turns', jsonb_build_array(jsonb_build_object('character', a1, 'was', 'alpha'))), null, now() - interval '6 hours');
+      -- An account whose cards reach a thread, a board and a character that are not there: each later step runs and finds no row, and answers [] as before.
+      declare xc uuid := tests.account('lp-${tag}-c'); c1 uuid := tests.character(xc, 'Lp ${tag} Ghost', 'alpha', now() - interval '60 days'); g1 uuid; g2 uuid; g3 uuid;
+      begin
+        g1 := tests.act(c1, 'card', t, jsonb_build_object('card', 'splat', 'reach', 'thread', 'thread', gen_random_uuid()), p1, now() - interval '5 hours');
+        g2 := tests.act(c1, 'card', t, jsonb_build_object('card', 'splat', 'reach', 'board', 'board', gen_random_uuid()), null, now() - interval '5 hours' + interval '1 minute');
+        g3 := tests.act(c1, 'card', t, jsonb_build_object('card', 'splat', 'reach', 'character', 'character', gen_random_uuid()), p1, now() - interval '5 hours' + interval '2 minutes');
+        insert into card_ledger (account, card, kind, act, price, at) values (xc, 'splat', 'played', g1, 5, now() - interval '5 hours'), (xc, 'splat', 'played', g2, 5, now() - interval '5 hours' + interval '1 minute'),
+          (xc, 'splat', 'played', g3, 5, now() - interval '5 hours' + interval '2 minutes');
+        perform set_config('lp.ids', jsonb_build_object('reader', xa, 'other', xb, 'ghost', xc)::text, false);
+      end;
     end $x$;
     analyze acts, card_ledger, effect_state, gift_box;
     select current_setting('lp.ids');`);
@@ -66,8 +78,8 @@ interface Case { name: string; as: string | null; call: string; }
 
 /** The keys of a log_page document, which the cases together must hold something in. */
 const PARTS = ['sources', 'shares', 'scoredAs', 'acts', 'states', 'people', 'threads', 'boards', 'standings', 'gives', 'turns', 'season'];
-/** The parts no shape here fills: a Turn announced at a character's class time, and an Aura scored as another class's, which need the settlement's own machinery. */
-const KNOWN_EMPTY = new Set(['scoredAs', 'turns']);
+/** The parts no shape here fills: an Aura scored as another class's, which need the settlement's own machinery. */
+const KNOWN_EMPTY = new Set(['scoredAs']);
 
 test('log_page answers the same document after 0468 as before it, for an empty log, the full log, and the shapes they lack', () => {
   const old = databaseBefore('0468', 'lp');
@@ -83,7 +95,7 @@ test('log_page answers the same document after 0468 as before it, for an empty l
     const pages: [string, string][] = [['first page', 'null'], ['cut at 2 hours ago', "now() - interval '2 hours'"], ['second page, before 3 hours ago', "now() - interval '3 hours'"], ['before 4 days ago', "now() - interval '4 days'"],
       ['before 100 years ago', "now() - interval '100 years'"], ['after every row', "now() + interval '1 day'"]];
     const who: [string, string | null][] = [['the plain reader (an empty log)', plain.reader], ['the other plain account', plain.other], ['a new account with no character', plain.newcomer], ['the full reader', full.reader],
-      ['the other full account', full.other], ['the extra reader', x.reader], ['the extra other account', x.other], ['anon', null]];
+      ['the other full account', full.other], ['the extra reader', x.reader], ['the extra other account', x.other], ['the ghost account', x.ghost], ['anon', null]];
     for (const [w, id] of who) for (const [label, before] of pages) cases.push({ name: `${w}, ${label}`, as: id, call: `public.log_page(${before})` });
 
     // One transaction: every answer before, the migration, every answer after, and what differs.

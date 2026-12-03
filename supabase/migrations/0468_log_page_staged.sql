@@ -21,7 +21,7 @@
 --   8. The caller's standings (current_standings), for the caller's characters, and the season.
 --   9. The assembly: the jsonb_build_object of before, from the variables.
 -- Every branch is on the caller's own page, which only the caller is shown: log_page reads the caller's own rows (my_*, and gift_box by account = auth.uid()), so what a step is given to do depends only on rows the caller's own account holds.
--- No other account's request can observe it. Nothing here is computed from who owns a character other than the caller's, a class or who reacted. acts_public is read by walk, by ac and by the two joins of the ballot and poll-close sources,
+-- A step that finds no row answers [] as before (the aggregate over no rows is null, so each is coalesced). No other account's request can observe it. Nothing here is computed from who owns a character other than the caller's, a class or who reacted. acts_public is read by walk, by ac and by the two joins of the ballot and poll-close sources,
 -- as it was; the sources are not changed.
 --
 -- Masks: a branch is on whether the caller's own page holds a thing, never on a private fact of anyone else. Ways out: no state is added. A busy instance: the sources are bounded to 200 rows each, as before, and each later step reads
@@ -651,6 +651,7 @@ begin
                             FROM characters_public c
                            WHERE (c.id = ANY (v_pe))) cp) f
       INTO v_people;
+    v_people := COALESCE(v_people, '[]'::jsonb);
   end if;
 
   -- 4. The threads a Turn's Act or a card's reach names.
@@ -659,6 +660,7 @@ begin
             FROM thread_open t
            WHERE (t.id = ANY (v_th))
       INTO v_threads;
+    v_threads := COALESCE(v_threads, '[]'::jsonb);
   end if;
 
   -- 5. The boards a card's reach names.
@@ -673,6 +675,7 @@ begin
                     FROM boards_now n
                    WHERE (n.id = ANY (v_reach_boards))) b
       INTO v_boards;
+    v_boards := COALESCE(v_boards, '[]'::jsonb);
   end if;
 
   -- 6. The states of the plays the caller saved.
@@ -684,6 +687,7 @@ begin
                     FROM effect_state s
                    WHERE (s.play = ANY (v_saves))) e
       INTO v_states;
+    v_states := COALESCE(v_states, '[]'::jsonb);
   end if;
 
   -- 7. What the caller's own boxes on this page hold: how each was wrapped and the card or gear inside (gift_box, 0457, 0463). The boxes are the ones the page's own card rows name by Act (at most 200),
@@ -704,6 +708,7 @@ begin
                     FROM current_standings c
                    WHERE (c."character" = ANY (v_mine))) s
       INTO v_standings;
+    v_standings := COALESCE(v_standings, '[]'::jsonb);
   end if;
   SELECT to_jsonb(s.*) INTO v_season FROM current_season s LIMIT 1;
 
