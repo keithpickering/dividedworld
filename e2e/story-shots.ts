@@ -105,7 +105,11 @@ async function listScreens() {
 
 async function serve(port: number): Promise<() => void> {
   const up = () => fetch(`http://localhost:${port}`).then((r) => r.ok, () => false);
-  if (await up()) return () => undefined;
+  /* A server already standing may be serving an older build, and its pictures would be of that build: reusing one is asked for, not assumed. */
+  if (await up()) {
+    if (process.env.KB_SHOTS_REUSE_SERVER === '1') return () => undefined;
+    throw new Error(`a server already answers on port ${port}; it may serve an old build. Stop it, or set KB_SHOTS_REUSE_SERVER=1 to photograph what it serves`);
+  }
   const { spawnSync, spawn } = await import('node:child_process');
   /* vite's own script, run by node: killing an `npx` wrapper would leave the server it started standing. */
   const vite = new URL('../node_modules/vite/bin/vite.js', import.meta.url).pathname;
@@ -120,14 +124,17 @@ async function serve(port: number): Promise<() => void> {
   return () => { preview.kill(); };
 }
 
-async function take(label: string): Promise<void> {
+async function take(label: string, only?: string): Promise<void> {
   const started = Date.now();
   const port = Number(process.env.KB_E2E_PORT ?? 4173);
   const { chromium, expect } = await import('@playwright/test');
   const { open } = await import('./glass-screens.ts');
   const { settled } = await import('./settled.ts');
+  const { loadFaces } = await import('./fonts.ts');
+  const { START } = await import('../engine/ui/data/fake.ts');
   const { mkdirSync, writeFileSync, rmSync, renameSync } = await import('node:fs');
-  const screens = await listScreens();
+  const screens = (await listScreens()).filter((s) => only === undefined || only.split(',').some((part) => s.file.includes(part)));
+  if (screens.length === 0) throw new Error(`no screen's file name contains ${only}`);
   const stop = await serve(port);
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
   try {
@@ -139,6 +146,7 @@ async function take(label: string): Promise<void> {
   rmSync(into, { recursive: true, force: true });
   for (const size of SIZES) mkdirSync(`${into}/${size.name}`, { recursive: true });
   const failures: string[] = [];
+  const unstable: string[] = [];
   let written = 0, next = 0;
   const shoot = async ({ size, screen }: (typeof jobs)[number]) => {
     /* A fresh context each: the demo world starts over on a load, and a screen that signs out or makes an admin leaves nothing for the next. */
@@ -147,16 +155,73 @@ async function take(label: string): Promise<void> {
       reducedMotion: 'reduce', timezoneId: 'UTC', deviceScaleFactor: 1,
     });
     try {
+      /* The demo's own clock is the page's: dates and "ago" words are counted against it, so a picture taken another day shows the same words (as e2e/boards.spec.ts pins it). */
+      await context.clock.setFixedTime(START);
+      /* What a screen draws from chance (a thrown chair's seed, a marquee, an ad flock, a channel's deal) is drawn from one generator started the same on every load. */
+      await context.addInitScript(() => {
+        /* Two streams, so how often one is read (a timer's spread draws from Math.random as often as the page's timing says) never moves what the other gives (a chair's seed). */
+        const stream = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return (t ^ (t >>> 14)) >>> 0; };
+        const chance = stream(0x9e3779b9), bytesOf = stream(0x85ebca6b);
+        Math.random = () => chance() / 4294967296;
+        /* The one value a throw's seed is read as (`getRandomValues(new Uint32Array(1))`) is the same on every read, not the nth of a stream: how many throws a load made before the shot (one at the first viewport, one more at the taller) must not decide the pose. */
+        const fill = ((view: ArrayBufferView) => { if (view instanceof Uint32Array && view.length === 1) { view[0] = 0x2545f491; return view; } const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength); for (let i = 0; i < bytes.length; i++) bytes[i] = bytesOf() & 255; return view; }) as typeof crypto.getRandomValues;
+        crypto.getRandomValues = fill;
+      });
       const page = await context.newPage();
       if (screen.boardStory) {
         /* As e2e/a11y.spec.ts opens one: a story is up once the route has drawn it. `open` also waits for no aria-busy, which a story that shows a loading state on purpose (glass-parts) never reaches. */
         await page.goto(screen.probe.path);
         await expect(page.locator('#root > *').first()).toBeVisible();
       } else await open(page, screen.probe);
-      await page.waitForFunction(() => [...document.querySelectorAll('.kb-smoke-layers')].every((el) => el.hasAttribute('data-kb-drawn')), null, { timeout: 30_000 });
-      await settled(page, { loops: true });
-      await page.evaluate(() => document.fonts.ready);
-      writeFileSync(`${into}/${size.name}/${screen.file}.png`, await page.screenshot({ fullPage: true }));
+      /* A part of a page that loads on first use (an effect's chunk) arrives after the route has drawn: the requests are waited out, and what they bring is drawn below. */
+      await page.waitForLoadState('networkidle');
+      /* A full-page screenshot resizes the viewport to the page's height, and the smoke (sized to the viewport) then rasters its field afresh while the shot is taken: a picture with the clouds or without them, by the race. So the viewport is made the page's height here, first, and the page waited for as at any other size. */
+      const still = async () => {
+        await page.waitForFunction(() => [...document.querySelectorAll('.kb-smoke-layers')].every((el) => el.hasAttribute('data-kb-drawn')), null, { timeout: 30_000 });
+        await settled(page, { loops: true });
+        await loadFaces(page);
+        /* The smoke's rasters are masks: a layer is marked drawn when its URL is known, not when the picture behind it is decoded and painted. */
+        await page.evaluate(async () => {
+          const urls = [...document.querySelectorAll('.kb-smoke-layer')].map((el) => /url\("?([^")]+)"?\)/.exec(getComputedStyle(el).maskImage)?.[1]).filter((u): u is string => u !== undefined);
+          await Promise.all(urls.map((u) => { const img = new Image(); img.src = u; return img.decode().catch(() => undefined); }));
+          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        });
+      };
+      await still();
+      const masks = () => page.evaluate(() => [...document.querySelectorAll('.kb-smoke-layer')].map((el) => getComputedStyle(el).maskImage).join('|'));
+      const resizeTo = async (height: number) => {
+        const was = page.viewportSize()!.height;
+        const before = await masks();
+        await page.setViewportSize({ width: size.width, height });
+        /* A viewport that changed by a quarter makes the field's rasters again once it has been still for RESIZE_MS (engine/ui/glass/field.ts), and meanwhile the old ones stay drawn, stretched, with no mark that the new are not in: so their arrival is waited for, as each raster is a new URL. A change of less keeps the set. */
+        if (before !== '' && Math.abs(height - was) / was > 0.25) {
+          await page.waitForFunction((old) => [...document.querySelectorAll('.kb-smoke-layer')].map((el) => getComputedStyle(el).maskImage).join('|') !== old, before, { timeout: 15_000 });
+        }
+        await still();
+      };
+      const heightOf = () => page.evaluate(() => Math.max(document.documentElement.scrollHeight, document.body.scrollHeight));
+      /* The page is the viewport's height twice running, 1.5 seconds apart: an effect that starts once the post is in view (Steel Chair's throw, after 300ms) changes the page's height when the taller viewport brings the post into view, and is waited for. */
+      let held = 0;
+      for (let i = 0; i < 4 && held < 2; i++) {
+        const height = await heightOf();
+        if (height === page.viewportSize()!.height) { held++; if (held < 2) await page.waitForTimeout(1500); continue; }
+        held = 0;
+        /* A page whose height follows the viewport's (a story sized in vh) grows with each step and never settles: it is left at its own size, below. */
+        if (height > 3 * size.height) break;
+        await resizeTo(height);
+      }
+      if (held < 2 && page.viewportSize()!.height !== size.height) await resizeTo(size.height);
+      /* A picture is taken once two in a row agree: whatever is still arriving (a fade, a raster, a layout) shows as a difference between them. */
+      let picture = await page.screenshot({ fullPage: true, animations: 'disabled' });
+      for (let again = 0; again < 8; again++) {
+        await page.waitForTimeout(150);
+        const next = await page.screenshot({ fullPage: true, animations: 'disabled' });
+        const agreed = next.equals(picture);
+        picture = next;
+        if (agreed) break;
+        if (again === 7) unstable.push(`${size.name}/${screen.file}`);
+      }
+      writeFileSync(`${into}/${size.name}/${screen.file}.png`, picture);
       written++;
     } finally { await context.close(); }
   };
@@ -170,6 +235,7 @@ async function take(label: string): Promise<void> {
   await Promise.all(Array.from({ length: Number(process.env.KB_SHOTS_WORKERS ?? 4) }, worker));
   if (failures.length) { rmSync(into, { recursive: true, force: true }); } else { rmSync(`${OUT}${label}`, { recursive: true, force: true }); renameSync(into, `${OUT}${label}`); }
   console.log(`${written} pictures of ${jobs.length} written to e2e/report/shots/${label}/ in ${((Date.now() - started) / 1000).toFixed(0)}s`);
+  if (unstable.length) console.error(`${unstable.length} never held still across eight shots (the last was kept):\n${unstable.join('\n')}`);
   if (failures.length) { console.error(`${failures.length} failed, so ${label} was not replaced:\n${failures.join('\n')}`); process.exitCode = 1; }
   } finally { await browser?.close(); stop(); }
 }
@@ -205,8 +271,11 @@ ${ordered.map((r) => { const [size, ...rest] = r.screen.split('/'); const file =
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [command, one, two] = process.argv.slice(2);
-  if (command === 'take' && one) await take(one);
+  const args = process.argv.slice(2);
+  const at = args.indexOf('--only');
+  const only = at >= 0 ? args.splice(at, 2)[1] : undefined;
+  const [command, one, two] = args;
+  if (command === 'take' && one) await take(one, only);
   else if (command === 'compare' && one && two) await compare(one, two);
-  else { console.error('usage: npm run shots -- take <label>\n       npm run shots -- compare <before> <after>'); process.exit(2); }
+  else { console.error('usage: npm run shots -- take <label> [--only <part of a file name>,...]\n       npm run shots -- compare <before> <after>'); process.exit(2); }
 }
