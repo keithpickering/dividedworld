@@ -381,11 +381,15 @@ export const caseName = (key: string): string => key.replace(/ \((?:plain|full)\
  * The full fixture's board holds no pin, no banner and no stub either (its plays are on its threads), so its figure is the plain one. To be confirmed against the workflow's sql job.
  * Staged for 0470_profile_page_staged.sql (docs/plans/2026-12-03-cold-reads-plan.md, Task 7), which runs profile_page in steps, so a character's page reads acts_public once, and its targets only where a play among its newest five aims at an Act or it has an announced Turn:
  * measured locally on Postgres 17.11, by the rule above, on the fixtures of 0469's run: profile_page from 6.215 to 6.032 MB (6.4), the plain case from 6.437 to 5.990 (6.3) and the full case from 6.645 to 6.462 (6.8). Budgets before: 6.6, 6.8 and 6.8. To be confirmed against the workflow's sql job.
+ * Staged for 0471_alerts_page_staged.sql (docs/plans/2026-12-03-cold-reads-plan.md, Task 8), which runs what follows the page of alerts in steps (the chain and the Acts it reaches only when an alert names an Act, the people only when a chain
+ * reached a third link, the openings and reading only when a followed alert names a thread), so a part a page does not show is never planned: measured locally on Postgres 17.11, by the rule above, on the fixtures of 0469's run: alerts_page from 5.653
+ * to 4.900 MB (5.2), the plain case from 5.518 to 4.183 (4.5) and the full case from 6.001 to 6.132 (6.5). Budgets before: 6.0, 5.6 and 6.4. The full case rises by 0.13 MB: its page holds every part and each part now keeps a plan of its own, where the one
+ * statement shared them; a page that holds fewer parts, which is nearly every page, falls by 0.75 to 1.3 MB. To be confirmed against the workflow's sql job.
  * The plain and full cases (2026-12-03): the header says where their figures come from. As who: the reader (an account of that fixture) for every page but `boot` on the plain fixture, which a new account with no
  * character reads, so that no part of a signed-in player's page is there to plan, and `profile_page`, which on the plain fixture is a plain character read by the other account.
  */
 export const BUDGETS: Record<string, Case[]> = {
-  alerts_page: [budget(() => 'public.alerts_page(null)', player, 6.0), onPlain(() => 'public.alerts_page(null)', reader, 5.6), onFull(() => 'public.alerts_page(null)', reader, 6.4)],
+  alerts_page: [budget(() => 'public.alerts_page(null)', player, 5.2), onPlain(() => 'public.alerts_page(null)', reader, 4.5), onFull(() => 'public.alerts_page(null)', reader, 6.5)],
   board_page: [budget((f) => `public.board_page('${f.board}', 1, array[]::text[])`, player, 8.0), onPlain((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 7.5), onFull((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 7.5)],
   boot: [budget(() => 'public.boot()', player, 6.8), onPlain(() => 'public.boot()', (f) => f.newcomer, 7.0), onFull(() => 'public.boot()', reader, 7.4)],
   drive_gifts_page: [budget(() => `public.drive_gifts_page(gen_random_uuid(), now(), 'ffffffff-ffff-ffff-ffff-ffffffffffff')`, player, 2.3)],
