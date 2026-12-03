@@ -196,10 +196,57 @@ h1{font:400 112px/0.95 Anton,sans-serif;text-transform:uppercase;letter-spacing:
 .v-a3 .row.cursor{background:#19e3ff;color:#03141a;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 0 34px -6px rgba(25,227,255,.6)}
 .v-a3 .row.cursor .rank,.v-a3 .row.cursor .delta{color:#03141a}
 .v-a3 .row.cursor .tag.yours{background:#03141a;color:var(--cyan-text)}
-@media (max-width:900px){.v-a3 .lock,.v-a3 .fact{margin-left:-18px;padding-left:18px}.v-a2 .lock,.v-a2 .fact{margin-left:-18px;padding-left:18px}.page{padding:0 18px}h1{font-size:64px}.menu a:not(.back):not(.on){display:none}.cols{display:none}.row{grid-template-columns:64px 1fr auto;row-gap:2px;padding-top:8px;padding-bottom:8px}.row .rank{grid-column:2}.row .delta{display:none}.v-a .lock,.v-a .fact{margin-left:-18px;padding-left:18px}.v-b .head{margin:0 -18px;padding:24px 18px}}
+
+/* ---------- A4: one light. A lit atmosphere, frosted glass that answers the light, rails on the seams, one emissive cursor ---------- */
+.gl,.grainpng,.legend,.pane>.glass{display:none}
+.v-a4 .gl{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:-1}
+.v-a4 .grainpng{display:block;position:fixed;inset:0;z-index:6;pointer-events:none;mix-blend-mode:overlay;opacity:.07;background:url(/*NOISE*/)}
+.v-a4 .bg{background:radial-gradient(60% 34% at 58% 84px,#16466a,#06203a 40%,transparent 75%),linear-gradient(to top,#2a0f66,#0a0820 34%,#05060d 70%)}
+.v-a4{--edge:rgba(196,228,255,.20)}
+.v-a4 .menu{background:rgba(6,8,18,.5);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3)}
+.v-a4 .menu::after{content:'';position:absolute;left:0;right:0;bottom:-2px;height:4px;background:linear-gradient(90deg,#16263a,#2f74a8 16%,#8fefff calc(var(--mxp,62%) - 10%),#f4feff var(--mxp,62%),#8fefff calc(var(--mxp,62%) + 10%),#2f74a8 86%,#16263a);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 0 16px rgba(25,227,255,.4)}
+.v-a4 .menu .back{border:0;background:rgba(255,255,255,.07)}
+.v-a4 .menu .on{color:var(--cyan-text);background:rgba(25,224,255,.09);box-shadow:inset 0 -3px 0 var(--cyan)}
+.v-a4 .head{padding-top:40px}
+.v-a4 .lock{position:relative;padding:20px 60px 0 64px;margin-left:-64px}
+.v-a4 .lock::before{content:'';position:absolute;z-index:-1;inset:0 0 0 -40px;transform:skewX(-10deg);transform-origin:bottom;background:radial-gradient(520px circle at var(--lx,80%) var(--ly,0%),rgba(200,175,255,.26),transparent 70%),rgba(84,34,196,.56);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);box-shadow:inset 0 1px 0 rgba(228,210,255,.5)}
+.v-a4 .lock::after{content:'';position:absolute;top:0;bottom:0;right:-24px;width:8px;transform:skewX(-10deg);transform-origin:bottom;background:linear-gradient(180deg,#f4feff,#8fefff 16%,#19e3ff 55%,#0b9fbd);box-shadow:0 0 18px rgba(25,227,255,.6)}
+.v-a4 h1{transform:skewX(-7deg);transform-origin:left bottom;color:#fff;padding-bottom:10px}
+.v-a4 .fact{position:relative;margin-left:-64px;padding:8px 56px 8px 64px;display:inline-block}
+.v-a4 .fact::before{content:'';position:absolute;z-index:-1;inset:0 0 0 -40px;transform:skewX(-10deg);transform-origin:top;background:rgba(8,6,20,.6);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:inset 0 -1px 0 var(--edge)}
+.v-a4 .tab{background:rgba(10,10,24,.46);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);box-shadow:inset 0 1px 0 var(--edge)}
+.v-a4 .tab.on{color:var(--cyan-text);box-shadow:inset 0 1px 0 var(--edge),inset 0 -3px 0 var(--cyan)}
+.v-a4 .lede{margin:32px 0 36px;position:relative}
+.v-a4 .lede::before{content:'';position:absolute;z-index:-1;inset:-28px -60px;background:rgba(4,5,10,.7);filter:blur(30px)}
+.v-a4 .pane{position:relative}
+.v-a4 .pane>.glass{display:block;position:absolute;inset:0;z-index:-1;clip-path:polygon(0 0,calc(100% - 28px) 0,100% 28px,100% 100%,0 100%);background:radial-gradient(640px circle at var(--lx,70%) var(--ly,40%),rgba(150,205,255,.11),transparent 70%),rgba(9,9,22,.44);-webkit-backdrop-filter:blur(28px) saturate(1.45) brightness(.82);backdrop-filter:blur(28px) saturate(1.45) brightness(.82)}
+.v-a4 .pane>.glass::before{content:'';position:absolute;inset:0;padding:1px;background:radial-gradient(360px circle at var(--lx,70%) var(--ly,40%),rgba(225,247,255,.95),transparent 72%),linear-gradient(180deg,rgba(196,228,255,.30),rgba(196,228,255,.07) 45%,rgba(176,120,255,.26));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.v-a4 .pane>.glass::after{content:'';position:absolute;top:0;right:0;width:28px;height:28px;background:linear-gradient(to top right,transparent calc(50% - .8px),rgba(206,234,255,.5) 50%,transparent calc(50% + .8px))}
+.v-a4 .cols{padding:16px 34px 12px 0;color:var(--ink2)}
+.v-a4 .row{position:relative;min-height:74px;padding-right:34px;border-top:1px solid rgba(214,230,255,.08);cursor:default}
+.v-a4 .place{justify-self:center;width:58px;height:44px;display:flex;align-items:center;justify-content:center;font-size:30px;clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%);background:rgba(255,255,255,.08)}
+.v-a4 .row.p1 .place{background:var(--gold);color:#1a1403}
+.v-a4 .row.p2 .place{background:#c9ccd6;color:#111}
+.v-a4 .row.p3 .place{background:#c98a4b;color:#1a0d03}
+.v-a4 .stand{font:400 40px/1 Anton}
+.v-a4 .row.cursor{z-index:1;border-top-color:transparent;color:#03141a;margin:0 -16px;padding:0 50px 0 16px}
+.v-a4 .row.cursor+.row{border-top-color:transparent}
+.v-a4 .row.cursor::before{content:'';position:absolute;inset:0;z-index:-1;clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%);background:radial-gradient(440px circle at var(--lx,80%) var(--ly,50%),rgba(255,255,255,.5),transparent 65%),linear-gradient(180deg,#58ecff,#19e3ff 45%,#10c3e0)}
+.v-a4 .row.cursor::after{content:'';position:absolute;inset:12px 40px -4px;z-index:-2;background:#19e3ff;filter:blur(22px);opacity:.4}
+.v-a4 .row.cursor .name{font-style:italic}
+.v-a4 .row.cursor .rank,.v-a4 .row.cursor .delta{color:#03141a}
+.v-a4 .row.cursor .tag.yours{background:#03141a;color:var(--cyan-text)}
+.v-a4 .row.cursor .place{background:#03141a;color:var(--cyan-text)}
+.v-a4 .legend{display:flex;gap:28px;flex-wrap:wrap;margin-top:22px;font-size:20px;font-weight:600;color:var(--ink2);text-transform:uppercase;letter-spacing:.06em}
+.v-a4 .legend kbd{font:inherit;border:1.5px solid currentColor;padding:0 8px;margin-right:8px}
+.pick{left:12px;right:auto;bottom:12px;border:1px solid #333;padding:6px;gap:6px;opacity:.92}
+.pick span{display:none}
+.pick button{padding:6px 10px;font-size:14px}
+@media (prefers-reduced-motion:reduce){.fog,.floorfog svg{animation:none!important}}
+@media (max-width:900px){.v-a4 .lock,.v-a4 .fact{margin-left:-18px;padding-left:18px}.v-a4 .lock{padding-right:28px}.v-a4 .lock::after{right:-14px;width:6px}.v-a4 .fact{padding-right:28px}.v-a4 .menu .back{white-space:nowrap}.v-a4 .stand{font-size:30px}.v-a4 .row{padding-right:14px}.v-a4 .row.cursor{margin:0 -10px;padding:8px 24px 8px 10px}.v-a4 .name{gap:8px;font-size:22px}.v-a4 .legend{display:none}.v-a3 .lock,.v-a3 .fact{margin-left:-18px;padding-left:18px}.v-a2 .lock,.v-a2 .fact{margin-left:-18px;padding-left:18px}.page{padding:0 18px}h1{font-size:64px}.menu a:not(.back):not(.on){display:none}.cols{display:none}.row{grid-template-columns:64px 1fr auto;row-gap:2px;padding-top:8px;padding-bottom:8px}.row .rank{grid-column:2}.row .delta{display:none}.v-a .lock,.v-a .fact{margin-left:-18px;padding-left:18px}.v-b .head{margin:0 -18px;padding:24px 18px}}
 </style></head><body>
-<div class="stage v-a3" id="stage">
- <div class="bg"></div><div class="floorfog"><svg class="f1" preserveAspectRatio="none" viewBox="0 0 1600 700" aria-hidden="true"><filter id="ff1" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".0035 .011" numOctaves="6" seed="4"/><feColorMatrix values="0 0 0 0 .58  0 0 0 0 .26  0 0 0 0 1  2.6 0 0 0 -1.05"/><feGaussianBlur stdDeviation="2.5"/></filter><rect width="1600" height="700" filter="url(#ff1)"/></svg><svg class="f2" preserveAspectRatio="none" viewBox="0 0 1600 700" aria-hidden="true"><filter id="ff2" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".007 .02" numOctaves="5" seed="23"/><feColorMatrix values="0 0 0 0 .80  0 0 0 0 .62  0 0 0 0 1  3 0 0 0 -1.5"/><feGaussianBlur stdDeviation="1.5"/></filter><rect width="1600" height="700" filter="url(#ff2)"/></svg></div><div class="arena"><svg class="fog" preserveAspectRatio="none" viewBox="0 0 1600 1000" aria-hidden="true"><filter id="fog" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".0045 .009" numOctaves="5" seed="11"/><feColorMatrix values="0 0 0 0 .72  0 0 0 0 .80  0 0 0 0 .92  1.9 0 0 0 -.78"/><feGaussianBlur stdDeviation="6"/></filter><rect width="1600" height="1000" filter="url(#fog)"/></svg><div class="beam b1"></div><div class="beam b2"></div><div class="beam b3"></div><div class="beam b4"></div><div class="truss"></div><div class="floor"></div><div class="vig"></div></div><div class="grain"></div>
+<div class="stage v-a4" id="stage">
+ <div class="bg"></div><canvas class="gl" aria-hidden="true"></canvas><div class="grainpng"></div><div class="floorfog"><svg class="f1" preserveAspectRatio="none" viewBox="0 0 1600 700" aria-hidden="true"><filter id="ff1" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".0035 .011" numOctaves="6" seed="4"/><feColorMatrix values="0 0 0 0 .58  0 0 0 0 .26  0 0 0 0 1  2.6 0 0 0 -1.05"/><feGaussianBlur stdDeviation="2.5"/></filter><rect width="1600" height="700" filter="url(#ff1)"/></svg><svg class="f2" preserveAspectRatio="none" viewBox="0 0 1600 700" aria-hidden="true"><filter id="ff2" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".007 .02" numOctaves="5" seed="23"/><feColorMatrix values="0 0 0 0 .80  0 0 0 0 .62  0 0 0 0 1  3 0 0 0 -1.5"/><feGaussianBlur stdDeviation="1.5"/></filter><rect width="1600" height="700" filter="url(#ff2)"/></svg></div><div class="arena"><svg class="fog" preserveAspectRatio="none" viewBox="0 0 1600 1000" aria-hidden="true"><filter id="fog" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".0045 .009" numOctaves="5" seed="11"/><feColorMatrix values="0 0 0 0 .72  0 0 0 0 .80  0 0 0 0 .92  1.9 0 0 0 -.78"/><feGaussianBlur stdDeviation="6"/></filter><rect width="1600" height="1000" filter="url(#fog)"/></svg><div class="beam b1"></div><div class="beam b2"></div><div class="beam b3"></div><div class="beam b4"></div><div class="truss"></div><div class="floor"></div><div class="vig"></div></div><div class="grain"></div>
  <nav class="menu" aria-label="Menu"><a class="back" href="#"><b>Esc · Back to the board</b></a><a href="#"><b>Alerts</b></a><a href="#"><b>Vending Machine</b></a><a href="#"><b>My characters</b></a><a class="on" href="#"><b>Season</b></a><a href="#"><b>My log</b></a><a href="#"><b>Guide</b></a><a href="#"><b>Settings</b></a></nav>
  <main class="page">
   <div class="head">
@@ -207,7 +254,7 @@ h1{font:400 112px/0.95 Anton,sans-serif;text-transform:uppercase;letter-spacing:
    <div class="tabs" role="tablist"><button class="tab on" role="tab" aria-selected="true"><b>Standings</b></button><button class="tab" role="tab"><b>News</b></button><button class="tab" role="tab"><b>Past seasons</b></button></div>
   </div>
   <p class="lede"><span>Every character on the board, by the Aura it has settled this season. A class shows only on your own characters, and only to you.</span></p>
-  <div class="cols"><span></span><span>Character</span><span>Rank</span><span>Yesterday</span><span>Standing</span></div>
+  <section class="pane"><i class="glass" aria-hidden="true"></i><div class="cols"><span></span><span>Character</span><span>Rank</span><span>Yesterday</span><span>Standing</span></div>
   <div class="rows">
    <div class="row p1"><span class="place">1</span><span class="name">Gloomba</span><span class="rank">Main Eventer</span><span class="delta up">+0.40</span><span class="stand">6.50</span></div>
    <div class="row p2 mine cursor"><span class="place">2</span><span class="name">Pipewrench <span class="tag yours"><b>Yours</b></span><span class="tag heel"><b>Heel</b></span></span><span class="rank">Midcarder</span><span class="delta up">+0.35</span><span class="stand">5.85</span></div>
@@ -215,14 +262,82 @@ h1{font:400 112px/0.95 Anton,sans-serif;text-transform:uppercase;letter-spacing:
    <div class="row mine"><span class="place">4</span><span class="name">Mrs. Hooligan <span class="tag yours"><b>Yours</b></span><span class="tag face"><b>Face</b></span></span><span class="rank">Midcarder</span><span class="delta down">−0.05</span><span class="stand">4.10</span></div>
    <div class="row"><span class="place">5</span><span class="name">Spritey</span><span class="rank">Jobber</span><span class="delta flat">0.00</span><span class="stand">3.20</span></div>
    <div class="row"><span class="place">6</span><span class="name">Big Sal</span><span class="rank">Jobber</span><span class="delta down">−0.30</span><span class="stand">1.90</span></div>
-  </div>
+  </div></section>
+  <p class="legend"><span><kbd>↑</kbd><kbd>↓</kbd>Move</span><span><kbd>Enter</kbd>Open profile</span><span><kbd>Esc</kbd>Back to the board</span></p>
  </main>
 </div>
-<div class="pick" role="group" aria-label="Which version"><button data-v="today">Today</button><button data-v="a3" aria-pressed="true">A3 · Restrained</button><button data-v="a2">A2 · Layer styles</button><button data-v="a">A · Flat</button><button data-v="b">B · Everything on plates</button><button data-v="c">C · Violet smoke, no glow</button><span id="note"></span></div>
+<div class="pick" role="group" aria-label="Which version"><button data-v="today">Today</button><button data-v="a4" aria-pressed="true">A4 · One light</button><button data-v="a3">A3 · Flat + smoke</button><button data-v="a2">A2 · Layer styles</button><button data-v="a">A · Flat</button><span id="note"></span></div>
 <script>
-const notes={today:'Roughly what ships now: blurred violet smoke, halo title, glowing selection, hairline table.',a3:'Flat by default. The color is back in the ground: house-violet stage smoke at the floor, seen through translucent plates. One thing is filled and lit, the cursor (here on Pipewrench); current tabs are only cyan ink and a bar.',a2:'A with materials: fog and spotlights from above, a cyan floor glow, smoked-glass plates with a lit top edge and dot texture, metal medal blocks, a glossy selected plate. Glow comes from lit things only.',a:'Neutral ground, directional grained haze, violet as the title slab. Only objects (rows, tabs, tags) are plates; running text stands on the ground.',b:'No haze. A violet halftone header band, and every block of content on its own opaque plate.',c:'Today\'s layout and violet, with the smoke given direction and grain and every glow removed.'};
+const notes={today:'Roughly what ships now: blurred violet smoke, halo title, glowing selection, hairline table.',a3:'Flat by default. The color is back in the ground: house-violet stage smoke at the floor, seen through translucent plates. One thing is filled and lit, the cursor (here on Pipewrench); current tabs are only cyan ink and a bar.',a4:'',a2:'A with materials: fog and spotlights from above, a cyan floor glow, smoked-glass plates with a lit top edge and dot texture, metal medal blocks, a glossy selected plate. Glow comes from lit things only.',a:'Neutral ground, directional grained haze, violet as the title slab. Only objects (rows, tabs, tags) are plates; running text stands on the ground.',b:'No haze. A violet halftone header band, and every block of content on its own opaque plate.',c:'Today\'s layout and violet, with the smoke given direction and grain and every glow removed.'};
 const stage=document.getElementById('stage'),note=document.getElementById('note');
 function show(v){stage.className='stage v-'+v;document.querySelectorAll('.pick button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));note.textContent=notes[v];}
 document.querySelectorAll('.pick button').forEach(b=>b.onclick=()=>show(b.dataset.v));
-show(new URLSearchParams(location.search).get('v')||'a3');
+const _v=new URLSearchParams(location.search).get('v')||'a4';
+show(_v);
+
+/* ---- A4: the lit atmosphere and the light ---- */
+(function(){
+const cv=document.querySelector('.gl');let gl=null;try{gl=cv.getContext('webgl',{antialias:false,alpha:false});}catch(e){}
+const FS=`precision highp float;uniform vec2 R;uniform float T;uniform vec2 L;uniform float TOP;
+float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(hash(i),hash(i+vec2(1.,0.)),u.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),u.x),u.y);}
+const mat2 M=mat2(1.6,1.2,-1.2,1.6);
+float fbm4(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p=M*p;a*=.5;}return s;}
+float fbm6(vec2 p){float a=.5,s=0.;for(int i=0;i<6;i++){s+=a*vn(p);p=M*p;a*=.5;}return s;}
+float wisp(vec2 p,float t){vec2 q=vec2(fbm4(p+vec2(0.,t*.03)),fbm4(p+vec2(5.2,1.3)-t*.02));
+ vec2 r=vec2(fbm4(p+3.2*q+vec2(1.7,9.2)+t*.04),fbm4(p+3.2*q+vec2(8.3,2.8)-t*.03));return fbm6(p+2.6*r);}
+void main(){vec2 uv=gl_FragCoord.xy/R;float a=R.x/R.y;vec2 P=vec2(uv.x*a,uv.y);float t=T;
+ float far=smoothstep(.28,.9,fbm4(vec2(P.x*.5,P.y*1.1)*1.25+vec2(t*.012,0.)));
+ vec2 pn=vec2(P.x*.62,P.y*1.55)*1.8+vec2(-t*.02,t*.006);
+ float n0=wisp(pn,t);float dy=mix(-1.,1.,smoothstep(.3,.62,uv.y));float n1=wisp(pn+vec2(0.,dy)*.09,t);
+ float relief=clamp(1.+(n0-n1)*7.,.3,2.);
+ float near=pow(smoothstep(.40,.84,n0),1.9)*relief;
+ float yTop=1.-TOP;float below=max(yTop-uv.y,0.);float above=max(uv.y-yTop,0.);
+ float hx=(uv.x-.58)/.40;
+ float horizon=(exp(-below*below*42.)*exp(-hx*hx)+exp(-below*8.)*exp(-hx*hx*.55)*.30)*exp(-above*26.);
+ vec3 cH=vec3(.19,.50,.74);
+ float fx=(uv.x-.74)/.5;float floorL=exp(-uv.y*3.7)*(.5+.5*exp(-fx*fx));
+ vec3 cF=vec3(.47,.16,1.);float hot=exp(-uv.y*10.)*.42;vec3 cHot=vec3(.78,.60,1.);
+ float kx=(uv.x-.07)/.16;float kick=exp(-uv.y*7.)*exp(-kx*kx)*.22;vec3 cK=vec3(.10,.80,1.);
+ vec2 lp=vec2(L.x*a,L.y);float ld=length(P-lp);float pl=.16/(1.+22.*ld*ld);vec3 cP=vec3(.42,.84,1.);
+ vec3 light=cH*horizon*1.35+cF*floorL*.82+cHot*hot+cK*kick+cP*pl;
+ float height=mix(1.,.24,smoothstep(0.,.72,uv.y))+.5*smoothstep(.62,1.,uv.y);
+ float dens=height*(far*.42+near*.85)+.09;
+ vec3 base=mix(vec3(.026,.019,.052),vec3(.010,.032,.066),smoothstep(0.,1.,uv.y));
+ vec3 col=base+dens*light;
+ col+=cH*exp(-below*below*190.)*exp(-hx*hx*1.5)*.30*exp(-above*40.);
+ vec2 g=vec2(P.x*13.,P.y*13.-t*.22);vec2 id=floor(g);vec2 f=fract(g)-.5;float h=hash(id);
+ vec2 o=(vec2(hash(id+3.7),hash(id+9.1))-.5)*.7;
+ float m=smoothstep(.055,0.,length(f-o))*step(.82,h)*(.5+.5*sin(t*.8+h*40.));col+=m*light*.8;
+ col=1.-exp(-col*1.2);
+ float v=length((uv-.5)*vec2(1.05,1.15));col*=mix(1.,.5,smoothstep(.38,.98,v));
+ col+=(hash(gl_FragCoord.xy+fract(t)*91.)-.5)*.016;
+ gl_FragColor=vec4(col,1.);}`;
+let prog,uR,uT,uL,uTop,ok=false;
+if(gl){const sh=(ty,src)=>{const o=gl.createShader(ty);gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.warn(gl.getShaderInfoLog(o));return o;};
+ prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);
+ ok=gl.getProgramParameter(prog,gl.LINK_STATUS);
+ if(ok){gl.useProgram(prog);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);const l=gl.getAttribLocation(prog,'p');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,2,gl.FLOAT,false,0,0);
+  uR=gl.getUniformLocation(prog,'R');uT=gl.getUniformLocation(prog,'T');uL=gl.getUniformLocation(prog,'L');uTop=gl.getUniformLocation(prog,'TOP');}}
+if(!ok)cv.style.display='none';
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const light={x:innerWidth*.72,y:innerHeight*.62,tx:innerWidth*.72,ty:innerHeight*.62,touched:false};
+function aim(){const c=document.querySelector('.row.cursor');if(c&&!light.touched){const r=c.getBoundingClientRect();light.tx=r.left+r.width*.74;light.ty=r.top+r.height*.4;}}
+addEventListener('pointermove',e=>{light.touched=true;light.tx=e.clientX;light.ty=e.clientY;});
+function size(){const s=.62;cv.width=Math.max(2,Math.round(innerWidth*s));cv.height=Math.max(2,Math.round(innerHeight*s));if(ok)gl.viewport(0,0,cv.width,cv.height);}
+addEventListener('resize',size);size();
+function place(){document.documentElement.style.setProperty('--mxp',(light.x/innerWidth*100).toFixed(2)+'%');const m=document.querySelector('.menu');if(m)m.style.setProperty('--mxp',(light.x/innerWidth*100).toFixed(2)+'%');
+ document.querySelectorAll('.lock,.pane>.glass,.row.cursor').forEach(el=>{const r=el.getBoundingClientRect();el.style.setProperty('--lx',(light.x-r.left).toFixed(1)+'px');el.style.setProperty('--ly',(light.y-r.top).toFixed(1)+'px');});}
+let last=0,t0=performance.now();
+function frame(now){requestAnimationFrame(frame);if(!stage.classList.contains('v-a4'))return;if(now-last<33)return;last=now;
+ light.x+=(light.tx-light.x)*.16;light.y+=(light.ty-light.y)*.16;place();
+ if(!ok)return;const T=still?12.:(now-t0)/1000+12.;gl.uniform2f(uR,cv.width,cv.height);gl.uniform1f(uT,T);gl.uniform2f(uL,light.x/innerWidth,1-light.y/innerHeight);gl.uniform1f(uTop,84/innerHeight);gl.drawArrays(gl.TRIANGLES,0,3);}
+const rows=[...document.querySelectorAll('.row')];
+function setCursor(r){rows.forEach(x=>x.classList.toggle('cursor',x===r));}
+rows.forEach(r=>r.addEventListener('pointerenter',()=>{if(stage.classList.contains('v-a4'))setCursor(r);}));
+addEventListener('keydown',e=>{if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;const i=rows.findIndex(r=>r.classList.contains('cursor'));const n=rows[Math.max(0,Math.min(rows.length-1,i+(e.key==='ArrowDown'?1:-1)))];setCursor(n);light.touched=false;aim();e.preventDefault();});
+aim();light.x=light.tx;light.y=light.ty;requestAnimationFrame(frame);
+})();
+
+//show(new URLSearchParams(location.search).get('v')||'a4');
 </script></body></html>
