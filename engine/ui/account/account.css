@@ -828,12 +828,12 @@
   background: var(--tp-fg);
 }
 
+/* world: glass */
+
 .kb-tp-box {
   /* The box ThemeRow's observer measures: the tiles' own column, whose width a theme's names and the page's size decide. */
   min-width: 0;
 }
-
-/* world: glass */
 
 .kb-tp-tiles {
   --kb-tp-gap: 12px;

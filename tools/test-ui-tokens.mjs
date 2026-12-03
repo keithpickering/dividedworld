@@ -151,6 +151,15 @@ check('a test file is not held to it (it may assert a computed color)', fires('e
   check('worldFaults is pure: the same text gives the same faults', JSON.stringify(worldFaults('a.css', two, boardNames(BOARD_TOKENS))) === '[]');
 }
 
+/* ---- a world comment stands between rules ---- */
+{
+  const inList = world('engine/ui/x/list.css', `/* world: glass */\n.a,\n.b,\n/* world: board */\n\n.c { color: var(--kb-fg); }`);
+  check('a world comment inside a selector list fires', inList.length >= 1 && inList.some((f) => f.line === 4 && /selector list/.test(f.why)), JSON.stringify(inList));
+  const inBlock = world('engine/ui/x/block.css', `/* world: glass */\n.a {\n  top: 0;\n/* world: board */\n  left: 0;\n}`);
+  check('a world comment inside a declaration block fires', inBlock.some((f) => f.line === 4 && /inside a block/.test(f.why)), JSON.stringify(inBlock));
+  check('a world comment after an @import or a closed rule is clean', world('engine/ui/x/ok.css', `/* world: board */\n@import "./a.css";\n/* world: glass */\n.a { top: 0; }\n/* world: board */\n@media (min-width: 1px) { .b { top: 0; } }\n/* world: glass */\n.c { top: 0; }`).length === 0);
+}
+
 /* ---- the real tree ---- */
 {
   const files = treeFiles();

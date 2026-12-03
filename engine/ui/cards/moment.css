@@ -112,8 +112,6 @@
 
 .kb-moment-back,
 .kb-moment-reset,
-/* world: board */
-
 .kb-moment-retry {
   margin: 0;
   padding: 0 2px;
@@ -126,6 +124,8 @@
   text-underline-offset: 2px;
   cursor: pointer;
 }
+
+/* world: board */
 
 .kb-moment-retry {
   display: block;
@@ -213,6 +213,14 @@
   font-weight: bold;
 }
 
+@media (forced-colors: active) {
+  .kb-moment-list[data-kb-strip] {
+    border-left-color: CanvasText;
+  }
+}
+
+/* world: glass */
+
 /*
  * The moment as the content (a play-spun ORIGIN box): the box's double rule and its head ("Spun from … · as it landed") frame it, so
  * there is no ring and no tag. What the frame says under the post is not here: it stands in the box's foot (spin.css), outside the
@@ -230,9 +238,5 @@
 @media (forced-colors: active) {
   .kb-moment-ring::before {
     background: CanvasText;
-  }
-
-  .kb-moment-list[data-kb-strip] {
-    border-left-color: CanvasText;
   }
 }

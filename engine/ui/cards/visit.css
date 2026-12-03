@@ -3,11 +3,7 @@
  * specificity and win by coming later. The ink is the instance's token (`--kb-visit-ink`, engine/ui/tokens.css names it with a plain default);
  * every other color is a glass token. The mark and the tab are glass, drawn on the glass's dark field in either world, so one ink serves both.
  */
-/* world: board */
-
-.kb-mark.kb-visit-mark {
-  --kb-mark-ink: var(--kb-visit-ink);
-}
+/* world: glass */
 
 /* Only the open tile is wide, to hold its time; an ended one is a stopwatch alone, so it keeps the meta tile's own padding and width, a card mark's size. */
 .kb-mark.kb-visit-mark[data-kb-visit="open"] {
@@ -24,16 +20,29 @@
   width: 1.45rem;
   height: 1.45rem;
   fill: none;
-  stroke: var(--kb-visit-ink);
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
+.kb-visit-dot {
+  stroke: none;
+}
+
+/* world: board */
+
+/* The visit's ink is a board name (engine/ui/tokens.css): what reads it is here, the rest of each rule is above and below. */
+.kb-mark.kb-visit-mark {
+  --kb-mark-ink: var(--kb-visit-ink);
+}
+
+.kb-visit-watch {
+  stroke: var(--kb-visit-ink);
+}
+
 /* The "!" stopwatch's dot, filled in the visit's ink like the hand above it. */
 .kb-visit-dot {
   fill: var(--kb-visit-ink);
-  stroke: none;
 }
 
 /* world: glass */
@@ -137,10 +146,13 @@
 
 .kb-visit-choice[aria-pressed="true"] {
   --kb-tile: var(--kb-visit-ink);
-  opacity: 1;
 }
 
 /* world: glass */
+
+.kb-visit-choice[aria-pressed="true"] {
+  opacity: 1;
+}
 
 /* The result is a live region that stays in the page (never display: none) so it exists before it speaks; empty, it takes no room. */
 .kb-visit-result {

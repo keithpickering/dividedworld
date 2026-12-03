@@ -209,6 +209,15 @@ export function worldFaults(file, text, board) {
   const firstRule = lines.findIndex((l) => l.trim() !== '') + 1;
   if (!sections.length) fault(firstRule || 1, 'no world comment', 'a stylesheet opens with /* world: glass */ or /* world: board */ on a line of its own, under its header comment');
   else if (firstRule && firstRule < sections[0].line) fault(firstRule, 'a rule above the first world comment', 'every rule sits under a world comment: /* world: glass */ or /* world: board */');
+  /* A world comment stands between rules: not inside a block, and not in the middle of a selector list. */
+  for (const s of sections) {
+    const before = lines.slice(0, s.line - 1).join('\n');
+    let depth = 0;
+    for (const ch of before) { if (ch === '{') depth++; else if (ch === '}') depth--; }
+    const last = before.trimEnd().slice(-1);
+    if (depth > 0) fault(s.line, `/* world: ${s.word} */`, 'a world comment stands between rules, never inside a block');
+    else if (last && last !== '}' && last !== ';') fault(s.line, `/* world: ${s.word} */`, 'a world comment stands between rules, never inside a selector list');
+  }
   for (const s of sections) {
     if (!s.world) { fault(s.line, `/* world: ${s.word} */`, 'a world comment is exactly /* world: glass */ or /* world: board */; the glass and the board are the only two worlds'); continue; }
     for (let n = s.line; n <= s.end; n++) {

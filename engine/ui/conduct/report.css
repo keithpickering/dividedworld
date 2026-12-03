@@ -260,5 +260,7 @@
   text-underline-offset: 0.15em;
 }
 
+/* world: glass */
+
 .kb-report-body .kb-glass-form-foot > .kb-button-row { margin-left: auto; }
 .kb-report-foot .kb-report-link { padding-inline: 0; }

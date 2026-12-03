@@ -117,10 +117,13 @@
 /* The ring is the board's: the tag stands on the board's post, not under .kb-glass. */
 .kb-move-way:focus-visible {
   outline: 3px solid var(--kb-focus);
-  outline-offset: 2px;
 }
 
 /* world: glass */
+
+.kb-move-way:focus-visible {
+  outline-offset: 2px;
+}
 
 /*
  * On a phone each segment keeps its words whole, and Way out wraps under the label when the row is full (docs/research/2026-11-06-board-look/15-phone.html).
