@@ -218,7 +218,7 @@ test('alerts_page answers the same document after 0471 as before it, for no aler
     const errs = [...new Set(lines.filter((l) => l.startsWith('ERRS|')).map((l) => cases[Number(l.split('|')[1])]!.name))];
     const expected = cases.filter((c) => c.as === null).map((c) => c.name);
     assert.deepEqual(errs, expected, 'the only answers that are errors are anon\'s');
-    console.log(`alerts_page: ${cases.length} cases, twice (without and with an update posted),  equal across 0471; parts held: ${[...held].sort().join(', ')}; kinds: ${[...kinds].sort().join(', ')}`);
+    console.log(`alerts_page: ${cases.length} cases, twice (without and with an update posted), equal across 0471; parts held: ${[...held].sort().join(', ')}; kinds: ${[...kinds].sort().join(', ')}`);
   } finally {
     old.drop();
   }

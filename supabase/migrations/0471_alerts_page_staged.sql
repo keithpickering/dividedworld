@@ -87,7 +87,7 @@ begin
                     FROM chain c))
          )
     SELECT COALESCE(jsonb_agg(to_jsonb(a.*) ORDER BY a.created_at, ((a.id)::text COLLATE "C")), '[]'::jsonb),
-           COALESCE(array_agg(a."character") FILTER (WHERE a.id IN ( SELECT h.id FROM chain h WHERE h.depth = 3)), '{}'::uuid[])
+           COALESCE(array_agg(a."character") FILTER (WHERE a."character" IS NOT NULL AND a.id IN ( SELECT h.id FROM chain h WHERE h.depth = 3)), '{}'::uuid[])
       INTO v_acts, v_pe
       FROM ac a;
   end if;
