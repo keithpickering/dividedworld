@@ -330,7 +330,7 @@ export function staleExemptions(reached: Record<string, string[]>, exempt: Reado
 }
 
 /** The fixtures a case is measured on: `base` (the first, with a persona and plays on a thread of twenty posts), `plain` and `full` (`makeShapes`). */
-type FixtureName = 'base' | 'plain' | 'full';
+type FixtureName = 'base' | 'plain' | 'full' | 'system' | 'cursor';
 /** Every fixture's ids, which a case's call and caller read. */
 interface Ids { base: Fixture; plain: Plain; full: Full; }
 /** One call of a screen function: the fixture it reads, the call, the account that makes it and its budget in megabytes to one decimal. */
@@ -344,10 +344,16 @@ const budget = (call: (f: Fixture) => string, as: (f: Fixture) => string, mb: nu
 const onPlain = (call: (f: Plain) => string, as: (f: Plain) => string, mb: number): Case => ({ fixture: 'plain', call: (i) => call(i.plain), as: (i) => as(i.plain), mb });
 /** A case on the full fixture. */
 const onFull = (call: (f: Full) => string, as: (f: Full) => string, mb: number): Case => ({ fixture: 'full', call: (i) => call(i.full), as: (i) => as(i.full), mb });
+/** A case on the system board, as the full reader (`system`): the board fixtures.sql makes, which is the one board whose page reads the staff stickies. */
+const onSystem = (call: (f: Full) => string, as: (f: Full) => string, mb: number): Case => ({ fixture: 'system', call: (i) => call(i.full), as: (i) => as(i.full), mb });
+/** A case on the base fixture with a cursor (`cursor`): a search that is continued from a page, which checks the cursor it was given. */
+const withCursor = (call: (f: Fixture) => string, as: (f: Fixture) => string, mb: number): Case => ({ fixture: 'cursor', call: (i) => call(i.base), as: (i) => as(i.base), mb });
+/** The cursor a search gave (a time, an Act's id), as a literal: a valid one is all search_cursor_ok needs to run its checks. */
+const CURSOR = `'{"at": "2100-01-01T00:00:00+00:00", "act": "00000000-0000-4000-8000-000000000001"}'::jsonb`;
 /** A case's key in the faults and the table: the function's name, and for a case not on the base fixture the fixture beside it, as `thread_page (plain)`. */
 export const caseKey = (name: string, c: { fixture: FixtureName }): string => (c.fixture === 'base' ? name : `${name} (${c.fixture})`);
 /** The function a case's key names. */
-export const caseName = (key: string): string => key.replace(/ \((?:plain|full)\)$/u, '');
+export const caseName = (key: string): string => key.replace(/ \((?:plain|full|system|cursor)\)$/u, '');
 
 /**
  * Each screen function, one real call or more that answers a document; a search read is called with a term and no filter, since the plan it keeps does not depend on the term.
@@ -390,12 +396,14 @@ export const caseName = (key: string): string => key.replace(/ \((?:plain|full)\
  * they call, now `plpgsql` with kept plans. Measured locally on Postgres 17.11, by the rule above: alerts_page's full case from 6.636 to 8.425 MB (8.8; before 6.5), board_page's full from 7.205 to 8.636 (9.0; 7.5), boot's full from 7.456 to 8.011 (8.4; 7.4),
  * index_page's plain and full from 6.321 to 7.029 (7.4; 6.7; the page reads every character's face, so the profiles of the full fixture's characters are in the plain case too: the plain fixture itself is as it was), log_page's full from 14.202 to 14.867 (15.2; 13.8),
  * profile_page's full from 6.614 to 7.169 (7.5; 6.8), search_threads' full from 6.462 to 8.738 (9.1; 6.8) and thread_page's full from 19.648 to 20.919 (21.3; 19.8). To be confirmed against the workflow's sql job.
+ * The system and cursor cases (2026-12-03): `board_page (system)` is the page of the system board as the full reader (the one board whose page reads the staff stickies), and `search_posts (cursor)` and `search_threads (cursor)` a search on the base fixture given a cursor and the sort
+ * `newest` (which checks the cursor it was given), so that the helper check reaches staff_stickies and search_cursor_ok. Measured locally on Postgres 17.11: 4.737 (5.1), 6.213 (6.6) and 6.514 MB (6.9), the cursor a time past every post, so that the page is a full one. To be confirmed against the workflow's sql job.
  * The plain and full cases (2026-12-03): the header says where their figures come from. As who: the reader (an account of that fixture) for every page but `boot` on the plain fixture, which a new account with no
  * character reads, so that no part of a signed-in player's page is there to plan, and `profile_page`, which on the plain fixture is a plain character read by the other account.
  */
 export const BUDGETS: Record<string, Case[]> = {
   alerts_page: [budget(() => 'public.alerts_page(null)', player, 5.2), onPlain(() => 'public.alerts_page(null)', reader, 4.5), onFull(() => 'public.alerts_page(null)', reader, 8.8)],
-  board_page: [budget((f) => `public.board_page('${f.board}', 1, array[]::text[])`, player, 8.0), onPlain((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 7.5), onFull((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 9.0)],
+  board_page: [budget((f) => `public.board_page('${f.board}', 1, array[]::text[])`, player, 8.0), onPlain((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 7.5), onFull((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 9.0), onSystem(() => `public.board_page('the-system', 1, array[]::text[])`, reader, 5.1)],
   boot: [budget(() => 'public.boot()', player, 6.8), onPlain(() => 'public.boot()', (f) => f.newcomer, 7.0), onFull(() => 'public.boot()', reader, 8.4)],
   drive_gifts_page: [budget(() => `public.drive_gifts_page(gen_random_uuid(), now(), 'ffffffff-ffff-ffff-ffff-ffffffffffff')`, player, 2.3)],
   index_page: [budget(() => 'public.index_page()', player, 6.3), onPlain(() => 'public.index_page()', reader, 7.4), onFull(() => 'public.index_page()', reader, 7.4)],
@@ -405,9 +413,9 @@ export const BUDGETS: Record<string, Case[]> = {
   queue_page: [budget(() => 'public.queue_page()', admin, 4.1)],
   record_page: [budget((f) => `public.record_page('${f.mine}', 'post', 1)`, player, 6.4)],
   results_page: [budget(() => 'public.results_page(1, 1)', player, 0.7)],
-  search_posts: [budget(() => `public.search_posts('post', null, null, null, null, false, null, null, 5)`, player, 6.4)],
+  search_posts: [budget(() => `public.search_posts('post', null, null, null, null, false, null, null, 5)`, player, 6.4), withCursor(() => `public.search_posts('post', null, null, null, null, false, 'newest', ${CURSOR}, 5)`, player, 6.6)],
   search_suggest: [budget(() => `public.search_suggest('co', null, null, false, 5)`, player, 3.0)],
-  search_threads: [budget(() => `public.search_threads('cold', null, null, null, null, false, null, null, 5)`, player, 6.7), onFull((f) => `public.search_threads('cold', '${f.mine}', null, null, null, false, null, null, 5)`, reader, 9.1)],
+  search_threads: [budget(() => `public.search_threads('cold', null, null, null, null, false, null, null, 5)`, player, 6.7), onFull((f) => `public.search_threads('cold', '${f.mine}', null, null, null, false, null, null, 5)`, reader, 9.1), withCursor(() => `public.search_threads('cold', null, null, null, null, false, 'newest', ${CURSOR}, 5)`, player, 6.9)],
   season_page: [budget(() => `public.season_page('rankings', null, null, 1)`, player, 2.7)],
   thread_page: [budget((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, player, 13.5), onPlain((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 12.8), onFull((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 21.3)],
   updates_page: [budget(() => 'public.updates_page(null, null, null)', player, 2.1)],
@@ -559,6 +567,11 @@ test('every plain and full case answers a document, and the full ones hold what 
   const logRows = (fx: FixtureName) => Object.entries((doc('log_page', fx).sources ?? {}) as Record<string, unknown>).filter(([, v]) => holds(v)).map(([k]) => k);
   assert.ok(logRows('full').length > 0, 'log_page (full) holds no row');
   assert.deepEqual(logRows('plain'), [], 'log_page (plain) holds rows');
+  // The cases the helper check needs (the system board's page, a search with a cursor) answer a document, not a refusal, and the board's holds the system board.
+  const sys = doc('board_page', 'system');
+  assert.ok(Object.keys(sys).length > 0, 'board_page (system) answered an empty document');
+  assert.ok(JSON.stringify(sys).includes('the-system'), 'board_page (system) is not the system board');
+  for (const n of ['search_posts', 'search_threads']) assert.ok(Object.keys(doc(n, 'cursor')).length > 0, `${n} (cursor) answered an empty document`);
   for (const n of ['boot', 'profile_page', 'board_page', 'index_page']) {
     for (const fx of ['plain', 'full'] as const) assert.ok(Object.keys(doc(n, fx)).length > 0, `${n} (${fx}) answered an empty document`);
   }
@@ -655,7 +668,7 @@ test('budgetFaults names a case with its fixture, takes a function with one case
   assert.equal(caseName('a_page'), 'a_page');
   // The seven pages the design stages have the plain and the full case, beside the base one; each is on its own fixture, and no function is without a base case.
   for (const n of ['thread_page', 'board_page', 'log_page', 'boot', 'profile_page', 'alerts_page', 'index_page']) {
-    assert.deepEqual(BUDGETS[n]!.map((c) => c.fixture), ['base', 'plain', 'full'], `${n} has a base, a plain and a full case`);
+    assert.deepEqual(BUDGETS[n]!.map((c) => c.fixture).filter((x) => x === 'base' || x === 'plain' || x === 'full'), ['base', 'plain', 'full'], `${n} has a base, a plain and a full case`);
   }
   for (const [n, cs] of Object.entries(BUDGETS)) assert.ok(cs.some((c) => c.fixture === 'base'), `${n} has no case on the base fixture`);
 });

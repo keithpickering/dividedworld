@@ -1,12 +1,12 @@
 -- The helpers a screen read reaches keep their plans (docs/plans/2026-12-03-cold-reads-plan.md, Task 2; design docs/plans/2026-12-03-cold-reads-design.md, section 6).
 --
--- 0368 made every stable client read `plpgsql` with a generic plan kept for the connection. The reads call helpers, and 62 of those were still `language sql` and not inlined (each has `set search_path`, is
+-- 0368 made every stable client read `plpgsql` with a generic plan kept for the connection. The reads call helpers, and 64 of those were still `language sql` and not inlined (each has `set search_path`, is
 -- `security definer`, reads a table, or holds a sub-select, which are what stop Postgres inlining one): a `language sql` function that is not inlined is planned again by every query that calls it, so a page that
 -- calls one pays the planning on every request however well its own statements are kept. supabase/tests/e2e/0028-cold-read-budget.ts now finds them: on a fresh connection it makes each budgeted read's call once and
 -- names every `language sql` function in `public` whose `pg_stat_get_xact_function_calls` is above zero (Postgres counts a call only of a function it did not inline; tools/test-sql.mjs sets track_functions = all).
--- Its names for the 17 reads' 32 cases (base, plain and full) are the functions below: 43 from the first run, 7 more (author_veiled, back_closed, ban_ends, card_relief, infraction_relief, lockout_ends, move_expires_at) once the full fixture had a ban and its bar, a lock, a conferGroup move, a back whose time has passed and a search by author, the data that sends banned_until, warn_points, locked_out_until, bars_of, card_held and search_thread_matches into the branches that call them (live_infractions, which they reach too, is inlined and so is not a call), and it fails on any that is neither converted nor listed with a reason, and 12 more (alert_line_refs, bbcode_plain_pct, bbcode_plain_trim, bbcode_plain_u16len, card_cut_at, card_end_written, card_ended, profile_cosmetics, trophy_given_by, trophy_item, trophy_shelf, visit_charges, of which bbcode_plain_trim and bbcode_plain_u16len are in Part 2) once the full fixture had characters with profiles, worn gear and a trophy shelf (profile_cosmetics, trophy_shelf, trophy_item and trophy_given_by, which every face on a page runs), the reader's ruling, gift and drew alerts (alert_line_refs), a fall the reader's character took under a visit (visit_charges), plays in force that reach a board, a thread and a character (card_ended, card_cut_at), a live author veil (card_end_written) and a search hit with a link, a video and a quote (bbcode_plain_pct, bbcode_plain_trim, bbcode_plain_u16len); it fails on any that is neither converted nor listed with a reason, so a later helper cannot arrive as `language sql`.
+-- Its names for the 17 reads' 32 cases (base, plain and full) are the functions below: 43 from the first run, 7 more (author_veiled, back_closed, ban_ends, card_relief, infraction_relief, lockout_ends, move_expires_at) once the full fixture had a ban and its bar, a lock, a conferGroup move, a back whose time has passed and a search by author, the data that sends banned_until, warn_points, locked_out_until, bars_of, card_held and search_thread_matches into the branches that call them (live_infractions, which they reach too, is inlined and so is not a call), and it fails on any that is neither converted nor listed with a reason, and 14 more, 12 of them (alert_line_refs, bbcode_plain_pct, bbcode_plain_trim, bbcode_plain_u16len, card_cut_at, card_end_written, card_ended, profile_cosmetics, trophy_given_by, trophy_item, trophy_shelf, visit_charges, of which bbcode_plain_trim and bbcode_plain_u16len are in Part 2) and staff_stickies and search_cursor_ok in two cases of their own (board_page on the system board, the only board whose page reads the staff stickies, and a search given a cursor), once the full fixture had characters with profiles, worn gear and a trophy shelf (profile_cosmetics, trophy_shelf, trophy_item and trophy_given_by, which every face on a page runs), the reader's ruling, gift and drew alerts (alert_line_refs), a fall the reader's character took under a visit (visit_charges), plays in force that reach a board, a thread and a character (card_ended, card_cut_at), a live author veil (card_end_written) and a search hit with a link, a video and a quote (bbcode_plain_pct, bbcode_plain_trim, bbcode_plain_u16len); it fails on any that is neither converted nor listed with a reason, so a later helper cannot arrive as `language sql`.
 --
--- Part 1 writes each of 58 of them again as `plpgsql`, from its definition in a database with every migration applied (pg_get_functiondef): the same arguments, defaults, return type, volatility, parallel safety, security,
+-- Part 1 writes each of 60 of them again as `plpgsql`, from its definition in a database with every migration applied (pg_get_functiondef): the same arguments, defaults, return type, volatility, parallel safety, security,
 -- cost, rows and settings, and `plan_cache_mode = force_generic_plan` and `jit = off` as 0368 gave the reads (a kept plan is not kept with its JIT output). The owner and the grants are kept by `create or replace`
 -- and none is restated. The body is its one statement: `return (...)` where it returned one value (each reads at most one row: an aggregate, a key, or the unique index characters_one_anonymous) and `return query`
 -- where it returned a set, with `#variable_conflict use_column` so a name that is both a parameter and a column means the column, as it did in SQL; `$1` and the other positions stay as they were. No planner setting is added
@@ -22,7 +22,7 @@
 -- generated column does of any of the four. shown_payload and span_interval are the same kind of expression and were tried the same way, but Postgres still does not inline them where their callers (acts_public, alerts_page) pass an
 -- argument they use more than once that costs more than a few operators (a function call, setting('presenceWindow')), so the helper check still named them; they are in Part 1, immutable as before.
 --
--- The trade: a connection that has run these reads holds the kept plans of the helpers as well, so the cold budgets in 0028 rise by 0.4 to 1.9 MB a page (thread_page's full case the most). Two more effects of the form: `return query` fills a
+-- The trade: a connection that has run these reads holds the kept plans of the helpers as well, so the cold budgets in 0028 rise: by 0.4 to 1.9 MB a page on the base, plain and full cases as they were measured (thread_page's full case the most), and by more on the full cases once the full fixture was made to reach these helpers' branches (search_threads' 2.3 MB, alerts_page's 1.8, board_page's 1.4 and thread_page's 1.3 more), which is part the fixture (the page now holds profiles, gear, trophies, alerts, an effect on the board, a search hit with markup) and part the kept plans of the helpers that data runs. Two more effects of the form: `return query` fills a
 -- set-returning helper's rows before its caller reads them, where a SQL function streamed them (bars_of, which barred and not_barred ask under `exists`: a few rows for each character, small); and
 -- search_suggest_threads' arguments are named differently (`in_board`, above), which changes what a call by name means, with no caller by name in the repository or the web.
 --
@@ -1307,6 +1307,47 @@ begin
     union all
     select j.payload -> 'charge', 1, row_number() over (order by j.created_at, j.id) from acts j where j.kind = 'visit_join' and j.target_act_id = visit
   ) x
+  );
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION public.staff_stickies(in_board uuid)
+ RETURNS TABLE(thread uuid, pinned_at timestamp with time zone)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ ROWS 5
+ SET search_path TO 'public', 'pg_temp'
+ SET plan_cache_mode TO 'force_generic_plan'
+ SET jit TO 'off'
+AS $function$
+#variable_conflict use_column
+begin
+  return query
+  select p.thread, p.at
+  from staff_pin_events p
+  join threads t on t.id = p.thread and t.board = in_board
+  where p.season = (select x.id from seasons x where x.ends_at is null) and p.event = 'pinned'
+    and not exists (select 1 from staff_pin_events q where q.season = p.season and q.thread = p.thread and q.id > p.id)
+  order by p.at, p.id;
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION public.search_cursor_ok(c jsonb, relevance boolean)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE PARALLEL SAFE
+ SET search_path TO 'public', 'pg_temp'
+ SET plan_cache_mode TO 'force_generic_plan'
+ SET jit TO 'off'
+AS $function$
+#variable_conflict use_column
+begin
+  return (
+  select coalesce(jsonb_typeof(c) = 'object' and jsonb_typeof(c -> 'at') = 'string' and (c ->> 'at') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9:.]+(Z|[+-][0-9:]+)?$'
+                  and jsonb_typeof(c -> 'act') = 'string' and (c ->> 'act') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                  and case when coalesce(relevance, false) then jsonb_typeof(c -> 'rank') = 'number'
+                           else not (c ? 'rank') or jsonb_typeof(c -> 'rank') = 'number' end
+                  and search_cursor_cast(c), false)
   );
 end
 $function$;
