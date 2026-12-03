@@ -93,7 +93,12 @@ async function listScreens() {
   const screens = [
     ...boardStoryIds().map((id) => ({ file: `board-story-${id}`, probe: { name: id, path: `/?fixture=boards&story=${id}` }, boardStory: true })),
     ...glass.map((s) => ({ file: `glass-${slug(s.name)}`, probe: s, boardStory: false })),
-  ].filter((s) => !seen.has(s.file) && !!seen.add(s.file));
+  ];
+  /* Two screens whose names slug alike would write one file: refuse, so no screen goes unphotographed. */
+  for (const s of screens) {
+    if (seen.has(s.file)) throw new Error(`two screens share the file name ${s.file}; rename one in its list`);
+    seen.add(s.file);
+  }
   return screens;
 }
 
