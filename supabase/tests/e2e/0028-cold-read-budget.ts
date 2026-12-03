@@ -276,6 +276,23 @@ function makeShapes(): { plain: Plain; full: Full } {
       insert into ledger (settlement, account, character, reason, amount) values (sett, fr, r2, 'post.reacted', 120) returning id into ledger_id;
       insert into ledger_shares (ledger, act, quadrant, amount) values (ledger_id, ps[1], 'excitedPositive', 100), (ledger_id, ps[2], 'calmPositive', 20);
 
+      -- Branches a helper takes only for a row of the right shape, so that the helper check (the end of the header) sees the helpers those branches call. None of it puts a character online.
+      -- A back whose time has passed, held by the reader (card_held calls back_closed for it); a lock on the reader's first character in the spun thread (locked_out_until calls lockout_ends);
+      -- a conferGroup move naming the reader's second character and the board (bars_of calls move_expires_at); and a bar of the other account's first character that filled and banned once and holds one
+      -- infraction after the ban (banned_until calls ban_ends, warn_points calls live_infractions). The search by the reader's first character (search_thread_matches calls author_veiled) needs no row of its own.
+      s := tests.act(r1, 'set', t1, '{}', ps[12], base + interval '52 minutes');
+      insert into face_down (play, account, card, post, thread, round, ends_at) values (s, fr, 'sweetie', ps[12], t1, 2, now() - interval '1 hour');
+      s := tests.act(r2, 'set', t1, '{}', ps[13], base + interval '53 minutes');
+      perform tests.act(r2, 'spring', t1, jsonb_build_object('card', 'coldback', 'trigger', 'cast', 'did', 'lockedOut', 'set', s::text, 'locks', r1::text, 'until', (now() + interval '1 day')::text), ps[13], base + interval '54 minutes');
+      insert into move_kinds (key, structural) values ('conferGroup', false) on conflict do nothing;
+      perform set_config('kayfabb.staff_writer', 'on', true);
+      perform tests.act(mod, 'move', t1, jsonb_build_object('kind', 'conferGroup', 'params', jsonb_build_object('character', r2::text, 'group', 'trialMembers', 'board', fbd::text), 'demand', null, 'expires_at', (now() + interval '2 days')::text));
+      perform set_config('kayfabb.staff_writer', 'off', true);
+      insert into settings (key, value) values ('warnBar', '{"size": 10, "bands": {"minor": 2, "moderate": 4, "severe": 7}, "decay": {"unit": "day", "count": 14}, "banDays": [1, 3, 7]}') on conflict (key) do nothing;
+      perform infract(o1, 'severe', ps[10], 'cold-full-' || '${tag}');
+      perform infract(o1, 'moderate', ps[10], 'cold-full-' || '${tag}');
+      perform infract(o1, 'minor', ps[10], 'cold-full-' || '${tag}');
+
       perform set_config('cold.ids', jsonb_build_object(
         'plain', jsonb_build_object('board', 'cold-plain-${tag}', 'reader', pa, 'other', pb, 'newcomer', nw, 'mine', ca, 'theirs', cb, 'thread', pt),
         'full', jsonb_build_object('board', 'cold-full-${tag}', 'reader', fr, 'other', fo, 'mine', r1, 'theirs', o1, 'thread', t1, 'origin', t0))::text, false);
@@ -445,6 +462,15 @@ export function sqlFunctionFaults(reached: Record<string, string[]>, exempt: Rea
   return [...first].sort(([a], [b]) => (a < b ? -1 : 1)).map(([n, key]) => `${n}: it is a language sql function that ${key} ran as a function (not inlined); make it plpgsql with a kept plan, or inline it, or list it in SQL_EXEMPT with its reason`);
 }
 
+/**
+ * One line for each exemption no case reached as a `language sql` function: the function was converted, inlined, renamed or dropped, or the fixtures stopped reaching it, and the list says
+ * something that is no longer so. `reached` is as for `sqlFunctionFaults`.
+ */
+export function staleExemptions(reached: Record<string, string[]>, exempt: ReadonlyArray<readonly [string, string]>): string[] {
+  const seen = new Set(Object.values(reached).flat());
+  return exempt.filter(([n]) => !seen.has(n)).map(([n]) => `${n}: it is on the exemption list and no case ran it as a language sql function; take it off the list`);
+}
+
 /** The fixtures a case is measured on: `base` (the first, with a persona and plays on a thread of twenty posts), `plain` and `full` (`makeShapes`). */
 type FixtureName = 'base' | 'plain' | 'full';
 /** Every fixture's ids, which a case's call and caller read. */
@@ -503,7 +529,7 @@ export const BUDGETS: Record<string, Case[]> = {
   results_page: [budget(() => 'public.results_page(1, 1)', player, 0.7)],
   search_posts: [budget(() => `public.search_posts('post', null, null, null, null, false, null, null, 5)`, player, 6.4)],
   search_suggest: [budget(() => `public.search_suggest('co', null, null, false, 5)`, player, 3.0)],
-  search_threads: [budget(() => `public.search_threads('cold', null, null, null, null, false, null, null, 5)`, player, 6.7)],
+  search_threads: [budget(() => `public.search_threads('cold', null, null, null, null, false, null, null, 5)`, player, 6.7), onFull((f) => `public.search_threads('cold', '${f.mine}', null, null, null, false, null, null, 5)`, reader, 6.8)],
   season_page: [budget(() => `public.season_page('rankings', null, null, 1)`, player, 2.7)],
   thread_page: [budget((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, player, 16.2), onPlain((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 16.6), onFull((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 18.9)],
   updates_page: [budget(() => 'public.updates_page(null, null, null)', player, 2.1)],
@@ -583,6 +609,17 @@ test('no screen read runs a language sql function as a function, but the ones li
   for (const { key, c } of orderBaseFirst(cases)) reached[key] = calledSqlFunctions(c.call(ids), c.as(ids));
   const faults = sqlFunctionFaults(reached, SQL_EXEMPT);
   assert.deepEqual(faults, [], faults.join('\n'));
+  const stale = staleExemptions(reached, SQL_EXEMPT);
+  assert.deepEqual(stale, [], stale.join('\n'));
+});
+
+test('staleExemptions names an exemption no case reached, and none that one did', () => {
+  const reached = { 'p (full)': ['h1'], q: [] as string[] };
+  const why = 'x'.repeat(20);
+  assert.deepEqual(staleExemptions(reached, [['h1', why]]), []);
+  assert.deepEqual(staleExemptions(reached, [['h1', why], ['gone', why]]), ['gone: it is on the exemption list and no case ran it as a language sql function; take it off the list']);
+  assert.equal(staleExemptions({}, [['h1', why]]).length, 1, 'with no case at all every exemption is stale');
+  assert.deepEqual(staleExemptions(reached, []), []);
 });
 
 test('exemptionFaults holds the reason to 20 characters and names a name listed twice', () => {

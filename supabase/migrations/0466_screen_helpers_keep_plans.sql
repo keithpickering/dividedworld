@@ -1,12 +1,12 @@
 -- The helpers a screen read reaches keep their plans (docs/plans/2026-12-03-cold-reads-plan.md, Task 2; design docs/plans/2026-12-03-cold-reads-design.md, section 6).
 --
--- 0368 made every stable client read `plpgsql` with a generic plan kept for the connection. The reads call helpers, and 43 of those were still `language sql` and not inlined (each has `set search_path`, is
+-- 0368 made every stable client read `plpgsql` with a generic plan kept for the connection. The reads call helpers, and 50 of those were still `language sql` and not inlined (each has `set search_path`, is
 -- `security definer`, reads a table, or holds a sub-select, which are what stop Postgres inlining one): a `language sql` function that is not inlined is planned again by every query that calls it, so a page that
 -- calls one pays the planning on every request however well its own statements are kept. supabase/tests/e2e/0028-cold-read-budget.ts now finds them: on a fresh connection it makes each budgeted read's call once and
 -- names every `language sql` function in `public` whose `pg_stat_get_xact_function_calls` is above zero (Postgres counts a call only of a function it did not inline; tools/test-sql.mjs sets track_functions = all).
--- Its names for the 17 reads' 31 cases (base, plain and full) are the functions below, and it fails on any that is neither converted nor listed with a reason, so a later helper cannot arrive as `language sql`.
+-- Its names for the 17 reads' 32 cases (base, plain and full) are the functions below: 43 from the first run, and 7 more (author_veiled, back_closed, ban_ends, card_relief, infraction_relief, lockout_ends, move_expires_at) once the full fixture had a ban and its bar, a lock, a conferGroup move, a back whose time has passed and a search by author, the data that sends banned_until, warn_points, locked_out_until, bars_of, card_held and search_thread_matches into the branches that call them (live_infractions, which they reach too, is inlined and so is not a call), and it fails on any that is neither converted nor listed with a reason, so a later helper cannot arrive as `language sql`.
 --
--- Part 1 writes each of 41 of them again as `plpgsql`, from its definition in a database with every migration applied (pg_get_functiondef): the same arguments, defaults, return type, volatility, parallel safety, security,
+-- Part 1 writes each of 48 of them again as `plpgsql`, from its definition in a database with every migration applied (pg_get_functiondef): the same arguments, defaults, return type, volatility, parallel safety, security,
 -- cost, rows and settings, and `plan_cache_mode = force_generic_plan` and `jit = off` as 0368 gave the reads (a kept plan is not kept with its JIT output). The owner and the grants are kept by `create or replace`
 -- and none is restated. The body is its one statement: `return (...)` where it returned one value (each reads at most one row: an aggregate, a key, or the unique index characters_one_anonymous) and `return query`
 -- where it returned a set, with `#variable_conflict use_column` so a name that is both a parameter and a column means the column, as it did in SQL; `$1` and the other positions stay as they were. No planner setting is added
@@ -21,6 +21,10 @@
 -- or a function of pg_catalog, which is searched first on any search_path, so none needs a schema in front of it. Their volatility is kept: views depend on them (my_cards_ended, my_posts_written_on), and no policy, index or
 -- generated column does. shown_payload and span_interval are the same kind of expression and were tried the same way, but Postgres still does not inline them where their callers (acts_public, alerts_page) pass an
 -- argument they use more than once that costs more than a few operators (a function call, setting('presenceWindow')), so the helper check still named them; they are in Part 1, immutable as before.
+--
+-- The trade: a connection that has run these reads holds the kept plans of the helpers as well, so the cold budgets in 0028 rise by 0.4 to 1.9 MB a page (thread_page's full case the most). Two more effects of the form: `return query` fills a
+-- set-returning helper's rows before its caller reads them, where a SQL function streamed them (bars_of, which barred and not_barred ask under `exists`: a few rows for each character, small); and
+-- search_suggest_threads' arguments are named differently (`in_board`, above), which changes what a call by name means, with no caller by name in the repository or the web.
 --
 -- Masks: no function reads or answers anything it did not; a security definer function is still one with the same search_path. Ways out: no state is added. A busy instance: the plans are made once for each connection,
 -- and each helper's statement is the one it ran.
@@ -892,6 +896,137 @@ AS $function$
 begin
   return (
   select coalesce(sum(l.left_over), 0)::integer from live_infractions(who) l
+  );
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION public.author_veiled(act uuid)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+ SET plan_cache_mode TO 'force_generic_plan'
+ SET jit TO 'off'
+AS $function$
+#variable_conflict use_column
+begin
+  return (
+  select exists (select 1 from post_veils_live v where v.post = author_veiled.act and v.veil = 'author')
+  );
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION public.back_closed(play uuid)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+ SET plan_cache_mode TO 'force_generic_plan'
+ SET jit TO 'off'
+AS $function$
+#variable_conflict use_column
+begin
+  return (
+  select (select s.id from acts s where s.kind = 'spring' and (s.payload ->> 'set') = back_closed.play::text limit 1) is not null
+        or (select tb.id from acts tb where tb.kind = 'take_back' and (tb.payload ->> 'set') = back_closed.play::text limit 1) is not null
+  );
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION public.ban_ends(ban uuid)
+ RETURNS timestamp with time zone
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+ SET plan_cache_mode TO 'force_generic_plan'
+ SET jit TO 'off'
+AS $function$
+#variable_conflict use_column
+begin
+  return (
+  select least(e.ends, l.lifted_at)
+    from acts b
+    cross join lateral (
+      select coalesce((select (r.payload ->> 'until')::timestamptz from acts a join acts r on r.kind = 'appeal_ruling' and r.target_act_id = a.id
+                       where a.kind = 'appeal' and a.target_act_id = b.id and r.payload ? 'until' order by r.created_at desc, r.id desc limit 1),
+                      (b.payload ->> 'until')::timestamptz) as ends
+    ) e
+    cross join lateral (
+      select min(k.created_at) as lifted_at from ban_lifts x join acts k on k.id = x.play where x.ban = b.id and not card_ended(k.id)
+    ) l
+    where b.id = ban_ends.ban and b.kind = 'ban'
+  );
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION public.card_relief(infraction uuid)
+ RETURNS integer
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+ SET plan_cache_mode TO 'force_generic_plan'
+ SET jit TO 'off'
+AS $function$
+#variable_conflict use_column
+begin
+  return (
+  select coalesce(sum(w.points), 0)::integer from warn_reliefs w where w.infraction = card_relief.infraction and not card_ended(w.play)
+  );
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION public.infraction_relief(infraction uuid)
+ RETURNS integer
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+ SET plan_cache_mode TO 'force_generic_plan'
+ SET jit TO 'off'
+AS $function$
+#variable_conflict use_column
+begin
+  return (
+  select coalesce(max(greatest(0, -(r.payload ->> 'points_delta')::integer)), 0)::integer
+    from acts a join acts r on r.kind = 'appeal_ruling' and r.target_act_id = a.id
+    where a.kind = 'appeal' and a.target_act_id = infraction_relief.infraction
+  );
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION public.lockout_ends(spring uuid)
+ RETURNS timestamp with time zone
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+ SET plan_cache_mode TO 'force_generic_plan'
+ SET jit TO 'off'
+AS $function$
+#variable_conflict use_column
+begin
+  return (
+  select least((s.payload ->> 'until')::timestamptz, (select min(e.created_at) from acts e where e.kind = 'card_end' and e.target_act_id = s.id))
+    from acts s
+    where s.id = lockout_ends.spring and s.kind = 'spring' and s.payload ->> 'did' = 'lockedOut'
+  );
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION public.move_expires_at(in_move uuid)
+ RETURNS timestamp with time zone
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+ SET plan_cache_mode TO 'force_generic_plan'
+ SET jit TO 'off'
+AS $function$
+#variable_conflict use_column
+begin
+  return (
+  select coalesce(
+      (select (r.payload ->> 'until')::timestamptz from acts a join acts r on r.kind = 'appeal_ruling' and r.target_act_id = a.id
+       where a.kind = 'appeal' and a.target_act_id = m.id and r.payload ? 'until' order by r.created_at desc, r.id desc limit 1),
+      (m.payload ->> 'expires_at')::timestamptz)
+    from acts m where m.id = in_move and m.kind = 'move'
   );
 end
 $function$;
