@@ -327,6 +327,7 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
   check('a template with substitutions and a literal part holding a digit fires', tpl.length === 1 && tpl[0].prop === 'padding' && /4px/.test(tpl[0].literal), JSON.stringify(tpl));
   check('a template that is a number with its unit fires', f('const s = { fontSize: `${n}px` };').length === 1);
   check('a template of substitutions and steps alone is clean', f('const s = { padding: `var(--kb-glass-space-m) ${x}`, gap: `${a}` };').length === 0);
+  check('a template whose literal parts are only 0 and auto is clean', f('const s = { padding: `0 ${x}`, margin: `0 auto ${x}` };').length === 0, JSON.stringify(f('const s = { padding: `0 ${x}`, margin: `0 auto ${x}` };')));
   check('font-size: 0 fires: the plan\'s row does not list it', tier('.a { font-size: 0; }').length === 1);
 }
 

@@ -751,9 +751,9 @@ function scriptFaults(file, text, names = treeGlassNames()) {
       };
       /* A bare word in a script is data until it is a CSS word of a tier: a step's name given to a controls object (`gap: 's'`) is no length, while a number, a function or a font-weight keyword is read. */
       if (tierTemplate) {
-        /* A template's substitutions are unknown, so its literal parts are read: one holding a digit, or the unit of a substituted number, is a literal. */
+        /* A template's substitutions are unknown, so its literal parts are read: one holding a digit, or the unit of a substituted number, is a literal. A whole word `0`, which every tier allows, is not. */
         if (kind) for (const part of [node.head.text, ...node.templateSpans.map((t) => t.literal.text)]) {
-          if (/\d/.test(part) || /^\s*(?:px|r?em|v[wh]|%)/i.test(part)) out.push({ file, line: lineOf(node), literal: part.trim(), why: `${prop}: a template holding the literal ${JSON.stringify(part.trim())}; ${prop} takes ${LIST[kind]}`, prop, tier: true });
+          if (/\d/.test(part.replace(/(?<![\w.-])0(?![\w.%])/g, '')) || /^\s*(?:px|r?em|v[wh]|%)/i.test(part)) out.push({ file, line: lineOf(node), literal: part.trim(), why: `${prop}: a template holding the literal ${JSON.stringify(part.trim())}; ${prop} takes ${LIST[kind]}`, prop, tier: true });
         }
       } else {
         const readable = ts.isNumericLiteral(node) || /[\d(]/.test(node.text) || (kind === 'font-weight' && /^(?:normal|bold|bolder|lighter)$/i.test(node.text.trim()));
