@@ -2,8 +2,8 @@
 
 Record, written 2026-12-03. The design session with the owner that followed a critique of the glass's design language.
 It covers two steps: the glass's missing token tiers and the check that holds them (step 1), and a new look for the
-glass (step 2). Its plans are `docs/plans/2026-12-03-glass-scales-plan.md` (step 1) and
-`docs/plans/2026-12-03-glass-look-plan.md` (step 2a). Step 2b's plan is written after step 2a merges (§15). Each
+glass (step 2). Its plans are `docs/plans/2026-12-03-glass-scales-plan.md` (step 1),
+`docs/plans/2026-12-03-glass-look-plan.md` (step 2a) and `docs/plans/2026-12-03-glass-screens-plan.md` (step 2b). Each
 decision below was asked one at a time and answered by the owner, except where a section says it is the session's own
 choice; the owner read the list of those choices and answered "Your list looks right".
 
@@ -67,6 +67,13 @@ In order, each quoted or summarized from the owner's answer.
 11. **Two plans now, the third later**: "A is fine" (§15).
 12. **The Lens and the reaction picker get the light.** "Accessing these is sort of 'half-entering' the Glass menu,
     and I feel the light effects would be welcome in these cases." Only the HUD's bar is parked (§6).
+13. **Step 2b's plan now**: "Let's open a PR, merge and continue to 2b's plan." It is written the same day, against
+    the parts as step 2a's plan names them (§15).
+14. **Ambient glow goes, earned glow stays.** Step 2b's survey found that the HUD, the Vending Machine and the
+    Settlement, which the owner had called successful as they are, hold much of the glow the look removes. Asked with
+    a picture of the HUD with and without its glows, the owner chose "Ambient goes, earned stays": a halo that is
+    only atmosphere goes everywhere, those screens included, and their layout, colors and shapes are untouched; the
+    one bloom is also drawn on what was just earned, the Settlement's new rank, new pip and Turn, in gold (§8).
 
 ## 3. The look
 
@@ -87,6 +94,8 @@ whole rule, and it is what separates this from the round the owner called layer 
   and ends at a cyan slash, which has no glow. A fact strip may hang under it ("Day 12 of 30 · settles at 08:00 UTC").
 - **Cyan.** Ink and a bar for the current thing, a border for the primary action, a fill only under the pointer or
   the keys (§8).
+- **Bloom.** Drawn in three places and nowhere else: under the lit control, at a seam's hot spot, and behind what a
+  player was just given, in gold. Every other halo goes.
 
 Kept from the glass as it shipped: violet and cyan, the smoke as an idea, the skew, the chamfer, the seam, Anton and
 Barlow Condensed, and the meanings of cyan, gold and Salty pink.
@@ -216,7 +225,13 @@ Four states, each drawn one way everywhere.
 - **The focus ring stays.** The 3px white outline is drawn on a focused control as today, with the fill.
 - **Selected is never a fill.** Every tab row that marks its selection with the primary button's fill and glow moves
   to cyan ink and a bar.
-- **Gold and Salty pink keep their meanings** and their own lit forms (a New Character slot lights gold).
+- **Gold and Salty pink keep their meanings** and their own lit forms (a New Character slot lights gold). Step 2b's
+  plan reads this as: gold follows cyan's model, a border and ink at rest and a fill when lit; a spend (the HUD's
+  Hand, the Vending Machine's Buy and Your Hand, the play form's Play) stays a Salty fill at rest, since Salty's fill
+  says the press costs, and brightens when lit. The session's own reading (§17).
+- **The bloom is earned or lit.** A glow at rest is drawn only behind what was just earned (§2, item 14). A light
+  that marked a state (an armed card, a chosen tile, a selected card) becomes the border, frame or fill that already
+  says it.
 - `e2e/glass-hover.spec.ts` already holds every control to a visible change on hover; the lit state satisfies it.
 
 ## 9. The shared parts
@@ -228,10 +243,11 @@ only, and replaces the copies named.
 | Part | What it is | Replaces |
 |---|---|---|
 | `Pane` | A pane: frosted face, lit edge, a chamfer placement (`panel`, `dialog`, `none`) | `.kb-glass-cut-panel` and `.kb-glass-cut-dialog` as panes; the frame of every overlay and float (`Frame.tsx`) |
-| Title lockup | `PageHead`, redrawn: slab, slash, leaning title, optional fact strip | `PageHead`'s present layout; its `count` and `eyebrow` become the fact strip; Vending's and the account pages' own `h1`s (step 2b) |
+| Title lockup | `PageHead`, redrawn: slab, slash, leaning title, optional fact strip | `PageHead`'s present layout; its `count` and `eyebrow` become the fact strip; the account pages' own `h1`s and the four titles of §17 (step 2b). The Vending Machine's title stays its own (§17) |
 | `Tabs` | A row or a column of tabs with the ARIA and the keys, as links or buttons | The sixteen tab rows of §1 (step 2b; Season's in step 2a, as the part's first caller) |
 | `Tag` | The skewed chip, with a tone (`yours`, a class's colors, `outline`) | `ClassChip`, the two local class chips, "Yours" (step 2b; Season's in step 2a) |
 | `Stat` | A label and its value, in a list | `dl.kb-roster-facts`, `dl.kb-turn-facts`, `.kb-acct-row`, `.kb-settled-line` (step 2b) |
+| `Choice` | A row of native radios, each drawn as a tab's face | The radios of the appearance rows, the class cards, the rewind points and the play form (added by step 2b's plan) |
 | `Seam` | §7 | `.kb-glass-seam-glow` and `-core`; the menu bar's border and shadow |
 | The lit state | §8, as rules on `.kb-glass-button`, on `Tabs`' tabs and on a class a screen's own control takes | Every screen's own hover glow (step 2b) |
 
@@ -290,7 +306,9 @@ A tier is a closed list of steps with names. A declaration in a tier takes a ste
 
 **Step 2 lands the tiers the look defines**, and the check grows to hold them when the last literal of each is gone
 (the end of step 2b): the edge (one weight, three strengths), the glass fills, the bloom (one), and color mixed at a
-strength (a short list of strengths in place of eighteen).
+strength (a short list of strengths in place of eighteen). Step 2b's plan gives the lists: three edge strengths and
+four line weights, of which the edge's is the thinnest; the fills of step 2a; one bloom in three tones; five
+strengths.
 
 **The check** is `tools/check-ui-tokens.mjs`, extended, with `tools/test-ui-tokens.mjs` driving each new branch red.
 
@@ -350,8 +368,8 @@ The cost, accepted: the HUD and the Vending Machine shift by a few pixels in ste
   drifting haze, lit cool from above and violet from the floor; frosted panes that answer one light; cyan ink and a
   bar for the current, a cyan border for the primary action, a cyan fill only under the pointer or the keys; gold for
   the ready and earned, Salty pink for loss; buttons, tabs and tags skewed, panes chamfered; no rounded pills, and no
-  glow but the lit control's and the seam's hot spot. Step 2a's build makes the edit; the owner approves the words in
-  its review.
+  glow but the lit control's, the seam's hot spot and what was just earned. Step 2a's build makes the edit; the owner
+  approves the words in its review.
 - **The two-worlds design, section 2** (the look of the glass) and the boards of
   `docs/research/2026-10-29-two-worlds/`: the smoke's two blurred layers, the title's halo and the glowing selection
   are replaced by §3. Both are records and are left as written; this design is the later word.
@@ -374,16 +392,17 @@ The cost, accepted: the HUD and the Vending Machine shift by a few pixels in ste
 |---|---|---|
 | 1 | Type roles, spacing scale, layout measures and shape roles at today's values; world labels; the extended check | `2026-12-03-glass-scales-plan.md` |
 | 2a | The air, panes, the light, the seam, the lockup, the button's looks, the lit state, `Tabs`, `Tag` and `Stat` as parts, Season moved onto them, the guards' pane term, `PRODUCT.md` | `2026-12-03-glass-look-plan.md` |
-| 2b | Every screen moves onto the parts; each screen's own glow, tab row, chip and panel goes; the edge, fill, bloom and strength tiers join the check with no allowlist | Written after 2a merges |
+| 2b | Every screen moves onto the parts; each screen's own glow, tab row, chip and panel goes; the edge, fill, bloom and strength tiers join the check with no allowlist | `2026-12-03-glass-screens-plan.md` |
 | 3 and on | The game patterns the critique named (pause-menu tiles, a prompt legend, an options list in place of native selects, character select) | Not designed here |
 
 Between 2a and 2b the shell, the page head, every `GlassButton` and Season wear the new look while every other screen's
 own cards and chips still wear the old one. That is a first step of the full design, with what follows named here.
 
-Step 2b's plan is written by a short design session once 2a's parts exist, because it rewrites about forty call
-sites against those parts' props and classes. Its scope is §9's "Replaces" column and the survey's list: the sixteen
-tab rows, the three class chips and "Yours", the four stat patterns, the screens' own buttons, the twelve literal
-chamfers' panels, and the glow in the twenty stylesheets that hold it.
+Step 2b's plan was to wait for 2a's parts, because it rewrites about forty call sites against those parts' props and
+classes. The owner asked for it the same day (§2, item 13), so it is written against the parts as step 2a's plan
+names them and says how a difference in the build is read. Its scope is §9's "Replaces" column and the survey's
+list: the sixteen tab rows, the three class chips and "Yours", the four stat patterns, the screens' own buttons and
+panels, and the glow in the twenty stylesheets that hold it.
 
 ## 16. The rules this was checked against
 
@@ -423,3 +442,11 @@ chamfers' panels, and the glow in the twenty stylesheets that hold it.
   in step 1's PR show both ends.
 - **Whether the Vending Machine's title fits at the `display` role.** Its 78px is capped by its column's width today.
   Step 1 keeps the cap and takes the role; the before and after pictures settle it.
+- **The session's readings of "Ambient goes, earned stays"** (§2, item 14), each for the owner to confirm or reverse
+  in step 2b's review, where the pictures show them. A spend stays a Salty fill at rest, and gold follows cyan's
+  model (§8). The Vending Machine's title keeps its place, its gold and its shape, loses its halo and does not take
+  the lockup, which reverses one cell of §9's table as first written. The HUD's recast flare, when a new mask takes
+  its plate, keeps its white edge and loses its glow: a recast is not earned.
+- **Settings' side column.** The reference board draws Settings with tabs down the side; the page today is five
+  sections under one another. Step 2b's plan makes the column links to the sections and keeps every section on the
+  page. Turning the sections into separate views is a change to how the page works and was not asked.

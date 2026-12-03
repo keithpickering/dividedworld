@@ -4,7 +4,7 @@ Record, written 2026-12-03. Carries out step 2a of `docs/plans/2026-12-03-glass-
 cited as §N), task by task: the air, panes and their place in the contrast guards, the light, the seam, the title
 lockup, the controls' looks and the lit state, and `Tabs`, `Tag` and `Stat` as parts, with Season as the one screen
 moved onto them. It starts after `docs/plans/2026-12-03-glass-scales-plan.md` (step 1) has merged, and reads its
-tokens. Step 2b, every other screen, is planned after this merges (§15).
+tokens. Step 2b, every other screen, is `docs/plans/2026-12-03-glass-screens-plan.md`.
 
 The look's reference is `docs/research/2026-12-03-glass-language/glass-look.html`. Where it and the design disagree,
 the design wins on what is decided and the board on how it looks. It is a reference, not code to copy: its numbers
@@ -80,7 +80,7 @@ Named once here. Each color is a token in both keys of `glass.json`, with a plai
 | `--kb-glass-light-edge` | `rgba(225, 247, 255, 0.95)` | The light's highlight on an edge |
 | `--kb-glass-lit-hi`, `-lit-lo` | `#58ecff`, `#10c3e0` | The lit fill, above and below the neon |
 | `--kb-glass-lit-shine` | `rgba(255, 255, 255, 0.5)` | The light's highlight on a lit fill |
-| `--kb-glass-bloom` | the neon at 0.4 | The one bloom: under a lit control, at a seam's hot spot |
+| `--kb-glass-bloom` | the neon at 0.4 | The one bloom: under a lit control, at a seam's hot spot (step 2b adds its Salty and gold tones, and what was just earned) |
 | `--kb-glass-seam-dim`, `-seam-mid`, `-seam-hot` | `#1b3048`, `#2b6c9e`, `#f6feff` | The seam, from its ends to its hot spot (the neon text sits between mid and hot) |
 
 In the high key every fill is the opaque ground, every edge the key's text color, and the light's three highlights and
