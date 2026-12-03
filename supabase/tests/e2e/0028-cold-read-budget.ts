@@ -85,6 +85,14 @@
  * moved the base figures by up to 0.28 MB when the shapes were made first). The figures of the new cases were measured on a local Postgres 17.11 (the Ubuntu PGDG build), by the rule
  * above, with their budgets at 0 (the red run) before they were set; they are to be confirmed against the workflow's sql job, and a figure that run measures differently is the one
  * its budget is changed to. Three pages measure the same on plain and full (index_page, board_page and profile_page), their plans not depending on what the data holds.
+ *
+ * The helpers a read reaches (cold reads, Task 2; the design's section 6). A `language sql` function that Postgres does not inline is planned again on every call, so a screen read
+ * that calls one pays for it on every request however well its own plans are kept. `calledSqlFunctions` makes each case's call once on a fresh connection, in one transaction, and
+ * answers the name of every `language sql` function in `public` whose `pg_stat_get_xact_function_calls` is above zero afterward (tools/test-sql.mjs sets track_functions = all on
+ * every clone). Postgres counts only a call it did not inline, so the list is exactly the `language sql` functions the read ran as functions. Over every case in BUDGETS, those names
+ * less `SQL_EXEMPT` must be empty (`sqlFunctionFaults`); an exemption is a `(name, reason)` whose reason says what needs the function to stay `language sql` (a policy or an index
+ * reads it, or it must stay inlinable where a screen read does not reach it) and holds at least `MIN_REASON` characters. The check sees what the fixtures reach, so the full cases are
+ * what keep a helper only a rare branch calls from being missed.
  * Reads only the scratch database tools/test-sql.mjs made (scratchUrl refuses any other); run by tools/test-sql.mjs.
  */
 import { test } from 'node:test';
@@ -394,6 +402,49 @@ export function contexts(call: string, as: string, most = 12): string {
     from pg_statistic s join pg_class c on c.oid = s.starelid where c.relnamespace = 'public'::regnamespace group by starelid, c.reltuples order by sum(pg_column_size(s.*)) desc limit ${most};`);
 }
 
+/**
+ * The names of the `language sql` functions in `public` that one call ran as functions: on one fresh connection, in one transaction, becomes the account, makes the call once and
+ * unbecomes, then reads `pg_stat_get_xact_function_calls` for every such function (a function Postgres inlined is never called as one, so it has no count). Sorted. Each line is
+ * tagged so that psql's own lines (`BEGIN`) are never read as a name.
+ */
+export function calledSqlFunctions(call: string, as: string): string[] {
+  requireRecorded();
+  const out = sql(`
+    begin;
+    do $cold$ begin perform ${becomes(as)}; perform ${call}; perform tests.unbecome(); end $cold$;
+    select 'sqlfn:' || p.proname from pg_proc p join pg_language l on l.oid = p.prolang
+    where p.pronamespace = 'public'::regnamespace and l.lanname = 'sql' and pg_stat_get_xact_function_calls(p.oid) > 0 order by p.proname;
+    commit;`);
+  return [...new Set(out.split(/\r?\n/).filter((l) => l.startsWith('sqlfn:')).map((l) => l.slice('sqlfn:'.length)))].sort();
+}
+
+/** The fewest characters a reason on `SQL_EXEMPT` may have. */
+export const MIN_REASON = 20;
+/**
+ * Functions a screen read reaches that stay `language sql`, each with its reason: `(name, reason)`. A function belongs here only when something needs it as `language sql`
+ * (a policy or an index reads it, or it must stay inlinable where a screen read does not reach it); the others become `plpgsql` with a kept plan, or inline (0466).
+ */
+export const SQL_EXEMPT: ReadonlyArray<readonly [string, string]> = [];
+
+/** One line for each exemption whose reason is shorter than MIN_REASON characters (trimmed), and for each name listed twice. */
+export function exemptionFaults(exempt: ReadonlyArray<readonly [string, string]>): string[] {
+  const out = exempt.filter(([, why]) => why.trim().length < MIN_REASON).map(([n, why]) => `${n}: its exemption reason is ${why.trim().length} characters, under ${MIN_REASON}`);
+  const seen = new Set<string>();
+  for (const [n] of exempt) { if (seen.has(n)) out.push(`${n}: it is on the exemption list twice`); seen.add(n); }
+  return out;
+}
+
+/**
+ * One line for each `language sql` function a case reached that is not exempt, naming one case that reached it. `reached` is the names each case's call ran, by the case's key
+ * (the first case in the order given is the one named).
+ */
+export function sqlFunctionFaults(reached: Record<string, string[]>, exempt: ReadonlyArray<readonly [string, string]>): string[] {
+  const free = new Set(exempt.map(([n]) => n));
+  const first = new Map<string, string>();
+  for (const [key, names] of Object.entries(reached)) for (const n of names) if (!free.has(n) && !first.has(n)) first.set(n, key);
+  return [...first].sort(([a], [b]) => (a < b ? -1 : 1)).map(([n, key]) => `${n}: it is a language sql function that ${key} ran as a function (not inlined); make it plpgsql with a kept plan, or inline it, or list it in SQL_EXEMPT with its reason`);
+}
+
 /** The fixtures a case is measured on: `base` (the first, with a persona and plays on a thread of twenty posts), `plain` and `full` (`makeShapes`). */
 type FixtureName = 'base' | 'plain' | 'full';
 /** Every fixture's ids, which a case's call and caller read. */
@@ -429,26 +480,32 @@ export const caseName = (key: string): string => key.replace(/ \((?:plain|full)\
  * Before, for #968 (run 45475266814 on c1d072b), the catalog cache began to be counted by what it uses: a function whose call took the cache past a block fell by
  * 1.5 to 2 MB. Counted by blocks, board_page had moved by 2 MB twice, once for a change (0403_departed_personas.sql's two indexes) and once for no change at all,
  * by whether an analyze had run; both were one new block of CacheMemoryContext, which this count no longer reads.
+ * Raised for 0466_screen_helpers_keep_plans.sql (docs/plans/2026-12-03-cold-reads-plan.md, Task 2), which makes the helpers the reads call `plpgsql` with kept plans, so a connection keeps their plans too (measured on a
+ * local Postgres 17.11 by the rule above, as the other figures of 2026-12-03 are; to be confirmed against the workflow's sql job). Before it, locally: alerts_page 5.360, board_page 9.070, boot 6.160, index_page 5.682, log_page
+ * 13.560, my_characters_page 3.465, profile_page 5.759, record_page 5.617, search_posts 5.347, search_threads 5.833, thread_page 14.897 MB, and the plain and full cases as the table of each run says. A budget moved only where its
+ * measurement was over it: alerts_page (5.4 to 6.0; full 6.0 to 6.4), board_page (9.5 to 10.0; plain and full 9.3 to 10.0), boot (6.4 to 6.8; plain 6.6 to 7.0; full 6.8 to 7.4), index_page (5.9 to 6.3; plain and full 6.3 to 6.7),
+ * log_page (13.7 to 14.8; plain 13.5 to 14.2; full 13.9 to 14.9), my_characters_page (3.6 to 4.0), profile_page (5.8 to 6.6; plain and full 6.2 to 6.8), record_page (5.7 to 6.4), search_posts (5.6 to 6.4), search_threads (6.1 to 6.7)
+ * and thread_page (15.1 to 16.2; plain 15.4 to 16.6; full 17.2 to 18.9). The others were inside theirs and stay.
  * The plain and full cases (2026-12-03): the header says where their figures come from. As who: the reader (an account of that fixture) for every page but `boot` on the plain fixture, which a new account with no
  * character reads, so that no part of a signed-in player's page is there to plan, and `profile_page`, which on the plain fixture is a plain character read by the other account.
  */
 export const BUDGETS: Record<string, Case[]> = {
-  alerts_page: [budget(() => 'public.alerts_page(null)', player, 5.4), onPlain(() => 'public.alerts_page(null)', reader, 5.6), onFull(() => 'public.alerts_page(null)', reader, 6.0)],
-  board_page: [budget((f) => `public.board_page('${f.board}', 1, array[]::text[])`, player, 9.5), onPlain((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 9.3), onFull((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 9.3)],
-  boot: [budget(() => 'public.boot()', player, 6.4), onPlain(() => 'public.boot()', (f) => f.newcomer, 6.6), onFull(() => 'public.boot()', reader, 6.8)],
+  alerts_page: [budget(() => 'public.alerts_page(null)', player, 6.0), onPlain(() => 'public.alerts_page(null)', reader, 5.6), onFull(() => 'public.alerts_page(null)', reader, 6.4)],
+  board_page: [budget((f) => `public.board_page('${f.board}', 1, array[]::text[])`, player, 10.0), onPlain((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 10.0), onFull((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 10.0)],
+  boot: [budget(() => 'public.boot()', player, 6.8), onPlain(() => 'public.boot()', (f) => f.newcomer, 7.0), onFull(() => 'public.boot()', reader, 7.4)],
   drive_gifts_page: [budget(() => `public.drive_gifts_page(gen_random_uuid(), now(), 'ffffffff-ffff-ffff-ffff-ffffffffffff')`, player, 2.3)],
-  index_page: [budget(() => 'public.index_page()', player, 5.9), onPlain(() => 'public.index_page()', reader, 6.3), onFull(() => 'public.index_page()', reader, 6.3)],
-  log_page: [budget(() => 'public.log_page(null)', player, 13.7), onPlain(() => 'public.log_page(null)', reader, 13.5), onFull(() => 'public.log_page(null)', reader, 13.9)],
-  my_characters_page: [budget(() => 'public.my_characters_page()', player, 3.6)],
-  profile_page: [budget((f) => `public.profile_page('${f.theirs}')`, player, 5.8), onPlain((f) => `public.profile_page('${f.theirs}')`, reader, 6.2), onFull((f) => `public.profile_page('${f.theirs}')`, reader, 6.2)],
+  index_page: [budget(() => 'public.index_page()', player, 6.3), onPlain(() => 'public.index_page()', reader, 6.7), onFull(() => 'public.index_page()', reader, 6.7)],
+  log_page: [budget(() => 'public.log_page(null)', player, 14.8), onPlain(() => 'public.log_page(null)', reader, 14.2), onFull(() => 'public.log_page(null)', reader, 14.9)],
+  my_characters_page: [budget(() => 'public.my_characters_page()', player, 4.0)],
+  profile_page: [budget((f) => `public.profile_page('${f.theirs}')`, player, 6.6), onPlain((f) => `public.profile_page('${f.theirs}')`, reader, 6.8), onFull((f) => `public.profile_page('${f.theirs}')`, reader, 6.8)],
   queue_page: [budget(() => 'public.queue_page()', admin, 4.1)],
-  record_page: [budget((f) => `public.record_page('${f.mine}', 'post', 1)`, player, 5.7)],
+  record_page: [budget((f) => `public.record_page('${f.mine}', 'post', 1)`, player, 6.4)],
   results_page: [budget(() => 'public.results_page(1, 1)', player, 0.7)],
-  search_posts: [budget(() => `public.search_posts('post', null, null, null, null, false, null, null, 5)`, player, 5.6)],
+  search_posts: [budget(() => `public.search_posts('post', null, null, null, null, false, null, null, 5)`, player, 6.4)],
   search_suggest: [budget(() => `public.search_suggest('co', null, null, false, 5)`, player, 3.0)],
-  search_threads: [budget(() => `public.search_threads('cold', null, null, null, null, false, null, null, 5)`, player, 6.1)],
+  search_threads: [budget(() => `public.search_threads('cold', null, null, null, null, false, null, null, 5)`, player, 6.7)],
   season_page: [budget(() => `public.season_page('rankings', null, null, 1)`, player, 2.7)],
-  thread_page: [budget((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, player, 15.1), onPlain((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 15.4), onFull((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 17.2)],
+  thread_page: [budget((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, player, 16.2), onPlain((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 16.6), onFull((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 18.9)],
   updates_page: [budget(() => 'public.updates_page(null, null, null)', player, 2.1)],
 };
 /** The cases with every one on the base fixture before any other, each group in the order it came: the plain and full fixtures are made when the first case on one is reached. */
@@ -514,6 +571,60 @@ test('every screen function keeps within its budget on a cold read, and no budge
   const where = over.map(({ key, c }) => `\n${key}, its largest contexts on a cold read:\n${contexts(c.call(ids), c.as(ids))}`).join('');
   assert.deepEqual(faults, [], `${faults.join('\n')}\nmeasured:\n${table}${where}`);
   console.log(`measured (MB kept by a fresh connection after the first call):\n${table}`);
+});
+
+test('no screen read runs a language sql function as a function, but the ones listed with a reason', () => {
+  const f = fixture();
+  const ids: Ids = { base: f, get plain() { return shapes().plain; }, get full() { return shapes().full; } };
+  const names = screenNames(sql);
+  const cases = names.flatMap((n) => (BUDGETS[n] ?? []).map((c) => ({ key: caseKey(n, c), c })));
+  assert.deepEqual(exemptionFaults(SQL_EXEMPT), []);
+  const reached: Record<string, string[]> = {};
+  for (const { key, c } of orderBaseFirst(cases)) reached[key] = calledSqlFunctions(c.call(ids), c.as(ids));
+  const faults = sqlFunctionFaults(reached, SQL_EXEMPT);
+  assert.deepEqual(faults, [], faults.join('\n'));
+});
+
+test('exemptionFaults holds the reason to 20 characters and names a name listed twice', () => {
+  assert.deepEqual(exemptionFaults([['a', 'x'.repeat(20)], ['b', 'x'.repeat(19)], ['c', `  ${'x'.repeat(19)}  `], ['d', '']]), [
+    `b: its exemption reason is 19 characters, under 20`, `c: its exemption reason is 19 characters, under 20`, `d: its exemption reason is 0 characters, under 20`]);
+  assert.deepEqual(exemptionFaults([['a', 'x'.repeat(20)], ['a', 'y'.repeat(20)]]), ['a: it is on the exemption list twice']);
+  assert.deepEqual(exemptionFaults([]), []);
+});
+
+test('sqlFunctionFaults names each function not exempt with the first case that reached it', () => {
+  const reached = { 'p (plain)': ['h1', 'h2'], 'p (full)': ['h2', 'h3'], q: [] as string[] };
+  const named = sqlFunctionFaults(reached, []);
+  assert.equal(named.length, 3);
+  assert.match(named[0]!, /^h1: .* that p \(plain\) ran as a function/u);
+  assert.match(named[1]!, /^h2: .* that p \(plain\) ran as a function/u, 'the first case in order is the one named');
+  assert.match(named[2]!, /^h3: .* that p \(full\) ran as a function/u);
+  assert.deepEqual(sqlFunctionFaults(reached, [['h1', 'x'.repeat(20)], ['h2', 'x'.repeat(20)], ['h3', 'x'.repeat(20)]]), []);
+  assert.equal(sqlFunctionFaults(reached, [['h2', 'x'.repeat(20)]]).length, 2);
+});
+
+test('the helper check names a planted language sql function a read calls, and not once it is exempt or plpgsql', () => {
+  const f = fixture();
+  const read = 'public.cold_poison_read()';
+  const plant = (lang: 'sql' | 'plpgsql') => sql(`
+    create or replace function public.cold_poison_helper(x integer) returns integer language ${lang} stable set search_path = public, pg_temp
+      as $p$ ${lang === 'sql' ? 'select x + 1' : 'begin return x + 1; end'} $p$;
+    create or replace function public.cold_poison_read() returns integer language plpgsql stable set plan_cache_mode = force_generic_plan
+      as $p$ begin return public.cold_poison_helper(1); end $p$;
+    grant execute on function public.cold_poison_read() to authenticated; revoke execute on function public.cold_poison_read() from public, anon;`);
+  const faults = (exempt: ReadonlyArray<readonly [string, string]>) => sqlFunctionFaults({ cold_poison_read: calledSqlFunctions(read, f.player) }, exempt);
+  try {
+    plant('sql');
+    const named = faults([]);
+    assert.equal(named.length, 1, JSON.stringify(named));
+    assert.match(named[0]!, /^cold_poison_helper: .* that cold_poison_read ran as a function/u);
+    assert.deepEqual(faults([['cold_poison_helper', 'planted by the helper check poison']]), [], 'with its name on the exemption list it is not named');
+    plant('plpgsql');
+    assert.deepEqual(calledSqlFunctions(read, f.player), [], 'a plpgsql function is not a language sql function');
+    assert.deepEqual(faults([]), [], 'replaced by plpgsql it is not named');
+  } finally {
+    sql('drop function if exists public.cold_poison_read(); drop function if exists public.cold_poison_helper(integer)');
+  }
 });
 
 /** Whether a document part holds anything: a non-empty array or object, or any other value but null. */

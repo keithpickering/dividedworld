@@ -48,12 +48,14 @@ create function pg_temp.seq_scans(plan jsonb, rel text, under text[] default nul
   where n ->> 'Node Type' = 'Seq Scan' and n ->> 'Relation Name' = rel and (filter_like is null or coalesce(n ->> 'Filter', '') like filter_like)
 $$;
 
--- The statement of a function, from its definition: the body of a `language sql` function, between the dollar quotes.
+-- The statement of a function, from its definition: the body of a `language sql` function, between the dollar quotes; of a `plpgsql` one (post_play_ids, since 0466) the statement
+-- between its `begin return query` and its `end`.
 create function pg_temp.sql_body(fn regprocedure) returns text language plpgsql as $$
 declare def text := pg_get_functiondef(fn); body text;
 begin
   body := substring(def from E'(?s)\\$function\\$\\n?(.*?)\\n?\\$function\\$');
   if body is null then raise exception 'the statement of % is not found in its definition: the scale test cannot read its plan', fn; end if;
+  body := regexp_replace(regexp_replace(body, '^\s*#variable_conflict[^\n]*\s*begin\s*return query\s*', ''), ';\s*end\s*$', '');
   return body;
 end $$;
 
