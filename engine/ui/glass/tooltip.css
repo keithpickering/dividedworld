@@ -2,6 +2,8 @@
  * The glass tooltip (Tooltip.tsx): a small panel on the glass's tokens, fixed to the window at the place the component measured.
  * It takes no pointer and no focus. The tokens carry light and dark and the high-contrast keys; forced colors gets system colors.
  */
+/* world: glass */
+
 .kb-tooltip-wrap {
   position: fixed;
   inset: 0;

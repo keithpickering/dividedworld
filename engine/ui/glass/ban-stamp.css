@@ -8,6 +8,8 @@
  * it: the stamp drops from large and transparent onto the portrait, and the portrait is nudged a few pixels at impact. Scale is its own
  * property, so the rotation stays. Under Off the component never sets `data-kb-slam`, so the stamp is simply there.
  */
+/* world: glass */
+
 .kb-ban-stamp {
   --kb-ban-t: 720ms;
   position: absolute;

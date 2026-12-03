@@ -3,6 +3,7 @@
  * owner's brief: no card, mark, neon, gold or pink, nothing animated. Every color is a glass token that is neither a mark's nor a game's: text, its pale link ink, the
  * field colors. Report.test.tsx holds the entry's and the note's rules to that list.
  */
+/* world: glass */
 
 /* ---- Report to admins: the plain link ---- */
 
@@ -100,9 +101,17 @@
 
 .kb-hidden-own-words {
   margin: 0 0 14px;
-  font: var(--kb-size-body) / var(--kb-line) var(--kb-font-body);
   color: var(--kb-glass-text);
 }
+
+/* world: board */
+
+/* The player's own hidden words are set in the board's body type, as the post showed them. */
+.kb-hidden-own-words {
+  font: var(--kb-size-body) / var(--kb-line) var(--kb-font-body);
+}
+
+/* world: glass */
 
 .kb-hidden-own p {
   margin: 0;
@@ -232,6 +241,8 @@
 :where(:root[data-kb-layout='phone']) .kb-report-said {
   font-size: var(--kb-glass-size-phone-body);
 }
+
+/* world: board */
 
 /* ---- a plain button that is drawn as a link (the app's own are <button>s where they open a dialog) ---- */
 

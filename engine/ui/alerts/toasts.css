@@ -7,6 +7,8 @@
  * The column is outside the HUD (it is not drawn at the board's scale), and stands on the HUD's measured height (Hud.tsx sets --kb-hud-measured).
  * It lets a press through wherever there is no toast.
  */
+/* world: glass */
+
 .kb-toasts {
   position: fixed;
   right: 34px;

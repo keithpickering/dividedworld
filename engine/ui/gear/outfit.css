@@ -6,6 +6,8 @@
  * width because the slot is an inline-size container (postbit.css, profile.css), so the cap may stand above the slot and the same
  * distance of every other side counts. The parent MUST set `container-type: inline-size` (cqw resolves against it); both slots do. The square's layer is cut at its own edge.
  */
+/* world: board */
+
 .kb-outfit {
   position: absolute;
   inset: 0;

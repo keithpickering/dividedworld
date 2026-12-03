@@ -14,6 +14,7 @@
  * (--kb-font-body, --kb-size-small, --kb-radius, --kb-radius-inner), because the theme is not on the page yet.
  * The meter is 192 by 24 where the banner's is 96 by 12: edges, padding and the inset line double, blocks are 16px with 4px gaps.
  */
+/* world: board */
 
 /* The page's own background governs once the splash is taken out of the document. */
 html:has(#kb-splash),

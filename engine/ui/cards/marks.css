@@ -9,6 +9,8 @@
  * with the card's progress, a gold notch and a still corner sign. Every color is a glass token, or the card's own
  * (`--kb-mark-color`, `--kb-mark-ink`, inline), with the card's alignment choosing the border when it chose no ink.
  */
+/* world: glass */
+
 .kb-marks-anchor {
   position: relative;
   /* The strip is out of the flow but takes its measured width here, so the row's words keep clear of it. */
@@ -407,6 +409,8 @@
   /* Always room for the strip's tile, so a play landing never makes the banner taller. */
   min-height: var(--kb-meta-tile);
 }
+/* world: board */
+
 .kb-board-banner-marks {
   flex: 0 0 auto;
   /* The title's top margin is 1em above its bottom one, so its line sits half an em below the banner's middle: the strip follows it. */
@@ -425,6 +429,8 @@
 .kb-thread-stickies > tr:last-child > td {
   border-bottom: 3px double var(--kb-rule);
 }
+
+/* world: glass */
 
 .kb-callout-got:hover {
   border-color: var(--kb-glass-text-hi);

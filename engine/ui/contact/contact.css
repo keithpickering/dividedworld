@@ -4,6 +4,8 @@
  * that is a web address is a secondary GlassButton; an email address is the link itself, as text that is selectable and wraps rather than
  * widening a phone. Sizes are the glass's tokens, never px (engine/ui/glass/board.test.tsx reads this file).
  */
+/* world: glass */
+
 .kb-contact-list {
   max-width: 920px;
   margin: 0;

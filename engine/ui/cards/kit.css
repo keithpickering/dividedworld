@@ -3,6 +3,8 @@
  * inheriting them, because a kit is drawn into the Lens, not into the glass itself, and would
  * otherwise take the 2003 board's body face. A card's color arrives as `--kb-tag`; with none, the glass's sweet.
  */
+/* world: glass */
+
 .kb-kit {
   display: flex;
   flex-wrap: wrap;

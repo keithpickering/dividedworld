@@ -1,4 +1,6 @@
 /* The bar a folded post's row hides behind: a table header's look (base.css `.kb-table th`) across the post, creased over the row that swings under it. */
+/* world: board */
+
 .kb-fold-bar {
   position: relative;
   z-index: 2;

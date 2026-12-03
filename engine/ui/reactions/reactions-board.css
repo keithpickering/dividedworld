@@ -1,4 +1,6 @@
 /* The React board's page (Picker.board.stories.tsx): the board's own white page, the post at the board's place on it. */
+/* world: board */
+
 .kb-react-board {
   min-height: 100vh;
   box-sizing: border-box;

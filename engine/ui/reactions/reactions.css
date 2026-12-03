@@ -1,4 +1,6 @@
 /* Reactions under a post: meta tiles (glass/meta-tile.css; the chips below are MoveNotice's and the front door's), and the picker, the glass's. */
+/* world: board */
+
 /* How far a pending tile's grace ring stands out from the tile (below): the row keeps that much clear around each tile, so the ring never meets a neighbor. */
 :root {
   --kb-grace-reach: 6px;
@@ -69,6 +71,8 @@
   padding: var(--kb-grace-reach) 0;
 }
 
+/* world: glass */
+
 /* A reaction's tile: the line is a calm, with no glow; the emoji take the system's emoji faces before the body face. */
 .kb-reaction {
   --kb-meta-line: var(--kb-glass-text-2);
@@ -76,13 +80,23 @@
   white-space: nowrap;
 }
 
+/* world: board */
+
+/* The emoji take the board's emoji faces (the tile is the glass's, the face list the board's). */
 .kb-reaction .kb-reaction-emoji {
   font-family: var(--kb-font-emoji);
 }
 
+/* Your own kind: the ring's ink is the post's own, a board token, named here for the glass's ring below. */
+.kb-reaction[data-kb-own] {
+  --kb-reaction-own-ink: var(--kb-fg);
+}
+
+/* world: glass */
+
 /* Your own kind: a ring (the ground's gap, then the ink), on your screen only. */
 .kb-reaction[data-kb-own] {
-  box-shadow: 0 0 0 2px var(--kb-glass-ground), 0 0 0 4px var(--kb-fg);
+  box-shadow: 0 0 0 2px var(--kb-glass-ground), 0 0 0 4px var(--kb-reaction-own-ink);
 }
 
 /* Inside the glass --kb-fg is not the ground's ink: the ring is the glass's own. */
@@ -92,10 +106,14 @@
 }
 
 /* Focus on your own kind: the ring stays, and the outline stands beyond it in the post's ink (meta-tile.css's white ring would vanish on a white post, and its ink doubling is the shadow the ring takes). */
+/* world: board */
+
 .kb-reaction[data-kb-own]:focus-visible {
   outline-color: var(--kb-fg);
   outline-offset: 7px;
 }
+
+/* world: glass */
 
 .kb-lens .kb-reaction[data-kb-own]:focus-visible,
 .kb-updates-acts .kb-reaction[data-kb-own]:focus-visible {

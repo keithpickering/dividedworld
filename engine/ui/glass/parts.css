@@ -4,6 +4,7 @@
  * values are swapped in on the element, through a `:where` rule, because the root's tokens the
  * instance's theme writes inline cannot be outranked by any stylesheet rule but an element's own.
  */
+/* world: glass */
 
 /* ---- the page head ---- */
 

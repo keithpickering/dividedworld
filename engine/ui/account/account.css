@@ -12,6 +12,7 @@
  * large-text size. On the Phone board's layout, which is also the glass's one column at 150% text and up
  * (engine/ui/glass/board.ts), the rows are one column at the phone's sizes and controls 48px tall.
  */
+/* world: glass */
 
 .kb-acct {
   min-width: 0;
@@ -691,6 +692,14 @@
   cursor: default;
 }
 
+/* The glass's own frame around the miniature of the board; the miniature itself is below, in the board's world. */
+.kb-tp-big {
+  border: 1.5px solid color-mix(in srgb, var(--kb-glass-text-hi) 70%, transparent);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--kb-glass-neon) 30%, transparent);
+}
+
+/* world: board */
+
 /*
  * The miniature draws the chosen theme's own tokens, which the picker sets on it as --tp-* (ThemePicker.tsx): the page wears the player's
  * current theme, so nothing in here reads a --kb token. Its type is the board's.
@@ -705,8 +714,6 @@
   font-family: var(--kb-font-body);
   font-size: calc(var(--kb-size-small) * 0.8);
   line-height: 1.4;
-  border: 1.5px solid color-mix(in srgb, var(--kb-glass-text-hi) 70%, transparent);
-  box-shadow: 0 0 14px color-mix(in srgb, var(--kb-glass-neon) 30%, transparent);
 }
 
 .kb-tp-banner {
@@ -825,6 +832,8 @@
   /* The box ThemeRow's observer measures: the tiles' own column, whose width a theme's names and the page's size decide. */
   min-width: 0;
 }
+
+/* world: glass */
 
 .kb-tp-tiles {
   --kb-tp-gap: 12px;
@@ -971,6 +980,8 @@
   background: var(--tp-link);
 }
 
+/* world: board */
+
 /* On the phone the miniature drops its Last post column, the tiles are three across so every theme and the current choice show at once, and Mode's choices stack. */
 :where(:root[data-kb-layout='phone']) .kb-tp-big {
   padding: 8px 8px 10px;
@@ -989,6 +1000,8 @@
 :where(:root[data-kb-layout='phone']) .kb-tp-r > span:last-child {
   display: none;
 }
+
+/* world: glass */
 
 :where(:root[data-kb-layout='phone']) .kb-tp-tiles {
   --kb-tp-gap: 8px;

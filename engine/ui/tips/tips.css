@@ -5,6 +5,8 @@
  * order the two sheets load in.
  * Every color is a glass token; the scrim is the glass's ground at 72%, which the boards draw as rgba(3, 2, 8, .72).
  */
+/* world: glass */
+
 .kb-tips {
   position: fixed;
   inset: 0;

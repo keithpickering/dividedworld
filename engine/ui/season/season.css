@@ -7,6 +7,8 @@
  * Sizes are the boards' px or the glass's size tokens, never under the label (20px) on the Main board's layout (engine/ui/glass/board.test.tsx
  * reads this file). On the Phone board's layout the time stacks over the item and the podium is a column.
  */
+/* world: glass */
+
 .kb-season {
   padding-top: 32px;
 }

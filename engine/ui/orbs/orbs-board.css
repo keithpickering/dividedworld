@@ -5,6 +5,8 @@
  * cascade across the bottom. A specimen for the board match and the owner's review, not a screen:
  * its places are the board's pixels. Every color is a glass token.
  */
+/* world: glass */
+
 .kb-orbs-board {
   position: relative;
   width: 1440px;

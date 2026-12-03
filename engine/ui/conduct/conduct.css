@@ -3,6 +3,8 @@
  * under the lead, its bold sentence a heading and its words below, set like the guide's prose (guide.css). Sizes are the glass's tokens and
  * rem, and the rule is a hairline like the account rows' (engine/ui/glass/board.test.tsx reads this file for font sizes).
  */
+/* world: glass */
+
 .kb-conduct-section {
   padding-block: 1rem;
   border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);

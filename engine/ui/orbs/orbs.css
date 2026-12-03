@@ -7,6 +7,8 @@
  * gloss sits over all. Sizes in em, so the orbs scale with the HUD's text, unless the place they
  * stand in sets an orb's size and the gap between them (`--kb-orb-size`, `--kb-orb-gap`).
  */
+/* world: glass */
+
 .kb-orbs {
   display: inline-flex;
   align-items: center;

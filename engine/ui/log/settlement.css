@@ -12,6 +12,8 @@
  * (engine/ui/glass/board.test.tsx reads this file). On the Phone board's layout the two columns stack
  * and the type takes the phone's sizes.
  */
+/* world: glass */
+
 .kb-settled {
   display: flex;
   flex-direction: column;

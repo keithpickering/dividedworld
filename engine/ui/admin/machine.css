@@ -4,6 +4,8 @@
  * (engine/ui/glass/board.test.tsx reads this file); every color is a glass token. On the Phone board's layout each row is a plate: the slot, its name and
  * its arrows on one line, the availability and the price under it, the Boss's move under those.
  */
+/* world: glass */
+
 .kb-machine-admin {
   padding-top: 32px;
   padding-bottom: 40px;

@@ -3,6 +3,7 @@
  * and a quiet action at its far end, and the range. The form's classes (kb-play-label, kb-play-input, kb-play-fine, kb-play-why, kb-play-choice)
  * are drawn by play.css; every color here is a glass token.
  */
+/* world: glass */
 
 .kb-play-config-field {
   display: flex;

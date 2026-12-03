@@ -7,6 +7,8 @@
  * An event rarer than common has a tag at the bar's end (`.kb-event-rarity`, handed to the overlay's `aside`): the rarity's gem (glass/gem.css) and "{Rarity} event" in the
  * glass's label type, in the rarity's color, subtle by the owner's choice. The bar wraps, so on a phone the tag drops under the title and never squeezes it.
  */
+/* world: glass */
+
 /* The overlay is the glass's (portaled to the body). */
 .kb-event-overlay {
   width: min(100%, 760px);

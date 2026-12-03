@@ -4,6 +4,8 @@
  * sets them. A specimen for the board match and the owner's review, not a screen: its places are the
  * board's pixels. Every color is a glass token (the cards' own come from their art).
  */
+/* world: glass */
+
 .kb-hand-board {
   position: relative;
   width: 1440px;
@@ -154,12 +156,18 @@
   color: var(--kb-glass-text-2);
 }
 
+/* The glass's halo around the board's post below. */
+.kb-hand-board-post {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--kb-glass-pale) 60%, transparent), 0 0 26px color-mix(in srgb, var(--kb-glass-neon) 35%, transparent);
+}
+
+/* world: board */
+
 .kb-hand-board-post {
   background: var(--kb-bg);
   color: var(--kb-fg);
   border: 1px solid var(--kb-rule);
   font: var(--kb-size-body) / 1.5 var(--kb-font-body);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--kb-glass-pale) 60%, transparent), 0 0 26px color-mix(in srgb, var(--kb-glass-neon) 35%, transparent);
 }
 
 .kb-hand-board-post-bar {

@@ -2,6 +2,8 @@
  * The developer persona's byline (Persona.tsx): the picture, the name and the tagline. The Updates page's posts and the welcome page's
  * letter both draw it, so it is its own sheet and neither page imports the other's.
  */
+/* world: glass */
+
 .kb-updates-by {
   display: flex;
   gap: 18px;

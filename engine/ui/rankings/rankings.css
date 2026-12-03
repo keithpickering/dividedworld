@@ -11,6 +11,8 @@
  * table keeps its rows and gives each one three lines (the place, the name and the standing; the
  * rank; the class), since five columns do not fit 358px, at the phone's sizes.
  */
+/* world: glass */
+
 .kb-rankings {
   padding-top: 32px;
 }

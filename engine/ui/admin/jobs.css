@@ -2,6 +2,8 @@
  * The jobs admin page (Jobs.tsx; the job health design, section 7): the lead, the admin pages' strip, then one table of the jobs, a stopped job's
  * diagnosis in a row under it. Sizes are the glass's tokens, never px (engine/ui/glass/board.test.tsx reads this file); every color is a glass token.
  */
+/* world: glass */
+
 .kb-jobs {
   padding-top: 32px;
   padding-bottom: 40px;

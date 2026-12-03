@@ -9,6 +9,8 @@
  * reads this file). On the Phone board's layout (04-phone.html) the columns stack, the post first and what happens next after it, at the
  * phone's sizes; the setting rows are the account screens' own (account.css), which fold themselves.
  */
+/* world: glass */
+
 .kb-welcome {
   padding-top: 32px;
 }

@@ -8,6 +8,8 @@
  *
  * The caption's own black and white are glass tokens (--kb-glass-caption-ground and --kb-glass-caption-ink), so no literal lives here.
  */
+/* world: glass */
+
 .kb-captions {
   position: fixed;
   left: 50%;
@@ -56,7 +58,6 @@
   padding: 3px 10px;
   background: var(--kb-glass-caption-ground);
   color: var(--kb-glass-caption-ink);
-  font-family: var(--kb-font-mono);
   font-size: var(--kb-glass-size-label);
   font-weight: 700;
   line-height: 1.3;
@@ -66,6 +67,15 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* world: board */
+
+/* The caption's monospace is the board's (the glass has no monospace token); only this one declaration is the board's. */
+.kb-captions-text {
+  font-family: var(--kb-font-mono);
+}
+
+/* world: glass */
 
 .kb-captions-bar[data-held='true'] .kb-captions-text {
   font-style: italic;

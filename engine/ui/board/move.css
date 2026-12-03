@@ -3,6 +3,8 @@
  * 2003 box, and on its corner the Act's label in glass: a skewed tile in the glass's neon, the long label first and a plain
  * segment after it, divided by a rule. Every color is a board or glass token.
  */
+/* world: glass */
+
 .kb-move-notice {
   position: relative;
   margin: 0 0 14px;
@@ -110,10 +112,15 @@
   background: color-mix(in srgb, var(--kb-glass-neon) 22%, transparent);
 }
 
+/* world: board */
+
+/* The ring is the board's: the tag stands on the board's post, not under .kb-glass. */
 .kb-move-way:focus-visible {
   outline: 3px solid var(--kb-focus);
   outline-offset: 2px;
 }
+
+/* world: glass */
 
 /*
  * On a phone each segment keeps its words whole, and Way out wraps under the label when the row is full (docs/research/2026-11-06-board-look/15-phone.html).

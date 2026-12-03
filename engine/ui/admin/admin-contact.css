@@ -2,6 +2,8 @@
  * How players reach you (AdminContact.tsx), on the admin screen: the form is Write an update's (write-update.css), a label and an address to a row,
  * and a refusal stands under the row it names. Sizes are the glass's tokens, never px (engine/ui/glass/board.test.tsx reads this file).
  */
+/* world: glass */
+
 /* A section of its own, ruled off from the queue above it. */
 .kb-admin-contact {
   max-width: 920px;

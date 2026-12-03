@@ -11,6 +11,8 @@
  * box, whose content the moment is, draws neither ring nor tag (`data-kb-content`, below). The post's own words are not restyled. Every
  * color is a token or the play's own ink.
  */
+/* world: glass */
+
 .kb-moment {
   --kb-moment-ink: var(--kb-glass-sweet);
   position: relative;
@@ -110,6 +112,8 @@
 
 .kb-moment-back,
 .kb-moment-reset,
+/* world: board */
+
 .kb-moment-retry {
   margin: 0;
   padding: 0 2px;
@@ -130,6 +134,8 @@
   font-family: var(--kb-font-body);
   font-size: var(--kb-size-body);
 }
+
+/* world: glass */
 
 .kb-moment-list {
   position: relative;
@@ -169,6 +175,8 @@
     calc(var(--kb-moment-clip-left) + var(--kb-moment-cut)) var(--kb-moment-clip-bottom),
     var(--kb-moment-clip-left) calc(var(--kb-moment-clip-bottom) - var(--kb-moment-cut)));
 }
+
+/* world: board */
 
 /*
  * The list as a strip (`data-kb-strip`): in the thread it stands first in the post's foot, right under the ring, and in a play-spun ORIGIN box in the box's foot

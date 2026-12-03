@@ -6,6 +6,8 @@
  * (`data-kb-more`, set by Lens.tsx). The glow is the float wrapper's drop shadow (shell.css `.kb-float`), since the chamfer's clip-path cuts a
  * box-shadow. Every color is a glass token or the card's own ink (`--kb-lens-ink`, inline).
  */
+/* world: glass */
+
 .kb-glass-dialog.kb-lens {
   --kb-lens-ink: var(--kb-glass-sweet);
   --kb-lens-ink-text: var(--kb-glass-neon-text);

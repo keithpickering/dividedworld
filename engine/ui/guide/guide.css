@@ -10,6 +10,8 @@
  * (engine/ui/glass/board.test.tsx reads this file). On the Phone board's layout (04-phone.html) the columns stack, the contents fold
  * into a menu under the heading, and the article is the phone's.
  */
+/* world: glass */
+
 .kb-guide {
   padding-top: 32px;
 }

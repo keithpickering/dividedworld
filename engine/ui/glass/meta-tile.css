@@ -3,6 +3,8 @@
  * words is drawn as, a mark above all. One height, one skew, one border in the tile's line color (`--kb-meta-line`, set by whatever
  * wears it), and the shared states written once here: a hover, a focus ring, a disabled tile and forced colors.
  */
+/* world: glass */
+
 :root {
   --kb-meta-tile: 2.25rem;
 }
@@ -47,8 +49,16 @@
 .kb-meta-tile:focus-visible {
   outline: 3px solid var(--kb-glass-text-hi);
   outline-offset: 3px;
+}
+
+/* world: board */
+
+/* The doubling ring is the post's own ink, a board token: the tile stands on the board's post. */
+.kb-meta-tile:focus-visible {
   box-shadow: 0 0 0 5px var(--kb-fg);
 }
+
+/* world: glass */
 
 .kb-meta-tile[aria-disabled="true"] {
   cursor: default;

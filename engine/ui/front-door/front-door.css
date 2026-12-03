@@ -2,6 +2,8 @@
  * The front door's layout (FrontDoor.tsx). The posts are the thread's (thread.css, postbit.css) and the persona's byline is the glass's
  * (updates/persona.css); this holds only how the pieces sit: the crumb row with the label beside it, and the note's panel under the thread.
  */
+/* world: glass */
+
 .kb-front-door {
   min-width: 0;
 }

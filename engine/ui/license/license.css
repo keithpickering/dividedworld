@@ -2,6 +2,8 @@
  * The license and credits page (License.tsx): the account screens' frame (account.css) with each section ruled off by a hairline like the
  * code of conduct's. Sizes are the glass's tokens and rem.
  */
+/* world: glass */
+
 .kb-license-section {
   padding-block: 1rem;
   border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);

@@ -5,6 +5,8 @@
  * REVERSE are skewed controls with their words upright, in the colors that name them. Sizes are the glass's tokens, never under
  * the label (engine/ui/glass/board.test.tsx reads this file); every color is a glass token.
  */
+/* world: glass */
+
 .kb-queue {
   padding-top: 32px;
   padding-bottom: 40px;

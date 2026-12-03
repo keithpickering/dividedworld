@@ -14,6 +14,8 @@
  * to that viewport's sides, widens with it. `clip` makes no scroll container, so the sticky and fixed things inside the frame keep
  * the window as theirs.
  */
+/* world: board */
+
 .kb-frame {
   --kb-hud-height: 3.4em;
   overflow-x: clip;
@@ -419,6 +421,8 @@ html[data-kb-float='sheet'] .kb-frame {
 :root[data-kb-smoke-level='off'] .kb-vignette {
   display: none;
 }
+
+/* world: glass */
 
 /*
  * The Game HUD: the glass, docked at the bottom (the glass plan, sections 5, 7 and 8). Its ground
@@ -2021,6 +2025,8 @@ button.kb-hud-secret:focus-visible {
   font-size: inherit;
 }
 
+/* world: board */
+
 @media (max-width: 40em) {
   .kb-banner {
     align-items: center;
@@ -2068,6 +2074,8 @@ button.kb-hud-secret:focus-visible {
     margin-left: 0;
   }
 }
+
+/* world: glass */
 
 /* Focus moves to the page on a move between pages; the page itself draws no ring for it. */
 .kb-page:focus {

@@ -11,6 +11,8 @@
  * machine is a stack (no board draws it: the slots in two columns, the price display and the buy
  * button under them, the tray last), at the phone's sizes.
  */
+/* world: glass */
+
 .kb-vending {
   display: grid;
   grid-template-columns: 320px 620px 300px;

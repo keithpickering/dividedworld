@@ -2,6 +2,8 @@
  * The trophies admin page (Trophies.tsx; board 05 of docs/research/2026-11-04-cosmetics/): the lead, the admin pages' strip, then the sections in two columns on a wide
  * page and one on a phone. Every color is a glass token; sizes are the glass's own.
  */
+/* world: glass */
+
 .kb-trophies {
   padding-top: 32px;
   padding-bottom: 40px;

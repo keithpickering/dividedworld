@@ -3,6 +3,8 @@
  * field color with the pale rule, labels in the label size, every control at least 52px tall on the Main board's layout. Sizes are the
  * glass's tokens, never px (engine/ui/glass/board.test.tsx reads this file); on the Phone board's layout the rows stack.
  */
+/* world: glass */
+
 .kb-write-update {
   display: grid;
   gap: 22px;

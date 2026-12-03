@@ -7,6 +7,8 @@
  * Motion is the smoke's drift only here, stopped under reduced motion with the end state shown;
  * the player's override (`data-kb-motion` on <html>, engine/ui/appearance.ts) outranks the device.
  */
+/* world: glass */
+
 .kb-glass {
   font-family: var(--kb-glass-font-body);
   font-size: var(--kb-glass-size-body);

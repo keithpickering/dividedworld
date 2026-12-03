@@ -3,6 +3,8 @@
  * Write an update's field and refusal looks (queue.css, write-update.css); this file adds only what a report's plate needs. Sizes are the
  * glass's tokens, and every color is a glass token.
  */
+/* world: glass */
+
 .kb-reports-item {
   display: grid;
   gap: 0.75rem;

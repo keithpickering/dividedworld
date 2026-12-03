@@ -1,4 +1,6 @@
 /* The glass skin of the search combobox (GlassCombobox.tsx). Glass tokens only. */
+/* world: glass */
+
 .kb-glass-combo {
   position: relative;
 }

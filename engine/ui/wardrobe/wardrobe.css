@@ -3,6 +3,8 @@
  * the outfit's reach is cut against (`cqw` in gear/outfit.css is the width of the nearest inline-size container), so each sets
  * `container-type: inline-size` and a definite width. Every color is a glass token.
  */
+/* world: glass */
+
 .kb-wardrobe {
   min-width: 0;
   padding-bottom: 36px;

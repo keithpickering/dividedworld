@@ -1,4 +1,6 @@
 /* Profile edit and the avatar cropper. */
+/* world: board */
+
 .kb-profile-edit {
   min-width: 0;
 }
@@ -111,6 +113,8 @@
 .kb-crop-preview-square {
   width: 3em;
 }
+
+/* world: glass */
 
 /*
  * On the glass, as the Edit profile board draws it (docs/research/2026-11-05-backfill/26-edit-profile.html): My characters' own page (its head and
@@ -256,6 +260,13 @@
   color: var(--kb-glass-text-2);
 }
 
+/* The glass's halo around the board's post below. */
+.kb-glass .kb-profile-preview-post {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--kb-glass-pale) 60%, transparent), 0 0 26px color-mix(in srgb, var(--kb-glass-neon) 35%, transparent);
+}
+
+/* world: board */
+
 .kb-glass .kb-profile-preview-post {
   display: grid;
   grid-template-columns: 170px minmax(0, 1fr);
@@ -267,7 +278,6 @@
   font-size: var(--kb-size-body);
   font-weight: normal;
   line-height: 1.45;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--kb-glass-pale) 60%, transparent), 0 0 26px color-mix(in srgb, var(--kb-glass-neon) 35%, transparent);
 }
 
 .kb-glass .kb-profile-preview-side {
@@ -312,6 +322,8 @@
   .kb-glass .kb-profile-preview-post { grid-template-columns: minmax(0, 1fr); }
   .kb-glass .kb-profile-preview-side { border-right: 0; border-bottom: 1px solid var(--kb-rule); }
 }
+
+/* world: glass */
 
 .kb-glass .kb-profile-edit .kb-heading {
   margin: 24px 0 0;

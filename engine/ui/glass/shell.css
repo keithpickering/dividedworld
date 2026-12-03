@@ -11,6 +11,8 @@
  * them. On the Phone board's
  * layout the gutters are clamp(16px, 4.44vw, 64px), and the menu bar is the phone's.
  */
+/* world: glass */
+
 .kb-glass-page {
   position: relative;
   isolation: isolate;
