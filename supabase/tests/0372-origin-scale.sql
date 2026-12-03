@@ -14,13 +14,6 @@
 --  3. The poison: with a post_play_ids that answers the origin's whole history, case 1's bound goes red (about 400 more rows of acts).
 -- The fixture is written with the append-only and warn-guard triggers off for this transaction only (the runner rolls it back), and analyzed before the plan is read.
 
--- A relation's reads in this transaction so far: the scans it began, the entries its scans returned and the rows fetched from it (a table's: by its bitmap scans and, as pg_stat_all_tables.idx_tup_fetch adds them, by each of its indexes; an index's own is not added again).
-create function pg_temp.xstats() returns table (rel text, scans bigint, entries bigint, fetched bigint) language sql as $$
-  select c.relname::text, pg_stat_get_xact_numscans(c.oid), pg_stat_get_xact_tuples_returned(c.oid),
-         pg_stat_get_xact_tuples_fetched(c.oid) + case when c.relkind = 'r' then coalesce((select sum(pg_stat_get_xact_tuples_fetched(i.indexrelid)) from pg_index i where i.indrelid = c.oid), 0)::bigint else 0 end
-  from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'i')
-$$;
-
 -- One call of thread_page(t, pg, null, per, cards) as `acct`, and what it read: the document, the rows of acts it fetched, its sequential scans of acts, the scans of the indexes of ballots and polls, and the calls of origin_moment
 -- (which the page makes once, in the origin box, and nowhere else). Since 0467 thread_page runs in stages and is no one statement whose plan could be lifted out of its definition, so what it reads is the transaction's own
 -- statistics (pg_stat_get_xact_numscans, pg_stat_get_xact_tuples_fetched and pg_stat_get_xact_function_calls), taken before and after the call.
@@ -31,7 +24,7 @@ begin
   perform set_config('track_functions', 'all', true);
   if to_regclass('pg_temp.page_before') is null then create temp table page_before (rel text, scans bigint, entries bigint, fetched bigint) on commit drop; end if;
   delete from page_before where true;
-  insert into page_before select * from pg_temp.xstats();
+  insert into page_before select * from tests.xstats();
   calls0 := coalesce(pg_stat_get_xact_function_calls('origin_moment(uuid)'::regprocedure), 0);
   perform tests.become(acct);
   doc := thread_page(t, pg, null, per, cards);
@@ -39,7 +32,7 @@ begin
   select coalesce(sum(x.fetched - b.fetched) filter (where x.rel = 'acts'), 0), coalesce(sum(x.scans - b.scans) filter (where x.rel = 'acts'), 0),
          coalesce(sum(x.scans - b.scans) filter (where x.rel like 'acts_ballots%'), 0), coalesce(sum(x.scans - b.scans) filter (where x.rel like 'acts_polls%'), 0)
     into acts_fetched, acts_scans, ballots_scans, polls_scans
-    from pg_temp.xstats() x join page_before b using (rel);
+    from tests.xstats() x join page_before b using (rel);
   origin_calls := coalesce(pg_stat_get_xact_function_calls('origin_moment(uuid)'::regprocedure), 0) - calls0;
 end $$;
 
@@ -306,4 +299,46 @@ begin
   if jsonb_array_length(doc -> 'voters') is distinct from 50 or (doc -> 'polls' -> 0 ->> 'voters') is distinct from '51' then
     raise exception '4 the page holds % voters listed and the poll says % voters', jsonb_array_length(doc -> 'voters'), doc -> 'polls' -> 0 -> 'voters';
   end if;
+end $$;
+
+-- ---- 5. The infractions that name a visit (0467's visit_infractions) ----
+-- thread_page finds the infractions that name a visit of its page through the partial index acts_infractions_by_visit (an infraction names its visit only in its payload), never by reading the instance's infractions:
+-- (the infractions are of other characters, since a character's own warn points are read for its head) a page with one visit among 5,000 infractions that name other visits fetches a few rows of acts and scans acts in sequence not at all. The poison reads the infractions without the index (the payload field wrapped in a
+-- concatenation, which the partial index cannot serve), and the same bound goes red on a sequential scan of acts.
+--  5. The page of a thread with one visit, among 5,000 infractions of other visits: at most 60 rows of acts fetched and no sequential scan of acts; with visit_infractions read without the index, a scan.
+do $$
+declare
+  ann uuid := tests.account('vi-ann'); rdr uuid := tests.account('vi-rdr');
+  a uuid := tests.character(ann, 'Vi Author'); mod uuid; t uuid := tests.thread('Vi visits'); p uuid; v uuid; r record; got text; saved text; entries bigint;
+begin
+  p := tests.post(a, t, 'A visited post.', now() - interval '3 hours');
+  insert into characters (name, staff, staff_kind, debuted_at) values ('Vi Mod', 'vi-scale', 'persona', now() - interval '60 days') returning id into mod;
+  perform set_config('kayfabb.staff_writer', 'on', true);
+  v := tests.act(mod, 'visit', t, jsonb_build_object(
+    'charges', jsonb_build_array(jsonb_build_object('rule_number', 1, 'board', (select board::text from threads where id = t), 'band', 'minor', 'cause', 'patrol', 'about_act', p::text)),
+    'ends_at', now() + interval '1 hour', 'challenge', jsonb_build_object('kind', 'quiz'), 'line', 'Looking.'), p, now() - interval '2 hours');
+  perform set_config('kayfabb.staff_writer', 'off', true);
+  alter table acts disable trigger user;
+  insert into acts (character, kind, thread, target_act_id, payload, created_at)
+  select null, 'infraction', t, p, jsonb_build_object('character', gen_random_uuid()::text, 'about_act', p::text, 'band', 'minor', 'points', 1, 'rule_number', null, 'board', (select board::text from threads where id = t),
+         'visit_act', case when g = 1 then v::text else gen_random_uuid()::text end, 'staff', 'vi', 'expires_at', (now() + interval '1 day')::text), now() - interval '1 hour' + g * interval '1 second'
+  from generate_series(1, 5000) g;
+  alter table acts enable trigger user;
+  analyze acts;
+  if (select count(*) from acts where kind = 'infraction' and payload ->> 'visit_act' = v::text) is distinct from 1::bigint then raise exception '5 the fixture holds one infraction that names the visit'; end if;
+  select * into r from pg_temp.page_read(rdr, t, 1, 20, '{}');
+  if jsonb_array_length(r.doc -> 'visits') is distinct from 1 then raise exception '5 the page holds % visits, not 1: the meter would see no read of them', jsonb_array_length(r.doc -> 'visits'); end if;
+  if r.acts_fetched < 3 then raise exception '5 the meter sees % rows of acts on a page with a visit: it cannot tell a bound', r.acts_fetched; end if;
+  if r.acts_fetched > 60 or r.acts_scans > 0 then raise exception '5 the page of a visit among 5,000 infractions fetched % rows of acts and scanned acts % times in sequence: at most 60 and none', r.acts_fetched, r.acts_scans; end if;
+  raise notice '5 the page of a visit among 5,000 infractions fetched % rows of acts, no sequential scan', r.acts_fetched;
+  -- The poison.
+  saved := pg_get_functiondef('visit_infractions(uuid[])'::regprocedure);
+  create or replace function visit_infractions(visits uuid[]) returns table (id uuid) language sql stable security definer set search_path = public, pg_temp as $f$
+    select i.id from acts i where i.kind = 'infraction' and (i.payload ->> 'visit_act') || '' = any (array(select u::text from unnest(visits) u))
+  $f$;
+  select * into r from pg_temp.page_read(rdr, t, 1, 20, '{}');
+  got := case when r.acts_fetched > 60 or r.acts_scans > 0 then 'ROWBOUND ' || r.acts_fetched || ' rows fetched, ' || r.acts_scans || ' scans' end;
+  execute saved;
+  if got is null then raise exception '5 the bound did not go red with the infractions read without the index'; end if;
+  raise notice '5 without the index: %', got;
 end $$;

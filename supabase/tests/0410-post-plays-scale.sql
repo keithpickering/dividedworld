@@ -89,19 +89,12 @@ begin
   return n;
 end $$;
 
--- A relation's reads in this transaction so far: the scans it began, the entries its scans returned and the rows fetched from it (a table's: by its bitmap scans and, as pg_stat_all_tables.idx_tup_fetch adds them, by each of its indexes; an index's own is not added again).
-create function pg_temp.xstats() returns table (rel text, scans bigint, entries bigint, fetched bigint) language sql as $$
-  select c.relname::text, pg_stat_get_xact_numscans(c.oid), pg_stat_get_xact_tuples_returned(c.oid),
-         pg_stat_get_xact_tuples_fetched(c.oid) + case when c.relkind = 'r' then coalesce((select sum(pg_stat_get_xact_tuples_fetched(i.indexrelid)) from pg_index i where i.indrelid = c.oid), 0)::bigint else 0 end
-  from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'i')
-$$;
-
 -- What one call of thread_page(t, 1, null, 20, '{ppsk1}') read, as `acct`: the change in each relation's statistics across the call, as a table's reads (fetched, scans) and its indexes' (entries).
 create function pg_temp.page_reads(acct uuid, t uuid, out acts_fetched bigint, out acts_scans bigint, out play_post_entries bigint, out play_post_scans bigint, out post_kinds_scans bigint) language plpgsql as $$
 begin
   if to_regclass('pg_temp.page_before') is null then create temp table page_before (rel text, scans bigint, entries bigint, fetched bigint) on commit drop; end if;
   delete from page_before where true;
-  insert into page_before select * from pg_temp.xstats();
+  insert into page_before select * from tests.xstats();
   perform tests.become(acct);
   perform thread_page(t, 1, null, 20, array['ppsk1']);
   perform tests.unbecome();
@@ -109,8 +102,8 @@ begin
          coalesce(sum(x.entries - b.entries) filter (where x.rel like 'play_post%' and x.rel <> 'play_post'), 0), coalesce(sum(x.scans - b.scans) filter (where x.rel = 'play_post'), 0),
          coalesce(sum(x.scans - b.scans) filter (where x.rel = 'post_kinds'), 0)
   into acts_fetched, acts_scans, play_post_entries, play_post_scans, post_kinds_scans
-  from pg_temp.xstats() x join page_before b using (rel);
-  end $$;
+  from tests.xstats() x join page_before b using (rel);
+end $$;
 
 -- Case 2's bound, raising when it is broken: thread_page, for the page that holds the post (the page is the post alone: the thread's other posts are numbered from 1,001), called as a reader, fetches at most 4 x (4 + 2 + 2 x 6) + 8 = 80 rows of
 -- acts (the post's in force, its backs in a lockout and its stand-ins: each is read as an Act, again for its end, and by the probes acts_public makes for each Act it shows, measured 67 with the post itself), reads at most 52 entries of

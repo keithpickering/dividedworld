@@ -10,7 +10,7 @@
  * was edited and then rewound; a thread with live author veils (a veiled author) and a play that an admin ended; and a fourth thread that fills the parts the others leave empty: a fall that was spent, with a surface,
  * a saved state and a release on it, a post under an author's veil read by the author's owner, a poll of 51 voters (more than the 50 shown), and an infraction naming a visit, whose appeal was ruled on.
  *
- * The calls, for each thread: the first page, a middle page, the last page, a page past the last, an `in_seq`, a `per_page` of 10 (and 0 and 101, which are refused), and effect cards named and not. A thread that
+ * The calls, for each thread: the first page, a middle page, the last page, a page past the last, an `in_seq` (and one past the thread's last), a `per_page` of 1, 10 and 100 (and 0 and 101, which are refused), and effect cards named and not. A thread that
  * does not exist answers null. anon cannot call it and its refusal is compared as the text it raises.
  *
  * Everything is read in one transaction: the answers before 0467, the migration, then the answers after, so the clock (`now()`, which several fields read) is the same on both sides and no field is left out. The
@@ -162,9 +162,9 @@ test('thread_page answers the same document after 0467 as before it, for the pla
     const whoFull = [{ name: 'the reader', id: full.reader }, { name: 'the other account', id: full.other }, { name: 'anon', id: null }];
     const whoX = [{ name: 'the reader', id: x.readerA }, { name: 'the other account', id: x.readerB }, { name: 'anon', id: null }];
     // The plain thread: 33 posts. First, last and a page past it, an in_seq, 10 a page, and the refusals.
-    for (const [page, seq, per] of [[1, null, null], [2, null, null], [99, null, null], [null, 25, null], [2, null, 10], [4, null, 10], [null, null, 10], [1, null, 0], [1, null, 101]] as [number | null, number | null, number | null][]) add('the plain thread', whoPlain, plain.thread, page, seq, per, ['sweetie']);
+    for (const [page, seq, per] of [[1, null, null], [2, null, null], [99, null, null], [null, 25, null], [2, null, 10], [4, null, 10], [null, null, 10], [1, null, 0], [1, null, 101], [null, 9999, null], [1, null, 1], [2, null, 1], [1, null, 100]] as [number | null, number | null, number | null][]) add('the plain thread', whoPlain, plain.thread, page, seq, per, ['sweetie']);
     // The full thread (a spun thread of 24 posts and what is on them), at 20 and at 10 a page, with the effect cards named and not, and the thread its origin post is in.
-    for (const [page, seq, per, cards] of [[1, null, null, ['sweetie']], [2, null, null, ['sweetie']], [1, null, 10, ['sweetie', 'coldrewind', 'coldback']], [2, null, 10, []], [3, null, 10, null], [null, 27, 10, ['sweetie']], [99, null, 10, ['sweetie']]] as [number, number | null, number | null, string[] | null][]) add('the full thread', whoFull, full.thread, page, seq, per, cards);
+    for (const [page, seq, per, cards] of [[1, null, null, ['sweetie']], [2, null, null, ['sweetie']], [1, null, 10, ['sweetie', 'coldrewind', 'coldback']], [2, null, 10, []], [3, null, 10, null], [null, 27, 10, ['sweetie']], [null, 9999, 10, ['sweetie']], [99, null, 10, ['sweetie']], [1, null, 1, ['sweetie']], [5, null, 1, ['sweetie']], [1, null, 100, ['sweetie', 'coldrewind']]] as [number, number | null, number | null, string[] | null][]) add('the full thread', whoFull, full.thread, page, seq, per, cards);
     add('the full thread\'s origin thread', whoFull, full.origin, 1, null, null, ['sweetie']);
     // The shapes the fixtures lack.
     for (const [page, per] of [[1, null], [2, null], [3, null]] as [number, number | null][]) add('a thread of 45 posts with a reply drawn under one', whoX, x.t45, page, null, per, ['sweetie', 'splat']);
