@@ -14,6 +14,7 @@
  * e2e/story-shots.test.ts loads them without a browser; the rest loads its modules when a command runs.
  */
 import { inflateSync } from 'node:zlib';
+import { pathToFileURL } from 'node:url';
 
 /** The rows `compare` prints: the screens that differ most first, a tie by name so two runs list alike. */
 export function orderByDifference<T extends { readonly screen: string; readonly share: number }>(rows: readonly T[]): T[] {
@@ -38,7 +39,7 @@ export function shareDiffering(a: Picture, b: Picture): number {
       if (a.data[i] === b.data[j] && a.data[i + 1] === b.data[j + 1] && a.data[i + 2] === b.data[j + 2] && a.data[i + 3] === b.data[j + 3]) same++;
     }
   }
-  return 1 - same / (width * height);
+  return width * height === 0 ? 0 : 1 - same / (width * height);
 }
 
 /** Reads an 8-bit, non-interlaced RGB or RGBA PNG (what a browser's screenshot is) into RGBA bytes. Chunk checksums are not verified. */
@@ -106,11 +107,16 @@ async function serve(port: number): Promise<() => void> {
   const up = () => fetch(`http://localhost:${port}`).then((r) => r.ok, () => false);
   if (await up()) return () => undefined;
   const { spawnSync, spawn } = await import('node:child_process');
-  const built = spawnSync('npx', ['vite', 'build', 'web', '--mode', 'e2e'], { stdio: 'inherit' });
+  /* vite's own script, run by node: killing an `npx` wrapper would leave the server it started standing. */
+  const vite = new URL('../node_modules/vite/bin/vite.js', import.meta.url).pathname;
+  const built = spawnSync(process.execPath, [vite, 'build', 'web', '--mode', 'e2e'], { stdio: 'inherit' });
   if (built.status !== 0) throw new Error('the end-to-end build failed');
-  const preview = spawn('npx', ['vite', 'preview', 'web', '--port', String(port), '--strictPort'], { stdio: 'ignore' });
-  for (let i = 0; i < 240 && !(await up()); i++) await new Promise((r) => setTimeout(r, 500));
-  if (!(await up())) { preview.kill(); throw new Error(`nothing answered on port ${port}`); }
+  const preview = spawn(process.execPath, [vite, 'preview', 'web', '--port', String(port), '--strictPort'], { stdio: 'ignore' });
+  let died: string | undefined;
+  preview.once('error', (e) => { died = `the preview server could not start: ${e.message}`; });
+  preview.once('exit', (code) => { died ??= `the preview server exited (${code}) before port ${port} answered`; });
+  for (let i = 0; i < 240 && !died && !(await up()); i++) await new Promise((r) => setTimeout(r, 500));
+  if (died || !(await up())) { preview.kill(); throw new Error(died ?? `nothing answered on port ${port}`); }
   return () => { preview.kill(); };
 }
 
@@ -120,18 +126,23 @@ async function take(label: string): Promise<void> {
   const { chromium, expect } = await import('@playwright/test');
   const { open } = await import('./glass-screens.ts');
   const { settled } = await import('./settled.ts');
-  const { mkdirSync, writeFileSync, rmSync } = await import('node:fs');
-  const stop = await serve(port);
+  const { mkdirSync, writeFileSync, rmSync, renameSync } = await import('node:fs');
   const screens = await listScreens();
-  const browser = await chromium.launch({ args: ['--font-render-hinting=none', '--disable-lcd-text', '--force-color-profile=srgb'] });
+  const stop = await serve(port);
+  let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+  try {
+  browser = await chromium.launch({ args: ['--font-render-hinting=none', '--disable-lcd-text', '--force-color-profile=srgb'] });
+  const open_ = browser;
   const jobs = SIZES.flatMap((size) => screens.map((screen) => ({ size, screen })));
-  rmSync(`${OUT}${label}`, { recursive: true, force: true });
-  for (const size of SIZES) mkdirSync(`${OUT}${label}/${size.name}`, { recursive: true });
+  /* Pictures go to a folder beside the label's and replace it only when the run is whole, so a crash leaves the old set as it was. */
+  const into = `${OUT}${label}.taking`;
+  rmSync(into, { recursive: true, force: true });
+  for (const size of SIZES) mkdirSync(`${into}/${size.name}`, { recursive: true });
   const failures: string[] = [];
   let written = 0, next = 0;
   const shoot = async ({ size, screen }: (typeof jobs)[number]) => {
     /* A fresh context each: the demo world starts over on a load, and a screen that signs out or makes an admin leaves nothing for the next. */
-    const context = await browser.newContext({
+    const context = await open_.newContext({
       baseURL: `http://localhost:${port}`, viewport: { width: size.width, height: size.height },
       reducedMotion: 'reduce', timezoneId: 'UTC', deviceScaleFactor: 1,
     });
@@ -145,7 +156,7 @@ async function take(label: string): Promise<void> {
       await page.waitForFunction(() => [...document.querySelectorAll('.kb-smoke-layers')].every((el) => el.hasAttribute('data-kb-drawn')), null, { timeout: 30_000 });
       await settled(page, { loops: true });
       await page.evaluate(() => document.fonts.ready);
-      writeFileSync(`${OUT}${label}/${size.name}/${screen.file}.png`, await page.screenshot({ fullPage: true }));
+      writeFileSync(`${into}/${size.name}/${screen.file}.png`, await page.screenshot({ fullPage: true }));
       written++;
     } finally { await context.close(); }
   };
@@ -157,15 +168,16 @@ async function take(label: string): Promise<void> {
     }
   };
   await Promise.all(Array.from({ length: Number(process.env.KB_SHOTS_WORKERS ?? 4) }, worker));
-  await browser.close();
-  stop();
+  if (failures.length) { rmSync(into, { recursive: true, force: true }); } else { rmSync(`${OUT}${label}`, { recursive: true, force: true }); renameSync(into, `${OUT}${label}`); }
   console.log(`${written} pictures of ${jobs.length} written to e2e/report/shots/${label}/ in ${((Date.now() - started) / 1000).toFixed(0)}s`);
-  if (failures.length) { console.error(`${failures.length} failed:\n${failures.join('\n')}`); process.exitCode = 1; }
+  if (failures.length) { console.error(`${failures.length} failed, so ${label} was not replaced:\n${failures.join('\n')}`); process.exitCode = 1; }
+  } finally { await browser?.close(); stop(); }
 }
 
 async function compare(before: string, after: string): Promise<void> {
   const { readdirSync, readFileSync, writeFileSync, existsSync } = await import('node:fs');
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  for (const label of [before, after]) if (!existsSync(`${OUT}${label}`)) { console.error(`no pictures taken under the label ${label}: run \`npm run shots -- take ${label}\` first`); process.exit(1); }
   const rows: { screen: string; share: number }[] = [];
   const oneSide: string[] = [];
   for (const size of SIZES) {
@@ -180,7 +192,7 @@ async function compare(before: string, after: string): Promise<void> {
     }
   }
   const ordered = orderByDifference(rows);
-  const cell = (label: string, screen: string) => `<figure><figcaption>${esc(label)}</figcaption><img loading="lazy" src="${esc(label)}/${esc(screen)}.png" alt="${esc(label)}, ${esc(screen)}"></figure>`;
+  const cell = (label: string, screen: string) => `<figure><figcaption>${esc(label)}</figcaption><img loading="lazy" src="${esc(label.split('/').map(encodeURIComponent).join('/'))}/${esc(encodeURIComponent(screen))}.png" alt="${esc(label)}, ${esc(screen)}"></figure>`;
   const html = `<!doctype html><meta charset="utf-8"><title>Picture sheets: ${esc(before)} against ${esc(after)}</title>
 <style>body{font:14px system-ui;margin:16px;background:#fff;color:#111}section{margin:0 0 32px}h2{font-size:15px;margin:0 0 6px}.pair{display:flex;gap:12px;align-items:flex-start;overflow-x:auto}figure{margin:0}img{max-width:none;border:1px solid #888;display:block}figcaption{font-size:12px;color:#555}</style>
 <h1>${esc(before)} against ${esc(after)}</h1>
@@ -192,7 +204,7 @@ ${ordered.map((r) => { const [size, ...rest] = r.screen.split('/'); const file =
   console.log(`${ordered.length} screens compared, ${ordered.filter((r) => r.share > 0).length} differ, ${oneSide.length} on one side only; written to e2e/report/shots/compare.html`);
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [command, one, two] = process.argv.slice(2);
   if (command === 'take' && one) await take(one);
   else if (command === 'compare' && one && two) await compare(one, two);

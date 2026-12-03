@@ -42,6 +42,9 @@ describe('shareDiffering', () => {
   test('is 0 for the same picture', () => {
     expect(shareDiffering(picture(2, 1, [WHITE, BLACK]), picture(2, 1, [WHITE, BLACK]))).toBe(0);
   });
+  test('is 0 for pictures with no area, not NaN', () => {
+    expect(shareDiffering({ width: 0, height: 0, data: new Uint8Array() }, { width: 0, height: 0, data: new Uint8Array() })).toBe(0);
+  });
   test('counts the part of a taller picture the shorter lacks as differing', () => {
     // 1x1 against 1x2: the first pixel agrees, the second exists on one side only, so half of the larger area differs.
     expect(shareDiffering(picture(1, 1, [WHITE]), picture(1, 2, [WHITE, WHITE]))).toBe(0.5);
@@ -49,18 +52,51 @@ describe('shareDiffering', () => {
 });
 
 describe('decodePng', () => {
-  /** A PNG with the filters a browser's encoder uses on a flat picture: 8-bit RGBA, no interlace, filter type 0 on a row and Sub on the next. */
-  test('reads rows written with no filter and with Sub', () => {
-    const rows = Buffer.concat([
-      Buffer.from([0, 10, 20, 30, 255, 40, 50, 60, 255]),
-      Buffer.from([1, 1, 2, 3, 0, 1, 2, 3, 0]),
-    ]);
+  const chunk = (type: string, body: Buffer) => { const len = Buffer.alloc(4); len.writeUInt32BE(body.length); return Buffer.concat([len, Buffer.from(type), body, Buffer.alloc(4)]); };
+  const SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  /** A PNG around `scanlines` (each row's filter byte then its bytes), written by hand: 8-bit unless `depth` says otherwise. */
+  const png = (width: number, height: number, color: number, scanlines: Buffer, { depth = 8, interlace = 0 } = {}) => {
     const header = Buffer.alloc(13);
-    header.writeUInt32BE(2, 0); header.writeUInt32BE(2, 4); header[8] = 8; header[9] = 6;
-    const chunk = (type: string, body: Buffer) => { const len = Buffer.alloc(4); len.writeUInt32BE(body.length); return Buffer.concat([len, Buffer.from(type), body, Buffer.alloc(4)]); };
-    const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
-    const { width, height, data } = decodePng(png);
-    expect([width, height]).toEqual([2, 2]);
-    expect([...data]).toEqual([10, 20, 30, 255, 40, 50, 60, 255, 1, 2, 3, 0, 2, 4, 6, 0]);
+    header.writeUInt32BE(width, 0); header.writeUInt32BE(height, 4); header[8] = depth; header[9] = color; header[12] = interlace;
+    return Buffer.concat([SIGNATURE, chunk('IHDR', header), chunk('IDAT', deflateSync(scanlines)), chunk('IEND', Buffer.alloc(0))]);
+  };
+  const paeth = (a: number, b: number, c: number) => {
+    const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+    return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+  };
+  /** The forward filter, written apart from the decoder's reverse of it: row `y` of `rows` (each a plain array of bytes) under filter `type`. */
+  const filtered = (rows: readonly (readonly number[])[], type: number, bpp: number) => Buffer.concat(rows.map((row, y) => Buffer.from([type, ...row.map((x, i) => {
+    const left = i >= bpp ? row[i - bpp]! : 0, up = y > 0 ? rows[y - 1]![i]! : 0, upLeft = y > 0 && i >= bpp ? rows[y - 1]![i - bpp]! : 0;
+    const predicted = [0, left, up, (left + up) >> 1, paeth(left, up, upLeft)][type]!;
+    return (x - predicted) & 255;
+  })])));
+
+  /* Two rows of three RGBA pixels: the second row's bytes run above and below the first's, a flat stretch (left, up and up-left alike, where Paeth's ties go to left) and a spread one. */
+  const ROWS = [
+    [10, 20, 30, 255, 10, 20, 30, 255, 200, 5, 90, 128],
+    [250, 1, 128, 0, 10, 20, 30, 255, 7, 240, 66, 255],
+  ];
+  const PIXELS = [...ROWS.flat()];
+  for (const [type, name] of [[0, 'None'], [1, 'Sub'], [2, 'Up'], [3, 'Average'], [4, 'Paeth']] as const) {
+    test(`reads two rows of three pixels written with the ${name} filter`, () => {
+      const { width, height, data } = decodePng(png(3, 2, 6, filtered(ROWS, type, 4)));
+      expect([width, height]).toEqual([3, 2]);
+      expect([...data]).toEqual(PIXELS);
+    });
+  }
+  test('reads rows each under a different filter', () => {
+    const mixed = Buffer.concat([filtered(ROWS.slice(0, 1), 1, 4), filtered(ROWS, 4, 4).subarray(1 + 12)]);
+    expect([...decodePng(png(3, 2, 6, mixed)).data]).toEqual(PIXELS);
   });
+  test('reads an RGB picture, whose pixels are opaque', () => {
+    const rgb = [[1, 2, 3, 40, 50, 60], [7, 8, 9, 250, 251, 252]];
+    const { data } = decodePng(png(2, 2, 2, filtered(rgb, 4, 3)));
+    expect([...data]).toEqual([1, 2, 3, 255, 40, 50, 60, 255, 7, 8, 9, 255, 250, 251, 252, 255]);
+  });
+
+  const one = Buffer.from([0, 1, 2, 3, 255]);
+  test('refuses a bit depth other than 8', () => { expect(() => decodePng(png(1, 1, 6, one, { depth: 16 }))).toThrow(/bit depth 16/); });
+  test('refuses a color type that is neither RGB nor RGBA', () => { expect(() => decodePng(png(1, 1, 0, one))).toThrow(/color type 0/); });
+  test('refuses an interlaced picture', () => { expect(() => decodePng(png(1, 1, 6, one, { interlace: 1 }))).toThrow(/interlace 1/); });
+  test('refuses a filter that does not exist', () => { expect(() => decodePng(png(1, 1, 6, Buffer.from([5, 1, 2, 3, 255])))).toThrow(/filter 5/); });
 });
