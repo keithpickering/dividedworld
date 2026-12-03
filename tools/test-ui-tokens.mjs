@@ -14,7 +14,9 @@
  * The world labels have their own block: `fires` leaves a world fault out, so the literal cases above
  * stay about literals, and `world` reads only the world faults.
  */
-import { boardNames, tokenFaults, treeFiles, worldFaults, worldSections } from './check-ui-tokens.mjs';
+import * as ui from './check-ui-tokens.mjs';
+
+const { boardNames, tokenFaults, treeFiles, worldFaults, worldSections } = ui;
 
 let pass = 0;
 const failures = [];
@@ -30,7 +32,7 @@ function check(name, condition, detail = '') {
   return Boolean(condition);
 }
 
-const fires = (file, text) => tokenFaults({ [file]: text }).filter((f) => !f.world);
+const fires = (file, text) => tokenFaults({ [file]: text }).filter((f) => !f.world && !f.tier);
 const world = (file, text, tokens = BOARD_TOKENS) => tokenFaults({ 'engine/ui/tokens.css': tokens, [file]: text }).filter((f) => f.world);
 
 /* A stand-in for engine/ui/tokens.css: the board's names are read from it, so the poisons plant their own. */
@@ -178,10 +180,129 @@ check('a test file is not held to it (it may assert a computed color)', fires('e
   check('and with no label before it, it is that fault as well as the missing label', alone.some((f) => f.line === 1 && /stands on a line of its own/.test(f.why)) && alone.some((f) => f.literal === 'no world comment'), JSON.stringify(alone));
 }
 
+/* ---- the tiers (the plan's Task 4) ---- */
+const g = (css) => `/* world: glass */\n${css}`;
+/** The tier faults of one stylesheet's text (a glass section opens line 1, so a declaration written on the css's first line is line 2). */
+const tier = (css, lists = { objects: {}, pending: [] }, file = 'engine/ui/x/tier.css') => tokenFaults({ [file]: g(css) }, lists).filter((f) => f.tier);
+/** One planted literal: one fault, on line 2, naming its property, the literal and the nearest step. */
+function poison(name, css, prop, literal, nearest) {
+  const r = tier(css);
+  check(`${name} fires once, naming ${prop}, the literal ${literal} and ${nearest}`,
+    r.length === 1 && r[0].file === 'engine/ui/x/tier.css' && r[0].line === 2 && r[0].prop === prop && r[0].literal === literal && r[0].why.includes(`nearest: ${nearest}`),
+    JSON.stringify(r));
+}
+poison('font-size: 22px', '.a { font-size: 22px; }', 'font-size', '22px', '--kb-glass-type-read-size');
+poison('font-size: 1.375rem', '.a { font-size: 1.375rem; }', 'font-size', '1.375rem', '--kb-glass-type-read-size');
+poison('font-size: 46px (the plan puts it at heading, not on the tie)', '.a { font-size: 46px; }', 'font-size', '46px', '--kb-glass-type-heading-size');
+poison('font-size: var(--kb-glass-size-display-l) (an old size)', '.a { font-size: var(--kb-glass-size-display-l); }', 'font-size', 'var(--kb-glass-size-display-l)', '--kb-glass-type-headline-size');
+poison('a literal inside clamp()', '.a { font-size: clamp(16px, 4vw, var(--kb-glass-type-body-size)); }', 'font-size', '16px', '--kb-glass-type-label-size');
+poison('font: 800 20px/1 var(--kb-glass-font-body)', '.a { font: 800 20px/1 var(--kb-glass-font-body); }', 'font', '800 20px/1 var(--kb-glass-font-body)', '--kb-glass-type-label');
+poison('font-weight: 700', '.a { font-weight: 700; }', 'font-weight', '700', '--kb-glass-weight-strong');
+poison('font-weight: bold', '.a { font-weight: bold; }', 'font-weight', 'bold', '--kb-glass-weight-strong');
+poison('line-height: 1.3', '.a { line-height: 1.3; }', 'line-height', '1.3', '--kb-glass-leading-snug');
+poison('letter-spacing: 2px beside a role\'s size', '.a { font-size: var(--kb-glass-type-label-size); letter-spacing: 2px; }', 'letter-spacing', '2px', '--kb-glass-tracking-label');
+poison('letter-spacing: 0.1em', '.a { letter-spacing: 0.1em; }', 'letter-spacing', '0.1em', '--kb-glass-tracking-label');
+{
+  const r = tier('.a { letter-spacing: 2px; }');
+  check('letter-spacing: 2px with no size to divide by says which list', r.length === 1 && r[0].prop === 'letter-spacing' && r[0].literal === '2px' && /--kb-glass-tracking-\*/.test(r[0].why), JSON.stringify(r));
+}
+{
+  const r = tier('.a { padding: 6px 12px; }');
+  check('padding: 6px 12px fires for each length, each with its step', r.length === 2 && r.every((f) => f.line === 2 && f.prop === 'padding')
+    && r[0].literal === '6px' && r[0].why.includes('nearest: --kb-glass-space-xs') && r[1].literal === '12px' && r[1].why.includes('nearest: --kb-glass-space-s'), JSON.stringify(r));
+}
+poison('gap: 10px', '.a { gap: 10px; }', 'gap', '10px', '--kb-glass-space-s');
+poison('margin-top: calc(var(--kb-glass-space-m) + 3px)', '.a { margin-top: calc(var(--kb-glass-space-m) + 3px); }', 'margin-top', '3px', '--kb-glass-space-2xs');
+poison('padding-inline: 20px', '.a { padding-inline: 20px; }', 'padding-inline', '20px', '--kb-glass-space-l');
+poison('row-gap: 0.5rem', '.a { row-gap: 0.5rem; }', 'row-gap', '0.5rem', '--kb-glass-space-xs');
+poison('a negative margin', '.a { margin: -6px; }', 'margin', '-6px', 'calc(-1 * var(--kb-glass-space-xs))');
+poison('--kb-cut: 14px', '.a { --kb-cut: 14px; }', '--kb-cut', '14px', '--kb-glass-chamfer-0');
+poison('--kb-cut: 26px', '.a { --kb-cut: 26px; }', '--kb-cut', '26px', '--kb-glass-chamfer-3');
+poison('transform: skewX(-14deg)', '.a { transform: skewX(-14deg); }', 'transform', '-14deg', '--kb-glass-skew-tag');
+poison('a skew in a custom property', '.a { --kb-tab-shape: skewX(-10deg); }', '--kb-tab-shape', '-10deg', '--kb-glass-skew');
+poison('a var() with a literal fallback', '.a { padding: var(--kb-glass-space-m, 12px); }', 'padding', '12px', '--kb-glass-space-s');
+poison('a glass name that is not a step of the tier', '.a { padding: var(--kb-glass-foo); }', 'padding', 'var(--kb-glass-foo)', '--kb-glass-space-*');
+poison('unset where the plan allows inherit only', '.a { font-weight: unset; }', 'font-weight', 'unset', '--kb-glass-weight-');
+{
+  const r = tier('.a { --kb-button-pad: 6px 12px; }\n.b { padding: 0 var(--kb-button-pad); }');
+  check('a local property fed a literal and used as a padding fires at the property\'s own line',
+    r.length === 2 && r.every((f) => f.line === 2 && f.prop === 'padding' && /--kb-button-pad/.test(f.why)) && r[0].literal === '6px' && r[1].literal === '12px', JSON.stringify(r));
+  check('and the same property, never used as a spacing, is not read', tier('.a { --kb-button-pad: 6px 12px; }').length === 0);
+  const deep = tier('.a { --kb-x: var(--kb-y); --kb-y: 9px; }\n.b { gap: var(--kb-x); }');
+  check('a local property is followed through another, to its literal', deep.length === 1 && deep[0].line === 2 && deep[0].literal === '9px', JSON.stringify(deep));
+  check('a local property set from steps is clean', tier('.a { --kb-button-pad: var(--kb-glass-space-xs) calc(var(--kb-glass-space-s) * 2); }\n.b { padding: var(--kb-button-pad); }').length === 0);
+  check('a local property set nowhere in the file is left to where it is set', tier('.b { padding: var(--kb-hud-measured); }').length === 0);
+  check('a loop of local properties ends', tier('.a { --kb-p: var(--kb-q); --kb-q: var(--kb-p); }\n.b { padding: var(--kb-p); }').length === 0);
+}
+{
+  const r = tokenFaults({ 'engine/ui/x/pane.tsx': `export const S = { fontSize: 22, padding: '6px 12px', gap: 0 };` }, { objects: {}, pending: [] }).filter((f) => f.tier);
+  check('a style object with fontSize: 22 fires, naming the key, the line, the literal and the role', r.length === 3 && r[0].line === 1 && r[0].prop === 'fontSize' && r[0].literal === '22' && r[0].why.includes('nearest: --kb-glass-type-read-size'), JSON.stringify(r));
+  check('and a padding string in it fires for each length, while gap: 0 is clean', r[1].prop === 'padding' && r[1].literal === '6px' && r.every((f) => f.literal !== '0'), JSON.stringify(r));
+  const f = (src) => tokenFaults({ 'engine/ui/x/o.tsx': src }, { objects: {}, pending: [] }).filter((x) => x.tier);
+  check('a weight, a leading and a tracking given as numbers fire', f(`const s = { fontWeight: 700, lineHeight: 1.3, letterSpacing: 2 };`).length === 3);
+  check('a negative number fires, and a ternary branch is read', f(`const s = { marginTop: -6, gap: on ? 10 : 'var(--kb-glass-space-m)' };`).length === 2);
+  check('the allowed forms in a style object are clean', f(`const s = { fontSize: 'var(--kb-glass-type-body-size)', fontWeight: 'var(--kb-glass-weight-strong)', lineHeight: 'normal', letterSpacing: 0, padding: 0, paddingInline: 'var(--kb-glass-space-m)', margin: '0 auto', gap: 'var(--kb-glass-space-s)', rowGap: '1px' };`).length === 0);
+  check('a skewX in a script string fires', f(`const s = { transform: 'skewX(-10deg)' };`).length === 1);
+  check('a key that is no type or spacing key is not read', f(`const s = { width: 22, zIndex: 3, flex: 1, opacity: 0.5 };`).length === 0);
+}
+{
+  const r = tokenFaults({ 'engine/ui/x/a.css': g('.a { top: 0; }') }, { objects: { 'engine/ui/x/gone.css': 'a drawn object' }, pending: [], whole: true }).filter((f) => f.tier);
+  check('a path in OBJECTS that is no tracked file fails', r.length === 1 && r[0].file === 'engine/ui/x/gone.css' && /OBJECTS/.test(r[0].why) && /no tracked/.test(r[0].why), JSON.stringify(r));
+  const p = tokenFaults({ 'engine/ui/x/a.css': g('.a { top: 0; }') }, { objects: {}, pending: ['engine/ui/x/gone.css'], whole: true }).filter((f) => f.tier);
+  check('a path in PENDING that is no tracked file fails', p.length === 1 && p[0].file === 'engine/ui/x/gone.css' && /PENDING/.test(p[0].why) && /no tracked/.test(p[0].why), JSON.stringify(p));
+  const done = tokenFaults({ 'engine/ui/x/clean.css': g('.a { padding: var(--kb-glass-space-m); }') }, { objects: {}, pending: ['engine/ui/x/clean.css'] }).filter((f) => f.tier);
+  check('a PENDING file with nothing left to convert fails, saying to remove it', done.length === 1 && done[0].file === 'engine/ui/x/clean.css' && /converted: remove it from PENDING/.test(done[0].why), JSON.stringify(done));
+  const held = tokenFaults({ 'engine/ui/x/todo.css': g('.a { padding: 6px; font-size: 22px; }') }, { objects: {}, pending: ['engine/ui/x/todo.css'] }).filter((f) => f.tier);
+  check('a PENDING file that still has a fault is skipped', held.length === 0, JSON.stringify(held));
+  const both = tokenFaults({ 'engine/ui/x/b.css': g('.a { padding: 6px; }') }, { objects: { 'engine/ui/x/b.css': 'r' }, pending: ['engine/ui/x/b.css'], whole: true }).filter((f) => f.tier);
+  check('a path in both lists fails', both.length === 1 && /both/.test(both[0].why), JSON.stringify(both));
+  const obj = tokenFaults({ 'engine/ui/x/obj.css': g('.a { padding: 6px 12px; font: 800 20px/1 Arial; --kb-cut: 14px; transform: skewX(-14deg); letter-spacing: 3px; }') }, { objects: { 'engine/ui/x/obj.css': 'a drawn object' }, pending: [], whole: true }).filter((f) => f.tier);
+  check('an OBJECTS file holding anything has no tier fault', obj.length === 0, JSON.stringify(obj));
+  const board = tokenFaults({ 'engine/ui/x/board.css': `/* world: board */\n.a { padding: 6px; font-size: 22px; gap: 10px; --kb-cut: 14px; transform: skewX(-14deg); }` }, { objects: {}, pending: [] }).filter((f) => f.tier);
+  check('a board section holding padding: 6px (and the rest) is not held to the tiers', board.length === 0, JSON.stringify(board));
+  const mixed = tokenFaults({ 'engine/ui/x/mixed.css': `/* world: board */\n.a { padding: 6px; }\n/* world: glass */\n.b { padding: 6px; }\n/* world: board */\n.c { padding: 6px; }` }, { objects: {}, pending: [] }).filter((f) => f.tier);
+  check('a file of three sections is held to the tiers in its glass section alone', mixed.length === 1 && mixed[0].line === 4, JSON.stringify(mixed));
+  check('a comment is not a declaration', tier('/* padding: 6px; font-size: 22px */\n.a { top: 0; }').length === 0);
+  check('the exported lists name a reason for each object, and the nine the owner chose', Object.keys(ui.OBJECTS).sort().join() === [
+    'engine/ui/cards/hand-board.css', 'engine/ui/cards/marks.css', 'engine/ui/cards/postcard.css', 'engine/ui/glass/ban-stamp.css',
+    'engine/ui/orbs/orbs-board.css', 'engine/ui/orbs/orbs.css', 'engine/ui/reactions/reactions-board.css', 'engine/ui/vending/opening.css', 'engine/ui/vending/pack.css',
+  ].join() && Object.values(ui.OBJECTS).every((why) => typeof why === 'string' && why.length > 20), Object.keys(ui.OBJECTS ?? {}).join());
+  check('PENDING is a list of paths', Array.isArray(ui.PENDING) && ui.PENDING.every((p) => /^engine\/ui\/.*\.(?:css|tsx?)$/.test(p)));
+}
+{
+  const allowed = [
+    '.a { font: var(--kb-glass-type-body); }', '.a { font: inherit; }',
+    '.a { font-size: var(--kb-glass-type-label-size); }', '.a { font-size: inherit; }', '.a { font-size: 0.8em; }', '.a { font-size: 90%; }',
+    '.a { font-size: clamp(var(--kb-glass-type-body-size), 4vw, var(--kb-glass-type-headline-size)); }',
+    '.a { font-size: min(var(--kb-glass-type-display-size), calc(10vw + 2cqi)); }',
+    '.a { font-size: max(var(--kb-glass-type-lead-size), 3cqw); }', '.a { font-size: calc(var(--kb-glass-type-body-size) * 1.2); }',
+    '.a { font-size: var(--kb-glass-control-m-size); }',
+    '.a { font-weight: var(--kb-glass-weight-strong); }', '.a { font-weight: inherit; }',
+    '.a { line-height: var(--kb-glass-leading-open); }', '.a { line-height: normal; }', '.a { line-height: inherit; }',
+    '.a { letter-spacing: var(--kb-glass-tracking-wide); }', '.a { letter-spacing: var(--kb-glass-type-eyebrow-tracking); }', '.a { letter-spacing: var(--kb-glass-type-label-tracking); }',
+    '.a { letter-spacing: normal; }', '.a { letter-spacing: 0; }', '.a { letter-spacing: var(--kb-glass-control-spacing); }',
+    '.a { padding: var(--kb-glass-space-m) var(--kb-glass-measure-gutter); }', '.a { padding: 0; margin: 0 auto; }', '.a { margin: auto; }',
+    '.a { padding-inline: 50%; margin-block: 2em; }', '.a { border-top: 1px solid var(--kb-glass-text); padding-top: 1px; }',
+    '.a { gap: var(--kb-glass-control-gap); }', '.a { gap: normal; }', '.a { row-gap: 1px; column-gap: var(--kb-glass-space-xs); }',
+    '.a { margin-top: calc(var(--kb-glass-space-m) + 1px); }', '.a { margin-left: calc(-1 * var(--kb-glass-space-s)); }',
+    '.a { padding: calc(100% - var(--kb-glass-space-l)) 0; }', '.a { padding: max(var(--kb-glass-space-s), env(safe-area-inset-bottom)); }',
+    '.a { padding: var(--kb-glass-space-m, 0); }', '.a { margin-block-start: -1px; }',
+    '.a { --kb-cut: var(--kb-glass-chamfer-2); }',
+    '.a { transform: skewX(var(--kb-glass-skew)); }', '.a { transform: skewX(var(--kb-glass-skew-tag)) translateY(2px); }',
+    '.a { transform: skewX(calc(var(--kb-glass-skew) * -1)); }', '.a { transform: skewX(calc(-1 * var(--kb-glass-skew-tag))); }',
+    '.a { width: 22px; height: 6px; top: 10px; border-radius: 3px; transform: rotate(-4deg); }',
+  ];
+  for (const css of allowed) {
+    const r = tier(css);
+    check(`the allowed form is clean: ${css.slice(5, -2)}`, r.length === 0, JSON.stringify(r));
+  }
+  check('a skew calc that does not negate fires', tier('.a { transform: skewX(calc(var(--kb-glass-skew) * 2)); }').length === 1);
+}
+
 /* ---- the real tree ---- */
 {
   const files = treeFiles();
-  const r = tokenFaults(files);
+  const r = tokenFaults(files, { whole: true });
   check('the real tree is clean', r.length === 0, JSON.stringify(r));
 }
 
