@@ -295,26 +295,32 @@
 }
 
 /*
- * The fold's chevron, drawn: right when folded, down when open. Its box (the caret) is the `xs` step, and the turn lifts it by the `3xs` step so the
- * drawn corner, not the box, stands on the line's middle. Its margin takes the line it stands beside: half the first line (`0.5lh`, the `snug` leading
- * at the label step: 24px on Main, 19.2px on the phone) less half the caret, plus the lift, so the chevron's middle is the first line's middle on both
- * layouts (`lh` is Chromium 109, Safari 16.4 and Firefox 120; marks.css already reads it).
+ * The fold's chevron, drawn: right when folded, down when open. Its box is the caret (the `xs` step) with a border (`--kb-border`, 2px here) on two sides, so it is
+ * content-sized around the caret: the caret plus one border each way, so the box's middle is half of that, not half of the caret. The turn lifts it by the
+ * `3xs` step, which the margin gives back, so folded the box's middle is the first line's middle. Its margin takes the line it stands beside: half the
+ * first line (`0.5lh`, the `snug` leading at the label step: 24px on Main, 19.2px on the phone) less half the box, plus the lift (`lh` is Chromium 109,
+ * Safari 16.4 and Firefox 120; marks.css already reads it).
+ * Turned, the box is a diamond as tall as its diagonal. Folded, the chevron spans the diamond and its middle is the diamond's. Open, the V spans the
+ * diamond's lower half (its ends on the middle line, its corner at the foot), so its middle is a quarter of the diamond below the box's middle: a
+ * quarter of the diagonal is 0.3536 of the box (1/sqrt(8)), and the open turn lifts by that, so the V's middle is the first line's middle too.
  */
 .kb-lens-fold-sign {
   --kb-lens-caret: var(--kb-glass-space-xs);
+  --kb-border: 2px;
+  --kb-lens-caret-box: calc(var(--kb-lens-caret) + var(--kb-border));
   --kb-lens-caret-lift: var(--kb-glass-space-3xs);
   flex: none;
   width: var(--kb-lens-caret);
   height: var(--kb-lens-caret);
-  margin: calc(0.5lh - var(--kb-lens-caret) / 2 + var(--kb-lens-caret-lift)) var(--kb-glass-space-2xs) 0 var(--kb-glass-space-3xs);
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
+  margin: calc(0.5lh - var(--kb-lens-caret-box) / 2 + var(--kb-lens-caret-lift)) var(--kb-glass-space-2xs) 0 var(--kb-glass-space-3xs);
+  border-right: var(--kb-border) solid currentColor;
+  border-bottom: var(--kb-border) solid currentColor;
   transform: translateY(calc(-1 * var(--kb-lens-caret-lift))) rotate(-45deg);
   transition: transform 0.15s ease-out;
 }
 
 .kb-lens-fold[aria-expanded="true"] .kb-lens-fold-sign {
-  transform: translateY(calc(-2 * var(--kb-lens-caret-lift))) rotate(45deg);
+  transform: translateY(calc(-1 * var(--kb-lens-caret-lift) - var(--kb-lens-caret-box) * 0.3536)) rotate(45deg);
 }
 
 @media (prefers-reduced-motion: reduce) {
