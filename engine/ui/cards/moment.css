@@ -81,7 +81,8 @@
    * carries the weight, and Reset and Back to now are its links, a step lighter, so the tag reads as a caption over the post and not a banner.
    */
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-type-label-size);
+  /* NOT CONVERTED (Task 8, stopped and reported): the mapping's step (`label`, 20px on the Main layout where this was 16px) moves the Back to now button onto a spot where Whoops!'s ink takes the press, and e2e/fold.spec.ts's "As it landed for the play that folded" fails; see the PR. */
+  font-size: var(--kb-glass-size-phone-small);
   font-weight: var(--kb-glass-weight-regular);
   line-height: var(--kb-glass-leading-snug);
   letter-spacing: var(--kb-glass-tracking-tight);
