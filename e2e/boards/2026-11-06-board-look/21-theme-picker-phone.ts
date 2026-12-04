@@ -17,6 +17,7 @@
  *  - Hot Rod's Mode sentence (the second screen) is the same words in the build, and the one-mode choices stack as the first screen's do.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
+import { withMoves, type Moves } from '../../board-moves.ts';
 
 const at = (id: string, role: string, name: string, y: number, n: number, more: Partial<Landmark> = {}): Landmark => ({
   id, role, name, origin: 'board', box: 'position', type: false, nth: n, buildNth: 0, buildShift: { y }, ...more,
@@ -50,4 +51,28 @@ const manifest: BoardManifest = {
   also: [{ name: 'Hot Rod', build: { story: 'boards-19-theme-picker--one-mode-phone' }, landmarks: screen(1, HOT_ROD, HOT_ROD.replace('Hot Rod', 'Hot Debate')) }],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - On the phone each of the tiles' two rows is 10.6px taller (a tile's gap and padding are the xs step, 8px for 6px: 4px and more; the second line's `snug` leading, 1.2 for 1.1: 1.6px), so the note under them and the Mode row
+ *    stand 21.2px lower. The stacked choices under the row stand the xs step apart (8px for 10px): the first 2px lower again, the second 21.2px and the third 19.2px at the note.
+ */
+const SCALES: Moves = {
+  'theme-note': { y: 21.2 },
+  'mode-label': { y: 21.2 },
+  'mode-device': { y: 23.2 },
+  'mode-light': { y: 21.2 },
+  'mode-dark': { y: 19.2 },
+  'mode-note': { y: 19.2 },
+};
+
+const SCALES_HOT_ROD: Moves = {
+  'theme-note': { y: 21.2 },
+  'mode-label': { y: 21.2 },
+  'mode-device': { y: 23.2 },
+  'mode-light': { y: 21.2 },
+  'mode-dark': { y: 19.2 },
+  'mode-note': { y: 19.2 },
+};
+
+export default withMoves(manifest, SCALES, { 'Hot Rod': SCALES_HOT_ROD });
