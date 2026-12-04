@@ -48,6 +48,8 @@ interface World {
   loose?: Record<string, unknown[]>;
   notes?: string[];
   site?: { posts: number; medianDay: number };
+  /** What boss_dealings answers, by persona (default: nothing was done and no word stands). */
+  dealings?: Record<string, unknown>;
   failOn?: string[];
   publicIds?: string[];
 }
@@ -68,6 +70,7 @@ function fakeDb(w: World = {}) {
           return (r ? { until: r.until, at: r.at } : null) as T;
         }
         case 'staff_day_record': return (w.records?.[String(args.of_staff)] ?? still()) as T;
+        case 'boss_dealings': return (w.dealings?.[String(args.of_staff)] ?? null) as T;
         case 'site_activity': return (w.site ?? { posts: 10, medianDay: 10 }) as T;
         case 'staff_days_recent': return [] as T;
         case 'staff_memory_latest': return (w.memories?.[String(args.staff)] ?? null) as T;
@@ -448,4 +451,48 @@ test('a memory stored before the diary (a wheelhouse, opinions with no act or da
   const bob = memory.opinions.find((o) => o.character === BOB)!;
   assert.deepEqual(bob, { character: BOB, score: -1, note: 'Grumpy.' }, 'the opinion the day left alone stays as it was, undated');
   assert.equal(memory.opinions.find((o) => o.character === ANN)!.score, 4);
+});
+
+
+/* ----------------------------------------------------------- the Boss's word (the boss word plan, Task 4) ---- */
+
+const WORD = { line: 'Watch the pie thread.', slot: '2026-10-30T09:00:00.000Z', meeting: 41 };
+const dealings = (over: Record<string, unknown> = {}) => ({ word: WORD, beat: null, allowance: null, rulings: [], ...over });
+
+test('boss_dealings is read for each persona over its own window and rides on the record; a word that stands is asked about and its answer is written with the word\'s meeting', async () => {
+  const d = fakeDb({ records: { [MOD!]: busy() }, dealings: { [MOD!]: dealings() } });
+  const m = fakeModels(() => written({ word: { answer: 'followed', reason: 'Watched it.' } }));
+  const out = await go(d, m, { offices: { [MOD!]: 'mod' } });
+  assert.equal(out[0]!.outcome, 'written');
+  const asked = d.calls.find((c) => c.fn === 'boss_dealings')!;
+  assert.deepEqual(asked.args, { of_staff: MOD, since: new Date(SLOT_AT - DAY).toISOString(), at: SLOT });
+  assert.ok((m.chats[0]!.schema as any).properties.word, 'the schema asks for the word');
+  assert.match(m.chats[0]!.messages[0]!.content, /followed, ignored or defied/);
+  assert.deepEqual(d.applied[0]!.day.word, { meeting: 41, answer: 'followed', reason: 'Watched it.' });
+});
+
+test('no word standing: the schema does not ask, an answer is dropped, and the day carries no word', async () => {
+  const d = fakeDb({ records: { [MOD!]: busy() }, dealings: { [MOD!]: dealings({ word: null }) } });
+  const m = fakeModels(() => written({ word: { answer: 'defied', reason: 'x' } }));
+  await go(d, m, { offices: { [MOD!]: 'mod' } });
+  assert.ok(!(m.chats[0]!.schema as any).properties.word);
+  assert.equal('word' in d.applied[0]!.day, false);
+});
+
+test('a word that stands and an answer that gave none writes the day with no word', async () => {
+  const d = fakeDb({ records: { [MOD!]: busy() }, dealings: { [MOD!]: dealings() } });
+  const m = fakeModels(() => written());
+  const out = await go(d, m, { offices: { [MOD!]: 'mod' } });
+  assert.equal(out[0]!.outcome, 'written');
+  assert.equal('word' in d.applied[0]!.day, false);
+  assert.ok(out[0]!.trims?.some((t) => t.path === 'word' && t.predicate === 'answered'), JSON.stringify(out[0]));
+});
+
+test('what the Boss did alone makes the day more than quiet: a persona that did nothing but lose a board is asked', async () => {
+  const d = fakeDb({ dealings: { [MOD!]: dealings({ word: null, beat: { added: [], removed: [{ id: 'b1', name: 'Food' }] } }) } });
+  const m = fakeModels(() => written());
+  const out = await go(d, m, { offices: { [MOD!]: 'mod' } });
+  assert.equal(out[0]!.weight === 'quiet', false, JSON.stringify(out));
+  assert.equal(m.chats.length, 1);
+  assert.match(m.chats[0]!.messages[0]!.content, /took Food off your beat/);
 });

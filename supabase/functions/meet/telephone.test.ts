@@ -143,6 +143,10 @@ function fakeDb(who: Player) {
               newest: newest ? { name: NAMES[newest[1].character], at: iso(newest[1].at) } : null, lastDay: Date.parse(at) + DAY - activity >= span }];
           }) as T;
         }
+        // The word and the cause (the boss word plan, Task 4): no word stands and no ok meeting is on the books, so every run holds its meeting (Task 5 gives these facts).
+        case 'boss_dealings': return null as T;
+        case 'staff_word_answers': return {} as T;
+        case 'meeting_cause_facts': return { lastOk: null, waiting: 0, defied: [] } as T;
         case 'apply_recap': {
           const day = args.day as Record<string, any>;
           const meeting = Number(args.meeting);

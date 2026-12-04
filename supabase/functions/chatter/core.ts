@@ -373,7 +373,7 @@ export async function runChatter(db: Db, models: Models, instance: Instance, slo
     if (!k.own && eveUsed + 1 > eveAllowance) { records.push({ ...base, status: 'skipped', why: `past the allowance of its own day, ${k.on}` }); continue; }
 
     const record = await onePick({
-      db, models, tuned, persona, office: p.office, p, day: k.on, slugs, cardsOnOffer,
+      db, models, tuned, persona, office: p.office, p, day: k.on, slugs, cardsOnOffer, boss: bossName(tuned, context.boss),
       threadsLeft, cardRoom: k.own && p.cardSlot && used + 2 <= todays, clock,
     });
     records.push(record);
@@ -633,12 +633,17 @@ async function recordTheRuling(r: TurnRun, post: string, quoting: string, raw: u
 interface StaffPoint { readonly line: string; readonly slot: string }
 
 /** What a call reads of a thread beside the posts: the public record and the persona's talking point. A spin start reads the same of the origin's thread. */
-async function recordReads(db: Db, persona: Persona, roster: readonly Persona[], thread: string, at: string) {
-  const [record, points] = await Promise.all([
+/** The name of the season's Boss, from the roster: the author of the word a persona's prompt shows, so the prompt can say whose it is. Absent where the context names none or the roster does not hold it (the prompt then says "the Boss"). */
+export function bossName(tuned: Instance, boss: string | null): string | undefined {
+  return boss === null ? undefined : tuned.system.roster.find((p) => p.key === boss)?.name;
+}
+
+async function recordReads(db: Db, persona: Persona, roster: readonly Persona[], thread: string, at: string, boss?: string) {
+  const [record, got] = await Promise.all([
     db.rpc<PublicRecord>('pool_record', { in_thread: thread, staff_key: persona.key }),
     db.rpc<StaffPoint | null>('staff_points_latest', { staff_key: persona.key, at }),
   ]);
-  return { record: withMoods(record, persona, roster), points };
+  return { record: withMoods(record, persona, roster), points: got && boss !== undefined ? { ...got, boss } : got };
 }
 
 /**
@@ -743,7 +748,7 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
     // One read of the thread for the persona: the opener, the newest window, the replies it answers (`named`), its own posts and what replies to them, whole (pool_read). The reader chooses from it.
     const [pooled, extra, reads] = await Promise.all([
       db.rpc<PoolRead>('pool_read', { in_thread: planned.thread, staff_key: planned.staff, named: planned.answers, window: READ_WINDOW }),
-      recordReads(db, persona, tuned.system.roster, planned.thread, new Date(now).toISOString()),
+      recordReads(db, persona, tuned.system.roster, planned.thread, new Date(now).toISOString(), bossName(tuned, r.context.boss)),
       personaReads(db, settings, planned.staff, now),
     ]);
     // A turn answers the replies the reader took, newest first while they fit `readMost` (the newest is always taken); a reply it did not take is not named, and stays waiting. A reply that cannot be read is not answered either
@@ -846,6 +851,8 @@ interface PickRun {
   readonly day: string;
   readonly slugs: ReadonlySet<string>;
   readonly cardsOnOffer: Instance['cards'];
+  /** The Boss's name, for the word it wrote (`bossName`). */
+  readonly boss?: string;
   readonly threadsLeft: number;
   readonly cardRoom: boolean;
 }
@@ -899,10 +906,11 @@ async function onePick(r: PickRun): Promise<PickRecord> {
 
     const { career, memory, notes, faces, diary, looseEnds } = await personaReads(db, settings, p.staff, now, [p.subject]);
     // The public record and the persona's talking point, as a turn is given them (the old voice writes its words from the thread alone).
-    const extra = read && persona.voice === 'chat' ? await recordReads(db, persona, tuned.system.roster, p.thread!, new Date(now).toISOString()) : null;
+    const extra = read && persona.voice === 'chat' ? await recordReads(db, persona, tuned.system.roster, p.thread!, new Date(now).toISOString(), r.boss) : null;
     // The old voice carries the plot so far as one line and nothing else of the record.
     const plot = read && persona.voice === 'oldVoice' ? await plotRead(db, p.staff, p.thread!) : undefined;
-    const points = persona.voice !== 'chat' ? null : extra !== null ? extra.points : await db.rpc<StaffPoint | null>('staff_points_latest', { staff_key: p.staff, at: new Date(now).toISOString() });
+    const standing = persona.voice !== 'chat' ? null : extra !== null ? extra.points : await db.rpc<StaffPoint | null>('staff_points_latest', { staff_key: p.staff, at: new Date(now).toISOString() });
+    const points = standing && extra === null && r.boss !== undefined ? { ...standing, boss: r.boss } : standing;
 
     const limits = limitsOf(settings);
     const title = pooled === null ? null : pooled.title;

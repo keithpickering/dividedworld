@@ -300,7 +300,7 @@ test('a meeting orders two Mods; visits are drawn, intercepted, reported and fil
     // The patrol the first meeting scheduled is replaced by the second meeting's (claim_patrol takes only the newest ok meeting's), so this one carries the patrol that runs.
     patrols: [{ mod: MONITOR, at: new Date().toISOString() }],
   };
-  const later = new Date(Date.parse(slot) + 24 * 3_600_000).toISOString();
+  const later = new Date(Date.parse(slot) + 72 * 3_600_000).toISOString(); // the floor: a day with no cause closes none
   const second = await runMeeting(db, real, quiet, later, Date.now, fake);
   assert.equal(second.status, 'ok', JSON.stringify(second));
   const meeting2 = (second as { meeting: number }).meeting;
