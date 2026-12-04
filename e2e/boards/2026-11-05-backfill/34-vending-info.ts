@@ -52,8 +52,11 @@ const manifest: BoardManifest = {
     part('title', 'heading', 'WHOOPS!', { buildShift: BAR }),
     part('close', 'button', 'Close', { box: 'size' }),
     part('face', 'figure', 'Whoops!, Salty, Cast, Common', { buildRole: 'article', buildName: 'Whoops!, Salty, Move, common postcard', box: 'full', buildShift: FACE }),
-    part('price', 'text', '1.00 to buy · more to play on a long post', { buildShift: { x: 8, y: -2 } }),
-    part('rules', 'text', "It splats a post in the ink you choose, and a reader can scrub the ink away on their own screen; the post's author can wash it away for everyone. Up to three can stack on one post, each in its own ink.", { buildShift: { x: 8, y: -11 }, buildName: RULES }),
+    /*
+     * The face and the rules stand a `2xl` step apart, 48px where the board draws 40 (docs/plans/2026-12-03-glass-language-design.md section 10), so the column of the words begins 8px further right (16px in all with the shift above).
+     */
+    part('price', 'text', '1.00 to buy · more to play on a long post', { buildShift: { x: 16, y: -2 } }),
+    part('rules', 'text', "It splats a post in the ink you choose, and a reader can scrub the ink away on their own screen; the post's author can wash it away for everyone. Up to three can stack on one post, each in its own ink.", { buildShift: { x: 16, y: -11 }, buildName: RULES }),
   ],
 };
 

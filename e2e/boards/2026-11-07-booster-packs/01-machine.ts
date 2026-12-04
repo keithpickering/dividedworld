@@ -38,36 +38,42 @@ const manifest: BoardManifest = {
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
     { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' },
 
-    { id: 'eyebrow', role: 'text', name: 'Spend Aura', type: false },
-    { id: 'title', role: 'heading', name: 'Vending Machine', type: false },
+    /*
+     * The spacing scale moved the machine (docs/plans/2026-12-03-glass-language-design.md section 10), each part by what is measured: the page's top room is the `xl` step, 32px where it was 36, so the head stands 4px
+     * higher; the title takes the `solid` leading, 7.97px taller than 0.95 made it; the wallet's side room is the `l` step (24px where it was 20, 4px further in) and its top room the `m` step (16 where it was 18, 2px),
+     * so the wallet's words stand 5.97px lower below the taller title; the machine's column gap is the `xl` step (32px where it was 36), so the machine and its panel stand 4px left and the right column 8px; the slots' padding
+     * and gap are the `m` step (16px where they were 14), 2px further in each side, and the rows' gap the `xs` step (8px where it was 6), 2px more at each row.
+     */
+    { id: 'eyebrow', role: 'text', name: 'Spend Aura', type: false, buildShift: { y: -4 } },
+    { id: 'title', role: 'heading', name: 'Vending Machine', type: false, buildShift: { y: -4, height: 7.97 } },
     { id: 'wallet', role: 'region', name: 'Your wallet', box: 'across', type: false },
-    { id: 'wallet-orbs', role: 'img', name: 'Wallet: 5.62 of 6.00; buying the Booster leaves 2.62', buildName: 'Wallet: 5.62 of 6.00; buying Booster leaves 2.62', within: 'wallet', box: 'across', type: false },
-    { id: 'wallet-after', role: 'text', name: '2.62', within: 'wallet', box: 'position', type: false },
+    { id: 'wallet-orbs', role: 'img', name: 'Wallet: 5.62 of 6.00; buying the Booster leaves 2.62', buildName: 'Wallet: 5.62 of 6.00; buying Booster leaves 2.62', within: 'wallet', box: 'across', type: false, buildShift: { x: 4 } },
+    { id: 'wallet-after', role: 'text', name: '2.62', within: 'wallet', box: 'position', type: false, buildShift: { x: 4, y: 5.97 } },
     { id: 'hand', role: 'link', name: 'Your hand 2 → 7', box: 'none', type: false },
 
     /* The slots: each by its button, in the admin's order. */
-    { id: 'slot-a1', role: 'button', name: 'Buy Booster, 3.00 orb, a pack of 5 postcards, selected', buildName: `${PACK}, selected`, type: false, box: 'position' },
-    { id: 'slot-a2', role: 'button', name: 'Whoops!, sold out: pulled by the Boss until Nov 9', buildName: 'Buy Autocorrect, 1.00 orb, common Move', type: false, box: 'position' },
-    { id: 'slot-b1', role: 'button', name: 'Buy Stick Around, 1.00 orb, common Cast', buildName: 'Buy Below the Fold, 1.00 orb, common Move', type: false, box: 'position' },
-    { id: 'slot-b2', role: 'button', name: 'Buy Autocorrect, 1.00 orb, common Cast', buildName: "Buy Feelin' Fab, 0.20 orbs, common Move", type: false, box: 'position' },
-    { id: 'slot-c1', role: 'button', name: 'Buy Bluff, 0.25 orb, common Set', buildName: 'Buy Hype-Up, 1.00 orb, common Move', type: false, box: 'position' },
-    { id: 'slot-c2', role: 'button', name: "Buy Feelin' Fab, 0.20 orb, common Cast", buildName: 'Buy Overreaction, 1.00 orb, common Move', type: false, box: 'position' },
-    { id: 'slot-d1', role: 'button', name: 'Buy Trap Card, 1.50 orb, uncommon Set', buildName: 'Buy Stick Around, 1.50 orbs, marked up from 1.00, common Move', type: false, box: 'position' },
-    { id: 'slot-d2', role: 'button', name: 'Buy Force Field, 1.50 orb, uncommon Use', buildName: 'Buy THIS, 0.20 orbs, common Move', type: false, box: 'position' },
-    { id: 'slot-e1', role: 'button', name: 'Buy Glitter Bomb, 2.25 orb, marked up from 1.50, uncommon Cast', buildName: 'Whoops!, sold out: pulled by the Boss until Nov 9', type: false, box: 'position' },
-    { id: 'slot-e2', role: 'img', name: 'Empty slot E2, waiting for a future postcard', buildRole: 'button', buildName: 'Buy You Were Saying?, 1.00 orb, common Move', type: false, box: 'position' },
+    { id: 'slot-a1', role: 'button', name: 'Buy Booster, 3.00 orb, a pack of 5 postcards, selected', buildName: `${PACK}, selected`, type: false, box: 'position', buildShift: { x: -2, y: -2 } },
+    { id: 'slot-a2', role: 'button', name: 'Whoops!, sold out: pulled by the Boss until Nov 9', buildName: 'Buy Autocorrect, 1.00 orb, common Move', type: false, box: 'position', buildShift: { x: -3, y: -2 } },
+    { id: 'slot-b1', role: 'button', name: 'Buy Stick Around, 1.00 orb, common Cast', buildName: 'Buy Below the Fold, 1.00 orb, common Move', type: false, box: 'position', buildShift: { x: -2 } },
+    { id: 'slot-b2', role: 'button', name: 'Buy Autocorrect, 1.00 orb, common Cast', buildName: "Buy Feelin' Fab, 0.20 orbs, common Move", type: false, box: 'position', buildShift: { x: -3 } },
+    { id: 'slot-c1', role: 'button', name: 'Buy Bluff, 0.25 orb, common Set', buildName: 'Buy Hype-Up, 1.00 orb, common Move', type: false, box: 'position', buildShift: { x: -2, y: 2 } },
+    { id: 'slot-c2', role: 'button', name: "Buy Feelin' Fab, 0.20 orb, common Cast", buildName: 'Buy Overreaction, 1.00 orb, common Move', type: false, box: 'position', buildShift: { x: -3, y: 2 } },
+    { id: 'slot-d1', role: 'button', name: 'Buy Trap Card, 1.50 orb, uncommon Set', buildName: 'Buy Stick Around, 1.50 orbs, marked up from 1.00, common Move', type: false, box: 'position', buildShift: { x: -2, y: 4 } },
+    { id: 'slot-d2', role: 'button', name: 'Buy Force Field, 1.50 orb, uncommon Use', buildName: 'Buy THIS, 0.20 orbs, common Move', type: false, box: 'position', buildShift: { x: -3, y: 4 } },
+    { id: 'slot-e1', role: 'button', name: 'Buy Glitter Bomb, 2.25 orb, marked up from 1.50, uncommon Cast', buildName: 'Whoops!, sold out: pulled by the Boss until Nov 9', type: false, box: 'position', buildShift: { x: -2, y: 6 } },
+    { id: 'slot-e2', role: 'img', name: 'Empty slot E2, waiting for a future postcard', buildRole: 'button', buildName: 'Buy You Were Saying?, 1.00 orb, common Move', type: false, box: 'position', buildShift: { x: -3, y: 6 } },
 
     /* Beside the slots: the pick, what is in the pack, and Buy. */
-    { id: 'selected', role: 'region', name: 'Selected', buildRole: 'status', buildName: 'Selected: A1, Booster, 3.00', type: false, box: 'across' },
-    { id: 'in-pack', role: 'region', name: 'In this pack', type: false, box: 'across' },
-    { id: 'buy', role: 'button', name: 'Buy Booster · 3.00', box: 'across', type: false },
+    { id: 'selected', role: 'region', name: 'Selected', buildRole: 'status', buildName: 'Selected: A1, Booster, 3.00', type: false, box: 'across', buildShift: { x: -4 } },
+    { id: 'in-pack', role: 'region', name: 'In this pack', type: false, box: 'across', buildShift: { x: -4 } },
+    { id: 'buy', role: 'button', name: 'Buy Booster · 3.00', box: 'across', type: false, buildShift: { x: -4 } },
 
     /* The column to the right: the pack's odds, and the Boss's moves in force. */
-    { id: 'about', role: 'complementary', name: 'About the Booster', box: 'across', type: false },
-    { id: 'odds', role: 'table', name: 'Booster odds', box: 'across', type: false },
-    { id: 'moves-heading', role: 'heading', name: 'The Boss\'s moves', box: 'across', type: false },
-    { id: 'move-pull', role: 'text', name: 'Whoops! is pulled', box: 'across' },
-    { id: 'move-markup', role: 'text', name: 'Glitter Bomb is marked up', buildName: 'Stick Around is marked up', box: 'across' },
+    { id: 'about', role: 'complementary', name: 'About the Booster', box: 'across', type: false, buildShift: { x: -8 } },
+    { id: 'odds', role: 'table', name: 'Booster odds', box: 'across', type: false, buildShift: { x: -8 } },
+    { id: 'moves-heading', role: 'heading', name: 'The Boss\'s moves', box: 'across', type: false, buildShift: { x: -8 } },
+    { id: 'move-pull', role: 'text', name: 'Whoops! is pulled', box: 'across', buildShift: { x: -8 } },
+    { id: 'move-markup', role: 'text', name: 'Glitter Bomb is marked up', buildName: 'Stick Around is marked up', box: 'across', buildShift: { x: -8 } },
   ],
 };
 
@@ -129,8 +135,9 @@ export const phone: BoardManifest = {
   landmarks: [
     ...bar(0),
     { id: 'selected', role: 'region', name: 'Selected', buildRole: 'status', buildName: 'Selected: A1, Booster, 3.00', type: false, box: 'none' },
-    at('in-pack', 'region', 'In this pack', 'selected', {}, { originEdge: 'bottom' }),
-    at('buy', 'button', 'Buy Booster · 3.00', 'in-pack', {}, { originEdge: 'bottom' }),
+    /* The panel's gap is the spacing scale's `m` step, 16px where it was 18, so each part stands 2px nearer the one above it (docs/plans/2026-12-03-glass-language-design.md section 10). */
+    at('in-pack', 'region', 'In this pack', 'selected', { y: -2 }, { originEdge: 'bottom' }),
+    at('buy', 'button', 'Buy Booster · 3.00', 'in-pack', { y: -2 }, { originEdge: 'bottom' }),
     at('about', 'complementary', 'About the Booster', 'buy', { x: -12, y: 102 }, { originEdge: 'bottom' }),
     at('odds', 'table', 'Booster odds', 'about'),
   ],

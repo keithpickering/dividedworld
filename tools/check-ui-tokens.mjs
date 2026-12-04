@@ -356,14 +356,6 @@ export const COMPUTED = [
  * @type {string[]}
  */
 export const PENDING = [
-  /* Task 10: vending/vending.css, reactions/reactions.css, orbs/ but its two in OBJECTS, tips/, audio/, presence/, board/, events/ */
-  'engine/ui/audio/captions.css',
-  'engine/ui/board/move.css',
-  'engine/ui/events/events.css',
-  'engine/ui/reactions/reactions.css',
-  'engine/ui/tips/tips.css',
-  'engine/ui/vending/Packs.board.stories.tsx',
-  'engine/ui/vending/vending.css',
   /* Task 11: admin/, log/, rankings/, season/, alerts/, updates/, guide/, welcome/, front-door/, conduct/, contact/, license/, and any stylesheet still here */
   'engine/ui/admin/admin-contact.css',
   'engine/ui/admin/admin-pages.css',

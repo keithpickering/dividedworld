@@ -22,10 +22,14 @@ const manifest: BoardManifest = {
   size: { width: 1440, height: 1080 },
   build: { story: 'boards-00-random-event--gear-found' },
   landmarks: [
-    { id: 'dialog', role: 'dialog', name: 'SOMETHING HAPPENED!', buildName: 'Something happened!', type: false, buildShift: { y: 285.3, height: -22.7 } },
+    /*
+     * The dialog is 9.22px taller than it was (docs/plans/2026-12-03-glass-language-design.md section 10): the line is the `open` leading, 36px a line where 1.4 made 33.6 (2.4px at each of its three lines), and the found item's top margin is the `s` step, 12px where it was 10;
+     * it is centered, so it stands 4.61px higher, and the foot stands 9.22px lower in it.
+     */
+    { id: 'dialog', role: 'dialog', name: 'SOMETHING HAPPENED!', buildName: 'Something happened!', type: false, buildShift: { y: 280.69, height: -13.48 } },
     { id: 'title', role: 'heading', name: 'SOMETHING HAPPENED!', buildName: 'Something happened!', type: false, box: 'position', origin: 'dialog', buildShift: { x: -155, y: 9 } },
-    { id: 'wear', role: 'button', name: 'WEAR IT', buildName: 'Wear it', buildRole: 'link', type: false, box: 'position', origin: 'dialog', buildShift: { x: -154.3, y: -23.7 } },
-    { id: 'ok', role: 'button', name: 'ESC OK', buildName: 'OK', type: false, box: 'position', origin: 'dialog', buildShift: { x: -164.1, y: -23.7 } },
+    { id: 'wear', role: 'button', name: 'WEAR IT', buildName: 'Wear it', buildRole: 'link', type: false, box: 'position', origin: 'dialog', buildShift: { x: -154.3, y: -14.48 } },
+    { id: 'ok', role: 'button', name: 'ESC OK', buildName: 'OK', type: false, box: 'position', origin: 'dialog', buildShift: { x: -164.1, y: -14.48 } },
   ],
 };
 export default manifest;

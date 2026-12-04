@@ -13,7 +13,7 @@
   z-index: 60;
   overscroll-behavior: contain;
   font-family: var(--kb-glass-font-body);
-  font-weight: 600;
+  font-weight: var(--kb-glass-weight-regular);
   color: var(--kb-glass-text);
 }
 
@@ -49,7 +49,7 @@
   bottom: auto;
   width: var(--kb-tip-width);
   box-sizing: border-box;
-  padding: 22px 26px 20px;
+  padding: var(--kb-glass-space-l);
   /* The edge is the glass's violet, along the cut (glass/base.css); the panel is the glass's own ground, not a lighter sheet. */
   background: var(--kb-glass-violet);
   outline: none;
@@ -61,7 +61,7 @@
 
 .kb-tips-who {
   display: flex;
-  gap: 14px;
+  gap: var(--kb-glass-space-m);
   align-items: center;
 }
 
@@ -87,30 +87,30 @@
 
 .kb-tips-ava-none {
   font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-size-display-s);
+  font-size: var(--kb-glass-type-subhead-size);
 }
 
 .kb-tips-title {
   margin: 0;
-  font-size: var(--kb-glass-size-title);
-  line-height: 1;
-  letter-spacing: 0.5px;
+  font-size: var(--kb-glass-type-title-size);
+  line-height: var(--kb-glass-leading-solid);
+  letter-spacing: var(--kb-glass-tracking-hair);
   color: var(--kb-glass-text-hi);
 }
 
 .kb-tips-kicker {
   display: block;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 700;
-  letter-spacing: 1.5px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   color: var(--kb-glass-pale);
 }
 
 .kb-tips-line {
-  margin: 14px 0 0;
-  font-size: var(--kb-glass-size-body);
-  line-height: 1.45;
+  margin: var(--kb-glass-space-m) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text);
 }
 
@@ -119,25 +119,25 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 12px;
-  margin-top: 18px;
+  gap: var(--kb-glass-space-s);
+  margin-top: var(--kb-glass-space-m);
 }
 
 .kb-tips-step {
   display: inline-flex;
   align-items: center;
   margin-right: auto;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 700;
-  letter-spacing: 2px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   color: var(--kb-glass-text-2);
 }
 
 .kb-tips-pips {
   display: inline-flex;
-  gap: 6px;
-  margin-left: 10px;
+  gap: var(--kb-glass-space-xs);
+  margin-left: var(--kb-glass-space-s);
 }
 
 .kb-tips-pips i {
@@ -155,14 +155,14 @@
   display: inline-flex;
   align-items: center;
   min-height: 52px;
-  padding: 0 20px;
+  padding: 0 var(--kb-glass-space-l);
   border: 1px solid var(--kb-glass-text);
   background: transparent;
   color: var(--kb-glass-text);
   font: inherit;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  letter-spacing: 1.5px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   cursor: pointer;
 }
@@ -207,13 +207,13 @@
 
 /* The Phone board's layout (data-kb-layout, set from the glass's sizes): the panel docks as a sheet above the HUD, full width, and the pointer goes. */
 :where(:root[data-kb-layout='phone']) .kb-tips .kb-tips-panel {
-  --kb-cut: 14px;
+  --kb-cut: var(--kb-glass-chamfer-0);
   left: 8px;
   right: 8px;
   top: auto;
   bottom: calc(var(--kb-hud-measured, 9em) + 8px);
   width: auto;
-  padding: 16px 16px 14px;
+  padding: var(--kb-glass-space-m);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-tips-ava {
@@ -222,33 +222,22 @@
 }
 
 :where(:root[data-kb-layout='phone']) .kb-tips-title {
-  font-size: var(--kb-glass-size-phone-display);
-}
-
-:where(:root[data-kb-layout='phone']) .kb-tips-kicker {
-  font-size: var(--kb-glass-size-phone-small);
-  letter-spacing: 1.2px;
+  /* The sheet's title is the Anton `subhead`'s size, which on the phone layout is 20; the `title` role it takes on Main would be 26 there. */
+  font-size: var(--kb-glass-type-subhead-size);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-tips-line {
-  margin-top: 10px;
-  font-size: var(--kb-glass-size-phone-body);
-}
-
-:where(:root[data-kb-layout='phone']) .kb-tips-step {
-  font-size: var(--kb-glass-size-phone-small);
-  letter-spacing: 1.5px;
+  margin-top: var(--kb-glass-space-s);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-tips-acts {
-  gap: 8px;
-  margin-top: 12px;
+  gap: var(--kb-glass-space-xs);
+  margin-top: var(--kb-glass-space-s);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-tips-button {
-  font-size: var(--kb-glass-size-phone-small);
   min-height: 48px;
-  padding: 0 12px;
+  padding: 0 var(--kb-glass-space-s);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-tips-arrow {
@@ -266,10 +255,10 @@
   inset: auto 1rem 1rem 1rem;
   z-index: 60;
   display: flex;
-  gap: 1rem;
+  gap: var(--kb-glass-space-m);
   align-items: center;
   justify-content: space-between;
-  padding: 0.75rem 1rem;
+  padding: var(--kb-glass-space-s) var(--kb-glass-space-m);
   border: 1.5px solid var(--kb-glass-pale);
   background: var(--kb-glass-ground);
   color: var(--kb-glass-text);
