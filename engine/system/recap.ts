@@ -104,6 +104,23 @@ export interface DayThread {
   readonly shown: readonly DayShownPost[];
 }
 
+/** The answers to the Boss's word (`staff_days.word_answer`): the persona followed it, let it pass, or went against it. */
+export const WORD_ANSWERS = ['followed', 'ignored', 'defied'] as const;
+export type WordAnswer = (typeof WORD_ANSWERS)[number];
+
+/** `boss_dealings`' answer: what the Boss did to a persona since its last entry. A `null` is nothing done of that kind. */
+export interface BossDealings {
+  /** The word that stood at the end of the window, with the meeting that wrote it. */
+  readonly word: { readonly line: string; readonly slot: string; readonly meeting: number } | null;
+  readonly beat: { readonly added: readonly { readonly id: string; readonly name: string }[]; readonly removed: readonly { readonly id: string; readonly name: string }[] } | null;
+  readonly allowance: { readonly before: number; readonly after: number } | null;
+  /** The Boss's rulings on requests the persona conferred. */
+  readonly rulings: readonly { readonly request: string; readonly ruling: string; readonly reason: string | null; readonly at: string }[];
+}
+
+/** Whether the Boss did anything to the persona that a day's weight counts: a beat change, an allowance change or a ruling. The word alone is the Boss's own and makes no day. */
+export const bossDid = (b: BossDealings | null | undefined): boolean => b !== null && b !== undefined && (b.beat !== null || b.allowance !== null || b.rulings.length > 0);
+
 /** `staff_day_record`'s answer. */
 export interface DayRecord {
   readonly acts: readonly DayAct[];
@@ -112,6 +129,8 @@ export interface DayRecord {
   readonly wrote: number;
   readonly notes: number;
   readonly answered: number;
+  /** What the Boss did to the persona since its last entry (`boss_dealings`); absent where the caller did not read it. */
+  readonly boss?: BossDealings | null;
 }
 
 /** An Act as `staff_diary` shows it now: whose, where, its words quoted from the board; a card's Act carries the play it made. */
@@ -222,7 +241,7 @@ export interface WeightFacts {
   readonly wrote: number;
   readonly notes: number;
   readonly answered: number;
-  /** Whether the Boss did anything to the persona in the window: always false in step 1, step 2 passes it. */
+  /** Whether the Boss did anything to the persona in the window: `bossDid` of the day's `boss_dealings`. */
   readonly bossDid: boolean;
   readonly phaseChanged: boolean;
   readonly beatUnlocked: boolean;
@@ -245,14 +264,58 @@ const median = (xs: readonly number[]): number => {
   return s.length % 2 === 1 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
 };
 
+/**
+ * Whether the day is pivotal for the site, whoever the persona is: the calendar's days and the site's own count of posts against its median day. `dayWeight` and `meetingCause` read this one test (design, sections 7 and 8).
+ */
+export function sitePivotal(f: Pick<WeightFacts, 'phaseChanged' | 'beatUnlocked' | 'seasonBegan' | 'farewell' | 'sitePosts' | 'siteMedianDay'>, s: Pick<Settings, 'recap'>): boolean {
+  if (f.phaseChanged || f.beatUnlocked || f.seasonBegan || f.farewell) return true;
+  return f.siteMedianDay > 0 && f.sitePosts >= s.recap.pivotalSiteFactor * f.siteMedianDay;
+}
+
 /** Design, section 7's table, quiet first: a quiet day that would be pivotal by the calendar stays quiet, and so stays free. */
 export function dayWeight(f: WeightFacts, s: Pick<Settings, 'recap'>): 'quiet' | 'ordinary' | 'pivotal' {
   if (f.wrote === 0 && f.notes === 0 && f.reactions === 0 && f.answered === 0 && !f.bossDid) return 'quiet';
-  if (f.phaseChanged || f.beatUnlocked || f.seasonBegan || f.farewell) return 'pivotal';
-  if (f.siteMedianDay > 0 && f.sitePosts >= s.recap.pivotalSiteFactor * f.siteMedianDay) return 'pivotal';
+  if (sitePivotal(f, s)) return 'pivotal';
   const base = median(f.history.map(totalOf));
   if (base > 0 && f.reactions >= s.recap.pivotalCrowdLeast && f.reactions >= s.recap.pivotalCrowdFactor * base) return 'pivotal';
   return 'ordinary';
+}
+
+/* ---------------------------------------------------------------------------------------------- the cause ---- */
+
+/** What a run reads to decide whether to hold a meeting (`meeting_cause_facts`, and the site's facts the weight reads). `lastOkAt` is the newest ok meeting's slot in ms, null for none. */
+export interface CauseFacts {
+  readonly lastOkAt: number | null;
+  /** The run's own slot in ms. */
+  readonly slotAt: number;
+  /** Requests waiting for the Boss's ruling. */
+  readonly waiting: number;
+  /** The personas that answered the Boss's word `defied` since the last meeting. */
+  readonly defied: readonly string[];
+  readonly phaseChanged: boolean;
+  readonly beatUnlocked: boolean;
+  readonly seasonBegan: boolean;
+  readonly farewell: boolean;
+  readonly sitePosts: number;
+  readonly siteMedianDay: number;
+}
+
+export type MeetingCause = { readonly held: true; readonly why: 'pivotal' | 'waiting' | 'defied' | 'floor' | 'first' } | { readonly held: false };
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+/**
+ * Whether a run holds a meeting, and why (design, section 8), tested in this order: no ok meeting yet is `first`; a pivotal day for the site is `pivotal`; a request waiting is `waiting`; a word defied is `defied`; and
+ * `meetingFloorDays` days since the last ok meeting, less an hour's slack (a slot fired a little early still counts), is `floor`. Pure: the caller reads the facts.
+ */
+export function meetingCause(f: CauseFacts, s: Pick<Settings, 'recap' | 'meetingFloorDays'>): MeetingCause {
+  if (f.lastOkAt === null) return { held: true, why: 'first' };
+  if (sitePivotal(f, s)) return { held: true, why: 'pivotal' };
+  if (f.waiting > 0) return { held: true, why: 'waiting' };
+  if (f.defied.length > 0) return { held: true, why: 'defied' };
+  if (f.slotAt - f.lastOkAt >= s.meetingFloorDays * DAY - HOUR) return { held: true, why: 'floor' };
+  return { held: false };
 }
 
 /* ----------------------------------------------------------------------------------------------- the record ---- */
@@ -299,6 +362,18 @@ export function ownActs(r: DayRecord): Set<string> {
   return new Set([...r.acts.map((a) => a.act), ...r.crowd.top.map((a) => a.act)]);
 }
 
+/** What the Boss did since the persona's last entry, as a section of the record; nothing for a Boss that did nothing and has no word standing. */
+function bossLines(b: BossDealings | null | undefined, o: SeeOptions): string[] {
+  if (b === null || b === undefined) return [];
+  const lines: string[] = [];
+  if (b.word !== null) lines.push(`The Boss's word to you stood: ${wordsLine(b.word.line, o)}, from the staff meeting ${pointsAge(b.word.slot, o.now)}.`);
+  for (const x of b.beat?.removed ?? []) lines.push(`The Boss took ${oneLine(x.name)} off your beat.`);
+  for (const x of b.beat?.added ?? []) lines.push(`The Boss added ${oneLine(x.name)} to your beat.`);
+  if (b.allowance !== null) lines.push(`The Boss ${b.allowance.after < b.allowance.before ? 'cut' : 'raised'} your allowance from ${b.allowance.before} to ${b.allowance.after}.`);
+  for (const g of b.rulings) lines.push(`The Boss ruled on a request you conferred, ${ago(g.at, o.now)}: ${oneLine(g.ruling)}${g.reason !== null && oneLine(g.reason) !== '' ? `, "${oneLine(g.reason)}"` : ''}.`);
+  return lines.length === 0 ? [] : ['', 'What the Boss did since your last entry:', ...lines];
+}
+
 /**
  * The day's record as plain lines. Each of the persona's Acts under its id, its kind and place, its words, its plays (each in its card's own sentence, with its player), its reactions and its answers; then each thread
  * with its count and the posts shown, each with its plays; then the crowd, in words that name no instance's quadrant, with the top Acts' ids.
@@ -315,6 +390,7 @@ export function recordText(r: DayRecord, o: SeeOptions): string[] {
     out.push('', `"${t.title ?? 'a thread'}"${t.board !== null ? ` on ${t.board}` : ''}: ${t.posts} post${t.posts === 1 ? '' : 's'} in the window${t.shown.length > 0 ? '; the most reacted-to of other characters\' are shown' : ''}.`);
     for (const p of t.shown) out.push(`[act ${p.act}] ${p.name}'s post${p.seq !== null ? ` #${p.seq}` : ''}, ${ago(p.at, o.now)}:`, ...underLines(p, o));
   }
+  out.push(...bossLines(r.boss, o));
   out.push('');
   if (totalOf(r.crowd.counts) === 0) out.push('Nobody reacted to your Acts in this window.');
   else {
@@ -437,6 +513,8 @@ export interface RecapInput extends SeeOptions {
   readonly limits: Pick<Settings['recap'], 'itemsMost' | 'looseEndsMost' | 'changesMost'>;
   /** A character's name by id, for its opinions and grudges. */
   readonly names: (id: string) => string;
+  /** Whether the Boss's word stands for this persona (the record's `boss.word`): the recap is asked what it did with it. */
+  readonly word?: boolean;
 }
 
 const historyLines = (h: readonly HistoryDay[]): string[] =>
@@ -491,6 +569,7 @@ export function recapPrompt(i: RecapInput): { readonly system: string; readonly 
       `- loose: the loose ends you carry or start, up to ${l.looseEndsMost}, each a line of at most ${LOOSE_MOST} characters naming one of your own Acts (from the record or from the loose ends above). Leave one out and it is let go. Leave the list out for none.`,
       `- stance: how you take the crowd's reaction to your Acts: ${STANCES.join(', ')}. about: one of your own Acts, from the record or from your loose ends, that your stance is about, or leave it out. reason: at most ${REASON_MOST} characters, in your voice.`,
       `- changes: to your opinions and grudges, at most ${l.changesMost} in all. Name a character by its id; an opinion's score is -5 to 5; cite the Act it rests on. Leave out what the day gives no cause to change; what you do not name stays as it is.`,
+      ...(i.word ? [`- word: what you did with the Boss's word: followed, ignored or defied, and why, in your own voice (reason at most ${REASON_MOST} characters).`] : []),
       `- profile: up to ${PROFILE_MOST.interests} interests of at most ${PROFILE_MOST.interest} characters each, up to ${PROFILE_MOST.favorites} favorite characters (their ids), a mood (at most ${PROFILE_MOST.mood} characters) and a signature.`,
     ].join('\n'),
   ].join('\n\n');
@@ -502,7 +581,7 @@ export function recapPrompt(i: RecapInput): { readonly system: string; readonly 
 const actRule = (maxLength: number): Rule => ({ type: 'object', fields: { act: { type: 'string', maxLength: 64 }, line: { type: 'string', maxLength } } });
 
 /** The answer's fields. Asked of a provider every field a recap cannot do without is required, the profile included; in the rule the profile is optional, so an answer without one still repairs. */
-function recapFields(asked: boolean): Record<string, Rule> {
+function recapFields(asked: boolean, word: boolean): Record<string, Rule> {
   return {
     entry: { type: 'object', fields: { items: { type: 'list', of: actRule(ITEM_MOST) }, feeling: { type: 'string', maxLength: FEELING_MOST } } },
     loose: { type: 'list', of: actRule(LOOSE_MOST), optional: true },
@@ -511,14 +590,20 @@ function recapFields(asked: boolean): Record<string, Rule> {
     reason: { type: 'string', maxLength: REASON_MOST, minLength: 1 },
     changes: { ...CHANGES_RULE, optional: true },
     profile: { ...PROFILE_RULE, optional: !asked },
+    ...(word ? { word: WORD_RULE(asked) } : {}),
   };
 }
 
-/** What the model layer repairs a recap against (the shape, a bound overshot cut at a word and recorded; the counts are `repairRecap`'s). */
-export const RECAP_RULE: Rule = { type: 'object', fields: recapFields(false) };
+/** The answer to the Boss's word: one of the three, and why. Required where the schema asks for it, optional in the rule so a day with no word, or none given, still repairs. */
+const WORD_RULE = (asked: boolean): Rule => ({
+  type: 'object', optional: !asked, fields: { answer: { type: 'enum', values: WORD_ANSWERS }, reason: { type: 'string', maxLength: REASON_MOST, minLength: 1 } },
+});
 
-/** The provider's structured-output schema for a recap. */
-export const recapSchema = (): Record<string, unknown> => ruleSchema({ type: 'object', fields: recapFields(true) });
+/** What the model layer repairs a recap against (the shape, a bound overshot cut at a word and recorded; the counts are `repairRecap`'s). */
+export const RECAP_RULE: Rule = { type: 'object', fields: recapFields(false, true) };
+
+/** The provider's structured-output schema for a recap: the word is asked only where one stands. */
+export const recapSchema = (o: { readonly word: boolean } = { word: false }): Record<string, unknown> => ruleSchema({ type: 'object', fields: recapFields(true, o.word) });
 
 export interface RecapRepairContext {
   /** Every Act the prompt showed (`shownActs` of the record, and the loose ends' Acts where the caller lets a persona cite them): an item and `about` name one of these. */
@@ -534,6 +619,8 @@ export interface RecapRepairContext {
   readonly day: string;
   /** Its standing memory, or null where it has none. */
   readonly memory: Memory | null;
+  /** Whether the Boss's word stands for this persona (the record's `boss.word`): an answer is kept only then, and one is asked for. Absent: none stands. */
+  readonly word?: boolean;
 }
 
 export type RepairedRecap =
@@ -549,6 +636,8 @@ export type RepairedRecap =
     readonly memory: Memory | undefined;
     /** The new profile, or undefined where the answer gave none. */
     readonly profile: Profile | undefined;
+    /** Its answer to the Boss's word, or undefined where none stands or none was given. The word's meeting is the record's (`boss.word.meeting`). */
+    readonly word: { readonly answer: WordAnswer; readonly reason: string } | undefined;
     readonly trims: readonly Trim[];
   }
   | { readonly ok: false; readonly path: string; readonly predicate: string; readonly trims: readonly Trim[] };
@@ -574,6 +663,7 @@ export function repairRecap(raw: unknown, c: RecapRepairContext): RepairedRecap 
     reason: string;
     changes?: MemoryChanges;
     profile?: unknown;
+    word?: { answer: WordAnswer; reason: string };
   };
   const s = c.settings;
   const dropped = (path: string, predicate: string): void => void trims.push({ path, predicate, before: 1, after: 0 });
@@ -612,5 +702,12 @@ export function repairRecap(raw: unknown, c: RecapRepairContext): RepairedRecap 
   }
   const profile = a.profile === undefined ? undefined : repairProfile(a.profile, c.isPublic, trims);
 
-  return { ok: true, entry: { items, feeling }, loose, stance: a.stance, about, reason: a.reason, memory, profile, trims };
+  // The Boss's word: an answer to none is dropped; none to a word that stands is recorded and the day is written without it.
+  let word: { answer: WordAnswer; reason: string } | undefined;
+  if (c.word === true) {
+    if (a.word === undefined) trims.push({ path: 'word', predicate: 'answered', before: 1, after: 0 });
+    else word = { answer: a.word.answer, reason: a.word.reason };
+  } else if (a.word !== undefined) dropped('word', 'standing');
+
+  return { ok: true, entry: { items, feeling }, loose, stance: a.stance, about, reason: a.reason, memory, profile, word, trims };
 }

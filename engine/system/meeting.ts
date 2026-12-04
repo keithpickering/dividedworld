@@ -31,7 +31,7 @@ import { personaPrompt } from './prompt.ts';
 import { careerText, type Career } from './career.ts';
 import { MEETING_DEMAND_KINDS, demandKind, demandProblems } from './demands.ts';
 import { PROFILE_MOST, type Memory } from './memory.ts';
-import { FEELING_MOST, ITEM_MOST, REASON_MOST, diaryLines, looseEndLines, stanceLine, type DiaryDay, type LooseEndFacts, type SeeOptions } from './recap.ts';
+import { FEELING_MOST, ITEM_MOST, REASON_MOST, type WordAnswer, diaryLines, looseEndLines, stanceLine, type DiaryDay, type LooseEndFacts, type SeeOptions } from './recap.ts';
 import { PREDICATES, readParam, ruleConflict, type RuleInForce } from '../rules/predicates.ts';
 import { ASKABLE_MOVE_KINDS, ROLE, UUID, isRoleRef, machineLimits, moveKind, moveParamsProblems, readBlankOptionals, type MachineLimits, type TrophyFacts } from './moves.ts';
 import { BEAT_WHY, BUNDLE_WORDS, DUE_WHY, RECAP_MOST, announceRepair, beatsText, dependencyOrder, fillBundle, leadInText, ownRoles, plotText, pushOf, type AftermathFile, type PlannedAnnouncement, type PlannedBundle, type PlannedPart, type PlotRead, type ShownBeat } from './beats.ts';
@@ -401,6 +401,11 @@ export interface PostingFacts {
   /** Its latest written day and its mood, as a Mod's are; null where it has none. */
   readonly day: DiaryDay | null;
   readonly mood: string | null;
+  /**
+   * Its answer to the Boss's last word (`staff_days.word_answer` and `word_reason` of its latest written day): null where no word stood for it (nothing is said), `{ answer: null }` where one stood and it gave none
+   * ("gave no answer"). Absent is null.
+   */
+  readonly word?: { readonly answer: WordAnswer | null; readonly reason: string | null } | null;
 }
 
 interface PromptBase {
@@ -408,7 +413,7 @@ interface PromptBase {
   /** The Boss's own pronouns: the persona file's, else `Settings.pronouns`, else the engine's it-set. Told to the Boss after its persona. */
   readonly bossPronouns: PronounSet;
   readonly system: Pick<SystemContent, 'nameStyleBrief' | 'realWorld' | 'offices'>;
-  readonly settings: Pick<Settings, 'structuralHoldHours' | 'talkingPointsHours' | 'boardNameMaxLength' | 'moveExpiryLeastHours' | 'reactionCap' | 'moveExpiryMostDays' | 'modBots' | 'bundleMostParts' | 'staffRequests' | 'titleMaxLength'> & { readonly economy?: Readonly<Record<string, number>> };
+  readonly settings: Pick<Settings, 'structuralHoldHours' | 'talkingPointsHours' | 'boardNameMaxLength' | 'moveExpiryLeastHours' | 'meetingFloorDays' | 'reactionCap' | 'moveExpiryMostDays' | 'modBots' | 'bundleMostParts' | 'staffRequests' | 'titleMaxLength'> & { readonly economy?: Readonly<Record<string, number>> };
   /** The Mod Bots on staff, in the order the roster lists them. */
   readonly mods: readonly ModFacts[];
   /** Every persona in a posting office (the Boss, each Mod, each member), in the roster's order: the personas the staff part writes talking points for. */
@@ -598,6 +603,9 @@ const STANCE_ABOUT: Readonly<Record<DiaryDay['stance'], string>> = { listen: 'ad
 /** One persona's stance toward the crowd as the Boss reads it about someone else: what it does, and its reason in its own words. */
 const stanceAbout = (d: DiaryDay): string => `stance toward the crowd: ${STANCE_ABOUT[d.stance]}, because: ${oneLineText(d.reason, REASON_MOST)}`;
 
+/** A persona's latest entry in the Boss's view when it writes the word: how it felt, then its stance and reason. */
+const dayAbout = (d: DiaryDay): string => `${d.feeling && oneLineText(d.feeling, FEELING_MOST) !== '' ? `Its latest entry felt: ${oneLineText(d.feeling, FEELING_MOST)}. ` : ''}Its ${stanceAbout(d)}`;
+
 /** A Mod's latest written day, in the Boss's view of it: how it felt, what it kept (its own lines), and its stance and reason. */
 function modDayLines(d: DiaryDay, w: ReturnType<typeof pronounWords>): string[] {
   return [
@@ -622,7 +630,7 @@ function modsText(f: PromptFacts): string {
     'Your Mod Bots.',
     `They are your hands on the boards, with less power than you: they act between meetings, in their own judgments, and only with a move you hand them out of your bank (an allowance), of a kind they may make (${handable.join(', ')}; every other kind stays yours), on a board of their beat ${handedText}. A Mod holds at most ${m.allowanceMost} at once, and a rule a Mod sets lasts at most ${m.ruleDaysMost} days. A move you hand away is one you do not make. What a Mod does not spend goes back to your bank before this meeting counts it, and is shown below.`,
     `Give each Mod on staff one order in "orders": {mod (its key), boards (the ids of the boards it watches), order (one line in your voice, at most ${ORDER_MOST} characters; it is read by that Mod's calls until the next meeting and never acted on), allowance (a whole number from 0 to ${m.allowanceMost})}, and nothing else: you keep no memory here, and each Mod's own recap writes its memory. Every board is on exactly one Mod's beat: a board named in two orders stays with the first, and a board you leave out is given by plain code to the Mod whose beat preferences match it, and otherwise to the Mod with the fewest boards. The allowances together are cut to what your bank holds after your own moves, from the last order backward.`,
-    `You may schedule at most ${m.patrolsPerDay} patrols today in "patrols": {mod, at (a time today, ISO 8601)}; the rest are cut from the end.`,
+    `You may schedule at most ${m.patrolsPerDay} patrols on each of the next ${f.settings.meetingFloorDays} day${f.settings.meetingFloorDays === 1 ? '' : 's'} in "patrols": {mod, at (a time within those days, ISO 8601)}; the rest are cut from the end.`,
   ];
   for (const mod of f.mods) {
     const career = careerText(mod.career);
@@ -660,8 +668,8 @@ function minutesNaming(beats: readonly ShownBeat[]): string[] {
 function pointsText(f: PromptFacts, talkingPointsHours: number): string {
   if (f.posting.length === 0) return 'No persona posts today. Do not answer with points.';
   return [
-    `Talking points. Give each persona that posts one line on the day in "points": {staff (its key), line (at most ${POINTS_MOST} characters, in your voice: its stance, who it is needling, what it defends or resents; it is read by that persona's posts for up to ${talkingPointsHours} hours, until the next meeting and never acted on)}. One line for each key; a persona you leave out has no talking points today. A point must never mention a move you are proposing or one still waiting on admins, unless it is part of an initiative you have announced (the plot so far); otherwise points speak only of what has landed. The personas that post:`,
-    ...f.posting.map((p) => `- ${p.key}: ${oneLineText(p.name, 64)} (${pronounLabel(p.pronouns)}, ${oneLineText(p.office, 20)}). Temperament: ${oneLineText(p.temperament, 200)}${p.day ? `. Its ${stanceAbout(p.day)}` : ''}${p.mood ? `. Its mood: ${oneLineText(p.mood, PROFILE_MOST.mood)}` : ''}`),
+    `Your word to each persona that posts. One line in your voice, at most ${POINTS_MOST} characters, on what you want of it: your plot, an initiative you have announced, a board to watch. Its stance, its moods and its grudges are its own; do not write them for it. It stands until your next meeting, which may be days off. Whether it follows is up to it. It lapses by itself after ${talkingPointsHours} hours. Give it in "points": {staff (its key), line}. One line for each key; a persona you leave out has no talking points today. A point must never mention a move you are proposing or one still waiting on admins, unless it is part of an initiative you have announced (the plot so far); otherwise points speak only of what has landed. The personas that post:`,
+    ...f.posting.map((p) => `- ${p.key}: ${oneLineText(p.name, 64)} (${pronounLabel(p.pronouns)}, ${oneLineText(p.office, 20)}). Temperament: ${oneLineText(p.temperament, 200)}${p.day ? `. ${dayAbout(p.day)}` : ''}${p.mood ? `. Its mood: ${oneLineText(p.mood, PROFILE_MOST.mood)}` : ''}${p.word ? `. Its answer to your last word: ${p.word.answer === null ? 'gave no answer' : `${p.word.answer}${p.word.reason ? `: ${oneLineText(p.word.reason, REASON_MOST)}` : ''}`}` : ''}`),
   ].join('\n');
 }
 

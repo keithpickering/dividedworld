@@ -8,9 +8,9 @@ import { EXCERPT_WORDS } from './excerpt.ts';
 import { DUTY_SPECS } from './duties.ts';
 import { schemaProblems } from './schema.ts';
 import {
-  dayWeight, diaryLines, dot, dotWords, looseEndLines, recapPrompt, recapSchema, recordText, repairRecap, stanceLine, shownActs, ownActs,
+  dayWeight, meetingCause, bossDid, WORD_ANSWERS, diaryLines, dot, dotWords, looseEndLines, recapPrompt, recapSchema, recordText, repairRecap, stanceLine, shownActs, ownActs,
   DOT_SIDE, FEELING_MOST, ITEM_MOST, LOOSE_MOST, REASON_MOST, STANCES,
-  type CrowdCounts, type DayAct, type DayRecord, type DiaryDay, type LooseEndFacts, type WeightFacts,
+  type BossDealings, type CrowdCounts, type DayAct, type DayRecord, type DiaryDay, type LooseEndFacts, type WeightFacts,
 } from './recap.ts';
 
 const H = 3_600_000;
@@ -503,4 +503,122 @@ test('recapSchema: the provider\'s schema fits its rules and asks for the entry,
 
 test('the recap duty is a steady-tier chat call', () => {
   assert.deepEqual(DUTY_SPECS.recap, { mode: 'chat', tier: 'steady' });
+});
+
+/* ------------------------------------------------------------------------------------------- the boss's word ---- */
+
+const D = 24 * H;
+const cause = (more: Record<string, unknown> = {}) => ({
+  lastOkAt: NOW - 3 * D, slotAt: NOW, waiting: 0, defied: [] as string[], phaseChanged: false, beatUnlocked: false, seasonBegan: false, farewell: false, sitePosts: 10, siteMedianDay: 20, ...more,
+});
+const floor3 = { ...settings, meetingFloorDays: 3 };
+
+test('meetingCause: no ok meeting yet is a first, whatever else is true', () => {
+  assert.deepEqual(meetingCause(cause({ lastOkAt: null }), floor3), { held: true, why: 'first' });
+  assert.deepEqual(meetingCause(cause({ lastOkAt: null, waiting: 2, phaseChanged: true }), floor3), { held: true, why: 'first' });
+});
+
+test('meetingCause: a pivotal day for the site, two hours after a meeting, is pivotal', () => {
+  for (const more of [{ phaseChanged: true }, { beatUnlocked: true }, { seasonBegan: true }, { farewell: true }, { sitePosts: 40 }]) {
+    assert.deepEqual(meetingCause(cause({ lastOkAt: NOW - 2 * H, ...more }), floor3), { held: true, why: 'pivotal' }, JSON.stringify(more));
+  }
+  assert.deepEqual(meetingCause(cause({ lastOkAt: NOW - 2 * H, sitePosts: 39 }), floor3), { held: false }, 'under the site factor');
+  assert.deepEqual(meetingCause(cause({ lastOkAt: NOW - 2 * H, sitePosts: 5000, siteMedianDay: 0 }), floor3), { held: false }, 'a median of 0 never makes it pivotal');
+});
+
+test('meetingCause: a waiting request, then a defied word, each in its order', () => {
+  const soon = { lastOkAt: NOW - 2 * H };
+  assert.deepEqual(meetingCause(cause({ ...soon, waiting: 1 }), floor3), { held: true, why: 'waiting' });
+  assert.deepEqual(meetingCause(cause({ ...soon, defied: ['mod-a'] }), floor3), { held: true, why: 'defied' });
+  assert.deepEqual(meetingCause(cause({ ...soon, waiting: 1, defied: ['mod-a'] }), floor3), { held: true, why: 'waiting' }, 'waiting before defied');
+  assert.deepEqual(meetingCause(cause({ ...soon, waiting: 1, phaseChanged: true }), floor3), { held: true, why: 'pivotal' }, 'pivotal before waiting');
+});
+
+test('meetingCause: the floor holds three days on, less an hour of slack; two days is no cause', () => {
+  assert.deepEqual(meetingCause(cause({ lastOkAt: NOW - 3 * D }), floor3), { held: true, why: 'floor' });
+  assert.deepEqual(meetingCause(cause({ lastOkAt: NOW - 3 * D + H }), floor3), { held: true, why: 'floor' }, 'a slot fired an hour early still counts');
+  assert.deepEqual(meetingCause(cause({ lastOkAt: NOW - 3 * D + H + 1 }), floor3), { held: false }, 'more than an hour early does not');
+  assert.deepEqual(meetingCause(cause({ lastOkAt: NOW - 2 * D }), floor3), { held: false });
+  assert.deepEqual(meetingCause(cause({ lastOkAt: NOW - D }), floor3), { held: false });
+});
+
+test('meetingCause: a floor of 1 holds a meeting at every daily slot', () => {
+  for (const hours of [23, 24, 25, 48]) assert.deepEqual(meetingCause(cause({ lastOkAt: NOW - hours * H }), { ...settings, meetingFloorDays: 1 }), { held: true, why: 'floor' }, `${hours}h`);
+});
+
+test('WORD_ANSWERS: followed, ignored or defied', () => {
+  assert.deepEqual([...WORD_ANSWERS], ['followed', 'ignored', 'defied']);
+});
+
+const word = (more: Record<string, unknown> = {}) => ({ answer: 'defied', reason: 'I do as I like.', ...more });
+
+test('recapSchema asks for the word only where one stands', () => {
+  const asked = recapSchema({ word: true }) as any;
+  assert.deepEqual(Object.keys(asked.properties.word.properties).sort(), ['answer', 'reason']);
+  assert.deepEqual(asked.properties.word.properties.answer.enum, ['followed', 'ignored', 'defied']);
+  assert.ok(asked.required.includes('word'));
+  assert.ok(!('word' in (recapSchema({ word: false }) as any).properties), 'no word stands: none asked');
+});
+
+test('repairRecap: a standing word answered is kept, its reason cut at a word', () => {
+  const long = `${'abcdefg '.repeat(40)}end`;
+  const r = repairRecap(base({ word: word({ reason: long }) }), { ...ctx(), word: true });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(r.word?.answer, 'defied');
+  assert.ok(r.word!.reason!.length <= REASON_MOST && r.word!.reason!.split(' ').every((w) => w === 'abcdefg'), r.word!.reason!);
+  assert.ok(r.trims.some((t) => t.path === 'word.reason'), JSON.stringify(r.trims));
+});
+
+test('repairRecap: a standing word with no answer writes the day and records it', () => {
+  const r = repairRecap(base(), { ...ctx(), word: true });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(r.word, undefined);
+  assert.deepEqual(r.trims.filter((t) => t.path === 'word').map((t) => t.predicate), ['answered']);
+});
+
+test('repairRecap: a word answered to nothing is dropped, and recorded', () => {
+  const r = repairRecap(base({ word: word() }), { ...ctx(), word: false });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(r.word, undefined);
+  assert.ok(r.trims.some((t) => t.path === 'word' && t.predicate === 'standing'), JSON.stringify(r.trims));
+  assert.deepEqual(repairRecap(base(), { ...ctx(), word: false }).trims, [], 'no word, none asked, nothing recorded');
+});
+
+const dealt = (more: Record<string, unknown> = {}) => ({ word: null, beat: null, allowance: null, rulings: [], ...more });
+const bossText = (boss: unknown) => recordText({ ...record, boss } as DayRecord, opts).join('\n');
+
+test('recordText: what the Boss did since the last entry, in plain lines', () => {
+  const text = bossText(dealt({
+    word: { line: 'Keep an eye on Rainbow Road.', slot: at(30), meeting: 4 },
+    beat: { added: [{ id: id(81), name: 'Racing' }], removed: [{ id: id(80), name: 'Video Games' }] },
+    allowance: { before: 2, after: 0 },
+    rulings: [{ request: id(90), ruling: 'rejected', reason: 'Not today.', at: at(5) }],
+  }));
+  assert.ok(text.includes('What the Boss did since your last entry'), text);
+  assert.ok(text.includes('Keep an eye on Rainbow Road.') && text.includes('30 hours ago'), 'the word with its age');
+  assert.ok(text.includes('took Video Games off your beat'), text);
+  assert.ok(text.includes('added Racing to your beat'), text);
+  assert.ok(text.includes('cut your allowance from 2 to 0'), text);
+  assert.ok(bossText(dealt({ allowance: { before: 1, after: 3 } })).includes('raised your allowance from 1 to 3'));
+  assert.ok(text.includes('rejected') && text.includes('Not today.'), 'a ruling on a request');
+});
+
+test('recordText: the Boss did nothing, or the record has no boss, and the section is not there', () => {
+  assert.ok(!bossText(dealt()).includes('the Boss did'), 'nothing done');
+  assert.ok(!bossText(null).includes('What the Boss did'));
+  assert.ok(!recordText(record, opts).join('\n').includes('What the Boss did'));
+});
+
+test('bossDid: true for a beat change, an allowance change or a ruling, never for the word alone', () => {
+  assert.equal(bossDid(null), false);
+  assert.equal(bossDid(dealt() as BossDealings), false);
+  assert.equal(bossDid(dealt({ word: { line: 'x', slot: at(3), meeting: 1 } }) as BossDealings), false);
+  assert.equal(bossDid(dealt({ beat: { added: [], removed: [{ id: id(1), name: 'A' }] } }) as BossDealings), true);
+  assert.equal(bossDid(dealt({ allowance: { before: 1, after: 2 } }) as BossDealings), true);
+  assert.equal(bossDid(dealt({ rulings: [{ request: id(1), ruling: 'rejected', reason: '', at: at(1) }] }) as BossDealings), true);
+});
+
+test('recapPrompt asks what was done with a standing word', () => {
+  assert.ok(recapPrompt({ ...input(), word: true } as any).message.includes('what you did with the Boss\'s word: followed, ignored or defied, and why, in your own voice'));
+  assert.ok(!recapPrompt(input()).message.includes('the Boss\'s word'), 'no word standing, none asked');
 });

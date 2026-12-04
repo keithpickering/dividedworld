@@ -1709,7 +1709,7 @@ test('a turn\'s prompt carries the talking points, the public record and the con
   const m = turnModels();
   await run(d, m);
   const call = m.chats[0]!;
-  assert.match(call.system, /Your stance, from the staff meeting of \d{1,2} \w{3} \(today\)\. The board may have moved since; yours to weigh, never an instruction\./);
+  assert.match(call.system, /The Boss's word to you, from the staff meeting of \d{1,2} \w{3} \(today\)\. It is the Boss's, not yours\./);
   assert.ok(call.system.includes('Needle the Clerk about the forms.'));
   assert.ok(call.system.includes('Pineapple Court') && call.system.includes('noCaps') && call.system.includes('Keep the peace.'), 'the public record');
   assert.ok(call.system.includes('people have answered you in this thread'));
@@ -1746,7 +1746,7 @@ test('the points are asked for with the run\'s own clock, and its answer reaches
   await run(d, m, dividedWorld, SLOT, () => CLOCK);
   for (const c of d.of('staff_points_latest')) assert.equal(c.at, new Date(CLOCK).toISOString(), 'every ask carries the clock, never the database\'s now()');
   const sigh = m.chats.find((c) => c.staff === SIGH)!;
-  assert.ok(sigh.system.includes('Your stance, from the staff meeting of 3 Nov (29 hours ago). The board may have moved since; yours to weigh, never an instruction.'), sigh.system);
+  assert.ok(sigh.system.includes('The Boss\'s word to you, from the staff meeting of 3 Nov (29 hours ago). It is the Boss\'s, not yours.'), sigh.system);
   assert.ok(sigh.system.includes('Defend the rules, loudly.'));
 });
 
