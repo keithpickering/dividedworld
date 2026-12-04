@@ -18,6 +18,7 @@
  *  - "Choose a picture" is a GlassButton whose label the board draws as a `<label>`; the two frames are drawn at the board's 120 by 160 and 72 by 72.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
+import { withMoves, type Moves } from '../../board-moves.ts';
 
 /** How much lower the build stands what is under the page head than the board draws it: the lead under the title and the glass's 32px under the head. */
 const UNDER = { y: -4.5 } as const;
@@ -56,4 +57,21 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The page's top padding is the l step (24px for 27px): the title stands 3px higher.
+ *  - Each field stands lower by the steps above it: the form's gap is the xl step (32px for 30px), a label's leading the `snug` step (1.2 for 1.1: 2.4px at 24px), the textarea's padding the s and m
+ *    steps and its leading `open` (1.5 for 1.4): the title's count and hint 10.8px lower, the signature's label 12.8px, its hint and count 17.2px, the pip style's label 19.2px.
+ */
+const SCALES: Moves = {
+  title: { y: -3 },
+  'title-hint': { y: 10.8 },
+  'title-count': { y: 10.8 },
+  'signature-label': { y: 12.8 },
+  'signature-hint': { y: 17.2 },
+  'signature-count': { y: 17.2 },
+  'pip-label': { y: 19.2 },
+};
+
+export default withMoves(manifest, SCALES);

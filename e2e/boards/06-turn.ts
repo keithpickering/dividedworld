@@ -36,6 +36,7 @@
  *  - The board's portrait is a placeholder; the build's is the character's, so it is not compared.
  */
 import type { BoardManifest } from '../board-match.ts';
+import { withMoves, type Moves } from '../board-moves.ts';
 
 /**
  * An announced Turn is always written ahead of its settlement (0435), so the line the post carries ends with the sentence that says when it takes
@@ -160,4 +161,45 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The dialog's title is the `headline` role, 52px where the board draws 68 (design section 17): its box is 16px shorter and as wide as its words, which the kicker's box shares, and what stands
+ *    under it stands 16px higher; the dialog's top padding is the l step (24px for 27px), 3px more. Close stands level with the bar's middle, so it is 8px and 3px higher.
+ *  - The name on the portrait is the `heading` role (40px for 44) and the rank line's 700 is the `strong` weight (800).
+ *  - The two columns stand a 2xl step apart (48px for 40px): the class cards, the map and the preview's head are 8px further right, and the map and the head 8px narrower. The class cards' gap is
+ *    the m step (16px for 14px), so each stands 2px further right for each card before it; they stand 4px higher under the carousel (the m step of padding for 18px at a card's top, the l step of rail
+ *    margin for 22px).
+ *  - How loud: the names' toggles are padded 12px for 10px, so the row is taller and the first two options' words, centered in it, stand 12.3px lower from the group's top.
+ */
+const SCALES: Moves = {
+  kicker: { width: -114.9 },
+  title: { width: -114.9, height: -16, size: 52 },
+  close: { y: -11 },
+  who: { y: -19 },
+  'who-name': { y: -15, size: 40 },
+  'who-rank': { y: -17, weight: 800 },
+  'who-standing': { y: -15 },
+  'who-class-label': { y: -15 },
+  'who-class': { y: -15 },
+  'who-sees': { y: -15 },
+  'who-only': { y: -15 },
+  classes: { y: -19 },
+  face: { y: -23 },
+  heel: { x: 10, y: -23 },
+  'heel-now': { x: 12, y: -23 },
+  jabroni: { x: 12, y: -23 },
+  technician: { x: 14, y: -23 },
+  'peeking-card': { x: 16, y: -23 },
+  count: { y: -19 },
+  earlier: { y: -19 },
+  more: { y: -19 },
+  'face-marks': { y: -21 },
+  'heel-marks': { x: 10, y: -21 },
+  map: { width: -8 },
+  silent: { y: 12.3 },
+  announced: { y: 12.3 },
+  'preview-head': { width: -8 },
+};
+
+export default withMoves(manifest, SCALES);

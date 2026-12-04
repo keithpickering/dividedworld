@@ -16,6 +16,7 @@
  * (characters.css), compared by their words and place with the board's 24px. The count's own line is held (the hint at the left, the count at the right).
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
+import { withMoves, type Moves } from '../../board-moves.ts';
 
 /** A part of the dialog, held by its place from the dialog's corner. */
 const part = (id: string, role: string, name: string, more: Partial<Landmark> = {}): Landmark => ({ id, role, name, within: 'dialog', origin: 'dialog', box: 'position', ...more });
@@ -68,4 +69,15 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - Each field above the words' count stands 4.4px lower: its label's leading is the `snug` step (1.2 for 1.1: 2.4px at 24px) and its gap the s step (12px for 10px: 2px). The hint and the count are
+ *    two fields down: 8.8px.
+ */
+const SCALES: Moves = {
+  hint: { y: 8.8 },
+  count: { y: 8.8 },
+};
+
+export default withMoves(manifest, SCALES);

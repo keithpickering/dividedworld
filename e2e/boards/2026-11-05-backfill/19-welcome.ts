@@ -33,6 +33,7 @@
  *    tall with the volume slider hidden (it shows only while On, and the default is Off), so the two calls to action stand lower again. The rows' sentences wrap with their copy, so those two are held by height only (`box: 'tall'`), the rows above them being the build's alone.
  */
 import type { BoardManifest } from '../../board-match.ts';
+import { withMoves, type Moves } from '../../board-moves.ts';
 
 /** Under the letter: the owner's new letter (docs/plans/2026-11-21-gabes-voice-plan.md, Task 7) runs longer than the board's, so everything under it, measured from the sign-off's bottom, stands this much higher than the board draws it (as the run measured). */
 const LETTER = -56.6;
@@ -70,7 +71,20 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The rows' steps above the Motion and Text size rows (the lead's margin 24px for 22px, each row's gaps and the theme tiles' padding, the `snug` and `open` leadings) add 12px on the Main layout
+ *    and 31px and 35px on the phone, measured from the bottom of the paragraph above.
+ */
+const SCALES: Moves = {
+  motion: { y: 12 },
+  'motion-note': { y: 12 },
+  size: { y: 12 },
+  'size-note': { y: 12 },
+};
+
+export default withMoves(manifest, SCALES);
 
 /*
  * Board 22, the onboarding on a phone (docs/research/2026-11-05-backfill/22-onboarding-phone.html): three phone screens at 390 by 844 side by side on
@@ -88,7 +102,12 @@ export default manifest;
  */
 const PHONE = '2026-11-05-backfill/22-onboarding-phone';
 
-export const phone: BoardManifest = {
+const PHONE_SCALES: Moves = {
+  motion: { y: 30.8 },
+  'motion-note': { y: 34.8 },
+};
+
+export const phone: BoardManifest = withMoves({
   board: PHONE,
   size: { width: 390, height: 844 },
   build: { story: 'boards-01-welcome--welcome-phone' },
@@ -120,4 +139,4 @@ export const phone: BoardManifest = {
       ],
     },
   ],
-};
+}, PHONE_SCALES);

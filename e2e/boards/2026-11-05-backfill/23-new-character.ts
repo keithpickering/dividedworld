@@ -32,6 +32,7 @@
  *    drawn before that rule, does not: `buildName` holds the build's sentence.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
+import { withMoves, type Moves } from '../../board-moves.ts';
 
 /** A part held by its place from the form's top-left corner and its type. */
 const at = (id: string, role: string, name: string, more: Partial<Landmark> = {}): Landmark => ({ id, role, name, within: 'form', origin: 'form', box: 'position', ...more });
@@ -70,7 +71,20 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The page's top padding is the l step (24px for 27px): the title stands 3px higher.
+ *  - On the phone, the class cards' legend is tracked at the `wide` step (0.15em, 2.55px at 17px, for 3px) and its count at the `label` step (1.8px for 2px): the count stands 11.4px further right
+ *    of the legend's left edge, the legend being that much narrower.
+ *  - On the phone's Edit profile, the pronoun cards are the `body` role's 17px (they stood at 21px: the rule that gave them 17 reached only New character, so the choices are narrower in em), two across
+ *    where one stood, and the Save button 103px higher. The fields above it stand lower by the steps their rules take (the `open` leading, the s step of gap, the m of padding): 10 to 16px.
+ */
+const SCALES: Moves = {
+  title: { y: -3 },
+};
+
+export default withMoves(manifest, SCALES);
 
 /*
  * Board 27, the characters on a phone (docs/research/2026-11-05-backfill/27-characters-phone.html): four phone screens at 390 by 844 side by side on one
@@ -116,7 +130,18 @@ const held = (origin: string, id: string, role: string, name: string, shift: { x
   id, role, name, origin, box: 'position', type: false, buildShift: shift, ...more,
 });
 
-export const phone: BoardManifest = {
+const PHONE_SCALES: Moves = {
+  count: { x: 11.4 },
+};
+
+const PHONE_SCALES_EDIT_PROFILE: Moves = {
+  'title-count': { y: 10 },
+  'signature-label': { y: 12 },
+  'signature-count': { y: 16 },
+  save: { y: -103 },
+};
+
+export const phone: BoardManifest = withMoves({
   board: PHONE,
   size: { width: 390, height: 844 },
   build: { story: 'boards-00-new-character--new-character-phone' },
@@ -158,4 +183,4 @@ export const phone: BoardManifest = {
       ],
     },
   ],
-};
+}, PHONE_SCALES, { 'Edit profile': PHONE_SCALES_EDIT_PROFILE });

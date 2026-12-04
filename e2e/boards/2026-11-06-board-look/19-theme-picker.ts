@@ -23,6 +23,7 @@
  * Phone: board 21 is the picker at 390 by 844 (its own manifest); board 20 is this page with Hot Rod chosen.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
+import { withMoves, type Moves } from '../../board-moves.ts';
 
 /** A GlassButton, 48px tall where the board's `.btn` is 54. */
 const BUTTON = { height: -6 } as const;
@@ -78,4 +79,22 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The page's top padding is the l step (24px for 27px): the title stands 3px higher. Reach a person's 700 is the `strong` weight (800).
+ *  - The theme tiles are padded the xs step (8px) checked or not, a pixel under 9px for their 2px border (the tile 2px taller), and their label tracking is `open`, so the note under them and the Mode row
+ *    stand 12px lower; the mode choices are tracked at the `label` step (0.09em, 1.89px for 1.5px at 21px), the 2nd and 3rd 14.2px and 22.2px further right.
+ */
+export const SCALES: Moves = {
+  title: { y: -3 },
+  reach: { weight: 800 },
+  'theme-note': { y: 12 },
+  'mode-label': { y: 12 },
+  'mode-device': { y: 12 },
+  'mode-light': { x: 14.2, y: 12 },
+  'mode-dark': { x: 22.2, y: 12 },
+  'mode-note': { y: 12 },
+};
+
+export default withMoves(manifest, SCALES);
