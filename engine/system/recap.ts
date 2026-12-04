@@ -25,8 +25,8 @@ import { careerText, type Career } from './career.ts';
 import { memoryLines, pointsAge } from './chatter.ts';
 import { EXCERPT_WORDS, excerpt } from './excerpt.ts';
 import { playLine, reactionLine, type ReadPlay, type Reactions } from './extras.ts';
-import { applyChanges, CHANGES_RULE, noteMost, type Memory, type MemoryChanges } from './memory.ts';
-import { MEETING_FIELDS, PROFILE_MOST, repairProfile, ruleSchema, type Profile } from './meeting.ts';
+import { applyChanges, CHANGES_RULE, noteMost, PROFILE_MOST, PROFILE_RULE, type Memory, type MemoryChanges } from './memory.ts';
+import { repairProfile, ruleSchema, type Profile } from './meeting.ts';
 import type { PostingOffice } from './pool.ts';
 import { personaPrompt } from './prompt.ts';
 import { repair, type Rule, type Trim } from './validate.ts';
@@ -458,7 +458,7 @@ function recapFields(asked: boolean): Record<string, Rule> {
     about: { type: 'string', maxLength: 64, optional: true },
     reason: { type: 'string', maxLength: REASON_MOST, minLength: 1 },
     changes: { ...CHANGES_RULE, optional: true },
-    profile: { ...MEETING_FIELDS['profile']!, optional: !asked },
+    profile: { ...PROFILE_RULE, optional: !asked },
   };
 }
 

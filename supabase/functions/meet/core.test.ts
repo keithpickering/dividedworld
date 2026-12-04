@@ -404,16 +404,16 @@ test('a model failure closes the meeting failed and writes nothing else', async 
 
 test('an answer the repair cannot save closes the meeting rejected', async () => {
   const d = fakeDb();
-  const m = fakeModels({ ...answer(), memory: 'I forget' });
+  const m = fakeModels({ ...answer(), moves: 'I forget' });
   const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
   assert.equal(out.status, 'rejected');
   assert.equal(d.count('apply_meeting'), 0);
-  assert.match(d.state.failed[0]!.error, /memory/);
+  assert.match(d.state.failed[0]!.error, /moves/);
 });
 
 test('a merged answer the repair rejects closes the meeting rejected with each part\'s outcome on the record', async () => {
   const d = fakeDb();
-  const m = fakeModels({ ...answer(), memory: 'I forget' });
+  const m = fakeModels({ ...answer(), moves: 'I forget' });
   const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
   assert.equal(out.status, 'rejected');
   const record = d.state.failed[0]!.record;
@@ -800,27 +800,25 @@ test('a feed body is read only to the byte cap, and the titles in what was read 
   assert.match(m.chats[0]!.messages[0]!.content, /Big Headline/);
 });
 
-test('memory and favorites name only public characters', async () => {
+test('an answer that still carries a memory and a profile is applied without them: the payload names neither', async () => {
   const d = fakeDb({ publicIds: [ANN] });
   const a = answer();
   a.memory.opinions.push({ character: HIDDEN, score: 9, note: 'Who?' } as never);
   a.profile.favorites.push(HIDDEN);
   const out = await run(d.db, fakeModels(a).models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok');
   const p = d.state.applied[0]!.payload;
-  assert.deepEqual(p.memory.opinions.map((o: any) => o.character), [ANN]);
-  assert.deepEqual(p.profile.favorites, [ANN]);
-  assert.ok(out.trims.some((t: any) => t.predicate === 'publicCharacter' && t.path.startsWith('memory.opinions')));
-  assert.ok(out.trims.some((t: any) => t.predicate === 'publicCharacter' && t.path.startsWith('profile.favorites')));
-  assert.deepEqual(d.calls.find((c) => c.fn === 'public_characters')!.args.ids.sort(), [ANN, HIDDEN].sort(), 'the database is asked about every character the answer names');
+  assert.ok(!('memory' in p) && !('profile' in p));
+  assert.ok(!out.trims.some((t: any) => /^(memory|profile)/.test(t.path)));
 });
 
-test('a Boss with no moves banked still keeps its memory and profile', async () => {
+test('a Boss with no moves banked still applies its meeting, with no memory or profile', async () => {
   const d = fakeDb({ bank: 0.4 });
   const m = fakeModels(answer([rename(0)]));
   const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
   const p = d.state.applied[0]!.payload;
   assert.equal(p.moves.length, 0);
-  assert.equal(p.profile.mood, 'smug');
+  assert.ok(!('profile' in p));
   assert.ok(out.trims.some((t: any) => t.path === 'moves' && t.after === 0));
 });
 
@@ -840,31 +838,12 @@ test('the Boss\'s career is read for the Boss itself and carried in the system p
   assert.ok(fresh.chats[0]!.system.includes('You have held no office before.'), 'a Boss with no career is told so');
 });
 
-test('the Boss\'s recent notes are read for the Boss itself since the last meeting, capped by notesRead, and carried in the system prompt', async () => {
-  const served = fakeDb({ notes: ['Ann is up to something.', 'Bob owes me a rematch.'], memories: { [BOSS]: memory('my own hobby') } });
+test('the meeting reads no notes: the Boss is shown no notes section, and no note read is made', async () => {
+  const served = fakeDb({ notes: ['Ann is up to something.'], memories: { [BOSS]: memory('my own hobby') } });
   const m = fakeModels(answer([]));
   await run(served.db, m.models, quiet, SLOT, clock, noFeeds);
-  const reads = served.calls.filter((c) => c.fn === 'staff_notes_recent');
-  assert.equal(reads.length, 1);
-  assert.equal(reads[0]!.args.of_staff, BOSS);
-  assert.equal(reads[0]!.args.most, dividedWorld.settings.pool.notesRead);
-  assert.equal(reads[0]!.args.since, '2026-10-31T09:23:00.000Z', 'since its latest memory version');
-  const system = m.chats[0]!.system;
-  assert.ok(system.includes('Ann is up to something.') && system.includes('Bob owes me a rematch.'), system);
-  assert.ok(system.includes('your own recent thoughts'), system);
-  const fresh = fakeDb({ notes: ['Written as a member.'] });
-  await run(fresh.db, fakeModels(answer([])).models, quiet, SLOT, clock, noFeeds);
-  assert.equal(fresh.calls.find((c) => c.fn === 'staff_notes_recent')!.args.since, null, 'a Boss with no memory of its own reads every note it has written');
-  const bare = fakeModels(answer([]));
-  await run(fakeDb().db, bare.models, quiet, SLOT, clock, noFeeds);
-  assert.ok(!bare.chats[0]!.system.includes('your own recent thoughts'), 'a Boss with no notes is told nothing of them');
-});
-
-test('the Boss\'s notes are read since its latest memory version, not the last recorded slot: a meeting that failed after its slot was recorded skipped no notes', async () => {
-  const served = fakeDb({ notes: ['Written in the gap.'], memories: { [BOSS]: memory('my own hobby') }, memoryAt: '2026-10-29T08:00:00.000Z' });
-  await run(served.db, fakeModels(answer([])).models, quiet, SLOT, clock, noFeeds);
-  const read = served.calls.find((c) => c.fn === 'staff_notes_recent')!;
-  assert.equal(read.args.since, '2026-10-29T08:00:00.000Z', 'earlier than the recorded slot (2026-10-31T09:23Z), where the memory was last saved');
+  assert.equal(served.calls.filter((c) => c.fn === 'staff_notes_recent').length, 0);
+  assert.ok(!m.chats[0]!.system.includes('Ann is up to something.') && !m.chats[0]!.system.includes('Your notes'));
 });
 
 /* ------------------------------------------------------------------ orders, allowances and the Mods' memory (Mod Bots plan, Task 4) ---- */
@@ -882,7 +861,7 @@ const modWorld = (extra: World = {}): World => ({
 });
 const orderFor = (mod: string, boards: string[], allowance: number, extra: Record<string, unknown> = {}) => ({ mod, boards, order: `Watch ${mod}'s boards.`, allowance, ...extra });
 
-test('a meeting with two Mods writes both orders and memories in the apply, and the bank it works from holds what the Mods did not spend', async () => {
+test('a meeting with two Mods writes both orders, and no memory, in the apply, and the bank it works from holds what the Mods did not spend', async () => {
   // The bank holds 3.5 and Mod A did not spend 2: the Boss is told it holds 5.5 (the database returns them first), under the reign's cap of 10.
   const d = fakeDb(modWorld({ bank: 3.5 }));
   const m = fakeModels(answer([], {
@@ -892,7 +871,7 @@ test('a meeting with two Mods writes both orders and memories in the apply, and 
   const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
   assert.equal(out.status, 'ok', JSON.stringify(out));
   const payload = d.state.applied[0]!.payload;
-  assert.deepEqual(payload.orders.map((o: any) => [o.mod, o.boards, o.allowance, o.memory.hobby.name]), [[MOD_A, [BOARD], 2, 'crosswords'], [MOD_B, [BOARD2], 1, 'birds']], 'a board named twice stays with the first');
+  assert.deepEqual(payload.orders.map((o: any) => [o.mod, o.boards, o.allowance, 'memory' in o]), [[MOD_A, [BOARD], 2, false], [MOD_B, [BOARD2], 1, false]], 'a board named twice stays with the first');
   assert.ok(out.trims.some((t: any) => t.path === 'orders[1].boards[1]' && t.predicate === 'uniqueBoard'), JSON.stringify(out.trims));
   assert.match(m.chats[0]!.system, /Your bank is 5\.50, so you may make 5 moves/);
   assert.match(m.chats[0]!.system, new RegExp(`key ${MOD_A}`));
@@ -1321,7 +1300,7 @@ test('a meeting is four chat calls in order, each with its part\'s schema, rule 
   const payload = d.state.applied[0]!.payload;
   assert.equal(payload.moves.length, 1);
   assert.equal(payload.orders.length, 1);
-  assert.ok(payload.memory && payload.profile);
+  assert.ok(!('memory' in payload) && !('profile' in payload));
   assert.deepEqual(payload.record.parts, [{ part: 'moves', outcome: 'ok' }, { part: 'bundle', outcome: 'ok' }, { part: 'staff', outcome: 'ok' }, { part: 'self', outcome: 'ok' }]);
 });
 
@@ -1339,7 +1318,7 @@ test('a moves part that is rejected leaves no moves, and the staff and self part
   const payload = d.state.applied[0]!.payload;
   assert.equal(payload.moves.length, 0);
   assert.equal(payload.orders.length, 1);
-  assert.ok(payload.memory && payload.profile);
+  assert.ok(!('memory' in payload) && !('profile' in payload));
   assert.deepEqual(payload.record.parts.map((p: any) => [p.part, p.outcome]), [['moves', 'rejected'], ['bundle', 'ok'], ['staff', 'ok'], ['self', 'ok']]);
   assert.match(payload.record.parts[0].error, /required at moves/);
 });

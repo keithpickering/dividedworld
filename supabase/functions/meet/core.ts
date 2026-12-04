@@ -333,20 +333,9 @@ export async function runMeeting(
 
     // Its own latest memory; a Boss with none (a new one) reads nothing, or the memory of the Boss its persona inherits.
     let memory = await db.rpc<Memory | null>('staff_memory_latest', { staff: bossKey });
-    const hasOwnMemory = memory !== null;
     if (memory === null && boss.inheritsMemoryOf) memory = await db.rpc<Memory | null>('staff_memory_latest', { staff: boss.inheritsMemoryOf });
 
     const career = await db.rpc<Career>('staff_career', { of_staff: bossKey });
-
-    // Its own notes since its latest memory version (not the last recorded slot: a meeting that failed after its slot was recorded and before its
-    // memory was saved would otherwise skip the notes in between; a Boss with no memory of its own reads all it has written), the newest
-    // `notesRead`. They are read as its own thoughts and never acted on.
-    const memoryAt = hasOwnMemory ? await db.rpc<string | null>('staff_memory_at', { staff: bossKey }) : null;
-    const bossNotes = await db.rpc<string[]>('staff_notes_recent', {
-      of_staff: bossKey,
-      since: memoryAt ? new Date(Date.parse(memoryAt)).toISOString() : null,
-      most: settings.pool.notesRead,
-    });
 
     const bankNow = await db.rpc<number>('bank_now', { staff: bossKey, weekly_moves: phase.numbers.weeklyMoves, bank_cap: phase.numbers.bankCap });
 
@@ -359,7 +348,6 @@ export async function runMeeting(
     for (const m of staffMods) {
       const persona = tuned.system.roster.find((p) => p.key === m.key);
       const modMemory = await db.rpc<Memory | null>('staff_memory_latest', { staff: m.key });
-      const modMemoryAt = modMemory ? await db.rpc<string | null>('staff_memory_at', { staff: m.key }) : null;
       mods.push({
         key: m.key,
         name: persona?.name ?? m.key,
@@ -368,11 +356,9 @@ export async function runMeeting(
         beats: persona?.beats ?? [],
         petRules: persona?.petRules ?? [],
         career: await db.rpc<Career>('staff_career', { of_staff: m.key }),
-        notes: await db.rpc<string[]>('staff_notes_recent', {
-          of_staff: m.key,
-          since: modMemoryAt ? new Date(Date.parse(modMemoryAt)).toISOString() : null,
-          most: settings.pool.notesRead,
-        }),
+        // Task 6 reads the Mod's latest written day and mood; until then the prompt shows none.
+        day: null,
+        mood: null,
         memory: modMemory,
         granted: m.granted,
         unspent: m.allowance,
@@ -386,7 +372,7 @@ export async function runMeeting(
     const offices = (await db.rpc<{ readonly offices?: Readonly<Record<string, string>> }>('pool_context', {})).offices ?? {};
     const posting: PostingFacts[] = tuned.system.roster
       .filter((p) => (POSTING_OFFICES as readonly string[]).includes(offices[p.key] ?? ''))
-      .map((p) => ({ key: p.key, name: p.name, pronouns: personaSet(p.pronouns), office: offices[p.key]!, temperament: p.temperament }));
+      .map((p) => ({ key: p.key, name: p.name, pronouns: personaSet(p.pronouns), office: offices[p.key]!, temperament: p.temperament, day: null, mood: null }));
 
     const { titles, skipped } = await readFeeds(tuned.system.feeds, fetchFeed);
 
@@ -424,7 +410,6 @@ export async function runMeeting(
       aftermathFiles: tuned.system.roster,
       ...(farewell ? { farewell } : {}),
       career,
-      notes: bossNotes,
       roster: tuned.system.roster.filter((b) => successors.has(b.key)).map((b) => ({ key: b.key, name: b.name, pronouns: personaSet(b.pronouns) })),
     });
     const notes = skipped.map((f) => `The feed "${f.name}" could not be read today (${f.why}).`);
@@ -582,9 +567,6 @@ export async function runMeeting(
       meeting,
       payload: {
         boss: bossKey,
-        // A part that was not kept leaves these out; the database then writes no new row (the Boss keeps yesterday's).
-        ...(repaired.memory ? { memory: repaired.memory } : {}),
-        ...(repaired.profile ? { profile: repaired.profile } : {}),
         moves: moves.map((m) => ({
           kind: m.kind,
           params: m.params,
@@ -622,12 +604,12 @@ export async function runMeeting(
         ...(repaired.recap !== null ? { recap: repaired.recap } : {}),
         // The minutes (0439): posted by the database as the Boss, in the season's Staff Meetings thread, once with the meeting; absent where the answer gave none.
         ...(repaired.minutes !== null ? { minutes: repaired.minutes } : {}),
-        // The Mods' orders: each with its beat, its line, its allowance (out of the Boss's bank, which the database charges) and its new memory.
+        // The Mods' orders: each with its beat, its line, and its allowance (out of the Boss's bank, which the database charges).
         // The talking points: one line for each persona that posts, kept by the database beside the orders, in the same transaction.
         points: repaired.points.map((p) => ({ staff: p.staff, line: p.line })),
         // The rulings on the requests that were shown: the database rules each once, queues a fulfill's move under this meeting and charges the bank for it.
         ...(requests.length ? { requests: requests.map((r) => ({ id: r.id, ruling: r.ruling, line: r.line, ...(r.move ? { move: r.move } : {}) })) } : {}),
-        orders: repaired.orders.map((o) => ({ mod: o.mod, boards: o.boards, order: o.order, allowance: o.allowance, ...(o.memory ? { memory: o.memory } : {}) })),
+        orders: repaired.orders.map((o) => ({ mod: o.mod, boards: o.boards, order: o.order, allowance: o.allowance })),
         // The database computes the bank itself, in the transaction, from these numbers, so a delayed apply debits the true balance.
         weekly_moves: phase.numbers.weeklyMoves,
         bank_cap: phase.numbers.bankCap,

@@ -565,3 +565,9 @@ test('every part has plain words and a function of its own, and the list is froz
   assert.equal(new Set(DIGEST_PARTS.map((p) => p.fn)).size, DIGEST_PARTS.length);
   assert.ok(Object.isFrozen(DIGEST_PARTS));
 });
+
+test('a new Boss is told it has no memory yet, and is not asked to form one (the meeting writes none)', () => {
+  const text = renderDigest(small, null, []);
+  assert.ok(text.includes('You are new to this board. You have no memory yet.'));
+  assert.ok(!text.includes('form one'));
+});

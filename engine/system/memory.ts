@@ -91,6 +91,20 @@ const text = (maxLength: number): Rule => ({ type: 'string', maxLength, minLengt
 /** The bounds the meeting's prompt states and `MEMORY_RULE` holds: a hobby's name and a mark, in characters. */
 export const MEMORY_MOST = { hobbyName: 80, mark: 120 } as const;
 
+/** What a profile holds, and so the most a profile answer's lists and strings are cut to. Here, beside the rule, so the recap's rule needs no load-time import of the meeting (which reads the recap's renderers). */
+export const PROFILE_MOST = { interests: 8, interest: 40, favorites: 6, mood: 80, signature: 500 } as const;
+
+/** The profile a persona's recap answers (interests, favorites, a mood and a signature), as the provider's schema is cut from it. */
+export const PROFILE_RULE: Rule = {
+  type: 'object',
+  fields: {
+    interests: { type: 'list', of: { type: 'string', maxLength: PROFILE_MOST.interest, minLength: 1 } },
+    favorites: { type: 'list', of: { type: 'string', maxLength: 64 } },
+    mood: { type: 'string', maxLength: PROFILE_MOST.mood },
+    signature: { type: 'string', maxLength: PROFILE_MOST.signature },
+  },
+};
+
 /**
  * The rule `models()` repairs a memory answer with, and the provider's schema is cut from (the meeting's property budget is pinned, so it
  * carries no field more than the answer needs). The score's range is held by `repairMemory`.
