@@ -21,7 +21,7 @@
  * are not compared.
  */
 import { describe, expect, test } from 'vitest';
-import { judgeLayout, type LayoutFacts, type UprightFact } from './glass-layout.ts';
+import { judgeLayout, lineCount, type LayoutFacts, type UprightFact } from './glass-layout.ts';
 
 const TAB = 'main:nth-child(1) > nav:nth-child(5) > button.kb-lens-tab:nth-child(1)';
 
@@ -362,5 +362,19 @@ describe('the layout judgment', () => {
     expect(refusals({ uprights: [{ ...upright, parts: [icon!, { ...name!, rect: { x: 62, y: 72.8, width: 68, height: 20 } }] }] })).toEqual([]);
     /* Half the lean the check allows: an upright a rounding off true stands. */
     expect(refusals({ uprights: [{ ...upright, lean: 0.005 }] })).toEqual([]);
+  });
+});
+
+describe('lineCount: a block\'s lines are judged by vertical overlap, not by rounded tops', () => {
+  /* The armed hand's count at 32px type: the multiplication sign and the digit come from different fonts, their tops 1.37px apart across a rounding boundary of 16px buckets. */
+  test('two glyph rects of one line, tops 263.3 and 264.7, are one line', () => {
+    expect(lineCount([{ top: 263.3, bottom: 301.3 }, { top: 264.7, bottom: 302.7 }])).toBe(1);
+  });
+  test('rects on two real lines are two lines', () => {
+    expect(lineCount([{ top: 263.3, bottom: 301.3 }, { top: 301.7, bottom: 339.7 }])).toBe(2);
+  });
+  test('a rect that only touches the next line is a second line, and none is zero', () => {
+    expect(lineCount([{ top: 0, bottom: 38 }, { top: 36, bottom: 74 }])).toBe(2);
+    expect(lineCount([])).toBe(0);
   });
 });

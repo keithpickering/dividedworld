@@ -55,7 +55,7 @@ const manifest: BoardManifest = {
      * row gains a 52px Alerts bell between Posting as and Menu, so the select is narrower than this board draws it. This board is a record and is not
      * edited; the select is compared by its place and type, not its width, and the bell is held by e2e/boards/05-phone.ts.
      */
-    { id: 'hud-swap', role: 'combobox', name: 'Posting as', within: 'hud', box: 'position', buildShift: { x: -6 } }, // the select stands 6px left of the board's, 2px further than it did: the bar's gap is the `xs` step, 8px where the board draws 10px, and its buttons' padding the `xs` step, 8px where it was 6px
+    { id: 'hud-swap', role: 'combobox', name: 'Posting as', within: 'hud', box: 'position', buildShift: { x: -6 } }, // the select stands 6px left of the board's, 2px further than it did: the bar's gap is the `xs` step, 8px where the board draws 10px, and its buttons' padding the `xs` step, 8px where it was 6px (the spacing scale's mapping, docs/plans/2026-12-03-glass-language-design.md section 10; the gap is held to `xs` for the picker's room, e2e/glass-text.spec.ts)
     /* Menu and the hand's words are the `body` role's phone size, 17px, where the board draws them at 18px (the scale's mapping of an 18px phone size, docs/plans/2026-12-03-glass-language-design.md section 10). */
     { id: 'hud-menu', role: 'button', name: 'Menu', within: 'hud', buildSize: 17 },
     { id: 'hud-hand', role: 'button', name: 'Hand, 3 postcards, open', within: 'hud', buildSize: 17 },

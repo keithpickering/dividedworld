@@ -1000,7 +1000,7 @@ button.kb-hud-secret:focus-visible {
   outline-offset: 3px;
 }
 
-/* The mask's name's widest word set in the picker's face, unseen, so the HUD can size the drawn name to the picker's room (Hud.tsx). */
+/* The mask's name's widest word set in the picker's face, unseen, so the HUD can size the drawn name to the picker's room (Hud.tsx). It has no size here: Hud.tsx draws the probe only when the board is not wide, so its size exists only on the phone, below. */
 .kb-hud-name-probe {
   position: absolute;
   visibility: hidden;
@@ -1648,13 +1648,13 @@ button.kb-hud-secret:focus-visible {
   scale: var(--kb-swipe-scale, 1);
 }
 
-/* The cards stand 66px apart (a 104px card, so 38px of overlap), and half a step more where a group changes. */
+/* The cards stand one step apart (`--kb-hand-step`, Hand.tsx's SWIPE_STEP, which also places the poses and the view timeline) and a group change adds half a step more. That spacing is a measure of the row, not a spacing step of the scale, so the overlap is derived from the step and the card's width (`--kb-hand-card`, the Postcard's phone size) and the two can never disagree. */
 :where(:root[data-kb-layout='phone']) .kb-hand-card + .kb-hand-card {
-  margin-left: calc(-1 * var(--kb-glass-space-xl));
+  margin-left: calc(var(--kb-hand-step) - var(--kb-hand-card));
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-card[data-kb-group-start] {
-  margin-left: calc(-1 * var(--kb-glass-space-2xs));
+  margin-left: calc(var(--kb-hand-step) * 1.5 - var(--kb-hand-card));
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-armed {
@@ -1735,6 +1735,7 @@ button.kb-hud-secret:focus-visible {
   grid-template-columns: auto minmax(0, 1fr) auto auto auto;
   grid-template-rows: auto auto;
   align-items: center;
+  /* The column gap was 10px, and the mapping puts 10 to 13 at `s`. `s` starves the longest mask name in the picker (e2e/onboarding-polish.spec.ts), so the layout takes the next step down, `xs`, as the plan's "fix the layout with a step" allows. */
   gap: var(--kb-hud-row-gap) var(--kb-glass-space-xs);
   height: auto;
   min-height: 0;
@@ -2126,6 +2127,7 @@ button.kb-hud-secret:focus-visible {
 :where(:root[data-kb-layout='phone']) .kb-hud-hand > span.kb-hud-hand-armed:first-child {
   font-family: var(--kb-glass-font-display);
   font-size: var(--kb-glass-type-label-size);
+  /* The mapping gives `snug` for 1.1, and `snug` overflows glass-layout at 200% on the phone, so the lines stay solid. */
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-tight);
   text-transform: uppercase;

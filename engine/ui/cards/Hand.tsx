@@ -65,6 +65,7 @@ import { refundedFace, unknownFace, type CardFace } from './faces.ts';
 import { useSealedPacks } from './sealed.ts';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
+import { SIZES } from './template.ts';
 import { SWIPE_REACH, SWIPE_STEP, arcSlots, handOrder, placesOf, swipeKeyframes, swipeMiddle, swipePose } from './arc.ts';
 
 /** An armed card's tag, and the end of its name: while it is being played they say where. */
@@ -424,6 +425,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
           className="kb-hand-cards"
           ref={list}
           onKeyDown={onKeys}
+          style={main ? undefined : ({ '--kb-hand-step': `${SWIPE_STEP}px`, '--kb-hand-card': `${SIZES.phone}px` } as CSSProperties)}
           onScroll={main ? undefined : onScroll}
           onTouchStart={main ? undefined : onTouchStart}
           onTouchEnd={main ? undefined : onTouchEnd}
