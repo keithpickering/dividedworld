@@ -443,8 +443,8 @@ test('an instance exported and imported into a fresh database is the same instan
       insert into staff_memory (staff, meeting, body) select 'exp-boss', max(id), '{"opinions": [], "grudges": []}' from meetings;
       insert into staff_profiles (staff, meeting, interests, favorites, mood, signature) select 'exp-boss', max(id), '{pie}', array[a], 'smug', 'It is decided.' from meetings;
       -- The Boss's day (0473): append-only, no client's, carried across with its meeting.
-      insert into staff_days (staff, meeting, since, until, excited_positive, excited_negative, calm_positive, bored_negative, weight, outcome, stance, reason, entry, loose)
-      select 'exp-boss', max(id), now() - interval '2 days', now() - interval '1 day', 2, 1, 0, 3, 'ordinary', 'written', 'shrug', 'Unmoved.', '{"items": [], "feeling": "Fine."}', '[]' from meetings;
+      insert into staff_days (staff, meeting, since, until, excited_positive, excited_negative, calm_positive, bored_negative, weight, outcome, stance, reason, entry, loose, word_meeting, word_answer, word_reason)
+      select 'exp-boss', max(id), now() - interval '2 days', now() - interval '1 day', 2, 1, 0, 3, 'ordinary', 'written', 'shrug', 'Unmoved.', '{"items": [], "feeling": "Fine."}', '[]', max(id), 'defied', 'Not taking orders.' from meetings;
       insert into move_bank (staff, balance, as_of) values ('exp-boss', 3.5, now());
       -- An arc (0332): a persona's plan (the catalog of conditions is the seed's), and a beat's events (insert-only, guards firing always), carried across with the rows they name.
       insert into persona_arcs (staff, beats, holds_back, phase_days) values ('exp-boss', '[{"key": "split", "mini": false, "repeatable": false, "unlock": [{"kind": "phase", "phase": "reign"}], "due": null}]', '[{"kind": "createBoard", "until": "split"}]', '{"honeymoon": 3}');
