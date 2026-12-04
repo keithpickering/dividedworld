@@ -7,7 +7,7 @@
 
 .kb-move-notice {
   position: relative;
-  margin: 0 0 14px;
+  margin: 0 0 var(--kb-glass-space-m);
 }
 
 /* The notice is a period table (the board look's Task 10): a light band, then the Boss's words and its top reactions. */
@@ -16,20 +16,20 @@
 }
 
 .kb-move-from {
-  font-weight: bold;
+  font-weight: var(--kb-glass-weight-strong);
 }
 
 .kb-table td.kb-move-words {
-  padding: 10px 12px;
+  padding: var(--kb-glass-space-s);
 }
 
 .kb-move-reactions {
-  margin: 6px 0 0;
+  margin: var(--kb-glass-space-xs) 0 0;
   padding: 0;
   list-style: none;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--kb-glass-space-xs);
 }
 
 /* A top reaction is a small mark tile, as the board draws the game's reactions: a skewed glass tile, the emoji and a condensed count (display only). */
@@ -38,7 +38,7 @@
   align-items: center;
   box-sizing: border-box;
   height: 32px;
-  padding: 0 12px;
+  padding: 0 var(--kb-glass-space-s);
   transform: skewX(var(--kb-glass-skew));
   border: 2px solid var(--kb-glass-text-2);
   background: var(--kb-glass-ground);
@@ -48,17 +48,20 @@
 .kb-move-tile {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--kb-glass-space-xs);
   transform: skewX(calc(var(--kb-glass-skew) * -1));
 }
 
 .kb-move-emoji {
-  font-size: 18px;
-  line-height: 1;
+  font-size: var(--kb-glass-type-label-size);
+  line-height: var(--kb-glass-leading-solid);
 }
 
 .kb-move-tile b {
-  font: 700 22px / 1 var(--kb-glass-font-body);
+  font-family: var(--kb-glass-font-body);
+  font-size: var(--kb-glass-type-read-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-solid);
   font-variant-numeric: tabular-nums;
 }
 
@@ -76,24 +79,24 @@
   background: var(--kb-glass-ground);
   box-shadow: 0 0 16px color-mix(in srgb, var(--kb-glass-neon) 65%, transparent);
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-label);
-  line-height: 1.1;
+  font-size: var(--kb-glass-type-label-size);
+  line-height: var(--kb-glass-leading-snug);
 }
 
 .kb-move-label,
 .kb-move-way {
   display: inline-block;
   box-sizing: border-box;
-  padding: 3px 12px;
+  padding: var(--kb-glass-space-2xs) var(--kb-glass-space-s);
   transform: skewX(calc(var(--kb-glass-skew) * -1));
-  letter-spacing: 1px;
+  letter-spacing: var(--kb-glass-tracking-open);
 }
 
 .kb-move-label {
   text-transform: uppercase;
-  padding-left: 14px;
+  padding-left: var(--kb-glass-space-m);
   font-style: italic;
-  font-weight: 800;
+  font-weight: var(--kb-glass-weight-strong);
   color: var(--kb-glass-neon-text);
 }
 
@@ -102,8 +105,7 @@
   border-left: 1px solid color-mix(in srgb, var(--kb-glass-neon) 50%, transparent);
   background: transparent;
   font: inherit;
-  font-weight: 800;
-  letter-spacing: 1px;
+  font-weight: var(--kb-glass-weight-strong);
   color: var(--kb-glass-text-hi);
   cursor: pointer;
 }
@@ -129,20 +131,20 @@
  * On a phone each segment keeps its words whole, and Way out wraps under the label when the row is full (docs/research/2026-11-06-board-look/15-phone.html).
  */
 @media (max-width: 40em) {
-  /* In the flow, over the frame's top edge by 14px, so a label that wraps to a second line pushes the notice down and never covers its band. */
+  /* In the flow, over the frame's top edge by 16px, so a label that wraps to a second line pushes the notice down and never covers its band. */
   .kb-move-notice > .kb-move-tag {
     position: relative;
     top: auto;
     right: auto;
     display: flex;
     width: fit-content;
-    max-width: calc(100% - 12px);
-    margin: 0 6px -14px auto;
+    max-width: calc(100% - 2 * var(--kb-glass-space-xs));
+    margin: 0 var(--kb-glass-space-xs) calc(-1 * var(--kb-glass-space-m)) auto;
     justify-content: flex-end;
   }
 
   .kb-move-notice .kb-table td.kb-bar {
-    padding-top: calc(0.55em + 14px);
+    padding-top: calc(0.55em + var(--kb-glass-space-m));
   }
 
   .kb-move-label,
@@ -170,17 +172,17 @@
 .kb-move-detail h3 {
   margin: 1em 0 0.2em;
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  letter-spacing: 2px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   color: var(--kb-glass-neon-text);
 }
 
 .kb-move-detail p {
   margin: 0.3em 0;
-  font-size: var(--kb-glass-size-body);
-  line-height: 1.5;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 

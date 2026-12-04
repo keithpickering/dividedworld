@@ -128,7 +128,7 @@ const lookDrawn = { color: 'var(--kb-glass-ready)', ink: 'var(--kb-glass-ground)
 function PicturedPacks() {
   const sizes = [86, 180] as const;
   const parts = ['whole', 'opened', 'top'] as const;
-  const row = { display: 'flex', gap: 24, alignItems: 'flex-end', marginBlock: 16 } as const;
+  const row = { display: 'flex', gap: 'var(--kb-glass-space-l)', alignItems: 'flex-end', marginBlock: 'var(--kb-glass-space-m)' } as const;
   return (
     <Page surface="vending">
       {sizes.map((width) => (
