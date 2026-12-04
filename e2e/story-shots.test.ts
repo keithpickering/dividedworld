@@ -8,7 +8,7 @@
  */
 import { deflateSync } from 'node:zlib';
 import { describe, expect, test } from 'vitest';
-import { decodePng, orderByDifference, screensOnOneSide, shareDiffering } from './story-shots.ts';
+import { decodePng, isTimeout, judgeScreen, markRow, orderByDifference, pngHeight, readReasons, screensOnOneSide, shareDiffering } from './story-shots.ts';
 
 describe('orderByDifference', () => {
   test('puts the screen with the larger share first, and screens that did not change last', () => {
@@ -114,4 +114,90 @@ describe('decodePng', () => {
   test('refuses a color type that is neither RGB nor RGBA', () => { expect(() => decodePng(png(1, 1, 0, one))).toThrow(/color type 0/); });
   test('refuses an interlaced picture', () => { expect(() => decodePng(png(1, 1, 6, one, { interlace: 1 }))).toThrow(/interlace 1/); });
   test('refuses a filter that does not exist', () => { expect(() => decodePng(png(1, 1, 6, Buffer.from([5, 1, 2, 3, 255])))).toThrow(/filter 5/); });
+});
+
+describe('markRow', () => {
+  const none: { unstableBefore?: string; unstableAfter?: string; frozenBefore: boolean; frozenAfter: boolean } = { frozenBefore: false, frozenAfter: false };
+  const ctx = (over: Partial<typeof none>) => ({ before: 'b', after: 'a', ...none, ...over });
+  test('a screen held in both takes is a stable row with no note', () => {
+    expect(markRow('s', 0.2, ctx({}))).toEqual({ screen: 's', share: 0.2, unstable: false, notes: [] });
+  });
+  test('a screen frozen with Motion Off in both takes is comparable, and says so', () => {
+    const row = markRow('s', 0.2, ctx({ frozenBefore: true, frozenAfter: true }));
+    expect(row.unstable).toBe(false);
+    expect(row.notes).toEqual(['frozen in both']);
+  });
+  test('a screen frozen in one take only is not comparable: it is motion on against motion off', () => {
+    const row = markRow('s', 0.9, ctx({ frozenAfter: true }));
+    expect(row.unstable).toBe(true);
+    expect(row.notes).toEqual(['frozen in a only, not comparable']);
+    expect(markRow('s', 0.9, ctx({ frozenBefore: true })).notes).toEqual(['frozen in b only, not comparable']);
+  });
+  test('names each take a screen was unstable in, with the reason', () => {
+    const row = markRow('s', 0.1, ctx({ unstableBefore: 'never held still', unstableAfter: 'the page grew past 40000px' }));
+    expect(row.unstable).toBe(true);
+    expect(row.notes).toEqual(['unstable in b: never held still', 'unstable in a: the page grew past 40000px']);
+  });
+  test('ranks a one-take freeze with the unstable rows, after a stable difference however small, and a both-frozen 0% last', () => {
+    const rows = [
+      markRow('both-frozen', 0, ctx({ frozenBefore: true, frozenAfter: true })),
+      markRow('one-frozen', 0.9, ctx({ frozenAfter: true })),
+      markRow('stable', 0.001, ctx({})),
+    ];
+    expect(orderByDifference(rows).map((r) => r.screen)).toEqual(['stable', 'one-frozen', 'both-frozen']);
+  });
+});
+
+describe('readReasons', () => {
+  test('reads the older list of names as screens that never held still', () => {
+    expect(readReasons(['x', 'y'])).toEqual({ x: 'never held still', y: 'never held still' });
+  });
+  test('reads a map of screen to reason as it is, and nothing as none', () => {
+    expect(readReasons({ x: 'why' })).toEqual({ x: 'why' });
+    expect(readReasons(undefined)).toEqual({});
+  });
+});
+
+describe('judgeScreen', () => {
+  const shot = (over: Partial<{ neverHeld: boolean; froze: boolean; picture: Uint8Array; sizeNote: string; retried: boolean }> = {}) => ({ neverHeld: false, froze: false, picture: Uint8Array.from([1, 2, 3]), ...over });
+  test('a screen that held, with no --verify, has no reason and is not frozen', () => {
+    expect(judgeScreen(shot(), undefined, false)).toEqual({ reasons: [], frozen: false });
+  });
+  test('a screen that froze with Motion Off is frozen, and holds', () => {
+    expect(judgeScreen(shot({ froze: true }), undefined, false)).toEqual({ reasons: [], frozen: true });
+  });
+  test('a screen that never held is unstable', () => {
+    expect(judgeScreen(shot({ neverHeld: true }), undefined, true).reasons).toEqual(['never held still across nine shots, even with Motion Off set']);
+  });
+  test('--verify with a second load that failed counts the screen unstable', () => {
+    expect(judgeScreen(shot(), undefined, true).reasons).toEqual(['the second load (--verify) failed, so the two were not compared']);
+  });
+  test('--verify with a second load that differs counts it unstable, and one that agrees does not', () => {
+    expect(judgeScreen(shot(), shot({ picture: Uint8Array.from([1, 2, 4]) }), true).reasons).toEqual(['differed between two loads']);
+    expect(judgeScreen(shot(), shot(), true).reasons).toEqual([]);
+  });
+  test('--verify with one load frozen and the other not is a disagreement even where the bytes agree', () => {
+    expect(judgeScreen(shot(), shot({ froze: true }), true).reasons).toEqual(['differed between two loads']);
+  });
+  test('a screen that needed a retry, or whose picture is short of its page, says so', () => {
+    expect(judgeScreen(shot({ retried: true }), undefined, false).reasons).toEqual(['needed a retry after a timeout']);
+    expect(judgeScreen(shot({ sizeNote: 'grew past 40000px' }), undefined, false).reasons).toEqual(['grew past 40000px']);
+  });
+});
+
+describe('isTimeout', () => {
+  test('is true for a Playwright timeout and false for a throw that would repeat', () => {
+    expect(isTimeout(Object.assign(new Error('Timeout 30000ms exceeded.'), { name: 'TimeoutError' }))).toBe(true);
+    expect(isTimeout(new Error('expect(locator).toBeVisible() failed\n  Timeout: 30000ms'))).toBe(true);
+    expect(isTimeout(new Error('page.goto: net::ERR_CONNECTION_REFUSED'))).toBe(false);
+    expect(isTimeout('boom')).toBe(false);
+  });
+});
+
+describe('pngHeight', () => {
+  test('reads the height from the header', () => {
+    const header = Buffer.alloc(33);
+    header.writeUInt32BE(390, 16); header.writeUInt32BE(17_000, 20);
+    expect(pngHeight(header)).toBe(17_000);
+  });
 });

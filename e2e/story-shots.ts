@@ -32,6 +32,71 @@ export function screensOnOneSide(before: readonly string[], after: readonly stri
   return { before: before.filter((s) => !a.has(s)).sort(), after: after.filter((s) => !b.has(s)).sort() };
 }
 
+/** The reason a screen that never held still is listed, and what an older unstable.json (a bare list of names) meant. */
+export const NEVER_HELD = 'never held still across nine shots, even with Motion Off set';
+
+/** unstable.json maps each screen to why it is no evidence; an older one was a list of names, which meant the screen never held still. */
+export function readReasons(json: unknown): Record<string, string> {
+  if (Array.isArray(json)) return Object.fromEntries(json.map((name) => [String(name), 'never held still']));
+  return json && typeof json === 'object' ? { ...(json as Record<string, string>) } : {};
+}
+
+export interface RowContext {
+  readonly before: string; readonly after: string;
+  readonly unstableBefore?: string; readonly unstableAfter?: string;
+  readonly frozenBefore: boolean; readonly frozenAfter: boolean;
+}
+
+/**
+ * One screen's row for `compare`. A screen that never held, failed to verify or was cut short in a take differs by chance, so it is
+ * `unstable` and ranks after the stable differences. A screen frozen with Motion Off in both takes is comparable (both are the motion-off
+ * look) and says so, since an animation change cannot show there; frozen in one take only, the pair is motion on against motion off, so
+ * it is not comparable and ranks with the unstable rows.
+ */
+export function markRow(screen: string, share: number, c: RowContext): { screen: string; share: number; unstable: boolean; notes: string[] } {
+  const notes: string[] = [];
+  if (c.unstableBefore !== undefined) notes.push(`unstable in ${c.before}: ${c.unstableBefore}`);
+  if (c.unstableAfter !== undefined) notes.push(`unstable in ${c.after}: ${c.unstableAfter}`);
+  let notComparable = notes.length > 0;
+  if (c.frozenBefore && c.frozenAfter) notes.push('frozen in both');
+  else if (c.frozenBefore || c.frozenAfter) { notes.push(`frozen in ${c.frozenBefore ? c.before : c.after} only, not comparable`); notComparable = true; }
+  return { screen, share, unstable: notComparable, notes };
+}
+
+export interface Shot {
+  readonly neverHeld: boolean; readonly froze: boolean; readonly picture: Uint8Array;
+  /** Set when the page was not pictured whole or was left growing: what the picture is not. */
+  readonly sizeNote?: string;
+  /** Set when a timeout made the screen be tried again. */
+  readonly retried?: boolean;
+}
+
+/**
+ * What a screen's one or two loads say about it: why it is no evidence (empty when it is fine) and whether it is pictured frozen. With
+ * `verify`, a screen that held in its first load is loaded again, and `second` is that load, or undefined when it failed: a failed second
+ * load is a screen not verified, so it is unstable like a pair that differs (including one frozen and the other not).
+ */
+export function judgeScreen(first: Shot, second: Shot | undefined, verify: boolean): { reasons: string[]; frozen: boolean } {
+  const reasons: string[] = [];
+  if (first.sizeNote) reasons.push(first.sizeNote);
+  if (first.retried || second?.retried) reasons.push('needed a retry after a timeout');
+  if (first.neverHeld) reasons.push(NEVER_HELD);
+  else if (verify) {
+    if (!second) reasons.push('the second load (--verify) failed, so the two were not compared');
+    else if (second.froze !== first.froze || !Buffer.from(second.picture).equals(first.picture)) reasons.push('differed between two loads');
+  }
+  return { reasons, frozen: first.froze };
+}
+
+/** A timeout is worth another try; a throw that repeats (a refused connection, a missing element's own error) fails the screen at once. */
+export function isTimeout(e: unknown): boolean {
+  if (!(e instanceof Error)) return false;
+  return e.name === 'TimeoutError' || /Timeout:? ?\d+ms|Timeout \d+ms exceeded/.test(e.message);
+}
+
+/** The height in a PNG's header, so a picture shorter than its page is known without decoding it. */
+export function pngHeight(png: Uint8Array): number { return Buffer.from(png.subarray(16, 24)).readUInt32BE(4); }
+
 export interface Picture { readonly width: number; readonly height: number; readonly data: Uint8Array }
 
 /** The share of pixels that differ at all between two pictures; what one lacks of the other's area counts as differing. */
@@ -108,6 +173,24 @@ async function listScreens() {
   return screens;
 }
 
+/* What a signal must undo: the preview server stands as a child process and would outlive a killed run. */
+const cleanups = new Set<() => unknown>();
+let signalsInstalled = false, stopping = false;
+function installSignals(): void {
+  if (signalsInstalled) return;
+  signalsInstalled = true;
+  for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]] as const) {
+    process.once(signal, () => {
+      /* From here a screen that fails is the browser closing under it, not a finding: nothing more is recorded. */
+      stopping = true;
+      console.error(`${signal}: closing the browser and stopping the preview server`);
+      /* Each cleanup runs at once and none is waited on for long, so a browser that will not close cannot keep the preview server standing. */
+      const done = [...cleanups].map((fn) => Promise.resolve().then(fn).catch(() => undefined));
+      void Promise.race([Promise.all(done), new Promise((r) => setTimeout(r, 5000))]).then(() => process.exit(code));
+    });
+  }
+}
+
 async function serve(port: number): Promise<() => void> {
   const up = () => fetch(`http://localhost:${port}`).then((r) => r.ok, () => false);
   /* A server already standing may be serving an older build, and its pictures would be of that build: reusing one is asked for, not assumed. */
@@ -115,21 +198,29 @@ async function serve(port: number): Promise<() => void> {
     if (process.env.KB_SHOTS_REUSE_SERVER === '1') return () => undefined;
     throw new Error(`a server already answers on port ${port}; it may serve an old build. Stop it, or set KB_SHOTS_REUSE_SERVER=1 to photograph what it serves`);
   }
-  const { spawnSync, spawn } = await import('node:child_process');
+  const { spawn } = await import('node:child_process');
   /* vite's own script, run by node: killing an `npx` wrapper would leave the server it started standing. */
   const vite = new URL('../node_modules/vite/bin/vite.js', import.meta.url).pathname;
-  const built = spawnSync(process.execPath, [vite, 'build', 'web', '--mode', 'e2e'], { stdio: 'inherit' });
-  if (built.status !== 0) throw new Error('the end-to-end build failed');
+  /* The build is a child too, not a blocking call, so a signal during it is handled and stops it. */
+  const builder = spawn(process.execPath, [vite, 'build', 'web', '--mode', 'e2e'], { stdio: 'inherit' });
+  const killBuild = () => { builder.kill(); };
+  cleanups.add(killBuild);
+  const status = await new Promise<number | null>((done) => { builder.once('error', () => done(-1)); builder.once('exit', (code) => done(code)); });
+  cleanups.delete(killBuild);
+  if (status !== 0) throw new Error('the end-to-end build failed');
   const preview = spawn(process.execPath, [vite, 'preview', 'web', '--port', String(port), '--strictPort'], { stdio: 'ignore' });
+  const stop = () => { preview.kill(); cleanups.delete(stop); };
+  cleanups.add(stop);
   let died: string | undefined;
   preview.once('error', (e) => { died = `the preview server could not start: ${e.message}`; });
   preview.once('exit', (code) => { died ??= `the preview server exited (${code}) before port ${port} answered`; });
   for (let i = 0; i < 240 && !died && !(await up()); i++) await new Promise((r) => setTimeout(r, 500));
-  if (died || !(await up())) { preview.kill(); throw new Error(died ?? `nothing answered on port ${port}`); }
-  return () => { preview.kill(); };
+  if (died || !(await up())) { stop(); throw new Error(died ?? `nothing answered on port ${port}`); }
+  return stop;
 }
 
-async function take(label: string, only?: string, verify = false): Promise<void> {
+async function take(label: string, onlyArg?: string, verifyArg = false, resume = false): Promise<void> {
+  installSignals();
   const started = Date.now();
   const port = Number(process.env.KB_E2E_PORT ?? 4173);
   const { chromium, expect } = await import('@playwright/test');
@@ -138,7 +229,12 @@ async function take(label: string, only?: string, verify = false): Promise<void>
   const { loadFaces } = await import('./fonts.ts');
   const { START } = await import('../engine/ui/data/fake.ts');
   const { RESIZE_MS } = await import('../engine/ui/glass/field.ts');
-  const { mkdirSync, writeFileSync, rmSync, renameSync, existsSync } = await import('node:fs');
+  const { mkdirSync, writeFileSync, rmSync, renameSync, existsSync, readFileSync } = await import('node:fs');
+  const into = `${OUT}${label}.taking`;
+  /* What a resumed take repeats is what the first asked for, so the finished set is one set. */
+  if (resume && !existsSync(`${into}/taking.json`)) throw new Error(`no unfinished take of ${label} to resume: ${label}.taking is missing`);
+  const asked = resume ? JSON.parse(readFileSync(`${into}/taking.json`, 'utf8')) as { only?: string; verify: boolean } : { only: onlyArg, verify: verifyArg };
+  const only = asked.only, verify = asked.verify;
   const screens = (await listScreens()).filter((s) => only === undefined || only.split(',').some((part) => s.file.includes(part)));
   if (screens.length === 0) throw new Error(`no screen's file name contains ${only}`);
   if (only !== undefined && existsSync(`${OUT}${label}`)) throw new Error(`${label} already exists and --only would replace the whole set with a subset: take the subset under a fresh label`);
@@ -147,16 +243,29 @@ async function take(label: string, only?: string, verify = false): Promise<void>
   try {
   browser = await chromium.launch({ args: ['--font-render-hinting=none', '--disable-lcd-text', '--force-color-profile=srgb'] });
   const open_ = browser;
-  const jobs = SIZES.flatMap((size) => screens.map((screen) => ({ size, screen })));
-  /* Pictures go to a folder beside the label's and replace it only when the run is whole, so a crash leaves the old set as it was. */
-  const into = `${OUT}${label}.taking`;
-  rmSync(into, { recursive: true, force: true });
+  cleanups.add(() => open_.close());
+  const allJobs = SIZES.flatMap((size) => screens.map((screen) => ({ size, screen })));
+  /* Pictures go to a folder beside the label's and replace it only when the run is whole, so a crash leaves the old set as it was. A run that fails or is stopped leaves its folder, with the pictures it finished, for `take <label> --resume`. */
+  const read = (file: string): unknown => existsSync(`${into}/${file}`) ? JSON.parse(readFileSync(`${into}/${file}`, 'utf8')) : undefined;
+  if (!resume) rmSync(into, { recursive: true, force: true });
   for (const size of SIZES) mkdirSync(`${into}/${size.name}`, { recursive: true });
+  writeFileSync(`${into}/taking.json`, `${JSON.stringify({ only, verify })}\n`);
+  rmSync(`${into}/failed.json`, { force: true });
   const failures: string[] = [];
-  const unstable: string[] = [], frozen: string[] = [];
+  const unstable: Record<string, string> = resume ? readReasons(read('unstable.json')) : {};
+  const frozen = new Set<string>(resume ? (read('frozen.json') as string[] | undefined) ?? [] : []);
+  const retried: string[] = [];
+  const jobs = allJobs.filter((j) => !existsSync(`${into}/${j.size.name}/${j.screen.file}.png`));
+  const sorted = <V,>(entries: [string, V][]) => entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  /* Written after each screen, so a stopped run's marks are on disk with its pictures. */
+  const flush = () => {
+    writeFileSync(`${into}/unstable.json`, `${JSON.stringify(Object.fromEntries(sorted(Object.entries(unstable))), null, 2)}\n`);
+    writeFileSync(`${into}/frozen.json`, `${JSON.stringify([...frozen].sort(), null, 2)}\n`);
+  };
+  cleanups.add(() => { writeFileSync(`${into}/failed.json`, `${JSON.stringify(['interrupted by a signal'], null, 2)}\n`); flush(); });
   let written = 0, next = 0;
-  const shoot = async ({ size, screen }: (typeof jobs)[number]): Promise<{ picture: Buffer; neverHeld: boolean; froze: boolean }> => {
-    let neverHeld = false, froze = false;
+  const shoot = async ({ size, screen }: (typeof jobs)[number]): Promise<Shot> => {
+    let neverHeld = false, froze = false, sizeNote: string | undefined;
     /* A fresh context each: the demo world starts over on a load, and a screen that signs out or makes an admin leaves nothing for the next. */
     const context = await open_.newContext({
       baseURL: `http://localhost:${port}`, viewport: { width: size.width, height: size.height },
@@ -218,9 +327,11 @@ async function take(label: string, only?: string, verify = false): Promise<void>
         /* A page whose height follows the viewport's (a story sized in vh) grows with each step and never settles: it is left at its own size, below. A long page is not that: it is resized to however tall it is, up to a cap, and only heights that rise on consecutive steps give it away. */
         grew = height > last && last > 0 ? grew + 1 : 0;
         last = height;
-        if (height > 40_000 || grew >= 2) break;
+        if (height > 40_000) { sizeNote = `the page is ${height}px tall, past the 40000px cap, so it was not resized to fit`; break; }
+        if (grew >= 2) { sizeNote = 'the page keeps growing as the viewport does, so it was left at its own size'; break; }
         await resizeTo(height);
       }
+      if (held < 2 && !sizeNote) sizeNote = 'the page height had not settled after four resizes';
       if (held < 2 && page.viewportSize()!.height !== size.height) await resizeTo(size.height);
       /* A full-page picture draws fixed elements (the HUD, a float) relative to wherever the page is scrolled, and where that is depends on when focus or a scrollIntoView ran: the page is put at its top, and waited for, before the shot. */
       /* Likewise a scroller inside the page (a tab strip that scrolls its current tab into view, a long box) is wherever its last scroll left it, which a font arriving or a resize decides: each is put at its start. */
@@ -250,42 +361,58 @@ async function take(label: string, only?: string, verify = false): Promise<void>
         if (picture) froze = true;
         else { neverHeld = true; picture = await page.screenshot({ fullPage: true, animations: 'disabled' }); }
       }
-      return { picture, neverHeld, froze };
+      /* Chromium's full-page capture was checked on plain pages up to 40000px (a gradient, read back pixel by pixel) and is not cut at 16384px there; it is still checked on every screen, since a picture shorter than its page is not the page. */
+      const pageHeight = await heightOf();
+      if (pngHeight(picture) < pageHeight - 1) sizeNote = [sizeNote, `the picture is ${pngHeight(picture)}px of a page ${pageHeight}px tall (the capture was cut short)`].filter(Boolean).join('; ');
+      return { picture, neverHeld, froze, sizeNote };
     } finally { await context.close(); }
   };
   const worker = async () => {
     for (let job = jobs[next++]; job; job = jobs[next++]) {
       const name = `${job.size.name}/${job.screen.file}`;
-      /* A route that has not drawn within the expectation's time on a busy machine is tried again, twice, before the screen counts as failed. */
+      /* A route that has not drawn within the expectation's time on a busy machine is tried again, twice, before the screen counts as failed. Only a timeout is: a throw that would repeat fails the screen at once. */
       const tries: string[] = [];
-      const attempt = async () => {
+      const attempt = async (): Promise<Shot | undefined> => {
+        let again = false;
         for (let n = 0; n < 3; n++) {
-          try { return await shoot(job); } catch (e) { tries.push(String(e instanceof Error ? e.message : e).split('\n')[0]!); }
+          try { return { ...(await shoot(job)), retried: again }; } catch (e) {
+            tries.push(String(e instanceof Error ? e.message : e).split('\n')[0]!);
+            if (!isTimeout(e)) return undefined;
+            again = true;
+          }
         }
         return undefined;
       };
       const first = await attempt();
+      if (stopping) return;
       if (!first) { failures.push(`${name}: ${tries.join(' | ')}`); continue; }
-      let held = !first.neverHeld;
-      /* What holds still within one load can still differ from one load to the next (a timer set at mount that fires seconds later, a slip, an arming): with --verify the screen is photographed again in a fresh page and the two compared, and a pair that differs is listed unstable. */
-      if (verify && held) {
-        const second = await attempt();
-        if (second && !second.picture.equals(first.picture)) held = false;
-      }
-      if (!held) unstable.push(name);
-      if (first.froze) frozen.push(name);
-      writeFileSync(`${into}/${job.size.name}/${job.screen.file}.png`, first.picture);
+      /* What holds still within one load can still differ from one load to the next (a timer set at mount that fires seconds later, a slip, an arming): with --verify the screen is photographed again in a fresh page and the two compared; a pair that differs, or a second load that failed, lists the screen unstable. */
+      const second = verify && !first.neverHeld ? await attempt() : undefined;
+      if (stopping) return;
+      const { reasons, frozen: froze } = judgeScreen(first, second, verify);
+      if (reasons.length) unstable[name] = reasons.join('; ');
+      if (first.retried || second?.retried) retried.push(name);
+      if (froze) frozen.add(name);
+      /* Written whole or not at all, so a stopped run never leaves half a picture that a resume would take for done. */
+      writeFileSync(`${into}/${job.size.name}/${job.screen.file}.png.part`, first.picture);
+      renameSync(`${into}/${job.size.name}/${job.screen.file}.png.part`, `${into}/${job.size.name}/${job.screen.file}.png`);
+      flush();
       written++;
     }
   };
   await Promise.all(Array.from({ length: Number(process.env.KB_SHOTS_WORKERS ?? 4) }, worker));
-  if (!failures.length) writeFileSync(`${into}/unstable.json`, `${JSON.stringify([...unstable].sort(), null, 2)}\n`);
-  if (!failures.length) writeFileSync(`${into}/frozen.json`, `${JSON.stringify([...frozen].sort(), null, 2)}\n`);
-  if (failures.length) { rmSync(into, { recursive: true, force: true }); } else { rmSync(`${OUT}${label}`, { recursive: true, force: true }); renameSync(into, `${OUT}${label}`); }
-  console.log(`${written} pictures of ${jobs.length} written to e2e/report/shots/${label}/ in ${((Date.now() - started) / 1000).toFixed(0)}s`);
-  if (frozen.length) console.log(`${frozen.length} did not hold still until Motion Off was set on the page, and are pictured as that (frozen.json)`);
-  if (unstable.length) console.error(`${unstable.length} never held still across nine shots, even with Motion Off set${verify ? ', or differed between two loads' : ''} (the first load's picture was kept; unstable.json):\n${unstable.join('\n')}`);
-  if (failures.length) { console.error(`${failures.length} failed, so ${label} was not replaced:\n${failures.join('\n')}`); process.exitCode = 1; }
+  if (stopping) return;
+  /* A label is replaced only by a complete take: every picture asked for must be on disk, whatever the workers say. */
+  for (const j of allJobs) if (!existsSync(`${into}/${j.size.name}/${j.screen.file}.png`) && !failures.some((f) => f.startsWith(`${j.size.name}/${j.screen.file}:`))) failures.push(`${j.size.name}/${j.screen.file}: no picture was written`);
+  flush();
+  if (failures.length) writeFileSync(`${into}/failed.json`, `${JSON.stringify(failures, null, 2)}\n`);
+  else { rmSync(`${into}/taking.json`, { force: true }); rmSync(`${OUT}${label}`, { recursive: true, force: true }); renameSync(into, `${OUT}${label}`); }
+  console.log(`${written} pictures of ${jobs.length} written${resume ? ` (${allJobs.length - jobs.length} were done already)` : ''} to e2e/report/shots/${label}${failures.length ? '.taking' : ''}/ in ${((Date.now() - started) / 1000).toFixed(0)}s`);
+  if (frozen.size) console.log(`${frozen.size} did not hold still until Motion Off was set on the page, and are pictured as that (frozen.json)`);
+  if (retried.length) console.error(`${retried.length} needed a retry after a timeout (listed unstable, so a picture that changes by chance is not read as a change):\n${retried.join('\n')}`);
+  const names = Object.keys(unstable);
+  if (names.length) console.error(`${names.length} are no evidence in this take (unstable.json):\n${names.sort().map((n) => `${n}: ${unstable[n]}`).join('\n')}`);
+  if (failures.length) { console.error(`${failures.length} failed, so ${label} was not replaced; the finished pictures are kept in ${label}.taking, and \`npm run shots -- take ${label} --resume\` takes only the rest:\n${failures.join('\n')}`); process.exitCode = 1; }
   } finally { await browser?.close(); stop(); }
 }
 
@@ -293,9 +420,10 @@ async function compare(before: string, after: string): Promise<void> {
   const { readdirSync, readFileSync, writeFileSync, existsSync } = await import('node:fs');
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
   for (const label of [before, after]) if (!existsSync(`${OUT}${label}`)) { console.error(`no pictures taken under the label ${label}: run \`npm run shots -- take ${label}\` first`); process.exit(1); }
-  const rows: { screen: string; share: number; unstable: boolean; why: string }[] = [];
-  const unstableIn = (label: string): Set<string> => existsSync(`${OUT}${label}/unstable.json`) ? new Set<string>(JSON.parse(readFileSync(`${OUT}${label}/unstable.json`, 'utf8'))) : new Set<string>();
-  const unstableBefore = unstableIn(before), unstableAfter = unstableIn(after);
+  const rows: ReturnType<typeof markRow>[] = [];
+  const unstableIn = (label: string): Record<string, string> => existsSync(`${OUT}${label}/unstable.json`) ? readReasons(JSON.parse(readFileSync(`${OUT}${label}/unstable.json`, 'utf8'))) : {};
+  const frozenIn = (label: string): Set<string> => existsSync(`${OUT}${label}/frozen.json`) ? new Set<string>(JSON.parse(readFileSync(`${OUT}${label}/frozen.json`, 'utf8'))) : new Set<string>();
+  const unstableBefore = unstableIn(before), unstableAfter = unstableIn(after), frozenBefore = frozenIn(before), frozenAfter = frozenIn(after);
   const oneSide: string[] = [];
   for (const size of SIZES) {
     const list = (label: string) => existsSync(`${OUT}${label}/${size.name}`) ? readdirSync(`${OUT}${label}/${size.name}`).filter((f) => f.endsWith('.png')).map((f) => f.slice(0, -4)) : [];
@@ -305,32 +433,37 @@ async function compare(before: string, after: string): Promise<void> {
     for (const s of only.after) oneSide.push(`${size.name}/${s}: only in ${after}`);
     for (const s of b.filter((x) => a.includes(x))) {
       const share = shareDiffering(decodePng(readFileSync(`${OUT}${before}/${size.name}/${s}.png`)), decodePng(readFileSync(`${OUT}${after}/${size.name}/${s}.png`)));
-      const screen = `${size.name}/${s}`, why = [unstableBefore.has(screen) ? before : '', unstableAfter.has(screen) ? after : ''].filter(Boolean).join(' and ');
-      rows.push({ screen, share, unstable: why !== '', why });
+      const screen = `${size.name}/${s}`;
+      rows.push(markRow(screen, share, { before, after, unstableBefore: unstableBefore[screen], unstableAfter: unstableAfter[screen], frozenBefore: frozenBefore.has(screen), frozenAfter: frozenAfter.has(screen) }));
     }
   }
   const ordered = orderByDifference(rows);
+  const frozenBoth = ordered.filter((r) => r.notes.includes('frozen in both')).length, frozenOne = ordered.filter((r) => r.notes.some((n) => n.endsWith('only, not comparable'))).length;
   const cell = (label: string, screen: string) => `<figure><figcaption>${esc(label)}</figcaption><img loading="lazy" src="${esc(label.split('/').map(encodeURIComponent).join('/'))}/${esc(encodeURIComponent(screen))}.png" alt="${esc(label)}, ${esc(screen)}"></figure>`;
   const html = `<!doctype html><meta charset="utf-8"><title>Picture sheets: ${esc(before)} against ${esc(after)}</title>
 <style>body{font:14px system-ui;margin:16px;background:#fff;color:#111}section{margin:0 0 32px}h2{font-size:15px;margin:0 0 6px}.pair{display:flex;gap:12px;align-items:flex-start;overflow-x:auto}figure{margin:0}img{max-width:none;border:1px solid #888;display:block}figcaption{font-size:12px;color:#555}</style>
 <h1>${esc(before)} against ${esc(after)}</h1>
-<p>${ordered.filter((r) => r.share > 0 && !r.unstable).length} of ${ordered.length} screens differ among the stable ones; ${ordered.filter((r) => r.share > 0 && r.unstable).length} more differ but never held still in a take, which is no evidence.</p>
+<p>${ordered.filter((r) => r.share > 0 && !r.unstable).length} of ${ordered.length} screens differ among the stable ones; ${ordered.filter((r) => r.share > 0 && r.unstable).length} more differ but are no evidence (unstable in a take, or frozen in one take only). ${frozenBoth} are frozen in both takes, where an animation change cannot show.</p>
 ${oneSide.length ? `<h2>On one side only</h2><ul>${oneSide.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` : '<p>No screen is on one side only.</p>'}
-${ordered.map((r) => { const [size, ...rest] = r.screen.split('/'); const file = rest.join('/'); return `<section><h2>${esc(r.screen)}: ${(r.share * 100).toFixed(4)}% of pixels differ${r.unstable ? ` (unstable in ${esc(r.why)})` : ''}</h2><div class="pair">${cell(`${before}/${size}`, file)}${cell(`${after}/${size}`, file)}</div></section>`; }).join('\n')}`;
+${ordered.map((r) => { const [size, ...rest] = r.screen.split('/'); const file = rest.join('/'); return `<section><h2>${esc(r.screen)}: ${(r.share * 100).toFixed(4)}% of pixels differ${r.notes.length ? ` (${esc(r.notes.join('; '))})` : ''}</h2><div class="pair">${cell(`${before}/${size}`, file)}${cell(`${after}/${size}`, file)}</div></section>`; }).join('\n')}`;
   writeFileSync(`${OUT}compare.html`, html);
-  for (const r of ordered.slice(0, 20)) console.log(`${(r.share * 100).toFixed(4).padStart(9)}%  ${r.screen}${r.unstable ? `  (unstable in ${r.why})` : ''}`);
-  console.log(`${ordered.length} screens compared, ${ordered.filter((r) => r.share > 0 && !r.unstable).length} stable ones differ, ${ordered.filter((r) => r.unstable).length} unstable in either take (${ordered.filter((r) => r.share > 0 && r.unstable).length} of them differ), ${oneSide.length} on one side only; written to e2e/report/shots/compare.html`);
+  const marked = ordered.filter((r) => r.notes.some((n) => n.startsWith('frozen')));
+  if (marked.length) console.log(`frozen with Motion Off:\n${marked.map((r) => `  ${r.screen}: ${r.notes.filter((n) => n.startsWith('frozen')).join('; ')}`).join('\n')}`);
+  for (const r of ordered.slice(0, 20)) console.log(`${(r.share * 100).toFixed(4).padStart(9)}%  ${r.screen}${r.notes.length ? `  (${r.notes.join('; ')})` : ''}`);
+  console.log(`${ordered.length} screens compared, ${ordered.filter((r) => r.share > 0 && !r.unstable).length} stable ones differ, ${ordered.filter((r) => r.unstable).length} not comparable (unstable in a take, or frozen in one only; ${ordered.filter((r) => r.share > 0 && r.unstable).length} of them differ), ${frozenBoth} frozen in both, ${frozenOne} frozen in one take only, ${oneSide.length} on one side only; written to e2e/report/shots/compare.html`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2);
   const at = args.indexOf('--only');
   const only = at >= 0 ? args.splice(at, 2)[1] : undefined;
+  const rat = args.indexOf('--resume');
+  const resume = rat >= 0 && args.splice(rat, 1).length === 1;
   const vat = args.indexOf('--verify');
   const verify = vat >= 0 && args.splice(vat, 1).length === 1;
   if (at >= 0 && (only === undefined || only === '' || only.startsWith('--'))) { console.error('--only needs a value: a part of a file name, or several joined by commas\nusage: npm run shots -- take <label> [--only <part of a file name>,...]'); process.exit(2); }
   const [command, one, two] = args;
-  if (command === 'take' && one) await take(one, only, verify);
+  if (command === 'take' && one) await take(one, only, verify, resume);
   else if (command === 'compare' && one && two) await compare(one, two);
-  else { console.error('usage: npm run shots -- take <label> [--only <part of a file name>,...] [--verify]\n       npm run shots -- compare <before> <after>'); process.exit(2); }
+  else { console.error('usage: npm run shots -- take <label> [--only <part of a file name>,...] [--verify]\n       npm run shots -- take <label> --resume   (finishes an unfinished take)\n       npm run shots -- compare <before> <after>'); process.exit(2); }
 }
