@@ -22,7 +22,7 @@ const manifest: BoardManifest = {
   size: { width: 1440, height: 1000 },
   build: { story: 'boards-14-tips--tour-orbs' },
   landmarks: [
-    /* The tip stands 13px higher than the board draws it (15px before the spacing scale): it stands over the orbs, which are 2px lower, the aura's top margin being the `s` step, 12px where the board draws 10px (docs/plans/2026-12-03-glass-language-design.md section 10). */
+    /* The tip stands 23px higher than the board draws it (13px before this task's padding and leading, 15px before the spacing scale): it stands over the orbs, which are 2px lower, the aura's top margin being the `s` step, 12px where the board draws 10px, and it stands 10px higher again where its taller panel is held by its foot (docs/plans/2026-12-03-glass-language-design.md section 10; the panel's numbers are below). */
     /*
      * The panel's padding is the `l` step on every side (docs/plans/2026-12-03-glass-language-design.md section 10), 24px where it was 22 above, 26 at the sides and 20 below: the title and kicker stand 2px lower, the line 2px further left; its top margin is the `m` step, 16px where it was 14, so it stands
      * 4px lower in all, and it is the `open` leading, 31.5px a line where 1.45 made 30.45, 4.2px more over its four lines; the buttons' margin is the `m` step, 16px where it was 18, so they stand 6.25px lower, and the panel 10.25px taller

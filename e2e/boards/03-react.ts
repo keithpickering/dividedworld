@@ -131,7 +131,7 @@ const manifest: BoardManifest = {
   size: { width: 900, height: 700 },
   build: { story: 'boards-03-react--board' },
   press: [{ role: 'button', name: 'React' }],
-  landmarks: [
+  landmarks: ([
     { id: 'picker', role: 'dialog', name: 'React to Mrs. Hooligan\'s post', box: 'size', buildShift: { height: PICKER_TALLER - GROUP_BAR_ROOM - ROW_AT_FOOT - GRACE_REACH_ROOM }, buildSize: 26 },
     { id: 'heading', role: 'heading', name: 'React', within: 'picker', origin: 'picker', buildSize: 26, buildShift: { y: BAR_LOWER } },
     { id: 'left', role: 'text', name: '2 of 3 left', within: 'picker', origin: 'picker', buildShift: { x: -COUNT_LEFT - CLOSE_IN, y: BAR_LOWER } },
@@ -146,7 +146,7 @@ const manifest: BoardManifest = {
     ...buttons,
     { id: 'kind-tea', role: 'button', name: 'Tea, your reaction', buildName: 'Folded hands, Calm, your reaction', within: 'picker', origin: 'picker', type: false, buildShift: { y: LOWER } },
     { id: 'hint', role: 'text', name: 'Arrow keys move, Enter reacts. Outlined: yours.', within: 'picker', origin: 'picker', buildShift: { y: LOWER } },
-  ].map(scaled),
+  ] as Landmark[]).map(scaled),
 };
 
 export default manifest;

@@ -30,3 +30,25 @@ test('the Vending Machine\'s title on a phone is the display role\'s phone size,
   await open(page, PAGES.find((p) => p.path === '/vending')!);
   expect(await size(page)).toBeCloseTo(64, 1);
 });
+
+/*
+ * The sign is laid out at no more than the marquee's width over 0.55 em a character (vending.css; the 0.55 is half an em and the open tracking's 0.05 em), so the longest name a sign holds,
+ * 20 characters, stands inside the marquee on Main and on the phone.
+ */
+for (const [label, viewport] of [['Main', { width: 1440, height: 900 }], ['a phone', { width: 390, height: 844 }]] as const) {
+  test(`the Vending Machine's sign holds its longest name inside the marquee, on ${label}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await open(page, PAGES.find((p) => p.path === '/vending')!);
+    const fit = await page.locator('.kb-vending-sign').evaluate((el) => {
+      const sign = el as HTMLElement;
+      const name = 'WHOOPS! STICK AROUND'.slice(0, 20);
+      sign.textContent = name;
+      sign.style.setProperty('--kb-sign-chars', String(name.length));
+      const marquee = sign.parentElement!.getBoundingClientRect();
+      const ink = sign.getBoundingClientRect();
+      return { name: name.length, marquee: marquee.width, sign: ink.width };
+    });
+    expect(fit.name).toBe(20);
+    expect(fit.sign).toBeLessThanOrEqual(fit.marquee);
+  });
+}

@@ -237,7 +237,8 @@
 
 /*
  * The sign is one line in the marquee, whatever name was picked (a name has at most 20 characters) and the text size: a name
- * of n characters is laid out at no more than the width over 0.55 em a character: half an em for the letter and the open tracking's 0.05 em.
+ * of n characters is laid out at no more than the width over 0.55 em a character: half an em for the letter and the open tracking's 0.05 em (`--kb-glass-tracking-open`, below). The 0.55 cannot be read from the token: the tier check refuses a tracking token in a font-size,
+ * even through a custom property, so a change to the token's value is made here too (e2e/vending-title.spec.ts holds the longest name to its box).
  */
 .kb-vending-sign {
   white-space: nowrap;
@@ -728,7 +729,8 @@ button.kb-vending-slot {
 }
 
 :where(:root[data-kb-layout='phone']) .kb-vending-drop {
-  left: calc(50% - 46px);
+  /* The spacing scale's 2xl, 48px, where the board's margin was -46px: the card's drop stands 2px further left (docs/plans/2026-12-03-glass-language-design.md section 10). */
+  left: calc(50% - var(--kb-glass-space-2xl));
   top: 0;
 }
 
