@@ -67,7 +67,8 @@ import { type Trim } from '../../../engine/system/validate.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { AnswerRejected, SchemaRefused } from '../_shared/models/index.ts';
-import { isInfrastructure, readDayAndMood, runRecaps, seeOf, windowStart, type RecapRun } from './recaps.ts';
+import { seeOf } from '../_shared/diary-reads.ts';
+import { isInfrastructure, readDayAndMood, runRecaps, windowStart, type RecapRun } from './recaps.ts';
 import type { DiaryDay, LooseEndFacts } from '../../../engine/system/recap.ts';
 
 export interface SkippedFeed {

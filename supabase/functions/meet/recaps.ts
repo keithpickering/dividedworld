@@ -44,6 +44,7 @@ import {
   type WeightFacts,
 } from '../../../engine/system/recap.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
+import { seeOf } from '../_shared/diary-reads.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { AnswerRejected, LedgerWriteFailed } from '../_shared/models/index.ts';
 import { TransportFailure } from '../_shared/models/transport.ts';
@@ -92,19 +93,6 @@ export function windowStart(season: { readonly startsAt: number }, lastSlot: str
   const first = Math.max(season.startsAt, slotAt - DAY);
   const lastOk = lastSlot ? Date.parse(lastSlot) : null;
   return Math.min(Math.max(lastOk ?? first, slotAt - CATCH_UP_DAYS * DAY, season.startsAt), slotAt - 60_000);
-}
-
-/** How a record's Acts are shown: at the slot, each play by its card's sentence, a card and a reaction by name, a word the database cut marked. The meeting's Boss prompt reads its diary through the same. */
-export function seeOf(instance: Pick<Instance, 'cards' | 'reactions' | 'settings'>, slotAt: number): SeeOptions {
-  const cardsByKey = new Map(instance.cards.map((c) => [c.key, c]));
-  const emoji = new Map(instance.reactions.map((r) => [r.key, r.emoji]));
-  return {
-    now: slotAt,
-    seen: (card, p) => (card === null ? null : cardsByKey.get(card)?.seen?.(p) ?? null),
-    cardName: (key) => cardsByKey.get(key)?.name,
-    reactionName: (kind) => emoji.get(kind) ?? kind,
-    cutAt: instance.settings.digestExcerptChars,
-  };
 }
 
 /** A persona's newest written day as of `at` and its mood: what the Boss's meeting reads of a Mod, a member and itself after the recaps. */

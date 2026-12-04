@@ -58,6 +58,8 @@ import {
   type RuleLine,
 } from '../../../engine/system/judgment.ts';
 import type { Memory } from '../../../engine/system/memory.ts';
+import type { DiaryRead, SeeOptions } from '../../../engine/system/recap.ts';
+import { diaryCharacters, readDiary, readNotes, seeOf } from '../_shared/diary-reads.ts';
 import type { Models } from '../../../engine/system/model.ts';
 import { READ_WINDOW, type ThreadReadResult } from '../../../engine/system/read.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
@@ -147,14 +149,17 @@ export const said = (e: unknown): string => clip(e instanceof Error ? e.message 
 /** Errors that are facts about the ledger or the transport to the database, not about one visit: thrown, stopping the run. */
 export const stopsTheRun = (e: unknown): boolean => e instanceof LedgerWriteFailed || e instanceof TransportError;
 
-/** What a Mod is read for once in a run: its standing, career, memory, notes and the names its memory mentions. */
+/** What a Mod is read for once in a run: its standing, career, memory, diary, notes and the names its memory and diary mention. */
 export interface Known {
   readonly persona: Persona | undefined;
   readonly standing: Standing | null;
   readonly career: Career | null;
   readonly memory: Memory | null;
+  /** The notes it wrote since its last recap. */
   readonly notes: readonly string[];
-  /** The names its memory mentions, each with its pronouns beside it (`Gloomba (she/her)`). */
+  /** What its prompts read of its diary: the entries, the loose ends, `takesACard` and how the board's Acts are shown (empty for a persona with no row). */
+  readonly read: DiaryRead;
+  /** The names its memory and diary mention, each with its pronouns beside it (`Gloomba (she/her)`). */
   readonly names: Readonly<Record<string, string>>;
   /** The Mod's own pronouns: its persona file's, else `Settings.pronouns`, else the engine's it-set. */
   readonly pronouns: PronounSet;
@@ -162,26 +167,27 @@ export interface Known {
 
 /**
  * Everything a Mod's judgment is told about the Mod, read once: its persona from the roster, its standing (`mod_standing`), and, when it is a Mod now, its career,
- * memory, notes and the names its memory mentions. Public play and the staff character's own record; never an owner. Shared by the filing run, the report and the appeal (which a Boss
- * may hear: it asks for `['mod', 'boss']`).
+ * memory, diary, loose ends, the notes since its last recap and the names its memory and diary mention. Public play and the staff character's own record; never an owner. Shared by the filing run, the report and the appeal (which a Boss
+ * may hear: it asks for `['mod', 'boss']`). `see` says how the board's Acts are shown, and its `now` is when the diary is read as of.
  */
-export async function learnMod(db: Db, roster: readonly Persona[], settings: Pick<Instance['settings'], 'pool'> & { readonly pronouns?: PronounSet }, staff: string, offices: readonly string[] = ['mod']): Promise<Known> {
+export async function learnMod(db: Db, roster: readonly Persona[], settings: Pick<Instance['settings'], 'pool' | 'recap'> & { readonly pronouns?: PronounSet }, staff: string, see: SeeOptions, offices: readonly string[] = ['mod']): Promise<Known> {
   const persona = roster.find((p) => p.key === staff);
   const fallback = instanceSet(settings);
   const own = pronounsOr(persona?.pronouns, fallback);
-  if (!persona) return { persona, standing: null, career: null, memory: null, notes: [], names: {}, pronouns: own };
+  const bare: DiaryRead = { diary: [], looseEnds: [], takesACard: persona?.takesACard ?? '', see };
+  if (!persona) return { persona, standing: null, career: null, memory: null, notes: [], read: bare, names: {}, pronouns: own };
   const standing = await db.rpc<Standing>('mod_standing', { staff });
-  if (standing.office === null || !offices.includes(standing.office)) return { persona, standing, career: null, memory: null, notes: [], names: {}, pronouns: own };
-  const [career, memory, since] = await Promise.all([
+  if (standing.office === null || !offices.includes(standing.office)) return { persona, standing, career: null, memory: null, notes: [], read: bare, names: {}, pronouns: own };
+  const [career, memory, reads] = await Promise.all([
     db.rpc<Career>('staff_career', { of_staff: staff }),
     db.rpc<Memory | null>('staff_memory_latest', { staff }),
-    db.rpc<string | null>('staff_memory_at', { staff }),
+    readDiary(db, settings, staff, see.now),
   ]);
-  const notes = await db.rpc<string[]>('staff_notes_recent', { of_staff: staff, since: since ? new Date(Date.parse(since)).toISOString() : null, most: settings.pool.notesRead });
-  const mentioned = memory ? [...memory.opinions.map((o) => o.character), ...memory.grudges.map((g) => g.character)] : [];
+  const notes = await readNotes(db, settings, staff, reads.since);
+  const mentioned = [...new Set([...(memory ? [...memory.opinions.map((o) => o.character), ...memory.grudges.map((g) => g.character)] : []), ...diaryCharacters(reads.diary)])];
   const faces = mentioned.length ? await db.rpc<Record<string, { name: string; pronouns: PronounSet | null }>>('character_faces', { ids: mentioned }) : {};
   const names = Object.fromEntries(Object.entries(faces).map(([id, f]) => [id, taggedName(f.name.slice(0, 60), pronounsOr(f.pronouns, fallback))]));
-  return { persona, standing, career, memory, notes, names, pronouns: own };
+  return { persona, standing, career, memory, notes, read: { diary: reads.diary, looseEnds: reads.looseEnds, takesACard: persona.takesACard, see }, names, pronouns: own };
 }
 
 export async function runFilings(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now): Promise<StaffOutcome> {
@@ -222,7 +228,7 @@ export async function runFilings(db: Db, models: Models, instance: Instance, slo
   const learn = async (staff: string): Promise<Known> => {
     const have = known.get(staff);
     if (have) return have;
-    const full = await learnMod(db, roster, settings, staff);
+    const full = await learnMod(db, roster, settings, staff, seeOf(tuned, clock()));
     known.set(staff, full);
     return full;
   };
@@ -275,7 +281,7 @@ export async function runFilings(db: Db, models: Models, instance: Instance, slo
         ...(groups ? { groups: groups.facts } : {}),
       });
       const input = (): FilingInput => ({
-        persona, office: 'mod', offices: tuned.system.offices, pronouns: mod.pronouns, order: standing.order, career: mod.career!, memory: mod.memory, notes: mod.notes, rules, allowance: standing.allowance, beat: standing.beat,
+        persona, office: 'mod', offices: tuned.system.offices, pronouns: mod.pronouns, order: standing.order, career: mod.career!, memory: mod.memory, notes: mod.notes, ...mod.read, rules, allowance: standing.allowance, beat: standing.beat,
         ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, names: (id) => mod.names[id] ?? 'a character',
         ...(groups ? { conferred: groups.conferred } : {}),
         board: v.board, thread: v.thread, title: heard.title, read: heard.read, charges,

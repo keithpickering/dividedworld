@@ -9,6 +9,7 @@ import { noteMost } from './memory.ts';
 import { PRONOUN_PRESETS, type PronounSet } from '../rules/pronouns.ts';
 import { repair } from './validate.ts';
 import { schemaProblems } from './schema.ts';
+import type { DiaryDay, LooseEndFacts } from './recap.ts';
 import { requestKinds, repairModMove, type BossMoveContext, type ModMoveContext } from './judgment.ts';
 
 const persona = testSystem.roster[0]!;
@@ -172,6 +173,10 @@ const readOf = (posts: readonly ReadPost[]): ThreadReadResult => ({ posts, omitt
 
 const base = {
   now: Date.parse('2026-11-27T10:00:00Z'),
+  see: { now: Date.parse('2026-11-27T10:00:00Z'), seen: () => null },
+  diary: [] as DiaryDay[],
+  looseEnds: [] as LooseEndFacts[],
+  takesACard: persona.takesACard,
   premise: 'You are posting on your own today. Nobody asked you to.',
   persona,
   office: 'boss' as const,
@@ -382,7 +387,7 @@ test('the schema carries card.config.<key> only for an offered card with options
 
 test('the prompt puts a card\'s options on the line after it, and names where they go', () => {
   const { system } = chatterPrompt({
-    now: 0, premise: 'p', persona, office: 'boss', offices: testSystem.offices, pronouns: she, career: { led: [], offices: [] } as any, memory: null, notes: [], title: 'T', read: readOf([post(1, 'Ann', 'Hello.', { pronouns: she, answering: true })]),
+    now: 0, see: { now: 0, seen: () => null }, diary: [], looseEnds: [], takesACard: persona.takesACard, premise: 'p', persona, office: 'boss', offices: testSystem.offices, pronouns: she, career: { led: [], offices: [] } as any, memory: null, notes: [], title: 'T', read: readOf([post(1, 'Ann', 'Hello.', { pronouns: she, answering: true })]),
     trigger: 'named', offeredCards: [INKED, PLAIN], startThread: false, limits: { readMost: 40_000, postMaxLength: 200, titleMaxLength: 40 },
   });
   const lines = system.split('\n');
@@ -1014,4 +1019,25 @@ test('the old voice\'s frame carries the plot so far as one line and nothing els
   const none = chatterCompletion({ name: 'Old Timer', title: base.title, read: base.read, limits: base.limits, fit: ROOMY });
   assert.ok(!none.prompt.includes('The plot so far'));
   assert.equal(lines.length, none.prompt.split('\n').length + 1, 'one line more');
+});
+
+const DIARY_AT = Date.parse('2026-11-27T10:00:00Z');
+const diaryFixture = {
+  diary: [{
+    slot: new Date(DIARY_AT - 30 * 3_600_000).toISOString(), stance: 'doubleDown' as const, about: null, reason: 'They cheered the road.', feeling: 'a little bruised',
+    items: [{ line: 'I got teased about the road.', act: { kind: 'post', character: 'c-ann', name: 'Ann', staff: false, thread: 't-1', title: 'Best kart?', seq: 4, at: new Date(DIARY_AT - 40 * 3_600_000).toISOString(), text: 'Rainbow Road is overrated.' } }],
+  }],
+  looseEnds: [{ act: 'a-77', line: 'Why is the road loved?', raisedAt: new Date(DIARY_AT - 72 * 3_600_000).toISOString(), carried: 3, answers: 0, newest: null, lastDay: false }],
+};
+const WORDS = ['Your diary. Each entry is your own, written at the end of that day; the quoted words are from the board.', 'What you have left hanging:', 'Why is the road loved?', 'Rainbow Road is overrated.', 'Your stance toward the crowd since', 'you lean into what drew the reactions', 'They cheered the road.'];
+
+test('the prompt carries the diary, the loose ends, the stance, and how the persona takes a card, after the memory and before the read; none of the three for a persona with no row', () => {
+  const p = chatterPrompt({ ...base, ...diaryFixture, notes: ['Ann is up to something.'] }).system;
+  for (const w of WORDS) assert.ok(p.includes(w), w);
+  assert.ok(p.includes(`How you take words a card put in a post: ${persona.takesACard}`), 'takesACard');
+  assert.ok(p.indexOf('Your diary.') < p.indexOf('What you have left hanging:') && p.indexOf('What you have left hanging:') < p.indexOf('Your stance toward the crowd'), 'in order');
+  assert.ok(p.indexOf('Your stance toward the crowd') < p.indexOf('Your notes since your last diary entry.'), 'before the notes');
+  assert.ok(p.indexOf('How you take words a card') < p.indexOf(READ_WORDS), 'before the read');
+  const none = chatterPrompt({ ...base, notes: ['Ann is up to something.'] }).system;
+  for (const w of ['Your diary.', 'What you have left hanging:', 'Your stance toward the crowd']) assert.ok(!none.includes(w), `no row: ${w}`);
 });

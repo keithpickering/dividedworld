@@ -15,6 +15,10 @@ const readOf = (posts: readonly { name: string; pronouns: typeof she; body: stri
 };
 const read = readOf([{ name: 'Ann', pronouns: she, body: 'Odyssey.' }, { name: 'Bob', pronouns: they, body: 'Odyssey. Odyssey.' }], 1);
 const input = (over: Partial<BanEntryInput> = {}): BanEntryInput => ({
+  see: { now: 0, seen: () => null },
+  diary: [],
+  looseEnds: [],
+  takesACard: 'You read a card\'s words as the author\'s own.',
   persona,
   office: 'mod',
   offices: testSystem.offices,

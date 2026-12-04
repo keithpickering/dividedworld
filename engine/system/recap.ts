@@ -383,6 +383,35 @@ export function stanceLine(day: DiaryDay | null, o: SeeOptions): string {
   return day.about === null ? head : `${head}\n  It was about: ${actFacts(day.about, o)}`;
 }
 
+/** What a later prompt (`chatterPrompt`, `modPrompt`) reads of its persona's diary: the persona's entries, loose ends and `takesACard`, and how the board's Acts are shown. */
+export interface DiaryRead {
+  /** Its last `recap.diaryDays` entries, oldest first (`staff_diary`); none for a persona with no row. */
+  readonly diary: readonly DiaryDay[];
+  /** Its loose ends with their facts (`staff_loose_ends`). */
+  readonly looseEnds: readonly LooseEndFacts[];
+  /** How the persona takes words a card put in a post (its persona file's). */
+  readonly takesACard: string;
+  /** How the board's Acts are shown, as of the prompt's moment. */
+  readonly see: SeeOptions;
+}
+
+/**
+ * The blocks a later prompt puts after "What you remember": the diary, the loose ends and the stance of the newest entry. One renderer for the chatter's prompt and the Mod's; a persona with no row gets none of them.
+ */
+export function diarySections(i: DiaryRead): string[] {
+  const diary = diaryLines(i.diary, i.see);
+  const loose = looseEndLines(i.looseEnds, i.see.now);
+  const stance = stanceLine(i.diary.at(-1) ?? null, i.see);
+  return [
+    ...(diary.length ? [['Your diary. Each entry is your own, written at the end of that day; the quoted words are from the board.', ...diary].join('\n')] : []),
+    ...(loose.length ? [['What you have left hanging:', ...loose].join('\n')] : []),
+    ...(stance !== '' ? [stance] : []),
+  ];
+}
+
+/** How the persona takes a card's words, told before it reads a thread. */
+export const cardWordsLine = (takesACard: string): string => `How you take words a card put in a post: ${takesACard}`;
+
 /* ---------------------------------------------------------------------------------------------- the prompt ---- */
 
 export interface RecapInput extends SeeOptions {

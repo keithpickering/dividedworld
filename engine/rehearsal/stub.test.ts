@@ -94,6 +94,7 @@ const base = {
   persona: { selfPrompt: 'You are Mod One.' }, office: 'mod', offices: testSystem.offices, pronouns: PRONOUN_PRESETS.they, order: 'Watch Games.',
   career: { led: [], offices: [{ office: 'mod', since: '2026-10-01T00:00:00Z', until: null, cause: 'seed' }] },
   memory: { hobby: { name: 'knitting', since: 'today', from: 'a friend' }, opinions: [], grudges: [], wheelhouse: [], realWorld: [], marks: [] },
+  see: { now: 0, seen: () => null }, diary: [], looseEnds: [], takesACard: 'You read a card\'s words as the author\'s own.',
   notes: [], rules: [{ board: GAMES, number: 2, predicate: 'noDoublePost', param: null, band: 'moderate' }],
   allowance: 2, beat: [{ id: GAMES, name: 'Games' }], ruleDaysMost: 7, expiryLeastHours: 24,
 } as const;

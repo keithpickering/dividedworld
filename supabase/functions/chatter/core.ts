@@ -119,6 +119,7 @@ import type { Trim } from '../../../engine/system/validate.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { readContext, readOf, type PoolRead } from '../_shared/pool-read.ts';
 import { readModGroups, type Standing } from '../_shared/mod-groups.ts';
+import { diaryCharacters, readDiary, readNotes, seeOf } from '../_shared/diary-reads.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { AnswerRejected, LedgerWriteFailed, PromptTooLong, requestRefused, SchemaRefused } from '../_shared/models/index.ts';
 
@@ -513,18 +514,21 @@ function repairAnswer(raw: unknown, settings: Instance['settings'], askedTitle: 
   return { ok: true, answer: repaired.answer, trims: [...repaired.trims] };
 }
 
-/** The persona's own reads for a call: its career, memory, notes and the faces its memory names, with `also` (a pick's subject, which a kept pick may name after the memory has moved on). */
-async function personaReads(db: Db, settings: Instance['settings'], staff: string, also: readonly (string | null)[] = []) {
-  const [career, memory, since] = await Promise.all([
+/**
+ * The persona's own reads for a call: its career, memory, its diary and loose ends, the notes it wrote since its last recap, and the faces its memory and its diary name, with `also` (a pick's subject, which a kept pick
+ * may name after the memory has moved on). A persona with no recap row has no diary and no loose ends, and reads its notes from the beginning, the newest `notesRead` of them.
+ */
+async function personaReads(db: Db, settings: Instance['settings'], staff: string, now: number, also: readonly (string | null)[] = []) {
+  const [career, memory, reads] = await Promise.all([
     db.rpc<Career>('staff_career', { of_staff: staff }),
     db.rpc<Memory | null>('staff_memory_latest', { staff }),
-    db.rpc<string | null>('staff_memory_at', { staff }),
+    readDiary(db, settings, staff, now),
   ]);
-  const notes = await db.rpc<string[]>('staff_notes_recent', { of_staff: staff, since: since ? new Date(Date.parse(since)).toISOString() : null, most: settings.pool.notesRead });
+  const notes = await readNotes(db, settings, staff, reads.since);
   const known = memory ? [...memory.opinions.map((o) => o.character), ...memory.grudges.map((g) => g.character)] : [];
-  for (const id of also) if (id && !known.includes(id)) known.push(id);
+  for (const id of [...diaryCharacters(reads.diary), ...also]) if (id && !known.includes(id)) known.push(id);
   const faces = known.length ? await db.rpc<Record<string, { name: string; pronouns: PronounSet | null }>>('character_faces', { ids: known }) : {};
-  return { career, memory, notes, faces };
+  return { career, memory, notes, faces, diary: reads.diary, looseEnds: reads.looseEnds };
 }
 
 /** What a staff turn is offered to rule on: the repair's facts, the words the prompt carries, the schema's option, and (the Boss's) the phase's numbers `rule_request` needs for its bank. */
@@ -740,7 +744,7 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
     const [pooled, extra, reads] = await Promise.all([
       db.rpc<PoolRead>('pool_read', { in_thread: planned.thread, staff_key: planned.staff, named: planned.answers, window: READ_WINDOW }),
       recordReads(db, persona, tuned.system.roster, planned.thread, new Date(now).toISOString()),
-      personaReads(db, settings, planned.staff),
+      personaReads(db, settings, planned.staff, now),
     ]);
     // A turn answers the replies the reader took, newest first while they fit `readMost` (the newest is always taken); a reply it did not take is not named, and stays waiting. A reply that cannot be read is not answered either
     // (the database would find it no longer waiting).
@@ -749,7 +753,7 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
     if (answers.length === 0) return skip('none of the waiting replies can be read');
     const quoting = answers.at(-1)!;
     const limits = limitsOf(settings);
-    const { career, memory, notes, faces } = reads;
+    const { career, memory, notes, faces, diary, looseEnds } = reads;
     // A staff persona's turn may rule on a request among the replies it answers (a chat voice: the old voice writes words only); a member's, and a pick's, never.
     const offered = persona.voice === 'oldVoice' ? null : await readRuling(r, answers);
     const ruling = offered && !('unoffered' in offered) ? offered : null;
@@ -765,7 +769,7 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
         raw = { words: out.value };
       } else {
         const frame = chatterPrompt({
-          premise: ruling ? STAFF_TURN_PREMISE : TURN_PREMISE, persona, callerKey: persona.key, office: r.office, offices: tuned.system.offices, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, title: pooled.title, read,
+          premise: ruling ? STAFF_TURN_PREMISE : TURN_PREMISE, persona, callerKey: persona.key, office: r.office, offices: tuned.system.offices, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds, takesACard: persona.takesACard, see: seeOf(tuned, now), title: pooled.title, read,
           trigger: 'answered', record: extra.record, points: extra.points, now,
           // A turn offers no card: the ceiling counts characters and nothing else.
           offeredCards: [], startThread: false, limits, names: namesOf(faces, instanceSet), ...(ruling ? { ruling: ruling.words } : {}),
@@ -893,7 +897,7 @@ async function onePick(r: PickRun): Promise<PickRecord> {
         ...wallsOf(c, wallsRead) }))
       : [];
 
-    const { career, memory, notes, faces } = await personaReads(db, settings, p.staff, [p.subject]);
+    const { career, memory, notes, faces, diary, looseEnds } = await personaReads(db, settings, p.staff, now, [p.subject]);
     // The public record and the persona's talking point, as a turn is given them (the old voice writes its words from the thread alone).
     const extra = read && persona.voice === 'chat' ? await recordReads(db, persona, tuned.system.roster, p.thread!, new Date(now).toISOString()) : null;
     // The old voice carries the plot so far as one line and nothing else of the record.
@@ -916,7 +920,7 @@ async function onePick(r: PickRun): Promise<PickRecord> {
         raw = { words: out.value };
       } else {
         const frame = chatterPrompt({
-          premise: POOL_PREMISE, persona, callerKey: persona.key, office: r.office, offices: tuned.system.offices, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, title, read,
+          premise: POOL_PREMISE, persona, callerKey: persona.key, office: r.office, offices: tuned.system.offices, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds, takesACard: persona.takesACard, see: seeOf(tuned, now), title, read,
           record: extra?.record ?? null, points, now,
           trigger: p.trigger, subject: p.subject && faces[p.subject] ? p.subject : null, offeredCards: offered, startThread: startsThread, spinning: spins, limits, names: namesOf(faces, instanceSet),
         });

@@ -364,6 +364,10 @@ const they = PRONOUN_PRESETS.they;
 const it = PRONOUN_PRESETS.it;
 const persona = { selfPrompt: 'You are Mod One, a stern but fair moderator of the Divided World boards.' };
 const base: ModPromptInput = {
+  see: { now: Date.parse('2026-11-27T10:00:00Z'), seen: () => null },
+  diary: [],
+  looseEnds: [],
+  takesACard: 'You read a card\'s words as the author\'s own.',
   persona,
   office: 'mod',
   offices: testSystem.offices,
@@ -1108,4 +1112,25 @@ test('stripQuotes: a closer with no opener is kept as it stands, and one closer 
 test('stripQuotes strips a quote inside noparse or code as well (acceptable: a model has no use for one there)', () => {
   assert.equal(stripQuotes('[noparse][quote]x[/quote][/noparse]'), '[noparse][/noparse]');
   assert.equal(stripQuotes('[code][quote]x[/quote][/code] y'), '[code][/code] y');
+});
+
+const DIARY_AT = Date.parse('2026-11-27T10:00:00Z');
+const diaryFixture = {
+  diary: [{
+    slot: new Date(DIARY_AT - 30 * 3_600_000).toISOString(), stance: 'doubleDown' as const, about: null, reason: 'They cheered the road.', feeling: 'a little bruised',
+    items: [{ line: 'I got teased about the road.', act: { kind: 'post', character: 'c-ann', name: 'Ann', staff: false, thread: 't-1', title: 'Best kart?', seq: 4, at: new Date(DIARY_AT - 40 * 3_600_000).toISOString(), text: 'Rainbow Road is overrated.' } }],
+  }],
+  looseEnds: [{ act: 'a-77', line: 'Why is the road loved?', raisedAt: new Date(DIARY_AT - 72 * 3_600_000).toISOString(), carried: 3, answers: 0, newest: null, lastDay: false }],
+};
+const WORDS = ['Your diary. Each entry is your own, written at the end of that day; the quoted words are from the board.', 'What you have left hanging:', 'Why is the road loved?', 'Rainbow Road is overrated.', 'Your stance toward the crowd since', 'you lean into what drew the reactions', 'They cheered the road.'];
+
+test('a Mod\'s prompt carries the diary, the loose ends, the stance and how it takes a card; none of the three for a Mod with no row', () => {
+  const p = modPrompt({ ...base, ...diaryFixture });
+  for (const w of WORDS) assert.ok(p.includes(w), w);
+  assert.ok(p.includes(`How you take words a card put in a post: ${base.takesACard}`), 'takesACard');
+  assert.ok(p.includes('Your notes since your last diary entry.'), 'the notes heading');
+  assert.ok(p.indexOf('Your diary.') < p.indexOf('Your notes since'), 'the diary comes before the notes');
+  const none = modPrompt(base);
+  for (const w of ['Your diary.', 'What you have left hanging:', 'Your stance toward the crowd']) assert.ok(!none.includes(w), `no row: ${w}`);
+  assert.ok(filingPrompt({ ...filing(), ...diaryFixture }).system.includes('Your diary.'), 'the filing carries it too');
 });

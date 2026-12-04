@@ -38,6 +38,7 @@ import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import { PATROL_RULE, patrolPrompt, patrolShown, repairPatrol, type Dropped, type PatrolFinding, type PatrolSamplePost, type RuleLine } from '../../../engine/system/judgment.ts';
 import type { Models } from '../../../engine/system/model.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
+import { seeOf } from '../_shared/diary-reads.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { AnswerRejected } from '../_shared/models/index.ts';
@@ -150,7 +151,7 @@ export async function runPatrols(db: Db, models: Models, instance: Instance, clo
       await db.rpc('patrol_record', { patrol: p.id, sampled, outcome: { skipped: why } });
       return { patrol: p.id, staff: p.staff, status: 'skipped', why, sampled: sampled.length, findings: 0, visits: 0, capped: 0, trims: [], dropped: [], calls: 0 };
     };
-    const mod = await learnMod(db, roster, settings, p.staff);
+    const mod = await learnMod(db, roster, settings, p.staff, seeOf(tuned, clock()));
     const persona: Persona | undefined = mod.persona;
     const standing = mod.standing;
     if (!persona) return skipped('the persona is not in the roster, so it is not a Mod now');
@@ -183,7 +184,7 @@ export async function runPatrols(db: Db, models: Models, instance: Instance, clo
     const groups = await readModGroups(db, standing);
     const frame = patrolPrompt({
       ...(groups ? { conferred: groups.conferred } : {}),
-      persona, office: 'mod', offices: tuned.system.offices, pronouns: mod.pronouns, order: standing.order, career: mod.career, memory: mod.memory, notes: mod.notes, rules: [], allowance: standing.allowance, beat: standing.beat,
+      persona, office: 'mod', offices: tuned.system.offices, pronouns: mod.pronouns, order: standing.order, career: mod.career, memory: mod.memory, notes: mod.notes, ...mod.read, rules: [], allowance: standing.allowance, beat: standing.beat,
       ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, names: (id) => mod.names[id] ?? 'a character',
       boards, sample, limits: { titleMaxLength: settings.titleMaxLength }, reading,
     });
