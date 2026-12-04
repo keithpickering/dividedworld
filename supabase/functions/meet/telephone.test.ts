@@ -6,16 +6,23 @@
  * diary and loose-end reads are modeled on 0473_staff_recap.sql's `staff_diary`, `staff_loose_ends`, `staff_day_last` and `apply_recap`, over rows `apply_recap` writes: an item's Act is read from the board as it is now
  * (a post's words from the Act, a card Act's play from the play row, never from the item's line), and a loose end's `carried` counts the written days that name it. The SQL itself is tested in supabase/tests/0473-staff-recap.sql;
  * what this holds is that the TypeScript on either side of it keeps the words with the one who wrote them. The cards are the test system's (`testTailCard`); no instance's.
+ *
+ * The Boss's word (docs/plans/2026-12-04-boss-word-plan.md, Task 5): the same fixture, with `runMeeting` running each day (floor of three days), carries three more facts, over a fourth day. Day 1's meeting is the first and writes the persona
+ * its word; days 2 and 3 have no cause, so no meeting is held (a `none` row, no meeting call), and the word is shown on day 3 in the persona's chatter prompt as two days old under the Boss's name; the persona's day-2 recap answers it
+ * `ignored`; day 4's meeting is held on the floor and shows that answer beside the persona, and asks the Boss for no stance or memory of it. The fake database keeps the meetings, the points and the answers the way 0477's and 0478's
+ * SQL read them (`staff_points_latest`, `boss_dealings`, `staff_word_answers`, `meeting_cause_facts`), so what each run reads is what the runs before it left.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runRecaps, type RecapRun } from './recaps.ts';
+import { runMeeting } from './core.ts';
+import { bossName } from '../chatter/core.ts';
 import { limitsOf, personaReads } from '../chatter/core.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { seeOf } from '../_shared/diary-reads.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
 import { testTailCard } from '../../../engine/rules/test-system.ts';
 import { chatterPrompt, POOL_PREMISE } from '../../../engine/system/chatter.ts';
+import { DIGEST_PARTS } from '../../../engine/system/digest.ts';
 import { phaseAt } from '../../../engine/system/phases.ts';
 import { ENGINE_DEFAULT_PRONOUNS, pronounsOr, taggedName } from '../../../engine/rules/pronouns.ts';
 import type { Db } from '../_shared/rpc.ts';
@@ -29,7 +36,8 @@ const world: Instance = { ...base, cards: [...base.cards, testTailCard as unknow
 const H = 3_600_000;
 const DAY = 24 * H;
 const S1 = Date.parse('2026-11-02T09:23:00.000Z');
-const SLOTS = [S1, S1 + DAY, S1 + 2 * DAY];
+/** Four daily slots: the telephone's three days, and the fourth the floor of three days brings a meeting on. */
+const SLOTS = [S1, S1 + DAY, S1 + 2 * DAY, S1 + 3 * DAY];
 const SEASON = { startsAt: S1 - 30 * DAY, endsAt: S1 + 60 * DAY };
 const PERSONA = world.system.firstStaff[0]!;
 const iso = (ms: number): string => new Date(ms).toISOString();
@@ -47,6 +55,8 @@ const T2 = 'cccccccc-cccc-4ccc-8ccc-ccccccccccc2';
 
 const REPLY_WORDS = 'Only once.';
 const TAIL = 'A lighthouse keeper climbed the stairs one last time.';
+const BOSS_WORD = 'Keep the lighthouse story alive.';
+const WORD_REASON = 'The story is not mine to keep alive.';
 const ASK_WORDS = 'So who is the lighthouse keeper in this story?';
 const NAMES: Record<string, string> = { [ANN]: 'Ann', [BOB]: 'Bob', [STAFF]: 'The Clerk' };
 const COUNTS = { excitedPositive: 0, excitedNegative: 0, calmPositive: 0, boredNegative: 0 };
