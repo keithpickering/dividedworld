@@ -85,13 +85,13 @@ const GROUP_BAR_ROOM = 17.8;
 const ROW_AT_FOOT = 118.8;
 /**
  * The reactions row keeps a pending tile's grace ring clear of its neighbors and the post's edge (PR #885: the list's block padding, engine/ui/reactions/
- * reactions.css `--kb-grace-reach`, the spacing scale's `xs` step, 8px: 6px when this was written), so the row is 16px taller (12px then), and the picker, which fills the room the row leaves it in the window
- * (engine/ui/glass/Overlay.tsx's maxHeight), stands 17.8px shorter (13.8px then). The owner accepted the shorter picker (option (a) in #885's PR body).
+ * reactions.css `--kb-grace-reach`), so the row is 12px taller, and the picker, which fills the room the row leaves it in the window
+ * (engine/ui/glass/Overlay.tsx's maxHeight), stands 13.8px shorter. The owner accepted the shorter picker (option (a) in #885's PR body).
  */
-const GRACE_REACH_ROOM = 13.8 + 4;
+const GRACE_REACH_ROOM = 13.8;
 /**
  * What the spacing scale and the type roles moved in the picker (docs/plans/2026-12-03-glass-language-design.md section 10), measured from the picker's corner, each added to the
- * landmark's shift above. The reactions row's grace reach is the `xs` step, 8px where it was 6, so the row is 4px taller and the picker 4px shorter (GRACE_REACH_ROOM). Its title
+ * landmark's shift above. Its title
  * is the `subhead` role, 26px where the board draws 30 (the line is 4px shorter and 10.17px narrower, and stands 2px lower on Close's middle line), and the count's tracking is
  * the `label` step, 0.09em (1.89px at 21px) where it was 2px, so it stands 1.2px nearer its right edge. The field's top margin is the `s` step (12px where it was 10) and its room for
  * the axis words the `xl` step (32px where it was 28), so Excited stands 2px lower and the quadrants 6px; each quadrant's padding is the `s` step (12px where it was 10), which

@@ -56,7 +56,6 @@ const manifest: BoardManifest = {
     { id: 'post-title', role: 'heading', name: 'Traps now bite board cards', within: 'post', buildShift: { y: 36 } },
     { id: 'post-time', role: 'text', name: 'Nov 2 · 08:00 UTC', within: 'post', type: false, buildShift: { y: 36 } },
     { id: 'post-changed', role: 'heading', name: 'What changed', within: 'post', buildShift: { y: 36 } },
-    /* 4px lower than it was: the reactions row under the post is 4px taller, its grace reach being the spacing scale's `xs` step (8px, where it was 6), so its list's block padding is 2px more at each end (docs/plans/2026-12-03-glass-language-design.md section 10). */
     { id: 'post-note', role: 'text', name: 'Reactions here pay no one. A spun thread opens on the board with this update in its origin box.', within: 'post', box: 'position', buildShift: { y: 40 } },
   ],
 };

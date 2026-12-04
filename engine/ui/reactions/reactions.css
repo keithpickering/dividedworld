@@ -1,12 +1,10 @@
 /* Reactions under a post: meta tiles (glass/meta-tile.css; the chips below are MoveNotice's and the front door's), and the picker, the glass's. */
-/* world: glass */
-
-/* How far a pending tile's grace ring stands out from the tile (below): the row keeps that much clear around each tile, so the ring never meets a neighbor. One spacing step, which the board's row below reads too, so ring and row cannot drift apart. */
-:root {
-  --kb-grace-reach: var(--kb-glass-space-xs);
-}
-
 /* world: board */
+
+/* How far a pending tile's grace ring stands out from the tile (below): the row keeps that much clear around each tile, so the ring never meets a neighbor. The board's own 6px, which the glass's ring below reads for its inset, so ring and row cannot drift apart; the spacing scale has no 6px step, and the board's rows are not converted. */
+:root {
+  --kb-grace-reach: 6px;
+}
 
 .kb-reactions {
   position: relative;
@@ -335,11 +333,12 @@ button.kb-reaction:active:not([aria-disabled='true']) {
 }
 
 .kb-reaction[data-kb-pending]::after {
+  /* The ring stands the board row's reach out from the tile (the row keeps that much clear, above) and is a step thick (2px; the board drew 3): inset is not tiered, so its outer edge reads the row's own var and stays where the row keeps clear, and the thickness takes the scale so no board literal feeds a glass padding. */
   content: '';
   position: absolute;
   inset: calc(-1 * var(--kb-grace-reach));
   box-sizing: border-box;
-  padding: calc(var(--kb-grace-reach) / 2);
+  padding: var(--kb-glass-space-3xs);
   pointer-events: none;
   background: conic-gradient(var(--kb-reaction-hue, var(--kb-glass-ready)) var(--kb-grace-sweep), transparent 0);
   /* A mask reads only alpha: currentColor is any opaque stop, as characters.css's fade does. */
