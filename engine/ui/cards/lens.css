@@ -17,17 +17,17 @@
   display: flex;
   flex-direction: column;
   /* The room its words keep from the frame: the board's 20px at the sides, a bar 16px from the top. */
-  --kb-dialog-pad-x: 20px;
-  --kb-dialog-pad-top: 16px;
-  --kb-dialog-pad-bottom: 12px;
+  --kb-dialog-pad-x: var(--kb-glass-space-l);
+  --kb-dialog-pad-top: var(--kb-glass-space-m);
+  --kb-dialog-pad-bottom: var(--kb-glass-space-s);
   --kb-dialog-close-inset: 0px;
   color: var(--kb-glass-text);
   font-family: var(--kb-glass-font-body);
-  /* The glass's smallest step (label, 20px: 18px of ink in its face, the floor): a Lens never out-shouts the post's own 12px words. */
-  font-size: var(--kb-glass-size-label);
-  line-height: 1.25;
-  /* Every word set in capitals in a Lens (its tabs, All, the kinds, its tiles, a kit's name) is tracked the same: 1.5px at the label step. */
-  --kb-lens-caps: 0.075em;
+  /* The glass's smallest step (label: 20px on Main, 16px on the phone; 18px of ink in its face on Main, the floor): a Lens never out-shouts the post's own 12px words. */
+  font-size: var(--kb-glass-type-label-size);
+  line-height: var(--kb-glass-leading-snug);
+  /* Every word set in capitals in a Lens (its tabs, All, the kinds, its tiles, a kit's name) is tracked the same: 1.8px at the label step. */
+  --kb-lens-caps: var(--kb-glass-tracking-label);
 }
 
 .kb-glass-dialog.kb-lens[data-kb-alignment="salty"] {
@@ -74,14 +74,15 @@
   min-width: 0;
 }
 
+/* The strip's margin pulls its padding's edge out by an `xs` step, so the tabs stand `s` less `xs`, 4px, in from the strip's ends (6px in before the scales: the margin was 6, the padding 12, and the `xs` step is 8): they sit 2px nearer the ends (design section 10, the spacing scale). */
 .kb-lens-tabs {
   --kb-lens-fade-start: 0px;
   --kb-lens-fade-end: 0px;
   display: flex;
-  gap: 8px;
+  gap: var(--kb-glass-space-xs);
   min-width: 0;
-  margin: -6px -6px;
-  padding: 6px 12px;
+  margin: calc(-1 * var(--kb-glass-space-xs)) calc(-1 * var(--kb-glass-space-xs));
+  padding: var(--kb-glass-space-xs) var(--kb-glass-space-s);
   overflow-x: auto;
   scrollbar-width: none;
   mask-image: linear-gradient(to right, transparent, currentColor var(--kb-lens-fade-start), currentColor calc(100% - var(--kb-lens-fade-end)), transparent);
@@ -111,14 +112,14 @@
   flex: none;
   min-height: 44px;
   margin: 0;
-  padding: 0 14px;
+  padding: 0 var(--kb-glass-space-m);
   border: 1px solid color-mix(in srgb, var(--kb-glass-text) 50%, transparent);
   background: transparent;
   color: var(--kb-glass-text);
   font: inherit;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  line-height: 1.1;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
   letter-spacing: var(--kb-lens-caps);
   text-transform: uppercase;
   white-space: nowrap;
@@ -148,13 +149,13 @@
   z-index: 1;
   flex: 1 1 auto;
   min-height: 0;
-  margin: 0 -12px;
-  padding: 0 12px var(--kb-dialog-foot);
+  margin: 0 calc(-1 * var(--kb-glass-space-s));
+  padding: 0 var(--kb-glass-space-s) var(--kb-dialog-foot);
   /*
    * The frame's inner cut in the body's own box: its left edge stands pad-x less 12px in from the frame's and its foot one border up,
    * so the line x + y = cut-in + 2 borders from the frame's corner is x + y = cut-in + a border - pad-x + 12px from the body's.
    */
-  --kb-lens-body-cut: calc(var(--kb-cut-in) + var(--kb-border) - var(--kb-dialog-pad-x) + 12px);
+  --kb-lens-body-cut: calc(var(--kb-cut-in) + var(--kb-border) - var(--kb-dialog-pad-x) + var(--kb-glass-space-s));
   clip-path: polygon(0 0, 100% 0, 100% 100%, var(--kb-lens-body-cut) 100%, 0 calc(100% - var(--kb-lens-body-cut)));
   scroll-padding-block: 8px;
   overflow-y: auto;
@@ -163,7 +164,8 @@
 
 /*
  * The Report link ends the body, and a body scrolled in steps leaves it standing low in the clip, where the bottom left cut's triangle
- * (the page showing through the frame's corner) lies under its first letters. It starts one cut-in in, so its words are never over the triangle.
+ * (the page showing through the frame's corner) lies under its first letters. It starts one cut-in in, so its words are never over the triangle: the cut-in
+ * less a border. That is a measure of the frame, not a step (a step is 1.6px short of it, which put the first letter inside the triangle), so it takes the measure.
  */
 .kb-lens-body .kb-report-foot {
   padding-left: calc(var(--kb-cut-in) - var(--kb-border));
@@ -199,8 +201,8 @@
   position: sticky;
   top: 0;
   z-index: 3;
-  height: 40px;
-  margin: 0 -12px -40px;
+  height: var(--kb-glass-space-2xl);
+  margin: 0 calc(-1 * var(--kb-glass-space-s)) calc(-1 * var(--kb-glass-space-2xl));
   opacity: 0;
   pointer-events: none;
   background: linear-gradient(to top, transparent, var(--kb-glass-ground));
@@ -246,16 +248,16 @@
 }
 
 .kb-lens-section {
-  margin-top: 0.5rem;
+  margin-top: var(--kb-glass-space-xs);
 }
 
 .kb-lens-state p {
-  margin: 0 0 0.3rem;
+  margin: 0 0 var(--kb-glass-space-2xs);
 }
 
 .kb-lens-line {
   color: var(--kb-glass-text-hi);
-  font-weight: 700;
+  font-weight: var(--kb-glass-weight-strong);
 }
 
 .kb-lens-ends {
@@ -264,7 +266,7 @@
 
 .kb-lens-report {
   color: var(--kb-glass-text);
-  font-weight: 700;
+  font-weight: var(--kb-glass-weight-strong);
 }
 
 /*
@@ -274,7 +276,7 @@
 .kb-lens-fold {
   display: flex;
   align-items: flex-start;
-  gap: 0.5rem;
+  gap: var(--kb-glass-space-xs);
   width: 100%;
   min-height: 40px;
   margin: 0;
@@ -283,7 +285,7 @@
   background: transparent;
   color: var(--kb-glass-text-hi);
   font: inherit;
-  font-weight: 700;
+  font-weight: var(--kb-glass-weight-strong);
   text-align: start;
   cursor: pointer;
 }
@@ -292,21 +294,33 @@
   text-decoration: underline;
 }
 
-/* The fold's chevron, drawn: right when folded, down when open. */
+/*
+ * The fold's chevron, drawn: right when folded, down when open. Its box is the caret (the `xs` step) with a border (`--kb-border`, 2px here) on two sides, so it is
+ * content-sized around the caret: the caret plus one border each way, so the box's middle is half of that, not half of the caret. The turn lifts it by the
+ * `3xs` step, which the margin gives back, so folded the box's middle is the first line's middle. Its margin takes the line it stands beside: half the
+ * first line (`0.5lh`, the `snug` leading at the label step: 24px on Main, 19.2px on the phone) less half the box, plus the lift (`lh` is Chromium 109,
+ * Safari 16.4 and Firefox 120; marks.css already reads it).
+ * Turned, the box is a diamond as tall as its diagonal. Folded, the chevron spans the diamond and its middle is the diamond's. Open, the V spans the
+ * diamond's lower half (its ends on the middle line, its corner at the foot), so its middle is a quarter of the diamond below the box's middle: a
+ * quarter of the diagonal is 0.3536 of the box (1/sqrt(8)), and the open turn lifts by that, so the V's middle is the first line's middle too.
+ */
 .kb-lens-fold-sign {
+  --kb-lens-caret: var(--kb-glass-space-xs);
+  --kb-border: 2px;
+  --kb-lens-caret-box: calc(var(--kb-lens-caret) + var(--kb-border));
+  --kb-lens-caret-lift: var(--kb-glass-space-3xs);
   flex: none;
-  width: 8px;
-  height: 8px;
-  /* Its box centered on a 25px first line, before the turn's lift. */
-  margin: 10px 4px 0 2px;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: translateY(-2px) rotate(-45deg);
+  width: var(--kb-lens-caret);
+  height: var(--kb-lens-caret);
+  margin: calc(0.5lh - var(--kb-lens-caret-box) / 2 + var(--kb-lens-caret-lift)) var(--kb-glass-space-2xs) 0 var(--kb-glass-space-3xs);
+  border-right: var(--kb-border) solid currentColor;
+  border-bottom: var(--kb-border) solid currentColor;
+  transform: translateY(calc(-1 * var(--kb-lens-caret-lift))) rotate(-45deg);
   transition: transform 0.15s ease-out;
 }
 
 .kb-lens-fold[aria-expanded="true"] .kb-lens-fold-sign {
-  transform: translateY(-4px) rotate(45deg);
+  transform: translateY(calc(-1 * var(--kb-lens-caret-lift) - var(--kb-lens-caret-box) * 0.3536)) rotate(45deg);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -317,8 +331,8 @@
 
 .kb-lens-rows {
   display: grid;
-  gap: 10px;
-  margin: 4px 0 0;
+  gap: var(--kb-glass-space-s);
+  margin: var(--kb-glass-space-2xs) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -334,12 +348,12 @@
  */
 .kb-lens-row {
   --kb-play-ink: var(--kb-lens-ink);
-  --kb-cut: 18px;
+  --kb-cut: var(--kb-glass-chamfer-2);
   --kb-border: 1px;
   --kb-cut-in: calc(var(--kb-cut) - var(--kb-border) * 0.5858);
   position: relative;
   isolation: isolate;
-  padding: 10px 14px 12px;
+  padding: var(--kb-glass-space-s) var(--kb-glass-space-m) var(--kb-glass-space-s);
   background: color-mix(in srgb, var(--kb-play-ink) 60%, transparent);
   clip-path: polygon(0 0, calc(100% - var(--kb-cut)) 0, 100% var(--kb-cut), 100% 100%, 0 100%);
 }
@@ -367,12 +381,12 @@
 
 .kb-lens-row-head {
   /* A long name wraps short of the ink's corner. */
-  margin-inline-end: 12px;
+  margin-inline-end: var(--kb-glass-space-s);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.6rem;
+  gap: var(--kb-glass-space-xs);
   align-items: center;
-  margin: 0 0 0.35rem;
+  margin: 0 0 var(--kb-glass-space-2xs);
 }
 
 .kb-lens-row-head .kb-lens-by {
@@ -387,7 +401,7 @@
 }
 
 .kb-lens-row-avatar .kb-avatar-none {
-  font-size: var(--kb-glass-size-display-xs);
+  font-size: var(--kb-glass-type-label-size);
   color: var(--kb-lens-ink-text);
 }
 
@@ -397,13 +411,13 @@
  */
 .kb-lens-surface {
   display: grid;
-  gap: 4px;
+  gap: var(--kb-glass-space-2xs);
 }
 
 .kb-lens-draws {
   display: grid;
-  gap: 6px;
-  margin: 4px 0 0;
+  gap: var(--kb-glass-space-xs);
+  margin: var(--kb-glass-space-2xs) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -411,7 +425,7 @@
 .kb-lens-draw {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.5rem;
+  gap: var(--kb-glass-space-xs);
   align-items: center;
 }
 
@@ -427,7 +441,7 @@
 }
 
 .kb-lens-older {
-  margin: 8px 0 0;
+  margin: var(--kb-glass-space-xs) 0 0;
   color: var(--kb-glass-text-2);
 }
 
@@ -455,28 +469,28 @@
 
 /* Overlapped by a sixth, not more: a deeper overlap lays the next face's border over this one's letter (e2e/glass-text.spec.ts reads it). */
 .kb-lens-face-ink + .kb-lens-face-ink .kb-lens-face {
-  margin-inline-start: -0.25rem;
+  margin-inline-start: calc(-1 * var(--kb-glass-space-2xs));
 }
 
 .kb-lens-face .kb-avatar-none {
-  font-size: var(--kb-glass-size-display-xs);
+  font-size: var(--kb-glass-type-label-size);
   color: var(--kb-lens-ink-text);
 }
 
 .kb-lens-by {
-  margin: 0 0 0.35rem;
+  margin: 0 0 var(--kb-glass-space-2xs);
   color: var(--kb-glass-text-2);
 }
 
 .kb-lens-who {
   color: var(--kb-lens-ink-text);
-  font-size: var(--kb-glass-size-display-xs);
+  font-size: var(--kb-glass-type-label-size);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: var(--kb-glass-tracking-tight);
 }
 
 .kb-lens-message {
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--kb-glass-space-xs);
   color: var(--kb-glass-text-hi);
   overflow-wrap: anywhere;
 }
@@ -484,9 +498,9 @@
 .kb-lens-note,
 .kb-lens-more,
 .kb-lens-yours {
-  margin: 0 0 0.35rem;
+  margin: 0 0 var(--kb-glass-space-2xs);
   color: var(--kb-glass-text);
-  font-weight: 700;
+  font-weight: var(--kb-glass-weight-strong);
 }
 
 /*
@@ -496,8 +510,8 @@
 .kb-lens-row-foot {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 0.5rem;
+  gap: var(--kb-glass-space-xs);
+  margin-top: var(--kb-glass-space-xs);
 }
 
 .kb-lens-row-foot .kb-reactions {
@@ -519,7 +533,7 @@
 .kb-lens-row-foot .kb-react-button {
   height: auto;
   min-height: 44px;
-  font-weight: 800;
+  font-weight: var(--kb-glass-weight-strong);
   letter-spacing: var(--kb-lens-caps);
   text-transform: uppercase;
 }
@@ -541,7 +555,7 @@
 }
 
 .kb-lens-spun {
-  margin-top: 0.8rem;
+  margin-top: var(--kb-glass-space-s);
   color: var(--kb-glass-text-2);
 }
 
@@ -551,7 +565,7 @@
 }
 
 .kb-lens-spun ul {
-  padding-inline-start: 1.1rem;
+  padding-inline-start: var(--kb-glass-space-m);
 }
 
 .kb-lens a:not(.kb-kit-tile) {
@@ -584,7 +598,7 @@
  */
 .kb-lens .kb-kit-tile {
   min-height: 36px;
-  padding: 0.1rem 0.8rem;
+  padding: var(--kb-glass-space-3xs) var(--kb-glass-space-s);
   letter-spacing: var(--kb-lens-caps);
 }
 
@@ -594,19 +608,19 @@
 
 /* A row's tiles are its own: a step narrower, so the card's controls above them stay the Lens's first. */
 .kb-lens-row .kb-kit-tile {
-  padding: 0.1rem 0.7rem;
+  padding: var(--kb-glass-space-3xs) var(--kb-glass-space-s);
 }
 
 /* A named kit's label (Whoops!'s "Your tools, as the author") stands under the state's lines, over its one row. */
 .kb-lens-act .kb-kit-label {
-  margin-bottom: 8px;
+  margin-bottom: var(--kb-glass-space-xs);
 }
 
 /* An admin's End this card: the confirm stands over the page, its words plain and its two controls the Lens's own tiles. */
 .kb-lens-end-body {
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
+  gap: var(--kb-glass-space-m);
   max-width: 30rem;
 }
 
@@ -631,7 +645,7 @@
 
 /* A card's icon on its tab and on its entry in the kinds grid (spent-marks design, section 5): always in color, spent or not. A tight halo in the
    field color lifts it off its own ink fill, and a soft shadow under it, the ground at half strength, keeps it from looking cut out. */
-.kb-lens-tab .kb-glass-upright { display: inline-flex; align-items: center; gap: 8px; }
+.kb-lens-tab .kb-glass-upright { display: inline-flex; align-items: center; gap: var(--kb-glass-space-xs); }
 /* The icon centers on the name's capitals, not its line box: the labels are all caps, and a line box sits its caps below its middle by however
    the face splits ascent and descent, which left the icon riding high. Trimmed to cap height and baseline, the name's box is its letters. */
 .kb-lens-tab-name,
@@ -661,25 +675,25 @@
 }
 
 .kb-lens-group + .kb-lens-group {
-  margin-top: 18px;
+  margin-top: var(--kb-glass-space-m);
 }
 
 .kb-lens-group-head {
-  margin: 0 0 8px;
-  padding: 0 14px 4px;
+  margin: 0 0 var(--kb-glass-space-xs);
+  padding: 0 var(--kb-glass-space-m) var(--kb-glass-space-2xs);
   border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-text) 30%, transparent);
   color: var(--kb-glass-text-2);
   font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-size-label);
-  font-weight: 400;
-  line-height: 1.2;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-display);
+  line-height: var(--kb-glass-leading-snug);
   letter-spacing: var(--kb-lens-caps);
   text-transform: uppercase;
 }
 
 /* A first group with a heading stands a breath under the fold that opened it, more room over its heading than under it. */
 .kb-lens-group:first-child:has(> .kb-lens-group-head) {
-  margin-top: 10px;
+  margin-top: var(--kb-glass-space-s);
 }
 
 .kb-lens-group > .kb-lens-rows {
@@ -688,8 +702,8 @@
 
 /* The foot of the Ended group (Older.tsx, `.kb-lens-pager`): one glass button, in the side room a row keeps, one breath under the last row. */
 .kb-lens-pager {
-  margin: 10px 0 0;
-  padding: 0 14px;
+  margin: var(--kb-glass-space-s) 0 0;
+  padding: 0 var(--kb-glass-space-m);
 }
 
 /*
@@ -697,8 +711,8 @@
  * step smaller (the kinds grid's cut), so its date runs to the row's padding without meeting the corner.
  */
 .kb-lens-row[data-kb-ended] {
-  --kb-cut: 12px;
-  padding: 4px 14px 5px;
+  --kb-cut: var(--kb-glass-chamfer-0);
+  padding: var(--kb-glass-space-2xs) var(--kb-glass-space-m) var(--kb-glass-space-2xs);
 }
 
 .kb-lens-row[data-kb-ended]::before {
@@ -713,8 +727,8 @@
 .kb-lens-compact {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  column-gap: 8px;
-  row-gap: 2px;
+  column-gap: var(--kb-glass-space-xs);
+  row-gap: var(--kb-glass-space-3xs);
   align-items: center;
   width: 100%;
   margin: 0;
@@ -730,7 +744,7 @@
 
 .kb-lens-compact > .kb-lens-fold-sign {
   grid-row: 1;
-  margin: 0 4px 0 4px;
+  margin: 0 var(--kb-glass-space-2xs) 0 var(--kb-glass-space-2xs);
 }
 
 .kb-lens-compact-head,
@@ -741,7 +755,7 @@
 .kb-lens-compact-head {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 0.5rem;
+  gap: var(--kb-glass-space-xs);
   align-items: center;
 }
 
@@ -764,19 +778,19 @@
 }
 
 .kb-lens-compact[aria-expanded="true"] .kb-lens-fold-sign {
-  transform: translateY(-4px) rotate(45deg);
+  transform: translateY(calc(-2 * var(--kb-lens-caret-lift))) rotate(45deg);
 }
 
 .kb-lens-compact-line {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0.6rem;
+  gap: var(--kb-glass-space-xs);
   min-width: 0;
   color: var(--kb-glass-text-2);
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-label);
-  line-height: 1.2;
+  font-size: var(--kb-glass-type-label-size);
+  line-height: var(--kb-glass-leading-snug);
 }
 
 .kb-lens-compact-words {
@@ -789,7 +803,7 @@
 .kb-lens-compact-chips {
   display: inline-flex;
   flex: none;
-  gap: 0.6rem;
+  gap: var(--kb-glass-space-xs);
   margin-inline-start: auto;
   white-space: nowrap;
 }
@@ -807,15 +821,15 @@
   /* The bar's own height: the close button is 52px (glass/shell.css), and a row of the bar's items agrees on one height. */
   box-sizing: border-box;
   min-height: 52px;
-  margin: 0 0 0 8px;
-  padding: 0 14px;
+  margin: 0 0 0 var(--kb-glass-space-xs);
+  padding: 0 var(--kb-glass-space-m);
   border: 1px solid color-mix(in srgb, var(--kb-glass-text) 50%, transparent);
   background: transparent;
   color: var(--kb-glass-text);
   font: inherit;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  line-height: 1.1;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
   letter-spacing: var(--kb-lens-caps);
   text-transform: uppercase;
   white-space: nowrap;
@@ -839,8 +853,8 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: 1fr;
-  gap: 8px;
-  margin: 4px 0 0;
+  gap: var(--kb-glass-space-xs);
+  margin: var(--kb-glass-space-2xs) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -855,27 +869,27 @@
 }
 
 .kb-lens-kind {
-  --kb-cut: 12px;
+  --kb-cut: var(--kb-glass-chamfer-0);
   --kb-border: 1px;
   --kb-cut-in: calc(var(--kb-cut) - var(--kb-border) * 0.5858);
   position: relative;
   isolation: isolate;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--kb-glass-space-xs);
   box-sizing: border-box;
   width: 100%;
   min-height: 44px;
   margin: 0;
-  /* A name that wraps to two lines keeps room from the border, and its count clears the cut corner. */
-  padding: 8px calc(var(--kb-cut) + 6px) 8px 14px;
+  /* A name that wraps to two lines keeps room from the border, and its count clears the cut corner by an `xs` step: the right side takes the cut and the step. */
+  padding: var(--kb-glass-space-xs) calc(var(--kb-cut) + var(--kb-glass-space-xs)) var(--kb-glass-space-xs) var(--kb-glass-space-m);
   border: 0;
   background: color-mix(in srgb, var(--kb-glass-text) 50%, transparent);
   color: var(--kb-glass-text);
   font: inherit;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  line-height: 1.1;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
   letter-spacing: var(--kb-lens-caps);
   text-transform: uppercase;
   text-align: start;

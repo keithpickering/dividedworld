@@ -7,11 +7,11 @@
 
 /* Only the open tile is wide, to hold its time; an ended one is a stopwatch alone, so it keeps the meta tile's own padding and width, a card mark's size. */
 .kb-mark.kb-visit-mark[data-kb-visit="open"] {
-  padding-inline: 0.55rem;
+  padding-inline: var(--kb-glass-space-xs);
 }
 
 .kb-visit-mark .kb-meta-tile-in {
-  gap: 0.3rem;
+  gap: var(--kb-glass-space-2xs);
 }
 
 /* The stopwatch sits in a card icon's box (marks.css, `.kb-mark-icon`), so an ended tile is exactly a card mark's width. */
@@ -90,13 +90,13 @@
 
 /* Both headings, "On a visit" and "Talk it down", sit the same distance from what is above them and from their words. */
 .kb-visit-heading {
-  margin: 0 0 0.4rem;
+  margin: 0 0 var(--kb-glass-space-xs);
   color: var(--kb-glass-text-hi);
   font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-size-display-xs);
-  font-weight: 400;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-display);
   letter-spacing: var(--kb-glass-control-spacing);
-  line-height: 1.15;
+  line-height: var(--kb-glass-leading-snug);
   text-transform: uppercase;
 }
 
@@ -107,7 +107,7 @@
 .kb-visit-facts,
 .kb-visit-terms,
 .kb-visit-ask {
-  margin: 0 0 0.45rem;
+  margin: 0 0 var(--kb-glass-space-xs);
   color: var(--kb-glass-text);
 }
 
@@ -116,14 +116,14 @@
 }
 
 .kb-visit-said {
-  font-weight: 700;
+  font-weight: var(--kb-glass-weight-strong);
 }
 
 /* The quiz's answers, and a bribe's price: one to a row, the width of the Lens, their words centered. */
 .kb-visit-choices {
   display: grid;
-  gap: 0.4rem;
-  margin: 0 0 0.45rem;
+  gap: var(--kb-glass-space-xs);
+  margin: 0 0 var(--kb-glass-space-xs);
 }
 
 .kb-kit-tile.kb-visit-choice {
@@ -156,9 +156,9 @@
 
 /* The result is a live region that stays in the page (never display: none) so it exists before it speaks; empty, it takes no room. */
 .kb-visit-result {
-  margin: 0 0 0.3rem;
+  margin: 0 0 var(--kb-glass-space-2xs);
   color: var(--kb-glass-text-hi);
-  font-weight: 700;
+  font-weight: var(--kb-glass-weight-strong);
 }
 
 .kb-visit-result:empty {
@@ -174,7 +174,7 @@
 /* world: glass */
 
 .kb-visit-appeal {
-  margin-bottom: 0.5rem;
+  margin-bottom: var(--kb-glass-space-xs);
   color: var(--kb-glass-text-hi);
 }
 
@@ -196,7 +196,7 @@
 
 /* "Talk it down" stands a line below the state's words, as the mock sets it. */
 .kb-visit-talk {
-  margin-top: 0.9rem;
+  margin-top: var(--kb-glass-space-m);
 }
 
 /* The tab's body, its state and its Appeal: plain blocks that stack as the Lens's sections do. */
@@ -209,5 +209,5 @@
 }
 
 .kb-visit-appeal-section {
-  margin-top: 0.7rem;
+  margin-top: var(--kb-glass-space-s);
 }

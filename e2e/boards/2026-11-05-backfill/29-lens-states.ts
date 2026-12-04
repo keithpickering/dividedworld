@@ -12,7 +12,7 @@
  * bottom edge. Stick Around's story has Whoops! first and Stick Around second in billing, as the board's tabs have them.
  */
 import type { BoardManifest } from '../../board-match.ts';
-import { CHAMFER_CLEAR, CLOSE_Y, ENDS_Y, HEADLINE_Y, TAB_ICON_SHIFT, TAB_ICON_WIDTH, dialog, part } from './28-lens.ts';
+import { CHAMFER_CLEAR, CLOSE_X, CLOSE_Y, ENDS_Y, HEADLINE_Y, TAB_ICON_SHIFT, TAB_ICON_WIDTH, dialog, part } from './28-lens.ts';
 
 const under = (of: string) => ({ origin: of, originEdge: 'bottom' }) as const;
 
@@ -24,7 +24,7 @@ const manifest: BoardManifest = {
     dialog({ nth: 0, buildNth: 0 }),
     part('tab-whoops', 'tab', 'WHOOPS!', { box: 'position', buildShift: { y: CHAMFER_CLEAR } }),
     part('tab-stick-around', 'tab', 'STICK AROUND', { box: 'position', buildShift: { x: TAB_ICON_SHIFT, y: CHAMFER_CLEAR } }),
-    part('close', 'button', 'Close', { box: 'position', buildShift: { y: CLOSE_Y } }),
+    part('close', 'button', 'Close', { box: 'position', buildShift: { x: CLOSE_X, y: CLOSE_Y } }),
     part('headline', 'text', 'Holding you on this post', { box: 'position', buildShift: { y: HEADLINE_Y } }),
     part('ends', 'text', "Ends when you check the caster's sentence, scroll past either end of the post, or press Break free.", { box: 'position', buildShift: { y: ENDS_Y } }),
     part('fold', 'button', '1 play · Professor Hootenanny McGillicuddy III', { ...under('ends'), box: 'position', buildShift: { y: -14 } }),
