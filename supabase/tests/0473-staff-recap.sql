@@ -373,6 +373,41 @@ begin
     'the top leaves out the Act veiled at until: ' || (r #> '{crowd,top}')::text);
 end $$;
 
+-- The veil is also not live at `until` once its play was over by then: a card_end Act or a refund at or before `until` frees the post's totals; one after `until` does not.
+do $$
+declare
+  base timestamptz := '2026-11-12T09:00:00Z';
+  until_t timestamptz := '2026-11-13T09:00:00Z';
+  caps jsonb := '{"threadsMost": 2, "postsMost": 2, "repliesMost": 5}';
+  acc_bob uuid := tests.account('ve-bob'); acc_cat uuid := tests.account('ve-cat');
+  bob uuid := tests.character(acc_bob, 'Ve Bob'); cat uuid := tests.character(acc_cat, 'Ve Cat');
+  boss uuid; t uuid := tests.thread('Ve One');
+  vs uuid[] := '{}'; pls uuid[] := '{}'; v uuid; pl uuid; i integer; r jsonb;
+begin
+  insert into settings (key, value) values ('digestExcerptChars', '12') on conflict (key) do update set value = excluded.value;
+  insert into characters (name, staff, staff_kind, debuted_at) values ('Ve Boss', 've-boss', 'persona', now()) returning id into boss;
+  perform set_config('kayfabb.staff_writer', 'on', true);
+  -- Five veiled posts, each with one up: 1 ended before until, 2 ended after, 3 refunded before, 4 refunded after, 5 neither (veil live).
+  for i in 1..5 loop
+    v := tests.post(boss, t, 'Ve post ' || i, base + make_interval(hours => i));
+    pl := tests.act(bob, 'card', t, jsonb_build_object('card', 'srsplat', 'config', '{}'::jsonb), v, base + make_interval(hours => 6 + i));
+    insert into post_veils (play, post, veil, author, caster_account, ends_at) values (pl, v, 'totals', boss, acc_bob, until_t + interval '2 hours');
+    perform pg_temp.react(v, cat, acc_cat, 'up', 1, base + make_interval(hours => 12 + i));
+    vs := vs || v; pls := pls || pl;
+  end loop;
+  perform set_config('kayfabb.card_end_writer', 'on', true);
+  perform tests.act(null, 'card_end', t, '{"why": "reversed", "by": "admin"}', pls[1], until_t - interval '1 hour');
+  perform tests.act(null, 'card_end', t, '{"why": "reversed", "by": "admin"}', pls[2], until_t + interval '1 hour');
+  perform set_config('kayfabb.card_end_writer', '', true);
+  insert into card_write_refunds (play, amount, at) values (pls[3], 0, until_t), (pls[4], 0, until_t + interval '1 hour');
+  perform pg_temp.expect(until_t + interval '3 hours' < now(), 'the fixture''s veils have all ended by now');
+  r := staff_day_record('ve-boss', base, until_t, caps);
+  perform pg_temp.expect(r #> '{crowd,counts}' = '{"excitedPositive": 2, "excitedNegative": 0, "calmPositive": 0, "boredNegative": 0}'::jsonb,
+    'the Acts whose play ended or was refunded by until are counted, those ended or refunded after (and the live veil) are not: ' || (r #> '{crowd,counts}')::text);
+  perform pg_temp.expect((select array_agg(x ->> 'act' order by x ->> 'act') from jsonb_array_elements(r #> '{crowd,top}') x) = (select array_agg(u::text order by u::text) from unnest(array[vs[1], vs[3]]) u),
+    'the top holds the Act whose play ended before until and the one refunded at until: ' || (r #> '{crowd,top}')::text);
+end $$;
+
 -- ================================================================================================ 3. site_activity ====
 do $$
 declare
@@ -402,6 +437,11 @@ begin
   -- A season that begins exactly at midnight counts that day whole.
   r := site_activity('2026-11-04T09:00:00Z', '2026-11-04T21:00:00Z', '2026-11-03T00:00:00Z');
   perform pg_temp.expect(r = '{"posts": 3, "medianDay": 3}'::jsonb, 'a season that begins at midnight counts that day: ' || r::text);
+  -- A window that opens before the season: the window's count takes the posts in [since, until) from before the season began, and the median reads only the whole days since it began.
+  -- (Season from 3 Nov 00:00, window from 2 Nov 00:00: 2 Nov's 1 post, 3 Nov's 3 and 4 Nov's 4 before `until` are 8; the one whole day, 3 Nov, has 3.)
+  r := site_activity('2026-11-02T00:00:00Z', '2026-11-04T21:00:00Z', '2026-11-03T00:00:00Z');
+  perform pg_temp.expect(r = '{"posts": 8, "medianDay": 3}'::jsonb, 'a window before the season counts its pre-season posts and leaves the median alone: ' || r::text);
+  perform pg_temp.expect(site_activity('2026-11-03T00:00:00Z', '2026-11-04T21:00:00Z', '2026-11-03T00:00:00Z') = '{"posts": 7, "medianDay": 3}'::jsonb, 'the same season with the window from its start: 2 Nov''s post is the only difference');
   perform pg_temp.expect(pg_temp.coded($q$select site_activity('2026-11-04T09:00:00Z', '2026-11-04T09:00:00Z', '2026-11-01T06:00:00Z')$q$) like '22023%', 'an empty window is refused');
 end $$;
 
