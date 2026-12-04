@@ -459,7 +459,7 @@ export function recapPrompt(i: RecapInput): { readonly system: string; readonly 
     selfPronounLine(i.pronouns),
     career.length ? ['Your career, as plain facts (newest first):', ...career.map((c) => `- ${c}`)].join('\n') : 'You have held no office before.',
     `How you take the crowd: ${i.persona.takesTheCrowd}`,
-    `How you take words a card put in a post: ${i.persona.takesACard}`,
+    cardWordsLine(i.persona.takesACard),
     [
       'This is the end of your day, and you are writing your diary. You write it from the record below and nothing else.',
       'Every item of your entry names one Act of the record by its id, as it is written in the record ([act ...]).',
