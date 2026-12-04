@@ -399,9 +399,11 @@ describe('what stands under a line is never the frame\'s neon', () => {
     expect(css).toMatch(/@container scroll-state\(scrollable: bottom\)\s*\{\s*\.kb-glass-dialog\[data-kb-place\] > \.kb-glass-dialog-body::after\s*\{\s*opacity: 1;/u);
   });
   test('the Vending Machine\'s wallet words stand clear of the panel\'s border on the phone', () => {
-    expect(declsOf(read('../vending/vending.css'), ":where(:root[data-kb-layout='phone']) .kb-vending-wallet-in")['padding-inline']).toBe('16px');
+    expect(declsOf(read('../vending/vending.css'), ":where(:root[data-kb-layout='phone']) .kb-vending-wallet-in")['padding-inline']).toBe('var(--kb-glass-space-m)');
   });
   test('the picker\'s axis labels have room in the field that grows with the label, so they are never over the grid\'s tiles', () => {
-    expect(declsOf(read('../reactions/reactions.css'), '.kb-picker-field').padding).toBe('max(28px, calc(var(--kb-glass-size-label) * 1.4)) 0');
+    expect(declsOf(read('../reactions/reactions.css'), '.kb-picker-field').padding).toBe('max(var(--kb-glass-space-xl), 1.4em) 0');
+    /* The 1.4em is 1.4 labels only while the field is set in the label's size. */
+    expect(declsOf(read('../reactions/reactions.css'), '.kb-picker-field')['font-size']).toBe('var(--kb-glass-type-label-size)');
   });
 });
