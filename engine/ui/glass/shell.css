@@ -116,10 +116,13 @@
   }
 }
 
-/* The tabs step down as their count grows, as the boards draw them (board 37): 13px and 1.5px past five, 10px and 1px past eight (the spacing scale's 12px, the label's tracking and the open tracking here). */
+/*
+ * The tabs step down as their count grows, as the boards draw them (board 37). The base rule gives a tab the `m` step of padding and the `label` tracking.
+ * `many` (past five tabs) takes the `s` step (12px, where it was 13) and keeps the base's tracking. `most` (past eight) takes the `s` step too and the
+ * `open` tracking: the spacing scale has no step between 8 and 12, so `most` is 12px where it was 10, 4px wider across its two sides; the tracking is what steps down.
+ */
 :where(:root[data-kb-layout='main']) .kb-glass-menu-list[data-kb-tabs='many'] .kb-glass-menu-tab {
   padding: 0 var(--kb-glass-space-s);
-  letter-spacing: var(--kb-glass-tracking-label);
 }
 
 :where(:root[data-kb-layout='main']) .kb-glass-menu-list[data-kb-tabs='most'] .kb-glass-menu-tab {
@@ -385,7 +388,7 @@
   padding: var(--kb-glass-measure-pane-pad);
   background: color-mix(in srgb, var(--kb-glass-ground) 72%, transparent);
   overflow-y: auto;
-  --kb-dialog-bar-foot: 12px;
+  --kb-dialog-bar-foot: var(--kb-glass-space-s);
   /* The sticky title row and its foot cover the scrollport's top (the `.kb-glass-dialog-bar` rule, below): a focused control is scrolled to clear both (WCAG 2.4.11). */
   scroll-padding-top: calc(var(--kb-dialog-bar-stuck, var(--kb-dialog-bar-stuck-min)) + var(--kb-dialog-bar-foot));
 }
@@ -413,7 +416,7 @@
   --kb-dialog-close-inset: var(--kb-glass-space-l);
   /* The clearance was 20px: the step above (24) moves a phone dialog's words 4px lower, into the bottom left cut of a sheet (e2e/glass-text.spec.ts reads the Lens's quote there), so it is the step under. */
   --kb-dialog-chamfer-clear: var(--kb-glass-space-m);
-  --kb-dialog-bar-foot: 12px;
+  --kb-dialog-bar-foot: var(--kb-glass-space-s);
   /* Close's top right corner stands its pad-x and close-inset from the side and the bar's top from the edge. */
   --kb-dialog-bar-top: max(var(--kb-dialog-pad-top), calc(var(--kb-cut) + var(--kb-dialog-chamfer-clear) - var(--kb-dialog-pad-x) - var(--kb-dialog-close-inset)));
   width: min(100%, 720px);
