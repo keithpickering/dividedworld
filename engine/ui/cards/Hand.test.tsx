@@ -6,6 +6,8 @@ import { buildWorld, renderIn } from '../test-world.tsx';
 import { Hand } from './Hand.tsx';
 import { SWIPE_REACH, SWIPE_STEP, handOrder, swipeKeyframes, swipePose } from './arc.ts';
 import type { CardFace } from './faces.ts';
+import { SIZES } from './template.ts';
+import { readFileSync } from 'node:fs';
 
 const face = (key: string, name: string, alignment: 'sweet' | 'salty'): CardFace => ({
   key, name, alignment, tag: alignment === 'sweet' ? 'Sweet' : 'Salty', extra: 0, stack: 1,
@@ -109,6 +111,17 @@ describe('the hand on the Phone board', () => {
     phone();
   });
   afterEach(() => { delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo; });
+
+  test('the cards\' spacing is one measure: the row carries the step and the card width, and the CSS derives its overlaps from them', () => {
+    hand([{ card: 'stick', held: 1 }, { card: 'whoops', held: 1 }]);
+    const ul = document.querySelector<HTMLElement>('ul.kb-hand-cards')!;
+    expect(ul.style.getPropertyValue('--kb-hand-step')).toBe(`${SWIPE_STEP}px`);
+    expect(ul.style.getPropertyValue('--kb-hand-card')).toBe(`${SIZES.phone}px`);
+    const css = readFileSync('engine/ui/frame/frame.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const margin = (selector: string) => new RegExp(`${selector}\\s*\\{[^}]*margin-left:\\s*([^;]+);`).exec(css)?.[1];
+    expect(margin("\\.kb-hand-card \\+ \\.kb-hand-card")).toBe('calc(var(--kb-hand-step) - var(--kb-hand-card))');
+    expect(margin("\\.kb-hand-card\\[data-kb-group-start\\]")).toBe('calc(var(--kb-hand-step) * 1.5 - var(--kb-hand-card))');
+  });
 
   test('a hand of Whoops! x5 and Stick Around draws two cards, Whoops! saying 5 in hand and showing x5', () => {
     hand([{ card: 'stick', held: 1 }, { card: 'whoops', held: 5 }]);
