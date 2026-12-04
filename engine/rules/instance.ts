@@ -579,7 +579,7 @@ export function settingsProblems(settings: Settings): string[] {
     out.push(`setting "turnCooldown" is ${JSON.stringify(settings.turnCooldown)}; it must be a span no shorter than settlementLength (${spanWords(settings.settlementLength)}), a month counting 28 days in the cooldown and 31 in the window`);
   }
   // The Boss's word must not lapse between two meetings held on time: the floor's days and six hours of margin (SQL holds each row alone; this is the pair).
-  if (isWhole(settings.meetingFloorDays, 1) && isWhole(settings.talkingPointsHours, 1)) {
+  if (isWhole(settings.meetingFloorDays, 1) && settings.meetingFloorDays <= CATCH_UP_DAYS && isWhole(settings.talkingPointsHours, 1)) {
     const least = settings.meetingFloorDays * 24 + 6;
     if (settings.talkingPointsHours < least) out.push(`setting "talkingPointsHours" is ${settings.talkingPointsHours}; it must be at least ${least} hours (meetingFloorDays * 24 + 6)`);
   }
