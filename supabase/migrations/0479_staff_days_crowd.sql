@@ -4,8 +4,8 @@
 -- where the persona has no row. It never answers the weight, the diary entry, the loose ends, the Boss's word (word_meeting, word_answer, word_reason) or the day's window and write time.
 -- Masks: nothing here reads an owner, a class or a reactor; the counts are the four quadrants the recap already stored, which the profile shows every reader, and `about` is what acts_public shows every reader. The answer is the same
 -- for every caller. Granted to anon and authenticated, as the staff profile's other reads are (staff_career, 0083); the service role's own grant is its default.
--- Ways out: no state is added; a day is a persona's record and puts no player, character or post in a state. A busy instance: a read of one persona's last seven rows of staff_days (the primary key (staff, meeting) and the
--- meetings' primary key), and one probe of acts_public for each of at most seven Acts, never a scan that grows with players, Acts or viewers.
+-- Ways out: no state is added; a day is a persona's record and puts no player, character or post in a state. A busy instance: all of one persona's staff_days rows by the primary key (staff, meeting), about one a day,
+-- each joined to its meeting by id and cut to the seven newest, then one probe of acts_public by id (0434) for each of at most seven Acts: it grows with one persona's days, never with players, Acts or viewers.
 -- No function is replaced: nothing is copied.
 
 create function staff_days_crowd(of_staff text) returns jsonb
