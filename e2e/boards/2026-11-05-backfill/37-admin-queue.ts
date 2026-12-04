@@ -50,7 +50,7 @@ const manifest: BoardManifest = {
   landmarks: [
     { id: 'menu', role: 'navigation', name: 'Menu', type: false, box: 'height' },
     { id: 'title', role: 'heading', name: "THE SYSTEM'S MOVES", buildName: "The System's moves", box: 'position' },
-    at('lead', 'text', 'Moves that reshape a board wait here before they land, and land unless you hold them. Anything in force can be reversed. Players never see a held move.', { type: false, buildShift: { y: 30 } }),
+    at('lead', 'text', 'Moves that reshape a board wait here before they land, and land unless you hold them. Anything in force can be reversed. Players never see a held move.', { type: false, buildShift: { y: 26 } }),
     at('todo-head', 'heading', 'TO DO 0', { buildName: 'To do 0', buildSize: 40, buildShift: { y: 75 }, origin: 'lead', originEdge: 'bottom' }),
     at('todo-empty', 'text', 'Nothing to do.', { origin: 'todo-head' }),
     at('waiting-head', 'heading', 'WAITING TO LAND 1', { buildName: 'Waiting to land 1', buildSize: 40, origin: 'todo-empty', originEdge: 'bottom' }),

@@ -29,17 +29,27 @@
  *    stands 53.6px right of the board's (the 2.75rem square and the row head's 0.6rem gap), and the message, held from that line, as far left of it.
  *  - The tabs: the board's order (Whoops!, Stick Around, Glitter Bomb, Autocorrect, Force Field) is the build's billing order (most drawn first, then the newest), which
  *    the story plays so that it is the same.
- *  - The bar stands clear of the frame's top right cut (the owner, 2026-11-17: Close and the corners' words keep about 14px off the chamfer, glass/shell.css
- *    `--kb-dialog-chamfer-clear`). The board draws Close 18px under the top and 20px in, its corner on the 40px cut; the bar's top is 40px where it was 16, so the
- *    tabs, Close and the words under them stand `CHAMFER_CLEAR` lower (the 24px, less what the bar's middle line gives back), here and on board 29.
+ *  - The bar stands clear of the frame's top right cut (the owner, 2026-11-17: Close and the corners' words keep about 11px off the chamfer, glass/shell.css
+ *    `--kb-dialog-chamfer-clear`). The board draws Close 18px under the top and 20px in, its corner on the 40px cut; the bar's top is 36px where the board's is 16, so the
+ *    tabs, Close and the words under them stand lower by the shifts below (`CHAMFER_CLEAR` and the constants after it), here and on board 29.
  *  - A play's row on the thread page draws no Go to post (docs/plans/2026-11-20-lens-who-rows-design.md, decision 5: the Lens is opened from the post it would
  *    link to), so the board's GO TO POST is not compared. Its three tiles left are React and Spin thread side by side and As it landed under them across the
  *    row, which stands where the board draws it.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
 
-/** How much lower the bar and what stands under it are than the board draws them: the clearance from the top right cut (the header's last departure). */
+/**
+ * How much lower the bar's tabs stand than the board draws them: the clearance from the top right cut (the header's last departure). The bar's top is the frame's
+ * `--kb-dialog-bar-top`: the cut (40px) plus the clearance (`--kb-dialog-chamfer-clear`, the spacing scale's `m` step, 16px, where it was 20) less the Lens's pad-x
+ * (20px) and Close's inset (none), so 36px where it was 40 and where the board draws 16. Every part of the bar and under it stands 4px higher than it did (docs/plans/2026-12-03-glass-language-design.md
+ * section 10), and each is held at what the current tree measures: the tabs' own shifts below, and the rest here.
+ */
 export const CHAMFER_CLEAR = 22;
+/** The rest of the bar and what stands under it, measured from the dialog's corner: each 4px higher than before the clearance took the `m` step. */
+export const TABS_Y = 16;
+export const CLOSE_Y = 18;
+export const HEADLINE_Y = -4;
+export const ENDS_Y = -15.2;
 /*
  * The card's icon on its tab (docs/plans/2026-11-20-spent-marks-design.md, section 5) is why the Whoops! tab is wider than the record's, and why the tab after it stands further right:
  * the icon and the 8px gap lens.css sets between it and the name. Each was first measured while base.css's inline-block on the tab's upright beat
@@ -64,12 +74,12 @@ const manifest: BoardManifest = {
   build: { story: 'boards-01-lens--five-kinds' },
   landmarks: [
     { ...dialog(), box: 'full' },
-    part('tabs', 'tablist', '', { buildName: 'Card kinds', box: 'position', buildShift: { y: CHAMFER_CLEAR } }),
+    part('tabs', 'tablist', '', { buildName: 'Card kinds', box: 'position', buildShift: { y: TABS_Y } }),
     part('tab-whoops', 'tab', 'WHOOPS!', { box: 'full', within: 'tabs', buildShift: { y: CHAMFER_CLEAR, width: TAB_ICON_WIDTH } }),
     part('tab-stick-around', 'tab', 'STICK AROUND', { box: 'position', within: 'tabs', buildShift: { x: TAB_ICON_SHIFT, y: CHAMFER_CLEAR } }),
-    part('close', 'button', 'Close', { box: 'position', buildShift: { y: CHAMFER_CLEAR } }),
-    part('headline', 'text', '41% washed for you', { buildName: '32% washed for you', box: 'position', buildShift: { y: -18.5 + CHAMFER_CLEAR } }),
-    part('ends', 'text', 'Ends on your screen when you scrub every layer off. The author can wash it for everyone.', { box: 'position', buildShift: { y: -30 + CHAMFER_CLEAR } }),
+    part('close', 'button', 'Close', { box: 'position', buildShift: { y: CLOSE_Y } }),
+    part('headline', 'text', '41% washed for you', { buildName: '32% washed for you', box: 'position', buildShift: { y: HEADLINE_Y } }),
+    part('ends', 'text', 'Ends on your screen when you scrub every layer off. The author can wash it for everyone.', { box: 'position', buildShift: { y: ENDS_Y } }),
     part('hold', 'button', 'HOLD TO SCRUB', { buildName: 'Hold to scrub', ...under('ends'), box: 'position' }),
     part('fold', 'button', '3 plays · Gloomba, Pipewrench, Mrs. Hooligan', { ...under('hold'), box: 'position', buildShift: { y: -14 } }),
     part('note', 'text', 'LAYER 3 OF 3, ON TOP · 41% WASHED', { buildName: 'Layer 3 of 3, on top · 97% washed', ...under('fold'), box: 'position', buildShift: { y: -13 } }),

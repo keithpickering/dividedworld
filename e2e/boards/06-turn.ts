@@ -41,6 +41,14 @@ import type { BoardManifest } from '../board-match.ts';
  * An announced Turn is always written ahead of its settlement (0435), so the line the post carries ends with the sentence that says when it takes
  * effect (announceWords, engine/ui/thread/lines.tsx), and the dialog's checkbox quotes it whole.
  */
+/**
+ * The dialog's words stand 48px from its sides where the board's stand 40, and 32px from its top where the board's stand 36 (the spacing scale, docs/plans/2026-12-03-glass-language-design.md
+ * section 10): what the bar and the body hold at the left stands 8px further right and 4px higher, what they hold at the right (Close, the carousel's count and arrows) 8px further left and
+ * 4px higher. The map and the preview's head are 16px narrower, and the three tiles of How loud 14px narrower with them, so the second tile's name stands 7.5px further left and the third's 2.7.
+ */
+const PAD_LEFT = { x: 8, y: -4 } as const;
+const PAD_RIGHT = { x: -8, y: -4 } as const;
+
 const OLD_NAMED = 'Name the old class. Adds “Pipewrench has Turned, leaving Heel. It takes effect at the next settlement.” to the post.';
 
 const manifest: BoardManifest = {
@@ -65,43 +73,43 @@ const manifest: BoardManifest = {
      * leaving Heel.", the quality review of Task 11), which wraps in the tile where the board's third radio is one short line.
      */
     { id: 'dialog', role: 'dialog', name: 'Turn Pipewrench', type: false, box: 'position' },
-    { id: 'kicker', role: 'text', name: 'MY CHARACTERS › TURN', buildName: 'My characters › Turn', within: 'dialog' },
-    { id: 'title', role: 'heading', name: 'Turn Pipewrench', within: 'dialog' },
+    { id: 'kicker', role: 'text', name: 'MY CHARACTERS › TURN', buildName: 'My characters › Turn', within: 'dialog', buildShift: PAD_LEFT },
+    { id: 'title', role: 'heading', name: 'Turn Pipewrench', within: 'dialog', buildShift: PAD_LEFT },
     /* The board's Close is an icon; the build's word is drawn off its square, so its box only. */
     /* Close stands on the middle line of the kicker and the title (the owner, 2026-11-17: the bar's parts share one middle line, glass/shell.css), where the board tops it with the kicker. */
-    { id: 'close', role: 'button', name: 'Close', within: 'dialog', type: false, buildShift: { y: 20.5 } },
+    { id: 'close', role: 'button', name: 'Close', within: 'dialog', type: false, buildShift: { x: -8, y: 16.5 } },
 
     /* The character. */
-    { id: 'who', role: 'complementary', name: '', within: 'dialog', type: false, box: 'position' },
-    { id: 'who-name', role: 'text', name: 'Pipewrench', within: 'who' },
-    { id: 'who-rank', role: 'text', name: 'Enhancement Talent', within: 'who' },
+    { id: 'who', role: 'complementary', name: '', within: 'dialog', type: false, box: 'position', buildShift: PAD_LEFT },
+    { id: 'who-name', role: 'text', name: 'Pipewrench', within: 'who', buildShift: PAD_LEFT },
+    { id: 'who-rank', role: 'text', name: 'Enhancement Talent', within: 'who', buildShift: PAD_LEFT },
     /* The pips are the postbit's own images (web Task 5), wider than the board's diamonds, so where they are is not compared. */
     { id: 'who-pips', role: 'img', name: 'Rank: 2 of 6 pips', buildName: 'Rank 2 of 6: Enhancement Talent', within: 'who', type: false, box: 'none' },
-    { id: 'who-standing', role: 'text', name: 'Season standing', within: 'who' },
-    { id: 'who-class-label', role: 'text', name: 'Class now', within: 'who' },
-    { id: 'who-class', role: 'text', name: 'Heel', within: 'who' },
-    { id: 'who-sees', role: 'text', name: 'Who can see it', within: 'who' },
-    { id: 'who-only', role: 'text', name: 'Only you', buildName: 'No other player', within: 'who' }, // #1163: "no other player" (the owner, 2026-11-26)
+    { id: 'who-standing', role: 'text', name: 'Season standing', within: 'who', buildShift: PAD_LEFT },
+    { id: 'who-class-label', role: 'text', name: 'Class now', within: 'who', buildShift: PAD_LEFT },
+    { id: 'who-class', role: 'text', name: 'Heel', within: 'who', buildShift: PAD_LEFT },
+    { id: 'who-sees', role: 'text', name: 'Who can see it', within: 'who', buildShift: PAD_LEFT },
+    { id: 'who-only', role: 'text', name: 'Only you', buildName: 'No other player', within: 'who', buildShift: PAD_LEFT }, // #1163: "no other player" (the owner, 2026-11-26)
 
     /* The class cards. */
-    { id: 'classes', role: 'group', name: 'Choose a class', buildName: 'Turn to', within: 'dialog', type: false, box: 'position' },
-    { id: 'face', role: 'text', name: 'Face', within: 'classes', type: false },
-    { id: 'heel', role: 'text', name: 'Heel', within: 'classes', type: false },
+    { id: 'classes', role: 'group', name: 'Choose a class', buildName: 'Turn to', within: 'dialog', type: false, box: 'position', buildShift: PAD_LEFT },
+    { id: 'face', role: 'text', name: 'Face', within: 'classes', type: false, buildShift: PAD_LEFT },
+    { id: 'heel', role: 'text', name: 'Heel', within: 'classes', type: false, buildShift: PAD_LEFT },
     /* Drawn in Heel's large color, the owner's lifted one (above), so by its box. */
-    { id: 'heel-now', role: 'text', name: 'Now', within: 'classes', type: false, box: 'position' },
-    { id: 'jabroni', role: 'text', name: 'Jabroni', within: 'classes' },
+    { id: 'heel-now', role: 'text', name: 'Now', within: 'classes', type: false, box: 'position', buildShift: PAD_LEFT },
+    { id: 'jabroni', role: 'text', name: 'Jabroni', within: 'classes', buildShift: PAD_LEFT },
     /* "TECHNICIAN", the longest name, set smaller to clear its radio, as the board sets it at 34px. */
-    { id: 'technician', role: 'text', name: 'Technician', within: 'classes' },
+    { id: 'technician', role: 'text', name: 'Technician', within: 'classes', buildShift: PAD_LEFT },
     /*
      * The board's peeking card is the Lurker; the build's, with the Tweener before the Lurker (the Tweener plan's Task 6), is the Tweener, in its
      * own color and a wider name, so it stands in the board's Lurker by its place. The Lurker is now the sixth card, out of view, and so is not drawn.
      */
-    { id: 'peeking-card', role: 'text', name: 'Lurker', buildName: 'Tweener', within: 'classes', type: false, box: 'position' },
-    { id: 'count', role: 'text', name: '1–4 OF 5', buildName: '1–4 of 6', within: 'classes' },
-    { id: 'earlier', role: 'button', name: 'Earlier classes', within: 'classes', type: false, box: 'position' },
-    { id: 'more', role: 'button', name: 'More classes', within: 'classes', type: false, box: 'position' },
-    { id: 'face-marks', role: 'img', name: 'Earns from hype, hurt by the groan', within: 'classes', type: false },
-    { id: 'heel-marks', role: 'img', name: 'Earns from heat, hurt by the calm', within: 'classes', type: false },
+    { id: 'peeking-card', role: 'text', name: 'Lurker', buildName: 'Tweener', within: 'classes', type: false, box: 'position', buildShift: PAD_LEFT },
+    { id: 'count', role: 'text', name: '1–4 OF 5', buildName: '1–4 of 6', within: 'classes', buildShift: PAD_RIGHT },
+    { id: 'earlier', role: 'button', name: 'Earlier classes', within: 'classes', type: false, box: 'position', buildShift: PAD_RIGHT },
+    { id: 'more', role: 'button', name: 'More classes', within: 'classes', type: false, box: 'position', buildShift: PAD_RIGHT },
+    { id: 'face-marks', role: 'img', name: 'Earns from hype, hurt by the groan', within: 'classes', type: false, buildShift: PAD_LEFT },
+    { id: 'heel-marks', role: 'img', name: 'Earns from heat, hurt by the calm', within: 'classes', type: false, buildShift: PAD_LEFT },
     /* The instance's words, not the board's: their type only. */
     {
       id: 'face-words', role: 'text',
@@ -111,7 +119,7 @@ const manifest: BoardManifest = {
     },
 
     /* Below the cards: by size where the words are the board's (the module comment says why). */
-    /* The map and the preview's head are 14px narrower than the board's: the dialog's words stand 48px from its sides, where they stood 40 (the spacing scale), docs/plans/2026-12-03-glass-language-design.md section 10. */
+    /* The map and the preview's head are 14px narrower than the board's: the dialog's words stand 48px from its sides, where the board's stand 40 (the spacing scale, PAD_LEFT), docs/plans/2026-12-03-glass-language-design.md section 10. */
     { id: 'map', role: 'text', name: 'THE MAP: HEAT · HYPE on top, GROAN · CALM below, the same grid as the React picker.', within: 'dialog', box: 'size', buildShift: { width: -14 } },
     /*
      * How loud's two radios and the third tile's first name, placed from the group's corner. A bold
@@ -124,8 +132,8 @@ const manifest: BoardManifest = {
      * it to a line more, and the tiles are one row, so the other two stretch to it and center their words.
      */
     { id: 'silent', role: 'text', name: 'SILENT', buildName: 'Silent.', within: 'loud', box: 'position', origin: 'loud', buildShift: { y: 66.2 } },
-    { id: 'announced', role: 'text', name: 'ANNOUNCED', buildName: 'Announced.', within: 'loud', box: 'position', origin: 'loud', buildShift: { y: 66.2 } },
-    { id: 'name-old', role: 'text', name: 'ANNOUNCED WITH OLD CLASS', buildName: 'Name the old class.', within: 'loud', box: 'position', origin: 'loud' },
+    { id: 'announced', role: 'text', name: 'ANNOUNCED', buildName: 'Announced.', within: 'loud', box: 'position', origin: 'loud', buildShift: { x: -7.5, y: 66.2 } },
+    { id: 'name-old', role: 'text', name: 'ANNOUNCED WITH OLD CLASS', buildName: 'Name the old class.', within: 'loud', box: 'position', origin: 'loud', buildShift: { x: -2.7 } },
     { id: 'preview-head', role: 'text', name: 'What everyone will see', within: 'dialog', box: 'size', buildShift: { width: -14 } },
     /* The preview's words are the type scale's (the glass polish, design section 7): 15px where the board draws 12px, so "The System" is 1.25 times as wide. */
     { id: 'preview-by', role: 'text', name: 'The System', buildName: 'Pipewrench', buildNth: -1, within: 'dialog', box: 'size', buildSize: 15, buildShift: { width: 19.8 } },

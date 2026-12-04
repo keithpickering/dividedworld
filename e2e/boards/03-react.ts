@@ -55,20 +55,22 @@ const KINDS: readonly (readonly [string, string, string?])[] = [
 
 /**
  * The shared dialog frame's title row holds Close (engine/ui/glass/Frame.tsx), where the board's picker holds it at the foot beside the hint:
- * the row is Close's 52px tall under the frame's top, so everything under it stands about 28px lower (LOWER, held within the match's
- * tolerance), the picker is 16px taller, its foot kept at the frame's room (LOWER less the 12px the foot gives back), and the count stands
+ * the row is Close's 52px tall under the frame's top, so everything under it stands about 24px lower (LOWER, held within the match's
+ * tolerance), the picker is 16px taller (PICKER_TALLER: it fills the room above the board's foot, so a bar's clearance does not change its height), and the count stands
  * beside Close, which the board's does not (COUNT_LEFT, from the board's right edge to Close's left). The frame's other departures from the
  * board are the owner's: the fifth chamfer and a 1.5px neon border where the board draws the third and a 1px pale one (not compared).
  */
-const LOWER = 28;
+const LOWER = 24;
+const PICKER_TALLER = 16;
 const COUNT_LEFT = 67;
 /**
- * The bar stands clear of the frame's top right cut (the owner, 2026-11-17: Close keeps about 14px off the chamfer, glass/shell.css `--kb-dialog-chamfer-clear`):
+ * The bar stands clear of the frame's top right cut (the owner, 2026-11-17: Close keeps about 11px off the chamfer, glass/shell.css `--kb-dialog-chamfer-clear`):
  * the picker takes the clearance as Close's inset, 20px in from the side (CLOSE_IN, so the count beside it stands that much further left), and the bar's top is
- * 20px where it was 14, with the title and the count on Close's middle line (BAR_LOWER, the two together). What stands under the bar is held by LOWER as before.
+ * 16px where it was 14: the cut plus the clearance (the spacing scale's `m` step, 16px, where it was 20) less the picker's 20px sides and 20px inset. The title and the count stand on Close's middle line
+ * (BAR_LOWER, the two together). What stands under the bar is held by LOWER, 4px less than it was when the clearance was 20px (docs/plans/2026-12-03-glass-language-design.md section 10).
  */
 const CLOSE_IN = 20;
-const BAR_LOWER = 14;
+const BAR_LOWER = 10;
 /**
  * The group bar (docs/plans/2026-11-06-member-groups-design.md, the look the owner approved in docs/research/2026-11-06-member-groups/01-bars.html,
  * option A) stands under #42's author, which the board, drawn before it, does not: the post is 26.5px taller, so its reactions row, and the picker
@@ -98,7 +100,7 @@ const manifest: BoardManifest = {
   build: { story: 'boards-03-react--board' },
   press: [{ role: 'button', name: 'React' }],
   landmarks: [
-    { id: 'picker', role: 'dialog', name: 'React to Mrs. Hooligan\'s post', box: 'size', buildShift: { height: LOWER - 12 - GROUP_BAR_ROOM - ROW_AT_FOOT - GRACE_REACH_ROOM } },
+    { id: 'picker', role: 'dialog', name: 'React to Mrs. Hooligan\'s post', box: 'size', buildShift: { height: PICKER_TALLER - GROUP_BAR_ROOM - ROW_AT_FOOT - GRACE_REACH_ROOM } },
     { id: 'heading', role: 'heading', name: 'React', within: 'picker', origin: 'picker', buildShift: { y: BAR_LOWER } },
     { id: 'left', role: 'text', name: '2 of 3 left', within: 'picker', origin: 'picker', buildShift: { x: -COUNT_LEFT - CLOSE_IN, y: BAR_LOWER } },
     { id: 'excited', role: 'text', name: 'Excited', within: 'picker', origin: 'picker', buildShift: { y: LOWER } },

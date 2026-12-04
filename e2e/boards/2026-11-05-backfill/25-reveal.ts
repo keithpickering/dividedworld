@@ -21,19 +21,23 @@ import type { BoardManifest, Landmark } from '../../board-match.ts';
 const part = (id: string, role: string, name: string, more: Partial<Landmark> = {}): Landmark => ({ id, role, name, within: 'dialog', origin: 'dialog', box: 'position', ...more });
 
 /**
- * How much lower the build stands what is under the sentence, from what the first run measured: the dialog's 44px section gap where the board
- * draws 24 to 30 between its sections (the Reveal board's own are uneven). They add as the parts go down the dialog. Each is measured from the
- * sentence's bottom edge (`UNDER`), not from the dialog's corner: the sentence is 680px wide and its words stand within a few percent of two lines'
- * worth, so one machine sets it in two lines and another in three (CI two, a local run three), which moves everything under it by a line.
- * What follows the sentence is held from where the sentence ends, whatever its lines.
+ * How much lower the build stands what is under the sentence, from what the first run measured: the dialog's section gap, the spacing scale's `2xl` step (48px,
+ * `--kb-glass-section-gap`), where the board draws 24 to 30 between its sections (the Reveal board's own are uneven). The first gap (the sentence's to the fields) is 4px more than the
+ * 44px it was; the words' label is two gaps down (8px more). They add as the parts go down the dialog. Each is measured from the sentence's bottom edge (`UNDER`), not from the
+ * dialog's corner: the sentence is 680px wide and its words stand within a few percent of two lines' worth, so one machine sets it in two lines and another in three (CI two, a local
+ * run three), which moves everything under it by a line. What follows the sentence is held from where the sentence ends, whatever its lines.
  */
 const DOWN = {
-  fields: { y: 16 },
-  selects: { y: 16 },
-  words: { y: 36.5 },
-  /* The count stands 19.1px nearer the dialog's left than the board's, measured from the sentence's corner: the dialog's words stand 48px from its sides where the board's stand 40 (the spacing scale, docs/plans/2026-12-03-glass-language-design.md section 10). */
-  count: { x: -19.1, y: 36 },
+  fields: { y: 20 },
+  /* Board and Thread are two equal columns of a row 16px narrower than it was (the dialog's words stand 48px from its sides where the board's stand 40, 8px each), so Thread starts 8px nearer the sentence's corner. */
+  thread: { x: -8, y: 20 },
+  selects: { y: 20 },
+  words: { y: 44 },
+  /* The count stands 19.1px nearer the dialog's left than the board's, measured from the sentence's corner: 16px of it the dialog's words standing 48px from its sides where the board's stand 40 (the spacing scale, docs/plans/2026-12-03-glass-language-design.md section 10), the rest the board's own 3.1px. */
+  count: { x: -19.1, y: 44 },
 } as const;
+/** The dialog's words stand 48px from its sides where the board's stand 40, and 32px from its top where the board's stand 36 (the spacing scale, docs/plans/2026-12-03-glass-language-design.md section 10): the bar's words stand 8px further right and 4px higher. */
+const PAD = { x: 8, y: -4 } as const;
 const UNDER = { origin: 'sentence', originEdge: 'bottom' } as const;
 
 const manifest: BoardManifest = {
@@ -46,14 +50,14 @@ const manifest: BoardManifest = {
   ],
   landmarks: [
     { id: 'dialog', role: 'dialog', name: "Reveal Pipewrench's class", type: false, box: 'across' },
-    part('kicker', 'text', 'MY CHARACTERS › REVEAL', { buildName: 'My characters › Reveal', type: false }),
-    part('title', 'heading', "Reveal Pipewrench's class", { type: false }),
+    part('kicker', 'text', 'MY CHARACTERS › REVEAL', { buildName: 'My characters › Reveal', type: false, buildShift: PAD }),
+    part('title', 'heading', "Reveal Pipewrench's class", { type: false, buildShift: PAD }),
     part('close', 'button', 'Close', { type: false, box: 'size' }),
     part('sentence', 'text', "Pipewrench is a Heel. This shows everyone that, as checked by The System, as Pipewrench's own post. Anyone can react to it or spin a thread from it, and this can't be taken back.", { buildName: "Pipewrench is a Heel. This shows everyone that, as checked by the game, as Pipewrench's own post. Anyone can react to it or spin a thread from it, and this can't be taken back.", box: 'none', type: false }),
     part('board-label', 'text', 'BOARD', { ...UNDER, buildShift: DOWN.fields }),
     part('board', 'combobox', '', { ...UNDER, type: false, buildName: 'Board (optional)', buildShift: DOWN.selects }),
-    part('thread-label', 'text', 'THREAD', { ...UNDER, buildShift: DOWN.fields }),
-    part('thread', 'combobox', '', { ...UNDER, type: false, buildName: 'Thread', nth: 1, buildNth: 0, buildShift: DOWN.selects }),
+    part('thread-label', 'text', 'THREAD', { ...UNDER, buildShift: DOWN.thread }),
+    part('thread', 'combobox', '', { ...UNDER, type: false, buildName: 'Thread', nth: 1, buildNth: 0, buildShift: { ...DOWN.thread } }),
     part('words-label', 'text', "IN THE CHARACTER'S WORDS (OPTIONAL)", { ...UNDER, buildShift: DOWN.words }),
     part('hint', 'text', 'Plain text.', { ...UNDER, type: false, buildShift: { y: DOWN.count.y } }),
     part('count', 'text', '21 of 200', { ...UNDER, type: false, buildShift: DOWN.count }),

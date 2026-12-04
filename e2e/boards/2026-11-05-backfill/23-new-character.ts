@@ -2,7 +2,7 @@
  * Board 23, New character (docs/research/2026-11-05-backfill/23-new-character.html, 1440 by 1720): a name typed, Face chosen, as the story
  * `Boards/00 New character` (engine/ui/characters/NewCharacter.board.stories.tsx) draws it and the manifest presses it. The backfill design's
  * section 5 and the plan's Task 8 list what is compared: the lead under the title, the name's count on its field's own line, the classes with
- * each card's hurt set apart, the three sections 44px from the next (the glass's `--kb-glass-section-gap`), and the footer's one line beside Cancel
+ * each card's hurt set apart, the three sections 48px from the next (the glass's `--kb-glass-section-gap`, the spacing scale's `2xl`), and the footer's one line beside Cancel
  * and Make the character.
  *
  * Departures by decision:
