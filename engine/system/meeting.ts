@@ -403,12 +403,12 @@ export interface PostingFacts {
   readonly mood: string | null;
 }
 
-export interface PromptFacts {
+interface PromptBase {
   readonly boss: Persona;
   /** The Boss's own pronouns: the persona file's, else `Settings.pronouns`, else the engine's it-set. Told to the Boss after its persona. */
   readonly bossPronouns: PronounSet;
   readonly system: Pick<SystemContent, 'nameStyleBrief' | 'realWorld' | 'offices'>;
-  readonly settings: Pick<Settings, 'structuralHoldHours' | 'talkingPointsHours' | 'boardNameMaxLength' | 'moveExpiryLeastHours' | 'reactionCap' | 'memoryOpinions' | 'memoryGrudges' | 'memoryWheelhouse' | 'memoryRealWorld' | 'moveExpiryMostDays' | 'pool' | 'modBots' | 'bundleMostParts' | 'staffRequests' | 'titleMaxLength'> & { readonly economy?: Readonly<Record<string, number>> };
+  readonly settings: Pick<Settings, 'structuralHoldHours' | 'talkingPointsHours' | 'boardNameMaxLength' | 'moveExpiryLeastHours' | 'reactionCap' | 'moveExpiryMostDays' | 'modBots' | 'bundleMostParts' | 'staffRequests' | 'titleMaxLength'> & { readonly economy?: Readonly<Record<string, number>> };
   /** The Mod Bots on staff, in the order the roster lists them. */
   readonly mods: readonly ModFacts[];
   /** Every persona in a posting office (the Boss, each Mod, each member), in the roster's order: the personas the staff part writes talking points for. */
@@ -424,12 +424,6 @@ export interface PromptFacts {
   readonly roster: readonly { readonly key: string; readonly name: string; readonly pronouns: PronounSet }[];
   /** The Boss's own career, from the database (`staff_career`): facts the persona cannot have remembered. */
   readonly career: Career;
-  /** The Boss's latest written day (`staff_diary`): its entry, and the stance it carries. Absent or null: none yet. */
-  readonly day?: DiaryDay | null;
-  /** The Boss's open loose ends (`staff_loose_ends`). */
-  readonly looseEnds?: readonly LooseEndFacts[];
-  /** How a diary entry's Acts are shown (the clock, a card's sentence, names). Absent: no card sentence, the clock at zero; the caller passes the real one. */
-  readonly see?: SeeOptions;
   /** The groups a move may confer (`meeting_context().groups.conferred`); absent or empty, the prompt has no section for them. */
   readonly groups?: { readonly conferred: readonly ConferredGroup[] };
   /** The beats unlocked and not yet played (`shownBeats` over `meeting_context().arc`), and only those: a locked beat's brief is in no prompt. Absent or empty, the prompt says nothing of beats. */
@@ -447,6 +441,19 @@ export interface PromptFacts {
   /** Present only for a meeting within the farewell window (`inFarewellWindow`): the Boss is told to write a farewell and a handoff. Absent, the prompt says nothing of either. */
   readonly farewell?: { readonly postMaxLength: number; readonly seasonEndsAt?: number };
 }
+
+/** What the Boss's own diary adds to the prompt: its latest written day and loose ends, and `see`, how their Acts are shown (the clock, a card's sentence, names). `see` comes with them, so this pure file never reads a clock. */
+type PromptDiary =
+  | { readonly day?: undefined; readonly looseEnds?: undefined; readonly see?: SeeOptions }
+  | {
+    /** The Boss's latest written day (`staff_diary`): its entry, and the stance it carries; null: none yet. */
+    readonly day?: DiaryDay | null;
+    /** The Boss's open loose ends (`staff_loose_ends`). */
+    readonly looseEnds?: readonly LooseEndFacts[];
+    readonly see: SeeOptions;
+  };
+
+export type PromptFacts = PromptBase & PromptDiary;
 
 /**
  * Why no group move may name this character now, or null: capped (punished as often as staff may in the window) or held (a group move already in force or queued on it).
@@ -498,13 +505,13 @@ export function meetingSystemPrompt(f: PromptFacts): string {
     ].join('\n')];
   };
   const career = careerText(f.career);
-  const see: SeeOptions = f.see ?? { now: Date.now(), seen: () => null };
+  const { see } = f;
   return [
     personaPrompt(f.system, f.boss, 'boss'),
     selfPronounLine(f.bossPronouns),
     career.length ? ['Your career, as plain facts (newest first; your memory holds how you feel about it, and these hold what happened):', ...career.map((c) => `- ${c}`)].join('\n') : 'You have held no office before.',
-    ...(f.day ? [['Your last diary entry, your own, written with your recap:', ...diaryLines([f.day], see), stanceLine(f.day, see)].join('\n')] : []),
-    ...((f.looseEnds ?? []).length ? [['Your loose ends, things you left open and have carried:', ...looseEndLines(f.looseEnds ?? [], see.now)].join('\n')] : []),
+    ...(f.day && see ? [['Your last diary entry, your own, written with your recap:', ...diaryLines([f.day], see), stanceLine(f.day, see)].join('\n')] : []),
+    ...((f.looseEnds ?? []).length && see ? [['Your loose ends, things you left open and have carried:', ...looseEndLines(f.looseEnds ?? [], see.now)].join('\n')] : []),
     [
       'This meeting.',
       `Phase: ${phase.phase}. You earn ${phase.numbers.weeklyMoves} moves a week and can bank ${phase.numbers.bankCap}; a move of this phase runs at most ${phase.numbers.moveExpiryMostDays} days.`,
@@ -595,7 +602,7 @@ const stanceAbout = (d: DiaryDay): string => `stance toward the crowd: ${STANCE_
 function modDayLines(d: DiaryDay, w: ReturnType<typeof pronounWords>): string[] {
   return [
     `${w.Their} latest diary entry${d.feeling ? `: ${w.they} felt ${oneLineText(d.feeling, FEELING_MOST)}` : ''}.`,
-    ...d.items.map((i) => `- ${oneLineText(i.line ?? '', ITEM_MOST)}`),
+    ...d.items.flatMap((i) => { const line = oneLineText(i.line ?? '', ITEM_MOST); return line === '' ? [] : [`- ${line}`]; }),
     `${w.Their} ${stanceAbout(d)}.`,
   ];
 }
@@ -813,7 +820,7 @@ export const DEMAND_ID_ROLES: Readonly<Record<string, 'board' | 'thread' | 'char
 
 export interface RepairContext {
   /** Only the settings the repair reads, so a caller (or a test) need not hold an instance's whole set. */
-  readonly settings: Pick<Settings, 'structuralHoldHours' | 'boardNameMaxLength' | 'moveExpiryLeastHours' | 'reactionCap' | 'memoryOpinions' | 'memoryGrudges' | 'memoryWheelhouse' | 'memoryRealWorld' | 'moveExpiryMostDays' | 'modBots' | 'bundleMostParts' | 'titleMaxLength'> & { readonly economy?: Readonly<Record<string, number>> };
+  readonly settings: Pick<Settings, 'structuralHoldHours' | 'boardNameMaxLength' | 'moveExpiryLeastHours' | 'reactionCap' | 'moveExpiryMostDays' | 'modBots' | 'bundleMostParts' | 'titleMaxLength'> & { readonly economy?: Readonly<Record<string, number>> };
   readonly system: Pick<SystemContent, 'nameStyle'>;
   /** The season's Boss. */
   readonly boss: string;

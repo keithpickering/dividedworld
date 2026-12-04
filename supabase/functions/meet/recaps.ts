@@ -1,0 +1,245 @@
+/**
+ * The recaps, run before the meeting (docs/plans/2026-12-04-staff-recap-plan.md, Task 6; design sections 5 and 7). Each persona in a posting office, the Boss included, in the roster's order and one at a time, writes
+ * the end of its day: this file moves data between the database (`staff_day_record`, `staff_diary`, `apply_recap`, ...), the model and the engine's recap module (engine/system/recap.ts), which holds the weight, the
+ * prompt and every bound. Nothing here is a rule of the game.
+ *
+ * **The window** is `[since, slot)`: `since` is where the persona's last written or quiet row ended (`staff_day_last`; a failed row is not one, so a failed day is read by the next), else the meeting's own first window;
+ * never earlier than `CATCH_UP_DAYS` before the slot or the season's start, and never within a minute of the slot (a row's window ends after it starts).
+ *
+ * **A resumed run** (the same meeting id) skips a persona that already has its row (`staff_day_done`) before any read or call, so it never pays twice. The run's own record lists only the recaps this run made; the rows
+ * themselves are the full account.
+ *
+ * **A quiet day makes no call.** The persona wrote no Act, left no note, drew no reaction and was answered by nobody: its row says so and everything stands. Only then are the persona's memory, diary, notes and the rest read.
+ *
+ * **A failure.** An answer the repair cannot save, a schema the provider refused, a prompt too long for the window and a transport failure after the models layer's own retries write the row `failed` (the persona's diary,
+ * memory, stance and profile stay as they were) and the run goes on. A database error, a transport error and an unrecorded model call are facts about the infrastructure: thrown at once, as the meeting's parts loop throws them.
+ *
+ * Nothing private reaches a model: the record is built by a role that reads public relations only, and every character the answer names is checked against `public_characters`.
+ */
+import type { Instance, Persona } from '../../../engine/rules/types.ts';
+import { ENGINE_DEFAULT_PRONOUNS, pronounsOr, taggedName, type PronounSet } from '../../../engine/rules/pronouns.ts';
+import type { ArcRead } from '../../../engine/system/beats.ts';
+import type { Career } from '../../../engine/system/career.ts';
+import { CATCH_UP_DAYS } from '../../../engine/system/meeting.ts';
+import type { Memory } from '../../../engine/system/memory.ts';
+import type { Models } from '../../../engine/system/model.ts';
+import type { PhaseAt } from '../../../engine/system/phases.ts';
+import { phaseAt } from '../../../engine/system/phases.ts';
+import { POSTING_OFFICES, type PostingOffice } from '../../../engine/system/pool.ts';
+import {
+  HISTORY_DAYS,
+  RECAP_RULE,
+  dayWeight,
+  ownActs,
+  recapPrompt,
+  recapSchema,
+  repairRecap,
+  shownActs,
+  type CrowdCounts,
+  type DayRecord,
+  type DiaryDay,
+  type HistoryDay,
+  type LooseEndFacts,
+  type SeeOptions,
+  type WeightFacts,
+} from '../../../engine/system/recap.ts';
+import type { Trim } from '../../../engine/system/validate.ts';
+import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
+import { AnswerRejected, LedgerWriteFailed } from '../_shared/models/index.ts';
+import { TransportFailure } from '../_shared/models/transport.ts';
+
+const DAY = 86_400_000;
+/** The most tokens a recap's answer may take: an entry of six items, four loose ends, three changes and a profile come to well under this. */
+export const RECAP_TOKENS = 3_500;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Errors that are facts about the database or the ledger, never about the model: thrown at once. */
+export const isInfrastructure = (e: unknown): boolean => e instanceof DatabaseError || e instanceof TransportError || e instanceof LedgerWriteFailed;
+
+/** One persona's recap as the run's record keeps it. `predicate` says why a failed one failed; `trims` are the bounds the repair cut or the caller dropped. */
+export interface RecapRun {
+  readonly staff: string;
+  readonly weight: 'quiet' | 'ordinary' | 'pivotal';
+  readonly outcome: 'written' | 'quiet' | 'failed';
+  readonly predicate?: string;
+  readonly trims?: readonly Trim[];
+}
+
+/** What `meeting_context()` holds that a recap reads. */
+export interface RecapContext {
+  readonly season: { readonly startsAt: number; readonly endsAt: number };
+  readonly boss: string | null;
+  readonly arc?: ArcRead;
+}
+
+export interface RecapArgs {
+  readonly meeting: number;
+  readonly slotAt: number;
+  readonly context: RecapContext;
+  /** The offices `pool_context` lists, by persona key. */
+  readonly offices: Readonly<Record<string, string>>;
+  /** The meeting's phase now: the phase at the window's start is compared with it. */
+  readonly phase: PhaseAt;
+  /** Whether the meeting is in the farewell window. */
+  readonly farewell: boolean;
+}
+
+/**
+ * Where a window of the meeting's own starts: the last good meeting's slot, else a day before the slot or the season's start; at most `CATCH_UP_DAYS` back, never before the season, and a minute before the slot at the
+ * latest. The meeting's digest and a persona with no row of its own take it.
+ */
+export function windowStart(season: { readonly startsAt: number }, lastSlot: string | null, slotAt: number): number {
+  const first = Math.max(season.startsAt, slotAt - DAY);
+  const lastOk = lastSlot ? Date.parse(lastSlot) : null;
+  return Math.min(Math.max(lastOk ?? first, slotAt - CATCH_UP_DAYS * DAY, season.startsAt), slotAt - 60_000);
+}
+
+/** How a record's Acts are shown: at the slot, each play by its card's sentence, a card and a reaction by name, a word the database cut marked. The meeting's Boss prompt reads its diary through the same. */
+export function seeOf(instance: Pick<Instance, 'cards' | 'reactions' | 'settings'>, slotAt: number): SeeOptions {
+  const cardsByKey = new Map(instance.cards.map((c) => [c.key, c]));
+  const emoji = new Map(instance.reactions.map((r) => [r.key, r.emoji]));
+  return {
+    now: slotAt,
+    seen: (card, p) => (card === null ? null : cardsByKey.get(card)?.seen?.(p) ?? null),
+    cardName: (key) => cardsByKey.get(key)?.name,
+    reactionName: (kind) => emoji.get(kind) ?? kind,
+    cutAt: instance.settings.digestExcerptChars,
+  };
+}
+
+/** A persona's newest written day as of `at` and its mood: what the Boss's meeting reads of a Mod, a member and itself after the recaps. */
+export async function readDayAndMood(db: Db, key: string, at: string): Promise<{ day: DiaryDay | null; mood: string | null }> {
+  const days = await db.rpc<DiaryDay[]>('staff_diary', { of_staff: key, days: 1, at });
+  const mood = await db.rpc<string | null>('staff_mood_latest', { of_staff: key });
+  return { day: days.at(-1) ?? null, mood: mood === null || mood === '' ? null : mood };
+}
+
+const totalOf = (c: CrowdCounts): number => c.excitedPositive + c.excitedNegative + c.calmPositive + c.boredNegative;
+
+/** Every character id a raw answer names where the repair asks if it is public: its opinions and grudges and its profile's favorites. */
+function namedInAnswer(raw: unknown): string[] {
+  const a = (raw !== null && typeof raw === 'object' ? raw : {}) as { changes?: { opinions?: unknown; grudges?: unknown }; profile?: { favorites?: unknown } };
+  const ids = new Set<string>();
+  for (const list of [a.changes?.opinions, a.changes?.grudges]) {
+    if (!Array.isArray(list)) continue;
+    for (const e of list) {
+      const c = (e as { character?: unknown } | null)?.character;
+      if (typeof c === 'string' && UUID.test(c)) ids.add(c.toLowerCase());
+    }
+  }
+  if (Array.isArray(a.profile?.favorites)) for (const f of a.profile.favorites) if (typeof f === 'string' && UUID.test(f)) ids.add(f.toLowerCase());
+  return [...ids];
+}
+
+/**
+ * Runs every posting persona's recap for this meeting, in roster order, pushing each outcome onto `into` as it is made (so a run that dies keeps the recaps it made on the record the close writes). A persona outside a
+ * posting office (benched, waiting, or not on the roster's offices) is not asked.
+ */
+export async function runRecaps(db: Db, models: Models, tuned: Instance, a: RecapArgs, into: RecapRun[]): Promise<RecapRun[]> {
+  const { settings } = tuned;
+  const { season } = a.context;
+  const slotIso = new Date(a.slotAt).toISOString();
+  const instanceSet: PronounSet = pronounsOr(settings.pronouns, ENGINE_DEFAULT_PRONOUNS);
+  const see = seeOf(tuned, a.slotAt);
+  const bossPersona = tuned.system.roster.find((p) => p.key === a.context.boss);
+  const caps = { threadsMost: settings.recap.threadsMost, postsMost: settings.recap.postsMost, repliesMost: settings.recap.repliesMost };
+  // The meeting's own window, where the site's count is read from: once for the whole run, and only when a persona was not quiet.
+  const meetingSince = new Date(windowStart(season, null, a.slotAt)).toISOString();
+  let site: Promise<{ posts: number; medianDay: number }> | null = null;
+  const siteActivity = () => (site ??= db.rpc<{ posts: number; medianDay: number }>('site_activity', { since: meetingSince, until: slotIso, season_start: new Date(season.startsAt).toISOString() }));
+
+  for (const persona of tuned.system.roster) {
+    const office = a.offices[persona.key];
+    if (!(POSTING_OFFICES as readonly string[]).includes(office ?? '')) continue;
+    if (await db.rpc<boolean>('staff_day_done', { meeting: a.meeting, of_staff: persona.key })) continue;
+    into.push(await oneRecap(persona, office as PostingOffice));
+  }
+  return into;
+
+  async function oneRecap(persona: Persona, office: PostingOffice): Promise<RecapRun> {
+    const key = persona.key;
+    const last = await db.rpc<{ until: string; at: string } | null>('staff_day_last', { of_staff: key });
+    const since = Math.min(Math.max(last ? Date.parse(last.until) : Math.max(season.startsAt, a.slotAt - DAY), a.slotAt - CATCH_UP_DAYS * DAY, season.startsAt), a.slotAt - 60_000);
+    const sinceIso = new Date(since).toISOString();
+    const record = await db.rpc<DayRecord>('staff_day_record', { of_staff: key, since: sinceIso, until: slotIso, caps });
+    const counts = record.crowd.counts;
+    const window = { since: sinceIso, until: slotIso, counts };
+
+    // What the weight reads, a quiet day first: it is decided by the record alone, and a quiet day reads nothing more.
+    const facts: WeightFacts = { reactions: totalOf(counts), wrote: record.wrote, notes: record.notes, answered: record.answered, bossDid: false, phaseChanged: false, beatUnlocked: false, seasonBegan: false, farewell: false, sitePosts: 0, siteMedianDay: 0, history: [] };
+    if (dayWeight(facts, settings) === 'quiet') {
+      await db.rpc('apply_recap', { meeting: a.meeting, of_staff: key, day: { ...window, weight: 'quiet', outcome: 'quiet' }, memory: null, profile: null });
+      return { staff: key, weight: 'quiet', outcome: 'quiet' };
+    }
+
+    const history = await db.rpc<HistoryDay[]>('staff_days_recent', { of_staff: key, at: slotIso, most: HISTORY_DAYS });
+    const sitePart = await siteActivity();
+    const unlocked = persona.key === a.context.boss && (a.context.arc?.beats ?? []).some((b) => b.unlockedAt != null && Date.parse(b.unlockedAt) >= since && Date.parse(b.unlockedAt) < a.slotAt);
+    const phaseThen = phaseAt(season, since, settings, bossPersona).phase;
+    const weight = dayWeight({
+      ...facts, phaseChanged: phaseThen !== a.phase.phase, beatUnlocked: unlocked, seasonBegan: season.startsAt > since, farewell: a.farewell,
+      sitePosts: sitePart.posts, siteMedianDay: sitePart.medianDay, history: history.map((d) => d.counts),
+    }, settings);
+
+    let memory = await db.rpc<Memory | null>('staff_memory_latest', { staff: key });
+    if (memory === null && persona.inheritsMemoryOf) memory = await db.rpc<Memory | null>('staff_memory_latest', { staff: persona.inheritsMemoryOf });
+    const diary = await db.rpc<DiaryDay[]>('staff_diary', { of_staff: key, days: settings.recap.diaryDays, at: slotIso });
+    const loose = await db.rpc<LooseEndFacts[]>('staff_loose_ends', { of_staff: key, at: slotIso, days: settings.recap.looseEndDays });
+    const notes = await db.rpc<string[]>('staff_notes_recent', { of_staff: key, since: last ? new Date(Date.parse(last.at)).toISOString() : null, most: settings.pool.notesRead });
+    const career = await db.rpc<Career>('staff_career', { of_staff: key });
+    const mentioned = memory ? [...new Set([...memory.opinions.map((o) => o.character), ...memory.grudges.map((g) => g.character)])] : [];
+    const faces = mentioned.length ? await db.rpc<Record<string, { name: string; pronouns: PronounSet | null }>>('character_faces', { ids: mentioned }) : {};
+    const names = (id: string): string => { const f = faces[id] ?? faces[id.toLowerCase()]; return f ? taggedName(f.name.slice(0, 60), pronounsOr(f.pronouns, instanceSet)) : 'someone'; };
+
+    const { system, message } = recapPrompt({
+      ...see,
+      persona, office, offices: tuned.system.offices, pronouns: pronounsOr(persona.pronouns, instanceSet), career, record, memory, diary, loose,
+      stance: diary.at(-1) ?? null, history, notes, notesRead: settings.pool.notesRead, limits: settings.recap, names,
+    });
+
+    const failed = (predicate: string): RecapRun => ({ staff: key, weight, outcome: 'failed', predicate });
+    let answered;
+    try {
+      answered = await models.chat({
+        duty: 'recap', tier: weight === 'pivotal' ? 'strong' : 'steady', staff: key, meeting: a.meeting,
+        system, messages: [{ role: 'user', content: message }], schema: recapSchema(), rules: RECAP_RULE, maxTokens: RECAP_TOKENS,
+      });
+    } catch (e) {
+      if (isInfrastructure(e)) throw e;
+      // Retries exhausted, an answer that could not be used, a schema the provider refused or a prompt too long: the day is failed and the next window reads it.
+      if (e instanceof AnswerRejected) return await fail(failed(e.predicate));
+      if (e instanceof TransportFailure) return await fail(failed('transport'));
+      throw e;
+    }
+
+    const ids = namedInAnswer(answered.value);
+    const publicNow = new Set(ids.length ? (await db.rpc<string[]>('public_characters', { ids })).map((x) => x.toLowerCase()) : []);
+    // A loose end's Act is the persona's own, and so is an `about` (apply_recap refuses any other): the loose ends' Acts count as shown, so a persona that carries one may cite it too.
+    const carried = new Set(loose.map((e) => e.act));
+    const ownOrCarried = new Set([...ownActs(record), ...carried]);
+    const repaired = repairRecap(answered.value, {
+      shown: new Set([...shownActs(record), ...carried]), own: ownActs(record), carried, isPublic: (id) => publicNow.has(id.toLowerCase()),
+      settings, day: slotIso.slice(0, 10), memory,
+    });
+    if (!repaired.ok) return await fail(failed(repaired.predicate));
+    const trims: Trim[] = [...repaired.trims];
+    let about = repaired.about;
+    if (about !== null && !ownOrCarried.has(about)) {
+      // The stance is about one of its own Acts: the row's `about` is the persona's (apply_recap refuses another's), so one that names a post of a thread it read is dropped, with the stance standing.
+      trims.push({ path: 'about', predicate: 'ownAct', before: 1, after: 0 });
+      about = null;
+    }
+    await db.rpc('apply_recap', {
+      meeting: a.meeting, of_staff: key,
+      day: { ...window, weight, outcome: 'written', stance: repaired.stance, about, reason: repaired.reason, entry: repaired.entry, loose: repaired.loose },
+      memory: repaired.memory ?? null, profile: repaired.profile ?? null,
+    });
+    return { staff: key, weight, outcome: 'written', ...(trims.length ? { trims } : {}) };
+
+    /** A failed day's row, written whatever the weight, with the window and counts it read. */
+    async function fail(run: RecapRun): Promise<RecapRun> {
+      await db.rpc('apply_recap', { meeting: a.meeting, of_staff: key, day: { ...window, weight, outcome: 'failed' }, memory: null, profile: null });
+      return run;
+    }
+  }
+}

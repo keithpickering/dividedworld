@@ -2111,13 +2111,13 @@ test('an answer whose orders carry memory, and one whose self part carries memor
 
 test('the Boss\'s prompt shows its stance line, its latest entry and its loose ends, and no "Your notes"; the memory and profile are not asked for', () => {
   const looseEnds = [{ act: BOARD, line: 'Ann never answered about the pie', raisedAt: '2026-10-30T12:00:00Z', carried: 1, answers: 0, newest: null, lastDay: false }];
-  const served = meetingSystemPrompt({ ...bossFacts, day: diaryDay(), looseEnds });
+  const served = meetingSystemPrompt({ ...bossFacts, day: diaryDay(), looseEnds, see: { now: Date.parse('2026-11-01T12:00:00Z'), seen: () => null } });
   assert.match(served, /Your stance toward the crowd since .*you adjust toward what the crowd wants, because: the crowd groaned at my last ruling/);
   assert.ok(served.includes('wary of the thread') && served.includes('Closed the pie thread early'), served);
   assert.ok(served.includes('Ann never answered about the pie'));
   assert.ok(!served.includes('Your notes'), 'no notes section');
   assert.ok(!/Your memory\. The memory you answer/.test(served) && !/Your profile:/.test(served) && !/wheelhouse/.test(served));
-  const plainBoss = meetingSystemPrompt({ ...bossFacts, day: null, looseEnds: [] });
+  const plainBoss = meetingSystemPrompt({ ...bossFacts, day: null, looseEnds: [], see: { now: Date.parse('2026-11-01T12:00:00Z'), seen: () => null } });
   assert.ok(!plainBoss.includes('Your stance toward the crowd'));
 });
 
@@ -2133,6 +2133,17 @@ test('a Mod\'s section shows its memory, its latest entry\'s feeling and items, 
   assert.ok(!/notes since/.test(text));
   const quiet = meetingSystemPrompt({ ...bossFacts, mods: [{ ...mod, day: null, mood: null }] });
   assert.ok(!quiet.includes('proud of the ban') && !quiet.includes('smug'));
+});
+
+test('a Mod\'s entry item with no line (an Act the board no longer shows) is no empty bullet', () => {
+  const mod = {
+    key: M1, name: 'Sir Patrols-a-Lot', pronouns: PRONOUN_PRESETS.they, temperament: 'fussy', beats: [], petRules: [], career: { led: [], offices: [] },
+    memory: null, granted: 3, unspent: 1, boards: [], order: null,
+    day: diaryDay({ items: [{ line: null, act: null }, { line: '   ', act: null }, { line: 'Kept this one', act: null }] }), mood: null,
+  };
+  const lines = meetingSystemPrompt({ ...bossFacts, mods: [mod] }).split('\n');
+  assert.ok(lines.includes('- Kept this one'));
+  assert.ok(!lines.some((l) => l.trim() === '-'), 'no empty bullet');
 });
 
 test('the talking points list shows each persona\'s stance and mood where it has them', () => {
