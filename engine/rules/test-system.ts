@@ -6,6 +6,7 @@
 import { PRONOUN_PRESETS } from './pronouns.ts';
 import type { Instance, Settings, SystemContent } from './types.ts';
 import type { GroupsContent } from './groups.ts';
+import type { CardRules } from './cards.ts';
 import { STOCK_LINE_KEYS } from '../system/stock.ts';
 import { DEFAULT_STRENGTHS } from '../system/pool.ts';
 
@@ -90,4 +91,15 @@ export const testGroups: GroupsContent = {
     { key: 'trialMembers', name: 'Trial Members', badge: 'Trial Member', color: '#d2691e', stripe: true, tone: 'punishment' },
     { key: 'teachersPet', name: 'Teacher\'s Pet', color: '#c2408f', tone: 'favor' },
   ],
+};
+
+/**
+ * A card that writes a tail: the stand-in, for tests of what reads a play's `seen` sentence, of a card that appends generated words past the
+ * end of the author's words. Its sentence names the caster and quotes the tail, and says the tail is the card's, never the post's author's.
+ * It is not part of any `Instance`; a test hands its `seen` and `name` to what reads plays.
+ */
+export const testTailCard: Pick<CardRules, 'key' | 'name' | 'seen'> = {
+  key: 'test-tail',
+  name: 'Test Tail',
+  seen: (p) => `${p.by ?? 'Someone'} played Test Tail on this post, ${p.ago}, and it ran on past the end of the author's words${p.text === null ? '' : `: \u201c${p.text}\u201d`}`,
 };

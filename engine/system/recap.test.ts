@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { systemSettings, testSystem } from '../rules/test-system.ts';
+import { systemSettings, testSystem, testTailCard } from '../rules/test-system.ts';
 import { PRONOUN_PRESETS } from '../rules/pronouns.ts';
-import type { SeenPlay } from '../rules/cards.ts';
 import type { ReadPlay } from './extras.ts';
 import type { Memory } from './memory.ts';
 import { EXCERPT_WORDS } from './excerpt.ts';
@@ -78,10 +77,10 @@ test('dayWeight: a median of 0 never makes a day pivotal, by the site\'s count o
 
 /* ------------------------------------------------------------------------------------------------- the record ---- */
 
-const YWS = 'yws';
-// The engine's test system holds no card; this one stands where You Were Saying does: its `seen` sentence names the player and carries the tail.
-const seen = (card: string | null, p: SeenPlay): string | null => (card === YWS ? `${p.by ?? 'Someone'} typed on after this post: “${p.text ?? ''}”` : null);
-const opts = { now: NOW, seen, cardName: (k: string) => (k === YWS ? 'You Were Saying' : undefined), reactionName: (k: string) => k };
+const YWS = testTailCard.key;
+// The engine's test system holds no instance's card; its tail card stands where a card that writes past the end of a post does.
+const seen = (card: string | null, p: Parameters<NonNullable<typeof testTailCard.seen>>[0]): string | null => (card === YWS ? testTailCard.seen!(p) : null);
+const opts = { now: NOW, seen, cardName: (k: string) => (k === YWS ? testTailCard.name : undefined), reactionName: (k: string) => k };
 
 const play = (n: number, o: Partial<ReadPlay> = {}): ReadPlay => ({ play: id(n), card: YWS, at: at(2), by: 'Wario', config: {}, state: null, text: 'and that is why I love it', covered: null, ...o });
 const myPost: DayAct = {
@@ -108,7 +107,7 @@ test('recordText: each Act under its id, its words, its play in the card\'s own 
   assert.ok(mine >= 0, 'the Act is shown under its id');
   assert.ok(lines[mine]!.includes('post #4 in "Best kart?"'), lines[mine]);
   assert.ok(lines.some((l) => l.includes('Rainbow Road is overrated.')));
-  assert.ok(lines.includes('[Wario typed on after this post: “and that is why I love it”]'), 'the play, in its sentence with its player');
+  assert.ok(lines.includes('[Wario played Test Tail on this post, 2 hours ago, and it ran on past the end of the author\'s words: “and that is why I love it”]'), 'the play, in its sentence with its player');
   assert.ok(lines.includes('[Reactions: fire 3, skull 1]'));
   assert.ok(lines.includes('Luigi replied, an hour ago: “Disagree strongly.”'));
   assert.ok(lines.includes('Peach quoted you, 2 hours ago: “Quoting you here.”'));
@@ -118,14 +117,14 @@ test('recordText: each Act under its id, its words, its play in the card\'s own 
 test('recordText: the post\'s words come without the tail, and no post\'s words share a line with a play\'s', () => {
   const lines = recordText(record, opts);
   const postWords = ['Rainbow Road is overrated.', 'Standard kart forever.'];
-  const playWords = ['and that is why I love it', 'my tail words', 'typed on after this post'];
+  const playWords = ['and that is why I love it', 'my tail words', 'ran on past the end of the author\'s words'];
   for (const l of lines) {
     const hasPost = postWords.some((w) => l.includes(w));
     const hasPlay = playWords.some((w) => l.includes(w));
     assert.ok(!(hasPost && hasPlay), `post and play words share a line: ${l}`);
   }
   assert.ok(lines.every((l) => !l.includes('Rainbow Road is overrated. and that')), 'the tail is not run onto the post');
-  assert.ok(lines.some((l) => l.includes('Bowser typed on after this post')), 'a thread post\'s play is in its sentence too');
+  assert.ok(lines.some((l) => l.includes('Bowser played Test Tail')), 'a thread post\'s play is in its sentence too');
 });
 
 test('recordText: the thread with its count, its posts under ids, and the crowd in words that name no quadrant', () => {
@@ -193,6 +192,13 @@ test('repairRecap: items over itemsMost are cut from the end, recorded', () => {
   assert.ok(r.ok);
   assert.deepEqual(r.entry.items.map((i) => i.line), items.slice(0, settings.recap.itemsMost).map((i) => i.line));
   assert.ok(r.trims.some((t) => t.predicate === `atMost(${settings.recap.itemsMost})`));
+});
+
+test('repairRecap: a loose end naming the same Act as an earlier one is dropped, named uniqueAct', () => {
+  const r = repairRecap(base({ loose: [{ act: id(1), line: 'first' }, { act: id(1), line: 'second' }] }), ctx());
+  assert.ok(r.ok);
+  assert.deepEqual(r.ok && r.loose, [{ act: id(1), line: 'first' }]);
+  assert.ok(r.trims.some((t) => t.predicate === 'uniqueAct' && t.path === 'loose[1]'), JSON.stringify(r.trims));
 });
 
 test('repairRecap: a loose end naming another character\'s Act is dropped; one on a carried end is kept; ends over looseEndsMost are cut', () => {
@@ -292,7 +298,7 @@ test('diaryLines: the Act\'s own words are quoted, not the item\'s line, under a
 test('diaryLines: a card\'s item shows the card\'s own sentence, and an Act that is gone says so', () => {
   const card = day({ items: [{ line: 'A card landed.', act: { kind: 'card', character: id(5), name: 'Wario', staff: false, thread: id(100), title: 'Best kart?', seq: 5, at: at(3), text: null, play: play(50) } }, { line: 'It was shredded.', act: null }] });
   const text = diaryLines([card], opts).join('\n');
-  assert.ok(text.includes('[Wario typed on after this post: “and that is why I love it”]'), text);
+  assert.ok(text.includes('[Wario played Test Tail on this post, 2 hours ago, and it ran on past the end of the author\'s words: “and that is why I love it”]'), text);
   assert.ok(text.includes('(an Act no longer shown on the board)'));
 });
 
@@ -346,11 +352,12 @@ test('recapPrompt: the persona\'s frame, its two lines, what a recap is, and the
   assert.ok(message.includes('Your stance toward the crowd since'));
 });
 
-test('recapPrompt: holds no instance word: a test instance whose quadrant labels are "Zz" finds no "Zz"', () => {
-  const instance = { quadrantLabels: { excitedPositive: 'Zz', excitedNegative: 'Zz', calmPositive: 'Zz', boredNegative: 'Zz' } };
+// An instance's quadrant labels (Divided World's Hype, Heat, Calm and Groan) live in its own ui folder and reach no engine input, so no test instance can carry a "Zz" label to
+// recapPrompt; what the engine can promise is that its prompt says the quadrants in its own neutral words and holds none of an instance's labels.
+test('recapPrompt: says the quadrants in the engine\'s neutral words and holds no instance\'s label', () => {
   const { system, message } = recapPrompt(input());
   const all = `${system}\n${message}`;
-  assert.ok(!all.includes(instance.quadrantLabels.excitedPositive), 'the prompt is built from the engine\'s words alone');
+  assert.ok(/excited/.test(all) && /positive/.test(all), 'the crowd is said in the engine\'s words');
   for (const label of ['Hype', 'Heat', 'Calm', 'Groan']) assert.ok(!all.includes(label), label);
 });
 
