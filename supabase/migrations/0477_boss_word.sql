@@ -5,7 +5,7 @@
 --   close_unheld      closes an open row `none` with the record given, the bank untouched and consecutive_failures 0; a closed row is left as it is.
 --   staff_days        word_meeting (the meeting whose point is answered), word_answer (followed, ignored or defied) and word_reason (1 to 200 characters), all null on a day with no word; an answer has its meeting and a reason has its answer.
 --                     Still append-only: the columns are written with the row, never after.
---   apply_recap       writes them from `day.word` = { meeting, answer, reason }, and refuses a word_meeting that is not the newest ok meeting with a point for that persona.
+--   apply_recap       writes them from `day.word` = { meeting, answer, reason }, and refuses a word_meeting that is not the meeting of the word standing for that persona at the day's end (staff_points_latest(persona, day.until)).
 --   boss_dealings     what the Boss did to a persona since `since`: { word: { line, slot, meeting } | null, beat: { added: [{ id, name }], removed: [{ id, name }] } | null, allowance: { before, after } | null,
 --                     rulings: [{ request, ruling, reason, at }] }. The beat and the allowance compare the persona's order at the newest ok meeting closed after `since` with its order at the ok meeting before that one.
 --   meeting_cause_facts  { lastOk, waiting, defied }: the newest ok meeting's slot before `at`, the count of requests that wait, and the personas that answered `defied` after that meeting closed. Plain code reads it to decide whether to meet.
@@ -94,16 +94,18 @@ begin
           and setting_whole(apply_recap.day #> '{counts,calmPositive}', 0) and setting_whole(apply_recap.day #> '{counts,boredNegative}', 0)) then
     raise exception 'a day''s counts are whole numbers, at least 0' using errcode = '22023';
   end if;
-  -- The answer to the Boss's word, where the day gives one: { meeting, answer, reason }. The meeting is the one whose point the persona answers, and it must be the newest ok meeting that wrote a point for this persona (the word that stands); an
-  -- answer to an older meeting's word is refused. The reason is a line in the persona's voice, cut to 200 characters here as the table's check requires, and may be absent.
+  -- The answer to the Boss's word, where the day gives one: { meeting, answer, reason }. The meeting is the one whose point the persona answers, and it must be the meeting of the word that stands for this persona at the day's end (below); an
+  -- answer to any other meeting's word is refused. The reason is a line in the persona's voice, cut to 200 characters here as the table's check requires, and may be absent.
   if word_j is not null and word_j <> 'null'::jsonb then
     if jsonb_typeof(word_j) is distinct from 'object' then raise exception 'a day''s word is an object with its meeting, answer and reason' using errcode = '22023'; end if;
     word_m := case when (word_j ->> 'meeting') ~ '^[0-9]{1,18}$' then (word_j ->> 'meeting')::bigint end;
     word_a := word_j ->> 'answer';
     if word_m is null then raise exception 'a word''s answer names the meeting that wrote it' using errcode = '22023'; end if;
     if word_a is null or word_a not in ('followed', 'ignored', 'defied') then raise exception 'a word''s answer is followed, ignored or defied' using errcode = '22023'; end if;
-    if word_m is distinct from (select p.meeting from staff_points p join meetings m on m.id = p.meeting where p.staff = apply_recap.of_staff and m.outcome = 'ok' order by m.slot desc, m.id desc limit 1) then
-      raise exception 'a word is answered only while it stands: the newest ok meeting that wrote one for this persona' using errcode = '22023';
+    -- The word that stands is staff_points_latest(persona, the day's until): the day's window ends at the run's slot, which is the `at` boss_dealings reads with. It is the newest ok meeting's point, and none once a newer ok meeting wrote
+    -- no point for this persona or the point is older than `talkingPointsHours`; an answer to a word that stands no longer is refused, so a persona is never named as defying one.
+    if word_m is distinct from (select m.id from meetings m where m.outcome = 'ok' and m.slot = (staff_points_latest(apply_recap.of_staff, until_t) ->> 'slot')::timestamptz order by m.id desc limit 1) then
+      raise exception 'a word is answered only while it stands: the newest ok meeting wrote one for this persona and it has not lapsed' using errcode = '22023';
     end if;
     word_r := nullif(btrim(left(case when jsonb_typeof(word_j -> 'reason') = 'string' then word_j ->> 'reason' end, 200), E' \t\n\r\f\v'), '');
   else

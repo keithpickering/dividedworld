@@ -121,6 +121,27 @@ begin
   perform pg_temp.expect((select word_answer is null and word_meeting is null from staff_days where staff = 'bw-other' and meeting = m2), 'it has no answer');
 end $$;
 
+-- 3b. A word is answered only while it stands: staff_points_latest(persona, the day's until), which boss_dealings reads with the run's slot as `at`.
+do $$
+declare
+  t timestamptz := '2031-07-10T09:00:00Z';
+  m1 bigint; m2 bigint; m3 bigint; r boolean;
+begin
+  insert into settings (key, value) values ('talkingPointsHours', '30') on conflict (key) do update set value = excluded.value;
+  insert into characters (name, staff, staff_kind, debuted_at) values ('Bw Silent', 'bw-silent', 'persona', now()), ('Bw Fresh', 'bw-fresh', 'persona', now());
+  m1 := pg_temp.meet(t); m2 := pg_temp.meet(t + interval '20 hours'); m3 := (begin_meeting(t + interval '2 days') ->> 'meeting')::bigint;
+  -- m1 wrote a point for each; m2, the newest ok meeting, wrote one for bw-fresh alone.
+  insert into staff_points (meeting, staff, line) values (m1, 'bw-silent', 'Old word.'), (m1, 'bw-fresh', 'Old word.'), (m2, 'bw-fresh', 'Newer word.');
+  -- (a) the newest ok meeting wrote no point for bw-silent: no word stands for it, so an answer to m1's is refused.
+  perform pg_temp.expect(pg_temp.coded(format('select apply_recap(%s, ''bw-silent'', pg_temp.day(''%s'', ''quiet'', jsonb_build_object(''meeting'', %s, ''answer'', ''defied'', ''reason'', ''x'')), null, null)', m3, t + interval '21 hours', m1)) like '22023%', 'an answer to a word a newer ok meeting did not renew is refused');
+  -- (b) bw-fresh's word is m2's (slot t + 20h); a day closing 31 hours after it is past talkingPointsHours (30), so the word has lapsed and an answer is refused.
+  perform pg_temp.expect(pg_temp.coded(format('select apply_recap(%s, ''bw-fresh'', pg_temp.day(''%s'', ''quiet'', jsonb_build_object(''meeting'', %s, ''answer'', ''ignored'', ''reason'', ''x'')), null, null)', m3, t + interval '51 hours', m2)) like '22023%', 'an answer to a lapsed word (past talkingPointsHours) is refused');
+  -- Inside the window the same answer is written.
+  r := apply_recap(m3, 'bw-fresh', pg_temp.day(t + interval '49 hours', 'quiet', jsonb_build_object('meeting', m2, 'answer', 'ignored', 'reason', 'x')), null, null);
+  perform pg_temp.expect(r, 'an answer to a word that still stands is written');
+  perform pg_temp.expect((select word_meeting = m2 from staff_days where staff = 'bw-fresh' and meeting = m3), 'it names the standing word''s meeting');
+end $$;
+
 -- 4 and 5. What the Boss did, and why a meeting is held.
 do $$
 declare
@@ -224,7 +245,7 @@ do $$
 declare
   t timestamptz := '2031-10-01T09:00:00Z';
   m bigint; r jsonb; by_day integer[];
-  pats jsonb := '[]'::jsonb; i integer; hrs integer[] := array[1, 2, 3, 25, 26, 49, 50, 240, 241];
+  pats jsonb := '[]'::jsonb; i integer; hrs integer[] := array[1, 2, 3, 25, 26, 49, 240, 241];
 begin
   insert into settings (key, value) values ('structuralHoldHours', '24') on conflict (key) do update set value = excluded.value;
   insert into settings (key, value) values ('modBots', jsonb_build_object('allowanceMost', 3, 'ruleDaysMost', 7, 'visitHours', jsonb_build_object('least', 2, 'most', 12), 'patrolsPerDay', 2, 'patrolSample', 5, 'patrolPool', 20,
@@ -241,7 +262,8 @@ begin
   m := (begin_meeting(t) ->> 'meeting')::bigint;
   r := apply_meeting(m, jsonb_build_object('boss', 'bp-boss', 'weekly_moves', 0, 'bank_cap', 10, 'moves', '[]'::jsonb, 'orders', '[]'::jsonb, 'record', jsonb_build_object('patrols', pats)));
   perform pg_temp.expect(r ->> 'status' = 'applied', 'the meeting did not apply: ' || r::text);
-  select array_agg(c order by d) into by_day from (select floor(extract(epoch from (p.at - now())) / 86400)::integer d, count(*)::integer c from patrols p where p.meeting = m group by 1) x;
-  perform pg_temp.expect(by_day = array[2, 2, 2], 'two patrols on each of three days, the clamped ones cut: ' || coalesce(by_day::text, 'null'));
+  select array_agg(c order by d) into by_day from (select least(floor(extract(epoch from (p.at - now())) / 86400)::integer, 2) d, count(*)::integer c from patrols p where p.meeting = m group by 1) x;
+  perform pg_temp.expect(by_day = array[2, 2, 2], 'two patrols on each of three days; the last takes one in-range and one clamped, and the second clamped one is cut: ' || coalesce(by_day::text, 'null'));
   perform pg_temp.expect((select max(at) from patrols where meeting = m) <= now() + interval '3 days', 'no patrol is past now + meetingFloorDays days');
+  perform pg_temp.expect((select count(*) from patrols where meeting = m and at = now() + interval '3 days') = 1, 'one clamped patrol is kept at now + meetingFloorDays days by the last day''s cap');
 end $$;
