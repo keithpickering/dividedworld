@@ -79,7 +79,10 @@ const manifest: BoardManifest = {
  *    of the legend's left edge, the legend being that much narrower. The count's arrows are 44/26 of the `subhead` role's size, which is 20px on the phone, so each is 33.8px square where it was 44px (the old size
  *    token was 26px on the phone too): the nav is 20.3px narrower and the count stands 20.3px further right again, 31.7px in all.
  *  - On the phone's Edit profile, the pronoun cards are the `body` role's 17px (they stood at 21px: the rule that gave them 17 reached only New character, so the choices are narrower in em), two across
- *    where one stood, and the Save button 103px higher. The fields above it stand lower by the steps their rules take (the `open` leading, the s step of gap, the m of padding): 10 to 16px.
+ *    where one stood, and the Save button 103px higher. The fields above it stand lower by three steps (the sizes measured on this story before and after, element by element): each field's label is a
+ *    24px line for 22px (the `snug` leading: +2px), the gap between a label and its control is the s step, 12px for 10px (+2px), and the gap between the fields is the xl step, 32px for 30px (+2px).
+ *    So Title's count, under the character's field (label +2, gap +2), the fields' gap (+2) and Title's own field (+2, +2), stands 10px lower; Signature's label, one more gap (+2), 12px lower;
+ *    Signature's count, under its own field's label (+2) and gap (+2), 16px lower (measured raw: 10.0, 12.0 and 16.0).
  */
 const SCALES: Moves = {
   title: { y: -3 },

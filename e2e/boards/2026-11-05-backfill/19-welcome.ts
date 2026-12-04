@@ -74,8 +74,8 @@ const manifest: BoardManifest = {
 /**
  * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
  * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
- *  - The rows' steps above the Motion and Text size rows (the lead's margin 24px for 22px, each row's gaps and the theme tiles' padding, the `snug` and `open` leadings) add 12px on the Main layout
- *    and 31px and 35px on the phone, measured from the bottom of the paragraph above.
+ *  - The theme tiles above the Motion and Text size rows are taller by the steps their rules take (measured element by element on this story before and after): a tile's three parts stand the xs step
+ *    apart, 8px for 6px (+4px over its two gaps), and its note is a 24px line for 22px (the `open` leading, +2px), so each of the two rows of tiles is 6px taller, 12px in all.
  */
 const SCALES: Moves = {
   motion: { y: 12 },
@@ -102,9 +102,14 @@ export default withMoves(manifest, SCALES);
  */
 const PHONE = '2026-11-05-backfill/22-onboarding-phone';
 
+/**
+ * The same steps on the phone, in the glass's scales (docs/plans/2026-12-03-glass-language-design.md section 10): the phone's tiles stand in three rows, and each is 9.6px taller (its padding +2px at the top and +2px at the
+ * bottom, +4px, the two gaps +4px, and the note's `open` leading, 19.2px for 17.6px, +1.6px); the Theme label above them is a 24px line for 22px (the `snug` leading, +2px). So Motion and its
+ * sentence both stand 3 x 9.6 + 2 = 30.8px lower (measured raw: 30.8 and 30.8; the sentence's 34.8 was a stale figure the 8px tolerance did not catch).
+ */
 const PHONE_SCALES: Moves = {
   motion: { y: 30.8 },
-  'motion-note': { y: 34.8 },
+  'motion-note': { y: 30.8 },
 };
 
 export const phone: BoardManifest = withMoves({
