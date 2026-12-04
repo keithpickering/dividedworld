@@ -103,7 +103,7 @@ function fakeDb(who: Player) {
   const memories: { staff: string; meeting: number; body: any }[] = [];
   /** The meetings the runs held or closed unheld, as `meetings` keeps them. */
   const meetings: MeetingRow[] = [];
-  const applied_meetings: Record<string, any>[] = [];
+  const appliedMeetings: Record<string, any>[] = [];
   const applied: Record<string, any>[] = [];
   const calls: { fn: string; args: Record<string, any> }[] = [];
   const chars = world.settings.digestExcerptChars;
@@ -118,13 +118,15 @@ function fakeDb(who: Player) {
   };
   const written = (at: string, staff: string) => rows.filter((r) => r.staff === staff && r.outcome === 'written' && r.slot < at).sort((x, y) => x.slot.localeCompare(y.slot));
   const answersTo = (act: string, before: string) => Object.entries(board).filter(([, a]) => a.kind === 'post' && a.target === act && a.character !== board[act]!.character && iso(a.at) < before);
-  /** `staff_points_latest(staff, at)` (0465): the newest ok meeting's word for the persona, unless its slot is more than `talkingPointsHours` before `at`. */
+  /** `staff_points_latest(staff, at)` (0465): the newest ok meeting overall's word for the persona as { line, slot } (no meeting id, no `slot < at`), unless its slot is more than `talkingPointsHours` before `at`. */
   const pointOf = (staff: string, at: string) => {
-    const ok = meetings.filter((m) => m.outcome === 'ok' && m.slot < at).sort((a, b) => b.slot.localeCompare(a.slot))[0];
+    const ok = meetings.filter((m) => m.outcome === 'ok').sort((a, b) => b.slot.localeCompare(a.slot))[0];
     const line = ok?.points[staff];
     if (!ok || line === undefined || Date.parse(ok.slot) < Date.parse(at) - world.settings.talkingPointsHours * H) return null;
-    return { line, slot: ok.slot, meeting: ok.id };
+    return { line, slot: ok.slot };
   };
+  /** 0477's lookup of a standing word's meeting by its slot: the newest ok meeting with that slot. */
+  const meetingOfSlot = (slot: string | undefined) => meetings.filter((m) => m.outcome === 'ok' && m.slot === slot).sort((a, b) => b.id - a.id)[0]?.id;
   const db: Db = {
     async rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
       calls.push({ fn, args });
@@ -170,7 +172,7 @@ function fakeDb(who: Player) {
         case 'staff_points_latest': return pointOf(String(args.staff_key), String(args.at)) as T;
         case 'boss_dealings': {
           const word = pointOf(String(args.of_staff), String(args.at));
-          return (word === null ? null : { word, beat: null, allowance: null, rulings: [] }) as T;
+          return (word === null ? null : { word: { ...word, meeting: meetingOfSlot(word.slot) }, beat: null, allowance: null, rulings: [] }) as T;
         }
         case 'staff_word_answers': {
           const ok = meetings.filter((m) => m.outcome === 'ok' && m.slot < String(args.at)).sort((a, b) => b.slot.localeCompare(a.slot))[0];
@@ -219,7 +221,7 @@ function fakeDb(who: Player) {
           m.finished_at = iso(Date.parse(m.slot) + 60_000);
           m.points = Object.fromEntries(payload.points.map((p) => [p.staff, p.line]));
           m.cause = payload.record.cause;
-          applied_meetings.push(args);
+          appliedMeetings.push(args);
           return { status: 'applied', queued: 0, beats_played: [] } as T;
         }
         case 'apply_recap': {
@@ -227,7 +229,7 @@ function fakeDb(who: Player) {
           const meeting = Number(args.meeting);
           if (rows.some((r) => r.staff === args.of_staff && r.meeting === meeting)) return false as T;
           // 0477's apply_recap: a word is answered only while it stands, that is, the meeting of staff_points_latest(persona, the day's until).
-          if (day.word && day.word.meeting !== pointOf(String(args.of_staff), String(day.until))?.meeting) throw new Error('a word is answered only while it stands: the newest ok meeting wrote one for this persona and it has not lapsed');
+          if (day.word && day.word.meeting !== meetingOfSlot(pointOf(String(args.of_staff), String(day.until))?.slot)) throw new Error('a word is answered only while it stands: the newest ok meeting wrote one for this persona and it has not lapsed');
           rows.push({ staff: String(args.of_staff), meeting, slot: iso(SLOTS[meeting - 1]!), until: day.until, at: iso(SLOTS[meeting - 1]!), outcome: day.outcome, stance: day.stance, about: day.about ?? null, reason: day.reason, entry: day.entry, loose: day.loose, ...(day.word ? { word: day.word } : {}) });
           if (day.outcome === 'written' && args.memory) memories.push({ staff: String(args.of_staff), meeting, body: args.memory });
           applied.push(args);
@@ -237,7 +239,7 @@ function fakeDb(who: Player) {
       }
     },
   };
-  return { db, rows, applied, calls, meetings, appliedMeetings: applied_meetings };
+  return { db, rows, applied, calls, meetings, appliedMeetings };
 }
 
 /**
@@ -366,7 +368,7 @@ async function telephone(who: Player): Promise<void> {
   const prompt = `${four[0]!.system}\n${four[0]!.messages[0]!.content}`.split('\n');
   const beside = prompt.find((l) => l.startsWith(`- ${PERSONA}:`));
   assert.ok(beside, 'the persona is listed in the meeting\'s staff part');
-  assert.match(beside!, new RegExp(`Its answer to your last word: ignored: ${WORD_REASON.replace('.', '\\.')}$`), 'day 2\'s answer, beside the persona');
+  assert.ok(beside!.endsWith(`Its answer to your last word: ignored: ${WORD_REASON}`), 'day 2\'s answer, beside the persona');
 
   // Fact 3: the meeting asks the Boss for the persona's stance or memory nowhere. Its ask for the word says the stance, moods and grudges are the persona's own, and no part's schema has a stance or a memory to fill.
   const text = four.map((c) => `${c.system}\n${c.messages.map((x) => x.content).join('\n')}`).join('\n');
@@ -374,7 +376,8 @@ async function telephone(who: Player): Promise<void> {
   assert.ok(text.includes(ALLOWED));
   // Every instruction line of every part (system and message alike) but the board's two standing paragraphs that open every system prompt (which speak of grudges for every Mod) and the Boss's own memory line and the per-persona listing lines (which show "its stance and reason" legitimately) never asks for a stance, a memory, a needle or a grudge, outside that one sentence.
   const preamble = new Set(four[0]!.system.split('\n').filter((l) => l.startsWith('Kayfabe. ') || l.startsWith('What you cannot know.')));
-  const instruction = text.split('\n').filter((l) => !l.startsWith('- ') && !preamble.has(l) && l !== 'You are new to this board. You have no memory yet.').join('\n').split(ALLOWED).join('');
+  const listing = world.system.roster.map((p) => `- ${p.key}: `);
+  const instruction = text.split('\n').filter((l) => !listing.some((p) => l.startsWith(p)) && !preamble.has(l) && l !== 'You are new to this board. You have no memory yet.').join('\n').split(ALLOWED).join('');
   assert.deepEqual(instruction.match(/.*(?:stance|memory|needl|grudge).*/gi) ?? [], [], 'the meeting asks the Boss for no stance, memory, needling or grudge');
   const keys = (v: unknown): string[] => (v !== null && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => [k, ...keys(x)]) : []);
   for (const c of four) assert.ok(!keys(c.schema).some((k) => k === 'stance' || k === 'memory'), 'no part of the meeting has a field for a stance or a memory');
