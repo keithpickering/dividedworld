@@ -175,18 +175,6 @@ function declarations(bare) {
   return out;
 }
 
-/** A selector without its `:where(...)` groups, which add no specificity and name a state the rule is under (a text size, a layout): an entry names the rule by what it styles. */
-function stripWhere(sel) {
-  let out = sel;
-  for (let i = out.indexOf(':where('); i >= 0; i = out.indexOf(':where(')) {
-    let depth = 0;
-    let j = i + ':where'.length;
-    for (; j < out.length; j++) { if (out[j] === '(') depth++; else if (out[j] === ')' && --depth === 0) break; }
-    out = out.slice(0, i) + out.slice(j + 1);
-  }
-  return out;
-}
-
 /** The selectors of the rule whose block opens at `open` (an index of `{` in comment-blanked text): its selector list split on top-level commas, whitespace collapsed. */
 function selectorsOf(bare, open) {
   let i = open - 1;
@@ -200,7 +188,7 @@ function selectorsOf(bare, open) {
     if (c === ',' && depth === 0) { out.push(cur); cur = ''; } else cur += c;
   }
   out.push(cur);
-  return out.map((x) => stripWhere(x).replace(/\s+/g, ' ').trim());
+  return out.map((x) => x.replace(/\s+/g, ' ').trim());
 }
 
 /** Every literal in one stylesheet, with its line. */
@@ -357,7 +345,7 @@ export const COMPUTED = [
   { file: 'engine/ui/wardrobe/wardrobe.css', selector: '.kb-wardrobe-room', property: 'padding', why: 'a share of the stage\'s width: the instance\'s reach times the stage\'s min(16rem, 60vw), which no step names' },
   { file: 'engine/ui/characters/characters.css', selector: '.kb-class-name', property: 'font-size', why: 'fitted to the card\'s width: a clamp of the card\'s width less 20px, rounded to 1px, which no step names' },
   { file: 'engine/ui/characters/characters.css', selector: '.kb-class-name', property: 'line-height', why: 'the fitted name\'s fixed line, worked out with its fitted size' },
-  { file: 'engine/ui/characters/characters.css', selector: '.kb-class-cards[data-kb-overflow] > legend', property: 'padding-block', why: 'worked out from the arrow\'s and the legend\'s text sizes once the text is past 100%' },
+  { file: 'engine/ui/characters/characters.css', selector: ":where(:root[data-kb-text-size]:not([data-kb-text-size='100'])) .kb-class-cards[data-kb-overflow] > legend", property: 'padding-block', why: 'worked out from the arrow\'s box (its 44px press-target floor, or the glyph\'s size at larger text) and the legend\'s text size once the text is past 100%' },
 ];
 
 /**
@@ -719,9 +707,18 @@ export function tierFaults(file, text, names = treeGlassNames(), computed = []) 
   const named = new Map();
   for (const d of decls) if (d.prop.startsWith('--')) named.set(d.prop, [...(named.get(d.prop) ?? []), d]);
   const follow = (name) => named.get(name) ?? [];
+  /* A COMPUTED entry exempts the declarations of its property in the one rule whose selector list holds its selector exactly as written (a :where() included), in a glass section. */
+  const inGlass = (d) => glass.some((s) => d.line >= s.line && d.line <= s.end);
+  /** @type {Map<(typeof computed)[number], number[]>} the blocks each entry matches */
+  const matched = new Map();
+  for (const e of computed) {
+    const blocks = new Set();
+    for (const d of decls) if (d.prop === e.property && inGlass(d) && selectorsOf(bare, d.block).includes(e.selector)) blocks.add(d.block);
+    matched.set(e, [...blocks]);
+  }
   const used = new Set();
   for (const d of decls) {
-    const exempt = computed.filter((e) => e.property === d.prop && selectorsOf(bare, d.block).includes(e.selector));
+    const exempt = computed.filter((e) => matched.get(e).length === 1 && matched.get(e)[0] === d.block && e.property === d.prop);
     if (exempt.length) { for (const e of exempt) used.add(e); continue; }
     if (!glass.some((s) => d.line >= s.line && d.line <= s.end)) continue;
     const size = sizeOf(decls.filter((o) => o.block === d.block));
@@ -739,7 +736,8 @@ export function tierFaults(file, text, names = treeGlassNames(), computed = []) 
     for (const arg of skewArgs(d.value)) add('skew', arg, d.prop);
   }
   for (const e of computed) {
-    if (!used.has(e)) out.push({ file, line: 1, literal: `${e.selector} { ${e.property} }`, why: `COMPUTED names ${e.property} of ${e.selector}, which ${file} does not declare; a declaration in COMPUTED is one the check does not read, so remove the entry or correct it`, prop: e.property, tier: true });
+    if (matched.get(e).length > 1) out.push({ file, line: 1, literal: `${e.selector} { ${e.property} }`, why: `COMPUTED names ${e.property} of ${e.selector}, which is more than one rule in ${file}; an entry names one declaration, so keep one rule or make the selectors differ`, prop: e.property, tier: true });
+    else if (!used.has(e)) out.push({ file, line: 1, literal: `${e.selector} { ${e.property} }`, why: `COMPUTED names ${e.property} of ${e.selector}, which ${file} does not declare; a declaration in COMPUTED is one the check does not read, so remove the entry or correct it`, prop: e.property, tier: true });
   }
   return out;
 }
@@ -759,7 +757,8 @@ function listFaults(files, objects, pending, whole, names, computed = []) {
     }
   }
   for (const e of computed) {
-    if (whole && (e.file in objects || pending.includes(e.file))) fault(e.file, `COMPUTED names ${e.file}, which is in ${e.file in objects ? 'OBJECTS' : 'PENDING'}; a file the tiers do not read has no declaration to exempt, so remove the entry`);
+    if (!e.file.endsWith('.css') || EXEMPT.test(e.file)) fault(e.file, `COMPUTED names ${e.file}, which is not a stylesheet the check reads for the tiers (a script or a names file); COMPUTED is for stylesheets, so remove the entry`);
+    else if (whole && (e.file in objects || pending.includes(e.file))) fault(e.file, `COMPUTED names ${e.file}, which is in ${e.file in objects ? 'OBJECTS' : 'PENDING'}; a file the tiers do not read has no declaration to exempt, so remove the entry`);
     else if (whole && !(e.file in files)) fault(e.file, `COMPUTED names ${e.file}, which is no tracked file under engine/ui/; remove the entry or correct it`);
   }
   return out;

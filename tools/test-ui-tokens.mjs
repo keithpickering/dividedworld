@@ -310,12 +310,37 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
   check('the exempt declaration passes', ok.length === 0, JSON.stringify(ok));
   const nested = run('@media (max-width: 500px) {\n .x, .kb-c[data-k] > legend { padding-block: 7px; }\n}', [entry('.kb-c[data-k] > legend', 'padding-block')]);
   check('a selector in a list, in a media block, with its own spacing, matches', nested.length === 0, JSON.stringify(nested));
-  const where = run(':where(:root[data-s]:not([data-s=\'100\'])) .kb-c > legend { padding-block: 7px; }', [entry('.kb-c > legend', 'padding-block')]);
-  check('a :where() state in front of the selector is not part of what the entry names', where.length === 0, JSON.stringify(where));
+  const W = ":where(:root[data-s]:not([data-s='100'])) .kb-c > legend";
+  const where = run(`${W} { padding-block: 7px; }`, [entry(W, 'padding-block')]);
+  check('an entry names its selector as written, its :where() included, and exempts that rule', where.length === 0, JSON.stringify(where));
+  const bare = run(`${W} { padding-block: 7px; }`, [entry('.kb-c > legend', 'padding-block')]);
+  check('an entry without the rule\'s :where() is not that rule: the declaration fires and the entry fails', bare.length === 2, JSON.stringify(bare));
+  const pair = run('.b { font-size: 10px; font-size: clamp(1px, 2px, 3px); }', [entry('.b', 'font-size')]);
+  check('several declarations of the property in the one matched rule are exempt (a fallback pair)', pair.length === 0, JSON.stringify(pair));
+  const twice = run('.b { padding: 6px; }\n.b { padding: 7px; }', [entry('.b', 'padding')]);
+  check('a second rule with the same selector fails the entry, and nothing is exempt', twice.length >= 1 && twice.some((f) => /more than one rule/.test(f.why)) && twice.some((f) => f.literal === '6px'), JSON.stringify(twice));
+  const media = run('.b { padding: 6px; }\n@media (min-width: 1px) { .b { padding: 7px; } }', [entry('.b', 'padding')]);
+  check('the same selector again in an @media block is a second rule, and fails', media.some((f) => /more than one rule/.test(f.why)), JSON.stringify(media));
+  const trailing = run('.b:where(.x) { padding: 6px; }', [entry('.b', 'padding')]);
+  check('a trailing :where() makes another selector: it is checked and the entry fails', trailing.length === 2 && trailing.some((f) => f.literal === '6px') && trailing.some((f) => /does not declare/.test(f.why)), JSON.stringify(trailing));
+  const ancestor = run(':where(.kb-turn) .b { padding: 6px; }', [entry('.b', 'padding')]);
+  check('an ancestor :where() makes another selector: it is checked and the entry fails', ancestor.length === 2 && ancestor.some((f) => f.literal === '6px'), JSON.stringify(ancestor));
+  const prefix = run('.b-x { padding: 6px; }', [entry('.b', 'padding')]);
+  check('a selector that only starts with the entry\'s is not exempt', prefix.length === 2 && prefix.some((f) => f.literal === '6px'), JSON.stringify(prefix));
+  const boardOnly = tokenFaults({ [F]: `/* world: board */\n.b { padding: 6px; }` }, { objects: {}, pending: [], computed: [entry('.b', 'padding')], whole: true }).filter((f) => f.tier);
+  check('an entry that matches only a declaration in a board section fails as unmatched', boardOnly.length === 1 && /does not declare/.test(boardOnly[0].why), JSON.stringify(boardOnly));
+  const inObjects = tokenFaults({ [F]: g('.b { padding: 6px; }') }, { objects: { [F]: 'a drawn object, sized against its own box' }, pending: [], computed: [entry('.b', 'padding')], whole: true }).filter((f) => f.tier);
+  check('an entry naming a file in OBJECTS fails', inObjects.length === 1 && /OBJECTS/.test(inObjects[0].why) && /COMPUTED/.test(inObjects[0].why), JSON.stringify(inObjects));
+  const inPending = tokenFaults({ [F]: g('.b { padding: 6px; }') }, { objects: {}, pending: [F], computed: [entry('.b', 'padding')], whole: true }).filter((f) => f.tier);
+  check('an entry naming a file in PENDING fails', inPending.some((f) => /COMPUTED/.test(f.why) && /PENDING/.test(f.why)), JSON.stringify(inPending));
+  const script = tokenFaults({ 'engine/ui/x/s.tsx': 'export const a = 1;' }, { objects: {}, pending: [], computed: [{ file: 'engine/ui/x/s.tsx', selector: '.b', property: 'padding', why: 'worked out from what no step can say' }], whole: true }).filter((f) => f.tier);
+  check('an entry naming a script fails: COMPUTED is for stylesheets', script.length === 1 && /stylesheet/.test(script[0].why), JSON.stringify(script));
+  const names = tokenFaults({ 'engine/ui/glass/tokens.css': ':root { --a: 1px; }' }, { objects: {}, pending: [], computed: [{ file: 'engine/ui/glass/tokens.css', selector: ':root', property: '--a', why: 'worked out from what no step can say' }], whole: true }).filter((f) => f.tier);
+  check('an entry naming a names file the check does not read fails', names.length === 1 && /stylesheet/.test(names[0].why), JSON.stringify(names));
   const elsewhere = run('.b { padding: 6px; }', [entry('.b', 'padding')], 'engine/ui/x/other.css');
   check('an entry for another file does not exempt this one (and fails where it is named)', elsewhere.length === 2 && elsewhere.some((f) => f.line === 2 && f.literal === '6px') && elsewhere.some((f) => /no tracked file/.test(f.why)), JSON.stringify(elsewhere));
   check('the exported COMPUTED names the three the owner named, each with a reason', Array.isArray(ui.COMPUTED) && ui.COMPUTED.map((e) => `${e.file.split('/').pop()} ${e.selector} ${e.property}`).sort().join('|') === [
-    'characters.css .kb-class-cards[data-kb-overflow] > legend padding-block', 'characters.css .kb-class-name font-size', 'characters.css .kb-class-name line-height', 'wardrobe.css .kb-wardrobe-room padding',
+    'characters.css .kb-class-name font-size', 'characters.css .kb-class-name line-height', "characters.css :where(:root[data-kb-text-size]:not([data-kb-text-size='100'])) .kb-class-cards[data-kb-overflow] > legend padding-block", 'wardrobe.css .kb-wardrobe-room padding',
   ].join('|') && ui.COMPUTED.every((e) => typeof e.why === 'string' && e.why.length > 20), JSON.stringify(ui.COMPUTED));
   check('PENDING is a list of paths', Array.isArray(ui.PENDING) && ui.PENDING.every((p) => /^engine\/ui\/.*\.(?:css|tsx?)$/.test(p)));
 }
