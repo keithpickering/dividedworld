@@ -331,6 +331,46 @@ test('on a phone the Turn shows one class card and a peek, a swipe snaps to the 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
 
+/* The glass's refusal notices are the regular weight (600), not the board's bold: engine/ui/base.css gives `.kb-notice[data-kb-tone="refusal"]` bold at the same specificity, and the glass rule must win it. */
+test('a refusal notice on the glass is the regular weight, not the board\'s bold', async ({ page }) => {
+  await page.goto('/characters/new');
+  await expect(page.getByRole('heading', { level: 1, name: 'New character' })).toBeVisible();
+  const weight = await page.evaluate(() => {
+    const p = document.createElement('p');
+    p.className = 'kb-notice';
+    p.setAttribute('data-kb-tone', 'refusal');
+    p.textContent = 'Refused';
+    document.querySelector('.kb-glass-screen')!.appendChild(p);
+    return getComputedStyle(p).fontWeight;
+  });
+  expect(weight).toBe('600');
+});
+
+/* The arrows stand on the legend's line and never hang into the cards under it: at 100% text the arrow's bottom is at or above the first card's top. */
+for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+  test(`at ${width} the class arrows end above the first class card`, async ({ page }) => {
+    const dialog = await openTurnAt(page, width, height);
+    const group = classGroup(dialog);
+    const arrow = (await group.locator('.kb-class-arrow').first().boundingBox())!;
+    const card = (await group.locator('.kb-class-card').first().boundingBox())!;
+    expect(arrow.y + arrow.height).toBeLessThanOrEqual(card.y);
+  });
+}
+
+/* A press target: the class arrows are never under 44px square, on a phone or at 1440, whatever the text size (the glyph's role may shrink, the box does not). */
+for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+  test(`at ${width} the class arrows are at least 44px square`, async ({ page }) => {
+    const dialog = await openTurnAt(page, width, height);
+    const arrows = classGroup(dialog).locator('.kb-class-arrow');
+    await expect(arrows).toHaveCount(2);
+    for (const i of [0, 1]) {
+      const box = (await arrows.nth(i).boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+  });
+}
+
 test('on a phone the arrow keys carry the choice to the Tweener and the row follows it', async ({ page }) => {
   const dialog = await openTurnAt(page, 390, 844);
   const group = classGroup(dialog);

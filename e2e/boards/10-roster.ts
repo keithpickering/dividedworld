@@ -34,6 +34,7 @@
  * both are held by their words (`buildName`).
  */
 import type { BoardManifest } from '../board-match.ts';
+import { withMoves, type Moves } from '../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '10-roster',
@@ -118,4 +119,19 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - A card's name is the `title` role (34px for the mapping's 32), 9.3px wider; the new-character link's words are `subhead` (26px for 28); the panel's name is `headline` (52px for 58), 6px
+ *    shorter; a ready Turn line's 700 is the `strong` weight (800).
+ *  - The panel's Turn button is held to the `tight` tracking, 0.025em of its 26px (0.65px), where the board draws none.
+ */
+const SCALES: Moves = {
+  'card-name': { width: 9.3, size: 34 },
+  'card-ready': { weight: 800 },
+  new: { size: 26 },
+  'panel-name': { height: -6, size: 52 },
+  'panel-turn': { letterSpacing: 0.65 },
+};
+
+export default withMoves(manifest, SCALES);

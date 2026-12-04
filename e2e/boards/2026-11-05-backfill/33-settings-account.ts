@@ -27,6 +27,7 @@
  * measured from its own corner; the third is the HUD past its cap, another.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
+import { withMoves, type Moves } from '../../board-moves.ts';
 
 /** A GlassButton, 48px tall where the board's `.btn` is 54. */
 const BUTTON = { height: -6 } as const;
@@ -79,7 +80,23 @@ function invite(id: string, code: string, buildCode: string, when: string, state
   ];
 }
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The page's top padding is the l step (24px for 27px): the title stands 3px higher.
+ *  - Reach a person's and the address's 700 are the `strong` weight (800).
+ *  - The invites' count stands 4.4px lower (the address row's label takes the `snug` leading, 1.2 for 1.1: 2.4px at 24px, and its value's margin is the s step, 12px for 10px: 2px), and Make an invite 6px (the
+ *    invites' rows are padded the m step, 16px for 14px).
+ */
+const SCALES: Moves = {
+  title: { y: -3 },
+  reach: { weight: 800 },
+  address: { weight: 800 },
+  'invites-count': { y: 4.4 },
+  make: { y: 6 },
+};
+
+export default withMoves(manifest, SCALES);
 
 /*
  * Board 36's first screen, Account on a phone (docs/research/2026-11-05-backfill/36-account-phone.html): three phone screens at 390 by 844 side by side on one

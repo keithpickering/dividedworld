@@ -11,6 +11,7 @@
  * Send a code stands 74px lower under it (`SEND`).
  */
 import type { BoardManifest } from '../../board-match.ts';
+import { withMoves, type Moves } from '../../board-moves.ts';
 
 const UP = { y: -40 } as const;
 const BUTTON = { y: -40, height: -6 } as const;
@@ -47,4 +48,22 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The page's top padding is the l step (24px for 27px): the title stands 3px higher, and the email's label 5px (3px, and its box is taller by the `snug` leading, 1.2 for 1.1).
+ *  - Reach a person's 700 is the `strong` weight (800).
+ *  - The aside's column gap is the `4xl` step (96px for the board's 126px: the nearest step breaks nothing, so no sum of steps keeps the 30px): the aside and all it holds stand 30px nearer the form.
+ */
+const SCALES: Moves = {
+  title: { y: -3 },
+  'email-label': { y: -5 },
+  reach: { x: -30, weight: 800 },
+  aside: { x: -30 },
+  'back-heading': { x: -30 },
+  'back-text': { x: -30 },
+  'stuck-heading': { x: -30 },
+  'stuck-text': { x: -30 },
+};
+
+export default withMoves(manifest, SCALES);
