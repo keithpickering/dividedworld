@@ -1663,6 +1663,20 @@ test('the recaps run before the meeting: each posting persona gets its row, quie
   assert.deepEqual(d.state.applied[0]!.payload.record.recaps, ROSTER_ORDER([BOSS, MOD_A, MEMBER_A]).map((staff) => ({ staff, weight: staff === BOSS ? 'quiet' : 'ordinary', outcome: staff === BOSS ? 'quiet' : 'written' })));
 });
 
+test('a run whose recap budget is spent before the first persona defers every recap, writes no row for them, and still runs the meeting', async () => {
+  const d = fakeDb({ offices: OFFICES, records: { [MOD_A]: busyDay(), [MEMBER_A]: busyDay() } });
+  const m = fakeModels(withRecaps(answer([])));
+  let calls = 0;
+  // The first reading is the meeting's own `now`; every later one is past the 60 s the recaps may take.
+  const slow = () => (calls++ === 0 ? NOW : NOW + 61_000);
+  const out = await run(d.db, m.models, quiet, SLOT, slow, noFeeds);
+  assert.equal(out.status, 'ok', JSON.stringify(out));
+  assert.equal(m.chats.filter((c) => c.duty === 'recap').length, 0);
+  assert.equal(d.state.recaps.length, 0, 'no row for a deferred persona');
+  assert.equal(m.chats.filter((c) => c.duty === 'meeting').length, MEETING_PARTS.length, 'the meeting still runs');
+  assert.deepEqual(d.state.applied[0]!.payload.record.recaps, ROSTER_ORDER([BOSS, MOD_A, MEMBER_A]).map((staff) => ({ staff, outcome: 'deferred' })));
+});
+
 test('a System that is off runs no recap and reads nothing of the personas', async () => {
   const d = fakeDb({ enabled: false, offices: OFFICES, records: { [MOD_A]: busyDay() } });
   const m = fakeModels(withRecaps(answer([])));

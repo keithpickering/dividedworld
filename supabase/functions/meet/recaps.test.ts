@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runRecaps, windowStart, type RecapArgs, type RecapRun } from './recaps.ts';
+import { RECAP_BUDGET_MS, runRecaps, windowStart, type RecapArgs, type RecapRun } from './recaps.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
@@ -370,4 +370,53 @@ test('windowStart: the last good slot, else a day back or the season; at most se
   assert.equal(windowStart({ startsAt: SLOT_AT - 3 * H }, null, SLOT_AT), SLOT_AT - 3 * H);
   assert.equal(windowStart(s, new Date(SLOT_AT - 20 * DAY).toISOString(), SLOT_AT), SLOT_AT - 7 * DAY);
   assert.equal(windowStart(s, new Date(SLOT_AT).toISOString(), SLOT_AT), SLOT_AT - 60_000);
+});
+
+test('the budget: a persona that would start after it is spent makes no call and no row, is named deferred, and the ones before it stand', async () => {
+  const d = fakeDb({ records: { [BOSS]: busy(), [MOD!]: busy(), [MEMBER]: busy() } });
+  const m = fakeModels(() => written());
+  let t = 0;
+  const into: RecapRun[] = [];
+  // Each persona's turn reads the clock once, 400 ms apart: the first two start inside 1000 ms, the third at 1200.
+  const out = await go(d, m, { offices: { [BOSS]: 'boss', [MOD!]: 'mod', [MEMBER]: 'member' }, startedAt: 0, budgetMs: 1_000, clock: () => (t += 400) }, into);
+  const order = world.system.roster.map((p) => p.key).filter((k) => [BOSS, MOD, MEMBER].includes(k));
+  assert.deepEqual(m.chats.map((c) => c.staff), order.slice(0, 2));
+  assert.deepEqual(d.applied.map((a) => a.of_staff), order.slice(0, 2), 'the deferred one writes no row, so its next window widens');
+  assert.deepEqual(out.map((r) => [r.staff, r.outcome]), [[order[0], 'written'], [order[1], 'written'], [order[2], 'deferred']]);
+  assert.deepEqual(into, out, 'the run\'s record lists it');
+  assert.ok(!d.calls.some((c) => c.args.of_staff === order[2] && c.fn !== 'staff_day_done'), 'nothing of the deferred persona is read');
+});
+
+test('a spent budget defers a persona that has no row yet, never one that already has it (it would have been skipped)', async () => {
+  const d = fakeDb({ rows: [{ staff: MOD!, meeting: 7, slot: SLOT, until: SLOT, at: SLOT, outcome: 'written' }], records: { [MEMBER]: busy() } });
+  const m = fakeModels(() => written());
+  const out = await go(d, m, { offices: { [MOD!]: 'mod', [MEMBER]: 'member' }, startedAt: 0, budgetMs: 10, clock: () => 50 });
+  assert.deepEqual(out, [{ staff: MEMBER, outcome: 'deferred' }]);
+  assert.equal(m.chats.length, 0);
+});
+
+test('the default budget leaves the meeting its time inside the 150 seconds the cron waits', () => {
+  assert.equal(RECAP_BUDGET_MS, 60_000);
+});
+
+test('where apply_recap answers false, another run wrote this persona\'s row first: the record says done, not written', async () => {
+  const d = fakeDb({ records: { [MOD!]: busy() } });
+  const real = d.db.rpc.bind(d.db);
+  (d.db as { rpc: Db['rpc'] }).rpc = async <T,>(fn: string, a: Record<string, unknown>) => (fn === 'apply_recap' ? (false as T) : real<T>(fn, a));
+  const out = await go(d, fakeModels(() => written()), { offices: { [MOD!]: 'mod' } });
+  assert.deepEqual(out.map((r) => [r.staff, r.outcome]), [[MOD, 'done']]);
+});
+
+test('a memory stored before the diary (a wheelhouse, opinions with no act or day) is read by the prompt, and the written memory drops the wheelhouse and keeps the opinions the day left alone', async () => {
+  const old = { hobby: { name: 'knitting', since: '2026-01-01', from: 'Ann' }, opinions: [{ character: ANN, score: 2, note: 'Seems fine.' }, { character: BOB, score: -1, note: 'Grumpy.' }], grudges: [], wheelhouse: ['speedruns'], realWorld: [], marks: [] } as unknown as Memory;
+  const d = fakeDb({ records: { [MOD!]: busy() }, memories: { [MOD!]: old }, publicIds: [ANN, BOB] });
+  const m = fakeModels(() => written({ changes: { opinions: [{ character: ANN, score: 4, note: 'Fair.', act: OTHER_ACT }] } }));
+  await go(d, m, { offices: { [MOD!]: 'mod' } });
+  const prompt = m.chats[0]!.messages[0]!.content;
+  assert.ok(prompt.includes('Seems fine.') && prompt.includes('Grumpy.'), 'the undated opinions are in the prompt');
+  const memory = d.applied[0]!.memory as Memory;
+  assert.equal('wheelhouse' in memory, false, 'the wheelhouse is dropped');
+  const bob = memory.opinions.find((o) => o.character === BOB)!;
+  assert.deepEqual(bob, { character: BOB, score: -1, note: 'Grumpy.' }, 'the opinion the day left alone stays as it was, undated');
+  assert.equal(memory.opinions.find((o) => o.character === ANN)!.score, 4);
 });

@@ -52,6 +52,12 @@ import { TransportFailure } from '../_shared/models/transport.ts';
 const DAY = 86_400_000;
 /** The most tokens a recap's answer may take: an entry of six items, four loose ends, three changes and a profile come to well under this. */
 export const RECAP_TOKENS = 3_500;
+/**
+ * How long a run may spend on recaps before the rest are deferred. The cron's `pg_net` call waits 150 s (migration 0047, `schedule_meeting`), which is also the free plan's wall clock, and one request carries the recaps and then
+ * the meeting's parts (the moves part alone is up to 6 000 tokens, a strong-tier call): 150 s - 60 s leaves 90 s for the parts and the close, and the recaps of an ordinary day (a steady call each, seconds) fit well
+ * inside 60 s. A persona left over writes no row, so its next window widens as a failed one's would, up to `CATCH_UP_DAYS`.
+ */
+export const RECAP_BUDGET_MS = 60_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Errors that are facts about the database or the ledger, never about the model: thrown at once. */
@@ -60,8 +66,13 @@ export const isInfrastructure = (e: unknown): boolean => e instanceof DatabaseEr
 /** One persona's recap as the run's record keeps it. `predicate` says why a failed one failed; `trims` are the bounds the repair cut or dropped. */
 export interface RecapRun {
   readonly staff: string;
-  readonly weight: 'quiet' | 'ordinary' | 'pivotal';
-  readonly outcome: 'written' | 'quiet' | 'failed';
+  /** Absent on a deferred persona, which was never weighed. */
+  readonly weight?: 'quiet' | 'ordinary' | 'pivotal';
+  /**
+   * `done`: another run wrote this persona's row for this meeting between the check and the write. `deferred`: the run's budget was spent before this persona's turn, so no row was written (it is not a `staff_days`
+   * outcome) and the next window reads the day.
+   */
+  readonly outcome: 'written' | 'quiet' | 'failed' | 'done' | 'deferred';
   readonly predicate?: string;
   readonly trims?: readonly Trim[];
 }
@@ -85,6 +96,10 @@ export interface RecapArgs {
   readonly phase: PhaseAt;
   /** Whether the meeting is in the farewell window. */
   readonly farewell: boolean;
+  /** The clock the meeting has, and the time it began (its `now`): with them, a persona that would start after `budgetMs` is deferred. Absent, there is no deadline. */
+  readonly clock?: () => number;
+  readonly startedAt?: number;
+  readonly budgetMs?: number;
 }
 
 /**
@@ -144,6 +159,8 @@ export async function runRecaps(db: Db, models: Models, tuned: Instance, a: Reca
     const office = a.offices[persona.key];
     if (!(POSTING_OFFICES as readonly string[]).includes(office ?? '')) continue;
     if (await db.rpc<boolean>('staff_day_done', { meeting: a.meeting, of_staff: persona.key })) continue;
+    // The deadline is checked before the persona's first read: a persona left over writes no row and its next window widens.
+    if (a.clock && a.startedAt !== undefined && a.clock() - a.startedAt >= (a.budgetMs ?? RECAP_BUDGET_MS)) { into.push({ staff: persona.key, outcome: 'deferred' }); continue; }
     into.push(await oneRecap(persona, office as PostingOffice));
   }
   return into;
@@ -151,7 +168,7 @@ export async function runRecaps(db: Db, models: Models, tuned: Instance, a: Reca
   async function oneRecap(persona: Persona, office: PostingOffice): Promise<RecapRun> {
     const key = persona.key;
     const last = await db.rpc<{ until: string; at: string } | null>('staff_day_last', { of_staff: key });
-    const since = Math.min(Math.max(last ? Date.parse(last.until) : Math.max(season.startsAt, a.slotAt - DAY), a.slotAt - CATCH_UP_DAYS * DAY, season.startsAt), a.slotAt - 60_000);
+    const since = windowStart(season, last?.until ?? null, a.slotAt);
     const sinceIso = new Date(since).toISOString();
     const record = await db.rpc<DayRecord>('staff_day_record', { of_staff: key, since: sinceIso, until: slotIso, caps });
     const counts = record.crowd.counts;
@@ -218,12 +235,13 @@ export async function runRecaps(db: Db, models: Models, tuned: Instance, a: Reca
       settings, day: slotIso.slice(0, 10), memory,
     });
     if (!repaired.ok) return await fail(failed(repaired.predicate));
-    await db.rpc('apply_recap', {
+    const wrote = await db.rpc<boolean>('apply_recap', {
       meeting: a.meeting, of_staff: key,
       day: { ...window, weight, outcome: 'written', stance: repaired.stance, about: repaired.about, reason: repaired.reason, entry: repaired.entry, loose: repaired.loose },
       memory: repaired.memory ?? null, profile: repaired.profile ?? null,
     });
-    return { staff: key, weight, outcome: 'written', ...(repaired.trims.length ? { trims: repaired.trims } : {}) };
+    // False: another run of this meeting wrote this persona's row first (the apply keeps the first), so this answer was paid for and not kept.
+    return { staff: key, weight, outcome: wrote === false ? 'done' : 'written', ...(repaired.trims.length ? { trims: repaired.trims } : {}) };
 
     /** A failed day's row, written whatever the weight, with the window and counts it read. */
     async function fail(run: RecapRun): Promise<RecapRun> {
