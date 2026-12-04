@@ -46,7 +46,11 @@ export function recentNotes(notes: readonly string[], most: number): string[] {
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A real calendar day written YYYY-MM-DD. */
-const isIsoDay = (v: string): boolean => ISO_DAY.test(v) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+const isIsoDay = (v: string): boolean => {
+  if (!ISO_DAY.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+};
 
 export const SCORE_MIN = -5;
 export const SCORE_MAX = 5;
@@ -140,9 +144,6 @@ export function repairMemory(raw: unknown, isPublic: (character: string) => bool
   const trims: Trim[] = [...made.trims];
   const { wheelhouse: _gone, ...given } = made.value as Omit<Memory, 'marks'> & { marks?: string[] };
 
-  // An opinion: its score rounded and clamped, and a character not public dropped. A trim's `before` and
-  // `after` are the score for a clamp, and 1 and 0 for a drop.
-  // A character named twice keeps its first entry; the later ones are dropped before the cap.
   // An entry's `at` is kept only as a real YYYY-MM-DD day and its `act` only as a uuid; otherwise the field is dropped and recorded.
   const checked = <T extends { act?: string; at?: string }>(path: string, e: T): T => {
     const { act, at, ...rest } = e;
@@ -157,6 +158,9 @@ export function repairMemory(raw: unknown, isPublic: (character: string) => bool
     }
     return out as T;
   };
+  // An opinion: its score rounded and clamped, and a character not public dropped. A trim's `before` and
+  // `after` are the score for a clamp, and 1 and 0 for a drop.
+  // A character named twice keeps its first entry; the later ones are dropped before the cap.
   const opinions: Opinion[] = [];
   const opined = new Set<string>();
   given.opinions.forEach((o, i) => {
@@ -273,7 +277,7 @@ export function applyChanges(
   const opinionSets = firstSets(changes.opinions, 'opinions');
   const grudgeSets = firstSets(changes.grudges, 'grudges');
   const drops = (list: readonly string[] | undefined, held: readonly { character: string }[], sets: readonly { set: { character: string } }[]): string[] =>
-    [...new Set(list ?? [])].filter((c) => held.some((e) => e.character === c) || sets.some((s) => s.set.character === c));
+    [...new Set(list ?? [])].filter((c) => held.some((e) => e.character === c) || sets.some((s) => s.set.character === c && o.isPublic(c)));
   const ops: Op[] = [
     ...opinionSets.map(({ set, i }): Op => ({ kind: 'opinion', i, set })),
     ...grudgeSets.map(({ set, i }): Op => ({ kind: 'grudge', i, set })),

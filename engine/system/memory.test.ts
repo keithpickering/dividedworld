@@ -165,10 +165,10 @@ test('memoryLines shows the day of a dated opinion and none for an undated one',
 });
 
 test('repairMemory keeps an entry\'s at only as a real YYYY-MM-DD day and drops (and records) any other', () => {
-  const r = repairMemory({ ...base, opinions: [{ character: 'a', score: 1, note: '', at: 'yesterday' }, { character: 'b', score: 1, note: '', at: '2026-02-30' }], grudges: [{ character: 'c', note: '', at: '2026-12-03T10:00:00Z' }] }, (id) => pub.has(id), caps);
+  const r = repairMemory({ ...base, opinions: [{ character: 'a', score: 1, note: '', at: 'yesterday' }, { character: 'b', score: 1, note: '', at: '2026-02-30' }], grudges: [{ character: 'c', note: '', at: '2026-12-03T10:00:00Z' }, { character: 'a', note: '', at: '2026-13-45' }] }, (id) => pub.has(id), caps);
   assert.ok(r.ok);
   assert.ok(r.memory.opinions.every((o) => !('at' in o)) && r.memory.grudges.every((g) => !('at' in g)));
-  assert.deepEqual(r.trims.map((t) => [t.path, t.predicate]), [['opinions[0].at', 'isoDay'], ['opinions[1].at', 'isoDay'], ['grudges[0].at', 'isoDay']]);
+  assert.deepEqual(r.trims.map((t) => [t.path, t.predicate]), [['opinions[0].at', 'isoDay'], ['opinions[1].at', 'isoDay'], ['grudges[0].at', 'isoDay'], ['grudges[1].at', 'isoDay']]);
 });
 
 test('repairMemory keeps an entry\'s act only as a uuid and drops (and records) any other', () => {
@@ -207,6 +207,12 @@ test('applyChanges: a drop of a character not present spends no changesMost slot
   const r = applyChanges(stored, { dropOpinions: ['zz', 'yy'], dropGrudges: ['qq'], opinions: [{ character: 'a', score: 1, note: 'x' }, { character: 'c', score: 1, note: 'y' }], grudges: [{ character: 'b', note: 'z' }] }, opts);
   assert.deepEqual(r.trims, []);
   assert.ok(r.memory.opinions.some((o) => o.character === 'c') && r.memory.grudges.some((g) => g.character === 'b'));
+});
+
+test('applyChanges: a drop of a character whose only set is not public spends no changesMost slot', () => {
+  const r = applyChanges(stored, { opinions: [{ character: 'zz', score: 1, note: 'x' }], grudges: [{ character: 'b', note: 'z' }], dropOpinions: ['zz'] }, { ...opts, changesMost: 2 });
+  assert.deepEqual(r.trims, [{ path: 'opinions[0]', predicate: 'publicCharacter', before: 1, after: 0 }]);
+  assert.ok(r.memory.grudges.some((g) => g.character === 'b'));
 });
 
 test('applyChanges: at the cap, among entries of the same day an entry set in this run is evicted last, then the earlier in the list', () => {
