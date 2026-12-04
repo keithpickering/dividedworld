@@ -335,10 +335,9 @@ export const PENDING = [
   'engine/ui/cards/moment.css',
   'engine/ui/cards/play.css',
   'engine/ui/cards/visit.css',
-  /* Task 9: characters/, account/, profile-edit/, wardrobe/ */
-  'engine/ui/account/account.css',
+  /* Task 9, stopped: characters.css is converted but for two rules whose lengths are worked out from a text size or a card's width: the class cards' legend padding past 100% text (`padding-block` from the arrow's and the legend's sizes) and the class name's fluid size and fixed line (`.kb-class-name`: a clamp of the card's width less 20px, rounded to 1px, and a 40px line); see the comments on both there. */
   'engine/ui/characters/characters.css',
-  'engine/ui/profile-edit/profile-edit.css',
+  /* Task 9, stopped: wardrobe.css is converted but for the room's padding, a share of the stage's width (reach x the stage's min(16rem, 60vw)) that no step names and the check follows into a viewport length; see the comment on `.kb-wardrobe-room` there. */
   'engine/ui/wardrobe/wardrobe.css',
   /* Task 10: vending/vending.css, reactions/reactions.css, orbs/ but its two in OBJECTS, tips/, audio/, presence/, board/, events/ */
   'engine/ui/audio/captions.css',

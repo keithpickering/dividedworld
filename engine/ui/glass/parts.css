@@ -9,11 +9,6 @@
 /* ---- the page head ---- */
 
 /* The gap between a page's title and the lede or tabs under it is the title-gap measure (tokens.css), which the phone layout swaps for its closer one. */
-:root {
-  /* The room between the sections of a form or a dialog, stated once (the character forms' boards draw 44px between every one: New character and the Reveal dialog; the spacing scale's `2xl` is 48px). */
-  --kb-glass-section-gap: var(--kb-glass-space-2xl);
-}
-
 .kb-page-head {
   display: flex;
   flex-wrap: wrap;

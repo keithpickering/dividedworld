@@ -197,10 +197,10 @@ describe('New character\'s head, name and foot', () => {
     expect(name).toHaveAccessibleDescription('Letters, marks, digits and single spaces. Names are unique, look-alikes included. 13 of 40');
   });
 
-  test('sets each section a section gap from the next in one flex column', () => {
+  test('sets each section the 2xl step from the next in one flex column', () => {
     const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'characters.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    expect(/\.kb-new-form\s*\{[^}]*gap:\s*var\(--kb-glass-section-gap\)/u.test(css)).toBe(true);
-    expect(/\.kb-reveal\s*\{[^}]*gap:\s*var\(--kb-glass-section-gap\)/u.test(css)).toBe(true);
+    expect(/\.kb-new-form\s*\{[^}]*gap:\s*var\(--kb-glass-space-2xl\)/u.test(css)).toBe(true);
+    expect(/\.kb-reveal\s*\{[^}]*gap:\s*var\(--kb-glass-space-2xl\)/u.test(css)).toBe(true);
   });
 
   test('every line about the new character follows the pronouns chosen on the form: she/her, then they/them', async () => {

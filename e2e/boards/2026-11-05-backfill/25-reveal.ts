@@ -22,7 +22,7 @@ const part = (id: string, role: string, name: string, more: Partial<Landmark> = 
 
 /**
  * How much lower the build stands what is under the sentence, from what the first run measured: the dialog's section gap, the spacing scale's `2xl` step (48px,
- * `--kb-glass-section-gap`), where the board draws 24 to 30 between its sections (the Reveal board's own are uneven). The first gap (the sentence's to the fields) is 4px more than the
+ * the gap of `.kb-reveal`), where the board draws 24 to 30 between its sections (the Reveal board's own are uneven). The first gap (the sentence's to the fields) is 4px more than the
  * 44px it was; the words' label is two gaps down (8px more). They add as the parts go down the dialog. Each is measured from the sentence's bottom edge (`UNDER`), not from the
  * dialog's corner: the sentence is 680px wide and its words stand within a few percent of two lines' worth, so one machine sets it in two lines and another in three (CI two, a local
  * run three), which moves everything under it by a line. What follows the sentence is held from where the sentence ends, whatever its lines.
