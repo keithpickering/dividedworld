@@ -22,6 +22,16 @@ describe('orderByDifference', () => {
   });
 });
 
+describe('orderByDifference with unstable screens', () => {
+  test('lists a stable difference before an unstable one however small, and an unchanged screen last', () => {
+    const rows = [
+      { screen: 'a', share: 0, unstable: false }, { screen: 'b', share: 0.9, unstable: true },
+      { screen: 'c', share: 0.001, unstable: false }, { screen: 'd', share: 0.5, unstable: true }, { screen: 'e', share: 0, unstable: true },
+    ];
+    expect(orderByDifference(rows).map((r) => r.screen)).toEqual(['c', 'b', 'd', 'a', 'e']);
+  });
+});
+
 describe('screensOnOneSide', () => {
   test('names each screen only one folder has, and none that both have', () => {
     expect(screensOnOneSide(['a', 'b', 'c'], ['b', 'c', 'd', 'e'])).toEqual({ before: ['a'], after: ['d', 'e'] });

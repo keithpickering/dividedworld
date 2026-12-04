@@ -16,9 +16,14 @@
 import { inflateSync } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
 
-/** The rows `compare` prints: the screens that differ most first, a tie by name so two runs list alike. */
-export function orderByDifference<T extends { readonly screen: string; readonly share: number }>(rows: readonly T[]): T[] {
-  return [...rows].sort((a, b) => b.share - a.share || (a.screen < b.screen ? -1 : a.screen > b.screen ? 1 : 0));
+/**
+ * The rows `compare` prints: the screens that differ most first, a tie by name so two runs list alike. A screen that never held still
+ * in either take (`unstable`) differs by chance, so its difference is no evidence: those that differ come after every stable difference,
+ * and screens that do not differ come last.
+ */
+export function orderByDifference<T extends { readonly screen: string; readonly share: number; readonly unstable?: boolean }>(rows: readonly T[]): T[] {
+  const rank = (r: T) => (r.share === 0 ? 2 : r.unstable ? 1 : 0);
+  return [...rows].sort((a, b) => rank(a) - rank(b) || b.share - a.share || (a.screen < b.screen ? -1 : a.screen > b.screen ? 1 : 0));
 }
 
 /** The screens only one folder has: a screen added, removed or renamed between the two takes. */
@@ -132,9 +137,11 @@ async function take(label: string, only?: string): Promise<void> {
   const { settled } = await import('./settled.ts');
   const { loadFaces } = await import('./fonts.ts');
   const { START } = await import('../engine/ui/data/fake.ts');
-  const { mkdirSync, writeFileSync, rmSync, renameSync } = await import('node:fs');
+  const { RESIZE_MS } = await import('../engine/ui/glass/field.ts');
+  const { mkdirSync, writeFileSync, rmSync, renameSync, existsSync } = await import('node:fs');
   const screens = (await listScreens()).filter((s) => only === undefined || only.split(',').some((part) => s.file.includes(part)));
   if (screens.length === 0) throw new Error(`no screen's file name contains ${only}`);
+  if (only !== undefined && existsSync(`${OUT}${label}`)) throw new Error(`${label} already exists and --only would replace the whole set with a subset: take the subset under a fresh label`);
   const stop = await serve(port);
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
   try {
@@ -163,7 +170,7 @@ async function take(label: string, only?: string): Promise<void> {
         const stream = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return (t ^ (t >>> 14)) >>> 0; };
         const chance = stream(0x9e3779b9), bytesOf = stream(0x85ebca6b);
         Math.random = () => chance() / 4294967296;
-        /* The one value a throw's seed is read as (`getRandomValues(new Uint32Array(1))`) is the same on every read, not the nth of a stream: how many throws a load made before the shot (one at the first viewport, one more at the taller) must not decide the pose. */
+        /* The one value a throw's seed is read as (`getRandomValues(new Uint32Array(1))`, and glitter bomb's per-mount seed, engine/ui/cards/glitter-bomb/Effect.tsx:94) is the same on every read, not the nth of a stream: how many throws a load made before the shot (one at the first viewport, one more at the taller) must not decide the pose. */
         const fill = ((view: ArrayBufferView) => { if (view instanceof Uint32Array && view.length === 1) { view[0] = 0x2545f491; return view; } const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength); for (let i = 0; i < bytes.length; i++) bytes[i] = bytesOf() & 255; return view; }) as typeof crypto.getRandomValues;
         crypto.getRandomValues = fill;
       });
@@ -195,22 +202,28 @@ async function take(label: string, only?: string): Promise<void> {
         await page.setViewportSize({ width: size.width, height });
         /* A viewport that changed by a quarter makes the field's rasters again once it has been still for RESIZE_MS (engine/ui/glass/field.ts), and meanwhile the old ones stay drawn, stretched, with no mark that the new are not in: so their arrival is waited for, as each raster is a new URL. A change of less keeps the set. */
         if (before !== '' && Math.abs(height - was) / was > 0.25) {
-          await page.waitForFunction((old) => [...document.querySelectorAll('.kb-smoke-layer')].map((el) => getComputedStyle(el).maskImage).join('|') !== old, before, { timeout: 15_000 });
+          /* If they never change (a field whose set the new size leaves as it was), a fixed wait of the field's own delay and a margin stands in rather than failing the screen. */
+          await page.waitForFunction((old) => [...document.querySelectorAll('.kb-smoke-layer')].map((el) => getComputedStyle(el).maskImage).join('|') !== old, before, { timeout: 15_000 }).catch(() => page.waitForTimeout(RESIZE_MS + 1500));
         }
         await still();
       };
       const heightOf = () => page.evaluate(() => Math.max(document.documentElement.scrollHeight, document.body.scrollHeight));
       /* The page is the viewport's height twice running, 1.5 seconds apart: an effect that starts once the post is in view (Steel Chair's throw, after 300ms) changes the page's height when the taller viewport brings the post into view, and is waited for. */
-      let held = 0;
+      let held = 0, last = 0, grew = 0;
       for (let i = 0; i < 4 && held < 2; i++) {
         const height = await heightOf();
         if (height === page.viewportSize()!.height) { held++; if (held < 2) await page.waitForTimeout(1500); continue; }
         held = 0;
-        /* A page whose height follows the viewport's (a story sized in vh) grows with each step and never settles: it is left at its own size, below. */
-        if (height > 3 * size.height) break;
+        /* A page whose height follows the viewport's (a story sized in vh) grows with each step and never settles: it is left at its own size, below. A long page is not that: it is resized to however tall it is, up to a cap, and only heights that rise on consecutive steps give it away. */
+        grew = height > last && last > 0 ? grew + 1 : 0;
+        last = height;
+        if (height > 16_000 || grew >= 2) break;
         await resizeTo(height);
       }
       if (held < 2 && page.viewportSize()!.height !== size.height) await resizeTo(size.height);
+      /* A full-page picture draws fixed elements (the HUD, a float) relative to wherever the page is scrolled, and where that is depends on when focus or a scrollIntoView ran: the page is put at its top, and waited for, before the shot. */
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await still();
       /* A picture is taken once two in a row agree: whatever is still arriving (a fade, a raster, a layout) shows as a difference between them. */
       let picture = await page.screenshot({ fullPage: true, animations: 'disabled' });
       for (let again = 0; again < 8; again++) {
@@ -233,9 +246,10 @@ async function take(label: string, only?: string): Promise<void> {
     }
   };
   await Promise.all(Array.from({ length: Number(process.env.KB_SHOTS_WORKERS ?? 4) }, worker));
+  if (!failures.length) writeFileSync(`${into}/unstable.json`, `${JSON.stringify([...unstable].sort(), null, 2)}\n`);
   if (failures.length) { rmSync(into, { recursive: true, force: true }); } else { rmSync(`${OUT}${label}`, { recursive: true, force: true }); renameSync(into, `${OUT}${label}`); }
   console.log(`${written} pictures of ${jobs.length} written to e2e/report/shots/${label}/ in ${((Date.now() - started) / 1000).toFixed(0)}s`);
-  if (unstable.length) console.error(`${unstable.length} never held still across eight shots (the last was kept):\n${unstable.join('\n')}`);
+  if (unstable.length) console.error(`${unstable.length} never held still across nine shots (the last was kept):\n${unstable.join('\n')}`);
   if (failures.length) { console.error(`${failures.length} failed, so ${label} was not replaced:\n${failures.join('\n')}`); process.exitCode = 1; }
   } finally { await browser?.close(); stop(); }
 }
@@ -244,7 +258,9 @@ async function compare(before: string, after: string): Promise<void> {
   const { readdirSync, readFileSync, writeFileSync, existsSync } = await import('node:fs');
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
   for (const label of [before, after]) if (!existsSync(`${OUT}${label}`)) { console.error(`no pictures taken under the label ${label}: run \`npm run shots -- take ${label}\` first`); process.exit(1); }
-  const rows: { screen: string; share: number }[] = [];
+  const rows: { screen: string; share: number; unstable: boolean; why: string }[] = [];
+  const unstableIn = (label: string): Set<string> => existsSync(`${OUT}${label}/unstable.json`) ? new Set<string>(JSON.parse(readFileSync(`${OUT}${label}/unstable.json`, 'utf8'))) : new Set<string>();
+  const unstableBefore = unstableIn(before), unstableAfter = unstableIn(after);
   const oneSide: string[] = [];
   for (const size of SIZES) {
     const list = (label: string) => existsSync(`${OUT}${label}/${size.name}`) ? readdirSync(`${OUT}${label}/${size.name}`).filter((f) => f.endsWith('.png')).map((f) => f.slice(0, -4)) : [];
@@ -254,7 +270,8 @@ async function compare(before: string, after: string): Promise<void> {
     for (const s of only.after) oneSide.push(`${size.name}/${s}: only in ${after}`);
     for (const s of b.filter((x) => a.includes(x))) {
       const share = shareDiffering(decodePng(readFileSync(`${OUT}${before}/${size.name}/${s}.png`)), decodePng(readFileSync(`${OUT}${after}/${size.name}/${s}.png`)));
-      rows.push({ screen: `${size.name}/${s}`, share });
+      const screen = `${size.name}/${s}`, why = [unstableBefore.has(screen) ? before : '', unstableAfter.has(screen) ? after : ''].filter(Boolean).join(' and ');
+      rows.push({ screen, share, unstable: why !== '', why });
     }
   }
   const ordered = orderByDifference(rows);
@@ -262,18 +279,19 @@ async function compare(before: string, after: string): Promise<void> {
   const html = `<!doctype html><meta charset="utf-8"><title>Picture sheets: ${esc(before)} against ${esc(after)}</title>
 <style>body{font:14px system-ui;margin:16px;background:#fff;color:#111}section{margin:0 0 32px}h2{font-size:15px;margin:0 0 6px}.pair{display:flex;gap:12px;align-items:flex-start;overflow-x:auto}figure{margin:0}img{max-width:none;border:1px solid #888;display:block}figcaption{font-size:12px;color:#555}</style>
 <h1>${esc(before)} against ${esc(after)}</h1>
-<p>${ordered.filter((r) => r.share > 0).length} of ${ordered.length} screens differ.</p>
+<p>${ordered.filter((r) => r.share > 0 && !r.unstable).length} of ${ordered.length} screens differ among the stable ones; ${ordered.filter((r) => r.share > 0 && r.unstable).length} more differ but never held still in a take, which is no evidence.</p>
 ${oneSide.length ? `<h2>On one side only</h2><ul>${oneSide.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` : '<p>No screen is on one side only.</p>'}
-${ordered.map((r) => { const [size, ...rest] = r.screen.split('/'); const file = rest.join('/'); return `<section><h2>${esc(r.screen)}: ${(r.share * 100).toFixed(4)}% of pixels differ</h2><div class="pair">${cell(`${before}/${size}`, file)}${cell(`${after}/${size}`, file)}</div></section>`; }).join('\n')}`;
+${ordered.map((r) => { const [size, ...rest] = r.screen.split('/'); const file = rest.join('/'); return `<section><h2>${esc(r.screen)}: ${(r.share * 100).toFixed(4)}% of pixels differ${r.unstable ? ` (unstable in ${esc(r.why)})` : ''}</h2><div class="pair">${cell(`${before}/${size}`, file)}${cell(`${after}/${size}`, file)}</div></section>`; }).join('\n')}`;
   writeFileSync(`${OUT}compare.html`, html);
-  for (const r of ordered.slice(0, 20)) console.log(`${(r.share * 100).toFixed(4).padStart(9)}%  ${r.screen}`);
-  console.log(`${ordered.length} screens compared, ${ordered.filter((r) => r.share > 0).length} differ, ${oneSide.length} on one side only; written to e2e/report/shots/compare.html`);
+  for (const r of ordered.slice(0, 20)) console.log(`${(r.share * 100).toFixed(4).padStart(9)}%  ${r.screen}${r.unstable ? `  (unstable in ${r.why})` : ''}`);
+  console.log(`${ordered.length} screens compared, ${ordered.filter((r) => r.share > 0 && !r.unstable).length} stable ones differ, ${ordered.filter((r) => r.unstable).length} unstable in either take (${ordered.filter((r) => r.share > 0 && r.unstable).length} of them differ), ${oneSide.length} on one side only; written to e2e/report/shots/compare.html`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2);
   const at = args.indexOf('--only');
   const only = at >= 0 ? args.splice(at, 2)[1] : undefined;
+  if (at >= 0 && (only === undefined || only === '' || only.startsWith('--'))) { console.error('--only needs a value: a part of a file name, or several joined by commas\nusage: npm run shots -- take <label> [--only <part of a file name>,...]'); process.exit(2); }
   const [command, one, two] = args;
   if (command === 'take' && one) await take(one, only);
   else if (command === 'compare' && one && two) await compare(one, two);
