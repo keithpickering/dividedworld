@@ -19,7 +19,7 @@
 -- Masks (CLAUDE.md, "A response never proves a private fact"; design section 10): the reads take what the board shows from acts_public (a hidden Act, a face-down card, a withheld total read as the board shows them), reaction_tallies_open and post_extras,
 -- and from `reactions` the Act, the kind and the time of a reaction, in a count by the kind's quadrant: never reactor_character, reactor_account, a character's owner or a class. The test file holds it twice: no body of these functions names
 -- any of them, and the record answers the same with every reactor swapped. A post whose totals are under a live totals veil is left out of the day's counts (the test totals_withheld reads for a stranger: post_veils_live, veil 'totals') and
--- shows no reactions. A loose end's answers are counted by character, never by account. Everything is for the service role alone; no Realtime publication is added and nothing here is in a payload a player reads.
+-- shows no reactions. A loose end's answer is another character's post, judged by character, never by account. Everything is for the service role alone; no Realtime publication is added and nothing here is in a payload a player reads.
 --
 -- Ways out: a persona's days are its own record, and no player, character or post is put in a state by them. A failed day leaves its diary, memory and profile as they were and the next window starts where the last written or quiet day ended
 -- (staff_day_last), so a failed day is read by the next. A loose end leaves the list by itself after `days` days with no answer (staff_loose_ends), and a persona that names it again keeps it while another character answers.
@@ -27,8 +27,8 @@
 -- A busy instance: a day's cost grows with the persona's own Acts of the window and the caps given (threadsMost, postsMost, repliesMost), never with players or the site's Acts. The Acts of the window are one range of the persona's own index
 -- (acts_character), probed one by one in acts_public; each Act's answers are the posts after it in its thread (the thread's index) or quoting it (quote_refs_quoted), the newest repliesMost of them, probed in acts_public in order and
 -- stopping at the cap; a thread's posts of the window are one range of its index; the crowd is every post, spin and update Act the persona has ever written (its lifetime Acts, not only the window's) each probed once in reactions (act, created_at) for the window's reactions, an index probe each, and in post_veils (post, veil, ends_at) for its veil. Two reads grow with something else, and are bounded
--- by it: `answered` joins the window's posts to the threads the persona acted in, and site_activity reads the public posts from the season's first whole day (or the window's start, if earlier) to `until` in one scan once a run, for the window's count and the median, so a run costs the season's posts once. staff_loose_ends counts answers since each Act for at most
--- looseEndsMost Acts a day. The primary key (staff, meeting) with meetings.slot serves "the latest rows of a persona".
+-- by it: `answered` joins the window's posts to the threads the persona acted in, and site_activity reads the public posts from the season's first whole day (or the window's start, if earlier) to `until` in one scan once a run, for the window's count and the median, so a run costs the season's posts once. staff_loose_ends reads the newest answer since each Act (one shown post, however busy the
+-- thread) for at most looseEndsMost Acts a day. The primary key (staff, meeting) with meetings.slot serves "the latest rows of a persona".
 
 -- ======================================================================================== the table ====
 create table staff_days (
@@ -464,9 +464,10 @@ revoke execute on function staff_diary(text, integer, timestamptz) from public, 
 grant execute on function staff_diary(text, integer, timestamptz) to service_role;
 
 -- ======================================================================================== the loose ends ====
--- From the newest written day before `at`: each of its loose ends the board still shows, with { act, line, raisedAt, carried, answers, newest, lastDay }. `carried` is the count of the persona's written days (before `at`) whose
--- loose ends name the Act; `answers` and `newest` ({ name, at }) are staff_answers' for it since it was raised, before `at`. An end whose newest activity (its newest answer, else the Act) is `days` or more days before `at` is left out,
--- and `lastDay` is true where it would be left out one day later.
+-- From the newest written day before `at`: each of its loose ends the board still shows, with { act, line, raisedAt, carried, newest, lastDay }. `carried` is the count of the persona's written days (before `at`) whose
+-- loose ends name the Act; `newest` ({ name, at }) is staff_answers' newest answer to it since it was raised, before `at`, or null. An end whose newest activity (its newest answer, else the Act) is `days` or more days before `at`
+-- is left out, and `lastDay` is true where it would be left out one day later. It reads one answer, never a count: any later post in the thread answers, so a count walked every later post and probed each in acts_public (one
+-- end early in a 4,000-post thread: 36,505 buffers and 405 ms a call, on every chatter turn, learnMod, recap and meeting, and such an end never ages out), while the prompt says only whether anyone answered, who last and when.
 create function staff_loose_ends(of_staff text, at timestamptz, days integer) returns jsonb
 language plpgsql stable security definer set search_path = public, pg_temp set jit = off as $$
 declare
@@ -494,15 +495,13 @@ begin
     select b.act, b.line, b.n, b.raised,
            (select count(*) from staff_days d join meetings m on m.id = d.meeting
             where d.staff = staff_loose_ends.of_staff and d.outcome = 'written' and m.slot < staff_loose_ends.at and d.loose @> jsonb_build_array(jsonb_build_object('act', b.act))) as carried,
-           an.answers, an.newest
+           (select jsonb_build_object('name', s.by_name, 'at', s.answered_at) from staff_answers(b.act, staff_loose_ends.at, 1) s) as newest
     from base b
-    cross join lateral (select count(*) as answers, (array_agg(jsonb_build_object('name', s.by_name, 'at', s.answered_at) order by s.answered_at desc, s.answer desc))[1] as newest
-                        from staff_answers(b.act, staff_loose_ends.at, null) s) an
   ),
   aged as (
     select f.*, coalesce((f.newest ->> 'at')::timestamptz, f.raised) as activity from facts f
   )
-  select coalesce(jsonb_agg(jsonb_build_object('act', a.act, 'line', a.line, 'raisedAt', a.raised, 'carried', a.carried, 'answers', a.answers, 'newest', a.newest,
+  select coalesce(jsonb_agg(jsonb_build_object('act', a.act, 'line', a.line, 'raisedAt', a.raised, 'carried', a.carried, 'newest', a.newest,
       'lastDay', (staff_loose_ends.at + interval '1 day' - a.activity) >= span) order by a.n), '[]'::jsonb)
   into res from aged a where (staff_loose_ends.at - a.activity) < span;
   return res;

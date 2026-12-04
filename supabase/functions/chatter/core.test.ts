@@ -2536,7 +2536,7 @@ test('a pick reads its diary: the entries, loose ends and stance are in the prom
   const recap = {
     days: [{ slot: '2026-11-03T22:00:00.000Z', stance: 'doubleDown', about: null, reason: 'They cheered the road.', feeling: 'a little bruised',
       items: [{ line: 'I got teased about the road.', act: { kind: 'post', character: 'c-ann', name: 'Ann', staff: false, thread: 't-1', title: 'Best kart?', seq: 4, at: '2026-11-03T12:00:00.000Z', text: 'Rainbow Road is overrated.' } }] }],
-    looseEnds: [{ act: 'a-77', line: 'Why is the road loved?', raisedAt: '2026-11-01T00:00:00.000Z', carried: 3, answers: 0, newest: null, lastDay: false }],
+    looseEnds: [{ act: 'a-77', line: 'Why is the road loved?', raisedAt: '2026-11-01T00:00:00.000Z', carried: 3, newest: null, lastDay: false }],
     last: { until: '2026-11-03T22:00:00.000Z', at: '2026-11-03T22:05:00.000Z' },
     notes: [{ at: '2026-11-03T20:00:00.000Z', text: 'An OLD thought.' }, { at: '2026-11-04T08:00:00.000Z', text: 'A NEW thought.' }],
   };

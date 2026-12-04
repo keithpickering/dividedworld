@@ -10,7 +10,7 @@
 --   4. staff_day_last             where the next window starts: the newest row that is not failed.
 --   5. apply_recap                one transaction: the row and, for a written day, the memory and the profile, filtered as apply_meeting filters the Boss's; a second call writes nothing and answers false; refusals (22023).
 --   6. staff_diary                the last written days, oldest first, each item's Act read from the board as it shows it now (an edit changes the words, a hidden Act reads null, a card's play is in the plays' shape).
---   7. staff_loose_ends           the newest written row's loose ends with their facts: carried over rows, answers (not the persona's own), the stale one left out, the last day marked.
+--   7. staff_loose_ends           the newest written row's loose ends with their facts: carried over rows, the newest answer (not the persona's own; one read however busy the thread), the stale one left out, the last day marked.
 --   8. staff_day_done             whether a row exists for a meeting.
 
 create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
@@ -617,20 +617,20 @@ begin
   perform pg_temp.expect(jsonb_typeof(r) = 'array', 'loose ends are an array: ' || r::text);
   perform pg_temp.expect((select array_agg(x ->> 'act') from jsonb_array_elements(r) x) = array[l1::text, l3::text, l4::text],
     'the end five days stale (L2) is left out, the order is the row''s and the row after `at` is not read: ' || (select string_agg(x ->> 'line', ',') from jsonb_array_elements(r) x));
-  perform pg_temp.expect((select array_agg(k order by k) from jsonb_object_keys(r -> 0) k) = array['act', 'answers', 'carried', 'lastDay', 'line', 'newest', 'raisedAt'], 'a loose end''s keys: ' || (select string_agg(k, ',') from jsonb_object_keys(r -> 0) k));
+  perform pg_temp.expect((select array_agg(k order by k) from jsonb_object_keys(r -> 0) k) = array['act', 'carried', 'lastDay', 'line', 'newest', 'raisedAt'], 'a loose end''s keys (no count of answers): ' || (select string_agg(k, ',') from jsonb_object_keys(r -> 0) k));
   perform pg_temp.expect(r #>> '{0,line}' = 'Third mention.' and (r #>> '{0,raisedAt}')::timestamptz = t_at - interval '3 days', 'L1''s line (the newest row''s, its first listing) and the time it was raised: ' || (r -> 0)::text);
   perform pg_temp.expect((r #>> '{0,carried}')::integer = 3, 'L1 carried over three rows (a row naming it twice counts once): ' || (r #>> '{0,carried}'));
-  perform pg_temp.expect((r #>> '{0,answers}')::integer = 2 and r #>> '{0,newest,name}' = 'Lo Bob' and (r #>> '{0,newest,at}')::timestamptz = t_at - interval '1 day' + interval '2 hours' and r #> '{0,lastDay}' = 'false'::jsonb,
-    'L1 is answered twice, Bob''s the newest; the persona''s own later post and the post after `at` are no answers: ' || (r -> 0)::text);
-  perform pg_temp.expect((r #>> '{1,carried}')::integer = 1 and (r #>> '{1,answers}')::integer = 0 and r #> '{1,newest}' = 'null'::jsonb and r #> '{1,lastDay}' = 'true'::jsonb and (r #>> '{1,raisedAt}')::timestamptz = t_at - interval '4 days',
+  perform pg_temp.expect(r #>> '{0,newest,name}' = 'Lo Bob' and (r #>> '{0,newest,at}')::timestamptz = t_at - interval '1 day' + interval '2 hours' and r #> '{0,lastDay}' = 'false'::jsonb,
+    'L1 is answered, Bob''s the newest; the persona''s own later post and the post after `at` are no answers: ' || (r -> 0)::text);
+  perform pg_temp.expect((r #>> '{1,carried}')::integer = 1 and r #> '{1,newest}' = 'null'::jsonb and r #> '{1,lastDay}' = 'true'::jsonb and (r #>> '{1,raisedAt}')::timestamptz = t_at - interval '4 days',
     'L3 was raised four days before: its last day (it is gone a day later): ' || (r -> 1)::text);
-  perform pg_temp.expect((r #>> '{2,carried}')::integer = 1 and r #> '{2,lastDay}' = 'false'::jsonb and (r #>> '{2,answers}')::integer = 0, 'L4 was raised yesterday: ' || (r -> 2)::text);
+  perform pg_temp.expect((r #>> '{2,carried}')::integer = 1 and r #> '{2,lastDay}' = 'false'::jsonb and r #> '{2,newest}' = 'null'::jsonb, 'L4 was raised yesterday: ' || (r -> 2)::text);
   -- A day later L3 is gone and L4 is a day older; two days before `at` the stale one was still there.
   perform pg_temp.expect((select array_agg(x ->> 'act') from jsonb_array_elements(staff_loose_ends('lo-boss', t_at + interval '1 day', 5)) x) = array[l1::text, l4::text], 'a day later L3 has gone');
   -- A day earlier the newest row before `at` is the one that names L1 and L2: L2 is on its last day then, and L1 has only Ann's answer so far.
   r := staff_loose_ends('lo-boss', t_at - interval '1 day', 5);
   perform pg_temp.expect((select array_agg(x ->> 'act') from jsonb_array_elements(r) x) = array[l1::text, l2::text] and r #> '{1,lastDay}' = 'true'::jsonb and (r #>> '{0,carried}')::integer = 2
-    and (r #>> '{0,answers}')::integer = 1 and r #>> '{0,newest,name}' = 'Lo Ann', 'a day earlier: ' || r::text);
+    and r #>> '{0,newest,name}' = 'Lo Ann', 'a day earlier: ' || r::text);
 end $$;
 
 -- One thread whose later post answers every end before it: a stale end comes back when someone answers, and ages on from the answer.
@@ -658,16 +658,50 @@ begin
   -- q4 is seven days old with no answer: stale too. Q1 five days: stale. Q2 four days: last day. Q3: fresh.
   perform pg_temp.expect((select array_agg(x ->> 'act') from jsonb_array_elements(r) x) = array[q2::text, q3::text], 'the stale ends (five and seven days) are gone, in order: ' || (select string_agg(x ->> 'line', ',') from jsonb_array_elements(r) x));
   perform pg_temp.expect(r #> '{0,lastDay}' = 'true'::jsonb and r #> '{1,lastDay}' = 'false'::jsonb, 'the fourth day is the last day, yesterday is not: ' || r::text);
-  perform pg_temp.expect((r #>> '{0,carried}')::integer = 2 and (r #>> '{1,carried}')::integer = 1 and (r #>> '{0,answers}')::integer = 0 and r #> '{0,newest}' = 'null'::jsonb, 'carried and no answers: ' || r::text);
+  perform pg_temp.expect((r #>> '{0,carried}')::integer = 2 and (r #>> '{1,carried}')::integer = 1 and r #> '{0,newest}' = 'null'::jsonb, 'carried and no answers: ' || r::text);
   -- Someone answers the stale one: its newest activity is now recent, so it comes back, and its last day is later.
   qans := tests.post(ann, tq, 'An answer to everything.', t_at - interval '2 days');
   r := staff_loose_ends('lq-boss', t_at, 5);
   perform pg_temp.expect((select array_agg(x ->> 'act') from jsonb_array_elements(r) x) = array[q1::text, q2::text, q3::text, q4::text], 'an answer renews every end it comes after: ' || (select string_agg(x ->> 'line', ',') from jsonb_array_elements(r) x));
-  perform pg_temp.expect(r #>> '{0,newest,name}' = 'Lq Ann' and (r #>> '{0,answers}')::integer = 1 and (r #>> '{0,newest,at}')::timestamptz = t_at - interval '2 days' and r #> '{0,lastDay}' = 'false', 'the answer is the newest activity: ' || (r -> 0)::text);
+  perform pg_temp.expect(r #>> '{0,newest,name}' = 'Lq Ann' and (r #>> '{0,newest,at}')::timestamptz = t_at - interval '2 days' and r #> '{0,lastDay}' = 'false', 'the answer is the newest activity: ' || (r -> 0)::text);
   -- Three days after that answer is the last day (answered 2 days before `at`, days = 5: the fifth day is 3 days on).
   perform pg_temp.expect(staff_loose_ends('lq-boss', t_at + interval '2 days', 5) -> 0 ->> 'lastDay' = 'true' and jsonb_array_length(staff_loose_ends('lq-boss', t_at + interval '3 days', 5)) = 0, 'it ages on from the answer');
   perform pg_temp.expect(staff_loose_ends('lq-nobody', t_at, 5) = '[]'::jsonb, 'a persona with no written row has no loose ends');
   perform pg_temp.expect(staff_loose_ends('lq-boss', '2020-01-01T00:00:00Z', 5) = '[]'::jsonb, 'before any row there is nothing');
+end $$;
+
+-- A loose end early in a busy thread: one persona end on an Act followed by 4,000 posts of another character. The facts read only the newest answer, so the read stops at the first shown post however many follow
+-- (an exact count walked every later post, each probed in acts_public: 80,321 buffers measured here, 36,505 and 405 ms on a reviewer's run; reading one answer measured 587, the thread's seq range and the persona's
+-- days). The bound, 2,000, is well under the walk and over the read. The keys carry no count.
+create function pg_temp.buffers_of(call_sql text) returns bigint language plpgsql as $$
+declare plan jsonb;
+begin
+  execute call_sql;
+  execute 'explain (analyze, buffers, format json) ' || call_sql into plan;
+  return coalesce((plan -> 0 -> 'Plan' ->> 'Shared Hit Blocks')::bigint, 0) + coalesce((plan -> 0 -> 'Plan' ->> 'Shared Read Blocks')::bigint, 0);
+end $$;
+do $$
+declare
+  t_at timestamptz := '2026-12-02T09:23:00Z';
+  boss uuid; tb uuid := tests.thread('Lb Busy');
+  cy uuid := tests.character(tests.account('lb-cy'), 'Lb Cy');
+  lb uuid; m bigint; r jsonb; touched bigint;
+begin
+  insert into characters (name, staff, staff_kind, debuted_at) values ('Lb Boss', 'lb-boss', 'persona', now()) returning id into boss;
+  perform set_config('kayfabb.staff_writer', 'on', true);
+  lb := tests.post(boss, tb, 'Anyone?', t_at - interval '3 days');
+  insert into acts (character, kind, thread, payload, created_at)
+  select cy, 'post', tb, jsonb_build_object('body', 'Busy ' || g), t_at - interval '3 days' + g * interval '1 minute' from generate_series(1, 4000) g;
+  analyze acts;
+  m := pg_temp.meet('2026-12-02T00:23:00Z');
+  perform apply_recap(m, 'lb-boss', pg_temp.written('2026-12-01T00:23:00Z', '2026-12-02T00:23:00Z', '[]', jsonb_build_array(jsonb_build_object('act', lb, 'line', 'Busy one.'))), null, null);
+  r := staff_loose_ends('lb-boss', t_at, 5);
+  perform pg_temp.expect(jsonb_array_length(r) = 1 and r #>> '{0,newest,name}' = 'Lb Cy' and (r #>> '{0,newest,at}')::timestamptz = t_at - interval '3 days' + 4000 * interval '1 minute',
+    'the busy end''s newest answer is the thread''s last post: ' || r::text);
+  touched := pg_temp.buffers_of(format('select staff_loose_ends(%L, %L, 5)', 'lb-boss', t_at));
+  raise notice 'a loose end before 4,000 later posts touches % buffers', touched;
+  if touched > 2000 then raise exception 'a loose end before 4,000 later posts touches % buffers', touched; end if;
+  perform pg_temp.expect((select array_agg(k order by k) from jsonb_object_keys(r -> 0) k) = array['act', 'carried', 'lastDay', 'line', 'newest', 'raisedAt'], 'a busy end''s keys: ' || (select string_agg(k, ',') from jsonb_object_keys(r -> 0) k));
 end $$;
 
 -- The same functions called as the service role, as an Edge Function holds it.

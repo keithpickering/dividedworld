@@ -1027,7 +1027,7 @@ const diaryFixture = {
     slot: new Date(DIARY_AT - 30 * 3_600_000).toISOString(), stance: 'doubleDown' as const, about: null, reason: 'They cheered the road.', feeling: 'a little bruised',
     items: [{ line: 'I got teased about the road.', act: { kind: 'post', character: 'c-ann', name: 'Ann', staff: false, thread: 't-1', title: 'Best kart?', seq: 4, at: new Date(DIARY_AT - 40 * 3_600_000).toISOString(), text: 'Rainbow Road is overrated.' } }],
   }],
-  looseEnds: [{ act: 'a-77', line: 'Why is the road loved?', raisedAt: new Date(DIARY_AT - 72 * 3_600_000).toISOString(), carried: 3, answers: 0, newest: null, lastDay: false }],
+  looseEnds: [{ act: 'a-77', line: 'Why is the road loved?', raisedAt: new Date(DIARY_AT - 72 * 3_600_000).toISOString(), carried: 3, newest: null, lastDay: false }],
 };
 const WORDS = ['Your diary. Each entry is your own, written at the end of that day; the quoted words are from the board.', 'What you have left hanging:', 'Why is the road loved?', 'Rainbow Road is overrated.', 'Your stance toward the crowd since', 'you lean into what drew the reactions', 'They cheered the road.'];
 

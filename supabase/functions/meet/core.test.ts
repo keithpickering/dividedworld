@@ -1749,7 +1749,7 @@ test('the Boss\'s staff turn shows the Mod\'s new mood, and the posting list its
 });
 
 test('the Boss\'s own diary reaches its prompt: its latest day, its loose ends and its stance, read after the recaps', async () => {
-  const looseEnds = [{ act: DAY_ACT, line: 'Ann never answered about the pie', raisedAt: '2026-10-30T12:00:00Z', carried: 1, answers: 0, newest: null, lastDay: false }];
+  const looseEnds = [{ act: DAY_ACT, line: 'Ann never answered about the pie', raisedAt: '2026-10-30T12:00:00Z', carried: 1, newest: null, lastDay: false }];
   const d = fakeDb({ offices: { [BOSS]: 'boss' }, diaries: { [BOSS]: [diaryDay()] }, looseEnds: { [BOSS]: looseEnds } });
   const m = fakeModels(withRecaps(answer([])));
   const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);

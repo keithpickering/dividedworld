@@ -150,7 +150,6 @@ export interface LooseEndFacts {
   readonly line: string;
   readonly raisedAt: string;
   readonly carried: number;
-  readonly answers: number;
   readonly newest: { readonly name: string; readonly at: string } | null;
   readonly lastDay: boolean;
 }

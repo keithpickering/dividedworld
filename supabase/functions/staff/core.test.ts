@@ -719,7 +719,7 @@ test('learnMod: the diary, loose ends and the last recap are read; the notes sin
   const act = { kind: 'post', character: 'c-ann', name: 'Ann', staff: false, thread: 't-1', title: 'Best kart?', seq: 4, at: '2026-11-03T12:00:00.000Z', text: 'Rainbow Road is overrated.' };
   const row = {
     days: [{ slot: '2026-11-03T22:00:00.000Z', stance: 'listen', about: null, reason: 'They booed.', feeling: null, items: [{ line: 'Ann teased me.', act }] }],
-    loose: [{ act: 'a-77', line: 'Why is the road loved?', raisedAt: '2026-11-01T00:00:00.000Z', carried: 3, answers: 0, newest: null, lastDay: false }],
+    loose: [{ act: 'a-77', line: 'Why is the road loved?', raisedAt: '2026-11-01T00:00:00.000Z', carried: 3, newest: null, lastDay: false }],
     last: { until: '2026-11-03T22:00:00.000Z', at: '2026-11-03T22:05:00.000Z' },
   };
   const calls: { fn: string; args: Record<string, unknown> }[] = [];

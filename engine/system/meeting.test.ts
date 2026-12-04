@@ -2110,7 +2110,7 @@ test('an answer whose orders carry memory, and one whose self part carries memor
 });
 
 test('the Boss\'s prompt shows its stance line, its latest entry and its loose ends, and no "Your notes"; the memory and profile are not asked for', () => {
-  const looseEnds = [{ act: BOARD, line: 'Ann never answered about the pie', raisedAt: '2026-10-30T12:00:00Z', carried: 1, answers: 0, newest: null, lastDay: false }];
+  const looseEnds = [{ act: BOARD, line: 'Ann never answered about the pie', raisedAt: '2026-10-30T12:00:00Z', carried: 1, newest: null, lastDay: false }];
   const served = meetingSystemPrompt({ ...bossFacts, day: diaryDay(), looseEnds, see: { now: Date.parse('2026-11-01T12:00:00Z'), seen: () => null } });
   assert.match(served, /Your stance toward the crowd since .*you adjust toward what the crowd wants, because: the crowd groaned at my last ruling/);
   assert.ok(served.includes('wary of the thread') && served.includes('Closed the pie thread early'), served);

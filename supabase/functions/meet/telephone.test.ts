@@ -126,7 +126,7 @@ function fakeDb(who: Player) {
           const days = written(String(args.at)).slice(-Number(args.days));
           return days.map((d) => ({ slot: d.slot, stance: d.stance, about: shown(d.about), reason: d.reason, feeling: d.entry.feeling, items: d.entry.items.map((i: { line: string; act: string }) => ({ line: i.line, act: shown(i.act) })) })) as T;
         }
-        // 0473's staff_loose_ends: the newest written day's ends the board still shows, `carried` the written days naming each, `answers` and `newest` the replies before `at`.
+        // 0473's staff_loose_ends: the newest written day's ends the board still shows, `carried` the written days naming each, `newest` the newest reply before `at`.
         case 'staff_loose_ends': {
           const at = String(args.at);
           const mine = written(at);
@@ -139,7 +139,7 @@ function fakeDb(who: Player) {
             const newest = ans.sort((x, y) => y[1].at - x[1].at)[0];
             const activity = newest ? newest[1].at : raised;
             if (Date.parse(at) - activity >= span) return [];
-            return [{ act: e.act, line: e.line, raisedAt: iso(raised), carried: mine.filter((d) => d.loose?.some((l) => l.act === e.act)).length, answers: ans.length,
+            return [{ act: e.act, line: e.line, raisedAt: iso(raised), carried: mine.filter((d) => d.loose?.some((l) => l.act === e.act)).length,
               newest: newest ? { name: NAMES[newest[1].character], at: iso(newest[1].at) } : null, lastDay: Date.parse(at) + DAY - activity >= span }];
           }) as T;
         }

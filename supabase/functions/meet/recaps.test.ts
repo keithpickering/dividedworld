@@ -204,7 +204,7 @@ test('the Boss gets a recap like any persona, and a Boss with no memory reads th
 });
 
 test('a written day is applied with its entry, loose ends, stance, reason and profile, and no memory where the answer changed none', async () => {
-  const d = fakeDb({ records: { [MOD!]: busy() }, loose: { [MOD!]: [{ act: ACT, line: 'Ann never answered.', raisedAt: '2026-10-30T00:00:00Z', carried: 1, answers: 0, newest: null, lastDay: false }] } });
+  const d = fakeDb({ records: { [MOD!]: busy() }, loose: { [MOD!]: [{ act: ACT, line: 'Ann never answered.', raisedAt: '2026-10-30T00:00:00Z', carried: 1, newest: null, lastDay: false }] } });
   const m = fakeModels(() => written({ loose: [{ act: ACT, line: 'Still waiting on Ann.' }], about: ACT }));
   await go(d, m, { offices: { [MOD!]: 'mod' } });
   const a = d.applied[0]!;
