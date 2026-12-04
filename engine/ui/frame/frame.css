@@ -512,6 +512,18 @@ html[data-kb-float='sheet'] .kb-frame {
   overflow: clip;
 }
 
+:root {
+  /*
+   * The board's frame round the HUD, in the steps: the bar's page margins are the board's 36px and 34px (its columns, 1370px, fill the 1440px page
+   * between them) and the plate stands 40px down. Each is the nearest step and the one the nearest step is short of (the xl step and the 2xs or 3xs
+   * under it; the xl and the xs), so the board's columns, the cards' fan and the peek that stand from them keep their places, which a single step
+   * (32px for both margins, 48px for the plate) would move by 4px and 8px (docs/plans/2026-12-03-glass-language-design.md section 10).
+   */
+  --kb-hud-pad-left: calc(var(--kb-glass-space-xl) + var(--kb-glass-space-2xs));
+  --kb-hud-pad-right: calc(var(--kb-glass-space-xl) + var(--kb-glass-space-3xs));
+  --kb-hud-plate-top: calc(var(--kb-glass-space-xl) + var(--kb-glass-space-xs));
+}
+
 .kb-hud-bar {
   position: relative;
   display: grid;
@@ -522,7 +534,7 @@ html[data-kb-float='sheet'] .kb-frame {
   max-width: 1440px;
   margin: 0 auto;
   box-sizing: border-box;
-  padding: 0 34px 0 36px;
+  padding: 0 var(--kb-hud-pad-right) 0 var(--kb-hud-pad-left);
   pointer-events: auto;
 }
 
@@ -530,7 +542,7 @@ html[data-kb-float='sheet'] .kb-frame {
 
 .kb-hud-plate {
   grid-column: 1;
-  margin-top: 2.5rem;
+  margin-top: var(--kb-hud-plate-top);
 }
 
 .kb-hud-plate--cast,
@@ -566,15 +578,32 @@ html[data-kb-float='sheet'] .kb-frame {
  * (the name 10px down, the class line under it, the mask picker under that), so a larger text size
  * grows the plate and stacks them rather than laying one over another.
  */
-:where(:root:not([data-kb-layout='phone'])) .kb-hud-plate--cast > .kb-hud-plate-in {
+:where(:root:not([data-kb-layout='phone'])) .kb-hud-plate--cast:where(:not(.kb-hud-plate--door)) > .kb-hud-plate-in {
   position: relative;
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
+  /*
+   * Two columns: the avatar's room (the spacer below, as wide as the avatar and the step it stands in from the plate's edge) and the words, a
+   * step apart, in rows from the top. The avatar is 5.25rem wide so it grows with the text, which a length written as padding could not follow
+   * now that spacing is a step in px; the room beside it is its own width, so the words are never laid over it.
+   */
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  column-gap: var(--kb-glass-space-s);
   min-height: 9.375rem;
-  /* Its words start 12px past the avatar, which is 22px in and 5.25rem wide: 118px at 100% text. */
-  padding: 0.625rem 16px 0.625rem calc(22px + 5.25rem + 12px);
+  padding: var(--kb-glass-space-s) var(--kb-glass-space-m) var(--kb-glass-space-s) 0;
   transform: skewX(calc(var(--kb-glass-skew) * -1));
+}
+
+:where(:root:not([data-kb-layout='phone'])) .kb-hud-plate--cast:where(:not(.kb-hud-plate--door)) > .kb-hud-plate-in::before {
+  content: '';
+  grid-column: 1;
+  grid-row: 1;
+  width: calc(var(--kb-glass-space-l) + 5.25rem);
+}
+
+:where(:root:not([data-kb-layout='phone'])) .kb-hud-plate--cast:where(:not(.kb-hud-plate--door)) > .kb-hud-plate-in > :not(.kb-hud-avatar) {
+  grid-column: 2;
 }
 
 :where(:root:not([data-kb-layout='phone'])) .kb-hud-plate--cast .kb-hud-who {
@@ -587,7 +616,7 @@ html[data-kb-float='sheet'] .kb-frame {
 
 .kb-hud-plate--cast .kb-hud-avatar {
   position: absolute;
-  left: 22px;
+  left: var(--kb-glass-space-l);
   top: 1.9375rem;
 }
 
@@ -611,16 +640,16 @@ html[data-kb-float='sheet'] .kb-frame {
 }
 
 .kb-hud-avatar .kb-avatar-none {
-  font-size: var(--kb-glass-size-display-s);
+  font-size: var(--kb-glass-type-subhead-size);
 }
 
 .kb-hud-name {
   align-self: flex-start;
   max-width: 100%;
-  font-size: var(--kb-glass-size-title);
-  font-size: min(var(--kb-glass-size-title), calc(205cqw / var(--kb-name-chars, 8)));
-  line-height: 1;
-  letter-spacing: 0.5px;
+  font-size: var(--kb-glass-type-title-size);
+  font-size: min(var(--kb-glass-type-title-size), calc(205cqw / var(--kb-name-chars, 8)));
+  line-height: var(--kb-glass-leading-solid);
+  letter-spacing: var(--kb-glass-tracking-hair);
   color: var(--kb-glass-text);
   text-shadow: 0 0 18px color-mix(in srgb, var(--kb-glass-neon) 55%, transparent);
   overflow: hidden;
@@ -629,25 +658,25 @@ html[data-kb-float='sheet'] .kb-frame {
 }
 
 :where(:root:not([data-kb-layout='phone'])) .kb-hud-class-line {
-  margin: 0.5rem 0 0 2px;
+  margin: var(--kb-glass-space-xs) 0 0 var(--kb-glass-space-3xs);
 }
 
 .kb-hud-class-line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 700;
+  gap: var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
   line-height: normal;
-  letter-spacing: 1.5px;
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
 }
 
 /* The class tag, skewed as a tag (base.css) with its word, as the board sets it, in its class's own fill and ink. */
 .kb-hud-class {
   display: inline-block;
-  padding: 0 8px;
+  padding: 0 var(--kb-glass-space-xs);
   background: var(--kb-hud-class-fill);
   color: var(--kb-hud-class-ink);
 }
@@ -672,19 +701,19 @@ button.kb-hud-class:focus-visible {
 
 .kb-hud-hidden {
   display: inline-block;
-  padding: 0 6px;
+  padding: 0 var(--kb-glass-space-xs);
   border: 1px solid currentColor;
   color: var(--kb-glass-text-2);
-  font-size: var(--kb-glass-size-label);
-  font-weight: 700;
-  letter-spacing: 1.5px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
 }
 
 .kb-hud-secret {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--kb-glass-space-xs);
   color: var(--kb-glass-text-2);
 }
 
@@ -717,7 +746,7 @@ button.kb-hud-secret:focus-visible {
 
 /* The Reveal's done line, in the plate under the class line; empty, it takes no room. */
 .kb-hud-flash {
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size);
   color: var(--kb-glass-text-2);
 }
 
@@ -726,16 +755,16 @@ button.kb-hud-secret:focus-visible {
 }
 
 :where(:root:not([data-kb-layout='phone'])) .kb-hud-swap {
-  margin: 0.75rem 0 0 2px;
+  margin: var(--kb-glass-space-s) 0 0 var(--kb-glass-space-3xs);
   flex-wrap: wrap;
 }
 
 .kb-hud-swap {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: var(--kb-glass-size-label);
-  letter-spacing: 1px;
+  gap: var(--kb-glass-space-s);
+  font-size: var(--kb-glass-type-label-size);
+  letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
   color: var(--kb-glass-text-2);
 }
@@ -750,22 +779,22 @@ button.kb-hud-secret:focus-visible {
   min-width: 0;
   max-width: 12em;
   font: inherit;
-  font-size: 1.375rem;
-  font-weight: 700;
-  letter-spacing: 0.5px;
+  font-size: var(--kb-glass-type-read-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-tight);
   text-transform: none;
   color: var(--kb-glass-text);
   background: var(--kb-glass-field);
   border: 1px solid var(--kb-glass-neon);
   border-radius: 0;
-  padding: 0 8px;
+  padding: 0 var(--kb-glass-space-xs);
 }
 
 /* ---- the aura, in the tab ---- */
 
 .kb-hud-aura {
   grid-column: 3;
-  margin-top: 0.625rem;
+  margin-top: var(--kb-glass-space-s);
 }
 
 .kb-hud-aura-legend {
@@ -773,21 +802,21 @@ button.kb-hud-secret:focus-visible {
   justify-content: space-between;
   align-items: baseline;
   margin: 0;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 700;
-  letter-spacing: 3px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
   color: var(--kb-glass-text-2);
 }
 
 .kb-hud-aura-ghost {
-  letter-spacing: 1px;
+  letter-spacing: var(--kb-glass-tracking-open);
   color: var(--kb-glass-estimate);
 }
 
 .kb-hud-orbs {
   display: block;
-  margin-top: 8px;
+  margin-top: var(--kb-glass-space-xs);
   color: inherit;
   text-decoration: none;
 }
@@ -807,7 +836,7 @@ button.kb-hud-secret:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 10px;
+  gap: var(--kb-glass-space-s);
 }
 
 .kb-hud-orbs .kb-orbs-row {
@@ -815,27 +844,27 @@ button.kb-hud-secret:focus-visible {
 }
 
 .kb-hud-orbs .kb-orbs-figures {
-  gap: 10px;
+  gap: var(--kb-glass-space-s);
 }
 
 .kb-hud-orbs .kb-orbs-figure {
-  font-size: 2.875rem;
-  line-height: 1;
+  font-size: var(--kb-glass-type-heading-size);
+  line-height: var(--kb-glass-leading-solid);
   text-shadow: 0 0 20px color-mix(in srgb, var(--kb-glass-ready) 50%, transparent);
 }
 
 .kb-hud-orbs .kb-orbs-cap,
 .kb-hud-orbs .kb-orbs-pending,
 .kb-hud-orbs .kb-orbs-over {
-  font-size: 1.375rem;
-  font-weight: 700;
+  font-size: var(--kb-glass-type-read-size);
+  font-weight: var(--kb-glass-weight-strong);
   line-height: normal;
 }
 
 .kb-hud-orbs .kb-orbs-pending,
 .kb-hud-orbs .kb-orbs-over {
   margin-left: auto;
-  padding: 0 8px;
+  padding: 0 var(--kb-glass-space-xs);
   text-transform: uppercase;
   border: 1px dashed color-mix(in srgb, var(--kb-glass-estimate) 70%, transparent);
 }
@@ -845,17 +874,17 @@ button.kb-hud-secret:focus-visible {
 /*
  * The right side stands in two rows, the clock and Alerts over Menu and Hand, set on the glass's own lean: the lower row is moved left by the
  * skew's run over one row's step, so Hand's slanted edge carries on down from Alerts' and Menu's from the clock, one leaning column rather than
- * two upright stacks. The two rows are centered on the plate (2.5rem down and 9.375rem tall), so the corner balances the plate across the bar.
+ * two upright stacks. The two rows are centered on the plate (40px down and 9.375rem tall), so the corner balances the plate across the bar.
  * They are :root's, since the arc and the peek (below) stand over Hand from boxes of their own and read the same place.
  */
 :root {
   /* Between the rows, and between Menu and Hand: one step, so the four read as one group. */
-  --kb-hud-side-gap: 1.25rem;
-  --kb-hud-side-col-gap: 20px;
-  /* Alerts' top: the rows' 7.75rem (two 3.25rem buttons and the gap) centered in the plate's 9.375rem. */
-  --kb-hud-side-top: calc(2.5rem + (9.375rem - 2 * 3.25rem - var(--kb-hud-side-gap)) / 2);
-  /* The clock stands 0.625rem above Alerts, so its time sits level with the bell's word. */
-  --kb-hud-clock-top: calc(var(--kb-hud-side-top) - 0.625rem);
+  --kb-hud-side-gap: var(--kb-glass-space-l);
+  --kb-hud-side-col-gap: var(--kb-glass-space-l);
+  /* Alerts' top: the rows' height (two 3.25rem buttons and the gap) centered in the plate's 9.375rem. */
+  --kb-hud-side-top: calc(var(--kb-hud-plate-top) + (9.375rem - 2 * 3.25rem - var(--kb-hud-side-gap)) / 2);
+  /* The clock stands a step above Alerts, so its time sits level with the bell's word. */
+  --kb-hud-clock-top: calc(var(--kb-hud-side-top) - var(--kb-glass-space-s));
   --kb-hud-row-top: calc(var(--kb-hud-side-top) + 3.25rem + var(--kb-hud-side-gap));
   /* How far the lower row stands left of the upper: the skew's run over one row's step (about 13px at 100% text). */
   --kb-hud-lean: calc(tan(calc(var(--kb-glass-skew) * -1)) * (3.25rem + var(--kb-hud-side-gap)));
@@ -877,23 +906,26 @@ button.kb-hud-secret:focus-visible {
   max-width: calc(var(--kb-hud-row-width) - 170px - 4.6px - 16px);
   /* The clock's calm is its box, so the box is its words' width, and the hand's fan lies on nothing of it. */
   width: fit-content;
-  /* Over Menu's leaning edge: Menu's left plus the lean, which is the row's width short of the column's right. */
-  margin: var(--kb-hud-clock-top) 0 0 calc(100% - var(--kb-hud-row-width));
+  /* Over Menu's leaning edge: Menu's left plus the lean, which is the row's width short of the column's right. It is placed, not spaced (the corner's measures are the buttons' own widths), so it stands off the column's corner and takes no margin. */
+  margin: 0;
+  position: relative;
+  top: var(--kb-hud-clock-top);
+  left: calc(100% - var(--kb-hud-row-width));
 }
 
 .kb-hud-clock-label {
-  font-size: var(--kb-glass-size-label);
-  font-weight: 700;
-  letter-spacing: 3px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
   color: var(--kb-glass-text-2);
 }
 
 .kb-hud-clock-time {
   /* The settlement's day and time ("Oct 30, 8:17 AM") in 240px, where the board's countdown is shorter and 44px. */
-  font-size: 2.125rem;
-  font-weight: 800;
-  line-height: 1;
+  font-size: var(--kb-glass-type-title-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-solid);
   color: var(--kb-glass-pale);
   text-shadow: 0 0 16px color-mix(in srgb, var(--kb-glass-neon) 70%, transparent);
 }
@@ -917,7 +949,7 @@ button.kb-hud-secret:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: var(--kb-glass-space-s);
   width: 170px;
   height: 3.25rem;
   color: var(--kb-glass-text);
@@ -929,11 +961,11 @@ button.kb-hud-secret:focus-visible {
 
 .kb-hud-alerts-word {
   font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-size-lead);
+  font-size: var(--kb-glass-type-lead-size);
   /* Anton has the one weight; a link inherits the page's 600, which no face is loaded at. */
-  font-weight: 400;
-  line-height: 1;
-  letter-spacing: 1px;
+  font-weight: var(--kb-glass-weight-display);
+  line-height: var(--kb-glass-leading-solid);
+  letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
 }
 
@@ -942,10 +974,10 @@ button.kb-hud-secret:focus-visible {
 }
 
 .kb-hud-alerts-count {
-  padding: 2px 8px;
-  font-size: 1.375rem;
-  font-weight: 800;
-  line-height: 1;
+  padding: var(--kb-glass-space-3xs) var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-read-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-solid);
   color: var(--kb-glass-ink-ready);
   background: var(--kb-glass-ready);
 }
@@ -975,8 +1007,12 @@ button.kb-hud-secret:focus-visible {
   white-space: nowrap;
   pointer-events: none;
   font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-size-phone-display);
   text-transform: uppercase;
+}
+
+/* The probe is drawn only where the name is the phone's picker (Hud.tsx), in the picker's size. */
+:where(:root[data-kb-layout='phone']) .kb-hud-name-probe {
+  font-size: var(--kb-glass-type-subhead-size);
 }
 
 .kb-hud-menu-glyph {
@@ -989,7 +1025,7 @@ button.kb-hud-secret:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: var(--kb-glass-space-s);
   height: 3.25rem;
   padding: 0;
   font: inherit;
@@ -999,10 +1035,10 @@ button.kb-hud-secret:focus-visible {
 .kb-hud-menu > span,
 .kb-hud-hand > span:first-child {
   font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-size-lead);
-  font-weight: 400;
-  line-height: 1;
-  letter-spacing: 1px;
+  font-size: var(--kb-glass-type-lead-size);
+  font-weight: var(--kb-glass-weight-display);
+  line-height: var(--kb-glass-leading-solid);
+  letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
 }
 
@@ -1023,12 +1059,12 @@ button.kb-hud-secret:focus-visible {
 
 /* Menu's key cap: the key for the eye; for a screen reader it is the button's aria-keyshortcuts. */
 .kb-hud-key {
-  padding: 0 6px;
+  padding: 0 var(--kb-glass-space-xs);
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  line-height: 1.25;
-  letter-spacing: 1px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
+  letter-spacing: var(--kb-glass-tracking-open);
   color: var(--kb-glass-pale);
   border: 1px solid var(--kb-glass-pale);
 }
@@ -1047,10 +1083,10 @@ button.kb-hud-secret:focus-visible {
  * fill; at 1.3em it sits inside with room to spare.
  */
 .kb-hud-hand-count {
-  padding: 0 8px;
-  font-size: 1.375rem;
-  font-weight: 800;
-  line-height: 1.3;
+  padding: 0 var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-read-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
   color: var(--kb-glass-salty-text);
   background: var(--kb-glass-ink-salty);
 }
@@ -1060,10 +1096,10 @@ button.kb-hud-secret:focus-visible {
   display: inline-flex;
   align-items: center;
   min-height: 52px;
-  padding: 0 20px;
+  padding: 0 var(--kb-glass-space-l);
   font-family: var(--kb-glass-font-display);
-  font-weight: 400;
-  font-size: var(--kb-glass-size-lead);
+  font-weight: var(--kb-glass-weight-display);
+  font-size: var(--kb-glass-type-lead-size);
   text-transform: uppercase;
   text-decoration: none;
   color: var(--kb-glass-text-hi);
@@ -1087,17 +1123,19 @@ button.kb-hud-secret:focus-visible {
 :where(:root:not([data-kb-layout='phone'])) .kb-hud-plate--door > .kb-hud-plate-in {
   position: relative;
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
   min-height: 9.375rem;
-  padding: 1.25rem 0 0.625rem 0;
+  padding: var(--kb-glass-space-l) 0 var(--kb-glass-space-s) 0;
   transform: skewX(calc(var(--kb-glass-skew) * -1));
 }
 
 .kb-hud-door {
   display: flex;
   align-items: flex-start;
-  gap: 16px;
+  gap: var(--kb-glass-space-m);
   min-width: 0;
-  padding: 0 0 0 22px;
+  padding: 0 0 0 var(--kb-glass-space-l);
 }
 
 .kb-hud-door-mark {
@@ -1110,28 +1148,25 @@ button.kb-hud-secret:focus-visible {
   border: 2px solid var(--kb-glass-neon);
   box-shadow: 0 0 16px color-mix(in srgb, var(--kb-glass-neon) 60%, transparent);
   background: var(--kb-glass-field-2);
-  font-family: var(--kb-glass-font-display);
-  font-weight: 400;
-  /* 54px at 100% text, as board 17 draws the mark in its 84px box. */
-  font-size: 3.375rem;
+  /* The headline role (the display face's own weight with it): 52px at 100% text, where board 17 draws the mark at 54 in its 84px box. */
+  font: var(--kb-glass-type-headline);
   color: var(--kb-glass-text);
 }
 
 .kb-hud-door-words {
   min-width: 0;
   /* The plate's slanted edge runs in toward the foot, so a long line (an instance's pitch can be a sentence) clears it by wrapping early rather than touching the neon border. */
-  padding-right: 1.75rem;
+  padding-right: var(--kb-glass-space-xl);
 }
 
 .kb-hud-door-title {
   margin: 0;
   /* 30px at 100% text, as board 17 draws it: one line in the plate's 420px, where the 34px a mask's name has runs to two. */
-  font-size: 1.875rem;
+  font-size: var(--kb-glass-type-subhead-size);
   width: fit-content;
   max-width: 100%;
-  font-weight: 400;
-  line-height: 1;
-  letter-spacing: 0.5px;
+  line-height: var(--kb-glass-leading-solid);
+  letter-spacing: var(--kb-glass-tracking-tight);
   color: var(--kb-glass-text);
   text-shadow: 0 0 18px color-mix(in srgb, var(--kb-glass-neon) 55%, transparent);
   overflow-wrap: anywhere;
@@ -1142,17 +1177,17 @@ button.kb-hud-secret:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--kb-glass-space-xs);
   margin: 0;
-  font-size: var(--kb-glass-size-label);
-  line-height: 1.25;
+  font-size: var(--kb-glass-type-label-size);
+  line-height: var(--kb-glass-leading-snug);
   color: var(--kb-glass-text);
 }
 
 .kb-hud-door-line {
-  margin: 0.5rem 0 0;
-  font-size: var(--kb-glass-size-label);
-  line-height: 1.25;
+  margin: var(--kb-glass-space-xs) 0 0;
+  font-size: var(--kb-glass-type-label-size);
+  line-height: var(--kb-glass-leading-snug);
   color: var(--kb-glass-text-2);
 }
 
@@ -1160,8 +1195,8 @@ button.kb-hud-secret:focus-visible {
 .kb-hud-sockets {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.875rem;
-  margin-top: 0.75rem;
+  gap: var(--kb-glass-space-m);
+  margin-top: var(--kb-glass-space-s);
 }
 
 .kb-hud-socket {
@@ -1176,10 +1211,10 @@ button.kb-hud-secret:focus-visible {
 
 .kb-hud-aura-line {
   max-width: 27.5rem;
-  margin: 0.75rem 0 0;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 600;
-  line-height: 1.3;
+  margin: var(--kb-glass-space-s) 0 0;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-regular);
+  line-height: var(--kb-glass-leading-snug);
   color: var(--kb-glass-text-2);
 }
 
@@ -1188,21 +1223,21 @@ button.kb-hud-secret:focus-visible {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 12px;
-  margin-top: 3.25rem;
+  gap: var(--kb-glass-space-s);
+  margin-top: var(--kb-glass-space-2xl);
   min-width: 0;
 }
 
 .kb-hud-door-note {
   margin: 0;
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size);
   color: var(--kb-glass-text-2);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-door {
   grid-column: 1 / -1;
   grid-row: 1;
-  gap: 12px;
+  gap: var(--kb-glass-space-s);
   padding: 0;
 }
 
@@ -1210,11 +1245,11 @@ button.kb-hud-secret:focus-visible {
   width: 44px;
   height: 44px;
   box-shadow: 0 0 12px color-mix(in srgb, var(--kb-glass-neon) 60%, transparent);
-  font-size: var(--kb-glass-size-phone-display);
+  font-size: var(--kb-glass-type-subhead-size);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-door-title {
-  font-size: var(--kb-glass-size-phone-display);
+  font-size: var(--kb-glass-type-subhead-size);
   /*
    * The title's line is one em tall, and the display face's glyph box (Anton: ascent about 1.18em and descent about 0.33em) is about half an
    * em taller, a quarter above and a quarter below, so the box
@@ -1227,8 +1262,8 @@ button.kb-hud-secret:focus-visible {
 
 :where(:root[data-kb-layout='phone']) .kb-hud-door-line,
 :where(:root[data-kb-layout='phone']) .kb-hud-door-note {
-  margin-top: 4px;
-  font-size: var(--kb-glass-size-phone-small);
+  margin-top: var(--kb-glass-space-2xs);
+  font-size: var(--kb-glass-type-label-size);
 }
 
 /* The phone's sheet has no notch: the mark and the prompt, then the way in. */
@@ -1238,8 +1273,8 @@ button.kb-hud-secret:focus-visible {
 
 /* The door and the actions stand one above the other on the phone, a row gap apart; the bar's own row gap. */
 :where(:root[data-kb-layout='phone']) .kb-hud-bar {
-  --kb-hud-row-gap: 8px;
-  --kb-hud-pad-top: 8px;
+  --kb-hud-row-gap: var(--kb-glass-space-xs);
+  --kb-hud-pad-top: var(--kb-glass-space-xs);
 }
 
 /* Register fills the sheet's width; under it the note and Sign in share a line, as the Phone board draws them. */
@@ -1249,7 +1284,7 @@ button.kb-hud-secret:focus-visible {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px 16px;
+  gap: var(--kb-glass-space-xs) var(--kb-glass-space-m);
   margin-top: 0;
 }
 
@@ -1306,7 +1341,7 @@ button.kb-hud-secret:focus-visible {
   /* The HUD's own height as the window draws it (Hud.tsx measures it), in the HUD's own px, so the fan is placed from the HUD's top at any text size. */
   height: max(13.25rem, calc(var(--kb-hud-measured, 0px) / var(--kb-board-scale, 1)));
   margin: 0 auto;
-  padding: 0 34px 0 36px;
+  padding: 0 var(--kb-hud-pad-right) 0 var(--kb-hud-pad-left);
   zoom: var(--kb-board-scale, 1);
   background: transparent;
   pointer-events: none;
@@ -1448,15 +1483,15 @@ button.kb-hud-secret:focus-visible {
   max-width: 1440px;
   height: max(13.25rem, calc(var(--kb-hud-measured, 0px) / var(--kb-board-scale, 1)));
   margin: 0 auto;
-  padding: 0 34px 0 36px;
+  padding: 0 var(--kb-hud-pad-right) 0 var(--kb-hud-pad-left);
   zoom: var(--kb-board-scale, 1);
   pointer-events: none;
 }
 
 .kb-hand-peek-card {
   position: absolute;
-  /* Over the hand button as a card at x 0 stands: the peek is not a grid and its absolute card is placed from its padding box, so the hand button's left is the bar's 34px padding, the lean and its 170px short of the right edge. */
-  left: calc(100% - 204px - var(--kb-hud-lean));
+  /* Over the hand button as a card at x 0 stands: the peek is not a grid and its absolute card is placed from its padding box, so the hand button's left is the bar's right padding, the lean and its 170px short of the right edge. */
+  left: calc(100% - 170px - var(--kb-hud-pad-right) - var(--kb-hud-lean));
   top: -90px;
   pointer-events: none;
 }
@@ -1472,14 +1507,14 @@ button.kb-hud-secret:focus-visible {
   /* Anchored to the card's right edge, so the plate stays inside the window where the card stands near it. */
   right: -40px;
   top: -38px;
-  padding: 2px 12px;
+  padding: var(--kb-glass-space-3xs) var(--kb-glass-space-s);
   background: var(--kb-glass-ground);
   border: 1px solid var(--kb-glass-salty);
   box-shadow: 0 0 14px color-mix(in srgb, var(--kb-glass-salty) 60%, transparent);
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size);
   font-style: italic;
-  font-weight: 800;
-  letter-spacing: 1.5px;
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   line-height: normal;
   text-transform: uppercase;
   white-space: nowrap;
@@ -1489,13 +1524,13 @@ button.kb-hud-secret:focus-visible {
 
 :where(:root:not([data-kb-layout='phone'])) .kb-hand-empty {
   position: absolute;
-  right: 34px;
+  right: var(--kb-hud-pad-right);
   bottom: calc(13.25rem + 12px);
   box-sizing: border-box;
   width: 360px;
   margin: 0;
-  padding: 12px 16px;
-  line-height: 1.5;
+  padding: var(--kb-glass-space-s) var(--kb-glass-space-m);
+  line-height: var(--kb-glass-leading-open);
   pointer-events: auto;
   background: var(--kb-glass-sheet);
   border: 1px solid var(--kb-glass-neon);
@@ -1506,10 +1541,10 @@ button.kb-hud-secret:focus-visible {
   position: absolute;
   top: 8px;
   right: 8px;
-  padding: 0 8px;
-  font-size: 1.375rem;
-  font-weight: 800;
-  line-height: 1.3;
+  padding: 0 var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-read-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
   background: var(--kb-glass-ink-salty);
   color: var(--kb-glass-salty-text);
   pointer-events: none;
@@ -1538,24 +1573,24 @@ button.kb-hud-secret:focus-visible {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 10px 16px 0;
+  padding: var(--kb-glass-space-s) var(--kb-glass-space-m) 0;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-head {
   margin: 0;
-  font-size: 1.75rem;
-  line-height: 1;
-  letter-spacing: 0.5px;
+  font-size: var(--kb-glass-type-heading-size);
+  line-height: var(--kb-glass-leading-solid);
+  letter-spacing: var(--kb-glass-tracking-hair);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-head-count {
   /* The count stands in its own calm, a few px wider than its ink, which the heading's box does not reach. */
   display: inline-block;
-  margin: -4px;
-  padding: 4px;
+  margin: calc(-1 * var(--kb-glass-space-2xs));
+  padding: var(--kb-glass-space-2xs);
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-phone-display);
-  font-weight: 800;
+  font-size: var(--kb-glass-type-lead-size);
+  font-weight: var(--kb-glass-weight-strong);
   color: var(--kb-glass-salty-text);
 }
 
@@ -1594,8 +1629,8 @@ button.kb-hud-secret:focus-visible {
   scrollbar-width: none;
   list-style: none;
   margin: 0;
-  /* Half the row's width less half a card (104 / 2), so the first and the last card can stand in the middle; the top holds the lifted card: 14px and the 18% growth of 156px, rounded up. */
-  padding: 43px calc(50% - 52px) 56px;
+  /* Half the row's width less half a card (104 / 2: the 2xl and 2xs steps, 52px), so the first and the last card can stand in the middle, as Hand.tsx settles the row on them; the top holds the lifted card: 14px and the 18% growth of 156px (43px, the 2xl step with room to spare). */
+  padding: var(--kb-glass-space-2xl) calc(50% - var(--kb-glass-space-2xl) - var(--kb-glass-space-2xs)) var(--kb-glass-space-3xl);
   /* The bottom holds the arc: a card drops up to 40px (SWIPE_DROP_MAX) and turns 18deg (SWIPE_TURN_MAX), and a 104 by 156px card turned that far reaches 78 cos 18 + 52 sin 18 = 90.3px below its center, 12.3px past its own edge; 40 + 12.3 is 52.3, rounded up to 56, so overflow-y can stay hidden and no card is cut. */
 }
 
@@ -1615,26 +1650,25 @@ button.kb-hud-secret:focus-visible {
 
 /* The cards stand 66px apart (a 104px card, so 38px of overlap), and half a step more where a group changes. */
 :where(:root[data-kb-layout='phone']) .kb-hand-card + .kb-hand-card {
-  margin-left: -38px;
+  margin-left: calc(-1 * var(--kb-glass-space-xl));
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-card[data-kb-group-start] {
-  margin-left: -5px;
+  margin-left: calc(-1 * var(--kb-glass-space-2xs));
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-armed {
   right: auto;
   left: 8px;
   top: -14px;
-  font-size: var(--kb-glass-size-phone-small);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-times {
-  font-size: var(--kb-glass-size-phone-small);
+  font-size: var(--kb-glass-type-label-size);
   /* Under the corner's gem (the Postcard's rarity diamond, drawn over a 104px card's top 20px at its right) and the alignment tags (to 17px at its left), which stand over the art in the card's color: the count's plate is as dark as ink and stands clear of both. */
   top: 26px;
   /* A card turns as far as 18deg, and a turned line's box reaches past the plate's top and foot by half its width times sin 18 (3px for a two-digit count): the plate stands that far taller than the line, so the line's box lies on it whole. */
-  padding-block: 4px;
+  padding-block: var(--kb-glass-space-2xs);
 }
 
 /* The next card is above this one's right part (38px of it, the overlap) where this card is left of the middle, and the middle card above its own left part where it is right of it: the count stands on the side that is never covered. */
@@ -1645,29 +1679,29 @@ button.kb-hud-secret:focus-visible {
 
 :where(:root[data-kb-layout='phone']) .kb-hand-empty {
   position: relative;
-  margin: 14px 16px 0;
-  font-size: var(--kb-glass-size-phone-body);
-  line-height: 1.5;
+  margin: var(--kb-glass-space-m) var(--kb-glass-space-m) 0;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-says {
   position: relative;
-  margin: 12px 16px 0;
+  margin: var(--kb-glass-space-s) var(--kb-glass-space-m) 0;
   /* Three lines at the line height, so the sheet does not jump as the row moves. */
   min-height: 4.5em;
-  font-size: var(--kb-glass-size-phone-body);
-  font-weight: 600;
-  line-height: 1.5;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-regular);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-says b {
-  font-weight: 800;
+  font-weight: var(--kb-glass-weight-strong);
   color: var(--kb-glass-salty-text);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-vending {
-  margin: 12px 16px 0;
+  margin: var(--kb-glass-space-s) var(--kb-glass-space-m) 0;
 }
 
 /* ---- below the switch: the Phone board's HUD ---- */
@@ -1701,11 +1735,11 @@ button.kb-hud-secret:focus-visible {
   grid-template-columns: auto minmax(0, 1fr) auto auto auto;
   grid-template-rows: auto auto;
   align-items: center;
-  gap: var(--kb-hud-row-gap) 10px;
+  gap: var(--kb-hud-row-gap) var(--kb-glass-space-xs);
   height: auto;
   min-height: 0;
   /* Room under the last row, so at a larger text size its descenders are not cut at the window's foot. */
-  padding: var(--kb-hud-pad-top) 16px 0.25rem;
+  padding: var(--kb-hud-pad-top) var(--kb-glass-space-m) var(--kb-glass-space-2xs);
 }
 
 /*
@@ -1781,9 +1815,8 @@ button.kb-hud-secret:focus-visible {
   grid-row: 1;
   display: block;
   min-width: 0;
-  font-size: var(--kb-glass-size-phone-small);
-  font-weight: 600;
-  letter-spacing: 1.5px;
+  font-weight: var(--kb-glass-weight-regular);
+  letter-spacing: var(--kb-glass-tracking-label);
 }
 
 /*
@@ -1796,8 +1829,7 @@ button.kb-hud-secret:focus-visible {
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-swap .kb-hud-hidden {
-  margin-inline-start: 8px;
-  font-size: var(--kb-glass-size-phone-small);
+  margin-inline-start: var(--kb-glass-space-xs);
   line-height: normal;
 }
 
@@ -1812,10 +1844,7 @@ button.kb-hud-secret:focus-visible {
   max-width: none;
   min-height: 48px;
   padding: 0;
-  font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-size-phone-display);
-  font-weight: 400;
-  line-height: 1;
+  font: var(--kb-glass-type-subhead);
   text-transform: uppercase;
   background: transparent;
   border: 0;
@@ -1850,9 +1879,9 @@ button.kb-hud-secret:focus-visible {
   overflow: hidden;
   overflow-wrap: anywhere;
   font-family: var(--kb-glass-font-display);
-  font-size: max(var(--kb-glass-size-phone-small), calc(var(--kb-glass-size-phone-display) * var(--kb-hud-pick-fit, 1)));
-  font-weight: 400;
-  line-height: 1;
+  font-size: max(var(--kb-glass-type-label-size), calc(var(--kb-glass-type-subhead-size) * var(--kb-hud-pick-fit, 1)));
+  font-weight: var(--kb-glass-weight-display);
+  line-height: var(--kb-glass-leading-solid);
   letter-spacing: 0;
   text-transform: uppercase;
   color: var(--kb-glass-text);
@@ -1889,7 +1918,6 @@ button.kb-hud-secret:focus-visible {
 :where(:root[data-kb-layout='phone']) .kb-hud-make {
   grid-column: 1 / -1;
   min-height: 48px;
-  font-size: var(--kb-glass-size-phone-display);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-menu,
@@ -1898,7 +1926,7 @@ button.kb-hud-secret:focus-visible {
   width: auto;
   min-width: 60px;
   height: 48px;
-  padding: 0 6px;
+  padding: 0 var(--kb-glass-space-xs);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-menu {
@@ -1914,8 +1942,8 @@ button.kb-hud-secret:focus-visible {
 
 :where(:root[data-kb-layout='phone']) .kb-hud-menu > span,
 :where(:root[data-kb-layout='phone']) .kb-hud-hand > span:first-child {
-  font-size: 1.125rem;
-  letter-spacing: 0.5px;
+  font-size: var(--kb-glass-type-body-size);
+  letter-spacing: var(--kb-glass-tracking-tight);
 }
 
 /*
@@ -1942,16 +1970,16 @@ button.kb-hud-secret:focus-visible {
   position: absolute;
   top: -6px;
   right: -8px;
-  padding: 0 6px;
-  font-size: var(--kb-glass-size-phone-small);
-  line-height: 1.2;
+  padding: 0 var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-label-size);
+  line-height: var(--kb-glass-leading-snug);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-hand-count {
   padding: 0;
   font-family: var(--kb-glass-font-display);
-  font-size: 1.125rem;
-  font-weight: 400;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-display);
   color: inherit;
   background: none;
 }
@@ -1978,7 +2006,7 @@ button.kb-hud-secret:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   /* Tight across, so the orbs, the figure and the estimate keep to one row at 360px and the glass to its 124px. */
-  gap: 4px 2px;
+  gap: var(--kb-glass-space-2xs) var(--kb-glass-space-3xs);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-orbs .kb-orbs-row {
@@ -1989,10 +2017,6 @@ button.kb-hud-secret:focus-visible {
   margin-left: auto;
 }
 
-:where(:root[data-kb-layout='phone']) .kb-hud-orbs .kb-orbs-figure {
-  font-size: var(--kb-glass-size-display-s);
-}
-
 :where(:root[data-kb-layout='phone']) .kb-hud-orbs .kb-orbs-cap {
   display: none;
 }
@@ -2000,7 +2024,6 @@ button.kb-hud-secret:focus-visible {
 :where(:root[data-kb-layout='phone']) .kb-hud-orbs .kb-orbs-pending {
   margin-left: 0;
   padding: 0;
-  font-size: var(--kb-glass-size-phone-body);
   white-space: nowrap;
   border: 0;
 }
@@ -2012,9 +2035,9 @@ button.kb-hud-secret:focus-visible {
 :where(:root[data-kb-layout='phone']) .kb-hud-orbs .kb-orbs-note {
   display: block;
   flex-basis: 100%;
-  margin-top: 6px;
-  font-size: var(--kb-glass-size-phone-body);
-  line-height: 1.3;
+  margin-top: var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-snug);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-orbs .kb-orbs-over {
@@ -2102,9 +2125,9 @@ button.kb-hud-secret:focus-visible {
 
 :where(:root[data-kb-layout='phone']) .kb-hud-hand > span.kb-hud-hand-armed:first-child {
   font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-size-phone-small);
-  line-height: 1.1;
-  letter-spacing: 0.5px;
+  font-size: var(--kb-glass-type-label-size);
+  line-height: var(--kb-glass-leading-solid);
+  letter-spacing: var(--kb-glass-tracking-tight);
   text-transform: uppercase;
   overflow-wrap: anywhere;
 }
@@ -2131,7 +2154,7 @@ button.kb-hud-secret:focus-visible {
 
 .kb-hud-wait > .kb-spinner {
   height: 14px;
-  gap: 2px;
+  gap: var(--kb-glass-space-3xs);
 }
 
 .kb-hud-avatar {
@@ -2148,7 +2171,7 @@ button.kb-hud-secret:focus-visible {
 
 .kb-hud-avatar > .kb-hud-wait > .kb-spinner {
   height: 18px;
-  gap: 3px;
+  gap: var(--kb-glass-space-2xs);
 }
 
 .kb-hud-orbs {
@@ -2240,10 +2263,10 @@ button.kb-hud-secret:focus-visible {
   grid-column: 1 / -1;
   position: relative;
   z-index: 400;
-  margin: 0 0 8px;
-  padding: 6px 12px;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
+  margin: 0 0 var(--kb-glass-space-xs);
+  padding: var(--kb-glass-space-xs) var(--kb-glass-space-s);
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-regular);
   color: var(--kb-glass-text);
   background: var(--kb-glass-panel-strong);
   border: 1px solid var(--kb-glass-salty-text);

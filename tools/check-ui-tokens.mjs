@@ -325,8 +325,6 @@ export const OBJECTS = {
  * @type {string[]}
  */
 export const PENDING = [
-  /* Task 7: engine/ui/frame/ */
-  'engine/ui/frame/frame.css',
   /* Task 8: engine/ui/cards/ but the three in OBJECTS, and cards/config/ */
   'engine/ui/cards/Postcard.stories.tsx',
   'engine/ui/cards/config/Config.board.stories.tsx',
