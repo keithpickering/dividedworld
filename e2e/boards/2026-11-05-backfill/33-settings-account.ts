@@ -85,7 +85,8 @@ function invite(id: string, code: string, buildCode: string, when: string, state
  * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
  *  - The page's top padding is the l step (24px for 27px): the title stands 3px higher.
  *  - Reach a person's and the address's 700 are the `strong` weight (800).
- *  - The invites' count stands 4.4px lower (the rows above take the l step of padding for 22px, the s step of gap for 10px and the `snug` leading, 1.2 for 1.1), and Make an invite 6px.
+ *  - The invites' count stands 4.4px lower (the address row's label takes the `snug` leading, 1.2 for 1.1: 2.4px at 24px, and its value's margin is the s step, 12px for 10px: 2px), and Make an invite 6px (the
+ *    invites' rows are padded the m step, 16px for 14px).
  */
 const SCALES: Moves = {
   title: { y: -3 },

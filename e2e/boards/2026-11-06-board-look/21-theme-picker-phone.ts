@@ -54,25 +54,25 @@ const manifest: BoardManifest = {
 /**
  * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
  * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
- *  - On the phone the tiles are padded the xs step as on the Main layout (8px for 6px, 4px for 5px chosen) and their gap is the s step; the note under them and the Mode row stand 21.2px lower, and each
- *    choice under the row 2px lower again (the faces' padding and the xs gap), 27.2px at the note.
+ *  - On the phone each of the tiles' two rows is 10.6px taller (a tile's gap and padding are the xs step, 8px for 6px: 4px and more; the second line's `snug` leading, 1.2 for 1.1: 1.6px), so the note under them and the Mode row
+ *    stand 21.2px lower. The stacked choices under the row stand the xs step apart (8px for 10px): the first 2px lower again, the second 21.2px and the third 19.2px at the note.
  */
 const SCALES: Moves = {
   'theme-note': { y: 21.2 },
   'mode-label': { y: 21.2 },
   'mode-device': { y: 23.2 },
-  'mode-light': { y: 25.2 },
-  'mode-dark': { y: 27.2 },
-  'mode-note': { y: 27.2 },
+  'mode-light': { y: 21.2 },
+  'mode-dark': { y: 19.2 },
+  'mode-note': { y: 19.2 },
 };
 
 const SCALES_HOT_ROD: Moves = {
   'theme-note': { y: 21.2 },
   'mode-label': { y: 21.2 },
   'mode-device': { y: 23.2 },
-  'mode-light': { y: 25.2 },
-  'mode-dark': { y: 27.2 },
-  'mode-note': { y: 27.2 },
+  'mode-light': { y: 21.2 },
+  'mode-dark': { y: 19.2 },
+  'mode-note': { y: 19.2 },
 };
 
 export default withMoves(manifest, SCALES, { 'Hot Rod': SCALES_HOT_ROD });

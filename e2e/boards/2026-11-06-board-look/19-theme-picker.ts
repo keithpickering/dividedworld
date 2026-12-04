@@ -83,8 +83,8 @@ const manifest: BoardManifest = {
  * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
  * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
  *  - The page's top padding is the l step (24px for 27px): the title stands 3px higher. Reach a person's 700 is the `strong` weight (800).
- *  - The theme tiles are padded the xs step (8px) checked or not, a pixel under 9px for their 2px border (the tile 2px taller), and their label tracking is `open`, so the note under them and the Mode row
- *    stand 12px lower; the mode choices are tracked at the `label` step (0.09em, 1.89px for 1.5px at 21px), the 2nd and 3rd 14.2px and 22.2px further right.
+ *  - Each of the tiles' two rows is 6px taller (a tile's gap is the xs step, 8px for 6px, twice: 4px; its second line's leading is `snug`, 1.2 for 1.1: 2px), so the note under them and the Mode row stand
+ *    12px lower. The mode choices are tracked at the `label` step (0.09em, 1.89px for 1.5px at 21px): the 2nd and 3rd stand 14.2px and 22.2px further right.
  */
 export const SCALES: Moves = {
   title: { y: -3 },
