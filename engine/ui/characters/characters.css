@@ -610,7 +610,8 @@
 
 .kb-class-grid {
   display: flex;
-  gap: var(--kb-glass-space-m);
+  /* The board's 14px between cards: the m step less a 3xs, since the m step alone (16px) would leave the phone's peeking card 2px less of its width to show (e2e/characters.spec.ts holds that it shows more than 20px). */
+  gap: calc(var(--kb-glass-space-m) - var(--kb-glass-space-3xs));
   padding: var(--kb-glass-space-xl) var(--kb-class-glow);
   margin-inline: calc(-1 * var(--kb-class-glow));
   overflow-x: auto;
@@ -1500,9 +1501,10 @@
   min-height: 280px;
 }
 
-/* The phone's card, in the same flow: the portrait 6px in, the name 10px under it, the class 10px under the name. */
+/* The phone's card, in the same flow: the portrait the xs step in (8px for 6px), the name the same under it (8px for 10px) and the class the s step under the name (12px for 10px), and the Turn line
+   10px off the foot as the board draws it (the s step less a 3xs), where the card is 280px tall with room to spare (e2e/characters.spec.ts). */
 :where(:root[data-kb-layout='phone']) .kb-roster-card {
-  padding: var(--kb-glass-space-xs) var(--kb-glass-space-s) var(--kb-glass-space-s);
+  padding: var(--kb-glass-space-xs) var(--kb-glass-space-s) calc(var(--kb-glass-space-s) - var(--kb-glass-space-3xs));
 }
 
 :where(:root[data-kb-layout='phone']) .kb-roster-portrait {
@@ -1510,7 +1512,7 @@
 }
 
 :where(:root[data-kb-layout='phone']) .kb-roster-name {
-  margin-top: var(--kb-glass-space-s);
+  margin-top: var(--kb-glass-space-xs);
   /* 20px on the phone, where the name's role (title) is 26: subhead's phone size, the display face's (docs/plans/2026-12-03-glass-language-design.md section 10). */
   font-size: var(--kb-glass-type-subhead-size);
 }
