@@ -339,7 +339,7 @@ export async function runMeeting(
     const cause = meetingCause({
       lastOkAt: causeFacts.lastOk === null ? null : Date.parse(causeFacts.lastOk), slotAt, waiting: causeFacts.waiting, defied: causeFacts.defied,
       phaseChanged: phaseAt(context.season, sinceAt, settings, boss).phase !== phase.phase, beatUnlocked, seasonBegan: context.season.startsAt >= sinceAt && context.season.startsAt < slotAt, farewell: farewell !== undefined,
-      sitePosts: site.posts, siteMedianDay: site.medianDay,
+      sitePosts: site.posts / windowDays, siteMedianDay: site.medianDay,
     }, settings);
     if (!cause.held) {
       await db.rpc('close_unheld', { meeting, record: { ...recapRecord(), cause: null } });
