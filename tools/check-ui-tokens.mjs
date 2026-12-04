@@ -175,6 +175,34 @@ function declarations(bare) {
   return out;
 }
 
+/** A selector without its `:where(...)` groups, which add no specificity and name a state the rule is under (a text size, a layout): an entry names the rule by what it styles. */
+function stripWhere(sel) {
+  let out = sel;
+  for (let i = out.indexOf(':where('); i >= 0; i = out.indexOf(':where(')) {
+    let depth = 0;
+    let j = i + ':where'.length;
+    for (; j < out.length; j++) { if (out[j] === '(') depth++; else if (out[j] === ')' && --depth === 0) break; }
+    out = out.slice(0, i) + out.slice(j + 1);
+  }
+  return out;
+}
+
+/** The selectors of the rule whose block opens at `open` (an index of `{` in comment-blanked text): its selector list split on top-level commas, whitespace collapsed. */
+function selectorsOf(bare, open) {
+  let i = open - 1;
+  while (i >= 0 && !'{};'.includes(bare[i])) i--;
+  const list = bare.slice(i + 1, open);
+  const out = [];
+  let depth = 0;
+  let cur = '';
+  for (const c of list) {
+    if (c === '(' || c === '[') depth++; else if (c === ')' || c === ']') depth--;
+    if (c === ',' && depth === 0) { out.push(cur); cur = ''; } else cur += c;
+  }
+  out.push(cur);
+  return out.map((x) => stripWhere(x).replace(/\s+/g, ' ').trim());
+}
+
 /** Every literal in one stylesheet, with its line. */
 function cssFaults(file, text) {
   const out = [];
@@ -318,6 +346,21 @@ export const OBJECTS = {
 };
 
 /**
+ * The declarations the tiers do not read, each a file, a selector and a property with its reason: a length worked out
+ * from what no step can say (the instance's reach times a drawn stage's width, a size fitted to its card's width, a
+ * padding worked out from text sizes). Like OBJECTS, nothing joins the list without the owner's word; an entry that
+ * matches no declaration fails, so the list cannot hold one the stylesheet no longer has (the owner, 2026-12-04:
+ * these three, for Task 9).
+ * @type {ReadonlyArray<{ file: string, selector: string, property: string, why: string }>}
+ */
+export const COMPUTED = [
+  { file: 'engine/ui/wardrobe/wardrobe.css', selector: '.kb-wardrobe-room', property: 'padding', why: 'a share of the stage\'s width: the instance\'s reach times the stage\'s min(16rem, 60vw), which no step names' },
+  { file: 'engine/ui/characters/characters.css', selector: '.kb-class-name', property: 'font-size', why: 'fitted to the card\'s width: a clamp of the card\'s width less 20px, rounded to 1px, which no step names' },
+  { file: 'engine/ui/characters/characters.css', selector: '.kb-class-name', property: 'line-height', why: 'the fitted name\'s fixed line, worked out with its fitted size' },
+  { file: 'engine/ui/characters/characters.css', selector: '.kb-class-cards[data-kb-overflow] > legend', property: 'padding-block', why: 'worked out from the arrow\'s and the legend\'s text sizes once the text is past 100%' },
+];
+
+/**
  * The stylesheets not yet converted to the tiers, by path, for this plan's life only (docs/plans/2026-12-03-glass-scales-plan.md):
  * each of Tasks 6 to 11 removes its files, and Task 12 removes the list and the code that reads it. A path here with no
  * tier fault left fails, so the list cannot hold a converted file. A script holding a literal in a style object (the stories'
@@ -325,10 +368,6 @@ export const OBJECTS = {
  * @type {string[]}
  */
 export const PENDING = [
-  /* Task 9, stopped: characters.css is converted but for two rules whose lengths are worked out from a text size or a card's width: the class cards' legend padding past 100% text (`padding-block` from the arrow's and the legend's sizes) and the class name's fluid size and fixed line (`.kb-class-name`: a clamp of the card's width less 20px, rounded to 1px, and a 40px line); see the comments on both there. */
-  'engine/ui/characters/characters.css',
-  /* Task 9, stopped: wardrobe.css is converted but for the room's padding, a share of the stage's width (reach x the stage's min(16rem, 60vw)) that no step names and the check follows into a viewport length; see the comment on `.kb-wardrobe-room` there. */
-  'engine/ui/wardrobe/wardrobe.css',
   /* Task 10: vending/vending.css, reactions/reactions.css, orbs/ but its two in OBJECTS, tips/, audio/, presence/, board/, events/ */
   'engine/ui/audio/captions.css',
   'engine/ui/board/move.css',
@@ -667,8 +706,9 @@ function skewArgs(value) {
  * @param {string} file
  * @param {string} text
  * @param {Set<string>} [names] the glass's declared names (glassNames of its names files); the tree's by default
+ * @param {ReadonlyArray<{ selector: string, property: string }>} [computed] this file's COMPUTED entries: a declaration of the selector's rule with the property is not read, and an entry matching none fails
  */
-export function tierFaults(file, text, names = treeGlassNames()) {
+export function tierFaults(file, text, names = treeGlassNames(), computed = []) {
   const bare = blankComments(text);
   const lineAt = (i) => bare.slice(0, i).split('\n').length;
   const decls = declarations(bare).map((d) => ({ ...d, prop: d.prop.toLowerCase(), line: lineAt(d.at) }));
@@ -679,7 +719,10 @@ export function tierFaults(file, text, names = treeGlassNames()) {
   const named = new Map();
   for (const d of decls) if (d.prop.startsWith('--')) named.set(d.prop, [...(named.get(d.prop) ?? []), d]);
   const follow = (name) => named.get(name) ?? [];
+  const used = new Set();
   for (const d of decls) {
+    const exempt = computed.filter((e) => e.property === d.prop && selectorsOf(bare, d.block).includes(e.selector));
+    if (exempt.length) { for (const e of exempt) used.add(e); continue; }
     if (!glass.some((s) => d.line >= s.line && d.line <= s.end)) continue;
     const size = sizeOf(decls.filter((o) => o.block === d.block));
     const add = (kind, value, prop) => {
@@ -695,11 +738,14 @@ export function tierFaults(file, text, names = treeGlassNames()) {
     if (kind) add(kind, d.value, d.prop);
     for (const arg of skewArgs(d.value)) add('skew', arg, d.prop);
   }
+  for (const e of computed) {
+    if (!used.has(e)) out.push({ file, line: 1, literal: `${e.selector} { ${e.property} }`, why: `COMPUTED names ${e.property} of ${e.selector}, which ${file} does not declare; a declaration in COMPUTED is one the check does not read, so remove the entry or correct it`, prop: e.property, tier: true });
+  }
   return out;
 }
 
-/** The faults of the two lists themselves (see OBJECTS and PENDING), given the files read. */
-function listFaults(files, objects, pending, whole, names) {
+/** The faults of the lists themselves (see OBJECTS, PENDING and COMPUTED), given the files read. */
+function listFaults(files, objects, pending, whole, names, computed = []) {
   const out = [];
   const fault = (file, why) => out.push({ file, line: 1, literal: file, why, tier: true });
   for (const [list, paths] of [['OBJECTS', Object.keys(objects)], ['PENDING', pending]]) {
@@ -708,6 +754,10 @@ function listFaults(files, objects, pending, whole, names) {
       if (list === 'PENDING' && p in objects) fault(p, `${p} is in both OBJECTS and PENDING; a drawn object is never converted, so it is OBJECTS alone`);
       else if (list === 'PENDING' && !(p.endsWith('.css') ? tierFaults(p, files[p], names) : scriptFaults(p, files[p], names).filter((f) => f.tier)).length) fault(p, `${p} has no tier fault left (converted: remove it from PENDING)`);
     }
+  }
+  for (const e of computed) {
+    if (whole && (e.file in objects || pending.includes(e.file))) fault(e.file, `COMPUTED names ${e.file}, which is in ${e.file in objects ? 'OBJECTS' : 'PENDING'}; a file the tiers do not read has no declaration to exempt, so remove the entry`);
+    else if (whole && !(e.file in files)) fault(e.file, `COMPUTED names ${e.file}, which is no tracked file under engine/ui/; remove the entry or correct it`);
   }
   return out;
 }
@@ -793,12 +843,13 @@ function scriptFaults(file, text, names = treeGlassNames()) {
 /**
  * Every literal in a set of files, as `{ file, line, literal, why }`; [] is clean.
  * @param {Record<string, string>} files repository path to text
- * @param {{ objects?: Record<string, string>, pending?: string[], whole?: boolean }} [lists] the OBJECTS and PENDING lists (the real ones
+ * @param {{ objects?: Record<string, string>, pending?: string[], computed?: typeof COMPUTED, whole?: boolean }} [lists] the OBJECTS, PENDING and COMPUTED lists (the real ones
  *   by default); `whole` (true unless a caller says false, for a partial set of files) means the files are the whole tree, so a listed path that is not among them fails
  */
 export function tokenFaults(files, lists = {}) {
   const objects = lists.objects ?? OBJECTS;
   const pending = lists.pending ?? PENDING;
+  const computed = lists.computed ?? COMPUTED;
   const out = [];
   /* The board's names come from engine/ui/tokens.css: from the files given when it is among them, else from the tree. */
   const board = boardNames(files['engine/ui/tokens.css'] ?? fs.readFileSync(path.join(repoRoot, 'engine/ui/tokens.css'), 'utf8'));
@@ -807,10 +858,10 @@ export function tokenFaults(files, lists = {}) {
     if (!SOURCE.test(file) || EXEMPT.test(file)) continue;
     if (file.endsWith('.css')) {
       out.push(...cssFaults(file, text), ...worldFaults(file, text, board));
-      if (!(file in objects) && !pending.includes(file)) out.push(...tierFaults(file, text, names));
+      if (!(file in objects) && !pending.includes(file)) out.push(...tierFaults(file, text, names, computed.filter((e) => e.file === file)));
     } else out.push(...scriptFaults(file, text, names).filter((f) => !f.tier || (!(file in objects) && !pending.includes(file))));
   }
-  out.push(...listFaults(files, objects, pending, lists.whole ?? true, names));
+  out.push(...listFaults(files, objects, pending, lists.whole ?? true, names, computed));
   return out;
 }
 

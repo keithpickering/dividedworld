@@ -681,7 +681,7 @@
 .kb-class-nav {
   position: absolute;
   right: 0;
-  bottom: calc(100% - var(--kb-glass-space-l) + 2px + var(--kb-glass-size-body) * 0.6 - var(--kb-glass-size-display-s) * 22 / 26);
+  bottom: calc(100% - var(--kb-glass-space-l) + 2px + var(--kb-glass-type-body-size) * 0.6 - var(--kb-glass-type-subhead-size) * 22 / 26);
   display: flex;
   gap: var(--kb-glass-space-s);
   align-items: center;
@@ -690,14 +690,14 @@
 /*
  * Past 100% text the arrows grow past the legend's line and would reach the words above it, so
  * while they are drawn the legend is padded to their height and they stand on its line exactly.
- * Not converted (PENDING in tools/check-ui-tokens.mjs): the padding is worked out from the arrow's and the legend's text sizes, and a space takes a step.
+ * The padding is COMPUTED (tools/check-ui-tokens.mjs; the owner, 2026-12-04): it is worked out from the arrow's and the legend's text sizes, and a space takes a step.
  */
 :where(:root[data-kb-text-size]:not([data-kb-text-size='100'])) .kb-class-cards[data-kb-overflow] > legend {
-  padding-block: max(var(--kb-glass-space-3xs), (var(--kb-glass-size-display-s) * 44 / 26 - var(--kb-glass-size-body) * 1.2) / 2);
+  padding-block: max(0px, (var(--kb-glass-type-subhead-size) * 44 / 26 - var(--kb-glass-type-body-size) * 1.2) / 2);
 }
 
 :where(:root[data-kb-text-size]:not([data-kb-text-size='100'])) .kb-class-cards[data-kb-overflow] .kb-class-nav {
-  bottom: calc(100% - var(--kb-glass-space-l) + 2px + max(var(--kb-glass-size-body) * 0.6, var(--kb-glass-size-display-s) * 22 / 26) - var(--kb-glass-size-display-s) * 22 / 26);
+  bottom: calc(100% - var(--kb-glass-space-l) + 2px + max(var(--kb-glass-type-body-size) * 0.6, var(--kb-glass-type-subhead-size) * 22 / 26) - var(--kb-glass-type-subhead-size) * 22 / 26);
 }
 
 .kb-class-count {
@@ -712,8 +712,8 @@
 
 .kb-class-arrow {
   /* The board's 44px square at 100% text, grown with the glyph it holds. */
-  width: calc(var(--kb-glass-size-display-s) * 44 / 26);
-  height: calc(var(--kb-glass-size-display-s) * 44 / 26);
+  width: calc(var(--kb-glass-type-subhead-size) * 44 / 26);
+  height: calc(var(--kb-glass-type-subhead-size) * 44 / 26);
   padding: 0;
   font-family: var(--kb-glass-font-body);
   font-size: var(--kb-glass-type-subhead-size);
@@ -810,8 +810,8 @@
  * at the 216px card is the Turn board's 34px, and the shorter names stay 40px. A browser without
  * round() keeps the plain 40px before it.
  *
- * Not converted (PENDING in tools/check-ui-tokens.mjs): the size is a clamp of the card's width less a fixed 20px, rounded to a whole px, and the
- * line is the board's fixed 40px whatever size the name steps down to; neither is a role's size or a leading, and the tiers have no name for either.
+ * The size and the line are COMPUTED (tools/check-ui-tokens.mjs; the owner, 2026-12-04): the size is a clamp of the card's width less a fixed 20px, rounded to a whole px, and the
+ * line is the heading role's size whatever size the name steps down to; neither is a role's size or a leading, and the tiers have no name for either.
  */
 .kb-class-card {
   container-type: inline-size;
@@ -819,11 +819,11 @@
 
 .kb-class-name {
   font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-size-display-m);
-  font-size: clamp(calc(var(--kb-glass-size-display-m) * 0.7), round(down, calc((100cqi - 20px) / (var(--kb-class-name-length, 1) * 0.476)), 1px), var(--kb-glass-size-display-m));
+  font-size: var(--kb-glass-type-heading-size);
+  font-size: clamp(calc(var(--kb-glass-type-heading-size) * 0.7), round(down, calc((100cqi - 20px) / (var(--kb-class-name-length, 1) * 0.476)), 1px), var(--kb-glass-type-heading-size));
   font-weight: var(--kb-glass-weight-display);
   /* The board's 40px line, whatever size the name steps down to. */
-  line-height: var(--kb-glass-size-display-m);
+  line-height: var(--kb-glass-type-heading-size);
   text-transform: uppercase;
   color: var(--kb-glass-text);
 }
@@ -932,7 +932,7 @@
 .kb-choice {
   display: grid;
   /* As many options across as keep each one's words at ten times their type, the radio, the gap and the padding beside it (94px: the option's padding is the m step, 16px, where it was 14px): the Turn's loud tiles name their three columns (.kb-turn-loud). */
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(240px, calc(10 * var(--kb-glass-size-body) + 94px))), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(240px, calc(10 * var(--kb-glass-type-body-size) + 94px))), 1fr));
   gap: var(--kb-glass-space-m);
 }
 
@@ -949,7 +949,7 @@
 }
 
 :where(:root[data-kb-text-size]:not([data-kb-text-size='100'])) .kb-choice-loud {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(240px, calc(10 * var(--kb-glass-size-body) + 94px))), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(240px, calc(10 * var(--kb-glass-type-body-size) + 94px))), 1fr));
 }
 
 :where(:root[data-kb-layout='phone']) .kb-choice-loud {
@@ -1128,7 +1128,7 @@
   flex: 1;
   display: grid;
   /* The portrait's column is 300px, and never under ten times the line's type, so its lines keep their measure past 100% text. */
-  grid-template-columns: max(300px, calc(10.5 * var(--kb-glass-size-body))) minmax(0, 1fr);
+  grid-template-columns: max(300px, calc(10.5 * var(--kb-glass-type-body-size))) minmax(0, 1fr);
   grid-template-rows: 1fr auto;
   column-gap: var(--kb-glass-space-2xl);
   row-gap: var(--kb-glass-space-l);

@@ -43,7 +43,7 @@
 /*
  * The room around the stage is the reach, so a piece standing past the portrait is drawn inside the page. Its padding is a share of the stage's
  * width (the instance's reach times the stage), not a space: no step names it, and the stage's size (a width, `min(16rem, 60vw)`) feeds it, which
- * the tiers' check follows and refuses. Left as it stands until the owner says how a proportion of a drawn box is held (PENDING in tools/check-ui-tokens.mjs).
+ * the tiers' check would follow and refuse. The owner's answer (2026-12-04): it is COMPUTED (tools/check-ui-tokens.mjs), a declaration the tiers do not read.
  */
 .kb-wardrobe-room {
   --kb-wardrobe-stage: min(16rem, 60vw);
