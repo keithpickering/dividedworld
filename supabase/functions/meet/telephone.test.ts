@@ -41,6 +41,7 @@ const REPLY = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
 const PLAY = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2';
 const SPIN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3';
 const ASK = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4';
+const NOTE = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa5';
 const T1 = 'cccccccc-cccc-4ccc-8ccc-ccccccccccc1';
 const T2 = 'cccccccc-cccc-4ccc-8ccc-ccccccccccc2';
 
@@ -50,7 +51,7 @@ const ASK_WORDS = 'So who is the lighthouse keeper in this story?';
 const NAMES: Record<string, string> = { [ANN]: 'Ann', [BOB]: 'Bob', [STAFF]: 'The Clerk' };
 const COUNTS = { excitedPositive: 0, excitedNegative: 0, calmPositive: 0, boredNegative: 0 };
 
-/** Who plays the tail card: another player (the incident), or the persona itself (whose own card Act the record does name; see the todo). */
+/** Who plays the tail card: another player (the incident), or the persona itself (whose own card Act the record does name). */
 type Player = 'another player' | 'the persona';
 
 interface BoardAct { kind: string; character: string; thread: string; title: string; seq: number; at: number; body: string | null; target: string | null }
@@ -61,6 +62,8 @@ const boardOf = (who: Player): Record<string, BoardAct> => ({
   [PLAY]: { kind: 'card', character: who === 'the persona' ? STAFF : BOB, thread: T1, title: 'Zombies', seq: 3, at: T0 + 10 * 60_000, body: null, target: REPLY },
   [SPIN]: { kind: 'spin', character: STAFF, thread: T2, title: 'A story', seq: 1, at: T0 + 30 * 60_000, body: ASK_WORDS, target: REPLY },
   [ASK]: { kind: 'post', character: STAFF, thread: T1, title: 'Zombies', seq: 4, at: T0 + 20 * 60_000, body: 'Only once? Tell me more.', target: REPLY },
+  // Day 3: the persona posts in the same thread again, so the thread is one of day 3's and the reply (with the day-1 play on it) is among the posts shown.
+  [NOTE]: { kind: 'post', character: STAFF, thread: T1, title: 'Zombies', seq: 5, at: SLOTS[2]! - 2 * H, body: 'Still wondering.', target: null },
 });
 /** The play row beside the card Act: its words are the card's own (`card_texts`), never the post's. */
 const playRowOf = (who: Player) => ({ play: PLAY, card: testTailCard.key, at: iso(T0 + 10 * 60_000), by: who === 'the persona' ? NAMES[STAFF]! : 'Bob', config: {}, state: null, text: TAIL, covered: null });
@@ -69,14 +72,14 @@ const playRowOf = (who: Player) => ({ play: PLAY, card: testTailCard.key, at: is
 const recordOf = (who: Player, meeting: number): DayRecord => {
   const board = boardOf(who);
   const playRow = playRowOf(who);
-  return meeting === 1
-  ? {
-    // A card the persona played is its own Act of the record ("a card you played"); another player's play is only a line under the post it landed on.
-    acts: [ASK, ...(who === 'the persona' ? [PLAY] : []), SPIN].map((id) => ({ act: id, kind: board[id]!.kind, thread: board[id]!.thread, title: board[id]!.title, seq: board[id]!.seq, at: iso(board[id]!.at), text: board[id]!.body, reactions: {}, plays: [], answers: [] })),
-    threads: [{ thread: T1, title: 'Zombies', board: 'General', posts: 3, shown: [{ act: REPLY, character: ANN, name: 'Ann', seq: 2, at: iso(board[REPLY]!.at), text: REPLY_WORDS, plays: [playRow], reactions: {} }] }],
-    crowd: { counts: COUNTS, top: [] }, wrote: who === 'the persona' ? 3 : 2, notes: 1, answered: 0,
-  }
-  : { acts: [], threads: [], crowd: { counts: COUNTS, top: [] }, wrote: 0, notes: 1, answered: 0 };
+  const act = (id: string) => ({ act: id, kind: board[id]!.kind, thread: board[id]!.thread, title: board[id]!.title, seq: board[id]!.seq, at: iso(board[id]!.at), text: board[id]!.body, reactions: {}, plays: [], answers: [] });
+  const zombies = { thread: T1, title: 'Zombies', board: 'General', posts: 3, shown: [{ act: REPLY, character: ANN, name: 'Ann', seq: 2, at: iso(board[REPLY]!.at), text: REPLY_WORDS, plays: [playRow], reactions: {} }] };
+  const crowd = { counts: COUNTS, top: [] };
+  // A card the persona played is its own Act of the record ("a card you played"); another player's play is only a line under the post it landed on.
+  if (meeting === 1) return { acts: [ASK, ...(who === 'the persona' ? [PLAY] : []), SPIN].map(act), threads: [zombies], crowd, wrote: who === 'the persona' ? 3 : 2, notes: 1, answered: 0 };
+  // Day 3: nobody answered, but the persona posted again in the thread where the reply and its play still stand, so that thread's shown posts hold the day-1 play (as `staff_day_record` shows a thread it acted in).
+  if (meeting === 3) return { acts: [NOTE].map(act), threads: [zombies], crowd, wrote: 1, notes: 1, answered: 0 };
+  return { acts: [], threads: [], crowd, wrote: 0, notes: 1, answered: 0 };
 };
 
 interface Row { staff: string; meeting: number; slot: string; until: string; at: string; outcome: string; stance?: string; about?: string | null; reason?: string; entry?: any; loose?: any[] }
@@ -230,11 +233,16 @@ async function telephone(who: Player): Promise<void> {
   assert.deepEqual(d.applied.map((a) => a.memory !== null), [true, false, false], 'only the first recap set anything');
   assert.ok(!JSON.stringify(reads.memory).includes('lighthouse'));
 
-  // Day 3's own record, as its recap was given it: the day-1 play as the card's sentence, never as a post's words.
-  const third = `${m.chats[2]!.system}\n${m.chats[2]!.messages[0]!.content}`.split('\n');
-  assert.ok(third.some((l) => l.includes(`${player} played Test Tail on this post`)), 'day 3\'s recap reads the play as the card\'s sentence');
-  for (const l of third) if (l.includes('lighthouse keeper climbed')) assert.ok(l.includes(`${player} played Test Tail`) && !l.includes('Ann'), `day 3's record: ${l}`);
-  assert.ok(!third.some((l) => /“A lighthouse keeper climbed/.test(l) && !l.includes(`${player} played`)), 'the tail is never quoted as a post\'s words');
+  // Each recap's own record (day 1's, and day 3's with the day-1 play still shown): the play is the card's sentence with its player, and no line that holds the tail is a post's words or names the reply's author.
+  for (const [day, chat] of [['day 1', m.chats[0]!], ['day 3', m.chats[2]!]] as const) {
+    const record = `${chat.system}\n${chat.messages[0]!.content}`.split('\n');
+    const play = record.filter((l) => l.startsWith(`[act ${PLAY}]`) && l.includes(`${player} played Test Tail on this post`));
+    assert.ok(play.length > 0, `${day}'s record holds the play as the card's sentence with its player`);
+    for (const l of play) assert.ok(l.includes(TAIL) && l.includes('past the end of the author\'s words'), `${day}: the play's line quotes the tail as the card's: ${l}`);
+    const held = record.filter((l) => l.includes('lighthouse keeper climbed'));
+    assert.ok(held.length > 0, `${day}'s record holds the tail`);
+    for (const l of held) assert.ok(l.includes(`${player} played Test Tail`) && !l.includes('Ann') && !/'s post/.test(l), `${day}: a line that holds the tail reads as the card's, never a post's: ${l}`);
+  }
 }
 
 test('the telephone, the persona\'s own play: three days on, a later prompt quotes the card\'s sentence with its player under the play, never the tail as the reply author\'s words', () => telephone('the persona'));
