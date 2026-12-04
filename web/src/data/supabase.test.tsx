@@ -132,7 +132,7 @@ describe('what the adapter may request', () => {
     await Promise.allSettled([
       api.settings(), api.boards(), api.board('general'), api.board(C), api.threads(C, { offset: 0, limit: 5 }), api.thread(T), api.acts(T, 1, 5), api.act(A), api.actsById([A]), api.history(A), api.spunFrom(A), api.spunFromMany([A], 10), api.postPlays([A]), api.kindPlays(A, 'whoops', null, 20), api.effectStates([A]), api.tails([A]), api.playMoment(A), api.rewindView(A), api.spinMoment(A), api.myReleases([A]), api.releaseEffect(A),
       api.characters([B]), api.characterCounts(B), api.characterStats([B]), api.standingAmounts([B]), api.standingPlace(B), api.characterActs(B, ['post'], { offset: 0, limit: 5 }), api.finishedSeasons(), api.resultsPage(1, 2), api.resultPlace(1, B), api.standingsCount(), api.standingsPage(0, 5), api.tallies([A]), api.viewCounts([T]), api.season(),
-      api.boardNames(), api.moveNotice(A), api.movesLog('director'), api.movesLog('director', { at: '2026-10-01T10:00:00+00:00', act: A }), api.staffProfile('director'), api.adminQueue(), api.holdMove(1), api.reverseMove(A), api.updates(), api.updates('2026-10-01T10:00:00+00:00'), api.postUpdate('T', 'B', []),
+      api.boardNames(), api.moveNotice(A), api.movesLog('director'), api.movesLog('director', { at: '2026-10-01T10:00:00+00:00', act: A }), api.staffProfile('director'), api.staffCrowd('director'), api.adminQueue(), api.holdMove(1), api.reverseMove(A), api.updates(), api.updates('2026-10-01T10:00:00+00:00'), api.postUpdate('T', 'B', []),
       api.lastSettledAt(), api.classReveals([B]), api.turnsAnnounced([B]), api.nextSettlementAt(), api.myCharacters(), api.wallet(),
       api.boot(), api.indexPage(), api.boardPage('general', 1, []), api.searchPosts({ q: 'x', author: null, board: null, fromAt: null, toAt: null, titlesOnly: false, sort: null, perPage: null }), api.searchThreads({ q: 'x', author: null, board: null, fromAt: null, toAt: null, titlesOnly: false, sort: null, perPage: null }), api.suggest('ma'), api.threadPage(T, { page: 1 }, 20, []), api.profilePage(B), api.recordPage(B, 'all', 1), api.presenceBox({ kind: 'index' }),
       api.myCharactersPage(), api.seasonPage('news', null, null, null), api.alertsPage(null), api.updatesPage(null, null, null), api.queuePage(), api.logPage(null),
@@ -2855,6 +2855,24 @@ describe('the moves a board shows, a staff profile and the admin queue', () => {
     expect(await h.api.staffProfile('director')).toEqual({ staff: 'director', at: '2026-10-30T12:00:00+00:00', interests: ['toast'], favorites: [B], mood: 'Hopeful', signature: 'Slice.' });
     expect(h.to('staff_profile_now')[0]?.url.searchParams.get('staff')).toBe('eq.director');
     expect(await harness(() => rows([])).api.staffProfile('bot')).toBeNull();
+  });
+
+  it('reads a staff member\'s crowd days from staff_days_crowd, drops a row it cannot read and keeps the rest in the order sent', async () => {
+    const counts = { excitedPositive: 4, excitedNegative: 2, calmPositive: 1, boredNegative: 3 };
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/staff_days_crowd') ? json([
+      { slot: '2026-10-30T12:00:00+00:00', counts, outcome: 'written', stance: 'doubleDown', about: { act: A, thread: T, seq: 7 }, reason: 'Boo.' },
+      { slot: '2026-10-29T12:00:00+00:00', counts, outcome: 'sulking', stance: 'listen', about: null, reason: null },
+      { slot: '2026-10-28T12:00:00+00:00', counts, outcome: 'written', stance: 'grumble', about: null, reason: null },
+      { slot: 'not a time', counts, outcome: 'written', stance: 'listen', about: null, reason: null },
+      { slot: '2026-10-27T12:00:00+00:00', counts: { excitedPositive: 2 }, outcome: 'quiet', stance: null, about: null, reason: null },
+      { slot: '2026-10-26T12:00:00+00:00', counts, outcome: 'failed', stance: null, about: { act: A }, reason: null },
+    ]) : json({}, 404)));
+    expect(await h.api.staffCrowd('director')).toEqual([
+      { slot: '2026-10-30T12:00:00.000Z', counts, outcome: 'written', stance: 'doubleDown', about: { act: A, thread: T, seq: 7 }, reason: 'Boo.' },
+      { slot: '2026-10-27T12:00:00.000Z', counts: { excitedPositive: 2, excitedNegative: 0, calmPositive: 0, boredNegative: 0 }, outcome: 'quiet', stance: null, about: null, reason: null },
+      { slot: '2026-10-26T12:00:00.000Z', counts, outcome: 'failed', stance: null, about: null, reason: null },
+    ]);
+    expect(h.to('rpc/staff_days_crowd')[0]?.body).toEqual({ of_staff: 'director' });
   });
 
   it('marks a character as staff from characters_public, and not otherwise', async () => {

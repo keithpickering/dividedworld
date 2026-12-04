@@ -1496,6 +1496,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       return { staff: r['staff'], at: r['at'], interests: texts(r['interests']), favorites: texts(r['favorites']), mood: String(r['mood'] ?? ''), signature: String(r['signature'] ?? '') };
     },
     async staffCrowd(staff): Promise<readonly CrowdDay[]> {
+      /* The rows arrive newest first from the read (0479); the screen's `days[0]` is the latest day. */
       const v = (await read(() => client.rpc('staff_days_crowd', { of_staff: staff }))).data;
       return (Array.isArray(v) ? (v as Row[]) : []).flatMap((r): CrowdDay[] => {
         const outcome = r['outcome'];

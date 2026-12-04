@@ -421,7 +421,7 @@ describe('a staff profile\'s Crowd Response', () => {
 
   test('lists seven days of history, a quiet day as "Quiet day" and a failed one as "No new stance"', async () => {
     open('director', week);
-    const history = await within(await section()).findByRole('table', { name: 'The last seven days' });
+    const history = await within(await section()).findByRole('table', { name: 'The last 7 days' });
     const body = within(history).getAllByRole('row').filter((r) => r.parentElement?.tagName === 'TBODY');
     expect(body).toHaveLength(7);
     expect(body[0]).toHaveTextContent('Pressing on');
@@ -430,6 +430,31 @@ describe('a staff profile\'s Crowd Response', () => {
     expect(body[3]).toHaveTextContent('No new stance');
     expect(body[4]).toHaveTextContent('Shrugging it off');
     expect(within(history).getAllByText('Quiet day')).toHaveLength(1);
+  });
+
+  test('names the history by its real length, singular at one, and gives a day with no post named a word for a screen reader', async () => {
+    open('director', (f) => {
+      f.seed.crowdDay('director', { slot: f.clock.now(), counts: { excitedPositive: 1, excitedNegative: 0, calmPositive: 0, boredNegative: 0 }, stance: 'listen' });
+    });
+    const one = await within(await section()).findByRole('table', { name: 'The last day' });
+    expect(within(await section()).getByRole('columnheader', { name: 'Last 1 day' })).toBeInTheDocument();
+    expect(within(one).getByText('None named')).toBeInTheDocument();
+    cleanup();
+    open('director', (f) => {
+      f.seed.crowdDay('director', { slot: f.clock.now(), outcome: 'quiet' });
+      f.seed.crowdDay('director', { slot: f.clock.now() - DAY, outcome: 'quiet' });
+      f.seed.crowdDay('director', { slot: f.clock.now() - 2 * DAY, outcome: 'failed' });
+    });
+    const three = await within(await section()).findByRole('table', { name: 'The last 3 days' });
+    expect(within(await section()).getByRole('columnheader', { name: 'Last 3 days' })).toBeInTheDocument();
+    const dashes = within(three).getAllByText('None');
+    expect(dashes.length).toBeGreaterThan(0);
+    for (const d of dashes) expect(d).toHaveClass('kb-visually-hidden');
+  });
+
+  test('says the ringed dot is the latest written day with reactions', async () => {
+    open('director', week);
+    expect(await within(await section()).findByText(/The ringed dot is the latest written day with reactions\./u)).toBeInTheDocument();
   });
 
   test('draws the compass as a named image and the counts as a captioned table, one row per quadrant', async () => {

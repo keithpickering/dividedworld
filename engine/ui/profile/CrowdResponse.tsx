@@ -75,7 +75,7 @@ function Record({ days, name, labels, stances }: { readonly days: readonly Crowd
     <div className="kb-crowd-body kb-crowd-grid">
       <div className="kb-crowd-chart">
         <Compass days={days} name={name} labels={labels} />
-        <p className="kb-small kb-muted kb-crowd-legend">The ringed dot is the latest day with reactions. The fainter dots, joined by a dotted line, are the days before it, the oldest faintest.</p>
+        <p className="kb-small kb-muted kb-crowd-legend">The ringed dot is the latest written day with reactions. The fainter dots, joined by a dotted line, are the days before it, the oldest faintest.</p>
       </div>
       <div className="kb-crowd-tables">
         <table className="kb-table kb-crowd-counts">
@@ -84,7 +84,7 @@ function Record({ days, name, labels, stances }: { readonly days: readonly Crowd
             <tr>
               <th scope="col">Kind</th>
               <th scope="col" className="kb-crowd-n">Latest day, {shortDate(latest.slot)}</th>
-              <th scope="col" className="kb-crowd-n">Last {days.length} days</th>
+              <th scope="col" className="kb-crowd-n">Last {days.length === 1 ? '1 day' : `${days.length} days`}</th>
             </tr>
           </thead>
           <tbody>
@@ -104,14 +104,14 @@ function Record({ days, name, labels, stances }: { readonly days: readonly Crowd
           </div>
         )}
         <table className="kb-table kb-crowd-history">
-          <caption className="kb-visually-hidden">The last seven days</caption>
+          <caption className="kb-visually-hidden">{days.length === 1 ? 'The last day' : `The last ${days.length} days`}</caption>
           <thead><tr><th scope="col">Meeting</th><th scope="col">Stance</th><th scope="col">About</th></tr></thead>
           <tbody>
             {days.map((d) => (
               <tr key={d.slot}>
                 <th scope="row"><time dateTime={d.slot}>{shortDate(d.slot)}</time></th>
                 <td>{d.outcome === 'quiet' ? 'Quiet day' : d.outcome === 'written' && d.stance !== null ? stances[d.stance] : 'No new stance'}</td>
-                <td>{d.outcome === 'written' ? aboutLink(d) ?? <span className="kb-muted">None named</span> : <span className="kb-muted" aria-hidden="true">&mdash;</span>}</td>
+                <td>{d.outcome === 'written' ? aboutLink(d) ?? <span className="kb-muted">None named</span> : <><span className="kb-visually-hidden">None</span><span className="kb-muted" aria-hidden="true">&mdash;</span></>}</td>
               </tr>
             ))}
           </tbody>
