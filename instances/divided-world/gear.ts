@@ -15,7 +15,7 @@ export const gear: readonly GearRules[] = deepFreeze<readonly GearRules[]>([
   { key: 'plumbers-cap', name: "Plumber's Cap", line: 'Show off your love for fangames with this familiar and comfortable cap.', rarity: 'uncommon' },
   { key: 'plumbers-cap-green', name: "Green Plumber's Cap", line: 'Don\'t get caught dead in a haunted mansion without one of these.', rarity: 'rare' },
   { key: 'plumbers-cap-blue', name: "Blue Plumber's Cap", line: 'For those days when you feel like a brother who doesn\'t even exist.', rarity: 'uncommon' },
-  { key: 'plumbers-cap-yellow', name: "Yellow Plumber's Cap", line: 'For a plumber who charges extra.', rarity: 'rare' },
+  { key: 'plumbers-cap-yellow', name: "Yellow Plumber's Cap", line: 'Legend has it that before Fat Warios evolved to their modern size, they were small enough to wear regular hats.', rarity: 'rare' },
   { key: 'plumbers-cap-purple', name: "Purple Plumber's Cap", line: 'Perfect for tennis.', rarity: 'rare' },
   { key: 'mustache', name: 'Mustache', line: 'Not a disguise. Do not ask.', rarity: 'uncommon' },
   { key: 'shades', name: 'Shades', line: 'Indoors, at night, for no reason.', rarity: 'common' },
