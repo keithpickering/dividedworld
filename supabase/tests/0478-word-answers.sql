@@ -15,7 +15,7 @@ end $$;
 do $$
 declare
   t timestamptz := '2032-03-01T09:00:00Z';
-  m1 bigint; m2 bigint; m3 bigint; r jsonb;
+  m1 bigint; m2 bigint; m3 bigint; m4 bigint; r jsonb;
 begin
   insert into settings (key, value) values ('talkingPointsHours', '96') on conflict (key) do update set value = excluded.value;
   insert into characters (name, staff, staff_kind, debuted_at) values ('Wa Answered', 'wa-answered', 'persona', now()), ('Wa Silent', 'wa-silent', 'persona', now()), ('Wa None', 'wa-none', 'persona', now()), ('Wa Old', 'wa-old', 'persona', now());
@@ -33,6 +33,11 @@ begin
   perform pg_temp.expect(r ? 'wa-silent' and r -> 'wa-silent' -> 'answer' = 'null'::jsonb, 'a day that gave no answer is a word that stood and got none: ' || r::text);
   perform pg_temp.expect(r ? 'wa-none' and r -> 'wa-none' -> 'answer' = 'null'::jsonb, 'a persona with no day got none: ' || r::text);
   perform pg_temp.expect(not r ? 'wa-old', 'a persona the newest ok meeting gave no word has none standing: ' || r::text);
+  -- A meeting newer than `at` is not the one read: a later ok meeting (slot after `at`) with its own word leaves the answers as they were at `at`.
+  m4 := pg_temp.meet(t + interval '3 days');
+  insert into staff_points (meeting, staff, line) values (m4, 'wa-old', 'Newer word.');
+  r := staff_word_answers(t + interval '2 days');
+  perform pg_temp.expect(r -> 'wa-answered' ->> 'answer' = 'defied' and not r ? 'wa-old', 'a meeting after `at` is not the one read: ' || r::text);
   -- The word lapses by itself after talkingPointsHours: a read 5 days after the meeting shows nothing.
   r := staff_word_answers(t + interval '1 day' + interval '97 hours');
   perform pg_temp.expect(r = '{}'::jsonb, 'a lapsed word stands for nobody: ' || r::text);
