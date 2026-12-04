@@ -43,6 +43,11 @@ export function recentNotes(notes: readonly string[], most: number): string[] {
   return most > 0 ? kept.slice(-most) : [];
 }
 
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A real calendar day written YYYY-MM-DD. */
+const isIsoDay = (v: string): boolean => ISO_DAY.test(v) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+
 export const SCORE_MIN = -5;
 export const SCORE_MAX = 5;
 
@@ -98,14 +103,14 @@ export const MEMORY_RULE: Rule = {
   },
 };
 
-/**
- * What `repairMemory` repairs with: `MEMORY_RULE` where a memory from before the diary has a wheelhouse and no dates, and one after it has dates, a
- * cited Act and no wheelhouse. Never sent to a provider, so its optional fields cost no schema budget.
- */
 const entry = (fields: Readonly<Record<string, Rule>>): Rule => ({
   type: 'object',
   fields: { ...fields, act: { type: 'string', maxLength: 64, optional: true }, at: { type: 'string', maxLength: 40, optional: true } },
 });
+/**
+ * What `repairMemory` repairs with: `MEMORY_RULE` where a memory from before the diary has a wheelhouse and no dates, and one after it has dates, a
+ * cited Act and no wheelhouse. Never sent to a provider, so its optional fields cost no schema budget.
+ */
 const REPAIR_RULE: Rule = {
   type: 'object',
   fields: {
@@ -138,6 +143,20 @@ export function repairMemory(raw: unknown, isPublic: (character: string) => bool
   // An opinion: its score rounded and clamped, and a character not public dropped. A trim's `before` and
   // `after` are the score for a clamp, and 1 and 0 for a drop.
   // A character named twice keeps its first entry; the later ones are dropped before the cap.
+  // An entry's `at` is kept only as a real YYYY-MM-DD day and its `act` only as a uuid; otherwise the field is dropped and recorded.
+  const checked = <T extends { act?: string; at?: string }>(path: string, e: T): T => {
+    const { act, at, ...rest } = e;
+    const out: Record<string, unknown> = { ...rest };
+    if (act !== undefined) {
+      if (UUID.test(act)) out.act = act;
+      else trims.push({ path: `${path}.act`, predicate: 'uuid', before: 1, after: 0 });
+    }
+    if (at !== undefined) {
+      if (isIsoDay(at)) out.at = at;
+      else trims.push({ path: `${path}.at`, predicate: 'isoDay', before: 1, after: 0 });
+    }
+    return out as T;
+  };
   const opinions: Opinion[] = [];
   const opined = new Set<string>();
   given.opinions.forEach((o, i) => {
@@ -153,7 +172,7 @@ export function repairMemory(raw: unknown, isPublic: (character: string) => bool
     opined.add(o.character);
     const score = Math.min(SCORE_MAX, Math.max(SCORE_MIN, Math.round(o.score)));
     if (score !== o.score) trims.push({ path: `${path}.score`, predicate: `between(${SCORE_MIN}, ${SCORE_MAX})`, before: o.score, after: score });
-    opinions.push({ ...o, score });
+    opinions.push(checked(path, { ...o, score }));
   });
   const grudges: Grudge[] = [];
   const grudged = new Set<string>();
@@ -163,7 +182,7 @@ export function repairMemory(raw: unknown, isPublic: (character: string) => bool
     else if (grudged.has(g.character)) trims.push({ path, predicate: 'uniqueCharacter', before: 1, after: 0 });
     else {
       grudged.add(g.character);
-      grudges.push(g);
+      grudges.push(checked(path, g));
     }
   });
 
@@ -219,7 +238,7 @@ export const CHANGES_RULE: Rule = {
  * `at: o.day`; its `act` stays only where `o.shown` holds it (else the entry stands without it and the drop is
  * recorded). Sets and drops together past `changesMost` keep the first ones, in the order opinions, grudges, drops, and
  * record one trim. A character not public is dropped and recorded as `repairMemory` does, a score is rounded and
- * clamped, and a list past its cap loses its oldest-set entries (an entry with no `at` is the oldest). Every entry the
+ * clamped, and a list past its cap loses its oldest-set entries (an entry with no `at` is the oldest, and of one day an entry set in this run goes last). Every entry the
  * changes do not name is returned as it was. With no memory the base is empty, its hobby the changes' or a placeholder.
  */
 export function applyChanges(
@@ -236,17 +255,38 @@ export function applyChanges(
     | { kind: 'grudge'; i: number; set: NonNullable<MemoryChanges['grudges']>[number] }
     | { kind: 'dropOpinion'; character: string }
     | { kind: 'dropGrudge'; character: string };
+  // Before counting: a character set twice in one list keeps its first set (recorded, as `repairMemory` does), and a drop of
+  // a character neither held nor set in this list does nothing, so neither spends a slot. A set and a drop of the same
+  // character end in the drop: drops come after sets, on purpose.
+  const firstSets = <T extends { character: string }>(list: readonly T[] | undefined, name: string): { set: T; i: number }[] => {
+    const seen = new Set<string>();
+    const kept: { set: T; i: number }[] = [];
+    (list ?? []).forEach((set, i) => {
+      if (seen.has(set.character)) trims.push({ path: `${name}[${i}]`, predicate: 'uniqueCharacter', before: 1, after: 0 });
+      else {
+        seen.add(set.character);
+        kept.push({ set, i });
+      }
+    });
+    return kept;
+  };
+  const opinionSets = firstSets(changes.opinions, 'opinions');
+  const grudgeSets = firstSets(changes.grudges, 'grudges');
+  const drops = (list: readonly string[] | undefined, held: readonly { character: string }[], sets: readonly { set: { character: string } }[]): string[] =>
+    [...new Set(list ?? [])].filter((c) => held.some((e) => e.character === c) || sets.some((s) => s.set.character === c));
   const ops: Op[] = [
-    ...(changes.opinions ?? []).map((set, i): Op => ({ kind: 'opinion', i, set })),
-    ...(changes.grudges ?? []).map((set, i): Op => ({ kind: 'grudge', i, set })),
-    ...(changes.dropOpinions ?? []).map((character): Op => ({ kind: 'dropOpinion', character })),
-    ...(changes.dropGrudges ?? []).map((character): Op => ({ kind: 'dropGrudge', character })),
+    ...opinionSets.map(({ set, i }): Op => ({ kind: 'opinion', i, set })),
+    ...grudgeSets.map(({ set, i }): Op => ({ kind: 'grudge', i, set })),
+    ...drops(changes.dropOpinions, base.opinions, opinionSets).map((character): Op => ({ kind: 'dropOpinion', character })),
+    ...drops(changes.dropGrudges, base.grudges, grudgeSets).map((character): Op => ({ kind: 'dropGrudge', character })),
   ];
   if (ops.length > o.changesMost) trims.push({ path: 'changes', predicate: `atMost(${o.changesMost})`, before: ops.length, after: o.changesMost });
 
   let opinions: Opinion[] = [...base.opinions];
   let grudges: Grudge[] = [...base.grudges];
+  const fresh = new Set<object>(); // the entries set in this run
   const put = <T extends { character: string }>(list: T[], entry: T): T[] => {
+    fresh.add(entry);
     const at = list.findIndex((e) => e.character === entry.character);
     if (at < 0) return [...list, entry];
     return list.map((e, i) => (i === at ? entry : e));
@@ -280,11 +320,19 @@ export function applyChanges(
     else grudges = grudges.filter((e) => e.character !== op.character);
   }
 
-  // A list past its cap loses the entries set longest ago (none dated is the oldest; ties go to the earlier in the list).
+  // A list past its cap loses the entries set longest ago (none dated is the oldest; of the same day, one set in this run
+  // is the newest and goes last, then the earlier in the list). Days are ISO strings, so they compare as strings.
+  const older = (a: { e: { at?: string }; i: number }, b: { e: { at?: string }; i: number }): number => {
+    const x = a.e.at ?? '';
+    const y = b.e.at ?? '';
+    if (x !== y) return x < y ? -1 : 1;
+    const f = Number(fresh.has(a.e)) - Number(fresh.has(b.e));
+    return f || a.i - b.i;
+  };
   const cap = <T extends { at?: string }>(path: string, list: T[], max: number): T[] => {
     if (list.length <= max) return list;
     trims.push({ path, predicate: `atMost(${max})`, before: list.length, after: max });
-    const drop = new Set(list.map((e, i) => ({ e, i })).sort((a, b) => (a.e.at ?? '').localeCompare(b.e.at ?? '') || a.i - b.i).slice(0, list.length - max).map((x) => x.e));
+    const drop = new Set(list.map((e, i) => ({ e, i })).sort(older).slice(0, list.length - max).map((x) => x.e));
     return list.filter((e) => !drop.has(e));
   };
   let realWorld: readonly string[] = changes.realWorld ?? base.realWorld;
