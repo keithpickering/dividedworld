@@ -343,7 +343,8 @@ const GONE = '(an Act no longer shown on the board)';
 function actFacts(a: DiaryAct | null, o: SeeOptions): string {
   if (a === null) return GONE;
   // A card Act is the card's and its player's: its sentence is its play's, and with no play shown the board shows nothing of it, never the player's name over words.
-  if (a.kind === 'card') return a.play !== undefined && a.play !== null ? playText(a.play, o, true) : GONE;
+  // A card Act still public whose play is over (expired, caught, untaken, or its post since hidden) says its effect is gone; the Act itself is not.
+  if (a.kind === 'card') return a.play !== undefined && a.play !== null ? playText(a.play, o, true) : `(a card played${a.title !== null ? ` in "${a.title}"` : ''} whose effect is no longer on the board)`;
   const place = a.title !== null ? ` in "${a.title}"` : '';
   return `${a.name}'s ${a.kind}${place}${a.text !== null && a.text !== '' ? `: ${wordsLine(a.text, o)}` : ''}`;
 }

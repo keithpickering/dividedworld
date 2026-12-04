@@ -341,11 +341,12 @@ test('diaryLines: a card\'s item shows the card\'s own sentence, and an Act that
   assert.ok(text.includes('(an Act no longer shown on the board)'));
 });
 
-test('diaryLines: a card Act whose play the board no longer shows says so, and never quotes words under the card\'s player\'s name', () => {
+test('diaryLines: a card Act still public whose play the board no longer shows says its effect is gone, not the Act, and never quotes words under the card\'s player\'s name', () => {
   const cardAct = { kind: 'card', character: id(5), name: 'Wario', staff: false, thread: id(100), title: 'Best kart?', seq: 5, at: at(3), text: 'words that are not the card\'s sentence', play: null };
   for (const act of [cardAct, { ...cardAct, play: undefined }]) {
     const text = diaryLines([day({ items: [{ line: 'A card landed.', act }] })], opts).join('\n');
-    assert.ok(text.includes('(an Act no longer shown on the board)'), text);
+    assert.ok(text.includes('(a card played in "Best kart?" whose effect is no longer on the board)'), text);
+    assert.ok(!text.includes('(an Act no longer shown on the board)'), text);
     assert.ok(!text.includes('Wario\'s card') && !text.includes('not the card'), text);
   }
 });
