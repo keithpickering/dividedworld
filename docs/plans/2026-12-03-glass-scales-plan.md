@@ -222,6 +222,11 @@ Each fault names the file, the line, the literal and the step nearest to it.
   against their own box, §11), and `engine/ui/cards/hand-board.css`, `engine/ui/orbs/orbs-board.css`,
   `engine/ui/reactions/reactions-board.css` (a board's specimen at the board's own pixels). A path in `OBJECTS` that is
   no tracked file fails. Nothing joins the list without the owner's word.
+- **`COMPUTED`**, exported, each entry a file, a selector and a property with its reason: a declaration worked out
+  from what no step can say (the instance's reach times a drawn stage's width, a size fitted to its card's width, a
+  padding worked out from text sizes) is exempt from the tiers. An entry that matches no declaration fails. Nothing
+  joins the list without the owner's word (the owner, 2026-12-04: Task 9's `.kb-wardrobe-room` padding,
+  `.kb-class-name` font-size and line-height, and `.kb-class-cards[data-kb-overflow] > legend` padding-block).
 - **In a script** (`scriptFaults`): a string or a number given to `fontSize`, `fontWeight`, `lineHeight`,
   `letterSpacing`, `padding*`, `margin*`, `gap`, `rowGap` or `columnGap` of an object fails unless it is one of the
   allowed forms above. None exists today; the branch is for the next one.
@@ -300,6 +305,9 @@ manifests its screens are held by.
   `calc(-1 * var(...))`. A length that is the page's gutter, the bar's height, the title gap or a pane's padding takes
   its measure. A length in a `calc()` with a measured value (`--kb-hud-measured`) keeps the `calc()` and converts its
   literal terms.
+  Where the nearest step breaks the layout (a column overflows, a label wraps, a test's held size fails), the value
+  keeps its old length written as a sum of steps (`calc(var(--kb-glass-space-m) + var(--kb-glass-space-2xs))` for 20),
+  with a comment naming what the nearest step breaks and §10 (the owner, 2026-12-04).
 - **Chamfer.** `--kb-cut` of 10, 12 or 14px to `--kb-glass-chamfer-0`; 18 to `-2`; 24 to `-3`; 26 to `-3`.
 - **Skew.** `skewX(-10deg)` to `var(--kb-glass-skew)`; the spinner's bars with it. The Vending Machine's `-14deg`
   (`vending.css`) becomes `--kb-glass-skew-tag`.
