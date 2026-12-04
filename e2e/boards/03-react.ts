@@ -85,10 +85,42 @@ const GROUP_BAR_ROOM = 17.8;
 const ROW_AT_FOOT = 118.8;
 /**
  * The reactions row keeps a pending tile's grace ring clear of its neighbors and the post's edge (PR #885: the list's block padding, engine/ui/reactions/
- * reactions.css `--kb-grace-reach`), so the row is 12px taller, and the picker, which fills the room the row leaves it in the window
- * (engine/ui/glass/Overlay.tsx's maxHeight), stands 13.8px shorter. The owner accepted the shorter picker (option (a) in #885's PR body).
+ * reactions.css `--kb-grace-reach`, the spacing scale's `xs` step, 8px: 6px when this was written), so the row is 16px taller (12px then), and the picker, which fills the room the row leaves it in the window
+ * (engine/ui/glass/Overlay.tsx's maxHeight), stands 17.8px shorter (13.8px then). The owner accepted the shorter picker (option (a) in #885's PR body).
  */
-const GRACE_REACH_ROOM = 13.8;
+const GRACE_REACH_ROOM = 13.8 + 4;
+/**
+ * What the spacing scale and the type roles moved in the picker (docs/plans/2026-12-03-glass-language-design.md section 10), measured from the picker's corner, each added to the
+ * landmark's shift above. The reactions row's grace reach is the `xs` step, 8px where it was 6, so the row is 4px taller and the picker 4px shorter (GRACE_REACH_ROOM). Its title
+ * is the `subhead` role, 26px where the board draws 30 (the line is 4px shorter and 10.17px narrower, and stands 2px lower on Close's middle line), and the count's tracking is
+ * the `label` step, 0.09em (1.89px at 21px) where it was 2px, so it stands 1.2px nearer its right edge. The field's top margin is the `s` step (12px where it was 10) and its room for
+ * the axis words the `xl` step (32px where it was 28), so Excited stands 2px lower and the quadrants 6px; each quadrant's padding is the `s` step (12px where it was 10), which
+ * puts its kinds 2px further in and, with the row gap now `xs` (8px where it was 6), the second row of quadrants 2px lower still and Low-key and the hint 12px lower in all
+ * (6 for the field, 4 for the two quadrant paddings of a row each and 2 for the gap); the right column stands 1px further left of where its wider gap and 2px of padding would put it, since the columns share what is left.
+ */
+const SCALES: Readonly<Record<string, { x?: number; y?: number; width?: number; height?: number }>> = {
+  heading: { y: 2, width: -10.17, height: -4 },
+  left: { x: 1.2, width: -1.2 },
+  excited: { y: 2 },
+  'low-key': { y: 12 },
+  heat: { y: 6, width: -1 },
+  hype: { x: 1, y: 6, width: -1 },
+  groan: { y: 8, width: -1 },
+  'groan-label': { x: 2, y: 6, width: -5 },
+  calm: { x: 1, y: 8, width: -1 },
+  hint: { y: 12 },
+  'kind-tomato': { x: 2, y: 8 }, 'kind-angry': { x: 2, y: 8 }, 'kind-cursing': { x: 2, y: 8 }, 'kind-thumbs-down': { x: 2, y: 8 },
+  'kind-fire': { x: 3, y: 8 }, 'kind-heart': { x: 3, y: 8 }, 'kind-raised-hands': { x: 3, y: 8 }, 'kind-star-struck': { x: 3, y: 8 },
+  'kind-zzz': { x: 2, y: 6 }, 'kind-eye-roll': { x: 2, y: 6 }, 'kind-trash': { x: 2, y: 6 }, 'kind-yawn': { x: 2, y: 6 },
+  'kind-relieved': { x: 3, y: 6 }, 'kind-handshake': { x: 3, y: 6 }, 'kind-meditating': { x: 3, y: 6 }, 'kind-tea': { x: 3, y: 6 },
+};
+const scaled = (l: Landmark): Landmark => {
+  const m = SCALES[l.id];
+  if (m === undefined) return l;
+  const sum = (a: number | undefined, b: number | undefined) => (a === undefined && b === undefined ? undefined : Math.round(((a ?? 0) + (b ?? 0)) * 100) / 100);
+  const shift = { x: sum(l.buildShift?.x, m.x), y: sum(l.buildShift?.y, m.y), width: sum(l.buildShift?.width, m.width), height: sum(l.buildShift?.height, m.height) };
+  return { ...l, buildShift: Object.fromEntries(Object.entries(shift).filter(([, v]) => v !== undefined)) };
+};
 
 const buttons: Landmark[] = KINDS.map(([name, quadrant, built]) => ({
   id: `kind-${name.toLowerCase().replace(/\W+/g, '-')}`, role: 'button', name, buildName: `${(built ?? name).replace('-', ' ')}, ${quadrant}`, within: 'picker', origin: 'picker', type: false, buildShift: { y: LOWER },
@@ -100,8 +132,8 @@ const manifest: BoardManifest = {
   build: { story: 'boards-03-react--board' },
   press: [{ role: 'button', name: 'React' }],
   landmarks: [
-    { id: 'picker', role: 'dialog', name: 'React to Mrs. Hooligan\'s post', box: 'size', buildShift: { height: PICKER_TALLER - GROUP_BAR_ROOM - ROW_AT_FOOT - GRACE_REACH_ROOM } },
-    { id: 'heading', role: 'heading', name: 'React', within: 'picker', origin: 'picker', buildShift: { y: BAR_LOWER } },
+    { id: 'picker', role: 'dialog', name: 'React to Mrs. Hooligan\'s post', box: 'size', buildShift: { height: PICKER_TALLER - GROUP_BAR_ROOM - ROW_AT_FOOT - GRACE_REACH_ROOM }, buildSize: 26 },
+    { id: 'heading', role: 'heading', name: 'React', within: 'picker', origin: 'picker', buildSize: 26, buildShift: { y: BAR_LOWER } },
     { id: 'left', role: 'text', name: '2 of 3 left', within: 'picker', origin: 'picker', buildShift: { x: -COUNT_LEFT - CLOSE_IN, y: BAR_LOWER } },
     { id: 'excited', role: 'text', name: 'Excited', within: 'picker', origin: 'picker', buildShift: { y: LOWER } },
     { id: 'low-key', role: 'text', name: 'Low-key', within: 'picker', origin: 'picker', buildShift: { y: LOWER } },
@@ -114,7 +146,7 @@ const manifest: BoardManifest = {
     ...buttons,
     { id: 'kind-tea', role: 'button', name: 'Tea, your reaction', buildName: 'Folded hands, Calm, your reaction', within: 'picker', origin: 'picker', type: false, buildShift: { y: LOWER } },
     { id: 'hint', role: 'text', name: 'Arrow keys move, Enter reacts. Outlined: yours.', within: 'picker', origin: 'picker', buildShift: { y: LOWER } },
-  ],
+  ].map(scaled),
 };
 
 export default manifest;

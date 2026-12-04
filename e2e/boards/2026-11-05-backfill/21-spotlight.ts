@@ -23,12 +23,17 @@ const manifest: BoardManifest = {
   build: { story: 'boards-14-tips--tour-orbs' },
   landmarks: [
     /* The tip stands 13px higher than the board draws it (15px before the spacing scale): it stands over the orbs, which are 2px lower, the aura's top margin being the `s` step, 12px where the board draws 10px (docs/plans/2026-12-03-glass-language-design.md section 10). */
-    { id: 'tip', role: 'dialog', name: 'THESE ARE YOUR ORBS', type: false, buildShift: { y: -13, height: 16.25 } },
-    { id: 'title', role: 'text', buildRole: 'heading', name: 'THESE ARE YOUR ORBS', within: 'tip', origin: 'tip', box: 'position', type: false },
-    { id: 'kicker', role: 'text', name: 'GABE · THE HUD, 2 OF 3', buildName: 'Gabe', within: 'tip', origin: 'tip', type: false, box: 'position' },
-    { id: 'line', role: 'text', name: 'Reactions to your characters fill them at the settlement. Until then, hatched fill shows where you\'re headed. There is a most you can hold, so spend it.', buildName: 'Aura lands here at each settlement: from reactions to your characters, and from reacting to other players\' posts and cards. Until then, hatched fill shows where you\'re headed. There\'s a most you can hold, so spend it. I would.', within: 'tip', origin: 'tip', box: 'position', type: false },
-    { id: 'skip', role: 'button', name: 'SKIP ALL TIPS', within: 'tip', origin: 'tip', box: 'height', type: false, buildShift: { y: 18.25 } },
-    { id: 'got-it', role: 'button', name: 'GOT IT', within: 'tip', origin: 'tip', box: 'height', type: false, buildShift: { y: 18.25 } },
+    /*
+     * The panel's padding is the `l` step on every side (docs/plans/2026-12-03-glass-language-design.md section 10), 24px where it was 22 above, 26 at the sides and 20 below: the title and kicker stand 2px lower, the line 2px further left; its top margin is the `m` step, 16px where it was 14, so it stands
+     * 4px lower in all, and it is the `open` leading, 31.5px a line where 1.45 made 30.45, 4.2px more over its four lines; the buttons' margin is the `m` step, 16px where it was 18, so they stand 6.25px lower, and the panel 10.25px taller
+     * (with the 4px more below), so it stands 10px higher where it is held by its foot.
+     */
+    { id: 'tip', role: 'dialog', name: 'THESE ARE YOUR ORBS', type: false, buildShift: { y: -23, height: 26.5 } },
+    { id: 'title', role: 'text', buildRole: 'heading', name: 'THESE ARE YOUR ORBS', within: 'tip', origin: 'tip', box: 'position', type: false, buildShift: { y: 2 } },
+    { id: 'kicker', role: 'text', name: 'GABE · THE HUD, 2 OF 3', buildName: 'Gabe', within: 'tip', origin: 'tip', type: false, box: 'position', buildShift: { y: 2 } },
+    { id: 'line', role: 'text', name: 'Reactions to your characters fill them at the settlement. Until then, hatched fill shows where you\'re headed. There is a most you can hold, so spend it.', buildName: 'Aura lands here at each settlement: from reactions to your characters, and from reacting to other players\' posts and cards. Until then, hatched fill shows where you\'re headed. There\'s a most you can hold, so spend it. I would.', within: 'tip', origin: 'tip', box: 'position', type: false, buildShift: { x: -2, y: 4 } },
+    { id: 'skip', role: 'button', name: 'SKIP ALL TIPS', within: 'tip', origin: 'tip', box: 'height', type: false, buildShift: { y: 24.5 } },
+    { id: 'got-it', role: 'button', name: 'GOT IT', within: 'tip', origin: 'tip', box: 'height', type: false, buildShift: { y: 24.5 } },
   ],
 };
 

@@ -30,12 +30,16 @@ const manifest: BoardManifest = {
     { id: 'nav', role: 'navigation', name: 'Boards', buildName: 'Main', type: false },
     { id: 'crumb-index', role: 'link', name: 'Index', nth: 1, buildNth: 1, buildShift: { y: 8.1 } },
     { id: 'title', role: 'heading', name: 'Pointless Toast Palace', box: 'position', buildShift: { y: 43.9 } },
-    { id: 'notice', role: 'table', name: '', buildName: 'Announcement from The Director', type: false, buildShift: { y: 43.9 } },
-    { id: 'notice-band', role: 'text', name: 'Announcement from The Director', within: 'notice', origin: 'notice', box: 'position' },
-    { id: 'notice-boss', role: 'link', name: 'The Director', within: 'notice', origin: 'notice' },
-    { id: 'start', role: 'button', name: 'Start a thread', box: 'position', buildShift: { y: 46.4 } },
-    { id: 'thread-title', role: 'link', name: 'toast is a sandwich and I can prove it', box: 'position', buildShift: { y: 45.1 } },
-    { id: 'online', role: 'heading', name: 'Users browsing this board', buildShift: { y: 105.8 } },
+    /*
+     * The notice is 6px taller (docs/plans/2026-12-03-glass-language-design.md section 10): its words' padding is the `s` step, 12px where it was 10 (4px), and the reactions' top margin the `xs` step, 8px where it was 6 (2px); its own bottom margin is the `m` step, 16px where it was 14,
+     * so what is under it stands 8px lower. The Boss's name and the band's words are the `strong` weight, 800 where the board draws bold 700.
+     */
+    { id: 'notice', role: 'table', name: '', buildName: 'Announcement from The Director', type: false, buildShift: { y: 43.9, height: 6 } },
+    { id: 'notice-band', role: 'text', name: 'Announcement from The Director', within: 'notice', origin: 'notice', box: 'position', buildType: { weight: 800 } },
+    { id: 'notice-boss', role: 'link', name: 'The Director', within: 'notice', origin: 'notice', buildType: { weight: 800 } },
+    { id: 'start', role: 'button', name: 'Start a thread', box: 'position', buildShift: { y: 54.4 } },
+    { id: 'thread-title', role: 'link', name: 'toast is a sandwich and I can prove it', box: 'position', buildShift: { y: 53.1 } },
+    { id: 'online', role: 'heading', name: 'Users browsing this board', buildShift: { y: 113.8 } },
   ],
 };
 
