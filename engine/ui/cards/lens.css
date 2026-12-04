@@ -23,10 +23,10 @@
   --kb-dialog-close-inset: 0px;
   color: var(--kb-glass-text);
   font-family: var(--kb-glass-font-body);
-  /* The glass's smallest step (label, 20px: 18px of ink in its face, the floor): a Lens never out-shouts the post's own 12px words. */
+  /* The glass's smallest step (label: 20px on Main, 16px on the phone; 18px of ink in its face on Main, the floor): a Lens never out-shouts the post's own 12px words. */
   font-size: var(--kb-glass-type-label-size);
   line-height: var(--kb-glass-leading-snug);
-  /* Every word set in capitals in a Lens (its tabs, All, the kinds, its tiles, a kit's name) is tracked the same: 1.5px at the label step. */
+  /* Every word set in capitals in a Lens (its tabs, All, the kinds, its tiles, a kit's name) is tracked the same: 1.8px at the label step. */
   --kb-lens-caps: var(--kb-glass-tracking-label);
 }
 
@@ -74,6 +74,7 @@
   min-width: 0;
 }
 
+/* The strip's margin pulls its padding's edge out by an `xs` step, so the tabs stand `s` less `xs`, 4px, in from the strip's ends (6px in before the scales: the margin was 6, the padding 12, and the `xs` step is 8): they sit 2px nearer the ends (design section 10, the spacing scale). */
 .kb-lens-tabs {
   --kb-lens-fade-start: 0px;
   --kb-lens-fade-end: 0px;
@@ -164,10 +165,10 @@
 /*
  * The Report link ends the body, and a body scrolled in steps leaves it standing low in the clip, where the bottom left cut's triangle
  * (the page showing through the frame's corner) lies under its first letters. It starts one cut-in in, so its words are never over the triangle: the cut-in
- * less a border is 37.6px, and no single step is that near (the `xl` step is 5.6px short), so it is the `xl` step and the `2xs` step, 36px.
+ * less a border. That is a measure of the frame, not a step (a step is 1.6px short of it, which put the first letter inside the triangle), so it takes the measure.
  */
 .kb-lens-body .kb-report-foot {
-  padding-left: calc(var(--kb-glass-space-xl) + var(--kb-glass-space-2xs));
+  padding-left: calc(var(--kb-cut-in) - var(--kb-border));
 }
 
 /*
@@ -293,21 +294,27 @@
   text-decoration: underline;
 }
 
-/* The fold's chevron, drawn: right when folded, down when open. */
+/*
+ * The fold's chevron, drawn: right when folded, down when open. Its box (the caret) is the `xs` step, and the turn lifts it by the `3xs` step so the
+ * drawn corner, not the box, stands on the line's middle. Its margin takes the line it stands beside: half the first line (`0.5lh`, the `snug` leading
+ * at the label step: 24px on Main, 19.2px on the phone) less half the caret, plus the lift, so the chevron's middle is the first line's middle on both
+ * layouts (`lh` is Chromium 109, Safari 16.4 and Firefox 120; marks.css already reads it).
+ */
 .kb-lens-fold-sign {
+  --kb-lens-caret: var(--kb-glass-space-xs);
+  --kb-lens-caret-lift: var(--kb-glass-space-3xs);
   flex: none;
-  width: 8px;
-  height: 8px;
-  /* Its box centered on a 25px first line, before the turn's lift. */
-  margin: var(--kb-glass-space-s) var(--kb-glass-space-2xs) 0 var(--kb-glass-space-3xs);
+  width: var(--kb-lens-caret);
+  height: var(--kb-lens-caret);
+  margin: calc(0.5lh - var(--kb-lens-caret) / 2 + var(--kb-lens-caret-lift)) var(--kb-glass-space-2xs) 0 var(--kb-glass-space-3xs);
   border-right: 2px solid currentColor;
   border-bottom: 2px solid currentColor;
-  transform: translateY(-2px) rotate(-45deg);
+  transform: translateY(calc(-1 * var(--kb-lens-caret-lift))) rotate(-45deg);
   transition: transform 0.15s ease-out;
 }
 
 .kb-lens-fold[aria-expanded="true"] .kb-lens-fold-sign {
-  transform: translateY(-4px) rotate(45deg);
+  transform: translateY(calc(-2 * var(--kb-lens-caret-lift))) rotate(45deg);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -765,7 +772,7 @@
 }
 
 .kb-lens-compact[aria-expanded="true"] .kb-lens-fold-sign {
-  transform: translateY(-4px) rotate(45deg);
+  transform: translateY(calc(-2 * var(--kb-lens-caret-lift))) rotate(45deg);
 }
 
 .kb-lens-compact-line {
@@ -868,8 +875,8 @@
   width: 100%;
   min-height: 44px;
   margin: 0;
-  /* A name that wraps to two lines keeps room from the border, and its count clears the cut corner. */
-  padding: var(--kb-glass-space-xs) var(--kb-glass-space-m);
+  /* A name that wraps to two lines keeps room from the border, and its count clears the cut corner by an `xs` step: the right side takes the cut and the step. */
+  padding: var(--kb-glass-space-xs) calc(var(--kb-cut) + var(--kb-glass-space-xs)) var(--kb-glass-space-xs) var(--kb-glass-space-m);
   border: 0;
   background: color-mix(in srgb, var(--kb-glass-text) 50%, transparent);
   color: var(--kb-glass-text);

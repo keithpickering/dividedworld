@@ -18,7 +18,7 @@
 }
 
 :where(:root:not([data-kb-layout='phone'])) .kb-play-dialog {
-  /* The side room is the `l` step, 24px: the `xl` step (32px, the mapping's step for 28px) leaves the ink row 356px, one swatch short of fitting the 362px the board draws, and it wraps. */
+  /* A departure from the mapping (design section 10): the side room is the `l` step, 24px, not the `xl` step (32px, the mapping's step for 28px), which leaves the ink row 356px, one swatch short of fitting the 362px the board draws, and it wraps. */
   --kb-dialog-pad-x: var(--kb-glass-space-l);
   --kb-dialog-pad-top: var(--kb-glass-space-xl);
   --kb-dialog-pad-bottom: var(--kb-glass-space-xl);
@@ -254,7 +254,6 @@
   font-family: var(--kb-glass-font-display);
   font-stretch: condensed;
   font-size: var(--kb-glass-type-body-size);
-  font-weight: var(--kb-glass-weight-display);
   letter-spacing: var(--kb-glass-tracking-open);
   color: var(--kb-glass-text-2);
 }
@@ -315,13 +314,13 @@
 .kb-play-post {
   box-sizing: border-box;
   margin: var(--kb-border);
-  max-height: calc(8 * 1.4em + 20px);
+  /* Eight full lines: the `open` leading times the em, and the padding's two `s` steps. */
+  max-height: calc(8 * var(--kb-glass-leading-open) * 1em + 2 * var(--kb-glass-space-s));
   overflow-y: auto;
   padding: var(--kb-glass-space-s) var(--kb-glass-space-m);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: var(--kb-glass-leading-open);
-  font-weight: var(--kb-glass-weight-regular);
   color: var(--kb-glass-text);
   cursor: text;
   user-select: text;

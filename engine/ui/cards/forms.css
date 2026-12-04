@@ -13,7 +13,7 @@
   display: block;
   width: 100%;
   min-height: 4.5rem;
-  padding: var(--kb-glass-space-xs) var(--kb-glass-space-xs);
+  padding: var(--kb-glass-space-xs);
   border: 1px solid var(--kb-glass-neon);
   background: var(--kb-glass-field);
   color: var(--kb-glass-text);

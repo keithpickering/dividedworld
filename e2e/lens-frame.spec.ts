@@ -170,6 +170,27 @@ for (const { label, width, height, place } of VIEWPORTS) {
       expect(near, `the picker (${Math.round(p!.y)}) is by the button (${Math.round(b!.y)})`).toBe(true);
     });
 
+    /*
+     * Who's chevron stands on its words' first line (lens.css `.kb-lens-fold-sign`): its middle, as drawn, is the first line's middle. The first line is the glass's
+     * `snug` leading at the label step (24px on Main, 19.2px on the phone), so a margin written for one line height is off on the other; the margin takes its offset from the line.
+     * Read folded, where the chevron's lift is the one the margin allows for.
+     */
+    test('the chevron beside Who is centered on its first line, within a pixel', async ({ page }) => {
+      const lens = await openLens(page);
+      const fold = lens.getByRole('button', { name: /^3 plays · / });
+      await fold.click();
+      await expect(fold).toHaveAttribute('aria-expanded', 'false');
+      /* Its turn is a 0.15s transition; the middle is read once it has stopped. */
+      await expect.poll(() => page.evaluate(() => {
+        const fold = document.querySelector<HTMLElement>('.kb-lens-fold')!;
+        const sign = fold.querySelector<HTMLElement>('.kb-lens-fold-sign')!;
+        const line = parseFloat(getComputedStyle(fold).lineHeight);
+        const f = fold.getBoundingClientRect();
+        const c = sign.getBoundingClientRect();
+        return Math.abs((c.top + c.height / 2) - (f.top + line / 2));
+      }), { message: 'the chevron\'s middle against the first line\'s middle' }).toBeLessThanOrEqual(1);
+    });
+
     test('the fade at its foot is there while more lies below, and gone when the end is reached', async ({ page }) => {
       const lens = await openLens(page);
       await expect(lens).toHaveAttribute('data-kb-more', 'true');
