@@ -590,11 +590,12 @@ function recapFields(asked: boolean, word: boolean): Record<string, Rule> {
     reason: { type: 'string', maxLength: REASON_MOST, minLength: 1 },
     changes: { ...CHANGES_RULE, optional: true },
     profile: { ...PROFILE_RULE, optional: !asked },
-    ...(word ? { word: WORD_RULE(asked) } : {}),
+    // Asked of a provider the word is strict; repaired it is loose (`any`), and `repairRecap` keeps what it can of it, so a bad word never costs the paid day.
+    ...(word ? { word: asked ? WORD_RULE(true) : { type: 'any', optional: true } } : {}),
   };
 }
 
-/** The answer to the Boss's word: one of the three, and why. Required where the schema asks for it, optional in the rule so a day with no word, or none given, still repairs. */
+/** The answer to the Boss's word as a provider is asked for it: one of the three, and why. What comes back is repaired loosely by `repairRecap`, never against this. */
 const WORD_RULE = (asked: boolean): Rule => ({
   type: 'object', optional: !asked, fields: { answer: { type: 'enum', values: WORD_ANSWERS }, reason: { type: 'string', maxLength: REASON_MOST, minLength: 1 } },
 });
@@ -637,10 +638,37 @@ export type RepairedRecap =
     /** The new profile, or undefined where the answer gave none. */
     readonly profile: Profile | undefined;
     /** Its answer to the Boss's word, or undefined where none stands or none was given. The word's meeting is the record's (`boss.word.meeting`). */
-    readonly word: { readonly answer: WordAnswer; readonly reason: string } | undefined;
+    readonly word: { readonly answer: WordAnswer; readonly reason?: string } | undefined;
     readonly trims: readonly Trim[];
   }
   | { readonly ok: false; readonly path: string; readonly predicate: string; readonly trims: readonly Trim[] };
+
+/**
+ * What a model's `word` keeps of itself, loosely ("A validator tighter than the schema is a place a paid answer goes to die"): a word that is no object, or whose answer is none of `WORD_ANSWERS`, is dropped and recorded and the
+ * day is written unanswered; a reason that is blank or no text is dropped with the answer standing (`staff_days.word_reason` may be null), and one over its bound is cut at a word.
+ */
+function repairWord(raw: unknown, trims: Trim[]): { answer: WordAnswer; reason?: string } | undefined {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    trims.push({ path: 'word', predicate: 'isObject', before: 1, after: 0 });
+    return undefined;
+  }
+  const w = raw as { answer?: unknown; reason?: unknown };
+  if (typeof w.answer !== 'string' || !(WORD_ANSWERS as readonly string[]).includes(w.answer)) {
+    trims.push({ path: 'word.answer', predicate: 'one of', before: 1, after: 0 });
+    return undefined;
+  }
+  const answer = w.answer as WordAnswer;
+  if (typeof w.reason !== 'string' || w.reason.trim() === '') {
+    trims.push({ path: 'word.reason', predicate: 'nonBlank', before: 1, after: 0 });
+    return { answer };
+  }
+  if (w.reason.length > REASON_MOST) {
+    const cut = cutAtWord(w.reason, REASON_MOST);
+    trims.push({ path: 'word.reason', predicate: `maxLength(${REASON_MOST})`, before: w.reason.length, after: cut.length });
+    return { answer, reason: cut };
+  }
+  return { answer, reason: w.reason };
+}
 
 const hasChanges = (c: MemoryChanges): boolean =>
   (c.opinions?.length ?? 0) + (c.grudges?.length ?? 0) + (c.dropOpinions?.length ?? 0) + (c.dropGrudges?.length ?? 0) > 0 || c.hobby !== undefined || c.realWorld !== undefined;
@@ -663,7 +691,7 @@ export function repairRecap(raw: unknown, c: RecapRepairContext): RepairedRecap 
     reason: string;
     changes?: MemoryChanges;
     profile?: unknown;
-    word?: { answer: WordAnswer; reason: string };
+    word?: unknown;
   };
   const s = c.settings;
   const dropped = (path: string, predicate: string): void => void trims.push({ path, predicate, before: 1, after: 0 });
@@ -703,10 +731,10 @@ export function repairRecap(raw: unknown, c: RecapRepairContext): RepairedRecap 
   const profile = a.profile === undefined ? undefined : repairProfile(a.profile, c.isPublic, trims);
 
   // The Boss's word: an answer to none is dropped; none to a word that stands is recorded and the day is written without it.
-  let word: { answer: WordAnswer; reason: string } | undefined;
+  let word: { answer: WordAnswer; reason?: string } | undefined;
   if (c.word === true) {
     if (a.word === undefined) trims.push({ path: 'word', predicate: 'answered', before: 1, after: 0 });
-    else word = { answer: a.word.answer, reason: a.word.reason };
+    else word = repairWord(a.word, trims);
   } else if (a.word !== undefined) dropped('word', 'standing');
 
   return { ok: true, entry: { items, feeling }, loose, stance: a.stance, about, reason: a.reason, memory, profile, word, trims };

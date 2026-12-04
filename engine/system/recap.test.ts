@@ -576,6 +576,25 @@ test('repairRecap: a standing word with no answer writes the day and records it'
   assert.deepEqual(r.trims.filter((t) => t.path === 'word').map((t) => t.predicate), ['answered']);
 });
 
+test('repairRecap: a word whose answer is not one of the three never costs the day: it is dropped, left unanswered, and recorded', () => {
+  const r = repairRecap(base({ word: word({ answer: 'obeyed' }) }), { ...ctx(), word: true });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(r.word, undefined);
+  assert.ok(r.trims.some((t) => t.path === 'word.answer' && t.predicate === 'one of'), JSON.stringify(r.trims));
+  for (const bad of ['defied-ish', 7, null, ['defied']]) assert.ok(repairRecap(base({ word: bad }), { ...ctx(), word: true }).ok, `a malformed word ${JSON.stringify(bad)} costs no day`);
+  const none = repairRecap(base({ word: word({ answer: 'obeyed' }) }), { ...ctx(), word: false });
+  assert.ok(none.ok && none.word === undefined && none.trims.some((t) => t.path === 'word' && t.predicate === 'standing'), 'no word stands: dropped as standing');
+});
+
+test('repairRecap: a blank or missing reason drops the reason and keeps a valid answer', () => {
+  for (const reason of ['', '   ', 5, undefined]) {
+    const r = repairRecap(base({ word: { answer: 'followed', reason } }), { ...ctx(), word: true });
+    assert.ok(r.ok, JSON.stringify(r));
+    assert.equal(r.word?.answer, 'followed');
+    assert.equal(r.word?.reason, undefined);
+  }
+});
+
 test('repairRecap: a word answered to nothing is dropped, and recorded', () => {
   const r = repairRecap(base({ word: word() }), { ...ctx(), word: false });
   assert.ok(r.ok, JSON.stringify(r));
@@ -607,6 +626,13 @@ test('recordText: the Boss did nothing, or the record has no boss, and the secti
   assert.ok(!bossText(dealt()).includes('the Boss did'), 'nothing done');
   assert.ok(!bossText(null).includes('What the Boss did'));
   assert.ok(!recordText(record, opts).join('\n').includes('What the Boss did'));
+});
+
+test('recordText: a Boss who changed nothing says nothing of a beat or an allowance, and a word alone is only the word', () => {
+  const text = bossText(dealt({ word: { line: 'Keep an eye on Rainbow Road.', slot: at(30), meeting: 4 } }));
+  assert.ok(text.includes('Keep an eye on Rainbow Road.'), text);
+  assert.ok(!/off your beat|to your beat|allowance/.test(text), text);
+  assert.ok(!bossText(null).includes('What the Boss did') && !bossText(null).includes('beat'), 'a null boss has no section');
 });
 
 test('bossDid: true for a beat change, an allowance change or a ruling, never for the word alone', () => {
