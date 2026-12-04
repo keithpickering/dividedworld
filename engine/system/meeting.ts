@@ -1094,6 +1094,30 @@ function readLooseFields(raw: unknown): {
   return { value, trims, refused, refusedParts, refusedRequests };
 }
 
+/**
+ * A profile answer as it is kept (shaped already, by the profile rule's fields): the interests and favorites cut to their bounds, a favorite that is not a public character (or not an id) dropped, a repeat
+ * dropped, each recorded in `trims` under `profile.`. The one place a profile is repaired: the Boss's meeting answer and a persona's recap both call it.
+ */
+export function repairProfile(raw: unknown, isPublic: (character: string) => boolean, trims: Trim[]): Profile {
+  const p = record(raw);
+  const cut = <T,>(path: string, list: readonly T[], most: number): T[] => {
+    if (list.length <= most) return [...list];
+    trims.push({ path, predicate: `atMost(${most})`, before: list.length, after: most });
+    return list.slice(0, most);
+  };
+  const favorites: string[] = [];
+  (p['favorites'] as string[]).forEach((f, i) => {
+    if (!UUID.test(f) || !isPublic(f)) trims.push({ path: `profile.favorites[${i}]`, predicate: 'publicCharacter', before: 1, after: 0 });
+    else if (!favorites.includes(f)) favorites.push(f);
+  });
+  return {
+    interests: cut('profile.interests', p['interests'] as string[], PROFILE_MOST.interests),
+    favorites: cut('profile.favorites', favorites, PROFILE_MOST.favorites),
+    mood: p['mood'] as string,
+    signature: p['signature'] as string,
+  };
+}
+
 export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
   const read = readLooseFields(raw);
   const shaped = repair(read.value, MEETING_RULE);
@@ -1121,21 +1145,7 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
     trims.push({ path, predicate: `atMost(${most})`, before: list.length, after: most });
     return list.slice(0, most);
   };
-  let profile: Profile | undefined;
-  if (a['profile'] !== undefined) {
-    const p = record(a['profile']);
-    const favorites: string[] = [];
-    (p['favorites'] as string[]).forEach((f, i) => {
-      if (!UUID.test(f) || !c.isPublic(f)) drop(`profile.favorites[${i}]`, 'publicCharacter');
-      else if (!favorites.includes(f)) favorites.push(f);
-    });
-    profile = {
-      interests: cut('profile.interests', p['interests'] as string[], PROFILE_MOST.interests),
-      favorites: cut('profile.favorites', favorites, PROFILE_MOST.favorites),
-      mood: p['mood'] as string,
-      signature: p['signature'] as string,
-    };
-  }
+  const profile: Profile | undefined = a['profile'] === undefined ? undefined : repairProfile(a['profile'], c.isPublic, trims);
 
   // Moves: what is not allowed is dropped first, then the bank cuts from the end, so a dropped move costs the Boss nothing.
   const phaseLeast = s.moveExpiryLeastHours;

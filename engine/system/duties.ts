@@ -6,7 +6,7 @@
 import type { DutyAssignee, SystemContent } from '../rules/types.ts';
 import type { Tier } from './model.ts';
 
-export const DUTIES = ['meeting', 'standingOrderLine', 'microEvent', 'renameJudge', 'appeal', 'chatter', 'filing', 'reportJudge', 'patrolJudge', 'apologyJudge', 'conversation', 'roster', 'quizQuestion', 'concession', 'banEntry'] as const;
+export const DUTIES = ['meeting', 'standingOrderLine', 'microEvent', 'renameJudge', 'appeal', 'chatter', 'filing', 'reportJudge', 'patrolJudge', 'apologyJudge', 'conversation', 'roster', 'quizQuestion', 'concession', 'banEntry', 'recap'] as const;
 export type Duty = (typeof DUTIES)[number];
 
 export interface DutySpec {
@@ -44,6 +44,9 @@ export const DUTY_SPECS: Readonly<Record<Duty, DutySpec>> = {
   // A ban's entry in the season's Banlist (the outcome posts design, section 8): one short line, written after the ban by the Mod whose infraction filled the bar, from the thread of the post that tipped it. As `filing`
   // is, a chat call, and a raw completion (`banEntryCompletion`) for a persona on the old voice. Always the light tier.
   banEntry: { mode: 'chat', tier: 'light' },
+  // A persona's recap (the staff recap design, sections 1 and 7): one chat call a day for each posting persona, the Boss included, that writes its diary, loose ends, stance, memory changes and profile from the day's record. The steady tier by
+  // default; the caller runs a pivotal day on the strong tier, and a quiet day makes no call. A duty of its own, so the ledger prices the recaps apart from the meeting and the pool's picks.
+  recap: { mode: 'chat', tier: 'steady' },
 };
 
 /**
