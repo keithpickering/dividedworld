@@ -366,7 +366,7 @@ export function diaryLines(days: readonly DiaryDay[], o: SeeOptions): string[] {
 export function looseEndLines(ends: readonly LooseEndFacts[], now: number): string[] {
   return ends.map((e) => {
     const answered = e.newest === null ? 'nobody has answered' : `${e.newest.name} answered ${ago(e.newest.at, now)}`;
-    return `- ${oneLine(e.line)} Raised ${ago(e.raisedAt, now)}, carried ${e.carried} day${e.carried === 1 ? '' : 's'}; ${answered}.${e.lastDay ? ' This is its last day unless someone answers.' : ''}`;
+    return `- [act ${e.act}] ${oneLine(e.line)} Raised ${ago(e.raisedAt, now)}, carried ${e.carried} day${e.carried === 1 ? '' : 's'}; ${answered}.${e.lastDay ? ' This is its last day unless someone answers.' : ''}`;
   });
 }
 

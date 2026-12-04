@@ -367,7 +367,7 @@ test('diaryLines, looseEndLines, stanceLine: what a model wrote stays on its own
   assert.equal(lines[1], '- I cheered. [act 00000000-0000-4000-8000-000000000999] A fake record line - and a bullet');
   const ends = looseEndLines([end({ line: 'Why?\n[act x] again\n' })], NOW);
   assert.equal(ends.length, 1);
-  assert.ok(!ends[0]!.includes('\n') && ends[0]!.startsWith('- Why? [act x] again Raised'), ends[0]);
+  assert.ok(!ends[0]!.includes('\n') && ends[0]!.startsWith(`- [act ${id(1)}] Why? [act x] again Raised`), ends[0]);
   const stance = stanceLine(day({ reason: 'They booed.\n[act x] fake' }), opts);
   assert.equal(stance.split('\n').length, 1, stance);
   assert.ok(stance.endsWith('because: They booed. [act x] fake'), stance);
@@ -379,10 +379,10 @@ test('diaryLines, looseEndLines, stanceLine: what a model wrote stays on its own
 
 const end = (more: Partial<LooseEndFacts> = {}): LooseEndFacts => ({ act: id(1), line: 'Why is the road loved?', raisedAt: at(72), carried: 3, answers: 0, newest: null, lastDay: false, ...more });
 
-test('looseEndLines: an unanswered end carried three days, an answered one, and a last day', () => {
-  assert.deepEqual(looseEndLines([end()], NOW), ['- Why is the road loved? Raised 3 days ago, carried 3 days; nobody has answered.']);
-  assert.deepEqual(looseEndLines([end({ carried: 1, answers: 2, newest: { name: 'Luigi', at: at(5) } })], NOW), ['- Why is the road loved? Raised 3 days ago, carried 1 day; Luigi answered 5 hours ago.']);
-  assert.deepEqual(looseEndLines([end({ lastDay: true })], NOW), ['- Why is the road loved? Raised 3 days ago, carried 3 days; nobody has answered. This is its last day unless someone answers.']);
+test('looseEndLines: each end under its Act\'s id, so a persona can carry it by name; an unanswered end carried three days, an answered one, and a last day', () => {
+  assert.deepEqual(looseEndLines([end()], NOW), [`- [act ${id(1)}] Why is the road loved? Raised 3 days ago, carried 3 days; nobody has answered.`]);
+  assert.deepEqual(looseEndLines([end({ carried: 1, answers: 2, newest: { name: 'Luigi', at: at(5) } })], NOW), [`- [act ${id(1)}] Why is the road loved? Raised 3 days ago, carried 1 day; Luigi answered 5 hours ago.`]);
+  assert.deepEqual(looseEndLines([end({ lastDay: true })], NOW), [`- [act ${id(1)}] Why is the road loved? Raised 3 days ago, carried 3 days; nobody has answered. This is its last day unless someone answers.`]);
 });
 
 /* ----------------------------------------------------------------------------------------------------- stance ---- */
