@@ -27,7 +27,13 @@ const part = (id: string, role: string, name: string, more: Partial<Landmark> = 
  * worth, so one machine sets it in two lines and another in three (CI two, a local run three), which moves everything under it by a line.
  * What follows the sentence is held from where the sentence ends, whatever its lines.
  */
-const DOWN = { fields: { y: 16 }, selects: { y: 16 }, words: { y: 36.5 }, count: { y: 36 } } as const;
+const DOWN = {
+  fields: { y: 16 },
+  selects: { y: 16 },
+  words: { y: 36.5 },
+  /* The count stands 19.1px nearer the dialog's left than the board's, measured from the sentence's corner: the dialog's words stand 48px from its sides where the board's stand 40 (the spacing scale, docs/plans/2026-12-03-glass-language-design.md section 10). */
+  count: { x: -19.1, y: 36 },
+} as const;
 const UNDER = { origin: 'sentence', originEdge: 'bottom' } as const;
 
 const manifest: BoardManifest = {
@@ -49,7 +55,7 @@ const manifest: BoardManifest = {
     part('thread-label', 'text', 'THREAD', { ...UNDER, buildShift: DOWN.fields }),
     part('thread', 'combobox', '', { ...UNDER, type: false, buildName: 'Thread', nth: 1, buildNth: 0, buildShift: DOWN.selects }),
     part('words-label', 'text', "IN THE CHARACTER'S WORDS (OPTIONAL)", { ...UNDER, buildShift: DOWN.words }),
-    part('hint', 'text', 'Plain text.', { ...UNDER, type: false, buildShift: DOWN.count }),
+    part('hint', 'text', 'Plain text.', { ...UNDER, type: false, buildShift: { y: DOWN.count.y } }),
     part('count', 'text', '21 of 200', { ...UNDER, type: false, buildShift: DOWN.count }),
     part('preview-head', 'text', 'What everyone will see', { box: 'none', type: false }),
     part('foot-line', 'text', 'The reveal is checked by The System and posted at once.', { buildName: 'The reveal is checked by the game and posted at once.', box: 'none', type: false }),

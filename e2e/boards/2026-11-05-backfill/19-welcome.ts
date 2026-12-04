@@ -51,7 +51,8 @@ const manifest: BoardManifest = {
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
     { id: 'title', role: 'heading', name: 'WELCOME' },
     { id: 'rail', role: 'complementary', name: 'What happens next', type: false, box: 'across' },
-    { id: 'rail-lede', role: 'text', name: 'You\'re in. One letter, three settings, then your first character.', buildSize: 21 },
+    /* The page head leaves 32px under its title where it left 36 (the spacing scale, docs/plans/2026-12-03-glass-language-design.md section 10), so the lede stands 9px higher than the board's. */
+    { id: 'rail-lede', role: 'text', name: 'You\'re in. One letter, three settings, then your first character.', buildSize: 21, buildShift: { y: -9 } },
     { id: 'by', role: 'text', name: 'GABE', nth: 0, box: 'position', buildShift: { y: -12 } },
     { id: 'headline', role: 'heading', name: 'After nine years of development', buildName: 'Hi. I\'m Gabe.', buildSize: 64, box: 'position', buildShift: { y: -9 } },
     { id: 'p1', role: 'text', name: '...hopefully it would have been worth the wait.', buildName: 'You might know me as the creator of Minus World, a forum and a fighting game all-in-one. Recently, I made the decision to strip the RAM from Minus World\'s servers and sell it to Sam Altman to pay for another yacht for myself. As a result, Minus World had to be shut down. Its denizens were left stranded with nowhere to go, like sad, wandering hobos. Hobos without yachts.', box: 'position', buildSize: 22, origin: 'headline', originEdge: 'bottom' },

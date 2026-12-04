@@ -111,7 +111,8 @@ const manifest: BoardManifest = {
     },
 
     /* Below the cards: by size where the words are the board's (the module comment says why). */
-    { id: 'map', role: 'text', name: 'THE MAP: HEAT · HYPE on top, GROAN · CALM below, the same grid as the React picker.', within: 'dialog', box: 'size' },
+    /* The map and the preview's head are 14px narrower than the board's: the dialog's words stand 48px from its sides, where they stood 40 (the spacing scale), docs/plans/2026-12-03-glass-language-design.md section 10. */
+    { id: 'map', role: 'text', name: 'THE MAP: HEAT · HYPE on top, GROAN · CALM below, the same grid as the React picker.', within: 'dialog', box: 'size', buildShift: { width: -14 } },
     /*
      * How loud's two radios and the third tile's first name, placed from the group's corner. A bold
      * word is as wide as the line under it, which is the screen's words, so its size is not compared.
@@ -125,7 +126,7 @@ const manifest: BoardManifest = {
     { id: 'silent', role: 'text', name: 'SILENT', buildName: 'Silent.', within: 'loud', box: 'position', origin: 'loud', buildShift: { y: 66.2 } },
     { id: 'announced', role: 'text', name: 'ANNOUNCED', buildName: 'Announced.', within: 'loud', box: 'position', origin: 'loud', buildShift: { y: 66.2 } },
     { id: 'name-old', role: 'text', name: 'ANNOUNCED WITH OLD CLASS', buildName: 'Name the old class.', within: 'loud', box: 'position', origin: 'loud' },
-    { id: 'preview-head', role: 'text', name: 'What everyone will see', within: 'dialog', box: 'size' },
+    { id: 'preview-head', role: 'text', name: 'What everyone will see', within: 'dialog', box: 'size', buildShift: { width: -14 } },
     /* The preview's words are the type scale's (the glass polish, design section 7): 15px where the board draws 12px, so "The System" is 1.25 times as wide. */
     { id: 'preview-by', role: 'text', name: 'The System', buildName: 'Pipewrench', buildNth: -1, within: 'dialog', box: 'size', buildSize: 15, buildShift: { width: 19.8 } },
     { id: 'preview-line', role: 'text', name: 'Pipewrench has Turned. Now a Face. Before this, Pipewrench was a Heel.', buildName: 'Pipewrench has Turned, leaving Heel. It takes effect at the next settlement.', within: 'dialog', box: 'none', buildSize: 15 },

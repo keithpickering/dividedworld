@@ -62,7 +62,8 @@ const manifest: BoardManifest = {
      * position; the lead line beside it, its words the screen's too, is pushed right by the heading,
      * and its top and height, two lines at the heading's foot, are compared.
      */
-    { id: 'title', role: 'heading', name: 'My characters', buildName: 'Your characters (3 of 6)', box: 'position' },
+    /* Every page's title is the `display` role, 112px: the roster's was 96px, and it is the page head's one size now - docs/plans/2026-12-03-glass-language-design.md section 10. */
+    { id: 'title', role: 'heading', name: 'My characters', buildName: 'Your characters (3 of 6)', box: 'position', buildSize: 112 },
     {
       id: 'lead', role: 'text',
       name: 'Only you see this page. The classes here are never shown to anyone else unless you announce them.',

@@ -10,6 +10,7 @@
  *    rarity's words under the line and a lock's "Only you see this" in the buttons' row. It names no mask, and OK is its one control for closing, so the bar has no Close.
  *  - The forum under the dialog is the board's illustration of a page; the story's page is the glass's shell, so it is not held. The two smaller states the board insets (a line alone,
  *    a found card) are drawn as the stories `Glass/Random Event` (RandomEvent.stories.tsx) in the dialog's own frame, not as the board's mini cards, so they are not held.
+ *  - The dialog's words stand 48px from its sides where the board's stand 40, and 32px from its top and foot where they stood 36 (the spacing scale, docs/plans/2026-12-03-glass-language-design.md section 10): the line wraps once more, so the dialog is 25.3px taller than it was (48px shorter than the board's becomes 22.7px), stands 12.7px higher in the window, and its buttons stand 29.3px lower in it; OK stands 12.9px further right from the corner.
  *  - The picture is the instance's art at 120 by 80.
  */
 import type { BoardManifest } from '../../board-match.ts';
@@ -18,10 +19,10 @@ const manifest: BoardManifest = {
   size: { width: 1440, height: 1080 },
   build: { story: 'boards-00-random-event--gear-found' },
   landmarks: [
-    { id: 'dialog', role: 'dialog', name: 'SOMETHING HAPPENED!', buildName: 'Something happened!', type: false, buildShift: { y: 298, height: -48 } },
+    { id: 'dialog', role: 'dialog', name: 'SOMETHING HAPPENED!', buildName: 'Something happened!', type: false, buildShift: { y: 285.3, height: -22.7 } },
     { id: 'title', role: 'heading', name: 'SOMETHING HAPPENED!', buildName: 'Something happened!', type: false, box: 'position', origin: 'dialog', buildShift: { x: -163, y: 13 } },
-    { id: 'wear', role: 'button', name: 'WEAR IT', buildName: 'Wear it', buildRole: 'link', type: false, box: 'position', origin: 'dialog', buildShift: { x: -162, y: -53 } },
-    { id: 'ok', role: 'button', name: 'ESC OK', buildName: 'OK', type: false, box: 'position', origin: 'dialog', buildShift: { x: -177, y: -53 } },
+    { id: 'wear', role: 'button', name: 'WEAR IT', buildName: 'Wear it', buildRole: 'link', type: false, box: 'position', origin: 'dialog', buildShift: { x: -162, y: -23.7 } },
+    { id: 'ok', role: 'button', name: 'ESC OK', buildName: 'OK', type: false, box: 'position', origin: 'dialog', buildShift: { x: -164.1, y: -23.7 } },
   ],
 };
 export default manifest;

@@ -70,11 +70,12 @@ const manifest: BoardManifest = {
       { id: 'title', role: 'heading', name: 'Whoops!', within: 'dialog' },
       /* Close stands on the middle line of the kicker and the title (the owner, 2026-11-17: the bar's parts share one middle line, glass/shell.css), where the board tops it with the kicker. */
       { id: 'close', role: 'button', name: 'Close', within: 'dialog', type: false, buildShift: { y: 12.5 } },
-      { id: 'target', role: 'link', name: 'Spritey\'s post #41', buildName: 'Gloomba\'s post #46', within: 'dialog', box: 'position', type: false },
+      /* From the target down to the ink swatches the form stands 8.8px lower than the board's: the dialog's room is the spacing scale's (the bar's top and the cut's clearance, 24px where they were 20), docs/plans/2026-12-03-glass-language-design.md section 10. */
+      { id: 'target', role: 'link', name: 'Spritey\'s post #41', buildName: 'Gloomba\'s post #46', within: 'dialog', box: 'position', type: false, buildShift: { y: 8.8 } },
 
       { id: 'ink', role: 'group', name: 'Ink color', within: 'dialog', box: 'none', type: false },
-      { id: 'ink-legend', role: 'text', name: 'Ink color', within: 'dialog' },
-      ...['Magenta', 'Cyan', 'Yellow', 'Green', 'Orange', 'Violet'].map((name) => ({ id: `ink-${name.toLowerCase()}`, role: 'radio', name, within: 'dialog', type: false })),
+      { id: 'ink-legend', role: 'text', name: 'Ink color', within: 'dialog', buildShift: { y: 8.8 } },
+      ...['Magenta', 'Cyan', 'Yellow', 'Green', 'Orange', 'Violet'].map((name) => ({ id: `ink-${name.toLowerCase()}`, role: 'radio', name, within: 'dialog', type: false, buildShift: { y: 8.8 } })),
 
       { id: 'message-label', role: 'text', name: 'Your message', within: 'dialog', box: 'size' },
       { id: 'message', role: 'textbox', name: 'Your message', within: 'dialog', box: 'size' },
