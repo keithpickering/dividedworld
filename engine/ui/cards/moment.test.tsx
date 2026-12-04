@@ -18,6 +18,7 @@ import type { Act, EffectState, PlayMoment } from '../data/api.ts';
 import { buildWorld, testInstance } from '../test-world.tsx';
 import { CalloutProvider } from './Callout.tsx';
 import { MomentView } from './Moment.tsx';
+import { liftedOver } from './body.ts';
 import { when } from '../thread/lines.tsx';
 import type { CardPlay } from './types.ts';
 import { MomentEffects, momentParts, momentStore, momentTime, playsInMoment } from './Effects.tsx';
@@ -357,6 +358,16 @@ describe('Reset over a post', () => {
     );
   }
   afterEach(() => { mounted.length = 0; cards[0] = ui('smear'); });
+
+  test('the tag is lifted over the post\'s ink, so a press on Reset or Back to now is the button\'s and never an effect\'s stroke (No player is ever stuck)', async () => {
+    const api = buildWorld({}, instance);
+    vi.spyOn(api, 'playMoment').mockResolvedValue(moment([{ act: card('k1', 'smear', 1), state: saved }]));
+    over(api);
+    await screen.findByRole('button', { name: 'Reset' });
+    const tag = document.querySelector<HTMLElement>('.kb-moment-tag')!;
+    expect(tag).toHaveAttribute('data-kb-over-ink');
+    for (const name of ['Reset', 'Back to now']) expect(liftedOver(screen.getByRole('button', { name }), document.body)).toBe(true);
+  });
 
   test('Reset remounts the moment\'s effect from the same states, keeps the moment shown, keeps focus on Reset, and says the status', async () => {
     const api = buildWorld({}, instance);

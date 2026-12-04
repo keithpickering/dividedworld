@@ -119,7 +119,7 @@ export function MomentFrame({ play, at, read, back, backLabel = 'Back to now', b
       <div ref={ring.clip} className="kb-moment-body" data-kb-quotable="hidden">{children}</div>
       {!content && <div ref={ring.ring} className="kb-moment-ring" aria-hidden="true" />}
       {!content && (
-        <p ref={ring.tag} className="kb-moment-tag">
+        <p ref={ring.tag} className="kb-moment-tag" data-kb-over-ink="">
           <span>{label}</span>
           {/* The time the play landed is the frame's label and the Lens's (the owner, 2026-11-06: "the date is in the Lens already"); the tag says only what is not. */}
           {status !== null && read !== 'loading' && <><span aria-hidden="true"> · </span><span>{status}</span></>}
