@@ -155,7 +155,10 @@ export const phone: BoardManifest = withMoves({
       build: { story: 'boards-14-tips--tour-orbs-phone' },
       landmarks: [
         { id: 'tip', role: 'dialog', name: 'THESE ARE YOUR ORBS', type: false, box: 'across', buildShift: { x: -840 } },
-        { id: 'got-it', role: 'button', name: 'GOT IT', type: false, box: 'position', buildShift: { x: -813.4, y: -8.2 } },
+        /*
+         * The phone sheet's padding is the `m` step, 16px where it was 14 below (docs/plans/2026-12-03-glass-language-design.md section 10), and the sheet is held by its foot, so the buttons stand 2px higher.
+         */
+        { id: 'got-it', role: 'button', name: 'GOT IT', type: false, box: 'position', buildShift: { x: -813.4, y: -10.2 } },
       ],
     },
   ],
