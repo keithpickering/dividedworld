@@ -325,16 +325,6 @@ export const OBJECTS = {
  * @type {string[]}
  */
 export const PENDING = [
-  /* Task 8: engine/ui/cards/ but the three in OBJECTS, and cards/config/ */
-  'engine/ui/cards/Postcard.stories.tsx',
-  'engine/ui/cards/config/Config.board.stories.tsx',
-  'engine/ui/cards/config/config.css',
-  'engine/ui/cards/forms.css',
-  'engine/ui/cards/kit.css',
-  'engine/ui/cards/lens.css',
-  'engine/ui/cards/moment.css',
-  'engine/ui/cards/play.css',
-  'engine/ui/cards/visit.css',
   /* Task 9: characters/, account/, profile-edit/, wardrobe/ */
   'engine/ui/account/account.css',
   'engine/ui/characters/characters.css',
