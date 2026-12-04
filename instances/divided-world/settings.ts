@@ -111,7 +111,7 @@ export const defaults: Settings = deepFreeze<Settings>({
   farewellWindowHours: 36,
   /** The Boss's word is read for the floor's three days and a margin of a day (96 hours, at least the floor's 78): a quiet board is not met every day, and the word must not lapse before the meeting that follows it. */
   talkingPointsHours: 96,
-  /** A meeting at least every third day, whatever the board did: a quiet board is not made to talk daily, and a week of silence never passes. */
+  /** A meeting at least every third day, whatever the board did: a quiet board is not made to talk daily, and the staff never go more than three days without one. */
   meetingFloorDays: 3,
   /** A bundle the Boss composes in a meeting holds at most four parts. */
   bundleMostParts: 4,
