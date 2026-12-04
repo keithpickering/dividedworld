@@ -1,0 +1,303 @@
+"""Render one staff core: python -I render_core.py -- <blend> <persona> <outdir> [samples] [scale%]"""
+import bpy, sys, math
+from mathutils import Vector
+
+argv = sys.argv[sys.argv.index('--') + 1:]
+BLEND, PERSONA, OUT = argv[0], argv[1], argv[2]
+SAMPLES = int(argv[3]) if len(argv) > 3 else 160
+PCT = int(argv[4]) if len(argv) > 4 else 100
+
+P = {
+    # Star-gold, warmer than FanGaME's yellow; a solid disc that is brightest at its heart.
+    'ontopic': dict(color=(1.0, 0.30, 0.025), iris='solid', cam=(0.38, -5.2, -0.6), roll=1.5, seed=3,
+                    back=(0.060, 0.030, 0.016), glow=(0.35, -0.25)),
+    # Cool cyan-green; a thin ring around a black center, like an inspection scope.
+    'quality-control': dict(color=(0.04, 1.0, 0.55), iris='ring', cam=(-1.1, -4.95, 0.9), roll=-3.0, seed=11,
+                            back=(0.010, 0.032, 0.036), glow=(-0.3, 0.2)),
+}[PERSONA]
+COLOR = (*P['color'], 1.0)
+
+bpy.ops.wm.open_mainfile(filepath=BLEND)
+sc = bpy.context.scene
+sc.render.engine = 'CYCLES'
+sc.cycles.device = 'CPU'
+sc.cycles.samples = SAMPLES
+sc.cycles.use_denoising = True
+sc.cycles.max_bounces = 8
+sc.view_settings.view_transform = 'AgX'
+sc.view_settings.look = 'AgX - Medium High Contrast'
+sc.render.resolution_percentage = PCT
+
+
+class G:
+    """A small node-graph helper: inputs may be sockets or constants."""
+    def __init__(self, mat):
+        self.nt = mat.node_tree
+        for n in list(self.nt.nodes):
+            self.nt.nodes.remove(n)
+        self.N, self.L = self.nt.nodes, self.nt.links
+
+    def new(self, kind, **props):
+        n = self.N.new(kind)
+        for k, v in props.items():
+            setattr(n, k, v)
+        return n
+
+    def set(self, sock, v):
+        if hasattr(v, 'is_output'):
+            self.L.new(v, sock)
+        else:
+            sock.default_value = v
+
+    def math(self, op, a, b=None, clamp=False):
+        m = self.new('ShaderNodeMath', operation=op, use_clamp=clamp)
+        self.set(m.inputs[0], a)
+        if b is not None:
+            self.set(m.inputs[1], b)
+        return m.outputs[0]
+
+    def vmath(self, op, a, b=None):
+        m = self.new('ShaderNodeVectorMath', operation=op)
+        self.set(m.inputs[0], a)
+        if b is not None:
+            self.set(m.inputs[1], b)
+        return m.outputs['Value' if op in ('LENGTH', 'DOT_PRODUCT', 'DISTANCE') else 'Vector']
+
+    def mix(self, fac, a, b, blend='MIX'):
+        m = self.new('ShaderNodeMix', data_type='RGBA', blend_type=blend)
+        self.set(m.inputs['Factor'], fac)
+        self.set(m.inputs[6], a)
+        self.set(m.inputs[7], b)
+        return m.outputs[2]
+
+    def fmix(self, fac, a, b):
+        m = self.new('ShaderNodeMix', data_type='FLOAT')
+        self.set(m.inputs['Factor'], fac)
+        self.set(m.inputs[2], a)
+        self.set(m.inputs[3], b)
+        return m.outputs[0]
+
+    def ramp(self, fac, p0, p1):
+        r = self.new('ShaderNodeValToRGB')
+        r.color_ramp.elements[0].position = p0
+        r.color_ramp.elements[1].position = p1
+        self.set(r.inputs[0], fac)
+        return r.outputs['Color']
+
+    def smooth(self, x, e0, e1):
+        m = self.new('ShaderNodeMapRange', interpolation_type='SMOOTHSTEP')
+        self.set(m.inputs['Value'], x)
+        m.inputs['From Min'].default_value = e0
+        m.inputs['From Max'].default_value = e1
+        return m.outputs[0]
+
+    def sep(self, v):
+        s = self.new('ShaderNodeSeparateXYZ')
+        self.set(s.inputs[0], v)
+        return s.outputs
+
+
+# ---------- Metal: painted-metal panels, brushed, scuffed, finely scratched ----------
+g = G(bpy.data.materials['Material.002'])
+out = g.new('ShaderNodeOutputMaterial')
+bsdf = g.new('ShaderNodeBsdfPrincipled')
+g.L.new(bsdf.outputs[0], out.inputs[0])
+obj = g.new('ShaderNodeTexCoord').outputs['Object']
+seed = P['seed']
+# Brushing runs around the equator: noise stretched along Z.
+brush = g.new('ShaderNodeTexNoise', noise_dimensions='4D')
+g.set(brush.inputs['Vector'], g.vmath('MULTIPLY', obj, (2.0, 2.0, 160.0)))
+brush.inputs['W'].default_value = seed
+brush.inputs['Scale'].default_value = 4.0
+brush.inputs['Detail'].default_value = 6.0
+# Grime and wear: a medium noise through a contrasty ramp.
+scuff = g.new('ShaderNodeTexNoise', noise_dimensions='4D')
+g.set(scuff.inputs['Vector'], obj)
+scuff.inputs['W'].default_value = seed * 1.7
+scuff.inputs['Scale'].default_value = 7.0
+scuff.inputs['Detail'].default_value = 12.0
+scuff.inputs['Roughness'].default_value = 0.62
+grime = g.sep(g.ramp(scuff.outputs['Fac'], 0.6, 0.82))[0]
+# Fine scratches: thin Voronoi edges, thinned out by a second noise so they come in patches.
+vor = g.new('ShaderNodeTexVoronoi', feature='DISTANCE_TO_EDGE', voronoi_dimensions='4D')
+g.set(vor.inputs['Vector'], g.vmath('MULTIPLY', obj, (1.0, 1.0, 2.5)))
+vor.inputs['Scale'].default_value = 11.0
+vor.inputs['W'].default_value = seed * 0.37
+line = g.math('SUBTRACT', 1.0, g.smooth(vor.outputs['Distance'], 0.0, 0.012))
+patch = g.new('ShaderNodeTexNoise')
+g.set(patch.inputs['Vector'], obj)
+patch.inputs['Scale'].default_value = 3.0
+scratch = g.math('MULTIPLY', line, g.smooth(patch.outputs['Fac'], 0.5, 0.62))
+
+base = g.mix(grime, (0.64, 0.64, 0.62, 1), (0.44, 0.43, 0.41, 1))
+base = g.mix(g.math('MULTIPLY', scratch, 0.6), base, (0.82, 0.82, 0.82, 1))
+g.set(bsdf.inputs['Base Color'], base)
+g.set(bsdf.inputs['Metallic'], g.fmix(grime, 0.85, 0.7))
+rough = g.math('ADD', g.math('MULTIPLY', brush.outputs['Fac'], 0.22), 0.20)
+rough = g.fmix(g.math('MULTIPLY', grime, 0.6), rough, 0.55)
+rough = g.fmix(g.math('MULTIPLY', scratch, 0.7), rough, 0.12)
+g.set(bsdf.inputs['Roughness'], rough)
+g.set(bsdf.inputs['Anisotropic'], 0.35)
+bump = g.new('ShaderNodeBump')
+bump.inputs['Strength'].default_value = 0.18
+bump.inputs['Distance'].default_value = 0.002
+g.set(bump.inputs['Height'], g.math('ADD', g.math('MULTIPLY', brush.outputs['Fac'], 0.4), g.math('MULTIPLY', scratch, -0.8)))
+g.set(bsdf.inputs['Normal'], bump.outputs[0])
+
+# ---------- LCD: a pixel grid behind glass, with the iris drawn on it ----------
+g = G(bpy.data.materials['Material.001'])
+out = g.new('ShaderNodeOutputMaterial')
+obj = g.new('ShaderNodeTexCoord').outputs['Object']
+xyz = g.sep(obj)
+R = 0.279                    # the disc's radius in object space
+CELLS = 34                   # pixels across the disc's diameter
+cell = 2 * R / CELLS
+u = g.math('DIVIDE', xyz[0], cell)
+v = g.math('DIVIDE', xyz[2], cell)
+# The iris is sampled at each pixel's center, so its edge steps like a real panel.
+cu = g.math('MULTIPLY', g.math('ADD', g.math('FLOOR', u), 0.5), cell / R)
+cv = g.math('MULTIPLY', g.math('ADD', g.math('FLOOR', v), 0.5), cell / R)
+r_px = g.math('SQRT', g.math('ADD', g.math('POWER', cu, 2.0), g.math('POWER', cv, 2.0)))
+r = g.math('DIVIDE', g.math('SQRT', g.math('ADD', g.math('POWER', xyz[0], 2.0), g.math('POWER', xyz[2], 2.0))), R)
+
+if P['iris'] == 'solid':
+    edge = 0.5
+    disc = g.math('SUBTRACT', 1.0, g.smooth(r_px, edge - 0.02, edge + 0.02))
+    heart = g.math('POWER', g.math('SUBTRACT', 1.0, g.math('DIVIDE', r_px, edge), clamp=True), 1.6)
+    lit = g.math('MULTIPLY', disc, g.math('ADD', 0.85, g.math('MULTIPLY', heart, 0.45)))
+    bleed = g.math('MULTIPLY', g.math('SUBTRACT', 1.0, g.smooth(r, edge, edge + 0.35)), 0.10)
+else:
+    inner, outer = 0.355, 0.455
+    ring = g.math('MULTIPLY', g.smooth(r_px, inner - 0.02, inner + 0.02),
+                  g.math('SUBTRACT', 1.0, g.smooth(r_px, outer - 0.02, outer + 0.02)))
+    # A faint reticle ring well inside, barely there: the scope's own markings.
+    reticle = g.math('MULTIPLY', g.smooth(r_px, 0.135, 0.155),
+                     g.math('SUBTRACT', 1.0, g.smooth(r_px, 0.17, 0.19)))
+    lit = g.math('ADD', g.math('MULTIPLY', ring, 1.45), g.math('MULTIPLY', reticle, 0.0))
+    bleed = g.math('MULTIPLY', g.math('MULTIPLY', g.smooth(r, inner - 0.12, inner), g.math('SUBTRACT', 1.0, g.smooth(r, outer, outer + 0.18))), 0.08)
+
+# Pixel mask: square cells with dark gaps, and RGB-ish subpixel columns kept subtle.
+fu = g.math('FRACT', u)
+fv = g.math('FRACT', v)
+gap = g.math('MULTIPLY', g.math('MULTIPLY', g.smooth(fu, 0.04, 0.12), g.math('SUBTRACT', 1.0, g.smooth(fu, 0.82, 0.9))),
+             g.math('MULTIPLY', g.smooth(fv, 0.04, 0.12), g.math('SUBTRACT', 1.0, g.smooth(fv, 0.82, 0.9))))
+scan = g.math('ADD', 0.82, g.math('MULTIPLY', 0.18, g.math('SINE', g.math('MULTIPLY', v, 2 * math.pi * 0.5))))
+mask = g.math('MULTIPLY', gap, scan)
+# Panel falloff toward the bezel.
+vign = g.math('SUBTRACT', 1.0, g.math('MULTIPLY', g.smooth(r, 0.7, 1.0), 0.55))
+strength = g.math('MULTIPLY', g.math('ADD', g.math('MULTIPLY', lit, mask), bleed), vign)
+emis_col = g.mix(0.0, COLOR, COLOR)
+em = g.new('ShaderNodeEmission')
+g.set(em.inputs['Color'], emis_col)
+g.set(em.inputs['Strength'], g.math('MULTIPLY', strength, 3.0 if P['iris'] == 'solid' else 3.6))
+# Unlit pixels: a faint grey backlight so the grid reads where the iris is not.
+dark = g.new('ShaderNodeEmission')
+dark.inputs['Color'].default_value = (0.55, 0.62, 0.70, 1)
+g.set(dark.inputs['Strength'], g.math('MULTIPLY', g.math('MULTIPLY', gap, vign), 0.028))
+# The glass: near-black, glossy, with a smudge noise in its roughness.
+smudge = g.new('ShaderNodeTexNoise')
+g.set(smudge.inputs['Vector'], obj)
+smudge.inputs['Scale'].default_value = 9.0
+glass = g.new('ShaderNodeBsdfPrincipled')
+glass.inputs['Base Color'].default_value = (0.004, 0.005, 0.006, 1)
+glass.inputs['Metallic'].default_value = 0.0
+g.set(glass.inputs['Roughness'], g.math('ADD', 0.04, g.math('MULTIPLY', g.smooth(smudge.outputs['Fac'], 0.45, 0.7), 0.14)))
+glass.inputs['Coat Weight'].default_value = 1.0
+glass.inputs['Coat Roughness'].default_value = 0.03
+a1 = g.new('ShaderNodeAddShader')
+g.L.new(glass.outputs[0], a1.inputs[0]); g.L.new(em.outputs[0], a1.inputs[1])
+a2 = g.new('ShaderNodeAddShader')
+g.L.new(a1.outputs[0], a2.inputs[0]); g.L.new(dark.outputs[0], a2.inputs[1])
+g.L.new(a2.outputs[0], out.inputs[0])
+
+# ---------- Lights ----------
+key = bpy.data.objects['Light']
+key.data.energy = 900
+key.data.shadow_soft_size = 1.2
+key.data.color = (1.0, 0.97, 0.93)
+rim = bpy.data.objects['Point']
+rim.data.color = P['color']
+rim.data.energy = 420
+rim.data.shadow_soft_size = 1.6
+# A broad soft card above and in front: the long highlight a polished shell needs.
+bpy.ops.object.light_add(type='AREA', location=(0.6, -3.0, 3.6))
+card = bpy.context.object
+card.data.energy = 160
+card.data.size = 3.5
+card.data.color = (0.92, 0.95, 1.0)
+card.rotation_euler = (Vector((0, 0, 0)) - card.location).to_track_quat('-Z', 'Y').to_euler()
+# A low fill from the right so the underside is not lost.
+bpy.ops.object.light_add(type='AREA', location=(3.2, -3.0, -1.6))
+fill = bpy.context.object
+fill.data.energy = 70
+fill.data.size = 2.5
+fill.data.color = (0.85, 0.9, 1.0)
+fill.rotation_euler = (Vector((0, 0, 0)) - fill.location).to_track_quat('-Z', 'Y').to_euler()
+# The iris spills its own color into the socket.
+bpy.ops.object.light_add(type='POINT', location=(0.0, -0.62, 0.0))
+spill = bpy.context.object
+spill.data.color = P['color']
+spill.data.energy = 4.0 if P['iris'] == 'solid' else 2.5
+spill.data.shadow_soft_size = 0.12
+# It lights the socket walls only: on the LCD's glass it would show as a lit disc and fill the iris.
+shells = bpy.data.collections.new('SpillReceivers')
+for n in ('Sphere', 'Sphere.002'):
+    shells.objects.link(bpy.data.objects[n])
+spill.light_linking.receiver_collection = shells
+
+# ---------- World and backdrop: a dark room with a haze of the core's own color ----------
+w = bpy.data.worlds['World']
+w.node_tree.nodes['Background'].inputs['Color'].default_value = (0.012, 0.013, 0.016, 1)
+w.node_tree.nodes['Background'].inputs['Strength'].default_value = 1.0
+bpy.ops.mesh.primitive_plane_add(size=40, location=(0, 7.0, 0), rotation=(math.pi / 2, 0, 0))
+wall = bpy.context.object
+wm = bpy.data.materials.new('Backdrop')
+wall.data.materials.append(wm)
+g = G(wm)
+out = g.new('ShaderNodeOutputMaterial')
+obj = g.new('ShaderNodeTexCoord').outputs['Object']
+xyz = g.sep(obj)
+gx, gy = P['glow']
+# The plane's local Y is world -Z after its rotation, so the glow's height is negated.
+d = g.math('SQRT', g.math('ADD', g.math('POWER', g.math('SUBTRACT', xyz[0], gx * 6), 2.0),
+                          g.math('POWER', g.math('ADD', xyz[1], gy * 6), 2.0)))
+haze = g.math('POWER', g.math('SUBTRACT', 1.0, g.math('DIVIDE', d, 9.0), clamp=True), 2.2)
+cloud = g.new('ShaderNodeTexNoise')
+g.set(cloud.inputs['Vector'], obj)
+cloud.inputs['Scale'].default_value = 0.35
+cloud.inputs['Detail'].default_value = 4.0
+haze = g.math('MULTIPLY', haze, g.math('ADD', 0.6, g.math('MULTIPLY', cloud.outputs['Fac'], 0.8)))
+bg = g.new('ShaderNodeEmission')
+bg.inputs['Color'].default_value = (*P['back'], 1)
+g.set(bg.inputs['Strength'], g.math('ADD', 0.08, g.math('MULTIPLY', haze, 1.3)))
+g.L.new(bg.outputs[0], out.inputs[0])
+wall.visible_shadow = False
+wall.visible_glossy = False
+wall.visible_diffuse = False
+
+# ---------- Camera ----------
+cam = sc.camera
+target = Vector((0, 0, 0))
+cam.location = Vector(P['cam'])
+q = (target - cam.location).to_track_quat('-Z', 'Y')
+cam.rotation_euler = q.to_euler()
+cam.rotation_euler.rotate_axis('Z', math.radians(P['roll']))
+cam.data.dof.use_dof = True
+cam.data.dof.focus_distance = (target - cam.location).length - 0.6
+cam.data.dof.aperture_fstop = 2.8
+
+
+def shot(name, w, h, lens, shift_y=0.0):
+    sc.render.resolution_x, sc.render.resolution_y = w, h
+    cam.data.lens = lens
+    cam.data.sensor_fit = 'AUTO'
+    cam.data.shift_y = shift_y
+    sc.render.filepath = f'{OUT}/{PERSONA}-{name}.png'
+    bpy.ops.render.render(write_still=True)
+
+
+which = argv[5] if len(argv) > 5 else 'both'
+if which in ('both', 'square'):
+    shot('square', 1024, 1024, 72)
+if which in ('both', 'portrait'):
+    shot('portrait', 768, 1152, 58, shift_y=-0.12)
