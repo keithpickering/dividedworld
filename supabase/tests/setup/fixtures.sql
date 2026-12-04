@@ -319,3 +319,10 @@ begin
   insert into pending_turns (character, class_key, loudness, show_from, show_to) values (c, to_class, 'announced', show_from, show_to)
   on conflict (character) do update set class_key = excluded.class_key, loudness = 'announced', show_from = excluded.show_from, show_to = excluded.show_to, asked_at = clock_timestamp(), due_at = null;
 end $$;
+
+-- A relation's reads in this transaction so far: the scans it began, the entries its scans returned and the rows fetched from it (a table's: by its bitmap scans and, as pg_stat_all_tables.idx_tup_fetch adds them, by each of its indexes; an index's own is not added again).
+create function tests.xstats() returns table (rel text, scans bigint, entries bigint, fetched bigint) language sql as $$
+  select c.relname::text, pg_stat_get_xact_numscans(c.oid), pg_stat_get_xact_tuples_returned(c.oid),
+         pg_stat_get_xact_tuples_fetched(c.oid) + case when c.relkind = 'r' then coalesce((select sum(pg_stat_get_xact_tuples_fetched(i.indexrelid)) from pg_index i where i.indrelid = c.oid), 0)::bigint else 0 end
+  from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'i')
+$$;
