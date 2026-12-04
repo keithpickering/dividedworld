@@ -153,7 +153,7 @@ async function take(label: string, only?: string): Promise<void> {
   rmSync(into, { recursive: true, force: true });
   for (const size of SIZES) mkdirSync(`${into}/${size.name}`, { recursive: true });
   const failures: string[] = [];
-  const unstable: string[] = [];
+  const unstable: string[] = [], frozen: string[] = [];
   let written = 0, next = 0;
   const shoot = async ({ size, screen }: (typeof jobs)[number]) => {
     /* A fresh context each: the demo world starts over on a load, and a screen that signs out or makes an admin leaves nothing for the next. */
@@ -170,7 +170,7 @@ async function take(label: string, only?: string): Promise<void> {
         const stream = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return (t ^ (t >>> 14)) >>> 0; };
         const chance = stream(0x9e3779b9), bytesOf = stream(0x85ebca6b);
         Math.random = () => chance() / 4294967296;
-        /* The one value a throw's seed is read as (`getRandomValues(new Uint32Array(1))`, and glitter bomb's per-mount seed, engine/ui/cards/glitter-bomb/Effect.tsx:94) is the same on every read, not the nth of a stream: how many throws a load made before the shot (one at the first viewport, one more at the taller) must not decide the pose. */
+        /* The one value a throw's seed is read as (`getRandomValues(new Uint32Array(1))`, and glitter bomb's per-mount seed, instances/divided-world/ui/glitter-bomb/Effect.tsx `loadSeed`) is the same on every read, not the nth of a stream: how many throws a load made before the shot (one at the first viewport, one more at the taller) must not decide the pose. */
         const fill = ((view: ArrayBufferView) => { if (view instanceof Uint32Array && view.length === 1) { view[0] = 0x2545f491; return view; } const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength); for (let i = 0; i < bytes.length; i++) bytes[i] = bytesOf() & 255; return view; }) as typeof crypto.getRandomValues;
         crypto.getRandomValues = fill;
       });
@@ -225,14 +225,25 @@ async function take(label: string, only?: string): Promise<void> {
       await page.evaluate(() => window.scrollTo(0, 0));
       await still();
       /* A picture is taken once two in a row agree: whatever is still arriving (a fade, a raster, a layout) shows as a difference between them. */
-      let picture = await page.screenshot({ fullPage: true, animations: 'disabled' });
-      for (let again = 0; again < 8; again++) {
-        await page.waitForTimeout(150);
-        const next = await page.screenshot({ fullPage: true, animations: 'disabled' });
-        const agreed = next.equals(picture);
-        picture = next;
-        if (agreed) break;
-        if (again === 7) unstable.push(`${size.name}/${screen.file}`);
+      const steady = async (): Promise<Buffer | undefined> => {
+        let picture = await page.screenshot({ fullPage: true, animations: 'disabled' });
+        for (let again = 0; again < 8; again++) {
+          await page.waitForTimeout(150);
+          const next = await page.screenshot({ fullPage: true, animations: 'disabled' });
+          const agreed = next.equals(picture);
+          picture = next;
+          if (agreed) return picture;
+        }
+        return undefined;
+      };
+      let picture = await steady();
+      if (!picture) {
+        /* A canvas or script effect that loops on the clock (glitter, foil, shine, a pack's reveal) is not stopped by `animations: 'disabled'`, and a story that asks for full motion itself is not stopped by the emulated media. The player's own Motion Off mark (what Settings sets) is put on the page, as e2e/fab.spec.ts does on the live Glam: those effects draw once and hold. The screen is then listed as frozen, since its picture is the motion-off look. */
+        await page.evaluate(() => document.documentElement.setAttribute('data-kb-motion', 'reduce'));
+        await still();
+        picture = await steady();
+        if (picture) frozen.push(`${size.name}/${screen.file}`);
+        else { unstable.push(`${size.name}/${screen.file}`); picture = await page.screenshot({ fullPage: true, animations: 'disabled' }); }
       }
       writeFileSync(`${into}/${size.name}/${screen.file}.png`, picture);
       written++;
@@ -247,9 +258,11 @@ async function take(label: string, only?: string): Promise<void> {
   };
   await Promise.all(Array.from({ length: Number(process.env.KB_SHOTS_WORKERS ?? 4) }, worker));
   if (!failures.length) writeFileSync(`${into}/unstable.json`, `${JSON.stringify([...unstable].sort(), null, 2)}\n`);
+  if (!failures.length) writeFileSync(`${into}/frozen.json`, `${JSON.stringify([...frozen].sort(), null, 2)}\n`);
   if (failures.length) { rmSync(into, { recursive: true, force: true }); } else { rmSync(`${OUT}${label}`, { recursive: true, force: true }); renameSync(into, `${OUT}${label}`); }
   console.log(`${written} pictures of ${jobs.length} written to e2e/report/shots/${label}/ in ${((Date.now() - started) / 1000).toFixed(0)}s`);
-  if (unstable.length) console.error(`${unstable.length} never held still across nine shots (the last was kept):\n${unstable.join('\n')}`);
+  if (frozen.length) console.log(`${frozen.length} did not hold still until Motion Off was set on the page, and are pictured as that (frozen.json)`);
+  if (unstable.length) console.error(`${unstable.length} never held still across nine shots, even with Motion Off set (the last was kept; unstable.json):\n${unstable.join('\n')}`);
   if (failures.length) { console.error(`${failures.length} failed, so ${label} was not replaced:\n${failures.join('\n')}`); process.exitCode = 1; }
   } finally { await browser?.close(); stop(); }
 }
