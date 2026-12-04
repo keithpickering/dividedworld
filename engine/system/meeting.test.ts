@@ -3,11 +3,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { systemSettings, testSystem } from '../rules/test-system.ts';
 import { DEMAND_KINDS } from './demands.ts';
-import { DEMAND_ID_ROLES, HANDOFF_MOST, MINUTES_MOST, POINTS_MOST, MEETING_FIELDS, MEETING_PARTS, MEETING_RULE, handoffFactsText, inFarewellWindow, inheritedText, meetingSystemPrompt, movesAsk, partAsk, PROFILE_MOST, namedCharacters, partRule, partSchema, predecessorText, referenceText, repairAnswer, ruleSchema, type HandoffFacts, type InheritedMove, type MachineSlotFacts, type RepairContext } from './meeting.ts';
+import { DEMAND_ID_ROLES, HANDOFF_MOST, MINUTES_MOST, POINTS_MOST, MEETING_FIELDS, MEETING_PARTS, MEETING_RULE, handoffFactsText, inFarewellWindow, inheritedText, meetingSystemPrompt, movesAsk, partAsk, PROFILE_MOST, namedCharacters, partRule, partSchema, predecessorText, referenceText, repairAnswer, repairProfile, ruleSchema, type HandoffFacts, type InheritedMove, type MachineSlotFacts, type RepairContext } from './meeting.ts';
 import { MEMORY_MOST, noteMost } from './memory.ts';
 import type { TrophyFacts } from './moves.ts';
 import { schemaProblems } from './schema.ts';
-import { repair, type Rule } from './validate.ts';
+import { repair, type Trim, type Rule } from './validate.ts';
 import { phaseAt } from './phases.ts';
 import { personaPrompt } from './prompt.ts';
 import { PRONOUN_PRESETS } from '../rules/pronouns.ts';
@@ -2145,4 +2145,28 @@ test('the talking points list shows each persona\'s stance and mood where it has
   assert.ok(x.includes('nobody cared') && x.includes('bored'), x);
   const y = text.split('\n').find((l) => l.startsWith('- mod-y:'))!;
   assert.ok(!/stance|mood/i.test(y), y);
+});
+
+test('repairProfile cuts interests and favorites to PROFILE_MOST and records each trim', () => {
+  const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const trims: Trim[] = [];
+  const interests = Array.from({ length: PROFILE_MOST.interests + 3 }, (_, i) => `i${i}`);
+  const favorites = Array.from({ length: PROFILE_MOST.favorites + 2 }, (_, i) => id(i));
+  const p = repairProfile({ interests, favorites, mood: 'fine', signature: 'sig' }, () => true, trims);
+  assert.equal(p.interests.length, 8);
+  assert.deepEqual(p.interests, interests.slice(0, 8));
+  assert.deepEqual(p.favorites, favorites.slice(0, 6));
+  assert.deepEqual(trims, [
+    { path: 'profile.interests', predicate: 'atMost(8)', before: 11, after: 8 },
+    { path: 'profile.favorites', predicate: 'atMost(6)', before: 8, after: 6 },
+  ]);
+});
+
+test('repairProfile drops a favorite that is not public or not an id, and a repeat', () => {
+  const a = '00000000-0000-4000-8000-000000000001';
+  const b = '00000000-0000-4000-8000-000000000002';
+  const trims: Trim[] = [];
+  const p = repairProfile({ interests: [], favorites: [a, a, b, 'nope'], mood: 'm', signature: 's' }, (c) => c !== b, trims);
+  assert.deepEqual(p.favorites, [a]);
+  assert.deepEqual(trims.map((t) => t.path), ['profile.favorites[2]', 'profile.favorites[3]']);
 });

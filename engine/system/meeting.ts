@@ -1,7 +1,7 @@
 /**
  * What the meeting asks of the model and what it makes of the answer (system design, sections 2, 4 and 6; the system plan,
- * Task 9). The meeting is one structured call: the Boss reads the digest and its memory, and answers with its new memory, its
- * new profile and the moves it makes. This file holds the engine's side of that call, pure, so supabase/functions/meet/core.ts
+ * Task 9). The meeting is one structured call: the Boss reads the digest and its memory, and answers with the moves it makes
+ * (it writes no memory and no profile: each persona's recap does, staff recap design sections 1 and 8). This file holds the engine's side of that call, pure, so supabase/functions/meet/core.ts
  * only moves data between the database, the model and here:
  *
  * - the rule and the JSON schema the answer follows, built from the catalogs of moves and demands (one list each, moves.ts and
@@ -13,7 +13,7 @@
  *   recorded as a Trim.
  *
  * The principle ("A validator tighter than the schema is a place a paid answer goes to die"): the answer is rejected only for
- * what cannot be repaired without inventing content (a missing memory, a wrong type). A move that is not allowed (a kind or a
+ * what cannot be repaired without inventing content (a missing moves list, a wrong type). A move that is not allowed (a kind or a
  * demand outside the catalogs, a name outside the style, a board that is not a board) is dropped and recorded, never rewritten:
  * a model's free text is shown, never acted on, so nothing in it becomes a different move. Moves past the bank are cut from
  * the end. Times are clamped into what the settings allow.
@@ -30,7 +30,7 @@ import type { Persona, Settings, SystemContent } from '../rules/types.ts';
 import { personaPrompt } from './prompt.ts';
 import { careerText, type Career } from './career.ts';
 import { MEETING_DEMAND_KINDS, demandKind, demandProblems } from './demands.ts';
-import { MEMORY_MOST, PROFILE_MOST, type Memory } from './memory.ts';
+import { PROFILE_MOST, type Memory } from './memory.ts';
 import { FEELING_MOST, ITEM_MOST, REASON_MOST, diaryLines, looseEndLines, stanceLine, type DiaryDay, type LooseEndFacts, type SeeOptions } from './recap.ts';
 import { PREDICATES, readParam, ruleConflict, type RuleInForce } from '../rules/predicates.ts';
 import { ASKABLE_MOVE_KINDS, ROLE, UUID, isRoleRef, machineLimits, moveKind, moveParamsProblems, readBlankOptionals, type MachineLimits, type TrophyFacts } from './moves.ts';
@@ -174,7 +174,7 @@ const bundleRule = (asked: boolean): Rule =>
 
 /**
  * Every field of the answer, as one record; `MEETING_PARTS` says which call asks for which. `asked` is the form sent to the provider: the moves'
- * params and demand have every field required, and the fields a part cannot do without (moves, memory, profile) are required. The other form is the
+ * params and demand have every field required, and the fields a part cannot do without (the moves) are required. The other form is the
  * rule the answer is repaired against, in which every field is optional: a part that was not answered (or failed) is an answer that left it out.
  */
 function fieldRules(asked: boolean): Record<string, Rule> {

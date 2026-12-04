@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyChanges, repairMemory, type Memory } from './memory.ts';
+import { applyChanges, repairMemory, PROFILE_MOST, PROFILE_RULE, type Memory } from './memory.ts';
+import { repair } from './validate.ts';
 import { memoryLines } from './chatter.ts';
 
 const UUID1 = '11111111-1111-4111-8111-111111111111';
@@ -259,4 +260,24 @@ test('a grudge\'s act is kept when the day\'s record showed it', () => {
   const r = applyChanges(stored, { grudges: [{ character: 'b', note: 'rude', act: 'act-2' }] }, opts);
   assert.deepEqual(r.memory.grudges.find((g) => g.character === 'b'), { character: 'b', note: 'rude', act: 'act-2', at: '2026-12-04' });
   assert.deepEqual(r.trims, []);
+});
+
+test('the profile rule trims an interest, a mood and a signature to their bounds and records each', () => {
+  const r = repair({ interests: ['x'.repeat(PROFILE_MOST.interest + 10), 'ok'], favorites: [], mood: 'm'.repeat(PROFILE_MOST.mood + 20), signature: 's'.repeat(PROFILE_MOST.signature + 100) }, PROFILE_RULE);
+  assert.ok(r.ok);
+  const v = r.value as { interests: string[]; mood: string; signature: string };
+  assert.equal(v.interests[0]?.length, 40);
+  assert.equal(v.interests[1], 'ok');
+  assert.equal(v.mood.length, 80);
+  assert.equal(v.signature.length, 500);
+  assert.deepEqual(r.trims, [
+    { path: 'interests[0]', predicate: 'maxLength(40)', before: 50, after: 40 },
+    { path: 'mood', predicate: 'maxLength(80)', before: 100, after: 80 },
+    { path: 'signature', predicate: 'maxLength(500)', before: 600, after: 500 },
+  ]);
+});
+
+test('the profile rule rejects an empty interest, naming the predicate', () => {
+  const r = repair({ interests: [''], favorites: [], mood: 'm', signature: 's' }, PROFILE_RULE);
+  assert.equal(r.ok, false);
 });
