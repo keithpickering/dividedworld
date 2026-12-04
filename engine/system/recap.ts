@@ -29,7 +29,7 @@ import { applyChanges, CHANGES_RULE, noteMost, PROFILE_MOST, PROFILE_RULE, type 
 import { repairProfile, ruleSchema, type Profile } from './meeting.ts';
 import type { PostingOffice } from './pool.ts';
 import { personaPrompt } from './prompt.ts';
-import { repair, type Rule, type Trim } from './validate.ts';
+import { cutAtWord, repair, type Rule, type Trim } from './validate.ts';
 import { amountWords, ago } from './when.ts';
 
 /* ----------------------------------------------------------------------------------------------- the words ---- */
@@ -124,7 +124,13 @@ export interface DiaryAct {
   readonly title: string | null;
   readonly seq: number | null;
   readonly at: string;
+  /**
+   * The Act's own words as an excerpt, null where it has none. A play's tail is never in it: `staff_diary` reads it from the board's current body of the Act (`acts_public.current_payload`, cut by `staff_excerpt`), and a card
+   * that writes keeps its tail in `card_texts` beside the play (0149_card_writes.sql, read back by `post_tails` and `post_extras`), never in the post's body, so the words under an author's name are the author's.
+   * A card Act's words are never quoted: its sentence is `play`.
+   */
   readonly text: string | null;
+  /** The play a card Act made, in the plays' shape; absent or null where the board no longer shows it. */
   readonly play?: ReadPlay | null;
 }
 
@@ -178,15 +184,21 @@ export interface LooseEnd {
  * Calm the calm and positive, and Groan the bored and negative. Null for a total of 0.
  */
 export function dot(c: CrowdCounts): { readonly x: number; readonly y: number } | null {
-  const hype = c.excitedPositive, heat = c.excitedNegative, calm = c.calmPositive, groan = c.boredNegative;
+  const hype = c.excitedPositive;
+  const heat = c.excitedNegative;
+  const calm = c.calmPositive;
+  const groan = c.boredNegative;
   const total = hype + heat + calm + groan;
   return total === 0 ? null : { x: (hype + calm - heat - groan) / total, y: (hype + heat - calm - groan) / total };
 }
 
+/** How far from the center of the compass a side is named: a value at or past it (in either direction) is a side, anything between is not one. */
+export const DOT_SIDE = 0.34;
+
 /** A dot in words, naming no instance's label: "positive and excited", "negative and low-key", "evenly split". */
 export function dotWords(d: { readonly x: number; readonly y: number } | null): string {
   if (d === null) return 'no reactions';
-  const side = (v: number, hi: string, lo: string): string | null => (v >= 0.34 ? hi : v <= -0.34 ? lo : null);
+  const side = (v: number, hi: string, lo: string): string | null => (v >= DOT_SIDE ? hi : v <= -DOT_SIDE ? lo : null);
   const x = side(d.x, 'positive', 'negative');
   const y = side(d.y, 'excited', 'low-key');
   return x === null && y === null ? 'evenly split' : [x ?? 'mixed', y ?? 'in between'].join(' and ');
@@ -220,7 +232,10 @@ export interface WeightFacts {
   readonly sitePosts: number;
   /** The season's median day of site posts; 0 for none, and then the site's count never makes a day pivotal. */
   readonly siteMedianDay: number;
-  /** The counts of the persona's last seven rows; with none, or all empty, its own count never makes a day pivotal. */
+  /**
+   * The counts of the persona's last seven `staff_days` rows, every row whatever its outcome: a quiet or failed day is its zero counts and stays in, so the median is the day's own (design, section 7: "the median of its last
+   * seven rows"). A persona quiet more than half the week has the median 0, and its own count never makes a day pivotal; with no rows the same.
+   */
   readonly history: readonly CrowdCounts[];
 }
 
@@ -261,8 +276,12 @@ const playText = (p: ReadPlay, o: SeeOptions, elsewhere = false): string => play
 /** Words on one line, marked where the database cut them. */
 const wordsLine = (text: string, o: SeeOptions): string => `“${excerpt(text, 100_000, o.cutAt !== undefined && text.length >= o.cutAt)}”`;
 
+/** Model text on one line: every run of whitespace, a line break included, one space, so a line a model wrote cannot start another line of a prompt (an `[act ...]` heading it made up, a bullet). */
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+/** An Act's kind and place. A card Act of the record is the persona's own card (the record's Acts carry no play, no card key: `staff_act_shapes`), so it says that and names no card it cannot know; the card's own sentence is under the post it was played on. */
 const where = (a: { readonly kind: string; readonly title: string | null; readonly seq: number | null }): string =>
-  `${a.kind === 'post' && a.seq !== null ? `post #${a.seq}` : a.kind}${a.title !== null ? ` in "${a.title}"` : ''}`;
+  `${a.kind === 'post' && a.seq !== null ? `post #${a.seq}` : a.kind === 'card' ? 'a card you played' : a.kind}${a.title !== null ? ` in "${a.title}"` : ''}`;
 
 /** A post's lines under its heading: its words, then the plays on it each on a line of its own, then its reactions. The words and the plays never share a line. */
 function underLines(x: { readonly text: string | null; readonly plays: readonly ReadPlay[]; readonly reactions: Reactions }, o: SeeOptions): string[] {
@@ -323,7 +342,8 @@ const GONE = '(an Act no longer shown on the board)';
 /** An Act's facts as the board shows it now: whose and where with its words quoted, or a card's own sentence; never a model's retelling. */
 function actFacts(a: DiaryAct | null, o: SeeOptions): string {
   if (a === null) return GONE;
-  if (a.kind === 'card' && a.play !== undefined && a.play !== null) return playText(a.play, o, true);
+  // A card Act is the card's and its player's: its sentence is its play's, and with no play shown the board shows nothing of it, never the player's name over words.
+  if (a.kind === 'card') return a.play !== undefined && a.play !== null ? playText(a.play, o, true) : GONE;
   const place = a.title !== null ? ` in "${a.title}"` : '';
   return `${a.name}'s ${a.kind}${place}${a.text !== null && a.text !== '' ? `: ${wordsLine(a.text, o)}` : ''}`;
 }
@@ -335,8 +355,8 @@ function actFacts(a: DiaryAct | null, o: SeeOptions): string {
 export function diaryLines(days: readonly DiaryDay[], o: SeeOptions): string[] {
   const out: string[] = [];
   for (const d of days) {
-    out.push(`From ${pointsAge(d.slot, o.now)}${d.feeling !== null && d.feeling !== '' ? `, you felt: ${d.feeling}` : ':'}`);
-    for (const i of d.items) out.push(`- ${i.line ?? ''}`, `  ${actFacts(i.act, o)}`);
+    out.push(`From ${pointsAge(d.slot, o.now)}${d.feeling !== null && oneLine(d.feeling) !== '' ? `, you felt: ${oneLine(d.feeling)}` : ':'}`);
+    for (const i of d.items) out.push(`- ${oneLine(i.line ?? '')}`, `  ${actFacts(i.act, o)}`);
   }
   return out;
 }
@@ -345,7 +365,7 @@ export function diaryLines(days: readonly DiaryDay[], o: SeeOptions): string[] {
 export function looseEndLines(ends: readonly LooseEndFacts[], now: number): string[] {
   return ends.map((e) => {
     const answered = e.newest === null ? 'nobody has answered' : `${e.newest.name} answered ${ago(e.newest.at, now)}`;
-    return `- ${e.line} Raised ${ago(e.raisedAt, now)}, carried ${e.carried} day${e.carried === 1 ? '' : 's'}; ${answered}.${e.lastDay ? ' This is its last day unless someone answers.' : ''}`;
+    return `- ${oneLine(e.line)} Raised ${ago(e.raisedAt, now)}, carried ${e.carried} day${e.carried === 1 ? '' : 's'}; ${answered}.${e.lastDay ? ' This is its last day unless someone answers.' : ''}`;
   });
 }
 
@@ -358,7 +378,7 @@ const STANCE_WORDS: Readonly<Record<Stance, string>> = {
 /** The stance a persona carries from its last written day, with the Act it was about as an item's facts; nothing for none. */
 export function stanceLine(day: DiaryDay | null, o: SeeOptions): string {
   if (day === null) return '';
-  const head = `Your stance toward the crowd since ${dayMonth(day.slot)}: ${STANCE_WORDS[day.stance]}, because: ${day.reason}`;
+  const head = `Your stance toward the crowd since ${dayMonth(day.slot)}: ${STANCE_WORDS[day.stance]}, because: ${oneLine(day.reason)}`;
   return day.about === null ? head : `${head}\n  It was about: ${actFacts(day.about, o)}`;
 }
 
@@ -382,6 +402,8 @@ export interface RecapInput extends SeeOptions {
   readonly history: readonly HistoryDay[];
   /** Its notes written since its last recap, oldest first. Read, never acted on. */
   readonly notes: readonly string[];
+  /** The most of those notes a prompt reads, the newest (`settings.pool.notesRead`, which the caller also asked `staff_notes_recent` for). */
+  readonly notesRead: number;
   readonly limits: Pick<Settings['recap'], 'itemsMost' | 'looseEndsMost' | 'changesMost'>;
   /** A character's name by id, for its opinions and grudges. */
   readonly names: (id: string) => string;
@@ -392,7 +414,7 @@ const historyLines = (h: readonly HistoryDay[]): string[] =>
     const crowd = totalOf(d.counts) === 0 ? 'no reactions' : `${countWords(d.counts, true)}, which read as ${dotWords(dot(d.counts))}`;
     if (d.outcome === 'quiet') return `- ${dayMonth(d.slot)}: a quiet day; ${crowd}; no stance.`;
     if (d.outcome === 'failed') return `- ${dayMonth(d.slot)}: ${crowd}; the recap that day failed, so no stance.`;
-    return `- ${dayMonth(d.slot)}: ${crowd}; you chose ${d.stance ?? 'no stance'}${d.reason === null ? '' : `, because: ${d.reason}`}`;
+    return `- ${dayMonth(d.slot)}: ${crowd}; you chose ${d.stance ?? 'no stance'}${d.reason === null ? '' : `, because: ${oneLine(d.reason)}`}`;
   });
 
 /**
@@ -425,7 +447,7 @@ export function recapPrompt(i: RecapInput): { readonly system: string; readonly 
   const loose = looseEndLines(i.loose, i.now);
   const stance = stanceLine(i.stance, i);
   const days = historyLines(i.history);
-  const notes = i.notes.map((n) => n.trim().slice(0, noteMost)).filter((n) => n !== '');
+  const notes = i.notes.map(oneLine).filter((n) => n !== '').slice(-Math.max(0, i.notesRead)).map((n) => cutAtWord(n, noteMost));
   const message = [
     recordText(i.record, i).join('\n'),
     ...(memory.length ? [['What you hold now, each opinion and grudge with its character\'s id in brackets:', ...memory.map((m) => `- ${m}`)].join('\n')] : []),
@@ -447,13 +469,13 @@ export function recapPrompt(i: RecapInput): { readonly system: string; readonly 
 
 /* ------------------------------------------------------------------------------------------ the rule, repair ---- */
 
-const act = (maxLength: number): Rule => ({ type: 'object', fields: { act: { type: 'string', maxLength: 64 }, line: { type: 'string', maxLength } } });
+const actRule = (maxLength: number): Rule => ({ type: 'object', fields: { act: { type: 'string', maxLength: 64 }, line: { type: 'string', maxLength } } });
 
 /** The answer's fields. Asked of a provider every field a recap cannot do without is required, the profile included; in the rule the profile is optional, so an answer without one still repairs. */
 function recapFields(asked: boolean): Record<string, Rule> {
   return {
-    entry: { type: 'object', fields: { items: { type: 'list', of: act(ITEM_MOST) }, feeling: { type: 'string', maxLength: FEELING_MOST } } },
-    loose: { type: 'list', of: act(LOOSE_MOST), optional: true },
+    entry: { type: 'object', fields: { items: { type: 'list', of: actRule(ITEM_MOST) }, feeling: { type: 'string', maxLength: FEELING_MOST } } },
+    loose: { type: 'list', of: actRule(LOOSE_MOST), optional: true },
     stance: { type: 'enum', values: STANCES },
     about: { type: 'string', maxLength: 64, optional: true },
     reason: { type: 'string', maxLength: REASON_MOST, minLength: 1 },

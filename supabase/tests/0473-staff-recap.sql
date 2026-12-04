@@ -453,7 +453,7 @@ declare
   ann uuid := tests.character(acc_ann, 'Ap Ann'); bob uuid := tests.character(acc_bob, 'Ap Bob'); wait uuid := tests.waiting(acc_bob, 'Ap Waiting');
   boss uuid; other uuid;
   t uuid := tests.thread('Ap One'); tl uuid := tests.thread('Ap Loose');
-  m1 bigint; m2 bigint; m3 bigint; m4 bigint; m5 bigint; m6 bigint;
+  m1 bigint; m2 bigint; m3 bigint; m4 bigint; m5 bigint; m6 bigint; m7 bigint;
   s1 timestamptz := '2026-11-10T09:23:00Z'; s2 timestamptz := '2026-11-11T09:23:00Z'; s3 timestamptz := '2026-11-12T09:23:00Z'; s4 timestamptz := '2026-11-13T09:23:00Z'; s5 timestamptz := '2026-11-14T09:23:00Z';
   p1 uuid; p2 uuid; p3 uuid; ph uuid; pa uuid; pcard uuid; pedit uuid; l1 uuid; l2 uuid; l3 uuid; l4 uuid; l5 uuid;
   ok boolean; r jsonb; d jsonb; mem jsonb; prof jsonb; sd staff_days;
@@ -469,7 +469,7 @@ begin
   ph := tests.post(boss, t, 'Soon hidden words.', s1 - interval '30 minutes');
   pa := tests.post(ann, t, 'Not the Boss''s.', s1 - interval '20 minutes');
   pcard := tests.act(bob, 'card', t, jsonb_build_object('card', 'srsplat', 'config', '{}'::jsonb), p2, s1 - interval '90 minutes');
-  m1 := pg_temp.meet(s1); m2 := pg_temp.meet(s2); m3 := pg_temp.meet(s3); m4 := pg_temp.meet(s4); m5 := pg_temp.meet(s5); m6 := (begin_meeting('2026-11-15T09:23:00Z') ->> 'meeting')::bigint;
+  m1 := pg_temp.meet(s1); m2 := pg_temp.meet(s2); m3 := pg_temp.meet(s3); m4 := pg_temp.meet(s4); m5 := pg_temp.meet(s5); m6 := (begin_meeting('2026-11-15T09:23:00Z') ->> 'meeting')::bigint; m7 := pg_temp.meet('2026-11-16T09:23:00Z');
 
   -- ---- 5. apply_recap ----
   mem := jsonb_build_object('opinions', jsonb_build_array(jsonb_build_object('character', ann, 'score', 2, 'note', 'Fine.'), jsonb_build_object('character', wait, 'score', -1, 'note', 'Nobody yet.'),
@@ -570,6 +570,17 @@ begin
   perform pg_temp.expect(jsonb_array_length(staff_diary('ap-boss', 7, s1)) = 0 and jsonb_array_length(staff_diary('ap-boss', 7, s1 + interval '1 second')) = 1, 'only days before `at`: a day at the slot itself is not before it');
   perform pg_temp.expect(staff_diary('ap-nobody', 7, s5) = '[]'::jsonb, 'a persona with no days has an empty diary');
   perform pg_temp.expect(staff_diary('ap-boss', 0, s5) = '[]'::jsonb, 'zero days is empty');
+
+  -- The telephone guard (the staff recap design, section 2): a post wearing a tail-writing play reads in the diary with its own words and none of the tail. A card that writes keeps its tail in card_texts, beside the play and
+  -- the version of the post it continues; the post's body, which the diary reads, never holds it, and the play carries the tail in `text` for the plays' own line.
+  insert into card_texts (play, version, text) values (pcard, p2, 'TAILWORDS that the card wrote');
+  perform apply_recap(m7, 'ap-boss', pg_temp.written(s5, '2026-11-16T09:23:00Z', jsonb_build_array(jsonb_build_object('act', p2, 'line', 'A tail on my post.'))), null, null);
+  d := staff_diary('ap-boss', 7, '2026-11-17T00:00:00Z');
+  perform pg_temp.expect(d #>> '{2,items,0,act,text}' = 'The second w' and d #>> '{2,items,0,act,name}' = 'Ap Boss', 'the post reads as its author''s own words: ' || (d #> '{2,items,0,act}')::text);
+  perform pg_temp.expect((d #> '{2,items,0}')::text !~ 'TAILWORDS', 'a card''s tail is not under the author''s name in the diary: ' || (d #> '{2,items,0}')::text);
+  perform pg_temp.expect(d #>> '{0,items,1,act,play,text}' = 'TAILWORDS that the card wrote' and d #>> '{0,items,1,act,text}' is null, 'the tail is the play''s, on the card''s own Act: ' || (d #> '{0,items,1,act}')::text);
+  perform pg_temp.expect(staff_act_shapes(array[p2], '2026-11-17T00:00:00Z', 1) #>> '{0,plays,0,text}' = 'TAILWORDS that the card wrote' and staff_act_shapes(array[p2], '2026-11-17T00:00:00Z', 1) #>> '{0,text}' = 'The second w',
+    'the record keeps the tail on the play and the words on the post: ' || staff_act_shapes(array[p2], '2026-11-17T00:00:00Z', 1)::text);
 
 end $$;
 

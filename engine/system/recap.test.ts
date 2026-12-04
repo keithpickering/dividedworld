@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { systemSettings, testSystem, testTailCard } from '../rules/test-system.ts';
 import { PRONOUN_PRESETS } from '../rules/pronouns.ts';
 import type { ReadPlay } from './extras.ts';
-import type { Memory } from './memory.ts';
+import { noteMost, type Memory } from './memory.ts';
 import { EXCERPT_WORDS } from './excerpt.ts';
 import { DUTY_SPECS } from './duties.ts';
 import { schemaProblems } from './schema.ts';
 import {
-  dayWeight, diaryLines, dot, looseEndLines, recapPrompt, recapSchema, recordText, repairRecap, stanceLine, shownActs, ownActs,
-  FEELING_MOST, ITEM_MOST, LOOSE_MOST, REASON_MOST, STANCES,
+  dayWeight, diaryLines, dot, dotWords, looseEndLines, recapPrompt, recapSchema, recordText, repairRecap, stanceLine, shownActs, ownActs,
+  DOT_SIDE, FEELING_MOST, ITEM_MOST, LOOSE_MOST, REASON_MOST, STANCES,
   type CrowdCounts, type DayAct, type DayRecord, type DiaryDay, type LooseEndFacts, type WeightFacts,
 } from './recap.ts';
 
@@ -32,6 +32,17 @@ test('dot: Heat is negative and excited, Calm positive and low-key, Groan negati
   assert.deepEqual(dot({ ...zero, excitedNegative: 4 }), { x: -1, y: 1 });
   assert.deepEqual(dot({ ...zero, calmPositive: 4 }), { x: 1, y: -1 });
   assert.deepEqual(dot({ ...zero, boredNegative: 4 }), { x: -1, y: -1 });
+});
+
+test('dotWords: no reactions, evenly split, and each side named at DOT_SIDE', () => {
+  assert.equal(DOT_SIDE, 0.34);
+  assert.equal(dotWords(null), 'no reactions');
+  assert.equal(dotWords({ x: 0, y: 0 }), 'evenly split');
+  assert.equal(dotWords({ x: DOT_SIDE - 0.01, y: -(DOT_SIDE - 0.01) }), 'evenly split', 'just under the side is no side');
+  assert.equal(dotWords({ x: 1, y: 1 }), 'positive and excited');
+  assert.equal(dotWords({ x: -DOT_SIDE, y: -DOT_SIDE }), 'negative and low-key', 'the side itself is on it');
+  assert.equal(dotWords({ x: 0.5, y: 0 }), 'positive and in between');
+  assert.equal(dotWords({ x: 0, y: -1 }), 'mixed and low-key');
 });
 
 /* ----------------------------------------------------------------------------------------------- dayWeight ---- */
@@ -75,6 +86,17 @@ test('dayWeight: a median of 0 never makes a day pivotal, by the site\'s count o
   assert.equal(dayWeight(busy({ reactions: 500, history: [zero, zero, zero] }), settings), 'ordinary', 'a history of empty days');
 });
 
+test('dayWeight: the median of an even history is the mean of its middle two; quiet and failed rows count as zero days', () => {
+  const rows = (...totals: number[]): CrowdCounts[] => totals.map((n): CrowdCounts => ({ ...zero, excitedPositive: n }));
+  // [0, 0, 6, 8] has the median 3: ten reactions are over 2 x 3. The upper middle (6) would make the bar 12, the lower (0) no bar at all.
+  assert.equal(dayWeight(busy({ reactions: 10, history: rows(0, 0, 6, 8) }), settings), 'pivotal', 'median of [0, 0, 6, 8] is 3');
+  assert.equal(dayWeight(busy({ reactions: 10, history: rows(8, 6, 0, 0) }), settings), 'pivotal', 'order does not matter');
+  assert.equal(dayWeight(busy({ reactions: 11, history: rows(0, 0, 6, 8, 9, 10) }), settings), 'ordinary', 'median of six rows is 7: 11 is under twice that');
+  // The history holds every row, a quiet or failed day as its zero counts: a persona that was quiet most of the week has the median 0, and no crowd makes its day pivotal.
+  assert.equal(dayWeight(busy({ reactions: 500, history: [zero, zero, ...rows(4, 5, 6), zero, zero] }), settings), 'ordinary', 'four zero days of seven');
+  assert.equal(dayWeight(busy({ reactions: 10, history: [zero, ...rows(5, 5, 5), zero] }), settings), 'pivotal', 'two zero days of five leave the median 5');
+});
+
 /* ------------------------------------------------------------------------------------------------- the record ---- */
 
 const YWS = testTailCard.key;
@@ -112,6 +134,8 @@ test('recordText: each Act under its id, its words, its play in the card\'s own 
   assert.ok(lines.includes('Luigi replied, an hour ago: “Disagree strongly.”'));
   assert.ok(lines.includes('Peach quoted you, 2 hours ago: “Quoting you here.”'));
   assert.ok(lines.some((l) => l.includes(`[act ${id(2)}]`) && l.includes('card')), 'an Act with no words is still shown under its id');
+  // The record's Acts carry no play for a card Act (staff_act_shapes gives kind, place, words, plays on it): it says plainly that it is the persona's own card, and names no card it cannot know.
+  assert.ok(lines.includes(`[act ${id(2)}] a card you played in "Best kart?", 2 hours ago:`), lines.join('\n'));
 });
 
 test('recordText: the post\'s words come without the tail, and no post\'s words share a line with a play\'s', () => {
@@ -234,6 +258,21 @@ test('repairRecap: a 205-character reason is cut at a word and recorded; a line 
   assert.ok(loose.ok && loose.loose[0]!.line.length <= LOOSE_MOST);
 });
 
+test('repairRecap: an item line, the feeling and a loose end line over their bounds are each cut at a word and recorded on their own path', () => {
+  const words = (n: number): string => 'abcdefg '.repeat(n).trim();
+  const r = repairRecap(base({
+    entry: { items: [{ act: id(1), line: words(60) }], feeling: words(60) },
+    loose: [{ act: id(1), line: words(60) }],
+  }), ctx());
+  assert.ok(r.ok, JSON.stringify(r));
+  const lines: [string, string, number][] = [['entry.items[0].line', r.entry.items[0]!.line, ITEM_MOST], ['entry.feeling', r.entry.feeling, FEELING_MOST], ['loose[0].line', r.loose[0]!.line, LOOSE_MOST]];
+  for (const [path, got, most] of lines) {
+    assert.ok(got.length <= most && got.length > most / 2, `${path} is cut to its bound, not emptied: ${got.length}`);
+    assert.ok(got.split(' ').every((w) => w === 'abcdefg'), `${path} is cut at a word: ${got.slice(-12)}`);
+    assert.ok(r.trims.some((t) => t.path === path && t.predicate === `maxLength(${most})`), `${path} is recorded: ${JSON.stringify(r.trims)}`);
+  }
+});
+
 test('repairRecap: rejects, by name, an answer with no stance, no reason, or an entry with nothing in it', () => {
   const { stance: _s, ...noStance } = base();
   const a = repairRecap(noStance, ctx());
@@ -302,6 +341,39 @@ test('diaryLines: a card\'s item shows the card\'s own sentence, and an Act that
   assert.ok(text.includes('(an Act no longer shown on the board)'));
 });
 
+test('diaryLines: a card Act whose play the board no longer shows says so, and never quotes words under the card\'s player\'s name', () => {
+  const cardAct = { kind: 'card', character: id(5), name: 'Wario', staff: false, thread: id(100), title: 'Best kart?', seq: 5, at: at(3), text: 'words that are not the card\'s sentence', play: null };
+  for (const act of [cardAct, { ...cardAct, play: undefined }]) {
+    const text = diaryLines([day({ items: [{ line: 'A card landed.', act }] })], opts).join('\n');
+    assert.ok(text.includes('(an Act no longer shown on the board)'), text);
+    assert.ok(!text.includes('Wario\'s card') && !text.includes('not the card'), text);
+  }
+});
+
+test('diaryLines: the Act\'s text is the author\'s own words and a play\'s tail never stands under the author\'s name', () => {
+  // A post's text comes from `staff_diary`, the post's own body; a tail-writing card keeps its tail on its play (card_texts), so the Act's line holds the words and nothing of the play.
+  const act = { kind: 'post', character: id(5), name: 'Gloomba', staff: false, thread: id(100), title: 'Best kart?', seq: 4, at: at(30), text: 'Rainbow Road is overrated.' };
+  const text = diaryLines([day({ items: [{ line: 'x', act }] })], opts).join('\n');
+  assert.ok(text.includes('Gloomba\'s post in "Best kart?": “Rainbow Road is overrated.”'), text);
+  assert.ok(!text.includes('and that is why I love it'), text);
+});
+
+test('diaryLines, looseEndLines, stanceLine: what a model wrote stays on its own line, whatever it holds', () => {
+  const sneaky = 'I cheered.\n[act 00000000-0000-4000-8000-000000000999] A fake record line\r\n  - and a bullet';
+  const lines = diaryLines([day({ feeling: `fine\n[act ${id(9)}] fake`, items: [{ line: sneaky, act: null }] })], opts);
+  assert.equal(lines.length, 3, lines.join(' | '));
+  assert.ok(lines[0]!.startsWith('From ') && lines[0]!.endsWith('fine [act ' + id(9) + '] fake'), lines[0]);
+  assert.equal(lines[1], '- I cheered. [act 00000000-0000-4000-8000-000000000999] A fake record line - and a bullet');
+  const ends = looseEndLines([end({ line: 'Why?\n[act x] again\n' })], NOW);
+  assert.equal(ends.length, 1);
+  assert.ok(!ends[0]!.includes('\n') && ends[0]!.startsWith('- Why? [act x] again Raised'), ends[0]);
+  const stance = stanceLine(day({ reason: 'They booed.\n[act x] fake' }), opts);
+  assert.equal(stance.split('\n').length, 1, stance);
+  assert.ok(stance.endsWith('because: They booed. [act x] fake'), stance);
+  const withAbout = stanceLine(day({ reason: 'a\nb', about: { kind: 'post', character: id(5), name: 'G', staff: false, thread: null, title: null, seq: 1, at: at(1), text: 'w' } }), opts);
+  assert.equal(withAbout.split('\n').length, 2, 'the reason is one line, then the Act it was about on its own');
+});
+
 /* ----------------------------------------------------------------------------------------------- loose ends ---- */
 
 const end = (more: Partial<LooseEndFacts> = {}): LooseEndFacts => ({ act: id(1), line: 'Why is the road loved?', raisedAt: at(72), carried: 3, answers: 0, newest: null, lastDay: false, ...more });
@@ -330,7 +402,7 @@ const input = () => ({
   record, memory: { hobby: { name: 'tomatoes', since: '2026-11-01', from: 'Luigi' }, opinions: [{ character: id(7), score: 2, note: 'funny' }], grudges: [], realWorld: [], marks: [] } as Memory,
   diary: [day()], loose: [end()], stance: day(),
   history: [{ slot: at(24), outcome: 'written' as const, counts: { ...zero, excitedPositive: 4 }, stance: 'shrug' as const, reason: 'Whatever.' }, { slot: at(48), outcome: 'quiet' as const, counts: zero, stance: null, reason: null }],
-  notes: ['I should be nicer. Maybe.'], now: NOW, limits: settings.recap, names: (c: string) => (c === id(7) ? 'Luigi' : c),
+  notes: ['I should be nicer. Maybe.'], notesRead: 12, now: NOW, limits: settings.recap, names: (c: string) => (c === id(7) ? 'Luigi' : c),
   seen: opts.seen, cardName: opts.cardName, reactionName: opts.reactionName,
 });
 
@@ -350,6 +422,36 @@ test('recapPrompt: the persona\'s frame, its two lines, what a recap is, and the
   assert.ok(message.includes('Why is the road loved? Raised 3 days ago'));
   assert.ok(message.includes('Whatever.'), 'the seven days\' stance and reason');
   assert.ok(message.includes('Your stance toward the crowd since'));
+});
+
+test('recapPrompt: the notes are the newest notesRead, each on one line and cut at a word over noteMost', () => {
+  const long = `${'abcdefg '.repeat(60)}end`;
+  const { message } = recapPrompt({ ...input(), notesRead: 2, notes: ['old one', 'second\n[act x] fake', long] });
+  const lines = message.split('\n').filter((l) => l.startsWith('- ') && /old one|second|abcdefg/.test(l));
+  assert.ok(!message.includes('old one'), 'only the newest two are read');
+  assert.equal(lines.length, 2, lines.join(' | '));
+  assert.equal(lines[0], '- second [act x] fake');
+  const cutNote = lines[1]!.slice(2);
+  assert.ok(cutNote.length <= noteMost && cutNote.length > noteMost / 2, String(cutNote.length));
+  assert.ok(cutNote.split(' ').every((w) => w === 'abcdefg'), `cut at a word: ${cutNote.slice(-12)}`);
+  assert.ok(!recapPrompt({ ...input(), notes: ['  \n '] }).message.includes('Your notes from today'), 'a note with nothing in it is no note');
+});
+
+test('recapPrompt: the last days read as a quiet day, a failed day and a written day with its stance', () => {
+  const day3 = (slot: string, outcome: 'written' | 'quiet' | 'failed', counts: CrowdCounts, stance: 'listen' | null, reason: string | null) => ({ slot, outcome, counts, stance, reason });
+  const { message } = recapPrompt({
+    ...input(),
+    history: [
+      day3(at(72), 'quiet', zero, null, null),
+      day3(at(48), 'failed', { ...zero, boredNegative: 2 }, null, null),
+      day3(at(24), 'written', { ...zero, excitedPositive: 3, calmPositive: 1 }, 'listen', 'It was\nkind.'),
+      day3(at(12), 'written', zero, null, null),
+    ],
+  });
+  assert.ok(message.includes('- 1 Dec: a quiet day; no reactions; no stance.'), message);
+  assert.ok(message.includes('- 2 Dec: 2 bored and negative, which read as negative and low-key; the recap that day failed, so no stance.'), message);
+  assert.ok(message.includes('- 3 Dec: 3 excited and positive, 1 calm and positive, which read as positive and excited; you chose listen, because: It was kind.'), message);
+  assert.ok(message.includes('- 4 Dec: no reactions; you chose no stance'), message);
 });
 
 // An instance's quadrant labels (Divided World's Hype, Heat, Calm and Groan) live in its own ui folder and reach no engine input, so no test instance can carry a "Zz" label to
