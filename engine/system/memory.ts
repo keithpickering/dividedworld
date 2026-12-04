@@ -260,7 +260,7 @@ export function applyChanges(
     | { kind: 'dropOpinion'; character: string }
     | { kind: 'dropGrudge'; character: string };
   // Before counting: a character set twice in one list keeps its first set (recorded, as `repairMemory` does), and a drop of
-  // a character neither held nor set in this list does nothing, so neither spends a slot. A set and a drop of the same
+  // a character neither held nor set (and public) in this list does nothing, so neither spends a slot. A set and a drop of the same
   // character end in the drop: drops come after sets, on purpose.
   const firstSets = <T extends { character: string }>(list: readonly T[] | undefined, name: string): { set: T; i: number }[] => {
     const seen = new Set<string>();
