@@ -163,10 +163,8 @@
   --kb-glass-control-s-size: var(--kb-glass-type-label-size);
   --kb-glass-control-m-height-phone: 40px;
   --kb-glass-control-m-pad-phone: var(--kb-glass-space-m);
-  --kb-glass-control-m-size-phone: var(--kb-glass-type-body-size-phone);
   --kb-glass-control-s-height-phone: 32px;
   --kb-glass-control-s-pad-phone: var(--kb-glass-space-s);
-  --kb-glass-control-s-size-phone: var(--kb-glass-type-label-size-phone);
   --kb-glass-control-spacing: var(--kb-glass-tracking-label);
   /* The gap between controls in a row. */
   --kb-glass-control-gap: var(--kb-glass-space-s);

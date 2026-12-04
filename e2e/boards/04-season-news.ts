@@ -22,7 +22,8 @@ const manifest: BoardManifest = {
   build: { story: 'boards-04-season-news--news' },
   landmarks: [
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
-    { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu' },
+    /* The Back control is 12.3px wider than the board's: the label tracking (0.09em, 1.9px, where the board's 1.5px) and the spacing scale (its key cap's 8px padding and 12px margin, where the board's are 6 and 10) - docs/plans/2026-12-03-glass-language-design.md section 10. */
+    { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', buildShift: { width: 12.3 } },
     /*
      * REVISED by the backfill boards (docs/plans/2026-11-05-backfill-boards-design.md section 8; docs/plans/2026-11-05-backfill-boards-plan.md Task 5): a bar
      * of more than five tabs steps its tabs down to 13px padding, as the backfill boards draw a player's eight (docs/research/2026-11-05-backfill/gen.mjs), so

@@ -2,14 +2,14 @@
  * The glass's page shell, its menu bar and its overlay (the web plan's glass amendment to Task 3;
  * the glass plan, section 8). Colors and families are tokens; the cuts and skews are base.css's.
  *
- * The content column is at most 1312px wide (the boards' 1440 less two 64px gutters), centered.
+ * The content column is at most the content measure wide (1312px: the boards' 1440 less two 64px gutters), centered.
  *
  * The page switches with the HUD, at the one width the instance's sizes work out
  * (engine/ui/glass/board.ts), read from the root's `data-kb-layout`, which useBoard sets. On the Main
  * board's layout the menu bar and the column have the board's 64px gutters, and below 1440px both
  * are drawn at the window's width over 1440 (`zoom: var(--kb-board-scale)`), the glass's text with
  * them. On the Phone board's
- * layout the gutters are clamp(16px, 4.44vw, 64px), and the menu bar is the phone's.
+ * layout the gutter is clamp(16px, 4.44vw, 64px) (written once, below), and the menu bar is the phone's.
  */
 /* world: glass */
 
@@ -43,10 +43,10 @@
   top: 0;
   z-index: 5;
   box-sizing: border-box;
-  min-height: 85px;
+  min-height: var(--kb-glass-measure-bar);
   display: flex;
   align-items: center;
-  padding: 16px 32px;
+  padding: var(--kb-glass-space-m) var(--kb-glass-space-xl);
   /* On the ground, so the page scrolling under the sticky bar does not show through it. */
   background: linear-gradient(var(--kb-glass-panel-strong), var(--kb-glass-panel-strong)), var(--kb-glass-ground);
   border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-pale) 50%, transparent);
@@ -66,10 +66,10 @@
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 4px;
+  gap: var(--kb-glass-space-2xs);
   width: 100%;
   margin: 0 auto;
-  max-width: 1376px;
+  max-width: calc(var(--kb-glass-measure-content) + var(--kb-glass-space-3xl));
 }
 
 .kb-glass-menu-list {
@@ -78,11 +78,11 @@
   flex: 0 1 auto;
   min-width: 0;
   align-items: center;
-  gap: 4px;
+  gap: var(--kb-glass-space-2xs);
   list-style: none;
   /* Room inside the clip for a focused tab's ring (base.css: 2px and 2px off; the skew adds about 5px sideways), taken back from the margin so the row and the bar are as tall as before. */
-  margin: -6px -12px;
-  padding: 6px 12px;
+  margin: calc(-1 * var(--kb-glass-space-xs)) calc(-1 * var(--kb-glass-space-s));
+  padding: var(--kb-glass-space-xs) var(--kb-glass-space-s);
   /* Where the tabs do not fit, the row scrolls sideways (MenuBar.tsx writes data-kb-fade for the edge where more wait). */
   overflow-x: auto;
   overflow-y: hidden;
@@ -116,15 +116,18 @@
   }
 }
 
-/* The tabs step down as their count grows, as the boards draw them (board 37): 13px and 1.5px past five, 10px and 1px past eight. */
+/*
+ * The tabs step down as their count grows, as the boards draw them (board 37). The base rule gives a tab the `m` step of padding and the `label` tracking.
+ * `many` (past five tabs) takes the `s` step (12px, where it was 13) and keeps the base's tracking. `most` (past eight) takes the `s` step too and the
+ * `open` tracking: the spacing scale has no step between 8 and 12, so `most` is 12px where it was 10, 4px wider across its two sides; the tracking is what steps down.
+ */
 :where(:root[data-kb-layout='main']) .kb-glass-menu-list[data-kb-tabs='many'] .kb-glass-menu-tab {
-  padding: 0 13px;
-  letter-spacing: 1.5px;
+  padding: 0 var(--kb-glass-space-s);
 }
 
 :where(:root[data-kb-layout='main']) .kb-glass-menu-list[data-kb-tabs='most'] .kb-glass-menu-tab {
-  padding: 0 10px;
-  letter-spacing: 1px;
+  padding: 0 var(--kb-glass-space-s);
+  letter-spacing: var(--kb-glass-tracking-open);
 }
 
 .kb-glass-menu-back,
@@ -141,19 +144,19 @@
   display: flex;
   align-items: center;
   min-height: 52px;
-  padding: 0 16px;
+  padding: 0 var(--kb-glass-space-m);
   box-sizing: border-box;
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-body);
-  font-weight: 800;
-  letter-spacing: 1.5px;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   text-decoration: none;
   color: var(--kb-glass-text-2);
 }
 
 .kb-glass-menu-back {
-  margin-right: 14px;
+  margin-right: var(--kb-glass-space-m);
   border: 1px solid var(--kb-glass-text-hi);
   color: var(--kb-glass-text-hi);
 }
@@ -190,7 +193,7 @@
 
 .kb-glass-menu-corner > .kb-spinner {
   /* Four 4px bars and three 2px gaps. */
-  gap: 2px;
+  gap: var(--kb-glass-space-3xs);
   height: 14px;
 }
 
@@ -249,7 +252,7 @@
   box-sizing: border-box;
   width: 12px;
   height: 12px;
-  margin-left: 8px;
+  margin-left: var(--kb-glass-space-xs);
   vertical-align: middle;
   border: 2px solid var(--kb-glass-text-hi);
   border-radius: 50%;
@@ -277,11 +280,11 @@
 
 .kb-glass-menu-key::before {
   display: inline-block;
-  margin-right: 10px;
-  padding: 0 6px;
-  font-size: var(--kb-glass-size-label);
-  line-height: 1.25;
-  letter-spacing: 1px;
+  margin-right: var(--kb-glass-space-s);
+  padding: 0 var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-label-size);
+  line-height: var(--kb-glass-leading-snug);
+  letter-spacing: var(--kb-glass-tracking-open);
   border: 1px solid var(--kb-glass-text-hi);
   color: var(--kb-glass-text-hi);
 }
@@ -294,7 +297,7 @@
 
 :where(:root[data-kb-layout='phone']) .kb-glass-menu {
   min-height: 0;
-  padding: 12px clamp(16px, 4.44vw, 64px);
+  padding: var(--kb-glass-space-s) var(--kb-glass-measure-gutter);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-glass-menu-back {
@@ -304,17 +307,16 @@
 
 :where(:root[data-kb-layout='phone']) .kb-glass-menu-arrow {
   display: inline;
-  margin-right: 8px;
+  margin-right: var(--kb-glass-space-xs);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-glass-menu-list {
   /* Under Back, the list's ring room reaches up only as far as the row's gap, so the strip never starts above Back's foot. */
-  margin: -4px 0 -6px;
+  margin: calc(-1 * var(--kb-glass-space-2xs)) 0 calc(-1 * var(--kb-glass-space-xs));
   padding-inline: 0;
   flex-wrap: nowrap;
   min-width: 0;
   max-width: 100%;
-  font-size: var(--kb-glass-size-phone-body);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-glass-menu-key {
@@ -324,27 +326,27 @@
 :where(:root[data-kb-layout='phone']) .kb-glass-menu-back,
 :where(:root[data-kb-layout='phone']) .kb-glass-menu-tab {
   min-height: 48px;
-  padding: 0 14px;
+  padding: 0 var(--kb-glass-space-m);
   white-space: nowrap;
-  font-size: var(--kb-glass-size-phone-display);
-  letter-spacing: 1px;
+  /* The lead role's phone size (20px), over the body role's 17px the bar's words have otherwise. */
+  font-size: var(--kb-glass-type-lead-size);
+  /* The 1px it was is the open tracking at 100% text, but an em grows with the text where a pixel did not: at 200% the open tracking pushes Back past a 390px window (e2e/glass-layout.spec.ts), so it is the step under. */
+  letter-spacing: var(--kb-glass-tracking-tight);
 }
 
 /* ---- the content column ---- */
 
-.kb-glass-content {
-  /* The column's side gutter. */
-  --kb-glass-gutter: clamp(16px, 4.44vw, 64px);
-  display: block;
-  max-width: 1312px;
-  margin: 0 auto;
-  padding: 0 var(--kb-glass-gutter) 64px;
-  zoom: var(--kb-board-scale, 1);
+/* The phone layout's gutter, the one place it is written: the Main layout's is the measure's own 64px (tokens.css), the board's, which the menu bar halves. */
+:root[data-kb-layout='phone'] {
+  --kb-glass-measure-gutter: clamp(16px, 4.44vw, 64px);
 }
 
-/* On the Main board's layout the column's gutters are the board's own 64px (the menu bar's are its 32px), drawn at its scale with the rest. */
-:where(:root[data-kb-layout='main']) .kb-glass-content {
-  --kb-glass-gutter: 64px;
+.kb-glass-content {
+  display: block;
+  max-width: var(--kb-glass-measure-content);
+  margin: 0 auto;
+  padding: 0 var(--kb-glass-measure-gutter) var(--kb-glass-space-3xl);
+  zoom: var(--kb-board-scale, 1);
 }
 
 .kb-glass-content:focus {
@@ -367,7 +369,7 @@
  */
 .kb-glass-screen[data-kb-exiting] {
   position: absolute;
-  inset: 0 var(--kb-glass-gutter) auto;
+  inset: 0 var(--kb-glass-measure-gutter) auto;
   pointer-events: none;
 }
 
@@ -383,10 +385,10 @@
   /* The column is the window's width, never its content's: a dialog's long line wraps inside it and does not push the dialog past the window. */
   grid-template-columns: minmax(0, 1fr);
   place-items: center;
-  padding: 16px;
+  padding: var(--kb-glass-measure-pane-pad);
   background: color-mix(in srgb, var(--kb-glass-ground) 72%, transparent);
   overflow-y: auto;
-  --kb-dialog-bar-foot: 12px;
+  --kb-dialog-bar-foot: var(--kb-glass-space-s);
   /* The sticky title row and its foot cover the scrollport's top (the `.kb-glass-dialog-bar` rule, below): a focused control is scrolled to clear both (WCAG 2.4.11). */
   scroll-padding-top: calc(var(--kb-dialog-bar-stuck, var(--kb-dialog-bar-stuck-min)) + var(--kb-dialog-bar-foot));
 }
@@ -403,17 +405,18 @@
  *   --kb-dialog-close-inset Close's distance from the title row's right edge (the Reveal modal's 24px; none on the phone)
  * Neither corner's words nor Close ever touch a cut: the bar's top and the body's foot are never less than the cut leaves them plus
  * `--kb-dialog-chamfer-clear`. On a 45 degree cut a corner at x from the side and y from the edge is clear when x + y is at least the
- * cut, so the clearance is added to that sum: 20px keeps a corner 14px off the diagonal, measured square to it.
+ * cut, so the clearance is added to that sum: 16px keeps a corner 11px off the diagonal, measured square to it.
  */
 .kb-glass-dialog {
   /* Where the stuck bar's foot lies at least: its 12px offset and Close's 52px (the bar writes the real height, Frame.tsx). */
   --kb-dialog-bar-stuck-min: 64px;
-  --kb-dialog-pad-x: 40px;
-  --kb-dialog-pad-top: 36px;
-  --kb-dialog-pad-bottom: 36px;
-  --kb-dialog-close-inset: 24px;
-  --kb-dialog-chamfer-clear: 20px;
-  --kb-dialog-bar-foot: 12px;
+  --kb-dialog-pad-x: var(--kb-glass-space-2xl);
+  --kb-dialog-pad-top: var(--kb-glass-space-xl);
+  --kb-dialog-pad-bottom: var(--kb-glass-space-xl);
+  --kb-dialog-close-inset: var(--kb-glass-space-l);
+  /* The clearance was 20px: the step above (24) moves a phone dialog's words 4px lower, into the bottom left cut of a sheet (e2e/glass-text.spec.ts reads the Lens's quote there), so it is the step under. */
+  --kb-dialog-chamfer-clear: var(--kb-glass-space-m);
+  --kb-dialog-bar-foot: var(--kb-glass-space-s);
   /* Close's top right corner stands its pad-x and close-inset from the side and the bar's top from the edge. */
   --kb-dialog-bar-top: max(var(--kb-dialog-pad-top), calc(var(--kb-cut) + var(--kb-dialog-chamfer-clear) - var(--kb-dialog-pad-x) - var(--kb-dialog-close-inset)));
   width: min(100%, 720px);
@@ -470,7 +473,7 @@
   /* The title, what stands beside it (the picker's count) and Close share one middle line. */
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--kb-glass-space-m);
   margin: var(--kb-border) calc(var(--kb-border) - var(--kb-dialog-pad-x)) 0;
   padding: calc(var(--kb-dialog-bar-top) - var(--kb-border)) calc(var(--kb-dialog-pad-x) - var(--kb-border)) 0;
   background: var(--kb-glass-ground);
@@ -598,9 +601,9 @@
 .kb-glass-dialog-kicker {
   margin: 0;
   line-height: normal;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 800;
-  letter-spacing: 3px;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
   color: var(--kb-glass-neon-text);
 }
@@ -610,7 +613,7 @@
   position: relative;
   z-index: 1;
   margin: 0;
-  font-size: var(--kb-glass-size-display-s);
+  font-size: var(--kb-glass-type-subhead-size);
   color: var(--kb-glass-text-hi);
 }
 
@@ -644,11 +647,11 @@
 }
 
 /* On the phone a dialog takes the window's width less 8px a side, and its words 12px from its edge, so a line of body text at 200% (ten times 34px) fits the 390px window. */
-:where(:root[data-kb-layout='phone']) .kb-glass-overlay { padding: 8px; }
+:where(:root[data-kb-layout='phone']) .kb-glass-overlay { padding: var(--kb-glass-space-xs); }
 :where(:root[data-kb-layout='phone']) .kb-glass-dialog {
-  --kb-dialog-pad-x: 12px;
-  --kb-dialog-pad-top: 32px;
-  --kb-dialog-pad-bottom: 40px;
+  --kb-dialog-pad-x: var(--kb-glass-space-s);
+  --kb-dialog-pad-top: var(--kb-glass-space-xl);
+  --kb-dialog-pad-bottom: var(--kb-glass-space-2xl);
   --kb-dialog-close-inset: 0px;
 }
 
@@ -659,7 +662,7 @@
 :where(:root[data-kb-layout='phone']) .kb-glass-dialog-bar:has(> .kb-glass-dialog-titles) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 12px;
+  column-gap: var(--kb-glass-space-s);
   align-items: start;
 }
 
@@ -667,7 +670,7 @@
 :where(:root[data-kb-layout='phone']) .kb-glass-dialog-bar > .kb-glass-dialog-titles > .kb-glass-dialog-kicker { grid-column: 1; grid-row: 1; align-self: center; }
 :where(:root[data-kb-layout='phone']) .kb-glass-dialog-bar > .kb-glass-dialog-titles > .kb-glass-dialog-head { grid-column: 1 / -1; grid-row: 2; }
 :where(:root[data-kb-layout='phone']) .kb-glass-dialog > .kb-glass-dialog-bar > .kb-glass-dialog-close { grid-column: 2; grid-row: 1; }
-:where(:root[data-kb-layout='phone']) .kb-glass-dialog-kicker { font-size: var(--kb-glass-size-phone-small); letter-spacing: 2px; }
+:where(:root[data-kb-layout='phone']) .kb-glass-dialog-kicker { font-size: var(--kb-glass-type-label-size); letter-spacing: var(--kb-glass-tracking-wide); }
 
 /* An overlay opened by an anchor (Overlay.tsx places it): out of the middle of the window, at the anchor on the Main board's layout, a sheet on the HUD on the Phone board's. */
 .kb-glass-overlay[data-kb-anchored] {

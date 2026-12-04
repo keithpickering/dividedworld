@@ -34,7 +34,7 @@ function Field() {
         lead="Every surface is a window onto the same clouds. Cross to the next surface and the clouds stay where they are while their colors change."
         actions={<GlassButton kind="primary" onClick={() => setAt((at + 1) % SURFACES.length)}>Cross to the next surface</GlassButton>}
       />
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24, marginTop: 32 }} aria-hidden="true">
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--kb-glass-space-l)', marginTop: 'var(--kb-glass-space-xl)' }} aria-hidden="true">
         {WINDOWS.map((surface) => (
           <div key={surface} className="kb-glass" style={{ position: 'relative', isolation: 'isolate', width: 260, height: 160, overflow: 'hidden', border: '1px solid var(--kb-glass-pale)' }}>
             <Smoke surface={surface} />

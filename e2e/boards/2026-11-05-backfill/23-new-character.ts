@@ -2,15 +2,17 @@
  * Board 23, New character (docs/research/2026-11-05-backfill/23-new-character.html, 1440 by 1720): a name typed, Face chosen, as the story
  * `Boards/00 New character` (engine/ui/characters/NewCharacter.board.stories.tsx) draws it and the manifest presses it. The backfill design's
  * section 5 and the plan's Task 8 list what is compared: the lead under the title, the name's count on its field's own line, the classes with
- * each card's hurt set apart, the three sections 44px from the next (the glass's `--kb-glass-section-gap`), and the footer's one line beside Cancel
+ * each card's hurt set apart, the three sections 48px from the next (the glass's `--kb-glass-section-gap`, the spacing scale's `2xl`), and the footer's one line beside Cancel
  * and Make the character.
  *
  * Departures by decision:
  *  - The board draws a "When it debuts" choice, "How loud" with Silent, Announced and Announced, with its class, and a "What everyone will see" preview; the build has
  *    none of them (a new character is on the board at once and nobody is told, 0436), so they are not compared, and the footer's one line is the build's words.
- *  - The page head (engine/ui/glass/PageHead.tsx) is the roster pages' 96px title where the board draws 112px, and it leaves 36px under the lead
- *    (the glass polish, design section 2), so the title is compared by its type at 96 and everything under it by its place from the form's own
- *    corner (`origin`), which the head's height does not move.
+ *  - The page head (engine/ui/glass/PageHead.tsx) is the `display` role's 112px, as the board's is, and it leaves 32px under the lead
+ *    (the glass polish, design section 2; the spacing scale, docs/plans/2026-12-03-glass-language-design.md section 10), so everything under it is
+ *    compared by its place from the form's own corner (`origin`), which the head's height does not move.
+ *  - On the phone the roster pages' title is the `display` role's 64px (it was 40px: every page's title is one role, docs/plans/2026-12-03-glass-language-design.md section 10), so
+ *    "Edit Mrs. Hooligan" and "Your characters" take two lines, and what stands under a title stands about 90px lower than it did.
  *  - The class cards are the carousel's, 216px wide at the board's 14px gap (the Technician design, section 3), where the board draws them 236px
  *    wide and 33px apart so that all five fill the row, with the count and the arrows drawn. The build has a sixth, the Tweener (the Tweener
  *    plan's Task 6), which the board does not draw; six cards of 216px do not fit 1312px, so the build's row overflows and draws its count and
@@ -45,7 +47,7 @@ const manifest: BoardManifest = {
   landmarks: [
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
     { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' },
-    { id: 'title', role: 'heading', name: 'New character', box: 'position', buildSize: 96 },
+    { id: 'title', role: 'heading', name: 'New character', box: 'position' },
     { id: 'lead', role: 'text', name: 'This page is out of character and only you can see it. Nobody else can tell who plays a character.', buildName: 'This page is out of character, and no other player can see it. No other player can tell who plays a character.', box: 'none', type: false },
     { id: 'form', role: 'form', name: 'New character', type: false, box: 'across' },
 
@@ -137,12 +139,12 @@ export const phone: BoardManifest = {
       landmarks: [
         ...bar(1),
         held('menu', 'title', 'heading', 'EDIT MRS. HOOLIGAN', { y: 51 }, { buildName: 'Edit Mrs. Hooligan' }),
-        held('menu', 'lead', 'text', "What you set here is public: it shows beside Mrs. Hooligan's posts.", { y: -45 }),
-        held('menu', 'title-label', 'text', 'TITLE', { y: 80 }),
-        held('menu', 'title-count', 'text', '29 of 40', { y: 75.6 }),
-        held('menu', 'signature-label', 'text', 'SIGNATURE', { y: 90.1 }),
-        held('menu', 'signature-count', 'text', '34 of 500', { y: 106.7 }),
-        held('menu', 'save', 'button', 'SAVE THE PROFILE', { y: 698 }, { buildName: 'Save the profile' }),
+        held('menu', 'lead', 'text', "What you set here is public: it shows beside Mrs. Hooligan's posts.", { y: 45 }),
+        held('menu', 'title-label', 'text', 'TITLE', { y: 166 }),
+        held('menu', 'title-count', 'text', '29 of 40', { y: 161.6 }),
+        held('menu', 'signature-label', 'text', 'SIGNATURE', { y: 176.1 }),
+        held('menu', 'signature-count', 'text', '34 of 500', { y: 192.7 }),
+        held('menu', 'save', 'button', 'SAVE THE PROFILE', { y: 784 }, { buildName: 'Save the profile' }),
       ],
     },
     {
@@ -151,8 +153,8 @@ export const phone: BoardManifest = {
       landmarks: [
         ...bar(2),
         held('menu', 'title', 'heading', 'YOUR CHARACTERS', { y: 51 }, { buildName: 'Your characters (3 of 6)' }),
-        held('menu', 'count', 'text', '3 OF 6', { y: -39 }, { buildName: '(3 of 6)' }),
-        held('menu', 'lead', 'text', 'This page is out of character and only you can see it. Classes are shown here and nowhere else unless you reveal them.', { y: -55 }, { buildName: 'This page is out of character, and no other player can see it. Classes are shown here and nowhere else unless you reveal them.' }),
+        held('menu', 'count', 'text', '3 OF 6', { y: 51 }, { buildName: '(3 of 6)' }),
+        held('menu', 'lead', 'text', 'This page is out of character and only you can see it. Classes are shown here and nowhere else unless you reveal them.', { y: 35 }, { buildName: 'This page is out of character, and no other player can see it. Classes are shown here and nowhere else unless you reveal them.' }),
       ],
     },
   ],

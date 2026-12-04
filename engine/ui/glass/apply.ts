@@ -75,8 +75,6 @@ export function glassVars(glass: GlassTheme, key: GlassKeyName): Record<string, 
     out[`--kb-glass-control-${k}-size`] = `var(--kb-glass-type-${c[k].size}-size)`;
     out[`--kb-glass-control-${k}-height-phone`] = `${c.phone[k].height}px`;
     out[`--kb-glass-control-${k}-pad-phone`] = `var(--kb-glass-space-${c.phone[k].pad})`;
-    /* The role's phone size, still a name of its own for the stylesheets that read it (a role's size swaps by itself, so the block states none). */
-    out[`--kb-glass-control-${k}-size-phone`] = `var(--kb-glass-type-${c[k].size}-size-phone)`;
   }
   out['--kb-glass-control-spacing'] = `var(--kb-glass-tracking-${c.spacing})`;
   out['--kb-glass-control-gap'] = `var(--kb-glass-space-${c.gap})`;

@@ -78,8 +78,10 @@ describe('glassVars', () => {
   it('writes the controls\' measure, the engine\'s defaults where the theme gives none, and the phone\'s as names of their own', () => {
     const v = glassVars(glass, 'standard');
     expect(v['--kb-glass-control-m-height']).toBe('48px');
-    expect(v['--kb-glass-control-s-size-phone']).toBe('var(--kb-glass-type-label-size-phone)');
     expect(v['--kb-glass-control-spacing']).toBe('var(--kb-glass-tracking-label)');
+    /* A role's size swaps by itself on the phone, so the controls state no phone size of their own. */
+    expect(v['--kb-glass-control-s-size-phone']).toBeUndefined();
+    expect(v['--kb-glass-control-m-size-phone']).toBeUndefined();
     const own = glassVars({ ...glass, controls: { ...DEFAULT_CONTROLS, gap: 'xl', phone: { ...DEFAULT_CONTROLS.phone, m: { height: 44, pad: 'l' } } } }, 'standard');
     expect(own['--kb-glass-control-gap']).toBe('var(--kb-glass-space-xl)');
     expect(own['--kb-glass-control-m-pad-phone']).toBe('var(--kb-glass-space-l)');

@@ -7,7 +7,7 @@
  * is held at the shift the first run measured (`UNDER`).
  *
  * Departures by decision:
- *  - The page head is the roster pages' 96px title where the board draws 112px, with the lead under it and the glass's 36px under the head, so what is
+ *  - The page head is the `display` role's 112px, as the board's is, with the lead under it and the glass's 32px under the head (the spacing scale, docs/plans/2026-12-03-glass-language-design.md section 10), so what is
  *    under it stands lower by `UNDER`. The lead's color is the page head's, the quieter text (`type: false`).
  *  - A field's label is the lead's 24px at 1.5px (characters.css, the same on boards 23 to 26); the glass's body-size section label is the quieter text where the board
  *    draws 22px in the full text. Both are compared by their words and place.
@@ -19,8 +19,8 @@
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
 
-/** How much lower the build stands what is under the page head than the board draws it: the lead under the title and the glass's 36px under the head. */
-const UNDER = { y: -16.5 } as const;
+/** How much lower the build stands what is under the page head than the board draws it: the lead under the title and the glass's 32px under the head. */
+const UNDER = { y: -4.5 } as const;
 
 /** A part held by its place from the title's corner. */
 const at = (id: string, role: string, name: string, more: Partial<Landmark> = {}): Landmark => ({ id, role, name, origin: 'title', box: 'position', buildShift: UNDER, ...more });
@@ -34,17 +34,17 @@ const manifest: BoardManifest = {
     { role: 'textbox', name: 'Signature', fill: '[i]not the ink. never the ink.[/i]' },
   ],
   landmarks: [
-    { id: 'title', role: 'heading', name: 'Edit Mrs. Hooligan', box: 'position', buildSize: 96 },
+    { id: 'title', role: 'heading', name: 'Edit Mrs. Hooligan', box: 'position' },
     at('lead', 'text', "What you set here is public: it shows beside Mrs. Hooligan's posts.", { type: false, box: 'none' }),
     { id: 'form', role: 'form', name: 'Profile', type: false, box: 'across' },
     at('character-label', 'text', 'CHARACTER'),
     at('title-label', 'text', 'TITLE'),
     at('title-hint', 'text', 'Under the name on every post.', { type: false }),
     at('title-count', 'text', '29 of 40', { type: false }),
-    at('signature-label', 'text', 'SIGNATURE', { buildShift: { y: -8 } }),
-    at('signature-hint', 'text', 'BBCode, as in a post.', { type: false }),
-    at('signature-count', 'text', '34 of 500', { type: false }),
-    at('pip-label', 'text', 'PIP STYLE', { buildShift: { y: -3 } }),
+    at('signature-label', 'text', 'SIGNATURE', { buildShift: { y: 4 } }),
+    at('signature-hint', 'text', 'BBCode, as in a post.', { type: false, buildShift: { y: 1 } }),
+    at('signature-count', 'text', '34 of 500', { type: false, buildShift: { y: 1 } }),
+    at('pip-label', 'text', 'PIP STYLE', { buildShift: { y: 9.5 } }),
     at('save', 'button', 'SAVE THE PROFILE', { buildName: 'Save the profile', type: false, box: 'none' }),
     at('avatar', 'heading', 'AVATAR', { type: false, box: 'none' }),
     at('avatar-none', 'text', 'No picture yet.', { type: false, box: 'none' }),

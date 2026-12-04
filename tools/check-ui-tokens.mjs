@@ -325,19 +325,6 @@ export const OBJECTS = {
  * @type {string[]}
  */
 export const PENDING = [
-  /* Task 6: engine/ui/glass/ but ban-stamp.css (the controls in glass.json too) */
-  'engine/ui/glass/Field.board.stories.tsx',
-  'engine/ui/glass/Motion.board.stories.tsx',
-  'engine/ui/glass/avatar.css',
-  'engine/ui/glass/base.css',
-  'engine/ui/glass/gem.css',
-  'engine/ui/glass/glass-search.css',
-  'engine/ui/glass/meta-tile.css',
-  'engine/ui/glass/parts.css',
-  'engine/ui/glass/shell.css',
-  'engine/ui/glass/spinner.css',
-  'engine/ui/glass/tooltip.css',
-  'engine/ui/glass/unavailable.css',
   /* Task 7: engine/ui/frame/ */
   'engine/ui/frame/frame.css',
   /* Task 8: engine/ui/cards/ but the three in OBJECTS, and cards/config/ */

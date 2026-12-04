@@ -126,8 +126,9 @@ export const phone: BoardManifest = {
     /* The board's code ("ab12cd34", 8 spaced characters) is wider than the build's "Invite 2", so the state beside it stands 19px and 25px further left; and the build's Reissue (48px on the phone's controls, the board's 44) makes the open row 11px taller, so what follows it stands that much lower (the shifts below are added to the board's places). */
     ...phoneInvite('open', 'ab12cd34', 'Invite 2', 'OPEN', 'Open', 'OPEN · expires Nov 12', 'OPEN · expires Nov 12', { x: -19, y: 0 }),
     { id: 'open-reissue', role: 'button', name: 'REISSUE', buildName: 'Reissue invite 2', origin: 'invites-count', originEdge: 'bottom', box: 'position', type: false },
-    ...phoneInvite('used', '9f3k2m7q', 'Invite 1', 'USED', 'Used', 'USED · Nov 2', 'USED · made Nov 2', { x: -25, y: 11 }),
-    { id: 'make', role: 'button', name: 'MAKE AN INVITE', origin: 'invites-count', originEdge: 'bottom', box: 'position', type: false, buildShift: { y: 15 } },
+    ...phoneInvite('used', '9f3k2m7q', 'Invite 1', 'USED', 'Used', 'USED · Nov 2', 'USED · made Nov 2', { x: -25, y: -0.4 }),
+    /* The used invite's row and Make an invite stand about 11px nearer the count than they did: on the phone layout the page's own text is the body role's 17px, where it inherited 21 (the type roles, docs/plans/2026-12-03-glass-language-design.md section 10). */
+    { id: 'make', role: 'button', name: 'MAKE AN INVITE', origin: 'invites-count', originEdge: 'bottom', box: 'position', type: false, buildShift: { y: 3.3 } },
   ],
   also: [
     {
