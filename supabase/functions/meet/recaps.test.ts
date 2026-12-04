@@ -300,7 +300,7 @@ test('a second run of the same meeting makes no second recap call: a persona wit
   assert.equal(m.chats.length, 2, 'no second call');
   assert.equal(d.applied.length, 2, 'no second row');
   assert.deepEqual(again, []);
-  assert.deepEqual(d.calls.slice(before).map((c) => c.fn), ['staff_day_done', 'staff_day_done'], 'only the check is made');
+  assert.deepEqual(d.calls.slice(before).map((c) => c.fn), ['staff_day_last', 'staff_day_last', 'staff_day_done', 'staff_day_done'], 'only the row that orders the run and the check are read');
   // A persona whose row is missing (the run died between two) is the only one done on the resume.
   const e = fakeDb({ records: { [MOD!]: busy(), [MEMBER]: busy() }, rows: [{ staff: MOD!, meeting: 7, slot: SLOT, until: SLOT, at: SLOT, outcome: 'written' }] });
   const n = fakeModels(() => written());
@@ -384,7 +384,36 @@ test('the budget: a persona that would start after it is spent makes no call and
   assert.deepEqual(d.applied.map((a) => a.of_staff), order.slice(0, 2), 'the deferred one writes no row, so its next window widens');
   assert.deepEqual(out.map((r) => [r.staff, r.outcome]), [[order[0], 'written'], [order[1], 'written'], [order[2], 'deferred']]);
   assert.deepEqual(into, out, 'the run\'s record lists it');
-  assert.ok(!d.calls.some((c) => c.args.of_staff === order[2] && c.fn !== 'staff_day_done'), 'nothing of the deferred persona is read');
+  assert.ok(!d.calls.some((c) => c.args.of_staff === order[2] && c.fn !== 'staff_day_done' && c.fn !== 'staff_day_last'), 'nothing of the deferred persona is read but the row that orders the run');
+});
+
+const ROSTER3 = world.system.roster.map((p) => p.key).filter((k) => [BOSS, MOD, MEMBER].includes(k));
+const ALL3 = { [BOSS]: 'boss', [MOD!]: 'mod', [MEMBER]: 'member' };
+const row = (staff: string, at: number, meeting = 1) => ({ staff, meeting, slot: new Date(at).toISOString(), until: new Date(at).toISOString(), at: new Date(at).toISOString(), outcome: 'written' as const });
+
+test('the persona whose recap is oldest goes first: one deferred on day 1 is recapped before the one that was not, on day 2', async () => {
+  const d = fakeDb({ records: { [BOSS]: busy(), [MOD!]: busy(), [MEMBER]: busy() } });
+  const m = fakeModels(() => written());
+  // The clock spends the whole budget on the first call made; day 1 has room for one persona, day 2 for two.
+  const day1 = await go(d, m, { offices: ALL3, startedAt: 0, budgetMs: 1_000, clock: () => (m.chats.length >= 1 ? 1_000 : 0) });
+  assert.deepEqual(day1.map((r) => [r.staff, r.outcome]), [[ROSTER3[0], 'written'], [ROSTER3[1], 'deferred'], [ROSTER3[2], 'deferred']]);
+  const before = m.chats.length;
+  const day2 = await go(d, m, { meeting: 8, slotAt: SLOT_AT + DAY, sinceAt: SLOT_AT, offices: ALL3, startedAt: 0, budgetMs: 1_000, clock: () => (m.chats.length >= before + 2 ? 1_000 : 0) });
+  assert.deepEqual(day2.map((r) => [r.staff, r.outcome]), [[ROSTER3[1], 'written'], [ROSTER3[2], 'written'], [ROSTER3[0], 'deferred']]);
+});
+
+test('a persona with no row goes before those with rows, the oldest row first, and roster order settles ties', async () => {
+  const [a, b, c] = ROSTER3 as [string, string, string];
+  const run = async (rows: ReturnType<typeof row>[]) => {
+    const d = fakeDb({ rows, records: { [a]: busy(), [b]: busy(), [c]: busy() } });
+    const m = fakeModels(() => written());
+    await go(d, m, { offices: ALL3 });
+    return m.chats.map((x) => x.staff);
+  };
+  assert.deepEqual(await run([row(a, SLOT_AT - 3 * H), row(b, SLOT_AT - 2 * H)]), [c, a, b], 'no row first, then the older row');
+  assert.deepEqual(await run([row(a, SLOT_AT - H), row(c, SLOT_AT - 5 * H)]), [b, c, a]);
+  assert.deepEqual(await run([row(a, SLOT_AT - 2 * H), row(b, SLOT_AT - 2 * H), row(c, SLOT_AT - 2 * H)]), [a, b, c], 'ties keep the roster order');
+  assert.deepEqual(await run([row(b, SLOT_AT - 2 * H)]), [a, c, b], 'ties among those with no row keep the roster order');
 });
 
 test('a spent budget defers a persona that has no row yet, never one that already has it (it would have been skipped)', async () => {

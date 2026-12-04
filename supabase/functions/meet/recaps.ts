@@ -55,9 +55,12 @@ export const RECAP_TOKENS = 3_500;
 /**
  * How long a run may spend on recaps before the rest are deferred. The cron's `pg_net` call waits 150 s (migration 0047, `schedule_meeting`), which is also the free plan's wall clock, and one request carries the recaps and then
  * the meeting's parts (the moves part alone is up to 6 000 tokens, a strong-tier call): 150 s - 60 s leaves 90 s for the parts and the close, and the recaps of an ordinary day (a steady call each, seconds) fit well
- * inside 60 s. A persona left over writes no row, so its next window widens as a failed one's would, up to `CATCH_UP_DAYS`.
+ * inside 60 s. A persona left over writes no row, so its next window widens as a failed one's would, up to `CATCH_UP_DAYS`; so the run goes oldest-recap first (`runRecaps`), and the persona left over today is first tomorrow.
+ * The deadline is checked when a persona's recap starts, never during it: a call begun just before it may run past it, into the meeting's share of the 150 s.
  */
 export const RECAP_BUDGET_MS = 60_000;
+/** A persona's newest row that is not failed, as `staff_day_last` answers. */
+type LastRow = { until: string; at: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Errors that are facts about the database or the ledger, never about the model: thrown at once. */
@@ -137,7 +140,8 @@ function namedInAnswer(raw: unknown): string[] {
 }
 
 /**
- * Runs every posting persona's recap for this meeting, in roster order, pushing each outcome onto `into` as it is made (so a run that dies keeps the recaps it made on the record the close writes). A persona outside a
+ * Runs every posting persona's recap for this meeting, the one whose last row (`staff_day_last`) is oldest first, a persona with no row before any, and roster order among ties, so a deadline never defers the same persona every
+ * day and loses its older days to `CATCH_UP_DAYS`. Each outcome is pushed each outcome onto `into` as it is made (so a run that dies keeps the recaps it made on the record the close writes). A persona outside a
  * posting office (benched, waiting, or not on the roster's offices) is not asked.
  */
 export async function runRecaps(db: Db, models: Models, tuned: Instance, a: RecapArgs, into: RecapRun[]): Promise<RecapRun[]> {
@@ -155,19 +159,25 @@ export async function runRecaps(db: Db, models: Models, tuned: Instance, a: Reca
   let site: Promise<{ posts: number; medianDay: number }> | null = null;
   const siteActivity = () => (site ??= db.rpc<{ posts: number; medianDay: number }>('site_activity', { since: meetingSince, until: slotIso, season_start: new Date(season.startsAt).toISOString() }));
 
+  // Each posting persona's last row is read once, here, and handed to its recap: the order is by that row's `at`, a persona with no row first, and the sort is stable so the roster's order settles ties.
+  const posting: { persona: Persona; office: PostingOffice; last: LastRow | null }[] = [];
   for (const persona of tuned.system.roster) {
     const office = a.offices[persona.key];
     if (!(POSTING_OFFICES as readonly string[]).includes(office ?? '')) continue;
+    posting.push({ persona, office: office as PostingOffice, last: await db.rpc<LastRow | null>('staff_day_last', { of_staff: persona.key }) });
+  }
+  posting.sort((x, y) => (x.last ? Date.parse(x.last.at) : -Infinity) - (y.last ? Date.parse(y.last.at) : -Infinity) || 0);
+
+  for (const { persona, office, last } of posting) {
     if (await db.rpc<boolean>('staff_day_done', { meeting: a.meeting, of_staff: persona.key })) continue;
     // The deadline is checked before the persona's first read: a persona left over writes no row and its next window widens.
     if (a.clock && a.startedAt !== undefined && a.clock() - a.startedAt >= (a.budgetMs ?? RECAP_BUDGET_MS)) { into.push({ staff: persona.key, outcome: 'deferred' }); continue; }
-    into.push(await oneRecap(persona, office as PostingOffice));
+    into.push(await oneRecap(persona, office, last));
   }
   return into;
 
-  async function oneRecap(persona: Persona, office: PostingOffice): Promise<RecapRun> {
+  async function oneRecap(persona: Persona, office: PostingOffice, last: LastRow | null): Promise<RecapRun> {
     const key = persona.key;
-    const last = await db.rpc<{ until: string; at: string } | null>('staff_day_last', { of_staff: key });
     const since = windowStart(season, last?.until ?? null, a.slotAt);
     const sinceIso = new Date(since).toISOString();
     const record = await db.rpc<DayRecord>('staff_day_record', { of_staff: key, since: sinceIso, until: slotIso, caps });
