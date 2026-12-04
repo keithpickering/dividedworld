@@ -366,7 +366,7 @@ test.describe('between the boards\' widths', () => {
   /*
    * The menu bar is the boards' (06, 07, 10, 11 and 12 draw it alike): 85px tall over the strong
    * panel with a pale rule at its foot, its tabs skewed -10 degrees in uppercase Barlow Condensed
-   * 800 at 21px spaced 1.5px, Back outlined in white with its ESC key cap before its words, the current
+   * 800 at 21px spaced 1.5px (the label tracking, 0.09em, is 1.89px at 21px: the board's spacing taken to the glass's scale, docs/plans/2026-12-03-glass-language-design.md section 10), Back outlined in white with its ESC key cap before its words, the current
    * tab lit with a neon rule along its foot.
    */
   test('at 1440px a glass page\'s menu bar is drawn as the boards draw it', async ({ page }) => {
@@ -409,7 +409,7 @@ test.describe('between the boards\' widths', () => {
         current: { ...words(tab), skewed: getComputedStyle(tab).transform !== 'none', lit: lit(tab) },
       };
     });
-    const type = { family: 'Barlow Condensed', size: '21px', weight: '800', spacing: '1.5px', upper: 'uppercase' };
+    const type = { family: 'Barlow Condensed', size: '21px', weight: '800', spacing: '1.89px', upper: 'uppercase' };
     expect(got).toEqual({
       height: 85, rule: 'solid',
       back: { ...type, border: 'solid', skewed: true, keyFirst: true, key: '"ESC"' },
