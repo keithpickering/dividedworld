@@ -340,6 +340,39 @@ begin
   end loop;
 end $$;
 
+-- The crowd's veil is the one live at `until`: a totals veil that ended after `until` (but before now) still leaves its Act out; one that ended before `until` does not; one cast after `until` does not either.
+do $$
+declare
+  base timestamptz := '2026-11-10T09:00:00Z';
+  until_t timestamptz := '2026-11-11T09:00:00Z';
+  caps jsonb := '{"threadsMost": 2, "postsMost": 2, "repliesMost": 5}';
+  acc_bob uuid := tests.account('vl-bob'); acc_cat uuid := tests.account('vl-cat');
+  bob uuid := tests.character(acc_bob, 'Vl Bob'); cat uuid := tests.character(acc_cat, 'Vl Cat');
+  boss uuid; t uuid := tests.thread('Vl One');
+  v1 uuid; v2 uuid; v3 uuid; pl1 uuid; pl2 uuid; pl3 uuid; r jsonb;
+begin
+  insert into settings (key, value) values ('digestExcerptChars', '12') on conflict (key) do update set value = excluded.value;
+  insert into characters (name, staff, staff_kind, debuted_at) values ('Vl Boss', 'vl-boss', 'persona', now()) returning id into boss;
+  perform set_config('kayfabb.staff_writer', 'on', true);
+  v1 := tests.post(boss, t, 'Veil ended after until.', base + interval '1 hour');
+  v2 := tests.post(boss, t, 'Veil ended before until.', base + interval '2 hours');
+  v3 := tests.post(boss, t, 'Veil cast after until.', base + interval '3 hours');
+  pl1 := tests.act(bob, 'card', t, jsonb_build_object('card', 'srsplat', 'config', '{}'::jsonb), v1, base + interval '4 hours');
+  pl2 := tests.act(bob, 'card', t, jsonb_build_object('card', 'srsplat', 'config', '{}'::jsonb), v2, base + interval '5 hours');
+  pl3 := tests.act(bob, 'card', t, jsonb_build_object('card', 'srsplat', 'config', '{}'::jsonb), v3, until_t + interval '1 hour');
+  insert into post_veils (play, post, veil, author, caster_account, ends_at) values
+    (pl1, v1, 'totals', boss, acc_bob, until_t + interval '2 hours'), (pl2, v2, 'totals', boss, acc_bob, until_t - interval '1 hour'), (pl3, v3, 'totals', boss, acc_bob, until_t + interval '3 hours');
+  perform pg_temp.react(v1, cat, acc_cat, 'up', 1, base + interval '6 hours'); perform pg_temp.react(v1, bob, acc_bob, 'up', 1, base + interval '7 hours');
+  perform pg_temp.react(v2, cat, acc_cat, 'boo', 1, base + interval '6 hours');
+  perform pg_temp.react(v3, cat, acc_cat, 'meh', 1, base + interval '6 hours');
+  perform pg_temp.expect(until_t + interval '3 hours' < now(), 'the fixture''s veils have all ended by now');
+  r := staff_day_record('vl-boss', base, until_t, caps);
+  perform pg_temp.expect(r #> '{crowd,counts}' = '{"excitedPositive": 0, "excitedNegative": 1, "calmPositive": 0, "boredNegative": 1}'::jsonb,
+    'only the Act whose totals were veiled at until is left out of the crowd: ' || (r #> '{crowd,counts}')::text);
+  perform pg_temp.expect((select array_agg(x ->> 'act' order by x ->> 'act') from jsonb_array_elements(r #> '{crowd,top}') x) = (select array_agg(i order by i) from unnest(array[v2::text, v3::text]) i),
+    'the top leaves out the Act veiled at until: ' || (r #> '{crowd,top}')::text);
+end $$;
+
 -- ================================================================================================ 3. site_activity ====
 do $$
 declare
@@ -440,6 +473,16 @@ begin
   perform pg_temp.expect(pg_temp.coded(format('select apply_recap(%s, %L, %L, null, null)', m5, 'ap-boss', pg_temp.written(s5 - interval '1 day', s5, jsonb_build_array(jsonb_build_object('act', 'p1', 'line', 'x'))))) like '22023%', 'an item whose act is not a uuid is refused');
   perform pg_temp.expect(pg_temp.coded(format('select apply_recap(%s, %L, %L, null, null)', m5, 'ap-boss', pg_temp.written(s5 - interval '1 day', s5, '[]', jsonb_build_array(jsonb_build_object('act', 'nope', 'line', 'x'))))) like '22023%', 'a loose end whose act is not a uuid is refused');
   perform pg_temp.expect(pg_temp.coded(format('select apply_recap(%s, %L, %L, null, null)', m5, 'ap-boss', pg_temp.written(s5 - interval '1 day', s5, jsonb_build_array(jsonb_build_object('line', 'x'))))) like '22023%', 'an item with no act is refused');
+  -- A loose end is tied to one of the persona's own Acts (design section 4); the window's times are timestamps.
+  perform pg_temp.expect(pg_temp.coded(format('select apply_recap(%s, %L, %L, null, null)', m5, 'ap-boss', pg_temp.written(s5 - interval '1 day', s5, '[]', jsonb_build_array(jsonb_build_object('act', pa, 'line', 'x'))))) like '22023%',
+    'a loose end that is a player''s Act is refused: ' || coalesce(pg_temp.coded(format('select apply_recap(%s, %L, %L, null, null)', m5, 'ap-boss', pg_temp.written(s5 - interval '1 day', s5, '[]', jsonb_build_array(jsonb_build_object('act', pa, 'line', 'x'))))), 'it ran'));
+  perform pg_temp.expect(pg_temp.coded(format('select apply_recap(%s, %L, %L, null, null)', m5, 'ap-other', pg_temp.written(s5 - interval '1 day', s5, '[]', jsonb_build_array(jsonb_build_object('act', p1, 'line', 'x'))))) like '22023%', 'a loose end that is another persona''s Act is refused');
+  perform pg_temp.expect(pg_temp.coded(format('select apply_recap(%s, %L, %L, null, null)', m5, 'ap-boss', pg_temp.written(s5 - interval '1 day', s5, '[]', jsonb_build_array(jsonb_build_object('act', gen_random_uuid(), 'line', 'x'))))) like '22023%', 'a loose end that is no Act is refused');
+  perform pg_temp.expect(pg_temp.coded(format('select apply_recap(%s, %L, %L, null, null)', m5, 'ap-boss', pg_temp.written(s5 - interval '1 day', s5, '[]') - 'since')) like '22023%', 'a day with no since is refused: ' || coalesce(pg_temp.coded(format('select apply_recap(%s, %L, %L, null, null)', m5, 'ap-boss', pg_temp.written(s5 - interval '1 day', s5, '[]') - 'since')), 'it ran'));
+  perform pg_temp.expect(pg_temp.coded(format('select apply_recap(%s, %L, %L, null, null)', m5, 'ap-boss', pg_temp.written(s5 - interval '1 day', s5, '[]') - 'until')) like '22023%', 'a day with no until is refused');
+  perform pg_temp.expect(pg_temp.coded(format('select apply_recap(%s, %L, %L, null, null)', m5, 'ap-boss', pg_temp.written(s5 - interval '1 day', s5, '[]', '[]', '{"since": "yesterday"}'))) like '22023%', 'a since that is no timestamp is refused: ' || coalesce(pg_temp.coded(format('select apply_recap(%s, %L, %L, null, null)', m5, 'ap-boss', pg_temp.written(s5 - interval '1 day', s5, '[]', '[]', '{"since": "yesterday"}'))), 'it ran'));
+  perform pg_temp.expect(pg_temp.coded(format('select apply_recap(%s, %L, %L, null, null)', m5, 'ap-boss', pg_temp.written(s5 - interval '1 day', s5, '[]', '[]', '{"until": 5}'))) like '22023%', 'an until that is no timestamp is refused');
+  perform pg_temp.expect(pg_temp.coded(format('select apply_recap(%s, %L, %L, null, null)', m5, 'ap-boss', pg_temp.day(s5 - interval '1 day', s5, 'quiet') - 'since')) like '22023%', 'a quiet day with no since is refused too');
   perform pg_temp.expect(not exists (select 1 from staff_days where meeting = m5), 'a refused call wrote nothing');
   -- A day that is no day at all.
   perform pg_temp.expect(pg_temp.coded(format('select apply_recap(%s, %L, %L, null, null)', m5, 'ap-boss', '{"outcome": "written"}')) is not null, 'a day with nothing in it is refused');

@@ -26,8 +26,8 @@
 --
 -- A busy instance: a day's cost grows with the persona's own Acts of the window and the caps given (threadsMost, postsMost, repliesMost), never with players or the site's Acts. The Acts of the window are one range of the persona's own index
 -- (acts_character), probed one by one in acts_public; each Act's answers are the posts after it in its thread (the thread's index) or quoting it (quote_refs_quoted), the newest repliesMost of them, probed in acts_public in order and
--- stopping at the cap; a thread's posts of the window are one range of its index; the crowd is the persona's own post Acts each probed in reactions_window (act, created_at) include (kind). Two reads grow with something else, and are bounded
--- by it: `answered` joins the window's posts to the threads the persona acted in, and site_activity reads every public post of the season once a run, for its median. staff_loose_ends counts answers since each Act for at most
+-- stopping at the cap; a thread's posts of the window are one range of its index; the crowd is every post, spin and update Act the persona has ever written (its lifetime Acts, not only the window's) each probed once in reactions (act, created_at) for the window's reactions, an index probe each, and in post_veils (post, veil, ends_at) for its veil. Two reads grow with something else, and are bounded
+-- by it: `answered` joins the window's posts to the threads the persona acted in, and site_activity reads the public posts from the season's first whole day (or the window's start, if earlier) to `until` in one scan once a run, for the window's count and the median, so a run costs the season's posts once. staff_loose_ends counts answers since each Act for at most
 -- looseEndsMost Acts a day. The primary key (staff, meeting) with meetings.slot serves "the latest rows of a persona".
 
 -- ======================================================================================== the table ====
@@ -232,13 +232,16 @@ begin
                          from shown s where s.thread = l.thread), '[]'::jsonb)) order by l.newest desc, l.thread), '[]'::jsonb)
   into threads_j from listed l;
 
-  -- The crowd: the window's reactions on its Acts, less an Act with a live totals veil, each counted in its kind's quadrant; the five Acts with the most.
+  -- The crowd: the window's reactions on its Acts, less an Act with a totals veil live at `until` (post_veils_live's own test, read as of `until`: cast by then, not ended by then), each counted in its kind's quadrant; the five Acts with the most.
   with
   rx as (
     select m.id as act, r.kind, count(*)::integer as n
     from (select a.id from acts a where a.character = me and a.kind in ('post', 'spin', 'update')) m
     cross join lateral (select x.kind from reactions x where x.act = m.id and x.created_at >= staff_day_record.since and x.created_at < staff_day_record.until offset 0) r
-    where not exists (select 1 from post_veils_live pv where pv.post = m.id and pv.veil = 'totals')
+    where not exists (select 1 from post_veils pv join acts pl on pl.id = pv.play
+                      where pv.post = m.id and pv.veil = 'totals' and pl.created_at <= staff_day_record.until and pv.ends_at > staff_day_record.until
+                        and not exists (select 1 from acts e where e.kind = 'card_end' and e.target_act_id = pv.play and e.created_at <= staff_day_record.until)
+                        and not exists (select 1 from card_write_refunds rf where rf.play = pv.play and rf.at <= staff_day_record.until))
     group by m.id, r.kind
   ),
   seen as (
@@ -281,20 +284,22 @@ begin
     raise exception 'activity covers a window that ends after it starts, in a season that has begun' using errcode = '22023';
   end if;
   first_day := case when date_trunc('day', s) = s then s else date_trunc('day', s) + interval '1 day' end;
-  select count(*)::integer into posts from acts p
-  cross join lateral (select a.id from acts_public a where a.id = p.id and a.hidden is not true offset 0) v
-  where p.kind = 'post' and p.created_at >= site_activity.since and p.created_at < site_activity.until;
-  if first_day < stop_day then
-    select coalesce(percentile_cont(0.5) within group (order by coalesce(c.n, 0))::numeric, 0) into med
-    from generate_series(first_day, stop_day - interval '1 day', interval '1 day') d(day)
-    left join (
-      select date_trunc('day', p.created_at at time zone 'UTC') as day, count(*) as n from acts p
-      cross join lateral (select a.id from acts_public a where a.id = p.id and a.hidden is not true offset 0) v
-      where p.kind = 'post' and p.created_at >= (first_day at time zone 'UTC') and p.created_at < (stop_day at time zone 'UTC')
-      group by 1) c on c.day = d.day;
-  else
-    med := 0;
-  end if;
+  -- One scan of the public posts from the earlier of the window's start and the first whole day to `until`; the window's count and the days' counts are both read from it.
+  with seen as materialized (
+    select p.created_at from acts p
+    cross join lateral (select a.id from acts_public a where a.id = p.id and a.hidden is not true offset 0) v
+    where p.kind = 'post' and p.created_at >= least(site_activity.since, first_day at time zone 'UTC') and p.created_at < site_activity.until
+  ),
+  per_day as (
+    select date_trunc('day', x.created_at at time zone 'UTC') as day, count(*) as n from seen x
+    where x.created_at >= (first_day at time zone 'UTC') and x.created_at < (stop_day at time zone 'UTC') group by 1
+  )
+  select (select count(*)::integer from seen x where x.created_at >= site_activity.since),
+         case when first_day < stop_day then
+           coalesce((select percentile_cont(0.5) within group (order by coalesce(c.n, 0))::numeric
+                     from generate_series(first_day, stop_day - interval '1 day', interval '1 day') d(day) left join per_day c on c.day = d.day), 0)
+         else 0 end
+  into posts, med;
   return jsonb_build_object('posts', posts, 'medianDay', med);
 end $$;
 revoke execute on function site_activity(timestamptz, timestamptz, timestamptz) from public, anon, authenticated;
@@ -331,6 +336,8 @@ declare
   outcome text;
   about_txt text;
   about_id uuid;
+  since_t timestamptz;
+  until_t timestamptz;
   item jsonb;
   entry_j jsonb;
   loose_j jsonb;
@@ -339,6 +346,14 @@ declare
 begin
   if jsonb_typeof(apply_recap.day) is distinct from 'object' or jsonb_typeof(apply_recap.day -> 'counts') is distinct from 'object' then
     raise exception 'a day is an object with its counts' using errcode = '22023';
+  end if;
+  begin
+    since_t := (apply_recap.day ->> 'since')::timestamptz; until_t := (apply_recap.day ->> 'until')::timestamptz;
+  exception when others then
+    since_t := null; until_t := null;
+  end;
+  if since_t is null or until_t is null or until_t <= since_t or jsonb_typeof(apply_recap.day -> 'since') is distinct from 'string' or jsonb_typeof(apply_recap.day -> 'until') is distinct from 'string' then
+    raise exception 'a day''s since and until are timestamps, the second after the first' using errcode = '22023';
   end if;
   outcome := apply_recap.day ->> 'outcome';
   if outcome is null or outcome not in ('written', 'quiet', 'failed') then raise exception 'a day''s outcome is written, quiet or failed' using errcode = '22023'; end if;
@@ -359,6 +374,9 @@ begin
     end loop;
     for item in select e.value from jsonb_array_elements(loose_j) e loop
       if jsonb_typeof(item) is distinct from 'object' or (item ->> 'act') is null or (item ->> 'act') !~* uuid_re then raise exception 'a loose end names an Act by its id' using errcode = '22023'; end if;
+      if not exists (select 1 from acts a join characters c on c.id = a.character where a.id = (item ->> 'act')::uuid and c.staff = apply_recap.of_staff) then
+        raise exception 'a loose end is not an Act of this persona''s character' using errcode = '22023';
+      end if;
     end loop;
     about_txt := nullif(apply_recap.day ->> 'about', '');
     if about_txt is not null then
@@ -373,7 +391,7 @@ begin
   end if;
 
   insert into staff_days (staff, meeting, since, until, excited_positive, excited_negative, calm_positive, bored_negative, weight, outcome, stance, about, reason, entry, loose)
-  values (apply_recap.of_staff, apply_recap.meeting, (apply_recap.day ->> 'since')::timestamptz, (apply_recap.day ->> 'until')::timestamptz,
+  values (apply_recap.of_staff, apply_recap.meeting, since_t, until_t,
     (apply_recap.day #>> '{counts,excitedPositive}')::integer, (apply_recap.day #>> '{counts,excitedNegative}')::integer, (apply_recap.day #>> '{counts,calmPositive}')::integer, (apply_recap.day #>> '{counts,boredNegative}')::integer,
     apply_recap.day ->> 'weight', outcome, case when outcome = 'written' then apply_recap.day ->> 'stance' end, about_id, case when outcome = 'written' then nullif(apply_recap.day ->> 'reason', '') end, entry_j, loose_j)
   on conflict on constraint staff_days_pkey do nothing;
@@ -476,9 +494,10 @@ begin
     select b.act, b.line, b.n, b.raised,
            (select count(*) from staff_days d join meetings m on m.id = d.meeting
             where d.staff = staff_loose_ends.of_staff and d.outcome = 'written' and m.slot < staff_loose_ends.at and d.loose @> jsonb_build_array(jsonb_build_object('act', b.act))) as carried,
-           (select count(*) from staff_answers(b.act, staff_loose_ends.at, null) s) as answers,
-           (select jsonb_build_object('name', s.by_name, 'at', s.answered_at) from staff_answers(b.act, staff_loose_ends.at, 1) s) as newest
+           an.answers, an.newest
     from base b
+    cross join lateral (select count(*) as answers, (array_agg(jsonb_build_object('name', s.by_name, 'at', s.answered_at) order by s.answered_at desc, s.answer desc))[1] as newest
+                        from staff_answers(b.act, staff_loose_ends.at, null) s) an
   ),
   aged as (
     select f.*, coalesce((f.newest ->> 'at')::timestamptz, f.raised) as activity from facts f
