@@ -33,14 +33,14 @@ begin
   perform pg_temp.expect(r ? 'wa-silent' and r -> 'wa-silent' -> 'answer' = 'null'::jsonb, 'a day that gave no answer is a word that stood and got none: ' || r::text);
   perform pg_temp.expect(r ? 'wa-none' and r -> 'wa-none' -> 'answer' = 'null'::jsonb, 'a persona with no day got none: ' || r::text);
   perform pg_temp.expect(not r ? 'wa-old', 'a persona the newest ok meeting gave no word has none standing: ' || r::text);
+  -- The word lapses by itself after talkingPointsHours: a read 5 days after the meeting shows nothing.
+  r := staff_word_answers(t + interval '1 day' + interval '97 hours');
+  perform pg_temp.expect(r = '{}'::jsonb, 'a lapsed word stands for nobody: ' || r::text);
   -- A meeting newer than `at` is not the one read: a later ok meeting (slot after `at`) with its own word leaves the answers as they were at `at`.
   m4 := pg_temp.meet(t + interval '3 days');
   insert into staff_points (meeting, staff, line) values (m4, 'wa-old', 'Newer word.');
   r := staff_word_answers(t + interval '2 days');
   perform pg_temp.expect(r -> 'wa-answered' ->> 'answer' = 'defied' and not r ? 'wa-old', 'a meeting after `at` is not the one read: ' || r::text);
-  -- The word lapses by itself after talkingPointsHours: a read 5 days after the meeting shows nothing.
-  r := staff_word_answers(t + interval '1 day' + interval '97 hours');
-  perform pg_temp.expect(r = '{}'::jsonb, 'a lapsed word stands for nobody: ' || r::text);
   -- Nothing, before any ok meeting.
   perform pg_temp.expect(has_function_privilege('service_role', 'staff_word_answers(timestamptz)', 'execute') and not has_function_privilege('anon', 'staff_word_answers(timestamptz)', 'execute') and not has_function_privilege('authenticated', 'staff_word_answers(timestamptz)', 'execute'), 'the door is the service''s');
   perform pg_temp.expect((select p.prosecdef and coalesce(p.proconfig::text, '') ~ 'search_path=.*pg_temp' from pg_proc p where p.oid = 'staff_word_answers(timestamptz)'::regprocedure), 'security definer with a pinned search_path');
