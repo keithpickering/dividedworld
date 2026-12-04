@@ -146,7 +146,7 @@ const manifest: BoardManifest = {
     ...buttons,
     { id: 'kind-tea', role: 'button', name: 'Tea, your reaction', buildName: 'Folded hands, Calm, your reaction', within: 'picker', origin: 'picker', type: false, buildShift: { y: LOWER } },
     { id: 'hint', role: 'text', name: 'Arrow keys move, Enter reacts. Outlined: yours.', within: 'picker', origin: 'picker', buildShift: { y: LOWER } },
-  ] as Landmark[]).map(scaled),
+  ] satisfies Landmark[]).map(scaled),
 };
 
 export default manifest;

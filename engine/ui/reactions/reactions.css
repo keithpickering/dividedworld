@@ -333,12 +333,12 @@ button.kb-reaction:active:not([aria-disabled='true']) {
 }
 
 .kb-reaction[data-kb-pending]::after {
-  /* The ring stands the board row's reach out from the tile (the row keeps that much clear, above) and is a step thick (2px; the board drew 3): inset is not tiered, so its outer edge reads the row's own var and stays where the row keeps clear, and the thickness takes the scale so no board literal feeds a glass padding. */
+  /* The ring stands the board row's reach out from the tile (the row keeps that much clear, above) and is a step thick (4px; the board drew 3, and §10 takes the larger step on a tie): inset is not tiered, so its outer edge reads the row's own var and stays where the row keeps clear, and the thickness takes the scale so no board literal feeds a glass padding. */
   content: '';
   position: absolute;
   inset: calc(-1 * var(--kb-grace-reach));
   box-sizing: border-box;
-  padding: var(--kb-glass-space-3xs);
+  padding: var(--kb-glass-space-2xs);
   pointer-events: none;
   background: conic-gradient(var(--kb-reaction-hue, var(--kb-glass-ready)) var(--kb-grace-sweep), transparent 0);
   /* A mask reads only alpha: currentColor is any opaque stop, as characters.css's fade does. */

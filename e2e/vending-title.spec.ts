@@ -32,11 +32,12 @@ test('the Vending Machine\'s title on a phone is the display role\'s phone size,
 });
 
 /*
- * The sign is laid out at no more than the marquee's width over 0.55 em a character (vending.css; the 0.55 is half an em and the open tracking's 0.05 em), so the longest name a sign holds,
- * 20 characters, stands inside the marquee on Main and on the phone.
+ * The sign is laid out at no more than the marquee's width over 0.55 em a character (vending.css; the 0.55 is half an em and the open tracking's 0.05 em), so a typical name at the sign's 20-character limit
+ * stands inside the marquee on Main and on the phone. It is a heuristic, not a bound: twenty wide letters (W, M) overflow,
+ * as they did under the old 0.5 em + 3px; the test goes red on a tracking change of about 0.1 em.
  */
 for (const [label, viewport] of [['Main', { width: 1440, height: 900 }], ['a phone', { width: 390, height: 844 }]] as const) {
-  test(`the Vending Machine's sign holds its longest name inside the marquee, on ${label}`, async ({ page }) => {
+  test(`the Vending Machine's sign holds a 20-character name inside the marquee, on ${label}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await open(page, PAGES.find((p) => p.path === '/vending')!);
     const fit = await page.locator('.kb-vending-sign').evaluate((el) => {
