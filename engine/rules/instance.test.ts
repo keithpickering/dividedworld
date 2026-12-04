@@ -96,7 +96,8 @@ const settings: Settings = {
   demandCheckMinutes: 5,
   demandChecksPerTick: 40,
   moveExpiryLeastHours: 24,
-  modelTiers: { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' },
+  modelTiers: { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' },
+  recap: { pivotalSiteFactor: 2, pivotalCrowdFactor: 2, pivotalCrowdLeast: 10, diaryDays: 7, itemsMost: 6, looseEndsMost: 4, changesMost: 3, looseEndDays: 5, threadsMost: 8, postsMost: 6, repliesMost: 8 },
   cosmetics: {
     gear: { wornMost: 12, reach: 0.4 },
     trophies: { shownMost: 3 },
@@ -114,7 +115,7 @@ const bossFields = { startingHobby: 'tomatoes', temperament: 'petty' };
 const botFields = {
   beats: ['general'], petRules: ['noBump'], strictness: { visitHours: { least: 2, most: 12 }, bands: ['small'] },
   weakness: { kind: 'quiz', questions: [{ question: 'Which is a number?', choices: ['one', 'cat'], answer: 'one' }] },
-  voice: 'chat', persuadedBy: 'Pedantry.', concessions: ['Fine, {who}.', 'Have it your way, {who}.', 'You win this one.'],
+  voice: 'chat', persuadedBy: 'Pedantry.', takesTheCrowd: 'You count every reaction as a verdict.', takesACard: 'You read a card\'s words as the author\'s own.', concessions: ['Fine, {who}.', 'Have it your way, {who}.', 'You win this one.'],
 } as const;
 const personaLines = Object.fromEntries(STOCK_LINE_KEYS.map((k) => [k, ['A line.']])) as unknown as Persona['stockLines'];
 const boss: Persona = { key: 'boss-a', name: 'Boss A', title: 'The Boss', signature: 'Hi.', selfPrompt: 'You are a boss.', stockLines: personaLines, ...bossFields, ...botFields };
@@ -601,11 +602,19 @@ test('a key used twice in the roster is a problem, and so is the developer\'s ke
 
 test('a persona has every field: a bot field missing from a Boss and a Boss field missing from a bot are each named', () => {
   const without = (p: Persona, field: string) => { const { [field as keyof Persona]: _gone, ...rest } = p; return rest as unknown as Persona; };
-  for (const field of ['beats', 'petRules', 'strictness', 'weakness', 'voice', 'persuadedBy']) {
+  for (const field of ['beats', 'petRules', 'strictness', 'weakness', 'voice', 'persuadedBy', 'takesTheCrowd', 'takesACard']) {
     assert.match(said(withSystem({ roster: [without(boss, field), bot] })), new RegExp(`persona "boss-a" has no ${field}`), field);
   }
   for (const field of ['startingHobby', 'temperament']) {
     assert.match(said(withSystem({ roster: [boss, without(bot, field)] })), new RegExp(`persona "bot-a" has no ${field}`), field);
+  }
+});
+
+test('a persona with no takesTheCrowd or takesACard, or only spaces in either, is named', () => {
+  for (const field of ['takesTheCrowd', 'takesACard']) {
+    assert.match(said(withBot({ [field]: '' })), new RegExp(`persona "bot-a" has no ${field}`), `${field} empty`);
+    assert.match(said(withBot({ [field]: '   ' })), new RegExp(`persona "bot-a" has no ${field}`), `${field} spaces`);
+    assert.match(said(withBoss({ [field]: '  ' })), new RegExp(`persona "boss-a" has no ${field}`), `${field} spaces on a Boss`);
   }
 });
 
@@ -837,6 +846,9 @@ test('the new settings are checked like the others', () => {
   }
   assert.match(bad('modelTiers', { strong: 'a' }), /modelTiers/);
   assert.match(bad('modelTiers', { strong: 'a', light: '' }), /modelTiers/);
+  assert.match(bad('modelTiers', { strong: 'a', light: 'b' }), /modelTiers/);
+  assert.match(bad('modelTiers', { strong: 'a', steady: '', light: 'b' }), /modelTiers/);
+  assert.match(bad('modelTiers', { strong: 'a', steady: '   ', light: 'b' }), /modelTiers/);
   // The warn bar: a band above the bar's size is a problem, as is an empty ladder, a ladder step below one day and a decay that is no span.
   const wb = settings.warnBar;
   assert.match(bad('warnBar', { ...wb, bands: { ...wb.bands, severe: wb.size + 1 } }), /warnBar.*bands\.severe/);
@@ -2303,4 +2315,27 @@ test('malformed shapes pass through dropUnknownFields without a throw, drop noth
     assert.deepEqual(out.settings, given, name);
     assert.ok(settingsProblems(out.settings).length > 0, name);
   }
+});
+
+test('recap: each factor above 1, every other field a whole number at least 1, and the ceilings', () => {
+  const recap = settings.recap;
+  const bad = (r: unknown) => settingsProblems({ ...settings, recap: r as never }).join('\n');
+  assert.deepEqual(settingsProblems(settings), []);
+  for (const f of ['pivotalSiteFactor', 'pivotalCrowdFactor'] as const) {
+    assert.match(bad({ ...recap, [f]: 1 }), /setting "recap"/, `${f} 1`);
+    assert.match(bad({ ...recap, [f]: '2' }), /setting "recap"/, `${f} string`);
+    assert.deepEqual(settingsProblems({ ...settings, recap: { ...recap, [f]: 1.5 } }), [], `${f} 1.5 is a factor`);
+  }
+  for (const f of ['pivotalCrowdLeast', 'diaryDays', 'itemsMost', 'looseEndsMost', 'changesMost', 'looseEndDays', 'threadsMost', 'postsMost', 'repliesMost'] as const) {
+    assert.match(bad({ ...recap, [f]: 0 }), /setting "recap"/, `${f} 0`);
+    assert.match(bad({ ...recap, [f]: 1.5 }), /setting "recap"/, `${f} 1.5`);
+    assert.deepEqual(settingsProblems({ ...settings, recap: { ...recap, [f]: 1 } }), [], `${f} 1`);
+  }
+  for (const [f, most] of [['diaryDays', 30], ['looseEndDays', 30], ['itemsMost', 12], ['looseEndsMost', 8], ['changesMost', 10]] as const) {
+    assert.match(bad({ ...recap, [f]: most + 1 }), /setting "recap"/, `${f} ${most + 1}`);
+    assert.deepEqual(settingsProblems({ ...settings, recap: { ...recap, [f]: most } }), [], `${f} ${most}`);
+  }
+  const { diaryDays: _d, ...missing } = recap;
+  assert.match(bad(missing), /setting "recap"/, 'a missing field');
+  for (const v of [null, 'x', [], 5]) assert.match(bad(v), /setting "recap"/);
 });

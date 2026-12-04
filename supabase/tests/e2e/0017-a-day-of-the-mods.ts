@@ -35,7 +35,7 @@ import type { Instance } from '../../../engine/rules/types.ts';
 const instance = placeholderWorld(realInstance);
 
 const quiet: Instance = { ...instance, system: { ...instance.system, feeds: [] } };
-const tiers = { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' };
+const tiers = { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' };
 const roster = instance.system.roster;
 const MONITOR = instance.system.firstStaff[0]!;
 const HYPE = roster.find((p) => p.weakness.kind === 'bribe')!.key;

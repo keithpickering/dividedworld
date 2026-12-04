@@ -28,9 +28,15 @@ const secrets: Record<string, string> = { ANTHROPIC_API_KEY: 'sk-test', SYSTEM_C
 const env = (name: string) => secrets[name];
 const noRecord = async () => {};
 /** The tiers the instance's `modelTiers` setting would hand over. */
-const tiers = { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' };
+const tiers = { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' };
 const models = (e: typeof env, record: Parameters<typeof modelsFor>[1], options: Partial<ModelOptions> = {}) => modelsFor(e, record, { tiers, oldVoice: { window: 100_000, count: (text: string) => text.length }, ...options });
 const chat = { duty: 'microEvent', tier: 'light', system: 'You are the Director.', messages: [{ role: 'user', content: 'Go.' }], schema: { type: 'object', additionalProperties: false }, maxTokens: 300 } as const;
+
+test('a steady request goes to the steady model', async () => {
+  const f = fake([message('{"line":"hi"}')]);
+  await models(env, noRecord, { fetch: f.fetch, sleep: async () => {} }).chat({ ...chat, tier: 'steady' });
+  assert.equal(JSON.parse(String(f.calls[0]?.init.body)).model, 'claude-sonnet-5-5');
+});
 
 test('chat asks the Messages API for structured output, with the key in a header and no sampling parameters', async () => {
   const f = fake([message('{"line":"hi"}')]);

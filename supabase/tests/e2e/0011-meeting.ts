@@ -18,7 +18,7 @@ import type { Instance } from '../../../engine/rules/types.ts';
 const quiet: Instance = { ...instance, system: { ...instance.system, feeds: [] } };
 const BOSS = instance.system.firstBoss;
 const FAKE_BOSS_DESCRIPTION = 'Puns, plunder and the occasional parrot.';
-const tiers = { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' };
+const tiers = { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' };
 
 test('a meeting with a fake model queues a rename, writes memory and profile versions and debits the bank, once', async (t) => {
   const db = psqlDb();

@@ -30,7 +30,7 @@ import { models } from '../../functions/_shared/models/index.ts';
 import { ledgerWriter } from '../../functions/_shared/models/ledger.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
 
-const tiers = { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' };
+const tiers = { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' };
 const MOD = instance.system.roster.find((p) => p.key === 'quality-control')!;
 /** The Boss for this run is a persona whose arc holds no kind back (the first Boss holds moveThread back until a beat unlocks); the first Boss is the other Mod, whose beat is board C. */
 const BOSS = 'ontopic';
