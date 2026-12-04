@@ -22,6 +22,7 @@
  *  - The lineage's bar names the belt with the engine's own article, once ("The Hardcore Belt's lineage"); the board's holders are plain text where the build's are links to the profiles.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
+import { withMoves, type Moves } from '../../board-moves.ts';
 
 /** The glass's type scale, 1.25 times the board's 12px. */
 const BODY = 15;
@@ -54,4 +55,17 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 11; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The case's container shares its class (`kb-trophies`) with the admin Trophies page, whose rule gives it padding (engine/ui/admin/trophies.css): its bottom padding is the 2xl step (48px for 40px), so the lineage and
+ *    the holders, which stand under it, stand 8px lower.
+ */
+const SCALES: Moves = {
+  lineage: { y: 8 },
+  'holder-1': { y: 8 },
+  'holder-2': { y: 8 },
+  'holder-3': { y: 8 },
+};
+
+export default withMoves(manifest, SCALES);

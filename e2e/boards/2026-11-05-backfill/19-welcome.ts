@@ -76,12 +76,25 @@ const manifest: BoardManifest = {
  * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
  *  - The theme tiles above the Motion and Text size rows are taller by the steps their rules take (measured element by element on this story before and after): a tile's three parts stand the xs step
  *    apart, 8px for 6px (+4px over its two gaps), and its note is a 24px line for 22px (the `open` leading, +2px), so each of the two rows of tiles is 6px taller, 12px in all.
+ *  - The letter's headline is the `headline` role, 52px for the board's 64px (design section 17), 13.3px shorter; its box is 12px narrower where the letter's padding is the xl and 2xl steps (32px and 48px for 36px and 44px).
+ *    The Before you start rule and its title stand 8px lower and the rows under it 6px lower by the steps they take (the xl step of padding, 32px for 30px, and the 2xl step of margin, 48px for 42px).
  */
 const SCALES: Moves = {
-  motion: { y: 12 },
-  'motion-note': { y: 12 },
-  size: { y: 12 },
-  'size-note': { y: 12 },
+  motion: { y: 18 },
+  'motion-note': { x: 4, y: 18, width: -16 },
+  size: { y: 18 },
+  'size-note': { x: 4, y: 18, width: -16 },
+  rail: { height: 25.7 },
+  'rail-lede': { y: 4 },
+  by: { x: 6 },
+  headline: { x: 8, y: -2, width: -12, height: -13.3, size: 52 },
+  p1: { y: -2 },
+  p4: { y: -2 },
+  start: { y: 8, width: -12 },
+  'start-lede': { y: 8, width: -12 },
+  theme: { y: 6 },
+  make: { y: 10 },
+  read: { y: 10 },
 };
 
 export default withMoves(manifest, SCALES);
@@ -106,10 +119,12 @@ const PHONE = '2026-11-05-backfill/22-onboarding-phone';
  * The same steps on the phone, in the glass's scales (docs/plans/2026-12-03-glass-language-design.md section 10): the phone's tiles stand in three rows, and each is 9.6px taller (its padding +2px at the top and +2px at the
  * bottom, +4px, the two gaps +4px, and the note's `open` leading, 19.2px for 17.6px, +1.6px); the Theme label above them is a 24px line for 22px (the `snug` leading, +2px). So Motion and its
  * sentence both stand 3 x 9.6 + 2 = 30.8px lower (measured raw: 30.8 and 30.8; the sentence's 34.8 was a stale figure the 8px tolerance did not catch).
+ *  - Before you start is the `heading` role at the `hair` tracking on the phone too: its title stands 2.8px higher and the rows under it 2px.
  */
 const PHONE_SCALES: Moves = {
-  motion: { y: 30.8 },
-  'motion-note': { y: 30.8 },
+  motion: { y: 28.8 },
+  'motion-note': { y: 28.8 },
+  theme: { y: -2 },
 };
 
 export const phone: BoardManifest = withMoves({

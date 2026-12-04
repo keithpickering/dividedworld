@@ -25,6 +25,7 @@
  *  - The "1 slot empty" line under the Boss's moves is the machine's own and no board draws it (E2 is the board's sealed slot): not compared.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
+import { withMoves, type Moves } from '../../board-moves.ts';
 import { PRESSES } from './02-reveal.ts';
 
 const PACK = 'Buy Booster, 3.00 orbs, a pack of 5 postcards';
@@ -121,7 +122,36 @@ const at = (id: string, role: string, name: string, origin: string, shift: Landm
 /** A reveal screen of the board page: the dialog is the `nth`, and every part is measured from its corner. */
 const reveal = (nth: number): Landmark => ({ id: 'dialog', role: 'dialog', name: 'Opening a Booster', nth, buildNth: 0, type: false, box: 'none' });
 
-export const phone: BoardManifest = {
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 11; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - On the phone the lead and the note are the `body` role's 17px (21px): the table's first row stands 49px higher where they wrap fewer lines, less 4px for the page strip's xl margin (32px for 28px): the title's move and the
+ *    machine's move are -45.5px. Each row's code is the `body` role at 17px and its arrows, price and availability stand 2.8px to 4.7px higher and 2px to 3.8px narrower in the rows' flex line.
+ */
+const PHONE_SCALES: Moves = {
+};
+
+const PHONE_SCALES_THE_MACHINE__FOR_AN_ADMIN: Moves = {
+  moves: { y: -45.5 },
+  machine: { y: -45.5 },
+  'a1-code': { y: -2.8, width: -3.2, height: -5.8 },
+  'a1-up': { y: -2.9 },
+  'a1-down': { y: -2.9 },
+  'a1-availability': { y: -4.7, width: -2 },
+  'a1-price': { y: -4.7 },
+  'a2-code': { width: -3.8, height: -5.8 },
+  'a2-up': { y: -2.9 },
+  'a2-down': { y: -2.9 },
+  'a2-availability': { y: -4.7, width: -2 },
+  'a2-price': { y: -4.7 },
+  'b1-code': { width: -3.1, height: -5.8 },
+  'b1-up': { y: -2.9 },
+  'b1-down': { y: -2.9 },
+  'b1-availability': { y: -4.7, width: -2 },
+  'b1-price': { y: -4.7 },
+};
+
+export const phone: BoardManifest = withMoves({
   board: PHONE,
   size: { width: 390, height: 844 },
   build: { story: 'boards-booster-packs--machine-phone' },
@@ -180,4 +210,4 @@ export const phone: BoardManifest = {
       ],
     },
   ],
-};
+}, PHONE_SCALES, { "The machine, for an admin": PHONE_SCALES_THE_MACHINE__FOR_AN_ADMIN });

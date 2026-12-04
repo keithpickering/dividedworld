@@ -36,6 +36,7 @@
  *  - A button's measure is the glass's own, so a button is compared by its place and not its size.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
+import { withMoves, type Moves } from '../../board-moves.ts';
 
 /** A part held by its place from the part named (the title's corner unless `origin` says another). */
 const at = (id: string, role: string, name: string, more: Partial<Landmark> = {}): Landmark => ({ id, role, name, origin: 'title', box: 'position', ...more });
@@ -70,7 +71,33 @@ const manifest: BoardManifest = {
     at('save', 'button', 'SAVE HOW PLAYERS REACH YOU', { buildName: 'Save how players reach you', origin: 'reach-note', originEdge: 'bottom', type: false, box: 'height' }),
   ],
 };
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 11; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The page's lead and notes are the `body` role at the `open` leading, the page's strip's margin the xl step (32px for 28px), a group's margin the xl step (32px for 34px) and its head's the m step (16px for 14px):
+ *    the heads stand 2px to 9.6px apart from where they stood, each by the steps above it (the page's reach head, the lowest, 9.6px higher); a move's plate padding is the m and l steps (16px and 24px for 16px and 22px)
+ *    and the reach section's labels are tracked at the `label` step (1.8px for 1.5px).
+ */
+const SCALES: Moves = {
+  'todo-head': { y: 2 },
+  'todo-empty': { y: 2, height: 4 },
+  'waiting-head': { y: -2 },
+  countdown: { x: 2 },
+  hold: { x: -2 },
+  'force-head': { x: 2, y: -3.2 },
+  reverse: { x: -2 },
+  ended: { x: 4 },
+  'reach-head': { x: -2, y: -9.6 },
+  'reach-note': { y: 2 },
+  'label-1': { y: 2 },
+  'address-1': { y: 2 },
+  'label-2': { y: 2 },
+  'remove-1': { y: 2 },
+  'remove-2': { y: 2 },
+  save: { y: -2 },
+};
+
+export default withMoves(manifest, SCALES);
 
 /*
  * Board 39, the admin screens on a phone (docs/research/2026-11-05-backfill/39-admin-phone.html): two phone screens at 390 by 844 side by side on one page,
@@ -99,7 +126,30 @@ const on = (id: string, role: string, name: string, more: Partial<Landmark> = {}
  * 26px). The phone's menu is a Back row with the tabs in a row of their own under it, which the board draws as Back alone, so the bar is not compared by its size. No type on this board is compared (the build sets a phone in
  * the glass's phone tokens), and a button's measure is the glass's own.
  */
-export const phone: BoardManifest = {
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 11; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - On the phone every rule without a phone size of its own takes its role's phone size: a group's head is the `heading` role's 26px (it stood at 40px), so each head is 14px shorter, and the lead, the notes and a move's
+ *    words are the 17px `body` role (21px), which wraps fewer lines: Waiting to land stands 63.3px higher (-14px for the To do head, -55px for the text over it, +5.7px for the steps: the xl margin and the m margin
+ *    under a head), and each plate's text 12px to 103.5px higher (the plate's lines are the `body` role's 17px at the `open` leading).
+ */
+const PHONE_SCALES: Moves = {
+  'waiting-head': { y: -63.3, height: -14 },
+  countdown: { x: 2, y: -12, width: -4, height: -5.8 },
+  hold: { y: 2 },
+  'force-head': { x: -2, y: -2, height: -14 },
+  since: { x: 2, y: -12, width: -4, height: -5.8 },
+  reverse: { y: 2 },
+};
+
+const PHONE_SCALES_WRITE_AN_UPDATE: Moves = {
+  head: { height: -14 },
+  'title-label': { y: -12, height: 2 },
+  'words-label': { y: -6, height: 2 },
+  'changed-label': { y: 2, width: -6, height: 2 },
+};
+
+export const phone: BoardManifest = withMoves({
   board: PHONE,
   size: { width: 390, height: 844 },
   build: { story: 'boards-00-admin-queue--admin-queue-phone' },
@@ -140,4 +190,4 @@ export const phone: BoardManifest = {
       ],
     },
   ],
-};
+}, PHONE_SCALES, { "Write an update": PHONE_SCALES_WRITE_AN_UPDATE });

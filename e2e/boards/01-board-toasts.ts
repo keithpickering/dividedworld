@@ -16,6 +16,7 @@
  * and is compared by e2e/boards/01-main.ts.
  */
 import type { BoardManifest } from '../board-match.ts';
+import { withMoves, type Moves } from '../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '01-board-toasts',
@@ -70,4 +71,17 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 11; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - A toast's padding is the m step on every side (16px for 14px and 18px at the right): the dismiss button stands 2px further right and the toast's box is 2px narrower. Its line is the `read` role (22px) at the `snug`
+ *    leading (1.2 for 1.25) tracked at the `hair` step (0.22px for 0.3px), its detail the `label` role at the `open` leading (1.5 for 1.35): each toast is 1.1px to 2.2px shorter, and the column stands on the HUD's
+ *    measured height, so each toast stands higher by the heights under it (6.9px, 16.7px and 27.6px from the last to the first). The "+N more" chip's padding is the xs and m steps (8px and 16px for 6px and 14px).
+ */
+const SCALES: Moves = {
+  'dismiss-1': { x: 2, y: -25.6 },
+  'dismiss-2': { x: 2, y: -14.7 },
+  'dismiss-3': { x: 2, y: -4.9 },
+};
+
+export default withMoves(manifest, SCALES);
