@@ -81,8 +81,7 @@
    * carries the weight, and Reset and Back to now are its links, a step lighter, so the tag reads as a caption over the post and not a banner.
    */
   font-family: var(--kb-glass-font-body);
-  /* NOT CONVERTED (Task 8, stopped and reported): the mapping's step (`label`, 20px on the Main layout where this was 16px) moves the Back to now button onto a spot where Whoops!'s ink takes the press, and e2e/fold.spec.ts's "As it landed for the play that folded" fails; see the PR. */
-  font-size: var(--kb-glass-size-phone-small);
+  font-size: var(--kb-glass-type-label-size);
   font-weight: var(--kb-glass-weight-regular);
   line-height: var(--kb-glass-leading-snug);
   letter-spacing: var(--kb-glass-tracking-tight);
@@ -109,6 +108,16 @@
   align-content: center;
   column-gap: 0.25em;
   margin: 0;
+}
+
+/*
+ * The tag is lifted over a post's ink (`data-kb-over-ink`, Moment.tsx), so a press on Reset or Back to now is the button's and no effect's
+ * (Whoops!'s ink takes the press, and the way out of a moment is dead). thread.css lifts what carries the mark with `position: relative`
+ * and `z-index: 2`; hung, the tag is out of the flow and over the ink at its own level, so this rule, one class stronger, keeps both.
+ */
+[data-kb-content-area] .kb-moment-tag[data-kb-hung][data-kb-over-ink] {
+  position: absolute;
+  z-index: 3;
 }
 
 .kb-moment-back,

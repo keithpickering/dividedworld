@@ -325,8 +325,6 @@ export const OBJECTS = {
  * @type {string[]}
  */
 export const PENDING = [
-  /* Task 8, one part stopped: the moment tag's font size (engine/ui/cards/moment.css) waits on the owner, see the PR's Plan gaps */
-  'engine/ui/cards/moment.css',
   /* Task 9: characters/, account/, profile-edit/, wardrobe/ */
   'engine/ui/account/account.css',
   'engine/ui/characters/characters.css',
