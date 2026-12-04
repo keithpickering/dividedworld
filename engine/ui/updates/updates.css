@@ -5,46 +5,44 @@
  * list, and under a rule the reactions (glass chips and the kit's tiles) with Spin a thread. The archive's current update is marked with
  * the neon along its left edge. The text stands in calms (calm.css) where it stands on the smoke, and the post is its own panel.
  *
- * Sizes are the boards' px or the glass's size tokens, never under the label (20px) on the Main board's layout (engine/ui/glass/board.test.tsx
- * reads this file). On the Phone board's layout the columns stack: the lede, the archive, then the post, at the phone's sizes.
+ * Sizes are the glass's type roles, never under the label (20px) on the Main board's layout (engine/ui/glass/board.test.tsx
+ * reads this file). On the Phone board's layout the columns stack: the lede, the archive, then the post, at the roles' phone sizes.
  */
 /* world: glass */
 
 .kb-updates {
-  padding-top: 32px;
+  padding-top: var(--kb-glass-space-xl);
 }
 
 .kb-updates-cols {
   display: grid;
   grid-template-columns: 360px minmax(0, 1fr);
-  gap: 24px 48px;
+  gap: var(--kb-glass-space-l) var(--kb-glass-space-2xl);
   align-items: start;
   margin-top: 1px;
 }
 
 .kb-updates-lede {
   max-width: 720px;
-  /* The board sets the lede 22px under the heading's foot, 20px lower than the post beside it starts. */
-  margin: 20px 0 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  line-height: 1.5;
+  /* The board sets the lede 22px under the heading's foot, 20px lower than the post beside it starts; the l step is 24px. */
+  margin: var(--kb-glass-space-l) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text);
 }
 
 .kb-updates-empty {
   max-width: 680px;
-  margin: 28px 0 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  line-height: 1.5;
+  margin: var(--kb-glass-space-xl) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text);
 }
 
 /* ---- the archive ---- */
 
 .kb-updates-archive {
-  margin-top: 36px;
+  margin-top: var(--kb-glass-space-xl);
 }
 
 .kb-updates-archive ul {
@@ -59,7 +57,7 @@
 
 .kb-updates-archive a {
   display: block;
-  padding: 14px 0;
+  padding: var(--kb-glass-space-m) 0;
   line-height: normal;
   text-decoration: none;
   color: inherit;
@@ -67,20 +65,19 @@
 
 .kb-updates-archive a b {
   display: block;
-  font-size: 1.375rem;
-  font-weight: 800;
-  line-height: 1.3;
+  font-size: var(--kb-glass-type-read-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
   color: var(--kb-glass-text);
 }
 
 .kb-updates-archive a span {
-  font-size: var(--kb-glass-size-label);
-  font-weight: 600;
+  font-size: var(--kb-glass-type-label-size);
   color: var(--kb-glass-text-2);
 }
 
 .kb-updates-archive a[aria-current='page'] {
-  padding-left: 14px;
+  padding-left: var(--kb-glass-space-m);
   box-shadow: inset 3px 0 0 var(--kb-glass-neon);
 }
 
@@ -94,22 +91,22 @@
 }
 
 .kb-updates-more {
-  margin-top: 20px;
+  margin-top: var(--kb-glass-space-l);
 }
 
 /* ---- the post ---- */
 
 .kb-updates-write {
-  margin: 0 0 24px;
+  margin: 0 0 var(--kb-glass-space-l);
 }
 
 .kb-updates-write .kb-write-update {
-  margin-top: 16px;
+  margin-top: var(--kb-glass-space-m);
 }
 
 .kb-glass-cut-dialog.kb-updates-post {
-  padding: 36px 44px 32px;
-  --kb-cut: 24px;
+  padding: var(--kb-glass-space-xl) var(--kb-glass-space-2xl) var(--kb-glass-space-xl);
+  --kb-cut: var(--kb-glass-chamfer-3);
   --kb-border: 1px;
   background: color-mix(in srgb, var(--kb-glass-pale) 55%, var(--kb-glass-ground));
 }
@@ -120,10 +117,10 @@
 }
 
 .kb-updates-headline {
-  margin: 26px 0 6px;
-  font-size: 4rem;
-  line-height: 1.02;
-  letter-spacing: 0.5px;
+  margin: var(--kb-glass-space-l) 0 var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-headline-size);
+  line-height: var(--kb-glass-leading-solid);
+  letter-spacing: var(--kb-glass-tracking-hair);
   color: var(--kb-glass-text);
   text-shadow: 0 0 24px color-mix(in srgb, var(--kb-glass-pale) 35%, transparent);
 }
@@ -131,32 +128,32 @@
 .kb-updates-time {
   display: inline-block;
   line-height: normal;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 700;
-  letter-spacing: 1px;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
   color: var(--kb-glass-text-2);
 }
 
 .kb-updates-prose {
   max-width: 760px;
-  margin-top: 18px;
-  font-size: 1.375rem;
-  font-weight: 500;
-  line-height: 1.5;
+  margin-top: var(--kb-glass-space-m);
+  font-size: var(--kb-glass-type-read-size);
+  font-weight: var(--kb-glass-weight-quiet);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text);
 }
 
 .kb-updates-prose .kb-bb {
-  margin: 0 0 18px;
+  margin: 0 0 var(--kb-glass-space-m);
 }
 
 .kb-updates-changed {
-  margin: 30px 0 8px;
+  margin: var(--kb-glass-space-xl) 0 var(--kb-glass-space-xs);
   font-family: var(--kb-glass-font-body);
-  font-size: 1.375rem;
-  font-weight: 800;
-  letter-spacing: 2px;
+  font-size: var(--kb-glass-type-read-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   color: var(--kb-glass-neon-text);
 }
@@ -164,29 +161,29 @@
 .kb-updates-changes {
   max-width: 760px;
   margin: 0;
-  padding-left: 24px;
+  padding-left: var(--kb-glass-space-l);
 }
 
 .kb-updates-changes li {
-  margin: 6px 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 500;
-  line-height: 1.5;
+  margin: var(--kb-glass-space-xs) 0;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-quiet);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
 .kb-updates-changes li b {
-  font-weight: 800;
+  font-weight: var(--kb-glass-weight-strong);
   color: var(--kb-glass-text);
 }
 
 .kb-updates-acts {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: var(--kb-glass-space-s);
   align-items: center;
-  margin-top: 30px;
-  padding-top: 20px;
+  margin-top: var(--kb-glass-space-xl);
+  padding-top: var(--kb-glass-space-l);
   border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 25%, transparent);
 }
 
@@ -196,16 +193,16 @@
 }
 
 .kb-updates-spinning {
-  margin-top: 16px;
+  margin-top: var(--kb-glass-space-m);
 }
 
 .kb-updates-note {
-  /* The board's note takes the post's paragraph style (its `.post p` outranks its `.note`): 22px, 500, 18px under the actions. */
+  /* The board's note takes the post's paragraph style (its `.post p` outranks its `.note`): the read role's 22px, 500, the m step (16px for the board's 18px) under the actions. */
   max-width: 760px;
-  margin: 18px 0 0;
-  font-size: 1.375rem;
-  font-weight: 500;
-  line-height: 1.5;
+  margin: var(--kb-glass-space-m) 0 0;
+  font-size: var(--kb-glass-type-read-size);
+  font-weight: var(--kb-glass-weight-quiet);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text);
 }
 
@@ -214,54 +211,37 @@
   color: var(--kb-glass-text);
   background: var(--kb-glass-field);
   border: 1.5px solid color-mix(in srgb, var(--kb-glass-pale) 60%, transparent);
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size);
 }
 
 /* ---- the Phone board's layout ---- */
 
 :where(:root[data-kb-layout='phone']) .kb-updates {
-  padding-top: 16px;
+  padding-top: var(--kb-glass-space-m);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-updates-cols {
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  margin-top: 8px;
+  gap: var(--kb-glass-space-m);
+  margin-top: var(--kb-glass-space-xs);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-updates-lede {
   margin-top: 0;
 }
 
-:where(:root[data-kb-layout='phone']) .kb-updates-lede,
-:where(:root[data-kb-layout='phone']) .kb-updates-empty,
-:where(:root[data-kb-layout='phone']) .kb-updates-time,
-:where(:root[data-kb-layout='phone']) .kb-updates-changes li,
-:where(:root[data-kb-layout='phone']) .kb-updates-note,
-:where(:root[data-kb-layout='phone']) .kb-updates-prose {
-  font-size: var(--kb-glass-size-phone-body);
-}
 
 :where(:root[data-kb-layout='phone']) .kb-updates-archive {
-  margin-top: 8px;
+  margin-top: var(--kb-glass-space-xs);
 }
 
-:where(:root[data-kb-layout='phone']) .kb-updates-archive a b,
-:where(:root[data-kb-layout='phone']) .kb-updates-changed {
-  font-size: var(--kb-glass-size-phone-body);
-}
-
-:where(:root[data-kb-layout='phone']) .kb-updates-archive a span {
-  font-size: var(--kb-glass-size-phone-small);
-}
 
 /* The compound is repeated on purpose: the base rule is .kb-glass-cut-dialog.kb-updates-post, and a lone class loses to it. */
 :where(:root[data-kb-layout='phone']) .kb-glass-cut-dialog.kb-updates-post {
-  padding: 20px 16px 20px;
+  padding: var(--kb-glass-space-l) var(--kb-glass-space-m) var(--kb-glass-space-l);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-updates-headline {
-  margin-top: 18px;
-  font-size: var(--kb-glass-size-display-m);
+  margin-top: var(--kb-glass-space-m);
 }
 

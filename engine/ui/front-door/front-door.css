@@ -22,7 +22,7 @@
 .kb-front-door-label {
   padding: 0 0.5em;
   border: 1px solid currentColor;
-  font-weight: 700;
+  font-weight: var(--kb-glass-weight-strong);
 }
 
 /*
@@ -39,13 +39,13 @@
 }
 
 .kb-frame:has(.kb-front-door) .kb-logo {
-  font-size: 2rem;
+  font-size: var(--kb-glass-type-title-size);
 }
 
 @media (max-width: 40em) {
   .kb-frame:has(.kb-front-door) .kb-banner {
     justify-content: center;
-    padding-block: 14px calc(14px + var(--kb-banner-art-clear, 0px));
+    padding-block: var(--kb-glass-space-m) calc(var(--kb-glass-space-m) + var(--kb-banner-art-clear, var(--kb-glass-space-3xs)));
   }
 
   .kb-frame:has(.kb-front-door) .kb-banner-side {
@@ -53,7 +53,8 @@
   }
 
   .kb-frame:has(.kb-front-door) .kb-logo {
-    font-size: clamp(1.5rem, 8vw, 2.5rem);
+    /* The phone layout's headline role is the 2.5rem this clamp ended at. */
+    font-size: clamp(var(--kb-glass-type-lead-size), 8vw, var(--kb-glass-type-headline-size));
     text-align: center;
   }
 }
@@ -66,10 +67,10 @@
 /* The persona's post in the welcome page's frame: chamfered by the glass cut (an edge in pale, drawn on the diagonal), on the ground. */
 .kb-glass-cut-dialog.kb-front-door-note {
   display: grid;
-  gap: 14px;
+  gap: var(--kb-glass-space-m);
   margin: 1.2em auto;
-  padding: 28px 36px 32px;
-  --kb-cut: 24px;
+  padding: var(--kb-glass-space-xl) var(--kb-glass-space-xl) var(--kb-glass-space-xl);
+  --kb-cut: var(--kb-glass-chamfer-3);
   --kb-border: 1px;
   background: color-mix(in srgb, var(--kb-glass-pale) 55%, var(--kb-glass-ground));
   max-width: 800px;
@@ -81,9 +82,9 @@
 }
 
 .kb-front-door-prose > :first-child {
-    margin-top: 0;
-    font-size: 3rem;
-    margin-bottom: 0;
+  margin-top: 0;
+  font-size: var(--kb-glass-type-headline-size);
+  margin-bottom: 0;
 }
 
 .kb-front-door-prose > :last-child {
@@ -97,12 +98,12 @@
 @media (max-width: 40em) {
   /* The compound is repeated on purpose: the base rule is .kb-glass-cut-dialog.kb-front-door-note, and a lone class loses to it. */
   .kb-glass-cut-dialog.kb-front-door-note {
-    padding: 18px 16px;
+    padding: var(--kb-glass-space-m) var(--kb-glass-space-m);
   }
 }
 
 /* On the front door note, right-align it so it looks more signaturey */
 .kb-glass-cut-dialog.kb-front-door-note .kb-updates-by {
   justify-content: flex-end;
-  margin-top: 2rem;
+  margin-top: var(--kb-glass-space-xl);
 }

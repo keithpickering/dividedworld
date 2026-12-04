@@ -7,8 +7,8 @@
 /* A section of its own, ruled off from the queue above it. */
 .kb-admin-contact {
   max-width: 920px;
-  margin: 54px 0 0;
-  padding-top: 34px;
+  margin: var(--kb-glass-space-2xl) 0 0;
+  padding-top: var(--kb-glass-space-xl);
   border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
 }
 
@@ -18,12 +18,12 @@
   margin-bottom: 0;
 }
 
-.kb-admin-contact-form > .kb-write-update-note { margin-bottom: 14px; }
+.kb-admin-contact-form > .kb-write-update-note { margin-bottom: var(--kb-glass-space-m); }
 
 .kb-admin-contact-line {
   display: grid;
-  gap: 6px;
-  padding: 12px 0;
+  gap: var(--kb-glass-space-xs);
+  padding: var(--kb-glass-space-s) 0;
   border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 14%, transparent);
 }
 
@@ -38,21 +38,21 @@
 
 .kb-admin-contact-field {
   display: grid;
-  gap: 8px;
+  gap: var(--kb-glass-space-xs);
 }
 
 /* The field's label, in the label color the other glass forms use. */
 .kb-admin-contact-key {
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  letter-spacing: 1.5px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   color: var(--kb-glass-text);
 }
 
 .kb-admin-contact-form > .kb-button-row {
-  margin-top: 18px;
-  padding-top: 18px;
+  margin-top: var(--kb-glass-space-m);
+  padding-top: var(--kb-glass-space-m);
   border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 14%, transparent);
 }
 
@@ -62,7 +62,7 @@
 
 .kb-admin-contact-empty {
   color: var(--kb-glass-text);
-  padding-left: 14px;
+  padding-left: var(--kb-glass-space-m);
   border-left: 3px solid var(--kb-glass-neon);
 }
 

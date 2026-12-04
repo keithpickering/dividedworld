@@ -10,10 +10,10 @@
  * its breakdown is a row under the settlement's, on a panel, each reason a line of the heavy body with its
  * total, its shares beneath as the post, the quadrant's label and the share.
  *
- * Sizes are the boards' px or the glass's size tokens, never under the label (20px) on the Main board's
+ * Sizes are the glass's type roles, never under the label (20px) on the Main board's
  * layout (engine/ui/glass/board.test.tsx reads this file). On the Phone board's layout each row is stacked:
- * When and What on one line, the details under them, then Aura and Wallet, each labeled, at the phone's
- * sizes.
+ * When and What on one line, the details under them, then Aura and Wallet, each labeled, at the roles'
+ * phone sizes.
  */
 /* world: glass */
 
@@ -22,11 +22,16 @@
    * The table's column widths, which a settlement's breakdown stands on too: it starts where Details does, and its amounts are in the Aura
    * column with the Wallet column left empty (board 31). One set of widths for both, so they cannot drift apart.
    */
-  --kb-log-when: 170px;
-  --kb-log-what: 250px;
+  /*
+   * Two widths, not two spaces: the tiers read them because the breakdown's indent repeats them (its margin-left, below). The nearest step, 4xl (96px),
+   * would hold the When cell's date (nowrap, about 150px) and the What line at less than the table's columns, so each is its old width written
+   * as a sum of steps (docs/plans/2026-12-03-glass-language-design.md section 10): 170 is 4xl + 3xl + xs + 3xs, 250 is 4xl + 4xl + 2xl + xs + 3xs.
+   */
+  --kb-log-when: calc(var(--kb-glass-space-4xl) + var(--kb-glass-space-3xl) + var(--kb-glass-space-xs) + var(--kb-glass-space-3xs));
+  --kb-log-what: calc(var(--kb-glass-space-4xl) + var(--kb-glass-space-4xl) + var(--kb-glass-space-2xl) + var(--kb-glass-space-xs) + var(--kb-glass-space-3xs));
   --kb-log-aura: 110px;
   --kb-log-wallet: 120px;
-  padding-top: 32px;
+  padding-top: var(--kb-glass-space-xl);
 }
 
 .kb-log a:focus-visible {
@@ -37,15 +42,14 @@
 .kb-log-lead,
 .kb-log-empty {
   max-width: 680px;
-  margin: 18px 0 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  line-height: 1.5;
+  margin: var(--kb-glass-space-m) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text);
 }
 
 .kb-log-board {
-  margin-top: 46px;
+  margin-top: var(--kb-glass-space-2xl);
 }
 
 .kb-log a {
@@ -73,12 +77,12 @@
 }
 
 .kb-log-table thead th {
-  padding: 0 16px 12px 0;
+  padding: 0 var(--kb-glass-space-m) var(--kb-glass-space-s) 0;
   text-align: left;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
   line-height: normal;
-  letter-spacing: 2px;
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   color: var(--kb-glass-neon-text);
   border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-pale) 55%, transparent);
@@ -86,10 +90,10 @@
 
 .kb-log-table tbody > tr > td {
   vertical-align: top;
-  padding: 12px 16px 12px 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 500;
-  line-height: 1.5;
+  padding: var(--kb-glass-space-s) var(--kb-glass-space-m) var(--kb-glass-space-s) 0;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-quiet);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
   border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-text) 20%, transparent);
 }
@@ -100,7 +104,7 @@
 }
 
 .kb-log-table td.kb-log-when {
-  font-weight: 600;
+  font-weight: var(--kb-glass-weight-regular);
 }
 
 .kb-log-table .kb-log-what {
@@ -108,10 +112,10 @@
 }
 
 .kb-log-table td.kb-log-what {
-  font-size: 1.375rem;
-  font-weight: 800;
-  line-height: 1.4;
-  letter-spacing: 0.5px;
+  font-size: var(--kb-glass-type-read-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-open);
+  letter-spacing: var(--kb-glass-tracking-tight);
   color: var(--kb-glass-text);
 }
 
@@ -125,13 +129,13 @@
 .kb-log-table thead th:last-child,
 .kb-log-table tbody > tr > td:last-child {
   width: var(--kb-log-wallet);
-  padding-left: 16px;
+  padding-left: var(--kb-glass-space-m);
 }
 
 .kb-log-table td.kb-log-num {
-  font-size: 1.375rem;
-  font-weight: 700;
-  line-height: 1.4;
+  font-size: var(--kb-glass-type-read-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-open);
   font-variant-numeric: tabular-nums;
   color: var(--kb-glass-text-2);
 }
@@ -145,7 +149,7 @@
 }
 
 .kb-log-posts-row {
-  margin: 8px 0 0;
+  margin: var(--kb-glass-space-xs) 0 0;
 }
 
 .kb-log-posts[aria-expanded='true'] {
@@ -166,7 +170,7 @@
 }
 
 .kb-log-table tbody > tr.kb-log-breakdown > td:last-child {
-  padding: 0 0 20px;
+  padding: 0 0 var(--kb-glass-space-l);
 }
 
 .kb-log-breakdown-body {
@@ -184,12 +188,12 @@
   grid-template-columns: minmax(0, 1fr) var(--kb-log-aura) var(--kb-log-wallet);
   align-items: baseline;
   margin: 0;
-  padding: 10px 0;
+  padding: var(--kb-glass-space-s) 0;
   font-family: var(--kb-glass-font-body);
   letter-spacing: normal;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 800;
-  line-height: 1.4;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text);
 }
 
@@ -217,42 +221,42 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 140px var(--kb-log-aura) var(--kb-log-wallet);
   align-items: baseline;
-  padding: 6px 0 6px 18px;
+  padding: var(--kb-glass-space-xs) 0 var(--kb-glass-space-xs) var(--kb-glass-space-m);
   border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 14%, transparent);
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  line-height: 1.5;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-regular);
+  line-height: var(--kb-glass-leading-open);
 }
 
 .kb-log-share > .kb-log-num {
   text-align: right;
-  font-weight: 700;
+  font-weight: var(--kb-glass-weight-strong);
 }
 
 .kb-log-share-quadrant {
   color: var(--kb-glass-neon-text);
-  font-weight: 700;
-  letter-spacing: 1px;
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size);
 }
 
 .kb-log-reason-none,
 .kb-log-shares-are {
-  margin: 6px 0 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  line-height: 1.5;
+  margin: var(--kb-glass-space-xs) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-regular);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
 .kb-log-shares-are {
-  margin-top: 14px;
+  margin-top: var(--kb-glass-space-m);
 }
 
 .kb-log-older {
-  margin: 20px 0 0;
-  font-size: var(--kb-glass-size-body);
+  margin: var(--kb-glass-space-l) 0 0;
+  font-size: var(--kb-glass-type-body-size);
 }
 
 .kb-log-older-failed {
@@ -261,10 +265,9 @@
 
 .kb-log-foot {
   max-width: 680px;
-  margin: 20px 0 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  line-height: 1.5;
+  margin: var(--kb-glass-space-l) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
@@ -290,18 +293,17 @@
 }
 
 :where(:root[data-kb-layout='phone']) .kb-log {
-  padding-top: 16px;
+  padding-top: var(--kb-glass-space-m);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-log-lead,
 :where(:root[data-kb-layout='phone']) .kb-log-empty,
 :where(:root[data-kb-layout='phone']) .kb-log-foot {
-  margin-top: 16px;
-  font-size: var(--kb-glass-size-phone-body);
+  margin-top: var(--kb-glass-space-m);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-log-board {
-  margin-top: 24px;
+  margin-top: var(--kb-glass-space-l);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-log-table thead {
@@ -336,8 +338,8 @@
     'when what'
     'details details'
     'aura wallet';
-  gap: 4px 12px;
-  padding: 12px 0;
+  gap: var(--kb-glass-space-2xs) var(--kb-glass-space-s);
+  padding: var(--kb-glass-space-s) 0;
   border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-text) 20%, transparent);
 }
 
@@ -346,12 +348,11 @@
   width: auto;
   padding: 0;
   border: 0;
-  font-size: var(--kb-glass-size-phone-body);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-log-table tbody > tr > td.kb-log-what,
 :where(:root[data-kb-layout='phone']) .kb-log-table tbody > tr > td.kb-log-num {
-  font-size: var(--kb-glass-size-phone-display);
+  font-size: var(--kb-glass-type-lead-size);
 }
 
 /* The desk layout's column widths (170, 250, 110, 120px) are the table's; a grid cell fills its track, and never lays the row wider than the column. */
@@ -372,25 +373,19 @@
 /* Aura and Wallet say what they are, since no column head is drawn over them. */
 :where(:root[data-kb-layout='phone']) .kb-log-table tbody > tr > td.kb-log-num::before {
   content: attr(data-kb-label) ' ';
-  font-size: var(--kb-glass-size-phone-small);
-  font-weight: 700;
-  letter-spacing: 1px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
   color: var(--kb-glass-neon-text);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-log-breakdown-body {
   margin-left: 0;
-  padding: 0 0 0 14px;
+  padding: 0 0 0 var(--kb-glass-space-m);
   border-left: 1px solid var(--kb-glass-neon);
 }
 
-:where(:root[data-kb-layout='phone']) .kb-log-reason-head,
-:where(:root[data-kb-layout='phone']) .kb-log-share,
-:where(:root[data-kb-layout='phone']) .kb-log-reason-none,
-:where(:root[data-kb-layout='phone']) .kb-log-shares-are {
-  font-size: var(--kb-glass-size-phone-body);
-}
 
 /* The row of a log with nothing in it has no amount to label, so its Aura and Wallet cells are not drawn (the label would stand over nothing, board 32). */
 :where(:root[data-kb-layout='phone']) .kb-log-table tbody > tr[data-kb-kind='nothing'] > td.kb-log-num { display: none; }
@@ -401,13 +396,13 @@
 :where(:root[data-kb-layout='phone']) .kb-log-share {
   grid-template-columns: minmax(0, 1fr) auto auto;
   grid-template-areas: 'post quadrant amount';
-  column-gap: 12px;
+  column-gap: var(--kb-glass-space-s);
   padding-left: 0;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-log-share-post { grid-area: post; }
 :where(:root[data-kb-layout='phone']) .kb-log-share > .kb-log-num { grid-area: amount; }
-:where(:root[data-kb-layout='phone']) .kb-log-share-quadrant { grid-area: quadrant; font-size: var(--kb-glass-size-phone-small); }
+:where(:root[data-kb-layout='phone']) .kb-log-share-quadrant { grid-area: quadrant; }
 
 /* The breakdown's row and cell are blocks too, so the breakdown takes the row's whole width under its settlement. */
 :where(:root[data-kb-layout='phone']) .kb-log-table tbody > tr.kb-log-breakdown,
@@ -418,9 +413,8 @@
 
 :where(:root[data-kb-layout='phone']) .kb-log-reason-head {
   grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 12px;
+  column-gap: var(--kb-glass-space-s);
 }
-
 
 /* "Appeal to the Boss" on a running ban's line (cards/Forms.tsx): a line of its own under the words. */
 .kb-log-ban-appeal {

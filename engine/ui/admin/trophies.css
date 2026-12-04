@@ -5,32 +5,31 @@
 /* world: glass */
 
 .kb-trophies {
-  padding-top: 32px;
-  padding-bottom: 40px;
+  padding-top: var(--kb-glass-space-xl);
+  padding-bottom: var(--kb-glass-space-2xl);
 }
 
 .kb-trophies-lead {
   max-width: 900px;
-  margin: 8px 0 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  line-height: 1.5;
+  margin: var(--kb-glass-space-xs) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
 .kb-trophies-note {
-  margin: 8px 0 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 500;
-  line-height: 1.5;
+  margin: var(--kb-glass-space-xs) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-quiet);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
 .kb-trophies-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 28px;
-  margin-top: 34px;
+  gap: var(--kb-glass-space-xl);
+  margin-top: var(--kb-glass-space-xl);
   align-items: start;
 }
 
@@ -46,17 +45,17 @@
 .kb-trophies-col {
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: var(--kb-glass-space-xl);
   min-width: 0;
 }
 
 .kb-trophies-head {
-  margin: 0 0 14px;
+  margin: 0 0 var(--kb-glass-space-m);
   /* The board's base sets every h2 in its mono (engine/ui/base.css); a glass heading names the glass's family, as the queue's do. */
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-body);
-  font-weight: 800;
-  letter-spacing: 2.5px;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   color: var(--kb-glass-neon-text);
 }
@@ -64,7 +63,7 @@
 .kb-trophies-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  column-gap: 14px;
+  column-gap: var(--kb-glass-space-m);
 }
 
 /* Grant gear's item, character and copies stand in one row, as the board draws them. */
@@ -78,10 +77,10 @@
 
 .kb-trophies-label {
   display: block;
-  margin: 12px 0 6px;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  letter-spacing: 2px;
+  margin: var(--kb-glass-space-s) 0 var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   color: var(--kb-glass-text);
 }
 
@@ -89,17 +88,17 @@
   box-sizing: border-box;
   width: 100%;
   min-height: 52px;
-  padding: 0 14px;
+  padding: 0 var(--kb-glass-space-m);
   border: 1px solid var(--kb-glass-neon);
   background: var(--kb-glass-field);
   color: var(--kb-glass-text-hi);
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-body);
-  font-weight: 700;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
 }
 
 input[type='file'].kb-trophies-field {
-  padding-block: 12px;
+  padding-block: var(--kb-glass-space-s);
 }
 
 .kb-trophies-field:focus-visible {
@@ -113,19 +112,19 @@ input[type='file'].kb-trophies-field {
 }
 
 .kb-trophies-panel .kb-button-row {
-  margin-top: 18px;
+  margin-top: var(--kb-glass-space-m);
 }
 
 .kb-trophies-status:not(:empty),
 .kb-trophies-problem {
-  margin: 14px 0 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
+  margin: var(--kb-glass-space-m) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-regular);
   color: var(--kb-glass-text);
 }
 
 .kb-trophies-problem {
-  padding-left: 14px;
+  padding-left: var(--kb-glass-space-m);
   border-left: 3px solid var(--kb-glass-loss);
 }
 
@@ -136,11 +135,11 @@ input[type='file'].kb-trophies-field {
 }
 
 .kb-trophies-table thead th {
-  padding-bottom: 12px;
+  padding-bottom: var(--kb-glass-space-s);
   text-align: left;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  letter-spacing: 2.5px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
   color: var(--kb-glass-neon-text);
 }
@@ -151,14 +150,14 @@ input[type='file'].kb-trophies-field {
 
 .kb-trophies-table td,
 .kb-trophies-table tbody th {
-  padding: 8px 12px 8px 0;
+  padding: var(--kb-glass-space-xs) var(--kb-glass-space-s) var(--kb-glass-space-xs) 0;
   text-align: left;
   vertical-align: middle;
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size);
 }
 
 .kb-trophies-table tbody th {
-  font-weight: 700;
+  font-weight: var(--kb-glass-weight-strong);
 }
 
 .kb-trophies-art {
@@ -174,8 +173,8 @@ input[type='file'].kb-trophies-field {
 
 .kb-trophies-sub {
   display: block;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 500;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-quiet);
   color: var(--kb-glass-text-2);
 }
 
@@ -198,20 +197,20 @@ input[type='file'].kb-trophies-field {
 }
 
 .kb-trophies-failures {
-  margin: 14px 0 0;
+  margin: var(--kb-glass-space-m) 0 0;
   padding: 0;
   list-style: none;
 }
 
 .kb-trophies-failures li {
-  padding: 12px 0;
+  padding: var(--kb-glass-space-s) 0;
   border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 14%, transparent);
 }
 
 .kb-trophies-what {
   margin: 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 700;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
   color: var(--kb-glass-text);
 }
 
@@ -241,9 +240,9 @@ input[type='file'].kb-trophies-field {
 :where(:root[data-kb-layout='phone']) .kb-trophies-table tbody tr {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 12px;
+  gap: var(--kb-glass-space-xs) var(--kb-glass-space-s);
   align-items: center;
-  padding: 10px 0;
+  padding: var(--kb-glass-space-s) 0;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-trophies-table td,
