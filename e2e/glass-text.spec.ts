@@ -196,6 +196,10 @@ for (const [label, viewport, want, layout] of [['the Main layout, 1440 wide', { 
   test(`a text at the body role computes to the role's ${layout === 'phone' ? 'phone' : 'Main'} size on ${label}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await open(page, PAGES.find((p) => p.path === '/season?tab=rankings')!);
+    /* Real elements whose rules take the body role (rankings.css: `.kb-rankings-lead` and a table body's cells read `--kb-glass-type-body-size`), and a probe that takes the role's name alone. */
+    const real = await page.locator('.kb-rankings-lead, .kb-rankings-table tbody > tr > td.kb-rankings-rank').evaluateAll((els) => els.map((el) => getComputedStyle(el).fontSize));
+    expect(real.length, 'a rankings lead and a rank cell').toBeGreaterThanOrEqual(2);
+    for (const size of real) expect(size).toBe(`${want}px`);
     const got = await page.evaluate(() => {
       const probe = document.createElement('p');
       probe.style.cssText = 'font-size: var(--kb-glass-type-body-size)';

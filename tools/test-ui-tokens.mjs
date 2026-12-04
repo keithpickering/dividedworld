@@ -334,7 +334,7 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
   ].join('|') && ui.COMPUTED.every((e) => typeof e.why === 'string' && e.why.length > 20), JSON.stringify(ui.COMPUTED));
   check('there is no PENDING list: the tiers hold every stylesheet but those in OBJECTS', !('PENDING' in ui));
   const unlisted = tokenFaults({ 'engine/ui/x/todo.css': g('.a { padding: 6px; font-size: 22px; }') }, { objects: {}, computed: [] }).filter((f) => f.tier);
-  check('a stylesheet in no list is held to the tiers, whatever a caller once called it (no list skips a file for a plan\'s life)', unlisted.length === 2, JSON.stringify(unlisted));
+  check('a stylesheet in no list is held to the tiers: no list skips a file', unlisted.length === 2, JSON.stringify(unlisted));
 }
 {
   const allowed = [

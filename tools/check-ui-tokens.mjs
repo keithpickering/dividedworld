@@ -56,7 +56,7 @@
  * property (`--kb-button-pad`) is followed one file deep, the check reading its declarations in the same
  * file and holding them to the same list, a fault landing on the property's own line; one set nowhere in the
  * file is set elsewhere (an inline style, the HUD's measure) and is left. Each fault names the file, the line,
- * the literal and the step nearest to it (the larger on a tie, the plan's mapping where it names one), a
+ * the literal and the step nearest to it (the larger on a tie, the mapping in SIZE_PLAN where one names it; the plan is its source), a
  * tracking in px read against the font-size of its own rule where that is a role or a length.
  * `tierFaults` is exported and pure. A stylesheet in `OBJECTS` (a drawn object sized against its own box, or
  * a board's specimen at the board's own pixels, section 11) is not read for the tiers; a path in it that is no
@@ -552,7 +552,7 @@ function valueFaults(kind, value, ctx) {
       if (kind === 'space' && FRAME_MEASURE.test(l.name)) { out.push(...frameMeasure(l.name, v, ctx)); continue; }
       if (l.name.startsWith('--kb-glass-')) {
         const old = kind === 'font-size' && /^--kb-glass-size-(.+)$/.exec(l.name);
-        fault(`var(${l.name})`, old && OLD_SIZE[old[1]] ? `--kb-glass-type-${OLD_SIZE[old[1]]}-size` : STEP_NAME[kind], ', a name that is not a step of the property\'s tier');
+        fault(`var(${l.name})`, old && OLD_SIZE[old[1]] ? `--kb-glass-type-${OLD_SIZE[old[1]]}-size${old[1] === 'display-xl' ? ' (112px; the board\'s 96px is --kb-glass-type-display-size-main * 6 / 7)' : ''}` : STEP_NAME[kind], ', a name that is not a step of the property\'s tier');
         continue;
       }
       out.push(...followed(kind, l.name, ctx));

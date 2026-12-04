@@ -43,6 +43,7 @@
 
 .kb-hand-board-title {
   margin: 0;
+  /* The board's own 96px (the old display-xl): 6/7 of display's 112px at Main, kept so the drawn object stays at the board's pixels (OBJECTS, section 11). */
   font-size: calc(var(--kb-glass-type-display-size-main) * 6 / 7);
   line-height: 1;
   letter-spacing: 2px;

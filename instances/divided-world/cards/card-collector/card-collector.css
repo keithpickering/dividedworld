@@ -12,7 +12,7 @@
 .kb-trap-pick-legend {
   padding: 0;
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-type-label-size);
+  font-size: var(--kb-glass-type-label-size-main);
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -75,7 +75,7 @@
 .kb-trap-face-tag,
 .kb-trap-face-rarity,
 .kb-trap-face-ends {
-  font-size: var(--kb-glass-type-label-size);
+  font-size: var(--kb-glass-type-label-size-main);
   font-weight: 700;
   color: var(--kb-glass-text-2);
 }
