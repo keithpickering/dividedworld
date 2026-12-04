@@ -20,7 +20,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { firstMessageOf, partOf, partAnswer } from './meeting-fake.ts';
+import { isRecap, partOf, partAnswer } from './meeting-fake.ts';
 import { psqlDb, sql, scratchSeed, openSeasonAhead } from './psql-db.ts';
 import { runChatter } from '../../functions/chatter/core.ts';
 import { runMeeting } from '../../functions/meet/core.ts';
@@ -109,6 +109,12 @@ test('a Mod grants a request on its beat; one off its beat is conferred and the 
   const fake = (async (url: string, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body));
     if (!String(url).includes('anthropic')) return new Response(JSON.stringify({ choices: [{ text: ' ok.' }], usage: { prompt_tokens: 100, completion_tokens: 4 } }), { status: 200 });
+    // A recap is the meeting's too, made before its parts for each persona whose day was not quiet: it is counted as its own duty and answered with nothing the repair can keep, so the persona's day is
+    // written `failed` and its memory stands. This file is not about the recap; what it asserts of one is that the meeting asked it of the one persona whose day the scene filled.
+    if (isRecap(body)) {
+      calls.push({ duty: 'recap' });
+      return new Response(JSON.stringify({ model: tiers.steady, stop_reason: 'end_turn', content: [{ type: 'text', text: '{}' }], usage: { input_tokens: 3000, output_tokens: 2, service_tier: 'standard' } }), { status: 200 });
+    }
     const part = partOf(body);
     if (part) {
       calls.push({ duty: 'meeting' });
@@ -163,9 +169,14 @@ test('a Mod grants a request on its beat; one off its beat is conferred and the 
     memory, profile: { interests: ['tag teams'], favorites: [], mood: 'smug', signature: 'It is decided.' }, moves: [],
     requests: [{ id: idOf(b), ruling: 'fulfill', line: BOSS_LINE, move: { kind: 'moveThread', params: { thread: b.thread, board: boardA }, expires_in_hours: 0, why: 'The Mod passed it up, so it moves.' } }],
   };
-  const meetSlot = new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString();
+  // The meeting's slot is the first whole minute after every Act of the scene (the Mod's openings, the requests, the turns' replies), so its recaps' window, which ends at the slot, holds the Mod's whole day
+  // wherever the wall clock's minute falls. A slot read from the clock alone held that day or not as a minute turned between the turns and the meeting, and the Mod's recap came and went with it.
+  const meetSlot = sql(`select to_char(date_trunc('minute', max(created_at)) + interval '1 minute', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') from acts where thread in ('${a.thread}', '${b.thread}', '${c.thread}')`);
   const met = await runMeeting(db, real, quiet, meetSlot, Date.now, fake);
   assert.equal(met.status, 'ok', JSON.stringify(met));
+  // The recaps before the meeting: the Mod wrote and was answered, so its day is weighed and its recap asked; every other posting persona's day was quiet and made no call.
+  const recapsRun = json<{ staff: string; weight?: string; outcome: string }[]>(sql(`select coalesce(record -> 'recaps', '[]') from meetings where id = ${met.status === 'ok' ? met.meeting : 0}`));
+  assert.deepEqual(recapsRun.filter((r) => r.weight !== 'quiet').map((r) => [r.staff, r.outcome]), [[MOD.key, 'failed']], `only the Mod's day was not quiet, and its empty answer was not kept: ${JSON.stringify(recapsRun)}`);
   assert.deepEqual(met.status === 'ok' ? met.requests : null, [{ id: idOf(b), ruling: 'fulfill', posted: true }], `the meeting ruled on the one request it answered (reason: ${sql(`select coalesce(string_agg(reason, '|'), '') from staff_request_rulings`)}; notes: ${JSON.stringify(met.status === 'ok' ? met.notes : null)})`);
   const reply = rows(`select a.payload ->> 'body' as body, a.target_act_id as target, c.staff from acts a join characters c on c.id = a.character where a.thread = '${b.thread}' and c.staff = '${BOSS}' and a.kind = 'post'`);
   assert.equal(reply.length, 1, 'the Boss replied once in the thread');
@@ -215,5 +226,6 @@ test('a Mod grants a request on its beat; one off its beat is conferred and the 
   const serialized = JSON.stringify(log);
   for (const secret of ['Moving it', 'Not my beat', 'This is above me', BOSS_LINE, 'MARK-']) assert.ok(!serialized.includes(secret), `the log carries none of the persona's or the Boss's words: ${secret}`);
   for (const s of [a, b, c]) assert.ok(!serialized.includes(s.asker) && !serialized.includes(nameOf(s.asker)), 'and no asker');
-  assert.ok(calls.some((x) => x.duty === 'meeting') && calls.filter((x) => x.duty === 'chatter').length === 3, 'three turns and a meeting made the model calls');
+  const count = (duty: string) => calls.filter((x) => x.duty === duty).length;
+  assert.deepEqual([count('chatter'), count('recap'), count('meeting') > 0], [3, 1, true], `three turns, the Mod's recap and a meeting made the model calls: ${JSON.stringify(calls)}`);
 });
