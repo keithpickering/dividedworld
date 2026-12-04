@@ -239,6 +239,5 @@ async function telephone(who: Player): Promise<void> {
 
 test('the telephone, the persona\'s own play: three days on, a later prompt quotes the card\'s sentence with its player under the play, never the tail as the reply author\'s words', () => telephone('the persona'));
 
-// The incident's own cast. A play by another player has no Act id anywhere in the persona's record (`recordText` shows it as a sentence under the post, `shownActs` holds posts and the persona's own Acts), so an item cannot
-// name it and the repair drops the item (`shownAct`): the diary then holds no play to quote. Plan gap, reported with Task 8; the todo comes off when the record names a play's Act.
-test('the telephone, another player\'s play: the same, with the incident\'s cast', { todo: 'a play by another player has no Act id in the record, so no item can name it' }, () => telephone('another player'));
+// The incident's own cast: Bob plays the tail card on Ann's reply. The play's id is in the record (`post_extras`' plays carry it), printed under the post, so an item can name it and the diary quotes the card's sentence with Bob.
+test('the telephone, another player\'s play: the same, with the incident\'s cast', () => telephone('another player'));

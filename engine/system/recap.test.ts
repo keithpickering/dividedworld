@@ -129,7 +129,7 @@ test('recordText: each Act under its id, its words, its play in the card\'s own 
   assert.ok(mine >= 0, 'the Act is shown under its id');
   assert.ok(lines[mine]!.includes('post #4 in "Best kart?"'), lines[mine]);
   assert.ok(lines.some((l) => l.includes('Rainbow Road is overrated.')));
-  assert.ok(lines.includes('[Wario played Test Tail on this post, 2 hours ago, and it ran on past the end of the author\'s words: “and that is why I love it”]'), 'the play, in its sentence with its player');
+  assert.ok(lines.includes(`[act ${id(50)}] [Wario played Test Tail on this post, 2 hours ago, and it ran on past the end of the author\'s words: “and that is why I love it”]`), 'the play, under its own id, in its sentence with its player');
   assert.ok(lines.includes('[Reactions: fire 3, skull 1]'));
   assert.ok(lines.includes('Luigi replied, an hour ago: “Disagree strongly.”'));
   assert.ok(lines.includes('Peach quoted you, 2 hours ago: “Quoting you here.”'));
@@ -161,9 +161,18 @@ test('recordText: the thread with its count, its posts under ids, and the crowd 
   for (const label of ['Hype', 'Heat', 'Calm', 'Groan']) assert.ok(!text.includes(label), label);
 });
 
+test('recordText: another player\'s play is printed under its Act id on a line of its own, and shownActs holds it', () => {
+  const lines = recordText(record, opts);
+  const l = lines.find((x) => x.includes(`[act ${id(51)}]`));
+  assert.equal(l, `[act ${id(51)}] [Bowser played Test Tail on this post, 2 hours ago, and it ran on past the end of the author\'s words: “my tail words”]`, lines.join('\n'));
+  assert.ok(!l!.includes('Standard kart forever.'), 'the play does not share a line with the post\'s words');
+  assert.ok(shownActs(record).has(id(51)) && shownActs(record).has(id(50)));
+  assert.ok(!ownActs(record).has(id(51)), 'a play by another is not the persona\'s own Act');
+});
+
 test('shownActs holds every Act the record shows, ownActs only the persona\'s own', () => {
   const shown = shownActs(record);
-  for (const n of [1, 2, 70]) assert.ok(shown.has(id(n)), String(n));
+  for (const n of [1, 2, 70, 50, 51]) assert.ok(shown.has(id(n)), String(n));
   assert.ok(!shown.has(id(60)), 'an answer is shown in the words of the record but is not an Act the entry may name');
   const own = ownActs(record);
   assert.deepEqual([...own].sort(), [id(1), id(2)]);
@@ -208,6 +217,13 @@ test('repairRecap: an item naming an Act the record did not show is dropped and 
   assert.ok(r.ok);
   assert.deepEqual(r.entry.items.map((i) => i.act), [id(1)]);
   assert.ok(r.trims.some((t) => t.predicate === 'shownAct' && t.path === 'entry.items[1].act'), JSON.stringify(r.trims));
+});
+
+test('repairRecap: an item naming another player\'s play shown in the record is kept', () => {
+  const r = repairRecap(base({ entry: { items: [{ act: id(51), line: 'Bowser played a card on Yoshi\'s post.' }], feeling: 'f' } }), { ...ctx(), shown: shownActs(record) });
+  assert.ok(r.ok);
+  assert.deepEqual(r.entry.items.map((i) => i.act), [id(51)]);
+  assert.deepEqual(r.trims, []);
 });
 
 test('repairRecap: items over itemsMost are cut from the end, recorded', () => {

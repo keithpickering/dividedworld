@@ -283,18 +283,19 @@ const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 const where = (a: { readonly kind: string; readonly title: string | null; readonly seq: number | null }): string =>
   `${a.kind === 'post' && a.seq !== null ? `post #${a.seq}` : a.kind === 'card' ? 'a card you played' : a.kind}${a.title !== null ? ` in "${a.title}"` : ''}`;
 
-/** A post's lines under its heading: its words, then the plays on it each on a line of its own, then its reactions. The words and the plays never share a line. */
+/** A post's lines under its heading: its words, then the plays on it each on a line of its own (under the play's own Act id, so a diary item can name the play, whoever played it), then its reactions. The words and the plays never share a line. */
 function underLines(x: { readonly text: string | null; readonly plays: readonly ReadPlay[]; readonly reactions: Reactions }, o: SeeOptions): string[] {
   const reactions = reactionLine(x.reactions, o.reactionName ?? ((k) => k));
-  return [...(x.text !== null && x.text !== '' ? [wordsLine(x.text, o)] : []), ...x.plays.map((p) => playText(p, o)), ...(reactions === null ? [] : [reactions])];
+  return [...(x.text !== null && x.text !== '' ? [wordsLine(x.text, o)] : []), ...x.plays.map((p) => `[act ${p.play}] ${playText(p, o)}`), ...(reactions === null ? [] : [reactions])];
 }
 
-/** Every Act of the record a diary item may name: the persona's own and the posts shown in its threads. */
+/** Every Act of the record a diary item may name: the persona's own, the posts shown in its threads, and every play printed under a post (another player's play has no place of its own in the record but this id). */
 export function shownActs(r: DayRecord): Set<string> {
-  return new Set([...ownActs(r), ...r.threads.flatMap((t) => t.shown.map((p) => p.act))]);
+  const plays = [...r.acts, ...r.crowd.top, ...r.threads.flatMap((t) => t.shown)].flatMap((x) => x.plays.map((p) => p.play));
+  return new Set([...ownActs(r), ...r.threads.flatMap((t) => t.shown.map((p) => p.act)), ...plays]);
 }
 
-/** The persona's own Acts of the record, the Acts a loose end may name. */
+/** The persona's own Acts of the record, the Acts a loose end may name. A play by another player on its post is shown, not its own, so it is not here; the persona's own plays are Acts of `r.acts`. */
 export function ownActs(r: DayRecord): Set<string> {
   return new Set([...r.acts.map((a) => a.act), ...r.crowd.top.map((a) => a.act)]);
 }
