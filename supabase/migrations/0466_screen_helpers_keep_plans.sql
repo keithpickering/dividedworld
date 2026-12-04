@@ -645,6 +645,11 @@ begin
 end
 $function$;
 
+-- pg_trgm's settings are known to Postgres only once its library is loaded in this session; until then
+-- `set "pg_trgm.word_similarity_threshold"` below is a placeholder, which Supabase's postgres, not a superuser, may not
+-- attach to a function (issue #1437; tools/check-extension-settings.mjs). A call of one of its functions loads it.
+select extensions.word_similarity('a', 'b');
+
 drop function public.search_suggest_threads(text, uuid, boolean, integer);
 
 CREATE FUNCTION public.search_suggest_threads(prefix text, in_board uuid, exclude_system boolean, most integer)

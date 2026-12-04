@@ -80,6 +80,8 @@ export const STEPS = [
   'node tools/test-data-api.mjs',
   'node tools/test-migration-versions.mjs',
   'node tools/check-migration-versions.mjs',
+  'node tools/test-extension-settings.mjs',
+  'node tools/check-extension-settings.mjs',
   'node tools/test-qualified-writes.mjs',
   'node tools/check-qualified-writes.mjs',
   'node tools/test-migration-order.mjs',
