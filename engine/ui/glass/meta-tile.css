@@ -18,15 +18,15 @@
   height: var(--kb-meta-tile);
   min-width: var(--kb-meta-tile);
   margin: 0;
-  padding: 0 0.45rem;
+  padding: 0 var(--kb-glass-space-xs);
   transform: skewX(var(--kb-glass-skew));
   border: 2px solid var(--kb-meta-line);
   background: var(--kb-glass-field);
   color: var(--kb-glass-text);
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  line-height: 1;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-solid);
   cursor: pointer;
   user-select: none;
   -webkit-touch-callout: none;
@@ -36,7 +36,7 @@
 .kb-meta-tile-in {
   display: inline-flex;
   align-items: center;
-  gap: 0.2rem;
+  gap: var(--kb-glass-space-2xs);
   transform: skewX(calc(var(--kb-glass-skew) * -1));
 }
 

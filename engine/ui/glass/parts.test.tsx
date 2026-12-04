@@ -52,20 +52,20 @@ describe('PageHead', () => {
 
   test('keeps the oversized display title, and a lead goes under it rather than shrink it', () => {
     const css = sheet('parts.css');
-    expect(declsOf(css, '.kb-page-head-title')['font-size']).toBe('7rem');
-    expect(declsOf(css, ".kb-page-head[data-kb-size='roster'] .kb-page-head-title")['font-size']).toBe('var(--kb-glass-size-display-xl)');
-    expect(declsOf(css, ":where(:root[data-kb-layout='phone']) .kb-page-head-title")['font-size']).toBe('min(4rem, 17vw)');
+    expect(declsOf(css, '.kb-page-head-title')['font']).toBe('var(--kb-glass-type-display)');
+    expect(css).not.toContain('.kb-page-head[data-kb-size');
+    expect(declsOf(css, ":where(:root[data-kb-layout='phone']) .kb-page-head-title")['font-size']).toBe('min(var(--kb-glass-type-display-size), 17vw)');
     expect(declsOf(css, ".kb-page-head-title")['flex']).toBe('0 0 auto');
-    const { container } = renderInWorld(<PageHead title="Your characters" size="roster" />);
-    expect(container.querySelector('.kb-page-head')).toHaveAttribute('data-kb-size', 'roster');
+    const { container } = renderInWorld(<PageHead title="Your characters" />);
+    expect(container.querySelector('.kb-page-head')).not.toHaveAttribute('data-kb-size');
   });
 
   test('the row gap is the title gap, and the eyebrow is a calm region too', () => {
     const css = sheet('parts.css');
-    expect(declsOf(css, '.kb-page-head')['row-gap']).toBe('var(--kb-glass-title-gap)');
+    expect(declsOf(css, '.kb-page-head')['row-gap']).toBe('var(--kb-glass-measure-title-gap)');
     const { container } = renderInWorld(<PageHead title="Log" eyebrow="Week 3" />);
     expect(container.querySelector('p.kb-page-head-eyebrow')).toHaveAttribute('data-kb-calm-region');
-    expect(declsOf(css, '.kb-page-head')['margin-bottom']).toBe('36px');
+    expect(declsOf(css, '.kb-page-head')['margin-bottom']).toBe('var(--kb-glass-space-xl)');
   });
 
   test('can be told to set its lead under the title at any width, as the character forms\' boards draw it', () => {
@@ -169,7 +169,8 @@ describe('GlassButton', () => {
     const tokens = sheet('tokens.css');
     for (const s of ['m', 's']) for (const p of ['height', 'pad', 'size']) {
       expect(tokens).toContain(`--kb-glass-control-${s}-${p}:`);
-      expect(tokens).toContain(`--kb-glass-control-${s}-${p}-phone:`);
+      /* A role's size swaps by itself on the phone layout, so the control keeps no phone size of its own. */
+      if (p !== 'size') expect(tokens).toContain(`--kb-glass-control-${s}-${p}-phone:`);
     }
     expect(tokens).toContain('--kb-glass-control-spacing:');
   });
@@ -361,7 +362,7 @@ describe('the busy button', () => {
     const reduce = ":root[data-kb-motion='reduce'] .kb-spinner > i";
     expect(declsOf(css, reduce)['animation']).toBe('none');
     const heights = [1, 2, 3, 4].map((n) => declsOf(css, `${reduce}:nth-child(${n})`)['transform']);
-    expect(heights).toEqual(['skewX(-10deg) scaleY(0.4)', 'skewX(-10deg) scaleY(0.6)', 'skewX(-10deg) scaleY(0.8)', 'skewX(-10deg) scaleY(1)']);
+    expect(heights).toEqual(['skewX(var(--kb-glass-skew)) scaleY(0.4)', 'skewX(var(--kb-glass-skew)) scaleY(0.6)', 'skewX(var(--kb-glass-skew)) scaleY(0.8)', 'skewX(var(--kb-glass-skew)) scaleY(1)']);
     const parts = sheet('parts.css');
     expect(declsOf(parts, ":root[data-kb-motion='reduce'] .kb-glass-button .kb-glass-label")['transition']).toBe('none');
   });

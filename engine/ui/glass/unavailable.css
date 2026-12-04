@@ -7,6 +7,6 @@
 .kb-glass-unavailable-panel {
   box-sizing: border-box;
   width: min(100%, 40em);
-  margin: 16px 0;
-  padding: 20px 24px;
+  margin: var(--kb-glass-space-m) 0;
+  padding: var(--kb-glass-space-l);
 }

@@ -78,7 +78,6 @@ describe('glassVars', () => {
   it('writes the controls\' measure, the engine\'s defaults where the theme gives none, and the phone\'s as names of their own', () => {
     const v = glassVars(glass, 'standard');
     expect(v['--kb-glass-control-m-height']).toBe('48px');
-    expect(v['--kb-glass-control-s-size-phone']).toBe('var(--kb-glass-type-label-size-phone)');
     expect(v['--kb-glass-control-spacing']).toBe('var(--kb-glass-tracking-label)');
     const own = glassVars({ ...glass, controls: { ...DEFAULT_CONTROLS, gap: 'xl', phone: { ...DEFAULT_CONTROLS.phone, m: { height: 44, pad: 'l' } } } }, 'standard');
     expect(own['--kb-glass-control-gap']).toBe('var(--kb-glass-space-xl)');

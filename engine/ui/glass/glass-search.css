@@ -15,16 +15,16 @@
   border: 1px solid var(--kb-glass-neon);
   background: var(--kb-glass-panel-strong);
   color: var(--kb-glass-text);
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size);
 }
 
 .kb-glass-combo-head {
-  padding: 4px 10px;
+  padding: var(--kb-glass-space-2xs) var(--kb-glass-space-s);
   background: var(--kb-glass-field-2);
   color: var(--kb-glass-neon-text);
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  letter-spacing: 1.5px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
 }
 
@@ -32,11 +32,11 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 2px 12px;
+  gap: var(--kb-glass-space-3xs) var(--kb-glass-space-s);
   min-height: 44px;
   align-items: center;
-  padding: 4px 10px;
-  font-weight: 700;
+  padding: var(--kb-glass-space-2xs) var(--kb-glass-space-s);
+  font-weight: var(--kb-glass-weight-strong);
   cursor: pointer;
 }
 
@@ -55,11 +55,11 @@
 .kb-glass-combo-detail {
   flex: none;
   color: var(--kb-glass-text-2);
-  font-weight: 600;
+  font-weight: var(--kb-glass-weight-regular);
 }
 
 .kb-glass-combo-empty {
-  padding: 6px 10px;
+  padding: var(--kb-glass-space-xs) var(--kb-glass-space-s);
   color: var(--kb-glass-text-2);
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size);
 }
