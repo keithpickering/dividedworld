@@ -15,6 +15,7 @@
  * so its line wraps once more and the Boss's item under it stands a further 32px lower (47px in all).
  */
 import type { BoardManifest } from '../board-match.ts';
+import { withMoves, type Moves } from '../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '04-season-news',
@@ -66,4 +67,16 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 11; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - A news item's grid gap is the xl step (32px for 28px): the item's words stand 4px further right and are 4px narrower; its title is the `heading` role at the `hair` tracking and its paragraph the `open` leading, so
+ *    the item is 2px shorter; the items' padding is the l step (24px for 22px), 1px to 5px lower for the items above.
+ */
+const SCALES: Moves = {
+  'item-debut': { x: 4, y: 1, width: -4, height: -2 },
+  'item-turn': { x: 4, y: 3, width: -4, height: -2 },
+  'item-boss': { x: 4, y: 5, width: -4, height: -2 },
+};
+
+export default withMoves(manifest, SCALES);

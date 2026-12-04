@@ -5,22 +5,21 @@
 /* world: glass */
 
 .kb-jobs {
-  padding-top: 32px;
-  padding-bottom: 40px;
+  padding-top: var(--kb-glass-space-xl);
+  padding-bottom: var(--kb-glass-space-2xl);
 }
 
 .kb-jobs-lead,
 .kb-jobs-note {
   max-width: 900px;
-  margin: 8px 0 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  line-height: 1.5;
+  margin: var(--kb-glass-space-xs) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
 .kb-jobs-calm {
-  margin-top: 34px;
+  margin-top: var(--kb-glass-space-xl);
 }
 
 .kb-jobs-table {
@@ -30,11 +29,11 @@
 }
 
 .kb-jobs-table thead th {
-  padding-bottom: 12px;
+  padding-bottom: var(--kb-glass-space-s);
   text-align: left;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  letter-spacing: 2.5px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
   color: var(--kb-glass-neon-text);
 }
@@ -45,29 +44,29 @@
 
 .kb-jobs-table td,
 .kb-jobs-table tbody th {
-  padding: 10px 12px 10px 0;
+  padding: var(--kb-glass-space-s) var(--kb-glass-space-s) var(--kb-glass-space-s) 0;
   text-align: left;
   vertical-align: top;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  line-height: 1.5;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-regular);
+  line-height: var(--kb-glass-leading-open);
 }
 
 .kb-jobs-about {
   display: block;
-  font-weight: 500;
+  font-weight: var(--kb-glass-weight-quiet);
   color: var(--kb-glass-text-2);
 }
 
 .kb-jobs-table tbody[data-kb-stopped] .kb-jobs-state {
-  font-weight: 800;
+  font-weight: var(--kb-glass-weight-strong);
   color: var(--kb-glass-text-hi);
 }
 
 .kb-jobs-why td {
-  padding: 0 0 12px;
+  padding: 0 0 var(--kb-glass-space-s);
   border-left: 3px solid var(--kb-glass-hurt);
-  padding-left: 12px;
+  padding-left: var(--kb-glass-space-s);
   color: var(--kb-glass-text-2);
 }
 
@@ -76,7 +75,7 @@
 }
 
 .kb-jobs-next {
-  font-weight: 800;
+  font-weight: var(--kb-glass-weight-strong);
   color: var(--kb-glass-text);
 }
 
@@ -100,11 +99,11 @@
 
 :where(:root[data-kb-layout='phone']) .kb-jobs-table tbody tr:not(.kb-jobs-why) {
   display: grid;
-  gap: 2px;
+  gap: var(--kb-glass-space-3xs);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-jobs-table tbody tr:not(.kb-jobs-why) > * {
-  padding: 4px 0;
+  padding: var(--kb-glass-space-2xs) 0;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-jobs-col {

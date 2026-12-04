@@ -100,7 +100,16 @@ const at = (id: string, role: string, name: string, shift: { x?: number; y?: num
   id, role, name, origin: 'menu', box: 'position', type: false, buildShift: shift, ...more,
 });
 
-export const phone: BoardManifest = {
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 11; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - Reach a person's address on the phone is the `lead` role at the `strong` weight (800), its words 3.6px wider.
+ */
+const SCALES_REACH_A_PERSON: Moves = {
+  email: { width: 3.6 },
+};
+
+export const phone: BoardManifest = withMoves({
   board: PHONE,
   size: { width: 390, height: 844 },
   build: { story: 'boards-00-sign-in--sign-in-phone' },
@@ -159,4 +168,4 @@ export const phone: BoardManifest = {
       ],
     },
   ],
-};
+}, {}, { 'Reach a person': SCALES_REACH_A_PERSON });

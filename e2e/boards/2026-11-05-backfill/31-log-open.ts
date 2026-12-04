@@ -10,6 +10,7 @@
  * word spacing sets in one line more or less (e2e/boards-wrap.spec.ts).
  */
 import type { BoardManifest } from '../../board-match.ts';
+import { withMoves, type Moves } from '../../board-moves.ts';
 import { logHead } from './30-log-empty.ts';
 
 const manifest: BoardManifest = {
@@ -30,4 +31,25 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 11; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The table's top margin is the 2xl step (48px for 46px): the table, its heads and its rows stand 2px lower, and the table is 45.9px taller (the `open` leading, 1.5 for 1.4, on every line of the breakdown, and the xs and
+ *    s steps of padding, 8px and 12px for 6px and 10px). A reason stands 3px lower and each share 8.1px, the share's kind with it.
+ */
+const SCALES: Moves = {
+  table: { y: 2, height: 45.9 },
+  'head-when': { y: 2 },
+  'head-what': { y: 2 },
+  'head-details': { y: 2 },
+  'head-aura': { y: 2 },
+  'head-wallet': { y: 2 },
+  'row-what': { y: 2 },
+  'row-wallet': { y: 2 },
+  'reason-1': { y: 3 },
+  'reason-1-amount': { y: 2, height: 2.1 },
+  'share-1': { x: -2, y: 8.1 },
+  'share-1-kind': { y: 8.1 },
+};
+
+export default withMoves(manifest, SCALES);

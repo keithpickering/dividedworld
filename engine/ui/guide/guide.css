@@ -2,34 +2,34 @@
  * The Strategy Guide on the glass (Guide.tsx), as the Guide board draws it (docs/research/2026-11-02-onboarding/02-guide.html): the heading
  * at the Updates board's 112px, the contents in a column of 300px at the left (a lede, then the sections, the one on screen lit with the
  * neon along its left edge), and the instance's Markdown as one long article on a chamfered panel at the right, each section headed in
- * Anton at 64px. The contents stay in view as the article scrolls. A class is its marks (the class card's own drawing, at the board's
+ * Anton at the headline role. The contents stay in view as the article scrolls. A class is its marks (the class card's own drawing, at the board's
  * 50px cells), its chip, its description and Gabe's hint. The text stands in calms (calm.css) where it stands on the smoke, and the
  * article is its own panel.
  *
- * Sizes are the boards' px or the glass's size tokens, in rem, never under the label (20px) on the Main board's layout
+ * Sizes are the glass's type roles, never under the label (20px) on the Main board's layout
  * (engine/ui/glass/board.test.tsx reads this file). On the Phone board's layout (04-phone.html) the columns stack, the contents fold
  * into a menu under the heading, and the article is the phone's.
  */
 /* world: glass */
 
 .kb-guide {
-  padding-top: 32px;
+  padding-top: var(--kb-glass-space-xl);
 }
 
 .kb-guide-cols {
   display: grid;
   grid-template-columns: 300px minmax(0, 1fr);
-  gap: 24px 44px;
+  gap: var(--kb-glass-space-l) var(--kb-glass-space-2xl);
   align-items: start;
-  margin-top: 28px;
+  margin-top: var(--kb-glass-space-xl);
 }
 
 .kb-guide-empty {
   max-width: 680px;
-  margin: 28px 0 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  line-height: 1.5;
+  margin: var(--kb-glass-space-xl) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-regular);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text);
 }
 
@@ -44,17 +44,16 @@
   top: 24px;
   box-sizing: border-box;
   max-height: calc(100vh - 48px + 64px);
-  margin: -32px;
-  padding: 32px;
+  margin: calc(-1 * var(--kb-glass-space-xl));
+  padding: var(--kb-glass-space-xl);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
 .kb-guide-lede {
-  margin: 20px 0 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  line-height: 1.5;
+  margin: var(--kb-glass-space-l) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text);
 }
 
@@ -62,16 +61,16 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  gap: var(--kb-glass-space-s);
   box-sizing: border-box;
   width: 100%;
   min-height: 48px;
-  margin-top: 12px;
-  padding: 0 14px;
+  margin-top: var(--kb-glass-space-s);
+  padding: 0 var(--kb-glass-space-m);
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-phone-body);
-  font-weight: 800;
-  letter-spacing: 1.2px;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-align: left;
   text-transform: uppercase;
   color: var(--kb-glass-text-hi);
@@ -97,7 +96,7 @@
 
 .kb-guide-toc {
   list-style: none;
-  margin: 22px 0 0;
+  margin: var(--kb-glass-space-l) 0 0;
   padding: 0;
 }
 
@@ -107,16 +106,16 @@
 
 .kb-guide-toc a {
   display: block;
-  padding: 12px 0;
-  font-size: 1.375rem;
-  font-weight: 800;
-  line-height: 1.3;
+  padding: var(--kb-glass-space-s) 0;
+  font-size: var(--kb-glass-type-read-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
   text-decoration: none;
   color: var(--kb-glass-text);
 }
 
 .kb-guide-toc a[aria-current='location'] {
-  padding-left: 14px;
+  padding-left: var(--kb-glass-space-m);
   color: var(--kb-glass-neon-text);
   box-shadow: inset 3px 0 0 var(--kb-glass-neon);
 }
@@ -131,8 +130,8 @@
 .kb-glass-cut-dialog.kb-guide-article {
   box-sizing: border-box;
   min-width: 0;
-  padding: 32px 44px 40px;
-  --kb-cut: 24px;
+  padding: var(--kb-glass-space-xl) var(--kb-glass-space-2xl) var(--kb-glass-space-2xl);
+  --kb-cut: var(--kb-glass-chamfer-3);
   --kb-border: 1px;
   background: color-mix(in srgb, var(--kb-glass-pale) 55%, var(--kb-glass-ground));
 }
@@ -148,8 +147,8 @@
 }
 
 .kb-guide-section + .kb-guide-section {
-  margin-top: 48px;
-  padding-top: 40px;
+  margin-top: var(--kb-glass-space-2xl);
+  padding-top: var(--kb-glass-space-2xl);
   border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
 }
 
@@ -157,9 +156,9 @@
   margin: 0;
   /* A section's heading is set as the instance writes it (the board's "Classes", not "CLASSES"); the page title and labels keep their capitals. */
   text-transform: none;
-  font-size: 4rem;
-  line-height: 1.02;
-  letter-spacing: 0.5px;
+  font-size: var(--kb-glass-type-headline-size);
+  line-height: var(--kb-glass-leading-solid);
+  letter-spacing: var(--kb-glass-tracking-hair);
   color: var(--kb-glass-text);
   text-shadow: 0 0 24px color-mix(in srgb, var(--kb-glass-pale) 35%, transparent);
 }
@@ -167,9 +166,9 @@
 /* ---- the Markdown ---- */
 
 .kb-guide-prose {
-  font-size: 1.375rem;
-  font-weight: 500;
-  line-height: 1.5;
+  font-size: var(--kb-glass-type-read-size);
+  font-weight: var(--kb-glass-weight-quiet);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text);
 }
 
@@ -181,40 +180,40 @@
 }
 
 .kb-guide-prose p {
-  margin: 16px 0 0;
+  margin: var(--kb-glass-space-m) 0 0;
 }
 
 .kb-guide-prose h3,
 .kb-guide-prose h4,
 .kb-guide-prose h5,
 .kb-guide-prose h6 {
-  margin: 28px 0 0;
+  margin: var(--kb-glass-space-xl) 0 0;
   font-family: var(--kb-glass-font-body);
-  font-size: 1.375rem;
-  font-weight: 800;
-  letter-spacing: 2px;
+  font-size: var(--kb-glass-type-read-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   color: var(--kb-glass-neon-text);
 }
 
 .kb-guide-prose ul,
 .kb-guide-prose ol {
-  margin: 16px 0 0;
-  padding-left: 28px;
+  margin: var(--kb-glass-space-m) 0 0;
+  padding-left: var(--kb-glass-space-xl);
 }
 
 .kb-guide-prose li {
-  margin: 6px 0;
+  margin: var(--kb-glass-space-xs) 0;
 }
 
 .kb-guide-prose strong {
-  font-weight: 800;
+  font-weight: var(--kb-glass-weight-strong);
 }
 
 /* Emphasis is drawn in a face the glass loads: the prose's 500 has no italic, and a browser's synthesized slant is no face the contrast guard can measure. */
 .kb-guide-prose em {
   font-style: italic;
-  font-weight: 700;
+  font-weight: var(--kb-glass-weight-strong);
 }
 
 .kb-guide-prose code {
@@ -234,8 +233,8 @@
 }
 
 .kb-guide-prose blockquote {
-  margin: 16px 0 0;
-  padding-left: 18px;
+  margin: var(--kb-glass-space-m) 0 0;
+  padding-left: var(--kb-glass-space-m);
   color: var(--kb-glass-text-2);
   box-shadow: inset 3px 0 0 var(--kb-glass-neon);
 }
@@ -245,13 +244,13 @@
 }
 
 .kb-guide-prose hr {
-  margin: 28px 0;
+  margin: var(--kb-glass-space-xl) 0;
   border: 0;
   border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
 }
 
 .kb-guide-table-wrap {
-  margin-top: 20px;
+  margin-top: var(--kb-glass-space-l);
   overflow-x: auto;
   /* The cards table asks its own width (below), not the window's. */
   container-type: inline-size;
@@ -269,22 +268,22 @@
 
 .kb-guide-table th,
 .kb-guide-table td {
-  padding: 10px 14px 10px 0;
+  padding: var(--kb-glass-space-s) var(--kb-glass-space-m) var(--kb-glass-space-s) 0;
   vertical-align: top;
   text-align: left;
   border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
 }
 
 .kb-guide-table thead th {
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  letter-spacing: 2px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   color: var(--kb-glass-text-2);
 }
 
 .kb-guide-table tbody th {
-  font-weight: 800;
+  font-weight: var(--kb-glass-weight-strong);
   color: var(--kb-glass-text-hi);
 }
 
@@ -314,19 +313,19 @@
   }
 
   .kb-guide-cards tbody tr {
-    padding: 12px 0;
+    padding: var(--kb-glass-space-s) 0;
     border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
   }
 
   .kb-guide-cards tbody th,
   .kb-guide-cards tbody td {
-    padding: 2px 0;
+    padding: var(--kb-glass-space-3xs) 0;
     border-bottom: 0;
   }
 
   .kb-guide-cards tbody td[data-kb-label]::before {
     content: attr(data-kb-label) ': ';
-    font-weight: 800;
+    font-weight: var(--kb-glass-weight-strong);
     color: var(--kb-glass-text-2);
   }
 }
@@ -334,23 +333,23 @@
 /* The flavor is an <i>; the glass loads italic only at 700 and up, so it is drawn in one of those, never a synthesized slant. */
 .kb-guide-flavor {
   font-style: italic;
-  font-weight: 700;
+  font-weight: var(--kb-glass-weight-strong);
   color: var(--kb-glass-text-2);
 }
 
 /* ---- the reaction grid ---- */
 
 .kb-guide-grid {
-  margin-top: 20px;
+  margin-top: var(--kb-glass-space-l);
   border-collapse: separate;
   border-spacing: 4px;
 }
 
 .kb-guide-grid th {
-  padding: 4px 10px 4px 0;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  letter-spacing: 2px;
+  padding: var(--kb-glass-space-2xs) var(--kb-glass-space-s) var(--kb-glass-space-2xs) 0;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-align: left;
   text-transform: uppercase;
   color: var(--kb-glass-text-2);
@@ -358,7 +357,7 @@
 
 .kb-guide-grid td {
   min-width: 11rem;
-  padding: 10px 16px;
+  padding: var(--kb-glass-space-s) var(--kb-glass-space-m);
   border: 1px solid color-mix(in srgb, var(--kb-glass-text) 35%, transparent);
 }
 
@@ -368,7 +367,7 @@
 
 .kb-guide-grid-name {
   display: block;
-  font-weight: 800;
+  font-weight: var(--kb-glass-weight-strong);
   color: var(--kb-glass-text-hi);
 }
 
@@ -376,8 +375,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.35em;
-  font-size: 1.75rem;
-  line-height: 1.3;
+  font-size: var(--kb-glass-type-subhead-size);
+  line-height: var(--kb-glass-leading-snug);
 }
 
 /* ---- the classes ---- */
@@ -385,9 +384,9 @@
 .kb-guide-legend {
   --kb-class-fill: var(--kb-glass-neon);
   --kb-class-ink: var(--kb-glass-ink-neon);
-  margin-top: 20px;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
+  margin-top: var(--kb-glass-space-l);
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-regular);
   color: var(--kb-glass-text-2);
 }
 
@@ -398,15 +397,15 @@
 .kb-guide-legend ul {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 26px;
-  margin: 12px 0 0;
+  gap: var(--kb-glass-space-xs) var(--kb-glass-space-l);
+  margin: var(--kb-glass-space-s) 0 0;
   padding: 0;
   list-style: none;
 }
 
 .kb-guide-legend li {
   display: inline-flex;
-  gap: 8px;
+  gap: var(--kb-glass-space-xs);
   align-items: center;
   margin: 0;
 }
@@ -415,16 +414,16 @@
   /* As tall as the characters page's marks, 28px at 100% text: the label's ink band lies inside its own fill or ground. */
   width: 1.75rem;
   height: 1.75rem;
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size);
 }
 
 .kb-guide-class {
   display: grid;
-  /* The marks' column is as wide as the marks, which grow with the text size, so the words never run under them. 104px and 38px at 100% text, the board's 142px. */
+  /* The marks' column is as wide as the marks, which grow with the text size, so the words never run under them. 104px of marks and a gap of the xl step (32px, where the board's was 38px) at 100% text. */
   grid-template-columns: max-content minmax(0, 1fr);
-  column-gap: 38px;
-  margin-top: 26px;
-  padding-top: 24px;
+  column-gap: var(--kb-glass-space-xl);
+  margin-top: var(--kb-glass-space-l);
+  padding-top: var(--kb-glass-space-l);
   border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
 }
 
@@ -435,7 +434,7 @@
 
 .kb-guide-class .kb-class-mark {
   height: 3.125rem;
-  font-size: 1.625rem;
+  font-size: var(--kb-glass-type-subhead-size);
 }
 
 /* The split bar on the guide's gap (4px) between the top cells, 3.125rem each: centered on the first row. */
@@ -448,36 +447,35 @@
 
 .kb-guide-class-name {
   margin: 0;
-  font-size: 1.375rem;
+  font-size: var(--kb-glass-type-read-size);
 }
 
 .kb-guide-class-name .kb-class-chip {
-  padding: 0 12px;
-  font-size: 1.375rem;
-  line-height: 1.5;
+  padding: 0 var(--kb-glass-space-s);
+  font-size: var(--kb-glass-type-read-size);
+  line-height: var(--kb-glass-leading-open);
 }
 
 .kb-guide-class-words p {
-  margin: 8px 0 0;
+  margin: var(--kb-glass-space-xs) 0 0;
   max-width: 760px;
 }
 
 .kb-guide-class-words .kb-guide-hint {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: var(--kb-glass-space-2xs) var(--kb-glass-space-s);
   align-items: baseline;
-  margin-top: 10px;
-  font-weight: 700;
-  line-height: 1.4;
+  margin-top: var(--kb-glass-space-s);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-neon-text);
 }
 
 .kb-guide-hint-label {
   flex: none;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  letter-spacing: 2px;
+  font-size: var(--kb-glass-type-label-size);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   color: var(--kb-glass-text-2);
 }
@@ -485,13 +483,13 @@
 /* ---- the Phone board's layout (04-phone.html) ---- */
 
 :where(:root[data-kb-layout='phone']) .kb-guide {
-  padding-top: 16px;
+  padding-top: var(--kb-glass-space-m);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-guide-cols {
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  margin-top: 16px;
+  gap: var(--kb-glass-space-m);
+  margin-top: var(--kb-glass-space-m);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-guide-side {
@@ -504,7 +502,6 @@
 
 :where(:root[data-kb-layout='phone']) .kb-guide-lede {
   margin-top: 0;
-  font-size: var(--kb-glass-size-phone-body);
 }
 
 /* The sections are the menu's, which the button opens; the one on screen is named on the button. */
@@ -513,8 +510,8 @@
 }
 
 :where(:root[data-kb-layout='phone']) .kb-guide-toc {
-  margin-top: 4px;
-  padding: 0 14px;
+  margin-top: var(--kb-glass-space-2xs);
+  padding: 0 var(--kb-glass-space-m);
   background: var(--kb-glass-panel-strong);
   border: 1px solid color-mix(in srgb, var(--kb-glass-pale) 55%, transparent);
 }
@@ -525,16 +522,15 @@
   display: flex;
   align-items: center;
   padding: 0;
-  font-size: var(--kb-glass-size-phone-body);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-guide-toc a[aria-current='location'] {
-  padding-left: 12px;
+  padding-left: var(--kb-glass-space-s);
 }
 
 /* The compound is repeated on purpose: the base rule is .kb-glass-cut-dialog.kb-guide-article, and a lone class loses to it. */
 :where(:root[data-kb-layout='phone']) .kb-glass-cut-dialog.kb-guide-article {
-  padding: 20px 16px;
+  padding: var(--kb-glass-space-l) var(--kb-glass-space-m);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-guide-section {
@@ -542,30 +538,18 @@
 }
 
 :where(:root[data-kb-layout='phone']) .kb-guide-section + .kb-guide-section {
-  margin-top: 32px;
-  padding-top: 28px;
-}
-
-:where(:root[data-kb-layout='phone']) .kb-guide-section-title {
-  font-size: var(--kb-glass-size-display-m);
-}
-
-:where(:root[data-kb-layout='phone']) .kb-guide-prose,
-:where(:root[data-kb-layout='phone']) .kb-guide-prose h3,
-:where(:root[data-kb-layout='phone']) .kb-guide-prose h4,
-:where(:root[data-kb-layout='phone']) .kb-guide-legend,
-:where(:root[data-kb-layout='phone']) .kb-guide-empty {
-  font-size: var(--kb-glass-size-phone-body);
+  margin-top: var(--kb-glass-space-xl);
+  padding-top: var(--kb-glass-space-xl);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-guide-class {
   grid-template-columns: max-content minmax(0, 1fr);
-  column-gap: 16px;
+  column-gap: var(--kb-glass-space-m);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-guide-class .kb-class-marks {
   grid-template-columns: repeat(2, 1.5rem);
-  gap: 2px;
+  gap: var(--kb-glass-space-3xs);
 }
 
 /* The phone's marks are 1.5rem cells with a 2px gap: the bar moves with them. */
@@ -579,24 +563,13 @@
 /* In rem, 24px at 100% text, so the cell grows with the text it holds and the mark stays on its fill or ground. */
 :where(:root[data-kb-layout='phone']) .kb-guide-class .kb-class-mark {
   height: 1.5rem;
-  font-size: var(--kb-glass-size-phone-small);
-}
-
-:where(:root[data-kb-layout='phone']) .kb-guide-class-name .kb-class-chip {
-  font-size: var(--kb-glass-size-phone-body);
+  font-size: var(--kb-glass-type-label-size);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-guide-grid td {
   min-width: 0;
-  padding: 8px 10px;
+  padding: var(--kb-glass-space-xs) var(--kb-glass-space-s);
 }
-
-:where(:root[data-kb-layout='phone']) .kb-guide-hint-label,
-:where(:root[data-kb-layout='phone']) .kb-guide-table thead th,
-:where(:root[data-kb-layout='phone']) .kb-guide-grid th {
-  font-size: var(--kb-glass-size-phone-small);
-}
-
 
 .kb-guide-toc a:hover {
   color: var(--kb-glass-text-hi);

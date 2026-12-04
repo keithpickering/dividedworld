@@ -12,6 +12,7 @@
  * place plus a shift), and the heading is as wide as its words, not the page, so it is held to its y and height.
  */
 import type { BoardManifest } from '../board-match.ts';
+import { withMoves, type Moves } from '../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '03-updates',
@@ -60,4 +61,30 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 11; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The post's headline is the `headline` role, 52px for the board's 64px (design section 17): its box is 13.3px shorter (one line of 1.0, not 1.02) and the words stand 8px narrower where the post's side padding is
+ *    the 2xl step (48px for 44px, so every part inside the post stands 4px further right, and the byline's name 2px: its gap to the picture is the m step, 16px for 18px). The post's top padding is the xl step (32px for 36px),
+ *    so the byline stands 4px higher; the headline's margin above is the l step (24px for 26px), so it stands 6px higher. What stands under it, each by the steps between: the time, 17.3px higher (the headline's 6px and 13.3px,
+ *    less 2px: its margin under is the xs step, 8px for 6px); the changes' head 19.3px higher (the time's 17.3px, 2px more for the paragraph's margin above and 2px for its first block's margin under, both the m step,
+ *    16px for 18px, less 2px, since the head's margin above is the xl step, 32px for 30px, plus 2px); the note 11.3px higher (the head's 19.3px, less 8px: the list's items' margins are the xs step, 8px for 6px, +4px over its
+ *    three items, the actions' margin is the xl step, +2px, their padding the l step, 24px for 20px, +4px, and the note's own margin is the m step, 16px for 18px, -2px).
+ *  - The lede's margin is the l step (24px for 20px): 4px lower. An archive entry's title is the `read` role at the `snug` leading and its padding the m step (16px for 14px): each entry is 1.8px to 2.8px taller.
+ */
+const SCALES: Moves = {
+  lead: { y: 4 },
+  archive: { height: 2.8 },
+  'archive-1': { height: 1.8 },
+  'archive-2': { y: 1.8 },
+  'archive-3': { y: 1.4 },
+  'archive-4': { y: 1, height: 1.8 },
+  post: { height: -11.2 },
+  'post-by': { x: 2, y: -4 },
+  'post-title': { x: 4, y: -6, width: -8, height: -13.3, size: 52 },
+  'post-time': { x: 4, y: -17.3, width: 3.4 },
+  'post-changed': { x: 4, y: -19.2, width: -8 },
+  'post-note': { x: 4, y: -11.2 },
+};
+
+export default withMoves(manifest, SCALES);

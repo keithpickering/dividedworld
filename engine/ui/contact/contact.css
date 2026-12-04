@@ -19,11 +19,11 @@
 }
 
 .kb-contact-link {
-  /* Level with the label's first line: the label sits 12px down and the address 10px, where a button's own height carries it. */
+  /* Level with the label's first line: the label sits 12px down and the address 12px, the s step for the 10px it was (a button's own height carries it, where this is a link). */
   display: inline-block;
-  margin-top: 10px;
-  font-size: var(--kb-glass-size-lead);
-  font-weight: 700;
+  margin-top: var(--kb-glass-space-s);
+  font-size: var(--kb-glass-type-lead-size);
+  font-weight: var(--kb-glass-weight-strong);
   line-height: normal;
   color: var(--kb-glass-pale);
   text-underline-offset: 4px;
@@ -37,5 +37,4 @@
 
 :where(:root[data-kb-layout='phone']) .kb-contact-link {
   margin-top: 0;
-  font-size: var(--kb-glass-size-phone-display);
 }

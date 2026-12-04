@@ -6,7 +6,7 @@
 
 .kb-updates-by {
   display: flex;
-  gap: 18px;
+  gap: var(--kb-glass-space-m);
   align-items: center;
 }
 
@@ -33,35 +33,25 @@
 
 .kb-updates-ava-none {
   font-family: var(--kb-glass-font-display);
-  font-size: 2.125rem;
-  line-height: 1;
+  font-size: var(--kb-glass-type-title-size);
+  line-height: var(--kb-glass-leading-solid);
   color: var(--kb-glass-text-2);
 }
 
 .kb-updates-name {
   display: block;
   font-family: var(--kb-glass-font-display);
-  font-size: 2.125rem;
-  font-weight: 400;
-  line-height: 1;
-  letter-spacing: 0.5px;
+  font-size: var(--kb-glass-type-title-size);
+  font-weight: var(--kb-glass-weight-display);
+  line-height: var(--kb-glass-leading-solid);
+  letter-spacing: var(--kb-glass-tracking-hair);
   text-transform: uppercase;
   color: var(--kb-glass-text);
 }
 
 .kb-updates-tagline {
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
+  font-size: var(--kb-glass-type-body-size);
   color: var(--kb-glass-text-2);
-}
-
-:where(:root[data-kb-layout='phone']) .kb-updates-tagline {
-  font-size: var(--kb-glass-size-phone-body);
-}
-
-:where(:root[data-kb-layout='phone']) .kb-updates-name,
-:where(:root[data-kb-layout='phone']) .kb-updates-ava-none {
-  font-size: var(--kb-glass-size-display-s);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-updates-ava {

@@ -36,9 +36,12 @@ const manifest: BoardManifest = {
  * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
  * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
  *  - The page's top padding is the l step (24px for 27px): the title stands 3px higher.
+ *  - The address is the `strong` weight (800 for the board's 700), its words 4.3px wider, and its margin is the s step (12px for 10px), so it stands 2px lower.
  */
 const SCALES: Moves = {
   title: { y: -3 },
+  'email-label': { height: 2 },
+  email: { y: 2, width: 4.3, weight: 800 },
 };
 
 export default withMoves(manifest, SCALES);

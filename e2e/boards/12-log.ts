@@ -23,6 +23,7 @@
  * The tabs are held to their y and height, not their x or width.
  */
 import type { BoardManifest } from '../board-match.ts';
+import { withMoves, type Moves } from '../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '12-log',
@@ -78,4 +79,24 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 11; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The table's top margin is the 2xl step (48px for 46px) and its heads are tracked at the `label` step (0.09em, 1.8px for 2px): the table and every row stand 2px lower; the table is 7.5px taller (the `open` leading, 1.5 for
+ *    1.4, on the rows' lines, and the s step of padding, 12px for 10px). The cells' 700 is the `strong` weight (800), and the foot stands 13.5px lower under the taller table.
+ */
+const SCALES: Moves = {
+  table: { y: 2, height: 7.5 },
+  'head-when': { y: 2 },
+  'head-what': { y: 2 },
+  'head-details': { y: 2 },
+  'head-aura': { y: 2 },
+  'head-wallet': { y: 2 },
+  'row-when': { y: 2 },
+  'row-what': { y: 2 },
+  'row-details': { y: 2 },
+  'row-aura': { y: 2, weight: 800 },
+  'row-wallet': { y: 2, weight: 800 },
+};
+
+export default withMoves(manifest, SCALES);

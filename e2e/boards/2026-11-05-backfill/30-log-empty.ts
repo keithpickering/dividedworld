@@ -9,6 +9,7 @@
  * settlement's own time, which the story sets from when it is drawn, so its words are not compared, only its place; the dash in the Wallet column is the board's.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
+import { withMoves, type Moves } from '../../board-moves.ts';
 
 /** How much lower the page head's clearance stands what is under the title than the board draws it (board 12's). The table's is 10px since the clearance is 32px, where it was 36 (the spacing scale, docs/plans/2026-12-03-glass-language-design.md section 10): it stood 22px lower, and its parts' own shifts still follow. */
 const LEAD = { y: 19 } as const;
@@ -45,4 +46,18 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 11; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The table's top margin is the 2xl step (48px for 46px) and its heads are tracked at the `label` step: the table, its heads and its rows stand 2px lower; the foot 6px (the `open` leading, 1.5 for 1.4, on the lines above it).
+ */
+const SCALES: Moves = {
+  table: { y: 2 },
+  'head-when': { y: 2 },
+  'head-what': { y: 2 },
+  'head-details': { y: 2 },
+  'row-what': { y: 2 },
+  'row-details': { y: 2 },
+};
+
+export default withMoves(manifest, SCALES);
