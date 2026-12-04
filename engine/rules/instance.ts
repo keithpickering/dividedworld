@@ -9,6 +9,7 @@ import { ALERT_KINDS } from './alerts.ts';
 import { JOBS } from './jobs.ts';
 import type { AnonymousPoster, Beat, DeveloperPersona, EconomyRead, Instance, Persona, Settings, QuizQuestion, Span, StockLines, SystemContent } from './types.ts';
 import { DIGEST_MOST } from '../system/digest.ts';
+import { CATCH_UP_DAYS } from '../system/meeting.ts';
 import { BEAT_KEY, conditionProblem, dueProblem } from '../system/conditions.ts';
 import { ANNOUNCE_MOST, LEAD_IN_BRIEF_MOST, MOOD_MOST, PITCH_MOST, PUSH_MOST } from '../system/beats.ts';
 import { MOVE_KINDS } from '../system/moves.ts';
@@ -503,6 +504,8 @@ const SETTINGS: { readonly [K in keyof Settings]-?: (v: unknown) => string | nul
   farewellWindowHours: whole(1, 'hours', 720),
   /** A week at most: how long a meeting's talking point is read by a persona's posts, counted from the meeting's slot. SQL's settings_held holds the same. */
   talkingPointsHours: whole(1, 'hours', 168),
+  /** A meeting at least every CATCH_UP_DAYS days, the days a meeting's window reaches back (SQL's settings_held holds the same, 7). */
+  meetingFloorDays: whole(1, 'days', CATCH_UP_DAYS),
   /** A bundle holds one to sixteen parts, as SQL's settings_held holds: a composed bundle is bounded by a setting, never by what a model proposes. */
   bundleMostParts: whole(1, 'parts', 16),
   bundleAuthoredMostParts: whole(1, 'parts', 16),
@@ -574,6 +577,11 @@ export function settingsProblems(settings: Settings): string[] {
   // A character never Turns twice within one settlement window (#931): the cooldown covers the window, as SQL's settings_held holds it (0399).
   if (isSpan(settings.turnCooldown) && isSpan(settings.settlementLength) && !cooldownCoversWindow(settings.turnCooldown, settings.settlementLength)) {
     out.push(`setting "turnCooldown" is ${JSON.stringify(settings.turnCooldown)}; it must be a span no shorter than settlementLength (${spanWords(settings.settlementLength)}), a month counting 28 days in the cooldown and 31 in the window`);
+  }
+  // The Boss's word must not lapse between two meetings held on time: the floor's days and six hours of margin (SQL holds each row alone; this is the pair).
+  if (isWhole(settings.meetingFloorDays, 1) && isWhole(settings.talkingPointsHours, 1)) {
+    const least = settings.meetingFloorDays * 24 + 6;
+    if (settings.talkingPointsHours < least) out.push(`setting "talkingPointsHours" is ${settings.talkingPointsHours}; it must be at least ${least} hours (meetingFloorDays * 24 + 6)`);
   }
   // No sentence relates the window to the floor: SQL's settings_held checks each row alone, and writeTokensMost computes the most from the pair, never
   // below 1, so no pair of valid rows stops the instance (design section 4; the owner's answer on #582).

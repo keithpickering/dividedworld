@@ -224,3 +224,11 @@ test('Laugh Track\'s mark is set, the dropped numbers are gone, and every held n
   for (const key of ['laughTrack.dwellMs', 'laughTrack.band', 'laughTrack.airMs', 'laughTrack.holdMs']) assert.equal(key in held, false, key);
   for (const r of laughTrack.screenReads as readonly { key: string; min: number; max: number }[]) assert.ok(held[r.key]! >= r.min && held[r.key]! <= r.max, r.key);
 });
+
+test('the Boss meets at least every third day, and its word outlasts the floor', () => {
+  assert.equal(defaults.meetingFloorDays, 3);
+  assert.equal(defaults.talkingPointsHours, 96);
+  assert.ok(defaults.talkingPointsHours >= defaults.meetingFloorDays * 24 + 6);
+  assert.equal(playtest.meetingFloorDays, defaults.meetingFloorDays);
+  assert.equal(playtest.talkingPointsHours, defaults.talkingPointsHours);
+});

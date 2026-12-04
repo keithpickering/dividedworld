@@ -75,6 +75,7 @@ const settings: Settings = {
   bundleMostParts: 4,
   farewellWindowHours: 36,
   talkingPointsHours: 30,
+  meetingFloorDays: 1,
   bundleAuthoredMostParts: 8,
   digestExcerpts: 8,
   digestConversations: 6,
@@ -1330,8 +1331,18 @@ test('each reach\'s least rarity and longest time are settings', () => {
 });
 
 test('talkingPointsHours is a whole number of hours from 1 to 168', () => {
-  for (const good of [1, 30, 168]) assert.deepEqual(settingsProblems({ ...settings, talkingPointsHours: good }), [], String(good));
+  for (const good of [30, 168]) assert.deepEqual(settingsProblems({ ...settings, talkingPointsHours: good }), [], String(good));
   for (const bad of [0, 169, 1.5, '30', null, true]) assert.match(settingsProblems({ ...settings, talkingPointsHours: bad as never }).join('\n'), /setting "talkingPointsHours"/, String(bad));
+});
+
+test('meetingFloorDays is a whole number of days from 1 to the catch-up days, and the Boss\'s word outlasts it', () => {
+  for (const good of [1, 3, 6]) assert.deepEqual(settingsProblems({ ...settings, meetingFloorDays: good, talkingPointsHours: good * 24 + 6 }), [], String(good));
+  // A floor of 7 passes its own rule, but the word's week ceiling (168 hours) is under 7 * 24 + 6: the pair is always named.
+  assert.match(settingsProblems({ ...settings, meetingFloorDays: 7, talkingPointsHours: 168 }).join('\n'), /setting "talkingPointsHours"/);
+  for (const bad of [0, 8, 1.5, '3', null, true]) assert.match(settingsProblems({ ...settings, meetingFloorDays: bad as never }).join('\n'), /setting "meetingFloorDays"/, String(bad));
+  const lapses = settingsProblems({ ...settings, meetingFloorDays: 3, talkingPointsHours: 30 }).join('\n');
+  assert.match(lapses, /setting "talkingPointsHours" is 30; it must be at least 78 hours \(meetingFloorDays \* 24 \+ 6\)/);
+  assert.deepEqual(settingsProblems({ ...settings, meetingFloorDays: 3, talkingPointsHours: 78 }), []);
 });
 
 test('jobGraceMinutes is keyed by job name, each a whole number of minutes from 1 to 1440', () => {
