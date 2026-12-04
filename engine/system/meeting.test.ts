@@ -393,6 +393,18 @@ test('the prompt shows each Mod: its name, career, beat preferences, pet rules, 
   assert.match(fresh, /Their beat is empty now/);
 });
 
+test('a Mod\'s memory line names no wheelhouse, even where an older stored memory carries one', () => {
+  const mod = {
+    key: M1, name: 'Sir Patrols-a-Lot', pronouns: PRONOUN_PRESETS.they, temperament: 'fussy', beats: [], petRules: [],
+    career: { led: [], offices: [] }, notes: [], memory: memoryOf('birdwatching', { wheelhouse: ['speedruns'] }),
+    granted: 3, unspent: 1, boards: [], order: null,
+  };
+  const facts = { boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, posting: [], system: testSystem, settings, phase: ctx().phase, bank: 2, successorAllowed: true, roster: [], notes: [], career: { led: [], offices: [] }, characterName: () => 'someone' };
+  const text = meetingSystemPrompt({ ...facts, mods: [mod] });
+  assert.ok(text.includes('Their memory: hobby birdwatching'));
+  assert.ok(!text.includes('wheelhouse: speedruns'), 'no wheelhouse line');
+});
+
 test('a Mod\'s section is written with its own pronouns: they/them reads "Their beat now", it/its "Its beat now", and the heading and the roster carry the label', () => {
   const mod = {
     key: M1, name: 'Sir Patrols-a-Lot', pronouns: PRONOUN_PRESETS.they, temperament: 'fussy', beats: [], petRules: [],

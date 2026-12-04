@@ -17,7 +17,8 @@
  *   recorded. Nothing private is read to keep or refresh an opinion: the Boss does not know who
  *   owns a mask, and its grudges land on masks.
  * - Memory is read at every meeting, so each list is capped by a setting (`memoryOpinions`,
- *   `memoryGrudges`, `memoryWheelhouse`, `memoryRealWorld`). A list over its cap keeps its first
+ *   `memoryGrudges`, `memoryRealWorld`; `memoryWheelhouse` stays in the caps' shape, unread, and the
+ *   wheelhouse itself is never written: a stored one is dropped here). A list over its cap keeps its first
  *   N entries (the prompt asks the model to order each list most important first) and records one
  *   trim. That is trimming at any overshoot, never rejection: dropping the tail of a memory list
  *   invents nothing.
@@ -50,11 +51,17 @@ export interface Opinion {
   /** -5 (loathes) to 5 (adores). */
   readonly score: number;
   readonly note: string;
+  /** The Act it rests on, one the day's record showed; absent on an entry from before the diary. */
+  readonly act?: string;
+  /** The ISO day it was set or last revised; absent on an entry from before the diary. */
+  readonly at?: string;
 }
 
 export interface Grudge {
   readonly character: string;
   readonly note: string;
+  readonly act?: string;
+  readonly at?: string;
 }
 
 export interface Memory {
@@ -62,8 +69,8 @@ export interface Memory {
   readonly hobby: { readonly name: string; readonly since: string; readonly from: string };
   readonly opinions: readonly Opinion[];
   readonly grudges: readonly Grudge[];
-  /** Subjects in the userbase's wheelhouse it has learned. */
-  readonly wheelhouse: readonly string[];
+  /** Never written now: a stored version from before the diary may still carry it, and `repairMemory` drops it. */
+  readonly wheelhouse?: readonly string[];
   /** Real-world subjects it leaves alone. */
   readonly realWorld: readonly string[];
   /** Part 4's threads on thin ice; empty in Part 1. */
@@ -75,7 +82,10 @@ const text = (maxLength: number): Rule => ({ type: 'string', maxLength, minLengt
 /** The bounds the meeting's prompt states and `MEMORY_RULE` holds: a hobby's name and a mark, in characters. */
 export const MEMORY_MOST = { hobbyName: 80, mark: 120 } as const;
 
-/** The rule `models()` repairs a memory answer with. The score's range is held by `repairMemory`. */
+/**
+ * The rule `models()` repairs a memory answer with, and the provider's schema is cut from (the meeting's property budget is pinned, so it
+ * carries no field more than the answer needs). The score's range is held by `repairMemory`.
+ */
 export const MEMORY_RULE: Rule = {
   type: 'object',
   fields: {
@@ -85,6 +95,24 @@ export const MEMORY_RULE: Rule = {
     wheelhouse: { type: 'list', of: text(120) },
     realWorld: { type: 'list', of: text(120) },
     marks: { type: 'list', of: text(MEMORY_MOST.mark), optional: true },
+  },
+};
+
+/**
+ * What `repairMemory` repairs with: `MEMORY_RULE` where a memory from before the diary has a wheelhouse and no dates, and one after it has dates, a
+ * cited Act and no wheelhouse. Never sent to a provider, so its optional fields cost no schema budget.
+ */
+const entry = (fields: Readonly<Record<string, Rule>>): Rule => ({
+  type: 'object',
+  fields: { ...fields, act: { type: 'string', maxLength: 64, optional: true }, at: { type: 'string', maxLength: 40, optional: true } },
+});
+const REPAIR_RULE: Rule = {
+  type: 'object',
+  fields: {
+    ...(MEMORY_RULE as Extract<Rule, { type: 'object' }>).fields,
+    opinions: { type: 'list', of: entry({ character: text(64), score: { type: 'number' }, note: { type: 'string', maxLength: 300 } }) },
+    grudges: { type: 'list', of: entry({ character: text(64), note: { type: 'string', maxLength: 300 } }) },
+    wheelhouse: { type: 'list', of: text(120), optional: true },
   },
 };
 
@@ -102,10 +130,10 @@ export type RepairedMemory =
 
 /** The Boss's own answer, repaired. */
 export function repairMemory(raw: unknown, isPublic: (character: string) => boolean, caps: MemoryCaps): RepairedMemory {
-  const made: Repaired = repair(raw, MEMORY_RULE);
+  const made: Repaired = repair(raw, REPAIR_RULE);
   if (!made.ok) return made;
   const trims: Trim[] = [...made.trims];
-  const given = made.value as Omit<Memory, 'marks'> & { marks?: string[] };
+  const { wheelhouse: _gone, ...given } = made.value as Omit<Memory, 'marks'> & { marks?: string[] };
 
   // An opinion: its score rounded and clamped, and a character not public dropped. A trim's `before` and
   // `after` are the score for a clamp, and 1 and 0 for a drop.
@@ -125,7 +153,7 @@ export function repairMemory(raw: unknown, isPublic: (character: string) => bool
     opined.add(o.character);
     const score = Math.min(SCORE_MAX, Math.max(SCORE_MIN, Math.round(o.score)));
     if (score !== o.score) trims.push({ path: `${path}.score`, predicate: `between(${SCORE_MIN}, ${SCORE_MAX})`, before: o.score, after: score });
-    opinions.push({ character: o.character, score, note: o.note });
+    opinions.push({ ...o, score });
   });
   const grudges: Grudge[] = [];
   const grudged = new Set<string>();
@@ -150,9 +178,128 @@ export function repairMemory(raw: unknown, isPublic: (character: string) => bool
       ...given,
       opinions: cap('opinions', opinions, caps.memoryOpinions),
       grudges: cap('grudges', grudges, caps.memoryGrudges),
-      wheelhouse: cap('wheelhouse', given.wheelhouse, caps.memoryWheelhouse),
       realWorld: cap('realWorld', given.realWorld, caps.memoryRealWorld),
       marks: given.marks ?? [],
+    },
+    trims,
+  };
+}
+
+/**
+ * What a persona's recap may change in its memory (staff recap design, section 1): an entry set or revised, an entry
+ * dropped, the hobby replaced, the real-world list answered whole. Everything it does not name stays as it was.
+ */
+export interface MemoryChanges {
+  readonly opinions?: readonly { readonly character: string; readonly score: number; readonly note: string; readonly act?: string }[];
+  readonly grudges?: readonly { readonly character: string; readonly note: string; readonly act?: string }[];
+  readonly dropOpinions?: readonly string[];
+  readonly dropGrudges?: readonly string[];
+  readonly hobby?: Memory['hobby'];
+  readonly realWorld?: readonly string[];
+}
+
+/**
+ * The rule the recap's memory changes are repaired with. The counts (`changesMost`, the caps) are held by `applyChanges`,
+ * which trims and records them; a bound overshot by a little never costs the answer.
+ */
+export const CHANGES_RULE: Rule = {
+  type: 'object',
+  fields: {
+    opinions: { type: 'list', optional: true, of: { type: 'object', fields: { character: text(64), score: { type: 'number' }, note: { type: 'string', maxLength: 300 }, act: { type: 'string', maxLength: 64, optional: true } } } },
+    grudges: { type: 'list', optional: true, of: { type: 'object', fields: { character: text(64), note: { type: 'string', maxLength: 300 }, act: { type: 'string', maxLength: 64, optional: true } } } },
+    dropOpinions: { type: 'list', optional: true, of: text(64) },
+    dropGrudges: { type: 'list', optional: true, of: text(64) },
+    hobby: { type: 'object', optional: true, fields: { name: text(MEMORY_MOST.hobbyName), since: text(40), from: text(120) } },
+    realWorld: { type: 'list', optional: true, of: text(120) },
+  },
+};
+
+/**
+ * A memory with a recap's changes applied. Pure. A set replaces the entry for its character or adds one, stamped
+ * `at: o.day`; its `act` stays only where `o.shown` holds it (else the entry stands without it and the drop is
+ * recorded). Sets and drops together past `changesMost` keep the first ones, in the order opinions, grudges, drops, and
+ * record one trim. A character not public is dropped and recorded as `repairMemory` does, a score is rounded and
+ * clamped, and a list past its cap loses its oldest-set entries (an entry with no `at` is the oldest). Every entry the
+ * changes do not name is returned as it was. With no memory the base is empty, its hobby the changes' or a placeholder.
+ */
+export function applyChanges(
+  memory: Memory | null,
+  changes: MemoryChanges,
+  o: { day: string; shown: ReadonlySet<string>; isPublic: (character: string) => boolean; caps: MemoryCaps; changesMost: number },
+): { memory: Memory; trims: Trim[] } {
+  const trims: Trim[] = [];
+  const { wheelhouse: _gone, ...base } = memory ?? { hobby: changes.hobby ?? { name: 'none yet', since: o.day, from: 'nothing in particular' }, opinions: [], grudges: [], realWorld: [], marks: [] } as Memory;
+
+  // The changes, in the order that decides which are kept: the index each had in its own list is its path.
+  type Op =
+    | { kind: 'opinion'; i: number; set: NonNullable<MemoryChanges['opinions']>[number] }
+    | { kind: 'grudge'; i: number; set: NonNullable<MemoryChanges['grudges']>[number] }
+    | { kind: 'dropOpinion'; character: string }
+    | { kind: 'dropGrudge'; character: string };
+  const ops: Op[] = [
+    ...(changes.opinions ?? []).map((set, i): Op => ({ kind: 'opinion', i, set })),
+    ...(changes.grudges ?? []).map((set, i): Op => ({ kind: 'grudge', i, set })),
+    ...(changes.dropOpinions ?? []).map((character): Op => ({ kind: 'dropOpinion', character })),
+    ...(changes.dropGrudges ?? []).map((character): Op => ({ kind: 'dropGrudge', character })),
+  ];
+  if (ops.length > o.changesMost) trims.push({ path: 'changes', predicate: `atMost(${o.changesMost})`, before: ops.length, after: o.changesMost });
+
+  let opinions: Opinion[] = [...base.opinions];
+  let grudges: Grudge[] = [...base.grudges];
+  const put = <T extends { character: string }>(list: T[], entry: T): T[] => {
+    const at = list.findIndex((e) => e.character === entry.character);
+    if (at < 0) return [...list, entry];
+    return list.map((e, i) => (i === at ? entry : e));
+  };
+  // The act is kept only when the day's record showed it; the entry stands either way.
+  const cited = (path: string, act: string | undefined): { act?: string } => {
+    if (act === undefined) return {};
+    if (o.shown.has(act)) return { act };
+    trims.push({ path: `${path}.act`, predicate: 'shownAct', before: 1, after: 0 });
+    return {};
+  };
+
+  for (const op of ops.slice(0, o.changesMost)) {
+    if (op.kind === 'opinion') {
+      const path = `opinions[${op.i}]`;
+      if (!o.isPublic(op.set.character)) {
+        trims.push({ path, predicate: 'publicCharacter', before: 1, after: 0 });
+        continue;
+      }
+      const score = Math.min(SCORE_MAX, Math.max(SCORE_MIN, Math.round(op.set.score)));
+      if (score !== op.set.score) trims.push({ path: `${path}.score`, predicate: `between(${SCORE_MIN}, ${SCORE_MAX})`, before: op.set.score, after: score });
+      opinions = put(opinions, { character: op.set.character, score, note: op.set.note, ...cited(path, op.set.act), at: o.day });
+    } else if (op.kind === 'grudge') {
+      const path = `grudges[${op.i}]`;
+      if (!o.isPublic(op.set.character)) {
+        trims.push({ path, predicate: 'publicCharacter', before: 1, after: 0 });
+        continue;
+      }
+      grudges = put(grudges, { character: op.set.character, note: op.set.note, ...cited(path, op.set.act), at: o.day });
+    } else if (op.kind === 'dropOpinion') opinions = opinions.filter((e) => e.character !== op.character);
+    else grudges = grudges.filter((e) => e.character !== op.character);
+  }
+
+  // A list past its cap loses the entries set longest ago (none dated is the oldest; ties go to the earlier in the list).
+  const cap = <T extends { at?: string }>(path: string, list: T[], max: number): T[] => {
+    if (list.length <= max) return list;
+    trims.push({ path, predicate: `atMost(${max})`, before: list.length, after: max });
+    const drop = new Set(list.map((e, i) => ({ e, i })).sort((a, b) => (a.e.at ?? '').localeCompare(b.e.at ?? '') || a.i - b.i).slice(0, list.length - max).map((x) => x.e));
+    return list.filter((e) => !drop.has(e));
+  };
+  let realWorld: readonly string[] = changes.realWorld ?? base.realWorld;
+  if (realWorld.length > o.caps.memoryRealWorld) {
+    trims.push({ path: 'realWorld', predicate: `atMost(${o.caps.memoryRealWorld})`, before: realWorld.length, after: o.caps.memoryRealWorld });
+    realWorld = realWorld.slice(0, o.caps.memoryRealWorld);
+  }
+  return {
+    memory: {
+      ...base,
+      hobby: changes.hobby ?? base.hobby,
+      opinions: cap('opinions', opinions, o.caps.memoryOpinions),
+      grudges: cap('grudges', grudges, o.caps.memoryGrudges),
+      realWorld,
+      marks: base.marks,
     },
     trims,
   };

@@ -588,7 +588,6 @@ function modMemoryText(memory: Memory | null, name: (id: string) => string, w: R
   const parts = [`hobby ${oneLineText(memory.hobby.name, 80)}`];
   if (memory.opinions.length) parts.push(`opinions: ${memory.opinions.map((o) => `${name(o.character)} ${o.score} (${oneLineText(o.note, 120)})`).join('; ')}`);
   if (memory.grudges.length) parts.push(`grudges: ${memory.grudges.map((g) => `${name(g.character)} (${oneLineText(g.note, 120)})`).join('; ')}`);
-  if (memory.wheelhouse.length) parts.push(`wheelhouse: ${memory.wheelhouse.map((w) => oneLineText(w, 80)).join('; ')}`);
   if (memory.realWorld.length) parts.push(`leaves alone: ${memory.realWorld.map((w) => oneLineText(w, 80)).join('; ')}`);
   return `${w.Their} memory: ${parts.join('. ')}.`;
 }
