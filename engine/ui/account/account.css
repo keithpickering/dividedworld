@@ -79,7 +79,6 @@
   max-width: 680px;
   margin: 0 0 var(--kb-glass-space-l);
   font-size: var(--kb-glass-type-body-size);
-  font-weight: var(--kb-glass-weight-regular);
   line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text);
 }
@@ -190,7 +189,6 @@
 .kb-acct-foot {
   margin: var(--kb-glass-space-l) 0 0;
   font-size: var(--kb-glass-type-body-size);
-  font-weight: var(--kb-glass-weight-regular);
   color: var(--kb-glass-text-2);
 }
 
@@ -239,6 +237,7 @@
   background: var(--kb-glass-field);
   font-family: var(--kb-glass-font-body);
   font-size: var(--kb-glass-type-body-size);
+  /* A field does not inherit the glass's weight (a control keeps the browser's own, 400), so it names the regular one. */
   font-weight: var(--kb-glass-weight-regular);
   color: var(--kb-glass-text);
 }
@@ -287,7 +286,6 @@
   padding-left: var(--kb-glass-space-m);
   border-left: 3px solid var(--kb-glass-neon);
   font-size: var(--kb-glass-type-body-size);
-  font-weight: var(--kb-glass-weight-regular);
   line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text);
 }
@@ -302,7 +300,6 @@
   min-height: 1.5em;
   margin: var(--kb-glass-space-xs) 0 0;
   font-size: var(--kb-glass-type-body-size);
-  font-weight: var(--kb-glass-weight-regular);
   color: var(--kb-glass-neon-text);
 }
 

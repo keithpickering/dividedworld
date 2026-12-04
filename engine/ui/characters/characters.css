@@ -32,7 +32,6 @@
   max-width: 680px;
   margin: var(--kb-glass-space-m) 0 0;
   font-size: var(--kb-glass-type-body-size);
-  font-weight: var(--kb-glass-weight-regular);
   line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text);
 }
@@ -278,7 +277,6 @@
 
 .kb-roster-rank {
   font-size: var(--kb-glass-type-body-size);
-  font-weight: var(--kb-glass-weight-regular);
   line-height: var(--kb-glass-leading-snug);
   color: var(--kb-glass-text-2);
 }
@@ -287,7 +285,6 @@
   max-width: 100%;
   margin-top: auto;
   font-size: var(--kb-glass-type-body-size);
-  font-weight: var(--kb-glass-weight-regular);
   line-height: var(--kb-glass-leading-snug);
   color: var(--kb-glass-text-2);
 }
@@ -337,7 +334,6 @@
   bottom: 16px;
   text-align: center;
   font-size: var(--kb-glass-type-label-size);
-  font-weight: var(--kb-glass-weight-regular);
   color: var(--kb-glass-text-2);
   pointer-events: none;
 }
@@ -394,7 +390,6 @@
   row-gap: var(--kb-glass-space-xs);
   margin: 0;
   font-size: var(--kb-glass-type-body-size);
-  font-weight: var(--kb-glass-weight-regular);
   line-height: var(--kb-glass-leading-snug);
 }
 
@@ -447,7 +442,6 @@
 .kb-turn-pending {
   margin: 0;
   font-size: var(--kb-glass-type-body-size);
-  font-weight: var(--kb-glass-weight-regular);
   line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text);
 }
@@ -504,7 +498,6 @@
   justify-content: space-between;
   align-items: center;
   font-size: var(--kb-glass-type-body-size);
-  font-weight: var(--kb-glass-weight-regular);
   color: var(--kb-glass-text-2);
 }
 
@@ -915,7 +908,6 @@
 .kb-class-description,
 .kb-class-hurt {
   font-size: var(--kb-glass-type-body-size);
-  font-weight: var(--kb-glass-weight-regular);
   line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
@@ -1196,7 +1188,6 @@
   margin: 0;
   max-width: 680px;
   font-size: var(--kb-glass-type-body-size);
-  font-weight: var(--kb-glass-weight-regular);
   line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
@@ -1220,7 +1211,6 @@
 .kb-turn-map {
   line-height: normal;
   font-size: var(--kb-glass-type-body-size);
-  font-weight: var(--kb-glass-weight-regular);
   letter-spacing: var(--kb-glass-tracking-open);
   color: var(--kb-glass-text-2);
 }
@@ -1368,7 +1358,6 @@
   margin: 0;
   max-width: 680px;
   font-size: var(--kb-glass-type-body-size);
-  font-weight: var(--kb-glass-weight-regular);
   line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text);
 }
