@@ -68,7 +68,12 @@ const manifest: BoardManifest = {
        * Docked 64px from the window's top as the board draws it, and 48px from its edge where the board draws 40: the overlay's side padding is the spacing scale's `2xl` step (48px;
        * the mapping's step for a 40px length), so the dialog stands 8px left of the board's (docs/plans/2026-12-03-glass-language-design.md section 10). Its height is the card's own form's (below).
        * Its own side room is the `l` step, 24px where the board draws 28 (`xl`, 32px, would wrap the six swatches), so what stands in it is a further 4px left, to 13px in all, and its
-       * words and rows are 10px wider than the board's 362px. Its top room is the `xl` step, 32px where the board draws 28, so the bar's words stand 4px lower.
+       * words and rows are 10px wider than the board's 362px (the `l` step takes 4px from each side, where the tree before the scales was 2px wider than the board's). Its top room is the `xl` step, 32px where the board draws 28, so the bar's words stand 4px lower:
+       * the kicker and the title were 1px higher than the board's, and are 3px lower now (3 and 2.8, the line boxes' own half-leading).
+       * The target line moved 2px, from 6.8 below the board's to 8.8 (not 4: the bar's 4px, and 2px back from the form's top margin, the `m` step, 16px where it was 18; it was held within the 8px and had no shift).
+       * The message box is 2.3px shorter and its hint and count 2.1px shorter: the `snug` leading, 25.2px a line where they were 27.3px (3 lines in the box, 6.3px, and its padding the `s` step, 12px where it was 10, 4px back); the cost rows are 5.8px
+       * wider than the board's (the same side room; they were 2.2px narrower).
+       * Held from the picture at 1440 (e2e/report/boards/05-cards-play form/build.png): the target line wraps to two lines as the board's does, nothing wrapped or moved under the title, the six swatches stand in one row.
        */
       { id: 'dialog', role: 'dialog', name: 'Whoops!', box: 'position', buildShift: { x: -8 } },
       { id: 'kicker', role: 'text', name: 'Play a card', within: 'dialog', box: 'position', buildShift: { x: -13, y: 3 } },
