@@ -53,11 +53,17 @@ const manifest: BoardManifest = {
  * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
  *  - The page's top padding is the l step (24px for 27px): the title stands 3px higher, and the email's label 5px (3px, and its box is taller by the `snug` leading, 1.2 for 1.1).
  *  - Reach a person's 700 is the `strong` weight (800).
+ *  - The aside's column gap is the `4xl` step (96px for the board's 126px: the nearest step breaks nothing, so no sum of steps keeps the 30px): the aside and all it holds stand 30px nearer the form.
  */
 const SCALES: Moves = {
   title: { y: -3 },
   'email-label': { y: -5 },
-  reach: { weight: 800 },
+  reach: { x: -30, weight: 800 },
+  aside: { x: -30 },
+  'back-heading': { x: -30 },
+  'back-text': { x: -30 },
+  'stuck-heading': { x: -30 },
+  'stuck-text': { x: -30 },
 };
 
 export default withMoves(manifest, SCALES);

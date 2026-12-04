@@ -408,8 +408,8 @@
 .kb-door {
   display: grid;
   grid-template-columns: minmax(0, 680px) minmax(0, 420px);
-  /* The board's 126px: the 4xl step and the xl step less a 3xs, since the step alone (96px) would bring the aside 30px nearer the form (docs/plans/2026-12-03-glass-language-design.md section 10). */
-  column-gap: calc(var(--kb-glass-space-4xl) + var(--kb-glass-space-xl) - var(--kb-glass-space-3xs));
+  /* The board's 126px is the 4xl step, 96px: the aside stands 30px nearer the form than the board draws it (docs/plans/2026-12-03-glass-language-design.md section 10). */
+  column-gap: var(--kb-glass-space-4xl);
   align-items: start;
   max-width: 1226px;
   margin-top: var(--kb-glass-space-xl);
