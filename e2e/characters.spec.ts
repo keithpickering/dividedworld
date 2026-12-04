@@ -331,6 +331,20 @@ test('on a phone the Turn shows one class card and a peek, a swipe snaps to the 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
 
+/* A press target: the class arrows are never under 44px square, on a phone or at 1440, whatever the text size (the glyph's role may shrink, the box does not). */
+for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+  test(`at ${width} the class arrows are at least 44px square`, async ({ page }) => {
+    const dialog = await openTurnAt(page, width, height);
+    const arrows = classGroup(dialog).locator('.kb-class-arrow');
+    await expect(arrows).toHaveCount(2);
+    for (const i of [0, 1]) {
+      const box = (await arrows.nth(i).boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+  });
+}
+
 test('on a phone the arrow keys carry the choice to the Tweener and the row follows it', async ({ page }) => {
   const dialog = await openTurnAt(page, 390, 844);
   const group = classGroup(dialog);
