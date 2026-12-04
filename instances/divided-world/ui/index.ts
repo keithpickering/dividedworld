@@ -38,6 +38,10 @@ import pipEmpty from './pips/default-empty.svg?url';
 import gabe from './avatars/gabe.png?url';
 import fangameSquare from './avatars/fangame-square.webp?url';
 import fangamePortrait from './avatars/fangame-portrait.webp?url';
+import ontopicSquare from './avatars/ontopic-square.webp?url';
+import ontopicPortrait from './avatars/ontopic-portrait.webp?url';
+import qualityControlSquare from './avatars/quality-control-square.webp?url';
+import qualityControlPortrait from './avatars/quality-control-portrait.webp?url';
 import { hintWords } from './hint-words.ts';
 import { trapStruckWords } from './trap-words.ts';
 import { onboarding } from './onboarding.ts';
@@ -313,8 +317,12 @@ export const instanceUi: InstanceUi = Object.freeze({
   pips: Object.freeze({ default: { full: pipFull, empty: pipEmpty } }),
   /* The developer persona's picture, by the key the instance's rules name (index.ts, `developer`). */
   avatars: Object.freeze({ gabe }),
-  /* The staff personas' pictures, by roster key (FanGaME, the first Boss). */
-  staffAvatars: Object.freeze({ fangame: Object.freeze({ square: fangameSquare, portrait: fangamePortrait }) }),
+  /* The staff personas' pictures, by roster key: FanGaME, the first Boss, then ONTOPIC 5.0 and QC-1000, the first staff. */
+  staffAvatars: Object.freeze({
+    fangame: Object.freeze({ square: fangameSquare, portrait: fangamePortrait }),
+    ontopic: Object.freeze({ square: ontopicSquare, portrait: ontopicPortrait }),
+    'quality-control': Object.freeze({ square: qualityControlSquare, portrait: qualityControlPortrait }),
+  }),
   glass,
   cards: cardsUi,
   /* The row's layers, outermost first (the fold is outside all of them): each task that adds a card that covers or fills the row adds its key here. */
