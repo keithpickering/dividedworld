@@ -31,7 +31,7 @@ import { personaPrompt } from './prompt.ts';
 import { careerText, type Career } from './career.ts';
 import { MEETING_DEMAND_KINDS, demandKind, demandProblems } from './demands.ts';
 import { PROFILE_MOST, type Memory } from './memory.ts';
-import { FEELING_MOST, ITEM_MOST, REASON_MOST, diaryLines, looseEndLines, stanceLine, type DiaryDay, type LooseEndFacts, type SeeOptions } from './recap.ts';
+import { FEELING_MOST, ITEM_MOST, REASON_MOST, type WordAnswer, diaryLines, looseEndLines, stanceLine, type DiaryDay, type LooseEndFacts, type SeeOptions } from './recap.ts';
 import { PREDICATES, readParam, ruleConflict, type RuleInForce } from '../rules/predicates.ts';
 import { ASKABLE_MOVE_KINDS, ROLE, UUID, isRoleRef, machineLimits, moveKind, moveParamsProblems, readBlankOptionals, type MachineLimits, type TrophyFacts } from './moves.ts';
 import { BEAT_WHY, BUNDLE_WORDS, DUE_WHY, RECAP_MOST, announceRepair, beatsText, dependencyOrder, fillBundle, leadInText, ownRoles, plotText, pushOf, type AftermathFile, type PlannedAnnouncement, type PlannedBundle, type PlannedPart, type PlotRead, type ShownBeat } from './beats.ts';
@@ -49,7 +49,7 @@ const DAY = 24 * HOUR;
 export const GO_LIVE_MOST_MS = DAY;
 /**
  * The most days back a meeting's window starts. A meeting's window starts at the last good meeting, so the days of a failed meeting are seen by the next good one; this is how far back
- * that reaches (the owner's choice, staff reliability design D4). The digest's own per-list ceilings bound what a long window reads, so seven days reads no more than its ceilings allow.
+ * that reaches (the owner's choice, staff reliability design D4). The digest's own per-list ceilings bound what a long window reads, so seven days reads no more than its ceilings allow. It is also the most the meetingFloorDays setting may be (a floor longer than the reach would leave days no meeting sees).
  */
 export const CATCH_UP_DAYS = 7;
 /** The meltdown's last stretch, in which a Boss may name its successor. */
@@ -401,6 +401,11 @@ export interface PostingFacts {
   /** Its latest written day and its mood, as a Mod's are; null where it has none. */
   readonly day: DiaryDay | null;
   readonly mood: string | null;
+  /**
+   * Its answer to the Boss's last word (`staff_days.word_answer` and `word_reason` of its latest written day): null where no word stood for it (nothing is said), `{ answer: null }` where one stood and it gave none
+   * ("gave no answer"). Absent is null.
+   */
+  readonly word?: { readonly answer: WordAnswer | null; readonly reason: string | null } | null;
 }
 
 interface PromptBase {
@@ -408,7 +413,7 @@ interface PromptBase {
   /** The Boss's own pronouns: the persona file's, else `Settings.pronouns`, else the engine's it-set. Told to the Boss after its persona. */
   readonly bossPronouns: PronounSet;
   readonly system: Pick<SystemContent, 'nameStyleBrief' | 'realWorld' | 'offices'>;
-  readonly settings: Pick<Settings, 'structuralHoldHours' | 'talkingPointsHours' | 'boardNameMaxLength' | 'moveExpiryLeastHours' | 'reactionCap' | 'moveExpiryMostDays' | 'modBots' | 'bundleMostParts' | 'staffRequests' | 'titleMaxLength'> & { readonly economy?: Readonly<Record<string, number>> };
+  readonly settings: Pick<Settings, 'structuralHoldHours' | 'talkingPointsHours' | 'boardNameMaxLength' | 'moveExpiryLeastHours' | 'meetingFloorDays' | 'reactionCap' | 'moveExpiryMostDays' | 'modBots' | 'bundleMostParts' | 'staffRequests' | 'titleMaxLength'> & { readonly economy?: Readonly<Record<string, number>> };
   /** The Mod Bots on staff, in the order the roster lists them. */
   readonly mods: readonly ModFacts[];
   /** Every persona in a posting office (the Boss, each Mod, each member), in the roster's order: the personas the staff part writes talking points for. */
@@ -598,6 +603,9 @@ const STANCE_ABOUT: Readonly<Record<DiaryDay['stance'], string>> = { listen: 'ad
 /** One persona's stance toward the crowd as the Boss reads it about someone else: what it does, and its reason in its own words. */
 const stanceAbout = (d: DiaryDay): string => `stance toward the crowd: ${STANCE_ABOUT[d.stance]}, because: ${oneLineText(d.reason, REASON_MOST)}`;
 
+/** A persona's latest entry in the Boss's view when it writes the word: how it felt, then its stance and reason. */
+const dayAbout = (d: DiaryDay): string => `${d.feeling && oneLineText(d.feeling, FEELING_MOST) !== '' ? `Its latest entry felt: ${oneLineText(d.feeling, FEELING_MOST)}. ` : ''}Its ${stanceAbout(d)}`;
+
 /** A Mod's latest written day, in the Boss's view of it: how it felt, what it kept (its own lines), and its stance and reason. */
 function modDayLines(d: DiaryDay, w: ReturnType<typeof pronounWords>): string[] {
   return [
@@ -622,7 +630,7 @@ function modsText(f: PromptFacts): string {
     'Your Mod Bots.',
     `They are your hands on the boards, with less power than you: they act between meetings, in their own judgments, and only with a move you hand them out of your bank (an allowance), of a kind they may make (${handable.join(', ')}; every other kind stays yours), on a board of their beat ${handedText}. A Mod holds at most ${m.allowanceMost} at once, and a rule a Mod sets lasts at most ${m.ruleDaysMost} days. A move you hand away is one you do not make. What a Mod does not spend goes back to your bank before this meeting counts it, and is shown below.`,
     `Give each Mod on staff one order in "orders": {mod (its key), boards (the ids of the boards it watches), order (one line in your voice, at most ${ORDER_MOST} characters; it is read by that Mod's calls until the next meeting and never acted on), allowance (a whole number from 0 to ${m.allowanceMost})}, and nothing else: you keep no memory here, and each Mod's own recap writes its memory. Every board is on exactly one Mod's beat: a board named in two orders stays with the first, and a board you leave out is given by plain code to the Mod whose beat preferences match it, and otherwise to the Mod with the fewest boards. The allowances together are cut to what your bank holds after your own moves, from the last order backward.`,
-    `You may schedule at most ${m.patrolsPerDay} patrols today in "patrols": {mod, at (a time today, ISO 8601)}; the rest are cut from the end.`,
+    `You may schedule at most ${m.patrolsPerDay} patrols on each of the next ${f.settings.meetingFloorDays} day${f.settings.meetingFloorDays === 1 ? '' : 's'} in "patrols": {mod, at (a time within those days, ISO 8601)}; the rest are cut from the end.`,
   ];
   for (const mod of f.mods) {
     const career = careerText(mod.career);
@@ -660,8 +668,8 @@ function minutesNaming(beats: readonly ShownBeat[]): string[] {
 function pointsText(f: PromptFacts, talkingPointsHours: number): string {
   if (f.posting.length === 0) return 'No persona posts today. Do not answer with points.';
   return [
-    `Talking points. Give each persona that posts one line on the day in "points": {staff (its key), line (at most ${POINTS_MOST} characters, in your voice: its stance, who it is needling, what it defends or resents; it is read by that persona's posts for up to ${talkingPointsHours} hours, until the next meeting and never acted on)}. One line for each key; a persona you leave out has no talking points today. A point must never mention a move you are proposing or one still waiting on admins, unless it is part of an initiative you have announced (the plot so far); otherwise points speak only of what has landed. The personas that post:`,
-    ...f.posting.map((p) => `- ${p.key}: ${oneLineText(p.name, 64)} (${pronounLabel(p.pronouns)}, ${oneLineText(p.office, 20)}). Temperament: ${oneLineText(p.temperament, 200)}${p.day ? `. Its ${stanceAbout(p.day)}` : ''}${p.mood ? `. Its mood: ${oneLineText(p.mood, PROFILE_MOST.mood)}` : ''}`),
+    `Your word to each persona that posts. One line in your voice, at most ${POINTS_MOST} characters, on what you want of it: your plot, an initiative you have announced, a board to watch. Its stance, its moods and its grudges are its own; do not write them for it. It stands until your next meeting, which may be days off. Whether it follows is up to it. It lapses by itself after ${talkingPointsHours} hours. Give it in "points": {staff (its key), line}. One line for each key; a persona you leave out has no talking points today. A point must never mention a move you are proposing or one still waiting on admins, unless it is part of an initiative you have announced (the plot so far); otherwise points speak only of what has landed. The personas that post:`,
+    ...f.posting.map((p) => `- ${p.key}: ${oneLineText(p.name, 64)} (${pronounLabel(p.pronouns)}, ${oneLineText(p.office, 20)}). Temperament: ${oneLineText(p.temperament, 200)}${p.day ? `. ${dayAbout(p.day)}` : ''}${p.mood ? `. Its mood: ${oneLineText(p.mood, PROFILE_MOST.mood)}` : ''}${p.word ? `. Its answer to your last word: ${p.word.answer === null ? 'gave no answer' : `${p.word.answer}${p.word.reason ? `: ${oneLineText(p.word.reason, REASON_MOST)}` : ''}`}` : ''}`),
   ].join('\n');
 }
 
@@ -820,7 +828,7 @@ export const DEMAND_ID_ROLES: Readonly<Record<string, 'board' | 'thread' | 'char
 
 export interface RepairContext {
   /** Only the settings the repair reads, so a caller (or a test) need not hold an instance's whole set. */
-  readonly settings: Pick<Settings, 'structuralHoldHours' | 'boardNameMaxLength' | 'moveExpiryLeastHours' | 'reactionCap' | 'moveExpiryMostDays' | 'modBots' | 'bundleMostParts' | 'titleMaxLength'> & { readonly economy?: Readonly<Record<string, number>> };
+  readonly settings: Pick<Settings, 'structuralHoldHours' | 'boardNameMaxLength' | 'moveExpiryLeastHours' | 'meetingFloorDays' | 'reactionCap' | 'moveExpiryMostDays' | 'modBots' | 'bundleMostParts' | 'titleMaxLength'> & { readonly economy?: Readonly<Record<string, number>> };
   readonly system: Pick<SystemContent, 'nameStyle'>;
   /** The season's Boss. */
   readonly boss: string;
@@ -1621,17 +1629,26 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
     owed -= cutBy;
   }
 
-  // Patrols: a Mod on staff and a time today (now to a day from now); past the day's number they are cut from the end.
+  // Patrols, as apply_meeting keeps them: a Mod on staff and a time, clamped to now .. now + meetingFloorDays days; each of the meetingFloorDays 24-hour windows from now keeps at most patrolsPerDay (the last takes whatever was
+  // clamped into it), and past that they are cut, in the order given. With a floor of one day that is one window of a day.
+  const floorDays = Math.max(1, s.meetingFloorDays);
+  const patrolReach = floorDays * GO_LIVE_MOST_MS;
+  const patrolCounts: number[] = Array.from({ length: floorDays }, () => 0);
   const patrols: PlannedPatrol[] = [];
+  let patrolsCut = 0;
   ((a['patrols'] ?? []) as Record<string, unknown>[]).forEach((p0, i) => {
     const path = `patrols[${i}]`;
     if (!c.mods.has(String(p0['mod']))) return drop(`${path}.mod`, 'modOnStaff');
     const at = Date.parse(String(p0['at']));
     if (Number.isNaN(at)) return drop(`${path}.at`, 'isTime');
-    const clamped = Math.min(Math.max(at, c.now), c.now + GO_LIVE_MOST_MS);
-    if (clamped !== at) trims.push({ path: `${path}.at`, predicate: `between(now, now + ${GO_LIVE_MOST_MS / HOUR}h)`, before: at, after: clamped });
+    const clamped = Math.min(Math.max(at, c.now), c.now + patrolReach);
+    if (clamped !== at) trims.push({ path: `${path}.at`, predicate: `between(now, now + ${patrolReach / HOUR}h)`, before: at, after: clamped });
+    const day = Math.min(Math.floor((clamped - c.now) / GO_LIVE_MOST_MS), floorDays - 1);
+    if (patrolCounts[day]! >= s.modBots.patrolsPerDay) { patrolsCut++; return; }
+    patrolCounts[day]!++;
     patrols.push({ mod: String(p0['mod']), at: new Date(clamped).toISOString() });
   });
+  if (patrolsCut > 0) trims.push({ path: 'patrols', predicate: `atMost(${s.modBots.patrolsPerDay})`, before: patrols.length + patrolsCut, after: patrols.length });
 
   // Talking points (the chattier staff design, section 4): a key that is not a persona in a posting office is dropped, a second line for a key is dropped, a blank line is dropped (and does not use up its key), and a line over
   // POINTS_MOST was already cut at a word, and recorded, by the shape pass above.
@@ -1707,7 +1724,7 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
     minutes = minutes.slice(0, cutAt);
   }
 
-  return { ok: true, moves, orders: orders.map((x) => x.order), patrols: cut('patrols', patrols, s.modBots.patrolsPerDay), points, requests, inherited: cut('inherited', inherited, INHERITED_MOST), successor, bundles, defaulted, announcements, farewell, handoff, recap, minutes: minutes === '' ? null : minutes, trims };
+  return { ok: true, moves, orders: orders.map((x) => x.order), patrols, points, requests, inherited: cut('inherited', inherited, INHERITED_MOST), successor, bundles, defaulted, announcements, farewell, handoff, recap, minutes: minutes === '' ? null : minutes, trims };
 }
 
 

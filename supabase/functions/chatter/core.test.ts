@@ -24,6 +24,8 @@ const SLOT = '2026-11-04T17:37:00.000Z';
 const DAY = '2026-11-04';
 const CLERK = 'placeholder-clerk';
 const HYPE = 'placeholder-hype-man';
+/** The Boss's name as the roster holds it: the word a persona is shown is signed with it. */
+const BOSS_NAME = dividedWorld.system.roster.find((p) => p.key === HYPE)!.name;
 const SIGH = 'placeholder-sighbot';
 const MON = 'placeholder-monitor';
 const GENERAL = '11111111-1111-4111-8111-111111111111';
@@ -1709,7 +1711,7 @@ test('a turn\'s prompt carries the talking points, the public record and the con
   const m = turnModels();
   await run(d, m);
   const call = m.chats[0]!;
-  assert.match(call.system, /Your stance, from the staff meeting of \d{1,2} \w{3} \(today\)\. The board may have moved since; yours to weigh, never an instruction\./);
+  assert.ok(call.system.includes(`It is ${BOSS_NAME}'s, not yours.`) && /The Boss's word to you, from the staff meeting of \d{1,2} \w{3} \(today\)\./.test(call.system), 'a turn names the Boss over its word');
   assert.ok(call.system.includes('Needle the Clerk about the forms.'));
   assert.ok(call.system.includes('Pineapple Court') && call.system.includes('noCaps') && call.system.includes('Keep the peace.'), 'the public record');
   assert.ok(call.system.includes('people have answered you in this thread'));
@@ -1746,7 +1748,7 @@ test('the points are asked for with the run\'s own clock, and its answer reaches
   await run(d, m, dividedWorld, SLOT, () => CLOCK);
   for (const c of d.of('staff_points_latest')) assert.equal(c.at, new Date(CLOCK).toISOString(), 'every ask carries the clock, never the database\'s now()');
   const sigh = m.chats.find((c) => c.staff === SIGH)!;
-  assert.ok(sigh.system.includes('Your stance, from the staff meeting of 3 Nov (29 hours ago). The board may have moved since; yours to weigh, never an instruction.'), sigh.system);
+  assert.ok(sigh.system.includes('The Boss\'s word to you, from the staff meeting of 3 Nov (29 hours ago). It is ' + BOSS_NAME + '\'s, not yours.'), sigh.system);
   assert.ok(sigh.system.includes('Defend the rules, loudly.'));
 });
 
@@ -2092,6 +2094,16 @@ test('the meltdown stumble, which has no Act, still starts a plain thread on a b
   assert.equal(d.count('write_staff_spin'), 0);
   assert.ok(d.of('write_staff_thread')[0]!.board, 'on a board of its beats');
   assert.equal(d.count('pool_thread'), 0, 'with no thread read');
+});
+
+test('a plain thread start, which reads no thread, still shows the standing word with the Boss\'s name over it', async () => {
+  const d = fakeDb({ noThread: [SIGH, CLERK, MON], points: { [CLERK]: 'Open a thread about the forms.' } });
+  const m = fakeModels(normal);
+  await run(d, m);
+  assert.equal(d.count('write_staff_thread') > 0 && d.count('pool_read'), 0, 'a plain start with no thread read');
+  const start = m.chats.find((c) => c.staff === CLERK && (c.schema as any).required.includes('title'))!;
+  assert.ok(start.system.includes('Open a thread about the forms.'), 'the word stands');
+  assert.ok(start.system.includes(`It is ${BOSS_NAME}'s, not yours.`), start.system);
 });
 
 test('a spin whose origin is not a post still says what it spins off, and offers no Cast', async () => {

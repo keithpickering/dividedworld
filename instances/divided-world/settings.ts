@@ -109,8 +109,10 @@ export const defaults: Settings = deepFreeze<Settings>({
   movedStubDays: 7,
   /** The Boss writes its farewell and its handoff at its last meeting, within a day and a half of the season's end. */
   farewellWindowHours: 36,
-  /** A talking point is read for a day and a margin (30 hours): a meeting that failed or ran late does not leave a stance from two days ago speaking for a persona. */
-  talkingPointsHours: 30,
+  /** The Boss's word is read for the floor's three days and a margin of a day (96 hours, at least the floor's 78): a quiet board is not met every day, and the word must not lapse before the meeting that follows it. */
+  talkingPointsHours: 96,
+  /** A meeting at least every third day, whatever the board did: a quiet board is not made to talk daily, and the staff never go more than three days without one. */
+  meetingFloorDays: 3,
   /** A bundle the Boss composes in a meeting holds at most four parts. */
   bundleMostParts: 4,
   /** A bundle an arc's beat authors holds at most eight: it costs nothing from the bank, so a writer's bundle is bounded here and not by the bank. */

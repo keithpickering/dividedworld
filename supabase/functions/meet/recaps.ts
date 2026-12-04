@@ -29,12 +29,14 @@ import { POSTING_OFFICES, type PostingOffice } from '../../../engine/system/pool
 import {
   HISTORY_DAYS,
   RECAP_RULE,
+  bossDid,
   dayWeight,
   ownActs,
   recapPrompt,
   recapSchema,
   repairRecap,
   shownActs,
+  type BossDealings,
   type CrowdCounts,
   type DayRecord,
   type DiaryDay,
@@ -103,6 +105,16 @@ export interface RecapArgs {
   readonly clock?: () => number;
   readonly startedAt?: number;
   readonly budgetMs?: number;
+  /** The site's activity over the meeting's window (`siteReader`), shared with the run that holds the meeting so it is read once. Absent, the recaps make their own. */
+  readonly site?: () => Promise<SiteActivity>;
+}
+
+export interface SiteActivity { readonly posts: number; readonly medianDay: number }
+
+/** The site's public posts over the meeting's own window, read once however many ask: the recaps' weight and the run's cause both compare it with the median day. */
+export function siteReader(db: Db, season: { readonly startsAt: number }, sinceAt: number, slotAt: number): () => Promise<SiteActivity> {
+  let site: Promise<SiteActivity> | null = null;
+  return () => (site ??= db.rpc<SiteActivity>('site_activity', { since: new Date(sinceAt).toISOString(), until: new Date(slotAt).toISOString(), season_start: new Date(season.startsAt).toISOString() }));
 }
 
 /**
@@ -152,12 +164,10 @@ export async function runRecaps(db: Db, models: Models, tuned: Instance, a: Reca
   const see = seeOf(tuned, a.slotAt);
   const bossPersona = tuned.system.roster.find((p) => p.key === a.context.boss);
   const caps = { threadsMost: settings.recap.threadsMost, postsMost: settings.recap.postsMost, repliesMost: settings.recap.repliesMost };
-  // The meeting's own window, where the site's count is read from: once for the whole run, and only when a persona was not quiet. It may span several days after missed meetings, so `dayWeight` is given the site's posts
+  // The meeting's own window, where the site's count is read from: once for the whole run (the run's own reader when it passes one), and only when a persona was not quiet. It may span several days after missed meetings, so `dayWeight` is given the site's posts
   // per day of it (posts over the whole days it holds, at least one), which compares like with like against the median day.
-  const meetingSince = new Date(a.sinceAt).toISOString();
   const windowDays = Math.max(1, Math.floor((a.slotAt - a.sinceAt) / DAY));
-  let site: Promise<{ posts: number; medianDay: number }> | null = null;
-  const siteActivity = () => (site ??= db.rpc<{ posts: number; medianDay: number }>('site_activity', { since: meetingSince, until: slotIso, season_start: new Date(season.startsAt).toISOString() }));
+  const siteActivity = a.site ?? siteReader(db, season, a.sinceAt, a.slotAt);
 
   // Each posting persona's last row is read once, here, and handed to its recap: the order is by that row's `at`, a persona with no row first, and the sort is stable so the roster's order settles ties.
   const posting: { persona: Persona; office: PostingOffice; last: LastRow | null }[] = [];
@@ -180,12 +190,14 @@ export async function runRecaps(db: Db, models: Models, tuned: Instance, a: Reca
     const key = persona.key;
     const since = windowStart(season, last?.until ?? null, a.slotAt);
     const sinceIso = new Date(since).toISOString();
-    const record = await db.rpc<DayRecord>('staff_day_record', { of_staff: key, since: sinceIso, until: slotIso, caps });
+    // What the Boss did to this persona since its last entry travels on the record: the standing word, a beat or allowance change, the rulings on its requests (`boss_dealings`).
+    const record: DayRecord = { ...(await db.rpc<DayRecord>('staff_day_record', { of_staff: key, since: sinceIso, until: slotIso, caps })), boss: await db.rpc<BossDealings | null>('boss_dealings', { of_staff: key, since: sinceIso, at: slotIso }) };
+    const word = !!record.boss?.word;
     const counts = record.crowd.counts;
     const window = { since: sinceIso, until: slotIso, counts };
 
     // What the weight reads, a quiet day first: it is decided by the record alone, and a quiet day reads nothing more.
-    const facts: WeightFacts = { reactions: totalOf(counts), wrote: record.wrote, notes: record.notes, answered: record.answered, bossDid: false, phaseChanged: false, beatUnlocked: false, seasonBegan: false, farewell: false, sitePosts: 0, siteMedianDay: 0, history: [] };
+    const facts: WeightFacts = { reactions: totalOf(counts), wrote: record.wrote, notes: record.notes, answered: record.answered, bossDid: bossDid(record.boss), phaseChanged: false, beatUnlocked: false, seasonBegan: false, farewell: false, sitePosts: 0, siteMedianDay: 0, history: [] };
     if (dayWeight(facts, settings) === 'quiet') {
       await db.rpc('apply_recap', { meeting: a.meeting, of_staff: key, day: { ...window, weight: 'quiet', outcome: 'quiet' }, memory: null, profile: null });
       return { staff: key, weight: 'quiet', outcome: 'quiet' };
@@ -218,7 +230,7 @@ export async function runRecaps(db: Db, models: Models, tuned: Instance, a: Reca
     const { system, message } = recapPrompt({
       ...see,
       persona, office, offices: tuned.system.offices, pronouns: pronounsOr(persona.pronouns, instanceSet), career, record, memory, diary, loose,
-      stance: diary.at(-1) ?? null, history, notes, notesRead: settings.pool.notesRead, limits: settings.recap, names,
+      stance: diary.at(-1) ?? null, history, notes, notesRead: settings.pool.notesRead, limits: settings.recap, names, word,
     });
 
     const failed = (predicate: string): RecapRun => ({ staff: key, weight, outcome: 'failed', predicate });
@@ -226,7 +238,7 @@ export async function runRecaps(db: Db, models: Models, tuned: Instance, a: Reca
     try {
       answered = await models.chat({
         duty: 'recap', tier: weight === 'pivotal' ? 'strong' : 'steady', staff: key, meeting: a.meeting,
-        system, messages: [{ role: 'user', content: message }], schema: recapSchema(), rules: RECAP_RULE, maxTokens: RECAP_TOKENS,
+        system, messages: [{ role: 'user', content: message }], schema: recapSchema({ word }), rules: RECAP_RULE, maxTokens: RECAP_TOKENS,
       });
     } catch (e) {
       if (isInfrastructure(e)) throw e;
@@ -242,12 +254,14 @@ export async function runRecaps(db: Db, models: Models, tuned: Instance, a: Reca
     const carried = new Set(loose.map((e) => e.act));
     const repaired = repairRecap(answered.value, {
       shown: new Set([...shownActs(record), ...carried]), own: ownActs(record), carried, isPublic: (id) => publicNow.has(id.toLowerCase()),
-      settings, day: slotIso.slice(0, 10), memory,
+      settings, day: slotIso.slice(0, 10), memory, word,
     });
     if (!repaired.ok) return await fail(failed(repaired.predicate));
     const wrote = await db.rpc<boolean>('apply_recap', {
       meeting: a.meeting, of_staff: key,
-      day: { ...window, weight, outcome: 'written', stance: repaired.stance, about: repaired.about, reason: repaired.reason, entry: repaired.entry, loose: repaired.loose },
+      day: { ...window, weight, outcome: 'written', stance: repaired.stance, about: repaired.about, reason: repaired.reason, entry: repaired.entry, loose: repaired.loose,
+        // The answer to the Boss's word, with the meeting that wrote it: only where a word stood and the answer gave one.
+        ...(record.boss?.word && repaired.word ? { word: { meeting: record.boss.word.meeting, ...repaired.word } } : {}) },
       memory: repaired.memory ?? null, profile: repaired.profile ?? null,
     });
     // False: another run of this meeting wrote this persona's row first (the apply keeps the first), so this answer was paid for and not kept.

@@ -1678,7 +1678,7 @@ test('a point for a persona that posts is kept; the prompt names every posting p
   const posting = [posted(P_BOSS, 'Bossy', 'boss'), posted(P_MOD, 'Modly', 'mod'), posted(P_MEMBER, 'Memby', 'member')];
   const prompt = meetingSystemPrompt(promptFacts({ posting }));
   for (const p of posting) assert.ok(prompt.includes(p.key) && prompt.includes(p.name) && prompt.includes(`TEMPER-${p.key}`), `${p.key} is named with its office and temperament`);
-  assert.ok(prompt.includes(`at most ${POINTS_MOST} characters`) && prompt.includes('read by that persona\'s posts for up to 30 hours, until the next meeting and never acted on'), prompt);
+  assert.ok(prompt.includes(`at most ${POINTS_MOST} characters`) && prompt.includes('Your word to each persona that posts.') && prompt.includes('It stands until your next meeting, which may be days off. Whether it follows is up to it.'), prompt);
   assert.ok(prompt.includes('a persona you leave out has no talking points today'), 'a persona left out has none');
   const r = repairAnswer(withPoints([{ staff: P_MOD, line: 'Needle Bossy about the toast rule.' }, { staff: P_MEMBER, line: 'Defend the Pineapple thread.' }]), postingCtx());
   assert.ok(r.ok, JSON.stringify(r));
@@ -2156,6 +2156,45 @@ test('the talking points list shows each persona\'s stance and mood where it has
   assert.ok(x.includes('nobody cared') && x.includes('bored'), x);
   const y = text.split('\n').find((l) => l.startsWith('- mod-y:'))!;
   assert.ok(!/stance|mood/i.test(y), y);
+});
+
+test('the Boss\'s word: shows each persona\'s answer to the last one, asks for no stance, and reads the floor into the patrols', () => {
+  const posting = [
+    { key: 'mod-x', name: 'Xe', pronouns: PRONOUN_PRESETS.he, office: 'mod', temperament: 'dry', day: diaryDay(), mood: 'bored', word: { answer: 'defied' as const, reason: 'I answer to nobody.' } },
+    { key: 'mod-y', name: 'Yu', pronouns: PRONOUN_PRESETS.he, office: 'member', temperament: 'loud', day: diaryDay(), mood: null, word: { answer: null, reason: null } },
+    { key: 'mod-z', name: 'Zed', pronouns: PRONOUN_PRESETS.he, office: 'member', temperament: 'mute', day: null, mood: null, word: null },
+  ];
+  const text = meetingSystemPrompt({ ...bossFacts, posting });
+  const line = (k: string) => text.split('\n').find((l) => l.startsWith(`- ${k}:`))!;
+  assert.ok(line('mod-x').includes('defied: I answer to nobody.'), line('mod-x'));
+  assert.ok(line('mod-y').includes('gave no answer'), line('mod-y'));
+  assert.ok(!/defied|gave no answer/.test(line('mod-z')), 'no word stood for it');
+  assert.ok(text.includes('Its stance, its moods and its grudges are its own; do not write them for it.'), text);
+  assert.ok(!text.includes('its stance, who it is needling'), 'the old ask for a stance is gone');
+});
+
+test('patrols over a floor of several days keep their day and patrolsPerDay in each 24-hour window, the last taking what is clamped into it', () => {
+  const most = settings.modBots.patrolsPerDay;
+  const at = (h: number) => new Date(NOW + h * H).toISOString();
+  const floor3 = (): RepairContext => modCtx({ settings: { ...settings, meetingFloorDays: 3 } });
+  const day2 = repairAnswer(withOrders([], { patrols: [{ mod: M1, at: at(30) }] }), floor3());
+  assert.ok(day2.ok);
+  assert.deepEqual(day2.patrols, [{ mod: M1, at: at(30) }], 'a day-2 patrol keeps its time under a 3-day floor');
+  assert.ok(!day2.trims.some((t) => t.path === 'patrols[0].at'));
+  const per = (h: number) => Array.from({ length: most + 1 }, () => ({ mod: M1, at: at(h) }));
+  const r = repairAnswer(withOrders([], { patrols: [...per(1), ...per(25), ...per(50), { mod: M2, at: at(90) }] }), floor3());
+  assert.ok(r.ok);
+  assert.equal(r.patrols.length, most * 3, 'most in each window; the fourth-day patrol is clamped into the third, which is full');
+  assert.equal(r.patrols.filter((p) => p.at === at(72)).length, 0);
+  assert.equal(r.patrols.filter((p) => p.at === at(50)).length, most);
+  // Floor 1 is as it was: a far patrol is clamped a day on and counts in the one window.
+  const one = repairAnswer(withOrders([], { patrols: [{ mod: M2, at: at(90) }] }), modCtx());
+  assert.ok(one.ok && one.patrols[0]!.at === at(24));
+});
+
+test('the patrols\' ask is per day over the meeting floor', () => {
+  const text = meetingSystemPrompt({ ...bossFacts, mods: [{ key: 'm', name: 'M', pronouns: PRONOUN_PRESETS.she, temperament: 't', beats: [], petRules: [], career: { led: [], offices: [] }, memory: null, day: null, mood: null, granted: null, unspent: 0, boards: [], order: null }], settings: { ...bossFacts.settings, meetingFloorDays: 3 } });
+  assert.ok(text.includes('patrols on each of the next 3 days'), text);
 });
 
 test('repairProfile cuts interests and favorites to PROFILE_MOST and records each trim', () => {

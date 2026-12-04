@@ -106,9 +106,15 @@ test('a meeting with a fake model queues a rename, writes no memory or profile v
   assert.equal(before('staff_memory') - memories!, 0);
   assert.equal(before('meetings') - meetings!, 1);
 
-  // A later slot whose model fails closes failed, writes nothing else, and leaves the bank where it was.
+  // The next day has no cause for a meeting (the floor is three days): the row closes none, with no model called and nothing queued.
+  const nextDay = await runMeeting(db, real, quiet, new Date(Date.parse(slot) + 24 * 3_600_000).toISOString(), Date.now, fake);
+  assert.equal(nextDay.status, 'none', JSON.stringify(nextDay));
+  assert.equal(requests.length, calling, 'a day with no cause calls no model');
+  assert.equal(sql(`select outcome from meetings where slot = '${new Date(Date.parse(slot) + 24 * 3_600_000).toISOString()}'`), 'none');
+
+  // A slot at the floor whose model fails closes failed, writes nothing else, and leaves the bank where it was.
   const broken = models(env, ledgerWriter(db), { tiers, oldVoice: { window: 1024, count: (t: string) => t.length }, fetch: (async () => new Response('{"error": "bad"}', { status: 400 })) as unknown as typeof fetch });
-  const later = new Date(Date.parse(slot) + 24 * 3_600_000).toISOString();
+  const later = new Date(Date.parse(slot) + 72 * 3_600_000).toISOString();
   const failed = await runMeeting(db, broken, quiet, later, Date.now, fake);
   assert.equal(failed.status, 'failed', JSON.stringify(failed));
   assert.equal(before('queued_moves') - queued!, 1);
@@ -119,7 +125,7 @@ test('a meeting with a fake model queues a rename, writes no memory or profile v
 
   // With The System off, a slot is a row that says so.
   sql(`update settings set value = 'false' where key = 'systemEnabled'`);
-  const off = await runMeeting(db, real, quiet, new Date(Date.parse(slot) + 48 * 3_600_000).toISOString(), Date.now, fake);
+  const off = await runMeeting(db, real, quiet, new Date(Date.parse(slot) + 96 * 3_600_000).toISOString(), Date.now, fake);
   assert.equal(off.status, 'off');
   assert.equal(requests.length, calling, 'and no model is called');
 });

@@ -23,6 +23,9 @@ test('meet: a good request runs the meeting on the database deps.db made, with m
       case 'staff_mood_latest': return null;
       case 'staff_loose_ends': return [];
       case 'bank_now': return 5;
+      case 'meeting_cause_facts': return { lastOk: null, waiting: 0, defied: [] };
+      case 'site_activity': return { posts: 0, medianDay: 0 };
+      case 'staff_word_answers': return {};
       case 'boss_trophies': return [];
       default:
         if (DIGEST_PARTS.some((p) => p.fn === fn)) return { list: [], named: [] };
@@ -51,4 +54,22 @@ test('meet: a throw is a 500 naming the slot and nothing else', async () => {
   const res = await handle(post({ slot: SLOT }), d.deps);
   assert.equal(res.status, 500);
   assert.deepEqual(await res.json(), { error: 'the meeting failed and was closed as failed', slot: SLOT });
+});
+
+test('meet: a run with no cause for a meeting closes none and is answered 200 with that outcome', async () => {
+  const d = fakeDeps((fn) => {
+    switch (fn) {
+      case 'begin_meeting': return { status: 'begun', meeting: 7 };
+      case 'close_unheld': return { status: 'closed', meeting: 7 };
+      case 'meeting_context': return { season: { startsAt: Date.now() - 1e9, endsAt: Date.now() + 1e10 }, boss: dividedWorld.system.firstBoss, lastSlot: new Date(Date.parse(SLOT) - 3_600_000).toISOString(), boards: [], successors: [] };
+      case 'pool_context': return { offices: {} };
+      case 'meeting_cause_facts': return { lastOk: new Date(Date.parse(SLOT) - 3_600_000).toISOString(), waiting: 0, defied: [] };
+      case 'site_activity': return { posts: 0, medianDay: 0 };
+      default: throw new Error(`the fake database has no ${fn}`);
+    }
+  });
+  const res = await handle(post({ slot: SLOT }), d.deps);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { status: 'none', meeting: 7 });
+  assert.ok(d.calls.some((c) => c.fn === 'close_unheld'));
 });
