@@ -438,7 +438,7 @@ const LIST = {
   'font-weight': 'var(--kb-glass-weight-*) or inherit',
   'line-height': 'var(--kb-glass-leading-*), normal or inherit',
   'letter-spacing': 'var(--kb-glass-tracking-*), a role\'s -tracking, normal or 0',
-  space: 'var(--kb-glass-space-*), var(--kb-glass-measure-*), var(--kb-glass-control-*), 0, auto, a percentage, a length in em, 1px or a calc() of those',
+  space: 'var(--kb-glass-space-*), var(--kb-glass-measure-*), var(--kb-glass-control-*), 0, auto, a percentage, a length in em or lh, 1px, a frame\'s --kb-cut, --kb-cut-in or --kb-border, or a calc() of those',
   cut: 'var(--kb-glass-chamfer-*)',
   skew: 'var(--kb-glass-skew), var(--kb-glass-skew-tag) or a calc() negating one',
 };
@@ -456,6 +456,8 @@ const OWN_NAME = {
   cut: (n) => n.startsWith('--kb-glass-chamfer-'),
   skew: (n) => n === '--kb-glass-skew' || n === '--kb-glass-skew-tag',
 };
+/** The frame's own measures, which a space may be made of (a padding that clears a cut). */
+const FRAME_MEASURE = /^--kb-(?:cut|cut-in|border)$/;
 const WORDS = {
   'font-size': ['inherit'], 'font-weight': ['inherit'], 'line-height': ['inherit', 'normal'], 'letter-spacing': ['inherit', 'normal'], space: ['inherit', 'auto', 'normal'], cut: [], skew: [],
 };
@@ -559,6 +561,8 @@ function valueFaults(kind, value, ctx) {
   for (const l of leaves(v)) {
     if (l.name !== undefined) {
       if (OWN_NAME[kind](l.name) && ctx.names.has(l.name)) continue;
+      /* A frame's own cut, its inner cut and its border are the frame's measures: a room that clears a cut or a border takes them, and each is held where it is set (a --kb-cut is one chamfer step, a --kb-border is 1px). */
+      if (kind === 'space' && FRAME_MEASURE.test(l.name)) continue;
       if (l.name.startsWith('--kb-glass-')) {
         const old = kind === 'font-size' && /^--kb-glass-size-(.+)$/.exec(l.name);
         fault(`var(${l.name})`, old && OLD_SIZE[old[1]] ? `--kb-glass-type-${OLD_SIZE[old[1]]}-size` : STEP_NAME[kind], ', a name that is not a step of the property\'s tier');
@@ -579,7 +583,7 @@ function valueFaults(kind, value, ctx) {
     const num = parseFloat(m[1]);
     const unit = m[2].toLowerCase();
     if (kind === 'space') {
-      if (!unit || num === 0 || unit === '%' || unit === 'em' || (unit === 'px' && Math.abs(num) === 1)) continue;
+      if (!unit || num === 0 || unit === '%' || unit === 'em' || unit === 'lh' || (unit === 'px' && Math.abs(num) === 1)) continue;
     } else if (kind === 'font-size') {
       if (!unit && l.fn !== null) continue;
       if (unit === 'em' || unit === '%') continue;

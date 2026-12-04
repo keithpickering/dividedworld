@@ -228,6 +228,8 @@ poison('gap: 10px', '.a { gap: 10px; }', 'gap', '10px', '--kb-glass-space-s');
 poison('margin-top: calc(var(--kb-glass-space-m) + 3px)', '.a { margin-top: calc(var(--kb-glass-space-m) + 3px); }', 'margin-top', '3px', '--kb-glass-space-2xs');
 poison('padding-inline: 20px', '.a { padding-inline: 20px; }', 'padding-inline', '20px', '--kb-glass-space-l');
 poison('row-gap: 0.5rem', '.a { row-gap: 0.5rem; }', 'row-gap', '0.5rem', '--kb-glass-space-xs');
+poison('a literal beside the frame\'s cut', '.a { --kb-cut: var(--kb-glass-chamfer-0); padding: calc(var(--kb-cut) + 6px); }', 'padding', '6px', '--kb-glass-space-xs');
+poison('a literal beside a line length', '.a { margin: calc(0.5lh - 4px) 0 0; }', 'margin', '4px', '--kb-glass-space-2xs');
 poison('a negative margin', '.a { margin: -6px; }', 'margin', '-6px', 'calc(-1 * var(--kb-glass-space-xs))');
 poison('--kb-cut: 14px', '.a { --kb-cut: 14px; }', '--kb-cut', '14px', '--kb-glass-chamfer-0');
 poison('--kb-cut: 26px', '.a { --kb-cut: 26px; }', '--kb-cut', '26px', '--kb-glass-chamfer-3');
@@ -301,6 +303,10 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
     '.a { padding: calc(100% - var(--kb-glass-space-l)) 0; }', '.a { padding: max(var(--kb-glass-space-s), env(safe-area-inset-bottom)); }',
     '.a { padding: var(--kb-glass-space-m, 0); }', '.a { margin-block-start: -1px; }',
     '.a { --kb-cut: var(--kb-glass-chamfer-2); }',
+    /* A room that clears a frame's own cut, and a length of the line it stands beside, are measures, not literals. */
+    '.a { --kb-cut: var(--kb-glass-chamfer-0); padding: var(--kb-glass-space-xs) calc(var(--kb-cut) + var(--kb-glass-space-xs)); }',
+    '.a { --kb-cut: var(--kb-glass-chamfer-0); --kb-border: 1px; --kb-cut-in: calc(var(--kb-cut) - var(--kb-border) * 0.5858); padding-left: calc(var(--kb-cut-in) - var(--kb-border)); }',
+    '.a { margin: calc(0.5lh - var(--kb-glass-space-xs) / 2) 0 0; }',
     '.a { transform: skewX(var(--kb-glass-skew)); }', '.a { transform: skewX(var(--kb-glass-skew-tag)) translateY(2px); }',
     '.a { transform: skewX(calc(var(--kb-glass-skew) * -1)); }', '.a { transform: skewX(calc(-1 * var(--kb-glass-skew-tag))); }',
     '.a { width: 22px; height: 6px; top: 10px; border-radius: 3px; transform: rotate(-4deg); }',
