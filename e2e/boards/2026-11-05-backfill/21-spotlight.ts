@@ -22,7 +22,8 @@ const manifest: BoardManifest = {
   size: { width: 1440, height: 1000 },
   build: { story: 'boards-14-tips--tour-orbs' },
   landmarks: [
-    { id: 'tip', role: 'dialog', name: 'THESE ARE YOUR ORBS', type: false, buildShift: { y: -15, height: 16.25 } },
+    /* The tip stands 13px higher than the board draws it (15px before the spacing scale): it stands over the orbs, which are 2px lower, the aura's top margin being the `s` step, 12px where the board draws 10px (docs/plans/2026-12-03-glass-language-design.md section 10). */
+    { id: 'tip', role: 'dialog', name: 'THESE ARE YOUR ORBS', type: false, buildShift: { y: -13, height: 16.25 } },
     { id: 'title', role: 'text', buildRole: 'heading', name: 'THESE ARE YOUR ORBS', within: 'tip', origin: 'tip', box: 'position', type: false },
     { id: 'kicker', role: 'text', name: 'GABE · THE HUD, 2 OF 3', buildName: 'Gabe', within: 'tip', origin: 'tip', type: false, box: 'position' },
     { id: 'line', role: 'text', name: 'Reactions to your characters fill them at the settlement. Until then, hatched fill shows where you\'re headed. There is a most you can hold, so spend it.', buildName: 'Aura lands here at each settlement: from reactions to your characters, and from reacting to other players\' posts and cards. Until then, hatched fill shows where you\'re headed. There\'s a most you can hold, so spend it. I would.', within: 'tip', origin: 'tip', box: 'position', type: false },

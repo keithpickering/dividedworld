@@ -217,7 +217,8 @@ test.describe('the HUD keeps its geometry', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, { name: 'HUD', path: '/b/general' });
     const g = await read(page);
-    nearly({ height: g.height, avatar: g.avatar, select: g.select, orbs: g.orbs }, { height: 124, avatar: [16, 23, 44, 44], select: [70, 32, 96, 48], orbs: [16, 88, 358, 30] });
+    /* The picker is 104px wide where main's was 96: the bar's column gap is the `xs` step (8px) where main's was 10px, and a step 2px either side of 10 is 8 or 12 (the spacing scale, docs/plans/2026-12-03-glass-language-design.md section 10); the 12 would leave the longest mask name too little room (e2e/onboarding-polish.spec.ts). */
+    nearly({ height: g.height, avatar: g.avatar, select: g.select, orbs: g.orbs }, { height: 124, avatar: [16, 23, 44, 44], select: [70, 32, 104, 48], orbs: [16, 88, 358, 30] });
   });
   for (const [label, viewport] of SIZES) {
     test(`no box takes the taps of the Menu control, the Hand or the picker's kinds, at ${label}`, async ({ page }) => {
