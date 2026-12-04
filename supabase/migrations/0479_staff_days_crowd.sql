@@ -9,7 +9,11 @@
 -- No function is replaced: nothing is copied.
 
 create function staff_days_crowd(of_staff text) returns jsonb
-language sql stable security definer set search_path = public, pg_temp as $$
+language plpgsql stable security definer set search_path = public, pg_temp
+set plan_cache_mode = force_generic_plan set jit = off as $$
+#variable_conflict use_column
+begin
+  return (
   select coalesce(jsonb_agg(x.j order by x.slot desc, x.meeting desc), '[]'::jsonb)
   from (
     select m.slot, d.meeting,
@@ -20,10 +24,12 @@ language sql stable security definer set search_path = public, pg_temp as $$
                        from acts_public v where v.id = d.about and v.hidden is not true offset 0),
              'reason', d.reason) as j
     from staff_days d join meetings m on m.id = d.meeting
-    where d.staff = staff_days_crowd.of_staff
+    where d.staff = of_staff
     order by m.slot desc, d.meeting desc
     limit 7
   ) x
+  );
+end
 $$;
 revoke execute on function staff_days_crowd(text) from public;
 grant execute on function staff_days_crowd(text) to anon, authenticated;

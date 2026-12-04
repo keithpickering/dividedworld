@@ -364,6 +364,7 @@ select 'function', n, m, w from (values
   ('span_interval', 'no author', 'a pure function of its argument'),
   ('spin', 'no author', 'a write: answers the Act it wrote through the projection, to its author'),
   ('staff_career', 'no author', 'a staff character''s career: public'),
+  ('staff_days_crowd', 'no author', 'a persona''s last seven days of crowd response (0479): four counts, an outcome, a stance and a reason, and for the Act a stance is about only its ids ({ act, thread, seq }, read through acts_public and nothing hidden); no character, name or account, so a veil on the post changes nothing it shows, and the same answer for every caller'),
   ('staff_request_days', 'no author', 'how many days a request waits for a ruling (0461): one setting, the same for every caller'),
   ('standing_place', 'no author', 'a character''s place: public'),
   ('standings_page', 'no author', 'standings: public, per character'),
