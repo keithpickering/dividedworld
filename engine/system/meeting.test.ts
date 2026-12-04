@@ -2173,6 +2173,25 @@ test('the Boss\'s word: shows each persona\'s answer to the last one, asks for n
   assert.ok(!text.includes('its stance, who it is needling'), 'the old ask for a stance is gone');
 });
 
+test('patrols over a floor of several days keep their day and patrolsPerDay in each 24-hour window, the last taking what is clamped into it', () => {
+  const most = settings.modBots.patrolsPerDay;
+  const at = (h: number) => new Date(NOW + h * H).toISOString();
+  const floor3 = (): RepairContext => modCtx({ settings: { ...settings, meetingFloorDays: 3 } });
+  const day2 = repairAnswer(withOrders([], { patrols: [{ mod: M1, at: at(30) }] }), floor3());
+  assert.ok(day2.ok);
+  assert.deepEqual(day2.patrols, [{ mod: M1, at: at(30) }], 'a day-2 patrol keeps its time under a 3-day floor');
+  assert.ok(!day2.trims.some((t) => t.path === 'patrols[0].at'));
+  const per = (h: number) => Array.from({ length: most + 1 }, () => ({ mod: M1, at: at(h) }));
+  const r = repairAnswer(withOrders([], { patrols: [...per(1), ...per(25), ...per(50), { mod: M2, at: at(90) }] }), floor3());
+  assert.ok(r.ok);
+  assert.equal(r.patrols.length, most * 3, 'most in each window; the fourth-day patrol is clamped into the third, which is full');
+  assert.equal(r.patrols.filter((p) => p.at === at(72)).length, 0);
+  assert.equal(r.patrols.filter((p) => p.at === at(50)).length, most);
+  // Floor 1 is as it was: a far patrol is clamped a day on and counts in the one window.
+  const one = repairAnswer(withOrders([], { patrols: [{ mod: M2, at: at(90) }] }), modCtx());
+  assert.ok(one.ok && one.patrols[0]!.at === at(24));
+});
+
 test('the patrols\' ask is per day over the meeting floor', () => {
   const text = meetingSystemPrompt({ ...bossFacts, mods: [{ key: 'm', name: 'M', pronouns: PRONOUN_PRESETS.she, temperament: 't', beats: [], petRules: [], career: { led: [], offices: [] }, memory: null, day: null, mood: null, granted: null, unspent: 0, boards: [], order: null }], settings: { ...bossFacts.settings, meetingFloorDays: 3 } });
   assert.ok(text.includes('patrols on each of the next 3 days'), text);

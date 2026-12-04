@@ -828,7 +828,7 @@ export const DEMAND_ID_ROLES: Readonly<Record<string, 'board' | 'thread' | 'char
 
 export interface RepairContext {
   /** Only the settings the repair reads, so a caller (or a test) need not hold an instance's whole set. */
-  readonly settings: Pick<Settings, 'structuralHoldHours' | 'boardNameMaxLength' | 'moveExpiryLeastHours' | 'reactionCap' | 'moveExpiryMostDays' | 'modBots' | 'bundleMostParts' | 'titleMaxLength'> & { readonly economy?: Readonly<Record<string, number>> };
+  readonly settings: Pick<Settings, 'structuralHoldHours' | 'boardNameMaxLength' | 'moveExpiryLeastHours' | 'meetingFloorDays' | 'reactionCap' | 'moveExpiryMostDays' | 'modBots' | 'bundleMostParts' | 'titleMaxLength'> & { readonly economy?: Readonly<Record<string, number>> };
   readonly system: Pick<SystemContent, 'nameStyle'>;
   /** The season's Boss. */
   readonly boss: string;
@@ -1629,17 +1629,26 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
     owed -= cutBy;
   }
 
-  // Patrols: a Mod on staff and a time today (now to a day from now); past the day's number they are cut from the end.
+  // Patrols, as apply_meeting keeps them: a Mod on staff and a time, clamped to now .. now + meetingFloorDays days; each of the meetingFloorDays 24-hour windows from now keeps at most patrolsPerDay (the last takes whatever was
+  // clamped into it), and past that they are cut, in the order given. With a floor of one day that is one window of a day.
+  const floorDays = Math.max(1, s.meetingFloorDays);
+  const patrolReach = floorDays * GO_LIVE_MOST_MS;
+  const patrolCounts: number[] = Array.from({ length: floorDays }, () => 0);
   const patrols: PlannedPatrol[] = [];
+  let patrolsCut = 0;
   ((a['patrols'] ?? []) as Record<string, unknown>[]).forEach((p0, i) => {
     const path = `patrols[${i}]`;
     if (!c.mods.has(String(p0['mod']))) return drop(`${path}.mod`, 'modOnStaff');
     const at = Date.parse(String(p0['at']));
     if (Number.isNaN(at)) return drop(`${path}.at`, 'isTime');
-    const clamped = Math.min(Math.max(at, c.now), c.now + GO_LIVE_MOST_MS);
-    if (clamped !== at) trims.push({ path: `${path}.at`, predicate: `between(now, now + ${GO_LIVE_MOST_MS / HOUR}h)`, before: at, after: clamped });
+    const clamped = Math.min(Math.max(at, c.now), c.now + patrolReach);
+    if (clamped !== at) trims.push({ path: `${path}.at`, predicate: `between(now, now + ${patrolReach / HOUR}h)`, before: at, after: clamped });
+    const day = Math.min(Math.floor((clamped - c.now) / GO_LIVE_MOST_MS), floorDays - 1);
+    if (patrolCounts[day]! >= s.modBots.patrolsPerDay) { patrolsCut++; return; }
+    patrolCounts[day]!++;
     patrols.push({ mod: String(p0['mod']), at: new Date(clamped).toISOString() });
   });
+  if (patrolsCut > 0) trims.push({ path: 'patrols', predicate: `atMost(${s.modBots.patrolsPerDay})`, before: patrols.length + patrolsCut, after: patrols.length });
 
   // Talking points (the chattier staff design, section 4): a key that is not a persona in a posting office is dropped, a second line for a key is dropped, a blank line is dropped (and does not use up its key), and a line over
   // POINTS_MOST was already cut at a word, and recorded, by the shape pass above.
@@ -1715,7 +1724,7 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
     minutes = minutes.slice(0, cutAt);
   }
 
-  return { ok: true, moves, orders: orders.map((x) => x.order), patrols: cut('patrols', patrols, s.modBots.patrolsPerDay), points, requests, inherited: cut('inherited', inherited, INHERITED_MOST), successor, bundles, defaulted, announcements, farewell, handoff, recap, minutes: minutes === '' ? null : minutes, trims };
+  return { ok: true, moves, orders: orders.map((x) => x.order), patrols, points, requests, inherited: cut('inherited', inherited, INHERITED_MOST), successor, bundles, defaulted, announcements, farewell, handoff, recap, minutes: minutes === '' ? null : minutes, trims };
 }
 
 

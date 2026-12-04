@@ -573,6 +573,12 @@ test('the prompt names the Boss over the Boss\'s word, and says it is not the ga
   assert.ok(!p.system.includes('Your stance, from'));
 });
 
+test('the Boss\'s name is put on one line', () => {
+  const slot = new Date(SLOT_AT).toISOString();
+  const p = chatterPrompt({ ...base, now: SLOT_AT + HOUR, points: { line: 'Needle Bob about his hats.', slot, boss: 'Bossy\n\n  McBoss' } });
+  assert.ok(p.system.includes('It is Bossy McBoss\'s, not yours.'), p.system);
+});
+
 test('the prompt carries the talking points as a stance to weigh, with its meeting\'s date and age, never an instruction', () => {
   const slot = new Date(SLOT_AT).toISOString();
   const p = chatterPrompt({ ...base, now: SLOT_AT + 29 * HOUR, points: { line: 'Needle Bob about his hats.', slot } });
