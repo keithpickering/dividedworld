@@ -230,6 +230,18 @@ poison('padding-inline: 20px', '.a { padding-inline: 20px; }', 'padding-inline',
 poison('row-gap: 0.5rem', '.a { row-gap: 0.5rem; }', 'row-gap', '0.5rem', '--kb-glass-space-xs');
 poison('a literal beside the frame\'s cut', '.a { --kb-cut: var(--kb-glass-chamfer-0); padding: calc(var(--kb-cut) + 6px); }', 'padding', '6px', '--kb-glass-space-xs');
 poison('a literal beside a line length', '.a { margin: calc(0.5lh - 4px) 0 0; }', 'margin', '4px', '--kb-glass-space-2xs');
+/* A frame's measures are held where they are set (the review of 47ff4c9): each name to its own rule, wherever it is declared. */
+{
+  const why = (r, ...bits) => bits.every((b) => r[0]?.why.includes(b));
+  const a = tier('.a { --kb-border: 9px; padding: var(--kb-border); }');
+  check('a --kb-border of 9px that a padding reads fires once, naming where it is set', a.length === 1 && a[0].line === 2 && a[0].prop === 'padding' && a[0].literal === '9px' && why(a, '--kb-border', '1px, 1.5px or 2px'), JSON.stringify(a));
+  const b = tier('.a { --kb-cut-in: 13px; padding-left: var(--kb-cut-in); }');
+  check('a --kb-cut-in of 13px that a padding reads fires once, naming the calc it must be', b.length === 1 && b[0].line === 2 && b[0].prop === 'padding-left' && b[0].literal === '13px' && why(b, '--kb-cut-in', 'calc(var(--kb-cut) - var(--kb-border) * 0.5858)'), JSON.stringify(b));
+  const c = tier('.a { padding: calc(var(--kb-border) * 7); }');
+  check('a --kb-border times 7 in a padding fires once', c.length === 1 && c[0].prop === 'padding' && c[0].literal === 'calc(var(--kb-border) * 7)' && why(c, 'a multiple of --kb-border'), JSON.stringify(c));
+  const d = tokenFaults({ 'engine/ui/x/tier.css': '/* world: board */\n.b { --kb-cut: 14px; }\n/* world: glass */\n.a { padding: var(--kb-cut); }' }, { objects: {}, pending: [] }).filter((f) => f.tier);
+  check('a --kb-cut of 14px set in a board section that a glass padding reads fires once, on the board line, naming the chamfer step', d.length === 1 && d[0].line === 2 && d[0].prop === 'padding' && d[0].literal === '14px' && why(d, 'nearest: --kb-glass-chamfer-0', 'set by --kb-cut'), JSON.stringify(d));
+}
 poison('a negative margin', '.a { margin: -6px; }', 'margin', '-6px', 'calc(-1 * var(--kb-glass-space-xs))');
 poison('--kb-cut: 14px', '.a { --kb-cut: 14px; }', '--kb-cut', '14px', '--kb-glass-chamfer-0');
 poison('--kb-cut: 26px', '.a { --kb-cut: 26px; }', '--kb-cut', '26px', '--kb-glass-chamfer-3');
@@ -307,6 +319,7 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
     '.a { --kb-cut: var(--kb-glass-chamfer-0); padding: var(--kb-glass-space-xs) calc(var(--kb-cut) + var(--kb-glass-space-xs)); }',
     '.a { --kb-cut: var(--kb-glass-chamfer-0); --kb-border: 1px; --kb-cut-in: calc(var(--kb-cut) - var(--kb-border) * 0.5858); padding-left: calc(var(--kb-cut-in) - var(--kb-border)); }',
     '.a { margin: calc(0.5lh - var(--kb-glass-space-xs) / 2) 0 0; }',
+    '.a { --kb-border: 1.5px; --kb-cut: var(--kb-glass-chamfer-1); margin: calc(-1 * var(--kb-border)) calc(var(--kb-border) * -1) 0 var(--kb-border); }',
     '.a { transform: skewX(var(--kb-glass-skew)); }', '.a { transform: skewX(var(--kb-glass-skew-tag)) translateY(2px); }',
     '.a { transform: skewX(calc(var(--kb-glass-skew) * -1)); }', '.a { transform: skewX(calc(-1 * var(--kb-glass-skew-tag))); }',
     '.a { width: 22px; height: 6px; top: 10px; border-radius: 3px; transform: rotate(-4deg); }',

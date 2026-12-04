@@ -456,8 +456,12 @@ const OWN_NAME = {
   cut: (n) => n.startsWith('--kb-glass-chamfer-'),
   skew: (n) => n === '--kb-glass-skew' || n === '--kb-glass-skew-tag',
 };
-/** The frame's own measures, which a space may be made of (a padding that clears a cut). */
+/** The frame's own measures, which a space may be made of (a padding that clears a cut). Each is held where it is set, to its own rule (frameMeasure). */
 const FRAME_MEASURE = /^--kb-(?:cut|cut-in|border)$/;
+/** The one definition of --kb-cut-in: the cut less what a border takes off a 45-degree corner (1 - 1/sqrt(2) = 0.2929, doubled for the stroke's two edges). */
+const CUT_IN = 'calc(var(--kb-cut) - var(--kb-border) * 0.5858)';
+/** The widths a frame's border is drawn at in the tree: the hairline, the glass's 1.5px and the moment's 2px. A new width is a decision, so it is added here. */
+const BORDER_WIDTHS = ['1px', '1.5px', '2px'];
 const WORDS = {
   'font-size': ['inherit'], 'font-weight': ['inherit'], 'line-height': ['inherit', 'normal'], 'letter-spacing': ['inherit', 'normal'], space: ['inherit', 'auto', 'normal'], cut: [], skew: [],
 };
@@ -561,8 +565,8 @@ function valueFaults(kind, value, ctx) {
   for (const l of leaves(v)) {
     if (l.name !== undefined) {
       if (OWN_NAME[kind](l.name) && ctx.names.has(l.name)) continue;
-      /* A frame's own cut, its inner cut and its border are the frame's measures: a room that clears a cut or a border takes them, and each is held where it is set (a --kb-cut is one chamfer step, a --kb-border is 1px). */
-      if (kind === 'space' && FRAME_MEASURE.test(l.name)) continue;
+      /* A frame's own cut, its inner cut and its border are the frame's measures: a room that clears a cut or a border takes them, and each is held where it is set (see frameMeasure). */
+      if (kind === 'space' && FRAME_MEASURE.test(l.name)) { out.push(...frameMeasure(l.name, v, ctx)); continue; }
       if (l.name.startsWith('--kb-glass-')) {
         const old = kind === 'font-size' && /^--kb-glass-size-(.+)$/.exec(l.name);
         fault(`var(${l.name})`, old && OLD_SIZE[old[1]] ? `--kb-glass-type-${OLD_SIZE[old[1]]}-size` : STEP_NAME[kind], ', a name that is not a step of the property\'s tier');
@@ -602,6 +606,34 @@ function valueFaults(kind, value, ctx) {
   }
   if (kind === 'cut' && !out.length && !/^var\(\s*--[\w-]+\s*\)$/i.test(v)) fault(v, STEP_NAME.cut, ' (a --kb-cut is one chamfer step, never derived from one)');
   if (kind === 'skew' && /calc\(/i.test(v) && /--kb-glass-skew/.test(v) && !/\*\s*-1(?![\d.])|(?<![\d.])-1\s*\*/.test(v)) fault(v, '--kb-glass-skew or --kb-glass-skew-tag', ' (a calc() that does not negate one)');
+  return out;
+}
+
+/**
+ * The faults of a frame's measure read by a space: each name is followed to every declaration of it in the file, glass or
+ * board, and held to its own rule. --kb-cut is one chamfer step; --kb-cut-in is exactly CUT_IN; --kb-border is one of
+ * BORDER_WIDTHS, and a space takes it whole (or negated), never a multiple of it: the tree's multiples (`* 2`, `* 0.5858`)
+ * size backgrounds and the cut-in, never a room.
+ */
+function frameMeasure(name, value, ctx) {
+  const out = [];
+  const set = (d, literal, rule) => out.push({ literal, line: d.line, why: `${ctx.prop}: ${name} is set to ${literal}, and ${ctx.prop} reads it; ${rule}` });
+  if (name === '--kb-border') {
+    /* A negation is no multiple (`* -1`, `-1 *`): it is taken out before a `*` or `/` beside the name is looked for. */
+    const bare = value.replace(/[*]\s*-1(?![\d.])|(?<![\d.])-1\s*[*]/g, '');
+    if (/var\(\s*--kb-border\s*\)\s*[*/]|[*/]\s*var\(\s*--kb-border\s*\)/.test(bare)) out.push({ literal: value, why: `${ctx.prop}: ${value} is a multiple of ${name}; ${ctx.prop} takes ${name} whole, or a --kb-glass-space-* step for any other room` });
+  }
+  if (!ctx.follow || ctx.seen.has(name)) return out;
+  const seen = new Set(ctx.seen).add(name);
+  for (const d of ctx.follow(name)) {
+    if (name === '--kb-cut') {
+      for (const f of valueFaults('cut', d.value, { ...ctx, prop: name, seen })) out.push({ ...f, line: f.line ?? d.line, literal: f.literal, why: `${ctx.prop}: ${f.why.replace(/^--kb-cut: /, '')} (set by ${name}, which feeds ${ctx.prop})` });
+    } else if (name === '--kb-cut-in') {
+      if (d.value.replace(/\s+/g, ' ').trim().toLowerCase() !== CUT_IN) set(d, d.value.trim(), `${name} is exactly ${CUT_IN}`);
+    } else if (!BORDER_WIDTHS.includes(d.value.replace(/!\s*important/i, '').trim().toLowerCase())) {
+      set(d, d.value.trim(), `${name} is one of ${BORDER_WIDTHS.slice(0, -1).join(', ')} or ${BORDER_WIDTHS.at(-1)}`);
+    }
+  }
   return out;
 }
 
