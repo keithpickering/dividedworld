@@ -57,8 +57,10 @@
  * The head is the board's, in the left column: the eyebrow and the title in the machine's yellow, the title at the board's 78px in this
  * 320px column, where "MACHINE" runs a few px past the column's edge and the tall face's ink a few above and below its lines (more at 200% text); its calm
  * reaches 32px past the column and 16px above and below, so no letter stands outside it. The yellow Anton cannot stand on the bare smoke
- * (e2e/glass-text.spec.ts holds it to its ceiling there), so this one heading keeps the calm it had. It is capped by the column's width
- * and not only by the text size, so a larger text size never makes a word wider than the machine beside it.
+ * (e2e/glass-text.spec.ts holds it to its ceiling there), so this one heading keeps the calm it had. On Main the title is capped at the board's 78px
+ * (the headline role's size and a half, 3.25rem and 1.5 of it) at every width: where the page stacks the column is as wide as the machine, up to 620px,
+ * and a share of its width alone (24.4cqw) would let the title grow to the display role's 112px. It is also capped by the column's width, so a larger text size
+ * never makes a word wider than the machine beside it. The phone's title is the display role's phone size (64px, where the board has none to draw), which the phone's rule below gives back, since the headline's phone size and a half is 60.
  */
 .kb-vending-head {
   margin: calc(-1 * var(--kb-glass-space-m)) calc(-1 * var(--kb-glass-space-xl)) calc(-1 * var(--kb-glass-space-m)) 0;
@@ -83,11 +85,16 @@
 
 .kb-vending-title {
   margin: 0;
-  font-size: min(var(--kb-glass-type-display-size), 24.4cqw);
+  font-size: min(var(--kb-glass-type-display-size), 24.4cqw, calc(var(--kb-glass-type-headline-size) * 1.5));
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-hair);
   color: var(--kb-glass-ready);
   text-shadow: 0 0 30px color-mix(in srgb, var(--kb-glass-ready) 35%, transparent);
+}
+
+/* The phone's title is the display role's phone size under the column's width alone: the cap above is Main's. */
+:where(:root[data-kb-layout='phone']) .kb-vending-title {
+  font-size: min(var(--kb-glass-type-display-size), 24.4cqw);
 }
 
 .kb-vending-wallet {
