@@ -1566,11 +1566,6 @@
   height: 220px;
 }
 
-:where(:root[data-kb-layout='phone']) .kb-turn-portrait-name {
-  /* 20px on the phone, where the name's role (heading) is 26: subhead's phone size (docs/plans/2026-12-03-glass-language-design.md section 10). */
-  font-size: var(--kb-glass-type-subhead-size);
-}
-
 :where(:root[data-kb-layout='phone']) .kb-roster-turn-button {
   min-height: 48px;
   padding: 0 var(--kb-glass-space-l);
