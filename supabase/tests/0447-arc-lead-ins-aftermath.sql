@@ -331,7 +331,9 @@ declare
   m jsonb;
 begin
   m := arc_for_meeting('al-s2', s);
-  perform pg_temp.expect(m -> 'beats' = jsonb_build_array(jsonb_build_object('key', 'unfinished', 'mini', true, 'due', false, 'aftermath', true, 'predecessor', 'al-pr2')), 'the meeting reads: ' || (m -> 'beats')::text);
+  -- Each beat also carries `unlockedAt` (0473): the time of the event that unlocked it, under the beat's `after:<predecessor>:<key>` name for the persona's own events.
+  perform pg_temp.expect(jsonb_array_length(m -> 'beats') = 1 and (m -> 'beats' -> 0) - 'unlockedAt' = jsonb_build_object('key', 'unfinished', 'mini', true, 'due', false, 'aftermath', true, 'predecessor', 'al-pr2')
+    and (m #>> '{beats,0,unlockedAt}')::timestamptz = (select e.at from arc_beat_events e where e.season = s and e.staff = 'al-s2' and e.beat = 'after:al-pr2:unfinished' and e.event = 'unlocked' order by e.id desc limit 1), 'the meeting reads: ' || (m -> 'beats')::text);
   perform pg_temp.expect(m -> 'leadIns' = '["after:al-pr2:restore"]'::jsonb and m ? 'heldBack', 'the meeting''s read lost a key: ' || m::text);
   -- Played, it is no longer offered.
   perform pg_temp.expect(arc_for_meeting('al-s1', s) -> 'beats' = '[]'::jsonb, 'a played aftermath beat is still offered');
@@ -441,7 +443,7 @@ begin
   -- The tick makes the pass for the new Boss: `from-b` unlocks under C's key; `from-b-a` (A's beat) does not.
   perform system_tick();
   perform pg_temp.expect(pg_temp.state('al-cc', 'after:al-cb:from-b') = 'unlocked' and pg_temp.state('al-cc', 'after:al-cb:from-b-a') is null, 'the tick did not unlock the aftermath of the Boss that handed over, and only that');
-  perform pg_temp.expect(arc_for_meeting('al-cc', pg_temp.season()) -> 'beats' = jsonb_build_array(jsonb_build_object('key', 'from-b', 'mini', true, 'due', false, 'aftermath', true, 'predecessor', 'al-cb')), 'the meeting does not read the aftermath of the roll-over');
+  perform pg_temp.expect((select jsonb_agg(x.beat - 'unlockedAt') from jsonb_array_elements(arc_for_meeting('al-cc', pg_temp.season()) -> 'beats') x(beat)) = jsonb_build_array(jsonb_build_object('key', 'from-b', 'mini', true, 'due', false, 'aftermath', true, 'predecessor', 'al-cb')), 'the meeting does not read the aftermath of the roll-over');
   -- The season before closed with B's from-a unlocked: the pass lapses it, once.
   -- (that tick also made the closed season's pass for its last Boss.)
   perform system_tick();
