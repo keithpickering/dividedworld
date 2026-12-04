@@ -46,7 +46,7 @@ import type { Career } from '../../../engine/system/career.ts';
 import type { HandoffFacts } from '../../../engine/system/meeting.ts';
 import type {
   SurfaceAct, SurfaceNow, SurfaceWritten, Ballot, Poll, PollCounts, PollEvent, PollVoter, PollWritten,
-  AdminJob, AdminJobs, AdminQueue, Apology, Bar, BoardName, HandoverTodo, MoveEnded, MoveInForce, MoveLogRow, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
+  AdminJob, AdminJobs, AdminQueue, Apology, Bar, BoardName, CrowdDay, HandoverTodo, MoveEnded, MoveInForce, MoveLogRow, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
   Act, ActKind, AdminAward, AdminKind, Answer, AvatarUpload, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyItem, WardrobeItem, Board, Bought, Unsealed, SealedPack, Donated, DriveGift, DriveGifts, BoardSummary, CardEnded, ScoredAs, CardEvent, PackEvent, SurfaceLogRow, WrittenOnMine, CaughtPlay, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, Estimate, EstimateLine, FaceDownEnd,
   Alert, ContactLink, EffectState, Tail, KindCount, KindPage, PostHit, SearchCursor, SearchPage, SearchQuery, Suggestions, ThreadHit, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResultRow, SeasonShown, TallyName, Update, FollowedThread, Frame, HeldCard, Id, KayfaApi, MyCharacter, MyInvite, MyReaction, PendingTurn, PinnedThread, PlayAbove, PageOrigin, PlayMoment, Preferences, Rewind, Refusal, ScreenSettings, Season, Session, Standing,
   Tally, StandingPlace, ThreadSummary, OriginPlace, PlaceOn, TurnAnnounced, TurnAsked, Wallet, WalletEvent, CrowdPaid,
@@ -1494,6 +1494,24 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       if (!r) return null;
       const texts = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
       return { staff: r['staff'], at: r['at'], interests: texts(r['interests']), favorites: texts(r['favorites']), mood: String(r['mood'] ?? ''), signature: String(r['signature'] ?? '') };
+    },
+    async staffCrowd(staff): Promise<readonly CrowdDay[]> {
+      const v = (await read(() => client.rpc('staff_days_crowd', { of_staff: staff }))).data;
+      return (Array.isArray(v) ? (v as Row[]) : []).flatMap((r): CrowdDay[] => {
+        const outcome = r['outcome'];
+        const stance = r['stance'];
+        if (outcome !== 'written' && outcome !== 'quiet' && outcome !== 'failed') return [];
+        if (stance !== null && stance !== undefined && stance !== 'listen' && stance !== 'doubleDown' && stance !== 'shrug') return [];
+        if (typeof r['slot'] !== 'string' || Number.isNaN(Date.parse(r['slot']))) return [];
+        const c = r['counts'] && typeof r['counts'] === 'object' && !Array.isArray(r['counts']) ? (r['counts'] as Row) : {};
+        const a = r['about'] && typeof r['about'] === 'object' && !Array.isArray(r['about']) ? (r['about'] as Row) : null;
+        const about = a && typeof a['act'] === 'string' && typeof a['thread'] === 'string' && typeof a['seq'] === 'number' ? { act: a['act'], thread: a['thread'], seq: a['seq'] } : null;
+        return [{
+          slot: new Date(r['slot']).toISOString(),
+          counts: { excitedPositive: num(c['excitedPositive']), excitedNegative: num(c['excitedNegative']), calmPositive: num(c['calmPositive']), boredNegative: num(c['boredNegative']) },
+          outcome, stance: stance ?? null, about, reason: typeof r['reason'] === 'string' ? r['reason'] : null,
+        }];
+      });
     },
     async staffCareer(staff): Promise<Career> {
       const v = (await read(() => client.rpc('staff_career', { of_staff: staff }))).data;

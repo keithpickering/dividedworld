@@ -12,6 +12,7 @@ import { fractionWords, shareWords } from '../../../engine/ui/copy-words.ts';
 import glassData from './glass.json';
 import { cardsUi } from './cards.ts';
 import { quadrantLabels } from './quadrant-labels.ts';
+import { stanceLabels } from './stance-labels.ts';
 import { cards as instanceCards } from '../cards/index.ts';
 import { packsUi } from './packs.ts';
 import { sounds } from './sounds.ts';
@@ -219,6 +220,7 @@ export const instanceUi: InstanceUi = Object.freeze({
     { key: 'minimal-green', name: 'Minimal Green', href: minimalGreen, modes: 'dark' as const, preview: minimalGreenPreview },
   ]),
   quadrantLabels,
+  stanceLabels,
   // The React board's quadrants, each in a class's glass colors.
   quadrantClasses: Object.freeze({
     excitedNegative: 'heel',

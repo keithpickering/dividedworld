@@ -39,6 +39,7 @@ import { emojiBase, emojiOfKey, localKey, localReaction, singleEmoji } from '../
 import { normalizePronouns, pronounProblems, type PronounSet } from '../../rules/pronouns.ts';
 import type { Career } from '../../system/career.ts';
 import type { HandoffFacts } from '../../system/meeting.ts';
+import type { CrowdCounts, Stance } from '../../system/recap.ts';
 import { ADMIN_AWARDS_PAGE, ALERTS_PAGE, ALERTS_UNREAD_BOUND, type FailureKind, type SignedIn, CONTACT_HREF_MAX, CONTACT_LABEL_MAX, CONTACT_MOST, CONTACT_WS, DEFAULT_PREFERENCES, FOLLOWED_COUNT_CAP, LOST_ANSWER, MOVES_LOG_PAGE, NOT_SENT, PLAY_FROM, ReadFailure, REPORT_LIMIT, REIGNS_PAGE, TROPHIES_PAGE, TROPHY_FAILURES_PAGE, SEARCH_CARDS_MAX, SEARCH_COUNT_CAP, SEARCH_MATCHES_CAP, SEARCH_PER_PAGE, SEARCH_PER_PAGE_MAX, SEASON_NEWS_PAGE, SPUN_FROM_MAX, UPDATES_PAGE } from './api.ts';
 import { buildMoveNotice, toDemand, toProgress } from './moves.ts';
 import { lastDue } from '../../rules/cron.ts';
@@ -270,6 +271,8 @@ export interface Seed {
   staffSession(staff: string, session: { readonly startsAt: number; readonly endsAt: number }): void;
   /** A staff member's career as `staff_career` would return it (default: none). */
   career(key: string, career: Career): void;
+  /** One day of a staff member's crowd response as `staff_days_crowd` would return it (counts default to 0; outcome to `written`, stance to `listen`). */
+  crowdDay(key: string, day: { slot: number; counts?: Partial<CrowdCounts>; outcome?: 'written' | 'quiet' | 'failed'; stance?: Stance; about?: { act: Id; thread: Id; seq: number }; reason?: string }): void;
   /** A staff member's in-character profile, a version at `at` (the latest is the one read). */
   staffProfile(key: string, profile: { interests?: readonly string[]; favorites?: readonly Id[]; mood?: string; signature?: string; at?: number }): void;
   /** A staff thread pinned as a sticky (what an announcement writes, 0448), at `at` (default now): the staff board's page 1 lists it first, and the admin's Machine screen lists it with an Unpin. */
@@ -685,6 +688,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const moveEnds = new Map<Id, { why: 'met' | 'expired' | 'reversed' | 'superseded' | 'spent' | 'overturned'; by: string; at: number }>();
   const careers = new Map<string, Career>();
   const staffSessions: { staff: string; startsAt: number; endsAt: number }[] = [];
+  const staffCrowds = new Map<string, { slot: number; counts: CrowdCounts; outcome: 'written' | 'quiet' | 'failed'; stance: Stance | null; about: { act: Id; thread: Id; seq: number } | null; reason: string | null }[]>();
   const staffProfiles: { key: string; at: number; interests: string[]; favorites: Id[]; mood: string; signature: string }[] = [];
   interface QueueRec { id: number; staff: string; successor?: string; lasting?: { kind: string; params: Readonly<Record<string, unknown>> }; bundle?: { id: string; name: string; role: string | null }; waitsOn?: readonly number[]; move: SeedMove; why: string; goLiveAt: number; failure: { at: number; text: string } | null; refusal?: { at: number; text: string }; heldAt: number | null; landed: Id | null; replacedAt?: number; adminDescription?: string }
   const queue: QueueRec[] = [];
@@ -4687,6 +4691,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     staffCareer(staff) {
       return careers.get(staff) ?? { led: [], offices: [] };
     },
+    staffCrowd(staff) {
+      /* The same rows for every caller: the last seven by slot, newest first. */
+      return (staffCrowds.get(staff) ?? []).slice().sort((a, b) => b.slot - a.slot).slice(0, 7).map((d) => ({ slot: iso(d.slot), counts: { ...d.counts }, outcome: d.outcome, stance: d.stance, about: d.about && { ...d.about }, reason: d.reason }));
+    },
     staffProfile(staff) {
       const latest = staffProfiles.filter((p) => p.key === staff).sort((a, b) => b.at - a.at).at(0);
       return latest ? ({ staff, at: iso(latest.at), interests: latest.interests, favorites: latest.favorites, mood: latest.mood, signature: latest.signature } satisfies StaffProfile) : null;
@@ -6696,6 +6704,14 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     career(key, career) {
       staffId(key);
       careers.set(key, career);
+    },
+    crowdDay(key, d) {
+      staffId(key);
+      const counts = { excitedPositive: 0, excitedNegative: 0, calmPositive: 0, boredNegative: 0, ...d.counts };
+      const outcome = d.outcome ?? 'written';
+      const rows = staffCrowds.get(key) ?? [];
+      rows.push({ slot: d.slot, counts, outcome, stance: outcome === 'written' ? d.stance ?? 'listen' : null, about: d.about ?? null, reason: outcome === 'written' ? d.reason ?? null : null });
+      staffCrowds.set(key, rows);
     },
     staffProfile(key, p) {
       staffId(key);
