@@ -183,7 +183,7 @@ check('a test file is not held to it (it may assert a computed color)', fires('e
 /* ---- the tiers (the plan's Task 4) ---- */
 const g = (css) => `/* world: glass */\n${css}`;
 /** The tier faults of one stylesheet's text (a glass section opens line 1, so a declaration written on the css's first line is line 2). */
-const tier = (css, lists = { objects: {}, pending: [], computed: [] }, file = 'engine/ui/x/tier.css') => tokenFaults({ [file]: g(css) }, lists).filter((f) => f.tier);
+const tier = (css, lists = { objects: {}, computed: [] }, file = 'engine/ui/x/tier.css') => tokenFaults({ [file]: g(css) }, lists).filter((f) => f.tier);
 /** One planted literal: one fault, on line 2, naming its property, the literal and the nearest step. */
 function poison(name, css, prop, literal, nearest) {
   const r = tier(css);
@@ -239,7 +239,7 @@ poison('a literal beside a line length', '.a { margin: calc(0.5lh - 4px) 0 0; }'
   check('a --kb-cut-in of 13px that a padding reads fires once, naming the calc it must be', b.length === 1 && b[0].line === 2 && b[0].prop === 'padding-left' && b[0].literal === '13px' && why(b, '--kb-cut-in', 'calc(var(--kb-cut) - var(--kb-border) * 0.5858)'), JSON.stringify(b));
   const c = tier('.a { padding: calc(var(--kb-border) * 7); }');
   check('a --kb-border times 7 in a padding fires once', c.length === 1 && c[0].prop === 'padding' && c[0].literal === 'calc(var(--kb-border) * 7)' && why(c, 'a multiple of --kb-border'), JSON.stringify(c));
-  const d = tokenFaults({ 'engine/ui/x/tier.css': '/* world: board */\n.b { --kb-cut: 14px; }\n/* world: glass */\n.a { padding: var(--kb-cut); }' }, { objects: {}, pending: [], computed: [] }).filter((f) => f.tier);
+  const d = tokenFaults({ 'engine/ui/x/tier.css': '/* world: board */\n.b { --kb-cut: 14px; }\n/* world: glass */\n.a { padding: var(--kb-cut); }' }, { objects: {}, computed: [] }).filter((f) => f.tier);
   check('a --kb-cut of 14px set in a board section that a glass padding reads fires once, on the board line, naming the chamfer step', d.length === 1 && d[0].line === 2 && d[0].prop === 'padding' && d[0].literal === '14px' && why(d, 'nearest: --kb-glass-chamfer-0', 'set by --kb-cut'), JSON.stringify(d));
 }
 poison('a negative margin', '.a { margin: -6px; }', 'margin', '-6px', 'calc(-1 * var(--kb-glass-space-xs))');
@@ -262,10 +262,10 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
   check('a loop of local properties ends', tier('.a { --kb-p: var(--kb-q); --kb-q: var(--kb-p); }\n.b { padding: var(--kb-p); }').length === 0);
 }
 {
-  const r = tokenFaults({ 'engine/ui/x/pane.tsx': `export const S = { fontSize: 22, padding: '6px 12px', gap: 0 };` }, { objects: {}, pending: [], computed: [] }).filter((f) => f.tier);
+  const r = tokenFaults({ 'engine/ui/x/pane.tsx': `export const S = { fontSize: 22, padding: '6px 12px', gap: 0 };` }, { objects: {}, computed: [] }).filter((f) => f.tier);
   check('a style object with fontSize: 22 fires, naming the key, the line, the literal and the role', r.length === 3 && r[0].line === 1 && r[0].prop === 'fontSize' && r[0].literal === '22' && r[0].why.includes('nearest: --kb-glass-type-read-size'), JSON.stringify(r));
   check('and a padding string in it fires for each length, while gap: 0 is clean', r[1].prop === 'padding' && r[1].literal === '6px' && r.every((f) => f.literal !== '0'), JSON.stringify(r));
-  const f = (src) => tokenFaults({ 'engine/ui/x/o.tsx': src }, { objects: {}, pending: [], computed: [] }).filter((x) => x.tier);
+  const f = (src) => tokenFaults({ 'engine/ui/x/o.tsx': src }, { objects: {}, computed: [] }).filter((x) => x.tier);
   check('a weight, a leading and a tracking given as numbers fire', f(`const s = { fontWeight: 700, lineHeight: 1.3, letterSpacing: 2 };`).length === 3);
   check('a negative number fires, and a ternary branch is read', f(`const s = { marginTop: -6, gap: on ? 10 : 'var(--kb-glass-space-m)' };`).length === 2);
   check('the allowed forms in a style object are clean', f(`const s = { fontSize: 'var(--kb-glass-type-body-size)', fontWeight: 'var(--kb-glass-weight-strong)', lineHeight: 'normal', letterSpacing: 0, padding: 0, paddingInline: 'var(--kb-glass-space-m)', margin: '0 auto', gap: 'var(--kb-glass-space-s)', rowGap: '1px' };`).length === 0);
@@ -273,21 +273,13 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
   check('a key that is no type or spacing key is not read', f(`const s = { width: 22, zIndex: 3, flex: 1, opacity: 0.5 };`).length === 0);
 }
 {
-  const r = tokenFaults({ 'engine/ui/x/a.css': g('.a { top: 0; }') }, { objects: { 'engine/ui/x/gone.css': 'a drawn object' }, pending: [], computed: [], whole: true }).filter((f) => f.tier);
+  const r = tokenFaults({ 'engine/ui/x/a.css': g('.a { top: 0; }') }, { objects: { 'engine/ui/x/gone.css': 'a drawn object' }, computed: [], whole: true }).filter((f) => f.tier);
   check('a path in OBJECTS that is no tracked file fails', r.length === 1 && r[0].file === 'engine/ui/x/gone.css' && /OBJECTS/.test(r[0].why) && /no tracked/.test(r[0].why), JSON.stringify(r));
-  const p = tokenFaults({ 'engine/ui/x/a.css': g('.a { top: 0; }') }, { objects: {}, pending: ['engine/ui/x/gone.css'], computed: [], whole: true }).filter((f) => f.tier);
-  check('a path in PENDING that is no tracked file fails', p.length === 1 && p[0].file === 'engine/ui/x/gone.css' && /PENDING/.test(p[0].why) && /no tracked/.test(p[0].why), JSON.stringify(p));
-  const done = tokenFaults({ 'engine/ui/x/clean.css': g('.a { padding: var(--kb-glass-space-m); }') }, { objects: {}, pending: ['engine/ui/x/clean.css'], computed: [] }).filter((f) => f.tier);
-  check('a PENDING file with nothing left to convert fails, saying to remove it', done.length === 1 && done[0].file === 'engine/ui/x/clean.css' && /converted: remove it from PENDING/.test(done[0].why), JSON.stringify(done));
-  const held = tokenFaults({ 'engine/ui/x/todo.css': g('.a { padding: 6px; font-size: 22px; }') }, { objects: {}, pending: ['engine/ui/x/todo.css'], computed: [] }).filter((f) => f.tier);
-  check('a PENDING file that still has a fault is skipped', held.length === 0, JSON.stringify(held));
-  const both = tokenFaults({ 'engine/ui/x/b.css': g('.a { padding: 6px; }') }, { objects: { 'engine/ui/x/b.css': 'r' }, pending: ['engine/ui/x/b.css'], computed: [], whole: true }).filter((f) => f.tier);
-  check('a path in both lists fails', both.length === 1 && /both/.test(both[0].why), JSON.stringify(both));
-  const obj = tokenFaults({ 'engine/ui/x/obj.css': g('.a { padding: 6px 12px; font: 800 20px/1 Arial; --kb-cut: 14px; transform: skewX(-14deg); letter-spacing: 3px; }') }, { objects: { 'engine/ui/x/obj.css': 'a drawn object' }, pending: [], computed: [], whole: true }).filter((f) => f.tier);
+  const obj = tokenFaults({ 'engine/ui/x/obj.css': g('.a { padding: 6px 12px; font: 800 20px/1 Arial; --kb-cut: 14px; transform: skewX(-14deg); letter-spacing: 3px; }') }, { objects: { 'engine/ui/x/obj.css': 'a drawn object' }, computed: [], whole: true }).filter((f) => f.tier);
   check('an OBJECTS file holding anything has no tier fault', obj.length === 0, JSON.stringify(obj));
-  const board = tokenFaults({ 'engine/ui/x/board.css': `/* world: board */\n.a { padding: 6px; font-size: 22px; gap: 10px; --kb-cut: 14px; transform: skewX(-14deg); }` }, { objects: {}, pending: [], computed: [] }).filter((f) => f.tier);
+  const board = tokenFaults({ 'engine/ui/x/board.css': `/* world: board */\n.a { padding: 6px; font-size: 22px; gap: 10px; --kb-cut: 14px; transform: skewX(-14deg); }` }, { objects: {}, computed: [] }).filter((f) => f.tier);
   check('a board section holding padding: 6px (and the rest) is not held to the tiers', board.length === 0, JSON.stringify(board));
-  const mixed = tokenFaults({ 'engine/ui/x/mixed.css': `/* world: board */\n.a { padding: 6px; }\n/* world: glass */\n.b { padding: 6px; }\n/* world: board */\n.c { padding: 6px; }` }, { objects: {}, pending: [], computed: [] }).filter((f) => f.tier);
+  const mixed = tokenFaults({ 'engine/ui/x/mixed.css': `/* world: board */\n.a { padding: 6px; }\n/* world: glass */\n.b { padding: 6px; }\n/* world: board */\n.c { padding: 6px; }` }, { objects: {}, computed: [] }).filter((f) => f.tier);
   check('a file of three sections is held to the tiers in its glass section alone', mixed.length === 1 && mixed[0].line === 4, JSON.stringify(mixed));
   check('a comment is not a declaration', tier('/* padding: 6px; font-size: 22px */\n.a { top: 0; }').length === 0);
   check('the exported lists name a reason for each object, and the nine the owner chose', Object.keys(ui.OBJECTS).sort().join() === [
@@ -299,7 +291,7 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
   /* COMPUTED: a declaration the owner named is exempt; an entry that matches nothing fails; the rest of its file is still read. */
   const F = 'engine/ui/x/computed.css';
   const entry = (selector, property) => ({ file: F, selector, property, why: 'worked out from what no step can say' });
-  const run = (css, entries, file = F) => tokenFaults({ [file]: g(css) }, { objects: {}, pending: [], computed: entries, whole: true }).filter((f) => f.tier);
+  const run = (css, entries, file = F) => tokenFaults({ [file]: g(css) }, { objects: {}, computed: entries, whole: true }).filter((f) => f.tier);
   const none = run('.a { top: 0; }', [entry('.gone', 'padding')]);
   check('a COMPUTED entry that names no declaration fails, naming the selector and property', none.length === 1 && none[0].file === F && /COMPUTED/.test(none[0].why) && none[0].literal.includes('.gone') && none[0].prop === 'padding', JSON.stringify(none));
   const otherSel = run('.a { padding: 6px; }\n.b { padding: 6px; }', [entry('.b', 'padding')]);
@@ -327,22 +319,22 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
   check('an ancestor :where() makes another selector: it is checked and the entry fails', ancestor.length === 2 && ancestor.some((f) => f.literal === '6px'), JSON.stringify(ancestor));
   const prefix = run('.b-x { padding: 6px; }', [entry('.b', 'padding')]);
   check('a selector that only starts with the entry\'s is not exempt', prefix.length === 2 && prefix.some((f) => f.literal === '6px'), JSON.stringify(prefix));
-  const boardOnly = tokenFaults({ [F]: `/* world: board */\n.b { padding: 6px; }` }, { objects: {}, pending: [], computed: [entry('.b', 'padding')], whole: true }).filter((f) => f.tier);
+  const boardOnly = tokenFaults({ [F]: `/* world: board */\n.b { padding: 6px; }` }, { objects: {}, computed: [entry('.b', 'padding')], whole: true }).filter((f) => f.tier);
   check('an entry that matches only a declaration in a board section fails as unmatched', boardOnly.length === 1 && /does not declare/.test(boardOnly[0].why), JSON.stringify(boardOnly));
-  const inObjects = tokenFaults({ [F]: g('.b { padding: 6px; }') }, { objects: { [F]: 'a drawn object, sized against its own box' }, pending: [], computed: [entry('.b', 'padding')], whole: true }).filter((f) => f.tier);
+  const inObjects = tokenFaults({ [F]: g('.b { padding: 6px; }') }, { objects: { [F]: 'a drawn object, sized against its own box' }, computed: [entry('.b', 'padding')], whole: true }).filter((f) => f.tier);
   check('an entry naming a file in OBJECTS fails', inObjects.length === 1 && /OBJECTS/.test(inObjects[0].why) && /COMPUTED/.test(inObjects[0].why), JSON.stringify(inObjects));
-  const inPending = tokenFaults({ [F]: g('.b { padding: 6px; }') }, { objects: {}, pending: [F], computed: [entry('.b', 'padding')], whole: true }).filter((f) => f.tier);
-  check('an entry naming a file in PENDING fails', inPending.some((f) => /COMPUTED/.test(f.why) && /PENDING/.test(f.why)), JSON.stringify(inPending));
-  const script = tokenFaults({ 'engine/ui/x/s.tsx': 'export const a = 1;' }, { objects: {}, pending: [], computed: [{ file: 'engine/ui/x/s.tsx', selector: '.b', property: 'padding', why: 'worked out from what no step can say' }], whole: true }).filter((f) => f.tier);
+  const script = tokenFaults({ 'engine/ui/x/s.tsx': 'export const a = 1;' }, { objects: {}, computed: [{ file: 'engine/ui/x/s.tsx', selector: '.b', property: 'padding', why: 'worked out from what no step can say' }], whole: true }).filter((f) => f.tier);
   check('an entry naming a script fails: COMPUTED is for stylesheets', script.length === 1 && /stylesheet/.test(script[0].why), JSON.stringify(script));
-  const names = tokenFaults({ 'engine/ui/glass/tokens.css': ':root { --a: 1px; }' }, { objects: {}, pending: [], computed: [{ file: 'engine/ui/glass/tokens.css', selector: ':root', property: '--a', why: 'worked out from what no step can say' }], whole: true }).filter((f) => f.tier);
+  const names = tokenFaults({ 'engine/ui/glass/tokens.css': ':root { --a: 1px; }' }, { objects: {}, computed: [{ file: 'engine/ui/glass/tokens.css', selector: ':root', property: '--a', why: 'worked out from what no step can say' }], whole: true }).filter((f) => f.tier);
   check('an entry naming a names file the check does not read fails', names.length === 1 && /stylesheet/.test(names[0].why), JSON.stringify(names));
   const elsewhere = run('.b { padding: 6px; }', [entry('.b', 'padding')], 'engine/ui/x/other.css');
   check('an entry for another file does not exempt this one (and fails where it is named)', elsewhere.length === 2 && elsewhere.some((f) => f.line === 2 && f.literal === '6px') && elsewhere.some((f) => /no tracked file/.test(f.why)), JSON.stringify(elsewhere));
   check('the exported COMPUTED names the three the owner named, each with a reason', Array.isArray(ui.COMPUTED) && ui.COMPUTED.map((e) => `${e.file.split('/').pop()} ${e.selector} ${e.property}`).sort().join('|') === [
     'characters.css .kb-class-name font-size', 'characters.css .kb-class-name line-height', "characters.css :where(:root[data-kb-text-size]:not([data-kb-text-size='100'])) .kb-class-cards[data-kb-overflow] > legend padding-block", 'wardrobe.css .kb-wardrobe-room padding',
   ].join('|') && ui.COMPUTED.every((e) => typeof e.why === 'string' && e.why.length > 20), JSON.stringify(ui.COMPUTED));
-  check('PENDING is a list of paths', Array.isArray(ui.PENDING) && ui.PENDING.every((p) => /^engine\/ui\/.*\.(?:css|tsx?)$/.test(p)));
+  check('there is no PENDING list: the tiers hold every stylesheet but those in OBJECTS', !('PENDING' in ui));
+  const unlisted = tokenFaults({ 'engine/ui/x/todo.css': g('.a { padding: 6px; font-size: 22px; }') }, { objects: {}, computed: [] }).filter((f) => f.tier);
+  check('a stylesheet in no list is held to the tiers, whatever a caller once called it (no list skips a file for a plan\'s life)', unlisted.length === 2, JSON.stringify(unlisted));
 }
 {
   const allowed = [
@@ -381,10 +373,10 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
 
 /* ---- from the Task 4 quality review ---- */
 {
-  const gone = tokenFaults({ 'engine/ui/x/a.css': g('.a { top: 0; }') }, { objects: { 'engine/ui/x/gone.css': 'a drawn object' }, pending: ['engine/ui/x/gone2.css'], computed: [] }).filter((f) => f.tier);
-  check('the existence of a listed path is checked unless the caller opts out: omitting `whole` still fails a path that is gone', gone.length === 2, JSON.stringify(gone));
-  check('and a caller with a partial file set opts out with whole: false', tokenFaults({ 'engine/ui/x/a.css': g('.a { top: 0; }') }, { objects: { 'engine/ui/x/gone.css': 'r' }, pending: [], computed: [], whole: false }).filter((f) => f.tier).length === 0);
-  const f = (src, file = 'engine/ui/x/o.tsx') => tokenFaults({ [file]: src }, { objects: {}, pending: [], computed: [], whole: false }).filter((x) => x.tier);
+  const gone = tokenFaults({ 'engine/ui/x/a.css': g('.a { top: 0; }') }, { objects: { 'engine/ui/x/gone.css': 'a drawn object' }, computed: [] }).filter((f) => f.tier);
+  check('the existence of a listed path is checked unless the caller opts out: omitting `whole` still fails a path that is gone', gone.length === 1, JSON.stringify(gone));
+  check('and a caller with a partial file set opts out with whole: false', tokenFaults({ 'engine/ui/x/a.css': g('.a { top: 0; }') }, { objects: { 'engine/ui/x/gone.css': 'r' }, computed: [], whole: false }).filter((f) => f.tier).length === 0);
+  const f = (src, file = 'engine/ui/x/o.tsx') => tokenFaults({ [file]: src }, { objects: {}, computed: [], whole: false }).filter((x) => x.tier);
   check('a JSX attribute gap={8} is clean: the plan reads the keys of an object', f(`export const A = () => <Stack gap={8} padding="6px" fontSize={22} />;`).length === 0, JSON.stringify(f(`export const A = () => <Stack gap={8} />;`)));
   check('and the object { gap: 8 } fires', f(`const s = { gap: 8 };`).length === 1);
   check('a JSX style object is an object: <div style={{ gap: 8 }} /> fires', f(`export const A = () => <div style={{ gap: 8 }} />;`).length === 1);

@@ -5,6 +5,6 @@
  * and sits beside `GlassSurface` there because the contrast guard reads the two together.
  */
 export type {
-  ClassLargeDraw, GlassClassColor, GlassFont, GlassKey, GlassOrbStops, GlassSize, GlassSurface, GlassTag, GlassTheme, GlassToken,
+  ClassLargeDraw, GlassClassColor, GlassFont, GlassKey, GlassOrbStops, GlassSurface, GlassTag, GlassTheme, GlassToken,
   FieldDrift, FieldLayer, LayerColor, SmokeRecipe,
 } from '../types.ts';

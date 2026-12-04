@@ -47,8 +47,8 @@
  * gives a draw other than those three. A class's large text is read at 3:1 against its surface's
  * recipe's full worst where the list says full (calmed where the recipe is `calmAll`, as a large
  * token is), against the calmed worst where it says calmed, the narrow layers' too in each case,
- * and not at all where it says none. Each size step: its px times its face's ink ratio at 18 or
- * more, a phone step at 16px of computed size. Each font has a family, a file, a weight, a style and an ink ratio. Every `GlassSurface` the engine
+ * and not at all where it says none. Each type role: its px times its face's ink ratio at 18 or
+ * more, its phone size at 16px of computed size. Each font has a family, a file, a weight, a style and an ink ratio. Every `GlassSurface` the engine
  * lists (read from engine/ui/types.ts) names a recipe the theme has, and no other surface is named.
  * The high key names exactly the tokens the standard key does, each text token at 7:1 against its own
  * bare ground and each ink at 7:1 on its fill.

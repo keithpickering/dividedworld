@@ -33,7 +33,7 @@
 
 .kb-hand-board-eyebrow {
   margin: 0;
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size-main);
   font-weight: 800;
   line-height: 1.2;
   letter-spacing: 4px;
@@ -43,7 +43,7 @@
 
 .kb-hand-board-title {
   margin: 0;
-  font-size: var(--kb-glass-size-display-xl);
+  font-size: calc(var(--kb-glass-type-display-size-main) * 6 / 7);
   line-height: 1;
   letter-spacing: 2px;
   color: var(--kb-glass-salty-text);
@@ -96,7 +96,7 @@
   right: 20px;
   top: 288px;
   margin: 0;
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size-main);
   font-weight: 600;
   line-height: 1.5;
   color: var(--kb-glass-text-2);
@@ -110,7 +110,7 @@
   width: 880px;
   display: grid;
   grid-template-columns: 308px 296px 276px;
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size-main);
   font-weight: 800;
   line-height: 1.2;
   letter-spacing: 2px;
@@ -148,7 +148,7 @@
 
 .kb-hand-board-onboard-head {
   margin: 0 0 10px;
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size-main);
   font-weight: 800;
   line-height: 1.2;
   letter-spacing: 3px;

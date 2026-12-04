@@ -318,15 +318,6 @@ export interface GlassToken {
 /** A key: every `--kb-glass-*` token the glass reads, name to value. */
 export type GlassKey = Readonly<Record<string, GlassToken>>;
 
-/** A size step: `--kb-glass-size-<name>`, in px, in the face (family and weight) it is set in. */
-export interface GlassSize {
-  readonly px: number;
-  readonly family: string;
-  readonly weight: number;
-  /** A phone's step: held to 16px of computed size, not to ink. */
-  readonly phone?: boolean;
-}
-
 /** The ten type roles, a closed list the engine names and an instance gives values to (the glass language design, section 10). */
 export type GlassRole = 'display' | 'headline' | 'heading' | 'subhead' | 'title' | 'lead' | 'read' | 'body' | 'label' | 'eyebrow';
 
@@ -450,7 +441,6 @@ export interface GlassTheme {
   readonly controls?: GlassControlsInput;
   /** Either feel's tokens, over the engine's defaults (engine/ui/glass/motion-tokens.ts). */
   readonly motion?: GlassMotion;
-  readonly sizes: Readonly<Record<string, GlassSize>>;
   /** The ten type roles (`--kb-glass-type-<role>*`). */
   readonly type: Readonly<Record<GlassRole, GlassType>>;
   /** Weights by name (`--kb-glass-weight-<name>`). */

@@ -102,7 +102,7 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
   background: var(--kb-glass-ground);
   box-shadow: 0 0 18px color-mix(in srgb, var(--kb-glass-sweet) 70%, transparent);
   color: var(--kb-glass-text);
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -168,7 +168,7 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
   max-width: 1000px;
   margin: 28px auto 8px;
   color: var(--kb-glass-text);
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size);
   font-weight: 600;
 }
 
@@ -207,7 +207,7 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
 }
 
 .kb-hold-check-head {
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size);
   font-weight: 800;
   letter-spacing: 3px;
   text-transform: uppercase;
@@ -216,7 +216,7 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
 
 .kb-hold-check-words {
   margin-top: 6px;
-  font-size: var(--kb-glass-size-lead);
+  font-size: var(--kb-glass-type-lead-size);
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
@@ -253,7 +253,7 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
 .kb-hold-bar-head {
   display: flex;
   justify-content: space-between;
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size);
   font-weight: 800;
   letter-spacing: 3px;
   text-transform: uppercase;
@@ -275,7 +275,7 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
 
 .kb-hold-hint {
   margin: 10px 0 0;
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size);
   font-weight: 500;
   line-height: 1.4;
 }
@@ -288,7 +288,7 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
   border: 0;
   background: var(--kb-glass-ready);
   font: inherit;
-  font-size: var(--kb-glass-size-lead);
+  font-size: var(--kb-glass-type-lead-size);
   font-weight: 800;
   letter-spacing: 3px;
   text-transform: uppercase;
@@ -299,7 +299,7 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
 .kb-hold-ways {
   margin: 0;
   min-height: 1.3em;
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size);
   color: var(--kb-glass-text);
 }
 
@@ -333,7 +333,7 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
 
   .kb-hold-tag {
     max-width: 100%;
-    font-size: var(--kb-glass-size-phone-body);
+    font-size: var(--kb-glass-type-body-size);
   }
 
   .kb-hold-foot {
@@ -347,13 +347,13 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
 
   .kb-hold-bar-head,
   .kb-hold-check-head {
-    font-size: var(--kb-glass-size-phone-small);
+    font-size: var(--kb-glass-type-label-size);
   }
 
   .kb-hold-hint,
   .kb-hold-ways,
   .kb-hold-release {
-    font-size: var(--kb-glass-size-phone-body);
+    font-size: var(--kb-glass-type-body-size);
   }
 
   .kb-hold-check {
@@ -362,12 +362,12 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
   }
 
   .kb-hold-check-words {
-    font-size: var(--kb-glass-size-phone-body);
+    font-size: var(--kb-glass-type-body-size);
   }
 
   .kb-hold-button {
     min-height: 52px;
-    font-size: var(--kb-glass-size-phone-body);
+    font-size: var(--kb-glass-type-body-size);
   }
 
   .kb-hold-post {

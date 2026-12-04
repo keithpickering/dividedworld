@@ -8,7 +8,7 @@
  *  - The menu is the glass's, as every glass page holds it (e2e/boards/07-vending.ts): Back is held by its y and height, and its key cap is hidden from its name.
  *  - The type: the head's eyebrow, the wallet's figures and Buy are the glass's sizes (body 21px, display-s 26px, 32px) where the board draws 20, 30 and 40px, and
  *    the moves' heading is the label's 20px where the board draws 19, so each is held by its place and not its type; the odds' caption is the glass's display
- *    size (40px, `--kb-glass-size-display-m`) where the board draws 44px. The glass's type scale is the owner's (the glass polish, design section 7).
+ *    size (40px, `--kb-glass-type-heading-size`) where the board draws 44px. The glass's type scale is the owner's (the glass polish, design section 7).
  *  - The words of a move are the engine's, from the move's kind and its demand's catalog (machine-words.ts), where the board's are drawn by hand: the board
  *    says "once 12 different characters post in Tomato Talk (7 so far)", the build "if its demand is met: 12 different characters to post in <the board>
  *    (7 of 12 so far)". So only the bold clause that opens each is found by its words, and the rest of each is held by its place.

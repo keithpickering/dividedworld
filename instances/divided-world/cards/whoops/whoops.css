@@ -47,7 +47,7 @@
 .kb-whoops-ink-legend {
   padding: 0;
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size);
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -104,7 +104,7 @@
 }
 
 .kb-whoops-pick-label {
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size);
   color: var(--kb-glass-text-2);
 }
 

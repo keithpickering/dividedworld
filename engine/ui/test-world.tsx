@@ -79,12 +79,7 @@ export const testGlass = {
     surfaces: Object.fromEntries(['hud', 'hand', 'play', 'react', 'turn', 'effect', 'vending', 'characters', 'rankings', 'log', 'settings', 'account', 'settlement'].map((s) => [s, 'plain'])),
   },
   calm: { opacity: 0.85, feather: 32 },
-  /* The smallest of each kind, as Divided World's: the Main board's layout holds from 1440 × 16 / 20 = 1152px. */
-  sizes: {
-    label: { px: 20, family: 'Body', weight: 700 },
-    'phone-small': { px: 16, family: 'Body', weight: 600, phone: true },
-  },
-  /* The type roles the switch reads: the smallest of each kind, as Divided World's (16 over 20 gives 1152px). */
+  /* The type roles the switch reads: the smallest of each kind, as Divided World's (the Main board's layout holds from 1440 × 16 / 20 = 1152px). */
   type: {
     label: { face: 'body', weight: 800, px: 20, phone: 16, leading: 'solid' },
     body: { face: 'body', weight: 600, px: 21, phone: 17, leading: 'open' },
