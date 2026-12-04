@@ -80,7 +80,7 @@
 .kb-hidden-own {
   box-sizing: border-box;
   margin: var(--kb-glass-space-xs) 0 0;
-  padding: var(--kb-glass-space-m) var(--kb-glass-space-m) var(--kb-glass-space-m);
+  padding: var(--kb-glass-space-m);
   border: 1px solid color-mix(in srgb, var(--kb-glass-text) 30%, transparent);
   background: var(--kb-glass-field-2);
   font-family: var(--kb-glass-font-body);
@@ -229,7 +229,6 @@
   line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text);
 }
-
 
 /* world: board */
 

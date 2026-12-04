@@ -105,7 +105,7 @@
 }
 
 .kb-glass-cut-dialog.kb-season-podium {
-  padding: var(--kb-glass-space-m) var(--kb-glass-space-m);
+  padding: var(--kb-glass-space-m);
   --kb-cut: var(--kb-glass-chamfer-0);
   --kb-border: 1px;
   background: color-mix(in srgb, var(--kb-glass-neon) 55%, var(--kb-glass-ground));

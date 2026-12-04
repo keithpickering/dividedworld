@@ -54,7 +54,6 @@
   color: var(--kb-glass-text-2);
 }
 
-
 :where(:root[data-kb-layout='phone']) .kb-updates-ava {
   width: 56px;
   height: 56px;

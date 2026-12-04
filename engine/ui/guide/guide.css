@@ -68,6 +68,7 @@
   margin-top: var(--kb-glass-space-s);
   padding: 0 var(--kb-glass-space-m);
   font-family: var(--kb-glass-font-body);
+  font-size: var(--kb-glass-type-body-size);
   font-weight: var(--kb-glass-weight-strong);
   letter-spacing: var(--kb-glass-tracking-label);
   text-align: left;
@@ -122,11 +123,6 @@
 /* The menu is the Phone board's; the Main board's contents are always open. */
 :where(:root[data-kb-layout='main']) .kb-guide-menu-button {
   display: none;
-}
-
-/* The button is drawn on the phone layout only, so it takes the body role's phone size there. */
-:where(:root[data-kb-layout='phone']) .kb-guide-menu-button {
-  font-size: var(--kb-glass-type-body-size);
 }
 
 /* ---- the article ---- */
@@ -423,7 +419,7 @@
 
 .kb-guide-class {
   display: grid;
-  /* The marks' column is as wide as the marks, which grow with the text size, so the words never run under them. 104px and 38px at 100% text, the board's 142px. */
+  /* The marks' column is as wide as the marks, which grow with the text size, so the words never run under them. 104px of marks and a gap of the xl step (32px, where the board's was 38px) at 100% text. */
   grid-template-columns: max-content minmax(0, 1fr);
   column-gap: var(--kb-glass-space-xl);
   margin-top: var(--kb-glass-space-l);
@@ -546,7 +542,6 @@
   padding-top: var(--kb-glass-space-xl);
 }
 
-
 :where(:root[data-kb-layout='phone']) .kb-guide-class {
   grid-template-columns: max-content minmax(0, 1fr);
   column-gap: var(--kb-glass-space-m);
@@ -575,7 +570,6 @@
   min-width: 0;
   padding: var(--kb-glass-space-xs) var(--kb-glass-space-s);
 }
-
 
 .kb-guide-toc a:hover {
   color: var(--kb-glass-text-hi);

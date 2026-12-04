@@ -24,7 +24,7 @@
 
 .kb-updates-lede {
   max-width: 720px;
-  /* The board sets the lede 22px under the heading's foot, 20px lower than the post beside it starts; the l step is 24px. */
+  /* The board sets the lede 22px under the heading's foot, 24px lower than the post beside it starts (the l step). */
   margin: var(--kb-glass-space-l) 0 0;
   font-size: var(--kb-glass-type-body-size);
   line-height: var(--kb-glass-leading-open);
@@ -230,11 +230,9 @@
   margin-top: 0;
 }
 
-
 :where(:root[data-kb-layout='phone']) .kb-updates-archive {
   margin-top: var(--kb-glass-space-xs);
 }
-
 
 /* The compound is repeated on purpose: the base rule is .kb-glass-cut-dialog.kb-updates-post, and a lone class loses to it. */
 :where(:root[data-kb-layout='phone']) .kb-glass-cut-dialog.kb-updates-post {

@@ -23,9 +23,10 @@
    * column with the Wallet column left empty (board 31). One set of widths for both, so they cannot drift apart.
    */
   /*
-   * Two widths, not two spaces: the tiers read them because the breakdown's indent repeats them (its margin-left, below). The nearest step, 4xl (96px),
-   * would hold the When cell's date (nowrap, about 150px) and the What line at less than the table's columns, so each is its old width written
-   * as a sum of steps (docs/plans/2026-12-03-glass-language-design.md section 10): 170 is 4xl + 3xl + xs + 3xs, 250 is 4xl + 4xl + 2xl + xs + 3xs.
+   * Two widths, each written as a sum of steps (docs/plans/2026-12-03-glass-language-design.md section 10): 170 is 4xl + 3xl + xs + 3xs, 250 is 4xl + 4xl + 2xl + xs + 3xs. They are
+   * two properties and not one step each because the breakdown's margin-left repeats them (below), so the tiers follow them
+   * and the breakdown stays under Details. The nearest step for When, 4xl (96px), is narrower than the date it holds (nowrap, 97.7px), so the column would grow to 123px
+   * and the breakdown's margin-left (192px) would stand 42px out of line with Details (297.7px against 256px): the sums keep the alignment.
    */
   --kb-log-when: calc(var(--kb-glass-space-4xl) + var(--kb-glass-space-3xl) + var(--kb-glass-space-xs) + var(--kb-glass-space-3xs));
   --kb-log-what: calc(var(--kb-glass-space-4xl) + var(--kb-glass-space-4xl) + var(--kb-glass-space-2xl) + var(--kb-glass-space-xs) + var(--kb-glass-space-3xs));
@@ -385,7 +386,6 @@
   padding: 0 0 0 var(--kb-glass-space-m);
   border-left: 1px solid var(--kb-glass-neon);
 }
-
 
 /* The row of a log with nothing in it has no amount to label, so its Aura and Wallet cells are not drawn (the label would stand over nothing, board 32). */
 :where(:root[data-kb-layout='phone']) .kb-log-table tbody > tr[data-kb-kind='nothing'] > td.kb-log-num { display: none; }

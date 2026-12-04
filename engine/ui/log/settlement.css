@@ -54,7 +54,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--kb-glass-space-m);
-  /* The board's 18px, less the half of the new figure's taller line (below) that falls above it. */
+  /* The board's 18px, less the half of the new figure's taller line (below) that falls above it: the s step, 12px, where it was 11px (1px more). */
   margin: var(--kb-glass-space-s) 0 0;
 }
 
@@ -89,7 +89,7 @@
 }
 
 .kb-settled-why {
-  /* The board's 34px, less what the new figure's taller line (above) adds under it. */
+  /* The board's 34px, less what the new figure's taller line (above) adds under it: the l step, 24px, where it was 20px (4px more). */
   margin: var(--kb-glass-space-l) 0 0;
   font-size: var(--kb-glass-type-body-size);
   line-height: var(--kb-glass-leading-open);

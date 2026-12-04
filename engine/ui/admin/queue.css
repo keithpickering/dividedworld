@@ -110,6 +110,7 @@
   margin: 0;
   font-family: var(--kb-glass-font-body);
   font-size: var(--kb-glass-type-body-size);
+  color: var(--kb-glass-text-2);
 }
 
 .kb-queue-countdown {
@@ -120,10 +121,6 @@
 
 /* The warning's color for a move that waits, the neon's for one in force, as the board draws them. */
 .kb-queue-move[data-kb-state='waiting'] .kb-queue-countdown { color: var(--kb-glass-ready-text); }
-
-.kb-queue-time {
-  color: var(--kb-glass-text-2);
-}
 
 .kb-queue-body > p,
 .kb-queue-confirm > p {

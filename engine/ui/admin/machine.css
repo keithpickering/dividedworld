@@ -217,7 +217,7 @@
 :where(:root[data-kb-layout='phone']) .kb-machine-table tbody tr {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--kb-glass-space-s) var(--kb-glass-space-s);
+  gap: var(--kb-glass-space-s);
   align-items: center;
   padding: var(--kb-glass-space-s) 0;
 }

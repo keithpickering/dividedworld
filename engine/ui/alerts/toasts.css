@@ -77,7 +77,7 @@
   grid-template-columns: 40px minmax(0, 1fr) auto;
   gap: var(--kb-glass-space-m);
   align-items: start;
-  padding: var(--kb-glass-space-m) var(--kb-glass-space-m) var(--kb-glass-space-m) var(--kb-glass-space-m);
+  padding: var(--kb-glass-space-m);
   color: var(--kb-glass-text);
   background: var(--kb-toast-ink);
   clip-path: polygon(0 0, calc(100% - var(--kb-cut)) 0, 100% var(--kb-cut), 100% 100%, 0 100%);
@@ -189,7 +189,7 @@
 :where(:root[data-kb-layout='phone']) .kb-toast {
   grid-template-columns: 32px minmax(0, 1fr) auto;
   gap: var(--kb-glass-space-s);
-  padding: var(--kb-glass-space-s) var(--kb-glass-space-s);
+  padding: var(--kb-glass-space-s);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-toast-ico {

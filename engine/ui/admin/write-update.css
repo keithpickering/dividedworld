@@ -15,7 +15,7 @@
 /* Write an update is the glass's chamfered piece (glass/base.css): the element is the edge's color, cut, and its ::after the ground, one border in. The compound outranks the lone phone rule below. */
 .kb-glass-cut-dialog.kb-write-update-piece {
   --kb-cut: var(--kb-glass-chamfer-3);
-  padding: var(--kb-glass-space-xl) var(--kb-glass-space-xl);
+  padding: var(--kb-glass-space-xl);
   background: color-mix(in srgb, var(--kb-glass-pale) 55%, var(--kb-glass-ground));
 }
 

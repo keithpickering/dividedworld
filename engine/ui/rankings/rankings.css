@@ -167,7 +167,8 @@
 
 /* A public reveal: the class's fill as the chip's edge, the word in the glass's text, so it reads as said, not as known. */
 .kb-rankings-class[data-kb-kind='revealed'] {
-  padding: 0 var(--kb-glass-space-xs);
+  /* The xs step less 1px, the 7px the revealed chip was drawn with, so with its 1.5px edge it stays as wide as it was against a filled chip. */
+  padding: 0 calc(var(--kb-glass-space-xs) - 1px);
   background: transparent;
   border: 1.5px solid var(--kb-rankings-class-fill);
   color: var(--kb-glass-text);

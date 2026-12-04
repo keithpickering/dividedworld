@@ -34,7 +34,7 @@
   grid-column: 2;
   grid-row: 1;
   min-width: 0;
-  /* The post sits 30px below the lede's top, as the board sets it, by 20px of its own; the l step is 24px. */
+  /* The post's top is held below the lede's top by its own margin, the l step (24px, where it was 20px). */
   margin-top: var(--kb-glass-space-l);
   padding: var(--kb-glass-space-xl) var(--kb-glass-space-2xl) var(--kb-glass-space-2xl);
   --kb-cut: var(--kb-glass-chamfer-3);
@@ -182,7 +182,6 @@
   padding: var(--kb-glass-space-l) var(--kb-glass-space-m) var(--kb-glass-space-l);
 }
 
-
 :where(:root[data-kb-layout='phone']) .kb-welcome-lede {
   margin-top: 0;
 }
@@ -209,7 +208,7 @@
 }
 
 :where(:root[data-kb-layout='phone']) .kb-welcome-setup.kb-acct {
-  /* The phone's twin of the desktop's 30px above (the compound outranks a lone class): the board starts Before you start at the page's gutter. */
+  /* The phone's twin of the desktop's 32px above (the compound outranks a lone class): the board starts Before you start at the page's gutter. */
   padding-top: var(--kb-glass-space-m);
 }
 
