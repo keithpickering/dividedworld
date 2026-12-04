@@ -36,6 +36,11 @@
   color: var(--kb-glass-text);
 }
 
+/* A refusal notice on the glass is the regular weight: base.css's `.kb-notice[data-kb-tone="refusal"]` is bold and loads after this file, so the glass rule is a step more specific. */
+.kb-glass .kb-notice[data-kb-tone='refusal'] {
+  font-weight: var(--kb-glass-weight-regular);
+}
+
 /* The panel's ban note: the notice's box ruled in the ban's red (its rule is the board's black, which the glass's ground swallows), its Appeal beside the words. */
 .kb-glass .kb-roster-panel .kb-notice[role='status'] {
   max-width: none;

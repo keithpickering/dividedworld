@@ -331,6 +331,21 @@ test('on a phone the Turn shows one class card and a peek, a swipe snaps to the 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
 
+/* The glass's refusal notices are the regular weight (600), not the board's bold: engine/ui/base.css gives `.kb-notice[data-kb-tone="refusal"]` bold at the same specificity, and the glass rule must win it. */
+test('a refusal notice on the glass is the regular weight, not the board\'s bold', async ({ page }) => {
+  await page.goto('/characters/new');
+  await expect(page.getByRole('heading', { level: 1, name: 'New character' })).toBeVisible();
+  const weight = await page.evaluate(() => {
+    const p = document.createElement('p');
+    p.className = 'kb-notice';
+    p.setAttribute('data-kb-tone', 'refusal');
+    p.textContent = 'Refused';
+    document.querySelector('.kb-glass-screen')!.appendChild(p);
+    return getComputedStyle(p).fontWeight;
+  });
+  expect(weight).toBe('600');
+});
+
 /* A press target: the class arrows are never under 44px square, on a phone or at 1440, whatever the text size (the glyph's role may shrink, the box does not). */
 for (const [width, height] of [[390, 844], [1440, 900]] as const) {
   test(`at ${width} the class arrows are at least 44px square`, async ({ page }) => {
