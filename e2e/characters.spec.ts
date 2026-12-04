@@ -346,6 +346,17 @@ test('a refusal notice on the glass is the regular weight, not the board\'s bold
   expect(weight).toBe('600');
 });
 
+/* The arrows stand on the legend's line and never hang into the cards under it: at 100% text the arrow's bottom is at or above the first card's top. */
+for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+  test(`at ${width} the class arrows end above the first class card`, async ({ page }) => {
+    const dialog = await openTurnAt(page, width, height);
+    const group = classGroup(dialog);
+    const arrow = (await group.locator('.kb-class-arrow').first().boundingBox())!;
+    const card = (await group.locator('.kb-class-card').first().boundingBox())!;
+    expect(arrow.y + arrow.height).toBeLessThanOrEqual(card.y);
+  });
+}
+
 /* A press target: the class arrows are never under 44px square, on a phone or at 1440, whatever the text size (the glyph's role may shrink, the box does not). */
 for (const [width, height] of [[390, 844], [1440, 900]] as const) {
   test(`at ${width} the class arrows are at least 44px square`, async ({ page }) => {
