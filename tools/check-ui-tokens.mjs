@@ -744,7 +744,10 @@ export function tierFaults(file, text, names = treeGlassNames(), computed = []) 
   return out;
 }
 
-/** The faults of the lists themselves (see OBJECTS, PENDING and COMPUTED), given the files read. */
+/**
+ * The faults of the lists themselves (see OBJECTS, PENDING and COMPUTED), given the files read.
+ * @param {typeof COMPUTED} [computed]
+ */
 function listFaults(files, objects, pending, whole, names, computed = []) {
   const out = [];
   const fault = (file, why) => out.push({ file, line: 1, literal: file, why, tier: true });

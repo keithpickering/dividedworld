@@ -299,7 +299,7 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
   /* COMPUTED: a declaration the owner named is exempt; an entry that matches nothing fails; the rest of its file is still read. */
   const F = 'engine/ui/x/computed.css';
   const entry = (selector, property) => ({ file: F, selector, property, why: 'worked out from what no step can say' });
-  const run = (css, entries, file = F) => tokenFaults({ [file]: g(css) }, { objects: {}, pending: [], computed: [], computed: entries, whole: true }).filter((f) => f.tier);
+  const run = (css, entries, file = F) => tokenFaults({ [file]: g(css) }, { objects: {}, pending: [], computed: entries, whole: true }).filter((f) => f.tier);
   const none = run('.a { top: 0; }', [entry('.gone', 'padding')]);
   check('a COMPUTED entry that names no declaration fails, naming the selector and property', none.length === 1 && none[0].file === F && /COMPUTED/.test(none[0].why) && none[0].literal.includes('.gone') && none[0].prop === 'padding', JSON.stringify(none));
   const otherSel = run('.a { padding: 6px; }\n.b { padding: 6px; }', [entry('.b', 'padding')]);
