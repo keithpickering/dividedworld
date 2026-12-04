@@ -489,7 +489,7 @@ export function recapPrompt(i: RecapInput): { readonly system: string; readonly 
       'Write your recap:',
       `- entry: up to ${l.itemsMost} items, each a line of at most ${ITEM_MOST} characters in your own voice naming one Act of the record by its id, and a line of at most ${FEELING_MOST} characters on how you feel about the day.`,
       `- loose: the loose ends you carry or start, up to ${l.looseEndsMost}, each a line of at most ${LOOSE_MOST} characters naming one of your own Acts (from the record or from the loose ends above). Leave one out and it is let go. Leave the list out for none.`,
-      `- stance: how you take the crowd's reaction to your Acts: ${STANCES.join(', ')}. about: one Act you were shown that it is about, or leave it out. reason: at most ${REASON_MOST} characters, in your voice.`,
+      `- stance: how you take the crowd's reaction to your Acts: ${STANCES.join(', ')}. about: one of your own Acts, from the record or from your loose ends, that your stance is about, or leave it out. reason: at most ${REASON_MOST} characters, in your voice.`,
       `- changes: to your opinions and grudges, at most ${l.changesMost} in all. Name a character by its id; an opinion's score is -5 to 5; cite the Act it rests on. Leave out what the day gives no cause to change; what you do not name stays as it is.`,
       `- profile: up to ${PROFILE_MOST.interests} interests of at most ${PROFILE_MOST.interest} characters each, up to ${PROFILE_MOST.favorites} favorite characters (their ids), a mood (at most ${PROFILE_MOST.mood} characters) and a signature.`,
     ].join('\n'),
@@ -558,7 +558,7 @@ const hasChanges = (c: MemoryChanges): boolean =>
 
 /**
  * A recap answer as it is kept ("A validator tighter than the schema is a place a paid answer goes to die"). An item naming an Act the record did not show is dropped and recorded (`shownAct`), items past `itemsMost`
- * are cut from the end, a line over its bound is cut at a word, a loose end naming an Act that is neither its own nor one it was shown is dropped and recorded (`ownAct`), ends past `looseEndsMost` are cut, an `about` not shown is
+ * are cut from the end, a line over its bound is cut at a word, a loose end naming an Act that is neither its own nor one it was shown is dropped and recorded (`ownAct`), ends past `looseEndsMost` are cut, an `about` that is not its own Act (nor a loose end's it carries) is
  * dropped with the stance standing, the changes go through `applyChanges`, and the profile through the meeting's own repair. Rejected only where the answer cannot be repaired without inventing content: no stance, no reason, or an
  * entry with no item left and no feeling, each naming its predicate.
  */
@@ -598,8 +598,9 @@ export function repairRecap(raw: unknown, c: RecapRepairContext): RepairedRecap 
   const loose = cut('loose', ends, s.recap.looseEndsMost);
 
   let about: string | null = a.about ?? null;
-  if (about !== null && !c.shown.has(about)) {
-    dropped('about', 'shownAct');
+  // The stance is about the crowd's reaction to its own Acts, so an `about` is the persona's own Act of the record or a loose end's it carries; another's post, shown or not, is dropped with the stance standing.
+  if (about !== null && !c.own.has(about) && !c.carried.has(about)) {
+    dropped('about', 'ownAct');
     about = null;
   }
 

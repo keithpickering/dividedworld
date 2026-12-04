@@ -235,12 +235,21 @@ test('repairRecap: a loose end naming another character\'s Act is dropped; one o
   assert.ok(many.loose.length <= settings.recap.looseEndsMost);
 });
 
-test('repairRecap: an `about` the record did not show is dropped and the stance stands', () => {
-  const r = repairRecap(base({ about: id(88) }), ctx());
+test('repairRecap: an `about` that is not the persona\'s own Act (one never shown, or another\'s shown post) is dropped and the stance stands', () => {
+  for (const other of [id(88), id(70)]) {
+    const r = repairRecap(base({ about: other }), ctx());
+    assert.ok(r.ok);
+    assert.equal(r.about, null, other);
+    assert.equal(r.stance, 'doubleDown');
+    assert.ok(r.trims.some((t) => t.predicate === 'ownAct' && t.path === 'about'), JSON.stringify(r.trims));
+  }
+});
+
+test('repairRecap: an `about` naming a carried loose end\'s Act stands', () => {
+  const r = repairRecap(base({ about: id(40) }), { ...ctx(), shown: new Set([id(1), id(2), id(70), id(40)]) });
   assert.ok(r.ok);
-  assert.equal(r.about, null);
-  assert.equal(r.stance, 'doubleDown');
-  assert.ok(r.trims.some((t) => t.predicate === 'shownAct' && t.path === 'about'));
+  assert.equal(r.about, id(40));
+  assert.deepEqual(r.trims, []);
 });
 
 test('repairRecap: a 205-character reason is cut at a word and recorded; a line over its bound likewise', () => {
@@ -423,6 +432,8 @@ test('recapPrompt: the persona\'s frame, its two lines, what a recap is, and the
   assert.ok(message.includes('Why is the road loved? Raised 3 days ago'));
   assert.ok(message.includes('Whatever.'), 'the seven days\' stance and reason');
   assert.ok(message.includes('Your stance toward the crowd since'));
+  assert.ok(message.includes('about: one of your own Acts, from the record or from your loose ends'), 'the about is one of its own Acts');
+  assert.ok(!message.includes('one Act you were shown'));
 });
 
 test('recapPrompt: the notes are the newest notesRead, each on one line and cut at a word over noteMost', () => {

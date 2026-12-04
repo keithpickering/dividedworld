@@ -339,7 +339,7 @@ export async function runMeeting(
     const farewell = context.handoffFacts && inFarewellWindow(context.season.endsAt, now, settings.farewellWindowHours) ? { postMaxLength: settings.postMaxLength, seasonEndsAt: context.season.endsAt } : undefined;
 
     // Every posting persona's recap, the Boss's too, before anything of the personas is read: the meeting reads what the recaps left (the Boss's memory, each Mod's day and mood). Each lands on the record as it is made.
-    await runRecaps(db, models, tuned, { meeting, slotAt, context: { season: context.season, boss: bossKey, ...(context.arc ? { arc: context.arc } : {}) }, offices, phase, farewell: farewell !== undefined }, recaps);
+    await runRecaps(db, models, tuned, { meeting, slotAt, sinceAt, context: { season: context.season, boss: bossKey, ...(context.arc ? { arc: context.arc } : {}) }, offices, phase, farewell: farewell !== undefined }, recaps);
     // What the recaps wrote is read as of just after the slot, so the day written at the slot is the newest.
     const after = new Date(Math.max(now, slotAt + 1)).toISOString();
     const see = seeOf(tuned, slotAt);

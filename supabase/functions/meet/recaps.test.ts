@@ -106,7 +106,7 @@ function fakeModels(reply: (r: ChatRequest) => unknown) {
 }
 
 const phase = phaseAt(SEASON, SLOT_AT, world.settings, world.system.roster.find((p) => p.key === BOSS));
-const args = (over: Partial<RecapArgs> = {}): RecapArgs => ({ meeting: 7, slotAt: SLOT_AT, context: { season: SEASON, boss: BOSS }, offices: { [BOSS]: 'boss', [MOD!]: 'mod', [MEMBER]: 'member' }, phase, farewell: false, ...over });
+const args = (over: Partial<RecapArgs> = {}): RecapArgs => ({ meeting: 7, slotAt: SLOT_AT, sinceAt: SLOT_AT - DAY, context: { season: SEASON, boss: BOSS }, offices: { [BOSS]: 'boss', [MOD!]: 'mod', [MEMBER]: 'member' }, phase, farewell: false, ...over });
 const go = (d: ReturnType<typeof fakeDb>, m: ReturnType<typeof fakeModels>, over: Partial<RecapArgs> = {}, into: RecapRun[] = []) => runRecaps(d.db, m.models, world, args(over), into);
 
 test('a quiet member makes no call and gets a quiet row, and a quiet day reads nothing more of the persona', async () => {
@@ -164,10 +164,30 @@ test('a beat unlocked in the window makes the Boss\'s day pivotal, never a Mod\'
   assert.ok(p.every((r) => r.weight === 'pivotal'));
 });
 
-test('the season beginning in the window is pivotal', async () => {
+test('the season beginning in the window is pivotal, by its start alone', async () => {
   const season = { startsAt: SLOT_AT - 3 * H, endsAt: SLOT_AT + 60 * DAY };
-  const out = await go(fakeDb({ records: { [MOD!]: busy() } }), fakeModels(() => written()), { context: { season, boss: BOSS }, offices: { [MOD!]: 'mod' } });
+  // Neutral: the site at its median, no phase change, no beat, no farewell and a crowd with no history to be bigger than.
+  const only = { phase: phaseAt(season, SLOT_AT, world.settings, world.system.roster.find((p) => p.key === BOSS)) };
+  const out = await go(fakeDb({ records: { [MOD!]: busy() } }), fakeModels(() => written()), { ...only, context: { season, boss: BOSS }, offices: { [MOD!]: 'mod' }, sinceAt: season.startsAt });
   assert.deepEqual(out.map((r) => r.weight), ['pivotal']);
+  const earlier = await go(fakeDb({ records: { [MOD!]: busy() } }), fakeModels(() => written()), { offices: { [MOD!]: 'mod' } });
+  assert.deepEqual(earlier.map((r) => r.weight), ['ordinary'], 'a season that began long before the window is no reason');
+});
+
+test('every character the record names, and not only the memory, is looked up for its face', async () => {
+  const record = busy({ acts: [{ ...busy().acts[0]!, answers: [{ act: 'cccccccc-cccc-4ccc-8ccc-ccccccccccc1', character: BOB, name: 'Bob', at: '2026-10-31T22:00:00.000Z', text: 'Nope.', quotes: false }] }] });
+  const d = fakeDb({ records: { [MOD!]: record } });
+  await go(d, fakeModels(() => written()), { offices: { [MOD!]: 'mod' } });
+  assert.deepEqual((d.calls.find((c) => c.fn === 'character_faces')!.args.ids as string[]).sort(), [ANN, BOB], 'the answer\'s and the shown post\'s characters, with no memory at all');
+});
+
+test('the site is read once over the meeting\'s own window, and its posts are compared per day: three ordinary days are not pivotal', async () => {
+  const d = fakeDb({ records: { [MOD!]: busy() }, site: { posts: 30, medianDay: 10 } });
+  const out = await go(d, fakeModels(() => written()), { offices: { [MOD!]: 'mod' }, sinceAt: SLOT_AT - 3 * DAY });
+  assert.equal(d.calls.find((c) => c.fn === 'site_activity')!.args.since, new Date(SLOT_AT - 3 * DAY).toISOString());
+  assert.deepEqual(out.map((r) => r.weight), ['ordinary']);
+  const busier = fakeDb({ records: { [MOD!]: busy() }, site: { posts: 60, medianDay: 10 } });
+  assert.deepEqual((await go(busier, fakeModels(() => written()), { offices: { [MOD!]: 'mod' }, sinceAt: SLOT_AT - 3 * DAY })).map((r) => r.weight), ['pivotal'], 'twenty a day against a median of ten is');
 });
 
 test('the Boss gets a recap like any persona, and a Boss with no memory reads the memory its persona inherits', async () => {

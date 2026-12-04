@@ -57,7 +57,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Errors that are facts about the database or the ledger, never about the model: thrown at once. */
 export const isInfrastructure = (e: unknown): boolean => e instanceof DatabaseError || e instanceof TransportError || e instanceof LedgerWriteFailed;
 
-/** One persona's recap as the run's record keeps it. `predicate` says why a failed one failed; `trims` are the bounds the repair cut or the caller dropped. */
+/** One persona's recap as the run's record keeps it. `predicate` says why a failed one failed; `trims` are the bounds the repair cut or dropped. */
 export interface RecapRun {
   readonly staff: string;
   readonly weight: 'quiet' | 'ordinary' | 'pivotal';
@@ -76,6 +76,8 @@ export interface RecapContext {
 export interface RecapArgs {
   readonly meeting: number;
   readonly slotAt: number;
+  /** Where the meeting's own window starts (`windowStart` with the last good slot, as the digest's): the site's count is read over it. */
+  readonly sinceAt: number;
   readonly context: RecapContext;
   /** The offices `pool_context` lists, by persona key. */
   readonly offices: Readonly<Record<string, string>>;
@@ -131,8 +133,10 @@ export async function runRecaps(db: Db, models: Models, tuned: Instance, a: Reca
   const see = seeOf(tuned, a.slotAt);
   const bossPersona = tuned.system.roster.find((p) => p.key === a.context.boss);
   const caps = { threadsMost: settings.recap.threadsMost, postsMost: settings.recap.postsMost, repliesMost: settings.recap.repliesMost };
-  // The meeting's own window, where the site's count is read from: once for the whole run, and only when a persona was not quiet.
-  const meetingSince = new Date(windowStart(season, null, a.slotAt)).toISOString();
+  // The meeting's own window, where the site's count is read from: once for the whole run, and only when a persona was not quiet. It may span several days after missed meetings, so `dayWeight` is given the site's posts
+  // per day of it (posts over the whole days it holds, at least one), which compares like with like against the median day.
+  const meetingSince = new Date(a.sinceAt).toISOString();
+  const windowDays = Math.max(1, Math.floor((a.slotAt - a.sinceAt) / DAY));
   let site: Promise<{ posts: number; medianDay: number }> | null = null;
   const siteActivity = () => (site ??= db.rpc<{ posts: number; medianDay: number }>('site_activity', { since: meetingSince, until: slotIso, season_start: new Date(season.startsAt).toISOString() }));
 
@@ -165,8 +169,8 @@ export async function runRecaps(db: Db, models: Models, tuned: Instance, a: Reca
     const unlocked = persona.key === a.context.boss && (a.context.arc?.beats ?? []).some((b) => b.unlockedAt != null && Date.parse(b.unlockedAt) >= since && Date.parse(b.unlockedAt) < a.slotAt);
     const phaseThen = phaseAt(season, since, settings, bossPersona).phase;
     const weight = dayWeight({
-      ...facts, phaseChanged: phaseThen !== a.phase.phase, beatUnlocked: unlocked, seasonBegan: season.startsAt > since, farewell: a.farewell,
-      sitePosts: sitePart.posts, siteMedianDay: sitePart.medianDay, history: history.map((d) => d.counts),
+      ...facts, phaseChanged: phaseThen !== a.phase.phase, beatUnlocked: unlocked, seasonBegan: season.startsAt >= since && season.startsAt < a.slotAt, farewell: a.farewell,
+      sitePosts: sitePart.posts / windowDays, siteMedianDay: sitePart.medianDay, history: history.map((d) => d.counts),
     }, settings);
 
     let memory = await db.rpc<Memory | null>('staff_memory_latest', { staff: key });
@@ -175,7 +179,12 @@ export async function runRecaps(db: Db, models: Models, tuned: Instance, a: Reca
     const loose = await db.rpc<LooseEndFacts[]>('staff_loose_ends', { of_staff: key, at: slotIso, days: settings.recap.looseEndDays });
     const notes = await db.rpc<string[]>('staff_notes_recent', { of_staff: key, since: last ? new Date(Date.parse(last.at)).toISOString() : null, most: settings.pool.notesRead });
     const career = await db.rpc<Career>('staff_career', { of_staff: key });
-    const mentioned = memory ? [...new Set([...memory.opinions.map((o) => o.character), ...memory.grudges.map((g) => g.character)])] : [];
+    // Every character the prompt names: those of its memory and of its record (the answers to its Acts, the posts shown in its threads).
+    const mentioned = [...new Set([
+      ...(memory ? [...memory.opinions.map((o) => o.character), ...memory.grudges.map((g) => g.character)] : []),
+      ...record.acts.flatMap((x) => x.answers.map((r) => r.character)),
+      ...record.threads.flatMap((t) => t.shown.map((p) => p.character)),
+    ])];
     const faces = mentioned.length ? await db.rpc<Record<string, { name: string; pronouns: PronounSet | null }>>('character_faces', { ids: mentioned }) : {};
     const names = (id: string): string => { const f = faces[id] ?? faces[id.toLowerCase()]; return f ? taggedName(f.name.slice(0, 60), pronounsOr(f.pronouns, instanceSet)) : 'someone'; };
 
@@ -202,27 +211,19 @@ export async function runRecaps(db: Db, models: Models, tuned: Instance, a: Reca
 
     const ids = namedInAnswer(answered.value);
     const publicNow = new Set(ids.length ? (await db.rpc<string[]>('public_characters', { ids })).map((x) => x.toLowerCase()) : []);
-    // A loose end's Act is the persona's own, and so is an `about` (apply_recap refuses any other): the loose ends' Acts count as shown, so a persona that carries one may cite it too.
+    // A loose end's Act is the persona's own, and so is an `about` (apply_recap refuses any other): the repair holds that one rule, and the loose ends' Acts count as shown, so a persona that carries one may cite it too.
     const carried = new Set(loose.map((e) => e.act));
-    const ownOrCarried = new Set([...ownActs(record), ...carried]);
     const repaired = repairRecap(answered.value, {
       shown: new Set([...shownActs(record), ...carried]), own: ownActs(record), carried, isPublic: (id) => publicNow.has(id.toLowerCase()),
       settings, day: slotIso.slice(0, 10), memory,
     });
     if (!repaired.ok) return await fail(failed(repaired.predicate));
-    const trims: Trim[] = [...repaired.trims];
-    let about = repaired.about;
-    if (about !== null && !ownOrCarried.has(about)) {
-      // The stance is about one of its own Acts: the row's `about` is the persona's (apply_recap refuses another's), so one that names a post of a thread it read is dropped, with the stance standing.
-      trims.push({ path: 'about', predicate: 'ownAct', before: 1, after: 0 });
-      about = null;
-    }
     await db.rpc('apply_recap', {
       meeting: a.meeting, of_staff: key,
-      day: { ...window, weight, outcome: 'written', stance: repaired.stance, about, reason: repaired.reason, entry: repaired.entry, loose: repaired.loose },
+      day: { ...window, weight, outcome: 'written', stance: repaired.stance, about: repaired.about, reason: repaired.reason, entry: repaired.entry, loose: repaired.loose },
       memory: repaired.memory ?? null, profile: repaired.profile ?? null,
     });
-    return { staff: key, weight, outcome: 'written', ...(trims.length ? { trims } : {}) };
+    return { staff: key, weight, outcome: 'written', ...(repaired.trims.length ? { trims: repaired.trims } : {}) };
 
     /** A failed day's row, written whatever the weight, with the window and counts it read. */
     async function fail(run: RecapRun): Promise<RecapRun> {
