@@ -478,7 +478,7 @@ function keptRead<K extends { pick: PoolPick }>(k: K): K {
   return { ...k, pick: { ...k.pick, subject: k.pick.subject ?? null } };
 }
 
-function limitsOf(settings: Instance['settings']) {
+export function limitsOf(settings: Instance['settings']) {
   return { readMost: settings.pool.readMost, postMaxLength: settings.postMaxLength, titleMaxLength: settings.titleMaxLength };
 }
 
@@ -518,7 +518,7 @@ function repairAnswer(raw: unknown, settings: Instance['settings'], askedTitle: 
  * The persona's own reads for a call: its career, memory, its diary and loose ends, the notes it wrote since its last recap, and the faces its memory and its diary name, with `also` (a pick's subject, which a kept pick
  * may name after the memory has moved on). A persona with no recap row has no diary and no loose ends, and reads its notes from the beginning, the newest `notesRead` of them.
  */
-async function personaReads(db: Db, settings: Instance['settings'], staff: string, now: number, also: readonly (string | null)[] = []) {
+export async function personaReads(db: Db, settings: Instance['settings'], staff: string, now: number, also: readonly (string | null)[] = []) {
   const [career, memory, reads] = await Promise.all([
     db.rpc<Career>('staff_career', { of_staff: staff }),
     db.rpc<Memory | null>('staff_memory_latest', { staff }),
