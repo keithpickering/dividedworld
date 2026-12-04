@@ -1180,7 +1180,8 @@
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  column-gap: var(--kb-glass-space-s);
+  /* A step under the label and its pips' 10px: the label's 700 is the strong weight now, 3px wider, and the two stand on one line only with the room it gives back. */
+  column-gap: var(--kb-glass-space-xs);
   font-size: var(--kb-glass-type-body-size);
   font-weight: var(--kb-glass-weight-strong);
 }
@@ -1459,7 +1460,7 @@
   font-size: var(--kb-glass-type-lead-size);
   font-weight: var(--kb-glass-weight-strong);
   line-height: var(--kb-glass-leading-snug);
-  letter-spacing: var(--kb-glass-tracking-label);
+  letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
   color: var(--kb-glass-text);
 }

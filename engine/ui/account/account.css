@@ -115,7 +115,7 @@
   font-size: var(--kb-glass-type-lead-size);
   font-weight: var(--kb-glass-weight-strong);
   line-height: var(--kb-glass-leading-snug);
-  letter-spacing: var(--kb-glass-tracking-label);
+  letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
   color: var(--kb-glass-text);
 }
@@ -488,7 +488,7 @@
   font-size: var(--kb-glass-type-lead-size);
   font-weight: var(--kb-glass-weight-strong);
   line-height: var(--kb-glass-leading-snug);
-  letter-spacing: var(--kb-glass-tracking-label);
+  letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
   color: var(--kb-glass-text);
 }
