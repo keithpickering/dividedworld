@@ -117,6 +117,8 @@ declare
                            'spin_moment(uuid)',
                            -- A persona's career (0083): public facts about staff.
                            'staff_career(text)',
+                           -- A persona's last seven crowd days (0479): the four quadrant counts, outcome, stance and reason its profile shows every reader, and an `about` that is what acts_public shows; the same for every caller.
+                           'staff_days_crowd(text)',
                            -- How players reach an admin (0081): a visitor and a player read the contact, an admin writes it.
                            'admin_contact()', 'set_admin_contact(jsonb)',
                            -- The bar and the ban (0104): columns of characters_public, whose reader executes the functions that compute them; public facts, the same for any id. The lockout (0402) is the same: thread_page and my_characters read lockout_ends and locked_out_until as their readers.
@@ -212,7 +214,7 @@ declare
                            -- A kind's older plays on a post, a page at a time (0410): an invoker for a signed-in player, writing nothing; the page is the same for every caller but for the caller's own reactions (`mine`), read through my_reactions.
                            'kind_plays(uuid,text,timestampwithtimezone,uuid,integer)'];
   -- What a visitor (anon) may execute, on purpose; each is also in the list above.
-  visitor_callable text[] := array['move_progress(uuid)', 'staff_career(text)',
+  visitor_callable text[] := array['move_progress(uuid)', 'staff_career(text)', 'staff_days_crowd(text)',
                            -- A move's end and a request's days to wait (0461): moves_log and bars_now, which a visitor reads, call them, and each answers what those views already show, the same for every caller.
                            'move_expires_at(uuid)', 'staff_request_days()',
                            -- A visit's outcome posts (0451): a visitor reads the thread and its Lens, and the answer is public posts' ids, the same for every caller; and the page's join thread_page reads for them.
