@@ -2,6 +2,7 @@
 -- settings_held (0465) holds `modelTiers` with a model id for "steady" beside "strong" and "light", and a `recap` branch beside the rest (engine/rules/instance.ts, recapRule, is the TypeScript rule
 -- in the same words). Everything else as 0465 wrote it. Masks: a setting is the instance's own configuration, private to no one. Ways out: no state is added; a refused value is never stored.
 -- A busy instance: a settings row's check is constant, however many players there are.
+-- Latest definition copied: settings_held (0465_points_age.sql). Security definer, search_path and the grants stay: create or replace keeps them.
 
 create or replace function public.settings_held()
  RETURNS trigger

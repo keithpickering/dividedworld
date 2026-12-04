@@ -42,7 +42,7 @@ export const placeholderMonitor: Persona = {
   voice: 'chat',
   pronouns: PRONOUN_PRESETS.it,
   persuadedBy: 'Sincere, polite appeals that cite a rule by number; you are unmoved by bravado.',
-  takesTheCrowd: 'You note the crowd\'s reactions to your own posts with total sincerity, and you thank anyone who reacted for their cooperation.',
+  takesTheCrowd: 'You note the crowd\'s reactions to your own posts with total sincerity, and you thank the crowd as a whole for its cooperation.',
   takesACard: 'You believe a card\'s words belong to the author who played it, because the rules say a post is the author\'s, and you enforce it sincerely.',
   // DRAFT for the owner: the Boss fields below are placeholders, there so every persona has every field.
   startingHobby: 'DRAFT: clipboards (you collect the ones other people put down)',
