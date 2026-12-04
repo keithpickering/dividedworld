@@ -171,3 +171,37 @@ deployed database, so the session that dispatches it, or the owner, reads them.
   holds more memory, and a busy instance replans after each analyze anyway.
 - **The second design** (§2): idle polling by the Edge Functions, `system_tick` when nothing is due, and the purge of
   `cron.job_run_details`.
+
+## Amendment, 2026-12-03: what an earlier design had already settled
+
+Written the same day, after the build session stopped at Task 1 and asked. The design session had not read
+`docs/plans/2026-11-15-warm-reads-design.md` or `supabase/tests/e2e/0028-cold-read-budget.ts`. The sections above are
+left as written; where they differ from this amendment, the amendment holds. None of the owner's five decisions
+changes.
+
+- **§1, the pool.** It is not unconfirmed. The warm-reads design found the same thing (nearly every call a
+  connection's first), declared Divided World's Data API pool (`instances/divided-world/data-api.json`: a pool of 2,
+  idle 60 s) and has the release keep the deployed project at it. The three PostgREST backends this session saw are
+  that pool and its listener. So the claim here is narrower than §1 puts it: a connection is reused while someone is
+  clicking, and a read is cold after a quiet stretch, a pool restart, or an analyze. The 30-day mean cited in §1 spans
+  the days before that design shipped and proves less than §1 says; the last day's figures (median 2.2 s, five 5xx in
+  25 calls) and the cold and warm measurements stand.
+- **§3 is the design the warm-reads design left open** (its §8, "Pages reading the view once": "the rewrite is a
+  design of its own then, with these figures"). Its figures and this session's agree: 18.3 MB held after a cold
+  `thread_page` there, 18.7 here.
+- **§4, the budget exists.** `0028-cold-read-budget.ts` already measures what a fresh connection keeps after each
+  screen function's first call and holds it to a recorded budget, with its poison, in both directions (a budget far
+  above its measurement fails too), on Postgres 17 only, with who is online pinned. Its measure counts the catalog cache
+  by the bytes it uses and every other context by its blocks (issue #968, the owner's choice), which is steadier than
+  the plain sum §4 describes. The owner's choice in §4 was that measure in kind; 0028's is the one kept. What this
+  design adds to 0028 is the plain and full pair for each of the seven pages. No second budget file is made.
+- **§5, the list.** 0028 budgets the screen functions (`boot`, every `_page`, the search reads; the rule in
+  `supabase/tests/e2e/screen-functions.ts`). The owner's choice was every stable read in `ALLOWED_RPCS`. 0028 gains the
+  stable reads on that list it does not already hold, read from the same setting the plan-once check reads, so there is
+  still one list.
+- **§6, the helper check** uses 0028's fresh connections, in an end-to-end file beside it.
+- **§9, "The pool's idle time"** is closed: declared at 60 s, the most Supabase's management API takes.
+- **The figures in §1 and §4** were taken on Postgres 16 on localhost by a plain sum of `total_bytes`. They are not
+  comparable with 0028's budgets (`thread_page` 15.1 MB, `log_page` 13.7, `board_page` 9.5, `boot` 6.4, `index_page`
+  5.9, `profile_page` 5.8, `alerts_page` 5.4), which are the workflow's Postgres 17 by 0028's measure. The budgets a
+  task lowers are 0028's.
