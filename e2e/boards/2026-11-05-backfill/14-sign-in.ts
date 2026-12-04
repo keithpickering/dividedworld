@@ -105,10 +105,7 @@ const at = (id: string, role: string, name: string, shift: { x?: number; y?: num
  * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
  *  - Reach a person's address on the phone is the `lead` role at the `strong` weight (800), its words 3.6px wider.
  */
-const PHONE_SCALES: Moves = {
-};
-
-const PHONE_SCALES_REACH_A_PERSON: Moves = {
+const SCALES_REACH_A_PERSON: Moves = {
   email: { width: 3.6 },
 };
 
@@ -171,4 +168,4 @@ export const phone: BoardManifest = withMoves({
       ],
     },
   ],
-}, PHONE_SCALES, { "Reach a person": PHONE_SCALES_REACH_A_PERSON });
+}, {}, { 'Reach a person': SCALES_REACH_A_PERSON });

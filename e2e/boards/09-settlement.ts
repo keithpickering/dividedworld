@@ -107,7 +107,7 @@ const manifest: BoardManifest = {
  *    (the baseline of the taller figure).
  *  - The page's top padding is the xl step (32px for 36px): the title and everything over the figure stands 4px higher, the wallet and the orbs 5px, held with the l step of margin under the figure (24px for 20px).
  *  - The rank card's name is the `headline` role, 52px for 80px, so it is 28px shorter and the pips and the words under it stand 31px and 33px higher; its label is tracked at the `wide` step (0.15em, 3px for 4px).
- *  - The Turn's old class is the `heading` role, 40px for 44px (6.9px narrower, 4px shorter) and its padding the l and xl steps (24px and 32px for 20px and 28px): its box is 10px taller.
+ *  - The Turn's old class is the `heading` role, 40px for 44px (6.9px narrower, 4px shorter) and its padding the l and xl steps (24px and 32px for 20px and 28px, +8px over the top and bottom) with the margin above its words the s step (12px for 10px, +2px): its box is 10px taller (the new class's own 52px line is the tallest in it and does not change).
  */
 const SCALES: Moves = {
   title: { y: -4 },

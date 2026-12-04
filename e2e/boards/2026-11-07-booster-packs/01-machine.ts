@@ -134,10 +134,7 @@ const reveal = (nth: number): Landmark => ({ id: 'dialog', role: 'dialog', name:
  *  - On the phone the lead and the note are the `body` role's 17px (21px): the table's first row stands 49px higher where they wrap fewer lines, less 4px for the page strip's xl margin (32px for 28px): the title's move and the
  *    machine's move are -45.5px. Each row's code is the `body` role at 17px and its arrows, price and availability stand 2.8px to 4.7px higher and 2px to 3.8px narrower in the rows' flex line.
  */
-const PHONE_SCALES: Moves = {
-};
-
-const PHONE_SCALES_THE_MACHINE__FOR_AN_ADMIN: Moves = {
+const SCALES_THE_MACHINE_FOR_AN_ADMIN: Moves = {
   moves: { y: -45.5 },
   machine: { y: -45.5 },
   'a1-code': { y: -2.8, width: -3.2, height: -5.8 },
@@ -217,4 +214,4 @@ export const phone: BoardManifest = withMoves({
       ],
     },
   ],
-}, PHONE_SCALES, { "The machine, for an admin": PHONE_SCALES_THE_MACHINE__FOR_AN_ADMIN });
+}, {}, { 'The machine, for an admin': SCALES_THE_MACHINE_FOR_AN_ADMIN });

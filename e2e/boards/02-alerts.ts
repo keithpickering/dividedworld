@@ -77,7 +77,7 @@ const manifest: BoardManifest = {
  * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 11; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
  * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
  *  - A row's line is the `lead` role, 24px for the board's 23px (the plan's nearest step), so each line's words are wider (8.6px and 16.8px in the two rows held by width) and held to that size.
- *  - The dividers' margin is the l and 2xs steps (24px and 4px for 26px and 4px) and a row's padding the m step (16px), 2px less above the second row's line, which stands 9.6px higher in all with the line leading `snug` (1.2 for 1.3).
+ *  - The dividers' margin is the l and 2xs steps (24px and 4px for 26px and 4px) and a row's padding the m step (16px), 2px less above the second row's line. The rows' boxes and the `Earlier` divider are not compared (box 'none'), so the up to 9.6px they stand higher in all, with the line leading `snug` (1.2 for 1.3), is not recorded here; the New divider's place did not move by 1px.
  */
 const SCALES: Moves = {
   'row-heat': { size: 24 },

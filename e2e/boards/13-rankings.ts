@@ -150,9 +150,9 @@ const manifest: BoardManifest = {
 /**
  * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 11; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
  * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
- *  - A row's lines are the `read` role (22px) at the `open` leading (1.5 for 1.4): each row is 1.5px taller, so the nth row stands 1.5(n-1)px lower, 10px at the ninth; the table's cells keep their m step of right padding.
+ *  - A row's lines are the `read` role (22px) at the `open` leading (1.5 for 1.4): each row is 1.5px taller (measured: the fourth, which holds the Gloomba chips, 1px), so a row stands 1.5px lower for each row above it, less 0.5px from the fifth on: row 2 1.5px, row 4 4.5px, row 5 5.5px and row 9 11.5px; the table's cells keep their m step of right padding.
  *    The table is 12px lower (the xl step of margin under the lead, 32px for 28px, and the 2xl step above the table, 48px for 40px) and 13px taller. The cells' 700 is the `strong` weight (800).
- *  - A name is tracked at the `tight` step (0.025em, 0.55px for 0.5px) and a class chip at the `label` step (1.8px for 1.5px), 1.2px to 2.1px wider; the "yours" tag's tracking is the `open` step (1px).
+ *  - A name is tracked at the `tight` step (0.025em, 0.55px for 0.5px) and a class chip at the `label` step (1.8px for 1.5px), 1.2px to 2.1px wider (the revealed chip keeps its 7px of padding, so it only moves with the chip before it, 1.2px right); the "yours" tag's tracking is the `open` step (1px).
  */
 const SCALES: Moves = {
   table: { y: 12, height: 13 },
@@ -207,8 +207,8 @@ const SCALES: Moves = {
   'class-spritey': { width: 2.1 },
   'class-hooligan': { y: 1.5, width: 1.2 },
   'class-pipewrench': { y: 3, width: 1.2 },
-  'class-gloomba': { x: 1, y: 4.5, width: 1.2 },
-  'revealed-gloomba': { x: 3.2, y: 4.5 },
+  'class-gloomba': { y: 4.5, width: 1.2 },
+  'revealed-gloomba': { x: 1.2, y: 4.5 },
   'none-ringside-1': { y: 7 },
   'none-ringside-2': { y: 8.5 },
   'none-ringside-3': { y: 10 },

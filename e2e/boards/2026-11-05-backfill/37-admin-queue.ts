@@ -76,7 +76,7 @@ const manifest: BoardManifest = {
  * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
  *  - The page's lead and notes are the `body` role at the `open` leading, the page's strip's margin the xl step (32px for 28px), a group's margin the xl step (32px for 34px) and its head's the m step (16px for 14px):
  *    the heads stand 2px to 9.6px apart from where they stood, each by the steps above it (the page's reach head, the lowest, 9.6px higher); a move's plate padding is the m and l steps (16px and 24px for 16px and 22px)
- *    and the reach section's labels are tracked at the `label` step (1.8px for 1.5px).
+ *    and the reach section's labels are tracked at the `label` step (1.8px for 1.5px). Under the reach section's rows, measured from the note's foot, the Add a link and Save buttons each stand 2px higher.
  */
 const SCALES: Moves = {
   'todo-head': { y: 2 },
@@ -94,6 +94,7 @@ const SCALES: Moves = {
   'label-2': { y: 2 },
   'remove-1': { y: 2 },
   'remove-2': { y: 2 },
+  add: { y: -2 },
   save: { y: -2 },
 };
 
@@ -190,4 +191,4 @@ export const phone: BoardManifest = withMoves({
       ],
     },
   ],
-}, PHONE_SCALES, { "Write an update": PHONE_SCALES_WRITE_AN_UPDATE });
+}, PHONE_SCALES, { 'Write an update': PHONE_SCALES_WRITE_AN_UPDATE });
