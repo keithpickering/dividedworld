@@ -68,7 +68,7 @@ import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { AnswerRejected, SchemaRefused } from '../_shared/models/index.ts';
 import { seeOf } from '../_shared/diary-reads.ts';
-import { isInfrastructure, readDayAndMood, runRecaps, windowStart, type RecapRun } from './recaps.ts';
+import { isInfrastructure, readDayAndMood, runRecaps, siteReader, windowStart, type RecapRun } from './recaps.ts';
 import { meetingCause, type WordAnswer, type DiaryDay, type LooseEndFacts } from '../../../engine/system/recap.ts';
 
 export interface SkippedFeed {
@@ -328,18 +328,18 @@ export async function runMeeting(
     const farewell = context.handoffFacts && inFarewellWindow(context.season.endsAt, now, settings.farewellWindowHours) ? { postMaxLength: settings.postMaxLength, seasonEndsAt: context.season.endsAt } : undefined;
 
     // Every posting persona's recap, the Boss's too, before anything of the personas is read: the meeting reads what the recaps left (the Boss's memory, each Mod's day and mood). Each lands on the record as it is made.
-    await runRecaps(db, models, tuned, { meeting, slotAt, sinceAt, context: { season: context.season, boss: bossKey, ...(context.arc ? { arc: context.arc } : {}) }, offices, phase, farewell: farewell !== undefined, clock, startedAt: now }, recaps);
+    const siteOf = siteReader(db, context.season, sinceAt, slotAt);
+    await runRecaps(db, models, tuned, { meeting, slotAt, sinceAt, site: siteOf, context: { season: context.season, boss: bossKey, ...(context.arc ? { arc: context.arc } : {}) }, offices, phase, farewell: farewell !== undefined, clock, startedAt: now }, recaps);
     // Whether the run holds a meeting (design, section 8): the recaps ran, so the defiances they wrote count. With no cause the row closes `none` here, before the digest is read and before any meeting call.
     const causeFacts = await db.rpc<{ lastOk: string | null; waiting: number; defied: string[] }>('meeting_cause_facts', { at: slotIso });
-    const since = new Date(sinceAt).toISOString();
-    const site = await db.rpc<{ posts: number; medianDay: number }>('site_activity', { since, until: slotIso, season_start: new Date(context.season.startsAt).toISOString() });
+    const site = await siteOf();
     const windowDays = Math.max(1, Math.floor((slotAt - sinceAt) / DAY));
     // The calendar's facts as a recap reads them for the Boss, over the meeting's own window: the phase changed since its start, a beat unlocked in it or due now (or an inheritance due), the season began in it, the farewell window.
     const beatUnlocked = (context.arc?.beats ?? []).some((b) => b.due || (b.unlockedAt != null && Date.parse(b.unlockedAt) >= sinceAt && Date.parse(b.unlockedAt) < slotAt)) || (context.inheritanceDue ?? []).length > 0;
     const cause = meetingCause({
       lastOkAt: causeFacts.lastOk === null ? null : Date.parse(causeFacts.lastOk), slotAt, waiting: causeFacts.waiting, defied: causeFacts.defied,
       phaseChanged: phaseAt(context.season, sinceAt, settings, boss).phase !== phase.phase, beatUnlocked, seasonBegan: context.season.startsAt >= sinceAt && context.season.startsAt < slotAt, farewell: farewell !== undefined,
-      sitePosts: site.posts / windowDays, siteMedianDay: site.medianDay,
+      sitePosts: site.posts, siteMedianDay: site.medianDay,
     }, settings);
     if (!cause.held) {
       await db.rpc('close_unheld', { meeting, record: { ...recapRecord(), cause: null } });

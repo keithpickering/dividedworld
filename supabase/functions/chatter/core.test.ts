@@ -2096,6 +2096,16 @@ test('the meltdown stumble, which has no Act, still starts a plain thread on a b
   assert.equal(d.count('pool_thread'), 0, 'with no thread read');
 });
 
+test('a plain thread start, which reads no thread, still shows the standing word with the Boss\'s name over it', async () => {
+  const d = fakeDb({ noThread: [SIGH, CLERK, MON], points: { [CLERK]: 'Open a thread about the forms.' } });
+  const m = fakeModels(normal);
+  await run(d, m);
+  assert.equal(d.count('write_staff_thread') > 0 && d.count('pool_read'), 0, 'a plain start with no thread read');
+  const start = m.chats.find((c) => c.staff === CLERK && (c.schema as any).required.includes('title'))!;
+  assert.ok(start.system.includes('Open a thread about the forms.'), 'the word stands');
+  assert.ok(start.system.includes(`It is ${BOSS_NAME}'s, not yours.`), start.system);
+});
+
 test('a spin whose origin is not a post still says what it spins off, and offers no Cast', async () => {
   const d = fakeDb({ pool: { cardRarityMost: 'uncommon' }, originNotPost: true });
   const m = fakeModels(normal);

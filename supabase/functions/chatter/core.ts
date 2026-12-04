@@ -632,12 +632,12 @@ async function recordTheRuling(r: TurnRun, post: string, quoting: string, raw: u
 /** A persona's talking point as the database answers it: the line and the slot of the meeting that wrote it; null when none, or when it has lapsed. */
 interface StaffPoint { readonly line: string; readonly slot: string }
 
-/** What a call reads of a thread beside the posts: the public record and the persona's talking point. A spin start reads the same of the origin's thread. */
 /** The name of the season's Boss, from the roster: the author of the word a persona's prompt shows, so the prompt can say whose it is. Absent where the context names none or the roster does not hold it (the prompt then says "the Boss"). */
 export function bossName(tuned: Instance, boss: string | null): string | undefined {
   return boss === null ? undefined : tuned.system.roster.find((p) => p.key === boss)?.name;
 }
 
+/** What a call reads of a thread beside the posts: the public record and the persona's talking point. A spin start reads the same of the origin's thread. */
 async function recordReads(db: Db, persona: Persona, roster: readonly Persona[], thread: string, at: string, boss?: string) {
   const [record, got] = await Promise.all([
     db.rpc<PublicRecord>('pool_record', { in_thread: thread, staff_key: persona.key }),

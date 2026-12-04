@@ -105,6 +105,16 @@ export interface RecapArgs {
   readonly clock?: () => number;
   readonly startedAt?: number;
   readonly budgetMs?: number;
+  /** The site's activity over the meeting's window (`siteReader`), shared with the run that holds the meeting so it is read once. Absent, the recaps make their own. */
+  readonly site?: () => Promise<SiteActivity>;
+}
+
+export interface SiteActivity { readonly posts: number; readonly medianDay: number }
+
+/** The site's public posts over the meeting's own window, read once however many ask: the recaps' weight and the run's cause both compare it with the median day. */
+export function siteReader(db: Db, season: { readonly startsAt: number }, sinceAt: number, slotAt: number): () => Promise<SiteActivity> {
+  let site: Promise<SiteActivity> | null = null;
+  return () => (site ??= db.rpc<SiteActivity>('site_activity', { since: new Date(sinceAt).toISOString(), until: new Date(slotAt).toISOString(), season_start: new Date(season.startsAt).toISOString() }));
 }
 
 /**
@@ -154,12 +164,10 @@ export async function runRecaps(db: Db, models: Models, tuned: Instance, a: Reca
   const see = seeOf(tuned, a.slotAt);
   const bossPersona = tuned.system.roster.find((p) => p.key === a.context.boss);
   const caps = { threadsMost: settings.recap.threadsMost, postsMost: settings.recap.postsMost, repliesMost: settings.recap.repliesMost };
-  // The meeting's own window, where the site's count is read from: once for the whole run, and only when a persona was not quiet. It may span several days after missed meetings, so `dayWeight` is given the site's posts
+  // The meeting's own window, where the site's count is read from: once for the whole run (the run's own reader when it passes one), and only when a persona was not quiet. It may span several days after missed meetings, so `dayWeight` is given the site's posts
   // per day of it (posts over the whole days it holds, at least one), which compares like with like against the median day.
-  const meetingSince = new Date(a.sinceAt).toISOString();
   const windowDays = Math.max(1, Math.floor((a.slotAt - a.sinceAt) / DAY));
-  let site: Promise<{ posts: number; medianDay: number }> | null = null;
-  const siteActivity = () => (site ??= db.rpc<{ posts: number; medianDay: number }>('site_activity', { since: meetingSince, until: slotIso, season_start: new Date(season.startsAt).toISOString() }));
+  const siteActivity = a.site ?? siteReader(db, season, a.sinceAt, a.slotAt);
 
   // Each posting persona's last row is read once, here, and handed to its recap: the order is by that row's `at`, a persona with no row first, and the sort is stable so the roster's order settles ties.
   const posting: { persona: Persona; office: PostingOffice; last: LastRow | null }[] = [];

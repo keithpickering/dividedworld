@@ -70,6 +70,8 @@ interface World {
   closed?: boolean;
   open?: boolean;
   failOn?: string | string[];
+  /** meeting_cause_facts throws (the one read that decides whether the run holds a meeting). */
+  failOnCause?: boolean;
   /** A digest part (a DIGEST_PARTS key) that fails with this error, once its own retries are spent; `'all'` fails every part. */
   failParts?: Record<string, Error> | 'all';
   publicIds?: string[];
@@ -127,6 +129,8 @@ interface World {
   closeFails?: boolean;
   /** What meeting_cause_facts answers (default: no ok meeting yet, so the run holds one for its first): the newest ok meeting's slot, the requests waiting, and the personas that defied before this run. */
   lastOk?: string | null;
+  /** What site_activity answers (default: 10 posts, median day 10). */
+  site?: { posts: number; medianDay: number };
   waiting?: number;
   defied?: string[];
   /** What boss_dealings answers for a persona (default: none, so no word stands) and what staff_word_answers answers for the Boss's meeting (default: no word stood). */
@@ -173,11 +177,13 @@ function fakeDb(w: World = {}) {
         case 'staff_day_record': return (w.records?.[String(args.of_staff)] ?? { acts: [], threads: [], crowd: { counts: { excitedPositive: 0, excitedNegative: 0, calmPositive: 0, boredNegative: 0 }, top: [] }, wrote: 0, notes: 0, answered: 0 }) as T;
         case 'boss_dealings': return (w.dealings?.[String(args.of_staff)] ?? null) as T;
         case 'staff_word_answers': return (w.wordAnswers ?? {}) as T;
-        case 'meeting_cause_facts': return { lastOk: w.lastOk ?? null, waiting: w.waiting ?? 0, defied: [...(w.defied ?? []), ...state.defied] } as T;
+        case 'meeting_cause_facts':
+          if (w.failOnCause) throw new DatabaseError('meeting_cause_facts: the connection dropped', '08006', 500);
+          return { lastOk: w.lastOk ?? null, waiting: w.waiting ?? 0, defied: [...(w.defied ?? []), ...state.defied] } as T;
         case 'close_unheld':
           if (state.closed) return { status: 'already closed', meeting: state.meeting } as T;
           state.unheld.push(args); state.closed = true; return { status: 'closed', meeting: state.meeting } as T;
-        case 'site_activity': return { posts: 10, medianDay: 10 } as T;
+        case 'site_activity': return (w.site ?? { posts: 10, medianDay: 10 }) as T;
         case 'staff_days_recent': return [] as T;
         case 'staff_diary': return (w.diaries?.[String(args.of_staff)] ?? []) as T;
         case 'staff_loose_ends': return (w.looseEnds?.[String(args.of_staff)] ?? []) as T;
@@ -484,6 +490,35 @@ test('a meeting that throws after it begins closes its row failed with the real 
   const f = fakeDb({ failOn: 'apply_meeting' });
   await assert.rejects(run(f.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds), /connection dropped/);
   assert.match(f.state.failed[0]!.error, /apply_meeting/);
+});
+
+test('a meeting_cause_facts error closes the row failed with the real error, and the error is still thrown', async () => {
+  const d = fakeDb({ failOnCause: true });
+  await assert.rejects(run(d.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds), /meeting_cause_facts: the connection dropped/);
+  assert.deepEqual(d.state.failed.map((f) => [f.meeting, f.outcome]), [[7, 'failed']]);
+  assert.match(d.state.failed[0]!.error, /meeting_cause_facts: the connection dropped/);
+  assert.equal(d.count('close_unheld'), 0, 'and it is not closed as a meeting without a cause');
+});
+
+test('the site\'s posts are counted per day of the window: 40 over two days against a median of 10 is pivotal, 20 over two days is not', async () => {
+  // The window is the two days since the last good meeting; the factor is 2, so a day is pivotal at 20 posts a day.
+  const world = { lastSlot: new Date(Date.parse(SLOT) - 2 * DAY).toISOString(), lastOk: new Date(Date.parse(SLOT) - 2 * DAY).toISOString() };
+  const spike = fakeDb({ ...world, site: { posts: 40, medianDay: 10 } });
+  const held = await run(spike.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds);
+  assert.notEqual(held.status, 'none', 'a spike holds the meeting');
+  assert.equal(spike.state.unheld.length, 0);
+  const calm = fakeDb({ ...world, site: { posts: 20, medianDay: 10 } });
+  const out = await run(calm.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'none', '10 posts a day is the median day, not a spike');
+  assert.equal(calm.state.unheld.length, 1);
+});
+
+test('a run reads the site\'s activity once, for the recaps and the cause both, over the meeting\'s own window', async () => {
+  const d = fakeDb({ records: Object.fromEntries(dividedWorld.system.roster.map((p) => [p.key, { acts: [], threads: [], crowd: { counts: { excitedPositive: 3, excitedNegative: 0, calmPositive: 0, boredNegative: 0 }, top: [] }, wrote: 2, notes: 0, answered: 0 }])), offices: Object.fromEntries(dividedWorld.system.roster.map((p) => [p.key, 'member'])) });
+  await run(d.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds);
+  assert.ok(d.count('staff_day_record') > 0, 'a persona was not quiet, so the recaps wanted the site');
+  assert.equal(d.count('site_activity'), 1);
+  assert.equal(d.calls.find((c) => c.fn === 'site_activity')!.args.since, '2026-10-31T09:23:00.000Z');
 });
 
 const TIMEOUT = () => new DatabaseError('digest_excerpts: canceling statement due to statement timeout', '57014', 500, 'canceling statement due to statement timeout');
