@@ -129,7 +129,7 @@ async function serve(port: number): Promise<() => void> {
   return () => { preview.kill(); };
 }
 
-async function take(label: string, only?: string): Promise<void> {
+async function take(label: string, only?: string, verify = false): Promise<void> {
   const started = Date.now();
   const port = Number(process.env.KB_E2E_PORT ?? 4173);
   const { chromium, expect } = await import('@playwright/test');
@@ -155,7 +155,8 @@ async function take(label: string, only?: string): Promise<void> {
   const failures: string[] = [];
   const unstable: string[] = [], frozen: string[] = [];
   let written = 0, next = 0;
-  const shoot = async ({ size, screen }: (typeof jobs)[number]) => {
+  const shoot = async ({ size, screen }: (typeof jobs)[number]): Promise<{ picture: Buffer; neverHeld: boolean; froze: boolean }> => {
+    let neverHeld = false, froze = false;
     /* A fresh context each: the demo world starts over on a load, and a screen that signs out or makes an admin leaves nothing for the next. */
     const context = await open_.newContext({
       baseURL: `http://localhost:${port}`, viewport: { width: size.width, height: size.height },
@@ -178,7 +179,7 @@ async function take(label: string, only?: string): Promise<void> {
       if (screen.boardStory) {
         /* As e2e/a11y.spec.ts opens one: a story is up once the route has drawn it. `open` also waits for no aria-busy, which a story that shows a loading state on purpose (glass-parts) never reaches. */
         await page.goto(screen.probe.path);
-        await expect(page.locator('#root > *').first()).toBeVisible();
+        await expect(page.locator('#root > *').first()).toBeVisible({ timeout: 30_000 });
       } else await open(page, screen.probe);
       /* A part of a page that loads on first use (an effect's chunk) arrives after the route has drawn: the requests are waited out, and what they bring is drawn below. */
       await page.waitForLoadState('networkidle');
@@ -217,12 +218,16 @@ async function take(label: string, only?: string): Promise<void> {
         /* A page whose height follows the viewport's (a story sized in vh) grows with each step and never settles: it is left at its own size, below. A long page is not that: it is resized to however tall it is, up to a cap, and only heights that rise on consecutive steps give it away. */
         grew = height > last && last > 0 ? grew + 1 : 0;
         last = height;
-        if (height > 16_000 || grew >= 2) break;
+        if (height > 40_000 || grew >= 2) break;
         await resizeTo(height);
       }
       if (held < 2 && page.viewportSize()!.height !== size.height) await resizeTo(size.height);
       /* A full-page picture draws fixed elements (the HUD, a float) relative to wherever the page is scrolled, and where that is depends on when focus or a scrollIntoView ran: the page is put at its top, and waited for, before the shot. */
-      await page.evaluate(() => window.scrollTo(0, 0));
+      /* Likewise a scroller inside the page (a tab strip that scrolls its current tab into view, a long box) is wherever its last scroll left it, which a font arriving or a resize decides: each is put at its start. */
+      await page.evaluate(() => {
+        window.scrollTo(0, 0);
+        for (const el of document.querySelectorAll('*')) if (el.scrollLeft !== 0 || el.scrollTop !== 0) { el.scrollLeft = 0; el.scrollTop = 0; }
+      });
       await still();
       /* A picture is taken once two in a row agree: whatever is still arriving (a fade, a raster, a layout) shows as a difference between them. */
       const steady = async (): Promise<Buffer | undefined> => {
@@ -242,18 +247,35 @@ async function take(label: string, only?: string): Promise<void> {
         await page.evaluate(() => document.documentElement.setAttribute('data-kb-motion', 'reduce'));
         await still();
         picture = await steady();
-        if (picture) frozen.push(`${size.name}/${screen.file}`);
-        else { unstable.push(`${size.name}/${screen.file}`); picture = await page.screenshot({ fullPage: true, animations: 'disabled' }); }
+        if (picture) froze = true;
+        else { neverHeld = true; picture = await page.screenshot({ fullPage: true, animations: 'disabled' }); }
       }
-      writeFileSync(`${into}/${size.name}/${screen.file}.png`, picture);
-      written++;
+      return { picture, neverHeld, froze };
     } finally { await context.close(); }
   };
   const worker = async () => {
     for (let job = jobs[next++]; job; job = jobs[next++]) {
-      try { await shoot(job); } catch (first) {
-        try { await shoot(job); } catch (second) { failures.push(`${job.size.name}/${job.screen.file}: ${String(second instanceof Error ? second.message : second).split('\n')[0]} (first try: ${String(first instanceof Error ? first.message : first).split('\n')[0]})`); }
+      const name = `${job.size.name}/${job.screen.file}`;
+      /* A route that has not drawn within the expectation's time on a busy machine is tried again, twice, before the screen counts as failed. */
+      const tries: string[] = [];
+      const attempt = async () => {
+        for (let n = 0; n < 3; n++) {
+          try { return await shoot(job); } catch (e) { tries.push(String(e instanceof Error ? e.message : e).split('\n')[0]!); }
+        }
+        return undefined;
+      };
+      const first = await attempt();
+      if (!first) { failures.push(`${name}: ${tries.join(' | ')}`); continue; }
+      let held = !first.neverHeld;
+      /* What holds still within one load can still differ from one load to the next (a timer set at mount that fires seconds later, a slip, an arming): with --verify the screen is photographed again in a fresh page and the two compared, and a pair that differs is listed unstable. */
+      if (verify && held) {
+        const second = await attempt();
+        if (second && !second.picture.equals(first.picture)) held = false;
       }
+      if (!held) unstable.push(name);
+      if (first.froze) frozen.push(name);
+      writeFileSync(`${into}/${job.size.name}/${job.screen.file}.png`, first.picture);
+      written++;
     }
   };
   await Promise.all(Array.from({ length: Number(process.env.KB_SHOTS_WORKERS ?? 4) }, worker));
@@ -262,7 +284,7 @@ async function take(label: string, only?: string): Promise<void> {
   if (failures.length) { rmSync(into, { recursive: true, force: true }); } else { rmSync(`${OUT}${label}`, { recursive: true, force: true }); renameSync(into, `${OUT}${label}`); }
   console.log(`${written} pictures of ${jobs.length} written to e2e/report/shots/${label}/ in ${((Date.now() - started) / 1000).toFixed(0)}s`);
   if (frozen.length) console.log(`${frozen.length} did not hold still until Motion Off was set on the page, and are pictured as that (frozen.json)`);
-  if (unstable.length) console.error(`${unstable.length} never held still across nine shots, even with Motion Off set (the last was kept; unstable.json):\n${unstable.join('\n')}`);
+  if (unstable.length) console.error(`${unstable.length} never held still across nine shots, even with Motion Off set${verify ? ', or differed between two loads' : ''} (the first load's picture was kept; unstable.json):\n${unstable.join('\n')}`);
   if (failures.length) { console.error(`${failures.length} failed, so ${label} was not replaced:\n${failures.join('\n')}`); process.exitCode = 1; }
   } finally { await browser?.close(); stop(); }
 }
@@ -304,9 +326,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const args = process.argv.slice(2);
   const at = args.indexOf('--only');
   const only = at >= 0 ? args.splice(at, 2)[1] : undefined;
+  const vat = args.indexOf('--verify');
+  const verify = vat >= 0 && args.splice(vat, 1).length === 1;
   if (at >= 0 && (only === undefined || only === '' || only.startsWith('--'))) { console.error('--only needs a value: a part of a file name, or several joined by commas\nusage: npm run shots -- take <label> [--only <part of a file name>,...]'); process.exit(2); }
   const [command, one, two] = args;
-  if (command === 'take' && one) await take(one, only);
+  if (command === 'take' && one) await take(one, only, verify);
   else if (command === 'compare' && one && two) await compare(one, two);
-  else { console.error('usage: npm run shots -- take <label> [--only <part of a file name>,...]\n       npm run shots -- compare <before> <after>'); process.exit(2); }
+  else { console.error('usage: npm run shots -- take <label> [--only <part of a file name>,...] [--verify]\n       npm run shots -- compare <before> <after>'); process.exit(2); }
 }
