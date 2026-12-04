@@ -105,12 +105,48 @@ try {
     /sets pg_trgm\.word_similarity_threshold before anything/);
   red('a setting of an extension with no known loader is named with what to do',
     `create function public.f() returns int language sql set auto_explain.log_min_duration = '10' as $$ select 1 $$;\n`,
-    /sets auto_explain\.log_min_duration, and no statement that loads auto_explain's library is known to this check: add one to LOADERS/);
+    /sets auto_explain\.log_min_duration, which is no extension's that LOADERS knows\. If auto_explain is an extension, add the statement that loads its library to LOADERS/);
   clean('a setting with no dot is not an extension\'s', `create function public.f() returns int language sql set search_path = public set jit = off as $$ select 1 $$;\n`);
   clean('set local inside a function body is not read', `create function public.f() returns int language plpgsql as $$ begin set local pg_trgm.similarity_threshold = 0.1; return 1; end $$;\n`);
   clean('a set_config call is not an attached setting', `select set_config('pg_trgm.similarity_threshold', '0.1', true);\n`);
   clean('a dollar quote with a tag holds its body to the matching tag', `create function public.f() returns text language sql as $body$ select '$$ set pg_trgm.x = 1 $$' $body$;\n`);
-  check('two settings with no load are both named', settingFaults('0001_case.sql', byHand + defined).length === 2);
+  const both = settingFaults('0001_case.sql', byHand + defined);
+  check('two settings with no load are both named, each at its own line',
+    both.length === 2 && /:2: sets pg_trgm\.word_similarity_threshold/.test(both[0]) && /:10: sets pg_trgm\.word_similarity_threshold/.test(both[1]), JSON.stringify(both));
+
+  // What the first review found (each passed the guard and failed on Postgres as a role that is not a superuser).
+  red('create index if not exists, over the index already there (0117\'s, on a deployed database), loads nothing',
+    `create index if not exists t_trgm on t using gin (title extensions.gin_trgm_ops);\n${byHand}`, /sets pg_trgm\.word_similarity_threshold before anything/);
+  red('a call inside a begin atomic body is not run when the function is made',
+    `create function public.warm() returns real language sql begin atomic select 1; select extensions.word_similarity('a', 'b'); end;\n${byHand}`,
+    /sets pg_trgm\.word_similarity_threshold before anything/);
+  red('a begin atomic body that holds a case … end is read to its own end',
+    `create function public.warm() returns int language sql begin atomic select case when true then 1 end; select extensions.word_similarity('a', 'b'); end;\n${byHand}`,
+    /sets pg_trgm\.word_similarity_threshold before anything/);
+  clean('after a begin atomic body, a load is read again', `create function public.w() returns int language sql begin atomic select 1; end;\n${load}${byHand}`);
+  red('a name quoted part by part is the same setting', `create function public.f() returns int language sql set "pg_trgm".word_similarity_threshold = '0.3' as $$ select 1 $$;\n`,
+    /:1: sets pg_trgm\.word_similarity_threshold before anything/);
+  red('its second part quoted alone too', `create function public.f() returns int language sql set pg_trgm."word_similarity_threshold" = '0.3' as $$ select 1 $$;\n`,
+    /sets pg_trgm\.word_similarity_threshold before anything/);
+  red('set … from current attaches it as well', `create function public.f() returns int language sql set pg_trgm.word_similarity_threshold from current as $$ select 1 $$;\n`,
+    /sets pg_trgm\.word_similarity_threshold before anything/);
+  red('a select that may call it on no row is not a load', `select 1 from t where false and extensions.similarity(title, 'x') > 0;\n${byHand}`,
+    /sets pg_trgm\.word_similarity_threshold before anything/);
+  red('an E string\'s backslash-escaped quote does not end it',
+    `comment on table t is E'it\\'s';\n${byHand}comment on table t is 'x';\n`, /:3: sets pg_trgm\.word_similarity_threshold before anything/);
+  red('a nested block comment hides all of itself', `/* outer /* inner */ select extensions.word_similarity('a', 'b'); */\n${byHand}`,
+    /sets pg_trgm\.word_similarity_threshold before anything/);
+  red('a setting of no extension says no loader can make it attachable',
+    `create function public.f() returns int language sql set app.mode = '1' as $$ select 1 $$;\n`, /sets app\.mode, which is no extension's that LOADERS knows/);
+
+  // Each lexer rule's case, built so that only that rule keeps it right: the `;` inside is what would otherwise split a load out.
+  red('a string holding a ; and a call loads nothing', `select ';select extensions.word_similarity(''a'', ''b'')';\n${byHand}`, /sets pg_trgm\.word_similarity_threshold before anything/);
+  red('a line comment holding a ; and a call loads nothing', `select 1 -- ; select extensions.word_similarity('a', 'b')\n;\n${byHand}`, /sets pg_trgm\.word_similarity_threshold before anything/);
+  red('a tagged dollar body holding a ; and a call loads nothing',
+    `create function public.w() returns int language sql as $x$ select 1; select extensions.word_similarity('a', 'b'); $x$;\n${byHand}`, /sets pg_trgm\.word_similarity_threshold before anything/);
+  red('a quoted identifier holding a ; and a call loads nothing',
+    `select 1 as "a; select extensions.word_similarity('a', 'b')";\n${byHand}`, /sets pg_trgm\.word_similarity_threshold before anything/);
+  clean('a top-level set of the setting for the session is not attached to anything (Postgres lets any role)', `set pg_trgm.similarity_threshold = 0.1;\n`);
 
   const ok = run('clean', load + defined);
   check('a clean folder: the command exits 0', ok.status === 0 && /1 migration\(s\)/.test(ok.stdout), `${ok.status} ${ok.stderr}`);
