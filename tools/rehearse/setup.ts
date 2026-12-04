@@ -279,7 +279,7 @@ async function writeBossMemory(conn: Connection, instance: Instance, memory: Mem
 export async function writeModelTiers(conn: Connection, tiers: { readonly strong?: string; readonly steady?: string; readonly light?: string }): Promise<void> {
   const named = { ...(tiers.strong === undefined ? {} : { strong: tiers.strong }), ...(tiers.steady === undefined ? {} : { steady: tiers.steady }), ...(tiers.light === undefined ? {} : { light: tiers.light }) };
   if (Object.keys(named).length === 0) return;
-  // The settings check (supabase/migrations/0149_card_writes.sql) wants all three tiers in the row; with no row to merge over, a lone tier would be refused in its words, so say it in ours.
+  // The settings check (settings_held, as supabase/migrations/0472_staff_recap_settings.sql left it) wants all three tiers in the row; with no row to merge over, a lone tier would be refused in its words, so say it in ours.
   const row = (await conn.sql("select value from settings where key = 'modelTiers'"))[0]?.value as { strong?: unknown; steady?: unknown; light?: unknown } | undefined;
   for (const tier of ["strong", "steady", "light"] as const) {
     if (named[tier as keyof typeof named] === undefined && (typeof row?.[tier] !== "string" || row[tier] === "")) {
