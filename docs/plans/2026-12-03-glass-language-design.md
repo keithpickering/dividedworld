@@ -77,6 +77,14 @@ In order, each quoted or summarized from the owner's answer.
 15. **The five readings of that answer stand**: "Agree with your 5 readings." A spend stays a Salty fill at rest; gold
     follows cyan's model; the Vending Machine's title stays its own; a light that marked a state becomes paint, and
     the HUD's recast flare loses its glow; Settings gains a side column of links to its sections, not separate views.
+16. **The title's slab is thinner, edged, and hangs from the bar; the slash goes.** On 2026-12-04, before step 2a
+    was built, the owner asked for "a subtler/glassier take on the H1 background": it "gains a glassy border, loses
+    some opacity, loses the `:after`, sticks directly to the bottom of the navbar instead of with padding between."
+    The reference board keeps the lockup as first drawn ("leave the board as drawn"); §3 and step 2a's plan say what
+    is built.
+17. **A New Character slot is glass too.** The same day: it "could use the blurred backdrop-filter ... so it gets a
+    bit of that glass look too instead of just a floating outline above the background haze." At rest it stands on
+    the frosted face a resting control has, under its dashed gold border (step 2b's plan, Task 3).
 
 ## 3. The look
 
@@ -93,8 +101,10 @@ whole rule, and it is what separates this from the round the owner called layer 
   medals and numbers are flat paint.
 - **The seam.** The line under the menu bar and along the HUD's top edge is a thin pale core that is lit along its
   length: dim steel at the ends, pale cyan at a hot spot, with bloom at the hot spot only.
-- **The title lockup.** The page title leans, white, on a slab of indigo-to-violet glass that bleeds off the left edge
-  and ends at a cyan slash, which has no glow. A fact strip may hang under it ("Day 12 of 30 · settles at 08:00 UTC").
+- **The title lockup.** The page title leans, white, on a thin slab of indigo-to-violet glass that hangs from the menu
+  bar's seam with no gap, bleeds off the left edge, and has a pale edge along its side and its foot. Nothing ends it
+  but that edge: the cyan slash of the reference board is not built (§2, item 16). A fact strip may hang under it
+  ("Day 12 of 30 · settles at 08:00 UTC").
 - **Cyan.** Ink and a bar for the current thing, a border for the primary action, a fill only under the pointer or
   the keys (§8).
 - **Bloom.** Drawn in three places and nowhere else: under the lit control, at a seam's hot spot, and behind what a
@@ -246,7 +256,7 @@ only, and replaces the copies named.
 | Part | What it is | Replaces |
 |---|---|---|
 | `Pane` | A pane: frosted face, lit edge, a chamfer placement (`panel`, `dialog`, `none`) | `.kb-glass-cut-panel` and `.kb-glass-cut-dialog` as panes; the frame of every overlay and float (`Frame.tsx`) |
-| Title lockup | `PageHead`, redrawn: slab, slash, leaning title, optional fact strip | `PageHead`'s present layout; its `count` and `eyebrow` become the fact strip; the account pages' own `h1`s and the four titles of §17 (step 2b). The Vending Machine's title stays its own (§2, item 15) |
+| Title lockup | `PageHead`, redrawn: slab, leaning title, optional fact strip | `PageHead`'s present layout; its `count` and `eyebrow` become the fact strip; the account pages' own `h1`s and the four titles of §17 (step 2b). The Vending Machine's title stays its own (§2, item 15) |
 | `Tabs` | A row or a column of tabs with the ARIA and the keys, as links or buttons | The sixteen tab rows of §1 (step 2b; Season's in step 2a, as the part's first caller) |
 | `Tag` | The skewed chip, with a tone (`yours`, a class's colors, `outline`) | `ClassChip`, the two local class chips, "Yours" (step 2b; Season's in step 2a) |
 | `Stat` | A label and its value, in a list | `dl.kb-roster-facts`, `dl.kb-turn-facts`, `.kb-acct-row`, `.kb-settled-line` (step 2b) |

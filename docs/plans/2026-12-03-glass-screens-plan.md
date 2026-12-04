@@ -263,7 +263,7 @@ sections), `e2e/boards/10-roster.ts`, `e2e/boards/06-turn.ts`, the cosmetics boa
 | `.kb-roster-turn-button` (its own skewed button with a 30px glow), `.kb-roster-more`, `CharactersFailed`'s `.kb-button` | `GlassButton` |
 | `.kb-roster-class`, the class chips of `ClassCards` and the Turn dialog | `Tag` with the class's tone |
 | `ClassCards`' `radiogroup`, the choice options (`.kb-choice-option[data-kb-chosen]`), the Turn's toggle | `Choice`; chosen is the cyan frame, no glow |
-| A New Character slot | `.kb-glass-lit` with `data-kb-tone="ready"`: it lights gold (§8) |
+| A New Character slot | At rest, the frosted face of a resting control (the `control` pane kind: its fill, blur and saturate) under its dashed gold border, so it is glass and not an outline floating on the haze (the design's §2, item 17). `.kb-glass-lit` with `data-kb-tone="ready"`: it lights gold (§8) |
 | The halos on `.kb-roster-panel-name`, `.kb-class-name[data-kb-large]`, `.kb-turn-portrait`, `.kb-turn-portrait-name`, `.kb-turn-name[data-kb-chosen]`, `.kb-preview-post` and `profile-edit.css`'s preview | Gone: atmosphere |
 | The empty roster's own 68px title (`headline` since step 1) | The lockup, at `display` |
 | The wardrobe's `radiogroup` of gear, its facing toggles (`aria-pressed`), `.kb-wardrobe-ctl`, `.kb-wardrobe-card[data-kb-chosen]`'s glow | `Choice` where it is radios; `Tabs as="toggles"`; `GlassButton`; a cyan frame |
