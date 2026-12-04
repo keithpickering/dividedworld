@@ -56,7 +56,7 @@ const manifest: BoardManifest = {
     { id: 'post-title', role: 'heading', name: 'Traps now bite board cards', within: 'post', buildShift: { y: 36 } },
     { id: 'post-time', role: 'text', name: 'Nov 2 · 08:00 UTC', within: 'post', type: false, buildShift: { y: 36 } },
     { id: 'post-changed', role: 'heading', name: 'What changed', within: 'post', buildShift: { y: 36 } },
-    { id: 'post-note', role: 'text', name: 'Reactions here pay no one. A spun thread opens on the board with this update in its origin box.', within: 'post', box: 'position', buildShift: { y: 40 } },
+    { id: 'post-note', role: 'text', name: 'Reactions here pay no one. A spun thread opens on the board with this update in its origin box.', within: 'post', box: 'position', buildShift: { y: 36 } },
   ],
 };
 
