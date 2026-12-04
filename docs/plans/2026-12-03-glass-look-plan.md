@@ -73,7 +73,7 @@ Named once here. Each color is a token in both keys of `glass.json`, with a plai
 | `--kb-glass-pane-solid` | the ground at 0.9 | A pane's fill where the browser cannot blur |
 | `--kb-glass-bar` | `rgba(6, 8, 18, 0.5)` | The menu bar's fill |
 | `--kb-glass-control` | `rgba(10, 10, 24, 0.46)` | A resting control's and a tab's fill |
-| `--kb-glass-slab-top`, `-slab-foot` | `rgba(40, 84, 206, 0.34)`, `rgba(98, 38, 208, 0.52)` | The title slab, top to foot |
+| `--kb-glass-slab-top`, `-slab-foot` | `rgba(40, 84, 206, 0.14)`, `rgba(98, 38, 208, 0.2)` | The title slab, top to foot: thinner than the board's, as the owner asked (the design's §2, item 16) |
 | `--kb-glass-slab-spill` | the floor ink at 0.18 | The soft violet behind the slab |
 | `--kb-glass-edge-hi`, `-edge-lo`, `-edge-warm` | `rgba(196, 228, 255, 0.34)`, `rgba(214, 230, 255, 0.08)`, `rgba(176, 120, 255, 0.28)` | A pane's edge: top, middle, foot |
 | `--kb-glass-light` | `rgba(150, 205, 255, 0.11)` | The light's highlight on a face |
@@ -363,7 +363,12 @@ already 0.95; the `display` role's `leading` becomes `display`), the manifests w
 - The title is the `display` role in `--kb-glass-text-hi`, leaning by `--kb-glass-skew`, on the `slab` pane: a
   skewed box that runs from the page's left edge (it bleeds off it by the gutter) to a little past the title's end,
   `-slab-top` to `-slab-foot`, with `-slab-spill` as a soft radial gradient behind it, no filter but the slab's own
-  backdrop blur. It ends at the slash: a skewed bar 8px wide in the lit gradient, with no shadow.
+  backdrop blur. Its side and its foot carry a one-pixel edge in `--kb-glass-edge-hi`, and the light brightens it as
+  it does a pane's; its top has none, because the slab hangs from the menu bar: its top is flush with the bar's seam,
+  with no space between, and the page's own padding above the title goes. There is no slash (the design's §2, item
+  16): the reference board's cyan bar at the slab's end is not built.
+- The slab's fill is thin, so more of the air shows through it than through the board's. If the guard fails the
+  title's 3:1 on the `slab` kind, the build lowers the kind's `dim` and leaves the fill as thin as it is.
 - The title's halo (`text-shadow`) goes.
 - The fact strip: `eyebrow` and `count`, where a page gives them, move from above and beside the title to one line
   under the slab, in the `label` role, on a `bar` pane that bleeds off the left edge the same way. The props keep
@@ -372,7 +377,8 @@ already 0.95; the `display` role's `leading` becomes `display`), the manifests w
   the fact strip wraps under it.
 - Under the high key the slab and the strip are the opaque ground with an edge in the text color.
 
-**Tests first, red:** `parts.test.tsx`: the title has no `text-shadow`; the count and the eyebrow are in the strip and
+**Tests first, red:** `parts.test.tsx`: the title has no `text-shadow`; the lockup draws no slash (no child or
+pseudo-element in the lit gradient); the count and the eyebrow are in the strip and
 the heading's accessible name still holds the count where it does today (the board match finds the heading by name).
 `e2e/glass-layout.spec.ts` already holds the longest title on one line at 390px and at 200% text; it is run red by
 widening the slab's padding first. Each manifest's heading, eyebrow and count record their move with `buildShift`
