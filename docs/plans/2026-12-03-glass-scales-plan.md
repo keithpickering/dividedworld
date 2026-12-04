@@ -210,7 +210,7 @@ Each fault names the file, the line, the literal and the step nearest to it.
 | `font-weight` | `var(--kb-glass-weight-*)`, `inherit` |
 | `line-height` | `var(--kb-glass-leading-*)`, `normal`, `inherit` |
 | `letter-spacing` | `var(--kb-glass-tracking-*)`, a role's `-tracking`, `normal`, `0` |
-| `padding`, `margin`, `gap` and their longhands (`-top`, `-inline`, `row-gap`, `column-gap` and the rest) | each length a `var()` of a `--kb-glass-space-*`, `--kb-glass-measure-*` or `--kb-glass-control-*` name; `0`; `auto`; a percentage; a length in `em`; `1px`; a `calc()` of those; a custom property the same rule or file sets from those |
+| `padding`, `margin`, `gap` and their longhands (`-top`, `-inline`, `row-gap`, `column-gap` and the rest) | each length a `var()` of a `--kb-glass-space-*`, `--kb-glass-measure-*` or `--kb-glass-control-*` name; `0`; `auto`; a percentage; a length in `em`; `1px`; the frame's own measures `var(--kb-cut)`, `var(--kb-cut-in)` and `var(--kb-border)`, each held where it is set; a length in `lh`; a `calc()` of those; a custom property the same rule or file sets from those (the owner, 2026-12-04: "Yes, allow the frame's measures in spacing") |
 | `--kb-cut` | `var(--kb-glass-chamfer-*)` |
 | a `skewX()` anywhere in a value | its angle `var(--kb-glass-skew)` or `var(--kb-glass-skew-tag)`, or a `calc()` that negates one |
 
