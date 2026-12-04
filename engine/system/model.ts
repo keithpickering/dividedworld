@@ -14,7 +14,7 @@ import type { Duty } from './duties.ts';
 import type { Rule, Trim } from './validate.ts';
 
 /** The tier an instance maps to a model: a setting per tier, not a model id in the engine. */
-export type Tier = 'strong' | 'light';
+export type Tier = 'strong' | 'steady' | 'light';
 
 export interface ChatMessage {
   readonly role: 'user' | 'assistant';

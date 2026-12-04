@@ -19,7 +19,9 @@ test('meet: a good request runs the meeting on the database deps.db made, with m
       case 'pool_context': return { offices: {} };
       case 'staff_memory_latest': return null;
       case 'staff_career': return { led: [], offices: [] };
-      case 'staff_notes_recent': return [];
+      case 'staff_diary': return [];
+      case 'staff_mood_latest': return null;
+      case 'staff_loose_ends': return [];
       case 'bank_now': return 5;
       case 'boss_trophies': return [];
       default:

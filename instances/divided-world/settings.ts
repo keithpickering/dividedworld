@@ -222,7 +222,9 @@ export const defaults: Settings = deepFreeze<Settings>({
   /** Forty demand checks a minute keeps the tick's one transaction short; an instance with more moves in force than that waits a little longer. */
   demandChecksPerTick: 40,
   /** The meeting runs on the strong model, small lines on the light one; model ids as the claude-api skill listed them on 2026-10-31. */
-  modelTiers: { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' },
+  modelTiers: { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' },
+  /** A starting point the season review replaces: a day is pivotal at twice the site's usual activity or the crowd's, a diary of a week, and entries that stay short. */
+  recap: { pivotalSiteFactor: 2, pivotalCrowdFactor: 2, pivotalCrowdLeast: 10, diaryDays: 7, itemsMost: 6, looseEndsMost: 4, changesMost: 3, looseEndDays: 5, threadsMost: 8, postsMost: 6, repliesMost: 8 },
   /** Presence (the staff design, section 2): five minutes listed after the last poll, fifteen names, a poll every 30 seconds. */
   presenceWindow: { unit: 'minute', count: 5 },
   presenceNames: 15,

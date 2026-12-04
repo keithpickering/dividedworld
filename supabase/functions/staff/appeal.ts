@@ -32,6 +32,7 @@ import { APPEAL_RULE, appealPrompt, repairAppeal, type AppealPunishment, type Ru
 import { phaseAt, type SeasonSpan } from '../../../engine/system/phases.ts';
 import type { Models } from '../../../engine/system/model.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
+import { seeOf } from '../_shared/diary-reads.ts';
 import { DatabaseError, TransportError, barredAnswer, sessionRefused, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { AnswerRejected } from '../_shared/models/index.ts';
@@ -127,7 +128,7 @@ async function judge(db: Db, getModels: () => Promise<Models>, instance: Instanc
   const tuned = await withDatabaseSettings(instance, db);
   const settings = tuned.settings;
   // The hearer is a Mod, or the Boss (a ban's): either is read for its career, memory and notes the same way.
-  const hearer = await learnMod(db, tuned.system.roster, settings, opened.staff, ['mod', 'boss']);
+  const hearer = await learnMod(db, tuned.system.roster, settings, opened.staff, seeOf(tuned, Date.now()), ['mod', 'boss']);
   if (!hearer.persona || hearer.standing === null || !hearer.career || (hearer.standing.office !== 'mod' && hearer.standing.office !== 'boss')) throw new Error(`${opened.staff} is not a Mod or the Boss now`);
   const standing = hearer.standing;
 
@@ -145,7 +146,7 @@ async function judge(db: Db, getModels: () => Promise<Models>, instance: Instanc
     ...(opened.kind === 'move' ? { group: d.group ?? 'a group', ...(d.bars != null ? { bars: d.bars } : {}), apology: d.apology === true } : {}),
   };
   const frame = appealPrompt({
-    persona: hearer.persona, office: hearer.standing.office, offices: tuned.system.offices, pronouns: hearer.pronouns, persuadedBy: hearer.persona.persuadedBy, order: standing.order, career: hearer.career, memory: hearer.memory, notes: hearer.notes, rules,
+    persona: hearer.persona, office: hearer.standing.office, offices: tuned.system.offices, pronouns: hearer.pronouns, persuadedBy: hearer.persona.persuadedBy, order: standing.order, career: hearer.career, memory: hearer.memory, notes: hearer.notes, ...hearer.read, rules,
     allowance: standing.allowance, beat: standing.beat, ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours,
     names: (id) => hearer.names[id] ?? 'a character',
     board: opened.board, title: heard?.title ?? null, read: heard?.read ?? null,

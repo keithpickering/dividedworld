@@ -3,11 +3,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { systemSettings, testSystem } from '../rules/test-system.ts';
 import { DEMAND_KINDS } from './demands.ts';
-import { DEMAND_ID_ROLES, HANDOFF_MOST, MINUTES_MOST, POINTS_MOST, MEETING_FIELDS, MEETING_PARTS, MEETING_RULE, handoffFactsText, inFarewellWindow, inheritedText, meetingSystemPrompt, movesAsk, partAsk, PROFILE_MOST, namedCharacters, partRule, partSchema, predecessorText, referenceText, repairAnswer, ruleSchema, type HandoffFacts, type InheritedMove, type MachineSlotFacts, type RepairContext } from './meeting.ts';
+import { DEMAND_ID_ROLES, HANDOFF_MOST, MINUTES_MOST, POINTS_MOST, MEETING_FIELDS, MEETING_PARTS, MEETING_RULE, handoffFactsText, inFarewellWindow, inheritedText, meetingSystemPrompt, movesAsk, partAsk, PROFILE_MOST, namedCharacters, partRule, partSchema, predecessorText, referenceText, repairAnswer, repairProfile, ruleSchema, type HandoffFacts, type InheritedMove, type MachineSlotFacts, type RepairContext } from './meeting.ts';
 import { MEMORY_MOST, noteMost } from './memory.ts';
 import type { TrophyFacts } from './moves.ts';
 import { schemaProblems } from './schema.ts';
-import { repair, type Rule } from './validate.ts';
+import { repair, type Trim, type Rule } from './validate.ts';
 import { phaseAt } from './phases.ts';
 import { personaPrompt } from './prompt.ts';
 import { PRONOUN_PRESETS } from '../rules/pronouns.ts';
@@ -143,7 +143,7 @@ test('the inheritance section is in plain words, says reviewing is free and what
 
 test('the system prompt carries the Boss\'s career as plain facts, and says so when there is none', () => {
   const facts = {
-    boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [], notes: [],
+    boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [],
   };
   const served = meetingSystemPrompt({ ...facts, career: { led: [{ season: 3, since: '2026-04-01T00:00:00+00:00', until: null, how: 'nomination' }], offices: [] } });
   assert.ok(served.includes('Your career, as plain facts'), served);
@@ -151,21 +151,7 @@ test('the system prompt carries the Boss\'s career as plain facts, and says so w
   assert.ok(meetingSystemPrompt({ ...facts, career: { led: [], offices: [] } }).includes('You have held no office before.'));
 });
 
-test('the Boss\'s recent notes are in the prompt as its own thoughts, capped at notesRead with the newest kept, and the section is absent when there are none', () => {
-  const facts = {
-    boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, posting: [], system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], characterName: () => 'someone', successorAllowed: false, roster: [],
-    career: { led: [], offices: [] },
-  };
-  const notes = Array.from({ length: settings.pool.notesRead + 3 }, (_, i) => `thought number ${i + 1}`);
-  const served = meetingSystemPrompt({ ...facts, notes });
-  assert.match(served, /your own recent thoughts/);
-  assert.ok(served.includes(`thought number ${notes.length}`), 'the newest note is kept');
-  assert.ok(served.includes('thought number 4'), 'the oldest note inside the cap is kept');
-  assert.ok(!served.includes('thought number 3\n') && !/thought number 3$/m.test(served), 'a note past the cap is cut from the old end');
-  assert.ok(served.indexOf('thought number 4') < served.indexOf(`thought number ${notes.length}`), 'oldest first');
-  const none = meetingSystemPrompt({ ...facts, notes: [] });
-  assert.ok(!none.includes('your own recent thoughts'), none);
-});
+const diaryDay = (extra: Record<string, unknown> = {}) => ({ slot: '2026-10-31', stance: 'listen' as const, about: null, reason: 'the crowd groaned at my last ruling', feeling: 'wary of the thread', items: [{ line: 'Closed the pie thread early', act: null }], ...extra });
 
 test('noteMost is the 280 the database check holds', () => {
   const sql = readFileSync(new URL('../../supabase/migrations/0085_staff_notes.sql', import.meta.url), 'utf8');
@@ -178,7 +164,7 @@ test('the rule\'s schema lists description among the rename\'s params, and the p
   const params = schema.properties.moves.items.properties.params;
   assert.ok('description' in params.properties, JSON.stringify(Object.keys(params.properties)));
   assert.ok(!params.required.includes('description'), 'optional: a Boss that gives none gets the stock line');
-  const prompt = meetingSystemPrompt({ boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [], notes: [], career: { led: [], offices: [] } });
+  const prompt = meetingSystemPrompt({ boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [], career: { led: [], offices: [] } });
   const rename = prompt
     .split('\n').find((l) => l.startsWith('- renameBoard'))!;
   assert.match(rename, /description \(text\)/);
@@ -256,7 +242,7 @@ test('a setRule on a board outside the meeting\'s list, or with a param its pred
 });
 
 test('the prompt lists the predicates a rule may use', () => {
-  const text = meetingSystemPrompt({ boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [], notes: [], career: { led: [], offices: [] } });
+  const text = meetingSystemPrompt({ boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [], career: { led: [], offices: [] } });
   assert.match(text, /setRule: set a rule/);
   for (const key of ['minLength', 'noDoublePost', 'repliesOnly']) assert.ok(text.includes(key), key);
 });
@@ -319,20 +305,6 @@ test('the allowances together are cut from the last order backward to what the b
   assert.ok(none.ok && none.moves.length === 1 && none.orders[0]!.allowance === 0);
 });
 
-test('an order may carry a new memory, repaired as the Boss\'s is (a character not public dropped, recorded under the order); one without leaves the Mod\'s memory alone', () => {
-  const r = repairAnswer(withOrders([
-    order(M1, [BOARD], 1, { memory: memoryOf('crosswords', { opinions: [{ character: ANN, score: 9, note: 'Fair.' }, { character: HIDDEN, score: 1, note: 'Who?' }] }) }),
-    order(M2, [B2], 1),
-  ]), modCtx());
-  assert.ok(r.ok);
-  assert.equal(r.orders[0]!.memory?.hobby.name, 'crosswords');
-  assert.deepEqual(r.orders[0]!.memory?.opinions.map((o) => [o.character, o.score]), [[ANN, 5]], 'public only, scored within -5..5');
-  assert.ok(r.trims.some((t) => t.path === 'orders[0].memory.opinions[1]' && t.predicate === 'publicCharacter'), JSON.stringify(r.trims));
-  assert.ok(r.trims.some((t) => t.path === 'orders[0].memory.opinions[0].score'));
-  assert.equal(r.orders[1]!.memory, null);
-  assert.deepEqual(namedCharacters(withOrders([order(M1, [], 0, { memory: memoryOf('x', { opinions: [{ character: HIDDEN, score: 1, note: '.' }], grudges: [{ character: BOB, note: '.' }] }) })])).sort(), [BOB, HIDDEN]);
-});
-
 test('an answer with no orders and no patrols is whole: the database carries each Mod\'s beat and order, and the Boss need not answer them', () => {
   const r = repairAnswer(answer({ kind: 'postsOnBoard', params: { board: BOARD, count: 5 } }), modCtx());
   assert.ok(r.ok && r.orders.length === 0 && r.patrols.length === 0);
@@ -368,16 +340,16 @@ test('a rule that conflicts with the rules in force is dropped and recorded, and
   assert.ok(other.ok && other.moves.length === 1);
 });
 
-test('the prompt shows each Mod: its name, career, beat preferences, pet rules, temperament, notes, memory and what it spent; and which kinds a Mod may make', () => {
+test('the prompt shows each Mod: its name, career, beat preferences, pet rules, temperament, memory, diary and what it spent; and which kinds a Mod may make', () => {
   const mod = {
     key: M1, name: 'Sir Patrols-a-Lot', pronouns: PRONOUN_PRESETS.they, temperament: 'fussy about bumps', beats: ['games', 'general'], petRules: ['noDoublePost'],
-    career: { led: [], offices: [{ office: 'mod', since: '2026-10-01T00:00:00+00:00', until: null, cause: 'seed' }] }, notes: ['Saw a bump in Games.'],
+    career: { led: [], offices: [{ office: 'mod', since: '2026-10-01T00:00:00+00:00', until: null, cause: 'seed' }] }, day: diaryDay({ feeling: 'proud of the ban', items: [{ line: 'Saw a bump in Games.', act: null }] }), mood: 'smug',
     memory: memoryOf('birdwatching', { opinions: [{ character: ANN, score: 2, note: 'Polite.' }] }),
     granted: 3, unspent: 1, boards: [{ id: BOARD, name: 'Mario Fan Games' }], order: 'Crack down on bumping.',
   };
-  const facts = { boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, posting: [], system: testSystem, settings, phase: ctx().phase, bank: 2, successorAllowed: false, roster: [], notes: [], career: { led: [], offices: [] }, characterName: (id: string) => (id === ANN ? 'Ann the Great' : 'someone') };
+  const facts = { boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, posting: [], system: testSystem, settings, phase: ctx().phase, bank: 2, successorAllowed: false, roster: [], career: { led: [], offices: [] }, characterName: (id: string) => (id === ANN ? 'Ann the Great' : 'someone') };
   const text = meetingSystemPrompt({ ...facts, mods: [mod] });
-  for (const piece of ['Sir Patrols-a-Lot', `key ${M1}`, 'Mod Bot from 2026-10-01', 'games, general', 'noDoublePost', 'fussy about bumps', 'Saw a bump in Games.', 'birdwatching', 'Ann the Great 2', 'they spent 2 and 1 goes back to your bank', `Mario Fan Games (${BOARD})`, 'Crack down on bumping.']) {
+  for (const piece of ['Sir Patrols-a-Lot', `key ${M1}`, 'Mod Bot from 2026-10-01', 'games, general', 'noDoublePost', 'fussy about bumps', 'Saw a bump in Games.', 'proud of the ban', 'smug', 'birdwatching', 'Ann the Great 2', 'they spent 2 and 1 goes back to your bank', `Mario Fan Games (${BOARD})`, 'Crack down on bumping.']) {
     assert.ok(text.includes(piece), `${piece} is in the prompt`);
   }
   assert.match(text, /setRule[^\n]*Made by the Boss or a Mod Bot/);
@@ -387,24 +359,36 @@ test('the prompt shows each Mod: its name, career, beat preferences, pet rules, 
   assert.match(text, /at most 6 patrols/);
   assert.ok(!/owner|class|reactor/i.test(text.slice(text.indexOf('Your Mod Bots.'), text.indexOf('Answer only'))), 'nothing about who owns a mask, a class or a reactor');
   assert.match(meetingSystemPrompt({ ...facts, mods: [] }), /You have no Mod Bots on staff\. Do not answer with orders or patrols\./);
-  const fresh = meetingSystemPrompt({ ...facts, mods: [{ ...mod, granted: null, unspent: 0, memory: null, order: null, boards: [], notes: [] }] });
+  const fresh = meetingSystemPrompt({ ...facts, mods: [{ ...mod, granted: null, unspent: 0, memory: null, order: null, boards: [], day: null, mood: null }] });
   assert.match(fresh, /You have never handed them an allowance/);
-  assert.match(fresh, /They have no memory yet; write their first\./);
+  assert.match(fresh, /They have no memory yet\./);
   assert.match(fresh, /Their beat is empty now/);
+});
+
+test('a Mod\'s memory line names no wheelhouse, even where an older stored memory carries one', () => {
+  const mod = {
+    key: M1, name: 'Sir Patrols-a-Lot', pronouns: PRONOUN_PRESETS.they, temperament: 'fussy', beats: [], petRules: [],
+    career: { led: [], offices: [] }, day: null, mood: null, memory: memoryOf('birdwatching', { wheelhouse: ['speedruns'] }),
+    granted: 3, unspent: 1, boards: [], order: null,
+  };
+  const facts = { boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, posting: [], system: testSystem, settings, phase: ctx().phase, bank: 2, successorAllowed: true, roster: [], career: { led: [], offices: [] }, characterName: () => 'someone' };
+  const text = meetingSystemPrompt({ ...facts, mods: [mod] });
+  assert.ok(text.includes('Their memory: hobby birdwatching'));
+  assert.ok(!text.includes('wheelhouse: speedruns'), 'no wheelhouse line');
 });
 
 test('a Mod\'s section is written with its own pronouns: they/them reads "Their beat now", it/its "Its beat now", and the heading and the roster carry the label', () => {
   const mod = {
     key: M1, name: 'Sir Patrols-a-Lot', pronouns: PRONOUN_PRESETS.they, temperament: 'fussy', beats: [], petRules: [],
-    career: { led: [], offices: [] }, notes: ['Saw a bump.'], memory: memoryOf('birdwatching'),
+    career: { led: [], offices: [] }, day: diaryDay(), mood: null, memory: memoryOf('birdwatching'),
     granted: 3, unspent: 1, boards: [{ id: BOARD, name: 'Mario Fan Games' }], order: 'Crack down on bumping.',
   };
-  const facts = { boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, posting: [], system: testSystem, settings, phase: ctx().phase, bank: 2, successorAllowed: true, roster: [{ key: 'mod-x', name: 'Xe', pronouns: PRONOUN_PRESETS.he }], notes: [], career: { led: [], offices: [] }, characterName: () => 'someone' };
+  const facts = { boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, posting: [], system: testSystem, settings, phase: ctx().phase, bank: 2, successorAllowed: true, roster: [{ key: 'mod-x', name: 'Xe', pronouns: PRONOUN_PRESETS.he }], career: { led: [], offices: [] }, characterName: () => 'someone' };
   const they = meetingSystemPrompt({ ...facts, mods: [mod] });
   assert.ok(they.includes('## Sir Patrols-a-Lot (they/them, key mod-one)'), 'the heading');
-  for (const line of ['They have held no office before.', 'You last handed them 3 moves; they spent 2', 'Their beat now: Mario Fan Games', 'Your standing order to them: Crack down', 'Their memory: hobby birdwatching', 'Their notes since their last memory (their own thoughts;']) assert.ok(they.includes(line), line);
+  for (const line of ['They have held no office before.', 'You last handed them 3 moves; they spent 2', 'Their beat now: Mario Fan Games', 'Your standing order to them: Crack down', 'Their memory: hobby birdwatching', 'Their latest diary entry: they felt wary of the thread']) assert.ok(they.includes(line), line);
   const it = meetingSystemPrompt({ ...facts, mods: [{ ...mod, pronouns: PRONOUN_PRESETS.it }] });
-  for (const line of ['## Sir Patrols-a-Lot (it/its, key mod-one)', 'It has held no office before.', 'You last handed it 3 moves; it spent 2', 'Its beat now: Mario Fan Games', 'Its notes since its last memory (its own thoughts;']) assert.ok(it.includes(line), line);
+  for (const line of ['## Sir Patrols-a-Lot (it/its, key mod-one)', 'It has held no office before.', 'You last handed it 3 moves; it spent 2', 'Its beat now: Mario Fan Games', 'Its latest diary entry: it felt wary of the thread']) assert.ok(it.includes(line), line);
   assert.ok(they.includes(`${personaPrompt(testSystem, testSystem.roster[0]!, 'boss')}\n\nYour pronouns are she/her (she, her, her, hers, herself).`), 'the self line follows the persona');
   assert.ok(they.includes('mod-x (Xe, he/him)'), 'the successors\' roster');
   const section = they.slice(they.indexOf('## Sir Patrols-a-Lot'), they.indexOf('The season is in its last week'));
@@ -412,7 +396,7 @@ test('a Mod\'s section is written with its own pronouns: they/them reads "Their 
 });
 
 test('the Boss\'s prompt opens with the Boss premise, holds the Boss\'s office line, and no other office\'s premise or line', () => {
-  const facts = { boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, successorAllowed: true, roster: [], notes: [], career: { led: [], offices: [] }, characterName: () => 'someone', mods: [], posting: [] };
+  const facts = { boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, successorAllowed: true, roster: [], career: { led: [], offices: [] }, characterName: () => 'someone', mods: [], posting: [] };
   const text = meetingSystemPrompt(facts);
   assert.ok(text.startsWith(testSystem.offices.boss.premise), 'opens with the Boss premise');
   assert.ok(text.includes(testSystem.roster[0]!.officeLines!.boss!), 'the Boss line');
@@ -431,13 +415,13 @@ test('the ids the model may use write each character as Name (label)', () => {
   assert.ok(text.includes(`- Gloomba (she/her): ${ANN}`) && text.includes(`- Zed (they/them): ${BOB}`), text);
 });
 
-test('the rule\'s schema offers orders and patrols, both optional, and an order\'s memory is optional', () => {
+test('the rule\'s schema offers orders and patrols, both optional, and an order asks for no memory', () => {
   const schema = ruleSchema(withoutAny(MEETING_RULE)) as any;
   assert.ok('orders' in schema.properties && 'patrols' in schema.properties);
   assert.ok(!schema.required.includes('orders') && !schema.required.includes('patrols'));
   const item = schema.properties.orders.items;
   assert.deepEqual([...item.required].sort(), ['mod']);
-  assert.ok('memory' in item.properties);
+  assert.ok(!('memory' in item.properties));
 });
 
 test('an order with no line, no boards and no allowance is kept, not a reason to reject the answer', () => {
@@ -648,17 +632,16 @@ test('a field two kinds share is dropped without a trim for the kind that has no
 });
 
 test('the prompt no longer tells the Boss to leave out a demand or a rule\'s board, which its schema requires', () => {
-  const served = meetingSystemPrompt({ boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.it, posting: [], system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], characterName: () => 'someone', successorAllowed: false, roster: [], career: { led: [], offices: [] }, notes: [] });
+  const served = meetingSystemPrompt({ boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.it, posting: [], system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], characterName: () => 'someone', successorAllowed: false, roster: [], career: { led: [], offices: [] } });
   assert.ok(!/leave "demand" out/.test(served) && !/left out for every board/.test(served), served);
   assert.match(served, /empty kind/);
   assert.match(served, /empty text for every board/);
   assert.match(served, /every field is written[^\n]*blank[^\n]*ignored/);
   assert.ok(!/Your answer is your whole new memory/.test(served));
-  assert.match(served, /memory you answer in the self part/);
 });
 
 test('the prompt tells the Boss the machine\'s three moves, their bounds and which carry a demand', () => {
-  const served = meetingSystemPrompt({ boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.it, posting: [], system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], characterName: () => 'someone', successorAllowed: false, roster: [], career: { led: [], offices: [] }, notes: [] });
+  const served = meetingSystemPrompt({ boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.it, posting: [], system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], characterName: () => 'someone', successorAllowed: false, roster: [], career: { led: [], offices: [] } });
   assert.match(served, /pullSlot/);
   assert.match(served, /at most 2 slots pulled at once/);
   assert.match(served, /50 to 200 percent/);
@@ -667,7 +650,7 @@ test('the prompt tells the Boss the machine\'s three moves, their bounds and whi
 });
 
 test('the talking-points instruction says a point never mentions a move still proposed or waiting on admins', () => {
-  const served = meetingSystemPrompt({ boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, posting: [{ key: 'mod-x', name: 'Xe', pronouns: PRONOUN_PRESETS.he, office: 'mod', temperament: 'dry' }], system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], characterName: () => 'someone', successorAllowed: false, roster: [], career: { led: [], offices: [] }, notes: [] });
+  const served = meetingSystemPrompt({ boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, posting: [{ key: 'mod-x', name: 'Xe', pronouns: PRONOUN_PRESETS.he, office: 'mod', temperament: 'dry', day: null, mood: null }], system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], characterName: () => 'someone', successorAllowed: false, roster: [], career: { led: [], offices: [] } });
   assert.match(served, /never mention a move you are proposing or one still waiting on admins/);
   assert.match(served, /only of what has landed/);
 });
@@ -764,8 +747,8 @@ test('namedCharacters includes the character a group move names, so it is checke
 });
 
 test('the prompt lists the conferred groups with their tones and the rules for choosing, and says which kinds a Mod may be handed', () => {
-  const mod = { key: M1, name: 'Sir Patrols-a-Lot', pronouns: PRONOUN_PRESETS.it, temperament: 'fussy', beats: [], petRules: [], career: { led: [], offices: [] }, notes: [], memory: null, granted: null, unspent: 0, boards: [], order: null };
-  const facts = { boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, posting: [], system: testSystem, settings, phase: ctx().phase, bank: 2, successorAllowed: false, roster: [], notes: [], career: { led: [], offices: [] }, characterName: () => 'someone', mods: [mod] };
+  const mod = { key: M1, name: 'Sir Patrols-a-Lot', pronouns: PRONOUN_PRESETS.it, temperament: 'fussy', beats: [], petRules: [], career: { led: [], offices: [] }, day: null, mood: null, memory: null, granted: null, unspent: 0, boards: [], order: null };
+  const facts = { boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, posting: [], system: testSystem, settings, phase: ctx().phase, bank: 2, successorAllowed: false, roster: [], career: { led: [], offices: [] }, characterName: () => 'someone', mods: [mod] };
   const text = meetingSystemPrompt({ ...facts, groups: { conferred: [{ key: 'trialMembers', name: 'Trial Members', tone: 'punishment' }, { key: 'teachersPet', name: 'Teacher\'s Pet', tone: 'favor' }] } });
   assert.match(text, /trialMembers \(Trial Members\): a punishment/);
   assert.match(text, /teachersPet \(Teacher's Pet\): a favor/);
@@ -909,7 +892,7 @@ const LAP: Beat = { key: 'victory-lap', unlock: [{ kind: 'phase', phase: 'reign'
 const arcPersona: Pick<Persona, 'arc' | 'miniArcs'> = { arc: [SPLIT, APART, CONSOLIDATION, EVERYTHING], miniArcs: [LAP] };
 const read = (keys: string[], due: string[] = [], heldBack: string[] = []): ArcRead => ({ beats: keys.map((key) => ({ key, mini: key === 'victory-lap', due: due.includes(key) })), heldBack });
 const promptFacts = (extra: Record<string, unknown> = {}) => ({
-  boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [], notes: [],
+  boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [],
   career: { led: [], offices: [] }, ...extra,
 });
 /** What the secret must never reach: a locked beat's brief, or its key. */
@@ -1148,7 +1131,7 @@ test('a role of another beat is a role: {role, beat} is a role reference, and no
 
 test('no sentence in the prompt names a move kind the Boss holds back: each kind\'s prose goes with its line', async () => {
   const { ASKABLE_MOVE_KINDS } = await import('./moves.ts');
-  const mod = { key: 'bot-a', name: 'Bot A', pronouns: PRONOUN_PRESETS.it, temperament: 'earnest', beats: [], petRules: [], career: { led: [], offices: [] }, notes: [], memory: null, granted: null, unspent: 0, boards: [], order: null };
+  const mod = { key: 'bot-a', name: 'Bot A', pronouns: PRONOUN_PRESETS.it, temperament: 'earnest', beats: [], petRules: [], career: { led: [], offices: [] }, day: null, mood: null, memory: null, granted: null, unspent: 0, boards: [], order: null };
   const groups = { conferred: [{ key: 'trialMembers', name: 'Trial Members', tone: 'punishment' as const }] };
   const base = { mods: [mod], groups, beats: [], heldBack: [] as string[] };
   const whole = meetingSystemPrompt(promptFacts(base));
@@ -1212,7 +1195,7 @@ const handoffFacts: HandoffFacts = {
   busiest: [{ board: BOARD, name: 'Pirate Puns Palace', posts: 41 }],
   quietest: [{ board: OTHER_BOARD, name: 'Old Corner', posts: 0 }],
 };
-const bossFacts = { boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [], notes: [], career: { led: [], offices: [] } };
+const bossFacts = { boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [], career: { led: [], offices: [] } };
 
 test('a meeting in the farewell window is told to write a farewell in character and a handoff out of it, with their bounds; any other meeting is not', () => {
   const told = meetingSystemPrompt({ ...bossFacts, farewell: { postMaxLength: 777 } });
@@ -1338,7 +1321,7 @@ test('the reference list of trophies goes with the award move: held back, neithe
 });
 
 test('the prompt tells the Boss the award move and that it carries no demand', () => {
-  const served = meetingSystemPrompt({ boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.it, posting: [], system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], characterName: () => 'someone', successorAllowed: false, roster: [], career: { led: [], offices: [] }, notes: [] });
+  const served = meetingSystemPrompt({ boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.it, posting: [], system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], characterName: () => 'someone', successorAllowed: false, roster: [], career: { led: [], offices: [] } });
   assert.match(served, /awardTrophy: .*params: .*trophy.*character/);
 });
 
@@ -1363,7 +1346,7 @@ const tally = (schema: any): { properties: number; optional: number; unions: num
 
 test('every field of the answer is in exactly one part, and MEETING_RULE is built from the parts', () => {
   assert.deepEqual(MEETING_PARTS.map((p) => p.key), ['moves', 'bundle', 'staff', 'self']);
-  assert.deepEqual(MEETING_PARTS.map((p) => [...p.fields]), [['moves', 'inherited'], ['bundle', 'successor'], ['orders', 'patrols', 'points', 'requests'], ['memory', 'profile', 'minutes', 'beats', 'farewell', 'handoff', 'recap']]);
+  assert.deepEqual(MEETING_PARTS.map((p) => [...p.fields]), [['moves', 'inherited'], ['bundle', 'successor'], ['orders', 'patrols', 'points', 'requests'], ['minutes', 'beats', 'farewell', 'handoff', 'recap']]);
   const listed = MEETING_PARTS.flatMap((p) => [...p.fields]);
   assert.equal(new Set(listed).size, listed.length, `a field is in two parts: ${listed.join(', ')}`);
   assert.deepEqual([...listed].sort(), Object.keys(MEETING_FIELDS).sort(), 'a field is in no part');
@@ -1385,7 +1368,7 @@ test('the first turn asks only for what the meeting offers: moves always, inheri
 });
 
 test('a standing nomination is told to the Boss in place of the invitation to name one; the roster line stays', () => {
-  const facts = { boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, successorAllowed: true, roster: [{ key: 'quality-control', name: 'QC-1000', pronouns: PRONOUN_PRESETS.it }], notes: [], career: { led: [], offices: [] }, characterName: () => 'someone', mods: [], posting: [] };
+  const facts = { boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, successorAllowed: true, roster: [{ key: 'quality-control', name: 'QC-1000', pronouns: PRONOUN_PRESETS.it }], career: { led: [], offices: [] }, characterName: () => 'someone', mods: [], posting: [] };
   const since = Date.parse('2026-10-30T09:00:00Z');
   const named = meetingSystemPrompt({ ...facts, nomination: { boss: 'quality-control', name: 'QC-1000', since } });
   assert.ok(named.includes('You named QC-1000 on 2026-10-30. That stands unless you name someone else; naming QC-1000 again changes nothing.'), 'the standing nomination');
@@ -1410,12 +1393,12 @@ test('a successor naming the Boss\'s standing nominee is dropped as no new nomin
 });
 
 // The moves part is 38 of the provider's 40 (each move's line, the fangame split's three kinds and awardTrophy's trophy param included: properties: the fangame split's kinds added their params (into, fallback, a thread's board) to the loose object every move carries, so a field added to any kind's params now needs a part of its own). The successor (three properties) moved to the bundle part to make room for the line: the bundle part is 37 and its successor 3, so 40 of 40.
-// The staff part is 40 of the provider's 40: the orders and patrols, the talking points' list with its two fields (points, staff, line), and the requests' ruling (staff requests plan, Task 5): requests, its item's id, ruling, line and move,
+// The staff part is 25 of the provider's 40 since an order asks for no memory (staff recap, Task 5): the orders and patrols, the talking points' list with its two fields (points, staff, line), and the requests' ruling (staff requests plan, Task 5): requests, its item's id, ruling, line and move,
 // the move's kind, params, expires_in_hours and why, and five params (thread, board, into, name, premise; a rename's description is left to the stock one, the fallback to none: the provider's 40 allows no more).
-// The self part is 34 of the provider's 40: the memory and the profile, the minutes, the farewell, the handoff and the recap (the arc announcements design, section 8), and the beats' list with its item's beat, slots (slot, value), why and
+// The self part is 14 of the provider's 40 since it asks for no memory or profile (staff recap, Task 5): the minutes, the farewell, the handoff and the recap (the arc announcements design, section 8), and the beats' list with its item's beat, slots (slot, value), why and
 // announce (title, body, pitch: four properties, the arc announcements design, section 3).
-const DESIGN_PROPERTIES = { moves: 38, bundle: 40, staff: 40, self: 34 } as const;
-const OPTIONAL = { moves: 1, bundle: 2, staff: 10, self: 6 } as const;
+const DESIGN_PROPERTIES = { moves: 38, bundle: 40, staff: 25, self: 14 } as const;
+const OPTIONAL = { moves: 1, bundle: 2, staff: 8, self: 5 } as const;
 for (const key of ['moves', 'bundle', 'staff', 'self'] as const) {
   const t = tally(partSchema(key));
   test(`the ${key} part's schema is accepted by the provider's rules: ${t.properties} properties, ${t.optional} optional, ${t.unions} unions`, () => {
@@ -1565,42 +1548,28 @@ test('a setRule\'s param sent as a JSON number keeps the move, read as its text 
 
 test('an answer with a part missing is an answer with none of it', () => {
   const none = plain({});
-  assert.deepEqual([none.moves, none.inherited, none.successor, none.orders, none.patrols, none.memory, none.profile], [[], [], null, [], [], undefined, undefined]);
+  assert.deepEqual([none.moves, none.inherited, none.successor, none.orders, none.patrols], [[], [], null, [], []]);
   const staff = plain({ orders: [], patrols: [] });
-  assert.deepEqual([staff.moves, staff.memory, staff.profile], [[], undefined, undefined]);
+  assert.deepEqual([staff.moves], [[]]);
   const moves = plain(movesOnly(move({ kind: 'postsOnBoard', params: { board: BOARD, count: 5 } })));
   assert.equal(moves.moves.length, 1);
-  assert.equal(moves.memory, undefined);
-  assert.equal(moves.profile, undefined);
   assert.deepEqual([moves.orders, moves.patrols], [[], []]);
   const shown = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
   const handover = plain({ moves: [], inherited: [{ move_act: shown, decision: 'keep' }] });
   assert.deepEqual(handover.inherited.map((x) => x.move_act), [shown]);
-  const self = plain({ memory: answer(null).memory, profile: answer(null).profile });
-  assert.ok(self.memory !== undefined && self.profile !== undefined);
+  const self = plain({ minutes: 'We met.' });
+  assert.equal(self.minutes, 'We met.');
   assert.deepEqual([self.moves, self.inherited, self.successor], [[], [], null]);
 });
 
-test('a memory without a profile, or a profile without a memory, is whole: the missing one is undefined', () => {
-  const m = plain({ memory: answer(null).memory });
-  assert.ok(m.memory !== undefined && m.profile === undefined);
-  const p = plain({ profile: answer(null).profile });
-  assert.ok(p.memory === undefined && p.profile !== undefined);
-});
-
-test('a present but broken memory still rejects, naming the path', () => {
-  const r = repairAnswer({ memory: { hobby: 3 } }, ctx());
-  assert.ok(!r.ok && r.path.startsWith('memory'), JSON.stringify(r));
-});
-
 test('the system prompt says the meeting is answered in four turns, and names each part once, from the parts', () => {
-  const text = meetingSystemPrompt({ boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [], notes: [], career: { led: [], offices: [] } });
+  const text = meetingSystemPrompt({ boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [], career: { led: [], offices: [] } });
   assert.match(text, /The meeting is answered in four turns/);
   // The beats, the farewell, the handoff and the requests are named only to a meeting that has any to answer (the next two tests).
   for (const p of MEETING_PARTS) assert.equal(text.split(`the "${p.key}" part (${p.fields.filter((f) => !['beats', 'farewell', 'handoff', 'recap', 'requests'].includes(f)).join(', ')})`).length - 1, 1, p.key);
   assert.equal(MEETING_PARTS.length, 4);
-  const told = meetingSystemPrompt({ boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [], notes: [], career: { led: [], offices: [] }, farewell: { postMaxLength: 500 }, beats: shownSplit });
-  assert.ok(told.includes('the "self" part (memory, profile, minutes, beats, farewell, handoff, recap)'), 'a meeting with beats and a farewell to write is told to answer them in the self part');
+  const told = meetingSystemPrompt({ boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [], career: { led: [], offices: [] }, farewell: { postMaxLength: 500 }, beats: shownSplit });
+  assert.ok(told.includes('the "self" part (minutes, beats, farewell, handoff, recap)'), 'a meeting with beats and a farewell to write is told to answer them in the self part');
   assert.ok(text.endsWith('Answer only in the structure you are asked for.'));
 });
 
@@ -1610,17 +1579,6 @@ test('each part\'s own rule accepts its own schema\'s shape: a rule with every f
     for (const f of p.fields) assert.equal(rule.fields[f]!.optional, true, `${p.key}.${f}`);
     assert.ok(repair({}, partRule(p.key)).ok, p.key);
   }
-});
-
-test('the system prompt states each bound the profile and memory are held to, with the number from the rules', () => {
-  const facts = {
-    boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [], notes: [], career: { led: [], offices: [] },
-  };
-  const served = meetingSystemPrompt(facts);
-  assert.ok(served.includes(`a mood (a short phrase, at most ${PROFILE_MOST.mood} characters)`), served);
-  assert.ok(served.includes('a mood (a short phrase, at most 80 characters)'), 'the mood, as 80');
-  assert.ok(served.includes(`up to ${PROFILE_MOST.interests} interests of at most ${PROFILE_MOST.interest} characters each`), served);
-  assert.ok(served.includes(`A hobby's name is at most ${MEMORY_MOST.hobbyName} characters, and a mark at most ${MEMORY_MOST.mark}.`), served);
 });
 
 /* ---------------------------------------------------------------- a move that would land after the season ends ---- */
@@ -1953,11 +1911,11 @@ test('the minutes\' trim never splits a surrogate pair', () => {
   assert.ok(r.trims.some((t) => t.path === 'minutes' && t.after === 599), JSON.stringify(r.trims));
 });
 
-test('the system prompt names the minutes, beside the memory and the profile, as words that decide nothing', () => {
-  const text = meetingSystemPrompt({ boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [], notes: [], career: { led: [], offices: [] } });
+test('the system prompt names the minutes as words that decide nothing', () => {
+  const text = meetingSystemPrompt({ boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [], career: { led: [], offices: [] } });
   assert.match(text, /minutes: a few lines, in your voice, on the meeting you just held, for the board to read\./);
   assert.match(text, /It is posted as written, and decides nothing\./);
-  assert.ok(text.includes('the "self" part (memory, profile, minutes)'));
+  assert.ok(text.includes('the "self" part (minutes)'));
 });
 
 test('a move\'s landing line is repaired, never rejected: cut to 280 at a sentence, a foreign token stripped, blank none', () => {
@@ -2095,7 +2053,7 @@ test('the plot so far is in the Boss\'s prompt with the push of its own announce
 });
 
 test('the talking points carry the exception for an initiative the Boss has announced, and the rule for the rest', () => {
-  const prompt = meetingSystemPrompt(promptFacts({ posting: [{ key: 'm', name: 'Mod', pronouns: PRONOUN_PRESETS.she, office: 'mod', temperament: 'dry' }], heldBack: [] }));
+  const prompt = meetingSystemPrompt(promptFacts({ posting: [{ key: 'm', name: 'Mod', pronouns: PRONOUN_PRESETS.she, office: 'mod', temperament: 'dry', day: null, mood: null }], heldBack: [] }));
   assert.ok(prompt.includes('A point must never mention a move you are proposing or one still waiting on admins, unless it is part of an initiative you have announced (the plot so far)'), prompt);
   assert.ok(prompt.includes('otherwise points speak only of what has landed'));
 });
@@ -2119,4 +2077,107 @@ test('a recap in the window is cut at a sentence past its bound and recorded; a 
   const out = withAnswer({ recap: 'Too early.' });
   assert.equal(out.recap, null);
   assert.ok(out.trims.some((t) => t.path === 'recap' && t.predicate === 'inFarewellWindow'), JSON.stringify(out.trims));
+});
+
+/* ------------------------------------------------------------------ the meeting writes no memory and no profile (staff recap, Task 5) ---- */
+
+
+test('the self part asks for no memory and no profile, an order carries no memory, and MEETING_RULE names each remaining field once', () => {
+  const self = MEETING_PARTS.find((p) => p.key === 'self')!;
+  assert.deepEqual([...self.fields], ['minutes', 'beats', 'farewell', 'handoff', 'recap']);
+  assert.ok(!/memory|profile/.test(self.ask), self.ask);
+  const fields = Object.keys((MEETING_RULE as { fields: object }).fields);
+  assert.equal(new Set(fields).size, fields.length);
+  assert.ok(!fields.includes('memory') && !fields.includes('profile'), fields.join(', '));
+  assert.deepEqual([...fields].sort(), Object.keys(MEETING_FIELDS).sort());
+  const orderFields = Object.keys(((MEETING_RULE as any).fields.orders.of as { fields: object }).fields);
+  assert.deepEqual(orderFields, ['mod', 'boards', 'order', 'allowance']);
+  const props = (partSchema('self') as any).properties;
+  assert.ok(!('memory' in props) && !('profile' in props));
+});
+
+test('an answer whose orders carry memory, and one whose self part carries memory and profile, repair with them ignored', () => {
+  const r = repairAnswer(withOrders([order(M1, [BOARD], 1, { memory: memoryOf('crosswords', { opinions: [{ character: ANN, score: 9, note: 'Fair.' }] }) }), order(M2, [], 0, { memory: { hobby: 3 } })]), modCtx());
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepEqual(r.orders.map((o) => [o.mod, o.allowance]), [[M1, 1], [M2, 0]]);
+  assert.ok(!('memory' in r.orders[0]!), 'a planned order has no memory');
+  assert.ok(!r.trims.some((t) => t.path.includes('memory')), JSON.stringify(r.trims));
+  const self = repairAnswer({ memory: { hobby: 3 }, profile: 'nonsense', minutes: 'We met.' }, ctx());
+  assert.ok(self.ok, JSON.stringify(self));
+  assert.equal(self.minutes, 'We met.');
+  assert.ok(!('memory' in self) && !('profile' in self));
+  assert.deepEqual(namedCharacters({ ...answer(null), orders: [order(M1, [], 0, { memory: memoryOf('x', { opinions: [{ character: HIDDEN, score: 1, note: '.' }] }) })] }), []);
+});
+
+test('the Boss\'s prompt shows its stance line, its latest entry and its loose ends, and no "Your notes"; the memory and profile are not asked for', () => {
+  const looseEnds = [{ act: BOARD, line: 'Ann never answered about the pie', raisedAt: '2026-10-30T12:00:00Z', carried: 1, newest: null, lastDay: false }];
+  const served = meetingSystemPrompt({ ...bossFacts, day: diaryDay(), looseEnds, see: { now: Date.parse('2026-11-01T12:00:00Z'), seen: () => null } });
+  assert.match(served, /Your stance toward the crowd since .*you adjust toward what the crowd wants, because: the crowd groaned at my last ruling/);
+  assert.ok(served.includes('wary of the thread') && served.includes('Closed the pie thread early'), served);
+  assert.ok(served.includes('Ann never answered about the pie'));
+  assert.ok(!served.includes('Your notes'), 'no notes section');
+  assert.ok(!/Your memory\. The memory you answer/.test(served) && !/Your profile:/.test(served) && !/wheelhouse/.test(served));
+  const plainBoss = meetingSystemPrompt({ ...bossFacts, day: null, looseEnds: [], see: { now: Date.parse('2026-11-01T12:00:00Z'), seen: () => null } });
+  assert.ok(!plainBoss.includes('Your stance toward the crowd'));
+});
+
+test('a Mod\'s section shows its memory, its latest entry\'s feeling and items, its stance and reason and its mood, and asks for no memory', () => {
+  const mod = {
+    key: M1, name: 'Sir Patrols-a-Lot', pronouns: PRONOUN_PRESETS.they, temperament: 'fussy', beats: [], petRules: [], career: { led: [], offices: [] },
+    memory: memoryOf('birdwatching'), granted: 3, unspent: 1, boards: [], order: null,
+    day: diaryDay({ feeling: 'proud of the ban', stance: 'doubleDown', reason: 'the cheers were loud', items: [{ line: 'Banned the spammer', act: null }] }), mood: 'smug',
+  };
+  const text = meetingSystemPrompt({ ...bossFacts, mods: [mod] });
+  for (const piece of ['Their memory: hobby birdwatching', 'proud of the ban', 'Banned the spammer', 'the cheers were loud', 'smug']) assert.ok(text.includes(piece), piece);
+  assert.ok(!/memory \(its whole new memory/.test(text) && !/whole new memory/.test(text), 'the orders ask for no memory');
+  assert.ok(!/notes since/.test(text));
+  const quiet = meetingSystemPrompt({ ...bossFacts, mods: [{ ...mod, day: null, mood: null }] });
+  assert.ok(!quiet.includes('proud of the ban') && !quiet.includes('smug'));
+});
+
+test('a Mod\'s entry item with no line (an Act the board no longer shows) is no empty bullet', () => {
+  const mod = {
+    key: M1, name: 'Sir Patrols-a-Lot', pronouns: PRONOUN_PRESETS.they, temperament: 'fussy', beats: [], petRules: [], career: { led: [], offices: [] },
+    memory: null, granted: 3, unspent: 1, boards: [], order: null,
+    day: diaryDay({ items: [{ line: null, act: null }, { line: '   ', act: null }, { line: 'Kept this one', act: null }] }), mood: null,
+  };
+  const lines = meetingSystemPrompt({ ...bossFacts, mods: [mod] }).split('\n');
+  assert.ok(lines.includes('- Kept this one'));
+  assert.ok(!lines.some((l) => l.trim() === '-'), 'no empty bullet');
+});
+
+test('the talking points list shows each persona\'s stance and mood where it has them', () => {
+  const posting = [
+    { key: 'mod-x', name: 'Xe', pronouns: PRONOUN_PRESETS.he, office: 'mod', temperament: 'dry', day: diaryDay({ stance: 'shrug', reason: 'nobody cared' }), mood: 'bored' },
+    { key: 'mod-y', name: 'Yu', pronouns: PRONOUN_PRESETS.he, office: 'member', temperament: 'loud', day: null, mood: null },
+  ];
+  const text = meetingSystemPrompt({ ...bossFacts, posting });
+  const x = text.split('\n').find((l) => l.startsWith('- mod-x:'))!;
+  assert.ok(x.includes('nobody cared') && x.includes('bored'), x);
+  const y = text.split('\n').find((l) => l.startsWith('- mod-y:'))!;
+  assert.ok(!/stance|mood/i.test(y), y);
+});
+
+test('repairProfile cuts interests and favorites to PROFILE_MOST and records each trim', () => {
+  const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const trims: Trim[] = [];
+  const interests = Array.from({ length: PROFILE_MOST.interests + 3 }, (_, i) => `i${i}`);
+  const favorites = Array.from({ length: PROFILE_MOST.favorites + 2 }, (_, i) => id(i));
+  const p = repairProfile({ interests, favorites, mood: 'fine', signature: 'sig' }, () => true, trims);
+  assert.equal(p.interests.length, 8);
+  assert.deepEqual(p.interests, interests.slice(0, 8));
+  assert.deepEqual(p.favorites, favorites.slice(0, 6));
+  assert.deepEqual(trims, [
+    { path: 'profile.interests', predicate: 'atMost(8)', before: 11, after: 8 },
+    { path: 'profile.favorites', predicate: 'atMost(6)', before: 8, after: 6 },
+  ]);
+});
+
+test('repairProfile drops a favorite that is not public or not an id, and a repeat', () => {
+  const a = '00000000-0000-4000-8000-000000000001';
+  const b = '00000000-0000-4000-8000-000000000002';
+  const trims: Trim[] = [];
+  const p = repairProfile({ interests: [], favorites: [a, a, b, 'nope'], mood: 'm', signature: 's' }, (c) => c !== b, trims);
+  assert.deepEqual(p.favorites, [a]);
+  assert.deepEqual(trims.map((t) => t.path), ['profile.favorites[2]', 'profile.favorites[3]']);
 });

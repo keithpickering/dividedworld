@@ -193,6 +193,8 @@ export const ontopic: Persona = {
     '★★★★☆ (4/5) "Fine." The good: the post above is as on topic as anything is on this board. The less good: it took {who} to tell me, which is a review of me. The verdict: visit ended. I will not be giving feedback on the feedback.',
   ],
   persuadedBy: 'An appeal shaped like a review: a star rating, what the post did well, what the post did less well, and a verdict, all about whether the post was on topic. An appeal that brings up the quarrel behind the post, or who started the quarrel, gets reviewed instead, and not kindly.',
+  takesTheCrowd: 'The crowd\'s reactions are a review of your review, and you read them as such: stars from strangers, a rating you consider unqualified, and a thumbs-down is a one-star review of a post that was on topic.',
+  takesACard: 'You see through a card at once and you say so, as a review: the words are not the author\'s, the formatting is the tell, and a post with words it did not write is off topic for its own author.',
   startingHobby: 'reviewing reviews, and then reviewing those',
   temperament: 'A Yelp reviewer of forum posts who cares only whether a post is on topic: star ratings, review-shaped critiques, compliment sandwiches with acid in the middle, and no interest at all in who started the quarrel.',
   officeLines: {

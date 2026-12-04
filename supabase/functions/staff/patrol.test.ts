@@ -77,7 +77,8 @@ function fakeDb(w: World = {}) {
         case 'rules_in_force': return [{ board: GAMES, number: 2, predicate: 'noDoublePost', param: null, band: 'moderate' }, { board: null, number: 1, predicate: 'noAllCaps', param: null, band: 'minor' }] as T;
         case 'board_premises': return (args.boards as string[]).map((id) => ({ id, name: 'Games', premise: 'Talk about games.' })) as T;
         case 'staff_career': return { led: [], offices: [{ office: 'mod', since: '2026-10-01T00:00:00Z', until: null, cause: 'seed' }] } as T;
-        case 'staff_memory_latest': case 'staff_memory_at': return null as T;
+        case 'staff_diary': case 'staff_loose_ends': return [] as T;
+        case 'staff_memory_latest': case 'staff_day_last': case 'staff_memory_at': return null as T;
         case 'staff_notes_recent': return ['Games gets bumped.'] as T;
         case 'character_faces': return {} as T;
         case 'patrol_sample': return (w.sample ?? [post(P1), post(P2, 'Ann', 'Hello.'), post(P3, 'Cy', 'FRIDAY')]).slice(0, Number(args.most)) as T;
@@ -330,7 +331,7 @@ test('masks: the prompt holds no owner, class or reactor, and the run reads noth
   const c = m.chats[0]!;
   for (const text of [c.system, c.messages[0]!.content]) assert.ok(!/\bowner|\breactor|\bclass\b|\bclasses\b|\baccount\b|\bplayer behind/i.test(text), text.slice(0, 200));
   const allowed = new Set(['instance_settings', 'refund_stale_reports', 'refund_stale_appeals', 'judgment_load_today', 'claim_patrol', 'mod_standing', 'rules_in_force', 'board_premises', 'staff_career', 'staff_memory_latest',
-    'staff_memory_at', 'staff_notes_recent', 'character_faces', 'patrol_sample', 'record_patrol_call', 'patrol_record', 'start_visit', 'apply_mod_move', 'mod_group_context']);
+    'staff_memory_at', 'staff_diary', 'staff_loose_ends', 'staff_day_last', 'staff_notes_recent', 'character_faces', 'patrol_sample', 'record_patrol_call', 'patrol_record', 'start_visit', 'apply_mod_move', 'mod_group_context']);
   assert.deepEqual([...new Set(d.calls.map((x) => x.fn))].filter((f) => !allowed.has(f)), [], 'a call outside the reviewed list');
   // No argument names an account, an owner or a character: posts and boards only.
   for (const call of d.calls) assert.ok(!/owner|account|reactor/i.test(JSON.stringify(call.args)), call.fn);

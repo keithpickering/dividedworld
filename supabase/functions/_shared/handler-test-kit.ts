@@ -13,7 +13,7 @@ import type { Models } from '../../../engine/system/model.ts';
 export const KEY = 'sb_secret_test_jobs_key';
 export const VARS: Record<string, string> = { SUPABASE_URL: 'http://db.test', SUPABASE_SECRET_KEY: KEY, SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test' };
 /** The tiers the fake database holds; a handler must build its models with these and no others. */
-export const TIERS = { strong: 'tier-strong-from-the-database', light: 'tier-light-from-the-database' };
+export const TIERS = { strong: 'tier-strong-from-the-database', steady: 'tier-steady-from-the-database', light: 'tier-light-from-the-database' };
 export const SLOT = '2026-11-01T09:23:00.000Z';
 
 export type Call = { fn: string; args: Record<string, any> };

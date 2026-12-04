@@ -50,6 +50,8 @@ interface World {
   noThread?: string[];
   /** The faces `character_faces` answers, by character id; none by default. */
   faces?: Record<string, { name: string; pronouns: null }>;
+  /** A persona's recap row: its diary, loose ends and last recap (`staff_day_last`), and the notes it wrote, each with its time. Absent: no row, one note from always. */
+  recap?: { days: unknown[]; looseEnds: unknown[]; last: { until: string; at: string } | null; notes: { at: string; text: string }[] };
   /** The body card_target_reach reports for a post the run did not write. */
   targetBody?: string;
   /** The open walls pool_thread reports on every thread (`{ play, card, about }`); pool_thread is read for nothing else. */
@@ -249,9 +251,12 @@ function fakeDb(w: World = {}) {
         }
         case 'post_effects_up': return (w.effectsUp ?? 0) as T;
         case 'staff_memory_latest': return null as T;
+        case 'staff_diary': return (w.recap?.days ?? []) as T;
+        case 'staff_loose_ends': return (w.recap?.looseEnds ?? []) as T;
+        case 'staff_day_last': return (w.recap?.last ?? null) as T;
         case 'staff_memory_at': return null as T;
         case 'staff_career': return { led: [], offices: [] } as T;
-        case 'staff_notes_recent': return ['An earlier thought.'] as T;
+        case 'staff_notes_recent': return (w.recap ? w.recap.notes.filter((n) => args.since === null || n.at > String(args.since)).map((n) => n.text) : ['An earlier thought.']) as T;
         case 'character_faces': return Object.fromEntries(((args.ids as string[] | undefined) ?? []).filter((id) => w.faces?.[id]).map((id) => [id, w.faces![id]])) as T;
         case 'pool_thread': {
           // Read for the open walls and nothing else (pool_read does not report them).
@@ -880,7 +885,7 @@ test('through the real model layer: a transport failure is retried once on the r
     return reply(JSON.stringify({ words: 'Back from a bad connection.', note: 'It took two tries.' }));
   }) as unknown as typeof globalThis.fetch;
   const models = realModels((n) => ({ ANTHROPIC_API_KEY: 'sk-test' } as Record<string, string>)[n], async (row) => { rows.push(row); }, {
-    tiers: { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' }, oldVoice: { window: 1024, count: (t: string) => t.length }, fetch, sleep: async () => {},
+    tiers: { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' }, oldVoice: { window: 1024, count: (t: string) => t.length }, fetch, sleep: async () => {},
   });
   const out = await runChatter(d.db, models, dividedWorld, SLOT);
   assert.ok(out.status === 'ok');
@@ -2525,4 +2530,33 @@ test('a Boss\'s turn in a round with no season is offered no ruling', async () =
   assert.equal(out.status, 'no season');
   assert.equal(m.chats.length, 0, 'nothing is offered, nothing is asked');
   assert.equal(d.count('write_staff_turn'), 0);
+});
+
+test('a pick reads its diary: the entries, loose ends and stance are in the prompt with takesACard, and a note older than the last recap is not while a newer one is', async () => {
+  const recap = {
+    days: [{ slot: '2026-11-03T22:00:00.000Z', stance: 'doubleDown', about: null, reason: 'They cheered the road.', feeling: 'a little bruised',
+      items: [{ line: 'I got teased about the road.', act: { kind: 'post', character: 'c-ann', name: 'Ann', staff: false, thread: 't-1', title: 'Best kart?', seq: 4, at: '2026-11-03T12:00:00.000Z', text: 'Rainbow Road is overrated.' } }] }],
+    looseEnds: [{ act: 'a-77', line: 'Why is the road loved?', raisedAt: '2026-11-01T00:00:00.000Z', carried: 3, newest: null, lastDay: false }],
+    last: { until: '2026-11-03T22:00:00.000Z', at: '2026-11-03T22:05:00.000Z' },
+    notes: [{ at: '2026-11-03T20:00:00.000Z', text: 'An OLD thought.' }, { at: '2026-11-04T08:00:00.000Z', text: 'A NEW thought.' }],
+  };
+  const d = fakeDb({ sessions: [SIGH_EARLIER], kept: [keptPick(SIGH, T1, Q1, { trigger: 'oldFlame', subject: 'c-flame' })], faces: { 'c-flame': { name: 'Gloomba', pronouns: null } }, recap });
+  const m = fakeModels(normal);
+  const out = await run(d, m);
+  assert.ok(out.status === 'ok');
+  const system = m.chats[0]!.system;
+  for (const w of ['Your diary. Each entry is your own, written at the end of that day; the quoted words are from the board.', 'Rainbow Road is overrated.', 'What you have left hanging:', 'Why is the road loved?', 'Your stance toward the crowd since', 'you lean into what drew the reactions', 'How you take words a card put in a post: ', 'Your notes since your last diary entry.', 'A NEW thought.']) assert.ok(system.includes(w), w);
+  assert.ok(!system.includes('An OLD thought.'), 'a note from before the last recap is not read');
+  assert.ok(d.of('character_faces').some((c) => (c.ids as string[]).includes('c-ann')), 'the diary\'s characters are asked for');
+  assert.equal(d.of('staff_notes_recent')[0]?.since, '2026-11-03T22:05:00.000Z', 'notes since the recap\'s write time');
+});
+
+test('a pick with no recap row reads no diary, loose ends or stance, and its notes from the beginning', async () => {
+  const d = fakeDb({ sessions: [SIGH_EARLIER], kept: [keptPick(SIGH, T1, Q1, { trigger: 'oldFlame', subject: 'c-flame' })], faces: { 'c-flame': { name: 'Gloomba', pronouns: null } } });
+  const m = fakeModels(normal);
+  const out = await run(d, m);
+  assert.ok(out.status === 'ok');
+  const system = m.chats[0]!.system;
+  for (const w of ['Your diary.', 'What you have left hanging:', 'Your stance toward the crowd']) assert.ok(!system.includes(w), w);
+  assert.equal(d.of('staff_notes_recent')[0]?.since, null);
 });

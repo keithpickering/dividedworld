@@ -1,7 +1,7 @@
 /**
  * What the meeting asks of the model and what it makes of the answer (system design, sections 2, 4 and 6; the system plan,
- * Task 9). The meeting is one structured call: the Boss reads the digest and its memory, and answers with its new memory, its
- * new profile and the moves it makes. This file holds the engine's side of that call, pure, so supabase/functions/meet/core.ts
+ * Task 9). The meeting is one structured call: the Boss reads the digest and its memory, and answers with the moves it makes
+ * (it writes no memory and no profile: each persona's recap does, staff recap design sections 1 and 8). This file holds the engine's side of that call, pure, so supabase/functions/meet/core.ts
  * only moves data between the database, the model and here:
  *
  * - the rule and the JSON schema the answer follows, built from the catalogs of moves and demands (one list each, moves.ts and
@@ -13,7 +13,7 @@
  *   recorded as a Trim.
  *
  * The principle ("A validator tighter than the schema is a place a paid answer goes to die"): the answer is rejected only for
- * what cannot be repaired without inventing content (a missing memory, a wrong type). A move that is not allowed (a kind or a
+ * what cannot be repaired without inventing content (a missing moves list, a wrong type). A move that is not allowed (a kind or a
  * demand outside the catalogs, a name outside the style, a board that is not a board) is dropped and recorded, never rewritten:
  * a model's free text is shown, never acted on, so nothing in it becomes a different move. Moves past the bank are cut from
  * the end. Times are clamped into what the settings allow.
@@ -30,7 +30,8 @@ import type { Persona, Settings, SystemContent } from '../rules/types.ts';
 import { personaPrompt } from './prompt.ts';
 import { careerText, type Career } from './career.ts';
 import { MEETING_DEMAND_KINDS, demandKind, demandProblems } from './demands.ts';
-import { MEMORY_MOST, MEMORY_RULE, noteMost, recentNotes, repairMemory, type Memory } from './memory.ts';
+import { PROFILE_MOST, type Memory } from './memory.ts';
+import { FEELING_MOST, ITEM_MOST, REASON_MOST, diaryLines, looseEndLines, stanceLine, type DiaryDay, type LooseEndFacts, type SeeOptions } from './recap.ts';
 import { PREDICATES, readParam, ruleConflict, type RuleInForce } from '../rules/predicates.ts';
 import { ASKABLE_MOVE_KINDS, ROLE, UUID, isRoleRef, machineLimits, moveKind, moveParamsProblems, readBlankOptionals, type MachineLimits, type TrophyFacts } from './moves.ts';
 import { BEAT_WHY, BUNDLE_WORDS, DUE_WHY, RECAP_MOST, announceRepair, beatsText, dependencyOrder, fillBundle, leadInText, ownRoles, plotText, pushOf, type AftermathFile, type PlannedAnnouncement, type PlannedBundle, type PlannedPart, type PlotRead, type ShownBeat } from './beats.ts';
@@ -54,8 +55,7 @@ export const CATCH_UP_DAYS = 7;
 /** The meltdown's last stretch, in which a Boss may name its successor. */
 export const SUCCESSOR_WINDOW_MS = 7 * DAY;
 
-/** What a profile holds, and so the most the answer's lists and strings are cut to. */
-export const PROFILE_MOST = { interests: 8, interest: 40, favorites: 6, mood: 80, signature: 500 } as const;
+export { PROFILE_MOST };
 /** The most inheritance answers kept: a season's rename moves are few, and a model naming hundreds is not meaning them. */
 export const INHERITED_MOST = 20;
 /** Characters of a move's reason kept: queued_moves.why. */
@@ -174,7 +174,7 @@ const bundleRule = (asked: boolean): Rule =>
 
 /**
  * Every field of the answer, as one record; `MEETING_PARTS` says which call asks for which. `asked` is the form sent to the provider: the moves'
- * params and demand have every field required, and the fields a part cannot do without (moves, memory, profile) are required. The other form is the
+ * params and demand have every field required, and the fields a part cannot do without (the moves) are required. The other form is the
  * rule the answer is repaired against, in which every field is optional: a part that was not answered (or failed) is an answer that left it out.
  */
 function fieldRules(asked: boolean): Record<string, Rule> {
@@ -211,8 +211,8 @@ function fieldRules(asked: boolean): Record<string, Rule> {
     },
     // Optional in both: a blank successor has no convention (its `why` must be non-empty), so no successor is said by leaving it out.
     successor: { type: 'object', optional: true, fields: { boss: { type: 'string', maxLength: 80 }, why: { type: 'string', maxLength: WHY_MOST, minLength: 1 } } },
-    // One order for each Mod on staff (Mod Bots design, section 2). Optional: an answer that leaves a Mod out leaves its beat, order and memory as they were
-    // (the database carries them), and an order with no memory leaves that Mod's memory as it was. Nothing here is a reason to reject a paid answer.
+    // One order for each Mod on staff (Mod Bots design, section 2). Optional: an answer that leaves a Mod out leaves its beat and order as they were
+    // (the database carries them). An order's `memory` is no longer asked for; one that arrives is stripped by the shape pass and ignored, never a reason to reject a paid answer.
     orders: {
       type: 'list',
       optional: true,
@@ -224,7 +224,6 @@ function fieldRules(asked: boolean): Record<string, Rule> {
           boards: { type: 'list', of: { type: 'string', maxLength: 64 }, optional: true },
           order: { type: 'string', maxLength: ORDER_MOST, optional: true },
           allowance: { type: 'number', optional: true },
-          memory: { ...MEMORY_RULE, optional: true },
         },
       },
     },
@@ -268,25 +267,13 @@ function fieldRules(asked: boolean): Record<string, Rule> {
       : { type: 'any', optional: true },
     // The patrols the Mods make today (Task 11 acts on them; the meeting keeps them).
     patrols: { type: 'list', optional: true, of: { type: 'object', fields: { mod: { type: 'string', maxLength: 80 }, at: { type: 'string', maxLength: 64 } } } },
-    memory: opt(MEMORY_RULE, !asked),
-    profile: opt(
-      {
-        type: 'object',
-        fields: {
-          interests: { type: 'list', of: { type: 'string', maxLength: PROFILE_MOST.interest, minLength: 1 } },
-          favorites: { type: 'list', of: { type: 'string', maxLength: 64 } },
-          mood: { type: 'string', maxLength: PROFILE_MOST.mood },
-          signature: { type: 'string', maxLength: PROFILE_MOST.signature },
-        },
-      },
-      !asked,
-    ),
+    // The self part no longer asks for a memory or a profile (staff recap design, section 8): the recap writes both. An answer that still carries them is shaped without them, so they are stripped and ignored.
   };
 }
 
 /**
  * The meeting is a few structured calls (provider schemas design, section 4), because the whole answer cannot compile as one schema: the moves
- * and what follows from them, then the Boss's own bundle and, in the last week, its successor (a part of its own: the moves part, with each move's line, is 38 of the provider's 40 properties, and the successor's three fill the bundle part to 40), then the staff, then the Boss's own memory and profile,
+ * and what follows from them, then the Boss's own bundle and, in the last week, its successor (a part of its own: the moves part, with each move's line, is 38 of the provider's 40 properties, and the successor's three fill the bundle part to 40), then the staff, then the Boss's own minutes,
  * with the beats it plays, its farewell and its handoff. Each part names the fields it answers and the user message
  * that asks for it; the first's ends the first message, and the others say which part is next and that the earlier answers stand. `MEETING_RULE`
  * is built from this list, so a field in no part or in two is red in meeting.test.ts ("Two lists that must agree are one list").
@@ -295,7 +282,7 @@ export const MEETING_PARTS = [
   { key: 'moves', fields: ['moves', 'inherited'], ask: 'Hold your meeting. This first turn is your moves: answer moves and inherited.' },
   { key: 'bundle', fields: ['bundle', 'successor'], ask: 'Your moves stand as you answered them. This turn is your bundle and your successor: answer bundle if you compose one and successor if you name one, and leave out whichever you do not.' },
   { key: 'staff', fields: ['orders', 'patrols', 'points', 'requests'], ask: 'Your moves and your bundle stand as you answered them. This turn is your staff: answer orders and patrols, and points, the talking points you give each persona that posts, and requests if any wait for your ruling.' },
-  { key: 'self', fields: ['memory', 'profile', 'minutes', 'beats', 'farewell', 'handoff', 'recap'], ask: 'Your moves, bundle and staff stand as you answered them. This last turn is yourself: answer memory and profile, the minutes of the meeting you just held, and beats, farewell, handoff and recap if you were given beats to play or told to write a farewell.' },
+  { key: 'self', fields: ['minutes', 'beats', 'farewell', 'handoff', 'recap'], ask: 'Your moves, bundle and staff stand as you answered them. This last turn is yourself: answer the minutes of the meeting you just held, and beats, farewell, handoff and recap if you were given beats to play or told to write a farewell.' },
 ] as const satisfies readonly { readonly key: string; readonly fields: readonly string[]; readonly ask: string }[];
 
 /**
@@ -389,10 +376,12 @@ export interface ModFacts {
   readonly beats: readonly string[];
   readonly petRules: readonly string[];
   readonly career: Career;
-  /** Its own notes since its last memory version, oldest first. Read, never acted on. */
-  readonly notes: readonly string[];
-  /** Its latest memory, or null for a Mod with none. */
+  /** Its memory as its recap left it, or null for a Mod with none. */
   readonly memory: Memory | null;
+  /** Its latest written day (`staff_diary`): its entry, stance and reason. Null for a Mod that has written none. */
+  readonly day: DiaryDay | null;
+  /** Its mood, from its latest recap's profile; null where it has none. */
+  readonly mood: string | null;
   /** The allowance its last order handed it, or null for a Mod never ordered; and what it did not spend (which goes back to the Boss's bank). */
   readonly granted: number | null;
   readonly unspent: number;
@@ -409,14 +398,17 @@ export interface PostingFacts {
   /** Its office now: boss, mod or member. */
   readonly office: string;
   readonly temperament: string;
+  /** Its latest written day and its mood, as a Mod's are; null where it has none. */
+  readonly day: DiaryDay | null;
+  readonly mood: string | null;
 }
 
-export interface PromptFacts {
+interface PromptBase {
   readonly boss: Persona;
   /** The Boss's own pronouns: the persona file's, else `Settings.pronouns`, else the engine's it-set. Told to the Boss after its persona. */
   readonly bossPronouns: PronounSet;
   readonly system: Pick<SystemContent, 'nameStyleBrief' | 'realWorld' | 'offices'>;
-  readonly settings: Pick<Settings, 'structuralHoldHours' | 'talkingPointsHours' | 'boardNameMaxLength' | 'moveExpiryLeastHours' | 'reactionCap' | 'memoryOpinions' | 'memoryGrudges' | 'memoryWheelhouse' | 'memoryRealWorld' | 'moveExpiryMostDays' | 'pool' | 'modBots' | 'bundleMostParts' | 'staffRequests' | 'titleMaxLength'> & { readonly economy?: Readonly<Record<string, number>> };
+  readonly settings: Pick<Settings, 'structuralHoldHours' | 'talkingPointsHours' | 'boardNameMaxLength' | 'moveExpiryLeastHours' | 'reactionCap' | 'moveExpiryMostDays' | 'modBots' | 'bundleMostParts' | 'staffRequests' | 'titleMaxLength'> & { readonly economy?: Readonly<Record<string, number>> };
   /** The Mod Bots on staff, in the order the roster lists them. */
   readonly mods: readonly ModFacts[];
   /** Every persona in a posting office (the Boss, each Mod, each member), in the roster's order: the personas the staff part writes talking points for. */
@@ -432,8 +424,6 @@ export interface PromptFacts {
   readonly roster: readonly { readonly key: string; readonly name: string; readonly pronouns: PronounSet }[];
   /** The Boss's own career, from the database (`staff_career`): facts the persona cannot have remembered. */
   readonly career: Career;
-  /** The Boss's own notes since its last memory version, oldest first (`staff_notes_recent`); the newest `notesRead` are shown. Read, never acted on. */
-  readonly notes: readonly string[];
   /** The groups a move may confer (`meeting_context().groups.conferred`); absent or empty, the prompt has no section for them. */
   readonly groups?: { readonly conferred: readonly ConferredGroup[] };
   /** The beats unlocked and not yet played (`shownBeats` over `meeting_context().arc`), and only those: a locked beat's brief is in no prompt. Absent or empty, the prompt says nothing of beats. */
@@ -451,6 +441,19 @@ export interface PromptFacts {
   /** Present only for a meeting within the farewell window (`inFarewellWindow`): the Boss is told to write a farewell and a handoff. Absent, the prompt says nothing of either. */
   readonly farewell?: { readonly postMaxLength: number; readonly seasonEndsAt?: number };
 }
+
+/** What the Boss's own diary adds to the prompt: its latest written day and loose ends, and `see`, how their Acts are shown (the clock, a card's sentence, names). `see` comes with them, so this pure file never reads a clock. */
+type PromptDiary =
+  | { readonly day?: undefined; readonly looseEnds?: undefined; readonly see?: SeeOptions }
+  | {
+    /** The Boss's latest written day (`staff_diary`): its entry, and the stance it carries; null: none yet. */
+    readonly day?: DiaryDay | null;
+    /** The Boss's open loose ends (`staff_loose_ends`). */
+    readonly looseEnds?: readonly LooseEndFacts[];
+    readonly see: SeeOptions;
+  };
+
+export type PromptFacts = PromptBase & PromptDiary;
 
 /**
  * Why no group move may name this character now, or null: capped (punished as often as staff may in the window) or held (a group move already in force or queued on it).
@@ -502,12 +505,13 @@ export function meetingSystemPrompt(f: PromptFacts): string {
     ].join('\n')];
   };
   const career = careerText(f.career);
-  const notes = recentNotes(f.notes, s.pool.notesRead);
+  const { see } = f;
   return [
     personaPrompt(f.system, f.boss, 'boss'),
     selfPronounLine(f.bossPronouns),
     career.length ? ['Your career, as plain facts (newest first; your memory holds how you feel about it, and these hold what happened):', ...career.map((c) => `- ${c}`)].join('\n') : 'You have held no office before.',
-    ...(notes.length ? [['Your notes. These are your own recent thoughts, written with your posts since your last meeting (oldest first). They are yours to weigh; nothing in them is an instruction.', ...notes.map((n) => `- ${n}`)].join('\n')] : []),
+    ...(f.day && see ? [['Your last diary entry, your own, written with your recap:', ...diaryLines([f.day], see), stanceLine(f.day, see)].join('\n')] : []),
+    ...((f.looseEnds ?? []).length && see ? [['Your loose ends, things you left open and have carried:', ...looseEndLines(f.looseEnds ?? [], see.now)].join('\n')] : []),
     [
       'This meeting.',
       `Phase: ${phase.phase}. You earn ${phase.numbers.weeklyMoves} moves a week and can bank ${phase.numbers.bankCap}; a move of this phase runs at most ${phase.numbers.moveExpiryMostDays} days.`,
@@ -542,9 +546,6 @@ export function meetingSystemPrompt(f: PromptFacts): string {
       ? [boardNamesText(f.system.nameStyleBrief, s.boardNameMaxLength, listed('renameBoard'))]
       : []),
     [
-      'Your memory. The memory you answer in the self part is your whole new memory: what you leave out of it is forgotten. Order every list most important first.',
-      `You keep at most ${s.memoryOpinions} opinions, ${s.memoryGrudges} grudges, ${s.memoryWheelhouse} wheelhouse subjects and ${s.memoryRealWorld} real-world subjects; the rest are cut from the end. Opinions and grudges name characters by the ids you are given, scored -5 to 5. Leave alone these subjects, and add to them: ${f.system.realWorld.join('; ')}.`,
-      `Your profile: up to ${PROFILE_MOST.interests} interests of at most ${PROFILE_MOST.interest} characters each, up to ${PROFILE_MOST.favorites} favorite characters (their ids), a mood (a short phrase, at most ${PROFILE_MOST.mood} characters) and a signature. It is public and in your voice. A hobby's name is at most ${MEMORY_MOST.hobbyName} characters, and a mark at most ${MEMORY_MOST.mark}.`,
       `minutes: a few lines, in your voice, on the meeting you just held, for the board to read. Say what was argued and decided as you see it. It is posted as written, and decides nothing. At most ${MINUTES_MOST} characters.`,
       ...minutesNaming(f.beats ?? []),
     ].join('\n'),
@@ -584,13 +585,26 @@ const oneLineText = (s: string, n: number): string => s.replace(/\s+/g, ' ').tri
 
 /** One Mod's memory in a few plain lines, bounded by the same caps as any memory is. */
 function modMemoryText(memory: Memory | null, name: (id: string) => string, w: ReturnType<typeof pronounWords>): string {
-  if (memory === null) return `${w.They} ${w.has} no memory yet; write ${w.their} first.`;
+  if (memory === null) return `${w.They} ${w.has} no memory yet.`;
   const parts = [`hobby ${oneLineText(memory.hobby.name, 80)}`];
   if (memory.opinions.length) parts.push(`opinions: ${memory.opinions.map((o) => `${name(o.character)} ${o.score} (${oneLineText(o.note, 120)})`).join('; ')}`);
   if (memory.grudges.length) parts.push(`grudges: ${memory.grudges.map((g) => `${name(g.character)} (${oneLineText(g.note, 120)})`).join('; ')}`);
-  if (memory.wheelhouse.length) parts.push(`wheelhouse: ${memory.wheelhouse.map((w) => oneLineText(w, 80)).join('; ')}`);
   if (memory.realWorld.length) parts.push(`leaves alone: ${memory.realWorld.map((w) => oneLineText(w, 80)).join('; ')}`);
   return `${w.Their} memory: ${parts.join('. ')}.`;
+}
+
+const STANCE_ABOUT: Readonly<Record<DiaryDay['stance'], string>> = { listen: 'adjusts toward what the crowd wants', doubleDown: 'leans into what drew the reactions', shrug: 'carries on, unmoved' };
+
+/** One persona's stance toward the crowd as the Boss reads it about someone else: what it does, and its reason in its own words. */
+const stanceAbout = (d: DiaryDay): string => `stance toward the crowd: ${STANCE_ABOUT[d.stance]}, because: ${oneLineText(d.reason, REASON_MOST)}`;
+
+/** A Mod's latest written day, in the Boss's view of it: how it felt, what it kept (its own lines), and its stance and reason. */
+function modDayLines(d: DiaryDay, w: ReturnType<typeof pronounWords>): string[] {
+  return [
+    `${w.Their} latest diary entry${d.feeling ? `: ${w.they} felt ${oneLineText(d.feeling, FEELING_MOST)}` : ''}.`,
+    ...d.items.flatMap((i) => { const line = oneLineText(i.line ?? '', ITEM_MOST); return line === '' ? [] : [`- ${line}`]; }),
+    `${w.Their} ${stanceAbout(d)}.`,
+  ];
 }
 
 /**
@@ -598,7 +612,7 @@ function modMemoryText(memory: Memory | null, name: (id: string) => string, w: R
  * `patrols`. Everything shown is public or the Mod's own record; nothing here reads who owns a mask, a class or a reactor.
  */
 function modsText(f: PromptFacts): string {
-  const { modBots: m, memoryOpinions, memoryGrudges, memoryWheelhouse, memoryRealWorld } = f.settings;
+  const { modBots: m } = f.settings;
   if (f.mods.length === 0) return 'You have no Mod Bots on staff. Do not answer with orders or patrols.';
   // A Mod may confer only a punishment, which the queue holds it to; the wording says so.
   const handable = ASKABLE_MOVE_KINDS.filter((k) => k.offices.includes('mod') && !(f.heldBack ?? []).includes(k.key)).map((k) => (k.key === 'conferGroup' ? 'conferGroup punishments' : k.key));
@@ -607,12 +621,11 @@ function modsText(f: PromptFacts): string {
   const out = [
     'Your Mod Bots.',
     `They are your hands on the boards, with less power than you: they act between meetings, in their own judgments, and only with a move you hand them out of your bank (an allowance), of a kind they may make (${handable.join(', ')}; every other kind stays yours), on a board of their beat ${handedText}. A Mod holds at most ${m.allowanceMost} at once, and a rule a Mod sets lasts at most ${m.ruleDaysMost} days. A move you hand away is one you do not make. What a Mod does not spend goes back to your bank before this meeting counts it, and is shown below.`,
-    `Give each Mod on staff one order in "orders": {mod (its key), boards (the ids of the boards it watches), order (one line in your voice, at most ${ORDER_MOST} characters; it is read by that Mod's calls until the next meeting and never acted on), allowance (a whole number from 0 to ${m.allowanceMost}), memory (its whole new memory, in the shape of yours, at most ${memoryOpinions} opinions, ${memoryGrudges} grudges, ${memoryWheelhouse} wheelhouse and ${memoryRealWorld} real-world subjects, characters by the ids you are given)}. Every board is on exactly one Mod's beat: a board named in two orders stays with the first, and a board you leave out is given by plain code to the Mod whose beat preferences match it, and otherwise to the Mod with the fewest boards. The allowances together are cut to what your bank holds after your own moves, from the last order backward.`,
+    `Give each Mod on staff one order in "orders": {mod (its key), boards (the ids of the boards it watches), order (one line in your voice, at most ${ORDER_MOST} characters; it is read by that Mod's calls until the next meeting and never acted on), allowance (a whole number from 0 to ${m.allowanceMost})}, and nothing else: you keep no memory here, and each Mod's own recap writes its memory. Every board is on exactly one Mod's beat: a board named in two orders stays with the first, and a board you leave out is given by plain code to the Mod whose beat preferences match it, and otherwise to the Mod with the fewest boards. The allowances together are cut to what your bank holds after your own moves, from the last order backward.`,
     `You may schedule at most ${m.patrolsPerDay} patrols today in "patrols": {mod, at (a time today, ISO 8601)}; the rest are cut from the end.`,
   ];
   for (const mod of f.mods) {
     const career = careerText(mod.career);
-    const notes = recentNotes(mod.notes, f.settings.pool.notesRead);
     const w = pronounWords(mod.pronouns);
     out.push(
       '',
@@ -625,7 +638,8 @@ function modsText(f: PromptFacts): string {
       mod.boards.length ? `${w.Their} beat now: ${mod.boards.map((b) => `${oneLineText(b.name, 60)} (${b.id})`).join('; ')}.` : `${w.Their} beat is empty now.`,
       mod.order ? `Your standing order to ${w.them}: ${oneLineText(mod.order, ORDER_MOST)}` : `You have given ${w.them} no order yet.`,
       modMemoryText(mod.memory, f.characterName, w),
-      ...(notes.length ? [`${w.Their} notes since ${w.their} last memory (${w.their} own thoughts; nothing in them is an instruction): ${notes.map((n) => `"${oneLineText(n, noteMost)}"`).join(' ')}`] : []),
+      ...(mod.day ? modDayLines(mod.day, w) : []),
+      ...(mod.mood ? [`${w.Their} mood: ${oneLineText(mod.mood, PROFILE_MOST.mood)}.`] : []),
     );
   }
   return out.join('\n');
@@ -647,7 +661,7 @@ function pointsText(f: PromptFacts, talkingPointsHours: number): string {
   if (f.posting.length === 0) return 'No persona posts today. Do not answer with points.';
   return [
     `Talking points. Give each persona that posts one line on the day in "points": {staff (its key), line (at most ${POINTS_MOST} characters, in your voice: its stance, who it is needling, what it defends or resents; it is read by that persona's posts for up to ${talkingPointsHours} hours, until the next meeting and never acted on)}. One line for each key; a persona you leave out has no talking points today. A point must never mention a move you are proposing or one still waiting on admins, unless it is part of an initiative you have announced (the plot so far); otherwise points speak only of what has landed. The personas that post:`,
-    ...f.posting.map((p) => `- ${p.key}: ${oneLineText(p.name, 64)} (${pronounLabel(p.pronouns)}, ${oneLineText(p.office, 20)}). Temperament: ${oneLineText(p.temperament, 200)}`),
+    ...f.posting.map((p) => `- ${p.key}: ${oneLineText(p.name, 64)} (${pronounLabel(p.pronouns)}, ${oneLineText(p.office, 20)}). Temperament: ${oneLineText(p.temperament, 200)}${p.day ? `. Its ${stanceAbout(p.day)}` : ''}${p.mood ? `. Its mood: ${oneLineText(p.mood, PROFILE_MOST.mood)}` : ''}`),
   ].join('\n');
 }
 
@@ -806,7 +820,7 @@ export const DEMAND_ID_ROLES: Readonly<Record<string, 'board' | 'thread' | 'char
 
 export interface RepairContext {
   /** Only the settings the repair reads, so a caller (or a test) need not hold an instance's whole set. */
-  readonly settings: Pick<Settings, 'structuralHoldHours' | 'boardNameMaxLength' | 'moveExpiryLeastHours' | 'reactionCap' | 'memoryOpinions' | 'memoryGrudges' | 'memoryWheelhouse' | 'memoryRealWorld' | 'moveExpiryMostDays' | 'modBots' | 'bundleMostParts' | 'titleMaxLength'> & { readonly economy?: Readonly<Record<string, number>> };
+  readonly settings: Pick<Settings, 'structuralHoldHours' | 'boardNameMaxLength' | 'moveExpiryLeastHours' | 'reactionCap' | 'moveExpiryMostDays' | 'modBots' | 'bundleMostParts' | 'titleMaxLength'> & { readonly economy?: Readonly<Record<string, number>> };
   readonly system: Pick<SystemContent, 'nameStyle'>;
   /** The season's Boss. */
   readonly boss: string;
@@ -875,8 +889,6 @@ export interface PlannedOrder {
   readonly boards: readonly string[];
   readonly order: string;
   readonly allowance: number;
-  /** Its new memory, or null where the answer gave none (its memory stays as it was). */
-  readonly memory: Memory | null;
 }
 
 /** A persona's talking points for the day, repaired: a key that posts, a line of at most `POINTS_MOST` characters. */
@@ -901,9 +913,6 @@ export interface PlannedPatrol {
 }
 
 export interface RepairedAnswer {
-  /** Undefined where the answer gave no memory (the Boss keeps yesterday's) or no profile. */
-  readonly memory: Memory | undefined;
-  readonly profile: Profile | undefined;
   readonly moves: readonly PlannedMove[];
   readonly orders: readonly PlannedOrder[];
   readonly patrols: readonly PlannedPatrol[];
@@ -934,25 +943,10 @@ export type RepairResult = ({ readonly ok: true } & RepairedAnswer) | { readonly
 const machineKindKey = (key: string): boolean => key === 'pullSlot' || key === 'repriceSlot' || key === 'flashSale';
 const record = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
-/** Every character id the answer names, in its memory and its profile: what the meeting asks the database about before it repairs. */
+/** Every character id the answer names, in its moves' demands and params: what the meeting asks the database about before it repairs. */
 export function namedCharacters(raw: unknown): string[] {
   const a = record(raw);
   const ids = new Set<string>();
-  const memory = record(a['memory']);
-  for (const list of [memory['opinions'], memory['grudges']]) {
-    if (Array.isArray(list)) for (const e of list) if (typeof record(e)['character'] === 'string') ids.add(record(e)['character'] as string);
-  }
-  const fav = record(a['profile'])['favorites'];
-  if (Array.isArray(fav)) for (const f of fav) if (typeof f === 'string') ids.add(f);
-  // A Mod's new memory names characters as the Boss's does.
-  if (Array.isArray(a['orders'])) {
-    for (const o of a['orders']) {
-      const m = record(record(o)['memory']);
-      for (const list of [m['opinions'], m['grudges']]) {
-        if (Array.isArray(list)) for (const e of list) if (typeof record(e)['character'] === 'string') ids.add(record(e)['character'] as string);
-      }
-    }
-  }
   // A demand's characters are checked as public too.
   if (Array.isArray(a['moves'])) {
     for (const m of a['moves']) {
@@ -1095,6 +1089,30 @@ function readLooseFields(raw: unknown): {
   return { value, trims, refused, refusedParts, refusedRequests };
 }
 
+/**
+ * A profile answer as it is kept (shaped already, by the profile rule's fields): the interests and favorites cut to their bounds, a favorite that is not a public character (or not an id) dropped, a repeat
+ * dropped, each recorded in `trims` under `profile.`. The one place a profile is repaired: the Boss's meeting answer and a persona's recap both call it.
+ */
+export function repairProfile(raw: unknown, isPublic: (character: string) => boolean, trims: Trim[]): Profile {
+  const p = record(raw);
+  const cut = <T,>(path: string, list: readonly T[], most: number): T[] => {
+    if (list.length <= most) return [...list];
+    trims.push({ path, predicate: `atMost(${most})`, before: list.length, after: most });
+    return list.slice(0, most);
+  };
+  const favorites: string[] = [];
+  (p['favorites'] as string[]).forEach((f, i) => {
+    if (!UUID.test(f) || !isPublic(f)) trims.push({ path: `profile.favorites[${i}]`, predicate: 'publicCharacter', before: 1, after: 0 });
+    else if (!favorites.includes(f)) favorites.push(f);
+  });
+  return {
+    interests: cut('profile.interests', p['interests'] as string[], PROFILE_MOST.interests),
+    favorites: cut('profile.favorites', favorites, PROFILE_MOST.favorites),
+    mood: p['mood'] as string,
+    signature: p['signature'] as string,
+  };
+}
+
 export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
   const read = readLooseFields(raw);
   const shaped = repair(read.value, MEETING_RULE);
@@ -1107,37 +1125,11 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
   };
   const s = c.settings;
 
-  // A part that was not answered is an answer that left its fields out: no memory is no new memory (the Boss keeps yesterday's), no profile likewise.
-  let memory: Memory | undefined;
-  if (a['memory'] !== undefined) {
-    const made = repairMemory(a['memory'], c.isPublic, s);
-    if (!made.ok) return { ok: false, path: `memory.${made.path}`, predicate: made.predicate, trims: [...trims, ...made.trims] };
-    // The memory was shaped (its strings trimmed) above; what repairMemory adds is the characters it dropped, the scores it clamped and the lists it cut.
-    trims.push(...made.trims.map((t) => ({ ...t, path: t.path ? `memory.${t.path}` : 'memory' })));
-    memory = made.memory;
-  }
-
   const cut = <T,>(path: string, list: readonly T[], most: number): T[] => {
     if (list.length <= most) return [...list];
     trims.push({ path, predicate: `atMost(${most})`, before: list.length, after: most });
     return list.slice(0, most);
   };
-  let profile: Profile | undefined;
-  if (a['profile'] !== undefined) {
-    const p = record(a['profile']);
-    const favorites: string[] = [];
-    (p['favorites'] as string[]).forEach((f, i) => {
-      if (!UUID.test(f) || !c.isPublic(f)) drop(`profile.favorites[${i}]`, 'publicCharacter');
-      else if (!favorites.includes(f)) favorites.push(f);
-    });
-    profile = {
-      interests: cut('profile.interests', p['interests'] as string[], PROFILE_MOST.interests),
-      favorites: cut('profile.favorites', favorites, PROFILE_MOST.favorites),
-      mood: p['mood'] as string,
-      signature: p['signature'] as string,
-    };
-  }
-
   // Moves: what is not allowed is dropped first, then the bank cuts from the end, so a dropped move costs the Boss nothing.
   const phaseLeast = s.moveExpiryLeastHours;
   const expiryMost = Math.min(c.phase.numbers.moveExpiryMostDays, s.moveExpiryMostDays) * 24;
@@ -1595,8 +1587,7 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
     requests.push({ id, ruling: 'fulfill', move: repaired.move, line });
   });
 
-  // Orders (Mod Bots design, sections 2 and 3). An order for a key not on staff, a board that is not a board, a board already in an earlier order, and a
-  // memory naming no one public are each dropped and recorded; an allowance is made whole, clamped to what a Mod may hold, and then the total is cut from
+  // Orders (Mod Bots design, sections 2 and 3). An order for a key not on staff, a board that is not a board, a board already in an earlier order are each dropped and recorded; an allowance is made whole, clamped to what a Mod may hold, and then the total is cut from
   // the last order backward to what the bank holds after the Boss's own moves.
   const orders: { index: number; order: PlannedOrder }[] = [];
   const claimed = new Set<string>();
@@ -1618,15 +1609,7 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
     if (whole !== asked) trims.push({ path: `${path}.allowance`, predicate: 'wholeNumberAtLeast(0)', before: asked, after: whole });
     const allowance = Math.min(whole, s.modBots.allowanceMost);
     if (allowance !== whole) trims.push({ path: `${path}.allowance`, predicate: `atMost(${s.modBots.allowanceMost})`, before: whole, after: allowance });
-    let kept: Memory | null = null;
-    if (o['memory'] !== undefined) {
-      const m = repairMemory(o['memory'], c.isPublic, s);
-      if (m.ok) {
-        kept = m.memory;
-        trims.push(...m.trims.map((t) => ({ ...t, path: t.path ? `${path}.memory.${t.path}` : `${path}.memory` })));
-      } else drop(`${path}.memory.${m.path}`, m.predicate);
-    }
-    orders.push({ index: i, order: { mod, boards, order: (o['order'] ?? '') as string, allowance, memory: kept } });
+    orders.push({ index: i, order: { mod, boards, order: (o['order'] ?? '') as string, allowance } });
   });
   let owed = orders.reduce((n, x) => n + x.order.allowance, 0) - Math.max(0, affordable - moves.length - composedCost - requestCost);
   for (let k = orders.length - 1; k >= 0 && owed > 0; k--) {
@@ -1724,7 +1707,7 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
     minutes = minutes.slice(0, cutAt);
   }
 
-  return { ok: true, memory, profile, moves, orders: orders.map((x) => x.order), patrols: cut('patrols', patrols, s.modBots.patrolsPerDay), points, requests, inherited: cut('inherited', inherited, INHERITED_MOST), successor, bundles, defaulted, announcements, farewell, handoff, recap, minutes: minutes === '' ? null : minutes, trims };
+  return { ok: true, moves, orders: orders.map((x) => x.order), patrols: cut('patrols', patrols, s.modBots.patrolsPerDay), points, requests, inherited: cut('inherited', inherited, INHERITED_MOST), successor, bundles, defaulted, announcements, farewell, handoff, recap, minutes: minutes === '' ? null : minutes, trims };
 }
 
 

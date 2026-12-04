@@ -104,6 +104,16 @@ function phasesRule(v: unknown): string | null {
   }
   return null;
 }
+/** The recap settings (the staff recap design, sections 1, 4 and 7): each factor a number above 1, every other field a whole number, the ceilings below. SQL's settings_held holds the same, in the same words. */
+const RECAP_FACTORS = ['pivotalSiteFactor', 'pivotalCrowdFactor'] as const;
+const RECAP_WHOLE: { readonly [k: string]: number | undefined } = { pivotalCrowdLeast: undefined, diaryDays: 30, itemsMost: 12, looseEndsMost: 8, changesMost: 10, looseEndDays: 30, threadsMost: undefined, postsMost: undefined, repliesMost: undefined };
+function recapRule(v: unknown): string | null {
+  const shape = 'an object of pivotalSiteFactor and pivotalCrowdFactor, each a number above 1, and of pivotalCrowdLeast, diaryDays, itemsMost, looseEndsMost, changesMost, looseEndDays, threadsMost, postsMost and repliesMost, each a whole number, at least 1 (diaryDays and looseEndDays at most 30, itemsMost at most 12, looseEndsMost at most 8, changesMost at most 10)';
+  if (!isPlain(v)) return shape;
+  for (const k of RECAP_FACTORS) if (typeof v[k] !== 'number' || !(v[k] > 1)) return `${shape}; "${k}" is not`;
+  for (const [k, most] of Object.entries(RECAP_WHOLE)) if (!isWhole(v[k], 1) || (most !== undefined && v[k] > most)) return `${shape}; "${k}" is not`;
+  return null;
+}
 const whole = (min: number, what: string, most?: number) => (v: unknown): string | null => (isWhole(v, min) && (most === undefined || v <= most) ? null : `a whole number of ${what}, at least ${min}${most === undefined ? '' : ` and at most ${most}`}`);
 
 /** A setting that gives each reach beyond a post (character, thread, board) one value, and nothing else. */
@@ -526,11 +536,12 @@ const SETTINGS: { readonly [K in keyof Settings]-?: (v: unknown) => string | nul
   demandCheckMinutes: whole(1, 'minutes', 1440),
   demandChecksPerTick: whole(1, 'moves', 1000),
   modelTiers: (v) => {
-    const shape = 'an object naming a model id for "strong" and for "light"';
+    const shape = 'an object naming a model id for "strong", for "steady" and for "light"';
     if (typeof v !== 'object' || v === null || Array.isArray(v)) return shape;
     const t = v as Record<string, unknown>;
-    return ['strong', 'light'].every((k) => typeof t[k] === 'string' && (t[k] as string).trim() !== '') ? null : shape;
+    return ['strong', 'steady', 'light'].every((k) => typeof t[k] === 'string' && (t[k] as string).trim() !== '') ? null : shape;
   },
+  recap: recapRule,
   cosmetics: cosmeticsRule,
 };
 
@@ -1601,7 +1612,7 @@ function systemProblems(instance: Instance): string[] {
   const text = (v: unknown) => typeof v === 'string' && v.trim() !== '';
   for (const p of roster) {
     const who = `persona "${p.key}"`;
-    for (const part of ['name', 'title', 'signature', 'selfPrompt', 'startingHobby', 'temperament', 'persuadedBy'] as const) if (!text(p[part])) out.push(`${who} has no ${part}`);
+    for (const part of ['name', 'title', 'signature', 'selfPrompt', 'startingHobby', 'temperament', 'persuadedBy', 'takesTheCrowd', 'takesACard'] as const) if (!text(p[part])) out.push(`${who} has no ${part}`);
     if (typeof p.title === 'string' && p.title.length > STAFF_TITLE_MAX) out.push(`${who} has a title of ${p.title.length} characters; the seed keeps at most ${STAFF_TITLE_MAX} and cuts the rest in silence`);
     if (typeof p.signature === 'string' && p.signature.length > STAFF_SIGNATURE_MAX) out.push(`${who} has a signature of ${p.signature.length} characters; the seed keeps at most ${STAFF_SIGNATURE_MAX} and cuts the rest in silence`);
     for (const list of ['beats', 'petRules'] as const) if (!Array.isArray(p[list])) out.push(`${who} has no ${list}`);

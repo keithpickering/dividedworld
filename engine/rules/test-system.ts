@@ -6,6 +6,7 @@
 import { PRONOUN_PRESETS } from './pronouns.ts';
 import type { Instance, Settings, SystemContent } from './types.ts';
 import type { GroupsContent } from './groups.ts';
+import type { CardRules } from './cards.ts';
 import { STOCK_LINE_KEYS } from '../system/stock.ts';
 import { DEFAULT_STRENGTHS } from '../system/pool.ts';
 
@@ -29,7 +30,7 @@ export const testCosmeticsContent: Pick<Instance, 'gear' | 'trophies' | 'events'
   events: { lines: [] },
 };
 
-export const systemSettings: Pick<Settings, 'modBots' | 'warnBar' | 'apology' | 'owedLines' | 'conduct' | 'staffRequests' | 'systemEnabled' | 'oldVoice' | 'startingPack' | 'cardWriteSettleSeconds' | 'oldVoiceWindow' | 'oldVoiceTokenizer' | 'oldVoicePromptFloor' | 'cardWriteFullShare' | 'cardWriteTopUps' | 'pronouns' | 'meetingCron' | 'phases' | 'inheritanceGraceDays' | 'rosterRecentExcluded' | 'structuralHoldHours' | 'microEventDailyCalls' | 'digestThreads' | 'digestBoards' | 'digestBoardDays' | 'movedStubDays' | 'farewellWindowHours' | 'talkingPointsHours' | 'bundleMostParts' | 'bundleAuthoredMostParts' | 'digestExcerpts' | 'digestConversations' | 'digestPolls' | 'digestSpins' | 'digestPlays' | 'digestStandoutDays' | 'digestExcerptChars' | 'memoryOpinions' | 'memoryGrudges' | 'memoryWheelhouse' | 'memoryRealWorld' | 'pool' | 'boardNameMaxLength' | 'moveExpiryMostDays' | 'moveExpiryLeastHours' | 'demandCheckMinutes' | 'demandChecksPerTick' | 'modelTiers' | 'cosmetics'> = {
+export const systemSettings: Pick<Settings, 'modBots' | 'warnBar' | 'apology' | 'owedLines' | 'conduct' | 'staffRequests' | 'systemEnabled' | 'oldVoice' | 'startingPack' | 'cardWriteSettleSeconds' | 'oldVoiceWindow' | 'oldVoiceTokenizer' | 'oldVoicePromptFloor' | 'cardWriteFullShare' | 'cardWriteTopUps' | 'pronouns' | 'meetingCron' | 'phases' | 'inheritanceGraceDays' | 'rosterRecentExcluded' | 'structuralHoldHours' | 'microEventDailyCalls' | 'digestThreads' | 'digestBoards' | 'digestBoardDays' | 'movedStubDays' | 'farewellWindowHours' | 'talkingPointsHours' | 'bundleMostParts' | 'bundleAuthoredMostParts' | 'digestExcerpts' | 'digestConversations' | 'digestPolls' | 'digestSpins' | 'digestPlays' | 'digestStandoutDays' | 'digestExcerptChars' | 'memoryOpinions' | 'memoryGrudges' | 'memoryWheelhouse' | 'memoryRealWorld' | 'pool' | 'boardNameMaxLength' | 'moveExpiryMostDays' | 'moveExpiryLeastHours' | 'demandCheckMinutes' | 'demandChecksPerTick' | 'modelTiers' | 'recap' | 'cosmetics'> = {
   systemEnabled: false,
   oldVoice: true,
   startingPack: null,
@@ -50,13 +51,14 @@ export const systemSettings: Pick<Settings, 'modBots' | 'warnBar' | 'apology' | 
   },
   inheritanceGraceDays: 3, rosterRecentExcluded: 2, structuralHoldHours: 24, microEventDailyCalls: 20, digestThreads: 10, digestBoards: 30, digestBoardDays: 21, movedStubDays: 7, farewellWindowHours: 36, talkingPointsHours: 30, bundleMostParts: 4, bundleAuthoredMostParts: 8, digestExcerpts: 8, digestConversations: 6, digestPolls: 5, digestSpins: 5, digestPlays: 5, digestStandoutDays: 7,
   digestExcerptChars: 280, memoryOpinions: 40, memoryGrudges: 20, memoryWheelhouse: 30, memoryRealWorld: 30, pool: testPool, modBots: testModBots, warnBar: testWarnBar, apology: testApologySettings, owedLines: { graceMinutes: 15, perDay: 60, perRun: 20 }, boardNameMaxLength: 60, moveExpiryMostDays: 42, moveExpiryLeastHours: 24, demandCheckMinutes: 5, demandChecksPerTick: 40,
-  modelTiers: { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' },
+  modelTiers: { strong: 'claude-opus-5-5', steady: 'test-steady', light: 'claude-haiku-5-5' },
+  recap: { pivotalSiteFactor: 2, pivotalCrowdFactor: 2, pivotalCrowdLeast: 10, diaryDays: 7, itemsMost: 6, looseEndsMost: 4, changesMost: 3, looseEndDays: 5, threadsMost: 8, postsMost: 6, repliesMost: 8 },
   cosmetics: { gear: { wornMost: 12, reach: 0.4 }, trophies: { shownMost: 3 }, events: { windowMinutes: 15, dayMost: 4, outcomes: { line: 70, gear: 20, card: 10 }, gearRarity: { common: 80, uncommon: 17, rare: 3 }, cardRarity: { common: 80, uncommon: 17, rare: 3 }, eventRarity: { common: 80, uncommon: 15, rare: 4, legendary: 1 } } },
 };
 
 const personaLines = Object.fromEntries(STOCK_LINE_KEYS.map((k) => [k, ['A line.']])) as unknown as SystemContent['stockLines'];
 const botFields = {
-  beats: [], petRules: [], strictness: { visitHours: { least: 2, most: 12 }, bands: [] }, weakness: { kind: 'distraction' }, voice: 'chat', persuadedBy: 'Pedantry.', concessions: ['Fine, {who}.', 'Have it your way, {who}.', 'You win this one.'],
+  beats: [], petRules: [], strictness: { visitHours: { least: 2, most: 12 }, bands: [] }, weakness: { kind: 'distraction' }, voice: 'chat', persuadedBy: 'Pedantry.', takesTheCrowd: 'You count every reaction as a verdict.', takesACard: 'You read a card\'s words as the author\'s own.', concessions: ['Fine, {who}.', 'Have it your way, {who}.', 'You win this one.'],
 } as const;
 
 export const testSystem: SystemContent = {
@@ -70,7 +72,7 @@ export const testSystem: SystemContent = {
   rosterHeadings: { newcomers: 'New faces', announced: 'Turns announced', landed: 'Turns taking effect', reveals: 'Reveals' },
   rosterStockHeading: 'The roster, as of the last settlement.',
   firstStaff: ['bot-a'],
-  duties: { meeting: 'boss', standingOrderLine: 'boss', microEvent: 'boss', renameJudge: 'boss', appeal: 'boss', chatter: 'boss', filing: 'beat', reportJudge: 'beat', patrolJudge: 'beat', apologyJudge: 'beat', conversation: 'boss', roster: 'boss', quizQuestion: 'filer', concession: 'filer', banEntry: 'filer' },
+  duties: { meeting: 'boss', standingOrderLine: 'boss', microEvent: 'boss', renameJudge: 'boss', appeal: 'boss', chatter: 'boss', filing: 'beat', reportJudge: 'beat', patrolJudge: 'beat', apologyJudge: 'beat', conversation: 'boss', roster: 'boss', quizQuestion: 'filer', concession: 'filer', banEntry: 'filer', recap: 'boss' },
   stockLines: Object.fromEntries(STOCK_LINE_KEYS.map((k) => [k, ['A line.']])) as unknown as SystemContent['stockLines'],
   feeds: [], realWorld: [], scrubWords: ['badword'], wheelhouse: [],
   nameStyle: () => [],
@@ -89,4 +91,15 @@ export const testGroups: GroupsContent = {
     { key: 'trialMembers', name: 'Trial Members', badge: 'Trial Member', color: '#d2691e', stripe: true, tone: 'punishment' },
     { key: 'teachersPet', name: 'Teacher\'s Pet', color: '#c2408f', tone: 'favor' },
   ],
+};
+
+/**
+ * A card that writes a tail: the stand-in, for tests of what reads a play's `seen` sentence, of a card that appends generated words past the
+ * end of the author's words. Its sentence names the caster and quotes the tail, and says the tail is the card's, never the post's author's.
+ * It is not part of any `Instance`; a test hands its `seen` and `name` to what reads plays.
+ */
+export const testTailCard: Pick<CardRules, 'key' | 'name' | 'seen'> = {
+  key: 'test-tail',
+  name: 'Test Tail',
+  seen: (p) => `${p.by ?? 'Someone'} played Test Tail on this post, ${p.ago}, and it ran on past the end of the author's words${p.text === null ? '' : `: \u201c${p.text}\u201d`}`,
 };
