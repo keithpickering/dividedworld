@@ -69,6 +69,15 @@
  * (`gap: 's'`) is not; a template's substitutions are unknown, so a template fires when a literal part holds
  * a digit or starts with a unit; a `skewX(` in any string is read.
  *
+ * The display face carries its own weight (docs/plans/2026-12-03-glass-scales-plan.md, Weights): text is set in the
+ * display face only by the `.kb-glass-display` class (engine/ui/glass/base.css) or by a role whose face is the display
+ * face, and those alone set its weight. A declaration of any property (a custom property and the `font` shorthand
+ * included, so a custom property that feeds either is caught where it names it) outside engine/ui/glass/base.css and
+ * the names file that reads `--kb-glass-font-display` or `--kb-glass-weight-display` is a fault (`faceFaults`); so is a
+ * string in a script that names either (engine/ui/glass/apply.ts, which writes the weight from glass.json, is the one
+ * script not read). A stylesheet in `OBJECTS` is not read for it either: the plan's section 11 exempts a drawn object
+ * from the scales' tiers and says nothing of its face, so the exemption stands as it is.
+ *
  * Read from git, so an untracked scratch file neither fails the build nor makes it pass.
  * The detection is exported and pure so tools/test-ui-tokens.mjs drives every branch red.
  */
@@ -308,6 +317,31 @@ export function worldFaults(file, text, board) {
       const n = s.line + body.slice(0, m.index + m[0].length - name.length).split('\n').length - 1;
       if (s.world === 'board' && name.startsWith('--kb-glass-')) fault(n, name, `a board section reads a glass token (the section opened on line ${s.line}); the board reads the names engine/ui/tokens.css declares`);
       else if (s.world === 'glass' && board.has(name)) fault(n, name, `a glass section reads a board token (the section opened on line ${s.line}); the glass reads --kb-glass-* names`);
+    }
+  }
+  return out;
+}
+
+/* ---- the display face ---- */
+
+/** The two names only `.kb-glass-display` (and glassVars, which writes the weight) may carry. */
+const FACE_NAMES = /--kb-glass-(?:font|weight)-display(?![\w-])/g;
+/** The one stylesheet that holds the class, and the one script that writes the weight from glass.json. */
+const FACE_HOME = /^engine\/ui\/glass\/(?:base\.css|apply\.ts)$/;
+const FACE_WHY = 'the display face is set only by the .kb-glass-display class (engine/ui/glass/base.css) or by a role whose face is the display face (font: var(--kb-glass-type-<role>)), which carry its weight; no other rule names the face or its weight';
+
+/**
+ * Every declaration of a stylesheet that names the display face or its weight, `{ file, line, literal, why, prop, tier: true, face: true }`.
+ * @param {string} file
+ * @param {string} text
+ */
+export function faceFaults(file, text) {
+  if (FACE_HOME.test(file)) return [];
+  const bare = blankComments(text);
+  const out = [];
+  for (const d of declarations(bare)) {
+    for (const m of new Set(d.value.match(FACE_NAMES) ?? [])) {
+      out.push({ file, line: bare.slice(0, d.at).split('\n').length, literal: m, why: `${d.prop} names ${m}; ${FACE_WHY}`, prop: d.prop.toLowerCase(), tier: true, face: true });
     }
   }
   return out;
@@ -812,8 +846,14 @@ export function tokenFaults(files, lists = {}) {
     if (!SOURCE.test(file) || EXEMPT.test(file)) continue;
     if (file.endsWith('.css')) {
       out.push(...cssFaults(file, text), ...worldFaults(file, text, board));
-      if (!(file in objects)) out.push(...tierFaults(file, text, names, computed.filter((e) => e.file === file)));
-    } else out.push(...scriptFaults(file, text, names).filter((f) => !f.tier || !(file in objects)));
+      if (!(file in objects)) out.push(...tierFaults(file, text, names, computed.filter((e) => e.file === file)), ...faceFaults(file, text));
+    } else {
+      out.push(...scriptFaults(file, text, names).filter((f) => !f.tier || !(file in objects)));
+      if (!(file in objects) && !FACE_HOME.test(file)) {
+        const lines = text.split('\n');
+        lines.forEach((l, i) => { for (const m of new Set(l.match(FACE_NAMES) ?? [])) out.push({ file, line: i + 1, literal: m, why: `a script names ${m}; ${FACE_WHY}`, prop: 'a string', tier: true, face: true }); });
+      }
+    }
   }
   out.push(...listFaults(files, objects, lists.whole ?? true, names, computed));
   return out;
