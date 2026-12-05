@@ -54,6 +54,8 @@ export function glassVars(glass: GlassTheme, key: GlassKeyName): Record<string, 
     out[`--kb-glass-type-${role}-size-phone`] = `${t.phone / 16}rem`;
     out[`--kb-glass-type-${role}`] = `${t.weight} var(--kb-glass-type-${role}-size)/var(--kb-glass-leading-${t.leading}) var(--kb-glass-font-${t.face})`;
   }
+  /* The display role's weight alone, for a rule in the display face that takes no role whole (a role carries its weight): the glass's own weights would draw a face that has one weight in a faux bold. The instance's face, so the instance's number. */
+  if (glass.type.display) out['--kb-glass-weight-display'] = String(glass.type.display.weight);
   out['--kb-glass-type-eyebrow-tracking'] = 'var(--kb-glass-tracking-wide)';
   out['--kb-glass-type-label-tracking'] = 'var(--kb-glass-tracking-label)';
   for (const [name, w] of Object.entries(glass.weights)) out[`--kb-glass-weight-${name}`] = String(w);

@@ -100,6 +100,8 @@
   --kb-glass-weight-quiet: 500;
   --kb-glass-weight-regular: 600;
   --kb-glass-weight-strong: 800;
+  /* The display role's weight, for a rule in the display face that takes no role whole (the glass's weights above would draw it in a faux bold). glassVars writes it from the glass's display role; this is the plain default where a glass gives none. */
+  --kb-glass-weight-display: 400;
   --kb-glass-leading-display: 0.95;
   --kb-glass-leading-solid: 1;
   --kb-glass-leading-snug: 1.2;

@@ -76,6 +76,12 @@ describe('glassVars', () => {
     expect(v['--kb-glass-calm-feather']).toBe('32px');
   });
 
+  it('writes the display role\'s weight as --kb-glass-weight-display, whatever face the instance gives it', () => {
+    expect(glassVars(glass, 'standard')['--kb-glass-weight-display']).toBe('400');
+    const heavy = { ...glass, type: { ...glass.type, display: { ...glass.type.display, weight: 700 } } } as unknown as GlassTheme;
+    expect(glassVars(heavy, 'standard')['--kb-glass-weight-display']).toBe('700');
+  });
+
   it('writes the controls\' measure, the engine\'s defaults where the theme gives none, and the phone\'s as names of their own', () => {
     const v = glassVars(glass, 'standard');
     expect(v['--kb-glass-control-m-height']).toBe('48px');

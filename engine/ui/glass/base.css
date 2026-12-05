@@ -27,11 +27,6 @@
   background: var(--kb-glass-ground);
 }
 
-:root {
-  /* The display face's one weight (Anton has no other), for a rule in that face that takes no role whole (a role carries it): the glass's 600 would draw it in a faux bold. A face's fact, not an instance's, so it is declared here with the shapes and glassVars never writes it. */
-  --kb-glass-weight-display: 400;
-}
-
 .kb-glass-display {
   font-family: var(--kb-glass-font-display);
   font-weight: var(--kb-glass-weight-display);
