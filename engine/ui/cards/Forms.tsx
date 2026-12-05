@@ -186,7 +186,7 @@ export function ReportForm({ post, seq, ready, onSpin }: { readonly post: Id; re
         </p>
       </div>
       <div className="kb-lens-section kb-mod-field">
-        <h3 className="kb-visit-heading"><label htmlFor={`${ids}-reason`}>Why (shown with your report)</label></h3>
+        <h3 className="kb-visit-heading kb-glass-display"><label htmlFor={`${ids}-reason`}>Why (shown with your report)</label></h3>
         <textarea
           id={`${ids}-reason`} className="kb-mod-textarea" rows={3} value={reason} aria-describedby={`${ids}-count`} aria-invalid={over ? 'true' : undefined}
           onChange={(e) => { setReason(e.target.value); if (refusal) setRefusal(null); }}
@@ -313,7 +313,7 @@ export function AppealForm({ infraction, visit, nameOf, modPronouns = null, ban,
         )}
       </div>
       <div className="kb-lens-section kb-mod-field">
-        <h3 className="kb-visit-heading"><label htmlFor={`${ids}-plea`}>Your plea (public)</label></h3>
+        <h3 className="kb-visit-heading kb-glass-display"><label htmlFor={`${ids}-plea`}>Your plea (public)</label></h3>
         <textarea
           id={`${ids}-plea`} className="kb-mod-textarea" rows={4} value={plea} aria-describedby={`${ids}-count`} aria-invalid={over ? 'true' : undefined}
           onChange={(e) => { setPlea(e.target.value); if (refusal) setRefusal(null); }}

@@ -92,12 +92,9 @@
 .kb-visit-heading {
   margin: 0 0 var(--kb-glass-space-xs);
   color: var(--kb-glass-text-hi);
-  font-family: var(--kb-glass-font-display);
   font-size: var(--kb-glass-type-label-size);
-  font-weight: var(--kb-glass-weight-display);
   letter-spacing: var(--kb-glass-control-spacing);
   line-height: var(--kb-glass-leading-snug);
-  text-transform: uppercase;
 }
 
 .kb-visit-heading .kb-lens-who {

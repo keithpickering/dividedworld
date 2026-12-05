@@ -335,7 +335,7 @@ function Machine({ items, status, picked, onPick, onAbout, onBuy, busy, drop, fe
         </div>
         {inPack ?? <div className="kb-vending-aura-in" aria-hidden="true" data-kb-art><span className="kb-vending-aura-slot" /><span className="kb-vending-aura-label" /></div>}
         <GlassButton kind="primary" className="kb-vending-buy" busy={busy} disabled={!picked} onClick={onBuy}>
-          <span className="kb-vending-buy-word">Buy</span>{' '}
+          <span className="kb-vending-buy-word kb-glass-display">Buy</span>{' '}
           {picked && <span className="kb-vending-buy-card">{picked.name} · {orbs(picked.price)}</span>}
         </GlassButton>
       </div>
@@ -564,7 +564,7 @@ export function Vending() {
           </CalmRegion>
         </section>
         <GlassLink ref={handLinkEl} to={handLink} className="kb-vending-hand kb-glass-skew">
-          <span className="kb-vending-hand-word kb-glass-upright">Your hand</span>{' '}
+          <span className="kb-vending-hand-word kb-glass-display kb-glass-upright">Your hand</span>{' '}
           <span className="kb-vending-hand-count kb-glass-upright kb-num">{picked && !short ? `${held} → ${held + arrives}` : held}</span>
         </GlassLink>
       </aside>

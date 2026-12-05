@@ -820,10 +820,9 @@
 }
 
 .kb-class-name {
-  font-family: var(--kb-glass-font-display);
+  font: var(--kb-glass-type-heading);
   font-size: var(--kb-glass-type-heading-size);
   font-size: clamp(calc(var(--kb-glass-type-heading-size) * 0.7), round(down, calc((100cqi - 20px) / (var(--kb-class-name-length, 1) * 0.476)), 1px), var(--kb-glass-type-heading-size));
-  font-weight: var(--kb-glass-weight-display);
   /* The board's 40px line, whatever size the name steps down to. */
   line-height: var(--kb-glass-type-heading-size);
   text-transform: uppercase;
@@ -1408,11 +1407,8 @@
   box-sizing: border-box;
   border: 0;
   background: var(--kb-glass-neon);
-  font-family: var(--kb-glass-font-display);
   font-size: var(--kb-glass-type-subhead-size);
-  font-weight: var(--kb-glass-weight-display);
   letter-spacing: var(--kb-glass-tracking-tight);
-  text-transform: uppercase;
   text-decoration: none;
   color: var(--kb-glass-ink-neon);
   box-shadow: 0 0 30px color-mix(in srgb, var(--kb-glass-neon) 70%, transparent);

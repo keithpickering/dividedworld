@@ -549,10 +549,7 @@
 }
 
 .kb-play-total dd {
-  font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-type-subhead-size);
-  font-weight: var(--kb-glass-weight-display);
-  line-height: var(--kb-glass-leading-solid);
+  font: var(--kb-glass-type-subhead);
   color: var(--kb-glass-salty-text);
 }
 

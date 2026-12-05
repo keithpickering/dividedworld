@@ -40,12 +40,9 @@
 
 .kb-updates-name {
   display: block;
-  font-family: var(--kb-glass-font-display);
   font-size: var(--kb-glass-type-title-size);
-  font-weight: var(--kb-glass-weight-display);
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-hair);
-  text-transform: uppercase;
   color: var(--kb-glass-text);
 }
 

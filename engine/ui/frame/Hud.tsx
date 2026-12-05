@@ -684,7 +684,7 @@ export function Hud() {
                       Your characters couldn't be loaded. <GlassButton onClick={() => void player.refresh()}>Try again</GlassButton>
                     </CalmRegion>
                   ) : !hud ? (
-                    <Link to="/characters/new" className="kb-hud-make kb-glass-cut-button">Make a character</Link>
+                    <Link to="/characters/new" className="kb-hud-make kb-glass-display kb-glass-cut-button">Make a character</Link>
                   ) : (
                     <>
                       <Link
@@ -736,7 +736,7 @@ export function Hud() {
                             {player.actingCharacters.map((c) => <HudOption key={c.id} id={c.id} name={c.name} bannedUntil={c.bannedUntil} />)}
                           </select>
                           {/* The phone's picker shows the name here, over its own text (which is clear): a native picker clips the name to its box, this wraps it and sizes it to fit. */}
-                          {!wide && <span ref={picked} className="kb-hud-picked" aria-hidden="true" style={{ '--kb-hud-pick-fit': fit } as CSSProperties}>{shownName}</span>}
+                          {!wide && <span ref={picked} className="kb-hud-picked kb-glass-display" aria-hidden="true" style={{ '--kb-hud-pick-fit': fit } as CSSProperties}>{shownName}</span>}
                           {!wide && <svg className="kb-hud-chevron" aria-hidden="true" focusable="false" width="14" height="10" viewBox="0 0 14 10"><path d="M1 2l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" /></svg>}
                         </span>
                       </CalmRegion>
@@ -811,7 +811,7 @@ export function Hud() {
                       <path d="M11 2.5c-3.6 0-6.2 2.8-6.2 6.4v4.6L2.5 17.6h17l-2.3-4.1V8.9c0-3.6-2.6-6.4-6.2-6.4z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
                       <path d="M8.2 20.2a2.9 2.9 0 0 0 5.6 0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
                     </svg>
-                    <span className="kb-hud-alerts-word kb-glass-upright">Alerts</span>
+                    <span className="kb-hud-alerts-word kb-glass-display kb-glass-upright">Alerts</span>
                     {' '}
                     {unread !== null && <span className="kb-hud-alerts-count kb-glass-upright kb-num" aria-hidden="true">{unread}</span>}
                     {alertsWait.pending && <span className="kb-hud-wait kb-glass-upright"><Spinner /></span>}
@@ -827,7 +827,7 @@ export function Hud() {
                       onClick={() => navigate(GLASS_NAV.characters, { source: menuSource, ...toCharacters })}
                     >
                       <kbd className="kb-hud-key kb-glass-upright" aria-hidden="true">ESC</kbd>
-                      <span className={compact ? 'kb-visually-hidden' : 'kb-glass-upright'}>Menu</span>
+                      <span className={compact ? 'kb-visually-hidden kb-glass-display' : 'kb-glass-display kb-glass-upright'}>Menu</span>
                       {compact && (
                         <svg className="kb-hud-menu-glyph kb-glass-upright" aria-hidden="true" focusable="false" width="22" height="18" viewBox="0 0 22 18">
                           <path d="M2 3h18M2 9h18M2 15h18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
@@ -847,8 +847,8 @@ export function Hud() {
                       onClick={() => { if (armedName !== null) { pressedAt.current = null; play.arm(null); } else setHandOpen(!handOpen); }}
                     >
                       {armedName !== null
-                        ? <span className="kb-hud-hand-armed kb-glass-upright">{playing ? 'Playing' : 'Armed'} · {armedName}</span>
-                        : <><span className="kb-glass-upright">Hand</span> <span className="kb-hud-hand-count kb-glass-upright kb-num">{held}</span>{sealedCount > 0 && <span className="kb-hud-hand-dot" aria-hidden="true" data-kb-art />}</>}
+                        ? <span className="kb-hud-hand-armed kb-glass-display kb-glass-upright">{playing ? 'Playing' : 'Armed'} · {armedName}</span>
+                        : <><span className="kb-glass-display kb-glass-upright">Hand</span> <span className="kb-hud-hand-count kb-glass-upright kb-num">{held}</span>{sealedCount > 0 && <span className="kb-hud-hand-dot" aria-hidden="true" data-kb-art />}</>}
                     </button>
                   </div>
                 </div>
