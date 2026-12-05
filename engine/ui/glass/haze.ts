@@ -76,7 +76,7 @@ void main() {
   float away = mix(1. - uv.y, uv.y, u_floor);
   float light = 1. - smoothstep(0., u_reach, away);
   light *= light;
-  float a = light * (u_base + (1. - u_base) * density) + (hash(gl_FragCoord.xy + u_seed) - .5) * .012;
+  float a = light * (u_base + (1. - u_base) * density + (hash(gl_FragCoord.xy + u_seed) - .5) * .012);
   gl_FragColor = vec4(vec3(min(u_max, max(0., a))), min(u_max, max(0., a)));
 }
 `;

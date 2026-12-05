@@ -94,6 +94,8 @@ async function drawSmoke(browser, input) {
         el.style.webkitMaskImage = `url(${url})`;
         el.style.maskImage = `url(${url})`;
         await new Promise((ok, no) => { const i = new Image(); i.onload = ok; i.onerror = () => no(new Error('a haze mask did not decode')); i.src = url; });
+        /* As `rasterize` does: the context is lost once the PNG is made, so the bake holds no more contexts than one. */
+        canvas.getContext('webgl')?.getExtension('WEBGL_lose_context')?.loseContext();
         canvas.width = canvas.height = 0;
       }
       if (els.length === 0) throw new Error('found no layers to draw');

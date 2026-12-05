@@ -301,6 +301,19 @@ describe('the real rasterizer', () => {
     expect(canvas.height).toBe(0);
   });
 
+  it('loses the context and zeroes the canvas when drawHaze throws after a context exists', async () => {
+    const loseContext = vi.fn();
+    const getExtension = vi.fn((n: string) => (n === 'WEBGL_lose_context' ? { loseContext } : null));
+    vi.mocked(drawHaze).mockImplementation(() => { throw new Error('the program would not link'); });
+    const canvas = { getContext: (k: string) => (k === 'webgl' ? { getExtension } : null), toBlob: png(), width: 5, height: 5 };
+    stage(canvas);
+    await expect(rasterize(layer(1), VIEW, 1)).rejects.toThrow('link');
+    expect(getExtension).toHaveBeenCalledWith('WEBGL_lose_context');
+    expect(loseContext).toHaveBeenCalledOnce();
+    expect(canvas.width).toBe(0);
+    expect(canvas.height).toBe(0);
+  });
+
   it('loses the context and zeroes the canvas when the canvas gives no image, and throws', async () => {
     const loseContext = vi.fn();
     const canvas = { getContext: () => ({ getExtension: () => ({ loseContext }) }), toBlob: (done: (b: null) => void) => done(null), width: 5, height: 5 };

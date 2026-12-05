@@ -57,6 +57,11 @@ describe('the haze\'s source', () => {
     assert.match(HAZE_FRAGMENT, /uniform float u_max/);
   });
 
+  it('scales the dither by the light, so the air past `reach` is exactly 0', () => {
+    /* The dither sits inside the parentheses `light` multiplies; added outside them it would put alpha on clear air. */
+    assert.match(body, /float a = light \* \([^;]*hash\([^;]*\);/);
+  });
+
   it('writes no color of its own: white, premultiplied by the alpha, so the layer\'s color is its recipe\'s', () => {
     assert.doesNotMatch(HAZE_FRAGMENT, /vec3\(\s*\.\d|vec3\(\s*0\.\d/);
   });
