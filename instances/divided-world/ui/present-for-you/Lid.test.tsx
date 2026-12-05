@@ -10,8 +10,8 @@ import { rng } from '../steel-chair/body.ts';
 import { seedOfIds } from '../steel-chair/seed.ts';
 import { LID_FRAMES, LID_SECONDS, presentLidArcOf, presentLidAt } from './lid.ts';
 
-const tinted = vi.hoisted(() => ({ answer: 'blob:tinted-lid' as string | null, asked: [] as unknown[][], deferred: null as Promise<string | null> | null }));
-vi.mock('./sheets.ts', () => ({ tintedSheet: async (...args: unknown[]) => { tinted.asked.push(args); return tinted.deferred ?? tinted.answer; } }));
+const tinted = vi.hoisted(() => ({ answer: 'blob:tinted-lid' as string | null, asked: [] as unknown[][], released: [] as unknown[][], deferred: null as Promise<string | null> | null }));
+vi.mock('./sheets.ts', () => ({ tintedSheet: async (...args: unknown[]) => { tinted.asked.push(args); return tinted.deferred ?? tinted.answer; }, releaseSheet: (...args: unknown[]) => { tinted.released.push(args); } }));
 
 const wrapping = { paper: 'cherry', ribbon: 'gold' };
 const area = { width: 600, height: 300 };
@@ -20,10 +20,32 @@ const mount = (over: Partial<Parameters<typeof Lid>[0]> = {}) => render(<Lid wra
 const lid = () => document.querySelector<HTMLElement>('.dw-present-flying-lid');
 const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
-beforeEach(() => { vi.useFakeTimers(); tinted.answer = 'blob:tinted-lid'; tinted.asked.length = 0; tinted.deferred = null; document.documentElement.removeAttribute('data-kb-motion'); });
+beforeEach(() => { vi.useFakeTimers(); tinted.answer = 'blob:tinted-lid'; tinted.asked.length = 0; tinted.released.length = 0; tinted.deferred = null; document.documentElement.removeAttribute('data-kb-motion'); });
 afterEach(() => { cleanup(); vi.useRealTimers(); document.documentElement.removeAttribute('data-kb-motion'); });
 
 describe('the lid', () => {
+  test('releases the sheet it held when it is unmounted, once', async () => {
+    const view = mount();
+    await later(0);
+    expect(tinted.released).toEqual([]);
+    view.unmount();
+    expect(tinted.released).toEqual([['lid', wrapping]]);
+  });
+  test('releases at once a sheet that answers after it was unmounted', async () => {
+    let answer!: (u: string | null) => void;
+    tinted.deferred = new Promise((res) => { answer = res; });
+    const view = mount();
+    view.unmount();
+    await act(async () => { answer('blob:late'); await Promise.resolve(); });
+    expect(tinted.released).toEqual([['lid', wrapping]]);
+  });
+  test('holds nothing, and so releases nothing, when the sheet will not tint', async () => {
+    tinted.answer = null;
+    const view = mount();
+    await later(0);
+    view.unmount();
+    expect(tinted.released).toEqual([]);
+  });
   test("draws the tinted lid sheet for the wrapping, sized from the box's drawn width, taking no pointer", async () => {
     mount();
     await later(0);

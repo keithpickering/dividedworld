@@ -18,7 +18,7 @@ import { rng } from '../steel-chair/body.ts';
 import { seedOfIds } from '../steel-chair/seed.ts';
 import manifest from './art/manifest.json';
 import { LID_FRAMES, presentLidArcOf, presentLidAt, type PresentLidArc, type PresentLidState } from './lid.ts';
-import { tintedSheet } from './sheets.ts';
+import { releaseSheet, tintedSheet } from './sheets.ts';
 
 export interface LidProps {
   /** The box's colors: the sheet is tinted in them. */
@@ -63,9 +63,15 @@ export function Lid({ wrapping, play, area, drawn, onDone }: LidProps) {
 
   useEffect(() => {
     if (reduced || finished.current) return;
-    let cancelled = false;
-    void tintedSheet('lid', { paper, ribbon }).then((u) => { if (!cancelled) { if (u === null) finish(); else setUrl(u); } });
-    return () => { cancelled = true; };
+    let cancelled = false, held = false;
+    /* An answered sheet is held until this lid lets it go (sheets.ts), so the cache never revokes it mid-flight; one answered after the lid is gone is let go at once. */
+    void tintedSheet('lid', { paper, ribbon }).then((u) => {
+      if (u === null) { if (!cancelled) finish(); return; }
+      if (cancelled) { releaseSheet('lid', { paper, ribbon }); return; }
+      held = true;
+      setUrl(u);
+    });
+    return () => { cancelled = true; if (held) releaseSheet('lid', { paper, ribbon }); };
   }, [reduced, paper, ribbon]);
 
   useEffect(() => {
