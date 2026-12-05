@@ -8,10 +8,13 @@
  * one on a glass page's own smoke, in flow, or on a window of the field of its own over an opaque ground. Nothing a player reads may pass
  * under one. The e2e measurement (e2e/glass-text.spec.ts) finds a line's pane by the mark and reads it against the kind's worst pixel.
  *
- * It does not follow the light yet: it registers with it in Task 4, and until then the styles' resting place stands.
+ * It registers with the light (light.ts) for its life, so every pane is live: a glass page's, an overlay's, a float's and the hand's
+ * drawer's. The light writes the pane's own `--kb-light-x` and `--kb-light-y`, never the root's; where there is no light (touch, reduced
+ * motion, the pointer out of the window) the styles' resting place stands.
  */
-import type { ComponentPropsWithRef, ElementType } from 'react';
+import { useCallback, useRef, type ComponentPropsWithRef, type ElementType, type Ref } from 'react';
 import type { GlassPaneKind } from '../types.ts';
+import { useLight } from './light.ts';
 
 /** The cuts a pane takes: the panel's (top right), the dialog's (top right and bottom left), or none. The same corners `.kb-glass-cut-panel` and `-dialog` cut. */
 export type PaneCut = 'panel' | 'dialog' | 'none';
@@ -22,10 +25,18 @@ type PaneProps<T extends ElementType> = {
   readonly cut?: PaneCut;
 } & Omit<ComponentPropsWithRef<T>, 'as' | 'kind' | 'cut'>;
 
-export function Pane<T extends ElementType = 'div'>({ as, kind = 'pane', cut = 'panel', className, children, ...rest }: PaneProps<T>) {
+export function Pane<T extends ElementType = 'div'>({ as, kind = 'pane', cut = 'panel', className, children, ref: theirs, ...rest }: PaneProps<T>) {
   const Tag: ElementType = as ?? 'div';
+  const own = useRef<Element | null>(null);
+  /* The caller's ref (a ref object or a callback) and the pane's own, one node. */
+  const ref = useCallback((node: Element | null) => {
+    own.current = node;
+    const t = theirs as Ref<Element> | undefined;
+    if (typeof t === 'function') t(node); else if (t) (t as { current: Element | null }).current = node;
+  }, [theirs]);
+  useLight(own);
   return (
-    <Tag {...rest} className={className ? `kb-glass-pane ${className}` : 'kb-glass-pane'} data-kb-pane={kind} data-kb-cut={cut}>
+    <Tag {...rest} ref={ref} className={className ? `kb-glass-pane ${className}` : 'kb-glass-pane'} data-kb-pane={kind} data-kb-cut={cut}>
       <span className="kb-glass-pane-face" aria-hidden="true" />
       <span className="kb-glass-pane-edge" aria-hidden="true" />
       {children}
