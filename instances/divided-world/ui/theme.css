@@ -74,7 +74,8 @@
   --kb-bar-bg: linear-gradient(#ffffff, #e4edf8 50%, #d5e2f2 51%, #c7d8ee);
   --kb-bar-fg: #0d1b2e;
   --kb-bar-shadow: 0 1px 0 #fff;
-  --kb-banner-bg: repeating-linear-gradient(0deg, #24579b 0 1px, transparent 1px 3px), linear-gradient(160deg, #2c62a9, #2b64b3 45%, #255aa3 80%, #1f4f92);
+  /* The masthead runs a step deeper than its stops need on their own: the glass's vignette lifts the ground under the name by about ten levels a channel, and the pale second word holds 4.5:1 on what it leaves (e2e/board-width.spec.ts). */
+  --kb-banner-bg: repeating-linear-gradient(0deg, #184b8f 0 1px, transparent 1px 3px), linear-gradient(160deg, #20569d, #1f58a7 45%, #194e97 80%, #134386);
   --kb-size-logo: 1.9375rem;
   --kb-size-logo-phone: 1.375rem;
   --kb-logo-spacing: -0.01em;
