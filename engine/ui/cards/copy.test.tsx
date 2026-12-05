@@ -87,6 +87,15 @@ describe('shownWords with a judge', () => {
     expect(shownWords(body, r, (x) => x < 100)).toBe('two\nthree four');
     expect(shownWords(body, r, (x) => x >= 300)).toBe('one two\nthree');
   });
+
+  test('a covered word in an element of its own leaves one space, not two', () => {
+    const { body } = post('one <b>two</b> three');
+    measure(body);
+    const r = document.createRange();
+    r.selectNodeContents(body);
+    expect(shownWords(body, r, middle)).toBe('one three');
+    expect(shownWords(body, r, middle, 'copy')).toBe('one three');
+  });
 });
 
 describe('shownWords, a mention (data-kb-quotable="gap")', () => {
