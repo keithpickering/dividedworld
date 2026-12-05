@@ -229,13 +229,22 @@ for (const s of DIALOGS.filter((d) => !d.name.startsWith('Stick Around'))) {
  * thing that takes focus, or focus given to the box itself where nothing in it takes focus, must leave the keys with what scrolls. Read at a
  * phone and a desktop, where a popover's and a sheet's own part scrolls and a centered dialog's overlay does: the words are pressed (and,
  * separately, the box is given focus as the modal layer does with nothing to focus), PageDown is pressed, and the words move up.
+ *
+ * What is read is where the key's scroll goes, not how it moves, so the browser runs with smooth scrolling off and a key's scroll lands at
+ * once. Smoothed, it is an animation the browser starts and ticks on later frames, and on a loaded machine, a frame every 200 to 300ms, it
+ * now and then ends having moved nothing: focus on the part that scrolls, the key reaching it with nothing preventing it, no script
+ * scrolling or moving focus after it, and a second PageDown scrolling, all as in a run that passes (the Reveal at a desktop lost one press
+ * in 3 to 8; with smooth scrolling off, none in 24 at the same load).
  */
+const instantScroll = test.extend<object, object>({
+  launchOptions: [async ({ launchOptions }, use) => { await use({ ...launchOptions, args: [...(launchOptions.args ?? []), '--disable-smooth-scrolling'] }); }, { scope: 'worker' }],
+});
 for (const [label, viewport] of VIEWPORTS) {
-  test.describe(`the scroll keys at ${label}`, () => {
-    test.use({ viewport });
+  instantScroll.describe(`the scroll keys at ${label}`, () => {
+    instantScroll.use({ viewport });
     for (const s of DIALOGS) {
       for (const how of ['a press on its words', 'focus on its box'] as const) {
-        test(`${s.name}: PageDown after ${how} scrolls its words`, async ({ page }) => {
+        instantScroll(`${s.name}: PageDown after ${how} scrolls its words`, async ({ page }) => {
           await setTextSize(page, 100);
           await open(page, s);
           const framed = await page.evaluate(async () => {
@@ -245,7 +254,7 @@ for (const [label, viewport] of VIEWPORTS) {
             words.style.cssText = 'height:3000px;position:relative;z-index:1;margin:0';
             words.textContent = 'Words to scroll past.';
             box.querySelector('.kb-glass-dialog-body, .kb-lens-body')!.prepend(words);
-            /* Frames for the browser to learn the new height: a key's scroll is the compositor's, which knows only what was last drawn. */
+            /* Two frames, so the words are laid out and drawn before they are pressed. */
             await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
             /* An overlay's words stand in the frame's own part that scrolls, the box's child, which is what Overlay.tsx keeps the scroll of when it places the box again. */
             return box.classList.contains('kb-float-box') || box.querySelector(':scope > .kb-glass-dialog-scroll[data-kb-frame-scrolls] > .kb-glass-dialog-body') !== null;
