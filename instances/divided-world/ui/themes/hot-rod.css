@@ -10,7 +10,8 @@
  * from below, with bare glyphs (no disc), and gives the folders flames and embers. The primary button is the column
  * head's own fire, yellow to red, with a faint glow outside it; a pressed button sinks into shadow, and a disabled one is
  * flat, dark and ash-colored. Dark only, so it sets its tokens on :root and in both dark blocks alike (the board look
- * design, section 1). Its key stays `hot-rod`, the name it shipped under, since accounts store the key. The game's own pieces keep the house theme's colors.
+ * design, section 1). Its key stays `hot-rod`, the name it shipped under, since accounts store the key. The game's own
+ * pieces keep the house theme's colors.
  */
 :root {
   --kb-font-body: Verdana, Geneva, "DejaVu Sans", sans-serif;
