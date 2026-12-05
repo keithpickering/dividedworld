@@ -22,7 +22,7 @@ function Row({ label, style, small }: { readonly label: string; readonly style: 
   return (
     <section aria-label={label}>
       <h2>{label}</h2>
-      <div style={{ ...style, display: 'flex', flexWrap: 'wrap', gap: 8, padding: 8 }}>
+      <div style={{ ...style, display: 'flex', flexWrap: 'wrap', gap: '0.5em', padding: '0.5em' }}>
         {GLYPH_NAMES.map((name) => (
           <BoardButton key={name} as="span" glyph={name} size={small ? 'small' : undefined}>{name}</BoardButton>
         ))}
