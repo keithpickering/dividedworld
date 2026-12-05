@@ -7,7 +7,7 @@ import { useEffect, useId, useLayoutEffect, useImperativeHandle, useMemo, useRef
 import { BbCode } from '../bbcode/render.tsx';
 import { useKayfaIfAny } from '../context.tsx';
 import { quotedActs } from '../../bbcode/visible.ts';
-import { quoteHead } from '../thread/lines.tsx';
+import { mentionOf, quoteHead } from '../thread/lines.tsx';
 import { Toolbar } from './Toolbar.tsx';
 import { videoOf } from '../../bbcode/video.ts';
 import { parse, safeImageSrc } from '../../bbcode/parse.ts';
@@ -291,7 +291,7 @@ export function Editor({ label, value, onChange, max, onQuote, onSubmit, describ
       <div id={previewId}>
         {preview && (
           <section className="kb-editor-preview" aria-label="Preview">
-            {value.trim() === '' ? <p className="kb-muted">Nothing to preview yet.</p> : <BbCode text={value} quoteHead={quoteHead} forged={forged} />}
+            {value.trim() === '' ? <p className="kb-muted">Nothing to preview yet.</p> : <BbCode text={value} quoteHead={quoteHead} mention={mentionOf} forged={forged} />}
           </section>
         )}
       </div>

@@ -740,6 +740,38 @@ describe('quote heads', () => {
   });
 });
 
+describe('mentions', () => {
+  const GHOST = '33333333-3333-4333-8333-333333333333';
+
+  test('a debuted character is drawn as its current name, linked, whatever name was typed', async () => {
+    const w = world(2);
+    w.fake.seed.post(w.thread, w.pipe, `hello @[Typed](${w.spritey}) friend`);
+    open(w);
+    const reply = await screen.findByRole('article', { name: /^Post 3 /u });
+    const link = await within(reply).findByRole('link', { name: '@Spritey' });
+    expect(link).toHaveAttribute('href', `/c/${w.spritey}`);
+    expect(link.closest('strong.kb-mention')).not.toBeNull();
+    expect(reply).not.toHaveTextContent('Typed');
+  });
+
+  test('an unknown id and an undebuted one draw the same markup: the typed name, bold, no link', async () => {
+    const w = world(2);
+    const shy = w.fake.seed.character(w.other, 'Shy', 'face', { debuted: false });
+    w.fake.seed.post(w.thread, w.pipe, `@[Same](${GHOST}) and @[Same](${shy})`);
+    const read = vi.spyOn(w.fake, 'characters');
+    open(w);
+    const reply = await screen.findByRole('article', { name: /^Post 3 /u });
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await waitFor(() => expect(reply.querySelectorAll('strong.kb-mention')).toHaveLength(2));
+    await act(async () => { await Promise.resolve(); });
+    const [a, b] = [...reply.querySelectorAll('strong.kb-mention')];
+    expect(a!.outerHTML).toBe(b!.outerHTML);
+    expect(a).toHaveTextContent('@Same');
+    expect(reply.querySelector('strong.kb-mention a')).toBeNull();
+    expect(reply).not.toHaveTextContent('Shy');
+  });
+});
+
 /* Forged quotes (docs/plans/2026-11-20-forged-quotes-design.md, sections 1, 7 and 9): a real quote whose words are not in the post it names is drawn as a counterfeit of that post's author. */
 describe('forged quotes', () => {
   const MIN = 60_000;

@@ -303,3 +303,19 @@
   -webkit-user-select: none;
   user-select: none;
 }
+
+/* A mention: the named character's avatar and name, bold, in the board's link color. The avatar is one em, standing on the text's baseline, so a line of words stays one height. */
+.kb-mention .kb-who-link > .kb-mini {
+  width: 1em;
+  height: 1em;
+  top: 0;
+  vertical-align: baseline;
+}
+
+.kb-mention .kb-who > a {
+  min-height: 0;
+}
+
+.kb-mention .kb-who-link > .kb-who-name {
+  min-height: 0;
+}
