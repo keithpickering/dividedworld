@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fighter Application: A (board) vs C (board framed by the glass)</title>
+<!-- Boards of the fighter application design session, 2026-12-05. gen.mjs inlines the instance's fonts into mock.html. -->
+<style>
+/*FONTS*/
+:root {
+  --g-ground:#07050d; --g-panel:rgba(10,6,20,.82); --g-field:#160d2a; --g-card:#0b0914;
+  --g-text:#f1ecff; --g-text2:#e4def7; --g-pale:#c9f8ff; --g-neon-text:#9ef4ff; --g-neon:#19e3ff; --g-ready:#ffd93d; --g-hurt:#ff8fb1;
+  --b-bg:#d9d9d9; --b-fg:#000; --b-muted:#454545; --b-grid:#8a8a8a; --b-frame:#4a4a4a; --b-row1:#f7f7f7; --b-row2:#ebebeb;
+  --b-head:linear-gradient(#6a6a6a,#474747 50%,#383838 51%,#2b2b2b); --b-bar:linear-gradient(#fff,#e2e2e2 50%,#d4d4d4 51%,#c6c6c6);
+  --b-banner:linear-gradient(#fff,#cfcfcf); --b-button:linear-gradient(#fcfcfc 0%,#d8d8d8 48%,#b4b4b4 52%,#e6e6e6 100%);
+}
+* { box-sizing:border-box; }
+body { margin:0; background:#222; font:15px/1.45 Verdana, Geneva, "DejaVu Sans", sans-serif; color:#eee; }
+.label { max-width:1180px; margin:32px auto 10px; font:700 26px/1.2 "Barlow Condensed", sans-serif; color:#fff; letter-spacing:.02em; }
+.label small { display:block; font-weight:500; font-size:19px; color:#bbb; }
+.frame { max-width:1180px; margin:0 auto 40px; border:1px solid #000; overflow:hidden; }
+
+/* ---------- the board's form (shared by A and C) ---------- */
+.board { background:var(--b-bg); color:var(--b-fg); position:relative; }
+.board .col { width:920px; margin:0 auto; padding:18px 0 28px; }
+.banner { background:var(--b-banner); border:1px solid var(--b-frame); padding:14px 18px; display:flex; justify-content:space-between; align-items:center; }
+.logo { font:bold 29px/1 "Courier New", Courier, monospace; letter-spacing:.09em; color:#111; text-shadow:1px 1px 0 #fff, 2px 2px 0 #9a9a9a; margin:0; }
+.logo-sub { font:bold 13px "Courier New", monospace; color:#454545; }
+table.form { width:100%; border-collapse:collapse; border:1px solid var(--b-frame); margin-top:12px; }
+.form th.head { background:var(--b-head); color:#fff; text-shadow:0 1px 0 #000; text-align:left; font:bold 15px "Courier New", monospace; letter-spacing:.08em; padding:7px 10px; }
+.form td { border-top:1px solid var(--b-grid); padding:9px 10px; vertical-align:top; }
+.form td.q { background:var(--b-row2); width:38%; font-weight:bold; font-size:13.75px; }
+.form td.q .hint { display:block; font-weight:normal; color:var(--b-muted); margin-top:3px; }
+.form td.a { background:var(--b-row1); font-size:13.75px; }
+.form input[type=text], .form input[type=email], .form textarea, .form select { font:13.75px Verdana, sans-serif; background:#fff; border:1px solid #7a7a7a; box-shadow:inset 1px 1px 2px rgb(0 0 0 / .18); padding:3px 5px; }
+.form input[type=text], .form input[type=email] { width:300px; }
+.form textarea { width:100%; height:70px; }
+.scale { display:flex; gap:10px; align-items:center; }
+.scale .end { color:var(--b-muted); font-size:12.5px; }
+.opts label { display:block; margin:2px 0; }
+.bar-foot { background:var(--b-bar); border:1px solid var(--b-frame); border-top:0; padding:9px; text-align:center; }
+.btn-b { background:var(--b-button); border:1px solid #3a3a3a; padding:4px 16px; font:bold 13.75px Verdana, sans-serif; text-shadow:0 1px 0 rgb(255 255 255 / .9); cursor:pointer; }
+.waiver { font-size:12.5px; line-height:1.5; }
+.fine { font-size:12.5px; color:var(--b-muted); }
+/* the 2003 progress bar */
+.analysis { font:bold 13.75px "Courier New", monospace; }
+.pbar { width:340px; height:14px; border:1px solid #000; background:#fff; margin:6px 0; padding:1px; }
+.pbar i { display:block; height:100%; width:0; background:repeating-linear-gradient(90deg,#2b2b2b 0 8px,#fff 8px 10px); transition:width .5s steps(6); }
+
+/* ---------- the class carousel (a game piece: glass colors, also on the board) ---------- */
+.cards { display:flex; gap:10px; margin-top:8px; overflow:hidden; background:var(--g-ground); padding:12px; border:1px solid #000; }
+.card { flex:0 0 205px; background:var(--g-card); color:var(--g-text2); border:2px solid #3a2f55; clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px); padding:10px 12px 12px; font:500 17px/1.35 "Barlow Condensed", sans-serif; position:relative; }
+.card h4 { margin:0 0 4px; font:400 24px/1.1 Anton, sans-serif; letter-spacing:.02em; color:var(--g-text); }
+.card .hurt { color:var(--g-hurt); margin-top:6px; }
+.card.sel { border-color:var(--c); box-shadow:0 0 0 1px var(--c), 0 0 16px color-mix(in srgb, var(--c) 60%, transparent); }
+.card .edge { position:absolute; left:0; top:0; bottom:0; width:5px; background:var(--c); }
+.card .tag { position:absolute; right:8px; top:8px; font:800 15px "Barlow Condensed", sans-serif; letter-spacing:.06em; background:var(--g-ready); color:#1a1403; padding:1px 7px; transform:skewX(-10deg); }
+.card.peek { opacity:.45; }
+.carousel-foot { font:600 17px "Barlow Condensed", sans-serif; color:var(--g-text2); background:var(--g-ground); padding:0 12px 10px; border:1px solid #000; border-top:0; display:flex; justify-content:space-between; }
+
+/* ---------- C: the glass around it ---------- */
+.glass { background:var(--g-ground); position:relative; color:var(--g-text); font-family:"Barlow Condensed", sans-serif; padding:28px 0 36px; }
+.glass::before { content:""; position:absolute; inset:0; pointer-events:none;
+  background: radial-gradient(60% 50% at 12% 20%, rgb(140 36 250 / .55), transparent 70%), radial-gradient(50% 45% at 88% 75%, rgb(20 217 255 / .28), transparent 70%), radial-gradient(40% 40% at 80% 10%, rgb(140 36 250 / .35), transparent 70%); filter:blur(18px); }
+.glass .inner { position:relative; width:980px; margin:0 auto; }
+.ghead { display:flex; align-items:baseline; justify-content:space-between; }
+.ghead h2 { font:400 52px/1 Anton, sans-serif; margin:0; letter-spacing:.01em; }
+.ghead .step { font:700 21px "Barlow Condensed"; color:var(--g-neon-text); letter-spacing:.06em; text-transform:uppercase; }
+.calm { background:rgba(7,5,13,.85); box-shadow:0 0 40px 30px rgba(7,5,13,.85); }
+.lead { font:500 21px/1.5 "Barlow Condensed"; color:var(--g-text2); max-width:80ch; margin:10px 0 18px; }
+.paper { font:15px/1.45 Verdana, Geneva, "DejaVu Sans", sans-serif; background:var(--b-bg); color:#000; padding:18px 30px 24px; box-shadow:0 0 0 1px #000, 0 0 0 2px var(--g-pale), 0 0 18px rgb(25 227 255 / .45); transform:rotate(-.4deg); }
+.paper .col { width:auto; padding:0; }
+.gfine { margin-top:22px; padding:14px 18px; font:500 21px/1.5 "Barlow Condensed"; color:var(--g-text2); }
+.gfine h3 { margin:0 0 6px; font:700 21px "Barlow Condensed"; letter-spacing:.08em; text-transform:uppercase; color:var(--g-neon-text); }
+.gfine label { display:flex; gap:10px; align-items:center; margin:4px 0; }
+.gfine input { width:20px; height:20px; accent-color:var(--g-neon); }
+.gbtn { display:inline-block; margin-top:16px; transform:skewX(-10deg); background:var(--g-neon); color:#03141a; border:0; padding:0 28px; height:48px; font:800 23px "Barlow Condensed"; letter-spacing:.04em; box-shadow:0 0 18px rgb(25 227 255 / .6); cursor:pointer; }
+.gbtn span { display:inline-block; transform:skewX(10deg); }
+.seam { height:1px; background:var(--g-pale); box-shadow:0 0 8px var(--g-neon); }
+.note { max-width:1180px; margin:0 auto 6px; color:#ccc; font:500 18px/1.45 "Barlow Condensed", sans-serif; }
+</style>
+</head>
+<body>
+
+<template id="form">
+  <div class="col">
+    <div class="banner"><p class="logo">DIVIDED WORLD</p><span class="logo-sub">SEASON 1 &middot; FIGHTER APPLICATION FORM</span></div>
+    <table class="form">
+      <tr><th class="head" colspan="2">GENERAL INFORMATION</th></tr>
+      <tr><td class="q">Desired Login Email<span class="hint">Your code is sent here.</span></td><td class="a"><input type="email" value="fighter@example.com"></td></tr>
+      <tr><td class="q">Main Character Name</td><td class="a"><input type="text" value="Gloomba"></td></tr>
+      <tr><td class="q">Briefly describe your main character<span class="hint">Appearance, hobbies, species, temperament, ambitions, allergies, etc. Shown on its profile.</span></td><td class="a"><textarea>A goomba who read one philosophy book and never recovered. Allergic to stomping.</textarea></td></tr>
+      <tr><td class="q">Which forum(s), if any, do you originally Split from?</td><td class="a opts"><label><input type="checkbox" checked> Mario Fan Games Galaxy</label><label><input type="checkbox"> MFGGU</label><label><input type="checkbox"> Pixeltendo</label><label><input type="checkbox"> The End of the Universe</label><label><input type="checkbox" checked> Minus World</label><label><input type="checkbox"> Other <input type="text" style="width:160px"></label></td></tr>
+      <tr><th class="head" colspan="2">POSTER APTITUDE PORTION</th></tr>
+      <tr><td class="q">How do you value the art of posting?</td><td class="a"><div class="scale"><span class="end">not at all</span> <label><input type="radio" name="s1">0</label><label><input type="radio" name="s1">1</label><label><input type="radio" name="s1">2</label><label><input type="radio" name="s1">3</label><label><input type="radio" name="s1">4</label><label><input type="radio" name="s1" checked>5</label> <span class="end">very highly</span></div></td></tr>
+      <tr><th class="head" colspan="2">CLASS PLACEMENT ANALYSIS</th></tr>
+      <tr><td class="q">The Mods have made a grave error in judgment. What do you do?</td><td class="a opts"><label><input type="radio" name="m">A) Lay low so they don't get you too.</label><label><input type="radio" name="m">B) Make a formal appeal.</label><label><input type="radio" name="m" checked>C) Use your social leverage to attempt a coup.</label><label><input type="radio" name="m">D) Report others in hopes the error might be repeatable.</label></td></tr>
+      <tr><td class="q">Placement result<span class="hint">Select another class to appeal your placement.</span></td><td class="a">
+        <div class="analysis" data-analysis><span data-line>Placement complete.</span><div class="pbar"><i data-fill style="width:100%"></i></div><button type="button" class="btn-b" data-replay>Re-run analysis</button></div>
+      </td></tr>
+      <tr><td colspan="2" class="a" style="padding:0">
+        <div class="cards">
+          <div class="card" style="--c:#3db8ff"><span class="edge"></span><h4>Face</h4>The crowd's favorite. Earns from excited, positive reactions, and from the cheers a post draws after its Sweet card lands there.<div class="hurt">Hurt by bored reactions, and by stealing a non-Salty post's thunder.</div></div>
+          <div class="card sel" style="--c:#ff3d57"><span class="edge"></span><span class="tag">PLACED</span><h4>Heel</h4>Earns heat: excited, negative reactions, and a Salty card that outdraws the post it lands on.<div class="hurt">Hurt by the polite shrug, calm and positive.</div></div>
+          <div class="card" style="--c:#ffd93d"><span class="edge"></span><h4>Jabroni</h4>Anti-comedy: posts built to bomb. Earns from bored, negative reactions, and from Salty cards others land on the character's posts.<div class="hurt">Hurt by being taken sincerely, excited and positive.</div></div>
+          <div class="card peek" style="--c:#2ef0a0"><span class="edge"></span><h4>Technician</h4>The respected regular. Earns from calm, positive reactions to the character's posts and cards…</div>
+        </div>
+        <div class="carousel-foot"><span>1–3 of 6</span><span>‹ ›</span></div>
+      </td></tr>
+      <tr><th class="head" colspan="2">PERSONAL AUTONOMY WAIVER</th></tr>
+      <tr><td colspan="2" class="a waiver"><label><input type="checkbox" checked> I hereby certify that I will work within my power, in my life, duties, aspirations, and all things; to respect the art of Posting; to at first be Entertaining; to do my due diligence in holding others to this sacred and honorable responsibility; and to recklessly abandon all other goals and responsibilities I may currently hold in spite of those listed herein, whether or not my application is accepted.</label></td></tr>
+      <!--FINE-->
+    </table>
+    <!--SUBMIT-->
+  </div>
+</template>
+
+<p class="label">A. The board, whole<small>The 2003 board's look from header to submit. The plain fine print is board rows too, and the button is the board's.</small></p>
+<div class="frame"><div class="board" id="A"></div></div>
+
+<p class="label">C. The board's form, framed by the glass<small>The glass's header and plain fine print, and its button, around the form drawn as a sheet of the board. The Code of Conduct and the front door are on the glass either way.</small></p>
+<div class="frame"><div class="glass"><div class="inner">
+  <div class="ghead calm"><h2>REGISTER</h2><span class="step">Step 1 of 2 · then your code</span></div>
+  <p class="lead calm">Gabe insisted on a form. Fill it in, and your main character is made from it when you sign in. Only its name, its description and its class are kept.</p>
+  <div class="paper" id="C"></div>
+  <div class="gfine calm">
+    <h3>Before you send it</h3>
+    <label><input type="checkbox" checked> I am 18 or older.</label>
+    <label><input type="checkbox" checked> I agree to the code of conduct.</label>
+    <div>We email a code to the address above. It opens your account and makes your main character.</div>
+    <button class="gbtn" type="button"><span>SUBMIT APPLICATION</span></button>
+  </div>
+</div></div><div class="seam"></div></div>
+
+<p class="note">Both: the class cards are a game piece, so they keep their glass colors on the board, as cards do in a thread. The analysis replays its made-up steps (press Re-run analysis). The words are placeholders until Gabe's voice pass.</p>
+
+<script>
+const tpl = document.getElementById('form').innerHTML;
+const fineA = `<tr><th class="head" colspan="2">FINE PRINT (REAL)</th></tr>
+<tr><td colspan="2" class="a fine"><label><input type="checkbox" checked> I am 18 or older.</label><br><label><input type="checkbox" checked> I agree to the <u>code of conduct</u>.</label><br>We email a code to the address above. It opens your account and makes your main character.</td></tr>`;
+document.getElementById('A').innerHTML = tpl.replace('<!--FINE-->', fineA).replace('<!--SUBMIT-->', '<div class="bar-foot"><button class="btn-b" type="button">Submit Application</button></div>');
+document.getElementById('C').innerHTML = tpl.replace('<!--FINE-->', '').replace('<!--SUBMIT-->', '');
+const steps = ['Cross-referencing post history…', 'Consulting the Mods…', 'Calibrating hostility…', 'Weighing allergies…', 'Placement complete.'];
+document.querySelectorAll('[data-analysis]').forEach((box) => {
+  const line = box.querySelector('[data-line]'), fill = box.querySelector('[data-fill]'), cards = box.closest('table').querySelector('.cards');
+  box.querySelector('[data-replay]').addEventListener('click', () => {
+    let i = 0; fill.style.width = '0'; cards.style.visibility = 'hidden';
+    const tick = () => { line.textContent = steps[i]; fill.style.width = `${(i + 1) / steps.length * 100}%`; i++; if (i < steps.length) setTimeout(tick, 550); else cards.style.visibility = 'visible'; };
+    tick();
+  });
+});
+</script>
+</body>
+</html>
