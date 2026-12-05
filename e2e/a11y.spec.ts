@@ -200,6 +200,9 @@ for (const scheme of ['light', 'dark'] as const) {
         expect(await pageViolations(page)).toEqual([]);
       });
 
+      /* A dialog, a drawer or a screen opened in the app enters by a fade (an overlay by its mask, glass/Frame.tsx's pane by its opacity), and
+         axe reads contrast at the opacity the words stand at when it runs: a read just after the opener shows is of a half-faded line the player
+         sees only for a moment. So each is read once the page has settled (e2e/settled.ts), as the pages and stories above are. */
       test('a thread, a picker and a spin form have none', async ({ page }) => {
         await page.goto('/b/general');
         await page.getByRole('link', { name: 'Who keeps reacting with a thumbs up?', exact: true }).click();
@@ -207,6 +210,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await page.locator('#post-1').getByRole('button', { name: 'Spin thread' }).click();
         await page.locator('#post-3').getByRole('button', { name: 'React' }).click();
         await expect(page.getByRole('dialog', { name: /^React to / })).toBeVisible();
+        await settled(page, { loops: true });
         expect(await pageViolations(page)).toEqual([]);
       });
 
@@ -216,6 +220,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
         await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click();
         await expect(page.locator('.kb-hand-card button').first()).toBeVisible();
+        await settled(page, { loops: true });
         expect(await pageViolations(page)).toEqual([]);
       });
 
@@ -228,6 +233,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await expect(page.getByRole('button', { name: /^Play Whoops! on post \d+$/u }).first()).toBeVisible();
         await page.getByRole('button', { name: /^Play Whoops! on post \d+$/u }).first().click();
         await expect(page.getByRole('dialog', { name: 'Whoops!' })).toBeVisible();
+        await settled(page, { loops: true });
         expect(await pageViolations(page)).toEqual([]);
       });
 
@@ -235,15 +241,18 @@ for (const scheme of ['light', 'dark'] as const) {
         await page.goto('/season?tab=rankings');
         await page.getByRole('link', { name: 'Pipewrench' }).click();
         await expect(page.getByRole('table', { name: 'About Pipewrench' })).toBeVisible();
+        await settled(page, { loops: true });
         expect(await pageViolations(page)).toEqual([]);
         await page.getByRole('link', { name: 'See the full record' }).click();
         await expect(page.getByRole('table')).toBeVisible();
+        await settled(page, { loops: true });
         expect(await pageViolations(page)).toEqual([]);
       });
 
       test('the new-character page has none', async ({ page }) => {
         await page.goto('/characters/new');
         await expect(page.getByRole('heading', { level: 1, name: 'New character' })).toBeVisible();
+        await settled(page, { loops: true });
         expect(await pageViolations(page)).toEqual([]);
       });
 
@@ -253,10 +262,12 @@ for (const scheme of ['light', 'dark'] as const) {
         await page.getByRole('tablist', { name: /^Roster, /u }).getByRole('tab', { name: /^Pipewrench/u }).click();
         await page.getByRole('button', { name: 'Turn Pipewrench' }).click();
         await expect(page.getByRole('dialog', { name: 'Turn Pipewrench' })).toBeVisible();
+        await settled(page, { loops: true });
         expect(await pageViolations(page)).toEqual([]);
         await page.keyboard.press('Escape');
         await page.getByRole('button', { name: "Reveal Pipewrench's class" }).click();
         await expect(page.getByRole('dialog')).toBeVisible();
+        await settled(page, { loops: true });
         expect(await pageViolations(page)).toEqual([]);
         await page.keyboard.press('Escape');
       });
@@ -265,6 +276,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await page.goto('/vending');
         await page.getByRole('button', { name: 'About Whoops!' }).click();
         await expect(page.getByRole('dialog', { name: 'Whoops!' })).toBeVisible();
+        await settled(page, { loops: true });
         expect(await pageViolations(page)).toEqual([]);
         await page.keyboard.press('Escape');
         await expect(page.getByRole('dialog')).toHaveCount(0);
