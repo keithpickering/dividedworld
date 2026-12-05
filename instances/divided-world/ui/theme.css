@@ -74,7 +74,7 @@
   --kb-bar-bg: linear-gradient(#ffffff, #e4edf8 50%, #d5e2f2 51%, #c7d8ee);
   --kb-bar-fg: #0d1b2e;
   --kb-bar-shadow: 0 1px 0 #fff;
-  --kb-banner-bg: repeating-linear-gradient(0deg, #2a60a8 0 1px, transparent 1px 3px), linear-gradient(160deg, #3a72b9, #2f6bbd 45%, #255aa3 80%, #1f4f92);
+  --kb-banner-bg: repeating-linear-gradient(0deg, #24579b 0 1px, transparent 1px 3px), linear-gradient(160deg, #2c62a9, #2b64b3 45%, #255aa3 80%, #1f4f92);
   --kb-size-logo: 1.9375rem;
   --kb-size-logo-phone: 1.375rem;
   --kb-logo-spacing: -0.01em;
