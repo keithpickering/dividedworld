@@ -11,7 +11,7 @@ export const SHAPES: Readonly<Record<AlertKind, ReactNode>> = {
   /* A quote's bubble with a slash through its words: the quote is not what it seems. */
   framed: <><path d="M6 9h20v12H15l-6 5v-5H6z" fill="none" strokeWidth="2.2" strokeLinejoin="round" /><path d="M12 19l8-7" strokeWidth="2" strokeLinecap="round" /></>,
   /* An @ in a quote's bubble: a post names this character. */
-  mention: <><path d="M6 9h20v12H15l-6 5v-5H6z" fill="none" strokeWidth="2.2" strokeLinejoin="round" /><circle cx="16" cy="15" r="2.2" fill="none" strokeWidth="1.8" /><path d="M18.2 15v1.2a1.6 1.6 0 0 0 3.2 0V15a5.4 5.4 0 1 0-2.2 4.4" fill="none" strokeWidth="1.8" strokeLinecap="round" /></>,
+  mention: <><path d="M6 9h20v12H15l-6 5v-5H6z" fill="none" strokeWidth="2.2" strokeLinejoin="round" /><circle cx="16" cy="15" r="1.6" fill="none" strokeWidth="1.6" /><path d="M17.6 15v1a1.2 1.2 0 0 0 2.4 0V15a4 4 0 1 0-1.6 3.2" fill="none" strokeWidth="1.6" strokeLinecap="round" /></>,
   cardOnYours: <><rect x="8" y="5" width="16" height="22" rx="2" fill="none" strokeWidth="2.2" /><path d="M12 12l8 8M20 12l-8 8" strokeWidth="2" strokeLinecap="round" /></>,
   cardEnded: <><rect x="8" y="5" width="16" height="22" rx="2" fill="none" strokeWidth="2.2" /><path d="M12 16h8" strokeWidth="2.2" strokeLinecap="round" /></>,
   trapStruck: <><path d="M7 25h12M10 21h6M13 21V13" strokeWidth="2.2" strokeLinecap="round" fill="none" /><rect x="11" y="4" width="14" height="7" rx="1" transform="rotate(35 18 7.5)" fill="none" strokeWidth="2.2" /></>,
