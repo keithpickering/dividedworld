@@ -10,8 +10,8 @@
   align-items: center;
   gap: 0.75rem;
 }
-.dw-present-sprite { display: block; flex: none; width: 6rem; aspect-ratio: 192 / 240; background-repeat: no-repeat; pointer-events: none; }
-.dw-present-art { width: 4.5rem; height: auto; flex: none; overflow: visible; }
+.dw-present-sprite { flex: none; width: 6rem; aspect-ratio: 192 / 240; background-repeat: no-repeat; pointer-events: none; display: flex; align-items: center; justify-content: center; }
+.dw-present-art { width: 100%; height: auto; flex: none; overflow: visible; }
 .dw-present-body { fill: var(--dw-present-paper); stroke: var(--dw-present-ink); stroke-width: 3; }
 .dw-present-top { fill: var(--dw-present-paper); stroke: var(--dw-present-ink); stroke-width: 3; }
 .dw-present-ribbon, .dw-present-knot { fill: var(--dw-present-ink); }
@@ -128,3 +128,19 @@
 .dw-present-way { min-width: 0; overflow-wrap: anywhere; }
 .dw-present-detail-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin: 0; min-width: 0; }
 .dw-present-detail-says { color: var(--kb-glass-text-2); overflow-wrap: anywhere; }
+
+/* The wrapping row (design 2026-12-05-present-renders, section 2): a heading in the play form's label type, then the preview (120px) beside two groups of ten 44px swatches, five to a row. A swatch is a tile in the
+   choice look (a hairline edge; the neon edge and glow when chosen) over its color, its radio hidden from sight but not the keyboard, its focus ring on the tile. On a phone the preview sits above the groups. */
+.dw-present-wrap { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px 16px; align-items: start; min-width: 0; }
+.dw-present-wrap-heading { grid-column: 1 / -1; margin: 0; }
+.dw-present-wrap-preview { width: 120px; box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--kb-glass-text) 35%, transparent); }
+.dw-present-wrap-groups { display: grid; gap: 12px; min-width: 0; }
+.dw-present-swatches { margin: 0; padding: 0; border: 0; min-width: 0; }
+.dw-present-swatches-legend { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 0; margin-bottom: 6px; }
+.dw-present-swatches-name { color: var(--kb-glass-text-2); }
+.dw-present-swatches-grid { display: grid; grid-template-columns: repeat(5, 44px); gap: 8px; }
+.dw-present-swatch { position: relative; box-sizing: border-box; width: 44px; height: 44px; border: 1px solid color-mix(in srgb, var(--kb-glass-text) 35%, transparent); cursor: pointer; }
+.dw-present-swatch:hover { border-color: var(--kb-glass-neon); }
+.dw-present-swatch[data-kb-chosen] { border: 2px solid var(--kb-glass-neon); box-shadow: 0 0 20px color-mix(in srgb, var(--kb-glass-neon) 45%, transparent); outline: 2px solid var(--kb-glass-neon); outline-offset: 1px; }
+.dw-present-swatch:has(input:focus-visible) { outline: 3px solid var(--kb-glass-text-hi); outline-offset: 2px; }
+:where(:root[data-kb-layout='phone']) .dw-present-wrap { grid-template-columns: minmax(0, 1fr); }

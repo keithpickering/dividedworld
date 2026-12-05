@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { paperOf, ribbonOf, type Wrapping } from '../../cards/present-wrapping.ts';
 import manifest from './art/manifest.json';
-import { tintedSheet } from './sheets.ts';
+import { releaseSheet, tintedSheet } from './sheets.ts';
 
 export interface BoxProps {
   readonly wrapping: Wrapping;
@@ -46,24 +46,35 @@ export function Box({ wrapping, state, onOpened }: BoxProps) {
   const reduced = useMotionReduced();
   const name = reduced ? 'rest' : SHEET[state];
   const sheet = sheets[name]!;
-  const [url, setUrl] = useState<string | null>(null);
+  const key = `${name}|${wrapping.paper}|${wrapping.ribbon}`;
+  /* The last answer: its sheet and url (null if it would not tint). It stays on screen while the next one is asked, so the box never flashes back to the SVG between states. */
+  const [answer, setAnswer] = useState<{ readonly key: string; readonly name: string; readonly url: string | null } | null>(null);
   const [frame, setFrame] = useState(0);
   const opened = useRef(onOpened);
   opened.current = onOpened;
 
-  /* The tinted sheet: null until it answers, and again if it will not tint. A sheet that changes with the state or the wrapping is asked afresh. */
+  /* The one sheet this box holds (the one whose url is drawn): released when the next answer replaces it and on unmount; an answer that comes after cleanup is released at once. */
+  const held = useRef<{ readonly name: string; readonly wrapping: Wrapping } | null>(null);
+  const let_go = (): void => { if (held.current !== null) releaseSheet(held.current.name, held.current.wrapping); held.current = null; };
   useEffect(() => {
     let live = true;
-    setUrl(null);
-    void tintedSheet(name, wrapping).then((u) => { if (live) setUrl(u); });
+    void tintedSheet(name, wrapping).then((url) => {
+      if (!live) { if (url !== null) releaseSheet(name, wrapping); return; }
+      let_go();
+      if (url !== null) held.current = { name, wrapping: { paper: wrapping.paper, ribbon: wrapping.ribbon } };
+      setAnswer({ key, name, url });
+    });
     return () => { live = false; };
-  }, [name, wrapping.paper, wrapping.ribbon]);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => let_go, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* The frames: stepped on the page's clock from the first tick, looping for a shake and stopping on the last frame for an open. Reduced motion has no frames to step. */
+  /* The frames start when this state's sheet has answered (a tint that failed still answers, so an open finishes on time with the SVG showing). Shake loops; open stops on the last frame. */
+  const ready = answer?.key === key;
+  /* Reduced motion needs no sheet and no frames: an open is over at once. */
+  useEffect(() => { if (reduced && state !== 'rest') opened.current?.(); }, [state, reduced]);
   useEffect(() => {
     setFrame(0);
-    if (reduced) { if (state !== 'rest') opened.current?.(); return; }
-    if (state === 'rest') return;
+    if (reduced || state === 'rest' || !ready) return;
     const fps = sheet.fps ?? 24;
     let raf = 0;
     let start: number | null = null;
@@ -78,15 +89,19 @@ export function Box({ wrapping, state, onOpened }: BoxProps) {
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [state, reduced]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [state, reduced, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (url === null) return <Fallback wrapping={wrapping} />;
-  const x = sheet.frames > 1 ? (frame / (sheet.frames - 1)) * 100 : 0;
+  /* One slot, the sprite's size, whatever is drawn in it: the SVG stand-in sits centered inside it. */
+  if (answer === null || answer.url === null) {
+    return <span className="dw-present-sprite" aria-hidden="true" style={{ width: '6rem' }}><Fallback wrapping={wrapping} /></span>;
+  }
+  const shown = sheets[answer.name]!;
+  const x = shown.frames > 1 ? (Math.min(frame, shown.frames - 1) / (shown.frames - 1)) * 100 : 0;
   return (
     <span
       className="dw-present-sprite"
       aria-hidden="true"
-      style={{ backgroundImage: `url(${url})`, backgroundSize: `${sheet.frames * 100}% 100%`, backgroundPosition: `${x}% 0%`, width: '6rem' }}
+      style={{ backgroundImage: `url(${answer.url})`, backgroundSize: `${shown.frames * 100}% 100%`, backgroundPosition: `${x}% 0%`, width: '6rem' }}
     />
   );
 }

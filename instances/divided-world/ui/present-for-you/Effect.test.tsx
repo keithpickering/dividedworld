@@ -18,7 +18,7 @@ import { cardsUi } from '../cards.ts';
 import { PresentEffect, UNWRAP_MS } from './Effect.tsx';
 import { tintedSheet } from './sheets.ts';
 
-vi.mock('./sheets.ts', () => ({ tintedSheet: vi.fn(async (sheet: string) => `blob:${sheet}`) }));
+vi.mock('./sheets.ts', () => ({ tintedSheet: vi.fn(async (sheet: string) => `blob:${sheet}`), releaseSheet: vi.fn() }));
 
 const account = { id: 'acct-1' };
 vi.mock('../../../../engine/ui/player.tsx', async (original) => {
@@ -63,7 +63,7 @@ describe('the box\'s wrapping', () => {
     const { container } = draw({ plays: [box({ config: { paper: 'grape', ribbon: 'sky' } })] });
     await later(0);
     expect(asked).toHaveBeenCalledWith('rest', { paper: 'grape', ribbon: 'sky' });
-    expect(container.querySelector('.dw-present [aria-hidden="true"]')).not.toBeNull();
+    expect(container.querySelector('.dw-present .dw-present-sprite')).not.toBeNull();
     cleanup();
     asked.mockClear();
     draw({ plays: [box({ config: {} })] });
