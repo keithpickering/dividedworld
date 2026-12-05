@@ -12,6 +12,7 @@ import { useKayfa } from '../context.tsx';
 import { Frame } from '../frame/Frame.tsx';
 import { LoadedBoard } from '../loaded.tsx';
 import type { World } from '../story.tsx';
+import { storyWait, storyWork } from '../story-moves.ts';
 
 const HOUR = 3_600_000;
 const OCT = (day: number, hour = 12) => Date.UTC(2026, 9, day, hour);
@@ -49,12 +50,12 @@ const world: World = (fake, instance) => {
 
   fake.seed.settle({ at: OCT(28), wallet: { [me]: 240 } });
   fake.signInAs(me);
-  void (async () => {
+  void storyWork((async () => {
     await fake.markRead(pinned.thread, 46, null);
     await fake.markRead(quiet.thread, 4, null);
     const board = await fake.board(general);
     if (board) await fake.here({ kind: 'board', board: board.id }, hooligan);
-  })().catch(() => {});
+  })()).catch(() => {});
 };
 
 /**
@@ -64,13 +65,14 @@ const world: World = (fake, instance) => {
  */
 const waitingWorld: World = (fake, instance) => {
   world(fake, instance);
-  void (async () => {
+  void storyWork((async () => {
     const page = await fake.boardPage('general', 1, []);
     const last = page?.threads.at(-1);
     const mine = [...(page?.characters ?? [])].find((c) => c.name === 'Mrs. Hooligan');
     if (!last || !mine) return;
-    setTimeout(() => void fake.post(last.id, mine.id, 'Bumping this one.', null), 800);
-  })().catch(() => {});
+    await storyWait(800);
+    await fake.post(last.id, mine.id, 'Bumping this one.', null);
+  })()).catch(() => {});
 };
 
 /**
@@ -90,10 +92,10 @@ const spunWorld: World = (fake, instance) => {
   fake.seed.thread(general, mine, 'A title that goes on and on and on, well past the width a last post leaves it, so that it has to wrap', 'Be kind.', { at: OCT(21) });
   fake.seed.settle({ at: OCT(28), wallet: { [me]: 240 } });
   fake.signInAs(me);
-  void (async () => {
+  void storyWork((async () => {
     const spun = await fake.spin(origin.act, mine, 'Spun out of the first post', 'Carrying on over here.');
     if (spun.ok) fake.seed.post(spun.value.thread.id, long, 'A reply, from a long name.');
-  })().catch(() => {});
+  })()).catch(() => {});
 };
 
 function BoardStory() {

@@ -27,6 +27,7 @@ import { ActArticle, ThreadCtx, type ThreadContext } from '../thread/Post.tsx';
 import { createTallies } from '../thread/tallies.ts';
 import { createMine } from './mine.ts';
 import './reactions-board.css';
+import { storyWork } from '../story-moves.ts';
 
 interface Read { readonly context: ThreadContext; readonly act: Act; readonly person: PostbitPerson | undefined }
 
@@ -40,7 +41,7 @@ function OnePost() {
   const mine = useMemo(() => createMine(), []);
   const [read, setRead] = useState<Read | null>(null);
   useEffect(() => {
-    void (async () => {
+    void storyWork((async () => {
       if (thread === null || seq === null) return;
       const [summary, [act]] = await Promise.all([api.thread(thread), api.acts(thread, seq, seq)]);
       if (!summary || !act) return;
@@ -56,7 +57,7 @@ function OnePost() {
         act, person,
         context: { thread, perPage: settings.postsPerPage, summary, tallies, mine, plays: createPlays(), nameOf: () => 'A character', faceOf: () => null, pronounsOf: () => ENGINE_DEFAULT_PRONOUNS, observer: null, quote: null, changed: () => {} },
       });
-    })();
+    })());
   }, [api, settings, thread, seq, tallies, mine]);
   if (!read) return <div className="kb-react-board" aria-busy="true" />;
   return (

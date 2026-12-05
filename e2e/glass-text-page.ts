@@ -23,8 +23,8 @@
  * glyphs ink (inkBand) and clipped by any ancestor that clips, with: its color as drawn (`-webkit-text-fill-color`, which is the color unless a
  * rule sets it) times every opacity above it; its face's ink at its size, measured by the canvas
  * over INK_SAMPLE in the loaded face; its nearest calm region and the rect the smoke draws for it
- * (its insets and its blur); and the panels between it
- * and its surface's element. A panel under the smoke (the dialog's own ground, under its smoke) is
+ * (its insets and its blur); the panels between it
+ * and its surface's element; and the innermost pane it stands in (`[data-kb-pane]`: its kind and its box). A panel under the smoke (the dialog's own ground, under its smoke) is
  * not under the text, so the walk stops at the surface's element.
  */
 import { isSkipped, parseColor, pixelStats, type Backing, type Box, type Calm, type Rgba, type TextFact } from './glass-text.ts';
@@ -374,6 +374,9 @@ export async function gather(panel?: string, near = false): Promise<Gathered[]> 
     const ink = m.inkUp + m.inkDown;
     const calm = calmOf(el, ground.holder, rects);
     const panels = panelsOf(el, ground.holder);
+    /* The innermost pane the element stands in (engine/ui/glass/Pane.tsx marks it `data-kb-pane`, its kind), inside the surface's element: the judgment reads a line that lies wholly in its box against the kind's worst. */
+    const paneEl = el.closest<HTMLElement>('[data-kb-pane]');
+    const pane = paneEl && ground.holder.contains(paneEl) ? { kind: paneEl.dataset.kbPane ?? '', box: toBox(paneEl.getBoundingClientRect()) } : null;
     const calmOpacity = parseFloat(s.getPropertyValue('--kb-glass-calm-opacity')) || 1;
     lines.forEach((line, i) => {
       const full = inkBand(toBox(line), m);
@@ -385,7 +388,7 @@ export async function gather(panel?: string, near = false): Promise<Gathered[]> 
        * foot, fading what stands under it to the ground): a line reaching into that band is at the edge, under the band and over the bottom left cut, and is read once
        * scrolled clear of it.
        */
-      const scroller = el.closest<HTMLElement>('.kb-glass-dialog[data-kb-place]');
+      const scroller = el.closest<HTMLElement>('.kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll');
       const bandTop = (() => {
         if (!scroller || scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 0.5) return Infinity;
         const band = scroller.querySelector(':scope > .kb-glass-dialog-body');
@@ -398,7 +401,7 @@ export async function gather(panel?: string, near = false): Promise<Gathered[]> 
       const inView = !cutByDialog && intersect(box, seen)?.width === box.width && intersect(box, seen)?.height === box.height;
       out.push({
         key: `${idOf(n)}:${i}`, inView, name: nameOf(n.data, el), surface: ground.surface, box, color,
-        family: s.fontFamily.split(',')[0]!.replace(/["']/g, '').trim(), size, weight: parseFloat(s.fontWeight), ink, calm, calmOpacity, panels,
+        family: s.fontFamily.split(',')[0]!.replace(/["']/g, '').trim(), size, weight: parseFloat(s.fontWeight), ink, calm, calmOpacity, panels, pane,
       });
     });
   }

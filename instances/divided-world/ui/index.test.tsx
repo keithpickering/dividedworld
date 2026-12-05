@@ -653,6 +653,23 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     }
     expect(failures).toEqual([]);
   });
+  /* The Lens fills its open tab in the card's color where the card chooses no ink of its own (Lens.tsx, `art.color`), and sets the tab's
+     words on it in the glass's `--kb-glass-ink-neon`, unlifted. glass.json's `on` lists name only its own tokens, so the glass guard
+     (tools/check-glass-contrast.mjs) never sees a card's color: this holds the pair, in every key. */
+  test('the Lens\'s open tab, each card\'s color under the glass\'s tab ink, meets 4.5:1 in every key', () => {
+    const inks = Object.entries((instanceUi.glass as unknown as { keys: Record<string, Record<string, { value: string }>> }).keys)
+      .map(([key, tokens]) => [key, tokens['--kb-glass-ink-neon']?.value] as const);
+    expect(inks.length).toBeGreaterThan(0);
+    const failures: string[] = [];
+    for (const c of instanceUi.cards) {
+      for (const [key, ink] of inks) {
+        if (!ink) { failures.push(`${key}: --kb-glass-ink-neon is not set`); continue; }
+        const r = ratio(ink, c.art.color);
+        if (r < 4.5) failures.push(`${c.key}: ${key} key's tab ink ${ink} on ${c.art.color} is ${r.toFixed(2)}:1`);
+      }
+    }
+    expect(failures).toEqual([]);
+  });
   test('Laugh Track has its face, its machine slot and its rules in words true to the card and the settings', () => {
     const ui = instanceUi.cards.find((c) => c.key === 'laugh-track')!;
     expect(ui.art.color).toBe('#d24a2c');

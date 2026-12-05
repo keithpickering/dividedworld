@@ -22,6 +22,7 @@
  * effects to posts.", found the same way.
  */
 import type { BoardManifest } from '../../board-match.ts';
+import { NEON_INK, withMoves, type Moves } from '../../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '2026-11-05-backfill/17-front-door',
@@ -43,4 +44,9 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/** What stands in the dark ink on a cyan fill, #00080a where the board draws #03141a: the glass look's contrast fix to `--kb-glass-ink-neon` (e2e/board-moves.ts's NEON_INK; docs/plans/2026-12-03-glass-language-design.md section 12). */
+const INK: Moves = {
+  'register': { color: NEON_INK },
+};
+
+export default withMoves(manifest, INK);

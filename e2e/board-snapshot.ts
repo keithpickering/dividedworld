@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import type { BrowserContext, Locator, Page } from '@playwright/test';
 import type { BoardManifest, Box, Landmark, Shot, Snapshot, TypeRead } from './board-match.ts';
 import { loadFaces } from './fonts.ts';
+import { storyMovesDone } from './settled.ts';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const UI_DIR = path.join(repoRoot, 'instances', 'divided-world', 'ui');
@@ -173,6 +174,8 @@ export async function snapshotPage(page: Page, manifest: BoardManifest, side: 'b
  * board draws that the build cannot reach is the finding.
  */
 export async function pressControls(page: Page, controls: BoardManifest['press'] = [], timeout = 5000): Promise<void> {
+  /* A story's own moves come first (engine/ui/story-moves.ts): a press made before them would be undone or doubled by them. */
+  await storyMovesDone(page);
   for (const control of controls) {
     if ('scroll' in control) {
       await page.evaluate(() => window.scrollTo(0, 0));
@@ -199,6 +202,8 @@ const sameSnapshot = (a: Snapshot, b: Snapshot) => JSON.stringify(a) === JSON.st
  * frame, and two reads in the fallback would agree.
  */
 export async function settledSnapshot(page: Page, manifest: BoardManifest, side: 'board' | 'build', timeout = 5000): Promise<Snapshot> {
+  /* Two reads alike while a story has yet to press are not a settled page: its moves are waited for first (engine/ui/story-moves.ts). */
+  await storyMovesDone(page);
   const until = Date.now() + timeout;
   const read = async () => {
     await loadFaces(page);

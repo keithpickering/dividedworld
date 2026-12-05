@@ -10,9 +10,12 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FieldLayer } from '../types.ts';
-import { createRasters, fieldLayerSvg, GRACE_MS, rasterize, rasterSize, useFieldEnv, type Rasterize } from './field.ts';
+import { createRasters, GRACE_MS, rasterize, rasterSize, useFieldEnv, type Rasterize } from './field.ts';
+import { drawHaze } from './haze.ts';
 
-const layer = (seed: number, travel = 100): FieldLayer => ({ alpha: [0, 0, 0, 1, 0], frequency: [0.01, 0.02], octaves: 2, seed, blur: 5, drift: { seconds: 30, travel } });
+vi.mock('./haze.ts', () => ({ drawHaze: vi.fn() }));
+
+const layer = (seed: number, travel = 100): FieldLayer => ({ kind: 'soft', lit: 'floor', scale: [1, 2], seed, cut: [0.3, 0.8], reach: 0.5, base: 0.1, max: 0.5, drift: { seconds: 30, travel } });
 const WIDE = [layer(1, 80), layer(2, 120), layer(3, 160)];
 const NARROW = [layer(4, 40), layer(5, 60)];
 const VIEW = { width: 1440, height: 900 };
@@ -260,36 +263,64 @@ describe('the raster\'s size', () => {
 });
 
 describe('the real rasterizer', () => {
-  /* jsdom has no canvas: an image that decodes and a canvas the test hands out stand in, to hold what happens when the canvas fails. */
-  const stage = (canvas: object) => {
-    vi.stubGlobal('Image', class { src = ''; decode = async () => {}; });
-    vi.spyOn(document, 'createElement').mockReturnValue(canvas as HTMLCanvasElement);
-  };
+  /* jsdom has no WebGL: the drawing (haze.ts's `drawHaze`) is a stand-in here, and what is held is what the rasterizer does around it. */
+  const stage = (canvas: object) => { vi.spyOn(document, 'createElement').mockReturnValue(canvas as HTMLCanvasElement); };
+  const png = () => (done: (b: Blob) => void) => done(new Blob());
 
-  it('throws a named error when the canvas gives no 2d context, and gives back the SVG\'s own URL', async () => {
-    stage({ getContext: () => null, width: 0, height: 0 });
-    await expect(rasterize(layer(1), VIEW, 1)).rejects.toThrow('no 2d context');
-    expect(revoked).toEqual(['blob:test/0']);
+  beforeEach(() => { vi.mocked(drawHaze).mockReset(); });
+
+  it('throws where the haze cannot be drawn (no WebGL), and makes no URL', async () => {
+    vi.mocked(drawHaze).mockImplementation(() => { throw new Error('this browser has no WebGL for the field'); });
+    stage({ getContext: () => null, toBlob: png(), width: 0, height: 0 });
+    await expect(rasterize(layer(1), VIEW, 1)).rejects.toThrow('WebGL');
+    expect(revoked).toEqual([]);
   });
 
-  it('draws the image to the canvas at the raster\'s pixels and returns the PNG\'s URL, the SVG\'s revoked', async () => {
-    const drawImage = vi.fn();
-    stage({ getContext: () => ({ drawImage }), toBlob: (done: (b: Blob) => void) => done(new Blob()), width: 0, height: 0 });
-    const url = await rasterize(layer(1), VIEW, 1);
-    expect(drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 1440, 900);
-    expect(url).toBe('blob:test/1');
-    expect(revoked).toEqual(['blob:test/0']);
-  });
-
-  it('draws the SVG fieldLayerSvg returns, so the mail bake and the page draw a layer one way', async () => {
-    stage({ getContext: () => ({ drawImage: vi.fn() }), toBlob: (done: (b: Blob) => void) => done(new Blob()), width: 0, height: 0 });
-    const blobs: Blob[] = [];
-    vi.mocked(URL.createObjectURL).mockImplementation((b) => { blobs.push(b as Blob); return `blob:test/${blobs.length - 1}`; });
+  it('draws the haze at the raster\'s pixels and returns the PNG\'s URL', async () => {
+    const canvas = { getContext: () => null, toBlob: png(), width: 0, height: 0 };
+    stage(canvas);
     const l = layer(7);
-    await rasterize(l, VIEW, 1);
-    const drawn = await blobs[0]!.text();
-    expect(drawn).toContain('<feTurbulence');
-    expect(drawn).toBe(fieldLayerSvg(l, VIEW, rasterSize(VIEW, 1)));
+    const url = await rasterize(l, VIEW, 1);
+    expect(drawHaze).toHaveBeenCalledWith(canvas, l, VIEW, rasterSize(VIEW, 1));
+    expect(url).toBe('blob:test/0');
+  });
+
+  it('draws with the layer\'s own size, so the mail bake and the page draw a layer one way (one function, haze.ts)', async () => {
+    stage({ getContext: () => null, toBlob: png(), width: 0, height: 0 });
+    await rasterize(layer(7), { width: 1000, height: 600 }, 2);
+    expect(drawHaze).toHaveBeenCalledWith(expect.anything(), expect.anything(), { width: 1000, height: 600 }, rasterSize({ width: 1000, height: 600 }, 2));
+  });
+
+  it('zeroes the canvas and loses the WebGL context once it has the PNG, so no context outlives the draw', async () => {
+    const loseContext = vi.fn();
+    const canvas = { getContext: () => ({ getExtension: (n: string) => (n === 'WEBGL_lose_context' ? { loseContext } : null) }), toBlob: png(), width: 5, height: 5 };
+    stage(canvas);
+    await rasterize(layer(1), VIEW, 1);
+    expect(loseContext).toHaveBeenCalledOnce();
+    expect(canvas.width).toBe(0);
+    expect(canvas.height).toBe(0);
+  });
+
+  it('loses the context and zeroes the canvas when drawHaze throws after a context exists', async () => {
+    const loseContext = vi.fn();
+    const getExtension = vi.fn((n: string) => (n === 'WEBGL_lose_context' ? { loseContext } : null));
+    vi.mocked(drawHaze).mockImplementation(() => { throw new Error('the program would not link'); });
+    const canvas = { getContext: (k: string) => (k === 'webgl' ? { getExtension } : null), toBlob: png(), width: 5, height: 5 };
+    stage(canvas);
+    await expect(rasterize(layer(1), VIEW, 1)).rejects.toThrow('link');
+    expect(getExtension).toHaveBeenCalledWith('WEBGL_lose_context');
+    expect(loseContext).toHaveBeenCalledOnce();
+    expect(canvas.width).toBe(0);
+    expect(canvas.height).toBe(0);
+  });
+
+  it('loses the context and zeroes the canvas when the canvas gives no image, and throws', async () => {
+    const loseContext = vi.fn();
+    const canvas = { getContext: () => ({ getExtension: () => ({ loseContext }) }), toBlob: (done: (b: null) => void) => done(null), width: 5, height: 5 };
+    stage(canvas);
+    await expect(rasterize(layer(1), VIEW, 1)).rejects.toThrow('no image');
+    expect(loseContext).toHaveBeenCalledOnce();
+    expect(canvas.width).toBe(0);
   });
 });
 

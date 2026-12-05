@@ -72,6 +72,12 @@ check('a file outside engine/ui and instances is not read', faults('const c = <c
 check('engine/ui/cards/tiles.ts itself is clean', faults("const c = document.createElement('canvas');", 'engine/ui/cards/tiles.ts').length === 0);
 check('the layer is clean only as that one file', faults("const c = document.createElement('canvas');", 'engine/ui/cards/tileLoop.ts').length === 1);
 
+/* The glass's haze (engine/ui/glass/haze.ts) draws on the canvas field.ts makes, and makes none: a second one planted there fires as an unlisted file. */
+check("a createElement('canvas') planted in haze.ts fires, as a file the list does not name", (() => {
+  const r = canvasFaults({ 'engine/ui/glass/haze.ts': "export const x = () => document.createElement('canvas');" }, CANVASES);
+  return r.some((f) => f.file === 'engine/ui/glass/haze.ts' && f.kind === 'canvas');
+})());
+
 /* ---- the list is exact ---- */
 const listed = { 'instances/x/ui/y/Effect.tsx': { count: 1, why: 'a sprite' } };
 check('a listed file within its count is clean', faults('const c = new OffscreenCanvas(1, 1);', 'instances/x/ui/y/Effect.tsx', listed).length === 0);

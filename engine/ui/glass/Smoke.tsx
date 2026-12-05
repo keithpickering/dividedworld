@@ -36,9 +36,9 @@
  * element that holds a surface's smoke and its text takes useSurfaceStyle's style, so every calm
  * on that text is drawn at the number tools/check-glass-contrast.mjs reads it at.
  */
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
-import type { GlassSurface, LayerColor, SmokeRecipe } from '../types.ts';
+import type { FieldLayer, GlassSurface, LayerColor, SmokeRecipe } from '../types.ts';
 import { useSmokeLevel } from '../appearance.ts';
 import { surfaceCalm } from './apply.ts';
 import { CalmScope, useCalmRegions } from './Calm.tsx';
@@ -136,6 +136,15 @@ export function Smoke({ surface, level: asked, children, holder }: SmokeProps) {
    * A layer not drawn is forgotten, so one that comes back (smoke back from Off, a width class crossed) is read afresh.
    */
   const born = useRef(new Map<string, number>());
+  /* The layers in runs: those lit from the top stand together under the top light's envelope, in the field's order (the guard composites them in it). */
+  const groups = layers.reduce<{ key: string; top: boolean; items: { layer: FieldLayer; i: number }[] }[]>((out, layer, i) => {
+    const top = layer.lit === 'top';
+    const last = out[out.length - 1];
+    if (last && last.top === top) last.items.push({ layer, i });
+    else out.push({ key: `${top ? 'top' : 'floor'}${i}`, top, items: [{ layer, i }] });
+    return out;
+  }, []);
+  const topLight = field.lights?.top;
   const scale = level === 'low' ? LOW : 1;
   if (!recipe || level === 'off') born.current.clear();
   const smoke = (
@@ -144,28 +153,44 @@ export function Smoke({ surface, level: asked, children, holder }: SmokeProps) {
       {recipe && level !== 'off' ? (
         /* Marked drawn once every layer has its raster, so a measurement of the smoke (e2e/glass-text.spec.ts) reads it and not the ground alone. */
         <div className="kb-smoke-layers" data-kb-smoke={surfaces[surface]} data-kb-drawn={layers.every((_, i) => urls[i]) ? '' : undefined}>
-          {layers.map((layer, i) => {
-            const url = urls[i];
-            const key = `${isNarrow ? 'n' : 'w'}${i}`;
-            if (!url) { born.current.delete(key); return null; }
-            if (!born.current.has(key)) born.current.set(key, (typeof performance === 'undefined' ? 0 : performance.now()) / 1000);
-            /* A recipe that names no color for this layer draws none of it: no ink, alpha 0. */
-            const { color, opacity } = colors[i] ?? { color: undefined, opacity: 0 };
-            const { seconds, travel } = layer.drift;
+          {groups.map((group) => {
+            const els = group.items.map(({ layer, i }) => {
+              const url = urls[i];
+              const key = `${isNarrow ? 'n' : 'w'}${i}`;
+              if (!url) { born.current.delete(key); return null; }
+              if (!born.current.has(key)) born.current.set(key, (typeof performance === 'undefined' ? 0 : performance.now()) / 1000);
+              /* A recipe that names no color for this layer draws none of it: no ink, alpha 0. */
+              const { color, opacity } = colors[i] ?? { color: undefined, opacity: 0 };
+              const { seconds, travel } = layer.drift;
+              const style = {
+                width: `${(env.view.width + travel) / at.zoom}px`,
+                height: `${env.view.height / at.zoom}px`,
+                /* The recipe's color and opacity are handed over as values; base.css mixes them, so the engine writes no color. */
+                '--kb-field-ink': color,
+                '--kb-field-alpha': opacity * scale,
+                '--kb-field-mask': `url("${url}")`,
+                '--kb-field-seconds': `${seconds}s`,
+                '--kb-field-travel': `${travel / at.zoom}px`,
+                '--kb-field-delay': `-${born.current.get(key)! % (2 * seconds)}s`,
+                /* A layer inside the top light's element is placed by that element; any other is placed by its own window's place. */
+                ...(group.top ? {} : { '--kb-field-x': `${-at.x}px`, '--kb-field-y': `${-at.y}px` }),
+              } as CSSProperties;
+              return <div key={key} className="kb-smoke-layer" style={style} />;
+            });
+            if (!group.top) return <Fragment key={group.key}>{els}</Fragment>;
+            /*
+             * The layers lit from the top stand in one element the size of the field's window, in the viewport's coordinates, whose static
+             * mask is the top light's envelope across the width: the haze slides through a light that stays put. Below 600px the light spans
+             * the width, so the element is given no place for its light and base.css draws no mask.
+             */
             const style = {
-              width: `${(env.view.width + travel) / at.zoom}px`,
+              width: `${env.view.width / at.zoom}px`,
               height: `${env.view.height / at.zoom}px`,
-              /* The recipe's color and opacity are handed over as values; base.css mixes them, so the engine writes no color. */
-              '--kb-field-ink': color,
-              '--kb-field-alpha': opacity * scale,
-              '--kb-field-mask': `url("${url}")`,
               '--kb-field-x': `${-at.x}px`,
               '--kb-field-y': `${-at.y}px`,
-              '--kb-field-seconds': `${seconds}s`,
-              '--kb-field-travel': `${travel / at.zoom}px`,
-              '--kb-field-delay': `-${born.current.get(key)! % (2 * seconds)}s`,
+              ...(isNarrow || !topLight ? {} : { '--kb-top-at': topLight.at, '--kb-top-spread': topLight.spread }),
             } as CSSProperties;
-            return <div key={key} className="kb-smoke-layer" style={style} />;
+            return <div key={group.key} className="kb-smoke-top" style={style}>{els}</div>;
           })}
         </div>
       ) : null}

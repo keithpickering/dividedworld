@@ -133,7 +133,8 @@ export function useModalLayer({ onClose, returnFocusTo }: Pick<ModalProps, 'onCl
     stack.push(entry);
     stack.sort((a, b) => a.seq - b.seq);
     settle();
-    const first = tabbables(box.current!).find((el) => el !== closeButton.current) ?? closeButton.current;
+    /* With nothing in it to focus, the box itself, which hands focus on to what scrolls in it where it has such a part (glass/Frame.tsx). */
+    const first = tabbables(box.current!).find((el) => el !== closeButton.current) ?? closeButton.current ?? box.current;
     if (isTop(entry)) first?.focus();
     open.current = true;
     return () => {
@@ -172,9 +173,11 @@ export function useModalLayer({ onClose, returnFocusTo }: Pick<ModalProps, 'onCl
       const at = document.activeElement;
       /* Inside what stands beside the box (the Lens), Tab is that element's own. */
       if (at instanceof Node && beside.current?.contains(at)) return;
-      if (!dialog.contains(at)) { e.preventDefault(); head.focus(); }
-      else if (e.shiftKey && at === head) { e.preventDefault(); tail.focus(); }
-      else if (!e.shiftKey && at === tail) { e.preventDefault(); head.focus(); }
+      /* Focus on something before every stop (the box, or the part of a glass frame that scrolls and holds them all) goes round on Shift+Tab, as from the first stop; after every stop, likewise on Tab. */
+      const follows = (a: Node, b: Node) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      if (at === null || !dialog.contains(at)) { e.preventDefault(); head.focus(); }
+      else if (e.shiftKey && (at === head || follows(at, head))) { e.preventDefault(); tail.focus(); }
+      else if (!e.shiftKey && (at === tail || (follows(tail, at) && !tail.contains(at)))) { e.preventDefault(); head.focus(); }
     };
     /* Focus that lands outside (a script, a click through) is brought back in. */
     const onFocus = (e: FocusEvent) => {

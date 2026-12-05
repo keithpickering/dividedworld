@@ -17,16 +17,17 @@ import { fieldRasters, GRACE_MS, type Rasterize } from './field.ts';
 import { Page } from './Page.tsx';
 import { Smoke } from './Smoke.tsx';
 
-const shape = (seed: number, seconds = 28, travel = 120): FieldLayer => ({
-  alpha: [0, 0, 0, 1.8, -0.74], frequency: [0.01, 0.02], octaves: 3, seed, blur: 9, drift: { seconds, travel },
+const shape = (seed: number, seconds = 28, travel = 120, lit: FieldLayer['lit'] = 'floor'): FieldLayer => ({
+  kind: 'soft', lit, scale: [1, 2], seed, cut: [0.3, 0.8], reach: 0.5, base: 0.1, max: 0.5, drift: { seconds, travel },
 });
+const LIGHTS = { top: { at: 0.58, spread: 0.4 }, floor: {} } as const;
 const color = (c: string, opacity: number): LayerColor => ({ color: c, opacity });
 
 /* A field of three layers and one narrow, and two recipes: one with narrow colors of its own, one plain. */
 const glass = {
   keys: { standard: {}, high: {} },
   smoke: {
-    field: { layers: [shape(3, 28, 120), shape(7, 40, 90), shape(9, 60, 60)], narrow: [shape(11, 90, 40)] },
+    field: { layers: [shape(3, 28, 120), shape(7, 40, 90), shape(9, 60, 60)], narrow: [shape(11, 90, 40)], lights: LIGHTS },
     recipes: {
       deep: { colors: [color('#8040ff', 1), color('#00e0ff', 0.55), color('#000000', 0)], narrowColors: [color('#8040ff', 0.6)] },
       calm: { colors: [color('#00e0ff', 0.6), color('#8040ff', 0.4), color('#ff0000', 0.2)] },
@@ -201,10 +202,70 @@ describe('Smoke', () => {
 
   it('draws only the wide layers where the field has no narrow ones, at any width', async () => {
     narrow = true;
-    const bare = { ui: { glass: { ...glass, smoke: { ...glass.smoke, field: { layers: glass.smoke.field.layers } } } } } as unknown as Kayfa;
+    const bare = { ui: { glass: { ...glass, smoke: { ...glass.smoke, field: { layers: glass.smoke.field.layers, lights: LIGHTS } } } } } as unknown as Kayfa;
     const { container } = render(<KayfaProvider value={bare}><Smoke surface="hud" /></KayfaProvider>);
     await ready();
     expect(layers(container)).toHaveLength(3);
+  });
+
+  describe('the top light', () => {
+    /* A field of two layers lit from the top and one from the floor, and a narrow one of each. */
+    const lit = {
+      ...glass,
+      smoke: {
+        ...glass.smoke,
+        field: {
+          layers: [shape(3, 28, 120, 'top'), shape(7, 40, 90, 'top'), shape(9, 60, 60, 'floor')],
+          narrow: [shape(11, 90, 40, 'top'), shape(13, 60, 30, 'floor')],
+          lights: LIGHTS,
+        },
+      },
+    } as unknown as GlassTheme;
+    const topWorld = { ui: { glass: lit } } as unknown as Kayfa;
+    const view = (node: ReactNode) => <KayfaProvider value={topWorld}>{node}</KayfaProvider>;
+    const wrapper = (c: HTMLElement) => c.querySelector<HTMLElement>('.kb-smoke-top');
+
+    it('wraps the layers lit from the top in one element, and leaves a floor layer outside it', async () => {
+      const { container } = render(view(<Smoke surface="hud" />));
+      await ready();
+      const top = wrapper(container)!;
+      expect(top).not.toBeNull();
+      expect(container.querySelectorAll('.kb-smoke-top')).toHaveLength(1);
+      expect([...top.children].map((e) => e.className)).toEqual(['kb-smoke-layer', 'kb-smoke-layer']);
+      const all = layers(container);
+      expect(all).toHaveLength(3);
+      expect(top.contains(all[0]!) && top.contains(all[1]!)).toBe(true);
+      expect(top.contains(all[2]!)).toBe(false);
+    });
+
+    it('hands the wrapper the light\'s place and spread, and the window\'s place, and the layers inside none of their own', async () => {
+      const { container } = render(view(<Smoke surface="hud" />));
+      await ready();
+      const top = wrapper(container)!;
+      expect(top.style.getPropertyValue('--kb-top-at')).toBe('0.58');
+      expect(top.style.getPropertyValue('--kb-top-spread')).toBe('0.4');
+      expect(top.style.getPropertyValue('--kb-field-x')).not.toBe('');
+      const all = layers(container);
+      expect(all[0]!.style.getPropertyValue('--kb-field-x')).toBe('');
+      expect(all[2]!.style.getPropertyValue('--kb-field-x')).not.toBe('');
+    });
+
+    it('draws the wrapper with no light\'s place when the field is narrow: the light spans the width', async () => {
+      narrow = true;
+      const { container } = render(view(<Smoke surface="hud" />));
+      await ready();
+      const top = wrapper(container)!;
+      expect(top).not.toBeNull();
+      expect(top.style.getPropertyValue('--kb-top-at')).toBe('');
+      expect(top.style.getPropertyValue('--kb-top-spread')).toBe('');
+      expect(layers(container)).toHaveLength(2);
+    });
+
+    it('draws no wrapper where no layer is lit from the top', async () => {
+      const { container } = render(inWorld(<Smoke surface="hud" />));
+      await ready();
+      expect(wrapper(container)).toBeNull();
+    });
   });
 
   it('is hidden from the accessibility tree: it says nothing', () => {

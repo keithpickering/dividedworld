@@ -27,6 +27,7 @@ import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
 import { cardOf } from '../../../../engine/ui/story.tsx';
 import { probe } from '../../../../engine/ui/cards/tileLoop.ts';
 import { forceFogLevel } from './Effect.tsx';
+import { storyLater, storyLoop, storyPoll, storyWork } from '../../../../engine/ui/story-moves.ts';
 
 declare global {
   interface Window {
@@ -75,8 +76,6 @@ function useParted(on: boolean, thread: string | null, ready: boolean) {
     if (!on || !ready || thread === null) return;
     /* Where the page cannot measure a line (jsdom's `Range` has no `getClientRects`, as in web/a11y.test.tsx), there is no second line to walk: do nothing, and start no timer. */
     if (typeof Range.prototype.getClientRects !== 'function') return;
-    const timers = new Set<ReturnType<typeof setTimeout>>();
-    let every: ReturnType<typeof setInterval> | undefined;
     const secondLine = () => {
       const words = document.querySelector('#post-43 .kb-act-grid > [data-kb-content-area] [data-kb-words-box]');
       if (!words) return null;
@@ -90,22 +89,31 @@ function useParted(on: boolean, thread: string | null, ready: boolean) {
       }
       return [...tops.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1])[1] ?? null;
     };
-    const run = () => {
-      const area = document.querySelector<HTMLElement>('#post-43 .kb-act-main');
-      const line = secondLine();
-      if (!area || !line) return;
-      for (let i = 0; i < RUN_MOVES; i++) {
-        const timer = setTimeout(() => {
-          /* A finished timer leaves the set, so it holds only the ones still to come. */
-          timers.delete(timer);
-          const x = line.left + 60 + (200 * i) / (RUN_MOVES - 1), y = line.top + line.height / 2;
-          area.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', pointerId: 1, isPrimary: true, clientX: x, clientY: y, bubbles: true }));
-        }, i * RUN_STEP_MS);
-        timers.add(timer);
-      }
+    /* The pointer moves on one clock, RUN_STEP_MS a tick: a run's moves are its first RUN_MOVES ticks of every RUN_EVERY_MS, and the line is measured at the first. */
+    const perRun = Math.round(RUN_EVERY_MS / RUN_STEP_MS);
+    let tick = 0;
+    let area: HTMLElement | null = null;
+    let line: { left: number; top: number; height: number } | null = null;
+    const step = () => {
+      const i = tick++ % perRun;
+      if (i === 0) { area = document.querySelector<HTMLElement>('#post-43 .kb-act-main'); line = secondLine(); }
+      if (i >= RUN_MOVES || !area || !line) return;
+      const x = line.left + 60 + (200 * i) / (RUN_MOVES - 1), y = line.top + line.height / 2;
+      area.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', pointerId: 1, isPrimary: true, clientX: x, clientY: y, bubbles: true }));
     };
-    const begin = setTimeout(() => { run(); every = setInterval(run, RUN_EVERY_MS); }, 300);
-    return () => { clearTimeout(begin); clearInterval(every); for (const t of timers) clearTimeout(t); timers.clear(); };
+    /* The first run is a scripted move the story is busy with; the runs after it are a loop, which is not waited on (engine/ui/story-moves.ts). */
+    let first = () => {};
+    let loop = () => {};
+    const begin = storyLater(() => {
+      step();
+      first = storyPoll(() => {
+        step();
+        if (tick < RUN_MOVES) return false;
+        loop = storyLoop(step, RUN_STEP_MS);
+        return true;
+      }, RUN_STEP_MS);
+    }, 300);
+    return () => { begin(); first(); loop(); };
   }, [on, thread, ready]);
 }
 
@@ -139,7 +147,7 @@ function Smoked({ mode, into = 0, long = false, reduced = false, parted = false,
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const [[target], [caster]] = await Promise.all([api.acts(thread, 43, 43), api.acts(thread, 42, 42)]);
       if (!target?.character || !caster?.character) return;
       const fake = api as Fake;
@@ -150,7 +158,7 @@ function Smoked({ mode, into = 0, long = false, reduced = false, parted = false,
         layer: folded ? 2 : 1, live: true, config: { color: COLOR }, message: 'Smoke out', at: now - into * DAY, ends: new Date(now + (3 - into) * DAY).toISOString(),
       });
       if (live) setSeeded(thread);
-    })();
+    })());
     return () => { live = false; };
   }, [api, instance, thread, into, long, folded]);
   useParted(parted, thread, seeded === thread);

@@ -57,7 +57,7 @@ const BUDGET_FILE = /^instances\/([^/]+)\/ui\/EffectBudget\.board\.stories\.tsx$
  */
 export const CANVASES = {
   /* ---- stay: a canvas that is not a post's size, by what it is for ---- */
-  'engine/ui/glass/field.ts': { count: 1, why: 'rasterizes the glass field\'s SVG noise to a PNG mask, a scratch canvas the size of the field\'s window, drawn once and dropped' },
+  'engine/ui/glass/field.ts': { count: 1, why: 'the WebGL canvas the glass field\'s haze is drawn on (haze.ts\'s drawHaze) and kept as a PNG mask: a scratch canvas the size of the field\'s window, drawn once, its context lost and its size zeroed' },
   'engine/ui/profile-edit/picture.ts': { count: 4, why: 'the avatar editor: a 4 px probe for whether the browser honors a bitmap resize, the shrunk picture it shows, the picture it opens, and the encoded crop' },
   'engine/ui/vending/packLight.ts': { count: 2, why: 'a scratch canvas to read the pixels of a pack\'s art, to light it, and the light\'s own canvas laid over the pack\'s picture (a bare createElement), a bitmap never past the relief\'s 540 by 840' },
   'instances/divided-world/cards/whoops/ConfigForm.tsx': { count: 1, why: 'the ink\'s preview in the card\'s config form, a fixed small box (PREVIEW_BOX)' },

@@ -29,6 +29,7 @@ import { useKayfa } from '../../../../engine/ui/context.tsx';
 import type { Fake } from '../../../../engine/ui/data/fake.ts';
 import { useLocation } from '../../../../engine/ui/router.tsx';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
+import { storyWait, storyWork } from '../../../../engine/ui/story-moves.ts';
 
 type Case = 'one' | 'covered' | 'wider' | 'across' | 'stack' | 'half' | 'reloaded' | 'held' | 'door';
 type Viewer = 'reader' | 'author';
@@ -86,7 +87,7 @@ function Autocorrected({ shown, viewer, mode, reduced }: Args) {
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const [[author], [caster]] = await Promise.all([api.acts(thread, 41, 41), api.acts(thread, 42, 42)]);
       if (!author?.character || !caster?.character) return;
       const fake = api as Fake;
@@ -104,7 +105,7 @@ function Autocorrected({ shown, viewer, mode, reduced }: Args) {
         fake.signInAs(account);
       }
       if (live) setSeeded(thread);
-    })().catch((e: unknown) => { console.error('the Autocorrect story could not be seeded', e); });
+    })()).catch((e: unknown) => { console.error('the Autocorrect story could not be seeded', e); });
     return () => { live = false; };
   }, [api, instance, thread, shown, viewer]);
   return <Frame>{thread && seeded === thread ? <LoadedThread thread={thread} /> : <div aria-busy="true" />}</Frame>;
@@ -124,7 +125,7 @@ const phone = { parameters: { moment: '02-phone' } } as const;
 const PICK = 0.6;
 const CORNER_DELAY_MS = 150;
 const PICK_MS = 1000;
-const wait = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms); });
+const wait = storyWait;
 
 /** The author presses the first strip's left end and holds it to `PICK`, then stops the frames so the hold stays there. */
 const holdPick: Story['play'] = async ({ canvasElement }) => {

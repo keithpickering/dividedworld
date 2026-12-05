@@ -15,7 +15,7 @@
  * so its line wraps once more and the Boss's item under it stands a further 32px lower (47px in all).
  */
 import type { BoardManifest } from '../board-match.ts';
-import { withMoves, type Moves } from '../board-moves.ts';
+import { NEON_INK, withMoves, type Moves } from '../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '04-season-news',
@@ -79,4 +79,9 @@ const SCALES: Moves = {
   'item-boss': { x: 4, y: 5, width: -4, height: -2 },
 };
 
-export default withMoves(manifest, SCALES);
+/** What stands in the dark ink on a cyan fill, #00080a where the board draws #03141a: the glass look's contrast fix to `--kb-glass-ink-neon` (e2e/board-moves.ts's NEON_INK; docs/plans/2026-12-03-glass-language-design.md section 12). */
+const INK: Moves = {
+  'tab-news': { color: NEON_INK },
+};
+
+export default withMoves(withMoves(manifest, SCALES), INK);

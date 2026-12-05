@@ -14,6 +14,7 @@ import { useKayfa } from '../../../../engine/ui/context.tsx';
 import type { Fake } from '../../../../engine/ui/data/fake.ts';
 import { useLocation } from '../../../../engine/ui/router.tsx';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
+import { storyWork } from '../../../../engine/ui/story-moves.ts';
 
 interface Args {
   readonly mode: 'light' | 'dark';
@@ -39,12 +40,12 @@ function Folded({ mode, reduced = false }: Args) {
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const [[target], [caster]] = await Promise.all([api.acts(thread, 41, 41), api.acts(thread, 42, 42)]);
       if (!target || !caster?.character) return;
       (api as Fake).seed.card(caster.character, target.id, 'below-the-fold', { layer: 1, live: true, config: {}, message: 'Below the fold' });
       if (live) setSeeded(thread);
-    })();
+    })());
     return () => { live = false; };
   }, [api, thread]);
   return <Frame>{thread && seeded === thread ? <LoadedThread thread={thread} /> : <div aria-busy="true" />}</Frame>;

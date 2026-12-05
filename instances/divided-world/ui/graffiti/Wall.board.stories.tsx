@@ -14,13 +14,14 @@
  * instances/divided-world/cards/sponge/voice.ts and the levels in instances/divided-world/ui/sounds.ts.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import type { Fake } from '../../../../engine/ui/data/fake.ts';
 import { Frame } from '../../../../engine/ui/frame/Frame.tsx';
 import { useLocation } from '../../../../engine/ui/router.tsx';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
 import type { Can, Cap } from '../../cards/graffiti.ts';
+import { storyLater, storyWork, useStoryMove } from '../../../../engine/ui/story-moves.ts';
 
 const MINUTE = 60_000;
 /** The box the seeded strokes are drawn in, in ems (a body three times as wide as it is tall, at the board's 15px); the cells they cover are shares of the box, so any body reads the same figure. */
@@ -52,7 +53,7 @@ function useSeeded(thread: string | null, post: number): boolean {
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const fake = api as Fake;
       /* Every card met, so no callout hangs off a mark. */
       for (const c of instance.cards) await api.meetCard(c.key);
@@ -70,7 +71,7 @@ function useSeeded(thread: string | null, post: number): boolean {
       if (covered === undefined || Math.floor(covered / 100) !== 31) throw new Error(`the Graffiti wall story's wall is ${covered === undefined ? 'unread' : `${Math.floor(covered / 100)}%`}, not 31%`);
       if (live) setReady(true);
       /* A seed or a draw refused leaves the story loading (aria-busy), and says why, rather than drawing a state its name does not. */
-    })().catch((e: unknown) => { console.error('the Graffiti wall story could not be seeded', e); });
+    })()).catch((e: unknown) => { console.error('the Graffiti wall story could not be seeded', e); });
     return () => { live = false; };
   }, [api, instance, thread, post]);
   return ready;
@@ -81,41 +82,40 @@ function useSeeded(thread: string | null, post: number): boolean {
  * surface holds a pointer it was never given, so it is handed a capture that does nothing (the real one needs a pointer the browser knows).
  */
 function Look({ drawing, post: n }: { readonly drawing: boolean; readonly post: number }) {
-  useEffect(() => {
+  const tiled = useRef(false);
+  const moves = useRef<(() => void)[]>([]);
+  /* The stroke's moves are cancelled when the story is left. */
+  useEffect(() => () => { for (const cancel of moves.current) cancel(); moves.current = []; }, []);
+  useStoryMove(() => {
     /* The phone's toolbar is fixed to the foot, so the post is put at the top of the window above it. */
     const place: ScrollLogicalPosition = window.matchMedia?.('(max-width: 719px)').matches ? 'start' : 'center';
-    let tiled = false;
-    const moves: ReturnType<typeof setTimeout>[] = [];
-    const timer = setInterval(() => {
-      const post = document.getElementById(`post-${n}`);
-      if (!post) return;
-      if (!drawing) {
-        clearInterval(timer);
-        post.scrollIntoView?.({ block: place });
-        return;
-      }
-      if (!tiled) {
-        const tile = post.querySelector<HTMLElement>('.kb-graffiti-draw');
-        if (!tile) return;
-        post.scrollIntoView?.({ block: place });
-        tile.click();
-        tiled = true;
-        return;
-      }
-      const surface = post.querySelector<HTMLElement>('[data-kb-draw-surface]');
-      /* jsdom, where the stories are swept for accessibility, has no pointer events; the story rests at the open toolbar there. */
-      if (!surface || typeof PointerEvent !== 'function') return;
-      clearInterval(timer);
-      surface.setPointerCapture = () => {};
-      const r = surface.getBoundingClientRect();
-      const at = (x: number, y: number, type: string) => surface.dispatchEvent(new PointerEvent(type, {
-        bubbles: true, cancelable: true, pointerId: 7, pointerType: 'mouse', button: 0, buttons: 1, clientX: r.left + x * r.width, clientY: r.top + y * r.height,
-      }));
-      const path = wave(0.72, 0.58, 0.9, 0.16, 16);
-      path.forEach(([x, y], i) => moves.push(setTimeout(() => at(x, y, i === 0 ? 'pointerdown' : 'pointermove'), i * 30)));
-    }, 100);
-    return () => { clearInterval(timer); for (const m of moves) clearTimeout(m); };
-  }, [drawing, n]);
+    const post = document.getElementById(`post-${n}`);
+    if (!post) return false;
+    if (!drawing) {
+      post.scrollIntoView?.({ block: place });
+      return true;
+    }
+    if (!tiled.current) {
+      const tile = post.querySelector<HTMLElement>('.kb-graffiti-draw');
+      if (!tile) return false;
+      post.scrollIntoView?.({ block: place });
+      tile.click();
+      tiled.current = true;
+      return false;
+    }
+    const surface = post.querySelector<HTMLElement>('[data-kb-draw-surface]');
+    /* jsdom, where the stories are swept for accessibility, has no pointer events; the story rests at the open toolbar there. */
+    if (!surface) return false;
+    if (typeof PointerEvent !== 'function') return true;
+    surface.setPointerCapture = () => {};
+    const r = surface.getBoundingClientRect();
+    const at = (x: number, y: number, type: string) => surface.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId: 7, pointerType: 'mouse', button: 0, buttons: 1, clientX: r.left + x * r.width, clientY: r.top + y * r.height,
+    }));
+    const path = wave(0.72, 0.58, 0.9, 0.16, 16);
+    path.forEach(([x, y], i) => moves.current.push(storyLater(() => at(x, y, i === 0 ? 'pointerdown' : 'pointermove'), i * 30)));
+    return true;
+  }, [drawing, n], 100);
   return null;
 }
 
