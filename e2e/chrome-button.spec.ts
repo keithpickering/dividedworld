@@ -68,3 +68,41 @@ test.describe('aria-disabled', () => {
     expect(aria).toEqual(native);
   });
 });
+
+test.describe('a slanted button (the period-themes plan, Task 1)', () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  test('--kb-button-skew slants the box, the label stands upright, a small button is still a 24px target and the ring shows', async ({ page }) => {
+    await openThread(page);
+    await page.evaluate(() => document.documentElement.style.setProperty('--kb-button-skew', '-14deg'));
+    const quote = page.getByRole('button', { name: 'Quote' }).first();
+    // Task 2 writes this markup (BoardButton); until a page uses it, wrap the label the way it will.
+    await quote.evaluate((e) => { if (!e.querySelector('.kb-button-label')) { const l = document.createElement('span'); l.className = 'kb-button-label'; l.append(...e.childNodes); e.append(l); } });
+    const matrix = (sel: string) => quote.evaluate((e, s) => {
+      const el = s === 'self' ? e : e.querySelector(s)!;
+      const t = new DOMMatrix(getComputedStyle(el).transform === 'none' ? undefined : getComputedStyle(el).transform);
+      return { a: t.a, b: t.b, c: t.c, d: t.d };
+    }, sel);
+    const box = await matrix('self');
+    expect(box.c, 'the button\'s box leans (skewX(-14deg) has c = tan(-14deg))').toBeCloseTo(Math.tan((-14 * Math.PI) / 180), 3);
+    const label = await quote.evaluate((e) => {
+      // The label's net transform is the product of every ancestor's, up to the button.
+      let m = new DOMMatrix();
+      const chain: Element[] = [];
+      for (let n: Element | null = e.querySelector('.kb-button-label'); n && n !== e.parentElement; n = n.parentElement) chain.unshift(n);
+      for (const n of chain) { const t = getComputedStyle(n).transform; if (t !== 'none') m = m.multiply(new DOMMatrix(t)); }
+      return { c: m.c, a: m.a, d: m.d };
+    });
+    expect(label.c, 'the label is slanted back to upright').toBeCloseTo(0, 3);
+    expect(label.a).toBeCloseTo(1, 3);
+    expect(label.d).toBeCloseTo(1, 3);
+
+    const size = await quote.evaluate((e) => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height, h0: (e as HTMLElement).offsetHeight, w0: (e as HTMLElement).offsetWidth }; });
+    expect(size.h0, 'target height').toBeGreaterThanOrEqual(24);
+    expect(size.w0, 'target width').toBeGreaterThanOrEqual(24);
+    await quote.focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    expect(await quote.evaluate((e) => { const c = getComputedStyle(e); return `${c.outlineStyle} ${c.outlineWidth}`; })).toBe('solid 2px');
+  });
+});

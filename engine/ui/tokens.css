@@ -210,6 +210,49 @@
      contrast.ts holds the label on it at 4.5:1. */
   --kb-button-disabled-bg: var(--kb-bg);
   --kb-button-disabled-fg: var(--kb-muted);
+  /*
+   * The period-themes tokens (docs/plans/2026-12-05-period-themes-design.md): each default draws what the board drew before it existed.
+   * The logo's face, weight, slant and case; every second word of the name; an outline drawn under the fill; a rule under the name.
+   */
+  --kb-font-logo: var(--kb-font-heading);
+  --kb-logo-weight: bold;
+  --kb-logo-style: normal;
+  --kb-logo-case: uppercase;
+  --kb-logo-fg-2: var(--kb-logo-fg);
+  --kb-logo-weight-2: var(--kb-logo-weight);
+  --kb-logo-edge-width: 0px;
+  --kb-logo-edge-color: currentColor;
+  --kb-logo-rule: 0 none;
+  /* The banner's padding above and below its words (the base rule's; at a desk and on a phone the banner takes 10px less, and the front
+     door on a phone 2px less, so a theme's change moves every width alike: frame.css); the scene drawn along its foot (layers of inline SVG with their own position, size
+     and repeat), and how far the foot is lowered so the words stand above it. */
+  --kb-banner-pad: 16px;
+  --kb-banner-scene: none;
+  --kb-banner-scene-clear: 0px;
+  /* A table's two top corners (the bottom two are --kb-radius). */
+  --kb-table-radius-tl: var(--kb-radius);
+  --kb-table-radius-tr: var(--kb-radius);
+  /* The button's face, slant, edge width (--kb-button-edge may hold one to four colors), padding and skew; its glyph is hidden until a
+     theme sets --kb-button-glyph to inline-grid, and sits in a disc of its own. */
+  --kb-button-font: var(--kb-font-body);
+  --kb-button-style: normal;
+  --kb-button-edge-width: 1px;
+  --kb-button-pad: 0.35em 0.9em;
+  --kb-button-pad-small: 0.25em 0.6em;
+  --kb-button-skew: 0deg;
+  --kb-button-glyph: none;
+  --kb-button-disc-size: 1em;
+  --kb-button-disc-radius: 0px;
+  --kb-button-disc-bg: transparent;
+  --kb-button-disc-fg: currentColor;
+  --kb-button-disc-edge: transparent;
+  /* A theme's own drawing of each thread state (an inline SVG), which of the theme's drawing and the engine's folder shows. */
+  --kb-folder-old: none;
+  --kb-folder-new: none;
+  --kb-folder-hot: none;
+  --kb-folder-new-hot: none;
+  --kb-folder-art: none;
+  --kb-folder-own: inline-block;
   /* The folder and nav icons (Task 5): black and white, following the mode. */
   --kb-icon-ink: var(--kb-fg);
   --kb-icon-back: var(--kb-bg);

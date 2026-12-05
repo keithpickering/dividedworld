@@ -167,6 +167,13 @@ describe('the banner: the board\'s own', () => {
     expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
     expect(screen.getByRole('main')).toHaveTextContent('page');
   });
+  test('the logo\'s accessible name is the site name, and each word of it is its own element (a theme may color every second word)', () => {
+    setup();
+    const logo = within(screen.getByRole('banner')).getByRole('link', { name: 'Divided World' });
+    expect(logo).toHaveClass('kb-logo');
+    expect([...logo.children].map((c) => c.textContent)).toEqual(['Divided', 'World']);
+    expect(logo.textContent).toBe('Divided World');
+  });
   test('each nav link carries its aria-hidden icon and keeps its name', async () => {
     setup();
     const nav = screen.getByRole('navigation', { name: 'Main' });

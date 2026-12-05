@@ -27,3 +27,47 @@ test('desk: the banner is the same height with the search box and without it', a
   expect([signedIn.search, signedOut.search]).toEqual([true, false]);
   expect(signedOut.height).toBe(signedIn.height);
 });
+
+/**
+ * A theme's scene (--kb-banner-scene, the period-themes plan, Task 1) is drawn along the banner's foot, and --kb-banner-scene-clear lowers
+ * the foot by that much so every word stands above the strip it draws, at a desk, at a phone's width and at 200% text size.
+ */
+const SCENE = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="44"><rect width="8" height="44" fill="green"/></svg>')}") left bottom / auto 44px repeat-x`;
+
+async function footAndWords(page: Page, scene: boolean): Promise<{ foot: number; words: number[]; strip: number }> {
+  await page.goto(WITH_SEARCH);
+  await expect(page.locator('.kb-banner')).toBeVisible();
+  if (scene) await page.evaluate((s) => { document.documentElement.style.setProperty('--kb-banner-scene', s); document.documentElement.style.setProperty('--kb-banner-scene-clear', '44px'); }, SCENE);
+  return page.evaluate(() => {
+    const banner = document.querySelector('.kb-banner')!.getBoundingClientRect();
+    const bottoms = ['.kb-logo', '.kb-tagline', '.kb-address', '.kb-banner-search']
+      .flatMap((s) => { const e = document.querySelector(`.kb-banner ${s}`); return e && e.getBoundingClientRect().height > 0 ? [e.getBoundingClientRect().bottom] : []; });
+    return { foot: banner.bottom, words: bottoms, strip: banner.bottom - 1 - 44 };
+  });
+}
+
+for (const [name, size, zoom] of [['desk', { width: 1440, height: 1000 }, false], ['phone', { width: 390, height: 800 }, false], ['200% text', { width: 1440, height: 1000 }, true]] as const) {
+  test(`${name}: a scene lowers the banner's foot by its clear and every word ends above the strip`, async ({ page }) => {
+    await page.setViewportSize(size);
+    if (zoom) await page.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '200%'; }); });
+    const plain = await footAndWords(page, false);
+    const scened = await footAndWords(page, true);
+    expect(scened.foot - plain.foot, 'the foot is lowered by the clear').toBeCloseTo(44, 0);
+    expect(scened.words.length).toBeGreaterThanOrEqual(2);
+    for (const bottom of scened.words) expect(bottom, 'a word\'s box ends above the strip').toBeLessThanOrEqual(scened.strip + 0.5);
+  });
+}
+
+/**
+ * --kb-banner-pad (the period-themes plan, Task 1) moves the banner's padding above and below its words at every width: each width's own
+ * padding is the token's default less a fixed step, so a theme that sets 12px in place of 16px takes 4px off the top and the foot alike.
+ */
+for (const [name, size] of [['desk', { width: 1440, height: 1000 }], ['phone', { width: 390, height: 800 }]] as const) {
+  test(`${name}: --kb-banner-pad moves the banner's padding above and below its words`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const plain = await bannerHeight(page, WITH_SEARCH);
+    await page.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.setProperty('--kb-banner-pad', '12px'); }); });
+    const tighter = await bannerHeight(page, WITH_SEARCH);
+    expect(plain.height - tighter.height, 'four pixels off the top and four off the foot').toBe(8);
+  });
+}

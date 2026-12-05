@@ -34,13 +34,14 @@
    * The banner and the boards' bar are one block (the board-look design): the banner's ground, then the bar's, one frame round both.
    * A theme's art (BannerArt, engine/ui/types.ts: the root's --kb-banner-art-* properties, set by applyAppearance) is tiled across the
    * banner's foot over that ground, still where motion is reduced, and the foot is lowered by its `clear` so the words stand above it
-   * on the ground contrast.ts holds them on; every rule that sets the banner's padding adds it. With no art the layer is none and the
-   * foot is the banner's own.
+   * on the ground contrast.ts holds them on; every rule that sets the banner's padding adds it. A theme's scene (--kb-banner-scene, layers
+   * of inline SVG) lies between the art and the ground, and its own clear lowers the foot the same way: the larger of the two is added. With
+   * no art and no scene the layers are none and the foot is the banner's own.
    */
   --kb-banner-art-now: var(--kb-banner-art-moving);
-  background: var(--kb-banner-art-now, none) left bottom / auto var(--kb-banner-art-height, 0px) repeat-x, var(--kb-banner-bg);
+  background: var(--kb-banner-art-now, none) left bottom / auto var(--kb-banner-art-height, 0px) repeat-x, var(--kb-banner-scene), var(--kb-banner-bg);
   border: 1px solid var(--kb-frame);
-  padding: 16px 18px calc(16px + var(--kb-banner-art-clear, 0px));
+  padding: var(--kb-banner-pad) 18px calc(var(--kb-banner-pad) + max(var(--kb-banner-art-clear, 0px), var(--kb-banner-scene-clear)));
   margin-top: 18px;
   /* The banner and the bar under it are one box: the banner takes the top corners, the bar the bottom ones. */
   border-radius: var(--kb-radius) var(--kb-radius) 0 0;
@@ -160,12 +161,22 @@
    * the window.
    */
   overflow-wrap: anywhere;
-  font: bold var(--kb-size-logo) / var(--kb-logo-leading) var(--kb-font-heading);
+  font: var(--kb-logo-style) var(--kb-logo-weight) var(--kb-size-logo) / var(--kb-logo-leading) var(--kb-font-logo);
   letter-spacing: var(--kb-logo-spacing);
-  text-transform: uppercase;
+  text-transform: var(--kb-logo-case);
   text-decoration: none;
   color: var(--kb-logo-fg);
   text-shadow: var(--kb-logo-shadow);
+  /* An outline under the fill, so the letters keep their full weight (a theme sets the width). */
+  -webkit-text-stroke: var(--kb-logo-edge-width) var(--kb-logo-edge-color);
+  paint-order: stroke fill;
+  border-bottom: var(--kb-logo-rule);
+}
+
+/* Every second word of the name may take a color and weight of its own (Frame.tsx, logoWords). */
+.kb-logo-word:nth-child(even) {
+  color: var(--kb-logo-fg-2);
+  font-weight: var(--kb-logo-weight-2);
 }
 
 .kb-nav {
@@ -244,8 +255,9 @@
 @media (min-width: 40.0625em) {
   .kb-banner {
     align-items: center;
-    /* The foot lowered by the theme's art, if any (.kb-banner above). */
-    padding-block: 6px calc(6px + var(--kb-banner-art-clear, 0px));
+    /* The foot lowered by the theme's art or scene, if any (.kb-banner above). The padding is --kb-banner-pad less 10px (6px by default),
+     * floored at 0, so a theme's padding moves it here as at every width. */
+    padding-block: max(0px, var(--kb-banner-pad) - 10px) calc(max(0px, var(--kb-banner-pad) - 10px) + max(var(--kb-banner-art-clear, 0px), var(--kb-banner-scene-clear)));
   }
 }
 
@@ -2024,7 +2036,7 @@ button.kb-hud-secret:focus-visible {
 @media (max-width: 40em) {
   .kb-banner {
     align-items: center;
-    padding: 6px 16px calc(6px + var(--kb-banner-art-clear, 0px));
+    padding: max(0px, var(--kb-banner-pad) - 10px) 16px calc(max(0px, var(--kb-banner-pad) - 10px) + max(var(--kb-banner-art-clear, 0px), var(--kb-banner-scene-clear)));
     /* The bar under it is hidden until the menu opens: the banner stands alone and takes all four corners. */
     border-radius: var(--kb-radius);
   }

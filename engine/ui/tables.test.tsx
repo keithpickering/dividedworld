@@ -66,12 +66,28 @@ describe('the period table (board-look plan, Task 3)', () => {
   });
   test('the banner and the boards\' bar are one block on their tokens', () => {
     /* The theme's art, if any, lies over the banner's ground (BannerArt); the ground is still the token. */
-    expect(rules(frame, '.kb-banner').join(';')).toMatch(/background:\s*var\(--kb-banner-art-now, none\)[^;]*repeat-x, var\(--kb-banner-bg\)/);
+    expect(rules(frame, '.kb-banner').join(';')).toMatch(/background:\s*var\(--kb-banner-art-now, none\)[^;]*repeat-x, var\(--kb-banner-scene\), var\(--kb-banner-bg\)/);
     expect(rules(frame, '.kb-logo').join(';')).toMatch(/color:\s*var\(--kb-logo-fg\)[^]*text-shadow:\s*var\(--kb-logo-shadow\)/);
     expect(rules(frame, '.kb-nav').join(';')).toMatch(/background:\s*var\(--kb-nav-bg\)/);
     expect(rules(frame, '.kb-nav a:focus-visible').join(';')).toMatch(/outline-color:\s*var\(--kb-nav-fg\)/);
     expect(rules(frame, '.kb-nav a:hover').join(';')).toMatch(/color:\s*var\(--kb-nav-hover\)/);
     expect(rules(frame, '.kb-nav a:visited').join(';')).toMatch(/color:\s*var\(--kb-nav-fg\)/);
+  });
+  test('the table tokens round the table and its four corner cells and nothing a post\'s words draw (the ORIGIN box, a quote, code, a spoiler)', () => {
+    const sheets = [
+      'engine/ui/base.css', 'engine/ui/frame/frame.css', 'engine/ui/tokens.css',
+      ...fs.readdirSync('engine/ui', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.css')).map((f) => `engine/ui/${f}`),
+    ].filter((f, i, a) => a.indexOf(f) === i);
+    const users: string[] = [];
+    for (const f of sheets) {
+      for (const m of css(f).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        if (/var\(--kb-table-radius-/.test(m[2]!)) users.push(`${f}: ${m[1]!.trim()}`);
+      }
+    }
+    expect(users.every((u) => /\.kb-table\b/.test(u)), users.join('\n')).toBe(true);
+    expect(users.length).toBeGreaterThanOrEqual(3);
+    expect(rules(base, '.kb-table').join(';')).toMatch(/border-radius:\s*var\(--kb-table-radius-tl\) var\(--kb-table-radius-tr\) var\(--kb-radius\) var\(--kb-radius\)/);
+    expect(tokens).toMatch(/--kb-table-radius-tl:\s*var\(--kb-radius\)/);
   });
   test('the badges wrap rather than run past the page', () => {
     expect(rules(frame, '.kb-badges').join(';')).toMatch(/flex-wrap:\s*wrap/);
