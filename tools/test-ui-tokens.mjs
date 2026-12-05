@@ -14,6 +14,7 @@
  * The world labels have their own block: `fires` leaves a world fault out, so the literal cases above
  * stay about literals, and `world` reads only the world faults.
  */
+import fs from 'node:fs';
 import * as ui from './check-ui-tokens.mjs';
 
 const { boardNames, tokenFaults, treeFiles, worldFaults, worldSections } = ui;
@@ -432,6 +433,12 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
   const rf = face('.a { font: var(--kb-glass-type-heading); font-family: var(--kb-glass-font-body); }');
   check('a block that sets a display role and then a family fires', rf.length === 1 && rf[0].prop === 'font-family', JSON.stringify(rf));
   check('a body role with a weight of its own is clean', face('.a { font: var(--kb-glass-type-title); font-weight: var(--kb-glass-weight-quiet); }').length === 0);
+  {
+    /* The display roles are read from tokens.css, never listed: a glass whose title role is in the display face holds the title to the rule too. */
+    const tokens = fs.readFileSync(new URL('../engine/ui/glass/tokens.css', import.meta.url), 'utf8').replace(/(--kb-glass-type-title:[^;]*)var\(--kb-glass-font-body\)/, '$1var(--kb-glass-font-display)');
+    const moved = tokenFaults({ 'engine/ui/glass/tokens.css': tokens, 'engine/ui/x/tier.css': g('.a { font: var(--kb-glass-type-title); font-weight: var(--kb-glass-weight-quiet); }') }, { objects: {}, computed: [], whole: false }).filter((f) => f.tier && f.face);
+    check('a role moved to the display face in tokens.css is held as a display role (the roles are read, not listed)', tokens.includes('--kb-glass-type-title:') && /--kb-glass-type-title:[^;]*--kb-glass-font-display/.test(tokens) && moved.length === 1 && moved[0].prop === 'font-weight', JSON.stringify(moved));
+  }
   check('a display role with a size of its own is clean', face('.a { font: var(--kb-glass-type-heading); font-size: clamp(1px, 2cqi, var(--kb-glass-type-heading-size)); }').length === 0);
   const scr = (src) => tokenFaults({ 'engine/ui/x/o.tsx': src }, { objects: {}, computed: [], whole: false }).filter((f) => f.face);
   check('a comment in a script that names the face is clean', scr('// the display face is --kb-glass-font-display\n/* and --kb-glass-weight-display */\nconst a = 1;').length === 0, JSON.stringify(scr('// --kb-glass-font-display\nconst a = 1;')));

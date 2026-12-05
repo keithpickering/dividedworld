@@ -71,8 +71,8 @@
  *
  * The display face carries its own weight (docs/plans/2026-12-03-glass-scales-plan.md, Weights): text is set in the
  * display face only by the `.kb-glass-display` or `.kb-glass-display-face` class (engine/ui/glass/base.css) or by a role whose
- * face is the display face, and those alone set its weight. A block that sets a display role (display, headline, heading,
- * subhead) with `font:` sets no `font-weight` or `font-family` after it. A declaration of any property (a custom property and the `font` shorthand
+ * face is the display face, and those alone set its weight. A block that sets a display role (one whose shorthand in
+ * engine/ui/glass/tokens.css is in the display face, read by `displayRoles`) with `font:` sets no `font-weight` or `font-family` beside it. A declaration of any property (a custom property and the `font` shorthand
  * included, so a custom property that feeds either is caught where it names it) outside engine/ui/glass/base.css and
  * the names file that reads `--kb-glass-font-display` or `--kb-glass-weight-display` is a fault (`faceFaults`); so is a
  * string in a script that names either (engine/ui/glass/apply.ts, which writes the weight from glass.json, is the one
@@ -332,11 +332,21 @@ const FACE_HOME = /^engine\/ui\/glass\/(?:base\.css|apply\.ts)$/;
 const FACE_WHY = 'the display face is set only by the .kb-glass-display or .kb-glass-display-face class (engine/ui/glass/base.css) or by a role whose face is the display face (font: var(--kb-glass-type-<role>)), which carry its weight; no other rule names the face or its weight';
 
 /**
+ * The roles whose font shorthand in engine/ui/glass/tokens.css is set in the display face, read from the file so a role
+ * moved to or from the face is held without a second list.
+ * @param {string} tokens the text of engine/ui/glass/tokens.css
+ * @returns {string[]}
+ */
+export function displayRoles(tokens) {
+  return [...blankComments(tokens).matchAll(/--kb-glass-type-([a-z]+)\s*:([^;]*);/g)].filter((m) => /var\(\s*--kb-glass-font-display\s*\)/.test(m[2])).map((m) => m[1]);
+}
+
+/**
  * Every declaration of a stylesheet that names the display face or its weight, `{ file, line, literal, why, prop, tier: true, face: true }`.
  * @param {string} file
  * @param {string} text
  */
-export function faceFaults(file, text) {
+export function faceFaults(file, text, roles = displayRoles(readTree('engine/ui/glass/tokens.css'))) {
   if (FACE_HOME.test(file)) return [];
   const bare = blankComments(text);
   const out = [];
@@ -345,14 +355,14 @@ export function faceFaults(file, text) {
       out.push({ file, line: bare.slice(0, d.at).split('\n').length, literal: m, why: `${d.prop} names ${m}; ${FACE_WHY}`, prop: d.prop.toLowerCase(), tier: true, face: true });
     }
   }
-  /* A display role carries its face and its weight: a family or a weight written after it in the same block is a second place that sets them. */
+  /* A display role carries its face and its weight: a family or a weight beside it in the same block is a second place that sets them. */
   const decls = declarations(bare);
   for (const d of decls) {
-    const role = d.prop.toLowerCase() === 'font' && /var\(\s*--kb-glass-type-(?:display|headline|heading|subhead)\s*\)/.exec(d.value);
+    const role = d.prop.toLowerCase() === 'font' && roles.length > 0 && new RegExp(`var\\(\\s*--kb-glass-type-(?:${roles.join('|')})\\s*\\)`).exec(d.value);
     if (!role) continue;
     for (const o of decls) {
       const prop = o.prop.toLowerCase();
-      if (o.block === d.block && (prop === 'font-weight' || prop === 'font-family')) out.push({ file, line: bare.slice(0, o.at).split('\n').length, literal: `${prop}: ${o.value.trim()}`, why: `${prop} follows the display role ${role[0]} in one block; a role carries its face and its weight, so remove the ${prop}`, prop, tier: true, face: true });
+      if (o.block === d.block && (prop === 'font-weight' || prop === 'font-family')) out.push({ file, line: bare.slice(0, o.at).split('\n').length, literal: `${prop}: ${o.value.trim()}`, why: `${prop} sits beside the display role ${role[0]} in one block; a role carries its face and its weight, so remove the ${prop}`, prop, tier: true, face: true });
     }
   }
   return out;
@@ -853,18 +863,19 @@ export function tokenFaults(files, lists = {}) {
   /* The board's names come from engine/ui/tokens.css: from the files given when it is among them, else from the tree. */
   const board = boardNames(files['engine/ui/tokens.css'] ?? fs.readFileSync(path.join(repoRoot, 'engine/ui/tokens.css'), 'utf8'));
   const names = glassNames(files['engine/ui/glass/tokens.css'] ?? readTree('engine/ui/glass/tokens.css'), files['engine/ui/glass/base.css'] ?? readTree('engine/ui/glass/base.css'));
+  const roles = displayRoles(files['engine/ui/glass/tokens.css'] ?? readTree('engine/ui/glass/tokens.css'));
   for (const [file, text] of Object.entries(files)) {
     if (!SOURCE.test(file) || EXEMPT.test(file)) continue;
     if (file.endsWith('.css')) {
       out.push(...cssFaults(file, text), ...worldFaults(file, text, board));
-      if (!(file in objects)) out.push(...tierFaults(file, text, names, computed.filter((e) => e.file === file)), ...faceFaults(file, text));
+      if (!(file in objects)) out.push(...tierFaults(file, text, names, computed.filter((e) => e.file === file)), ...faceFaults(file, text, roles));
     } else {
       out.push(...scriptFaults(file, text, names).filter((f) => !f.tier || !(file in objects)));
       if (!(file in objects) && !FACE_HOME.test(file)) {
         const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
-        /* Strings and templates only, so a comment that mentions a token is never read. */
+        /* Strings and templates only, so a comment that mentions a token is never read (nor is JSX text, which no style reads). A template's fault is on the line it starts. */
         const visit = (node) => {
-          const s = ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) ? node.text : ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node) ? node.text : ts.isJsxText(node) ? null : null;
+          const s = ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) ? node.text : ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node) ? node.text : null;
           if (s !== null) for (const m of new Set(s.match(FACE_NAMES) ?? [])) out.push({ file, line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, literal: m, why: `a script names ${m}; ${FACE_WHY}`, prop: 'a string', tier: true, face: true });
           ts.forEachChild(node, visit);
         };
