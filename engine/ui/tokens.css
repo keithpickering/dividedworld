@@ -155,6 +155,9 @@
   /* The ring on the column-title band, which has a ground of its own that the page's focus color may not stand out on. */
   --kb-head-focus: var(--kb-focus);
   --kb-head-shadow: none;
+  /* The small band behind the current page number in a pager. It is the column head's bar and words unless a theme draws it otherwise, as a head's mark (a block at its left end) fits a head and not a page number. */
+  --kb-pager-here-bg: var(--kb-head-bg);
+  --kb-pager-here-fg: var(--kb-head-fg);
   --kb-bar-bg: var(--kb-bg);
   --kb-bar-fg: var(--kb-fg);
   --kb-bar-shadow: none;

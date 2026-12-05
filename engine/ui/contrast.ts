@@ -296,6 +296,7 @@ export const PAIRS: readonly (readonly [string, string, number, string])[] = [
     ['--kb-link-hover', row, 4.5, `hovered links on table row ${i + 1}`],
   ]),
   ['--kb-head-fg', '--kb-head-bg', 4.5, 'column head text on the head band'],
+  ['--kb-pager-here-fg', '--kb-pager-here-bg', 4.5, 'the number you are on, on its small band'],
   ['--kb-bar-fg', '--kb-bar-bg', 4.5, 'section heading on the light band'],
   ['--kb-nav-fg', '--kb-nav-bg', 4.5, 'links on the boards\' bar'],
   ['--kb-nav-hover', '--kb-nav-bg', 4.5, 'hovered links on the boards\' bar'],
