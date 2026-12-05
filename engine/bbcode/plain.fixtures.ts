@@ -2176,5 +2176,20 @@ export const PLAIN_FIXTURES: readonly PlainFixture[] = [
     "name": "mention: inside bold is a mention",
     "body": "[b]@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)[/b]",
     "plain": "@x"
+  },
+  {
+    "name": "mention: a quote holding a mention holds one separator in its place",
+    "body": "x [quote=0f8fad5b-d9cb-469f-a165-70867728950e]one @[a](3f2504e0-4f89-41d3-9a0c-0305e82c3301)two[/quote] y",
+    "plain": "x y",
+    "source": "x one two y",
+    "held": {"0f8fad5b-d9cb-469f-a165-70867728950e":[["one two"]]},
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "mention: the source gives a mention one separator and none of its words",
+    "body": ".@[a](3f2504e0-4f89-41d3-9a0c-0305e82c3301)b",
+    "plain": ".@ab",
+    "source": ". b",
+    "held": {}
   }
 ];

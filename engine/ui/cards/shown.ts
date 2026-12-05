@@ -12,6 +12,8 @@
  * rule above on that element (the engine never names an instance's classes; an instance marks its own markup):
  *   data-kb-quotable="shown"   words the post shows although they are aria-hidden (a layer that replaces the words under it, such as
  *                              a strip of label tape bearing its replacement): read.
+ *   data-kb-quotable="gap"    words the post draws that are not its own words to quote (a mention: the character's CURRENT name, which the post's source cannot know): skipped and
+ *                              written as one gap, as a picture is, and a selection that starts or ends in one is still a selection of the post.
  *   data-kb-quotable="hidden"  chrome or words the post does not show as its own (a control, a face label, the words a layer covers,
  *                              an older version drawn inside the same article): skipped, and a selection that starts or ends in one
  *                              is no selection of the post.
@@ -63,6 +65,12 @@ export function shownWords(body: HTMLElement, range: Range, judge?: CoveredAt): 
     const el = n as Element;
     const mark = quotable(el);
     if (!range.intersectsNode(el)) return;
+    if (mark === 'gap') {
+      /* A mention is one separator and none of its words in the post's own text (`quoteSource`, bbcode/quoted.ts), so it is one gap here: the name it is drawn with is not read. */
+      if (out !== '' && !/\s$/u.test(out)) out += ' ';
+      skipped = true;
+      return;
+    }
     if (mark === 'hidden' || (mark !== 'shown' && el.matches(SKIPPED))) {
       /* A picture or a video is a gap between the words either side of it, as it is in the post's own text (`quoteSource`, bbcode/quoted.ts: one separator), so "a" and "b" around one are never read as "ab". */
       if (mark !== 'hidden' && el.matches(MEDIA) && out !== '' && !/\s$/u.test(out)) out += ' ';

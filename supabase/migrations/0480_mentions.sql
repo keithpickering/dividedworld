@@ -2,7 +2,7 @@
 --
 -- 1. bbcode_walk (0393) reads a mention as the parser does (engine/bbcode/parse.ts): `@[NAME](UUID)`, the `@` at the start of the text or after a character that is not an ASCII letter or digit (`[A-Za-z0-9]`, written out: `[[:alnum:]]` follows the database's locale, and the parser's set may not), NAME 1 to 40 characters with no
 --    `]`, line break or carriage return, UUID well formed in any case, read in the main pass before the `[` is a tag, and not while a link or an inline spoiler is open (the raw tags never reach it). The plain words give
---    `@` and the typed name, as engine/bbcode/visible.ts plainWalk does; the excerpt gives one separator, as excerptText (the card walk) does; the source gives nothing, as quoteWords does. Same signature and grants as 0393
+--    `@` and the typed name, as engine/bbcode/visible.ts plainWalk does; the excerpt gives one separator, as excerptText (the card walk) does; the source (and so a quote's held words) gives one separator and none of its words, as quoteWords does: the drawn name is the character's current name, which the source cannot know. Same signature and grants as 0393
 --    (create or replace). bbcode_plain (0466) is the wrapper of it and is unchanged. A body's own U+FDD1 (the marker of a mention's piece, a noncharacter like 0393's U+FDD0) is dropped from its plain words.
 --    supabase/tests/0117-bbcode-plain.sql holds this walk to the TypeScript one for every fixture, the mention's among them.
 -- 2. `mention` joins the alert kinds, last: alerts_kind_check and account_preferences_toasts_check (0423), set_preferences (0423) and settings_held (0476), each redefined whole from its latest definition, as 0423's header
@@ -257,14 +257,14 @@ begin
     -- previous token, text), no ASCII letter or digit before that `@`, no link or inline spoiler open, and `[NAME](UUID)` from here by the grammar: NAME 1 to 40 characters with no `]`, line break or carriage return, UUID well formed in any
     -- case. The raw tags never reach this point, as they never reach the parser's. The match reads at most 85 characters (2 + 40 + 2 + 36 + 1) and only at a `[` that follows an `@`, so no body makes it quadratic. The `@` was
     -- written as text, so it is taken back from the piece before and the mention is one piece of its own: `@` and the typed name, marked so the excerpt gives a separator in its place; the source (every word a reader
-    -- sees, engine/bbcode/quoted.ts) gives it nothing, as quoteWords does. The tokens the mention spans are skipped, and what follows its `)` in the last of them is text.
+    -- sees, engine/bbcode/quoted.ts) gives it one separator and none of its words, as quoteWords does: the drawn name is the character's current name, which the source cannot know. The tokens the mention spans are skipped, and what follows its `)` in the last of them is text.
     if t > 1 and left(tok, 1) = '[' and open_urls = 0 and open_isp = 0 and right(toks[t - 1], 1) = '@' then
       mp := cum[t - 1] + 1;
       if mp < 3 or substr(body, mp - 2, 1) !~ '[A-Za-z0-9]' then
         mm := regexp_match(substr(body, mp, 85), '^\[([^]\n\r]{1,40})\]\(([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\)');
         if mm is not null then
           out[oc] := left(out[oc], -1);
-          if want_held then sr[sc] := left(sr[sc], -1); end if;
+          if want_held then sr[sc] := left(sr[sc], -1); sc := sc + 1; sr[sc] := E'\n'; end if;
           oc := oc + 1; out[oc] := mentc || '@' || mm[1];
           f_nodey[f_home[sp]] := true;
           me := mp + length(mm[1]) + 39;                 -- the `)`: [ name ] ( uuid ) is length(name) + 40 characters from the `[`

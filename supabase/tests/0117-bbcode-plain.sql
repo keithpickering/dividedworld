@@ -6541,7 +6541,9 @@ b](3f2504e0-4f89-41d3-9a0c-0305e82c3301)$f$, $f$@[a b](3f2504e0-4f89-41d3-9a0c-0
     ($f$mention: inside code is code, not in plain$f$, $f$[code]@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)[/code]$f$, $f$$f$, null, null, null, null, null, null),
     ($f$mention: inside a link is text inside the link, not in plain$f$, $f$[url=https://a.b]@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)[/url]$f$, $f$$f$, null, null, null, null, null, null),
     ($f$mention: inside an inline spoiler is text$f$, $f$[ispoiler]@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)[/ispoiler]$f$, $f$@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)$f$, null, null, null, null, null, null),
-    ($f$mention: inside bold is a mention$f$, $f$[b]@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)[/b]$f$, $f$@x$f$, null, null, null, null, null, null)
+    ($f$mention: inside bold is a mention$f$, $f$[b]@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)[/b]$f$, $f$@x$f$, null, null, null, null, null, null),
+    ($f$mention: a quote holding a mention holds one separator in its place$f$, $f$x [quote=0f8fad5b-d9cb-469f-a165-70867728950e]one @[a](3f2504e0-4f89-41d3-9a0c-0305e82c3301)two[/quote] y$f$, $f$x y$f$, null, null, array[$f$0f8fad5b-d9cb-469f-a165-70867728950e$f$]::text[], $f${"0f8fad5b-d9cb-469f-a165-70867728950e":[["one two"]]}$f$::jsonb, $f$x one two y$f$, null),
+    ($f$mention: the source gives a mention one separator and none of its words$f$, $f$.@[a](3f2504e0-4f89-41d3-9a0c-0305e82c3301)b$f$, $f$.@ab$f$, null, null, null, $f${}$f$::jsonb, $f$. b$f$, null)
     ) as v (name, body, plain, excerptof, excerpt, quotes, held, source, forged)
   loop
     got := btrim(regexp_replace(bbcode_plain(f.body, coalesce(f.forged, '{}')), '[\u0009-\u000d ]+', ' ', 'g'), ' ');

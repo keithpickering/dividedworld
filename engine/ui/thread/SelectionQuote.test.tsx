@@ -414,6 +414,36 @@ describe('a picture between two words is a gap in what a selection quotes', () =
   });
 });
 
+describe('a mention is a gap in what a selection quotes, whatever name it is drawn with', () => {
+  const POST = '2a8fad5b-d9cb-469f-a165-70867728950e';
+  const ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+  /** The post as typed (`@[Typed](id)`) with the character since renamed: the screen draws the current name, which the words the post was written with cannot know. */
+  const draw = ({ id }: { id: string }) => <strong className="kb-mention" data-id={id}>@Renamed</strong>;
+  const forgedBy = (body: string, text: string) => (quoteHeld(parse(quoteText('', POST, text, true))).get(POST) ?? []).some((pieces) => !holds(quoteSource(parse(body)), pieces));
+  test('a highlight of the drawn name, of its @, and of a run across it is never forged', () => {
+    const body = `before @[Typed](${ID}) after`;
+    const view = render(<RouterProvider><article className="kb-act" data-kb-seq="1"><BbCode text={body} mention={draw} /></article></RouterProvider>);
+    const box = view.container.querySelector('.kb-bb')!;
+    const mention = box.querySelector('.kb-mention')!.firstChild as Text;
+    expect(mention.data).toBe('@Renamed');
+    const before = box.firstChild as Text;
+    const after = box.lastChild as Text;
+    const read = (a: Node, i: number, b: Node, j: number) => {
+      const r = document.createRange();
+      r.setStart(a, i);
+      r.setEnd(b, j);
+      return readRange(r)?.text ?? null;
+    };
+    /* A selection inside the mention alone holds no words of the post, so none is offered; one that runs into or out of it, or across it, quotes the words beside it with one gap for the mention. */
+    for (const [from, to] of [[0, 8], [0, 1], [1, 8]] as const) expect(read(mention, from, mention, to)).toBeNull();
+    for (const [text, got, want] of [['into', read(before, 3, mention, 1), 'ore'], ['out of', read(mention, 0, after, 3), ' af'], ['across', read(before, 3, after, 3), 'ore af']] as const) {
+      expect(got, text).toBe(want);
+      expect(forgedBy(body, got!), text).toBe(false);
+    }
+    view.unmount();
+  });
+});
+
 describe('the offer is judged once, when the selection has settled', () => {
   const WIDTH = 100;
   /* jsdom has no layout: a word's box is 100px wide at its place in the text, as copy.test.tsx stubs it. A range of several words has its own place at its start offset. */
