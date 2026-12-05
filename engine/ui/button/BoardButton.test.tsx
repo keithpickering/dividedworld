@@ -1,6 +1,6 @@
 import { createRef } from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, test } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { RouterProvider } from '../router.tsx';
 import { BoardButton } from './BoardButton.tsx';
 import { GLYPHS, type GlyphName } from './glyphs.tsx';
@@ -66,6 +66,28 @@ describe('BoardButton', () => {
     render(<BoardButton>Hi</BoardButton>);
     expect(screen.getByRole('button').hasAttribute('data-kb-size')).toBe(false);
     expect(screen.getByRole('button').hasAttribute('data-kb-primary')).toBe(false);
+  });
+});
+
+describe('BoardButton passes a site\'s own attributes through', () => {
+  test('onClick, title, data-* and a second class reach every kind of element', () => {
+    for (const kind of ['button', 'link', 'span'] as const) {
+      const onClick = vi.fn();
+      const own = { onClick, title: 't', 'data-testid': 'it', 'data-kb-size': 'kept', className: 'a b' };
+      render(
+        <RouterProvider>
+          {kind === 'button' ? <BoardButton {...own}>Hi</BoardButton> : kind === 'link' ? <BoardButton to="/x" {...own}>Hi</BoardButton> : <BoardButton as="span" aria-current="page" {...own}>Hi</BoardButton>}
+        </RouterProvider>,
+      );
+      const el = screen.getByTestId('it');
+      expect(el.className, kind).toBe('kb-button a b');
+      expect(el.getAttribute('title'), kind).toBe('t');
+      expect(el.getAttribute('data-kb-size'), kind).toBe('kept');
+      if (kind === 'span') expect(el.getAttribute('aria-current')).toBe('page');
+      fireEvent.click(el);
+      expect(onClick, kind).toHaveBeenCalledTimes(1);
+      cleanup();
+    }
   });
 });
 
