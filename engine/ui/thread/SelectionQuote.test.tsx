@@ -395,6 +395,25 @@ describe('the Quote button\'s text is never forged (a property)', () => {
   });
 });
 
+describe('a picture between two words is a gap in what a selection quotes', () => {
+  const POST = '2a8fad5b-d9cb-469f-a165-70867728950e';
+  test('words either side of an image, even inside a link, are quoted with a space between, as the post\'s own words read', () => {
+    for (const body of ['a[img]https://a.example/c.png[/img]b', 'x [url=https://a.example]a[img]https://a.example/c.png[/img][/url]b [ispoiler]c[video]https://youtu.be/dQw4w9WgXcQ[/video]d[/ispoiler]']) {
+      const view = render(<RouterProvider><article className="kb-act" data-kb-seq="1"><BbCode text={body} /></article></RouterProvider>);
+      const box = view.container.querySelector('.kb-bb')!;
+      act(() => { for (const b of box.querySelectorAll<HTMLButtonElement>('button.kb-bb-ispoiler')) b.click(); });
+      const r = document.createRange();
+      r.selectNodeContents(box);
+      const got = readRange(r);
+      expect(got, body).not.toBeNull();
+      const made = quoteText('', POST, got!.text, true);
+      const held = quoteHeld(parse(made)).get(POST) ?? [];
+      expect(held.some((pieces) => !holds(quoteSource(parse(body)), pieces)), `${JSON.stringify(got!.text)} of ${JSON.stringify(body)}`).toBe(false);
+      view.unmount();
+    }
+  });
+});
+
 describe('the offer is judged once, when the selection has settled', () => {
   const WIDTH = 100;
   /* jsdom has no layout: a word's box is 100px wide at its place in the text, as copy.test.tsx stubs it. A range of several words has its own place at its start offset. */

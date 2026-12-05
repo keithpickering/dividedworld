@@ -21,6 +21,8 @@ import { unitCovered, wordCovered, type CoveredAt } from './judge.ts';
 const SKIPPED = '[aria-hidden="true"], [hidden], [inert], .kb-visually-hidden, .kb-lens, cite.kb-quote-from, script, style, template, img, svg, video, iframe, audio, canvas';
 /** What a renderer marked an element as: see the contract above. */
 const quotable = (el: Element) => el.getAttribute('data-kb-quotable');
+/** What a post draws that is not words, and so stands between the words on either side of it. */
+const MEDIA = 'img, svg, video, iframe, audio, canvas';
 const BLOCKS = new Set(['P', 'DIV', 'LI', 'UL', 'OL', 'BLOCKQUOTE', 'PRE', 'HR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'TABLE', 'TR', 'DETAILS', 'SUMMARY']);
 
 /**
@@ -61,7 +63,12 @@ export function shownWords(body: HTMLElement, range: Range, judge?: CoveredAt): 
     const el = n as Element;
     const mark = quotable(el);
     if (!range.intersectsNode(el)) return;
-    if (mark === 'hidden' || (mark !== 'shown' && el.matches(SKIPPED))) { skipped = true; return; }
+    if (mark === 'hidden' || (mark !== 'shown' && el.matches(SKIPPED))) {
+      /* A picture or a video is a gap between the words either side of it, as it is in the post's own text (`quoteSource`, bbcode/quoted.ts: one separator), so "a" and "b" around one are never read as "ab". */
+      if (mark !== 'hidden' && el.matches(MEDIA) && out !== '' && !/\s$/u.test(out)) out += ' ';
+      skipped = true;
+      return;
+    }
     if (el.tagName === 'BR') { out += '\n'; fresh = false; return; }
     const block = BLOCKS.has(el.tagName);
     if (block) line();
