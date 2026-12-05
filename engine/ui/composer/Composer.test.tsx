@@ -2,6 +2,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { axeViolations, describeViolations } from '../a11y.ts';
+import { useState } from 'react';
+import { renderIn } from '../test-world.tsx';
 import { Editor } from './Editor.tsx';
 import { openThread, replyBox, threadWorld } from './support.tsx';
 import { MAX_DEPTH } from '../../bbcode/parse.ts';
@@ -923,7 +925,7 @@ describe('the @ list at the caret', () => {
   const list = () => screen.queryByRole('listbox');
   const opened = () => screen.findByRole('listbox');
   /** The polite line the list's count is said in: the status region after the box's own, before the dialogs. */
-  const liveLine = () => screen.getAllByRole('status').find((el) => /suggestion/u.test(el.textContent ?? ''))!;
+  const liveLine = () => screen.getAllByRole('status').find((el) => /character/u.test(el.textContent ?? ''))!;
 
   test('typing hi @pi opens the list under the box\'s caret and announces how many characters match', async () => {
     const w = world();
@@ -932,7 +934,7 @@ describe('the @ list at the caret', () => {
     const found = await opened();
     expect(within(found).getAllByRole('option').length).toBeGreaterThanOrEqual(2);
     await waitFor(() => expect(liveLine()).toBeDefined());
-    expect(liveLine()).toHaveTextContent(/^\d+ suggestions$/u);
+    expect(liveLine()).toHaveTextContent(/^\d+ characters$/u);
     expect(liveLine()).toHaveAttribute('role', 'status');
     expect(box).toHaveAttribute('role', 'combobox');
     expect(box).toHaveAttribute('aria-autocomplete', 'list');
@@ -1057,10 +1059,96 @@ describe('the @ list at the caret', () => {
   test('a query that ends in a space and matches nothing shuts it', async () => {
     openThread(world());
     await type('hi @zzqx');
-    await screen.findByText('No character matches.');
+    await waitFor(() => expect(document.querySelector('.kb-mention-empty')).not.toBeNull());
     await userEvent.keyboard(' ');
-    await waitFor(() => expect(screen.queryByText('No character matches.')).toBeNull());
+    await waitFor(() => expect(document.querySelector('.kb-mention-empty')).toBeNull());
     expect(list()).toBeNull();
+  });
+
+  test('the live line says how many characters match, in the singular and when none does', async () => {
+    const w = threadWorld();
+    openThread(w);
+    await type('hi @pipe');
+    await opened();
+    await waitFor(() => expect(liveLine()).toHaveTextContent(/^1 character$/u));
+    await userEvent.keyboard('zzqx');
+    await waitFor(() => expect(liveLine()).toHaveTextContent(/^No character matches\.$/u));
+    expect(document.querySelector('.kb-mention-empty')).toHaveTextContent('No character matches.');
+  });
+
+  test('with no character to list the box is a collapsed combobox: aria-controls never points at a list with no options', async () => {
+    openThread(world());
+    const box = await type('hi @zzqx');
+    await waitFor(() => expect(document.querySelector('.kb-mention-empty')).not.toBeNull());
+    expect(box).toHaveAttribute('role', 'combobox');
+    expect(box).toHaveAttribute('aria-expanded', 'false');
+    expect(box).not.toHaveAttribute('aria-controls');
+    expect(list()).toBeNull();
+  });
+
+  test('a box that mounts focused with text ending in @pi stays shut: only an input or a caret move opens the list', async () => {
+    const w = world();
+    const asked = vi.spyOn(w.fake, 'suggest');
+    renderIn(w.fake, <Editor label="Edit" value="hi @pi" onChange={() => {}} max={100} autoFocus />);
+    const box = screen.getByRole('textbox', { name: 'Edit' });
+    expect(box).toHaveFocus();
+    await new Promise((r) => { setTimeout(r, 400); });
+    expect(list()).toBeNull();
+    expect(box).not.toHaveAttribute('role');
+    expect(asked).not.toHaveBeenCalled();
+    /* A caret move is the writer's: it opens. */
+    (box as HTMLTextAreaElement).setSelectionRange(6, 6);
+    await userEvent.keyboard('{ArrowLeft}{ArrowRight}');
+    await opened();
+  });
+
+  test('Enter while the IME is composing, by isComposing or by keyCode 229, stays the IME\'s and chooses nothing', async () => {
+    openThread(world());
+    const box = await type('hi @pi');
+    await opened();
+    expect(fireEvent.keyDown(box, { key: 'Enter', isComposing: true })).toBe(true);
+    expect(fireEvent.keyDown(box, { key: 'Enter', keyCode: 229 })).toBe(true);
+    expect(fireEvent.keyDown(box, { key: 'Tab', isComposing: true })).toBe(true);
+    expect(box).toHaveValue('hi @pi');
+    expect(list()).not.toBeNull();
+  });
+
+  test('Ctrl+Enter with the list open is the box\'s submit, not a choice', async () => {
+    const w = world();
+    openThread(w);
+    const box = await type('hi @pi');
+    await opened();
+    await userEvent.keyboard('{Control>}{Enter}{/Control}');
+    await waitFor(() => expect(box).toHaveValue(''));
+    expect(list()).toBeNull();
+    expect(post(3)).toHaveTextContent('hi @pi');
+    expect(post(3)).not.toHaveTextContent('Pipewrench II');
+  });
+
+  test('two composers on one page give their options unique ids, and each box controls its own list', async () => {
+    const w = world();
+    const Two = () => {
+      const [a, setA] = useState('');
+      const [b, setB] = useState('');
+      return <><Editor label="First" value={a} onChange={setA} max={100} /><Editor label="Second" value={b} onChange={setB} max={100} /></>;
+    };
+    renderIn(w.fake, <Two />);
+    const first = screen.getByRole('textbox', { name: 'First' });
+    const second = screen.getByRole('textbox', { name: 'Second' });
+    await userEvent.click(first);
+    await userEvent.paste('@pi');
+    const one = await opened();
+    const ids = within(one).getAllByRole('option').map((o) => o.id);
+    expect(first).toHaveAttribute('aria-controls', one.id);
+    /* Both lists open at once: the second box's focus shuts the first's on blur, so hold the first's ids and open the second. */
+    await userEvent.click(second);
+    await userEvent.paste('@pi');
+    const two = await opened();
+    expect(two.id).not.toBe(one.id);
+    expect(second).toHaveAttribute('aria-controls', two.id);
+    const others = within(two).getAllByRole('option').map((o) => o.id);
+    expect(others.filter((id) => ids.includes(id))).toEqual([]);
+    expect(new Set([...ids, ...others]).size).toBe(ids.length + others.length);
   });
 
   test('is axe clean with the list open', async () => {

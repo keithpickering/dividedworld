@@ -296,7 +296,7 @@ export function Editor({ label, value, onChange, max, onQuote, onSubmit, describ
         {forged.length > 0 && <p className="kb-notice">A quote here isn't in the post it names, so it will show as a counterfeit.</p>}
       </div>
       {/* How many characters the `@` list holds, said politely as it changes. A status is polite already; the region is always there so a change is heard. */}
-      <div className="kb-visually-hidden" role="status" aria-live="polite">{mention.list.core.liveText}</div>
+      <div className="kb-visually-hidden" role="status" aria-live="polite">{mention.liveText}</div>
       {someone && <QuoteSomeone onChoose={closeSomeone} onClose={() => closeSomeone(null)} returnFocusTo={() => box.current} />}
       <div id={previewId}>
         {preview && (

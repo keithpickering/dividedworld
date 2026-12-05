@@ -14,7 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { useKayfaIfAny } from '../context.tsx';
 import { charactersSource } from '../search/suggest.ts';
 import { useComboboxCore, type ComboboxCore, type ComboOption } from '../search/useSearchCombobox.ts';
-import { afterChoosing, mentionQueryAt } from './mention.ts';
+import { afterChoosing, characterCount, mentionQueryAt } from './mention.ts';
 
 interface Run { readonly start: number; readonly query: string }
 
@@ -27,11 +27,13 @@ export interface MentionListState {
 
 export interface MentionBox {
   readonly open: boolean;
+  /** The polite line: how many characters match, or that the list could not be loaded; empty before an answer. */
+  readonly liveText: string;
   /** Spread on the textarea. */
   readonly boxProps: {
     readonly role?: 'combobox';
     readonly 'aria-autocomplete'?: 'list';
-    readonly 'aria-expanded'?: true;
+    readonly 'aria-expanded'?: boolean;
     readonly 'aria-controls'?: string;
     readonly 'aria-activedescendant'?: string | undefined;
     readonly onSelect: () => void;
@@ -99,10 +101,18 @@ export function useMention(boxRef: RefObject<HTMLTextAreaElement | null>, value:
     apply(el.selectionStart === el.selectionEnd ? mentionQueryAt(el.value, el.selectionStart) : null);
   }, [boxRef, apply]);
 
-  /* Typing, a paste, an undo and a choice all change the text. */
-  useEffect(() => { sync(); }, [value, sync]);
+  /* Typing, a paste, an undo and a choice all change the text. The text a box mounts with is not a change: a list opens only after a keystroke or a caret move. */
+  const seen = useRef(value);
+  useEffect(() => {
+    if (seen.current === value) return;
+    seen.current = value;
+    sync();
+  }, [value, sync]);
 
   const open = run !== null && core.open && !(run.query.endsWith(' ') && core.count === 0 && !core.stale && core.answered);
+  /* With no row to name, the box is a combobox that is collapsed: aria-controls never points at a list with nothing to choose. */
+  const rows = core.count > 0;
+  const liveText = core.failed ? core.liveText : core.answered && core.liveText !== '' ? characterCount(core.count) : '';
   const caret = run ? run.start + 1 + run.query.length : 0;
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): boolean => {
@@ -142,14 +152,13 @@ export function useMention(boxRef: RefObject<HTMLTextAreaElement | null>, value:
     ...(open ? {
       role: 'combobox' as const,
       'aria-autocomplete': 'list' as const,
-      'aria-expanded': true as const,
-      'aria-controls': core.listId,
-      'aria-activedescendant': core.active >= 0 ? core.rowId(core.active) : undefined,
+      'aria-expanded': rows,
+      ...(rows ? { 'aria-controls': core.listId, 'aria-activedescendant': core.active >= 0 ? core.rowId(core.active) : undefined } : {}),
     } : {}),
     onSelect: sync,
     onKeyUp: sync,
     onClick: sync,
     onBlur: () => { shut.current = null; apply(null); },
   };
-  return { open, boxProps, onKeyDown, list: { id: core.listId, core, caret } };
+  return { open, liveText, boxProps, onKeyDown, list: { id: core.listId, core, caret } };
 }

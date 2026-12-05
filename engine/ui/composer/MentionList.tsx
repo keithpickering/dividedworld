@@ -1,42 +1,47 @@
 /**
  * The `@` list drawn at the caret (docs/plans/2026-12-05-mentions-design.md, section 3): a listbox in the board's style, each row a small avatar and the name.
- * The behavior is useMention's; this places it. It is placed by a mirror of the textarea (a hidden element copying the font, padding, border, width and wrapping of
- * the box, holding the text up to the caret) whose marker at the end says where the caret is. The list sits under that line, flips above it where the viewport
- * has less room below than the list is tall, and stays inside the viewport's width. It sits in `.kb-editor-field`, which is where the box is.
+ * The behavior is useMention's; this places it. It is placed by a mirror of the textarea (a hidden element copying the font and padding of the box, as wide as its inner width less its scrollbar, holding the text up to the caret) whose marker at the end says where the caret is; one mirror lives as long as the list. The list sits under that line, flips above it where the viewport
+ * has less room below than the list is tall, and stays inside the viewport (mention.ts, placeList). It is placed again when the box or the page scrolls or the window resizes. It sits in `.kb-editor-field`, which is where the box is.
  */
-import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { SUGGESTIONS_FAILED, type ComboOption, type ComboRow } from '../search/useSearchCombobox.ts';
 import { useCharacter } from '../thread/locate.tsx';
+import { placeList } from './mention.ts';
 import type { MentionListState } from './useMention.ts';
 
-/** The textarea's own look, copied onto the mirror so the text wraps where it wraps in the box. */
+/** The textarea's own look, copied onto the mirror so the text wraps where it wraps in the box. Its width is the box's inner width (set apart), and it has no border of its own. */
 const COPIED = [
-  'boxSizing', 'width', 'fontFamily', 'fontSize', 'fontStyle', 'fontWeight', 'fontVariant', 'fontStretch', 'letterSpacing', 'wordSpacing', 'lineHeight', 'textTransform', 'textIndent',
-  'tabSize', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'borderStyle', 'direction',
+  'boxSizing', 'fontFamily', 'fontSize', 'fontStyle', 'fontWeight', 'fontVariant', 'fontStretch', 'letterSpacing', 'wordSpacing', 'lineHeight', 'textTransform', 'textIndent',
+  'tabSize', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'direction',
 ] as const;
-const EDGE = 4;
 
 interface Where { readonly left: number; readonly top: number; readonly above: boolean }
 
-/** Where the caret is in the box, in viewport pixels: the left of the caret and the top and height of its line. */
-function caretIn(box: HTMLTextAreaElement, caret: number): { readonly x: number; readonly y: number; readonly h: number } {
-  const doc = box.ownerDocument;
-  const style = doc.defaultView!.getComputedStyle(box);
+/** The one mirror of a list's life: made on first use, kept, removed when the list goes. */
+function mirrorOf(doc: Document, had: HTMLDivElement | null): HTMLDivElement {
+  if (had?.isConnected) return had;
   const mirror = doc.createElement('div');
-  for (const key of COPIED) mirror.style[key] = style[key];
-  Object.assign(mirror.style, { position: 'absolute', visibility: 'hidden', top: '0', left: '-9999px', whiteSpace: 'pre-wrap', overflowWrap: 'break-word', overflow: 'hidden', height: 'auto' });
-  mirror.textContent = box.value.slice(0, caret);
-  const marker = doc.createElement('span');
-  /* A zero-width space keeps the marker on its line even where the text ends in a line break. */
-  marker.textContent = '​';
-  mirror.appendChild(marker);
+  Object.assign(mirror.style, { position: 'absolute', visibility: 'hidden', top: '0', left: '-9999px', whiteSpace: 'pre-wrap', overflowWrap: 'break-word', overflow: 'hidden', height: 'auto', border: '0' });
+  mirror.setAttribute('aria-hidden', 'true');
   doc.body.appendChild(mirror);
+  return mirror;
+}
+
+/** Where the caret is in the box, in viewport pixels: the left of the caret and the top and height of its line. */
+function caretIn(box: HTMLTextAreaElement, caret: number, mirror: HTMLDivElement): { readonly x: number; readonly y: number; readonly h: number } {
+  const style = box.ownerDocument.defaultView!.getComputedStyle(box);
+  for (const key of COPIED) mirror.style[key] = style[key];
+  /* The text wraps within the box's padding box less its scrollbar, which is what clientWidth is (borders and the scrollbar are outside it). */
+  mirror.style.width = `${box.clientWidth}px`;
+  mirror.textContent = box.value.slice(0, caret);
+  const marker = box.ownerDocument.createElement('span');
+  /* A zero-width space keeps the marker on its line even where the text ends in a line break. */
+  marker.textContent = '\u200b';
+  mirror.appendChild(marker);
   const lineHeight = parseFloat(style.lineHeight);
   const h = Number.isFinite(lineHeight) ? lineHeight : marker.offsetHeight || parseFloat(style.fontSize) * 1.2 || 0;
   const rect = box.getBoundingClientRect();
-  const out = { x: rect.left + box.clientLeft + marker.offsetLeft - box.scrollLeft, y: rect.top + box.clientTop + marker.offsetTop - box.scrollTop, h };
-  mirror.remove();
-  return out;
+  return { x: rect.left + box.clientLeft + marker.offsetLeft - box.scrollLeft, y: rect.top + box.clientTop + marker.offsetTop - box.scrollTop, h };
 }
 
 function Face({ row }: { readonly row: ComboRow<ComboOption> }) {
@@ -60,23 +65,43 @@ export function MentionList({ box, value, list }: MentionListProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [where, setWhere] = useState<Where | null>(null);
 
-  useLayoutEffect(() => {
+  const mirror = useRef<HTMLDivElement | null>(null);
+
+  const place = useCallback(() => {
     const el = box.current;
     const me = ref.current;
     const field = me?.parentElement;
     if (!el || !me || !field) return;
-    const at = caretIn(el, Math.min(caret, el.value.length));
-    const fieldRect = field.getBoundingClientRect();
     const view = el.ownerDocument.defaultView!;
-    const wide = view.document.documentElement.clientWidth || view.innerWidth;
-    const tall = view.innerHeight;
-    const w = me.offsetWidth;
-    const h = me.offsetHeight;
-    const above = tall - (at.y + at.h) < h;
-    const x = Math.max(EDGE, Math.min(at.x, wide - w - EDGE));
-    const next: Where = { left: x - fieldRect.left, top: above ? at.y - fieldRect.top - h : at.y + at.h - fieldRect.top, above };
+    mirror.current = mirrorOf(el.ownerDocument, mirror.current);
+    const at = caretIn(el, Math.min(caret, el.value.length), mirror.current);
+    const fieldRect = field.getBoundingClientRect();
+    const next = placeList({
+      caret: at,
+      field: { left: fieldRect.left, top: fieldRect.top },
+      list: { w: me.offsetWidth, h: me.offsetHeight },
+      view: { w: view.document.documentElement.clientWidth || view.innerWidth, h: view.innerHeight },
+    });
     setWhere((was) => (was && was.left === next.left && was.top === next.top && was.above === next.above ? was : next));
-  }, [box, value, caret, core.groups, core.failed]);
+  }, [box, caret]);
+
+  useLayoutEffect(() => { place(); }, [place, value, core.groups, core.failed]);
+
+  /* The box scrolling, the window resizing and the page scrolling (in any scroller, hence capture) each move the caret under the list. */
+  useEffect(() => {
+    const el = box.current;
+    const view = el?.ownerDocument.defaultView;
+    if (!el || !view) return;
+    el.addEventListener('scroll', place);
+    view.addEventListener('resize', place);
+    view.addEventListener('scroll', place, true);
+    return () => {
+      el.removeEventListener('scroll', place);
+      view.removeEventListener('resize', place);
+      view.removeEventListener('scroll', place, true);
+    };
+  }, [box, place]);
+  useEffect(() => () => { mirror.current?.remove(); mirror.current = null; }, []);
 
   const rows = core.groups.flatMap((g) => g.rows);
   const empty = core.groups.map((g) => g.empty).find((e): e is string => e !== null);
@@ -84,7 +109,7 @@ export function MentionList({ box, value, list }: MentionListProps) {
   return (
     <div
       ref={ref}
-      className={`kb-mention-list${where?.above ? ' kb-mention-above' : ''}`}
+      className="kb-mention-list"
       id={core.listId}
       style={style}
       onMouseDown={(e) => e.preventDefault()}

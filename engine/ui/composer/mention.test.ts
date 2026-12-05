@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parse } from '../../bbcode/parse.ts';
-import { afterChoosing, mentionQueryAt, mentionText } from './mention.ts';
+import { afterChoosing, mentionQueryAt, mentionText, placeList, characterCount } from './mention.ts';
 
 const ID = '123e4567-e89b-12d3-a456-426614174000';
 
@@ -26,6 +26,10 @@ test('mentionQueryAt: where the caret sits in a run an @ may start', () => {
     ['the caret right before the @', 'hi @pi', 3, null],
     ['no @ at all', 'hello', 5, null],
     ['an @ closed by a finished mention', `@[Pipewrench](${ID}) hi`, 56, null],
+    ['the caret inside a finished mention\'s label', `hi @[Pipewrench](${ID})`, 7, null],
+    ['the caret at the start of a finished mention\'s label', `hi @[Pipewrench](${ID})`, 5, null],
+    ['the caret after a finished mention\'s label', `hi @[Pipewrench](${ID})`, 15, null],
+    ['a query holding a ]', 'hi @ab]c', 8, null],
   ];
   for (const [what, text, caret, want] of table) assert.deepEqual(mentionQueryAt(text, caret), want, what);
 });
@@ -51,4 +55,30 @@ test('the rule for the character before an @ is the parser\'s: a list opens exac
     const opens = mentionQueryAt(`${before}@`, before.length + 1) !== null;
     assert.equal(opens, read, JSON.stringify(before));
   }
+});
+
+test('placeList: under the caret\'s line, flipped above where there is no room below, and kept inside the viewport', () => {
+  const view = { w: 400, h: 600 };
+  const list = { w: 100, h: 120 };
+  const field = { left: 10, top: 50 };
+  const table: ReadonlyArray<readonly [string, { x: number; y: number; h: number }, { w: number; h: number }, { left: number; top: number; above: boolean }]> = [
+    ['below the line', { x: 60, y: 100, h: 20 }, view, { left: 50, top: 70, above: false }],
+    ['flipped above, no room below', { x: 60, y: 500, h: 20 }, view, { left: 50, top: 330, above: true }],
+    ['room below to the last pixel stays below', { x: 60, y: 460, h: 20 }, view, { left: 50, top: 430, above: false }],
+    ['clamped at the right edge', { x: 380, y: 100, h: 20 }, view, { left: 400 - 100 - 4 - 10, top: 70, above: false }],
+    ['clamped at the left edge', { x: -30, y: 100, h: 20 }, view, { left: 4 - 10, top: 70, above: false }],
+    ['no room either side, more below: kept inside the viewport', { x: 60, y: 60, h: 20 }, { w: 400, h: 150 }, { left: 50, top: -20, above: false }],
+    ['no room either side, more above: clamped to the top of the viewport', { x: 60, y: 100, h: 20 }, { w: 400, h: 150 }, { left: 50, top: -50, above: true }],
+  ];
+  for (const [what, caret, v, want] of table) {
+    assert.deepEqual(placeList({ caret, field, list, view: v }), want, what);
+  }
+  /* A list taller than the viewport starts at its top. */
+  assert.equal(placeList({ caret: { x: 0, y: 10, h: 20 }, field, list: { w: 100, h: 900 }, view }).top + field.top, 0);
+});
+
+test('characterCount: the live line\'s words', () => {
+  assert.equal(characterCount(0), 'No character matches.');
+  assert.equal(characterCount(1), '1 character');
+  assert.equal(characterCount(3), '3 characters');
 });
