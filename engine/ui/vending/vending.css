@@ -85,6 +85,7 @@
 
 .kb-vending-title {
   margin: 0;
+  /* The third cap is the headline role's size times 1.5, 78px on Main: no role has that size. It holds the board's 78px title on Main (docs/plans/2026-12-03-glass-language-design.md section 17, an owner question), and the check passes it only because it is a role times a factor. */
   font-size: min(var(--kb-glass-type-display-size), 24.4cqw, calc(var(--kb-glass-type-headline-size) * 1.5));
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-hair);
