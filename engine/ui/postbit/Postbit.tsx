@@ -12,7 +12,7 @@
  */
 import { memo, type CSSProperties, type ReactNode } from 'react';
 import { BbCode } from '../bbcode/render.tsx';
-import { mentionOf } from '../thread/lines.tsx';
+import { mentionOf } from '../thread/mention.tsx';
 import { useKayfa } from '../context.tsx';
 import { useAhead } from '../composer/until.ts';
 import { useNarrow } from '../media.ts';

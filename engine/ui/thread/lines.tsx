@@ -3,7 +3,7 @@
  * lines for an unmask and The System's posts, "Last edited", and the History of a post.
  */
 import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { BbCode, type MentionDraw, type QuoteOf } from '../bbcode/render.tsx';
+import { BbCode, type QuoteOf } from '../bbcode/render.tsx';
 import { forgedList } from '../../bbcode/quoted.ts';
 import { words, type PronounSet } from '../../rules/pronouns.ts';
 import { useKayfa } from '../context.tsx';
@@ -20,6 +20,7 @@ import { sameYear } from '../postbit/dates.ts';
 import { Link } from '../router.tsx';
 import { ThreadCtx, useThread } from './context.ts';
 import { useCharacter, useKnownAct, useLocated } from './locate.tsx';
+import { mentionOf } from './mention.tsx';
 import { Byline, CharacterLink, Mini } from '../mini.tsx';
 import { pageOf, threadHref } from './pages.ts';
 import { BoardButton } from '../button/BoardButton.tsx';
@@ -79,16 +80,8 @@ export function QuoteHead({ of }: { readonly of: QuoteOf }) {
 }
 export const quoteHead = (q: QuoteOf): ReactNode => <QuoteHead of={q} />;
 
-/**
- * A mention in a post's words: the named character's avatar and current name as one link to its profile, whatever name was typed. While it loads, and for an id that is
- * not a debuted character (unknown or not yet debuted, which the API answers alike), the typed name in bold with no link and no avatar, so the two draw identical markup
- * and a mention proves nothing about an id ("A response never proves a private fact").
- */
-function MentionOf({ id, name }: { readonly id: Id; readonly name: string }) {
-  const character = useCharacter(id);
-  return <strong className="kb-mention">{character ? <CharacterLink id={id} character={character} name={`@${character.name}`} /> : <>@{name}</>}</strong>;
-}
-export const mentionOf: MentionDraw = (m) => <MentionOf id={m.id} name={m.name} />;
+/** A mention's drawing lives in mention.tsx, a module of its own so a signature (postbit) can draw one without importing the thread's lines. */
+export { mentionOf };
 
 /** What names a post to a reader who reports one of its versions: its number and its author's name, as the post's own head says them. */
 export interface PostAbout { readonly seq: number | null; readonly name: string }
