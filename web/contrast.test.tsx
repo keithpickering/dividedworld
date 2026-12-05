@@ -96,3 +96,26 @@ describe('the sweep reads every theme in the list, not only the first', () => {
     expect(found[2]!.css).toBeNull();
   });
 });
+
+describe('the period tokens are held where they paint', () => {
+  test('a second logo word that fails on the banner is reported', () => {
+    const failures = contrastFailures(engine, ':root { --kb-banner-bg: #ffffff; --kb-logo-fg-2: #f0f0f0; }');
+    expect(failures.some((f) => f.startsWith('light: the second logo word on the banner'))).toBe(true);
+  });
+
+  test('a button disc whose glyph fails on its face is reported', () => {
+    const failures = contrastFailures(engine, ':root { --kb-button-disc-bg: #222222; --kb-button-disc-fg: #2a2a2a; }');
+    expect(failures.some((f) => f.startsWith('light: a button glyph on its disc'))).toBe(true);
+  });
+
+  test('a disc glyph left as currentColor is read as the button label', () => {
+    const failures = contrastFailures(engine, ':root { --kb-button-disc-bg: #222222; --kb-button-fg: #2a2a2a; }');
+    expect(failures.some((f) => f.startsWith('light: a button glyph on its disc'))).toBe(true);
+    expect(contrastFailures(engine, ':root { --kb-button-disc-bg: #222222; --kb-button-fg: #ffffff; --kb-button-bg: #444444; }').some((f) => f.includes('on its disc'))).toBe(false);
+  });
+
+  test('a sheet with no disc face is not held to a disc', () => {
+    expect(contrastFailures(engine, ':root { --kb-button-disc-fg: #fefefe; --kb-bg: #ffffff; }').some((f) => f.includes('on its disc'))).toBe(false);
+    expect(contrastFailures(engine).some((f) => f.includes('on its disc'))).toBe(false);
+  });
+});

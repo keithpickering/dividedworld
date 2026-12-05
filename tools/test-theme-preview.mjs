@@ -56,6 +56,14 @@ check('a theme that sets neither previews the engine\'s 0 and its monospace, res
   return mono !== undefined && p?.['--kb-radius'] === '0px' && p?.['--kb-font-heading'] === mono;
 })(), JSON.stringify(previewOf(full()).light));
 check('--kb-button-case is read into the preview (the miniature wears the theme\'s own case)', previewOf(full('--kb-button-case: lowercase;')).light?.['--kb-button-case'] === 'lowercase' && previewOf(full()).light?.['--kb-button-case'] === 'none');
+{
+  const NEW = ['--kb-font-logo', '--kb-logo-weight', '--kb-logo-weight-2', '--kb-logo-style', '--kb-logo-case', '--kb-logo-fg-2', '--kb-logo-rule', '--kb-table-radius-tl', '--kb-table-radius-tr', '--kb-button-radius', '--kb-button-skew'];
+  const p = previewOf(full('--kb-font-logo: Impact, sans-serif; --kb-logo-style: italic; --kb-logo-case: none; --kb-logo-fg-2: var(--kb-bg); --kb-logo-rule: 3px solid var(--kb-link); --kb-table-radius-tl: 9px; --kb-button-radius: 999px; --kb-button-skew: -14deg;'));
+  const l = p.light ?? {};
+  check('the period tokens a theme sets reach its preview, each resolved to a literal', p.faults.length === 0 && l['--kb-font-logo'] === 'Impact, sans-serif' && l['--kb-logo-style'] === 'italic' && l['--kb-logo-case'] === 'none' && l['--kb-logo-fg-2'] === '#123456' && l['--kb-logo-rule'] === '3px solid #123456' && l['--kb-table-radius-tl'] === '9px' && l['--kb-button-radius'] === '999px' && l['--kb-button-skew'] === '-14deg', JSON.stringify(l));
+  const d = previewOf(full()).light ?? {};
+  check('a theme that sets none of them previews the engine\'s defaults, resolved (no var() in the preview)', NEW.every((t) => d[t] !== undefined && !/var\(/.test(d[t])) && d['--kb-logo-case'] === 'uppercase' && d['--kb-button-skew'] === '0deg' && d['--kb-logo-fg-2'] === '#123456', JSON.stringify(d));
+}
 check('a light-only theme fills only light', (() => { const p = previewOf(full()); return p.light !== undefined && p.dark === undefined; })());
 check('a dark-only theme that writes dark blocks fills dark', (() => { const p = previewOf(full() + ':root[data-kb-mode="dark"] { --kb-bg: #000; }'); return p.dark?.['--kb-bg'] === '#000'; })());
 check('a dark-only theme (:root and both dark blocks alike) yields no light', (() => {

@@ -141,8 +141,56 @@ function closeOf(text, open) {
 
 const squash = (s) => s.replace(/\s+/g, ' ').trim().replace(/'/g, '"');
 
+const DISPLAYS = new Set(['none', 'inline-grid', 'inline-block']);
+const DISPLAY_TOKENS = ['--kb-button-glyph', '--kb-folder-art', '--kb-folder-own'];
+const PX = /^(\d*\.?\d+)px$/;
+const SCENE_LAYER = /^url\(\s*(["'])data:image\/svg\+xml,.*\1\s*\)\s*(.*)$/is;
+const SKEW_LIMIT = 20;
+
+/**
+ * The period tokens' own limits (the period themes design, section 3), read from one block's declarations in order.
+ * A scene is a strip along the banner's foot: it sets its clear (the tallest the strip stands, a plain pixel length), and every
+ * layer is an inline SVG with a position and a size whose height is a pixel length within the clear, so no part of a scene can
+ * stand behind the words, where the contrast check cannot hold it. A display token holds only a display the engine reads.
+ * The skew is held to a slant a button can still be read in.
+ */
+function periodFaults(decls, line, file, out) {
+  const own = new Map(decls);
+  const say = (why) => out.push({ file, line, why });
+  for (const name of DISPLAY_TOKENS) {
+    const v = own.get(name);
+    if (v !== undefined && !DISPLAYS.has(v)) say(`${name}: ${v} is not none, inline-grid or inline-block, the displays its slot is drawn in`);
+  }
+  const skew = own.get('--kb-button-skew');
+  if (skew !== undefined) {
+    const m = skew.match(/^(-?\d*\.?\d+)deg$/);
+    if (!m || Math.abs(parseFloat(m[1])) > SKEW_LIMIT) say(`--kb-button-skew: ${skew} is not an angle in degrees between -${SKEW_LIMIT}deg and ${SKEW_LIMIT}deg`);
+  }
+  const scene = own.get('--kb-banner-scene');
+  if (scene === undefined || scene.trim() === 'none') return;
+  const clearText = own.get('--kb-banner-scene-clear');
+  const clear = clearText === undefined ? null : clearText.match(PX);
+  if (clearText === undefined) say('--kb-banner-scene is set without --kb-banner-scene-clear in the same block; the clear says how tall the strip stands, and the words are held clear of it');
+  else if (!clear) say(`--kb-banner-scene-clear: ${clearText} is not a plain pixel length`);
+  let at = 0;
+  for (let n = 1; at <= scene.length; n++) {
+    const comma = scanTo(scene, at, [',']);
+    const layer = scene.slice(at, comma === -1 ? scene.length : comma).trim();
+    at = comma === -1 ? scene.length + 1 : comma + 1;
+    const m = layer.match(SCENE_LAYER);
+    if (!m) { say(`--kb-banner-scene: layer ${n} is not an inline SVG (url("data:image/svg+xml,...")); a gradient or a color cannot be shown to stay clear of the words`); continue; }
+    const parts = m[2].replace(/\s+/g, ' ').trim().split('/');
+    const size = parts.length === 2 ? parts[1].trim().split(' ') : [];
+    const height = size[1];
+    if (parts.length !== 2 || parts[0].trim() === '' || size.length < 2) say(`--kb-banner-scene: layer ${n} has no position and size ("0 100% / 200px 20px"), so its height is not known to be within the clear`);
+    else if (!height || !PX.test(height)) say(`--kb-banner-scene: layer ${n}'s size height ${height ?? ''} is not a pixel length`);
+    else if (clear && parseFloat(height) > parseFloat(clear[1])) say(`--kb-banner-scene: layer ${n} is ${height} tall, taller than the ${clearText} clear, so it could stand behind the words`);
+  }
+}
+
 /** Faults of one rule's declarations. */
 function declarationFaults(body, at, lineOf, file, out) {
+  periodFaults(declarationsOf(body), lineOf(at), file, out);
   let i = 0;
   while (i < body.length) {
     const semi = scanTo(body, i, [';']);
