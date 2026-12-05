@@ -31,7 +31,7 @@
  * which shows (a theme that sets the drawings sets `--kb-folder-art: inline-block` and `--kb-folder-own: none`; tools/check-theme.mjs).
  */
 .kb-folder-own { display: var(--kb-folder-own); vertical-align: middle; flex: none; }
-/* A block child gives the wrapper the bottom edge as its baseline, as the bare SVG had, so no row or legend line moves. */
+/* A block child makes the wrapper exactly the SVG's box, middle-aligned as the bare SVG was, so no row or legend line moves. */
 .kb-folder-own > .kb-icon { display: block; }
 .kb-folder-art {
   display: var(--kb-folder-art);
