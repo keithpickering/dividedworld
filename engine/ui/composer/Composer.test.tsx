@@ -893,3 +893,183 @@ describe('the line about a quote that is not in the post it names', () => {
     await waitFor(() => expect(posted).toHaveBeenCalledTimes(1));
   });
 });
+
+describe('the @ list at the caret', () => {
+  /** The browser's own insertion, as Safety.test.tsx stands it in: it replaces the selection and fires the input event React hears. */
+  const insertion = () => {
+    const exec = vi.fn((_command: string, _ui?: boolean, value?: string) => {
+      const el = document.activeElement as HTMLTextAreaElement;
+      el.setRangeText(value ?? '', el.selectionStart, el.selectionEnd, 'end');
+      el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: value ?? '' }));
+      return true;
+    });
+    Object.defineProperty(document, 'execCommand', { value: exec, configurable: true });
+    return exec;
+  };
+  afterEach(() => { Reflect.deleteProperty(document, 'execCommand'); });
+
+  /** The thread world with one more debuted character, newest, whose name begins with the same letters as Pipewrench's. */
+  const world = () => {
+    const w = threadWorld();
+    const second = w.fake.seed.character(w.other, 'Pipewrench II', 'face');
+    return { ...w, second };
+  };
+  const type = async (text: string) => {
+    const box = (await replyBox()) as HTMLTextAreaElement;
+    await userEvent.click(box);
+    await userEvent.paste(text);
+    return box;
+  };
+  const list = () => screen.queryByRole('listbox');
+  const opened = () => screen.findByRole('listbox');
+  /** The polite line the list's count is said in: the status region after the box's own, before the dialogs. */
+  const liveLine = () => screen.getAllByRole('status').find((el) => /suggestion/u.test(el.textContent ?? ''))!;
+
+  test('typing hi @pi opens the list under the box\'s caret and announces how many characters match', async () => {
+    const w = world();
+    openThread(w);
+    const box = await type('hi @pi');
+    const found = await opened();
+    expect(within(found).getAllByRole('option').length).toBeGreaterThanOrEqual(2);
+    await waitFor(() => expect(liveLine()).toBeDefined());
+    expect(liveLine()).toHaveTextContent(/^\d+ suggestions$/u);
+    expect(liveLine()).toHaveAttribute('role', 'status');
+    expect(box).toHaveAttribute('role', 'combobox');
+    expect(box).toHaveAttribute('aria-autocomplete', 'list');
+    expect(box).toHaveAttribute('aria-expanded', 'true');
+    expect(box).toHaveAttribute('aria-controls', found.id);
+  });
+
+  test('the textarea is a combobox with aria-expanded true while the list is open, and a plain text box otherwise', async () => {
+    openThread(world());
+    const box = await replyBox();
+    expect(box).not.toHaveAttribute('role');
+    expect(box).not.toHaveAttribute('aria-expanded');
+    await userEvent.click(box);
+    await userEvent.paste('hi @pi');
+    await opened();
+    expect(box).toHaveAttribute('role', 'combobox');
+    expect(box).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  test('ArrowDown then Enter writes the mention with the caret after its space, in one insertion a single Undo takes back', async () => {
+    const w = world();
+    const exec = insertion();
+    openThread(w);
+    const box = await type('hi @pi');
+    await opened();
+    exec.mockClear();
+    /* Pipewrench (the player's own mask) is listed first, Pipewrench II second. */
+    await userEvent.keyboard('{ArrowDown}');
+    expect(box).toHaveAttribute('aria-activedescendant');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.getElementById(box.getAttribute('aria-activedescendant')!)).toHaveTextContent('Pipewrench II');
+    await userEvent.keyboard('{Enter}');
+    expect(box).toHaveValue(`hi @[Pipewrench II](${w.second}) `);
+    expect(box.selectionStart).toBe(box.value.length);
+    expect(box.selectionEnd).toBe(box.value.length);
+    /* One insertion of what changed, over the typed `pi`: the browser's Undo for it restores `hi @pi`. */
+    expect(exec).toHaveBeenCalledTimes(1);
+    expect(exec).toHaveBeenCalledWith('insertText', false, `[Pipewrench II](${w.second}) `);
+    expect(list()).toBeNull();
+    expect(box).not.toHaveAttribute('aria-expanded');
+  });
+
+  test('Enter with the list shut makes a new line', async () => {
+    openThread(world());
+    const box = await type('hello');
+    await userEvent.keyboard('{Enter}');
+    expect(box).toHaveValue('hello\n');
+    expect(list()).toBeNull();
+  });
+
+  test('Escape keeps the typed text, and typing on leaves the list shut until a new @', async () => {
+    openThread(world());
+    const box = await type('hi @pi');
+    await opened();
+    await userEvent.keyboard('{Escape}');
+    expect(box).toHaveValue('hi @pi');
+    expect(list()).toBeNull();
+    await userEvent.keyboard('pe');
+    await new Promise((r) => { setTimeout(r, 400); });
+    expect(box).toHaveValue('hi @pipe');
+    expect(list()).toBeNull();
+    /* Enter is the box's own again: a new line, not a choice. */
+    await userEvent.keyboard('{Enter}');
+    expect(box).toHaveValue('hi @pipe\n');
+    await userEvent.keyboard('@pi');
+    await opened();
+  });
+
+  test('a reply that lands after the list was shut does not open it again, and Enter still makes a new line', async () => {
+    const w = world();
+    const real = w.fake.suggest.bind(w.fake);
+    let answer: (() => void) | undefined;
+    vi.spyOn(w.fake, 'suggest').mockImplementation((prefix, o) => new Promise((resolve) => { answer = () => resolve(real(prefix, o)); }));
+    openThread(w);
+    const box = await type('hi @pi');
+    await waitFor(() => expect(answer).toBeDefined());
+    await userEvent.keyboard('{Escape}');
+    await act(async () => { answer?.(); await Promise.resolve(); });
+    expect(list()).toBeNull();
+    await userEvent.keyboard('{Enter}');
+    expect(box).toHaveValue('hi @pi\n');
+  });
+
+  test('a press on a row chooses it', async () => {
+    const w = world();
+    openThread(w);
+    const box = await type('hi @pi');
+    const found = await opened();
+    await userEvent.click(within(found).getByRole('option', { name: /Pipewrench II/u }));
+    expect(box).toHaveValue(`hi @[Pipewrench II](${w.second}) `);
+    expect(list()).toBeNull();
+  });
+
+  test('blur shuts the list', async () => {
+    openThread(world());
+    const box = await type('hi @pi');
+    await opened();
+    await act(async () => { box.blur(); });
+    expect(list()).toBeNull();
+    expect(box).not.toHaveAttribute('aria-expanded');
+  });
+
+  test('me@pi never opens it', async () => {
+    const w = world();
+    const asked = vi.spyOn(w.fake, 'suggest');
+    openThread(w);
+    await type('me@pi');
+    await new Promise((r) => { setTimeout(r, 400); });
+    expect(list()).toBeNull();
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  test('moving the caret out of the run shuts it', async () => {
+    openThread(world());
+    const box = await type('hi @pi');
+    await opened();
+    await userEvent.keyboard('{ArrowLeft}{ArrowLeft}{ArrowLeft}{ArrowLeft}');
+    expect(box.selectionStart).toBe(2);
+    expect(list()).toBeNull();
+  });
+
+  test('a query that ends in a space and matches nothing shuts it', async () => {
+    openThread(world());
+    await type('hi @zzqx');
+    await screen.findByText('No character matches.');
+    await userEvent.keyboard(' ');
+    await waitFor(() => expect(screen.queryByText('No character matches.')).toBeNull());
+    expect(list()).toBeNull();
+  });
+
+  test('is axe clean with the list open', async () => {
+    const w = world();
+    const view = openThread(w);
+    await type('hi @pi');
+    await opened();
+    await userEvent.keyboard('{ArrowDown}');
+    const found = await axeViolations(view.container);
+    expect(found, describeViolations(found)).toEqual([]);
+  });
+});
