@@ -6,12 +6,13 @@
  * diamond in its kind's ink before its line. The text stands in calms (calm.css), as the Log's table does.
  *
  * Ink by kind: followed threads and quotes in the neon, cards, traps and rulings in the salty, settlements, gifts and hints in the ready, news and the code of conduct in the pale.
- * Sizes are the boards' px or the glass's size tokens, never under the label (20px) on the Main board's layout (engine/ui/glass/board.test.tsx reads
- * this file). On the Phone board's layout each row is stacked: the icon and the line, the detail under them, then the tag and the time, at the phone's
- * sizes.
+ * Sizes are the glass's type roles, never under the label (20px) on the Main board's layout (engine/ui/glass/board.test.tsx reads this file). On the
+ * Phone board's layout each row is stacked: the icon and the line, the detail under them, then the tag and the time, at the roles' phone sizes.
  */
+/* world: glass */
+
 .kb-alerts {
-  padding-top: 32px;
+  padding-top: var(--kb-glass-space-xl);
 }
 
 .kb-alerts-row:focus-visible,
@@ -26,17 +27,16 @@
 .kb-alerts-empty,
 .kb-alerts-nothing {
   max-width: 720px;
-  margin: 18px 0 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  line-height: 1.5;
+  margin: var(--kb-glass-space-m) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text);
 }
 
 .kb-alerts-board {
-  /* flow-root keeps the first divider's own 26px margin from collapsing into this one: the board sets its divider 26px under its list's top. */
+  /* flow-root keeps the first divider's own margin (the l step, 24px for the board's 26px) from collapsing into this one. */
   display: flow-root;
-  margin-top: 30px;
+  margin-top: var(--kb-glass-space-xl);
 }
 
 .kb-alerts a,
@@ -60,13 +60,13 @@
 .kb-alerts-divider {
   display: flex;
   align-items: center;
-  gap: 16px;
-  margin: 26px 0 4px;
+  gap: var(--kb-glass-space-m);
+  margin: var(--kb-glass-space-l) 0 var(--kb-glass-space-2xs);
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-body);
-  font-weight: 800;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
   line-height: normal;
-  letter-spacing: 2px;
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   color: var(--kb-glass-ready-text);
 }
@@ -98,9 +98,9 @@
   --kb-alerts-ink: var(--kb-glass-neon);
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr) 170px 150px;
-  gap: 18px;
+  gap: var(--kb-glass-space-m);
   align-items: start;
-  padding: 16px 0;
+  padding: var(--kb-glass-space-m) 0;
   border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-text) 20%, transparent);
 }
 
@@ -126,16 +126,16 @@
 .kb-alerts-ico {
   width: 40px;
   height: 40px;
-  margin-top: 2px;
+  margin-top: var(--kb-glass-space-3xs);
   color: var(--kb-alerts-ink);
 }
 
 .kb-alerts-line {
   margin: 0;
-  font-size: 1.4375rem;
-  font-weight: 800;
-  line-height: 1.3;
-  letter-spacing: 0.3px;
+  font-size: var(--kb-glass-type-lead-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
+  letter-spacing: var(--kb-glass-tracking-hair);
   color: var(--kb-glass-text);
 }
 
@@ -144,7 +144,7 @@
   display: inline-block;
   width: 10px;
   height: 10px;
-  margin: 0 10px 3px 0;
+  margin: 0 var(--kb-glass-space-s) var(--kb-glass-space-2xs) 0;
   background: var(--kb-alerts-ink);
   transform: rotate(45deg);
   box-shadow: 0 0 10px var(--kb-alerts-ink);
@@ -152,10 +152,10 @@
 
 .kb-alerts-detail {
   max-width: 760px;
-  margin: 4px 0 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 500;
-  line-height: 1.5;
+  margin: var(--kb-glass-space-2xs) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-quiet);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
@@ -164,20 +164,20 @@
 }
 
 .kb-alerts-note {
-  margin: 4px 0 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 700;
+  margin: var(--kb-glass-space-2xs) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
   color: var(--kb-glass-over);
 }
 
 .kb-alerts-who {
   justify-self: start;
-  transform: skewX(-10deg);
+  transform: skewX(var(--kb-glass-skew));
   border: 1px solid color-mix(in srgb, var(--kb-glass-pale) 60%, transparent);
-  padding: 2px 10px;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 700;
-  letter-spacing: 1px;
+  padding: var(--kb-glass-space-3xs) var(--kb-glass-space-s);
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-open);
   color: var(--kb-glass-pale);
   white-space: nowrap;
 }
@@ -189,16 +189,15 @@
 
 .kb-alerts-row time {
   justify-self: end;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 600;
+  font-size: var(--kb-glass-type-label-size);
   color: var(--kb-glass-text-2);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
 .kb-alerts-older {
-  margin: 20px 0 0;
-  font-size: var(--kb-glass-size-body);
+  margin: var(--kb-glass-space-l) 0 0;
+  font-size: var(--kb-glass-type-body-size);
 }
 
 .kb-alerts-older-failed {
@@ -208,7 +207,7 @@
 /* ---- the Phone board's layout ---- */
 
 :where(:root[data-kb-layout='phone']) .kb-alerts {
-  padding-top: 16px;
+  padding-top: var(--kb-glass-space-m);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-alerts-lede,
@@ -217,21 +216,20 @@
 :where(:root[data-kb-layout='phone']) .kb-alerts-detail,
 :where(:root[data-kb-layout='phone']) .kb-alerts-note,
 :where(:root[data-kb-layout='phone']) .kb-alerts-older {
-  margin-top: 12px;
-  font-size: var(--kb-glass-size-phone-body);
+  margin-top: var(--kb-glass-space-s);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-alerts-detail {
-  margin-top: 4px;
+  margin-top: var(--kb-glass-space-2xs);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-alerts-board {
-  margin-top: 16px;
+  margin-top: var(--kb-glass-space-m);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-alerts-divider {
-  font-size: var(--kb-glass-size-phone-small);
-  letter-spacing: 1px;
+  font-size: var(--kb-glass-type-label-size);
+  letter-spacing: var(--kb-glass-tracking-open);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-alerts-row {
@@ -239,21 +237,11 @@
   grid-template-areas:
     'ico body body'
     'who who time';
-  gap: 6px 12px;
-  padding: 12px 0;
+  gap: var(--kb-glass-space-xs) var(--kb-glass-space-s);
+  padding: var(--kb-glass-space-s) 0;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-alerts-row > .kb-alerts-ico { grid-area: ico; width: 32px; height: 32px; }
 :where(:root[data-kb-layout='phone']) .kb-alerts-row > div { grid-area: body; }
 :where(:root[data-kb-layout='phone']) .kb-alerts-row > .kb-alerts-who { grid-area: who; }
 :where(:root[data-kb-layout='phone']) .kb-alerts-row > time { grid-area: time; justify-self: start; }
-
-:where(:root[data-kb-layout='phone']) .kb-alerts-line {
-  font-size: var(--kb-glass-size-phone-display);
-}
-
-:where(:root[data-kb-layout='phone']) .kb-alerts-who,
-:where(:root[data-kb-layout='phone']) .kb-alerts-row time {
-  font-size: var(--kb-glass-size-phone-small);
-}
-

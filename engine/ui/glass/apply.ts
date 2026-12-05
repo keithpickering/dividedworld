@@ -12,11 +12,11 @@ import type { ClassLargeDraw, GlassControls, GlassControlsInput, GlassSurface, G
 
 /** The skewed controls' measure where a theme gives none (the values tokens.css names as plain defaults). */
 export const DEFAULT_CONTROLS: GlassControls = {
-  m: { height: 48, pad: 22, size: 'body' },
-  s: { height: 36, pad: 16, size: 'label' },
-  phone: { m: { height: 40, pad: 16, size: 'phone-body' }, s: { height: 32, pad: 12, size: 'phone-small' } },
-  spacing: 2,
-  gap: 10,
+  m: { height: 48, pad: 'l', size: 'body' },
+  s: { height: 36, pad: 'm', size: 'label' },
+  phone: { m: { height: 40, pad: 'm' }, s: { height: 32, pad: 's' } },
+  spacing: 'label',
+  gap: 's',
 };
 
 /** The theme's controls over the defaults, field by field: a theme that gives one height keeps every other default. */
@@ -34,7 +34,7 @@ export function controlsOf(given: GlassControlsInput | undefined): GlassControls
 export type GlassKeyName = 'standard' | 'high';
 
 /**
- * Every property a key sets: its tokens, each size step (in rem: its px over 16), and the calm's opacity and feather.
+ * Every property a key sets: its tokens, each size step and type role size (in rem: its px over 16), the scales, and the calm's opacity and feather.
  * Then the instance's own colors, which are its data and not tokens (the glass plan, section 4):
  * each orb's three stops by its place in the row (`--kb-glass-orb-<n>-highlight`, `-color`,
  * `-shade`) and the orb's body (`--kb-glass-orb-body-core`, `-edge`), and each class's fill, ink and
@@ -44,20 +44,41 @@ export type GlassKeyName = 'standard' | 'high';
 export function glassVars(glass: GlassTheme, key: GlassKeyName): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [name, token] of Object.entries(glass.keys[key])) out[name] = token.value;
-  /* In rem, so the player's text size (the root's font size, engine/ui/appearance.ts) scales the glass with the board; at 100% it is the px. */
-  for (const [name, size] of Object.entries(glass.sizes)) out[`--kb-glass-size-${name}`] = `${size.px / 16}rem`;
+  /*
+   * The type roles: each one's two sizes in rem (so the player's text size, the root's font size in engine/ui/appearance.ts, scales the glass
+   * with the board; at 100% it is the px), and its `font` shorthand. The bare `--kb-glass-type-<role>-size` is never written: it is
+   * tokens.css's swap between the two, and an inline property would beat the phone layout's stylesheet rule.
+   */
+  for (const [role, t] of Object.entries(glass.type)) {
+    out[`--kb-glass-type-${role}-size-main`] = `${t.px / 16}rem`;
+    out[`--kb-glass-type-${role}-size-phone`] = `${t.phone / 16}rem`;
+    out[`--kb-glass-type-${role}`] = `${t.weight} var(--kb-glass-type-${role}-size)/var(--kb-glass-leading-${t.leading}) var(--kb-glass-font-${t.face})`;
+  }
+  /* The display role's weight alone, for a rule in the display face that takes no role whole (a role carries its weight): the glass's own weights would draw a face that has one weight in a faux bold. The instance's face, so the instance's number. */
+  if (glass.type.display) out['--kb-glass-weight-display'] = String(glass.type.display.weight);
+  out['--kb-glass-type-eyebrow-tracking'] = 'var(--kb-glass-tracking-wide)';
+  out['--kb-glass-type-label-tracking'] = 'var(--kb-glass-tracking-label)';
+  for (const [name, w] of Object.entries(glass.weights)) out[`--kb-glass-weight-${name}`] = String(w);
+  for (const [name, l] of Object.entries(glass.leadings)) out[`--kb-glass-leading-${name}`] = String(l);
+  for (const [name, t] of Object.entries(glass.trackings)) out[`--kb-glass-tracking-${name}`] = t === 0 ? '0' : `${t}em`;
+  for (const [name, px] of Object.entries(glass.space)) out[`--kb-glass-space-${name}`] = `${px}px`;
+  /* A measure is written as its Main value, and its phone value where it has one, under names of their own: tokens.css and the stylesheets choose between them. */
+  for (const [name, m] of Object.entries(glass.measures)) {
+    out[`--kb-glass-measure-${name}-main`] = `${m.px}px`;
+    if (m.phone !== undefined) out[`--kb-glass-measure-${name}-phone`] = `${m.phone}px`;
+  }
   out['--kb-glass-calm-opacity'] = String(glass.calm.opacity);
   out['--kb-glass-calm-feather'] = `${glass.calm.feather}px`;
   const c = controlsOf(glass.controls);
-  for (const [suffix, sizes] of [['', c], ['-phone', c.phone]] as const) {
-    for (const k of ['m', 's'] as const) {
-      out[`--kb-glass-control-${k}-height${suffix}`] = `${sizes[k].height}px`;
-      out[`--kb-glass-control-${k}-pad${suffix}`] = `${sizes[k].pad}px`;
-      out[`--kb-glass-control-${k}-size${suffix}`] = `var(--kb-glass-size-${sizes[k].size})`;
-    }
+  for (const k of ['m', 's'] as const) {
+    out[`--kb-glass-control-${k}-height`] = `${c[k].height}px`;
+    out[`--kb-glass-control-${k}-pad`] = `var(--kb-glass-space-${c[k].pad})`;
+    out[`--kb-glass-control-${k}-size`] = `var(--kb-glass-type-${c[k].size}-size)`;
+    out[`--kb-glass-control-${k}-height-phone`] = `${c.phone[k].height}px`;
+    out[`--kb-glass-control-${k}-pad-phone`] = `var(--kb-glass-space-${c.phone[k].pad})`;
   }
-  out['--kb-glass-control-spacing'] = `${c.spacing}px`;
-  out['--kb-glass-control-gap'] = `${c.gap}px`;
+  out['--kb-glass-control-spacing'] = `var(--kb-glass-tracking-${c.spacing})`;
+  out['--kb-glass-control-gap'] = `var(--kb-glass-space-${c.gap})`;
   /* Each feel's durations and easing, for the stylesheet's own transitions: the defaults under the instance's overrides. */
   for (const feel of FEELS) {
     const t = feelTokens(feel, glass.motion);

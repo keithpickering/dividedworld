@@ -55,20 +55,22 @@ const KINDS: readonly (readonly [string, string, string?])[] = [
 
 /**
  * The shared dialog frame's title row holds Close (engine/ui/glass/Frame.tsx), where the board's picker holds it at the foot beside the hint:
- * the row is Close's 52px tall under the frame's top, so everything under it stands about 28px lower (LOWER, held within the match's
- * tolerance), the picker is 16px taller, its foot kept at the frame's room (LOWER less the 12px the foot gives back), and the count stands
+ * the row is Close's 52px tall under the frame's top, so everything under it stands about 24px lower (LOWER, held within the match's
+ * tolerance), the picker is 16px taller (PICKER_TALLER: it fills the room above the board's foot, so a bar's clearance does not change its height), and the count stands
  * beside Close, which the board's does not (COUNT_LEFT, from the board's right edge to Close's left). The frame's other departures from the
  * board are the owner's: the fifth chamfer and a 1.5px neon border where the board draws the third and a 1px pale one (not compared).
  */
-const LOWER = 28;
+const LOWER = 24;
+const PICKER_TALLER = 16;
 const COUNT_LEFT = 67;
 /**
- * The bar stands clear of the frame's top right cut (the owner, 2026-11-17: Close keeps about 14px off the chamfer, glass/shell.css `--kb-dialog-chamfer-clear`):
+ * The bar stands clear of the frame's top right cut (the owner, 2026-11-17: Close keeps about 11px off the chamfer, glass/shell.css `--kb-dialog-chamfer-clear`):
  * the picker takes the clearance as Close's inset, 20px in from the side (CLOSE_IN, so the count beside it stands that much further left), and the bar's top is
- * 20px where it was 14, with the title and the count on Close's middle line (BAR_LOWER, the two together). What stands under the bar is held by LOWER as before.
+ * 16px where it was 14: the cut plus the clearance (the spacing scale's `m` step, 16px, where it was 20) less the picker's 20px sides and 20px inset. The title and the count stand on Close's middle line
+ * (BAR_LOWER, the two together). What stands under the bar is held by LOWER, 4px less than it was when the clearance was 20px (docs/plans/2026-12-03-glass-language-design.md section 10).
  */
 const CLOSE_IN = 20;
-const BAR_LOWER = 14;
+const BAR_LOWER = 10;
 /**
  * The group bar (docs/plans/2026-11-06-member-groups-design.md, the look the owner approved in docs/research/2026-11-06-member-groups/01-bars.html,
  * option A) stands under #42's author, which the board, drawn before it, does not: the post is 26.5px taller, so its reactions row, and the picker
@@ -87,6 +89,38 @@ const ROW_AT_FOOT = 118.8;
  * (engine/ui/glass/Overlay.tsx's maxHeight), stands 13.8px shorter. The owner accepted the shorter picker (option (a) in #885's PR body).
  */
 const GRACE_REACH_ROOM = 13.8;
+/**
+ * What the spacing scale and the type roles moved in the picker (docs/plans/2026-12-03-glass-language-design.md section 10), measured from the picker's corner, each added to the
+ * landmark's shift above. Its title
+ * is the `subhead` role, 26px where the board draws 30 (the line is 4px shorter and 10.17px narrower, and stands 2px lower on Close's middle line), and the count's tracking is
+ * the `label` step, 0.09em (1.89px at 21px) where it was 2px, so it stands 1.2px nearer its right edge. The field's top margin is the `s` step (12px where it was 10) and its room for
+ * the axis words the `xl` step (32px where it was 28), so Excited stands 2px lower and the quadrants 6px; each quadrant's padding is the `s` step (12px where it was 10), which
+ * puts its kinds 2px further in and, with the row gap now `xs` (8px where it was 6), the second row of quadrants 2px lower still and Low-key and the hint 12px lower in all
+ * (6 for the field, 4 for the two quadrant paddings of a row each and 2 for the gap); the right column stands 1px further left of where its wider gap and 2px of padding would put it, since the columns share what is left.
+ */
+const SCALES: Readonly<Record<string, { x?: number; y?: number; width?: number; height?: number }>> = {
+  heading: { y: 2, width: -10.17, height: -4 },
+  left: { x: 1.2, width: -1.2 },
+  excited: { y: 2 },
+  'low-key': { y: 12 },
+  heat: { y: 6, width: -1 },
+  hype: { x: 1, y: 6, width: -1 },
+  groan: { y: 8, width: -1 },
+  'groan-label': { x: 2, y: 6, width: -5 },
+  calm: { x: 1, y: 8, width: -1 },
+  hint: { y: 12 },
+  'kind-tomato': { x: 2, y: 8 }, 'kind-angry': { x: 2, y: 8 }, 'kind-cursing': { x: 2, y: 8 }, 'kind-thumbs-down': { x: 2, y: 8 },
+  'kind-fire': { x: 3, y: 8 }, 'kind-heart': { x: 3, y: 8 }, 'kind-raised-hands': { x: 3, y: 8 }, 'kind-star-struck': { x: 3, y: 8 },
+  'kind-zzz': { x: 2, y: 6 }, 'kind-eye-roll': { x: 2, y: 6 }, 'kind-trash': { x: 2, y: 6 }, 'kind-yawn': { x: 2, y: 6 },
+  'kind-relieved': { x: 3, y: 6 }, 'kind-handshake': { x: 3, y: 6 }, 'kind-meditating': { x: 3, y: 6 }, 'kind-tea': { x: 3, y: 6 },
+};
+const scaled = (l: Landmark): Landmark => {
+  const m = SCALES[l.id];
+  if (m === undefined) return l;
+  const sum = (a: number | undefined, b: number | undefined) => (a === undefined && b === undefined ? undefined : Math.round(((a ?? 0) + (b ?? 0)) * 100) / 100);
+  const shift = { x: sum(l.buildShift?.x, m.x), y: sum(l.buildShift?.y, m.y), width: sum(l.buildShift?.width, m.width), height: sum(l.buildShift?.height, m.height) };
+  return { ...l, buildShift: Object.fromEntries(Object.entries(shift).filter(([, v]) => v !== undefined)) };
+};
 
 const buttons: Landmark[] = KINDS.map(([name, quadrant, built]) => ({
   id: `kind-${name.toLowerCase().replace(/\W+/g, '-')}`, role: 'button', name, buildName: `${(built ?? name).replace('-', ' ')}, ${quadrant}`, within: 'picker', origin: 'picker', type: false, buildShift: { y: LOWER },
@@ -97,9 +131,9 @@ const manifest: BoardManifest = {
   size: { width: 900, height: 700 },
   build: { story: 'boards-03-react--board' },
   press: [{ role: 'button', name: 'React' }],
-  landmarks: [
-    { id: 'picker', role: 'dialog', name: 'React to Mrs. Hooligan\'s post', box: 'size', buildShift: { height: LOWER - 12 - GROUP_BAR_ROOM - ROW_AT_FOOT - GRACE_REACH_ROOM } },
-    { id: 'heading', role: 'heading', name: 'React', within: 'picker', origin: 'picker', buildShift: { y: BAR_LOWER } },
+  landmarks: ([
+    { id: 'picker', role: 'dialog', name: 'React to Mrs. Hooligan\'s post', box: 'size', buildShift: { height: PICKER_TALLER - GROUP_BAR_ROOM - ROW_AT_FOOT - GRACE_REACH_ROOM }, buildSize: 26 },
+    { id: 'heading', role: 'heading', name: 'React', within: 'picker', origin: 'picker', buildSize: 26, buildShift: { y: BAR_LOWER } },
     { id: 'left', role: 'text', name: '2 of 3 left', within: 'picker', origin: 'picker', buildShift: { x: -COUNT_LEFT - CLOSE_IN, y: BAR_LOWER } },
     { id: 'excited', role: 'text', name: 'Excited', within: 'picker', origin: 'picker', buildShift: { y: LOWER } },
     { id: 'low-key', role: 'text', name: 'Low-key', within: 'picker', origin: 'picker', buildShift: { y: LOWER } },
@@ -112,7 +146,7 @@ const manifest: BoardManifest = {
     ...buttons,
     { id: 'kind-tea', role: 'button', name: 'Tea, your reaction', buildName: 'Folded hands, Calm, your reaction', within: 'picker', origin: 'picker', type: false, buildShift: { y: LOWER } },
     { id: 'hint', role: 'text', name: 'Arrow keys move, Enter reacts. Outlined: yours.', within: 'picker', origin: 'picker', buildShift: { y: LOWER } },
-  ],
+  ] satisfies Landmark[]).map(scaled),
 };
 
 export default manifest;

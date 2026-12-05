@@ -142,8 +142,8 @@ check('the real glass is clean', glassFaults(real).length === 0, text(glassFault
 }
 {
   const g = fresh();
-  g.sizes.body.px = 19;
-  const r = named(glassFaults(g), 'size body');
+  g.type.body.px = 19;
+  const r = named(glassFaults(g), 'type body');
   check('a body size of 19px fires: 17.1px of ink', r.length > 0 && r.some((f) => f.why.includes('17.1')), text(glassFaults(g)).slice(0, 600));
 }
 {
@@ -229,11 +229,11 @@ check('the real glass is clean', glassFaults(real).length === 0, text(glassFault
 }
 {
   const g = fresh();
-  g.sizes['phone-small'].px = 15;
-  check('a phone size under 16px fires', named(glassFaults(g), 'size phone-small', '16').length > 0);
+  g.type.label.phone = 15;
+  check('a phone size under 16px fires', named(glassFaults(g), 'type label', '16').length > 0);
   const h = fresh();
-  h.sizes.body.family = 'Papyrus';
-  check('a size in a face the instance does not ship fires', named(glassFaults(h), 'size body', 'Papyrus').length > 0);
+  h.keys.standard['--kb-glass-font-body'].value = '"Papyrus", sans-serif';
+  check('a role in a face the instance does not ship fires', named(glassFaults(h), 'type body', 'Papyrus').length > 0);
 }
 {
   const g = fresh();
@@ -311,7 +311,39 @@ check('a font with no file fires', poisoned((g) => { delete g.fonts[0].file; }, 
 check('a font with no weight fires', poisoned((g) => { delete g.fonts[0].weight; }, 'font fonts/Anton-Regular.woff2', 'needs a family').length === 1);
 check('a font with a style that is neither normal nor italic fires', poisoned((g) => { g.fonts[0].style = 'oblique'; }, 'font fonts/Anton-Regular.woff2', 'needs a family').length === 1);
 check('a font with an ink ratio above 1 fires', poisoned((g) => { g.fonts[0].ink = 1.2; }, 'font fonts/Anton-Regular.woff2', 'ink ratio').length === 1);
-check('a size of 0px fires', poisoned((g) => { g.sizes.body.px = 0; }, 'size body', 'not a size').length === 1);
+check('a size of 0px fires', poisoned((g) => { g.type.body.px = 0; }, 'type body', 'not a size').length === 1);
+
+/* The type roles, the weights, the leadings and the spacing (the glass scales plan, Task 2). */
+{
+  const roleless = poisoned((g) => { delete g.type.read; }, 'type', 'read');
+  check('a type with a role missing fires, naming the role', roleless.length === 1 && roleless[0].why.includes('missing'), text(roleless));
+  const eleven = poisoned((g) => { g.type.extra = { ...g.type.body }; }, 'type', 'extra');
+  check('a type with an eleventh role fires, naming it', eleven.length === 1 && eleven[0].why.includes('not one of the ten'), text(eleven));
+  const low = poisoned((g) => { g.type.body.px = 17; }, 'type body', '17px');
+  check('a body-face role at 17px fires: under the ink floor', low.length === 1 && low[0].why.includes('15.3') && low[0].why.includes('18'), text(low));
+  const phone = poisoned((g) => { g.type.body.phone = 15; }, 'type body', '15px');
+  check('a phone size of 15 fires: under the phone floor', phone.length === 1 && phone[0].why.includes('16'), text(phone));
+  const leading = poisoned((g) => { g.type.lead.leading = 'airy'; }, 'type lead', 'airy');
+  check('a leading no list has fires, naming it', leading.length === 1 && leading[0].why.includes('leadings'), text(leading));
+  const notList = poisoned((g) => { g.leadings = 'abc'; }, 'leadings');
+  check('a leadings that is not an object faults by name, and does not crash', !crashes(() => poisoned((g) => { g.leadings = 'abc'; })) && notList.length >= 1 && notList[0].why.includes('not an object'), text(notList));
+  const padless = poisoned((g) => { g.controls.m.pad = 'xl2'; }, 'controls', 'xl2');
+  check('a control pad that is no key of space fires, naming it', padless.length === 1 && padless[0].why.includes('space'), text(padless));
+  const phonePad = poisoned((g) => { g.controls.phone.s.pad = 'xl2'; }, 'controls', 'xl2');
+  check('a phone control pad that is no key of space fires', phonePad.length === 1, text(phonePad));
+  const gapless = poisoned((g) => { g.controls.gap = 'xl2'; }, 'controls', 'xl2');
+  check('a control gap that is no key of space fires', gapless.length === 1, text(gapless));
+  const spaced = poisoned((g) => { g.controls.spacing = 'nope'; }, 'controls', 'nope');
+  check('a control spacing that is no key of trackings fires', spaced.length === 1 && spaced[0].why.includes('trackings'), text(spaced));
+  const sized = poisoned((g) => { g.controls.m.size = 'nonesuch'; }, 'controls', 'nonesuch');
+  check('a control size that is no type role fires', sized.length === 1 && sized[0].why.includes('type'), text(sized));
+  const weight = poisoned((g) => { g.weights.heavy = 900; }, 'weights', 'heavy');
+  check('a weight no face has fires, naming it', weight.length === 1 && weight[0].why.includes('900'), text(weight));
+  const order = poisoned((g) => { g.space.m = 10; }, 'space', 'm');
+  check('a space list out of order fires, naming the step', order.length === 1 && order[0].why.includes('larger'), text(order));
+  const whole = poisoned((g) => { g.space.s = 12.5; }, 'space', 's');
+  check('a space step that is not a whole number of pixels fires', whole.length === 1 && whole[0].why.includes('whole'), text(whole));
+}
 check('a token whose value is not a color fires', poisoned((g) => { g.keys.standard['--kb-glass-text'].value = 'white'; }, '--kb-glass-text', 'not a color').length > 0);
 check('a class with no fill fires', poisoned((g) => { delete g.classes.face.fill; }, 'class face', 'needs a fill').length === 1);
 

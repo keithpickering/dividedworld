@@ -11,13 +11,13 @@ import { Postcard, PostcardBack } from './Postcard.tsx';
 import { SIZES, type PostcardSize } from './template.ts';
 
 const sizes = Object.keys(SIZES) as PostcardSize[];
-const row = { display: 'flex', gap: 24, alignItems: 'flex-end', flexWrap: 'wrap', padding: 24 } as const;
+const row = { display: 'flex', gap: 'var(--kb-glass-space-l)', alignItems: 'flex-end', flexWrap: 'wrap', padding: 'var(--kb-glass-space-l)' } as const;
 
 function Faces() {
   const { instance, ui } = useKayfa();
   const faces = useMemo(() => facesOf(instance.cards, ui.cards, instance.settings, ui.copy.cardKinds), [instance, ui.cards, ui.copy.cardKinds]);
   return (
-    <div style={{ display: 'grid', gap: 8 }}>
+    <div style={{ display: 'grid', gap: 'var(--kb-glass-space-xs)' }}>
       {faces.map((face) => (
         <div key={face.key} style={row}>
           {sizes.map((size) => <Postcard key={size} as="span" face={face} size={size} role="img" aria-label={`${face.name}, ${size}`} />)}

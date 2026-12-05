@@ -2,6 +2,8 @@
  * The /search page (SearchScreen.tsx; the board docs/research/2026-11-07-search/01-search.html): the 2003 panel with the form, and the
  * results as a classic table. Tokens only. A matched word is bold in a dashed outline on the tag ground, so it reads without color.
  */
+/* world: board */
+
 .kb-search-form {
   margin-bottom: 0.8em;
 }

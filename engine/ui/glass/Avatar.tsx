@@ -8,7 +8,7 @@ import './avatar.css';
 export function Avatar({ src, name, className }: { readonly src: string | null; readonly name: string; readonly className?: string }) {
   return (
     <span className={className ? `kb-avatar ${className}` : 'kb-avatar'} aria-hidden="true">
-      {src ? <img src={src} alt="" /> : <span className="kb-avatar-none">{[...name][0]}</span>}
+      {src ? <img src={src} alt="" /> : <span className="kb-avatar-none kb-glass-display-face">{[...name][0]}</span>}
     </span>
   );
 }

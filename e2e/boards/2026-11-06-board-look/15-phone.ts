@@ -31,10 +31,11 @@ const manifest: BoardManifest = {
   build: { story: 'boards-11-move-notice--move-notice' },
   landmarks: [
     { id: 'title', role: 'heading', name: 'Pointless Toast Palace', box: 'position', buildShift: { y: 60.8 } },
-    { id: 'notice', role: 'table', name: '', buildName: 'Announcement from The Director', type: false, buildShift: { y: 90.4, height: 14.5 } },
+    /* The tag's words are the `label` role's 16px on a phone (docs/plans/2026-12-03-glass-language-design.md section 10), its two lines 0.8px shorter each, so what stands under the tag is 1.6px higher than the board's shift before the glass language: the shifts below are 1.6 less. The notice's own box, bold and overlap are the board's. */
+    { id: 'notice', role: 'table', name: '', buildName: 'Announcement from The Director', type: false, buildShift: { y: 88.8, height: 14.5 } },
     { id: 'notice-band', role: 'text', name: 'Announcement from The Director', within: 'notice', origin: 'notice', box: 'position', buildShift: { y: 14.2 } },
     { id: 'notice-boss', role: 'link', name: 'The Director', within: 'notice', origin: 'notice', buildShift: { y: 14.2 } },
-    { id: 'start', role: 'button', name: 'Start a thread', box: 'position', buildShift: { y: 104.9 } },
+    { id: 'start', role: 'button', name: 'Start a thread', box: 'position', buildShift: { y: 103.3 } },
   ],
   also: [{
     name: 'staff',

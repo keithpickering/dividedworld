@@ -33,6 +33,7 @@
  *    tall with the volume slider hidden (it shows only while On, and the default is Off), so the two calls to action stand lower again. The rows' sentences wrap with their copy, so those two are held by height only (`box: 'tall'`), the rows above them being the build's alone.
  */
 import type { BoardManifest } from '../../board-match.ts';
+import { withMoves, type Moves } from '../../board-moves.ts';
 
 /** Under the letter: the owner's new letter (docs/plans/2026-11-21-gabes-voice-plan.md, Task 7) runs longer than the board's, so everything under it, measured from the sign-off's bottom, stands this much higher than the board draws it (as the run measured). */
 const LETTER = -56.6;
@@ -51,9 +52,10 @@ const manifest: BoardManifest = {
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
     { id: 'title', role: 'heading', name: 'WELCOME' },
     { id: 'rail', role: 'complementary', name: 'What happens next', type: false, box: 'across' },
-    { id: 'rail-lede', role: 'text', name: 'You\'re in. One letter, three settings, then your first character.', buildSize: 21 },
-    { id: 'by', role: 'text', name: 'GABE', nth: 0, box: 'position', buildShift: { y: -12 } },
-    { id: 'headline', role: 'heading', name: 'After nine years of development', buildName: 'Hi. I\'m Gabe.', buildSize: 64, box: 'position', buildShift: { y: -9 } },
+    /* The page head leaves 32px under its title where it left 36 (the spacing scale, docs/plans/2026-12-03-glass-language-design.md section 10), so the lede stands 9px higher than the board's. */
+    { id: 'rail-lede', role: 'text', name: 'You\'re in. One letter, three settings, then your first character.', buildSize: 21, buildShift: { y: -9 } },
+    { id: 'by', role: 'text', name: 'GABE', nth: 0, box: 'position', buildShift: { y: -16 } },
+    { id: 'headline', role: 'heading', name: 'After nine years of development', buildName: 'Hi. I\'m Gabe.', buildSize: 64, box: 'position', buildShift: { y: -13 } },
     { id: 'p1', role: 'text', name: '...hopefully it would have been worth the wait.', buildName: 'You might know me as the creator of Minus World, a forum and a fighting game all-in-one. Recently, I made the decision to strip the RAM from Minus World\'s servers and sell it to Sam Altman to pay for another yacht for myself. As a result, Minus World had to be shut down. Its denizens were left stranded with nowhere to go, like sad, wandering hobos. Hobos without yachts.', box: 'position', buildSize: 22, origin: 'headline', originEdge: 'bottom' },
     { id: 'p3', role: 'text', name: 'Everything anyone does here is public. Who\'s doing it isn\'t. Work it out, or don\'t.', buildName: 'I can\'t lie to you. Prioritizing this project meant that several in-development games nearing completion, most notably Half-Life: Nuts & Bolts, had to be shelved, likely permanently. These games\' assets will be repurposed as purchasable cosmetics, so they will live on in our hats. Uh, I mean hearts.', box: 'none', type: false, origin: 'headline', originEdge: 'bottom' },
     { id: 'p4', role: 'text', name: 'Go make somebody.', buildName: 'Have fun,Gabe', type: false, buildSize: 22, buildShift: { y: 2, height: 33.5 }, origin: 'p3', originEdge: 'bottom' },
@@ -69,7 +71,38 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The theme tiles above the Motion and Text size rows are taller by the steps their rules take (measured element by element on this story before and after): a tile's three parts stand the xs step
+ *    apart, 8px for 6px (+4px over its two gaps), and its note is a 24px line for 22px (the `open` leading, +2px), so each of the two rows of tiles is 6px taller, 12px in all.
+ *  - The letter's headline is the `headline` role, 52px for the board's 64px (design section 17), 13.3px shorter; its box is 12px narrower and stands 8px further right: the grid's column gap is the 2xl step (48px for 44px, 4px)
+ *    and the letter's side padding the 2xl step (48px for 44px, 4px each side). The letter's margin above (the l step, 24px for 20px, +4px) and its top padding (the xl step, 32px for 36px, -4px) cancel, so the byline stays
+ *    and the headline's margin above, the l step (24px for 26px), puts it and the paragraphs 2px higher. The byline stands 6px further right: those 8px less 2px, its gap to the picture being the m step (16px for 18px).
+ *    Before you start and its lede are 12px narrower by the same gap and padding.
+ *    The Before you start rule and its title stand 8px lower and the rows under it 6px lower by the steps they take (the xl step of padding, 32px for 30px, and the 2xl step of margin, 48px for 42px).
+ *  - The rail (What happens next) is 25.7px taller, its width unchanged and only its place across compared: its lede's margin above is the l step (24px for 20px, +4px, so the lede stands 4px lower), the list's margin above the
+ *    l step (24px for 26px, -2px), and its three rows' padding is the m step (16px for 14px) with the `open` leading (1.5 for 1.45, +1.05px a line): +7.2px, +8.2px and +8.2px.
+ */
+const SCALES: Moves = {
+  motion: { y: 18 },
+  'motion-note': { x: 4, y: 18, width: -16 },
+  size: { y: 18 },
+  'size-note': { x: 4, y: 18, width: -16 },
+  rail: { height: 25.7 },
+  'rail-lede': { y: 4 },
+  by: { x: 6 },
+  headline: { x: 8, y: -2, width: -12, height: -13.3, size: 52 },
+  p1: { y: -2 },
+  p4: { y: -2 },
+  start: { y: 8, width: -12 },
+  'start-lede': { y: 8, width: -12 },
+  theme: { y: 6 },
+  make: { y: 10 },
+  read: { y: 10 },
+};
+
+export default withMoves(manifest, SCALES);
 
 /*
  * Board 22, the onboarding on a phone (docs/research/2026-11-05-backfill/22-onboarding-phone.html): three phone screens at 390 by 844 side by side on
@@ -87,7 +120,20 @@ export default manifest;
  */
 const PHONE = '2026-11-05-backfill/22-onboarding-phone';
 
-export const phone: BoardManifest = {
+/**
+ * The same steps on the phone, in the glass's scales (docs/plans/2026-12-03-glass-language-design.md section 10): the phone's tiles stand in three rows, and each is 9.6px taller (its padding +2px at the top and +2px at the
+ * bottom, +4px, the two gaps +4px, and the note's `open` leading, 19.2px for 17.6px, +1.6px); the Theme label above them is a 24px line for 22px (the `snug` leading, +2px). So Motion and its
+ * sentence both stand 3 x 9.6 + 2 = 30.8px lower (measured raw: 30.8 and 30.8; the sentence's 34.8 was a stale figure the 8px tolerance did not catch).
+ *  - Under Task 11 each stands 2px nearer the Before you start title (28.8px in the table), whose lede's margin under is the m step (16px for 18px), and the Theme label stands 2px nearer it too. The title itself stands 2.8px higher
+ *    (the step the section's margin above and the page's gaps take); the title is not compared (box 'none').
+ */
+const PHONE_SCALES: Moves = {
+  motion: { y: 28.8 },
+  'motion-note': { y: 28.8 },
+  theme: { y: -2 },
+};
+
+export const phone: BoardManifest = withMoves({
   board: PHONE,
   size: { width: 390, height: 844 },
   build: { story: 'boards-01-welcome--welcome-phone' },
@@ -115,8 +161,11 @@ export const phone: BoardManifest = {
       build: { story: 'boards-14-tips--tour-orbs-phone' },
       landmarks: [
         { id: 'tip', role: 'dialog', name: 'THESE ARE YOUR ORBS', type: false, box: 'across', buildShift: { x: -840 } },
-        { id: 'got-it', role: 'button', name: 'GOT IT', type: false, box: 'position', buildShift: { x: -813.4, y: -8.2 } },
+        /*
+         * The phone sheet's padding is the `m` step, 16px where it was 14 below (docs/plans/2026-12-03-glass-language-design.md section 10), and the sheet is held by its foot, so the buttons stand 2px higher.
+         */
+        { id: 'got-it', role: 'button', name: 'GOT IT', type: false, box: 'position', buildShift: { x: -813.4, y: -10.2 } },
       ],
     },
   ],
-};
+}, PHONE_SCALES);

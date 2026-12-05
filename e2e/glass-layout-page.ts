@@ -9,6 +9,7 @@ import type {
   BlockFact, ControlFact, ControlInRow, LayoutFacts, Located, PanelFact, RowFact, UprightFact,
 } from './glass-layout.ts';
 import type { Box } from './glass-text.ts';
+import { lineCount, type Span } from './glass-layout.ts';
 
 const toBox = (r: DOMRect): Box => ({ x: r.left, y: r.top, width: r.width, height: r.height });
 const zoomOf = (el: Element) => (el as Element & { currentCSSZoom?: number }).currentCSSZoom ?? 1;
@@ -197,18 +198,18 @@ function blockOf(el: Element): BlockFact | null {
   };
   const fontSize = parseFloat(s.fontSize) * z;
   const range = document.createRange();
-  const lines = new Set<number>();
+  const spans: Span[] = [];
   let widest = 0;
   for (const t of own) {
     range.selectNodeContents(t);
     for (const q of range.getClientRects()) {
       if (q.width === 0) continue;
       widest = Math.max(widest, q.width);
-      lines.add(Math.round(q.top / Math.max(1, fontSize / 2)));
+      spans.push({ top: q.top, bottom: q.bottom });
     }
   }
   /* One word cannot wrap: a word wider than its block is the longest-word refusal's, not the squeeze's. */
-  const wraps = lines.size > 1;
+  const wraps = lineCount(spans) > 1;
   /* A word the element may break anywhere is not wider than the element. */
   const breaks = s.overflowWrap === 'anywhere' || s.overflowWrap === 'break-word' || s.wordBreak === 'break-all' || s.wordBreak === 'break-word';
   const words = text.split(/[\s­‐-―/-]+/).filter(Boolean).sort((a, b) => b.length - a.length).slice(0, 3);

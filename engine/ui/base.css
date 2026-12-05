@@ -4,6 +4,8 @@
  * stable `kb-` class a theme can reach; each screen's own stylesheet sits beside its component.
  * Widths are percentages, never one screen's pixels (the screens' design, section 1).
  */
+/* world: board */
+
 @import "./tokens.css";
 
 html {

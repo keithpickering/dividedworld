@@ -7,7 +7,8 @@
  * tile and the note are the story's, in the same words the instance's will say.
  */
 import type { BoardManifest } from '../../board-match.ts';
-import { HOT_DEBATE_TILE, rail, rows } from './19-theme-picker.ts';
+import { withMoves } from '../../board-moves.ts';
+import { HOT_DEBATE_TILE, SCALES, rail, rows } from './19-theme-picker.ts';
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/20-theme-picker-one-mode',
@@ -20,4 +21,5 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/* The scales' moves are board 19's, whose rows these are (their causes are written there). */
+export default withMoves(manifest, SCALES);

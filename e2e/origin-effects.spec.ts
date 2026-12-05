@@ -1477,3 +1477,26 @@ test("33c. curtains-landed: As it landed from the marks draws the moment's curta
   await page.keyboard.press('Escape');
   await expect(rowEl(page).locator(':scope > .kb-row-cover')).toHaveCount(0);
 });
+
+/**
+ * 33d. The tag of a moment shown in a live box stands over the moment's own ring. Opened to As it landed from the box's marks, the box's area is no post's body, so no date bar lends the tag a hang:
+ * it stands in the moment's flow, unhung, and thread.css lifts what carries `data-kb-over-ink` inside a content area to z-index 2, under the ring's 3, which then paints its edge and glow over the tag
+ * (and its Reset and Back to now). The tag's own rule (moment.css) holds it at the ring's level, hung or not.
+ * Poison: the tag's rule that lifts it in a content area taken away (it then reads thread.css's 2).
+ */
+test("33d. curtains-landed: the unhung tag of the moment stands at or over its ring", async ({ page }) => {
+  await openBox(page, 'curtains-landed');
+  await box(page).getByRole('button', { name: /, 1 play/u }).first().click();
+  const lens = page.getByRole('dialog', { name: 'Cards on this post' });
+  await lens.getByRole('button', { name: /^1 play · Spritey/u }).click();
+  await lens.getByRole('button', { name: 'As it landed' }).click();
+  const tag = box(page).locator('.kb-moment-tag');
+  await expect(tag).toHaveCount(1);
+  await expect(tag, 'no date bar hangs it in a box').not.toHaveAttribute('data-kb-hung', /.*/u);
+  const z = await box(page).evaluate((el) => {
+    const level = (q: string) => { const n = parseInt(getComputedStyle(el.querySelector(q)!).zIndex, 10); return Number.isNaN(n) ? 0 : n; };
+    return { tag: level('.kb-moment-tag'), ring: level('.kb-moment-ring') };
+  });
+  expect(z.ring, 'the ring is lifted').toBeGreaterThan(0);
+  expect(z.tag, `the tag's z-index (${z.tag}) is at least the ring's (${z.ring})`).toBeGreaterThanOrEqual(z.ring);
+});
