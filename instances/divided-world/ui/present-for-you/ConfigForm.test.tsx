@@ -14,7 +14,10 @@ import type { ConfigFormProps } from '../../../../engine/ui/cards/types.ts';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { instance } from '../../index.ts';
 import { cardsUi } from '../cards.ts';
+import { PAPERS, RIBBONS } from '../../cards/present-wrapping.ts';
 import { ConfigForm, FILTER_AT } from './ConfigForm.tsx';
+
+vi.mock('./sheets.ts', () => ({ tintedSheet: vi.fn(async (sheet: string) => `blob:${sheet}`) }));
 
 const post = { id: 'p', currentPayload: { body: 'Hello there.' } } as unknown as Act;
 const rulesOf = (key: string) => instance.cards.find((c) => c.key === key)!;
@@ -23,9 +26,9 @@ type Wardrobe = NonNullable<ConfigFormProps['wrap']>['wardrobe'];
 const CAPS: Wardrobe = [{ gear: 'baseball-cap', free: 2 }, { gear: 'baseball-cap-blue', free: 1 }];
 
 /** The play form's part: it holds the gift the form chooses, as the engine's play form does, and reports each choice. */
-function Host({ onGift, hand = HAND, gimmicks, wardrobe = [], heldGear }: { readonly wardrobe?: Wardrobe; readonly heldGear?: boolean; readonly gimmicks?: ConfigFormProps['gimmicks']; readonly onGift: (gift: Gift | null) => void; readonly hand?: readonly CardRules[] }) {
+function Host({ onGift, hand = HAND, gimmicks, wardrobe = [], heldGear, config, onChange = () => {}, random }: { readonly config?: Record<string, unknown>; readonly onChange?: (c: Readonly<Record<string, unknown>>) => void; readonly random?: () => number; readonly wardrobe?: Wardrobe; readonly heldGear?: boolean; readonly gimmicks?: ConfigFormProps['gimmicks']; readonly onGift: (gift: Gift | null) => void; readonly hand?: readonly CardRules[] }) {
   const [gift, setGift] = useState<Gift | null>(null);
-  return <ConfigForm config={undefined} onChange={() => {}} post={post} id="play" faceDown="no" {...(gimmicks ? { gimmicks } : {})} wrap={{ hand, wardrobe, ...(heldGear === undefined ? {} : { heldGear }), gift, onGift: (next) => { setGift(next); onGift(next); } }} />;
+  return <ConfigForm config={config} onChange={onChange} {...(random ? { random } : {})} post={post} id="play" faceDown="no" {...(gimmicks ? { gimmicks } : {})} wrap={{ hand, wardrobe, ...(heldGear === undefined ? {} : { heldGear }), gift, onGift: (next) => { setGift(next); onGift(next); } }} />;
 }
 const form = (onGift = vi.fn(), hand: readonly CardRules[] = HAND, gimmicks?: ConfigFormProps['gimmicks'], extra: { wardrobe?: Wardrobe; heldGear?: boolean } = {}) => ({ onGift, ...renderInWorld(<Host onGift={onGift} hand={hand} {...(gimmicks ? { gimmicks } : {})} {...extra} />, { instance, cards: cardsUi }) });
 const panel = () => screen.getByRole('tabpanel');
@@ -37,6 +40,82 @@ const way = (name: string, option: RegExp | string) => within(screen.getByRole('
 /** A Move chosen to play on the post: its tile, then "Play it on the post" in the detail row. */
 const spring = (name: string) => { fireEvent.click(tile(name)); fireEvent.click(way(name, 'Play it on the post')); };
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+/** The wrapping row, held as the play form holds a box's configuration. */
+function Wrapped({ start, onChange, onGift = () => {}, random }: { readonly start?: Record<string, unknown>; readonly onChange: (c: Readonly<Record<string, unknown>>) => void; readonly onGift?: (g: Gift | null) => void; readonly random?: () => number }) {
+  const [config, setConfig] = useState<Record<string, unknown> | undefined>(start);
+  return <Host onGift={onGift} {...(config ? { config } : {})} {...(random ? { random } : {})} onChange={(c) => { setConfig({ ...c }); onChange(c); }} />;
+}
+const wrapped = (props: Parameters<typeof Wrapped>[0]) => renderInWorld(<Wrapped {...props} />, { instance, cards: cardsUi });
+const group = (name: 'Paper' | 'Ribbon') => screen.getByRole('group', { name });
+
+describe('Present For You\'s wrapping row', () => {
+  test('a Wrapping heading after the detail row, a Paper and a Ribbon group of ten radios each, named by the palette, and a preview', () => {
+    const { container } = wrapped({ onChange: vi.fn(), random: () => 0 });
+    const heading = screen.getByRole('heading', { name: 'Wrapping' });
+    fireEvent.click(tile('Whoops!'));
+    const detail = container.querySelector('.dw-present-detail')!;
+    expect(detail.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(group('Paper')).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(PAPERS.map((p) => p.name));
+    expect(within(group('Ribbon')).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(RIBBONS.map((r) => r.name));
+    expect(container.querySelector('.dw-present-wrap-preview')).not.toBeNull();
+  });
+
+  test('with no config the form sends a paper and a ribbon from the palette once on mount, chosen by the injected random', () => {
+    const onChange = vi.fn();
+    wrapped({ onChange, random: () => 0 });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith({ paper: 'cherry', ribbon: 'gold' });
+    expect(within(group('Paper')).getByRole('radio', { name: 'Cherry' })).toBeChecked();
+    cleanup();
+    const last = vi.fn();
+    wrapped({ onChange: last, random: () => 0.999 });
+    expect(last).toHaveBeenCalledWith({ paper: 'snow', ribbon: 'black' });
+  });
+
+  test('choosing Grape sends it with the ribbon as before, and the label beside Paper says Grape', () => {
+    const onChange = vi.fn();
+    wrapped({ onChange, random: () => 0 });
+    fireEvent.click(within(group('Paper')).getByRole('radio', { name: 'Grape' }));
+    expect(onChange).toHaveBeenLastCalledWith({ paper: 'grape', ribbon: 'gold' });
+    expect(within(group('Paper').querySelector('legend') as HTMLElement).getByText('Grape')).toBeInTheDocument();
+    expect(within(group('Ribbon').querySelector('legend') as HTMLElement).getByText('Gold')).toBeInTheDocument();
+  });
+
+  test('a config already given sends nothing on mount and its choices are checked', () => {
+    const onChange = vi.fn();
+    wrapped({ onChange, start: { paper: 'teal', ribbon: 'violet' }, random: () => 0 });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(within(group('Paper')).getByRole('radio', { name: 'Teal' })).toBeChecked();
+    expect(within(group('Ribbon')).getByRole('radio', { name: 'Violet' })).toBeChecked();
+  });
+
+  test('the arrow keys move within a group, and Tab leaves it from the checked radio', async () => {
+    wrapped({ onChange: vi.fn(), start: { paper: 'forest', ribbon: 'gold' } });
+    const user = userEvent.setup();
+    within(group('Paper')).getByRole('radio', { name: 'Forest' }).focus();
+    await user.keyboard('{ArrowRight}');
+    expect(within(group('Paper')).getByRole('radio', { name: 'Royal' })).toHaveFocus();
+    expect(within(group('Paper')).getByRole('radio', { name: 'Royal' })).toBeChecked();
+    await user.tab();
+    expect(within(group('Ribbon')).getByRole('radio', { name: 'Gold' })).toHaveFocus();
+  });
+
+  test('the gift\'s own choice is unchanged by the wrapping', () => {
+    const onGift = vi.fn();
+    wrapped({ onChange: vi.fn(), onGift, random: () => 0 });
+    expect(onGift).not.toHaveBeenCalled();
+    fireEvent.click(within(group('Ribbon')).getByRole('radio', { name: 'Red' }));
+    expect(onGift).not.toHaveBeenCalled();
+    fireEvent.click(tile('Graffiti'));
+    expect(onGift).toHaveBeenLastCalledWith({ kind: 'card', card: 'graffiti', config: {}, how: 'give' });
+  });
+
+  test('has no accessibility violations', async () => {
+    const { container } = wrapped({ onChange: vi.fn(), start: { paper: 'forest', ribbon: 'gold' } });
+    expect(await axeViolations(container)).toEqual([]);
+  });
+});
 
 describe('Present For You\'s play form', () => {
   test('says what a present is before anything is chosen', () => {
@@ -93,7 +172,7 @@ describe('Present For You\'s play form', () => {
   test('a hand and wardrobe with nothing a present can hold say so, and offer no choice', () => {
     form(vi.fn(), []);
     expect(screen.queryByRole('tablist')).toBeNull();
-    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.queryByRole('tabpanel')).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent('You hold nothing a present can hold.');
   });
 
