@@ -77,6 +77,46 @@ for (const [label, viewport] of VIEWPORTS) {
   });
 }
 
+/*
+ * A dialog its overlay stretches to the window's height (the Turn, the play form: `align-items: stretch` on their overlays) is a column
+ * whose words fill it, so its foot (the Turn's commit row, the play form's Play and Cancel) stands at the frame's foot, not partway up the
+ * pane with empty glass under it. The words stand in the frame's part that scrolls (Frame.tsx's `FRAME_SCROLL`), so that part is the column
+ * that takes the frame's height and the body fills it (characters.css, play.css). Read where the words are shorter than the window: the foot's
+ * bottom is the scrolling part's foot padding above the frame's bottom, in a window tall enough (2400px) that both dialogs' words are shorter
+ * than their room at a phone's width and a desktop's.
+ */
+const STRETCHED: readonly (readonly [Screen, string])[] = [
+  [OVERLAYS.find((s) => s.name.startsWith('The Turn modal'))!, '.kb-turn-foot'],
+  [FIXTURE_OVERLAYS.find((s) => s.name.startsWith('The play form'))!, '.kb-play-dialog .kb-button-row'],
+];
+const TALL = [['a phone, 390×2400', { width: 390, height: 2400 }], ['a desktop, 1440×2400', { width: 1440, height: 2400 }]] as const;
+for (const [label, viewport] of TALL) {
+  test.describe(`a stretched dialog's foot at ${label}`, () => {
+    test.use({ viewport });
+    for (const [s, foot] of STRETCHED) {
+      test(`${s.name}: its foot stands at the frame's foot`, async ({ page }) => {
+        await setTextSize(page, 100);
+        await open(page, s);
+        const at = await page.evaluate((footSelector) => {
+          const box = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1)!;
+          const scroller = box.querySelector<HTMLElement>(':scope > .kb-glass-dialog-scroll')!;
+          const f = box.querySelector<HTMLElement>(footSelector)!;
+          const b = box.getBoundingClientRect();
+          return {
+            boxHeight: Math.round(b.height),
+            overlayRoom: Math.round(box.parentElement!.clientHeight - parseFloat(getComputedStyle(box.parentElement!).paddingTop) - parseFloat(getComputedStyle(box.parentElement!).paddingBottom)),
+            gap: Math.round(b.bottom - f.getBoundingClientRect().bottom),
+            pad: Math.round(parseFloat(getComputedStyle(scroller).paddingBottom)),
+          };
+        }, foot);
+        /* The frame is stretched to its overlay's room (so there is room under short words for the foot to stand at). */
+        expect(Math.abs(at.boxHeight - at.overlayRoom), `the frame fills its overlay (${JSON.stringify(at)})`).toBeLessThanOrEqual(2);
+        expect(Math.abs(at.gap - at.pad), `the foot is the foot padding above the frame's bottom (${JSON.stringify(at)})`).toBeLessThanOrEqual(2);
+      });
+    }
+  });
+}
+
 for (const [label, viewport] of VIEWPORTS) {
   for (const size of TEXT_SIZES) {
     test.describe(`sticky title row at ${label}, text ${size}%`, () => {
