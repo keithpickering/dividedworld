@@ -10,14 +10,13 @@
  * (the engine's guard names no instance; it reads every one) by a model, and e2e/glass-text.spec.ts
  * (Part 2) measures the rendered page against the ceilings this file writes.
  *
- * The model. The glass's smoke is one field of layers (`smoke.field`, the glass polish design, section 6)
- * and a recipe gives each field layer a color and an opacity. A recipe's layers, the field's in the
- * recipe's colors, are composited in order over the opaque ground at *full noise*, the
- * most any pixel can be: each layer's alpha is its rect's opacity (the noise saturates the color
- * matrix's alpha row, which the boards write as `1.8 r - 0.74` and `2 g - 1.0`; a row that evaluates
- * a little under 1 at full noise, `2 b - 1.12`, is taken as 1, which only over-states the worst), its
- * color is the matrix's constant color, and the blur cannot raise a maximum. A layer at opacity 0
- * adds nothing, which is how a recipe leaves a field layer out. The field's shape (frequency, seed,
+ * The model. The glass's smoke is one field of layers (`smoke.field`, the glass polish design, section 6; each a haze drawn by
+ * engine/ui/glass/haze.ts, the glass language design, section 4) and a recipe gives each field layer a color and an opacity. A
+ * recipe's layers, the field's in the recipe's colors, are composited in order over the opaque ground where every layer is at its
+ * most: each layer's alpha is its recipe opacity times the layer's `max`, the cap the shader's last statement clamps to (so the
+ * most any pixel of the layer can be), its color is the recipe's, and the blur cannot raise a maximum. The guard still assumes every
+ * layer peaks at one point, which is more cautious than true (the top and floor layers peak in different places); that is accepted.
+ * A layer at opacity 0 adds nothing, which is how a recipe leaves a field layer out. The field's shape (scale, cut, seed, reach,
  * drift) is not in the model: where a cloud falls is not a question of how bright the brightest is. Only the colors are
  * quantized to 8 bits (the browser rounds a matrix's constant color to a byte); opacities and the calm
  * are not. That is the worst pixel. The calmed worst is the same with each layer's opacity scaled by (1 - calm): a calm is
@@ -62,8 +61,10 @@
  * change to the file Part 2 measures against.
  *
  * The field is held to its cap (at most 4 layers, 3 narrow: each layer is a raster kept in memory, the
- * design's cost paragraph), to a drift with positive seconds and travel on every layer, and each recipe
- * to one color per field layer (and `narrowColors` to one per narrow layer).
+ * design's cost paragraph), to a shape on every layer (a `kind` of soft or sharp, a `lit` of top or floor, a scale, a seed, a cut with its
+ * low end under its high end, a reach, a base, and a `max` above 0 and at most 1), to a drift with positive seconds and travel, to
+ * `lights` (the top light's `at` and `spread`, each 0 to 1, and a floor light), and each recipe to one color per field layer (and
+ * `narrowColors` to one per narrow layer).
  *
  * The glass files are read from git, so an untracked scratch file neither fails the build nor makes
  * it pass; the engine's two lists (`GlassSurface`, `classLargeText`) are read from the working tree,
@@ -95,6 +96,9 @@ const LAYER_COLOR = /^#[0-9a-f]{6}$/i;
 /** The cap on the field: each layer is a raster kept in memory (the glass polish design, section 6, Cost). */
 export const MAX_FIELD = 4;
 export const MAX_FIELD_NARROW = 3;
+/** What a field layer's `kind` and `lit` may say (FieldLayer, engine/ui/types.ts). */
+export const FIELD_KINDS = ['soft', 'sharp'];
+export const FIELD_LITS = ['top', 'floor'];
 const TEXT_TAGS = ['body', 'large', 'waiting', 'ink'];
 /** The ratio each tag asks of the standard key; the high key asks HIGH of every text token and ink, on its bare ground. */
 const HIGH = 7;
@@ -230,16 +234,22 @@ const rgbText = (rgb) => `rgb(${rgb.map((v) => Math.round(v)).join(',')})`;
 /** A plain object: not null, not an array. Every shape the guard reads is checked with this before it is read into. */
 const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** The composite of a recipe's layers at full noise over the ground, each layer's opacity scaled by `k`. */
-function composite(layers, ground, k) {
+/**
+ * The composite of a recipe's layers at full noise over the ground, each layer's opacity scaled by `k`. A layer's alpha is its opacity
+ * times its field layer's `max` (`caps`, one per layer, by index): the shader clamps to it as its last statement
+ * (engine/ui/glass/haze.ts), so the cap is the most the layer's alpha can be. A cap that is not a number is read as 1, the most the
+ * model can say, which only over-states the worst (`glassFaults` fires on it).
+ */
+function composite(layers, ground, k, caps) {
   let c = [...ground];
-  for (const layer of layers) {
-    if (!isObject(layer)) continue;
+  layers.forEach((layer, i) => {
+    if (!isObject(layer)) return;
     const col = parseColor(layer.color);
-    if (!col) continue;
-    const a = Math.min(1, Math.max(0, layer.opacity * k));
+    if (!col) return;
+    const cap = Number.isFinite(caps?.[i]) ? Math.min(1, Math.max(0, caps[i])) : 1;
+    const a = Math.min(1, Math.max(0, layer.opacity * k * cap));
     c = [a * col.r + (1 - a) * c[0], a * col.g + (1 - a) * c[1], a * col.b + (1 - a) * c[2]];
-  }
+  });
   return c;
 }
 
@@ -268,15 +278,18 @@ export const calmOf = (glass, recipe) => recipe?.calm ?? glass.calm?.opacity ?? 
  */
 export function recipeWorsts(glass) {
   const ground = groundOf(glass);
+  const caps = (layers) => (Array.isArray(layers) ? layers.map((l) => (isObject(l) ? l.max : undefined)) : []);
+  const wideCaps = caps(glass.smoke?.field?.layers);
+  const narrowCaps = caps(glass.smoke?.field?.narrow);
   const out = {};
   for (const [name, recipe] of Object.entries(glass.smoke?.recipes ?? {})) {
     if (!isObject(recipe)) continue;
     const k = 1 - calmOf(glass, recipe);
     const colors = Array.isArray(recipe.colors) ? recipe.colors : [];
-    out[name] = { full: measure(composite(colors, ground, 1)), calmed: measure(composite(colors, ground, k)) };
+    out[name] = { full: measure(composite(colors, ground, 1, wideCaps)), calmed: measure(composite(colors, ground, k, wideCaps)) };
     const narrow = narrowColorsOf(glass, recipe);
     if (narrow) {
-      const n = { full: measure(composite(narrow, ground, 1)), calmed: measure(composite(narrow, ground, k)) };
+      const n = { full: measure(composite(narrow, ground, 1, narrowCaps)), calmed: measure(composite(narrow, ground, k, narrowCaps)) };
       /* The same pixel as the wide set's is no new fact: reported once, so a fault is named once and the ceilings carry a phone worst only where it differs. */
       if (n.full.luminance !== out[name].full.luminance || n.calmed.luminance !== out[name].calmed.luminance) out[name].narrow = n;
     }
@@ -566,8 +579,12 @@ export function glassFaults(glass, classLarge = CLASS_LARGE?.entries ?? {}, over
   const calm = glass.calm;
   if (!calm || !(calm.opacity > 0 && calm.opacity <= 1) || !(calm.feather >= 0)) fault('calm', 'needs an opacity above 0 and at most 1, and a feather of 0 or more');
 
-  /* The field: the shapes every recipe is a window onto, capped, each layer drifting. */
+  /* The field: the shapes every recipe is a window onto, capped, each layer drifting, lit by two lights. */
   const field = glass.smoke?.field;
+  const top = field?.lights?.top;
+  if (!isObject(field?.lights) || !isObject(top) || !(typeof top.at === 'number' && top.at >= 0 && top.at <= 1) || !(typeof top.spread === 'number' && top.spread >= 0 && top.spread <= 1) || !isObject(field.lights.floor)) {
+    fault('field', 'needs `lights`: a top light with an `at` and a `spread` from 0 to 1 (its place across the width and its half-width as a share of it), and a floor light');
+  }
   const fieldLayers = Array.isArray(field?.layers) ? field.layers : [];
   const narrowLayers = Array.isArray(field?.narrow) ? field.narrow : [];
   if (fieldLayers.length === 0) fault('field', 'has no layers; the smoke is one field of layers that every recipe colors');
@@ -579,9 +596,17 @@ export function glassFaults(glass, classLarge = CLASS_LARGE?.entries ?? {}, over
   for (const [which, layers] of [['layers', fieldLayers], ['narrow layers', narrowLayers]]) {
     layers.forEach((l, i) => {
       if (!isObject(l)) { fault('field', `${which} ${i + 1} is not an object`); return; }
-      const bad = !Array.isArray(l.alpha) || l.alpha.length !== 5 || !Array.isArray(l.frequency) || l.frequency.length !== 2
-        || !(l.octaves >= 1) || !Number.isFinite(l.seed) || !(l.blur >= 0);
-      if (bad) fault('field', `${which} ${i + 1} is not an alpha row of five, two frequencies, octaves, a seed and a blur`);
+      const pair = (v) => Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
+      const unit = (n) => typeof n === 'number' && n >= 0 && n <= 1;
+      const where = `${which} ${i + 1}`;
+      if (!FIELD_KINDS.includes(l.kind)) fault('field', `${where} has a kind of ${JSON.stringify(l.kind)}, which is not one of ${FIELD_KINDS.join(', ')}`);
+      if (!FIELD_LITS.includes(l.lit)) fault('field', `${where} has a lit of ${JSON.stringify(l.lit)}, which is not one of ${FIELD_LITS.join(', ')}: a layer is lit from the top or the floor`);
+      if (!pair(l.scale) || !l.scale.every((n) => n > 0)) fault('field', `${where} needs a scale of two positive numbers (cycles across and down for each 1000px)`);
+      if (!Number.isFinite(l.seed)) fault('field', `${where} needs a seed`);
+      if (!pair(l.cut) || !l.cut.every(unit) || !(l.cut[0] < l.cut[1])) fault('field', `${where} needs a cut of two numbers from 0 to 1, the low end under the high end`);
+      if (!(typeof l.reach === 'number' && l.reach > 0 && l.reach <= 1)) fault('field', `${where} needs a reach above 0 and at most 1 (a share of the height)`);
+      if (!unit(l.base)) fault('field', `${where} needs a base from 0 to 1`);
+      if (!(typeof l.max === 'number' && l.max > 0 && l.max <= 1)) fault('field', `${where} needs a max above 0 and at most 1: the shader clamps to it, and the model reads each layer's alpha as its opacity times it`);
       if (!(l.drift?.seconds > 0 && l.drift?.travel > 0)) fault('field', `${which} ${i + 1} has a drift that needs positive seconds and travel`);
     });
   }

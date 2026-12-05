@@ -200,7 +200,8 @@ function worstSmoke(): number {
 
 describe('a button\'s border on the brightest smoke', () => {
   test('reads the smoke the pages allow', () => {
-    expect(worstSmoke()).toBeGreaterThan(0.2);
+    /* A sanity floor, that the ceilings file was read and holds real smoke (the haze's layers are capped, so the brightest surface is a little under 0.2 now; it was 0.2161). */
+    expect(worstSmoke()).toBeGreaterThan(0.1);
     expect(luminance('#ffffff')).toBe(1);
   });
   /* With the tokens' plain defaults; web/src/contrast.test.ts holds each instance's keys to the same. */

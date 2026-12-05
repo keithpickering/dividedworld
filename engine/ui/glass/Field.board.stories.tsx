@@ -16,6 +16,7 @@ import { useState } from 'react';
 import { playerWorld } from '../story.tsx';
 import type { GlassSurface } from '../types.ts';
 import { GlassButton } from './Button.tsx';
+import { CalmRegion } from './Calm.tsx';
 import { Page } from './Page.tsx';
 import { PageHead } from './PageHead.tsx';
 import { Smoke } from './Smoke.tsx';
@@ -61,3 +62,37 @@ export const Phone390: Story = {
   name: 'Phone, 390 × 844',
   globals: { viewport: { value: 'glassPhone390', isRotated: false } },
 };
+
+/**
+ * The air in each of the nine recipes' inks, for the owner's review of them (the glass look plan, Task 2; the design's section 17): a bare window of
+ * the field at the size of the canvas with a line of body text in a calm. Open each at 1440 by 900 and at 390 by 844 (the narrow layers), and set
+ * Settings > Accessibility > Smoke to Low or Off to see it thin. After the panes (Task 3) a pane stands in each as well.
+ */
+function Air({ surface }: { readonly surface: GlassSurface }) {
+  return (
+    <div className="kb-glass" style={{ position: 'relative', isolation: 'isolate', width: '100%', minHeight: '100vh' }}>
+      <Smoke surface={surface}>
+        <div style={{ position: 'relative', padding: 'var(--kb-glass-space-xl)', maxWidth: 640 }}>
+          <CalmRegion as="p" style={{ margin: 0, color: 'var(--kb-glass-text)', font: 'var(--kb-glass-type-body)' }}>
+            The middle of the screen, where the content stands, is the darkest part of the air. This line stands in a calm.
+          </CalmRegion>
+        </div>
+      </Smoke>
+    </div>
+  );
+}
+
+const air = (surface: GlassSurface, recipe: string): StoryObj<typeof Air> => ({
+  name: `Air, the ${recipe} recipe (owner review)`,
+  render: () => <Air surface={surface} />,
+  parameters: { world: playerWorld, path: '/settings', layout: 'fullscreen' },
+});
+export const AirPage = air('rankings', 'page');
+export const AirCharacters = air('characters', 'characters');
+export const AirTurn = air('turn', 'turn');
+export const AirEffect = air('effect', 'effect');
+export const AirReact = air('react', 'react');
+export const AirCards = air('hand', 'cards');
+export const AirVending = air('vending', 'vending');
+export const AirSettlement = air('settlement', 'settlement');
+export const AirHud = air('hud', 'hud');

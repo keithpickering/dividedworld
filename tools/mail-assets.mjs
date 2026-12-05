@@ -3,7 +3,7 @@
  * and tools/check-mail.mjs (which reads it against the committed files).
  *
  * The design is docs/plans/2026-11-07-glass-mail-design.md. An instance's baked email images depend on
- * a slice of its `glass.json` (the field's layers, the `page` recipe and three colors), the coin vector
+ * a slice of its `glass.json` (the field's layers and its lights, the `page` recipe and three colors), the coin vector
  * and four fonts. `sourceSlices` names each as canonical JSON text, so the record hashes the same bytes
  * whichever order the file's keys are written in; a change to the slice, and nothing else in
  * `glass.json`, changes the hash.
@@ -44,7 +44,10 @@ export function sourceSlices(glass) {
   if (!Array.isArray(layers) || layers.length === 0) throw new Error('glass.json smoke.field.layers: missing or empty');
   const page = glass?.smoke?.recipes?.page;
   if (!page || !Array.isArray(page.colors)) throw new Error('glass.json smoke.recipes.page: missing');
-  const out = { 'glass.json#smoke.field.layers': canonicalJson(layers), 'glass.json#smoke.recipes.page': canonicalJson(page) };
+  /* The top light's place and spread are what the email's smoke is masked by (tools/make-mail-assets.mjs), so they are hashed with the layers. */
+  const lights = glass?.smoke?.field?.lights;
+  if (!lights || typeof lights !== 'object' || Array.isArray(lights)) throw new Error('glass.json smoke.field.lights: missing');
+  const out = { 'glass.json#smoke.field.layers': canonicalJson(layers), 'glass.json#smoke.field.lights': canonicalJson(lights), 'glass.json#smoke.recipes.page': canonicalJson(page) };
   for (const t of COLOR_TOKENS) out[`glass.json#keys.standard.${t}`] = canonicalJson(glassColor(glass, t));
   return out;
 }

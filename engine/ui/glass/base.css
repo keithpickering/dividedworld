@@ -89,6 +89,37 @@
   transition: background-color var(--kb-motion-screen, 400ms) var(--kb-motion-ease, ease-in-out);
 }
 
+/*
+ * The layers lit from the top (Smoke.tsx) stand in this element: the field's window in the viewport's coordinates, placed as a
+ * layer is (--kb-field-x, --kb-field-y), with the top light's envelope across the width as its static mask, so the haze slides
+ * through a light that stays put. The envelope is a gaussian in a few stops: 1 at the light's place (`--kb-top-at`, 0 to 1), and
+ * exp(-d^2) at d half-widths (`--kb-top-spread`) to either side, d = 0.5, 1, 1.5, 2. Below 600px Smoke.tsx hands over neither
+ * number, the declaration is invalid at computed-value time, and there is no mask: the light spans the width. The mask does not
+ * repeat, so the layers' travel past the element's right edge is cut at it, as the viewport cuts it.
+ */
+.kb-smoke-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  translate: var(--kb-field-x, 0px) var(--kb-field-y, 0px);
+  --kb-top-lo2: calc((var(--kb-top-at) - 2 * var(--kb-top-spread)) * 100%);
+  --kb-top-lo1: calc((var(--kb-top-at) - 1.5 * var(--kb-top-spread)) * 100%);
+  --kb-top-lo0: calc((var(--kb-top-at) - var(--kb-top-spread)) * 100%);
+  --kb-top-lom: calc((var(--kb-top-at) - 0.5 * var(--kb-top-spread)) * 100%);
+  --kb-top-mid: calc(var(--kb-top-at) * 100%);
+  --kb-top-hip: calc((var(--kb-top-at) + 0.5 * var(--kb-top-spread)) * 100%);
+  --kb-top-hi0: calc((var(--kb-top-at) + var(--kb-top-spread)) * 100%);
+  --kb-top-hi1: calc((var(--kb-top-at) + 1.5 * var(--kb-top-spread)) * 100%);
+  --kb-top-hi2: calc((var(--kb-top-at) + 2 * var(--kb-top-spread)) * 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent var(--kb-top-lo2), rgb(0 0 0 / 0.018) var(--kb-top-lo2), rgb(0 0 0 / 0.105) var(--kb-top-lo1), rgb(0 0 0 / 0.37) var(--kb-top-lo0), rgb(0 0 0 / 0.78) var(--kb-top-lom), #000 var(--kb-top-mid), rgb(0 0 0 / 0.78) var(--kb-top-hip), rgb(0 0 0 / 0.37) var(--kb-top-hi0), rgb(0 0 0 / 0.105) var(--kb-top-hi1), rgb(0 0 0 / 0.018) var(--kb-top-hi2), transparent var(--kb-top-hi2));
+  mask-image: linear-gradient(to right, transparent var(--kb-top-lo2), rgb(0 0 0 / 0.018) var(--kb-top-lo2), rgb(0 0 0 / 0.105) var(--kb-top-lo1), rgb(0 0 0 / 0.37) var(--kb-top-lo0), rgb(0 0 0 / 0.78) var(--kb-top-lom), #000 var(--kb-top-mid), rgb(0 0 0 / 0.78) var(--kb-top-hip), rgb(0 0 0 / 0.37) var(--kb-top-hi0), rgb(0 0 0 / 0.105) var(--kb-top-hi1), rgb(0 0 0 / 0.018) var(--kb-top-hi2), transparent var(--kb-top-hi2));
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+/* A layer inside it is placed by it, and drifts by its own transform as any layer does. */
+.kb-smoke-top > .kb-smoke-layer { translate: none; }
+
 @keyframes kb-field-drift {
   from { transform: translateX(0); }
   to { transform: translateX(calc(var(--kb-field-travel) * -1)); }

@@ -261,20 +261,39 @@ export interface FieldDrift {
 }
 
 /**
- * One layer of the field's shape: SVG fractal noise through a color matrix's alpha row, blurred.
- * The shape is shared by every surface (the glass polish design, section 6); a surface's recipe
- * gives only the layer's color and opacity (`LayerColor`). `alpha` is the matrix's alpha row
- * (r, g, b, a, bias), which turns the noise into the layer's cloud.
+ * One layer of the field: haze, drawn once by a fragment shader (engine/ui/glass/haze.ts, the glass language design's section 4).
+ * The shape is shared by every surface; a surface's recipe gives only the layer's color and opacity (`LayerColor`).
+ *
+ * `kind` is how the noise becomes density: `soft` is value noise through a smooth step, `sharp` the same noise warped by itself
+ * twice, through the step and a power, with relief toward its light. `lit` is where the layer's light is: `top` (the cool horizon
+ * behind the menu bar) or `floor` (the violet wash off the foot). `scale` is the noise's frequency across and down, in cycles for
+ * each 1000px. `cut` is the two ends of the smooth step that turns noise into density. `reach` is how far down (or up) the light's
+ * profile runs, as a share of the height. `base` is the alpha where the air is clear, at the light's brightest. `max` is the cap on
+ * the layer's alpha, above 0 and at most 1: the shader's last line clamps to it and the contrast guard reads it. `drift` is how the
+ * layer slides.
  */
 export interface FieldLayer {
-  readonly alpha: readonly number[];
-  /** feTurbulence's baseFrequency, x then y. */
-  readonly frequency: readonly number[];
-  readonly octaves: number;
+  readonly kind: 'soft' | 'sharp';
+  readonly lit: 'top' | 'floor';
+  readonly scale: readonly [number, number];
   readonly seed: number;
-  /** feGaussianBlur's stdDeviation. */
-  readonly blur: number;
+  readonly cut: readonly [number, number];
+  readonly reach: number;
+  readonly base: number;
+  readonly max: number;
   readonly drift: FieldDrift;
+}
+
+/** Where the top light stands across the width: `at` (0 to 1) and its half-width `spread`, as a share of the width. */
+export interface FieldTopLight {
+  readonly at: number;
+  readonly spread: number;
+}
+
+/** The field's two lights: the top's place across the width, and the floor's, which spans it and needs none. */
+export interface FieldLights {
+  readonly top: FieldTopLight;
+  readonly floor: Readonly<Record<string, never>>;
 }
 
 /**
@@ -432,7 +451,7 @@ export interface GlassTheme {
   readonly keys: { readonly standard: GlassKey; readonly high: GlassKey };
   readonly smoke: {
     /** The one field of clouds every surface is a window onto: its layers, and `narrow` below 600px. At most 4 layers, 3 narrow. */
-    readonly field: { readonly layers: readonly FieldLayer[]; readonly narrow?: readonly FieldLayer[] };
+    readonly field: { readonly layers: readonly FieldLayer[]; readonly narrow?: readonly FieldLayer[]; readonly lights: FieldLights };
     readonly recipes: Readonly<Record<string, SmokeRecipe>>;
     readonly surfaces: Readonly<Record<GlassSurface, string>>;
   };
