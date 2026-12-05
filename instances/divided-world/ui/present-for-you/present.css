@@ -144,3 +144,14 @@
 .dw-present-swatch[data-kb-chosen] { border: 2px solid var(--kb-glass-neon); box-shadow: 0 0 20px color-mix(in srgb, var(--kb-glass-neon) 45%, transparent); outline: 2px solid var(--kb-glass-neon); outline-offset: 1px; }
 .dw-present-swatch:has(input:focus-visible) { outline: 3px solid var(--kb-glass-text-hi); outline-offset: 2px; }
 :where(:root[data-kb-layout='phone']) .dw-present-wrap { grid-template-columns: minmax(0, 1fr); }
+
+/* The lid thrown off an opened box (Lid.tsx): a frame of the tinted lid sheet, placed and turned by the frame loop, over the post and free to leave the content area. It takes no pointer. */
+.dw-present-lid {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  will-change: transform, opacity;
+}
