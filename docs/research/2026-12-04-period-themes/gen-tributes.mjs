@@ -22,8 +22,8 @@ const token = (name) => fanSite.match(new RegExp(`${name}: (.*);`))[1];
 const streak = (op, seed = 4) => svg(`<svg ${X} width="360" height="90"><filter id="f" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.012 0.5" numOctaves="3" seed="${seed}" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1.8 0 0 0 -.6"/></filter><rect width="360" height="90" filter="url(#f)" opacity="${op}"/></svg>`);
 
 /* ---- Midnight: stars over hills ---- */
-const night = (() => { let s = ''; let r = 11; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 46; i++) s += `<circle cx="${(rnd() * 900).toFixed(0)}" cy="${(rnd() * 56).toFixed(0)}" r="${(0.5 + rnd() * 1.1).toFixed(1)}" fill="#fff" opacity="${(0.35 + rnd() * 0.65).toFixed(2)}"/>`;
-  return svg(`<svg ${X} width="900" height="84" viewBox="0 0 900 84" preserveAspectRatio="xMidYMax slice">${s}<path d="M0 84V72Q80 54 170 68T360 62T560 70T760 58T900 68V84Z" fill="#241c48"/><path d="M0 84V78Q120 64 240 76T480 72T720 78T900 74V84Z" fill="#120e24"/></svg>`); })();
+const night = (() => { let s = ''; let r = 11; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 46; i++) s += `<circle cx="${(rnd() * 900).toFixed(0)}" cy="${(rnd() * 64).toFixed(0)}" r="${(0.5 + rnd() * 1.1).toFixed(1)}" fill="${rnd() > 0.5 ? '#6a5fa8' : '#574c92'}"/>`;
+  return svg(`<svg ${X} width="900" height="112" viewBox="0 0 900 112" preserveAspectRatio="xMidYMax slice">${s}<path d="M0 112V92Q80 70 170 86T360 78T560 90T760 72T900 86V112Z" fill="#241c48"/><path d="M0 112V102Q120 86 240 100T480 94T720 102T900 96V112Z" fill="#120e24"/></svg>`); })();
 
 /* ---- Hot Debate: flames, and a hot-rod lick for the bars ---- */
 const flames = svg(`<svg ${X} width="120" height="44"><defs><linearGradient id="g" x1="0" x2="0" y1="1" y2="0"><stop offset="0" stop-color="#fff27a"/><stop offset=".35" stop-color="#ffb000"/><stop offset=".75" stop-color="#e02a00"/><stop offset="1" stop-color="#7a0000"/></linearGradient></defs><path d="M0 44V28Q8 12 14 24Q20 2 28 22Q34 14 40 26Q48 0 56 24Q62 10 70 26Q78 4 86 22Q92 14 98 26Q106 8 112 24Q116 18 120 28V44Z" fill="url(#g)"/><path d="M0 44V38Q10 26 18 36Q26 20 34 34Q44 28 52 38Q60 22 70 36Q80 26 88 36Q98 24 106 36Q114 30 120 38V44Z" fill="#fff6b0" opacity=".7"/></svg>`);
@@ -31,7 +31,7 @@ const flames = svg(`<svg ${X} width="120" height="44"><defs><linearGradient id="
 const block = (x, y, face = '#3456e0', hi = '#8aa0f0', lo = '#0a1468') => `<g transform="translate(${x} ${y})"><rect width="16" height="16" fill="${face}"/><path d="M0 16V0H16L14 2H2V14Z" fill="${hi}"/><path d="M16 0V16H0L2 14H14V2Z" fill="${lo}"/><circle cx="4.5" cy="4.5" r="1" fill="${lo}"/><circle cx="11.5" cy="4.5" r="1" fill="${lo}"/><circle cx="4.5" cy="11.5" r="1" fill="${lo}"/><circle cx="11.5" cy="11.5" r="1" fill="${lo}"/></g>`;
 const ground = svg(`<svg ${X} width="16" height="16">${block(0, 0)}</svg>`);
 const shroom = (cap, spot, face, ink) => `<path d="M5.5 10.5h9v4a3 3 0 0 1-3 3h-3a3 3 0 0 1-3-3z" fill="${face}" stroke="${ink}"/><path d="M10 1.5C5 1.5 1.5 4.6 1.5 8c0 2.2 1.7 3.5 3.6 3.5h9.8c1.9 0 3.6-1.300 3.600-3.500C18.500 4.600 15 1.500 10 1.500z" fill="${cap}" stroke="${ink}"/><ellipse cx="10" cy="5.800" rx="2.800" ry="2.300" fill="${spot}"/><circle cx="3.9" cy="8.300" r="1.200" fill="${spot}"/><circle cx="16.100" cy="8.300" r="1.200" fill="${spot}"/><path d="M0 0" fill="${face}" stroke="${ink}"/><path d="M8.6 13v2M11.4 13v2" stroke="${ink}" stroke-linecap="round"/>`;
-const level = svg(`<svg ${X} width="900" height="84" viewBox="0 0 900 84" preserveAspectRatio="xMaxYMax slice">${[[40, 12], [130, 30], [260, 8], [380, 24], [470, 10], [600, 28], [700, 6], [850, 18]].map(([x, y]) => `<path d="M${x} ${y}l1.2 2.8 2.8 1.2-2.8 1.2-1.2 2.8-1.2-2.8-2.8-1.2 2.8-1.2z" fill="#22d4ff" opacity=".8"/>`).join('')}${block(560, 26, '#ffd21a', '#fff6a0', '#a86a00')}${block(576, 26)}${block(592, 26, '#ffd21a', '#fff6a0', '#a86a00')}${block(720, 52)}${block(736, 52)}${block(736, 36)}<g transform="translate(800 30) scale(1.9)">${shroom('#3456e0', '#22d4ff', '#c4d8ff', '#05082a')}</g></svg>`);
+const level = svg(`<svg ${X} width="900" height="68" viewBox="0 0 900 68" preserveAspectRatio="xMaxYMax slice">${[[40, 12], [150, 34], [260, 8], [380, 30], [470, 14], [640, 36], [690, 8], [860, 14]].map(([x, y]) => `<path d="M${x} ${y}l1.2 2.8 2.8 1.2-2.8 1.2-1.2 2.8-1.2-2.8-2.8-1.2 2.8-1.2z" fill="#22d4ff" opacity=".8"/>`).join('')}${block(520, 14, '#ffd21a', '#fff6a0', '#a86a00')}${block(536, 14)}${block(552, 14, '#ffd21a', '#fff6a0', '#a86a00')}${block(720, 52)}${block(736, 52)}${block(736, 36)}<g transform="translate(796 34) scale(1.9)">${shroom('#3456e0', '#22d4ff', '#c4d8ff', '#05082a')}</g></svg>`);
 
 const g = (d, filled) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}" ${filled ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'}/></svg>`;
 const GLYPH = { new: g('M8 3v10M3 8h10'), reply: g('M6.5 4L3 7.5 6.5 11M3 7.5h6a4 4 0 0 1 4 4v1'), quote: g('M2.5 12V8a4 4 0 0 1 4-4v2a2 2 0 0 0-2 2h2v4zM9.5 12V8a4 4 0 0 1 4-4v2a2 2 0 0 0-2 2h2v4z', true), spin: g('M12.5 8a4.5 4.5 0 1 1-1.4-3.3M11.5 2v3h-3'), edit: g('M3 13l.7-3.2 6.6-6.6 2.5 2.5-6.6 6.6z', true) };
@@ -78,7 +78,7 @@ h1{font:bold 20px/1.2 Verdana,sans-serif;margin:0 0 6px}h2{font:bold 16px Verdan
 .tr .n,.th .n{text-align:center}.tr .ic{display:grid;place-items:center;padding:0}.tt{font-weight:bold;font-size:13px}
 .ft{margin-top:1px;background:var(--row3);padding:8px;display:flex;gap:10px;flex-wrap:wrap}
 .btn{font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:6px;margin:0}.btn i{font-style:normal;display:grid;place-items:center}.btn i svg{display:block;width:11px;height:11px}.btn.big i svg{width:14px;height:14px}
-@media(max-width:560px){.th,.tr{grid-template-columns:36px 1fr 56px}.lp{display:none}.banner{height:76px}}
+@media(max-width:560px){.th,.tr{grid-template-columns:36px 1fr 56px}.lp{display:none}}
 
 /* ---------- Blue Steel ---------- */
 .sk-steel{--fg:#000;--muted:#3f4a52;--link:#00507a;--page:#e5e5e5;--frame:#8aa0ae;--grid:#a9b8c2;--row1:#efefef;--row2:#dee3e7;--row3:#d1d7dc;--nav-fg:#00507a}
@@ -94,8 +94,8 @@ h1{font:bold 20px/1.2 Verdana,sans-serif;margin:0 0 6px}h2{font:bold 16px Verdan
 
 /* ---------- Midnight ---------- */
 .sk-night{--fg:#fff;--muted:#a8a2e0;--link:#d7d6e1;--page:#121018;--frame:#000;--grid:#000;--row1:#312852;--row2:#372d5b;--row3:#1e1836;--nav-fg:#d7d6e1}
-.sk-night .banner{background:${night} center bottom/cover,radial-gradient(60% 120% at 78% 110%,rgb(147 123 190/.55),transparent 70%),linear-gradient(#150f33,#2c2260 60%,#4a3c86);border-radius:6px 6px 0 0}
-.sk-night .logo{font:700 34px/1 Fredoka,"Trebuchet MS",sans-serif;color:#e4deff;text-shadow:0 2px 0 #1a1238,0 0 5px #b9a6ff,0 0 16px #937bbe}
+.sk-night .banner{height:112px;background:${night} center bottom/cover,radial-gradient(60% 120% at 78% 110%,rgb(147 123 190/.55),transparent 70%),linear-gradient(#150f33,#2c2260 60%,#4a3c86);border-radius:6px 6px 0 0}
+.sk-night .sub{top:56px;bottom:auto}.sk-night .logo{font:700 34px/1 Fredoka,"Trebuchet MS",sans-serif;color:#e4deff;text-shadow:0 2px 0 #1a1238,0 0 5px #b9a6ff,0 0 16px #937bbe}
 .sk-night .nav{background:#000;border:1px solid #312852;border-radius:0 0 6px 6px}
 .sk-night .tbl{border-radius:6px 6px 0 0;border-top:0}
 .sk-night .cap{border-radius:6px 6px 0 0;border:1px solid #000;margin:0 -1px;padding:7px 14px;color:#d7d6e1;font-weight:bold;letter-spacing:1px;text-shadow:2px 2px 0 #000;background:${streak(.5)},linear-gradient(rgb(255 255 255/.12),transparent 55%),#3b3e5a}
@@ -118,10 +118,9 @@ h1{font:bold 20px/1.2 Verdana,sans-serif;margin:0 0 6px}h2{font:bold 16px Verdan
 
 /* ---------- Fan Site ---------- */
 .sk-fan{--fg:#c4d8ff;--muted:#a2bcf2;--link:#fff;--page:${token('--kb-page-bg')};--frame:#0a1250;--grid:#0a1250;--row1:#2234a8;--row2:#1d2e98;--row3:#18268a;--nav-fg:#ffff66}
-.sk-fan .banner{background:${ground} left bottom repeat-x,${level} right bottom/auto 100% no-repeat,linear-gradient(#05082a,#12207a 70%,#192fa1);padding-bottom:16px}
-.sk-fan .banner{background-position:left bottom,right 0 bottom 16px,0 0}
+.sk-fan .banner{height:128px;background:${ground} left bottom repeat-x,${level} right 0 bottom 16px/auto 68px no-repeat,linear-gradient(#05082a,#12207a 70%,#192fa1)}
 .sk-fan .logo{font:28px/1 Bungee,Impact,sans-serif;color:#ff3a2a;-webkit-text-stroke:5px #fff;paint-order:stroke fill;filter:drop-shadow(3px 3px 0 #0a1250);top:14px;left:20px}
-.sk-fan .sub{bottom:20px;left:22px}
+.sk-fan .sub{top:48px;bottom:auto;left:22px}
 .sk-fan .nav{background:#05082a}
 .sk-fan .cap{padding:7px 12px;color:#22d4ff;font:bold 12px "Courier New",monospace;letter-spacing:.22em;text-shadow:0 1px 0 #000;background:${token('--kb-head-bg')};display:flex;align-items:center;gap:10px}
 .sk-fan .cap::before{content:"";width:16px;height:16px;flex:none;background:${svg(`<svg ${X} width="16" height="16">${block(0, 0, '#ffd21a', '#fff6a0', '#a86a00')}</svg>`)}}
@@ -133,7 +132,7 @@ h1{font:bold 20px/1.2 Verdana,sans-serif;margin:0 0 6px}h2{font:bold 16px Verdan
 
 const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The tributes: a scene, a logo, a material and shapes for each</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Fredoka:wght@700&family=Saira+Stencil+One&family=Silkscreen&display=swap"><style>${css}</style></head><body><div class="wrap">
-<h1>The tributes: a scene, a logo, a material and shapes for each</h1><p class="note">Each theme keeps its own colors and gains the four pieces the old skins had, plus a button and board icons shaped for it. All of it is CSS or SVG written into the page. Rough sketches for agreeing each theme's identity, not finished art. Minimal Green is left out: it is flat by its own design.</p>
+<h1>The tributes: a scene, a logo, a material and shapes for each</h1><p class="note">Each theme keeps its own colors and gains the four pieces the old skins had, plus a button and board icons shaped for it. All of it is CSS or SVG written into the page. A scene is a strip along the banner's foot, under the words, as Hot Debate's fire is: the contrast check holds the words against every color behind them, so nothing bright may sit behind the name. Rough sketches for agreeing each theme's identity, not finished art. Minimal Green is left out: it is flat by its own design.</p>
 ${DIRS.map(([k, name, note]) => `<h2>${name}</h2><p class="note">${note}</p>${board(k)}`).join('\n')}
 </div></body></html>`;
 fs.writeFileSync(path.join(here, '01-tributes.html'), html);
