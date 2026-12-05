@@ -10,7 +10,9 @@
  *    light is parked at the place the styles name and does not follow.
  *
  * While those hold there is one `pointermove` listener on the window (and a `pointerout` that tells it the pointer left), and one
- * `requestAnimationFrame` loop that eases the light toward the pointer and writes each receiver whose element is on screen. The loop stops
+ * `requestAnimationFrame` loop that eases the light toward the pointer and writes each receiver whose element is on screen. Which are on
+ * screen is told by one `IntersectionObserver` where the window has one (a receiver it has not yet reported is read), so a frame reads the
+ * box of only those; without one, every receiver's box is read. The loop stops
  * when the light has arrived and starts on the next move. When the pointer leaves the window, or a condition stops holding, each receiver is
  * called with `null` and clears what it wrote, so the styles' resting place shows. A touch pointer is never the light.
  *
@@ -21,7 +23,7 @@
  * `createLight(win)` takes the window as an argument so the unit test can count every listener and frame; the page's one `light` is made on
  * the real window the first time something registers.
  */
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 
 /** What the light reads of a window: the listeners and frames it adds are the ones the unit test counts. */
 export interface LightWindow {
@@ -34,6 +36,7 @@ export interface LightWindow {
   cancelAnimationFrame(id: number): void;
   matchMedia?(query: string): { readonly matches: boolean; addEventListener?(type: 'change', listener: () => void): void; removeEventListener?(type: 'change', listener: () => void): void };
   MutationObserver?: typeof MutationObserver;
+  IntersectionObserver?: typeof IntersectionObserver;
 }
 
 /** A receiver's write: the light's place in its element's box in pixels, or `null` to clear what it wrote. */
@@ -65,7 +68,10 @@ export function writeOwn(el: Element): LightWrite {
 }
 
 export function createLight(win: LightWindow): Light {
-  const receivers = new Set<{ readonly el: Element; readonly write: LightWrite }>();
+  interface Receiver { readonly el: Element; readonly write: LightWrite; hidden: boolean }
+  const receivers = new Set<Receiver>();
+  const byElement = new Map<Element, Receiver[]>();
+  let seen: IntersectionObserver | null = null;
   let listening = false;
   let watching = false;
   let frame: number | null = null;
@@ -91,7 +97,12 @@ export function createLight(win: LightWindow): Light {
     if (!light) return;
     const { x, y } = light;
     const reads: { write: LightWrite; rect: DOMRect }[] = [];
-    for (const r of receivers) { const rect = r.el.getBoundingClientRect(); if (onScreen(rect)) reads.push({ write: r.write, rect }); }
+    for (const r of receivers) {
+      if (r.hidden) continue;
+      const rect = r.el.getBoundingClientRect();
+      if (onScreen(rect)) reads.push({ write: r.write, rect });
+    }
+    if (lit && !lit.isConnected) lit = null;
     const litRect = lit?.getBoundingClientRect();
     for (const { write, rect } of reads) write(x - rect.left, y - rect.top);
     if (lit && litRect) writeOwn(lit)(x - litRect.left, y - litRect.top);
@@ -121,13 +132,16 @@ export function createLight(win: LightWindow): Light {
     const e = event as PointerEvent;
     if (e.pointerType === 'touch') return;
     pointer = { x: e.clientX, y: e.clientY };
-    const target = e.target instanceof Element ? e.target.closest(LIT_SELECTOR) : null;
+    const found = e.target instanceof Element ? e.target.closest(LIT_SELECTOR) : null;
+    const target = found?.isConnected ? found : null;
     if (target !== lit) { if (lit) writeOwn(lit)(null); lit = target; }
     if (frame === null) frame = win.requestAnimationFrame(step);
   };
   /** The pointer left the window: `pointerout` with nothing it went to. */
   const onOut: EventListener = (event) => {
-    if ((event as PointerEvent).relatedTarget === null) clear();
+    const e = event as PointerEvent;
+    if (e.pointerType === 'touch') return;
+    if (e.relatedTarget === null) clear();
   };
 
   /** Brings the listeners in line with the conditions: on while a receiver is registered and they hold, off otherwise. */
@@ -154,23 +168,39 @@ export function createLight(win: LightWindow): Light {
         const list = media(q);
         if (list) { list.addEventListener?.('change', sync); queries.push({ list }); }
       }
+      const Seen = win.IntersectionObserver;
+      if (Seen) {
+        seen = new Seen((entries) => {
+          for (const entry of entries) for (const r of byElement.get(entry.target) ?? []) r.hidden = !entry.isIntersecting;
+        });
+        for (const el of byElement.keys()) seen.observe(el);
+      }
       const Observer = win.MutationObserver;
       if (Observer) { observer = new Observer(sync); observer.observe(win.document.documentElement, { attributes: true, attributeFilter: ['data-kb-motion'] }); }
     } else {
       for (const { list } of queries.splice(0)) list.removeEventListener?.('change', sync);
       observer?.disconnect();
       observer = null;
+      seen?.disconnect();
+      seen = null;
     }
   }
 
   return {
     register(el, write) {
-      const entry = { el, write };
+      const entry: Receiver = { el, write, hidden: false };
       receivers.add(entry);
+      const same = byElement.get(el) ?? [];
+      same.push(entry);
+      byElement.set(el, same);
       watch(true);
+      if (same.length === 1) seen?.observe(el);
       sync();
       return () => {
         if (!receivers.delete(entry)) return;
+        const left = (byElement.get(el) ?? []).filter((r) => r !== entry);
+        if (left.length > 0) byElement.set(el, left);
+        else { byElement.delete(el); seen?.unobserve(el); }
         write(null);
         if (receivers.size === 0) watch(false);
         sync();
@@ -183,11 +213,17 @@ let page: Light | undefined;
 /** The page's one light, made on the real window when something first registers. */
 export const light: Light = { register: (el, write) => (page ??= createLight(window)).register(el, write) };
 
-/** Registers an element with the light for a component's life; `write` defaults to setting the element's own `--kb-light-x` and `--kb-light-y`. */
-export function useLight(ref: RefObject<Element | null>, write?: LightWrite, source: Light = light): void {
+/**
+ * Registers an element with the light for as long as it is the element: `el` is the node itself (a component holds it in state, set by a
+ * callback ref), so a node that is swapped is unregistered and the new one registered. `write` defaults to setting the element's own
+ * `--kb-light-x` and `--kb-light-y`; the latest `write` is the one called, and a new one each render does not register again.
+ */
+export function useLight(el: Element | null, write?: LightWrite, source: Light = light): void {
+  const latest = useRef(write);
+  useLayoutEffect(() => { latest.current = write; });
   useEffect(() => {
-    const el = ref.current;
     if (!el) return;
-    return source.register(el, write ?? writeOwn(el));
-  }, [ref, write, source]);
+    const own = writeOwn(el);
+    return source.register(el, (x, y) => (latest.current ?? own)(x, y));
+  }, [el, source]);
 }

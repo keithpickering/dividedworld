@@ -9,9 +9,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { render, screen } from '@testing-library/react';
+import { StrictMode, createRef } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { GlassTheme } from '../types.ts';
 import { applyGlass, glassVars } from './apply.ts';
+import { light } from './light.ts';
 import { Pane } from './Pane.tsx';
 
 /*
@@ -171,5 +173,57 @@ describe('the stylesheets', () => {
     const forced = squash(base.slice(base.indexOf('@media (forced-colors: active)')));
     expect(forced).toMatch(/\.kb-glass-pane-face \{[^}]*Canvas/u);
     expect(forced).toMatch(/\.kb-glass-pane-edge \{[^}]*CanvasText/u);
+  });
+});
+
+describe('the refs and the light', () => {
+  test('an object ref, a function ref and a ref swapped between renders each get the node, and null on unmount', () => {
+    const object = createRef<HTMLDivElement>();
+    const seen: (Element | null)[] = [];
+    const fn = (n: Element | null) => { seen.push(n); };
+    const other = createRef<HTMLDivElement>();
+    const { rerender, unmount } = render(<Pane ref={object} aria-label="A">x</Pane>);
+    expect(object.current).toBe(screen.getByLabelText('A'));
+    rerender(<Pane ref={other} aria-label="A">x</Pane>);
+    expect(object.current).toBeNull();
+    expect(other.current).toBe(screen.getByLabelText('A'));
+    rerender(<Pane ref={fn} aria-label="A">x</Pane>);
+    expect(other.current).toBeNull();
+    expect(seen.at(-1)).toBe(screen.getByLabelText('A'));
+    unmount();
+    expect(seen.at(-1)).toBeNull();
+  });
+
+  test('a callback ref that returns a cleanup has it called, and is not called with null', () => {
+    const cleanup = vi.fn();
+    const ref = vi.fn(() => cleanup);
+    const { unmount } = render(<Pane ref={ref} aria-label="A">x</Pane>);
+    expect(ref).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    expect(ref).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([false, true])('registers with the light on mount and unregisters on unmount (StrictMode %s)', (strict) => {
+    const off = vi.fn();
+    const register = vi.spyOn(light, 'register').mockImplementation(() => off);
+    const tree = <Pane aria-label="A">x</Pane>;
+    const { unmount } = render(strict ? <StrictMode>{tree}</StrictMode> : tree);
+    const pane = screen.getByLabelText('A');
+    expect(register).toHaveBeenCalled();
+    expect(register.mock.calls.at(-1)![0]).toBe(pane);
+    expect(off.mock.calls.length).toBe(register.mock.calls.length - 1);
+    unmount();
+    expect(off.mock.calls.length).toBe(register.mock.calls.length);
+    register.mockRestore();
+  });
+
+  test('a pane whose element changes registers the new element', () => {
+    const register = vi.spyOn(light, 'register').mockImplementation(() => () => {});
+    const { rerender } = render(<Pane as="div" aria-label="A">x</Pane>);
+    rerender(<Pane as="section" aria-label="A">x</Pane>);
+    expect(register.mock.calls.at(-1)![0]).toBe(screen.getByLabelText('A'));
+    expect(register.mock.calls.at(-1)![0].tagName).toBe('SECTION');
+    register.mockRestore();
   });
 });

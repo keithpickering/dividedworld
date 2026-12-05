@@ -12,7 +12,7 @@
  * drawer's. The light writes the pane's own `--kb-light-x` and `--kb-light-y`, never the root's; where there is no light (touch, reduced
  * motion, the pointer out of the window) the styles' resting place stands.
  */
-import { useCallback, useRef, type ComponentPropsWithRef, type ElementType, type Ref } from 'react';
+import { useCallback, useState, type ComponentPropsWithRef, type ElementType, type Ref } from 'react';
 import type { GlassPaneKind } from '../types.ts';
 import { useLight } from './light.ts';
 
@@ -27,12 +27,17 @@ type PaneProps<T extends ElementType> = {
 
 export function Pane<T extends ElementType = 'div'>({ as, kind = 'pane', cut = 'panel', className, children, ref: theirs, ...rest }: PaneProps<T>) {
   const Tag: ElementType = as ?? 'div';
-  const own = useRef<Element | null>(null);
-  /* The caller's ref (a ref object or a callback) and the pane's own, one node. */
+  const [own, setOwn] = useState<Element | null>(null);
+  /* The caller's ref (a ref object or a callback, which may return a cleanup, as in React 19) and the pane's own node, one node. */
   const ref = useCallback((node: Element | null) => {
-    own.current = node;
+    setOwn(node);
     const t = theirs as Ref<Element> | undefined;
-    if (typeof t === 'function') t(node); else if (t) (t as { current: Element | null }).current = node;
+    if (typeof t === 'function') {
+      const cleanup = (t as (n: Element | null) => void | (() => void))(node);
+      return () => { setOwn(null); if (typeof cleanup === 'function') cleanup(); else t(null); };
+    }
+    if (t) (t as { current: Element | null }).current = node;
+    return () => { setOwn(null); if (t) (t as { current: Element | null }).current = null; };
   }, [theirs]);
   useLight(own);
   return (
