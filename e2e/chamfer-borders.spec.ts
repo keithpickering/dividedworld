@@ -253,3 +253,22 @@ async function pixelAt(page: Page, shot: Buffer, x: number, y: number, reach = 0
     return [d[best]!, d[best + 1]!, d[best + 2]!] as const;
   }, [shot.toString('base64'), x, y, reach, [...away]] as const);
 }
+
+test.describe('forced colors, the menu bar\'s seam', () => {
+  test('is drawn in CanvasText, with no bloom', async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, { name: 'Settings', path: '/settings' });
+    const read = await page.getByRole('navigation', { name: 'Menu' }).evaluate((nav) => {
+      const line = getComputedStyle(nav.querySelector('.kb-glass-seam-line')!);
+      const probe = document.createElement('span');
+      probe.style.color = 'CanvasText';
+      document.body.append(probe);
+      const text = getComputedStyle(probe).color;
+      probe.remove();
+      return { stroke: line.stroke, text, bloom: getComputedStyle(nav.querySelector('.kb-glass-seam-bloom')!).display };
+    });
+    expect(read.stroke, 'the line is the system\'s text color, not the gradient').toBe(read.text);
+    expect(read.bloom, 'no bloom').toBe('none');
+  });
+});

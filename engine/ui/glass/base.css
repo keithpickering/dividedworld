@@ -370,6 +370,10 @@
    * Its smoke, a 35% wash under the face, is not drawn.
    */
   .kb-glass-dialog > .kb-smoke { display: none; }
+
+  /* The seam is one line in the system's text color: its gradient's colors are the author's, so it is drawn plainly, with no bloom (Seam.tsx). */
+  .kb-glass-seam-line { stroke: CanvasText; }
+  .kb-glass-seam-bloom { display: none; }
 }
 
 /*
