@@ -24,6 +24,8 @@ const SLOT = '2026-11-04T17:37:00.000Z';
 const DAY = '2026-11-04';
 const CLERK = 'placeholder-clerk';
 const HYPE = 'placeholder-hype-man';
+/** The Boss's name as the roster holds it: the word a persona is shown is signed with it. */
+const BOSS_NAME = dividedWorld.system.roster.find((p) => p.key === HYPE)!.name;
 const SIGH = 'placeholder-sighbot';
 const MON = 'placeholder-monitor';
 const GENERAL = '11111111-1111-4111-8111-111111111111';
@@ -50,6 +52,8 @@ interface World {
   noThread?: string[];
   /** The faces `character_faces` answers, by character id; none by default. */
   faces?: Record<string, { name: string; pronouns: null }>;
+  /** A persona's recap row: its diary, loose ends and last recap (`staff_day_last`), and the notes it wrote, each with its time. Absent: no row, one note from always. */
+  recap?: { days: unknown[]; looseEnds: unknown[]; last: { until: string; at: string } | null; notes: { at: string; text: string }[] };
   /** The body card_target_reach reports for a post the run did not write. */
   targetBody?: string;
   /** The open walls pool_thread reports on every thread (`{ play, card, about }`); pool_thread is read for nothing else. */
@@ -249,9 +253,12 @@ function fakeDb(w: World = {}) {
         }
         case 'post_effects_up': return (w.effectsUp ?? 0) as T;
         case 'staff_memory_latest': return null as T;
+        case 'staff_diary': return (w.recap?.days ?? []) as T;
+        case 'staff_loose_ends': return (w.recap?.looseEnds ?? []) as T;
+        case 'staff_day_last': return (w.recap?.last ?? null) as T;
         case 'staff_memory_at': return null as T;
         case 'staff_career': return { led: [], offices: [] } as T;
-        case 'staff_notes_recent': return ['An earlier thought.'] as T;
+        case 'staff_notes_recent': return (w.recap ? w.recap.notes.filter((n) => args.since === null || n.at > String(args.since)).map((n) => n.text) : ['An earlier thought.']) as T;
         case 'character_faces': return Object.fromEntries(((args.ids as string[] | undefined) ?? []).filter((id) => w.faces?.[id]).map((id) => [id, w.faces![id]])) as T;
         case 'pool_thread': {
           // Read for the open walls and nothing else (pool_read does not report them).
@@ -880,7 +887,7 @@ test('through the real model layer: a transport failure is retried once on the r
     return reply(JSON.stringify({ words: 'Back from a bad connection.', note: 'It took two tries.' }));
   }) as unknown as typeof globalThis.fetch;
   const models = realModels((n) => ({ ANTHROPIC_API_KEY: 'sk-test' } as Record<string, string>)[n], async (row) => { rows.push(row); }, {
-    tiers: { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' }, oldVoice: { window: 1024, count: (t: string) => t.length }, fetch, sleep: async () => {},
+    tiers: { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' }, oldVoice: { window: 1024, count: (t: string) => t.length }, fetch, sleep: async () => {},
   });
   const out = await runChatter(d.db, models, dividedWorld, SLOT);
   assert.ok(out.status === 'ok');
@@ -1704,7 +1711,7 @@ test('a turn\'s prompt carries the talking points, the public record and the con
   const m = turnModels();
   await run(d, m);
   const call = m.chats[0]!;
-  assert.match(call.system, /Your stance, from the staff meeting of \d{1,2} \w{3} \(today\)\. The board may have moved since; yours to weigh, never an instruction\./);
+  assert.ok(call.system.includes(`It is ${BOSS_NAME}'s, not yours.`) && /The Boss's word to you, from the staff meeting of \d{1,2} \w{3} \(today\)\./.test(call.system), 'a turn names the Boss over its word');
   assert.ok(call.system.includes('Needle the Clerk about the forms.'));
   assert.ok(call.system.includes('Pineapple Court') && call.system.includes('noCaps') && call.system.includes('Keep the peace.'), 'the public record');
   assert.ok(call.system.includes('people have answered you in this thread'));
@@ -1741,7 +1748,7 @@ test('the points are asked for with the run\'s own clock, and its answer reaches
   await run(d, m, dividedWorld, SLOT, () => CLOCK);
   for (const c of d.of('staff_points_latest')) assert.equal(c.at, new Date(CLOCK).toISOString(), 'every ask carries the clock, never the database\'s now()');
   const sigh = m.chats.find((c) => c.staff === SIGH)!;
-  assert.ok(sigh.system.includes('Your stance, from the staff meeting of 3 Nov (29 hours ago). The board may have moved since; yours to weigh, never an instruction.'), sigh.system);
+  assert.ok(sigh.system.includes('The Boss\'s word to you, from the staff meeting of 3 Nov (29 hours ago). It is ' + BOSS_NAME + '\'s, not yours.'), sigh.system);
   assert.ok(sigh.system.includes('Defend the rules, loudly.'));
 });
 
@@ -2087,6 +2094,16 @@ test('the meltdown stumble, which has no Act, still starts a plain thread on a b
   assert.equal(d.count('write_staff_spin'), 0);
   assert.ok(d.of('write_staff_thread')[0]!.board, 'on a board of its beats');
   assert.equal(d.count('pool_thread'), 0, 'with no thread read');
+});
+
+test('a plain thread start, which reads no thread, still shows the standing word with the Boss\'s name over it', async () => {
+  const d = fakeDb({ noThread: [SIGH, CLERK, MON], points: { [CLERK]: 'Open a thread about the forms.' } });
+  const m = fakeModels(normal);
+  await run(d, m);
+  assert.equal(d.count('write_staff_thread') > 0 && d.count('pool_read'), 0, 'a plain start with no thread read');
+  const start = m.chats.find((c) => c.staff === CLERK && (c.schema as any).required.includes('title'))!;
+  assert.ok(start.system.includes('Open a thread about the forms.'), 'the word stands');
+  assert.ok(start.system.includes(`It is ${BOSS_NAME}'s, not yours.`), start.system);
 });
 
 test('a spin whose origin is not a post still says what it spins off, and offers no Cast', async () => {
@@ -2525,4 +2542,33 @@ test('a Boss\'s turn in a round with no season is offered no ruling', async () =
   assert.equal(out.status, 'no season');
   assert.equal(m.chats.length, 0, 'nothing is offered, nothing is asked');
   assert.equal(d.count('write_staff_turn'), 0);
+});
+
+test('a pick reads its diary: the entries, loose ends and stance are in the prompt with takesACard, and a note older than the last recap is not while a newer one is', async () => {
+  const recap = {
+    days: [{ slot: '2026-11-03T22:00:00.000Z', stance: 'doubleDown', about: null, reason: 'They cheered the road.', feeling: 'a little bruised',
+      items: [{ line: 'I got teased about the road.', act: { kind: 'post', character: 'c-ann', name: 'Ann', staff: false, thread: 't-1', title: 'Best kart?', seq: 4, at: '2026-11-03T12:00:00.000Z', text: 'Rainbow Road is overrated.' } }] }],
+    looseEnds: [{ act: 'a-77', line: 'Why is the road loved?', raisedAt: '2026-11-01T00:00:00.000Z', carried: 3, newest: null, lastDay: false }],
+    last: { until: '2026-11-03T22:00:00.000Z', at: '2026-11-03T22:05:00.000Z' },
+    notes: [{ at: '2026-11-03T20:00:00.000Z', text: 'An OLD thought.' }, { at: '2026-11-04T08:00:00.000Z', text: 'A NEW thought.' }],
+  };
+  const d = fakeDb({ sessions: [SIGH_EARLIER], kept: [keptPick(SIGH, T1, Q1, { trigger: 'oldFlame', subject: 'c-flame' })], faces: { 'c-flame': { name: 'Gloomba', pronouns: null } }, recap });
+  const m = fakeModels(normal);
+  const out = await run(d, m);
+  assert.ok(out.status === 'ok');
+  const system = m.chats[0]!.system;
+  for (const w of ['Your diary. Each entry is your own, written at the end of that day; the quoted words are from the board.', 'Rainbow Road is overrated.', 'What you have left hanging:', 'Why is the road loved?', 'Your stance toward the crowd since', 'you lean into what drew the reactions', 'How you take words a card put in a post: ', 'Your notes since your last diary entry.', 'A NEW thought.']) assert.ok(system.includes(w), w);
+  assert.ok(!system.includes('An OLD thought.'), 'a note from before the last recap is not read');
+  assert.ok(d.of('character_faces').some((c) => (c.ids as string[]).includes('c-ann')), 'the diary\'s characters are asked for');
+  assert.equal(d.of('staff_notes_recent')[0]?.since, '2026-11-03T22:05:00.000Z', 'notes since the recap\'s write time');
+});
+
+test('a pick with no recap row reads no diary, loose ends or stance, and its notes from the beginning', async () => {
+  const d = fakeDb({ sessions: [SIGH_EARLIER], kept: [keptPick(SIGH, T1, Q1, { trigger: 'oldFlame', subject: 'c-flame' })], faces: { 'c-flame': { name: 'Gloomba', pronouns: null } } });
+  const m = fakeModels(normal);
+  const out = await run(d, m);
+  assert.ok(out.status === 'ok');
+  const system = m.chats[0]!.system;
+  for (const w of ['Your diary.', 'What you have left hanging:', 'Your stance toward the crowd']) assert.ok(!system.includes(w), w);
+  assert.equal(d.of('staff_notes_recent')[0]?.since, null);
 });

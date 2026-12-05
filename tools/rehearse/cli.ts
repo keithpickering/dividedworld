@@ -1,4 +1,4 @@
-// `npm run rehearse -- <scenario> [--stub | --offline | --fresh] [--days N] [--seed N] [--cap DOLLARS] [--profile playtest] [--keep] [--strong MODEL] [--light MODEL]`
+// `npm run rehearse -- <scenario> [--stub | --offline | --fresh] [--days N] [--seed N] [--cap DOLLARS] [--profile playtest] [--keep] [--strong MODEL] [--steady MODEL] [--light MODEL]`
 //
 // What docs/plans/2026-11-11-system-rehearsal-design.md says, in brief: the rehearsal runs the real database and the real scheduled
 // jobs on a Postgres of its own, on a fake clock, minute by minute through a scenario's days, with filler players made of the corpus
@@ -16,7 +16,7 @@ import { PRICES } from "../../supabase/functions/_shared/models/prices.ts";
 import type { Mode } from "./models.ts";
 
 export const USAGE = `Usage: npm run rehearse -- <scenario> [--stub | --offline | --fresh] [--days N] [--seed N] [--cap DOLLARS]
-                           [--profile playtest] [--keep] [--strong <model>] [--light <model>]
+                           [--profile playtest] [--keep] [--strong <model>] [--steady <model>] [--light <model>]
                            [--<scenario field> <value>]
   A {least,most} field takes --postsPerDay 1-3 (one number means both ends). The default mode is record.`;
 
@@ -25,7 +25,7 @@ export type Parsed =
   | { readonly ok: false; readonly error: string };
 
 /** The tiers a run names; a tier left out keeps the instance's model. */
-export type TierChoice = { readonly strong?: string; readonly light?: string };
+export type TierChoice = { readonly strong?: string; readonly steady?: string; readonly light?: string };
 
 const MODES: Record<string, Mode> = { "--stub": "stub", "--offline": "offline", "--fresh": "fresh" };
 const refuse = (what: string): Parsed => ({ ok: false, error: `${what}\n${USAGE}` });
@@ -45,7 +45,7 @@ export function parseArgs(argv: readonly string[], known: readonly Scenario[]): 
   let mode: Mode | undefined;
   let keep = false;
   let profile: string | undefined;
-  const tiers: { strong?: string; light?: string } = {};
+  const tiers: { strong?: string; steady?: string; light?: string } = {};
   const over: Record<string, unknown> = {};
   const rest = argv.slice(1);
   for (let i = 0; i < rest.length; i++) {
@@ -68,7 +68,7 @@ export function parseArgs(argv: readonly string[], known: readonly Scenario[]): 
       if (value !== "playtest") return refuse(`--profile is "playtest" or left out, not "${value}".`);
       profile = value;
       over.profile = value;
-    } else if (name === "strong" || name === "light") {
+    } else if (name === "strong" || name === "steady" || name === "light") {
       const listed = Object.keys(PRICES.anthropic.models);
       if (!listed.includes(value)) return refuse(`--${name} needs a model the price table lists, not "${value}". Listed: ${listed.join(", ")}.`);
       tiers[name] = value;

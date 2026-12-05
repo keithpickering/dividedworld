@@ -34,7 +34,7 @@ import type { Instance } from '../../../engine/rules/types.ts';
 const world: Instance = { ...realInstance, system: { ...realInstance.system, roster: [...realInstance.system.roster, ...placeholderBosses], feeds: [] } };
 const BOSS = 'fangame';
 const NEXT = placeholderBosses[0]!.key;
-const tiers = { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' };
+const tiers = { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' };
 const DAY = 86_400_000;
 const MINUTE = 60_000;
 
@@ -46,8 +46,11 @@ const makeDue = (where: string) => sql(`
 const dayOfSeason = (days: number) => sql(`update seasons set starts_at = now() - interval '${days * 24} hours' where ends_at is null`);
 /** The open season ends in `days` days. */
 const endsInDays = (days: number) => sql(`update seasons set starts_at = now() + interval '${days * 24} hours' - span_interval(setting('seasonLength')) where ends_at is null`);
-const arcRead = (): { beats: { key: string; mini: boolean; due: boolean }[]; heldBack: string[]; leadIns: string[] } =>
-  JSON.parse(sql(`select arc_for_meeting(current_boss(), (select id from seasons where ends_at is null))`));
+/** What the meeting reads of the arc (0334). Each beat also carries `unlockedAt` (0473, the time of its unlock, which the staff recap's weight reads): asserted here and left off, so the comparisons below are of the beat itself. */
+const arcRead = (): { beats: { key: string; mini: boolean; due: boolean }[]; heldBack: string[]; leadIns: string[] } => {
+  const read = JSON.parse(sql(`select arc_for_meeting(current_boss(), (select id from seasons where ends_at is null))`)) as { beats: { key: string; mini: boolean; due: boolean; unlockedAt?: string }[]; heldBack: string[]; leadIns: string[] };
+  return { ...read, beats: read.beats.map(({ unlockedAt, ...beat }) => { assert.match(String(unlockedAt), /^\d{4}-\d\d-\d\dT/, `${beat.key} carries the time it unlocked`); return beat; }) };
+};
 const lastEvent = (beat: string) => sql(`select coalesce((select e.event from arc_beat_events e where e.staff = '${BOSS}' and e.beat = '${beat}' and e.season = (select id from seasons where ends_at is null) order by e.id desc limit 1), 'none')`);
 const noDrift = (step: string) => assert.equal(sql(`select count(*) from thread_places_drift()`), '0', `thread_places_drift is empty after ${step}`);
 const boardId = (name: string) => sql(`select id from boards_now where name = '${name}'`);

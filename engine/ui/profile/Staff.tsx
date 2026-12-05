@@ -28,6 +28,7 @@ import { pageOf, threadHref } from '../thread/pages.ts';
 import { SpinForm, useSpinDrafts } from '../spin/SpinForm.tsx';
 import type { SpinOrigin } from '../thread/Post.tsx';
 import { Avatar } from './Avatar.tsx';
+import { CrowdResponse } from './CrowdResponse.tsx';
 import { didWords, endedModWords, isModAct, postOf } from './modlog.ts';
 import './profile.css';
 
@@ -112,6 +113,7 @@ export function StaffProfile({ character: c }: { readonly character: Character }
           </tbody>
         </table>
       </section>
+      <CrowdResponse staff={staff} name={c.name} />
       <ModerationLog staff={staff} bot={c.office === 'mod'} pronouns={c.pronouns} name={c.name} />
     </div>
   );

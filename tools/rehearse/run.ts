@@ -67,8 +67,8 @@ export interface RehearseOptions {
   /** Where the run's directory is made; defaults to `rehearsals/<scenario>`. */
   readonly runsDir?: string;
   readonly keep?: boolean;
-  /** The model each tier asks for, where named (`--strong`, `--light`): written to the rehearsal's own settings before the first job. */
-  readonly tiers?: { readonly strong?: string; readonly light?: string };
+  /** The model each tier asks for, where named (`--strong`, `--steady`, `--light`): written to the rehearsal's own settings before the first job. */
+  readonly tiers?: { readonly strong?: string; readonly steady?: string; readonly light?: string };
   /** How long one step may take in real time before the run stops as stalled (dispatch.ts, STALL_MS; tests shorten it). */
   readonly stallMs?: number;
   /** Replaces `runAction` for the filler (tests). */

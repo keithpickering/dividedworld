@@ -117,6 +117,8 @@ declare
                            'spin_moment(uuid)',
                            -- A persona's career (0083): public facts about staff.
                            'staff_career(text)',
+                           -- A persona's last seven crowd days (0479): the four quadrant counts, outcome, stance and reason its profile shows every reader, and an `about` that is what acts_public shows; the same for every caller.
+                           'staff_days_crowd(text)',
                            -- How players reach an admin (0081): a visitor and a player read the contact, an admin writes it.
                            'admin_contact()', 'set_admin_contact(jsonb)',
                            -- The bar and the ban (0104): columns of characters_public, whose reader executes the functions that compute them; public facts, the same for any id. The lockout (0402) is the same: thread_page and my_characters read lockout_ends and locked_out_until as their readers.
@@ -201,6 +203,8 @@ declare
                            'post_rewind_plays(uuid[])',
                            -- The board cards written in a thread within a page's span (0438): the definer behind thread_page's `boardCards`, ids alone from the kept Acts, the same for every caller; granted as post_play_ids is, because thread_page is a security invoker.
                            'board_card_ids(uuid,integer,integer,integer)',
+                           -- The infractions that name a list of visits (0467): the definer behind thread_page's visit step, the ids alone through acts_infractions_by_visit (payload is not granted), for visits that are public facts of the page and the same for every caller; granted as post_play_ids is.
+                           'visit_infractions(uuid[])',
                            -- A page of a kind's plays that are over on a post (0410): the definer behind kind_plays, the ids of the page from the kept rows, newest first from a cursor; a public fact of the post and the kind.
                            'kind_play_ids(uuid,text,timestampwithtimezone,uuid,integer)',
                            -- A post's plays and counts in one read (0410): the plays of up to 200 posts, in force and each kind's stand-ins, with their riders, through acts_public. An invoker for a signed-in player, writing nothing, the same for every caller.
@@ -210,7 +214,7 @@ declare
                            -- A kind's older plays on a post, a page at a time (0410): an invoker for a signed-in player, writing nothing; the page is the same for every caller but for the caller's own reactions (`mine`), read through my_reactions.
                            'kind_plays(uuid,text,timestampwithtimezone,uuid,integer)'];
   -- What a visitor (anon) may execute, on purpose; each is also in the list above.
-  visitor_callable text[] := array['move_progress(uuid)', 'staff_career(text)',
+  visitor_callable text[] := array['move_progress(uuid)', 'staff_career(text)', 'staff_days_crowd(text)',
                            -- A move's end and a request's days to wait (0461): moves_log and bars_now, which a visitor reads, call them, and each answers what those views already show, the same for every caller.
                            'move_expires_at(uuid)', 'staff_request_days()',
                            -- A visit's outcome posts (0451): a visitor reads the thread and its Lens, and the answer is public posts' ids, the same for every caller; and the page's join thread_page reads for them.

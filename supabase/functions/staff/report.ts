@@ -31,6 +31,7 @@ import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import { REPORT_RULE, repairReport, reportPrompt, type RuleLine } from '../../../engine/system/judgment.ts';
 import type { Models } from '../../../engine/system/model.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
+import { seeOf } from '../_shared/diary-reads.ts';
 import { DatabaseError, TransportError, barredAnswer, sessionRefused, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { AnswerRejected } from '../_shared/models/index.ts';
@@ -115,7 +116,7 @@ async function refund(db: Db, opened: Opened): Promise<ReportAnswer> {
 async function judge(db: Db, getModels: () => Promise<Models>, instance: Instance, opened: Opened): Promise<ReportAnswer> {
   const tuned = await withDatabaseSettings(instance, db);
   const settings = tuned.settings;
-  const mod = await learnMod(db, tuned.system.roster, settings, opened.staff);
+  const mod = await learnMod(db, tuned.system.roster, settings, opened.staff, seeOf(tuned, Date.now()));
   if (!mod.persona || mod.standing?.office !== 'mod' || !mod.career) throw new Error(`${opened.staff} is not a Mod now`);
   const standing = mod.standing;
 
@@ -132,7 +133,7 @@ async function judge(db: Db, getModels: () => Promise<Models>, instance: Instanc
   };
   const frame = reportPrompt({
     ...(groups ? { conferred: groups.conferred } : {}),
-    persona: mod.persona, office: 'mod', offices: tuned.system.offices, pronouns: mod.pronouns, order: standing.order, career: mod.career, memory: mod.memory, notes: mod.notes, rules, allowance: standing.allowance, beat: standing.beat,
+    persona: mod.persona, office: 'mod', offices: tuned.system.offices, pronouns: mod.pronouns, order: standing.order, career: mod.career, memory: mod.memory, notes: mod.notes, ...mod.read, rules, allowance: standing.allowance, beat: standing.beat,
     ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, names: (id) => mod.names[id] ?? 'a character',
     board: opened.board, thread: opened.thread, title: heard.title, read: heard.read,
     reporter: { name: opened.reporter.name, pronouns: await pronounsOfCharacter(db, opened.reporter.id, fallback) }, reason: opened.reason,

@@ -28,7 +28,7 @@ import type { Instance } from '../../../engine/rules/types.ts';
 const world: Instance = { ...realInstance, system: { ...realInstance.system, roster: [...realInstance.system.roster, ...placeholderBosses], feeds: [] } };
 const BOSS = 'fangame';
 const NEXT = placeholderBosses[0]!.key;
-const tiers = { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' };
+const tiers = { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' };
 const DAY = 86_400_000;
 const MINUTE = 60_000;
 

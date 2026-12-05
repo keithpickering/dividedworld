@@ -1182,6 +1182,10 @@ describe('Divided World\'s staff pictures', () => {
     expect(instanceUi.staffAvatars?.['fangame']?.square).toMatch(/fangame-square.*\.webp|^data:image\/webp/u);
     expect(instanceUi.staffAvatars?.['fangame']?.portrait).toMatch(/fangame-portrait.*\.webp|^data:image\/webp/u);
   });
+  test('every persona in the roster has both pictures', () => {
+    const missing = roster.filter((key) => instanceUi.staffAvatars?.[key]?.square === undefined || instanceUi.staffAvatars?.[key]?.portrait === undefined);
+    expect(missing).toEqual([]);
+  });
 });
 
 describe('Sugar Coat, Hype-Up and Last Word in plain words (card notes Part 4, Task 7)', () => {

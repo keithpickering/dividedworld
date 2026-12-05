@@ -24,6 +24,7 @@ import type { BeyondPost, Gift, Rarity, Reach, SetConditions } from '../../rules
 import type { AlertKind } from '../../rules/alerts.ts';
 import type { Career } from '../../system/career.ts';
 import type { HandoffFacts } from '../../system/meeting.ts';
+import type { CrowdCounts, Stance } from '../../system/recap.ts';
 import type { RecordKind } from '../profile/record.ts';
 import type { JobRow } from '../../rules/jobs.ts';
 
@@ -1187,6 +1188,19 @@ export interface StaffProfile {
   readonly favorites: readonly Id[];
   readonly mood: string;
   readonly signature: string;
+}
+
+/** One day of a staff member's crowd response (`staff_days_crowd`): a plain record of the counts and the stance, plus the persona's own words in `reason`, which may bluff. */
+export interface CrowdDay {
+  /** When the day's meeting was (an ISO instant). */
+  readonly slot: string;
+  readonly counts: CrowdCounts;
+  /** `written`: a stance was chosen; `quiet`: nothing to respond to; `failed`: the recap did not land. Only a written day has a stance. */
+  readonly outcome: 'written' | 'quiet' | 'failed';
+  readonly stance: Stance | null;
+  /** The public post the stance was about, or null where none was named or it is no longer public. */
+  readonly about: { readonly act: Id; readonly thread: Id; readonly seq: number } | null;
+  readonly reason: string | null;
 }
 
 /** A move the Boss chose that waits to land (admin_queue). */
@@ -3031,6 +3045,11 @@ export interface KayfaApi {
   movesLog(staff: string, before?: MovesCursor | null): Promise<MovesLog>;
   /** A staff member's latest in-character profile, or null before it has one (a Mod Bot has none until it is asked to write one). */
   staffProfile(staff: string): Promise<StaffProfile | null>;
+  /**
+   * A staff member's last seven days of crowd response (`staff_days_crowd`, 0479), newest first: the day's reaction counts, whether its recap was written, and the stance, the Act it
+   * was about and the reason. The same rows for every caller, anonymous included. Rejects when it cannot be read.
+   */
+  staffCrowd(staff: string): Promise<readonly CrowdDay[]>;
   /** A staff member's career (`staff_career`): the seasons it led and the offices it held, plain facts any reader may see. */
   staffCareer(staff: string): Promise<Career>;
   /** A page of a board's threads, newest first; `total` is the board's thread counter, never a count of the list. */

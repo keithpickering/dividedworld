@@ -12,6 +12,18 @@
   },
   {
     "files": [
+      "ui/avatars/ontopic-portrait.webp",
+      "ui/avatars/ontopic-square.webp",
+      "ui/avatars/quality-control-portrait.webp",
+      "ui/avatars/quality-control-square.webp"
+    ],
+    "maker": "Keith Pickering",
+    "terms": "layer",
+    "work": "ONTOPIC 5.0 and QC-1000",
+    "note": "Rendered in Blender in December 2026 from Keith Pickering's core model; the render script is in docs/research/2026-12-04-staff-cores/."
+  },
+  {
+    "files": [
       "ui/avatars/fangame-portrait.webp",
       "ui/avatars/fangame-square.webp"
     ],

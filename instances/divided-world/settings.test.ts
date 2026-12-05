@@ -125,7 +125,10 @@ test('the system settings are the plan\'s numbers, and the System is switched on
   assert.deepEqual(defaults.warnBar, { size: 10, bands: { minor: 2, moderate: 4, severe: 7 }, decay: { unit: 'day', count: 14 }, banDays: [1, 3, 7] });
   assert.deepEqual(defaults.apology, { apologyEveryHours: 24, apologyJudgeBatch: 10, apologyRulingMaxWords: 80 });
   assert.deepEqual(defaults.staffRequests, { daysMost: 3, meetingMost: 10 });
-  assert.deepEqual(defaults.modelTiers, { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' });
+  assert.deepEqual(defaults.modelTiers, { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' });
+  assert.equal(defaults.modelTiers.steady, 'claude-sonnet-5-5');
+  assert.deepEqual(defaults.recap, { pivotalSiteFactor: 2, pivotalCrowdFactor: 2, pivotalCrowdLeast: 10, diaryDays: 7, itemsMost: 6, looseEndsMost: 4, changesMost: 3, looseEndDays: 5, threadsMost: 8, postsMost: 6, repliesMost: 8 });
+  assert.ok(Object.isFrozen(defaults.recap));
   assert.ok(Object.isFrozen(defaults.phases) && Object.isFrozen(defaults.phases.reign) && Object.isFrozen(defaults.modelTiers) && Object.isFrozen(defaults.warnBar.banDays) && Object.isFrozen(defaults.apology));
 });
 
@@ -133,7 +136,8 @@ test('the new settings validate, in the defaults and the playtest, and reject wh
   assert.deepEqual(settingsProblems(defaults), []);
   assert.deepEqual(settingsProblems(playtest), []);
   assert.match(settingsProblems({ ...defaults, boardNameMaxLength: 0 }).join(), /boardNameMaxLength/);
-  assert.match(settingsProblems({ ...defaults, modelTiers: { strong: '', light: 'x' } }).join(), /modelTiers/);
+  assert.match(settingsProblems({ ...defaults, modelTiers: { strong: '', steady: 'y', light: 'x' } }).join(), /modelTiers/);
+  assert.match(settingsProblems({ ...defaults, modelTiers: { strong: 'a', steady: '', light: 'x' } }).join(), /modelTiers/);
 });
 
 test('Divided World holds the five old voice window settings', () => {
@@ -219,4 +223,12 @@ test('Laugh Track\'s mark is set, the dropped numbers are gone, and every held n
   assert.equal(held['laughTrack.markMost'], 100);
   for (const key of ['laughTrack.dwellMs', 'laughTrack.band', 'laughTrack.airMs', 'laughTrack.holdMs']) assert.equal(key in held, false, key);
   for (const r of laughTrack.screenReads as readonly { key: string; min: number; max: number }[]) assert.ok(held[r.key]! >= r.min && held[r.key]! <= r.max, r.key);
+});
+
+test('the Boss meets at least every third day, and its word outlasts the floor', () => {
+  assert.equal(defaults.meetingFloorDays, 3);
+  assert.equal(defaults.talkingPointsHours, 96);
+  assert.ok(defaults.talkingPointsHours >= defaults.meetingFloorDays * 24 + 6);
+  assert.equal(playtest.meetingFloorDays, defaults.meetingFloorDays);
+  assert.equal(playtest.talkingPointsHours, defaults.talkingPointsHours);
 });

@@ -119,6 +119,7 @@ import type { Trim } from '../../../engine/system/validate.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { readContext, readOf, type PoolRead } from '../_shared/pool-read.ts';
 import { readModGroups, type Standing } from '../_shared/mod-groups.ts';
+import { diaryCharacters, readDiary, readNotes, seeOf } from '../_shared/diary-reads.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { AnswerRejected, LedgerWriteFailed, PromptTooLong, requestRefused, SchemaRefused } from '../_shared/models/index.ts';
 
@@ -372,7 +373,7 @@ export async function runChatter(db: Db, models: Models, instance: Instance, slo
     if (!k.own && eveUsed + 1 > eveAllowance) { records.push({ ...base, status: 'skipped', why: `past the allowance of its own day, ${k.on}` }); continue; }
 
     const record = await onePick({
-      db, models, tuned, persona, office: p.office, p, day: k.on, slugs, cardsOnOffer,
+      db, models, tuned, persona, office: p.office, p, day: k.on, slugs, cardsOnOffer, boss: bossName(tuned, context.boss),
       threadsLeft, cardRoom: k.own && p.cardSlot && used + 2 <= todays, clock,
     });
     records.push(record);
@@ -477,7 +478,7 @@ function keptRead<K extends { pick: PoolPick }>(k: K): K {
   return { ...k, pick: { ...k.pick, subject: k.pick.subject ?? null } };
 }
 
-function limitsOf(settings: Instance['settings']) {
+export function limitsOf(settings: Instance['settings']) {
   return { readMost: settings.pool.readMost, postMaxLength: settings.postMaxLength, titleMaxLength: settings.titleMaxLength };
 }
 
@@ -513,18 +514,21 @@ function repairAnswer(raw: unknown, settings: Instance['settings'], askedTitle: 
   return { ok: true, answer: repaired.answer, trims: [...repaired.trims] };
 }
 
-/** The persona's own reads for a call: its career, memory, notes and the faces its memory names, with `also` (a pick's subject, which a kept pick may name after the memory has moved on). */
-async function personaReads(db: Db, settings: Instance['settings'], staff: string, also: readonly (string | null)[] = []) {
-  const [career, memory, since] = await Promise.all([
+/**
+ * The persona's own reads for a call: its career, memory, its diary and loose ends, the notes it wrote since its last recap, and the faces its memory and its diary name, with `also` (a pick's subject, which a kept pick
+ * may name after the memory has moved on). A persona with no recap row has no diary and no loose ends, and reads its notes from the beginning, the newest `notesRead` of them.
+ */
+export async function personaReads(db: Db, settings: Instance['settings'], staff: string, now: number, also: readonly (string | null)[] = []) {
+  const [career, memory, reads] = await Promise.all([
     db.rpc<Career>('staff_career', { of_staff: staff }),
     db.rpc<Memory | null>('staff_memory_latest', { staff }),
-    db.rpc<string | null>('staff_memory_at', { staff }),
+    readDiary(db, settings, staff, now),
   ]);
-  const notes = await db.rpc<string[]>('staff_notes_recent', { of_staff: staff, since: since ? new Date(Date.parse(since)).toISOString() : null, most: settings.pool.notesRead });
+  const notes = await readNotes(db, settings, staff, reads.since);
   const known = memory ? [...memory.opinions.map((o) => o.character), ...memory.grudges.map((g) => g.character)] : [];
-  for (const id of also) if (id && !known.includes(id)) known.push(id);
+  for (const id of [...diaryCharacters(reads.diary), ...also]) if (id && !known.includes(id)) known.push(id);
   const faces = known.length ? await db.rpc<Record<string, { name: string; pronouns: PronounSet | null }>>('character_faces', { ids: known }) : {};
-  return { career, memory, notes, faces };
+  return { career, memory, notes, faces, diary: reads.diary, looseEnds: reads.looseEnds };
 }
 
 /** What a staff turn is offered to rule on: the repair's facts, the words the prompt carries, the schema's option, and (the Boss's) the phase's numbers `rule_request` needs for its bank. */
@@ -628,13 +632,18 @@ async function recordTheRuling(r: TurnRun, post: string, quoting: string, raw: u
 /** A persona's talking point as the database answers it: the line and the slot of the meeting that wrote it; null when none, or when it has lapsed. */
 interface StaffPoint { readonly line: string; readonly slot: string }
 
+/** The name of the season's Boss, from the roster: the author of the word a persona's prompt shows, so the prompt can say whose it is. Absent where the context names none or the roster does not hold it (the prompt then says "the Boss"). */
+export function bossName(tuned: Instance, boss: string | null): string | undefined {
+  return boss === null ? undefined : tuned.system.roster.find((p) => p.key === boss)?.name;
+}
+
 /** What a call reads of a thread beside the posts: the public record and the persona's talking point. A spin start reads the same of the origin's thread. */
-async function recordReads(db: Db, persona: Persona, roster: readonly Persona[], thread: string, at: string) {
-  const [record, points] = await Promise.all([
+async function recordReads(db: Db, persona: Persona, roster: readonly Persona[], thread: string, at: string, boss?: string) {
+  const [record, got] = await Promise.all([
     db.rpc<PublicRecord>('pool_record', { in_thread: thread, staff_key: persona.key }),
     db.rpc<StaffPoint | null>('staff_points_latest', { staff_key: persona.key, at }),
   ]);
-  return { record: withMoods(record, persona, roster), points };
+  return { record: withMoods(record, persona, roster), points: got && boss !== undefined ? { ...got, boss } : got };
 }
 
 /**
@@ -739,8 +748,8 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
     // One read of the thread for the persona: the opener, the newest window, the replies it answers (`named`), its own posts and what replies to them, whole (pool_read). The reader chooses from it.
     const [pooled, extra, reads] = await Promise.all([
       db.rpc<PoolRead>('pool_read', { in_thread: planned.thread, staff_key: planned.staff, named: planned.answers, window: READ_WINDOW }),
-      recordReads(db, persona, tuned.system.roster, planned.thread, new Date(now).toISOString()),
-      personaReads(db, settings, planned.staff),
+      recordReads(db, persona, tuned.system.roster, planned.thread, new Date(now).toISOString(), bossName(tuned, r.context.boss)),
+      personaReads(db, settings, planned.staff, now),
     ]);
     // A turn answers the replies the reader took, newest first while they fit `readMost` (the newest is always taken); a reply it did not take is not named, and stays waiting. A reply that cannot be read is not answered either
     // (the database would find it no longer waiting).
@@ -749,7 +758,7 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
     if (answers.length === 0) return skip('none of the waiting replies can be read');
     const quoting = answers.at(-1)!;
     const limits = limitsOf(settings);
-    const { career, memory, notes, faces } = reads;
+    const { career, memory, notes, faces, diary, looseEnds } = reads;
     // A staff persona's turn may rule on a request among the replies it answers (a chat voice: the old voice writes words only); a member's, and a pick's, never.
     const offered = persona.voice === 'oldVoice' ? null : await readRuling(r, answers);
     const ruling = offered && !('unoffered' in offered) ? offered : null;
@@ -765,7 +774,7 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
         raw = { words: out.value };
       } else {
         const frame = chatterPrompt({
-          premise: ruling ? STAFF_TURN_PREMISE : TURN_PREMISE, persona, callerKey: persona.key, office: r.office, offices: tuned.system.offices, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, title: pooled.title, read,
+          premise: ruling ? STAFF_TURN_PREMISE : TURN_PREMISE, persona, callerKey: persona.key, office: r.office, offices: tuned.system.offices, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds, takesACard: persona.takesACard, see: seeOf(tuned, now), title: pooled.title, read,
           trigger: 'answered', record: extra.record, points: extra.points, now,
           // A turn offers no card: the ceiling counts characters and nothing else.
           offeredCards: [], startThread: false, limits, names: namesOf(faces, instanceSet), ...(ruling ? { ruling: ruling.words } : {}),
@@ -842,6 +851,8 @@ interface PickRun {
   readonly day: string;
   readonly slugs: ReadonlySet<string>;
   readonly cardsOnOffer: Instance['cards'];
+  /** The Boss's name, for the word it wrote (`bossName`). */
+  readonly boss?: string;
   readonly threadsLeft: number;
   readonly cardRoom: boolean;
 }
@@ -893,12 +904,13 @@ async function onePick(r: PickRun): Promise<PickRecord> {
         ...wallsOf(c, wallsRead) }))
       : [];
 
-    const { career, memory, notes, faces } = await personaReads(db, settings, p.staff, [p.subject]);
+    const { career, memory, notes, faces, diary, looseEnds } = await personaReads(db, settings, p.staff, now, [p.subject]);
     // The public record and the persona's talking point, as a turn is given them (the old voice writes its words from the thread alone).
-    const extra = read && persona.voice === 'chat' ? await recordReads(db, persona, tuned.system.roster, p.thread!, new Date(now).toISOString()) : null;
+    const extra = read && persona.voice === 'chat' ? await recordReads(db, persona, tuned.system.roster, p.thread!, new Date(now).toISOString(), r.boss) : null;
     // The old voice carries the plot so far as one line and nothing else of the record.
     const plot = read && persona.voice === 'oldVoice' ? await plotRead(db, p.staff, p.thread!) : undefined;
-    const points = persona.voice !== 'chat' ? null : extra !== null ? extra.points : await db.rpc<StaffPoint | null>('staff_points_latest', { staff_key: p.staff, at: new Date(now).toISOString() });
+    const standing = persona.voice !== 'chat' ? null : extra !== null ? extra.points : await db.rpc<StaffPoint | null>('staff_points_latest', { staff_key: p.staff, at: new Date(now).toISOString() });
+    const points = standing && extra === null && r.boss !== undefined ? { ...standing, boss: r.boss } : standing;
 
     const limits = limitsOf(settings);
     const title = pooled === null ? null : pooled.title;
@@ -916,7 +928,7 @@ async function onePick(r: PickRun): Promise<PickRecord> {
         raw = { words: out.value };
       } else {
         const frame = chatterPrompt({
-          premise: POOL_PREMISE, persona, callerKey: persona.key, office: r.office, offices: tuned.system.offices, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, title, read,
+          premise: POOL_PREMISE, persona, callerKey: persona.key, office: r.office, offices: tuned.system.offices, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds, takesACard: persona.takesACard, see: seeOf(tuned, now), title, read,
           record: extra?.record ?? null, points, now,
           trigger: p.trigger, subject: p.subject && faces[p.subject] ? p.subject : null, offeredCards: offered, startThread: startsThread, spinning: spins, limits, names: namesOf(faces, instanceSet),
         });

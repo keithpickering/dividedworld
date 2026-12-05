@@ -12,7 +12,7 @@ const meeting = {
 };
 const move = { id: 5, staff: 'boss', kind: 'rename', why: 'because', demand: { kind: 'postsOnBoard' }, goLiveAt: '2026-12-02T00:00:00.000Z', expiresAt: null, held: false, landedAt: '2026-12-02T00:00:00.000Z', endedHow: 'met', failure: null };
 const clean = (): RehearsalLog => ({
-  scenario: 'tiny', seed: 7, mode: 'stub', tiers: { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' }, daysRun: 1, day1: '2026-12-01T00:00:00.000Z', systemOnAt: '2026-12-01T00:00:00.000Z',
+  scenario: 'tiny', seed: 7, mode: 'stub', tiers: { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' }, daysRun: 1, day1: '2026-12-01T00:00:00.000Z', systemOnAt: '2026-12-01T00:00:00.000Z',
   cost: { liveMicrodollars: 1500000, replayedMicrodollars: 250000, unmatchedMicrodollars: 0, capDollars: 5 }, notes: [],
   days: [{ ...emptyDay(1), meetings: [meeting], moves: [move], costByJob: [{ job: 'meeting', calls: 1, liveMicrodollars: 1500000, replayedMicrodollars: 0, unmatchedMicrodollars: 0 }] }],
 });
@@ -130,14 +130,14 @@ test('a marker planted in every string field of the log never becomes a tag', ()
 });
 
 test('the header names both tiers\' models', () => {
-  assert.match(reportHtml(clean()), /Models: strong claude-opus-5-5, light claude-haiku-5-5\./);
+  assert.match(reportHtml(clean()), /Models: strong claude-opus-5-5, steady claude-sonnet-5-5, light claude-haiku-5-5\./);
 });
 
 test('a tier the run could not read renders as unset, never as an empty name', () => {
-  const log = { ...clean(), tiers: { strong: '', light: 'claude-haiku-5-5' } } as RehearsalLog;
+  const log = { ...clean(), tiers: { strong: '', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' } } as RehearsalLog;
   const html = reportHtml(log);
-  assert.match(html, /Models: strong unset, light claude-haiku-5-5\./);
-  assert.match(reportHtml({ ...log, tiers: { strong: 'claude-opus-5-5', light: '' } } as RehearsalLog), /Models: strong claude-opus-5-5, light unset\./);
+  assert.match(html, /Models: strong unset, steady claude-sonnet-5-5, light claude-haiku-5-5\./);
+  assert.match(reportHtml({ ...log, tiers: { strong: 'claude-opus-5-5', steady: '', light: '' } } as RehearsalLog), /Models: strong claude-opus-5-5, steady unset, light unset\./);
 });
 
 test('a meeting shows each of its three parts with its outcome, and a failed part its error', () => {

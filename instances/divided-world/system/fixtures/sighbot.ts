@@ -35,6 +35,8 @@ export const sighbot: Persona = {
   voice: 'chat',
   pronouns: PRONOUN_PRESETS.it,
   persuadedBy: 'DRAFT: a sincere argument made in your own style, delivered quietly and without exclamation points.',
+  takesTheCrowd: 'You notice the crowd\'s reaction to your own posts and sigh at it: a cheer is more than the post deserved, and a pile of boos is exactly what you expected, and either way you say it is fine.',
+  takesACard: 'You know a card when you see one, you are not surprised, and you hold the author to the words anyway, with a sigh and no further comment.',
   selfPrompt: persona({
     name,
     title,

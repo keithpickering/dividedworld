@@ -33,7 +33,7 @@ import type { Instance } from '../../../engine/rules/types.ts';
 
 const quiet: Instance = { ...instance, system: { ...instance.system, feeds: [] } };
 const BOSS = instance.system.firstBoss;
-const tiers = { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' };
+const tiers = { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' };
 const MINUTES = 'MINUTES-STAFFDAY: we argued about the dock and the dock won.';
 const COMMENTARY = 'COMMENTARY-STAFFDAY: fresh faces and a fresh coat of paint.';
 const rows = (query: string) => JSON.parse(sql(`select coalesce(jsonb_agg(to_jsonb(x)), '[]') from (${query}) x`)) as Record<string, any>[];

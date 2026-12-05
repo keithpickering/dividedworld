@@ -10,6 +10,7 @@
 import type { ConductMailOverride } from '../mail/conduct.ts';
 import type { GearView, GearViewShape } from '../rules/cosmetics.ts';
 import type { Quadrant, Span } from '../rules/types.ts';
+import type { Stance } from '../system/recap.ts';
 import type { CardArt, CardUi, PackArtLook } from './cards/types.ts';
 import type { Alert } from './data/api.ts';
 import type { SoundsUi } from './audio/types.ts';
@@ -496,6 +497,8 @@ export interface InstanceUi {
   readonly sounds?: SoundsUi;
   /** The four quadrants' labels on the reaction picker. */
   readonly quadrantLabels: Readonly<Record<Quadrant, string>>;
+  /** What this instance calls each stance a staff character takes toward the crowd, on a staff profile's Crowd Response section. */
+  readonly stanceLabels: Readonly<Record<Stance, string>>;
   /**
    * The class whose glass colors (`GlassTheme.classes`) each quadrant wears on the reaction picker,
    * by the class's key: its tint and its label in the class's large text, as the React board draws

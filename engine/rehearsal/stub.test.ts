@@ -74,8 +74,7 @@ test('each part of the meeting, answered by the stub from its own schema, passes
     assert.ok(shaped.ok, `${key}: ${JSON.stringify(shaped)}`);
     const r = repairAnswer(answer, ctx);
     assert.ok(r.ok, `${key}: ${JSON.stringify(r)}`);
-    assert.deepEqual(keys(answer), key === 'moves' ? ['moves', 'inherited'] : key === 'self' ? ['memory', 'profile'] : []);
-    if (r.ok) assert.equal(r.memory !== undefined, key === 'self');
+    assert.deepEqual(keys(answer), key === 'moves' ? ['moves', 'inherited'] : []);
   }
 });
 
@@ -95,6 +94,7 @@ const base = {
   persona: { selfPrompt: 'You are Mod One.' }, office: 'mod', offices: testSystem.offices, pronouns: PRONOUN_PRESETS.they, order: 'Watch Games.',
   career: { led: [], offices: [{ office: 'mod', since: '2026-10-01T00:00:00Z', until: null, cause: 'seed' }] },
   memory: { hobby: { name: 'knitting', since: 'today', from: 'a friend' }, opinions: [], grudges: [], wheelhouse: [], realWorld: [], marks: [] },
+  see: { now: 0, seen: () => null }, diary: [], looseEnds: [], takesACard: 'You read a card\'s words as the author\'s own.',
   notes: [], rules: [{ board: GAMES, number: 2, predicate: 'noDoublePost', param: null, band: 'moderate' }],
   allowance: 2, beat: [{ id: GAMES, name: 'Games' }], ruleDaysMost: 7, expiryLeastHours: 24,
 } as const;

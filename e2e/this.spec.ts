@@ -354,32 +354,37 @@ for (const size of SIZES) {
       const presses = async (noteHit: boolean) => {
         await open(page, size, { notes: [NOTES[0]!], cards: [{ card: 'whoops', config: { color: '#19e3ff', seed: 202 } }] });
         await expect.poll(async () => (await read(page)).every((r) => r.placed), { timeout: 5000 }).toBe(true);
-        /* The ink is a canvas for each band near the window, so the note is brought to the middle of the window first and the bands are given their frames. */
-        await page.evaluate(() => { const n = document.querySelector<HTMLElement>('.dw-this-note')!.getBoundingClientRect(); window.scrollBy(0, n.top + n.height / 2 - window.innerHeight / 2); });
+        /* The ink is a canvas for each band near the window, so the note is brought into the window first and the bands are given their frames: a quarter of the way down, as
+           laugh-track.spec.ts brings its places, since the toasts stand over the window's foot (with the captions under them, up to the middle on the desktop) and would take the presses made there. */
+        await page.evaluate(() => { const n = document.querySelector<HTMLElement>('.dw-this-note')!.getBoundingClientRect(); window.scrollBy(0, n.top + n.height / 2 - window.innerHeight / 4); });
         await settle(page);
         await expect(page.locator('canvas.kb-whoops-ink').first()).toBeAttached();
         if (!noteHit) await page.addStyleTag({ content: '.dw-this-note, .dw-this-note * { pointer-events: none !important; }' });
         const nb = (await page.locator('.dw-this-note').first().boundingBox())!;
-        const out: { x: number; y: number; onNote: boolean; began: boolean }[] = [];
+        const out: { x: number; y: number; onNote: boolean; onToast: boolean; began: boolean }[] = [];
         for (let y = nb.y + 4; y < nb.y + nb.height; y += 10) {
           for (let x = nb.x + 6; x < nb.x + nb.width; x += 20) {
-            const onNote = await page.evaluate(([px, py]) => {
+            const { onNote, onToast } = await page.evaluate(([px, py]) => {
               const w = window as unknown as { __began: boolean | null };
               w.__began = null;
               /* Last on the way up: what the frame's handler did to the press is settled by then. */
               window.addEventListener('pointerdown', (e) => { w.__began = e.defaultPrevented; }, { once: true });
-              return !!document.elementFromPoint(px!, py!)?.closest('.dw-this-note');
+              const at = document.elementFromPoint(px!, py!);
+              return { onNote: !!at?.closest('.dw-this-note'), onToast: !!at?.closest('.kb-toasts') };
             }, [x, y] as const);
             await page.mouse.move(x, y);
             await page.mouse.down();
             await page.mouse.up();
-            out.push({ x, y, onNote, began: (await page.evaluate(() => (window as unknown as { __began: boolean | null }).__began)) === true });
+            out.push({ x, y, onNote, onToast, began: (await page.evaluate(() => (window as unknown as { __began: boolean | null }).__began)) === true });
           }
         }
         return out;
       };
       const shown = await presses(true);
       const gone = await presses(false);
+      /* Each load's alert for the note's play raises a toast, which stands over the window's foot and takes a press made under it; when it and the captions above it arrive differs between the loads, so a press under it is no comparison. */
+      const toasted = [...shown, ...gone].filter((p) => p.onToast).map((p) => `(${Math.round(p.x)}, ${Math.round(p.y)})`);
+      expect(toasted, 'no press lands on a toast').toEqual([]);
       expect(shown.some((p) => p.onNote), 'the presses land on the note, which is not inert').toBe(true);
       expect(gone.some((p) => p.onNote), 'with the note out of hit testing, none lands on it').toBe(false);
       const over = shown.filter((p) => p.onNote);

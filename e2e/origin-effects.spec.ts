@@ -1150,6 +1150,18 @@ const openBox = async (page: Page, name: string) => {
 
 /** The row, and the poison that moves it. */
 const rowEl = (page: Page) => box(page).locator(':scope > .kb-origin-row');
+/**
+ * The row's cover, once its card's Cover has landed. A card's Cover is lazy, and until it loads the cover host draws a plain stand-in
+ * (`.kb-row-cover-wait`, engine/ui/thread/cover.tsx) that is a `.kb-row-cover` too: a count of covers passes on it, a press on it opens nothing, and the
+ * card's Cover, when it lands, sets the row's height (Tune It Out's by 6.4 px, the chair's floor room by 57). So a case that measures or presses the cover
+ * waits for the stand-in to go (issues #1421 and #1425: on a loaded runner the chunk landed in the middle of the measurement).
+ */
+async function coverLanded(page: Page, kind = '.kb-row-cover') {
+  const cover = rowEl(page).locator(`:scope > ${kind}`);
+  await expect(cover).toHaveCount(1);
+  await expect(cover.locator(':scope > .kb-row-cover-wait'), "the card's Cover has landed").toHaveCount(0, { timeout: 10_000 });
+  return cover;
+}
 const PLAY = (n: string) => `00000000-0000-4000-8000-0000000002${n}`;
 
 /**
@@ -1314,8 +1326,7 @@ for (const [name, size, kind] of ROW_STORIES) {
     await page.setViewportSize(size);
     await openBox(page, name);
     await poisonRow(page);
-    const cover = rowEl(page).locator(`:scope > ${kind}`);
-    await expect(cover).toHaveCount(1);
+    const cover = await coverLanded(page, kind);
     /* The cover is placed from a ResizeObserver: wait until it is the row's rect, within a pixel, then measure. */
     await expect.poll(async () => { const rr = await borderBox(rowEl(page)); const cc = await borderBox(cover); return SIDES.every((k) => Math.abs(cc[k] - rr[k]) <= 1); }, { message: 'the cover has taken its place', timeout: 10_000 }).toBe(true);
     const r = await borderBox(rowEl(page));
@@ -1413,9 +1424,8 @@ for (const [motion, moves] of [['full', true], ['reduce', false]] as const) {
  */
 test('33. curtains-over-chair: the box is as tall a second after the curtain opens as it was shut', async ({ page }) => {
   await openBox(page, 'curtains-over-chair');
+  const cover = await coverLanded(page);
   await settled(page, { loops: true });
-  const cover = rowEl(page).locator(':scope > .kb-row-cover');
-  await expect(cover).toHaveCount(1);
   /* The shut box is measured once its height has held for a few frames. */
   let h0 = -1;
   await expect.poll(async () => { const b = await borderBox(box(page)); const h = b.bottom - b.top; const held = Math.abs(h - h0) < 0.5; h0 = h; return held; }, { message: 'the shut box has stopped growing', intervals: [100, 100, 100, 100, 250], timeout: 10_000 }).toBe(true);
