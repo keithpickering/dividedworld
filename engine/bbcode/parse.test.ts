@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { BBCODE_TAGS, MAX_DEPTH, MAX_TAG, MAX_URL_LENGTH, MENTION_SCAN, parse as parseInput, safeHref, safeImageSrc } from './parse.ts';
+import { BBCODE_TAGS, MAX_DEPTH, MAX_TAG, MAX_URL_LENGTH, mentionIds, parse as parseInput, safeHref, safeImageSrc } from './parse.ts';
 import type { BbNode, QuoteSpan, TextSpan } from './parse.ts';
 import { visibleText } from './visible.ts';
 
@@ -1206,6 +1206,7 @@ test('texts: asking for spans keeps the parse linear', () => {
 
 /* Mentions: `@[NAME](UUID)`, the grammar of docs/plans/2026-12-05-mentions-plan.md. */
 const MID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+const mentionsMany = (n: number) => Array.from({ length: n }, (_, i) => `@[m${i}](3f2504e0-4f89-41d3-9a0c-0305e82c33${String(i).padStart(2, '0')})`).join(' ');
 const mention = (name: string, id = MID): BbNode => ({ type: 'mention', id, name });
 
 test('a mention is a leaf with the id lowercased and the name as typed', () => {
@@ -1249,10 +1250,15 @@ test('a mention is not read in the raw tags, a link or an inline spoiler', () =>
   assert.deepEqual(parseInput(`[ispoiler]a[/ispoiler]${body}`), [{ type: 'ispoiler', children: [text('a')] }, mention('x')]);
 });
 
-test('MENTION_SCAN reads the same grammar as a global pattern', () => {
-  MENTION_SCAN.lastIndex = 0;
-  const found = [...`a @[x](${MID}) me@[y](${MID}) (@[z z](${MID.toUpperCase()}) @[w](bad)`.matchAll(MENTION_SCAN)].map((m) => [m[1], m[2]]);
-  assert.deepEqual(found, [['x', MID], ['z z', MID.toUpperCase()]]);
+test('mentionIds reads the same grammar as a scan: distinct lowercase ids in order of first appearance', () => {
+  const B = '4f2504e0-4f89-41d3-9a0c-0305e82c3302';
+  assert.deepEqual(mentionIds(`a @[x](${MID}) me@[y](${B}) (@[z z](${B.toUpperCase()}) @[w](bad)`), [MID, B]);
+  assert.deepEqual(mentionIds(`@[a](${B})@[b](${MID})`), [B, MID], 'back-to-back mentions are two');
+  assert.deepEqual(mentionIds(`@[a](${MID}) @[b](${MID.toUpperCase()}) @[c](${MID})`), [MID], 'a repeat counts once');
+  assert.deepEqual(mentionIds(`@[a](bad) @[b](${MID})`), [MID], 'a bad UUID is skipped');
+  assert.deepEqual(mentionIds(mentionsMany(7)).length, 7, 'not capped here');
+  assert.deepEqual(mentionIds('no mentions'), []);
+  assert.deepEqual(mentionIds(`@[a](${MID})`), mentionIds(`@[a](${MID})`), 'no state is carried between calls');
 });
 
 test('100,000 @[ pairs parse in bounded time', () => {
