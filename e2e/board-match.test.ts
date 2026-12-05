@@ -351,6 +351,31 @@ describe('compareBoard: a family and a letter-spacing a theme moved off the boar
   });
 });
 
+describe('compareBoard: a board ink a theme recolored', () => {
+  /* House drew the board look's boards in black and grays and is now sky and slate (docs/plans/2026-12-05-house-sky-design.md): a board's black stands as the theme's ink. */
+  const inked = (a: string, b: string, inks?: BoardManifest['inks']) =>
+    compareBoard(retype('line', { color: a }), retype('line', { color: b }), { ...manifest(lm('line')), inks }).map((m) => m.message);
+  const HOUSE: BoardManifest['inks'] = [['#000', '#0d1b2e'], ['#000', '#123e7a'], ['#454545', '#3d4f66']];
+
+  test('a board ink stands as any of the theme inks the manifest pairs it with', () => {
+    expect(inked('rgb(0, 0, 0)', 'rgb(13, 27, 46)', HOUSE)).toEqual([]);
+    expect(inked('rgb(0, 0, 0)', 'rgb(18, 62, 122)', HOUSE)).toEqual([]);
+    expect(inked('rgb(69, 69, 69)', 'rgb(61, 79, 102)', HOUSE)).toEqual([]);
+    expect(inked('rgb(0, 0, 0)', 'rgb(0, 0, 0)', HOUSE)).toEqual([]);
+  });
+
+  test('without the pairs the recolored ink is a mismatch, and a pair holds only its own board ink', () => {
+    expect(inked('rgb(0, 0, 0)', 'rgb(13, 27, 46)')).toHaveLength(1);
+    expect(inked('rgb(69, 69, 69)', 'rgb(13, 27, 46)', HOUSE)).toEqual(['line: color is rgb(13, 27, 46) in the build, rgb(69, 69, 69) on the board (nor rgb(61, 79, 102), the ink the manifest pairs with it)']);
+    expect(inked('rgb(0, 0, 0)', 'rgb(1, 2, 3)', HOUSE)).toHaveLength(1);
+    expect(inked('rgb(17, 17, 17)', 'rgb(13, 27, 46)', HOUSE)).toEqual(['line: color is rgb(13, 27, 46) in the build, rgb(17, 17, 17) on the board']);
+  });
+
+  test('a pair a color cannot be read from fails rather than matching nothing quietly', () => {
+    expect(inked('rgb(0, 0, 0)', 'rgb(13, 27, 46)', [['#000', 'navy']])[0]).toMatch(/cannot be read/);
+  });
+});
+
 describe('compareBoard: a type a decision moved off the board', () => {
   const at = (change: Partial<TypeRead>) => snap(...board.shots.map((x) => (x.id === 'line' ? { ...x, type: { ...BARLOW, ...change } } : x)));
   const decide = (buildType: object) => manifest(lm('menu-bar'), lm('tab-boards'), lm('hud-menu'), lm('line', { buildType }));

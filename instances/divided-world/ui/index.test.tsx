@@ -926,13 +926,14 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
       expect(fs.existsSync(path.join(dir, f.file)), f.file).toBe(true);
       const resolved = instanceUi.glass.fonts[i]!.file;
       expect(resolved, f.file).not.toBe(f.file);
-      expect(resolved, f.file).toMatch(/\.woff2(\?.*)?$/);
+      /* The bundler's URL keeps the file's own extension, which installGlassFonts reads its format from. */
+      expect(resolved, f.file).toMatch(new RegExp(`\\.${f.file.split('.').pop()!}(\\?.*)?$`, 'u'));
     });
   });
   test('no font file sits in ui/fonts/ that glass.json does not name', () => {
     const dir = path.dirname(fileURLToPath(import.meta.url));
     const named = new Set((JSON.parse(fs.readFileSync(path.join(dir, 'glass.json'), 'utf8')).fonts as { file: string }[]).map((f) => f.file));
-    const shipped = fs.readdirSync(path.join(dir, 'fonts')).filter((f) => f.endsWith('.woff2')).map((f) => `fonts/${f}`);
+    const shipped = fs.readdirSync(path.join(dir, 'fonts')).filter((f) => /\.(woff2|woff|ttf|otf)$/u.test(f)).map((f) => `fonts/${f}`);
     expect(shipped.filter((f) => !named.has(f)), 'shipped but unnamed').toEqual([]);
   });
   test('the names tokens.css declares are the names the glass writes: two lists that must agree are one list', () => {

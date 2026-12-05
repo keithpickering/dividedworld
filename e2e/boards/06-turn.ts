@@ -37,6 +37,7 @@
  */
 import type { BoardManifest } from '../board-match.ts';
 import { withMoves, type Moves } from '../board-moves.ts';
+import { houseInks } from '../house-masthead.ts';
 
 /**
  * An announced Turn is always written ahead of its settlement (0435), so the line the post carries ends with the sentence that says when it takes
@@ -54,6 +55,8 @@ const OLD_NAMED = 'Name the old class. Adds “Pipewrench has Turned, leaving He
 
 const manifest: BoardManifest = {
   board: '06-turn',
+  /* The preview is a post in the House theme, which is sky and slate now: its black is the theme's text (e2e/house-masthead.ts). */
+  inks: houseInks,
   size: { width: 1440, height: 1420 },
   build: { moment: '06-turn' },
   press: [

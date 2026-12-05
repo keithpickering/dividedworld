@@ -8,9 +8,11 @@
  * board's layout is fixed in px (engine/ui/glass/board.test.tsx); 18-phone holds the same.
  */
 import type { BoardManifest } from '../../board-match.ts';
+import { houseInks } from '../../house-masthead.ts';
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/17-cannot-display',
+  inks: houseInks,
   size: { width: 1440, height: 1000 },
   build: { story: 'boards-17-cannot-display--cannot-display-page' },
   landmarks: [

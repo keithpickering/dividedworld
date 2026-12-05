@@ -18,6 +18,7 @@
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
 import { withMoves, type Moves } from '../../board-moves.ts';
+import { houseInks } from '../../house-masthead.ts';
 
 const at = (id: string, role: string, name: string, y: number, n: number, more: Partial<Landmark> = {}): Landmark => ({
   id, role, name, origin: 'board', box: 'position', type: false, nth: n, buildNth: 0, buildShift: { y }, ...more,
@@ -44,6 +45,7 @@ const HOT_ROD = 'Hot Rod comes in dark only, so the board stays dark whatever yo
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/21-theme-picker-phone',
+  inks: houseInks,
   size: { width: 390, height: 844 },
   build: { story: 'boards-19-theme-picker--picker-phone' },
   landmarks: screen(0, HOUSE, HOUSE.replace('’', '\'')),

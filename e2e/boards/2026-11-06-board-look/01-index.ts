@@ -7,8 +7,11 @@
  * Departures, each a decision:
  *  - The build's bar and table are Divided World's own seven boards (instances/divided-world/index.ts, the launch design), where the board draws two: the staff board's link stands 638.05px further right, and the table five rows (63.17px each) taller, 315.87px, with Staff Announcements' row and everything under the table that far lower again. That is the content the instance holds, not a place the drawing moved.
  *  - The build's nav is named Main (its aria-label), the board's Boards.
- *  - The board's host, "dw.gripe", stands at the banner's right with the meter; the build's tagline of that name stands under the name and
- *    the build's own address (the page's host) is what stands at the right, so the tagline is compared by its type alone.
+ *  - The board's host, "dw.gripe", stands at the banner's right with the meter; the build's tagline, which begins with that name and adds
+ *    "message board" (docs/plans/2026-12-05-house-sky-design.md, decision 3), stands under the name and the build's own address (the
+ *    page's host) is what stands at the right, so the tagline is compared by its type alone.
+ *  - House is sky and slate (the same design): the board's black and grays stand as the theme's inks (e2e/house-masthead.ts, HOUSE_INKS),
+ *    and its logo is the coin and PT Sans (houseLogo there), so the name stands right of the coin and is narrower than the Courier.
  *  - The kind of box the board draws around the credit is a footer, found by its role (its words hold the badges').
  *  - A board's last post holds its name link and its time link each at the 24px target (WCAG 2.5.8) without overlap, so its row stands
  *    about 12px taller than the board's line height draws it; what follows is within the match's tolerance.
@@ -21,15 +24,17 @@
  *    higher than the board draws it (y 25, the board's 35), and nothing under the banner moves (the owner's word of 2026-11-23).
  */
 import type { BoardManifest } from '../../board-match.ts';
-import { DESK_MAST } from '../../house-masthead.ts';
+import { DESK_MAST, houseInks, houseLogo } from '../../house-masthead.ts';
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/01-index',
+  inks: houseInks,
   size: { width: 1440, height: 1000 },
   build: { story: 'boards-01-index--index' },
   landmarks: [
-    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', buildShift: { y: -10 } },
-    { id: 'tagline', role: 'text', name: 'dw.gripe', box: 'none' },
+    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', ...houseLogo('desk', -10) },
+    /* House letters the tagline in small bold tracked capitals, white on the sky (the sky design's Task 5): 11px, 0.14em. */
+    { id: 'tagline', role: 'text', name: 'dw.gripe', buildName: 'dw.gripe · message board', box: 'none', buildSize: 11, buildType: { weight: 700, letterSpacing: 1.54, color: '#ffffff' } },
     { id: 'nav', role: 'navigation', name: 'Boards', buildName: 'Main', type: false, buildShift: { y: DESK_MAST } },
     { id: 'nav-index', role: 'link', name: 'Index', within: 'nav', box: 'position', buildShift: { y: DESK_MAST } },
     { id: 'nav-general', role: 'link', name: 'General', within: 'nav', box: 'position', buildShift: { y: DESK_MAST } },

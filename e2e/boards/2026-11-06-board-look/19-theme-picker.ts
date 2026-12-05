@@ -24,6 +24,7 @@
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
 import { withMoves, type Moves } from '../../board-moves.ts';
+import { houseInks } from '../../house-masthead.ts';
 
 /** A GlassButton, 48px tall where the board's `.btn` is 54. */
 const BUTTON = { height: -6 } as const;
@@ -71,6 +72,7 @@ export const rows = (note: Words, tileNames: readonly (string | Words)[]): Landm
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/19-theme-picker',
+  inks: houseInks,
   size: { width: 1440, height: 1120 },
   build: { story: 'boards-19-theme-picker--picker' },
   landmarks: [
