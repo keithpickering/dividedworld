@@ -35,6 +35,7 @@ import type { PollDraft } from '../data/api.ts';
 import { Editor, type EditorHandle } from './Editor.tsx';
 import { framingArgs, quoteText } from './text.ts';
 import { RefusalLine, sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 export interface ComposerHandle {
   /** Append a quote of an Act to the draft and move focus to the box. `selected`: `body` is a stretch of the post's shown words, kept as typed. */
@@ -218,9 +219,9 @@ function ComposerBody({ thread, board, latest, since, onPosted, ref, account }: 
         onQuote={latest ? () => quote(latest.id, latest.body) : undefined}
         onSubmit={() => void submit()}
       >
-        <button type="submit" className="kb-button" data-kb-primary="" disabled={busy || blank || over || bannedUntil !== null || lockedOut}>
+        <BoardButton glyph="send" type="submit" primary disabled={busy || blank || over || bannedUntil !== null || lockedOut}>
           {who.changed ? `Confirm posting as ${hudCharacter.name}` : again ? 'Send again anyway' : 'Send'}
-        </button>
+        </BoardButton>
       </Editor>
       <PollEditor value={poll} onChange={setPoll} settings={settings} problem={pollProblem} />
       {refusal && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}

@@ -24,6 +24,7 @@ import { createPortal } from 'react-dom';
 import type { Act } from '../data/api.ts';
 import { coveredAt, coversOfBody } from '../cards/obscure.ts';
 import { shownWords } from '../cards/shown.ts';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 export interface Selected {
   /** The post body the selection lies in. */
@@ -161,14 +162,14 @@ export function SelectionQuote({ actOf, quote }: {
 
   if (!offer) return null;
   return createPortal(
-    <button
-      type="button" className="kb-button kb-selection-quote" aria-label="Quote the selected text" data-kb-size="small" style={{ left: offer.x, top: offer.y }}
+    <BoardButton
+      glyph="quote" type="button" className="kb-selection-quote" aria-label="Quote the selected text" size="small" style={{ left: offer.x, top: offer.y }}
       onMouseDown={(e) => e.preventDefault()} onPointerDown={() => { pressing.current = true; }} onPointerUp={() => { pressing.current = false; }}
       onPointerCancel={() => { pressing.current = false; }} onPointerLeave={() => { pressing.current = false; }}
       onClick={press}
     >
       Quote
-    </button>,
+    </BoardButton>,
     document.body,
   );
 }

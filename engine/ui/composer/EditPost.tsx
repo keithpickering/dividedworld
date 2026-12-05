@@ -17,6 +17,7 @@ import { usePoll } from '../polls/store.ts';
 import type { PollDraft } from '../data/api.ts';
 import { Editor } from './Editor.tsx';
 import { RefusalLine, sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
 
@@ -96,8 +97,8 @@ export function EditPost({ act, seq, onDone, onSaved, start }: {
     <form className="kb-edit-post" aria-label={`Edit post ${seq}`} onSubmit={(e) => void save(e)} onKeyDown={key} noValidate>
       <p className="kb-small">Editing as <strong>{name}</strong></p>
       <Editor label="Your edit" value={text} onChange={change} max={settings.postMaxLength} submitVerb="saves" onSubmit={() => void save()} autoFocus>
-        <button type="submit" className="kb-button" data-kb-primary="" disabled={busy || over || text.trim() === '' || (text === was && !pollChanged)}>{again ? 'Save again anyway' : 'Save'}</button>
-        <button type="button" className="kb-button" onClick={onDone}>Cancel</button>
+        <BoardButton glyph="save" type="submit" primary disabled={busy || over || text.trim() === '' || (text === was && !pollChanged)}>{again ? 'Save again anyway' : 'Save'}</BoardButton>
+        <BoardButton glyph="cancel" type="button" onClick={onDone}>Cancel</BoardButton>
       </Editor>
       {locked
         ? <p className="kb-small">{view.poll.closed || view.poll.close !== null ? "This poll is closed, so it can't change." : "This poll has ballots, so it can't change. You can still close it."}</p>

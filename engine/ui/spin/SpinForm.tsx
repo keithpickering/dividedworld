@@ -18,6 +18,7 @@ import { Link, useNavigate } from '../router.tsx';
 import { expectOrigin, spunLoader } from './spun.ts';
 import { RefusalLine, sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
 import './spin.css';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 /**
  * The server's refusal of a spin whose pressed post is not under the card (spin_written, 0351_spin_at_post.sql; the fake words it the same). The same words
@@ -211,10 +212,10 @@ export function SpinForm({ origin, label: named, at, onClose, draft, onDraft, ap
       </div>
       {refusal && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
       <div className="kb-spin-actions">
-        <button type="submit" className="kb-button" data-kb-primary="" disabled={busy || reading || (list !== null && board === '') || title.trim() === '' || (apology !== undefined && body.trim() === '') || [...body].length > settings.postMaxLength}>
+        <BoardButton glyph="spin" type="submit" primary disabled={busy || reading || (list !== null && board === '') || title.trim() === '' || (apology !== undefined && body.trim() === '') || [...body].length > settings.postMaxLength}>
           {who.changed ? `Confirm posting as ${hudCharacter.name}` : again ? (apology ? 'Send again anyway' : 'Spin again anyway') : verb}
-        </button>
-        <button type="button" className="kb-button" onClick={dismiss}>Cancel</button>
+        </BoardButton>
+        <BoardButton glyph="cancel" type="button" onClick={dismiss}>Cancel</BoardButton>
       </div>
     </form>
   );

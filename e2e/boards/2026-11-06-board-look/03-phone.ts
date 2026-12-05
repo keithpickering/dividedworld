@@ -46,7 +46,7 @@ const manifest: BoardManifest = {
     build: { story: 'boards-02-board--board' },
     landmarks: [
       { id: 'title', role: 'heading', name: 'General', box: 'position', buildShift: { x: -414, y: 60.8 } },
-      { id: 'start', role: 'button', name: 'Start a thread', buildShift: { x: -414, y: 62.6 } },
+      { id: 'start', role: 'button', name: 'Start a thread', buildShift: { x: -414, y: 62.6, width: -24.25 } },
       { id: 'pin-title', role: 'link', name: 'who keeps splatting my posts', box: 'position', buildShift: { x: -414, y: 58.7 } },
       { id: 'new-title', role: 'link', name: 'Rate my avatar', box: 'position', buildShift: { x: -414, y: 118.3 } },
     ],

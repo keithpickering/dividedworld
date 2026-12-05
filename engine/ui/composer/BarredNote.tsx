@@ -20,10 +20,10 @@ import { useKayfa } from '../context.tsx';
 import type { Act, Apology, Bar, Id, MyCharacter } from '../data/api.ts';
 import { lowerFirst } from '../copy-words.ts';
 import { shortDate } from '../postbit/dates.ts';
-import { Link } from '../router.tsx';
 import { SpinForm } from '../spin/SpinForm.tsx';
 import { pageOf, threadHref } from '../thread/pages.ts';
 import './composer.css';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 /** The longest a timer may be set for (setTimeout's cap): a bar longer than that is waited out in as many as it takes. */
 const MOST_MS = 2 ** 31 - 1;
@@ -133,9 +133,9 @@ export function BarredNote({ character, bar }: { readonly character: { readonly 
       )}
       <div className="kb-barred-actions">
         {!waiting && !accepted && next === null && !writing && (
-          <button ref={write} type="button" className="kb-button" data-kb-size="small" onClick={() => setWriting(true)}>Write an apology</button>
+          <BoardButton glyph="edit" ref={write} type="button" size="small" onClick={() => setWriting(true)}>Write an apology</BoardButton>
         )}
-        {href !== null && <Link to={href} className="kb-button" data-kb-size="small">See the move</Link>}
+        {href !== null && <BoardButton glyph="go" to={href} size="small">See the move</BoardButton>}
         {/* Appeal: for a punishment move only (a favor's bar is no punishment), once per move, with its price; the form opens on the move. */}
         {punishment && !appealed && !made && (
           <MoveAppeal

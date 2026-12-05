@@ -51,6 +51,7 @@ import { PresenceBox } from '../presence/PresenceBox.tsx';
 import { NewThread } from './NewThread.tsx';
 import { Icon, folderIcon, folderState } from './Icons.tsx';
 import './board.css';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 /** Threads to a page of a board's list. */
 export const THREADS_PER_PAGE = 20;
@@ -333,7 +334,7 @@ function BoardView({ slug, doc }: { readonly slug: string; readonly doc: BoardPa
         {(changed || waiting > 0) && (
           <>
             <span>{changed ? 'This board has changed' : waiting === 1 ? '1 thread has new posts' : `${waiting} threads have new posts`}</span>
-            <button type="button" className="kb-button" data-kb-size="small" onClick={show}>Show</button>
+            <BoardButton glyph="refresh" type="button" size="small" onClick={show}>Show</BoardButton>
           </>
         )}
       </div>

@@ -33,6 +33,7 @@ import { GlassHostCtx } from './glass-host.ts';
 import { OpenThreadProvider } from '../thread/open.tsx';
 import { Loading } from './Loading.tsx';
 import './frame.css';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 /**
  * The site's name, one `<span>` per word with the spaces between kept as text, so the link's accessible name is the name as written
@@ -123,9 +124,9 @@ export function Frame({ children }: { readonly children: ReactNode }) {
               <Loading />
               {box && <BannerSearch />}
             </div>
-            <button type="button" className="kb-button kb-menu-button" aria-expanded={open} aria-controls={navId} onClick={() => setOpen((o) => !o)}>
+            <BoardButton glyph="boards" type="button" className="kb-menu-button" aria-expanded={open} aria-controls={navId} onClick={() => setOpen((o) => !o)}>
               Boards
-            </button>
+            </BoardButton>
           </header>
           <nav id={navId} className="kb-nav" data-kb-jolt="" aria-label="Main" data-kb-open={open || undefined}>
             <ul>

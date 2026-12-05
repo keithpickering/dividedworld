@@ -8,6 +8,7 @@
 import { useState } from 'react';
 import { usePlayer } from '../player.tsx';
 import { readBack } from './readBack.ts';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 export function CharactersFailed({ className }: { readonly className?: string }) {
   const { refresh } = usePlayer();
@@ -15,7 +16,7 @@ export function CharactersFailed({ className }: { readonly className?: string })
   const again = () => { setBusy(true); void readBack(refresh).finally(() => setBusy(false)); };
   return (
     <p className={className} role="status">
-      Your characters couldn't be loaded. <button type="button" className="kb-button" disabled={busy} onClick={again}>Try again</button>
+      Your characters couldn't be loaded. <BoardButton glyph="refresh" type="button" disabled={busy} onClick={again}>Try again</BoardButton>
     </p>
   );
 }
