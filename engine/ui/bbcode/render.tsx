@@ -399,7 +399,7 @@ function node(n: BbNode, key: number, quoteHead: BbCodeProps['quoteHead'], layer
         : <a key={key} href={n.href} rel={REL} referrerPolicy="no-referrer">{inside}</a>;
     }
     /* A mention has no words in the walk (visible.ts), so no layer, cover or standing trail ever lands on it: it is drawn whole, as an atom, whatever covers the words around it, and the span it is drawn in, `data-kb-quotable="gap"`, makes a quote or a copy read it as one gap (the name it is drawn with is the current name, never the typed one). */
-    case 'mention': return <span key={key} className="kb-mention-gap" data-kb-quotable="gap">{imgs.mention ? imgs.mention({ id: n.id, name: n.name }) : <strong className="kb-mention">@{n.name}</strong>}</span>;
+    case 'mention': return <span key={key} data-kb-quotable="gap">{imgs.mention ? imgs.mention({ id: n.id, name: n.name }) : <strong className="kb-mention">@{n.name}</strong>}</span>;
     case 'img':
       /* The parser keeps what the player wrote, http: included; the page's img-src is https only (web/headers.ts), so an http: image would be a broken picture. A link to it is what can be shown; its "image: " words are the page's, and an image has no words in a post's text, so a highlight leaves them out (a quote holds only the post's own words, forged-quotes design, section 4). */
       if (/^http:/i.test(n.src)) return <a key={key} href={n.src} rel={REL} referrerPolicy="no-referrer" data-kb-quotable="hidden">image: {n.src}</a>;

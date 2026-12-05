@@ -56,6 +56,8 @@ export function shownWords(body: HTMLElement, range: Range, judge?: CoveredAt, r
       });
       /* A line the walk started begins at its first word: the space a skipped element left behind is not the line's. Words as typed keep
          their spaces, and so does everything in preformatted text. */
+      /* Words the judge left out of this node, all of them, are a skipped stretch like a skipped element: the spaces beside them are one gap. */
+      if (judge && part === '' && data.slice(from, n === range.endContainer ? range.endOffset : data.length).trim() !== '') skipped = true;
       const keep = (!fresh && !(skipped && /[ \t]$/u.test(out))) || n.parentElement?.closest('pre') != null;
       const add = keep ? part : part.replace(/^[ \t]+/u, '');
       if (add !== '') { out += add; fresh = false; skipped = false; }
