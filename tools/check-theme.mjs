@@ -381,6 +381,7 @@ export function themeFaults(files) {
       { where: ' (in dark mode, as a player who chose it on a dark device gets it)', layers: [blocks.dark] },
     ];
     /* The folder slot: a block that sets any of the six sets all six, showing the drawings in place of the engine's folder, and :root sets them whenever any block does. */
+    /** @type {[string, Map<string, { value: string, at: number }>][]} */
     const folderBlocks = [['in :root', blocks.root], ['in the light block', blocks.light], ['in the device-dark block', blocks.device], ['in the chosen-dark block', blocks.chosen]];
     const firstFolder = (map) => Math.min(...FOLDER_SLOT.filter((n) => map.has(n)).map((n) => map.get(n).at));
     const anyFolder = folderBlocks.filter(([, map]) => FOLDER_SLOT.some((n) => map.has(n)));
