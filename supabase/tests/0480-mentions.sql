@@ -45,7 +45,7 @@ declare
   t uuid := tests.thread('Mn thread');
   plain jsonb; mentioning jsonb; n bigint; who uuid; made uuid;
   stranger uuid := gen_random_uuid();
-  big uuid[]; rows_before bigint; theirs uuid; quoting jsonb;
+  big uuid[]; rows_before bigint; theirs uuid; quoting jsonb; control jsonb; skipped jsonb;
 begin
   insert into characters (owner, name) values (bob, 'Mn Bob Waiting') returning id into waiting;
   insert into characters (name, staff, staff_kind, debuted_at) values ('Mn Bot', 'mn-bot', 'persona', now()) returning id into staff;
@@ -86,36 +86,35 @@ begin
   if exists (select 1 from alerts where kind = 'mention' and act = (mentioning ->> 'id')::uuid and character = big[6]) then raise exception 'mentions: the sixth id was written'; end if;
 
   -- The cases that write none, each answering as the same post that alerts does (the same words but for the id).
+  -- The cases that write none answer with the same JSON as the same words naming a character that alerts: the id is put to a placeholder in each reply, and `shape` takes out what differs by construction.
   perform tests.become(ann);
   mentioning := post(t, a1, 'Hi @[X](' || b1 || ')');
+  control := pg_temp.shape(replace(mentioning::text, b1::text, 'ID')::jsonb);
   plain := post(t, a1, 'Hi @[X](' || a2 || ')');
+  skipped := pg_temp.shape(replace(plain::text, a2::text, 'ID')::jsonb);
   perform tests.unbecome();
+  if skipped is distinct from control then raise exception 'mentions: the poster''s own other mask changed the answer: % vs %', skipped, control; end if;
   if pg_temp.mentioned((plain ->> 'id')::uuid) is distinct from 0 then raise exception 'mentions: the poster''s own other mask was told'; end if;
   if pg_temp.mentioned((mentioning ->> 'id')::uuid) is distinct from 1 then raise exception 'mentions: control mention did not alert'; end if;
 
   perform tests.become(ann);
   plain := post(t, a1, 'Hi @[X](' || waiting || ')');
+  skipped := pg_temp.shape(replace(plain::text, waiting::text, 'ID')::jsonb);
   perform tests.unbecome();
+  if skipped is distinct from control then raise exception 'mentions: an undebuted character changed the answer: % vs %', skipped, control; end if;
   if pg_temp.mentioned((plain ->> 'id')::uuid) is distinct from 0 then raise exception 'mentions: an undebuted character was told'; end if;
   perform tests.become(ann);
   plain := post(t, a1, 'Hi @[X](' || staff || ')');
+  skipped := pg_temp.shape(replace(plain::text, staff::text, 'ID')::jsonb);
   perform tests.unbecome();
+  if skipped is distinct from control then raise exception 'mentions: a staff character changed the answer: % vs %', skipped, control; end if;
   if pg_temp.mentioned((plain ->> 'id')::uuid) is distinct from 0 or exists (select 1 from alerts where character = staff) then raise exception 'mentions: a staff character was told'; end if;
   perform tests.become(ann);
   plain := post(t, a1, 'Hi @[X](' || stranger || ')');
+  skipped := pg_temp.shape(replace(plain::text, stranger::text, 'ID')::jsonb);
   perform tests.unbecome();
+  if skipped is distinct from control then raise exception 'mentions: an unknown id changed the answer: % vs %', skipped, control; end if;
   if pg_temp.mentioned((plain ->> 'id')::uuid) is distinct from 0 then raise exception 'mentions: an unknown id wrote an alert'; end if;
-
-  -- What post answers is the same in shape for a mention that alerts and one that does not (only the Act's own id, time and words differ by construction).
-  perform tests.become(ann);
-  mentioning := post(t, a1, 'Same @[X](' || b1 || ')');
-  plain := post(t, a1, 'Same @[X](' || stranger || ')');
-  perform tests.unbecome();
-  if (select array_agg(k order by k) from jsonb_object_keys(mentioning) k) is distinct from (select array_agg(k order by k) from jsonb_object_keys(plain) k)
-     or jsonb_typeof(mentioning -> 'payload') is distinct from jsonb_typeof(plain -> 'payload') then
-    raise exception 'mentions: an alerting mention answered differently in shape: % vs %', mentioning, plain;
-  end if;
-
   -- A malformed match neither raises nor alerts.
   perform tests.become(ann);
   plain := post(t, a1, 'Hi @[X](not-a-uuid) and @[Y](zzzzzzzz-zzzz-zzzz-zzzz-zzzzzzzzzzzz)');
