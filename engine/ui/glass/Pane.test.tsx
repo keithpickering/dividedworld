@@ -10,12 +10,39 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import glassJson from '../../../instances/divided-world/ui/glass.json';
 import type { GlassTheme } from '../types.ts';
 import { applyGlass, glassVars } from './apply.ts';
 import { Pane } from './Pane.tsx';
 
-const glass = glassJson as unknown as GlassTheme;
+/*
+ * A stand-in glass, as apply.test.tsx's: the engine never reads an instance's (CLAUDE.md, "KayfaBB never knows which instance it runs").
+ * Each kind has numbers and token names of its own, so a writer that wrote one kind's for another is caught.
+ */
+const glass = {
+  keys: {
+    standard: { '--kb-glass-ground': { value: '#07050d' }, '--kb-glass-text': { value: '#f1ecff', tags: ['body'] } },
+    high: { '--kb-glass-ground': { value: '#000000' }, '--kb-glass-text': { value: '#ffffff', tags: ['body'] } },
+  },
+  panes: {
+    pane: { fill: '--kb-glass-pane', solid: '--kb-glass-pane-solid', light: '--kb-glass-light', dim: 0.44, blur: 24, saturate: 1.2 },
+    bar: { fill: '--kb-glass-bar', solid: '--kb-glass-bar-solid', light: '--kb-glass-light-bar', dim: 0.5, blur: 16, saturate: 1.1 },
+    slab: { fill: '--kb-glass-slab', solid: '--kb-glass-slab-solid', light: '--kb-glass-light-slab', dim: 0.3, blur: 32, saturate: 1.4 },
+    control: { fill: '--kb-glass-control', solid: '--kb-glass-control-solid', light: '--kb-glass-light-control', dim: 0.6, blur: 8, saturate: 1 },
+  },
+  smoke: { recipes: {}, surfaces: {} },
+  calm: { opacity: 0.85, feather: 32 },
+  type: {
+    display: { face: 'display', weight: 400, px: 112, phone: 64, leading: 'solid' },
+    body: { face: 'body', weight: 600, px: 21, phone: 17, leading: 'open' },
+  },
+  weights: { regular: 600 },
+  leadings: { solid: 1, open: 1.5 },
+  trackings: { none: 0 },
+  space: { m: 16 },
+  measures: {},
+  fonts: [],
+  classes: {}, orbs: { gradients: [], body: { core: '', edge: '' } },
+} as unknown as GlassTheme;
 const here = path.dirname(fileURLToPath(import.meta.url));
 const read = (file: string) => fs.readFileSync(path.join(here, file), 'utf8');
 const KINDS = ['pane', 'bar', 'slab', 'control'] as const;

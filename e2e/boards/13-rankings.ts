@@ -40,7 +40,7 @@
  * board match opens both pages in UTC (e2e/boards.spec.ts), whatever the machine's zone.
  */
 import type { BoardManifest, Landmark } from '../board-match.ts';
-import { withMoves, type Moves } from '../board-moves.ts';
+import { NEON_INK, withMoves, type Moves } from '../board-moves.ts';
 
 /** How many cells of each text the rows before have: a cell is found in the table by its text and its place among those. */
 const seen = new Map<string, number>();
@@ -215,4 +215,11 @@ const SCALES: Moves = {
   'none-ringside-4': { y: 11.5 },
 };
 
-export default withMoves(manifest, SCALES);
+/** What stands in the dark ink on a cyan fill, #00080a where the board draws #03141a: the glass look's contrast fix to `--kb-glass-ink-neon` (e2e/board-moves.ts's NEON_INK; docs/plans/2026-12-03-glass-language-design.md section 12). */
+const INK: Moves = {
+  'row-1-yours': { color: NEON_INK },
+  'row-2-yours': { color: NEON_INK },
+  'row-3-yours': { color: NEON_INK },
+};
+
+export default withMoves(withMoves(manifest, SCALES), INK);

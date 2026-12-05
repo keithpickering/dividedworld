@@ -11,7 +11,7 @@
  * Send a code stands 74px lower under it (`SEND`).
  */
 import type { BoardManifest } from '../../board-match.ts';
-import { withMoves, type Moves } from '../../board-moves.ts';
+import { NEON_INK, withMoves, type Moves } from '../../board-moves.ts';
 
 const UP = { y: -40 } as const;
 const BUTTON = { y: -40, height: -6 } as const;
@@ -66,4 +66,9 @@ const SCALES: Moves = {
   'stuck-text': { x: -30 },
 };
 
-export default withMoves(manifest, SCALES);
+/** What stands in the dark ink on a cyan fill, #00080a where the board draws #03141a: the glass look's contrast fix to `--kb-glass-ink-neon` (e2e/board-moves.ts's NEON_INK; docs/plans/2026-12-03-glass-language-design.md section 12). */
+const INK: Moves = {
+  'send': { color: NEON_INK },
+};
+
+export default withMoves(withMoves(manifest, SCALES), INK);
