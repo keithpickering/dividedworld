@@ -2,6 +2,8 @@
  * The pixel icons' tones (Icons.tsx; the drawing is docs/research/2026-11-06-board-look/gen.mjs's). Only color lives here: an icon's size is
  * its SVG's own width and height, which no rule below sets, so no icon is ever scaled and its half-pixel strokes land on the screen's pixels.
  */
+/* world: board */
+
 .kb-icon {
   display: inline-block;
   vertical-align: middle;

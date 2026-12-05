@@ -3,18 +3,20 @@
  * the outfit's reach is cut against (`cqw` in gear/outfit.css is the width of the nearest inline-size container), so each sets
  * `container-type: inline-size` and a definite width. Every color is a glass token.
  */
+/* world: glass */
+
 .kb-wardrobe {
   min-width: 0;
-  padding-bottom: 36px;
+  padding-bottom: var(--kb-glass-space-xl);
 }
 
 .kb-wardrobe-columns {
   display: grid;
   grid-template-columns: auto minmax(18em, 24em) minmax(0, 1fr);
-  column-gap: 36px;
-  row-gap: 24px;
+  column-gap: var(--kb-glass-space-xl);
+  row-gap: var(--kb-glass-space-l);
   align-items: start;
-  margin-top: 24px;
+  margin-top: var(--kb-glass-space-l);
 }
 
 @media (max-width: 1100px) {
@@ -35,10 +37,14 @@
 .kb-wardrobe-panels {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--kb-glass-space-m);
 }
 
-/* The room around the stage is the reach, so a piece standing past the portrait is drawn inside the page. */
+/*
+ * The room around the stage is the reach, so a piece standing past the portrait is drawn inside the page. Its padding is a share of the stage's
+ * width (the instance's reach times the stage), not a space: no step names it, and the stage's size (a width, `min(16rem, 60vw)`) feeds it, which
+ * the tiers' check would follow and refuse. The owner's answer (2026-12-04): it is COMPUTED (tools/check-ui-tokens.mjs), a declaration the tiers do not read.
+ */
 .kb-wardrobe-room {
   --kb-wardrobe-stage: min(16rem, 60vw);
   padding: calc(var(--kb-reach) * var(--kb-wardrobe-stage));
@@ -113,8 +119,8 @@
 .kb-wardrobe-panel {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px;
+  gap: var(--kb-glass-space-s);
+  padding: var(--kb-glass-space-m);
   border: 1px solid var(--kb-glass-text-2);
   background: var(--kb-glass-panel);
 }
@@ -122,8 +128,8 @@
 .kb-wardrobe-label {
   margin: 0;
   font: inherit;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   color: var(--kb-glass-text-hi);
 }
@@ -138,7 +144,7 @@
 .kb-wardrobe-worn {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--kb-glass-space-xs);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -147,12 +153,12 @@
 .kb-wardrobe-worn button,
 .kb-wardrobe-ctl {
   min-height: 44px;
-  padding: 0 8px;
+  padding: 0 var(--kb-glass-space-xs);
   border: 1px solid var(--kb-glass-text-2);
   background: var(--kb-glass-field);
   color: var(--kb-glass-text-hi);
   font: inherit;
-  font-weight: 700;
+  font-weight: var(--kb-glass-weight-strong);
   cursor: pointer;
   text-align: start;
 }
@@ -169,7 +175,7 @@
 .kb-wardrobe-controls {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
+  gap: var(--kb-glass-space-xs);
 }
 
 .kb-wardrobe-ctl {
@@ -186,7 +192,7 @@
 
 .kb-wardrobe-square-row {
   display: flex;
-  gap: 14px;
+  gap: var(--kb-glass-space-m);
   align-items: flex-start;
 }
 
@@ -214,13 +220,13 @@
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
-  gap: 8px 16px;
-  margin-bottom: 12px;
+  gap: var(--kb-glass-space-xs) var(--kb-glass-space-m);
+  margin-bottom: var(--kb-glass-space-s);
 }
 
 .kb-wardrobe-title {
   margin: 0;
-  font-size: var(--kb-glass-size-display-m);
+  font-size: var(--kb-glass-type-heading-size);
   color: var(--kb-glass-text-hi);
 }
 
@@ -229,9 +235,9 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: var(--kb-glass-space-xs);
   min-height: 178px;
-  padding: 12px 10px 10px;
+  padding: var(--kb-glass-space-s);
   border: 1px solid var(--kb-glass-text-2);
   background: var(--kb-glass-panel);
   cursor: grab;
@@ -257,7 +263,7 @@
 .kb-wardrobe-rarity {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--kb-glass-space-s);
   color: var(--kb-glass-text);
 }
 
@@ -274,7 +280,7 @@
 .kb-wardrobe-trophies {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--kb-glass-space-xs);
   margin: 0;
   padding: 0;
   border: 0;
@@ -283,19 +289,19 @@
 .kb-wardrobe-trophy {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--kb-glass-space-xs);
   min-height: 32px;
 }
 
 /* The base notice pads in em, so at a large text size the padding alone squeezed its words into a narrow strip; px padding keeps the column for the words. */
 .kb-glass .kb-wardrobe .kb-notice {
-  padding: 8px 12px;
+  padding: var(--kb-glass-space-xs) var(--kb-glass-space-s);
 }
 
 .kb-wardrobe-facing {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--kb-glass-space-xs);
   margin: 0;
   padding: 0;
   border: 0;
@@ -304,9 +310,9 @@
 
 .kb-wardrobe-facing-legend {
   padding: 0;
-  margin-bottom: 6px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+  margin-bottom: var(--kb-glass-space-xs);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   color: var(--kb-glass-text-hi);
 }
@@ -324,7 +330,7 @@
   justify-content: center;
   min-width: 44px;
   min-height: 44px;
-  padding: 4px;
+  padding: var(--kb-glass-space-2xs);
   border: 1px solid var(--kb-glass-text-2);
   background: var(--kb-glass-field);
   cursor: pointer;

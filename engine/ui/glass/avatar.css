@@ -2,6 +2,8 @@
  * The avatar (Avatar.tsx): a square picture, or the name's first letter in the display face. Its size and border are the caller's class
  * (the HUD's, a Lens row's); this sheet holds what every avatar shares.
  */
+/* world: glass */
+
 .kb-avatar {
   display: block;
   box-sizing: border-box;
@@ -20,9 +22,6 @@
   display: grid;
   place-items: center;
   height: 100%;
-  line-height: 1;
-  font-family: var(--kb-glass-font-display);
-  /* The display face's one weight: the glass's 600 would draw it in a faux bold. */
-  font-weight: 400;
+  line-height: var(--kb-glass-leading-solid);
   color: var(--kb-glass-text-2);
 }

@@ -90,7 +90,7 @@ function Editor({ page, io }: { readonly page: MyCharactersPage; readonly io?: P
   if (!mine || id === null) {
     return (
       <div className="kb-profile-edit">
-        <PageHead size="roster" title="Edit profile" />
+        <PageHead title="Edit profile" />
         <CalmRegion as="p" className="kb-notice">You have no characters yet, so there is no profile here for you to edit. <GlassLink to="/characters/new">Make a character</GlassLink> first.</CalmRegion>
         {back}
       </div>
@@ -103,7 +103,7 @@ function Editor({ page, io }: { readonly page: MyCharactersPage; readonly io?: P
    */
   const shell = (content: ReactNode, o: { readonly lead?: boolean; readonly preview?: ReactNode } = {}) => (
     <div className="kb-profile-edit">
-      <PageHead size="roster" title={`Edit ${mine.name}`} lead={o.lead ? `What you set here is public: it shows beside ${mine.name}'s posts.` : undefined} leadUnder />
+      <PageHead title={`Edit ${mine.name}`} lead={o.lead ? `What you set here is public: it shows beside ${mine.name}'s posts.` : undefined} leadUnder />
       <div className="kb-profile-columns">
         <div className="kb-profile-fields">
           <CalmRegion>

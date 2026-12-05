@@ -40,6 +40,7 @@
  * board match opens both pages in UTC (e2e/boards.spec.ts), whatever the machine's zone.
  */
 import type { BoardManifest, Landmark } from '../board-match.ts';
+import { withMoves, type Moves } from '../board-moves.ts';
 
 /** How many cells of each text the rows before have: a cell is found in the table by its text and its place among those. */
 const seen = new Map<string, number>();
@@ -146,4 +147,72 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 11; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - A row's lines are the `read` role (22px) at the `open` leading (1.5 for 1.4): each row is 1.5px taller (measured: the fourth, which holds the Gloomba chips, 1px), so a row stands 1.5px lower for each row above it, less 0.5px from the fifth on: row 2 1.5px, row 4 4.5px, row 5 5.5px and row 9 11.5px; the table's cells keep their m step of right padding.
+ *    The table is 12px lower (the xl step of margin under the lead, 32px for 28px, and the 2xl step above the table, 48px for 40px) and 13px taller. The cells' 700 is the `strong` weight (800).
+ *  - A name is tracked at the `tight` step (0.025em, 0.55px for 0.5px) and a class chip at the `label` step (1.8px for 1.5px), 1.2px to 2.1px wider (the revealed chip keeps its 7px of padding, so it only moves with the chip before it, 1.2px right); the "yours" tag's tracking is the `open` step (1px).
+ */
+const SCALES: Moves = {
+  table: { y: 12, height: 13 },
+  'row-1': { height: 1.5 },
+  'row-1-name': { y: 1 },
+  'row-1-yours': { x: 2.4, y: 1 },
+  'row-1-place': { height: 1.5, weight: 800 },
+  'row-1-rank': { height: 1.5 },
+  'row-1-standing': { height: 1.5, weight: 800 },
+  'row-2': { y: 1.5, height: 1.5 },
+  'row-2-name': { y: 2.5 },
+  'row-2-yours': { x: 2.7, y: 2.5 },
+  'row-2-place': { y: 1.5, height: 1.5, weight: 800 },
+  'row-2-rank': { y: 1.5, height: 1.5 },
+  'row-2-standing': { y: 1.5, height: 1.5, weight: 800 },
+  'row-3': { y: 3, height: 1.5 },
+  'row-3-name': { y: 4 },
+  'row-3-yours': { x: 2.5, y: 4 },
+  'row-3-place': { y: 3, height: 1.5, weight: 800 },
+  'row-3-rank': { y: 3, height: 1.5 },
+  'row-3-standing': { y: 3, height: 1.5, weight: 800 },
+  'row-4': { y: 4.5, height: 1 },
+  'row-4-name': { y: 5.5 },
+  'row-4-place': { y: 4.5, height: 1, weight: 800 },
+  'row-4-rank': { y: 4.5, height: 1 },
+  'row-4-standing': { y: 4.5, height: 1, weight: 800 },
+  'row-5': { y: 5.5, height: 1.5 },
+  'row-5-name': { y: 6.5 },
+  'row-5-place': { y: 5.5, height: 1.5, weight: 800 },
+  'row-5-rank': { y: 5.5, height: 1.5 },
+  'row-5-standing': { y: 5.5, height: 1.5, weight: 800 },
+  'row-6': { y: 7, height: 1.5 },
+  'row-6-name': { y: 8 },
+  'row-6-place': { y: 7, height: 1.5 },
+  'row-6-rank': { y: 7, height: 1.5 },
+  'row-6-standing': { y: 7, height: 1.5, weight: 800 },
+  'row-7': { y: 8.5, height: 1.5 },
+  'row-7-name': { y: 9.5 },
+  'row-7-place': { y: 8.5, height: 1.5 },
+  'row-7-rank': { y: 8.5, height: 1.5 },
+  'row-7-standing': { y: 8.5, height: 1.5, weight: 800 },
+  'row-8': { y: 10, height: 1.5 },
+  'row-8-name': { y: 11 },
+  'row-8-place': { y: 10, height: 1.5 },
+  'row-8-rank': { y: 10, height: 1.5 },
+  'row-8-standing': { y: 10, height: 1.5, weight: 800 },
+  'row-9': { y: 11.5, height: 1.5 },
+  'row-9-name': { y: 12.5 },
+  'row-9-place': { y: 11.5, height: 1.5 },
+  'row-9-rank': { y: 11.5, height: 1.5 },
+  'row-9-standing': { y: 11.5, height: 1.5, weight: 800 },
+  'class-spritey': { width: 2.1 },
+  'class-hooligan': { y: 1.5, width: 1.2 },
+  'class-pipewrench': { y: 3, width: 1.2 },
+  'class-gloomba': { y: 4.5, width: 1.2 },
+  'revealed-gloomba': { x: 1.2, y: 4.5 },
+  'none-ringside-1': { y: 7 },
+  'none-ringside-2': { y: 8.5 },
+  'none-ringside-3': { y: 10 },
+  'none-ringside-4': { y: 11.5 },
+};
+
+export default withMoves(manifest, SCALES);

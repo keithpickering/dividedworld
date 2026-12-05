@@ -8,7 +8,7 @@
  * Departures, by decision:
  *  - The cards shown are what the story's answer gave (four commons and the first rare, in the instance's order), not the board's drawn names; so no card is found by
  *    name: the row is held as a list, and the spotlight's card by nothing but the row's place (its art is the instance's).
- *  - The type: the pack's name is the glass's display size (52px, `--kb-glass-size-display-l`) where the board draws 56px; the counter and the line are the glass's body
+ *  - The type: the pack's name is the glass's display size (52px, `--kb-glass-type-headline-size`) where the board draws 56px; the counter and the line are the glass's body
  *    size (21px) where the board draws 22px and 20px; and a button is the glass's own (48px tall, its own width). The board's title, counter and line are
  *    blocks the window's width with the words centered, and the build's are the words' own width, so each of the three is held by its y and height, and
  *    so is each button. The board's Close is "ESC CLOSE": its key cap is drawn and not read, so the build's name is "Close".

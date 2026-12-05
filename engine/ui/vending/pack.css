@@ -4,6 +4,8 @@
  * instance gives the art (`--kb-pack-canvas`), the color it falls back to and the ink the count is printed in (`--kb-pack-color`, `--kb-pack-ink`).
  * `data-part='opened'` is the pack after it tore: its top is the jagged tear, which the reveal parks at the top of its screen with the foot in view.
  */
+/* world: glass */
+
 .kb-pack {
   --kb-pack-w: 86px;
   --kb-u: calc(var(--kb-pack-w) / 100);

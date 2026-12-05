@@ -13,6 +13,7 @@
  *  - The glass's button measure and type (type: false, position only); the pieces and the portrait are the instance's and the story's placeholders.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
+import { withMoves, type Moves } from '../../board-moves.ts';
 
 /** A part held by its place from the Selected panel's label. */
 const at = (id: string, role: string, name: string, more: Partial<Landmark> = {}): Landmark => ({ id, role, name, origin: 'selected', type: false, box: 'position', ...more });
@@ -34,4 +35,19 @@ const manifest: BoardManifest = {
     at('title', 'heading', 'THE WARDROBE', { buildShift: { x: 126 }, buildName: 'The wardrobe', buildNth: 1 }),
   ],
 };
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The panels' padding is the m step (16px for 14px) and their gaps the s and xs steps (12px for 10px, 8px for 6px), so what stands under the first panel's heading stands 10px lower at its
+ *    first row of controls, 16px at the next row, 18px at the square's and the foot, measured from the selected piece.
+ */
+const SCALES: Moves = {
+  left: { y: 10 },
+  bigger: { y: 10 },
+  forward: { y: 10 },
+  off: { y: 16 },
+  square: { y: 18 },
+  save: { y: 18 },
+};
+
+export default withMoves(manifest, SCALES);

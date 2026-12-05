@@ -1,4 +1,6 @@
 /* A post's words. Newlines are the player's own line breaks. */
+/* world: board */
+
 .kb-bb {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

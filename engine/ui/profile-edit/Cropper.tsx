@@ -189,7 +189,7 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
         <span className="kb-avatar-frame" data-kb-frame="portrait" aria-hidden="true">{character.avatarPortrait && <img src={character.avatarPortrait} alt="" />}</span>
         <span className="kb-avatar-frame" data-kb-frame="square" aria-hidden="true">{character.avatarSquare && <img src={character.avatarSquare} alt="" />}</span>
         <div className="kb-avatar-pick-side">
-          {!character.avatarPortrait && !character.avatarSquare && <p className="kb-avatar-none">No picture yet.</p>}
+          {!character.avatarPortrait && !character.avatarSquare && <p className="kb-avatar-none kb-glass-display-face">No picture yet.</p>}
           {/* The button stands for the file input, which only a screen reader hears by name: a secondary glass button, as every action is. */}
           <GlassButton id={`${helpId}-choose`} onClick={() => fileInput.current?.click()}>Choose a picture</GlassButton>
           <input

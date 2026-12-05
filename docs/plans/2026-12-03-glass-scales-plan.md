@@ -80,8 +80,14 @@ For each role, as custom properties:
 - `--kb-glass-type-eyebrow-tracking`: `var(--kb-glass-tracking-wide)`; `--kb-glass-type-label-tracking`:
   `var(--kb-glass-tracking-label)`. No other role has a tracking of its own.
 
-**Weights** (`weights`): `--kb-glass-weight-quiet` 500, `-regular` 600, `-strong` 800. Anton's 400 is the display
-face's only weight and is written by the role; a rule in the display face sets no weight.
+**Weights** (`weights`): `--kb-glass-weight-quiet` 500, `-regular` 600, `-strong` 800. The display face's weight is
+the glass's own (`type.display.weight` in its `glass.json`; Anton's 400 for Divided World), never a fourth step: the
+face carries it. Text is set in the display face only by a class in engine/ui/glass/base.css (`.kb-glass-display`,
+the face with its capitals and its wrap for a heading, or `.kb-glass-display-face`, the face alone, for text that is
+not set as a heading: an initial, a count, a measuring probe) or by a role whose face is the display face, and those
+alone set its weight; no other rule names the display
+face or its weight, and the tiers' check refuses one that does (the owner, 2026-12-05: "Go with your recommendation",
+the face carrying its own weight, over a fourth weight, turning off synthetic bold, or a literal 400).
 
 **Leadings** (`leadings`): `--kb-glass-leading-display` 0.95, `-solid` 1, `-snug` 1.2, `-open` 1.5.
 
@@ -210,7 +216,7 @@ Each fault names the file, the line, the literal and the step nearest to it.
 | `font-weight` | `var(--kb-glass-weight-*)`, `inherit` |
 | `line-height` | `var(--kb-glass-leading-*)`, `normal`, `inherit` |
 | `letter-spacing` | `var(--kb-glass-tracking-*)`, a role's `-tracking`, `normal`, `0` |
-| `padding`, `margin`, `gap` and their longhands (`-top`, `-inline`, `row-gap`, `column-gap` and the rest) | each length a `var()` of a `--kb-glass-space-*`, `--kb-glass-measure-*` or `--kb-glass-control-*` name; `0`; `auto`; a percentage; a length in `em`; `1px`; a `calc()` of those; a custom property the same rule or file sets from those |
+| `padding`, `margin`, `gap` and their longhands (`-top`, `-inline`, `row-gap`, `column-gap` and the rest) | each length a `var()` of a `--kb-glass-space-*`, `--kb-glass-measure-*` or `--kb-glass-control-*` name; `0`; `auto`; a percentage; a length in `em`; `1px`; the frame's own measures `var(--kb-cut)`, `var(--kb-cut-in)` and `var(--kb-border)`, each held where it is set; a length in `lh`; a `calc()` of those; a custom property the same rule or file sets from those (the owner, 2026-12-04: "Yes, allow the frame's measures in spacing") |
 | `--kb-cut` | `var(--kb-glass-chamfer-*)` |
 | a `skewX()` anywhere in a value | its angle `var(--kb-glass-skew)` or `var(--kb-glass-skew-tag)`, or a `calc()` that negates one |
 
@@ -222,6 +228,11 @@ Each fault names the file, the line, the literal and the step nearest to it.
   against their own box, §11), and `engine/ui/cards/hand-board.css`, `engine/ui/orbs/orbs-board.css`,
   `engine/ui/reactions/reactions-board.css` (a board's specimen at the board's own pixels). A path in `OBJECTS` that is
   no tracked file fails. Nothing joins the list without the owner's word.
+- **`COMPUTED`**, exported, each entry a file, a selector and a property with its reason: a declaration worked out
+  from what no step can say (the instance's reach times a drawn stage's width, a size fitted to its card's width, a
+  padding worked out from text sizes) is exempt from the tiers. An entry that matches no declaration fails. Nothing
+  joins the list without the owner's word (the owner, 2026-12-04: Task 9's `.kb-wardrobe-room` padding,
+  `.kb-class-name` font-size and line-height, and `.kb-class-cards[data-kb-overflow] > legend` padding-block).
 - **In a script** (`scriptFaults`): a string or a number given to `fontSize`, `fontWeight`, `lineHeight`,
   `letterSpacing`, `padding*`, `margin*`, `gap`, `rowGap` or `columnGap` of an object fails unless it is one of the
   allowed forms above. None exists today; the branch is for the next one.
@@ -288,7 +299,7 @@ manifests its screens are held by.
   does not guard). Where the rule is reached only on the phone layout, it moves under
   `:where(:root[data-kb-layout='phone'])` and takes the role. Where it is reached on the Main layout, it takes the
   role at its Main size, and the picture shows it.
-- **Weight.** 400 in the display face: the declaration goes. 500 to `quiet`, 600 to `regular`, 700 and 800 to
+- **Weight.** 400 in the display face: the declaration goes, and the element takes the display face from `.kb-glass-display`, `.kb-glass-display-face` or its role, which carry its weight. 500 to `quiet`, 600 to `regular`, 700 and 800 to
   `strong`. A weight equal to what the element already inherits is deleted, not converted.
 - **Leading.** 0.9 to 1 to `solid` (`display` is not used in step 1); 1.1 to 1.3 to `snug`; 1.4 and above to `open`.
   `normal` stays.
@@ -300,6 +311,9 @@ manifests its screens are held by.
   `calc(-1 * var(...))`. A length that is the page's gutter, the bar's height, the title gap or a pane's padding takes
   its measure. A length in a `calc()` with a measured value (`--kb-hud-measured`) keeps the `calc()` and converts its
   literal terms.
+  Where the nearest step breaks the layout (a column overflows, a label wraps, a test's held size fails), the value
+  keeps its old length written as a sum of steps (`calc(var(--kb-glass-space-m) + var(--kb-glass-space-2xs))` for 20),
+  with a comment naming what the nearest step breaks and §10 (the owner, 2026-12-04).
 - **Chamfer.** `--kb-cut` of 10, 12 or 14px to `--kb-glass-chamfer-0`; 18 to `-2`; 24 to `-3`; 26 to `-3`.
 - **Skew.** `skewX(-10deg)` to `var(--kb-glass-skew)`; the spinner's bars with it. The Vending Machine's `-14deg`
   (`vending.css`) becomes `--kb-glass-skew-tag`.

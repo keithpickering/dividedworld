@@ -1,4 +1,6 @@
 /* A board's thread list. A phone (40em and under) folds each row into a card. */
+/* world: board */
+
 .kb-board {
   min-width: 0;
 }

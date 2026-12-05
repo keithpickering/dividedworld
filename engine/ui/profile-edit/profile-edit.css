@@ -1,4 +1,6 @@
 /* Profile edit and the avatar cropper. */
+/* world: board */
+
 .kb-profile-edit {
   min-width: 0;
 }
@@ -112,6 +114,8 @@
   width: 3em;
 }
 
+/* world: glass */
+
 /*
  * On the glass, as the Edit profile board draws it (docs/research/2026-11-05-backfill/26-edit-profile.html): My characters' own page (its head and
  * buttons are engine/ui/glass's PageHead and GlassButton), its words on the glass's text at the body's size, its fields the character forms'
@@ -119,15 +123,15 @@
  * the preview, the postbit as the board draws it, beside them; one column below that.
  */
 .kb-glass .kb-profile-edit {
-  padding-top: 27px;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 500;
-  line-height: 1.5;
+  padding-top: var(--kb-glass-space-l);
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-quiet);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
 .kb-glass .kb-profile-edit :is(.kb-small, .kb-muted, p) {
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size);
   color: var(--kb-glass-text-2);
 }
 
@@ -141,12 +145,12 @@
 .kb-glass .kb-avatar-editor {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--kb-glass-space-xs);
 }
 
-/* The fields stand 30px apart (the board's), each with its count line under it. */
+/* The fields stand a step apart (the board's 30px, as the nearest step: 32px), each with its count line under it. */
 .kb-glass .kb-profile-form {
-  gap: 30px;
+  gap: var(--kb-glass-space-xl);
 }
 
 /* A field and its count line are one: the count stands 8px under the field (parts.css), and a long hint wraps in its own measure. */
@@ -154,23 +158,23 @@
   min-width: 0;
 }
 
-/* The save's live region holds no height until it speaks, so the form's 30px gap is not spent twice under the button. */
+/* The save's live region holds no height until it speaks, so the form's gap (the step above) is not spent twice under the button. */
 .kb-glass .kb-profile-form > [role='status']:empty {
-  margin-top: -30px;
+  margin-top: calc(-1 * var(--kb-glass-space-xl));
 }
 
 .kb-glass .kb-profile-fields {
   display: flex;
   flex-direction: column;
-  gap: 30px;
+  gap: var(--kb-glass-space-xl);
   min-width: 0;
 }
 
-/* The fields and, beside them, the preview: 700px and 516px at the board's 1440, the preview after a 96px gap. */
+/* The fields and, beside them, the preview: 700px and 516px at the board's 1440, the preview after a gap of 96px (the 4xl step). */
 .kb-glass .kb-profile-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 44px 96px;
+  gap: var(--kb-glass-space-2xl) var(--kb-glass-space-4xl);
   align-items: start;
 }
 
@@ -181,16 +185,16 @@
 }
 
 .kb-glass .kb-avatar-editor {
-  margin-top: 20px;
-  padding-top: 34px;
+  margin-top: var(--kb-glass-space-l);
+  padding-top: var(--kb-glass-space-xl);
 }
 
 .kb-glass .kb-glass-textarea {
   /* The board's 120px, however many rows the text has (the player may drag it taller). */
   height: 120px;
   min-height: 120px;
-  padding: 12px 16px;
-  line-height: 1.4;
+  padding: var(--kb-glass-space-s) var(--kb-glass-space-m);
+  line-height: var(--kb-glass-leading-open);
   resize: vertical;
 }
 
@@ -199,7 +203,7 @@
   display: flex;
   align-items: flex-end;
   flex-wrap: wrap;
-  gap: 22px;
+  gap: var(--kb-glass-space-l);
 }
 
 .kb-avatar-frame {
@@ -231,7 +235,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 12px;
+  gap: var(--kb-glass-space-s);
 }
 
 .kb-glass .kb-profile-edit .kb-avatar-none {
@@ -247,14 +251,21 @@
 }
 
 .kb-glass .kb-profile-edit .kb-profile-preview-head {
-  margin: 0 0 14px;
+  margin: 0 0 var(--kb-glass-space-m);
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-body);
-  font-weight: 800;
-  letter-spacing: 3px;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
   color: var(--kb-glass-text-2);
 }
+
+/* The glass's halo around the board's post below. */
+.kb-glass .kb-profile-preview-post {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--kb-glass-pale) 60%, transparent), 0 0 26px color-mix(in srgb, var(--kb-glass-neon) 35%, transparent);
+}
+
+/* world: board */
 
 .kb-glass .kb-profile-preview-post {
   display: grid;
@@ -267,7 +278,6 @@
   font-size: var(--kb-size-body);
   font-weight: normal;
   line-height: 1.45;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--kb-glass-pale) 60%, transparent), 0 0 26px color-mix(in srgb, var(--kb-glass-neon) 35%, transparent);
 }
 
 .kb-glass .kb-profile-preview-side {
@@ -313,25 +323,24 @@
   .kb-glass .kb-profile-preview-side { border-right: 0; border-bottom: 1px solid var(--kb-rule); }
 }
 
+/* world: glass */
+
 .kb-glass .kb-profile-edit .kb-heading {
-  margin: 24px 0 0;
-  font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-size-display-m);
-  font-weight: 400;
-  line-height: 1;
+  margin: var(--kb-glass-space-l) 0 0;
+  font: var(--kb-glass-type-heading);
   text-transform: uppercase;
   color: var(--kb-glass-text);
 }
 
 .kb-glass .kb-profile-edit .kb-button {
   min-height: 52px;
-  padding: 0 20px;
+  padding: 0 var(--kb-glass-space-l);
   border: 1px solid color-mix(in srgb, var(--kb-glass-text) 60%, transparent);
   background: transparent;
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-body);
-  font-weight: 800;
-  letter-spacing: 2px;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   color: var(--kb-glass-text);
   cursor: pointer;
@@ -379,13 +388,10 @@
 }
 
 :where(:root[data-kb-layout='phone']) .kb-glass .kb-profile-edit {
-  padding-top: 16px;
-}
-
-:where(:root[data-kb-layout='phone']) .kb-glass .kb-profile-edit :is(.kb-small, .kb-muted, p, .kb-button) {
-  font-size: var(--kb-glass-size-phone-body);
+  padding-top: var(--kb-glass-space-m);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-glass .kb-profile-edit .kb-heading {
-  font-size: var(--kb-glass-size-phone-display);
+  /* The heading's role takes 26px on the phone; this one stays at 20, which is subhead's phone size (docs/plans/2026-12-03-glass-language-design.md section 10). */
+  font-size: var(--kb-glass-type-subhead-size);
 }

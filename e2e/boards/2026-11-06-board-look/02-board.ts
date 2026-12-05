@@ -36,7 +36,7 @@ const manifest: BoardManifest = {
   size: { width: 1440, height: 1000 },
   build: { story: 'boards-02-board--board' },
   landmarks: [
-    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', buildFamily: 'Verdana', buildSpacing: -0.62, buildShift: { y: -4, width: -53.91, height: 6.19 } },
+    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', buildType: { family: 'Verdana', letterSpacing: -0.62 }, buildShift: { y: -4, width: -53.91, height: 6.19 } },
     { id: 'nav', role: 'navigation', name: 'Boards', buildName: 'Main', type: false, buildShift: { y: DESK_MAST } },
     { id: 'nav-index', role: 'link', name: 'Index', within: 'nav', buildShift: { y: DESK_MAST } },
     { id: 'nav-general', role: 'link', name: 'General', within: 'nav', buildShift: { y: DESK_MAST } },

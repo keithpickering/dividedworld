@@ -307,7 +307,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
       return (
         <>
           {/* The date it opens is the button's; how far off it is, its description's, with the line's why. */}
-          <button type="button" className="kb-roster-turn-button kb-glass-skew" data-kb-return="" disabled aria-label={`Turn ${c.name}`} aria-describedby={`turn-soon-${c.id} turn-when-${c.id}`}>
+          <button type="button" className="kb-roster-turn-button kb-glass-display-face kb-glass-skew" data-kb-return="" disabled aria-label={`Turn ${c.name}`} aria-describedby={`turn-soon-${c.id} turn-when-${c.id}`}>
             <span className="kb-glass-upright">Turn · opens {shortDate(c.turnOpensAt)}</span>
           </button>
           <span id={`turn-soon-${c.id}`} className="kb-visually-hidden">Opens {inDays(c.turnOpensAt, api.now())}.</span>
@@ -317,7 +317,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
         </>
       );
     }
-    return <button type="button" className="kb-roster-turn-button kb-glass-skew" data-kb-return="" data-kb-primary="" aria-label={`Turn ${c.name}`} onClick={() => show({ kind: 'turn', id: c.id })}><span className="kb-glass-upright">Turn…</span></button>;
+    return <button type="button" className="kb-roster-turn-button kb-glass-display-face kb-glass-skew" data-kb-return="" data-kb-primary="" aria-label={`Turn ${c.name}`} onClick={() => show({ kind: 'turn', id: c.id })}><span className="kb-glass-upright">Turn…</span></button>;
   };
 
   const standingLine = (c: MyCharacter) => {
@@ -407,7 +407,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
 
   return (
     <div className="kb-characters">
-      <PageHead size="roster" title="Your characters" count={`(${active.length} of ${per})`} lead="This page is out of character, and no other player can see it. Classes are shown here and nowhere else unless you reveal them." />
+      <PageHead title="Your characters" count={`(${active.length} of ${per})`} lead="This page is out of character, and no other player can see it. Classes are shown here and nowhere else unless you reveal them." />
       <div role="status" className="kb-flash">{flash && <CalmRegion as="p" className="kb-notice">{flash}</CalmRegion>}</div>
 
       {mine.length === 0 && <CalmRegion as="p" className="kb-characters-empty">You have no characters yet. <GlassLink to="/characters/new">Make one</GlassLink> to start playing.</CalmRegion>}

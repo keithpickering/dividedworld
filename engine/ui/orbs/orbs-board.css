@@ -5,6 +5,8 @@
  * cascade across the bottom. A specimen for the board match and the owner's review, not a screen:
  * its places are the board's pixels. Every color is a glass token.
  */
+/* world: glass */
+
 .kb-orbs-board {
   position: relative;
   width: 1440px;
@@ -173,7 +175,7 @@
 
 .kb-orbs-board-state h2 {
   margin: 0 0 14px;
-  font-size: var(--kb-glass-size-display-s);
+  font-size: var(--kb-glass-type-subhead-size-main);
   line-height: 1;
   letter-spacing: 0.5px;
   color: var(--kb-state-ink);
@@ -197,7 +199,7 @@
 
 .kb-orbs-board-state b {
   font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-size-lead);
+  font-size: var(--kb-glass-type-lead-size-main);
   font-weight: 400;
   line-height: 1;
   color: var(--kb-state-figure);
@@ -285,7 +287,7 @@
   font-family: var(--kb-glass-font-display);
   /* The display face's one weight: an inherited 600 would draw it in a faux bold. */
   font-weight: 400;
-  font-size: var(--kb-glass-size-display-l);
+  font-size: var(--kb-glass-type-headline-size-main);
   line-height: 1;
   color: var(--kb-glass-ready);
   text-shadow: 0 0 24px color-mix(in srgb, var(--kb-glass-ready) 60%, transparent);

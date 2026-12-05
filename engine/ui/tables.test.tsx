@@ -17,7 +17,7 @@ describe('the rankings table', () => {
     }
     expect(rules(text, '.kb-rankings-table tr[data-kb-own] td:first-child').join(';')).not.toMatch(/padding-left/);
     expect(rules(text, '.kb-rankings-table tr[data-kb-own] td:first-child::before').join(';')).toMatch(/left:\s*-\d+px/);
-    expect(rules(text, `${PHONE} .kb-rankings-table tbody tr`).join(';')).toMatch(/padding:\s*10px 0;/);
+    expect(rules(text, `${PHONE} .kb-rankings-table tbody tr`).join(';')).toMatch(/padding:\s*var\(--kb-glass-space-s\) 0;/);
   });
   test('the phone\'s hidden head row is no table row', () => {
     expect(rules(text, `${PHONE} .kb-rankings-table thead tr`).join(';')).toMatch(/display:\s*block/);

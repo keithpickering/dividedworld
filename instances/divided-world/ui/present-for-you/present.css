@@ -57,7 +57,7 @@
   border-bottom: 3px solid transparent;
   background: none;
   font-family: var(--kb-glass-font-body);
-  font-size: calc(var(--kb-glass-size-label) * 0.9);
+  font-size: calc(var(--kb-glass-type-label-size-main) * 0.9);
   font-weight: 800;
   line-height: 1.15;
   letter-spacing: 1px;
@@ -71,7 +71,7 @@
 .dw-present-tab[aria-selected='true'] { color: var(--kb-glass-text-hi); border-bottom-color: var(--kb-glass-neon); }
 .dw-present-tab:disabled { opacity: 0.55; cursor: default; }
 .dw-present-tab:focus-visible { outline: 3px solid var(--kb-glass-text-hi); outline-offset: -3px; }
-:where(:root[data-kb-layout='phone']) .dw-present-tab { font-size: var(--kb-glass-size-phone-small); }
+:where(:root[data-kb-layout='phone']) .dw-present-tab { font-size: var(--kb-glass-type-label-size-phone); }
 .dw-present-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
 .dw-present-find { display: block; }
 .dw-present-find input::-webkit-search-cancel-button { filter: invert(1); }

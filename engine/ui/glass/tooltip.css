@@ -2,6 +2,8 @@
  * The glass tooltip (Tooltip.tsx): a small panel on the glass's tokens, fixed to the window at the place the component measured.
  * It takes no pointer and no focus. The tokens carry light and dark and the high-contrast keys; forced colors gets system colors.
  */
+/* world: glass */
+
 .kb-tooltip-wrap {
   position: fixed;
   inset: 0;
@@ -15,16 +17,16 @@
   box-sizing: border-box;
   display: flex;
   align-items: baseline;
-  gap: 0.45rem;
+  gap: var(--kb-glass-space-xs);
   width: max-content;
-  padding: 0.5rem 0.75rem;
+  padding: var(--kb-glass-space-xs) var(--kb-glass-space-s);
   border: 2px solid var(--kb-glass-sweet);
   background: var(--kb-glass-field);
   color: var(--kb-glass-text-hi);
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-phone-small);
-  font-weight: 700;
-  line-height: 1.25;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
   pointer-events: none;
   user-select: none;
 }
@@ -32,7 +34,6 @@
 .kb-tooltip-mark {
   flex: none;
   color: var(--kb-glass-sweet);
-  font-weight: 800;
 }
 
 @media (forced-colors: active) {

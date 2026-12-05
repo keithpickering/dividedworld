@@ -1,4 +1,6 @@
 /* The index. A phone (40em and under) folds each board into a card. */
+/* world: board */
+
 /* The board's heading sits close above its table. */
 .kb-index > h1:first-child {
   margin-top: 0;

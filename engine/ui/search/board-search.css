@@ -1,4 +1,6 @@
 /* The board skin of the search combobox (BoardCombobox.tsx). Tokens only; the list hangs from the box's right edge. */
+/* world: board */
+
 .kb-search-combo {
   position: relative;
 }

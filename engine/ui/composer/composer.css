@@ -5,6 +5,8 @@
  * (.kb-box, .kb-notice, .kb-button) on one element would lose to it. Each rule that must beat one of those is written one class
  * heavier than it, so the cascade never depends on which sheet comes last.
  */
+/* world: board */
+
 .kb-composer,
 .kb-box.kb-composer {
   margin: 1em 0;

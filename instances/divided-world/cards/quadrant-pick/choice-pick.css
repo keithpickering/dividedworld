@@ -13,7 +13,7 @@
 .kb-choice-pick-legend {
   padding: 0;
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size-main);
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;

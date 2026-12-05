@@ -107,10 +107,10 @@ export function TrophiesScreen({ makeArt = browserArt }: { readonly makeArt?: (f
   }, [api]);
   useEffect(() => { if (admin) void load(); }, [admin, load]);
 
-  if (admin === null) return <div className="kb-trophies" aria-busy="true" />;
+  if (admin === null) return <div className="kb-trophies-page" aria-busy="true" />;
   if (!admin) {
     return (
-      <div className="kb-trophies">
+      <div className="kb-trophies-page">
         <PageHead title="Trophies" />
         <CalmRegion as="p" className="kb-trophies-lead">The trophies page is for admins.</CalmRegion>
       </div>
@@ -134,7 +134,7 @@ export function TrophiesScreen({ makeArt = browserArt }: { readonly makeArt?: (f
   const artOf = (key: string, art: string | null): string | null => art ?? ui.trophies[key]?.art ?? null;
 
   return (
-    <div className="kb-trophies">
+    <div className="kb-trophies-page">
       <PageHead title="Trophies" />
       <CalmRegion as="p" className="kb-trophies-lead">
         Give a trophy, grant gear, make a one-off trophy for an event run by hand, and take an award back. Plain words: nothing here is in character.

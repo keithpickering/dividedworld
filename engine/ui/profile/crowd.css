@@ -2,6 +2,8 @@
  * A staff profile's Crowd Response (docs/research/2026-11-26-crowd-response/crowd-response.html): a framed section, its bar over a compass and the tables beside it, monochrome,
  * in the board's tokens alone so light, dark and every theme follow. On a phone the compass stacks over the tables at full width.
  */
+/* world: board */
+
 .kb-crowd {
   margin: 0.6em 0;
   border: 1px solid var(--kb-frame);
