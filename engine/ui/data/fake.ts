@@ -109,6 +109,8 @@ export interface Seed {
   /** A character of an account; debuted unless said otherwise. */
   character(account: Id, name: string, cls: string, options?: { debuted?: boolean; retired?: boolean; at?: number; pronouns?: PronounSet }): Id;
   retire(character: Id): void;
+  /** A character's name changed in its row only (what a Turn's rename does to `characters`): no Act is written, so every post that names it by id reads the new name. */
+  rename(character: Id, name: string): void;
   /** A thread with its first Act; a null character is The System's, on its board only. */
   thread(board: string, character: Id | null, title: string, body?: string, options?: SeedAct): { thread: Id; act: Id };
   post(thread: Id, character: Id | null, body: string, options?: SeedAct & { quote?: Id }): Id;
@@ -6453,6 +6455,11 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     conductReview(r) { conductReviews.push({ decision: conductNextId++, post: r.post, version: r.version ?? r.post, words: r.words, at: r.at ?? now() }); },
     failedMail(m) { conductFailed.push({ id: conductNextId++, account: m.account, template: m.template, kind: m.kind, error: m.error, at: iso(m.at ?? now()), atMs: m.at ?? now() }); },
     mailWaiting(n) { conductWaiting = n; conductAddress = false; },
+    rename(character, name) {
+      const c = characters.get(character);
+      if (!c) throw new Error(`no such character ${character}`);
+      characters.set(character, { ...c, name });
+    },
     character(account, name, cls, o) {
       if (!accounts.has(account)) throw new Error(`no such account ${account}`);
       return addCharacter(account, name, cls, { debuted: o?.debuted ?? true, retired: o?.retired, at: o?.at, ...(o?.pronouns === undefined ? {} : { pronouns: o.pronouns }) }).id;
