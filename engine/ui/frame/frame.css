@@ -87,6 +87,15 @@
   min-width: 0;
   font-size: var(--kb-size-small);
   line-height: 1.2;
+  color: var(--kb-banner-fg);
+}
+
+/* The ring round what stands on the banner's own ground, held there (contrast.ts); the search box's suggestions hang below on a ground of their own. */
+.kb-masthead :focus-visible,
+.kb-banner-search .kb-search-input:focus-visible,
+.kb-banner-search > .kb-button:focus-visible,
+.kb-banner > .kb-menu-button:focus-visible {
+  outline-color: var(--kb-banner-focus);
 }
 
 .kb-address-text {

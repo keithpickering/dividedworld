@@ -162,6 +162,10 @@
   --kb-bar-fg: var(--kb-fg);
   --kb-bar-shadow: none;
   --kb-banner-bg: var(--kb-bg);
+  /* The banner's own text (the address over the loading meter) and the ring round what can be focused on it (the name, the search
+     box and its button, the Boards button): the page's unless a theme's banner is a ground they do not hold on. */
+  --kb-banner-fg: var(--kb-fg);
+  --kb-banner-focus: var(--kb-focus);
   --kb-logo-fg: var(--kb-fg);
   --kb-logo-shadow: none;
   --kb-nav-bg: var(--kb-bg);

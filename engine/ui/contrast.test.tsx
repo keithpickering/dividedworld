@@ -106,6 +106,17 @@ describe('the skin tokens: gradients are read stop by stop', () => {
     expect(fails(THEME_LIGHT('--kb-banner-bg: #fff; --kb-tagline-fg: #595959;')).filter(tag)).toEqual([]);
     expect(fails(THEME_LIGHT('--kb-banner-bg: #fff; --kb-muted: #949494;')).some(tag)).toBe(true);
   });
+  test('the banner\'s own text and focus ring are held on the banner, each following the page\'s by default', () => {
+    const on = (x: string, what: RegExp) => what.test(x) && /--kb-banner-bg/u.test(x);
+    const text = /^light: text on the banner/u;
+    const ring = /^light: the focus ring on the banner/u;
+    expect(fails(THEME_LIGHT('--kb-banner-bg: #1f4f92; --kb-banner-fg: #0d1b2e;')).some((x) => on(x, text))).toBe(true);
+    expect(fails(THEME_LIGHT('--kb-banner-bg: #1f4f92; --kb-banner-fg: #fff;')).filter((x) => on(x, text))).toEqual([]);
+    expect(fails(THEME_LIGHT('--kb-banner-bg: #1f4f92; --kb-fg: #0d1b2e;')).some((x) => on(x, text))).toBe(true);
+    expect(fails(THEME_LIGHT('--kb-banner-bg: #1f4f92; --kb-focus: #000; --kb-banner-focus: #000;')).some((x) => on(x, ring))).toBe(true);
+    expect(fails(THEME_LIGHT('--kb-banner-bg: #1f4f92; --kb-focus: #000; --kb-banner-focus: #fff;')).filter((x) => on(x, ring))).toEqual([]);
+    expect(fails(THEME_LIGHT('--kb-banner-bg: #1f4f92; --kb-focus: #000;')).some((x) => on(x, ring))).toBe(true);
+  });
   test('each new pair is checked: nav, bar, button, primary button, input, rows', () => {
     const bad = (css: string, word: RegExp) => expect(fails(THEME_LIGHT(css)).some((x) => word.test(x)), css).toBe(true);
     bad('--kb-nav-bg: #fff; --kb-nav-fg: #ddd;', /nav/u);
