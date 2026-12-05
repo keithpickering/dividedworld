@@ -40,7 +40,15 @@ const ICON = {
   b: (lit) => `<svg viewBox="0 0 20 20" width="20" height="20"><circle cx="10" cy="10" r="8.5" fill="var(--ic-off)" stroke="var(--ic-ink)" stroke-width="2"/>${lit ? '<path d="M10 1.5A8.5 8.5 0 0 1 10 18.5L8 14l3-3-3-4z" fill="var(--ic-ink)"/>' : ''}</svg>`,
   c: (lit) => `<svg viewBox="0 0 20 20" width="20" height="20"><rect x="1.5" y="1.5" width="17" height="17" rx="3" fill="#2a2a2a" stroke="#000"/><circle cx="10" cy="10" r="5.5" fill="${lit ? '#fff' : '#555'}" stroke="#000"/>${lit ? '<circle cx="10" cy="10" r="8" fill="#fff" opacity=".25"/><circle cx="8.2" cy="8.2" r="1.6" fill="#fff"/>' : '<circle cx="8.2" cy="8.2" r="1.3" fill="#888"/>'}</svg>`,
 };
-const GLYPH = { new: '+', reply: '↩', quote: '❝', spin: '↻', edit: '✎' };
+const g = (d, filled) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}" ${filled ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'}/></svg>`;
+/* Each glyph is drawn about the center of a 16 by 16 box, so it sits in the middle of its backdrop at any size. */
+const GLYPH = {
+  new: g('M8 3v10M3 8h10'),
+  reply: g('M6.5 4L3 7.5 6.5 11M3 7.5h6a4 4 0 0 1 4 4v1'),
+  quote: g('M2.5 12V8a4 4 0 0 1 4-4v2a2 2 0 0 0-2 2h2v4zM9.5 12V8a4 4 0 0 1 4-4v2a2 2 0 0 0-2 2h2v4z', true),
+  spin: g('M12.5 8a4.5 4.5 0 1 1-1.4-3.3M11.5 2v3h-3'),
+  edit: g('M3 13l.7-3.2 6.6-6.6 2.5 2.5-6.6 6.6z', true),
+};
 const btn = (k, label, cls = '') => `<button class="btn ${cls}"><i>${GLYPH[k]}</i><span>${label}</span></button>`;
 const LOGO = {
   a: `<span class="orbit"></span><b>Divided</b><b>World</b>`,
@@ -60,7 +68,7 @@ ${threads.map(([t, who, n, lit], i) => `<div class="tr r${i % 2}"><span class="i
 <div class="ft">${btn('quote', 'Quote')}${btn('spin', 'Spin Thread')}${btn('edit', 'Edit')}</div></div></div></div>`;
 
 const DIRS = [
-  ['a', 'A. Factory', 'The skin the software shipped with, and proud of it: pinstriped gloss bars with rounded caps, gel-pill buttons with a round icon, a product-style wordmark. What subSilver and the IPB default were.'],
+  ['a', 'A. Factory (chosen)', 'The skin the software shipped with, and proud of it: pinstriped gloss bars with rounded caps, gel-pill buttons with a round icon, a product-style wordmark. What subSilver and the IPB default were.'],
   ['b', 'B. Split', 'The name made literal. A day-and-night banner cracked down the middle, the same picture in light and dark; halftone bars with a cut corner; two-tone sticker buttons with a hard shadow; half-moon board icons.'],
   ['c', 'C. Steel', 'The 2003 "tech" skin every clan site wore: brushed metal, carbon weave, chamfered tabs, riveted plate buttons with engraved pixel lettering, LED board icons.'],
 ];
@@ -81,8 +89,8 @@ h1{font:bold 20px/1.2 Verdana,sans-serif;margin:0 0 6px}h2{font:bold 16px Verdan
 .th>span{font-weight:bold;font-size:11px}.tr{margin-top:1px}.tr.r0>span{background:var(--row1)}.tr.r1>span{background:var(--row2)}
 .tr .n,.th .n{text-align:center}.tr .ic{display:grid;place-items:center;padding:0}.tt{font-weight:bold;font-size:13px}
 .ft{margin-top:1px;background:var(--row3);padding:7px 8px;display:flex;gap:8px;flex-wrap:wrap}
-.btn{font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:6px;margin:0}.btn i{font-style:normal}
-@media(max-width:560px){.th,.tr{grid-template-columns:36px 1fr 56px}.lp{display:none}.banner{height:84px}}
+.btn{font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:6px;margin:0}.btn i{font-style:normal}.btn i svg{display:block;width:12px;height:12px}.btn.big i svg{width:15px;height:15px}
+@media(max-width:560px){.th,.tr{grid-template-columns:36px 1fr 56px}.lp{display:none}.banner,.sk-a .banner{height:76px}}
 
 /* ---------- A. Factory ---------- */
 .sk-a{--fg:#000;--muted:#454545;--link:#000;--page:#d9d9d9;--frame:#4a4a4a;--grid:#8a8a8a;--row1:#f7f7f7;--row2:#ebebeb;--row3:#dedede;--nav-fg:#fff;--ic-ink:#1a1a1a;--ic-new:#8a8a8a;--ic-off:#e4e4e4;--ic-hi:#fff;
@@ -90,7 +98,7 @@ h1{font:bold 20px/1.2 Verdana,sans-serif;margin:0 0 6px}h2{font:bold 16px Verdan
 .sk-a.dark{--fg:#e8e8e8;--muted:#b0b0b0;--link:#fff;--page:#141414;--frame:#000;--grid:#4a4a4a;--row1:#262626;--row2:#1f1f1f;--row3:#2e2e2e;--ic-ink:#000;--ic-new:#d0d0d0;--ic-off:#444;--ic-hi:#fff;
  --pin:repeating-linear-gradient(0deg,rgb(255 255 255/.05) 0 1px,transparent 1px 3px);--gel:linear-gradient(#7a7a7a,#555 48%,#3a3a3a 52%,#505050);--gel-fg:#fff;--gel-edge:#000;--gel-sh:0 1px 0 #000}
 .sk-a .banner{background:var(--pin),radial-gradient(120% 160% at 0 0,#fff,#cfcfcf 60%,#b4b4b4)}.sk-a.dark .banner{background:var(--pin),radial-gradient(120% 160% at 0 0,#4a4a4a,#1c1c1c 60%,#0c0c0c)}
-.sk-a .logo{font:italic bold 30px/1 "Trebuchet MS",Tahoma,sans-serif;letter-spacing:-.02em;padding:4px 10px}
+.sk-a .banner{height:84px}.sk-a .logo{top:14px;font:italic bold 28px/1 "Trebuchet MS",Tahoma,sans-serif;letter-spacing:-.02em;padding:4px 10px}
 .sk-a .logo b{background:linear-gradient(#777,#111 55%,#444);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 1px 0 #fff)}
 .sk-a .logo b+b{margin-left:.22em;font-weight:normal}
 .sk-a.dark .logo b{background:linear-gradient(#fff,#aaa 55%,#ddd);-webkit-background-clip:text;background-clip:text;filter:drop-shadow(0 1px 0 #000)}
@@ -101,8 +109,8 @@ h1{font:bold 20px/1.2 Verdana,sans-serif;margin:0 0 6px}h2{font:bold 16px Verdan
 .sk-a .cap span::before{content:"»";display:inline-grid;place-items:center;width:15px;height:15px;margin-right:8px;border-radius:3px;background:linear-gradient(#fff,#bbb);color:#222;text-shadow:none;font-size:11px;border:1px solid #111}
 .sk-a .th>span{background:linear-gradient(#fff,#e2e2e2 50%,#d4d4d4 51%,#c6c6c6);text-shadow:0 1px 0 #fff}.sk-a.dark .th>span{background:linear-gradient(#3e3e3e,#333 50%,#2a2a2a 51%,#232323);text-shadow:0 1px 0 #000}
 .sk-a .btn{border-radius:999px;border:1px solid var(--gel-edge);background:var(--gel);color:var(--gel-fg);padding:2px 12px 2px 3px;font-weight:bold;font-size:10px;text-shadow:var(--gel-sh);box-shadow:inset 0 1px 0 rgb(255 255 255/.7),0 1px 2px rgb(0 0 0/.4)}
-.sk-a .btn i{width:17px;height:17px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#999,#222 70%);color:#fff;text-shadow:none;font-size:11px;border:1px solid #000}
-.sk-a .btn.big{font-size:12px;padding:4px 16px 4px 4px}.sk-a .btn.big i{width:21px;height:21px;font-size:13px}
+.sk-a .btn i{width:19px;height:19px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#999,#222 70%);color:#fff;border:1px solid #000}
+.sk-a .btn.big{font-size:12px;padding:4px 16px 4px 4px}.sk-a .btn.big i{width:24px;height:24px}
 
 /* ---------- B. Split ---------- */
 .sk-b{--fg:#000;--muted:#3d3d3d;--link:#000;--page:${grain(.5)},#e6e6e6;--frame:#000;--grid:#000;--row1:#fff;--row2:#f0f0f0;--row3:#dcdcdc;--nav-fg:#fff;--ic-ink:#000;--ic-off:#fff;--ink:#000;--paper:#fff}
