@@ -60,14 +60,15 @@ for (const [name, size, zoom] of [['desk', { width: 1440, height: 1000 }, false]
 
 /**
  * --kb-banner-pad (the period-themes plan, Task 1) moves the banner's padding above and below its words at every width: each width's own
- * padding is the token's default less a fixed step, so a theme that sets 12px in place of 16px takes 4px off the top and the foot alike.
+ * padding is the token's value less a fixed step, so 4px more adds 4px to the top and the foot alike. The test raises the theme's own value by 4px rather than lowering it: at a desk and on a phone the
+ * padding is the value less 10px and not below 0, and the House theme (the period-themes design, Task 7) sets 12px, so a lower value would reach the floor.
  */
 for (const [name, size] of [['desk', { width: 1440, height: 1000 }], ['phone', { width: 390, height: 800 }]] as const) {
   test(`${name}: --kb-banner-pad moves the banner's padding above and below its words`, async ({ page }) => {
     await page.setViewportSize(size);
     const plain = await bannerHeight(page, WITH_SEARCH);
-    await page.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.setProperty('--kb-banner-pad', '12px'); }); });
-    const tighter = await bannerHeight(page, WITH_SEARCH);
-    expect(plain.height - tighter.height, 'four pixels off the top and four off the foot').toBe(8);
+    await page.evaluate(() => { const now = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb-banner-pad')); document.documentElement.style.setProperty('--kb-banner-pad', `${now + 4}px`); });
+    const looser = await page.evaluate(() => ({ height: Math.round(document.querySelector('.kb-banner')!.getBoundingClientRect().height), search: true }));
+    expect(looser.height - plain.height, 'four pixels more above and four more below').toBe(8);
   });
 }

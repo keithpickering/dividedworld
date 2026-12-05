@@ -32,7 +32,7 @@ const manifest: BoardManifest = {
   size: { width: 1440, height: 1700 },
   build: { story: 'boards-08-profile--profile' },
   landmarks: [
-    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', buildShift: { y: -10 } },
+    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', buildFamily: 'Verdana', buildSpacing: -0.62, buildShift: { y: -10, width: -53.91, height: 6.19 } },
     { id: 'nav', role: 'navigation', name: 'Boards', buildName: 'Main', type: false },
     { id: 'nav-index', role: 'link', name: 'Index', within: 'nav' },
     { id: 'nav-general', role: 'link', name: 'General', within: 'nav' },

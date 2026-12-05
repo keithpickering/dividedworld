@@ -17,17 +17,17 @@ const manifest: BoardManifest = {
   size: { width: 390, height: 844 },
   build: { story: 'boards-16-not-found--not-found-character' },
   landmarks: [
-    { id: 'info', role: 'table', name: 'Information', type: false, buildShift: { y: 14.8 } },
-    { id: 'message', role: 'heading', name: 'The character you requested does not exist.', buildShift: { y: 14.8 } },
-    { id: 'way-out', role: 'link', name: 'Click here to return to the index', buildShift: { y: 14.8 } },
-    { id: 'address', role: 'text', name: 'Address: /c/nobody', buildShift: { y: 14.8 } },
+    { id: 'info', role: 'table', name: 'Information', type: false, buildShift: { y: 14.8 - 11.42 } },
+    { id: 'message', role: 'heading', name: 'The character you requested does not exist.', buildShift: { y: 14.8 - 11.93 } },
+    { id: 'way-out', role: 'link', name: 'Click here to return to the index', buildShift: { y: 14.8 - 11.93 } },
+    { id: 'address', role: 'text', name: 'Address: /c/nobody', buildShift: { y: 14.8 - 11.93 } },
   ],
   also: [{
     name: 'cannot-display',
     build: { story: 'boards-17-cannot-display--cannot-display-page' },
     landmarks: [
-      { id: 'title', role: 'heading', name: 'The page cannot be displayed', buildShift: { x: SCREEN, y: 14.8 }, buildSize: 18.7501 },
-      { id: 'try-again', role: 'button', name: 'Try again', buildShift: { x: SCREEN, y: 14.8 } },
+      { id: 'title', role: 'heading', name: 'The page cannot be displayed', buildShift: { x: SCREEN, y: 14.8 - 11.43 }, buildSize: 18.7501 },
+      { id: 'try-again', role: 'button', name: 'Try again', buildShift: { x: SCREEN, y: 14.8 - 11.74 } },
     ],
   }],
 };

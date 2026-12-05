@@ -26,8 +26,8 @@ const manifest: BoardManifest = {
     { id: 'label-title', role: 'text', name: 'Title', origin: 'start' },
     { id: 'label-first', role: 'text', name: 'First post', origin: 'start' },
     { id: 'tools', role: 'toolbar', name: 'Formatting', origin: 'start', type: false },
-    { id: 'preview', role: 'button', name: 'Preview', origin: 'start', buildSize: 12.5, buildShift: { x: -11.2, width: 5 } },
-    { id: 'go', role: 'button', name: 'Start thread', origin: 'start', buildShift: { width: 7.75 } },
+    { id: 'preview', role: 'button', name: 'Preview', origin: 'start', buildSize: 12.5, buildShift: { x: -11.2 - 52.25, width: 5 + 20.17 } },
+    { id: 'go', role: 'button', name: 'Start thread', origin: 'start', buildShift: { width: 7.75 + 32.03, x: -38.78 } },
   ],
 };
 

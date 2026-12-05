@@ -329,6 +329,22 @@ describe('compareBoard: a size a decision moved off the board', () => {
   });
 });
 
+describe('compareBoard: a family and a letter-spacing a theme moved off the board', () => {
+  /* The House theme's logo is Verdana's bold italic where the board draws Barlow (the period-themes design, Task 7). */
+  const typed = (family: string, letterSpacing: number) => snap(...board.shots.map((x) => (x.id === 'line' ? { ...x, type: { ...BARLOW, family, letterSpacing } } : x)));
+  const decided = manifest(lm('menu-bar'), lm('tab-boards'), lm('hud-menu'), lm('line', { buildFamily: 'Verdana', buildSpacing: -0.6 }));
+
+  test('the build in the decided family and spacing matches', () => {
+    expect(compareBoard(typed(BARLOW.family, 2.8), typed('Verdana, Geneva, sans-serif', -0.62), decided)).toEqual([]);
+  });
+
+  test('the board\'s own family or spacing in the build no longer matches, and a manifest without the decision still holds the board\'s', () => {
+    expect(compareBoard(typed(BARLOW.family, 2.8), typed(BARLOW.family, -0.6), decided).map((m) => m.message)).toEqual(['line: font-family is ' + BARLOW.family + ' in the build, Verdana by decision']);
+    expect(compareBoard(typed(BARLOW.family, 2.8), typed('Verdana', 2.8), decided).map((m) => m.field)).toEqual(['letter-spacing']);
+    expect(compareBoard(typed(BARLOW.family, 2.8), typed('Verdana', -0.6), manifest(lm('menu-bar'), lm('tab-boards'), lm('hud-menu'), lm('line'))).map((m) => m.field)).toEqual(['font-family', 'letter-spacing']);
+  });
+});
+
 describe('boardsToRun: the folder\'s boards against the manifests and the pending map', () => {
   const folder = ['01-main.html', '02-phone.html', '03-react.html', 'README.md'];
 

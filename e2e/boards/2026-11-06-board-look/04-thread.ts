@@ -44,7 +44,7 @@ function post(n: number, index: number, author: string, rank: string): Landmark[
   const at = `Oct 29, 2026, ${n === 41 ? '9:14' : n === 42 ? '9:20' : '9:31'} PM`;
   /* The first button stands from the author by its x alone (the row's y is its post's bottom, held by e2e/thread.spec.ts); the rest stand from it. */
   const button = (name: string, key: string, from?: string): Landmark => ({
-    id: `${id}-${key}`, role: 'button', name, nth: index, buildNth: index, origin: from ?? `${id}-author`, box: from ? 'position' : 'across', buildSize: BUTTON_SIZE, buildShift: { x: from ? 11.1 : -8.7 },
+    id: `${id}-${key}`, role: 'button', name, nth: index, buildNth: index, origin: from ?? `${id}-author`, box: from ? 'position' : 'across', buildSize: BUTTON_SIZE, buildShift: from ? { x: 11.1 + 21.67 } : { x: -8.7, width: 25.02 },
   });
   return [
     { id: `${id}-author`, role: 'link', name: author, box: 'none', buildSize: POST_SIZE },
