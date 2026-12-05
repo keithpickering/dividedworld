@@ -457,3 +457,25 @@ describe('the Admin tab\'s marker', () => {
     expect(admin.querySelector('[data-kb-job-mark]')).toBeNull();
   });
 });
+
+describe('the menu bar\'s seam (the glass look plan, Task 5)', () => {
+  test('is drawn along the bar\'s foot by one Seam, and the bar keeps neither its border nor its shadow', async () => {
+    renderInWorld(<MenuBar />, { path: '/settings', seed: signedIn });
+    await within(bar()).findByRole('link', { name: 'Settings' });
+    const seam = bar().querySelector('svg.kb-glass-seam');
+    expect(seam).not.toBeNull();
+    expect(seam).toHaveAttribute('aria-hidden', 'true');
+    expect(bar().querySelectorAll('svg.kb-glass-seam')).toHaveLength(1);
+    const shell = fs.readFileSync(path.join(__dirname, 'shell.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = /\.kb-glass-menu\s*\{([^}]*)\}/.exec(shell)![1]!;
+    expect(rule).not.toMatch(/border-bottom/);
+    expect(rule).not.toMatch(/box-shadow/);
+    expect(rule).toMatch(/var\(--kb-glass-ground\)/);
+  });
+  test('is a bar pane, the page\'s smoke under it', async () => {
+    renderInWorld(<MenuBar surface="settings" />, { path: '/settings', seed: signedIn });
+    await within(bar()).findByRole('link', { name: 'Settings' });
+    expect(bar()).toHaveAttribute('data-kb-pane', 'bar');
+    expect(bar().querySelector(':scope > .kb-smoke')).not.toBeNull();
+  });
+});

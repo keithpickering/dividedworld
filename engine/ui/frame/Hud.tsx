@@ -4,7 +4,7 @@
  * (the avatar, which opens My characters; the name; the class tag only its player sees; the swap),
  * the aura (the orbs, which open My log, and the clock to the next settlement), and Menu beside the
  * hand. Its top edge is a tab over the aura, cut by the shapes' HUD tab polygon from four points
- * the aura's own position sets (`--tab-a` to `--tab-d`), with the seam drawn along the same points.
+ * the aura's own position sets (`--tab-a` to `--tab-d`), with the seam (Seam.tsx, parked on the aura tab's middle) drawn along the same points.
  * The hand's sheet is a region of its own, beside the HUD and drawn above it (the Phone board).
  * Menu shows its key cap, ESC, for the eye and hides it from the accessibility tree, so the button's
  * name is its word alone, Menu, taken from its content and not set over it; the key is
@@ -88,6 +88,7 @@ import { ALERTS_UNREAD_BOUND } from '../data/api.ts';
 import { Toasts } from '../alerts/Toasts.tsx';
 import { useAlertFeed } from '../alerts/useAlertFeed.ts';
 import { HUD_CLASS } from '../glass/place.ts';
+import { Seam } from '../glass/Seam.tsx';
 import { Smoke, useSurfaceStyle } from '../glass/Smoke.tsx';
 import { pageEscape } from '../glass/keys.ts';
 import { GLASS_NAV } from '../glass/nav.ts';
@@ -143,6 +144,8 @@ export function Hud() {
   const [readFaces, setFaces] = useState<readonly Character[]>([]);
   const [readNext, setNext] = useState<string | null>(null);
   const [tab, setTab] = useState<readonly [number, number, number, number] | null>(null);
+  /* The HUD's width in its own pixels, which the seam's hot spot (on the aura tab's middle) is a share of. */
+  const [across, setAcross] = useState(0);
   const handButton = useRef<HTMLButtonElement>(null);
   const drawer = useRef<HTMLDivElement>(null);
   const section = useRef<HTMLElement>(null);
@@ -303,6 +306,7 @@ export function Hud() {
         const left = Math.round((a.left - s.left) / zoom) - TAB_OUT;
         const right = Math.round((a.left - s.left + a.width) / zoom) + TAB_OUT;
         setTab((t) => (t && t[1] === left && t[2] === right ? t : [left - SLOPE, left, right, right + SLOPE]));
+        setAcross(Math.round(s.width / zoom));
       }
       /* Where the bar starts in the glass, so the bar can cut what it draws to the tab's shape (frame.css). */
       const bar = el.querySelector('.kb-hud-bar')?.getBoundingClientRect();
@@ -628,6 +632,7 @@ export function Hud() {
   const className = hud ? instance.classes.find((c) => c.key === hud.class)?.name ?? hud.class : null;
   const classTagStyle = hud ? { '--kb-hud-class-fill': `var(--kb-glass-class-${hud.class}-fill)`, '--kb-hud-class-ink': `var(--kb-glass-class-${hud.class}-ink)` } as CSSProperties : undefined;
   const tabVars = tab ? { '--tab-a': `${tab[0]}px`, '--tab-b': `${tab[1]}px`, '--tab-c': `${tab[2]}px`, '--tab-d': `${tab[3]}px` } as CSSProperties : undefined;
+  const hot = tab && across > 0 ? Math.min(Math.max((tab[1] + tab[2]) / 2 / across, 0), 1) : 0.5;
   const seam = tab ? `0,${TAB + 6} ${tab[0]},${TAB + 6} ${tab[1]},6 ${tab[2]},6 ${tab[3]},${TAB + 6} 10000,${TAB + 6}` : `0,${TAB + 6} 10000,${TAB + 6}`;
 
   return (
@@ -663,10 +668,7 @@ export function Hud() {
       <section ref={section} className={HUD_CLASS} aria-label="Game HUD" style={{ ...tabVars, '--kb-hand-fade-ms': feel ? `${feel.exit}ms` : '0ms', '--kb-hand-fade-ease': feel?.ease ?? 'ease' } as CSSProperties} {...(modal ? { 'data-kb-hand-open': '', onPointerDown: (e: ReactPointerEvent) => { if (!handButton.current?.contains(e.target as Node)) dismiss(e); } } : {})}>
         <div className="kb-glass kb-hud-glass" style={hudCalm}>
           <Smoke surface="hud" holder="kb-hud-ground kb-glass-hud-tab">
-            <svg className="kb-hud-seam" aria-hidden="true" focusable="false" preserveAspectRatio="none">
-              <polyline className="kb-glass-seam-glow" points={seam} />
-              <polyline className="kb-glass-seam-core" points={seam} />
-            </svg>
+            <Seam points={seam} hot={hot} parked className="kb-hud-seam" />
             <div className="kb-hud-bar">
               <CalmRegion calm={wide} ref={plate} inert={modal || undefined} className={`kb-hud-plate${!signedIn ? ' kb-hud-plate--door' : ''}${!signedIn || (player.loaded && hud) ? ' kb-hud-plate--cast' : ''}`}>
                 <div className="kb-hud-plate-in">

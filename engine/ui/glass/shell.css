@@ -33,8 +33,7 @@
 }
 
 /*
- * The boards' menu bar: 84px of the strong panel over the smoke, a pale rule at its foot with the
- * neon's glow under it, its tabs skewed with their words upright, at the label's weight and the
+ * The boards' menu bar: 84px, a `bar` pane over a window of the page's smoke on the opaque ground, its foot a seam (Seam.tsx), its tabs skewed with their words upright, at the label's weight and the
  * body's size, spaced 1.5px (the alerts boards' menu, which holds eight tabs). Back is outlined in white, its ESC key cap before its words; the current
  * tab is lit with the neon's wash and a neon rule along its foot.
  */
@@ -47,12 +46,17 @@
   display: flex;
   align-items: center;
   padding: var(--kb-glass-space-m) var(--kb-glass-space-xl);
-  /* On the ground, so the page scrolling under the sticky bar does not show through it. */
-  background: linear-gradient(var(--kb-glass-panel-strong), var(--kb-glass-panel-strong)), var(--kb-glass-ground);
-  border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-pale) 50%, transparent);
-  box-shadow: 0 1px 16px color-mix(in srgb, var(--kb-glass-neon) 35%, transparent);
+  /* On the ground, so the page scrolling under the sticky bar does not show through it: the smoke and the pane's face are laid over it. */
+  background: var(--kb-glass-ground);
   zoom: var(--kb-board-scale, 1);
 }
+
+/* A pane is `position: relative` (base.css); the bar sticks. Its smoke goes under the pane's face and edge, which are at -1. */
+.kb-glass-menu.kb-glass-pane { position: sticky; }
+.kb-glass-menu > .kb-smoke { z-index: -2; }
+
+/* The seam lies along the bar's foot, its line two pixels above the pane's edge (the points are at y 5 of 6). */
+.kb-glass-menu-seam { bottom: 0; }
 
 /*
  * Dimmed while an overlay is open over the page, which also makes it inert (Overlay.tsx). The dim is a filter, never opacity: the bar

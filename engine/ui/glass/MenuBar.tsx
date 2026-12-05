@@ -20,6 +20,9 @@
  * upright, Back outlined in white with its ESC key cap before its words, the current tab lit. While
  * an overlay is open over the page the bar stays in view, dimmed and inert (Overlay.tsx).
  *
+ * The bar is a `bar` pane (Pane.tsx) over a window of the page's own smoke, on its own opaque ground. Its foot is a Seam (Seam.tsx), bright
+ * where the light is and resting under the current tab, in place of the border and shadow it had.
+ *
  * The bar is sticky: it stays at the top of the window while the page scrolls under it, on its own opaque ground, and the root's
  * scroll padding (shell.css) is its height, so a focused control is never scrolled under it.
  *
@@ -34,7 +37,7 @@
  * A load a bar control started (a tab, Back) or no control claimed is shown by one Signal spinner in the bar's upper right corner, which
  * fades in and out; the tabs and Back keep their widths while it runs, and only mark themselves `data-kb-pending`.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion, type Transition } from 'motion/react';
 import { motionReduced } from '../appearance.ts';
 import { useKayfa } from '../context.tsx';
@@ -43,7 +46,11 @@ import { useIsAdmin } from '../mini.tsx';
 import { stoppedJobs } from '../../rules/jobs.ts';
 import { useJobHealth } from '../jobs/useJobHealth.ts';
 import { Link, useLocation, useNavigation } from '../router.tsx';
+import type { GlassSurface } from '../types.ts';
 import { ClaimsProvider, useHasClaims, usePendingControl, useUnclaimed } from './claims.tsx';
+import { Pane } from './Pane.tsx';
+import { Seam } from './Seam.tsx';
+import { Smoke } from './Smoke.tsx';
 import { Spinner } from './Spinner.tsx';
 import { isLeaving } from './Held.tsx';
 import { backHref, boardPlace, useBackToBoard } from './back.ts';
@@ -118,8 +125,8 @@ function MenuTab({ tab, path, transition, onWait, stopped = 0 }: { readonly tab:
 }
 
 /** The bar makes its own set of claimed sources where no page has (a bar drawn alone); on a page, Page.tsx's serves it and the page's controls. */
-export function MenuBar() {
-  return useHasClaims() ? <Bar /> : <ClaimsProvider><Bar /></ClaimsProvider>;
+export function MenuBar({ surface }: { /** The page's surface: the bar takes a window of the same smoke under its pane (the page passes its own). */ readonly surface?: GlassSurface } = {}) {
+  return useHasClaims() ? <Bar surface={surface} /> : <ClaimsProvider><Bar surface={surface} /></ClaimsProvider>;
 }
 
 /** The Admin tab, which reads the jobs for its mark: only an admin's bar mounts it, so no other bar asks for them. */
@@ -128,7 +135,7 @@ function AdminTab(props: { readonly path: string; readonly transition: Transitio
   return <MenuTab tab={ADMIN} {...props} stopped={health === null ? 0 : stoppedJobs(health).length} />;
 }
 
-function Bar() {
+function Bar({ surface }: { readonly surface?: GlassSurface }) {
   const { api, ui } = useKayfa();
   const feel = useFeel(ui.glass.motion);
   const { session } = usePlayer();
@@ -173,6 +180,8 @@ function Bar() {
 
   const [fade, setFade] = useState<'none' | 'start' | 'end' | 'both'>('none');
   const bar = useRef<HTMLElement>(null);
+  /* Where the seam's hot spot rests along the bar's width: under the current tab's middle (Back's, where no tab is current), measured as the tabs move. */
+  const [hot, setHot] = useState(0.5);
 
   /* The bar stays at the top of the window while the page scrolls under it, so what the page scrolls to (a focused control, a link's target) stands clear of its foot. */
   useEffect(() => {
@@ -218,6 +227,38 @@ function Bar() {
     };
   }, [path, session.signedIn, admin]);
 
+  /*
+   * The seam's hot spot rests under the current tab's middle. It is measured as the page opens and again when the tabs scroll or the window
+   * resizes, and when a tab or the strip changes size (the display face loading, the text size taking hold).
+   */
+  useLayoutEffect(() => {
+    const nav = bar.current;
+    const strip = list.current;
+    if (!nav) return;
+    const measure = () => {
+      const whole = nav.getBoundingClientRect();
+      const at = strip?.querySelector<HTMLElement>('[aria-current="page"]') ?? nav.querySelector<HTMLElement>('.kb-glass-menu-back');
+      if (!at || whole.width <= 0) return;
+      const r = at.getBoundingClientRect();
+      const next = Math.min(Math.max(((r.left + r.right) / 2 - whole.left) / whole.width, 0), 1);
+      setHot((was) => (Math.abs(was - next) < 0.0005 ? was : next));
+    };
+    measure();
+    let frame: number | null = null;
+    const soon = () => { if (frame === null) frame = requestAnimationFrame(() => { frame = null; measure(); }); };
+    strip?.addEventListener('scroll', soon, { passive: true });
+    window.addEventListener('resize', soon);
+    const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(soon) : null;
+    watch?.observe(nav);
+    if (strip) for (const t of Array.from(strip.children)) watch?.observe(t);
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      strip?.removeEventListener('scroll', soon);
+      window.removeEventListener('resize', soon);
+      watch?.disconnect();
+    };
+  }, [path, session.signedIn, admin]);
+
   /* Where the tabs still do not fit, the row scrolls sideways and fades at the edge where more wait. */
   useEffect(() => {
     const strip = list.current;
@@ -247,7 +288,8 @@ function Bar() {
   }, [session.signedIn, admin]);
 
   return (
-    <nav ref={bar} className="kb-glass-menu" aria-label="Menu">
+    <Pane as="nav" ref={bar} kind="bar" cut="none" className="kb-glass-menu" aria-label="Menu">
+      {surface !== undefined && <Smoke surface={surface} />}
       <div className="kb-glass-menu-row">
         <Link
           to={backHref(boardPlace())}
@@ -273,6 +315,7 @@ function Bar() {
         )}
       </div>
       {(cornerOn || seen) && <span className="kb-glass-menu-corner" aria-hidden="true" data-kb-on={cornerOn ? '' : undefined}><Spinner /></span>}
-    </nav>
+      <Seam points="0,5 10000,5" hot={hot} className="kb-glass-menu-seam" />
+    </Pane>
   );
 }

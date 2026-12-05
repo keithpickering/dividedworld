@@ -312,15 +312,18 @@ describe('the crossing', () => {
     }
     const { container } = renderInWorld(<Moves />, { path: '/vending', glass: { ...testGlass, smoke: glass.smoke } });
     await ready();
-    const before = layers(container);
+    /* The page's own window: the menu bar's pane stands on a window of the same surface of its own (checked below). */
+    const own = () => [...container.querySelectorAll<HTMLElement>('.kb-glass-page > .kb-smoke .kb-smoke-layer')];
+    const before = own();
     expect(before).toHaveLength(3);
     const colors = before.map((e) => rgba(e));
     await act(async () => { await userEvent.click(screen.getByRole('button', { name: 'Cross' })); });
     await ready();
-    const after = layers(container);
+    const after = own();
     after.forEach((e, i) => expect(e).toBe(before[i]));
     expect(after.map((e) => rgba(e))).not.toEqual(colors);
-    expect(container.querySelector('.kb-smoke')).toHaveAttribute('data-kb-surface', 'log');
+    expect(container.querySelector('.kb-glass-page > .kb-smoke')).toHaveAttribute('data-kb-surface', 'log');
+    expect(container.querySelector('nav.kb-glass-menu > .kb-smoke')).toHaveAttribute('data-kb-surface', 'log');
   });
 
   it('shares one set of rasters between windows: two surfaces make three URLs, not six', async () => {

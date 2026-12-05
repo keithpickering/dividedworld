@@ -374,24 +374,43 @@
 
 /*
  * The HUD's top edge is a tab: 24px tall, 28px slopes, its four points (--tab-a to --tab-d, set
- * from the aura block's own position) following the orbs at every width. The seam is an SVG
- * polyline along the same points at y + 6, drawn twice: the glow under a blur, then the core.
+ * from the aura block's own position) following the orbs at every width. Its seam is Seam.tsx's, along the same points at y + 6.
  */
 .kb-glass-hud-tab { clip-path: polygon(0 24px, var(--tab-a) 24px, var(--tab-b) 0, var(--tab-c) 0, var(--tab-d) 24px, 100% 24px, 100% 100%, 0 100%); }
 
-.kb-glass-seam-glow {
+/*
+ * The seam (Seam.tsx; the glass look plan, Task 5): one polyline 2px wide, its stroke a gradient in user space whose stops read the four
+ * tokens, and under it the bloom, the same line wider and blurred, its gradient clear but for the hot span. The svg is as wide as its
+ * holder and a few pixels tall, and lets the bloom show past it. Under the high key the line is the text color and there is no bloom.
+ */
+.kb-glass-seam {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 6px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.kb-glass-seam-dim { stop-color: var(--kb-glass-seam-dim); }
+.kb-glass-seam-mid { stop-color: var(--kb-glass-seam-mid); }
+.kb-glass-seam-neon { stop-color: var(--kb-glass-neon-text); }
+.kb-glass-seam-hot { stop-color: var(--kb-glass-seam-hot); }
+.kb-glass-seam-bloom-stop { stop-color: var(--kb-glass-bloom); }
+
+.kb-glass-seam-line {
   fill: none;
-  stroke: var(--kb-glass-neon);
-  stroke-width: 6;
-  opacity: 0.7;
+  stroke-width: 2;
+}
+
+.kb-glass-seam-bloom {
+  fill: none;
+  stroke-width: 7;
   filter: blur(4px);
 }
 
-.kb-glass-seam-core {
-  fill: none;
-  stroke: var(--kb-glass-pale);
-  stroke-width: 1.5;
-}
+:root[data-kb-contrast='high'] .kb-glass-seam-line { stroke: var(--kb-glass-text-hi); }
+:root[data-kb-contrast='high'] .kb-glass-seam-bloom { display: none; }
 
 /* ---- focus ---- */
 
