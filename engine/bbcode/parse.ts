@@ -535,8 +535,9 @@ function collectTexts(input: string, root: readonly BbNode[], known: ReadonlyMap
  * can change the input without re-serializing the tree (engine/bbcode/conceal.ts). It changes nothing about the tree. `forged` is the Acts whose real quotes read as counterfeits (a forged quote records no span).
  * `texts`, when given, is filled with one entry for each `text` node of the returned tree whose words are one contiguous slice of the input, keyed by the node as the tree holds it
  * (as `visibleWalk`'s offsets are): `input.slice(from, to) === node.text`. A node whose pieces are not contiguous in the input, or whose text the parser built rather than copied, is left out. It changes nothing about the tree.
+ * `unclosed`, when given, is filled with the names of the real tags the end of the input closed, innermost first (a tag read as text is not one): the closers that, written at the end, leave the tree as it is.
  */
-export function parse(input: string, spans?: QuoteSpan[], forged?: ReadonlySet<string>, texts?: Map<BbNode, TextSpan>): BbNode[] {
+export function parse(input: string, spans?: QuoteSpan[], forged?: ReadonlySet<string>, texts?: Map<BbNode, TextSpan>, unclosed?: string[]): BbNode[] {
   /* Where each text node built so far lies in the input, while the tree is still being made (a node that is merged or split away is dropped from it). */
   const known: Map<BbNode, TextSpan> | undefined = texts ? new Map() : undefined;
   /* The ids as the parser reads a quote's: lowercase. */
@@ -867,7 +868,10 @@ export function parse(input: string, spans?: QuoteSpan[], forged?: ReadonlySet<s
   tagAt = input.length;
   while (stack.length > 1) {
     const f = pop();
-    if (f.kind !== 'literal') finish(f, null);
+    if (f.kind !== 'literal') {
+      unclosed?.push(f.name);
+      finish(f, null);
+    }
   }
   autolinkTree(root.out, known);
   if (texts && known) collectTexts(input, root.out, known, texts);
