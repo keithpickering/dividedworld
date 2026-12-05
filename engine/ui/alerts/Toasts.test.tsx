@@ -66,8 +66,8 @@ beforeEach(() => { window.history.replaceState(null, '', '/'); reduceMotion(true
 afterEach(() => { vi.useRealTimers(); document.documentElement.removeAttribute('data-kb-motion'); });
 
 describe('which kinds toast', () => {
-  test('the design\'s defaults: quotes, cards on yours, traps, rulings, settlements, trophies, lost belts and updates on; followed threads, hints and season news off', () => {
-    expect(Object.entries(TOAST_DEFAULTS).filter(([, on]) => on).map(([k]) => k).sort()).toEqual(['beltBack', 'beltLost', 'cardEnded', 'cardOnYours', 'conduct', 'framed', 'gift', 'quote', 'ruling', 'settlement', 'trapSprang', 'trapStruck', 'trophy', 'update']);
+  test('the design\'s defaults: quotes, mentions, cards on yours, traps, rulings, settlements, trophies, lost belts and updates on; followed threads, hints and season news off', () => {
+    expect(Object.entries(TOAST_DEFAULTS).filter(([, on]) => on).map(([k]) => k).sort()).toEqual(['beltBack', 'beltLost', 'cardEnded', 'cardOnYours', 'conduct', 'framed', 'gift', 'mention', 'quote', 'ruling', 'settlement', 'trapSprang', 'trapStruck', 'trophy', 'update']);
     expect(toastsOn(null, 'quote')).toBe(true);
     expect(toastsOn(null, 'framed')).toBe(true);
     expect(toastsOn(null, 'seasonNews')).toBe(false);
