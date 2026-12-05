@@ -297,6 +297,12 @@ canvas[data-kb-landing='page'] {
   transform: skewX(calc(-1 * var(--kb-button-skew)));
 }
 
+/* The drawing sits inside the disc, not out to its ring: a share of the disc's content box (the SVG's own 100% attributes lose to this). */
+.kb-button-glyph > svg {
+  width: var(--kb-button-glyph-size);
+  height: var(--kb-button-glyph-size);
+}
+
 .kb-button-label {
   display: inline-block;
   transform: skewX(calc(-1 * var(--kb-button-skew)));

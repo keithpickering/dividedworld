@@ -72,6 +72,27 @@ test.describe('forced colors and a theme\'s glyph disc', () => {
   });
 });
 
+test.describe('a glyph inside its disc', () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  test('the drawing is inset from the ring and centered in the disc', async ({ page }) => {
+    await openThread(page);
+    await page.evaluate(() => {
+      const s = document.documentElement.style;
+      s.setProperty('--kb-button-glyph', 'inline-grid');
+      s.setProperty('--kb-button-disc-size', '1.5em');
+      s.setProperty('--kb-button-disc-radius', '999px');
+      s.setProperty('--kb-button-disc-edge', '#000');
+    });
+    const glyph = page.getByRole('button', { name: 'Preview' }).locator('.kb-button-glyph');
+    const box = await glyph.boundingBox();
+    const svg = await glyph.locator('svg').boundingBox();
+    expect(svg!.width, 'the drawing is smaller than the disc, by at least 15%').toBeLessThan(box!.width * 0.85);
+    expect(svg!.x + svg!.width / 2, 'centered across').toBeCloseTo(box!.x + box!.width / 2, 0);
+    expect(svg!.y + svg!.height / 2, 'centered down').toBeCloseTo(box!.y + box!.height / 2, 0);
+  });
+});
+
 test.describe('aria-disabled', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 

@@ -242,6 +242,8 @@
   --kb-button-skew: 0deg;
   --kb-button-glyph: none;
   --kb-button-disc-size: 1em;
+  /* How much of the disc's inside the drawing fills, so it sits clear of the ring (a bare glyph, with no ring, may set 100%). */
+  --kb-button-glyph-size: 80%;
   --kb-button-disc-radius: 0px;
   --kb-button-disc-bg: transparent;
   --kb-button-disc-fg: currentColor;
