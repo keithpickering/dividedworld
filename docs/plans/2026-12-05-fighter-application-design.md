@@ -175,6 +175,13 @@ when edited", and the storage is "something extendable later for fields beyond b
 Weighed: a `bio` column on `character_profiles` (B: each later field costs a migration, a form row, a profile line and
 a digest line); one JSON column (C: the same checks with weaker guarantees).
 
+### 4.1 Pronouns
+
+**Decided** (the owner): a board row on the sheet, the four presets and the custom set both, the picker's custom fields
+drawn in the board's styling ("they're just standard form elements"). `PronounPicker` gains a board look; its logic and
+problems are unchanged. Weighed: the presets only, the custom set left to Edit profile; the picker in the glass dialog
+beside the class (two decisions in one dialog).
+
 ## 5. The masks
 
 - **The code request answers alike for every address.** The form's submission is `requestCode` with the application
@@ -259,8 +266,6 @@ acceptance rather than at submission, and the code step unchanged.
 
 ## Open
 
-- **Pronouns on the form.** New character asks for pronouns, and the form replaces it for the main character. Proposed:
-  a board row with the four presets, the custom set left to Edit profile. To confirm with the owner.
 - **Turnstile** (section 6).
 - **Admin approval** (section 9).
 - **The welcome page** for an account opened with its main character: its button becomes "Go to the board", and its
