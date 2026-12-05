@@ -69,7 +69,7 @@ The Snuckles image's license covers that image only and grants no rights in the 
 The sounds were made with ElevenLabs and are used here under ElevenLabs' terms; they are not offered for reuse.`;
 
 /** The font files, as URLs the bundler gives them, by their path under this folder. */
-const FONT_URLS = import.meta.glob<string>('./fonts/*.woff2', { query: '?url', import: 'default', eager: true });
+const FONT_URLS = import.meta.glob<string>('./fonts/*.{woff2,woff,ttf,otf}', { query: '?url', import: 'default', eager: true });
 
 /**
  * The glass, from glass.json (the contrast guard reads the same file): each font's `file`, a path
