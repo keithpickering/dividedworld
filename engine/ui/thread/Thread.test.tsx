@@ -754,6 +754,18 @@ describe('mentions', () => {
     expect(reply).not.toHaveTextContent('Typed');
   });
 
+  test('while the character is still loading, the typed name is drawn bold with no avatar and no link', async () => {
+    const w = world(2);
+    w.fake.seed.post(w.thread, w.pipe, `hi @[Typed](${w.spritey}) there`);
+    vi.spyOn(w.fake, 'characters').mockImplementation((ids) => (ids.includes(w.spritey) ? new Promise(() => {}) : Promise.resolve([])));
+    open(w);
+    const reply = await screen.findByRole('article', { name: /^Post 3 /u });
+    const m = reply.querySelector('strong.kb-mention')!;
+    expect(m).toHaveTextContent('@Typed');
+    expect(m.querySelector('a')).toBeNull();
+    expect(m.querySelector('.kb-mini')).toBeNull();
+  });
+
   test('an unknown id and an undebuted one draw the same markup: the typed name, bold, no link', async () => {
     const w = world(2);
     const shy = w.fake.seed.character(w.other, 'Shy', 'face', { debuted: false });

@@ -56,7 +56,7 @@ function defaultHead(q: QuoteOf): ReactNode {
 
 const REL = 'noopener noreferrer nofollow ugc';
 
-/** The count of pictures drawn so far in one render, in tree order and quotes included: `data-kb-img` on an image is its place in it, the same numbering `contentOf` (engine/rules/anchor.ts) gives, so a mark attached to an image finds it. An `http:` image is drawn as a link and takes no number. */
+/** What one render carries down the tree: the count of pictures drawn so far, the secret emoji pool and the screen's mention drawing. `n` is in tree order and quotes included: `data-kb-img` on an image is its place in it, the same numbering `contentOf` (engine/rules/anchor.ts) gives, so a mark attached to an image finds it. An `http:` image is drawn as a link and takes no number. */
 interface ImageCount {
   n: number;
   /** The instance's secret emoji by hash (SecretEmoji.tsx), which plain words draw as pictures. */

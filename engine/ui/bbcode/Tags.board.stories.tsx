@@ -140,6 +140,12 @@ export const Mentions: Story = {
   args: { title: MENTION_TITLE },
   parameters: { world: mentionWorld },
 };
+/** The same thread in a column 260px wide, whatever the viewport: the long line breaks before a mention rather than inside it, since the avatar and the name are one unit. */
+export const MentionsNarrow: Story = {
+  args: { title: MENTION_TITLE },
+  parameters: { world: mentionWorld },
+  decorators: [(Story) => <div style={{ width: 260, overflow: 'hidden' }}><Story /></div>],
+};
 /** The quick reply's toolbar with the Quote someone… dialog up. */
 export const QuoteSomeoneDialog: Story = {
   play: async ({ canvasElement }) => { await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Quote someone…' })); },
