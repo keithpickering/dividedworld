@@ -27,6 +27,7 @@ function Parts() {
         <ButtonRow key={size}>
           {KINDS.map((kind) => <GlassButton key={kind} kind={kind} size={size}>{kind} {size}</GlassButton>)}
           <GlassButton kind="secondary" size={size} disabled>Disabled {size}</GlassButton>
+          <GlassButton kind="primary" size={size} disabled>Disabled primary {size}</GlassButton>
           <GlassButton kind="quiet" size={size} to="/log">Link {size}</GlassButton>
         </ButtonRow>
       ))}

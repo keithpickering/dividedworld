@@ -225,6 +225,40 @@ for (const [label, viewport] of SIZES) {
 }
 
 /*
+ * A gradient pseudo-element that a mask or a clip-path cuts is not a full-box opaque panel: the part the mask takes away shows what is under it, so the gatherer
+ * (panelsOf) does not count it as the ground a line stands on. Planted on the line's own element: a plain opaque ::before is counted (the control, so the
+ * plant is known to reach the gatherer's read), and the same one with a mask or a clip is not.
+ */
+test.describe('a masked or clipped pseudo-element is no opaque ground', () => {
+  const PLANT = (extra: string) => `[data-kb-poison]{position:relative !important} [data-kb-poison]::before{content:'';position:absolute;inset:0;background:linear-gradient(rgb(0, 0, 0),rgb(0, 0, 0));${extra}}`;
+  const panelsOfLine = async (page: Page) => {
+    await settled(page);
+    await page.addScriptTag({ content: GATHERER });
+    return page.evaluate(async () => {
+      const el = [...document.querySelectorAll('.kb-glass-page *')].find((e) => [...e.childNodes].some((n) => n.nodeType === 3 && (n.textContent ?? '').includes('A pane')))!;
+      el.setAttribute('data-kb-poison', '');
+      const lines = await (globalThis as Bundled).kbGlassText.gather();
+      return lines.find((l) => l.name.includes('"A pane'))!.panels.length;
+    });
+  };
+  for (const [label, extra] of [['a mask-image', 'mask-image:linear-gradient(black,transparent);-webkit-mask-image:linear-gradient(black,transparent)'], ['a clip-path', 'clip-path:inset(0 60% 0 0)']] as const) {
+    test(`${label} on it`, async ({ page }) => {
+      await open(page, PANES);
+      const base = await panelsOfLine(page);
+      await page.reload();
+      await open(page, PANES);
+      await plant(page, PLANT(''));
+      const plain = await panelsOfLine(page);
+      expect(plain, 'an unmasked opaque pseudo-element is a panel (the plant reaches the read)').toBeGreaterThan(base);
+      await page.reload();
+      await open(page, PANES);
+      await plant(page, PLANT(extra));
+      expect(await panelsOfLine(page), `${label} takes it out of the panels`).toBe(base);
+    });
+  }
+});
+
+/*
  * The calm is drawn outside its element (engine/ui/glass/Calm.tsx, calm.css): the region adds no padding,
  * and the rect the smoke draws for it is blurred by the theme's feather, 60px (the phone's half of it,
  * 30px), and drawn out past the region's box by two blurs on every side, so the falloff lies outside the

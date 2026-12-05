@@ -269,12 +269,17 @@ describe('a control at rest and lit', () => {
     expect(over['background']).toContain('--kb-glass-pane-solid');
     expect(over['backdrop-filter']).toBe('none');
     /* The same face where the browser cannot blur, and under the high key. */
-    expect(declsOf(css, ":root[data-kb-pane-solid] .kb-glass-button:where(:not([data-kb-kind='quiet']))")['background']).toContain('--kb-glass-pane-solid');
-    expect(declsOf(css, ":root[data-kb-contrast='high'] .kb-glass-button:where(:not([data-kb-kind='quiet']))")['background']).toContain('--kb-glass-pane-solid');
+    expect(declsOf(css, ":where(:root[data-kb-pane-solid]) .kb-glass-button:where(:not([data-kb-kind='quiet']))")['background']).toContain('--kb-glass-pane-solid');
+    expect(declsOf(css, ":where(:root[data-kb-contrast='high']) .kb-glass-button:where(:not([data-kb-kind='quiet']))")['background']).toContain('--kb-glass-pane-solid');
   });
 
-  const LIT = ".kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:hover, :focus-visible, :active)";
-  const LIT_ANY = '.kb-glass-lit:is(:hover, :focus-visible, :active)';
+  /* A control that owns its face (`data-kb-own-face`) is never lit by these rules, any more than a disabled or a busy one. */
+  const BUTTON = ".kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face]))";
+  /* The keys and the press light on every device; the pointer lights only on a device that hovers (the same rules again, inside `@media (hover: hover)`). */
+  const LIT = `${BUTTON}:is(:focus-visible, :active)`;
+  const LIT_ANY = '.kb-glass-lit:is(:focus-visible, :active)';
+  const LIT_HOVER = `${BUTTON}:is(:hover)`;
+  const LIT_ANY_HOVER = '.kb-glass-lit:is(:hover)';
 
   test('lit rules name the lit tokens: the shine at the light\'s place over the hi, neon and lo gradient, the neon ink, no filter', () => {
     const d = declsOf(css, `${LIT}::before`);
@@ -290,6 +295,62 @@ describe('a control at rest and lit', () => {
     expect(declsOf(css, LIT_ANY)['color']).toBe('var(--kb-glass-ink-neon)');
   });
 
+  /*
+   * Every `:hover` selector of the lit state stands inside `@media (hover: hover)`, and says what the keys' rule says: a touch screen keeps :hover
+   * on what was last tapped, and that control is not "what the next press does".
+   */
+  test('the pointer lights a control only on a device that hovers, with the same fill as the keys', () => {
+    const raw = fs.readFileSync(path.join(here, 'parts.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const stack: string[] = [];
+    const bare: string[] = [];
+    let head = '';
+    for (const ch of raw) {
+      if (ch === '{') {
+        const h = head.trim();
+        /* A style rule that names :hover, outside every hover query, lights on a touch screen's sticky :hover (a disabled control's edge does not light it). */
+        if (!h.startsWith('@') && h.includes(':hover') && !/^\.kb-glass-button(?::disabled|\[aria-disabled='true'\]):hover/.test(h) && !stack.some((x) => x.startsWith('@media (hover: hover)'))) bare.push(h);
+        stack.push(h);
+        head = '';
+      } else if (ch === '}') { stack.pop(); head = ''; } else if (ch === ';') head = '';
+      else head += ch;
+    }
+    expect(bare, 'a :hover lit rule outside @media (hover: hover)').toEqual([]);
+    for (const [hover, keys] of [[LIT_HOVER, LIT], [LIT_ANY_HOVER, LIT_ANY]] as const) {
+      for (const pseudo of ['', '::before', '::after']) {
+        const h = declsOf(css, `${hover}${pseudo}`);
+        expect(Object.keys(h).length, `${hover}${pseudo} is written`).toBeGreaterThan(0);
+        expect(h, `${hover}${pseudo} says what the keys' rule says`).toEqual(declsOf(css, `${keys}${pseudo}`));
+      }
+    }
+  });
+
+  test('a control that owns its face (gold, Salty) is skipped by the lit rules and draws its own', () => {
+    expect(LIT).toContain('[data-kb-own-face]');
+    expect(css).toMatch(/\bdata-kb-own-face\b/);
+    /* Each of the three owners says so in its markup, and the engine's hook is the one attribute. */
+    const root = path.resolve(here, '..');
+    for (const [file, cls] of [['vending/Vending.tsx', 'kb-vending-buy'], ['vending/PackOpening.tsx', 'kb-opening-gold'], ['cards/PlayForm.tsx', 'type="submit"'], ['cards/play.tsx', 'Stay']] as const) {
+      const src = fs.readFileSync(path.join(root, file), 'utf8');
+      const line = src.split('\n').find((l) => l.includes('<GlassButton') && l.includes(cls));
+      expect(line, `${file} draws the ${cls} button`).toBeDefined();
+      expect(line, `${file}'s ${cls} button owns its face`).toContain('data-kb-own-face');
+    }
+  });
+
+  test('an element that says `.kb-glass-lit` is a stacking context, so its fill and bloom never go behind the pane it stands in', () => {
+    const d = declsOf(sheet('parts.css'), ':where(.kb-glass-lit)');
+    expect(d['position']).toBe('relative');
+    expect(d['isolation']).toBe('isolate');
+  });
+
+  test('the resting solid face is no more specific than the lit and disabled rules drawn over it', () => {
+    for (const key of ["data-kb-pane-solid", "data-kb-contrast='high'"]) {
+      const selector = `:where(:root[${key}]) .kb-glass-button:where(:not([data-kb-kind='quiet']))`;
+      expect(declsOf(css, selector)['background'], selector).toContain('--kb-glass-pane-solid');
+    }
+    expect(css).not.toMatch(/^:root\[data-kb-(?:pane-solid|contrast='high')\] \.kb-glass-button:where\(:not\(\[data-kb-kind='quiet'\]\)\)/m);
+  });
+
   test('one bloom under it, a blurred pseudo-element in the bloom token', () => {
     const d = declsOf(css, `${LIT}::after`);
     expect(d['background']).toBe('var(--kb-glass-bloom)');
@@ -299,7 +360,7 @@ describe('a control at rest and lit', () => {
   });
 
   test(':active is the same, brighter by a step', () => {
-    const a = declsOf(css, ".kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):active::before");
+    const a = declsOf(css, `${BUTTON}:active::before`);
     expect(a['background']).toContain('color-mix(');
     expect(a['background']).toContain('var(--kb-glass-lit-hi)');
   });
@@ -315,7 +376,8 @@ describe('a control at rest and lit', () => {
   });
 
   test('under the high key a lit control is a plain neon fill with the dark ink, no shine and no bloom', () => {
-    const d = declsOf(css, ":root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:hover, :focus-visible, :active)");
+    const d = declsOf(css, `:root[data-kb-contrast='high'] ${LIT}`);
+    expect(declsOf(css, `:root[data-kb-contrast='high'] ${LIT_HOVER}`)).toEqual(d);
     expect(d['background']).toBe('var(--kb-glass-neon)');
     /* The ink is the lit rule's own, which the high key leaves alone. */
     expect(css).toMatch(/:root\[data-kb-contrast='high'\][^{]*::after[^{]*\{[^}]*display:\s*none/);
@@ -370,8 +432,8 @@ describe('every button variant has a visible hover and a focus-visible style', (
   const sheets = [path.join(here, 'parts.css'), path.join(here, 'shell.css'), path.join(here, 'base.css'), path.join(root, 'frame/frame.css'), path.join(root, 'vending/vending.css'), path.join(root, 'characters/characters.css')]
     .map((f) => fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''));
   /* A selector that ends in the lit state's `:is(:hover, :focus-visible, :active)` answers each of the three. */
-  const LIT_STATES = ':is(:hover, :focus-visible, :active)';
-  const expand = (s: string) => (s.endsWith(LIT_STATES) ? [':hover', ':focus-visible', ':active'].map((p) => s.slice(0, -LIT_STATES.length) + p) : [s]);
+  const LIT_STATES: Record<string, string[]> = { ':is(:focus-visible, :active)': [':focus-visible', ':active'], ':is(:hover)': [':hover'] };
+  const expand = (s: string) => { const suffix = Object.keys(LIT_STATES).find((k) => s.endsWith(k)); return suffix ? LIT_STATES[suffix]!.map((p) => s.slice(0, -suffix.length) + p) : [s]; };
   const rules = sheets.flatMap((css) => [...css.matchAll(/([^{}@]+)\{([^{}]*)\}/g)].map((m) => ({ selectors: m[1]!.split(/,(?![^(]*\))/).map((s) => s.replace(/\s+/g, ' ').trim()).flatMap(expand), body: m[2]! })));
   /** The rules whose selector ends in `pseudo` and, without it, selects `el`. */
   const answering = (el: Element, pseudo: ':hover' | ':focus-visible') => rules.filter((r) => r.selectors.some((s) => {

@@ -645,7 +645,7 @@ export function PackOpening({ name, art, cards, note, onClose, returnFocusTo, ha
         </ol>
 
         <motion.div className="kb-opening-actions" {...item(2)}>
-          <GlassButton ref={primary} kind="primary" className="kb-opening-gold" onClick={all ? onClose : () => turnNext()}>{all ? 'Done' : 'Turn the next card'}</GlassButton>
+          <GlassButton ref={primary} kind="primary" className="kb-opening-gold" data-kb-own-face="" onClick={all ? onClose : () => turnNext()}>{all ? 'Done' : 'Turn the next card'}</GlassButton>
           {!all && <GlassButton onClick={turnAll}>Turn all</GlassButton>}
           <GlassButton onClick={onClose}>
             <span className="kb-opening-key" aria-hidden="true" data-kb-key="ESC" />

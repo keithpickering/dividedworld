@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { armCard } from './focus.ts';
 import { OVERLAYS, PAGES, open } from './glass-screens.ts';
 
 /**
@@ -129,6 +130,137 @@ test('moving the pointer from one control to another leaves no third control cha
     const now = await buttonLooks(page);
     const changed = now.map((look, i) => (look === rest[i] ? -1 : i)).filter((i) => i >= 0);
     const under = await page.evaluate((cc) => [...document.querySelectorAll('.kb-glass-page .kb-glass-button')].findIndex((el) => el.contains(document.elementFromPoint(cc.x, cc.y))), c);
+    /* Not vacuous: the control under the pointer was found, and it is the one that changed (so the pointer did reach it and light it). */
+    expect(under, 'the control under the pointer is one of the page\'s buttons').toBeGreaterThanOrEqual(0);
+    expect(changed, 'the control under the pointer changed').toContain(under);
     expect(changed.filter((i) => i !== under), 'a control other than the one under the pointer changed').toEqual([]);
   }
 });
+
+/*
+ * The lit state's cascade (the review of Task 6). A control's resting face, solid under the high key and where the browser cannot blur
+ * (`data-kb-pane-solid`), never outranks the two states drawn over it: a disabled control takes no fill in any key, and a lit one drops
+ * the face for its ::before's fill in every key, forced colors included. A hover is lit only where the device hovers; a touch screen's
+ * sticky :hover is not. Each reads the computed style of the control as the page draws it.
+ */
+const settle = (page: Page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+const noMotion = (page: Page) => page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+const faceOf = (el: Element) => { const cs = getComputedStyle(el); return { image: cs.backgroundImage, color: cs.backgroundColor, shadow: cs.boxShadow }; };
+const KEYS = [['the high key', 'data-kb-contrast', 'high'], ['solid panes', 'data-kb-pane-solid', '']] as const;
+
+for (const [label, attr, value] of KEYS) {
+  for (const kind of ['secondary', 'primary']) {
+    test(`a disabled ${kind} control takes no fill under ${label}`, async ({ page }) => {
+      await openParts(page);
+      await page.evaluate(([a, v]) => document.documentElement.setAttribute(a!, v!), [attr, value]);
+      await settle(page);
+      const disabled = page.locator(`.kb-glass-page .kb-glass-button[data-kb-kind="${kind}"]:disabled`).first();
+      await expect(disabled).toBeVisible();
+      const face = await disabled.evaluate(faceOf);
+      expect(face.image, 'a disabled control has no background image').toBe('none');
+      expect(face.color, 'a disabled control has no background color').toBe('rgba(0, 0, 0, 0)');
+      await disabled.hover({ force: true });
+      await settle(page);
+      expect((await disabled.evaluate(faceOf)).image, 'nor under the pointer').toBe('none');
+    });
+  }
+}
+
+for (const [label, attr, value] of [['solid panes', 'data-kb-pane-solid', ''], ['the page as it is', 'data-kb-x', '']] as const) {
+  for (const forced of [false, true]) {
+    test(`a lit control drops its resting face under ${label}${forced ? ' in forced colors' : ''}`, async ({ page }) => {
+      await page.emulateMedia({ forcedColors: forced ? 'active' : 'none' });
+      await openParts(page);
+      await noMotion(page);
+      await page.evaluate(([a, v]) => document.documentElement.setAttribute(a!, v!), [attr, value]);
+      const primary = page.locator('.kb-glass-page .kb-glass-button[data-kb-kind="primary"]:not(:disabled):not([aria-busy])').first();
+      const box = (await primary.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await settle(page);
+      const face = await primary.evaluate(faceOf);
+      /* Forced colors computes each layer of an image it will not draw to `none` and keeps the layers, so a face of two reads "none, none". */
+      expect(face.image.split(', ').every((layer) => layer === 'none'), `the resting face is gone while lit (${face.image})`).toBe(true);
+      if (forced) {
+        const highlight = await page.evaluate(() => { const p = document.createElement('i'); p.style.backgroundColor = 'Highlight'; document.body.append(p); const c = getComputedStyle(p).backgroundColor; p.remove(); return c; });
+        expect(face.color, 'forced colors draws the system highlight').toBe(highlight);
+      }
+      else expect(await primary.evaluate((el) => getComputedStyle(el, '::before').content), 'the neon fill is drawn').toBe('""');
+    });
+  }
+}
+
+/** A device that cannot hover (a touch screen) keeps the browser's sticky :hover after a tap; lit is for what the next press does, so it is not lit by it. */
+test.describe('a touch screen', () => {
+  test.use({ hasTouch: true, isMobile: true });
+  test('is not lit by a sticky :hover, but is by the keys', async ({ page }) => {
+    await openParts(page);
+    await noMotion(page);
+    expect(await page.evaluate(() => matchMedia('(hover: none)').matches), 'the page is emulated as a device that cannot hover').toBe(true);
+    const secondary = page.locator('.kb-glass-page .kb-glass-button[data-kb-kind="secondary"]:not(:disabled):not([aria-busy])').first();
+    await secondary.scrollIntoViewIfNeeded();
+    const box = (await secondary.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await settle(page);
+    expect(await secondary.evaluate((el) => el.matches(':hover')), 'the browser keeps :hover on it').toBe(true);
+    expect(await secondary.evaluate((el) => getComputedStyle(el, '::before').content), 'but it is not lit').toBe('none');
+    await page.mouse.move(0, 0);
+    await page.keyboard.press('Tab');
+    await secondary.focus();
+    await page.keyboard.press('Shift');
+    await settle(page);
+    expect(await secondary.evaluate((el) => getComputedStyle(el, '::before').content), 'a key focus lights it').toBe('""');
+  });
+});
+
+/*
+ * A control that owns its face (`data-kb-own-face`) is not given the neon fill: gold is for the ready and earned, and Salty pink is for a
+ * press that costs (the design's section 8), so the cyan fill (the lit state of an ordinary control) would paint over the color that says so. The
+ * control's own CSS gives it a brighter form when lit.
+ */
+const OWN_FACE: readonly { name: string; open: (page: Page) => Promise<void>; control: string }[] = [
+  {
+    name: 'the Vending Machine\'s Buy',
+    open: async (page) => { await page.goto('/?fixture=boards&moment=07-vending'); await page.getByRole('button', { name: 'Buy Whoops!, 1.00 orb, common Move' }).click({ timeout: 10_000 }); },
+    control: '.kb-vending-buy',
+  },
+  {
+    name: 'the play form\'s Play',
+    open: async (page) => {
+      await page.goto('/?fixture=boards&moment=05-cards');
+      await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click();
+      await armCard(page, /^Whoops!, Salty\b/);
+      await page.getByRole('button', { name: /^Play Whoops! on post \d+$/u }).last().click();
+      await expect(page.getByRole('dialog', { name: 'Whoops!' })).toBeVisible();
+    },
+    control: '.kb-play-dialog .kb-glass-button[data-kb-kind="primary"]',
+  },
+  {
+    name: 'the pack opening\'s gold button',
+    open: async (page) => {
+      await page.goto('/?fixture=boards&story=boards-booster-packs--machine');
+      await page.getByRole('button', { name: /^Buy Booster, 3\.00 orbs/ }).click();
+      await page.getByRole('button', { name: 'Buy Booster · 3.00' }).click();
+      await expect(page.getByRole('dialog', { name: 'Opening a Booster' })).toBeVisible();
+    },
+    control: '.kb-opening-gold',
+  },
+];
+for (const c of OWN_FACE) {
+  test(`${c.name} is lit in its own colors, not given the neon fill`, async ({ page }) => {
+    test.setTimeout(60_000);
+    await c.open(page);
+    await noMotion(page);
+    const control = page.locator(c.control).first();
+    await expect(control).toBeEnabled({ timeout: 15_000 });
+    await control.scrollIntoViewIfNeeded();
+    await unhovered(page);
+    const rest = await control.evaluate(faceOf);
+    const box = (await control.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await settle(page);
+    const pseudos = await control.evaluate((el) => ['::before', '::after'].map((p) => getComputedStyle(el, p).content));
+    expect(pseudos, 'no neon fill and no cyan bloom under it').toEqual(['none', 'none']);
+    const lit = await control.evaluate(faceOf);
+    expect(`${lit.color}|${lit.shadow}`, 'it still answers the pointer, in its own colors').not.toBe(`${rest.color}|${rest.shadow}`);
+  });
+}

@@ -624,6 +624,19 @@
   box-shadow: 0 0 28px color-mix(in srgb, var(--kb-glass-salty) 70%, transparent);
 }
 
+/* Lit, in Salty's own colors: it brightens and its glow widens (the glass parts skip it, `data-kb-own-face`; glass/parts.css). */
+.kb-play-dialog .kb-glass-button[data-kb-kind='primary']:is(:focus-visible, :active):not(:disabled, [aria-busy='true']) {
+  background: color-mix(in srgb, var(--kb-glass-salty) 80%, var(--kb-glass-text-hi));
+  box-shadow: 0 0 40px color-mix(in srgb, var(--kb-glass-salty) 90%, transparent);
+}
+
+@media (hover: hover) {
+  .kb-play-dialog .kb-glass-button[data-kb-kind='primary']:hover:not(:disabled, [aria-busy='true']) {
+    background: color-mix(in srgb, var(--kb-glass-salty) 80%, var(--kb-glass-text-hi));
+    box-shadow: 0 0 40px color-mix(in srgb, var(--kb-glass-salty) 90%, transparent);
+  }
+}
+
 .kb-play-dialog .kb-glass-button[data-kb-kind='secondary'] {
   /* On the sheet, so its words stand on a panel as solid as a calm where the play's smoke is brightest. */
   background: var(--kb-glass-sheet);

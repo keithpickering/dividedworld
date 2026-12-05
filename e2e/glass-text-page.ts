@@ -234,7 +234,9 @@ function calmOf(el: Element, holder: Element, rects: ReadonlyMap<Element, Elemen
  * The panels between `el` and the surface's element. On each element the topmost drawn background
  * is the one the text stands on: a positioned `::after` or `::before` with a background (a cut
  * panel's, base.css) is drawn over the element's own (the cut panel's border color), so it is read
- * in its place; a lit control's fill (parts.css) is the `::before` over its bloom.
+ * in its place; a lit control's fill (parts.css) is the `::before` over its bloom. The element's own resting face (a control's gradient fill, parts.css) is not
+ * read here: it is the `control` pane's, whose contrast the guard holds (tools/check-glass-contrast.mjs holds a control's body text at 4.5:1 against the pane's
+ * worst pixel, blurred and solid), so a resting control's line is judged against that pane (`pane`, above) and not as a panel.
  */
 function panelsOf(el: Element, holder: Element): Backing[] {
   const out: Backing[] = [];
@@ -243,6 +245,8 @@ function panelsOf(el: Element, holder: Element): Backing[] {
     const pseudo = (['::after', '::before'] as const)
       .map((p) => getComputedStyle(a!, p))
       .filter((ps) => drawn(ps) && (ps.position === 'absolute' || ps.position === 'fixed'))
+      /* Fail closed: a pseudo-element cut by a mask or a clip is not a full-box opaque panel (what the cut takes away shows what is under it), so it is not ground. */
+      .filter((ps) => (ps.maskImage || 'none') === 'none' && (ps.webkitMaskImage || 'none') === 'none' && ps.clipPath === 'none')
       /* A lit control's fill is a gradient (parts.css), read at the opacity of the layer under the light's highlight. */
       .map((ps) => ({ ps, alpha: Math.max(parseColor(ps.backgroundColor)?.[3] ?? 0, gradientFillOpacity(ps.backgroundImage)) }))
       .filter(({ alpha }) => alpha > 0)

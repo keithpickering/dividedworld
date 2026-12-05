@@ -166,7 +166,11 @@ export function gradientFillOpacity(backgroundImage: string): number {
   layers.push(backgroundImage.slice(from));
   const bottom = layers[layers.length - 1]!.trim();
   if (!/gradient\(/.test(bottom)) return 0;
-  const colors = [...bottom.matchAll(/rgba?\([^)]*\)|color\(srgb[^)]*\)/g)].map((m) => parseColor(m[0]));
+  const read = /rgba?\([^)]*\)|color\(srgb[^)]*\)/g;
+  const colors = [...bottom.matchAll(read)].map((m) => parseColor(m[0]));
+  /* Fail closed: a color in a notation the parser does not read (oklch, lab, hwb, hsl, color(display-p3 …), a hex, a keyword) is not skipped, which would leave
+     a translucent stop out and read the layer as opaque; the fill is then not counted as ground. */
+  if (/#[0-9a-f]{3,8}\b|\b(?:oklch|oklab|lab|lch|hwb|hsla?|color|color-mix|light-dark|transparent|currentcolor)\b/i.test(bottom.replace(read, ''))) return 0;
   if (colors.length === 0 || colors.some((c) => c === null)) return 0;
   return Math.min(...colors.map((c) => c![3]));
 }

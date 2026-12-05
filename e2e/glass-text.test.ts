@@ -440,6 +440,13 @@ describe('the opacity of a gradient fill (a lit control\'s)', () => {
   test('a poison: a bottom layer with a translucent stop is not an opaque fill', () => {
     expect(gradientFillOpacity('linear-gradient(rgb(88, 236, 255), rgba(25, 227, 255, 0.4))')).toBe(0.4);
   });
+  /* A computed color the parser does not read must not be skipped over: a layer of a translucent stop in one and an opaque rgb stop would read 1 (opaque). */
+  for (const stop of ['oklch(0.7 0.1 200 / 0.3)', 'oklab(0.7 0.1 0.1 / 0.3)', 'lab(70 10 10 / 0.3)', 'lch(70 10 200 / 0.3)', 'hwb(200 10% 10% / 0.3)', 'color(display-p3 0.5 0.9 1 / 0.3)', 'hsl(200 50% 50% / 0.3)', '#0ff4']) {
+    test(`a poison: a gradient with an unparsed stop (${stop}) is not read as opaque`, () => {
+      expect(gradientFillOpacity(`linear-gradient(${stop}, rgb(88, 236, 255))`)).toBe(0);
+      expect(gradientFillOpacity(`linear-gradient(rgb(88, 236, 255), ${stop})`)).toBe(0);
+    });
+  }
   test('a poison: a lone translucent highlight, or no gradient, is no fill', () => {
     expect(gradientFillOpacity('radial-gradient(circle at 1px 2px, rgba(255, 255, 255, 0.5), rgba(0, 0, 0, 0) 120px)')).toBe(0);
     expect(gradientFillOpacity('none')).toBe(0);
