@@ -33,7 +33,7 @@ sessions ahead, and a session that takes up one of those areas starts from them.
   instance's content into the engine (CLAUDE.md, "KayfaBB never knows which instance it runs").
 - **Screens.** A plan that adds a screen or a flow first says which world it is in
   (`docs/plans/2026-10-29-two-worlds-design.md`): the board, the arena, in the house style (a 2003 BBCode message
-  board: Verdana and Courier, black and white, color only on the game's own pieces), or the glass, the game's own
+  board: Verdana and Courier, the House theme's sky blue and slate, the game's own pieces in their own colors), or the glass, the game's own
   interface (the smoky neon look of the boards in `docs/research/2026-10-29-two-worlds/`, plain and never in
   character, with text by the game rules of that design's section 4). It designs the screen with the owner in that
   world's look. Once impeccable is installed, its `shape` step runs with the owner, briefed on that look, and the
