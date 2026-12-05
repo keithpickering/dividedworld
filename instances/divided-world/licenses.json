@@ -182,6 +182,21 @@
   },
   {
     "files": [
+      "ui/fonts/PT_Sans-Web-Bold.ttf",
+      "ui/fonts/PT_Sans-Web-Regular.ttf"
+    ],
+    "maker": "ParaType Ltd.",
+    "terms": {
+      "name": "SIL Open Font License 1.1",
+      "url": "https://openfontlicense.org"
+    },
+    "work": "PT Sans",
+    "source": "https://github.com/google/fonts/tree/main/ofl/ptsans",
+    "licenseFile": "OFL.txt",
+    "note": "Copyright (c) 2010, ParaType Ltd., with Reserved Font Names \"PT Sans\" and \"ParaType\", as ui/fonts/OFL.txt names. The files are ParaType's own, unmodified, so they keep the reserved name."
+  },
+  {
+    "files": [
       "ui/public/mail/fonts/Anton-Regular.woff2"
     ],
     "maker": "The Anton Project Authors",
