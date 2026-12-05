@@ -87,7 +87,7 @@ function BoardPreview({ tokens }: { readonly tokens: ThemePreview }) {
       <div className="kb-tp-banner"><b>{ui.copy.siteName.split(/(\s+)/u).map((part, i) => (part.trim() === '' ? part : <span key={i} className="kb-tp-word">{part}</span>))}</b><i /></div>
       <div className="kb-tp-nav"><span>Index</span><span>General</span><span>Announcements</span></div>
       <div className="kb-tp-title">General</div>
-      <div className="kb-tp-btn">Start a thread</div>
+      <div className="kb-tp-btn"><span>Start a thread</span></div>
       <div className="kb-tp-table">
         <div className="kb-tp-h"><span /><span>Thread</span><span>Replies</span><span>Last post</span></div>
         {SAMPLE.map((r, i) => (

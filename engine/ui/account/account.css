@@ -772,6 +772,12 @@
   box-shadow: 1px 1px 2px color-mix(in srgb, var(--tp-fg) 35%, transparent);
 }
 
+/* The label stands upright inside a skewed button, as the board's does. */
+.kb-tp-btn > span {
+  display: inline-block;
+  transform: skewX(calc(-1 * var(--tp-button-skew, 0deg)));
+}
+
 .kb-tp-table {
   display: grid;
   /* One grid for the head and every row, so the columns line up and each is as wide as its words need at any text size (the board's 26, 60 and 150px are the least). */

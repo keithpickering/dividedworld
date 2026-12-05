@@ -114,6 +114,21 @@ describe('the period tokens are held where they paint', () => {
     expect(contrastFailures(engine, ':root { --kb-button-disc-bg: #222222; --kb-button-fg: #ffffff; --kb-button-bg: #444444; }').some((f) => f.includes('on its disc'))).toBe(false);
   });
 
+  test('a disc that fails only in dark mode is reported for dark', () => {
+    const failures = contrastFailures(engine, ':root { --kb-button-disc-bg: #ffffff; --kb-button-fg: #000000; }\n:root[data-kb-mode="dark"] { --kb-button-disc-bg: #222222; --kb-button-fg: #2a2a2a; }');
+    expect(failures.some((f) => f.startsWith('dark: a button glyph on its disc'))).toBe(true);
+    expect(failures.some((f) => f.startsWith('light: a button glyph on its disc'))).toBe(false);
+  });
+
+  test('a disc ground that is transparent through a var() chain is not held', () => {
+    expect(contrastFailures(engine, ':root { --kb-disc-none: transparent; --kb-button-disc-bg: var(--kb-disc-none); --kb-button-fg: #fefefe; }').some((f) => f.includes('on its disc'))).toBe(false);
+  });
+
+  test('a disc ground that cannot be resolved is reported as unreadable, not skipped', () => {
+    const failures = contrastFailures(engine, ':root { --kb-button-disc-bg: var(--kb-no-such); }');
+    expect(failures.some((f) => f.includes('a button glyph on its disc') && f.includes('cannot be read'))).toBe(true);
+  });
+
   test('a sheet with no disc face is not held to a disc', () => {
     expect(contrastFailures(engine, ':root { --kb-button-disc-fg: #fefefe; --kb-bg: #ffffff; }').some((f) => f.includes('on its disc'))).toBe(false);
     expect(contrastFailures(engine).some((f) => f.includes('on its disc'))).toBe(false);

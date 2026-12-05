@@ -148,29 +148,58 @@ const SCENE_LAYER = /^url\(\s*(["'])data:image\/svg\+xml,.*\1\s*\)\s*(.*)$/is;
 const SKEW_LIMIT = 20;
 
 /**
- * The period tokens' own limits (the period themes design, section 3), read from one block's declarations in order.
- * A scene is a strip along the banner's foot: it sets its clear (the tallest the strip stands, a plain pixel length), and every
- * layer is an inline SVG with a position and a size whose height is a pixel length within the clear, so no part of a scene can
- * stand behind the words, where the contrast check cannot hold it. A display token holds only a display the engine reads.
- * The skew is held to a slant a button can still be read in.
+ * The period tokens' own limits (the period themes design, section 3), read from one block's declarations in order: a display token
+ * holds only a display the engine reads, and the skew is held to a slant a button can still be read in. `lineAt` maps a
+ * declaration's offset in the block to its line. The scene is held per mode, by `sceneFaults`.
  */
-function periodFaults(decls, line, file, out) {
-  const own = new Map(decls);
-  const say = (why) => out.push({ file, line, why });
-  for (const name of DISPLAY_TOKENS) {
-    const v = own.get(name);
-    if (v !== undefined && !DISPLAYS.has(v)) say(`${name}: ${v} is not none, inline-grid or inline-block, the displays its slot is drawn in`);
+function periodFaults(decls, lineAt, file, out) {
+  for (const [name, value, at] of decls) {
+    const say = (why) => out.push({ file, line: lineAt(at), why });
+    if (DISPLAY_TOKENS.includes(name) && !DISPLAYS.has(value)) say(`${name}: ${value} is not none, inline-grid or inline-block, the displays its slot is drawn in`);
+    if (name === '--kb-button-skew') {
+      const m = value.match(/^(-?\d*\.?\d+)deg$/);
+      if (!m || Math.abs(parseFloat(m[1])) > SKEW_LIMIT) say(`--kb-button-skew: ${value} is not an angle in degrees between -${SKEW_LIMIT}deg and ${SKEW_LIMIT}deg`);
+    }
   }
-  const skew = own.get('--kb-button-skew');
-  if (skew !== undefined) {
-    const m = skew.match(/^(-?\d*\.?\d+)deg$/);
-    if (!m || Math.abs(parseFloat(m[1])) > SKEW_LIMIT) say(`--kb-button-skew: ${skew} is not an angle in degrees between -${SKEW_LIMIT}deg and ${SKEW_LIMIT}deg`);
+}
+
+/** A value's tokens split on spaces outside parentheses and quotes. */
+function spaceTokens(text) {
+  const tokens = [];
+  let depth = 0, quote = '', cur = '';
+  for (const c of text) {
+    if (quote) { cur += c; if (c === quote) quote = ''; continue; }
+    if (c === '"' || c === "'") { quote = c; cur += c; continue; }
+    if (c === '(') depth++;
+    if (c === ')') depth--;
+    if (/\s/.test(c) && depth <= 0) { if (cur) tokens.push(cur); cur = ''; } else cur += c;
   }
-  const scene = own.get('--kb-banner-scene');
+  if (cur) tokens.push(cur);
+  return tokens;
+}
+
+const ZERO = /^0*\.?0+(px|%)?$/;
+/** Whether a background position stands at the banner's foot: `bottom` (with a zero offset if one follows it), or `<x> 100%`. */
+function atFoot(position) {
+  const t = spaceTokens(position.toLowerCase());
+  if (t.length === 0 || t.length > 4 || t.includes('top')) return false;
+  const i = t.indexOf('bottom');
+  if (i === -1) return t.length === 2 && /^\d*\.?\d+%$/.test(t[1]) && parseFloat(t[1]) === 100;
+  const next = t[i + 1];
+  return next === undefined || !/^[-+.\d]/.test(next) || ZERO.test(next);
+}
+const REPEATS = new Set(['repeat-x', 'no-repeat', 'repeat no-repeat', 'space no-repeat', 'round no-repeat', 'no-repeat no-repeat']);
+
+/**
+ * The scene of one mode, as it applies there (`scene` and `clear` the mode's effective values, a block's own over the root's). A
+ * scene is a strip along the banner's foot: it sets its clear (the tallest the strip stands, a plain pixel length), and every layer
+ * is an inline SVG at the foot, repeating no further than across, with a size whose height is a pixel length within the clear, so
+ * no part of a scene can stand behind the words, where the contrast check cannot hold it.
+ */
+function sceneFaults(scene, clearText, say) {
   if (scene === undefined || scene.trim() === 'none') return;
-  const clearText = own.get('--kb-banner-scene-clear');
   const clear = clearText === undefined ? null : clearText.match(PX);
-  if (clearText === undefined) say('--kb-banner-scene is set without --kb-banner-scene-clear in the same block; the clear says how tall the strip stands, and the words are held clear of it');
+  if (clearText === undefined) say('--kb-banner-scene is set without --kb-banner-scene-clear in the same block or the root; the clear says how tall the strip stands, and the words are held clear of it');
   else if (!clear) say(`--kb-banner-scene-clear: ${clearText} is not a plain pixel length`);
   let at = 0;
   for (let n = 1; at <= scene.length; n++) {
@@ -180,17 +209,19 @@ function periodFaults(decls, line, file, out) {
     const m = layer.match(SCENE_LAYER);
     if (!m) { say(`--kb-banner-scene: layer ${n} is not an inline SVG (url("data:image/svg+xml,...")); a gradient or a color cannot be shown to stay clear of the words`); continue; }
     const parts = m[2].replace(/\s+/g, ' ').trim().split('/');
-    const size = parts.length === 2 ? parts[1].trim().split(' ') : [];
-    const height = size[1];
-    if (parts.length !== 2 || parts[0].trim() === '' || size.length < 2) say(`--kb-banner-scene: layer ${n} has no position and size ("0 100% / 200px 20px"), so its height is not known to be within the clear`);
-    else if (!height || !PX.test(height)) say(`--kb-banner-scene: layer ${n}'s size height ${height ?? ''} is not a pixel length`);
+    const size = parts.length === 2 ? spaceTokens(parts[1]) : [];
+    if (parts.length !== 2 || parts[0].trim() === '' || size.length < 2) { say(`--kb-banner-scene: layer ${n} has no position and size ("0 100% / 200px 20px"), so its height is not known to be within the clear`); continue; }
+    const [, height, ...tail] = size;
+    if (!atFoot(parts[0])) say(`--kb-banner-scene: layer ${n}'s position ${parts[0].trim()} is not the banner's foot (bottom, or "<x> 100%"), so it could stand behind the words`);
+    if (!REPEATS.has(tail.join(' ').toLowerCase())) say(`--kb-banner-scene: layer ${n} ends with "${tail.join(' ')}"; it must repeat across only (repeat-x or no-repeat), since the default repeat tiles the strip up behind the words`);
+    if (!PX.test(height)) say(`--kb-banner-scene: layer ${n}'s size height ${height} is not a plain pixel length (like 20px), so its height is not known to be within the clear`);
     else if (clear && parseFloat(height) > parseFloat(clear[1])) say(`--kb-banner-scene: layer ${n} is ${height} tall, taller than the ${clearText} clear, so it could stand behind the words`);
   }
 }
 
 /** Faults of one rule's declarations. */
 function declarationFaults(body, at, lineOf, file, out) {
-  periodFaults(declarationsOf(body), lineOf(at), file, out);
+  periodFaults(declarationsOf(body), (i) => lineOf(at + i), file, out);
   let i = 0;
   while (i < body.length) {
     const semi = scanTo(body, i, [';']);
@@ -220,7 +251,7 @@ function declarationFaults(body, at, lineOf, file, out) {
   }
 }
 
-/** A rule body's declarations in order, as `[name, value]`; the value keeps its text, minus a trailing `!important`. */
+/** A rule body's declarations in order, as `[name, value, offset]`; the value keeps its text, minus a trailing `!important`, and the offset is where the declaration starts in the body. */
 function declarationsOf(body) {
   const out = [];
   let i = 0;
@@ -228,10 +259,12 @@ function declarationsOf(body) {
     const semi = scanTo(body, i, [';']);
     const end = semi === -1 ? body.length : semi;
     const decl = body.slice(i, end);
+    const lead = decl.length - decl.trimStart().length;
+    const start = i + lead;
     i = end + 1;
     const colon = decl.indexOf(':');
     if (colon === -1) continue;
-    out.push([decl.slice(0, colon).trim(), decl.slice(colon + 1).replace(/!\s*important\s*$/i, '').trim()]);
+    out.push([decl.slice(0, colon).trim(), decl.slice(colon + 1).replace(/!\s*important\s*$/i, '').trim(), start]);
   }
   return out;
 }
@@ -245,7 +278,13 @@ function declarationsOf(body) {
  * @param {string} raw the stylesheet's text
  */
 export function themeBlocks(raw) {
-  const text = withoutComments(raw);
+  const at = blocksAt(withoutComments(raw));
+  const plain = (map) => new Map([...map].map(([name, { value }]) => [name, value]));
+  return { root: plain(at.root), light: plain(at.light), dark: plain(at.dark) };
+}
+
+/** `themeBlocks` over comment-free text, each token as `{ value, at }`, `at` its declaration's offset in the text. */
+function blocksAt(text) {
   const blocks = { root: new Map(), light: new Map(), dark: new Map() };
   const rules = (from, to, inMedia) => {
     let i = from;
@@ -258,7 +297,7 @@ export function themeBlocks(raw) {
       if (!inMedia && sel.startsWith('@')) rules(stop + 1, close, true);
       else {
         const target = inMedia ? blocks.dark : sel === ':root' ? blocks.root : sel === ':root[data-kb-mode="dark"]' ? blocks.dark : sel === ':root[data-kb-mode="light"]' ? blocks.light : null;
-        if (target) for (const [name, value] of declarationsOf(text.slice(stop + 1, close))) target.set(name, value);
+        if (target) for (const [name, value, at] of declarationsOf(text.slice(stop + 1, close))) target.set(name, { value, at: stop + 1 + at });
       }
       i = close + 1;
     }
@@ -320,6 +359,18 @@ export function themeFaults(files) {
       }
     };
     rules(0, text.length, false);
+
+    /* The scene is judged as each mode shows it: the root's tokens with that mode's block laid over. */
+    const blocks = blocksAt(text);
+    const rootScene = blocks.root.get('--kb-banner-scene')?.value, rootClear = blocks.root.get('--kb-banner-scene-clear')?.value;
+    for (const mode of ['root', 'light', 'dark']) {
+      const eff = new Map([...blocks.root, ...(mode === 'root' ? [] : blocks[mode])]);
+      const scene = eff.get('--kb-banner-scene'), clear = eff.get('--kb-banner-scene-clear');
+      if (!scene || (mode !== 'root' && scene.value === rootScene && clear?.value === rootClear)) continue;
+      const line = lineOf(scene.at);
+      const where = mode === 'root' ? '' : ` (in ${mode} mode)`;
+      sceneFaults(scene.value, clear?.value, (why) => out.push({ file, line, why: why + where }));
+    }
   }
   return out;
 }

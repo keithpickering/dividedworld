@@ -358,15 +358,18 @@ export function contrastFailures(...sheets: string[]): string[] {
       catch (e) { failures.push(`${mode}: ${what} (${fg} on ${bg}) cannot be read: ${(e as Error).message}`); continue; }
       if (got < least) failures.push(`${mode}: ${what} (${fg} ${tokens[fg]} on ${bg} ${tokens[bg]}) is ${got.toFixed(2)}:1 at its worst stop, needs ${least}:1`);
     }
-    const disc = tokens[DISC_PAIR.bg] === undefined ? undefined : resolveOrNull(tokens, DISC_PAIR.bg);
-    if (disc !== undefined && disc !== null && disc.trim().toLowerCase() !== 'transparent') {
-      const inkName = tokens[DISC_PAIR.fg] === undefined || resolveOrNull(tokens, DISC_PAIR.fg)?.trim().toLowerCase() === 'currentcolor' ? '--kb-button-fg' : DISC_PAIR.fg;
-      if (!tokens[inkName]) failures.push(`${mode}: ${DISC_PAIR.what} needs ${inkName}, which no stylesheet sets`);
-      else {
-        try {
-          const got = worstRatio(tokens, inkName, DISC_PAIR.bg);
-          if (got < DISC_PAIR.least) failures.push(`${mode}: ${DISC_PAIR.what} (${inkName} ${tokens[inkName]} on ${DISC_PAIR.bg} ${tokens[DISC_PAIR.bg]}) is ${got.toFixed(2)}:1 at its worst stop, needs ${DISC_PAIR.least}:1`);
-        } catch (e) { failures.push(`${mode}: ${DISC_PAIR.what} (${inkName} on ${DISC_PAIR.bg}) cannot be read: ${(e as Error).message}`); }
+    if (tokens[DISC_PAIR.bg] !== undefined) {
+      const disc = resolveOrNull(tokens, DISC_PAIR.bg);
+      if (disc === null) failures.push(`${mode}: ${DISC_PAIR.what} (${DISC_PAIR.fg} on ${DISC_PAIR.bg}) cannot be read: ${DISC_PAIR.bg} ${tokens[DISC_PAIR.bg]} does not resolve to a color`);
+      else if (disc.trim().toLowerCase() !== 'transparent') {
+        const inkName = tokens[DISC_PAIR.fg] === undefined || resolveOrNull(tokens, DISC_PAIR.fg)?.trim().toLowerCase() === 'currentcolor' ? '--kb-button-fg' : DISC_PAIR.fg;
+        if (!tokens[inkName]) failures.push(`${mode}: ${DISC_PAIR.what} needs ${inkName}, which no stylesheet sets`);
+        else {
+          try {
+            const got = worstRatio(tokens, inkName, DISC_PAIR.bg);
+            if (got < DISC_PAIR.least) failures.push(`${mode}: ${DISC_PAIR.what} (${inkName} ${tokens[inkName]} on ${DISC_PAIR.bg} ${tokens[DISC_PAIR.bg]}) is ${got.toFixed(2)}:1 at its worst stop, needs ${DISC_PAIR.least}:1`);
+          } catch (e) { failures.push(`${mode}: ${DISC_PAIR.what} (${inkName} on ${DISC_PAIR.bg}) cannot be read: ${(e as Error).message}`); }
+        }
       }
     }
     const factorName = '--kb-button-pressed-brightness';
