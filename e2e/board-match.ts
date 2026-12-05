@@ -63,6 +63,11 @@ export interface Landmark {
    * held to it, and the rest of its type to the board's.
    */
   readonly buildSize?: number;
+  /**
+   * A CSS selector for the build's element whose whole text is this landmark's words, for a text the build wraps in an inner span (a Chrome button's label, a
+   * skewed button's upright label): `getByText` lands on the innermost element, the label, where the board's box is the button. Only with role `text`.
+   */
+  readonly buildSelector?: string;
 }
 
 export interface BoardManifest {

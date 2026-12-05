@@ -197,7 +197,7 @@ function Actions({ act, about, canEdit, editing, onEdit, editButton, spinOrigin,
     <>
       <footer className="kb-act-foot" data-kb-cell="actions">
         <div className="kb-act-links kb-small">
-          {quotable && <BoardButton glyph="quote" size="small" onClick={() => quote(act)}>Quote</BoardButton>}
+          {quotable && <BoardButton glyph="quote" type="button" size="small" onClick={() => quote(act)}>Quote</BoardButton>}
           <BoardButton
             glyph="spin" ref={spinButton} type="button" size="small" aria-expanded={spinning} aria-controls={`spin-${act.id}`}
             onClick={() => setSpinOrigin(spinning ? null : { id: act.id, label: act.seq === null ? null : `post ${act.seq}`, opener: spinButton.current })}

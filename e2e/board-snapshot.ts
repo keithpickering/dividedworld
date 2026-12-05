@@ -108,7 +108,12 @@ function locate(page: Page, landmark: Landmark, side: 'board' | 'build', found: 
   const role = side === 'build' ? landmark.buildRole ?? landmark.role : landmark.role;
   /* A text's own words are read raw, so the markup's line breaks and indents around and between them are spaces. The side's own role decides it, so a part the board
      drew as bare text can be a role in the build (the phone's class row: the board's one card, found by its hurt's words, and the build's Class group). */
-  if (role === 'text') return root.getByText(new RegExp(`^\\s*${name.trim().split(/\s+/).map(escapeRegExp).join('\\s+')}\\s*$`, 'i')).nth(nth);
+  if (role === 'text') {
+    const words = new RegExp(`^\\s*${name.trim().split(/\s+/).map(escapeRegExp).join('\\s+')}\\s*$`, 'i');
+    /* The build's own element, where the words sit in an inner span that getByText would stop at. */
+    if (side === 'build' && landmark.buildSelector) return root.locator(landmark.buildSelector).filter({ hasText: words }).nth(nth);
+    return root.getByText(words).nth(nth);
+  }
   return root.getByRole(role as Parameters<Page['getByRole']>[0], { name: whole }).nth(nth);
 }
 

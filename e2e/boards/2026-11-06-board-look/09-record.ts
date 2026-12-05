@@ -29,7 +29,7 @@ const manifest: BoardManifest = {
     { id: 'crumb-name', role: 'link', name: 'Spritey', buildShift: { y: 8.1 } },
     { id: 'title', role: 'heading', name: 'Spritey’s public record', buildShift: { y: 35.6 } },
     { id: 'kinds', role: 'navigation', name: 'Kind of row', type: false, buildShift: { y: 38.6 } },
-    { id: 'kind-all', role: 'text', name: 'All', within: 'kinds', origin: 'kinds', buildSize: BUTTON_SIZE },
+    { id: 'kind-all', role: 'text', name: 'All', buildSelector: '.kb-record-kind', within: 'kinds', origin: 'kinds', buildSize: BUTTON_SIZE },
     { id: 'kind-posts', role: 'link', name: 'Posts', within: 'kinds', origin: 'kinds', buildSize: BUTTON_SIZE },
     { id: 'kind-spins', role: 'link', name: 'Spins', within: 'kinds', origin: 'kinds', buildSize: BUTTON_SIZE },
     { id: 'kind-cards', role: 'link', name: 'Cards', within: 'kinds', origin: 'kinds', buildSize: BUTTON_SIZE },
