@@ -33,7 +33,7 @@ export const PHONE_MAST = 8.57;
 export const HOUSE_INKS: readonly { readonly board: string; readonly token: string; readonly build: string }[] = [
   { board: '#000000', token: '--kb-fg', build: '#0d1b2e' },
   { board: '#000000', token: '--kb-link', build: '#123e7a' },
-  { board: '#454545', token: '--kb-muted', build: '#3d4f66' },
+  { board: '#454545', token: '--kb-muted', build: '#36465c' },
   { board: '#111111', token: '--kb-button-fg', build: '#0d2547' },
 ];
 
