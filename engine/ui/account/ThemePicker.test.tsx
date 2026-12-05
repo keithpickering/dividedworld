@@ -117,6 +117,15 @@ describe('Settings › The board', () => {
     expect(preview.style.getPropertyValue('--tp-button-case')).toBe('none');
   });
 
+  test('the miniature\'s button label stands upright inside a skewed button, as the board\'s does', async () => {
+    const w = world();
+    open(w.fake);
+    await screen.findByRole('radiogroup', { name: 'Theme' });
+    const preview = banner().closest<HTMLElement>('.kb-tp-big')!;
+    expect(within(preview).getByText('Start a thread').tagName).toBe('SPAN');
+    expect(readFileSync(join(process.cwd(), 'engine/ui/account/account.css'), 'utf8')).toMatch(/\.kb-tp-btn > span \{[^}]*transform: skewX\(calc\(-1 \* var\(--tp-button-skew, 0deg\)\)\)/u);
+  });
+
   test('a refused theme is put back', async () => {
     const w = world();
     w.fake.setPreferences = async () => ({ ok: false, error: 'the theme could not be saved' });

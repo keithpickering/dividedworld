@@ -27,3 +27,64 @@ test('desk: the banner is the same height with the search box and without it', a
   expect([signedIn.search, signedOut.search]).toEqual([true, false]);
   expect(signedOut.height).toBe(signedIn.height);
 });
+
+/**
+ * A theme's scene (--kb-banner-scene, the period-themes plan, Task 1) is drawn along the banner's foot, and --kb-banner-scene-clear lowers
+ * the foot by that much so every word stands above the strip it draws, at a desk, at a phone's width and at 200% text size.
+ */
+const SCENE = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="44"><rect width="8" height="44" fill="green"/></svg>')}") left bottom / auto 44px repeat-x`;
+
+async function footAndWords(page: Page, scene: boolean): Promise<{ foot: number; words: number[]; strip: number }> {
+  await page.goto(WITH_SEARCH);
+  await expect(page.locator('.kb-banner')).toBeVisible();
+  if (scene) await page.evaluate((s) => { document.documentElement.style.setProperty('--kb-banner-scene', s); document.documentElement.style.setProperty('--kb-banner-scene-clear', '44px'); }, SCENE);
+  return page.evaluate(() => {
+    const banner = document.querySelector('.kb-banner')!.getBoundingClientRect();
+    const bottoms = ['.kb-logo', '.kb-tagline', '.kb-address', '.kb-banner-search']
+      .flatMap((s) => { const e = document.querySelector(`.kb-banner ${s}`); return e && e.getBoundingClientRect().height > 0 ? [e.getBoundingClientRect().bottom] : []; });
+    return { foot: banner.bottom, words: bottoms, strip: banner.bottom - 1 - 44 };
+  });
+}
+
+for (const [name, size, zoom] of [['desk', { width: 1440, height: 1000 }, false], ['phone', { width: 390, height: 800 }, false], ['200% text', { width: 1440, height: 1000 }, true]] as const) {
+  test(`${name}: a scene lowers the banner's foot by its clear and every word ends above the strip`, async ({ page }) => {
+    await page.setViewportSize(size);
+    if (zoom) await page.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '200%'; }); });
+    const plain = await footAndWords(page, false);
+    const scened = await footAndWords(page, true);
+    expect(scened.foot - plain.foot, 'the foot is lowered by the clear').toBeCloseTo(44, 0);
+    expect(scened.words.length).toBeGreaterThanOrEqual(2);
+    for (const bottom of scened.words) expect(bottom, 'a word\'s box ends above the strip').toBeLessThanOrEqual(scened.strip + 0.5);
+  });
+}
+
+/**
+ * --kb-banner-pad (the period-themes plan, Task 1) moves the banner's padding above and below its words at every width: each width's own
+ * padding is the token's value plus a fixed step (none at a desk and on a phone), so 4px more adds 4px to the top and the foot alike.
+ */
+for (const [name, size] of [['desk', { width: 1440, height: 1000 }], ['phone', { width: 390, height: 800 }]] as const) {
+  test(`${name}: --kb-banner-pad moves the banner's padding above and below its words`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const plain = await bannerHeight(page, WITH_SEARCH);
+    await page.evaluate(() => { const now = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb-banner-pad')); document.documentElement.style.setProperty('--kb-banner-pad', `${now + 4}px`); });
+    const looser = await page.evaluate(() => ({ height: Math.round(document.querySelector('.kb-banner')!.getBoundingClientRect().height), search: true }));
+    expect(looser.height - plain.height, 'four pixels more above and four more below').toBe(8);
+  });
+}
+
+/**
+ * The token is the padding as drawn at a desk and on a phone (the fix round on Task 1): House sets 12px, and its banner has 12px above its
+ * words at both widths, so its masthead is taller than the board's 6px one and not shorter.
+ */
+for (const [name, size] of [['desk', { width: 1440, height: 1000 }], ['phone', { width: 390, height: 800 }]] as const) {
+  test(`${name}: the House banner's padding above its words is the token's 12px`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await bannerHeight(page, WITH_SEARCH);
+    const drawn = await page.evaluate(() => {
+      const banner = document.querySelector('.kb-banner')!;
+      return { token: getComputedStyle(document.documentElement).getPropertyValue('--kb-banner-pad').trim(), top: getComputedStyle(banner).paddingTop };
+    });
+    expect(drawn.token, 'the story route draws House').toBe('12px');
+    expect(drawn.top).toBe('12px');
+  });
+}

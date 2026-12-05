@@ -700,9 +700,17 @@
 }
 
 .kb-tp-banner > b {
-  font: bold 1.55em / 1 var(--tp-font-heading, var(--kb-font-mono));
+  font: var(--tp-logo-style, normal) var(--tp-logo-weight, bold) 1.55em / 1 var(--tp-logo-font, var(--tp-font-heading, var(--kb-font-mono)));
   letter-spacing: 0.09em;
+  text-transform: var(--tp-logo-case, uppercase);
   color: var(--tp-logo);
+  border-bottom: var(--tp-logo-rule, 0 none);
+}
+
+/* Every second word of the name takes the theme's second color and weight, as on the board (frame.css). */
+.kb-tp-word:nth-child(even) {
+  color: var(--tp-logo-2, var(--tp-logo));
+  font-weight: var(--tp-logo-weight-2, inherit);
 }
 
 .kb-tp-banner > i {
@@ -739,8 +747,15 @@
   color: var(--tp-button-fg);
   background: var(--tp-button);
   border: 1px solid var(--tp-button-edge);
-  border-radius: var(--tp-radius, 0);
+  border-radius: var(--tp-button-radius, var(--tp-radius, 0));
+  transform: skewX(var(--tp-button-skew, 0deg));
   box-shadow: 1px 1px 2px color-mix(in srgb, var(--tp-fg) 35%, transparent);
+}
+
+/* The label stands upright inside a skewed button, as the board's does. */
+.kb-tp-btn > span {
+  display: inline-block;
+  transform: skewX(calc(-1 * var(--tp-button-skew, 0deg)));
 }
 
 .kb-tp-table {
@@ -750,7 +765,7 @@
   gap: 1px;
   padding: 1px;
   background: var(--tp-grid);
-  border-radius: var(--tp-radius, 0);
+  border-radius: var(--tp-table-tl, var(--tp-radius, 0)) var(--tp-table-tr, var(--tp-radius, 0)) var(--tp-radius, 0) var(--tp-radius, 0);
 }
 
 .kb-tp-h,

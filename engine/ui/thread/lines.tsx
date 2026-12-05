@@ -22,6 +22,7 @@ import { ThreadCtx, useThread } from './context.ts';
 import { useCharacter, useKnownAct, useLocated } from './locate.tsx';
 import { Byline, Mini } from '../mini.tsx';
 import { pageOf, threadHref } from './pages.ts';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 /** "Oct 29, 2026, 9:14 PM"; on a phone (`dropYear`) a date in the current year, by `nowMs`, is "Oct 29, 9:14 PM". */
 export function when(iso: string): string;
@@ -171,7 +172,7 @@ export function useHistory(post: Id, about?: PostAbout): { readonly button: Reac
   const [open, setOpen] = useState(false);
   const id = `history-${post}`;
   return {
-    button: <button type="button" className="kb-button" data-kb-size="small" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>History</button>,
+    button: <BoardButton glyph="history" type="button" size="small" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>History</BoardButton>,
     panel: <div id={id}>{open && <Versions post={post} about={about} />}</div>,
   };
 }

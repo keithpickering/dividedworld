@@ -11,6 +11,7 @@ import type { Span } from '../../rules/types.ts';
 import type { Poll } from '../data/api.ts';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import './poll-draft.css';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 /** What "Closes in" offers, before the settings' bounds are applied. */
 const CHOICES: readonly Span[] = [
@@ -80,7 +81,7 @@ const noEnter = (e: KeyboardEvent<HTMLFieldSetElement>) => {
 export function PollEditor({ value, onChange, settings, problem = null, disabled = false }: PollDraftProps) {
   const id = useId();
   if (value === null) {
-    return <p className="kb-poll-add"><button type="button" className="kb-button" disabled={disabled} onClick={() => onChange(emptyPoll(settings))}>Add a poll</button></p>;
+    return <p className="kb-poll-add"><BoardButton glyph="start" type="button" disabled={disabled} onClick={() => onChange(emptyPoll(settings))}>Add a poll</BoardButton></p>;
   }
   const field = problem === null ? null : fieldOf(problem);
   const say = (f: PollField) => (field === f ? <RefusalLine className="kb-notice" data-kb-tone="refusal" id={`${id}-${f}-problem`}>{problem}</RefusalLine> : null);
@@ -108,11 +109,11 @@ export function PollEditor({ value, onChange, settings, problem = null, disabled
           {options.map((o, i) => (
             <li key={i}>
               <input className="kb-input" aria-label={`Option ${i + 1}`} value={o} autoComplete="off" onChange={(e) => setOption(i, e.target.value)} {...desc('options')} />
-              {options.length > 2 && <button type="button" className="kb-button" data-kb-size="small" aria-label={`Remove option ${i + 1}`} onClick={() => remove(i)}>Remove</button>}
+              {options.length > 2 && <BoardButton glyph="cancel" type="button" size="small" aria-label={`Remove option ${i + 1}`} onClick={() => remove(i)}>Remove</BoardButton>}
             </li>
           ))}
         </ol>
-        {options.length < settings.pollOptionsMax && <button type="button" className="kb-button" data-kb-size="small" onClick={() => set({ options: [...options, ''] })}>Add option</button>}
+        {options.length < settings.pollOptionsMax && <BoardButton glyph="start" type="button" size="small" onClick={() => set({ options: [...options, ''] })}>Add option</BoardButton>}
         {say('options')}
       </div>
       <div className="kb-field">
@@ -133,7 +134,7 @@ export function PollEditor({ value, onChange, settings, problem = null, disabled
         </select>
         {say('lasts')}
       </div>
-      <p><button type="button" className="kb-button" onClick={() => onChange(null)}>Remove poll</button></p>
+      <p><BoardButton glyph="cancel" type="button" onClick={() => onChange(null)}>Remove poll</BoardButton></p>
     </fieldset>
   );
 }

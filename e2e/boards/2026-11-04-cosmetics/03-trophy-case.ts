@@ -36,7 +36,7 @@ const manifest: BoardManifest = {
   size: { width: 1180, height: 584 },
   build: { story: 'boards-03-trophy-case--trophy-case' },
   landmarks: [
-    { id: 'name', role: 'text', buildRole: 'heading', name: 'Pipewrench', nth: 0, buildNth: 0, box: 'position', buildSize: 22.5, buildShift: { x: -199.4, y: 85.2 } },
+    { id: 'name', role: 'text', buildRole: 'heading', name: 'Pipewrench', nth: 0, buildNth: 0, box: 'position', buildSize: 22.5, buildShift: { x: -199.4, y: 104.41 } },
     at('title', 'text', 'Professional Wrench', { x: 348, y: 49.9 }, { buildRole: 'cell', type: false }),
     at('rank', 'text', 'Main Eventer', { x: 357.8, y: 68 }),
     at('wearing', 'text', 'Wearing: Baseball Cap, Mustache, "I Really Wish I Weren\'t Here" Button.', { x: 348, y: 393.8 }, { buildRole: 'cell', buildName: 'Baseball Cap, Mustache, "I Really Wish I Weren\'t Here" Button', type: false }),

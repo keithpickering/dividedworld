@@ -59,7 +59,7 @@ export const rows = (note: Words, tileNames: readonly (string | Words)[]): Landm
   { id: 'board', role: 'heading', name: 'THE BOARD', box: 'across' },
   inSection('theme-label', 'heading', 'THEME'),
   inSection('preview-logo', 'text', 'DIVIDED WORLD'),
-  inSection('preview-button', 'text', 'start a thread'),
+  inSection('preview-button', 'text', 'start a thread', { buildSelector: '.kb-tp-btn' }),
   ...tileNames.map((n, i) => typeof n === 'string' ? inSection(`tile-${i}`, 'text', n, { nth: 0, buildShift: TILE_SHIFTS[i] }) : inSection(`tile-${i}`, 'text', n.name, { nth: 0, buildName: n.buildName, buildShift: TILE_SHIFTS[i] })),
   inSection('theme-note', 'text', 'Applies to the board at once, on every device you sign in on.', { buildShift: BELOW_TILES_NOTE }),
   inSection('mode-label', 'heading', 'MODE', { buildShift: BELOW_TILES }),

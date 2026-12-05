@@ -64,11 +64,16 @@ export interface Landmark {
    */
   readonly buildSize?: number;
   /**
-   * The build's weight, letter-spacing (px) and color where a decision moves them off the board's (the glass type scale): where it
-   * gives a field the build is held to that value (spacing within `SPACING_TOLERANCE`) and the board's is not compared; the fields it
+   * The build's weight, letter-spacing (px), color and font family where a decision moves them off the board's (the glass type scale, a theme's lettering): where it
+   * gives a field the build is held to that value (spacing within `SPACING_TOLERANCE`, family by its first name without case) and the board's is not compared; the fields it
    * leaves out are held to the board's. A value that is the board's own is a departure that is none, and fails.
    */
-  readonly buildType?: { readonly weight?: number; readonly letterSpacing?: number; readonly color?: string };
+  readonly buildType?: { readonly weight?: number; readonly letterSpacing?: number; readonly color?: string; readonly family?: string };
+  /**
+   * A CSS selector for the build's element whose whole text is this landmark's words, for a text the build wraps in an inner span (a Chrome button's label, a
+   * skewed button's upright label): `getByText` lands on the innermost element, the label, where the board's box is the button. Only with role `text`.
+   */
+  readonly buildSelector?: string;
 }
 
 export interface BoardManifest {
@@ -195,7 +200,10 @@ const offsetFrom = (box: Box, origin: Box, edge: 'top' | 'bottom' = 'top'): Box 
 
 function compareType(id: string, board: TypeRead, build: TypeRead, decidedSize?: number, decided?: Landmark['buildType']): Mismatch[] {
   const out: Mismatch[] = [];
-  if (firstFamily(board.family) !== firstFamily(build.family)) out.push(mismatch(id, 'font-family', board.family, build.family));
+  if (decided?.family !== undefined) {
+    if (firstFamily(decided.family) === firstFamily(board.family)) out.push({ ...mismatch(id, 'font-family', board.family, board.family, `a departure that is none: the manifest's buildType names the board's own font-family ${board.family}`) });
+    else if (firstFamily(decided.family) !== firstFamily(build.family)) out.push({ ...mismatch(id, 'font-family', decided.family, build.family), message: `${id}: font-family is ${build.family} in the build, ${decided.family} by decision` });
+  } else if (firstFamily(board.family) !== firstFamily(build.family)) out.push(mismatch(id, 'font-family', board.family, build.family));
   if (decidedSize !== undefined) {
     if (build.size !== decidedSize) out.push({ ...mismatch(id, 'font-size', String(decidedSize), String(build.size)), message: `${id}: font-size is ${build.size} in the build, ${decidedSize} by decision` });
   } else if (board.size !== build.size) out.push(mismatch(id, 'font-size', String(board.size), String(build.size)));

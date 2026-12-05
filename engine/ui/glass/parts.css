@@ -104,20 +104,20 @@
 /* ---- the button ---- */
 
 .kb-glass-button {
-  --kb-button-height: var(--kb-glass-control-m-height);
-  --kb-button-pad: var(--kb-glass-control-m-pad);
-  --kb-button-size: var(--kb-glass-control-m-size);
+  --kb-control-height: var(--kb-glass-control-m-height);
+  --kb-control-pad: var(--kb-glass-control-m-pad);
+  --kb-control-size: var(--kb-glass-control-m-size);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  min-height: var(--kb-button-height);
+  min-height: var(--kb-control-height);
   /* A fifth of the type over and under the label, so at 200% text the line's box (taller than the type) stays inside the border and does not touch it. */
-  padding: 0.2em var(--kb-button-pad);
+  padding: 0.2em var(--kb-control-pad);
   border: 1px solid transparent;
   background: transparent;
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-button-size);
+  font-size: var(--kb-control-size);
   font-weight: var(--kb-glass-weight-strong);
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-control-spacing);
@@ -130,19 +130,19 @@
 }
 
 .kb-glass-button[data-kb-size='s'] {
-  --kb-button-height: var(--kb-glass-control-s-height);
-  --kb-button-pad: var(--kb-glass-control-s-pad);
-  --kb-button-size: var(--kb-glass-control-s-size);
+  --kb-control-height: var(--kb-glass-control-s-height);
+  --kb-control-pad: var(--kb-glass-control-s-pad);
+  --kb-control-size: var(--kb-glass-control-s-size);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-glass-button {
-  --kb-button-height: var(--kb-glass-control-m-height-phone);
-  --kb-button-pad: var(--kb-glass-control-m-pad-phone);
+  --kb-control-height: var(--kb-glass-control-m-height-phone);
+  --kb-control-pad: var(--kb-glass-control-m-pad-phone);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-glass-button[data-kb-size='s'] {
-  --kb-button-height: var(--kb-glass-control-s-height-phone);
-  --kb-button-pad: var(--kb-glass-control-s-pad-phone);
+  --kb-control-height: var(--kb-glass-control-s-height-phone);
+  --kb-control-pad: var(--kb-glass-control-s-pad-phone);
 }
 
 /*

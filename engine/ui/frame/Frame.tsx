@@ -33,6 +33,15 @@ import { GlassHostCtx } from './glass-host.ts';
 import { OpenThreadProvider } from '../thread/open.tsx';
 import { Loading } from './Loading.tsx';
 import './frame.css';
+import { BoardButton } from '../button/BoardButton.tsx';
+
+/**
+ * The site's name, one `<span>` per word with the spaces between kept as text, so the link's accessible name is the name as written
+ * and a theme can color and weight every second word (frame.css, .kb-logo-word:nth-child(even)).
+ */
+function logoWords(name: string): ReactNode[] {
+  return name.split(/(\s+)/u).map((part, i) => (part.trim() === '' ? part : <span key={i} className="kb-logo-word">{part}</span>));
+}
 
 export function Frame({ children }: { readonly children: ReactNode }) {
   const { api, ui } = useKayfa();
@@ -108,16 +117,16 @@ export function Frame({ children }: { readonly children: ReactNode }) {
           <header className="kb-banner" data-kb-jolt="">
             {/* The name and, under it, the tagline: the masthead (frame.css, .kb-masthead). */}
             <div className="kb-masthead">
-              <Link to="/" className="kb-logo">{ui.copy.siteName}</Link>
+              <Link to="/" className="kb-logo">{logoWords(ui.copy.siteName)}</Link>
               <span className="kb-tagline kb-muted kb-small">{ui.copy.siteTagline}</span>
             </div>
             <div className="kb-banner-side">
               <Loading />
               {box && <BannerSearch />}
             </div>
-            <button type="button" className="kb-button kb-menu-button" aria-expanded={open} aria-controls={navId} onClick={() => setOpen((o) => !o)}>
+            <BoardButton glyph="boards" type="button" className="kb-menu-button" aria-expanded={open} aria-controls={navId} onClick={() => setOpen((o) => !o)}>
               Boards
-            </button>
+            </BoardButton>
           </header>
           <nav id={navId} className="kb-nav" data-kb-jolt="" aria-label="Main" data-kb-open={open || undefined}>
             <ul>

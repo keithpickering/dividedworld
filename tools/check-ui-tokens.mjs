@@ -53,7 +53,7 @@
  * `inherit` is allowed where a tier has it and no other global keyword is (`initial`, `unset` and `revert`
  * fire: the plan lists none). A `var()` fallback is a literal, so `var(--kb-glass-space-m, 12px)` fires on
  * its 12px; a `--kb-glass-*` name that is not a step of the property's tier fires; a screen's own custom
- * property (`--kb-button-pad`) is followed one file deep, the check reading its declarations in the same
+ * property (`--kb-control-pad`) is followed one file deep, the check reading its declarations in the same
  * file and holding them to the same list, a fault landing on the property's own line; one set nowhere in the
  * file is set elsewhere (an inline style, the HUD's measure) and is left. Each fault names the file, the line,
  * the literal and the step nearest to it (the larger on a tie, the mapping in SIZE_PLAN where one names it; the plan is its source), a

@@ -268,13 +268,13 @@ poison('a var() with a literal fallback', '.a { padding: var(--kb-glass-space-m,
 poison('a glass name that is not a step of the tier', '.a { padding: var(--kb-glass-foo); }', 'padding', 'var(--kb-glass-foo)', '--kb-glass-space-*');
 poison('unset where the plan allows inherit only', '.a { font-weight: unset; }', 'font-weight', 'unset', '--kb-glass-weight-');
 {
-  const r = tier('.a { --kb-button-pad: 6px 12px; }\n.b { padding: 0 var(--kb-button-pad); }');
+  const r = tier('.a { --kb-control-pad: 6px 12px; }\n.b { padding: 0 var(--kb-control-pad); }');
   check('a local property fed a literal and used as a padding fires at the property\'s own line',
-    r.length === 2 && r.every((f) => f.line === 2 && f.prop === 'padding' && /--kb-button-pad/.test(f.why)) && r[0].literal === '6px' && r[1].literal === '12px', JSON.stringify(r));
-  check('and the same property, never used as a spacing, is not read', tier('.a { --kb-button-pad: 6px 12px; }').length === 0);
+    r.length === 2 && r.every((f) => f.line === 2 && f.prop === 'padding' && /--kb-control-pad/.test(f.why)) && r[0].literal === '6px' && r[1].literal === '12px', JSON.stringify(r));
+  check('and the same property, never used as a spacing, is not read', tier('.a { --kb-control-pad: 6px 12px; }').length === 0);
   const deep = tier('.a { --kb-x: var(--kb-y); --kb-y: 9px; }\n.b { gap: var(--kb-x); }');
   check('a local property is followed through another, to its literal', deep.length === 1 && deep[0].line === 2 && deep[0].literal === '9px', JSON.stringify(deep));
-  check('a local property set from steps is clean', tier('.a { --kb-button-pad: var(--kb-glass-space-xs) calc(var(--kb-glass-space-s) * 2); }\n.b { padding: var(--kb-button-pad); }').length === 0);
+  check('a local property set from steps is clean', tier('.a { --kb-control-pad: var(--kb-glass-space-xs) calc(var(--kb-glass-space-s) * 2); }\n.b { padding: var(--kb-control-pad); }').length === 0);
   check('a local property set nowhere in the file is left to where it is set', tier('.b { padding: var(--kb-hud-measured); }').length === 0);
   check('a loop of local properties ends', tier('.a { --kb-p: var(--kb-q); --kb-q: var(--kb-p); }\n.b { padding: var(--kb-p); }').length === 0);
 }
