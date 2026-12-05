@@ -17,6 +17,7 @@ import type { BoardName, Character, CharacterCounts, MoveLogRow, MovesCursor, St
 import { careerText, type Career } from '../../system/career.ts';
 import { pronounLabel, words as pronounWords, type PronounSet } from '../../rules/pronouns.ts';
 import { BbCode } from '../bbcode/render.tsx';
+import { mentionOf } from '../thread/lines.tsx';
 import { MoveSentence } from '../board/MoveSentence.tsx';
 import { useMoveCharacters } from '../board/use-move-characters.ts';
 import { endedWords } from '../board/move-words.ts';
@@ -106,7 +107,7 @@ export function StaffProfile({ character: c }: { readonly character: Character }
             <tr role="row">
               <td role="cell" colSpan={2} className="kb-about-sig">
                 {said === 'failed' && <p className="kb-notice" data-kb-tone="refusal">{pw.Their} profile could not be loaded. Reload the page to try again.</p>}
-                {signature && <div className="kb-signature kb-small"><BbCode text={signature} /></div>}
+                {signature && <div className="kb-signature kb-small"><BbCode text={signature} mention={mentionOf} /></div>}
                 <p className="kb-small kb-muted kb-about-note">The interests, favorites, mood and signature are what {pw.they} say{pw.s} about {pw.themself}, in character, and {pw.they} may bluff. The moderation log is a plain record.</p>
               </td>
             </tr>

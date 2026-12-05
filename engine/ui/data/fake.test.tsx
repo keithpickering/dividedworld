@@ -3893,6 +3893,35 @@ describe('live alerts derived from Acts', () => {
   });
 });
 
+/* The mention alert (0480, write_mentions, called at the end of write_framed; the mentions plan, Task 3): a post that names a debuted character tells its owner, and never the poster's own masks. */
+describe('mention alerts', () => {
+  function mentionWorld() {
+    const w = world({ postMaxLength: 2000 });
+    const heard = [] as { kind: string; character: unknown }[];
+    w.fake.signInAs(w.bo);
+    w.fake.subscribeAccount({ onAlert: (a) => heard.push(a) });
+    w.fake.signInAs(w.ana);
+    const mentionsFor = async (account: string) => { w.fake.signInAs(account); const rows = (await w.fake.alerts()).filter((a) => a.kind === 'mention'); w.fake.signInAs(w.ana); return rows; };
+    return { ...w, heard, mentionsFor };
+  }
+  test('a post that mentions another player\'s debuted character writes one alert for its owner, about the post, and the owner hears it live', async () => {
+    const w = mentionWorld();
+    const made = must(await w.fake.post(w.thread, w.anaFace, `Hi @[Bo Face](${w.boFace}) and @[Bo Face](${w.boFace}).`, null));
+    await flush();
+    expect(await w.mentionsFor(w.bo)).toMatchObject([{ kind: 'mention', act: made.id, character: w.boFace, name: 'Bo Face', sub: null }]);
+    expect(w.heard).toEqual([expect.objectContaining({ kind: 'mention', character: w.boFace })]);
+    expect(await w.mentionsFor(w.ana)).toEqual([]);
+  });
+  test('a post that mentions the poster\'s own other mask writes no alert for it, and still tells the other player\'s', async () => {
+    const w = mentionWorld();
+    must(await w.fake.post(w.thread, w.anaFace, `Talking to @[Ana Heel](${w.anaHeel}) and @[Bo Face](${w.boFace}).`, null));
+    await flush();
+    expect(await w.mentionsFor(w.ana)).toEqual([]);
+    expect(await w.mentionsFor(w.bo)).toHaveLength(1);
+    expect(w.heard).toEqual([expect.objectContaining({ kind: 'mention', character: w.boFace })]);
+  });
+});
+
 /* The framed alert (0118, write_framed; the BBCode plan, Tasks 8 and 9): a counterfeit quote's `user=<id>` names a character, and its owner is told. */
 describe('framed alerts', () => {
   function framedWorld() {

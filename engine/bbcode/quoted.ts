@@ -4,15 +4,15 @@
  * 0393_forged_quotes.sql, its `held` and `source` columns) reads them from the same text in one pass, held to the same fixtures (plain.fixtures.ts).
  *
  * What a reader sees. `quoteWords` is the walk of a body's words, in the order the renderer draws them: text, `noparse`, a bare address, a link's words, code's text, list items, a
- * spoiler's title and its words, and the children of every quote, real or counterfeit. A block edge (a quote, code, a list item, a spoiler, an alignment, a marquee, a rule) and an
- * image or a video stand as one separator, and a `cut` (real quotes past the parser's cap, not shown) stands as the cut mark between two separators, so the words on either side of
+ * spoiler's title and its words, and the children of every quote, real or counterfeit. A block edge (a quote, code, a list item, a spoiler, an alignment, a marquee, a rule), an
+ * image, a video and a mention stand as one separator (a mention's drawn words are the character's CURRENT name, which the source cannot know, so it has none, as visible.ts walks it), and a `cut` (real quotes past the parser's cap, not shown) stands as the cut mark between two separators, so the words on either side of
  * it are never read as one. Written as `visibleWalk` is (visible.ts), with its own stack and never recursion; its work grows with the tree's nodes.
  *
  * The cut mark is U+FDD0, a noncharacter no text holds: a Postgres text cannot hold U+0000, and the walk strips the cut mark from every word it reads so nothing but a cut can put one in.
  */
 import type { BbNode } from './parse.ts';
 
-/** What stands for a block edge, an image and a video. */
+/** What stands for a block edge, an image, a video and a mention. */
 export const SEPARATOR = '\n';
 
 /** What stands for a cut in the words (never emitted from text), and what `quotePieces` splits on. */
@@ -112,7 +112,7 @@ function walk(nodes: readonly BbNode[]): Walked {
       case 'cut':
         words.push(SEPARATOR, CUT, SEPARATOR);
         break;
-      case 'hr': case 'img': case 'video':
+      case 'hr': case 'img': case 'video': case 'mention':
         words.push(SEPARATOR);
         break;
     }
