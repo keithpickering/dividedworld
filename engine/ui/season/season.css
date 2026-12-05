@@ -127,6 +127,7 @@
   margin: var(--kb-glass-space-2xs) 0;
   font-size: var(--kb-glass-type-title-size);
   line-height: var(--kb-glass-leading-solid);
+  text-transform: uppercase;
 }
 
 .kb-season-name a {

@@ -27,9 +27,14 @@
   background: var(--kb-glass-ground);
 }
 
-.kb-glass-display {
+/* The display face and its weight: the one place, with the type roles, that sets either (tools/check-ui-tokens.mjs). `.kb-glass-display-face` is the face alone, for text that keeps its own case and wrap; `.kb-glass-display` adds the capitals and the wrap of a heading. */
+.kb-glass-display,
+.kb-glass-display-face {
   font-family: var(--kb-glass-font-display);
   font-weight: var(--kb-glass-weight-display);
+}
+
+.kb-glass-display {
   text-transform: uppercase;
   /* A display heading wraps inside its box, even a word of it, and is never squeezed or run past the column at large text. */
   overflow-wrap: anywhere;

@@ -95,6 +95,7 @@
   font-size: var(--kb-glass-type-label-size);
   letter-spacing: var(--kb-glass-control-spacing);
   line-height: var(--kb-glass-leading-snug);
+  text-transform: uppercase;
 }
 
 .kb-visit-heading .kb-lens-who {

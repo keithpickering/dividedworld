@@ -251,7 +251,6 @@
 
 /* "N of 5" under the Who list: a small condensed muted line. */
 .kb-play .kb-play-who-count {
-  font-family: var(--kb-glass-font-display);
   font-stretch: condensed;
   font-size: var(--kb-glass-type-body-size);
   letter-spacing: var(--kb-glass-tracking-open);

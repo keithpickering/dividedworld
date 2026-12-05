@@ -32,7 +32,6 @@
 }
 
 .kb-updates-ava-none {
-  font-family: var(--kb-glass-font-display);
   font-size: var(--kb-glass-type-title-size);
   line-height: var(--kb-glass-leading-solid);
   color: var(--kb-glass-text-2);
@@ -43,6 +42,7 @@
   font-size: var(--kb-glass-type-title-size);
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-hair);
+  text-transform: uppercase;
   color: var(--kb-glass-text);
 }
 

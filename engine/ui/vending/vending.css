@@ -190,6 +190,7 @@
   font-size: var(--kb-glass-type-lead-size);
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-open);
+  text-transform: uppercase;
 }
 
 .kb-vending-hand-count {
@@ -446,6 +447,7 @@ button.kb-vending-slot {
   display: block;
   font-size: var(--kb-glass-type-title-size);
   line-height: var(--kb-glass-leading-solid);
+  text-transform: uppercase;
 }
 
 .kb-vending-buy-card {

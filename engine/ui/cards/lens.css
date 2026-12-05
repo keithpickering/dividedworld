@@ -686,6 +686,7 @@
   font-size: var(--kb-glass-type-label-size);
   line-height: var(--kb-glass-leading-snug);
   letter-spacing: var(--kb-lens-caps);
+  text-transform: uppercase;
 }
 
 /* A first group with a heading stands a breath under the fold that opened it, more room over its heading than under it. */

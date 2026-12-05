@@ -93,7 +93,7 @@ function Results({ item, own, className }: { readonly item: SeasonNewsItem; read
             return (
               <li key={r.character} className="kb-glass-cut-dialog kb-season-podium">
                 <span className="kb-season-place">{PLACES[r.place - 1] ?? `Place ${r.place}`}</span>
-                <b className="kb-season-name kb-glass-display"><GlassLink to={`/c/${encodeURIComponent(r.character)}`}>{r.name}</GlassLink></b>
+                <b className="kb-season-name kb-glass-display-face"><GlassLink to={`/c/${encodeURIComponent(r.character)}`}>{r.name}</GlassLink></b>
                 <span className="kb-season-standing">
                   {figure(r.standing)}
                   {' · '}

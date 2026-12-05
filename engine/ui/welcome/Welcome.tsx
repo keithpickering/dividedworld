@@ -83,7 +83,7 @@ export function Welcome() {
           <div className="kb-updates-by">
             <PersonaMark name={persona.name} picture={picture} />
             <div>
-              <b className="kb-updates-name kb-glass-display">{persona.name}</b>
+              <b className="kb-updates-name kb-glass-display-face">{persona.name}</b>
               {persona.tagline !== '' && <span className="kb-updates-tagline">{persona.tagline}</span>}
             </div>
           </div>

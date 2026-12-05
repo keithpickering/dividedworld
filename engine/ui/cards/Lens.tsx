@@ -853,13 +853,13 @@ function Who({ plays, nameOf, faceOf, inkOfPlay, card, unfolded, onToggle, post,
           <>
             {up.length > 0 && (
               <li className="kb-lens-group">
-                {showEnded && <h3 className="kb-lens-group-head kb-glass-display">Up now</h3>}
+                {showEnded && <h3 className="kb-lens-group-head kb-glass-display-face">Up now</h3>}
                 <ul className="kb-lens-rows">{up.map(rowOf)}</ul>
               </li>
             )}
             {showEnded && (
               <li className="kb-lens-group">
-                <h3 className="kb-lens-group-head kb-glass-display">Ended · {ended.length + paged.length + more}</h3>
+                <h3 className="kb-lens-group-head kb-glass-display-face">Ended · {ended.length + paged.length + more}</h3>
                 <ul ref={endedList} className="kb-lens-rows">{[...ended, ...paged].map((p) => <EndedRow key={p.id} {...row} card={card} play={p} ink={inkOfPlay(p)} caster={nameOf(p.caster)} face={faceOf(p.caster)} open={openRow === p.id} onToggle={() => setOpenRow((o) => (o === p.id ? null : p.id))} />)}</ul>
                 {more > 0 && <OlderButton more={more} busy={older.busy} failed={older.failed} onPress={older.press} />}
               </li>

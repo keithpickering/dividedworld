@@ -1409,6 +1409,7 @@
   background: var(--kb-glass-neon);
   font-size: var(--kb-glass-type-subhead-size);
   letter-spacing: var(--kb-glass-tracking-tight);
+  text-transform: uppercase;
   text-decoration: none;
   color: var(--kb-glass-ink-neon);
   box-shadow: 0 0 30px color-mix(in srgb, var(--kb-glass-neon) 70%, transparent);

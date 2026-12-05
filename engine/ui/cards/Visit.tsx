@@ -228,7 +228,7 @@ function Challenge({ visit, mod, mask, spent: tried, picked, onTry, busy }: {
   const who = mask?.name ?? 'your mask';
   return (
     <div className="kb-lens-section kb-visit-talk">
-      <h3 className="kb-visit-heading kb-glass-display">Talk it down</h3>
+      <h3 className="kb-visit-heading kb-glass-display-face">Talk it down</h3>
       {c.kind === 'quiz' && 'pending' in c && (
         <p className="kb-visit-ask"><span className="kb-lens-who kb-glass-display">{mod}</span> is writing a question. Check back in a few minutes.</p>
       )}
@@ -374,7 +374,7 @@ export function VisitPanel({ visit, thread, author, nameOf, modPronouns, tallies
   return (
     <div className="kb-visit" ref={root}>
       <div className="kb-lens-section kb-lens-state kb-visit-state">
-        <h3 className="kb-visit-heading kb-glass-display"><span className="kb-lens-who kb-glass-display">{mod}</span> {heading}</h3>
+        <h3 className="kb-visit-heading kb-glass-display-face"><span className="kb-lens-who kb-glass-display">{mod}</span> {heading}</h3>
         {state === 'open' && (
           <p className="kb-visit-facts">
             {visit.charges.length === 1 ? 'Charge' : 'Charges'}: {charges}.{' '}

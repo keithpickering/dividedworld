@@ -963,6 +963,7 @@ button.kb-hud-secret:focus-visible {
   font-size: var(--kb-glass-type-lead-size);
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-open);
+  text-transform: uppercase;
 }
 
 .kb-hud-bell {
@@ -1002,7 +1003,6 @@ button.kb-hud-secret:focus-visible {
   visibility: hidden;
   white-space: nowrap;
   pointer-events: none;
-  font-family: var(--kb-glass-font-display);
   text-transform: uppercase;
 }
 
@@ -1033,6 +1033,7 @@ button.kb-hud-secret:focus-visible {
   font-size: var(--kb-glass-type-lead-size);
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-open);
+  text-transform: uppercase;
 }
 
 /* The HUD's art buttons answer a pointer by brightening. */
@@ -1078,10 +1079,15 @@ button.kb-hud-secret:focus-visible {
 .kb-hud-hand-count {
   padding: 0 var(--kb-glass-space-xs);
   font-size: var(--kb-glass-type-read-size);
-  font-weight: var(--kb-glass-weight-strong);
   line-height: var(--kb-glass-leading-snug);
   color: var(--kb-glass-salty-text);
   background: var(--kb-glass-ink-salty);
+}
+
+/* The count is in the body face off the phone; on the phone it takes the display face from the class (Hud.tsx), so these two are set only where it does not. */
+:where(:root:not([data-kb-layout='phone'])) .kb-hud-hand-count {
+  font-family: var(--kb-glass-font-body);
+  font-weight: var(--kb-glass-weight-strong);
 }
 
 .kb-hud-make {
@@ -1091,6 +1097,7 @@ button.kb-hud-secret:focus-visible {
   min-height: 52px;
   padding: 0 var(--kb-glass-space-l);
   font-size: var(--kb-glass-type-lead-size);
+  text-transform: uppercase;
   text-decoration: none;
   color: var(--kb-glass-text-hi);
 }
@@ -1872,6 +1879,7 @@ button.kb-hud-secret:focus-visible {
   font-size: max(var(--kb-glass-type-label-size), calc(var(--kb-glass-type-subhead-size) * var(--kb-hud-pick-fit, 1)));
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: 0;
+  text-transform: uppercase;
   color: var(--kb-glass-text);
   pointer-events: none;
 }
@@ -1965,9 +1973,7 @@ button.kb-hud-secret:focus-visible {
 
 :where(:root[data-kb-layout='phone']) .kb-hud-hand-count {
   padding: 0;
-  font-family: var(--kb-glass-font-display);
   font-size: var(--kb-glass-type-body-size);
-  font-weight: var(--kb-glass-weight-display);
   color: inherit;
   background: none;
 }
@@ -2116,6 +2122,7 @@ button.kb-hud-secret:focus-visible {
   /* The mapping gives `snug` for 1.1, and `snug` overflows glass-layout at 200% on the phone, so the lines stay solid. */
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-tight);
+  text-transform: uppercase;
   overflow-wrap: anywhere;
 }
 

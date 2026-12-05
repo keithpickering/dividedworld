@@ -423,6 +423,10 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
   check('the body face and the glass weights are clean', face('.a { font-family: var(--kb-glass-font-body); font-weight: var(--kb-glass-weight-strong); }').length === 0);
   check('base.css, where .kb-glass-display lives, may name both', face('.kb-glass-display { font-family: var(--kb-glass-font-display); font-weight: var(--kb-glass-weight-display); }', 'engine/ui/glass/base.css').length === 0);
   check('a drawn object (OBJECTS) may name the face', tokenFaults({ 'engine/ui/x/o.css': g('.a { font-family: var(--kb-glass-font-display); }') }, { objects: { 'engine/ui/x/o.css': 'a drawn object' }, computed: [], whole: false }).filter((f) => f.face).length === 0);
+  check('base.css may hold the face-only class beside .kb-glass-display', face('.kb-glass-display,\n.kb-glass-display-face { font-family: var(--kb-glass-font-display); font-weight: var(--kb-glass-weight-display); }', 'engine/ui/glass/base.css').length === 0);
+  const copy = face('.kb-glass-display-face { font-family: var(--kb-glass-font-display); font-weight: var(--kb-glass-weight-display); }', 'engine/ui/x/copy.css');
+  check('the face-only rule written in any other stylesheet fires on both properties', copy.length === 2 && copy[0].prop === 'font-family' && copy[1].prop === 'font-weight', JSON.stringify(copy));
+  check('a role that carries the face is clean: font: var(--kb-glass-type-subhead)', face('.a { font: var(--kb-glass-type-subhead); letter-spacing: var(--kb-glass-tracking-open); }').length === 0);
   const sc = tokenFaults({ 'engine/ui/x/o.tsx': 'const s = { fontFamily: "var(--kb-glass-font-display)" };' }, { objects: {}, computed: [], whole: false }).filter((f) => f.face);
   check('a style object naming the face fires', sc.length === 1, JSON.stringify(sc));
   check('apply.ts, which writes the weight, is not read for it', tokenFaults({ 'engine/ui/glass/apply.ts': "out['--kb-glass-weight-display'] = '400';" }, { objects: {}, computed: [], whole: false }).filter((f) => f.face).length === 0);
