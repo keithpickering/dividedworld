@@ -53,7 +53,7 @@
  * new folder's front CanvasText with its sheet in Canvas, the flame Highlight).
  */
 @media (forced-colors: active) {
-  /* The engine's folder shows and the theme's art does not, whatever the tokens say: the art is a background, which forced colors would not carry. */
+  /* The engine's folder shows and the theme's art does not, whatever the tokens say: the art keeps its own colors, which would ignore the player's palette, where the engine's folder takes the system's. */
   .kb-folder-own { display: inline-block; }
   .kb-folder-art { display: none; }
   .kb-icon path,

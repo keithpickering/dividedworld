@@ -389,7 +389,7 @@ export function themeFaults(files) {
       const missing = FOLDER_SLOT.filter((n) => !map.has(n));
       if (missing.length) say(`a theme that sets any folder token sets all six (the four drawings, --kb-folder-art and --kb-folder-own); missing ${missing.join(', ')}`);
       const art = map.get('--kb-folder-art')?.value, own = map.get('--kb-folder-own')?.value;
-      if (art !== undefined && DISPLAYS.has(art) && art !== 'inline-block') say(`--kb-folder-art: ${art} hides the theme's drawings; it is inline-block`);
+      if (art !== undefined && DISPLAYS.has(art) && art !== 'inline-block') say(`--kb-folder-art: ${art} is not inline-block, the display a theme's drawings are shown in`);
       if (own !== undefined && DISPLAYS.has(own) && own !== 'none') say(`--kb-folder-own: ${own} draws the engine's folder beside the theme's; it is none`);
     }
     if (anyFolder.length && !anyFolder.some(([, map]) => map === blocks.root)) {
