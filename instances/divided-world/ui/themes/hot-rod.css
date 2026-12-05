@@ -6,9 +6,9 @@
  * a visited link turns amber, a hue step from the gold as far as Midnight's and Fan Site's visited links step from theirs, at the
  * gold's full color. Its buttons are embers: a coal face in the frame's red edge, lit orange from below as if it sat on the
  * fire, with gold bold lettering that glows (Bowser Tech's gray pillow with a black glow went before, and read as a gray box on
- * a burning board). The period-themes design (docs/plans/2026-12-05-period-themes-design.md) sets them in italics, coals lit from below,
- * with bare glyphs (no disc), and gives the folders flames and embers. They stand upright in Courier New: slanted -14deg,
- * as the design first had them, they read too much like the glass's own skewed buttons. The primary button is the column
+ * a burning board). The period-themes design (docs/plans/2026-12-05-period-themes-design.md) makes them coals lit from below, with bare
+ * glyphs (no disc), and gives the folders flames and embers. They stand upright in roman Courier New: slanted -14deg in
+ * italics, as the design first had them, they read too much like the glass's own skewed buttons. The primary button is the column
  * head's own fire, yellow to red, with a faint glow outside it; a pressed button sinks into shadow, and a disabled one is
  * flat, dark and ash-colored. Dark only, so it sets its tokens on :root and in both dark blocks alike (the board look
  * design, section 1). Its key stays `hot-rod`, the name it shipped under, since accounts store the key. The game's own
@@ -30,7 +30,6 @@
   --kb-button-radius: 0;
   /* Hot Debate, period-themes plan: coal buttons in Courier New with bare glyphs, and flame and ember folders. */
   --kb-button-font: "Courier New", Courier, "Liberation Mono", monospace;
-  --kb-button-style: italic;
   --kb-button-edge-width: 2px;
   --kb-button-pad: 0.35em 1.2em;
   --kb-button-pad-small: 0.25em 0.9em;
@@ -149,7 +148,6 @@
     --kb-button-tracking-small: normal;
     --kb-button-radius: 0;
     --kb-button-font: "Courier New", Courier, "Liberation Mono", monospace;
-    --kb-button-style: italic;
     --kb-button-edge-width: 2px;
     --kb-button-pad: 0.35em 1.2em;
     --kb-button-pad-small: 0.25em 0.9em;
@@ -268,7 +266,6 @@
   --kb-button-tracking-small: normal;
   --kb-button-radius: 0;
   --kb-button-font: "Courier New", Courier, "Liberation Mono", monospace;
-  --kb-button-style: italic;
   --kb-button-edge-width: 2px;
   --kb-button-pad: 0.35em 1.2em;
   --kb-button-pad-small: 0.25em 0.9em;
