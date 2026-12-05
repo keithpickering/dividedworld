@@ -340,15 +340,15 @@ canvas[data-kb-landing='page'] {
 
 /*
  * Forced colors (Windows High Contrast) paints no background or shadow, so the two things those say are said in lines: the primary
- * button by a second pixel of border, a pressed one by an outline drawn inside its edge. Before the focus ring below, which wins on a
- * focused button.
+ * button by a second pixel of border, a pressed one by an outline drawn inside its edge. A theme's disc behind a glyph is taken away.
+ * Before the focus ring below, which wins on a focused button.
  */
 @media (forced-colors: active) {
   .kb-button[data-kb-primary] {
     border-width: 2px;
   }
 
-  /* A theme's disc is a color the system's palette replaces, so no disc is painted; the glyph stays in the label. */
+  /* Forced colors replace a background's color but not its image, so a theme's gradient disc would still paint; none is drawn, and the glyph stays in the label. */
   .kb-button-glyph {
     background: none;
     /* The system forces a border's color even when it is transparent, so the edge is taken away; the box is border-box and keeps its size. */

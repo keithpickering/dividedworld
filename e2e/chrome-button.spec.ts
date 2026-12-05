@@ -54,7 +54,7 @@ test.describe('forced colors', () => {
   });
 });
 
-test.describe('forced colors and a theme\'s glyph disc (the period-themes plan, review focus)', () => {
+test.describe('forced colors and a theme\'s glyph disc', () => {
   test.use({ viewport: { width: 1280, height: 900 }, forcedColors: 'active' });
 
   test('a button\'s glyph paints no disc even where a theme sets one', async ({ page }) => {
