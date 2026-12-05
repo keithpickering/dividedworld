@@ -8,7 +8,7 @@ import { FIXTURE_OVERLAYS, OVERLAYS, STORIES, open } from './glass-screens.ts';
  */
 test.use({ bypassCSP: true, reducedMotion: 'reduce', viewport: { width: 1440, height: 900 } });
 
-const screen = (list: typeof PAGES, name: string) => list.find((s) => s.name === name)!;
+const screen = (list: typeof STORIES, name: string) => list.find((s) => s.name === name)!;
 const numeric = (selector: string) => (page: import('@playwright/test').Page) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).fontVariantNumeric);
 
 test('the vending machine\'s sum keeps tabular digits', async ({ page }) => {
