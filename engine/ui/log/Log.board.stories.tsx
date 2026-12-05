@@ -25,6 +25,7 @@ import { isSignedOutDoc } from '../screen-docs.ts';
 import { Log } from './Log.tsx';
 import type { LogData } from './lines.ts';
 import { useLog } from './useLog.ts';
+import { storyWork } from '../story-moves.ts';
 
 /** The boards' count down to the settlement: 7 h 42 min, from when the story is drawn. */
 const SETTLEMENT_IN = (7 * 60 + 42) * 60_000;
@@ -34,7 +35,7 @@ function useDoc(): LogDoc | null {
   const { api } = useKayfa();
   const [doc, setDoc] = useState<LogDoc | null>(null);
   useEffect(() => {
-    void loadLog({ api, signedIn: async () => (await api.session()).signedIn }, () => Promise.resolve()).then((d) => setDoc(isSignedOutDoc(d) ? null : d));
+    void storyWork(loadLog({ api, signedIn: async () => (await api.session()).signedIn }, () => Promise.resolve())).then((d) => setDoc(isSignedOutDoc(d) ? null : d));
   }, [api]);
   return doc;
 }

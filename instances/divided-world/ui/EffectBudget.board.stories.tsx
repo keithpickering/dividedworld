@@ -32,7 +32,7 @@ import { bodyOf } from '../../../engine/ui/cards/body.ts';
 import { makeTileLayer } from '../../../engine/ui/cards/tiles.ts';
 import { probe } from '../../../engine/ui/cards/tileLoop.ts';
 import { Puff } from './steel-chair/Puff.tsx';
-import { useStoryMove } from '../../../engine/ui/story-moves.ts';
+import { storyWork, useStoryMove } from '../../../engine/ui/story-moves.ts';
 
 const DAY = 86_400_000;
 
@@ -106,14 +106,14 @@ function Budgeted({ effect, poison }: Args) {
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const [[target], [caster]] = await Promise.all([api.acts(thread, 43, 43), api.acts(thread, 42, 42)]);
       if (!target?.character || !caster?.character) return;
       const fake = api as Fake;
       fake.seed.edit(target.id, target.character, wordsOf(settings.postMaxLength));
       if (effect) BUDGET[effect](fake, caster.character, target.id, api.now(), instance.cards);
       if (live) setSeeded(thread);
-    })();
+    })());
     return () => { live = false; };
   }, [api, instance, settings, thread, effect]);
   const body = usePostBody(thread, seeded === thread);

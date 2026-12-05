@@ -18,7 +18,7 @@
  * The cards are named by key, each with how many times it was played, so a card the instance lacks fails the story by its key.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { spanMs } from '../../rules/cards.ts';
 import { useKayfa } from '../context.tsx';
 import type { Fake } from '../data/fake.ts';
@@ -27,7 +27,7 @@ import { Frame } from '../frame/Frame.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import { useLocation, useNavigate } from '../router.tsx';
 import { cardOf } from '../story.tsx';
-import { useStoryMove } from '../story-moves.ts';
+import { storyWork, useStoryMove } from '../story-moves.ts';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -181,24 +181,22 @@ type Open = 'none' | 'first' | 'busiest' | 'older' | 'more' | 'who' | 'kinds';
 
 /** Opens the famous post's Lens as a reader would: from its first mark, from its busiest kind's tab, or from its "+N"; then unfolds Who. `older` is the busiest kind with Show older plays pressed once, `who` the busiest kind with one ended row expanded, and `kinds` the first kind with the All button pressed. */
 function Opener({ open }: { readonly open: Open }) {
-  const step = useRef(0);
-  const pagedOlder = useRef(false);
-  useStoryMove(open === 'none' ? false : () => {
+  useStoryMove(open === 'none' ? false : (run) => {
     const article = document.getElementById('post-1');
-    if (step.current === 0) {
+    if (run.stage === 0) {
       const mark = open === 'more' ? article?.querySelector<HTMLElement>('.kb-mark-more') : article?.querySelector<HTMLElement>('.kb-mark[data-kb-card]');
       if (!mark) return false;
       mark.click();
-      step.current = 1;
+      run.stage = 1;
       return false;
     }
-    if (step.current === 1) {
+    if (run.stage === 1) {
       if (open === 'busiest' || open === 'older' || open === 'who') {
         const tab = [...document.querySelectorAll<HTMLElement>('.kb-lens [role="tab"]')].find((t) => /Sugar Coat/u.test(t.getAttribute('aria-label') ?? t.textContent ?? ''));
         if (!tab) return false;
         tab.click();
       }
-      step.current = 2;
+      run.stage = 2;
       return false;
     }
     if (open === 'kinds') {
@@ -221,7 +219,7 @@ function Opener({ open }: { readonly open: Open }) {
       if (!row) {
         /* The kind's first page is its live plays; its ended ones are older, read by Show older plays, pressed once. */
         const older = document.querySelector<HTMLElement>('.kb-lens-pager button');
-        if (older && !pagedOlder.current) { pagedOlder.current = true; older.click(); }
+        if (older && !run.pressed.has('older')) { run.pressed.add('older'); older.click(); }
         return false;
       }
       if (row.getAttribute('aria-expanded') === 'false') row.click();
@@ -239,7 +237,7 @@ function Famous({ open }: { readonly open: Open }) {
   useEffect(() => {
     if (famous !== null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const fake = api as Fake;
       for (const c of instance.cards) await api.meetCard(c.key);
       const me = (await api.myCharacters()).map((c) => c.id);
@@ -247,7 +245,7 @@ function Famous({ open }: { readonly open: Open }) {
       if (!live) return;
       setFamous(made);
       navigate(`/t/${made}`);
-    })().catch((e: unknown) => { console.error('the famous post story could not be seeded', e); });
+    })()).catch((e: unknown) => { console.error('the famous post story could not be seeded', e); });
     return () => { live = false; };
   }, [api, instance, ui, famous, navigate]);
   return (

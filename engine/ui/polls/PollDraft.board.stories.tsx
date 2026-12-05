@@ -8,6 +8,7 @@ import { draftKey, writeDraft } from '../composer/draft.ts';
 import { useKayfa } from '../context.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import type { World } from '../story.tsx';
+import { storyWork } from '../story-moves.ts';
 
 const TITLE = 'Reply here';
 let kept: { account: string; thread: string } | null = null;
@@ -16,7 +17,7 @@ function ReplyWithPoll() {
   const { api } = useKayfa();
   const [id, setId] = useState<string | null>(null);
   useEffect(() => {
-    void (async () => {
+    void storyWork((async () => {
       for (const board of await api.boards()) {
         const found = (await api.threads(board.id, { offset: 0, limit: 50 })).threads.find((t) => t.title === TITLE);
         if (found) {
@@ -25,7 +26,7 @@ function ReplyWithPoll() {
           return;
         }
       }
-    })();
+    })());
   }, [api]);
   return id ? <LoadedThread thread={id} /> : <div aria-busy="true" />;
 }

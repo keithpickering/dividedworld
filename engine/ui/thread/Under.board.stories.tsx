@@ -11,6 +11,7 @@ import { useKayfa } from '../context.tsx';
 import type { Fake } from '../data/fake.ts';
 import { LoadedThread } from '../loaded.tsx';
 import { cardOf, type World } from '../story.tsx';
+import { storyWork } from '../story-moves.ts';
 
 const T0 = Date.UTC(2026, 9, 20, 12);
 const MIN = 60_000;
@@ -47,7 +48,7 @@ function Cut({ mode }: Args) {
   const card = cardOf(instance.cards, REPLY);
   useEffect(() => {
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       for (const board of await api.boards()) {
         const found = (await api.threads(board.id, { offset: 0, limit: 200 })).threads.find((x) => x.title === TITLE);
         if (!found) continue;
@@ -61,7 +62,7 @@ function Cut({ mode }: Args) {
         return;
       }
       if (live) setThread('missing');
-    })();
+    })());
     return () => { live = false; };
   }, [api, card]);
   if (thread === 'missing') return <p role="alert">The story's world has no thread titled for it, with a second post and a third to cast it.</p>;

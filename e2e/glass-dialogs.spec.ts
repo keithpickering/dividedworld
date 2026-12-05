@@ -183,6 +183,49 @@ for (const s of DIALOGS.filter((d) => !d.name.startsWith('Stick Around'))) {
   });
 }
 
+/*
+ * The keys that scroll (PageDown, Space, the arrows) scroll a long dialog's words wherever focus stands in it, not only from a control: the
+ * dialog's box is no scroller (the glass look plan, Task 3: what scrolls is inside it), so a press on its words, which focuses the nearest
+ * thing that takes focus, or focus given to the box itself where nothing in it takes focus, must leave the keys with what scrolls. Read at a
+ * phone and a desktop, where a popover's and a sheet's own part scrolls and a centered dialog's overlay does: the words are pressed (and,
+ * separately, the box is given focus as the modal layer does with nothing to focus), PageDown is pressed, and the words move up.
+ */
+for (const [label, viewport] of VIEWPORTS) {
+  test.describe(`the scroll keys at ${label}`, () => {
+    test.use({ viewport });
+    for (const s of DIALOGS) {
+      for (const how of ['a press on its words', 'focus on its box'] as const) {
+        test(`${s.name}: PageDown after ${how} scrolls its words`, async ({ page }) => {
+          await setTextSize(page, 100);
+          await open(page, s);
+          const framed = await page.evaluate(async () => {
+            const box = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1)!;
+            const words = document.createElement('p');
+            words.id = 'kb-probe-words';
+            words.style.cssText = 'height:3000px;position:relative;z-index:1;margin:0';
+            words.textContent = 'Words to scroll past.';
+            box.querySelector('.kb-glass-dialog-body, .kb-lens-body')!.prepend(words);
+            /* Frames for the browser to learn the new height: a key's scroll is the compositor's, which knows only what was last drawn. */
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+            /* An overlay's words stand in the frame's own part that scrolls, the box's child, which is what Overlay.tsx keeps the scroll of when it places the box again. */
+            return box.classList.contains('kb-float-box') || box.querySelector(':scope > .kb-glass-dialog-scroll[data-kb-frame-scrolls] > .kb-glass-dialog-body') !== null;
+          });
+          expect(framed, 'an overlay\'s body stands in the frame\'s part that scrolls').toBe(true);
+          const words = page.locator('#kb-probe-words');
+          if (how === 'a press on its words') await words.click({ position: { x: 4, y: 4 } });
+          else await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1)!.focus());
+          const top = async () => (await words.boundingBox())!.y;
+          const before = await top();
+          await page.keyboard.press('PageDown');
+          await expect.poll(top, { message: 'the words moved up', timeout: 3_000 }).toBeLessThan(before - 100);
+          await expect(page.getByRole('dialog').last(), 'focus is still inside the dialog').toContainText('Words to scroll past.');
+          expect(await page.evaluate(() => [...document.querySelectorAll('[role="dialog"]')].at(-1)!.contains(document.activeElement))).toBe(true);
+        });
+      }
+    }
+  });
+}
+
 for (const [label, viewport] of VIEWPORTS) {
   for (const size of TEXT_SIZES) {
     test.describe(`sticky menu bar at ${label}, text ${size}%`, () => {

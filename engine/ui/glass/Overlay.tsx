@@ -31,7 +31,7 @@ import { useKayfa } from '../context.tsx';
 import { useModalLayer } from '../modal.tsx';
 import type { GlassSurface } from '../types.ts';
 import { hudTopOf, placePopover } from './place.ts';
-import { CloseCross, DialogBar, FRAME, FRAME_SCROLL } from './Frame.tsx';
+import { CloseCross, DialogBar, FRAME, FRAME_SCROLL, FRAME_SCROLLS, toFrameScroll } from './Frame.tsx';
 import { Pane } from './Pane.tsx';
 import { CalmRegion } from './Calm.tsx';
 import { FIELD_PLACED } from './field.ts';
@@ -151,6 +151,8 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
     };
   }, [present]);
 
+  /* The part that scrolls: the bar and the body, inside the frame (Frame.tsx's `FRAME_SCROLL`). */
+  const scroller = useRef<HTMLDivElement>(null);
   const told = useRef(onPlace);
   told.current = onPlace;
   useLayoutEffect(() => {
@@ -163,11 +165,11 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
       const target = anchor.current;
       if (!target) return;
       /* Unplaced for the measuring, the box's inner part is no scroller (its overflow is the placement's), so where it was scrolled to is put back after. */
-      const scroller = el.querySelector<HTMLElement>(`:scope > .${FRAME_SCROLL}`);
-      const scrolled = scroller?.scrollTop ?? 0;
+      const part = scroller.current;
+      const scrolled = part?.scrollTop ?? 0;
       const at = place(el, target, sheetBelow);
       el.setAttribute('data-kb-place', at);
-      if (scroller) scroller.scrollTop = scrolled;
+      if (part) part.scrollTop = scrolled;
       /* The overlay's smoke is a window onto the field and reads where the box stands (Smoke.tsx), which was only just decided. */
       window.dispatchEvent(new Event(FIELD_PLACED));
       told.current?.(at);
@@ -204,13 +206,13 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
       <Pane
         as={motion.div} kind="pane" cut="dialog"
         ref={box} className={`${FRAME}${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" {...lifted.box}
-        aria-labelledby={label === undefined ? id : undefined} aria-label={label} aria-describedby={describedBy} tabIndex={-1}
+        aria-labelledby={label === undefined ? id : undefined} aria-label={label} aria-describedby={describedBy} tabIndex={-1} onFocus={toFrameScroll}
         style={{ ...calm, ...style, ...(anchor ? { position: 'absolute' } : {}) }}
         {...Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]))}
       >
         <Smoke surface={surface}>
-          {/* What scrolls (where the box is placed and capped): the bar and the body, inside the frame, so its face and edge stay. */}
-          <div className={FRAME_SCROLL}>
+          {/* What scrolls (where the box is placed and capped): the bar and the body, inside the frame, so its face and edge stay. It holds the scroll keys (Frame.tsx's `FRAME_SCROLLS`). */}
+          <div ref={scroller} className={FRAME_SCROLL} {...{ [FRAME_SCROLLS]: '' }} tabIndex={-1}>
             <DialogBar close={closeAt === 'bar' ? <CloseCross buttonRef={closeButton} onClick={onClose} /> : undefined}>
               {kicker ? (
                 <div className="kb-glass-dialog-titles">

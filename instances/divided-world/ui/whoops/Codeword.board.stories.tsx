@@ -10,6 +10,7 @@ import { codewordHash } from '../../../../engine/rules/emoji.ts';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
 import type { World } from '../../../../engine/ui/story.tsx';
 import ART from './codeword-face.svg?url&no-inline';
+import { storyWork } from '../../../../engine/ui/story-moves.ts';
 
 const TITLE = 'Ink over a codeword';
 const T0 = Date.UTC(2026, 10, 29, 9, 0);
@@ -25,13 +26,13 @@ function InkedThread() {
   const { api } = useKayfa();
   const [id, setId] = useState<string | null | 'missing'>(null);
   useEffect(() => {
-    void (async () => {
+    void storyWork((async () => {
       for (const board of await api.boards()) {
         const found = (await api.threads(board.id, { offset: 0, limit: 50 })).threads.find((t) => t.title === TITLE);
         if (found) { setId(found.id); return; }
       }
       setId('missing');
-    })();
+    })());
   }, [api]);
   if (id === 'missing') return <p role="alert">The story's world has no thread titled "{TITLE}".</p>;
   return id ? <LoadedThread thread={id} /> : <div aria-busy="true" />;

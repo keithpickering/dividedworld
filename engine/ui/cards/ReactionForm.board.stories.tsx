@@ -13,7 +13,7 @@ import { usePlayer } from '../player.tsx';
 import { useLocation } from '../router.tsx';
 import { usePlay } from './play.tsx';
 import { cardOf } from '../story.tsx';
-import { useStoryMove } from '../story-moves.ts';
+import { storyWork, useStoryMove } from '../story-moves.ts';
 import { screen, userEvent } from 'storybook/test';
 
 /** The card whose play form this draws: a card that adds a reaction to one post. */
@@ -52,12 +52,12 @@ function Scene() {
   /* The hand holds one of the card, and the player has met it, as a player who has bought it has; her rows are read again to say so. */
   useEffect(() => {
     if (thread === null || account === null) return;
-    void (async () => {
+    void storyWork((async () => {
       await Promise.all(instance.cards.map((c) => api.meetCard(c.key)));
       (api as Fake).seed.cards(account, { [key]: 1 });
       await player.refresh();
       setReady(true);
-    })();
+    })());
     // The player's own rows are read once, for the account that is signed in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, instance, thread, account, key]);

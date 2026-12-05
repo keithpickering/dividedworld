@@ -403,12 +403,14 @@
 
 /*
  * A control cut by clip-path clips everything outside its polygon, an outline offset outward with it: its ring is drawn
- * inside, clear of its border (impeccable's audit of the cards, P1-1; e2e/focus.spec.ts reads the pixels).
+ * inside, clear of its border (impeccable's audit of the cards, P1-1; e2e/focus.spec.ts reads the pixels). So is the ring of a
+ * dialog's part that scrolls (glass/Frame.tsx `FRAME_SCROLLS`), which is cut as the frame is.
  */
 .kb-glass .kb-glass-cut-button:focus-visible,
 .kb-glass .kb-glass-cut-panel:focus-visible,
 .kb-glass .kb-glass-cut-dialog:focus-visible,
-.kb-glass .kb-glass-dialog:focus-visible {
+.kb-glass .kb-glass-dialog:focus-visible,
+.kb-glass [data-kb-frame-scrolls]:focus-visible {
   outline-offset: -7px;
 }
 

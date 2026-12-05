@@ -9,13 +9,26 @@
  * hidden). Overlay.tsx and Float.tsx are the two things that stand a dialog; neither draws a frame of its own, and a test holds that
  * (frame.test.tsx).
  */
-import { useLayoutEffect, useRef, type MouseEventHandler, type ReactNode, type Ref } from 'react';
+import { useLayoutEffect, useRef, type FocusEvent, type MouseEventHandler, type ReactNode, type Ref } from 'react';
 
 /** The class of every dialog's box, which is a `Pane` of kind `pane` and cut `dialog`. */
 export const FRAME = 'kb-glass-dialog';
 
 /** The class of the part of an overlay's frame that scrolls (its bar and its body), inside the box, beside the face and the edge. */
 export const FRAME_SCROLL = 'kb-glass-dialog-scroll';
+
+/**
+ * What a frame's scroll keys move: the part that scrolls inside the box (an overlay's `FRAME_SCROLL`, the Lens's body) wears this
+ * attribute and `tabIndex={-1}`. The box is no scroller, so PageDown, Space and the arrows pressed with focus on the box would scroll
+ * nothing in it; a press on the words focuses the nearest thing that takes focus, which is then this part, and focus that comes to the
+ * box itself (`toFrameScroll`) is handed on to it. It takes focus without being a Tab stop, and the dialog around it is still what is named.
+ */
+export const FRAME_SCROLLS = 'data-kb-frame-scrolls';
+
+/** The box's `onFocus`: focus that lands on the box itself goes on to the part that scrolls, where there is one. */
+export function toFrameScroll(e: FocusEvent<HTMLElement>) {
+  if (e.target === e.currentTarget) e.currentTarget.querySelector<HTMLElement>(`[${FRAME_SCROLLS}]`)?.focus({ preventScroll: true });
+}
 
 /** Close: the one look, a square with a cross. Its word is its name and is hidden. */
 export function CloseCross({ onClick, buttonRef }: { readonly onClick: MouseEventHandler<HTMLButtonElement>; readonly buttonRef?: Ref<HTMLButtonElement> }) {

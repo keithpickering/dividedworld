@@ -27,7 +27,7 @@ import { usePlay } from './play.tsx';
 import type { CardUi } from './types.ts';
 import { LoadedBoard, LoadedThread } from '../loaded.tsx';
 import { cardOf } from '../story.tsx';
-import { useStoryMove } from '../story-moves.ts';
+import { storyWork, useStoryMove } from '../story-moves.ts';
 
 type Scene = 'character' | 'first' | 'still' | 'armed' | 'thread' | 'banner' | 'pinned';
 
@@ -62,7 +62,7 @@ function useSeeded(thread: string | null, scene: Scene): { readonly ready: boole
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const fake = api as Fake;
       /* The first-time scene leaves every card unmet, so the character card's callout hangs from the postbit's mark. */
       if (scene !== 'first') for (const c of instance.cards) await api.meetCard(c.key);
@@ -81,7 +81,7 @@ function useSeeded(thread: string | null, scene: Scene): { readonly ready: boole
         if (me) fake.seed.cards(me, { [cardKey]: 1 });
       }
       if (live) setState({ ready: true, board: slug });
-    })().catch((e: unknown) => { console.error('the reach story could not be seeded', e); });
+    })()).catch((e: unknown) => { console.error('the reach story could not be seeded', e); });
     return () => { live = false; };
   }, [api, instance, thread, scene, cardKey]);
   return state;

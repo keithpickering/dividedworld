@@ -20,6 +20,7 @@ import { LoadedSeason } from '../loaded.tsx';
 import { useNavigate } from '../router.tsx';
 import { seasonAt } from '../season/address.ts';
 import type { World } from '../story.tsx';
+import { storyWork } from '../story-moves.ts';
 
 const utc = (day: number, hour = 12, minute = 0) => Date.UTC(2026, 9, day, hour, minute);
 const SETTLED = utc(30, 8, 17);
@@ -104,7 +105,7 @@ function FinishedStory() {
   const navigate = useNavigate();
   const [missing, setMissing] = useState(false);
   useEffect(() => {
-    void api.resultsPage(1, 1).then((rows) => {
+    void storyWork(api.resultsPage(1, 1)).then((rows) => {
       const found = rows.find((r) => r.name === 'Mrs. Hooligan')?.character;
       if (found) navigate(seasonAt('rankings', undefined, 1, found), { replace: true });
       else setMissing(true);

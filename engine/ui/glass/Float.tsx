@@ -27,7 +27,7 @@ import { modalOpen, topModalHolds } from '../modal.tsx';
 import type { GlassSurface } from '../types.ts';
 import { pageEscape } from './keys.ts';
 import { hudTopOf } from './place.ts';
-import { FRAME } from './Frame.tsx';
+import { FRAME, toFrameScroll } from './Frame.tsx';
 import { Pane } from './Pane.tsx';
 import { FIELD_PLACED } from './field.ts';
 import { largeViewportHeight } from './viewport.ts';
@@ -286,7 +286,7 @@ export function Float({ label, surface, onClose, children, anchor, keep, sheet, 
     <div ref={wrap} className="kb-glass kb-float" style={wrapStyle} {...lifted.root}>
       <Pane
         as={motion.div} kind="pane" cut="dialog"
-        ref={box} className={`${FRAME} kb-float-box${className ? ` ${className}` : ''}`} role="dialog" aria-modal="false" aria-label={label} tabIndex={-1} onKeyDown={onKeyDown}
+        ref={box} className={`${FRAME} kb-float-box${className ? ` ${className}` : ''}`} role="dialog" aria-modal="false" aria-label={label} tabIndex={-1} onFocus={toFrameScroll} onKeyDown={onKeyDown}
         {...lifted.box} style={{ ...calm, ...style }}
         {...Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]))}
       >

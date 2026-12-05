@@ -29,7 +29,7 @@ import { useKayfa } from '../../../../engine/ui/context.tsx';
 import type { Fake } from '../../../../engine/ui/data/fake.ts';
 import { useLocation } from '../../../../engine/ui/router.tsx';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
-import { storyWait } from '../../../../engine/ui/story-moves.ts';
+import { storyWait, storyWork } from '../../../../engine/ui/story-moves.ts';
 
 type Case = 'one' | 'covered' | 'wider' | 'across' | 'stack' | 'half' | 'reloaded' | 'held' | 'door';
 type Viewer = 'reader' | 'author';
@@ -87,7 +87,7 @@ function Autocorrected({ shown, viewer, mode, reduced }: Args) {
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const [[author], [caster]] = await Promise.all([api.acts(thread, 41, 41), api.acts(thread, 42, 42)]);
       if (!author?.character || !caster?.character) return;
       const fake = api as Fake;
@@ -105,7 +105,7 @@ function Autocorrected({ shown, viewer, mode, reduced }: Args) {
         fake.signInAs(account);
       }
       if (live) setSeeded(thread);
-    })().catch((e: unknown) => { console.error('the Autocorrect story could not be seeded', e); });
+    })()).catch((e: unknown) => { console.error('the Autocorrect story could not be seeded', e); });
     return () => { live = false; };
   }, [api, instance, thread, shown, viewer]);
   return <Frame>{thread && seeded === thread ? <LoadedThread thread={thread} /> : <div aria-busy="true" />}</Frame>;

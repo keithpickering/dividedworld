@@ -23,7 +23,7 @@ import { Frame } from '../frame/Frame.tsx';
 import { LoadedProfile, LoadedThread } from '../loaded.tsx';
 import { useLocation } from '../router.tsx';
 import { cardOf } from '../story.tsx';
-import { useStoryMove } from '../story-moves.ts';
+import { storyWork, useStoryMove } from '../story-moves.ts';
 
 type Scene = 'author' | 'reader' | 'caster' | 'standIn';
 
@@ -49,7 +49,7 @@ function useSeeded(thread: string | null, scene: Scene): { readonly ready: boole
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const fake = api as Fake;
       for (const c of instance.cards) await api.meetCard(c.key);
       const acts = await api.acts(thread, 41, 42);
@@ -73,7 +73,7 @@ function useSeeded(thread: string | null, scene: Scene): { readonly ready: boole
       /* The stand-in's id is the character a veiled post is read under. */
       const veiled = (await api.acts(thread, 41, 41))[0]?.character ?? null;
       if (live) { setStandIn(veiled); setReady(true); }
-    })().catch((e: unknown) => { console.error('the veil story could not be seeded', e); });
+    })()).catch((e: unknown) => { console.error('the veil story could not be seeded', e); });
     return () => { live = false; };
   }, [api, instance, thread, scene, author, totals, reaction]);
   return { ready, standIn };

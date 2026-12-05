@@ -21,7 +21,7 @@ import { Frame } from '../../../../engine/ui/frame/Frame.tsx';
 import { useLocation } from '../../../../engine/ui/router.tsx';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
 import type { Can, Cap } from '../../cards/graffiti.ts';
-import { useStoryMove, storyLater } from '../../../../engine/ui/story-moves.ts';
+import { storyLater, storyWork, useStoryMove } from '../../../../engine/ui/story-moves.ts';
 
 const MINUTE = 60_000;
 /** The box the seeded strokes are drawn in, in ems (a body three times as wide as it is tall, at the board's 15px); the cells they cover are shares of the box, so any body reads the same figure. */
@@ -53,7 +53,7 @@ function useSeeded(thread: string | null, post: number): boolean {
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const fake = api as Fake;
       /* Every card met, so no callout hangs off a mark. */
       for (const c of instance.cards) await api.meetCard(c.key);
@@ -71,7 +71,7 @@ function useSeeded(thread: string | null, post: number): boolean {
       if (covered === undefined || Math.floor(covered / 100) !== 31) throw new Error(`the Graffiti wall story's wall is ${covered === undefined ? 'unread' : `${Math.floor(covered / 100)}%`}, not 31%`);
       if (live) setReady(true);
       /* A seed or a draw refused leaves the story loading (aria-busy), and says why, rather than drawing a state its name does not. */
-    })().catch((e: unknown) => { console.error('the Graffiti wall story could not be seeded', e); });
+    })()).catch((e: unknown) => { console.error('the Graffiti wall story could not be seeded', e); });
     return () => { live = false; };
   }, [api, instance, thread, post]);
   return ready;

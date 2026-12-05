@@ -13,7 +13,7 @@ import { usePlayer } from '../player.tsx';
 import { useLocation } from '../router.tsx';
 import { usePlay } from './play.tsx';
 import { cardOf } from '../story.tsx';
-import { useStoryMove } from '../story-moves.ts';
+import { storyWork, useStoryMove } from '../story-moves.ts';
 
 type Scene = 'skim' | 'ride' | 'rideBack' | 'scoredAs' | 'skimForm' | 'rideBackForm' | 'scoredAsForm';
 
@@ -39,7 +39,7 @@ function useSeeded(scene: Scene, thread: string | null): string | null {
     if (thread === null || done.current) return;
     done.current = true;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       for (const c of instance.cards) await api.meetCard(c.key);
       if (scene.endsWith('Form')) { if (live) setShown(thread); return; }
       const fake = api as Fake;
@@ -52,7 +52,7 @@ function useSeeded(scene: Scene, thread: string | null): string | null {
       else if (scene === 'rideBack') fake.seed.set(pipe.id, post, card.key, { at: Date.now() });
       else fake.seed.reach(pipe.id, 'character', pipe.id, card.key, { post, config: { class: 'heel' }, ends: Date.now() + 2 * 86_400_000 });
       if (live) setShown(mine);
-    })().catch((e: unknown) => { console.error('the story could not be seeded', String(e)); });
+    })()).catch((e: unknown) => { console.error('the story could not be seeded', String(e)); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [thread]);

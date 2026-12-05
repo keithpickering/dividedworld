@@ -6,7 +6,7 @@
  * Each card is named by key (the map below), so a new card cannot change a story, and the mask the reader acts as is the one the player loads (player.tsx).
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { Fake } from '../data/fake.ts';
 import { Frame } from '../frame/Frame.tsx';
@@ -14,7 +14,7 @@ import { hudKey } from '../player.tsx';
 import { useLocation } from '../router.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import { cardOf } from '../story.tsx';
-import { useStoryMove } from '../story-moves.ts';
+import { storyWork, useStoryMove } from '../story-moves.ts';
 
 type Scene = 'heart' | 'fallWaiting' | 'fallTaken' | 'toldOn';
 
@@ -37,7 +37,7 @@ function useSeeded(scene: Scene, thread: string | null): boolean {
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const fake = api as Fake;
       for (const c of instance.cards) await api.meetCard(c.key);
       const session = await api.session();
@@ -73,7 +73,7 @@ function useSeeded(scene: Scene, thread: string | null): boolean {
         }
       }
       if (live) setReady(true);
-    })().catch((e: unknown) => { console.error('the story could not be seeded', String(e)); });
+    })()).catch((e: unknown) => { console.error('the story could not be seeded', String(e)); });
     return () => { live = false; };
   }, [api, instance, scene, thread, card]);
   return ready;
@@ -83,24 +83,23 @@ function useSeeded(scene: Scene, thread: string | null): boolean {
 function Opened({ scene }: { readonly scene: Scene }) {
   const { instance } = useKayfa();
   const { key, name } = cardOf(instance.cards, keyOf(scene));
-  const step = useRef(0);
-  useStoryMove(() => {
-    if (step.current === 0) {
+  useStoryMove((run) => {
+    if (run.stage === 0) {
       /* On a narrow phone the post's strip folds its later kinds into "+N", whose Lens opens on its first kind: the card's tab is pressed then. */
       const mark = document.querySelector<HTMLElement>(`.kb-mark[data-kb-card="${key}"]`) ?? document.querySelector<HTMLElement>('.kb-mark-more');
       if (!mark) return false;
       mark.scrollIntoView?.({ block: 'center' });
       mark.click();
-      step.current = 1;
+      run.stage = 1;
       return false;
     }
-    if (step.current === 1) {
+    if (run.stage === 1) {
       if (!document.querySelector('.kb-lens')) return false;
       const tabs = [...document.querySelectorAll<HTMLElement>('.kb-lens [role="tab"]')];
       const tab = tabs.find((t) => (t.getAttribute('aria-label') ?? t.textContent) === name);
       if (tabs.length > 0 && !tab) return false;
       if (tab && tab.getAttribute('aria-selected') !== 'true') tab.click();
-      step.current = 2;
+      run.stage = 2;
       return false;
     }
     const fold = document.querySelector<HTMLElement>('.kb-lens .kb-lens-fold');

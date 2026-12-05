@@ -43,7 +43,7 @@ for (const [label, code] of [
   ['a globalThis.setInterval', 'globalThis.setInterval(go, 50);'],
   ['a requestAnimationFrame loop', 'const look = () => { if (!found()) requestAnimationFrame(look); };'],
   ['a self.requestAnimationFrame', 'self.requestAnimationFrame(go);'],
-  ['a pause in an async seed', 'void (async () => { await new Promise((r) => setTimeout(r, 25)); })();'],
+  ['a pause in an async seed', 'void storyWork((async () => { await new Promise((r) => setTimeout(r, 25)); })());'],
   ['a timer even inside a helper', 'useStoryMove(() => { setTimeout(go, 50); return true; }, []);'],
   ['a timer even inside a play', 'export const S = { play: async () => { await new Promise((r) => setTimeout(r, 50)); } };'],
 ]) {
@@ -60,7 +60,6 @@ for (const [label, code] of [
 /* ---- moves outside the helpers ---- */
 for (const [label, code] of [
   ['a .click() in an effect', "useEffect(() => { document.querySelector<HTMLElement>('.kb-mark')?.click(); }, []);"],
-  ['a .click() after an await in a seed', 'useEffect(() => { void (async () => { await seed(); button.click(); })(); }, []);'],
   ['a .dispatchEvent in an effect', "useEffect(() => { el.dispatchEvent(new PointerEvent('pointerdown')); }, []);"],
   ['a .scrollIntoView in an effect', 'useEffect(() => { el.scrollIntoView({ block: "center" }); }, []);'],
   ['a window.scrollBy in an effect', 'useEffect(() => { window.scrollBy(0, 40); }, []);'],
@@ -72,6 +71,26 @@ for (const [label, code] of [
   const n = names(at2(code), 2);
   check(`${label} fires, naming file and line`, n.ok, n.detail);
 }
+
+/* ---- async seeds outside storyWork: what they change lands after the story's first commit, with the mark already clear ---- */
+for (const [label, code] of [
+  ["a world's async seed the harness does not wait for (Board's markRead and presence)", 'const world = (fake) => { void (async () => { await fake.markRead(t, 46, null); await fake.here(at, me); })().catch(() => {}); };'],
+  ["a world's bare call to the fake, its promise dropped", "const world = (fake) => { void fake.requestCode('player@example.test', null, null); };"],
+  ['a seed in an effect that sets what the story draws', 'useEffect(() => { void (async () => { setId(await api.boards()); })(); }, []);'],
+  ['an async seed run as a bare statement', 'useEffect(() => { (async () => { setId(await api.boards()); })(); }, []);'],
+  ['a promise chain on the fake', 'const world = (fake) => { fake.board(g).then((b) => fake.here(b, me)); };'],
+]) {
+  const n = names(at2(code), 2);
+  check(`${label} fires, naming file and line`, n.ok, n.detail);
+}
+{
+  /* A press after an await in a seed that is not through storyWork fires twice: the seed and the press. */
+  const r = faultsOf(at2('useEffect(() => { void (async () => { await seed(); button.click(); })(); }, []);'));
+  check('a .click() after an await in a seed fires, for the seed and its press', r.length === 2 && r.every((f) => f.line === 2) && r.some((f) => /seed/.test(f.what)) && r.some((f) => /\.click\(\)/.test(f.what)), JSON.stringify(r));
+}
+check('a seed through storyWork is clean, with its chain', faultsOf(at2("const world = (fake) => { void storyWork((async () => { await fake.markRead(t, 46, null); })()).catch(() => {});\nvoid storyWork(fake.requestCode('a', null, null));\nstoryWork(fake.board(g)).then((b) => b); };")).length === 0);
+check('a dropped promise inside a helper or a play is clean', faultsOf(at2('useStoryMove(() => { void fake.post(a, b, "x", null); return true; }, []);\nexport const S = { play: async () => { void fake.post(a, b, "x", null); } };')).length === 0);
+check('a void that drops no call, and a call to the fake that is not dropped, are clean', faultsOf(at2('void 0;\nvoid ready;\nfake.seed.post(t, c, "Hi");\nconst p = fake.board(g);')).length === 0);
 
 /* ---- which files are read ---- */
 {

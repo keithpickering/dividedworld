@@ -17,6 +17,9 @@ import { useEffect, useLayoutEffect, useRef, type DependencyList } from 'react';
 /** The root element's attribute: the number of scripted moves still pending, absent when there are none. */
 export const STORY_BUSY = 'data-kb-story-busy';
 
+/** The root element's attribute where a story could not draw: its error's message (web/src/StoryRoute.tsx), so the harness fails on it at once. */
+export const STORY_FAILED = 'data-kb-story-failed';
+
 /*
  * A move's mark is let go two frames after it has run, as e2e/settled.ts waits two frames: what a press sets is committed at once, but
  * an entrance it starts (Motion's, on its own frame loop) begins on the next frame, and before it the dialog sits at its first style.
@@ -29,6 +32,11 @@ const frame = (then: () => void): void => {
 /** Lets `release` go once two frames have been drawn. */
 function afterFrames(release: () => void): void {
   frame(() => frame(release));
+}
+
+/** Says on the root that the story could not draw, with its error's message (web/src/StoryRoute.tsx). */
+export function storyFailed(error: unknown, doc: Document = document): void {
+  doc.documentElement.setAttribute(STORY_FAILED, error instanceof Error ? error.message : String(error));
 }
 
 /** Marks the document busy with one more pending move; the function returned lets it go, once (a second call does nothing). */
@@ -91,13 +99,23 @@ export function storyLoop(act: () => void, ms: number): () => void {
 }
 
 /**
+ * What one run of a move keeps between its polls: the stage it has reached (a mark pressed, then a fold unfolded, then a row) and
+ * what it has pressed once. Each run has its own, so a move polled again when its deps change starts at its first stage.
+ */
+export interface StoryRun {
+  stage: number;
+  readonly pressed: Set<string>;
+}
+
+/**
  * A component's scripted move: the document is busy from the component's mount until `step` has returned true once, so the
  * time a story spends seeding before its move can begin is covered too. `step` is polled every `every` ms (as `storyPoll`)
  * while it is a function; `null` says the move cannot begin yet (the hand does not hold the card), and keeps the mark;
  * `false` says this story has no move to make, and lets it go. When `deps` change the move is polled again, as the player
- * would press again for a new account, and the document is busy while it is.
+ * would press again for a new account, and the document is busy while it is. A move made in stages keeps them on the run
+ * `step` is given (`StoryRun`), never in a ref of its own, which would carry the last run's stage into the next.
  */
-export function useStoryMove(step: (() => boolean) | null | false, deps: DependencyList, every = 150): void {
+export function useStoryMove(step: ((run: StoryRun) => boolean) | null | false, deps: DependencyList, every = 150): void {
   const done = useRef(false);
   const hold = useRef<(() => void) | null>(null);
   /* A move made lets the mark go two frames on; a story with no move lets it go at once. */
@@ -116,8 +134,9 @@ export function useStoryMove(step: (() => boolean) | null | false, deps: Depende
   useEffect(() => {
     if (step === false) { finish(false); return undefined; }
     if (step === null) return undefined;
+    const run: StoryRun = { stage: 0, pressed: new Set() };
     return storyPoll(() => {
-      if (!step()) return false;
+      if (!step(run)) return false;
       finish(true);
       return true;
     }, every);

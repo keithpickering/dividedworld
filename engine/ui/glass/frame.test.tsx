@@ -75,6 +75,12 @@ describe('the frame is a pane, and what scrolls is inside it', () => {
     expect(box.querySelector(':scope > .kb-smoke')).not.toBeNull();
     expect(box).not.toHaveClass('kb-glass-cut-dialog');
   });
+  test('focus that comes to a float\'s box goes on to the part that scrolls in it (the Lens\'s body), as an overlay\'s does', () => {
+    const anchor = { current: document.body };
+    renderInWorld(<Float label="Cards" surface="effect" anchor={anchor} sheet={false} onClose={() => undefined}><div data-kb-frame-scrolls="" tabIndex={-1}>Body</div></Float>);
+    act(() => { screen.getByRole('dialog').focus(); });
+    expect(screen.getByText('Body')).toHaveFocus();
+  });
   test('the stylesheet: no frame scrolls, the overlay\'s placed dialog scrolls its inner part, and the face and edge are laid over the frame\'s ground and smoke', () => {
     const shell = fs.readFileSync(path.join(root, 'engine/ui/glass/shell.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
     const rules = [...shell.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].map((m) => ({ selectors: m[1]!.split(',').map((x) => x.trim()), body: m[2]! }));

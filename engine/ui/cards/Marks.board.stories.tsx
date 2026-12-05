@@ -11,7 +11,7 @@
  * no card has, which a mark draws as a swatch under the key's name, so six kinds are six distinct cards on the post.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { Id } from '../data/api.ts';
 import type { Fake } from '../data/fake.ts';
@@ -46,7 +46,7 @@ function useSeeded(thread: string | null, kinds: Kinds, quiet: boolean, ending: 
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const fake = api as Fake;
       if (quiet) for (const c of instance.cards) await api.meetCard(c.key);
       if (kinds > 1) {
@@ -88,7 +88,7 @@ function useSeeded(thread: string | null, kinds: Kinds, quiet: boolean, ending: 
       }
       if (live) setReady(true);
       /* A seed the fake refuses leaves the story loading (aria-busy), and says why, rather than showing fewer kinds than its name. */
-    })().catch((e: unknown) => { console.error('the marks story could not be seeded', e); });
+    })()).catch((e: unknown) => { console.error('the marks story could not be seeded', e); });
     return () => { live = false; };
   }, [api, instance, thread, kinds, quiet, ending, spent]);
   return ready;
@@ -127,21 +127,20 @@ function Look() {
  * that play's moment, in its frame, over the post's live layer as it stands.
  */
 function Landed() {
-  const step = useRef(0);
-  useStoryMove(() => {
+  useStoryMove((run) => {
     const article = document.getElementById('post-41');
-    if (step.current === 0) {
+    if (run.stage === 0) {
       const mark = article?.querySelector<HTMLElement>('.kb-mark[data-kb-card]');
       if (!mark) return false;
       mark.click();
-      step.current = 1;
+      run.stage = 1;
       return false;
     }
-    if (step.current === 1) {
+    if (run.stage === 1) {
       const fold = document.querySelector<HTMLElement>('.kb-lens-fold');
       if (!fold) return false;
       if (fold.getAttribute('aria-expanded') === 'false') fold.click();
-      step.current = 2;
+      run.stage = 2;
       return false;
     }
     const landed = [...document.querySelectorAll<HTMLElement>('.kb-lens-row button')].find((b) => b.textContent === 'As it landed');
@@ -154,13 +153,12 @@ function Landed() {
 
 /** Opens #41's Lens from its first mark and unfolds Who, as a reader would, so each play's row (and, for an admin, "End this card") is in view. */
 function Opened() {
-  const step = useRef(0);
-  useStoryMove(() => {
-    if (step.current === 0) {
+  useStoryMove((run) => {
+    if (run.stage === 0) {
       const mark = document.getElementById('post-41')?.querySelector<HTMLElement>('.kb-mark[data-kb-card]');
       if (!mark) return false;
       mark.click();
-      step.current = 1;
+      run.stage = 1;
       return false;
     }
     const fold = document.querySelector<HTMLElement>('.kb-lens-fold');
@@ -188,7 +186,7 @@ function SpunFromPlay() {
   useEffect(() => {
     if (thread === null || spun !== null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const fake = api as Fake;
       const acts = await api.acts(thread, 41, 42);
       const target = acts.find((a) => a.seq === 41);
@@ -202,7 +200,7 @@ function SpunFromPlay() {
       if (!live) return;
       setSpun(answer.value.thread.id);
       navigate(`/t/${answer.value.thread.id}`);
-    })().catch((e: unknown) => { console.error('the spun story could not be seeded', e); });
+    })()).catch((e: unknown) => { console.error('the spun story could not be seeded', e); });
     return () => { live = false; };
   }, [api, thread, spun, navigate, key]);
   return (
@@ -234,7 +232,7 @@ function useSevenOnPost(thread: string | null): boolean {
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const fake = api as Fake;
       for (const c of instance.cards) await api.meetCard(c.key);
       const { target, casters } = await onTarget(fake, thread);
@@ -247,7 +245,7 @@ function useSevenOnPost(thread: string | null): boolean {
       if (account === null) throw new Error('the full post story needs a signed-in reader to hold a card');
       fake.seed.cards(account, { [cardOf(instance.cards, FORM).key]: 1 });
       if (live) setReady(true);
-    })().catch((e: unknown) => { console.error('the full post story could not be seeded', e); });
+    })()).catch((e: unknown) => { console.error('the full post story could not be seeded', e); });
     return () => { live = false; };
   }, [api, instance, thread]);
   return ready;
@@ -263,21 +261,19 @@ function Fill({ thread, ready }: { readonly thread: string | null; readonly read
   const play = usePlay();
   const account = usePlayer().session.account;
   const go = ready && play !== null && account !== null && thread !== null;
-  const step = useRef(0);
   useEffect(() => {
     if (!go || play === null) return;
     play.arm(cardOf(instance.cards, FORM).key);
     play.setHandOpen(false);
-    step.current = 0;
     // Armed once for each account.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, account]);
-  useStoryMove(go && thread !== null ? () => {
-    if (step.current === 0) {
+  useStoryMove(go && thread !== null ? (run) => {
+    if (run.stage === 0) {
       const mark = document.querySelector<HTMLElement>('#post-41 .kb-ghost-mark');
       if (!mark) return false;
       mark.click();
-      step.current = 1;
+      run.stage = 1;
       return false;
     }
     /* The form's dialog is named by its title (aria-labelledby), not by an aria-label. */

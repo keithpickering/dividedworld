@@ -10,14 +10,14 @@
  * The story names no instance: the Mod is a staff character the story makes, and the role word is whatever the instance's copy says.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { Fake, SeedChallenge } from '../data/fake.ts';
 import { Frame } from '../frame/Frame.tsx';
 import { hudKey } from '../player.tsx';
 import { useLocation } from '../router.tsx';
 import { LoadedThread } from '../loaded.tsx';
-import { useStoryMove } from '../story-moves.ts';
+import { storyWork, useStoryMove } from '../story-moves.ts';
 
 const MINUTE = 60_000;
 type Which = 'quiz' | 'quizPending' | 'bribe' | 'distraction' | 'filed' | 'filedAuthor' | 'talkedDown' | 'filedWithReply' | 'talkedDownWithReply' | 'trapped' | 'report' | 'appeal' | 'presence';
@@ -31,7 +31,7 @@ function useSeeded(thread: string | null, which: Which): boolean {
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const fake = api as Fake;
       const mine = await api.myCharacters();
       /* The HUD's mask as the player loads it: the one chosen on this device, else the first that can act (player.tsx). */
@@ -70,7 +70,7 @@ function useSeeded(thread: string | null, which: Which): boolean {
       }
       if (which === 'trapped') fake.seed.visitEnd(visit, { outcome: 'trapped', line: 'A trap set on this post sprang as the visit began, and the visit ended.' });
       if (live) setReady(true);
-    })().catch((e: unknown) => { console.error('the visit story could not be seeded', e); });
+    })()).catch((e: unknown) => { console.error('the visit story could not be seeded', e); });
     return () => { live = false; };
   }, [api, thread, which]);
   return ready;
@@ -79,8 +79,7 @@ function useSeeded(thread: string | null, which: Which): boolean {
 /** Opens what the story shows: the visit's Lens from its mark (and for a filed visit unfolds How it went), the report form from a post's link, the appeal form from the visit's tab. */
 function Opened({ which }: { readonly which: Which }) {
   const unfold = which === 'filed' || which === 'filedAuthor' || which === 'filedWithReply' || which === 'talkedDownWithReply';
-  const step = useRef(0);
-  useStoryMove(() => {
+  useStoryMove((run) => {
     if (which === 'presence') {
       const box = document.querySelector<HTMLElement>('.kb-presence-visit');
       if (!box) return false;
@@ -94,12 +93,12 @@ function Opened({ which }: { readonly which: Which }) {
       link.click();
       return true;
     }
-    if (step.current === 0) {
+    if (run.stage === 0) {
       const mark = document.querySelector<HTMLElement>('.kb-visit-mark');
       if (!mark) return false;
       mark.scrollIntoView?.({ block: 'center' });
       mark.click();
-      step.current = 1;
+      run.stage = 1;
       return false;
     }
     if (which === 'appeal') {

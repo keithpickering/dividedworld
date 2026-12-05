@@ -50,12 +50,12 @@ const world: World = (fake, instance) => {
 
   fake.seed.settle({ at: OCT(28), wallet: { [me]: 240 } });
   fake.signInAs(me);
-  void (async () => {
+  void storyWork((async () => {
     await fake.markRead(pinned.thread, 46, null);
     await fake.markRead(quiet.thread, 4, null);
     const board = await fake.board(general);
     if (board) await fake.here({ kind: 'board', board: board.id }, hooligan);
-  })().catch(() => {});
+  })()).catch(() => {});
 };
 
 /**
@@ -92,10 +92,10 @@ const spunWorld: World = (fake, instance) => {
   fake.seed.thread(general, mine, 'A title that goes on and on and on, well past the width a last post leaves it, so that it has to wrap', 'Be kind.', { at: OCT(21) });
   fake.seed.settle({ at: OCT(28), wallet: { [me]: 240 } });
   fake.signInAs(me);
-  void (async () => {
+  void storyWork((async () => {
     const spun = await fake.spin(origin.act, mine, 'Spun out of the first post', 'Carrying on over here.');
     if (spun.ok) fake.seed.post(spun.value.thread.id, long, 'A reply, from a long name.');
-  })().catch(() => {});
+  })()).catch(() => {});
 };
 
 function BoardStory() {

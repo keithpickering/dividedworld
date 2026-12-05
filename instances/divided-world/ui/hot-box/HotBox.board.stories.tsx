@@ -27,7 +27,7 @@ import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
 import { cardOf } from '../../../../engine/ui/story.tsx';
 import { probe } from '../../../../engine/ui/cards/tileLoop.ts';
 import { forceFogLevel } from './Effect.tsx';
-import { storyLater, storyLoop, storyPoll } from '../../../../engine/ui/story-moves.ts';
+import { storyLater, storyLoop, storyPoll, storyWork } from '../../../../engine/ui/story-moves.ts';
 
 declare global {
   interface Window {
@@ -147,7 +147,7 @@ function Smoked({ mode, into = 0, long = false, reduced = false, parted = false,
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const [[target], [caster]] = await Promise.all([api.acts(thread, 43, 43), api.acts(thread, 42, 42)]);
       if (!target?.character || !caster?.character) return;
       const fake = api as Fake;
@@ -158,7 +158,7 @@ function Smoked({ mode, into = 0, long = false, reduced = false, parted = false,
         layer: folded ? 2 : 1, live: true, config: { color: COLOR }, message: 'Smoke out', at: now - into * DAY, ends: new Date(now + (3 - into) * DAY).toISOString(),
       });
       if (live) setSeeded(thread);
-    })();
+    })());
     return () => { live = false; };
   }, [api, instance, thread, into, long, folded]);
   useParted(parted, thread, seeded === thread);

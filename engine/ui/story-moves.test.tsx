@@ -116,6 +116,24 @@ describe('a component’s scripted move', () => {
     expect(busy()).toBeNull();
   });
 
+  test('a move made in stages starts each run at its first stage: when its deps change, the record its step keeps is new', () => {
+    const seen: number[] = [];
+    function Staged({ post }: { readonly post: number }) {
+      useStoryMove((run) => {
+        seen.push(run.stage);
+        if (run.stage === 0) { run.stage = 1; return false; }
+        return true;
+      }, [post], 100);
+      return null;
+    }
+    const { rerender } = render(<Staged post={1} />);
+    vi.advanceTimersByTime(200);
+    expect(seen).toEqual([0, 1]);
+    rerender(<Staged post={2} />);
+    vi.advanceTimersByTime(200);
+    expect(seen).toEqual([0, 1, 0, 1]);
+  });
+
   test('lets it go at once for a story with no move, and when it is left before the press', () => {
     function None() { useStoryMove(false, []); return null; }
     const none = render(<None />);

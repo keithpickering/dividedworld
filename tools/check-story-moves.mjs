@@ -20,10 +20,16 @@
  *     inside a function handed to one of the helpers (`useStoryMove`, `storyPoll`, `storyLater`, `storyLoop`, `storyWork`), nor inside
  *     a story's `play` (which the route never runs: Storybook's own runner waits for it), nor inside a named function that only plays,
  *     helpers' arguments, or other such functions, use (a step a story hands to `storyLoop` by name).
+ *   - an async seed: a statement that starts a promise and drops it (`void fake.markRead(...)`, `void (async () => { ... })()`, an
+ *     async function run in place, or a `.then`/`.catch`/`.finally` chain) whose chain does not start at `storyWork(...)`, in the same
+ *     places a move is refused. What it changes (a thread read, a character browsing, a seed an effect sets ready) lands after the
+ *     story's first commit, when the route has let the mark go; through `storyWork` the mark is held until it has landed.
  *
  * What it cannot see:
  *   - a move made through another name (`const press = (b) => b.click()` handed in from a module that is not a story, or a
- *     userEvent call outside a play), or a state change that is not a DOM move (`play.arm(key)` in an effect). A move that comes
+ *     userEvent call outside a play), or a state change that is not a DOM move (`play.arm(key)` in an effect).
+ *   - a promise kept rather than dropped (`const p = fake.board(g)`, awaited later), or one dropped inside an expression rather than
+ *     as its own statement: what holds it is the code that awaits it. A move that comes
  *     after a seed is held anyway when the story's press goes through `useStoryMove`, which holds the mark from the component's mount.
  *   - names are matched by text in the file, not by scope: a local that shadows a helper's name counts as the helper.
  *   It reads no database, so "a test that builds its own subject" has nothing to say here.
@@ -68,6 +74,40 @@ function isTimer(call) {
 function isMove(call) {
   const { name, on } = callee(call);
   return name !== null && MOVES.has(name) && (on !== null || name === 'scrollBy' || name === 'scrollTo');
+}
+
+const CHAINS = new Set(['then', 'catch', 'finally']);
+
+/** The call a promise chain starts from: `a().then(f).catch(g)` is `a()`. */
+function chainRoot(e) {
+  for (;;) {
+    while (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e)) e = e.expression;
+    if (!ts.isCallExpression(e)) return e;
+    const { name, on } = callee(e);
+    if (name && CHAINS.has(name) && on) { e = on; continue; }
+    return e;
+  }
+}
+
+/**
+ * The async seed an expression statement starts and drops, or null: a `void` of a call (a promise dropped), a promise chain
+ * (`.then`, `.catch`, `.finally`), or an async function run in place. One whose chain starts at `storyWork(...)` is the harness's.
+ */
+function droppedSeed(statement) {
+  let e = statement.expression;
+  const dropped = ts.isVoidExpression(e);
+  if (dropped) e = e.expression;
+  while (ts.isParenthesizedExpression(e)) e = e.expression;
+  if (!ts.isCallExpression(e)) return null;
+  const root = chainRoot(e);
+  if (!ts.isCallExpression(root)) return null;
+  if (callee(root).name === 'storyWork') return null;
+  /** @type {ts.Expression} */
+  let fn = root.expression;
+  while (ts.isParenthesizedExpression(fn)) fn = fn.expression;
+  const asyncInPlace = (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) && (fn.modifiers ?? []).some((m) => m.kind === ts.SyntaxKind.AsyncKeyword);
+  const chained = root !== e;
+  return dropped || chained || asyncInPlace ? e : null;
 }
 
 /** True when the node sits in an argument of a helper call. */
@@ -135,6 +175,10 @@ export function storyMoveFaults(files) {
       out.push({ path: file, line, what, message: `${file}:${line}  ${what}; ${fix} (engine/ui/story-moves.ts)` });
     };
     const visit = (node) => {
+      if (ts.isExpressionStatement(node) && !inHelper(node) && !inPlay(node)) {
+        const seed = droppedSeed(node);
+        if (seed && !namesAround(node).some((name) => onlyFromMoves(name))) report(node, 'an async seed outside storyWork', 'run it through storyWork, so the harness waits for what it changes');
+      }
       if (ts.isCallExpression(node)) {
         if (isTimer(node)) {
           report(node, `a ${callee(node).name} in a board story`, 'wait with storyWait, poll with storyPoll or useStoryMove, defer with storyLater, repeat with storyLoop');

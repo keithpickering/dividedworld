@@ -29,6 +29,7 @@ import { Camera, levelBoard, turnBoard } from './Camera.tsx';
 import { Nodes, nodes } from './Nodes.tsx';
 import { playbook, type Playbook } from './stage-play.ts';
 import { buildStage, type Made } from './stage-world.ts';
+import { storyWork } from '../../../../engine/ui/story-moves.ts';
 
 interface Stage extends Made {
   readonly fake: Fake;
@@ -82,7 +83,7 @@ function Staged() {
    */
   useEffect(() => {
     if (!ready) return;
-    void api.preferences().then((p) => {
+    void storyWork(api.preferences()).then((p) => {
       applyAppearance(document, p, ui.themes, ui.glass);
       const sheet = document.querySelector('link#kb-theme');
       if (sheet) document.head.append(sheet);

@@ -19,7 +19,7 @@ import { ThreadScreen } from '../thread/Thread.tsx';
 import { playOf } from '../../rules/cards.ts';
 import { usePlay } from './play.tsx';
 import { LoadedThread } from '../loaded.tsx';
-import { useStoryMove } from '../story-moves.ts';
+import { storyWork, useStoryMove } from '../story-moves.ts';
 
 type Scene = 'back' | 'caught' | 'ward' | 'armed';
 
@@ -35,7 +35,7 @@ function useSeeded(thread: string | null, scene: Scene): boolean {
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const fake = api as Fake;
       for (const c of instance.cards) await api.meetCard(c.key);
       const acts = await api.acts(thread, 41, 42);
@@ -57,7 +57,7 @@ function useSeeded(thread: string | null, scene: Scene): boolean {
         fake.seed.card(target.character, target.id, ward.key, { message: '', layer: 1, ends: new Date(Date.now() + 5 * 86_400_000).toISOString() });
       }
       if (live) setReady(true);
-    })().catch((e: unknown) => { console.error('the backs story could not be seeded', e); });
+    })()).catch((e: unknown) => { console.error('the backs story could not be seeded', e); });
     return () => { live = false; };
   }, [api, instance, thread, scene]);
   return ready;

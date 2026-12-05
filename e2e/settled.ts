@@ -1,13 +1,17 @@
 import type { Page } from '@playwright/test';
-import { STORY_BUSY } from '../engine/ui/story-moves.ts';
+import { STORY_BUSY, STORY_FAILED } from '../engine/ui/story-moves.ts';
 
 /**
  * Waits until a board story's scripted moves have all run (engine/ui/story-moves.ts): the story route and the story mark the root
  * `data-kb-story-busy` while a press, a scroll or a seed is still to come, and between the seed and the press nothing animates, so
- * `settled` alone can pass before the dialog the story opens has begun to enter. A page that is not a story never has the mark.
+ * `settled` alone can pass before the dialog the story opens has begun to enter. A page that is not a story never has the mark. A story
+ * that could not draw marks the root failed instead, and the wait throws its error.
  */
 export async function storyMovesDone(page: Page): Promise<void> {
-  await page.waitForFunction((attr) => !document.documentElement.hasAttribute(attr), STORY_BUSY, { timeout: 30_000 });
+  await page.waitForFunction(([busy, failed]) => !document.documentElement.hasAttribute(busy!) || document.documentElement.hasAttribute(failed!), [STORY_BUSY, STORY_FAILED], { timeout: 30_000 });
+  /* A story that could not draw says so (web/src/StoryRoute.tsx): the read fails on its error now, not on a timeout later. */
+  const failed = await page.evaluate((attr) => document.documentElement.getAttribute(attr), STORY_FAILED);
+  if (failed !== null) throw new Error(`the board story could not draw: ${failed}`);
 }
 
 /**

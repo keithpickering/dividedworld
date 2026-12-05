@@ -10,12 +10,13 @@ import { useKayfa } from '../context.tsx';
 import { Frame } from '../frame/Frame.tsx';
 import { LoadedProfile } from '../loaded.tsx';
 import { spriteyWorld as world } from './spritey-world.ts';
+import { storyWork } from '../story-moves.ts';
 
 /** The top of the standings, whatever id the story's world gave it. */
 function ProfileStory() {
   const { api } = useKayfa();
   const [id, setId] = useState<string | null>(null);
-  useEffect(() => { void api.standingsPage(0, 1).then((r) => setId(r[0]?.character ?? 'nobody')); }, [api]);
+  useEffect(() => { void storyWork(api.standingsPage(0, 1)).then((r) => setId(r[0]?.character ?? 'nobody')); }, [api]);
   return <Frame>{id === null ? null : <LoadedProfile id={id} />}</Frame>;
 }
 
