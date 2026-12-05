@@ -74,8 +74,13 @@
   --kb-bar-bg: linear-gradient(#ffffff, #e4edf8 50%, #d5e2f2 51%, #c7d8ee);
   --kb-bar-fg: #0d1b2e;
   --kb-bar-shadow: 0 1px 0 #fff;
-  /* The masthead runs a step deeper than its stops need on their own: the glass's vignette lifts the ground under the name by about ten levels a channel, and the pale second word holds 4.5:1 on what it leaves (e2e/board-width.spec.ts). */
-  --kb-banner-bg: repeating-linear-gradient(0deg, #184b8f 0 1px, transparent 1px 3px), linear-gradient(160deg, #20569d, #1f58a7 45%, #194e97 80%, #134386);
+  /* The board's sky (docs/research/2026-12-05-house-logo/house-logo-coin.html): the deep part is the ground, with opaque pinstripes, which
+     the loading status, the search and the ring hold on; the pale corner is the glow over it, where only the decorative name and tagline
+     stand (CLAUDE.md; docs/plans/2026-12-05-house-sky-masthead-design.md), translucent so the pinstripes show through. A phone's glow is
+     shorter, so it ends above the loading status's row. */
+  --kb-banner-bg: repeating-linear-gradient(0deg, #3671bf 0 1px, transparent 1px 3px), linear-gradient(160deg, #2f6bbd, #2b64b3 50%, #255aa3);
+  --kb-banner-glow: radial-gradient(130% 190% at 0 0, rgb(168 210 250 / 0.92), rgb(93 158 230 / 0.8) 34%, rgb(47 107 189 / 0) 62%);
+  --kb-banner-glow-phone: radial-gradient(330px 76px at 0 0, rgb(168 210 250 / 0.92), rgb(93 158 230 / 0.75) 45%, rgb(47 107 189 / 0));
   --kb-size-logo: 1.9375rem;
   --kb-size-logo-phone: 1.375rem;
   --kb-logo-spacing: -0.01em;
@@ -143,13 +148,13 @@
   --kb-logo-mark-size: 3.375rem;
   --kb-logo-mark-size-phone: 2.5rem;
   --kb-logo-mark-gap: 12px;
-  --kb-tagline-fg: #fff;
+  --kb-tagline-fg: #e8f2fe;
   --kb-tagline-size: 0.6875rem;
   --kb-tagline-weight: bold;
   --kb-tagline-case: uppercase;
   --kb-tagline-spacing: 0.14em;
   --kb-banner-fg: #fff;
-  --kb-banner-focus: #fff;
+  --kb-banner-focus: #000;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -188,6 +193,9 @@
     --kb-bar-fg: #fff;
     --kb-bar-shadow: 0 1px 0 #000;
     --kb-banner-bg: repeating-linear-gradient(0deg, #2f3846 0 1px, transparent 1px 3px), linear-gradient(160deg, #46546a, #252d39 55%, #13171d);
+    /* Slate keeps its own banner: no glow. */
+    --kb-banner-glow: none;
+    --kb-banner-glow-phone: none;
     --kb-logo-fg: #eef4fb;
     --kb-logo-shadow: 0 1px 0 #000, 0 -1px 0 #000, 1px 2px 2px rgb(0 0 0 / 0.7);
     --kb-nav-bg: linear-gradient(#36414f, #262e39 50%, #1f262f 51%, #171c23);
@@ -283,6 +291,9 @@
   --kb-bar-fg: #fff;
   --kb-bar-shadow: 0 1px 0 #000;
   --kb-banner-bg: repeating-linear-gradient(0deg, #2f3846 0 1px, transparent 1px 3px), linear-gradient(160deg, #46546a, #252d39 55%, #13171d);
+  /* Slate keeps its own banner: no glow. */
+  --kb-banner-glow: none;
+  --kb-banner-glow-phone: none;
   --kb-logo-fg: #eef4fb;
   --kb-logo-shadow: 0 1px 0 #000, 0 -1px 0 #000, 1px 2px 2px rgb(0 0 0 / 0.7);
   --kb-nav-bg: linear-gradient(#36414f, #262e39 50%, #1f262f 51%, #171c23);

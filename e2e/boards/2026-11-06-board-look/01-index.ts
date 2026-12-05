@@ -33,8 +33,8 @@ const manifest: BoardManifest = {
   build: { story: 'boards-01-index--index' },
   landmarks: [
     { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', ...houseLogo('desk', -10) },
-    /* House letters the tagline in small bold tracked capitals, white on the sky (the sky design's Task 5): 11px, 0.14em. */
-    { id: 'tagline', role: 'text', name: 'dw.gripe', buildName: 'dw.gripe · message board', box: 'none', buildSize: 11, buildType: { weight: 700, letterSpacing: 1.54, color: '#ffffff' } },
+    /* House letters the tagline in small bold tracked capitals, the board's pale sky white (the sky design's Task 5, the masthead design): 11px, 0.14em. */
+    { id: 'tagline', role: 'text', name: 'dw.gripe', buildName: 'dw.gripe · message board', box: 'none', buildSize: 11, buildType: { weight: 700, letterSpacing: 1.54, color: '#e8f2fe' } },
     { id: 'nav', role: 'navigation', name: 'Boards', buildName: 'Main', type: false, buildShift: { y: DESK_MAST } },
     { id: 'nav-index', role: 'link', name: 'Index', within: 'nav', box: 'position', buildShift: { y: DESK_MAST } },
     { id: 'nav-general', role: 'link', name: 'General', within: 'nav', box: 'position', buildShift: { y: DESK_MAST } },
