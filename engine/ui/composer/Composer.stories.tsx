@@ -70,3 +70,30 @@ export const BarredAppealForm: Story = {
   parameters: { world: barred('none') },
   play: async ({ canvasElement }) => { await userEvent.click(await within(canvasElement).findByRole('button', { name: /^Appeal to the Boss/u })); },
 };
+
+/** The reply world with a second character whose name begins as Pipewrench's does, so `@pi` lists more than one. */
+const withNames: World = (fake, instance) => {
+  world(fake, instance);
+  const other = fake.seed.account('story-other-two');
+  fake.seed.character(other, 'Pipewrench II', instance.classes[0]!.key);
+  fake.seed.character(other, 'Pippa Pipe', instance.classes[1]?.key ?? instance.classes[0]!.key);
+};
+
+const typeMention = async (canvasElement: HTMLElement) => {
+  const box = await within(canvasElement).findByRole('textbox', { name: 'Your reply' });
+  await userEvent.click(box);
+  await userEvent.type(box, 'Thanks, @pi');
+  await within(canvasElement.ownerDocument.body).findByRole('listbox');
+};
+
+/** The `@` list open under the caret near the top of the box: a row for each character that has debuted and matches. */
+export const MentionListBelow: Story = { parameters: { world: withNames }, play: async ({ canvasElement }) => { await typeMention(canvasElement); } };
+
+/**
+ * The same list where the box sits at the foot of the screen (the thread is pinned to the bottom of the viewport), so there is no room under the caret's line: the list flips above it.
+ */
+export const MentionListAbove: Story = {
+  parameters: { world: withNames },
+  decorators: [(Render) => <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0 }}><Render /></div>],
+  play: async ({ canvasElement }) => { await typeMention(canvasElement); },
+};

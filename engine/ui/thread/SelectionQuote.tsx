@@ -15,6 +15,7 @@
  * rule above on that element (the engine never names an instance's classes; an instance marks its own markup):
  *   data-kb-quotable="shown"   words the post shows although they are aria-hidden (a layer that replaces the words under it, such as
  *                              a strip of label tape bearing its replacement): read.
+ *   data-kb-quotable="gap"    words the post draws that are not its own words to quote (a mention's drawn name): skipped, as one gap between the words either side.
  *   data-kb-quotable="hidden"  chrome or words the post does not show as its own (a control, a face label, the words a layer covers,
  *                              an older version drawn inside the same article): skipped, and a selection that starts or ends in one
  *                              is no selection of the post.

@@ -47,7 +47,7 @@ import { JOBS, type JobRow } from '../../rules/jobs.ts';
 import { TIP_KEYS, TOUR_KEYS } from '../tips/keys.ts';
 import { quotedActs, visibleText } from '../../bbcode/visible.ts';
 import { forgedList, forgedSet, holds, quoteHeld, quoteSource } from '../../bbcode/quoted.ts';
-import { parse } from '../../bbcode/parse.ts';
+import { mentionIds, parse } from '../../bbcode/parse.ts';
 import { outcomeQuote } from '../../bbcode/outcome-quote.ts';
 import { concealQuotes } from '../../bbcode/conceal.ts';
 import { pageOf } from '../thread/pages.ts';
@@ -109,6 +109,8 @@ export interface Seed {
   /** A character of an account; debuted unless said otherwise. */
   character(account: Id, name: string, cls: string, options?: { debuted?: boolean; retired?: boolean; at?: number; pronouns?: PronounSet }): Id;
   retire(character: Id): void;
+  /** A character's name changed in its row only (what a Turn's rename does to `characters`): no Act is written, so every post that names it by id reads the new name. */
+  rename(character: Id, name: string): void;
   /** A thread with its first Act; a null character is The System's, on its board only. */
   thread(board: string, character: Id | null, title: string, body?: string, options?: SeedAct): { thread: Id; act: Id };
   post(thread: Id, character: Id | null, body: string, options?: SeedAct & { quote?: Id }): Id;
@@ -1775,10 +1777,22 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     }
     return { counted: ids.size, told, named: ids };
   }
-  /** One framed alert, written and heard live by the character's owner. */
-  function frame(owner: Id, character: Id, act: ActRec) {
-    seededAlerts.push({ account: owner, kind: 'framed', sub: null, act: act.id, character, at: act.at });
-    const live = { id: crypto.randomUUID(), kind: 'framed' as const, sub: null, act: act.id, character, at: iso(act.at) };
+  /**
+   * write_mentions (0480, called at the end of write_framed): for each of the first 5 distinct ids a body mentions (`@[name](id)`, as mentionIds reads them, lowercase, in order of first appearance)
+   * that is a debuted character, its owner is told a `mention` through write_alert's rules, which skip a staff character (no owner) and the acting account's own masks. Any other id is skipped silently.
+   */
+  function writeMentions(body: string, act: ActRec): void {
+    const mine = me()?.id;
+    for (const id of mentionIds(body).slice(0, 5)) {
+      const c = characters.get(id);
+      if (!c || c.debutedAt === null || !c.owner || c.owner === mine) continue;
+      frame(c.owner, id, act, 'mention');
+    }
+  }
+  /** One framed alert (or a mention), written and heard live by the character's owner. */
+  function frame(owner: Id, character: Id, act: ActRec, kind: WrittenKind = 'framed') {
+    seededAlerts.push({ account: owner, kind, sub: null, act: act.id, character, at: act.at });
+    const live = { id: crypto.randomUUID(), kind, sub: null, act: act.id, character, at: iso(act.at) };
     send(`account:${owner}`, 'alert', () => { for (const l of [...(accountListeners.get(owner) ?? [])]) l.onAlert?.(live); });
   }
   /**
@@ -2031,6 +2045,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     if (poll) writePoll(written, character, poll);
     sendAct(written);
     writeForgedFramed(written, writeFramed(body, framing, written));
+    writeMentions(body, written);
     return ok(publicAct(written));
   }
 
@@ -2078,6 +2093,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     if (poll) writePoll(written, character, poll);
     sendAct(written);
     writeForgedFramed(written, writeFramed(body, framing, written));
+    writeMentions(body, written);
     return ok({ thread: summary(t), act: publicAct(written) });
   }
 
@@ -2114,6 +2130,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const written = write({ character, kind: 'spin', thread: t.id, target: origin, payload: { title, body, ...(at === undefined ? {} : { at }) } });
     sendAct(written);
     writeForgedFramed(written, writeFramed(body, framing, written));
+    writeMentions(body, written);
     return ok({ thread: summary(t), act: publicAct(written) });
   }
 
@@ -3163,6 +3180,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       /* The answer carries the reply too (the act function's `under`): handed to the thread's listeners when the answer reaches the caller, held or muted broadcast or not. */
       answeredUnder = hear;
       writeFramed(reply!.body, reply!.framing, replied);
+      writeMentions(reply!.body, replied);
     }
     /* A surface card's play opens its wall with the caster's first draw (play_surface_card: play_card, then draw_on_surface as the caster); a caught play opens none. */
     if (decided.value.draw !== undefined && lands) writeSurface('draw', written.id, character, first);
@@ -4623,6 +4641,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       apologies.push({ move, apology: written.id, character, state: 'pending', at: written.at });
       sendAct(written);
       writeFramed(body, framing, written);
+      writeMentions(body, written);
       return ok({ thread: summary(t), act: publicAct(written) });
     },
     spinPlaces(origin, character) {
@@ -6436,6 +6455,11 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     conductReview(r) { conductReviews.push({ decision: conductNextId++, post: r.post, version: r.version ?? r.post, words: r.words, at: r.at ?? now() }); },
     failedMail(m) { conductFailed.push({ id: conductNextId++, account: m.account, template: m.template, kind: m.kind, error: m.error, at: iso(m.at ?? now()), atMs: m.at ?? now() }); },
     mailWaiting(n) { conductWaiting = n; conductAddress = false; },
+    rename(character, name) {
+      const c = characters.get(character);
+      if (!c) throw new Error(`no such character ${character}`);
+      characters.set(character, { ...c, name });
+    },
     character(account, name, cls, o) {
       if (!accounts.has(account)) throw new Error(`no such account ${account}`);
       return addCharacter(account, name, cls, { debuted: o?.debuted ?? true, retired: o?.retired, at: o?.at, ...(o?.pronouns === undefined ? {} : { pronouns: o.pronouns }) }).id;

@@ -89,6 +89,25 @@ describe('shownWords with a judge', () => {
   });
 });
 
+describe('shownWords, a mention (data-kb-quotable="gap")', () => {
+  const html = 'one <span data-kb-quotable="gap"><strong>@Renamed</strong></span> three';
+  test('a quote reads it as one gap, and a copy keeps the name the reader sees', () => {
+    const { body } = post(html);
+    measure(body);
+    const r = document.createRange();
+    r.selectNodeContents(body);
+    expect(shownWords(body, r)).toBe('one three');
+    expect(shownWords(body, r, undefined, 'copy')).toBe('one @Renamed three');
+  });
+  test('a covered mention is left out of a copy as any covered word is', () => {
+    const { body } = post(html);
+    measure(body);
+    const r = document.createRange();
+    r.selectNodeContents(body);
+    expect(shownWords(body, r, middle, 'copy')).toBe('one three');
+  });
+});
+
 /** The words box with the copy gate on it, over a covers store the test holds. */
 function Box({ covers }: { readonly covers: Covers }) {
   const [box, setBox] = useState<HTMLDivElement | null>(null);

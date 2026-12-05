@@ -29,10 +29,15 @@ import { useCoverPieces, type CoveredRange } from './cover.tsx';
 import { SecretGlyph, splitSecrets, useSecrets, type SecretEntry, type Piece } from '../emoji/SecretEmoji.tsx';
 import './bbcode.css';
 
+/** A screen's drawing of a mention: who is named (the id lowercased) and the name typed. */
+export type MentionDraw = (m: { readonly id: string; readonly name: string }) => ReactNode;
+
 export interface BbCodeProps {
   readonly text: string;
   /** The head of a quote: who is quoted and where, by the quote's kind. */
   readonly quoteHead?: (q: QuoteOf) => ReactNode;
+  /** A mention (`@[Name](id)`): who is named, drawn by the screen (lines.tsx `mentionOf`: the character's avatar and current name). With none, the typed name in bold, which is also what a screen draws for an id that is not a debuted character, so the two are never told apart. */
+  readonly mention?: MentionDraw;
   /** The Act's verdict (its payload's `forged`, `forgedList`): the posts whose quotes in these words are doctored. A real quote of one is drawn as a counterfeit that names that post's author. */
   readonly forged?: readonly string[] | undefined;
 }
@@ -54,11 +59,13 @@ function defaultHead(q: QuoteOf): ReactNode {
 
 const REL = 'noopener noreferrer nofollow ugc';
 
-/** The count of pictures drawn so far in one render, in tree order and quotes included: `data-kb-img` on an image is its place in it, the same numbering `contentOf` (engine/rules/anchor.ts) gives, so a mark attached to an image finds it. An `http:` image is drawn as a link and takes no number. */
+/** What one render carries down the tree: the count of pictures drawn so far, the secret emoji pool and the screen's mention drawing. `n` is in tree order and quotes included: `data-kb-img` on an image is its place in it, the same numbering `contentOf` (engine/rules/anchor.ts) gives, so a mark attached to an image finds it. An `http:` image is drawn as a link and takes no number. */
 interface ImageCount {
   n: number;
   /** The instance's secret emoji by hash (SecretEmoji.tsx), which plain words draw as pictures. */
   secrets: ReadonlyMap<string, SecretEntry>;
+  /** The screen's drawing of a mention, if it gave one. */
+  readonly mention: BbCodeProps['mention'];
 }
 
 const NO_SECRETS: ReadonlyMap<string, SecretEntry> = new Map();
@@ -391,6 +398,8 @@ function node(n: BbNode, key: number, quoteHead: BbCodeProps['quoteHead'], layer
         ? <Link key={key} to={n.href} rel={REL} referrerPolicy="no-referrer">{inside}</Link>
         : <a key={key} href={n.href} rel={REL} referrerPolicy="no-referrer">{inside}</a>;
     }
+    /* A mention has no words in the walk (visible.ts), so no layer, cover or standing trail ever lands on it: it is drawn whole, as an atom, whatever covers the words around it, and the span it is drawn in, `data-kb-quotable="gap"`, makes a quote or a copy read it as one gap (the name it is drawn with is the current name, never the typed one). */
+    case 'mention': return <span key={key} data-kb-quotable="gap">{imgs.mention ? imgs.mention({ id: n.id, name: n.name }) : <strong className="kb-mention">@{n.name}</strong>}</span>;
     case 'img':
       /* The parser keeps what the player wrote, http: included; the page's img-src is https only (web/headers.ts), so an http: image would be a broken picture. A link to it is what can be shown; its "image: " words are the page's, and an image has no words in a post's text, so a highlight leaves them out (a quote holds only the post's own words, forged-quotes design, section 4). */
       if (/^http:/i.test(n.src)) return <a key={key} href={n.src} rel={REL} referrerPolicy="no-referrer" data-kb-quotable="hidden">image: {n.src}</a>;
@@ -451,7 +460,7 @@ function node(n: BbNode, key: number, quoteHead: BbCodeProps['quoteHead'], layer
 }
 
 /** A post's, a signature's or a preview's words as the page shows them. Parsed once per text. */
-export const BbCode = memo(function BbCode({ text, quoteHead, forged }: BbCodeProps) {
+export const BbCode = memo(function BbCode({ text, quoteHead, mention, forged }: BbCodeProps) {
   /* The verdict is keyed by its ids, so a list made again with the same ids does not parse the words again. */
   const verdict = forged && forged.length > 0 ? forged.join(',') : '';
   const secrets = useSecrets();
@@ -476,5 +485,5 @@ export const BbCode = memo(function BbCode({ text, quoteHead, forged }: BbCodePr
   const standing = useMemo(() => (!walk ? null : spans && anyStands ? standingTrails(walk.text.length, runs, spans) : NO_STANDING), [walk, spans, anyStands, runs]);
   const marked = useMemo(() => (!walk ? null : spans && anyMarks ? markPlaces(walk.text.length, runs, spans) : NO_MARKS), [walk, spans, anyMarks, runs]);
   const layered = walk && standing && marked ? { text: walk.text, offsets: walk.offsets, stretches, drawn: new Set<Stretch>(), ...standing, ...marked, cover: cover.on ? cover.covered : null } : undefined;
-  return <div className="kb-bb">{nodes(tree, quoteHead, layered, { n: 0, secrets })}</div>;
+  return <div className="kb-bb">{nodes(tree, quoteHead, layered, { n: 0, secrets, mention })}</div>;
 });

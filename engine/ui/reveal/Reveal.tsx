@@ -18,7 +18,7 @@ import { figure } from '../characters/format.ts';
 import { turnNamedWords } from '../characters/previews.ts';
 import { Pips } from '../postbit/Postbit.tsx';
 import { Link } from '../router.tsx';
-import { BbCode, type QuoteOf } from '../bbcode/render.tsx';
+import { BbCode, type MentionDraw, type QuoteOf } from '../bbcode/render.tsx';
 import { statements, wording } from './statements.ts';
 import { forgedList } from '../../bbcode/quoted.ts';
 import './reveal.css';
@@ -62,14 +62,14 @@ export function Debuts({ payload }: { readonly payload: Act['payload'] }) {
 }
 
 /** A settlement's tally: The System's words, and who debuted tonight and who has Turned. */
-export function TallyPost({ act, quoteHead }: { readonly act: Act; readonly quoteHead?: QuoteHead }) {
+export function TallyPost({ act, quoteHead, mention }: { readonly act: Act; readonly quoteHead?: QuoteHead; readonly mention?: MentionDraw }) {
   const payload = act.currentPayload;
   const body = text(payload.body);
   const part = whole(payload.part);
   const of = whole(payload.of);
   return (
     <section className="kb-tally-post kb-system-post" aria-label="The tally">
-      {body && <BbCode text={body} quoteHead={quoteHead} forged={forgedList(payload)} />}
+      {body && <BbCode text={body} quoteHead={quoteHead} mention={mention} forged={forgedList(payload)} />}
       {part !== null && of !== null && of > 1 && <p className="kb-small kb-muted">Part {part} of {of}</p>}
       <Debuts payload={payload} />
     </section>
@@ -99,7 +99,7 @@ function ClassBar({ shown }: { readonly shown: ReturnType<typeof statements> }) 
 }
 
 /** The season's reveal: its opening words, or one character's post. */
-export function RevealPost({ act, quoteHead }: { readonly act: Act; readonly quoteHead?: QuoteHead }) {
+export function RevealPost({ act, quoteHead, mention }: { readonly act: Act; readonly quoteHead?: QuoteHead; readonly mention?: MentionDraw }) {
   const { instance, ui } = useKayfa();
   const className = useClassName();
   const payload = act.currentPayload;
@@ -108,7 +108,7 @@ export function RevealPost({ act, quoteHead }: { readonly act: Act; readonly quo
   if (id === null) {
     return (
       <div className="kb-reveal-post kb-system-post">
-        {body ? <BbCode text={body} quoteHead={quoteHead} forged={forgedList(payload)} /> : <p>The season’s reveal.</p>}
+        {body ? <BbCode text={body} quoteHead={quoteHead} mention={mention} forged={forgedList(payload)} /> : <p>The season’s reveal.</p>}
       </div>
     );
   }
