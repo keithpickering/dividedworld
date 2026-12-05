@@ -18,7 +18,7 @@
  * The cards are named by key, each with how many times it was played, so a card the instance lacks fails the story by its key.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { spanMs } from '../../rules/cards.ts';
 import { useKayfa } from '../context.tsx';
 import type { Fake } from '../data/fake.ts';
@@ -27,6 +27,7 @@ import { Frame } from '../frame/Frame.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import { useLocation, useNavigate } from '../router.tsx';
 import { cardOf } from '../story.tsx';
+import { useStoryMove } from '../story-moves.ts';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -180,48 +181,53 @@ type Open = 'none' | 'first' | 'busiest' | 'older' | 'more' | 'who' | 'kinds';
 
 /** Opens the famous post's Lens as a reader would: from its first mark, from its busiest kind's tab, or from its "+N"; then unfolds Who. `older` is the busiest kind with Show older plays pressed once, `who` the busiest kind with one ended row expanded, and `kinds` the first kind with the All button pressed. */
 function Opener({ open }: { readonly open: Open }) {
-  useEffect(() => {
-    if (open === 'none') return;
-    let step = 0;
-    const timer = setInterval(() => {
-      const article = document.getElementById('post-1');
-      if (step === 0) {
-        const mark = open === 'more' ? article?.querySelector<HTMLElement>('.kb-mark-more') : article?.querySelector<HTMLElement>('.kb-mark[data-kb-card]');
-        if (!mark) return;
-        mark.click();
-        step = 1;
-      } else if (step === 1) {
-        if (open === 'busiest' || open === 'older' || open === 'who') {
-          const tab = [...document.querySelectorAll<HTMLElement>('.kb-lens [role="tab"]')].find((t) => /Sugar Coat/u.test(t.getAttribute('aria-label') ?? t.textContent ?? ''));
-          if (!tab) return;
-          tab.click();
-        }
-        step = 2;
-      } else if (open === 'kinds') {
-        const all = document.querySelector<HTMLElement>('.kb-lens-all');
-        if (!all) return;
-        clearInterval(timer);
-        if (all.getAttribute('aria-expanded') === 'false') all.click();
-      } else {
-        const fold = document.querySelector<HTMLElement>('.kb-lens-fold');
-        if (!fold) return;
-        if (fold.getAttribute('aria-expanded') === 'false') { fold.click(); return; }
-        if (open === 'older') {
-          /* The page holds only some of a kind's ended plays; the button reads the rest. */
-          const older = document.querySelector<HTMLElement>('.kb-lens-pager button');
-          if (!older) return;
-          older.click();
-        }
-        if (open === 'who') {
-          const row = document.querySelectorAll<HTMLElement>('.kb-lens-row[data-kb-ended] .kb-lens-compact')[1];
-          if (!row) return;
-          if (row.getAttribute('aria-expanded') === 'false') row.click();
-        }
-        clearInterval(timer);
+  const step = useRef(0);
+  const pagedOlder = useRef(false);
+  useStoryMove(open === 'none' ? false : () => {
+    const article = document.getElementById('post-1');
+    if (step.current === 0) {
+      const mark = open === 'more' ? article?.querySelector<HTMLElement>('.kb-mark-more') : article?.querySelector<HTMLElement>('.kb-mark[data-kb-card]');
+      if (!mark) return false;
+      mark.click();
+      step.current = 1;
+      return false;
+    }
+    if (step.current === 1) {
+      if (open === 'busiest' || open === 'older' || open === 'who') {
+        const tab = [...document.querySelectorAll<HTMLElement>('.kb-lens [role="tab"]')].find((t) => /Sugar Coat/u.test(t.getAttribute('aria-label') ?? t.textContent ?? ''));
+        if (!tab) return false;
+        tab.click();
       }
-    }, 100);
-    return () => clearInterval(timer);
-  }, [open]);
+      step.current = 2;
+      return false;
+    }
+    if (open === 'kinds') {
+      const all = document.querySelector<HTMLElement>('.kb-lens-all');
+      if (!all) return false;
+      if (all.getAttribute('aria-expanded') === 'false') all.click();
+      return true;
+    }
+    const fold = document.querySelector<HTMLElement>('.kb-lens-fold');
+    if (!fold) return false;
+    if (fold.getAttribute('aria-expanded') === 'false') { fold.click(); return false; }
+    if (open === 'older') {
+      /* The page holds only some of a kind's ended plays; the button reads the rest. */
+      const older = document.querySelector<HTMLElement>('.kb-lens-pager button');
+      if (!older) return false;
+      older.click();
+    }
+    if (open === 'who') {
+      const row = document.querySelectorAll<HTMLElement>('.kb-lens-row[data-kb-ended] .kb-lens-compact')[1];
+      if (!row) {
+        /* The kind's first page is its live plays; its ended ones are older, read by Show older plays, pressed once. */
+        const older = document.querySelector<HTMLElement>('.kb-lens-pager button');
+        if (older && !pagedOlder.current) { pagedOlder.current = true; older.click(); }
+        return false;
+      }
+      if (row.getAttribute('aria-expanded') === 'false') row.click();
+    }
+    return true;
+  }, [open], 100);
   return null;
 }
 

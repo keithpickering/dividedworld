@@ -10,13 +10,14 @@
  * The story names no instance: the Mod is a staff character the story makes, and the role word is whatever the instance's copy says.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { Fake, SeedChallenge } from '../data/fake.ts';
 import { Frame } from '../frame/Frame.tsx';
 import { hudKey } from '../player.tsx';
 import { useLocation } from '../router.tsx';
 import { LoadedThread } from '../loaded.tsx';
+import { useStoryMove } from '../story-moves.ts';
 
 const MINUTE = 60_000;
 type Which = 'quiz' | 'quizPending' | 'bribe' | 'distraction' | 'filed' | 'filedAuthor' | 'talkedDown' | 'filedWithReply' | 'talkedDownWithReply' | 'trapped' | 'report' | 'appeal' | 'presence';
@@ -77,47 +78,41 @@ function useSeeded(thread: string | null, which: Which): boolean {
 
 /** Opens what the story shows: the visit's Lens from its mark (and for a filed visit unfolds How it went), the report form from a post's link, the appeal form from the visit's tab. */
 function Opened({ which }: { readonly which: Which }) {
-  useEffect(() => {
+  const unfold = which === 'filed' || which === 'filedAuthor' || which === 'filedWithReply' || which === 'talkedDownWithReply';
+  const step = useRef(0);
+  useStoryMove(() => {
     if (which === 'presence') {
-      const timer = setInterval(() => {
-        const box = document.querySelector<HTMLElement>('.kb-presence-visit');
-        if (!box) return;
-        clearInterval(timer);
-        box.scrollIntoView?.({ block: 'center' });
-      }, 100);
-      return () => clearInterval(timer);
+      const box = document.querySelector<HTMLElement>('.kb-presence-visit');
+      if (!box) return false;
+      box.scrollIntoView?.({ block: 'center' });
+      return true;
     }
-    const unfold = which === 'filed' || which === 'filedAuthor' || which === 'filedWithReply' || which === 'talkedDownWithReply';
-    let step = 0;
-    const timer = setInterval(() => {
-      if (which === 'report') {
-        const link = [...document.querySelectorAll<HTMLElement>('#post-41 .kb-act-links button')].find((b) => b.textContent === 'Report');
-        if (!link) return;
-        clearInterval(timer);
-        link.scrollIntoView?.({ block: 'center' });
-        link.click();
-        return;
-      }
-      if (step === 0) {
-        const mark = document.querySelector<HTMLElement>('.kb-visit-mark');
-        if (!mark) return;
-        mark.scrollIntoView?.({ block: 'center' });
-        mark.click();
-        step = 1;
-      } else if (which === 'appeal') {
-        const appeal = document.querySelector<HTMLElement>('.kb-visit-appeal');
-        if (!appeal) return;
-        clearInterval(timer);
-        appeal.click();
-      } else {
-        const fold = document.querySelector<HTMLElement>('.kb-visit .kb-lens-fold');
-        if (!fold) return;
-        clearInterval(timer);
-        if (unfold && fold.getAttribute('aria-expanded') === 'false') fold.click();
-      }
-    }, 100);
-    return () => clearInterval(timer);
-  }, [which]);
+    if (which === 'report') {
+      const link = [...document.querySelectorAll<HTMLElement>('#post-41 .kb-act-links button')].find((b) => b.textContent === 'Report');
+      if (!link) return false;
+      link.scrollIntoView?.({ block: 'center' });
+      link.click();
+      return true;
+    }
+    if (step.current === 0) {
+      const mark = document.querySelector<HTMLElement>('.kb-visit-mark');
+      if (!mark) return false;
+      mark.scrollIntoView?.({ block: 'center' });
+      mark.click();
+      step.current = 1;
+      return false;
+    }
+    if (which === 'appeal') {
+      const appeal = document.querySelector<HTMLElement>('.kb-visit-appeal');
+      if (!appeal) return false;
+      appeal.click();
+      return true;
+    }
+    const fold = document.querySelector<HTMLElement>('.kb-visit .kb-lens-fold');
+    if (!fold) return false;
+    if (unfold && fold.getAttribute('aria-expanded') === 'false') fold.click();
+    return true;
+  }, [which], 100);
   return null;
 }
 

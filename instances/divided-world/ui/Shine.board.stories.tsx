@@ -27,6 +27,7 @@ import { LoadedThread } from '../../../engine/ui/loaded.tsx';
 import { BEND_LAYER } from '../../../engine/ui/cards/body.ts';
 import { cardOf } from '../../../engine/ui/story.tsx';
 import { countRaster, type Counter, type RasterFrame, type StoryAnswer, type StoryAsk } from './shine-probes.ts';
+import { storyPoll } from '../../../engine/ui/story-moves.ts';
 
 declare global {
   interface Window {
@@ -88,14 +89,13 @@ function plant(poison: string | null): () => void {
   }
   if (poison === 'keep') {
     /* Once the first post's foil has mounted and its canvas has been handed over, tell the worker which canvas it is. */
-    const timer = setInterval(() => {
+    return storyPoll(() => {
       const cv = document.getElementById(`post-${FIRST}`)?.querySelector(SHINY)?.querySelector('canvas'), w = foilProbe.worker();
       const id = cv ? foilProbe.idOf(cv) : undefined;
-      if (id === undefined || !w) return;
+      if (id === undefined || !w) return false;
       w.postMessage({ kind: 'story', what: 'poison', poison: 'keep', id } satisfies StoryAsk);
-      clearInterval(timer);
+      return true;
     }, 20);
-    return () => clearInterval(timer);
   }
   return () => {};
 }

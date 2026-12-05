@@ -101,12 +101,13 @@ async function visit(page: Page, path: string) {
 
 const STORIES = boardStoryIds();
 
-/** A story is ready once the route has rendered it and its faces have loaded. */
+/** A story is ready once the route has rendered it, its faces have loaded, and its scripted moves have run (`settled` waits for them first: engine/ui/story-moves.ts). */
 async function openStory(page: Page, id: string) {
   await page.goto(`/?fixture=boards&story=${id}`);
   await expect(page.locator('#root > *').first()).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
-  /* A story's frame enters as a page's does (the HUD's Aura fades in from 0.4), and contrast read mid-entrance is of text the player sees only for a moment: it is read once the story has settled. */
+  /* A story's frame enters as a page's does (the HUD's Aura fades in from 0.4), and so does the dialog a story's press opens, which may come after a seed in which nothing
+     animates; contrast read mid-entrance is of text the player sees only for a moment, so it is read once the story's moves are done and it has settled. */
   await settled(page, { loops: true });
 }
 

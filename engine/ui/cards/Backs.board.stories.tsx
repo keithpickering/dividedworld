@@ -19,6 +19,7 @@ import { ThreadScreen } from '../thread/Thread.tsx';
 import { playOf } from '../../rules/cards.ts';
 import { usePlay } from './play.tsx';
 import { LoadedThread } from '../loaded.tsx';
+import { useStoryMove } from '../story-moves.ts';
 
 type Scene = 'back' | 'caught' | 'ward' | 'armed';
 
@@ -79,15 +80,12 @@ function ArmSet() {
 
 /** Scrolls #41 to the middle of the window once the thread has drawn it. */
 function Look() {
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const el = document.getElementById('post-41');
-      if (!el) return;
-      clearInterval(timer);
-      el.scrollIntoView?.({ block: 'center' });
-    }, 100);
-    return () => clearInterval(timer);
-  }, []);
+  useStoryMove(() => {
+    const el = document.getElementById('post-41');
+    if (!el) return false;
+    el.scrollIntoView?.({ block: 'center' });
+    return true;
+  }, [], 100);
   return null;
 }
 

@@ -24,6 +24,7 @@ import { useLocation } from '../../../../engine/ui/router.tsx';
 import { packStroke } from '../../cards/whoops/points.ts';
 import { BRUSH_PX, PEN_PX, brushOf, type Pt, type Stroke } from '../../cards/whoops/scrub.ts';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
+import { useStoryMove } from '../../../../engine/ui/story-moves.ts';
 
 const MINUTE = 60_000;
 const YELLOW = '#ffd93d';
@@ -107,17 +108,14 @@ function useSeeded(thread: string | null, layers: Layers, washed: Washed, tall: 
 
 /** Scrolls #41 into view once its mark is drawn, and opens the Lens from the mark, as a player would; a tall post is scrolled to its top and left unopened. */
 function Look({ tall }: { readonly tall: boolean }) {
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const el = document.querySelector<HTMLElement>('#post-41 .kb-mark[data-kb-card="whoops"]');
-      if (!el) return;
-      clearInterval(timer);
-      if (tall) { document.querySelector('#post-41')?.scrollIntoView?.({ block: 'start' }); return; }
-      el.scrollIntoView?.({ block: 'center' });
-      el.click();
-    }, 100);
-    return () => clearInterval(timer);
-  }, [tall]);
+  useStoryMove(() => {
+    const el = document.querySelector<HTMLElement>('#post-41 .kb-mark[data-kb-card="whoops"]');
+    if (!el) return false;
+    if (tall) { document.querySelector('#post-41')?.scrollIntoView?.({ block: 'start' }); return true; }
+    el.scrollIntoView?.({ block: 'center' });
+    el.click();
+    return true;
+  }, [tall], 100);
   return null;
 }
 

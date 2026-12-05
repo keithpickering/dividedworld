@@ -27,6 +27,7 @@ import { usePlay } from './play.tsx';
 import type { CardUi } from './types.ts';
 import { LoadedBoard, LoadedThread } from '../loaded.tsx';
 import { cardOf } from '../story.tsx';
+import { useStoryMove } from '../story-moves.ts';
 
 type Scene = 'character' | 'first' | 'still' | 'armed' | 'thread' | 'banner' | 'pinned';
 
@@ -112,15 +113,12 @@ function Still() {
 
 /** Scrolls #41 to the middle of the window once the thread has drawn it. */
 function Look() {
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const el = document.getElementById('post-41');
-      if (!el) return;
-      clearInterval(timer);
-      el.scrollIntoView?.({ block: 'center' });
-    }, 100);
-    return () => clearInterval(timer);
-  }, []);
+  useStoryMove(() => {
+    const el = document.getElementById('post-41');
+    if (!el) return false;
+    el.scrollIntoView?.({ block: 'center' });
+    return true;
+  }, [], 100);
   return null;
 }
 

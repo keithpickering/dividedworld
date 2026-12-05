@@ -23,6 +23,7 @@ import { Frame } from '../frame/Frame.tsx';
 import { LoadedProfile, LoadedThread } from '../loaded.tsx';
 import { useLocation } from '../router.tsx';
 import { cardOf } from '../story.tsx';
+import { useStoryMove } from '../story-moves.ts';
 
 type Scene = 'author' | 'reader' | 'caster' | 'standIn';
 
@@ -80,15 +81,12 @@ function useSeeded(thread: string | null, scene: Scene): { readonly ready: boole
 
 /** Scrolls the scene's post to the middle of the window once the thread has drawn it. */
 function Look({ seq }: { readonly seq: number }) {
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const el = document.getElementById(`post-${seq}`);
-      if (!el) return;
-      clearInterval(timer);
-      el.scrollIntoView?.({ block: 'center' });
-    }, 100);
-    return () => clearInterval(timer);
-  }, [seq]);
+  useStoryMove(() => {
+    const el = document.getElementById(`post-${seq}`);
+    if (!el) return false;
+    el.scrollIntoView?.({ block: 'center' });
+    return true;
+  }, [seq], 100);
   return null;
 }
 

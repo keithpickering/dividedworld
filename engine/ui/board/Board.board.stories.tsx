@@ -12,6 +12,7 @@ import { useKayfa } from '../context.tsx';
 import { Frame } from '../frame/Frame.tsx';
 import { LoadedBoard } from '../loaded.tsx';
 import type { World } from '../story.tsx';
+import { storyWait, storyWork } from '../story-moves.ts';
 
 const HOUR = 3_600_000;
 const OCT = (day: number, hour = 12) => Date.UTC(2026, 9, day, hour);
@@ -64,13 +65,14 @@ const world: World = (fake, instance) => {
  */
 const waitingWorld: World = (fake, instance) => {
   world(fake, instance);
-  void (async () => {
+  void storyWork((async () => {
     const page = await fake.boardPage('general', 1, []);
     const last = page?.threads.at(-1);
     const mine = [...(page?.characters ?? [])].find((c) => c.name === 'Mrs. Hooligan');
     if (!last || !mine) return;
-    setTimeout(() => void fake.post(last.id, mine.id, 'Bumping this one.', null), 800);
-  })().catch(() => {});
+    await storyWait(800);
+    await fake.post(last.id, mine.id, 'Bumping this one.', null);
+  })()).catch(() => {});
 };
 
 /**

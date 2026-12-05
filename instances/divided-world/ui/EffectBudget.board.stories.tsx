@@ -32,6 +32,7 @@ import { bodyOf } from '../../../engine/ui/cards/body.ts';
 import { makeTileLayer } from '../../../engine/ui/cards/tiles.ts';
 import { probe } from '../../../engine/ui/cards/tileLoop.ts';
 import { Puff } from './steel-chair/Puff.tsx';
+import { useStoryMove } from '../../../engine/ui/story-moves.ts';
 
 const DAY = 86_400_000;
 
@@ -82,16 +83,13 @@ interface Args {
 /** The post's content area, once the thread has drawn it with its height. */
 function usePostBody(thread: string | null, ready: boolean): HTMLElement | null {
   const [body, setBody] = useState<HTMLElement | null>(null);
-  useEffect(() => {
-    if (!ready || thread === null) return;
-    let handle = 0;
-    const look = () => {
-      const el = document.getElementById('post-43')?.querySelector<HTMLElement>('[data-kb-content-area]') ?? null;
-      if (el && el.clientHeight > 0) setBody(bodyOf(el)); else handle = requestAnimationFrame(look);
-    };
-    look();
-    return () => { cancelAnimationFrame(handle); setBody(null); };
-  }, [thread, ready]);
+  useEffect(() => () => setBody(null), [thread, ready]);
+  useStoryMove(ready && thread !== null ? () => {
+    const el = document.getElementById('post-43')?.querySelector<HTMLElement>('[data-kb-content-area]') ?? null;
+    if (!el || el.clientHeight === 0) return false;
+    setBody(bodyOf(el));
+    return true;
+  } : null, [thread, ready], 16);
   return body;
 }
 

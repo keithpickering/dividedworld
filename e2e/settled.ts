@@ -1,4 +1,14 @@
 import type { Page } from '@playwright/test';
+import { STORY_BUSY } from '../engine/ui/story-moves.ts';
+
+/**
+ * Waits until a board story's scripted moves have all run (engine/ui/story-moves.ts): the story route and the story mark the root
+ * `data-kb-story-busy` while a press, a scroll or a seed is still to come, and between the seed and the press nothing animates, so
+ * `settled` alone can pass before the dialog the story opens has begun to enter. A page that is not a story never has the mark.
+ */
+export async function storyMovesDone(page: Page): Promise<void> {
+  await page.waitForFunction((attr) => !document.documentElement.hasAttribute(attr), STORY_BUSY, { timeout: 30_000 });
+}
 
 /**
  * Waits for the page's entrances to settle before a measurement reads it (glass polish plan, Task 14): a screen's head, panels and rows
@@ -11,6 +21,8 @@ import type { Page } from '@playwright/test';
  * hand's card poses, engine/ui/cards/Hand.tsx): it runs for as long as it is up, moves only while the page scrolls, and so is at rest when the page is.
  */
 export async function settled(page: Page, { loops = false }: { readonly loops?: boolean } = {}): Promise<void> {
+  /* A story's moves first: what they open enters after them. */
+  await storyMovesDone(page);
   await page.waitForFunction((ignoreLoops) => {
     const entering = (a: Animation) => a.playState !== 'finished' && a.playState !== 'idle' && a.playState !== 'paused'
       && a.timeline === document.timeline

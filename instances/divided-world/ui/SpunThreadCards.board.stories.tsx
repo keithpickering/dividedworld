@@ -17,6 +17,7 @@ import { useKayfa } from '../../../engine/ui/context.tsx';
 import type { ThreadSummary } from '../../../engine/ui/data/api.ts';
 import { LoadedThread } from '../../../engine/ui/loaded.tsx';
 import { cardOf, type World } from '../../../engine/ui/story.tsx';
+import { storyWait, storyWork } from '../../../engine/ui/story-moves.ts';
 
 /** The spun thread's title, which the page finds it by. */
 const SPUN = 'Spun out of the box';
@@ -58,7 +59,7 @@ function useSpun(): ThreadSummary | null {
   const [found, setFound] = useState<ThreadSummary | null>(null);
   useEffect(() => {
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       await seeded;
       for (const c of instance.cards) await api.meetCard(c.key);
       for (let attempt = 0; attempt < 40 && live; attempt++) {
@@ -66,9 +67,9 @@ function useSpun(): ThreadSummary | null {
           const hit = (await api.threads(board.id, { offset: 0, limit: 50 })).threads.find((t) => t.title === SPUN);
           if (hit) { if (live) setFound(hit); return; }
         }
-        await new Promise((r) => setTimeout(r, 25));
+        await storyWait(25);
       }
-    })();
+    })());
     return () => { live = false; };
   }, [api, instance]);
   return found;

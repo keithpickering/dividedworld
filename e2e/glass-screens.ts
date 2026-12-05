@@ -3,6 +3,7 @@ import type { Fake } from '../engine/ui/data/fake.ts';
 import type { Demo } from '../web/src/demo.ts';
 import { loadFaces } from './fonts.ts';
 import { armCard } from './focus.ts';
+import { storyMovesDone } from './settled.ts';
 
 /**
  * Every screen the glass is measured on, shared by the specs that visit them all
@@ -252,6 +253,8 @@ export async function open(page: Page, s: Probe) {
     /* The settlement's summary has no menu bar: its heading says it is drawn. */
     : page.getByRole('navigation', { name: 'Menu' }).or(page.getByRole('region', { name: 'Game HUD' })).or(page.getByRole('heading', { level: 1, name: 'While you were away' })).first();
   await expect(ready).toBeVisible();
+  /* A story's own presses and scrolls are made before the screen's (engine/ui/story-moves.ts). */
+  await storyMovesDone(page);
   await s.then?.(page);
   /*
    * The screen is drawn, not only its frame: a glass screen loads on first use (web/src/App.tsx), and one that reads its data says

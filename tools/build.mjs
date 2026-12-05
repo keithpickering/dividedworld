@@ -91,6 +91,8 @@ export const STEPS = [
   'node tools/check-engine-boundary.mjs',
   'node tools/test-story-picks.mjs',
   'node tools/check-story-picks.mjs',
+  'node tools/test-story-moves.mjs',
+  'node tools/check-story-moves.mjs',
   'node tools/test-ui-tokens.mjs',
   'node tools/check-ui-tokens.mjs',
   'node tools/test-css-classes.mjs',

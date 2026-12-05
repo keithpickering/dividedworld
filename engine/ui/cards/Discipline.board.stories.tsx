@@ -6,7 +6,7 @@
  * Each card is named by key (the map below), so a new card cannot change a story, and the mask the reader acts as is the one the player loads (player.tsx).
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { Fake } from '../data/fake.ts';
 import { Frame } from '../frame/Frame.tsx';
@@ -14,6 +14,7 @@ import { hudKey } from '../player.tsx';
 import { useLocation } from '../router.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import { cardOf } from '../story.tsx';
+import { useStoryMove } from '../story-moves.ts';
 
 type Scene = 'heart' | 'fallWaiting' | 'fallTaken' | 'toldOn';
 
@@ -81,25 +82,32 @@ function useSeeded(scene: Scene, thread: string | null): boolean {
 /** Does what a player does: presses the card's mark to open its Lens, then unfolds Who. */
 function Opened({ scene }: { readonly scene: Scene }) {
   const { instance } = useKayfa();
-  useEffect(() => {
-    const key = cardOf(instance.cards, keyOf(scene)).key;
-    let step = 0;
-    const timer = setInterval(() => {
-      if (step === 0) {
-        const mark = document.querySelector<HTMLElement>(`.kb-mark[data-kb-card="${key}"]`);
-        if (!mark) return;
-        mark.scrollIntoView?.({ block: 'center' });
-        mark.click();
-        step = 1;
-      } else {
-        const fold = document.querySelector<HTMLElement>('.kb-lens .kb-lens-fold');
-        if (!fold) return;
-        clearInterval(timer);
-        if (fold.getAttribute('aria-expanded') === 'false') fold.click();
-      }
-    }, 100);
-    return () => clearInterval(timer);
-  }, [instance, scene]);
+  const { key, name } = cardOf(instance.cards, keyOf(scene));
+  const step = useRef(0);
+  useStoryMove(() => {
+    if (step.current === 0) {
+      /* On a narrow phone the post's strip folds its later kinds into "+N", whose Lens opens on its first kind: the card's tab is pressed then. */
+      const mark = document.querySelector<HTMLElement>(`.kb-mark[data-kb-card="${key}"]`) ?? document.querySelector<HTMLElement>('.kb-mark-more');
+      if (!mark) return false;
+      mark.scrollIntoView?.({ block: 'center' });
+      mark.click();
+      step.current = 1;
+      return false;
+    }
+    if (step.current === 1) {
+      if (!document.querySelector('.kb-lens')) return false;
+      const tabs = [...document.querySelectorAll<HTMLElement>('.kb-lens [role="tab"]')];
+      const tab = tabs.find((t) => (t.getAttribute('aria-label') ?? t.textContent) === name);
+      if (tabs.length > 0 && !tab) return false;
+      if (tab && tab.getAttribute('aria-selected') !== 'true') tab.click();
+      step.current = 2;
+      return false;
+    }
+    const fold = document.querySelector<HTMLElement>('.kb-lens .kb-lens-fold');
+    if (!fold) return false;
+    if (fold.getAttribute('aria-expanded') === 'false') fold.click();
+    return true;
+  }, [key], 100);
   return null;
 }
 

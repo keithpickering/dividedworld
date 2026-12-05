@@ -15,6 +15,7 @@ import { Frame } from '../frame/Frame.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import { useLocation } from '../router.tsx';
 import type { CardUi } from './types.ts';
+import { useStoryMove } from '../story-moves.ts';
 
 /** The engine's own no-quote card: a use card, uncommon, a week, drawn as a plain mark in the glass's neon. */
 const STOPPER: CardRules = {
@@ -48,15 +49,12 @@ function useSeeded(thread: string | null): boolean {
 
 /** Scrolls #41 to the middle of the window once the thread has drawn it. */
 function Look() {
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const el = document.getElementById('post-41');
-      if (!el) return;
-      clearInterval(timer);
-      el.scrollIntoView?.({ block: 'center' });
-    }, 100);
-    return () => clearInterval(timer);
-  }, []);
+  useStoryMove(() => {
+    const el = document.getElementById('post-41');
+    if (!el) return false;
+    el.scrollIntoView?.({ block: 'center' });
+    return true;
+  }, [], 100);
   return null;
 }
 
