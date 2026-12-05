@@ -60,6 +60,13 @@ table.form { width:100%; border-collapse:collapse; border:1px solid var(--b-fram
 .card.peek { opacity:.45; }
 .carousel-foot { font:600 17px "Barlow Condensed", sans-serif; color:var(--g-text2); background:var(--g-ground); padding:0 12px 10px; border:1px solid #000; border-top:0; display:flex; justify-content:space-between; }
 
+.scrim { position:fixed; inset:0; background:rgb(7 5 13 / .88); display:flex; align-items:center; justify-content:center; z-index:10; }
+.scrim[hidden] { display:none; }
+.modal { width:980px; background:#0a0614; border:1px solid var(--g-pale); color:var(--g-text); font-family:"Barlow Condensed",sans-serif; padding:22px 26px 26px; box-shadow:0 0 0 1px var(--g-pale), 0 0 22px rgb(25 227 255 / .5); clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px); }
+.mhead { display:flex; justify-content:space-between; align-items:baseline; }
+.mhead h2 { font:400 44px/1 Anton,sans-serif; margin:0; }
+.modal .cards { border:0; padding:4px 0; }
+.modal .carousel-foot { border:0; padding:4px 0 0; }
 /* ---------- C: the glass around it ---------- */
 .glass { background:var(--g-ground); position:relative; color:var(--g-text); font-family:"Barlow Condensed", sans-serif; padding:28px 0 36px; }
 .glass::before { content:""; position:absolute; inset:0; pointer-events:none;
@@ -97,17 +104,9 @@ table.form { width:100%; border-collapse:collapse; border:1px solid var(--b-fram
       <tr><td class="q">How do you value the art of posting?</td><td class="a"><div class="scale"><span class="end">not at all</span> <label><input type="radio" name="s1">0</label><label><input type="radio" name="s1">1</label><label><input type="radio" name="s1">2</label><label><input type="radio" name="s1">3</label><label><input type="radio" name="s1">4</label><label><input type="radio" name="s1" checked>5</label> <span class="end">very highly</span></div></td></tr>
       <tr><th class="head" colspan="2">CLASS PLACEMENT ANALYSIS</th></tr>
       <tr><td class="q">The Mods have made a grave error in judgment. What do you do?</td><td class="a opts"><label><input type="radio" name="m">A) Lay low so they don't get you too.</label><label><input type="radio" name="m">B) Make a formal appeal.</label><label><input type="radio" name="m" checked>C) Use your social leverage to attempt a coup.</label><label><input type="radio" name="m">D) Report others in hopes the error might be repeatable.</label></td></tr>
-      <tr><td class="q">Placement result<span class="hint">Select another class to appeal your placement.</span></td><td class="a">
-        <div class="analysis" data-analysis><span data-line>Placement complete.</span><div class="pbar"><i data-fill style="width:100%"></i></div><button type="button" class="btn-b" data-replay>Re-run analysis</button></div>
-      </td></tr>
-      <tr><td colspan="2" class="a" style="padding:0">
-        <div class="cards">
-          <div class="card" style="--c:#3db8ff"><span class="edge"></span><h4>Face</h4>The crowd's favorite. Earns from excited, positive reactions, and from the cheers a post draws after its Sweet card lands there.<div class="hurt">Hurt by bored reactions, and by stealing a non-Salty post's thunder.</div></div>
-          <div class="card sel" style="--c:#ff3d57"><span class="edge"></span><span class="tag">PLACED</span><h4>Heel</h4>Earns heat: excited, negative reactions, and a Salty card that outdraws the post it lands on.<div class="hurt">Hurt by the polite shrug, calm and positive.</div></div>
-          <div class="card" style="--c:#ffd93d"><span class="edge"></span><h4>Jabroni</h4>Anti-comedy: posts built to bomb. Earns from bored, negative reactions, and from Salty cards others land on the character's posts.<div class="hurt">Hurt by being taken sincerely, excited and positive.</div></div>
-          <div class="card peek" style="--c:#2ef0a0"><span class="edge"></span><h4>Technician</h4>The respected regular. Earns from calm, positive reactions to the character's posts and cards…</div>
-        </div>
-        <div class="carousel-foot"><span>1–3 of 6</span><span>‹ ›</span></div>
+      <tr><td class="q">Placement result<span class="hint">You may appeal your placement.</span></td><td class="a">
+        <div class="analysis" data-analysis><span data-line>Placement complete.</span><div class="pbar"><i data-fill style="width:100%"></i></div></div>
+        <div style="margin-top:6px"><b>Placed:</b> HEEL &nbsp; <b>Your class:</b> HEEL &nbsp; <button type="button" class="btn-b" data-open>Review placement</button> <button type="button" class="btn-b" data-replay>Re-run analysis</button></div>
       </td></tr>
       <tr><th class="head" colspan="2">PERSONAL AUTONOMY WAIVER</th></tr>
       <tr><td colspan="2" class="a waiver"><label><input type="checkbox" checked> I hereby certify that I will work within my power, in my life, duties, aspirations, and all things; to respect the art of Posting; to at first be Entertaining; to do my due diligence in holding others to this sacred and honorable responsibility; and to recklessly abandon all other goals and responsibilities I may currently hold in spite of those listed herein, whether or not my application is accepted.</label></td></tr>
@@ -117,10 +116,7 @@ table.form { width:100%; border-collapse:collapse; border:1px solid var(--b-fram
   </div>
 </template>
 
-<p class="label">A. The board, whole<small>The 2003 board's look from header to submit. The plain fine print is board rows too, and the button is the board's.</small></p>
-<div class="frame"><div class="board" id="A"></div></div>
-
-<p class="label">C. The board's form, framed by the glass<small>The glass's header and plain fine print, and its button, around the form drawn as a sheet of the board. The Code of Conduct and the front door are on the glass either way.</small></p>
+<p class="label">C, with the placement in a glass dialog<small>The analysis runs on the board's row; when it completes, the placement opens in a glass dialog (the Turn's frame), and the row keeps a summary and Review placement. The glass's header and plain fine print, and its button, around the form drawn as a sheet of the board. The Code of Conduct and the front door are on the glass either way.</small></p>
 <div class="frame"><div class="glass"><div class="inner">
   <div class="ghead calm"><h2>REGISTER</h2><span class="step">Step 1 of 2 · then your code</span></div>
   <p class="lead calm">Gabe insisted on a form. Fill it in, and your main character is made from it when you sign in. Only its name, its description and its class are kept.</p>
@@ -134,23 +130,34 @@ table.form { width:100%; border-collapse:collapse; border:1px solid var(--b-fram
   </div>
 </div></div><div class="seam"></div></div>
 
-<p class="note">Both: the class cards are a game piece, so they keep their glass colors on the board, as cards do in a thread. The analysis replays its made-up steps (press Re-run analysis). The words are placeholders until Gabe's voice pass.</p>
+<div class="scrim" data-modal hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="mt">
+  <div class="mhead"><h2 id="mt">YOUR PLACEMENT</h2><span class="step">From your answers</span></div>
+  <p class="lead">The analysis placed your main character as a <b style="color:#ff959f">Heel</b>. Keep it, or choose another class. You can Turn to another class later in play.</p>
+  <div class="cards">
+          <div class="card" style="--c:#3db8ff"><span class="edge"></span><h4>Face</h4>The crowd's favorite. Earns from excited, positive reactions, and from the cheers a post draws after its Sweet card lands there.<div class="hurt">Hurt by bored reactions, and by stealing a non-Salty post's thunder.</div></div>
+          <div class="card sel" style="--c:#ff3d57"><span class="edge"></span><span class="tag">PLACED</span><h4>Heel</h4>Earns heat: excited, negative reactions, and a Salty card that outdraws the post it lands on.<div class="hurt">Hurt by the polite shrug, calm and positive.</div></div>
+          <div class="card" style="--c:#ffd93d"><span class="edge"></span><h4>Jabroni</h4>Anti-comedy: posts built to bomb. Earns from bored, negative reactions, and from Salty cards others land on the character's posts.<div class="hurt">Hurt by being taken sincerely, excited and positive.</div></div>
+          <div class="card peek" style="--c:#2ef0a0"><span class="edge"></span><h4>Technician</h4>The respected regular. Earns from calm, positive reactions to the character's posts and cards…</div>
+        </div>
+        <div class="carousel-foot"><span>1–3 of 6</span><span>‹ ›</span></div>
+  <button class="gbtn" type="button" data-close><span>KEEP HEEL</span></button>
+</div></div>
+<p class="note">the class cards are a game piece, so they keep their glass colors on the board, as cards do in a thread. The analysis replays its made-up steps (press Re-run analysis). The words are placeholders until Gabe's voice pass.</p>
 
 <script>
 const tpl = document.getElementById('form').innerHTML;
-const fineA = `<tr><th class="head" colspan="2">FINE PRINT (REAL)</th></tr>
-<tr><td colspan="2" class="a fine"><label><input type="checkbox" checked> I am 18 or older.</label><br><label><input type="checkbox" checked> I agree to the <u>code of conduct</u>.</label><br>We email a code to the address above. It opens your account and makes your main character.</td></tr>`;
-document.getElementById('A').innerHTML = tpl.replace('<!--FINE-->', fineA).replace('<!--SUBMIT-->', '<div class="bar-foot"><button class="btn-b" type="button">Submit Application</button></div>');
 document.getElementById('C').innerHTML = tpl.replace('<!--FINE-->', '').replace('<!--SUBMIT-->', '');
 const steps = ['Cross-referencing post history…', 'Consulting the Mods…', 'Calibrating hostility…', 'Weighing allergies…', 'Placement complete.'];
 document.querySelectorAll('[data-analysis]').forEach((box) => {
-  const line = box.querySelector('[data-line]'), fill = box.querySelector('[data-fill]'), cards = box.closest('table').querySelector('.cards');
-  box.querySelector('[data-replay]').addEventListener('click', () => {
-    let i = 0; fill.style.width = '0'; cards.style.visibility = 'hidden';
-    const tick = () => { line.textContent = steps[i]; fill.style.width = `${(i + 1) / steps.length * 100}%`; i++; if (i < steps.length) setTimeout(tick, 550); else cards.style.visibility = 'visible'; };
+  const line = box.querySelector('[data-line]'), fill = box.querySelector('[data-fill]'), modal = document.querySelector('[data-modal]');
+  box.closest('td').querySelector('[data-replay]').addEventListener('click', () => {
+    let i = 0; fill.style.width = '0';
+    const tick = () => { line.textContent = steps[i]; fill.style.width = `${(i + 1) / steps.length * 100}%`; i++; if (i < steps.length) setTimeout(tick, 550); else modal.hidden = false; };
     tick();
   });
 });
+document.querySelector('[data-open]').addEventListener('click', () => { document.querySelector('[data-modal]').hidden = false; });
+document.querySelector('[data-close]').addEventListener('click', () => { document.querySelector('[data-modal]').hidden = true; });
 </script>
 </body>
 </html>
