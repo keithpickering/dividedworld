@@ -31,14 +31,11 @@ const manifest: BoardManifest = {
   build: { story: 'boards-11-move-notice--move-notice' },
   landmarks: [
     { id: 'title', role: 'heading', name: 'Pointless Toast Palace', box: 'position', buildShift: { y: 60.8 } },
-    /*
-     * On the phone the tag's words are the `label` role's 16px (docs/plans/2026-12-03-glass-language-design.md section 10) (its two lines 0.8px shorter each, 27.2px where they were 28), and it is pulled over the band by the `m` step, 16px where it was 14, so the notice stands 3.62px higher;
-     * it is 8px taller (the words' padding 4px, the reactions' margin 2px, the band's top padding 2px, which stands the band's words 2px lower in it). The Boss's name and the band's words are 800 where the board draws bold 700.
-     */
-    { id: 'notice', role: 'table', name: '', buildName: 'Announcement from The Director', type: false, buildShift: { y: 86.78, height: 22.5 } },
-    { id: 'notice-band', role: 'text', name: 'Announcement from The Director', within: 'notice', origin: 'notice', box: 'position', buildShift: { y: 16.2 }, buildType: { weight: 800 } },
-    { id: 'notice-boss', role: 'link', name: 'The Director', within: 'notice', origin: 'notice', buildShift: { y: 16.2 }, buildType: { weight: 800 } },
-    { id: 'start', role: 'button', name: 'Start a thread', box: 'position', buildShift: { y: 111.28 } },
+    /* The tag's words are the `label` role's 16px on a phone (docs/plans/2026-12-03-glass-language-design.md section 10), its two lines 0.8px shorter each, so what stands under the tag is 1.6px higher than the board's shift before the glass language: the shifts below are 1.6 less. The notice's own box, bold and overlap are the board's. */
+    { id: 'notice', role: 'table', name: '', buildName: 'Announcement from The Director', type: false, buildShift: { y: 88.8, height: 14.5 } },
+    { id: 'notice-band', role: 'text', name: 'Announcement from The Director', within: 'notice', origin: 'notice', box: 'position', buildShift: { y: 14.2 } },
+    { id: 'notice-boss', role: 'link', name: 'The Director', within: 'notice', origin: 'notice', buildShift: { y: 14.2 } },
+    { id: 'start', role: 'button', name: 'Start a thread', box: 'position', buildShift: { y: 103.3 } },
   ],
   also: [{
     name: 'staff',

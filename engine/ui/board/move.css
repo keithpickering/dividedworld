@@ -3,11 +3,18 @@
  * 2003 box, and on its corner the Act's label in glass: a skewed tile in the glass's neon, the long label first and a plain
  * segment after it, divided by a rule. Every color is a board or glass token.
  */
-/* world: glass */
+
+/*
+ * The notice's box is the board's 2003 table: its margin, its words' padding, its bold and the reactions' place under the words are
+ * the board's own numbers, not the glass's scale. On a phone the tag stands over the frame's top edge by 14px: that overlap is the
+ * board's (the table is pulled up under the tag by 14px, and its band's top padding clears the same 14px), so the glass tag keeps no
+ * overlap of its own to drift from it.
+ */
+/* world: board */
 
 .kb-move-notice {
   position: relative;
-  margin: 0 0 var(--kb-glass-space-m);
+  margin: 0 0 14px;
 }
 
 /* The notice is a period table (the board look's Task 10): a light band, then the Boss's words and its top reactions. */
@@ -16,15 +23,20 @@
 }
 
 .kb-move-from {
-  font-weight: var(--kb-glass-weight-strong);
+  font-weight: bold;
 }
 
 .kb-table td.kb-move-words {
-  padding: var(--kb-glass-space-s);
+  padding: 10px 12px;
 }
 
 .kb-move-reactions {
-  margin: var(--kb-glass-space-xs) 0 0;
+  margin: 6px 0 0;
+}
+
+/* world: glass */
+
+.kb-move-reactions {
   padding: 0;
   list-style: none;
   display: flex;
@@ -131,7 +143,7 @@
  * On a phone each segment keeps its words whole, and Way out wraps under the label when the row is full (docs/research/2026-11-06-board-look/15-phone.html).
  */
 @media (max-width: 40em) {
-  /* In the flow, over the frame's top edge by 16px, so a label that wraps to a second line pushes the notice down and never covers its band. */
+  /* In the flow, over the frame's top edge (the board's table is pulled up under it, below), so a label that wraps to a second line pushes the notice down and never covers its band. */
   .kb-move-notice > .kb-move-tag {
     position: relative;
     top: auto;
@@ -139,12 +151,8 @@
     display: flex;
     width: fit-content;
     max-width: calc(100% - 2 * var(--kb-glass-space-xs));
-    margin: 0 var(--kb-glass-space-xs) calc(-1 * var(--kb-glass-space-m)) auto;
+    margin: 0 var(--kb-glass-space-xs) 0 auto;
     justify-content: flex-end;
-  }
-
-  .kb-move-notice .kb-table td.kb-bar {
-    padding-top: calc(0.55em + var(--kb-glass-space-m));
   }
 
   .kb-move-label,
@@ -157,6 +165,21 @@
     border-left: 0;
   }
 }
+
+/* world: board */
+
+/* On a phone the table is pulled up under the tag by 14px, and the band's top padding clears the same 14px, so the tag never covers the band's words. */
+@media (max-width: 40em) {
+  .kb-move-notice > .kb-move-table {
+    margin-top: -14px;
+  }
+
+  .kb-move-notice .kb-table td.kb-bar {
+    padding-top: calc(0.55em + 14px);
+  }
+}
+
+/* world: glass */
 
 /* The tag standing on a post in a thread: the same tile, at the right of the post's own box. */
 .kb-act[data-kb-kind='move'] {
