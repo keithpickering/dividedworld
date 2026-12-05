@@ -57,7 +57,7 @@ test('an inside pixel at half alpha is the premultiplied mix with the tinted pap
   near(tintPixels(layer([255, 255, 255, 255]), layer(CLEAR), layer(BLACK), layer([128, 128, 128, 128]), { paper: '#ff0000', ribbon: '#ffffff' }, 2), [255, 128, 128, 255]);
 });
 
-test('a ribbon over the inside covers it, and the inside layer may be absent', () => {
+test('a ribbon over the inside covers it', () => {
   // opaque ribbon #ff0000 at 128 over an opaque inside: the ribbon alone, 176
   near(tintPixels(layer([255, 255, 255, 255]), layer([128, 128, 128, 255]), layer(BLACK), layer([255, 255, 255, 255]), { paper: '#00ff00', ribbon: '#ff0000' }, 2), [176, 0, 0, 255]);
 });
