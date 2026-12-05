@@ -248,7 +248,7 @@ export const instanceUi: InstanceUi = Object.freeze({
   },
   copy: Object.freeze({
     siteName: 'Divided World',
-    siteTagline: 'dw.gripe',
+    siteTagline: 'dw.gripe · message board',
     // Who speaks for the board: the glass names no one but these (the board look design, section 7).
     roleWord: 'The Boss',
     staffWord: 'The staff',
