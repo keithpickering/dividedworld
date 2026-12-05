@@ -260,20 +260,20 @@ export function Editor({ label, value, onChange, max, onQuote, onSubmit, describ
     <div className="kb-editor">
       <Toolbar onTool={tool} onQuote={onQuote} onSomeone={openSomeone} />
       <div className="kb-editor-field">
-      <textarea
-        ref={box}
-        className="kb-textarea kb-editor-box"
-        id={id}
-        aria-label={id ? undefined : label}
-        aria-describedby={[describedBy, onSubmit ? hintId : undefined].filter(Boolean).join(' ') || undefined}
-        rows={5}
-        value={value}
-        onChange={(e) => { if (pasting.current) pasting.current = false; else setOffer(null); onChange(e.target.value); }}
-        onKeyDown={(e) => { if (!mention.onKeyDown(e)) keys(e); }}
-        onPaste={paste}
-        {...mention.boxProps}
-      />
-      {mention.open && <MentionList box={box} value={value} list={mention.list} />}
+        <textarea
+          ref={box}
+          className="kb-textarea kb-editor-box"
+          id={id}
+          aria-label={id ? undefined : label}
+          aria-describedby={[describedBy, onSubmit ? hintId : undefined].filter(Boolean).join(' ') || undefined}
+          rows={5}
+          value={value}
+          onChange={(e) => { if (pasting.current) pasting.current = false; else setOffer(null); onChange(e.target.value); }}
+          onKeyDown={(e) => { if (!mention.onKeyDown(e)) keys(e); }}
+          onPaste={paste}
+          {...mention.boxProps}
+        />
+        {mention.open && <MentionList box={box} value={value} list={mention.list} />}
       </div>
       <div className="kb-editor-offer kb-small" role="status">
         {offer && (
@@ -296,7 +296,7 @@ export function Editor({ label, value, onChange, max, onQuote, onSubmit, describ
         {forged.length > 0 && <p className="kb-notice">A quote here isn't in the post it names, so it will show as a counterfeit.</p>}
       </div>
       {/* How many characters the `@` list holds, said politely as it changes. A status is polite already; the region is always there so a change is heard. */}
-      <div className="kb-visually-hidden" role="status">{mention.list.core.liveText}</div>
+      <div className="kb-visually-hidden" role="status" aria-live="polite">{mention.list.core.liveText}</div>
       {someone && <QuoteSomeone onChoose={closeSomeone} onClose={() => closeSomeone(null)} returnFocusTo={() => box.current} />}
       <div id={previewId}>
         {preview && (

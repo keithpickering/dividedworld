@@ -189,7 +189,7 @@ const MENTION_SCAN = new RegExp(`(?<![A-Za-z0-9])@${MENTION_REST}`, 'gu');
  * Whether the text read so far ends in an ASCII letter or digit: the character before a mention's `@` may not be one. The set is `[A-Za-z0-9]` and no wider because the SQL twin
  * (0480_mentions.sql) must state the same set without a locale: Postgres's `[[:alnum:]]` follows the database's locale, so `é` would be a letter in one database and not in another.
  */
-function endsInAsciiWordChar(input: string, at: number): boolean {
+export function endsInAsciiWordChar(input: string, at: number): boolean {
   return at >= 1 && /[A-Za-z0-9]/.test(input.charAt(at - 1));
 }
 /**

@@ -2,13 +2,8 @@
  * The pure half of the `@` list (docs/plans/2026-12-05-mentions-design.md, sections 1 and 3): where the caret sits in a run an `@` may
  * start a mention, what choosing a character writes, and what the box holds after. The hook (useMention.ts) and the list draw nothing from here.
  */
+import { endsInAsciiWordChar } from '../../bbcode/parse.ts';
 import { NAME_MAX_LENGTH } from '../../rules/name-limit.ts';
-
-/**
- * Whether an ASCII letter or digit stands just before `at`: the rule the parser holds for the character before an `@`
- * (`endsInAsciiWordChar`, engine/bbcode/parse.ts) and its SQL twin. Stated here too because that function is the parser's own and not exported (another change is editing that file); mention.test.ts holds the two to the same answers.
- */
-const afterWordChar = (text: string, at: number): boolean => at >= 1 && /[A-Za-z0-9]/u.test(text.charAt(at - 1));
 
 /**
  * `{ start, query }` where the caret sits in an `@` run that may start a mention: `start` is the `@`'s offset, `query` the text from after it to the caret. Null
@@ -23,7 +18,7 @@ export function mentionQueryAt(text: string, caret: number): { readonly start: n
     const c = text.charAt(i);
     if (c === '\n' || c === '\r') return null;
     if (c !== '@') continue;
-    if (afterWordChar(text, i)) return null;
+    if (endsInAsciiWordChar(text, i)) return null;
     const query = text.slice(i + 1, caret);
     if ([...query].length > NAME_MAX_LENGTH || query.includes('](')) return null;
     return { start: i, query };
