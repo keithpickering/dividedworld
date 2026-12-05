@@ -267,10 +267,31 @@ check('an instance with no themes list is clean (the engine has its own house th
     check(`a layer ending "${bad}" fires`, blocked(scene(`${svg()} 0 100% / 200px 20px ${bad}`), /only a repeat keyword along the foot/));
 
   for (const name of ['--kb-button-glyph', '--kb-folder-art', '--kb-folder-own']) {
-    for (const ok of ['none', 'inline-grid', 'inline-block']) check(`${name}: ${ok} is clean`, fires(`:root { ${name}: ${ok}; }`).length === 0);
+    /* The folder pair's clean values are held by the set below (a theme that sets one sets all six), so only the glyph is clean alone. */
+    if (name === '--kb-button-glyph') for (const ok of ['none', 'inline-grid', 'inline-block']) check(`${name}: ${ok} is clean`, fires(`:root { ${name}: ${ok}; }`).length === 0);
     check(`${name}: block fires`, blocked(`:root { ${name}: block; }`, new RegExp(name)));
     check(`${name}: block in a dark block fires`, blocked(`:root[data-kb-mode="dark"] { ${name}: block; }`, new RegExp(name)));
   }
+  /* the folder slot: a theme that draws any of the four states draws all four, and shows its drawings in place of the engine's folder, in every block */
+  const ART = (id) => `--kb-folder-${id}: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>");`;
+  const FOUR = ['old', 'new', 'hot', 'new-hot'].map(ART).join(' ');
+  const SLOT = '--kb-folder-art: inline-block; --kb-folder-own: none;';
+  const SIX = `${FOUR} ${SLOT}`;
+  const folderFault = (text) => blocked(text, /--kb-folder/);
+  check('a theme that sets all six folder tokens in :root is clean', fires(`:root { ${SIX} }`).length === 0, JSON.stringify(fires(`:root { ${SIX} }`)));
+  check('a theme that sets all six in :root and in both dark blocks is clean', fires(`:root { ${SIX} }\n${DEVICE(SIX)}\n${dark(SIX)}`).length === 0, JSON.stringify(fires(`:root { ${SIX} }\n${DEVICE(SIX)}\n${dark(SIX)}`)));
+  check('a theme that sets none of the six is clean', fires(':root { --kb-fg: #000; }').length === 0);
+  check('a theme that sets three of the four drawings fires', folderFault(`:root { ${['old', 'new', 'hot'].map(ART).join(' ')} ${SLOT} }`));
+  check('a theme that sets the drawings and leaves --kb-folder-own out fires', folderFault(`:root { ${FOUR} --kb-folder-art: inline-block; }`));
+  check('a theme that sets the drawings and leaves --kb-folder-art out fires', folderFault(`:root { ${FOUR} --kb-folder-own: none; }`));
+  check('a theme that sets only --kb-folder-own fires', folderFault(':root { --kb-folder-own: none; }'));
+  check('a theme whose art is none fires', folderFault(`:root { ${FOUR} --kb-folder-art: none; --kb-folder-own: none; }`));
+  check('a theme that keeps the engine\'s folder beside the art fires', folderFault(`:root { ${FOUR} --kb-folder-art: inline-block; --kb-folder-own: inline-block; }`));
+  check('a theme whose dark block sets the six and whose :root does not fires', folderFault(`:root { --kb-fg: #000; }\n${dark(SIX)}`));
+  check('a theme whose device-dark block sets the six and whose :root does not fires', folderFault(`:root { --kb-fg: #000; }\n${DEVICE(SIX)}`));
+  check('a dark block that sets only some of the six under a full :root fires', folderFault(`:root { ${SIX} }\n${dark(ART('old'))}`));
+  check('a light block that sets only some of the six under a full :root fires', folderFault(`:root { ${SIX} }\n:root[data-kb-mode="light"] { ${ART('hot')} }`));
+  check('a folder fault is reported at its block\'s first folder declaration', fires(`:root {\n  --kb-fg: #000;\n  ${ART('old')}\n}`).some((f) => f.line === 3 && /--kb-folder/.test(f.why)));
   check('--kb-button-skew: -14deg and 20deg are clean', fires(':root { --kb-button-skew: -14deg; }').length === 0 && fires(':root { --kb-button-skew: 20deg; }').length === 0 && fires(':root { --kb-button-skew: 0deg; }').length === 0);
   check('--kb-button-skew: 45deg fires', blocked(':root { --kb-button-skew: 45deg; }', /--kb-button-skew/));
   check('--kb-button-skew: -21deg fires', blocked(':root { --kb-button-skew: -21deg; }', /--kb-button-skew/));

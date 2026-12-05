@@ -49,7 +49,7 @@ import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { MoveNotice } from './MoveNotice.tsx';
 import { PresenceBox } from '../presence/PresenceBox.tsx';
 import { NewThread } from './NewThread.tsx';
-import { Icon, folderIcon, folderState } from './Icons.tsx';
+import { Folder, folderState } from './Icons.tsx';
 import './board.css';
 import { BoardButton } from '../button/BoardButton.tsx';
 
@@ -478,9 +478,9 @@ function Legend({ hot }: { readonly hot: number }) {
       <tbody>
         <tr>
           <td className="kb-legend">
-            <span><Icon name="new" /> New posts</span>
-            <span><Icon name="old" /> No new posts</span>
-            <span><Icon name="hot" /> Hot: {hot} {hot === 1 ? 'reply' : 'replies'} this week</span>
+            <span><Folder isNew={true} isHot={false} /> New posts</span>
+            <span><Folder isNew={false} isHot={false} /> No new posts</span>
+            <span><Folder isNew={false} isHot /> Hot: {hot} {hot === 1 ? 'reply' : 'replies'} this week</span>
           </td>
         </tr>
       </tbody>
@@ -504,7 +504,7 @@ function ThreadRow({ t, loaded, perPage, hot, mark = null, prefix }: { readonly 
   return (
     <tr role="row" className="kb-thread-row" data-kb-new={isNew ? '' : undefined} data-kb-hot={isHot ? '' : undefined}>
       <td role="cell" className="kb-thread-flags">
-        <Icon name={folderIcon(isNew, isHot)} />
+        <Folder isNew={isNew} isHot={isHot} />
         <span className="kb-visually-hidden">{folderState(isNew, isHot)}</span>
       </td>
       <td role="cell" className="kb-thread-main">

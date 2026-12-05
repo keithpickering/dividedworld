@@ -146,6 +146,8 @@ const DISPLAY_TOKENS = ['--kb-button-glyph', '--kb-folder-art', '--kb-folder-own
 const PX = /^(\d*\.?\d+)px$/;
 const SCENE_LAYER = /^url\(\s*(["'])data:image\/svg\+xml,.*\1\s*\)\s*(.*)$/is;
 const SKEW_LIMIT = 20;
+const FOLDER_DRAWINGS = ['--kb-folder-old', '--kb-folder-new', '--kb-folder-hot', '--kb-folder-new-hot'];
+const FOLDER_SLOT = [...FOLDER_DRAWINGS, '--kb-folder-art', '--kb-folder-own'];
 
 /**
  * The period tokens' own limits (the period themes design, section 3), read from one block's declarations in order: a display token
@@ -378,6 +380,22 @@ export function themeFaults(files) {
       { where: ' (in dark mode, as a player who chose it on a light device gets it)', layers: [blocks.chosen] },
       { where: ' (in dark mode, as a player who chose it on a dark device gets it)', layers: [blocks.dark] },
     ];
+    /* The folder slot: a block that sets any of the six sets all six, showing the drawings in place of the engine's folder, and :root sets them whenever any block does. */
+    const folderBlocks = [['in :root', blocks.root], ['in the light block', blocks.light], ['in the device-dark block', blocks.device], ['in the chosen-dark block', blocks.chosen]];
+    const firstFolder = (map) => Math.min(...FOLDER_SLOT.filter((n) => map.has(n)).map((n) => map.get(n).at));
+    const anyFolder = folderBlocks.filter(([, map]) => FOLDER_SLOT.some((n) => map.has(n)));
+    for (const [where, map] of anyFolder) {
+      const say = (why) => out.push({ file, line: lineOf(firstFolder(map)), why: `${why} ${where}` });
+      const missing = FOLDER_SLOT.filter((n) => !map.has(n));
+      if (missing.length) say(`a theme that sets any folder token sets all six (the four drawings, --kb-folder-art and --kb-folder-own); missing ${missing.join(', ')}`);
+      const art = map.get('--kb-folder-art')?.value, own = map.get('--kb-folder-own')?.value;
+      if (art !== undefined && DISPLAYS.has(art) && art !== 'inline-block') say(`--kb-folder-art: ${art} hides the theme's drawings; it is inline-block`);
+      if (own !== undefined && DISPLAYS.has(own) && own !== 'none') say(`--kb-folder-own: ${own} draws the engine's folder beside the theme's; it is none`);
+    }
+    if (anyFolder.length && !anyFolder.some(([, map]) => map === blocks.root)) {
+      out.push({ file, line: lineOf(firstFolder(anyFolder[0][1])), why: 'a block sets the --kb-folder tokens and :root does not, so the other modes show the engine\'s folder' });
+    }
+
     const judged = new Set();
     for (const { where, layers } of modes) {
       const eff = new Map([...blocks.root, ...layers.flatMap((m) => [...m])]);

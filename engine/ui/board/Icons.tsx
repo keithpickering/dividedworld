@@ -58,6 +58,20 @@ export function Icon({ name }: { readonly name: IconName }) {
   return <svg className="kb-icon" aria-hidden="true" focusable="false" width={w} height={h} viewBox={`0 0 ${w} ${h}`}>{body}</svg>;
 }
 
+/**
+ * A thread's folder: the engine's drawing and a theme's slot side by side, and the tokens say which shows (`--kb-folder-own` is the engine's
+ * display, `--kb-folder-art` the slot's, the state's own `--kb-folder-<state>` its background; icons.css). Both are decoration, and
+ * `folderState` says the state beside it. Forced colors show the engine's folder whatever the tokens say.
+ */
+export function Folder({ isNew, isHot }: { readonly isNew: boolean; readonly isHot: boolean }) {
+  return (
+    <>
+      <span className="kb-folder-own" aria-hidden="true"><Icon name={folderIcon(isNew, isHot)} /></span>
+      <span className="kb-folder-art" data-kb-folder={folderIcon(isNew, isHot)} aria-hidden="true" />
+    </>
+  );
+}
+
 /** A folder's state, in words, for a reader who cannot see it. */
 export const folderState = (isNew: boolean, isHot: boolean) => (isNew ? (isHot ? 'New, hot' : 'New') : isHot ? 'Hot' : 'No new posts');
 export const folderIcon = (isNew: boolean, isHot: boolean): IconName => (isNew ? (isHot ? 'new-hot' : 'new') : isHot ? 'hot' : 'old');
