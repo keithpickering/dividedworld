@@ -189,7 +189,9 @@ function atFoot(position) {
   return next === undefined || !/^[-+.\d]/.test(next) || ZERO.test(next) || /^-\d*\.?\d+(px|%)?$/.test(next);
 }
 const REPEATS = new Set(['repeat-x', 'no-repeat', 'repeat no-repeat', 'space no-repeat', 'round no-repeat', 'no-repeat no-repeat']);
-const BOX = new Set(['border-box', 'padding-box', 'content-box']);
+/* A box keyword sets the layer's origin and clip. Only the border and padding boxes keep 100% at the banner's foot: a content-box origin
+ * stands the strip on the content's foot, which the banner's padding (its clear among it) lifts behind the words. */
+const BOX = new Set(['border-box', 'padding-box']);
 
 /**
  * The scene of one mode, as it applies there (`scene` and `clear` the mode's effective values, a block's own over the root's). A
@@ -214,8 +216,10 @@ function sceneFaults(scene, clearText, say) {
     if (parts.length !== 2 || parts[0].trim() === '' || size.length < 2) { say(`--kb-banner-scene: layer ${n} has no position and size ("0 100% / 200px 20px"), so its height is not known to be within the clear`); continue; }
     const [, height, ...tail] = size;
     if (!atFoot(parts[0])) say(`--kb-banner-scene: layer ${n}'s position ${parts[0].trim()} is not the banner's foot (bottom, or "<x> 100%"), so it could stand behind the words`);
-    const repeatTail = tail.filter((t) => !BOX.has(t.toLowerCase())).join(' ').toLowerCase();
-    if (!REPEATS.has(repeatTail)) say(`--kb-banner-scene: layer ${n} ends with "${tail.join(' ')}"; after the size it may hold only a repeat keyword along the foot (repeat-x or no-repeat, with box keywords if wanted), since the default repeat tiles the strip up behind the words`);
+    let end = tail.length;
+    while (end > 0 && tail.length - end < 2 && BOX.has(tail[end - 1].toLowerCase())) end--;
+    const repeatTail = tail.slice(0, end).join(' ').toLowerCase();
+    if (!REPEATS.has(repeatTail)) say(`--kb-banner-scene: layer ${n} ends with "${tail.join(' ')}"; after the size it may hold only a repeat keyword along the foot (repeat-x or no-repeat, then border-box or padding-box if wanted), since the default repeat tiles the strip up behind the words`);
     if (!PX.test(height)) say(`--kb-banner-scene: layer ${n}'s size height ${height} is not a plain pixel length (like 20px), so its height is not known to be within the clear`);
     else if (clear && parseFloat(height) > parseFloat(clear[1])) say(`--kb-banner-scene: layer ${n} is ${height} tall, taller than the ${clearText} clear, so it could stand behind the words`);
   }

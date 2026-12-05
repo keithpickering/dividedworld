@@ -249,6 +249,9 @@ check('an instance with no themes list is clean (the engine has its own house th
   check('explicit dark raising the clear, then device-dark lowering it, fires', blocked(`${ROOT24}\n${dark('--kb-banner-scene-clear: 40px;')}\n${DEVICE('--kb-banner-scene-clear: 10px;')}`, /taller than.*in dark mode/));
   check('both dark blocks setting the same adequate clear is clean', fires(`${ROOT24}\n${DEVICE('--kb-banner-scene-clear: 30px;')}\n${dark('--kb-banner-scene-clear: 30px;')}`).length === 0);
   check('a negative bottom offset (only pushes the strip down) is clean', fires(scene(`${svg()} 0 bottom -4px / 200px 20px repeat-x`)).length === 0);
+  check('a content-box origin, which lifts the strip by the banner\'s foot padding, fires', fires(scene(`${svg()} 0 100% / 200px 20px repeat-x content-box`)).length > 0);
+  check('a content-box origin before a border-box clip fires', fires(scene(`${svg()} 0 100% / 200px 20px repeat-x content-box border-box`)).length > 0);
+  check('a box keyword before the repeat keyword fires', fires(scene(`${svg()} 0 100% / 200px 20px border-box repeat-x`)).length > 0);
   check('trailing box keywords after the repeat keyword are clean', fires(scene(`${svg()} 0 100% / 200px 20px repeat-x border-box padding-box`)).length === 0);
   check('a scene fault is reported at its own declaration\'s line', fires(`:root {\n  --kb-fg: #000;\n  --kb-banner-scene: ${svg()} 0 100% / 200px 40px repeat-x;\n  --kb-banner-scene-clear: 24px;\n}`).some((f) => f.line === 3));
   check('a period fault is reported at its own declaration\'s line', fires(':root {\n  --kb-fg: #000;\n  --kb-button-skew: 45deg;\n}').some((f) => f.line === 3 && /skew/.test(f.why)));
