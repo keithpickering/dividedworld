@@ -63,6 +63,17 @@ test('the build side picks buildNth among its matches where it is given, nth oth
   expect((await snapshotPage(page, m, 'build')).shots[0]!.found).toBe(true);
 });
 
+test('buildSelector finds the build\'s outer element of a text whose words sit in an inner span, the board side keeps getByText', async ({ page }) => {
+  await page.setContent(`<span class="b" style="padding:10px;display:inline-block"><span class="l">All</span></span>`);
+  const m = manifest(lm('all', { role: 'text', name: 'All', buildSelector: '.b' }));
+  const build = (await snapshotPage(page, m, 'build')).shots[0]!;
+  const board = (await snapshotPage(page, m, 'board')).shots[0]!;
+  expect(build.found).toBe(true);
+  expect(build.box!.width).toBeGreaterThan(board.box!.width + 15);
+  const wrong = manifest(lm('all', { role: 'text', name: 'All', buildSelector: '.nowhere' }));
+  expect((await snapshotPage(page, wrong, 'build')).shots[0]!.found).toBe(false);
+});
+
 test('the build is pressed in order before it is read, and a control that is not there fails by name', async ({ page }) => {
   await page.setContent(`<button onclick="document.querySelector('#b').hidden=false">Open</button>
     <button id="b" hidden onclick="this.textContent='Shut'">Close</button>`);

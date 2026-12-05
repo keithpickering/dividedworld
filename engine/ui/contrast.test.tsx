@@ -51,7 +51,7 @@ describe('the rainbow text', () => {
 const THEME_LIGHT = (extra: string) => `${engine}\n:root { ${extra} }`;
 const fails = (css: string) => contrastFailures(css);
 /* A failure about the head band's text; the ring on the band is its own pair, held below. */
-const headMsg = (x: string) => /head/u.test(x) && !/focus ring/u.test(x);
+const headMsg = (x: string) => /head/u.test(x) && !/focus ring|number you are on/u.test(x);
 
 describe('the skin tokens: gradients are read stop by stop', () => {
   test('a head band running #fff to #2b2b2b under a #fff head text fails on the light stop', () => {
@@ -128,6 +128,17 @@ describe('the skin tokens: gradients are read stop by stop', () => {
     bad('--kb-focus: #000; --kb-bar-bg: #222;', /focus ring on the light band/u);
     bad('--kb-focus: #000; --kb-banner-bg: #222;', /focus ring on the banner/u);
     expect(fails(THEME_LIGHT('--kb-focus: #000;')).filter((x) => /focus/u.test(x))).toEqual([]);
+  });
+});
+
+/* The current-page band paints its own pair (--kb-pager-here-bg/-fg), which a theme may give a ground other than the column head's. */
+describe('the current-page band', () => {
+  test('its text is held on its own ground at the head pair\'s ratio, and the default follows the head', () => {
+    const f = fails(THEME_LIGHT('--kb-pager-here-bg: #fff; --kb-pager-here-fg: #ddd;'));
+    expect(f.some((x) => /number you are on/u.test(x))).toBe(true);
+    expect(fails(THEME_LIGHT('--kb-pager-here-bg: #fff; --kb-pager-here-fg: #000;')).filter((x) => /number you are on/u.test(x))).toEqual([]);
+    expect(fails(THEME_LIGHT('--kb-head-bg: #fff; --kb-head-fg: #000;')).filter((x) => /number you are on/u.test(x))).toEqual([]);
+    expect(PAIRS.find((p) => p[0] === '--kb-pager-here-fg' && p[1] === '--kb-pager-here-bg')?.[2]).toBe(PAIRS.find((p) => p[0] === '--kb-head-fg' && p[1] === '--kb-head-bg')?.[2]);
   });
 });
 
@@ -220,7 +231,7 @@ describe('the skin tokens: the defaults draw today\'s board', () => {
 });
 
 describe('the page\'s own ground (--kb-page-bg) is held as the page is', () => {
-  const pageFails = (css: string) => fails(THEME_LIGHT(css)).filter((x) => /page/u.test(x));
+  const pageFails = (css: string) => fails(THEME_LIGHT(css)).filter((x) => /page(?!r)/u.test(x));
   test('text is held on every stop of a tiled page, and a tile under the text color fails', () => {
     const tiled = 'repeating-linear-gradient(0deg, #000 0 14px, transparent 14px 20px), repeating-linear-gradient(90deg, #000 0 20px, transparent 20px 26px), #0a1448';
     expect(pageFails(`--kb-fg: #fff; --kb-muted: #fff; --kb-link: #fff; --kb-link-visited: #fff; --kb-link-hover: #fff; --kb-rule: #fff; --kb-focus: #fff; --kb-pip: #fff; --kb-page-bg: ${tiled};`)).toEqual([]);

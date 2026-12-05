@@ -140,6 +140,48 @@
   },
   {
     "files": [
+      "ui/fonts/SairaStencilOne-Regular.woff2"
+    ],
+    "maker": "The Saira Stencil Project Authors",
+    "terms": {
+      "name": "SIL Open Font License 1.1",
+      "url": "https://openfontlicense.org"
+    },
+    "work": "Saira Stencil One",
+    "source": "https://github.com/Omnibus-Type/Saira",
+    "licenseFile": "OFL.txt",
+    "note": "Copyright 2019 The Saira Stencil Project Authors, as ui/fonts/OFL.txt names."
+  },
+  {
+    "files": [
+      "ui/fonts/Fredoka-Bold.woff2"
+    ],
+    "maker": "The Fredoka Project Authors",
+    "terms": {
+      "name": "SIL Open Font License 1.1",
+      "url": "https://openfontlicense.org"
+    },
+    "work": "Fredoka",
+    "source": "https://github.com/hafontia/Fredoka-One",
+    "licenseFile": "OFL.txt",
+    "note": "Copyright 2016 The Fredoka Project Authors, as ui/fonts/OFL.txt names."
+  },
+  {
+    "files": [
+      "ui/fonts/Bungee-Regular.woff2"
+    ],
+    "maker": "The Bungee Project Authors",
+    "terms": {
+      "name": "SIL Open Font License 1.1",
+      "url": "https://openfontlicense.org"
+    },
+    "work": "Bungee",
+    "source": "https://github.com/djrrb/Bungee",
+    "licenseFile": "OFL.txt",
+    "note": "Copyright 2023 The Bungee Project Authors, as ui/fonts/OFL.txt names."
+  },
+  {
+    "files": [
       "ui/public/mail/fonts/Anton-Regular.woff2"
     ],
     "maker": "The Anton Project Authors",

@@ -167,6 +167,13 @@ describe('the banner: the board\'s own', () => {
     expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
     expect(screen.getByRole('main')).toHaveTextContent('page');
   });
+  test('the logo\'s accessible name is the site name, and each word of it is its own element (a theme may color every second word)', () => {
+    setup();
+    const logo = within(screen.getByRole('banner')).getByRole('link', { name: 'Divided World' });
+    expect(logo).toHaveClass('kb-logo');
+    expect([...logo.children].map((c) => c.textContent)).toEqual(['Divided', 'World']);
+    expect(logo.textContent).toBe('Divided World');
+  });
   test('each nav link carries its aria-hidden icon and keeps its name', async () => {
     setup();
     const nav = screen.getByRole('navigation', { name: 'Main' });
@@ -184,7 +191,7 @@ describe('the banner: the board\'s own', () => {
     const nav = screen.getByRole('navigation', { name: 'Main' });
     expect(banner).not.toContainElement(nav);
     expect(banner.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(banner).toContainElement(screen.getByText('Boards', { selector: 'button' }));
+    expect(banner).toContainElement(screen.getByText('Boards', { selector: '.kb-menu-button .kb-button-label' }).closest('button')!);
   });
   test('signed out, it holds Index and Sign in, and no Sign out', async () => {
     setup(false);
@@ -196,7 +203,7 @@ describe('the banner: the board\'s own', () => {
   test('its phone button reads Boards and discloses the links, and its name is not the HUD\'s Menu', async () => {
     /* A phone shows it; jsdom lays out the desktop, where it is display: none, so it is read hidden here. */
     setup();
-    const boards = screen.getByText('Boards', { selector: 'button' });
+    const boards = screen.getByText('Boards', { selector: '.kb-menu-button .kb-button-label' }).closest('button')!;
     expect(boards).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(boards);
     expect(boards).toHaveAttribute('aria-expanded', 'true');

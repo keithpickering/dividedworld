@@ -154,19 +154,21 @@ canvas[data-kb-landing='page'] {
   border-spacing: 1px;
   background: var(--kb-grid);
   border: 1px solid var(--kb-frame);
-  /* border-collapse is separate, so the radius draws. Nothing clips: the cells that paint a corner round it themselves (below). */
-  border-radius: var(--kb-radius);
+  /* border-collapse is separate, so the radius draws. Nothing clips: the cells that paint a corner round it themselves (below). The top
+     corners are a theme's own tokens, the bottom two are --kb-radius; only a table reads them, never a box a post's words draw. */
+  border-radius: var(--kb-table-radius-tl) var(--kb-table-radius-tr) var(--kb-radius) var(--kb-radius);
 }
 
 /* The cells at the table's four corners, one pixel inside its 1px edge. Only the corner rows count: a table has a head, a body, or both.
    The top row is the first row group's, not the first child's: a table that names itself with a <caption> (the board list) has it
    first, and the head band would keep square corners inside the rounded frame. */
 .kb-table > :is(thead, tbody, tfoot):not(:is(thead, tbody, tfoot) ~ *) > tr:first-child > :first-child {
-  border-top-left-radius: var(--kb-radius-inner);
+  /* One pixel inside the edge: its token less 1px, floored at 0, as --kb-radius-inner is. */
+  border-top-left-radius: max(0px, calc(var(--kb-table-radius-tl) - 1px));
 }
 
 .kb-table > :is(thead, tbody, tfoot):not(:is(thead, tbody, tfoot) ~ *) > tr:first-child > :last-child {
-  border-top-right-radius: var(--kb-radius-inner);
+  border-top-right-radius: max(0px, calc(var(--kb-table-radius-tr) - 1px));
 }
 
 .kb-table > :last-child > tr:last-child > :first-child {
@@ -261,24 +263,55 @@ canvas[data-kb-landing='page'] {
   gap: 0.5em;
   box-sizing: border-box;
   min-height: 1.9em;
-  padding: 0.35em 0.9em;
-  font: var(--kb-button-weight) var(--kb-size-small) / 1.2 var(--kb-font-body);
+  padding: var(--kb-button-pad);
+  font: var(--kb-button-style) var(--kb-button-weight) var(--kb-size-small) / 1.2 var(--kb-button-font);
   letter-spacing: var(--kb-button-tracking);
   text-transform: var(--kb-button-case);
   text-decoration: none;
   color: var(--kb-button-fg);
   text-shadow: var(--kb-button-fg-shadow);
   background: var(--kb-button-bg);
-  border: 1px solid var(--kb-button-edge);
+  border: var(--kb-button-edge-width) solid;
+  /* One to four colors (top, right, bottom, left), so a theme can draw a bevel. */
+  border-color: var(--kb-button-edge);
   border-radius: var(--kb-button-radius);
   box-shadow: var(--kb-button-shadow);
+  /* A theme's slant: the box leans, and the glyph and the label are slanted back so they stand upright. */
+  transform: skewX(var(--kb-button-skew));
   cursor: pointer;
+}
+
+/* The glyph (a disc of its own, hidden unless a theme sets --kb-button-glyph) and the label, slanted back by the button's skew. A
+   transform needs a box, so each is inline-block at least (the glyph is inline-grid when shown, which is one). */
+.kb-button-glyph {
+  display: var(--kb-button-glyph);
+  flex: none;
+  box-sizing: border-box;
+  place-items: center;
+  width: var(--kb-button-disc-size);
+  height: var(--kb-button-disc-size);
+  border: 1px solid var(--kb-button-disc-edge);
+  border-radius: var(--kb-button-disc-radius);
+  background: var(--kb-button-disc-bg);
+  color: var(--kb-button-disc-fg);
+  transform: skewX(calc(-1 * var(--kb-button-skew)));
+}
+
+/* The drawing sits inside the disc, not out to its ring: a share of the disc's content box (the SVG's own 100% attributes lose to this). */
+.kb-button-glyph > svg {
+  width: var(--kb-button-glyph-size);
+  height: var(--kb-button-glyph-size);
+}
+
+.kb-button-label {
+  display: inline-block;
+  transform: skewX(calc(-1 * var(--kb-button-skew)));
 }
 
 .kb-button[data-kb-size='small'] {
   /* A target of at least 24px at the default root size (WCAG 2.5.8): Quote, Spin and History, and the toolbar's buttons, stand side by side. */
   min-height: 1.5rem;
-  padding: 0.25em 0.6em;
+  padding: var(--kb-button-pad-small);
   font-size: var(--kb-size-fine);
   letter-spacing: var(--kb-button-tracking-small);
   gap: 0.4em;
@@ -315,12 +348,19 @@ canvas[data-kb-landing='page'] {
 
 /*
  * Forced colors (Windows High Contrast) paints no background or shadow, so the two things those say are said in lines: the primary
- * button by a second pixel of border, a pressed one by an outline drawn inside its edge. Before the focus ring below, which wins on a
- * focused button.
+ * button by a second pixel of border, a pressed one by an outline drawn inside its edge. A theme's disc behind a glyph is taken away.
+ * Before the focus ring below, which wins on a focused button.
  */
 @media (forced-colors: active) {
   .kb-button[data-kb-primary] {
     border-width: 2px;
+  }
+
+  /* Forced colors replace a background's color but not its image, so a theme's gradient disc would still paint; none is drawn, and the glyph stays in the label. */
+  .kb-button-glyph {
+    background: none;
+    /* The system forces a border's color even when it is transparent, so the edge is taken away; the box is border-box and keeps its size. */
+    border-width: 0;
   }
 
   .kb-button[aria-expanded='true'],

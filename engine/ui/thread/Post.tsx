@@ -51,6 +51,7 @@ import { FoldedRow } from './fold.tsx';
 import { useLensStore } from '../cards/Lens.tsx';
 import { useShownMoment } from '../cards/Moment.tsx';
 import { useMomentRow, usePostRow } from './row.tsx';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 export { ThreadCtx, type ThreadContext };
 
@@ -196,14 +197,14 @@ function Actions({ act, about, canEdit, editing, onEdit, editButton, spinOrigin,
     <>
       <footer className="kb-act-foot" data-kb-cell="actions">
         <div className="kb-act-links kb-small">
-          {quotable && <button type="button" className="kb-button" data-kb-size="small" onClick={() => quote(act)}>Quote</button>}
-          <button
-            ref={spinButton} type="button" className="kb-button" data-kb-size="small" aria-expanded={spinning} aria-controls={`spin-${act.id}`}
+          {quotable && <BoardButton glyph="quote" type="button" size="small" onClick={() => quote(act)}>Quote</BoardButton>}
+          <BoardButton
+            glyph="spin" ref={spinButton} type="button" size="small" aria-expanded={spinning} aria-controls={`spin-${act.id}`}
             onClick={() => setSpinOrigin(spinning ? null : { id: act.id, label: act.seq === null ? null : `post ${act.seq}`, opener: spinButton.current })}
-          >Spin thread</button>
-          {mine && canEdit && !editing && <button ref={editButton} type="button" className="kb-button" data-kb-size="small" onClick={onEdit}>Edit</button>}
+          >Spin thread</BoardButton>
+          {mine && canEdit && !editing && <BoardButton glyph="edit" ref={editButton} type="button" size="small" onClick={onEdit}>Edit</BoardButton>}
           {act.kind === 'post' && history.button}
-          {onReport && <button type="button" className="kb-button" data-kb-size="small" aria-haspopup="dialog" onClick={(e) => onReport(e.currentTarget)}>Report</button>}
+          {onReport && <BoardButton glyph="report" type="button" size="small" aria-haspopup="dialog" onClick={(e) => onReport(e.currentTarget)}>Report</BoardButton>}
         </div>
         {/* Under the buttons, out of the content area: an effect on the post neither covers the list nor is sized around it. */}
         <SpunInto act={act.id} here={summary.board} />
@@ -419,7 +420,7 @@ export function BoardCardLine({ card }: { readonly card: Act }) {
       <p className="kb-act-line">{caster} played {name}{board === '' ? ' on the board' : ` on ${board}`}.</p>
       <Reactions act={card.id} author={card.character} authorName={caster} tallies={tallies} mine={mine} />
       <div className="kb-act-links kb-small">
-        <button ref={button} type="button" className="kb-button" data-kb-size="small" aria-expanded={spinning} aria-controls={`spin-${card.id}`} aria-label={`Spin thread from ${name} on ${board === '' ? 'the board' : board}`} onClick={() => setSpinning((s) => !s)}>Spin thread</button>
+        <BoardButton glyph="spin" ref={button} type="button" size="small" aria-expanded={spinning} aria-controls={`spin-${card.id}`} aria-label={`Spin thread from ${name} on ${board === '' ? 'the board' : board}`} onClick={() => setSpinning((s) => !s)}>Spin thread</BoardButton>
       </div>
       <div id={`spin-${card.id}`}>
         {spinning && (

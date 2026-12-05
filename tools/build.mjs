@@ -89,6 +89,8 @@ export const STEPS = [
   'node tools/check-edge-functions.mjs',
   'node tools/test-engine-boundary.mjs',
   'node tools/check-engine-boundary.mjs',
+  'node tools/test-board-button.mjs',
+  'node tools/check-board-button.mjs',
   'node tools/test-story-picks.mjs',
   'node tools/check-story-picks.mjs',
   'node tools/test-story-moves.mjs',

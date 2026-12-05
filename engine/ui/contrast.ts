@@ -296,6 +296,7 @@ export const PAIRS: readonly (readonly [string, string, number, string])[] = [
     ['--kb-link-hover', row, 4.5, `hovered links on table row ${i + 1}`],
   ]),
   ['--kb-head-fg', '--kb-head-bg', 4.5, 'column head text on the head band'],
+  ['--kb-pager-here-fg', '--kb-pager-here-bg', 4.5, 'the number you are on, on its small band'],
   ['--kb-bar-fg', '--kb-bar-bg', 4.5, 'section heading on the light band'],
   ['--kb-nav-fg', '--kb-nav-bg', 4.5, 'links on the boards\' bar'],
   ['--kb-nav-hover', '--kb-nav-bg', 4.5, 'hovered links on the boards\' bar'],
@@ -305,6 +306,7 @@ export const PAIRS: readonly (readonly [string, string, number, string])[] = [
   ['--kb-focus', '--kb-bar-bg', 3, 'the focus ring on the light band'],
   ['--kb-focus', '--kb-banner-bg', 3, 'the focus ring on the banner'],
   ['--kb-logo-fg', '--kb-banner-bg', 3, 'the logo on the banner (large text)'],
+  ['--kb-logo-fg-2', '--kb-banner-bg', 3, 'the second logo word on the banner (large text)'],
   ['--kb-button-fg', '--kb-button-bg', 4.5, 'a Chrome button\'s label'],
   ['--kb-button-primary-fg', '--kb-button-primary-bg', 4.5, 'a primary Chrome button\'s label'],
   ['--kb-button-hover-fg', '--kb-button-hover-bg', 4.5, 'a Chrome button\'s label under the pointer'],
@@ -315,6 +317,13 @@ export const PAIRS: readonly (readonly [string, string, number, string])[] = [
   ['--kb-badge-a-fg', '--kb-badge-a', 3, 'the first footer badge (decorative)'],
   ['--kb-badge-b-fg', '--kb-badge-b', 3, 'the second footer badge (decorative)'],
 ];
+
+/**
+ * Pairs read only where their ground is drawn: a button's glyph sits on a disc only when a theme gives the disc a face
+ * (`--kb-button-disc-bg` other than `transparent`); with none, the glyph stands on the button itself, which the label pairs hold.
+ * `currentColor` as the disc's ink is the button's label color, so it is read as `--kb-button-fg`.
+ */
+const DISC_PAIR = { fg: '--kb-button-disc-fg', bg: '--kb-button-disc-bg', least: 3, what: 'a button glyph on its disc' } as const;
 
 /**
  * A pressed button (aria-expanded, aria-pressed, aria-current) is drawn under `filter: brightness(--kb-button-pressed-brightness)`
@@ -337,6 +346,8 @@ export function worstRatio(tokens: Tokens, fg: string, bg: string): number {
   return Math.min(...backgroundStops(resolveToken(tokens, bg)).map((stop) => ratio(text, stop)));
 }
 
+const resolveOrNull = (tokens: Tokens, name: string): string | null => { try { return resolveToken(tokens, name); } catch { return null; } };
+
 /** The pairs below their least ratio, or naming a token that is not set; empty when the tokens are sound. */
 export function contrastFailures(...sheets: string[]): string[] {
   const failures: string[] = [];
@@ -347,6 +358,20 @@ export function contrastFailures(...sheets: string[]): string[] {
       try { got = worstRatio(tokens, fg, bg); }
       catch (e) { failures.push(`${mode}: ${what} (${fg} on ${bg}) cannot be read: ${(e as Error).message}`); continue; }
       if (got < least) failures.push(`${mode}: ${what} (${fg} ${tokens[fg]} on ${bg} ${tokens[bg]}) is ${got.toFixed(2)}:1 at its worst stop, needs ${least}:1`);
+    }
+    if (tokens[DISC_PAIR.bg] !== undefined) {
+      const disc = resolveOrNull(tokens, DISC_PAIR.bg);
+      if (disc === null) failures.push(`${mode}: ${DISC_PAIR.what} (${DISC_PAIR.fg} on ${DISC_PAIR.bg}) cannot be read: ${DISC_PAIR.bg} ${tokens[DISC_PAIR.bg]} does not resolve to a color`);
+      else if (disc.trim().toLowerCase() !== 'transparent') {
+        const inkName = tokens[DISC_PAIR.fg] === undefined || resolveOrNull(tokens, DISC_PAIR.fg)?.trim().toLowerCase() === 'currentcolor' ? '--kb-button-fg' : DISC_PAIR.fg;
+        if (!tokens[inkName]) failures.push(`${mode}: ${DISC_PAIR.what} needs ${inkName}, which no stylesheet sets`);
+        else {
+          try {
+            const got = worstRatio(tokens, inkName, DISC_PAIR.bg);
+            if (got < DISC_PAIR.least) failures.push(`${mode}: ${DISC_PAIR.what} (${inkName} ${tokens[inkName]} on ${DISC_PAIR.bg} ${tokens[DISC_PAIR.bg]}) is ${got.toFixed(2)}:1 at its worst stop, needs ${DISC_PAIR.least}:1`);
+          } catch (e) { failures.push(`${mode}: ${DISC_PAIR.what} (${inkName} on ${DISC_PAIR.bg}) cannot be read: ${(e as Error).message}`); }
+        }
+      }
     }
     const factorName = '--kb-button-pressed-brightness';
     let factor: number;

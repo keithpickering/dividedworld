@@ -307,7 +307,10 @@
     { "family": "Barlow Condensed", "file": "fonts/BarlowCondensed-ExtraBold.woff2", "weight": 800, "style": "normal", "ink": 0.91 },
     { "family": "Barlow Condensed", "file": "fonts/BarlowCondensed-BoldItalic.woff2", "weight": 700, "style": "italic", "ink": 0.9 },
     { "family": "Barlow Condensed", "file": "fonts/BarlowCondensed-ExtraBoldItalic.woff2", "weight": 800, "style": "italic", "ink": 0.91 },
-    { "family": "Silkscreen", "file": "fonts/Silkscreen-Regular.woff2", "weight": 400, "style": "normal", "ink": 0.62 }
+    { "family": "Silkscreen", "file": "fonts/Silkscreen-Regular.woff2", "weight": 400, "style": "normal", "ink": 0.62 },
+    { "family": "Saira Stencil One", "file": "fonts/SairaStencilOne-Regular.woff2", "weight": 400, "style": "normal", "ink": 0.89 },
+    { "family": "Fredoka", "file": "fonts/Fredoka-Bold.woff2", "weight": 700, "style": "normal", "ink": 0.91 },
+    { "family": "Bungee", "file": "fonts/Bungee-Regular.woff2", "weight": 400, "style": "normal", "ink": 0.72 }
   ],
   "classes": {
     "face": { "fill": "#3db8ff", "ink": "#03141a", "large": "#8fd6ff" },

@@ -9,6 +9,7 @@ import { BoardCombobox } from './BoardCombobox.tsx';
 import { searchPostsFor, suggestionHref, suggestSource } from './suggest.ts';
 import { searchHref, parseSearch } from './query.ts';
 import { useMemo, useState } from 'react';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 export function BannerSearch() {
   const { api } = useKayfa();
@@ -31,7 +32,7 @@ export function BannerSearch() {
           searchFor(typed);
         }}
       />
-      <button type="submit" className="kb-button" data-kb-size="small">Search</button>
+      <BoardButton glyph="search" type="submit" size="small">Search</BoardButton>
     </form>
   );
 }

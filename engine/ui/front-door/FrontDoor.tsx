@@ -51,6 +51,7 @@ import { frontDoorId, frontDoorPlayId } from './ids.ts';
 import { absolutePictures, absoluteSrc } from './pictures.ts';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
 import { forgedList } from '../../bbcode/quoted.ts';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 /** The instant every staged Act and play carries: a made-up thread has no real time. */
 const STAGED_AT = '2026-01-01T00:00:00.000Z';
@@ -136,7 +137,7 @@ function useHighContrast(): boolean {
 
 /** The visitor's own mute for the door's game sound; its press is the gesture that unlocks audio, so it needs no other code. */
 function SoundToggle({ on, set }: { readonly on: boolean; readonly set: (on: boolean) => void }) {
-  return <button type="button" className="kb-button" aria-pressed={on} onClick={() => set(!on)}>Sound: {on ? 'on' : 'off'}</button>;
+  return <BoardButton glyph="sound" type="button" aria-pressed={on} onClick={() => set(!on)}>Sound: {on ? 'on' : 'off'}</BoardButton>;
 }
 
 export function FrontDoor() {

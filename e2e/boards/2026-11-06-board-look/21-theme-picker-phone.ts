@@ -28,7 +28,7 @@ const screen = (n: number, note: string, buildNote: string): Landmark[] => [
   { id: 'board', role: 'heading', name: 'THE BOARD', nth: n, buildNth: 0, box: 'none', type: false },
   at('theme-label', 'text', 'THEME', -15, n, { buildName: 'Theme' }),
   at('preview-logo', 'text', 'DIVIDED WORLD', -11.4, n),
-  at('preview-button', 'text', 'start a thread', -11.4, n),
+  at('preview-button', 'text', 'start a thread', -11.4, n, { buildSelector: '.kb-tp-btn' }),
   at('tile-house', 'text', 'HOUSE', -26.7, n),
   at('theme-note', 'text', 'Applies to the board at once, on every device you sign in on.', -24.5, n),
   at('mode-label', 'text', 'MODE', -69, n, { buildName: 'Mode' }),

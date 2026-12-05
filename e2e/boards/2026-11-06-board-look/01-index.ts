@@ -21,6 +21,7 @@
  *    higher than the board draws it (y 25, the board's 35), and nothing under the banner moves (the owner's word of 2026-11-23).
  */
 import type { BoardManifest } from '../../board-match.ts';
+import { DESK_MAST } from '../../house-masthead.ts';
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/01-index',
@@ -29,25 +30,25 @@ const manifest: BoardManifest = {
   landmarks: [
     { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', buildShift: { y: -10 } },
     { id: 'tagline', role: 'text', name: 'dw.gripe', box: 'none' },
-    { id: 'nav', role: 'navigation', name: 'Boards', buildName: 'Main', type: false },
-    { id: 'nav-index', role: 'link', name: 'Index', within: 'nav', box: 'position' },
-    { id: 'nav-general', role: 'link', name: 'General', within: 'nav', box: 'position' },
-    { id: 'nav-system', role: 'link', name: 'Staff Announcements', within: 'nav', box: 'position', type: false, buildShift: { x: 638.05 } },
-    { id: 'title', role: 'heading', name: 'Index' },
-    { id: 'boards', role: 'table', name: 'Boards', type: false, buildShift: { height: 341.5 } },
-    { id: 'head-board', role: 'columnheader', name: 'Board', within: 'boards' },
-    { id: 'head-threads', role: 'columnheader', name: 'Threads', within: 'boards' },
-    { id: 'head-last', role: 'columnheader', name: 'Last post', within: 'boards' },
-    { id: 'general', role: 'link', name: 'General', within: 'boards' },
-    { id: 'general-about', role: 'text', name: 'Anything and everything. The staff are watching.', within: 'boards', box: 'position' },
-    { id: 'system', role: 'link', name: 'Staff Announcements', within: 'boards', box: 'height', type: false, buildShift: { y: 337.69 } },
+    { id: 'nav', role: 'navigation', name: 'Boards', buildName: 'Main', type: false, buildShift: { y: DESK_MAST } },
+    { id: 'nav-index', role: 'link', name: 'Index', within: 'nav', box: 'position', buildShift: { y: DESK_MAST } },
+    { id: 'nav-general', role: 'link', name: 'General', within: 'nav', box: 'position', buildShift: { y: DESK_MAST } },
+    { id: 'nav-system', role: 'link', name: 'Staff Announcements', within: 'nav', box: 'position', type: false, buildShift: { x: 638.05, y: DESK_MAST } },
+    { id: 'title', role: 'heading', name: 'Index', buildShift: { y: 14.56 } },
+    { id: 'boards', role: 'table', name: 'Boards', type: false, buildShift: { y: 14.56, height: 341.5 } },
+    { id: 'head-board', role: 'columnheader', name: 'Board', within: 'boards', buildShift: { y: 14.56 } },
+    { id: 'head-threads', role: 'columnheader', name: 'Threads', within: 'boards', buildShift: { y: 14.56 } },
+    { id: 'head-last', role: 'columnheader', name: 'Last post', within: 'boards', buildShift: { y: 14.56 } },
+    { id: 'general', role: 'link', name: 'General', within: 'boards', buildShift: { y: 15.19 } },
+    { id: 'general-about', role: 'text', name: 'Anything and everything. The staff are watching.', within: 'boards', box: 'position', buildShift: { y: 14.19 } },
+    { id: 'system', role: 'link', name: 'Staff Announcements', within: 'boards', box: 'height', type: false, buildShift: { y: 356.88 } },
     { id: 'system-tag', role: 'text', name: 'Staff post here; you react and spin', within: 'boards', box: 'none', type: false },
-    { id: 'last-who', role: 'link', name: 'Mrs. Hooligan', within: 'boards', box: 'position', buildShift: { x: -22.77, y: 18.38 } },
-    { id: 'last-time', role: 'link', name: 'Oct 6, 2026', buildName: 'Oct 6, 2026 — latest post in General', within: 'boards', box: 'position', buildShift: { y: 19.63 } },
+    { id: 'last-who', role: 'link', name: 'Mrs. Hooligan', within: 'boards', box: 'position', buildShift: { x: -22.77, y: 38.44 } },
+    { id: 'last-time', role: 'link', name: 'Oct 6, 2026', buildName: 'Oct 6, 2026 — latest post in General', within: 'boards', box: 'position', buildShift: { y: 39.69 } },
     { id: 'none-yet', role: 'text', name: 'None yet', within: 'boards', box: 'none' },
-    { id: 'online', role: 'heading', name: 'Who is online', buildShift: { y: 336.92 } },
-    { id: 'online-note', role: 'text', name: 'Characters active in the past 5 minutes', box: 'position', buildShift: { y: 342.2 } },
-    { id: 'footer', role: 'contentinfo', name: '', box: 'position', type: false, buildShift: { y: 342.27 } },
+    { id: 'online', role: 'heading', name: 'Who is online', buildShift: { y: 356.11 } },
+    { id: 'online-note', role: 'text', name: 'Characters active in the past 5 minutes', box: 'position', buildShift: { y: 361.39 } },
+    { id: 'footer', role: 'contentinfo', name: '', box: 'position', type: false, buildShift: { y: 361.45 } },
   ],
 };
 

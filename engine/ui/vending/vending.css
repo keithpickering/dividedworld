@@ -514,7 +514,7 @@ button.kb-vending-slot {
   flex: 0 0 auto;
   min-width: 0;
   padding-inline: 0;
-  width: var(--kb-button-height);
+  width: var(--kb-control-height);
 }
 
 .kb-vending-about-body {

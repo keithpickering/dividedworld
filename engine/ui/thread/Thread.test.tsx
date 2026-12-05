@@ -335,6 +335,15 @@ describe('the thread\'s crumb, post cells and bottom row (the board look, Task 6
     expect(second.querySelector('.kb-postbit')!.parentElement).toBe(second.querySelector('.kb-act-grid'));
   });
 
+  test('no button in a post\'s actions submits a form it may sit in', async () => {
+    const w = world(3);
+    open(w);
+    const second = await screen.findByRole('article', { name: /^Post 2 /u });
+    const buttons = [...second.querySelectorAll('[data-kb-cell="actions"] button')];
+    expect(buttons.length).toBeGreaterThan(0);
+    for (const b of buttons) expect(b.getAttribute('type'), b.textContent ?? '').toBe('button');
+  });
+
   test('a post\'s row color follows its seq, not its place on the page: an odd page opened at 41 starts on odd', async () => {
     const w = world(45);
     open(w, '', '?page=3');
