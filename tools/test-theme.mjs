@@ -243,6 +243,13 @@ check('an instance with no themes list is clean (the engine has its own house th
   check('a dark-only scene taller than the root clear fires', blocked(`:root { --kb-banner-scene-clear: 24px; }\n${dark(`--kb-banner-scene: ${svg()} 0 100% / 200px 30px repeat-x;`)}`, /taller than.*in dark mode/));
   check('a device-dark scene taller than the root clear fires', blocked(`:root { --kb-banner-scene-clear: 24px; }\n@media (prefers-color-scheme: dark) { :root:not([data-kb-mode="light"]) { --kb-banner-scene: ${svg()} 0 100% / 200px 30px repeat-x; } }`, /taller than/));
   check('a device-dark block that sets a taller layer fires', blocked(`@media (prefers-color-scheme: dark) { :root:not([data-kb-mode="light"]) { --kb-banner-scene: ${svg()} 0 100% / 200px 40px repeat-x; --kb-banner-scene-clear: 24px; } }`, /taller than/));
+  const DEVICE = (decls) => `@media (prefers-color-scheme: dark) { :root:not([data-kb-mode="light"]) { ${decls} } }`;
+  const ROOT24 = `:root { --kb-banner-scene: ${svg()} 0 100% / 200px 20px repeat-x; --kb-banner-scene-clear: 24px; }`;
+  check('device-dark lowering the clear, then explicit dark raising it, fires for the device', blocked(`${ROOT24}\n${DEVICE('--kb-banner-scene-clear: 10px;')}\n${dark('--kb-banner-scene-clear: 40px;')}`, /taller than.*in dark mode/));
+  check('explicit dark raising the clear, then device-dark lowering it, fires', blocked(`${ROOT24}\n${dark('--kb-banner-scene-clear: 40px;')}\n${DEVICE('--kb-banner-scene-clear: 10px;')}`, /taller than.*in dark mode/));
+  check('both dark blocks setting the same adequate clear is clean', fires(`${ROOT24}\n${DEVICE('--kb-banner-scene-clear: 30px;')}\n${dark('--kb-banner-scene-clear: 30px;')}`).length === 0);
+  check('a negative bottom offset (only pushes the strip down) is clean', fires(scene(`${svg()} 0 bottom -4px / 200px 20px repeat-x`)).length === 0);
+  check('trailing box keywords after the repeat keyword are clean', fires(scene(`${svg()} 0 100% / 200px 20px repeat-x border-box padding-box`)).length === 0);
   check('a scene fault is reported at its own declaration\'s line', fires(`:root {\n  --kb-fg: #000;\n  --kb-banner-scene: ${svg()} 0 100% / 200px 40px repeat-x;\n  --kb-banner-scene-clear: 24px;\n}`).some((f) => f.line === 3));
   check('a period fault is reported at its own declaration\'s line', fires(':root {\n  --kb-fg: #000;\n  --kb-button-skew: 45deg;\n}').some((f) => f.line === 3 && /skew/.test(f.why)));
   check('a height that is not a plain pixel length gets a readable message', blocked(scene(`${svg()} 0 100% / 200px calc(10px + 10px) repeat-x`), /height calc\(10px \+ 10px\) is not a plain pixel length/));
@@ -254,7 +261,7 @@ check('an instance with no themes list is clean (the engine has its own house th
   for (const ok of ['repeat-x', 'no-repeat', 'repeat no-repeat', 'space no-repeat'])
     check(`a layer ending "${ok}" is clean`, fires(scene(`${svg()} 0 100% / 200px 20px ${ok}`)).length === 0);
   for (const bad of ['', 'repeat', 'repeat-y', 'space', 'round', 'repeat-x extra', 'border-box'])
-    check(`a layer ending "${bad}" fires`, blocked(scene(`${svg()} 0 100% / 200px 20px ${bad}`), /must repeat across only/));
+    check(`a layer ending "${bad}" fires`, blocked(scene(`${svg()} 0 100% / 200px 20px ${bad}`), /only a repeat keyword along the foot/));
 
   for (const name of ['--kb-button-glyph', '--kb-folder-art', '--kb-folder-own']) {
     for (const ok of ['none', 'inline-grid', 'inline-block']) check(`${name}: ${ok} is clean`, fires(`:root { ${name}: ${ok}; }`).length === 0);

@@ -186,9 +186,10 @@ function atFoot(position) {
   const i = t.indexOf('bottom');
   if (i === -1) return t.length === 2 && /^\d*\.?\d+%$/.test(t[1]) && parseFloat(t[1]) === 100;
   const next = t[i + 1];
-  return next === undefined || !/^[-+.\d]/.test(next) || ZERO.test(next);
+  return next === undefined || !/^[-+.\d]/.test(next) || ZERO.test(next) || /^-\d*\.?\d+(px|%)?$/.test(next);
 }
 const REPEATS = new Set(['repeat-x', 'no-repeat', 'repeat no-repeat', 'space no-repeat', 'round no-repeat', 'no-repeat no-repeat']);
+const BOX = new Set(['border-box', 'padding-box', 'content-box']);
 
 /**
  * The scene of one mode, as it applies there (`scene` and `clear` the mode's effective values, a block's own over the root's). A
@@ -213,7 +214,8 @@ function sceneFaults(scene, clearText, say) {
     if (parts.length !== 2 || parts[0].trim() === '' || size.length < 2) { say(`--kb-banner-scene: layer ${n} has no position and size ("0 100% / 200px 20px"), so its height is not known to be within the clear`); continue; }
     const [, height, ...tail] = size;
     if (!atFoot(parts[0])) say(`--kb-banner-scene: layer ${n}'s position ${parts[0].trim()} is not the banner's foot (bottom, or "<x> 100%"), so it could stand behind the words`);
-    if (!REPEATS.has(tail.join(' ').toLowerCase())) say(`--kb-banner-scene: layer ${n} ends with "${tail.join(' ')}"; it must repeat across only (repeat-x or no-repeat), since the default repeat tiles the strip up behind the words`);
+    const repeatTail = tail.filter((t) => !BOX.has(t.toLowerCase())).join(' ').toLowerCase();
+    if (!REPEATS.has(repeatTail)) say(`--kb-banner-scene: layer ${n} ends with "${tail.join(' ')}"; after the size it may hold only a repeat keyword along the foot (repeat-x or no-repeat, with box keywords if wanted), since the default repeat tiles the strip up behind the words`);
     if (!PX.test(height)) say(`--kb-banner-scene: layer ${n}'s size height ${height} is not a plain pixel length (like 20px), so its height is not known to be within the clear`);
     else if (clear && parseFloat(height) > parseFloat(clear[1])) say(`--kb-banner-scene: layer ${n} is ${height} tall, taller than the ${clearText} clear, so it could stand behind the words`);
   }
@@ -285,7 +287,7 @@ export function themeBlocks(raw) {
 
 /** `themeBlocks` over comment-free text, each token as `{ value, at }`, `at` its declaration's offset in the text. */
 function blocksAt(text) {
-  const blocks = { root: new Map(), light: new Map(), dark: new Map() };
+  const blocks = { root: new Map(), light: new Map(), dark: new Map(), device: new Map(), chosen: new Map() };
   const rules = (from, to, inMedia) => {
     let i = from;
     while (i < to) {
@@ -296,8 +298,10 @@ function blocksAt(text) {
       const sel = squash(text.slice(i, stop)).replace(/\s*([\[\]=])\s*/g, '$1');
       if (!inMedia && sel.startsWith('@')) rules(stop + 1, close, true);
       else {
-        const target = inMedia ? blocks.dark : sel === ':root' ? blocks.root : sel === ':root[data-kb-mode="dark"]' ? blocks.dark : sel === ':root[data-kb-mode="light"]' ? blocks.light : null;
-        if (target) for (const [name, value, at] of declarationsOf(text.slice(stop + 1, close))) target.set(name, { value, at: stop + 1 + at });
+        const kind = inMedia ? 'device' : sel === ':root' ? 'root' : sel === ':root[data-kb-mode="dark"]' ? 'chosen' : sel === ':root[data-kb-mode="light"]' ? 'light' : null;
+        if (kind) for (const [name, value, at] of declarationsOf(text.slice(stop + 1, close))) {
+          for (const target of kind === 'device' || kind === 'chosen' ? [blocks[kind], blocks.dark] : [blocks[kind]]) target.set(name, { value, at: stop + 1 + at });
+        }
       }
       i = close + 1;
     }
@@ -362,13 +366,23 @@ export function themeFaults(files) {
 
     /* The scene is judged as each mode shows it: the root's tokens with that mode's block laid over. */
     const blocks = blocksAt(text);
-    const rootScene = blocks.root.get('--kb-banner-scene')?.value, rootClear = blocks.root.get('--kb-banner-scene-clear')?.value;
-    for (const mode of ['root', 'light', 'dark']) {
-      const eff = new Map([...blocks.root, ...(mode === 'root' ? [] : blocks[mode])]);
+    /* The browser's four cascades: light; device-dark (attribute unset); chosen dark on a light device; chosen dark on a dark device (both, in source order). */
+    const modes = [
+      { where: '', layers: [] },
+      { where: ' (in light mode)', layers: [blocks.light] },
+      { where: ' (in dark mode, as the device gets it)', layers: [blocks.device] },
+      { where: ' (in dark mode, as a player who chose it on a light device gets it)', layers: [blocks.chosen] },
+      { where: ' (in dark mode, as a player who chose it on a dark device gets it)', layers: [blocks.dark] },
+    ];
+    const judged = new Set();
+    for (const { where, layers } of modes) {
+      const eff = new Map([...blocks.root, ...layers.flatMap((m) => [...m])]);
       const scene = eff.get('--kb-banner-scene'), clear = eff.get('--kb-banner-scene-clear');
-      if (!scene || (mode !== 'root' && scene.value === rootScene && clear?.value === rootClear)) continue;
+      if (!scene) continue;
+      const key = `${scene.at}|${scene.value}|${clear?.value}`;
+      if (judged.has(key)) continue;
+      judged.add(key);
       const line = lineOf(scene.at);
-      const where = mode === 'root' ? '' : ` (in ${mode} mode)`;
       sceneFaults(scene.value, clear?.value, (why) => out.push({ file, line, why: why + where }));
     }
   }
