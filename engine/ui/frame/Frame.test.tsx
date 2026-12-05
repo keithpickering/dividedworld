@@ -191,7 +191,7 @@ describe('the banner: the board\'s own', () => {
     const nav = screen.getByRole('navigation', { name: 'Main' });
     expect(banner).not.toContainElement(nav);
     expect(banner.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(banner).toContainElement(screen.getByText('Boards', { selector: '.kb-button-label' }).closest('button')!);
+    expect(banner).toContainElement(screen.getByText('Boards', { selector: '.kb-menu-button .kb-button-label' }).closest('button')!);
   });
   test('signed out, it holds Index and Sign in, and no Sign out', async () => {
     setup(false);
@@ -203,7 +203,7 @@ describe('the banner: the board\'s own', () => {
   test('its phone button reads Boards and discloses the links, and its name is not the HUD\'s Menu', async () => {
     /* A phone shows it; jsdom lays out the desktop, where it is display: none, so it is read hidden here. */
     setup();
-    const boards = screen.getByText('Boards', { selector: '.kb-button-label' }).closest('button')!;
+    const boards = screen.getByText('Boards', { selector: '.kb-menu-button .kb-button-label' }).closest('button')!;
     expect(boards).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(boards);
     expect(boards).toHaveAttribute('aria-expanded', 'true');

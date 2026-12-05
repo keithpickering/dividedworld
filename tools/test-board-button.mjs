@@ -36,6 +36,9 @@ check('a second class before it still fires', fires(`const a = <b className="kb-
 check('a template string with a second class fires', fires('const a = <b className={`kb-button ${on ? "kb-on" : ""}`} />;').length === 1);
 check('a template tail holding it fires', fires('const a = `${x} kb-button`;').length === 1);
 check('a plain expression string fires', fires(`const a = <b className={cond ? 'kb-button' : ''} />;`).length === 1);
+check('a clsx object key fires', fires(`const a = clsx({ 'kb-button': on });`).length === 1);
+check('a clsx array element fires', fires(`const a = clsx(['kb-button', x]);`).length === 1);
+check('a class= attribute fires', fires(`const a = <b class="kb-button" />;`).length === 1);
 check('one in an instance\'s file fires', fires(`const a = <b className="kb-button" />;`, 'instances/divided-world/ui/x/X.tsx').length === 1);
 check('one in an instance story fires', fires(`const a = <b className="kb-button" />;`, 'instances/divided-world/ui/x/X.board.stories.tsx').length === 1);
 check('BoardButton.tsx itself is let through', fires(`const a = 'kb-button';`, OWNER).length === 0);
