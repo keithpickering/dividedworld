@@ -29,6 +29,8 @@ supabase/.temp/
 !instances/divided-world/ui/cards/hot-box/scene.blend
 !instances/divided-world/ui/gear/*/model.blend
 !docs/research/2026-11-23-gear-renders/*.blend
+# The owner's gift box, as supplied (docs/research/2026-12-05-present-renders/README.md)
+!docs/research/2026-12-05-present-renders/*.blend
 
 # Worktrees a session makes for agents working in parallel; each is a checkout of this repository, never content.
 .claude/worktrees/
