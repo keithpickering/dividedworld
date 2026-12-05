@@ -1,9 +1,13 @@
 /**
  * Present For You's tinted sheets (docs/plans/2026-12-05-present-renders-design.md, section 2; tint.ts holds the arithmetic). `tintedSheet(sheet, wrapping)`
  * loads that sheet's layers (art/manifest.json lists them: three, or four with `inside`), tints them once per color pair and sheet, and answers an object URL
- * of the result, or null when a layer would not load, so the caller draws its fallback. A failed load is not cached. The cache holds 24 sheets, drops the least
- * recently asked and revokes its URL. Two askers of one pair and sheet share one job. Jobs run one at a time on the one scratch canvas, which is the size of one
+ * of the result, or null when a layer would not load, so the caller draws its fallback. The cache holds 24 sheets, drops the least
+ * recently asked and revokes its URL. A failed load is retried on the next ask, never cached. Two askers of one pair and sheet share one job. Jobs run one at a time on the one scratch canvas, which is the size of one
  * sheet (at most 12 frames of 192 x 240, never a post's).
+ *
+ * Holding: every `tintedSheet` that answers a URL counts one hold on that entry, and eviction never drops a held one, so a mounted Box's image is never revoked
+ * under it. Callers MUST call `releaseSheet(sheet, wrapping)` in their cleanup (an effect's teardown) once per answered ask; while every entry is held the cache
+ * may exceed 24, and shrinks back as holds are released. A release for a pair not held is a no-op.
  *
  * `makeSheetTinter` takes its loader, encoder and manifest, so a test runs it with no canvas; `tintedSheet` is the one on the real ones. The art files are
  * imported lazily with `?url`, so the sheets a page never asks for are never fetched.
@@ -24,8 +28,10 @@ export const CACHE_LIMIT = 24;
 
 export function makeSheetTinter(deps: SheetTinterDeps) {
   const cache = new Map<string, string>(); // insertion order is recency: a hit is deleted and set again
+  const holds = new Map<string, number>(); // how many askers still show an entry's URL
   const inflight = new Map<string, Promise<string | null>>();
   let queue: Promise<unknown> = Promise.resolve();
+  const keyOf = (sheet: string, wrapping: Wrapping) => `${sheet}|${wrapping.paper}|${wrapping.ribbon}`;
 
   async function tint(sheet: string, wrapping: Wrapping): Promise<string | null> {
     try {
@@ -33,7 +39,8 @@ export function makeSheetTinter(deps: SheetTinterDeps) {
       const names = m.sheets[sheet]?.layers;
       if (!names) return null;
       const L: Record<string, Pixels> = {};
-      for (const name of names) L[name] = await deps.load(sheet, name);
+      const loaded = await Promise.all(names.map((name) => deps.load(sheet, name))); // the fetches overlap; the canvas work below stays serial
+      names.forEach((name, i) => { L[name] = loaded[i]!; });
       const paper = L.paper, ribbon = L.ribbon, shine = L.shine;
       if (!paper || !ribbon || !shine) return null;
       for (const px of Object.values(L)) if (px.width !== paper.width || px.height !== paper.height || px.data.length !== paper.data.length) return null;
@@ -44,29 +51,47 @@ export function makeSheetTinter(deps: SheetTinterDeps) {
     }
   }
 
+  /** Drops the least recently asked entries that nobody holds until the cache is within its limit; held entries stay, so it may sit over. */
+  function evict(): void {
+    for (const key of [...cache.keys()]) {
+      if (cache.size <= CACHE_LIMIT) return;
+      if (holds.has(key)) continue;
+      const url = cache.get(key)!;
+      cache.delete(key);
+      try { deps.revoke(url); } catch { /* the entry is gone either way */ }
+    }
+  }
+
+  const hold = (key: string) => holds.set(key, (holds.get(key) ?? 0) + 1);
+
   function tintedSheet(sheet: string, wrapping: Wrapping): Promise<string | null> {
-    const key = `${sheet}|${wrapping.paper}|${wrapping.ribbon}`;
+    const key = keyOf(sheet, wrapping);
     const hit = cache.get(key);
-    if (hit !== undefined) { cache.delete(key); cache.set(key, hit); return Promise.resolve(hit); }
+    if (hit !== undefined) { cache.delete(key); cache.set(key, hit); hold(key); return Promise.resolve(hit); }
     const pending = inflight.get(key);
-    if (pending) return pending;
+    if (pending) return pending.then((url) => { if (url !== null) hold(key); return url; });
     const job = queue.then(() => tint(sheet, wrapping)).then((url) => {
-      inflight.delete(key);
       if (url === null) return null;
       cache.set(key, url);
-      while (cache.size > CACHE_LIMIT) {
-        const oldest = cache.keys().next().value!;
-        deps.revoke(cache.get(oldest)!);
-        cache.delete(oldest);
-      }
+      hold(key); // the first asker's, before eviction, so the entry just made is not the one dropped
+      evict();
       return url;
-    });
-    queue = job;
+    }).finally(() => { inflight.delete(key); });
+    queue = job.catch(() => null); // the next job runs whatever became of this one
     inflight.set(key, job);
     return job;
   }
 
-  return { tintedSheet, size: () => cache.size };
+  /** Drops one hold taken by a `tintedSheet` that answered a URL. A pair that is not held is left alone. */
+  function releaseSheet(sheet: string, wrapping: Wrapping): void {
+    const key = keyOf(sheet, wrapping);
+    const n = holds.get(key);
+    if (n === undefined || !cache.has(key)) return;
+    if (n > 1) holds.set(key, n - 1); else holds.delete(key);
+    evict();
+  }
+
+  return { tintedSheet, releaseSheet, size: () => cache.size };
 }
 
 /* ---- the real loader and encoder: Vite's ?url imports, one reused scratch canvas ---- */
@@ -91,6 +116,7 @@ const real = makeSheetTinter({
     const load = URLS[`${sheet}-${layer}`];
     if (!load) throw new Error(`no art for ${sheet}-${layer}`);
     const img = new Image();
+    img.crossOrigin = 'anonymous';
     img.src = (await load()).default;
     await img.decode();
     const ctx = surface(img.naturalWidth, img.naturalHeight);
@@ -109,3 +135,4 @@ const real = makeSheetTinter({
 });
 
 export const tintedSheet = real.tintedSheet;
+export const releaseSheet = real.releaseSheet;
