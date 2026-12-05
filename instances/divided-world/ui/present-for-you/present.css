@@ -146,7 +146,7 @@
 :where(:root[data-kb-layout='phone']) .dw-present-wrap { grid-template-columns: minmax(0, 1fr); }
 
 /* The lid thrown off an opened box (Lid.tsx): a frame of the tinted lid sheet, placed and turned by the frame loop, over the post and free to leave the content area. It takes no pointer. */
-.dw-present-lid {
+.dw-present-flying-lid {
   position: absolute;
   top: 0;
   left: 0;

@@ -11,13 +11,13 @@
  * Under reduced motion it never mounts (and never asks for the sheet). When the sheet will not tint (`tintedSheet` answers null) it draws nothing. Its generator is the play's own,
  * `rng(seedOfIds([play, 'present-lid']))`, so the same box flies the same for every reader. Each frame sets the element's style straight, with no React state per frame.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import type { Wrapping } from '../../cards/present-wrapping.ts';
 import { rng } from '../steel-chair/body.ts';
 import { seedOfIds } from '../steel-chair/seed.ts';
 import manifest from './art/manifest.json';
-import { LID_FRAMES, presentLidArcOf, presentLidAt, type PresentLidState } from './lid.ts';
+import { LID_FRAMES, presentLidArcOf, presentLidAt, type PresentLidArc, type PresentLidState } from './lid.ts';
 import { tintedSheet } from './sheets.ts';
 
 export interface LidProps {
@@ -29,7 +29,7 @@ export interface LidProps {
   readonly area: { readonly width: number; readonly height: number };
   /** Where the closed box is drawn in the content area: its left and top, px, and its drawn width, px (the rest frame is 192 wide). */
   readonly drawn: { readonly left: number; readonly top: number; readonly width: number };
-  /** Called once when the lid is gone. */
+  /** Called once when the lid is gone (its flight is over, or the sheet would not tint). Under reduced motion Lid renders nothing and never calls it: the caller does not mount it then. */
   readonly onDone?: () => void;
 }
 
@@ -48,18 +48,23 @@ export function Lid({ wrapping, play, area, drawn, onDone }: LidProps) {
   done.current = onDone;
   const { paper, ribbon } = wrapping;
 
-  const scale = drawn.width / manifest.frame.w;
-  const size = manifest.sheets.lid.frame.w * scale;
-  const half = size / 2;
-  const arc = useMemo(
-    () => presentLidArcOf(rng(seedOfIds([play, 'present-lid'])), { x: drawn.left + manifest.lidFrom.x * scale, y: drawn.top + manifest.lidFrom.y * scale }, area),
-    [play, drawn.left, drawn.top, scale, area.width, area.height],
-  );
+  /* The flight is fixed at the first render: a resize of the area or the box mid-flight does not restart it. */
+  const flight = useRef<{ arc: PresentLidArc; half: number; size: number } | null>(null);
+  if (flight.current === null) {
+    const scale = drawn.width / manifest.frame.w;
+    const size = manifest.sheets.lid.frame.w * scale;
+    const arc = presentLidArcOf(rng(seedOfIds([play, 'present-lid'])), { x: drawn.left + manifest.lidFrom.x * scale, y: drawn.top + manifest.lidFrom.y * scale }, area);
+    flight.current = { arc, half: size / 2, size };
+  }
+  const { arc, half, size } = flight.current;
+  /* Once the flight is over (or the sheet would not tint) nothing more is asked or said. */
+  const finished = useRef(false);
+  const finish = (): void => { if (finished.current) return; finished.current = true; setGone(true); done.current?.(); };
 
   useEffect(() => {
-    if (reduced) return;
+    if (reduced || finished.current) return;
     let cancelled = false;
-    void tintedSheet('lid', { paper, ribbon }).then((u) => { if (!cancelled) { if (u === null) { setGone(true); done.current?.(); } else setUrl(u); } });
+    void tintedSheet('lid', { paper, ribbon }).then((u) => { if (!cancelled) { if (u === null) finish(); else setUrl(u); } });
     return () => { cancelled = true; };
   }, [reduced, paper, ribbon]);
 
@@ -70,7 +75,7 @@ export function Lid({ wrapping, play, area, drawn, onDone }: LidProps) {
       raf = 0;
       if (t0 < 0) t0 = now;
       const s = presentLidAt(arc, Math.max(0, (now - t0) / 1000));
-      if (s.done) { setGone(true); done.current?.(); return; }
+      if (s.done) { finish(); return; }
       const node = el.current;
       if (node) { const p = place(s, half, size); node.style.transform = p.transform; node.style.backgroundPosition = p.backgroundPosition; node.style.opacity = p.opacity; }
       raf = requestAnimationFrame(frame);
@@ -84,7 +89,7 @@ export function Lid({ wrapping, play, area, drawn, onDone }: LidProps) {
   return (
     <div
       ref={el}
-      className="dw-present-lid"
+      className="dw-present-flying-lid"
       aria-hidden="true"
       style={{
         width: `${size}px`, height: `${size}px`, pointerEvents: 'none', backgroundImage: `url("${url}")`, backgroundSize: `${(LID_FRAMES * size).toFixed(2)}px ${size.toFixed(2)}px`,
