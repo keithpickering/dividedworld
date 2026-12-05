@@ -16,6 +16,9 @@
   --kb-size-logo-phone: 1.375rem;
   --kb-logo-spacing: -0.01em;
   --kb-logo-leading: 1;
+  --kb-font-logo: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --kb-logo-weight: 600;
+  --kb-logo-case: lowercase;
   --kb-font-badge: Silkscreen, "Courier New", monospace;
   --kb-button-shadow: none;
   --kb-button-primary-shadow: none;
@@ -117,6 +120,9 @@
     --kb-size-logo-phone: 1.375rem;
     --kb-logo-spacing: -0.01em;
     --kb-logo-leading: 1;
+    --kb-font-logo: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --kb-logo-weight: 600;
+    --kb-logo-case: lowercase;
     --kb-font-badge: Silkscreen, "Courier New", monospace;
     --kb-button-shadow: none;
     --kb-button-primary-shadow: none;
@@ -218,6 +224,9 @@
   --kb-size-logo-phone: 1.375rem;
   --kb-logo-spacing: -0.01em;
   --kb-logo-leading: 1;
+  --kb-font-logo: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --kb-logo-weight: 600;
+  --kb-logo-case: lowercase;
   --kb-font-badge: Silkscreen, "Courier New", monospace;
   --kb-button-shadow: none;
   --kb-button-primary-shadow: none;
