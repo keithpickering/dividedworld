@@ -16,6 +16,9 @@ import { ThreadCtx } from '../../../../engine/ui/thread/context.ts';
 import { instance } from '../../index.ts';
 import { cardsUi } from '../cards.ts';
 import { PresentEffect, UNWRAP_MS } from './Effect.tsx';
+import { tintedSheet } from './sheets.ts';
+
+vi.mock('./sheets.ts', () => ({ tintedSheet: vi.fn(async (sheet: string) => `blob:${sheet}`) }));
 
 const account = { id: 'acct-1' };
 vi.mock('../../../../engine/ui/player.tsx', async (original) => {
@@ -52,6 +55,22 @@ beforeEach(() => { vi.useFakeTimers(); document.documentElement.removeAttribute(
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); document.documentElement.removeAttribute('data-kb-motion'); });
 const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const press = async (name = 'Open') => { await act(async () => { fireEvent.click(screen.getByRole('button', { name })); }); await later(0); };
+
+describe('the box\'s wrapping', () => {
+  test('a box played with { paper: grape, ribbon: sky } asks for those colors; a box with none asks for the default', async () => {
+    const asked = vi.mocked(tintedSheet);
+    asked.mockClear();
+    const { container } = draw({ plays: [box({ config: { paper: 'grape', ribbon: 'sky' } })] });
+    await later(0);
+    expect(asked).toHaveBeenCalledWith('rest', { paper: 'grape', ribbon: 'sky' });
+    expect(container.querySelector('.dw-present [aria-hidden="true"]')).not.toBeNull();
+    cleanup();
+    asked.mockClear();
+    draw({ plays: [box({ config: {} })] });
+    await later(0);
+    expect(asked).toHaveBeenCalledWith('rest', { paper: 'cherry', ribbon: 'gold' });
+  });
+});
 
 describe('the box, for the post\'s author', () => {
   test('is under the words, with an Open button, and a press asks the database to open this box', async () => {

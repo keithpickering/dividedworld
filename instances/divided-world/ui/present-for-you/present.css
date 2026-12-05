@@ -10,6 +10,7 @@
   align-items: center;
   gap: 0.75rem;
 }
+.dw-present-sprite { display: block; flex: none; width: 6rem; aspect-ratio: 192 / 240; background-repeat: no-repeat; pointer-events: none; }
 .dw-present-art { width: 4.5rem; height: auto; flex: none; overflow: visible; }
 .dw-present-body { fill: var(--dw-present-paper); stroke: var(--dw-present-ink); stroke-width: 3; }
 .dw-present-top { fill: var(--dw-present-paper); stroke: var(--dw-present-ink); stroke-width: 3; }
@@ -20,7 +21,7 @@
 .dw-present-open { font: inherit; min-height: 2.75rem; min-width: 2.75rem; padding: 0.25rem 1rem; cursor: pointer; }
 .dw-present-lid { transform-box: fill-box; transform-origin: 50% 100%; }
 .dw-present.is-unwrapping .dw-present-lid { animation: dw-present-lift 0.7s ease-in forwards; }
-.dw-present.is-unwrapping .dw-present-art { animation: dw-present-fade 0.7s ease-in forwards; }
+.dw-present.is-unwrapping .dw-present-art, .dw-present.is-unwrapping .dw-present-sprite { animation: dw-present-fade 0.7s ease-in forwards; }
 @keyframes dw-present-lift { to { transform: translateY(-14px) rotate(-10deg); opacity: 0; } }
 @keyframes dw-present-fade { 60% { opacity: 1; } to { opacity: 0.2; } }
 /*
@@ -35,7 +36,7 @@
 .dw-present-reveal.is-lifting { animation: dw-present-rise 0.7s ease-out both; }
 @keyframes dw-present-rise { from { transform: translateY(1.25rem) scale(0.6); opacity: 0; } 60% { opacity: 1; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .dw-present.is-unwrapping .dw-present-lid, .dw-present.is-unwrapping .dw-present-art, .dw-present-reveal.is-lifting { animation: none; }
+  .dw-present.is-unwrapping .dw-present-lid, .dw-present.is-unwrapping .dw-present-art, .dw-present.is-unwrapping .dw-present-sprite, .dw-present-reveal.is-lifting { animation: none; }
 }
 .dw-present-open:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 

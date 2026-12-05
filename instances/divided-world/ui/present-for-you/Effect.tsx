@@ -24,6 +24,9 @@ import { Postcard } from '../../../../engine/ui/cards/Postcard.tsx';
 import { CARD_GONE_WHY } from '../../../../engine/ui/cards/marks.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { RefusalLine } from '../../../../engine/ui/glass/RefusalLine.tsx';
+import { DEFAULT_WRAP, type Wrapping } from '../../cards/present-wrapping.ts';
+import { presentForYou } from '../../cards/present-for-you.ts';
+import { Box } from './Box.tsx';
 import { memoryOf, remember, type Entry, type Inside } from './memory.ts';
 import './present.css';
 
@@ -44,28 +47,14 @@ const gotGear = (name: string): string => `You got ${endingSentence(name)} It's 
 /* A card that left the game while in the box went nowhere: card_leaves had already refunded or renamed the giver's copy (0463), so the line says only that. */
 const returnedWords = (why: string | null, giver: string): string => why === CARD_GONE_WHY ? 'It held a card that has left the game.' : `It could not land${why ? `: ${why}` : ''}. It went back to ${giver}'s hand.`;
 
+/** The wrapping a box was played with, or the default where its configuration is refused. */
+const wrappingOf = (config: unknown): Wrapping => { const v = presentForYou.validateConfig?.(config); return v !== undefined && v.ok ? v.value : DEFAULT_WRAP; };
+
 /** What an open came to: the gift landed, or went back with the words the refusal used. */
 type Outcome = { readonly did: 'landed' | 'returned' | 'given'; readonly why: string | null };
 /** What a given box held, as the open Act names it. */
 const insideOf = (v: unknown): Inside | null => { const o = v as Record<string, unknown> | null; return o && typeof o.card === 'string' ? { card: o.card, ...(typeof o.became === 'string' ? { became: o.became } : {}) } : o && typeof o.gear === 'string' ? { gear: o.gear } : null; };
 const outcomeOf = (payload: Readonly<Record<string, unknown>>): Outcome => ({ did: payload.did === 'returned' ? 'returned' : payload.did === 'given' ? 'given' : 'landed', why: typeof payload.why === 'string' && payload.why !== '' ? payload.why : null });
-
-/** The wrapped box, small enough to sit under a line of words: a body, a lid, a ribbon and a bow, all of the card's ink. */
-function Box() {
-  return (
-    <svg className="dw-present-art" viewBox="0 0 96 72" aria-hidden="true" focusable="false">
-      <rect className="dw-present-body" x="10" y="32" width="76" height="36" rx="3" />
-      <g className="dw-present-lid">
-        <rect className="dw-present-top" x="5" y="22" width="86" height="14" rx="3" />
-        <rect className="dw-present-ribbon" x="42" y="22" width="12" height="14" />
-        <ellipse className="dw-present-bow" cx="38" cy="16" rx="12" ry="7" transform="rotate(-20 38 16)" />
-        <ellipse className="dw-present-bow" cx="58" cy="16" rx="12" ry="7" transform="rotate(20 58 16)" />
-        <circle className="dw-present-knot" cx="48" cy="19" r="5" />
-      </g>
-      <rect className="dw-present-ribbon" x="42" y="36" width="12" height="32" />
-    </svg>
-  );
-}
 
 /**
  * What a given box held, lifting out of it: the card's face or the gear's default view, placed against the box where it sat. It fills nothing. Under reduced motion it is shown at once, with no lift.
@@ -198,7 +187,7 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
       <div className="dw-present-slot">
         {live.map((play) => (
           <aside key={play.id} className={`dw-present${mine(play.id)?.unwrapping === true ? ' is-unwrapping' : ''}`} aria-label={acts ? STATE_YOURS : forWords(author)}>
-            <Box />
+            <Box wrapping={wrappingOf(play.config)} state="rest" />
             <div className="dw-present-words">
               <p className="dw-present-line">{acts ? STATE_YOURS : forWords(author)}</p>
               {acts && <p className="dw-present-note">{OPEN_NOTE}</p>}
