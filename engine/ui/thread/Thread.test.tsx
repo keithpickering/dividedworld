@@ -766,6 +766,17 @@ describe('mentions', () => {
     expect(m.querySelector('.kb-mini')).toBeNull();
   });
 
+  test('a page of mentions of ten characters asks for them once', async () => {
+    const w = world(2);
+    const others = Array.from({ length: 10 }, (_, i) => w.fake.seed.character(w.other, `Named ${i}`, 'face'));
+    for (const c of others) w.fake.seed.post(w.thread, w.pipe, `@[x](${c}) is here`);
+    const read = vi.spyOn(w.fake, 'characters');
+    open(w);
+    await screen.findByRole('article', { name: /^Post 12 /u });
+    await waitFor(() => expect(screen.getAllByRole('link', { name: /^@Named \d$/u })).toHaveLength(10));
+    expect(read.mock.calls.filter(([ids]) => ids.some((id) => others.includes(id)))).toHaveLength(1);
+  });
+
   test('an unknown id and an undebuted one draw the same markup: the typed name, bold, no link', async () => {
     const w = world(2);
     const shy = w.fake.seed.character(w.other, 'Shy', 'face', { debuted: false });

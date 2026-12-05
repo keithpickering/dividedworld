@@ -3,7 +3,7 @@ import { screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Character, ShownTrophy } from '../data/api.ts';
 import { widthOf } from '../test-width.ts';
-import { renderInWorld } from '../test-world.tsx';
+import { buildWorld, renderIn, renderInWorld } from '../test-world.tsx';
 import { monthYear, shortDate } from './dates.ts';
 import { Postbit, Signature, type PostbitPerson } from './Postbit.tsx';
 import { reveals } from './reveals.ts';
@@ -157,6 +157,14 @@ describe('the postbit', () => {
   test('a revealed class, dated', () => {
     show(person({ revealed: { class: 'heel', at: '2026-10-03T15:00:00Z' } }));
     expect(screen.getByRole('group')).toHaveTextContent('Revealed: Heel (Oct 3)');
+  });
+
+  test('a mention in a signature is the character\'s current name, linked', async () => {
+    const fake = buildWorld();
+    const named = fake.seed.character(fake.seed.account('named'), 'Spritey', 'face');
+    renderIn(fake, <Signature text={`hi @[typed](${named}) bye`} />);
+    expect(await screen.findByRole('link', { name: '@Spritey' })).toHaveAttribute('href', `/c/${named}`);
+    expect(document.querySelector('.kb-signature')).not.toHaveTextContent('typed');
   });
 
   test('the signature is BBCode', () => {

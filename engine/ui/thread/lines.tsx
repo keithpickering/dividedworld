@@ -3,7 +3,7 @@
  * lines for an unmask and The System's posts, "Last edited", and the History of a post.
  */
 import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { BbCode, type QuoteOf } from '../bbcode/render.tsx';
+import { BbCode, type MentionDraw, type QuoteOf } from '../bbcode/render.tsx';
 import { forgedList } from '../../bbcode/quoted.ts';
 import { words, type PronounSet } from '../../rules/pronouns.ts';
 import { useKayfa } from '../context.tsx';
@@ -88,7 +88,7 @@ function MentionOf({ id, name }: { readonly id: Id; readonly name: string }) {
   const character = useCharacter(id);
   return <strong className="kb-mention">{character ? <CharacterLink id={id} character={character} name={`@${character.name}`} /> : <>@{name}</>}</strong>;
 }
-export const mentionOf = (m: { readonly id: string; readonly name: string }): ReactNode => <MentionOf id={m.id} name={m.name} />;
+export const mentionOf: MentionDraw = (m) => <MentionOf id={m.id} name={m.name} />;
 
 /** What names a post to a reader who reports one of its versions: its number and its author's name, as the post's own head says them. */
 export interface PostAbout { readonly seq: number | null; readonly name: string }

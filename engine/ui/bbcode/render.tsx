@@ -29,12 +29,15 @@ import { useCoverPieces, type CoveredRange } from './cover.tsx';
 import { SecretGlyph, splitSecrets, useSecrets, type SecretEntry, type Piece } from '../emoji/SecretEmoji.tsx';
 import './bbcode.css';
 
+/** A screen's drawing of a mention: who is named (the id lowercased) and the name typed. */
+export type MentionDraw = (m: { readonly id: string; readonly name: string }) => ReactNode;
+
 export interface BbCodeProps {
   readonly text: string;
   /** The head of a quote: who is quoted and where, by the quote's kind. */
   readonly quoteHead?: (q: QuoteOf) => ReactNode;
   /** A mention (`@[Name](id)`): who is named, drawn by the screen (lines.tsx `mentionOf`: the character's avatar and current name). With none, the typed name in bold, which is also what a screen draws for an id that is not a debuted character, so the two are never told apart. */
-  readonly mention?: (m: { readonly id: string; readonly name: string }) => ReactNode;
+  readonly mention?: MentionDraw;
   /** The Act's verdict (its payload's `forged`, `forgedList`): the posts whose quotes in these words are doctored. A real quote of one is drawn as a counterfeit that names that post's author. */
   readonly forged?: readonly string[] | undefined;
 }

@@ -12,6 +12,7 @@
  */
 import { memo, type CSSProperties, type ReactNode } from 'react';
 import { BbCode } from '../bbcode/render.tsx';
+import { mentionOf } from '../thread/lines.tsx';
 import { useKayfa } from '../context.tsx';
 import { useAhead } from '../composer/until.ts';
 import { useNarrow } from '../media.ts';
@@ -167,5 +168,5 @@ export const Postbit = memo(function Postbit({ person, layout, marks = null, lin
 /** A character's signature, in BBCode, under its posts. */
 export function Signature({ text }: { readonly text: string }) {
   if (!text.trim()) return null;
-  return <div className="kb-signature kb-small"><BbCode text={text} /></div>;
+  return <div className="kb-signature kb-small"><BbCode text={text} mention={mentionOf} /></div>;
 }
