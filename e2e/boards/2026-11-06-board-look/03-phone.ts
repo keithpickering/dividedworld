@@ -34,7 +34,7 @@ const manifest: BoardManifest = {
   // footer stand further down by what the taller rows above them add (measured: +1.54, +3.43, +3.43), and the pinned row's title +2.04 and the next
   // row's -0.37, in the board page below. Each is the measured stand, not a derived one.
   landmarks: [
-    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', buildType: { family: 'Verdana', letterSpacing: -0.44 }, buildShift: { y: 16.8, width: -38.25, height: 4.39 } },
+    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', buildShift: { y: 13 } },
     { id: 'boards-button', role: 'button', name: 'boards', buildName: 'Boards', type: false, buildShift: { x: -30.31, y: 8, width: 24.5 + 7.5, height: 14.25 } },
     { id: 'title', role: 'heading', name: 'Index', buildShift: { y: 16.8 + PHONE_MAST } },
     { id: 'general', role: 'link', name: 'General', nth: 0, buildShift: { y: 15.8 + PHONE_MAST } },
@@ -50,7 +50,7 @@ const manifest: BoardManifest = {
     build: { story: 'boards-02-board--board' },
     landmarks: [
       { id: 'title', role: 'heading', name: 'General', box: 'position', buildShift: { x: -414, y: 60.8 + PHONE_MAST } },
-      { id: 'start', role: 'button', name: 'Start a thread', buildShift: { x: -414, y: 62.6 + PHONE_MAST, width: 0.2 } },
+      { id: 'start', role: 'button', name: 'Start a thread', buildShift: { x: -414, y: 62.6 + PHONE_MAST, width: -4.17 } }, // House's lettering with its glyph disc, as written (no capitalize): 166.22 to the board's 170.39, measured
       { id: 'pin-title', role: 'link', name: 'who keeps splatting my posts', box: 'position', buildShift: { x: -414, y: 58.7 + PHONE_MAST + 2.04 } },
       { id: 'new-title', role: 'link', name: 'Rate my avatar', box: 'position', buildShift: { x: -414, y: 118.3 + PHONE_MAST - 0.37 } },
     ],

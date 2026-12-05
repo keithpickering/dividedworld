@@ -26,7 +26,7 @@ const manifest: BoardManifest = {
   size: { width: 1440, height: 1000 },
   build: { story: 'boards-11-move-notice--move-notice' },
   landmarks: [
-    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', buildType: { family: 'Verdana', letterSpacing: -0.62 }, buildShift: { y: -4, width: -53.91, height: 6.19 } },
+    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', buildShift: { y: -10 } },
     { id: 'nav', role: 'navigation', name: 'Boards', buildName: 'Main', type: false, buildShift: { y: 14.69 } },
     { id: 'crumb-index', role: 'link', name: 'Index', nth: 1, buildNth: 1, buildShift: { y: 22.81 } },
     { id: 'title', role: 'heading', name: 'Pointless Toast Palace', box: 'position', buildShift: { y: 58.56 } },
@@ -34,8 +34,8 @@ const manifest: BoardManifest = {
     { id: 'notice-band', role: 'text', name: 'Announcement from The Director', within: 'notice', origin: 'notice', box: 'position' },
     { id: 'notice-boss', role: 'link', name: 'The Director', within: 'notice', origin: 'notice' },
     { id: 'start', role: 'button', name: 'Start a thread', box: 'position', buildShift: { y: 61.06 } },
-    { id: 'thread-title', role: 'link', name: 'toast is a sandwich and I can prove it', box: 'position', buildShift: { y: 61.81 } },
-    { id: 'online', role: 'heading', name: 'Users browsing this board', buildShift: { y: 122.47 } },
+    { id: 'thread-title', role: 'link', name: 'toast is a sandwich and I can prove it', box: 'position', buildShift: { y: 53.75 } },
+    { id: 'online', role: 'heading', name: 'Users browsing this board', buildShift: { y: 114.41 } },
   ],
 };
 

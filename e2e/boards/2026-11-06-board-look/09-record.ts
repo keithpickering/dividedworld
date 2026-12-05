@@ -27,7 +27,7 @@ const manifest: BoardManifest = {
   // Class statements now stands -0.23px from where the board draws it (it stood +10px before House), and Seasons +11.09px (it stood +21.8px). Both
   // are the measured stand from the comparison's report, not derived.
   landmarks: [
-    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', buildType: { family: 'Verdana', letterSpacing: -0.62 }, buildShift: { y: -4, width: -53.91, height: 6.19 } },
+    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', buildShift: { y: -10 } },
     { id: 'crumb-index', role: 'link', name: 'Index', nth: 1, buildNth: 1, buildShift: { y: 22.81 } },
     { id: 'crumb-name', role: 'link', name: 'Spritey', buildShift: { y: 22.81 } },
     { id: 'title', role: 'heading', name: 'Spritey’s public record', buildShift: { y: 50.31 } },
