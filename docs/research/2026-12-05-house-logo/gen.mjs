@@ -1,7 +1,8 @@
 /**
- * Writes the House logo board: six directions for the House theme's wordmark, each on three mastheads (a sky-blue
+ * Writes the House logo boards. Round one (house-logo.html): six directions for the House theme's wordmark, each on three mastheads (a sky-blue
  * masthead, a pale sky masthead, and cool grays in dark), beside today's Courier and the italic build the owner vetoed;
- * then the whole board under each palette, with a logo and a palette to pick.
+ * then the whole board under each palette, with a logo and a palette to pick. Round two (house-logo-coin.html): logo C
+ * with the favicon's coin in place of the globe, on the two palettes the owner kept.
  *
  *   node docs/research/2026-12-05-house-logo/gen.mjs
  *
@@ -36,6 +37,38 @@ const globe = `<svg class="globe" viewBox="0 0 44 44" aria-hidden="true">
 <circle cx="22" cy="22" r="19" style="fill:none;stroke:var(--lo-edge);stroke-width:1.8"/></svg>`;
 const swoosh = `<svg class="swoosh" viewBox="0 0 300 70" preserveAspectRatio="none" aria-hidden="true"><path d="M4 58C70 6 236 -6 296 26 230 2 84 14 4 58Z" style="fill:var(--lo-swoosh)"/></svg>`;
 
+/*
+ * Round two: the coin from the favicon and the card back (docs/plans/2026-11-02-favicon-design.md), drawn as the globe is:
+ * flat fills, a gloss, a dark edge, a drop under it. The board above and the glass below, split by a seam that is the
+ * bar of a division sign, each half holding a dot in the other's color. `own` keeps the coin's own white, violet and
+ * cyan; otherwise the masthead's palette paints it; `lines` lays the globe's meridians over it.
+ */
+const coin = ({ own = false, lines = false } = {}) => {
+  const c = (n) => `var(--cn${own ? 'o' : ''}-${n})`;
+  return `<svg class="globe coin" viewBox="0 0 44 44" aria-hidden="true">
+<path d="M3 21A19 19 0 0 1 41 21Z" style="fill:${c('top')}"/>
+<path d="M3 23A19 19 0 0 0 41 23Z" style="fill:${c('bot')}"/>
+<path d="M33.5 7.5A17.5 17.5 0 0 1 39.6 21H33A13 13 0 0 0 33.5 7.5Z" style="fill:${c('shade')}"/>
+<path d="M6.6 26.5A16 16 0 0 0 16 38.6 18 18 0 0 1 9.4 26.5Z" style="fill:${c('glow')}"/>
+${lines ? `<path d="M22 3C14 9 14 35 22 41M22 3C30 9 30 35 22 41M7 12.5H37M7 31.5H37" style="fill:none;stroke:${c('line')};stroke-width:1.1"/>` : ''}
+<rect x="2" y="20" width="40" height="2" style="fill:${c('seam-hi')}"/>
+<rect x="2" y="22" width="40" height="2" style="fill:${c('seam')}"/>
+<circle cx="22" cy="12.5" r="4.3" style="fill:${c('dot-top')}"/>
+<ellipse cx="20.6" cy="11" rx="1.5" ry="1" style="fill:${c('dot-top-hi')}"/>
+<circle cx="22" cy="32" r="4.3" style="fill:${c('dot-bot')}"/>
+<ellipse cx="20.6" cy="30.5" rx="1.5" ry="1" style="fill:#ffffff"/>
+<ellipse cx="11.5" cy="11.5" rx="4" ry="2" transform="rotate(-38 11.5 11.5)" style="fill:#ffffff"/>
+<circle cx="22" cy="22" r="19" style="fill:none;stroke:var(--lo-edge-coin,var(--lo-edge));stroke-width:2"/></svg>`;
+};
+const wordmark = `<span class="stack"><span class="nm"><span class="w">Divided</span><span class="w">World</span></span><span class="tg">dw.gripe &middot; message board</span></span>`;
+const COIN = [
+  ['globe', 'C. The split globe (round one)', 'As drawn in round one, to compare.', `${globe}${wordmark}`, 'globe'],
+  ['coin-sky', 'C1. The coin, in the masthead\'s colors', 'The favicon\'s coin redrawn flat: a white top, the night half in the palette\'s navy, a two-step sky seam for the bar, a dot in each half in the other\'s color, a gloss on the top and a lit rim along the foot. It belongs to the board\'s palette rather than the glass\'s.', `${coin()}${wordmark}`, 'globe'],
+  ['coin-own', 'C2. The coin, in its own colors', 'The same drawing in the favicon\'s own white, violet and cyan, so the masthead, the tab and the card back show one mark in one set of colors. The violet is the only color in the masthead that is not the palette\'s, and it is the glass\'s, which the HUD already brings under the board.', `${coin({ own: true })}${wordmark}`, 'globe'],
+  ['coin-lines', 'C3. The coin with the globe\'s lines', 'C1 with the globe\'s meridians and two parallels laid over it, so the coin is also a world: Divided World, literally, a world cut by the bar of a division sign. The busiest of the three; at 16px the lines would drop out and leave C1.', `${coin({ lines: true })}${wordmark}`, 'globe'],
+  ['ext', 'E. Extended with a rule (round one)', 'Kept for comparison, as the other pick.', null, 'ext'],
+];
+
 /* Each logo: its key, its name, a note, and its markup. Every logo's colors come from the palette's --lo-* tokens. */
 const LOGOS = [
   ['today', 'Today: Courier', 'What main draws now, after the veto: letterspaced Courier New caps with a hard two-step shadow. Typewriter, the board\'s heading face. Honest, but it is the same mark the other skins had before period themes.', `<span class="w">Divided</span> <span class="w">World</span>`],
@@ -64,6 +97,9 @@ const PAL = {
     input: '#fff', 'input-edge': '#5d7da6',
     'lo-1': '#ffffff', 'lo-2': '#d3e8ff', 'lo-hi': '#ffffff', 'lo-mid': '#e9f3ff', 'lo-lo': '#b9d6f6', 'lo-edge': '#173f73', 'lo-drop': 'rgb(10 30 60/.45)', 'lo-swoosh': '#dff0ff', 'lo-glow': '#2a6fc4',
     'gb-day': '#bfe0ff', 'gb-night': '#1b3f73', 'gb-line': '#6f9fd3', 'gb-gloss': '#ffffff', 'gb-crack': '#ffffff',
+
+    'cn-top': '#f6faff', 'cn-shade': '#cfdff2', 'cn-bot': '#1d4f92', 'cn-glow': '#3f7fd0', 'cn-seam-hi': '#e4f6ff', 'cn-seam': '#59b8ff', 'cn-dot-top': '#0f2c55', 'cn-dot-top-hi': '#6d93c4', 'cn-dot-bot': '#f6faff', 'cn-line': '#9cbde3',
+    'cno-top': '#ffffff', 'cno-shade': '#dcd8e6', 'cno-bot': '#4a189a', 'cno-glow': '#8c24fa', 'cno-seam-hi': '#c9f8ff', 'cno-seam': '#19e3ff', 'cno-dot-top': '#07050d', 'cno-dot-top-hi': '#6a6478', 'cno-dot-bot': '#f1ecff', 'cno-line': '#000',
     'tab-bg': '#173f73', 'tab-fg': '#fff', mono: '"Courier New",Courier,"Liberation Mono",monospace',
   } },
   pale: { name: 'Sky (pale masthead)', dark: false, v: {} },
@@ -77,6 +113,9 @@ const PAL = {
     input: '#0c0f13', 'input-edge': '#4a5563',
     'lo-1': '#eef4fb', 'lo-2': '#8ec4f6', 'lo-hi': '#ffffff', 'lo-mid': '#dde7f2', 'lo-lo': '#93a8bf', 'lo-edge': '#000000', 'lo-drop': 'rgb(0 0 0/.7)', 'lo-swoosh': '#6aa7e6', 'lo-glow': '#3d7fcf',
     'gb-day': '#9fd0ff', 'gb-night': '#0f1a2a', 'gb-line': '#4e78a6', 'gb-gloss': '#e8f4ff', 'gb-crack': '#e8f4ff',
+
+    'cn-top': '#e8eef5', 'cn-shade': '#b7c4d3', 'cn-bot': '#163a66', 'cn-glow': '#3d7fcf', 'cn-seam-hi': '#d8f1ff', 'cn-seam': '#5fb6f5', 'cn-dot-top': '#0b1726', 'cn-dot-top-hi': '#5d7189', 'cn-dot-bot': '#e8eef5', 'cn-line': '#7d9cc0',
+    'cno-top': '#ffffff', 'cno-shade': '#dcd8e6', 'cno-bot': '#4a189a', 'cno-glow': '#8c24fa', 'cno-seam-hi': '#c9f8ff', 'cno-seam': '#19e3ff', 'cno-dot-top': '#07050d', 'cno-dot-top-hi': '#6a6478', 'cno-dot-bot': '#f1ecff', 'cno-line': '#000',
     'tab-bg': '#8ec4f6', 'tab-fg': '#0b1726', mono: '"Courier New",Courier,"Liberation Mono",monospace',
   } },
   mono: { name: 'Today: House light (grays)', dark: false, v: {
@@ -213,7 +252,11 @@ ul.notes{color:#aab3c0;max-width:96ch;padding-left:18px}ul.notes li{margin:4px 0
 
 const SILK = `@font-face{font-family:Silkscreen;src:url(data:font/woff2;base64,${fs.readFileSync(path.join(here, '../../../instances/divided-world/ui/fonts/Silkscreen-Regular.woff2')).toString('base64')}) format("woff2")}`;
 
-const logo = (k) => { const l = LOGOS.find((x) => x[0] === k); return `<a class="logo lg-${k}">${l[3]}</a>`; };
+const logo = (k) => {
+  const c = COIN.find((x) => x[0] === k && x[3]);
+  const l = c ?? LOGOS.find((x) => x[0] === k);
+  return `<a class="logo lg-${c ? c[4] : k}">${l[3]}</a>`;
+};
 const mast = (p, k, extra = '') => `<div class="bd" style="${vars(p)}"><div class="mast" data-p="${p}">${logo(k)}<span class="sub">dw.gripe</span>${extra}</div>
 <div class="strip"><a>Index</a><a>General</a><a>Video Games</a><a>Help</a></div></div>`;
 
@@ -269,3 +312,37 @@ document.getElementById('pp').onclick=e=>{if(e.target.dataset.p){p=e.target.data
 
 fs.writeFileSync(path.join(here, 'house-logo.html'), html);
 console.log('wrote', path.join(here, 'house-logo.html'), (html.length / 1024).toFixed(0) + 'KB');
+
+/* Round two: the coin. Two palettes, the owner's picks: the blue masthead and cool slate. */
+const C_COLS = ['sky', 'slate'];
+const sizes = (p) => `<div class="bd sizes" style="${vars(p)}">${[16, 32, 64].map((n) => `<span style="width:${n}px;height:${n}px">${coin()}</span>`).join('')}<span class="gap"></span>${[16, 32, 64].map((n) => `<span style="width:${n}px;height:${n}px">${coin({ own: true })}</span>`).join('')}</div>`;
+const coinGrid = `<div class="cols c2"><span></span>${C_COLS.map((p) => `<span class="colh">${PAL[p].name}</span>`).join('')}
+${COIN.map(([k, name, note]) => `<div class="row ${k === 'globe' || k === 'ext' ? 'ref' : ''}"><div class="about"><b>${name}</b><span>${note}</span></div>${C_COLS.map((p) => `<div class="cell">${mast(p, k)}</div>`).join('')}</div>`).join('\n')}</div>`;
+const coinHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>House: the coin in the masthead</title><style>${SILK}${css}
+.cols.c2{grid-template-columns:260px repeat(2,1fr)}.c2 .mast{height:96px}
+.lg-globe .coin{width:54px;height:54px}
+.sizes{display:flex;align-items:end;gap:14px;padding:14px 16px;background:var(--banner);border:1px solid var(--frame)}.sizes span{display:block}.sizes svg{width:100%;height:100%;display:block}.sizes .gap{width:30px}
+</style></head><body><div class="wrap">
+<h1>House: the coin in the masthead</h1>
+<p class="lead">Logo C with its globe swapped for the coin the favicon and the card back carry, drawn in the globe's style: flat fills, a gloss, a dark edge and a drop. Three ways to color it, on the blue masthead and on cool slate, between round one's globe and E.</p>
+<h2>1. Three coins, two palettes</h2>
+${coinGrid}
+<h2>2. Small</h2>
+<p class="lead">C1 and then C2 at 16, 32 and 64px on each masthead, to see what survives at a tab's size (the favicon itself stays the owner's sprite).</p>
+${C_COLS.map((p) => sizes(p)).join('<div style="height:8px"></div>')}
+<h2>3. The whole board</h2>
+<div class="pick" id="pl"><span class="lab">Logo</span>${COIN.map(([k, n]) => `<button data-k="${k}" aria-pressed="${k === 'coin-sky'}">${n.split('. ')[0]}</button>`).join('')}</div>
+<div class="pick" id="pp"><span class="lab">Palette</span>${C_COLS.map((p) => `<button data-p="${p}" aria-pressed="${p === 'sky'}">${PAL[p].name}</button>`).join('')}</div>
+<div id="host">${fullBoard('sky', 'coin-sky')}</div>
+<template id="boards">${C_COLS.map((p) => COIN.map(([k]) => `<template data-key="${p}:${k}">${fullBoard(p, k)}</template>`).join('')).join('')}</template>
+<script>
+let p='sky',k='coin-sky';const host=document.getElementById('host');const t=document.getElementById('boards').content;
+function draw(){host.innerHTML=t.querySelector('[data-key="'+p+':'+k+'"]').innerHTML;
+document.querySelectorAll('#pl button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));
+document.querySelectorAll('#pp button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p===p));}
+document.getElementById('pl').onclick=e=>{if(e.target.dataset.k){k=e.target.dataset.k;draw();}};
+document.getElementById('pp').onclick=e=>{if(e.target.dataset.p){p=e.target.dataset.p;draw();}};
+</script></div></body></html>`;
+fs.writeFileSync(path.join(here, 'house-logo-coin.html'), coinHtml);
+console.log('wrote', path.join(here, 'house-logo-coin.html'), (coinHtml.length / 1024).toFixed(0) + 'KB');
