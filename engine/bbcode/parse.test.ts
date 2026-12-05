@@ -1215,9 +1215,13 @@ test('a mention is a leaf with the id lowercased and the name as typed', () => {
   assert.deepEqual(parseInput(`@[x](${MID.toUpperCase()})`), [mention('x')]);
 });
 
-test('a mention needs an @ at the text start or after a character that is not a letter or digit', () => {
+test('a mention needs an @ at the text start or after a character that is not an ASCII letter or digit', () => {
   assert.deepEqual(parseInput(`me@[x](${MID})`), [text(`me@[x](${MID})`)]);
-  assert.deepEqual(parseInput(`é@[x](${MID})`), [text(`é@[x](${MID})`)]);
+  // The rule is ASCII letters and digits (the SQL twin states the same set without a locale): a non-ASCII letter or digit before the @ is no bar.
+  assert.deepEqual(parseInput(`é@[x](${MID})`), [text('é'), mention('x')]);
+  assert.deepEqual(parseInput(`²@[x](${MID})`), [text('²'), mention('x')]);
+  assert.deepEqual(parseInput(`𝐀@[x](${MID})`), [text('𝐀'), mention('x')]);
+  assert.deepEqual(parseInput(`ſ@[x](${MID})`), [text('ſ'), mention('x')]);
   assert.deepEqual(parseInput(`7@[x](${MID})`), [text(`7@[x](${MID})`)]);
   assert.deepEqual(parseInput(`(@[x](${MID})`), [text('('), mention('x')]);
   assert.deepEqual(parseInput(`[b]@[x](${MID})[/b]`), [{ type: 'bold', children: [mention('x')] }]);
@@ -1252,7 +1256,7 @@ test('a mention is not read in the raw tags, a link or an inline spoiler', () =>
 
 test('mentionIds reads the same grammar as a scan: distinct lowercase ids in order of first appearance', () => {
   const B = '4f2504e0-4f89-41d3-9a0c-0305e82c3302';
-  assert.deepEqual(mentionIds(`a @[x](${MID}) me@[y](${B}) (@[z z](${B.toUpperCase()}) @[w](bad)`), [MID, B]);
+  assert.deepEqual(mentionIds(`a @[x](${MID}) me@[y](${B}) é@[v](${B}) (@[z z](${B.toUpperCase()}) @[w](bad)`), [MID, B]);
   assert.deepEqual(mentionIds(`@[a](${B})@[b](${MID})`), [B, MID], 'back-to-back mentions are two');
   assert.deepEqual(mentionIds(`@[a](${MID}) @[b](${MID.toUpperCase()}) @[c](${MID})`), [MID], 'a repeat counts once');
   assert.deepEqual(mentionIds(`@[a](bad) @[b](${MID})`), [MID], 'a bad UUID is skipped');

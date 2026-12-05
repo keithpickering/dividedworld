@@ -2113,6 +2113,21 @@ export const PLAIN_FIXTURES: readonly PlainFixture[] = [
     "plain": "me@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)"
   },
   {
+    "name": "mention: an @ after a non-ASCII letter is a mention (the rule is ASCII letters and digits, stated without a locale)",
+    "body": "é@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)",
+    "plain": "é@x"
+  },
+  {
+    "name": "mention: an @ after a non-ASCII digit is a mention",
+    "body": "²@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)",
+    "plain": "²@x"
+  },
+  {
+    "name": "mention: an @ after an ASCII digit is text",
+    "body": "7@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)",
+    "plain": "7@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)"
+  },
+  {
     "name": "mention: an empty name is text",
     "body": "@[](3f2504e0-4f89-41d3-9a0c-0305e82c3301)",
     "plain": "@[](3f2504e0-4f89-41d3-9a0c-0305e82c3301)"

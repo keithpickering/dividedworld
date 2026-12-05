@@ -85,6 +85,16 @@ begin
   if pg_temp.mentioned((mentioning ->> 'id')::uuid) is distinct from 5 then raise exception 'mentions: six ids wrote % alerts', pg_temp.mentioned((mentioning ->> 'id')::uuid); end if;
   if exists (select 1 from alerts where kind = 'mention' and act = (mentioning ->> 'id')::uuid and character = big[6]) then raise exception 'mentions: the sixth id was written'; end if;
 
+  -- The `@`'s rule is ASCII letters and digits, written without a locale: a non-ASCII letter or digit before it does not make the mention text (as in the parser).
+  perform tests.become(ann);
+  mentioning := post(t, a1, 'é@[X](' || b1 || ')');
+  perform tests.unbecome();
+  if pg_temp.mentioned((mentioning ->> 'id')::uuid) is distinct from 1 then raise exception 'mentions: é@[X](id) did not alert'; end if;
+  perform tests.become(ann);
+  mentioning := post(t, a1, '²@[X](' || b1 || ')');
+  perform tests.unbecome();
+  if pg_temp.mentioned((mentioning ->> 'id')::uuid) is distinct from 1 then raise exception 'mentions: ²@[X](id) did not alert'; end if;
+
   -- The cases that write none, each answering as the same post that alerts does (the same words but for the id).
   -- The cases that write none answer with the same JSON as the same words naming a character that alerts: the id is put to a placeholder in each reply, and `shape` takes out what differs by construction.
   perform tests.become(ann);

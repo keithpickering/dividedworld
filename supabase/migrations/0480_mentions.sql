@@ -1,6 +1,6 @@
 -- @mentions, Task 2 (docs/plans/2026-12-05-mentions-plan.md; design docs/plans/2026-12-05-mentions-design.md, sections 1, 4, 5 and 7): the plain words, the kind and the alert.
 --
--- 1. bbcode_walk (0393) reads a mention as the parser does (engine/bbcode/parse.ts): `@[NAME](UUID)`, the `@` at the start of the text or after a character that is not a letter or digit, NAME 1 to 40 characters with no
+-- 1. bbcode_walk (0393) reads a mention as the parser does (engine/bbcode/parse.ts): `@[NAME](UUID)`, the `@` at the start of the text or after a character that is not an ASCII letter or digit (`[A-Za-z0-9]`, written out: `[[:alnum:]]` follows the database's locale, and the parser's set may not), NAME 1 to 40 characters with no
 --    `]`, line break or carriage return, UUID well formed in any case, read in the main pass before the `[` is a tag, and not while a link or an inline spoiler is open (the raw tags never reach it). The plain words give
 --    `@` and the typed name, as engine/bbcode/visible.ts plainWalk does; the excerpt gives one separator, as excerptText (the card walk) does; the source gives nothing, as quoteWords does. Same signature and grants as 0393
 --    (create or replace). bbcode_plain (0466) is the wrapper of it and is unchanged. A body's own U+FDD1 (the marker of a mention's piece, a noncharacter like 0393's U+FDD0) is dropped from its plain words.
@@ -13,7 +13,7 @@
 --    silent, and nothing a caller answers differs for an id that is unknown, undebuted, staff or the poster's own: which ids are read comes from the body and characters.debuted_at (public) only, never from whether a row was
 --    written ("A response never proves a private fact"; write_alert's header accepts the one indexed insert for `quote`). It is not deduplicated against `quote` or `framed`: a post that quotes and mentions a character
 --    writes both, each true. Not security definer (its callers are, and write_alert is no API role's); no API role may execute it.
---    The `@`'s rule is a look-behind, `(?<![[:alnum:]])@\[...`, not `(^|[^[:alnum:]])@\[...`: the second consumes the character before the `@`, so with the 'g' flag it misses the second of back-to-back mentions
+--    The `@`'s rule is a look-behind, `(?<![A-Za-z0-9])@\[...`, not `(^|[^A-Za-z0-9])@\[...`: the second consumes the character before the `@`, so with the 'g' flag it misses the second of back-to-back mentions
 --    (`@[a](id)@[b](id)`), which the parser reads as two. Postgres regular expressions support look-behind. The id is checked to be a UUID before it is cast, so a bad one is skipped and never raises.
 -- 4. write_framed (0118) ends with `perform write_mentions(body, about, acting)`, and its early return on a null framing now returns only after the mention scan, so a post that frames no one still alerts those it mentions. Its
 --    callers (post, start_thread, spin, the apology, the face-down move, 0348's post-under) all pass the body, the new Act and the acting account, and write_forged_framed follows it in each.
@@ -254,13 +254,13 @@ begin
 
     tok := toks[t];
     -- A mention (design section 1; engine/bbcode/parse.ts, where it is read in the main pass first, before this `[` is a tag opener or Markdown shorthand): a `[` whose `@` is the last character of the text just before it (the
-    -- previous token, text), no letter or digit before that `@`, no link or inline spoiler open, and `[NAME](UUID)` from here by the grammar: NAME 1 to 40 characters with no `]`, line break or carriage return, UUID well formed in any
+    -- previous token, text), no ASCII letter or digit before that `@`, no link or inline spoiler open, and `[NAME](UUID)` from here by the grammar: NAME 1 to 40 characters with no `]`, line break or carriage return, UUID well formed in any
     -- case. The raw tags never reach this point, as they never reach the parser's. The match reads at most 85 characters (2 + 40 + 2 + 36 + 1) and only at a `[` that follows an `@`, so no body makes it quadratic. The `@` was
     -- written as text, so it is taken back from the piece before and the mention is one piece of its own: `@` and the typed name, marked so the excerpt gives a separator in its place; the source (every word a reader
     -- sees, engine/bbcode/quoted.ts) gives it nothing, as quoteWords does. The tokens the mention spans are skipped, and what follows its `)` in the last of them is text.
     if t > 1 and left(tok, 1) = '[' and open_urls = 0 and open_isp = 0 and right(toks[t - 1], 1) = '@' then
       mp := cum[t - 1] + 1;
-      if mp < 3 or substr(body, mp - 2, 1) !~ '[[:alnum:]]' then
+      if mp < 3 or substr(body, mp - 2, 1) !~ '[A-Za-z0-9]' then
         mm := regexp_match(substr(body, mp, 85), '^\[([^]\n\r]{1,40})\]\(([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\)');
         if mm is not null then
           out[oc] := left(out[oc], -1);
@@ -714,7 +714,7 @@ begin
   for named in
     select u.id from (
       select m.m[1]::uuid as id, m.n
-      from regexp_matches(body, '(?<![[:alnum:]])@\[[^]\n\r]{1,40}\]\(([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\)', 'g') with ordinality as m (m, n)
+      from regexp_matches(body, '(?<![A-Za-z0-9])@\[[^]\n\r]{1,40}\]\(([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\)', 'g') with ordinality as m (m, n)
     ) u group by u.id order by min(u.n) limit 5
   loop
     if exists (select 1 from characters c where c.id = named and c.debuted_at is not null) then

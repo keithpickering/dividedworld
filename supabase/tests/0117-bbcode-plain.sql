@@ -6528,6 +6528,9 @@ http://a.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
     ($f$mention: a mention reads as @ and its typed name$f$, $f$hi @[Pipewrench II](3f2504e0-4f89-41d3-9a0c-0305e82c3301) there$f$, $f$hi @Pipewrench II there$f$, null, null, null, null, null, null),
     ($f$mention: at the very start of the body$f$, $f$@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)$f$, $f$@x$f$, null, null, null, null, null, null),
     ($f$mention: an @ after a letter is text$f$, $f$me@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)$f$, $f$me@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)$f$, null, null, null, null, null, null),
+    ($f$mention: an @ after a non-ASCII letter is a mention (the rule is ASCII letters and digits, stated without a locale)$f$, $f$é@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)$f$, $f$é@x$f$, null, null, null, null, null, null),
+    ($f$mention: an @ after a non-ASCII digit is a mention$f$, $f$²@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)$f$, $f$²@x$f$, null, null, null, null, null, null),
+    ($f$mention: an @ after an ASCII digit is text$f$, $f$7@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)$f$, $f$7@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)$f$, null, null, null, null, null, null),
     ($f$mention: an empty name is text$f$, $f$@[](3f2504e0-4f89-41d3-9a0c-0305e82c3301)$f$, $f$@[](3f2504e0-4f89-41d3-9a0c-0305e82c3301)$f$, null, null, null, null, null, null),
     ($f$mention: a 41-character name is text$f$, $f$@[nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn](3f2504e0-4f89-41d3-9a0c-0305e82c3301)$f$, $f$@[nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn](3f2504e0-4f89-41d3-9a0c-0305e82c3301)$f$, null, null, null, null, null, null),
     ($f$mention: a name with a line break is text$f$, $f$@[a

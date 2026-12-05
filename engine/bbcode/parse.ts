@@ -56,7 +56,7 @@
  *   Text that fails stays text, so `javascript:` and `data:` are never linked. Its words are kept in the visible text.
  * - `@[NAME](UUID)` is a `mention` leaf (a character named in the words): `NAME` is 1 to `NAME_MAX_LENGTH` characters with no `]`, line
  *   break or carriage return, `UUID` is well-formed (case ignored, and the node holds it lowercase), and the `@` stands at the start of
- *   the text or after a character that is not a letter or digit (Unicode), so `me@[x](...)` is text. It is read in the main pass at
+ *   the text or after a character that is not an ASCII letter or digit (`[A-Za-z0-9]`), so `me@[x](...)` is text and `é@[x](...)` is a mention. It is read in the main pass at
  *   the `[` after the `@`, before that `[` is a tag opener, so `@[b](...)` is a mention and never bold. While a link or an inline
  *   spoiler is open it is text, and the raw tags never reach it. Anything that fails the grammar stays text, as written.
  *   `mentionIds` reads the same grammar from a body without the tree (the distinct lowercase ids, in order of first appearance,
@@ -181,17 +181,21 @@ export function colorHex(color: string): string | null {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** From a `[`: the name (code points, as the database counts characters) and the UUID, in the groups of `UUID`'s own shape. */
-const MENTION_REST = `\\[([^\\]\\n\\r]{1,${NAME_MAX_LENGTH}})\\]\\(([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\)`;
-const MENTION_AT = new RegExp(MENTION_REST, 'iuy');
-const MENTION_SCAN = new RegExp(`(?<![\\p{L}\\p{N}])@${MENTION_REST}`, 'giu');
-/** Whether the text read so far ends in a letter or digit (Unicode): the character before a mention's `@` may not be one. */
-function endsInWordChar(input: string, at: number): boolean {
-  return at >= 1 && /[\p{L}\p{N}]$/u.test(input.slice(Math.max(0, at - 2), at));
+const MENTION_REST = `\\[([^\\]\\n\\r]{1,${NAME_MAX_LENGTH}})\\]\\(([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\\)`;
+const MENTION_AT = new RegExp(MENTION_REST, 'uy');
+/* No `i` flag: under `iu`, `[A-Za-z]` would also match U+017F and U+212A, which fold to `s` and `k`; the hex classes above are written in both cases for the same reason. */
+const MENTION_SCAN = new RegExp(`(?<![A-Za-z0-9])@${MENTION_REST}`, 'gu');
+/**
+ * Whether the text read so far ends in an ASCII letter or digit: the character before a mention's `@` may not be one. The set is `[A-Za-z0-9]` and no wider because the SQL twin
+ * (0480_mentions.sql) must state the same set without a locale: Postgres's `[[:alnum:]]` follows the database's locale, so `é` would be a letter in one database and not in another.
+ */
+function endsInAsciiWordChar(input: string, at: number): boolean {
+  return at >= 1 && /[A-Za-z0-9]/.test(input.charAt(at - 1));
 }
 /**
  * The distinct ids (lowercase) of the mentions a body holds, in order of first appearance, read without a tree: the parser's mention grammar as one scan, with the `@`'s
- * rule as a look-behind (no letter or digit before it). It does not know `[code]`, a link or a spoiler, so it finds what the database's `write_mentions` finds
- * (`(?<![[:alnum:]])@\\[[^]\\n\\r]{1,40}\\]\\(<uuid>\\)`); a name that is not a well-formed UUID is skipped. It does not cap the list: a caller does.
+ * rule as a look-behind (no ASCII letter or digit before it). It does not know `[code]`, a link or a spoiler, so it finds what the database's `write_mentions` finds
+ * (`(?<![A-Za-z0-9])@\\[[^]\\n\\r]{1,40}\\]\\(<uuid>\\)`); a name that is not a well-formed UUID is skipped. It does not cap the list: a caller does.
  */
 export function mentionIds(body: string): string[] {
   const ids = new Set<string>();
@@ -672,8 +676,8 @@ export function parse(input: string, spans?: QuoteSpan[], forged?: ReadonlySet<s
   for (;;) {
     const i = input.indexOf('[', pos);
     if (i === -1) break;
-    /* A mention is read first, where the `@` before this `[` is the last of the text gathered so far, no letter or digit stands before it, and no link or inline spoiler is open. */
-    if (i > textStart && input.charCodeAt(i - 1) === 64 && openUrls === 0 && openISpoilers === 0 && !endsInWordChar(input, i - 1)) {
+    /* A mention is read first, where the `@` before this `[` is the last of the text gathered so far, no ASCII letter or digit stands before it, and no link or inline spoiler is open. */
+    if (i > textStart && input.charCodeAt(i - 1) === 64 && openUrls === 0 && openISpoilers === 0 && !endsInAsciiWordChar(input, i - 1)) {
       MENTION_AT.lastIndex = i;
       const m = MENTION_AT.exec(input);
       if (m) {
