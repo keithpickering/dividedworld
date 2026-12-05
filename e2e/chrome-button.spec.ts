@@ -54,6 +54,24 @@ test.describe('forced colors', () => {
   });
 });
 
+test.describe('forced colors and a theme\'s glyph disc (the period-themes plan, review focus)', () => {
+  test.use({ viewport: { width: 1280, height: 900 }, forcedColors: 'active' });
+
+  test('a button\'s glyph paints no disc even where a theme sets one', async ({ page }) => {
+    await openThread(page);
+    await page.evaluate(() => {
+      const s = document.documentElement.style;
+      s.setProperty('--kb-button-glyph', 'inline-grid');
+      s.setProperty('--kb-button-disc-bg', 'radial-gradient(#444, #000)');
+      s.setProperty('--kb-button-disc-edge', '#000');
+    });
+    const glyph = page.getByRole('button', { name: 'Preview' }).locator('.kb-button-glyph');
+    const look = await glyph.evaluate((e) => { const c = getComputedStyle(e); return { image: c.backgroundImage, edge: c.borderTopWidth }; });
+    expect(look.image, 'no disc gradient').toBe('none');
+    expect(look.edge, 'no disc edge (the system forces a border\'s color, so its width goes)').toBe('0px');
+  });
+});
+
 test.describe('aria-disabled', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 

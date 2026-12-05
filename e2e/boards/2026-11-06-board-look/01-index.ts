@@ -21,6 +21,7 @@
  *    higher than the board draws it (y 25, the board's 35), and nothing under the banner moves (the owner's word of 2026-11-23).
  */
 import type { BoardManifest } from '../../board-match.ts';
+import { DESK_MAST } from '../../house-masthead.ts';
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/01-index',
@@ -29,10 +30,10 @@ const manifest: BoardManifest = {
   landmarks: [
     { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', buildFamily: 'Verdana', buildSpacing: -0.62, buildShift: { y: -4, width: -53.91, height: 6.19 } },
     { id: 'tagline', role: 'text', name: 'dw.gripe', box: 'none' },
-    { id: 'nav', role: 'navigation', name: 'Boards', buildName: 'Main', type: false, buildShift: { y: 14.69 } },
-    { id: 'nav-index', role: 'link', name: 'Index', within: 'nav', box: 'position', buildShift: { y: 14.69 } },
-    { id: 'nav-general', role: 'link', name: 'General', within: 'nav', box: 'position', buildShift: { y: 14.69 } },
-    { id: 'nav-system', role: 'link', name: 'Staff Announcements', within: 'nav', box: 'position', type: false, buildShift: { x: 638.05, y: 14.69 } },
+    { id: 'nav', role: 'navigation', name: 'Boards', buildName: 'Main', type: false, buildShift: { y: DESK_MAST } },
+    { id: 'nav-index', role: 'link', name: 'Index', within: 'nav', box: 'position', buildShift: { y: DESK_MAST } },
+    { id: 'nav-general', role: 'link', name: 'General', within: 'nav', box: 'position', buildShift: { y: DESK_MAST } },
+    { id: 'nav-system', role: 'link', name: 'Staff Announcements', within: 'nav', box: 'position', type: false, buildShift: { x: 638.05, y: DESK_MAST } },
     { id: 'title', role: 'heading', name: 'Index', buildShift: { y: 14.56 } },
     { id: 'boards', role: 'table', name: 'Boards', type: false, buildShift: { y: 14.56, height: 341.5 } },
     { id: 'head-board', role: 'columnheader', name: 'Board', within: 'boards', buildShift: { y: 14.56 } },

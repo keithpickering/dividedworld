@@ -3,7 +3,10 @@
  * grid, as the old board tiled them: a near-black cap with a faint glow, a deep-blue spot on its crown with a glint along its edge,
  * a big round one in front and two at its sides, over a wide grey-navy face with two upright eyes and a smile, drawn as an SVG
  * written into this file (one mushroom in a 156 by 186 tile), never a sprite and never a fetch, royal-blue panels with pale-blue text, a teal
- * bar, yellow links in the boards' bar, and column heads in the old grid-of-squares texture. Dark only, so it sets its tokens on :root and
+ * bar, yellow links in the boards' bar, and column heads in the old grid-of-squares texture. The period-themes design
+ * (docs/plans/2026-12-05-period-themes-design.md) adds a level strip of riveted blocks along the foot, with stacked blocks, a mushroom
+ * and floating blocks at the right edge; Bungee lettering in red with a white edge; a bronze block at the left of the heads; beveled,
+ * riveted buttons in Silkscreen; and mushroom folders, lit and dim, with a flame for hot. Dark only, so it sets its tokens on :root and
  * in both dark blocks alike (the board look design, section 1). The game's own pieces keep the house theme's colors.
  */
 :root {
@@ -101,6 +104,7 @@
   --kb-tag-bg: #18268a;
   --kb-mini-bg: #101c70;
   --kb-mini-rule: #7f9cf0;
+  /* Fan Site, period-themes plan: the Bungee logo, the level strip, beveled Silkscreen buttons and mushroom folders. */
   --kb-font-logo: Bungee, Impact, "Arial Black", sans-serif;
   --kb-logo-weight: 400;
   --kb-logo-edge-width: 4px;

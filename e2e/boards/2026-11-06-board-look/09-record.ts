@@ -23,6 +23,9 @@ const manifest: BoardManifest = {
   board: '2026-11-06-board-look/09-record',
   size: { width: 1440, height: 1000 },
   build: { story: 'boards-10-record--record' },
+  // The kind pills stand in a row under 'kinds' (origin), each placed by the widths of those before it, so House's pill padding moves the later ones:
+  // Class statements now stands -0.23px from where the board draws it (it stood +10px before House), and Seasons +11.09px (it stood +21.8px). Both
+  // are the measured stand from the comparison's report, not derived.
   landmarks: [
     { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', buildFamily: 'Verdana', buildSpacing: -0.62, buildShift: { y: -4, width: -53.91, height: 6.19 } },
     { id: 'crumb-index', role: 'link', name: 'Index', nth: 1, buildNth: 1, buildShift: { y: 22.81 } },
@@ -33,8 +36,8 @@ const manifest: BoardManifest = {
     { id: 'kind-posts', role: 'link', name: 'Posts', within: 'kinds', origin: 'kinds', buildSize: BUTTON_SIZE },
     { id: 'kind-spins', role: 'link', name: 'Spins', within: 'kinds', origin: 'kinds', buildSize: BUTTON_SIZE },
     { id: 'kind-cards', role: 'link', name: 'Cards', within: 'kinds', origin: 'kinds', buildSize: BUTTON_SIZE },
-    { id: 'kind-class', role: 'link', name: 'Class statements', within: 'kinds', origin: 'kinds', buildSize: BUTTON_SIZE, buildShift: { x: 10 - 10.23, width: 11.8 } },
-    { id: 'kind-seasons', role: 'link', name: 'Seasons', within: 'kinds', origin: 'kinds', buildSize: BUTTON_SIZE, buildShift: { x: 21.8 - 10.71, width: 5 } },
+    { id: 'kind-class', role: 'link', name: 'Class statements', within: 'kinds', origin: 'kinds', buildSize: BUTTON_SIZE, buildShift: { x: -0.23, width: 11.8 } },
+    { id: 'kind-seasons', role: 'link', name: 'Seasons', within: 'kinds', origin: 'kinds', buildSize: BUTTON_SIZE, buildShift: { x: 11.09, width: 5 } },
     { id: 'note', role: 'text', name: 'Its Acts with its reveals, announced Turns and season reveal posts, newest first.', buildName: 'Its Acts with its reveals, announced Turns and past seasons, newest first.', box: 'position', type: false, buildShift: { y: 61.81 } },
     { id: 'record', role: 'table', name: 'Public record, newest first', type: false, box: 'position', buildShift: { y: 65.56 } },
     { id: 'record-when', role: 'columnheader', name: 'When', within: 'record', origin: 'record' },

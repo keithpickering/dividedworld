@@ -5,6 +5,10 @@
  * light, and again for a player who chose dark. The gradients are the Silver band behind the column heads, the section
  * bars, the banner, the boards' bar and the Chrome buttons (docs/research/2026-11-06-board-look/gen.mjs). The orbs are
  * the six from the owner's TTYD pen (docs/research/2026-10-29-screens/).
+ *
+ * House: Factory (docs/plans/2026-12-05-period-themes-design.md) gives it a period's chrome without a color: pinstripes and a
+ * swoosh behind an italic Verdana wordmark whose second word is lighter; gloss bars with rounded 9px top corners and pinstripes;
+ * gel pills holding a dark round glyph disc; black, white and grays only; and a masthead with 12px of padding.
  */
 :root {
   --kb-fg: #000;
@@ -105,6 +109,9 @@
   --kb-button-primary-fg: #fff;
   --kb-button-hover-bg: linear-gradient(#ffffff 0%, #ececec 48%, #cacaca 52%, #f4f4f4 100%);
   --kb-button-hover-fg: #111;
+  --kb-button-primary-hover-bg: linear-gradient(#727272, #555555 50%, #444444 51%, #383838);
+  --kb-button-primary-hover-fg: #fff;
+  /* House: Factory (period-themes plan): the wordmark, the heads' pinstripes, the gel pills and their glyph discs. */
   --kb-button-disc-bg: radial-gradient(circle at 35% 30%, #707070, #1a1a1a 70%);
   --kb-button-disc-edge: #000;
   --kb-font-logo: Verdana, Geneva, "DejaVu Sans", sans-serif;
@@ -123,8 +130,6 @@
   --kb-button-disc-size: 1.5em;
   --kb-button-disc-radius: 999px;
   --kb-button-disc-fg: #fff;
-  --kb-button-primary-hover-bg: linear-gradient(#727272, #555555 50%, #444444 51%, #383838);
-  --kb-button-primary-hover-fg: #fff;
   --kb-badge-a: #3a3a3a;
   --kb-badge-a-fg: #fff;
   --kb-badge-b: #e8e8e8;
@@ -200,6 +205,9 @@
     --kb-button-primary-fg: #fff;
     --kb-button-hover-bg: linear-gradient(#6e6e6e 0%, #505050 48%, #363636 52%, #484848 100%);
     --kb-button-hover-fg: #fff;
+    --kb-button-primary-hover-bg: linear-gradient(#6e6e6e, #505050 50%, #3c3c3c 51%, #2e2e2e);
+    --kb-button-primary-hover-fg: #fff;
+    /* House: Factory (period-themes plan): the wordmark, the heads' pinstripes, the gel pills and their glyph discs. */
     --kb-button-disc-bg: radial-gradient(circle at 35% 30%, #8a8a8a, #0a0a0a 70%);
     --kb-button-disc-edge: #000;
     --kb-font-logo: Verdana, Geneva, "DejaVu Sans", sans-serif;
@@ -218,8 +226,6 @@
     --kb-button-disc-size: 1.5em;
     --kb-button-disc-radius: 999px;
     --kb-button-disc-fg: #fff;
-    --kb-button-primary-hover-bg: linear-gradient(#6e6e6e, #505050 50%, #3c3c3c 51%, #2e2e2e);
-    --kb-button-primary-hover-fg: #fff;
     --kb-badge-a: #e8e8e8;
     --kb-badge-a-fg: #000;
     --kb-badge-b: #2a2a2a;
@@ -294,6 +300,9 @@
   --kb-button-primary-fg: #fff;
   --kb-button-hover-bg: linear-gradient(#6e6e6e 0%, #505050 48%, #363636 52%, #484848 100%);
   --kb-button-hover-fg: #fff;
+  --kb-button-primary-hover-bg: linear-gradient(#6e6e6e, #505050 50%, #3c3c3c 51%, #2e2e2e);
+  --kb-button-primary-hover-fg: #fff;
+  /* House: Factory (period-themes plan): the wordmark, the heads' pinstripes, the gel pills and their glyph discs. */
   --kb-button-disc-bg: radial-gradient(circle at 35% 30%, #8a8a8a, #0a0a0a 70%);
   --kb-button-disc-edge: #000;
   --kb-font-logo: Verdana, Geneva, "DejaVu Sans", sans-serif;
@@ -312,8 +321,6 @@
   --kb-button-disc-size: 1.5em;
   --kb-button-disc-radius: 999px;
   --kb-button-disc-fg: #fff;
-  --kb-button-primary-hover-bg: linear-gradient(#6e6e6e, #505050 50%, #3c3c3c 51%, #2e2e2e);
-  --kb-button-primary-hover-fg: #fff;
   --kb-badge-a: #e8e8e8;
   --kb-badge-a-fg: #000;
   --kb-badge-b: #2a2a2a;

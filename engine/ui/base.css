@@ -348,6 +348,13 @@ canvas[data-kb-landing='page'] {
     border-width: 2px;
   }
 
+  /* A theme's disc is a color the system's palette replaces, so no disc is painted; the glyph stays in the label. */
+  .kb-button-glyph {
+    background: none;
+    /* The system forces a border's color even when it is transparent, so the edge is taken away; the box is border-box and keeps its size. */
+    border-width: 0;
+  }
+
   .kb-button[aria-expanded='true'],
   .kb-button[aria-pressed='true'],
   .kb-button[aria-current]:not([aria-current='false']) {

@@ -20,6 +20,7 @@
  *  - The build's nav is a boards button where the board draws one; the banner and the crumb stand lower than the board draws them, as in 03-phone and 07-phone.
  */
 import type { BoardManifest } from '../../board-match.ts';
+import { PHONE_MAST } from '../../house-masthead.ts';
 
 const SCREEN = -414;
 /** The Group row's room on the phone, in px: its label over its value. */
@@ -30,22 +31,22 @@ const manifest: BoardManifest = {
   size: { width: 390, height: 844 },
   build: { story: 'boards-11-move-notice--move-notice' },
   landmarks: [
-    { id: 'title', role: 'heading', name: 'Pointless Toast Palace', box: 'position', buildShift: { y: 60.8 - 11.42 + 20 } },
-    { id: 'notice', role: 'table', name: '', buildName: 'Announcement from The Director', type: false, buildShift: { y: 90.4 - 11.4 + 20, height: 14.5 } },
+    { id: 'title', role: 'heading', name: 'Pointless Toast Palace', box: 'position', buildShift: { y: 60.8 + PHONE_MAST } },
+    { id: 'notice', role: 'table', name: '', buildName: 'Announcement from The Director', type: false, buildShift: { y: 90.4 + PHONE_MAST, height: 14.5 } },
     { id: 'notice-band', role: 'text', name: 'Announcement from The Director', within: 'notice', origin: 'notice', box: 'position', buildShift: { y: 14.2 } },
     { id: 'notice-boss', role: 'link', name: 'The Director', within: 'notice', origin: 'notice', buildShift: { y: 14.2 } },
-    { id: 'start', role: 'button', name: 'Start a thread', box: 'position', buildShift: { y: 104.9 - 11.4 + 20 } },
+    { id: 'start', role: 'button', name: 'Start a thread', box: 'position', buildShift: { y: 104.9 + PHONE_MAST } },
   ],
   also: [{
     name: 'staff',
     build: { story: 'boards-14-staff--staff' },
     landmarks: [
-      { id: 'title', role: 'heading', name: 'The Director', box: 'position', buildShift: { x: SCREEN, y: 52.6 - 11.47 + 20 } },
-      { id: 'fact-interests', role: 'rowheader', name: 'Interests', box: 'position', buildShift: { x: SCREEN, y: 73.5 + GROUP_ROW - 11.44 + 20 } },
-      { id: 'fact-mood', role: 'rowheader', name: 'Current mood', buildName: 'Current Mood', box: 'position', buildShift: { x: SCREEN, y: 73.5 + GROUP_ROW - 11.44 + 20 } },
-      { id: 'fact-career', role: 'rowheader', name: 'Career', box: 'position', buildShift: { x: SCREEN, y: 73.5 + GROUP_ROW - 11.44 + 20 } },
-      { id: 'fact-posts', role: 'rowheader', name: 'Posts', box: 'position', buildShift: { x: SCREEN, y: 73.5 + GROUP_ROW - 11.44 + 20 } },
-      { id: 'fact-joined', role: 'rowheader', name: 'Joined', box: 'position', buildShift: { x: SCREEN, y: 73.5 + GROUP_ROW - 11.44 + 20 } },
+      { id: 'title', role: 'heading', name: 'The Director', box: 'position', buildShift: { x: SCREEN, y: 52.6 + PHONE_MAST } },
+      { id: 'fact-interests', role: 'rowheader', name: 'Interests', box: 'position', buildShift: { x: SCREEN, y: 73.5 + GROUP_ROW + PHONE_MAST } },
+      { id: 'fact-mood', role: 'rowheader', name: 'Current mood', buildName: 'Current Mood', box: 'position', buildShift: { x: SCREEN, y: 73.5 + GROUP_ROW + PHONE_MAST } },
+      { id: 'fact-career', role: 'rowheader', name: 'Career', box: 'position', buildShift: { x: SCREEN, y: 73.5 + GROUP_ROW + PHONE_MAST } },
+      { id: 'fact-posts', role: 'rowheader', name: 'Posts', box: 'position', buildShift: { x: SCREEN, y: 73.5 + GROUP_ROW + PHONE_MAST } },
+      { id: 'fact-joined', role: 'rowheader', name: 'Joined', box: 'position', buildShift: { x: SCREEN, y: 73.5 + GROUP_ROW + PHONE_MAST } },
     ],
   }],
 };
