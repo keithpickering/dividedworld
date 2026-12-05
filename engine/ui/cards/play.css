@@ -251,7 +251,6 @@
 
 /* "N of 5" under the Who list: a small condensed muted line. */
 .kb-play .kb-play-who-count {
-  font-family: var(--kb-glass-font-display);
   font-stretch: condensed;
   font-size: var(--kb-glass-type-body-size);
   letter-spacing: var(--kb-glass-tracking-open);
@@ -549,10 +548,8 @@
 }
 
 .kb-play-total dd {
-  font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-type-subhead-size);
-  font-weight: var(--kb-glass-weight-display);
-  line-height: var(--kb-glass-leading-solid);
+  font: var(--kb-glass-type-subhead);
+  font-variant-numeric: tabular-nums;
   color: var(--kb-glass-salty-text);
 }
 
@@ -583,8 +580,12 @@
 }
 
 .kb-play .kb-play-fine {
-  font-weight: var(--kb-glass-weight-quiet);
   line-height: var(--kb-glass-leading-open);
+}
+
+/* A note in the display face (the who-count) takes the face's own weight from its class, not the quiet one. */
+.kb-play .kb-play-fine:not(.kb-glass-display-face) {
+  font-weight: var(--kb-glass-weight-quiet);
 }
 
 /* The status for a wallet that cannot pay is empty until it is needed. */

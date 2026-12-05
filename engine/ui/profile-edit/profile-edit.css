@@ -327,10 +327,7 @@
 
 .kb-glass .kb-profile-edit .kb-heading {
   margin: var(--kb-glass-space-l) 0 0;
-  font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-type-heading-size);
-  font-weight: var(--kb-glass-weight-display);
-  line-height: var(--kb-glass-leading-solid);
+  font: var(--kb-glass-type-heading);
   text-transform: uppercase;
   color: var(--kb-glass-text);
 }

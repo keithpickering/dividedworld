@@ -960,10 +960,7 @@ button.kb-hud-secret:focus-visible {
 }
 
 .kb-hud-alerts-word {
-  font-family: var(--kb-glass-font-display);
   font-size: var(--kb-glass-type-lead-size);
-  /* Anton has the one weight; a link inherits the page's 600, which no face is loaded at. */
-  font-weight: var(--kb-glass-weight-display);
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
@@ -1006,7 +1003,6 @@ button.kb-hud-secret:focus-visible {
   visibility: hidden;
   white-space: nowrap;
   pointer-events: none;
-  font-family: var(--kb-glass-font-display);
   text-transform: uppercase;
 }
 
@@ -1034,9 +1030,7 @@ button.kb-hud-secret:focus-visible {
 
 .kb-hud-menu > span,
 .kb-hud-hand > span:first-child {
-  font-family: var(--kb-glass-font-display);
   font-size: var(--kb-glass-type-lead-size);
-  font-weight: var(--kb-glass-weight-display);
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
@@ -1085,10 +1079,14 @@ button.kb-hud-secret:focus-visible {
 .kb-hud-hand-count {
   padding: 0 var(--kb-glass-space-xs);
   font-size: var(--kb-glass-type-read-size);
-  font-weight: var(--kb-glass-weight-strong);
   line-height: var(--kb-glass-leading-snug);
   color: var(--kb-glass-salty-text);
   background: var(--kb-glass-ink-salty);
+}
+
+/* The count is in the body face at its strong weight; on the phone Hud.tsx gives it the display face class, which sets the face and its weight instead. */
+.kb-hud-hand-count:not(.kb-glass-display-face) {
+  font-weight: var(--kb-glass-weight-strong);
 }
 
 .kb-hud-make {
@@ -1097,8 +1095,6 @@ button.kb-hud-secret:focus-visible {
   align-items: center;
   min-height: 52px;
   padding: 0 var(--kb-glass-space-l);
-  font-family: var(--kb-glass-font-display);
-  font-weight: var(--kb-glass-weight-display);
   font-size: var(--kb-glass-type-lead-size);
   text-transform: uppercase;
   text-decoration: none;
@@ -1879,9 +1875,7 @@ button.kb-hud-secret:focus-visible {
   align-items: center;
   overflow: hidden;
   overflow-wrap: anywhere;
-  font-family: var(--kb-glass-font-display);
   font-size: max(var(--kb-glass-type-label-size), calc(var(--kb-glass-type-subhead-size) * var(--kb-hud-pick-fit, 1)));
-  font-weight: var(--kb-glass-weight-display);
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: 0;
   text-transform: uppercase;
@@ -1978,9 +1972,7 @@ button.kb-hud-secret:focus-visible {
 
 :where(:root[data-kb-layout='phone']) .kb-hud-hand-count {
   padding: 0;
-  font-family: var(--kb-glass-font-display);
   font-size: var(--kb-glass-type-body-size);
-  font-weight: var(--kb-glass-weight-display);
   color: inherit;
   background: none;
 }
@@ -2125,7 +2117,6 @@ button.kb-hud-secret:focus-visible {
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-hand > span.kb-hud-hand-armed:first-child {
-  font-family: var(--kb-glass-font-display);
   font-size: var(--kb-glass-type-label-size);
   /* The mapping gives `snug` for 1.1, and `snug` overflows glass-layout at 200% on the phone, so the lines stay solid. */
   line-height: var(--kb-glass-leading-solid);

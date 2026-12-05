@@ -50,10 +50,7 @@
 
 .kb-season-item h3 {
   margin: 0;
-  font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-type-heading-size);
-  font-weight: var(--kb-glass-weight-display);
-  line-height: var(--kb-glass-leading-solid);
+  font: var(--kb-glass-type-heading);
   letter-spacing: var(--kb-glass-tracking-hair);
   text-transform: uppercase;
   color: var(--kb-glass-text);
@@ -128,9 +125,7 @@
 .kb-season-name {
   display: block;
   margin: var(--kb-glass-space-2xs) 0;
-  font-family: var(--kb-glass-font-display);
   font-size: var(--kb-glass-type-title-size);
-  font-weight: var(--kb-glass-weight-display);
   line-height: var(--kb-glass-leading-solid);
   text-transform: uppercase;
 }

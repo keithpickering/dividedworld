@@ -135,9 +135,9 @@
 }
 
 .kb-vending-sum b {
-  font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-type-subhead-size);
-  font-weight: var(--kb-glass-weight-display);
+  font: var(--kb-glass-type-subhead);
+  font-variant-numeric: inherit;
+  line-height: normal;
   color: var(--kb-glass-ready);
 }
 
@@ -188,8 +188,6 @@
 }
 
 .kb-vending-hand-word {
-  font-family: var(--kb-glass-font-display);
-  font-weight: var(--kb-glass-weight-display);
   font-size: var(--kb-glass-type-lead-size);
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-open);
@@ -243,10 +241,8 @@
  */
 .kb-vending-sign {
   white-space: nowrap;
-  font-family: var(--kb-glass-font-display);
-  font-weight: var(--kb-glass-weight-display);
+  font: var(--kb-glass-type-headline);
   font-size: min(var(--kb-glass-type-headline-size), calc(100cqw / (var(--kb-sign-chars, 12) * 0.55)));
-  line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
 }
@@ -347,9 +343,7 @@ button.kb-vending-slot {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-type-headline-size);
-  line-height: var(--kb-glass-leading-solid);
+  font: var(--kb-glass-type-headline);
 }
 
 /* ---- the control panel ---- */
@@ -412,7 +406,6 @@ button.kb-vending-slot {
   padding: var(--kb-glass-space-xs) 0;
   border: 0;
   font: inherit;
-  font-weight: var(--kb-glass-weight-display);
   letter-spacing: normal;
   text-transform: none;
   cursor: pointer;
@@ -453,7 +446,6 @@ button.kb-vending-slot {
 
 .kb-vending-buy-word {
   display: block;
-  font-family: var(--kb-glass-font-display);
   font-size: var(--kb-glass-type-title-size);
   line-height: var(--kb-glass-leading-solid);
   text-transform: uppercase;
@@ -581,10 +573,8 @@ button.kb-vending-slot {
 
 .kb-vending-about-price {
   margin: 0;
-  font-family: var(--kb-glass-font-display);
-  font-weight: var(--kb-glass-weight-display);
-  font-size: var(--kb-glass-type-subhead-size);
-  line-height: var(--kb-glass-leading-solid);
+  font: var(--kb-glass-type-subhead);
+  font-variant-numeric: tabular-nums;
 }
 
 .kb-vending-about-body[data-kb-alignment='sweet'] .kb-vending-about-price {
@@ -615,10 +605,7 @@ button.kb-vending-slot {
 /* One block, as the board draws it (no price shares its row). */
 .kb-vending-empty-line-row {
   margin: 0;
-  font-family: var(--kb-glass-font-display);
-  font-weight: var(--kb-glass-weight-display);
-  font-size: var(--kb-glass-type-subhead-size);
-  line-height: var(--kb-glass-leading-solid);
+  font: var(--kb-glass-type-subhead);
   text-transform: uppercase;
   color: var(--kb-glass-ready-text);
 }
@@ -865,10 +852,7 @@ button.kb-vending-slot[aria-disabled='true'] {
   padding: 0 0 var(--kb-glass-space-3xs);
   text-align: left;
   caption-side: top;
-  font-family: var(--kb-glass-font-display);
-  font-weight: var(--kb-glass-weight-display);
-  font-size: var(--kb-glass-type-heading-size);
-  line-height: var(--kb-glass-leading-solid);
+  font: var(--kb-glass-type-heading);
   text-transform: uppercase;
   color: var(--kb-glass-text-hi);
 }

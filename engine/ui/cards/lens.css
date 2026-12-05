@@ -683,9 +683,7 @@
   padding: 0 var(--kb-glass-space-m) var(--kb-glass-space-2xs);
   border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-text) 30%, transparent);
   color: var(--kb-glass-text-2);
-  font-family: var(--kb-glass-font-display);
   font-size: var(--kb-glass-type-label-size);
-  font-weight: var(--kb-glass-weight-display);
   line-height: var(--kb-glass-leading-snug);
   letter-spacing: var(--kb-lens-caps);
   text-transform: uppercase;
