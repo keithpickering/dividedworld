@@ -1,6 +1,6 @@
 /**
  * Present For You's own rules (docs/plans/2026-11-27-season-two-cards-design.md, sections 1.4 and 6): a Pepperoni uncommon Move on a post that wraps a second Move, one box to a
- * post, face up only, sold at 1.50, with nothing configured on the box and nothing more to play than what the gift costs (which is charged beside it, never inside its play). No persona
+ * post, face up only, sold at 1.50, with only its wrapping configured on the box and nothing more to play than what the gift costs (which is charged beside it, never inside its play). No persona
  * gives one, and what the board sees of a box never names the card inside.
  */
 import { test } from 'node:test';
@@ -24,13 +24,26 @@ test('Present For You is a Pepperoni uncommon Move on a post that wraps a card, 
   assert.equal(faceUpOnly(presentForYou), true, 'a box is given in the open');
 });
 
-test('the box takes no configuration and costs nothing more to play; the gift\'s price is charged beside it', () => {
+test('the box takes its wrapping and costs nothing more to play; the gift\'s price is charged beside it', () => {
   const first = decidePlay(presentForYou as CardRules, settings, on('Some words'), [], {}, '');
   assert.equal(first.ok, true);
   assert.equal(first.ok && first.value.price, 0);
-  assert.deepEqual(presentForYou.validateConfig({ anything: 1 }), { ok: true, value: {} });
+  assert.deepEqual(presentForYou.validateConfig({ anything: 1 }), { ok: true, value: { paper: 'cherry', ribbon: 'gold' } });
   const live = [{ card: 'present-for-you', act: 'h1' }];
   assert.deepEqual(decidePlay(presentForYou as CardRules, settings, on('Some words'), live, {}, ''), { ok: false, why: 'this post already carries that card' });
+});
+
+test('the wrapping: absent keys take the defaults, present keys must be listed, extras are dropped', () => {
+  const cherryGold = { ok: true, value: { paper: 'cherry', ribbon: 'gold' } };
+  assert.deepEqual(presentForYou.validateConfig({}), cherryGold);
+  assert.deepEqual(presentForYou.validateConfig({ paper: 'forest' }), { ok: true, value: { paper: 'forest', ribbon: 'gold' } });
+  assert.deepEqual(presentForYou.validateConfig({ ribbon: 'sky' }), { ok: true, value: { paper: 'cherry', ribbon: 'sky' } });
+  assert.deepEqual(presentForYou.validateConfig({ paper: 'forest', ribbon: 'sky' }), { ok: true, value: { paper: 'forest', ribbon: 'sky' } });
+  assert.deepEqual(presentForYou.validateConfig({ paper: 'plaid' }), { ok: false, why: 'no paper "plaid" in the wrapping' });
+  assert.deepEqual(presentForYou.validateConfig({ ribbon: 7 }), { ok: false, why: 'no ribbon "7" in the wrapping' });
+  assert.deepEqual(presentForYou.validateConfig(null), cherryGold);
+  assert.deepEqual(presentForYou.validateConfig('x'), cherryGold);
+  assert.deepEqual(presentForYou.validateConfig({ paper: 'forest', ribbon: 'sky', bow: 'big' }), { ok: true, value: { paper: 'forest', ribbon: 'sky' } });
 });
 
 test('no persona gives one, and the instance as a whole still holds together', () => {
