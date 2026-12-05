@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { BBCODE_TAGS, MAX_DEPTH, MAX_TAG, MAX_URL_LENGTH, parse as parseInput, safeHref, safeImageSrc } from './parse.ts';
+import { BBCODE_TAGS, MAX_DEPTH, MAX_TAG, MAX_URL_LENGTH, MENTION_SCAN, parse as parseInput, safeHref, safeImageSrc } from './parse.ts';
 import type { BbNode, QuoteSpan, TextSpan } from './parse.ts';
 import { visibleText } from './visible.ts';
 
@@ -1202,4 +1202,65 @@ test('texts: asking for spans keeps the parse linear', () => {
   const ms = performance.now() - started;
   assert.ok(ms < 3000, `took ${ms}ms`);
   assert.equal(texts.size, textNodes(tree).length);
+});
+
+/* Mentions: `@[NAME](UUID)`, the grammar of docs/plans/2026-12-05-mentions-plan.md. */
+const MID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+const mention = (name: string, id = MID): BbNode => ({ type: 'mention', id, name });
+
+test('a mention is a leaf with the id lowercased and the name as typed', () => {
+  assert.deepEqual(parseInput(`hi @[Pipewrench II](${MID}) there`), [text('hi '), mention('Pipewrench II'), text(' there')]);
+  assert.deepEqual(parseInput(`@[x](${MID})`), [mention('x')]);
+  assert.deepEqual(parseInput(`@[x](${MID.toUpperCase()})`), [mention('x')]);
+});
+
+test('a mention needs an @ at the text start or after a character that is not a letter or digit', () => {
+  assert.deepEqual(parseInput(`me@[x](${MID})`), [text(`me@[x](${MID})`)]);
+  assert.deepEqual(parseInput(`é@[x](${MID})`), [text(`é@[x](${MID})`)]);
+  assert.deepEqual(parseInput(`7@[x](${MID})`), [text(`7@[x](${MID})`)]);
+  assert.deepEqual(parseInput(`(@[x](${MID})`), [text('('), mention('x')]);
+  assert.deepEqual(parseInput(`[b]@[x](${MID})[/b]`), [{ type: 'bold', children: [mention('x')] }]);
+  assert.deepEqual(parseInput(`@[x](${MID})@[y](${MID})`), [mention('x'), mention('y')]);
+});
+
+test('what fails the grammar stays text as written', () => {
+  const bad = (body: string) => assert.deepEqual(parseInput(body), [text(body)], body);
+  bad(`@[](${MID})`);
+  bad(`@[${'n'.repeat(41)}](${MID})`);
+  bad(`@[a\nb](${MID})`);
+  bad(`@[a\rb](${MID})`);
+  bad('@[x](not-a-uuid)');
+  bad(`@[x](${MID}`);
+  assert.deepEqual(parseInput(`@[${'n'.repeat(40)}](${MID})`), [mention('n'.repeat(40))]);
+  assert.deepEqual(parseInput(`@[${'😀'.repeat(40)}](${MID})`), [mention('😀'.repeat(40))]);
+});
+
+test('a mention is read before a tag: a name that is a tag name is a mention, never bold', () => {
+  assert.deepEqual(parseInput(`@[b](${MID})`), [mention('b')]);
+  assert.deepEqual(parseInput(`@[b](${MID})x[/b]`), [mention('b'), text('x[/b]')]);
+});
+
+test('a mention is not read in the raw tags, a link or an inline spoiler', () => {
+  const body = `@[x](${MID})`;
+  assert.deepEqual(parseInput(`[code]${body}[/code]`), [{ type: 'code', text: body }]);
+  assert.deepEqual(parseInput(`[noparse]${body}[/noparse]`), [{ type: 'noparse', text: body }]);
+  assert.deepEqual(parseInput(`[url=https://a.b]${body}[/url]`), [{ type: 'url', href: 'https://a.b', children: [text(body)] }]);
+  assert.deepEqual(parseInput(`[ispoiler]${body}[/ispoiler]`), [{ type: 'ispoiler', children: [text(body)] }]);
+  assert.deepEqual(parseInput(`[ispoiler]a[/ispoiler]${body}`), [{ type: 'ispoiler', children: [text('a')] }, mention('x')]);
+});
+
+test('MENTION_SCAN reads the same grammar as a global pattern', () => {
+  MENTION_SCAN.lastIndex = 0;
+  const found = [...`a @[x](${MID}) me@[y](${MID}) (@[z z](${MID.toUpperCase()}) @[w](bad)`.matchAll(MENTION_SCAN)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(found, [['x', MID], ['z z', MID.toUpperCase()]]);
+});
+
+test('100,000 @[ pairs parse in bounded time', () => {
+  const started = performance.now();
+  const tree = parseInput('@['.repeat(100_000));
+  assert.ok(performance.now() - started < 3000);
+  assert.equal(tree.length, 1);
+  const started2 = performance.now();
+  parseInput(`@[${'x'.repeat(40)}](${MID.slice(0, 35)}`.repeat(50_000));
+  assert.ok(performance.now() - started2 < 3000);
 });

@@ -54,6 +54,11 @@
  *   `autolink` node after the main pass: its `text` is the address as written, its `href` passed `safeHref`. It ends at
  *   whitespace or a character `safeHref` refuses; trailing `.,;:!?` and a `)` or `]` with no opener in it stay outside.
  *   Text that fails stays text, so `javascript:` and `data:` are never linked. Its words are kept in the visible text.
+ * - `@[NAME](UUID)` is a `mention` leaf (a character named in the words): `NAME` is 1 to `NAME_MAX_LENGTH` characters with no `]`, line
+ *   break or carriage return, `UUID` is well-formed (case ignored, and the node holds it lowercase), and the `@` stands at the start of the text or after a character that is
+ *   not a letter or digit (Unicode), so `me@[x](...)` is text. It is read in the main pass at the `[` after the `@`, before that `[` is a tag opener, so `@[b](...)` is
+ *   a mention and never bold. While a link or an inline spoiler is open it is text, and the raw tags never reach it. Anything that fails the grammar stays text, as written.
+ *   `MENTION_SCAN` is the same grammar as a global pattern, for a caller that reads a body without the tree; the database's `write_mentions` and `bbcode_walk` read it again in SQL.
  *
  * The work is bounded, because the input is any player's post (design, "Weigh a design at the
  * scale of a busy instance"). The parser is one pass with an explicit stack, never recursion,
@@ -64,15 +69,19 @@
  * reports each one's span, so "every real quote" holds at any depth and the words of a hidden post, quoted anywhere, can be
  * emptied (engine/bbcode/conceal.ts). A counterfeit quote and every other tag past the cap stay text, as written; a real
  * quote inside one is past the cap too, and is cut. A tag longer than
- * `MAX_TAG` characters is text, the next `]` is looked up once for many `[`, and a missing
+ * `MAX_TAG` characters is text, the next `]` is looked up once for many `[`, a mention is looked for only at a `[` after an `@`, by a sticky pattern that reads at most
+ * `MENTION_LOOKAHEAD` (2 + `NAME_MAX_LENGTH` + 2 + 36 + 1) characters, and a missing
  * `[/code]` or `[/img]` is looked up once and remembered, so no input makes it quadratic.
  */
 
 import { videoOf, YOUTUBE_ID, type Video } from './video.ts';
+import { NAME_MAX_LENGTH } from '../rules/actions.ts';
 
 export type BbNode =
   | { readonly type: 'text'; readonly text: string }
   | { readonly type: 'autolink'; readonly href: string; readonly text: string }
+  /** A character named in the words, `@[NAME](UUID)`: `id` is the UUID lowercased, `name` is as typed. */
+  | { readonly type: 'mention'; readonly id: string; readonly name: string }
   | { readonly type: 'bold' | 'italic' | 'underline' | 'strike'; readonly children: readonly BbNode[] }
   | { readonly type: 'color'; readonly color: string; readonly children: readonly BbNode[] }
   | { readonly type: 'size'; readonly size: number; readonly children: readonly BbNode[] }
@@ -168,6 +177,18 @@ export function colorHex(color: string): string | null {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The longest a mention can read from its `[`: `[`, the name, `](`, the UUID and `)`, which bounds the look-ahead at each `@[`. */
+export const MENTION_LOOKAHEAD = 2 + NAME_MAX_LENGTH + 2 + 36 + 1;
+/** From a `[`: the name (code points, as the database counts characters) and the UUID, in the groups of `UUID`'s own shape. */
+const MENTION_REST = `\\[([^\\]\\n\\r]{1,${NAME_MAX_LENGTH}})\\]\\(([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\)`;
+const MENTION_AT = new RegExp(MENTION_REST, 'iuy');
+/**
+ * Every mention in a body, read without a tree: a global pattern, group 1 the name and group 2 the UUID (any case). It is the grammar of the
+ * parser's mention with the `@`'s rule as a look-behind (no letter or digit before it). It does not know `[code]`, a link or a spoiler, so it finds what the
+ * database's `(^|[^[:alnum:]])@\[[^]\n\r]{1,40}\]\(([0-9a-fA-F-]{36})\)` finds, once that match's id is checked to be a UUID. A caller that uses it resets `lastIndex`.
+ */
+export const MENTION_SCAN = new RegExp(`(?<![\\p{L}\\p{N}])@${MENTION_REST}`, 'giu');
 const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 /* Whitespace, C0 and C1 controls, quotes, angle brackets, backticks, backslash, every format
    character (zero-width, direction, soft hyphen, annotation anchors), and the blank-looking
@@ -642,6 +663,19 @@ export function parse(input: string, spans?: QuoteSpan[], forged?: ReadonlySet<s
   for (;;) {
     const i = input.indexOf('[', pos);
     if (i === -1) break;
+    /* A mention is read first, where the `@` before this `[` is the last of the text gathered so far, no letter or digit stands before it, and no link or inline spoiler is open. */
+    if (i > textStart && input.charCodeAt(i - 1) === 64 && openUrls === 0 && openISpoilers === 0 && !(i >= 2 && /[\p{L}\p{N}]$/u.test(input.slice(Math.max(0, i - 3), i - 1)))) {
+      MENTION_AT.lastIndex = i;
+      const m = MENTION_AT.exec(input);
+      if (m) {
+        const home = top().home;
+        pushText(home.out, input.slice(textStart, i - 1), known, textStart);
+        home.out.push({ type: 'mention', id: (m[2] as string).toLowerCase(), name: m[1] as string });
+        textStart = pos = i + m[0].length;
+        tagAt = i - 1;
+        continue;
+      }
+    }
     const close = closeFrom(i);
     if (close === -1) break;
     pos = i + 1;

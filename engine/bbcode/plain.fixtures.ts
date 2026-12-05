@@ -1,6 +1,6 @@
 /**
  * The plain-words fixtures: BBCode bodies and the plain words each should give, one list for two
- * languages ("Two lists that must agree are one list"). `plain` is `collapse(visibleText(parse(body)))`,
+ * languages ("Two lists that must agree are one list"). `plain` is `collapse(plainText(parse(body)))` (the card walk's text, except that a mention gives `@` and its typed name),
  * which engine/bbcode/plain.test.ts holds against the engine's walk (engine/bbcode/visible.ts over
  * engine/bbcode/parse.ts). tools/bbcode-plain.mjs makes supabase/tests/0117-bbcode-plain.sql from the
  * same list, which holds the database's `bbcode_plain` (supabase/migrations/0117_search.sql) to the
@@ -2096,5 +2096,70 @@ export const PLAIN_FIXTURES: readonly PlainFixture[] = [
     "source": "outer inner end",
     "held": {"6ba7b810-9dad-41d1-80b4-00c04fd430c8": [["outer inner end"]]},
     "quotes": ["6ba7b810-9dad-41d1-80b4-00c04fd430c8"]
+  },
+  {
+    "name": "mention: a mention reads as @ and its typed name",
+    "body": "hi @[Pipewrench II](3f2504e0-4f89-41d3-9a0c-0305e82c3301) there",
+    "plain": "hi @Pipewrench II there"
+  },
+  {
+    "name": "mention: at the very start of the body",
+    "body": "@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)",
+    "plain": "@x"
+  },
+  {
+    "name": "mention: an @ after a letter is text",
+    "body": "me@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)",
+    "plain": "me@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)"
+  },
+  {
+    "name": "mention: an empty name is text",
+    "body": "@[](3f2504e0-4f89-41d3-9a0c-0305e82c3301)",
+    "plain": "@[](3f2504e0-4f89-41d3-9a0c-0305e82c3301)"
+  },
+  {
+    "name": "mention: a 41-character name is text",
+    "body": "@[nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn](3f2504e0-4f89-41d3-9a0c-0305e82c3301)",
+    "plain": "@[nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn](3f2504e0-4f89-41d3-9a0c-0305e82c3301)"
+  },
+  {
+    "name": "mention: a name with a line break is text",
+    "body": "@[a\nb](3f2504e0-4f89-41d3-9a0c-0305e82c3301)",
+    "plain": "@[a b](3f2504e0-4f89-41d3-9a0c-0305e82c3301)"
+  },
+  {
+    "name": "mention: an id that is not a UUID is text",
+    "body": "@[x](not-a-uuid)",
+    "plain": "@[x](not-a-uuid)"
+  },
+  {
+    "name": "mention: an id in capitals is a mention",
+    "body": "@[x](3F2504E0-4F89-41D3-9A0C-0305E82C3301)",
+    "plain": "@x"
+  },
+  {
+    "name": "mention: a name that is a tag name is a mention",
+    "body": "@[b](3f2504e0-4f89-41d3-9a0c-0305e82c3301)",
+    "plain": "@b"
+  },
+  {
+    "name": "mention: inside code is code, not in plain",
+    "body": "[code]@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)[/code]",
+    "plain": ""
+  },
+  {
+    "name": "mention: inside a link is text inside the link, not in plain",
+    "body": "[url=https://a.b]@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)[/url]",
+    "plain": ""
+  },
+  {
+    "name": "mention: inside an inline spoiler is text",
+    "body": "[ispoiler]@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)[/ispoiler]",
+    "plain": "@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)"
+  },
+  {
+    "name": "mention: inside bold is a mention",
+    "body": "[b]@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)[/b]",
+    "plain": "@x"
   }
 ];
