@@ -170,7 +170,6 @@ alert is. A list left open is shut by Escape, blur or moving the caret away.
 
 - **A toolbar button** ("Mention…", a dialog like Quote someone's). Not built: typing `@` is reachable by every
   keyboard, screen reader and phone. A design later if players ask.
-- **Mod Bots mentioning characters.** A staff post (`write_staff_spin` and the like) does not call `write_framed`, so a
-  Mod Bot's mention is drawn but alerts nobody. Whether The System should tag characters, and through which bounded
-  choice, is a design of its own.
+- **Staff and mentions** (a player tagging a persona, a persona tagging a character, staff quotes alerting) are the
+  addendum `docs/plans/2026-12-05-staff-mentions-design.md`.
 - **Mentions in profiles and signatures.** They draw wherever BBCode draws, but alert only from a post.
