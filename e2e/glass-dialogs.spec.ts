@@ -5,8 +5,9 @@ import { FIXTURE_OVERLAYS, OVERLAYS, STORIES, open, type E2eWindow, type Screen 
  * The glass dialogs' one frame (engine/ui/glass/Frame.tsx; the glass polish plan, "Modals"), read on every real dialog the layout
  * check opens (the Turn, the Reveal, the play form, card info, the React picker, Stick Around's view, the Lens),
  * in the browser:
- *  - the frame is the same: the chamfer's size, the border's width and color, the sheet it is drawn on, and Close's look, read from
- *    the computed style of each (a stylesheet that drew its own would show here, and in engine/ui/glass/frame.test.tsx's read of them);
+ *  - the frame is the same: a pane of the pane kind with the dialog's cut (the glass look plan, Task 3), the chamfer's size, the edge's
+ *    width and colors, its face's filter, the ground it is drawn on, and Close's look, read from the computed style of each (a stylesheet
+ *    that drew its own would show here, and in engine/ui/glass/frame.test.tsx's read of them);
  *  - the title row is sticky: a dialog made taller than the window, its body scrolled to the foot, still has its title and Close
  *    in the window and Close is what a press at its place reaches, at a phone (390×664) and a desktop (1440×900), at 100% and 200% text;
  *  - the menu bar of a glass page (the pause menu's top nav, Back and the tabs) stays at the top of the window as the page scrolls.
@@ -25,7 +26,8 @@ async function setTextSize(page: Page, textSize: (typeof TEXT_SIZES)[number]) {
 }
 
 interface Frame {
-  readonly cut: string; readonly border: string; readonly sheetInset: string; readonly color: string; readonly clip: string;
+  readonly pane: string; readonly cut: string; readonly border: string; readonly color: string; readonly clip: string;
+  readonly face: string; readonly edge: string; readonly edgeClip: string;
   readonly close: null | { readonly width: string; readonly height: string; readonly border: string; readonly borderColor: string; readonly background: string; readonly mark: string };
 }
 
@@ -36,12 +38,14 @@ async function frameOf(page: Page): Promise<Frame> {
   return page.evaluate(() => {
     const box = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1)!;
     const cs = getComputedStyle(box);
-    const after = getComputedStyle(box, '::after');
+    const face = getComputedStyle(box.querySelector(':scope > .kb-glass-pane-face')!);
+    const edge = getComputedStyle(box.querySelector(':scope > .kb-glass-pane-edge')!);
     const close = box.querySelector<HTMLElement>('.kb-glass-dialog-close');
     const c = close && getComputedStyle(close);
     const before = close && getComputedStyle(close, '::before');
     return {
-      cut: cs.getPropertyValue('--kb-cut').trim(), border: cs.getPropertyValue('--kb-border').trim(), sheetInset: after.top, color: cs.backgroundColor, clip: cs.clipPath.replace(/[\d.]+px/gu, 'N'),
+      pane: `${box.dataset.kbPane} ${box.dataset.kbCut}`, cut: cs.getPropertyValue('--kb-cut').trim(), border: cs.getPropertyValue('--kb-border').trim(), color: cs.backgroundColor, clip: cs.clipPath.replace(/[\d.]+px/gu, 'N'),
+      face: face.backdropFilter, edge: edge.backgroundImage, edgeClip: edge.clipPath.replace(/[\d.]+px/gu, 'N'),
       close: c && before ? { width: c.width, height: c.height, border: c.borderTopWidth, borderColor: c.borderTopColor, background: c.backgroundColor, mark: before.inset } : null,
     };
   });
@@ -60,9 +64,11 @@ for (const [label, viewport] of VIEWPORTS) {
         seen.push({ name: s.name, frame: await frameOf(page) });
       }
       const [first, ...rest] = seen;
+      expect(first!.frame.pane).toBe('pane dialog');
       expect(first!.frame.cut).toBe('40px');
       expect(first!.frame.border).toBe('1.5px');
-      expect(first!.frame.sheetInset).toBe('1.5px');
+      expect(first!.frame.face).toMatch(/^blur\(/u);
+      expect(first!.frame.edgeClip).toMatch(/^polygon\(evenodd, /u);
       for (const s of rest) expect(s.frame, s.name).toEqual({ ...first!.frame, close: s.frame.close === null ? null : first!.frame.close });
       const closes = seen.filter((s) => s.frame.close !== null);
       expect(closes.length).toBeGreaterThanOrEqual(DIALOGS.length - 1);
@@ -280,7 +286,9 @@ for (const [label, viewport] of VIEWPORTS) {
           sheet.style.cssText = 'height:3000px;position:relative;z-index:1;background:#f00;margin:0 -200px';
           box.lastElementChild!.append(sheet);
           await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-          const toFoot = () => { ((box.scrollHeight > box.clientHeight + 1) ? box : box.parentElement!).scrollTop = 1e6; };
+          /* What scrolls: the frame's inner part where the frame is placed and capped (a popover, a sheet), else the overlay it stands in. */
+          const inner = box.lastElementChild as HTMLElement;
+          const toFoot = () => { ((inner.scrollHeight > inner.clientHeight + 1 && ['auto', 'scroll'].includes(getComputedStyle(inner).overflowY)) ? inner : box.parentElement!).scrollTop = 1e6; };
           toFoot();
           await new Promise((r) => setTimeout(r, 300));
           toFoot();

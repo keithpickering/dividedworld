@@ -388,7 +388,7 @@ export async function gather(panel?: string, near = false): Promise<Gathered[]> 
        * foot, fading what stands under it to the ground): a line reaching into that band is at the edge, under the band and over the bottom left cut, and is read once
        * scrolled clear of it.
        */
-      const scroller = el.closest<HTMLElement>('.kb-glass-dialog[data-kb-place]');
+      const scroller = el.closest<HTMLElement>('.kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll');
       const bandTop = (() => {
         if (!scroller || scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 0.5) return Infinity;
         const band = scroller.querySelector(':scope > .kb-glass-dialog-body');

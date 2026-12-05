@@ -396,16 +396,17 @@ describe('placing a popover overlay', () => {
     geo.anchor = rect(100, 200, 300, 20);
     const d = await openIt();
     expect(d.style.maxHeight).not.toBe('');
-    /* As a browser does: the box loses its scroll when it stops being a scroller, which it does while it has no placement (shell.css's overflow is the placement's). */
+    /* As a browser does: the box's inner part loses its scroll when it stops being a scroller, which it does while the box has no placement (shell.css's overflow is the placement's). */
+    const sc = d.querySelector<HTMLElement>(':scope > .kb-glass-dialog-scroll')!;
     let scrolled = 0;
-    Object.defineProperty(d, 'scrollTop', { configurable: true, get: () => scrolled, set: (v: number) => { scrolled = v; } });
+    Object.defineProperty(sc, 'scrollTop', { configurable: true, get: () => scrolled, set: (v: number) => { scrolled = v; } });
     const remove = d.removeAttribute.bind(d);
     d.removeAttribute = (name: string) => { if (name === 'data-kb-place') scrolled = 0; remove(name); };
-    d.scrollTop = 120;
+    sc.scrollTop = 120;
     window.dispatchEvent(new Event('resize'));
     await frame();
     expect(d).toHaveAttribute('data-kb-place', 'below');
-    expect(d.scrollTop).toBe(120);
+    expect(sc.scrollTop).toBe(120);
   });
 
   test('its own content growing or shrinking places it again', async () => {

@@ -31,7 +31,8 @@ import { useKayfa } from '../context.tsx';
 import { useModalLayer } from '../modal.tsx';
 import type { GlassSurface } from '../types.ts';
 import { hudTopOf, placePopover } from './place.ts';
-import { CloseCross, DialogBar, FRAME } from './Frame.tsx';
+import { CloseCross, DialogBar, FRAME, FRAME_SCROLL } from './Frame.tsx';
+import { Pane } from './Pane.tsx';
 import { CalmRegion } from './Calm.tsx';
 import { FIELD_PLACED } from './field.ts';
 import { useLayer } from './layer.tsx';
@@ -161,11 +162,12 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
       frame = null;
       const target = anchor.current;
       if (!target) return;
-      /* Unplaced for the measuring, the box is no scroller (its overflow is the placement's), so where it was scrolled to is put back after. */
-      const scrolled = el.scrollTop;
+      /* Unplaced for the measuring, the box's inner part is no scroller (its overflow is the placement's), so where it was scrolled to is put back after. */
+      const scroller = el.querySelector<HTMLElement>(`:scope > .${FRAME_SCROLL}`);
+      const scrolled = scroller?.scrollTop ?? 0;
       const at = place(el, target, sheetBelow);
       el.setAttribute('data-kb-place', at);
-      el.scrollTop = scrolled;
+      if (scroller) scroller.scrollTop = scrolled;
       /* The overlay's smoke is a window onto the field and reads where the box stands (Smoke.tsx), which was only just decided. */
       window.dispatchEvent(new Event(FIELD_PLACED));
       told.current?.(at);
@@ -177,8 +179,8 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
     const soon = () => { if (frame === null) frame = requestAnimationFrame(now); };
     now();
     window.addEventListener('resize', soon);
-    /* The page scrolling moves the anchor; the overlay's own scrolling is no reason to place it again. */
-    const onScroll = (e: Event) => { if (e.target !== el) soon(); };
+    /* The page scrolling moves the anchor; the overlay's own scrolling (its inner part's, or anything's in it) is no reason to place it again. */
+    const onScroll = (e: Event) => { if (!(e.target instanceof Node && el.contains(e.target))) soon(); };
     window.addEventListener('scroll', onScroll, true);
     /* Its own content changing size (a refusal shown, a count changed) can move it to the other side or past the HUD. */
     const grown = typeof ResizeObserver === 'function' ? new ResizeObserver(soon) : null;
@@ -199,25 +201,29 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
       ref={overlay} className="kb-glass kb-glass-overlay" data-kb-anchored={anchor ? '' : undefined}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} {...lifted.root}
     >
-      <motion.div
+      <Pane
+        as={motion.div} kind="pane" cut="dialog"
         ref={box} className={`${FRAME}${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" {...lifted.box}
         aria-labelledby={label === undefined ? id : undefined} aria-label={label} aria-describedby={describedBy} tabIndex={-1}
         style={{ ...calm, ...style, ...(anchor ? { position: 'absolute' } : {}) }}
         {...Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]))}
       >
         <Smoke surface={surface}>
-          <DialogBar close={closeAt === 'bar' ? <CloseCross buttonRef={closeButton} onClick={onClose} /> : undefined}>
-            {kicker ? (
-              <div className="kb-glass-dialog-titles">
-                <p className="kb-glass-dialog-kicker">{kicker}</p>
-                <h2 id={id} className="kb-glass-dialog-head kb-glass-display">{title}</h2>
-              </div>
-            ) : <h2 id={id} className="kb-glass-dialog-head kb-glass-display">{title}</h2>}
-            {aside}
-          </DialogBar>
-          <CalmRegion className="kb-glass-dialog-body">{children}</CalmRegion>
+          {/* What scrolls (where the box is placed and capped): the bar and the body, inside the frame, so its face and edge stay. */}
+          <div className={FRAME_SCROLL}>
+            <DialogBar close={closeAt === 'bar' ? <CloseCross buttonRef={closeButton} onClick={onClose} /> : undefined}>
+              {kicker ? (
+                <div className="kb-glass-dialog-titles">
+                  <p className="kb-glass-dialog-kicker">{kicker}</p>
+                  <h2 id={id} className="kb-glass-dialog-head kb-glass-display">{title}</h2>
+                </div>
+              ) : <h2 id={id} className="kb-glass-dialog-head kb-glass-display">{title}</h2>}
+              {aside}
+            </DialogBar>
+            <CalmRegion className="kb-glass-dialog-body">{children}</CalmRegion>
+          </div>
         </Smoke>
-      </motion.div>
+      </Pane>
       {onBeside && <div ref={besideRef} className="kb-glass-overlay-beside" />}
     </motion.div>,
     document.body,

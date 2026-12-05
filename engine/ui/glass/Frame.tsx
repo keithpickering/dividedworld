@@ -1,15 +1,21 @@
 /**
- * The glass dialog's one frame (the glass polish plan, "Modals"): the Reveal modal's look, worn by every dialog, the Turn, the
- * Reveal, the play form, card info, the React picker and the Lens. A dialog stands in `FRAME` (the chamfered box,
- * its border drawn on the cut by base.css's `.kb-glass-cut-dialog`, sized by shell.css's four tokens and nobody else's), opens
- * with a `DialogBar` (the title row, sticky while the body scrolls) and closes with a `CloseCross` (the one look of Close, a
- * square with a cross, its word kept for its name and hidden). Overlay.tsx and Float.tsx are the two things that stand a
- * dialog; neither draws a frame of its own, and a test holds that (frame.test.tsx).
+ * The glass dialog's one frame (the glass polish plan, "Modals"; the glass look plan, Task 3): the Reveal modal's look, worn by every
+ * dialog, the Turn, the Reveal, the play form, card info, the React picker and the Lens. A dialog's box is a `Pane` (Pane.tsx) of the
+ * pane kind with the dialog's cut, wearing `FRAME` (sized by shell.css's four tokens and nobody else's): its face and its edge are the
+ * box's own first children, laid over the frame's opaque ground and its own window of the field (the Smoke), so the face's backdrop is
+ * that air and nothing a player reads. The box never scrolls, so neither does the face: what scrolls is inside it, the overlay's
+ * `FRAME_SCROLL` (its bar and body) or what a float holds (the Lens's body). A dialog opens with a `DialogBar` (the title row, sticky
+ * while the body scrolls) and closes with a `CloseCross` (the one look of Close, a square with a cross, its word kept for its name and
+ * hidden). Overlay.tsx and Float.tsx are the two things that stand a dialog; neither draws a frame of its own, and a test holds that
+ * (frame.test.tsx).
  */
 import { useLayoutEffect, useRef, type MouseEventHandler, type ReactNode, type Ref } from 'react';
 
-/** The classes of every dialog's box. */
-export const FRAME = 'kb-glass-dialog kb-glass-cut-dialog';
+/** The class of every dialog's box, which is a `Pane` of kind `pane` and cut `dialog`. */
+export const FRAME = 'kb-glass-dialog';
+
+/** The class of the part of an overlay's frame that scrolls (its bar and its body), inside the box, beside the face and the edge. */
+export const FRAME_SCROLL = 'kb-glass-dialog-scroll';
 
 /** Close: the one look, a square with a cross. Its word is its name and is hidden. */
 export function CloseCross({ onClick, buttonRef }: { readonly onClick: MouseEventHandler<HTMLButtonElement>; readonly buttonRef?: Ref<HTMLButtonElement> }) {
@@ -24,17 +30,22 @@ export function CloseCross({ onClick, buttonRef }: { readonly onClick: MouseEven
  * height its foot stands at when stuck, `--kb-dialog-bar-stuck`, on its dialog and on the overlay around it, and shell.css's `scroll-padding-top` on
  * every scroll container of a dialog reads it (with Close's own height and the stuck offset as the fallback before this runs).
  *
+ * The holders are the bar's parent (an overlay's `FRAME_SCROLL`, or a float's box) and the overlay around the frame, the two things that
+ * can scroll under it.
+ *
  * The value also rests on the holders' padding, which changes without the bar's size changing: the root's layout swaps the overlay's
- * padding at the phone breakpoint, and a Float's place moves it between popover and sheet. So the bar measures again when the window
- * resizes, when the root's `data-kb-layout` changes, and when a holder's class, style or `data-kb-place` does.
+ * padding at the phone breakpoint, and a Float's or an overlay's place moves it between popover and sheet. So the bar measures again when
+ * the window resizes, when the root's `data-kb-layout` changes, and when a holder's or the frame's class, style or `data-kb-place` does.
  */
 export function DialogBar({ children, close }: { readonly children: ReactNode; readonly close?: ReactNode }) {
   const bar = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = bar.current;
-    const dialog = el?.parentElement;
-    if (!el || !dialog) return undefined;
-    const holders = [dialog, ...(dialog.parentElement?.classList.contains('kb-glass-overlay') ? [dialog.parentElement] : [])];
+    const parent = el?.parentElement;
+    if (!el || !parent) return undefined;
+    const frame = parent.closest<HTMLElement>(`.${FRAME}`);
+    const overlay = frame?.parentElement?.classList.contains('kb-glass-overlay') ? frame.parentElement : null;
+    const holders = [parent, ...(overlay ? [overlay] : [])];
     const write = () => {
       /* Where the stuck bar's foot lies from a scrollport's top: the holder's own padding (a bar sticks inside it), the sticky offset and the bar's height. */
       const lift = parseFloat(getComputedStyle(el).top) + el.getBoundingClientRect().height;
@@ -49,7 +60,7 @@ export function DialogBar({ children, close }: { readonly children: ReactNode; r
     const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(write);
     resize?.observe(el);
     const mutate = typeof MutationObserver === 'undefined' ? null : new MutationObserver(write);
-    for (const h of holders) mutate?.observe(h, { attributes: true, attributeFilter: ['class', 'style', 'data-kb-place'] });
+    for (const h of new Set([...holders, ...(frame ? [frame] : [])])) mutate?.observe(h, { attributes: true, attributeFilter: ['class', 'style', 'data-kb-place'] });
     mutate?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-kb-layout'] });
     window.addEventListener('resize', write);
     return () => {
