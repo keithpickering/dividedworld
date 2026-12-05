@@ -95,16 +95,30 @@ describe('the skin tokens: gradients are read stop by stop', () => {
     expect(fails(THEME_LIGHT('--kb-head-bg: var(--kb-nope, #fff); --kb-head-fg: #000;')).filter((x) => headMsg(x))).toEqual([]);
     expect(fails(THEME_LIGHT('--kb-head-bg: var(--kb-head-bg); --kb-head-fg: #000;')).some((x) => headMsg(x) && /cannot (be )?read/u.test(x))).toBe(true);
   });
-  test('the logo and the badges are held at 3:1, not 4.5:1', () => {
-    expect(fails(THEME_LIGHT('--kb-banner-bg: #fff; --kb-logo-fg: #949494;')).filter((x) => /logo/u.test(x))).toEqual([]);
-    expect(fails(THEME_LIGHT('--kb-banner-bg: #fff; --kb-logo-fg: #bbb;')).some((x) => /logo/u.test(x) && /needs 3:1/u.test(x))).toBe(true);
+  test('the badges are held at 3:1, not 4.5:1', () => {
+    expect(fails(THEME_LIGHT('--kb-badge-a: #fff; --kb-badge-a-fg: #949494;')).filter((x) => /badge/u.test(x))).toEqual([]);
     expect(fails(THEME_LIGHT('--kb-badge-a: #fff; --kb-badge-a-fg: #bbb;')).some((x) => /badge/u.test(x))).toBe(true);
   });
-  test('the tagline is held on the banner at 4.5:1, and by default it is the muted ink', () => {
-    const tag = (x: string) => /tagline/u.test(x);
-    expect(fails(THEME_LIGHT('--kb-banner-bg: #fff; --kb-tagline-fg: #949494;')).some((x) => tag(x) && /needs 4\.5:1/u.test(x))).toBe(true);
-    expect(fails(THEME_LIGHT('--kb-banner-bg: #fff; --kb-tagline-fg: #595959;')).filter(tag)).toEqual([]);
-    expect(fails(THEME_LIGHT('--kb-banner-bg: #fff; --kb-muted: #949494;')).some(tag)).toBe(true);
+  test('the site\'s name and tagline are decorative text, held to no ratio (CLAUDE.md, "An accessible path costs what the obstacle costs")', () => {
+    const faint = '--kb-banner-bg: #fff; --kb-logo-fg: #fefefe; --kb-logo-fg-2: #fefefe; --kb-tagline-fg: #fefefe;';
+    expect(fails(THEME_LIGHT(faint)).filter((x) => /logo|tagline/u.test(x))).toEqual([]);
+    expect(PAIRS.filter(([fg]) => /logo|tagline/u.test(fg))).toEqual([]);
+  });
+  test('the banner\'s focus ring is held on its glow, each of the glow\'s stops over each of the ground\'s', () => {
+    const glow = (x: string) => /^light: the focus ring on the banner's glow/u.test(x);
+    const sky = '--kb-banner-bg: #255aa3; --kb-banner-glow: radial-gradient(720px 180px at 0 0, #a8d2fa, rgb(93 158 230 / 0.6) 45%, transparent);';
+    /* White holds on the deep ground (6.84:1) and not on the pale glow; black holds on both. */
+    expect(fails(THEME_LIGHT(`${sky} --kb-banner-focus: #fff;`)).some(glow)).toBe(true);
+    expect(fails(THEME_LIGHT(`${sky} --kb-banner-focus: #fff;`)).filter((x) => /^light: the focus ring on the banner \(/u.test(x))).toEqual([]);
+    expect(fails(THEME_LIGHT(`${sky} --kb-banner-focus: #000;`)).filter(glow)).toEqual([]);
+    /* A translucent stop is laid over the ground, not read as its own color: a faint white leaves the ground nearly as it is. */
+    const veil = (a: number) => `--kb-banner-bg: #255aa3; --kb-banner-focus: #fff; --kb-banner-glow: linear-gradient(rgb(255 255 255 / ${a}), transparent);`;
+    expect(fails(THEME_LIGHT(veil(0.05))).filter(glow)).toEqual([]);
+    expect(fails(THEME_LIGHT(veil(0.8))).some(glow)).toBe(true);
+    /* The phone's glow is held too. */
+    expect(fails(THEME_LIGHT('--kb-banner-bg: #255aa3; --kb-banner-focus: #fff; --kb-banner-glow-phone: radial-gradient(300px 60px at 0 0, #a8d2fa, transparent);')).some((x) => /^light: the focus ring on the banner's glow on a phone/u.test(x))).toBe(true);
+    /* A glow that cannot be read fails rather than passing unread. */
+    expect(fails(THEME_LIGHT('--kb-banner-glow: radial-gradient(at 0 0, papayawhip, transparent);')).some((x) => glow(x) && /cannot be read/u.test(x))).toBe(true);
   });
   test('the banner\'s own text and focus ring are held on the banner, each following the page\'s by default', () => {
     const on = (x: string, what: RegExp) => what.test(x) && /--kb-banner-bg/u.test(x);

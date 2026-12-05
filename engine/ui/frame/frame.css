@@ -38,14 +38,16 @@
   gap: 0.4em 1.2em;
   /*
    * The banner and the boards' bar are one block (the board-look design): the banner's ground, then the bar's, one frame round both.
-   * A theme's art (BannerArt, engine/ui/types.ts: the root's --kb-banner-art-* properties, set by applyAppearance) is tiled across the
+   * A theme's glow (--kb-banner-glow) lies over the ground, under everything else. A theme's art (BannerArt, engine/ui/types.ts: the root's --kb-banner-art-* properties, set by applyAppearance) is tiled across the
    * banner's foot over that ground, still where motion is reduced, and the foot is lowered by its `clear` so the words stand above it
    * on the ground contrast.ts holds them on; every rule that sets the banner's padding adds it. A theme's scene (--kb-banner-scene, layers
    * of inline SVG) lies between the art and the ground, and its own clear lowers the foot the same way: the larger of the two is added. With
    * no art and no scene the layers are none and the foot is the banner's own.
    */
   --kb-banner-art-now: var(--kb-banner-art-moving);
-  background: var(--kb-banner-art-now, none) left bottom / auto var(--kb-banner-art-height, 0px) repeat-x, var(--kb-banner-scene), var(--kb-banner-bg);
+  /* The glow (tokens.css) at this width: a phone's is its own (the phone block below). */
+  --kb-banner-glow-now: var(--kb-banner-glow);
+  background: var(--kb-banner-art-now, none) left bottom / auto var(--kb-banner-art-height, 0px) repeat-x, var(--kb-banner-scene), var(--kb-banner-glow-now), var(--kb-banner-bg);
   border: 1px solid var(--kb-frame);
   padding: calc(var(--kb-banner-pad) + 10px) 18px calc(var(--kb-banner-pad) + 10px + max(var(--kb-banner-art-clear, 0px), var(--kb-banner-scene-clear)));
   margin-top: 18px;
@@ -148,6 +150,7 @@
  * On a phone the Boards control stays beside the name, as the Phone board draws it, and the address with its meter takes the row under them.
  */
 @media (max-width: 40em) {
+  .kb-banner { --kb-banner-glow-now: var(--kb-banner-glow-phone); }
   .kb-banner > .kb-menu-button { order: 1; }
   .kb-banner > .kb-banner-side { order: 2; flex: 1 0 100%; max-width: none; }
   .kb-address-text { text-align: start; }
