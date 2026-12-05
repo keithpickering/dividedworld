@@ -226,6 +226,19 @@
   --kb-logo-edge-width: 0px;
   --kb-logo-edge-color: currentColor;
   --kb-logo-rule: 0 none;
+  /* A mark drawn left of the name and the tagline, spanning both (frame.css, .kb-masthead): an inline SVG, as a theme's other art,
+     at its size, with its gap after it. None by default, and no width, so a theme that sets none draws only the name. */
+  --kb-logo-mark: none;
+  --kb-logo-mark-size: 0px;
+  --kb-logo-mark-size-phone: var(--kb-logo-mark-size);
+  --kb-logo-mark-gap: 0px;
+  /* The tagline under the name: its color (held at 4.5:1 on the banner, contrast.ts), size, weight, case and letter spacing. By
+     default the small muted type it has always been. */
+  --kb-tagline-fg: var(--kb-muted);
+  --kb-tagline-size: var(--kb-size-small);
+  --kb-tagline-weight: normal;
+  --kb-tagline-case: none;
+  --kb-tagline-spacing: normal;
   /* The padding above and below the banner's words at a desk and on a phone (the front door on a phone takes 8px more, and the base
      rule 10px more, so a theme's change moves every width alike: frame.css); the scene drawn along its foot (layers of
      inline SVG with their own position, size and repeat), and how far the foot is lowered so the words stand above it. */

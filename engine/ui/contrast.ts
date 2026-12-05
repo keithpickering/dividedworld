@@ -307,6 +307,7 @@ export const PAIRS: readonly (readonly [string, string, number, string])[] = [
   ['--kb-focus', '--kb-banner-bg', 3, 'the focus ring on the banner'],
   ['--kb-logo-fg', '--kb-banner-bg', 3, 'the logo on the banner (large text)'],
   ['--kb-logo-fg-2', '--kb-banner-bg', 3, 'the second logo word on the banner (large text)'],
+  ['--kb-tagline-fg', '--kb-banner-bg', 4.5, 'the tagline on the banner'],
   ['--kb-button-fg', '--kb-button-bg', 4.5, 'a Chrome button\'s label'],
   ['--kb-button-primary-fg', '--kb-button-primary-bg', 4.5, 'a primary Chrome button\'s label'],
   ['--kb-button-hover-fg', '--kb-button-hover-bg', 4.5, 'a Chrome button\'s label under the pointer'],

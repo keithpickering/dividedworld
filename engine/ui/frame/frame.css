@@ -149,14 +149,36 @@
  * the masthead is only as wide as the name and the right column keeps its place beside it down to a phone's width.
  */
 .kb-masthead {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  /* Two columns: a theme's mark (--kb-logo-mark), spanning the name's row and the tagline's, then the name over the tagline. With no
+     mark the first column is empty and takes no width, so the name and the tagline stand where they always have. */
+  display: grid;
+  grid-template-columns: auto minmax(0, auto);
+  justify-items: start;
+  align-items: start;
   min-width: 0;
+}
+
+.kb-masthead::before {
+  content: "";
+  grid-row: 1 / span 2;
+  align-self: center;
+  width: var(--kb-logo-mark-size);
+  height: var(--kb-logo-mark-size);
+  margin-inline-end: var(--kb-logo-mark-gap);
+  background: var(--kb-logo-mark) center / contain no-repeat;
+}
+
+.kb-masthead > * {
+  grid-column: 2;
 }
 
 .kb-tagline {
   line-height: 1.2;
+  color: var(--kb-tagline-fg);
+  font-size: var(--kb-tagline-size);
+  font-weight: var(--kb-tagline-weight);
+  text-transform: var(--kb-tagline-case);
+  letter-spacing: var(--kb-tagline-spacing);
 }
 
 .kb-logo {
@@ -2071,7 +2093,12 @@ button.kb-hud-secret:focus-visible {
     border-radius: var(--kb-radius) var(--kb-radius) 0 0;
   }
 
-  /* The name at the phone board's size (the board-look design: 22px in the house theme). */
+  /* A theme's mark at its phone size, and the name at the phone board's size (the board-look design: 22px in the house theme). */
+  .kb-masthead::before {
+    width: var(--kb-logo-mark-size-phone);
+    height: var(--kb-logo-mark-size-phone);
+  }
+
   .kb-logo {
     font-size: var(--kb-size-logo-phone);
   }

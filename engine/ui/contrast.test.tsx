@@ -100,6 +100,12 @@ describe('the skin tokens: gradients are read stop by stop', () => {
     expect(fails(THEME_LIGHT('--kb-banner-bg: #fff; --kb-logo-fg: #bbb;')).some((x) => /logo/u.test(x) && /needs 3:1/u.test(x))).toBe(true);
     expect(fails(THEME_LIGHT('--kb-badge-a: #fff; --kb-badge-a-fg: #bbb;')).some((x) => /badge/u.test(x))).toBe(true);
   });
+  test('the tagline is held on the banner at 4.5:1, and by default it is the muted ink', () => {
+    const tag = (x: string) => /tagline/u.test(x);
+    expect(fails(THEME_LIGHT('--kb-banner-bg: #fff; --kb-tagline-fg: #949494;')).some((x) => tag(x) && /needs 4\.5:1/u.test(x))).toBe(true);
+    expect(fails(THEME_LIGHT('--kb-banner-bg: #fff; --kb-tagline-fg: #595959;')).filter(tag)).toEqual([]);
+    expect(fails(THEME_LIGHT('--kb-banner-bg: #fff; --kb-muted: #949494;')).some(tag)).toBe(true);
+  });
   test('each new pair is checked: nav, bar, button, primary button, input, rows', () => {
     const bad = (css: string, word: RegExp) => expect(fails(THEME_LIGHT(css)).some((x) => word.test(x)), css).toBe(true);
     bad('--kb-nav-bg: #fff; --kb-nav-fg: #ddd;', /nav/u);
