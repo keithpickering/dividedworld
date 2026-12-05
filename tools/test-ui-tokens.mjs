@@ -427,6 +427,15 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
   const copy = face('.kb-glass-display-face { font-family: var(--kb-glass-font-display); font-weight: var(--kb-glass-weight-display); }', 'engine/ui/x/copy.css');
   check('the face-only rule written in any other stylesheet fires on both properties', copy.length === 2 && copy[0].prop === 'font-family' && copy[1].prop === 'font-weight', JSON.stringify(copy));
   check('a role that carries the face is clean: font: var(--kb-glass-type-subhead)', face('.a { font: var(--kb-glass-type-subhead); letter-spacing: var(--kb-glass-tracking-open); }').length === 0);
+  const rw = face('.a { font: var(--kb-glass-type-subhead); font-weight: var(--kb-glass-weight-strong); }');
+  check('a block that sets a display role and then a weight fires', rw.length === 1 && rw[0].prop === 'font-weight' && /role/.test(rw[0].why), JSON.stringify(rw));
+  const rf = face('.a { font: var(--kb-glass-type-heading); font-family: var(--kb-glass-font-body); }');
+  check('a block that sets a display role and then a family fires', rf.length === 1 && rf[0].prop === 'font-family', JSON.stringify(rf));
+  check('a body role with a weight of its own is clean', face('.a { font: var(--kb-glass-type-title); font-weight: var(--kb-glass-weight-quiet); }').length === 0);
+  check('a display role with a size of its own is clean', face('.a { font: var(--kb-glass-type-heading); font-size: clamp(1px, 2cqi, var(--kb-glass-type-heading-size)); }').length === 0);
+  const scr = (src) => tokenFaults({ 'engine/ui/x/o.tsx': src }, { objects: {}, computed: [], whole: false }).filter((f) => f.face);
+  check('a comment in a script that names the face is clean', scr('// the display face is --kb-glass-font-display\n/* and --kb-glass-weight-display */\nconst a = 1;').length === 0, JSON.stringify(scr('// --kb-glass-font-display\nconst a = 1;')));
+  check('a template string naming the weight fires, on its line', (() => { const r = scr('const a = 1;\nconst s = `var(--kb-glass-weight-display)`;'); return r.length === 1 && r[0].line === 2; })());
   const sc = tokenFaults({ 'engine/ui/x/o.tsx': 'const s = { fontFamily: "var(--kb-glass-font-display)" };' }, { objects: {}, computed: [], whole: false }).filter((f) => f.face);
   check('a style object naming the face fires', sc.length === 1, JSON.stringify(sc));
   check('apply.ts, which writes the weight, is not read for it', tokenFaults({ 'engine/ui/glass/apply.ts': "out['--kb-glass-weight-display'] = '400';" }, { objects: {}, computed: [], whole: false }).filter((f) => f.face).length === 0);

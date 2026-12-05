@@ -848,7 +848,7 @@ export function Hud() {
                     >
                       {armedName !== null
                         ? <span className="kb-hud-hand-armed kb-glass-display-face kb-glass-upright">{playing ? 'Playing' : 'Armed'} · {armedName}</span>
-                        : <><span className="kb-glass-display-face kb-glass-upright">Hand</span> <span className="kb-hud-hand-count kb-glass-display-face kb-glass-upright kb-num">{held}</span>{sealedCount > 0 && <span className="kb-hud-hand-dot" aria-hidden="true" data-kb-art />}</>}
+                        : <><span className="kb-glass-display-face kb-glass-upright">Hand</span> <span className={`kb-hud-hand-count ${wide ? '' : 'kb-glass-display-face '}kb-glass-upright kb-num`}>{held}</span>{sealedCount > 0 && <span className="kb-hud-hand-dot" aria-hidden="true" data-kb-art />}</>}
                     </button>
                   </div>
                 </div>

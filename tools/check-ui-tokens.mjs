@@ -70,8 +70,9 @@
  * a digit or starts with a unit; a `skewX(` in any string is read.
  *
  * The display face carries its own weight (docs/plans/2026-12-03-glass-scales-plan.md, Weights): text is set in the
- * display face only by the `.kb-glass-display` class (engine/ui/glass/base.css) or by a role whose face is the display
- * face, and those alone set its weight. A declaration of any property (a custom property and the `font` shorthand
+ * display face only by the `.kb-glass-display` or `.kb-glass-display-face` class (engine/ui/glass/base.css) or by a role whose
+ * face is the display face, and those alone set its weight. A block that sets a display role (display, headline, heading,
+ * subhead) with `font:` sets no `font-weight` or `font-family` after it. A declaration of any property (a custom property and the `font` shorthand
  * included, so a custom property that feeds either is caught where it names it) outside engine/ui/glass/base.css and
  * the names file that reads `--kb-glass-font-display` or `--kb-glass-weight-display` is a fault (`faceFaults`); so is a
  * string in a script that names either (engine/ui/glass/apply.ts, which writes the weight from glass.json, is the one
@@ -328,7 +329,7 @@ export function worldFaults(file, text, board) {
 const FACE_NAMES = /--kb-glass-(?:font|weight)-display(?![\w-])/g;
 /** The one stylesheet that holds the class, and the one script that writes the weight from glass.json. */
 const FACE_HOME = /^engine\/ui\/glass\/(?:base\.css|apply\.ts)$/;
-const FACE_WHY = 'the display face is set only by the .kb-glass-display class (engine/ui/glass/base.css) or by a role whose face is the display face (font: var(--kb-glass-type-<role>)), which carry its weight; no other rule names the face or its weight';
+const FACE_WHY = 'the display face is set only by the .kb-glass-display or .kb-glass-display-face class (engine/ui/glass/base.css) or by a role whose face is the display face (font: var(--kb-glass-type-<role>)), which carry its weight; no other rule names the face or its weight';
 
 /**
  * Every declaration of a stylesheet that names the display face or its weight, `{ file, line, literal, why, prop, tier: true, face: true }`.
@@ -342,6 +343,16 @@ export function faceFaults(file, text) {
   for (const d of declarations(bare)) {
     for (const m of new Set(d.value.match(FACE_NAMES) ?? [])) {
       out.push({ file, line: bare.slice(0, d.at).split('\n').length, literal: m, why: `${d.prop} names ${m}; ${FACE_WHY}`, prop: d.prop.toLowerCase(), tier: true, face: true });
+    }
+  }
+  /* A display role carries its face and its weight: a family or a weight written after it in the same block is a second place that sets them. */
+  const decls = declarations(bare);
+  for (const d of decls) {
+    const role = d.prop.toLowerCase() === 'font' && /var\(\s*--kb-glass-type-(?:display|headline|heading|subhead)\s*\)/.exec(d.value);
+    if (!role) continue;
+    for (const o of decls) {
+      const prop = o.prop.toLowerCase();
+      if (o.block === d.block && (prop === 'font-weight' || prop === 'font-family')) out.push({ file, line: bare.slice(0, o.at).split('\n').length, literal: `${prop}: ${o.value.trim()}`, why: `${prop} follows the display role ${role[0]} in one block; a role carries its face and its weight, so remove the ${prop}`, prop, tier: true, face: true });
     }
   }
   return out;
@@ -850,8 +861,14 @@ export function tokenFaults(files, lists = {}) {
     } else {
       out.push(...scriptFaults(file, text, names).filter((f) => !f.tier || !(file in objects)));
       if (!(file in objects) && !FACE_HOME.test(file)) {
-        const lines = text.split('\n');
-        lines.forEach((l, i) => { for (const m of new Set(l.match(FACE_NAMES) ?? [])) out.push({ file, line: i + 1, literal: m, why: `a script names ${m}; ${FACE_WHY}`, prop: 'a string', tier: true, face: true }); });
+        const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+        /* Strings and templates only, so a comment that mentions a token is never read. */
+        const visit = (node) => {
+          const s = ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) ? node.text : ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node) ? node.text : ts.isJsxText(node) ? null : null;
+          if (s !== null) for (const m of new Set(s.match(FACE_NAMES) ?? [])) out.push({ file, line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, literal: m, why: `a script names ${m}; ${FACE_WHY}`, prop: 'a string', tier: true, face: true });
+          ts.forEachChild(node, visit);
+        };
+        visit(source);
       }
     }
   }

@@ -136,6 +136,7 @@
 
 .kb-vending-sum b {
   font: var(--kb-glass-type-subhead);
+  font-variant-numeric: inherit;
   line-height: normal;
   color: var(--kb-glass-ready);
 }
@@ -573,6 +574,7 @@ button.kb-vending-slot {
 .kb-vending-about-price {
   margin: 0;
   font: var(--kb-glass-type-subhead);
+  font-variant-numeric: tabular-nums;
 }
 
 .kb-vending-about-body[data-kb-alignment='sweet'] .kb-vending-about-price {

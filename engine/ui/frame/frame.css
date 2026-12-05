@@ -1084,9 +1084,8 @@ button.kb-hud-secret:focus-visible {
   background: var(--kb-glass-ink-salty);
 }
 
-/* The count is in the body face off the phone; on the phone it takes the display face from the class (Hud.tsx), so these two are set only where it does not. */
-:where(:root:not([data-kb-layout='phone'])) .kb-hud-hand-count {
-  font-family: var(--kb-glass-font-body);
+/* The count is in the body face at its strong weight; on the phone Hud.tsx gives it the display face class, which sets the face and its weight instead. */
+.kb-hud-hand-count:not(.kb-glass-display-face) {
   font-weight: var(--kb-glass-weight-strong);
 }
 
