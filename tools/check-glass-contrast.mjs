@@ -66,6 +66,16 @@
  * `lights` (the top light's `at` and `spread`, each 0 to 1, and a floor light), and each recipe to one color per field layer (and
  * `narrowColors` to one per narrow layer).
  *
+ * Panes (the glass look plan, Task 3; the glass language design, section 5). A pane's backdrop is the air and nothing else, so what stands under
+ * a pane's text is the surface's recipe's full worst pixel (the wide layers' and the narrow ones', each read) after the kind's `saturate` and
+ * then its `dim` as CSS defines `backdrop-filter: blur() saturate() brightness()` on sRGB channels (a blur cannot raise a maximum), the kind's
+ * fill laid over it and its highlight over that; and a second pixel for where the browser cannot blur, the solid fill over the same worst pixel
+ * with no filter. `glass.panes` names the engine's four kinds (pane, bar, slab, control), each with the names of a fill, a solid fill and a
+ * highlight token that both keys have (the high key's fills opaque), a `dim` from 0 to 1 and a blur and a saturate above 0. A body token is
+ * held to 4.5:1 and a large one to 3:1 against both pixels on a pane, a bar and a control, and a large one to 3:1 on the slab, which holds
+ * only the title; the solid fill is at least as opaque as the recipe's calm. `glassCeilings` writes each surface's `panes`, each kind's
+ * `{ worst, solidWorst }`, which e2e/glass-text.ts reads for a line standing in a pane.
+ *
  * The glass files are read from git, so an untracked scratch file neither fails the build nor makes
  * it pass; the engine's two lists (`GlassSurface`, `classLargeText`) are read from the working tree,
  * as the type check reads them. The
@@ -293,6 +303,100 @@ export function recipeWorsts(glass) {
       /* The same pixel as the wide set's is no new fact: reported once, so a fault is named once and the ceilings carry a phone worst only where it differs. */
       if (n.full.luminance !== out[name].full.luminance || n.calmed.luminance !== out[name].calmed.luminance) out[name].narrow = n;
     }
+  }
+  return out;
+}
+
+/* ---- panes (the glass look plan, Task 3; the glass language design, section 5) ---- */
+
+/** The four pane kinds, the engine's closed list, read from the `GlassPaneKind` union in engine/ui/types.ts (a kind added there is a kind every instance gives numbers for). */
+function readPaneKinds() {
+  const source = sourceOf(TYPES_FILE);
+  const out = [];
+  for (const st of source?.statements ?? []) {
+    if (ts.isTypeAliasDeclaration(st) && st.name.text === 'GlassPaneKind' && ts.isUnionTypeNode(st.type)) {
+      for (const t of st.type.types) if (ts.isLiteralTypeNode(t) && ts.isStringLiteral(t.literal)) out.push(t.literal.text);
+    }
+  }
+  return out;
+}
+export const PANE_KINDS = readPaneKinds();
+/** The kinds whose body text is held at 4.5:1 (a pane, the menu bar, a resting control); the slab holds large text only, for the title. */
+const PANE_BODY_KINDS = ['pane', 'bar', 'control'];
+/** The names a kind gives to tokens: its fill, the fill it falls back to where the browser cannot blur, and its highlight. */
+const PANE_TOKEN_FIELDS = ['fill', 'solid', 'light'];
+
+const clamp255 = (v) => Math.min(255, Math.max(0, v));
+
+/** CSS's `saturate(s)` on sRGB channels (the Filter Effects feColorMatrix saturate matrix), clamped to a byte. */
+export function saturateRgb([r, g, b], s) {
+  return [
+    clamp255((0.213 + 0.787 * s) * r + (0.715 - 0.715 * s) * g + (0.072 - 0.072 * s) * b),
+    clamp255((0.213 - 0.213 * s) * r + (0.715 + 0.285 * s) * g + (0.072 - 0.072 * s) * b),
+    clamp255((0.213 - 0.213 * s) * r + (0.715 - 0.715 * s) * g + (0.072 + 0.928 * s) * b),
+  ];
+}
+
+/** `top` (a parsed color with an alpha) laid over `under` (a triple), unrounded. */
+const over = (top, under) => [top.r, top.g, top.b].map((v, i) => top.a * v + (1 - top.a) * under[i]);
+
+/**
+ * What stands under a pane's text where the surface's worst pixel is `worst` (a triple): the blurred pane's (the pixel saturated and then
+ * dimmed, as `backdrop-filter: blur() saturate() brightness()` does it on sRGB channels, the fill over it and the highlight over that; a
+ * blur cannot raise a maximum) and the solid one's (the solid fill over the same pixel, no filter, the highlight over it). Null where a
+ * token the kind names is not a color the guard can read.
+ */
+function paneOver(glass, kind, worst) {
+  const p = glass.panes?.[kind];
+  if (!isObject(p)) return null;
+  const std = glass.keys?.standard ?? {};
+  const [fill, solid, light] = PANE_TOKEN_FIELDS.map((f) => parseColor(std[p[f]]?.value));
+  if (!fill || !solid || !light) return null;
+  const dim = Number.isFinite(p.dim) ? p.dim : 1;
+  const sat = Number.isFinite(p.saturate) ? p.saturate : 1;
+  const backdrop = saturateRgb(worst, sat).map((v) => clamp255(v * dim));
+  return { rgb: over(light, over(fill, backdrop)), solidRgb: over(light, over(solid, worst)) };
+}
+
+/** The brighter of two readings, by the blurred pane's luminance (the phone's narrow layers can put a brighter pixel under a pane than the wide ones). */
+function brighterPane(a, b) {
+  if (!a || !b) return a ?? b;
+  return {
+    rgb: luminance(b.rgb) > luminance(a.rgb) ? b.rgb : a.rgb,
+    solidRgb: luminance(b.solidRgb) > luminance(a.solidRgb) ? b.solidRgb : a.solidRgb,
+  };
+}
+
+/** Each kind's reading over one recipe's full worst pixel, in each set the recipe has (the wide layers', and the narrow layers' where they differ): `[[suffix, { [kind]: { rgb, solidRgb } }]]`. */
+function panesOverRecipe(glass, w) {
+  const read = (full) => {
+    const out = {};
+    for (const kind of PANE_KINDS) {
+      const at = paneOver(glass, kind, full.rgb);
+      if (at) out[kind] = at;
+    }
+    return out;
+  };
+  return [['', read(w.full)], ...(w.narrow ? [[' (narrow)', read(w.narrow.full)]] : [])];
+}
+
+/**
+ * A pane's worst pixel for each surface and kind: `{ [surface]: { [kind]: { rgb, luminance, solidRgb, solidLuminance } } }`. It is the
+ * surface's recipe's full worst (the phone's too, whichever is brighter) after the kind's `saturate` and then `dim`, the fill over it
+ * and the kind's highlight over that; and the same with the solid fill and no filter. A pane's backdrop is the air and nothing else.
+ */
+export function paneWorsts(glass) {
+  const worsts = recipeWorsts(glass);
+  const out = {};
+  for (const s of SURFACES) {
+    const w = worsts[glass.smoke?.surfaces?.[s]];
+    if (!w) continue;
+    /* The phone's narrow layers can put a brighter pixel under a pane than the wide ones: whichever is brighter is the surface's. */
+    const sets = panesOverRecipe(glass, w).map(([, kinds]) => kinds);
+    out[s] = Object.fromEntries(PANE_KINDS.filter((k) => sets.some((set) => set[k])).map((kind) => {
+      const r = brighterPane(...sets.map((set) => set[kind]));
+      return [kind, { rgb: r.rgb, luminance: luminance(r.rgb), solidRgb: r.solidRgb, solidLuminance: luminance(r.solidRgb) }];
+    }));
   }
   return out;
 }
@@ -720,6 +824,65 @@ export function glassFaults(glass, classLarge = CLASS_LARGE?.entries ?? {}, over
     }
   }
 
+  /*
+   * Panes: the engine's four kinds, each naming a fill, a solid fill and a highlight token that both keys have, with a dim from 0 to 1 and a
+   * blur and a saturate above 0; the solid fill at least as opaque as the calm; and every text token held against what stands under a pane
+   * (blurred, and solid where the browser cannot blur): body at 4.5:1 and large at 3:1 on a pane, the bar and a control, large at 3:1 on the slab.
+   */
+  const panes = glass.panes;
+  if (!isObject(panes)) {
+    for (const kind of PANE_KINDS) fault(`panes.${kind}`, 'is missing: the glass has no `panes`, and the engine names four kinds (pane, bar, slab, control)');
+  } else {
+    for (const kind of Object.keys(panes)) if (!PANE_KINDS.includes(kind)) fault(`panes.${kind}`, `is not one of the engine's pane kinds (${PANE_KINDS.join(', ')})`);
+    for (const kind of PANE_KINDS) {
+      const p = panes[kind];
+      const where = `panes.${kind}`;
+      if (!isObject(p)) { fault(where, 'is missing: the engine names four kinds (pane, bar, slab, control) and each needs a fill, a solid, a light, a dim, a blur and a saturate'); continue; }
+      for (const f of PANE_TOKEN_FIELDS) {
+        if (typeof p[f] !== 'string') { fault(where, `needs a \`${f}\`: the name of a token`); continue; }
+        for (const [keyName, key] of [['standard', standard], ['high', high]]) {
+          const c = parseColor(key[p[f]]?.value);
+          if (!key[p[f]]) fault(where, `${keyName} key: the ${f} token ${p[f]} is missing, and the kind draws it`);
+          else if (!c) fault(where, `${keyName} key: the ${f} token ${p[f]} ${JSON.stringify(key[p[f]].value)} is not a color the guard can read`);
+          else if (keyName === 'high' && f !== 'light' && c.a !== 1) fault(where, `high key: the ${f} token ${p[f]} ${key[p[f]].value} is not opaque; under high contrast every fill is the opaque ground`);
+        }
+      }
+      if (!(typeof p.dim === 'number' && p.dim >= 0 && p.dim <= 1)) fault(where, `needs a dim from 0 to 1 (how much of its backdrop's brightness it keeps), not ${JSON.stringify(p.dim)}`);
+      if (!(typeof p.blur === 'number' && p.blur > 0)) fault(where, `needs a blur above 0 (px), not ${JSON.stringify(p.blur)}`);
+      if (!(typeof p.saturate === 'number' && p.saturate > 0)) fault(where, `needs a saturate above 0, not ${JSON.stringify(p.saturate)}`);
+    }
+    for (const [name, recipe] of Object.entries(recipes)) {
+      const w = worsts[name];
+      if (!w || !isObject(recipe)) continue;
+      const calm = calmOf(glass, recipe);
+      const seen = new Set();
+      for (const kind of PANE_KINDS) {
+        const solid = panes[kind]?.solid;
+        const sc = parseColor(standard[solid]?.value);
+        if (typeof solid === 'string' && sc && !seen.has(solid)) {
+          seen.add(solid);
+          if (sc.a < calm) fault(`recipe ${name} panes.${kind}`, `solid fill ${solid} ${standard[solid].value} has an alpha of ${sc.a}, under the recipe's calm ${calm}: where the browser cannot blur a pane must be at least as opaque as the calm`);
+        }
+      }
+      for (const [suffix, kinds] of panesOverRecipe(glass, w)) for (const [kind, reading] of Object.entries(kinds)) {
+        for (const [token, def] of Object.entries(standard)) {
+          const c = parseColor(def.value);
+          if (!c || c.a !== 1) continue;
+          const fg = [c.r, c.g, c.b];
+          for (const tag of textTags(def)) {
+            if (tag !== 'body' && tag !== 'large') continue;
+            if (tag === 'body' && !PANE_BODY_KINDS.includes(kind)) continue;
+            const need = NEED.standard[tag];
+            for (const [how, bg] of [['blurred', reading.rgb], ['solid', reading.solidRgb]]) {
+              const r = contrastRatio(fg, bg);
+              if (r < need) fault(`recipe ${name}${suffix} panes.${kind}`, `${token} (${tag}) ${def.value} on the ${how} worst ${rgbText(bg)} under the ${kind} pane is ${fmt(r, need)}, needs ${need}:1`);
+            }
+          }
+        }
+      }
+    }
+  }
+
   /* Fonts, and each role in its face. */
   for (const f of glass.fonts ?? []) {
     const where = `font ${f.file ?? '(no file)'}`;
@@ -823,6 +986,7 @@ const ceilingFor = (lum, need) => round4((lum + 0.05) / need - 0.05);
  */
 export function glassCeilings(glass, classLarge = CLASS_LARGE?.entries ?? {}, overlays = OVERLAY_READINGS) {
   const worsts = recipeWorsts(glass);
+  const paneByRecipe = paneWorsts(glass);
   const surfaces = {};
   for (const s of SURFACES) {
     const recipeName = glass.smoke?.surfaces?.[s];
@@ -846,12 +1010,14 @@ export function glassCeilings(glass, classLarge = CLASS_LARGE?.entries ?? {}, ov
         if (c) classes[key] = { large: ceilingFor(luminance([c.r, c.g, c.b]), NEED.standard.large) };
       }
     }
+    const panes = Object.fromEntries(Object.entries(paneByRecipe[s] ?? {}).map(([kind, r]) => [kind, { worst: round4(r.luminance), solidWorst: round4(r.solidLuminance) }]));
     surfaces[s] = {
       recipe: recipeName,
       calmAll: recipe.calmAll === true,
       worst: round4(w.full.luminance),
       calmedWorst: round4(w.calmed.luminance),
       ...(w.narrow ? { narrowWorst: round4(w.narrow.full.luminance), narrowCalmedWorst: round4(w.narrow.calmed.luminance) } : {}),
+      panes,
       tokens,
       ...(drawn ? { classLarge: draw, classes } : {}),
     };

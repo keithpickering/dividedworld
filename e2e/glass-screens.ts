@@ -183,6 +183,8 @@ export const SETTLEMENT: Screen = { name: 'The settlement\'s summary, on the Set
 /** A Lens story opens its Lens on its own once the thread is read; the lines are read when it stands. */
 /* The Lens opens over a post whose card effects load on first use (instances/divided-world/ui/cards.ts); its text is read once they have landed, as the page behind it is then what the reader sees. */
 const lensOpen = async (page: Page) => { await expect(page.getByRole('dialog', { name: 'Cards on this post' })).toBeVisible({ timeout: 15_000 }); await page.waitForLoadState('networkidle'); };
+/** The panes' story, read at the page's own preferences and, in glass-text.spec.ts, again with the page marked `data-kb-pane-solid`. */
+export const PANES: Screen = { name: 'The panes, in its story', board: { none: 'the panes have no design board; the glass text, layout and accessibility checks hold them' }, path: '/?fixture=boards&story=boards-glass-pane--main' };
 export const STORIES: readonly Screen[] = [
   { name: 'My log, on the Log board\'s moment', board: '12-log', path: '/?fixture=boards&moment=12-log' },
   SETTLEMENT,
@@ -199,6 +201,8 @@ export const STORIES: readonly Screen[] = [
   },
   /* The booster packs boards' story (engine/ui/vending/Packs.board.stories.tsx): the machine with the Booster picked. The reveal is not read here: it is a window-wide dark layer over the machine with no smoke under its words, and these read glass text on smoke; the board match and a11y read it. */
   { name: 'The machine with a Booster picked, in its story', board: '2026-11-07-booster-packs/01-machine', path: '/?fixture=boards&story=boards-booster-packs--machine', then: async (page) => { await page.getByRole('button', { name: /^Buy Booster, / }).click(); } },
+  /* The panes' story (engine/ui/glass/Pane.board.stories.tsx): each kind of pane on the page's own smoke. A line in one is read against the kind's worst pixel (the ceilings file's `panes`). */
+  PANES,
   /* The Lens, on each tab with Who unfolded, for a reader and for the post's author: glass type over the 2003 post. */
   { name: 'The Lens on Whoops!, Who unfolded, in its story', board: '2026-11-05-backfill/28-lens', path: '/?fixture=boards&story=boards-01-lens--lens-whoops-who', then: lensOpen },
   /* Five kinds on the post (Whoops!, Stick Around, Glitter Bomb, Autocorrect, Force Field): the tab strip scrolls, and board 28's manifest holds it. */

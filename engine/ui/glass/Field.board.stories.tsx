@@ -19,6 +19,7 @@ import { GlassButton } from './Button.tsx';
 import { CalmRegion } from './Calm.tsx';
 import { Page } from './Page.tsx';
 import { PageHead } from './PageHead.tsx';
+import { Pane } from './Pane.tsx';
 import { Smoke } from './Smoke.tsx';
 
 /** The surfaces the page crosses through, and the windows beneath it. */
@@ -66,7 +67,8 @@ export const Phone390: Story = {
 /**
  * The air in each of the nine recipes' inks, for the owner's review of them (the glass look plan, Task 2; the design's section 17): a bare window of
  * the field at the size of the canvas with a line of body text in a calm. Open each at 1440 by 900 and at 390 by 844 (the narrow layers), and set
- * Settings > Accessibility > Smoke to Low or Off to see it thin. After the panes (Task 3) a pane stands in each as well.
+ * Settings > Accessibility > Smoke to Low or Off to see it thin. A pane stands in each as well (the glass look plan, Task 3), to see the air
+ * through it: blurred, dimmed and lit by the kind's numbers.
  */
 function Air({ surface }: { readonly surface: GlassSurface }) {
   return (
@@ -76,6 +78,11 @@ function Air({ surface }: { readonly surface: GlassSurface }) {
           <CalmRegion as="p" style={{ margin: 0, color: 'var(--kb-glass-text)', font: 'var(--kb-glass-type-body)' }}>
             The middle of the screen, where the content stands, is the darkest part of the air. This line stands in a calm.
           </CalmRegion>
+          <Pane as="section" aria-label="A pane on the air" style={{ marginTop: 'var(--kb-glass-space-l)' }}>
+            <p style={{ margin: 0, padding: 'var(--kb-glass-space-l)', color: 'var(--kb-glass-text-2)', font: 'var(--kb-glass-type-body)' }}>
+              This line stands in a pane: the air behind it is blurred and dimmed by the pane's own numbers.
+            </p>
+          </Pane>
         </div>
       </Smoke>
     </div>

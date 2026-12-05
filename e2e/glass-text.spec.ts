@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { judge, paletteOf, type CeilingsFile, type GlassColors, type SurfaceCeilings, type TextFact } from './glass-text.ts';
 import { signInUnseasonedOnBoard } from './onboarding.ts';
 import type * as Gatherer from './glass-text-page.ts';
-import { FIXTURE_OVERLAYS, OVERLAYS, PAGES, SETTLEMENT, STORIES, open, type Probe, type Screen } from './glass-screens.ts';
+import { FIXTURE_OVERLAYS, OVERLAYS, PAGES, PANES, SETTLEMENT, STORIES, open, type Probe, type Screen } from './glass-screens.ts';
 import { settled } from './settled.ts';
 import { holdScrollDriven } from './scroll-driven.ts';
 
@@ -74,10 +74,12 @@ async function measure(page: Page, panel?: string): Promise<string[]> {
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
   });
   await page.addScriptTag({ content: GATHERER });
-  const { phone, key, height } = await page.evaluate(() => ({
+  const { phone, key, height, paneSolid } = await page.evaluate(() => ({
     phone: document.documentElement.dataset.kbLayout === 'phone',
     key: document.documentElement.dataset.kbGlassKey ?? 'standard',
     height: innerHeight,
+    /* Where the browser cannot blur the root is marked (apply.ts), and a line in a pane is read against the kind's solid worst. */
+    paneSolid: document.documentElement.hasAttribute('data-kb-pane-solid'),
   }));
   const palette = paletteOf(glass, key);
   const facts = new Map<string, TextFact>();
@@ -134,7 +136,7 @@ async function measure(page: Page, panel?: string): Promise<string[]> {
     }
     if (panel || at.top >= at.max) break;
   }
-  const faults = [...facts.values()].flatMap((f) => judge(f, { ceilings: f.surface === 'tips' ? TIPS_SURFACE : CEILINGS[f.surface], palette, phone, high: key === 'high' }));
+  const faults = [...facts.values()].flatMap((f) => judge(f, { ceilings: f.surface === 'tips' ? TIPS_SURFACE : CEILINGS[f.surface], palette, phone, high: key === 'high', paneSolid }));
   const never = [...seen].filter(([k]) => !facts.has(k)).map(([, name]) => `${name}: never lies wholly in the window, so it is cut off`);
   const unreached = [...full].filter(([k]) => !reached.has(k)).map(([, name]) => `${name}: no window read it, so the near read missed a line a full read finds`);
   if (facts.size === 0) faults.push('no glass text was found on the page');
@@ -158,6 +160,34 @@ for (const [label, viewport] of SIZES) {
         expect(await measure(page)).toEqual([]);
       });
     }
+  });
+}
+
+/*
+ * The panes (the glass look plan, Task 3). A line in a pane is read against the kind's worst pixel in the ceilings file (e2e/glass-text.ts), so the
+ * gatherer must find the pane: the story's lines are gathered with their pane (the story is read as the page draws it with the other stories,
+ * above), and again with the root marked `data-kb-pane-solid`, as apply.ts marks it where the browser cannot blur, so the solid fill is held
+ * to the same ratios.
+ */
+for (const [label, viewport] of SIZES) {
+  test.describe(`the panes, at ${label}`, () => {
+    test.use({ viewport });
+    test('the gatherer finds each line\'s pane, by kind', async ({ page }) => {
+      await open(page, PANES);
+      await settled(page);
+      await page.addScriptTag({ content: GATHERER });
+      const found = await page.evaluate(async () => (await (globalThis as Bundled).kbGlassText.gather()).map((l) => ({ name: l.name, pane: l.pane?.kind ?? null })));
+      for (const [words, kind] of [['A pane', 'pane'], ['The menu bar', 'bar'], ['The title slab', 'slab'], ['A resting control', 'control']] as const) {
+        expect(found.find((l) => l.name.includes(`"${words}`))?.pane, words).toBe(kind);
+      }
+      expect(found.filter((l) => l.pane === null).length, 'the lines outside any pane are the page head\'s and the menu bar\'s').toBeGreaterThan(0);
+    });
+    test('and on the solid fill, where the root is marked pane-solid', async ({ page }) => {
+      test.setTimeout(90_000);
+      await open(page, PANES);
+      await page.evaluate(() => document.documentElement.setAttribute('data-kb-pane-solid', ''));
+      expect(await measure(page)).toEqual([]);
+    });
   });
 }
 

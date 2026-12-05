@@ -92,7 +92,7 @@
 /*
  * The layers lit from the top (Smoke.tsx) stand in this element: the field's window in the viewport's coordinates, placed as a
  * layer is (--kb-field-x, --kb-field-y), with the top light's envelope across the width as its static mask, so the haze slides
- * through a light that stays put. The envelope is a gaussian in a few stops: 1 at the light's place (`--kb-top-at`, 0 to 1), and
+ * through a light that stays put. The envelope is a gaussian in a few stops (the mask's color is the ground's, only its alpha counts, so no literal stands in the engine): 1 at the light's place (`--kb-top-at`, 0 to 1), and
  * exp(-d^2) at d half-widths (`--kb-top-spread`) to either side, d = 0.5, 1, 1.5, 2. Below 600px Smoke.tsx hands over neither
  * number, the declaration is invalid at computed-value time, and there is no mask: the light spans the width. The mask does not
  * repeat, so the layers' travel past the element's right edge is cut at it, as the viewport cuts it.
@@ -111,8 +111,8 @@
   --kb-top-hi0: calc((var(--kb-top-at) + var(--kb-top-spread)) * 100%);
   --kb-top-hi1: calc((var(--kb-top-at) + 1.5 * var(--kb-top-spread)) * 100%);
   --kb-top-hi2: calc((var(--kb-top-at) + 2 * var(--kb-top-spread)) * 100%);
-  -webkit-mask-image: linear-gradient(to right, transparent var(--kb-top-lo2), rgb(0 0 0 / 0.018) var(--kb-top-lo2), rgb(0 0 0 / 0.105) var(--kb-top-lo1), rgb(0 0 0 / 0.37) var(--kb-top-lo0), rgb(0 0 0 / 0.78) var(--kb-top-lom), #000 var(--kb-top-mid), rgb(0 0 0 / 0.78) var(--kb-top-hip), rgb(0 0 0 / 0.37) var(--kb-top-hi0), rgb(0 0 0 / 0.105) var(--kb-top-hi1), rgb(0 0 0 / 0.018) var(--kb-top-hi2), transparent var(--kb-top-hi2));
-  mask-image: linear-gradient(to right, transparent var(--kb-top-lo2), rgb(0 0 0 / 0.018) var(--kb-top-lo2), rgb(0 0 0 / 0.105) var(--kb-top-lo1), rgb(0 0 0 / 0.37) var(--kb-top-lo0), rgb(0 0 0 / 0.78) var(--kb-top-lom), #000 var(--kb-top-mid), rgb(0 0 0 / 0.78) var(--kb-top-hip), rgb(0 0 0 / 0.37) var(--kb-top-hi0), rgb(0 0 0 / 0.105) var(--kb-top-hi1), rgb(0 0 0 / 0.018) var(--kb-top-hi2), transparent var(--kb-top-hi2));
+  -webkit-mask-image: linear-gradient(to right, transparent var(--kb-top-lo2), color-mix(in srgb, var(--kb-glass-ground) 1.8%, transparent) var(--kb-top-lo2), color-mix(in srgb, var(--kb-glass-ground) 10.5%, transparent) var(--kb-top-lo1), color-mix(in srgb, var(--kb-glass-ground) 37%, transparent) var(--kb-top-lo0), color-mix(in srgb, var(--kb-glass-ground) 78%, transparent) var(--kb-top-lom), color-mix(in srgb, var(--kb-glass-ground) 100%, transparent) var(--kb-top-mid), color-mix(in srgb, var(--kb-glass-ground) 78%, transparent) var(--kb-top-hip), color-mix(in srgb, var(--kb-glass-ground) 37%, transparent) var(--kb-top-hi0), color-mix(in srgb, var(--kb-glass-ground) 10.5%, transparent) var(--kb-top-hi1), color-mix(in srgb, var(--kb-glass-ground) 1.8%, transparent) var(--kb-top-hi2), transparent var(--kb-top-hi2));
+  mask-image: linear-gradient(to right, transparent var(--kb-top-lo2), color-mix(in srgb, var(--kb-glass-ground) 1.8%, transparent) var(--kb-top-lo2), color-mix(in srgb, var(--kb-glass-ground) 10.5%, transparent) var(--kb-top-lo1), color-mix(in srgb, var(--kb-glass-ground) 37%, transparent) var(--kb-top-lo0), color-mix(in srgb, var(--kb-glass-ground) 78%, transparent) var(--kb-top-lom), color-mix(in srgb, var(--kb-glass-ground) 100%, transparent) var(--kb-top-mid), color-mix(in srgb, var(--kb-glass-ground) 78%, transparent) var(--kb-top-hip), color-mix(in srgb, var(--kb-glass-ground) 37%, transparent) var(--kb-top-hi0), color-mix(in srgb, var(--kb-glass-ground) 10.5%, transparent) var(--kb-top-hi1), color-mix(in srgb, var(--kb-glass-ground) 1.8%, transparent) var(--kb-top-hi2), transparent var(--kb-top-hi2));
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
 }
@@ -225,11 +225,136 @@
 .kb-glass-cut-button::after { clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--kb-cut-in)), calc(100% - var(--kb-cut-in)) 100%, 0 100%); }
 
 /*
+ * Panes (the glass look plan, Task 3; the glass language design, section 5; engine/ui/glass/Pane.tsx). A pane is a frame for the air behind
+ * it: a face and an edge, two aria-hidden children under its content, laid under it by a stacking context of its own. Each is clipped by the
+ * pane's cut (`data-kb-cut`: the panel's, the dialog's or none, the same corners `.kb-glass-cut-panel` and `-dialog` cut).
+ *
+ *   - The face is the light's highlight (a radial gradient at the light's place, `--kb-light-x` and `--kb-light-y`, which rest at 70% and 40%
+ *     where nothing writes them) over the kind's fill, and blurs, saturates and dims what is behind it: the air and nothing else, since nothing a
+ *     player reads passes under a pane (the guard holds every token against the air after those three, tools/check-glass-contrast.mjs).
+ *   - The edge is the ring between the cut and the cut one border in, drawn along the cut, so it stands on a translucent pane as it could not
+ *     on `.kb-glass-cut-panel`'s opaque inner panel: the edge's light over the gradient of the three edge tokens, top, middle, foot.
+ *
+ * Where the browser cannot blur (`data-kb-pane-solid` on the root, apply.ts) the face is the kind's solid fill with no filter. Under the high
+ * key (contrast.css) it is the opaque ground, the edge the text color and no highlight; under forced colors, Canvas and CanvasText.
+ * A kind's tokens are written by glassVars from glass.json's `panes` (`--kb-glass-<kind>-dim`, `-blur`, `-saturate`, `-uses-fill`, `-uses-solid`,
+ * `-uses-light`), so the list the guard reads is the list drawn.
+ */
+:where(.kb-glass-pane) {
+  --kb-cut: var(--kb-glass-chamfer-3);
+  --kb-border: 1.5px;
+  --kb-pane-fill: var(--kb-glass-pane-uses-fill);
+  --kb-pane-solid: var(--kb-glass-pane-uses-solid);
+  --kb-pane-light: var(--kb-glass-pane-uses-light);
+  --kb-pane-dim: var(--kb-glass-pane-dim);
+  --kb-pane-blur: var(--kb-glass-pane-blur);
+  --kb-pane-saturate: var(--kb-glass-pane-saturate);
+}
+
+:where(.kb-glass-pane[data-kb-pane='bar']) {
+  --kb-pane-fill: var(--kb-glass-bar-uses-fill);
+  --kb-pane-solid: var(--kb-glass-bar-uses-solid);
+  --kb-pane-light: var(--kb-glass-bar-uses-light);
+  --kb-pane-dim: var(--kb-glass-bar-dim);
+  --kb-pane-blur: var(--kb-glass-bar-blur);
+  --kb-pane-saturate: var(--kb-glass-bar-saturate);
+}
+
+:where(.kb-glass-pane[data-kb-pane='slab']) {
+  --kb-pane-fill: var(--kb-glass-slab-uses-fill);
+  --kb-pane-solid: var(--kb-glass-slab-uses-solid);
+  --kb-pane-light: var(--kb-glass-slab-uses-light);
+  --kb-pane-dim: var(--kb-glass-slab-dim);
+  --kb-pane-blur: var(--kb-glass-slab-blur);
+  --kb-pane-saturate: var(--kb-glass-slab-saturate);
+}
+
+:where(.kb-glass-pane[data-kb-pane='control']) {
+  --kb-pane-fill: var(--kb-glass-control-uses-fill);
+  --kb-pane-solid: var(--kb-glass-control-uses-solid);
+  --kb-pane-light: var(--kb-glass-control-uses-light);
+  --kb-pane-dim: var(--kb-glass-control-dim);
+  --kb-pane-blur: var(--kb-glass-control-blur);
+  --kb-pane-saturate: var(--kb-glass-control-saturate);
+}
+
+:where(.kb-glass-pane[data-kb-cut='dialog']) { --kb-cut: var(--kb-glass-chamfer-5); }
+
+.kb-glass-pane {
+  --kb-cut-in: calc(var(--kb-cut) - var(--kb-border) * 0.5858);
+  /* The edge's three strengths and the light's highlight on the edge, named once for the two children. */
+  --kb-edge-hi: var(--kb-glass-edge-hi);
+  --kb-edge-lo: var(--kb-glass-edge-lo);
+  --kb-edge-warm: var(--kb-glass-edge-warm);
+  position: relative;
+  isolation: isolate;
+}
+
+.kb-glass-pane-face,
+.kb-glass-pane-edge {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  display: block;
+  pointer-events: none;
+}
+
+.kb-glass-pane-face {
+  background:
+    radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-pane-light), transparent 360px),
+    linear-gradient(var(--kb-pane-fill), var(--kb-pane-fill));
+  -webkit-backdrop-filter: blur(var(--kb-pane-blur)) saturate(var(--kb-pane-saturate)) brightness(var(--kb-pane-dim));
+  backdrop-filter: blur(var(--kb-pane-blur)) saturate(var(--kb-pane-saturate)) brightness(var(--kb-pane-dim));
+}
+
+.kb-glass-pane-edge {
+  background:
+    radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-glass-light-edge), transparent 160px),
+    linear-gradient(to bottom, var(--kb-edge-hi), var(--kb-edge-lo) 50%, var(--kb-edge-warm));
+}
+
+/* The cut: the face is cut by it, the edge is the ring between it and the cut one border in (an even-odd polygon of the two). */
+.kb-glass-pane[data-kb-cut='panel'] > .kb-glass-pane-face { clip-path: polygon(0 0, calc(100% - var(--kb-cut)) 0, 100% var(--kb-cut), 100% 100%, 0 100%); }
+.kb-glass-pane[data-kb-cut='panel'] > .kb-glass-pane-edge {
+  clip-path: polygon(
+    evenodd,
+    0 0, calc(100% - var(--kb-cut)) 0, 100% var(--kb-cut), 100% 100%, 0 100%,
+    var(--kb-border) var(--kb-border), calc(100% - var(--kb-border) - var(--kb-cut-in)) var(--kb-border), calc(100% - var(--kb-border)) calc(var(--kb-border) + var(--kb-cut-in)), calc(100% - var(--kb-border)) calc(100% - var(--kb-border)), var(--kb-border) calc(100% - var(--kb-border))
+  );
+}
+
+.kb-glass-pane[data-kb-cut='dialog'] > .kb-glass-pane-face { clip-path: polygon(0 0, calc(100% - var(--kb-cut)) 0, 100% var(--kb-cut), 100% 100%, var(--kb-cut) 100%, 0 calc(100% - var(--kb-cut))); }
+.kb-glass-pane[data-kb-cut='dialog'] > .kb-glass-pane-edge {
+  clip-path: polygon(
+    evenodd,
+    0 0, calc(100% - var(--kb-cut)) 0, 100% var(--kb-cut), 100% 100%, var(--kb-cut) 100%, 0 calc(100% - var(--kb-cut)),
+    var(--kb-border) var(--kb-border), calc(100% - var(--kb-border) - var(--kb-cut-in)) var(--kb-border), calc(100% - var(--kb-border)) calc(var(--kb-border) + var(--kb-cut-in)), calc(100% - var(--kb-border)) calc(100% - var(--kb-border)), calc(var(--kb-border) + var(--kb-cut-in)) calc(100% - var(--kb-border)), var(--kb-border) calc(100% - var(--kb-border) - var(--kb-cut-in))
+  );
+}
+
+.kb-glass-pane[data-kb-cut='none'] > .kb-glass-pane-edge {
+  clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, var(--kb-border) var(--kb-border), calc(100% - var(--kb-border)) var(--kb-border), calc(100% - var(--kb-border)) calc(100% - var(--kb-border)), var(--kb-border) calc(100% - var(--kb-border)));
+}
+
+/* Where the browser cannot blur the face is the kind's solid fill, with the light still on it and no filter. */
+:root[data-kb-pane-solid] .kb-glass-pane-face {
+  background:
+    radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-pane-light), transparent 360px),
+    linear-gradient(var(--kb-pane-solid), var(--kb-pane-solid));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/*
  * Forced colors replaces an author background with the system's, so the edge (the element's background) and the panel (its
  * ::after) would both turn Canvas and the edge would vanish. System colors are kept: the edge is CanvasText, the panel Canvas. !important, because a piece's own rule
  * (two classes) sets its colors and outranks this one.
  */
 @media (forced-colors: active) {
+  /* A pane's face is Canvas and its edge CanvasText: the system's colors, with no filter and no light. */
+  .kb-glass-pane-face { background: Canvas !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .kb-glass-pane-edge { background: CanvasText !important; }
+
   .kb-glass-cut-panel,
   .kb-glass-cut-button { background: CanvasText !important; }
 

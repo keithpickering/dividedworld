@@ -12,6 +12,7 @@ const glass = {
     standard: { '--kb-glass-ground': { value: '#07050d' }, '--kb-glass-text': { value: '#f1ecff', tags: ['body'] } },
     high: { '--kb-glass-ground': { value: '#000000' }, '--kb-glass-text': { value: '#ffffff', tags: ['body'] } },
   },
+  panes: Object.fromEntries(['pane', 'bar', 'slab', 'control'].map((k) => [k, { fill: '--kb-glass-pane', solid: '--kb-glass-pane-solid', light: '--kb-glass-light', dim: 0.5, blur: 20, saturate: 1.2 }])),
   smoke: { recipes: {}, surfaces: {} },
   calm: { opacity: 0.85, feather: 32 },
   type: {

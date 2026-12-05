@@ -35,3 +35,17 @@
   opacity: 1;
   filter: none;
 }
+
+/*
+ * A pane (Pane.tsx; base.css) is the opaque ground with a plain edge in the text color, and the light is off: no filter, no highlight. The high
+ * key's fills are already the ground and its highlights transparent; this holds it whatever an instance's high key says.
+ */
+:root[data-kb-contrast='high'] .kb-glass-pane-face {
+  background: var(--kb-glass-ground);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root[data-kb-contrast='high'] .kb-glass-pane-edge {
+  background: var(--kb-glass-text);
+}

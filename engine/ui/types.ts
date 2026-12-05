@@ -338,6 +338,28 @@ export interface GlassToken {
 /** A key: every `--kb-glass-*` token the glass reads, name to value. */
 export type GlassKey = Readonly<Record<string, GlassToken>>;
 
+/**
+ * The four kinds of pane, the engine's closed list (the glass look plan, Task 3; the glass language design, section 5): a pane, the menu
+ * bar, the title's slab and a resting control. tools/check-glass-contrast.mjs reads this union and holds each kind's worst pixel to the
+ * tokens' ratios, so a kind added here is a kind every instance must give numbers for.
+ */
+export type GlassPaneKind = 'pane' | 'bar' | 'slab' | 'control';
+
+/**
+ * What one kind of pane is, in numbers (`GlassTheme.panes`): the names of its fill token, of the fill it falls back to where the browser
+ * cannot blur (`data-kb-pane-solid` on the root) and of its highlight token (the light's), and how it treats its backdrop, the air: `dim`
+ * is the share of its brightness the backdrop keeps (0 to 1, `brightness()`), `blur` the blur's radius in px and `saturate` the
+ * saturation (`saturate()`). The guard reads the backdrop as the surface's worst pixel after those, and every token is held against it.
+ */
+export interface GlassPane {
+  readonly fill: string;
+  readonly solid: string;
+  readonly light: string;
+  readonly dim: number;
+  readonly blur: number;
+  readonly saturate: number;
+}
+
 /** The ten type roles, a closed list the engine names and an instance gives values to (the glass language design, section 10). */
 export type GlassRole = 'display' | 'headline' | 'heading' | 'subhead' | 'title' | 'lead' | 'read' | 'body' | 'label' | 'eyebrow';
 
@@ -449,6 +471,8 @@ export interface GlassMotion {
 export interface GlassTheme {
   /** Standard and high contrast: the same tokens, each with its tags, the high key's values reaching 7:1. */
   readonly keys: { readonly standard: GlassKey; readonly high: GlassKey };
+  /** Each kind of pane's fill, fallback, highlight and backdrop treatment (`--kb-glass-<kind>-dim`, `-blur`, `-saturate`, and the three token names). */
+  readonly panes: Readonly<Record<GlassPaneKind, GlassPane>>;
   readonly smoke: {
     /** The one field of clouds every surface is a window onto: its layers, and `narrow` below 600px. At most 4 layers, 3 narrow. */
     readonly field: { readonly layers: readonly FieldLayer[]; readonly narrow?: readonly FieldLayer[]; readonly lights: FieldLights };

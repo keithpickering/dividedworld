@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { OVERLAYS, open, type E2eWindow, type Probe } from './glass-screens.ts';
+import { OVERLAYS, PANES, open, type E2eWindow, type Probe } from './glass-screens.ts';
 
 /**
  * A chamfered piece draws its border along the cut (docs/plans/2026-11-05-backfill-boards-design.md section 4;
@@ -46,6 +46,30 @@ for (const { name, screen, selector, cut } of PIECES) {
   });
 }
 
+/*
+ * A pane (engine/ui/glass/Pane.tsx; the glass look plan, Task 3) is translucent, so it cannot draw its border as the cut pieces do (the element in
+ * the border's color, an opaque panel one border in). Its face is clipped by the cut and its edge by the ring between the cut and the cut one border in
+ * (an even-odd polygon), so the edge is drawn along the cut: read as the browser computes it, then on the pixels just inside the diagonal.
+ */
+const PANE = '.kb-glass-pane[data-kb-cut="panel"][data-kb-pane="pane"]';
+
+test('a pane is cut by its face and its edge is the ring between the cut and the cut one border in', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, PANES);
+  const read = await page.locator(PANE).first().evaluate((el) => {
+    const face = getComputedStyle(el.querySelector('.kb-glass-pane-face')!);
+    const edge = getComputedStyle(el.querySelector('.kb-glass-pane-edge')!);
+    return { face: face.clipPath, edge: edge.clipPath, edgeBackground: edge.backgroundImage, filter: face.backdropFilter, cut: getComputedStyle(el).getPropertyValue('--kb-cut').trim(), border: getComputedStyle(el).getPropertyValue('--kb-border').trim() };
+  });
+  expect(read.face, 'the face is cut').toContain('polygon(');
+  expect(read.edge, 'the edge is the ring between two cuts').toContain('polygon(');
+  expect(read.edge.match(/polygon\(/gu), 'one polygon, drawn even-odd').toHaveLength(1);
+  expect(read.edgeBackground, 'the edge is painted').toContain('gradient');
+  expect(read.filter, 'the face blurs its backdrop').toMatch(/blur\(\d+px\)/u);
+  expect(read.cut).toBe('24px');
+  expect(read.border).toBe('1.5px');
+});
+
 test.describe('the pixels', () => {
   test.use({ deviceScaleFactor: 4 });
 
@@ -84,7 +108,47 @@ test.describe('the pixels', () => {
   });
 });
 
+test.describe('a pane\'s pixels', () => {
+  test.use({ deviceScaleFactor: 4 });
+
+  test('just inside the diagonal is the edge, brighter than the face inside it', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, PANES);
+    const piece = page.locator(PANE).first();
+    await piece.scrollIntoViewIfNeeded();
+    const box = (await piece.boundingBox())!;
+    const png = (await piece.screenshot({ animations: 'disabled' })).toString('base64');
+    /* Points along the diagonal's normal from its middle: into the edge's ring (0.5 css px in), then well inside the face. */
+    const [edge, face] = await page.evaluate(async ({ png, w, cut, distances }) => {
+      const img = new Image();
+      img.src = 'data:image/png;base64,' + png;
+      await img.decode();
+      const c = document.createElement('canvas');
+      c.width = img.width; c.height = img.height;
+      const g = c.getContext('2d')!;
+      g.drawImage(img, 0, 0);
+      const s = img.width / w;
+      const mid = (cut * s) / 2;
+      return distances.map((d) => {
+        const x = Math.round(img.width - mid - d / Math.SQRT2);
+        const y = Math.round(mid + d / Math.SQRT2);
+        const [r = 0, gr = 0, b = 0] = g.getImageData(x, y, 1, 1).data;
+        return r + gr + b;
+      });
+    }, { png, w: box.width, cut: 24, distances: [2, 40] });
+    expect(edge!, 'the diagonal has an edge, brighter than the face inside it').toBeGreaterThan(face! + 30);
+  });
+});
+
 test.describe('forced colors', () => {
+  test('a pane keeps an edge that is not its face\'s color', async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, PANES);
+    const read = await page.locator(PANE).first().evaluate((el) => ({ edge: getComputedStyle(el.querySelector('.kb-glass-pane-edge')!).backgroundColor, face: getComputedStyle(el.querySelector('.kb-glass-pane-face')!).backgroundColor }));
+    expect(read.edge, 'the edge is a different color from the face inside it').not.toBe(read.face);
+  });
+
   test('the welcome letter keeps an edge that is not the panel\'s color', async ({ page }) => {
     await page.emulateMedia({ forcedColors: 'active' });
     await page.setViewportSize({ width: 1440, height: 900 });

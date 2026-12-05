@@ -1,0 +1,148 @@
+/**
+ * The pane (engine/ui/glass/Pane.tsx; the glass look plan, Task 3; the glass language design, section 5): a frame of its own for the air
+ * behind it, its face and its edge two `aria-hidden` children under its content. jsdom paints nothing, so what a pane is is held two ways:
+ * the markup it renders and the properties the glass writes for it (`glassVars`, `applyGlass`), and the stylesheets read as text, as
+ * base.test.tsx reads the cuts. What it looks like is e2e/chamfer-borders.spec.ts and e2e/glass-text.spec.ts; the numbers the guard holds
+ * it to are tools/test-glass-contrast.mjs's.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import glassJson from '../../../instances/divided-world/ui/glass.json';
+import type { GlassTheme } from '../types.ts';
+import { applyGlass, glassVars } from './apply.ts';
+import { Pane } from './Pane.tsx';
+
+const glass = glassJson as unknown as GlassTheme;
+const here = path.dirname(fileURLToPath(import.meta.url));
+const read = (file: string) => fs.readFileSync(path.join(here, file), 'utf8');
+const KINDS = ['pane', 'bar', 'slab', 'control'] as const;
+
+describe('the markup', () => {
+  test('a pane is marked with its kind, a pane by default, and with its cut, a panel by default', () => {
+    render(<Pane aria-label="Standings">Words</Pane>);
+    const pane = screen.getByLabelText('Standings');
+    expect(pane).toHaveAttribute('data-kb-pane', 'pane');
+    expect(pane).toHaveAttribute('data-kb-cut', 'panel');
+    expect(pane).toHaveClass('kb-glass-pane');
+  });
+
+  test.each(KINDS)('the %s kind is the mark', (kind) => {
+    render(<Pane kind={kind} aria-label="A">Words</Pane>);
+    expect(screen.getByLabelText('A')).toHaveAttribute('data-kb-pane', kind);
+  });
+
+  test.each(['panel', 'dialog', 'none'] as const)('the %s cut is the mark', (cut) => {
+    render(<Pane cut={cut} aria-label="A">Words</Pane>);
+    expect(screen.getByLabelText('A')).toHaveAttribute('data-kb-cut', cut);
+  });
+
+  test('its face and its edge are the first two children, both aria-hidden, under its content', () => {
+    render(<Pane aria-label="A"><p>Words</p></Pane>);
+    const kids = [...screen.getByLabelText('A').children];
+    expect(kids).toHaveLength(3);
+    expect(kids[0]).toHaveClass('kb-glass-pane-face');
+    expect(kids[1]).toHaveClass('kb-glass-pane-edge');
+    for (const k of kids.slice(0, 2)) { expect(k).toHaveAttribute('aria-hidden', 'true'); expect(k).toBeEmptyDOMElement(); }
+    expect(kids[2]).toHaveTextContent('Words');
+  });
+
+  test('it renders the element it is given, keeps its own classes and passes its attributes on', () => {
+    render(<Pane as="section" className="mine" id="x" aria-label="Standings">Words</Pane>);
+    const pane = screen.getByRole('region', { name: 'Standings' });
+    expect(pane.tagName).toBe('SECTION');
+    expect(pane).toHaveClass('kb-glass-pane', 'mine');
+    expect(pane).toHaveAttribute('id', 'x');
+  });
+
+  test('the face and the edge add nothing to what a screen reader reads', () => {
+    render(<Pane as="section" aria-label="Standings"><p>Words</p></Pane>);
+    expect(screen.getByRole('region', { name: 'Standings' })).toHaveTextContent(/^Words$/u);
+  });
+});
+
+describe('what the glass writes for each kind', () => {
+  test.each(KINDS)('%s: its dim, blur and saturate, and the names of its tokens', (kind) => {
+    const v = glassVars(glass, 'standard');
+    const p = glass.panes[kind];
+    expect(v[`--kb-glass-${kind}-dim`]).toBe(String(p.dim));
+    expect(v[`--kb-glass-${kind}-blur`]).toBe(`${p.blur}px`);
+    expect(v[`--kb-glass-${kind}-saturate`]).toBe(String(p.saturate));
+    expect(v[`--kb-glass-${kind}-uses-fill`]).toBe(`var(${p.fill})`);
+    expect(v[`--kb-glass-${kind}-uses-solid`]).toBe(`var(${p.solid})`);
+    expect(v[`--kb-glass-${kind}-uses-light`]).toBe(`var(${p.light})`);
+  });
+
+  test('the high key writes the same names (the numbers are the key\'s and the instance\'s, not the contrast\'s)', () => {
+    expect(Object.keys(glassVars(glass, 'high')).filter((k) => /^--kb-glass-(?:pane|bar|slab|control)-(?:dim|blur|saturate|uses-fill|uses-solid|uses-light)$/u.test(k))).toHaveLength(24);
+  });
+});
+
+describe('where the browser cannot blur', () => {
+  afterEach(() => { vi.unstubAllGlobals(); document.documentElement.removeAttribute('data-kb-pane-solid'); });
+  const support = (supported: boolean) => vi.stubGlobal('CSS', { supports: (prop: string, value: string) => (prop === 'backdrop-filter' && value === 'blur(1px)' ? supported : false) });
+
+  test('the root is marked pane-solid, once, so a test can ask for the fallback', () => {
+    support(false);
+    applyGlass(document.documentElement, glass, 'standard');
+    expect(document.documentElement).toHaveAttribute('data-kb-pane-solid');
+  });
+
+  test('where it can, the root carries no mark, and a mark left from an earlier call is taken off', () => {
+    support(false);
+    applyGlass(document.documentElement, glass, 'standard');
+    support(true);
+    applyGlass(document.documentElement, glass, 'standard');
+    expect(document.documentElement).not.toHaveAttribute('data-kb-pane-solid');
+  });
+
+  test('where CSS cannot be asked at all (a test\'s window), it is not marked', () => {
+    vi.stubGlobal('CSS', undefined);
+    applyGlass(document.documentElement, glass, 'standard');
+    expect(document.documentElement).not.toHaveAttribute('data-kb-pane-solid');
+  });
+});
+
+describe('the stylesheets', () => {
+  const base = read('base.css');
+  const contrast = read('contrast.css');
+  const squash = (s: string) => s.replace(/\s+/gu, ' ').trim();
+  /* Every rule that names the selector, bodies joined. */
+  const rule = (css: string, selector: string) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].filter((x) => x[1]!.split(',').map(squash).includes(selector)).map((x) => squash(x[2]!)).join(' ');
+
+  test('the face is cut and blurs its backdrop by its kind\'s numbers, saturate and then brightness', () => {
+    const face = rule(base, '.kb-glass-pane-face');
+    expect(face).toContain('backdrop-filter: blur(var(--kb-pane-blur)) saturate(var(--kb-pane-saturate)) brightness(var(--kb-pane-dim))');
+    expect(face).toContain('radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%)');
+  });
+
+  test('the edge is clipped to the ring between the cut and the cut one border in', () => {
+    const edge = [...base.matchAll(/\.kb-glass-pane-edge[^{]*\{[^}]*\}/gu)].map((m) => squash(m[0])).join('\n');
+    expect(edge).toContain('polygon(evenodd');
+    expect(edge).toContain('var(--kb-edge-hi)');
+    expect(edge).toContain('var(--kb-edge-lo)');
+    expect(edge).toContain('var(--kb-edge-warm)');
+  });
+
+  test('where the browser cannot blur, the face is the solid fill with no filter', () => {
+    const solid = squash([...base.matchAll(/:root\[data-kb-pane-solid\][^{]*\{[^}]*\}/gu)].map((m) => m[0]).join(' '));
+    expect(solid).toMatch(/kb-glass-pane-face/u);
+    expect(solid).toContain('var(--kb-pane-solid)');
+    expect(solid).toContain('backdrop-filter: none');
+  });
+
+  test('under the high key the face is the opaque ground, the edge the text color, and no highlight', () => {
+    const high = squash([...contrast.matchAll(/:root\[data-kb-contrast='high'\][^{]*kb-glass-pane[^{]*\{[^}]*\}/gu)].map((m) => m[0]).join(' '));
+    expect(high).toContain('backdrop-filter: none');
+    expect(high).toContain('var(--kb-glass-ground)');
+    expect(high).toContain('var(--kb-glass-text)');
+  });
+
+  test('under forced colors the edge is CanvasText and the face Canvas', () => {
+    const forced = squash(base.slice(base.indexOf('@media (forced-colors: active)')));
+    expect(forced).toMatch(/\.kb-glass-pane-face \{[^}]*Canvas/u);
+    expect(forced).toMatch(/\.kb-glass-pane-edge \{[^}]*CanvasText/u);
+  });
+});
