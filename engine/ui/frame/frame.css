@@ -41,7 +41,7 @@
   --kb-banner-art-now: var(--kb-banner-art-moving);
   background: var(--kb-banner-art-now, none) left bottom / auto var(--kb-banner-art-height, 0px) repeat-x, var(--kb-banner-scene), var(--kb-banner-bg);
   border: 1px solid var(--kb-frame);
-  padding: var(--kb-banner-pad) 18px calc(var(--kb-banner-pad) + max(var(--kb-banner-art-clear, 0px), var(--kb-banner-scene-clear)));
+  padding: calc(var(--kb-banner-pad) + 10px) 18px calc(var(--kb-banner-pad) + 10px + max(var(--kb-banner-art-clear, 0px), var(--kb-banner-scene-clear)));
   margin-top: 18px;
   /* The banner and the bar under it are one box: the banner takes the top corners, the bar the bottom ones. */
   border-radius: var(--kb-radius) var(--kb-radius) 0 0;
@@ -255,9 +255,9 @@
 @media (min-width: 40.0625em) {
   .kb-banner {
     align-items: center;
-    /* The foot lowered by the theme's art or scene, if any (.kb-banner above). The padding is --kb-banner-pad less 10px (6px by default),
-     * floored at 0, so a theme's padding moves it here as at every width. */
-    padding-block: max(0px, var(--kb-banner-pad) - 10px) calc(max(0px, var(--kb-banner-pad) - 10px) + max(var(--kb-banner-art-clear, 0px), var(--kb-banner-scene-clear)));
+    /* The foot lowered by the theme's art or scene, if any (.kb-banner above). The padding above and below the words is --kb-banner-pad as
+     * drawn (6px by default), so a theme's padding is the one it sees at a desk. */
+    padding-block: var(--kb-banner-pad) calc(var(--kb-banner-pad) + max(var(--kb-banner-art-clear, 0px), var(--kb-banner-scene-clear)));
   }
 }
 
@@ -2036,7 +2036,7 @@ button.kb-hud-secret:focus-visible {
 @media (max-width: 40em) {
   .kb-banner {
     align-items: center;
-    padding: max(0px, var(--kb-banner-pad) - 10px) 16px calc(max(0px, var(--kb-banner-pad) - 10px) + max(var(--kb-banner-art-clear, 0px), var(--kb-banner-scene-clear)));
+    padding: var(--kb-banner-pad) 16px calc(var(--kb-banner-pad) + max(var(--kb-banner-art-clear, 0px), var(--kb-banner-scene-clear)));
     /* The bar under it is hidden until the menu opens: the banner stands alone and takes all four corners. */
     border-radius: var(--kb-radius);
   }

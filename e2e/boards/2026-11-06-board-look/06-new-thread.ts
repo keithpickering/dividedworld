@@ -19,8 +19,8 @@ const manifest: BoardManifest = {
   build: { story: 'boards-02-board--board' },
   press: [{ role: 'button', name: 'Start a thread' }],
   landmarks: [
-    { id: 'title', role: 'heading', name: 'General', box: 'position', buildShift: { y: 44 } },
-    { id: 'start', role: 'button', name: 'Start a thread', nth: 0, box: 'position', buildShift: { y: 44 } },
+    { id: 'title', role: 'heading', name: 'General', box: 'position', buildShift: { y: 58.56 } },
+    { id: 'start', role: 'button', name: 'Start a thread', nth: 0, box: 'position', buildShift: { y: 58.56 } },
     { id: 'band', role: 'heading', name: 'Start a thread', box: 'none' },
     { id: 'as', role: 'text', name: 'Posting as Mrs. Hooligan', origin: 'start' },
     { id: 'label-title', role: 'text', name: 'Title', origin: 'start' },

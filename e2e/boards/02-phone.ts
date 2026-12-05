@@ -38,7 +38,7 @@ const manifest: BoardManifest = {
     /* The type scale (the glass polish, design section 7) sets the button's words at 15px where the board draws 12px, so it is 10.4px wider and, held to the right edge, 18.2px further left. */
     /* The banner stands 18px lower (its top margin, the board look's Task 3) and 1px more for its frame. */
     /* DEPARTURE (the board look's Task 4): the Boards button is a Chrome button now (bold, tracked, in the button's own ink), which this board, a record, draws plain, so its type is not compared (docs/research/2026-11-06-board-look/03-phone.html, the batch-1 phone board, draws it as built) and its box is 10px wider again, held to the right edge 10.9px further left. */
-    { id: 'boards', role: 'button', name: 'Boards', type: false, buildShift: { x: -29.1 - 25.01, y: 19, width: 20.8 + 24.5 + 7.5 } },
+    { id: 'boards', role: 'button', name: 'Boards', type: false, buildShift: { x: -29.1 - 25.01, y: 25, width: 20.8 + 24.5 + 7.5 } },
     /* The sheet's box, its heading with the count, and its close button. DEPARTURE (the phone hand's design, section 3, "Its size"): the sheet is as tall as its parts, the row with room for the lifted card and the arc, the line with room for three lines, and the button, so it stands 89.5px taller than the board draws it, held to the bottom of the window: its top, and the heading and the close button in it, stand that far higher. */
     { id: 'hand', role: 'region', buildRole: 'dialog', name: 'Your hand', type: false, buildShift: { y: -89.5, height: 89.5 } },
     { id: 'hand-head', role: 'heading', name: 'Hand · 3', within: 'hand', buildShift: { y: -89.5 } },

@@ -43,7 +43,7 @@
 @media (max-width: 40em) {
   .kb-frame:has(.kb-front-door) .kb-banner {
     justify-content: center;
-    padding-block: max(0px, var(--kb-banner-pad) - 2px) calc(max(0px, var(--kb-banner-pad) - 2px) + max(var(--kb-banner-art-clear, 0px), var(--kb-banner-scene-clear)));
+    padding-block: calc(var(--kb-banner-pad) + 8px) calc(var(--kb-banner-pad) + 8px + max(var(--kb-banner-art-clear, 0px), var(--kb-banner-scene-clear)));
   }
 
   .kb-frame:has(.kb-front-door) .kb-banner-side {

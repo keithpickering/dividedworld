@@ -223,10 +223,10 @@
   --kb-logo-edge-width: 0px;
   --kb-logo-edge-color: currentColor;
   --kb-logo-rule: 0 none;
-  /* The banner's padding above and below its words (the base rule's; at a desk and on a phone the banner takes 10px less, and the
-     front door on a phone 2px less, so a theme's change moves every width alike: frame.css); the scene drawn along its foot (layers of
+  /* The padding above and below the banner's words at a desk and on a phone (the front door on a phone takes 8px more, and the base
+     rule 10px more, so a theme's change moves every width alike: frame.css); the scene drawn along its foot (layers of
      inline SVG with their own position, size and repeat), and how far the foot is lowered so the words stand above it. */
-  --kb-banner-pad: 16px;
+  --kb-banner-pad: 6px;
   --kb-banner-scene: none;
   --kb-banner-scene-clear: 0px;
   /* A table's two top corners (the bottom two are --kb-radius). */
