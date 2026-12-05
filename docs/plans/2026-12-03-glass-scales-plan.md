@@ -80,8 +80,12 @@ For each role, as custom properties:
 - `--kb-glass-type-eyebrow-tracking`: `var(--kb-glass-tracking-wide)`; `--kb-glass-type-label-tracking`:
   `var(--kb-glass-tracking-label)`. No other role has a tracking of its own.
 
-**Weights** (`weights`): `--kb-glass-weight-quiet` 500, `-regular` 600, `-strong` 800. Anton's 400 is the display
-face's only weight and is written by the role; a rule in the display face sets no weight.
+**Weights** (`weights`): `--kb-glass-weight-quiet` 500, `-regular` 600, `-strong` 800. The display face's weight is
+the glass's own (`type.display.weight` in its `glass.json`; Anton's 400 for Divided World), never a fourth step: the
+face carries it. Text is set in the display face only by the `.kb-glass-display` class (engine/ui/glass/base.css) or
+by a role whose face is the display face, and those two places alone set its weight; no other rule names the display
+face or its weight, and the tiers' check refuses one that does (the owner, 2026-12-05: "Go with your recommendation",
+the face carrying its own weight, over a fourth weight, turning off synthetic bold, or a literal 400).
 
 **Leadings** (`leadings`): `--kb-glass-leading-display` 0.95, `-solid` 1, `-snug` 1.2, `-open` 1.5.
 
@@ -293,7 +297,7 @@ manifests its screens are held by.
   does not guard). Where the rule is reached only on the phone layout, it moves under
   `:where(:root[data-kb-layout='phone'])` and takes the role. Where it is reached on the Main layout, it takes the
   role at its Main size, and the picture shows it.
-- **Weight.** 400 in the display face: the declaration goes. 500 to `quiet`, 600 to `regular`, 700 and 800 to
+- **Weight.** 400 in the display face: the declaration goes, and the element takes the display face from `.kb-glass-display` or its role, which carry its weight. 500 to `quiet`, 600 to `regular`, 700 and 800 to
   `strong`. A weight equal to what the element already inherits is deleted, not converted.
 - **Leading.** 0.9 to 1 to `solid` (`display` is not used in step 1); 1.1 to 1.3 to `snug`; 1.4 and above to `open`.
   `normal` stays.
