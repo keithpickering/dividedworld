@@ -431,10 +431,10 @@ const STEP_NAME = {
   space: '--kb-glass-space-*, --kb-glass-measure-* or --kb-glass-control-*', cut: '--kb-glass-chamfer-*', skew: '--kb-glass-skew or --kb-glass-skew-tag',
 };
 const OWN_NAME = {
-  'font-size': (n) => n.startsWith('--kb-glass-control-') || (/^--kb-glass-type-([a-z]+)-size$/.exec(n) && ROLE_NAMES.has(/^--kb-glass-type-([a-z]+)-size$/.exec(n)[1])),
+  'font-size': (n) => /^--kb-glass-control-[a-z]+-size$/.test(n) || (/^--kb-glass-type-([a-z]+)-size$/.exec(n) && ROLE_NAMES.has(/^--kb-glass-type-([a-z]+)-size$/.exec(n)[1])),
   'font-weight': (n) => n.startsWith('--kb-glass-weight-'),
   'line-height': (n) => n.startsWith('--kb-glass-leading-'),
-  'letter-spacing': (n) => n.startsWith('--kb-glass-tracking-') || n.startsWith('--kb-glass-control-') || n === '--kb-glass-type-eyebrow-tracking' || n === '--kb-glass-type-label-tracking',
+  'letter-spacing': (n) => n.startsWith('--kb-glass-tracking-') || n === '--kb-glass-control-spacing' || n === '--kb-glass-type-eyebrow-tracking' || n === '--kb-glass-type-label-tracking',
   space: (n) => /^--kb-glass-(?:space|measure|control)-/.test(n),
   cut: (n) => n.startsWith('--kb-glass-chamfer-'),
   skew: (n) => n === '--kb-glass-skew' || n === '--kb-glass-skew-tag',
@@ -577,10 +577,10 @@ function valueFaults(kind, value, ctx) {
       if (l.fn !== null && VIEWPORT_UNIT.test(unit)) continue;
     } else if (kind === 'letter-spacing') {
       if (num === 0 && (!unit || unit === 'px' || unit === 'em')) continue;
-      if (!unit && l.fn !== null) continue;
-    } else if (kind === 'font-weight' || kind === 'line-height') {
-      if (!unit && l.fn !== null) continue;
+      /* A number inside a function is the -1 that negates a step, and nothing else: a weight and a leading take none, and a tracking multiplied is a new tracking. */
+      if (!unit && l.fn !== null && num === -1) continue;
     } else if (kind === 'cut') {
+      /* A number inside a function is left for the check below, which names a derived cut for what it is: a --kb-cut is one step and takes no number of its own. */
       if (!unit && l.fn !== null) continue;
     } else if (kind === 'skew') {
       if (!unit && l.fn !== null) continue;

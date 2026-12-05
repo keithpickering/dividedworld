@@ -215,6 +215,22 @@ poison('font-weight: bold', '.a { font-weight: bold; }', 'font-weight', 'bold', 
 poison('line-height: 1.3', '.a { line-height: 1.3; }', 'line-height', '1.3', '--kb-glass-leading-snug');
 poison('letter-spacing: 2px beside a role\'s size', '.a { font-size: var(--kb-glass-type-label-size); letter-spacing: 2px; }', 'letter-spacing', '2px', '--kb-glass-tracking-label');
 poison('letter-spacing: 0.1em', '.a { letter-spacing: 0.1em; }', 'letter-spacing', '0.1em', '--kb-glass-tracking-label');
+/** One planted literal inside a function: one fault on line 2, naming its property and the literal (the nearest step is the one the plain literal names). */
+function poisonIn(name, css, prop, literal) {
+  const r = tier(css);
+  check(`${name} fires once, naming ${prop} and the literal ${literal}`, r.length === 1 && r[0].line === 2 && r[0].prop === prop && r[0].literal === literal, JSON.stringify(r));
+}
+poisonIn('font-weight: calc(700) (a bare number inside a function)', '.a { font-weight: calc(700); }', 'font-weight', '700');
+poisonIn('font-weight: max(700, a weight step)', '.a { font-weight: max(700, var(--kb-glass-weight-strong)); }', 'font-weight', '700');
+poisonIn('line-height: calc(1.3)', '.a { line-height: calc(1.3); }', 'line-height', '1.3');
+poisonIn('line-height: max(1.3, a leading step)', '.a { line-height: max(1.3, var(--kb-glass-leading-snug)); }', 'line-height', '1.3');
+poisonIn('letter-spacing: a tracking step times 3', '.a { letter-spacing: calc(var(--kb-glass-tracking-open) * 3); }', 'letter-spacing', '3');
+poisonIn('--kb-cut: a chamfer step times 1 (a bare number inside a function; already caught as a derived cut, kept so no later change lets it through)', '.a { --kb-cut: calc(var(--kb-glass-chamfer-2) * 1); }', '--kb-cut', 'calc(var(--kb-glass-chamfer-2) * 1)');
+poisonIn('letter-spacing: a control height (only the control spacing is tracking)', '.a { letter-spacing: var(--kb-glass-control-m-height); }', 'letter-spacing', 'var(--kb-glass-control-m-height)');
+poisonIn('font-size: a control height (only the control sizes are type)', '.a { font-size: var(--kb-glass-control-m-height); }', 'font-size', 'var(--kb-glass-control-m-height)');
+poisonIn('font-size: a control gap', '.a { font-size: var(--kb-glass-control-gap); }', 'font-size', 'var(--kb-glass-control-gap)');
+check('a negated tracking step is clean', tier('.a { letter-spacing: calc(var(--kb-glass-tracking-open) * -1); }').length === 0);
+check('the control sizes are type and the control spacing is tracking', tier('.a { font-size: var(--kb-glass-control-m-size); letter-spacing: var(--kb-glass-control-spacing); }').length === 0);
 {
   const r = tier('.a { letter-spacing: 2px; }');
   check('letter-spacing: 2px with no size to divide by says which list', r.length === 1 && r[0].prop === 'letter-spacing' && r[0].literal === '2px' && /--kb-glass-tracking-\*/.test(r[0].why), JSON.stringify(r));
