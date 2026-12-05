@@ -27,7 +27,7 @@
  * and its surface's element; and the innermost pane it stands in (`[data-kb-pane]`: its kind and its box). A panel under the smoke (the dialog's own ground, under its smoke) is
  * not under the text, so the walk stops at the surface's element.
  */
-import { isSkipped, parseColor, pixelStats, type Backing, type Box, type Calm, type Rgba, type TextFact } from './glass-text.ts';
+import { gradientFillOpacity, isSkipped, parseColor, pixelStats, type Backing, type Box, type Calm, type Rgba, type TextFact } from './glass-text.ts';
 
 /**
  * What a face inks is read over a string with an ascender and a descender: the design's "ascender
@@ -234,7 +234,7 @@ function calmOf(el: Element, holder: Element, rects: ReadonlyMap<Element, Elemen
  * The panels between `el` and the surface's element. On each element the topmost drawn background
  * is the one the text stands on: a positioned `::after` or `::before` with a background (a cut
  * panel's, base.css) is drawn over the element's own (the cut panel's border color), so it is read
- * in its place.
+ * in its place; a lit control's fill (parts.css) is the `::before` over its bloom.
  */
 function panelsOf(el: Element, holder: Element): Backing[] {
   const out: Backing[] = [];
@@ -243,9 +243,12 @@ function panelsOf(el: Element, holder: Element): Backing[] {
     const pseudo = (['::after', '::before'] as const)
       .map((p) => getComputedStyle(a!, p))
       .filter((ps) => drawn(ps) && (ps.position === 'absolute' || ps.position === 'fixed'))
-      .map((ps) => ({ ps, bg: parseColor(ps.backgroundColor) }))
-      .find(({ bg }) => bg && bg[3] > 0);
-    if (pseudo) { const { scale: _scale, ...box } = pseudoBox(a, pseudo.ps); out.push({ box, opacity: pseudo.bg![3] * o }); continue; }
+      /* A lit control's fill is a gradient (parts.css), read at the opacity of the layer under the light's highlight. */
+      .map((ps) => ({ ps, alpha: Math.max(parseColor(ps.backgroundColor)?.[3] ?? 0, gradientFillOpacity(ps.backgroundImage)) }))
+      .filter(({ alpha }) => alpha > 0)
+      /* The topmost is the one the text stands on: the higher z-index, and the `::after` over the `::before` where they tie (a lit control's bloom is behind its fill). */
+      .sort((x, y) => (parseInt(y.ps.zIndex, 10) || 0) - (parseInt(x.ps.zIndex, 10) || 0))[0];
+    if (pseudo) { const { scale: _scale, ...box } = pseudoBox(a, pseudo.ps); out.push({ box, opacity: pseudo.alpha * o }); continue; }
     const bg = parseColor(getComputedStyle(a).backgroundColor);
     if (bg && bg[3] > 0) out.push({ box: toBox(a.getBoundingClientRect()), opacity: bg[3] * o });
   }

@@ -1,7 +1,8 @@
 /**
- * A glass button's border on the brightest smoke, in each instance's own keys. The engine's test
+ * A glass primary button's neon border on the control pane's worst pixel, in each instance's own keys. The engine's test
  * (engine/ui/glass/parts.test.tsx) holds the tokens' defaults to 3:1; an instance's glass.json sets
- * the real colors, and the engine may not read it, so the composition side does.
+ * the real colors, and the engine may not read it, so the composition side does. The secondary's outline and the disabled edge
+ * are not held (the owner's answer of 2026-12-05; engine/ui/glass/border-contrast.ts).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,8 +15,8 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const read = (...p: string[]) => fs.readFileSync(path.join(root, ...p), 'utf8');
 const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
 
-const ceilings = JSON.parse(read('e2e', 'glass-ceilings.json')) as Record<string, { surfaces: Record<string, { worst: number; narrowWorst?: number }> }>;
-const smoke = Math.max(...Object.values(ceilings).flatMap((i) => Object.values(i.surfaces).flatMap((x) => [x.worst, x.narrowWorst ?? 0])));
+const ceilings = JSON.parse(read('e2e', 'glass-ceilings.json')) as Record<string, { surfaces: Record<string, { worst: number; narrowWorst?: number; panes?: Record<string, { worst: number; solidWorst: number }> }> }>;
+const smoke = Math.max(...Object.values(ceilings).flatMap((i) => Object.values(i.surfaces).flatMap((x) => [x.panes?.['control']?.worst ?? 0, x.panes?.['control']?.solidWorst ?? 0])));
 const parts = strip(read('engine', 'ui', 'glass', 'parts.css'));
 const defaults = tokenDefaults(strip(read('engine', 'ui', 'glass', 'tokens.css')));
 
@@ -28,7 +29,7 @@ describe("a glass button's border in each instance's keys", () => {
     for (const [key, tokens] of Object.entries(glass.keys)) {
       const vars = { ...defaults, ...Object.fromEntries(Object.entries(tokens).map(([a, b]) => [a, b.value])) };
       for (const [kind, sel] of BORDER_RULES) {
-        test(`${name}'s ${key} key: the ${kind} border reaches 3:1 on the brightest smoke`, () => {
+        test(`${name}'s ${key} key: the ${kind} border reaches 3:1 on the control pane's worst pixel`, () => {
           expect(borderContrast(parts, sel, vars, smoke)).toBeGreaterThanOrEqual(3);
         });
       }

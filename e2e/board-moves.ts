@@ -82,3 +82,11 @@ export function withMoves(manifest: BoardManifest, moves: Moves, sides: Readonly
  * change to the token is a board finding again and not followed in silence.
  */
 export const NEON_INK = '#00080a';
+
+/**
+ * The neon text color (`--kb-glass-neon-text`, instances/divided-world/ui/glass.json) a primary button's label is drawn in, where the boards draw it in
+ * dark ink on a cyan fill: the glass look's decided departure, a primary at rest is the neon as a border and the neon text color, with no fill
+ * (docs/plans/2026-12-03-glass-language-design.md section 8; the fill and the dark ink come back lit). A board's landmark that is a primary button records it as a
+ * `color` move. A literal and not glass.json's value, so a later change to the token is a board finding again and not followed in silence.
+ */
+export const NEON_TEXT = '#9ef4ff';

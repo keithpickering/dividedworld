@@ -14,7 +14,7 @@
  * Send a code stands 74px lower under it, on the desktop (15-register.ts) and on the phone (the Register screen of board 18, below).
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
-import { NEON_INK, withMoves, type Moves } from '../../board-moves.ts';
+import { NEON_TEXT, withMoves, type Moves } from '../../board-moves.ts';
 
 /** Under the title, the page head's 36px where the board draws 66. */
 const UP = { y: -40 } as const;
@@ -64,9 +64,9 @@ const SCALES: Moves = {
   'stuck-text': { x: -30 },
 };
 
-/** What stands in the dark ink on a cyan fill, #00080a where the board draws #03141a: the glass look's contrast fix to `--kb-glass-ink-neon` (e2e/board-moves.ts's NEON_INK; docs/plans/2026-12-03-glass-language-design.md section 12). */
+/** What a primary button at rest is drawn in: the neon text color, where the board draws dark ink on a cyan fill (docs/plans/2026-12-03-glass-language-design.md section 8; e2e/board-moves.ts's NEON_TEXT). */
 const INK: Moves = {
-  'send': { color: NEON_INK },
+  'send': { color: NEON_TEXT },
 };
 
 export default withMoves(withMoves(manifest, SCALES), INK);

@@ -107,6 +107,9 @@
   --kb-control-height: var(--kb-glass-control-m-height);
   --kb-control-pad: var(--kb-glass-control-m-pad);
   --kb-control-size: var(--kb-glass-control-m-size);
+  --kb-control-border: 1px;
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -114,7 +117,7 @@
   min-height: var(--kb-control-height);
   /* A fifth of the type over and under the label, so at 200% text the line's box (taller than the type) stays inside the border and does not touch it. */
   padding: 0.2em var(--kb-control-pad);
-  border: 1px solid transparent;
+  border: var(--kb-control-border) solid transparent;
   background: transparent;
   font-family: var(--kb-glass-font-body);
   font-size: var(--kb-control-size);
@@ -146,21 +149,40 @@
 }
 
 /*
- * Secondary: outlined. A button stands outside every calm, so its edge meets the page's brightest
- * smoke (about 0.27 luminance), and only the full-strength text-hi reaches 3:1 there; a 60% mix of
- * any text token does not (about 2:1). parts.test.tsx reads the border against e2e/glass-ceilings.json.
+ * A control at rest (the glass language design, section 8). Every kind's face is the `control` pane's: its fill laid over the air's blur, and the pane's
+ * edge as its ring (a gradient on the border box, the face's on the padding box). Quiet stays text alone. A control that stands on the air or in a pane
+ * has only air behind it, as a pane does; one over anything else (art, a post) says so with `data-kb-over` on itself or on what holds it, and keeps an
+ * opaque face, the pane's solid fill. The same solid face stands where the browser cannot blur and under the high key.
  */
+.kb-glass-button:where(:not([data-kb-kind='quiet'])) {
+  background:
+    linear-gradient(var(--kb-glass-control-uses-fill), var(--kb-glass-control-uses-fill)) padding-box,
+    linear-gradient(to bottom, var(--kb-glass-edge-hi), var(--kb-glass-edge-lo) 50%, var(--kb-glass-edge-warm)) border-box;
+  -webkit-backdrop-filter: blur(var(--kb-glass-control-blur)) saturate(var(--kb-glass-control-saturate)) brightness(var(--kb-glass-control-dim));
+  backdrop-filter: blur(var(--kb-glass-control-blur)) saturate(var(--kb-glass-control-saturate)) brightness(var(--kb-glass-control-dim));
+}
+
+.kb-glass-button[data-kb-over]:where(:not([data-kb-kind='quiet'])),
+[data-kb-over] .kb-glass-button:where(:not([data-kb-kind='quiet'])),
+:root[data-kb-pane-solid] .kb-glass-button:where(:not([data-kb-kind='quiet'])),
+:root[data-kb-contrast='high'] .kb-glass-button:where(:not([data-kb-kind='quiet'])) {
+  background:
+    linear-gradient(var(--kb-glass-pane-solid), var(--kb-glass-pane-solid)) padding-box,
+    linear-gradient(to bottom, var(--kb-glass-edge-hi), var(--kb-glass-edge-lo) 50%, var(--kb-glass-edge-warm)) border-box;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Secondary: the text color on its face, the pane's edge for a ring. */
 .kb-glass-button[data-kb-kind='secondary'] {
-  border-color: var(--kb-glass-text-hi);
   color: var(--kb-glass-text);
 }
 
-/* Primary: the neon filled, with its glow. */
+/* Primary: the neon as a 2px border in place of the ring, and the neon text color. It has no fill and no glow; it is not lit at rest. */
 .kb-glass-button[data-kb-kind='primary'] {
+  --kb-control-border: 2px;
   border-color: var(--kb-glass-neon);
-  background: var(--kb-glass-neon);
-  color: var(--kb-glass-ink-neon);
-  box-shadow: 0 0 30px color-mix(in srgb, var(--kb-glass-neon) 70%, transparent);
+  color: var(--kb-glass-neon-text);
 }
 
 /* Quiet: text only. */
@@ -169,31 +191,90 @@
 }
 
 /*
- * Hover: each kind answers a pointer with something the eye sees at once. Secondary and quiet take a wash of the neon and the neon's
- * edge; primary, already the neon, lights its glow and its fill; a disabled control takes the neon edge on its dash and keeps its
- * not-allowed cursor, so it reads as waiting, not as pressable.
+ * Lit: what the next press does. A control under the pointer or the keys, or being pressed, that is neither disabled nor busy (and any element that
+ * says `.kb-glass-lit`) takes the neon fill with the light's highlight on it, the dark ink, no filter and one bloom under it. The fill is the
+ * ::before's and the bloom the ::after's, one step further back, so the bloom is under the fill and never tints it; the control's own face gives way.
+ * The light's place is read from `--kb-light-x/-y` on the control itself (light.ts writes them on the lit control; unwritten, the styles' place
+ * stands). Nothing else on the page changes when the pointer crosses it.
  */
-.kb-glass-button[data-kb-kind='secondary']:hover {
-  border-color: var(--kb-glass-neon);
-  background: color-mix(in srgb, var(--kb-glass-neon) 18%, transparent);
-  color: var(--kb-glass-text-hi);
+.kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:hover, :focus-visible, :active),
+.kb-glass-lit:is(:hover, :focus-visible, :active) {
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+  color: var(--kb-glass-ink-neon);
 }
 
-.kb-glass-button[data-kb-kind='quiet']:hover {
-  background: color-mix(in srgb, var(--kb-glass-neon) 14%, transparent);
-  color: var(--kb-glass-text-hi);
+.kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:hover, :focus-visible, :active)::before,
+.kb-glass-lit:is(:hover, :focus-visible, :active)::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--kb-control-border, 1px) * -1);
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-glass-lit-shine), transparent 120px),
+    linear-gradient(var(--kb-glass-lit-hi), var(--kb-glass-neon), var(--kb-glass-lit-lo));
 }
 
-.kb-glass-button[data-kb-kind='primary']:hover {
-  background: color-mix(in srgb, var(--kb-glass-neon) 80%, var(--kb-glass-text-hi));
-  border-color: color-mix(in srgb, var(--kb-glass-neon) 80%, var(--kb-glass-text-hi));
-  box-shadow: 0 0 44px color-mix(in srgb, var(--kb-glass-neon) 90%, transparent);
+.kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:hover, :focus-visible, :active)::after,
+.kb-glass-lit:is(:hover, :focus-visible, :active)::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  z-index: -2;
+  pointer-events: none;
+  background: var(--kb-glass-bloom);
+  filter: blur(12px);
 }
 
+/* Pressed: the same, brighter by a step. */
+.kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):active::before,
+.kb-glass-lit:active::before {
+  background:
+    radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-glass-lit-shine), transparent 120px),
+    linear-gradient(
+      color-mix(in srgb, var(--kb-glass-lit-hi) 72%, var(--kb-glass-text-hi)),
+      color-mix(in srgb, var(--kb-glass-neon) 72%, var(--kb-glass-text-hi)),
+      color-mix(in srgb, var(--kb-glass-lit-lo) 72%, var(--kb-glass-text-hi))
+    );
+}
+
+/* Under the high key lit is a plain neon fill with the dark ink: no shine, no bloom. */
+:root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:hover, :focus-visible, :active),
+:root[data-kb-contrast='high'] .kb-glass-lit:is(:hover, :focus-visible, :active) {
+  background: var(--kb-glass-neon);
+}
+
+:root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:hover, :focus-visible, :active)::before,
+:root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:hover, :focus-visible, :active)::after,
+:root[data-kb-contrast='high'] .kb-glass-lit:is(:hover, :focus-visible, :active)::before,
+:root[data-kb-contrast='high'] .kb-glass-lit:is(:hover, :focus-visible, :active)::after {
+  display: none;
+}
+
+/* Forced colors: the system's highlight, with no shine and no bloom. */
+@media (forced-colors: active) {
+  .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:hover, :focus-visible, :active),
+  .kb-glass-lit:is(:hover, :focus-visible, :active) {
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:hover, :focus-visible, :active)::before,
+  .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:hover, :focus-visible, :active)::after,
+  .kb-glass-lit:is(:hover, :focus-visible, :active)::before,
+  .kb-glass-lit:is(:hover, :focus-visible, :active)::after {
+    display: none;
+  }
+}
+
+/* A disabled control takes the neon edge on its dash and keeps its not-allowed cursor, so it reads as waiting, not as pressable. */
 .kb-glass-button:disabled:hover,
 .kb-glass-button[aria-disabled='true']:hover {
   border-color: var(--kb-glass-neon);
-  background: transparent;
+  background: none;
   box-shadow: none;
 }
 
@@ -222,14 +303,16 @@
 
 /*
  * A control that cannot be pressed yet is drawn as the glass draws a Turn that opens later: the
- * waiting token for the words on a dashed edge, never translucent. The edge is text-hi at full
- * strength, which is what reaches 3:1 on the brightest smoke (see the secondary kind); the dash and
- * the words' color are what set it apart from an enabled control.
+ * waiting token for the words on a dashed edge, with no fill. The standard exempts a disabled control from
+ * contrast (border-contrast.ts), so the edge is not held to a ratio; the dash and the words' color are what set
+ * it apart from an enabled control.
  */
 .kb-glass-button:disabled,
 .kb-glass-button[aria-disabled='true'] {
   border: 1px dashed var(--kb-glass-text-hi);
-  background: transparent;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   color: var(--kb-glass-neon-text);
   box-shadow: none;
   cursor: not-allowed;

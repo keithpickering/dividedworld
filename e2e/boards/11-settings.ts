@@ -34,7 +34,7 @@
  * row) where the board's follows Read-outs, so it is held by its words and type, not its place.
  */
 import type { BoardManifest, Landmark } from '../board-match.ts';
-import { NEON_INK, withMoves, type Moves } from '../board-moves.ts';
+import { NEON_INK, NEON_TEXT, withMoves, type Moves } from '../board-moves.ts';
 
 /**
  * A row of choices: its label, its radiogroup, each choice's face by its words, and its sentence. The radiogroup is found by its role and name
@@ -132,7 +132,8 @@ const SCALES: Moves = {
 
 /** What stands in the dark ink on a cyan fill, #00080a where the board draws #03141a: the glass look's contrast fix to `--kb-glass-ink-neon` (e2e/board-moves.ts's NEON_INK; docs/plans/2026-12-03-glass-language-design.md section 12). */
 const INK: Moves = {
-  'section-accessibility': { color: NEON_INK },
+  /* A primary button at rest is the neon border and the neon text color, with no fill (docs/plans/2026-12-03-glass-language-design.md section 8; e2e/board-moves.ts's NEON_TEXT). */
+  'section-accessibility': { color: NEON_TEXT },
   'motion-follow-my-device': { color: NEON_INK },
   'smoke-full': { color: NEON_INK },
   'contrast-standard': { color: NEON_INK },

@@ -19,7 +19,7 @@ import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { describe, expect, test } from 'vitest';
 import {
-  isSkipped, judge, paletteOf, pixelStats, within, type Backing, type CeilingsFile, type GlassColors, type TextFact,
+  gradientFillOpacity, isSkipped, judge, paletteOf, pixelStats, within, type Backing, type CeilingsFile, type GlassColors, type TextFact,
 } from './glass-text.ts';
 
 const glass = JSON.parse(readFileSync(new URL('../instances/divided-world/ui/glass.json', import.meta.url), 'utf8')) as GlassColors;
@@ -428,3 +428,20 @@ describe('what the measurement does not read', () => {
   });
 });
 
+
+describe('the opacity of a gradient fill (a lit control\'s)', () => {
+  const lit = 'radial-gradient(circle at 70% 40%, rgba(255, 255, 255, 0.5), rgba(0, 0, 0, 0) 120px), linear-gradient(rgb(88, 236, 255), rgb(25, 227, 255), rgb(16, 195, 224))';
+  test('is that of the bottom layer: opaque colors under a translucent highlight are an opaque fill', () => {
+    expect(gradientFillOpacity(lit)).toBe(1);
+  });
+  test('the pressed fill, whose colors are mixed (color(srgb)), is opaque too', () => {
+    expect(gradientFillOpacity('radial-gradient(circle at 1px 2px, rgba(255, 255, 255, 0.5), rgba(0, 0, 0, 0) 120px), linear-gradient(color(srgb 0.5 0.9 1), color(srgb 0.2 0.8 0.9))')).toBe(1);
+  });
+  test('a poison: a bottom layer with a translucent stop is not an opaque fill', () => {
+    expect(gradientFillOpacity('linear-gradient(rgb(88, 236, 255), rgba(25, 227, 255, 0.4))')).toBe(0.4);
+  });
+  test('a poison: a lone translucent highlight, or no gradient, is no fill', () => {
+    expect(gradientFillOpacity('radial-gradient(circle at 1px 2px, rgba(255, 255, 255, 0.5), rgba(0, 0, 0, 0) 120px)')).toBe(0);
+    expect(gradientFillOpacity('none')).toBe(0);
+  });
+});

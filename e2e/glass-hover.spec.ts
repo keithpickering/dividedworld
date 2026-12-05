@@ -69,3 +69,66 @@ for (const s of SCREENS) {
     expect(silent).toEqual([]);
   });
 }
+
+/*
+ * The lit state (the glass language design, section 8): the control under the pointer is lit, and nothing else moves. Hovering a primary
+ * changes its fill (the lit fill is drawn on its ::before, so the face is read there) and its ink; and moving the pointer from one control
+ * to another leaves every third button as it was before the pointer came (the owner's condition, section 2 item 8).
+ */
+const LOOK_PROPS = ['color', 'backgroundColor', 'backgroundImage', 'borderTopColor', 'boxShadow', 'filter', 'backdropFilter', 'opacity'] as const;
+/** The glass parts' story, which draws every kind of button (and busy ones on purpose, so `open`, which waits for no busy control, is not used). */
+const openParts = async (page: Page) => {
+  await page.goto('/?fixture=boards&story=boards-glass-parts--main');
+  await expect(page.locator('.kb-glass-page .kb-glass-button').first()).toBeVisible();
+};
+const buttonLooks = (page: Page) => page.evaluate((props) => [...document.querySelectorAll('.kb-glass-page .kb-glass-button')].map((el) => {
+  const one = (pseudo?: string) => { const cs = getComputedStyle(el, pseudo); return props.map((p) => cs[p]).join('|'); };
+  return `${one()}~${one('::before')}~${one('::after')}`;
+}), [...LOOK_PROPS]);
+
+test('hovering a primary changes its fill and its ink', async ({ page }) => {
+  await openParts(page);
+  await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+  const primary = page.locator('.kb-glass-page .kb-glass-button[data-kb-kind="primary"]:not(:disabled):not([aria-busy])').first();
+  await expect(primary).toBeVisible();
+  await unhovered(page);
+  const read = () => primary.evaluate((el) => ({ ink: getComputedStyle(el).color, fill: getComputedStyle(el, '::before').backgroundImage, face: getComputedStyle(el).backgroundColor }));
+  const before = await read();
+  const box = (await primary.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const after = await read();
+  expect(after.ink).not.toBe(before.ink);
+  expect(after.fill).not.toBe(before.fill);
+  expect(after.fill).not.toBe('none');
+});
+
+test('moving the pointer from one control to another leaves no third control changed', async ({ page }) => {
+  await openParts(page);
+  await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+  const buttons = page.locator('.kb-glass-page .kb-glass-button:not(:disabled):not([aria-busy])');
+  expect(await buttons.count(), 'the page has three buttons to compare').toBeGreaterThanOrEqual(3);
+  await unhovered(page);
+  const rest = await buttonLooks(page);
+  const settle = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const centers: { x: number; y: number }[] = [];
+  const total = await buttons.count();
+  for (let i = 0; i < total && centers.length < 2; i++) {
+    const b = buttons.nth(i);
+    if (!(await b.isVisible())) continue;
+    await b.scrollIntoViewIfNeeded();
+    const box = await b.boundingBox();
+    if (!box) continue;
+    const p = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    if (await b.evaluate((el, q) => { const t = document.elementFromPoint(q.x, q.y); return t !== null && el.contains(t); }, p)) centers.push(p);
+  }
+  expect(centers).toHaveLength(2);
+  for (const c of centers) {
+    await page.mouse.move(c.x, c.y);
+    await settle();
+    const now = await buttonLooks(page);
+    const changed = now.map((look, i) => (look === rest[i] ? -1 : i)).filter((i) => i >= 0);
+    const under = await page.evaluate((cc) => [...document.querySelectorAll('.kb-glass-page .kb-glass-button')].findIndex((el) => el.contains(document.elementFromPoint(cc.x, cc.y))), c);
+    expect(changed.filter((i) => i !== under), 'a control other than the one under the pointer changed').toEqual([]);
+  }
+});

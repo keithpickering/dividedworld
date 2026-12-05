@@ -1,7 +1,7 @@
 /**
  * The glass's shared parts, drawn for the owner before any screen uses them (the glass polish plan,
  * Task 2): each button kind and size, a row of three, a disabled control, and a page head whose long
- * lead goes under its title. Each is shown on the Main layout and, at 390 wide, on the Phone one;
+ * lead goes under its title, and what is lit (hover, focus or press a control) and a control over art. Each is shown on the Main layout and, at 390 wide, on the Phone one;
  * narrow the canvas to watch the row break between controls and the lead drop under the title.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -37,6 +37,10 @@ function Parts() {
           <GlassButton kind="quiet" size={size} to="/log" busy>Link {size} busy</GlassButton>
         </ButtonRow>
       ))}
+      {/* Lit is the state under the pointer or the keys; a control over art says so with `data-kb-over` and keeps an opaque face. */}
+      <ButtonRow>
+        {KINDS.map((kind) => <GlassButton key={kind} kind={kind} data-kb-over="">{kind} over art</GlassButton>)}
+      </ButtonRow>
       <ButtonRow align="end">
         <GlassButton kind="quiet">Cancel</GlassButton>
         <GlassButton>Review it</GlassButton>

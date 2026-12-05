@@ -148,6 +148,29 @@ const ceilingOf = (lum: number, need: number) => Math.round(((lum + 0.05) / need
 /** A box may run past its container by this much: subpixel layout, not a defect. */
 const SLACK = 0.5;
 
+/**
+ * How opaque the bottom layer of a computed `background-image` is: the lowest alpha among the colors of its last top-level layer, or 0 where that
+ * layer is not a gradient. A lit control's fill is a gradient of opaque colors under the light's translucent highlight (parts.css), so the fill an ink
+ * stands on is read from the layer under the highlight, never from the highlight's own colors.
+ */
+export function gradientFillOpacity(backgroundImage: string): number {
+  const layers: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < backgroundImage.length; i++) {
+    const c = backgroundImage[i];
+    if (c === '(') depth++;
+    else if (c === ')') depth--;
+    else if (c === ',' && depth === 0) { layers.push(backgroundImage.slice(from, i)); from = i + 1; }
+  }
+  layers.push(backgroundImage.slice(from));
+  const bottom = layers[layers.length - 1]!.trim();
+  if (!/gradient\(/.test(bottom)) return 0;
+  const colors = [...bottom.matchAll(/rgba?\([^)]*\)|color\(srgb[^)]*\)/g)].map((m) => parseColor(m[0]));
+  if (colors.length === 0 || colors.some((c) => c === null)) return 0;
+  return Math.min(...colors.map((c) => c![3]));
+}
+
 /** A color string's channels: `#rgb`, `#rrggbb`, `rgb()`, `rgba()` and `color(srgb …)` (what a color-mix computes to). */
 export function parseColor(value: string): Rgba | null {
   const v = value.trim().toLowerCase();
