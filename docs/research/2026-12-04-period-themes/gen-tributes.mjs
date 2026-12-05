@@ -21,22 +21,16 @@ const token = (name) => fanSite.match(new RegExp(`${name}: (.*);`))[1];
 /* Grain: noise stretched along x, for wood and streaked stone. */
 const streak = (op, seed = 4) => svg(`<svg ${X} width="360" height="90"><filter id="f" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.012 0.5" numOctaves="3" seed="${seed}" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1.8 0 0 0 -.6"/></filter><rect width="360" height="90" filter="url(#f)" opacity="${op}"/></svg>`);
 
-/* ---- Blue Steel: a truss on a drafting grid ---- */
-const truss = (() => { let d = '', dots = ''; for (let x = 20; x < 340; x += 40) { d += `M${x} 70L${x + 20} 30L${x + 40} 70`; dots += `<circle cx="${x + 20}" cy="30" r="2.5"/><circle cx="${x}" cy="70" r="2.5"/>`; }
-  return svg(`<svg ${X} width="360" height="84"><g fill="none" stroke="#00507a" stroke-width="2" opacity=".4"><path d="M20 70H340M40 30H320${d}"/><path d="M0 76H360" stroke-width="4"/></g><g fill="#00507a" opacity=".55">${dots}<circle cx="340" cy="70" r="2.5"/></g></svg>`); })();
-
 /* ---- Midnight: stars over hills ---- */
 const night = (() => { let s = ''; let r = 11; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 46; i++) s += `<circle cx="${(rnd() * 900).toFixed(0)}" cy="${(rnd() * 56).toFixed(0)}" r="${(0.5 + rnd() * 1.1).toFixed(1)}" fill="#fff" opacity="${(0.35 + rnd() * 0.65).toFixed(2)}"/>`;
   return svg(`<svg ${X} width="900" height="84" viewBox="0 0 900 84" preserveAspectRatio="xMidYMax slice">${s}<path d="M0 84V72Q80 54 170 68T360 62T560 70T760 58T900 68V84Z" fill="#241c48"/><path d="M0 84V78Q120 64 240 76T480 72T720 78T900 74V84Z" fill="#120e24"/></svg>`); })();
 
 /* ---- Hot Debate: flames, and a hot-rod lick for the bars ---- */
 const flames = svg(`<svg ${X} width="120" height="44"><defs><linearGradient id="g" x1="0" x2="0" y1="1" y2="0"><stop offset="0" stop-color="#fff27a"/><stop offset=".35" stop-color="#ffb000"/><stop offset=".75" stop-color="#e02a00"/><stop offset="1" stop-color="#7a0000"/></linearGradient></defs><path d="M0 44V28Q8 12 14 24Q20 2 28 22Q34 14 40 26Q48 0 56 24Q62 10 70 26Q78 4 86 22Q92 14 98 26Q106 8 112 24Q116 18 120 28V44Z" fill="url(#g)"/><path d="M0 44V38Q10 26 18 36Q26 20 34 34Q44 28 52 38Q60 22 70 36Q80 26 88 36Q98 24 106 36Q114 30 120 38V44Z" fill="#fff6b0" opacity=".7"/></svg>`);
-const lick = svg(`<svg ${X} width="260" height="30" preserveAspectRatio="none"><defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#ffd21a"/><stop offset=".45" stop-color="#ff8a00"/><stop offset="1" stop-color="#c41200"/></linearGradient></defs><path d="M0 0H110C150 0 160 7 200 5C172 9 160 11 186 14C214 16 232 12 258 13C228 18 204 21 180 20C162 20 156 23 192 27C156 30 132 30 110 30H0Z" fill="url(#g)"/></svg>`);
-
 /* ---- Fan Site: a level strip of our own blocks, and the theme's own mushroom ---- */
 const block = (x, y, face = '#3456e0', hi = '#8aa0f0', lo = '#0a1468') => `<g transform="translate(${x} ${y})"><rect width="16" height="16" fill="${face}"/><path d="M0 16V0H16L14 2H2V14Z" fill="${hi}"/><path d="M16 0V16H0L2 14H14V2Z" fill="${lo}"/><circle cx="4.5" cy="4.5" r="1" fill="${lo}"/><circle cx="11.5" cy="4.5" r="1" fill="${lo}"/><circle cx="4.5" cy="11.5" r="1" fill="${lo}"/><circle cx="11.5" cy="11.5" r="1" fill="${lo}"/></g>`;
 const ground = svg(`<svg ${X} width="16" height="16">${block(0, 0)}</svg>`);
-const shroom = (cap, spot, face, ink) => `<path d="M2 10a8 7.5 0 0 1 16 0z" fill="${cap}" stroke="${ink}"/><circle cx="10" cy="6.3" r="2.3" fill="${spot}"/><path d="M5.5 10h9v4.5a3 3 0 0 1-3 3h-3a3 3 0 0 1-3-3z" fill="${face}" stroke="${ink}"/><path d="M8.6 11.8v2.6M11.4 11.8v2.6" stroke="${ink}" stroke-linecap="round"/>`;
+const shroom = (cap, spot, face, ink) => `<path d="M5.5 10.5h9v4a3 3 0 0 1-3 3h-3a3 3 0 0 1-3-3z" fill="${face}" stroke="${ink}"/><path d="M10 1.5C5 1.5 1.5 4.6 1.5 8c0 2.2 1.7 3.5 3.6 3.5h9.8c1.9 0 3.6-1.300 3.600-3.500C18.500 4.600 15 1.500 10 1.500z" fill="${cap}" stroke="${ink}"/><ellipse cx="10" cy="5.800" rx="2.800" ry="2.300" fill="${spot}"/><circle cx="3.9" cy="8.300" r="1.200" fill="${spot}"/><circle cx="16.100" cy="8.300" r="1.200" fill="${spot}"/><path d="M0 0" fill="${face}" stroke="${ink}"/><path d="M8.6 13v2M11.4 13v2" stroke="${ink}" stroke-linecap="round"/>`;
 const level = svg(`<svg ${X} width="900" height="84" viewBox="0 0 900 84" preserveAspectRatio="xMaxYMax slice">${[[40, 12], [130, 30], [260, 8], [380, 24], [470, 10], [600, 28], [700, 6], [850, 18]].map(([x, y]) => `<path d="M${x} ${y}l1.2 2.8 2.8 1.2-2.8 1.2-1.2 2.8-1.2-2.8-2.8-1.2 2.8-1.2z" fill="#22d4ff" opacity=".8"/>`).join('')}${block(560, 26, '#ffd21a', '#fff6a0', '#a86a00')}${block(576, 26)}${block(592, 26, '#ffd21a', '#fff6a0', '#a86a00')}${block(720, 52)}${block(736, 52)}${block(736, 36)}<g transform="translate(800 30) scale(1.9)">${shroom('#3456e0', '#22d4ff', '#c4d8ff', '#05082a')}</g></svg>`);
 
 const g = (d, filled) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}" ${filled ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'}/></svg>`;
@@ -62,9 +56,9 @@ ${threads.map(([t, who, n, lit], i) => `<div class="tr r${i % 2}"><span class="i
 <div class="ft">${btn('quote', 'Quote')}${btn('spin', 'Spin Thread')}${btn('edit', 'Edit')}</div></div></div></div>`;
 
 const DIRS = [
-  ['steel', 'Blue Steel', 'Scene: a steel truss on a drafting grid. Logo: stencil lettering over an orange rule. Bars: the old fade from steel blue to pale, ribbed, with one rounded shoulder. Buttons: small bordered tablets with pixel lettering and an orange chip. Icons: the folder, with an orange star for new posts.'],
+  ['steel', 'Blue Steel', 'Scene: a drafting grid, and nothing on it. Logo: stencil lettering over an orange rule. Bars: the old fade from steel blue to pale, ribbed, with one rounded shoulder. Buttons: small bordered tablets with pixel lettering and an orange chip. Icons: the folder, with an orange star for new posts.'],
   ['night', 'Midnight', 'Scene: stars over two ridgelines (no moon, tree or ghost: the Halloween pieces stay out). Logo: round lavender lettering that glows. Bars: the old skin’s wood grain under its purple. Buttons: rounded, with a gold disc. Icons: a gold star for new posts, a hollow one for none.'],
-  ['fire', 'Hot Debate', 'Scene: the fire it has, drawn here as a still. Logo: slanted racing lettering in flame colors. Bars: a hot-rod flame lick running in from the left. Buttons: slanted coals lit from below. Icons: a flame for new posts, a cold ember for none.'],
+  ['fire', 'Hot Debate', 'Scene: the fire it has, drawn here as a still. Logo: the one it has. Bars: the burning band it has. Buttons: slanted coals lit from below. Icons: a flame for new posts, a cold ember for none.'],
   ['fan', 'Fan Site', 'Scene: a level strip of our own riveted blocks, with the page’s mushroom standing on it. Logo: chunky block lettering. Bars: the grid of squares it has, with a gold block as the bullet. Buttons: beveled blocks with corner rivets. Icons: the mushroom, lit gold for new posts and dim for none.'],
 ];
 
@@ -88,7 +82,7 @@ h1{font:bold 20px/1.2 Verdana,sans-serif;margin:0 0 6px}h2{font:bold 16px Verdan
 
 /* ---------- Blue Steel ---------- */
 .sk-steel{--fg:#000;--muted:#3f4a52;--link:#00507a;--page:#e5e5e5;--frame:#8aa0ae;--grid:#a9b8c2;--row1:#efefef;--row2:#dee3e7;--row3:#d1d7dc;--nav-fg:#00507a}
-.sk-steel .banner{background:${truss} right bottom no-repeat,linear-gradient(rgb(0 80 122/.1) 1px,transparent 1px) 0 0/12px 12px,linear-gradient(90deg,rgb(0 80 122/.1) 1px,transparent 1px) 0 0/12px 12px,linear-gradient(#fbfdfe,#d3dfe7)}
+.sk-steel .banner{background:linear-gradient(rgb(0 80 122/.1) 1px,transparent 1px) 0 0/12px 12px,linear-gradient(90deg,rgb(0 80 122/.1) 1px,transparent 1px) 0 0/12px 12px,linear-gradient(#fbfdfe,#d3dfe7)}
 .sk-steel .logo{font:30px/1 "Saira Stencil One","Arial Black",sans-serif;letter-spacing:.04em;text-transform:uppercase;color:#00507a;text-shadow:0 1px 0 #fff,2px 2px 0 #a9b8c2;border-bottom:4px solid #e57a00;padding-bottom:3px}
 .sk-steel .logo b+b{color:#5f7a8c}
 .sk-steel .nav{background:linear-gradient(#fff,#dde6ec 50%,#cbd8e1 51%,#c2ced8)}
@@ -101,7 +95,7 @@ h1{font:bold 20px/1.2 Verdana,sans-serif;margin:0 0 6px}h2{font:bold 16px Verdan
 /* ---------- Midnight ---------- */
 .sk-night{--fg:#fff;--muted:#a8a2e0;--link:#d7d6e1;--page:#121018;--frame:#000;--grid:#000;--row1:#312852;--row2:#372d5b;--row3:#1e1836;--nav-fg:#d7d6e1}
 .sk-night .banner{background:${night} center bottom/cover,radial-gradient(60% 120% at 78% 110%,rgb(147 123 190/.55),transparent 70%),linear-gradient(#150f33,#2c2260 60%,#4a3c86);border-radius:6px 6px 0 0}
-.sk-night .logo{font:700 34px/1 Fredoka,"Trebuchet MS",sans-serif;color:#e4deff;-webkit-text-stroke:1px #2a1f5c;text-shadow:0 0 6px #b9a6ff,0 0 16px #937bbe,0 3px 0 #1a1238}
+.sk-night .logo{font:700 34px/1 Fredoka,"Trebuchet MS",sans-serif;color:#e4deff;text-shadow:0 2px 0 #1a1238,0 0 5px #b9a6ff,0 0 16px #937bbe}
 .sk-night .nav{background:#000;border:1px solid #312852;border-radius:0 0 6px 6px}
 .sk-night .tbl{border-radius:6px 6px 0 0;border-top:0}
 .sk-night .cap{border-radius:6px 6px 0 0;border:1px solid #000;margin:0 -1px;padding:7px 14px;color:#d7d6e1;font-weight:bold;letter-spacing:1px;text-shadow:2px 2px 0 #000;background:${streak(.5)},linear-gradient(rgb(255 255 255/.12),transparent 55%),#3b3e5a}
@@ -113,11 +107,10 @@ h1{font:bold 20px/1.2 Verdana,sans-serif;margin:0 0 6px}h2{font:bold 16px Verdan
 /* ---------- Hot Debate ---------- */
 .sk-fire{--fg:#fff;--muted:#ff5a4a;--link:#ffcc00;--page:#000;--frame:#a01000;--grid:#5a0a00;--row1:#000;--row2:#0c0200;--row3:#160400;--nav-fg:#ffcc00}
 .sk-fire .banner{background:${flames} left bottom repeat-x,radial-gradient(100% 90% at 50% 120%,#5a0a00,transparent 70%),#000}
-.sk-fire .logo{font:36px/1 "Racing Sans One",Impact,sans-serif;letter-spacing:.02em;text-transform:uppercase;top:10px}
-.sk-fire .logo b{background:linear-gradient(#fff27a,#ffb000 45%,#e02a00 80%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 #5a0a00) drop-shadow(0 0 8px rgb(255 120 0/.7))}
+.sk-fire .logo{font:bold 31px/1 "Courier New",Courier,"Liberation Mono",monospace;letter-spacing:.09em;text-transform:uppercase;top:12px;color:#ffcc00;text-shadow:0 0 6px #ff4a00,0 0 14px #b81200}
 .sk-fire .sub{left:auto;right:12px;top:8px;bottom:auto}
 .sk-fire .nav{background:#0c0200}
-.sk-fire .cap{padding:7px 14px;color:#000;font:italic bold 13px Verdana,sans-serif;background:${lick} left center/260px 100% no-repeat,linear-gradient(#1a0500,#000)}
+.sk-fire .cap{padding:7px 14px;color:#1a0500;font-weight:bold;text-shadow:0 1px 0 rgb(255 255 255/.4);background:linear-gradient(#ffe36a,#ffae00 35%,#ff5a00 65%,#cb5144)}
 .sk-fire .th>span{color:#ffcc00}
 .sk-fire .btn{transform:skewX(-14deg);border:1px solid #c41200;background:radial-gradient(120% 90% at 50% 130%,#ff6a00,transparent 70%),linear-gradient(#2a0c04,#120300);color:#ffd21a;padding:4px 12px;font:italic bold 10px Verdana,sans-serif;text-shadow:0 0 6px #ff6a00;box-shadow:0 0 0 1px #000,2px 2px 0 #5a0a00}
 .sk-fire .btn>*{transform:skewX(14deg)}.sk-fire .btn{margin-left:4px}
@@ -139,7 +132,7 @@ h1{font:bold 20px/1.2 Verdana,sans-serif;margin:0 0 6px}h2{font:bold 16px Verdan
 `;
 
 const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The tributes: a scene, a logo, a material and shapes for each</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Fredoka:wght@700&family=Racing+Sans+One&family=Saira+Stencil+One&family=Silkscreen&display=swap"><style>${css}</style></head><body><div class="wrap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Fredoka:wght@700&family=Saira+Stencil+One&family=Silkscreen&display=swap"><style>${css}</style></head><body><div class="wrap">
 <h1>The tributes: a scene, a logo, a material and shapes for each</h1><p class="note">Each theme keeps its own colors and gains the four pieces the old skins had, plus a button and board icons shaped for it. All of it is CSS or SVG written into the page. Rough sketches for agreeing each theme's identity, not finished art. Minimal Green is left out: it is flat by its own design.</p>
 ${DIRS.map(([k, name, note]) => `<h2>${name}</h2><p class="note">${note}</p>${board(k)}`).join('\n')}
 </div></body></html>`;
