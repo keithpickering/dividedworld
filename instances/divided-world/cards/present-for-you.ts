@@ -14,7 +14,7 @@
  *
  * No Mod Bot gives one: a box takes a second card choice no persona's fixed list covers, so it has no `staffConfigs` and `staffOffers` is false.
  */
-import { landsOn, ok, type CardRules, type Verdict } from '../../../engine/rules/cards.ts';
+import { landsOn, ok, refuse, type CardRules, type Verdict } from '../../../engine/rules/cards.ts';
 import type { Hundredths } from '../../../engine/rules/types.ts';
 import { DEFAULT_WRAP, PAPERS, RIBBONS, type Wrapping } from './present-wrapping.ts';
 import { who } from './seen-words.ts';
@@ -26,7 +26,7 @@ const wrapping = (config: unknown): Verdict<Wrapping> => {
     const value = given[name];
     if (value === undefined) return ok(DEFAULT_WRAP[name]);
     const key = String(value);
-    return list.some((w) => w.key === key) ? ok(key) : { ok: false, why: `no ${what} "${key}" in the wrapping` };
+    return list.some((w) => w.key === key) ? ok(key) : refuse(`no ${what} "${key}" in the wrapping`);
   };
   const paper = pick('paper', PAPERS, 'paper');
   if (!paper.ok) return paper;
