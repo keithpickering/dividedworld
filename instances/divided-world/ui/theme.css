@@ -6,8 +6,8 @@
  * bars, the banner, the boards' bar and the Chrome buttons (docs/research/2026-11-06-board-look/gen.mjs). The orbs are
  * the six from the owner's TTYD pen (docs/research/2026-10-29-screens/).
  *
- * House: Factory (docs/plans/2026-12-05-period-themes-design.md) gives it a period's chrome without a color: pinstripes and a
- * swoosh behind the board's own plain wordmark; gloss bars with rounded 9px top corners and pinstripes;
+ * House: Factory (docs/plans/2026-12-05-period-themes-design.md) gives it a period's chrome without a color: pinstripes
+ * behind the board's own plain wordmark, which stands alone as text (the owner's review); gloss bars with rounded 9px top corners and pinstripes;
  * gel pills holding a dark round glyph disc; black, white and grays only; and a masthead with 12px of padding.
  */
 :root {
@@ -74,7 +74,7 @@
   --kb-bar-bg: linear-gradient(#ffffff, #e2e2e2 50%, #d4d4d4 51%, #c6c6c6);
   --kb-bar-fg: #000;
   --kb-bar-shadow: 0 1px 0 #fff;
-  --kb-banner-bg: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20216%2044%22%20fill%3D%22none%22%3E%3Cpath%20d%3D%22M3%2040C22%208%20124%20-6%20213%2012C126%208%2044%2018%203%2040Z%22%20fill%3D%22%23b4b4b4%22%2F%3E%3C%2Fsvg%3E") left 0.25rem top 0.1rem / 14.5rem 2.75rem no-repeat, repeating-linear-gradient(0deg, #d2d2d2 0 1px, transparent 1px 3px), linear-gradient(#ffffff, #cfcfcf);
+  --kb-banner-bg: repeating-linear-gradient(0deg, #d2d2d2 0 1px, transparent 1px 3px), linear-gradient(#ffffff, #cfcfcf);
   --kb-size-logo: 1.9375rem;
   --kb-size-logo-phone: 1.375rem;
   --kb-logo-spacing: 0.09em;
@@ -169,7 +169,7 @@
     --kb-bar-bg: linear-gradient(#3e3e3e, #333 50%, #2a2a2a 51%, #232323);
     --kb-bar-fg: #fff;
     --kb-bar-shadow: 0 1px 0 #000;
-    --kb-banner-bg: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20216%2044%22%20fill%3D%22none%22%3E%3Cpath%20d%3D%22M3%2040C22%208%20124%20-6%20213%2012C126%208%2044%2018%203%2040Z%22%20fill%3D%22%234a4a4a%22%2F%3E%3C%2Fsvg%3E") left 0.25rem top 0.1rem / 14.5rem 2.75rem no-repeat, repeating-linear-gradient(0deg, #3c3c3c 0 1px, transparent 1px 3px), linear-gradient(#323232, #121212);
+    --kb-banner-bg: repeating-linear-gradient(0deg, #3c3c3c 0 1px, transparent 1px 3px), linear-gradient(#323232, #121212);
     --kb-logo-fg: #f2f2f2;
     --kb-logo-shadow: 1px 1px 0 #000, 2px 2px 0 #555;
     --kb-nav-bg: linear-gradient(#3a3a3a, #262626);
@@ -258,7 +258,7 @@
   --kb-bar-bg: linear-gradient(#3e3e3e, #333 50%, #2a2a2a 51%, #232323);
   --kb-bar-fg: #fff;
   --kb-bar-shadow: 0 1px 0 #000;
-  --kb-banner-bg: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20216%2044%22%20fill%3D%22none%22%3E%3Cpath%20d%3D%22M3%2040C22%208%20124%20-6%20213%2012C126%208%2044%2018%203%2040Z%22%20fill%3D%22%234a4a4a%22%2F%3E%3C%2Fsvg%3E") left 0.25rem top 0.1rem / 14.5rem 2.75rem no-repeat, repeating-linear-gradient(0deg, #3c3c3c 0 1px, transparent 1px 3px), linear-gradient(#323232, #121212);
+  --kb-banner-bg: repeating-linear-gradient(0deg, #3c3c3c 0 1px, transparent 1px 3px), linear-gradient(#323232, #121212);
   --kb-logo-fg: #f2f2f2;
   --kb-logo-shadow: 1px 1px 0 #000, 2px 2px 0 #555;
   --kb-nav-bg: linear-gradient(#3a3a3a, #262626);
