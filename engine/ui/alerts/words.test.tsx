@@ -41,6 +41,20 @@ describe('a quote', () => {
   });
 });
 
+describe('a mention', () => {
+  const quoting = act('q', { seq: 43 });
+  const r = row({ kind: 'mention', act: 'q', character: 'c1', name: 'Pipewrench', title: 'who keeps splatting my posts' });
+  test('says the character was mentioned, plainly, with the thread and the post, and never who wrote it', () => {
+    expect(said(r, ctx([quoting]))).toEqual({
+      line: 'Pipewrench was mentioned', detail: 'In who keeps splatting my posts, post #43.',
+      ways: [{ text: 'Go to the post', to: '/t/t1?page=3#post-43' }], who: 'Pipewrench',
+    });
+  });
+  test('with no title, says the line and no detail', () => {
+    expect(said(row({ kind: 'mention', act: 'q', character: 'c1', name: 'Pipewrench' }), ctx([quoting]))).toMatchObject({ line: 'Pipewrench was mentioned', detail: '' });
+  });
+});
+
 describe('a framed alert', () => {
   const quoting = act('q', { seq: 43 });
   const r = row({ kind: 'framed', act: 'q', character: 'c1', name: 'Pipewrench', title: 'who keeps splatting my posts' });

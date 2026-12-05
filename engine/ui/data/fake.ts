@@ -47,7 +47,7 @@ import { JOBS, type JobRow } from '../../rules/jobs.ts';
 import { TIP_KEYS, TOUR_KEYS } from '../tips/keys.ts';
 import { quotedActs, visibleText } from '../../bbcode/visible.ts';
 import { forgedList, forgedSet, holds, quoteHeld, quoteSource } from '../../bbcode/quoted.ts';
-import { parse } from '../../bbcode/parse.ts';
+import { mentionIds, parse } from '../../bbcode/parse.ts';
 import { outcomeQuote } from '../../bbcode/outcome-quote.ts';
 import { concealQuotes } from '../../bbcode/conceal.ts';
 import { pageOf } from '../thread/pages.ts';
@@ -1775,10 +1775,22 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     }
     return { counted: ids.size, told, named: ids };
   }
-  /** One framed alert, written and heard live by the character's owner. */
-  function frame(owner: Id, character: Id, act: ActRec) {
-    seededAlerts.push({ account: owner, kind: 'framed', sub: null, act: act.id, character, at: act.at });
-    const live = { id: crypto.randomUUID(), kind: 'framed' as const, sub: null, act: act.id, character, at: iso(act.at) };
+  /**
+   * write_mentions (0480, called at the end of write_framed): for each of the first 5 distinct ids a body mentions (`@[name](id)`, as mentionIds reads them, lowercase, in order of first appearance)
+   * that is a debuted character, its owner is told a `mention` through write_alert's rules, which skip a staff character (no owner) and the acting account's own masks. Any other id is skipped silently.
+   */
+  function writeMentions(body: string, act: ActRec): void {
+    const mine = me()?.id;
+    for (const id of mentionIds(body).slice(0, 5)) {
+      const c = characters.get(id);
+      if (!c || c.debutedAt === null || !c.owner || c.owner === mine) continue;
+      frame(c.owner, id, act, 'mention');
+    }
+  }
+  /** One framed alert (or a mention), written and heard live by the character's owner. */
+  function frame(owner: Id, character: Id, act: ActRec, kind: WrittenKind = 'framed') {
+    seededAlerts.push({ account: owner, kind, sub: null, act: act.id, character, at: act.at });
+    const live = { id: crypto.randomUUID(), kind, sub: null, act: act.id, character, at: iso(act.at) };
     send(`account:${owner}`, 'alert', () => { for (const l of [...(accountListeners.get(owner) ?? [])]) l.onAlert?.(live); });
   }
   /**
@@ -2031,6 +2043,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     if (poll) writePoll(written, character, poll);
     sendAct(written);
     writeForgedFramed(written, writeFramed(body, framing, written));
+    writeMentions(body, written);
     return ok(publicAct(written));
   }
 
@@ -2078,6 +2091,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     if (poll) writePoll(written, character, poll);
     sendAct(written);
     writeForgedFramed(written, writeFramed(body, framing, written));
+    writeMentions(body, written);
     return ok({ thread: summary(t), act: publicAct(written) });
   }
 
@@ -2114,6 +2128,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const written = write({ character, kind: 'spin', thread: t.id, target: origin, payload: { title, body, ...(at === undefined ? {} : { at }) } });
     sendAct(written);
     writeForgedFramed(written, writeFramed(body, framing, written));
+    writeMentions(body, written);
     return ok({ thread: summary(t), act: publicAct(written) });
   }
 
@@ -3163,6 +3178,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       /* The answer carries the reply too (the act function's `under`): handed to the thread's listeners when the answer reaches the caller, held or muted broadcast or not. */
       answeredUnder = hear;
       writeFramed(reply!.body, reply!.framing, replied);
+      writeMentions(reply!.body, replied);
     }
     /* A surface card's play opens its wall with the caster's first draw (play_surface_card: play_card, then draw_on_surface as the caster); a caught play opens none. */
     if (decided.value.draw !== undefined && lands) writeSurface('draw', written.id, character, first);
@@ -4623,6 +4639,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       apologies.push({ move, apology: written.id, character, state: 'pending', at: written.at });
       sendAct(written);
       writeFramed(body, framing, written);
+      writeMentions(body, written);
       return ok({ thread: summary(t), act: publicAct(written) });
     },
     spinPlaces(origin, character) {
