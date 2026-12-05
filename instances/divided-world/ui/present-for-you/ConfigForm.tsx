@@ -81,12 +81,15 @@ export function ConfigForm({ post, id, wrap, castable, gimmicks, config, onChang
   const ribbon = pick(RIBBONS, config?.ribbon);
   const latest = useRef({ config, onChange, random });
   latest.current = { config, onChange, random };
+  /* Sent once per mount, so a second run of the effect (React's development double run) never draws a second wrapping before the first reaches the parent. */
+  const sent = useRef(false);
   useEffect(() => {
-    if (!wrapped) return;
+    if (!wrapped || sent.current) return;
     const { config: now, onChange: send, random: draw } = latest.current;
     const have = pick(PAPERS, now?.paper);
     const tied = pick(RIBBONS, now?.ribbon);
     if (have && tied) return;
+    sent.current = true;
     const from = (list: readonly Wrap[]) => list[Math.min(list.length - 1, Math.floor(draw() * list.length))]!;
     send({ ...now, paper: (have ?? from(PAPERS)).key, ribbon: (tied ?? from(RIBBONS)).key });
   }, [wrapped]);
