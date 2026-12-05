@@ -77,7 +77,7 @@
  */
 
 import { videoOf, YOUTUBE_ID, type Video } from './video.ts';
-import { NAME_MAX_LENGTH } from '../rules/actions.ts';
+import { NAME_MAX_LENGTH } from '../rules/name-limit.ts';
 
 export type BbNode =
   | { readonly type: 'text'; readonly text: string }
