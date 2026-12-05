@@ -53,6 +53,9 @@ describe('a mention', () => {
   test('with no title, says the line and no detail', () => {
     expect(said(row({ kind: 'mention', act: 'q', character: 'c1', name: 'Pipewrench' }), ctx([quoting]))).toMatchObject({ line: 'Pipewrench was mentioned', detail: '' });
   });
+  test('a post with no number yet names only the thread', () => {
+    expect(said(r, ctx([act('q', { seq: null })]))).toMatchObject({ detail: 'In who keeps splatting my posts.' });
+  });
 });
 
 describe('a framed alert', () => {
