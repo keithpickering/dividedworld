@@ -56,13 +56,12 @@
  * property (`--kb-button-pad`) is followed one file deep, the check reading its declarations in the same
  * file and holding them to the same list, a fault landing on the property's own line; one set nowhere in the
  * file is set elsewhere (an inline style, the HUD's measure) and is left. Each fault names the file, the line,
- * the literal and the step nearest to it (the larger on a tie, the plan's mapping where it names one), a
+ * the literal and the step nearest to it (the larger on a tie, the mapping in SIZE_PLAN where one names it; the plan is its source), a
  * tracking in px read against the font-size of its own rule where that is a role or a length.
  * `tierFaults` is exported and pure. A stylesheet in `OBJECTS` (a drawn object sized against its own box, or
- * a board's specimen at the board's own pixels, section 11) is not read for the tiers; a stylesheet in
- * `PENDING`, which lives for the plan's life only, is skipped until its task converts it, and one with no
- * fault left must come off the list; a path in either that is no tracked file fails, so neither list can
- * hold a path that is gone (the check is on unless a caller passes `whole: false` for a partial set of files).
+ * a board's specimen at the board's own pixels, section 11) is not read for the tiers; a path in it that is no
+ * tracked file fails, so the list cannot hold a path that is gone (the check is on unless a caller passes
+ * `whole: false` for a partial set of files).
  * In a script, a number, a string, or a template with a literal part given to `fontSize`, `fontWeight`,
  * `lineHeight`, `letterSpacing`, `padding*`, `margin*`, `gap`, `rowGap` or `columnGap` of an object
  * literal (a kebab-case key, `'font-size'`, too; a JSX attribute is no object and is not read) is held to the
@@ -348,16 +347,6 @@ export const COMPUTED = [
   { file: 'engine/ui/characters/characters.css', selector: ":where(:root[data-kb-text-size]:not([data-kb-text-size='100'])) .kb-class-cards[data-kb-overflow] > legend", property: 'padding-block', why: 'worked out from the arrow\'s box (its 44px press-target floor, or the glyph\'s size at larger text) and the legend\'s text size once the text is past 100%' },
 ];
 
-/**
- * The stylesheets not yet converted to the tiers, by path, for this plan's life only (docs/plans/2026-12-03-glass-scales-plan.md):
- * each of Tasks 6 to 11 removes its files, and Task 12 removes the list and the code that reads it. A path here with no
- * tier fault left fails, so the list cannot hold a converted file. A script holding a literal in a style object (the stories'
- * layouts) is listed beside its folder's stylesheets: the plan says no script holds one, and five do.
- * @type {string[]}
- */
-export const PENDING = [
-];
-
 /* The steps' own values, to name the nearest to a literal. They follow the plan's tokens (glass.json) and only help a reader: a literal fails whatever they say. */
 const SPACE = [['3xs', 2], ['2xs', 4], ['xs', 8], ['s', 12], ['m', 16], ['l', 24], ['xl', 32], ['2xl', 48], ['3xl', 64], ['4xl', 96]];
 /** The ten roles by size; label before eyebrow, so the tie at 20 names label. */
@@ -563,7 +552,7 @@ function valueFaults(kind, value, ctx) {
       if (kind === 'space' && FRAME_MEASURE.test(l.name)) { out.push(...frameMeasure(l.name, v, ctx)); continue; }
       if (l.name.startsWith('--kb-glass-')) {
         const old = kind === 'font-size' && /^--kb-glass-size-(.+)$/.exec(l.name);
-        fault(`var(${l.name})`, old && OLD_SIZE[old[1]] ? `--kb-glass-type-${OLD_SIZE[old[1]]}-size` : STEP_NAME[kind], ', a name that is not a step of the property\'s tier');
+        fault(`var(${l.name})`, old && OLD_SIZE[old[1]] ? `--kb-glass-type-${OLD_SIZE[old[1]]}-size${old[1] === 'display-xl' ? ' (112px; the board\'s 96px is --kb-glass-type-display-size-main * 6 / 7)' : ''}` : STEP_NAME[kind], ', a name that is not a step of the property\'s tier');
         continue;
       }
       out.push(...followed(kind, l.name, ctx));
@@ -711,22 +700,18 @@ export function tierFaults(file, text, names = treeGlassNames(), computed = []) 
 }
 
 /**
- * The faults of the lists themselves (see OBJECTS, PENDING and COMPUTED), given the files read.
+ * The faults of the lists themselves (see OBJECTS and COMPUTED), given the files read.
  * @param {typeof COMPUTED} [computed]
  */
-function listFaults(files, objects, pending, whole, names, computed = []) {
+function listFaults(files, objects, whole, names, computed = []) {
   const out = [];
   const fault = (file, why) => out.push({ file, line: 1, literal: file, why, tier: true });
-  for (const [list, paths] of [['OBJECTS', Object.keys(objects)], ['PENDING', pending]]) {
-    for (const p of paths) {
-      if (!(p in files)) { if (whole) fault(p, `${list} names ${p}, which is no tracked file under engine/ui/; a path in ${list} is a stylesheet the check reads, so remove it or correct it`); continue; }
-      if (list === 'PENDING' && p in objects) fault(p, `${p} is in both OBJECTS and PENDING; a drawn object is never converted, so it is OBJECTS alone`);
-      else if (list === 'PENDING' && !(p.endsWith('.css') ? tierFaults(p, files[p], names) : scriptFaults(p, files[p], names).filter((f) => f.tier)).length) fault(p, `${p} has no tier fault left (converted: remove it from PENDING)`);
-    }
+  for (const p of Object.keys(objects)) {
+    if (!(p in files) && whole) fault(p, `OBJECTS names ${p}, which is no tracked file under engine/ui/; a path in OBJECTS is a stylesheet the check reads, so remove it or correct it`);
   }
   for (const e of computed) {
     if (!e.file.endsWith('.css') || EXEMPT.test(e.file)) fault(e.file, `COMPUTED names ${e.file}, which is not a stylesheet the check reads for the tiers (a script or a names file); COMPUTED is for stylesheets, so remove the entry`);
-    else if (whole && (e.file in objects || pending.includes(e.file))) fault(e.file, `COMPUTED names ${e.file}, which is in ${e.file in objects ? 'OBJECTS' : 'PENDING'}; a file the tiers do not read has no declaration to exempt, so remove the entry`);
+    else if (whole && e.file in objects) fault(e.file, `COMPUTED names ${e.file}, which is in OBJECTS; a file the tiers do not read has no declaration to exempt, so remove the entry`);
     else if (whole && !(e.file in files)) fault(e.file, `COMPUTED names ${e.file}, which is no tracked file under engine/ui/; remove the entry or correct it`);
   }
   return out;
@@ -813,12 +798,11 @@ function scriptFaults(file, text, names = treeGlassNames()) {
 /**
  * Every literal in a set of files, as `{ file, line, literal, why }`; [] is clean.
  * @param {Record<string, string>} files repository path to text
- * @param {{ objects?: Record<string, string>, pending?: string[], computed?: typeof COMPUTED, whole?: boolean }} [lists] the OBJECTS, PENDING and COMPUTED lists (the real ones
+ * @param {{ objects?: Record<string, string>, computed?: typeof COMPUTED, whole?: boolean }} [lists] the OBJECTS and COMPUTED lists (the real ones
  *   by default); `whole` (true unless a caller says false, for a partial set of files) means the files are the whole tree, so a listed path that is not among them fails
  */
 export function tokenFaults(files, lists = {}) {
   const objects = lists.objects ?? OBJECTS;
-  const pending = lists.pending ?? PENDING;
   const computed = lists.computed ?? COMPUTED;
   const out = [];
   /* The board's names come from engine/ui/tokens.css: from the files given when it is among them, else from the tree. */
@@ -828,10 +812,10 @@ export function tokenFaults(files, lists = {}) {
     if (!SOURCE.test(file) || EXEMPT.test(file)) continue;
     if (file.endsWith('.css')) {
       out.push(...cssFaults(file, text), ...worldFaults(file, text, board));
-      if (!(file in objects) && !pending.includes(file)) out.push(...tierFaults(file, text, names, computed.filter((e) => e.file === file)));
-    } else out.push(...scriptFaults(file, text, names).filter((f) => !f.tier || (!(file in objects) && !pending.includes(file))));
+      if (!(file in objects)) out.push(...tierFaults(file, text, names, computed.filter((e) => e.file === file)));
+    } else out.push(...scriptFaults(file, text, names).filter((f) => !f.tier || !(file in objects)));
   }
-  out.push(...listFaults(files, objects, pending, lists.whole ?? true, names, computed));
+  out.push(...listFaults(files, objects, lists.whole ?? true, names, computed));
   return out;
 }
 

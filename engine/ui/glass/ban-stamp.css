@@ -32,7 +32,7 @@
   padding: 4px 14px;
   font-family: var(--kb-glass-font-display);
   font-weight: 400;
-  font-size: var(--kb-glass-size-display-l);
+  font-size: var(--kb-glass-type-headline-size-main);
   line-height: 1;
   letter-spacing: 4px;
   white-space: nowrap;
@@ -52,7 +52,7 @@
 .kb-ban-stamp[data-size='small'] .kb-ban-stamp-ink {
   border-width: 3px;
   padding: 1px 4px;
-  font-size: var(--kb-glass-size-display-xs);
+  font-size: var(--kb-glass-type-label-size-main);
   letter-spacing: 2px;
 }
 

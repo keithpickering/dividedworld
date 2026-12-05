@@ -52,20 +52,6 @@
   --kb-glass-font-display: sans-serif;
   --kb-glass-font-body: sans-serif;
 
-  /* The size steps, in px, as the boards set them. */
-  --kb-glass-size-label: 20px;
-  --kb-glass-size-body: 21px;
-  --kb-glass-size-lead: 24px;
-  --kb-glass-size-title: 34px;
-  --kb-glass-size-display-xs: 20px;
-  --kb-glass-size-display-s: 26px;
-  --kb-glass-size-display-m: 40px;
-  --kb-glass-size-display-l: 52px;
-  --kb-glass-size-display-xl: 96px;
-  --kb-glass-size-phone-small: 16px;
-  --kb-glass-size-phone-body: 17px;
-  --kb-glass-size-phone-display: 20px;
-
   /* The type roles (the glass language design, section 10): each role's two sizes in rem, its bare size (swapped for the phone layout below; glassVars never writes it) and its font shorthand. */
   --kb-glass-type-display-size-main: 7rem;
   --kb-glass-type-display-size-phone: 4rem;

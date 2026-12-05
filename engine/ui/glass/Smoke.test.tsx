@@ -34,7 +34,7 @@ const glass = {
     surfaces: { hud: 'deep', hand: 'calm', play: 'calm', react: 'calm', turn: 'calm', effect: 'calm', vending: 'calm', characters: 'calm', rankings: 'calm', log: 'deep', settings: 'calm', account: 'calm', settlement: 'calm' },
   },
   calm: { opacity: 0.85, feather: 32 },
-  sizes: {}, type: {}, weights: {}, leadings: {}, trackings: {}, space: {}, measures: {}, fonts: [], classes: {}, orbs: { gradients: [], body: { core: '', edge: '' } },
+  type: {}, weights: {}, leadings: {}, trackings: {}, space: {}, measures: {}, fonts: [], classes: {}, orbs: { gradients: [], body: { core: '', edge: '' } },
 } as unknown as GlassTheme;
 
 const world = { ui: { glass } } as unknown as Kayfa;

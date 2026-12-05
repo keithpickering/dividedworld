@@ -44,10 +44,9 @@ export type GlassKeyName = 'standard' | 'high';
 export function glassVars(glass: GlassTheme, key: GlassKeyName): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [name, token] of Object.entries(glass.keys[key])) out[name] = token.value;
-  /* In rem, so the player's text size (the root's font size, engine/ui/appearance.ts) scales the glass with the board; at 100% it is the px. */
-  for (const [name, size] of Object.entries(glass.sizes)) out[`--kb-glass-size-${name}`] = `${size.px / 16}rem`;
   /*
-   * The type roles: each one's two sizes in rem, and its `font` shorthand. The bare `--kb-glass-type-<role>-size` is never written: it is
+   * The type roles: each one's two sizes in rem (so the player's text size, the root's font size in engine/ui/appearance.ts, scales the glass
+   * with the board; at 100% it is the px), and its `font` shorthand. The bare `--kb-glass-type-<role>-size` is never written: it is
    * tokens.css's swap between the two, and an inline property would beat the phone layout's stylesheet rule.
    */
   for (const [role, t] of Object.entries(glass.type)) {

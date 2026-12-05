@@ -196,20 +196,6 @@
     "spacing": "label",
     "gap": "s"
   },
-  "sizes": {
-    "label": { "px": 20, "family": "Barlow Condensed", "weight": 800 },
-    "body": { "px": 21, "family": "Barlow Condensed", "weight": 600 },
-    "lead": { "px": 24, "family": "Barlow Condensed", "weight": 800 },
-    "title": { "px": 34, "family": "Barlow Condensed", "weight": 800 },
-    "display-xs": { "px": 20, "family": "Anton", "weight": 400 },
-    "display-s": { "px": 26, "family": "Anton", "weight": 400 },
-    "display-m": { "px": 40, "family": "Anton", "weight": 400 },
-    "display-l": { "px": 52, "family": "Anton", "weight": 400 },
-    "display-xl": { "px": 96, "family": "Anton", "weight": 400 },
-    "phone-small": { "px": 16, "family": "Barlow Condensed", "weight": 600, "phone": true },
-    "phone-body": { "px": 17, "family": "Barlow Condensed", "weight": 600, "phone": true },
-    "phone-display": { "px": 20, "family": "Anton", "weight": 400, "phone": true }
-  },
   "type": {
     "display": { "face": "display", "weight": 400, "px": 112, "phone": 64, "leading": "solid" },
     "headline": { "face": "display", "weight": 400, "px": 52, "phone": 40, "leading": "solid" },

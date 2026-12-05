@@ -171,7 +171,7 @@
 /* The phone keeps the tile's size; only the words on it shrink. */
 :root[data-kb-layout='phone'] .kb-mark,
 :root[data-kb-layout='phone'] .kb-mark-plus {
-  font-size: var(--kb-glass-size-phone-small);
+  font-size: var(--kb-glass-type-label-size-phone);
 }
 
 /* Forced colors drop the fills: a mark is outlined in a system color, and its notch and sign are drawn in one. */
@@ -224,7 +224,7 @@
   box-sizing: border-box;
   width: min(17rem, calc(100vw - 2rem));
   color: var(--kb-glass-text);
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size-main);
   line-height: 1.35;
   /* The glow is on the unclipped box; the chamfered panel inside cuts itself. */
   filter: drop-shadow(0 0 8px color-mix(in srgb, var(--kb-glass-sweet) 55%, transparent));
@@ -265,7 +265,7 @@
 }
 
 .kb-callout-name {
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size-main);
 }
 
 .kb-callout-hint {

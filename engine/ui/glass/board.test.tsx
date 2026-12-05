@@ -79,7 +79,7 @@ describe('boardLayout', () => {
  *
  * A size in rem is read as its px at the root's 16px, the size it draws at 100% text.
  *
- * What it does not see: a size given through a variable (`var(--kb-glass-size-label)`, which is a
+ * What it does not see: a size given through a variable (`var(--kb-glass-type-label-size)`, which is a
  * token, or anything else) or a calc(), a size in any unit but px and rem, and a size set from
  * script or inline. Those are kept honest by the glass plan's closed list of tokens (section 4), not
  * here.
@@ -172,7 +172,7 @@ function smallFixedSizes(floor: number): string[] {
 }
 
 describe('the smallest text on the scaled layout', () => {
-  const floor = Math.min(...Object.values(testGlass.sizes).filter((s) => !s.phone).map((s) => s.px));
+  const floor = Math.min(...Object.values(testGlass.type).map((t) => t.px));
   test('the floor is the test world\'s smallest Main board size, and the sheets it reads are there', () => {
     expect(floor).toBe(20);
     expect(SHEETS.map((s) => path.basename(s))).toEqual(expect.arrayContaining(['frame.css', 'shell.css', 'base.css', 'calm.css', 'contrast.css', 'orbs.css', 'orbs-board.css', 'rankings.css', 'log.css', 'settlement.css', 'characters.css', 'profile-edit.css', 'reactions.css', 'reactions-board.css', 'account.css']));
