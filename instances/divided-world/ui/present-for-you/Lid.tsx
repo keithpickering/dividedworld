@@ -18,7 +18,7 @@ import { rng } from '../steel-chair/body.ts';
 import { seedOfIds } from '../steel-chair/seed.ts';
 import manifest from './art/manifest.json';
 import { LID_FRAMES, presentLidArcOf, presentLidAt, type PresentLidArc, type PresentLidState } from './lid.ts';
-import { releaseSheet, tintedSheet } from './sheets.ts';
+import { decodedSheet, releaseSheet, tintedSheet } from './sheets.ts';
 
 export interface LidProps {
   /** The box's colors: the sheet is tinted in them. */
@@ -65,8 +65,10 @@ export function Lid({ wrapping, play, area, drawn, onDone }: LidProps) {
     if (reduced || finished.current) return;
     let cancelled = false, held = false;
     /* An answered sheet is held until this lid lets it go (sheets.ts), so the cache never revokes it mid-flight; one answered after the lid is gone is let go at once. */
-    void tintedSheet('lid', { paper, ribbon }).then((u) => {
+    void tintedSheet('lid', { paper, ribbon }).then(async (u) => {
       if (u === null) { if (!cancelled) finish(); return; }
+      /* Decoded before it is drawn (the effect warms it during the shake, so this is at once), so the lid's flight starts on a drawn lid. */
+      await decodedSheet(u);
       if (cancelled) { releaseSheet('lid', { paper, ribbon }); return; }
       held = true;
       setUrl(u);
