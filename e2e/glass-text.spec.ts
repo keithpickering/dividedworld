@@ -268,7 +268,7 @@ for (const [label, viewport, blur] of [['1440 wide', { width: 1440, height: 900 
   test(`a calm region adds no padding, and its rect is blurred by the feather and drawn out past the box by two blurs, at ${label}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await open(page, PAGES.find((p) => p.path === '/season?tab=rankings')!);
-    for (const sel of ['.kb-rankings-lead', '.kb-rankings-board']) {
+    for (const sel of ['.kb-rankings-lead']) {
       const got = await page.locator(`${sel}[data-kb-calm-region]`).evaluate((el) => {
         const s = getComputedStyle(el);
         const rect = [...document.querySelectorAll('.kb-smoke-calm')].find((r) => (r as Element & { kbRegion?: Element }).kbRegion === el)!;
@@ -635,6 +635,57 @@ test.describe('the spotlight\'s first step', () => {
   });
 });
 
+/*
+ * The lit row (the glass look plan, Task 9; the glass language design, section 8): a row of the standings under the keys or the pointer is the cyan
+ * fill with the dark ink, its "Yours" tag inverted (the dark ink for its fill) and its class's tag ringed or, for a public reveal, drawn in the dark
+ * ink. The fill is the row's `::after` (rankings.css), an ancestor of every cell's words, so each line is read against it and the dark ink stands on
+ * the cyan; the tall window holds the whole table, so a hover is not moved by the read's scrolling. The board's moment has the player's own rows first
+ * (Yours and a filled class) and, fourth, a public reveal.
+ */
+test.describe('a lit row of the standings', () => {
+  test.use({ viewport: { width: 1440, height: 2000 } });
+  /* The Rankings board's moment (e2e/boards/13-rankings.ts): the player's own three rows with their classes, and Gloomba's public reveal. */
+  const rankings: Probe = { name: 'Rankings, on the Rankings board\'s moment', path: '/?fixture=boards&moment=13-rankings' };
+  const link = (page: Page, n: number) => page.locator('.kb-rankings-table tbody > tr').nth(n).locator('a.kb-rankings-link');
+
+  for (const [way, row] of [['the keys', 0], ['the keys', 3], ['a pointer', 0], ['a pointer', 3]] as const) {
+    test(`under ${way}, row ${row + 1} stands legible: the dark ink on the fill and the tags told apart from it`, async ({ page }) => {
+      test.setTimeout(90_000);
+      await open(page, rankings);
+      if (way === 'the keys') {
+        await page.keyboard.press('Shift');
+        await link(page, row).focus();
+      } else {
+        const box = (await page.locator('.kb-rankings-table tbody > tr').nth(row).locator('td.kb-rankings-rank').boundingBox())!;
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      }
+      /* The row is lit: its fill is drawn, and the ink is the dark one. */
+      const lit = await page.locator('.kb-rankings-table tbody > tr').nth(row).evaluate((tr) => ({ fill: getComputedStyle(tr, '::after').backgroundImage, ink: getComputedStyle(tr.querySelector('td.kb-rankings-standing')!).color }));
+      expect(lit.fill).toMatch(/gradient/u);
+      expect(lit.ink).toBe('rgb(0, 8, 10)');
+      /* The tags are told apart from the fill, which glass-text cannot say (a line on an opaque fill is judged by its color, not its contrast with it, which tools/check-glass-contrast.mjs holds): Yours inverted, a filled class ringed in the dark ink, a public reveal's word and edge in it. */
+      const tags = await page.locator('.kb-rankings-table tbody > tr').nth(row).evaluate((tr) => {
+        const look = (el: Element | null) => (el ? { bg: getComputedStyle(el).backgroundColor, ink: getComputedStyle(el).color, ring: getComputedStyle(el).boxShadow, edge: getComputedStyle(el).borderTopColor } : null);
+        return { yours: look(tr.querySelector("[data-kb-tone='yours']")), filled: look(tr.querySelector("[data-kb-tone='class']:not(.kb-rankings-revealed)")), revealed: look(tr.querySelector('.kb-rankings-revealed')) };
+      });
+      if (tags.yours) expect(tags.yours).toMatchObject({ bg: 'rgb(0, 8, 10)', ink: expect.not.stringMatching(/^rgb\(0, 8, 10\)$/u) });
+      if (tags.filled) expect(tags.filled.ring).toContain('rgb(0, 8, 10)');
+      if (tags.revealed) expect(tags.revealed).toMatchObject({ ink: 'rgb(0, 8, 10)', edge: 'rgb(0, 8, 10)' });
+      expect(tags.yours !== null || tags.filled !== null || tags.revealed !== null, 'the row has a tag to hold').toBe(true);
+      expect(await measure(page)).toEqual([]);
+    });
+  }
+
+  test('the poison: the ink a lit row keeps the resting white on its fill is named', async ({ page }) => {
+    test.setTimeout(90_000);
+    await open(page, rankings);
+    await plant(page, '.kb-rankings-table tbody > tr:has(.kb-rankings-link:focus-visible) { --kb-row-ink: #ffffff !important; }');
+    await page.keyboard.press('Shift');
+    await link(page, 0).focus();
+    expect((await measure(page)).filter((m) => m.includes('kb-rankings-standing'))).not.toEqual([]);
+  });
+});
+
 test.describe('the poisons, planted in a real page', () => {
   test.use({ viewport: { width: 1920, height: 1080 } });
   const rankings = PAGES.find((p) => p.path === '/season?tab=rankings')!;
@@ -782,7 +833,7 @@ test.describe('the poisons, planted in a real page', () => {
     await page.setViewportSize({ width: 1920, height: 1080 });
     await open(page, rankings);
     await dockHud(page);
-    await page.locator('.kb-rankings-board').evaluate((main) => {
+    await page.locator('.kb-rankings').evaluate((main) => {
       /* In the first window the line lies under the HUD; a window down it stands clear on the smoke. */
       const spacer = document.createElement('div');
       const p = document.createElement('p');

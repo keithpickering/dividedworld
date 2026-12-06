@@ -36,7 +36,10 @@
 }
 
 .kb-rankings-board {
+  /* The pane's inner space, which a lit row's fill reaches across to the pane's edge. */
+  --kb-rankings-pad: var(--kb-glass-space-l);
   margin-top: var(--kb-glass-space-2xl);
+  padding: var(--kb-glass-space-m) var(--kb-rankings-pad) var(--kb-glass-space-xs);
 }
 
 /* ---- the table, set as the Log board's ---- */
@@ -63,8 +66,8 @@
   font-size: var(--kb-glass-type-body-size);
   font-weight: var(--kb-glass-weight-quiet);
   line-height: var(--kb-glass-leading-open);
-  color: var(--kb-glass-text-2);
-  border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-text) 20%, transparent);
+  color: var(--kb-row-ink, var(--kb-glass-text-2));
+  border-bottom: 1px solid var(--kb-row-rule, color-mix(in srgb, var(--kb-glass-text) 20%, transparent));
 }
 
 .kb-rankings-table th.kb-rankings-place,
@@ -76,7 +79,7 @@
   font-size: var(--kb-glass-type-read-size);
   font-weight: var(--kb-glass-weight-strong);
   line-height: var(--kb-glass-leading-open);
-  color: var(--kb-glass-text);
+  color: var(--kb-row-ink, var(--kb-glass-text));
 }
 
 .kb-rankings-table .kb-rankings-name {
@@ -85,12 +88,12 @@
   font-weight: var(--kb-glass-weight-strong);
   line-height: var(--kb-glass-leading-open);
   letter-spacing: var(--kb-glass-tracking-tight);
-  color: var(--kb-glass-text);
+  color: var(--kb-row-ink, var(--kb-glass-text));
 }
 
 .kb-rankings-name a {
   color: inherit;
-  text-decoration-color: color-mix(in srgb, var(--kb-glass-pale) 60%, transparent);
+  text-decoration-color: var(--kb-row-ink, color-mix(in srgb, var(--kb-glass-pale) 60%, transparent));
   text-underline-offset: 4px;
 }
 
@@ -110,7 +113,7 @@
   font-size: var(--kb-glass-type-read-size);
   font-weight: var(--kb-glass-weight-strong);
   line-height: var(--kb-glass-leading-open);
-  color: var(--kb-glass-text);
+  color: var(--kb-row-ink, var(--kb-glass-text));
 }
 
 .kb-rankings-table td.kb-rankings-cls {
@@ -130,48 +133,127 @@
   top: 0;
   bottom: 0;
   width: 3px;
-  background: var(--kb-glass-neon);
+  background: var(--kb-row-ink, var(--kb-glass-neon));
+}
+
+/* ---- the lit row ---- */
+
+/* The row is the stacking context its fill sits in (z-index -1, under every cell's words), and the link's hit area covers it. */
+.kb-rankings-table tbody > tr {
+  position: relative;
+  isolation: isolate;
+}
+
+.kb-rankings-table tbody > tr::after {
+  content: '';
+  position: absolute;
+  inset: 0 calc(var(--kb-rankings-pad) * -1);
+  z-index: -1;
+  pointer-events: none;
+  background: var(--kb-row-fill, none);
+  box-shadow: var(--kb-row-glow, none);
+}
+
+/* The link is the lit state's, and the lit state's `:where` would make it a positioned stacking context of its own: it stays where it is, so its hit area is the row's. */
+.kb-rankings-link {
+  position: static;
+  isolation: auto;
+}
+
+.kb-rankings-hit {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+/* The link's own fill and bloom (parts.css) are the row's now: none is drawn on the name. */
+.kb-rankings-table .kb-rankings-link.kb-glass-lit::before,
+.kb-rankings-table .kb-rankings-link.kb-glass-lit::after {
+  content: none;
+}
+
+/* Lit by the keys or a press, and by a pointer that hovers (a touch screen keeps :hover on what was last tapped): the row's properties, which each part reads. */
+.kb-rankings-table tbody > tr:has(.kb-rankings-link:is(:focus-visible, :active)) {
+  --kb-row-fill: linear-gradient(var(--kb-glass-lit-hi), var(--kb-glass-neon), var(--kb-glass-lit-lo));
+  --kb-row-glow: 0 10px 22px -8px color-mix(in srgb, var(--kb-glass-neon) 60%, transparent);
+  --kb-row-ink: var(--kb-glass-ink-neon);
+  --kb-row-rule: transparent;
+  --kb-row-tag: var(--kb-glass-ink-neon);
+  --kb-row-tag-ink: var(--kb-glass-neon-text);
+}
+@media (hover: hover) {
+  .kb-rankings-table tbody > tr:has(.kb-rankings-link:hover) {
+    --kb-row-fill: linear-gradient(var(--kb-glass-lit-hi), var(--kb-glass-neon), var(--kb-glass-lit-lo));
+    --kb-row-glow: 0 10px 22px -8px color-mix(in srgb, var(--kb-glass-neon) 60%, transparent);
+    --kb-row-ink: var(--kb-glass-ink-neon);
+    --kb-row-rule: transparent;
+    --kb-row-tag: var(--kb-glass-ink-neon);
+    --kb-row-tag-ink: var(--kb-glass-neon-text);
+  }
+}
+
+/* Under the high key lit is a plain neon fill with the dark ink: no bloom. */
+:root[data-kb-contrast='high'] .kb-rankings-table tbody > tr:has(.kb-rankings-link:is(:focus-visible, :active)) {
+  --kb-row-fill: var(--kb-glass-neon);
+  --kb-row-glow: none;
+}
+@media (hover: hover) {
+  :root[data-kb-contrast='high'] .kb-rankings-table tbody > tr:has(.kb-rankings-link:hover) {
+    --kb-row-fill: var(--kb-glass-neon);
+    --kb-row-glow: none;
+  }
+}
+
+/* Forced colors keeps the fill the author names only as a system color: the highlight, its text color for the words, and the tags told apart by it. */
+@media (forced-colors: active) {
+  .kb-rankings-table tbody > tr:has(.kb-rankings-link:is(:focus-visible, :active)) {
+    --kb-row-fill: Highlight;
+    --kb-row-glow: none;
+    --kb-row-ink: HighlightText;
+    --kb-row-tag: HighlightText;
+    --kb-row-tag-ink: Highlight;
+  }
+  .kb-rankings-table .kb-glass-tag[data-kb-tone='yours'] {
+    background: var(--kb-row-tag, Highlight);
+    color: var(--kb-row-tag-ink, HighlightText);
+  }
+}
+@media (forced-colors: active) and (hover: hover) {
+  .kb-rankings-table tbody > tr:has(.kb-rankings-link:hover) {
+    --kb-row-fill: Highlight;
+    --kb-row-glow: none;
+    --kb-row-ink: HighlightText;
+    --kb-row-tag: HighlightText;
+    --kb-row-tag-ink: Highlight;
+  }
 }
 
 /* ---- the tag and the chips ---- */
 
-/* Each is a skewed face around its upright: an inline flex box, so the upright is laid out as a flex item and stands (glass/base.css). */
+/* "Yours" is the `yours` Tag, set after the name; on a lit row it is inverted: the dark ink for its fill and the neon text for its ink. */
 .kb-rankings-yours {
-  display: inline-flex;
-  align-items: center;
   margin-left: var(--kb-glass-space-s);
-  padding: 1px var(--kb-glass-space-xs);
-  font-size: var(--kb-glass-type-label-size);
-  font-style: italic;
-  font-weight: var(--kb-glass-weight-strong);
-  line-height: var(--kb-glass-leading-snug);
-  letter-spacing: var(--kb-glass-tracking-open);
-  text-transform: uppercase;
   vertical-align: 2px;
-  background: var(--kb-glass-neon);
-  color: var(--kb-glass-ink-neon);
 }
 
-.kb-rankings-class {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 var(--kb-glass-space-xs);
-  font-size: var(--kb-glass-type-label-size);
-  font-weight: var(--kb-glass-weight-strong);
-  line-height: var(--kb-glass-leading-open);
-  letter-spacing: var(--kb-glass-tracking-label);
-  text-transform: uppercase;
-  background: var(--kb-rankings-class-fill);
-  color: var(--kb-rankings-class-ink);
+.kb-rankings-table .kb-glass-tag[data-kb-tone='yours'] {
+  background: var(--kb-row-tag, var(--kb-glass-neon));
+  color: var(--kb-row-tag-ink, var(--kb-glass-ink-neon));
 }
 
-/* A public reveal: the class's fill as the chip's edge, the word in the glass's text, so it reads as said, not as known. */
-.kb-rankings-class[data-kb-kind='revealed'] {
-  /* The xs step less 1px, the 7px the revealed chip was drawn with, so with its 1.5px edge it stays as wide as it was against a filled chip. */
-  padding: 0 calc(var(--kb-glass-space-xs) - 1px);
+/* A class Tag filled in its class's colors is ringed in the dark ink on a lit row, so it stands off the cyan. */
+.kb-rankings-table .kb-glass-tag[data-kb-tone='class']:not(.kb-rankings-revealed) {
+  box-shadow: 0 0 0 1.5px var(--kb-row-tag, transparent);
+}
+
+/* A public reveal: the class's fill as the tag's edge, the word in the glass's text, so it reads as said, not as known; the dark ink and edge on a lit row. */
+.kb-glass-tag.kb-rankings-revealed[data-kb-tone='class'] {
+  padding-inline: calc(var(--kb-glass-space-s) - 1px);
   background: transparent;
-  border: 1.5px solid var(--kb-rankings-class-fill);
-  color: var(--kb-glass-text);
+  border-width: 1.5px;
+  border-style: solid;
+  border-color: var(--kb-row-tag, var(--kb-tag-fill));
+  color: var(--kb-row-ink, var(--kb-glass-text));
 }
 
 .kb-rankings-stated {
@@ -183,7 +265,7 @@
 
 .kb-rankings-when {
   font-weight: var(--kb-glass-weight-regular);
-  color: var(--kb-glass-text-2);
+  color: var(--kb-row-ink, var(--kb-glass-text-2));
 }
 
 .kb-rankings-when + .kb-rankings-when {
@@ -191,7 +273,7 @@
 }
 
 .kb-rankings-none {
-  color: var(--kb-glass-text-2);
+  color: var(--kb-row-ink, var(--kb-glass-text-2));
 }
 
 /* ---- the pages, when the season is longer than one ---- */
@@ -288,7 +370,7 @@
     '. cls cls';
   column-gap: var(--kb-glass-space-xs);
   padding: var(--kb-glass-space-s) 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-text) 20%, transparent);
+  border-bottom: 1px solid var(--kb-row-rule, color-mix(in srgb, var(--kb-glass-text) 20%, transparent));
 }
 
 :where(:root[data-kb-layout='phone']) .kb-rankings-table tbody tr[data-kb-own] {
@@ -302,7 +384,7 @@
   top: 0;
   bottom: 0;
   width: 3px;
-  background: var(--kb-glass-neon);
+  background: var(--kb-row-ink, var(--kb-glass-neon));
 }
 
 :where(:root[data-kb-layout='phone']) .kb-rankings-table tr[data-kb-own] td:first-child::before {
@@ -344,7 +426,10 @@
 
 :where(:root[data-kb-layout='phone']) .kb-rankings-yours {
   margin-left: var(--kb-glass-space-xs);
-  padding: 0 var(--kb-glass-space-xs);
+}
+
+:where(:root[data-kb-layout='phone']) .kb-rankings-board {
+  --kb-rankings-pad: var(--kb-glass-space-m);
 }
 
 /* ---- the season choice, in the row of the page head ---- */

@@ -68,6 +68,10 @@ describe('Tag', () => {
     expect(source('Tag.tsx').replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/--kb-glass-class-[a-z]/u);
   });
 
+  test('a class\'s fill is also the tag\'s background color, under its gradients, so the measurement reads the ground its ink stands on (e2e/glass-text-page.ts reads a background color, not a gradient layer)', () => {
+    expect(declsOf(sheet('tabs.css'), ".kb-glass-tag[data-kb-tone='class']")['background-color']).toBe('var(--kb-tag-fill)');
+  });
+
   test('a key that could not name a token is the outline tone and says so in development, rather than writing a property that is never read', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {

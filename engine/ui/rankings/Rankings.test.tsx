@@ -465,7 +465,7 @@ describe('Rankings', () => {
     function Probe() {
       const { account } = usePlayer().session;
       useLayoutEffect(() => {
-        if (account === w.other) painted.push([...document.querySelectorAll('.kb-rankings-yours, .kb-rankings-class[data-kb-kind="own"]')].map((el) => el.closest('tr')?.querySelector('a')?.textContent ?? ''));
+        if (account === w.other) painted.push([...document.querySelectorAll('[data-kb-tone="yours"], .kb-rankings-table [data-kb-tone="class"]:not(.kb-rankings-revealed)')].map((el) => el.closest('tr')?.querySelector('a')?.textContent ?? ''));
       });
       return null;
     }
@@ -517,5 +517,117 @@ describe('Rankings', () => {
     fake.signInAs(null);
     renderIn(fake, <RankingsScreen />, { path: '/rankings' });
     expect(await screen.findByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/sign-in');
+  });
+});
+
+/*
+ * Rankings on the parts (the glass look plan, Task 9; the glass language design, sections 8 and 9): the standings stand in a `Pane`, a row's link
+ * is the lit state's (`kb-glass-lit`), "Yours" and a class's chip are `Tag`s, and a row under the pointer or the keys is lit across its whole width,
+ * its tags inverted as the reference board draws them. Nothing a row shows or carries is new: the markup of the player's row differs from another's
+ * only by the marks the page has always drawn for it.
+ */
+describe('Rankings on the parts', () => {
+  const sheet = () => readFileSync('engine/ui/rankings/rankings.css', 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
+
+  test('the standings stand in a pane', async () => {
+    const w = world();
+    w.fake.signInAs(w.me);
+    renderIn(w.fake, <RankingsScreen />, { path: '/rankings' });
+    const table = await screen.findByRole('table');
+    const pane = table.closest('.kb-glass-pane');
+    expect(pane).not.toBeNull();
+    expect(pane).toHaveAttribute('data-kb-pane', 'pane');
+    expect(pane).toHaveClass('kb-rankings-board');
+  });
+
+  test('each row\'s link is lit by the lit state, and a stretched hit area inside it holds no words', async () => {
+    const w = world();
+    w.fake.signInAs(w.me);
+    renderIn(w.fake, <RankingsScreen />, { path: '/rankings' });
+    await screen.findByRole('table');
+    for (const row of bodyRows()) {
+      const link = within(row).getByRole('link');
+      expect(link).toHaveClass('kb-glass-lit', 'kb-rankings-link');
+      const hit = link.querySelector('.kb-rankings-hit');
+      expect(hit).not.toBeNull();
+      expect(hit).toHaveAttribute('aria-hidden', 'true');
+      expect(hit).toBeEmptyDOMElement();
+    }
+  });
+
+  test('"Yours" is a Tag, and stays in the accessible name of the row header where it was', async () => {
+    const w = world();
+    w.fake.signInAs(w.me);
+    renderIn(w.fake, <RankingsScreen />, { path: '/rankings' });
+    await screen.findByRole('table');
+    const header = await within(rowOf('Pipewrench')).findByRole('rowheader', { name: 'Pipewrench Yours' });
+    const yours = within(header).getByText('Yours').closest('.kb-glass-tag');
+    expect(yours).toHaveAttribute('data-kb-tone', 'yours');
+    expect(yours).toHaveClass('kb-glass-skew-tag');
+    expect(header.querySelector('.kb-glass-lit')).toBe(within(header).getByRole('link'));
+    expect(screen.getAllByText('Yours')).toHaveLength(1);
+  });
+
+  test('the player\'s own class is a filled class Tag, and a public reveal is the same Tag drawn as an outline', async () => {
+    const w = world();
+    w.fake.signInAs(w.me);
+    renderIn(w.fake, <RankingsScreen />, { path: '/rankings' });
+    await screen.findByRole('table');
+    await within(rowOf('Pipewrench')).findByText('Yours');
+    const own = within(rowOf('Pipewrench')).getByText('Heel').closest('.kb-glass-tag')!;
+    expect(own).toHaveAttribute('data-kb-tone', 'class');
+    expect(own).not.toHaveClass('kb-rankings-revealed');
+    expect(own.getAttribute('style')).toContain('--kb-glass-class-heel-fill');
+    const said = within(rowOf('Gloomba')).getByText('Heel').closest('.kb-glass-tag')!;
+    expect(said).toHaveAttribute('data-kb-tone', 'class');
+    expect(said).toHaveClass('kb-rankings-revealed');
+  });
+
+  test('a row carries the same markup whoever owns it: the marks the page has always drawn for the player\'s own are all that differ', async () => {
+    const w = world();
+    w.fake.signInAs(w.me);
+    renderIn(w.fake, <RankingsScreen />, { path: '/rankings' });
+    await screen.findByRole('table');
+    await within(rowOf('Pipewrench')).findByText('Yours');
+    const shape = (row: HTMLElement) => {
+      const own = row.hasAttribute('data-kb-own');
+      const clone = row.cloneNode(true) as HTMLElement;
+      /* What a row has always drawn for the player's own: its mark on the row, "Yours", and the chip of its class. */
+      clone.removeAttribute('data-kb-own');
+      clone.querySelectorAll('[data-kb-tone="yours"]').forEach((el) => el.remove());
+      clone.querySelectorAll('.kb-glass-tag').forEach((el) => el.remove());
+      clone.querySelectorAll('.kb-rankings-stated, .kb-rankings-cls > *').forEach((el) => el.remove());
+      return { own, html: clone.outerHTML.replace(/>[^<]*</gu, '><').replace(/\s+/gu, ' ') };
+    };
+    const rows = bodyRows().map(shape);
+    expect(rows.some((r) => r.own)).toBe(true);
+    expect(rows.some((r) => !r.own)).toBe(true);
+    expect(new Set(rows.map((r) => r.html.replace(/ href="[^"]*"/gu, ''))).size).toBe(1);
+  });
+
+  test('a row under the pointer or the keys is lit across the row, on the link\'s own lit state, and its tags are inverted', () => {
+    const css = sheet();
+    const squash = (x: string) => x.replace(/\s+/gu, ' ').trim();
+    const decls = (selector: string) => {
+      const out: string[] = [];
+      for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)) if (m[1]!.split(/,(?![^(]*\))/u).map(squash).includes(selector)) out.push(squash(m[2]!));
+      return out;
+    };
+    const keys = '.kb-rankings-table tbody > tr:has(.kb-rankings-link:is(:focus-visible, :active))';
+    const pointer = '.kb-rankings-table tbody > tr:has(.kb-rankings-link:hover)';
+    /* The lit way is the link's own, each of the keys, a press and a pointer that hovers (and only there: the pointer's rule is inside the hover media), and sets the row's properties. */
+    expect(decls(keys).join(' ')).toMatch(/--kb-row-fill: linear-gradient\(var\(--kb-glass-lit-hi\), var\(--kb-glass-neon\), var\(--kb-glass-lit-lo\)\)/u);
+    expect(decls(keys).join(' ')).toContain('--kb-row-ink: var(--kb-glass-ink-neon)');
+    expect(css).toMatch(new RegExp(`@media \\(hover: hover\\) \\{\\s*${pointer.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')} \\{`, 'u'));
+    expect(decls(pointer)).toEqual(decls(keys));
+    /* The fill is the row's `::after`, an ancestor of every cell's words, drawn under them; the link's own fill and bloom are not drawn. */
+    expect(decls('.kb-rankings-table tbody > tr::after').join(' ')).toMatch(/z-index: -1.*background: var\(--kb-row-fill, none\)/u);
+    expect(decls('.kb-rankings-table .kb-rankings-link.kb-glass-lit::before')).toEqual(['content: none;']);
+    expect(decls('.kb-rankings-table .kb-rankings-link.kb-glass-lit::after')).toEqual(['content: none;']);
+    expect(decls('.kb-rankings-hit').join(' ')).toMatch(/position: absolute; inset: 0/u);
+    /* Yours is inverted (the dark ink for its fill, the neon text for its ink), a filled class tag is ringed in the dark ink, and a revealed one takes the dark ink and edge. */
+    expect(decls(".kb-rankings-table .kb-glass-tag[data-kb-tone='yours']").join(' ')).toMatch(/background: var\(--kb-row-tag, var\(--kb-glass-neon\)\); color: var\(--kb-row-tag-ink, var\(--kb-glass-ink-neon\)\)/u);
+    expect(decls(".kb-rankings-table .kb-glass-tag[data-kb-tone='class']:not(.kb-rankings-revealed)").join(' ')).toContain('box-shadow: 0 0 0 1.5px var(--kb-row-tag, transparent)');
+    expect(decls(".kb-glass-tag.kb-rankings-revealed[data-kb-tone='class']").join(' ')).toMatch(/border-color: var\(--kb-row-tag, var\(--kb-tag-fill\)\); color: var\(--kb-row-ink, var\(--kb-glass-text\)\)/u);
   });
 });

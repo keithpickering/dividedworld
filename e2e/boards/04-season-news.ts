@@ -8,8 +8,8 @@
  * words the story shares with the board are compared by place and type.
  *
  * Departure by the glass polish (docs/plans/2026-11-04-glass-polish-plan.md, Task 4): the heading is a PageHead (engine/ui/glass/PageHead.tsx), which
- * stands 36px clear of what follows (the lead and the items stand 15px lower than the board draws them), and the tabs are GlassButtons, 48px tall where the
- * board's are 54. The tabs are held to their y and height (the board's place plus the shift, 19px down and 6px shorter), not their x or width.
+ * stands 36px clear of what follows (the lead and the items stand 15px lower than the board draws them), and the tabs are 48px tall where the
+ * board's are 54 (GlassButtons then, and `Tabs` since Task 9 of the glass look plan, with the boxes the buttons had). The tabs are held to their y and height (the board's place plus the shift, 19px down and 6px shorter), not their x or width.
  *
  * Departure by the pronouns plan (docs/plans/2026-11-07-pronouns-plan.md): the Turn item names the character where the board says "It is now a",
  * so its line wraps once more and the Boss's item under it stands a further 32px lower (47px in all).
@@ -47,8 +47,8 @@ const manifest: BoardManifest = {
     { id: 'title', role: 'heading', name: 'Season 2', type: false },
     /* The two tabs are a real tab list in the build (one selected, each controlling the panel), where the board draws a nav of two links. */
     { id: 'tabs', role: 'navigation', name: 'Season', buildRole: 'tablist', box: 'height', buildShift: { y: 19, height: -6 }, type: false },
-    /* The idle tab's ink is the board's #e4def7 (text-2); the build sets it in text, which a glass text over bare smoke must be (e2e/glass-text.spec.ts), so its color is not compared. */
-    { id: 'tab-rankings', role: 'link', name: 'Rankings', buildRole: 'tab', within: 'tabs', box: 'height', buildShift: { y: 19, height: -6 }, type: false },
+    /* The idle tab's ink is the board's #e4def7 (text-2); the build sets it in the text color, #f1ecff (a tab is `Tabs`' now and its ink is the glass's text, docs/plans/2026-12-03-glass-language-design.md section 8), which the `INK` move below holds it to. */
+    { id: 'tab-rankings', role: 'link', name: 'Rankings', buildRole: 'tab', within: 'tabs', box: 'height', buildShift: { y: 19, height: -6 } },
     { id: 'tab-news', role: 'link', name: 'News', buildRole: 'tab', within: 'tabs', box: 'height', buildShift: { y: 19, height: -6 } },
 
     /* The build says when the season began, where the board counts its days ("Day 2 of 28", a season length no part of the design decided). */
@@ -79,8 +79,13 @@ const SCALES: Moves = {
   'item-boss': { x: 4, y: 5, width: -4, height: -2 },
 };
 
-/** What a primary button at rest is drawn in: the neon text color, where the board draws dark ink on a cyan fill (docs/plans/2026-12-03-glass-language-design.md section 8; e2e/board-moves.ts's NEON_TEXT). */
+/**
+ * What a tab is drawn in (docs/plans/2026-12-03-glass-look-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md section 8; `Tabs`, engine/ui/glass/Tabs.tsx). The open tab is the neon text color, with its bar, where the board draws dark ink
+ * on a cyan fill (e2e/board-moves.ts's NEON_TEXT); the other is the glass's text color, #f1ecff, where the board draws #e4def7. Both measured from this board's build with `Tabs`, whose boxes are the boxes the buttons had.
+ */
+const TEXT = '#f1ecff';
 const INK: Moves = {
+  'tab-rankings': { color: TEXT },
   'tab-news': { color: NEON_TEXT },
 };
 

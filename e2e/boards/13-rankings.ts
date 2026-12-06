@@ -232,4 +232,28 @@ const LOCKUP: Moves = {
   title: { color: TEXT_HI },
 };
 
-export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);
+/**
+ * The standings on the parts (docs/plans/2026-12-03-glass-look-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md sections 5 and 9): the table stands in a `Pane` and "Yours" and a class are `Tag`s. Each move below is the distance of
+ * this board's landmark from the build's, measured with the parts as they stand, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The pane's padding is the l step (24px) on each side of the table: the table is 24px further right and 48px narrower (box `across`), and the columns after the name, whose widths are fixed, stand 48px further left, measured from the table: the heads, and each row's rank and standing and the
+ *    Ringside rows' dashes (the class cell of those rows is the last column, 400px wide, which the narrower table keeps).
+ *  - A class is a `Tag`: its text begins 5px further right in its chip (the tag's 12px of padding and 1px edge for the 8px the chip had), so a filled class is 43px further left than the board draws it (the 48px less the 5px), the revealed chip, whose edge is 1.5px and whose padding is the s step less 1px, 44px, and Gloomba's date after it, the chip being 1px narrower than a filled one, 40px;
+ *    the text's line is the label role's 20px (the board's chip is 30px of line), 10px shorter, and 5px lower in the row.
+ *  - "Yours" is a `Tag`: its text's line is 20px for the board's 24, 2px lower, and its tracking is the label step (1.8px) for the 1px the board draws.
+ */
+const PARTS: Moves = {
+  table: { x: 24, width: -48 },
+  'head-rank': { x: -48 },
+  'head-standing': { x: -48 },
+  'head-class': { x: -48 },
+  ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((n) => [[`row-${n}-rank`, { x: -48 }], [`row-${n}-standing`, { x: -48 }]])),
+  ...Object.fromEntries([1, 2, 3].map((n) => [`row-${n}-yours`, { y: 2, height: -4, letterSpacing: 1.8 }])),
+  'class-spritey': { x: -43, y: 5, height: -10 },
+  'class-hooligan': { x: -43, y: 5, height: -10 },
+  'class-pipewrench': { x: -43, y: 5, height: -10 },
+  'class-gloomba': { x: -44, y: 5, height: -10 },
+  'revealed-gloomba': { x: -40 },
+  ...Object.fromEntries([1, 2, 3, 4].map((n) => [`none-ringside-${n}`, { x: -48 }])),
+};
+
+export default withMoves(withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP), PARTS);
