@@ -812,6 +812,38 @@ describe('an effect is given the post\'s counts (EffectProps.tally)', () => {
     await waitFor(() => expect(seen.tally).toEqual({ fire: 2 }));
   });
 
+  test('the counts under a live blind play for the reader who cast it, and null for a stranger beside them', async () => {
+    reset();
+    const world = buildWorld({}, blinded);
+    const me = world.seed.account('me');
+    const mask = world.seed.character(me, 'Caster', 'face');
+    world.signInAs(me);
+    const store = createPlays(); store.add([play('one', 1), { ...blindPlay(), character: mask }]);
+    const tallies = createTallies(); tallies.merge('p1', { fire: 2 });
+    /* The post is by someone else (`c1`), so the reader is the caster and not the author. */
+    const view = renderIn(world, <PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'} tallies={tallies}><span data-kb-words>hi</span></PostEffects>, { instance: blinded, cards });
+    await waitFor(() => expect(seen.tally).toEqual({ fire: 2 }));
+    view.unmount();
+    reset();
+    render(mount(store, tallies));
+    expect(seen.tally).toBeNull();
+  });
+
+  test('a blind play whose end passes while the post is on screen: the effect goes from null to the counts', () => {
+    reset();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const world = buildWorld({}, blinded);
+      const store = createPlays();
+      store.add([play('one', 1), { ...blindPlay(), payload: { card: 'blind', message: '', config: {}, layer: 2, ends: new Date(world.now() + 60_000).toISOString() } }]);
+      const tallies = createTallies(); tallies.merge('p1', { fire: 2 });
+      render(mount(store, tallies, world));
+      expect(seen.tally).toBeNull();
+      act(() => { world.clock.advance(61_000); vi.advanceTimersByTime(61_000); });
+      expect(seen.tally).toEqual({ fire: 2 });
+    } finally { vi.useRealTimers(); }
+  });
+
   test('a moment and a History version are given null', () => {
     reset();
     const kayfa = kayfaOf([ui('one', { Effect: Spy })]);
