@@ -49,7 +49,7 @@ import { MomentFrame, MomentView, useShownMoment, useShownPresent } from './Mome
 import { backoff, REPEAT_TRIES, tailStore, useTails } from './tails.ts';
 import { driveStore, drivesOfPlays, giftOf, useDriveGifts, type Gifts, type PlayedDrive } from './drives.ts';
 import { currentVersion, resolveWritten, versionAt, versionsOf } from './written.ts';
-import { actsOnPost, createPlays, hiddenByRewind, inPlayOrder, keepingKeys, livePlays, nextEnd, playOf, playsFallingOn, readSurface, shownPlays, TIMER_MOST, useAt, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
+import { actsOnPost, blindPlaysOf, createPlays, hiddenByRewind, inPlayOrder, keepingKeys, livePlays, nextEnd, playOf, playsFallingOn, readSurface, shownPlays, TIMER_MOST, totalsWithheld, useAt, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
 import { createClaims, NO_INK } from './claims.ts';
 import { createCovers, CoversCtx, registerCovers, type Covers } from './obscure.ts';
 import { useCopyGate } from './copy.ts';
@@ -64,6 +64,7 @@ import type { PostPlays } from './plays.ts';
 import type { CardPlay, CardUi, CardView, Drive, EffectPlace, EffectProps, Obscured, Written } from './types.ts';
 import { glassInk } from './ink.ts';
 import { useOwnerOf } from '../thread/context.ts';
+import { createTallies, useTally, type Tallies } from '../thread/tallies.ts';
 import { CoveredCtx, rowRank, useCovered, useRowCover } from '../thread/cover.tsx';
 import { useRowFill } from '../thread/fill.tsx';
 import { useRowFold } from '../thread/fold.tsx';
@@ -79,8 +80,10 @@ export { SAMPLE };
  * (effectsOnTarget), nested as `nestOrder` says (a card that writes innermost, then every takeover, then every card that covers the row outermost). A play beyond a post stops
  * wrapping at its end, by itself.
  */
-export function PostEffects({ plays, post, board = null, place, marks = null, nameOf, bodyOf, children }: {
+export function PostEffects({ plays, post, board = null, place, marks = null, nameOf, bodyOf, tallies, children }: {
   readonly plays: Plays; readonly post: Act; readonly place: EffectPlace;
+  /** The thread's tallies: its effects are given the post's counts (`EffectProps.tally`) from it, null where the reader's row withholds them. None where the place has no counts (the front door). */
+  readonly tallies?: Tallies;
   /**
    * How the screen draws a version of the post's words (as it draws `children` from the post now): a play's moment (As it landed,
    * Moment.tsx) draws the version it names with it, in place of `children` and every effect but a takeover. None draws no moment.
@@ -94,7 +97,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   readonly nameOf: (character: Id | null) => string; readonly children: ReactNode;
 }) {
   const { api, ui, instance } = useKayfa();
-  const { actingCharacters, writingCharacters, hudCharacter, wallet, refresh, session } = usePlayer();
+  const { actingCharacters, writingCharacters, characters, hudCharacter, wallet, refresh, session } = usePlayer();
   const play = usePlay();
   const here = usePlays(plays, post.id);
   /*
@@ -167,6 +170,10 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
    */
   const owner = useOwnerOf();
   const author = writingCharacters.find((c) => c.id === owner(post)) ?? null;
+  /* The totals a blind play withholds, judged as the reactions row judges them (`totalsWithheld`): the effect is given the post's counts only where the row shows them. */
+  const blindAt = useAt(here.plays.flatMap((p) => (p.ends === undefined ? [] : [Date.parse(p.ends)])));
+  const blind = blindPlaysOf(here.plays, instance.cards, blindAt);
+  const withheld = totalsWithheld(blind, characters.some((c) => c.id === owner(post)), blind.some((b) => b.caster !== null && characters.some((c) => c.id === b.caster)));
   const staged = useStaged();
   /* The post's ink registry, one for all its effects (claims.ts). */
   const claims = useMemo(createClaims, []);
@@ -299,6 +306,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
         <BoundEffect
           key={`${reach}:${key}`} Effect={Effect} store={plays} covers={covering} reach={reach} cardKey={key}
           post={post} plays={mine} states={of.states} released={of.released} place={place} marks={card.takeover ? marks : null}
+          {...(tallies ? { tallies } : {})} withheld={withheld}
           {...(drawnBody !== undefined ? { body: drawnBody } : {})}
           {...(redrawn && card.redraws !== true ? { redrawn: true as const } : {})}
           {...(kept ? { kept: true as const } : {})} written={writtenOf(written, mine, writing)} {...(drawn !== null && reach === 'post' ? { version: drawn } : {})}
@@ -652,7 +660,7 @@ export function useUntil(plays: readonly CardPlay[]): number {
  * not by where the post is drawn: a post is drawn once on a page, in its thread or in the ORIGIN box of a thread spun
  * from it, never both, so the two places never share a key at once.
  */
-function BoundEffect({ Effect, store, covers, marks, cardKey: card, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'met' | 'holdScreen' | 'still' | 'moment' | 'covered'> & { readonly Effect: ComponentType<EffectProps>; readonly store: Plays; /** The post's covers (obscure.ts), which `obscure` says this card's into. */ readonly covers: Covers; /** The card whose effect this is: not always its first play's card, where plays are lent to it (`handedOn`). */ readonly cardKey: string }) {
+function BoundEffect({ Effect, store, covers, marks, cardKey: card, tallies, withheld, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'met' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'tally'> & { /** The thread's tallies, if the place has them. */ readonly tallies?: Tallies; /** The reader's row withholds the totals (`totalsWithheld`). */ readonly withheld: boolean; readonly Effect: ComponentType<EffectProps>; readonly store: Plays; /** The post's covers (obscure.ts), which `obscure` says this card's into. */ readonly covers: Covers; /** The card whose effect this is: not always its first play's card, where plays are lent to it (`handedOn`). */ readonly cardKey: string }) {
   const post = props.post.id;
   /* A view is a post's: an effect above the post, drawn on many posts at once, says none (its mark is its target's). */
   const own = props.reach === 'post';
@@ -662,10 +670,13 @@ function BoundEffect({ Effect, store, covers, marks, cardKey: card, ...props }: 
   const met = useMeet(card);
   const holdScreen = useHoldScreen();
   const covered = useCovered();
+  /* The post's counts, read here so a reaction wakes this effect and not the whole post's effects; a store of nothing where the place has none. */
+  const counts = useTally(tallies ?? NO_TALLIES, props.post.id);
+  const tally = tallies && !withheld ? counts : null;
   /* The card's sounds warm while its effect's code loads, so they are ready when the effect asks (`CardUi.sounds`). */
   useWarmSounds(useKayfa().ui.cards.find((c) => c.key === card)?.sounds);
   /* An effect may load on first use: until it lands the post shows its words (`children`), so a post never pops in without them. */
-  return <Suspense fallback={props.children}><Effect {...props} still={false} moment={null} show={show} obscure={obscure} met={met} holdScreen={holdScreen} covered={covered} marks={marks} /></Suspense>;
+  return <Suspense fallback={props.children}><Effect {...props} still={false} moment={null} show={show} obscure={obscure} met={met} holdScreen={holdScreen} covered={covered} marks={marks} tally={tally} /></Suspense>;
 }
 
 /**
@@ -926,7 +937,7 @@ export function MomentEffects({ moment, place, nameOf, onView, children }: {
         <MomentEffect key={`${reach}:${key}`} Effect={Effect} card={key} at={at} onView={onView} covers={covering}
           post={moment.version} {...(bodyText(moment.version) !== undefined ? { body: bodyText(moment.version)! } : {})} {...(order.redrawn && !redrawers.has(key) ? { redrawn: true as const } : {})} plays={mine} states={reach === 'post' ? here.states : NO_STATES} released={NONE_RELEASED}
           written={tails} {...(drawnAt !== null && reach === 'post' ? { version: drawnAt } : {})}
-          reader={MOMENT_READER} place={place} reach={reach} nameOf={nameOf} ink={claims.at(`${reach}:${key}`, rank)} {...row.props(card, reach)}>
+          reader={MOMENT_READER} tally={null} place={place} reach={reach} nameOf={nameOf} ink={claims.at(`${reach}:${key}`, rank)} {...row.props(card, reach)}>
           {layer ? null : wrapped}
         </MomentEffect>
       );
@@ -978,13 +989,14 @@ export function VersionEffects({ post, version, body, plays, written, nameOf = (
     wrapped = (
       <StillEffect key={key} Effect={Effect} card={key} covers={covering}
         post={post} {...(body !== undefined ? { body } : {})} plays={has.filter((p) => p.card === key)} states={NO_STATES} released={NONE_RELEASED} written={written} version={version}
-        reader={{ author: false, caster: false }} place="thread" reach="post" nameOf={nameOf}>
+        reader={{ author: false, caster: false }} tally={null} place="thread" reach="post" nameOf={nameOf}>
         {wrapped}
       </StillEffect>
     );
   }
   return <CoversCtx.Provider value={covering}>{wrapped}</CoversCtx.Provider>;
 }
+const NO_TALLIES = createTallies();
 const NO_STATES: Readonly<Record<Id, EffectState>> = Object.freeze({});
 
 /**

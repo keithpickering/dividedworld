@@ -21,7 +21,7 @@
  * a pending tile shows the seconds left as text, for the same 5 seconds.
  */
 import { createContext, memo, useMemo, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
-import { blindPlaysOf, createPlays, localKindsOf, useAt, usePlays, type LocalKind, type Plays } from '../cards/plays.ts';
+import { blindPlaysOf, createPlays, localKindsOf, totalsWithheld, useAt, usePlays, type LocalKind, type Plays } from '../cards/plays.ts';
 import { dayAndTime } from '../characters/format.ts';
 import { emojiOfKey } from '../../rules/emoji.ts';
 import { useKayfa } from '../context.tsx';
@@ -127,7 +127,7 @@ export function useReactionChips(act: Id, author: Id | null, tallies: Tallies, m
   const isAuthor = theirs;
   const caster = blind.some((b) => b.caster !== null && player.characters.some((c) => c.id === b.caster));
   const sees = blindUntil !== null && (isAuthor || caster);
-  const hidden = blindUntil !== null && !sees;
+  const hidden = totalsWithheld(blind, isAuthor, caster);
   const label = (k: LocalKind | undefined) => (k === undefined ? null : ui.quadrantLabels[k.quadrant]);
   const kindOf = (key: string) => kinds0.find((k) => k.key === key);
   const ownKinds = [...new Set(own.map((o) => o.kind))];

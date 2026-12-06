@@ -8,7 +8,7 @@ import type { Act } from '../data/api.ts';
 import type { ActKind } from '../data/api.ts';
 import { localKey } from '../../rules/emoji.ts';
 import { backoff, REPEAT_TRIES } from './tails.ts';
-import { asThen, blindPlaysOf, CARD_BACK, createPlays, defaultView, effectCards, holdsEffects, hydrate, inForce, kindSpent, readSurface, rereadSurfaces, inPlayOrder, isBack, livePlays, localKindsOf, stackPlays, markedPlays, playOf, openingOf, playOver, playsFallingOn, nextEnd, lockoutLive, shownPlays, withHandedOut } from './plays.ts';
+import { asThen, blindPlaysOf, totalsWithheld, CARD_BACK, createPlays, defaultView, effectCards, holdsEffects, hydrate, inForce, kindSpent, readSurface, rereadSurfaces, inPlayOrder, isBack, livePlays, localKindsOf, stackPlays, markedPlays, playOf, openingOf, playOver, playsFallingOn, nextEnd, lockoutLive, shownPlays, withHandedOut } from './plays.ts';
 import type { CardPlay, CardView } from './types.ts';
 import { readRewinds, rewoundOf, rewoundPlays } from './plays.ts';
 import type { KayfaApi, Rewind } from '../data/api.ts';
@@ -1437,5 +1437,18 @@ describe('a rewind in the store', () => {
     await readRewinds(api, plays, [r, r, card()], new Set(['time-machine']));
     expect(rewindView).toHaveBeenCalledTimes(1);
     expect(plays.get(POST).rewinds).toHaveLength(1);
+  });
+});
+
+describe('whether a post\'s totals are withheld from a reader (totalsWithheld)', () => {
+  const blind = [{ play: 'p', caster: 'c', ends: '2099-01-01T00:00:00.000Z' }];
+  test.each([
+    ['no blind play: shown to anyone', [], false, false, false],
+    ['blind, the reader is the author: shown', blind, true, false, false],
+    ['blind, the reader cast it: shown', blind, false, true, false],
+    ['blind, the author who cast it: shown', blind, true, true, false],
+    ['blind, a stranger: withheld', blind, false, false, true],
+  ] as const)('%s', (_name, plays, isAuthor, isCaster, want) => {
+    expect(totalsWithheld(plays, isAuthor, isCaster)).toBe(want);
   });
 });

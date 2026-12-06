@@ -373,7 +373,7 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
           <>
             {/* A card that draws the reactions is given the origin post's row logic here too; the box has no row of its own to draw tiles in, so the row's logic runs here only while a card that draws the reactions is live, and draws nothing but that card's picker. */}
             <ReactionRowScope on={looseReactions} loose={looseReactions} act={act.id} author={act.character} authorName={name} tallies={tallies} mine={mine} plays={plays}>
-              <PostEffects plays={plays} post={act} place="origin" marks={marks} nameOf={nameOf} bodyOf={(version) => <BbCode text={text(version.currentPayload.body)} quoteHead={quoteHead} mention={mentionOf} forged={forgedList(version.currentPayload)} />}><BbCode text={text(act.currentPayload.body)} quoteHead={quoteHead} mention={mentionOf} forged={forgedList(act.currentPayload)} /></PostEffects>
+              <PostEffects plays={plays} post={act} place="origin" tallies={tallies} marks={marks} nameOf={nameOf} bodyOf={(version) => <BbCode text={text(version.currentPayload.body)} quoteHead={quoteHead} mention={mentionOf} forged={forgedList(version.currentPayload)} />}><BbCode text={text(act.currentPayload.body)} quoteHead={quoteHead} mention={mentionOf} forged={forgedList(act.currentPayload)} /></PostEffects>
             </ReactionRowScope>
             <LastEdited act={rewound?.rewind.version ?? act} />
             {act.kind === 'post' && <p className="kb-small" data-kb-over-ink>{history.button}</p>}

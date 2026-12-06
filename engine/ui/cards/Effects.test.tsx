@@ -17,7 +17,7 @@ import type { Instance } from '../../rules/types.ts';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
 import type { Act, PlayMoment, Rewind } from '../data/api.ts';
 import { PlayerProvider } from '../player.tsx';
-import { buildWorld, testGlass, testInstance } from '../test-world.tsx';
+import { buildWorld, renderIn, testGlass, testInstance } from '../test-world.tsx';
 import { createClaims } from './claims.ts';
 import { useCovers } from './obscure.ts';
 import { MomentEffects, nestOrder, PostEffects, VersionEffects } from './Effects.tsx';
@@ -28,6 +28,7 @@ import { RowFoldCtx } from '../thread/fold.tsx';
 import { RowFillCtx } from '../thread/fill.tsx';
 import { PlayProvider, usePlay, type PlayTarget } from './play.tsx';
 import { createPlays, hydrate, playOf } from './plays.ts';
+import { createTallies, type Tallies } from '../thread/tallies.ts';
 import type { CardUi, EffectProps, Obscured, Written } from './types.ts';
 
 /* Every rank a post's registry hands an effect, as `claims.at(key, rank)` is called: the rank an effect really receives. */
@@ -757,5 +758,71 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
     stub();
     mount();
     expect(measured).toEqual([]);
+  });
+});
+
+describe('an effect is given the post\'s counts (EffectProps.tally)', () => {
+  const FAR = '2099-01-02T15:30:00.000Z';
+  const blinded: Instance = { ...instance, cards: [...instance.cards, rules('blind', { veil: 'totals' })] };
+  const seen: { tally: EffectProps['tally'] | undefined; renders: number } = { tally: undefined, renders: 0 };
+  const Spy = ({ children, tally }: EffectProps): ReactNode => { seen.tally = tally; seen.renders++; return <>{children}</>; };
+  const cards = [ui('one', { Effect: Spy }), ui('blind', { Effect: wrap('blind') })];
+  const blindPlay = (): Act => ({ ...play('blind', 2), payload: { card: 'blind', message: '', config: {}, layer: 2, ends: FAR } });
+  const mount = (store: ReturnType<typeof createPlays>, tallies?: Tallies, world = buildWorld({}, blinded)) => {
+    const kayfa = { api: world, instance: blinded, ui: { cards, glass: testGlass }, settings: {} } as unknown as Kayfa;
+    return <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'} {...(tallies ? { tallies } : {})}><span data-kb-words>hi</span></PostEffects></PlayerProvider></KayfaProvider>;
+  };
+  const reset = () => { seen.tally = undefined; seen.renders = 0; };
+
+  test('equal to the store\'s counts for the post, and a merge re-renders it with the new counts', () => {
+    reset();
+    const store = createPlays(); store.add([play('one', 1)]);
+    const tallies = createTallies(); tallies.merge('p1', { fire: 2 }); tallies.merge('other', { fire: 9 });
+    render(mount(store, tallies));
+    expect(seen.tally).toEqual({ fire: 2 });
+    act(() => { tallies.merge('p1', { fire: 3, tea: 1 }); });
+    expect(seen.tally).toEqual({ fire: 3, tea: 1 });
+  });
+
+  test('null with no store', () => {
+    reset();
+    const store = createPlays(); store.add([play('one', 1)]);
+    render(mount(store));
+    expect(seen.tally).toBeNull();
+  });
+
+  test('null under a live blind play for a stranger, though the store holds counts', () => {
+    reset();
+    const store = createPlays(); store.add([play('one', 1), blindPlay()]);
+    const tallies = createTallies(); tallies.merge('p1', { fire: 2 });
+    render(mount(store, tallies));
+    expect(seen.tally).toBeNull();
+  });
+
+  test('the counts under a live blind play for the post\'s author\'s player', async () => {
+    reset();
+    const world = buildWorld({}, blinded);
+    const me = world.seed.account('me');
+    const mask = world.seed.character(me, 'Mask', 'face');
+    world.signInAs(me);
+    const store = createPlays(); store.add([play('one', 1), blindPlay()]);
+    const tallies = createTallies(); tallies.merge('p1', { fire: 2 });
+    const mine: Act = { ...words, character: mask };
+    renderIn(world, <PostEffects plays={store} post={mine} place="thread" nameOf={() => 'x'} tallies={tallies}><span data-kb-words>hi</span></PostEffects>, { instance: blinded, cards });
+    await waitFor(() => expect(seen.tally).toEqual({ fire: 2 }));
+  });
+
+  test('a moment and a History version are given null', () => {
+    reset();
+    const kayfa = kayfaOf([ui('one', { Effect: Spy })]);
+    const moment: PlayMoment = { version: words, layers: [{ act: play('one', 1), state: null }], above: [], recorded: true, at: play('one', 1).createdAt };
+    render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><MomentEffects moment={moment} place="thread" nameOf={() => 'x'} onView={() => {}}><span data-kb-words>hi</span></MomentEffects></CalloutProvider></KayfaProvider>);
+    expect(seen.renders).toBeGreaterThan(0);
+    expect(seen.tally).toBeNull();
+    reset();
+    const plays = [playOf(play('one', 1))!];
+    render(<KayfaProvider value={kayfa}><VersionEffects post={words} version="v1" plays={plays} written={new Map([[plays[0]!.id, { text: 'x' }]])}><span data-kb-words>hi</span></VersionEffects></KayfaProvider>);
+    expect(seen.renders).toBeGreaterThan(0);
+    expect(seen.tally).toBeNull();
   });
 });

@@ -11,7 +11,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { Settings } from '../../rules/types.ts';
 import type { BeyondPost, CardRules, Gift, Reach } from '../../rules/cards.ts';
-import type { Act, Answer, Donated, DriveGift, EffectState, Id, SurfaceAct, Wallet } from '../data/api.ts';
+import type { Act, Answer, Donated, DriveGift, EffectState, Id, SurfaceAct, Tally, Wallet } from '../data/api.ts';
 import type { CardFace } from './faces.ts';
 import type { ReactionDeck } from '../reactions/deck.ts';
 
@@ -269,6 +269,11 @@ export interface EffectProps {
   /** The version of the post `written` is for (the post's Act, or the edit that made it), where it is known: what an author's save of a version names. */
   readonly version?: Id;
   readonly reader: EffectReader;
+  /**
+   * The post's current public reaction counts, as this reader's Reactions row has them (kind to count); null where they are withheld from this reader (a blind play stands and the reader is
+   * neither the author's player nor a caster: `totalsWithheld`) or this place has none (a moment, History, the front door). It follows the thread's tallies as they grow.
+   */
+  readonly tally: Tally | null;
   readonly place: EffectPlace;
   /**
    * Which reach these plays are on (the card mechanic's design, section 7): the post's own, or one above it (its board, its thread,

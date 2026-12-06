@@ -341,6 +341,14 @@ export function blindPlaysOf(plays: readonly CardPlay[], cards: readonly Pick<Ca
 }
 
 /**
+ * Whether a post's reaction totals are withheld from a reader: a blind play stands on the post and the reader is neither its author's player nor a caster of one. The one place it is
+ * stated: the reactions row (`useReactionChips`) hides the totals by it, and an effect is given `tally: null` by it, so the two cannot drift.
+ */
+export function totalsWithheld(blind: readonly BlindPlay[], isAuthor: boolean, isCaster: boolean): boolean {
+  return blind.length > 0 && !(isAuthor || isCaster);
+}
+
+/**
  * The soonest end still ahead among plays that have one (a play beyond a post, or a ward on a post, a face-down back's `endsAt`, a sprung back's lockout `revealed.until`), as an epoch,
  * or null: when what is drawn, or what a mark says, changes next by itself. It is what wakes the Lens, the marks and the board at a back's or a lockout's end.
  */
