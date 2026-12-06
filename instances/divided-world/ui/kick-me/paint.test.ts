@@ -8,6 +8,8 @@ import type { Quadrant } from '../../../../engine/rules/types.ts';
 import {
   BOO_CAP, SHEET, SOLES, SOLE_LENGTH, SPLOTCHES, boosOf, isBooOf, printsOf, splotchesOf, unpackUv, wrapPixels,
 } from './paint.ts';
+import { rng } from '../steel-chair/body.ts';
+import { seedOfIds } from '../steel-chair/seed.ts';
 
 const near = (got: ArrayLike<number>, want: number[], tol = 1) => {
   assert.equal(got.length, want.length);
@@ -132,4 +134,16 @@ test('isBooOf: a kind counts only where its quadrant is single and one of the Gi
   assert.equal(isBoo('x-1f600'), false);
   assert.equal(isBoo('dup'), false); // found twice, with two quadrants: no single quadrant
   assert.equal(isBoo('😀'), false); // in neither list
+});
+
+test('each kick and each splotch draws from its own seed: [play, "kick", k] and [play, "boo", j]', () => {
+  const edge = SOLE_LENGTH / 3;
+  for (const k of [0, 2]) {
+    const r = rng(seedOfIds(['p-seed', 'kick', String(k)]));
+    assert.equal(printsOf('p-seed', 3)[k]!.x, -edge + r() * (SHEET.w + 2 * edge));
+  }
+  for (const j of [0, 4]) {
+    const r = rng(seedOfIds(['p-seed', 'boo', String(j)]));
+    assert.equal(splotchesOf('p-seed', 5)[j]!.x, r() * SHEET.w);
+  }
 });
