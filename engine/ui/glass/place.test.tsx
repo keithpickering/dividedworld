@@ -1,11 +1,23 @@
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 import { placePopover, type Box } from './place.ts';
 
 const box = (left: number, top: number, width: number, height: number): Box => ({ left, top, right: left + width, bottom: top + height });
 /* A 1000x500 window whose HUD starts at y=450, a popover 300 wide and 200 tall, and a 4px gap and margin. */
 const base = { viewport: { width: 1000, height: 500 }, hudTop: 450, size: { width: 300, height: 200 }, container: box(20, 80, 900, 40) };
 
+afterEach(() => document.documentElement.style.removeProperty('--kb-toolbar-height'));
+
 describe('placing the desktop popover', () => {
+  test('on a board page it is held below the browser toolbar (--kb-toolbar-height), not 4px from the window\'s top; without the variable it is unchanged', () => {
+    const scrolledOut = { ...base, container: box(20, 0, 900, 40), button: box(20, -300, 60, 20) };
+    expect(0 + placePopover(scrolledOut).top).toBe(4);
+    document.documentElement.style.setProperty('--kb-toolbar-height', '30px');
+    expect(0 + placePopover(scrolledOut).top).toBe(30 + 4);
+    /* Above the button it has 30px less room. */
+    const crowded = { ...base, hudTop: 300, size: { width: 300, height: 400 }, container: box(20, 200, 900, 40), button: box(20, 200, 60, 20) };
+    expect(placePopover(crowded).maxHeight).toBe(200 - 4 - 34);
+  });
+
   test('goes below the button when it fits above the HUD', () => {
     const p = placePopover({ ...base, button: box(20, 80, 60, 20) });
     expect(p).toMatchObject({ side: 'below', top: 100 + 4 - 80, left: 0, maxHeight: null });

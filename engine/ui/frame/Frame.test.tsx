@@ -162,36 +162,75 @@ describe('the toolbar: the frame wears it', () => {
 
 describe('the toolbar\'s stacking, read from the stylesheets', () => {
   const css = (f: string) => readFileSync(join(process.cwd(), f), 'utf8');
-  /** The z-index a rule with exactly this selector sets (the first such rule), or fails the test naming the selector. */
+  /**
+   * The z-index of the BASE rule for a selector: the first top-level rule whose selector list has exactly this selector. Comments are
+   * dropped first, and every at-rule block (`@media`, `@supports`, `@keyframes`) is skipped whole, so a z-index a media query sets for one
+   * width is never mistaken for the one the rule has everywhere. It fails the test naming the selector when there is none.
+   */
   const zOf = (sheet: string, selector: string): number => {
-    const esc = selector.replace(/[.[\]()]/gu, '\\$&');
-    const m = new RegExp(`(?:^|\\})\\s*${esc}\\s*\\{[^}]*?z-index:\\s*(\\d+)`, 'mu').exec(sheet);
-    if (!m) throw new Error(`no z-index found on ${selector}`);
-    return Number(m[1]);
+    const text = sheet.replace(/\/\*[\s\S]*?\*\//gu, '');
+    let depth = 0;
+    let start = 0;
+    let open = 0;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (c === '{') { if (depth === 0) open = i; depth++; }
+      else if (c === '}') {
+        depth--;
+        if (depth === 0) {
+          const prelude = text.slice(start, open).trim();
+          start = i + 1;
+          if (prelude.startsWith('@')) continue;
+          const list = prelude.split(/,(?![^(]*\))/u).map((x) => x.trim());
+          if (!list.includes(selector)) continue;
+          const z = /(?:^|[;{\s])z-index:\s*(-?\d+)/u.exec(text.slice(open, i));
+          if (z) return Number(z[1]);
+        }
+      } else if (c === ';' && depth === 0) start = i + 1;
+    }
+    throw new Error(`no base rule with a z-index on ${selector}`);
   };
   const toolbar = css('engine/ui/frame/toolbar.css');
   const frame = css('engine/ui/frame/frame.css');
+  const tb = () => zOf(toolbar, '.kb-tb');
 
-  test('the toolbar (.kb-tb) is over the vignette (.kb-vignette) and under the HUD (.kb-hud) and the hand\'s docks', () => {
-    const tb = zOf(toolbar, '.kb-tb');
-    expect(tb).toBeGreaterThan(zOf(frame, '.kb-vignette'));
-    expect(tb).toBeLessThan(zOf(frame, '.kb-hud'));
-    for (const selector of ['.kb-toasts']) {
-      const sheet = css('engine/ui/alerts/toasts.css');
-      expect(tb).toBeLessThan(zOf(sheet, selector));
+  test('the toolbar (.kb-tb) is over the vignette (.kb-vignette) and under the HUD (.kb-hud) and the toasts (.kb-toasts)', () => {
+    expect(tb()).toBeGreaterThan(zOf(frame, '.kb-vignette'));
+    expect(tb()).toBeLessThan(zOf(frame, '.kb-hud'));
+    expect(tb()).toBeLessThan(zOf(css('engine/ui/alerts/toasts.css'), '.kb-toasts'));
+  });
+
+  test('the toolbar is under the hand\'s layers: the backdrop, the peek and the drawer on both boards', () => {
+    for (const selector of ['.kb-hand-backdrop', '.kb-hand-peek', ':where(:root:not([data-kb-layout=\'phone\'])) .kb-hand-drawer', ':where(:root[data-kb-layout=\'phone\']) .kb-hand-drawer']) {
+      expect(tb(), selector).toBeLessThan(zOf(frame, selector));
     }
   });
 
+  test('the toolbar is over the board\'s effects drawn in the page: the graffiti dock (.kb-graffiti-dock)', () => {
+    expect(tb()).toBeGreaterThan(zOf(css('instances/divided-world/cards/graffiti/graffiti.css'), '.kb-graffiti-dock.kb-graffiti-dock'));
+  });
+
+  /*
+   * The design's Layering exceptions (docs/plans/2026-12-06-browser-toolbar-design.md, section 8), by the owner's word of 2026-12-06: the
+   * effects that already draw above the HUD fall over the toolbar too. They are named here and no others, so a later effect above the HUD
+   * is added to this list on purpose, with the owner's say.
+   */
+  const aboveTheHud: readonly (readonly [string, string])[] = [
+    ['instances/divided-world/ui/its-curtains/curtains.css', '.dw-confetti'],
+    ['instances/divided-world/cards/whoops/whoops.css', '.kb-whoops-cursor'],
+    ['instances/divided-world/cards/whoops/whoops.css', '.kb-whoops-drips'],
+  ];
+  test('the effects that fall over the toolbar are the Layering exceptions: Its Curtains\' confetti and Whoops!\'s cursor and drips, each above the HUD', () => {
+    for (const [file, selector] of aboveTheHud) expect(zOf(css(file), selector), selector).toBeGreaterThan(zOf(frame, '.kb-hud'));
+  });
   test('the toolbar is under the glass that shows over the board: the modal overlay (.kb-overlay), the sheet (.kb-sheet) and the float (.kb-float)', () => {
-    const tb = zOf(toolbar, '.kb-tb');
-    expect(tb).toBeLessThan(zOf(css('engine/ui/base.css'), '.kb-overlay'));
-    expect(tb).toBeLessThan(zOf(css('engine/ui/base.css'), '.kb-sheet'));
-    expect(tb).toBeLessThan(zOf(css('engine/ui/glass/shell.css'), '.kb-float'));
+    expect(tb()).toBeLessThan(zOf(css('engine/ui/base.css'), '.kb-overlay'));
+    expect(tb()).toBeLessThan(zOf(css('engine/ui/base.css'), '.kb-sheet'));
+    expect(tb()).toBeLessThan(zOf(css('engine/ui/glass/shell.css'), '.kb-float'));
   });
 
   test('the toolbar is over the page\'s own layers: the armed card\'s tag (.kb-hand-armed)', () => {
-    const tb = zOf(toolbar, '.kb-tb');
-    expect(tb).toBeGreaterThan(zOf(frame, '.kb-hand-armed'));
+    expect(tb()).toBeGreaterThan(zOf(frame, '.kb-hand-armed'));
   });
 
   test('the frame pads the page by the toolbar\'s height and sets it on the root', () => {

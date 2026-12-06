@@ -99,8 +99,9 @@ export function Frame({ children }: { readonly children: ReactNode }) {
   ];
   /*
    * Search (the search design, section 7, as amended by the owner): signed in, the banner's right side is the search box alone. The address
-   * and its loading meter that stood above it moved to the browser toolbar fixed to the window's top (Toolbar.tsx, drawn first in the frame;
-   * docs/plans/2026-12-06-browser-toolbar-design.md). The column is a fixed width (frame.css, .kb-banner-side). The boards bar ends in a Search link. On /search the page has its own keyword field, so the box is not drawn there.
+   * and its loading meter that stood above it moved to the browser toolbar fixed to the window's top (Toolbar.tsx, drawn first in the
+   * frame; docs/plans/2026-12-06-browser-toolbar-design.md). The column is a fixed width (frame.css, .kb-banner-side). The boards bar ends
+   * in a Search link. On /search the page has its own keyword field, so the box is not drawn there.
    * Signed out there is neither (a visitor reads no thread).
    */
   const onSearch = path === '/search';
