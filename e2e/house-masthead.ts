@@ -21,8 +21,15 @@ export const DESK_MAST = 15;
  * 44px Boards target, which fills more of the padding than a desk's wordmark does, so the padding adds less here than at a desk. Each landmark
  * measured 8.53 to 8.60; the constant is their middle, well inside the comparison's tolerance. The sky design's coin (40px on a phone) is
  * shorter than that target, so it moves nothing here.
+ *
+ * The browser toolbar (docs/plans/2026-12-06-browser-toolbar-design.md) took the address and its meter out of the phone's banner, where they stood in a row
+ * of their own under the name and the Boards control: the row was one line of the small type, 13.75px at 1.2, so 16.5px, and the banner is that
+ * much shorter than the comps and than the build was. The toolbar itself is not on the page the boards compare (e2e/board-snapshot.ts takes it out).
+ * Measured, the five phone boards each stood 16.50 to 16.55 above where the constant held them.
  */
-export const PHONE_MAST = 8.57;
+const PHONE_MAST_HOUSE = 8.57;
+const PHONE_ADDRESS_ROW = 16.5;
+export const PHONE_MAST = PHONE_MAST_HOUSE - PHONE_ADDRESS_ROW;
 
 /**
  * The inks House now draws where the board look's boards draw black and grays (docs/plans/2026-12-05-house-sky-design.md, decision 1:

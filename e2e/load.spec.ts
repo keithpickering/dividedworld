@@ -3,7 +3,8 @@ import { expect, test, type Page } from '@playwright/test';
 /* The forum-load design's end to end: the demo world with every api answer 300 ms late (`?latency=`, web/src/data/backend.ts). */
 const LATENCY = '/b/general?latency=300';
 
-const meter = (page: Page) => page.getByRole('progressbar', { name: 'Loading the page' });
+const meter = (page: Page) => page.locator('.kb-tb').getByRole('progressbar', { name: 'Loading the page' });
+const address = (page: Page) => page.locator('.kb-tb').getByRole('textbox', { name: 'Address' });
 const banner = (page: Page) => page.locator('.kb-tb-status-text');
 const rows = (page: Page) => page.locator('.kb-thread-row');
 
@@ -32,6 +33,8 @@ test('a click to a thread keeps the board on screen, shows the meter and Opening
   await expect(banner(page)).toContainText('Opening ');
   await expect(banner(page)).toContainText('…');
   await expect(meter(page)).toBeVisible();
+  /* The Address holds the page still shown, until the new one lands. */
+  await expect(address(page)).toHaveValue(/\/b\/general/u);
   /* Mid-load the board's list is still what is shown. */
   await expect(list).toBeVisible();
   await expect(page.locator('#post-1')).toHaveCount(0);
@@ -91,7 +94,7 @@ test('an address with a thread that does not exist shows "The thread you request
  * under it does not jump on every click. The address is the one thing allowed to change, and only its words. Measured at a desk, between
  * the desk and the phone, and on a phone.
  */
-const STILL = ['.kb-tb', '.kb-banner', '.kb-logo', '.kb-tagline', '.kb-meter', '.kb-banner-search', '.kb-menu-button', '.kb-nav', '.kb-frame > .kb-page'];
+const STILL = ['.kb-tb', '.kb-tb-addr', '.kb-banner', '.kb-logo', '.kb-tagline', '.kb-meter', '.kb-banner-search', '.kb-menu-button', '.kb-nav', '.kb-frame > .kb-page'];
 for (const [label, viewport] of [['desk', { width: 1280, height: 800 }], ['mid', { width: 700, height: 800 }], ['phone', { width: 390, height: 800 }]] as const) {
   test(`${label}: the banner and the page under it hold still while a page opens`, async ({ page }) => {
     await page.setViewportSize(viewport);

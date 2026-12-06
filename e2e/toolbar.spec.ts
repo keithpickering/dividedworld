@@ -1,0 +1,153 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { pageViolations } from './axe.ts';
+
+/**
+ * The browser toolbar end to end (docs/plans/2026-12-06-browser-toolbar-design.md, sections 3, 7 and 8; plan Task 11), on the demo world with every
+ * answer late (`?latency=`, web/src/data/backend.ts) so a load is out long enough to watch. The toolbar's own place and size are held here and in
+ * e2e/first-load.spec.ts (the splash's hand-off), since e2e/board-snapshot.ts takes it out of the pages the board match compares.
+ */
+const THREAD = '/t/00000000-0000-4000-8000-00000000000d';
+const SLOW = 1500;
+
+const toolbar = (page: Page) => page.locator('.kb-tb');
+const meter = (page: Page) => page.locator('.kb-tb').getByRole('progressbar', { name: 'Loading the page' });
+const status = (page: Page) => page.locator('.kb-tb-status-text');
+const address = (page: Page) => page.getByRole('textbox', { name: 'Address' });
+const button = (page: Page, name: string) => toolbar(page).getByRole('button', { name, exact: true });
+const meterNow = async (page: Page) => Number(await meter(page).getAttribute('aria-valuenow'));
+
+/** The last link inside the page, after the window is scrolled to the foot of it: the one a reader meets at the end of a thread. */
+async function footLink(page: Page): Promise<Locator> {
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect.poll(() => page.evaluate(() => window.scrollY), { message: 'the thread is long enough to scroll' }).toBeGreaterThan(0);
+  /* The last post's author, near the window's foot (the page's own footer is the frame's, outside it). */
+  const link = page.locator('.kb-page a[href^="/c/"]').last();
+  await expect(link).toBeInViewport();
+  return link;
+}
+
+async function openThread(page: Page, slow = SLOW) {
+  await page.goto(`${THREAD}?latency=${slow}`);
+  await expect(page.locator('#post-1')).toBeVisible({ timeout: 15_000 });
+}
+
+test('at the foot of a thread a click shows the meter in the window, climbing, and Opening page in the status pane', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openThread(page);
+  const link = await footLink(page);
+  const scrolled = await page.evaluate(() => window.scrollY);
+  await link.click();
+  await expect(status(page)).toContainText('Opening page');
+  await expect(meter(page)).toBeInViewport({ ratio: 1 });
+  /* The toolbar is fixed: the page is scrolled well down and the bar is still at the window's top. */
+  expect(scrolled).toBeGreaterThan(100);
+  expect((await toolbar(page).boundingBox())!.y).toBe(0);
+  const first = await expect.poll(() => meterNow(page)).toBeGreaterThan(0).then(() => meterNow(page));
+  await expect.poll(() => meterNow(page), { message: 'the meter keeps climbing' }).toBeGreaterThan(first);
+});
+
+test('Stop cancels the load: the meter empties, the words go back to Done and the page stays', async ({ page }) => {
+  await openThread(page);
+  await expect(button(page, 'Stop')).toBeDisabled();
+  await (await footLink(page)).click();
+  await expect(status(page)).toContainText('Opening page');
+  await expect(button(page, 'Stop')).toBeEnabled();
+  await button(page, 'Stop').click();
+  await expect(status(page)).toHaveText('Done');
+  await expect(meter(page)).toHaveAttribute('aria-valuenow', '0');
+  await expect(button(page, 'Stop')).toBeDisabled();
+  /* The load that was out never lands on top of the page: wait out the latency and look. */
+  await page.waitForTimeout(SLOW + 500);
+  await expect(page).toHaveURL((u) => u.pathname === THREAD);
+  await expect(page.locator('#post-1')).toBeVisible();
+});
+
+test('Back returns to the board and Forward goes to the thread again', async ({ page }) => {
+  await page.goto('/b/general?latency=300');
+  await expect(page.locator('.kb-thread-row').first()).toBeVisible();
+  await page.locator('.kb-thread-title').first().click();
+  await expect(page.locator('#post-1')).toBeVisible();
+  const thread = new URL(page.url()).pathname;
+  expect(thread).toMatch(/^\/t\//u);
+  await expect(button(page, 'Back')).toBeEnabled();
+  await button(page, 'Back').click();
+  await expect(page).toHaveURL((u) => u.pathname === '/b/general');
+  await expect(page.locator('.kb-thread-row').first()).toBeVisible();
+  await expect(button(page, 'Forward')).toBeEnabled();
+  await button(page, 'Forward').click();
+  await expect(page).toHaveURL((u) => u.pathname === thread);
+  await expect(page.locator('#post-1')).toBeVisible();
+});
+
+test('Refresh runs the meter through the page it re-reads, and the page is still there after', async ({ page }) => {
+  await openThread(page, 600);
+  await page.evaluate(() => {
+    const w = window as unknown as { __meter: number[] };
+    w.__meter = [];
+    const read = () => {
+      const now = Number(document.querySelector('.kb-tb [role="progressbar"]')?.getAttribute('aria-valuenow'));
+      if (w.__meter[w.__meter.length - 1] !== now) w.__meter.push(now);
+    };
+    new MutationObserver(read).observe(document, { subtree: true, attributes: true, attributeFilter: ['aria-valuenow'] });
+  });
+  await button(page, 'Refresh').click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __meter: number[] }).__meter.some((v) => v > 0 && v < 100)), { message: 'the meter ran' }).toBe(true);
+  await expect(page.locator('#post-1')).toBeVisible();
+  await expect(page).toHaveURL((u) => u.pathname === THREAD);
+  await expect(meter(page)).toHaveAttribute('aria-valuenow', '0');
+});
+
+test('a path typed into the Address opens, and a page of another host is not followed', async ({ page }) => {
+  await page.goto('/b/general?latency=200');
+  await expect(page.locator('.kb-thread-row').first()).toBeVisible();
+  await address(page).fill(THREAD);
+  await address(page).press('Enter');
+  await expect(page.locator('#post-1')).toBeVisible();
+  await expect(page).toHaveURL((u) => u.pathname === THREAD);
+  await expect(address(page)).toHaveValue(new RegExp(`${THREAD}(\\?|$)`, 'u'));
+  /* Another host: the page stays where it is and the status pane says why. */
+  await address(page).fill('https://example.com/b/general');
+  await address(page).press('Enter');
+  await expect(status(page)).toContainText('Only localhost');
+  await expect(page).toHaveURL((u) => u.pathname === THREAD);
+});
+
+test('on a phone the toolbar slides away on a scroll down, and is back while a page opens', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await openThread(page);
+  await expect(toolbar(page)).not.toHaveAttribute('data-kb-tb-hidden', /.*/u);
+  /* A scroll down in steps, as a thumb does, past the bar's own height. */
+  for (let i = 0; i < 6; i += 1) {
+    await page.mouse.wheel(0, 200);
+    await page.waitForTimeout(40);
+  }
+  await expect(toolbar(page)).toHaveAttribute('data-kb-tb-hidden', '');
+  await expect.poll(async () => (await toolbar(page).boundingBox())!.y + (await toolbar(page).boundingBox())!.height, { message: 'it has slid out of the window' }).toBeLessThanOrEqual(0);
+  /* A load is out: the bar comes back, so the meter is in view. */
+  await (await footLink(page)).click();
+  await expect(toolbar(page)).not.toHaveAttribute('data-kb-tb-hidden', /.*/u);
+  await expect(meter(page)).toBeInViewport({ ratio: 1 });
+  await expect.poll(async () => (await toolbar(page).boundingBox())!.y).toBe(0);
+});
+
+test('Full Screen is drawn in Chromium, and it is a real button', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'the Fullscreen API is the browser\'s: Chromium is the one this run holds');
+  await page.goto('/b/general');
+  await expect(button(page, 'Full Screen')).toBeVisible();
+  expect((await button(page, 'Full Screen').boundingBox())!.width).toBeGreaterThan(16);
+});
+
+test.describe('axe over the toolbar', () => {
+  test.use({ bypassCSP: true });
+
+  test('at rest, and with the list of recent pages open, nothing in the toolbar is a violation', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openThread(page, 100);
+    /* Only the toolbar's own nodes: the rest of the page is the other specs'. A clean toolbar has none, whatever the page under it says. */
+    const mine = (found: string[]) => found.filter((v) => v.includes('kb-tb'));
+    expect(mine(await pageViolations(page)), 'at rest').toEqual([]);
+    await page.getByRole('button', { name: 'Recent pages' }).click();
+    await expect(page.getByRole('listbox', { name: 'Recent pages' })).toBeVisible();
+    expect(mine(await pageViolations(page)), 'the list open').toEqual([]);
+  });
+});

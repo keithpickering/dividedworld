@@ -30,7 +30,8 @@ async function hold(page: Page, pattern: string): Promise<() => void> {
 }
 
 const splash = (page: Page) => page.locator('#kb-splash');
-const fillColors = (page: Page) => page.locator('.kb-splash-fill').evaluate((el) => getComputedStyle(el).backgroundImage);
+/* Two layouts hold a fill (the centered meter's and the toolbar's): the one on screen is the one read. */
+const fillColors = (page: Page) => page.locator('.kb-splash-fill:visible').evaluate((el) => getComputedStyle(el).backgroundImage);
 
 test('a held first load shows the meter and the address, then the page draws and the splash is gone', async ({ page }) => {
   const violations = watch(page);
@@ -128,4 +129,70 @@ test('with JavaScript off, the noscript line shows and no meter does', async ({ 
   await expect(page.locator('.kb-splash-meter')).toBeHidden();
   expect(violations).toEqual([]);
   await context.close();
+});
+
+/**
+ * The toolbar's own splash (docs/plans/2026-12-06-browser-toolbar-design.md, section 4; plan Task 11). A device that last drew the board signed in
+ * has the flag the toolbar writes (`kb-splash-board`), so the first load of a board path draws the toolbar, with its meter running, before the app is
+ * there, and the real toolbar takes over in the same place: the two stand in one box to the pixel, at a desk, between and on a phone. A glass path is
+ * the centered meter, flag or no flag.
+ */
+const BOARD_FLAG = 'kb-splash-board';
+const box = async (locator: ReturnType<Page['locator']>) => (await locator.boundingBox())!;
+
+/** One signed-in visit with nothing held, so the toolbar has written its flag, and the colors the splash will paint are saved. */
+async function visitSignedIn(page: Page) {
+  await page.goto(THREAD);
+  await expect(page.locator('#post-1')).toBeVisible();
+  await expect.poll(() => page.evaluate((k) => window.localStorage.getItem(k), BOARD_FLAG), { message: 'the toolbar wrote its flag' }).toBe('1');
+  await expect.poll(() => page.evaluate(() => window.localStorage.getItem('kb-splash') ?? ''), { message: 'the splash colors remembered' }).not.toBe('');
+}
+
+for (const [label, size] of [['desk', { width: 1280, height: 800 }], ['mid', { width: 700, height: 800 }], ['phone', { width: 390, height: 800 }]] as const) {
+  test(`${label}: after a signed-in visit a fresh load of a thread shows the splash toolbar, and the real toolbar replaces it with its box unchanged to the pixel`, async ({ page }) => {
+    const violations = watch(page);
+    await page.setViewportSize(size);
+    await visitSignedIn(page);
+    const release = await hold(page, FAKE);
+    await page.goto(THREAD, { waitUntil: 'commit' });
+    await expect(page.locator('html')).toHaveClass(/kb-splash-board/u);
+    const drawn = page.locator('.kb-splash-tb');
+    await expect(drawn).toBeVisible();
+    /* The centered layout is not drawn under it, and the toolbar's meter is running with the page's address in its status pane. */
+    await expect(page.locator('.kb-splash-meter')).toBeHidden();
+    await expect(drawn.getByRole('progressbar', { name: 'Loading the page' })).toBeVisible();
+    if (size.width > 860) await expect(drawn.locator('.kb-splash-tb-status-text')).toContainText('Opening page');
+    const before = await box(drawn);
+    expect(before.y, 'fixed at the window\'s top').toBe(0);
+    expect(before.width, 'across the window').toBe(size.width);
+    release();
+    /* The real toolbar is up while the splash holds its last 250 ms; then the splash is gone. */
+    const real = page.locator('.kb-tb');
+    await expect(real).toBeVisible();
+    expect(await box(real), 'the real toolbar where the splash\'s was').toEqual(before);
+    await expect(splash(page)).toHaveCount(0);
+    expect(await box(real), 'and still, once the splash is gone').toEqual(before);
+    await expect(page.locator('#post-1')).toBeVisible();
+    expect(violations).toEqual([]);
+  });
+}
+
+test('a fresh load of /log, a glass page, shows the centered splash even where the toolbar flag is set', async ({ page }) => {
+  const violations = watch(page);
+  await visitSignedIn(page);
+  const release = await hold(page, FAKE);
+  await page.goto('/log', { waitUntil: 'commit' });
+  await expect(splash(page)).toBeVisible();
+  await expect(page.locator('html')).not.toHaveClass(/kb-splash-board/u);
+  await expect(page.locator('.kb-splash-tb')).toBeHidden();
+  await expect(page.locator('.kb-splash-meter')).toBeVisible();
+  await expect(page.locator('#kb-splash-text')).toHaveText(/^Opening localhost:\d+\/log…$/u);
+  /* Centered: the meter's middle is the window's middle across, not in a toolbar's row at the top. */
+  const meterBox = await box(page.locator('.kb-splash-meter'));
+  const viewport = page.viewportSize()!;
+  expect(Math.abs(meterBox.x + meterBox.width / 2 - viewport.width / 2)).toBeLessThan(2);
+  expect(meterBox.y).toBeGreaterThan(40);
+  release();
+  await expect(splash(page)).toHaveCount(0);
+  expect(violations).toEqual([]);
 });
