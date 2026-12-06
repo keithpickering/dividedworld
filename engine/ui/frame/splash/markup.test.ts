@@ -6,12 +6,13 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { SPLASH_HTML } from './markup.ts';
+import { SPLASH_HTML, splashHtml } from './markup.ts';
 
 const css = readFileSync(new URL('./splash.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
 
 const COLOR_PROPS = /^(color|background(-color|-image)?|border(-(top|right|bottom|left))?(-color)?|border-image|outline(-[a-z-]+)?|box-shadow|fill|text-decoration(-color)?)$/u;
-const LITERAL = /#[0-9a-f]{3,8}\b|\b(?:rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch|color)\(|\b(?:black|white|red|green|blue|gray|grey|silver|yellow|orange|purple|navy|teal|maroon|olive|lime|aqua|fuchsia)\b/iu;
+/* A named color is a whole word: `white-space` is a property, not white. */
+const LITERAL = /#[0-9a-f]{3,8}\b|\b(?:rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch|color)\(|\b(?:black|white|red|green|blue|gray|grey|silver|yellow|orange|purple|navy|teal|maroon|olive|lime|aqua|fuchsia)\b(?!-)/iu;
 
 describe('SPLASH_HTML', () => {
   test('is one #kb-splash holding a labeled progressbar with no value', () => {
@@ -22,6 +23,21 @@ describe('SPLASH_HTML', () => {
   });
   test('holds no style attribute, <style> or <script>', () => {
     assert.doesNotMatch(SPLASH_HTML, /\sstyle\s*=|<style|<script/iu);
+  });
+  test('holds the toolbar layout, with its own address, status words, meter and throbber, and no style attribute or script', () => {
+    assert.equal(SPLASH_HTML.match(/class="kb-splash-tb"/gu)?.length, 1);
+    const tb = SPLASH_HTML.slice(SPLASH_HTML.indexOf('<div class="kb-splash-tb'), SPLASH_HTML.indexOf('<noscript>'));
+    assert.notEqual(tb, '');
+    assert.doesNotMatch(tb, /\sstyle\s*=|<style|<script/iu);
+    assert.match(tb, /id="kb-splash-tb-addr"/u);
+    assert.match(tb, /Opening page …/u);
+    assert.match(tb, /kb-splash-throbber/u);
+    assert.equal(tb.match(/role="progressbar"/gu)?.length, 1);
+  });
+  test('draws the engine\'s globe in the corner only when asked, and neither form holds a style attribute', () => {
+    assert.match(splashHtml(true), /<svg[^>]*kb-splash-globe/u);
+    assert.doesNotMatch(splashHtml(false), /<svg[^>]*kb-splash-globe/u);
+    assert.doesNotMatch(splashHtml(false), /\sstyle\s*=|<style|<script/iu);
   });
   test('has a noscript line', () => {
     assert.match(SPLASH_HTML, /<noscript>[\s\S]*This site needs JavaScript to run\.[\s\S]*<\/noscript>/u);

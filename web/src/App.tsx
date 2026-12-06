@@ -25,7 +25,7 @@ import { keepBoardPlace } from '../../engine/ui/glass/back.ts';
 import { Leaving, useRest } from '../../engine/ui/glass/Held.tsx';
 import { crossingPinned, useFeel, type PinnedExit } from '../../engine/ui/glass/motion.ts';
 import { hudTabRect } from '../../engine/ui/frame/hud-tab.ts';
-import { applyGlass, installGlassFonts, type GlassSurface } from '../../engine/ui/glass/index.ts';
+import { applyGlass, installGlassFonts } from '../../engine/ui/glass/index.ts';
 import { Page as GlassPage } from '../../engine/ui/glass/Page.tsx';
 import { IndexScreen } from '../../engine/ui/index/Index.tsx';
 import { PlayerProvider, usePlayer, type PlayerInitial } from '../../engine/ui/player.tsx';
@@ -44,6 +44,7 @@ import { GlassCannotDisplay, GlassCannotFind } from '../../engine/ui/glass/Unava
 import { ThreadScreen } from '../../engine/ui/thread/Thread.tsx';
 import { instance } from '../../instances/divided-world/index.ts';
 import { instanceUi } from '../../instances/divided-world/ui/index.ts';
+import { GLASS, isGlass } from './glass-paths.ts';
 
 /*
  * The glass screens, the admin queue and the vending machine load on first use, so the board's first script is the board's
@@ -111,53 +112,8 @@ const GLASS_FAILURES: Failures = {
   find: () => <GlassCannotFind />,
 };
 
-/**
- * The routes that are glass pages (the glass build's Task 1.4), each with the surface whose smoke it
- * stands on, its screen drawn on the glass itself; every other route is a board page, in the frame
- * with its banner and Game HUD.
- */
-const GLASS: Readonly<Record<string, GlassSurface>> = {
-  '/characters': 'characters',
-  '/characters/new': 'characters',
-  '/characters/edit': 'characters',
-  '/invites': 'account',
-  '/settings': 'settings',
-  '/sign-in': 'account',
-  '/register': 'account',
-  '/season': 'rankings',
-  /* The old addresses are glass too, so a move to the season page stays on the glass. */
-  '/rankings': 'rankings',
-  '/standings': 'rankings',
-  '/vending': 'vending',
-  /* Updates stands on the page smoke of Settings, Log and Rankings: no surface of its own, so no instance must name another recipe. */
-  '/updates': 'settings',
-  /* The Strategy Guide stands on the same page smoke, for the same reason. */
-  '/guide': 'settings',
-  /* Reach a person stands on the same page smoke, for the same reason, and is readable signed out. */
-  '/contact': 'settings',
-  /* The code of conduct stands on the same page smoke, for the same reason, and is readable signed out (registration links to it). */
-  '/conduct': 'settings',
-  /* The license and credits page stands on the same page smoke, for the same reason, and is readable signed out (the footer links to it). */
-  '/license': 'settings',
-  /* The welcome stands on the same page smoke, for the same reason. */
-  '/welcome': 'settings',
-  /* Alerts stands on the same page smoke as Updates, for the same reason: no surface of its own. */
-  '/alerts': 'settings',
-  '/admin/queue': 'settings',
-  '/admin/reports': 'settings',
-  '/admin/machine': 'settings',
-  '/admin/trophies': 'settings',
-  '/admin/jobs': 'settings',
-  /* The dress-up page stands on the page smoke of Settings, for the same reason: no surface of its own. */
-  '/wardrobe': 'settings',
-  '/log': 'log',
-  '/log/settlement': 'settlement',
-};
-
 /** The glass pages drawn with no menu bar: the settlement's summary, a screen of results whose ways out are its own. */
 export const NO_MENU: ReadonlySet<string> = new Set(['/log/settlement']);
-
-const isGlass = (path: string): boolean => Object.hasOwn(GLASS, path);
 
 /** Every move into the glass keeps the board's place for Back, and every move out forgets it (engine/ui/glass/back.ts). */
 const keepPlace = keepBoardPlace(isGlass);

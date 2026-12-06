@@ -20,14 +20,19 @@
  * ranks below a load and the refusal notice, and leaving the link brings back what was there. The listeners are
  * delegated on the document, so the page mounting after the toolbar changes nothing. The pane's words are not
  * announced.
+ *
+ * While an account is signed in the toolbar writes `kb-splash-board` = `1` to storage, which the first-load splash reads to draw the
+ * toolbar's layout in this place before the app (docs/plans/2026-12-06-browser-toolbar-design.md, section 4).
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { usePlayerIfAny } from '../player.tsx';
 import { useLocation, useNavigate, useNavigation, useRouterInternals, useStop } from '../router.tsx';
 import { AddressField } from './AddressField.tsx';
 import { pushRecent, safeStorage } from './recent.ts';
 import { shortenPath } from './address.ts';
 import { useMeter } from './meter.ts';
 import { useFullScreen } from './fullscreen.ts';
+import { SPLASH_BOARD_KEY } from './splash/stored.ts';
 import { Throbber } from './Throbber.tsx';
 import './toolbar.css';
 
@@ -110,6 +115,12 @@ export function Toolbar() {
   const online = useOnline();
   const fullScreen = useFullScreen();
   const { outcome } = useNavigation();
+  /* This device drew the board signed in: the first-load splash draws the toolbar next time (sign-out removes it, in useRouterAccount). */
+  const signedIn = usePlayerIfAny()?.session.account != null;
+  useEffect(() => {
+    if (!signedIn) return;
+    try { safeStorage()?.setItem(SPLASH_BOARD_KEY, '1'); } catch { /* storage refused: the centered splash */ }
+  }, [signedIn]);
   const [notice, setNotice] = useState<string | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(noticeTimer.current), []);

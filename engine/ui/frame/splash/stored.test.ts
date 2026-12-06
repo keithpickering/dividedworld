@@ -46,6 +46,15 @@ describe('parseStored', () => {
     const tokens = Object.fromEntries(SPLASH_TOKENS.slice(1).map((t) => [t, 'red']));
     assert.equal(parseStored(JSON.stringify({ v: 1, mode: 'light', fixed: false, motion: null, tokens })), null);
   });
+  test('rejects a record from before --kb-bg was saved', () => {
+    const tokens = Object.fromEntries(
+      ['--kb-page-bg', '--kb-fg', '--kb-meter-face', '--kb-meter-lo', '--kb-meter-hi', '--kb-meter-dark', '--kb-meter-fill'].map((t) => [t, 'red']),
+    );
+    assert.equal(parseStored(JSON.stringify({ v: 1, mode: 'light', fixed: false, motion: null, tokens })), null);
+  });
+  test('saves --kb-bg last', () => {
+    assert.equal(SPLASH_TOKENS.at(-1), '--kb-bg');
+  });
   test('rejects a wrong v', () => {
     assert.equal(parseStored(text('red', { v: 2 })), null);
   });

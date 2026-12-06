@@ -11,6 +11,7 @@ const PALETTE: Record<string, string> = {
   '--kb-meter-hi': '#ff8800',
   '--kb-meter-dark': '#000011',
   '--kb-meter-fill': '#33aa55',
+  '--kb-bg': '#fefefe',
 };
 
 function memory(): Storage & { data: Map<string, string> } {
@@ -32,7 +33,7 @@ beforeEach(() => { for (const [k, v] of Object.entries(PALETTE)) document.docume
 afterEach(() => { for (const k of SPLASH_TOKENS) document.documentElement.style.removeProperty(k); });
 
 describe('remembering the splash colors', () => {
-  test('a write holds the seven resolved colors, the mode and fixed', () => {
+  test('a write holds the eight resolved colors, the mode and fixed', () => {
     const storage = memory();
     rememberSplash(document, { ...appearance, mode: 'dark', motion: 'reduce' }, storage, false);
     const stored = parseStored(storage.getItem(SPLASH_KEY));

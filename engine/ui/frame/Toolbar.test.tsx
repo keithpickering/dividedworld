@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
 import type { Location, Navigation } from '../router.tsx';
 import { takeSplashLanding } from './splash/handoff.ts';
+import { SPLASH_BOARD_KEY } from './splash/stored.ts';
 import { Toolbar } from './Toolbar.tsx';
 
 /* The router's signals and verbs the toolbar uses, held here so a test moves them and sees what was called. */
@@ -11,6 +12,11 @@ const place: { value: Location } = { value: { path: '/', query: new URLSearchPar
 const stop = vi.fn();
 const retry = vi.fn();
 const navigate = vi.fn();
+const who: { account: string | null } = { account: null };
+vi.mock('../player.tsx', async (orig) => ({
+  ...(await orig<typeof import('../player.tsx')>()),
+  usePlayerIfAny: () => (who.account === null ? null : { session: { account: who.account } }),
+}));
 vi.mock('../router.tsx', async (orig) => ({
   ...(await orig<typeof import('../router.tsx')>()),
   useNavigation: () => nav.value,
@@ -39,6 +45,8 @@ const raw = (name: string) => document.querySelector<HTMLButtonElement>(`button[
 
 beforeEach(() => {
   takeSplashLanding();
+  who.account = null;
+  localStorage.clear();
   nav.value = idle;
   place.value = where('/');
   stop.mockClear(); retry.mockClear(); navigate.mockClear();
@@ -380,5 +388,24 @@ describe('the Full Screen button', () => {
     expect(exit).toHaveBeenCalledTimes(1);
     change(null);
     expect(raw('Full Screen')).not.toBeNull();
+  });
+});
+
+describe('the splash flag', () => {
+  test('a toolbar mounted with a signed-in account writes 1, so the next first load draws the toolbar splash', () => {
+    who.account = 'p1';
+    view();
+    expect(localStorage.getItem(SPLASH_BOARD_KEY)).toBe('1');
+  });
+
+  test('a toolbar mounted signed out writes nothing', () => {
+    view();
+    expect(localStorage.getItem(SPLASH_BOARD_KEY)).toBeNull();
+  });
+
+  test('blocked storage does not break the toolbar', () => {
+    who.account = 'p1';
+    vi.stubGlobal('localStorage', { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } });
+    expect(() => view()).not.toThrow();
   });
 });

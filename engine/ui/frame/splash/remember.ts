@@ -1,5 +1,5 @@
 /**
- * Remembering the colors the splash paints: once a theme is on the page, the engine writes the seven splash tokens
+ * Remembering the colors the splash paints: once a theme is on the page, the engine writes the eight splash tokens
  * (stored.ts) to storage, so the next first load can paint them before the app is there (boot.ts reads them).
  * The write is best effort: storage can be blocked or full, and a failure is silent because the stylesheet's
  * fallback holds.
@@ -23,10 +23,10 @@ function resolved(view: Window, probe: HTMLElement, text: string): string | null
 }
 
 /**
- * Writes the splash's seven tokens, as the page shows them now, to `storage` for the next first load.
+ * Writes the splash's eight tokens, as the page shows them now, to `storage` for the next first load.
  *
  * `dark` is the device's color scheme, used only when `appearance.mode` is null (the mode follows the device); a fixed
- * mode is stored as it is. Best effort: nothing is written unless all seven tokens resolve to colors parseStored
+ * mode is stored as it is. Best effort: nothing is written unless all eight tokens resolve to colors parseStored
  * accepts, and a missing or failing storage is silent.
  */
 export function rememberSplash(doc: Document, appearance: Appearance, storage: Pick<Storage, 'setItem'> | null, dark: boolean): void {

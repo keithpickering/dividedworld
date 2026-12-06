@@ -16,6 +16,8 @@ export const SPLASH_TOKENS = [
   '--kb-meter-hi',
   '--kb-meter-dark',
   '--kb-meter-fill',
+  /* The Address well's ground in the toolbar layout; last, so a record saved before it existed fails parseStored once. */
+  '--kb-bg',
 ] as const;
 
 export type SplashToken = (typeof SPLASH_TOKENS)[number];

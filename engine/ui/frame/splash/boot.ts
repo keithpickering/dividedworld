@@ -4,7 +4,7 @@
  * the stored shape are shared. Every environment it touches is passed in, so a test can control it.
  */
 import { shortenPath } from '../address.ts';
-import { SPLASH_KEY, SPLASH_TOKENS, parseStored } from './stored.ts';
+import { SPLASH_BOARD_KEY, SPLASH_KEY, SPLASH_TOKENS, parseStored } from './stored.ts';
 
 export type SplashEnv = {
   doc: Document;
@@ -15,6 +15,8 @@ export type SplashEnv = {
   now: () => number;
   setTimeout: (fn: () => void, ms: number) => unknown;
   limitMs: number;
+  /** The paths that are glass pages, from the composition root's one map (written into the script at build). */
+  glassPaths: readonly string[];
 };
 
 export function bootSplash(env: SplashEnv): void {
@@ -32,6 +34,15 @@ export function bootSplash(env: SplashEnv): void {
     }
   } catch { /* blocked storage: the stylesheet's fallback holds */ }
 
+  // 1b. The layout. The toolbar's is drawn when this device last drew the board signed in (the flag the toolbar sets and sign-out clears)
+  // and the address is not a glass page; otherwise the centered meter stays. `/` without the flag is the front door or a first visit.
+  try {
+    const flag = env.storage ? env.storage.getItem(SPLASH_BOARD_KEY) : null;
+    if (flag === '1' && !env.glassPaths.includes(where().pathname)) root.classList.add('kb-splash-board');
+  } catch { /* blocked storage: the centered meter */ }
+  // The toolbar's Full Screen button is there only where the browser can (the real toolbar draws it on the same test).
+  if (doc.fullscreenEnabled) root.classList.add('kb-splash-fs');
+
   // The address, as the banner words it: host, shortened path, one ellipsis.
   const address = (): string => `${where().host}${shortenPath(where().pathname)}`;
 
@@ -39,6 +50,9 @@ export function bootSplash(env: SplashEnv): void {
   const fill = (): void => {
     const text = doc.getElementById('kb-splash-text');
     if (text) text.textContent = `Opening ${address()}`.replace(/…?$/u, '…');
+    /* The toolbar layout's Address well shows the page's address whole, as the real field does. */
+    const well = doc.getElementById('kb-splash-tb-addr');
+    if (well) well.textContent = where().href;
     root.setAttribute('aria-busy', 'true');
   };
   if (doc.readyState !== 'loading') fill();

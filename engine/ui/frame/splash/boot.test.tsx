@@ -1,13 +1,14 @@
 // @vitest-environment-options {"url": "https://h.test/"}
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootSplash, type SplashEnv } from './boot.ts';
-import { SPLASH_KEY, SPLASH_TOKENS } from './stored.ts';
+import { SPLASH_BOARD_KEY, SPLASH_KEY, SPLASH_TOKENS } from './stored.ts';
 
 const LIMIT = 20_000;
+const GLASS_PATHS = ['/settings', '/sign-in'];
 const MARKUP = `<div id="kb-splash" class="kb-splash"><p id="kb-splash-text" class="kb-splash-text"></p>
 <span class="kb-splash-meter" role="progressbar" aria-label="Loading the page"><span class="kb-splash-fill"></span></span></div>`;
 
-const COLORS = ['#fffaf0', '#102030', '#eeeeee', '#ff0000', '#00ff00', '#222222', 'rgb(1, 2, 3)'];
+const COLORS = ['#fffaf0', '#102030', '#eeeeee', '#ff0000', '#00ff00', '#222222', 'rgb(1, 2, 3)', '#fefefe'];
 function stored(over: Record<string, unknown> = {}): string {
   return JSON.stringify({
     v: 1, mode: 'light', fixed: false, motion: null,
@@ -19,10 +20,11 @@ function setUrl(path: string): void {
   window.history.replaceState(null, '', path);
 }
 
-function boot(over: Partial<SplashEnv> = {}, text: string | null = null): void {
+function boot(over: Partial<SplashEnv> = {}, text: string | null = null, board: string | null = null): void {
   bootSplash({
     doc: document,
-    storage: { getItem: (k: string) => (k === SPLASH_KEY ? text : null) },
+    storage: { getItem: (k: string) => (k === SPLASH_KEY ? text : k === SPLASH_BOARD_KEY ? board : null) },
+    glassPaths: GLASS_PATHS,
     dark: false,
     now: () => 0,
     setTimeout: (fn, ms) => setTimeout(fn, ms),
@@ -107,6 +109,74 @@ describe('colors', () => {
   it('sets nothing when getItem throws', () => {
     expect(() => boot({ storage: { getItem: () => { throw new Error('blocked'); } } })).not.toThrow();
     expect(prop('--kb-splash-page-bg')).toBe('');
+  });
+});
+
+describe('the toolbar layout', () => {
+  const marked = () => root().classList.contains('kb-splash-board');
+
+  it('is chosen on a board path when this device last drew the board signed in', () => {
+    setUrl('/t/3f2a9c1e-1111-4222-8333-444455556666');
+    boot({}, null, '1');
+    expect(marked()).toBe(true);
+  });
+
+  it('is chosen at / when the flag is there (the signed-in index is a board page)', () => {
+    boot({}, null, '1');
+    expect(marked()).toBe(true);
+  });
+
+  it('is not chosen on a glass path, even with the flag', () => {
+    setUrl('/settings');
+    boot({}, null, '1');
+    expect(marked()).toBe(false);
+  });
+
+  it('is not chosen on a glass path with a query', () => {
+    setUrl('/sign-in?next=%2F');
+    boot({}, null, '1');
+    expect(marked()).toBe(false);
+  });
+
+  it('is not chosen without the flag, on a board path or at / (the front door, a first visit)', () => {
+    setUrl('/b/general');
+    boot();
+    expect(marked()).toBe(false);
+    setUrl('/');
+    boot();
+    expect(marked()).toBe(false);
+  });
+
+  it('is not chosen for a flag that is not 1', () => {
+    setUrl('/b/general');
+    boot({}, null, 'true');
+    expect(marked()).toBe(false);
+  });
+
+  it('is not chosen, and nothing throws, when storage throws', () => {
+    setUrl('/b/general');
+    expect(() => boot({ storage: { getItem: () => { throw new Error('blocked'); } } })).not.toThrow();
+    expect(marked()).toBe(false);
+  });
+
+  it('shows the full address in the Address well', () => {
+    document.body.innerHTML = MARKUP.replace('</div>', '<span id="kb-splash-tb-addr"></span></div>');
+    setUrl('/b/general?x=1');
+    boot({}, null, '1');
+    expect(document.getElementById('kb-splash-tb-addr')!.textContent).toBe('https://h.test/b/general?x=1');
+  });
+
+  it('marks the root when the browser can go full screen, so the Full Screen button is drawn', () => {
+    Object.defineProperty(document, 'fullscreenEnabled', { value: true, configurable: true });
+    try {
+      boot();
+      expect(root().classList.contains('kb-splash-fs')).toBe(true);
+    } finally {
+      delete (document as unknown as Record<string, unknown>).fullscreenEnabled;
+    }
+    root().removeAttribute('class');
+    boot();
+    expect(root().classList.contains('kb-splash-fs')).toBe(false);
   });
 });
 
