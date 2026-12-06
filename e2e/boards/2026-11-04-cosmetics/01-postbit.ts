@@ -24,6 +24,7 @@
  *    the second post, whose 1:1.4 portrait is shorter than the first's, that much taller; its name stands 42px nearer the left (no 10px band padding, and the build's square is 48px where the board draws 52) and its belt, a badge after the name, 20px nearer.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
+import { houseInks } from '../../house-masthead.ts';
 
 /** The postbit's author-link size in the build: the board's 12px at the glass's type scale. */
 const NAME_SIZE = 15;
@@ -35,6 +36,7 @@ const part = (id: string, origin: string, role: string, name: string, y: number,
 
 const manifest: BoardManifest = {
   board: '2026-11-04-cosmetics/01-postbit',
+  inks: houseInks,
   size: { width: 1180, height: 1003 },
   build: { story: 'boards-01-postbit-gear--gear-and-trophies' },
   landmarks: [

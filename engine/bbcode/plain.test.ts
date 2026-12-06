@@ -1,6 +1,6 @@
 /**
  * The plain words of a post, one list in two languages: each fixture in plain.fixtures.ts says what
- * `visibleText(parse(body))` gives, whitespace collapsed. supabase/tests/0117-bbcode-plain.sql, made
+ * `plainText(parse(body))` gives, whitespace collapsed (`visibleText`'s words, except that a mention gives `@` and its name: engine/bbcode/visible.ts). supabase/tests/0117-bbcode-plain.sql, made
  * from the same list by tools/bbcode-plain.mjs, holds the database's `bbcode_plain` to the same
  * words, and tools/check-bbcode-plain.mjs holds that file to this list ("Two lists that must agree
  * are one list").
@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { collapse, PLAIN_FIXTURES, type PlainFixture } from './plain.fixtures.ts';
 import { MAX_DEPTH, parse } from './parse.ts';
-import { excerptText, quotedActs, visibleText } from './visible.ts';
+import { excerptText, plainText, quotedActs } from './visible.ts';
 import { quoteHeld, quoteSource } from './quoted.ts';
 
 test('the fixtures that spell out the nesting cap were written for the cap of 16', () => {
@@ -39,7 +39,7 @@ test('there are fixtures, each named once', () => {
 
 for (const f of PLAIN_FIXTURES) {
   test(`plain words: ${f.name}`, () => {
-    assert.equal(collapse(visibleText(parse(f.body, undefined, forgedOf(f)))), f.plain);
+    assert.equal(collapse(plainText(parse(f.body, undefined, forgedOf(f)))), f.plain);
   });
 }
 

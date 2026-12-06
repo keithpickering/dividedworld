@@ -7,6 +7,7 @@ import { DEFAULT_PREFERENCES, type Answer, type Preferences, type PreferencesPat
 import { Smoke } from '../glass/Smoke.tsx';
 import { Page } from '../glass/Page.tsx';
 import { applyAppearance } from '../appearance.ts';
+import { ALERT_KINDS } from '../../rules/alerts.ts';
 import { buildWorld, holdReads, renderIn, testGlass } from '../test-world.tsx';
 import { SIGNED_OUT_DOC } from '../screen-docs.ts';
 import { SettingsScreen } from './Settings.tsx';
@@ -503,6 +504,7 @@ describe('Settings › Notifications', () => {
   const WORDS: readonly (readonly [string, string])[] = [
     ['Quotes', 'A post quotes one of your characters.'],
     ['Words put in your mouth', "A post quotes one of your characters with words that aren't in the post it points to."],
+    ['Mentions', 'A post names one of your characters.'],
     ['Cards on yours', 'A card is played on one of your posts.'],
     ['Cards an admin ended', 'An admin ended a card one of your characters played.'],
     ['Traps that hit', 'A face-down card struck one of your posts, or a trap caught a card you cast.'],
@@ -528,6 +530,8 @@ describe('Settings › Notifications', () => {
     renderIn(fake, <LoadedSettings />, { path: at, settings: { toastDefaults: ['quote', 'hint'] } });
     expect(await screen.findByRole('heading', { level: 2, name: 'Notifications' })).toBeInTheDocument();
     expect(screen.getAllByRole('switch').map((el) => el.getAttribute('aria-label') ?? el.closest('.kb-acct-row')?.querySelector('h3')?.textContent)).toEqual(WORDS.map(([n]) => n));
+    /* One switch for every kind of alert the engine has, so a kind added later cannot go without one. */
+    expect(screen.getAllByRole('switch')).toHaveLength(ALERT_KINDS.length);
     for (const [name, sentence] of WORDS) {
       expect(kindSwitch(name)).toHaveAccessibleDescription(expect.stringContaining(sentence));
       const on = name === 'Quotes' || name === 'Hints';

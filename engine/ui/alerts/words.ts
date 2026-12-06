@@ -394,6 +394,13 @@ export function wordsFor(row: Alert, ctx: WordsContext): Said {
         detail: row.title ? ['In ', { em: row.title }, act && act.seq !== null ? `, post #${act.seq}.` : '.'] : [],
         ways: postWay(act, row, ctx), who,
       };
+    case 'mention':
+      /* Out of character and true: a post names this character. It never says who wrote it. */
+      return {
+        line: [`${row.name ?? 'Your character'} was mentioned`],
+        detail: row.title ? ['In ', { em: row.title }, act && act.seq !== null ? `, post #${act.seq}.` : '.'] : [],
+        ways: postWay(act, row, ctx), who,
+      };
     case 'cardOnYours': {
       if (row.sub === 'drew') {
         const drawer = act?.character == null ? undefined : ctx.names?.get(act.character);

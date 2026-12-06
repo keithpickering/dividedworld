@@ -67,6 +67,8 @@ export interface PuffProps {
   readonly spout: PuffSpout;
   /** Told once when the puff is over, after its layer is gone. */
   readonly done?: () => void;
+  /** How long the fog takes to clear after the hold; the extinguisher's `PUFF.fadeMs` when not given. Present For You passes 3 s: a salty gift's billow fades into what it set off rather than burying it. */
+  readonly fadeMs?: number;
 }
 
 /** What the painter keeps between frames: the field, the rung, when it last stepped, which tiles it has painted in the frame it is in, and the ladder's count of frames at its last paint. */
@@ -96,7 +98,7 @@ const a4 = (n: number): number => Number(n.toFixed(4));
 const COLOR = rgbOf(PUFF.color);
 
 /** The puff: nothing drawn but its layer's tiles. Renders no element. */
-export function Puff({ host, place, spout, done }: PuffProps): null {
+export function Puff({ host, place, spout, done, fadeMs = PUFF.fadeMs }: PuffProps): null {
   const { api } = useKayfa();
   const reduced = useMotionReduced();
   const forced = useForcedColors();
@@ -162,7 +164,7 @@ export function Puff({ host, place, spout, done }: PuffProps): null {
     if (w <= 0 || h <= 0 || finished.current) return;
     const began = performance.now();
     const t = api.now(), ms = t - startedAt.current;
-    if (puffDone(ms)) return;
+    if (puffDone(ms, fadeMs)) return;
     /* The layer paints its first tiles in the commit that makes it, outside a frame, before the puff has any fog to show. */
     if (draw.frame === null && ms < PUFF.billowMs) return;
     const rung = RUNGS[forcedFogLevel() ?? p.level]!;
@@ -179,7 +181,7 @@ export function Puff({ host, place, spout, done }: PuffProps): null {
       turn(t, ms, field, radius, direct, rung.rounds);
     }
     p.seen.add(draw.index);
-    const alpha = puffAlpha(ms);
+    const alpha = puffAlpha(ms, fadeMs);
     /* Only the rows that were stepped are drawn: a tile the layer holds that lies outside them (it is held out to 256 px from the window, the step goes 96 px past it) is left clear, as a row is at rest where it is not seen. */
     const seen = draw.frame === null ? stepRows(layerRef.current) : p.view;
     const from = seen ? Math.max(draw.top, seen.top) : draw.top, to = seen ? Math.min(draw.top + draw.h, seen.bottom) : draw.top + draw.h;
@@ -212,7 +214,7 @@ export function Puff({ host, place, spout, done }: PuffProps): null {
     }
     spend(`${own}:${draw.index}`, draw.frame, performance.now() - began, true);
     if (draw.frame !== null) p.paintedIn = ladder.frames;
-  }, [api, own, turn]);
+  }, [api, own, turn, fadeMs]);
 
   /* The layer is made in the commit that mounts the puff. Its tiles are drawn every frame: the whole box is moving for as long as the puff lasts. */
   useLayoutEffect(() => {
@@ -228,13 +230,13 @@ export function Puff({ host, place, spout, done }: PuffProps): null {
     if (!on) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const check = (): void => {
-      const left = PUFF.billowMs + PUFF.holdMs + PUFF.fadeMs - (api.now() - startedAt.current);
-      if (puffDone(api.now() - startedAt.current)) finish();
+      const left = PUFF.billowMs + PUFF.holdMs + fadeMs - (api.now() - startedAt.current);
+      if (puffDone(api.now() - startedAt.current, fadeMs)) finish();
       else timer = setTimeout(check, Math.max(1, Math.ceil(left)));
     };
     check();
     return () => clearTimeout(timer);
-  }, [on, api, finish]);
+  }, [on, api, finish, fadeMs]);
   /* Under reduced motion or forced colors it is over at once: nothing was made. */
   useEffect(() => { if (!on) finish(); }, [on, finish]);
 

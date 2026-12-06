@@ -22,6 +22,8 @@ import { Postcard } from '../../../../engine/ui/cards/Postcard.tsx';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import type { ConfigFormProps } from '../../../../engine/ui/cards/types.ts';
 import { presentForYou } from '../../cards/present-for-you.ts';
+import { DEFAULT_WRAP, PAPERS, RIBBONS, type Wrap } from '../../cards/present-wrapping.ts';
+import { Box } from './Box.tsx';
 import './present.css';
 
 export const LEAD = "Choose what to wrap: a Move to play on the post when it's opened, a card to give, or a piece of gear. Only the post's author can open it. Until then no other player sees what's inside; once it's opened, everyone can.";
@@ -30,6 +32,9 @@ export const WORN = "Gear your masks wear can't be wrapped: take it off on the d
 export const READING = 'Reading your wardrobe…';
 export const FAILED = "Your wardrobe couldn't be read. Close this and open it again to try again.";
 export const WHAT = 'What to wrap';
+export const WRAPPING = 'Wrapping';
+export const PAPER = 'Paper';
+export const RIBBON = 'Ribbon';
 export const handTab = (n: number): string => `Your hand (${n})`;
 /** The wardrobe's tab: its count once the wardrobe is read, none while it is read or after the read failed. */
 export const wardrobeTab = (n: number | null): string => (n === null ? 'Your wardrobe' : `Your wardrobe (${n})`);
@@ -55,7 +60,14 @@ type CardRulesOf = ReturnType<typeof giftChoices>[number]['card'];
 
 const keyOf = (gift: Gift | null): string | null => (gift === null ? null : gift.kind === 'card' ? `card:${gift.card}` : `gear:${gift.gear}`);
 
-export function ConfigForm({ post, id, wrap, castable, gimmicks }: ConfigFormProps) {
+const pick = (list: readonly Wrap[], key: unknown): Wrap | undefined => list.find((w) => w.key === key);
+
+/**
+ * The wrapping row (design 2026-12-05-present-renders, section 2): the box's paper and ribbon, kept in the box's `config`. The giver's form opens with a random pair already chosen (`random` is
+ * the draw, `Math.random` unless a test gives one), sent once on mount so the box is never played unwrapped; a config that already holds both is left as it is. Each group is a fieldset of native
+ * radios (the arrow keys move within it), over tiles filled with the color.
+ */
+export function ConfigForm({ post, id, wrap, castable, gimmicks, config, onChange, random = Math.random }: ConfigFormProps & { readonly random?: () => number }) {
   const { api, instance, settings, ui } = useKayfa();
   const [author, setAuthor] = useState('the author');
   const [tab, setTab] = useState<Tab>(wrap?.gift?.kind === 'gear' ? 'wardrobe' : 'hand');
@@ -64,6 +76,23 @@ export function ConfigForm({ post, id, wrap, castable, gimmicks }: ConfigFormPro
   const [query, setQuery] = useState('');
   const grid = useRef<HTMLDivElement>(null);
   const character = post.character;
+  const wrapped = wrap !== undefined;
+  const paper = pick(PAPERS, config?.paper);
+  const ribbon = pick(RIBBONS, config?.ribbon);
+  const latest = useRef({ config, onChange, random });
+  latest.current = { config, onChange, random };
+  /* Sent once per mount, so a second run of the effect (React's development double run) never draws a second wrapping before the first reaches the parent. */
+  const sent = useRef(false);
+  useEffect(() => {
+    if (!wrapped || sent.current) return;
+    const { config: now, onChange: send, random: draw } = latest.current;
+    const have = pick(PAPERS, now?.paper);
+    const tied = pick(RIBBONS, now?.ribbon);
+    if (have && tied) return;
+    sent.current = true;
+    const from = (list: readonly Wrap[]) => list[Math.min(list.length - 1, Math.floor(draw() * list.length))]!;
+    send({ ...now, paper: (have ?? from(PAPERS)).key, ribbon: (tied ?? from(RIBBONS)).key });
+  }, [wrapped]);
   useEffect(() => {
     if (!character) return;
     let live = true;
@@ -195,6 +224,25 @@ export function ConfigForm({ post, id, wrap, castable, gimmicks }: ConfigFormPro
     </div>
   );
 
+  const swatches = (label: string, list: readonly Wrap[], current: Wrap | undefined, field: 'paper' | 'ribbon') => {
+    const heading = `${id}-${field}-label`;
+    return (
+      <fieldset className="dw-present-swatches" aria-labelledby={heading}>
+        <legend className="dw-present-swatches-legend">
+          <span id={heading} className="kb-play-label">{label}</span>
+          {current && <span className="dw-present-swatches-name">{current.name}</span>}
+        </legend>
+        <div className="dw-present-swatches-grid">
+          {list.map((w) => (
+            <label key={w.key} className="dw-present-swatch" style={{ background: w.hex }} data-kb-chosen={w.key === current?.key ? '' : undefined}>
+              <input type="radio" className="kb-visually-hidden" name={`${id}-${field}`} aria-label={w.name} checked={w.key === current?.key} onChange={() => onChange({ ...config, paper: (paper ?? pick(PAPERS, DEFAULT_WRAP.paper))!.key, ribbon: (ribbon ?? pick(RIBBONS, DEFAULT_WRAP.ribbon))!.key, [field]: w.key })} />
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    );
+  };
+
   const cardOf = (key: string) => cards.flatMap((i) => (i.tab === 'hand' && i.card.key === key ? [i.card] : []))[0];
   const chosen = gift?.kind === 'card' && gift.how === 'spring' ? cardOf(gift.card) : undefined;
   const Own = chosen === undefined ? undefined : ui.cards.find((c) => c.key === chosen.key)?.ConfigForm;
@@ -241,6 +289,11 @@ export function ConfigForm({ post, id, wrap, castable, gimmicks }: ConfigFormPro
           {chosenItem !== undefined && detail(chosenItem)}
         </div>
       )}
+      <div className="dw-present-wrap">
+        <h3 className="kb-play-label dw-present-wrap-heading">{WRAPPING}</h3>
+        <div className="dw-present-wrap-preview"><Box wrapping={{ paper: (paper ?? pick(PAPERS, DEFAULT_WRAP.paper))!.key, ribbon: (ribbon ?? pick(RIBBONS, DEFAULT_WRAP.ribbon))!.key }} state="rest" /></div>
+        <div className="dw-present-wrap-groups">{swatches(PAPER, PAPERS, paper, 'paper')}{swatches(RIBBON, RIBBONS, ribbon, 'ribbon')}</div>
+      </div>
       {chosen !== undefined && gift?.kind === 'card' && (
         <>
           {Own && <div key={chosen.key}><Own config={gift.config} onChange={(config) => wrap.onGift({ kind: 'card', card: chosen.key, config, how: 'spring' })} post={post} id={`${id}-${chosen.key}`} faceDown="no" {...(castable ? { castable } : {})} {...(gimmicks ? { gimmicks } : {})} /></div>}

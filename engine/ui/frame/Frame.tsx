@@ -118,7 +118,7 @@ export function Frame({ children }: { readonly children: ReactNode }) {
             {/* The name and, under it, the tagline: the masthead (frame.css, .kb-masthead). */}
             <div className="kb-masthead">
               <Link to="/" className="kb-logo">{logoWords(ui.copy.siteName)}</Link>
-              <span className="kb-tagline kb-muted kb-small">{ui.copy.siteTagline}</span>
+              <span className="kb-tagline">{ui.copy.siteTagline}</span>
             </div>
             <div className="kb-banner-side">
               <Loading />

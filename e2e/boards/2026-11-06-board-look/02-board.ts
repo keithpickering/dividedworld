@@ -29,14 +29,15 @@
  *    higher than the board draws it (y 25, the board's 35), and nothing under the banner moves (the owner's word of 2026-11-23).
  */
 import type { BoardManifest } from '../../board-match.ts';
-import { DESK_MAST } from '../../house-masthead.ts';
+import { DESK_MAST, houseInks, houseLogo } from '../../house-masthead.ts';
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/02-board',
+  inks: houseInks,
   size: { width: 1440, height: 1000 },
   build: { story: 'boards-02-board--board' },
   landmarks: [
-    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', buildShift: { y: -10 } },
+    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', ...houseLogo('desk', -10) },
     { id: 'nav', role: 'navigation', name: 'Boards', buildName: 'Main', type: false, buildShift: { y: DESK_MAST } },
     { id: 'nav-index', role: 'link', name: 'Index', within: 'nav', buildShift: { y: DESK_MAST } },
     { id: 'nav-general', role: 'link', name: 'General', within: 'nav', buildShift: { y: DESK_MAST } },

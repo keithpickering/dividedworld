@@ -162,6 +162,16 @@
   --kb-bar-fg: var(--kb-fg);
   --kb-bar-shadow: none;
   --kb-banner-bg: var(--kb-bg);
+  /* A light over the banner's ground, under its art and scene: decoration where only the site's name and tagline stand, which are
+     decorative text (CLAUDE.md), so no text pair reads it; the ring round the name is held on it (contrast.ts), and every other word on
+     the banner is held where it stands by e2e/board-width.spec.ts. Its stops may be translucent, laid over the ground. A phone sets the
+     loading status right under the name, so its glow is its own and ends above that row. */
+  --kb-banner-glow: none;
+  --kb-banner-glow-phone: var(--kb-banner-glow);
+  /* The banner's own text (the address over the loading meter) and the ring round what can be focused on it (the name, the search
+     box and its button, the Boards button): the page's unless a theme's banner is a ground they do not hold on. */
+  --kb-banner-fg: var(--kb-fg);
+  --kb-banner-focus: var(--kb-focus);
   --kb-logo-fg: var(--kb-fg);
   --kb-logo-shadow: none;
   --kb-nav-bg: var(--kb-bg);
@@ -226,6 +236,19 @@
   --kb-logo-edge-width: 0px;
   --kb-logo-edge-color: currentColor;
   --kb-logo-rule: 0 none;
+  /* A mark drawn left of the name and the tagline, spanning both (frame.css, .kb-masthead): an inline SVG, as a theme's other art,
+     at its size, with its gap after it. None by default, and no width, so a theme that sets none draws only the name. */
+  --kb-logo-mark: none;
+  --kb-logo-mark-size: 0px;
+  --kb-logo-mark-size-phone: var(--kb-logo-mark-size);
+  --kb-logo-mark-gap: 0px;
+  /* The tagline under the name: its color (decorative text, held to no ratio: CLAUDE.md), size, weight, case and letter spacing. By
+     default the small muted type it has always been. */
+  --kb-tagline-fg: var(--kb-muted);
+  --kb-tagline-size: var(--kb-size-small);
+  --kb-tagline-weight: normal;
+  --kb-tagline-case: none;
+  --kb-tagline-spacing: normal;
   /* The padding above and below the banner's words at a desk and on a phone (the front door on a phone takes 8px more, and the base
      rule 10px more, so a theme's change moves every width alike: frame.css); the scene drawn along its foot (layers of
      inline SVG with their own position, size and repeat), and how far the foot is lowered so the words stand above it. */

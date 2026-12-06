@@ -23,16 +23,18 @@
  *    higher than the board draws it (y 25, the board's 35), and nothing under the banner moves (the owner's word of 2026-11-23).
  */
 import type { BoardManifest } from '../../board-match.ts';
+import { houseInks, houseLogo } from '../../house-masthead.ts';
 
 /** The Group row's room in the About table at 1440, in px: its row and its grid line. */
 const GROUP_ROW = 39.5;
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/08-profile',
+  inks: houseInks,
   size: { width: 1440, height: 1700 },
   build: { story: 'boards-08-profile--profile' },
   landmarks: [
-    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', buildShift: { y: -10 } },
+    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', ...houseLogo('desk', -10) },
     { id: 'nav', role: 'navigation', name: 'Boards', buildName: 'Main', type: false, buildShift: { y: 14.69 } },
     { id: 'nav-index', role: 'link', name: 'Index', within: 'nav', buildShift: { y: 14.69 } },
     { id: 'nav-general', role: 'link', name: 'General', within: 'nav', buildShift: { y: 14.69 } },

@@ -21,6 +21,8 @@ import { storyWork } from '../story-moves.ts';
 
 const TITLE = 'Every tag, one thread';
 const CODEWORD_TITLE = 'A codeword among words';
+const MENTION_TITLE = 'Named among words';
+const NOBODY = '33333333-3333-4333-8333-333333333333';
 const T0 = Date.UTC(2026, 10, 7, 9, 0);
 const MIN = 60_000;
 const YOUTUBE = 'dQw4w9WgXcQ';
@@ -83,6 +85,20 @@ const codewordWorld: World = (fake, instance) => {
   fake.signInAs(player);
 };
 
+/* Its own thread too: a character named mid-sentence, again where the line wraps at it, and an id nobody holds, which is drawn as the typed name. */
+const mentionWorld: World = (fake, instance) => {
+  const player = fake.seed.account('player');
+  const rival = fake.seed.account('rival');
+  const cls = (i: number) => (instance.classes[i] ?? instance.classes[0]!).key;
+  const geno = fake.seed.character(rival, 'Geno', cls(1), { at: T0 - 60 * MIN });
+  const boshi = fake.seed.character(rival, 'Boshi', cls(2), { at: T0 - 60 * MIN });
+  const board = (instance.boards.find((b) => !b.system) ?? instance.boards[0]!).slug;
+  const opening = fake.seed.thread(board, geno, MENTION_TITLE, `Ask @[whoever I typed](${boshi}) about the Star Road, since he was there.`, { at: T0 });
+  fake.seed.post(opening.thread, boshi, `The Star Road is closed on Tuesdays, and the sign by the gate says so, as @[Geno](${geno}) will tell you if you ask him nicely about it all day long and then some more @[Geno](${geno})`, { at: T0 + MIN });
+  fake.seed.post(opening.thread, geno, `Nobody by the name of @[Nobody](${NOBODY}) has ever been seen there.`, { at: T0 + 2 * MIN });
+  fake.signInAs(player);
+};
+
 /* The pool the instance would give; the story's decorator puts it in the context the preview fixed. */
 const withPool: Decorator = (Story) => {
   const kayfa = useKayfa();
@@ -119,6 +135,17 @@ export const SecretCodeword: Story = {
   args: { title: CODEWORD_TITLE },
   parameters: { world: codewordWorld },
   decorators: [withPool],
+};
+/** Mentions: a character named mid-sentence is its avatar and current name as a link, a wrapped one keeps both together, and an id nobody holds is the typed name in bold. */
+export const Mentions: Story = {
+  args: { title: MENTION_TITLE },
+  parameters: { world: mentionWorld },
+};
+/** The same thread in a column 260px wide, whatever the viewport: the long line breaks before a mention rather than inside it, since the avatar and the name are one unit. */
+export const MentionsNarrow: Story = {
+  args: { title: MENTION_TITLE },
+  parameters: { world: mentionWorld },
+  decorators: [(Story) => <div style={{ width: 260, overflow: 'hidden' }}><Story /></div>],
 };
 /** The quick reply's toolbar with the Quote someone… dialog up. */
 export const QuoteSomeoneDialog: Story = {

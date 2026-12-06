@@ -251,6 +251,21 @@ describe('installGlassFonts', () => {
     expect([...doc.fonts].map((f) => f.descriptors.weight)).toEqual(['400', '700']);
   });
 
+  it('declares each face in the format its file names, a query or fragment aside, and WOFF2 where it names none', () => {
+    const doc = fakeDoc();
+    const mixed = { ...glass, fonts: [
+      { family: 'T', file: '/assets/PT_Sans-Web-Bold-1a2b.ttf', weight: 700, style: 'normal' as const, ink: 1 },
+      { family: 'T', file: '/assets/Face.TTF?v=3#x', weight: 400, style: 'normal' as const, ink: 1 },
+      { family: 'O', file: '/assets/Face.otf', weight: 400, style: 'normal' as const, ink: 1 },
+      { family: 'W', file: '/assets/Face.woff', weight: 400, style: 'normal' as const, ink: 1 },
+      { family: 'X', file: '/assets/face', weight: 400, style: 'normal' as const, ink: 1 },
+    ] };
+    installGlassFonts(doc as unknown as Document, mixed);
+    expect([...doc.fonts].map((f) => f.source.replace(/^url\([^)]*\) /u, ''))).toEqual([
+      'format("truetype")', 'format("truetype")', 'format("opentype")', 'format("woff")', 'format("woff2")',
+    ]);
+  });
+
   it('does nothing where the document has no font set (a test document)', () => {
     expect(() => installGlassFonts(document, glass)).not.toThrow();
   });

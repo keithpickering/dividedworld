@@ -17,9 +17,11 @@
  *  - The build's last post is #46 (Gloomba's, with no Edit), the board's #43 (Pipewrench's, with Edit), so the actions row's Quote is measured from its Spin thread (nothing of the board's Edit or History sits between).
  */
 import type { BoardManifest } from '../../board-match.ts';
+import { houseInks } from '../../house-masthead.ts';
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/05-reply',
+  inks: houseInks,
   size: { width: 1440, height: 1000 },
   build: { moment: '01-main' },
   landmarks: [

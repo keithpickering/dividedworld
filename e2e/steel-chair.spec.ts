@@ -1157,7 +1157,9 @@ for (const name of ['one-light', 'one-dark', 'reduced', 'with-fab'] as const) {
  * that are plain post color (no glyph) in the bare picture, sorted by how much the dent changed them. Measured locally: the mean of the
  * lightest tenth is about +55 to +59 levels of 255 and the mean of the darkest tenth about -10.4, against a floor of about -19 (a shade at its
  * darkest leaves about half of the post's #262626, 38 of 255). The bounds below, 30 and -10, sit under those means; the darkest tenth's is the
- * closer.
+ * closer. A multiplied shade darkens a post by a share of its own level, so the darkest tenth's bound is that share, 0.26 of the post's
+ * level (-10 on #262626): House's slate rows (about 28 of 255 as measured here) are darker than the gray it was measured on, and the same shade lowers
+ * them by about -9.9 (docs/plans/2026-12-05-house-sky-design.md).
  */
 test('one-dark: the dent shows on the dark theme: the lightest tenth of its box is lighter than the post color, and the darkest tenth darker', async ({ page }) => {
   await open(page, 'one-dark');
@@ -1175,16 +1177,18 @@ test('one-dark: the dent shows on the dark theme: the lightest tenth of its box 
   /* Only the pixels that are the post's own background in the bare picture, as the darkness checks above do. */
   const bg = plain(bare.px);
   const diffs: number[] = [];
-  for (let i = 0; i < bare.px.length; i += 4) if (bg[i / 4]) diffs.push(luma(shaded.px, i) - luma(bare.px, i));
+  const levels: number[] = [];
+  for (let i = 0; i < bare.px.length; i += 4) if (bg[i / 4]) { diffs.push(luma(shaded.px, i) - luma(bare.px, i)); levels.push(luma(bare.px, i)); }
   expect(diffs.length, 'plain post-colored pixels in the dent box').toBeGreaterThan(100);
   diffs.sort((x, y) => x - y);
   const tenth = Math.max(1, Math.floor(diffs.length / 10));
   const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
   const lowered = mean(diffs.slice(0, tenth));
   const lifted = mean(diffs.slice(-tenth));
-  test.info().annotations.push({ type: 'dark', description: `lightest tenth ${lifted.toFixed(2)}, darkest tenth ${lowered.toFixed(2)} levels of 255` });
+  test.info().annotations.push({ type: 'dark', description: `lightest tenth ${lifted.toFixed(2)}, darkest tenth ${lowered.toFixed(2)} levels of 255, on a post at ${mean(levels).toFixed(1)}` });
   expect(lifted, 'the lightest tenth of the dent box is lighter than the post, levels of 255').toBeGreaterThanOrEqual(30);
-  expect(lowered, 'the darkest tenth of the dent box is darker than the post, levels of 255').toBeLessThanOrEqual(-10);
+  const post = mean(levels);
+  expect(lowered, `the darkest tenth of the dent box is darker than the post (${post.toFixed(1)} of 255) by 0.26 of its level`).toBeLessThanOrEqual(-0.26 * post);
 });
 
 test.describe('at a phone\'s width', () => {

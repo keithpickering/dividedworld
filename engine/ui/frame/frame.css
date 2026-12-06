@@ -38,14 +38,16 @@
   gap: 0.4em 1.2em;
   /*
    * The banner and the boards' bar are one block (the board-look design): the banner's ground, then the bar's, one frame round both.
-   * A theme's art (BannerArt, engine/ui/types.ts: the root's --kb-banner-art-* properties, set by applyAppearance) is tiled across the
+   * A theme's glow (--kb-banner-glow) lies over the ground, under everything else. A theme's art (BannerArt, engine/ui/types.ts: the root's --kb-banner-art-* properties, set by applyAppearance) is tiled across the
    * banner's foot over that ground, still where motion is reduced, and the foot is lowered by its `clear` so the words stand above it
    * on the ground contrast.ts holds them on; every rule that sets the banner's padding adds it. A theme's scene (--kb-banner-scene, layers
    * of inline SVG) lies between the art and the ground, and its own clear lowers the foot the same way: the larger of the two is added. With
    * no art and no scene the layers are none and the foot is the banner's own.
    */
   --kb-banner-art-now: var(--kb-banner-art-moving);
-  background: var(--kb-banner-art-now, none) left bottom / auto var(--kb-banner-art-height, 0px) repeat-x, var(--kb-banner-scene), var(--kb-banner-bg);
+  /* The glow (tokens.css) at this width: a phone's is its own (the phone block below). */
+  --kb-banner-glow-now: var(--kb-banner-glow);
+  background: var(--kb-banner-art-now, none) left bottom / auto var(--kb-banner-art-height, 0px) repeat-x, var(--kb-banner-scene), var(--kb-banner-glow-now), var(--kb-banner-bg);
   border: 1px solid var(--kb-frame);
   padding: calc(var(--kb-banner-pad) + 10px) 18px calc(var(--kb-banner-pad) + 10px + max(var(--kb-banner-art-clear, 0px), var(--kb-banner-scene-clear)));
   margin-top: 18px;
@@ -87,6 +89,15 @@
   min-width: 0;
   font-size: var(--kb-size-small);
   line-height: 1.2;
+  color: var(--kb-banner-fg);
+}
+
+/* The ring round what stands on the banner's own ground, held there (contrast.ts); the search box's suggestions hang below on a ground of their own. */
+.kb-masthead :focus-visible,
+.kb-banner-search .kb-search-input:focus-visible,
+.kb-banner-search > .kb-button:focus-visible,
+.kb-banner > .kb-menu-button:focus-visible {
+  outline-color: var(--kb-banner-focus);
 }
 
 .kb-address-text {
@@ -139,6 +150,7 @@
  * On a phone the Boards control stays beside the name, as the Phone board draws it, and the address with its meter takes the row under them.
  */
 @media (max-width: 40em) {
+  .kb-banner { --kb-banner-glow-now: var(--kb-banner-glow-phone); }
   .kb-banner > .kb-menu-button { order: 1; }
   .kb-banner > .kb-banner-side { order: 2; flex: 1 0 100%; max-width: none; }
   .kb-address-text { text-align: start; }
@@ -149,14 +161,36 @@
  * the masthead is only as wide as the name and the right column keeps its place beside it down to a phone's width.
  */
 .kb-masthead {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  /* Two columns: a theme's mark (--kb-logo-mark), spanning the name's row and the tagline's, then the name over the tagline. With no
+     mark the first column is empty and takes no width, so the name and the tagline stand where they always have. */
+  display: grid;
+  grid-template-columns: auto minmax(0, auto);
+  justify-items: start;
+  align-items: start;
   min-width: 0;
+}
+
+.kb-masthead::before {
+  content: "";
+  grid-row: 1 / span 2;
+  align-self: center;
+  width: var(--kb-logo-mark-size);
+  height: var(--kb-logo-mark-size);
+  margin-inline-end: var(--kb-logo-mark-gap);
+  background: var(--kb-logo-mark) center / contain no-repeat;
+}
+
+.kb-masthead > * {
+  grid-column: 2;
 }
 
 .kb-tagline {
   line-height: 1.2;
+  color: var(--kb-tagline-fg);
+  font-size: var(--kb-tagline-size);
+  font-weight: var(--kb-tagline-weight);
+  text-transform: var(--kb-tagline-case);
+  letter-spacing: var(--kb-tagline-spacing);
 }
 
 .kb-logo {
@@ -2071,7 +2105,12 @@ button.kb-hud-secret:focus-visible {
     border-radius: var(--kb-radius) var(--kb-radius) 0 0;
   }
 
-  /* The name at the phone board's size (the board-look design: 22px in the house theme). */
+  /* A theme's mark at its phone size, and the name at the phone board's size (the board-look design: 22px in the house theme). */
+  .kb-masthead::before {
+    width: var(--kb-logo-mark-size-phone);
+    height: var(--kb-logo-mark-size-phone);
+  }
+
   .kb-logo {
     font-size: var(--kb-size-logo-phone);
   }

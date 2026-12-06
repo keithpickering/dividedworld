@@ -191,6 +191,8 @@ for (const scheme of ['light', 'dark'] as const) {
           const out: { x: number; y: number; color: string; text: string }[] = [];
           for (const el of document.querySelectorAll('body *')) {
             if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim())) continue;
+            /* The site's name and tagline are decorative text, held to no ratio (CLAUDE.md, "An accessible path costs what the obstacle costs"); every other word on the banner is read. */
+            if (el.closest('.kb-masthead')) continue;
             const r = el.getBoundingClientRect();
             const cs = getComputedStyle(el);
             if (r.width < 4 || r.height < 4 || r.bottom > innerHeight || r.top < 0 || cs.visibility === 'hidden' || cs.display === 'none') continue;
