@@ -1,0 +1,13 @@
+Mayro Kart Retro, by Numerosity
+https://www.dafont.com/mayro-kart-retro.font
+
+The font's terms, as its author gave them on its DaFont page (read 2026-12-06), where DaFont lists it as "100% Free":
+
+    A font replicating the typeface of Mario Kart Super Circuit, Mario Kart Double Dash!!, and Mario Kart 64. No need
+    to credit me.
+
+    Font is free for all, though don't blame me if Nintendo sues you.
+
+The download held one file, MayroKartRetro-Regular.ttf, with no license text of its own. MayroKartRetro-Regular.woff2
+is that file converted to WOFF2, its glyphs unchanged. The lettering it copies is Nintendo's, and Nintendo's marks are
+not licensed here.
