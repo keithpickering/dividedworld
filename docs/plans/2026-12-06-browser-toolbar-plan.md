@@ -113,6 +113,12 @@ names stay `kb-meter` and `kb-meter-fill` so the e2e and theme tests that find t
   pattern); a disabled button is skipped.
 - **Icons.** The mock's SVGs (Back, Forward, Stop, Refresh, Home, Search, page, Go, zone), inline in the component,
   `aria-hidden`, gray (`filter: grayscale(1)`) until the button is hovered or focused.
+- **The zone's globe** (the owner, 2026-12-06: not a priority, but in this plan). The mock's zone icon is a blue disc
+  with two green squiggles. Redraw it as Earth that reads as Earth at 14px: the Americas' outline on the left of the
+  disc and the western edge of Europe and Africa at its right, in a period icon's flat green on ocean blue, with a dark
+  outline and a one-pixel highlight at the upper left, as the period's 16-color icons were shaded. Draw it on a 16-unit
+  grid so its edges fall on whole pixels at 1x. Check it at 1x, 2x and 3x in the story. It is original line work, not
+  a copy of any browser's or system's globe.
 - **Status words.**
   - `opening`: `Opening page ${protocol}//${host}${shortenPath(to)}…`;
   - `waiting`: `Waiting for ${protocol}//${host}${shortenPath(path)}…`;
