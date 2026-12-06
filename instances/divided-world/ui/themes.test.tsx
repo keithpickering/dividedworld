@@ -11,6 +11,8 @@ import { KayfaProvider, useKayfa } from '../../../engine/ui/context.tsx';
 import { SettingsScreen } from '../../../engine/ui/account/Settings.tsx';
 import { buildWorld, renderIn } from '../../../engine/ui/test-world.tsx';
 import { instanceUiProblems } from '../../../engine/ui/tips/problems.ts';
+import { MODES, tokensOf } from '../../../engine/ui/contrast.ts';
+import glassData from './glass.json';
 import { instance } from '../index.ts';
 import { instanceUi } from './index.ts';
 
@@ -44,6 +46,18 @@ describe('Divided World\'s themes', () => {
     expect(within(group).getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual([
       'HouseLight and dark', 'Blue SteelLight only', 'MidnightDark only', 'Hot DebateDark only', 'Fan SiteDark only', 'Minimal GreenDark only',
     ]);
+  });
+
+  test('House draws the coin beside its name in every mode, and letters the name in a face the instance bundles', () => {
+    const tokens = tokensOf(readFileSync('instances/divided-world/ui/theme.css', 'utf8'));
+    const bundled = new Set(glassData.fonts.map((f) => f.family));
+    for (const mode of MODES) {
+      const t = tokens[mode];
+      expect(t['--kb-logo-mark'], mode).toMatch(/^url\("data:image\/svg\+xml,<svg /u);
+      expect(t['--kb-logo-mark-size'], mode).toMatch(/^[1-9]/u);
+      const first = /^"?([^",]+)"?/u.exec(t['--kb-font-logo'] ?? '')?.[1];
+      expect(bundled.has(first ?? ''), `${mode}: ${t['--kb-font-logo']}`).toBe(true);
+    }
   });
 
   test('Hot Debate\'s banner fire is credited as CREDITS.md, beside the files, credits it, and only Hot Debate has art', () => {

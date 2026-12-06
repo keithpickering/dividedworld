@@ -340,7 +340,7 @@ export interface GlassMeasure {
 /** One font file: the family it joins, its weight and style, and its ink ratio (see tools/check-glass-contrast.mjs). */
 export interface GlassFont {
   readonly family: string;
-  /** In glass.json a path under the instance's ui/ folder; in `InstanceUi.glass` the URL the instance resolved it to. */
+  /** In glass.json a path under the instance's ui/ folder; in `InstanceUi.glass` the URL the instance resolved it to. A `.woff2`, `.woff`, `.ttf` or `.otf` file, declared in that format. */
   readonly file: string;
   readonly weight: number;
   readonly style: 'normal' | 'italic';

@@ -230,7 +230,9 @@
     { "family": "Silkscreen", "file": "fonts/Silkscreen-Regular.woff2", "weight": 400, "style": "normal", "ink": 0.62 },
     { "family": "Saira Stencil One", "file": "fonts/SairaStencilOne-Regular.woff2", "weight": 400, "style": "normal", "ink": 0.89 },
     { "family": "Fredoka", "file": "fonts/Fredoka-Bold.woff2", "weight": 700, "style": "normal", "ink": 0.91 },
-    { "family": "Bungee", "file": "fonts/Bungee-Regular.woff2", "weight": 400, "style": "normal", "ink": 0.72 }
+    { "family": "Bungee", "file": "fonts/Bungee-Regular.woff2", "weight": 400, "style": "normal", "ink": 0.72 },
+    { "family": "PT Sans", "file": "fonts/PT_Sans-Web-Bold.ttf", "weight": 700, "style": "normal", "ink": 0.91 },
+    { "family": "PT Sans", "file": "fonts/PT_Sans-Web-Regular.ttf", "weight": 400, "style": "normal", "ink": 0.91 }
   ],
   "classes": {
     "face": { "fill": "#3db8ff", "ink": "#03141a", "large": "#8fd6ff" },
