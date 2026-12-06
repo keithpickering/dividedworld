@@ -10,17 +10,20 @@
  *   --kb-splash-meter-hi     the well's bottom and right edge, in light (--kb-meter-hi)
  *   --kb-splash-meter-dark   the inset line inside the top and left edge (--kb-meter-dark)
  *   --kb-splash-meter-fill   the fill's blocks        (--kb-meter-fill)
- * Four more are not colors and are not saved: --kb-splash-font, --kb-splash-size, --kb-splash-radius and --kb-splash-radius-inner
- * (--kb-font-body, --kb-size-small, --kb-radius, --kb-radius-inner), because the theme is not on the page yet.
+ * Five more are not colors and are not saved: --kb-splash-font, --kb-splash-chrome-font, --kb-splash-size, --kb-splash-radius and
+ * --kb-splash-radius-inner (--kb-font-body, --kb-font-chrome, --kb-size-small, --kb-radius, --kb-radius-inner), because the theme is
+ * not on the page yet.
  * The meter is 192 by 24 where the banner's is 96 by 12: edges, padding and the inset line double, blocks are 16px with 4px gaps.
  *
  * The second layout, under html.kb-splash-board (boot.ts), is the browser toolbar's (toolbar.css, throbber.css) before the app: the same
- * row height, sizes and places in the same units (rem for the row and its type, px for the meter and throbber), so the real toolbar
+ * row height, sizes and places in the same units (multiples of --kb-splash-rem for the row and its type, px for the meter and
+ * throbber), so the real toolbar
  * takes over with nothing moving. It reads one more saved color, --kb-splash-bg (--kb-bg), which the Address well draws with, and
  * three the plugin writes beside the saved ones: --kb-splash-throbber-bg (the box is black in every theme), --kb-splash-throbber (the
  * instance's strip as a url(), or none) and --kb-splash-throbber-frames. The splash cannot read the app's CSS variables, so a size
  * changed in toolbar.css or frame.css is changed here too. The player's text size is not on the root yet when the splash draws
- * (the app applies it after boot), so at 125% and above the real row is larger than this one.
+ * (the app applies it after boot), so the root's font size, saved with the colors, comes in as --kb-splash-rem (16px until a record
+ * says otherwise) and the row and its type scale from it as rem would.
  */
 /* world: board */
 
@@ -140,7 +143,7 @@ html.kb-splash-board .kb-splash-meter {
 html.kb-splash-board .kb-splash-tb {
   position: fixed;
   inset: 0 0 auto 0;
-  height: 1.875rem;
+  height: calc(var(--kb-splash-rem, 16px) * 1.875);
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -149,7 +152,9 @@ html.kb-splash-board .kb-splash-tb {
   background: var(--kb-splash-meter-face);
   border-bottom: 1px solid var(--kb-splash-meter-lo);
   box-shadow: inset 0 1px 0 var(--kb-splash-meter-hi), 0 1px 0 var(--kb-splash-meter-hi);
-  font: 0.6875rem / 1 Tahoma, Verdana, "DejaVu Sans", sans-serif;
+  font-family: var(--kb-splash-chrome-font);
+  font-size: calc(var(--kb-splash-rem, 16px) * 0.6875);
+  line-height: 1;
   color: var(--kb-splash-fg);
   text-align: left;
 }
@@ -161,7 +166,7 @@ html.kb-splash-board .kb-splash-tb {
 .kb-splash-tb-grip {
   flex: none;
   width: 3px;
-  height: 1.25rem;
+  height: calc(var(--kb-splash-rem, 16px) * 1.25);
   margin: 0 3px 0 1px;
   border: 1px solid;
   border-color: var(--kb-splash-meter-hi) var(--kb-splash-meter-lo) var(--kb-splash-meter-lo) var(--kb-splash-meter-hi);
@@ -170,7 +175,7 @@ html.kb-splash-board .kb-splash-tb {
 .kb-splash-tb-sep {
   flex: none;
   width: 2px;
-  height: 1.25rem;
+  height: calc(var(--kb-splash-rem, 16px) * 1.25);
   margin: 0 3px;
   border-left: 1px solid var(--kb-splash-meter-lo);
   border-right: 1px solid var(--kb-splash-meter-hi);
@@ -182,16 +187,16 @@ html.kb-splash-board .kb-splash-tb {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  height: 1.5rem;
-  min-width: 1.5rem;
+  height: calc(var(--kb-splash-rem, 16px) * 1.5);
+  min-width: calc(var(--kb-splash-rem, 16px) * 1.5);
   padding: 0 4px;
   border: 1px solid transparent;
   color: var(--kb-splash-meter-lo);
 }
 
 .kb-splash-tb-btn svg {
-  width: 1rem;
-  height: 1rem;
+  width: calc(var(--kb-splash-rem, 16px) * 1);
+  height: calc(var(--kb-splash-rem, 16px) * 1);
   filter: grayscale(1) contrast(0.9);
   opacity: 0.45;
 }
@@ -223,7 +228,7 @@ html.kb-splash-fs .kb-splash-tb-fs {
   min-width: 8em;
   display: flex;
   align-items: center;
-  height: 1.375rem;
+  height: calc(var(--kb-splash-rem, 16px) * 1.375);
   background: var(--kb-splash-bg);
   padding: 0 0 0 3px;
   gap: 3px;
@@ -231,8 +236,8 @@ html.kb-splash-fs .kb-splash-tb-fs {
 
 .kb-splash-tb-addr svg {
   flex: none;
-  width: 1rem;
-  height: 1rem;
+  width: calc(var(--kb-splash-rem, 16px) * 1);
+  height: calc(var(--kb-splash-rem, 16px) * 1);
 }
 
 .kb-splash-tb-addr-text {
@@ -246,7 +251,7 @@ html.kb-splash-fs .kb-splash-tb-fs {
 
 .kb-splash-tb-drop {
   flex: none;
-  width: 1rem;
+  width: calc(var(--kb-splash-rem, 16px) * 1);
   height: 100%;
   display: flex;
   align-items: center;
@@ -258,7 +263,7 @@ html.kb-splash-fs .kb-splash-tb-fs {
 .kb-splash-tb-status {
   flex: 2 1 20em;
   min-width: 0;
-  height: 1.375rem;
+  height: calc(var(--kb-splash-rem, 16px) * 1.375);
   display: flex;
   align-items: center;
   gap: 4px;
@@ -293,7 +298,7 @@ html.kb-splash-fs .kb-splash-tb-fs {
 
 .kb-splash-tb-zone {
   flex: none;
-  height: 1.375rem;
+  height: calc(var(--kb-splash-rem, 16px) * 1.375);
   display: flex;
   align-items: center;
   gap: 4px;
@@ -302,8 +307,8 @@ html.kb-splash-fs .kb-splash-tb-fs {
 }
 
 .kb-splash-tb-zone svg {
-  width: 0.875rem;
-  height: 0.875rem;
+  width: calc(var(--kb-splash-rem, 16px) * 0.875);
+  height: calc(var(--kb-splash-rem, 16px) * 0.875);
 }
 
 /* The throbber's corner at rest: frame 0 of the instance's strip, or the engine's globe (markup.ts). Black in every theme. */

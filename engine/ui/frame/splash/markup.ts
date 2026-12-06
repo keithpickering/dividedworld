@@ -60,7 +60,7 @@ export function splashHtml(globe: boolean): string {
     ${btn(ICON.go, ' kb-splash-tb-hide-sm', 'Go')}
     <span class="kb-splash-tb-sep kb-splash-tb-hide-sm" aria-hidden="true"></span>
     <span class="kb-splash-tb-status kb-splash-tb-well"><span class="kb-splash-tb-status-text" aria-hidden="true">Opening page …</span><span class="kb-splash-tb-meter" role="progressbar" aria-label="Loading the page"><span class="kb-splash-fill"></span></span></span>
-    <span class="kb-splash-tb-zone kb-splash-tb-well" aria-hidden="true">${ICON.zone}Internet</span>
+    <span class="kb-splash-tb-zone kb-splash-tb-well" aria-hidden="true">${ICON.zone}<span id="kb-splash-tb-zone-text">Internet</span>
     <span class="kb-splash-throbber" aria-hidden="true"><span class="kb-splash-throbber-strip"></span>${globe ? GLOBE : ''}</span>
   </div>
 </div>

@@ -76,6 +76,17 @@ describe('remembering the splash colors', () => {
     expect(() => rememberSplash(document, appearance, null, false)).not.toThrow();
   });
 
+  test('the root\'s computed font size is saved in px, and 16 when the root has none set', () => {
+    const storage = memory();
+    document.documentElement.style.fontSize = '24px';
+    try {
+      rememberSplash(document, appearance, storage, false);
+      expect(parseStored(storage.getItem(SPLASH_KEY))?.rem).toBe(24);
+    } finally { document.documentElement.style.removeProperty('font-size'); }
+    rememberSplash(document, appearance, storage, false);
+    expect(parseStored(storage.getItem(SPLASH_KEY))?.rem).toBe(16);
+  });
+
   test('what it writes, parseStored reads back equal', () => {
     const storage = memory();
     rememberSplash(document, { ...appearance, mode: 'light', motion: 'full' }, storage, true);

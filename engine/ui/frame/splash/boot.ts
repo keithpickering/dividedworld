@@ -30,6 +30,8 @@ export function bootSplash(env: SplashEnv): void {
     const stored = parseStored(env.storage ? env.storage.getItem(SPLASH_KEY) : null);
     if (stored && (stored.fixed || (stored.mode === 'dark') === env.dark)) {
       for (const token of SPLASH_TOKENS) root.style.setProperty(`--kb-splash-${token.slice('--kb-'.length)}`, stored.tokens[token]);
+      /* The player's text size, which the app has not applied yet: set as a custom property like the colors, so the toolbar row is its real height. */
+      root.style.setProperty('--kb-splash-rem', `${stored.rem}px`);
       if (stored.motion !== null) root.setAttribute('data-kb-motion', stored.motion);
     }
   } catch { /* blocked storage: the stylesheet's fallback holds */ }
@@ -42,6 +44,10 @@ export function bootSplash(env: SplashEnv): void {
   } catch { /* blocked storage: the centered meter */ }
   // The toolbar's Full Screen button is there only where the browser can (the real toolbar draws it on the same test).
   if (doc.fullscreenEnabled) root.classList.add('kb-splash-fs');
+
+  // The zone pane says what the real toolbar's does: Working Offline while the browser is offline, Internet otherwise.
+  const zone = doc.getElementById('kb-splash-tb-zone-text');
+  if (zone && doc.defaultView?.navigator.onLine === false) zone.textContent = 'Working Offline';
 
   // The address, as the banner words it: host, shortened path, one ellipsis.
   const address = (): string => `${where().host}${shortenPath(where().pathname)}`;

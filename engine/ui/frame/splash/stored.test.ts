@@ -55,6 +55,20 @@ describe('parseStored', () => {
   test('saves --kb-bg last', () => {
     assert.equal(SPLASH_TOKENS.at(-1), '--kb-bg');
   });
+  describe('the root font size (rem)', () => {
+    const withRem = (rem: unknown) => parseStored(text('red', { rem }));
+    test('reads a saved size in px', () => {
+      assert.equal(withRem(24)?.rem, 24);
+      assert.equal(withRem(20.5)?.rem, 20.5);
+    });
+    test('a record from before it was saved, or a bad value, falls back to 16 and keeps the colors', () => {
+      for (const bad of [undefined, 'big', null, 0, -4, 7, 97, Number.NaN, 1e9, [24]]) {
+        const stored = withRem(bad);
+        assert.equal(stored?.rem, 16, `rem ${JSON.stringify(bad)}`);
+        assert.equal(stored?.tokens['--kb-fg'], 'red');
+      }
+    });
+  });
   test('rejects a wrong v', () => {
     assert.equal(parseStored(text('red', { v: 2 })), null);
   });

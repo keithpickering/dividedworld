@@ -25,7 +25,7 @@ describe('Throbber', () => {
     const c = drawn(true);
     expect(c.querySelector('.kb-throbber-strip')).toBeNull();
     expect(c.querySelector('svg .kb-throbber-ring')).toBeTruthy();
-    expect(c.querySelector('svg .kb-throbber-meridian')).toBeTruthy();
+    expect(c.querySelector('svg > ellipse')).toBeTruthy();
   });
 
   test('the box is hidden from assistive technology', () => {

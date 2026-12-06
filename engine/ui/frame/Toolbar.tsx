@@ -39,17 +39,17 @@ import './toolbar.css';
 const svg = (children: ReactNode) => <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">{children}</svg>;
 
 const ICON = {
-  back: svg(<><circle cx="8" cy="8" r="7" fill="#2f9e3a" stroke="#1b5e20" /><path d="M9.5 4 5.5 8l4 4" fill="none" stroke="#fff" strokeWidth="2.2" /></>),
-  forward: svg(<><circle cx="8" cy="8" r="7" fill="#2f9e3a" stroke="#1b5e20" /><path d="m6.5 4 4 4-4 4" fill="none" stroke="#fff" strokeWidth="2.2" /></>),
-  stop: svg(<><rect x="1.5" y="1.5" width="13" height="13" rx="2" fill="#d23a2a" stroke="#7a1a10" /><path d="m5 5 6 6M11 5l-6 6" stroke="#fff" strokeWidth="2" /></>),
-  refresh: svg(<><path d="M13 8a5 5 0 1 1-1.6-3.7" fill="none" stroke="#2a7ad2" strokeWidth="2" /><path d="M13.5 1.5v4h-4z" fill="#2a7ad2" /></>),
+  back: svg(<><circle cx="8" cy="8" r="7" fill="var(--kb-tb-green)" stroke="var(--kb-tb-green-edge)" /><path d="M9.5 4 5.5 8l4 4" fill="none" stroke="var(--kb-tb-white)" strokeWidth="2.2" /></>),
+  forward: svg(<><circle cx="8" cy="8" r="7" fill="var(--kb-tb-green)" stroke="var(--kb-tb-green-edge)" /><path d="m6.5 4 4 4-4 4" fill="none" stroke="var(--kb-tb-white)" strokeWidth="2.2" /></>),
+  stop: svg(<><rect x="1.5" y="1.5" width="13" height="13" rx="2" fill="var(--kb-tb-red)" stroke="var(--kb-tb-red-edge)" /><path d="m5 5 6 6M11 5l-6 6" stroke="var(--kb-tb-white)" strokeWidth="2" /></>),
+  refresh: svg(<><path d="M13 8a5 5 0 1 1-1.6-3.7" fill="none" stroke="var(--kb-tb-blue)" strokeWidth="2" /><path d="M13.5 1.5v4h-4z" fill="var(--kb-tb-blue)" /></>),
   /* A window with four corner brackets pointing out, the period's full-screen glyph. */
-  full: svg(<><rect x="4.5" y="4.5" width="7" height="7" fill="#cfe6ff" stroke="#2a5a92" /><path d="M1.5 5v-3.5H5M11 1.5h3.5V5M14.5 11v3.5H11M5 14.5H1.5V11" fill="none" stroke="#2a5a92" strokeWidth="1.6" /></>),
-  home: svg(<path d="M8 1.5 1.5 7.5H3.5v7h3.5v-4h2v4h3.5v-7h2z" fill="#e8b23a" stroke="#7a5a10" />),
-  search: svg(<><circle cx="6.5" cy="6.5" r="4.5" fill="#cfe6ff" stroke="#2a5a92" strokeWidth="1.6" /><path d="m10 10 4.5 4.5" stroke="#7a5a10" strokeWidth="2.4" /></>),
-  page: svg(<><path d="M3 1.5h7l3 3v10H3z" fill="#fff" stroke="#555" /><path d="M10 1.5v3h3" fill="#ddd" stroke="#555" /><path d="M5 7h6M5 9h6M5 11h4" stroke="#2a5a92" /></>),
-  go: svg(<path d="M2 6h7V2.5L14.5 8 9 13.5V10H2z" fill="#2f9e3a" stroke="#1b5e20" />),
-  done: svg(<><path d="M3 1.5h7l3 3v10H3z" fill="#fff" stroke="#555" /><path d="m5 9 2 2 4-5" fill="none" stroke="#2f9e3a" strokeWidth="1.8" /></>),
+  full: svg(<><rect x="4.5" y="4.5" width="7" height="7" fill="var(--kb-tb-glass)" stroke="var(--kb-tb-blue-edge)" /><path d="M1.5 5v-3.5H5M11 1.5h3.5V5M14.5 11v3.5H11M5 14.5H1.5V11" fill="none" stroke="var(--kb-tb-blue-edge)" strokeWidth="1.6" /></>),
+  home: svg(<path d="M8 1.5 1.5 7.5H3.5v7h3.5v-4h2v4h3.5v-7h2z" fill="var(--kb-tb-gold)" stroke="var(--kb-tb-gold-edge)" />),
+  search: svg(<><circle cx="6.5" cy="6.5" r="4.5" fill="var(--kb-tb-glass)" stroke="var(--kb-tb-blue-edge)" strokeWidth="1.6" /><path d="m10 10 4.5 4.5" stroke="var(--kb-tb-gold-edge)" strokeWidth="2.4" /></>),
+  page: svg(<><path d="M3 1.5h7l3 3v10H3z" fill="var(--kb-tb-white)" stroke="var(--kb-tb-paper-edge)" /><path d="M10 1.5v3h3" fill="var(--kb-tb-fold)" stroke="var(--kb-tb-paper-edge)" /><path d="M5 7h6M5 9h6M5 11h4" stroke="var(--kb-tb-blue-edge)" /></>),
+  go: svg(<path d="M2 6h7V2.5L14.5 8 9 13.5V10H2z" fill="var(--kb-tb-green)" stroke="var(--kb-tb-green-edge)" />),
+  done: svg(<><path d="M3 1.5h7l3 3v10H3z" fill="var(--kb-tb-white)" stroke="var(--kb-tb-paper-edge)" /><path d="m5 9 2 2 4-5" fill="none" stroke="var(--kb-tb-green)" strokeWidth="1.8" /></>),
 };
 
 /*
@@ -60,11 +60,11 @@ const ICON = {
 export function ZoneGlobe() {
   return svg(
     <>
-      <circle cx="8" cy="8" r="6.5" fill="#5aa0e6" stroke="#1c4f8a" />
-      <path d="M3 5 4 3h3v2L6 6v1H5L4 6z" fill="#2f9e3a" />
-      <path d="M5 9h2l1 1-1 2-1 1-1-2z" fill="#2f9e3a" />
-      <path d="M10 4h2l1 2-1 1v2l-1 2-1 1V9L9 7l1-1z" fill="#2f9e3a" />
-      <path d="M5 2h1v1H5z" fill="#fff" fillOpacity=".7" />
+      <circle cx="8" cy="8" r="6.5" fill="var(--kb-tb-sea)" stroke="var(--kb-tb-sea-edge)" />
+      <path d="M3 5 4 3h3v2L6 6v1H5L4 6z" fill="var(--kb-tb-green)" />
+      <path d="M5 9h2l1 1-1 2-1 1-1-2z" fill="var(--kb-tb-green)" />
+      <path d="M10 4h2l1 2-1 1v2l-1 2-1 1V9L9 7l1-1z" fill="var(--kb-tb-green)" />
+      <path d="M5 2h1v1H5z" fill="var(--kb-tb-white)" fillOpacity=".7" />
     </>,
   );
 }
@@ -97,10 +97,11 @@ function linkWords(a: HTMLAnchorElement): string {
   return a.host === host && a.protocol === protocol ? `${protocol}//${host}${shortenPath(a.pathname)}` : a.href;
 }
 
-/* The link in `.kb-page` an event's target sits in, if any. */
+/* The link in `.kb-page` an event's target sits in, if any. An SVG `<a href>` is not an HTML link: its href is an
+ * SVGAnimatedString, not an address, so it is left out. */
 const pageLink = (t: EventTarget | null): HTMLAnchorElement | null => {
-  const a = t instanceof Element ? t.closest<HTMLAnchorElement>('a[href]') : null;
-  return a && a.closest('.kb-page') ? a : null;
+  const a = t instanceof Element ? t.closest('a[href]') : null;
+  return a instanceof HTMLAnchorElement && a.closest('.kb-page') ? a : null;
 };
 
 const ADDRESS_FORM = 'kb-tb-address-form';

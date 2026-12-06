@@ -70,6 +70,19 @@ describe('colors', () => {
     expect(root().getAttribute('data-kb-motion')).toBe('reduce');
   });
 
+  it('sets the saved root font size as --kb-splash-rem, with the colors', () => {
+    boot({}, stored({ rem: 24 }));
+    expect(prop('--kb-splash-rem')).toBe('24px');
+  });
+
+  it('sets 16px for a record saved before the size was, and nothing when no record applies', () => {
+    boot({}, stored());
+    expect(prop('--kb-splash-rem')).toBe('16px');
+    root().removeAttribute('style');
+    boot({ dark: true }, stored({ rem: 24 }));
+    expect(prop('--kb-splash-rem')).toBe('');
+  });
+
   it('leaves data-kb-motion alone when motion is null', () => {
     boot({}, stored());
     expect(root().hasAttribute('data-kb-motion')).toBe(false);
@@ -109,6 +122,33 @@ describe('colors', () => {
   it('sets nothing when getItem throws', () => {
     expect(() => boot({ storage: { getItem: () => { throw new Error('blocked'); } } })).not.toThrow();
     expect(prop('--kb-splash-page-bg')).toBe('');
+  });
+});
+
+describe('the zone pane', () => {
+  const zone = () => document.getElementById('kb-splash-tb-zone-text')!.textContent;
+  const online = (value: boolean) => vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(value);
+  beforeEach(() => {
+    document.body.innerHTML = `${MARKUP}<span class="kb-splash-tb-zone"><svg></svg><span id="kb-splash-tb-zone-text">Internet</span></span>`;
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('says Working Offline when the browser is offline, the words the real toolbar uses', () => {
+    online(false);
+    boot();
+    expect(zone()).toBe('Working Offline');
+  });
+
+  it('says Internet when the browser is online', () => {
+    online(true);
+    boot();
+    expect(zone()).toBe('Internet');
+  });
+
+  it('does not throw when the page has no zone pane (the centered meter)', () => {
+    online(false);
+    document.body.innerHTML = MARKUP;
+    expect(() => boot()).not.toThrow();
   });
 });
 

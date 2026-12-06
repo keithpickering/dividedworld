@@ -39,6 +39,9 @@ describe('SPLASH_HTML', () => {
     assert.doesNotMatch(splashHtml(false), /<svg[^>]*kb-splash-globe/u);
     assert.doesNotMatch(splashHtml(false), /\sstyle\s*=|<style|<script/iu);
   });
+  test('the toolbar layout\'s zone pane words are in an element the script can reach', () => {
+    assert.match(splashHtml(false), /<span id="kb-splash-tb-zone-text">Internet<\/span>/u);
+  });
   test('has a noscript line', () => {
     assert.match(SPLASH_HTML, /<noscript>[\s\S]*This site needs JavaScript to run\.[\s\S]*<\/noscript>/u);
   });
@@ -61,6 +64,11 @@ describe('splash.css', () => {
       if (rest !== '') bad.push(`${prop}: ${value}`);
     }
     assert.deepEqual(bad, []);
+  });
+  test('sizes the toolbar row from the saved root font size, never from rem', () => {
+    const board = css.slice(css.indexOf('html.kb-splash-board .kb-splash-tb'));
+    assert.doesNotMatch(board, /\d\s*rem\b/u);
+    assert.match(board, /height:\s*calc\(var\(--kb-splash-rem, 16px\) \* 1\.875\)/u);
   });
   test('is drawn only under html.kb-splash-js and sets the page ground only while #kb-splash is there', () => {
     assert.match(css, /html\.kb-splash-js \.kb-splash/u);

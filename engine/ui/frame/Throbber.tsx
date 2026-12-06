@@ -23,14 +23,12 @@ export function Throbber({ busy }: { readonly busy: boolean }) {
         />
       ) : (
         <svg className="kb-throbber-globe" viewBox="0 0 24 24" focusable="false">
-          <circle cx="12" cy="12" r="7" fill="#1f5fae" />
-          <g className="kb-throbber-meridian">
-            <ellipse cx="12" cy="12" rx="3.2" ry="7" fill="none" stroke="#8fd0ff" strokeWidth="1.2" />
-          </g>
-          <path d="M5 12h14M6.2 8.5h11.6M6.2 15.5h11.6" stroke="#8fd0ff" strokeWidth="1" />
+          <circle cx="12" cy="12" r="7" fill="var(--kb-tb-globe)" />
+          <ellipse cx="12" cy="12" rx="3.2" ry="7" fill="none" stroke="var(--kb-tb-meridian)" strokeWidth="1.2" />
+          <path d="M5 12h14M6.2 8.5h11.6M6.2 15.5h11.6" stroke="var(--kb-tb-meridian)" strokeWidth="1" />
           <g className="kb-throbber-ring">
-            <ellipse cx="12" cy="12" rx="11" ry="4" fill="none" stroke="#ffcc33" strokeWidth="1.6" transform="rotate(-25 12 12)" />
-            <circle cx="2.6" cy="15.5" r="1.6" fill="#fff" />
+            <ellipse cx="12" cy="12" rx="11" ry="4" fill="none" stroke="var(--kb-tb-ring)" strokeWidth="1.6" transform="rotate(-25 12 12)" />
+            <circle cx="2.6" cy="15.5" r="1.6" fill="var(--kb-tb-white)" />
           </g>
         </svg>
       )}

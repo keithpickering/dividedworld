@@ -29,7 +29,15 @@ export type Stored = {
   fixed: boolean;
   motion: 'reduce' | 'full' | null;
   tokens: Record<SplashToken, string>;
+  /** The root's font size in px when the record was written (the player's text size), so the toolbar row draws at its real height. */
+  rem: number;
 };
+
+/** The root's font size when a record has none (one saved before it was) or a bad one: the browser's default, which is what the
+ * stylesheet's fallback draws. A bad size never fails the record, so a stale one costs the colors nothing. */
+export const DEFAULT_REM = 16;
+const MIN_REM = 8;
+const MAX_REM = 96;
 
 /**
  * A plain color and nothing else, so a stored value is never put on the page as a url(), a var() or an expression.
@@ -65,5 +73,6 @@ export function parseStored(text: string | null): Stored | null {
     if (typeof value !== 'string' || value.length > MAX_LENGTH || !PLAIN_COLOR.test(value.trim())) return null;
     tokens[name] = value.trim();
   }
-  return { v: 1, mode: o.mode, fixed: o.fixed, motion: o.motion, tokens };
+  const rem = typeof o.rem === 'number' && Number.isFinite(o.rem) && o.rem >= MIN_REM && o.rem <= MAX_REM ? o.rem : DEFAULT_REM;
+  return { v: 1, mode: o.mode, fixed: o.fixed, motion: o.motion, tokens, rem };
 }

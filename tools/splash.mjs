@@ -28,7 +28,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const SPLASH_DIR = path.join(repoRoot, 'engine/ui/frame/splash');
 const CSS_FILE = path.join(SPLASH_DIR, 'splash.css');
 /** Not colors and not saved by the script: the plain values the splash's text and meter take from the theme, keyed by the splash's own custom property (its value is the theme token it reads). */
-const PLAIN = { '--kb-splash-font': '--kb-font-body', '--kb-splash-size': '--kb-size-small', '--kb-splash-radius': '--kb-radius', '--kb-splash-radius-inner': '--kb-radius-inner' };
+const PLAIN = { '--kb-splash-font': '--kb-font-body', '--kb-splash-chrome-font': '--kb-font-chrome', '--kb-splash-size': '--kb-size-small', '--kb-splash-radius': '--kb-radius', '--kb-splash-radius-inner': '--kb-radius-inner' };
 const TOKENS_CSS = path.join(repoRoot, 'engine/ui/tokens.css');
 /** @type {import('esbuild').BuildOptions} */
 const ESBUILD = { bundle: true, write: false, metafile: true, logLevel: 'silent' };

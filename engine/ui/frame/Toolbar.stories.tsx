@@ -19,7 +19,7 @@ export const AtRest: Story = {
   render: () => (
     <>
       <Toolbar />
-      <Routes routes={[{ path: '/', render: () => <p style={{ paddingTop: 40 }}>The page shown, with nothing loading behind it.</p> }]} />
+      <Routes routes={[{ path: '/', render: () => <p style={{ paddingTop: '3em' }}>The page shown, with nothing loading behind it.</p> }]} />
     </>
   ),
 };
@@ -38,7 +38,7 @@ export const Opening: Story = {
     <>
       <Toolbar />
       <Routes routes={[
-        { path: '/', render: () => <p style={{ paddingTop: 40 }}>The old page stays on screen while the new one opens.</p> },
+        { path: '/', render: () => <p style={{ paddingTop: '3em' }}>The old page stays on screen while the new one opens.</p> },
         { path: '/t/:id', load: never, render: () => <p>The new page.</p> },
       ]} />
       <Opens />
@@ -49,7 +49,7 @@ export const Opening: Story = {
 /* The zone's Earth at 1x, 2x and 3x of its 14px, to check it still reads as Earth. */
 export const ZoneGlobeScales: Story = {
   render: () => (
-    <div style={{ display: 'flex', gap: 24, padding: 24, alignItems: 'flex-end' }}>
+    <div style={{ display: 'flex', gap: '1.5em', padding: '1.5em', alignItems: 'flex-end' }}>
       {[1, 2, 3].map((n) => (
         <figure key={n} style={{ margin: 0 }}>
           <span className="kb-tb-zone" style={{ border: 0, boxShadow: 'none', padding: 0, width: 14 * n, height: 14 * n }}>

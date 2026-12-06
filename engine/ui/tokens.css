@@ -50,6 +50,8 @@
 
   --kb-font-body: Verdana, Geneva, sans-serif;
   --kb-font-mono: "Courier New", Courier, monospace;
+  /* The browser toolbar's face (frame/toolbar.css) and the splash's copy of it: the system UI face a 2003 browser drew its chrome in. */
+  --kb-font-chrome: Tahoma, Verdana, "DejaVu Sans", sans-serif;
   /* The board's headings and head bands (h1 to h3, a table's head, a section bar, a box's or a modal's head, the logo): a theme may
      set them in a face of their own while code, captions and the small print keep --kb-font-mono. Unset, they are the monospace, as
      the 2003 board drew them. */
@@ -114,6 +116,30 @@
   --kb-meter-hi: #fff;
   --kb-meter-dark: #404040;
   --kb-meter-fill: #0a246a;
+  /* The browser toolbar's icons and throbber (frame/Toolbar.tsx, Throbber.tsx): the 2003 look, flat saturated fills with a darker edge
+     of the same hue (Back, Forward, Go and Done's green; Stop's red; Refresh's blue; the house's and magnifier handle's gold; the pale
+     blue of a window or lens; the page's paper), the zone's Earth in ocean blue, and the engine's own throbber globe, meridian and ring.
+     They are a game piece's own colors and hold in either mode, so one value serves both. --kb-tb-white is the glyphs' highlight, the
+     paper, and the text on a selected row. */
+  --kb-tb-green: #2f9e3a;
+  --kb-tb-green-edge: #1b5e20;
+  --kb-tb-red: #d23a2a;
+  --kb-tb-red-edge: #7a1a10;
+  --kb-tb-blue: #2a7ad2;
+  --kb-tb-blue-edge: #2a5a92;
+  --kb-tb-glass: #cfe6ff;
+  --kb-tb-gold: #e8b23a;
+  --kb-tb-gold-edge: #7a5a10;
+  --kb-tb-white: #fff;
+  --kb-tb-paper-edge: #555;
+  --kb-tb-fold: #ddd;
+  --kb-tb-sea: #5aa0e6;
+  --kb-tb-sea-edge: #1c4f8a;
+  --kb-tb-globe: #1f5fae;
+  --kb-tb-meridian: #8fd0ff;
+  --kb-tb-ring: #ffcc33;
+  /* The throbber's box is black in every theme, as a 2003 browser's was. */
+  --kb-tb-throbber-bg: #000;
   /* A highlight's ink (bbcode.css): black or white, whichever reads better on the color a player gave, in either mode, so neither follows the page's. */
   --kb-ink-black: #000;
   --kb-ink-white: #fff;

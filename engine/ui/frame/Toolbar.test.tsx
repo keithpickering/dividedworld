@@ -232,6 +232,34 @@ describe('the toolbar', () => {
       fireEvent.pointerOut(document.getElementById('inner')!, { relatedTarget: document.getElementById('in') });
       expect(status()).toBe('https://dw.example/t/3f2a9c1e…');
     });
+    test('an SVG link inside the page is not an address to show', () => {
+      view(); page('<svg><a id="svg-a" href="https://dw.example/z"><text>t</text></a></svg>');
+      /* jsdom's SVG anchor has no href; a browser's is an SVGAnimatedString, which would print as "[object SVGAnimatedString]". */
+      Object.defineProperty(document.getElementById('svg-a')!, 'href', { value: { baseVal: 'https://dw.example/z' } });
+      expect(() => fireEvent.pointerOver(document.getElementById('svg-a')!)).not.toThrow();
+      expect(status()).toBe('Done');
+      fireEvent.focusIn(document.getElementById('svg-a')!);
+      expect(status()).toBe('Done');
+    });
+    test('a pointerout with no relatedTarget (the pointer left the window) clears the hover', () => {
+      view(); page(links);
+      fireEvent.pointerOver(document.getElementById('in')!);
+      expect(status()).toBe('https://dw.example/t/3f2a9c1e…');
+      fireEvent.pointerOut(document.getElementById('in')!, { relatedTarget: null });
+      expect(status()).toContain('Done');
+    });
+    test('unmounting removes every document listener it added, and a later hover is harmless', () => {
+      const added = vi.spyOn(document, 'addEventListener');
+      const removed = vi.spyOn(document, 'removeEventListener');
+      const r = view(); page(links);
+      const mine = added.mock.calls.filter(([type]) => ['pointerover', 'pointerout', 'focusin', 'focusout'].includes(type));
+      expect(mine.length).toBe(4);
+      r.unmount();
+      for (const [type, fn] of mine) expect(removed).toHaveBeenCalledWith(type, fn);
+      expect(() => fireEvent.pointerOver(document.getElementById('in')!)).not.toThrow();
+      expect(document.querySelector('.kb-tb-status-text')).toBeNull();
+      added.mockRestore(); removed.mockRestore();
+    });
     test('a link outside the page is not shown', () => {
       view(); page('');
       const a = document.createElement('a');
