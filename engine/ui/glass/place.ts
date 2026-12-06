@@ -37,10 +37,16 @@ export interface Placement {
   readonly maxWidth: number;
 }
 
-/** The browser toolbar's height on a board page (`--kb-toolbar-height`, frame.css), in px; 0 where there is none (glass pages). */
+/** The browser toolbar's height on a board page (`--kb-toolbar-height`, frame.css), in px; 0 where there is none (glass pages).
+ * It is set in rem, so it follows the player's text size; a rem value is resolved against the root's computed font size. */
 export function toolbarHeight(): number {
-  const h = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb-toolbar-height'));
-  return Number.isFinite(h) && h > 0 ? h : 0;
+  const root = getComputedStyle(document.documentElement);
+  const value = root.getPropertyValue('--kb-toolbar-height').trim();
+  const h = parseFloat(value);
+  if (!Number.isFinite(h) || h <= 0) return 0;
+  if (!value.endsWith('rem')) return h;
+  const rootSize = parseFloat(root.fontSize);
+  return h * (Number.isFinite(rootSize) && rootSize > 0 ? rootSize : 16);
 }
 
 export function placePopover({ button, container, size, viewport, hudTop, gap = 4, margin = 4 }: PlaceInput): Placement {

@@ -234,7 +234,7 @@ describe('the toolbar\'s stacking, read from the stylesheets', () => {
   });
 
   test('the frame pads the page by the toolbar\'s height and sets it on the root', () => {
-    expect(frame).toMatch(/:root:has\(\.kb-tb\)\s*\{[^}]*--kb-toolbar-height:\s*30px/u);
+    expect(frame).toMatch(/:root:has\(\.kb-tb\)\s*\{[^}]*--kb-toolbar-height:\s*1\.875rem/u);
     expect(frame).toMatch(/:root:has\(\.kb-tb\)\s*\{[^}]*scroll-padding-top:\s*calc\(var\(--kb-toolbar-height\) \+ 8px\)/u);
     expect(frame).toMatch(/\.kb-frame\s*\{[^}]*padding-top:\s*var\(--kb-toolbar-height, 0px\)/u);
   });

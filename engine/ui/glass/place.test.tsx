@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'vitest';
-import { placePopover, type Box } from './place.ts';
+import { placePopover, toolbarHeight, type Box } from './place.ts';
 
 const box = (left: number, top: number, width: number, height: number): Box => ({ left, top, right: left + width, bottom: top + height });
 /* A 1000x500 window whose HUD starts at y=450, a popover 300 wide and 200 tall, and a 4px gap and margin. */
@@ -16,6 +16,19 @@ describe('placing the desktop popover', () => {
     /* Above the button it has 30px less room. */
     const crowded = { ...base, hudTop: 300, size: { width: 300, height: 400 }, container: box(20, 200, 900, 40), button: box(20, 200, 60, 20) };
     expect(placePopover(crowded).maxHeight).toBe(200 - 4 - 34);
+  });
+
+  test('a rem toolbar height is resolved against the root font size, so it follows the player\'s text size', () => {
+    document.documentElement.style.setProperty('--kb-toolbar-height', '1.875rem');
+    const root = document.documentElement.style;
+    root.fontSize = '32px';
+    try {
+      expect(toolbarHeight()).toBe(60);
+      root.fontSize = '16px';
+      expect(toolbarHeight()).toBe(30);
+    } finally {
+      root.removeProperty('font-size');
+    }
   });
 
   test('goes below the button when it fits above the HUD', () => {

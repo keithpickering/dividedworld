@@ -2,7 +2,8 @@
  * The browser toolbar (Toolbar.tsx; docs/plans/2026-12-06-browser-toolbar-design.md, section 2): a 2003 browser's classic strip fixed to the
  * top of the board, built on the meter's tokens (--kb-meter-face, -lo, -hi, -dark, -fill) and the page's --kb-bg and --kb-fg. Narrower, the
  * words come off the buttons, then the zone and the middle buttons, then the status pane's words; the meter and the Address stay.
- * Frame.css sets --kb-toolbar-height on the root (Task 5); the fallback is the same 30px.
+ * Frame.css sets --kb-toolbar-height on the root (Task 5); the fallback is the same 1.875rem. Its sizes are rem, like its type, so the row, wells and buttons grow with
+ * the player's text size; the throbber box and the meter stay fixed and are centered in the row.
  */
 /* world: board */
 .kb-tb {
@@ -16,7 +17,7 @@
    * cursor (60) and its drips (50), fixed, pointer-events none, so they paint over the toolbar and press nothing.
    */
   z-index: 25;
-  height: var(--kb-toolbar-height, 30px);
+  height: var(--kb-toolbar-height, 1.875rem);
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -31,15 +32,15 @@
 .kb-tb * { box-sizing: border-box; }
 .kb-tb-group { display: contents; }
 /* The grip, the ridge a 2003 toolbar band was dragged by. */
-.kb-tb-grip { flex: none; width: 3px; height: 20px; margin: 0 3px 0 1px; border: 1px solid; border-color: var(--kb-meter-hi) var(--kb-meter-lo) var(--kb-meter-lo) var(--kb-meter-hi); }
-.kb-tb-sep { flex: none; width: 2px; height: 20px; margin: 0 3px; border-left: 1px solid var(--kb-meter-lo); border-right: 1px solid var(--kb-meter-hi); }
+.kb-tb-grip { flex: none; width: 3px; height: 1.25rem; margin: 0 3px 0 1px; border: 1px solid; border-color: var(--kb-meter-hi) var(--kb-meter-lo) var(--kb-meter-lo) var(--kb-meter-hi); }
+.kb-tb-sep { flex: none; width: 2px; height: 1.25rem; margin: 0 3px; border-left: 1px solid var(--kb-meter-lo); border-right: 1px solid var(--kb-meter-hi); }
 .kb-tb-btn {
   flex: none;
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  height: 24px;
-  min-width: 24px;
+  height: 1.5rem;
+  min-width: 1.5rem;
   padding: 0 4px;
   background: transparent;
   color: inherit;
@@ -47,7 +48,7 @@
   border: 1px solid transparent;
   cursor: default;
 }
-.kb-tb-btn svg { width: 16px; height: 16px; filter: grayscale(1) contrast(.9); }
+.kb-tb-btn svg { width: 1rem; height: 1rem; filter: grayscale(1) contrast(.9); }
 .kb-tb-btn:hover, .kb-tb-btn:focus-visible { border-color: var(--kb-meter-hi) var(--kb-meter-lo) var(--kb-meter-lo) var(--kb-meter-hi); outline: none; }
 .kb-tb-btn:hover svg, .kb-tb-btn:focus-visible svg { filter: none; }
 .kb-tb-btn:focus-visible { outline: 1px dotted currentColor; outline-offset: -4px; }
@@ -59,18 +60,18 @@
 /* A sunken well: the Address field, the status pane and the zone pane are all drawn as one. */
 .kb-tb-well { border: 1px solid; border-color: var(--kb-meter-lo) var(--kb-meter-hi) var(--kb-meter-hi) var(--kb-meter-lo); box-shadow: inset 1px 1px 0 var(--kb-meter-dark); }
 .kb-tb-addr-label { padding: 0 4px 0 2px; }
-.kb-tb-addr { flex: 3 1 22em; min-width: 8em; display: flex; align-items: center; height: 22px; background: var(--kb-bg); padding: 0 0 0 3px; gap: 3px; margin: 0; }
-.kb-tb-addr svg { flex: none; width: 16px; height: 16px; }
+.kb-tb-addr { flex: 3 1 22em; min-width: 8em; display: flex; align-items: center; height: 1.375rem; background: var(--kb-bg); padding: 0 0 0 3px; gap: 3px; margin: 0; }
+.kb-tb-addr svg { flex: none; width: 1rem; height: 1rem; }
 .kb-tb-addr input { flex: 1; min-width: 0; height: 100%; border: 0; padding: 0 2px; background: transparent; color: var(--kb-fg); font: inherit; }
 .kb-tb-addr input:focus { outline: none; }
 .kb-tb-addr input::selection { background: var(--kb-meter-fill); color: #fff; }
 .kb-tb-addr:focus-within { outline: 1px dotted var(--kb-fg); outline-offset: 1px; }
-.kb-tb-status { flex: 2 1 20em; min-width: 0; height: 22px; display: flex; align-items: center; gap: 4px; padding: 0 4px; }
+.kb-tb-status { flex: 2 1 20em; min-width: 0; height: 1.375rem; display: flex; align-items: center; gap: 4px; padding: 0 4px; }
 .kb-tb-status-text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.kb-tb-status-text svg { width: 14px; height: 14px; vertical-align: -3px; margin-right: 3px; }
+.kb-tb-status-text svg { width: .875rem; height: .875rem; vertical-align: -3px; margin-right: 3px; }
 .kb-tb .kb-meter { width: 104px; height: 14px; }
-.kb-tb-zone { flex: none; height: 22px; display: flex; align-items: center; gap: 4px; padding: 0 6px; white-space: nowrap; }
-.kb-tb-zone svg { width: 14px; height: 14px; }
+.kb-tb-zone { flex: none; height: 1.375rem; display: flex; align-items: center; gap: 4px; padding: 0 6px; white-space: nowrap; }
+.kb-tb-zone svg { width: .875rem; height: .875rem; }
 
 @media (max-width: 1100px) { .kb-tb-label { display: none; } }
 @media (max-width: 860px) {
@@ -86,7 +87,7 @@
 
 /* The Address's ▾ and its list of recent pages (AddressField). The list drops below the well, on the board's own tokens. */
 .kb-tb-addr { position: relative; }
-.kb-tb-drop { flex: none; height: 100%; width: 16px; padding: 0; border: 1px solid transparent; background: var(--kb-meter-face); color: inherit; font: inherit; line-height: 1; cursor: default; }
+.kb-tb-drop { flex: none; height: 100%; width: 1rem; padding: 0; border: 1px solid transparent; background: var(--kb-meter-face); color: inherit; font: inherit; line-height: 1; cursor: default; }
 .kb-tb-drop:hover, .kb-tb-drop:focus-visible { border-color: var(--kb-meter-hi) var(--kb-meter-lo) var(--kb-meter-lo) var(--kb-meter-hi); outline: none; }
 .kb-tb-drop:focus-visible { outline: 1px dotted currentColor; outline-offset: -3px; }
 .kb-tb-drop[aria-expanded='true'] { border-color: var(--kb-meter-lo) var(--kb-meter-hi) var(--kb-meter-hi) var(--kb-meter-lo); }

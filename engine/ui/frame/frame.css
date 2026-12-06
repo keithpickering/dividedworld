@@ -19,10 +19,11 @@
 /*
  * The browser toolbar (Toolbar.tsx) is fixed to the window's top, so the page under it is padded by its height, and anchors and focus scroll
  * clear of it. Anything sticky on a board page sticks below it (var(--kb-toolbar-height, 0px)). Set on the root only where a toolbar is drawn,
- * so a page with none (the glass's own shell) keeps its top.
+ * so a page with none (the glass's own shell) keeps its top. It is in rem, so the row grows with the player's text size
+ * (the toolbar's type is rem too) and nothing in it clips at 200%; 1.875rem is 30px at the default size.
  */
 :root:has(.kb-tb) {
-  --kb-toolbar-height: 30px;
+  --kb-toolbar-height: 1.875rem;
   scroll-padding-top: calc(var(--kb-toolbar-height) + 8px);
 }
 
