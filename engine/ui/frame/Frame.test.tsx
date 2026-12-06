@@ -217,11 +217,17 @@ describe('the toolbar\'s stacking, read from the stylesheets', () => {
    * is added to this list on purpose, with the owner's say.
    */
   const aboveTheHud: readonly (readonly [string, string])[] = [
-    ['instances/divided-world/ui/its-curtains/curtains.css', '.dw-confetti'],
     ['instances/divided-world/cards/whoops/whoops.css', '.kb-whoops-cursor'],
     ['instances/divided-world/cards/whoops/whoops.css', '.kb-whoops-drips'],
   ];
+  /* The confetti's canvas places itself with an inline style, not a stylesheet (confetti.ts, `throwConfetti`; its own test holds that the style is applied), so its z-index is read from that style. */
+  const confettiZ = (): number => {
+    const z = /'dw-confetti'[\s\S]*?zIndex:\s*'(-?\d+)'/u.exec(css('instances/divided-world/ui/its-curtains/confetti.ts'));
+    if (!z) throw new Error('no inline z-index on the confetti canvas in confetti.ts');
+    return Number(z[1]);
+  };
   test('the effects that fall over the toolbar are the Layering exceptions: Its Curtains\' confetti and Whoops!\'s cursor and drips, each above the HUD', () => {
+    expect(confettiZ(), '.dw-confetti').toBeGreaterThan(zOf(frame, '.kb-hud'));
     for (const [file, selector] of aboveTheHud) expect(zOf(css(file), selector), selector).toBeGreaterThan(zOf(frame, '.kb-hud'));
   });
   test('the toolbar is under the glass that shows over the board: the modal overlay (.kb-overlay), the sheet (.kb-sheet) and the float (.kb-float)', () => {
