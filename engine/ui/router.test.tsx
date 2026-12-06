@@ -781,9 +781,9 @@ describe('an account change while a page is shown or opening', () => {
       expect(localStorage.getItem('kb-recent')).toBe('1');
       expect(localStorage.getItem('kb-splash-board')).toBe('1');
     });
-    test('a session that resolves signed out on load (it expired while the tab was closed) clears both, and nothing else', () => {
+    test('a session that resolves signed out on load (it expired while the tab was closed) clears the board flag only, and nothing else', () => {
       mount(manualLoader().load, { account: null });
-      expect(localStorage.getItem('kb-recent')).toBeNull();
+      expect(localStorage.getItem('kb-recent')).toBe('1');
       expect(localStorage.getItem('kb-splash-board')).toBeNull();
       expect(localStorage.getItem('kb-keep')).toBe('1');
     });

@@ -286,9 +286,15 @@ interface Known {
   session: Promise<Session> | null;
   live: Session | null;
   settings: ScreenSettings | null;
+  /** The signed-out stand-in a failed session read became (by identity), so that "could not tell" is not read as "signed out". */
+  unread: Session | null;
 }
 
-const sessionOnce = (api: KayfaApi, known: Known): Promise<Session> => (known.session ??= api.session().catch((): Session => ({ signedIn: false, account: null, bar: null, conductAccepted: true })));
+const sessionOnce = (api: KayfaApi, known: Known): Promise<Session> => (known.session ??= api.session().catch((): Session => {
+  const stand: Session = { signedIn: false, account: null, bar: null, conductAccepted: true };
+  known.unread = stand;
+  return stand;
+}));
 
 /**
  * The first page draws once (the forum-load plan, Tasks 12 and 13, and the design, section 3): boot and the estimate start together once
@@ -314,7 +320,8 @@ function Booted({ api, known, first, children }: { readonly api: KayfaApi; reado
   const [boot, setBoot] = useState<Boot | null>(first);
   /* The loaders ask the session as it is now: set before the router is told of an account that changed, which reads the page again. */
   useLayoutEffect(() => { known.live = session; }, [known, session]);
-  useRouterAccount(session.account);
+  /* A session the read failed on is not known to be signed out (a signed-in player reloading offline), so the router is told nothing yet. */
+  useRouterAccount(session === known.unread ? undefined : session.account);
   useEffect(() => {
     if (!session.signedIn) { if (boot !== null) setBoot(null); return; }
     if (boot !== null && boot.account === session.account) return;
@@ -356,7 +363,7 @@ export function App({ api }: { readonly api: KayfaApi }) {
   const [first, setFirst] = useState<FirstLoad | null>(null);
   const [failed, setFailed] = useState<DisplayFailure | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const known = useRef<Known>({ session: null, live: null, settings: null });
+  const known = useRef<Known>({ session: null, live: null, settings: null, unread: null });
   const routes = useMemo(() => routesFor({
     api,
     signedIn: () => known.current.live?.signedIn ?? sessionOnce(api, known.current).then((s) => s.signedIn),
@@ -371,7 +378,7 @@ export function App({ api }: { readonly api: KayfaApi }) {
     void firstLoad(api, known.current).then((f) => { clearTimeout(limit); if (live) { known.current.settings = f.settings; setFirst(f); } }, (error: unknown) => { clearTimeout(limit); if (live) setFailed(failureKind(error)); });
     return () => { live = false; clearTimeout(limit); };
   }, [api, attempt]);
-  const retry = useCallback(() => { known.current.session = null; setFirst(null); setAttempt((n) => n + 1); }, []);
+  const retry = useCallback(() => { known.current.session = null; known.current.unread = null; setFirst(null); setAttempt((n) => n + 1); }, []);
   const initial: PlayerInitial | null = first ? { session: first.session, boot: first.boot, estimate: first.estimate, ...(first.estimateLater ? { estimateLater: first.estimateLater } : {}) } : null;
   return (
     <RouterProvider onMove={keepPlace}>
