@@ -93,11 +93,11 @@ function redeal(k: Kept, i: number, random: () => number): string {
 }
 
 /** The reader's set: what they kept, with the false stations laid again if the instance now has a different number of them, or a fresh one. */
-function startOf(kept: Kept | null, cfg: Config): Kept {
-  if (!kept) return fresh(Math.random, cfg.channels, cfg, KEYS);
-  const channels = kept.channels.length === cfg.channels ? kept.channels : placeChannels(cfg.channels, kept.station, Math.random);
+function startOf(kept: Kept | null, cfg: Config, random: () => number): Kept {
+  if (!kept) return fresh(random, cfg.channels, cfg, KEYS);
+  const channels = kept.channels.length === cfg.channels ? kept.channels : placeChannels(cfg.channels, kept.station, random);
   /* What is missing, or no longer in the library, is dealt; what is kept stays. */
-  const dealt = deal(cfg.channels, KEYS, Math.random, kept.deal);
+  const dealt = deal(cfg.channels, KEYS, random, kept.deal);
   const same = channels === kept.channels && dealt.length === kept.deal.length && dealt.every((k, i) => k === kept.deal[i]);
   return same ? kept : { ...kept, channels, deal: dealt };
 }
@@ -120,13 +120,13 @@ export function TuneItOutCover({ plays, cover, released, release, moment }: Cove
  * (docs/plans/2026-11-16-playable-moments-design.md, section 8).
  */
 export function TvSet({ play, cover, released, release, forgets = false }: { readonly play: CardPlay; readonly cover: RowCover; readonly released: boolean; readonly release: CoverProps['release']; readonly forgets?: boolean }) {
-  const { settings } = useKayfa();
+  const { settings, chance } = useKayfa();
   const cfg = useMemo(() => settingsOf(settings.cardSettings), [settings.cardSettings]);
   const reduced = useFeel() === null;
   const memory = useMemo(() => (forgets ? FORGETS : readerMemory(play.id, parseKept)), [play.id, forgets]);
   /* A reader released when the set mounts is never covered; one released by this set's own lock stays to finish the reveal. */
   const through = useRef(released).current;
-  const [kept, setKept] = useState<Kept>(() => startOf(memory.get(), cfg));
+  const [kept, setKept] = useState<Kept>(() => startOf(memory.get(), cfg, chance.random));
   const [phase, setPhase] = useState<Phase>('tuning');
   const [surge, setSurge] = useState(false);
   const [view, setView] = useState(0);
@@ -263,7 +263,7 @@ export function TvSet({ play, cover, released, release, forgets = false }: { rea
   const slipStation = (i: number): void => {
     const k = live.current.kept;
     for (const at of [...positions.current.keys()]) if (at.startsWith(`${i}:`)) positions.current.delete(at);
-    setKept({ ...k, channels: k.channels.map((c, j) => (j === i ? slip(c, k.station, Math.random) : c)), deal: k.deal.map((d, j) => (j === i ? redeal(k, j, Math.random) : d)) });
+    setKept({ ...k, channels: k.channels.map((c, j) => (j === i ? slip(c, k.station, chance.random) : c)), deal: k.deal.map((d, j) => (j === i ? redeal(k, j, chance.random) : d)) });
     setSurge(true);
     later(SURGE_MS, () => setSurge(false));
   };

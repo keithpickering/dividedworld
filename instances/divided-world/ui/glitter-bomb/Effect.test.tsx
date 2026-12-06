@@ -10,10 +10,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { StrictMode } from 'react';
-import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render as renderPlain, type RenderOptions } from '@testing-library/react';
+import type { ReactElement, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Act } from '../../../../engine/ui/data/api.ts';
 import type { CardPlay, EffectProps } from '../../../../engine/ui/cards/types.ts';
+import { seededChance, type Chance } from '../../../../engine/ui/chance.ts';
+import { KayfaProvider, type Kayfa } from '../../../../engine/ui/context.tsx';
 import { light as pageLight } from '../../../../engine/ui/shine/light.ts';
 import { probe, SPAN_MARGIN } from '../../../../engine/ui/shine/loop.ts';
 import { boardStoryIds } from '../../../../e2e/board-stories.ts';
@@ -53,6 +56,11 @@ const drawBurst = vi.mocked(flakesModule.drawBurst);
 const release = vi.mocked(flakesModule.release);
 const landAll = vi.mocked(flakesModule.landAll);
 const dropLoose = vi.mocked(flakesModule.dropLoose);
+
+/* The effect reads its draws from the context's chance: a fresh seeded one for each test, so a test that wants a different seed sets this. */
+let chance: Chance = seededChance('glitter-test');
+const withChance = ({ children }: { children: ReactNode }) => <KayfaProvider value={{ chance } as unknown as Kayfa}>{children}</KayfaProvider>;
+const render = (ui: ReactElement, options?: RenderOptions) => renderPlain(ui, { wrapper: withChance, ...options });
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const read = (p: string) => fs.readFileSync(path.resolve(here, p), 'utf8');
@@ -127,6 +135,7 @@ beforeEach(() => {
   document.documentElement.removeAttribute('data-kb-effects');
   vi.mocked(bandFor).mockReset();
   vi.mocked(bandFor).mockImplementation(() => ({ lo: 0.59, hi: 1, board: 'light', bright: false }));
+  chance = seededChance('glitter-test');
   for (const f of [makeFlakes, burst, drawBurst, release, landAll, dropLoose, flakesModule.stepBurst as ReturnType<typeof vi.fn>]) f.mockClear();
   Object.values(spies).forEach((s) => s.mockClear());
   flakesModule.burstProbe.reset();
@@ -876,5 +885,23 @@ describe('Glitter Bomb under a redrawn post', () => {
     frames(2);
     expect(under()).not.toBeNull();
     expect(makeFlakes).toHaveBeenCalled();
+  });
+});
+
+describe('the draw comes from the context\'s chance', () => {
+  test('two mounts with chances seeded alike are given the same seed; another seed gives another', () => {
+    const seedOf = (name: string): string => {
+      makeFlakes.mockClear();
+      chance = seededChance(name);
+      const view = render(<GlitterBombEffect {...props()} />);
+      see(1); frames(2);
+      const seed = makeFlakes.mock.calls[0]![0].seed as string;
+      view.unmount();
+      return seed;
+    };
+    const a = seedOf('same');
+    expect(a).toMatch(/^g1:p1:[0-9a-z]+$/u);
+    expect(seedOf('same')).toBe(a);
+    expect(seedOf('another')).not.toBe(a);
   });
 });

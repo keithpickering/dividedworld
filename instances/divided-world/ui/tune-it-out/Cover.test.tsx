@@ -7,7 +7,8 @@ import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { CardPlay, RowCover } from '../../../../engine/ui/cards/types.ts';
-import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
+import { renderInWorld as renderIn, type WorldOptions } from '../../../../engine/ui/test-world.tsx';
+import { seededChance } from '../../../../engine/ui/chance.ts';
 import { readerMemory } from '../../../../engine/ui/cards/reader-memory.ts';
 import { LIBRARY } from './channels.ts';
 import { useRef } from 'react';
@@ -20,6 +21,10 @@ import { instance } from '../../index.ts';
 import { instanceUi } from '../index.ts';
 import { TuneItOutCover, TvSet } from './Cover.tsx';
 import { REVEAL_MS } from './Cover.tsx';
+
+/* The cover draws from the context's chance. By default a seeded one; a test that wants the dice to land somewhere sets `dice`. */
+let dice: () => number = seededChance('tune-it-out-test').random;
+const renderInWorld: typeof renderIn = (element, options = {} as WorldOptions) => renderIn(element, { chance: { random: () => dice(), seed: () => 0 }, ...options });
 
 const hub = vi.hoisted(() => ({ handles: [] as { key: string; id: string; setGain: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn>; el?: unknown; caption?: unknown }[], draw: vi.fn() }));
 vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => {
@@ -87,6 +92,7 @@ const hold = () => screen.getByRole('slider', { name: 'Vertical hold' });
 const now = (el: HTMLElement) => Number(el.getAttribute('aria-valuenow'));
 
 beforeEach(() => {
+  dice = seededChance('tune-it-out-test').random;
   forget();
   observers.length = 0;
   hub.handles.length = 0;
@@ -276,7 +282,7 @@ describe('what a reader keeps', () => {
   test('a station is chosen at random for each reader, and kept with the dials and the channels in their browser', () => {
     forget();
     let n = 0;
-    vi.spyOn(Math, 'random').mockImplementation(() => ((n += 1) * 0.37) % 1);
+    dice = () => ((n += 1) * 0.37) % 1;
     renderInWorld(<TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} />);
     const first = kept()!;
     cleanup();
@@ -286,6 +292,19 @@ describe('what a reader keeps', () => {
     expect(first.station).not.toEqual(second.station);
     expect(first.channels).toHaveLength(3);
     expect(first.dials).toEqual({ x: expect.any(Number), y: expect.any(Number) });
+  });
+
+  test('with a chance seeded alike, two readers are dealt the same station, channels and keys; another seed deals otherwise', () => {
+    const dealtBy = (name: string) => {
+      forget();
+      renderInWorld(<TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} />, { chance: seededChance(name) });
+      const got = kept()!;
+      cleanup();
+      return { station: got.station, channels: got.channels, deal: got.deal };
+    };
+    const a = dealtBy('same');
+    expect(dealtBy('same')).toEqual(a);
+    expect(dealtBy('another')).not.toEqual(a);
   });
 
   test('a kept deal with a non-string in it keeps the other stations\' keys where they were, and redeals only that one', () => {
@@ -411,7 +430,7 @@ describe('the channels', () => {
   test('a channel plays its segment and then the signal slips: its station moves away from the post\'s, and the dials are left on static', () => {
     vi.useFakeTimers();
     /* The dice put it at the far corner, so that the picture it leaves is not another one's. */
-    vi.spyOn(Math, 'random').mockReturnValue(0.9);
+    dice = () => 0.9;
     show({ dials: { x: 0.2, y: 0.8 }, channels: [{ x: 0.2, y: 0.8 }], deal: ['d'], settings: { 'tuneItOut.segmentMs': 5000 } });
     act(() => { vi.advanceTimersByTime(4900); });
     expect(kept()!.channels[0]).toEqual({ x: 0.2, y: 0.8 });
@@ -446,7 +465,7 @@ describe('the deal', () => {
 
   test('a slip deals that station a fresh key, one not on the set while the library has a spare', () => {
     vi.useFakeTimers();
-    vi.spyOn(Math, 'random').mockReturnValue(0.9);
+    dice = () => 0.9;
     show({ dials: { x: 0.2, y: 0.8 }, channels: [{ x: 0.2, y: 0.8 }], deal: ['d'], settings: { 'tuneItOut.segmentMs': 5000 } });
     expect(kept()!.deal).toEqual(['d']);
     act(() => { vi.advanceTimersByTime(5100); });
@@ -743,7 +762,7 @@ describe('a clip on the set', () => {
 
   test('its end, while tuning, slips the station and surges the snow, and the timer never slips a clip', () => {
     vi.useFakeTimers();
-    vi.spyOn(Math, 'random').mockReturnValue(0.9);
+    dice = () => 0.9;
     const { container } = show({ ...ON_A, settings: { 'tuneItOut.segmentMs': 5000 } });
     near(true);
     act(() => { vi.advanceTimersByTime(20000); });
@@ -769,7 +788,7 @@ describe('a clip on the set', () => {
     expect(t).toBe(7.5);
     t = 9;
     fireEvent.pause(video(container));
-    vi.spyOn(Math, 'random').mockReturnValue(0);
+    dice = () => 0;
     fireEvent.ended(video(container));
     t = 0;
     near(false);
@@ -931,7 +950,7 @@ describe('a clip on the set', () => {
 
     test('it still plays, sounds, follows its cues by timeupdate alone, and slips at its end', async () => {
       srtWith(SRT);
-      vi.spyOn(Math, 'random').mockReturnValue(0.9);
+      dice = () => 0.9;
       const { container } = show({ ...ON_A });
       ratio(1);
       near(true);

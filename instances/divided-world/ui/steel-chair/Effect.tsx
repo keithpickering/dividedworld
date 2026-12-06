@@ -3,7 +3,7 @@
  * chair is thrown at the post from any direction, dents it (the words bend into a displacement filter's dent, shaded over them), shakes it
  * once and falls to the floor as a rigid box (body.ts), where it tips, slides and sleeps. Up to three at once, each its own throw 0.35 s
  * of the world's own time after the last (see Frames). Nothing is seeded, saved or sent: each run draws its throws from a generator seeded
- * freshly from the reader's own screen (`crypto.getRandomValues`), so every run and every reader sees a different one, and the effect reads neither who wrote the post nor who
+ * freshly from the context's chance (`useKayfa().chance.seed()`: real chance on a player's screen, a seeded source in tests and the end-to-end build), so every run and every reader sees a different one, and the effect reads neither who wrote the post nor who
  * played the card. A play's moment (`moment`) is the live run: the engine hands it the plays as they stood at the moment's time, and the post
  * is thrown at as a live post's is, but its plays' ends are not judged (a moment draws every play handed).
  *
@@ -92,6 +92,7 @@
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { useSound } from '../../../../engine/ui/audio/sound.ts';
+import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { useGameSound } from '../../../../engine/ui/audio/useGameSound.ts';
 import { bodyBox, bodyOf, placeLayer, sameBox, setBend, wordsBoxOf, type Bend, type BodyBox } from '../../../../engine/ui/cards/body.ts';
 import { endsWords } from '../../../../engine/ui/cards/marks.ts';
@@ -177,13 +178,6 @@ export const LATE_MS = 120;
 /** How many of Steel Chair's sounds may sound at once on the page; a newer one fades out the oldest past this (docs/plans/2026-11-20-sound-stack-design.md, 2.6). */
 export const VOICES = 6;
 const GROUP = 'steel-chair';
-
-/** A fresh seed from the reader's own screen: nothing about who they are, only what makes one run differ from the next. */
-const freshSeed = (): number => {
-  const c = globalThis.crypto;
-  if (c?.getRandomValues) return c.getRandomValues(new Uint32Array(1))[0]!;
-  return Math.floor(Math.random() * 2 ** 32);
-};
 
 /**
  * The one ref callback kept in `cache` for `key`: it stores the node when attached, and drops its entry (and itself) when the node is gone.
@@ -324,6 +318,8 @@ function Bare({ show, children }: { show: EffectProps['show']; children: EffectP
 }
 
 function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory; now: number }) {
+  /* A fresh seed for each run: nothing about who the reader is, only what makes one run differ from the next. */
+  const { chance } = useKayfa();
   const { live, show, met, children, memory, now, covered } = props;
   const inMoment = props.moment !== null;
   const reduced = useMotionReduced();
@@ -779,7 +775,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       if (box.w <= 0 || box.h <= 0) { watchSize(); return; }
       running = true;
       loud = !reduced;
-      const seed = freshSeed();
+      const seed = chance.seed();
       lidSeed = seed;
       rand = rng(seed);
       soundRand = rng(seedOfIds([String(seed), 'settle']));

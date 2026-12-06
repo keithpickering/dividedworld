@@ -26,7 +26,7 @@
  * mount, and is no dependency of the effect: a post on screen when the week ends gets `kept` from the engine mid-life and must not be
  * built again (its glitter would jump to a new load's seed), so it keeps what it shows and the next load draws it settled.
  *
- * The seed is `${play.id}:${post.id}`, both public, then a draw made for this mount (`loadSeed`), so each load's burst goes off
+ * The seed is `${play.id}:${post.id}`, both public, then a draw made for this mount (`chance.seed()`), so each load's burst goes off
  * from its own spot and leaves its own glitter, and two posts of one character differ; the mount keeps it, so a post that
  * leaves view and returns shows the same glitter.
  * Nothing here reads who owns a post, who played on it, or any class. The page's one loop (loop.ts) draws the post only while
@@ -64,6 +64,7 @@
  */
 import { useEffect, useMemo, useRef } from 'react';
 import { motionReduced, useMotionReduced } from '../../../../engine/ui/appearance.ts';
+import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { GroundLayer, type Sparkle } from '../../../../engine/ui/cards/ground.tsx';
 import type { EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { seeded } from '../seeded.ts';
@@ -88,14 +89,8 @@ const ORIGIN_ZONE = '-20% 0px -20% 0px';
 /** How long, by the loop's clock, the burst point must stay there first. */
 const ARM_MS = 300;
 
-/** This mount's own draw: nothing about a reader, only what makes one load's glitter differ from the next. */
-const loadSeed = (): string => {
-  const c = globalThis.crypto;
-  if (c?.getRandomValues) return c.getRandomValues(new Uint32Array(1))[0]!.toString(36);
-  return Math.floor(Math.random() * 2 ** 32).toString(36);
-};
-
 export function GlitterBombEffect({ post, plays, kept, covered, redrawn, children }: EffectProps) {
+  const { chance } = useKayfa();
   const host = useRef<HTMLDivElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const under = useRef<HTMLCanvasElement>(null);
@@ -122,7 +117,8 @@ export function GlitterBombEffect({ post, plays, kept, covered, redrawn, childre
     const el = host.current, face = surface.current, below = under.current, lit = flash.current, above = over.current, spot = mark.current;
     if (!el || !face || !below || !lit || !above || !spot) return;
     /* This mount's glitter: its own burst point and resting places, kept until it unmounts. */
-    const drawn = `${seed}:${loadSeed()}`;
+    /* This mount's own draw: nothing about a reader, only what makes one load's glitter differ from the next. */
+    const drawn = `${seed}:${chance.seed().toString(36)}`;
     /* The flakes a pointer took off this post during the mount (engine/ui/shine/flakes.ts `take`): a build from the seed leaves them out,
        so a post that leaves view and returns shows the gaps a sweep left (docs/plans/2026-11-21-glitter-hands-plan.md). */
     const taken = new Set<string>();

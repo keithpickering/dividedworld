@@ -1585,7 +1585,7 @@ describe('the body\'s box', () => {
       expect(modes().at(-1)).toBe('sponge');
       act(() => (shown.at(-1)!.controls[1] as Extract<KitControl, { kind: 'choose' }>).choose('ink'));
       move(cell, [0.001, 0.001]);
-      expect(over.mock.calls.at(-1)!.slice(2)).toEqual(['pen', COLORS[1]]);
+      expect(over.mock.calls.at(-1)!.slice(2, 4)).toEqual(['pen', COLORS[1]]);
     });
 
     test('is kept while a stroke is under way, and pressed and released with the pointer', () => {

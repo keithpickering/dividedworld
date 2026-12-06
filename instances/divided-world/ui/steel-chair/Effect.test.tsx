@@ -17,6 +17,7 @@ import { viewProblems } from '../../../../engine/ui/cards/lens-words.ts';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
 import type { Act } from '../../../../engine/ui/data/api.ts';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
+import { seededChance } from '../../../../engine/ui/chance.ts';
 import { bodies, cornersOf, DEPTH, HALF } from './body.ts';
 import { canPiecesOf, depthOf, drawn, FLOOR_DEPTH, GIVE, INSET, K, ladderPiecesOf, piecesFor, project, roomHeightOf, Z_FRONT } from './chair.ts';
 import { objectOf } from './objects.ts';
@@ -169,7 +170,7 @@ function Host({ o }: { o: Options }) {
   if (o.wrapped === 'area') return <div className="kb-act-main" data-kb-content-area><div className="kb-origin-area" data-kb-content-area>{inner}</div></div>;
   return <div className="kb-act-main" data-kb-content-area>{inner}</div>;
 }
-const mount = (o: Options = {}) => renderInWorld(<Host o={o} />);
+const mount = (o: Options = {}) => renderInWorld(<Host o={o} />, { chance: chair });
 const lastView = (): CardView => made.show.mock.calls.filter((c) => c[0] !== null).at(-1)![0]!;
 const sheet = readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'steel-chair.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
 /** The text inside the braces of the first at-rule that starts with `head`, or null (braces matched, so nested rules are inside it), and the sheet with that at-rule taken out. */
@@ -237,7 +238,7 @@ function expectOnFloor(group: HTMLElement, floor: number): void {
 }
 
 /*
- * Every run draws its throws from a generator seeded from `crypto.getRandomValues`. So that the file does not depend on luck, each test has
+ * Every run draws its throws from a generator seeded from the context's `chance.seed()`. So that the file does not depend on luck, each test has
  * the same sequence of seeds (every run a test makes gets the next one, so two runs still differ), and a test that needs one throw pins it.
  */
 /** A seed for which sc1 and sc3 lie on the floor and not on sc2. It was 2 until the dent was sized and aimed in the height it may land in (Task 2) moved every throw: under that aim seed 2 lands sc3 on sc2, so sc3 falls when sc2 goes, and seed 4 is one where both lie on the floor. */
@@ -250,17 +251,14 @@ let seeds = 0;
 /** The seed the nth unpinned run gets. */
 const seedAt = (n: number) => Math.imul(n, 2654435761) >>> 0;
 let pinned: number | null = null;
+/** The context's chance for the mounts below: each run takes the pinned seed or the next in the sequence. */
+const chair = { random: () => 0.5, seed: () => pinned ?? seedAt(++seeds) };
 const pin = (seed: number | null) => { pinned = seed; };
 
 beforeEach(() => {
   hub.puffs = [];
   vi.useFakeTimers();
   queue = new Map(); nextFrame = 1; requested = 0; clock = 0; watching.length = 0; sized.length = 0; size = { h: 200 }; areaWidth = 300; shaking = false; wordsScale = 1; roomAdds = false; textRects = null; seeds = 0; pinned = null; hub.steps = 0; hub.world = null; hub.sleepAll = false;
-  const realRandom = crypto.getRandomValues.bind(crypto);
-  vi.spyOn(crypto, 'getRandomValues').mockImplementation(((a: ArrayBufferView) => {
-    if (a instanceof Uint32Array && a.length === 1) { a[0] = pinned ?? seedAt(++seeds); return a; }
-    return realRandom(a as Uint8Array);
-  }) as typeof crypto.getRandomValues);
   (Range.prototype as unknown as { getClientRects: (this: Range) => unknown }).getClientRects = function (this: Range) {
     if (textRects === null) return [];
     return this.startContainer.nodeType === Node.TEXT_NODE ? textRects.map((r) => rect(r.left, r.top, r.width, r.height)) : [rect(10, 8, 280, size.h - 16 - ROOM_HEIGHT)];
@@ -1109,7 +1107,7 @@ describe('when a run starts and ends', () => {
 
   test('under StrictMode (effects run, are cleaned up and run again) there is still one run: one chair, one hit sound, one met', () => {
     pin(PINNED_SEED);
-    renderInWorld(<StrictMode><Host o={{ plays: [play(1), play(2), play(3)] }} /></StrictMode>);
+    renderInWorld(<StrictMode><Host o={{ plays: [play(1), play(2), play(3)] }} /></StrictMode>, { chance: chair });
     run();
     expect(groups()).toHaveLength(3);
     expect(dents()).toHaveLength(3);
@@ -2199,5 +2197,25 @@ describe('a curtain over the post (covered)', () => {
     act(() => { hub.setCovered(false); });
     run();
     expect(groups()).toHaveLength(1);
+  });
+});
+
+describe('the draw comes from the context\'s chance', () => {
+  /** The points the bodies of one mount hit at, over a whole run, with a chance seeded by `seed`. */
+  const hitsWith = (seed: string): { id: number; at: { x: number; y: number } }[] => {
+    hub.hits = [];
+    const view = renderInWorld(<Host o={{}} />, { chance: seededChance(seed) });
+    run();
+    const got = hub.hits.map((h) => ({ id: h.id, at: { ...h.at } }));
+    view.unmount();
+    cleanup();
+    return got;
+  };
+
+  test('two mounts with chances seeded alike throw the same, and another seed throws otherwise', () => {
+    const a = hitsWith('same');
+    expect(a.length).toBeGreaterThan(0);
+    expect(hitsWith('same')).toEqual(a);
+    expect(hitsWith('another')).not.toEqual(a);
   });
 });
