@@ -27,7 +27,8 @@
   padding: 0 3px;
   background: var(--kb-meter-face);
   border-bottom: 1px solid var(--kb-meter-lo);
-  box-shadow: inset 0 1px 0 var(--kb-meter-hi), 0 1px 0 var(--kb-meter-hi);
+  /* Lit from the upper left, as every bevel on it is: a highlight inside the top edge, and the bottom edge stays in shadow, with no shine under it. */
+  box-shadow: inset 0 1px 0 var(--kb-meter-hi);
   font: var(--kb-size-chrome)/1 var(--kb-font-chrome);
   color: var(--kb-tb-black);
   /* The words sit on a light face in every theme, so the controls inside it (the Address's caret, the recent list's scrollbar) are drawn light too. */
@@ -88,8 +89,8 @@
   .kb-tb .kb-meter { width: 56px; }
   .kb-tb .kb-throbber { width: 32px; }
   /* Slid away by a scroll down (Toolbar.tsx); a load, focus inside or any scroll up brings it back. The page's scroll-padding-top is unchanged. */
-  /* Hidden, the bar keeps a deliberate 1px sliver of its own gray bottom edge (its border-bottom, --kb-meter-lo) so a reader sees there is a bar to bring back. The white outer line is dropped with it: it would sit at the top of the window as a near-white stripe, jarring on a dark theme. */
-  .kb-tb[data-kb-tb-hidden] { transform: translateY(calc(-100% + 1px)); box-shadow: inset 0 1px 0 var(--kb-meter-hi); }
+  /* Hidden, the bar keeps a deliberate 1px sliver of its own gray bottom edge (its border-bottom, --kb-meter-lo) so a reader sees there is a bar to bring back. */
+  .kb-tb[data-kb-tb-hidden] { transform: translateY(calc(-100% + 1px)); }
   /* The slide is for a device and a player that allow motion; otherwise it shows and hides without one. */
   @media (prefers-reduced-motion: no-preference) {
     :root:not([data-kb-motion="reduce"]) .kb-tb { transition: transform 0.18s; }

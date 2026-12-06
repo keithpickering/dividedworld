@@ -213,6 +213,7 @@ test.describe('in the dark theme', () => {
     await expect(page.locator('.kb-splash-tb')).toBeVisible();
     expect((await paint(page, '.kb-splash-tb')).background).toBe('rgb(212, 208, 200)');
     expect((await paint(page, '.kb-splash-tb')).color).toBe('rgb(0, 0, 0)');
+    expect(await page.locator('.kb-splash-tb').evaluate((el) => getComputedStyle(el).boxShadow), 'no white shine under the bar, as on the real toolbar').toBe('rgb(255, 255, 255) 0px 1px 0px 0px inset');
     expect((await paint(page, '.kb-splash-tb-addr')).background).toBe('rgb(255, 255, 255)');
     expect((await paint(page, '.kb-splash-tb-addr-text')).color).toBe('rgb(0, 0, 0)');
     expect((await paint(page, '.kb-splash-tb-status-text')).color).toBe('rgb(0, 0, 0)');

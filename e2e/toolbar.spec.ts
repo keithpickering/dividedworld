@@ -231,6 +231,9 @@ test.describe('in the dark theme', () => {
     expect(await color(page, '.kb-tb-zone', 'color')).toBe('rgb(0, 0, 0)');
     expect(await color(page, '.kb-tb .kb-meter', 'backgroundColor')).toBe('rgb(212, 208, 200)');
     expect(await page.locator('.kb-tb .kb-meter-fill').evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('rgb(10, 36, 106)');
+    /* Lit from the upper left: a white highlight inside its top edge, and below it only its gray bottom border, no white shine under the bar. */
+    expect(await page.locator('.kb-tb').evaluate((el) => getComputedStyle(el).boxShadow)).toBe('rgb(255, 255, 255) 0px 1px 0px 0px inset');
+    expect(await page.locator('.kb-tb').evaluate((el) => getComputedStyle(el).borderBottomColor)).toBe('rgb(128, 128, 128)');
     await address(page).focus();
     expect(await color(page, '.kb-tb-addr input', 'outlineColor'), 'the Address\'s focus ring is black on white').toBe('rgb(0, 0, 0)');
   });
