@@ -294,7 +294,7 @@ describe('the kick', () => {
     expect(strip()).toContain('blob:rest');
   });
 
-  test('the puff and the thud come at the impact frame, not before; the pieces are in the print\'s mud, take no pointer, are placed from the impact point and are gone by 600 ms', async () => {
+  test('the puff and the thud come at the impact frame, not before; the pieces are in the print\'s mud, take no pointer, are placed from the impact point and are gone by 550 ms', async () => {
     mount({ plays: [play({ handedOut: 1 })] });
     await flush();
     kicked(2);
@@ -318,7 +318,7 @@ describe('the kick', () => {
     expect(grit()).toHaveLength(0);
   });
 
-  test('the puff outlives the kick\'s last frame: still there 400 ms after the impact, over the rest frame, and gone by 600 ms', async () => {
+  test('the puff outlives the kick\'s last frame: still there 400 ms after the impact, over the rest frame, and gone by 550 ms', async () => {
     mount({ plays: [play({ handedOut: 1 })] });
     await flush();
     kicked(2);
@@ -330,6 +330,89 @@ describe('the kick', () => {
     expect(grit().length).toBeGreaterThan(0);
     await later(200);
     expect(grit()).toHaveLength(0);
+  });
+
+  test('a late impact point of a superseded kick shows no puff, and the newer kick shows its own', async () => {
+    mount({ plays: [play({ handedOut: 0 })] });
+    await flush();
+    let late: (p: { x: number; y: number } | null) => void = () => {};
+    aimed.mockImplementationOnce(() => new Promise((r) => { late = r; }));
+    kicked(1);
+    await flush();
+    await later(STEP * 4);
+    expect(aimed).toHaveBeenCalledTimes(1);
+    kicked(2);
+    await flush();
+    await act(async () => { late({ x: 0.9, y: 0.9 }); });
+    expect(grit()).toHaveLength(0);
+    await later(STEP * (manifest.sheets.kick2.impact! + 0.8));
+    expect(grit().length).toBeGreaterThan(0);
+    expect(grit()[0]!.style.left).toBe('25%');
+  });
+
+  test('a kick that arrives mid-kick ends on the newer stage and the old strip is released', async () => {
+    mount({ plays: [play({ handedOut: 0 })] });
+    await flush();
+    kicked(1);
+    await flush();
+    await later(STEP);
+    expect(sign().style.backgroundImage).toContain('blob:kick1');
+    kicked(2);
+    await flush();
+    expect(released).toHaveBeenCalledWith('km1', 1, 0, 'kick1');
+    await later(2000);
+    expect(frameOf()).toBe(2);
+    expect(strip()).toContain('blob:rest');
+  });
+
+  test('a sign that unmounts before the kick sheet answers releases it when it does', async () => {
+    mount({ plays: [play({ handedOut: 1 })] }); // the first asks are the rest strip's
+    await flush();
+    let answer: (u: string) => void = () => {};
+    asked.mockImplementation(() => new Promise((r) => { answer = r; }));
+    kicked(2);
+    cleanup();
+    await act(async () => { answer('blob:kick2'); });
+    expect(released).toHaveBeenCalledWith('km1', 2, 0, 'kick2');
+  });
+
+  test('an impact point that is not found puts the puff at the sign\'s middle', async () => {
+    aimed.mockImplementation(async () => null);
+    mount({ plays: [play({ handedOut: 1 })] });
+    await flush();
+    kicked(2);
+    await flush();
+    await later(STEP * (manifest.sheets.kick2.impact! + 0.8));
+    expect(grit().length).toBeGreaterThan(0);
+    expect(grit()[0]!.style.left).toBe(`${(manifest.center / manifest.frame.w) * 100}%`);
+    expect(grit()[0]!.style.top).toBe(`${(manifest.border / manifest.frame.h) * 100}%`);
+  });
+
+  test('a second puff restarts its animation: its pieces are new elements', async () => {
+    mount({ plays: [play({ handedOut: 0 })] });
+    await flush();
+    kicked(1);
+    await flush();
+    await later(STEP * 4);
+    const first = grit()[0]!;
+    kicked(2);
+    await flush();
+    await later(STEP * 4);
+    expect(grit()[0]).not.toBe(first);
+  });
+
+  test('toggling reduced motion mid-kick does not ask for the sounds again', async () => {
+    mount({ plays: [play({ handedOut: 1 })] });
+    await flush();
+    kicked(2);
+    await flush();
+    await later(STEP * (manifest.sheets.kick2.impact! + 0.8));
+    expect(hub.play).toHaveBeenCalledTimes(1);
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    await flush();
+    await later(1000);
+    expect(hub.play).toHaveBeenCalledTimes(1);
+    expect(frameOf()).toBe(2);
   });
 
   test('every kick asks for the thud and only the third for the rip, each once', async () => {

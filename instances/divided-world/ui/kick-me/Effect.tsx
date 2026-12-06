@@ -26,7 +26,7 @@
  * The kick (Task 7; design section 4). A sign that is on screen when `handedOut` grows past the stage it drew plays that kick: the previous rest frame stays while the kick sheet (`kick<k>`, k the new stage,
  * so a jump from 1 to 3 plays kick3 alone) is painted, then its frames are drawn on requestAnimationFrame at the manifest's fps and the sign ends on the rest stage; a sheet that answers null goes straight to
  * the new stage. At the impact frame (the manifest's) the sounds are asked for (`kick-me.thud` for every kick, `kick-me.rip` for the third) and a puff of grit in the new print's mud flies from the print's center as
- * the frame draws it (sheets.ts `impactPoint`, the sign's middle if none is found); its pieces take no pointer and are gone by 600 ms. A sign that mounts already kicked, a moment and reduced motion draw the new
+ * the frame draws it (sheets.ts `impactPoint`, the sign's middle if none is found); its pieces take no pointer and are gone by 550 ms. A sign that mounts already kicked, a moment and reduced motion draw the new
  * stage at once, with no frames and no puff. The sounds follow Present For You's house rule: motion does not decide them, the game's sound settings do (issue #1463 asks the owner), so reduced motion still asks
  * for them, as the kick arrives.
  */
@@ -57,7 +57,7 @@ const BELOW = manifest.below;
 const LAST_STAGE = manifest.sheets.rest.frames - 1;
 /** At most one repaint this often while the tally grows. */
 const REPAINT_MS = 500;
-/** The kick sheets' frame rate and impact frame come from the manifest, per sheet; the puff's pieces, how long they last (they are gone by 600 ms) and how far they fly, in px. */
+/** The kick sheets' frame rate and impact frame come from the manifest, per sheet; the puff's pieces, how long they last (they are gone by 550 ms) and how far they fly, in px. */
 const PUFF_PIECES = 7;
 const PUFF_MS = 500;
 const PUFF_REACH = 22;
@@ -133,7 +133,7 @@ function useThrottled<T>(value: T, ms: number): T {
 /** What a kick in flight draws: its strip and its frame now. */
 interface Kick { readonly url: string; readonly frames: number; readonly frame: number }
 /** The grit a kick threw: where (a share of the frame) and in what color. It lives apart from the kick, so it outlasts the kick's last frame and fades over the rest frame. */
-interface Puff { readonly at: { readonly x: number; readonly y: number }; readonly mud: string }
+interface Puff { readonly id: number; readonly at: { readonly x: number; readonly y: number }; readonly mud: string }
 
 /** The sign: a slot the frame of the rest strip (or, in a kick, of the kick's strip) is drawn in, or the old drawing while there is no strip. One label either way. */
 function Sign({ left, count, play, stage, boos, still }: { left: number; count: number; play: string; stage: number; boos: number; still: boolean }) {
@@ -163,26 +163,28 @@ function Sign({ left, count, play, stage, boos, still }: { left: number; count: 
   const [shown, setShown] = useState(stage);
   const [kick, setKick] = useState<Kick | null>(null);
   const [puff, setPuff] = useState<Puff | null>(null);
+  const puffs = useRef(0); // each puff's own id, so its pieces are new elements and their CSS animation restarts
   /* The puff is cleared by its own timer, which a kick's end does not stop; it is stopped when the puff is replaced and on unmount. */
   useEffect(() => {
     if (puff === null) return;
     const timer = setTimeout(() => setPuff(null), PUFF_MS + 50);
     return () => clearTimeout(timer);
   }, [puff]);
-  const latest = useRef({ boos: repaint, sound });
-  latest.current = { boos: repaint, sound };
+  const latest = useRef({ boos: repaint, sound, reduced });
+  latest.current = { boos: repaint, sound, reduced };
   const thud = (k: number): void => { void latest.current.sound.play('kick-me.thud'); if (k === LAST_STAGE) void latest.current.sound.play('kick-me.rip'); };
   useEffect(() => {
     if (stage === shown) return;
     if (still || stage < shown) { setShown(stage); return; }
-    if (reduced) { thud(stage); setShown(stage); return; }
+    /* Reduced motion is read when a kick starts: toggling it mid-kick neither restarts the kick nor asks for its sounds again. */
+    if (latest.current.reduced) { thud(stage); setShown(stage); return; }
     const sheet = `kick${stage}` as SheetName;
     const spec = SHEETS[sheet];
     const asked = latest.current.boos;
     let live = true, got = false, raf = 0;
     void signFrames(play, stage, asked, sheet).then((answer) => {
       if (!live) { if (answer !== null) releaseFrames(play, stage, asked, sheet); return; }
-      if (answer === null || !spec) { setShown(stage); return; }
+      if (answer === null || !spec) { if (answer !== null) releaseFrames(play, stage, asked, sheet); setShown(stage); return; }
       got = true;
       const print = printsOf(play, stage)[stage - 1]!;
       const aimed = impactPoint(sheet, print.x, print.y);
@@ -198,7 +200,7 @@ function Sign({ left, count, play, stage, boos, still }: { left: number; count: 
           if (!landed && f >= (spec.impact ?? 0)) {
             landed = true;
             thud(stage);
-            void aimed.then((p) => setPuff({ at: p ?? MIDDLE, mud: print.mud }));
+            void aimed.then((p) => { if (live) setPuff({ id: ++puffs.current, at: p ?? MIDDLE, mud: print.mud }); }); // not for a kick that was superseded or whose sign has gone
           }
           setKick((was) => (was === null ? was : { ...was, frame: f }));
         }
@@ -211,7 +213,8 @@ function Sign({ left, count, play, stage, boos, still }: { left: number; count: 
       cancelAnimationFrame(raf);
       if (got) { releaseFrames(play, stage, asked, sheet); setKick(null); }
     };
-  }, [stage, shown, still, reduced, play]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* A kick that supersedes one in flight shows the sign's rest stage in between (`shown`, the last stage it came to rest on) until its own sheet answers: the old strip is released at once and the drawn stage is never one that was not reached. */
+  }, [stage, shown, still, play]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (url === null && kick === null) return <span className="dw-kick-sign" role="img" aria-label={label}><Fallback /></span>;
   /* The frame of the strip: the stage's, its position a share of the strip over (frames - 1). */
@@ -227,7 +230,7 @@ function Sign({ left, count, play, stage, boos, still }: { left: number; count: 
       {puff && Array.from({ length: PUFF_PIECES }, (_, i) => {
         const { dx, dy } = flight(i);
         const style = { left: `${puff.at.x * 100}%`, top: `${puff.at.y * 100}%`, backgroundColor: puff.mud, pointerEvents: 'none', '--dx': `${dx}px`, '--dy': `${dy}px` } as CSSProperties;
-        return <i key={i} className="dw-kick-grit" style={style} />;
+        return <i key={`${puff.id}-${i}`} className="dw-kick-grit" style={style} />;
       })}
     </span>
   );

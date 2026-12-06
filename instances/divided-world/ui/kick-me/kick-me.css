@@ -61,7 +61,7 @@
 
 /*
  * The grit a kick throws (Effect.tsx, design section 4): a few small pieces of the print's mud, placed by inline left and top (the impact point, a share of the frame) inside the frame, each flying out
- * by its own --dx and --dy and fading over 500 ms. They take no pointer, and the effect removes them by 600 ms. Under reduced motion there are none (the effect makes none), so nothing here needs a media query.
+ * by its own --dx and --dy and fading over 500 ms. They take no pointer, and the effect removes them by 550 ms. Under reduced motion there are none (the effect makes none), so nothing here needs a media query.
  */
 .dw-kick-grit {
   position: absolute;

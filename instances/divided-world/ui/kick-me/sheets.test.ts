@@ -208,3 +208,12 @@ test('impactPoint answers where the impact frame draws a sheet point, loads the 
   const bad = makeFramePainter({ ...f.deps, loadLayer: async () => { throw new Error('no'); } });
   assert.equal(await bad.impactPoint('kick1', 1, 0), null);
 });
+
+test('impactPoint retries after a failed load, never caching the failure', async () => {
+  const f = fakes();
+  let fail = true;
+  const t = makeFramePainter({ ...f.deps, loadLayer: (sheet, layer) => { if (fail) return Promise.reject(new Error('no')); return f.deps.loadLayer(sheet, layer); } });
+  assert.equal(await t.impactPoint('kick1', 1, 0), null);
+  fail = false;
+  assert.deepEqual(await t.impactPoint('kick1', 1, 0), { x: 0.25, y: 0.5 });
+});
