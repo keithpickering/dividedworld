@@ -92,12 +92,12 @@
   --kb-button-fg: #fff;
   --kb-button-fg-shadow: 0 1px 0 #000, 0 0 5px rgb(34 212 255 / 0.55);
   --kb-button-case: uppercase;
-  --kb-button-primary-bg: radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#c41e1a, #a01014 55%, #78080c);
+  --kb-button-primary-bg: radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#c84842 0%, #d42420 48%, #a01014 52%, #c01e22 100%);
   --kb-button-primary-fg: #fff;
   --kb-button-primary-fg-shadow: 0 1px 0 #000;
   --kb-button-hover-bg: radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#6170b3 0%, #4968ec 48%, #2a3fb8 52%, #3a54d8 100%);
   --kb-button-hover-fg: #fff;
-  --kb-button-primary-hover-bg: radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#d02420, #ac1418 55%, #860c10);
+  --kb-button-primary-hover-bg: radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#c64640 0%, #da2a26 48%, #b0161a 52%, #ca2428 100%);
   --kb-button-primary-hover-fg: #fff;
   /* Primary and creating buttons are red bolt blocks; search, the banner's and the search page's, yellow; the rest stay blue. */
   --kb-button-primary-edge: #f6a8a0 #480606 #480606 #f6a8a0;
@@ -228,12 +228,12 @@
     --kb-button-fg: #fff;
     --kb-button-fg-shadow: 0 1px 0 #000, 0 0 5px rgb(34 212 255 / 0.55);
     --kb-button-case: uppercase;
-    --kb-button-primary-bg: radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#c41e1a, #a01014 55%, #78080c);
+    --kb-button-primary-bg: radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#c84842 0%, #d42420 48%, #a01014 52%, #c01e22 100%);
     --kb-button-primary-fg: #fff;
     --kb-button-primary-fg-shadow: 0 1px 0 #000;
     --kb-button-hover-bg: radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#6170b3 0%, #4968ec 48%, #2a3fb8 52%, #3a54d8 100%);
     --kb-button-hover-fg: #fff;
-    --kb-button-primary-hover-bg: radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#d02420, #ac1418 55%, #860c10);
+    --kb-button-primary-hover-bg: radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#c64640 0%, #da2a26 48%, #b0161a 52%, #ca2428 100%);
     --kb-button-primary-hover-fg: #fff;
     /* Primary and creating buttons are red bolt blocks; search, the banner's and the search page's, yellow; the rest stay blue. */
     --kb-button-primary-edge: #f6a8a0 #480606 #480606 #f6a8a0;
@@ -363,12 +363,12 @@
   --kb-button-fg: #fff;
   --kb-button-fg-shadow: 0 1px 0 #000, 0 0 5px rgb(34 212 255 / 0.55);
   --kb-button-case: uppercase;
-  --kb-button-primary-bg: radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#c41e1a, #a01014 55%, #78080c);
+  --kb-button-primary-bg: radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#c84842 0%, #d42420 48%, #a01014 52%, #c01e22 100%);
   --kb-button-primary-fg: #fff;
   --kb-button-primary-fg-shadow: 0 1px 0 #000;
   --kb-button-hover-bg: radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#6170b3 0%, #4968ec 48%, #2a3fb8 52%, #3a54d8 100%);
   --kb-button-hover-fg: #fff;
-  --kb-button-primary-hover-bg: radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#d02420, #ac1418 55%, #860c10);
+  --kb-button-primary-hover-bg: radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#c64640 0%, #da2a26 48%, #b0161a 52%, #ca2428 100%);
   --kb-button-primary-hover-fg: #fff;
   /* Primary and creating buttons are red bolt blocks; search, the banner's and the search page's, yellow; the rest stay blue. */
   --kb-button-primary-edge: #f6a8a0 #480606 #480606 #f6a8a0;
