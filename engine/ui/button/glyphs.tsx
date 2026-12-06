@@ -1,8 +1,8 @@
 /**
  * The board button's glyphs. Each is one SVG in a 16 by 16 viewBox, drawn about the box's center (8, 8) so it sits in the middle of a disc
  * at any size, in `currentColor`, and sized by `--kb-button-glyph-size` (base.css) as a share of the button's `.kb-button-glyph` box, so it sits well inside a disc's ring. Strokes are 1.5 wide with round caps and
- * joins, or filled shapes, so arrows, the check and the cross keep open counters at 10 to 12 pixels. Each drawing's ink (stroke included) is centered on (8, 8)
- * and 1.5 units clear of the box's edge (e2e/chrome-button-glyphs.spec.ts). A theme decides whether a glyph shows at all (`--kb-button-glyph`).
+ * joins, or filled shapes, so arrows, the check and the cross keep open counters at 10 to 12 pixels. Each drawing's ink (stroke included) is centered on (8, 8), and drawn at the default glyph size no ink reaches
+ * past 0.45 of the disc's width from its center (e2e/chrome-button-glyphs.spec.ts). A theme decides whether a glyph shows at all (`--kb-button-glyph`).
  * `start`, `send`, `quote`, `spin` and `edit` are the boards' own drawings (docs/research/2026-12-04-period-themes/gen.mjs, `GLYPH`).
  */
 import type { ReactNode } from 'react';
