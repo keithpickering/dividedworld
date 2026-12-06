@@ -164,24 +164,44 @@ describe('the meter', () => {
 });
 
 describe('the meter\'s phase', () => {
-  const Probe = () => <span data-testid="phase">{useMeter().phase}</span>;
-  const phase = () => screen.getByTestId('phase').textContent;
+  const Probe = () => {
+    const { phase, to, busy } = useMeter();
+    return <span data-testid="meter" data-phase={phase} data-to={to ?? ''} data-has-to={String(to !== null)} data-busy={String(busy)} />;
+  };
+  const read = () => {
+    const el = screen.getByTestId('meter');
+    return { phase: el.dataset.phase, to: el.dataset.hasTo === 'true' ? el.dataset.to : null, busy: el.dataset.busy };
+  };
+  const tracked: Navigation = { pending: null, tracking: 1, outcome: null, track: (p) => p };
+  const silent = (to: string): Navigation => { const n = pending(to); return { ...n, pending: { ...n.pending!, silent: true } }; };
 
-  test('opening during a click\'s load, waiting during a tracked read, rest after landing', () => {
-    const r = render(<Probe />);
-    expect(phase()).toBe('rest');
+  test('rest: nothing out, no address, not busy', () => {
+    render(<Probe />);
+    expect(read()).toEqual({ phase: 'rest', to: null, busy: 'false' });
+  });
+
+  test('opening: a click\'s load is out, with its address, busy', () => {
     nav.value = pending('/b/general');
-    r.rerender(<Probe />);
-    expect(phase()).toBe('opening');
-    nav.value = { pending: { to: '/b/general', startedAt: 0, source: null, silent: true }, tracking: 0, outcome: null, track: (p) => p };
-    r.rerender(<Probe />);
-    expect(phase()).toBe('waiting');
-    nav.value = { pending: null, tracking: 1, outcome: null, track: (p) => p };
-    r.rerender(<Probe />);
-    expect(phase()).toBe('waiting');
-    nav.value = idle;
-    r.rerender(<Probe />);
-    expect(phase()).toBe('rest');
+    render(<Probe />);
+    expect(read()).toEqual({ phase: 'opening', to: '/b/general', busy: 'true' });
+  });
+
+  test('waiting: a tracked read with nothing pending, no address, busy', () => {
+    nav.value = tracked;
+    render(<Probe />);
+    expect(read()).toEqual({ phase: 'waiting', to: null, busy: 'true' });
+  });
+
+  test('waiting: a silent retry is out, with its address, busy', () => {
+    nav.value = silent('/b/general');
+    render(<Probe />);
+    expect(read()).toEqual({ phase: 'waiting', to: '/b/general', busy: 'true' });
+  });
+
+  test('opening wins over a tracked read when both are out', () => {
+    nav.value = { ...pending('/b/general'), tracking: 1 };
+    render(<Probe />);
+    expect(read()).toEqual({ phase: 'opening', to: '/b/general', busy: 'true' });
   });
 });
 
