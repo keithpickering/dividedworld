@@ -1,0 +1,104 @@
+ok   plus regular                       ink x 2..14 y 2..14 center (8, 8)
+ok   plus bold                          ink x 1.7..14.3 y 1.7..14.3 center (8, 8)
+ok   plus fill                          ink x 2..14 y 2..14 center (8, 8)
+ok   plus duotone                       ink x 2..14 y 2..14 center (8, 8)
+ok   arrow-bend-up-left regular         ink x 1.5..14.5 y 3..13 center (8, 8)
+FAIL arrow-bend-up-left bold            ink x 1.2..14.8 y 2.7..13.3 center (8, 8) near-edge
+ok   arrow-bend-up-left fill            ink x 1.5..14.5 y 3..13 center (8, 8)
+ok   arrow-bend-up-left duotone         ink x 1.5..14.5 y 3..13 center (8, 8)
+FAIL paper-plane-right regular          ink x 2.5..15 y 1..15 center (8.75, 8) off-center near-edge
+FAIL paper-plane-right bold             ink x 2.2..15.3 y 0.7..15.3 center (8.75, 8) off-center near-edge
+FAIL paper-plane-right fill             ink x 2.5..15 y 1..15 center (8.75, 8) off-center near-edge
+FAIL paper-plane-right duotone          ink x 2.5..15 y 1..15 center (8.75, 8) off-center near-edge
+ok   quotes regular                     ink x 1.5..14.5 y 3.5..13 center (8, 8.25)
+FAIL quotes bold                        ink x 1.2..14.8 y 3.2..13.3 center (8, 8.25) near-edge
+ok   quotes fill                        ink x 1.5..14.5 y 3.5..13 center (8, 8.25)
+ok   quotes duotone                     ink x 1.5..14.5 y 3.5..13 center (8, 8.25)
+FAIL arrow-clockwise regular            ink x 2..15 y 2..14 center (8.5, 8) near-edge
+FAIL arrow-clockwise bold               ink x 1.7..15.3 y 1.7..14.3 center (8.5, 8) near-edge
+FAIL arrow-clockwise fill               ink x 2..15 y 2..14 center (8.5, 8) near-edge
+FAIL arrow-clockwise duotone            ink x 2..15 y 2..14 center (8.5, 8) near-edge
+FAIL arrows-split regular               ink x 1.5..14.5 y 1..14 center (8, 7.5) near-edge
+FAIL arrows-split bold                  ink x 1.2..14.8 y 0.7..14.3 center (8, 7.5) near-edge
+FAIL arrows-split fill                  ink x 1.5..14.5 y 1..14 center (8, 7.5) near-edge
+FAIL arrows-split duotone               ink x 1.5..14.5 y 1..14 center (8, 7.5) near-edge
+ok   pencil-simple regular              ink x 2..14.5 y 1.5..14 center (8.25, 7.75)
+FAIL pencil-simple bold                 ink x 1.7..14.8 y 1.2..14.3 center (8.25, 7.75) near-edge
+ok   pencil-simple fill                 ink x 2..14.5 y 1.5..14 center (8.25, 7.75)
+ok   pencil-simple duotone              ink x 2..14.5 y 1.5..14 center (8.25, 7.75)
+ok   clock-counter-clockwise regular    ink x 1.5..14 y 2..14 center (7.75, 8)
+FAIL clock-counter-clockwise bold       ink x 1.2..14.3 y 1.7..14.3 center (7.75, 8) near-edge
+ok   clock-counter-clockwise fill       ink x 1.5..14 y 2..14 center (7.75, 8)
+ok   clock-counter-clockwise duotone    ink x 1.5..14 y 2..14 center (7.75, 8)
+ok   flag regular                       ink x 2.5..14.5 y 2..14.5 center (8.5, 8.25)
+FAIL flag bold                          ink x 2.2..14.8 y 1.7..14.8 center (8.5, 8.25) near-edge
+ok   flag fill                          ink x 2.5..14.5 y 2..14.5 center (8.5, 8.25)
+ok   flag duotone                       ink x 2.5..14.5 y 2..14.5 center (8.5, 8.25)
+ok   check regular                      ink x 2..14.5 y 4..13 center (8.25, 8.5)
+FAIL check bold                         ink x 1.7..14.8 y 3.7..13.3 center (8.25, 8.5) near-edge
+ok   check fill                         ink x 1.5..14.5 y 2.5..13.5 center (8, 8)
+ok   check duotone                      ink x 3.5..13 y 4.5..11.5 center (8.25, 8)
+ok   x regular                          ink x 3..13 y 3..13 center (8, 8)
+ok   x bold                             ink x 2.7..13.3 y 2.7..13.3 center (8, 8)
+ok   x fill                             ink x 2..14 y 2..14 center (8, 8)
+ok   x duotone                          ink x 3..13 y 3..13 center (8, 8)
+FAIL eye regular                        ink x 0.5..15.5 y 3..13 center (8, 8) near-edge
+FAIL eye bold                           ink x 0.2..15.8 y 2.7..13.3 center (8, 8) near-edge
+FAIL eye fill                           ink x 0.5..15.5 y 3..13 center (8, 8) near-edge
+FAIL eye duotone                        ink x 0.5..15.5 y 3..13 center (8, 8) near-edge
+ok   arrows-clockwise regular           ink x 2..14 y 2.1..13.9 center (8, 8)
+ok   arrows-clockwise bold              ink x 1.7..14.3 y 1.9..14.1 center (8, 8)
+ok   arrows-clockwise fill              ink x 2..14 y 2.1..13.9 center (8, 8)
+ok   arrows-clockwise duotone           ink x 2..14 y 2.1..13.9 center (8, 8)
+ok   arrow-down regular                 ink x 3..13 y 2..14 center (8, 8)
+ok   arrow-down bold                    ink x 2.7..13.3 y 1.7..14.3 center (8, 8)
+ok   arrow-down fill                    ink x 3..13 y 2..14 center (8, 8)
+ok   arrow-down duotone                 ink x 3..13 y 2..14 center (8, 8)
+ok   bell regular                       ink x 2..14 y 1.5..14.5 center (8, 8)
+FAIL bell bold                          ink x 1.7..14.3 y 1.2..14.8 center (8, 8) near-edge
+ok   bell fill                          ink x 2..14 y 1.5..14.5 center (8, 8)
+ok   bell duotone                       ink x 2..14 y 1.5..14.5 center (8, 8)
+ok   bell-slash regular                 ink x 2..13.7 y 1.5..14.5 center (7.85, 8)
+FAIL bell-slash bold                    ink x 1.7..13.7 y 1.2..14.8 center (7.699999999999999, 8) near-edge
+ok   bell-slash fill                    ink x 2..14 y 1.5..14.5 center (8, 8)
+ok   bell-slash duotone                 ink x 2..13.7 y 1.5..14.5 center (7.85, 8)
+ok   magnifying-glass regular           ink x 1.5..14.5 y 1.5..14.5 center (8, 8)
+FAIL magnifying-glass bold              ink x 1.2..14.8 y 1.2..14.8 center (8, 8) near-edge
+ok   magnifying-glass fill              ink x 1.5..14.5 y 1.5..14.5 center (8, 8)
+ok   magnifying-glass duotone           ink x 1.5..14.5 y 1.5..14.5 center (8, 8)
+ok   squares-four regular               ink x 2.5..13.5 y 2.5..13.5 center (8, 8)
+ok   squares-four bold                  ink x 2.2..13.8 y 2.2..13.8 center (8, 8)
+ok   squares-four fill                  ink x 2.5..13.5 y 2.5..13.5 center (8, 8)
+ok   squares-four duotone               ink x 2.5..13.5 y 2.5..13.5 center (8, 8)
+FAIL play regular                       ink x 4..15 y 1.5..14.5 center (9.5, 8) off-center near-edge
+FAIL play bold                          ink x 3.7..15.3 y 1.2..14.8 center (9.5, 8) off-center near-edge
+FAIL play fill                          ink x 4..15 y 1.5..14.5 center (9.5, 8) off-center near-edge
+FAIL play duotone                       ink x 4..15 y 1.5..14.5 center (9.5, 8) off-center near-edge
+ok   chat-centered-text regular         ink x 1.5..14.5 y 2.5..14.5 center (8, 8.5)
+FAIL chat-centered-text bold            ink x 1.2..14.8 y 2.2..14.8 center (8, 8.5) near-edge
+ok   chat-centered-text fill            ink x 1.5..14.5 y 2.5..14.5 center (8, 8.5)
+ok   chat-centered-text duotone         ink x 1.5..14.5 y 2.5..14.5 center (8, 8.5)
+FAIL scales regular                     ink x 1..15 y 2..14 center (8, 8) near-edge
+FAIL scales bold                        ink x 0.7..15.3 y 1.7..14.3 center (8, 8) near-edge
+FAIL scales fill                        ink x 1..15 y 2..14 center (8, 8) near-edge
+FAIL scales duotone                     ink x 1..15 y 2..14 center (8, 8) near-edge
+ok   check-square-offset regular        ink x 2..14 y 2..14 center (8, 8)
+ok   check-square-offset bold           ink x 1.7..14.3 y 1.7..14.3 center (8, 8)
+ok   check-square-offset fill           ink x 2..14 y 2..14 center (8, 8)
+ok   check-square-offset duotone        ink x 2..14 y 2..14 center (8, 8)
+ok   envelope-simple regular            ink x 1.5..14.5 y 3..13 center (8, 8)
+FAIL envelope-simple bold               ink x 1.2..14.8 y 2.7..13.3 center (8, 8) near-edge
+ok   envelope-simple fill               ink x 1.5..14.5 y 3..13 center (8, 8)
+ok   envelope-simple duotone            ink x 1.5..14.5 y 3..13 center (8, 8)
+FAIL code regular                       ink x 0.5..15.5 y 2..14 center (8, 8) near-edge
+FAIL code bold                          ink x 0.2..15.8 y 1.7..14.3 center (8, 8) near-edge
+ok   code fill                          ink x 1.5..14.5 y 2.5..13.5 center (8, 8)
+FAIL code duotone                       ink x 0.5..15.5 y 2..14 center (8, 8) near-edge
+ok   arrow-right regular                ink x 2..14 y 3..13 center (8, 8)
+ok   arrow-right bold                   ink x 1.7..14.3 y 2.7..13.3 center (8, 8)
+ok   arrow-right fill                   ink x 2..14 y 3..13 center (8, 8)
+ok   arrow-right duotone                ink x 2..14 y 3..13 center (8, 8)
+FAIL speaker-high regular               ink x 1..15.5 y 1.5..14.5 center (8.25, 8) near-edge
+FAIL speaker-high bold                  ink x 0.7..15.8 y 1.2..14.8 center (8.25, 8) near-edge
+FAIL speaker-high fill                  ink x 1..15.5 y 1.5..14.5 center (8.25, 8) near-edge
+FAIL speaker-high duotone               ink x 1..15.5 y 1.5..14.5 center (8.25, 8) near-edge
