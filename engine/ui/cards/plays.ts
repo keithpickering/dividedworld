@@ -96,6 +96,13 @@ export function withHandedOut(plays: readonly CardPlay[]): readonly CardPlay[] {
   return plays.map((p) => (counts.has(p.id) ? { ...p, handedOut: counts.get(p.id)! } : p));
 }
 
+/** A payload's `tally` as the counts a play was made on: an object whose values are all non-negative integers, else nothing. */
+function tallyOf(raw: unknown): { readonly tallyAt?: Readonly<Record<string, number>> } {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {};
+  const counts = Object.entries(raw);
+  return counts.every(([, n]) => typeof n === 'number' && Number.isInteger(n) && n >= 0) ? { tallyAt: Object.fromEntries(counts) as Record<string, number> } : {};
+}
+
 /**
  * A card play, from its card Act or its set Act (a card back); null for any other Act, or a card Act with no card in it. A spring
  * is no play of its own: `Plays.add` reveals the back it names.
@@ -132,6 +139,7 @@ export function playOf(act: Act): CardPlay | null {
     ...(act.untaken === true ? { untaken: true as const } : {}),
     ...(typeof act.payload.drive === 'string' ? { drive: act.payload.drive } : {}),
     ...(typeof act.payload.drawn === 'string' ? { drawn: act.payload.drawn } : {}),
+    ...(tallyOf(act.payload.tally)),
     ...(typeof act.payload.targetName === 'string' ? { targetName: act.payload.targetName } : {}),
     ...(handedBackOf(act.payload.handedBack)),
     ...(pierceOf(act.payload.pierce)),

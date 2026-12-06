@@ -37,6 +37,12 @@ describe('a play, read from its card Act', () => {
     expect(playOf(card({ payload: { card: 'jimmy-wails', drawn: 3 } }))).not.toHaveProperty('drawn');
     expect(playOf(card({ payload: { card: 'whoops' } }))).not.toHaveProperty('drawn');
   });
+  test('carries the post\'s counts when the play landed, only as an object of non-negative integers', () => {
+    expect(playOf(card({ payload: { card: 'kick-me', tally: { boo: 3, up: 0 } } }))?.tallyAt).toEqual({ boo: 3, up: 0 });
+    expect(playOf(card({ payload: { card: 'kick-me', tally: {} } }))?.tallyAt).toEqual({});
+    for (const tally of [[1], 'boo', 4, null, { boo: -1 }, { boo: 1.5 }, { boo: '2' }]) expect(playOf(card({ payload: { card: 'kick-me', tally } }))).not.toHaveProperty('tallyAt');
+    expect(playOf(card({ payload: { card: 'kick-me' } }))).not.toHaveProperty('tallyAt');
+  });
   test('is nothing for an Act that is no card, a card with no card in it, or one with no post', () => {
     expect(playOf(card({ kind: 'post' }))).toBeNull();
     expect(playOf(card({ payload: {} }))).toBeNull();

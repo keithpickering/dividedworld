@@ -6476,6 +6476,28 @@ describe('post veils, blind totals and a post-local reaction (card notes, Part 3
     expect(JSON.stringify(place)).not.toContain(w.boFace);
   });
 
+  test('a play on a post records its counts as they stood, none for a thread, a board or a character, none under a live totals veil', async () => {
+    const w = veilWorld();
+    const { fake } = w;
+    const react = async (as: string, kind: string) => { fake.signInAs(as); const who = as === w.bo ? w.boFace : as === w.cy ? w.cyFace : w.anaFace; return must(await fake.react(w.post, who, kind)); };
+    const bare = fake.seed.thread('general', w.boFace, 'Quiet', 'Nobody reacted').act;
+    fake.signInAs(w.ana);
+    expect((must(await fake.playCard('overreaction', w.anaFace, bare, skull, '')).payload)).toMatchObject({ tally: {} });
+    await react(w.cy, 'heart'); await react(w.cy, 'fire');
+    fake.signInAs(w.ana);
+    const first = must(await fake.playCard('overreaction', w.anaFace, w.post, skull, ''));
+    expect(first.payload.tally).toEqual({ heart: 1, fire: 1 });
+    await react(w.ana, 'heart');
+    fake.signInAs(w.ana);
+    expect((await fake.act(first.id))!.payload.tally).toEqual({ heart: 1, fire: 1 });
+    expect(must(await fake.playCard('overreaction', w.anaFace, w.post, { ...skull, emoji: '\u{1F345}' }, '')).payload.tally).toEqual({ heart: 2, fire: 1 });
+    const glowed = must(await fake.playCard('glow', w.anaFace, w.boFace, {}, '', 'character', w.post));
+    expect(glowed.payload).not.toHaveProperty('tally');
+    must(await fake.playCard('blind-study', w.anaFace, w.post, {}, ''));
+    const under = must(await fake.playCard('overreaction', w.anaFace, w.post, { ...skull, emoji: '\u{1F3B2}' }, ''));
+    expect(under.payload).not.toHaveProperty('tally');
+  });
+
   test('the stand-in is a character of its own, named by the instance (else the engine\'s plain one), holding the anonymous office, and no player\'s', async () => {
     const w = veilWorld();
     const stand = await veil(w);

@@ -115,6 +115,8 @@ export interface CardPlay {
   readonly drive?: Id;
   /** The key of the one the server drew at this play from the card's pool (`CardRules.draws`), from the play's own payload: a card with no draws has none. */
   readonly drawn?: string;
+  /** The post's public reaction counts ({kind: count}) when the play landed, from the play's own payload (`tally`): absent where a live totals veil withheld them or the play is not on a post, and on a play written before they were kept. */
+  readonly tallyAt?: Readonly<Record<string, number>>;
   /** A play that is over the moment it lands (a heart): it keeps no `ends` and no effect, and the Lens says what it did. From the play's own payload (`instant: true`). */
   readonly instant?: true;
   /** The public name of the character a play on a character landed on, from its payload (`targetName`): what a discipline play's Lens words call its target. */
