@@ -51,6 +51,7 @@ export function wrapPixels(
     let c2 = 0;
     let a = 0;
     if (sa > 0 && (ur | ug | ub) !== 0) { // unpackUv, inlined
+      /* unpackUv, inlined so the loop allocates nothing: keep the two in step. */
       const x = ((ur * 16 + (ub >> 4)) / 4095) * sx;
       const y = (1 - (ug * 16 + (ub & 15)) / 4095) * sy;
       const x0 = Math.min(Math.floor(x), sx);
