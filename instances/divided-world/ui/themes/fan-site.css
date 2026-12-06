@@ -6,8 +6,9 @@
  * bar, yellow links in the boards' bar, and column heads in the old grid-of-squares texture. The period-themes design
  * (docs/plans/2026-12-05-period-themes-design.md) adds a level strip of riveted blocks along the foot, with stacked blocks, a mushroom
  * and floating blocks at the right edge; the name in Mayro Kart Retro, the kart games' lettering, red with a white edge and spaced
- * so the edges part (Bungee stands in while it loads); beveled, riveted buttons in Silkscreen, blue, with the primary and creating
- * buttons red and search yellow (docs/plans/2026-12-06-button-accents.md, which also took the bronze block off the heads); and mushroom folders, lit and dim, with a flame for hot. Dark only, so it sets its tokens on :root and
+ * so the edges part (Bungee stands in while it loads); beveled, riveted buttons in Silkscreen, blue, with the
+ * primary and creating buttons red and search yellow (docs/plans/2026-12-06-button-accents.md, which also took the
+ * bronze block off the heads); and mushroom folders, lit and dim, with a flame for hot. Dark only, so it sets its tokens on :root and
  * in both dark blocks alike (the board look design, section 1). The game's own pieces keep the house theme's colors.
  */
 :root {

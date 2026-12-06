@@ -59,7 +59,7 @@ plain and primary buttons.
 
 ### Fan Site
 
-- Primary: a red bolt block. Face `#d42420`-family gradient under red rivets, edge `#f6a8a0` / `#480606`, white label on a
+- Primary: a red bolt block. Face a `#c41e1a`-to-`#78080c` gradient under red rivets, edge `#f6a8a0` / `#480606`, white label on a
   black drop. Under the pointer, lighter.
 - `create`: the primary's face, label and edge.
 - `search` and `primary-search`: a yellow bolt block with a dark brown label (white on yellow cannot be read). Its rivets
