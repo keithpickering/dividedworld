@@ -122,10 +122,13 @@ for (const { label, width, height, place } of VIEWPORTS) {
       const read = await page.evaluate(() => {
         const panel = document.querySelector<HTMLElement>('.kb-lens')!.getBoundingClientRect();
         const hud = document.querySelector('.kb-hud')!.getBoundingClientRect();
-        return { top: panel.top, bottom: panel.bottom, left: panel.left, right: panel.right, width: panel.width, hudTop: hud.top, window: document.documentElement.clientWidth };
+        /* The toolbar's measured box: the dock stands 16px below it (design 2026-12-06-browser-toolbar-design, section 8; toolbarHeight() in glass/place.ts). */
+        const toolbar = document.querySelector('.kb-tb')!.getBoundingClientRect().bottom;
+        return { toolbar, top: panel.top, bottom: panel.bottom, left: panel.left, right: panel.right, width: panel.width, hudTop: hud.top, window: document.documentElement.clientWidth };
       });
       if (place === 'dock') {
-        expect(read.top).toBeCloseTo(16, 0);
+        expect(read.toolbar, 'the toolbar is drawn on this board page').toBeGreaterThan(0);
+        expect(read.top).toBeCloseTo(read.toolbar + 16, 0);
         expect(read.bottom).toBeCloseTo(read.hudTop - 16, 0);
         expect(read.right).toBeCloseTo(read.window - 16, 0);
         expect(read.width).toBeGreaterThanOrEqual(360);

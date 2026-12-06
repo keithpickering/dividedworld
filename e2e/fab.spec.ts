@@ -265,6 +265,9 @@ for (const mode of ['light', 'dark'] as const) {
 test.describe('Feelin\' Glam under reduced motion', () => {
   test('the foil of each lit post is drawn once and then held still, on the live Glam', async ({ page }) => {
     await open(page, 'glam-live-light');
+    /* Both lit posts are to be in the window, since the foil is drawn only while its post is: the second one stands 35px below the window's foot, where the browser toolbar's 30px put it (design 2026-12-06-browser-toolbar-design, section 8), so it is scrolled to by the least that shows it (the first stays in view). */
+    await page.locator(FAB).nth(1).scrollIntoViewIfNeeded();
+    await expect.poll(() => draws(page, 1)).toBeGreaterThan(0);
     /* The story sets full motion itself, so reduced motion is asked for on the page once it is up, as a player's setting does. */
     await page.evaluate(() => document.documentElement.setAttribute('data-kb-motion', 'reduce'));
     await settle(page);
