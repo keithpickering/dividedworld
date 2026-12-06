@@ -318,6 +318,20 @@ describe('the kick', () => {
     expect(grit()).toHaveLength(0);
   });
 
+  test('the puff outlives the kick\'s last frame: still there 400 ms after the impact, over the rest frame, and gone by 600 ms', async () => {
+    mount({ plays: [play({ handedOut: 1 })] });
+    await flush();
+    kicked(2);
+    await flush();
+    await later(STEP * (manifest.sheets.kick2.impact! + 0.8));
+    expect(grit().length).toBeGreaterThan(0);
+    await later(400);
+    expect(strip()).toContain('blob:rest');
+    expect(grit().length).toBeGreaterThan(0);
+    await later(200);
+    expect(grit()).toHaveLength(0);
+  });
+
   test('every kick asks for the thud and only the third for the rip, each once', async () => {
     mount({ plays: [play({ handedOut: 0 })] });
     await flush();
