@@ -428,5 +428,13 @@
     "terms": "layer",
     "work": "Whoops! sponge sprite sheet",
     "note": "Rendered in Blender from docs/research/2026-11-30-sponge-renders/sponge.py, built from a model script the owner supplied."
+  },
+  {
+    "files": [
+      "ui/throbber/flip.webp"
+    ],
+    "maker": "Divided World",
+    "terms": "layer",
+    "work": "Throbber strip"
   }
 ]
