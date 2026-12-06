@@ -34,6 +34,8 @@ const move = (r: ReturnType<typeof view>, navigation: Navigation, path = place.v
   r.rerender(<KayfaProvider value={kayfa}><Toolbar /></KayfaProvider>);
 };
 const button = (name: string) => screen.getByRole('button', { name });
+/* Finds a button even where the layout hides it (the role queries leave a display: none one out). */
+const raw = (name: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
 
 beforeEach(() => {
   takeSplashLanding();
@@ -159,5 +161,28 @@ describe('the toolbar', () => {
     expect(zone()).toBe('Working Offline');
     act(() => { window.dispatchEvent(new Event('online')); });
     expect(zone()).toBe('Internet');
+  });
+
+  test('a button the width hides is skipped by the arrows and never the tab stop', () => {
+    const r = view();
+    const forward = raw('Forward');
+    forward.style.display = 'none';
+    r.rerender(<KayfaProvider value={kayfa}><Toolbar /></KayfaProvider>);
+    const back = button('Back') as HTMLButtonElement;
+    back.focus();
+    fireEvent.keyDown(back, { key: 'ArrowRight' });
+    /* Forward is hidden and Stop is disabled at rest, so Refresh is next. */
+    expect(document.activeElement).toBe(raw('Refresh'));
+    /* Back disabled and Forward hidden: the one tab stop is a shown, enabled button. */
+    vi.stubGlobal('navigation', { canGoBack: false, canGoForward: true });
+    r.rerender(<KayfaProvider value={kayfa}><Toolbar /></KayfaProvider>);
+    const stops = ['Back', 'Forward', 'Stop', 'Refresh', 'Home', 'Search'].map(raw).filter((b) => b.tabIndex === 0);
+    expect(stops).toHaveLength(1);
+    expect(stops[0]).toBe(raw('Refresh'));
+  });
+
+  test('the Address field is named', () => {
+    view();
+    expect(screen.getByRole('textbox', { name: 'Address' })).toBeTruthy();
   });
 });

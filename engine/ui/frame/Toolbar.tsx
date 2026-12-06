@@ -1,17 +1,19 @@
 /**
- * The browser toolbar (docs/plans/2026-12-06-browser-toolbar-design.md, section 2): a 2003 browser's strip fixed to the top of the board.
- * In order: the grip; the Browser group (Back, Forward, Stop, Refresh, Home, Search); a separator; the Address; Go; the status pane (its
- * words, which are `aria-hidden` because the polite status says the same, and the meter); the zone pane; the throbber. Every control is a
- * real button or field. The group is one tab stop, moved by Left, Right, Home and End over its enabled buttons, as the ARIA toolbar pattern
- * has it.
+ * The browser toolbar (docs/plans/2026-12-06-browser-toolbar-design.md, section 2): a 2003 browser's strip fixed to the
+ * top of the board. In order: the grip; the Browser group (Back, Forward, Stop, Refresh, Home, Search); a separator; the
+ * Address; Go; the status pane (its words, which are `aria-hidden` because the polite status says the same, and the
+ * meter); the zone pane; the throbber. Every control is a real button or field. The group is one tab stop, moved by
+ * Left, Right, Home and End over its enabled, shown buttons, as the ARIA toolbar pattern has it. A button the width
+ * hides (display: none, set on it or on a parent) is skipped, and the tab stop is re-chosen when the window resizes.
  *
- * Back and Forward use the history, and are disabled from the Navigation API's `canGoBack` and `canGoForward` where the browser has one,
- * read again each time the router's location changes; without it both stay enabled. Stop is enabled only while a click's load is out
- * (`phase === 'opening'`). The meter's markup is what `Loading` drew, class names and all, so the tests that find it keep finding it.
- * The status words say `Opening page` and `Waiting for` with the address of the page, its path shortened as the banner's was, and a
- * single trailing ellipsis. The Address here is a read-only field showing the page's address; its behavior is Task 6's.
+ * Back and Forward use the history, and are disabled from the Navigation API's `canGoBack` and `canGoForward` where the
+ * browser has one, read again each time the router's location changes; without it both stay enabled. Stop is enabled
+ * only while a click's load is out (`phase === 'opening'`). The meter's markup is what `Loading` drew, class names and
+ * all, so the tests that find it keep finding it. The status words say `Opening page` and `Waiting for` with the
+ * address of the page, its path shortened as the banner's was, and a single trailing ellipsis. The Address here is a
+ * read-only field showing the page's address; its behavior is Task 6's.
  */
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useLocation, useNavigate, useRouterInternals, useStop } from '../router.tsx';
 import { shortenPath } from './address.ts';
 import { useMeter } from './meter.ts';
@@ -33,8 +35,9 @@ const ICON = {
 };
 
 /*
- * The zone's Earth, drawn on a 16-unit grid so its edges fall on whole pixels at 1x: the Americas on the left of the disc, the western edge
- * of Europe and Africa at its right, flat green on ocean blue, a dark outline and a one-pixel highlight at the upper left. Original work.
+ * The zone's Earth, drawn on a 16-unit grid so its edges fall on whole pixels at 1x: the Americas on the left of the
+ * disc, the western edge of Europe and Africa at its right, flat green on ocean blue, a dark outline and a one-pixel
+ * highlight at the upper left. Original work.
  */
 export function ZoneGlobe() {
   return svg(
@@ -43,10 +46,18 @@ export function ZoneGlobe() {
       <path d="M3 5 4 3h3v2L6 6v1H5L4 6z" fill="#2f9e3a" />
       <path d="M5 9h2l1 1-1 2-1 1-1-2z" fill="#2f9e3a" />
       <path d="M10 4h2l1 2-1 1v2l-1 2-1 1V9L9 7l1-1z" fill="#2f9e3a" />
-      <path d="M4 4.5 5.5 3" stroke="#fff" strokeOpacity=".7" />
+      <path d="M5 2h1v1H5z" fill="#fff" fillOpacity=".7" />
     </>,
   );
 }
+
+/* A button the layout hides cannot take focus. jsdom has no layout, so this reads the style, which is what hides the
+ * narrow-width buttons (a class on the button itself) in a browser as well. */
+function shown(el: HTMLElement): boolean {
+  for (let n: HTMLElement | null = el; n; n = n.parentElement) if (getComputedStyle(n).display === 'none') return false;
+  return true;
+}
+const usable = (b: HTMLButtonElement) => !b.disabled && shown(b);
 
 type Navigator = { readonly canGoBack: boolean; readonly canGoForward: boolean };
 
@@ -89,13 +100,21 @@ export function Toolbar() {
 
   const group = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
-  const enabled = useCallback(
-    () => Array.from(group.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []),
-    [],
-  );
-  /* The one tab stop is the remembered button, or the first enabled one while it is disabled. */
-  const disabledNow = [!canBack, !canForward, meter.phase !== 'opening', false, false, false];
-  const stopIndex = disabledNow[active] ? disabledNow.indexOf(false) : active;
+  const buttons = useCallback(() => Array.from(group.current?.querySelectorAll<HTMLButtonElement>('button') ?? []), []);
+  const enabled = useCallback(() => buttons().filter(usable), [buttons]);
+  /* The one tab stop is the remembered button, or the first usable one while it cannot take focus. It is chosen from
+   * the DOM after each render and each resize, since what the width hides is known only there. */
+  const [stopIndex, setStopIndex] = useState(0);
+  const choose = useCallback(() => {
+    const all = buttons();
+    const at = all[active] && usable(all[active]!) ? active : all.findIndex(usable);
+    setStopIndex(at < 0 ? 0 : at);
+  }, [buttons, active]);
+  useLayoutEffect(choose);
+  useEffect(() => {
+    window.addEventListener('resize', choose);
+    return () => window.removeEventListener('resize', choose);
+  }, [choose]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const list = enabled();
@@ -145,7 +164,7 @@ export function Toolbar() {
       <label className="kb-tb-addr-label kb-tb-hide-md" htmlFor="kb-tb-url">Address</label>
       <form id={ADDRESS_FORM} className="kb-tb-addr kb-tb-well" onSubmit={(e) => e.preventDefault()}>
         {ICON.page}
-        <input id="kb-tb-url" readOnly spellCheck={false} autoComplete="off" value={address} />
+        <input id="kb-tb-url" aria-label="Address" readOnly spellCheck={false} autoComplete="off" value={address} />
       </form>
       <button className="kb-tb-btn kb-tb-hide-sm" type="submit" form={ADDRESS_FORM} aria-label="Go">
         {ICON.go}<span className="kb-tb-label" aria-hidden="true">Go</span>
