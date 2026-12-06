@@ -198,8 +198,15 @@ describe('Glitter Bomb', () => {
     expect(opts.inks).toEqual(GLITTER_INKS);
     expect(opts.holo).toBe(GLITTER_HOLO);
     expect(opts.glint).toBe(GLITTER_GLINT);
-    expect(JSON.stringify(opts.seed)).not.toMatch(/c1|c2/u);
     expect(read('Effect.tsx')).not.toMatch(/\.character|\.caster|owner|\.on\b/u);
+    /* The seed carries no character id: with the draw pinned, it is the public ids and the draw, and nothing else. The draw itself is
+       base 36 and may spell "c1" or "c2" by chance (issue #1460), so it is pinned here, to a value that does, rather than matched against. */
+    cleanup();
+    const draw = parseInt('c1c2', 36);
+    vi.spyOn(globalThis.crypto, 'getRandomValues').mockImplementation(<T extends ArrayBufferView | null>(a: T): T => { (a as unknown as Uint32Array)[0] = draw; return a; });
+    render(<GlitterBombEffect {...props()} />);
+    see(1); frames(2);
+    expect(makeFlakes.mock.calls.at(-1)![0].seed).toBe('g1:p1:c1c2');
   });
 
   test('the flakes sit settled until the burst point has stayed in the middle of the view for 300 ms; then it fires, once per mount', () => {
