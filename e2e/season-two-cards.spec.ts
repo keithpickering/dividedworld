@@ -809,6 +809,8 @@ const WRAPPED = { paper: 'forest', ribbon: 'red' } as const;
  * Which paper and ribbon a box is drawn in, read from the pixels of the sprite on the page (the tinted sheet is an object URL, so its color is in the picture and in no attribute). Each opaque pixel
  * is taken in linear light and divided by its brightest channel, which leaves the tint's direction whatever the shading; the paper is the median direction of the whole box (it covers most of it) and
  * the ribbon the median of the pixels whose direction is far from the paper's. Each is the palette entry whose own direction is nearest.
+ * It tells a paper from a ribbon apart by hue, so it cannot read a dark wrapping (Midnight paper, Black ribbon: their pixels fall under the cutoff) or a ribbon the same color as its paper (White on
+ * Snow, Black on Midnight); the e2e only uses wrappings it can read.
  */
 async function wrappingDrawn(page: Page, scope: Locator): Promise<{ readonly paper: string; readonly ribbon: string }> {
   const sprite = scope.locator('.dw-present-sprite').first();
@@ -921,8 +923,13 @@ test('Present For You: the author opens it, the box shakes while the answer is o
   await expect(box).toContainText('A present for you');
   expect(await article(page).locator('canvas.kb-whoops-ink, .kb-whoops').count(), 'no ink is on the post before the open').toBe(0);
   const sprite = box.locator('.dw-present-sprite');
-  /* How many frames wide the sprite's sheet is drawn, and where it is: the rest sheet is one frame, the shake's six. */
-  const sheet = () => sprite.evaluate((el) => ({ frames: Math.round(parseFloat(getComputedStyle(el).backgroundSize) / el.getBoundingClientRect().width), at: getComputedStyle(el).backgroundPositionX }));
+  /* How many frames wide the sprite's sheet is drawn, and which frame is shown: the rest sheet is one frame, the shake's six. Box.tsx sets background-size to frames x 100% and background-position
+   * to frame/(frames-1) x 100%, so both are read from their percentages and neither depends on the sprite's size. */
+  const sheet = () => sprite.evaluate((el) => {
+    const style = getComputedStyle(el);
+    const frames = Math.round(parseFloat(style.backgroundSize) / 100);
+    return { frames, at: frames > 1 ? Math.round((parseFloat(style.backgroundPositionX) / 100) * (frames - 1)) : 0 };
+  });
   await expect.poll(async () => (await sheet()).frames, { message: 'at rest, the box is one frame', timeout: 10_000 }).toBe(1);
   /* The defect: the open's request is out but the box does not shake (a style holds its sheet at one frame). Fails at "the box shakes while the request is out". */
   await plant(page, 'present-shake', () => { const st = document.createElement('style'); st.textContent = '.dw-present-sprite { background-size: 100% 100% !important; }'; document.head.append(st); }, undefined);
@@ -938,7 +945,7 @@ test('Present For You: the author opens it, the box shakes while the answer is o
   await box.getByRole('button', { name: 'Open' }).click();
   await expect(box.getByRole('button', { name: 'Open' }), 'the button is off while the request is out').toBeDisabled();
   await expect.poll(async () => (await sheet()).frames, { message: 'the box shakes while the request is out', timeout: 5000 }).toBe(6);
-  const at = new Set<string>();
+  const at = new Set<number>();
   await expect.poll(async () => { at.add((await sheet()).at); return at.size; }, { message: 'the shake moves frame to frame', timeout: 5000 }).toBeGreaterThan(2);
   await page.waitForTimeout(1000);
   expect((await sheet()).frames, 'the shake goes on for as long as the request is out').toBe(6);
