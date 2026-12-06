@@ -118,11 +118,12 @@ export function Toolbar() {
   const enabled = useCallback(() => buttons().filter(usable), [buttons]);
   /* The one tab stop is the remembered button, or the first usable one while it cannot take focus. It is chosen from
    * the DOM after each render and each resize, since what the width hides is known only there. */
-  const [stopIndex, setStopIndex] = useState(0);
   const choose = useCallback(() => {
     const all = buttons();
-    const at = all[active] && usable(all[active]!) ? active : all.findIndex(usable);
-    setStopIndex(at < 0 ? 0 : at);
+    const found = all[active] && usable(all[active]!) ? active : all.findIndex(usable);
+    const at = found < 0 ? 0 : found;
+    /* Each button's roving index is its place in the group's DOM, so adding or hiding one cannot desync it. */
+    all.forEach((b, i) => { b.tabIndex = i === at ? 0 : -1; });
   }, [buttons, active]);
   useLayoutEffect(choose);
   useEffect(() => {
@@ -143,8 +144,6 @@ export function Toolbar() {
     list[next]!.focus();
   };
 
-  const tab = (index: number) => ({ tabIndex: index === stopIndex ? 0 : -1, onFocus: () => setActive(index) });
-
   const words =
     meter.phase === 'opening' && meter.to !== null ? `Opening page ${origin}${shortenPath(meter.to)}`
       : meter.phase === 'waiting' ? `Waiting for ${origin}${shortenPath(location.path)}`
@@ -153,29 +152,30 @@ export function Toolbar() {
   return (
     <div className="kb-tb">
       <span className="kb-tb-grip" aria-hidden="true" />
-      <div className="kb-tb-group" role="toolbar" aria-label="Browser" ref={group} onKeyDown={onKeyDown}>
-        <button className="kb-tb-btn" type="button" aria-label="Back" disabled={!canBack} onClick={() => history.back()} {...tab(0)}>
+      <div className="kb-tb-group" role="toolbar" aria-label="Browser" ref={group} onKeyDown={onKeyDown} onFocus={(e) => { const i = buttons().indexOf(e.target as unknown as HTMLButtonElement); if (i >= 0) setActive(i); }}>
+        <button className="kb-tb-btn" type="button" aria-label="Back" disabled={!canBack} onClick={() => history.back()}>
           {ICON.back}<span className="kb-tb-label" aria-hidden="true">Back</span>
         </button>
-        <button className="kb-tb-btn kb-tb-hide-sm" type="button" aria-label="Forward" disabled={!canForward} onClick={() => history.forward()} {...tab(1)}>
+        <button className="kb-tb-btn kb-tb-hide-sm" type="button" aria-label="Forward" disabled={!canForward} onClick={() => history.forward()}>
           {ICON.forward}
         </button>
-        <button className="kb-tb-btn kb-tb-hide-md" type="button" aria-label="Stop" disabled={meter.phase !== 'opening'} onClick={() => stop()} {...tab(2)}>
+        <button className="kb-tb-btn kb-tb-hide-md" type="button" aria-label="Stop" disabled={meter.phase !== 'opening'} onClick={() => stop()}>
           {ICON.stop}
         </button>
-        <button className="kb-tb-btn kb-tb-hide-sm" type="button" aria-label="Refresh" onClick={() => retry()} {...tab(3)}>
+        <button className="kb-tb-btn kb-tb-hide-sm" type="button" aria-label="Refresh" onClick={() => retry()}>
           {ICON.refresh}
         </button>
-        <button className="kb-tb-btn kb-tb-hide-sm" type="button" aria-label="Home" onClick={() => navigate('/')} {...tab(4)}>
+        <button className="kb-tb-btn kb-tb-hide-sm" type="button" aria-label="Home" onClick={() => navigate('/')}>
           {ICON.home}
         </button>
-        {/* Not hidden at the narrowest width: a phone mostly lacks the API (so it is not drawn), and a small tablet that has it keeps it. */}
+        {/* Not hidden at the narrowest width: a phone mostly lacks the API (so it is not drawn), and a small
+            tablet that has it keeps it. */}
         {fullScreen.supported && (
-          <button className="kb-tb-btn" type="button" aria-label={fullScreen.on ? 'Exit Full Screen' : 'Full Screen'} onClick={fullScreen.toggle} {...tab(5)}>
+          <button className="kb-tb-btn" type="button" aria-label={fullScreen.on ? 'Exit Full Screen' : 'Full Screen'} onClick={fullScreen.toggle}>
             {ICON.full}
           </button>
         )}
-        <button className="kb-tb-btn kb-tb-hide-md" type="button" aria-label="Search" onClick={() => navigate('/search')} {...tab(fullScreen.supported ? 6 : 5)}>
+        <button className="kb-tb-btn kb-tb-hide-md" type="button" aria-label="Search" onClick={() => navigate('/search')}>
           {ICON.search}<span className="kb-tb-label" aria-hidden="true">Search</span>
         </button>
       </div>
@@ -193,7 +193,7 @@ export function Toolbar() {
         <span className="kb-meter" role="progressbar" aria-label="Loading the page" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(meter.value)}>
           <span className="kb-meter-fill" style={{ width: `${meter.value}%` }} />
         </span>
-        <span className="kb-visually-hidden" role="status">{meter.loaded ? 'Page loaded' : ''}</span>
+        <span className="kb-visually-hidden" role="status">{notice ?? (meter.loaded ? 'Page loaded' : '')}</span>
       </span>
       <span className="kb-tb-zone kb-tb-well"><ZoneGlobe />{online ? 'Internet' : 'Working Offline'}</span>
       <Throbber busy={meter.busy} />

@@ -9,25 +9,30 @@ import { useCallback, useEffect, useState } from 'react';
 
 /* Keyboard Lock is not in lib.dom. */
 type KeyboardLock = { lock?: (keys?: string[]) => Promise<void>; unlock?: () => void };
-const keyboard = (): KeyboardLock | undefined => (globalThis.navigator as { keyboard?: KeyboardLock } | undefined)?.keyboard;
+const keyboard = (): KeyboardLock | undefined =>
+  (globalThis.navigator as { keyboard?: KeyboardLock } | undefined)?.keyboard;
+const here = () => document.fullscreenElement != null;
 
 export function useFullScreen(): { supported: boolean; on: boolean; toggle: () => void } {
   const supported = typeof document !== 'undefined' && document.fullscreenEnabled === true;
-  const [on, setOn] = useState(() => typeof document !== 'undefined' && document.fullscreenElement != null);
+  const [on, setOn] = useState(() => typeof document !== 'undefined' && here());
   useEffect(() => {
-    const sync = () => setOn(document.fullscreenElement != null);
+    /* However full screen ends (the button, Esc held, F11, the browser's own exit), the keyboard is released. */
+    const sync = () => {
+      setOn(here());
+      if (!here()) keyboard()?.unlock?.();
+    };
     document.addEventListener('fullscreenchange', sync);
     return () => document.removeEventListener('fullscreenchange', sync);
   }, []);
   const toggle = useCallback(() => {
-    const kb = keyboard();
-    if (document.fullscreenElement != null) {
-      void Promise.resolve(document.exitFullscreen()).catch(() => {});
-      kb?.unlock?.();
+    if (here()) {
+      void Promise.resolve().then(() => document.exitFullscreen()).catch(() => {});
       return;
     }
-    void Promise.resolve(document.documentElement.requestFullscreen())
-      .then(() => kb?.lock?.(['Escape']))
+    void Promise.resolve()
+      .then(() => document.documentElement.requestFullscreen())
+      .then(() => { if (here()) return keyboard()?.lock?.(['Escape']); })
       .catch(() => {});
   }, []);
   return { supported, on, toggle };

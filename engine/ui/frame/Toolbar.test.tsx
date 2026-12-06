@@ -204,6 +204,14 @@ describe('the toolbar', () => {
       act(() => { vi.advanceTimersByTime(2); });
       expect(status()).toContain('Done');
     });
+    test('the polite status says the refusal too, then empties', () => {
+      vi.useFakeTimers();
+      view(); refuseOne();
+      const live = () => screen.getByRole('status').textContent;
+      expect(live()).toBe('Only dw.example can be opened here');
+      act(() => { vi.advanceTimersByTime(4001); });
+      expect(live()).toBe('');
+    });
     test('a load in progress outranks the message', () => {
       const r = view(); refuseOne();
       move(r, pending(`/t/${THREAD}`));
@@ -228,14 +236,37 @@ describe('the toolbar', () => {
   });
 });
 
+describe('the roving index follows the DOM', () => {
+  test('with Full Screen unsupported, Search is reachable by arrows and can be the tab stop', () => {
+    Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true });
+    view();
+    const search = button('Search');
+    const group = screen.getByRole('toolbar', { name: 'Browser' });
+    const home = button('Home');
+    act(() => home.focus());
+    fireEvent.keyDown(home, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(search);
+    expect(search.tabIndex).toBe(0);
+    expect(Array.from(group.querySelectorAll('button')).filter((b) => b.tabIndex === 0)).toEqual([search]);
+  });
+});
+
 describe('the Full Screen button', () => {
   let element: Element | null = null;
+  const request = vi.fn(async () => {});
+  const exit = vi.fn(async () => {});
+  const change = (to: Element | null) => act(() => {
+    element = to;
+    document.dispatchEvent(new Event('fullscreenchange'));
+  });
   beforeEach(() => {
     element = null;
     Object.defineProperty(document, 'fullscreenEnabled', { value: true, configurable: true });
     Object.defineProperty(document, 'fullscreenElement', { get: () => element, configurable: true });
-    Object.defineProperty(document.documentElement, 'requestFullscreen', { value: vi.fn(async () => {}), configurable: true });
-    Object.defineProperty(document, 'exitFullscreen', { value: vi.fn(async () => {}), configurable: true });
+    Object.defineProperty(document.documentElement, 'requestFullscreen', {
+      value: request, configurable: true,
+    });
+    Object.defineProperty(document, 'exitFullscreen', { value: exit, configurable: true });
   });
   afterEach(() => { Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true }); });
 
@@ -253,5 +284,18 @@ describe('the Full Screen button', () => {
     act(() => { element = document.documentElement; document.dispatchEvent(new Event('fullscreenchange')); });
     expect(raw('Exit Full Screen')).not.toBeNull();
     expect(raw('Full Screen')).toBeNull();
+  });
+
+  test('pressing it requests full screen, flips on the change, and pressing again exits', async () => {
+    view();
+    fireEvent.click(button('Full Screen'));
+    await act(async () => { await Promise.resolve(); });
+    expect(request).toHaveBeenCalledTimes(1);
+    change(document.documentElement);
+    fireEvent.click(button('Exit Full Screen'));
+    await act(async () => { await Promise.resolve(); });
+    expect(exit).toHaveBeenCalledTimes(1);
+    change(null);
+    expect(raw('Full Screen')).not.toBeNull();
   });
 });

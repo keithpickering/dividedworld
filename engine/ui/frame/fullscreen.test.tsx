@@ -9,11 +9,14 @@ const exit = vi.fn();
 const lock = vi.fn();
 const unlock = vi.fn();
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
-const change = (to: Element | null) => act(() => { element = to; document.dispatchEvent(new Event('fullscreenchange')); });
+const change = (to: Element | null) => act(() => {
+  element = to;
+  document.dispatchEvent(new Event('fullscreenchange'));
+});
 
 beforeEach(() => {
   calls.length = 0; element = null;
-  request.mockReset().mockImplementation(async () => { calls.push('request'); });
+  request.mockReset().mockImplementation(async () => { calls.push('request'); element = document.documentElement; });
   exit.mockReset().mockImplementation(async () => { calls.push('exit'); });
   lock.mockReset().mockImplementation(async () => { calls.push('lock'); });
   unlock.mockReset().mockImplementation(() => { calls.push('unlock'); });
@@ -66,7 +69,36 @@ describe('useFullScreen', () => {
     change(document.documentElement);
     act(() => result.current.toggle());
     await flush();
-    expect(calls).toEqual(['exit', 'unlock']);
+    expect(exit).toHaveBeenCalledTimes(1);
+  });
+
+  test('leaving by any means (Esc held, F11) unlocks the keyboard without a button press', () => {
+    renderHook(() => useFullScreen());
+    change(document.documentElement);
+    expect(unlock).not.toHaveBeenCalled();
+    change(null);
+    expect(unlock).toHaveBeenCalledTimes(1);
+  });
+
+  test('does not lock if full screen ended before the request resolved', async () => {
+    request.mockImplementation(async () => { element = null; });
+    const { result } = renderHook(() => useFullScreen());
+    act(() => result.current.toggle());
+    await flush();
+    expect(lock).not.toHaveBeenCalled();
+  });
+
+  test('a request or exit that throws synchronously, or is missing, does not escape', async () => {
+    request.mockImplementation(() => { throw new Error('sync'); });
+    const { result } = renderHook(() => useFullScreen());
+    expect(() => act(() => result.current.toggle())).not.toThrow();
+    await flush();
+    change(document.documentElement);
+    exit.mockImplementation(() => { throw new Error('sync'); });
+    expect(() => act(() => result.current.toggle())).not.toThrow();
+    Object.defineProperty(document, 'exitFullscreen', { value: undefined, configurable: true });
+    expect(() => act(() => result.current.toggle())).not.toThrow();
+    await flush();
   });
 
   test('a refused request, or a refused lock, does not throw', async () => {
@@ -75,7 +107,7 @@ describe('useFullScreen', () => {
     act(() => result.current.toggle());
     await flush();
     expect(lock).not.toHaveBeenCalled();
-    request.mockImplementation(async () => {});
+    request.mockImplementation(async () => { element = document.documentElement; });
     lock.mockImplementation(async () => { throw new Error('no'); });
     act(() => result.current.toggle());
     await flush();
