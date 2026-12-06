@@ -435,6 +435,7 @@
     ],
     "maker": "Divided World",
     "terms": "layer",
-    "work": "Throbber strip"
+    "work": "Throbber strip",
+    "note": "Rendered in Blender from ui/throbber/scene.py, which turns the card back's coin (ui/card-back/coin.py)."
   }
 ]
