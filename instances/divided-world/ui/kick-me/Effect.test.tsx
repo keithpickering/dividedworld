@@ -367,6 +367,15 @@ describe('the kick', () => {
     expect(grit()[0]!.style.top).toBe('70%');
   });
 
+  test('a kick sheet that fails to load goes straight to the new stage', async () => {
+    mount({ plays: [play({ handedOut: 1 })] });
+    await flush();
+    asked.mockImplementationOnce(() => Promise.reject(new Error('no art')));
+    kicked(2);
+    await flush();
+    expect(frameOf()).toBe(2);
+  });
+
   test('a kick that arrives mid-kick ends on the newer stage and the old strip is released', async () => {
     mount({ plays: [play({ handedOut: 0 })] });
     await flush();

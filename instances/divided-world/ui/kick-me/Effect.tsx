@@ -182,9 +182,9 @@ function Sign({ left, count, play, stage, boos, still }: { left: number; count: 
     const spec = SHEETS[sheet];
     const asked = latest.current.boos;
     let live = true, got = false, raf = 0;
-    /* The impact point is asked with the sheet and the frames start when both have answered, so the puff is ready at the impact frame; a point not found (or that would not load) is the sign's middle and never holds the kick. */
+    /* The impact point is asked with the sheet and the frames start when both have answered, so the puff is ready at the impact frame; a point not found (or that would not load) is the sign's middle and never holds the kick, and a sheet that would not load is no sheet: the new stage at once. */
     const print = printsOf(play, stage)[stage - 1]!;
-    void Promise.all([signFrames(play, stage, asked, sheet), impactPoint(sheet, print.x, print.y).catch(() => null)]).then(([answer, point]) => {
+    void Promise.all([signFrames(play, stage, asked, sheet).catch(() => null), impactPoint(sheet, print.x, print.y).catch(() => null)]).then(([answer, point]) => {
       if (!live) { if (answer !== null) releaseFrames(play, stage, asked, sheet); return; }
       if (answer === null || !spec) { if (answer !== null) releaseFrames(play, stage, asked, sheet); setShown(stage); return; }
       got = true;
