@@ -100,7 +100,7 @@ mean difference over the opaque sign pixels and exits 1 above 6/255.
 
 The art folder is 882,266 bytes, over the plan's 600 KB; `art.test.ts` holds it to 921,600 bytes (900 KiB), as the owner approved. The `uv` layer is lossless and 12 bits, and a rotated sign's coordinates are close to noise in their low bits
 (about 3 bits per covered pixel): `rest` 60 KB, `kick1` 49, `kick2` 94, `kick3` 264 for uv (467 KB); shade, tape and shadow add about 330 KB, and the static files
-130 KB (KB here is 1,000 bytes, the layer figures are approximate). `art.test.ts` holds 900 KB. Ways to get under 600 KB, none taken: draw the sign at 240 px wide (1.5x, about 45% less), quantize u and v to 11
+130 KB (KB here is 1,000 bytes, the layer figures are approximate). Ways to get under 600 KB, none taken: draw the sign at 240 px wide (1.5x, about 45% less), quantize u and v to 11
 bits (about 20% less uv), or fewer frames.
 
 ### Repeatability

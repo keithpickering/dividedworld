@@ -88,11 +88,10 @@ test('the manifest names the four sheets, the impact frames, the exposure and wh
   assert.equal(manifest.sheets['kick3']!.impact, 2);
   assert.equal(manifest.sheets['kick3']!.fps, 24);
   assert.equal(manifest.exposure, 2);
-  const m = manifest;
-  assert.equal(m.stages.length, 4);
-  assert.ok(m.border > 0 && m.border < manifest.frame.h, 'the border line is inside the frame');
-  assert.ok(m.below > 0.3 && m.below < 1.2, `below is a share of the sign's width (${m.below})`);
-  for (const s of m.stages) assert.ok(s.box.x >= 0 && s.box.y >= 0 && s.box.x + s.box.w <= manifest.frame.w && s.box.y + s.box.h <= manifest.frame.h, 'a stage fits in the frame');
+  assert.equal(manifest.stages.length, 4);
+  assert.ok(manifest.border > 0 && manifest.border < manifest.frame.h, 'the border line is inside the frame');
+  assert.ok(manifest.below > 0.3 && manifest.below < 1.2, `below is a share of the sign's width (${manifest.below})`);
+  for (const s of manifest.stages) assert.ok(s.box.x >= 0 && s.box.y >= 0 && s.box.x + s.box.w <= manifest.frame.w && s.box.y + s.box.h <= manifest.frame.h, 'a stage fits in the frame');
 });
 
 test('the guard is red on a manifest that claims 9 kick1 frames, on a tape layer without alpha, and on art that is too big', () => {
