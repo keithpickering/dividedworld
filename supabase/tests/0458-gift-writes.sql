@@ -102,7 +102,7 @@ begin
   perform pg_temp.expect((select (g.card, g.paid, g.tokens) from gift_box g where g.box = r.id) = row('gwwrite'::text, 70::bigint, 40), 'gift_box does not hold the write''s price and tokens');
   perform pg_temp.expect((select array_agg((l.card, l.price)::text order by l.card) from card_ledger l where l.act = r.id and l.kind = 'played') = array['(gwbox,150)', '(gwwrite,70)'], 'the ledger does not say what each card cost');
   select a2.payload into payload from acts a2 where a2.id = r.id;
-  perform pg_temp.expect(payload = jsonb_build_object('card', 'gwbox', 'message', '', 'config', '{}'::jsonb, 'layer', 1), format('the box''s payload names the gift or its tokens: %s', payload));
+  perform pg_temp.expect(payload = jsonb_build_object('card', 'gwbox', 'message', '', 'config', '{}'::jsonb, 'layer', 1, 'tally', '{}'::jsonb), format('the box''s payload names the gift or its tokens: %s', payload));
   perform pg_temp.expect(not exists (select 1 from card_writes w where w.post = p), 'a write was queued for a box');
   perform pg_temp.expect(pg_temp.coded('update gift_box set tokens = 1 where true') is not null, 'gift_box.tokens was edited');
 end $$;

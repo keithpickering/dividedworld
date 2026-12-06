@@ -183,7 +183,7 @@ begin
   perform pg_temp.expect((select array_agg((l.card, l.price)::text order by l.card) from card_ledger l where l.act = bx and l.kind = 'played') = array['(gbbox,150)', '(gblong,50)'], format('the ledger rows are %s', (select array_agg((l.card, l.price)::text) from card_ledger l where l.act = bx)));
   -- The box's Act and what any reader gets of it name no gift, configuration or price beyond the box's.
   select a2.payload into payload from acts a2 where a2.id = bx;
-  perform pg_temp.expect(payload = jsonb_build_object('card', 'gbbox', 'message', '', 'config', '{}'::jsonb, 'layer', 1), format('the box''s payload is not the box''s alone: %s', payload));
+  perform pg_temp.expect(payload = jsonb_build_object('card', 'gbbox', 'message', '', 'config', '{}'::jsonb, 'layer', 1, 'tally', '{}'::jsonb), format('the box''s payload is not the box''s alone: %s', payload));
   perform tests.become(bob);
   select to_jsonb(x)::text into row_text from acts_public x where x.id = bx;
   perform pg_temp.expect(row_text is not null and row_text !~* 'gblong|gift|"paid"', format('another account reads the gift in the box''s row: %s', row_text));
