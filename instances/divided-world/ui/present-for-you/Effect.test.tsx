@@ -15,8 +15,19 @@ import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { ThreadCtx } from '../../../../engine/ui/thread/context.ts';
 import { instance } from '../../index.ts';
 import { cardsUi } from '../cards.ts';
-import { PresentEffect, UNWRAP_MS } from './Effect.tsx';
+import { PresentEffect } from './Effect.tsx';
 import { tintedSheet } from './sheets.ts';
+import { confettiPieces, seedOf, throwConfetti } from '../its-curtains/confetti.ts';
+import { TUNING } from '../its-curtains/tuning.ts';
+import { paperOf, ribbonOf } from '../../cards/present-wrapping.ts';
+
+/* What the lid and the puff were mounted with, and the confetti's throws: the effect's job is to mount them right, and each has a test of its own. */
+const mounted = vi.hoisted(() => ({ lids: [] as Record<string, unknown>[], puffs: [] as Record<string, unknown>[] }));
+vi.mock('./Lid.tsx', () => ({ Lid: (props: Record<string, unknown>) => { mounted.lids.push(props); return <i data-testid="lid" data-play={String(props.play)} />; } }));
+vi.mock('../steel-chair/Puff.tsx', () => ({ Puff: (props: Record<string, unknown>) => { mounted.puffs.push(props); return <i data-testid="puff" />; } }));
+vi.mock('../its-curtains/confetti.ts', async (original) => ({ ...(await original<typeof import('../its-curtains/confetti.ts')>()), throwConfetti: vi.fn() }));
+/** Long enough for the open's frames, the fade under the gift, and anything after. */
+const PLAYED = 1500;
 
 vi.mock('./sheets.ts', () => ({ tintedSheet: vi.fn(async (sheet: string) => `blob:${sheet}`), releaseSheet: vi.fn() }));
 
@@ -32,9 +43,9 @@ const names: Record<string, string> = { author: 'Spritey', giver: 'Wario' };
 const opening = { ok: true as const, value: { box: 'box1', did: 'landed' as const, gift: null, why: null } };
 const openAct = (over: Record<string, unknown> = {}): Act => ({ id: 'open1', kind: 'open_gift', character: 'author', thread: 't', targetActId: 'box1', seq: null, createdAt: '2026-11-27T12:00:00.000Z', payload: { box: 'box1', did: 'landed', gift: 'gift1', why: null, ...over }, currentPayload: {}, editedAt: null, shownEditedAt: null } as unknown as Act);
 
-interface Setup { readonly plays?: CardPlay[]; readonly author?: boolean; readonly moment?: { at: number } | null; readonly views?: (CardView | null)[]; readonly met?: () => void }
+interface Setup { readonly plays?: CardPlay[]; readonly author?: boolean; readonly moment?: { at: number } | null; readonly views?: (CardView | null)[]; readonly met?: () => void; readonly still?: boolean }
 const propsOf = (o: Setup = {}): EffectProps => ({
-  post, plays: o.plays ?? [box()], states: {}, released: new Set<string>(), written: new Map(), reader: { author: o.author ?? false, caster: false }, place: 'thread', reach: 'post', still: false, moment: o.moment ?? null,
+  post, plays: o.plays ?? [box()], states: {}, released: new Set<string>(), written: new Map(), reader: { author: o.author ?? false, caster: false }, place: 'thread', reach: 'post', still: o.still ?? false, moment: o.moment ?? null,
   show: (v: CardView | null) => { o.views?.push(v); }, met: o.met ?? (() => {}), ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false as const, error: 'no' }), release: async () => ({ ok: false as const, error: 'no' }),
   nameOf: (c: string | null) => (c ? names[c] ?? 'Someone' : 'Someone'), give: async () => ({ ok: false as const, error: 'no' }), moreGifts: async () => {}, wallet: null, covered: false, children: <p>Hello.</p>,
 }) as unknown as EffectProps;
@@ -49,9 +60,11 @@ function draw(o: Setup = {}, fakes: { open?: () => Promise<unknown>; ends?: () =
   const cardEnds = vi.spyOn(fake, 'cardEnds').mockImplementation(fakes.ends ?? (async () => []));
   return { ...view, openGift, cardEnds };
 }
+/** The sheet the box's sprite draws now, as its background (the mocked `tintedSheet` answers `blob:<sheet>`). */
+const spriteOf = (c: HTMLElement): string => c.querySelector<HTMLElement>('.dw-present-sprite')?.style.backgroundImage ?? '';
 const openButton = () => screen.queryByRole('button', { name: 'Open' });
 
-beforeEach(() => { vi.useFakeTimers(); document.documentElement.removeAttribute('data-kb-motion'); });
+beforeEach(() => { vi.useFakeTimers(); mounted.lids.length = 0; mounted.puffs.length = 0; vi.mocked(throwConfetti).mockClear(); document.documentElement.removeAttribute('data-kb-motion'); });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); document.documentElement.removeAttribute('data-kb-motion'); });
 const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const press = async (name = 'Open') => { await act(async () => { fireEvent.click(screen.getByRole('button', { name })); }); await later(0); };
@@ -83,12 +96,18 @@ describe('the box, for the post\'s author', () => {
     expect(openGift).toHaveBeenCalledWith('box1');
   });
 
-  test('plays a short unwrap, then the box is gone and the words stay', async () => {
-    const { container } = draw({ author: true });
+  test('shakes while the request is out, and the box is gone, the words staying, once it has opened and faded', async () => {
+    const answer: { resolve: (v: unknown) => void } = { resolve: () => {} };
+    const { container } = draw({ author: true }, { open: () => new Promise((r) => { answer.resolve = r; }) });
     await press();
-    expect(container.querySelector('.dw-present')).toHaveClass('is-unwrapping');
+    expect(spriteOf(container)).toContain('blob:shake');
     expect(openButton()).toBeDisabled();
-    await later(UNWRAP_MS + 50);
+    await later(PLAYED);
+    expect(spriteOf(container)).toContain('blob:shake');
+    await act(async () => { answer.resolve(opening); });
+    await later(0);
+    expect(spriteOf(container)).toContain('blob:open');
+    await later(PLAYED);
     expect(container.querySelector('.dw-present')).toBeNull();
     expect(screen.getByText('Hello.')).toBeInTheDocument();
   });
@@ -101,12 +120,12 @@ describe('the box, for the post\'s author', () => {
     vi.spyOn(held!, 'openGift').mockImplementation((async () => opening) as never);
     vi.spyOn(held!, 'cardEnds').mockImplementation(async () => []);
     await press();
-    expect(container.querySelector('.dw-present')).toHaveClass('is-unwrapping');
     await later(100);
     act(() => { remount(); });
-    expect(container.querySelector('.dw-present')).toHaveClass('is-unwrapping');
+    await later(0);
+    expect(container.querySelector('.dw-present')).not.toBeNull();
     expect(openButton()).toBeDisabled();
-    await later(UNWRAP_MS + 50);
+    await later(PLAYED);
     expect(container.querySelector('.dw-present')).toBeNull();
     act(() => { remount(); });
     expect(container.querySelector('.dw-present')).toBeNull();
@@ -131,7 +150,7 @@ describe('the box, for the post\'s author', () => {
     test('what became of one post\'s box is said under that post alone', async () => {
       world({ open: async () => ({ ok: true as const, value: { box: 'box1', did: 'returned' as const, gift: null, why: 'a ward' } }) });
       await act(async () => { fireEvent.click(one().getByRole('button', { name: 'Open' })); });
-      await later(UNWRAP_MS + 50);
+      await later(PLAYED);
       expect(one().getByText(/went back to Wario/u)).toBeInTheDocument();
       expect(two().queryByText(/went back to/u)).toBeNull();
       expect(two().getByRole('button', { name: 'Open' })).toBeInTheDocument();
@@ -178,7 +197,7 @@ describe('the box, for the post\'s author', () => {
     test('a sign-out and a sign-in as another account on the same backend starts with nothing remembered', async () => {
       const { again } = world({ open: async () => ({ ok: true as const, value: { box: 'box1', did: 'returned' as const, gift: null, why: 'a ward' } }) });
       await act(async () => { fireEvent.click(one().getByRole('button', { name: 'Open' })); });
-      await later(UNWRAP_MS + 50);
+      await later(PLAYED);
       expect(one().queryByText(/went back to Wario/u)).not.toBeNull();
       account.id = 'acct-2';
       act(() => { again(); });
@@ -237,7 +256,8 @@ describe('the box, for the post\'s author', () => {
     const { container } = draw({ author: true }, { open: async () => ({ ok: false, error: 'this present was already opened or ended' }) });
     await press();
     expect(screen.getByRole('alert')).toHaveTextContent('This present was already opened or ended.');
-    expect(container.querySelector('.dw-present')).not.toHaveClass('is-unwrapping');
+    await later(0);
+    expect(spriteOf(container)).toContain('blob:rest');
     expect(openButton()).toBeEnabled();
   });
 
@@ -364,7 +384,7 @@ describe('a box that gives', () => {
   test('a given card lifts its face out of the box, with the line, and focus goes to the line', async () => {
     const { container } = draw({ author: true }, { open: given({ card: 'whoops' }) });
     await press();
-    await later(UNWRAP_MS + 50);
+    await later(PLAYED);
     expect(container.querySelector('.dw-present')).toBeNull();
     const reveal = container.querySelector('.dw-present-reveal');
     expect(reveal).not.toBeNull();
@@ -377,12 +397,12 @@ describe('a box that gives', () => {
   test('a given piece of gear lifts its default view, and the line names it and says it is in the wardrobe', async () => {
     const { container } = draw({ author: true }, { open: given({ gear: 'band' }) });
     await press();
-    await later(UNWRAP_MS + 50);
+    await later(PLAYED);
     expect(container.querySelector('.dw-present-reveal img')).not.toBeNull();
     cleanup();
     draw({ author: true }, { open: given({ gear: 'baseball-cap' }) });
     await press();
-    await later(UNWRAP_MS + 50);
+    await later(PLAYED);
     expect(screen.getByText("You got Baseball Cap. It's in your wardrobe.")).toBeInTheDocument();
   });
 
@@ -399,7 +419,7 @@ describe('a box that gives', () => {
   test('an answer that carries what was inside shows the reveal with no read of the open Act', async () => {
     const { container, cardEnds } = draw({ author: true }, { open: given({ card: 'whoops' }) });
     await press();
-    await later(UNWRAP_MS + 50);
+    await later(PLAYED);
     expect(container.querySelector('.dw-present-reveal')).not.toBeNull();
     expect(cardEnds).not.toHaveBeenCalled();
   });
@@ -407,7 +427,7 @@ describe('a box that gives', () => {
   test('a card given that was renamed lifts the new card, and the line says it is the new card in the hand and what it was when wrapped', async () => {
     const { container } = draw({ author: true }, { open: given({ card: 'trap-card', became: 'card-collector' }) });
     await press();
-    await later(UNWRAP_MS + 50);
+    await later(PLAYED);
     expect(container.querySelector('.dw-present-reveal .kb-postcard[data-kb-card="card-collector"]')).not.toBeNull();
     expect(screen.getByText("You got Card Collector. It's in your hand. It was Trap Card when it was wrapped.")).toBeInTheDocument();
   });
@@ -415,28 +435,28 @@ describe('a box that gives', () => {
   test('a renamed card read back from the open Act (the answer was lost) says the same', async () => {
     draw({ author: true }, { open: async () => ({ ok: false as const, uncertain: true, error: 'no answer' }), ends: inside({ card: 'trap-card', became: 'card-collector' }) });
     await press();
-    await later(0);
+    await later(PLAYED);
     expect(screen.getByText("You got Card Collector. It's in your hand. It was Trap Card when it was wrapped.")).toBeInTheDocument();
   });
 
   test('a card or gear the instance no longer lists is not named by its key', async () => {
     const { container } = draw({ author: true }, { open: given({ card: 'long-gone' }) });
     await press();
-    await later(UNWRAP_MS + 50);
+    await later(PLAYED);
     expect(screen.getByText("You opened it, and what was inside is yours: it's in your hand or your wardrobe.")).toBeInTheDocument();
     expect(screen.queryByText(/long-gone/u)).toBeNull();
     expect(container.querySelector('.dw-present-reveal')).toBeNull();
     cleanup();
     draw({ author: true }, { open: given({ gear: 'long-gone' }) });
     await press();
-    await later(UNWRAP_MS + 50);
+    await later(PLAYED);
     expect(screen.getByText("You opened it, and what was inside is yours: it's in your hand or your wardrobe.")).toBeInTheDocument();
   });
 
   test('when the answer says nothing of what was inside the line is plain and the open still stands', async () => {
     const { container } = draw({ author: true }, { open: given(null) });
     await press();
-    await later(UNWRAP_MS + 50);
+    await later(PLAYED);
     expect(screen.getByText("You opened it, and what was inside is yours: it's in your hand or your wardrobe.")).toBeInTheDocument();
     expect(container.querySelector('.dw-present-reveal')).toBeNull();
   });
@@ -444,7 +464,7 @@ describe('a box that gives', () => {
   test('a lost answer is read from the open Act, which says what was inside', async () => {
     const { container } = draw({ author: true }, { open: async () => ({ ok: false, error: 'x', uncertain: true }), ends: inside({ gear: 'band' }) });
     await press();
-    await later(UNWRAP_MS + 50);
+    await later(PLAYED);
     expect(container.querySelector('.dw-present-reveal img')).not.toBeNull();
   });
 
@@ -452,5 +472,252 @@ describe('a box that gives', () => {
     const { container } = draw({ author: true, moment: { at: Date.parse('2026-11-27T11:30:00.000Z') } });
     expect(container.querySelector('.dw-present-reveal')).toBeNull();
     expect(openButton()).toBeNull();
+  });
+});
+
+describe('the unwrap', () => {
+  const sprite = { left: 20, top: 200, width: 96 }, slot = { left: 0, top: 100, width: 400, height: 300 };
+  const rect = (r: { left: number; top: number; width: number; height?: number }) => ({ ...r, height: r.height ?? 0, x: r.left, y: r.top, right: r.left + r.width, bottom: r.top + (r.height ?? 0), toJSON: () => ({}) }) as DOMRect;
+  const wrapped = { paper: 'grape', ribbon: 'sky' };
+  const withColors = box({ config: wrapped });
+  /* Where the box is drawn: a sprite 96 px wide at (20, 200) in a slot 400 by 300 at (0, 100), with no content area above it (so the slot is the area): the box is at (20, 100) in the area. */
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this.classList.contains('dw-present-sprite') ? rect({ ...sprite, height: 120 }) : this.classList.contains('dw-present-slot') ? rect(slot) : rect({ left: 0, top: 0, width: 0 });
+    });
+  });
+  const sweet = given({ card: 'good-vibes' }), salty = given({ card: 'hot-box' }), pepperoni = given({ card: 'kick-me' });
+  const gearOf = given({ gear: 'band' });
+  function given(what: { card: string; became?: string } | { gear: string } | null) { return async () => ({ ok: true as const, value: { box: 'box1', did: 'given' as const, gift: null, why: null, inside: what } }); }
+  const back = async () => ({ ok: true as const, value: { box: 'box1', did: 'returned' as const, gift: null, why: 'a ward', inside: { card: 'hot-box' } } });
+  const colors = [paperOf('grape').hex, ribbonOf('sky').hex, TUNING.confetti.gold, TUNING.confetti.white];
+  /** Pending until `resolve` is called with the answer. */
+  const held = () => { const h: { resolve: (v: unknown) => void; open: () => Promise<unknown> } = { resolve: () => {}, open: () => new Promise((r) => { h.resolve = r; }) }; return h; };
+
+  describe('the shake', () => {
+    test('lasts as long as the request is out, and a second press while it is out asks nothing more', async () => {
+      const wait = held();
+      const views: (CardView | null)[] = [];
+      const { container, openGift } = draw({ author: true, views }, { open: wait.open });
+      await press();
+      await later(PLAYED);
+      expect(spriteOf(container)).toContain('blob:shake');
+      await act(async () => { (views.at(-1)!.controls[0] as { run: () => void }).run(); });
+      expect(openGift).toHaveBeenCalledTimes(1);
+      await act(async () => { wait.resolve(opening); });
+      await later(0);
+      expect(spriteOf(container)).not.toContain('blob:shake');
+    });
+
+    test('a refusal returns the box to rest, says the refusal, and puts focus back on Open', async () => {
+      const wait = held();
+      const { container } = draw({ author: true }, { open: wait.open });
+      await press();
+      expect(spriteOf(container)).toContain('blob:shake');
+      await act(async () => { wait.resolve({ ok: false, error: 'this present was already opened or ended' }); });
+      await later(0);
+      expect(spriteOf(container)).toContain('blob:rest');
+      expect(screen.getByRole('alert')).toHaveTextContent('This present was already opened or ended.');
+      expect(openButton()).toHaveFocus();
+      expect(mounted.lids).toEqual([]);
+    });
+
+    test('an answer that never came ends the shake at the read-back: still shut returns to rest, an open Act goes on as an answer would, with the inside it names', async () => {
+      const { container } = draw({ author: true }, { open: async () => { throw new Error('offline'); }, ends: async () => [] });
+      await press();
+      expect(screen.getByRole('alert')).toHaveTextContent(/still shut/u);
+      expect(spriteOf(container)).toContain('blob:rest');
+      expect(mounted.lids).toEqual([]);
+      cleanup();
+      const read = draw({ author: true }, { open: async () => { throw new Error('offline'); }, ends: async () => [openAct({ did: 'given', gift: null, inside: { card: 'good-vibes' } })] });
+      await press();
+      expect(read.container.querySelectorAll('[data-testid="lid"]')).toHaveLength(1);
+      expect(throwConfetti).toHaveBeenCalledTimes(1);
+    });
+
+    test('a reader who does not act, a moment and a still picture never shake, whatever this screen has out', async () => {
+      const wait = held();
+      let mode: (m: 'live' | 'moment' | 'still') => void = () => {};
+      const Host = () => {
+        const [m, set] = useState<'live' | 'moment' | 'still'>('live');
+        mode = set;
+        return <PresentEffect {...propsOf({ author: true, moment: m === 'moment' ? { at: Date.parse('2026-11-27T11:30:00.000Z') } : null, still: m === 'still' })} />;
+      };
+      let fake: Fake | undefined;
+      const { container } = renderInWorld(<Host />, { instance, cards: cardsUi, seed: (f) => { fake = f; return f; } });
+      vi.spyOn(fake!, 'openGift').mockImplementation(wait.open as never);
+      await press();
+      expect(spriteOf(container)).toContain('blob:shake');
+      for (const m of ['moment', 'still'] as const) {
+        act(() => { mode(m); });
+        await later(0);
+        expect(spriteOf(container)).toContain('blob:rest');
+      }
+      cleanup();
+      draw({ author: false });
+      await later(0);
+      expect(spriteOf(document.body)).toContain('blob:rest');
+    });
+  });
+
+  describe('the open', () => {
+    test('plays the open sheet, mounts one Lid from the box\'s id, and on the box\'s last frame fades the box and raises the gift from where it stood', async () => {
+      const { container } = draw({ author: true, plays: [withColors] }, { open: sweet });
+      await press();
+      expect(spriteOf(container)).toContain('blob:open');
+      expect(container.querySelectorAll('[data-testid="lid"]')).toHaveLength(1);
+      expect(mounted.lids.at(-1)).toMatchObject({ play: 'box1', wrapping: wrapped, area: { width: 400, height: 300 }, drawn: { left: 20, top: 100, width: 96 } });
+      expect(container.querySelector('.dw-present-reveal')).toBeNull();
+      await later(300);
+      expect(container.querySelector('.dw-present')).toHaveClass('is-fading');
+      expect(container.querySelector('.dw-present-reveal')).not.toBeNull();
+      await later(PLAYED);
+      expect(container.querySelector('.dw-present')).toBeNull();
+      expect(container.querySelector('.dw-present-reveal')).not.toBeNull();
+      expect(screen.getByRole('status')).toHaveFocus();
+    });
+
+    test('the lid is gone when it says its flight is over', async () => {
+      const { container } = draw({ author: true }, { open: sweet });
+      await press();
+      expect(container.querySelector('[data-testid="lid"]')).not.toBeNull();
+      act(() => { (mounted.lids.at(-1)!.onDone as () => void)(); });
+      expect(container.querySelector('[data-testid="lid"]')).toBeNull();
+    });
+
+    test('the lid, the confetti and the fizzle take no pointer, and the layer they are drawn on is aria-hidden', async () => {
+      const { container } = draw({ author: true }, { open: back });
+      await press();
+      expect(container.querySelector('.dw-present-layer')).toHaveAttribute('aria-hidden', 'true');
+      expect(container.querySelector('.dw-present-fizzle')).not.toBeNull();
+    });
+  });
+
+  describe('the burst follows what the open Act says was inside', () => {
+    const spout = { x: sprite.left + 96.2 * 0.5, y: slot.top === 100 ? 100 + 127.1 * 0.5 : 0 };
+
+    test('confetti: thrown once, from the content area, in the paper, the ribbon, gold and white, seeded by the box', async () => {
+      for (const open of [sweet, gearOf]) {
+        cleanup();
+        vi.mocked(throwConfetti).mockClear();
+        const { container } = draw({ author: true, plays: [withColors] }, { open });
+        await press();
+        await later(PLAYED);
+        expect(throwConfetti).toHaveBeenCalledTimes(1);
+        const [at, pieces] = vi.mocked(throwConfetti).mock.calls[0]!;
+        expect(at).toBe(container.querySelector('.dw-present-slot'));
+        expect(pieces).toEqual(confettiPieces(seedOf('box1'), { w: 400, h: 300 }, colors));
+        expect(mounted.puffs).toEqual([]);
+      }
+    });
+
+    test('smoke: a Puff from the box\'s mouth that clears over 3 s, and no confetti', async () => {
+      const { container } = draw({ author: true, plays: [withColors] }, { open: salty });
+      await press();
+      await later(0);
+      expect(throwConfetti).not.toHaveBeenCalled();
+      expect(container.querySelectorAll('[data-testid="puff"]')).toHaveLength(1);
+      const props = mounted.puffs.at(-1)!;
+      expect(props).toMatchObject({ fadeMs: 3000, place: 'thread' });
+      expect(props.host).toBe(container.querySelector('.dw-present-slot'));
+      expect(props.spout as { x: number; y: number }).toEqual({ x: expect.closeTo(spout.x, 3), y: expect.closeTo(spout.y, 3) });
+      act(() => { (props.done as () => void)(); });
+      expect(container.querySelector('[data-testid="puff"]')).toBeNull();
+    });
+
+    test('pepperoni: both', async () => {
+      const { container } = draw({ author: true, plays: [withColors] }, { open: pepperoni });
+      await press();
+      await later(0);
+      expect(throwConfetti).toHaveBeenCalledTimes(1);
+      expect(container.querySelectorAll('[data-testid="puff"]')).toHaveLength(1);
+    });
+
+    test('a gift that came back: the fizzle at the box\'s mouth, no confetti, no puff, whatever the box held', async () => {
+      const { container } = draw({ author: true }, { open: back });
+      await press();
+      await later(0);
+      const fizzle = container.querySelector<HTMLElement>('.dw-present-fizzle');
+      expect(fizzle).not.toBeNull();
+      expect(parseFloat(fizzle!.style.left)).toBeCloseTo(spout.x, 3);
+      expect(parseFloat(fizzle!.style.top)).toBeCloseTo(spout.y, 3);
+      expect(throwConfetti).not.toHaveBeenCalled();
+      expect(mounted.puffs).toEqual([]);
+    });
+
+    test('a card the instance no longer lists, and an open that names nothing, burst with nothing, and the lid still flies', async () => {
+      for (const open of [given({ card: 'long-gone' }), given(null)]) {
+        cleanup();
+        const { container } = draw({ author: true }, { open });
+        await press();
+        await later(0);
+        expect(container.querySelectorAll('[data-testid="lid"]')).toHaveLength(1);
+        expect(throwConfetti).not.toHaveBeenCalled();
+        expect(mounted.puffs).toEqual([]);
+        expect(container.querySelector('.dw-present-fizzle')).toBeNull();
+      }
+    });
+
+    test('is the same for every box of the same gift, whoever it was given by and however it is wrapped', async () => {
+      draw({ author: true, plays: [box({ caster: 'someone-else', config: { paper: 'lime', ribbon: 'cherry' } })] }, { open: salty });
+      await press();
+      await later(0);
+      expect(mounted.puffs).toHaveLength(1);
+      expect(throwConfetti).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('reduced motion', () => {
+    test('shows no shake, no lid, no puff, no confetti and no fizzle, and goes straight to the gift and the outcome line', async () => {
+      document.documentElement.setAttribute('data-kb-motion', 'reduce');
+      for (const open of [sweet, salty, pepperoni, back]) {
+        cleanup();
+        const wait = held();
+        const { container } = draw({ author: true }, { open: wait.open });
+        await press();
+        expect(spriteOf(container)).not.toContain('blob:shake');
+        await act(async () => { wait.resolve(await open()); });
+        await later(0);
+        expect(container.querySelector('.dw-present')).toBeNull();
+        expect(container.querySelector('[data-testid="lid"], [data-testid="puff"], .dw-present-fizzle')).toBeNull();
+        expect(mounted.lids).toEqual([]);
+        expect(mounted.puffs).toEqual([]);
+        expect(throwConfetti).not.toHaveBeenCalled();
+        expect(screen.getByRole('status')).toHaveTextContent(/./u);
+      }
+      cleanup();
+      const { container } = draw({ author: true }, { open: sweet });
+      await press();
+      expect(container.querySelector('.dw-present-reveal')).not.toBeNull();
+    });
+  });
+
+  describe('the memory outlives the remount the gift\'s landing causes', () => {
+    test('with the shake, the open and the lid in flight: the shake goes on, and an open neither throws its confetti again nor gets a second lid', async () => {
+      const wait = held();
+      let remount: () => void = () => {};
+      const Host = () => { const [k, set] = useState(0); remount = () => set((n) => n + 1); return <PresentEffect key={k} {...propsOf({ author: true, plays: [withColors] })} />; };
+      let fake: Fake | undefined;
+      const { container } = renderInWorld(<Host />, { instance, cards: cardsUi, seed: (f) => { fake = f; return f; } });
+      vi.spyOn(fake!, 'openGift').mockImplementation(wait.open as never);
+      await press();
+      act(() => { remount(); });
+      await later(0);
+      expect(spriteOf(container)).toContain('blob:shake');
+      expect(openButton()).toBeDisabled();
+      await act(async () => { wait.resolve(await sweet()); });
+      await later(0);
+      expect(spriteOf(container)).toContain('blob:open');
+      expect(container.querySelectorAll('[data-testid="lid"]')).toHaveLength(1);
+      act(() => { remount(); });
+      await later(0);
+      expect(spriteOf(container)).toContain('blob:open');
+      expect(container.querySelectorAll('[data-testid="lid"]')).toHaveLength(1);
+      expect(throwConfetti).toHaveBeenCalledTimes(1);
+      await later(PLAYED);
+      expect(container.querySelector('.dw-present')).toBeNull();
+      expect(container.querySelector('.dw-present-reveal')).not.toBeNull();
+      expect(throwConfetti).toHaveBeenCalledTimes(1);
+    });
   });
 });

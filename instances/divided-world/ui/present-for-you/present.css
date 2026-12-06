@@ -1,8 +1,10 @@
 /*
  * Present For You's box (ui/present-for-you/Effect.tsx): a small wrapped present under a post's words, ribboned in the Pepperoni ink. It sits after the words inside the content
- * area and fills nothing. The unwrap is the lid lifting and the box fading; under reduced motion the effect never adds the class, so there is no motion to switch off here.
+ * area and fills nothing. Its unwrap is the rendered box's own (Box.tsx, Lid.tsx); what is here is the layer they are drawn on, the box's fade under the gift, and the fizzle. Under reduced motion the effect adds none of them.
  */
-.dw-present-slot { margin-top: 0.75rem; }
+.dw-present-slot { margin-top: 0.75rem; position: relative; }
+/* The layer over the post's content area (Effect.tsx places it with `placeLayer`): the lid, the confetti's origin and the fizzle are drawn on it. No clip of its own, so the lid can leave the area through its top. It takes no pointer. */
+.dw-present-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 1; }
 .dw-present {
   --dw-present-ink: #d24a2c;
   --dw-present-paper: #fff4ee;
@@ -20,10 +22,26 @@
 .dw-present-line, .dw-present-said, .dw-present-problem { margin: 0; }
 .dw-present-open { font: inherit; min-height: 2.75rem; min-width: 2.75rem; padding: 0.25rem 1rem; cursor: pointer; }
 .dw-present-lid { transform-box: fill-box; transform-origin: 50% 100%; }
-.dw-present.is-unwrapping .dw-present-lid { animation: dw-present-lift 0.7s ease-in forwards; }
-.dw-present.is-unwrapping .dw-present-art, .dw-present.is-unwrapping .dw-present-sprite { animation: dw-present-fade 0.7s ease-in forwards; }
-@keyframes dw-present-lift { to { transform: translateY(-14px) rotate(-10deg); opacity: 0; } }
-@keyframes dw-present-fade { 60% { opacity: 1; } to { opacity: 0.2; } }
+/* The opened box fades under the gift as it rises (FADE_MS in Effect.tsx). It takes no pointer. */
+.dw-present.is-fading .dw-present-sprite { animation: dw-present-fade 0.3s ease-in forwards; pointer-events: none; }
+@keyframes dw-present-fade { to { opacity: 0; } }
+/*
+ * The fizzle of a gift that came back: a few gray puffs rising from the box's mouth (Effect.tsx puts the element at the mouth, in the content area's px) and fading in 600 ms. The element is the first
+ * puff; its two pseudo-elements are the other two. It takes no pointer, and is not mounted under reduced motion (the effect plays no burst then; the media query below is for a device that asks mid-page).
+ */
+.dw-present-fizzle { position: absolute; margin: -0.45rem 0 0 -0.45rem; pointer-events: none; }
+.dw-present-fizzle, .dw-present-fizzle::before, .dw-present-fizzle::after {
+  display: block;
+  width: 0.9rem; height: 0.9rem; border-radius: 50%;
+  background: #8a8a8a;
+  opacity: 0;
+  animation: dw-present-fizz 600ms ease-out forwards;
+  pointer-events: none;
+}
+.dw-present-fizzle::before, .dw-present-fizzle::after { content: ''; position: absolute; left: 0; top: 0; }
+.dw-present-fizzle::before { animation-delay: 80ms; margin-left: -0.6rem; }
+.dw-present-fizzle::after { animation-delay: 160ms; margin-left: 0.6rem; }
+@keyframes dw-present-fizz { 0% { transform: translateY(0) scale(0.5); opacity: 0.7; } 100% { transform: translateY(-2.5rem) scale(1.3); opacity: 0; } }
 /*
  * What an opened box gave (Effect.tsx, Reveal): the card's face or the gear's default view, placed against the box's spot beside the line that says what became of it. It fills nothing,
  * and it is capped so neither a tall gear image nor a card can exceed the area the box held. The lift is the item rising out of where the box sat; under reduced motion the item is
@@ -36,7 +54,8 @@
 .dw-present-reveal.is-lifting { animation: dw-present-rise 0.7s ease-out both; }
 @keyframes dw-present-rise { from { transform: translateY(1.25rem) scale(0.6); opacity: 0; } 60% { opacity: 1; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .dw-present.is-unwrapping .dw-present-lid, .dw-present.is-unwrapping .dw-present-art, .dw-present.is-unwrapping .dw-present-sprite, .dw-present-reveal.is-lifting { animation: none; }
+  .dw-present.is-fading .dw-present-sprite, .dw-present-reveal.is-lifting { animation: none; }
+  .dw-present-fizzle, .dw-present-fizzle::before, .dw-present-fizzle::after { display: none; }
 }
 .dw-present-open:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
