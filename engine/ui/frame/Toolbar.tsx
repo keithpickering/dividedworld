@@ -113,8 +113,8 @@ const HIDDEN = 'data-kb-tb-hidden';
 
 /**
  * On a phone the toolbar slides away on a scroll down and comes back on any scroll up (design, section 7). It is set as an
- * attribute on the bar itself, so a scroll re-renders nothing: the listener is passive and reads only `scrollY` and one
- * height read once per hide. It never hides while a load or tracked read is out (`busy`) or while focus is inside the
+ * attribute on the bar itself, so a scroll re-renders nothing: the listener is passive and reads only `scrollY`, and the
+ * bar's height once per turn downward (so a change of text size is caught at the next turn). It never hides while a load or tracked read is out (`busy`) or while focus is inside the
  * bar, and focus moving in, a load starting, or the window growing past the phone's width shows it. Its way out is always a
  * scroll up. `scroll-padding-top` is left as it is, so a jump still clears the bar's place.
  */
@@ -130,11 +130,12 @@ function useSlideAway(bar: { current: HTMLElement | null }, busy: boolean) {
     let prev = window.scrollY;
     let anchor = prev;
     let dir = 0;
+    let height = 0;
     const onScroll = () => {
       const y = window.scrollY;
       if (y > prev) {
-        if (dir !== 1) { dir = 1; anchor = prev; }
-        if (y - anchor > (toolbarHeight() || el.offsetHeight) && !busyNow.current && !el.contains(document.activeElement)) hide();
+        if (dir !== 1) { dir = 1; anchor = prev; height = toolbarHeight() || el.offsetHeight; }
+        if (y - anchor > height && !busyNow.current && !el.contains(document.activeElement)) hide();
       } else if (y < prev) {
         dir = -1;
         unhide();
