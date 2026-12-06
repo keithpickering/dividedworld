@@ -19,18 +19,22 @@ import { ThreadCtx } from '../../../../engine/ui/thread/context.ts';
 import { instance } from '../../index.ts';
 import { cardsUi } from '../cards.ts';
 import { PresentEffect } from './Effect.tsx';
-import { tintedSheet } from './sheets.ts';
+import { BURST_AFTER_MS, FADE_MS, HOLD_MS, HUSH_MS, OPEN_FPS, UNWRAP_MS } from './timing.ts';
+import manifest from './art/manifest.json';
+import { tintedSheet, warmSheets } from './sheets.ts';
 import { confettiPieces, seedOf, throwConfetti } from '../its-curtains/confetti.ts';
 import { TUNING } from '../its-curtains/tuning.ts';
 import { paperOf, ribbonOf } from '../../cards/present-wrapping.ts';
 
 /* What the lid and the puff were mounted with, and the confetti's throws: the effect's job is to mount them right, and each has a test of its own. */
+/* What the effect warmed for the open, and the release it got back. */
+const warmed = vi.hoisted(() => ({ release: vi.fn() }));
 const mounted = vi.hoisted(() => ({ lids: [] as Record<string, unknown>[], puffs: [] as Record<string, unknown>[] }));
 vi.mock('./Lid.tsx', () => ({ Lid: (props: Record<string, unknown>) => { mounted.lids.push(props); return <i data-testid="lid" data-play={String(props.play)} />; } }));
 vi.mock('../steel-chair/Puff.tsx', () => ({ Puff: (props: Record<string, unknown>) => { mounted.puffs.push(props); return <i data-testid="puff" />; } }));
 vi.mock('../its-curtains/confetti.ts', async (original) => ({ ...(await original<typeof import('../its-curtains/confetti.ts')>()), throwConfetti: vi.fn() }));
-/** Long enough for the open's frames, the fade under the gift, and anything after. */
-const PLAYED = 1500;
+/** Long enough for the whole unwrap (its hush, the open's frames, the hold, the fade under the gift), and anything after. */
+const PLAYED = UNWRAP_MS + 500;
 
 /* The page's sound, faked as It's Curtains' tests fake it: what plays and what loops is seen, and nothing sounds. */
 const hub = vi.hoisted(() => ({ handle: { setGain: vi.fn(), stop: vi.fn() }, play: vi.fn(async (_key: string, _opts?: unknown) => null), loop: vi.fn() }));
@@ -39,7 +43,7 @@ vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => {
   return { ...actual, useSound: () => ({ play: hub.play, loop: hub.loop, caption: vi.fn() }) };
 });
 
-vi.mock('./sheets.ts', () => ({ tintedSheet: vi.fn(async (sheet: string) => `blob:${sheet}`), releaseSheet: vi.fn() }));
+vi.mock('./sheets.ts', () => ({ decodedSheet: async () => {}, warmSheets: vi.fn(() => warmed.release), tintedSheet: vi.fn(async (sheet: string) => `blob:${sheet}`), releaseSheet: vi.fn() }));
 
 const account = { id: 'acct-1' };
 vi.mock('../../../../engine/ui/player.tsx', async (original) => {
@@ -76,6 +80,8 @@ const openButton = () => screen.queryByRole('button', { name: 'Open' });
 
 beforeEach(() => { hub.play.mockClear(); hub.handle.setGain.mockClear(); hub.handle.stop.mockClear(); hub.loop.mockReset().mockImplementation(() => hub.handle); vi.useFakeTimers(); mounted.lids.length = 0; mounted.puffs.length = 0; vi.mocked(throwConfetti).mockClear(); document.documentElement.removeAttribute('data-kb-motion'); });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); document.documentElement.removeAttribute('data-kb-motion'); });
+/** The keys of the sounds played, in order. */
+const playedKeys = (): unknown[] => hub.play.mock.calls.map((c) => c[0]);
 const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const press = async (name = 'Open') => { await act(async () => { fireEvent.click(screen.getByRole('button', { name })); }); await later(0); };
 
@@ -115,7 +121,7 @@ describe('the box, for the post\'s author', () => {
     await later(PLAYED);
     expect(spriteOf(container)).toContain('blob:shake');
     await act(async () => { answer.resolve(opening); });
-    await later(0);
+    await later(HUSH_MS);
     expect(spriteOf(container)).toContain('blob:open');
     await later(PLAYED);
     expect(container.querySelector('.dw-present')).toBeNull();
@@ -541,6 +547,7 @@ describe('the unwrap', () => {
       cleanup();
       const read = draw({ author: true }, { open: async () => { throw new Error('offline'); }, ends: async () => [openAct({ did: 'given', gift: null, inside: { card: 'good-vibes' } })] });
       await press();
+      await later(HUSH_MS + BURST_AFTER_MS);
       expect(read.container.querySelectorAll('[data-testid="lid"]')).toHaveLength(1);
       expect(throwConfetti).toHaveBeenCalledTimes(1);
     });
@@ -570,19 +577,54 @@ describe('the unwrap', () => {
     });
   });
 
+  test('the open\'s sheets are warmed in the box\'s wrapping once the author\'s box is drawn, the same for every box, never for another reader, and let go once the box is over', async () => {
+    vi.mocked(warmSheets).mockClear(); warmed.release.mockClear();
+    draw({ author: false, plays: [withColors] });
+    expect(warmSheets).not.toHaveBeenCalled();
+    cleanup();
+    const wait = held();
+    draw({ author: true, plays: [withColors] }, { open: wait.open });
+    expect(warmSheets).toHaveBeenCalledTimes(1);
+    await press();
+    expect(warmSheets).toHaveBeenCalledTimes(1);
+    expect(warmSheets).toHaveBeenCalledWith(wrapped);
+    expect(warmed.release).not.toHaveBeenCalled();
+    await act(async () => { wait.resolve(await sweet()); });
+    await later(PLAYED);
+    expect(warmed.release).toHaveBeenCalledTimes(1);
+  });
+
   describe('the open', () => {
-    test('plays the open sheet, mounts one Lid from the box\'s id, and on the box\'s last frame fades the box and raises the gift from where it stood', async () => {
+    test('is told in beats: the box settles still, then pops (the open sheet, the lid, the pop), then bursts (the confetti, the ta-da), holds open, and only then fades under the gift rising where it stood', async () => {
       const { container } = draw({ author: true, plays: [withColors] }, { open: sweet });
       await press();
+      /* The hush: the shake is over and the box sits shut on its rest frame, with nothing thrown and nothing sounded. */
+      expect(spriteOf(container)).toContain('blob:rest');
+      expect(container.querySelector('[data-testid="lid"]')).toBeNull();
+      expect(playedKeys()).toEqual([]);
+      await later(HUSH_MS);
+      /* The pop. */
       expect(spriteOf(container)).toContain('blob:open');
       expect(container.querySelectorAll('[data-testid="lid"]')).toHaveLength(1);
       expect(mounted.lids.at(-1)).toMatchObject({ play: 'box1', wrapping: wrapped, area: { width: 400, height: 300 }, drawn: { left: 20, top: 100, width: 96 } });
+      expect(playedKeys()).toEqual(['present-for-you.pop']);
+      expect(throwConfetti).not.toHaveBeenCalled();
+      await later(BURST_AFTER_MS);
+      /* The burst. */
+      expect(throwConfetti).toHaveBeenCalledTimes(1);
+      expect(playedKeys()).toEqual(['present-for-you.pop', 'its-curtains.tada']);
+      /* The hold: the box stays open, its frames played, with no gift yet. */
+      const frames = Math.ceil((manifest.sheets.open.frames * 1000) / OPEN_FPS);
+      await later(frames + HOLD_MS - BURST_AFTER_MS - 50);
+      expect(container.querySelector('.dw-present')).not.toHaveClass('is-fading');
       expect(container.querySelector('.dw-present-reveal')).toBeNull();
-      await later(300);
+      await later(100);
       expect(container.querySelector('.dw-present')).toHaveClass('is-fading');
+      expect(container.querySelector('.dw-present-slot')).toHaveClass('is-revealing');
       expect(container.querySelector('.dw-present-reveal')).not.toBeNull();
-      await later(PLAYED);
+      await later(FADE_MS);
       expect(container.querySelector('.dw-present')).toBeNull();
+      expect(container.querySelector('.dw-present-slot')).not.toHaveClass('is-revealing');
       expect(container.querySelector('.dw-present-reveal')).not.toBeNull();
       expect(screen.getByRole('status')).toHaveFocus();
     });
@@ -590,6 +632,7 @@ describe('the unwrap', () => {
     test('the lid is gone when it says its flight is over', async () => {
       const { container } = draw({ author: true }, { open: sweet });
       await press();
+      await later(HUSH_MS);
       expect(container.querySelector('[data-testid="lid"]')).not.toBeNull();
       act(() => { (mounted.lids.at(-1)!.onDone as () => void)(); });
       expect(container.querySelector('[data-testid="lid"]')).toBeNull();
@@ -598,6 +641,7 @@ describe('the unwrap', () => {
     test('the layer the lid, the confetti and the fizzle are drawn on is aria-hidden, and the fizzle is drawn on it', async () => {
       const { container } = draw({ author: true }, { open: back });
       await press();
+      await later(HUSH_MS + BURST_AFTER_MS);
       expect(container.querySelector('.dw-present-layer')).toHaveAttribute('aria-hidden', 'true');
       expect(container.querySelector('.dw-present-layer .dw-present-fizzle')).not.toBeNull();
     });
@@ -624,7 +668,7 @@ describe('the unwrap', () => {
     test('smoke: a Puff from the box\'s mouth that clears over 3 s, and no confetti', async () => {
       const { container } = draw({ author: true, plays: [withColors] }, { open: salty });
       await press();
-      await later(0);
+      await later(HUSH_MS + BURST_AFTER_MS);
       expect(throwConfetti).not.toHaveBeenCalled();
       expect(container.querySelectorAll('[data-testid="puff"]')).toHaveLength(1);
       const props = mounted.puffs.at(-1)!;
@@ -638,7 +682,7 @@ describe('the unwrap', () => {
     test('pepperoni: both', async () => {
       const { container } = draw({ author: true, plays: [withColors] }, { open: pepperoni });
       await press();
-      await later(0);
+      await later(HUSH_MS + BURST_AFTER_MS);
       expect(throwConfetti).toHaveBeenCalledTimes(1);
       expect(container.querySelectorAll('[data-testid="puff"]')).toHaveLength(1);
     });
@@ -646,7 +690,7 @@ describe('the unwrap', () => {
     test('a gift that came back: the fizzle at the box\'s mouth, no confetti, no puff, whatever the box held', async () => {
       const { container } = draw({ author: true }, { open: back });
       await press();
-      await later(0);
+      await later(HUSH_MS + BURST_AFTER_MS);
       const fizzle = container.querySelector<HTMLElement>('.dw-present-fizzle');
       expect(fizzle).not.toBeNull();
       expect(parseFloat(fizzle!.style.left)).toBeCloseTo(spout.x, 3);
@@ -660,7 +704,7 @@ describe('the unwrap', () => {
         cleanup();
         const { container } = draw({ author: true }, { open });
         await press();
-        await later(0);
+        await later(HUSH_MS + BURST_AFTER_MS);
         expect(container.querySelectorAll('[data-testid="lid"]')).toHaveLength(1);
         expect(throwConfetti).not.toHaveBeenCalled();
         expect(mounted.puffs).toEqual([]);
@@ -671,7 +715,7 @@ describe('the unwrap', () => {
     test('is the same for every box of the same gift, whoever it was given by and however it is wrapped', async () => {
       draw({ author: true, plays: [box({ caster: 'someone-else', config: { paper: 'lime', ribbon: 'cherry' } })] }, { open: salty });
       await press();
-      await later(0);
+      await later(HUSH_MS + BURST_AFTER_MS);
       expect(mounted.puffs).toHaveLength(1);
       expect(throwConfetti).not.toHaveBeenCalled();
     });
@@ -717,6 +761,9 @@ describe('the unwrap', () => {
       expect(openButton()).toBeDisabled();
       await act(async () => { wait.resolve(await sweet()); });
       await later(0);
+      /* A remount in the hush loses no beat. */
+      act(() => { remount(); });
+      await later(HUSH_MS + BURST_AFTER_MS);
       expect(spriteOf(container)).toContain('blob:open');
       expect(container.querySelectorAll('[data-testid="lid"]')).toHaveLength(1);
       act(() => { remount(); });
@@ -837,6 +884,14 @@ describe('the sounds', () => {
     }
   });
 
+  test('the answer\'s sounds have room to ring out together: no one-shot fades out another (the ta-da plays its whole length over the pop and under the hiss)', async () => {
+    draw({ author: true }, { open: gave({ card: 'kick-me' }) });
+    await press();
+    await later(PLAYED);
+    expect(played()).toEqual(['present-for-you.pop', 'its-curtains.tada', 'steel-chair.extinguisher-hiss']);
+    for (const [, opts] of hub.play.mock.calls) expect(opts).toMatchObject({ group: 'present-for-you', voices: 3 });
+  });
+
   test('nothing sounds before the answer, and a remount (the gift\'s landing) neither replays a sound nor leaves the rattle looping', async () => {
     const wait = held();
     let remount: () => void = () => {};
@@ -853,6 +908,7 @@ describe('the sounds', () => {
     await act(async () => { wait.resolve(await gave({ card: 'kick-me' })()); });
     await later(0);
     expect(live()).toBe(0);
+    await later(HUSH_MS + BURST_AFTER_MS);
     const once = [...played()];
     expect(once).toEqual(['present-for-you.pop', 'its-curtains.tada', 'steel-chair.extinguisher-hiss']);
     act(() => { remount(); });

@@ -616,6 +616,14 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
       'laugh-track.titter', 'laugh-track.ooh', 'laugh-track.grumble',
     ]);
   });
+  test('Present For You names every sound its unwrap plays, so each is warm before the box is opened: its own three, the ta-da and the hiss it borrows', () => {
+    const present = instanceUi.cards.find((c) => c.key === 'present-for-you')!;
+    expect(present.sounds).toEqual(['present-for-you.rattle', 'present-for-you.pop', 'present-for-you.fizzle', 'its-curtains.tada', 'steel-chair.extinguisher-hiss']);
+    const keys = new Set(sounds.slots.map((s) => s.key));
+    for (const k of present.sounds!) expect(keys.has(k), k).toBe(true);
+    expect(present.sounds!.filter((k) => k.startsWith('present-for-you.')).sort()).toEqual([...keys].filter((k) => k.startsWith('present-for-you.')).sort());
+  });
+
   test('Below the Fold names its three sounds, which are the instance\'s slots starting below-the-fold., each captioned and inked', () => {
     const fold = instanceUi.cards.find((c) => c.key === 'below-the-fold')!;
     expect(fold.sounds).toEqual(['below-the-fold.open', 'below-the-fold.close', 'below-the-fold.slam']);

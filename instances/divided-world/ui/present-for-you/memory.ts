@@ -19,15 +19,15 @@ export interface Geo {
   readonly spout: { readonly x: number; readonly y: number };
 }
 /**
- * `unwrapping` is the request: the box shakes for as long as it is out and not a moment longer. Once the answer is in, `opening` is 'open' while the box plays its opening frames (the lid, the
- * burst), 'fade' while it fades under the gift, then null. The burst's flags are set once by the answer, from `burstOf` and nothing else, and each is cleared by the part it belongs to when that part is
- * over, so a remount (the gift's landing causes one) neither throws the confetti again nor loses a puff's place: `lid` is a lid still flying, `smoke` a puff still billowing, `fizzle` a fizzle not yet over;
- * `confetti` is only what the answer asked for, and the throw is made once, in the pass that measures `geo` (where the parts start from, null until measured), which writes `geo` first: `geo` is the guard, so a
- * remount finds it set and throws nothing.
+ * `unwrapping` is the request: the box shakes for as long as it is out and not a moment longer. Once the answer is in, the open is told in beats (timing.ts): `opening` is 'hush' while the box sits
+ * still and shut, 'open' while it plays its opening frames (the lid is thrown), 'held' while it stays open as the burst plays out, 'fade' while it fades under the gift, then null. Each beat is moved on
+ * by a timer that writes here, and only from the beat before it, so a remount (the gift's landing causes one) neither repeats a beat nor loses one. The burst's flags are set once, at the burst's beat,
+ * from `burstOf` and nothing else, and each is cleared by the part it belongs to: `lid` is a lid still flying, `smoke` a puff still billowing, `fizzle` a fizzle not yet over, and `confetti` a throw
+ * still owed, cleared by the pass that throws it before it throws, so a remount throws nothing again. `geo` (where the parts start from) is measured once the box pops, and is null until then.
  */
 export interface Entry {
   readonly post: Id; readonly gone: boolean; readonly unwrapping: boolean; readonly said: string | null; readonly inside: Inside | null; readonly moved: boolean;
-  readonly opening: 'open' | 'fade' | null; readonly geo: Geo | null; readonly confetti: boolean; readonly lid: boolean; readonly smoke: boolean; readonly fizzle: boolean;
+  readonly opening: 'hush' | 'open' | 'held' | 'fade' | null; readonly geo: Geo | null; readonly confetti: boolean; readonly lid: boolean; readonly smoke: boolean; readonly fizzle: boolean;
 }
 export interface Memory { boxes: ReadonlyMap<Id, Entry>; readonly listeners: Set<() => void> }
 const memories = new WeakMap<object, Map<string, Memory>>();
