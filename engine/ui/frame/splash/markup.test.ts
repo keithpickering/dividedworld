@@ -59,7 +59,7 @@ describe('splash.css', () => {
       const rest = value!
         .replace(/var\(--kb-splash-[a-z-]+\)/gu, '')
         .replace(/\b(?:solid|none|transparent|currentColor|inherit|inset|underline|repeating-linear-gradient)\b/giu, '')
-        .replace(/[0-9.]+(?:px|%|deg)?/gu, '')
+        .replace(/-?[0-9.]+(?:px|%|deg)?/gu, '')
         .replace(/[\s(),]/gu, '');
       if (rest !== '') bad.push(`${prop}: ${value}`);
     }
