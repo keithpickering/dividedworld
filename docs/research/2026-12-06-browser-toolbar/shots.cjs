@@ -72,5 +72,16 @@ const shot = (p, name) => p.screenshot({ path: path.join(here, `${name}.png`) })
   await shot(p, '07-phone-opening');
   await p.close();
 
+  /* The corner close up: the coin at rest, then frames of its flip while a page opens (joined into one strip by corner.py). */
+  p = await page(b, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 4 }, '/?latency=2500');
+  const corner = { x: 1280 - 330, y: 0, width: 330, height: 31 };
+  await p.waitForFunction(() => document.querySelector('#kb-mock-toolbar .kb-meter')?.getAttribute('aria-valuenow') === '0', null, { timeout: 8000 });
+  await p.waitForTimeout(400);
+  await p.screenshot({ path: path.join(here, 'corner-0.png'), clip: corner });
+  await p.click('.kb-nav a[href="/b/general"]');
+  await midLoad(p);
+  for (let k = 1; k <= 4; k++) { await p.screenshot({ path: path.join(here, `corner-${k}.png`), clip: corner, animations: 'allow' }); await p.waitForTimeout(110); }
+  await p.close();
+
   await b.close();
 })();
