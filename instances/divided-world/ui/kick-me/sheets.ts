@@ -147,7 +147,7 @@ export function makeFramePainter(deps: FramePainterDeps) {
   const inflight = new Map<string, Promise<string | null>>();
   let queue: Promise<unknown> = Promise.resolve();
   let flat: Promise<FlatArt> | null = null; // the four flat art files, decoded once; a failed load is dropped so the next ask retries
-  const capped = (boos: number) => Math.min(BOO_CAP, Math.max(0, Math.floor(boos))); // a pile-on maxes out, so past the cap is the same entry and the same painting
+  const capped = (boos: number) => Math.min(BOO_CAP, Math.max(0, Math.floor(boos) || 0)); // a pile-on maxes out, so past the cap is the same entry and the same painting
   const keyOf = (play: string, kicks: number, boos: number, sheet: SheetName) => `${sheet}|${play}|${sheet === 'rest' ? '' : kicks}|${boos}`;
 
   const art = (): Promise<FlatArt> => {
