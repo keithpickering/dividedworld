@@ -26,8 +26,10 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     # A limit that ends a hang, with room over a slow runner's build. At 15 minutes a build of 14 in which every test
-    # passed was cancelled (issue #495): the runner's four CPUs do about two CPUs' work, and npm run test:ui is most of
-    # the build. The same limit as the e2e shards (web.yml).
+    # passed was cancelled (issue #495): the runner's four CPUs do about two CPUs' work, and npm run test:ui was most of
+    # the build. It no longer is: the unit tests run in the sharded `ui` job below, and this job runs every other step
+    # (`--without-ui`, which tools/test-build-steps.mjs holds to removing that one step and nothing else). The same
+    # limit as the e2e shards (web.yml).
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -44,4 +46,32 @@ jobs:
           git fetch --no-tags --depth=1 origin "$GITHUB_BASE_REF"
           node tools/check-migration-order.mjs --base FETCH_HEAD
       - run: npm run typecheck
-      - run: npm run build:ci
+      - run: npm run build:ci -- --without-ui
+  ui:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    # The unit tests (vitest, `npm run test:ui`) were one step of the build job, and that step was most of its time: the
+    # last ten builds' step took 964, 967, 987, 1079, 1120, 1151, 1237, 1355, 1356 and 1586 s (2026-12-06, the Build runs
+    # on pull requests; the build's own tail prints each step's time), a median of about 1,150 s and a worst of 1,586 s,
+    # so a slow runner took the whole 30-minute job to its limit with everything green (issue #1441). They run here in
+    # shards instead, each `vitest run --shard i/n`, which deals the test files (and the eight parts of the story sweep,
+    # vitest.config.ts) out evenly by count. Three shards cut that worst run to about 530 s each if the cost divides
+    # evenly, 9 of the 30 minutes, and a shard taking twice its even share is still under half the limit, so a runner twice as slow still finishes with room, and
+    # the limit still ends a hang. Every shard runs to its end (fail-fast off), so one failure never hides another.
+    # The total comes from strategy.job-total, so the matrix is the one list: to add a shard, add a number to it.
+    # tools/test-vitest-shards.mjs reads that list and fails unless the shards together run every vitest file exactly
+    # once, so a new test file lands in one shard with nothing edited. The release (release.yml) calls this workflow and
+    # needs every job of it green, this one included.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    name: ui (${{ matrix.shard }}/${{ strategy.job-total }})
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ inputs.ref }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npx vitest run --shard ${{ matrix.shard }}/${{ strategy.job-total }}

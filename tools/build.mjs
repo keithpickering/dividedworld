@@ -4,6 +4,8 @@
  *   npm run build:ci        node tools/build.mjs            what CI runs
  *   npm run build           node tools/build.mjs --check    the same, plus the type check
  *   node tools/build.mjs --list [--check]                   print the steps and stop
+ *   node tools/build.mjs --without-ui                       everything but `npm run test:ui`, which CI's sharded
+ *                                                           `ui` job (.github/workflows/build.yml) runs instead
  *   node tools/build.mjs --jobs 1                           one step at a time (default: the pool, below)
  *   node tools/build.mjs --from doc-references              resume at the first step whose
  *                                                           command contains that text
@@ -18,7 +20,8 @@
  *
  * So the steps are one array here, in the order they run, and the two npm scripts are
  * one-liners that call this file. The difference between them is a flag, and
- * `problems()` below asserts that the flag adds the type check and nothing else. The
+ * `problems()` below asserts that the flag adds the type check and nothing else, and that `--without-ui` removes
+ * the one `npm run test:ui` step and nothing else (issue #1441). The
  * same function refuses to start a build whose list names a tool git does not track, a
  * script package.json does not have, a step twice, or a check without the test that
  * drives it red — before step one, rather than late in the run when the missing file is
@@ -147,6 +150,7 @@ export const STEPS = [
   'node tools/check-visit-outcome-words.mjs',
   'npm run test:engine',
   'npm run test:ui',
+  'node tools/test-vitest-shards.mjs',
   'npm run build:web',
   'node tools/test-test-hype.mjs',
   'node tools/test-hype.mjs',
@@ -206,10 +210,13 @@ export const SCRIPTS = {
 const NODE_STEP = /^node((?: --(?:experimental-strip-types|no-warnings=\w+))*) (tools\/[\w.-]+\.mjs)$/;
 const NPM_STEP = /^npm run ([\w:.-]+)$/;
 const CHECK_STEP = 'npm run typecheck';
+/** The one step `--without-ui` removes: CI runs the unit tests in shards, in a job of their own. */
+export const UI_STEP = 'npm run test:ui';
 
-/** The steps for one run: STEPS, with the type check first when asked. */
-export function steps({ check = false } = {}) {
-  return check ? [CHECK_STEP, ...STEPS] : [...STEPS];
+/** The steps for one run: STEPS, without the unit tests when asked, with the type check first when asked. */
+export function steps({ check = false, withoutUi = false } = {}) {
+  const list = withoutUi ? STEPS.filter((s) => s !== UI_STEP) : [...STEPS];
+  return check ? [CHECK_STEP, ...list] : list;
 }
 
 /**
@@ -239,13 +246,15 @@ function expand(list, scripts, seen = []) {
  * @param {object} input
  * @param {string[]} input.plain       steps() without --check
  * @param {string[]} input.checked     steps() with --check
+ * @param {string[]} input.noUi        steps() with --without-ui
+ * @param {string[]} input.checkedNoUi steps() with --check --without-ui
  * @param {Set<string>} input.tracked  `git ls-files`
  * @param {Record<string,string>} input.scripts  package.json's scripts
  * @param {Record<string,string>} [input.outside]  OUTSIDE_THE_BUILD
  * @param {Set<string>} [input.serial]  SERIAL
  * @param {Record<string,string>} [input.after]  AFTER
  */
-export function problems({ plain, checked, tracked, scripts, outside = OUTSIDE_THE_BUILD, serial = SERIAL, after = AFTER }) {
+export function problems({ plain, checked, noUi, checkedNoUi, tracked, scripts, outside = OUTSIDE_THE_BUILD, serial = SERIAL, after = AFTER }) {
   const out = [];
 
   /* SERIAL: a subset of STEPS. */
@@ -273,6 +282,15 @@ export function problems({ plain, checked, tracked, scripts, outside = OUTSIDE_T
   if (plain.includes(CHECK_STEP)) out.push('typecheck is in the plain list; it belongs only to --check');
   if (checked[0] !== CHECK_STEP || checked.slice(1).join('\n') !== plain.join('\n')) {
     out.push('--check must prepend exactly one "npm run typecheck" and change nothing else');
+  }
+
+  /* --without-ui: removes the one test:ui step, nothing else, and the rest keep their order. */
+  if (plain.filter((s) => s === UI_STEP).length !== 1) out.push(`"${UI_STEP}" must be in STEPS exactly once, or --without-ui has nothing exact to remove`);
+  if (noUi.join('\n') !== plain.filter((s) => s !== UI_STEP).join('\n') || noUi.length !== plain.length - 1) {
+    out.push(`--without-ui must remove exactly "${UI_STEP}" and change nothing else`);
+  }
+  if (checkedNoUi[0] !== CHECK_STEP || checkedNoUi.slice(1).join('\n') !== noUi.join('\n')) {
+    out.push('--check --without-ui must be the --without-ui list with the type check prepended, and nothing else');
   }
 
   /* Reach: every npm script exists and bottoms out; every node step names a tracked file. */
@@ -515,6 +533,7 @@ function realSpawn(step, onData) {
 async function main(argv) {
   const check = argv.includes('--check');
   const list = argv.includes('--list');
+  const withoutUi = argv.includes('--without-ui');
   const fromAt = argv.indexOf('--from');
   const from = fromAt >= 0 ? argv[fromAt + 1] : null;
   if (fromAt >= 0 && !from) {
@@ -534,14 +553,18 @@ async function main(argv) {
   }
 
   const scripts = JSON.parse(fs.readFileSync('package.json', 'utf8')).scripts;
-  const bad = problems({ plain: steps(), checked: steps({ check: true }), tracked: tracked(), scripts });
+  const bad = problems({
+    plain: steps(), checked: steps({ check: true }),
+    noUi: steps({ withoutUi: true }), checkedNoUi: steps({ check: true, withoutUi: true }),
+    tracked: tracked(), scripts,
+  });
   if (bad.length) {
     console.error(`  build: ${bad.length} problem(s) with the step list in tools/build.mjs — nothing was run:`);
     for (const b of bad) console.error(`    - ${b}`);
     return 1;
   }
 
-  const all = steps({ check });
+  const all = steps({ check, withoutUi });
   if (list) {
     for (const s of all) console.log(s);
     return 0;
