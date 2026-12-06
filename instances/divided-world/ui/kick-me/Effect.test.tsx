@@ -39,6 +39,8 @@ const mount = (o: Options = {}) => renderInWorld(<Host plays={o.plays ?? [play()
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
 const sign = () => document.querySelector<HTMLElement>('[role="img"]')!;
 const area = () => document.querySelector<HTMLElement>('.kb-act-main')!;
+/** The old drawing holds the cardboard and its six letters and tape, and no boot print (a print is an ellipse). */
+const pristine = () => sign().querySelector('svg polygon') !== null && sign().querySelectorAll('svg g path').length === 6 && sign().querySelector('svg ellipse') === null;
 /** The strip's frame the slot shows: its background-position as a share of the strip, over (frames - 1). */
 const frameOf = () => Math.round((parseFloat(sign().style.backgroundPosition) / 100) * 3);
 
@@ -58,7 +60,6 @@ describe('the sign at rest', () => {
     expect(sign().style.backgroundImage).toContain('blob:rest');
     expect(sign().style.backgroundSize).toBe('400% 100%');
     expect(frameOf()).toBe(0);
-    expect(document.querySelector('[data-kick-print]')).toBeNull();
   });
 
   test('handedOut 2 draws frame 2 of the same strip, and 5 stops at the last stage', async () => {
@@ -68,6 +69,7 @@ describe('the sign at rest', () => {
     expect(asked).toHaveBeenCalledWith('km1', 0, 0, 'rest');
     act(() => set({ plays: [play({ handedOut: 5 })] }));
     expect(frameOf()).toBe(3);
+    expect(sign().style.backgroundPosition).toBe('100% 0%');
   });
 
   test('the label is unchanged', async () => {
@@ -82,11 +84,11 @@ describe('the sign at rest', () => {
     asked.mockImplementation(() => new Promise((r) => { answer = r; }));
     mount({ plays: [play({ handedOut: 2 })] });
     expect(sign().querySelector('svg')).not.toBeNull();
-    expect(document.querySelector('[data-kick-print]')).toBeNull();
+    expect(pristine()).toBe(true);
     expect(sign().style.backgroundImage).toBe('');
     await act(async () => { answer(null); });
     expect(sign().querySelector('svg')).not.toBeNull();
-    expect(document.querySelector('[data-kick-print]')).toBeNull();
+    expect(pristine()).toBe(true);
     expect(sign().getAttribute('aria-label')).toContain('1 of 3');
   });
 

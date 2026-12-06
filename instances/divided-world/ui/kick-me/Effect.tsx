@@ -130,7 +130,7 @@ function Sign({ left, count, play, stage, boos }: { left: number; count: number;
   useEffect(() => let_go, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (url === null) return <span className="dw-kick-sign" role="img" aria-label={label}><Fallback /></span>;
   /* The frame of the strip: the stage's, its position a share of the strip over (frames - 1). */
-  const x = (Math.min(stage, LAST_STAGE) / LAST_STAGE) * 100;
+  const x = (stage / LAST_STAGE) * 100;
   return (
     <span
       className="dw-kick-frame"
