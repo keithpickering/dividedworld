@@ -1631,6 +1631,9 @@ describe('Divided World\'s sounds', () => {
     { key: 'present-for-you.rattle', file: 'present-rattle-loop.mp3', caption: 'Box rattling', ink: 'var(--kb-pepperoni)', loop: true },
     { key: 'present-for-you.pop', file: 'present-pop.mp3', caption: 'Box pops open', ink: 'var(--kb-pepperoni)' },
     { key: 'present-for-you.fizzle', file: 'present-fizzle.mp3', caption: 'Box fizzles', ink: 'var(--kb-pepperoni)' },
+    /* Kick Me's (docs/plans/2026-12-06-kick-me-renders-plan.md, Task 8): the sign's thud and the tape's rip. */
+    { key: 'kick-me.thud', file: 'kick-me-thud.mp3', caption: 'Sign kicked', ink: 'var(--kb-pepperoni)' },
+    { key: 'kick-me.rip', file: 'kick-me-rip.mp3', caption: 'Tape tears', ink: 'var(--kb-pepperoni)' },
     { key: 'below-the-fold.open', file: 'below-the-fold-open.mp3', caption: 'Door creaks open', ink: 'var(--kb-salty)' },
     { key: 'below-the-fold.close', file: 'below-the-fold-close.mp3', caption: 'Door slams', ink: 'var(--kb-salty)' },
     { key: 'below-the-fold.slam', file: 'below-the-fold-slam.mp3', caption: 'Door slams', ink: 'var(--kb-salty)' },
@@ -1670,7 +1673,7 @@ describe('Divided World\'s sounds', () => {
     expect(keysOf('graffiti')).toEqual([...sponge].sort());
   });
 
-  test('there are exactly the fifty-five slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the fifty-seven slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1679,7 +1682,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.ink, `${row.key}'s ink`).toBe(row.ink);
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
     }
-    expect(slots).toHaveLength(55);
+    expect(slots).toHaveLength(57);
   });
   test("the sponge's drag loop is one voice: its pitch glides over 20 ms and a plate rings under it", () => {
     const drag = slots.find((s) => s.key === 'sponge.drag')!;

@@ -402,6 +402,22 @@ describe('the ORIGIN box', () => {
     expect([wrapped.dataset.author, wrapped.dataset.place]).toEqual(['true', 'origin']);
   });
 
+  test('hands the origin\'s effect the origin post\'s counts (EffectProps.tally)', async () => {
+    const w = threadWorld(3);
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'whoops', { message: 'oops' });
+    w.fake.seed.tally(w.ids[1]!, { fire: 2, tea: 1 });
+    const spun = await spinFrom(w, w.ids[1]!);
+    renderIn(w.fake, <LoadedThread thread={spun} />, {
+      path: `/t/${spun}`,
+      cards: [{
+        key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x', readsTally: true,
+        Effect: ({ tally, children }) => <div data-testid="fx" data-tally={tally === null ? 'null' : JSON.stringify(tally)}>{children}</div>,
+      }],
+    });
+    const fx = await within(await origin()).findByTestId('fx');
+    await waitFor(() => expect(JSON.parse(fx.dataset.tally!)).toEqual({ fire: 2, tea: 1 }));
+  });
+
   test('draws no slot for an effect, beside the ORIGIN box or on the spin\'s own post: an effect says its state with `show`', async () => {
     const w = threadWorld(3);
     w.fake.seed.card(w.spritey, w.ids[1]!, 'whoops', { message: 'oops' });

@@ -135,7 +135,7 @@ function Body({ act, name, spoken, person, editing, own, onEdit, onDone, marks, 
                   {own && <HiddenOwn own={own} onEdit={onEdit}><BbCode text={own.words} quoteHead={quoteHead} mention={mentionOf} forged={own.forged} /></HiddenOwn>}
                 </>
               )
-              : <PostEffects plays={plays} post={act} place="thread" marks={marks} nameOf={casterName} bodyOf={(version) => <BbCode text={text(version.currentPayload.body)} quoteHead={quoteHead} mention={mentionOf} forged={forgedList(version.currentPayload)} />}><BbCode text={text(act.currentPayload.body)} quoteHead={quoteHead} mention={mentionOf} forged={forgedList(act.currentPayload)} /></PostEffects>}
+              : <PostEffects plays={plays} post={act} place="thread" tallies={tallies} marks={marks} nameOf={casterName} bodyOf={(version) => <BbCode text={text(version.currentPayload.body)} quoteHead={quoteHead} mention={mentionOf} forged={forgedList(version.currentPayload)} />}><BbCode text={text(act.currentPayload.body)} quoteHead={quoteHead} mention={mentionOf} forged={forgedList(act.currentPayload)} /></PostEffects>}
           {!editing && !hidden && act.concealing !== true && <Poll post={act.id} />}
           <LastEdited act={rewound?.rewind.version ?? act} />
           <Reactions act={act.id} author={by} authorName={spoken} tallies={tallies} mine={mine} plays={plays} />

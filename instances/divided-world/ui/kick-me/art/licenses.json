@@ -1,0 +1,34 @@
+[
+  {
+    "files": [
+      "grain.webp",
+      "kick1-shade.webp",
+      "kick1-shadow.webp",
+      "kick1-tape.webp",
+      "kick1-uv.webp",
+      "kick2-shade.webp",
+      "kick2-shadow.webp",
+      "kick2-tape.webp",
+      "kick2-uv.webp",
+      "kick3-shade.webp",
+      "kick3-shadow.webp",
+      "kick3-tape.webp",
+      "kick3-uv.webp",
+      "rest-shade.webp",
+      "rest-shadow.webp",
+      "rest-tape.webp",
+      "rest-uv.webp",
+      "sheet.webp",
+      "soles.webp",
+      "splotches.webp"
+    ],
+    "maker": "Divided World",
+    "terms": {
+      "name": "CC0 1.0",
+      "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "source": "docs/research/2026-12-06-kick-me-renders/kick-me.py",
+    "work": "Kick Me sign, pre-rendered sheets and sprites",
+    "note": "Rendered in Blender (bpy) and painted with Pillow by kick-me.py: the sign's shade, uv, tape and shadow layers, the flat cardboard sheet, boot sole and dirt masks, and a grain. The lettering is set in Gloria Hallelujah by Kimberly Geswein (SIL OFL 1.1); the font itself is not shipped."
+  }
+]
