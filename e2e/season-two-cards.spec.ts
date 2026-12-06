@@ -6,6 +6,7 @@ import { borderBox, frames, sampleHeads, slogTyped } from './boxes.ts';
 import { armCard } from './focus.ts';
 import { dialAt, keptSet, lockTheSet, turnDialTo } from './tune-dial.ts';
 import { DIAL_STEP } from '../instances/divided-world/ui/tune-it-out/tuning.ts';
+import { PAPERS, RIBBONS, type Wrap } from '../instances/divided-world/cards/present-wrapping.ts';
 
 /**
  * Season Two's cards in a browser (docs/plans/2026-11-27-season-two-cards-plan.md, Task 14): Heads Will Roll, Console Slog, Tune It Out, AdFlock and Present For You on a post in a thread, the way a reader
@@ -20,7 +21,7 @@ import { DIAL_STEP } from '../instances/divided-world/ui/tune-it-out/tuning.ts';
  * it is drawn (`plant`): a head pushed past the border, a key that does nothing, a close that really closes, a layer that takes no pointer. It never removes the card or skips the action, and the case fails at the assertion its comment names.
  * Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run, so a misspelled poison cannot pass for a green case.
  */
-const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-open', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'axe-small', 'yws-offset'] as const;
+const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-box-wrap', 'present-open', 'present-shake', 'present-wrap', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'axe-small', 'yws-offset'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key) && !key.startsWith('season-two')) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/season-two-cards.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: string): boolean => { if (!(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`poisoned('${key}'): not in POISON_KEYS`); return POISONED.has(key) || POISONED.has('all'); };
@@ -801,18 +802,61 @@ test('AdFlock: a reload deals again', async ({ page }) => {
 
 /* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ Present For You */
 
+/** The wrapping the cases play the box in: neither the default (Cherry and Gold), and a ribbon that stands apart from its paper. */
+const WRAPPED = { paper: 'forest', ribbon: 'red' } as const;
+
+/**
+ * Which paper and ribbon a box is drawn in, read from the pixels of the sprite on the page (the tinted sheet is an object URL, so its color is in the picture and in no attribute). Each opaque pixel
+ * is taken in linear light and divided by its brightest channel, which leaves the tint's direction whatever the shading; the paper is the median direction of the whole box (it covers most of it) and
+ * the ribbon the median of the pixels whose direction is far from the paper's. Each is the palette entry whose own direction is nearest.
+ */
+async function wrappingDrawn(page: Page, scope: Locator): Promise<{ readonly paper: string; readonly ribbon: string }> {
+  const sprite = scope.locator('.dw-present-sprite').first();
+  await expect.poll(() => sprite.evaluate((el) => (el as HTMLElement).style.backgroundImage.startsWith('url(')), { message: 'the box is drawn from its tinted sheet', timeout: 10_000 }).toBe(true);
+  const palette = (list: readonly Wrap[]) => list.map((w) => ({ key: w.key, hex: w.hex }));
+  return sprite.evaluate(async (el, { papers, ribbons }) => {
+    const url = /url\("?([^"]+)"?\)/u.exec((el as HTMLElement).style.backgroundImage)![1]!;
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const g = canvas.getContext('2d')!;
+    g.drawImage(image, 0, 0);
+    const data = g.getImageData(0, 0, canvas.width, canvas.height).data;
+    const lin = (b: number) => { const c = b / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+    const dir = (r: number, gr: number, b: number): [number, number, number] => { const m = Math.max(r, gr, b); return [r / m, gr / m, b / m]; };
+    const dist = (a: number[], b: number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+    const median = (v: number[]) => v.sort((x, y) => x - y)[v.length >> 1]!;
+    const dirs: [number, number, number][] = [];
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3]! < 230) continue;
+      const r = lin(data[i]!), gr = lin(data[i + 1]!), b = lin(data[i + 2]!);
+      if (Math.max(r, gr, b) < 0.04) continue;
+      dirs.push(dir(r, gr, b));
+    }
+    const mid = (list: number[][]): number[] => [0, 1, 2].map((c) => median(list.map((d) => d[c]!)));
+    const hexDir = (hex: string) => { const n = parseInt(hex.slice(1), 16); return dir(lin((n >> 16) & 255), lin((n >> 8) & 255), lin(n & 255)); };
+    const nearest = (list: { key: string; hex: string }[], to: number[]) => list.reduce((best, w) => (dist(hexDir(w.hex), to) < dist(hexDir(best.hex), to) ? w : best)).key;
+    const paper = mid(dirs);
+    const apart = dirs.filter((d) => dist(d, paper) > 0.35);
+    return { paper: nearest(papers, paper), ribbon: apart.length > 40 ? nearest(ribbons, mid(apart)) : 'none' };
+  }, { papers: palette(PAPERS), ribbons: palette(RIBBONS) });
+}
+
 const WHOOPS_GIFT = { card: 'whoops', config: { color: '#19e3ff', seed: 2591 } } as const;
 
 /**
  * Wraps a gift in a present on the post, as the giver: the demo's player, whose Hooligan plays it on Spritey's post (the demo's other player's), then signs the page in as `who` and opens the thread again.
  * The giver plays through the fake's own `playCard`, as the app's play form does (its gift argument), holding the box and the gift in the hand.
  */
-async function wrapAndOpenAs(page: Page, who: 'giver' | 'author' | 'stranger') {
+async function wrapAndOpenAs(page: Page, who: 'giver' | 'author' | 'stranger', config: Readonly<Record<string, unknown>> = WRAPPED) {
   await page.setViewportSize(DESK);
   quiet(page);
   await page.goto('/b/general');
   await page.waitForFunction(() => '__kbFake' in globalThis);
-  const { thread, wrapped } = await page.evaluate(async ({ gift, words }) => {
+  const { thread, wrapped } = await page.evaluate(async ({ gift, words, config }) => {
     const w = globalThis as E2eWindow;
     const fake = w.__kbFake;
     const { me, characters } = w.__kbDemo;
@@ -820,9 +864,9 @@ async function wrapAndOpenAs(page: Page, who: 'giver' | 'author' | 'stranger') {
     const post = fake.seed.post(made.thread, characters.spritey, words);
     fake.seed.wallet(me, 900);
     fake.seed.cards(me, { 'present-for-you': 1, [gift.card]: 1 });
-    const answer = await fake.playCard('present-for-you', characters.hooligan, post, {}, '', 'post', undefined, undefined, undefined, undefined, { kind: 'card', card: gift.card, config: gift.config, how: 'spring' });
+    const answer = await fake.playCard('present-for-you', characters.hooligan, post, config, '', 'post', undefined, undefined, undefined, undefined, { kind: 'card', card: gift.card, config: gift.config, how: 'spring' });
     return { thread: made.thread, wrapped: answer.ok ? 'ok' : answer.error };
-  }, { gift: WHOOPS_GIFT, words: SAID });
+  }, { gift: WHOOPS_GIFT, words: SAID, config });
   expect(wrapped, 'the giver wrapped the gift').toBe('ok');
   await showAs(page, thread, who);
   return thread;
@@ -842,7 +886,7 @@ async function showAs(page: Page, thread: string, who: 'giver' | 'author' | 'str
 }
 
 /**
- * Poison `present-box`: an Open button for a reader who did not write the post.
+ * Poison `present-box`: an Open button for a reader who did not write the post. Poison `present-box-wrap`: the box drawn in the default wrapping (Cherry and Gold) whatever it was played with.
  */
 test('Present For You: the giver plays it with a gift, and the giver and another reader see the box and no Open', async ({ page }) => {
   for (const who of ['giver', 'stranger'] as const) {
@@ -851,25 +895,102 @@ test('Present For You: the giver plays it with a gift, and the giver and another
     await expect(box, `${who} sees the box`).toBeVisible();
     /* The defect: the box shows an Open to a reader who did not write the post. Fails at "has no Open". */
     await plant(page, 'present-box', () => { const b = document.createElement('button'); b.textContent = 'Open'; document.querySelector('.dw-present-words')!.append(b); }, undefined);
+    /* The defect: the box is drawn in the default wrapping, Cherry and Gold. Fails at "the box is drawn in the wrapping it was played with". */
+    await plant(page, 'present-box-wrap', () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 8;
+      const g = canvas.getContext('2d')!;
+      g.fillStyle = '#c8202a'; g.fillRect(0, 0, 8, 8);
+      g.fillStyle = '#ffd23f'; g.fillRect(3, 0, 2, 8);
+      document.querySelectorAll<HTMLElement>('.dw-present-sprite').forEach((s) => { s.style.backgroundImage = `url(${canvas.toDataURL()})`; });
+    }, undefined);
     await expect(box).toContainText('A present for Spritey');
     await expect(box.getByRole('button', { name: 'Open' }), `${who} has no Open`).toHaveCount(0);
     expect(await box.innerText(), 'the box does not say what is inside').not.toMatch(/whoops/i);
+    expect(await wrappingDrawn(page, box), 'the box is drawn in the wrapping it was played with').toEqual(WRAPPED);
   }
 });
 
 /**
- * Poison `present-open`: an open that answers "landed" and lands nothing (no gift is drawn), `present-box`: an Open shown to a reader who did not write the post.
+ * The author presses Open and the answer is held: the box shakes for exactly as long as the request is out (its sheet is the shake's, six frames wide, and the frame moves), the button is off, and when the answer is let go the shake ends and the gift draws.
+ * Poison `present-open`: an open that answers "landed" and lands nothing (no gift is drawn), `present-box`: an Open shown to a reader who did not write the post. Poison `present-shake`: a box that never shows its shake (its sheet held at one frame).
  */
-test('Present For You: the author opens it, and the gift draws', async ({ page }) => {
+test('Present For You: the author opens it, the box shakes while the answer is out, and the gift draws', async ({ page }) => {
   await wrapAndOpenAs(page, 'author');
   const box = article(page).locator('.dw-present');
   await expect(box).toContainText('A present for you');
   expect(await article(page).locator('canvas.kb-whoops-ink, .kb-whoops').count(), 'no ink is on the post before the open').toBe(0);
+  const sprite = box.locator('.dw-present-sprite');
+  /* How many frames wide the sprite's sheet is drawn, and where it is: the rest sheet is one frame, the shake's six. */
+  const sheet = () => sprite.evaluate((el) => ({ frames: Math.round(parseFloat(getComputedStyle(el).backgroundSize) / el.getBoundingClientRect().width), at: getComputedStyle(el).backgroundPositionX }));
+  await expect.poll(async () => (await sheet()).frames, { message: 'at rest, the box is one frame', timeout: 10_000 }).toBe(1);
+  /* The defect: the open's request is out but the box does not shake (a style holds its sheet at one frame). Fails at "the box shakes while the request is out". */
+  await plant(page, 'present-shake', () => { const st = document.createElement('style'); st.textContent = '.dw-present-sprite { background-size: 100% 100% !important; }'; document.head.append(st); }, undefined);
   /* The defect: the open answers that the gift landed, and none was. Fails at "the gift draws as itself". */
   await plant(page, 'present-open', () => { const fake = (globalThis as unknown as E2eWindow).__kbFake; fake.openGift = async (id: string) => ({ ok: true as const, value: { box: id, did: 'landed' as const, gift: null, why: null, inside: null } }); }, undefined);
+  /* The request is held: it answers only when the case lets it go. */
+  await page.evaluate(() => {
+    const w = globalThis as unknown as E2eWindow & { __release?: () => void };
+    const fake = w.__kbFake;
+    const real = fake.openGift.bind(fake);
+    fake.openGift = (id: string) => new Promise((resolve) => { w.__release = () => resolve(real(id)); }) as ReturnType<typeof fake.openGift>;
+  });
   await box.getByRole('button', { name: 'Open' }).click();
+  await expect(box.getByRole('button', { name: 'Open' }), 'the button is off while the request is out').toBeDisabled();
+  await expect.poll(async () => (await sheet()).frames, { message: 'the box shakes while the request is out', timeout: 5000 }).toBe(6);
+  const at = new Set<string>();
+  await expect.poll(async () => { at.add((await sheet()).at); return at.size; }, { message: 'the shake moves frame to frame', timeout: 5000 }).toBeGreaterThan(2);
+  await page.waitForTimeout(1000);
+  expect((await sheet()).frames, 'the shake goes on for as long as the request is out').toBe(6);
+  await page.evaluate(() => (globalThis as unknown as { __release: () => void }).__release());
   await expect(box, 'the box goes after its unwrap').toHaveCount(0, { timeout: 6000 });
   await expect.poll(() => article(page).locator('canvas.kb-whoops-ink, .kb-whoops').count(), { message: 'the gift draws as itself: Whoops! ink is on the post', timeout: 10_000 }).toBeGreaterThan(0);
+});
+
+/**
+ * The giver picks the paper and the ribbon in the play form (Grape and Sky, neither the form's draw nor the default), wraps a piece of gear, and the box on the post is drawn in them.
+ * Poison `present-wrap`: the form's choice never reaches the played box (the box is played in the default wrapping); fails at "the played box is drawn in Grape and Sky".
+ */
+test('Present For You: the wrapping picked in the form is the wrapping of the played box', async ({ page }) => {
+  await page.addInitScript(() => {
+    let demo: unknown;
+    Object.defineProperty(globalThis, '__kbDemo', {
+      configurable: true,
+      get: () => demo,
+      set(v: { me: string }) {
+        demo = v;
+        const fake = (globalThis as E2eWindow).__kbFake;
+        fake.seed.cards(v.me, { 'present-for-you': 1 });
+        fake.seed.gear(v.me, { 'baseball-cap': 1 });
+        fake.seed.wallet(v.me, 900);
+        void fake.meetCard('present-for-you');
+      },
+    });
+  });
+  await page.setViewportSize(DESK);
+  quiet(page);
+  await page.goto('/b/general');
+  await page.waitForFunction(() => '__kbFake' in globalThis);
+  await page.evaluate(() => { const t = (globalThis as E2eWindow).__kbDemo.thread; history.pushState(null, '', `/t/${t}`); window.dispatchEvent(new PopStateEvent('popstate')); });
+  await expect(page.locator('article').first()).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click();
+  await armCard(page, /^Present For You\b/);
+  await page.getByRole('button', { name: /^Play Present For You on post \d+$/u }).last().click();
+  const dialog = page.getByRole('dialog', { name: 'Present For You' });
+  await expect(dialog).toBeVisible();
+  /* The radios are visually hidden, so each is chosen by its label, as a pointer does. */
+  const radio = (name: string) => page.getByRole('radio', { name, exact: true });
+  await dialog.locator('label.dw-present-tile', { has: radio('Baseball Cap') }).click();
+  await dialog.locator('label.dw-present-swatch', { has: radio('Grape') }).click();
+  await dialog.locator('label.dw-present-swatch', { has: radio('Sky') }).click();
+  await expect(radio('Grape'), 'Grape is picked').toBeChecked();
+  await expect(radio('Sky'), 'Sky is picked').toBeChecked();
+  /* The defect: the box goes out in the default wrapping whatever was picked (the page's play is changed to send none). */
+  await plant(page, 'present-wrap', () => { const fake = (globalThis as unknown as E2eWindow).__kbFake; const real = fake.playCard.bind(fake); fake.playCard = ((card: string, who: string, target: string, config: unknown, ...rest: unknown[]) => (real as (...a: unknown[]) => unknown)(card, who, target, {}, ...rest)) as typeof fake.playCard; }, undefined);
+  await dialog.getByRole('button', { name: /^Play\b/ }).click();
+  const box = page.locator('.dw-present').first();
+  await expect(box, 'the box is on the post').toBeVisible({ timeout: 10_000 });
+  expect(await wrappingDrawn(page, box), 'the played box is drawn in Grape and Sky').toEqual({ paper: 'grape', ribbon: 'sky' });
 });
 
 /* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ Present For You, what it holds */
