@@ -30,6 +30,9 @@ const BOO = 'tomato';
 /** A frame of one sign differs from the control's by more than this many pixels when a print or splotch is on it, and by none when nothing is. */
 const PRINT_PIXELS = 300;
 const SPLOTCH_PIXELS = 100;
+/** The mud-range pixels of the clean first frame (measured: 4543 on the unprinted rest frame), and how many more a frame may hold before a print is in it (a print's smudge is thousands). */
+const CLEAN_MUD = 4543;
+const MUD_SLACK = 150;
 
 const sign = (page: Page, which: 'a' | 'b') => page.locator('.dw-kick-frame').nth(which === 'a' ? 0 : 1);
 
@@ -115,6 +118,26 @@ const shownFrame = (page: Page, which: 'a' | 'b') => sign(page, which).evaluate(
 /** The sign has come to rest on this frame of its rest strip (a kick plays its own strip first). */
 const restsOn = (page: Page, which: 'a' | 'b', frame: number) => expect.poll(() => sign(page, which).evaluate((el) => { const c = getComputedStyle(el); return { at: c.backgroundPosition, size: c.backgroundSize }; }).then((s) => `${Math.round(Number.parseFloat(s.at) * 3 / 100)}@${s.size}`), { message: `sign ${which} rests on frame ${frame}`, timeout: 10_000 }).toBe(`${frame}@400% 100%`);
 
+/** How many opaque pixels of sign A's shown frame are in the mud colors' range: r under 90, g/r 0.6 to 0.8, b/r 0.38 to 0.62. */
+const mudPixels = (page: Page): Promise<number> => page.evaluate(async () => {
+  const el = document.querySelector<HTMLElement>('.dw-kick-frame')!;
+  const image = new Image();
+  image.src = /url\("?([^"]+)"?\)/u.exec(el.style.backgroundImage)![1]!;
+  await image.decode();
+  const frames = Number.parseFloat(el.style.backgroundSize) / 100;
+  const index = Math.round((Number.parseFloat(el.style.backgroundPosition) / 100) * (frames - 1));
+  const w = image.naturalWidth / frames;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = image.naturalHeight;
+  const g = canvas.getContext('2d')!;
+  g.drawImage(image, -index * w, 0);
+  const d = g.getImageData(0, 0, canvas.width, canvas.height).data;
+  let n = 0;
+  for (let i = 0; i < d.length; i += 4) { const r = d[i]!; if (d[i + 3]! > 250 && r < 90 && d[i + 1]! / r > 0.6 && d[i + 1]! / r < 0.8 && d[i + 2]! / r > 0.38 && d[i + 2]! / r < 0.62) n++; }
+  return n;
+});
+
 /**
  * How many pixels sign `a`'s frame `fa` does not share with sign `b`'s frame `fb` (a channel off by more than 10), and how many of the first are opaque: read from the painted strips' pixels (the strip is an object URL,
  * so what it paints is in the picture and in no attribute).
@@ -150,15 +173,15 @@ async function differ(page: Page, fa: number | 'shown', fb: number | 'shown'): P
 }
 
 /**
- * Poison `kick-rest-print`: a boot print stamped on a fresh sign's frame (a dark smudge over the cardboard); fails at "a fresh sign's frame has no print: it is the control's, pixel for pixel".
+ * Poison `kick-rest-print`: a boot print stamped on every fresh sign's frame, A's and the control's (a dark smudge over the cardboard), so the two still agree; fails at "a fresh sign's frame carries no more mud-dark pixels than the clean cardboard's".
  */
 test('Kick Me: a sign is taped on, drawn from its sprite, and a fresh sign shows no print', async ({ page }) => {
   await open(page);
   const a = sign(page, 'a');
   await expect(a).toHaveAttribute('aria-label', /Kick Me sign: 3 of 3 Salty Moves still go back/);
   expect(await shownFrame(page, 'a'), 'a fresh sign shows the first frame of its strip').toBe(0);
-  /* The defect: a print on the first frame, drawn over the sign's strip. */
-  if (poisoned('kick-rest-print')) await a.evaluate(async (el) => {
+  /* The defect: a print on the first frame of every fresh sign (A and the control alike, so they still agree), drawn over the strip. */
+  if (poisoned('kick-rest-print')) await page.locator('.dw-kick-frame').evaluateAll(async (els) => { for (const el of els as HTMLElement[]) {
     const image = new Image();
     image.src = /url\("?([^"]+)"?\)/u.exec(el.style.backgroundImage)![1]!;
     await image.decode();
@@ -172,10 +195,13 @@ test('Kick Me: a sign is taped on, drawn from its sprite, and a fresh sign shows
     g.ellipse(image.naturalWidth / 8, 150, 60, 30, 0.4, 0, 7);
     g.fill();
     el.style.backgroundImage = `url(${canvas.toDataURL()})`;
-  });
+  } });
   const fresh = await differ(page, 'shown', 'shown');
   expect(fresh.opaque, 'the frame is the painted sign, not an empty picture').toBeGreaterThan(10_000);
   expect(fresh.differ, "a fresh sign's frame has no print: it is the control's, pixel for pixel").toBe(0);
+  /* The absolute check, for a print on every sign at once: the pixels in the mud colors' range (a print's #2e2218 to #4a3322; the lettering is redder and falls out of it). The clean frame holds CLEAN_MUD of them,
+     measured on the unprinted rest frame (its shading and corrugation are dark brown too), which is deterministic; a print stamped on it adds more than the slack. */
+  expect(await mudPixels(page), "a fresh sign's frame carries no more mud-dark pixels than the clean cardboard's").toBeLessThanOrEqual(CLEAN_MUD + MUD_SLACK);
 });
 
 /**
