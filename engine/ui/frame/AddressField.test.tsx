@@ -76,6 +76,15 @@ describe('the Address', () => {
     fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Enter' });
     expect(document.activeElement).toBe(input());
   });
+  test('after a choice the focused field shows the chosen page, not the old one', () => {
+    const r = view();
+    fireEvent.click(screen.getByRole('button', { name: 'Recent pages' }));
+    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Enter' });
+    place.value = { path: '/t/1', query: new URLSearchParams(), hash: '', popped: false, state: null };
+    r.rerender(<><AddressField onRefuse={refuse} /><button type="button">elsewhere</button></>);
+    expect(document.activeElement).toBe(input());
+    expect(input().value).toBe('https://dw.example/t/1');
+  });
   test('an empty list holds one disabled option that Enter ignores', () => {
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
     view();

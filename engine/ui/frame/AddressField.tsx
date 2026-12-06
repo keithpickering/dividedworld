@@ -51,6 +51,7 @@ export function AddressField({ icon, dropIcon, onRefuse }: {
   const drop = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const field = useRef<HTMLInputElement>(null);
+  const byChoice = useRef(false);
   const id = useId();
 
   const show = (at: boolean) => {
@@ -72,8 +73,9 @@ export function AddressField({ icon, dropIcon, onRefuse }: {
     if (to === null) { onRefuse(globalThis.location?.host ?? ''); return; }
     navigate(to);
   };
+  /* The focus a choice gives is not the reader's typing: it must not pin the old address, or the opened page's would never show. */
   /* Choosing unmounts the focused list, so focus goes to the Address, where the opened page's address now shows. */
-  const choose = (to: string) => { setOpen(false); field.current?.focus(); navigate(to); };
+  const choose = (to: string) => { setOpen(false); byChoice.current = true; field.current?.focus(); byChoice.current = false; navigate(to); };
 
   const onListKey = (e: KeyboardEvent) => {
     const last = recent.length - 1;
@@ -92,7 +94,7 @@ export function AddressField({ icon, dropIcon, onRefuse }: {
       <input
         ref={field} id="kb-tb-url" aria-label="Address" spellCheck={false} autoComplete="off"
         value={typed ?? page}
-        onFocus={(e) => { setTyped((t) => t ?? page); e.currentTarget.select(); }}
+        onFocus={(e) => { if (!byChoice.current) setTyped((t) => t ?? page); e.currentTarget.select(); }}
         onChange={(e) => setTyped(e.target.value)}
         onBlur={() => setTyped(null)}
       />
