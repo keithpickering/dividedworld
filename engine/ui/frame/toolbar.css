@@ -63,9 +63,9 @@
 .kb-tb-addr { flex: 3 1 22em; min-width: 8em; display: flex; align-items: center; height: 1.625rem; background: var(--kb-bg); padding: 0 0 0 3px; gap: 3px; margin: 0; }
 .kb-tb-addr svg { flex: none; width: 1rem; height: 1rem; }
 .kb-tb-addr input { flex: 1; min-width: 0; height: 100%; border: 0; padding: 0 2px; background: transparent; color: var(--kb-fg); font: inherit; }
-.kb-tb-addr input:focus { outline: none; }
 .kb-tb-addr input::selection { background: var(--kb-meter-fill); color: var(--kb-tb-white); }
-.kb-tb-addr:focus-within { outline: 1px dotted var(--kb-fg); outline-offset: 1px; }
+/* The focus ring is the input's own (not its well's), so the control that holds focus is the one that shows it, to a reader and to e2e/focus.ts, which asks the focused element. It sits inside the well, clear of the ▾. */
+.kb-tb-addr input:focus-visible { outline: 1px dotted var(--kb-fg); outline-offset: -1px; }
 .kb-tb-status { flex: 2 1 20em; min-width: 0; height: 1.625rem; display: flex; align-items: center; gap: 4px; padding: 0 4px; }
 .kb-tb-status-text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .kb-tb-status-text svg { width: .875rem; height: .875rem; vertical-align: -3px; margin-right: 3px; }

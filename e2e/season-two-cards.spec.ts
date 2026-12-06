@@ -205,7 +205,8 @@ test.describe('Heads Will Roll on a touch screen', () => {
     await expect(area(page).locator('.dw-hwr-head')).toHaveCount(1);
     await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
     /* The head near the top of the screen, above the sheet the picker opens as on a phone, where the dimmed page is: the tap's mouse events land on what is under the finger. */
-    await react.evaluate((el) => { el.scrollIntoView({ block: 'start' }); window.scrollBy(0, -120); });
+    /* Placed by measure, 120px under the window's top: scrollIntoView stops at the root's scroll-padding, which holds the page's toolbar clear (design 2026-12-06-browser-toolbar-design, section 8), so a fixed back-scroll would leave the head lower by the toolbar. */
+    await react.evaluate((el) => { el.scrollIntoView({ block: 'start' }); window.scrollBy(0, el.getBoundingClientRect().top - 120); });
     const r = await borderBox(react);
     const at = { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
     expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-react]') !== null, at), 'the React head is under the finger').toBe(true);
