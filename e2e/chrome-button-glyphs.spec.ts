@@ -21,7 +21,7 @@ const GLYPH_SIZE = 0.8;
  */
 const RING_REACH = 0.45;
 /** Glyphs centered by the alpha-weighted mean of every painted pixel (alpha over 0) rather than by the box of their ink. */
-const WEIGHT_CENTERED: readonly GlyphName[] = [];
+const WEIGHT_CENTERED: readonly GlyphName[] = ['play'];
 
 test('each glyph\'s ink is centered on (8, 8) and stays inside the disc\'s ring', async ({ page }) => {
   await page.setContent('<canvas id="c" width="160" height="160"></canvas>');
