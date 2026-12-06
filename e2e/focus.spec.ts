@@ -6,6 +6,15 @@ import { controlsWithoutFocusIndicator, focusedIndicator } from './focus.ts';
 /* These specs inject axe and poison styles into the page; the site's policy (e2e/csp.spec.ts holds it) would block them. */
 test.use({ bypassCSP: true });
 
+/**
+ * How far a post's top is below the toolbar's bottom edge. The browser toolbar (docs/plans/2026-12-06-browser-toolbar-design.md, section 8) is fixed over the
+ * top of the board and the page's scroll-padding-top keeps what is scrolled to clear of it, so "at the top of the view" is measured from where the
+ * toolbar ends, read from the toolbar itself and not a literal. A post still left far down the view fails the bound.
+ */
+async function belowToolbar(post: Locator): Promise<number> {
+  return post.evaluate((el) => Math.round(el.getBoundingClientRect().top - document.querySelector('.kb-tb')!.getBoundingClientRect().bottom));
+}
+
 const PAGES = ['/', '/b/general', '/characters', '/settings'];
 /* A glass page is ready when its menu bar is; a board page when its Game HUD is. */
 const GLASS = new Set(['/characters', '/settings']);
@@ -101,7 +110,7 @@ for (const how of ['Back', 'Esc'] as const) {
     /* Read down to a post past the first screen: it is the one at the top of the view. */
     const post = page.locator('#post-6');
     await post.evaluate((el) => el.scrollIntoView({ block: 'start' }));
-    await expect.poll(() => post.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBeLessThan(40);
+    await expect.poll(() => belowToolbar(post)).toBeLessThan(40);
     await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu' }).click();
     await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible();
     expect(new URL(page.url()).pathname).toBe('/characters');
@@ -127,7 +136,7 @@ test('Esc pressed the moment the menu opens, at full motion, returns to the same
   const thread = new URL(page.url()).pathname;
   const post = page.locator('#post-6');
   await post.evaluate((el) => el.scrollIntoView({ block: 'start' }));
-  await expect.poll(() => post.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBeLessThan(40);
+  await expect.poll(() => belowToolbar(post)).toBeLessThan(40);
   await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu' }).click();
   /* The moment the glass is in (the board still held under it): an Esc before that stops the load and leaves the board where it was, which is another test's. */
   await expect(page.locator('[data-kb-world="glass"]')).toBeAttached();
@@ -214,7 +223,7 @@ async function signInWithNoCharacters(page: Page): Promise<void> {
 async function readTo(page: Page, seq: number) {
   const post = page.locator(`#post-${seq}`);
   await post.evaluate((el) => el.scrollIntoView({ block: 'start' }));
-  await expect.poll(() => post.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBeLessThan(40);
+  await expect.poll(() => belowToolbar(post)).toBeLessThan(40);
   return post;
 }
 

@@ -205,7 +205,8 @@ test.describe('Heads Will Roll on a touch screen', () => {
     await expect(area(page).locator('.dw-hwr-head')).toHaveCount(1);
     await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
     /* The head near the top of the screen, above the sheet the picker opens as on a phone, where the dimmed page is: the tap's mouse events land on what is under the finger. */
-    await react.evaluate((el) => { el.scrollIntoView({ block: 'start' }); window.scrollBy(0, -120); });
+    /* Placed by measure, 120px under the window's top: scrollIntoView stops at the root's scroll-padding, which holds the page's toolbar clear (design 2026-12-06-browser-toolbar-design, section 8), so a fixed back-scroll would leave the head lower by the toolbar. */
+    await react.evaluate((el) => { el.scrollIntoView({ block: 'start' }); window.scrollBy(0, el.getBoundingClientRect().top - 120); });
     const r = await borderBox(react);
     const at = { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
     expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-react]') !== null, at), 'the React head is under the finger').toBe(true);
@@ -1328,10 +1329,12 @@ for (const [name, setup] of AXE) {
  */
 test('axe: target-size is let go only on the allowed selectors, and a small button outside them still fails', async ({ page }) => {
   await open(page, { plays: [{ card: 'console-slog', id: PLAY.slog }], neighbors: 1 });
+  /* Planted under the browser toolbar, not on it: the toolbar covers the window's top (design section 8), and axe passes over a target another element covers. */
   await page.evaluate(() => {
+    const top = (document.querySelector('.kb-tb')?.getBoundingClientRect().bottom ?? 0) + 4;
     for (const [cls, label, left] of [['planted-small', 'Planted small', 4], ['dw-ad-nt', 'Planted allowed', 12]] as const) {
       const b = document.createElement('button');
-      b.className = cls; b.setAttribute('aria-label', label); b.style.cssText = `position:fixed;top:4px;left:${left}px;width:10px;height:10px;padding:0;border:1px solid #000;background:#fff`;
+      b.className = cls; b.setAttribute('aria-label', label); b.style.cssText = `position:fixed;top:${top}px;left:${left}px;width:10px;height:10px;padding:0;border:1px solid #000;background:#fff`;
       document.body.append(b);
     }
   });

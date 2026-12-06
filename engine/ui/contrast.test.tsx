@@ -144,6 +144,15 @@ describe('the skin tokens: gradients are read stop by stop', () => {
     bad('--kb-input-bg: #222;', /input|text box/u);
     bad('--kb-row-2: #222;', /row/u);
   });
+  test('the toolbar\'s words are held on its face and in its wells, and its fill on the face', () => {
+    const bad = (css: string, word: RegExp) => expect(fails(THEME_LIGHT(css)).some((x) => word.test(x)), css).toBe(true);
+    bad('--kb-tb-black: #777;', /the toolbar's words on its face/u);
+    bad('--kb-tb-white: #666;', /the toolbar's words in the Address well/u);
+    bad('--kb-meter-face: #1e1e1e;', /the toolbar's words on its face/u);
+    bad('--kb-meter-fill: #d0d0d0;', /the loading meter's fill in its well/u);
+    bad('--kb-meter-fill: #cccccc;', /a selected row's words on the meter's navy/u);
+    expect(fails(engine).filter((x) => /the toolbar's|the meter's navy|loading meter/u.test(x))).toEqual([]);
+  });
   test('a hovered link on the boards\' bar is held on the bar, not only on the page', () => {
     /* The Silver bar is #5e5e5e to #3a3a3a, and a gray hover that reads on the page is about 1:1 on it. */
     const bar = '--kb-nav-bg: linear-gradient(#5e5e5e, #3a3a3a); --kb-nav-fg: #fff;';

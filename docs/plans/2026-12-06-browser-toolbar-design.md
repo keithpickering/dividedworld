@@ -44,6 +44,12 @@ Every color is a token the theme already sets: the meter's `--kb-meter-*` for th
 `--kb-fg` for the Address well and the words, so the dark mode and every theme carry it (`engine/ui/tokens.css`). The
 type is 11px Tahoma, falling back to Verdana, the board's own face.
 
+**Changed by the owner's word** (2026-12-06, after seeing it built): the toolbar keeps the classic gray in every theme.
+"I think the background color pulls most of the weight for period accuracy." The dark mode's darker bar did not read
+at once as an old browser. So the face, its bevels and the meter's navy fill are Windows Classic's in light and dark
+alike, with a white Address well, white panes and black words, and the page under it keeps its theme. The icons stay
+as built; an IE4/5-style monochrome set was mocked (`docs/research/2026-12-06-browser-toolbar/icons/`) and set aside.
+
 As the window narrows:
 - at 1100px the buttons lose their words;
 - at 860px the zone pane, Stop, Search and the status pane's words go;
@@ -161,10 +167,13 @@ whenever there is a load to watch. Reduced motion shows and hides it without the
 - **The page under it**: the board's top is padded by the toolbar's height (`--kb-toolbar-height`). Anchors and focus
   scroll clear of it (`scroll-padding-top`), and anything sticky on a board page (the lens bar,
   `engine/ui/cards/lens.css`) sticks below it.
-- **Layering**: the toolbar stands above every board effect, so no card covers the meter or the controls (CLAUDE.md,
-  "An obstacle blocks only what it sits on": the toolbar is no post's). It stands under the glass that shows over the
-  board: the HUD, the hand, menus and modals. A card effect that today fills the window (a takeover) fills it below the
-  toolbar.
+- **Layering**: the toolbar stands above the page and every board effect drawn in it, so no card covers the controls
+  (CLAUDE.md, "An obstacle blocks only what it sits on": the toolbar is no post's). It stands under the glass that shows
+  over the board: the HUD, the hand, menus and modals (`z-index` 25, under the toasts' 29 and the HUD's 30).
+  - **The exceptions, by the owner's word** (2026-12-06, asked while building): the card effects that already draw above
+    the HUD on purpose (It's Curtains' confetti, Whoops!'s ink drips and cursor) fall over the toolbar too, as they fall
+    over the HUD. They take no press (`pointer-events: none`), so every control still answers. Ink that passes over the
+    meter is the effect escaping the page, which is the joke. A later effect that draws above the HUD does the same.
 - **Masks and sign-out**: sign-out clears `kb-recent` and the splash's board flag, so a shared computer does not hand
   the next account the last player's pages.
 

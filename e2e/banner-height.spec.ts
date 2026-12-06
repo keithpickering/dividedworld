@@ -40,7 +40,8 @@ async function footAndWords(page: Page, scene: boolean): Promise<{ foot: number;
   if (scene) await page.evaluate((s) => { document.documentElement.style.setProperty('--kb-banner-scene', s); document.documentElement.style.setProperty('--kb-banner-scene-clear', '44px'); }, SCENE);
   return page.evaluate(() => {
     const banner = document.querySelector('.kb-banner')!.getBoundingClientRect();
-    const bottoms = ['.kb-logo', '.kb-tagline', '.kb-address', '.kb-banner-search']
+    /* On a phone the name and the Boards control are the words (the search box is not drawn, and the address is the toolbar's). */
+    const bottoms = ['.kb-logo', '.kb-tagline', '.kb-banner-search', '.kb-menu-button']
       .flatMap((s) => { const e = document.querySelector(`.kb-banner ${s}`); return e && e.getBoundingClientRect().height > 0 ? [e.getBoundingClientRect().bottom] : []; });
     return { foot: banner.bottom, words: bottoms, strip: banner.bottom - 1 - 44 };
   });

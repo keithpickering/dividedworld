@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { useEffect, useRef } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -13,6 +15,7 @@ import { boardPlace, forgetBoard, keepBoardPlace } from '../glass/back.ts';
 import { boardSwitch } from '../glass/board.ts';
 import { Link, useLocation } from '../router.tsx';
 import { axeViolations, describeViolations } from '../a11y.ts';
+import { tokensOf } from '../contrast.ts';
 import { Frame } from './Frame.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
@@ -130,6 +133,146 @@ describe('the counterfeit quote\'s filter', () => {
     expect(filters[0]!.closest('svg')).toHaveAttribute('aria-hidden', 'true');
     expect(filters[0]!.querySelector('feTurbulence')).not.toBeNull();
     expect(filters[0]!.querySelector('feDisplacementMap')).not.toBeNull();
+  });
+});
+
+describe('the toolbar: the frame wears it', () => {
+  test('is drawn once, as the Browser toolbar, and the banner holds no meter', () => {
+    setup();
+    expect(screen.getByRole('toolbar', { name: 'Browser' })).toBeInTheDocument();
+    expect(screen.getByRole('toolbar', { name: 'Browser' }).closest('.kb-tb')).toBe(document.querySelector('.kb-frame')!.firstElementChild);
+    expect(within(screen.getByRole('banner')).queryByRole('progressbar')).toBeNull();
+    expect(screen.getAllByRole('progressbar')).toHaveLength(1);
+    expect(document.querySelector('.kb-banner .kb-address')).toBeNull();
+  });
+
+  test('its progressbar runs while a click\'s load is out', async () => {
+    window.history.replaceState(null, '', '/b/general');
+    const routes = [
+      { path: '/b/general', render: () => <p>the board</p> },
+      { path: '/alerts', load: () => new Promise<unknown>(() => undefined), render: () => <p>the alerts</p> },
+    ];
+    setup(true, undefined, <Routes routes={routes} />);
+    const bar = screen.getByRole('progressbar', { name: 'Loading the page' });
+    expect(bar).toHaveAttribute('aria-valuenow', '0');
+    await userEvent.click(await within(await hud()).findByRole('link', { name: /Alerts/u }));
+    await waitFor(() => expect(Number(bar.getAttribute('aria-valuenow'))).toBeGreaterThan(0));
+    expect(within(screen.getByRole('banner')).queryByRole('progressbar')).toBeNull();
+  });
+});
+
+describe('the toolbar\'s stacking, read from the stylesheets', () => {
+  const css = (f: string) => readFileSync(join(process.cwd(), f), 'utf8');
+  /**
+   * The z-index of the BASE rule for a selector: the first top-level rule whose selector list has exactly this selector. Comments are
+   * dropped first, and every at-rule block (`@media`, `@supports`, `@keyframes`) is skipped whole, so a z-index a media query sets for one
+   * width is never mistaken for the one the rule has everywhere. It fails the test naming the selector when there is none.
+   */
+  const zOf = (sheet: string, selector: string): number => {
+    const text = sheet.replace(/\/\*[\s\S]*?\*\//gu, '');
+    let depth = 0;
+    let start = 0;
+    let open = 0;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (c === '{') { if (depth === 0) open = i; depth++; }
+      else if (c === '}') {
+        depth--;
+        if (depth === 0) {
+          const prelude = text.slice(start, open).trim();
+          start = i + 1;
+          if (prelude.startsWith('@')) continue;
+          const list = prelude.split(/,(?![^(]*\))/u).map((x) => x.trim());
+          if (!list.includes(selector)) continue;
+          const z = /(?:^|[;{\s])z-index:\s*(-?\d+)/u.exec(text.slice(open, i));
+          if (z) return Number(z[1]);
+        }
+      } else if (c === ';' && depth === 0) start = i + 1;
+    }
+    throw new Error(`no base rule with a z-index on ${selector}`);
+  };
+  const toolbar = css('engine/ui/frame/toolbar.css');
+  const frame = css('engine/ui/frame/frame.css');
+  const tb = () => zOf(toolbar, '.kb-tb');
+
+  test('the toolbar (.kb-tb) is over the vignette (.kb-vignette) and under the HUD (.kb-hud) and the toasts (.kb-toasts)', () => {
+    expect(tb()).toBeGreaterThan(zOf(frame, '.kb-vignette'));
+    expect(tb()).toBeLessThan(zOf(frame, '.kb-hud'));
+    expect(tb()).toBeLessThan(zOf(css('engine/ui/alerts/toasts.css'), '.kb-toasts'));
+  });
+
+  test('the toolbar is under the hand\'s layers: the backdrop, the peek and the drawer on both boards', () => {
+    for (const selector of ['.kb-hand-backdrop', '.kb-hand-peek', ':where(:root:not([data-kb-layout=\'phone\'])) .kb-hand-drawer', ':where(:root[data-kb-layout=\'phone\']) .kb-hand-drawer']) {
+      expect(tb(), selector).toBeLessThan(zOf(frame, selector));
+    }
+  });
+
+  test('the toolbar is over the board\'s effects drawn in the page: the graffiti dock (.kb-graffiti-dock)', () => {
+    expect(tb()).toBeGreaterThan(zOf(css('instances/divided-world/cards/graffiti/graffiti.css'), '.kb-graffiti-dock.kb-graffiti-dock'));
+  });
+
+  /*
+   * The design's Layering exceptions (docs/plans/2026-12-06-browser-toolbar-design.md, section 8), by the owner's word of 2026-12-06: the
+   * effects that already draw above the HUD fall over the toolbar too. They are named here and no others, so a later effect above the HUD
+   * is added to this list on purpose, with the owner's say.
+   */
+  const aboveTheHud: readonly (readonly [string, string])[] = [
+    ['instances/divided-world/cards/whoops/whoops.css', '.kb-whoops-cursor'],
+    ['instances/divided-world/cards/whoops/whoops.css', '.kb-whoops-drips'],
+  ];
+  /* The confetti's canvas places itself with an inline style, not a stylesheet (confetti.ts, `throwConfetti`; its own test holds that the style is applied), so its z-index is read from that style. */
+  const confettiZ = (): number => {
+    const z = /'dw-confetti'[\s\S]*?zIndex:\s*'(-?\d+)'/u.exec(css('instances/divided-world/ui/its-curtains/confetti.ts'));
+    if (!z) throw new Error('no inline z-index on the confetti canvas in confetti.ts');
+    return Number(z[1]);
+  };
+  test('the effects that fall over the toolbar are the Layering exceptions: Its Curtains\' confetti and Whoops!\'s cursor and drips, each above the HUD', () => {
+    expect(confettiZ(), '.dw-confetti').toBeGreaterThan(zOf(frame, '.kb-hud'));
+    for (const [file, selector] of aboveTheHud) expect(zOf(css(file), selector), selector).toBeGreaterThan(zOf(frame, '.kb-hud'));
+  });
+  test('the toolbar is under the glass that shows over the board: the modal overlay (.kb-overlay), the sheet (.kb-sheet) and the float (.kb-float)', () => {
+    expect(tb()).toBeLessThan(zOf(css('engine/ui/base.css'), '.kb-overlay'));
+    expect(tb()).toBeLessThan(zOf(css('engine/ui/base.css'), '.kb-sheet'));
+    expect(tb()).toBeLessThan(zOf(css('engine/ui/glass/shell.css'), '.kb-float'));
+  });
+
+  test('the toolbar is over the page\'s own layers: the armed card\'s tag (.kb-hand-armed)', () => {
+    expect(tb()).toBeGreaterThan(zOf(frame, '.kb-hand-armed'));
+  });
+
+  test('the frame pads the page by the toolbar\'s height and sets it on the root', () => {
+    expect(frame).toMatch(/:root:has\(\.kb-tb\)\s*\{[^}]*--kb-toolbar-height:\s*1\.875rem/u);
+    expect(frame).toMatch(/:root:has\(\.kb-tb\)\s*\{[^}]*scroll-padding-top:\s*calc\(var\(--kb-toolbar-height\) \+ 8px\)/u);
+    expect(frame).toMatch(/\.kb-frame\s*\{[^}]*padding-top:\s*var\(--kb-toolbar-height, 0px\)/u);
+  });
+});
+
+describe('the toolbar keeps Windows Classic\'s gray in every theme, read from the stylesheets', () => {
+  /* The owner's word of 2026-12-06 (docs/plans/2026-12-06-browser-toolbar-design.md, section 2): the face, bevels and navy fill are the same in light and
+     dark, with a white Address well and black words, and the page under the toolbar keeps its theme. jsdom has no cascade for a media query, so the
+     tokens are resolved per mode from the source and the toolbar's own sheets are read for any use of the page's colors. */
+  const css = (f: string) => readFileSync(join(process.cwd(), f), 'utf8');
+  const CLASSIC = { '--kb-meter-face': '#d4d0c8', '--kb-meter-lo': '#808080', '--kb-meter-hi': '#fff', '--kb-meter-dark': '#404040', '--kb-meter-fill': '#0a246a', '--kb-tb-white': '#fff', '--kb-tb-black': '#000' };
+  const modes = Object.entries(tokensOf(css('engine/ui/tokens.css')));
+
+  test.each(modes)('%s: the face, bevels, fill, white and black resolve to the classic values', (_mode, t) => {
+    expect(Object.fromEntries(Object.keys(CLASSIC).map((k) => [k, t[k]]))).toEqual(CLASSIC);
+  });
+
+  test('the page\'s own tokens still change with the theme', () => {
+    const t = Object.fromEntries(modes);
+    expect(t['light']!['--kb-bg']).not.toBe(t['dark']!['--kb-bg']);
+  });
+
+  test.each(['engine/ui/frame/toolbar.css', 'engine/ui/frame/throbber.css'])('%s draws from no themed color: not --kb-bg, --kb-fg or a link or rule token', (file) => {
+    const sheet = css(file).replace(/\/\*[\s\S]*?\*\//gu, '');
+    expect(sheet.match(/var\(--kb-(?:bg|fg|page-bg|rule|link|muted|focus)\b[^)]*\)/gu) ?? []).toEqual([]);
+  });
+
+  test('the splash\'s toolbar layout draws from no saved page color either', () => {
+    const sheet = css('engine/ui/frame/splash/splash.css').replace(/\/\*[\s\S]*?\*\//gu, '');
+    const layout = sheet.slice(sheet.indexOf('.kb-splash-tb {'));
+    expect(layout.match(/var\(--kb-splash-(?:bg|fg|page-bg)\)/gu) ?? []).toEqual([]);
   });
 });
 

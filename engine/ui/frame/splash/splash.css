@@ -10,9 +10,22 @@
  *   --kb-splash-meter-hi     the well's bottom and right edge, in light (--kb-meter-hi)
  *   --kb-splash-meter-dark   the inset line inside the top and left edge (--kb-meter-dark)
  *   --kb-splash-meter-fill   the fill's blocks        (--kb-meter-fill)
- * Four more are not colors and are not saved: --kb-splash-font, --kb-splash-size, --kb-splash-radius and --kb-splash-radius-inner
- * (--kb-font-body, --kb-size-small, --kb-radius, --kb-radius-inner), because the theme is not on the page yet.
+ * Five more are not colors and are not saved: --kb-splash-font, --kb-splash-chrome-font, --kb-splash-size, --kb-splash-radius and
+ * --kb-splash-radius-inner (--kb-font-body, --kb-font-chrome, --kb-size-small, --kb-radius, --kb-radius-inner), because the theme is
+ * not on the page yet.
  * The meter is 192 by 24 where the banner's is 96 by 12: edges, padding and the inset line double, blocks are 16px with 4px gaps.
+ *
+ * The second layout, under html.kb-splash-board (boot.ts), is the browser toolbar's (toolbar.css, throbber.css) before the app: the same
+ * row height, sizes and places in the same units (multiples of --kb-splash-rem for the row and its type, px for the meter and
+ * throbber), so the real toolbar
+ * takes over with nothing moving. By the owner's word (design, section 2) the toolbar is Windows Classic's in every theme, so its face, bevels
+ * and fill are the saved meter tokens (the engine's, the same in light and dark) and it reads no other saved color: its words and its
+ * Address well are the engine's fixed ink and paper, --kb-splash-tb-ink and --kb-splash-tb-paper (--kb-tb-black, --kb-tb-white). The
+ * plugin writes those beside three more: --kb-splash-throbber-bg (the box is black in every theme), --kb-splash-throbber (the
+ * instance's strip as a url(), or none) and --kb-splash-throbber-frames. The splash cannot read the app's CSS variables, so a size
+ * changed in toolbar.css or frame.css is changed here too. The player's text size is not on the root yet when the splash draws
+ * (the app applies it after boot), so the root's font size, saved with the colors, comes in as --kb-splash-rem (16px until a record
+ * says otherwise) and the row and its type scale from it as rem would.
  */
 /* world: board */
 
@@ -117,4 +130,258 @@ html.kb-splash-js .kb-splash {
   color: var(--kb-splash-fg);
   font: var(--kb-splash-size) / 1.2 var(--kb-splash-font);
   text-align: center;
+}
+
+/* The toolbar layout: hidden until boot.ts puts kb-splash-board on the root, and then the centered layout is hidden. */
+.kb-splash-tb {
+  display: none;
+}
+
+html.kb-splash-board .kb-splash-text,
+html.kb-splash-board .kb-splash-meter {
+  display: none;
+}
+
+html.kb-splash-board .kb-splash-tb {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: calc(var(--kb-splash-rem, 16px) * 1.875);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 3px;
+  background: var(--kb-splash-meter-face);
+  border-bottom: 1px solid var(--kb-splash-meter-lo);
+  box-shadow: inset 0 1px 0 var(--kb-splash-meter-hi);
+  font-family: var(--kb-splash-chrome-font);
+  font-size: calc(var(--kb-splash-rem, 16px) * 0.6875);
+  line-height: 1;
+  color: var(--kb-splash-tb-ink);
+  text-align: left;
+}
+
+.kb-splash-tb * {
+  box-sizing: border-box;
+}
+
+.kb-splash-tb-grip {
+  flex: none;
+  width: 3px;
+  height: calc(var(--kb-splash-rem, 16px) * 1.25);
+  margin: 0 3px 0 1px;
+  border: 1px solid;
+  border-color: var(--kb-splash-meter-hi) var(--kb-splash-meter-lo) var(--kb-splash-meter-lo) var(--kb-splash-meter-hi);
+}
+
+.kb-splash-tb-sep {
+  flex: none;
+  width: 2px;
+  height: calc(var(--kb-splash-rem, 16px) * 1.25);
+  margin: 0 3px;
+  border-left: 1px solid var(--kb-splash-meter-lo);
+  border-right: 1px solid var(--kb-splash-meter-hi);
+}
+
+/* Every button is drawn as the real toolbar's disabled one: its icon dimmed and gray, no hover. */
+.kb-splash-tb-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: calc(var(--kb-splash-rem, 16px) * 1.5);
+  min-width: calc(var(--kb-splash-rem, 16px) * 1.5);
+  padding: 0 4px;
+  border: 1px solid transparent;
+  color: var(--kb-splash-meter-lo);
+}
+
+.kb-splash-tb-btn svg {
+  width: calc(var(--kb-splash-rem, 16px) * 1);
+  height: calc(var(--kb-splash-rem, 16px) * 1);
+  filter: grayscale(1) contrast(0.9);
+  opacity: 0.45;
+}
+
+.kb-splash-tb-label {
+  margin-right: 4px;
+}
+
+.kb-splash-tb-fs {
+  display: none;
+}
+
+html.kb-splash-fs .kb-splash-tb-fs {
+  display: inline-flex;
+}
+
+.kb-splash-tb-well {
+  border: 1px solid;
+  border-color: var(--kb-splash-meter-lo) var(--kb-splash-meter-hi) var(--kb-splash-meter-hi) var(--kb-splash-meter-lo);
+  box-shadow: inset 1px 1px 0 var(--kb-splash-meter-dark);
+}
+
+.kb-splash-tb-addr-label {
+  padding: 0 4px 0 2px;
+}
+
+.kb-splash-tb-addr {
+  flex: 3 1 22em;
+  min-width: 8em;
+  display: flex;
+  align-items: center;
+  height: calc(var(--kb-splash-rem, 16px) * 1.625);
+  background: var(--kb-splash-tb-paper);
+  padding: 0 0 0 3px;
+  gap: 3px;
+}
+
+.kb-splash-tb-addr svg {
+  flex: none;
+  width: calc(var(--kb-splash-rem, 16px) * 1);
+  height: calc(var(--kb-splash-rem, 16px) * 1);
+}
+
+.kb-splash-tb-addr-text {
+  flex: 1;
+  min-width: 0;
+  padding: 0 2px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.kb-splash-tb-drop {
+  flex: none;
+  width: calc(var(--kb-splash-rem, 16px) * 1.5);
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid;
+  border-color: var(--kb-splash-meter-hi) var(--kb-splash-meter-dark) var(--kb-splash-meter-dark) var(--kb-splash-meter-hi);
+  box-shadow: inset -1px -1px 0 var(--kb-splash-meter-lo);
+  background: var(--kb-splash-meter-face);
+}
+
+.kb-splash-tb-status {
+  flex: 2 1 20em;
+  min-width: 0;
+  height: calc(var(--kb-splash-rem, 16px) * 1.625);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+}
+
+.kb-splash-tb-status-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The banner's meter as the toolbar draws it: 104 by 14, 1px edges, 8px blocks with 2px gaps. */
+.kb-splash-tb-meter {
+  flex: none;
+  display: block;
+  width: 104px;
+  height: 14px;
+  padding: 1px;
+  background: var(--kb-splash-meter-face);
+  border: 1px solid;
+  border-color: var(--kb-splash-meter-lo) var(--kb-splash-meter-hi) var(--kb-splash-meter-hi) var(--kb-splash-meter-lo);
+  border-radius: var(--kb-splash-radius);
+  box-shadow: inset 1px 1px 0 var(--kb-splash-meter-dark);
+}
+
+.kb-splash-tb-meter .kb-splash-fill {
+  background: repeating-linear-gradient(90deg, var(--kb-splash-meter-fill) 0 8px, transparent 8px 10px);
+}
+
+.kb-splash-tb-zone {
+  flex: none;
+  height: calc(var(--kb-splash-rem, 16px) * 1.625);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.kb-splash-tb-zone svg {
+  width: calc(var(--kb-splash-rem, 16px) * 0.875);
+  height: calc(var(--kb-splash-rem, 16px) * 0.875);
+}
+
+/* The throbber's corner at rest: frame 0 of the instance's strip, or the engine's globe (markup.ts). Black in every theme. */
+.kb-splash-throbber {
+  flex: none;
+  position: relative;
+  width: 40px;
+  height: 26px;
+  margin-left: 2px;
+  background: var(--kb-splash-throbber-bg);
+  border: 1px solid;
+  border-color: var(--kb-splash-meter-lo) var(--kb-splash-meter-hi) var(--kb-splash-meter-hi) var(--kb-splash-meter-lo);
+  overflow: hidden;
+}
+
+.kb-splash-throbber-strip {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: 28px;
+  height: 28px;
+  background-image: var(--kb-splash-throbber);
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  background-size: calc(var(--kb-splash-throbber-frames) * 100%) 100%;
+}
+
+.kb-splash-globe {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: 22px;
+  height: 22px;
+}
+
+/* The toolbar's own narrowing (toolbar.css): the words come off the buttons, then the zone and the middle buttons, then the status words. */
+@media (max-width: 1100px) {
+  .kb-splash-tb-label {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .kb-splash-tb-zone,
+  .kb-splash-tb-hide-md {
+    display: none;
+  }
+
+  .kb-splash-tb-status {
+    flex: none;
+  }
+
+  .kb-splash-tb-status-text {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .kb-splash-tb-hide-sm {
+    display: none;
+  }
+
+  .kb-splash-tb-meter {
+    width: 56px;
+  }
+
+  .kb-splash-throbber {
+    width: 32px;
+  }
 }
