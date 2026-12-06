@@ -1,0 +1,163 @@
+/**
+ * Kick Me's sign at rest (docs/plans/2026-12-06-kick-me-renders-plan.md, Task 6; the design's sections 1, 3 and 5): a sprite slot drawn by background-position from the rest strip's
+ * frame for the stage, the old SVG (pristine, no prints) until the painter answers and if it answers null, splotches from the tally's growth since the play, a padding that makes room
+ * for the lowest stage, and a moment that draws its plays' stage. `signFrames` is mocked: no canvas, no images. jsdom has no layout, so the content area's width is stubbed.
+ */
+import { act, cleanup } from '@testing-library/react';
+import { useState } from 'react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
+import type { CardPlay, EffectProps } from '../../../../engine/ui/cards/types.ts';
+import type { Act, Tally } from '../../../../engine/ui/data/api.ts';
+import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
+import manifest from './art/manifest.json';
+import { KickMeEffect, signHeight } from './Effect.tsx';
+import { releaseFrames, signFrames } from './sheets.ts';
+
+vi.mock('./sheets.ts', () => ({ signFrames: vi.fn(), releaseFrames: vi.fn() }));
+const asked = vi.mocked(signFrames);
+const released = vi.mocked(releaseFrames);
+
+const post = { id: 'p1', character: 'c1', kind: 'post', thread: 't1', targetActId: null, seq: 1, createdAt: '2026-10-29T12:00:00Z', payload: { body: 'hi' }, currentPayload: { body: 'hi' }, editedAt: null } as unknown as Act;
+const play = (extra: Partial<CardPlay> = {}): CardPlay => ({ id: 'km1', card: 'kick-me', layer: 1, caster: 'c1', message: '', config: {}, playedAt: '2026-10-29T12:00:00Z', post: 'p1', ends: '2099-01-01T00:00:00Z', ...extra });
+
+let width = 300;
+let set: (s: { plays?: CardPlay[]; tally?: Tally | null }) => void = () => {};
+function Host({ plays: first, tally: firstTally, moment }: { plays: CardPlay[]; tally: Tally | null; moment: boolean }) {
+  const [state, setState] = useState({ plays: first, tally: firstTally });
+  set = (s) => setState((was) => ({ plays: s.plays ?? was.plays, tally: s.tally === undefined ? was.tally : s.tally }));
+  const props: EffectProps = {
+    covered: false, post, plays: state.plays, states: {}, released: new Set(), written: new Map(), tally: state.tally, reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false,
+    moment: moment ? { at: Date.parse('2026-10-30T12:00:00Z') } : null,
+    show: () => {}, obscure: () => {}, met: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: vi.fn(), release: vi.fn(), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
+    children: <p data-kb-words>The words of the post.</p>,
+  };
+  return <div className="kb-act-main" data-kb-content-area><KickMeEffect {...props} /></div>;
+}
+interface Options { plays?: CardPlay[]; tally?: Tally | null; moment?: boolean }
+const mount = (o: Options = {}) => renderInWorld(<Host plays={o.plays ?? [play()]} tally={o.tally ?? null} moment={o.moment ?? false} />);
+const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
+const sign = () => document.querySelector<HTMLElement>('[role="img"]')!;
+const area = () => document.querySelector<HTMLElement>('.kb-act-main')!;
+/** The strip's frame the slot shows: its background-position as a share of the strip, over (frames - 1). */
+const frameOf = () => Math.round((parseFloat(sign().style.backgroundPosition) / 100) * 3);
+
+beforeEach(() => {
+  width = 300;
+  asked.mockReset(); released.mockReset();
+  asked.mockImplementation(async (_play, _kicks, _boos, sheet) => `blob:${sheet}`);
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width);
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
+
+describe('the sign at rest', () => {
+  test('a fresh sign asks the rest strip with no kicks and no boos, and draws frame 0', async () => {
+    mount();
+    await flush();
+    expect(asked).toHaveBeenCalledWith('km1', 0, 0, 'rest');
+    expect(sign().style.backgroundImage).toContain('blob:rest');
+    expect(sign().style.backgroundSize).toBe('400% 100%');
+    expect(frameOf()).toBe(0);
+    expect(document.querySelector('[data-kick-print]')).toBeNull();
+  });
+
+  test('handedOut 2 draws frame 2 of the same strip, and 5 stops at the last stage', async () => {
+    mount({ plays: [play({ handedOut: 2 })] });
+    await flush();
+    expect(frameOf()).toBe(2);
+    expect(asked).toHaveBeenCalledWith('km1', 0, 0, 'rest');
+    act(() => set({ plays: [play({ handedOut: 5 })] }));
+    expect(frameOf()).toBe(3);
+  });
+
+  test('the label is unchanged', async () => {
+    mount({ plays: [play({ handedOut: 1 })] });
+    expect(sign().getAttribute('aria-label')).toBe('Kick Me sign: 2 of 3 Salty Moves still go back to their players');
+    await flush();
+    expect(sign().getAttribute('aria-label')).toBe('Kick Me sign: 2 of 3 Salty Moves still go back to their players');
+  });
+
+  test('the fallback is the old SVG with no prints until the painter answers, and stays if it answers null', async () => {
+    let answer: (u: string | null) => void = () => {};
+    asked.mockImplementation(() => new Promise((r) => { answer = r; }));
+    mount({ plays: [play({ handedOut: 2 })] });
+    expect(sign().querySelector('svg')).not.toBeNull();
+    expect(document.querySelector('[data-kick-print]')).toBeNull();
+    expect(sign().style.backgroundImage).toBe('');
+    await act(async () => { answer(null); });
+    expect(sign().querySelector('svg')).not.toBeNull();
+    expect(document.querySelector('[data-kick-print]')).toBeNull();
+    expect(sign().getAttribute('aria-label')).toContain('1 of 3');
+  });
+
+  test('boos are the growth of the tally since the play, over the kinds in the Gimmick\'s quadrants; a null tally gives 0', async () => {
+    mount({ plays: [play({ tallyAt: { tomato: 1, fire: 1, zzz: 0 } })], tally: { tomato: 4, fire: 9, zzz: 2, nothing: 7 } });
+    await flush();
+    /* tomato +3 (excited negative), zzz +2 (bored negative); fire is a cheer and "nothing" is no kind. */
+    expect(asked).toHaveBeenCalledWith('km1', 0, 5, 'rest');
+    cleanup(); asked.mockClear();
+    mount({ plays: [play({ tallyAt: { tomato: 1 } })], tally: null });
+    await flush();
+    expect(asked).toHaveBeenCalledWith('km1', 0, 0, 'rest');
+    cleanup(); asked.mockClear();
+    mount({ plays: [play()], tally: { tomato: 4 } });
+    await flush();
+    expect(asked).toHaveBeenCalledWith('km1', 0, 0, 'rest');
+  });
+
+  test('a growing tally repaints at most once per 500 ms, and the previous strip stays until the next answers', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    mount({ plays: [play({ tallyAt: { tomato: 0 } })], tally: { tomato: 1 } });
+    await flush();
+    expect(asked).toHaveBeenLastCalledWith('km1', 0, 1, 'rest');
+    asked.mockClear();
+    act(() => set({ tally: { tomato: 2 } }));
+    act(() => set({ tally: { tomato: 3 } }));
+    await flush();
+    expect(asked).not.toHaveBeenCalled();
+    expect(sign().style.backgroundImage).toContain('blob:rest');
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(asked).toHaveBeenLastCalledWith('km1', 0, 3, 'rest');
+  });
+
+  test('a strip is released when the next replaces it, on unmount, and at once when its answer comes late', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const { unmount } = mount({ plays: [play({ tallyAt: { tomato: 0 } })], tally: { tomato: 1 } });
+    await flush();
+    expect(released).not.toHaveBeenCalled();
+    act(() => set({ tally: { tomato: 2 } }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    expect(released).toHaveBeenCalledWith('km1', 0, 1, 'rest');
+    unmount();
+    expect(released).toHaveBeenLastCalledWith('km1', 0, 2, 'rest');
+    released.mockClear();
+    let answer: (u: string) => void = () => {};
+    asked.mockImplementation(() => new Promise((r) => { answer = r; }));
+    mount().unmount();
+    await act(async () => { answer('blob:late'); });
+    expect(released).toHaveBeenCalledWith('km1', 0, 0, 'rest');
+  });
+
+  test('the area\'s top padding grows by what the lowest stage reaches below the border, the same at every stage', async () => {
+    /* 300 wide: the sign is 40% of that, 120 px, and the lowest stage reaches `below` of its width under the border (jsdom reports no padding of its own). */
+    const want = `${Math.round(manifest.below * 120 * 100) / 100}px`;
+    expect(signHeight(300)).toBe(manifest.below * 120);
+    for (const handedOut of [0, 1, 2, 3]) {
+      mount({ plays: [play({ handedOut })] });
+      await flush();
+      expect(area().style.paddingTop, `stage ${handedOut}`).toBe(want);
+      cleanup();
+    }
+    width = 1000;
+    mount();
+    expect(area().style.paddingTop).toBe(`${Math.round(manifest.below * 160 * 100) / 100}px`);
+  });
+
+  test('a moment draws its plays\' stage with no tally and no boos', async () => {
+    mount({ plays: [play({ handedOut: 2, tallyAt: { tomato: 0 } })], tally: { tomato: 5 }, moment: true });
+    await flush();
+    expect(frameOf()).toBe(2);
+    expect(asked).toHaveBeenCalledWith('km1', 0, 0, 'rest');
+  });
+});
