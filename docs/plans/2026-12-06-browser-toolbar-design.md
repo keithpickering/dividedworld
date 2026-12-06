@@ -44,6 +44,12 @@ Every color is a token the theme already sets: the meter's `--kb-meter-*` for th
 `--kb-fg` for the Address well and the words, so the dark mode and every theme carry it (`engine/ui/tokens.css`). The
 type is 11px Tahoma, falling back to Verdana, the board's own face.
 
+**Changed by the owner's word** (2026-12-06, after seeing it built): the toolbar keeps the classic gray in every theme.
+"I think the background color pulls most of the weight for period accuracy." The dark mode's darker bar did not read
+at once as an old browser. So the face, its bevels and the meter's navy fill are Windows Classic's in light and dark
+alike, with a white Address well, white panes and black words, and the page under it keeps its theme. The icons stay
+as built; an IE4/5-style monochrome set was mocked (`docs/research/2026-12-06-browser-toolbar/icons/`) and set aside.
+
 As the window narrows:
 - at 1100px the buttons lose their words;
 - at 860px the zone pane, Stop, Search and the status pane's words go;
