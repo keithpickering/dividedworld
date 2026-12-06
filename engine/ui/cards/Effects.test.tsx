@@ -763,16 +763,18 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
 
 describe('an effect is given the post\'s counts (EffectProps.tally)', () => {
   const FAR = '2099-01-02T15:30:00.000Z';
-  const blinded: Instance = { ...instance, cards: [...instance.cards, rules('blind', { veil: 'totals' })] };
-  const seen: { tally: EffectProps['tally'] | undefined; renders: number } = { tally: undefined, renders: 0 };
-  const Spy = ({ children, tally }: EffectProps): ReactNode => { seen.tally = tally; seen.renders++; return <>{children}</>; };
-  const cards = [ui('one', { Effect: Spy }), ui('blind', { Effect: wrap('blind') })];
+  const blinded: Instance = { ...instance, cards: [...instance.cards, rules('blind', { veil: 'totals' }), rules('react', { reaction: true, stack: 3 }), rules('quiet')] };
+  const seen: { tally: EffectProps['tally'] | undefined; kinds: EffectProps['localKinds']; renders: number; quiet: number; quietTally: EffectProps['tally'] | undefined; quietKinds: EffectProps['localKinds'] } = { tally: undefined, kinds: undefined, renders: 0, quiet: 0, quietTally: undefined, quietKinds: undefined };
+  const Spy = ({ children, tally, localKinds }: EffectProps): ReactNode => { seen.tally = tally; seen.kinds = localKinds; seen.renders++; return <>{children}</>; };
+  /* A card that does not read the counts: it is never woken by them and is given none. */
+  const Quiet = ({ children, tally, localKinds }: EffectProps): ReactNode => { seen.quiet++; seen.quietTally = tally; seen.quietKinds = localKinds; return <>{children}</>; };
+  const cards = [ui('one', { Effect: Spy, readsTally: true }), ui('quiet', { Effect: Quiet }), ui('react', { Effect: wrap('react') }), ui('blind', { Effect: wrap('blind') })];
   const blindPlay = (): Act => ({ ...play('blind', 2), payload: { card: 'blind', message: '', config: {}, layer: 2, ends: FAR } });
   const mount = (store: ReturnType<typeof createPlays>, tallies?: Tallies, world = buildWorld({}, blinded)) => {
     const kayfa = { api: world, instance: blinded, ui: { cards, glass: testGlass }, settings: {} } as unknown as Kayfa;
     return <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'} {...(tallies ? { tallies } : {})}><span data-kb-words>hi</span></PostEffects></PlayerProvider></KayfaProvider>;
   };
-  const reset = () => { seen.tally = undefined; seen.renders = 0; };
+  const reset = () => { seen.tally = undefined; seen.kinds = undefined; seen.renders = 0; seen.quiet = 0; seen.quietTally = undefined; seen.quietKinds = undefined; };
 
   test('equal to the store\'s counts for the post, and a merge re-renders it with the new counts', () => {
     reset();
@@ -782,6 +784,40 @@ describe('an effect is given the post\'s counts (EffectProps.tally)', () => {
     expect(seen.tally).toEqual({ fire: 2 });
     act(() => { tallies.merge('p1', { fire: 3, tea: 1 }); });
     expect(seen.tally).toEqual({ fire: 3, tea: 1 });
+  });
+
+  test('a merge for another post does not re-render the effect', () => {
+    reset();
+    const store = createPlays(); store.add([play('one', 1)]);
+    const tallies = createTallies(); tallies.merge('p1', { fire: 2 });
+    render(mount(store, tallies));
+    const before = seen.renders;
+    act(() => { tallies.merge('other', { fire: 9 }); });
+    expect(seen.renders).toBe(before);
+  });
+
+  test('an effect whose card does not read the counts is given none and is not re-rendered by a merge on its own post', () => {
+    reset();
+    const store = createPlays(); store.add([play('quiet', 1), play('one', 2)]);
+    const tallies = createTallies(); tallies.merge('p1', { fire: 2 });
+    render(mount(store, tallies));
+    expect(seen.quietTally).toBeNull();
+    const before = { quiet: seen.quiet, reading: seen.renders };
+    act(() => { tallies.merge('p1', { fire: 5 }); });
+    expect(seen.tally).toEqual({ fire: 5 });
+    expect(seen.renders).toBeGreaterThan(before.reading);
+    expect(seen.quiet).toBe(before.quiet);
+  });
+
+  test('an effect that reads the counts is given the post\'s local kinds, from every card\'s plays; one that does not is given none', () => {
+    reset();
+    const store = createPlays();
+    const skull = { ...play('react', 1), id: 'play-skull', payload: { card: 'react', message: '', config: { emoji: '\u{1F480}', quadrant: 'excitedPositive' }, layer: 1 } };
+    store.add([skull, play('one', 2), play('quiet', 3)]);
+    render(mount(store, createTallies()));
+    expect(seen.kinds).toEqual([expect.objectContaining({ emoji: '\u{1F480}', quadrant: 'excitedPositive', play: 'play-skull' })]);
+    expect(seen.quiet).toBeGreaterThan(0);
+    expect(seen.quietKinds ?? []).toEqual([]);
   });
 
   test('null with no store', () => {
@@ -846,7 +882,7 @@ describe('an effect is given the post\'s counts (EffectProps.tally)', () => {
 
   test('a moment and a History version are given null', () => {
     reset();
-    const kayfa = kayfaOf([ui('one', { Effect: Spy })]);
+    const kayfa = kayfaOf([ui('one', { Effect: Spy, readsTally: true })]);
     const moment: PlayMoment = { version: words, layers: [{ act: play('one', 1), state: null }], above: [], recorded: true, at: play('one', 1).createdAt };
     render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><MomentEffects moment={moment} place="thread" nameOf={() => 'x'} onView={() => {}}><span data-kb-words>hi</span></MomentEffects></CalloutProvider></KayfaProvider>);
     expect(seen.renders).toBeGreaterThan(0);

@@ -16,7 +16,7 @@ import { useKayfa } from '../context.tsx';
 import { BEYOND_POST, fallsOn, type BeyondPost, type CardRules } from '../../rules/cards.ts';
 import { localKey, singleEmoji } from '../../rules/emoji.ts';
 import { QUADRANTS, type Quadrant, type Settings, type Span } from '../../rules/types.ts';
-import type { CardPlay, CardUi, CardView, KitControl, Opening } from './types.ts';
+import type { CardPlay, CardUi, CardView, KitControl, LocalKind, Opening } from './types.ts';
 import { endsWords, keptEndedWords } from './marks.ts';
 import { backoff, REPEAT_TRIES } from './tails.ts';
 
@@ -301,16 +301,7 @@ export function useAt(ends: readonly number[]): number {
 /** The plays a card of the rules reaches nothing beyond a post with, still in force on their post: not caught, not a card back, not reversed by an admin, not one that did not take. */
 const standing = (p: CardPlay): boolean => !p.caught && !p.faceDown && !p.untaken && !p.reach;
 
-/** A reaction a card added to one post (a `reaction` card's play, card notes Part 3): the key it is tallied under, its emoji and the quadrant it scores in. */
-export interface LocalKind {
-  /** `x-` and the emoji's code points (`localKey`): what a tally and `react` carry. */
-  readonly key: string;
-  readonly emoji: string;
-  readonly quadrant: Quadrant;
-  readonly play: Id;
-  /** An admin ended its play: the kind is no longer offered, and what it earned stays counted. */
-  readonly ended: boolean;
-}
+export type { LocalKind };
 
 /**
  * The post-local reaction kinds a post's plays of a `reaction` card add, in play order, each once: a play that was caught, did not take or holds a

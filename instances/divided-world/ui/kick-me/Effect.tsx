@@ -26,7 +26,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { bodyBox, bodyOf, placeLayer } from '../../../../engine/ui/cards/body.ts';
 import { alignmentTag } from '../../../../engine/ui/cards/faces.ts';
-import { localKindsOf, useAt } from '../../../../engine/ui/cards/plays.ts';
+import { useAt } from '../../../../engine/ui/cards/plays.ts';
 import type { CardPlay, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { kickMe } from '../../cards/kick-me.ts';
@@ -154,7 +154,7 @@ export function KickMeEffect(props: EffectProps) {
   return latest ? <Taped {...props} play={latest} handedOut={latest.handedOut ?? 0}>{children}</Taped> : <>{children}</>;
 }
 
-function Taped({ play, handedOut, met, moment, tally, children }: EffectProps & { play: CardPlay; handedOut: number }) {
+function Taped({ play, handedOut, met, moment, tally, localKinds, children }: EffectProps & { play: CardPlay; handedOut: number }) {
   const { instance } = useKayfa();
   const host = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
@@ -162,8 +162,8 @@ function Taped({ play, handedOut, met, moment, tally, children }: EffectProps & 
   const left = Math.max(0, count - handedOut);
   /* A splotch for each boo since the sign went up: the tally's growth over the kinds in the Gimmick's quadrants (a moment has no tally, so none). */
   const boos = useMemo(
-    () => boosOf(moment === null ? tally : null, play.tallyAt, isBooOf(instance.reactions, localKindsOf([play], instance.cards), (kickMe.gimmick?.kind === 'earn' ? (kickMe.gimmick.quadrants ?? []) : []))),
-    [tally, play, instance, moment],
+    () => boosOf(moment === null ? tally : null, play.tallyAt, isBooOf(instance.reactions, localKinds ?? [], (kickMe.gimmick?.kind === 'earn' ? (kickMe.gimmick.quadrants ?? []) : []))),
+    [tally, play, instance, moment, localKinds],
   );
   /* The reader has met the card when the sign is first taped up (a moment meets nothing). */
   const met1 = useRef(false);

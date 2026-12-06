@@ -410,7 +410,7 @@ describe('the ORIGIN box', () => {
     renderIn(w.fake, <LoadedThread thread={spun} />, {
       path: `/t/${spun}`,
       cards: [{
-        key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x',
+        key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x', readsTally: true,
         Effect: ({ tally, children }) => <div data-testid="fx" data-tally={tally === null ? 'null' : JSON.stringify(tally)}>{children}</div>,
       }],
     });

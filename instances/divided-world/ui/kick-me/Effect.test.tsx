@@ -23,19 +23,19 @@ const play = (extra: Partial<CardPlay> = {}): CardPlay => ({ id: 'km1', card: 'k
 
 let width = 300;
 let set: (s: { plays?: CardPlay[]; tally?: Tally | null }) => void = () => {};
-function Host({ plays: first, tally: firstTally, moment }: { plays: CardPlay[]; tally: Tally | null; moment: boolean }) {
+function Host({ plays: first, tally: firstTally, moment, localKinds }: { plays: CardPlay[]; tally: Tally | null; moment: boolean; localKinds?: EffectProps['localKinds'] }) {
   const [state, setState] = useState({ plays: first, tally: firstTally });
   set = (s) => setState((was) => ({ plays: s.plays ?? was.plays, tally: s.tally === undefined ? was.tally : s.tally }));
   const props: EffectProps = {
-    covered: false, post, plays: state.plays, states: {}, released: new Set(), written: new Map(), tally: state.tally, reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false,
+    covered: false, post, plays: state.plays, states: {}, released: new Set(), written: new Map(), tally: state.tally, ...(localKinds ? { localKinds } : {}), reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false,
     moment: moment ? { at: Date.parse('2026-10-30T12:00:00Z') } : null,
     show: () => {}, obscure: () => {}, met: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: vi.fn(), release: vi.fn(), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
     children: <p data-kb-words>The words of the post.</p>,
   };
   return <div className="kb-act-main" data-kb-content-area><KickMeEffect {...props} /></div>;
 }
-interface Options { plays?: CardPlay[]; tally?: Tally | null; moment?: boolean }
-const mount = (o: Options = {}) => renderInWorld(<Host plays={o.plays ?? [play()]} tally={o.tally ?? null} moment={o.moment ?? false} />);
+interface Options { plays?: CardPlay[]; tally?: Tally | null; moment?: boolean; localKinds?: EffectProps['localKinds'] }
+const mount = (o: Options = {}) => renderInWorld(<Host plays={o.plays ?? [play()]} tally={o.tally ?? null} moment={o.moment ?? false} {...(o.localKinds ? { localKinds: o.localKinds } : {})} />);
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
 const sign = () => document.querySelector<HTMLElement>('[role="img"]')!;
 const area = () => document.querySelector<HTMLElement>('.kb-act-main')!;
@@ -101,6 +101,17 @@ describe('the sign at rest', () => {
     expect(asked).toHaveBeenCalledWith('km1', 0, 0, 'rest');
     cleanup(); asked.mockClear();
     mount({ plays: [play()], tally: { tomato: 4 } });
+    await flush();
+    expect(asked).toHaveBeenCalledWith('km1', 0, 0, 'rest');
+  });
+
+  test('a post-local kind in a Gimmick quadrant counts as a boo, once the post\'s local kinds are given; without them it does not', async () => {
+    const skull = { key: 'x-1f480', emoji: '\u{1F480}', quadrant: 'excitedNegative' as const, play: 'other-play', ended: false };
+    mount({ plays: [play({ tallyAt: { 'x-1f480': 1 } })], tally: { 'x-1f480': 4 }, localKinds: [skull] });
+    await flush();
+    expect(asked).toHaveBeenCalledWith('km1', 0, 3, 'rest');
+    cleanup(); asked.mockClear();
+    mount({ plays: [play({ tallyAt: { 'x-1f480': 1 } })], tally: { 'x-1f480': 4 } });
     await flush();
     expect(asked).toHaveBeenCalledWith('km1', 0, 0, 'rest');
   });

@@ -21,7 +21,8 @@
  * a pending tile shows the seconds left as text, for the same 5 seconds.
  */
 import { createContext, memo, useMemo, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
-import { blindPlaysOf, createPlays, localKindsOf, totalsWithheld, useAt, usePlays, type LocalKind, type Plays } from '../cards/plays.ts';
+import { useTotalsWithheld } from '../cards/totals.ts';
+import { createPlays, localKindsOf, usePlays, type LocalKind, type Plays } from '../cards/plays.ts';
 import { dayAndTime } from '../characters/format.ts';
 import { emojiOfKey } from '../../rules/emoji.ts';
 import { useKayfa } from '../context.tsx';
@@ -111,23 +112,14 @@ const STAMP_MS = 1400;
 export function useReactionChips(act: Id, author: Id | null, tallies: Tallies, mine: Mine, plays: Plays = NO_PLAYS) {
   const { instance, ui } = useKayfa();
   const secrets = useSecrets();
-  const player = usePlayer();
   const tally = useTally(tallies, act);
   const own = useMine(mine, act);
   const waiting = usePending(mine, act);
-  const theirs = author !== null && player.characters.some((c) => c.id === author);
   /* The cards on this post that change its row (card notes, Part 3): the kinds a card added, and the totals a card hides until a time. */
   const here = usePlays(plays, act).plays;
   const kinds0 = localKindsOf(here, instance.cards);
-  const ends = here.filter((p) => p.ends !== undefined).map((p) => Date.parse(p.ends!));
-  const now = useAt(ends);
-  const blind = blindPlaysOf(here, instance.cards, now);
-  const blindUntil = blind.length === 0 ? null : blind.reduce((latest, b) => (Date.parse(b.ends) > Date.parse(latest) ? b.ends : latest), blind[0]!.ends);
-  /* Who the reader is to the card is their own screen's fact, from their own characters; the totals came for the author's player and the caster alone. */
-  const isAuthor = theirs;
-  const caster = blind.some((b) => b.caster !== null && player.characters.some((c) => c.id === b.caster));
-  const sees = blindUntil !== null && (isAuthor || caster);
-  const hidden = totalsWithheld(blind, isAuthor, caster);
+  /* The totals a card hides until a time, and who the reader is to the card (their own screen's fact, from their own characters; the totals came for the author's player and the caster alone). */
+  const { blindUntil, isAuthor, caster, sees, withheld: hidden } = useTotalsWithheld(here, author);
   const label = (k: LocalKind | undefined) => (k === undefined ? null : ui.quadrantLabels[k.quadrant]);
   const kindOf = (key: string) => kinds0.find((k) => k.key === key);
   const ownKinds = [...new Set(own.map((o) => o.kind))];
