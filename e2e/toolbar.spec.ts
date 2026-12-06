@@ -129,12 +129,56 @@ test('on a phone the toolbar slides away on a scroll down, and is back while a p
     await expect.poll(() => page.evaluate(() => window.scrollY), { message: 'the wheel step scrolled' }).toBeGreaterThan(at);
   }
   await expect(toolbar(page)).toHaveAttribute('data-kb-tb-hidden', '');
-  await expect.poll(async () => (await toolbar(page).boundingBox())!.y + (await toolbar(page).boundingBox())!.height, { message: 'it has slid out of the window' }).toBeLessThanOrEqual(0);
+  await expect.poll(async () => (await toolbar(page).boundingBox())!.y + (await toolbar(page).boundingBox())!.height, { message: 'it has slid out of the window, bar a 1px sliver' }).toBeLessThanOrEqual(1);
   /* A load is out: the bar comes back, so the meter is in view. */
   await (await footLink(page)).click();
   await expect(toolbar(page)).not.toHaveAttribute('data-kb-tb-hidden', /.*/u);
   await expect(meter(page)).toBeInViewport({ ratio: 1 });
   await expect.poll(async () => (await toolbar(page).boundingBox())!.y).toBe(0);
+});
+
+test('hidden on a phone the bar keeps a 1px sliver of its own gray edge, and no white line', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openThread(page);
+  for (let i = 0; i < 6; i += 1) {
+    const at = await page.evaluate(() => window.scrollY);
+    const room = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight - scrollY);
+    if (room < 1) break;
+    await page.mouse.wheel(0, 200);
+    await expect.poll(() => page.evaluate(() => window.scrollY), { message: 'the wheel step scrolled' }).toBeGreaterThan(at);
+  }
+  await expect(toolbar(page)).toHaveAttribute('data-kb-tb-hidden', '');
+  await expect.poll(async () => (await toolbar(page).boundingBox())!.y + (await toolbar(page).boundingBox())!.height, { message: 'one pixel of the bar is left' }).toBeCloseTo(1, 0);
+  const css = await toolbar(page).evaluate((el) => {
+    const c = getComputedStyle(el);
+    return { shadow: c.boxShadow, edge: c.borderBottomColor };
+  });
+  expect(css.edge).toBe('rgb(128, 128, 128)');
+  /* Only the inset highlight: no second, outer shadow to draw a white line at the top of the window. */
+  expect(css.shadow).toBe('rgb(255, 255, 255) 0px 1px 0px 0px inset');
+});
+
+test('the ▾ is a raised button at rest and a pressed one while its list is open, at the same 24 by 24', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openThread(page, 100);
+  const drop = page.getByRole('button', { name: 'Recent pages' });
+  const read = () => drop.evaluate((el) => {
+    const c = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    return { top: c.borderTopColor, left: c.borderLeftColor, bottom: c.borderBottomColor, right: c.borderRightColor, shadow: c.boxShadow, w: r.width, h: r.height };
+  });
+  const rest = await read();
+  expect([rest.top, rest.left]).toEqual(['rgb(255, 255, 255)', 'rgb(255, 255, 255)']);
+  expect([rest.bottom, rest.right]).toEqual(['rgb(64, 64, 64)', 'rgb(64, 64, 64)']);
+  expect(rest.shadow).toContain('rgb(128, 128, 128)');
+  expect([rest.w, rest.h]).toEqual([24, 24]);
+  await drop.click();
+  await expect(drop).toHaveAttribute('aria-expanded', 'true');
+  await page.mouse.move(0, 0);
+  const open = await read();
+  expect([open.top, open.left, open.bottom, open.right]).toEqual(Array(4).fill('rgb(128, 128, 128)'));
+  expect([open.w, open.h]).toEqual([24, 24]);
 });
 
 test('Full Screen is drawn in Chromium, and it is a real button', async ({ page, browserName }) => {

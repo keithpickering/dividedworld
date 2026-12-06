@@ -103,7 +103,7 @@ export function AddressField({ icon, dropIcon, onRefuse }: {
         aria-expanded={open} aria-controls={`${id}-list`}
         onClick={() => show(!open)}
         onKeyDown={(e) => { if (e.key === 'ArrowDown' && !open) { e.preventDefault(); show(true); } }}
-      >{dropIcon ?? '▾'}</button>
+      ><span aria-hidden="true">{dropIcon ?? '▾'}</span></button>
       {open ? (
         <ul ref={list} id={`${id}-list`} className="kb-tb-recent" role="listbox" aria-label="Recent pages" tabIndex={-1}
           aria-activedescendant={recent.length > 0 ? `${id}-o${active}` : undefined} onKeyDown={onListKey}>

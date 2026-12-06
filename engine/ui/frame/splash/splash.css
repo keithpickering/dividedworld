@@ -258,7 +258,9 @@ html.kb-splash-fs .kb-splash-tb-fs {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid transparent;
+  border: 1px solid;
+  border-color: var(--kb-splash-meter-hi) var(--kb-splash-meter-dark) var(--kb-splash-meter-dark) var(--kb-splash-meter-hi);
+  box-shadow: inset -1px -1px 0 var(--kb-splash-meter-lo);
   background: var(--kb-splash-meter-face);
 }
 

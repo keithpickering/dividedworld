@@ -88,7 +88,8 @@
   .kb-tb .kb-meter { width: 56px; }
   .kb-tb .kb-throbber { width: 32px; }
   /* Slid away by a scroll down (Toolbar.tsx); a load, focus inside or any scroll up brings it back. The page's scroll-padding-top is unchanged. */
-  .kb-tb[data-kb-tb-hidden] { transform: translateY(-100%); }
+  /* Hidden, the bar keeps a deliberate 1px sliver of its own gray bottom edge (its border-bottom, --kb-meter-lo) so a reader sees there is a bar to bring back. The white outer line is dropped with it: it would sit at the top of the window as a near-white stripe, jarring on a dark theme. */
+  .kb-tb[data-kb-tb-hidden] { transform: translateY(calc(-100% + 1px)); box-shadow: inset 0 1px 0 var(--kb-meter-hi); }
   /* The slide is for a device and a player that allow motion; otherwise it shows and hides without one. */
   @media (prefers-reduced-motion: no-preference) {
     :root:not([data-kb-motion="reduce"]) .kb-tb { transition: transform 0.18s; }
@@ -99,10 +100,11 @@
 /* The ▾ is exactly 24 by 24 CSS px at 100% text: 1.5rem wide, and 1.5rem tall inside the Address well's 1.625rem with its two 1px borders (WCAG 2.5.8, target size). The wells are 1.625rem for it; do not trim either. */
 /* The Address's ▾ and its list of recent pages (AddressField). The list drops below the well, in the toolbar's own white and black. */
 .kb-tb-addr { position: relative; }
-.kb-tb-drop { flex: none; height: 100%; width: 1.5rem; padding: 0; border: 1px solid transparent; background: var(--kb-meter-face); color: inherit; font: inherit; line-height: 1; cursor: default; }
-.kb-tb-drop:hover, .kb-tb-drop:focus-visible { border-color: var(--kb-meter-hi) var(--kb-meter-lo) var(--kb-meter-lo) var(--kb-meter-hi); outline: none; }
+.kb-tb-drop { flex: none; height: 100%; width: 1.5rem; padding: 0; border: 1px solid; border-color: var(--kb-meter-hi) var(--kb-meter-dark) var(--kb-meter-dark) var(--kb-meter-hi); box-shadow: inset -1px -1px 0 var(--kb-meter-lo); background: var(--kb-meter-face); color: inherit; font: inherit; line-height: 1; cursor: default; }
 .kb-tb-drop:focus-visible { outline: 1px dotted currentColor; outline-offset: -3px; }
-.kb-tb-drop[aria-expanded='true'] { border-color: var(--kb-meter-lo) var(--kb-meter-hi) var(--kb-meter-hi) var(--kb-meter-lo); }
+/* Pressed, as a Windows Classic combo-box button is while its list is down, or while it is held: the border is the dark gray's all round, the inner edge is gone, and the ▾ moves by a pixel. The box is the same 24 by 24. */
+.kb-tb-drop[aria-expanded='true'], .kb-tb-drop:active { border-color: var(--kb-meter-lo); box-shadow: none; }
+.kb-tb-drop[aria-expanded='true'] > *, .kb-tb-drop:active > * { transform: translate(1px, 1px); }
 .kb-tb-recent { position: absolute; top: 100%; left: -1px; right: -1px; z-index: 1; margin: 1px 0 0; padding: 0; list-style: none; background: var(--kb-tb-white); color: var(--kb-tb-black); border: 1px solid var(--kb-tb-black); max-height: 15em; overflow-y: auto; }
 .kb-tb-recent:focus { outline: none; }
 .kb-tb-recent-opt, .kb-tb-recent-empty { padding: 2px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
