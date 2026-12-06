@@ -17,7 +17,7 @@ import { cardsUi } from '../cards.ts';
 import { PAPERS, RIBBONS } from '../../cards/present-wrapping.ts';
 import { ConfigForm, FILTER_AT } from './ConfigForm.tsx';
 
-vi.mock('./sheets.ts', () => ({ tintedSheet: vi.fn(async (sheet: string) => `blob:${sheet}`), releaseSheet: vi.fn() }));
+vi.mock('./sheets.ts', () => ({ decodedSheet: async () => {}, tintedSheet: vi.fn(async (sheet: string) => `blob:${sheet}`), releaseSheet: vi.fn() }));
 
 const post = { id: 'p', currentPayload: { body: 'Hello there.' } } as unknown as Act;
 const rulesOf = (key: string) => instance.cards.find((c) => c.key === key)!;

@@ -11,7 +11,7 @@ import { seedOfIds } from '../steel-chair/seed.ts';
 import { LID_FRAMES, LID_SECONDS, presentLidArcOf, presentLidAt } from './lid.ts';
 
 const tinted = vi.hoisted(() => ({ answer: 'blob:tinted-lid' as string | null, asked: [] as unknown[][], released: [] as unknown[][], deferred: null as Promise<string | null> | null }));
-vi.mock('./sheets.ts', () => ({ tintedSheet: async (...args: unknown[]) => { tinted.asked.push(args); return tinted.deferred ?? tinted.answer; }, releaseSheet: (...args: unknown[]) => { tinted.released.push(args); } }));
+vi.mock('./sheets.ts', () => ({ decodedSheet: async () => {}, tintedSheet: async (...args: unknown[]) => { tinted.asked.push(args); return tinted.deferred ?? tinted.answer; }, releaseSheet: (...args: unknown[]) => { tinted.released.push(args); } }));
 
 const wrapping = { paper: 'cherry', ribbon: 'gold' };
 const area = { width: 600, height: 300 };

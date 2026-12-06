@@ -182,6 +182,20 @@
   },
   {
     "files": [
+      "ui/fonts/MayroKartRetro-Regular.woff2"
+    ],
+    "maker": "Numerosity",
+    "terms": {
+      "name": "Free for all, in its author's words",
+      "url": "https://www.dafont.com/mayro-kart-retro.font"
+    },
+    "work": "Mayro Kart Retro",
+    "source": "https://www.dafont.com/mayro-kart-retro.font",
+    "licenseFile": "MayroKartRetro-LICENSE.txt",
+    "note": "Its author: \"Font is free for all, though don't blame me if Nintendo sues you.\" It replicates Nintendo's Mario Kart lettering, and Nintendo's marks are not licensed here."
+  },
+  {
+    "files": [
       "ui/fonts/PT_Sans-Web-Bold.ttf",
       "ui/fonts/PT_Sans-Web-Regular.ttf"
     ],

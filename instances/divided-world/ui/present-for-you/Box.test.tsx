@@ -5,9 +5,10 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Box } from './Box.tsx';
+import { OPEN_FPS, OPEN_MS } from './timing.ts';
 import { releaseSheet, tintedSheet } from './sheets.ts';
 
-vi.mock('./sheets.ts', () => ({ tintedSheet: vi.fn(), releaseSheet: vi.fn() }));
+vi.mock('./sheets.ts', () => ({ decodedSheet: async () => {}, tintedSheet: vi.fn(), releaseSheet: vi.fn() }));
 const released = vi.mocked(releaseSheet);
 const asked = vi.mocked(tintedSheet);
 const wrap = { paper: 'grape', ribbon: 'sky' };
@@ -102,7 +103,7 @@ describe('shake', () => {
 });
 
 describe('open', () => {
-  test('steps the five open frames once, stops on the last and calls onOpened once', async () => {
+  test('steps the five open frames once, at OPEN_FPS (slower than the sheet\'s own, so the recoil is seen), stops on the last and calls onOpened once, OPEN_MS in', async () => {
     const onOpened = vi.fn();
     const { container } = render(<Box wrapping={wrap} state="open" onOpened={onOpened} />);
     await flush();
@@ -111,9 +112,11 @@ describe('open', () => {
     expect(el().style.backgroundSize).toBe('500% 100%');
     expect(onOpened).not.toHaveBeenCalled();
     const seen: number[] = [];
-    for (let i = 0; i < 20; i++) { await frames(17); const f = frameOf(el(), 5); if (seen[seen.length - 1] !== f) seen.push(f); }
+    let last = 0;
+    for (let t = 0; t < OPEN_MS + 100; t += 17) { await frames(17); const f = frameOf(el(), 5); if (seen[seen.length - 1] !== f) { seen.push(f); last = t; } }
     expect(seen).toEqual([0, 1, 2, 3, 4]);
-    expect(frameOf(el(), 5)).toBe(4);
+    /* The last frame is reached a frame's length before the end, not at a 24 fps blink. */
+    expect(last).toBeGreaterThanOrEqual(OPEN_MS - 1000 / OPEN_FPS - 17);
     expect(onOpened).toHaveBeenCalledTimes(1);
     await frames(500);
     expect(frameOf(el(), 5)).toBe(4);
@@ -130,7 +133,9 @@ describe('open, before and without a tint', () => {
     await frames(500);
     expect(onOpened).not.toHaveBeenCalled();
     await act(async () => { answer('blob:open'); });
-    await frames(400);
+    await frames(OPEN_MS - 100);
+    expect(onOpened).not.toHaveBeenCalled();
+    await frames(200);
     expect(onOpened).toHaveBeenCalledTimes(1);
   });
 
@@ -140,7 +145,7 @@ describe('open, before and without a tint', () => {
     const { container } = render(<Box wrapping={wrap} state="open" onOpened={onOpened} />);
     await flush();
     expect(onOpened).not.toHaveBeenCalled();
-    await frames(400);
+    await frames(OPEN_MS + 100);
     expect(onOpened).toHaveBeenCalledTimes(1);
     expect(root(container).querySelector('svg')).not.toBeNull();
   });

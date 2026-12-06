@@ -136,3 +136,29 @@ const real = makeSheetTinter({
 
 export const tintedSheet = real.tintedSheet;
 export const releaseSheet = real.releaseSheet;
+
+/** Decodes a sheet's URL before it is drawn, so swapping a background to it never shows a blank frame while the browser decodes. Answers when decoded, or at once where there is no decoder. */
+export async function decodedSheet(url: string): Promise<void> {
+  if (typeof Image === 'undefined') return;
+  const img = new Image();
+  img.src = url;
+  try { if (typeof img.decode === 'function') await img.decode(); } catch { /* drawn undecoded, as before */ }
+}
+
+/**
+ * Warms the sheets an open will draw (the open box and the flying lid) while the open's request is out, so neither is tinted or decoded at the pop: the lid leaves the box on the frame the box opens. Every
+ * box shakes and warms the same sheets, whatever it holds, so the warming says nothing the answer has not. Each answered ask is held until `release` is called, which lets go of every one, once.
+ */
+export function warmSheets(wrapping: Wrapping, names: readonly SheetName[] = ['open', 'lid']): () => void {
+  let live = true;
+  const held: SheetName[] = [];
+  for (const name of names) {
+    void tintedSheet(name, wrapping).then(async (url) => {
+      if (url === null) return;
+      if (!live) { releaseSheet(name, wrapping); return; }
+      held.push(name);
+      await decodedSheet(url);
+    });
+  }
+  return () => { if (!live) return; live = false; for (const name of held.splice(0)) releaseSheet(name, wrapping); };
+}
