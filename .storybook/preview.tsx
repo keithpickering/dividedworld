@@ -28,6 +28,7 @@ import { RouterProvider } from '../engine/ui/router.tsx';
 import type { WorldParameters } from '../engine/ui/story.tsx';
 import { instance } from '../instances/divided-world/index.ts';
 import { instanceUi } from '../instances/divided-world/ui/index.ts';
+import { seededChance } from '../engine/ui/chance.ts';
 import { fallbackSettings } from '../web/src/data/settings.ts';
 import { assertMoment, boardMachine, createBoardsFake, seedBoards } from '../web/src/data/fixtures/boards.ts';
 import { onPageClock } from '../web/src/data/fixtures/page-clock.ts';
@@ -59,7 +60,7 @@ const withWorld: Decorator = (Story, context) => {
   if (made.path) window.history.replaceState(null, '', made.path);
   return (
     <RouterProvider>
-      <KayfaProvider value={{ api, instance, ui: instanceUi, settings: fallbackSettings }}>
+      <KayfaProvider value={{ api, instance, ui: instanceUi, settings: fallbackSettings, chance: seededChance('storybook') }}>
         <PlayerProvider api={api}>
           <Story />
         </PlayerProvider>

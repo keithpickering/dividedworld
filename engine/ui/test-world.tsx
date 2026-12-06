@@ -8,6 +8,7 @@ import { render } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { landsOn, ok, type CardRules } from '../rules/cards.ts';
 import type { Instance, Settings } from '../rules/types.ts';
+import { seededChance, type Chance } from './chance.ts';
 import { KayfaProvider, type Kayfa } from './context.tsx';
 import { createFake, type Fake } from './data/fake.ts';
 import type { Boot, ScreenSettings, ThreadListener } from './data/api.ts';
@@ -166,8 +167,8 @@ export interface WorldOptions {
   readonly licensing?: Licensing;
   /** Copy words of the test's own, laid over the test world's (a marquee list). */
   readonly copy?: Partial<Kayfa['ui']['copy']>;
-  /** The random function the screens draw from (`Kayfa.random`), fixed by a test that picks. */
-  readonly random?: () => number;
+  /** The chance the screens draw from (`Kayfa.chance`); a seeded one unless a test picks. */
+  readonly chance?: Chance;
   /** The instance's sounds (`InstanceUi.sounds`); none by default. */
   readonly sounds?: Kayfa['ui']['sounds'];
   /** The first load's boot (`fake.boot()`): the player's provider starts from it as the app's does, and the screen takes the frame's rows from it. */
@@ -224,7 +225,7 @@ export function tapThread(fake: Fake): () => ThreadListener {
 
 export function renderIn(fake: Fake, element: ReactElement, options: WorldOptions = {}) {
   window.history.replaceState(options.state ?? null, '', options.path ?? '/');
-  const kayfa: Kayfa = { api: fake, instance: options.instance ?? testInstance, ui: options.glass || options.cards || options.packs || options.classLooks || options.avatars || options.guide || options.letter || options.conduct || options.licensing || options.copy || options.cardBack || options.sounds || options.rowOrder || options.secretEmoji ? { ...ui, ...(options.copy ? { copy: { ...ui.copy, ...options.copy } } : {}), ...(options.glass ? { glass: options.glass } : {}), ...(options.cards ? { cards: options.cards } : {}), ...(options.packs ? { packs: options.packs } : {}), ...(options.classLooks ? { classLooks: options.classLooks } : {}), ...(options.avatars ? { avatars: options.avatars } : {}), ...(options.guide ? { guide: options.guide } : {}), ...(options.letter ? { onboarding: { ...ui.onboarding, letter: options.letter } } : {}), ...(options.conduct ? { conduct: options.conduct } : {}), ...(options.licensing ? { licensing: options.licensing } : {}), ...(options.cardBack ? { cardBack: options.cardBack } : {}), ...(options.sounds ? { sounds: options.sounds } : {}), ...(options.rowOrder ? { rowOrder: options.rowOrder } : {}), ...(options.secretEmoji ? { secretEmoji: options.secretEmoji } : {}) } : ui, settings: { ...settings, groups: screenGroups, ...options.settings } as unknown as ScreenSettings, ...(options.random ? { random: options.random } : {}) };
+  const kayfa: Kayfa = { api: fake, instance: options.instance ?? testInstance, ui: options.glass || options.cards || options.packs || options.classLooks || options.avatars || options.guide || options.letter || options.conduct || options.licensing || options.copy || options.cardBack || options.sounds || options.rowOrder || options.secretEmoji ? { ...ui, ...(options.copy ? { copy: { ...ui.copy, ...options.copy } } : {}), ...(options.glass ? { glass: options.glass } : {}), ...(options.cards ? { cards: options.cards } : {}), ...(options.packs ? { packs: options.packs } : {}), ...(options.classLooks ? { classLooks: options.classLooks } : {}), ...(options.avatars ? { avatars: options.avatars } : {}), ...(options.guide ? { guide: options.guide } : {}), ...(options.letter ? { onboarding: { ...ui.onboarding, letter: options.letter } } : {}), ...(options.conduct ? { conduct: options.conduct } : {}), ...(options.licensing ? { licensing: options.licensing } : {}), ...(options.cardBack ? { cardBack: options.cardBack } : {}), ...(options.sounds ? { sounds: options.sounds } : {}), ...(options.rowOrder ? { rowOrder: options.rowOrder } : {}), ...(options.secretEmoji ? { secretEmoji: options.secretEmoji } : {}) } : ui, settings: { ...settings, groups: screenGroups, ...options.settings } as unknown as ScreenSettings, chance: options.chance ?? seededChance('test-world') };
   return {
     fake,
     ...render(
