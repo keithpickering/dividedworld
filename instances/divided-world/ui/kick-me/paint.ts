@@ -11,18 +11,14 @@ import type { ReactionKind } from '../../../../engine/rules/types.ts';
 import type { LocalKind } from '../../../../engine/ui/cards/plays.ts';
 import { rng } from '../steel-chair/body.ts';
 import { seedOfIds } from '../steel-chair/seed.ts';
+import { LINEAR } from '../present-for-you/tint.ts';
 
-/** sRGB byte to linear light. */
-const LINEAR: Float64Array = new Float64Array(256).map((_, i) => {
-  const c = i / 255;
-  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-});
-
-/** Linear light to an sRGB byte, clamped. */
-const toByte = (v: number): number => {
-  const c = v <= 0 ? 0 : v >= 1 ? 1 : v;
+/** Linear light to an sRGB byte, clamped, by a 4096-entry table (the exact encode is a pow per channel; the table is within one byte of it). */
+const ENCODE: Uint8Array = new Uint8Array(4096).map((_, i) => {
+  const c = i / 4095;
   return Math.round((c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055) * 255);
-};
+});
+export const encodeSrgb = (v: number): number => ENCODE[v <= 0 ? 0 : v >= 1 ? 4095 : Math.round(v * 4095)]!;
 
 /** The uv layer's packing: 12 bits each, u = r x 16 + (b >> 4), v = g x 16 + (b & 15). (0, 0, 0) is no sheet there. */
 export function unpackUv(r: number, g: number, b: number): { u: number; v: number } | null {
@@ -43,35 +39,48 @@ export function wrapPixels(
   if (shade.length !== n || uv.length !== n || tape.length !== n || shadow.length !== n) throw new Error('the layers are not one size');
   if (sheet.length !== sw * sh * 4) throw new Error('the sheet is not sw x sh');
   const out = new Uint8ClampedArray(n);
-  const c = [0, 0, 0];
+  const sx = sw - 1;
+  const sy = sh - 1;
   for (let i = 0; i < n; i += 4) {
     const sa = shade[i + 3]! / 255;
-    const p = sa > 0 ? unpackUv(uv[i]!, uv[i + 1]!, uv[i + 2]!) : null;
-    c[0] = c[1] = c[2] = 0;
+    const ur = uv[i]!;
+    const ug = uv[i + 1]!;
+    const ub = uv[i + 2]!;
+    let c0 = 0;
+    let c1 = 0;
+    let c2 = 0;
     let a = 0;
-    if (p) {
-      const x = p.u * (sw - 1);
-      const y = (1 - p.v) * (sh - 1);
-      const x0 = Math.min(Math.floor(x), sw - 1);
-      const y0 = Math.min(Math.floor(y), sh - 1);
-      const x1 = Math.min(x0 + 1, sw - 1);
-      const y1 = Math.min(y0 + 1, sh - 1);
+    if (sa > 0 && (ur | ug | ub) !== 0) { // unpackUv, inlined
+      const x = ((ur * 16 + (ub >> 4)) / 4095) * sx;
+      const y = (1 - (ug * 16 + (ub & 15)) / 4095) * sy;
+      const x0 = Math.min(Math.floor(x), sx);
+      const y0 = Math.min(Math.floor(y), sy);
+      const x1 = Math.min(x0 + 1, sx);
+      const y1 = Math.min(y0 + 1, sy);
       const fx = x - x0;
       const fy = y - y0;
-      for (let k = 0; k < 3; k++) {
-        const at = (xx: number, yy: number) => LINEAR[sheet[(yy * sw + xx) * 4 + k]!]!;
-        const top = at(x0, y0) * (1 - fx) + at(x1, y0) * fx;
-        const bottom = at(x0, y1) * (1 - fx) + at(x1, y1) * fx;
-        c[k] = (top * (1 - fy) + bottom * fy) * LINEAR[shade[i + k]!]! * exposure * sa;
-      }
+      const o00 = (y0 * sw + x0) * 4;
+      const o10 = (y0 * sw + x1) * 4;
+      const o01 = (y1 * sw + x0) * 4;
+      const o11 = (y1 * sw + x1) * 4;
+      const k = exposure * sa;
+      c0 = (((LINEAR[sheet[o00]!]! * (1 - fx) + LINEAR[sheet[o10]!]! * fx) * (1 - fy) + (LINEAR[sheet[o01]!]! * (1 - fx) + LINEAR[sheet[o11]!]! * fx) * fy)) * LINEAR[shade[i]!]! * k;
+      c1 = (((LINEAR[sheet[o00 + 1]!]! * (1 - fx) + LINEAR[sheet[o10 + 1]!]! * fx) * (1 - fy) + (LINEAR[sheet[o01 + 1]!]! * (1 - fx) + LINEAR[sheet[o11 + 1]!]! * fx) * fy)) * LINEAR[shade[i + 1]!]! * k;
+      c2 = (((LINEAR[sheet[o00 + 2]!]! * (1 - fx) + LINEAR[sheet[o10 + 2]!]! * fx) * (1 - fy) + (LINEAR[sheet[o01 + 2]!]! * (1 - fx) + LINEAR[sheet[o11 + 2]!]! * fx) * fy)) * LINEAR[shade[i + 2]!]! * k;
       a = sa;
     }
     const ha = shadow[i + 3]! / 255; // black, under: it adds no color
     a = a + ha * (1 - a);
     const ta = tape[i + 3]! / 255;
-    for (let k = 0; k < 3; k++) c[k] = LINEAR[tape[i + k]!]! * ta + c[k]! * (1 - ta);
+    c0 = LINEAR[tape[i]!]! * ta + c0 * (1 - ta);
+    c1 = LINEAR[tape[i + 1]!]! * ta + c1 * (1 - ta);
+    c2 = LINEAR[tape[i + 2]!]! * ta + c2 * (1 - ta);
     a = ta + a * (1 - ta);
-    for (let k = 0; k < 3; k++) out[i + k] = a > 0 ? toByte(c[k]! / a) : 0;
+    if (a > 0) {
+      out[i] = encodeSrgb(c0 / a);
+      out[i + 1] = encodeSrgb(c1 / a);
+      out[i + 2] = encodeSrgb(c2 / a);
+    }
     out[i + 3] = Math.round(a * 255);
   }
   return out;

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Quadrant } from '../../../../engine/rules/types.ts';
 import {
-  BOO_CAP, SHEET, SOLES, SOLE_LENGTH, SPLOTCHES, boosOf, isBooOf, printsOf, splotchesOf, unpackUv, wrapPixels,
+  BOO_CAP, SHEET, encodeSrgb, SOLES, SOLE_LENGTH, SPLOTCHES, boosOf, isBooOf, printsOf, splotchesOf, unpackUv, wrapPixels,
 } from './paint.ts';
 import { rng } from '../steel-chair/body.ts';
 import { seedOfIds } from '../steel-chair/seed.ts';
@@ -146,4 +146,52 @@ test('each kick and each splotch draws from its own seed: [play, "kick", k] and 
     const r = rng(seedOfIds(['p-seed', 'boo', String(j)]));
     assert.equal(splotchesOf('p-seed', 5)[j]!.x, r() * SHEET.w);
   }
+});
+
+test('encodeSrgb stays within one byte of the exact encode, and clamps', () => {
+  const exact = (c: number) => Math.round((c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055) * 255);
+  for (let i = 0; i <= 20000; i++) assert.ok(Math.abs(encodeSrgb(i / 20000) - exact(i / 20000)) <= 1, `at ${i / 20000}`);
+  assert.equal(encodeSrgb(-3), 0);
+  assert.equal(encodeSrgb(7), 255);
+});
+
+const CLEAR = [0, 0, 0, 0];
+const gray = px([128, 128, 128, 255]);
+const UV = px([1, 1, 0, 255]);
+const wrap1 = (shade: number[], uv: Uint8ClampedArray, tape: number[], shadow: number[], exposure = 1) =>
+  wrapPixels(gray, 1, 1, px(shade), uv, px(tape), px(shadow), 1, 1, exposure);
+
+test('wrapPixels: a shade with alpha 0 draws no sign even where the uv is valid', () => {
+  near(wrap1([255, 255, 255, 0], UV, CLEAR, CLEAR), [0, 0, 0, 0]);
+});
+
+test('wrapPixels: a shadow under a half-alpha sign adds alpha and no color', () => {
+  // sign: pre = 0.215861 x 0.501961 = 0.108354, a = 0.501961; shadow 0.501961 under: a = 0.501961 + 0.501961 x 0.498039 = 0.752 -> 192
+  // color = sRGB(0.108354 / 0.752) = sRGB(0.14409) -> 1.055 x 0.14409^0.41667 - 0.055 = 0.4197 -> 107
+  near(wrap1([255, 255, 255, 128], UV, CLEAR, [0, 0, 0, 128]), [107, 107, 107, 192]);
+});
+
+test('wrapPixels: tape alone on empty space is the tape color at its alpha', () => {
+  near(wrap1(CLEAR, px([0, 0, 0, 0]), [200, 150, 50, 128], CLEAR), [200, 150, 50, 128]);
+});
+
+test('wrapPixels: a large exposure clamps at white', () => {
+  near(wrap1([255, 255, 255, 255], UV, CLEAR, CLEAR, 100), [255, 255, 255, 255]);
+});
+
+test('wrapPixels throws on layers or a sheet of the wrong size', () => {
+  const four = new Uint8ClampedArray(4);
+  assert.throws(() => wrapPixels(gray, 1, 1, new Uint8ClampedArray(8), four, four, four, 1, 1, 1), /not one size/);
+  assert.throws(() => wrapPixels(gray, 2, 1, four, four, four, four, 1, 1, 1), /not sw x sh/);
+});
+
+test('wrapPixels: u = 1 and v = 0 sample the sheet\'s far-right, bottom pixel', () => {
+  const sheet = px([255, 255, 255, 255], [0, 0, 0, 255], [0, 0, 0, 255], [200, 200, 200, 255]); // 2 x 2: bottom-right is 200
+  const white = px([255, 255, 255, 255]);
+  const none = px([0, 0, 0, 0]);
+  // u = 4095 (r = 255, b high nibble 15), v = 0 (g = 0, b low nibble 0): the bottom-right pixel
+  const out = wrapPixels(sheet, 2, 2, white, px([255, 0, 0xff & 0xf0, 255]), none, none, 1, 1, 1);
+  near(out, [200, 200, 200, 255]);
+  // u = 0 (r = 0), v = 1 (g = 255, b low = 15): the top-left, 255
+  near(wrapPixels(sheet, 2, 2, white, px([0, 255, 0x0f, 255]), none, none, 1, 1, 1), [255, 255, 255, 255]);
 });
