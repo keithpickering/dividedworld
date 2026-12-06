@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { StrictMode, useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { KayfaProvider, type Kayfa } from './context.tsx';
-import { addressOf, Link, RouterProvider, searchOf, useLocation, useNavigate, useNavigation, usePendingFrom, usePrefetch, useNavigationGuard, useRouterAccount, useRouterInternals, type Location, type NavigationGuard } from './router.tsx';
+import { addressOf, Link, RouterProvider, searchOf, useLocation, useNavigate, useNavigation, usePendingFrom, usePrefetch, useNavigationGuard, useRouterAccount, useRouterInternals, useStop, type Location, type NavigationGuard } from './router.tsx';
 import { Routes, type Route } from './routes.tsx';
 import { ReadFailure } from './data/api.ts';
 import { resetReadAhead } from './ahead.ts';
@@ -307,6 +307,7 @@ let nav: ReturnType<typeof useNavigate>;
 let prefetch: ReturnType<typeof usePrefetch>;
 let navigation: ReturnType<typeof useNavigation>;
 let retry: ReturnType<typeof useRouterInternals>['retry'];
+let stop: ReturnType<typeof useStop>;
 const log: string[] = [];
 let seenState: unknown;
 
@@ -315,6 +316,7 @@ function Probe() {
   prefetch = usePrefetch();
   navigation = useNavigation();
   retry = useRouterInternals().retry;
+  stop = useStop();
   seenState = useLocation().state;
   return null;
 }
@@ -370,6 +372,33 @@ describe('the router loads before it moves', () => {
     await answer(calls[1], 'B1');
     expect(screen.getByText('thread b: B1')).toBeInTheDocument();
     expect(window.location.pathname).toBe('/t/b');
+  });
+  test('stop() cancels a pending load as Escape does: the old screen stays and the outcome is cancelled', async () => {
+    const { load, calls } = manualLoader();
+    mount(load);
+    act(() => nav('/t/a'));
+    act(() => stop());
+    expect(calls[0]!.signal.aborted).toBe(true);
+    expect(navigation.pending).toBeNull();
+    expect(navigation.outcome?.kind).toBe('cancelled');
+    await answer(calls[0], 'late');
+    expect(screen.getByText('index screen')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/');
+  });
+  test('stop() with nothing out, and during a silent retry, changes nothing', async () => {
+    const { load, calls } = manualLoader();
+    mount(load, { path: '/t/a' });
+    await answer(calls[0], 'A1');
+    const before = navigation.outcome;
+    act(() => stop());
+    expect(navigation.outcome).toBe(before);
+    act(() => retry());
+    expect(navigation.pending?.silent).toBe(true);
+    act(() => stop());
+    expect(calls[1]!.signal.aborted).toBe(false);
+    expect(navigation.pending?.silent).toBe(true);
+    await answer(calls[1], 'A2');
+    expect(screen.getByText('thread a: A2')).toBeInTheDocument();
   });
   test('Escape aborts a pending load and the old screen stays', async () => {
     const { load, calls } = manualLoader();

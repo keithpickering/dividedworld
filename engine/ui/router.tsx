@@ -91,6 +91,8 @@ interface Router {
   readonly shown: Shown;
   readonly navigate: (to: string, options?: NavigateOptions) => void;
   readonly retry: () => void;
+  /** Stops a click's load that is out, as Escape and IE's Stop did; nothing while none is out or during a silent re-read (the browser toolbar's Stop). */
+  readonly stop: () => void;
   /** Reads an address early through the gate and returns its withdraw; with `now` it reads at once, as a press does. */
   readonly prefetch: (to: string, options?: PrefetchOptions) => () => void;
   readonly navigation: Navigation;
@@ -383,10 +385,13 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
     try { before = w.history.scrollRestoration; w.history.scrollRestoration = 'manual'; } catch { /* a window without it */ }
     return () => { try { if (before) w.history.scrollRestoration = before; } catch { /* as above */ } };
   }, [w]);
+  /* A click's load that may be stopped: one is out and it is not a silent re-read. Escape and the toolbar's Stop share it. */
+  const stoppable = (): boolean => !!pendingRef.current && !pendingRef.current.silent;
+  const stop = useCallback(() => { if (stoppable()) cancelPending(); }, [cancelPending]);
   /* Escape stops a pending load, as IE's Stop did. It is not the router's in a text field or over a modal, and it is not consumed. */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || !pendingRef.current || pendingRef.current.silent) return;
+      if (e.key !== 'Escape' || !stoppable()) return;
       if (startedBy.current === e) return;
       const t = e.target;
       if (t instanceof Element && t.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
@@ -655,7 +660,7 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
   }, [beginInitial]);
 
   const navigation = useMemo(() => ({ pending, tracking, outcome, track }), [pending, tracking, outcome, track]);
-  const value = useMemo(() => ({ location: shown.location, shown, navigate, retry, prefetch, navigation, attach, setAccount, setGuard }), [shown, navigate, retry, prefetch, navigation, attach, setAccount, setGuard]);
+  const value = useMemo(() => ({ location: shown.location, shown, navigate, retry, stop, prefetch, navigation, attach, setAccount, setGuard }), [shown, navigate, retry, stop, prefetch, navigation, attach, setAccount, setGuard]);
   return <RouterContext.Provider value={value}>{children}</RouterContext.Provider>;
 }
 
@@ -759,6 +764,11 @@ export function usePendingFrom(source: string | undefined): boolean {
 /** Starts the load of an address without moving, through the one-at-a-time gate (or at once with `now`); a click on it soon after finds the answer. Returns its withdraw. */
 export function usePrefetch(): Router['prefetch'] {
   return useRouter().prefetch;
+}
+
+/** Stops a click's load that is out (`Router['stop']`): the browser toolbar's Stop. */
+export function useStop(): Router['stop'] {
+  return useRouter().stop;
 }
 
 /** Tells the router whose session this is: a change empties every prefetch and every cached page. */
