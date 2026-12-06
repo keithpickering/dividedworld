@@ -2,8 +2,8 @@
  * The browser toolbar (Toolbar.tsx; docs/plans/2026-12-06-browser-toolbar-design.md, section 2): a 2003 browser's classic strip fixed to the
  * top of the board, built on the meter's tokens (--kb-meter-face, -lo, -hi, -dark, -fill) and the page's --kb-bg and --kb-fg. Narrower, the
  * words come off the buttons, then the zone and the middle buttons, then the status pane's words; the meter and the Address stay.
- * Frame.css sets --kb-toolbar-height on the root (Task 5); the fallback is the same 1.875rem. Its sizes are rem, like its type, so the row, wells and buttons grow with
- * the player's text size; the throbber box and the meter stay fixed and are centered in the row.
+ * Frame.css sets --kb-toolbar-height on the root; the fallback is the same 1.875rem. Its sizes are rem, like its type, so
+ * the row, wells and buttons grow with the player's text size; the throbber box and the meter stay fixed and are centered.
  */
 /* world: board */
 .kb-tb {
@@ -13,8 +13,8 @@
    * Stacking, low to high: the page's own layers (a post's marks and fold layers, 1 to 9; the armed card's tag, 9); the vignette, 20; THE
    * TOOLBAR, 25; the toasts and the hand's docks, 29; the HUD, 30; the hand's sheet, 31; the phone's sheet, 35; modals and floats, 40;
    * glass overlays, 50. So no board card covers the meter or the controls, and the glass that shows over the board covers the toolbar.
-   * Known, left as built: three window-sized layers a card effect draws above the HUD already, the confetti (its-curtains, 70), the Whoops!
-   * cursor (60) and its drips (50), fixed, pointer-events none, so they paint over the toolbar and press nothing.
+   * By the owner's word (design, section 8): the card effects drawn above the HUD on purpose, the confetti (its-curtains,
+   * 70), the Whoops! cursor (60) and its drips (50), fall over the toolbar too; pointer-events none, so they press nothing.
    */
   z-index: 25;
   height: var(--kb-toolbar-height, 1.875rem);
