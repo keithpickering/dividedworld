@@ -36,11 +36,11 @@ const UINT32 = 4294967296;
 
 /** Real chance for a player's screen: backed by `crypto.getRandomValues`, and by `Math.random` only where crypto is absent. */
 export function cryptoChance(): Chance {
-  const crypto = globalThis.crypto;
   const word = (): number => {
-    if (typeof crypto?.getRandomValues !== 'function') return Math.floor(Math.random() * UINT32);
+    const webCrypto = globalThis.crypto;
+    if (typeof webCrypto?.getRandomValues !== 'function') return Math.floor(Math.random() * UINT32);
     const one = new Uint32Array(1);
-    crypto.getRandomValues(one);
+    webCrypto.getRandomValues(one);
     return one[0]!;
   };
   return { random: () => word() / UINT32, seed: word };

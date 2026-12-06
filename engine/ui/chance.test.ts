@@ -16,13 +16,19 @@ describe('cryptoChance', () => {
     const c = cryptoChance();
     for (let i = 0; i < 200; i++) { const n = c.random(); assert.ok(n >= 0 && n < 1); }
   });
-  test('random() reaches neither 1 at the largest word nor below 0 at the smallest', () => {
+  test('random() maps the largest word below 1 and the smallest to 0', () => {
     let word = 0xffffffff;
     Object.defineProperty(globalThis.crypto, 'getRandomValues', { value: (a: Uint32Array) => { a[0] = word; return a; }, configurable: true, writable: true });
     const top = cryptoChance().random();
     assert.ok(top < 1 && top > 0.9999999, `the largest word gives ${top}`);
     word = 0;
     assert.equal(cryptoChance().random(), 0);
+  });
+  test('where crypto is absent, Math.random stands in, still in [0, 1)', () => {
+    Object.defineProperty(globalThis.crypto, 'getRandomValues', { value: undefined, configurable: true, writable: true });
+    const c = cryptoChance();
+    for (let i = 0; i < 50; i++) { const n = c.random(); assert.ok(n >= 0 && n < 1); }
+    assert.ok(Number.isInteger(c.seed()));
   });
 });
 
@@ -62,11 +68,14 @@ describe('fromAddress', () => {
     assert.throws(() => fromAddress('?seeds=1,x'), /seeds/);
     assert.throws(() => fromAddress('?seeds=-1'), /seeds/);
     assert.throws(() => fromAddress('?seeds=4294967296'), /seeds/);
+    assert.throws(() => fromAddress('?seeds='), /seeds/);
+    assert.throws(() => fromAddress('?seeds=1,%202'), /seeds/);
   });
   test('the board fixture gives random() 0', () => {
     const c = fromAddress('?fixture=boards');
     assert.equal(c.random(), 0);
     assert.equal(c.random(), 0);
     assert.equal(zeroChance.random(), 0);
+    assert.equal(fromAddress('?fixture=boards&seed=abc&seeds=1').random(), 0);
   });
 });
