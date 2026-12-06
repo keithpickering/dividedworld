@@ -17,11 +17,11 @@ const made: string[] = [];
 afterAll(() => { for (const d of made) fs.rmSync(d, { recursive: true, force: true }); });
 
 const LIGHT = `
-:root { --kb-page-bg: #aa0001; --kb-fg: #aa0002; --kb-meter-face: #aa0003; --kb-meter-lo: #aa0004; --kb-meter-hi: #aa0005; --kb-meter-dark: #aa0006; --kb-meter-fill: #aa0007; --kb-bg: #aa0008; --kb-radius: 3px; }
+:root { --kb-page-bg: #aa0001; --kb-fg: #aa0002; --kb-meter-face: #aa0003; --kb-meter-lo: #aa0004; --kb-meter-hi: #aa0005; --kb-meter-dark: #aa0006; --kb-meter-fill: #aa0007; --kb-radius: 3px; }
 `;
 const DARK = `
-@media (prefers-color-scheme: dark) { :root:not([data-kb-mode="light"]) { --kb-page-bg: #bb0001; --kb-fg: #bb0002; --kb-meter-face: #bb0003; --kb-meter-lo: #bb0004; --kb-meter-hi: #bb0005; --kb-meter-dark: #bb0006; --kb-meter-fill: #bb0007; --kb-bg: #bb0008; } }
-:root[data-kb-mode="dark"] { --kb-page-bg: #bb0001; --kb-fg: #bb0002; --kb-meter-face: #bb0003; --kb-meter-lo: #bb0004; --kb-meter-hi: #bb0005; --kb-meter-dark: #bb0006; --kb-meter-fill: #bb0007; --kb-bg: #bb0008; }
+@media (prefers-color-scheme: dark) { :root:not([data-kb-mode="light"]) { --kb-page-bg: #bb0001; --kb-fg: #bb0002; --kb-meter-face: #bb0003; --kb-meter-lo: #bb0004; --kb-meter-hi: #bb0005; --kb-meter-dark: #bb0006; --kb-meter-fill: #bb0007; } }
+:root[data-kb-mode="dark"] { --kb-page-bg: #bb0001; --kb-fg: #bb0002; --kb-meter-face: #bb0003; --kb-meter-lo: #bb0004; --kb-meter-hi: #bb0005; --kb-meter-dark: #bb0006; --kb-meter-fill: #bb0007; }
 `;
 
 type Options = { base?: string; glassPaths?: string[]; throbber?: boolean };
@@ -105,11 +105,11 @@ describe('splashPlugin', () => {
     expect(css).not.toMatch(/#bb00/u);
   });
 
-  test("a dark block that sets only the page and text colors takes the engine's dark meter colors", async () => {
+  test("a dark block that sets only the page and text colors takes the engine's meter colors, which are Windows Classic's in dark as in light", async () => {
     const engine = themeBlocks(fs.readFileSync(path.join(__dirname, '../engine/ui/tokens.css'), 'utf8'));
     const engineDark = new Map([...engine.root, ...engine.dark]);
-    const light = `:root[data-kb-mode="light"] { --kb-page-bg: #aa0001; --kb-fg: #aa0002; --kb-meter-face: #aa0003; --kb-meter-lo: #aa0004; --kb-meter-hi: #aa0005; --kb-meter-dark: #aa0006; --kb-meter-fill: #aa0007; --kb-bg: #aa0008; }\n`;
-    const dark = `:root[data-kb-mode="dark"] { --kb-page-bg: #bb0001; --kb-fg: #bb0002; --kb-bg: #bb0008; }\n@media (prefers-color-scheme: dark) { :root:not([data-kb-mode="light"]) { --kb-page-bg: #bb0001; --kb-fg: #bb0002; --kb-bg: #bb0008; } }\n`;
+    const light = `:root[data-kb-mode="light"] { --kb-page-bg: #aa0001; --kb-fg: #aa0002; --kb-meter-face: #aa0003; --kb-meter-lo: #aa0004; --kb-meter-hi: #aa0005; --kb-meter-dark: #aa0006; --kb-meter-fill: #aa0007; }\n`;
+    const dark = `:root[data-kb-mode="dark"] { --kb-page-bg: #bb0001; --kb-fg: #bb0002; }\n@media (prefers-color-scheme: dark) { :root:not([data-kb-mode="light"]) { --kb-page-bg: #bb0001; --kb-fg: #bb0002; } }\n`;
     const { css } = await built(light + dark);
     const darkPart = css.slice(css.indexOf('@media (prefers-color-scheme: dark)'), css.indexOf('.kb-splash'));
     expect(darkPart).toMatch(/--kb-splash-page-bg:\s*#bb0001/u);
@@ -118,6 +118,18 @@ describe('splashPlugin', () => {
       expect(want).not.toBe('');
       expect(darkPart).toContain(`--kb-splash-meter-${t}: ${want};`);
     }
+  });
+
+  test("the toolbar's words and Address well are the engine's --kb-tb-black and --kb-tb-white in both modes, whatever the theme sets", async () => {
+    const tokens = fs.readFileSync(path.join(__dirname, '../engine/ui/tokens.css'), 'utf8');
+    const root = themeBlocks(tokens).root;
+    const { css } = await built(LIGHT + DARK);
+    expect(root.get('--kb-tb-white')).toBeTruthy();
+    expect(root.get('--kb-tb-black')).toBeTruthy();
+    expect(css).toContain(`--kb-splash-tb-paper: ${root.get('--kb-tb-white')};`);
+    expect(css).toContain(`--kb-splash-tb-ink: ${root.get('--kb-tb-black')};`);
+    /* Set once, outside the dark block: a dark mode does not change them. */
+    expect(/@media \(prefers-color-scheme: dark\) \{[\s\S]*?\n\}\n/u.exec(css)?.[0]).not.toContain('--kb-splash-tb-');
   });
 
   test('a fallback theme with a var() that resolves to nothing fails the build', async () => {

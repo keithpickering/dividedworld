@@ -9,7 +9,7 @@ import { parseStored, SPLASH_BOARD_KEY, SPLASH_TOKENS } from './stored.ts';
 
 function text(value: unknown, over: Record<string, unknown> = {}): string {
   return JSON.stringify({
-    v: 1, mode: 'light', fixed: false, motion: null,
+    v: 2, mode: 'light', fixed: false, motion: null,
     tokens: Object.fromEntries(SPLASH_TOKENS.map((t) => [t, value])), ...over,
   });
 }
@@ -44,16 +44,13 @@ describe('parseStored', () => {
   });
   test('rejects a missing token', () => {
     const tokens = Object.fromEntries(SPLASH_TOKENS.slice(1).map((t) => [t, 'red']));
-    assert.equal(parseStored(JSON.stringify({ v: 1, mode: 'light', fixed: false, motion: null, tokens })), null);
+    assert.equal(parseStored(JSON.stringify({ v: 2, mode: 'light', fixed: false, motion: null, tokens })), null);
   });
-  test('rejects a record from before --kb-bg was saved', () => {
-    const tokens = Object.fromEntries(
-      ['--kb-page-bg', '--kb-fg', '--kb-meter-face', '--kb-meter-lo', '--kb-meter-hi', '--kb-meter-dark', '--kb-meter-fill'].map((t) => [t, 'red']),
-    );
-    assert.equal(parseStored(JSON.stringify({ v: 1, mode: 'light', fixed: false, motion: null, tokens })), null);
+  test('rejects a version 1 record, which held the dark theme\'s own meter colors, once', () => {
+    assert.equal(parseStored(text('red', { v: 1 })), null);
   });
-  test('saves --kb-bg last', () => {
-    assert.equal(SPLASH_TOKENS.at(-1), '--kb-bg');
+  test('saves no --kb-bg: the toolbar\'s Address well is the engine\'s fixed white', () => {
+    assert.equal((SPLASH_TOKENS as readonly string[]).includes('--kb-bg'), false);
   });
   describe('the root font size (rem)', () => {
     const withRem = (rem: unknown) => parseStored(text('red', { rem }));
@@ -70,7 +67,7 @@ describe('parseStored', () => {
     });
   });
   test('rejects a wrong v', () => {
-    assert.equal(parseStored(text('red', { v: 2 })), null);
+    assert.equal(parseStored(text('red', { v: 3 })), null);
   });
   test('rejects null and bad JSON', () => {
     assert.equal(parseStored(null), null);

@@ -18,8 +18,10 @@
  * The second layout, under html.kb-splash-board (boot.ts), is the browser toolbar's (toolbar.css, throbber.css) before the app: the same
  * row height, sizes and places in the same units (multiples of --kb-splash-rem for the row and its type, px for the meter and
  * throbber), so the real toolbar
- * takes over with nothing moving. It reads one more saved color, --kb-splash-bg (--kb-bg), which the Address well draws with, and
- * three the plugin writes beside the saved ones: --kb-splash-throbber-bg (the box is black in every theme), --kb-splash-throbber (the
+ * takes over with nothing moving. By the owner's word (design, section 2) the toolbar is Windows Classic's in every theme, so its face, bevels
+ * and fill are the saved meter tokens (the engine's, the same in light and dark) and it reads no other saved color: its words and its
+ * Address well are the engine's fixed ink and paper, --kb-splash-tb-ink and --kb-splash-tb-paper (--kb-tb-black, --kb-tb-white). The
+ * plugin writes those beside three more: --kb-splash-throbber-bg (the box is black in every theme), --kb-splash-throbber (the
  * instance's strip as a url(), or none) and --kb-splash-throbber-frames. The splash cannot read the app's CSS variables, so a size
  * changed in toolbar.css or frame.css is changed here too. The player's text size is not on the root yet when the splash draws
  * (the app applies it after boot), so the root's font size, saved with the colors, comes in as --kb-splash-rem (16px until a record
@@ -155,7 +157,7 @@ html.kb-splash-board .kb-splash-tb {
   font-family: var(--kb-splash-chrome-font);
   font-size: calc(var(--kb-splash-rem, 16px) * 0.6875);
   line-height: 1;
-  color: var(--kb-splash-fg);
+  color: var(--kb-splash-tb-ink);
   text-align: left;
 }
 
@@ -229,7 +231,7 @@ html.kb-splash-fs .kb-splash-tb-fs {
   display: flex;
   align-items: center;
   height: calc(var(--kb-splash-rem, 16px) * 1.625);
-  background: var(--kb-splash-bg);
+  background: var(--kb-splash-tb-paper);
   padding: 0 0 0 3px;
   gap: 3px;
 }

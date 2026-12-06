@@ -47,7 +47,7 @@ export function rememberSplash(doc: Document, appearance: Appearance, storage: P
       tokens[name] = color;
     }
     const stored: Stored = {
-      v: 1,
+      v: 2,
       mode: appearance.mode ?? (dark ? 'dark' : 'light'),
       fixed: appearance.mode !== null,
       motion: appearance.motion,

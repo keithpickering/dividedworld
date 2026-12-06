@@ -109,7 +109,13 @@ async function styleSource(fallbackTheme, strip) {
   const throbber = strip ? `url(${JSON.stringify(strip.url)})` : 'none';
   const throbberBg = engine.root.get('--kb-tb-throbber-bg');
   if (!throbberBg) throw new Error(`${TOKENS_CSS}: --kb-tb-throbber-bg is not set on :root`);
-  css += `:root {\n  --kb-splash-throbber-bg: ${throbberBg};\n  --kb-splash-throbber: ${throbber};\n  --kb-splash-throbber-frames: ${strip ? strip.frames : 1};\n}\n`;
+  /* Nor are the toolbar's words and Address well: Windows Classic's black and white in every theme (design, section 2). */
+  const [tbWhite, tbBlack] = ['--kb-tb-white', '--kb-tb-black'].map((t) => {
+    const v = engine.root.get(t);
+    if (!v) throw new Error(`${TOKENS_CSS}: ${t} is not set on :root`);
+    return v;
+  });
+  css += `:root {\n  --kb-splash-tb-paper: ${tbWhite};\n  --kb-splash-tb-ink: ${tbBlack};\n  --kb-splash-throbber-bg: ${throbberBg};\n  --kb-splash-throbber: ${throbber};\n  --kb-splash-throbber-frames: ${strip ? strip.frames : 1};\n}\n`;
   return { text: css + '\n' + fs.readFileSync(CSS_FILE, 'utf8'), files: [...files, fallbackTheme, TOKENS_CSS, CSS_FILE] };
 }
 

@@ -62,7 +62,7 @@ test('a held first load shows the meter and the address, then the page draws and
   expect(violations).toEqual([]);
 });
 
-test('after a visit under a dark-only theme, the next held first load paints that theme\'s colors, not the house fallback', async ({ page }) => {
+test('after a visit under a dark-only theme, the next held first load paints that theme\'s ground, not the house fallback', async ({ page }) => {
   const violations = watch(page);
   /* The house fallback, on a device that asks for light: the meter's fill is the house's navy. */
   const release0 = await hold(page, FAKE);
@@ -79,16 +79,15 @@ test('after a visit under a dark-only theme, the next held first load paints tha
   await page.keyboard.press('Space');
   await expect(page.locator('html')).toHaveAttribute('data-kb-mode', 'dark');
   await expect(page.getByText('Saved to your account.')).toBeVisible();
-  /* The engine writes the colors once the theme is on the page; the earlier visit had already written the house's, so wait for Midnight's. */
-  await expect.poll(() => page.evaluate(() => window.localStorage.getItem('kb-splash') ?? ''), { message: 'the splash colors remembered' }).toContain('rgb(127, 178, 255)');
+  /* The engine writes the colors once the theme is on the page; the earlier visit had already written the house's, so wait for Midnight's (a dark record). */
+  await expect.poll(() => page.evaluate(() => window.localStorage.getItem('kb-splash') ?? ''), { message: 'the splash colors remembered' }).toContain('"mode":"dark"');
   /* A reload with the load held: the splash is drawn in the saved colors before the app is there. */
   await page.unroute(FAKE);
   const release = await hold(page, FAKE);
   await page.goto(THREAD, { waitUntil: 'commit' });
   await expect(splash(page)).toBeVisible();
-  const fill = await fillColors(page);
-  expect(fill).toContain('rgb(127, 178, 255)');
-  expect(fill).not.toContain('rgb(10, 36, 106)');
+  /* The meter's navy is Windows Classic's in the dark theme too (the owner's word of 2026-12-06), so the fill no longer tells the saved theme from the fallback; the page's ground does. */
+  expect(await fillColors(page)).toContain('rgb(10, 36, 106)');
   expect(await splash(page).evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(fallbackBg);
   release();
   await expect(page.locator('#post-1')).toBeVisible();
@@ -195,4 +194,33 @@ test('a fresh load of /log, a glass page, shows the centered splash even where t
   release();
   await expect(splash(page)).toHaveCount(0);
   expect(violations).toEqual([]);
+});
+
+/**
+ * The owner's word of 2026-12-06 (design, section 2): the toolbar is Windows Classic's gray in the dark theme too, so the splash's toolbar draws the
+ * same fixed colors from the first paint, and the hand-off to the real toolbar changes none of them.
+ */
+test.describe('in the dark theme', () => {
+  test.use({ colorScheme: 'dark' });
+  const paint = (page: Page, selector: string) =>
+    page.locator(selector).first().evaluate((el) => { const s = getComputedStyle(el); return { background: s.backgroundColor, color: s.color }; });
+
+  test('the splash toolbar draws the classic face, a white Address well and black words, as the real toolbar does', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await visitSignedIn(page);
+    const release = await hold(page, FAKE);
+    await page.goto(THREAD, { waitUntil: 'commit' });
+    await expect(page.locator('.kb-splash-tb')).toBeVisible();
+    expect((await paint(page, '.kb-splash-tb')).background).toBe('rgb(212, 208, 200)');
+    expect((await paint(page, '.kb-splash-tb')).color).toBe('rgb(0, 0, 0)');
+    expect((await paint(page, '.kb-splash-tb-addr')).background).toBe('rgb(255, 255, 255)');
+    expect((await paint(page, '.kb-splash-tb-addr-text')).color).toBe('rgb(0, 0, 0)');
+    expect((await paint(page, '.kb-splash-tb-status-text')).color).toBe('rgb(0, 0, 0)');
+    expect(await fillColors(page)).toContain('rgb(10, 36, 106)');
+    release();
+    await expect(page.locator('#post-1')).toBeVisible();
+    await expect(splash(page)).toHaveCount(0);
+    expect((await paint(page, '.kb-tb')).background).toBe('rgb(212, 208, 200)');
+    expect((await paint(page, '.kb-tb-addr')).background).toBe('rgb(255, 255, 255)');
+  });
 });

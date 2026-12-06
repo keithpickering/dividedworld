@@ -15,6 +15,7 @@ import { boardPlace, forgetBoard, keepBoardPlace } from '../glass/back.ts';
 import { boardSwitch } from '../glass/board.ts';
 import { Link, useLocation } from '../router.tsx';
 import { axeViolations, describeViolations } from '../a11y.ts';
+import { tokensOf } from '../contrast.ts';
 import { Frame } from './Frame.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
@@ -237,6 +238,35 @@ describe('the toolbar\'s stacking, read from the stylesheets', () => {
     expect(frame).toMatch(/:root:has\(\.kb-tb\)\s*\{[^}]*--kb-toolbar-height:\s*1\.875rem/u);
     expect(frame).toMatch(/:root:has\(\.kb-tb\)\s*\{[^}]*scroll-padding-top:\s*calc\(var\(--kb-toolbar-height\) \+ 8px\)/u);
     expect(frame).toMatch(/\.kb-frame\s*\{[^}]*padding-top:\s*var\(--kb-toolbar-height, 0px\)/u);
+  });
+});
+
+describe('the toolbar keeps Windows Classic\'s gray in every theme, read from the stylesheets', () => {
+  /* The owner's word of 2026-12-06 (docs/plans/2026-12-06-browser-toolbar-design.md, section 2): the face, bevels and navy fill are the same in light and
+     dark, with a white Address well and black words, and the page under the toolbar keeps its theme. jsdom has no cascade for a media query, so the
+     tokens are resolved per mode from the source and the toolbar's own sheets are read for any use of the page's colors. */
+  const css = (f: string) => readFileSync(join(process.cwd(), f), 'utf8');
+  const CLASSIC = { '--kb-meter-face': '#d4d0c8', '--kb-meter-lo': '#808080', '--kb-meter-hi': '#fff', '--kb-meter-dark': '#404040', '--kb-meter-fill': '#0a246a', '--kb-tb-white': '#fff', '--kb-tb-black': '#000' };
+  const modes = Object.entries(tokensOf(css('engine/ui/tokens.css')));
+
+  test.each(modes)('%s: the face, bevels, fill, white and black resolve to the classic values', (_mode, t) => {
+    expect(Object.fromEntries(Object.keys(CLASSIC).map((k) => [k, t[k]]))).toEqual(CLASSIC);
+  });
+
+  test('the page\'s own tokens still change with the theme', () => {
+    const t = Object.fromEntries(modes);
+    expect(t['light']!['--kb-bg']).not.toBe(t['dark']!['--kb-bg']);
+  });
+
+  test.each(['engine/ui/frame/toolbar.css', 'engine/ui/frame/throbber.css'])('%s draws from no themed color: not --kb-bg, --kb-fg or a link or rule token', (file) => {
+    const sheet = css(file).replace(/\/\*[\s\S]*?\*\//gu, '');
+    expect(sheet.match(/var\(--kb-(?:bg|fg|page-bg|rule|link|muted|focus)\b[^)]*\)/gu) ?? []).toEqual([]);
+  });
+
+  test('the splash\'s toolbar layout draws from no saved page color either', () => {
+    const sheet = css('engine/ui/frame/splash/splash.css').replace(/\/\*[\s\S]*?\*\//gu, '');
+    const layout = sheet.slice(sheet.indexOf('.kb-splash-tb {'));
+    expect(layout.match(/var\(--kb-splash-(?:bg|fg|page-bg)\)/gu) ?? []).toEqual([]);
   });
 });
 

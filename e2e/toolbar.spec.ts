@@ -164,3 +164,40 @@ test.describe('axe over the toolbar', () => {
     expect(await pageViolations(page, undefined, '.kb-tb'), 'the list open').toEqual([]);
   });
 });
+
+/**
+ * The owner's word of 2026-12-06 (design, section 2): the toolbar keeps Windows Classic's gray in every theme, and the page under it keeps its theme.
+ * Read as computed colors in a real cascade with the device set to dark, which jsdom's lack of media queries cannot do.
+ */
+test.describe('in the dark theme', () => {
+  test.use({ colorScheme: 'dark' });
+  const color = (page: Page, selector: string, prop: 'backgroundColor' | 'color' | 'outlineColor') =>
+    page.locator(selector).first().evaluate((el, p) => getComputedStyle(el)[p as 'color'], prop);
+
+  test('the toolbar is Windows Classic\'s gray with a white Address well and black words, and the page under it is dark', async ({ page }) => {
+    await page.goto(THREAD);
+    await expect(page.locator('#post-1')).toBeVisible();
+    expect(await color(page, 'body', 'backgroundColor'), 'the page keeps its theme').not.toBe('rgb(212, 208, 200)');
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--kb-bg').trim()), 'the page\'s ground is dark').toMatch(/^#[0-3]/u);
+    expect(await color(page, '.kb-tb', 'backgroundColor')).toBe('rgb(212, 208, 200)');
+    expect(await color(page, '.kb-tb', 'color')).toBe('rgb(0, 0, 0)');
+    expect(await color(page, '.kb-tb-addr', 'backgroundColor')).toBe('rgb(255, 255, 255)');
+    expect(await color(page, '.kb-tb-addr input', 'color')).toBe('rgb(0, 0, 0)');
+    expect(await color(page, '.kb-tb-status-text', 'color')).toBe('rgb(0, 0, 0)');
+    expect(await color(page, '.kb-tb-zone', 'color')).toBe('rgb(0, 0, 0)');
+    expect(await color(page, '.kb-tb .kb-meter', 'backgroundColor')).toBe('rgb(212, 208, 200)');
+    expect(await page.locator('.kb-tb .kb-meter-fill').evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('rgb(10, 36, 106)');
+    await address(page).focus();
+    expect(await color(page, '.kb-tb-addr input', 'outlineColor'), 'the Address\'s focus ring is black on white').toBe('rgb(0, 0, 0)');
+  });
+
+  test('the list of recent pages is white with black words', async ({ page }) => {
+    await page.goto(THREAD);
+    await expect(page.locator('#post-1')).toBeVisible();
+    await page.getByRole('button', { name: 'Recent pages' }).click();
+    const list = page.locator('.kb-tb-recent');
+    await expect(list).toBeVisible();
+    expect(await color(page, '.kb-tb-recent', 'backgroundColor')).toBe('rgb(255, 255, 255)');
+    expect(await color(page, '.kb-tb-recent', 'color')).toBe('rgb(0, 0, 0)');
+  });
+});

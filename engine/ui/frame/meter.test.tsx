@@ -205,6 +205,7 @@ describe('the meter\'s phase', () => {
 });
 
 describe('the meter\'s colors', () => {
+  /* The meter is Windows Classic's in every mode now (the owner's word of 2026-12-06), so the dark modes read the same navy on the same face as the light ones; the pairs it holds are unchanged. */
   const sheet = readFileSync(join(process.cwd(), 'engine/ui/tokens.css'), 'utf8');
   test.each(Object.entries(tokensOf(sheet)))('%s: the fill reads against the face, and the well against the board', (_mode, t) => {
     expect(ratio(t['--kb-meter-fill']!, t['--kb-meter-face']!)).toBeGreaterThanOrEqual(3);

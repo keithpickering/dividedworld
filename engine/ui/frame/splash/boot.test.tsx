@@ -8,10 +8,10 @@ const GLASS_PATHS = ['/settings', '/sign-in'];
 const MARKUP = `<div id="kb-splash" class="kb-splash"><p id="kb-splash-text" class="kb-splash-text"></p>
 <span class="kb-splash-meter" role="progressbar" aria-label="Loading the page"><span class="kb-splash-fill"></span></span></div>`;
 
-const COLORS = ['#fffaf0', '#102030', '#eeeeee', '#ff0000', '#00ff00', '#222222', 'rgb(1, 2, 3)', '#fefefe'];
+const COLORS = ['#fffaf0', '#102030', '#eeeeee', '#ff0000', '#00ff00', '#222222', 'rgb(1, 2, 3)'];
 function stored(over: Record<string, unknown> = {}): string {
   return JSON.stringify({
-    v: 1, mode: 'light', fixed: false, motion: null,
+    v: 2, mode: 'light', fixed: false, motion: null,
     tokens: Object.fromEntries(SPLASH_TOKENS.map((t, i) => [t, COLORS[i]])), ...over,
   });
 }

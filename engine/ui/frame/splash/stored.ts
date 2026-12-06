@@ -16,14 +16,13 @@ export const SPLASH_TOKENS = [
   '--kb-meter-hi',
   '--kb-meter-dark',
   '--kb-meter-fill',
-  /* The Address well's ground in the toolbar layout; last, so a record saved before it existed fails parseStored once. */
-  '--kb-bg',
 ] as const;
 
 export type SplashToken = (typeof SPLASH_TOKENS)[number];
 
 export type Stored = {
-  v: 1;
+  /** 2 since the toolbar became Windows Classic's in every theme: a version 1 record holds the dark theme's own meter colors and is dropped once. */
+  v: 2;
   mode: 'light' | 'dark';
   /** True when the theme or the player fixed the mode; false when it followed the device. */
   fixed: boolean;
@@ -66,7 +65,7 @@ export function parseStored(text: string | null): Stored | null {
   try { raw = JSON.parse(text); } catch { return null; }
   if (typeof raw !== 'object' || raw === null) return null;
   const o = raw as Record<string, unknown>;
-  if (o.v !== 1) return null;
+  if (o.v !== 2) return null;
   if (o.mode !== 'light' && o.mode !== 'dark') return null;
   if (typeof o.fixed !== 'boolean') return null;
   if (o.motion !== 'reduce' && o.motion !== 'full' && o.motion !== null) return null;
@@ -79,5 +78,5 @@ export function parseStored(text: string | null): Stored | null {
     tokens[name] = value.trim();
   }
   const rem = remOf(o.rem);
-  return { v: 1, mode: o.mode, fixed: o.fixed, motion: o.motion, tokens, rem };
+  return { v: 2, mode: o.mode, fixed: o.fixed, motion: o.motion, tokens, rem };
 }

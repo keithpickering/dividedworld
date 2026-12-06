@@ -279,6 +279,10 @@ export const PAIRS: readonly (readonly [string, string, number, string])[] = [
   ['--kb-link-hover', '--kb-hud-bg', 4.5, 'hovered links on the HUD'],
   ['--kb-selection-fg', '--kb-selection-bg', 4.5, 'selected text'],
   ['--kb-meter-fill', '--kb-meter-face', 3, 'the loading meter\'s fill in its well'],
+  /* The browser toolbar is Windows Classic's gray in every theme (design 2026-12-06, section 2): its words, the Address well's and the recent list's, and a selected row's. */
+  ['--kb-tb-black', '--kb-meter-face', 4.5, 'the toolbar\'s words on its face'],
+  ['--kb-tb-black', '--kb-tb-white', 4.5, 'the toolbar\'s words in the Address well and the recent list'],
+  ['--kb-tb-white', '--kb-meter-fill', 4.5, 'a selected row\'s words on the meter\'s navy'],
   ['--kb-fg', '--kb-chip-bg', 4.5, 'text on a reaction chip'],
   ['--kb-muted', '--kb-chip-bg', 4.5, 'muted text on a reaction chip'],
   ['--kb-rule', '--kb-bg', 3, 'rules and control borders'],

@@ -11,7 +11,6 @@ const PALETTE: Record<string, string> = {
   '--kb-meter-hi': '#ff8800',
   '--kb-meter-dark': '#000011',
   '--kb-meter-fill': '#33aa55',
-  '--kb-bg': '#fefefe',
 };
 
 function memory(): Storage & { data: Map<string, string> } {
@@ -38,7 +37,7 @@ describe('remembering the splash colors', () => {
     rememberSplash(document, { ...appearance, mode: 'dark', motion: 'reduce' }, storage, false);
     const stored = parseStored(storage.getItem(SPLASH_KEY));
     expect(stored).not.toBeNull();
-    expect(stored).toMatchObject({ v: 1, mode: 'dark', fixed: true, motion: 'reduce' });
+    expect(stored).toMatchObject({ v: 2, mode: 'dark', fixed: true, motion: 'reduce' });
     expect(Object.keys(stored!.tokens).sort()).toEqual([...SPLASH_TOKENS].sort());
     expect(stored!.tokens['--kb-page-bg']).toBe('rgb(16, 32, 48)');
     expect(stored!.tokens['--kb-meter-face']).toBe('rgb(10, 20, 30)');
