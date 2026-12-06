@@ -1,0 +1,157 @@
+{
+  "frame": {
+    "w": 432,
+    "h": 304
+  },
+  "ppu": 160,
+  "exposure": 2,
+  "border": 112,
+  "center": 216.0,
+  "signWidth": 320.0,
+  "signHeight": 144.0,
+  "below": 0.45,
+  "above": 0.2313,
+  "stages": [
+    {
+      "box": {
+        "x": 55,
+        "y": 38,
+        "w": 322,
+        "h": 148
+      }
+    },
+    {
+      "box": {
+        "x": 55,
+        "y": 38,
+        "w": 322,
+        "h": 148
+      }
+    },
+    {
+      "box": {
+        "x": 53,
+        "y": 39,
+        "w": 326,
+        "h": 153
+      }
+    },
+    {
+      "box": {
+        "x": 47,
+        "y": 40,
+        "w": 345,
+        "h": 200
+      }
+    }
+  ],
+  "sheets": {
+    "rest": {
+      "frames": 4,
+      "layers": [
+        "shade",
+        "uv",
+        "tape",
+        "shadow"
+      ]
+    },
+    "kick1": {
+      "frames": 8,
+      "fps": 24,
+      "impact": 2,
+      "layers": [
+        "shade",
+        "uv",
+        "tape",
+        "shadow"
+      ]
+    },
+    "kick2": {
+      "frames": 8,
+      "fps": 24,
+      "impact": 2,
+      "layers": [
+        "shade",
+        "uv",
+        "tape",
+        "shadow"
+      ]
+    },
+    "kick3": {
+      "frames": 14,
+      "fps": 24,
+      "impact": 2,
+      "layers": [
+        "shade",
+        "uv",
+        "tape",
+        "shadow"
+      ]
+    }
+  },
+  "uv": {
+    "bits": 12,
+    "pack": "r = u >> 4, g = v >> 4, b = (u & 15) * 16 + (v & 15); u = n / 4095 of the sheet's last texel, v up; (0, 0, 0) is no sign",
+    "sample": "u x (w - 1), (1 - v) x (h - 1), bilinear in linear light"
+  },
+  "shadow": {
+    "strength": 0.55,
+    "note": "baked into the layer's alpha; its color is black"
+  },
+  "sheet": {
+    "file": "sheet.webp",
+    "w": 800,
+    "h": 360
+  },
+  "sprites": {
+    "soles": {
+      "file": "soles.webp",
+      "cell": {
+        "w": 120,
+        "h": 280
+      },
+      "count": 3,
+      "length": 270,
+      "mask": "alpha",
+      "names": [
+        "work boot",
+        "sneaker",
+        "cleat"
+      ]
+    },
+    "splotches": {
+      "file": "splotches.webp",
+      "cell": {
+        "w": 96,
+        "h": 96
+      },
+      "count": 6,
+      "mask": "alpha"
+    },
+    "grain": {
+      "file": "grain.webp",
+      "w": 256,
+      "h": 256,
+      "mask": "gray",
+      "tiles": true
+    }
+  },
+  "reach": {
+    "rest": {
+      "top": 38,
+      "bottom": 240
+    },
+    "kick1": {
+      "top": 38,
+      "bottom": 186
+    },
+    "kick2": {
+      "top": 38,
+      "bottom": 192
+    },
+    "kick3": {
+      "top": 39,
+      "bottom": 256
+    }
+  }
+}
