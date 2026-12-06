@@ -180,3 +180,21 @@ test('a wrap that throws answers null, and the next job still answers', async ()
   boom = false;
   assert.equal(typeof (await t.signFrames('q', 1, 0, 'kick1')), 'string');
 });
+
+test('boos past the cap are the cap: one entry, painted with 12 splotches', async () => {
+  const art = async (name: string) => name === 'sheet' ? solid(800, 360, 200) : name === 'grain' ? solid(2, 2, 255) : solid(name === 'soles' ? 300 : 120, name === 'soles' ? 270 : 10, 255);
+  const run = async (boos: number) => {
+    const f = fakes({ loadArt: art as FramePainterDeps['loadArt'] });
+    const t = makeFramePainter(f.deps);
+    const url = await t.signFrames('p', 0, boos, 'rest');
+    return { f, t, url };
+  };
+  const over = await run(20);
+  const at = await run(12);
+  assert.deepEqual(over.f.wraps, at.f.wraps); // the same splotches painted
+  assert.equal(await over.t.signFrames('p', 0, 12, 'rest'), over.url); // the same entry
+  assert.equal(over.f.encoded.length, 1);
+  over.t.releaseFrames('p', 0, 20, 'rest');
+  over.t.releaseFrames('p', 0, 12, 'rest'); // both holds were on the one entry
+  assert.equal(over.t.size(), 1);
+});

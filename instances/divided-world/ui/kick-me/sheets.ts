@@ -1,7 +1,9 @@
 /**
  * Kick Me's painter (docs/plans/2026-12-06-kick-me-renders-design.md, sections 2 and 6; paint.ts holds the pure arithmetic, present-for-you/sheets.ts is the model).
- * `signFrames(play, kicks, boos, sheet)` paints the flat cardboard (a splotch per boo, then a boot print per kick, in order), wraps it over each frame of the named
+ * `signFrames(play, kicks, boos, sheet)` paints the flat cardboard (a splotch per boo (at most BOO_CAP), then a boot print per kick, in order), wraps it over each frame of the named
  * render sheet, and answers one PNG object URL for the frames laid in a horizontal strip, or null when anything would not load, so the caller draws its fallback.
+ *
+ * Colors (a print's mud, a splotch's dirt) are `#rrggbb` strings, as paint.ts's MUDS and DIRTS are; nothing else is parsed.
  *
  * What is painted: the flat sheet is painted in plain JS over its pixels (source-over in sRGB, alpha masks sampled bilinearly), so a canvas is needed only to decode the
  * art and to encode the answer, and one scratch canvas is enough. A print is its sole mask in its mud, modulated by `grain` at its grain offset, plus a fainter copy
@@ -16,7 +18,7 @@
  * `makeFramePainter` takes its loaders, encoder and wrap, so a test runs it with no canvas; `signFrames` is the one on the real ones, whose art is imported lazily with
  * `?url`. The scratch canvas is the size of one painted strip (at most 14 frames of 432 x 304), never a post's.
  */
-import { printsOf, splotchesOf, wrapPixels, type Print, type Splotch } from './paint.ts';
+import { BOO_CAP, printsOf, splotchesOf, wrapPixels, type Print, type Splotch } from './paint.ts';
 
 export type SheetName = 'rest' | 'kick1' | 'kick2' | 'kick3';
 export interface Pixels { readonly width: number; readonly height: number; readonly data: Uint8ClampedArray }
@@ -48,8 +50,9 @@ function sample(px: Pixels, x: number, y: number, ch: number, x0: number, y0: nu
   if (x < 0 || y < 0 || x > cw - 1 || y > chh - 1) return 0;
   const ix = Math.min(Math.floor(x), cw - 2 < 0 ? 0 : cw - 2), iy = Math.min(Math.floor(y), chh - 2 < 0 ? 0 : chh - 2);
   const fx = x - ix, fy = y - iy;
-  const at = (xx: number, yy: number) => px.data[((y0 + Math.min(yy, chh - 1)) * px.width + x0 + Math.min(xx, cw - 1)) * 4 + ch]!;
-  return ((at(ix, iy) * (1 - fx) + at(ix + 1, iy) * fx) * (1 - fy) + (at(ix, iy + 1) * (1 - fx) + at(ix + 1, iy + 1) * fx) * fy) / 255;
+  const jx = Math.min(ix + 1, cw - 1), jy = Math.min(iy + 1, chh - 1), w = px.width, d = px.data;
+  const r0 = (y0 + iy) * w + x0, r1 = (y0 + jy) * w + x0;
+  return ((d[(r0 + ix) * 4 + ch]! * (1 - fx) + d[(r0 + jx) * 4 + ch]! * fx) * (1 - fy) + (d[(r1 + ix) * 4 + ch]! * (1 - fx) + d[(r1 + jx) * 4 + ch]! * fx) * fy) / 255;
 }
 
 interface Stamp {
@@ -102,20 +105,32 @@ function dot(dst: Uint8ClampedArray, w: number, h: number, cx: number, cy: numbe
 
 export interface FlatArt { readonly sheet: Pixels; readonly soles: Pixels; readonly splotches: Pixels; readonly grain: Pixels }
 
-/** The flat cardboard with the splotches, then the prints, painted in order. Returns a new array; `art.sheet` is untouched. Pure. */
-export function paintSheet(art: FlatArt, cells: { readonly soles: Size; readonly splotches: Size }, splotches: readonly Splotch[], prints: readonly Print[]): Uint8ClampedArray {
+type Cells = { readonly soles: Size; readonly splotches: Size };
+
+/** The cardboard with the splotches on it, a new array; `art.sheet` is untouched. Pure. */
+export function paintSplotches(art: FlatArt, cells: Cells, splotches: readonly Splotch[]): Uint8ClampedArray {
   const { width: w, height: h } = art.sheet;
   const out = new Uint8ClampedArray(art.sheet.data);
   for (const s of splotches) {
     stamp(out, w, h, { mask: art.splotches, cell: cells.splotches, index: s.index, x: s.x, y: s.y, angle: s.angle, scale: s.scale, color: s.color, alpha: s.alpha, grain: null, grainAt: { x: 0, y: 0 } });
   }
-  for (const p of prints) {
-    const base = { mask: art.soles, cell: cells.soles, index: p.sole, angle: p.angle, scale: p.scale, color: p.mud, grain: art.grain, grainAt: p.grain };
-    stamp(out, w, h, { ...base, x: p.x + p.drag.dx, y: p.y + p.drag.dy, alpha: 0.28 }); // the drag, a fainter copy
-    stamp(out, w, h, { ...base, x: p.x, y: p.y, alpha: 0.9 });
-    const cos = Math.cos(p.angle), sin = Math.sin(p.angle);
-    for (const g of p.grit) dot(out, w, h, p.x + (g.x * cos - g.y * sin) * p.scale, p.y + (g.x * sin + g.y * cos) * p.scale, g.r * p.scale, p.mud, 0.8);
-  }
+  return out;
+}
+
+/** One print, its drag and its grit, stamped onto `out` in place. */
+export function paintPrint(out: Uint8ClampedArray, art: FlatArt, cells: Cells, p: Print): void {
+  const { width: w, height: h } = art.sheet;
+  const base = { mask: art.soles, cell: cells.soles, index: p.sole, angle: p.angle, scale: p.scale, color: p.mud, grain: art.grain, grainAt: p.grain };
+  stamp(out, w, h, { ...base, x: p.x + p.drag.dx, y: p.y + p.drag.dy, alpha: 0.28 }); // the drag, a fainter copy
+  stamp(out, w, h, { ...base, x: p.x, y: p.y, alpha: 0.9 });
+  const cos = Math.cos(p.angle), sin = Math.sin(p.angle);
+  for (const g of p.grit) dot(out, w, h, p.x + (g.x * cos - g.y * sin) * p.scale, p.y + (g.x * sin + g.y * cos) * p.scale, g.r * p.scale, p.mud, 0.8);
+}
+
+/** The flat cardboard with the splotches, then the prints, painted in order. Returns a new array. Pure. */
+export function paintSheet(art: FlatArt, cells: Cells, splotches: readonly Splotch[], prints: readonly Print[]): Uint8ClampedArray {
+  const out = paintSplotches(art, cells, splotches);
+  for (const p of prints) paintPrint(out, art, cells, p);
   return out;
 }
 
@@ -132,6 +147,7 @@ export function makeFramePainter(deps: FramePainterDeps) {
   const inflight = new Map<string, Promise<string | null>>();
   let queue: Promise<unknown> = Promise.resolve();
   let flat: Promise<FlatArt> | null = null; // the four flat art files, decoded once; a failed load is dropped so the next ask retries
+  const capped = (boos: number) => Math.min(BOO_CAP, Math.max(0, Math.floor(boos))); // a pile-on maxes out, so past the cap is the same entry and the same painting
   const keyOf = (play: string, kicks: number, boos: number, sheet: SheetName) => `${sheet}|${play}|${sheet === 'rest' ? '' : kicks}|${boos}`;
 
   const art = (): Promise<FlatArt> => {
@@ -152,11 +168,13 @@ export function makeFramePainter(deps: FramePainterDeps) {
       const cells = { soles: m.sprites.soles.cell, splotches: m.sprites.splotches.cell };
       const splotches = splotchesOf(play, boos);
       const prints = printsOf(play, sheet === 'rest' ? 3 : Math.max(0, kicks));
-      const painted = new Map<number, Uint8ClampedArray>(); // by how many prints: a kick sheet paints twice, rest four times
-      const sheetWith = (n: number) => {
-        let p = painted.get(n);
-        if (!p) { p = paintSheet(a, cells, splotches, prints.slice(0, n)); painted.set(n, p); }
-        return p;
+      const painted: Uint8ClampedArray[] = []; // by how many prints: the splotches once, then each stage is the one before with one print stamped on
+      const sheetWith = (n: number): Uint8ClampedArray => {
+        if (painted[n]) return painted[n]!;
+        if (n === 0) return (painted[0] = paintSplotches(a, cells, splotches));
+        const next = new Uint8ClampedArray(sheetWith(n - 1));
+        paintPrint(next, a, cells, prints[n - 1]!);
+        return (painted[n] = next);
       };
       const out = new Uint8ClampedArray(spec.frames * fw * fh * 4);
       for (let f = 0; f < spec.frames; f++) {
@@ -184,6 +202,7 @@ export function makeFramePainter(deps: FramePainterDeps) {
   const hold = (key: string) => holds.set(key, (holds.get(key) ?? 0) + 1);
 
   function signFrames(play: string, kicks: number, boos: number, sheet: SheetName): Promise<string | null> {
+    boos = capped(boos);
     const key = keyOf(play, kicks, boos, sheet);
     const hit = cache.get(key);
     if (hit !== undefined) { cache.delete(key); cache.set(key, hit); hold(key); return Promise.resolve(hit); }
@@ -203,6 +222,7 @@ export function makeFramePainter(deps: FramePainterDeps) {
 
   /** Drops one hold taken by a `signFrames` that answered a URL. An entry that is not held is left alone. */
   function releaseFrames(play: string, kicks: number, boos: number, sheet: SheetName): void {
+    boos = capped(boos);
     const key = keyOf(play, kicks, boos, sheet);
     const n = holds.get(key);
     if (n === undefined || !cache.has(key)) return;
