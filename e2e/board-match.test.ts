@@ -649,6 +649,7 @@ describe('phone boards: one export per board, at the phone size', () => {
   });
 });
 
+/* The real drive-red of the toolbar's removal is the first new test in e2e/board-snapshot.spec.ts (a snapshot with the toolbar left in fails on the banner's position); these are its plain-data twins. */
 describe('the browser toolbar and the board match: the comps predate it, so the build is read with it out', () => {
   /* The comps draw the banner at the window's top (y 0); the build's frame pads every board page by the toolbar's 30px (frame.css). */
   const TOOLBAR = 30;

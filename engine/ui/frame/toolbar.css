@@ -92,6 +92,7 @@
   :root[data-kb-motion="full"] .kb-tb { transition: transform 0.18s; }
 }
 
+/* The ▾ is exactly 24 by 24 CSS px at 100% text: 1.5rem wide, and 1.5rem tall inside the Address well's 1.625rem with its two 1px borders (WCAG 2.5.8, target size). The wells are 1.625rem for it; do not trim either. */
 /* The Address's ▾ and its list of recent pages (AddressField). The list drops below the well, on the board's own tokens. */
 .kb-tb-addr { position: relative; }
 .kb-tb-drop { flex: none; height: 100%; width: 1.5rem; padding: 0; border: 1px solid transparent; background: var(--kb-meter-face); color: inherit; font: inherit; line-height: 1; cursor: default; }

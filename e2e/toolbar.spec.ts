@@ -42,8 +42,12 @@ test('at the foot of a thread a click shows the meter in the window, climbing, a
   /* The toolbar is fixed: the page is scrolled well down and the bar is still at the window's top. */
   expect(scrolled).toBeGreaterThan(100);
   expect((await toolbar(page).boundingBox())!.y).toBe(0);
-  const first = await expect.poll(() => meterNow(page)).toBeGreaterThan(0).then(() => meterNow(page));
-  await expect.poll(() => meterNow(page), { message: 'the meter keeps climbing' }).toBeGreaterThan(first);
+  /* Within this one load (still out for 1.5 s): a value above 0, and a later one above it, sampled often. */
+  let first = 0;
+  await expect.poll(async () => { first = await meterNow(page); return first; }, { intervals: [50], message: 'the meter has left 0' }).toBeGreaterThan(0);
+  expect(first, 'the load is still out, so the meter has not landed').toBeLessThan(100);
+  await expect(status(page)).toContainText('Opening page');
+  await expect.poll(() => meterNow(page), { intervals: [50], message: 'the meter keeps climbing' }).toBeGreaterThan(first);
 });
 
 test('Stop cancels the load: the meter empties, the words go back to Done and the page stays', async ({ page }) => {
@@ -118,8 +122,11 @@ test('on a phone the toolbar slides away on a scroll down, and is back while a p
   await expect(toolbar(page)).not.toHaveAttribute('data-kb-tb-hidden', /.*/u);
   /* A scroll down in steps, as a thumb does, past the bar's own height. */
   for (let i = 0; i < 6; i += 1) {
+    const at = await page.evaluate(() => window.scrollY);
+    const room = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight - scrollY);
+    if (room < 1) break;
     await page.mouse.wheel(0, 200);
-    await page.waitForTimeout(40);
+    await expect.poll(() => page.evaluate(() => window.scrollY), { message: 'the wheel step scrolled' }).toBeGreaterThan(at);
   }
   await expect(toolbar(page)).toHaveAttribute('data-kb-tb-hidden', '');
   await expect.poll(async () => (await toolbar(page).boundingBox())!.y + (await toolbar(page).boundingBox())!.height, { message: 'it has slid out of the window' }).toBeLessThanOrEqual(0);
@@ -135,6 +142,11 @@ test('Full Screen is drawn in Chromium, and it is a real button', async ({ page,
   await page.goto('/b/general');
   await expect(button(page, 'Full Screen')).toBeVisible();
   expect((await button(page, 'Full Screen').boundingBox())!.width).toBeGreaterThan(16);
+  /* Named for a screen reader, and its glyph is drawn: the icon is a real svg with a size. */
+  await expect(toolbar(page).getByRole('button', { name: 'Full Screen', exact: true })).toHaveAccessibleName('Full Screen');
+  const icon = await button(page, 'Full Screen').locator('svg').boundingBox();
+  expect(icon!.width).toBeGreaterThan(0);
+  expect(icon!.height).toBeGreaterThan(0);
 });
 
 test.describe('axe over the toolbar', () => {
@@ -143,11 +155,12 @@ test.describe('axe over the toolbar', () => {
   test('at rest, and with the list of recent pages open, nothing in the toolbar is a violation', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await openThread(page, 100);
-    /* Only the toolbar's own nodes: the rest of the page is the other specs'. A clean toolbar has none, whatever the page under it says. */
-    const mine = (found: string[]) => found.filter((v) => v.includes('kb-tb'));
-    expect(mine(await pageViolations(page)), 'at rest').toEqual([]);
+    /* The toolbar rendered, and axe is run on it alone: every rule stays on, and nothing outside it can be read as its. */
+    await expect(toolbar(page)).toBeVisible();
+    expect((await toolbar(page).locator('button').count()), 'the toolbar has its buttons').toBeGreaterThan(3);
+    expect(await pageViolations(page, undefined, '.kb-tb'), 'at rest').toEqual([]);
     await page.getByRole('button', { name: 'Recent pages' }).click();
     await expect(page.getByRole('listbox', { name: 'Recent pages' })).toBeVisible();
-    expect(mine(await pageViolations(page)), 'the list open').toEqual([]);
+    expect(await pageViolations(page, undefined, '.kb-tb'), 'the list open').toEqual([]);
   });
 });
