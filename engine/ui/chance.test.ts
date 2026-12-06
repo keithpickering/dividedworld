@@ -16,6 +16,14 @@ describe('cryptoChance', () => {
     const c = cryptoChance();
     for (let i = 0; i < 200; i++) { const n = c.random(); assert.ok(n >= 0 && n < 1); }
   });
+  test('random() reaches neither 1 at the largest word nor below 0 at the smallest', () => {
+    let word = 0xffffffff;
+    Object.defineProperty(globalThis.crypto, 'getRandomValues', { value: (a: Uint32Array) => { a[0] = word; return a; }, configurable: true, writable: true });
+    const top = cryptoChance().random();
+    assert.ok(top < 1 && top > 0.9999999, `the largest word gives ${top}`);
+    word = 0;
+    assert.equal(cryptoChance().random(), 0);
+  });
 });
 
 describe('seededChance', () => {

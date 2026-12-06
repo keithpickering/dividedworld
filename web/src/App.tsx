@@ -263,7 +263,6 @@ function useGlass() {
   }, []);
 }
 
-/** Read once, at load, while the address still names the fixture. At the board match's fixture a screen's chance is fixed (the Vending sign is its first marquee), so a board is compared to the same screen each time. */
 /* Read once at load. The end-to-end build's chance is seeded from the address (engine/ui/chance.ts); a player's is real. */
 const CHANCE: Chance = import.meta.env.MODE === 'e2e' ? fromAddress(window.location.search) : cryptoChance();
 
