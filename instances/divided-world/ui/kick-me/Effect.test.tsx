@@ -350,6 +350,23 @@ describe('the kick', () => {
     expect(grit()[0]!.style.left).toBe('25%');
   });
 
+  test('the kick waits for the impact point as well as the sheet, and the puff appears at that point', async () => {
+    mount({ plays: [play({ handedOut: 1 })] });
+    await flush();
+    let point: (p: { x: number; y: number }) => void = () => {};
+    aimed.mockImplementationOnce(() => new Promise((r) => { point = r; }));
+    kicked(2);
+    await flush();
+    expect(strip()).toContain('blob:rest'); // the sheet has answered, the point has not: the rest frame is held
+    await later(STEP * 6);
+    expect(strip()).toContain('blob:rest');
+    await act(async () => { point({ x: 0.8, y: 0.7 }); });
+    expect(strip()).toContain('blob:kick2');
+    await later(STEP * (manifest.sheets.kick2.impact! + 0.8));
+    expect(grit()[0]!.style.left).toBe('80%');
+    expect(grit()[0]!.style.top).toBe('70%');
+  });
+
   test('a kick that arrives mid-kick ends on the newer stage and the old strip is released', async () => {
     mount({ plays: [play({ handedOut: 0 })] });
     await flush();

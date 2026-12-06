@@ -182,12 +182,12 @@ function Sign({ left, count, play, stage, boos, still }: { left: number; count: 
     const spec = SHEETS[sheet];
     const asked = latest.current.boos;
     let live = true, got = false, raf = 0;
-    void signFrames(play, stage, asked, sheet).then((answer) => {
+    /* The impact point is asked with the sheet and the frames start when both have answered, so the puff is ready at the impact frame; a point not found (or that would not load) is the sign's middle and never holds the kick. */
+    const print = printsOf(play, stage)[stage - 1]!;
+    void Promise.all([signFrames(play, stage, asked, sheet), impactPoint(sheet, print.x, print.y).catch(() => null)]).then(([answer, point]) => {
       if (!live) { if (answer !== null) releaseFrames(play, stage, asked, sheet); return; }
       if (answer === null || !spec) { if (answer !== null) releaseFrames(play, stage, asked, sheet); setShown(stage); return; }
       got = true;
-      const print = printsOf(play, stage)[stage - 1]!;
-      const aimed = impactPoint(sheet, print.x, print.y);
       const step = 1000 / (spec.fps ?? 24);
       let start = -1, at = -1, landed = false;
       setKick({ url: answer, frames: spec.frames, frame: 0 });
@@ -200,7 +200,7 @@ function Sign({ left, count, play, stage, boos, still }: { left: number; count: 
           if (!landed && f >= (spec.impact ?? 0)) {
             landed = true;
             thud(stage);
-            void aimed.then((p) => { if (live) setPuff({ id: ++puffs.current, at: p ?? MIDDLE, mud: print.mud }); }); // not for a kick that was superseded or whose sign has gone
+            setPuff({ id: ++puffs.current, at: point ?? MIDDLE, mud: print.mud });
           }
           setKick((was) => (was === null ? was : { ...was, frame: f }));
         }
