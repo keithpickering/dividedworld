@@ -102,27 +102,90 @@ test.describe('on a phone at 200% text', () => {
 
 /*
  * The title's slab hangs from the menu bar (the glass look plan, Task 8; the glass language design, section 3): its top is the bar's foot, with no gap
- * between them, on every page that has a menu bar and a title, and the slab starts at the window's left edge and its box stays inside the window.
+ * between them, on every page that has a menu bar and a title, and the slab bleeds off the column's left edge by the gutter and its box stays inside the window.
+ * The window's own left edge is the column's up to 1440px wide (the column's measure is 1312px and the gutter 64px); on a wider window the column stays centered, the
+ * lockup bleeds off the column's edge and not the window's (the column clips sideways at it, shell.css), and its end stands where the column does: this holds that,
+ * at 1920 and 2560.
+ *
+ * The slab holds the title's ink and no more room than that: the glyph band the glass-text guard reads (its INK_SAMPLE, in the loaded face), at every layout, with
+ * under a tenth of the title's size of air above and below it together (a tall box is the defect: the slab is a thin band that hangs from the bar).
  */
-for (const [label, viewport] of [['a phone', { width: 390, height: 844 }], ['a desktop', { width: 1440, height: 900 }]] as const) {
+const SLAB_WINDOWS = [['a phone', { width: 390, height: 844 }], ['a desktop', { width: 1440, height: 900 }], ['a wide desktop, 1920', { width: 1920, height: 1080 }], ['a very wide desktop, 2560', { width: 2560, height: 1440 }]] as const;
+for (const [label, viewport] of SLAB_WINDOWS) {
+  for (const size of [100, 200] as const) {
+    test.describe(`at ${label}, text ${size}%`, () => {
+      test.use({ viewport });
+      for (const s of PAGES) {
+        test(`${s.name.replace(' › ', ' > ')}: the title's slab hangs from the menu bar and holds the title's ink`, async ({ page }) => {
+          await setTextSize(page, size);
+          await open(page, s);
+          await settled(page);
+          await page.addScriptTag({ content: GATHERER });
+          const found = await page.evaluate(async () => {
+            const slab = document.querySelector('.kb-page-head-slab');
+            const bar = document.querySelector('.kb-glass-menu');
+            if (!slab || !bar) return null;
+            const box = slab.getBoundingClientRect();
+            const column = document.querySelector('.kb-glass-content')!.getBoundingClientRect();
+            return { gap: box.top - bar.getBoundingClientRect().bottom, left: box.left, right: box.right, column: column.left, width: window.innerWidth, title: await (globalThis as Bundled).kbGlassLayout.titleInk() };
+          });
+          test.skip(found === null, 'this page has no title slab or no menu bar');
+          expect(found!.gap).toBeCloseTo(0, 0);
+          expect(found!.left).toBeCloseTo(found!.column, 0);
+          if (viewport.width <= 1440) expect(found!.left).toBeCloseTo(0, 0);
+          expect(found!.right).toBeLessThanOrEqual(found!.width + 1);
+          const { slab, ink, fontSize } = found!.title!;
+          expect(ink.length).toBeGreaterThan(0);
+          for (const band of ink) {
+            expect(band.y, 'the ink does not rise above the slab').toBeGreaterThanOrEqual(slab.y - 0.5);
+            expect(band.y + band.height, 'the ink does not hang below the slab').toBeLessThanOrEqual(slab.y + slab.height + 0.5);
+            expect(band.x, 'the ink does not pass the slab\'s left end').toBeGreaterThanOrEqual(slab.x - 0.5);
+            expect(band.x + band.width, 'the ink does not pass the slab\'s right end').toBeLessThanOrEqual(slab.x + slab.width + 0.5);
+          }
+          const air = slab.height - (Math.max(...ink.map((b) => b.y + b.height)) - Math.min(...ink.map((b) => b.y)));
+          expect(air, 'the air above and below the ink, in the title\'s own size').toBeLessThanOrEqual(0.1 * fontSize);
+        });
+      }
+    });
+  }
+}
+
+/*
+ * The error screens' head stands in a panel, not at the top of the page's column (engine/ui/glass/Unavailable.tsx): it is the ordinary head, so the panel keeps its
+ * padding above it, the lockup stays inside the panel's box, and the slab holds the title's ink as the pages' does. Each is a board story, drawn in the glass page's shell.
+ */
+const FAILURES: readonly Screen[] = ['display', 'display-offline', 'find'].map((id) => ({
+  name: `the error screen "${id}", in its story`,
+  board: { none: 'the error screens have a board of their own (2026-11-06-board-look/17-cannot-display); the glass checks hold them here' },
+  path: `/?fixture=boards&story=boards-glass-unavailable--${id}`,
+}));
+for (const [label, viewport] of SLAB_WINDOWS) {
   test.describe(`at ${label}`, () => {
     test.use({ viewport });
-    for (const s of PAGES) {
-      test(`${s.name.replace(' › ', ' > ')}: the title's slab hangs from the menu bar`, async ({ page }) => {
-        await setTextSize(page, 100);
+    for (const s of FAILURES) {
+      test(`${s.name}: its head is inside the panel's padding, and its slab holds the title's ink`, async ({ page }) => {
         await open(page, s);
         await settled(page);
-        const found = await page.evaluate(() => {
+        await page.addScriptTag({ content: GATHERER });
+        const found = await page.evaluate(async () => {
+          const panel = document.querySelector('.kb-glass-unavailable-panel');
           const slab = document.querySelector('.kb-page-head-slab');
-          const bar = document.querySelector('.kb-glass-menu');
-          if (!slab || !bar) return null;
-          const box = slab.getBoundingClientRect();
-          return { gap: box.top - bar.getBoundingClientRect().bottom, left: box.left, right: box.right, width: window.innerWidth };
+          if (!panel || !slab) return null;
+          const p = panel.getBoundingClientRect();
+          const b = slab.getBoundingClientRect();
+          const pad = getComputedStyle(panel);
+          return { panel: [p.left, p.top, p.right, p.bottom], slab: [b.left, b.top, b.right, b.bottom], padTop: parseFloat(pad.paddingTop), padLeft: parseFloat(pad.paddingLeft), title: await (globalThis as Bundled).kbGlassLayout.titleInk() };
         });
-        test.skip(found === null, 'this page has no title slab or no menu bar');
-        expect(found!.gap).toBeCloseTo(0, 0);
-        expect(found!.left).toBeCloseTo(0, 0);
-        expect(found!.right).toBeLessThanOrEqual(found!.width + 1);
+        expect(found, 'the error screen draws its panel and its slab').not.toBeNull();
+        const f = found!;
+        expect(f.padTop, 'the panel has its padding').toBeGreaterThan(0);
+        expect(f.slab[1]! - f.panel[1]!, 'the slab is below the panel\'s own padding, not flush with its top').toBeCloseTo(f.padTop, 0);
+        expect(f.slab[0]!, 'the slab does not bleed past the panel\'s content').toBeGreaterThanOrEqual(f.panel[0]! + f.padLeft - 0.5);
+        expect(f.slab[2]!, 'the slab ends inside the panel').toBeLessThanOrEqual(f.panel[2]! + 0.5);
+        for (const band of f.title!.ink) {
+          expect(band.y).toBeGreaterThanOrEqual(f.title!.slab.y - 0.5);
+          expect(band.y + band.height).toBeLessThanOrEqual(f.title!.slab.y + f.title!.slab.height + 0.5);
+        }
       });
     }
   });

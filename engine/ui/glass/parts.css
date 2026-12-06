@@ -10,6 +10,9 @@
 
 /* The gap between a page's title and the lede or tabs under it is the title-gap measure (tokens.css), which the phone layout swaps for its closer one. */
 .kb-page-head {
+  /* An ordinary head, one that stands inside a panel (Unavailable.tsx sets `inset`): the lockup stays inside its box, with the title inset from the slab's left end. */
+  --kb-head-bleed: 0px;
+  --kb-head-pad: var(--kb-glass-space-m);
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -19,21 +22,37 @@
 }
 
 /*
- * The title lockup (the glass language design, section 3; the glass look plan, Task 8): the title leaning on a thin slab of glass that hangs from the menu
+ * The head that stands at the top of the page's own column (a page's wrapper is the screen's child and its head is the wrapper's first child, or the head is
+ * the screen's own child) runs off the column's left edge by the gutter, with the title where the column's words are. The scope is the screen's children and
+ * their first children, never a descendant at any depth, so a head in a panel is the ordinary one above and the selector is anchored on a handful of boxes.
+ */
+.kb-glass-screen > .kb-page-head:not([data-kb-inset]),
+.kb-glass-screen > * > .kb-page-head:first-child:not([data-kb-inset]) {
+  --kb-head-bleed: var(--kb-glass-measure-gutter);
+  --kb-head-pad: 0px;
+}
+
+/*
+ * The lockup of the glass language design, section 3 (the glass look plan, Task 8): the title leaning on a thin slab of glass that hangs from the menu
  * bar's seam, and under it a fact strip. The lockup is a column: the slab, then the strip flush under it, no gap between them or above the slab (the
- * content column has no top padding, so the slab's top is the bar's foot and the seam lies above it, over the bar's own pane). Both bleed off the left
- * edge by the gutter: their boxes start at the column's outer edge, so no box a player reads leaves the window (the layout check's second refusal).
+ * content column has no top padding, so the slab's top is the bar's foot and the seam lies above it, over the bar's own pane). At the top of the column both
+ * bleed off the left edge by the gutter: their boxes start at the column's outer edge, so no box a player reads leaves the window (the layout check's second refusal).
  */
 /*
  * A page's own wrapper pads its top (the roster's, the account's, the updates'), which let the title stand clear of the menu bar. The slab hangs from the
- * bar's seam with no space between, so the padding above a head that opens its wrapper goes (the layout check, e2e/glass-layout.spec.ts, holds every page's slab to the bar's foot).
+ * bar's seam with no space between, so the padding above a head that opens the page's wrapper goes (the layout check, e2e/glass-layout.spec.ts, holds every page's slab to the bar's foot).
+ * A head in a panel keeps the panel's padding: it hangs from nothing.
  */
-.kb-glass-content :has(> .kb-page-head:first-child) {
+.kb-glass-screen > :has(> .kb-page-head:first-child:not([data-kb-inset])) {
   padding-top: 0;
 }
 
+/* A head in a panel: the slab's face and edge reach past its left end to fill the corner the lean opens, and the lockup's own box clips them there, since no column does. */
+.kb-page-head[data-kb-inset] > .kb-page-head-lockup {
+  overflow-x: clip;
+}
+
 .kb-page-head-lockup {
-  --kb-head-bleed: var(--kb-glass-measure-gutter);
   flex: 0 1 auto;
   min-width: 0;
   display: flex;
@@ -52,13 +71,15 @@
  * (`--kb-light-x`, `--kb-light-y`), as it does every pane's face and edge.
  */
 .kb-page-head-slab {
-  /* The room above and below the title's line, in the display size's em: the font's content area (which the guard reads a line as, e2e/glass-text.spec.ts) runs past a line of 0.95 on both sides, and the slab holds all of it. */
-  --kb-slab-room: 0.3em;
+  /* The room the title's ink needs in the slab, in the display size's em. The guard reads a line as the glyphs' ink band (the ascender of "Hg" to its descender, e2e/glass-text-page.ts),
+     which is 1.0em in Anton and so runs 0.05em past the 0.95 line box, and sits 0.037em below the line's top: nothing is needed above the line, and 0.1em under it (0.087em of ink, with a margin) holds every descender. */
+  --kb-slab-room-top: 0em;
+  --kb-slab-room-foot: 0.1em;
   box-sizing: border-box;
   max-width: 100%;
   font-size: var(--kb-glass-type-display-size);
   /* The right padding is past the title's end by what its lean reaches over three lines (about 0.18em a line, with a margin): the leaning title's box stays inside the window when the slab spans it. */
-  padding: var(--kb-slab-room) 0.6em var(--kb-slab-room) var(--kb-head-bleed);
+  padding: var(--kb-slab-room-top) 0.6em var(--kb-slab-room-foot) calc(var(--kb-head-bleed) + var(--kb-head-pad));
   background: radial-gradient(ellipse at 40% 100%, var(--kb-glass-slab-spill), transparent 75%);
 }
 
@@ -89,7 +110,7 @@
  */
 .kb-page-head-title {
   /* A block that is as wide as its words, so the slab's own line (its strut, at the display size) adds nothing around it. */
-  display: block;
+  display: flow-root;
   width: fit-content;
   flex: 0 0 auto;
   max-width: 100%;
@@ -100,6 +121,19 @@
   font: var(--kb-glass-type-display);
   letter-spacing: var(--kb-glass-tracking-hair);
   color: var(--kb-glass-text-hi);
+}
+
+/*
+ * The title's words stand in a block that holds their face box. The lean shears the box and the words in it, and the words' face box (the font's content area, 1.5em tall in Anton) is
+ * taller than a line of 0.95: a taller box sheared is wider than a shorter one by the difference in height times the lean's tangent (0.1em at 10 degrees), so the words would reach past
+ * the heading's own width (the layout check, e2e/glass-layout.spec.ts, refuses a block whose text is wider than itself). The difference is this block's padding above and below, and its
+ * negative margin gives it back (the heading is a flow root, so the margin does not collapse out of it): the heading's box is the line, as the boards read it, and the words stand where they did.
+ */
+.kb-page-head-title-text {
+  --kb-title-face-pad: 0.28em;
+  display: block;
+  padding-block: var(--kb-title-face-pad);
+  margin-block: calc(-1 * var(--kb-title-face-pad));
 }
 
 /*
@@ -114,7 +148,7 @@
   align-items: baseline;
   column-gap: var(--kb-glass-space-m);
   margin: 0;
-  padding: var(--kb-glass-space-2xs) var(--kb-glass-space-m) var(--kb-glass-space-2xs) var(--kb-head-bleed);
+  padding: var(--kb-glass-space-2xs) var(--kb-glass-space-m) var(--kb-glass-space-2xs) calc(var(--kb-head-bleed) + var(--kb-head-pad));
   font: var(--kb-glass-type-label);
   letter-spacing: var(--kb-glass-control-spacing);
   text-transform: uppercase;
@@ -174,7 +208,7 @@
  * that is longer than that.
  */
 :where(:root[data-kb-layout='phone']) .kb-page-head-lockup { flex-basis: calc(100% + var(--kb-head-bleed)); }
-:where(:root[data-kb-layout='phone']) .kb-page-head-slab { font-size: min(var(--kb-glass-type-display-size), 17vw); align-self: stretch; margin-right: calc(-1 * var(--kb-glass-measure-gutter)); max-width: none; }
+:where(:root[data-kb-layout='phone']) .kb-page-head-slab { font-size: min(var(--kb-glass-type-display-size), 17vw); align-self: stretch; margin-right: calc(-1 * var(--kb-head-bleed)); max-width: none; }
 :where(:root[data-kb-layout='phone']) .kb-page-head-strip { align-self: stretch; }
 :where(:root[data-kb-layout='phone']) .kb-page-head-title { font-size: min(var(--kb-glass-type-display-size), 17vw); }
 /* The strip's label keeps the 17px it had as the eyebrow, the body role's phone size. */
@@ -412,8 +446,10 @@
   }
 }
 
-/* Forced colors: the system's highlight, with no shine and no bloom. */
+/* Forced colors: the system's highlight, with no shine and no bloom; and no spill on the title slab, which is its own background that forced colors would draw over the system's Canvas (the pane's face and edge are Canvas and CanvasText, base.css). */
 @media (forced-colors: active) {
+  .kb-page-head-slab { background: none; }
+
   .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active),
   .kb-glass-lit:is(:focus-visible, :active) {
     background: Highlight;
@@ -570,9 +606,4 @@
   /* The buttons keep their own width, and wrap onto lines of their own where the foot is narrower than they are. */
   flex: 0 1 auto;
   max-width: 100%;
-}
-
-/* The title slab's spill is its own background, which forced colors would draw over the system's Canvas: it is not drawn (the pane's face and edge are Canvas and CanvasText, base.css). */
-@media (forced-colors: active) {
-  .kb-page-head-slab { background: none; }
 }

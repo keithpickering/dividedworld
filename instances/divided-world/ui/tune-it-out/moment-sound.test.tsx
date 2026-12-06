@@ -56,6 +56,8 @@ describe('a Tune It Out moment in a spun thread\'s ORIGIN box', () => {
     const made = await w.fake.spin(played, w.zed, 'About that set', 'Taking this elsewhere.');
     if (!made.ok) throw new Error(made.error);
     const spun = made.value.thread.id;
+    /* The card's effect and cover are lazy chunks (cards/tune-it-out/ui.ts): a cold import (a transform) under load outlasts the waits below, so the chunks are loaded before the screen asks for them. */
+    await Promise.all([import('./Effect.tsx'), import('./Cover.tsx')]);
     renderIn(w.fake, <LoadedThread thread={spun} />, { path: `/t/${spun}`, instance, cards: instanceUi.cards, settings: { cardSettings: { 'tuneItOut.channels': 0 } } as never });
     const box = await screen.findByRole('group', { name: 'Origin' });
     await vi.waitFor(() => expect(box.querySelector('[data-dw-tune]'), 'the moment draws the set').not.toBeNull());

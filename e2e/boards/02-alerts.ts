@@ -91,20 +91,21 @@ const INK: Moves = {
 
 /**
  * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
- * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is measured from this board's build before and after the lockup and is added to the shift a landmark already has
+ * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is the distance of this board's landmark from the build's, measured with the lockup as it stands, and is added to the shift a landmark already has
  * (e2e/board-moves.ts).
  *  - The heading is 19.5px wider (the lean's reach over its height); it is 5.6px shorter (the display role's 0.95 leading for the board's 1).
- *  - What the head holds under the title and what follows it stands about 28px lower: the slab holds the title's line with 0.3em of room above and below it (33.6px at the display size), because the contrast measurement reads a line as its font's content area and the slab holds all of it.
+ *  - The heading stands 31px higher than the board draws it: the slab's top is the menu bar's foot and the title's line begins there, with no room above it (the slab hangs from the bar), where the board draws its title lower.
+ *  - What the head holds under the title and what follows it stands between 26.4 and 30.4px higher than the board draws it: the slab is the title's line (0.95 of the display size) with 0.1em under it (11.2px at the display size), the room the title's ink needs (e2e/glass-layout.spec.ts holds the ink in the slab), so the head is shorter than the board's. The tab row rises 4px less than the lead and the divider: its foot is the head's foot (it is bottom-aligned to the head, `align-self: flex-end`), and the build's head ends 4px nearer what follows it than the board's tab row does; the slab's height moves the tab row and what follows it alike.
  */
 const LOCKUP: Moves = {
-  title: { width: 19.5, height: -5.6 },
-  filters: { y: 29.6 },
-  'filter-all': { y: 29.6 },
-  'filter-pipewrench': { y: 29.6 },
-  'filter-hooligan': { y: 29.6 },
-  'filter-spritey': { y: 29.6 },
-  lead: { y: 25.6 },
-  'divider-new': { y: 25.6 },
+  title: { y: -31, width: 19.5, height: -5.6 },
+  filters: { y: -26.4 },
+  'filter-all': { y: -26.4 },
+  'filter-pipewrench': { y: -26.4 },
+  'filter-hooligan': { y: -26.4 },
+  'filter-spritey': { y: -26.4 },
+  lead: { y: -30.4 },
+  'divider-new': { y: -30.4 },
 };
 
 export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);

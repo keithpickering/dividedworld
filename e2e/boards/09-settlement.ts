@@ -139,30 +139,37 @@ const INK: Moves = {
 
 /**
  * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
- * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is measured from this board's build before and after the lockup and is added to the shift a landmark already has
+ * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is the distance of this board's landmark from the build's, measured with the lockup as it stands, and is added to the shift a landmark already has
  * (e2e/board-moves.ts).
- *  - The heading stands 39px higher than the board draws it.
- *  - What the head holds under the title and what follows it stands about 13px lower: the slab holds the title's line with 0.3em of room above and below it (33.6px at the display size), because the contrast measurement reads a line as its font's content area and the slab holds all of it.
+ *  - The heading stands 73px higher than the board draws it, on top of the shift the heading already has (above): the slab's top is the top of the column (this screen has no menu bar) and the title's line begins
+ *    there, with no room above it, where the board draws its title lower.
+ *  - What the head holds under the title and what follows it (the wallet, rank and Turn columns, the reason lines) stands between 39 and 44.4px higher than the board draws it: the slab is the title's line (0.95 of the
+ *    display size) with 0.1em under it (11.2px at the display size), the room the title's ink needs (e2e/glass-layout.spec.ts holds the ink in the slab), so the head is shorter than the board's. The 5.4px among
+ *    them is the board's spacing between those landmarks and the build's, and every one rises alike with the slab's height.
+ *  - The ways out (`log`, `back`) are measured from the bottom of the Turn card and stand 38.4px lower than the board draws them: they stand at the window's foot (the screen's min-height, with `margin-top: auto`,
+ *    engine/ui/log/settlement.css), so they do not rise with the head while the Turn card does.
  */
 const LOCKUP: Moves = {
-  title: { y: -39.4 },
-  wallet: { y: 12.6 },
-  orbs: { y: 12.6 },
-  was: { y: 17.0 },
-  now: { y: 13.0 },
-  change: { y: 16.0 },
-  why: { y: 13.4 },
-  'line-heat': { y: 16.4 },
-  rank: { y: 12.6 },
-  'rank-label': { y: 11.6 },
-  'rank-was': { y: 11.6 },
-  'rank-now': { y: 11.6 },
-  'rank-pips': { y: 11.6 },
-  'rank-words': { y: 11.6 },
-  turn: { y: 12.6 },
-  'turn-was': { y: 12.6 },
-  'turn-now': { y: 12.6 },
-  'turn-words': { y: 12.6 },
+  title: { y: -73 },
+  wallet: { y: -43.4 },
+  orbs: { y: -43.4 },
+  was: { y: -39 },
+  now: { y: -43 },
+  change: { y: -40 },
+  why: { y: -42.6 },
+  'line-heat': { y: -39.6 },
+  rank: { y: -43.4 },
+  'rank-label': { y: -44.4 },
+  'rank-was': { y: -44.4 },
+  'rank-now': { y: -44.4 },
+  'rank-pips': { y: -44.4 },
+  'rank-words': { y: -44.4 },
+  turn: { y: -43.4 },
+  'turn-was': { y: -43.4 },
+  'turn-now': { y: -43.4 },
+  'turn-words': { y: -43.4 },
+  log: { y: 38.4 },
+  back: { y: 38.4 },
 };
 
 export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);

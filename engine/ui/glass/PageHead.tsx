@@ -13,7 +13,7 @@ import { Pane } from './Pane.tsx';
  * The count is drawn in the strip and read with the heading: the heading is named by its title and the count (`aria-labelledby`), and the strip's
  * copy of it is hidden from the reading order, so a screen reader hears it once, where it always has. Both panes register with the light.
  */
-export function PageHead({ title, eyebrow, lead, leadUnder, actions, count, tabs }: {
+export function PageHead({ title, eyebrow, lead, leadUnder, actions, count, tabs, inset }: {
   readonly title: ReactNode;
   readonly eyebrow?: ReactNode;
   readonly lead?: ReactNode;
@@ -23,15 +23,21 @@ export function PageHead({ title, eyebrow, lead, leadUnder, actions, count, tabs
   readonly count?: ReactNode;
   /** A tablist or a navigation of pressed-state buttons that goes with the title (whose log, which tab): the caller draws its `nav` or tablist and its ButtonRow. */
   readonly tabs?: ReactNode;
+  /**
+   * The head stands inside a panel (the error screens' cut panel), not at the top of the page's column: it keeps the panel's padding above it, stays inside its box
+   * (no bleed off the column's edge) and sets the title in from the slab's left end. Without it the head is taken for the page's, which parts.css lets run off the
+   * column's left edge, flush with the menu bar, wherever the page's wrapper has it as its first child.
+   */
+  readonly inset?: boolean;
 }) {
   const id = useId();
   const strip = eyebrow !== undefined || count !== undefined;
   return (
-    <div className="kb-page-head" data-kb-lead={lead !== undefined && leadUnder ? 'under' : undefined}>
+    <div className="kb-page-head" data-kb-lead={lead !== undefined && leadUnder ? 'under' : undefined} data-kb-inset={inset ? '' : undefined}>
       <div className="kb-page-head-lockup">
         <Pane kind="slab" cut="none" className="kb-page-head-slab">
           <h1 className="kb-page-head-title kb-glass-display" aria-labelledby={count !== undefined ? `${id}-title ${id}-count` : undefined}>
-            {count !== undefined ? <span id={`${id}-title`}>{title}</span> : title}
+            <span id={count !== undefined ? `${id}-title` : undefined} className="kb-page-head-title-text">{title}</span>
           </h1>
         </Pane>
         {strip && (

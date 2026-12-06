@@ -10,6 +10,7 @@ import type {
 } from './glass-layout.ts';
 import type { Box } from './glass-text.ts';
 import { lineCount, type Span } from './glass-layout.ts';
+import { inkBand, metricsOf } from './glass-text-page.ts';
 
 const toBox = (r: DOMRect): Box => ({ x: r.left, y: r.top, width: r.width, height: r.height });
 const zoomOf = (el: Element) => (el as Element & { currentCSSZoom?: number }).currentCSSZoom ?? 1;
@@ -433,4 +434,33 @@ export function gather(calmAll: readonly string[] = []): Omit<LayoutFacts, 'scre
     viewport: { width: vw, height: innerHeight, scrollWidth: document.documentElement.scrollWidth },
     blocks, scrollers: [...scrollers.values()], extents, rows: rowsOf(shown), controls, regions, calmAll, uprights,
   };
+}
+
+/** Where a title stands on its slab (engine/ui/glass/PageHead.tsx): the slab's box and, for each line of the title, the band its glyphs ink, read as the glass-text guard reads a line (inkBand). */
+export interface TitleInk {
+  readonly slab: Box;
+  readonly fontSize: number;
+  readonly ink: readonly Box[];
+}
+
+/**
+ * The slab and the ink of the title standing on it, or null where the page has none. The ink is the guard's own reading (glass-text-page.ts `inkBand`, over its INK_SAMPLE in the loaded
+ * face), so a slab that holds this holds what the guard judges against the slab's pane.
+ */
+export async function titleInk(): Promise<TitleInk | null> {
+  await document.fonts.ready;
+  const slab = document.querySelector('.kb-page-head-slab');
+  const h1 = slab?.querySelector('h1');
+  if (!slab || !h1) return null;
+  const s = getComputedStyle(h1);
+  const fontSize = parseFloat(s.fontSize) * zoomOf(h1);
+  const m = await metricsOf(s.fontStyle, s.fontWeight, s.fontFamily, fontSize, 'the title');
+  const ink: Box[] = [];
+  const walker = document.createTreeWalker(h1, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    for (const line of range.getClientRects()) if (line.width > 0 && line.height > 0) ink.push(inkBand(toBox(line), m));
+  }
+  return { slab: toBox(slab.getBoundingClientRect()), fontSize, ink };
 }

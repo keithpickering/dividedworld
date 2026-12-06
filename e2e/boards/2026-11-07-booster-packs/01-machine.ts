@@ -217,14 +217,15 @@ const phoneDrawn: BoardManifest = withMoves({
 }, {}, { 'The machine, for an admin': SCALES_THE_MACHINE_FOR_AN_ADMIN });
 
 /**
- * The title lockup on the phone (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the title leans on a slab that spans the width and holds its line with 0.3em of room above and below
- * (the phone's title is capped at 17vw, and wraps where the words are long), so what follows the head stands lower than the board draws it. Each move below is measured from this board's build before and after the lockup and is
+ * The title lockup on the phone (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the title leans on a slab that spans the width and holds its line with no room above it and 0.1em below it
+ * (the phone's title is capped at 17vw, and wraps where the words are long), so what follows the head stands lower than the board draws it. Each move below is the distance of this board's landmark from the build's, measured with the lockup as it stands, and is
  * added to the shift a landmark already has (e2e/board-moves.ts).
+ * The heading stands 32px higher than the board draws it: the slab's top is the menu bar's foot and its title line starts there.
  */
 const PHONE_LOCKUP_THE_MACHINE_FOR_AN_ADMIN: Moves = {
-  title: { y: -12.8 },
-  moves: { y: 15.2 },
-  machine: { y: 15.2 },
+  title: { y: -32 },
+  moves: { y: 2.4 },
+  machine: { y: 2.4 },
 };
 
 export const phone: BoardManifest = withMoves(phoneDrawn, {}, {'The machine, for an admin': PHONE_LOCKUP_THE_MACHINE_FOR_AN_ADMIN});

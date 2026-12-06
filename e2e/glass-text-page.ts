@@ -263,7 +263,7 @@ const canvas = document.createElement('canvas');
 const ctx = canvas.getContext('2d')!;
 
 /** A face's metrics at a size: what INK_SAMPLE inks above and below the baseline, and the face's own ascent and descent. */
-interface Metrics { readonly inkUp: number; readonly inkDown: number; readonly fontUp: number; readonly fontDown: number }
+export interface Metrics { readonly inkUp: number; readonly inkDown: number; readonly fontUp: number; readonly fontDown: number }
 const metrics = new Map<string, Metrics>();
 
 /**
@@ -290,7 +290,7 @@ function assertLoaded(style: string, weight: string, family: string, name: strin
 }
 
 /** A face's metrics at a size, in the loaded face. */
-async function metricsOf(style: string, weight: string, family: string, size: number, name: string): Promise<Metrics> {
+export async function metricsOf(style: string, weight: string, family: string, size: number, name: string): Promise<Metrics> {
   const key = `${style} ${weight} ${family}`;
   let m = metrics.get(key);
   if (!m) {
@@ -311,7 +311,7 @@ async function metricsOf(style: string, weight: string, family: string, size: nu
  * where the line height is under it, past the element's own box into its border (Menu's key cap);
  * what stands under the text is what stands under its ink.
  */
-function inkBand(line: Box, m: Metrics): Box {
+export function inkBand(line: Box, m: Metrics): Box {
   const k = line.height / (m.fontUp + m.fontDown || line.height);
   const baseline = line.y + m.fontUp * k;
   const top = Math.max(line.y, baseline - m.inkUp);

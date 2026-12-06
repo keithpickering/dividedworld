@@ -100,14 +100,15 @@ const SCALES: Moves = {
 
 /**
  * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
- * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is measured from this board's build before and after the lockup and is added to the shift a landmark already has
+ * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is the distance of this board's landmark from the build's, measured with the lockup as it stands, and is added to the shift a landmark already has
  * (e2e/board-moves.ts).
  *  - The heading is drawn in the high text color.
- *  - What the head holds under the title and what follows it stands about 28px lower: the slab holds the title's line with 0.3em of room above and below it (33.6px at the display size), because the contrast measurement reads a line as its font's content area and the slab holds all of it.
+ *  - The heading stands 35px higher than the board draws it: the slab's top is the menu bar's foot and the title's line begins there, with no room above it (the slab hangs from the bar), where the board draws its title lower.
+ *  - What the head holds under the title and what follows it stands about 5.6px lower than the board draws it: the slab is the title's line (0.95 of the display size) with 0.1em under it (11.2px at the display size), the room the title's ink needs (e2e/glass-layout.spec.ts holds the ink in the slab), so the head is shorter than the board's.
  */
 const LOCKUP: Moves = {
-  title: { color: TEXT_HI },
-  lead: { y: 28.0 },
+  title: { y: -35, color: TEXT_HI },
+  lead: { y: 5.6 },
 };
 
 export default withMoves(withMoves(manifest, SCALES), LOCKUP);
@@ -206,16 +207,16 @@ const phoneDrawn: BoardManifest = withMoves({
 }, PHONE_SCALES, { 'Write an update': PHONE_SCALES_WRITE_AN_UPDATE });
 
 /**
- * The title lockup on the phone (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the title leans on a slab that spans the width and holds its line with 0.3em of room above and below
- * (the phone's title is capped at 17vw, and wraps where the words are long), so what follows the head stands lower than the board draws it. Each move below is measured from this board's build before and after the lockup and is
+ * The title lockup on the phone (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the title leans on a slab that spans the width and holds its line with no room above it and 0.1em below it
+ * (the phone's title is capped at 17vw, and wraps where the words are long), so what follows the head stands lower than the board draws it. Each move below is the distance of this board's landmark from the build's, measured with the lockup as it stands, and is
  * added to the shift a landmark already has (e2e/board-moves.ts).
  */
 const PHONE_LOCKUP: Moves = {
-  'waiting-head': { y: 59.5 },
+  'waiting-head': { y: 27.5 },
 };
 
 const PHONE_LOCKUP_WRITE_AN_UPDATE: Moves = {
-  head: { y: 16.2 },
+  head: { y: -15.8 },
 };
 
 export const phone: BoardManifest = withMoves(phoneDrawn, PHONE_LOCKUP, {'Write an update': PHONE_LOCKUP_WRITE_AN_UPDATE});

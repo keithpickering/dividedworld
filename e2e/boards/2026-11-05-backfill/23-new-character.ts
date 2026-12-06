@@ -89,12 +89,13 @@ const SCALES: Moves = {
 
 /**
  * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
- * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is measured from this board's build before and after the lockup and is added to the shift a landmark already has
+ * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is the distance of this board's landmark from the build's, measured with the lockup as it stands, and is added to the shift a landmark already has
  * (e2e/board-moves.ts).
  *  - The heading is drawn in the high text color.
+ *  - The heading stands 32px higher than the board draws it: the slab's top is the menu bar's foot and the title's line begins there, with no room above it (the slab hangs from the bar), where the board draws its title lower.
  */
 const LOCKUP: Moves = {
-  title: { color: TEXT_HI },
+  title: { y: -32, color: TEXT_HI },
 };
 
 export default withMoves(withMoves(manifest, SCALES), LOCKUP);
@@ -199,22 +200,25 @@ const phoneDrawn: BoardManifest = withMoves({
 }, PHONE_SCALES, { 'Edit profile': PHONE_SCALES_EDIT_PROFILE });
 
 /**
- * The title lockup on the phone (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the title leans on a slab that spans the width and holds its line with 0.3em of room above and below
- * (the phone's title is capped at 17vw, and wraps where the words are long), so what follows the head stands lower than the board draws it. Each move below is measured from this board's build before and after the lockup and is
+ * The title lockup on the phone (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the title leans on a slab that spans the width and holds its line with no room above it and 0.1em below it
+ * (the phone's title is capped at 17vw, and wraps where the words are long), so what follows the head stands higher than the board draws it. Each move below is the distance of this board's landmark from the build's, measured with the lockup as it stands, and is
  * added to the shift a landmark already has (e2e/board-moves.ts).
+ * The heading stands 15px higher than the board draws it: the slab's top is the menu bar's foot and its title line starts there.
  */
 const PHONE_LOCKUP_EDIT_PROFILE: Moves = {
-  lead: { y: 15.0 },
-  'title-label': { y: 21.0 },
-  'title-count': { y: 15.0 },
-  'signature-label': { y: 15.0 },
-  'signature-count': { y: 15.0 },
-  save: { y: 14.9 },
+  title: { y: -15 },
+  lead: { y: -17 },
+  'title-label': { y: -11 },
+  'title-count': { y: -17 },
+  'signature-label': { y: -17 },
+  'signature-count': { y: -17 },
+  save: { y: -17 },
 };
 
 const PHONE_LOCKUP_MY_CHARACTERS: Moves = {
-  count: { y: 19.0 },
-  lead: { y: 14.0 },
+  title: { y: -15 },
+  count: { y: -13 },
+  lead: { y: -18 },
 };
 
 export const phone: BoardManifest = withMoves(phoneDrawn, {}, {'Edit profile': PHONE_LOCKUP_EDIT_PROFILE, 'My characters': PHONE_LOCKUP_MY_CHARACTERS});

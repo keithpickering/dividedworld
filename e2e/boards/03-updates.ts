@@ -89,25 +89,26 @@ const SCALES: Moves = {
 
 /**
  * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
- * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is measured from this board's build before and after the lockup and is added to the shift a landmark already has
+ * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is the distance of this board's landmark from the build's, measured with the lockup as it stands, and is added to the shift a landmark already has
  * (e2e/board-moves.ts).
  *  - The heading is 5.6px shorter (the display role's 0.95 leading for the board's 1).
- *  - What the head holds under the title and what follows it stands about 25px lower: the slab holds the title's line with 0.3em of room above and below it (33.6px at the display size), because the contrast measurement reads a line as its font's content area and the slab holds all of it.
+ *  - The heading stands 31px higher than the board draws it: the slab's top is the menu bar's foot and the title's line begins there, with no room above it (the slab hangs from the bar), where the board draws its title lower.
+ *  - What the head holds under the title and what follows it stands between 26 and 34.1px higher than the board draws it: the slab is the title's line (0.95 of the display size) with 0.1em under it (11.2px at the display size), the room the title's ink needs (e2e/glass-layout.spec.ts holds the ink in the slab), so the head is shorter than the board's. The landmarks differ among themselves by up to 8.1px: that is the board's spacing between them and the build's, and every one of them rises alike with the slab's height.
  */
 const LOCKUP: Moves = {
-  title: { height: -5.6 },
-  lead: { y: 24.6 },
-  archive: { y: 24.1 },
-  'archive-1': { y: 24.1 },
-  'archive-2': { y: 25.1 },
-  'archive-3': { y: 26.1 },
-  'archive-4': { y: 27.1 },
-  post: { y: 24.6 },
-  'post-by': { y: 21.9 },
-  'post-title': { y: 24.6 },
-  'post-time': { y: 26.6 },
-  'post-changed': { y: 30.0 },
-  'post-note': { y: 24.3 },
+  title: { y: -31, height: -5.6 },
+  lead: { y: -31.4 },
+  archive: { y: -31.9 },
+  'archive-1': { y: -31.9 },
+  'archive-2': { y: -30.9 },
+  'archive-3': { y: -29.9 },
+  'archive-4': { y: -28.9 },
+  post: { y: -31.4 },
+  'post-by': { y: -34.1 },
+  'post-title': { y: -31.4 },
+  'post-time': { y: -29.4 },
+  'post-changed': { y: -26 },
+  'post-note': { y: -31.7 },
 };
 
 export default withMoves(withMoves(manifest, SCALES), LOCKUP);

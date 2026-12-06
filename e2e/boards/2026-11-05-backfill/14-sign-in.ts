@@ -71,23 +71,24 @@ const INK: Moves = {
 
 /**
  * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
- * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is measured from this board's build before and after the lockup and is added to the shift a landmark already has
+ * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is the distance of this board's landmark from the build's, measured with the lockup as it stands, and is added to the shift a landmark already has
  * (e2e/board-moves.ts).
  *  - The heading is 19.6px wider (the lean's reach over its height); it is 5.6px shorter (the display role's 0.95 leading for the board's 1); it is drawn in the high text color.
- *  - What the head holds under the title and what follows it stands about 33px lower: the slab holds the title's line with 0.3em of room above and below it (33.6px at the display size), because the contrast measurement reads a line as its font's content area and the slab holds all of it.
+ *  - The heading stands 32px higher than the board draws it: the slab's top is the menu bar's foot and the title's line begins there, with no room above it (the slab hangs from the bar), where the board draws its title lower.
+ *  - What the head holds under the title and what follows it stands between 18.6 and 25.4px higher than the board draws it: the slab is the title's line (0.95 of the display size) with 0.1em under it (11.2px at the display size), the room the title's ink needs (e2e/glass-layout.spec.ts holds the ink in the slab), so the head is shorter than the board's. The landmarks differ among themselves by up to 6.8px: that is the board's spacing between them and the build's, and every one of them rises alike with the slab's height.
  */
 const LOCKUP: Moves = {
-  title: { width: 19.6, height: -5.6, color: TEXT_HI },
-  lead: { y: 30.6 },
-  'email-label': { y: 33.6 },
-  email: { y: 33.0 },
-  send: { y: 31.0 },
-  'new-heading': { y: 30.6 },
-  'new-text': { y: 35.0 },
-  register: { y: 33.0 },
-  'stuck-heading': { y: 33.0 },
-  'stuck-text': { y: 37.4 },
-  reach: { y: 37.4 },
+  title: { y: -32, width: 19.6, height: -5.6, color: TEXT_HI },
+  lead: { y: -25.4 },
+  'email-label': { y: -22.4 },
+  email: { y: -23 },
+  send: { y: -25 },
+  'new-heading': { y: -25.4 },
+  'new-text': { y: -21 },
+  register: { y: -23 },
+  'stuck-heading': { y: -23 },
+  'stuck-text': { y: -18.6 },
+  reach: { y: -18.6 },
 };
 
 export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);
@@ -197,30 +198,34 @@ const phoneDrawn: BoardManifest = withMoves({
 }, {}, { 'Reach a person': SCALES_REACH_A_PERSON });
 
 /**
- * The title lockup on the phone (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the title leans on a slab that spans the width and holds its line with 0.3em of room above and below
- * (the phone's title is capped at 17vw, and wraps where the words are long), so what follows the head stands lower than the board draws it. Each move below is measured from this board's build before and after the lockup and is
+ * The title lockup on the phone (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the title leans on a slab that spans the width and holds its line with no room above it and 0.1em below it
+ * (the phone's title is capped at 17vw, and wraps where the words are long), so what follows the head stands higher than the board draws it. Each move below is the distance of this board's landmark from the build's, measured with the lockup as it stands, and is
  * added to the shift a landmark already has (e2e/board-moves.ts).
+ * The heading stands 20px higher than the board draws it: the slab's top is the menu bar's foot and its title line starts there.
  */
 const PHONE_LOCKUP: Moves = {
-  lead: { y: 14.2 },
-  'email-label': { y: 14.2 },
-  send: { y: 15.8 },
-  'new-heading': { y: 17.8 },
-  'new-text': { y: 21.4 },
-  register: { y: 20.4 },
+  title: { y: -20 },
+  lead: { y: -17.8 },
+  'email-label': { y: -17.8 },
+  send: { y: -16.2 },
+  'new-heading': { y: -14.2 },
+  'new-text': { y: -10.6 },
+  register: { y: -11.6 },
 };
 
 const PHONE_LOCKUP_REGISTER: Moves = {
-  lead: { y: 14.2 },
-  'email-label': { y: 14.2 },
-  'invite-label': { y: 15.8 },
+  title: { y: -20 },
+  lead: { y: -17.8 },
+  'email-label': { y: -17.8 },
+  'invite-label': { y: -16.2 },
 };
 
 const PHONE_LOCKUP_REACH_A_PERSON: Moves = {
-  'discord-label': { y: 17.5 },
-  discord: { y: 15.1 },
-  'email-label': { y: 14.1 },
-  email: { y: 13.7 },
+  title: { y: -20 },
+  'discord-label': { y: -14.5 },
+  discord: { y: -16.9 },
+  'email-label': { y: -17.9 },
+  email: { y: -18.3 },
 };
 
 export const phone: BoardManifest = withMoves(phoneDrawn, PHONE_LOCKUP, {'Register': PHONE_LOCKUP_REGISTER, 'Reach a person': PHONE_LOCKUP_REACH_A_PERSON});

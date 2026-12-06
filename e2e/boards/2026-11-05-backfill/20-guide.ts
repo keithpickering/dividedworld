@@ -53,15 +53,16 @@ const SCALES_CLASSES: Moves = {
 
 /**
  * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
- * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is measured from this board's build before and after the lockup and is added to the shift a landmark already has
+ * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is the distance of this board's landmark from the build's, measured with the lockup as it stands, and is added to the shift a landmark already has
  * (e2e/board-moves.ts).
  *  - The heading is 20.4px wider (the lean's reach over its height); it is 5.6px shorter (the display role's 0.95 leading for the board's 1); it is drawn in the high text color.
- *  - What the head holds under the title and what follows it stands about 26px lower: the slab holds the title's line with 0.3em of room above and below it (33.6px at the display size), because the contrast measurement reads a line as its font's content area and the slab holds all of it.
+ *  - The heading stands 35px higher than the board draws it: the slab's top is the menu bar's foot and the title's line begins there, with no room above it (the slab hangs from the bar), where the board draws its title lower.
+ *  - What the head holds under the title and what follows it stands about 30.4px higher than the board draws it: the slab is the title's line (0.95 of the display size) with 0.1em under it (11.2px at the display size), the room the title's ink needs (e2e/glass-layout.spec.ts holds the ink in the slab), so the head is shorter than the board's.
  */
 const LOCKUP: Moves = {
-  title: { width: 20.4, height: -5.6, color: TEXT_HI },
-  lede: { y: 25.6 },
-  first: { y: 25.6 },
+  title: { y: -35, width: 20.4, height: -5.6, color: TEXT_HI },
+  lede: { y: -30.4 },
+  first: { y: -30.4 },
 };
 
 export default withMoves(withMoves(manifest, SCALES, { 'Classes': SCALES_CLASSES }), LOCKUP);
