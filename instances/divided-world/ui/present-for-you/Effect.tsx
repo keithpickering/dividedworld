@@ -1,17 +1,32 @@
 /**
- * Present For You's box (docs/plans/2026-11-27-season-two-cards-plan.md, Task 12; design sections 1.4, 6 and 9): a wrapped present drawn under the post's words, ribboned in the
- * Pepperoni ink, the same for every gift. It fills nothing: it is a small block after the words inside the content area, so no effect's frame is broken and nothing it holds covers a
+ * Present For You's box (docs/plans/2026-11-27-season-two-cards-plan.md, Task 12, and docs/plans/2026-12-05-present-renders-design.md, section 3): a rendered present (`Box.tsx`, the giver's paper and
+ * ribbon on a sprite sheet) drawn under the post's words. It fills nothing: it is a small block after the words inside the content area, so no effect's frame is broken and nothing it holds covers a
  * reader's controls. The words are drawn exactly as they would be without it.
  *
- * The post's author has an Open button. Pressing it asks the database to open the box (`openGift`) while a short unwrap plays (none under reduced motion); on the answer the box is gone
- * and the gift is the page's to read (it lands as the giver's play, which the open's answer carries and the thread's channel brings too). A refusal is said in the database's words under the button and the box stays.
- * An answer that never came back is not guessed at: the box's own open Act is read (`cardEnds`, #1269 F5), which says whether it opened and, if the gift could not land, why. A gift that
- * could not land is said in a line that stays while the page does. Every other reader sees the line "A present for {author}" and no control.
+ * The post's author has an Open button. Pressing it asks the database to open the box (`openGift`), and the box shakes for exactly as long as that request is out: no longer on a refusal, a lost
+ * answer or a read-back that finds the box still shut (it settles on its rest frame and the refusal is said as ever), and not at all in a moment, in History, for any other reader or under reduced motion.
+ * An answer that never came back is not guessed at: the box's own open Act is read (`cardEnds`, #1269 F5), which says whether it opened and what was inside; a read-back that finds it goes on as an answer would.
  *
- * Nothing acts in a moment or in History: the box is drawn as it was and has no button, whoever the reader is said to be. A box whose open or end is known (`CardPlay.opened`,
- * `reversed`) draws nothing at all. Privacy: nothing here is computed from what the box holds, which this screen never has.
+ * The answer opens the box. It plays its opening frames, the lid is thrown (`Lid.tsx`) and the burst goes off, read from the open Act's `inside` by `burstOf` and from nothing else: confetti (It's Curtains',
+ * thrown from the content area) for a sweet card and any gear, Steel Chair's puff from the box's mouth, clearing over 3 s, for a salty one, both for pepperoni, and a small gray fizzle for a gift that
+ * came back. Nothing in the unwrap is computed before the answer names what was inside: the shake and the box are the same whatever it holds, and the burst's flags are written by the answer. On the box's last frame it
+ * fades and the gift rises from where it stood (`Reveal`); the gift lands as the giver's play, which the open's answer carries and the thread's channel brings too. A gift that could not land is said in a line that
+ * stays while the page does. Every other reader sees the line "A present for {author}" and no control.
+ *
+ * Where it fills. The box fills nothing. The lid, the confetti and the fizzle are drawn on one layer placed over the content area (`placeLayer`, as the chairs' layer is: the slot is `position: relative` and
+ * the layer is absolutely placed in it, with no clip of its own), so the lid can leave the area through its top, which is the joke; the puff fills the content area border to border, in a thread and in a spun
+ * thread's ORIGIN box alike, because Steel Chair's `Puff` finds the area from the slot (`bodyOf`) and `place` is the post's own. All of it takes no pointer and is gone within seconds; only the opener has it.
+ *
+ * Nothing acts in a moment or in History: the box is drawn as it was and has no button, whoever the reader is said to be. A box whose open or end is known (`CardPlay.opened`, `reversed`) draws nothing at all.
+ * Privacy: this screen never holds what the box holds until the answer names it.
+ *
+ * Sounds (plan Task 9, design section 4), in the group `present-for-you`. The rattle loops for as long as a box's request is out (`unwrapping`, which the memory keeps: an effect starts it when one is and stops it when
+ * none is, and on unmount, so a refusal, a lost answer and a remount each leave exactly one loop or none). The answer's sounds are played once, by `finish`, which an answer reaches once: the pop as the lid leaves, then
+ * the ta-da with confetti, the extinguisher's hiss with the puff, the fizzle with a fizzle. A remount plays none again. Motion does not decide them: reduced motion shows no shake, lid or burst, and the game's sound settings
+ * alone decide whether these sound, as It's Curtains' do.
  */
-import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useSound } from '../../../../engine/ui/audio/sound.ts';
+import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ThreadCtx } from '../../../../engine/ui/thread/context.ts';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
@@ -23,12 +38,27 @@ import { faceOf, withCardEconomy } from '../../../../engine/ui/cards/faces.ts';
 import { Postcard } from '../../../../engine/ui/cards/Postcard.tsx';
 import { CARD_GONE_WHY } from '../../../../engine/ui/cards/marks.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
+import { bodyBox, bodyOf, placeLayer } from '../../../../engine/ui/cards/body.ts';
 import { RefusalLine } from '../../../../engine/ui/glass/RefusalLine.tsx';
-import { memoryOf, remember, type Entry, type Inside } from './memory.ts';
+import { DEFAULT_WRAP, paperOf, ribbonOf, type Wrapping } from '../../cards/present-wrapping.ts';
+import { presentForYou } from '../../cards/present-for-you.ts';
+import { confettiPieces, seedOf, throwConfetti } from '../its-curtains/confetti.ts';
+import { TUNING } from '../its-curtains/tuning.ts';
+import { Puff } from '../steel-chair/Puff.tsx';
+import manifest from './art/manifest.json';
+import { burstOf, type Did } from './burst.ts';
+import { Box } from './Box.tsx';
+import { Lid } from './Lid.tsx';
+import { memoryOf, remember, type Entry, type Geo, type Inside } from './memory.ts';
 import './present.css';
 
-/** How long the unwrap plays, ms. The same wait is the box's whole open under motion; under reduced motion there is none. */
-export const UNWRAP_MS = 700;
+/** How long the box fades under the gift once it has opened, ms (the `is-fading` animation in present.css). */
+export const FADE_MS = 300;
+/** How long a puff takes to clear after its hold, ms: a salty gift's billow fades into what it set off, where the extinguisher's takes 4 s. */
+export const PUFF_FADE_MS = 3000;
+/** The rattle fades out over this long, ms, when the request ends. */
+const RATTLE_FADE_MS = 150;
+const SOUND_GROUP = { group: 'present-for-you' } as const;
 
 export const STATE_YOURS = 'A present for you';
 export const ENDS_YOURS = 'Ends when you open it.';
@@ -44,28 +74,14 @@ const gotGear = (name: string): string => `You got ${endingSentence(name)} It's 
 /* A card that left the game while in the box went nowhere: card_leaves had already refunded or renamed the giver's copy (0463), so the line says only that. */
 const returnedWords = (why: string | null, giver: string): string => why === CARD_GONE_WHY ? 'It held a card that has left the game.' : `It could not land${why ? `: ${why}` : ''}. It went back to ${giver}'s hand.`;
 
+/** The wrapping a box was played with, or the default where its configuration is refused. */
+const wrappingOf = (config: unknown): Wrapping => { const v = presentForYou.validateConfig?.(config); return v !== undefined && v.ok ? v.value : DEFAULT_WRAP; };
+
 /** What an open came to: the gift landed, or went back with the words the refusal used. */
-type Outcome = { readonly did: 'landed' | 'returned' | 'given'; readonly why: string | null };
+type Outcome = { readonly did: Did; readonly why: string | null };
 /** What a given box held, as the open Act names it. */
 const insideOf = (v: unknown): Inside | null => { const o = v as Record<string, unknown> | null; return o && typeof o.card === 'string' ? { card: o.card, ...(typeof o.became === 'string' ? { became: o.became } : {}) } : o && typeof o.gear === 'string' ? { gear: o.gear } : null; };
 const outcomeOf = (payload: Readonly<Record<string, unknown>>): Outcome => ({ did: payload.did === 'returned' ? 'returned' : payload.did === 'given' ? 'given' : 'landed', why: typeof payload.why === 'string' && payload.why !== '' ? payload.why : null });
-
-/** The wrapped box, small enough to sit under a line of words: a body, a lid, a ribbon and a bow, all of the card's ink. */
-function Box() {
-  return (
-    <svg className="dw-present-art" viewBox="0 0 96 72" aria-hidden="true" focusable="false">
-      <rect className="dw-present-body" x="10" y="32" width="76" height="36" rx="3" />
-      <g className="dw-present-lid">
-        <rect className="dw-present-top" x="5" y="22" width="86" height="14" rx="3" />
-        <rect className="dw-present-ribbon" x="42" y="22" width="12" height="14" />
-        <ellipse className="dw-present-bow" cx="38" cy="16" rx="12" ry="7" transform="rotate(-20 38 16)" />
-        <ellipse className="dw-present-bow" cx="58" cy="16" rx="12" ry="7" transform="rotate(20 58 16)" />
-        <circle className="dw-present-knot" cx="48" cy="19" r="5" />
-      </g>
-      <rect className="dw-present-ribbon" x="42" y="36" width="12" height="32" />
-    </svg>
-  );
-}
 
 /**
  * What a given box held, lifting out of it: the card's face or the gear's default view, placed against the box where it sat. It fills nothing. Under reduced motion it is shown at once, with no lift.
@@ -85,11 +101,14 @@ function Reveal({ inside, lift }: { readonly inside: Inside; readonly lift: bool
   return <span className={`dw-present-reveal${lift ? ' is-lifting' : ''}`} aria-hidden="true">{picture}</span>;
 }
 
-export function PresentEffect({ post, plays, reader, moment, still, show, met, nameOf, children }: EffectProps) {
+export function PresentEffect({ post, plays, reader, moment, still, show, met, nameOf, place, children }: EffectProps) {
   const { api, instance } = useKayfa();
   /* Where a thread keeps its plays: absent outside one (a story's lone post), where the page's own read brings the gift. */
   const thread = useContext(ThreadCtx);
   const reduced = useMotionReduced();
+  const sound = useSound();
+  const soundNow = useRef(sound);
+  soundNow.current = sound;
   /* The boxes this screen has seen opened, whose place the page's own read has not yet taken, and the words under each box's button. */
   const { session } = usePlayer();
   const memory = memoryOf(api, session.account);
@@ -97,13 +116,20 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
   /* This post's boxes' entries only: another post's box, and what became of it, is not drawn here. */
   const mine = (id: Id): Entry | undefined => { const e = boxes.get(id); return e !== undefined && e.post === post.id ? e : undefined; };
   const setUnwrapping = (box: Id, to: boolean): void => remember(memory, box, post.id, (was) => ({ ...was, unwrapping: to }));
+  /* Whether a box of this post is out (the request) or playing its open: its Open is off until it settles. */
+  const busy = (id: Id): boolean => { const e = mine(id); return e !== undefined && (e.unwrapping || e.opening !== null); };
   const [problem, setProblem] = useState<{ readonly box: Id; readonly words: string } | null>(null);
   /* A box this screen opened leaves its place: focus goes to the line that says what became of it, so a keyboard or screen reader reader is not dropped on the page. */
   const said = useRef<HTMLDivElement>(null);
   /* Each box's own Open, so a refusal puts focus back on the box it came from. */
   const buttons = useRef(new Map<Id, HTMLButtonElement>());
+  /* Each box's own element, so its sprite can be measured, and the slot and the layer over the content area the lid, the confetti's origin and the fizzle are measured against and drawn on. */
+  const asides = useRef(new Map<Id, HTMLElement>());
+  const slot = useRef<HTMLDivElement>(null);
+  const layer = useRef<HTMLDivElement>(null);
   const entries = [...boxes].filter(([, e]) => e.post === post.id);
-  const outcomes = entries.flatMap(([box, e]) => (e.said === null ? [] : [{ box, words: e.said, inside: e.inside }]));
+  /* What became of a box is said once the box has opened: its line and the gift rising wait for the open's last frame (a box opening is still drawn). */
+  const outcomes = entries.flatMap(([box, e]) => (e.said === null || e.opening === 'open' ? [] : [{ box, words: e.said, inside: e.inside }]));
   const moved = entries.some(([, e]) => e.moved);
 
   /* A box the page's own plays report opened has no more to remember but a returned gift's words. */
@@ -117,9 +143,11 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* A box heard opened is still drawn while this screen's own open of it plays out (its unwrap), and goes with it. */
-  const live: readonly CardPlay[] = plays.filter((p) => (!p.opened || mine(p.id)?.unwrapping === true) && !p.reversed && mine(p.id)?.gone !== true);
   const author = nameOf(post.character);
   const acts = reader.author && moment === null && !still;
+  /* Only the opener's own screen plays an open: a moment, History and every other reader see the box at rest. */
+  const playing = (id: Id): boolean => acts && mine(id)?.opening != null;
+  const live: readonly CardPlay[] = plays.filter((p) => (!p.opened || mine(p.id)?.unwrapping === true || playing(p.id)) && !p.reversed && mine(p.id)?.gone !== true);
   const shown = live.length > 0;
 
   /* The box is over: it goes after the unwrap, and a gift that went back says so. */
@@ -133,15 +161,29 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
   const finish = (play: CardPlay, outcome: Outcome, inside: Inside | null = null) => {
     const given = outcome.did === 'given';
     const line = outcome.did === 'returned' ? returnedWords(outcome.why, nameOf(play.caster)) : given ? givenWords(inside) : LANDED;
-    remember(memory, play.id, post.id, (was) => ({ ...was, said: line, inside: given ? inside : null }));
+    /* The burst is read from the open Act's inside and the outcome, here and nowhere else; under reduced motion there is none, and the box goes with the answer. */
+    const burst = burstOf(outcome.did, inside, instance.cards);
+    remember(memory, play.id, post.id, (was) => ({
+      ...was, said: line, inside: given ? inside : null, unwrapping: false,
+      ...(reduced ? { gone: true, moved: true } : { opening: 'open' as const, lid: true, confetti: burst === 'confetti' || burst === 'both', smoke: burst === 'smoke' || burst === 'both', fizzle: burst === 'fizzle' }),
+    }));
+    /* The rattle stops with `unwrapping` (above); the pop plays as the lid leaves, then the burst's own sound. Once per answer: this is reached once per open, and a remount does not reach it. */
+    const s = soundNow.current;
+    void s.play('present-for-you.pop', SOUND_GROUP);
+    if (burst === 'confetti' || burst === 'both') void s.play('its-curtains.tada', SOUND_GROUP);
+    if (burst === 'smoke' || burst === 'both') void s.play('steel-chair.extinguisher-hiss', SOUND_GROUP);
+    if (burst === 'fizzle') void s.play('present-for-you.fizzle', SOUND_GROUP);
     setProblem(null);
-    /* Not cleared with this effect: the timer only writes to the memory, which whichever effect is mounted then reads. */
-    const done = () => { if (memory.boxes.has(play.id)) remember(memory, play.id, post.id, (was) => ({ ...was, gone: true, unwrapping: false, moved: true })); };
-    if (reduced) done(); else setTimeout(done, UNWRAP_MS);
+  };
+  /* The box's last opening frame: it fades under the gift, and is gone after. Not cleared with this effect: the timer only writes to the memory, which whichever effect is mounted then reads. */
+  const opened = (play: CardPlay) => {
+    if (mine(play.id)?.opening !== 'open') return;
+    remember(memory, play.id, post.id, (was) => ({ ...was, opening: 'fade' }));
+    setTimeout(() => { if (memory.boxes.has(play.id)) remember(memory, play.id, post.id, (was) => ({ ...was, gone: true, opening: null, moved: true })); }, FADE_MS);
   };
 
   const open = async (play: CardPlay) => {
-    if (!acts || mine(play.id)?.unwrapping === true) return;
+    if (!acts || busy(play.id)) return;
     setProblem(null);
     setUnwrapping(play.id, true);
     let answer;
@@ -151,7 +193,7 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
       if (answer.value.gift) thread?.plays.add([answer.value.gift]);
       const did = outcomeOf({ did: answer.value.did, why: answer.value.why });
       /* What was inside comes with the answer, from the open Act it carries; only an open whose answer was lost is read back (below). */
-      finish(play, did, did.did === 'given' ? answer.value.inside : null);
+      finish(play, did, answer.value.inside);
       return;
     }
     if (answer !== undefined && !answer.uncertain) { setUnwrapping(play.id, false); setProblem({ box: play.id, words: answer.error }); return; }
@@ -175,6 +217,39 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
     said.current.focus();
     for (const [box, e] of entries) if (e.moved) remember(memory, box, post.id, (was) => ({ ...was, moved: false }));
   }, [moved]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* The box's parts, in the content area's px: where it is drawn and where its mouth is. The area is the post's content area (a post's body, or an ORIGIN box's), or the slot where there is none. */
+  const measure = (id: Id): { readonly area: HTMLElement; readonly geo: Geo } | null => {
+    const host = slot.current, sprite = asides.current.get(id)?.querySelector('.dw-present-sprite');
+    if (!host || !sprite) return null;
+    const body = bodyOf(host), at = bodyBox(host, body), s = sprite.getBoundingClientRect(), h = host.getBoundingClientRect();
+    const left = s.left - h.left - at.left, top = s.top - h.top - at.top, scale = s.width / manifest.frame.w;
+    return { area: body ?? host, geo: { area: { width: at.w, height: at.h }, drawn: { left, top, width: s.width }, spout: { x: left + manifest.mouth.x * scale, y: top + manifest.mouth.y * scale } } };
+  };
+  /* The layer follows the content area (the chairs' layer is placed the same way). */
+  useLayoutEffect(() => { if (layer.current && slot.current) placeLayer(layer.current, bodyBox(slot.current, bodyOf(slot.current))); });
+  /* An open begins: where the box is drawn is measured once, the confetti is thrown once, and the flags that say so are written first, so the remount the gift's landing causes finds them already kept. */
+  useEffect(() => {
+    for (const [id] of entries) {
+      const e = memory.boxes.get(id);
+      const play = plays.find((p) => p.id === id);
+      if (e === undefined || e.opening !== 'open' || e.geo !== null || !acts || !play) continue;
+      const found = measure(id);
+      if (found === null) continue;
+      remember(memory, id, post.id, (was) => ({ ...was, geo: found.geo }));
+      if (e.confetti) {
+        const wrapping = wrappingOf(play.config);
+        throwConfetti(found.area, confettiPieces(seedOf(id), { w: found.geo.area.width, h: found.geo.area.height }, [paperOf(wrapping.paper).hex, ribbonOf(wrapping.ribbon).hex, TUNING.confetti.gold, TUNING.confetti.white]));
+      }
+    }
+  });
+  /* The rattle: one loop while a box of this post has its request out, fading out when none has and on unmount. A remount (the gift's landing) stops this one and starts the next, so one is ever looping. */
+  const rattling = entries.find(([, e]) => e.unwrapping)?.[0] ?? null;
+  useEffect(() => {
+    if (rattling === null) return;
+    const h = soundNow.current.loop('present-for-you.rattle', { ...SOUND_GROUP, id: rattling });
+    h.setGain(1);
+    return () => h.stop(RATTLE_FADE_MS);
+  }, [rattling]);
   const openRef = useRef(open);
   openRef.current = open;
   const first = live[0];
@@ -195,15 +270,28 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
   return (
     <>
       {children}
-      <div className="dw-present-slot">
+      <div className="dw-present-slot" ref={slot}>
+        <div className="dw-present-layer" ref={layer} data-kb-effect-ink="" aria-hidden="true">
+          {entries.map(([id, e]) => {
+            const play = plays.find((p) => p.id === id);
+            if (!acts || !play || e.geo === null) return null;
+            return (
+              <span key={id}>
+                {e.lid && <Lid wrapping={wrappingOf(play.config)} play={id} area={e.geo.area} drawn={e.geo.drawn} onDone={() => remember(memory, id, post.id, (was) => ({ ...was, lid: false }))} />}
+                {e.fizzle && <span className="dw-present-fizzle" style={{ left: `${e.geo.spout.x}px`, top: `${e.geo.spout.y}px` }} onAnimationEnd={() => remember(memory, id, post.id, (was) => ({ ...was, fizzle: false }))} />}
+              </span>
+            );
+          })}
+        </div>
+        {slot.current && entries.map(([id, e]) => (acts && e.smoke && e.geo !== null ? <Puff key={id} host={slot.current!} place={place} spout={e.geo.spout} fadeMs={PUFF_FADE_MS} done={() => remember(memory, id, post.id, (was) => ({ ...was, smoke: false }))} /> : null))}
         {live.map((play) => (
-          <aside key={play.id} className={`dw-present${mine(play.id)?.unwrapping === true ? ' is-unwrapping' : ''}`} aria-label={acts ? STATE_YOURS : forWords(author)}>
-            <Box />
+          <aside key={play.id} ref={(el) => { if (el) asides.current.set(play.id, el); else asides.current.delete(play.id); }} className={`dw-present${mine(play.id)?.opening === 'fade' && acts ? ' is-fading' : ''}`} aria-label={acts ? STATE_YOURS : forWords(author)}>
+            <Box wrapping={wrappingOf(play.config)} state={!acts ? 'rest' : mine(play.id)?.opening != null ? 'open' : mine(play.id)?.unwrapping === true ? 'shake' : 'rest'} onOpened={mine(play.id)?.opening === 'open' ? () => opened(play) : undefined} />
             <div className="dw-present-words">
               <p className="dw-present-line">{acts ? STATE_YOURS : forWords(author)}</p>
               {acts && <p className="dw-present-note">{OPEN_NOTE}</p>}
               {acts && (
-                <button type="button" className="dw-present-open" ref={(el) => { if (el) buttons.current.set(play.id, el); else buttons.current.delete(play.id); }} disabled={mine(play.id)?.unwrapping === true} onClick={() => void open(play)} aria-describedby={problem?.box === play.id ? `${play.id}-present-problem` : undefined}>Open</button>
+                <button type="button" className="dw-present-open" ref={(el) => { if (el) buttons.current.set(play.id, el); else buttons.current.delete(play.id); }} disabled={busy(play.id)} onClick={() => void open(play)} aria-describedby={problem?.box === play.id ? `${play.id}-present-problem` : undefined}>Open</button>
               )}
               {problem?.box === play.id && <RefusalLine id={`${play.id}-present-problem`} className="dw-present-problem">{problem.words}</RefusalLine>}
             </div>

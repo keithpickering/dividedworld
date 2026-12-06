@@ -1626,6 +1626,10 @@ describe('Divided World\'s sounds', () => {
     { key: 'its-curtains.crash', file: 'its-curtains-crash.mp3', caption: 'Cymbal crash', ink: 'var(--kb-pepperoni)' },
     { key: 'its-curtains.whoosh', file: 'its-curtains-whoosh.mp3', caption: 'Curtain whooshes', ink: 'var(--kb-pepperoni)', level: 0.9 },
     { key: 'its-curtains.tada', file: 'its-curtains-tada.mp3', caption: 'Ta-da!', ink: 'var(--kb-pepperoni)', level: 0.9 },
+    /* Present For You's (docs/plans/2026-12-05-present-renders-plan.md, Task 9): its own three, beside the ta-da and the hiss it reuses. */
+    { key: 'present-for-you.rattle', file: 'present-rattle-loop.mp3', caption: 'Box rattling', ink: 'var(--kb-pepperoni)', loop: true },
+    { key: 'present-for-you.pop', file: 'present-pop.mp3', caption: 'Box pops open', ink: 'var(--kb-pepperoni)' },
+    { key: 'present-for-you.fizzle', file: 'present-fizzle.mp3', caption: 'Box fizzles', ink: 'var(--kb-pepperoni)' },
     { key: 'below-the-fold.open', file: 'below-the-fold-open.mp3', caption: 'Door creaks open', ink: 'var(--kb-salty)' },
     { key: 'below-the-fold.close', file: 'below-the-fold-close.mp3', caption: 'Door slams', ink: 'var(--kb-salty)' },
     { key: 'below-the-fold.slam', file: 'below-the-fold-slam.mp3', caption: 'Door slams', ink: 'var(--kb-salty)' },
@@ -1665,7 +1669,7 @@ describe('Divided World\'s sounds', () => {
     expect(keysOf('graffiti')).toEqual([...sponge].sort());
   });
 
-  test('there are exactly the fifty-two slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the fifty-five slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1674,7 +1678,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.ink, `${row.key}'s ink`).toBe(row.ink);
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
     }
-    expect(slots).toHaveLength(52);
+    expect(slots).toHaveLength(55);
   });
   test("the sponge's drag loop is one voice: its pitch glides over 20 ms and a plate rings under it", () => {
     const drag = slots.find((s) => s.key === 'sponge.drag')!;
