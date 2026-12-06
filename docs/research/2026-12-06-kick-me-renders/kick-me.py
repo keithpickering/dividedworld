@@ -3,7 +3,15 @@
 # Writes <out-dir>/{rest,kick1,kick2,kick3}-{shade,uv,tape,shadow}.webp (each a horizontal strip of frames), sheet.webp (the flat
 # cardboard with its lettering), soles.webp, splotches.webp, grain.webp and manifest.json. With --check it renders rest stage 1 directly with
 # the board textured by the flat sheet, composites the packed layers with the page's arithmetic and exits 1 when the mean difference is
-# above 6/255; --check --exposure 1 composites with the wrong factor, the check's red run. Needs `pip install bpy pillow` (Blender as a module).
+# above 6/255; --check --exposure 1 composites with the wrong factor, the check's red run. Needs `pip install bpy pillow` (Blender as a module)
+# and fonts/GloriaHallelujah.ttf beside this script (the sheet's lettering). What the proofs settled about the sign's geometry and light is in
+# README.md, "What the proofs settled".
+# Notes:
+#   --only rewrites the static files (sheet, soles, splotches, grain) too, and needs the out-dir's manifest.json from a full run (it keeps the
+#   other sheets' reach and the stages in it). The render is seeded (cycles seed 0, not animated), so a re-run on the same machine and bpy is repeatable.
+#   --check renders rest stage 1 only (a still, unrotated sign; no press, hang or torn tape) and writes its comparison image (the direct render on
+#   the left, the page's wrap on the right) to the system temp folder, printing the path; it writes nothing into <out-dir> but a scratch _tmp,
+#   removed on exit. Its red run, --check --exposure 1, and both means are recorded in the README. It does not exercise the kick frames.
 #
 # What a frame is: the sign (2 x 0.9 world units, 320 px wide) with its tape and its shadow on the post, in a frame the same for every sheet.
 #   shade   the sign as white matte board, lit, exposure -1 (the page multiplies by 2), straight alpha = coverage. Lossy WebP, lossless alpha.
@@ -13,7 +21,7 @@
 #   shadow  the sign's and tape's shadow on the post: black, alpha is the final strength (0.55 of the catcher's, baked in).
 # The page wraps the sheet: each pixel samples the sheet (bilinear, in linear light, at u*(w-1), (1-v)*(h-1)), times shade x 2, the shadow under,
 # the tape over, straight alpha in sRGB (paint.py's wrap).
-import bpy, bmesh, sys, os, io, json, math, time, shutil
+import bpy, bmesh, sys, os, io, json, math, time, shutil, atexit, tempfile
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from mathutils import Vector, Matrix
@@ -269,6 +277,7 @@ def pack_uv(uv, shade_a8):
 bpy.ops.wm.read_factory_settings(use_empty=True)
 s = bpy.context.scene
 s.render.engine = 'CYCLES'; s.cycles.device = 'CPU'; s.cycles.samples = SAMPLES; s.cycles.use_denoising = True
+s.cycles.seed = 0; s.cycles.use_animated_seed = False
 s.render.film_transparent = True
 s.view_settings.view_transform = 'Standard'; s.view_settings.look = 'None'
 s.render.image_settings.file_format = 'PNG'; s.render.image_settings.color_mode = 'RGBA'; s.render.image_settings.color_depth = '16'
@@ -493,6 +502,7 @@ def render(path, exposure=0.0, raw=False, samples=None, filt=1.5):
     s.render.filepath = path; bpy.ops.render.render(write_still=True); return read_png(path)
 
 TMP = os.path.join(OUT, '_tmp'); os.makedirs(TMP, exist_ok=True)
+atexit.register(shutil.rmtree, TMP, ignore_errors=True)               # also on a SystemExit (the frame-edge guard, --check)
 def render_frame(pose, tag, textured=None, uvmap=None):
     """The four layers of one pose, as float arrays (shade, uv, tape, shadow); textured: the check's board material instead."""
     Z = make_z(pose)
@@ -612,7 +622,8 @@ def self_check():
     m = Ar[..., 0] > 0.99
     d = np.abs(page[..., :3] - col)[m] * 255
     print(f'rest stage 1: mean {d.mean():.2f}/255, p99 {np.percentile(d, 99):.1f}, over {int(m.sum())} opaque pixels (composited with exposure {CHECK_EXPOSURE:g})')
-    Image.fromarray(np.concatenate([to8(np.where(Ar > 0.5, col, 0.5)), to8(np.where(page[..., 3:4] > 0.5, page[..., :3], 0.5))], 1)).save(os.path.join(OUT, '_check.png'))
+    Image.fromarray(np.concatenate([to8(np.where(Ar > 0.5, col, 0.5)), to8(np.where(page[..., 3:4] > 0.5, page[..., :3], 0.5))], 1)).save(CHECK_PNG := os.path.join(tempfile.gettempdir(), 'kick-me-check.png'))
+    print('comparison image:', CHECK_PNG)
     shutil.rmtree(TMP, ignore_errors=True)
     if d.mean() > 6: print('CHECK FAILED: a mean above 6/255'); sys.exit(1)
     print('CHECK OK: the mean is at or below 6/255'); sys.exit(0)

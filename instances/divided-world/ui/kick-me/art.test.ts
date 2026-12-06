@@ -24,6 +24,9 @@ interface Sprite { file: string; cell: Size; count: number; mask: string }
 interface Manifest {
   frame: Size;
   exposure: number;
+  border: number;
+  below: number;
+  stages: { box: { x: number; y: number; w: number; h: number } }[];
   sheets: Record<string, { frames: number; fps?: number; impact?: number; layers: string[] }>;
   sheet: { file: string; w: number; h: number };
   sprites: { soles: Sprite; splotches: Sprite; grain: { file: string; w: number; h: number } };
@@ -85,7 +88,7 @@ test('the manifest names the four sheets, the impact frames, the exposure and wh
   assert.equal(manifest.sheets['kick3']!.impact, 2);
   assert.equal(manifest.sheets['kick3']!.fps, 24);
   assert.equal(manifest.exposure, 2);
-  const m = manifest as unknown as { border: number; below: number; stages: { box: { x: number; y: number; w: number; h: number } }[] };
+  const m = manifest;
   assert.equal(m.stages.length, 4);
   assert.ok(m.border > 0 && m.border < manifest.frame.h, 'the border line is inside the frame');
   assert.ok(m.below > 0.3 && m.below < 1.2, `below is a share of the sign's width (${m.below})`);
@@ -95,10 +98,10 @@ test('the manifest names the four sheets, the impact frames, the exposure and wh
 test('the guard is red on a manifest that claims 9 kick1 frames, on a tape layer without alpha, and on art that is too big', () => {
   const nine: Manifest = { ...manifest, sheets: { ...manifest.sheets, kick1: { ...manifest.sheets['kick1']!, frames: 9 } } };
   const faults = artFaults(nine, readReal);
-  assert.equal(faults.length, 4, faults.join('\n'));
-  assert.match(faults[0]!, /^kick1-shade\.webp: is \d+ px wide, not \d+/u);
+  assert.ok(faults.length > 0 && faults.every((l) => l.startsWith('kick1-')), faults.join('\n'));
+  for (const layer of ['shade', 'uv', 'tape', 'shadow']) assert.ok(faults.some((l) => l.startsWith(`kick1-${layer}.webp: is `) && / px wide, not \d+/u.test(l)), `${layer}: ${faults.join('\n')}`);
   const swapped = artFaults(manifest, (f) => readReal(f === 'rest-tape.webp' ? 'rest-uv.webp' : f));
   assert.deepEqual(swapped.map((l) => l.replace(/ px wide.*$/u, '')).filter((l) => /has no alpha/u.test(l)), ['rest-tape.webp: has no alpha']);
   const fat = artFaults(manifest, (f) => Buffer.concat([readReal(f), Buffer.alloc(BUDGET)]));
-  assert.ok(fat.some((l) => /over the 921600 budget/u.test(l)), fat.join('\n'));
+  assert.ok(fat.some((l) => l.includes(`over the ${BUDGET} budget`)), fat.join('\n'));
 });

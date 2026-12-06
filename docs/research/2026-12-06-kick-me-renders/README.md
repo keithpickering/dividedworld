@@ -68,9 +68,22 @@ prototype of the page's painter). Its output is `instances/divided-world/ui/kick
 - **Sheet and sprites** (lossless): `sheet.webp` 800 x 360, kraft board and the lettering; `soles.webp` three 120 x 280 cells (a lugged work boot, a
   sneaker's wavy tread, a cleat's studs; the soles are 270 px long); `splotches.webp` six 96 x 96 cells; `grain.webp` 256 x 256, tiling, 32 gray levels.
   Soles and splotches are masks kept in the alpha channel (RGB white); the grain is gray. `manifest.json` says so.
-- **Manifest.** `frame`, `ppu`, `exposure` 2, `border`, `signWidth`, `below` and `above` (the lowest and highest reach of any sign or tape over every
-  frame, as a share of the sign's width, from the border line; `below` is 0.45), per-stage sign `box` (the pixel bounds of the rest frames), `sheets`,
-  `uv`, `shadow`, `sheet`, `sprites`, and `reach` (what `--only` needs to keep `below`).
+- **Manifest** (`manifest.json`, field by field; pixels are frame pixels, origin top left):
+  - `frame` `{w, h}`: one frame, 432 x 304, the same for every sheet. A sheet is `frames` x `frame.w` wide.
+  - `ppu`: 160 pixels per world unit. `signWidth` 320 and `signHeight` 144 are the flat sign's size in pixels.
+  - `border`: the row of the border line (112). The flat sign's middle is on it. `center`: the column of the sign's middle (216).
+  - `stages[k].box` `{x, y, w, h}`: the bounding box of the shade layer's coverage (alpha above zero) in `rest` frame k, so the sign without its
+    tape or shadow, as rotated and crumpled at that stage.
+  - `sheets.{rest,kick1,kick2,kick3}`: `frames`, `layers` (shade, uv, tape, shadow); the kicks also `fps` (24) and `impact`, the 0-based frame index
+    of the hit (2), at which the page shows the new print.
+  - `below` and `above`: how far the lowest and highest sign or tape pixel of any frame of any sheet reaches below and above row `border`, as a
+    share of `signWidth` (0.45 and 0.231). The content area's top padding grows by `below`.
+  - `exposure`: 2, the factor the page multiplies the shade by. `uv`, `shadow`: how they are packed and used (as above).
+  - `sheet` `{file, w, h}`: the flat sheet, 800 x 360.
+  - `sprites.soles` and `sprites.splotches` `{file, cell {w, h}, count, mask}`: strips of `count` cells of that size, 3 of 120 x 280 and 6 of 96 x 96;
+    `mask: "alpha"` means the mask is the alpha channel (RGB white). `soles` also has `length` (270, the sole's length in the cell) and `names`.
+    `sprites.grain` `{file, w, h, mask: "gray", tiles}`: a 256 x 256 gray image that tiles.
+  - `reach`: each sheet's top and bottom pixel rows, kept so `--only` can recompute `below` and `above`.
 
 ### The self-check
 
@@ -85,7 +98,13 @@ mean difference over the opaque sign pixels and exits 1 above 6/255.
 
 ### Size
 
-The art is 882 KB, over the plan's 600 KB. The `uv` layer is lossless and 12 bits, and a rotated sign's coordinates are close to noise in their low bits
-(about 3 bits per covered pixel): `rest` 60 KB, `kick1` 49, `kick2` 94, `kick3` 264 for uv; shade, tape and shadow add about 330 KB, and the static files
-130 KB. `art.test.ts` holds 900 KB. Ways to get under 600 KB, none taken: draw the sign at 240 px wide (1.5x, about 45% less), quantize u and v to 11
+The art folder is 882,266 bytes, over the plan's 600 KB; `art.test.ts` holds it to 921,600 bytes (900 KiB), as the owner approved. The `uv` layer is lossless and 12 bits, and a rotated sign's coordinates are close to noise in their low bits
+(about 3 bits per covered pixel): `rest` 60 KB, `kick1` 49, `kick2` 94, `kick3` 264 for uv (467 KB); shade, tape and shadow add about 330 KB, and the static files
+130 KB (KB here is 1,000 bytes, the layer figures are approximate). `art.test.ts` holds 900 KB. Ways to get under 600 KB, none taken: draw the sign at 240 px wide (1.5x, about 45% less), quantize u and v to 11
 bits (about 20% less uv), or fewer frames.
+
+### Repeatability
+
+The script sets Cycles' seed to 0 and turns the animated seed off. Re-running `--only rest --samples 64` into a scratch folder (with the committed
+`manifest.json` copied in) on the same machine and bpy 5.3 gave `rest-{shade,uv,tape,shadow}.webp`, `sheet.webp`, `soles.webp`, `splotches.webp` and
+`grain.webp` byte-identical to the committed files. Another CPU or bpy build may differ in the denoised layers.
