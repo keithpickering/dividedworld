@@ -122,22 +122,31 @@ export function Toolbar() {
   const landed = outcome?.kind === 'landed' ? outcome.seq : 0;
   const here = `${location.path}${String(location.query) ? `?${String(location.query)}` : ''}`;
   useEffect(() => { if (landed > 0) pushRecent(safeStorage(), here); }, [landed]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [hovered, setHovered] = useState<string | null>(null);
+  /* The pointer and focus are tracked apart: the pointer wins while it is over a link, and focus shows otherwise. */
+  const [pointed, setPointed] = useState<string | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
+  const hovered = pointed ?? focused;
   useEffect(() => {
-    const over = (e: Event) => { const a = pageLink(e.target); if (a) setHovered(linkWords(a)); };
-    /* Moving to another element of the same link is not leaving it. */
-    const out = (e: Event) => {
-      const a = pageLink(e.target);
-      if (a && !a.contains((e as PointerEvent).relatedTarget as Node | null)) setHovered(null);
-    };
+    const make = (set: (v: string | null) => void) => ({
+      over: (e: Event) => { const a = pageLink(e.target); if (a) set(linkWords(a)); },
+      /* Moving to another element of the same link is not leaving it. */
+      out: (e: Event) => {
+        const a = pageLink(e.target);
+        if (a && !a.contains((e as PointerEvent).relatedTarget as Node | null)) set(null);
+      },
+    });
+    const p = make(setPointed);
+    const f = make(setFocused);
     const pairs: [string, (e: Event) => void][] = [
-      ['pointerover', over], ['focusin', over], ['pointerout', out], ['focusout', out],
+      ['pointerover', p.over], ['pointerout', p.out], ['focusin', f.over], ['focusout', f.out],
     ];
     for (const [type, fn] of pairs) document.addEventListener(type, fn);
     return () => { for (const [type, fn] of pairs) document.removeEventListener(type, fn); };
   }, []);
   const { protocol = '', host = '' } = globalThis.location ?? {};
   const origin = `${protocol}//${host}`;
+  /* A click's link is removed with its page and no leave event follows, so a new location drops both addresses. */
+  useEffect(() => { setPointed(null); setFocused(null); }, [here]);
 
   /* Read on every render, so the router's location change that causes one reads them again. */
   const entries = (globalThis as { navigation?: Navigator }).navigation;

@@ -241,6 +241,23 @@ describe('the toolbar', () => {
       move(r, idle);
       expect(status()).toBe('https://dw.example/t/3f2a9c1e…');
     });
+    test('the address is dropped when the route changes, since the link is gone and no leave event comes', () => {
+      const r = view(); page(links);
+      fireEvent.pointerOver(document.getElementById('in')!);
+      expect(status()).toBe('https://dw.example/t/3f2a9c1e…');
+      move(r, idle, '/b/general');
+      expect(status()).toContain('Done');
+    });
+    test('the pointer leaving a link leaves the focused one showing, and the pointer wins while it is over one', () => {
+      view(); page(links);
+      fireEvent.focusIn(document.getElementById('in')!);
+      fireEvent.pointerOver(document.getElementById('out')!);
+      expect(status()).toBe('https://other.example/x?y=1');
+      fireEvent.pointerOut(document.getElementById('out')!, { relatedTarget: document.body });
+      expect(status()).toBe('https://dw.example/t/3f2a9c1e…');
+      fireEvent.focusOut(document.getElementById('in')!, { relatedTarget: null });
+      expect(status()).toContain('Done');
+    });
     test('the refusal notice outranks a hover', () => {
       vi.useFakeTimers();
       view(); page(links);
