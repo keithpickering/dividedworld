@@ -10,8 +10,14 @@ const LIMIT = 10;
 
 export type RecentStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
-/** A path on this site: one leading slash, not the `//host` that a browser reads as another origin. */
-const isPath = (v: unknown): v is string => typeof v === 'string' && v.startsWith('/') && !v.startsWith('//');
+/**
+ * A path on this site: one leading slash, not the `//host` a browser reads as another origin, and no backslash (a
+ * browser reads `\` as `/`, so `/\host` is `//host`) and no control character.
+ */
+// eslint-disable-next-line no-control-regex
+const UNSAFE = /[\\\u0000-\u001f\u007f]/u;
+const isPath = (v: unknown): v is string =>
+  typeof v === 'string' && v.startsWith('/') && !v.startsWith('//') && !UNSAFE.test(v);
 
 /** The page's own storage, or null where reading the property throws or there is none. */
 export function safeStorage(): RecentStorage | null {
@@ -30,7 +36,10 @@ export function readRecent(storage: RecentStorage | null): string[] {
 
 export function pushRecent(storage: RecentStorage | null, path: string): void {
   if (!isPath(path)) return;
-  try { storage?.setItem(RECENT_KEY, JSON.stringify([path, ...readRecent(storage).filter((p) => p !== path)].slice(0, LIMIT))); } catch { /* storage refused: the list is a convenience */ }
+  try {
+    const next = [path, ...readRecent(storage).filter((p) => p !== path)].slice(0, LIMIT);
+    storage?.setItem(RECENT_KEY, JSON.stringify(next));
+  } catch { /* storage refused: the list is a convenience */ }
 }
 
 export function clearRecent(storage: RecentStorage | null): void {

@@ -21,14 +21,14 @@ describe('recent pages', () => {
     assert.equal(list.length, 10);
     assert.equal(list[0], '/p11');
   });
-  for (const [text] of [['["javascript:x"]'], ['{}'], ['"/a"'], ['not json'], ['["//evil.example/x"]'], ['["/a",3]'], [JSON.stringify(Array.from({ length: 11 }, (_, i) => `/${i}`))]] as const) {
+  for (const [text] of [['["javascript:x"]'], ['{}'], ['"/a"'], ['not json'], ['["//evil.example/x"]'], ['["/a",3]'], [JSON.stringify(['/\\evil.example'])], [JSON.stringify(['/a\u0001b'])], [JSON.stringify(['/a\u007fb'])], [JSON.stringify(Array.from({ length: 11 }, (_, i) => `/${i}`))]] as const) {
     test(`a poisoned stored value ${text.slice(0, 40)} reads as none`, () => {
       assert.deepEqual(readRecent(store(text)), []);
     });
   }
   test('a path that is not one is not pushed', () => {
     const s = store();
-    pushRecent(s, 'javascript:x'); pushRecent(s, '//evil.example/x');
+    pushRecent(s, 'javascript:x'); pushRecent(s, '//evil.example/x'); pushRecent(s, '/\\evil.example'); pushRecent(s, '/a\nb');
     assert.deepEqual(readRecent(s), []);
   });
   test('clear removes the key', () => {

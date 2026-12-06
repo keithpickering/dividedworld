@@ -47,7 +47,7 @@ describe('the Address', () => {
     view(); type('https://dw.example/c/5?a=b#h');
     expect(navigate).toHaveBeenCalledWith('/c/5?a=b');
   });
-  test.each([['https://other.example/x'], ['//evil.example/x'], ['javascript:alert(1)'], ['data:text/html,hi'], ['http://dw.example.evil.example/']])('%s is refused, the page is put back and the message goes up', (value) => {
+  test.each([['https://other.example/x'], ['//evil.example/x'], ['javascript:alert(1)'], ['data:text/html,hi'], ['http://dw.example.evil.example/'], ['/.//evil.example/a'], ['/\\evil.example']])('%s is refused, the page is put back and the message goes up', (value) => {
     view(); type(value);
     expect(navigate).not.toHaveBeenCalled();
     expect(refuse).toHaveBeenCalledWith('dw.example');
@@ -69,6 +69,23 @@ describe('the Address', () => {
     fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Enter' });
     expect(navigate).toHaveBeenCalledWith('/b/x?q=1');
     expect(screen.queryByRole('listbox')).toBeNull();
+  });
+  test('a choice returns focus to the Address', () => {
+    view();
+    fireEvent.click(screen.getByRole('button', { name: 'Recent pages' }));
+    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Enter' });
+    expect(document.activeElement).toBe(input());
+  });
+  test('an empty list holds one disabled option that Enter ignores', () => {
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+    view();
+    fireEvent.click(screen.getByRole('button', { name: 'Recent pages' }));
+    const options = screen.getAllByRole('option');
+    expect(options).toHaveLength(1);
+    expect(options[0]!.getAttribute('aria-disabled')).toBe('true');
+    expect(options[0]!.textContent).toBe('No pages yet');
+    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Enter' });
+    expect(navigate).not.toHaveBeenCalled();
   });
   test('a press outside closes it', () => {
     view();

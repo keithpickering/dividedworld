@@ -29,10 +29,16 @@ export function onThisHost(value: string): string | null {
   const origin = originOf();
   let url: URL;
   try { url = new URL(value.trim(), origin); } catch { return null; }
-  return url.origin === origin ? `${url.pathname}${url.search}` : null;
+  /* A path such as `/.//host/a` parses onto this origin but leaves `//host/a`, which reads as another origin later. */
+  if (url.origin !== origin || url.pathname.startsWith('//') || url.pathname.includes('\\')) return null;
+  return `${url.pathname}${url.search}`;
 }
 
-export function AddressField({ icon, dropIcon, onRefuse }: { readonly icon?: ReactNode; readonly dropIcon?: ReactNode; readonly onRefuse: (host: string) => void }) {
+export function AddressField({ icon, dropIcon, onRefuse }: {
+  readonly icon?: ReactNode;
+  readonly dropIcon?: ReactNode;
+  readonly onRefuse: (host: string) => void;
+}) {
   const { path, query } = useLocation();
   const navigate = useNavigate();
   const q = String(query);
@@ -44,6 +50,7 @@ export function AddressField({ icon, dropIcon, onRefuse }: { readonly icon?: Rea
   const root = useRef<HTMLFormElement>(null);
   const drop = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   const id = useId();
 
   const show = (at: boolean) => {
@@ -65,7 +72,8 @@ export function AddressField({ icon, dropIcon, onRefuse }: { readonly icon?: Rea
     if (to === null) { onRefuse(globalThis.location?.host ?? ''); return; }
     navigate(to);
   };
-  const choose = (to: string) => { setOpen(false); navigate(to); };
+  /* Choosing unmounts the focused list, so focus goes to the Address, where the opened page's address now shows. */
+  const choose = (to: string) => { setOpen(false); field.current?.focus(); navigate(to); };
 
   const onListKey = (e: KeyboardEvent) => {
     const last = recent.length - 1;
@@ -75,14 +83,14 @@ export function AddressField({ icon, dropIcon, onRefuse }: { readonly icon?: Rea
     else if (e.key === 'Home') { e.preventDefault(); setActive(0); }
     else if (e.key === 'End') { e.preventDefault(); setActive(Math.max(last, 0)); }
     else if (e.key === 'Enter') { e.preventDefault(); const to = recent[active]; if (to !== undefined) choose(to); }
-    else if (e.key === 'Tab') setOpen(false);
+    else if (e.key === 'Tab') setOpen(false); // Tab moves on naturally from the list's place after the ▾
   };
 
   return (
     <form ref={root} id="kb-tb-address-form" className="kb-tb-addr kb-tb-well" onSubmit={submit}>
       {icon}
       <input
-        id="kb-tb-url" aria-label="Address" spellCheck={false} autoComplete="off"
+        ref={field} id="kb-tb-url" aria-label="Address" spellCheck={false} autoComplete="off"
         value={typed ?? page}
         onFocus={(e) => { setTyped((t) => t ?? page); e.currentTarget.select(); }}
         onChange={(e) => setTyped(e.target.value)}
@@ -97,7 +105,9 @@ export function AddressField({ icon, dropIcon, onRefuse }: { readonly icon?: Rea
       {open ? (
         <ul ref={list} id={`${id}-list`} className="kb-tb-recent" role="listbox" aria-label="Recent pages" tabIndex={-1}
           aria-activedescendant={recent.length > 0 ? `${id}-o${active}` : undefined} onKeyDown={onListKey}>
-          {recent.length === 0 ? <li className="kb-tb-recent-empty" role="presentation">No pages yet</li> : recent.map((p, i) => (
+          {recent.length === 0 ? (
+            <li className="kb-tb-recent-empty" role="option" aria-disabled="true" aria-selected="false">No pages yet</li>
+          ) : recent.map((p, i) => (
             <li key={p} id={`${id}-o${i}`} role="option" aria-selected={i === active} className="kb-tb-recent-opt"
               onPointerEnter={() => setActive(i)} onClick={() => choose(p)}>{originOf()}{p}</li>
           ))}
