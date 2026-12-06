@@ -1329,10 +1329,12 @@ for (const [name, setup] of AXE) {
  */
 test('axe: target-size is let go only on the allowed selectors, and a small button outside them still fails', async ({ page }) => {
   await open(page, { plays: [{ card: 'console-slog', id: PLAY.slog }], neighbors: 1 });
+  /* Planted under the browser toolbar, not on it: the toolbar covers the window's top (design section 8), and axe passes over a target another element covers. */
   await page.evaluate(() => {
+    const top = (document.querySelector('.kb-tb')?.getBoundingClientRect().bottom ?? 0) + 4;
     for (const [cls, label, left] of [['planted-small', 'Planted small', 4], ['dw-ad-nt', 'Planted allowed', 12]] as const) {
       const b = document.createElement('button');
-      b.className = cls; b.setAttribute('aria-label', label); b.style.cssText = `position:fixed;top:4px;left:${left}px;width:10px;height:10px;padding:0;border:1px solid #000;background:#fff`;
+      b.className = cls; b.setAttribute('aria-label', label); b.style.cssText = `position:fixed;top:${top}px;left:${left}px;width:10px;height:10px;padding:0;border:1px solid #000;background:#fff`;
       document.body.append(b);
     }
   });
