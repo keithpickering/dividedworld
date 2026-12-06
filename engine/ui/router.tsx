@@ -14,6 +14,8 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type AnchorHTMLAttributes, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { failureKind } from './data/api.ts';
 import { LOAD_LIMIT_MS, readAhead } from './ahead.ts';
+import { clearRecent, safeStorage } from './frame/recent.ts';
+import { SPLASH_BOARD_KEY } from './frame/splash/stored.ts';
 
 export interface Location {
   readonly path: string;
@@ -774,7 +776,17 @@ export function useStop(): Router['stop'] {
 /** Tells the router whose session this is: a change empties every prefetch and every cached page. */
 export function useRouterAccount(id: string | null): void {
   const { setAccount } = useRouter();
-  useLayoutEffect(() => { setAccount(id); }, [id, setAccount]);
+  const before = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    /* Sign-out: what this device kept for the last player (recent pages, the splash's board flag) goes with them. */
+    if (before.current !== null && id === null) {
+      const storage = safeStorage();
+      clearRecent(storage);
+      try { storage?.removeItem(SPLASH_BOARD_KEY); } catch { /* storage refused */ }
+    }
+    before.current = id;
+    setAccount(id);
+  }, [id, setAccount]);
 }
 
 /** For `Routes`: what to draw, how to try again, and where to hand over the routes. */

@@ -83,3 +83,14 @@
   .kb-tb .kb-meter { width: 56px; }
   .kb-tb .kb-throbber { width: 32px; }
 }
+
+/* The Address's ▾ and its list of recent pages (AddressField). The list drops below the well, on the board's own tokens. */
+.kb-tb-addr { position: relative; }
+.kb-tb-drop { flex: none; height: 100%; width: 16px; padding: 0; border: 1px solid transparent; background: var(--kb-meter-face); color: inherit; font: inherit; line-height: 1; cursor: default; }
+.kb-tb-drop:hover, .kb-tb-drop:focus-visible { border-color: var(--kb-meter-hi) var(--kb-meter-lo) var(--kb-meter-lo) var(--kb-meter-hi); outline: none; }
+.kb-tb-drop:focus-visible { outline: 1px dotted currentColor; outline-offset: -3px; }
+.kb-tb-drop[aria-expanded='true'] { border-color: var(--kb-meter-lo) var(--kb-meter-hi) var(--kb-meter-hi) var(--kb-meter-lo); }
+.kb-tb-recent { position: absolute; top: 100%; left: -1px; right: -1px; z-index: 1; margin: 1px 0 0; padding: 0; list-style: none; background: var(--kb-bg); color: var(--kb-fg); border: 1px solid var(--kb-fg); max-height: 15em; overflow-y: auto; }
+.kb-tb-recent:focus { outline: none; }
+.kb-tb-recent-opt, .kb-tb-recent-empty { padding: 2px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
+.kb-tb-recent-opt[aria-selected='true'] { background: var(--kb-meter-fill); color: #fff; }

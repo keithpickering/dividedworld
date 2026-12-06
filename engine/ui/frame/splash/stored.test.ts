@@ -5,7 +5,7 @@
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseStored, SPLASH_TOKENS } from './stored.ts';
+import { parseStored, SPLASH_BOARD_KEY, SPLASH_TOKENS } from './stored.ts';
 
 function text(value: unknown, over: Record<string, unknown> = {}): string {
   return JSON.stringify({
@@ -53,4 +53,8 @@ describe('parseStored', () => {
     assert.equal(parseStored(null), null);
     assert.equal(parseStored('{nope'), null);
   });
+});
+
+test('the board flag key is the one the engine and the splash share', () => {
+  assert.equal(SPLASH_BOARD_KEY, 'kb-splash-board');
 });

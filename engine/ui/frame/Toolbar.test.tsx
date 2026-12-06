@@ -185,4 +185,45 @@ describe('the toolbar', () => {
     view();
     expect(screen.getByRole('textbox', { name: 'Address' })).toBeTruthy();
   });
+
+  describe('the Address in the toolbar', () => {
+    const status = () => document.querySelector('.kb-tb-status-text')!.textContent;
+    const refuseOne = () => {
+      const input = screen.getByRole('textbox', { name: 'Address' });
+      fireEvent.change(input, { target: { value: 'https://other.example/' } });
+      fireEvent.submit(input.closest('form')!);
+    };
+    afterEach(() => { vi.useRealTimers(); });
+
+    test('a refused address says why in the status pane for four seconds, then Done returns', () => {
+      vi.useFakeTimers();
+      view(); refuseOne();
+      expect(status()).toBe('Only dw.example can be opened here');
+      act(() => { vi.advanceTimersByTime(3999); });
+      expect(status()).toBe('Only dw.example can be opened here');
+      act(() => { vi.advanceTimersByTime(2); });
+      expect(status()).toContain('Done');
+    });
+    test('a load in progress outranks the message', () => {
+      const r = view(); refuseOne();
+      move(r, pending(`/t/${THREAD}`));
+      expect(status()).toMatch(/^Opening page/);
+    });
+    test('Go submits the Address form', () => {
+      view();
+      const input = screen.getByRole('textbox', { name: 'Address' });
+      fireEvent.change(input, { target: { value: '/search' } });
+      fireEvent.click(button('Go'));
+      expect(navigate).toHaveBeenCalledWith('/search');
+    });
+    test('a landed page is pushed to the recent pages, once per outcome', () => {
+      const m = new Map<string, string>();
+      vi.stubGlobal('localStorage', { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) });
+      const r = view();
+      move(r, { ...idle, outcome: { seq: 2, kind: 'landed' } }, '/b/general');
+      move(r, { ...idle, outcome: { seq: 2, kind: 'landed' } }, '/b/general');
+      move(r, { ...idle, outcome: { seq: 3, kind: 'failed' } }, '/b/other');
+      expect(JSON.parse(m.get('kb-recent')!)).toEqual(['/b/general', '/']);
+    });
+  });
 });

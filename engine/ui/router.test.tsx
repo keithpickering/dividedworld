@@ -762,6 +762,33 @@ describe('an account change while a page is shown or opening', () => {
     expect(window.location.pathname).toBe('/t/a');
     expect(navigation.pending).toBeNull();
   });
+  describe('sign-out', () => {
+    const keys = ['kb-recent', 'kb-splash-board'];
+    beforeEach(() => { for (const k of keys) localStorage.setItem(k, '1'); localStorage.setItem('kb-keep', '1'); });
+    afterEach(() => { for (const k of [...keys, 'kb-keep']) localStorage.removeItem(k); });
+
+    test('the account going to null clears the recent pages and the board flag, and nothing else', () => {
+      const view = mount(manualLoader().load, { account: 'p1' });
+      expect(localStorage.getItem('kb-recent')).toBe('1');
+      view.setAccount(null);
+      expect(localStorage.getItem('kb-recent')).toBeNull();
+      expect(localStorage.getItem('kb-splash-board')).toBeNull();
+      expect(localStorage.getItem('kb-keep')).toBe('1');
+    });
+    test('the first account and a change between accounts clear nothing', () => {
+      const view = mount(manualLoader().load, { account: null });
+      view.setAccount('p1');
+      view.setAccount('p2');
+      expect(localStorage.getItem('kb-recent')).toBe('1');
+      expect(localStorage.getItem('kb-splash-board')).toBe('1');
+    });
+    test('a storage that throws does not break sign-out', () => {
+      const view = mount(manualLoader().load, { account: 'p1' });
+      const spy = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new Error('no'); });
+      expect(() => view.setAccount(null)).not.toThrow();
+      spy.mockRestore();
+    });
+  });
   test('the first account the router hears of drops the prefetches made before it was known', () => {
     const { load, calls } = manualLoader();
     const routes: Route[] = [{ path: '/', render: () => <Index /> }, { path: '/t/:id', load, render: (p, doc) => <p>thread {p.id}: {String(doc)}</p> }];

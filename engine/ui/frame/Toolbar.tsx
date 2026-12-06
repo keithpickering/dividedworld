@@ -10,11 +10,15 @@
  * browser has one, read again each time the router's location changes; without it both stay enabled. Stop is enabled
  * only while a click's load is out (`phase === 'opening'`). The meter's markup is what `Loading` drew, class names and
  * all, so the tests that find it keep finding it. The status words say `Opening page` and `Waiting for` with the
- * address of the page, its path shortened as the banner's was, and a single trailing ellipsis. The Address here is a
- * read-only field showing the page's address; its behavior is Task 6's.
+ * address of the page, its path shortened as the banner's was, and a single trailing ellipsis. The Address is
+ * AddressField's. Each landed page's path and query is pushed to the recent pages. A refused typed address puts
+ * `Only ${host} can be opened here` in the status pane for 4 seconds: it outranks `Done`, and a load in progress
+ * (`Opening page`, `Waiting for`) outranks it, since that is what the page is really doing.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { useLocation, useNavigate, useRouterInternals, useStop } from '../router.tsx';
+import { useLocation, useNavigate, useNavigation, useRouterInternals, useStop } from '../router.tsx';
+import { AddressField } from './AddressField.tsx';
+import { pushRecent, safeStorage } from './recent.ts';
 import { shortenPath } from './address.ts';
 import { useMeter } from './meter.ts';
 import { Throbber } from './Throbber.tsx';
@@ -61,13 +65,6 @@ const usable = (b: HTMLButtonElement) => !b.disabled && shown(b);
 
 type Navigator = { readonly canGoBack: boolean; readonly canGoForward: boolean };
 
-function usePageAddress(): string {
-  const { path, query } = useLocation();
-  const { protocol = '', host = '' } = globalThis.location ?? {};
-  const q = String(query);
-  return `${protocol}//${host}${path}${q ? `?${q}` : ''}`;
-}
-
 function useOnline(): boolean {
   const [online, setOnline] = useState(() => globalThis.navigator?.onLine ?? true);
   useEffect(() => {
@@ -81,6 +78,7 @@ function useOnline(): boolean {
 }
 
 const ADDRESS_FORM = 'kb-tb-address-form';
+const NOTICE_MS = 4000;
 
 export function Toolbar() {
   const meter = useMeter();
@@ -89,7 +87,19 @@ export function Toolbar() {
   const stop = useStop();
   const { retry } = useRouterInternals();
   const online = useOnline();
-  const address = usePageAddress();
+  const { outcome } = useNavigation();
+  const [notice, setNotice] = useState<string | null>(null);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(noticeTimer.current), []);
+  const refuse = useCallback((host: string) => {
+    setNotice(`Only ${host} can be opened here`);
+    clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setNotice(null), NOTICE_MS);
+  }, []);
+  /* Each landed page is pushed, once per outcome (the seq rises with every one). */
+  const landed = outcome?.kind === 'landed' ? outcome.seq : 0;
+  const here = `${location.path}${String(location.query) ? `?${String(location.query)}` : ''}`;
+  useEffect(() => { if (landed > 0) pushRecent(safeStorage(), here); }, [landed]); // eslint-disable-line react-hooks/exhaustive-deps
   const { protocol = '', host = '' } = globalThis.location ?? {};
   const origin = `${protocol}//${host}`;
 
@@ -160,19 +170,15 @@ export function Toolbar() {
         </button>
       </div>
       <span className="kb-tb-sep kb-tb-hide-sm" aria-hidden="true" />
-      {/* Task 6 gives the Address its behavior; until then it shows the page's address and takes no edits. */}
       <label className="kb-tb-addr-label kb-tb-hide-md" htmlFor="kb-tb-url">Address</label>
-      <form id={ADDRESS_FORM} className="kb-tb-addr kb-tb-well" onSubmit={(e) => e.preventDefault()}>
-        {ICON.page}
-        <input id="kb-tb-url" aria-label="Address" readOnly spellCheck={false} autoComplete="off" value={address} />
-      </form>
+      <AddressField icon={ICON.page} onRefuse={refuse} />
       <button className="kb-tb-btn kb-tb-hide-sm" type="submit" form={ADDRESS_FORM} aria-label="Go">
         {ICON.go}<span className="kb-tb-label" aria-hidden="true">Go</span>
       </button>
       <span className="kb-tb-sep kb-tb-hide-sm" aria-hidden="true" />
       <span className="kb-tb-status kb-tb-well">
         <span className="kb-tb-status-text" aria-hidden="true">
-          {words !== null ? words.replace(/…?$/u, '…') : <>{ICON.done}Done</>}
+          {words !== null ? words.replace(/…?$/u, '…') : notice !== null ? notice : <>{ICON.done}Done</>}
         </span>
         <span className="kb-meter" role="progressbar" aria-label="Loading the page" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(meter.value)}>
           <span className="kb-meter-fill" style={{ width: `${meter.value}%` }} />

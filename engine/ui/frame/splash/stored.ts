@@ -5,6 +5,9 @@
  */
 export const SPLASH_KEY = 'kb-splash';
 
+/** The flag that the last page was a board page, so the splash can draw the toolbar's layout; sign-out removes it. */
+export const SPLASH_BOARD_KEY = 'kb-splash-board';
+
 export const SPLASH_TOKENS = [
   '--kb-page-bg',
   '--kb-fg',
