@@ -24,7 +24,7 @@ import { kickMe } from '../../../cards/kick-me.ts';
 import { KickMeEffect, LETTERS, LETTER_SCALE, LETTER_Y, MARKER, SIGN_H, SIGN_W, STROKES } from '../../kick-me/Effect.tsx';
 import { ui } from './ui.ts';
 
-vi.mock('../../kick-me/sheets.ts', () => ({ signFrames: vi.fn(async () => null), releaseFrames: vi.fn() }));
+vi.mock('../../kick-me/sheets.ts', () => ({ signFrames: vi.fn(async () => null), releaseFrames: vi.fn(), impactPoint: vi.fn(async () => null) }));
 
 const post = { id: 'p1', character: 'c1', kind: 'post', thread: 't1', targetActId: null, seq: 1, createdAt: '2026-10-29T12:00:00Z', payload: { body: 'hi' }, currentPayload: { body: 'hi' }, editedAt: null } as unknown as Act;
 const FAR = '2099-01-01T00:00:00Z';
