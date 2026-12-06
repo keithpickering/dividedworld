@@ -112,7 +112,7 @@ const reasonWords = (reason: string, params: Readonly<Record<string, number | st
  * color literal, tools/check-ui-tokens.mjs): a test reads which theme and mode a miniature was drawn from by the `page` and `banner` labels.
  */
 const previewTokens = (page: string, banner: string, buttonCase = 'lowercase'): Record<string, string> => Object.fromEntries([
-  ...['--kb-fg', '--kb-link', '--kb-grid', '--kb-frame', '--kb-logo-fg', '--kb-nav-bg', '--kb-nav-fg', '--kb-head-bg', '--kb-head-fg', '--kb-row-1', '--kb-row-2', '--kb-row-3', '--kb-button-bg', '--kb-button-edge', '--kb-button-fg', '--kb-radius', '--kb-font-heading'].map((t) => [t, `test${t}`]),
+  ...['--kb-fg', '--kb-link', '--kb-grid', '--kb-frame', '--kb-logo-fg', '--kb-nav-bg', '--kb-nav-fg', '--kb-head-bg', '--kb-head-fg', '--kb-row-1', '--kb-row-2', '--kb-row-3', '--kb-button-bg', '--kb-button-edge', '--kb-button-fg', '--kb-button-create-bg', '--kb-button-create-edge', '--kb-button-create-fg', '--kb-radius', '--kb-font-heading'].map((t) => [t, `test${t}`]),
   ['--kb-bg', page], ['--kb-banner-bg', banner], ['--kb-button-case', buttonCase],
 ]);
 

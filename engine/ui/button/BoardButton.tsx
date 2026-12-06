@@ -1,7 +1,10 @@
 /**
  * The Chrome button: `kb-button` on a <button>, on the router's Link when given `to`, or on a <span> when given `as="span"` (a label drawn
  * as a button that does nothing). The glyph is decoration in a box of its own, shown only where a theme sets `--kb-button-glyph`, so the
- * accessible name is the label alone. `size` and `primary` write the data attributes base.css keys its small and primary rules on.
+ * accessible name is the label alone. `size` and `primary` write the data attributes base.css keys its small and primary rules on, and
+ * `accent` the one its accent rules key on: what kind of button it is (`create`, a button that starts something new; `search`), so a theme
+ * may give that kind a face of its own (docs/plans/2026-12-06-button-accents.md). Each accent draws as the button would without it unless
+ * a theme sets its tokens.
  */
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ComponentProps, HTMLAttributes, ReactNode, Ref } from 'react';
 import { Link } from '../router.tsx';
@@ -11,6 +14,7 @@ interface Own {
   readonly glyph?: GlyphName;
   readonly size?: 'small';
   readonly primary?: boolean;
+  readonly accent?: 'create' | 'search';
   readonly className?: string;
   readonly children?: ReactNode;
 }
@@ -21,11 +25,12 @@ type ButtonProps = Own & { readonly as?: undefined; readonly to?: undefined; rea
 export type BoardButtonProps = LinkProps | SpanProps | ButtonProps;
 
 export function BoardButton(props: BoardButtonProps) {
-  const { glyph, size, primary, className, children, as, to, ...rest } = props;
+  const { glyph, size, primary, accent, className, children, as, to, ...rest } = props;
   const shared = {
     className: className ? `kb-button ${className}` : 'kb-button',
     ...(size ? { 'data-kb-size': size } : {}),
     ...(primary ? { 'data-kb-primary': '' } : {}),
+    ...(accent ? { 'data-kb-accent': accent } : {}),
   };
   const inside = (
     <>

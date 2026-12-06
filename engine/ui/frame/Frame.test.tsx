@@ -1171,6 +1171,7 @@ describe('search in the banner (the search plan, Task 6)', () => {
     expect(link).toHaveAttribute('href', '/search');
     expect(link.parentElement).toBe(within(nav).getAllByRole('listitem').at(-1));
     expect(link.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(within(banner()).getByRole('button', { name: 'Search' })).toHaveAttribute('data-kb-accent', 'search');
   });
   test('on /search the box is gone (the page has its own keyword field) and the host line shows', async () => {
     window.history.replaceState(null, '', '/search');
