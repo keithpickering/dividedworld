@@ -21,8 +21,9 @@ export interface Geo {
 /**
  * `unwrapping` is the request: the box shakes for as long as it is out and not a moment longer. Once the answer is in, `opening` is 'open' while the box plays its opening frames (the lid, the
  * burst), 'fade' while it fades under the gift, then null. The burst's flags are set once by the answer, from `burstOf` and nothing else, and each is cleared by the part it belongs to when that part is
- * over, so a remount (the gift's landing causes one) neither throws the confetti again nor loses a puff's place: `confetti` is the throw not yet made, `lid` a lid still flying, `smoke` a puff still
- * billowing, `fizzle` a fizzle not yet over; `geo` is where they start from, null until measured.
+ * over, so a remount (the gift's landing causes one) neither throws the confetti again nor loses a puff's place: `lid` is a lid still flying, `smoke` a puff still billowing, `fizzle` a fizzle not yet over;
+ * `confetti` is only what the answer asked for, and the throw is made once, in the pass that measures `geo` (where the parts start from, null until measured), which writes `geo` first: `geo` is the guard, so a
+ * remount finds it set and throws nothing.
  */
 export interface Entry {
   readonly post: Id; readonly gone: boolean; readonly unwrapping: boolean; readonly said: string | null; readonly inside: Inside | null; readonly moved: boolean;

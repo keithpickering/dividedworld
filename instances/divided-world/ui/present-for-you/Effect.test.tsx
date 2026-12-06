@@ -3,6 +3,9 @@
  * Open control and every other reader the line "A present for {author}" and no control; an open the database refuses says why under the button; an answer that never came back is read
  * from the box's open Act (`cardEnds`, #1269); a box that has been opened draws nothing; and in a moment nothing here acts.
  */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { useState } from 'react';
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -28,6 +31,13 @@ vi.mock('../steel-chair/Puff.tsx', () => ({ Puff: (props: Record<string, unknown
 vi.mock('../its-curtains/confetti.ts', async (original) => ({ ...(await original<typeof import('../its-curtains/confetti.ts')>()), throwConfetti: vi.fn() }));
 /** Long enough for the open's frames, the fade under the gift, and anything after. */
 const PLAYED = 1500;
+
+/* The page's sound, faked as It's Curtains' tests fake it: what plays and what loops is seen, and nothing sounds. */
+const hub = vi.hoisted(() => ({ handle: { setGain: vi.fn(), stop: vi.fn() }, play: vi.fn(async (_key: string, _opts?: unknown) => null), loop: vi.fn() }));
+vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => {
+  const actual = await original<typeof import('../../../../engine/ui/audio/sound.ts')>();
+  return { ...actual, useSound: () => ({ play: hub.play, loop: hub.loop, caption: vi.fn() }) };
+});
 
 vi.mock('./sheets.ts', () => ({ tintedSheet: vi.fn(async (sheet: string) => `blob:${sheet}`), releaseSheet: vi.fn() }));
 
@@ -64,7 +74,7 @@ function draw(o: Setup = {}, fakes: { open?: () => Promise<unknown>; ends?: () =
 const spriteOf = (c: HTMLElement): string => c.querySelector<HTMLElement>('.dw-present-sprite')?.style.backgroundImage ?? '';
 const openButton = () => screen.queryByRole('button', { name: 'Open' });
 
-beforeEach(() => { vi.useFakeTimers(); mounted.lids.length = 0; mounted.puffs.length = 0; vi.mocked(throwConfetti).mockClear(); document.documentElement.removeAttribute('data-kb-motion'); });
+beforeEach(() => { hub.play.mockClear(); hub.handle.setGain.mockClear(); hub.handle.stop.mockClear(); hub.loop.mockReset().mockImplementation(() => hub.handle); vi.useFakeTimers(); mounted.lids.length = 0; mounted.puffs.length = 0; vi.mocked(throwConfetti).mockClear(); document.documentElement.removeAttribute('data-kb-motion'); });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); document.documentElement.removeAttribute('data-kb-motion'); });
 const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const press = async (name = 'Open') => { await act(async () => { fireEvent.click(screen.getByRole('button', { name })); }); await later(0); };
@@ -585,11 +595,11 @@ describe('the unwrap', () => {
       expect(container.querySelector('[data-testid="lid"]')).toBeNull();
     });
 
-    test('the lid, the confetti and the fizzle take no pointer, and the layer they are drawn on is aria-hidden', async () => {
+    test('the layer the lid, the confetti and the fizzle are drawn on is aria-hidden, and the fizzle is drawn on it', async () => {
       const { container } = draw({ author: true }, { open: back });
       await press();
       expect(container.querySelector('.dw-present-layer')).toHaveAttribute('aria-hidden', 'true');
-      expect(container.querySelector('.dw-present-fizzle')).not.toBeNull();
+      expect(container.querySelector('.dw-present-layer .dw-present-fizzle')).not.toBeNull();
     });
   });
 
@@ -719,5 +729,149 @@ describe('the unwrap', () => {
       expect(container.querySelector('.dw-present-reveal')).not.toBeNull();
       expect(throwConfetti).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+/* present.css is what takes the pointer from the layer, the flying lid and the fizzle, and bounds the fizzle's time; jsdom draws no CSS, so the stylesheet is read. */
+describe('present.css', () => {
+  const css = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'present.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
+  /** The declarations of every rule outside a media query whose selector list names `selector`. */
+  const rulesOf = (selector: string, source = css): string[] => [...source.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].filter((m) => m[1]!.split(',').some((s) => s.trim() === selector)).map((m) => m[2]!);
+  const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+  const ms = (v: string) => parseFloat(v) * (v.endsWith('ms') ? 1 : 1000);
+
+  test.each(['.dw-present-layer', '.dw-present-flying-lid', '.dw-present-fizzle', '.dw-present-fizzle::before', '.dw-present-fizzle::after'])('%s takes no pointer', (selector) => {
+    expect(rulesOf(selector).some((r) => /pointer-events:\s*none/u.test(r))).toBe(true);
+  });
+
+  test('every part of the fizzle is over by 600 ms, so the host\'s own end is the last', () => {
+    const run = (selector: string): number => {
+      const all = rulesOf(selector).join(';');
+      const shorthand = /animation:\s*[\w-]+\s+(\d+m?s)/u.exec(all);
+      const delay = /animation-delay:\s*(\d+m?s)/u.exec(all);
+      return ms(shorthand![1]!) + (delay ? ms(delay[1]!) : 0);
+    };
+    expect(run('.dw-present-fizzle')).toBe(600);
+    // the pseudo-elements are in the shared rule too, so read them by what the later rules say over it
+    const parts = ['.dw-present-fizzle::before', '.dw-present-fizzle::after'].map((s) => {
+      const all = rulesOf(s).join(';');
+      const durations = [...all.matchAll(/animation(?:-duration)?:\s*(?:[\w-]+\s+)?(\d+m?s)/gu)].map((m) => ms(m[1]!));
+      const delay = /animation-delay:\s*(\d+m?s)/u.exec(all);
+      return durations.at(-1)! + (delay ? ms(delay[1]!) : 0);
+    });
+    for (const total of parts) expect(total).toBeLessThanOrEqual(600);
+  });
+
+  test('under reduced motion the fizzle is not drawn at all', () => {
+    for (const s of ['.dw-present-fizzle', '.dw-present-fizzle::before', '.dw-present-fizzle::after']) expect(rulesOf(s, reduced).some((r) => /display:\s*none/u.test(r))).toBe(true);
+    expect(reduced).not.toMatch(/dw-present-fizzle[^{]*\{[^}]*animation:\s*(?!none)/u);
+  });
+});
+
+describe('the sounds', () => {
+  const sprite = { left: 20, top: 200, width: 96 }, slot = { left: 0, top: 100, width: 400, height: 300 };
+  const rect = (r: { left: number; top: number; width: number; height?: number }) => ({ ...r, height: r.height ?? 0, x: r.left, y: r.top, right: r.left + r.width, bottom: r.top + (r.height ?? 0), toJSON: () => ({}) }) as DOMRect;
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this.classList.contains('dw-present-sprite') ? rect({ ...sprite, height: 120 }) : this.classList.contains('dw-present-slot') ? rect(slot) : rect({ left: 0, top: 0, width: 0 });
+    });
+  });
+  const gave = (inside: { card: string } | { gear: string } | null, did: 'given' | 'returned' = 'given') => async () => ({ ok: true as const, value: { box: 'box1', did, gift: null, why: did === 'returned' ? 'a ward' : null, inside } });
+  const held = () => { const h: { resolve: (v: unknown) => void; open: () => Promise<unknown> } = { resolve: () => {}, open: () => new Promise((r) => { h.resolve = r; }) }; return h; };
+  const played = () => hub.play.mock.calls.map((c) => c[0]);
+
+  test('the rattle loops from Open to the answer, and stops with the answer', async () => {
+    const wait = held();
+    draw({ author: true }, { open: wait.open });
+    expect(hub.loop).not.toHaveBeenCalled();
+    await press();
+    expect(hub.loop).toHaveBeenCalledTimes(1);
+    expect(hub.loop).toHaveBeenCalledWith('present-for-you.rattle', expect.objectContaining({ group: 'present-for-you' }));
+    expect(hub.handle.setGain).toHaveBeenCalledWith(1);
+    expect(hub.handle.stop).not.toHaveBeenCalled();
+    await act(async () => { wait.resolve(await gave({ card: 'good-vibes' })()); });
+    await later(0);
+    expect(hub.handle.stop).toHaveBeenCalledTimes(1);
+    expect(hub.loop).toHaveBeenCalledTimes(1);
+  });
+
+  test('the rattle stops on a refusal, on a lost answer that is read back shut, on one that cannot be read, and on unmount', async () => {
+    const cases: [string, Parameters<typeof draw>[1]][] = [
+      ['a refusal', { open: async () => ({ ok: false as const, error: 'No.' }) }],
+      ['a lost answer read back shut', { open: async () => { throw new Error('gone'); }, ends: async () => [] }],
+      ['a lost answer that cannot be read', { open: async () => { throw new Error('gone'); }, ends: async () => { throw new Error('gone'); } }],
+    ];
+    for (const [, fakes] of cases) {
+      cleanup(); hub.loop.mockClear(); hub.handle.stop.mockClear();
+      draw({ author: true }, fakes);
+      await press();
+      await later(0);
+      expect(hub.loop).toHaveBeenCalledTimes(1);
+      expect(hub.handle.stop).toHaveBeenCalledTimes(1);
+      expect(played()).toEqual([]);
+    }
+    cleanup(); hub.loop.mockClear(); hub.handle.stop.mockClear();
+    const wait = held();
+    const { unmount } = draw({ author: true }, { open: wait.open });
+    await press();
+    expect(hub.handle.stop).not.toHaveBeenCalled();
+    unmount();
+    expect(hub.handle.stop).toHaveBeenCalledTimes(1);
+  });
+
+  test('a pop once as the lid leaves, then the ta-da with confetti, the hiss with the puff, both for pepperoni, the fizzle with a fizzle', async () => {
+    const cases: [string, ReturnType<typeof gave>, string[]][] = [
+      ['sweet', gave({ card: 'good-vibes' }), ['present-for-you.pop', 'its-curtains.tada']],
+      ['gear', gave({ gear: 'band' }), ['present-for-you.pop', 'its-curtains.tada']],
+      ['salty', gave({ card: 'hot-box' }), ['present-for-you.pop', 'steel-chair.extinguisher-hiss']],
+      ['pepperoni', gave({ card: 'kick-me' }), ['present-for-you.pop', 'its-curtains.tada', 'steel-chair.extinguisher-hiss']],
+      ['came back', gave({ card: 'hot-box' }, 'returned'), ['present-for-you.pop', 'present-for-you.fizzle']],
+      ['nothing', gave(null), ['present-for-you.pop']],
+    ];
+    for (const [, open, keys] of cases) {
+      cleanup(); hub.play.mockClear();
+      draw({ author: true }, { open });
+      await press();
+      await later(PLAYED);
+      expect(played()).toEqual(keys);
+    }
+  });
+
+  test('nothing sounds before the answer, and a remount (the gift\'s landing) neither replays a sound nor leaves the rattle looping', async () => {
+    const wait = held();
+    let remount: () => void = () => {};
+    const Host = () => { const [k, set] = useState(0); remount = () => set((n) => n + 1); return <PresentEffect key={k} {...propsOf({ author: true })} />; };
+    let fake: Fake | undefined;
+    renderInWorld(<Host />, { instance, cards: cardsUi, seed: (f) => { fake = f; return f; } });
+    vi.spyOn(fake!, 'openGift').mockImplementation(wait.open as never);
+    await press();
+    expect(played()).toEqual([]);
+    act(() => { remount(); });
+    await later(0);
+    const live = () => hub.loop.mock.calls.length - hub.handle.stop.mock.calls.length;
+    expect(live()).toBe(1);
+    await act(async () => { wait.resolve(await gave({ card: 'kick-me' })()); });
+    await later(0);
+    expect(live()).toBe(0);
+    const once = [...played()];
+    expect(once).toEqual(['present-for-you.pop', 'its-curtains.tada', 'steel-chair.extinguisher-hiss']);
+    act(() => { remount(); });
+    await later(PLAYED);
+    act(() => { remount(); });
+    await later(0);
+    expect(played()).toEqual(once);
+    expect(live()).toBe(0);
+  });
+
+  test('reduced motion adds and removes nothing: the rattle and the answer\'s sounds are the game\'s sound settings\' to decide', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const wait = held();
+    draw({ author: true }, { open: wait.open });
+    await press();
+    expect(hub.loop).toHaveBeenCalledTimes(1);
+    await act(async () => { wait.resolve(await gave({ card: 'good-vibes' })()); });
+    await later(PLAYED);
+    expect(hub.handle.stop).toHaveBeenCalledTimes(1);
+    expect(played()).toEqual(['present-for-you.pop', 'its-curtains.tada']);
   });
 });

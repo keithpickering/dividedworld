@@ -20,8 +20,12 @@
  * Nothing acts in a moment or in History: the box is drawn as it was and has no button, whoever the reader is said to be. A box whose open or end is known (`CardPlay.opened`, `reversed`) draws nothing at all.
  * Privacy: this screen never holds what the box holds until the answer names it.
  *
- * Sounds (plan Task 9) go where the shake starts (`open`), where it ends (`finish`, the refusal and the read-back), at the lid's launch (the `geo` pass) and with each burst part.
+ * Sounds (plan Task 9, design section 4), in the group `present-for-you`. The rattle loops for as long as a box's request is out (`unwrapping`, which the memory keeps: an effect starts it when one is and stops it when
+ * none is, and on unmount, so a refusal, a lost answer and a remount each leave exactly one loop or none). The answer's sounds are played once, by `finish`, which an answer reaches once: the pop as the lid leaves, then
+ * the ta-da with confetti, the extinguisher's hiss with the puff, the fizzle with a fizzle. A remount plays none again. Motion does not decide them: reduced motion shows no shake, lid or burst, and the game's sound settings
+ * alone decide whether these sound, as It's Curtains' do.
  */
+import { useSound } from '../../../../engine/ui/audio/sound.ts';
 import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ThreadCtx } from '../../../../engine/ui/thread/context.ts';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
@@ -36,14 +40,13 @@ import { CARD_GONE_WHY } from '../../../../engine/ui/cards/marks.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { bodyBox, bodyOf, placeLayer } from '../../../../engine/ui/cards/body.ts';
 import { RefusalLine } from '../../../../engine/ui/glass/RefusalLine.tsx';
-import { DEFAULT_WRAP, type Wrapping } from '../../cards/present-wrapping.ts';
+import { DEFAULT_WRAP, paperOf, ribbonOf, type Wrapping } from '../../cards/present-wrapping.ts';
 import { presentForYou } from '../../cards/present-for-you.ts';
 import { confettiPieces, seedOf, throwConfetti } from '../its-curtains/confetti.ts';
 import { TUNING } from '../its-curtains/tuning.ts';
 import { Puff } from '../steel-chair/Puff.tsx';
-import { paperOf, ribbonOf } from '../../cards/present-wrapping.ts';
 import manifest from './art/manifest.json';
-import { burstOf } from './burst.ts';
+import { burstOf, type Did } from './burst.ts';
 import { Box } from './Box.tsx';
 import { Lid } from './Lid.tsx';
 import { memoryOf, remember, type Entry, type Geo, type Inside } from './memory.ts';
@@ -53,6 +56,9 @@ import './present.css';
 export const FADE_MS = 300;
 /** How long a puff takes to clear after its hold, ms: a salty gift's billow fades into what it set off, where the extinguisher's takes 4 s. */
 export const PUFF_FADE_MS = 3000;
+/** The rattle fades out over this long, ms, when the request ends. */
+const RATTLE_FADE_MS = 150;
+const SOUND_GROUP = { group: 'present-for-you' } as const;
 
 export const STATE_YOURS = 'A present for you';
 export const ENDS_YOURS = 'Ends when you open it.';
@@ -72,7 +78,7 @@ const returnedWords = (why: string | null, giver: string): string => why === CAR
 const wrappingOf = (config: unknown): Wrapping => { const v = presentForYou.validateConfig?.(config); return v !== undefined && v.ok ? v.value : DEFAULT_WRAP; };
 
 /** What an open came to: the gift landed, or went back with the words the refusal used. */
-type Outcome = { readonly did: 'landed' | 'returned' | 'given'; readonly why: string | null };
+type Outcome = { readonly did: Did; readonly why: string | null };
 /** What a given box held, as the open Act names it. */
 const insideOf = (v: unknown): Inside | null => { const o = v as Record<string, unknown> | null; return o && typeof o.card === 'string' ? { card: o.card, ...(typeof o.became === 'string' ? { became: o.became } : {}) } : o && typeof o.gear === 'string' ? { gear: o.gear } : null; };
 const outcomeOf = (payload: Readonly<Record<string, unknown>>): Outcome => ({ did: payload.did === 'returned' ? 'returned' : payload.did === 'given' ? 'given' : 'landed', why: typeof payload.why === 'string' && payload.why !== '' ? payload.why : null });
@@ -100,6 +106,9 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
   /* Where a thread keeps its plays: absent outside one (a story's lone post), where the page's own read brings the gift. */
   const thread = useContext(ThreadCtx);
   const reduced = useMotionReduced();
+  const sound = useSound();
+  const soundNow = useRef(sound);
+  soundNow.current = sound;
   /* The boxes this screen has seen opened, whose place the page's own read has not yet taken, and the words under each box's button. */
   const { session } = usePlayer();
   const memory = memoryOf(api, session.account);
@@ -158,7 +167,12 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
       ...was, said: line, inside: given ? inside : null, unwrapping: false,
       ...(reduced ? { gone: true, moved: true } : { opening: 'open' as const, lid: true, confetti: burst === 'confetti' || burst === 'both', smoke: burst === 'smoke' || burst === 'both', fizzle: burst === 'fizzle' }),
     }));
-    /* Sounds (plan Task 9): the rattle stops here, and the pop plays with the lid when the open begins. */
+    /* The rattle stops with `unwrapping` (above); the pop plays as the lid leaves, then the burst's own sound. Once per answer: this is reached once per open, and a remount does not reach it. */
+    const s = soundNow.current;
+    void s.play('present-for-you.pop', SOUND_GROUP);
+    if (burst === 'confetti' || burst === 'both') void s.play('its-curtains.tada', SOUND_GROUP);
+    if (burst === 'smoke' || burst === 'both') void s.play('steel-chair.extinguisher-hiss', SOUND_GROUP);
+    if (burst === 'fizzle') void s.play('present-for-you.fizzle', SOUND_GROUP);
     setProblem(null);
   };
   /* The box's last opening frame: it fades under the gift, and is gone after. Not cleared with this effect: the timer only writes to the memory, which whichever effect is mounted then reads. */
@@ -221,13 +235,21 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
       if (e === undefined || e.opening !== 'open' || e.geo !== null || !acts || !play) continue;
       const found = measure(id);
       if (found === null) continue;
-      remember(memory, id, post.id, (was) => ({ ...was, geo: found.geo, confetti: false }));
+      remember(memory, id, post.id, (was) => ({ ...was, geo: found.geo }));
       if (e.confetti) {
         const wrapping = wrappingOf(play.config);
         throwConfetti(found.area, confettiPieces(seedOf(id), { w: found.geo.area.width, h: found.geo.area.height }, [paperOf(wrapping.paper).hex, ribbonOf(wrapping.ribbon).hex, TUNING.confetti.gold, TUNING.confetti.white]));
       }
     }
   });
+  /* The rattle: one loop while a box of this post has its request out, fading out when none has and on unmount. A remount (the gift's landing) stops this one and starts the next, so one is ever looping. */
+  const rattling = entries.find(([, e]) => e.unwrapping)?.[0] ?? null;
+  useEffect(() => {
+    if (rattling === null) return;
+    const h = soundNow.current.loop('present-for-you.rattle', { ...SOUND_GROUP, id: rattling });
+    h.setGain(1);
+    return () => h.stop(RATTLE_FADE_MS);
+  }, [rattling]);
   const openRef = useRef(open);
   openRef.current = open;
   const first = live[0];
