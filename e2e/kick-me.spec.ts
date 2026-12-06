@@ -20,7 +20,9 @@ for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly strin
 const poisoned = (key: (typeof POISON_KEYS)[number]): boolean => POISONED.has(key) || POISONED.has('all');
 test.use({ bypassCSP: true, viewport: { width: 1280, height: 800 } });
 
-const manifest = JSON.parse(fs.readFileSync(new URL('../instances/divided-world/ui/kick-me/art/manifest.json', import.meta.url), 'utf8')) as { frame: { w: number; h: number }; border: number; signWidth: number; below: number };
+const manifest = JSON.parse(fs.readFileSync(new URL('../instances/divided-world/ui/kick-me/art/manifest.json', import.meta.url), 'utf8')) as { sheets: { rest: { frames: number } }; frame: { w: number; h: number }; border: number; signWidth: number; below: number };
+/** The rest strip's frames (4: stages 0 to 3), which its size and positions are shares of. */
+const REST_FRAMES = manifest.sheets.rest.frames;
 const TAG = 'THE-WORDS-UNDER-THE-SIGN';
 const WORDS = `${TAG} The physics in the original engine were never the problem, and I will say so again. I played forty of the contest entries last weekend, and the ones that felt good all used the default settings.`;
 /** The kicker: a Salty card that lands on any post with no setting, so each cast of it is a kick. */
@@ -30,9 +32,9 @@ const BOO = 'tomato';
 /** A frame of one sign differs from the control's by more than this many pixels when a print or splotch is on it, and by none when nothing is. */
 const PRINT_PIXELS = 300;
 const SPLOTCH_PIXELS = 100;
-/** The mud-range pixels of the clean first frame (measured: 4543 on the unprinted rest frame), and how many more a frame may hold before a print is in it (a print's smudge is thousands). */
+/** The mud-range pixels of the clean first frame (measured: 4543 on the unprinted rest frame), and how many more a frame may hold before a print is in it (a real print adds about 107, the count is exact across signs and runs, so the slack is small). */
 const CLEAN_MUD = 4543;
-const MUD_SLACK = 150;
+const MUD_SLACK = 30;
 
 const sign = (page: Page, which: 'a' | 'b') => page.locator('.dw-kick-frame').nth(which === 'a' ? 0 : 1);
 
@@ -116,7 +118,7 @@ const shownFrame = (page: Page, which: 'a' | 'b') => sign(page, which).evaluate(
   return Math.round((Number.parseFloat(el.style.backgroundPosition) / 100) * (frames - 1));
 });
 /** The sign has come to rest on this frame of its rest strip (a kick plays its own strip first). */
-const restsOn = (page: Page, which: 'a' | 'b', frame: number) => expect.poll(() => sign(page, which).evaluate((el) => { const c = getComputedStyle(el); return { at: c.backgroundPosition, size: c.backgroundSize }; }).then((s) => `${Math.round(Number.parseFloat(s.at) * 3 / 100)}@${s.size}`), { message: `sign ${which} rests on frame ${frame}`, timeout: 10_000 }).toBe(`${frame}@400% 100%`);
+const restsOn = (page: Page, which: 'a' | 'b', frame: number) => expect.poll(() => sign(page, which).evaluate((el) => { const c = getComputedStyle(el); return { at: c.backgroundPosition, size: c.backgroundSize }; }).then((s) => `${Math.round(Number.parseFloat(s.at) * (REST_FRAMES - 1) / 100)}@${s.size}`), { message: `sign ${which} rests on frame ${frame}`, timeout: 10_000 }).toBe(`${frame}@${REST_FRAMES * 100}% 100%`);
 
 /** How many opaque pixels of sign A's shown frame are in the mud colors' range: r under 90, g/r 0.6 to 0.8, b/r 0.38 to 0.62. */
 const mudPixels = (page: Page): Promise<number> => page.evaluate(async () => {
@@ -173,7 +175,7 @@ async function differ(page: Page, fa: number | 'shown', fb: number | 'shown'): P
 }
 
 /**
- * Poison `kick-rest-print`: a boot print stamped on every fresh sign's frame, A's and the control's (a dark smudge over the cardboard), so the two still agree; fails at "a fresh sign's frame carries no more mud-dark pixels than the clean cardboard's".
+ * Poison `kick-rest-print`: a boot print stamped on every fresh sign's frame, A's and the control's (a small dark smudge of a real print's size), so the two still agree; fails at "a fresh sign's frame carries no more mud-dark pixels than the clean cardboard's".
  */
 test('Kick Me: a sign is taped on, drawn from its sprite, and a fresh sign shows no print', async ({ page }) => {
   await open(page);
@@ -192,7 +194,7 @@ test('Kick Me: a sign is taped on, drawn from its sprite, and a fresh sign shows
     g.drawImage(image, 0, 0);
     g.fillStyle = '#3b2a1c';
     g.beginPath();
-    g.ellipse(image.naturalWidth / 8, 150, 60, 30, 0.4, 0, 7);
+    g.arc(image.naturalWidth / 8, 150, 6, 0, 7); /* about 113 px of mud, a real print's size in this range */
     g.fill();
     el.style.backgroundImage = `url(${canvas.toDataURL()})`;
   } });
@@ -211,7 +213,7 @@ test('Kick Me: a sign is taped on, drawn from its sprite, and a fresh sign shows
 test('Kick Me: a Salty cast lands, the sign crumples a stage and a boot print is in its frame', async ({ page }) => {
   await open(page);
   expect(await shownFrame(page, 'a')).toBe(0);
-  await differ(page, 0, 0);
+  expect((await differ(page, 0, 0)).differ, 'sign A and the control agree before the kick').toBe(0);
   await plantBefore(page);
   await kick(page);
   await restsOn(page, 'a', 1);

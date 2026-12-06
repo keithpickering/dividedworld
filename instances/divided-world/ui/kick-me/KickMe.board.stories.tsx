@@ -122,9 +122,11 @@ function Taped({ mode = 'light', reduced = false, kick = false }: Args) {
   useEffect(() => {
     if (!kick || shown === null) return;
     /* Once the sign is painted (its frame holds a strip), one more cast lands. */
+    const until = Date.now() + 10_000;
     const look = setInterval(() => {
       const painted = document.querySelector<HTMLElement>('.dw-kick-frame')?.style.backgroundImage.startsWith('url(');
       if (painted) { clearInterval(look); setTimeout(shown.kick, 600); }
+      else if (Date.now() > until) { clearInterval(look); throw new Error('the sign was never painted, so no kick was landed on it'); }
     }, 100);
     return () => clearInterval(look);
   }, [kick, shown]);
