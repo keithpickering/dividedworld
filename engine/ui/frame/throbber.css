@@ -1,10 +1,11 @@
 /*
- * The throbber's corner box (Throbber.tsx): black, 40 by 26, in the sunken bevel the meter's well has. Its picture is larger than the
- * box or centered inside it, so it is placed by position: a grid centers an overflowing child only downward. At rest frame 0 shows;
+ * The throbber's corner box (Throbber.tsx): black, 40 by 26 with its border, in the sunken bevel the meter's well has. Its picture is
+ * centered by position, since it is taller than the box and a grid centers an overflowing child only downward. At rest frame 0 shows;
  * while busy the strip's frames step round in one second and the engine's ring turns in eight steps.
  */
 /* world: board */
 .kb-throbber {
+  box-sizing: border-box;
   flex: none;
   position: relative;
   width: 40px;
