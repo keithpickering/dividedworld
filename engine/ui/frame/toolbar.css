@@ -83,6 +83,13 @@
   .kb-tb-hide-sm, .kb-tb-grip, .kb-tb-addr-label { display: none; }
   .kb-tb .kb-meter { width: 56px; }
   .kb-tb .kb-throbber { width: 32px; }
+  /* Slid away by a scroll down (Toolbar.tsx); a load, focus inside or any scroll up brings it back. The page's scroll-padding-top is unchanged. */
+  .kb-tb[data-kb-tb-hidden] { transform: translateY(-100%); }
+  /* The slide is for a device and a player that allow motion; otherwise it shows and hides without one. */
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-kb-motion="reduce"]) .kb-tb { transition: transform 0.18s; }
+  }
+  :root[data-kb-motion="full"] .kb-tb { transition: transform 0.18s; }
 }
 
 /* The Address's ▾ and its list of recent pages (AddressField). The list drops below the well, on the board's own tokens. */

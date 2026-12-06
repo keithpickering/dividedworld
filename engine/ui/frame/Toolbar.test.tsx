@@ -437,3 +437,72 @@ describe('the splash flag', () => {
     expect(() => view()).not.toThrow();
   });
 });
+
+describe('the phone toolbar slides away', () => {
+  let phone = true;
+  let change: (() => void) | null = null;
+  const bar = () => document.querySelector<HTMLElement>('.kb-tb')!;
+  const hidden = () => bar().hasAttribute('data-kb-tb-hidden');
+  const scrollTo = (y: number) => {
+    Object.defineProperty(window, 'scrollY', { value: y, configurable: true });
+    act(() => { window.dispatchEvent(new Event('scroll')); });
+  };
+  beforeEach(() => {
+    phone = true; change = null;
+    document.documentElement.style.setProperty('--kb-toolbar-height', '30px');
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      get matches() { return q === '(max-width: 560px)' ? phone : false; },
+      addEventListener: (_: string, fn: () => void) => { change = fn; },
+      removeEventListener: () => { change = null; },
+    }));
+  });
+  afterEach(() => { document.documentElement.style.removeProperty('--kb-toolbar-height'); });
+
+  test('hidden after a scroll down past its height', () => {
+    view();
+    scrollTo(10);
+    expect(hidden()).toBe(false);
+    scrollTo(100);
+    expect(hidden()).toBe(true);
+  });
+  test('shown after a scroll up', () => {
+    view();
+    scrollTo(200);
+    expect(hidden()).toBe(true);
+    scrollTo(190);
+    expect(hidden()).toBe(false);
+  });
+  test('shown when a load starts, and never hidden while one is out', () => {
+    const r = view();
+    scrollTo(200);
+    expect(hidden()).toBe(true);
+    move(r, pending('/t'));
+    expect(hidden()).toBe(false);
+    scrollTo(400);
+    expect(hidden()).toBe(false);
+  });
+  test('never hidden at desk width', () => {
+    phone = false;
+    view();
+    scrollTo(500);
+    expect(hidden()).toBe(false);
+  });
+  test('going wide shows it again', () => {
+    view();
+    scrollTo(300);
+    expect(hidden()).toBe(true);
+    phone = false;
+    act(() => { change?.(); });
+    expect(hidden()).toBe(false);
+  });
+  test('focus inside keeps it shown, and moving focus in shows it', () => {
+    view();
+    scrollTo(300);
+    expect(hidden()).toBe(true);
+    act(() => { raw('Refresh').focus(); });
+    expect(hidden()).toBe(false);
+    scrollTo(400);
+    expect(hidden()).toBe(false);
+  });
+});

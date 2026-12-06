@@ -30,6 +30,7 @@ import { useLocation, useNavigate, useNavigation, useRouterInternals, useStop } 
 import { AddressField } from './AddressField.tsx';
 import { pushRecent, safeStorage } from './recent.ts';
 import { shortenPath } from './address.ts';
+import { toolbarHeight } from '../glass/place.ts';
 import { useMeter } from './meter.ts';
 import { useFullScreen } from './fullscreen.ts';
 import { SPLASH_BOARD_KEY } from './splash/stored.ts';
@@ -107,8 +108,65 @@ const pageLink = (t: EventTarget | null): HTMLAnchorElement | null => {
 const ADDRESS_FORM = 'kb-tb-address-form';
 const NOTICE_MS = 4000;
 
+const PHONE = '(max-width: 560px)';
+const HIDDEN = 'data-kb-tb-hidden';
+
+/**
+ * On a phone the toolbar slides away on a scroll down and comes back on any scroll up (design, section 7). It is set as an
+ * attribute on the bar itself, so a scroll re-renders nothing: the listener is passive and reads only `scrollY` and one
+ * height cached when the query matches. It never hides while a load or tracked read is out (`busy`) or while focus is inside the
+ * bar, and focus moving in, a load starting, or the window growing past the phone's width shows it. Its way out is always a
+ * scroll up. `scroll-padding-top` is left as it is, so a jump still clears the bar's place.
+ */
+function useSlideAway(bar: { current: HTMLElement | null }, busy: boolean) {
+  const busyNow = useRef(busy);
+  busyNow.current = busy;
+  const show = useCallback(() => bar.current?.removeAttribute(HIDDEN), [bar]);
+  useEffect(() => { if (busy) show(); }, [busy, show]);
+  useEffect(() => {
+    const el = bar.current;
+    if (!el || typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia(PHONE);
+    let height = 0;
+    let prev = window.scrollY;
+    let anchor = prev;
+    let dir = 0;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (y > prev) {
+        if (dir !== 1) { dir = 1; anchor = prev; }
+        if (y - anchor > height && !busyNow.current && !el.contains(document.activeElement)) el.setAttribute(HIDDEN, '');
+      } else if (y < prev) {
+        dir = -1;
+        el.removeAttribute(HIDDEN);
+      }
+      prev = y;
+    };
+    const onFocus = () => el.removeAttribute(HIDDEN);
+    const sync = () => {
+      window.removeEventListener('scroll', onScroll);
+      el.removeEventListener('focusin', onFocus);
+      el.removeAttribute(HIDDEN);
+      if (!query.matches) return;
+      height = toolbarHeight() || el.offsetHeight;
+      prev = window.scrollY; anchor = prev; dir = 0;
+      window.addEventListener('scroll', onScroll, { passive: true });
+      el.addEventListener('focusin', onFocus);
+    };
+    sync();
+    query.addEventListener?.('change', sync);
+    return () => {
+      query.removeEventListener?.('change', sync);
+      window.removeEventListener('scroll', onScroll);
+      el.removeEventListener('focusin', onFocus);
+    };
+  }, [bar]);
+}
+
 export function Toolbar() {
   const meter = useMeter();
+  const barRef = useRef<HTMLDivElement>(null);
+  useSlideAway(barRef, meter.busy);
   const location = useLocation();
   const navigate = useNavigate();
   const stop = useStop();
@@ -203,7 +261,7 @@ export function Toolbar() {
         : null;
 
   return (
-    <div className="kb-tb">
+    <div className="kb-tb" ref={barRef}>
       <span className="kb-tb-grip" aria-hidden="true" />
       <div className="kb-tb-group" role="toolbar" aria-label="Browser" ref={group} onKeyDown={onKeyDown} onFocus={(e) => { const i = buttons().indexOf(e.target as unknown as HTMLButtonElement); if (i >= 0) setActive(i); }}>
         <button className="kb-tb-btn" type="button" aria-label="Back" disabled={!canBack} onClick={() => history.back()}>
