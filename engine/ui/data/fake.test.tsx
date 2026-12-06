@@ -2864,6 +2864,14 @@ describe('a card set face down, a ward and a trap, as the server holds them', ()
     expect((await fake.playMoment(spring.id))!.layers.map((l) => l.act.id).sort()).toEqual([spring.id, set.id].sort());
   });
 
+  test('a held card used on a post records the post\'s counts as they stood, as a played one does', async () => {
+    const { fake, ana, bo, anaFace, boFace, opener } = setup();
+    fake.signInAs(bo);
+    must(await fake.react(opener, boFace, 'fire'));
+    fake.signInAs(ana);
+    expect(must(await fake.useCard('shield', anaFace, opener, {}, '')).payload.tally).toEqual({ fire: 1 });
+  });
+
   test('a ward on the user\'s own post turns a cast away in its words', async () => {
     const { fake, bo, anaFace, boFace, opener, bos } = setup();
     expect((await fake.useCard('shield', anaFace, bos, {}, '')).ok).toBe(false);
