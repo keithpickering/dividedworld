@@ -18,36 +18,123 @@
   margin-bottom: var(--kb-glass-space-xl);
 }
 
-.kb-page-head-eyebrow {
-  flex: 0 0 100%;
-  margin: 0;
-  font-size: var(--kb-glass-type-label-size);
-  font-weight: var(--kb-glass-weight-strong);
-  letter-spacing: var(--kb-glass-control-spacing);
-  text-transform: uppercase;
-  color: var(--kb-glass-neon-text);
+/*
+ * The title lockup (the glass language design, section 3; the glass look plan, Task 8): the title leaning on a thin slab of glass that hangs from the menu
+ * bar's seam, and under it a fact strip. The lockup is a column: the slab, then the strip flush under it, no gap between them or above the slab (the
+ * content column has no top padding, so the slab's top is the bar's foot and the seam lies above it, over the bar's own pane). Both bleed off the left
+ * edge by the gutter: their boxes start at the column's outer edge, so no box a player reads leaves the window (the layout check's second refusal).
+ */
+/*
+ * A page's own wrapper pads its top (the roster's, the account's, the updates'), which let the title stand clear of the menu bar. The slab hangs from the
+ * bar's seam with no space between, so the padding above a head that opens its wrapper goes (the layout check, e2e/glass-layout.spec.ts, holds every page's slab to the bar's foot).
+ */
+.kb-glass-content :has(> .kb-page-head:first-child) {
+  padding-top: 0;
+}
+
+.kb-page-head-lockup {
+  --kb-head-bleed: var(--kb-glass-measure-gutter);
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-left: calc(-1 * var(--kb-head-bleed));
+  max-width: calc(100% + var(--kb-head-bleed));
 }
 
 /*
- * The title is the game's oversized display heading, as every page has it (the display role), with no calm behind it: only the Anton headings stand on the full smoke. It never shrinks
- * for a lead; the lead takes the rest of the line and goes under the title when that is under 18em.
+ * The slab: a `slab` pane (Pane.tsx) with no cut, running from the left edge to a little past the title's end. It is the pane's face and edge that lean
+ * (the glass's skew, from the foot's left corner, reaching past the box on the left to fill the corner the lean opens at the top; the column clips them),
+ * and the title inside leans with them: the boxes a player reads stay square, and the leaning is paint. Its fill is the thin one, top to foot, and the
+ * spill is a soft radial gradient behind it (the slab's own background; the face blurs the air under it). Its edge is on its sides and its foot only, one
+ * pixel in the high edge color: the top has none, because the slab hangs from the bar. The light brightens it through the Pane's own receiver
+ * (`--kb-light-x`, `--kb-light-y`), as it does every pane's face and edge.
+ */
+.kb-page-head-slab {
+  /* The room above and below the title's line, in the display size's em: the font's content area (which the guard reads a line as, e2e/glass-text.spec.ts) runs past a line of 0.95 on both sides, and the slab holds all of it. */
+  --kb-slab-room: 0.3em;
+  box-sizing: border-box;
+  max-width: 100%;
+  font-size: var(--kb-glass-type-display-size);
+  /* The right padding is past the title's end by what its lean reaches over three lines (about 0.18em a line, with a margin): the leaning title's box stays inside the window when the slab spans it. */
+  padding: var(--kb-slab-room) 0.6em var(--kb-slab-room) var(--kb-head-bleed);
+  background: radial-gradient(ellipse at 40% 100%, var(--kb-glass-slab-spill), transparent 75%);
+}
+
+.kb-page-head-slab > .kb-glass-pane-face,
+.kb-page-head-slab > .kb-glass-pane-edge {
+  left: calc(-1 * var(--kb-glass-space-3xl));
+  transform: skewX(var(--kb-glass-skew));
+  transform-origin: 100% 100%;
+}
+
+.kb-page-head-slab > .kb-glass-pane-face {
+  background:
+    radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-pane-light), transparent 360px),
+    linear-gradient(to bottom, var(--kb-glass-slab-top), var(--kb-glass-slab-foot));
+}
+
+.kb-page-head-slab.kb-glass-pane[data-kb-cut='none'] > .kb-glass-pane-edge {
+  background:
+    radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-glass-light-edge), transparent 160px),
+    linear-gradient(var(--kb-glass-edge-hi), var(--kb-glass-edge-hi));
+  clip-path: polygon(0 0, 1px 0, 1px calc(100% - 1px), calc(100% - 1px) calc(100% - 1px), calc(100% - 1px) 0, 100% 0, 100% 100%, 0 100%);
+}
+
+/*
+ * The title is the game's oversized display heading, as every page has it (the display role), in the high text color, with no halo and no calm behind
+ * it: it stands on the slab, which the contrast guard holds to 3:1 for large text. It never shrinks for a lead; the lead takes the rest of the line and
+ * goes under the title when that is under 18em.
  */
 .kb-page-head-title {
+  /* A block that is as wide as its words, so the slab's own line (its strut, at the display size) adds nothing around it. */
+  display: block;
+  width: fit-content;
   flex: 0 0 auto;
   max-width: 100%;
   margin: 0;
+  /* The title leans with the slab, from its foot, so its left edge stays at the column's. */
+  transform: skewX(var(--kb-glass-skew));
+  transform-origin: 0 100%;
   font: var(--kb-glass-type-display);
   letter-spacing: var(--kb-glass-tracking-hair);
-  color: var(--kb-glass-text);
-  text-shadow: 0 0 30px color-mix(in srgb, var(--kb-glass-neon) 35%, transparent);
-}
-
-/* The count is the heading's, read with it, and drawn smaller beside it. */
-.kb-page-head-count {
-  font-size: var(--kb-glass-type-heading-size);
-  /* It stands on the full smoke with the title, so it is the title's color. */
   color: var(--kb-glass-text-hi);
 }
+
+/*
+ * The fact strip: the eyebrow and the count, one line under the slab, in the label role on a `bar` pane that bleeds off the left edge the same way,
+ * and wraps under the title on a phone. The count is the heading's, read with it (PageHead.tsx).
+ */
+.kb-page-head-strip {
+  box-sizing: border-box;
+  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--kb-glass-space-m);
+  margin: 0;
+  padding: var(--kb-glass-space-2xs) var(--kb-glass-space-m) var(--kb-glass-space-2xs) var(--kb-head-bleed);
+  font: var(--kb-glass-type-label);
+  letter-spacing: var(--kb-glass-control-spacing);
+  text-transform: uppercase;
+}
+
+.kb-page-head-eyebrow {
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  color: var(--kb-glass-neon-text);
+}
+
+.kb-page-head-count {
+  color: var(--kb-glass-text-hi);
+  /* Never broken ("(3 of" / "6)"). */
+  white-space: nowrap;
+}
+
+/* Under the high key the slab is the opaque ground (contrast.css) and its spill is not drawn; in forced colors the system's colors stand and the spill goes (the end of this file). */
+:root[data-kb-contrast='high'] .kb-page-head-slab { background: none; }
 
 .kb-page-head-lead {
   flex: 1 1 18em;
@@ -80,15 +167,18 @@
  * every text size: Anton's capitals run about 4.5em for ten letters, and a title that breaks inside a word is not read as its word
  * (e2e/glass-layout.spec.ts holds it at 390px and 200%). `overflow-wrap: anywhere` stays for a title that is longer than that.
  */
+/*
+ * On the phone the lockup spans the width, both edges bled, and the strip wraps under the title. The title is capped against the width so that the longest
+ * word a page's title holds ("Characters", "Strategy") lies on one line at every text size: Anton's capitals run about 4.5em for ten letters, and a title
+ * that breaks inside a word is not read as its word (e2e/glass-layout.spec.ts holds it at 390px and 200%). `overflow-wrap: anywhere` stays for a title
+ * that is longer than that.
+ */
+:where(:root[data-kb-layout='phone']) .kb-page-head-lockup { flex-basis: calc(100% + var(--kb-head-bleed)); }
+:where(:root[data-kb-layout='phone']) .kb-page-head-slab { font-size: min(var(--kb-glass-type-display-size), 17vw); align-self: stretch; margin-right: calc(-1 * var(--kb-glass-measure-gutter)); max-width: none; }
+:where(:root[data-kb-layout='phone']) .kb-page-head-strip { align-self: stretch; }
 :where(:root[data-kb-layout='phone']) .kb-page-head-title { font-size: min(var(--kb-glass-type-display-size), 17vw); }
-/* The label's eyebrow keeps the 17px it had here, the body role's phone size; the lead's is the body role's own. */
-:where(:root[data-kb-layout='phone']) .kb-page-head-eyebrow { font-size: var(--kb-glass-type-body-size); }
-
-/* The count is the heading's own, but on the phone it stands on a line of its own under the title and is never broken ("(3 of" / "6)"). */
-:where(:root[data-kb-layout='phone']) .kb-page-head-count {
-  display: block;
-  white-space: nowrap;
-}
+/* The strip's label keeps the 17px it had as the eyebrow, the body role's phone size. */
+:where(:root[data-kb-layout='phone']) .kb-page-head-strip { font-size: var(--kb-glass-type-body-size); }
 
 /* ---- the button row ---- */
 
@@ -480,4 +570,9 @@
   /* The buttons keep their own width, and wrap onto lines of their own where the foot is narrower than they are. */
   flex: 0 1 auto;
   max-width: 100%;
+}
+
+/* The title slab's spill is its own background, which forced colors would draw over the system's Canvas: it is not drawn (the pane's face and edge are Canvas and CanvasText, base.css). */
+@media (forced-colors: active) {
+  .kb-page-head-slab { background: none; }
 }

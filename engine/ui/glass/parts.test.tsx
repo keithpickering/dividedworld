@@ -64,7 +64,8 @@ describe('PageHead', () => {
     const css = sheet('parts.css');
     expect(declsOf(css, '.kb-page-head')['row-gap']).toBe('var(--kb-glass-measure-title-gap)');
     const { container } = renderInWorld(<PageHead title="Log" eyebrow="Week 3" />);
-    expect(container.querySelector('p.kb-page-head-eyebrow')).toHaveAttribute('data-kb-calm-region');
+    /* The eyebrow stands in the fact strip, on a bar pane, so it needs no calm of its own. */
+    expect(container.querySelector('p.kb-page-head-eyebrow')?.closest('[data-kb-pane="bar"]')).not.toBeNull();
     expect(declsOf(css, '.kb-page-head')['margin-bottom']).toBe('var(--kb-glass-space-xl)');
   });
 
@@ -77,11 +78,9 @@ describe('PageHead', () => {
     expect(beside.container.querySelector('.kb-page-head')).not.toHaveAttribute('data-kb-lead');
   });
 
-  test('on the phone the count stands on a line of its own under the title and is never broken', () => {
+  test('the count stands in the fact strip under the title and is never broken', () => {
     const css = sheet('parts.css');
-    const phone = declsOf(css, ":where(:root[data-kb-layout='phone']) .kb-page-head-count");
-    expect(phone['display']).toBe('block');
-    expect(phone['white-space']).toBe('nowrap');
+    expect(declsOf(css, '.kb-page-head-count')['white-space']).toBe('nowrap');
     const { container } = renderInWorld(<PageHead title="Your characters" count="(3 of 6)" />);
     /* Still the heading's own, read with it. */
     expect(screen.getByRole('heading', { level: 1, name: 'Your characters (3 of 6)' })).toBe(container.querySelector('h1'));
@@ -97,6 +96,108 @@ describe('PageHead', () => {
     const css = sheet('parts.css');
     expect(css).toMatch(/\.kb-page-head-lead\s*\{[^}]*flex:\s*1 1 18em/);
     expect(css).toMatch(/\.kb-page-head-title\s*\{[^}]*flex:\s*0 0 auto[^}]*max-width:\s*100%/);
+  });
+});
+
+describe('the title lockup (the glass language design, section 3; the glass look plan, Task 8)', () => {
+  const CSS = sheet('parts.css');
+  /* The sheet without its media blocks, whose rules would merge into those a test names. */
+  const PLAIN = CSS.replace(/@media [^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
+
+  test('the title is the display role in the high text color, with no halo', () => {
+    const title = declsOf(CSS, '.kb-page-head-title');
+    expect(title['text-shadow']).toBeUndefined();
+    expect(title['color']).toBe('var(--kb-glass-text-hi)');
+    expect(title['font']).toBe('var(--kb-glass-type-display)');
+  });
+
+  test('the title stands on a slab pane, and the slab is the heading\'s only neighbor in it', () => {
+    const { container } = renderInWorld(<PageHead title="Your characters" eyebrow="Out of character" count="(3 of 6)" />);
+    const slab = container.querySelector('.kb-page-head-slab')!;
+    expect(slab).toHaveAttribute('data-kb-pane', 'slab');
+    expect(slab).toHaveAttribute('data-kb-cut', 'none');
+    expect(slab.querySelector('h1')).toBe(container.querySelector('h1'));
+    /* A face, an edge and the title: nothing else is drawn on the slab, so no cyan bar closes it. */
+    expect(Array.from(slab.children).map((c) => c.tagName + '.' + c.className)).toEqual(['SPAN.kb-glass-pane-face', 'SPAN.kb-glass-pane-edge', expect.stringMatching(/^H1\./)]);
+  });
+
+  test('draws no slash: no pseudo-element on the lockup or in its lit gradient', () => {
+    expect(CSS).not.toMatch(/\.kb-page-head[\w-]*[^{}]*::(?:before|after)/);
+    expect(CSS).not.toMatch(/\.kb-page-head[\w-]*[^{}]*:(?:before|after)/);
+    const lit = Object.entries(declsOf(CSS, '.kb-page-head-slab > .kb-glass-pane-face')).map(([k, v]) => `${k}:${v}`).join(' ');
+    expect(lit).not.toMatch(/neon|cyan/);
+  });
+
+  test('the count and the eyebrow stand in the fact strip under the slab, and the heading\'s name still holds the count', () => {
+    const { container } = renderInWorld(<PageHead title="Your characters" eyebrow="Out of character" count="(3 of 6)" />);
+    const slab = container.querySelector('.kb-page-head-slab')!;
+    const strip = container.querySelector('.kb-page-head-strip')!;
+    expect(strip).toHaveAttribute('data-kb-pane', 'bar');
+    expect(slab.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(strip).toContainElement(container.querySelector('.kb-page-head-eyebrow') as HTMLElement);
+    expect(strip).toContainElement(container.querySelector('.kb-page-head-count') as HTMLElement);
+    expect(slab.querySelector('.kb-page-head-count')).toBeNull();
+    /* The heading is still found by its name with the count, as the boards find it. */
+    expect(screen.getByRole('heading', { level: 1, name: 'Your characters (3 of 6)' })).toBe(container.querySelector('h1'));
+    /* The count is read once: in the heading's name, not again in the strip. */
+    expect(container.querySelector('.kb-page-head-count')).toHaveAttribute('aria-hidden', 'true');
+    expect(strip).toHaveTextContent('Out of character');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Your characters$/);
+  });
+
+  test('a head with neither an eyebrow nor a count draws no strip, and a title alone is named by itself', () => {
+    const { container } = renderInWorld(<PageHead title="Log" />);
+    expect(container.querySelector('.kb-page-head-strip')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Log' })).toBeInTheDocument();
+  });
+
+  test('the strip is in the label role', () => {
+    expect(declsOf(CSS, '.kb-page-head-strip')['font']).toBe('var(--kb-glass-type-label)');
+  });
+
+  test('the slab hangs from the menu bar with no gap: no margin or padding above it, and its edge is on its sides and its foot only', () => {
+    const slab = declsOf(CSS, '.kb-page-head-slab');
+    expect(slab['margin-block']).toBeUndefined();
+    /* The slab holds the font's content area, which the guard reads a line as: the room above and below the title's line is in its padding, not under the bar. */
+    expect(slab['padding']).toMatch(/^var\(--kb-slab-room\) /);
+    /* The leaning is paint: the face and the edge lean, and the title; the slab's own box stays square, so no box a player reads leaves the window. */
+    expect(slab['transform']).toBeUndefined();
+    expect(declsOf(CSS, '.kb-page-head-slab > .kb-glass-pane-face')['transform']).toBe('skewX(var(--kb-glass-skew))');
+    expect(declsOf(CSS, '.kb-page-head-slab > .kb-glass-pane-edge')['transform']).toBe('skewX(var(--kb-glass-skew))');
+    expect(declsOf(CSS, '.kb-page-head-title')['transform']).toBe('skewX(var(--kb-glass-skew))');
+    const head = declsOf(CSS, '.kb-page-head');
+    expect(head['padding-top']).toBeUndefined();
+    /* A page's own wrapper pads its top; the padding above a head that opens it goes (e2e/glass-layout.spec.ts holds every page's slab to the bar's foot). */
+    expect(declsOf(CSS, '.kb-glass-content :has(> .kb-page-head:first-child)')['padding-top']).toBe('0');
+    const edge = declsOf(CSS, ".kb-page-head-slab.kb-glass-pane[data-kb-cut='none'] > .kb-glass-pane-edge");
+    expect(edge['background']).toContain('var(--kb-glass-edge-hi)');
+    expect(edge['background']).not.toContain('edge-lo');
+    /* A U: the left bar, the foot and the right bar, one pixel wide; no polygon point on the top edge between the bars. */
+    expect(edge['clip-path']).toMatch(/^polygon\(0 0, 1px 0, 1px calc\(100% - 1px\), calc\(100% - 1px\) calc\(100% - 1px\), calc\(100% - 1px\) 0, 100% 0, 100% 100%, 0 100%\)$/);
+  });
+
+  test('the fill is the slab\'s thin one, top to foot, with the spill behind it', () => {
+    const face = declsOf(CSS, '.kb-page-head-slab > .kb-glass-pane-face');
+    expect(face['background']).toContain('var(--kb-glass-slab-top)');
+    expect(face['background']).toContain('var(--kb-glass-slab-foot)');
+    expect(declsOf(PLAIN, '.kb-page-head-slab')['background']).toContain('var(--kb-glass-slab-spill)');
+  });
+
+  test('under the high key and forced colors the spill is not drawn', () => {
+    expect(declsOf(CSS, ":root[data-kb-contrast='high'] .kb-page-head-slab")['background']).toBe('none');
+    expect(CSS).toMatch(/@media \(forced-colors: active\)\s*\{[^@]*\.kb-page-head-slab\s*\{[^}]*background:\s*none/);
+  });
+
+  test('the slab stands on the light a pane does: no listener of its own, the Pane\'s', () => {
+    const src = fs.readFileSync(path.join(here, 'PageHead.tsx'), 'utf8');
+    expect(src).toMatch(/<Pane\b[^>]*kind="slab"/);
+    expect(src).not.toMatch(/addEventListener|useLight/);
+  });
+
+  test('on the phone the slab spans the width and the strip wraps', () => {
+    const slab = declsOf(CSS, ":where(:root[data-kb-layout='phone']) .kb-page-head-slab");
+    expect(slab['margin-right']).toBeDefined();
+    expect(declsOf(CSS, '.kb-page-head-strip')['flex-wrap']).toBe('wrap');
   });
 });
 

@@ -84,4 +84,22 @@ const INK: Moves = {
   'tab-news': { color: NEON_TEXT },
 };
 
-export default withMoves(withMoves(manifest, SCALES), INK);
+/**
+ * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
+ * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is measured from this board's build before and after the lockup and is added to the shift a landmark already has
+ * (e2e/board-moves.ts).
+ *  - The heading is 19.7px wider (the lean's reach over its height); it is 5.6px shorter (the display role's 0.95 leading for the board's 1).
+ *  - What the head holds under the title and what follows it stands about 27px lower: the slab holds the title's line with 0.3em of room above and below it (33.6px at the display size), because the contrast measurement reads a line as its font's content area and the slab holds all of it.
+ */
+const LOCKUP: Moves = {
+  title: { width: 19.7, height: -5.6 },
+  tabs: { y: 29.6 },
+  'tab-rankings': { y: 29.6 },
+  'tab-news': { y: 29.6 },
+  lead: { y: 25.6 },
+  'item-debut': { y: 25.6 },
+  'item-turn': { y: 25.6 },
+  'item-boss': { y: 25.6 },
+};
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);

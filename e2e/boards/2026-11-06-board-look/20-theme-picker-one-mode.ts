@@ -7,7 +7,7 @@
  * tile and the note are the story's, in the same words the instance's will say.
  */
 import type { BoardManifest } from '../../board-match.ts';
-import { withMoves } from '../../board-moves.ts';
+import { TEXT_HI, withMoves, type Moves } from '../../board-moves.ts';
 import { HOT_DEBATE_TILE, SCALES, rail, rows } from './19-theme-picker.ts';
 import { houseInks } from '../../house-masthead.ts';
 
@@ -24,4 +24,14 @@ const manifest: BoardManifest = {
 };
 
 /* The scales' moves are board 19's, whose rows these are (their causes are written there). */
-export default withMoves(manifest, SCALES);
+/**
+ * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
+ * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is measured from this board's build before and after the lockup and is added to the shift a landmark already has
+ * (e2e/board-moves.ts).
+ *  - The heading is 19.7px wider (the lean's reach over its height); it is 5.6px shorter (the display role's 0.95 leading for the board's 1); it is drawn in the high text color.
+ */
+const LOCKUP: Moves = {
+  title: { width: 19.7, height: -5.6, color: TEXT_HI },
+};
+
+export default withMoves(withMoves(manifest, SCALES), LOCKUP);

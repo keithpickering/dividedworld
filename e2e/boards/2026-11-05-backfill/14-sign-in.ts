@@ -14,7 +14,7 @@
  * Send a code stands 74px lower under it, on the desktop (15-register.ts) and on the phone (the Register screen of board 18, below).
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
-import { NEON_TEXT, withMoves, type Moves } from '../../board-moves.ts';
+import { NEON_TEXT, TEXT_HI, withMoves, type Moves } from '../../board-moves.ts';
 
 /** Under the title, the page head's 36px where the board draws 66. */
 const UP = { y: -40 } as const;
@@ -69,7 +69,28 @@ const INK: Moves = {
   'send': { color: NEON_TEXT },
 };
 
-export default withMoves(withMoves(manifest, SCALES), INK);
+/**
+ * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
+ * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is measured from this board's build before and after the lockup and is added to the shift a landmark already has
+ * (e2e/board-moves.ts).
+ *  - The heading is 19.6px wider (the lean's reach over its height); it is 5.6px shorter (the display role's 0.95 leading for the board's 1); it is drawn in the high text color.
+ *  - What the head holds under the title and what follows it stands about 33px lower: the slab holds the title's line with 0.3em of room above and below it (33.6px at the display size), because the contrast measurement reads a line as its font's content area and the slab holds all of it.
+ */
+const LOCKUP: Moves = {
+  title: { width: 19.6, height: -5.6, color: TEXT_HI },
+  lead: { y: 30.6 },
+  'email-label': { y: 33.6 },
+  email: { y: 33.0 },
+  send: { y: 31.0 },
+  'new-heading': { y: 30.6 },
+  'new-text': { y: 35.0 },
+  register: { y: 33.0 },
+  'stuck-heading': { y: 33.0 },
+  'stuck-text': { y: 37.4 },
+  reach: { y: 37.4 },
+};
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);
 
 /*
  * Board 18, the door on a phone (docs/research/2026-11-05-backfill/18-door-phone.html): four phone screens at 390 by 844 side by side on one page,
@@ -114,7 +135,7 @@ const SCALES_REACH_A_PERSON: Moves = {
   email: { width: 3.6 },
 };
 
-export const phone: BoardManifest = withMoves({
+const phoneDrawn: BoardManifest = withMoves({
   board: PHONE,
   size: { width: 390, height: 844 },
   build: { story: 'boards-00-sign-in--sign-in-phone' },
@@ -174,3 +195,32 @@ export const phone: BoardManifest = withMoves({
     },
   ],
 }, {}, { 'Reach a person': SCALES_REACH_A_PERSON });
+
+/**
+ * The title lockup on the phone (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the title leans on a slab that spans the width and holds its line with 0.3em of room above and below
+ * (the phone's title is capped at 17vw, and wraps where the words are long), so what follows the head stands lower than the board draws it. Each move below is measured from this board's build before and after the lockup and is
+ * added to the shift a landmark already has (e2e/board-moves.ts).
+ */
+const PHONE_LOCKUP: Moves = {
+  lead: { y: 14.2 },
+  'email-label': { y: 14.2 },
+  send: { y: 15.8 },
+  'new-heading': { y: 17.8 },
+  'new-text': { y: 21.4 },
+  register: { y: 20.4 },
+};
+
+const PHONE_LOCKUP_REGISTER: Moves = {
+  lead: { y: 14.2 },
+  'email-label': { y: 14.2 },
+  'invite-label': { y: 15.8 },
+};
+
+const PHONE_LOCKUP_REACH_A_PERSON: Moves = {
+  'discord-label': { y: 17.5 },
+  discord: { y: 15.1 },
+  'email-label': { y: 14.1 },
+  email: { y: 13.7 },
+};
+
+export const phone: BoardManifest = withMoves(phoneDrawn, PHONE_LOCKUP, {'Register': PHONE_LOCKUP_REGISTER, 'Reach a person': PHONE_LOCKUP_REACH_A_PERSON});

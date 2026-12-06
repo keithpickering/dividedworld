@@ -33,7 +33,7 @@
  *    tall with the volume slider hidden (it shows only while On, and the default is Off), so the two calls to action stand lower again. The rows' sentences wrap with their copy, so those two are held by height only (`box: 'tall'`), the rows above them being the build's alone.
  */
 import type { BoardManifest } from '../../board-match.ts';
-import { NEON_TEXT, withMoves, type Moves } from '../../board-moves.ts';
+import { NEON_TEXT, TEXT_HI, withMoves, type Moves } from '../../board-moves.ts';
 
 /** Under the letter: the owner's new letter (docs/plans/2026-11-21-gabes-voice-plan.md, Task 7) runs longer than the board's, so everything under it, measured from the sign-off's bottom, stands this much higher than the board draws it (as the run measured). */
 const LETTER = -56.6;
@@ -107,7 +107,21 @@ const INK: Moves = {
   'make': { color: NEON_TEXT },
 };
 
-export default withMoves(withMoves(manifest, SCALES), INK);
+/**
+ * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
+ * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is measured from this board's build before and after the lockup and is added to the shift a landmark already has
+ * (e2e/board-moves.ts).
+ *  - The heading is 19.6px wider (the lean's reach over its height); it is 5.6px shorter (the display role's 0.95 leading for the board's 1); it is drawn in the high text color.
+ *  - What the head holds under the title and what follows it stands about 30px lower: the slab holds the title's line with 0.3em of room above and below it (33.6px at the display size), because the contrast measurement reads a line as its font's content area and the slab holds all of it.
+ */
+const LOCKUP: Moves = {
+  title: { width: 19.6, height: -5.6, color: TEXT_HI },
+  'rail-lede': { y: 29.6 },
+  by: { y: 29.4 },
+  headline: { y: 29.6 },
+};
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);
 
 /*
  * Board 22, the onboarding on a phone (docs/research/2026-11-05-backfill/22-onboarding-phone.html): three phone screens at 390 by 844 side by side on
@@ -138,7 +152,7 @@ const PHONE_SCALES: Moves = {
   theme: { y: -2 },
 };
 
-export const phone: BoardManifest = withMoves({
+const phoneDrawn: BoardManifest = withMoves({
   board: PHONE,
   size: { width: 390, height: 844 },
   build: { story: 'boards-01-welcome--welcome-phone' },
@@ -174,3 +188,14 @@ export const phone: BoardManifest = withMoves({
     },
   ],
 }, PHONE_SCALES);
+
+/**
+ * The title lockup on the phone (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the title leans on a slab that spans the width and holds its line with 0.3em of room above and below
+ * (the phone's title is capped at 17vw, and wraps where the words are long), so what follows the head stands lower than the board draws it. Each move below is measured from this board's build before and after the lockup and is
+ * added to the shift a landmark already has (e2e/board-moves.ts).
+ */
+const PHONE_LOCKUP_THE_GUIDE: Moves = {
+  lede: { y: 13.0 },
+};
+
+export const phone: BoardManifest = withMoves(phoneDrawn, {}, {'The guide': PHONE_LOCKUP_THE_GUIDE});

@@ -18,7 +18,7 @@
  *  - "Choose a picture" is a GlassButton whose label the board draws as a `<label>`; the two frames are drawn at the board's 120 by 160 and 72 by 72.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
-import { withMoves, type Moves } from '../../board-moves.ts';
+import { TEXT_HI, withMoves, type Moves } from '../../board-moves.ts';
 
 /** How much lower the build stands what is under the page head than the board draws it: the lead under the title and the glass's 32px under the head. */
 const UNDER = { y: -4.5 } as const;
@@ -74,4 +74,23 @@ const SCALES: Moves = {
   'pip-label': { y: 19.2 },
 };
 
-export default withMoves(manifest, SCALES);
+/**
+ * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
+ * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is measured from this board's build before and after the lockup and is added to the shift a landmark already has
+ * (e2e/board-moves.ts).
+ *  - The heading is drawn in the high text color.
+ *  - What the head holds under the title and what follows it stands about 29px lower: the slab holds the title's line with 0.3em of room above and below it (33.6px at the display size), because the contrast measurement reads a line as its font's content area and the slab holds all of it.
+ */
+const LOCKUP: Moves = {
+  title: { color: TEXT_HI },
+  'character-label': { y: 28.0 },
+  'title-label': { y: 34.4 },
+  'title-hint': { y: 28.0 },
+  'title-count': { y: 28.0 },
+  'signature-label': { y: 28.0 },
+  'signature-hint': { y: 28.0 },
+  'signature-count': { y: 28.0 },
+  'pip-label': { y: 28.0 },
+};
+
+export default withMoves(withMoves(manifest, SCALES), LOCKUP);

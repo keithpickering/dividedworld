@@ -277,7 +277,7 @@
     "gap": "s"
   },
   "type": {
-    "display": { "face": "display", "weight": 400, "px": 112, "phone": 64, "leading": "solid" },
+    "display": { "face": "display", "weight": 400, "px": 112, "phone": 64, "leading": "display" },
     "headline": { "face": "display", "weight": 400, "px": 52, "phone": 40, "leading": "solid" },
     "heading": { "face": "display", "weight": 400, "px": 40, "phone": 26, "leading": "solid" },
     "subhead": { "face": "display", "weight": 400, "px": 26, "phone": 20, "leading": "solid" },

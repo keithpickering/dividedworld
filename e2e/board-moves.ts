@@ -90,3 +90,10 @@ export const NEON_INK = '#00080a';
  * `color` move. A literal and not glass.json's value, so a later change to the token is a board finding again and not followed in silence.
  */
 export const NEON_TEXT = '#9ef4ff';
+
+/**
+ * The high text color (`--kb-glass-text-hi`, instances/divided-world/ui/glass.json's standard key) a page's title is drawn in, where the boards draw it in the body text color: the title lockup
+ * (docs/plans/2026-12-03-glass-language-design.md section 3) sets it in white on its slab. A board's title landmark records it as a `color` move. A literal and not glass.json's value, so a later
+ * change to the token is a board finding again and not followed in silence.
+ */
+export const TEXT_HI = '#ffffff';

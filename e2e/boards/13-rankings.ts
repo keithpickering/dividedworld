@@ -40,7 +40,7 @@
  * board match opens both pages in UTC (e2e/boards.spec.ts), whatever the machine's zone.
  */
 import type { BoardManifest, Landmark } from '../board-match.ts';
-import { NEON_INK, withMoves, type Moves } from '../board-moves.ts';
+import { NEON_INK, TEXT_HI, withMoves, type Moves } from '../board-moves.ts';
 
 /** How many cells of each text the rows before have: a cell is found in the table by its text and its place among those. */
 const seen = new Map<string, number>();
@@ -222,4 +222,14 @@ const INK: Moves = {
   'row-3-yours': { color: NEON_INK },
 };
 
-export default withMoves(withMoves(manifest, SCALES), INK);
+/**
+ * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
+ * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is measured from this board's build before and after the lockup and is added to the shift a landmark already has
+ * (e2e/board-moves.ts).
+ *  - The heading is drawn in the high text color.
+ */
+const LOCKUP: Moves = {
+  title: { color: TEXT_HI },
+};
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);

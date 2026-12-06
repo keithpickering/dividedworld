@@ -107,7 +107,7 @@
   --kb-glass-type-display-size-main: 7rem;
   --kb-glass-type-display-size-phone: 4rem;
   --kb-glass-type-display-size: var(--kb-glass-type-display-size-main);
-  --kb-glass-type-display: 400 var(--kb-glass-type-display-size)/var(--kb-glass-leading-solid) var(--kb-glass-font-display);
+  --kb-glass-type-display: 400 var(--kb-glass-type-display-size)/var(--kb-glass-leading-display) var(--kb-glass-font-display);
   --kb-glass-type-headline-size-main: 3.25rem;
   --kb-glass-type-headline-size-phone: 2.5rem;
   --kb-glass-type-headline-size: var(--kb-glass-type-headline-size-main);
