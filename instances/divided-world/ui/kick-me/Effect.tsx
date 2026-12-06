@@ -22,8 +22,17 @@
  * Nothing in it is pressable and it covers nothing pressable: the layer takes no press (kick-me.css) and holds no control. The sign is a picture with a label that says how many kicks
  * are left; the prints and dirt are decoration. The count of kicks and the tally are public (what a cast's flavor and caster already show, and the reader's own Reactions row), so the
  * effect reads nothing about who is looking. A moment draws its plays' stage with no tally, so no splotches.
+ *
+ * The kick (Task 7; design section 4). A sign that is on screen when `handedOut` grows past the stage it drew plays that kick: the previous rest frame stays while the kick sheet (`kick<k>`, k the new stage,
+ * so a jump from 1 to 3 plays kick3 alone) is painted, then its frames are drawn on requestAnimationFrame at the manifest's fps and the sign ends on the rest stage; a sheet that answers null goes straight to
+ * the new stage. At the impact frame (the manifest's) the sounds are asked for (`kick-me.thud` for every kick, `kick-me.rip` for the third) and a puff of grit in the new print's mud flies from the print's center as
+ * the frame draws it (sheets.ts `impactPoint`, the sign's middle if none is found); its pieces take no pointer and are gone by 600 ms. A sign that mounts already kicked, a moment and reduced motion draw the new
+ * stage at once, with no frames and no puff. The sounds follow Present For You's house rule: motion does not decide them, the game's sound settings do (issue #1463 asks the owner), so reduced motion still asks
+ * for them, as the kick arrives.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
+import { useSound } from '../../../../engine/ui/audio/sound.ts';
 import { bodyBox, bodyOf, placeLayer } from '../../../../engine/ui/cards/body.ts';
 import { alignmentTag } from '../../../../engine/ui/cards/faces.ts';
 import { useAt } from '../../../../engine/ui/cards/plays.ts';
@@ -31,8 +40,8 @@ import type { CardPlay, EffectProps } from '../../../../engine/ui/cards/types.ts
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { kickMe } from '../../cards/kick-me.ts';
 import manifest from './art/manifest.json';
-import { boosOf, isBooOf } from './paint.ts';
-import { releaseFrames, signFrames } from './sheets.ts';
+import { boosOf, isBooOf, printsOf } from './paint.ts';
+import { impactPoint, releaseFrames, signFrames, type SheetName } from './sheets.ts';
 import './kick-me.css';
 
 /** The sign's viewBox, 200 by 90: its height is 9 twentieths of its width. */
@@ -48,6 +57,20 @@ const BELOW = manifest.below;
 const LAST_STAGE = manifest.sheets.rest.frames - 1;
 /** At most one repaint this often while the tally grows. */
 const REPAINT_MS = 500;
+/** The kick sheets' frame rate and impact frame come from the manifest, per sheet; the puff's pieces, how long they last (they are gone by 600 ms) and how far they fly, in px. */
+const PUFF_PIECES = 7;
+const PUFF_MS = 500;
+const PUFF_REACH = 22;
+const SHEETS = manifest.sheets as Readonly<Record<string, { readonly frames: number; readonly fps?: number; readonly impact?: number }>>;
+/** The impact point when none is found: the sign's middle, on the border, as a share of the frame. */
+const MIDDLE = { x: manifest.center / manifest.frame.w, y: manifest.border / manifest.frame.h };
+
+/** One piece of grit's flight, a pure function of its index: spread around the circle, with its own distance. */
+const flight = (i: number): { dx: number; dy: number } => {
+  const angle = (i / PUFF_PIECES) * 2 * Math.PI + (i % 2) * 0.3;
+  const far = PUFF_REACH * (0.6 + 0.4 * ((i * 37) % 10) / 10);
+  return { dx: Math.round(Math.cos(angle) * far * 10) / 10, dy: Math.round(Math.sin(angle) * far * 10) / 10 };
+};
 
 /** How far the sign reaches below the border for a content area `width` px wide, in px to the hundredth: its width (at most 40% of the area's, at most 160 px) times `below`. The padding grows by this. */
 export function signHeight(width: number): number {
@@ -107,10 +130,15 @@ function useThrottled<T>(value: T, ms: number): T {
   return shown;
 }
 
-/** The sign: a slot the frame of the rest strip is drawn in, or the old drawing while there is no strip. One label either way. */
-function Sign({ left, count, play, stage, boos }: { left: number; count: number; play: string; stage: number; boos: number }) {
+/** What a kick in flight draws: its strip, its frame now, and the puff once it has landed. */
+interface Kick { readonly url: string; readonly frames: number; readonly frame: number; readonly puff: { readonly at: { readonly x: number; readonly y: number }; readonly mud: string } | null }
+
+/** The sign: a slot the frame of the rest strip (or, in a kick, of the kick's strip) is drawn in, or the old drawing while there is no strip. One label either way. */
+function Sign({ left, count, play, stage, boos, still }: { left: number; count: number; play: string; stage: number; boos: number; still: boolean }) {
   const label = `Kick Me sign: ${left} of ${count} ${alignmentTag(kickMe.refunds!.flavors[0]!)} Moves still go back to their players`;
   const repaint = useThrottled(boos, REPAINT_MS);
+  const reduced = useMotionReduced();
+  const sound = useSound();
   /* The last strip answered, which stays while the next is asked; null if the first would not paint. */
   const [url, setUrl] = useState<string | null>(null);
   /* The one strip this sign holds (the one whose url is drawn): released when the next replaces it and on unmount; an answer after cleanup is released at once. */
@@ -128,16 +156,76 @@ function Sign({ left, count, play, stage, boos }: { left: number; count: number;
     return () => { live = false; };
   }, [play, repaint]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => let_go, []); // eslint-disable-line react-hooks/exhaustive-deps
-  if (url === null) return <span className="dw-kick-sign" role="img" aria-label={label}><Fallback /></span>;
+
+  /* The stage the rest strip shows, which trails `stage` while a kick is asked for and played: the sign mounts on its stage, and a rise it is on screen for is played. The latest boos and sounds are read from refs so a repaint or a render mid-kick does not restart it. */
+  const [shown, setShown] = useState(stage);
+  const [kick, setKick] = useState<Kick | null>(null);
+  const latest = useRef({ boos: repaint, sound });
+  latest.current = { boos: repaint, sound };
+  const thud = (k: number): void => { void latest.current.sound.play('kick-me.thud'); if (k === LAST_STAGE) void latest.current.sound.play('kick-me.rip'); };
+  useEffect(() => {
+    if (stage === shown) return;
+    if (still || stage < shown) { setShown(stage); return; }
+    if (reduced) { thud(stage); setShown(stage); return; }
+    const sheet = `kick${stage}` as SheetName;
+    const spec = SHEETS[sheet];
+    const asked = latest.current.boos;
+    let live = true, got = false, raf = 0, timer: ReturnType<typeof setTimeout> | undefined;
+    void signFrames(play, stage, asked, sheet).then((answer) => {
+      if (!live) { if (answer !== null) releaseFrames(play, stage, asked, sheet); return; }
+      if (answer === null || !spec) { setShown(stage); return; }
+      got = true;
+      const print = printsOf(play, stage)[stage - 1]!;
+      const aimed = impactPoint(sheet, print.x, print.y);
+      const step = 1000 / (spec.fps ?? 24);
+      let start = -1, at = -1, landed = false;
+      setKick({ url: answer, frames: spec.frames, frame: 0, puff: null });
+      const tick = (now: number): void => {
+        if (start < 0) start = now;
+        const f = Math.floor((now - start) / step);
+        if (f >= spec.frames) { setKick(null); setShown(stage); return; }
+        if (f !== at) {
+          at = f;
+          if (!landed && f >= (spec.impact ?? 0)) {
+            landed = true;
+            thud(stage);
+            void aimed.then((p) => {
+              if (!live) return;
+              setKick((was) => (was === null ? was : { ...was, puff: { at: p ?? MIDDLE, mud: print.mud } }));
+              timer = setTimeout(() => setKick((was) => (was === null ? was : { ...was, puff: null })), PUFF_MS + 50);
+            });
+          }
+          setKick((was) => (was === null ? was : { ...was, frame: f }));
+        }
+        raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    });
+    return () => {
+      live = false;
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+      if (got) { releaseFrames(play, stage, asked, sheet); setKick(null); }
+    };
+  }, [stage, shown, still, reduced, play]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (url === null && kick === null) return <span className="dw-kick-sign" role="img" aria-label={label}><Fallback /></span>;
   /* The frame of the strip: the stage's, its position a share of the strip over (frames - 1). */
-  const x = (stage / LAST_STAGE) * 100;
+  const frames = kick?.frames ?? LAST_STAGE + 1;
+  const x = ((kick?.frame ?? Math.min(shown, LAST_STAGE)) / (frames - 1)) * 100;
   return (
     <span
       className="dw-kick-frame"
       role="img"
       aria-label={label}
-      style={{ backgroundImage: `url(${url})`, backgroundSize: `${(LAST_STAGE + 1) * 100}% 100%`, backgroundPosition: `${x}% 0%` }}
-    />
+      style={{ backgroundImage: `url(${kick?.url ?? url})`, backgroundSize: `${frames * 100}% 100%`, backgroundPosition: `${x}% 0%` }}
+    >
+      {kick?.puff && Array.from({ length: PUFF_PIECES }, (_, i) => {
+        const { dx, dy } = flight(i);
+        const style = { left: `${kick.puff!.at.x * 100}%`, top: `${kick.puff!.at.y * 100}%`, backgroundColor: kick.puff!.mud, pointerEvents: 'none', '--dx': `${dx}px`, '--dy': `${dy}px` } as CSSProperties;
+        return <i key={i} className="dw-kick-grit" style={style} />;
+      })}
+    </span>
   );
 }
 
@@ -201,7 +289,7 @@ function Taped({ play, handedOut, met, moment, tally, localKinds, children }: Ef
     <div ref={host} className="dw-kick">
       {children as ReactNode}
       <div ref={layer} className="dw-kick-layer" data-kb-effect-ink="">
-        <Sign left={left} count={count} play={play.id} stage={Math.min(handedOut, LAST_STAGE)} boos={boos} />
+        <Sign left={left} count={count} play={play.id} stage={Math.min(handedOut, LAST_STAGE)} boos={boos} still={moment !== null} />
       </div>
     </div>
   );

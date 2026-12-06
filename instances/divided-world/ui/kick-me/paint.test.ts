@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Quadrant } from '../../../../engine/rules/types.ts';
 import {
-  BOO_CAP, SHEET, encodeSrgb, SOLES, SOLE_LENGTH, SPLOTCHES, boosOf, isBooOf, printsOf, splotchesOf, unpackUv, wrapPixels,
+  BOO_CAP, SHEET, uvPoint, encodeSrgb, SOLES, SOLE_LENGTH, SPLOTCHES, boosOf, isBooOf, printsOf, splotchesOf, unpackUv, wrapPixels,
 } from './paint.ts';
 import { rng } from '../steel-chair/body.ts';
 import { seedOfIds } from '../steel-chair/seed.ts';
@@ -194,4 +194,14 @@ test('wrapPixels: u = 1 and v = 0 sample the sheet\'s far-right, bottom pixel', 
   near(out, [200, 200, 200, 255]);
   // u = 0 (r = 0), v = 1 (g = 255, b low = 15): the top-left, 255
   near(wrapPixels(sheet, 2, 2, white, px([0, 255, 0x0f, 255]), none, none, 1, 1, 1), [255, 255, 255, 255]);
+});
+
+test('uvPoint finds the frame pixel the sheet point is drawn at, ignores pixels with no sign, and answers null for an empty frame', () => {
+  // a 3 x 1 frame over a 5 x 3 sheet (sw - 1 = 4, sh - 1 = 2): pixel 0 has no sign, pixel 1 is u = 0 v = 1 (the sheet's top left), pixel 2 is u = 1 v = 0 (its bottom right)
+  const uv = px([0, 0, 0, 255], [0, 255, 0x0f, 255], [255, 0, 0xf0, 255]);
+  const top = uvPoint(uv, 3, 1, 5, 3, 0, 0)!;
+  near([top.x * 3, top.y], [1.5, 0.5], 1e-9);
+  near(Array.from([uvPoint(uv, 3, 1, 5, 3, 4, 2)!.x * 3]), [2.5], 1e-9);
+  near(Array.from([uvPoint(uv, 3, 1, 5, 3, 900, 900)!.x * 3]), [2.5], 1e-9); // off the sheet: the nearest edge of the sign
+  assert.equal(uvPoint(px([0, 0, 0, 255], [0, 0, 0, 0]), 2, 1, 5, 3, 1, 1), null);
 });

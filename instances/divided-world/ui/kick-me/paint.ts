@@ -27,6 +27,23 @@ export function unpackUv(r: number, g: number, b: number): { u: number; v: numbe
 }
 
 /**
+ * Where on a frame the flat sheet's point (`x`, `y`, in sheet pixels, the sheet `sw` by `sh`) is drawn: the frame pixel whose uv (unpackUv, sampled as wrapPixels does: u x (sw - 1), (1 - v) x (sh - 1))
+ * lands nearest it, as that pixel's middle over the frame's size (`x` and `y` each 0 to 1), or null when the frame shows no sign at all. A point off the sheet answers the nearest edge of the sign. `uv` is one frame, w x h RGBA.
+ */
+export function uvPoint(uv: Uint8ClampedArray, w: number, h: number, sw: number, sh: number, x: number, y: number): { x: number; y: number } | null {
+  let best = Infinity, bx = 0, by = 0;
+  for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
+    const o = (py * w + px) * 4;
+    const r = uv[o]!, g = uv[o + 1]!, b = uv[o + 2]!;
+    if ((r | g | b) === 0) continue;
+    const dx = ((r * 16 + (b >> 4)) / 4095) * (sw - 1) - x, dy = (1 - (g * 16 + (b & 15)) / 4095) * (sh - 1) - y;
+    const d = dx * dx + dy * dy;
+    if (d < best) { best = d; bx = px; by = py; }
+  }
+  return best === Infinity ? null : { x: (bx + 0.5) / w, y: (by + 0.5) / h };
+}
+
+/**
  * Wraps the painted sheet over one frame. `sheet` is opaque sRGB RGBA (sw x sh); `shade`, `tape` and `shadow` are straight-alpha sRGB RGBA (w x h); `uv` carries
  * the packing in its RGB. In linear light, premultiplied: the sign is lin(bilinear sheet) x lin(shade) x exposure x shadeAlpha, the shadow (black) goes under it,
  * the tape over it, and the pixel is sRGB(p / a) with alpha a. A pixel with no uv takes no sheet (the packing gives every covered pixel one). Returns a new array.

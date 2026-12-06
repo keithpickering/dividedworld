@@ -198,3 +198,13 @@ test('boos past the cap are the cap: one entry, painted with 12 splotches', asyn
   over.t.releaseFrames('p', 0, 12, 'rest'); // both holds were on the one entry
   assert.equal(over.t.size(), 1);
 });
+
+test('impactPoint answers where the impact frame draws a sheet point, loads the uv layer once per sheet, and answers null when the layer will not load', async () => {
+  const f = fakes();
+  const t = makeFramePainter(f.deps);
+  assert.deepEqual(await t.impactPoint('kick1', 1, 0), { x: 0.25, y: 0.5 }); // every uv pixel here is the sheet's top right; the first pixel is nearest
+  await t.impactPoint('kick1', 0, 0);
+  assert.equal(f.loads.filter((l) => l === 'kick1-uv').length, 1);
+  const bad = makeFramePainter({ ...f.deps, loadLayer: async () => { throw new Error('no'); } });
+  assert.equal(await bad.impactPoint('kick1', 1, 0), null);
+});

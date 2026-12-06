@@ -15,10 +15,13 @@
  * job; jobs run one at a time. Every `signFrames` that answers a URL counts one hold, and eviction never drops a held entry: callers MUST call `releaseFrames` with the
  * same arguments once per answered ask, in an effect's teardown. A release for an entry not held is a no-op.
  *
+ * `impactPoint(sheet, x, y)` answers where on a frame of the sheet the flat sheet's point (a print's center, in sheet pixels) is drawn at that sheet's impact frame, as a share of the frame's width and height
+ * (paint.ts `uvPoint`), or null when it cannot be found; the impact frame's uv layer is kept, one frame a sheet, and a failed load is retried on the next ask.
+ *
  * `makeFramePainter` takes its loaders, encoder and wrap, so a test runs it with no canvas; `signFrames` is the one on the real ones, whose art is imported lazily with
  * `?url`. The scratch canvas is the size of one painted strip (at most 14 frames of 432 x 304), never a post's.
  */
-import { BOO_CAP, printsOf, splotchesOf, wrapPixels, type Print, type Splotch } from './paint.ts';
+import { BOO_CAP, printsOf, splotchesOf, uvPoint, wrapPixels, type Print, type Splotch } from './paint.ts';
 
 export type SheetName = 'rest' | 'kick1' | 'kick2' | 'kick3';
 export interface Pixels { readonly width: number; readonly height: number; readonly data: Uint8ClampedArray }
@@ -199,6 +202,22 @@ export function makeFramePainter(deps: FramePainterDeps) {
     }
   }
 
+  const impacts = new Map<string, Promise<{ frame: Uint8ClampedArray; w: number; h: number; sw: number; sh: number } | null>>(); // the impact frame's uv, by sheet
+  function impactPoint(sheet: SheetName, x: number, y: number): Promise<{ x: number; y: number } | null> {
+    if (!impacts.has(sheet)) {
+      impacts.set(sheet, (async () => {
+        const m = await deps.manifest();
+        const spec = m.sheets[sheet];
+        if (!spec) return null;
+        const [a, uv] = await Promise.all([art(), deps.loadLayer(sheet, 'uv')]);
+        const { w, h } = m.frame;
+        if (uv.width !== spec.frames * w || uv.height !== h) return null;
+        return { frame: frameOf(uv, spec.impact ?? 0, w, h), w, h, sw: a.sheet.width, sh: a.sheet.height };
+      })().catch(() => { impacts.delete(sheet); return null; }));
+    }
+    return impacts.get(sheet)!.then((f) => (f === null ? null : uvPoint(f.frame, f.w, f.h, f.sw, f.sh, x, y)));
+  }
+
   const hold = (key: string) => holds.set(key, (holds.get(key) ?? 0) + 1);
 
   function signFrames(play: string, kicks: number, boos: number, sheet: SheetName): Promise<string | null> {
@@ -230,7 +249,7 @@ export function makeFramePainter(deps: FramePainterDeps) {
     evict();
   }
 
-  return { signFrames, releaseFrames, size: () => cache.size };
+  return { signFrames, releaseFrames, impactPoint, size: () => cache.size };
 }
 
 /* ---- the real loaders and encoder: Vite's ?url imports, one reused scratch canvas ---- */
@@ -279,3 +298,4 @@ const real = makeFramePainter({
 
 export const signFrames = real.signFrames;
 export const releaseFrames = real.releaseFrames;
+export const impactPoint = real.impactPoint;

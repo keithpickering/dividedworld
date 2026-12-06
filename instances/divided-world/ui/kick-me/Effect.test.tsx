@@ -12,11 +12,20 @@ import type { Act, Tally } from '../../../../engine/ui/data/api.ts';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import manifest from './art/manifest.json';
 import { KickMeEffect, signHeight } from './Effect.tsx';
-import { releaseFrames, signFrames } from './sheets.ts';
+import { impactPoint, releaseFrames, signFrames } from './sheets.ts';
+import { printsOf } from './paint.ts';
 
-vi.mock('./sheets.ts', () => ({ signFrames: vi.fn(), releaseFrames: vi.fn() }));
+vi.mock('./sheets.ts', () => ({ signFrames: vi.fn(), releaseFrames: vi.fn(), impactPoint: vi.fn() }));
 const asked = vi.mocked(signFrames);
 const released = vi.mocked(releaseFrames);
+const aimed = vi.mocked(impactPoint);
+
+/* The page's sound, faked as Present For You's tests fake it: what is asked for is seen, and nothing sounds. */
+const hub = vi.hoisted(() => ({ play: vi.fn(async (_key: string, _opts?: unknown) => null) }));
+vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => {
+  const actual = await original<typeof import('../../../../engine/ui/audio/sound.ts')>();
+  return { ...actual, useSound: () => ({ play: hub.play, loop: vi.fn(), caption: vi.fn() }) };
+});
 
 const post = { id: 'p1', character: 'c1', kind: 'post', thread: 't1', targetActId: null, seq: 1, createdAt: '2026-10-29T12:00:00Z', payload: { body: 'hi' }, currentPayload: { body: 'hi' }, editedAt: null } as unknown as Act;
 const play = (extra: Partial<CardPlay> = {}): CardPlay => ({ id: 'km1', card: 'kick-me', layer: 1, caster: 'c1', message: '', config: {}, playedAt: '2026-10-29T12:00:00Z', post: 'p1', ends: '2099-01-01T00:00:00Z', ...extra });
@@ -46,11 +55,13 @@ const frameOf = () => Math.round((parseFloat(sign().style.backgroundPosition) / 
 
 beforeEach(() => {
   width = 300;
-  asked.mockReset(); released.mockReset();
+  asked.mockReset(); released.mockReset(); aimed.mockReset(); hub.play.mockClear();
+  document.documentElement.removeAttribute('data-kb-motion');
   asked.mockImplementation(async (_play, _kicks, _boos, sheet) => `blob:${sheet}`);
+  aimed.mockImplementation(async () => ({ x: 0.25, y: 0.5 }));
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width);
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); document.documentElement.removeAttribute('data-kb-motion'); });
 
 describe('the sign at rest', () => {
   test('a fresh sign asks the rest strip with no kicks and no boos, and draws frame 0', async () => {
@@ -67,7 +78,9 @@ describe('the sign at rest', () => {
     await flush();
     expect(frameOf()).toBe(2);
     expect(asked).toHaveBeenCalledWith('km1', 0, 0, 'rest');
-    act(() => set({ plays: [play({ handedOut: 5 })] }));
+    cleanup();
+    mount({ plays: [play({ handedOut: 5 })] });
+    await flush();
     expect(frameOf()).toBe(3);
     expect(sign().style.backgroundPosition).toBe('100% 0%');
   });
@@ -192,5 +205,148 @@ describe('the sign at rest', () => {
     await flush();
     expect(frameOf()).toBe(2);
     expect(asked).toHaveBeenCalledWith('km1', 0, 0, 'rest');
+  });
+});
+
+/** The kick (Task 7; design section 4): a sign that is on screen when a card is handed back plays that kick's frames, on rAF, and ends on its rest stage. */
+describe('the kick', () => {
+  const FPS = manifest.sheets.kick2.fps, STEP = 1000 / FPS;
+  const kicked = (handedOut: number) => act(() => set({ plays: [play({ handedOut })] }));
+  const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const strip = () => sign().style.backgroundImage;
+  const position = () => sign().style.backgroundPosition;
+  const grit = () => document.querySelectorAll<HTMLElement>('.dw-kick-grit');
+  beforeEach(() => { vi.useFakeTimers(); });
+
+  test('a sign mounted at 1 that then gets 2 holds its rest frame until kick2 answers, plays kick2\'s frames, and ends on rest stage 2', async () => {
+    mount({ plays: [play({ handedOut: 1 })] });
+    await flush();
+    let answer: (u: string) => void = () => {};
+    asked.mockImplementation((_p, _k, _b, sheet) => (sheet === 'kick2' ? new Promise((r) => { answer = r; }) : Promise.resolve(`blob:${sheet}`)));
+    kicked(2);
+    expect(asked).toHaveBeenCalledWith('km1', 2, 0, 'kick2');
+    expect(strip()).toContain('blob:rest');
+    expect(frameOf()).toBe(1);
+    await act(async () => { answer('blob:kick2'); });
+    expect(strip()).toContain('blob:kick2');
+    expect(sign().style.backgroundSize).toBe(`${manifest.sheets.kick2.frames * 100}% 100%`);
+    const seen = new Set<number>();
+    for (let i = 0; i < manifest.sheets.kick2.frames + 3; i++) {
+      if (strip().includes('blob:kick2')) seen.add(Math.round((parseFloat(position()) / 100) * (manifest.sheets.kick2.frames - 1)));
+      await later(STEP);
+    }
+    expect([...seen].sort((a, b) => a - b)).toEqual(Array.from({ length: manifest.sheets.kick2.frames }, (_, i) => i));
+    expect(strip()).toContain('blob:rest');
+    expect(frameOf()).toBe(2);
+    expect(released).toHaveBeenCalledWith('km1', 2, 0, 'kick2');
+  });
+
+  test('a sign mounted at 2 plays nothing, and neither does one that stays where it is', async () => {
+    mount({ plays: [play({ handedOut: 2 })] });
+    await flush();
+    kicked(2);
+    await later(1000);
+    expect(asked.mock.calls.map((c) => c[3])).toEqual(['rest']);
+    expect(frameOf()).toBe(2);
+    expect(hub.play).not.toHaveBeenCalled();
+  });
+
+  test('a jump from 1 to 3 plays kick3 only', async () => {
+    mount({ plays: [play({ handedOut: 1 })] });
+    await flush();
+    kicked(3);
+    await flush();
+    expect(asked.mock.calls.map((c) => c[3])).toEqual(['rest', 'kick3']);
+    expect(asked).toHaveBeenLastCalledWith('km1', 3, 0, 'kick3');
+    await later(2000);
+    expect(frameOf()).toBe(3);
+  });
+
+  test('reduced motion goes straight to the new stage: no frames, no puff', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    mount({ plays: [play({ handedOut: 1 })] });
+    await flush();
+    kicked(2);
+    await flush();
+    expect(frameOf()).toBe(2);
+    expect(asked.mock.calls.map((c) => c[3])).toEqual(['rest']);
+    await later(1000);
+    expect(grit()).toHaveLength(0);
+  });
+
+  test('a moment never plays', async () => {
+    mount({ plays: [play({ handedOut: 1 })], moment: true });
+    await flush();
+    kicked(2);
+    await flush();
+    expect(frameOf()).toBe(2);
+    expect(asked.mock.calls.map((c) => c[3])).toEqual(['rest']);
+    expect(hub.play).not.toHaveBeenCalled();
+  });
+
+  test('a kick sheet that answers null goes straight to the new stage', async () => {
+    mount({ plays: [play({ handedOut: 1 })] });
+    await flush();
+    asked.mockImplementation(async (_p, _k, _b, sheet) => (sheet === 'rest' ? 'blob:rest' : null));
+    kicked(2);
+    await flush();
+    expect(frameOf()).toBe(2);
+    expect(strip()).toContain('blob:rest');
+  });
+
+  test('the puff and the thud come at the impact frame, not before; the pieces are in the print\'s mud, take no pointer, are placed from the impact point and are gone by 600 ms', async () => {
+    mount({ plays: [play({ handedOut: 1 })] });
+    await flush();
+    kicked(2);
+    await flush();
+    await later(STEP * 1.2);
+    expect(hub.play).not.toHaveBeenCalled();
+    expect(grit()).toHaveLength(0);
+    await later(STEP * (manifest.sheets.kick2.impact! + 0.8)); // rAF ticks at 16 ms, the first sets the start
+    expect(hub.play.mock.calls.map((c) => c[0])).toEqual(['kick-me.thud']);
+    expect(aimed).toHaveBeenCalledWith('kick2', printsOf('km1', 2)[1]!.x, printsOf('km1', 2)[1]!.y);
+    const pieces = [...grit()];
+    expect(pieces.length).toBeGreaterThanOrEqual(3);
+    for (const g of pieces) {
+      expect(g.style.backgroundColor).toBe(printsOf('km1', 2)[1]!.mud.replace(/^#(..)(..)(..)$/, (_m, r, gr, b) => `rgb(${parseInt(r, 16)}, ${parseInt(gr, 16)}, ${parseInt(b, 16)})`));
+      expect(g.style.pointerEvents).toBe('none');
+      expect(g.style.left).toBe('25%');
+      expect(g.style.top).toBe('50%');
+      expect(sign().contains(g)).toBe(true);
+    }
+    await later(600);
+    expect(grit()).toHaveLength(0);
+  });
+
+  test('every kick asks for the thud and only the third for the rip, each once', async () => {
+    mount({ plays: [play({ handedOut: 0 })] });
+    await flush();
+    kicked(1);
+    await flush();
+    await later(1500);
+    expect(hub.play.mock.calls.map((c) => c[0])).toEqual(['kick-me.thud']);
+    hub.play.mockClear();
+    kicked(3);
+    await flush();
+    await later(2000);
+    expect(hub.play.mock.calls.map((c) => c[0]).sort()).toEqual(['kick-me.rip', 'kick-me.thud']);
+  });
+
+  test('reduced motion still asks for the sounds, as Present For You\'s do: the game\'s sound settings decide, not motion', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    mount({ plays: [play({ handedOut: 2 })] });
+    await flush();
+    kicked(3);
+    await flush();
+    expect(hub.play.mock.calls.map((c) => c[0]).sort()).toEqual(['kick-me.rip', 'kick-me.thud']);
+  });
+
+  test('a kick sheet is released when the sign unmounts mid-kick', async () => {
+    const { unmount } = mount({ plays: [play({ handedOut: 1 })] });
+    await flush();
+    kicked(2);
+    await flush();
+    unmount();
+    expect(released).toHaveBeenCalledWith('km1', 2, 0, 'kick2');
   });
 });
