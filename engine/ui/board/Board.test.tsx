@@ -182,6 +182,11 @@ describe('the folder icons and the legend', () => {
     expect(button.textContent).toBe('Start a thread');
   });
 
+  test('Start a thread carries the create accent, so a theme can draw it as a creating button', async () => {
+    renderInWorld(<LoadedBoard slug="general" />, { seed: (f) => world(f) });
+    expect(await screen.findByRole('button', { name: 'Start a thread', expanded: false })).toHaveAttribute('data-kb-accent', 'create');
+  });
+
   test('the legend names no card and no pin', async () => {
     renderInWorld(<LoadedBoard slug="general" />, { seed: (f) => world(f) });
     await screen.findByRole('link', { name: 'Thread 001' });

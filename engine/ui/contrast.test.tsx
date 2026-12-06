@@ -139,6 +139,13 @@ describe('the skin tokens: gradients are read stop by stop', () => {
     bad('--kb-button-primary-bg: #fff; --kb-button-primary-fg: #ddd;', /primary/u);
     bad('--kb-button-hover-bg: #fff; --kb-button-hover-fg: #ddd;', /under the pointer/u);
     bad('--kb-button-primary-hover-bg: #fff; --kb-button-primary-hover-fg: #ddd;', /primary Chrome button's label under/u);
+    /* The accents (docs/plans/2026-12-06-button-accents.md): each family's label on its face, at rest and under the pointer. */
+    bad('--kb-button-create-bg: #fff; --kb-button-create-fg: #ddd;', /creating Chrome button's label \(/u);
+    bad('--kb-button-create-hover-bg: #fff; --kb-button-create-hover-fg: #ddd;', /creating Chrome button's label under/u);
+    bad('--kb-button-search-bg: #fff; --kb-button-search-fg: #ddd;', /^light: a search Chrome button's label \(/u);
+    bad('--kb-button-search-hover-bg: #fff; --kb-button-search-hover-fg: #ddd;', /^light: a search Chrome button's label under/u);
+    bad('--kb-button-primary-search-bg: #fff; --kb-button-primary-search-fg: #ddd;', /primary search Chrome button's label \(/u);
+    bad('--kb-button-primary-search-hover-bg: #fff; --kb-button-primary-search-hover-fg: #ddd;', /primary search Chrome button's label under/u);
     /* Hot Rod's Send on an empty reply: the muted red on a dark gray face, 2.24:1, which the check did not hold before. */
     bad('--kb-button-disabled-bg: radial-gradient(#5a5a5a, #161616); --kb-button-disabled-fg: #ff5a4a;', /disabled Chrome button/u);
     bad('--kb-input-bg: #222;', /input|text box/u);
@@ -264,6 +271,15 @@ describe('the skin tokens: the defaults draw today\'s board', () => {
     for (const [name, v] of Object.entries(PLAIN)) expect(t[name], `${mode} ${name}`).toBe(v);
     for (const n of ['ink', 'back', 'front', 'new', 'hi', 'line', 'hot']) expect(t[`--kb-icon-${n}`], `${mode} icon ${n}`).toBeDefined();
   });
+  test.each(['light', 'light (chosen)', 'dark', 'dark (device)'] as const)('%s: each accent draws the face its button has without it, so a theme that sets none changes nothing', (mode) => {
+    const t = seen[mode];
+    for (const part of ['bg', 'fg', 'fg-shadow', 'edge', 'hover-bg', 'hover-fg']) {
+      expect(resolveToken(t, `--kb-button-create-${part}`), `create ${part}`).toBe(resolveToken(t, `--kb-button-${part}`));
+      expect(resolveToken(t, `--kb-button-search-${part}`), `search ${part}`).toBe(resolveToken(t, `--kb-button-${part}`));
+      expect(resolveToken(t, `--kb-button-primary-search-${part}`), `primary search ${part}`).toBe(resolveToken(t, `--kb-button-primary-${part}`));
+    }
+    expect(resolveToken(t, '--kb-button-primary-edge')).toBe(resolveToken(t, '--kb-button-edge'));
+  });
   test('the tokens that already existed keep their values', () => {
     expect(seen.light).toMatchObject({ '--kb-fg': '#000', '--kb-bg': '#fff', '--kb-rule': '#000', '--kb-link': '#000', '--kb-muted': '#555' });
     expect(seen.dark).toMatchObject({ '--kb-fg': '#fff', '--kb-bg': '#000', '--kb-rule': '#fff', '--kb-link': '#fff', '--kb-muted': '#aaa' });
@@ -326,6 +342,12 @@ describe('a pressed Chrome button is held too (the pressed filter dims face and 
     const f = fails(reskin);
     expect(f.some((x) => /^light: a Chrome button's label \(/u.test(x)), 'the pair at rest passes').toBe(false);
     expect(f.some((x) => /^light: a pressed Chrome button's label/u.test(x)), f.join('\n')).toBe(true);
+  });
+
+  test('a pressed creating button (Start a thread while its form is open) is held on its own face', () => {
+    const f = fails(THEME_LIGHT('--kb-button-create-bg: #fff; --kb-button-create-fg: #767676; --kb-button-create-hover-bg: #fff; --kb-button-create-hover-fg: #767676;'));
+    expect(f.some((x) => /^light: a creating Chrome button's label \(/u.test(x)), 'the pair at rest passes').toBe(false);
+    expect(f.some((x) => /^light: a pressed creating Chrome button's label/u.test(x)), f.join('\n')).toBe(true);
   });
 
   test('the factor is read from --kb-button-pressed-brightness, so a theme that dims less passes', () => {

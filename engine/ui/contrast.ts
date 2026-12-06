@@ -315,6 +315,13 @@ export const PAIRS: readonly (readonly [string, string, number, string])[] = [
   ['--kb-button-primary-fg', '--kb-button-primary-bg', 4.5, 'a primary Chrome button\'s label'],
   ['--kb-button-hover-fg', '--kb-button-hover-bg', 4.5, 'a Chrome button\'s label under the pointer'],
   ['--kb-button-primary-hover-fg', '--kb-button-primary-hover-bg', 4.5, 'a primary Chrome button\'s label under the pointer'],
+  /* The accents (docs/plans/2026-12-06-button-accents.md): each family's label on its own face. */
+  ['--kb-button-create-fg', '--kb-button-create-bg', 4.5, 'a creating Chrome button\'s label'],
+  ['--kb-button-create-hover-fg', '--kb-button-create-hover-bg', 4.5, 'a creating Chrome button\'s label under the pointer'],
+  ['--kb-button-search-fg', '--kb-button-search-bg', 4.5, 'a search Chrome button\'s label'],
+  ['--kb-button-search-hover-fg', '--kb-button-search-hover-bg', 4.5, 'a search Chrome button\'s label under the pointer'],
+  ['--kb-button-primary-search-fg', '--kb-button-primary-search-bg', 4.5, 'a primary search Chrome button\'s label'],
+  ['--kb-button-primary-search-hover-fg', '--kb-button-primary-search-hover-bg', 4.5, 'a primary search Chrome button\'s label under the pointer'],
   /* Disabled controls are outside WCAG's floor, but Send stands disabled on every empty reply box, so its label is read and held. */
   ['--kb-button-disabled-fg', '--kb-button-disabled-bg', 4.5, 'a disabled Chrome button\'s label'],
   ['--kb-fg', '--kb-input-bg', 4.5, 'text in a text box'],
@@ -339,6 +346,12 @@ const PRESSED_PAIRS: readonly (readonly [string, string, string])[] = [
   ['--kb-button-primary-fg', '--kb-button-primary-bg', 'a pressed primary Chrome button\'s label'],
   ['--kb-button-hover-fg', '--kb-button-hover-bg', 'a pressed Chrome button\'s label under the pointer'],
   ['--kb-button-primary-hover-fg', '--kb-button-primary-hover-bg', 'a pressed primary Chrome button\'s label under the pointer'],
+  ['--kb-button-create-fg', '--kb-button-create-bg', 'a pressed creating Chrome button\'s label'],
+  ['--kb-button-create-hover-fg', '--kb-button-create-hover-bg', 'a pressed creating Chrome button\'s label under the pointer'],
+  ['--kb-button-search-fg', '--kb-button-search-bg', 'a pressed search Chrome button\'s label'],
+  ['--kb-button-search-hover-fg', '--kb-button-search-hover-bg', 'a pressed search Chrome button\'s label under the pointer'],
+  ['--kb-button-primary-search-fg', '--kb-button-primary-search-bg', 'a pressed primary search Chrome button\'s label'],
+  ['--kb-button-primary-search-hover-fg', '--kb-button-primary-search-hover-bg', 'a pressed primary search Chrome button\'s label under the pointer'],
 ];
 
 const dim = (color: string, factor: number): string => `#${parseColor(color).map((c) => Math.round(Math.min(255, c * factor)).toString(16).padStart(2, '0')).join('')}`;

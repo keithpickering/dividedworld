@@ -47,7 +47,7 @@ check('a var() to a token nobody sets fires', previewOf(full('--kb-fg: var(--kb-
 check('a var() loop fires', previewOf(full('--kb-fg: var(--kb-link); --kb-link: var(--kb-fg);')).faults.some((x) => /resolves to nothing/.test(x)));
 check('a var() fallback is used', previewOf(full('--kb-fg: var(--kb-nowhere, #fff);')).light?.['--kb-fg'] === '#fff');
 check('a var() to a theme token is followed', previewOf(full('--kb-fg: var(--kb-bg);')).light?.['--kb-fg'] === '#123456');
-check('an optional token falls to the engine default, resolved in the theme', previewOf(full()).light?.['--kb-button-bg'] === '#123456');
+check('an optional token falls to the engine default, resolved in the theme', previewOf(full()).light?.['--kb-button-create-bg'] === '#123456');
 check('--kb-radius and --kb-font-heading a theme sets are previewed', (() => { const p = previewOf(full('--kb-radius: 8px; --kb-font-heading: serif;')).light; return p?.['--kb-radius'] === '8px' && p?.['--kb-font-heading'] === 'serif'; })(), JSON.stringify(previewOf(full('--kb-radius: 8px; --kb-font-heading: serif;')).light));
 check('a theme that sets neither previews the engine\'s 0 and its monospace, resolved from tokens.css', (() => {
   const tokens = themeBlocks(fs.readFileSync('engine/ui/tokens.css', 'utf8')).root;

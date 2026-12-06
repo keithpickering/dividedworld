@@ -65,7 +65,7 @@ export function NewThread({ board, boardId }: { readonly board: string; /** The 
   };
 
   const toggle = (
-    <BoardButton glyph="start" type="button" className="kb-new-thread-toggle" aria-expanded={open} aria-controls={`${id}-form`} onClick={() => setOpen(!open)}>
+    <BoardButton glyph="start" type="button" accent="create" className="kb-new-thread-toggle" aria-expanded={open} aria-controls={`${id}-form`} onClick={() => setOpen(!open)}>
       Start a thread
     </BoardButton>
   );

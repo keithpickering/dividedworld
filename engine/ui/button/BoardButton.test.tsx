@@ -24,6 +24,15 @@ describe('BoardButton', () => {
     expect(document.querySelector('.kb-button-label')?.textContent).toBe('Plain');
   });
 
+  test('an accent is written as data-kb-accent, and a button with none carries no such attribute', () => {
+    render(<><BoardButton accent="create">Make</BoardButton><BoardButton accent="search" primary>Find</BoardButton><BoardButton>Plain</BoardButton></>);
+    expect(screen.getByRole('button', { name: 'Make' })).toHaveAttribute('data-kb-accent', 'create');
+    const find = screen.getByRole('button', { name: 'Find' });
+    expect(find).toHaveAttribute('data-kb-accent', 'search');
+    expect(find).toHaveAttribute('data-kb-primary', '');
+    expect(screen.getByRole('button', { name: 'Plain' })).not.toHaveAttribute('data-kb-accent');
+  });
+
   test('className follows kb-button', () => {
     render(<BoardButton className="mine">X</BoardButton>);
     expect(screen.getByRole('button').className).toBe('kb-button mine');

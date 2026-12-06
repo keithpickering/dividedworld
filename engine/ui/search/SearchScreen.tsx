@@ -305,7 +305,7 @@ function SearchForm({ doc }: { readonly doc: SearchDoc }) {
             <option value="oldest">Oldest</option>
           </select>
         </div>
-        <BoardButton glyph="search" type="submit" primary>Search</BoardButton>
+        <BoardButton glyph="search" type="submit" primary accent="search">Search</BoardButton>
       </div>
       {/* refusal-line: the screen's own sentence, never server text */}
       {needed && <p role="alert" className="kb-notice" data-kb-tone="refusal">Type a word to search for, or choose a board or a character.</p>}
