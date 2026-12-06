@@ -16,9 +16,21 @@
  */
 /* world: board */
 
+/*
+ * The browser toolbar (Toolbar.tsx) is fixed to the window's top, so the page under it is padded by its height, and anchors and focus scroll
+ * clear of it. Anything sticky on a board page sticks below it (var(--kb-toolbar-height, 0px)). Set on the root only where a toolbar is drawn,
+ * so a page with none (the glass's own shell) keeps its top. It is in rem, so the row grows with the player's text size
+ * (the toolbar's type is rem too) and nothing in it clips at 200%; 1.875rem is 30px at the default size.
+ */
+:root:has(.kb-tb) {
+  --kb-toolbar-height: 1.875rem;
+  scroll-padding-top: calc(var(--kb-toolbar-height) + 8px);
+}
+
 .kb-frame {
   --kb-hud-height: 3.4em;
   overflow-x: clip;
+  padding-top: var(--kb-toolbar-height, 0px);
 }
 
 /* world: glass */
@@ -38,14 +50,16 @@
   gap: 0.4em 1.2em;
   /*
    * The banner and the boards' bar are one block (the board-look design): the banner's ground, then the bar's, one frame round both.
-   * A theme's art (BannerArt, engine/ui/types.ts: the root's --kb-banner-art-* properties, set by applyAppearance) is tiled across the
+   * A theme's glow (--kb-banner-glow) lies over the ground, under everything else. A theme's art (BannerArt, engine/ui/types.ts: the root's --kb-banner-art-* properties, set by applyAppearance) is tiled across the
    * banner's foot over that ground, still where motion is reduced, and the foot is lowered by its `clear` so the words stand above it
    * on the ground contrast.ts holds them on; every rule that sets the banner's padding adds it. A theme's scene (--kb-banner-scene, layers
    * of inline SVG) lies between the art and the ground, and its own clear lowers the foot the same way: the larger of the two is added. With
    * no art and no scene the layers are none and the foot is the banner's own.
    */
   --kb-banner-art-now: var(--kb-banner-art-moving);
-  background: var(--kb-banner-art-now, none) left bottom / auto var(--kb-banner-art-height, 0px) repeat-x, var(--kb-banner-scene), var(--kb-banner-bg);
+  /* The glow (tokens.css) at this width: a phone's is its own (the phone block below). */
+  --kb-banner-glow-now: var(--kb-banner-glow);
+  background: var(--kb-banner-art-now, none) left bottom / auto var(--kb-banner-art-height, 0px) repeat-x, var(--kb-banner-scene), var(--kb-banner-glow-now), var(--kb-banner-bg);
   border: 1px solid var(--kb-frame);
   padding: calc(var(--kb-banner-pad) + 10px) 18px calc(var(--kb-banner-pad) + 10px + max(var(--kb-banner-art-clear, 0px), var(--kb-banner-scene-clear)));
   margin-top: 18px;
@@ -70,34 +84,19 @@
   margin-inline: auto;
 }
 
+/* The ring round what stands on the banner's own ground, held there (contrast.ts); the search box's suggestions hang below on a ground of their own. */
+.kb-masthead :focus-visible,
+.kb-banner-search .kb-search-input:focus-visible,
+.kb-banner-search > .kb-button:focus-visible,
+.kb-banner > .kb-menu-button:focus-visible {
+  outline-color: var(--kb-banner-focus);
+}
+
 /*
- * The loading meter, beside the address in the banner (Loading.tsx): a 96 by 12 well, sunken, with a fill of
- * blocks 8px wide and 2px apart. Its colors are the game piece's own tokens (engine/ui/tokens.css).
- *
- * The address and the meter are one line that holds still: `Opening {host}{path}…` is longer than the host at rest, so the words
- * stand in a slot of their own the width of the line less the meter's, on one line, cut with an ellipsis where they run past it, as a
- * 2003 status bar cut its own. Nothing the words say widens the line, wraps it or moves the meter, so the banner and the page under it
- * never jump on a click (e2e/load.spec.ts). The words hug the meter at a desk and start at the line's left on a phone, where the line
- * spans the banner.
+ * The loading meter is the toolbar's (Toolbar.tsx, toolbar.css), a 96 by 12 well, sunken, with a fill of blocks 8px wide and 2px apart. Its
+ * colors are the game piece's own tokens (engine/ui/tokens.css). The rules stay here, with the meter's motion rules below, because the meter's
+ * markup and the tests that find it are unchanged by the move from the banner.
  */
-.kb-address {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  font-size: var(--kb-size-small);
-  line-height: 1.2;
-}
-
-.kb-address-text {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  text-align: end;
-}
-
 .kb-meter {
   box-sizing: border-box;
   flex: none;
@@ -136,12 +135,12 @@
 }
 
 /*
- * On a phone the Boards control stays beside the name, as the Phone board draws it, and the address with its meter takes the row under them.
+ * On a phone the Boards control stays beside the name, as the Phone board draws it, and the search box takes the row under them.
  */
 @media (max-width: 40em) {
+  .kb-banner { --kb-banner-glow-now: var(--kb-banner-glow-phone); }
   .kb-banner > .kb-menu-button { order: 1; }
   .kb-banner > .kb-banner-side { order: 2; flex: 1 0 100%; max-width: none; }
-  .kb-address-text { text-align: start; }
 }
 
 /*
@@ -149,14 +148,36 @@
  * the masthead is only as wide as the name and the right column keeps its place beside it down to a phone's width.
  */
 .kb-masthead {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  /* Two columns: a theme's mark (--kb-logo-mark), spanning the name's row and the tagline's, then the name over the tagline. With no
+     mark the first column is empty and takes no width, so the name and the tagline stand where they always have. */
+  display: grid;
+  grid-template-columns: auto minmax(0, auto);
+  justify-items: start;
+  align-items: start;
   min-width: 0;
+}
+
+.kb-masthead::before {
+  content: "";
+  grid-row: 1 / span 2;
+  align-self: center;
+  width: var(--kb-logo-mark-size);
+  height: var(--kb-logo-mark-size);
+  margin-inline-end: var(--kb-logo-mark-gap);
+  background: var(--kb-logo-mark) center / contain no-repeat;
+}
+
+.kb-masthead > * {
+  grid-column: 2;
 }
 
 .kb-tagline {
   line-height: 1.2;
+  color: var(--kb-tagline-fg);
+  font-size: var(--kb-tagline-size);
+  font-weight: var(--kb-tagline-weight);
+  text-transform: var(--kb-tagline-case);
+  letter-spacing: var(--kb-tagline-spacing);
 }
 
 .kb-logo {
@@ -238,9 +259,8 @@
 }
 
 /*
- * The banner's right side: the address with its meter, and under it the search box on a row of its own, both the column's width. The column
- * takes the room beside the name, from 16rem to 20rem (rems, so it grows with the text size), and never the width of what it holds: the
- * address changing as a page opens moves nothing.
+ * The banner's right side: the search box, the column's width. The column takes the room beside the name, from 16rem to 20rem (rems, so
+ * it grows with the text size), and never the width of what it holds.
  */
 .kb-banner-side {
   display: flex;
@@ -2071,7 +2091,12 @@ button.kb-hud-secret:focus-visible {
     border-radius: var(--kb-radius) var(--kb-radius) 0 0;
   }
 
-  /* The name at the phone board's size (the board-look design: 22px in the house theme). */
+  /* A theme's mark at its phone size, and the name at the phone board's size (the board-look design: 22px in the house theme). */
+  .kb-masthead::before {
+    width: var(--kb-logo-mark-size-phone);
+    height: var(--kb-logo-mark-size-phone);
+  }
+
   .kb-logo {
     font-size: var(--kb-size-logo-phone);
   }

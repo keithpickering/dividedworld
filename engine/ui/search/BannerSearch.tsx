@@ -32,7 +32,7 @@ export function BannerSearch() {
           searchFor(typed);
         }}
       />
-      <BoardButton glyph="search" type="submit" size="small">Search</BoardButton>
+      <BoardButton glyph="search" type="submit" size="small" accent="search">Search</BoardButton>
     </form>
   );
 }

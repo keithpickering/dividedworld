@@ -25,6 +25,7 @@
  *    group bar sits under the avatar, not above the rank, so the rank stands where the board puts it.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
+import { houseInks } from '../../house-masthead.ts';
 
 /** The type scale's sizes, in px: the words a board draws at 12px (a post) are 15px here; the pager and the crumb, drawn at 11px, are 13.75px; the title, 18px, 22.5px. */
 const POST_SIZE = 15;
@@ -59,6 +60,7 @@ function post(n: number, index: number, author: string, rank: string): Landmark[
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/04-thread',
+  inks: houseInks,
   size: { width: 1440, height: 1000 },
   build: { moment: '01-main' },
   landmarks: [

@@ -98,9 +98,9 @@ describe('the sweep reads every theme in the list, not only the first', () => {
 });
 
 describe('the period tokens are held where they paint', () => {
-  test('a second logo word that fails on the banner is reported', () => {
+  test('a second logo word faint on the banner is not reported: the site\'s name is decorative text (CLAUDE.md)', () => {
     const failures = contrastFailures(engine, ':root { --kb-banner-bg: #ffffff; --kb-logo-fg-2: #f0f0f0; }');
-    expect(failures.some((f) => f.startsWith('light: the second logo word on the banner'))).toBe(true);
+    expect(failures.filter((f) => /logo/u.test(f))).toEqual([]);
   });
 
   test('a button disc whose glyph fails on its face is reported', () => {

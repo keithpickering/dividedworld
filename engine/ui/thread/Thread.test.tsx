@@ -740,6 +740,61 @@ describe('quote heads', () => {
   });
 });
 
+describe('mentions', () => {
+  const GHOST = '33333333-3333-4333-8333-333333333333';
+
+  test('a debuted character is drawn as its current name, linked, whatever name was typed', async () => {
+    const w = world(2);
+    w.fake.seed.post(w.thread, w.pipe, `hello @[Typed](${w.spritey}) friend`);
+    open(w);
+    const reply = await screen.findByRole('article', { name: /^Post 3 /u });
+    const link = await within(reply).findByRole('link', { name: '@Spritey' });
+    expect(link).toHaveAttribute('href', `/c/${w.spritey}`);
+    expect(link.closest('strong.kb-mention')).not.toBeNull();
+    expect(reply).not.toHaveTextContent('Typed');
+  });
+
+  test('while the character is still loading, the typed name is drawn bold with no avatar and no link', async () => {
+    const w = world(2);
+    w.fake.seed.post(w.thread, w.pipe, `hi @[Typed](${w.spritey}) there`);
+    vi.spyOn(w.fake, 'characters').mockImplementation((ids) => (ids.includes(w.spritey) ? new Promise(() => {}) : Promise.resolve([])));
+    open(w);
+    const reply = await screen.findByRole('article', { name: /^Post 3 /u });
+    const m = reply.querySelector('strong.kb-mention')!;
+    expect(m).toHaveTextContent('@Typed');
+    expect(m.querySelector('a')).toBeNull();
+    expect(m.querySelector('.kb-mini')).toBeNull();
+  });
+
+  test('a page of mentions of ten characters asks for them once', async () => {
+    const w = world(2);
+    const others = Array.from({ length: 10 }, (_, i) => w.fake.seed.character(w.other, `Named ${i}`, 'face'));
+    for (const c of others) w.fake.seed.post(w.thread, w.pipe, `@[x](${c}) is here`);
+    const read = vi.spyOn(w.fake, 'characters');
+    open(w);
+    await screen.findByRole('article', { name: /^Post 12 /u });
+    await waitFor(() => expect(screen.getAllByRole('link', { name: /^@Named \d$/u })).toHaveLength(10));
+    expect(read.mock.calls.filter(([ids]) => ids.some((id) => others.includes(id)))).toHaveLength(1);
+  });
+
+  test('an unknown id and an undebuted one draw the same markup: the typed name, bold, no link', async () => {
+    const w = world(2);
+    const shy = w.fake.seed.character(w.other, 'Shy', 'face', { debuted: false });
+    w.fake.seed.post(w.thread, w.pipe, `@[Same](${GHOST}) and @[Same](${shy})`);
+    const read = vi.spyOn(w.fake, 'characters');
+    open(w);
+    const reply = await screen.findByRole('article', { name: /^Post 3 /u });
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await waitFor(() => expect(reply.querySelectorAll('strong.kb-mention')).toHaveLength(2));
+    await act(async () => { await Promise.resolve(); });
+    const [a, b] = [...reply.querySelectorAll('strong.kb-mention')];
+    expect(a!.outerHTML).toBe(b!.outerHTML);
+    expect(a).toHaveTextContent('@Same');
+    expect(reply.querySelector('strong.kb-mention a')).toBeNull();
+    expect(reply).not.toHaveTextContent('Shy');
+  });
+});
+
 /* Forged quotes (docs/plans/2026-11-20-forged-quotes-design.md, sections 1, 7 and 9): a real quote whose words are not in the post it names is drawn as a counterfeit of that post's author. */
 describe('forged quotes', () => {
   const MIN = 60_000;

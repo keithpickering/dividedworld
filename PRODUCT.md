@@ -63,9 +63,10 @@ and never lets anyone measure who is behind them.
 ## Brand Commitments
 
 - The house style: a 2003 BBCode message board. Verdana for body and UI, bold Courier New for headers, logs and system
-  text; black, white and grays (the Silver house theme: a gradient band behind the column heads, alternating rows, a
-  charcoal dark mode), with Chrome image buttons, in light and dark themes; color only on the game's own pieces (orbs,
-  postcards and their effects, reactions, rank pips, the Vending Machine). The board offers the instance's tribute
+  text; the House theme in a period default skin's sky blue, with cool slate grays in dark (pinstriped gloss bands,
+  alternating rows, gel-pill buttons, the board's coin beside the name in its masthead: the house-sky design), in light
+  and dark themes; the game's own pieces (orbs, postcards and their effects, reactions, rank pips, the Vending Machine)
+  keep their own colors on every theme. The board offers the instance's tribute
   themes, and The System is never a voice in a player's copy (the board-look design, section 7).
 - The glass: a near-black violet ground under two layers of slow procedural smoke, violet and cyan; cyan for the
   selected, gold for the ready and earned, Salty pink for loss; Anton for headings and moments, Barlow Condensed for

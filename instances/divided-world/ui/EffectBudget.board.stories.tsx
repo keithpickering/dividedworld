@@ -59,6 +59,12 @@ export const BUDGET = {
       layer: 1, live: true, config: {}, message: 'Steel Chair', id: 'play-93', at: now, ends: new Date(now + 3 * DAY).toISOString(),
     });
   },
+  /* Present For You is on the layer only for the salty open's puff (present-for-you/Effect.tsx mounts Steel Chair's `Puff`), so the budget story is a box at rest in its default wrapping on the post, and the story keeps a puff of its own going over the post as Steel Chair's does. */
+  'present-for-you': (fake, caster, target, now, cards) => {
+    fake.seed.card(caster, target, cardOf(cards, 'present-for-you').key, {
+      layer: 1, live: true, config: { paper: 'cherry', ribbon: 'gold' }, message: 'Present For You', id: 'play-present', at: now, ends: new Date(now + 3 * DAY).toISOString(),
+    });
+  },
 } satisfies Record<string, Seeding>;
 
 type Effect = keyof typeof BUDGET;
@@ -125,7 +131,7 @@ function Budgeted({ effect, poison }: Args) {
   /* The effect's own host is a positioned element in the content area (`.dw-chair`); here it is an empty one laid at the area's start, so the layer's canvases are placed as they are in the effect. */
   const [puffHost, setPuffHost] = useState<HTMLElement | null>(null);
   useEffect(() => {
-    if (!body || effect !== 'steel-chair') return;
+    if (!body || (effect !== 'steel-chair' && effect !== 'present-for-you')) return;
     const host = document.createElement('div');
     host.style.position = 'relative';
     body.insertBefore(host, body.firstChild);
@@ -135,7 +141,7 @@ function Budgeted({ effect, poison }: Args) {
   /* The effect's own puff (the played extinguisher's, in its host `.dw-chair`) is the one at a time that stands in a post: while it does, the story's stands down, so the spec never sees two. */
   const [own, setOwn] = useState(false);
   useEffect(() => {
-    if (!body || effect !== 'steel-chair') return;
+    if (!body || (effect !== 'steel-chair' && effect !== 'present-for-you')) return;
     const look = () => setOwn(body.querySelector('.dw-chair > canvas.dw-chair-puff') !== null);
     const watch = new MutationObserver(look);
     watch.observe(body, { childList: true, subtree: true });
@@ -165,7 +171,7 @@ function Budgeted({ effect, poison }: Args) {
   return (
     <>
       <Frame>{thread && seeded === thread ? <LoadedThread thread={thread} /> : <div aria-busy="true" />}</Frame>
-      {effect === 'steel-chair' && body && puffHost && !own ? <Puff key={puffs} host={puffHost} place="thread" spout={{ x: body.clientWidth * 0.8, y: body.clientHeight / 2 }} done={again} /> : null}
+      {(effect === 'steel-chair' || effect === 'present-for-you') && body && puffHost && !own ? <Puff key={puffs} host={puffHost} place="thread" spout={{ x: body.clientWidth * 0.8, y: body.clientHeight / 2 }} done={again} /> : null}
     </>
   );
 }
@@ -189,6 +195,9 @@ export const HotBox: Story = { args: { effect: 'hot-box' }, tags: ['effect-budge
 
 /* The puff covers the words for about a second and leaves them readable; it is not `effect-hides-words` (the spec's bare-band check is for an effect whose words stay covered). Its fog is drawn a cell to a pixel, so it asks the layer for a density of 1 (`density: 1` in steel-chair/Puff.tsx) and declares it, as Hot Box does. */
 export const SteelChair: Story = { args: { effect: 'steel-chair' }, tags: ['effect-budget', 'effect-sheets-1', 'effect-density-1'] };
+
+/* The salty open's puff is on the layer (present-for-you/Effect.tsx mounts Steel Chair's `Puff`, with a 3 s fade): the story keeps one going as Steel Chair's does, and declares the same density. */
+export const PresentForYou: Story = { args: { effect: 'present-for-you' }, tags: ['effect-budget', 'effect-sheets-1', 'effect-density-1'] };
 
 export const PoisonSlow: Story = { args: { poison: 'slow' }, tags: ['effect-poison'] };
 export const PoisonWhole: Story = { args: { poison: 'whole' }, tags: ['effect-poison'] };

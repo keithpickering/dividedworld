@@ -147,6 +147,8 @@ export function throwConfetti(box: Element | null, pieces: readonly Piece[]): vo
     const made = document.createElement('canvas');
     made.className = 'dw-confetti';
     made.setAttribute('aria-hidden', 'true');
+    /* Placed by its own style, not a card's stylesheet: a card that throws confetti on a page no curtain has drawn (Present For You) loads no curtains.css, and the canvas would sit at the page's foot. */
+    Object.assign(made.style, { position: 'fixed', top: '0px', left: '0px', zIndex: '70', pointerEvents: 'none' });
     const ctx = made.getContext('2d');
     if (!ctx) return;
     canvas = made; g = ctx;

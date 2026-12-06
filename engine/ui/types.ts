@@ -340,7 +340,7 @@ export interface GlassMeasure {
 /** One font file: the family it joins, its weight and style, and its ink ratio (see tools/check-glass-contrast.mjs). */
 export interface GlassFont {
   readonly family: string;
-  /** In glass.json a path under the instance's ui/ folder; in `InstanceUi.glass` the URL the instance resolved it to. */
+  /** In glass.json a path under the instance's ui/ folder; in `InstanceUi.glass` the URL the instance resolved it to. A `.woff2`, `.woff`, `.ttf` or `.otf` file, declared in that format. */
   readonly file: string;
   readonly weight: number;
   readonly style: 'normal' | 'italic';
@@ -562,6 +562,12 @@ export interface InstanceUi {
    * every card has the same back, so a back still says nothing about the card it is.
    */
   readonly cardBack?: { readonly mark: string; readonly canvas?: string };
+  /**
+   * The instance's throbber, the picture in the toolbar's corner box (engine/ui/frame/Throbber.tsx): a URL the bundler resolved for one
+   * image of `frames` square frames side by side, frame 0 the one shown at rest. While a page opens the frames step round in one second.
+   * Without it the engine draws its own globe and ring.
+   */
+  readonly throbber?: { readonly strip: string; readonly frames: number };
   /** The instance's onboarding words, in its developer persona's voice (docs/plans/2026-11-02-onboarding-plan.md, Task 4). */
   readonly onboarding: OnboardingUi;
   /** The instance's Strategy Guide: its prose, and Gabe's hint for each class (docs/plans/2026-11-02-onboarding-plan.md, Task 8). */

@@ -9,8 +9,10 @@
  * It also holds the list function the spec uses (`boardsToRun`): a board with no manifest fails by
  * name, and a pending map that has gone stale fails, so a board cannot be left out by forgetting it.
  */
+import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { boardIds, boardsToRun, compareBoard, compareSides, phoneSizeProblems, screensWithoutBoards, type BoardManifest, type Landmark, type Shot, type Snapshot, type TypeRead } from './board-match.ts';
+import { TOOLBAR_OUT } from './board-snapshot.ts';
 
 const BARLOW: TypeRead = { family: 'Barlow Condensed', size: 18, weight: 500, color: 'rgb(228, 222, 247)', letterSpacing: 0.4 };
 const shot = (id: string, box: Shot['box'], type: TypeRead | null = BARLOW): Shot => (type ? { id, found: true, box, type } : { id, found: true, box });
@@ -351,6 +353,31 @@ describe('compareBoard: a family and a letter-spacing a theme moved off the boar
   });
 });
 
+describe('compareBoard: a board ink a theme recolored', () => {
+  /* House drew the board look's boards in black and grays and is now sky and slate (docs/plans/2026-12-05-house-sky-design.md): a board's black stands as the theme's ink. */
+  const inked = (a: string, b: string, inks?: BoardManifest['inks']) =>
+    compareBoard(retype('line', { color: a }), retype('line', { color: b }), { ...manifest(lm('line')), inks }).map((m) => m.message);
+  const HOUSE: BoardManifest['inks'] = [['#000', '#0d1b2e'], ['#000', '#123e7a'], ['#454545', '#3d4f66']];
+
+  test('a board ink stands as any of the theme inks the manifest pairs it with', () => {
+    expect(inked('rgb(0, 0, 0)', 'rgb(13, 27, 46)', HOUSE)).toEqual([]);
+    expect(inked('rgb(0, 0, 0)', 'rgb(18, 62, 122)', HOUSE)).toEqual([]);
+    expect(inked('rgb(69, 69, 69)', 'rgb(61, 79, 102)', HOUSE)).toEqual([]);
+    expect(inked('rgb(0, 0, 0)', 'rgb(0, 0, 0)', HOUSE)).toEqual([]);
+  });
+
+  test('without the pairs the recolored ink is a mismatch, and a pair holds only its own board ink', () => {
+    expect(inked('rgb(0, 0, 0)', 'rgb(13, 27, 46)')).toHaveLength(1);
+    expect(inked('rgb(69, 69, 69)', 'rgb(13, 27, 46)', HOUSE)).toEqual(['line: color is rgb(13, 27, 46) in the build, rgb(69, 69, 69) on the board (nor rgb(61, 79, 102), the ink the manifest pairs with it)']);
+    expect(inked('rgb(0, 0, 0)', 'rgb(1, 2, 3)', HOUSE)).toHaveLength(1);
+    expect(inked('rgb(17, 17, 17)', 'rgb(13, 27, 46)', HOUSE)).toEqual(['line: color is rgb(13, 27, 46) in the build, rgb(17, 17, 17) on the board']);
+  });
+
+  test('a pair a color cannot be read from fails rather than matching nothing quietly', () => {
+    expect(inked('rgb(0, 0, 0)', 'rgb(13, 27, 46)', [['#000', 'navy']])[0]).toMatch(/cannot be read/);
+  });
+});
+
 describe('compareBoard: a type a decision moved off the board', () => {
   const at = (change: Partial<TypeRead>) => snap(...board.shots.map((x) => (x.id === 'line' ? { ...x, type: { ...BARLOW, ...change } } : x)));
   const decide = (buildType: object) => manifest(lm('menu-bar'), lm('tab-boards'), lm('hud-menu'), lm('line', { buildType }));
@@ -619,5 +646,34 @@ describe('phone boards: one export per board, at the phone size', () => {
     expect(r).toHaveLength(2);
     expect(r[0]).toContain('a');
     expect(r[1]).toContain('b');
+  });
+});
+
+/* The real drive-red of the toolbar's removal is the first new test in e2e/board-snapshot.spec.ts (a snapshot with the toolbar left in fails on the banner's position); these are its plain-data twins. */
+describe('the browser toolbar and the board match: the comps predate it, so the build is read with it out', () => {
+  /* The comps draw the banner at the window's top (y 0); the build's frame pads every board page by the toolbar's 30px (frame.css). */
+  const TOOLBAR = 30;
+  const comp = snap(shot('banner', { x: 0, y: 0, width: 1440, height: 84 }, null), shot('nav', { x: 0, y: 84, width: 1440, height: 28 }, null), shot('title', { x: 40, y: 140, width: 600, height: 32 }, null));
+  const lowered = (by: number) => snap(...comp.shots.map((s) => ({ ...s, box: { ...s.box!, y: s.box!.y + by } })));
+  const page = manifest(lm('banner', { type: false }), lm('nav', { type: false }), lm('title', { type: false }));
+
+  test('a build read with the toolbar left in stands 30px low and fails on the banner\'s position first, then on each part under it', () => {
+    const r = compareBoard(comp, lowered(TOOLBAR), page);
+    expect(r.map((m) => [m.landmark, m.field])).toEqual([['banner', 'y'], ['nav', 'y'], ['title', 'y']]);
+    expect(r[0]!.message).toBe('banner: y is 30 in the build, 0 on the board (more than 8px apart)');
+  });
+
+  test('read with it out, the same page is clean, and 8px of padding left over is the tolerance\'s edge, not a pass for the toolbar itself', () => {
+    expect(compareBoard(comp, lowered(0), page)).toEqual([]);
+    expect(compareBoard(comp, lowered(8), page)).toEqual([]);
+    expect(compareBoard(comp, lowered(9), page)).not.toEqual([]);
+  });
+
+  test('the rule that takes the toolbar out zeroes the height the frame pads by and hides the bar, and frame.css still names both', () => {
+    expect(TOOLBAR_OUT).toMatch(/--kb-toolbar-height:\s*0px\s*!important/u);
+    expect(TOOLBAR_OUT).toMatch(/\.kb-tb\s*\{\s*display:\s*none\s*!important/u);
+    const frame = readFileSync('engine/ui/frame/frame.css', 'utf8');
+    expect(frame, 'the variable the frame pads the page by').toMatch(/padding-top:\s*var\(--kb-toolbar-height/u);
+    expect(frame, 'set where a toolbar is drawn, which a plain :root rule would lose to').toMatch(/:root:has\(\.kb-tb\)\s*\{[^}]*--kb-toolbar-height/u);
   });
 });

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { RouterProvider } from '../router.tsx';
 import { BoardButton } from './BoardButton.tsx';
 import { GLYPHS, type GlyphName } from './glyphs.tsx';
+import { PHOSPHOR_BOLD, type PhosphorName } from './phosphor/paths.ts';
 
 afterEach(cleanup);
 
@@ -22,6 +23,15 @@ describe('BoardButton', () => {
     render(<BoardButton>Plain</BoardButton>);
     expect(document.querySelector('.kb-button-glyph')).toBeNull();
     expect(document.querySelector('.kb-button-label')?.textContent).toBe('Plain');
+  });
+
+  test('an accent is written as data-kb-accent, and a button with none carries no such attribute', () => {
+    render(<><BoardButton accent="create">Make</BoardButton><BoardButton accent="search" primary>Find</BoardButton><BoardButton>Plain</BoardButton></>);
+    expect(screen.getByRole('button', { name: 'Make' })).toHaveAttribute('data-kb-accent', 'create');
+    const find = screen.getByRole('button', { name: 'Find' });
+    expect(find).toHaveAttribute('data-kb-accent', 'search');
+    expect(find).toHaveAttribute('data-kb-primary', '');
+    expect(screen.getByRole('button', { name: 'Plain' })).not.toHaveAttribute('data-kb-accent');
   });
 
   test('className follows kb-button', () => {
@@ -100,6 +110,23 @@ describe('glyphs', () => {
       const svg = container.querySelector('svg')!;
       expect(svg.getAttribute('viewBox'), n).toBe('0 0 16 16');
       expect(svg.outerHTML, n).toContain('currentColor');
+      unmount();
+    }
+  });
+
+  // The pick for each glyph (docs/plans/2026-12-06-phosphor-glyphs-design.md, section 2), stated here apart from glyphs.tsx.
+  const picks: Record<GlyphName, PhosphorName> = {
+    start: 'plus', send: 'paper-plane-right', quote: 'quotes', spin: 'arrows-split', edit: 'pencil-simple', history: 'clock-counter-clockwise',
+    report: 'flag', save: 'check', cancel: 'x', preview: 'eye', refresh: 'arrows-clockwise', down: 'arrow-down', follow: 'bell',
+    unfollow: 'bell-slash', search: 'magnifying-glass', boards: 'squares-four', play: 'play', appeal: 'scales', vote: 'envelope-simple',
+    embed: 'code', go: 'arrow-right', sound: 'speaker-high',
+  };
+  test('every glyph is one path, the drawing Phosphor\'s Bold weight has for it', () => {
+    for (const n of names) {
+      const { container, unmount } = render(<BoardButton glyph={n}>{n}</BoardButton>);
+      const paths = container.querySelectorAll('svg path');
+      expect(paths.length, n).toBe(1);
+      expect(paths[0]!.getAttribute('d'), n).toBe(PHOSPHOR_BOLD[picks[n]]);
       unmount();
     }
   });

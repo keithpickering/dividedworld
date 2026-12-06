@@ -9,9 +9,11 @@
 import type { BoardManifest } from '../../board-match.ts';
 import { withMoves } from '../../board-moves.ts';
 import { HOT_DEBATE_TILE, SCALES, rail, rows } from './19-theme-picker.ts';
+import { houseInks } from '../../house-masthead.ts';
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/20-theme-picker-one-mode',
+  inks: houseInks,
   size: { width: 1440, height: 1120 },
   build: { story: 'boards-19-theme-picker--one-mode' },
   landmarks: [

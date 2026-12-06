@@ -182,6 +182,35 @@
   },
   {
     "files": [
+      "ui/fonts/MayroKartRetro-Regular.woff2"
+    ],
+    "maker": "Numerosity",
+    "terms": {
+      "name": "Free for all, in its author's words",
+      "url": "https://www.dafont.com/mayro-kart-retro.font"
+    },
+    "work": "Mayro Kart Retro",
+    "source": "https://www.dafont.com/mayro-kart-retro.font",
+    "licenseFile": "MayroKartRetro-LICENSE.txt",
+    "note": "Its author: \"Font is free for all, though don't blame me if Nintendo sues you.\" It replicates Nintendo's Mario Kart lettering, and Nintendo's marks are not licensed here."
+  },
+  {
+    "files": [
+      "ui/fonts/PT_Sans-Web-Bold.ttf",
+      "ui/fonts/PT_Sans-Web-Regular.ttf"
+    ],
+    "maker": "ParaType Ltd.",
+    "terms": {
+      "name": "SIL Open Font License 1.1",
+      "url": "https://openfontlicense.org"
+    },
+    "work": "PT Sans",
+    "source": "https://github.com/google/fonts/tree/main/ofl/ptsans",
+    "licenseFile": "OFL.txt",
+    "note": "Copyright (c) 2010, ParaType Ltd., with Reserved Font Names \"PT Sans\" and \"ParaType\", as ui/fonts/OFL.txt names. The files are ParaType's own, unmodified, so they keep the reserved name."
+  },
+  {
+    "files": [
       "ui/public/mail/fonts/Anton-Regular.woff2"
     ],
     "maker": "The Anton Project Authors",
@@ -413,5 +442,14 @@
     "terms": "layer",
     "work": "Whoops! sponge sprite sheet",
     "note": "Rendered in Blender from docs/research/2026-11-30-sponge-renders/sponge.py, built from a model script the owner supplied."
+  },
+  {
+    "files": [
+      "ui/throbber/flip.webp"
+    ],
+    "maker": "Divided World",
+    "terms": "layer",
+    "work": "Throbber strip",
+    "note": "Rendered in Blender from ui/throbber/scene.py, which turns the card back's coin (ui/card-back/coin.py)."
   }
 ]

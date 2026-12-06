@@ -24,24 +24,25 @@
  *    list on the phone; the build keeps it, and it is not compared.
  */
 import type { BoardManifest } from '../../board-match.ts';
-import { PHONE_MAST } from '../../house-masthead.ts';
+import { PHONE_MAST, houseInks, houseLogo } from '../../house-masthead.ts';
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/03-phone',
+  inks: houseInks,
   size: { width: 390, height: 844 },
   build: { story: 'boards-01-index--index' },
   // Under House the rows below the masthead stand PHONE_MAST (e2e/house-masthead.ts) lower than before; the last post's name and time and the
   // footer stand further down by what the taller rows above them add (measured: +1.54, +3.43, +3.43), and the pinned row's title +2.04 and the next
   // row's -0.37, in the board page below. Each is the measured stand, not a derived one.
   landmarks: [
-    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', buildShift: { y: 13 } },
+    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', ...houseLogo('phone', 13) },
     { id: 'boards-button', role: 'button', name: 'boards', buildName: 'Boards', type: false, buildShift: { x: -30.31, y: 8, width: 24.5 + 7.5, height: 14.25 } },
     { id: 'title', role: 'heading', name: 'Index', buildShift: { y: 16.8 + PHONE_MAST } },
     { id: 'general', role: 'link', name: 'General', nth: 0, buildShift: { y: 15.8 + PHONE_MAST } },
     { id: 'general-about', role: 'text', name: 'Anything and everything. The staff are watching.', box: 'position', buildShift: { y: 14.8 + PHONE_MAST } },
     { id: 'last-who', role: 'link', name: 'Mrs. Hooligan', nth: 0, box: 'position', buildShift: { x: 16.14, y: 30.58 + PHONE_MAST + 1.54 } },
     { id: 'last-time', role: 'link', name: 'Oct 6', buildName: 'Oct 6 — latest post in General', box: 'position', buildShift: { x: 38.91, y: 28.19 + PHONE_MAST + 3.43 } },
-    { id: 'online', role: 'heading', name: 'Who is online', buildShift: { y: 664.42 } },
+    { id: 'online', role: 'heading', name: 'Who is online', buildShift: { y: 655.85 + PHONE_MAST } },
     { id: 'footer', role: 'contentinfo', name: '', box: 'position', type: false, buildShift: { y: 656.77 + PHONE_MAST + 3.43 } },
   ],
   /* The second screen, a board's thread list, stands 414px to the right on the board page (the screens 24px apart): the build is the story `Boards/02 Board`, held at that offset. */

@@ -161,10 +161,17 @@ export function applyGlass(root: HTMLElement, glass: GlassTheme, key: GlassKeyNa
 /** The faces put in each document, by file, weight and style, so a second call adds none. */
 const installed = new WeakMap<object, Set<string>>();
 
+/** The CSS format a font file's extension names (its path's, with any query or fragment left off); WOFF2 where it names none. */
+const FONT_FORMATS: Readonly<Record<string, string>> = { woff2: 'woff2', woff: 'woff', ttf: 'truetype', otf: 'opentype' };
+function fontFormat(file: string): string {
+  const ext = /\.([a-z0-9]+)$/iu.exec(file.split(/[?#]/u)[0]!)?.[1]?.toLowerCase();
+  return ext && Object.hasOwn(FONT_FORMATS, ext) ? FONT_FORMATS[ext]! : 'woff2';
+}
+
 /**
  * Puts each of the glass's font files in the document's font set as a FontFace, with `display:
- * swap` so text shows in the fallback while a font loads. A face added this way is fetched under
- * the site's font-src, where an injected `<style>` of @font-face rules would be refused by its
+ * swap` so text shows in the fallback while a font loads, declared in the format its file names
+ * (fontFormat). A face added this way is fetched under the site's font-src, where an injected `<style>` of @font-face rules would be refused by its
  * style-src (web/headers.ts; e2e/csp.spec.ts holds it). Each face is added once per document,
  * however often this is called; a document with no font set (a test's) is left alone. A face whose
  * file fails to load goes to `error` in the font set and its text keeps the fallback stack, so
@@ -179,6 +186,6 @@ export function installGlassFonts(doc: Document, glass: GlassTheme): void {
     const face = `${f.file} ${f.weight} ${f.style}`;
     if (done.has(face)) continue;
     done.add(face);
-    doc.fonts.add(new Face(f.family, `url(${JSON.stringify(f.file)}) format("woff2")`, { weight: String(f.weight), style: f.style, display: 'swap' }));
+    doc.fonts.add(new Face(f.family, `url(${JSON.stringify(f.file)}) format("${fontFormat(f.file)}")`, { weight: String(f.weight), style: f.style, display: 'swap' }));
   }
 }

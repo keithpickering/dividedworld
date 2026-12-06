@@ -35,6 +35,11 @@ import itsCurtainsDrumroll from './sounds/its-curtains-drumroll.mp3?url';
 import itsCurtainsCrash from './sounds/its-curtains-crash.mp3?url';
 import itsCurtainsWhoosh from './sounds/its-curtains-whoosh.mp3?url';
 import itsCurtainsTada from './sounds/its-curtains-tada.mp3?url';
+import presentRattleLoop from './sounds/present-rattle-loop.mp3?url';
+import presentPop from './sounds/present-pop.mp3?url';
+import presentFizzle from './sounds/present-fizzle.mp3?url';
+import kickMeThud from './sounds/kick-me-thud.mp3?url';
+import kickMeRip from './sounds/kick-me-rip.mp3?url';
 import belowTheFoldOpen from './sounds/below-the-fold-open.mp3?url';
 import belowTheFoldClose from './sounds/below-the-fold-close.mp3?url';
 import belowTheFoldSlam from './sounds/below-the-fold-slam.mp3?url';
@@ -165,6 +170,11 @@ export const sounds: SoundsUi = Object.freeze({
     slot('its-curtains.crash', 'its-curtains-crash.mp3', itsCurtainsCrash, 'Cymbal crash', 'var(--kb-pepperoni)'),
     slot('its-curtains.whoosh', 'its-curtains-whoosh.mp3', itsCurtainsWhoosh, 'Curtain whooshes', 'var(--kb-pepperoni)', { level: 0.9 }),
     slot('its-curtains.tada', 'its-curtains-tada.mp3', itsCurtainsTada, 'Ta-da!', 'var(--kb-pepperoni)', { level: 0.9 }),
+    slot('present-for-you.rattle', 'present-rattle-loop.mp3', presentRattleLoop, 'Box rattling', 'var(--kb-pepperoni)', { loop: true }),
+    slot('present-for-you.pop', 'present-pop.mp3', presentPop, 'Box pops open', 'var(--kb-pepperoni)'),
+    slot('present-for-you.fizzle', 'present-fizzle.mp3', presentFizzle, 'Box fizzles', 'var(--kb-pepperoni)'),
+    slot('kick-me.thud', 'kick-me-thud.mp3', kickMeThud, 'Sign kicked', 'var(--kb-pepperoni)'),
+    slot('kick-me.rip', 'kick-me-rip.mp3', kickMeRip, 'Tape tears', 'var(--kb-pepperoni)'),
     slot('below-the-fold.open', 'below-the-fold-open.mp3', belowTheFoldOpen, 'Door creaks open', 'var(--kb-salty)'),
     slot('below-the-fold.close', 'below-the-fold-close.mp3', belowTheFoldClose, SLAMS, 'var(--kb-salty)'),
     slot('below-the-fold.slam', 'below-the-fold-slam.mp3', belowTheFoldSlam, SLAMS, 'var(--kb-salty)'),

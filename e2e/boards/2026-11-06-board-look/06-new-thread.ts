@@ -12,9 +12,11 @@
  *  - The HUD is drawn for place only and is 01-main's.
  */
 import type { BoardManifest } from '../../board-match.ts';
+import { houseInks } from '../../house-masthead.ts';
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/06-new-thread',
+  inks: houseInks,
   size: { width: 1440, height: 1000 },
   build: { story: 'boards-02-board--board' },
   press: [{ role: 'button', name: 'Start a thread' }],

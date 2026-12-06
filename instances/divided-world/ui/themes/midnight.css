@@ -64,6 +64,8 @@
   --kb-bar-fg: #a8a2e0;
   --kb-bar-shadow: none;
   --kb-logo-fg: #ece6ff;
+  /* The tagline in the logo's lavender, a step lighter: the muted ink is 2.81:1 on the brightest stars behind it. */
+  --kb-tagline-fg: #f3efff;
   --kb-nav-bg: #000000;
   --kb-nav-fg: #d7d6e1;
   --kb-nav-hover: #a8a2e0;
@@ -181,6 +183,8 @@
     --kb-bar-fg: #a8a2e0;
     --kb-bar-shadow: none;
     --kb-logo-fg: #ece6ff;
+    /* The tagline in the logo's lavender, a step lighter: the muted ink is 2.81:1 on the brightest stars behind it. */
+    --kb-tagline-fg: #f3efff;
     --kb-nav-bg: #000000;
     --kb-nav-fg: #d7d6e1;
     --kb-nav-hover: #a8a2e0;
@@ -297,6 +301,8 @@
   --kb-bar-fg: #a8a2e0;
   --kb-bar-shadow: none;
   --kb-logo-fg: #ece6ff;
+  /* The tagline in the logo's lavender, a step lighter: the muted ink is 2.81:1 on the brightest stars behind it. */
+  --kb-tagline-fg: #f3efff;
   --kb-nav-bg: #000000;
   --kb-nav-fg: #d7d6e1;
   --kb-nav-hover: #a8a2e0;

@@ -2,9 +2,70 @@
  * The first-load splash's static markup: the plugin puts it in <body> before #root, as a sibling, so createRoot never clears it.
  * No style attribute, <style> or <script> here: the page's policy would block them, so the look is splash.css and the work is the
  * splash script. The progressbar has no value: it says the page is loading, never how far.
+ *
+ * It holds two layouts, and splash.css shows one: the centered meter, and the toolbar's (div.kb-splash-tb, shown under
+ * html.kb-splash-board, docs/plans/2026-12-06-browser-toolbar-design.md, section 4), drawn in the real toolbar's place and size so
+ * nothing moves at the hand-off. Its parts are spans, not buttons: nothing in it takes focus, and all of it but the meter is
+ * `aria-hidden`. Its icons are copied from engine/ui/frame/Toolbar.tsx's ICON and ZoneGlobe (React cannot come into this file, which
+ * the plugin reads without it), and the engine's globe from engine/ui/frame/Throbber.tsx; the instance's own strip is the plugin's.
  */
-export const SPLASH_HTML = `<div id="kb-splash" class="kb-splash">
+const svg = (children: string, cls = ''): string =>
+  `<svg${cls ? ` class="${cls}"` : ''} viewBox="0 0 16 16" aria-hidden="true" focusable="false">${children}</svg>`;
+
+const ICON = {
+  back: svg('<circle cx="8" cy="8" r="7" fill="#2f9e3a" stroke="#1b5e20"/><path d="M9.5 4 5.5 8l4 4" fill="none" stroke="#fff" stroke-width="2.2"/>'),
+  forward: svg('<circle cx="8" cy="8" r="7" fill="#2f9e3a" stroke="#1b5e20"/><path d="m6.5 4 4 4-4 4" fill="none" stroke="#fff" stroke-width="2.2"/>'),
+  stop: svg('<rect x="1.5" y="1.5" width="13" height="13" rx="2" fill="#d23a2a" stroke="#7a1a10"/><path d="m5 5 6 6M11 5l-6 6" stroke="#fff" stroke-width="2"/>'),
+  refresh: svg('<path d="M13 8a5 5 0 1 1-1.6-3.7" fill="none" stroke="#2a7ad2" stroke-width="2"/><path d="M13.5 1.5v4h-4z" fill="#2a7ad2"/>'),
+  full: svg('<rect x="4.5" y="4.5" width="7" height="7" fill="#cfe6ff" stroke="#2a5a92"/><path d="M1.5 5v-3.5H5M11 1.5h3.5V5M14.5 11v3.5H11M5 14.5H1.5V11" fill="none" stroke="#2a5a92" stroke-width="1.6"/>'),
+  home: svg('<path d="M8 1.5 1.5 7.5H3.5v7h3.5v-4h2v4h3.5v-7h2z" fill="#e8b23a" stroke="#7a5a10"/>'),
+  search: svg('<circle cx="6.5" cy="6.5" r="4.5" fill="#cfe6ff" stroke="#2a5a92" stroke-width="1.6"/><path d="m10 10 4.5 4.5" stroke="#7a5a10" stroke-width="2.4"/>'),
+  page: svg('<path d="M3 1.5h7l3 3v10H3z" fill="#fff" stroke="#555"/><path d="M10 1.5v3h3" fill="#ddd" stroke="#555"/><path d="M5 7h6M5 9h6M5 11h4" stroke="#2a5a92"/>'),
+  go: svg('<path d="M2 6h7V2.5L14.5 8 9 13.5V10H2z" fill="#2f9e3a" stroke="#1b5e20"/>'),
+  zone: svg('<circle cx="8" cy="8" r="6.5" fill="#5aa0e6" stroke="#1c4f8a"/><path d="M3 5 4 3h3v2L6 6v1H5L4 6z" fill="#2f9e3a"/><path d="M5 9h2l1 1-1 2-1 1-1-2z" fill="#2f9e3a"/><path d="M10 4h2l1 2-1 1v2l-1 2-1 1V9L9 7l1-1z" fill="#2f9e3a"/><path d="M5 2h1v1H5z" fill="#fff" fill-opacity=".7"/>'),
+};
+
+/** The engine's own throbber at rest (Throbber.tsx's globe, its ring and meridian still): drawn only where the instance has no strip. */
+const GLOBE =
+  '<svg class="kb-splash-globe" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+  '<circle cx="12" cy="12" r="7" fill="#1f5fae"/>' +
+  '<ellipse cx="12" cy="12" rx="3.2" ry="7" fill="none" stroke="#8fd0ff" stroke-width="1.2"/>' +
+  '<path d="M5 12h14M6.2 8.5h11.6M6.2 15.5h11.6" stroke="#8fd0ff" stroke-width="1"/>' +
+  '<g><ellipse cx="12" cy="12" rx="11" ry="4" fill="none" stroke="#ffcc33" stroke-width="1.6" transform="rotate(-25 12 12)"/>' +
+  '<circle cx="2.6" cy="15.5" r="1.6" fill="#fff"/></g></svg>';
+
+const btn = (icon: string, extra = '', label = ''): string =>
+  `<span class="kb-splash-tb-btn${extra}" aria-hidden="true">${icon}${label ? `<span class="kb-splash-tb-label">${label}</span>` : ''}</span>`;
+
+/**
+ * The splash's markup. `globe` draws the engine's own throbber in the corner; an instance with a strip passes false, and the
+ * stylesheet draws its first frame.
+ */
+export function splashHtml(globe: boolean): string {
+  return `<div id="kb-splash" class="kb-splash">
   <p id="kb-splash-text" class="kb-splash-text"></p>
   <span class="kb-splash-meter" role="progressbar" aria-label="Loading the page"><span class="kb-splash-fill"></span></span>
+  <div class="kb-splash-tb">
+    <span class="kb-splash-tb-grip kb-splash-tb-hide-sm" aria-hidden="true"></span>
+    ${btn(ICON.back, '', 'Back')}
+    ${btn(ICON.forward, ' kb-splash-tb-hide-sm')}
+    ${btn(ICON.stop, ' kb-splash-tb-hide-md')}
+    ${btn(ICON.refresh, ' kb-splash-tb-hide-sm')}
+    ${btn(ICON.home, ' kb-splash-tb-hide-sm')}
+    ${btn(ICON.full, ' kb-splash-tb-fs')}
+    ${btn(ICON.search, ' kb-splash-tb-hide-md', 'Search')}
+    <span class="kb-splash-tb-sep kb-splash-tb-hide-sm" aria-hidden="true"></span>
+    <span class="kb-splash-tb-addr-label kb-splash-tb-hide-md" aria-hidden="true">Address</span>
+    <span class="kb-splash-tb-addr kb-splash-tb-well" aria-hidden="true">${ICON.page}<span id="kb-splash-tb-addr" class="kb-splash-tb-addr-text"></span><span class="kb-splash-tb-drop">▾</span></span>
+    ${btn(ICON.go, ' kb-splash-tb-hide-sm', 'Go')}
+    <span class="kb-splash-tb-sep kb-splash-tb-hide-sm" aria-hidden="true"></span>
+    <span class="kb-splash-tb-status kb-splash-tb-well"><span class="kb-splash-tb-status-text" aria-hidden="true">Opening page …</span><span class="kb-splash-tb-meter" role="progressbar" aria-label="Loading the page"><span class="kb-splash-fill"></span></span></span>
+    <span class="kb-splash-tb-zone kb-splash-tb-well" aria-hidden="true">${ICON.zone}<span id="kb-splash-tb-zone-text">Internet</span></span>
+    <span class="kb-splash-throbber" aria-hidden="true"><span class="kb-splash-throbber-strip"></span>${globe ? GLOBE : ''}</span>
+  </div>
 </div>
 <noscript><p class="kb-splash-noscript">This site needs JavaScript to run.</p></noscript>`;
+}
+
+/** The markup with the engine's own throbber, which is what an instance with no strip gets. */
+export const SPLASH_HTML = splashHtml(true);

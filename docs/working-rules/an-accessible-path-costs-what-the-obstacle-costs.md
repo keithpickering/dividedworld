@@ -11,3 +11,10 @@ Brighter effects, which falls below the contrast standard and is opt-in on the b
 door's default, since a visitor has no settings and the door's rainbows were dull at standard colors.
 
 The owner's words. "I'd say it's forgivable to enable that for the front door just so people really get the full impact, considering the content is just a means to an end", and "Bright by default with the prefers-contrast check is acceptable" (the owner, 2026-11-27).
+
+Incident. Extended in the House sky build of 2026-12-05 (docs/plans/2026-12-05-house-sky-masthead-design.md): the
+House masthead was built a step deeper than its mockup's bright sky corner so that the site's name and tagline held
+the banner's contrast pairs, and the owner found it lost the look. The name is a logotype, which WCAG's own contrast
+criterion exempts; the tagline is not, and was held at 4.5:1.
+
+The owner's words. "I think it loses a bit without the brighter blue. I would be willing to make an exception on contrast considering the stakes - the user who can't read it loses essentially nothing but the name of the site they already know they are on", and of the tagline, "the rule update in Claude.md should note that this is in effect decorative text, user understanding does not meaningfully fall from it being a bit harder to see" (the owner, 2026-12-05).

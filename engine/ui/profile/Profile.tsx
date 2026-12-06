@@ -13,6 +13,7 @@
  */
 import { useId, useMemo, type CSSProperties, type ReactNode } from 'react';
 import { BbCode } from '../bbcode/render.tsx';
+import { mentionOf } from '../thread/lines.tsx';
 import { useKayfa } from '../context.tsx';
 import type { Character, CharacterCounts, ClassReveal, Id, ProfilePage, StandingPlace, TurnAnnounced } from '../data/api.ts';
 import { pronounLabel, words as pronounWords } from '../../rules/pronouns.ts';
@@ -127,7 +128,7 @@ function Profile({ character: c, doc }: { readonly character: Character; readonl
                 <td role="cell" className="kb-about-value">{f.value}</td>
               </tr>
             ))}
-            {signed && <tr role="row"><td role="cell" colSpan={2} className="kb-about-sig"><div className="kb-signature kb-small"><BbCode text={c.signature} /></div></td></tr>}
+            {signed && <tr role="row"><td role="cell" colSpan={2} className="kb-about-sig"><div className="kb-signature kb-small"><BbCode text={c.signature} mention={mentionOf} /></div></td></tr>}
           </tbody>
         </table>
       </section>

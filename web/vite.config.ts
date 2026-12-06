@@ -14,6 +14,7 @@ import { themePreviewPlugin } from '../tools/theme-preview.mjs';
 import { splashPlugin } from '../tools/splash.mjs';
 import { fileURLToPath } from 'node:url';
 import { SECURITY_HEADERS } from './headers.ts';
+import { GLASS } from './src/glass-paths.ts';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 
@@ -22,8 +23,14 @@ export default defineConfig({
   publicDir: fileURLToPath(new URL('../instances/divided-world/ui/public', import.meta.url)),
   plugins: [
     themePreviewPlugin(),
-    /* The first-load splash's fallback colors are this theme's; the script puts the last-seen ones on top (docs/plans/2026-11-27-first-load-splash-design.md). */
-    splashPlugin({ fallbackTheme: fileURLToPath(new URL('../instances/divided-world/ui/theme.css', import.meta.url)) }),
+    /* The first-load splash's fallback colors are this theme's; the script puts the last-seen ones on top (docs/plans/2026-11-27-first-load-splash-design.md).
+       It draws the toolbar on a board path, told from the glass paths the app routes from (src/glass-paths.ts, one map), with this instance's
+       throbber strip (ui/index.ts's `throbber`: 10 frames) in its corner (docs/plans/2026-12-06-browser-toolbar-design.md, section 4). */
+    splashPlugin({
+      fallbackTheme: fileURLToPath(new URL('../instances/divided-world/ui/theme.css', import.meta.url)),
+      glassPaths: Object.keys(GLASS),
+      throbber: { strip: fileURLToPath(new URL('../instances/divided-world/ui/throbber/flip.webp', import.meta.url)), frames: 10 },
+    }),
     react(),
   ],
   server: { fs: { allow: [repo] } },

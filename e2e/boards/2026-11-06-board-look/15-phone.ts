@@ -20,7 +20,7 @@
  *  - The build's nav is a boards button where the board draws one; the banner and the crumb stand lower than the board draws them, as in 03-phone and 07-phone.
  */
 import type { BoardManifest } from '../../board-match.ts';
-import { PHONE_MAST } from '../../house-masthead.ts';
+import { PHONE_MAST, houseInks } from '../../house-masthead.ts';
 
 const SCREEN = -414;
 /** The Group row's room on the phone, in px: its label over its value. */
@@ -28,6 +28,7 @@ const GROUP_ROW = 35;
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/15-phone',
+  inks: houseInks,
   size: { width: 390, height: 844 },
   build: { story: 'boards-11-move-notice--move-notice' },
   landmarks: [
