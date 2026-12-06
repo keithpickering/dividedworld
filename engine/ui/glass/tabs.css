@@ -1,0 +1,250 @@
+/*
+ * Tabs, Tag and Stat (Tabs.tsx, Tag.tsx, Stat.tsx; the glass look plan, Task 7; the glass language design, sections 8 and 9).
+ *
+ * A tab is the `control` pane's face, laid as a button lays it (parts.css): the pane's fill over the air's blur, the pane's edge as its ring,
+ * the solid fill where it stands over art (`data-kb-over`, on it or what holds it), where the browser cannot blur and under the high key. It is
+ * skewed (base.css's `.kb-glass-skew`) with its label upright. It is lit by parts.css's lit state, through the `kb-glass-lit` class it wears and
+ * the light's `.kb-glass-tab` (light.ts), and writes no hover, focus or press rule of its own: the rest face and the current mark below are
+ * all at the lowest specificity (`:where`), so the lit state, which is drawn over them in every key, outranks them.
+ *
+ * The current tab is never a fill: the neon text color and a bar, 3px along its lower edge across and 4px down its left edge in a column. The bar is an
+ * element of the tab (`.kb-glass-tab-bar`, Tabs.tsx) in the tab's own ink, not an inset shadow: the lit state's fill is a ::before at z-index -1, which paints over
+ * the tab's own background, border and shadow, and parts.css clears the shadow besides, so a shadow would be lost the moment the tab is focused, and the roving
+ * focus lands on the current tab first. An element in the tab paints over the fill, and follows the ink the lit state sets (dark on the neon fill). Forced colors
+ * drops the shadow and the author's colors alike; the bar there is the system highlight (the lit state's own fill is, so the bar takes its text color).
+ */
+/* world: glass */
+
+.kb-tabs {
+  /* How wide the edge fade is: the masks below and the scroll that keeps the current tab clear of them (Tabs.tsx) read it from here. */
+  --kb-tabs-fade: 40px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--kb-glass-control-gap);
+}
+
+.kb-tabs[data-kb-direction='down'] {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+
+.kb-glass-tab {
+  --kb-control-border: 1px;
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: var(--kb-glass-control-m-height);
+  padding: 0.2em var(--kb-glass-control-m-pad);
+  border: var(--kb-control-border) solid transparent;
+  font: var(--kb-glass-type-label);
+  font-size: var(--kb-glass-control-m-size);
+  letter-spacing: var(--kb-glass-control-spacing);
+  text-transform: uppercase;
+  text-decoration: none;
+  max-width: 100%;
+  color: var(--kb-glass-text);
+  cursor: pointer;
+  background:
+    linear-gradient(var(--kb-glass-control-uses-fill), var(--kb-glass-control-uses-fill)) padding-box,
+    linear-gradient(to bottom, var(--kb-glass-edge-hi), var(--kb-glass-edge-lo) 50%, var(--kb-glass-edge-warm)) border-box;
+  -webkit-backdrop-filter: blur(var(--kb-glass-control-blur)) saturate(var(--kb-glass-control-saturate)) brightness(var(--kb-glass-control-dim));
+  backdrop-filter: blur(var(--kb-glass-control-blur)) saturate(var(--kb-glass-control-saturate)) brightness(var(--kb-glass-control-dim));
+}
+
+:where(:root[data-kb-layout='phone']) .kb-glass-tab {
+  min-height: var(--kb-glass-control-m-height-phone);
+  padding: 0.2em var(--kb-glass-control-m-pad-phone);
+}
+
+/*
+ * Where a tab's words stand: centered across, at the start down, a column's tab filling the column. Both are `:where`, so neither is more specific than the lit
+ * state, and the column's comes second, so it wins the tie with the row's: written the other way round (the row's at a class, the column's in a `:where`), the
+ * row's centering outranked the column's start and every column's words were centered.
+ */
+:where(.kb-glass-tab) {
+  justify-content: center;
+  text-align: center;
+}
+:where(.kb-tabs[data-kb-direction='down'] .kb-glass-tab) {
+  justify-content: flex-start;
+  text-align: start;
+}
+
+/* Over art, where the browser cannot blur, and under the high key: the pane's solid fill and no filter. */
+:where(.kb-glass-tab)[data-kb-over],
+:where([data-kb-over]) .kb-glass-tab,
+:where(:root[data-kb-pane-solid]) .kb-glass-tab,
+:where(:root[data-kb-contrast='high']) .kb-glass-tab {
+  background:
+    linear-gradient(var(--kb-glass-pane-solid), var(--kb-glass-pane-solid)) padding-box,
+    linear-gradient(to bottom, var(--kb-glass-edge-hi), var(--kb-glass-edge-lo) 50%, var(--kb-glass-edge-warm)) border-box;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* The current tab: the neon text color and a bar (below), never a fill. `aria-selected` is a tab list's; `aria-current` a nav's. */
+:where(.kb-glass-tab)[aria-selected='true'],
+:where(.kb-glass-tab)[aria-current='page'] {
+  color: var(--kb-glass-neon-text);
+}
+
+/* The bar: along the lower edge inside the border, in the tab's ink (neon at rest, the dark ink when lit), and out of the pointer's way. */
+.kb-glass-tab-bar {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 3px;
+  background: currentColor;
+  pointer-events: none;
+}
+.kb-tabs[data-kb-direction='down'] > .kb-glass-tab > .kb-glass-tab-bar {
+  inset-block: 0;
+  inset-inline: 0 auto;
+  width: 4px;
+  height: auto;
+}
+
+/* A link tab that waits: the label gives way to the spinner at the tab's own width, as a button's does (parts.css). */
+.kb-glass-tab > .kb-glass-upright { display: inline-grid; align-items: center; justify-items: center; }
+.kb-glass-tab .kb-glass-label { grid-area: 1 / 1; opacity: 1; transition: opacity 180ms ease-in-out; }
+.kb-glass-tab .kb-spinner { grid-area: 1 / 1; opacity: 0; transition: opacity 180ms ease-in-out; }
+.kb-glass-tab[aria-busy='true'] { cursor: progress; }
+.kb-glass-tab[aria-busy='true'] .kb-glass-label { opacity: 0; }
+.kb-glass-tab[aria-busy='true'] .kb-spinner { opacity: 1; }
+:root[data-kb-motion='reduce'] .kb-glass-tab .kb-glass-label,
+:root[data-kb-motion='reduce'] .kb-glass-tab .kb-spinner { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-kb-motion='full']) .kb-glass-tab .kb-glass-label,
+  :root:not([data-kb-motion='full']) .kb-glass-tab .kb-spinner { transition: none; }
+}
+
+/*
+ * On the phone a row that does not fit scrolls sideways, the current tab scrolled into view (Tabs.tsx), fading at the edge where more wait, as the menu bar's
+ * does. The padding is room for a tab's focus ring and bloom, taken back by the margin, since a scrolling box clips what lies past it.
+ */
+:where(:root[data-kb-layout='phone']) .kb-tabs[data-kb-direction='across'] {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  margin: calc(-1 * var(--kb-glass-space-s));
+  padding: var(--kb-glass-space-s);
+}
+:where(:root[data-kb-layout='phone']) .kb-tabs[data-kb-direction='across']::-webkit-scrollbar { display: none; }
+:where(:root[data-kb-layout='phone']) .kb-tabs > .kb-glass-tab { flex: 0 0 auto; white-space: nowrap; }
+
+:where(:root[data-kb-layout='phone']) .kb-tabs[data-kb-fade='end'] {
+  mask-image: linear-gradient(to right, var(--kb-glass-ground) calc(100% - var(--kb-tabs-fade)), transparent);
+}
+:where(:root[data-kb-layout='phone']) .kb-tabs[data-kb-fade='start'] {
+  mask-image: linear-gradient(to left, var(--kb-glass-ground) calc(100% - var(--kb-tabs-fade)), transparent);
+}
+:where(:root[data-kb-layout='phone']) .kb-tabs[data-kb-fade='both'] {
+  mask-image: linear-gradient(to right, transparent, var(--kb-glass-ground) var(--kb-tabs-fade), var(--kb-glass-ground) calc(100% - var(--kb-tabs-fade)), transparent);
+}
+/* Plain modes: the fade would mask a tab's words, and forced colors draw no gradients to begin with. */
+:root[data-kb-contrast='high'] .kb-tabs { mask-image: none; }
+@media (forced-colors: active) {
+  .kb-tabs[data-kb-fade] { mask-image: none; }
+  /* The bar is the system highlight: an inset shadow and the author's colors are dropped here. A lit tab's bar is the highlight's text color (parts.css). */
+  .kb-glass-tab-bar { background: Highlight; }
+}
+
+/* ---- the tag ---- */
+
+.kb-glass-tag {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 0.15em var(--kb-glass-space-s);
+  border: 1px solid transparent;
+  font: var(--kb-glass-type-label);
+  letter-spacing: var(--kb-glass-tracking-label);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Yours: the neon fill and its ink. */
+.kb-glass-tag[data-kb-tone='yours'] {
+  background: var(--kb-glass-neon);
+  color: var(--kb-glass-ink-neon);
+}
+
+/*
+ * A class's: the instance's fill and ink for the key the caller named (Tag.tsx writes the properties; the engine spells no class). A key the instance gave no
+ * colors for is the outline tone's look, not a blank chip: its fill is none, its ink the text color and its ring the pane's edge, where a class that has colors
+ * rings itself in its own fill (all three stops are the fill, so the ring is not seen).
+ */
+.kb-glass-tag[data-kb-tone='class'] {
+  color: var(--kb-tag-ink);
+  background:
+    linear-gradient(var(--kb-tag-fill), var(--kb-tag-fill)) padding-box,
+    linear-gradient(to bottom, var(--kb-tag-ring-hi), var(--kb-tag-ring-lo) 50%, var(--kb-tag-ring-warm)) border-box;
+}
+
+/* Outline: the pane's edge and the text color. */
+.kb-glass-tag[data-kb-tone='outline'] {
+  color: var(--kb-glass-text);
+  background:
+    linear-gradient(transparent, transparent) padding-box,
+    linear-gradient(to bottom, var(--kb-glass-edge-hi), var(--kb-glass-edge-lo) 50%, var(--kb-glass-edge-warm)) border-box;
+}
+
+/*
+ * Forced colors keeps no fill an author draws, so the three tones are told apart by what a system color can say: yours is the highlight, a class has a
+ * ring inside its edge, and outline is the edge alone.
+ */
+@media (forced-colors: active) {
+  .kb-glass-tag[data-kb-tone='yours'] {
+    background: Highlight;
+    color: HighlightText;
+  }
+  .kb-glass-tag[data-kb-tone='class'] {
+    outline: 1px solid ButtonText;
+    outline-offset: -3px;
+  }
+}
+
+/* ---- the stats ---- */
+
+.kb-glass-stats {
+  margin: 0;
+  padding: 0;
+}
+
+/* A label and its value on one line, the value at the end; a hairline between rows. */
+.kb-glass-stat {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--kb-glass-space-l);
+  padding: var(--kb-glass-space-xs) 0;
+}
+
+.kb-glass-stat + .kb-glass-stat {
+  border-top: 1px solid var(--kb-glass-edge-lo);
+}
+
+.kb-glass-stat > dt {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font: var(--kb-glass-type-label);
+  letter-spacing: var(--kb-glass-tracking-label);
+  text-transform: uppercase;
+  color: var(--kb-glass-neon-text);
+}
+
+.kb-glass-stat > dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font: var(--kb-glass-type-body);
+  text-align: end;
+  color: var(--kb-glass-text);
+}

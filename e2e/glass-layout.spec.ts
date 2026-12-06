@@ -99,3 +99,31 @@ test.describe('on a phone at 200% text', () => {
     });
   }
 });
+
+/*
+ * The title's slab hangs from the menu bar (the glass look plan, Task 8; the glass language design, section 3): its top is the bar's foot, with no gap
+ * between them, on every page that has a menu bar and a title, and the slab starts at the window's left edge and its box stays inside the window.
+ */
+for (const [label, viewport] of [['a phone', { width: 390, height: 844 }], ['a desktop', { width: 1440, height: 900 }]] as const) {
+  test.describe(`at ${label}`, () => {
+    test.use({ viewport });
+    for (const s of PAGES) {
+      test(`${s.name.replace(' › ', ' > ')}: the title's slab hangs from the menu bar`, async ({ page }) => {
+        await setTextSize(page, 100);
+        await open(page, s);
+        await settled(page);
+        const found = await page.evaluate(() => {
+          const slab = document.querySelector('.kb-page-head-slab');
+          const bar = document.querySelector('.kb-glass-menu');
+          if (!slab || !bar) return null;
+          const box = slab.getBoundingClientRect();
+          return { gap: box.top - bar.getBoundingClientRect().bottom, left: box.left, right: box.right, width: window.innerWidth };
+        });
+        test.skip(found === null, 'this page has no title slab or no menu bar');
+        expect(found!.gap).toBeCloseTo(0, 0);
+        expect(found!.left).toBeCloseTo(0, 0);
+        expect(found!.right).toBeLessThanOrEqual(found!.width + 1);
+      });
+    }
+  });
+}

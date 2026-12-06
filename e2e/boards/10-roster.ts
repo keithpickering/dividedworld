@@ -34,7 +34,7 @@
  * both are held by their words (`buildName`).
  */
 import type { BoardManifest } from '../board-match.ts';
-import { withMoves, type Moves } from '../board-moves.ts';
+import { TEXT_HI, withMoves, type Moves } from '../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '10-roster',
@@ -134,4 +134,14 @@ const SCALES: Moves = {
   'panel-turn': { letterSpacing: 0.65 },
 };
 
-export default withMoves(manifest, SCALES);
+/**
+ * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
+ * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is measured from this board's build before and after the lockup and is added to the shift a landmark already has
+ * (e2e/board-moves.ts).
+ *  - The heading is drawn in the high text color.
+ */
+const LOCKUP: Moves = {
+  title: { color: TEXT_HI },
+};
+
+export default withMoves(withMoves(manifest, SCALES), LOCKUP);

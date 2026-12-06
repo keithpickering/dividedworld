@@ -55,6 +55,9 @@ export interface Backing { readonly box: Box; readonly opacity: number }
 /** A calm: its backing as drawn, its feather, `box` (the backing inset by the feather: its interior), and `element`, the calmed element's own border box. */
 export interface Calm extends Backing { readonly backing: Box; readonly feather: number; readonly element: Box }
 
+/** A pane a line stands in: the kind (`pane`, `bar`, `slab` or `control`) and the pane's border box in the screenshot's pixels. */
+export interface PaneFact { readonly kind: string; readonly box: Box }
+
 /** One line of one text node on a glass surface, as the gatherer read it in the page. */
 export interface TextFact {
   /** The words and where they are, for a message. */
@@ -78,6 +81,8 @@ export interface TextFact {
   readonly calmOpacity: number;
   /** The panels between the line and its smoke's element, each with its box. */
   readonly panels: readonly Backing[];
+  /** The innermost pane (`[data-kb-pane]`, engine/ui/glass/Pane.tsx) the line's element stands in: its kind and its box; none where it stands in no pane. */
+  readonly pane?: PaneFact | null;
   /** The brightest pixel's luminance under the box, with all text transparent. */
   readonly brightest: number;
   /** The most the smoke changes any channel under the box, with all text transparent (pixelStats): 0 is solid ground. */
@@ -94,6 +99,8 @@ export interface SurfaceCeilings {
   readonly calmedWorst: number;
   readonly narrowWorst?: number;
   readonly narrowCalmedWorst?: number;
+  /** Each pane kind's worst pixel over this surface, blurred and solid (the guard's model, tools/check-glass-contrast.mjs). */
+  readonly panes?: Readonly<Record<string, { readonly worst: number; readonly solidWorst: number }>>;
   readonly tokens: Readonly<Record<string, Partial<Record<CeilingTag, number>>>>;
   readonly classLarge?: 'full' | 'calmed';
   readonly classes?: Readonly<Record<string, { readonly large: number }>>;
@@ -140,6 +147,33 @@ export function isLarge(fact: Pick<TextFact, 'ink' | 'size' | 'weight'>): boolea
 const ceilingOf = (lum: number, need: number) => Math.round(((lum + 0.05) / need - 0.05) * 10000) / 10000;
 /** A box may run past its container by this much: subpixel layout, not a defect. */
 const SLACK = 0.5;
+
+/**
+ * How opaque the bottom layer of a computed `background-image` is: the lowest alpha among the colors of its last top-level layer, or 0 where that
+ * layer is not a gradient. A lit control's fill is a gradient of opaque colors under the light's translucent highlight (parts.css), so the fill an ink
+ * stands on is read from the layer under the highlight, never from the highlight's own colors.
+ */
+export function gradientFillOpacity(backgroundImage: string): number {
+  const layers: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < backgroundImage.length; i++) {
+    const c = backgroundImage[i];
+    if (c === '(') depth++;
+    else if (c === ')') depth--;
+    else if (c === ',' && depth === 0) { layers.push(backgroundImage.slice(from, i)); from = i + 1; }
+  }
+  layers.push(backgroundImage.slice(from));
+  const bottom = layers[layers.length - 1]!.trim();
+  if (!/gradient\(/.test(bottom)) return 0;
+  const read = /rgba?\([^)]*\)|color\(srgb[^)]*\)/g;
+  const colors = [...bottom.matchAll(read)].map((m) => parseColor(m[0]));
+  /* Fail closed: a color in a notation the parser does not read (oklch, lab, hwb, hsl, color(display-p3 …), a hex, a keyword) is not skipped, which would leave
+     a translucent stop out and read the layer as opaque; the fill is then not counted as ground. */
+  if (/#[0-9a-f]{3,8}\b|\b(?:oklch|oklab|lab|lch|hwb|hsla?|color|color-mix|light-dark|transparent|currentcolor)\b/i.test(bottom.replace(read, ''))) return 0;
+  if (colors.length === 0 || colors.some((c) => c === null)) return 0;
+  return Math.min(...colors.map((c) => c![3]));
+}
 
 /** A color string's channels: `#rgb`, `#rrggbb`, `rgb()`, `rgba()` and `color(srgb …)` (what a color-mix computes to). */
 export function parseColor(value: string): Rgba | null {
@@ -237,6 +271,8 @@ export interface JudgeContext {
   readonly phone: boolean;
   /** Under the high-contrast key. */
   readonly high: boolean;
+  /** The page is marked `data-kb-pane-solid`: a pane draws its solid fill, and a line in one is read against the kind's `solidWorst`. */
+  readonly paneSolid?: boolean;
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -277,22 +313,35 @@ export function judge(fact: TextFact, ctx: JudgeContext): string[] {
   const s = ctx.ceilings;
   if (!s) return [...out, `${at}: surface ${fact.surface} has no ceilings in e2e/glass-ceilings.json`];
   /* A color two roles share passes as either; the first role's faults are the ones told. */
-  const readings = roles.map((role) => reading(fact, role, s, at, ctx.phone));
+  /* A pane the line lies wholly inside is its ground, read at the kind's worst (the solid worst where the page is marked), as a calm's interior is. */
+  const kind = fact.pane && within(fact.box, fact.pane.box) ? s.panes?.[fact.pane.kind] : undefined;
+  const pane: PaneGround | undefined = kind ? { kind: fact.pane!.kind, worst: ctx.paneSolid ? kind.solidWorst : kind.worst, solid: ctx.paneSolid === true } : undefined;
+  const readings = roles.map((role) => reading(fact, role, s, at, ctx.phone, pane));
   const clean = readings.find((r) => r.length === 0);
   return clean ? out : [...out, ...readings[0]!];
 }
 
+/** The pane a line stands in, with the worst pixel it is read at (the solid one where the page is marked pane-solid). */
+interface PaneGround { readonly kind: string; readonly worst: number; readonly solid: boolean }
+
 /** A recipe dim enough to stand on bare: its full worst, and the ceiling the line is read at there. */
 interface Dim { readonly worst: number; readonly ceiling: number; readonly as: string; readonly where: string }
 
+/** What a pane's ground is read against: the ceiling the line is read at, and how to name it in a message. */
+interface PaneRead extends PaneGround { readonly ceiling: number; readonly as: string; readonly where: string }
+
 /**
  * Whether the line stands where the worst pixel its surface can put under it is under its
- * ceiling: in its calm's interior, on a panel as solid as the calm, or, where `dim` is given, on a
- * recipe whose full worst is under the ceiling (the owner's answer on #53); the fault if not.
+ * ceiling: in its calm's interior, on a panel as solid as the calm, in a pane whose worst pixel is under the
+ * ceiling, or, where `dim` is given, on a recipe whose full worst is under the ceiling (the owner's answer on #53); the fault if not.
  */
-function grounded(fact: TextFact, at: string, why: string, dim?: Dim): string | null {
+function grounded(fact: TextFact, at: string, why: string, dim?: Dim, pane?: PaneRead): string | null {
   if (fact.calm && within(fact.box, fact.calm.box)) return null;
   if (fact.panels.some((p) => p.opacity >= fact.calmOpacity - 1e-6 && within(fact.box, p.box))) return null;
+  if (pane) {
+    if (pane.worst < pane.ceiling) return null;
+    return `${at}: lies in a pane of kind ${pane.kind}, whose ${pane.solid ? 'solid worst' : 'worst'} pixel is ${pane.worst}, not under the ceiling ${pane.ceiling} for ${pane.as} ${pane.where}; ${why}`;
+  }
   if (dim && dim.worst < dim.ceiling) return null;
   const bright = dim ? `, and its recipe's full worst, ${dim.worst}, is not under the ceiling ${dim.ceiling} for ${dim.as} ${dim.where}` : '';
   if (fact.calm) {
@@ -301,7 +350,9 @@ function grounded(fact: TextFact, at: string, why: string, dim?: Dim): string | 
   return `${at}: stands in no calm and on no panel as solid as the calm (${fact.calmOpacity})${bright}; ${why}`;
 }
 
-function reading(fact: TextFact, role: ColorRole, s: SurfaceCeilings, at: string, phone: boolean): string[] {
+const paneRead = (ground: PaneGround | undefined, ceiling: number, as: string, where: string): PaneRead | undefined => (ground ? { ...ground, ceiling, as, where } : undefined);
+
+function reading(fact: TextFact, role: ColorRole, s: SurfaceCeilings, at: string, phone: boolean, ground?: PaneGround): string[] {
   const large = isLarge(fact);
   const where = `on surface ${fact.surface} (recipe ${s.recipe})`;
   const calmAllWhy = `surface ${fact.surface} (recipe ${s.recipe}) is calmAll: every text node on it stands in a calm, large or not`;
@@ -318,19 +369,19 @@ function reading(fact: TextFact, role: ColorRole, s: SurfaceCeilings, at: string
     ceiling = ceilingOf(luminance(fact.color[0], fact.color[1], fact.color[2]), 4.5);
     as = `class ${role.name}'s large color as body text`;
     const why = `a class's large color under WCAG's large size (this is ${round1(fact.size)}px at weight ${fact.weight}) stands in a calm ${where}`;
-    const f = s.calmAll ? grounded(fact, at, calmAllWhy) : grounded(fact, at, why, { worst, ceiling, as, where });
+    const f = s.calmAll ? grounded(fact, at, calmAllWhy, undefined, paneRead(ground, ceiling, as, where)) : grounded(fact, at, why, { worst, ceiling, as, where }, paneRead(ground, ceiling, as, where));
     if (f) faults.push(f);
   } else if (role.kind === 'class') {
     const own = s.classes?.[role.name]?.large;
     if (own === undefined || !s.classLarge) {
       return [`${at}: is class ${role.name}'s large text, and surface ${fact.surface} draws no class's large text (classLargeText says none), so it has no ceiling there`];
     }
-    if (s.calmAll || s.classLarge === 'calmed') {
-      const f = grounded(fact, at, s.calmAll ? calmAllWhy : `surface ${fact.surface} draws a class's large text in a calm (classLargeText says calmed)`);
-      if (f) faults.push(f);
-    }
     ceiling = own;
     as = `class ${role.name}'s large text`;
+    if (s.calmAll || s.classLarge === 'calmed') {
+      const f = grounded(fact, at, s.calmAll ? calmAllWhy : `surface ${fact.surface} draws a class's large text in a calm (classLargeText says calmed)`, undefined, paneRead(ground, ceiling, as, where));
+      if (f) faults.push(f);
+    }
   } else {
     const onSmoke = large && role.tags.includes('large') && !s.calmAll;
     const tag: CeilingTag = onSmoke ? 'large' : role.tags.includes('body') ? 'body' : role.tags.includes('waiting') ? 'waiting' : 'large';
@@ -338,13 +389,13 @@ function reading(fact: TextFact, role: ColorRole, s: SurfaceCeilings, at: string
     as = `${role.name} as ${tag} text`;
     if (ceiling === undefined) return [`${at}: ${role.name} has no ${tag} ceiling ${where}`];
     if (s.calmAll) {
-      const f = grounded(fact, at, calmAllWhy);
+      const f = grounded(fact, at, calmAllWhy, undefined, paneRead(ground, ceiling, as, where));
       if (f) faults.push(f);
     } else if (!onSmoke) {
       const why = large
         ? `${role.name} is not a large token, so it stands in a calm at any size`
         : `text under the large size (this inks ${round1(fact.ink)}px at ${round1(fact.size)}px) stands in a calm ${where}`;
-      const f = grounded(fact, at, why, { worst, ceiling, as, where });
+      const f = grounded(fact, at, why, { worst, ceiling, as, where }, paneRead(ground, ceiling, as, where));
       if (f) faults.push(f);
     }
   }

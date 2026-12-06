@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CLASS_LARGE, OVERLAYS, OVERLAY_READINGS, OVERLAY_RULES, SURFACES, calmOf, ceilingsFile, ceilingsStale, classLargeFaults, contrastRatio, glassCeilings, glassFaults, luminance, overlayCeilings, overlayRuleFaults, overlayWorst, PLATE_READINGS, plateFaults, plateReadFaults, readClassLarge, readPlates, readScrim, recipeWorsts, treeGlass } from './check-glass-contrast.mjs';
+import { CLASS_LARGE, OVERLAYS, OVERLAY_READINGS, OVERLAY_RULES, SURFACES, calmOf, ceilingsFile, ceilingsStale, classLargeFaults, contrastRatio, glassCeilings, glassFaults, luminance, overlayCeilings, overlayRuleFaults, overlayWorst, PLATE_READINGS, plateFaults, plateReadFaults, readClassLarge, readPlates, readScrim, recipeWorsts, treeGlass, paneWorsts, PANE_KINDS } from './check-glass-contrast.mjs';
 
 let pass = 0;
 const failures = [];
@@ -37,8 +37,36 @@ function check(name, condition, detail = '') {
 
 const HOME = 'instances/divided-world/ui/glass.json';
 const real = treeGlass()[HOME];
-/** A fresh copy of Divided World's glass, for a poison to change. */
-const fresh = () => structuredClone(real);
+/**
+ * Divided World's nine recipes as they stood before the haze (2026-12-03), when a layer's alpha was its opacity. With every layer's `max`
+ * at 1 the model reads them as it did, so `legacy()` reproduces the audit's numbers (the plans', and the worsts pinned below) on the
+ * haze's field, and the real glass's worsts are held to be no brighter than these.
+ */
+const OLD_RECIPES = {
+  page: { colors: [{ color: '#8c24fa', opacity: 0.95 }, { color: '#14d9ff', opacity: 0.5 }, { color: '#000000', opacity: 0 }, { color: '#000000', opacity: 0 }] },
+  characters: { colors: [{ color: '#8c24fa', opacity: 0.85 }, { color: '#14d9ff', opacity: 0.45 }, { color: '#000000', opacity: 0 }, { color: '#000000', opacity: 0 }] },
+  turn: { colors: [{ color: '#8c24fa', opacity: 0.6 }, { color: '#1fb3ff', opacity: 0.4 }, { color: '#000000', opacity: 0 }, { color: '#000000', opacity: 0 }] },
+  effect: { colors: [{ color: '#1ad9ff', opacity: 0.5 }, { color: '#8c24fa', opacity: 0.55 }, { color: '#000000', opacity: 0 }, { color: '#000000', opacity: 0 }] },
+  react: { colors: [{ color: '#000000', opacity: 0 }, { color: '#000000', opacity: 0 }, { color: '#8c24fa', opacity: 0.8 }, { color: '#000000', opacity: 0 }] },
+  cards: { colors: [{ color: '#801ff2', opacity: 0.85 }, { color: '#ff2e8c', opacity: 0.5 }, { color: '#1ad9ff', opacity: 0.4 }, { color: '#000000', opacity: 0 }], narrowColors: [{ color: '#9929ff', opacity: 1.0 }, { color: '#ff2bd6', opacity: 0.55 }, { color: '#000000', opacity: 0 }] },
+  vending: { colors: [{ color: '#8c24fa', opacity: 0.85 }, { color: '#ff2bd6', opacity: 0.45 }, { color: '#ffd93d', opacity: 0.3 }, { color: '#000000', opacity: 0 }] },
+  settlement: { colors: [{ color: '#8c24fa', opacity: 0.85 }, { color: '#ffd93d', opacity: 0.35 }, { color: '#14d9ff', opacity: 0.3 }, { color: '#000000', opacity: 0 }] },
+  hud: { colors: [{ color: '#9929ff', opacity: 1.0 }, { color: '#14d9ff', opacity: 0.55 }, { color: '#ff2bd6', opacity: 0.5 }, { color: '#000000', opacity: 0 }], narrowColors: [{ color: '#9929ff', opacity: 1.0 }, { color: '#14d9ff', opacity: 0.5 }, { color: '#000000', opacity: 0 }] }
+};
+/**
+ * A fresh copy of Divided World's glass, for a poison to change: with the recipes as they stood before the haze, every layer at max 1,
+ * so each poison's numbers (a ratio, a worst, a luminance) are the audit's. The real glass is held on its own, where `real` is used.
+ */
+const fresh = () => {
+  const g = structuredClone(real);
+  for (const l of [...g.smoke.field.layers, ...g.smoke.field.narrow]) l.max = 1;
+  g.smoke.recipes = structuredClone(OLD_RECIPES);
+  /* The legacy recipes are the audit's, brighter than the real ones: the panes over them are dimmed hard, so a poison of a recipe is about the recipe and the pane checks (below) start clean. */
+  for (const k of Object.keys(g.panes)) g.panes[k].dim = 0.3;
+  return g;
+};
+const legacy = fresh;
+const parseColorOf = (v) => { const m = /^rgba?\(\s*[\d.]+[\s,]+[\d.]+[\s,]+[\d.]+(?:\s*[,/]\s*([\d.]+))?\s*\)$/.exec(v ?? ''); if (m) return { a: m[1] === undefined ? 1 : +m[1] }; return /^#[0-9a-f]{6}$/i.test(v ?? '') ? { a: 1 } : null; };
 const near = (a, b, eps) => typeof a === 'number' && Math.abs(a - b) <= eps;
 const text = (faults) => faults.map((f) => `${f.where}: ${f.why}`).join('\n');
 /** Every fault whose line holds all the given words. */
@@ -49,7 +77,7 @@ check('the real glass is clean', glassFaults(real).length === 0, text(glassFault
 
 /* ---- the math, against the numbers the plans give ---- */
 {
-  const worsts = recipeWorsts(real);
+  const worsts = recipeWorsts(legacy());
   /* The plans' worst pixels (the glass plan's section 6 table, the web plan's rgb(77,126,247)), to the third place. */
   const plan = { hud: 0.216, page: 0.230, characters: 0.196, turn: 0.116, effect: 0.103, react: 0.087, cards: 0.193, vending: 0.230, settlement: 0.245 };
   for (const [recipe, lum] of Object.entries(plan)) {
@@ -61,12 +89,12 @@ check('the real glass is clean', glassFaults(real).length === 0, text(glassFault
 
   /* The web plan's poison numbers, which fix the calm's model (each layer thinned to 1 - calm) and the 8-bit color of a layer. */
   const ratio = (fg, bg) => contrastRatio(fg, bg);
-  const thin = fresh();
+  const thin = legacy();
   thin.calm.opacity = 0.3;
   const thinned = recipeWorsts(thin).page.calmed.rgb;
   check('with the calm at 0.3, #e4def7 is 4.42:1 on the page recipe', near(ratio('#e4def7', thinned), 4.42, 0.006), String(ratio('#e4def7', thinned)));
   check('#9ef4ff on the page recipe\'s full worst is under 3:1 (the plan: 2.99)', ratio('#9ef4ff', worsts.page.full.rgb) < 3 && near(ratio('#9ef4ff', worsts.page.full.rgb), 2.99, 0.01), String(ratio('#9ef4ff', worsts.page.full.rgb)));
-  const loud = fresh();
+  const loud = legacy();
   loud.smoke.recipes.page.colors[1].opacity = 1.0;
   check('with the cyan at 1.0, white is 1.69:1 on the page recipe', near(ratio('#ffffff', recipeWorsts(loud).page.full.rgb), 1.69, 0.006), String(ratio('#ffffff', recipeWorsts(loud).page.full.rgb)));
   /* The recipe's cyan layer is 0.30 (the glass polish): the settlement's title stands on the bare smoke, so #f1ecff holds 3:1 on it. The board's 0.40 read 2.81. */
@@ -83,7 +111,7 @@ check('the real glass is clean', glassFaults(real).length === 0, text(glassFault
  * colors on the field's narrow layers; where that is the same pixel as its wide layers it reports no phone worst.
  */
 {
-  const worsts = recipeWorsts(real);
+  const worsts = recipeWorsts(legacy());
   const pinned = {
     page: [0.2310, 0.0126, null, null], characters: [0.1960, 0.0110, null, null], turn: [0.1167, 0.0079, null, null],
     effect: [0.1032, 0.0094, null, null], react: [0.0875, 0.0053, null, null], cards: [0.1933, 0.0141, 0.2108, 0.0127],
@@ -97,17 +125,196 @@ check('the real glass is clean', glassFaults(real).length === 0, text(glassFault
       JSON.stringify(w && [w.full.luminance, w.calmed.luminance, w.narrow?.full.luminance, w.narrow?.calmed.luminance]));
   }
   check('a layer a recipe leaves at opacity 0 adds nothing: the page recipe\'s worst is the same with its unused colors changed', (() => {
-    const g = fresh();
+    const g = legacy();
     g.smoke.recipes.page.colors[2].color = '#ffffff';
     g.smoke.recipes.page.colors[3].color = '#ffffff';
     return near(recipeWorsts(g).page.full.luminance, worsts.page.full.luminance, 1e-9);
   })());
   check('a layer brought in raises the worst: the page recipe with its third layer at 0.5 white is brighter', (() => {
-    const g = fresh();
+    const g = legacy();
     g.smoke.recipes.page.colors[2] = { color: '#ffffff', opacity: 0.5 };
     return recipeWorsts(g).page.full.luminance > worsts.page.full.luminance + 0.05;
   })());
   check('the field is four layers and three narrow, each drifting at its own rate', real.smoke.field?.layers.length === 4 && real.smoke.field?.narrow?.length === 3 && new Set(real.smoke.field.layers.map((l) => l.drift.seconds)).size === 4, JSON.stringify(real.smoke.field?.layers.map((l) => l.drift)));
+}
+
+/*
+ * The cap (the glass look plan, Task 1). A layer is haze whose alpha the shader clamps to the layer's `max` as its last statement
+ * (engine/ui/glass/haze.ts), so a recipe's layer is its opacity times that cap, and nothing a recipe says can be brighter. The guard reads
+ * the cap: the worst pixel of a recipe is its layers composited at opacity times `max`.
+ */
+{
+  const withMax = (g, max) => { for (const l of [...g.smoke.field.layers, ...g.smoke.field.narrow]) l.max = max; return g; };
+  const half = recipeWorsts(withMax(legacy(), 0.5)).page.full.luminance;
+  const whole = recipeWorsts(withMax(legacy(), 1)).page.full.luminance;
+  check('a field at max 0.5 is darker than the same recipes at max 1: the worst reads the cap', half < whole - 0.02, `${half} vs ${whole}`);
+  check('a layer with no max is read at 1, the most the model can say', (() => {
+    const g = legacy();
+    for (const l of g.smoke.field.layers) delete l.max;
+    return near(recipeWorsts(g).page.full.luminance, whole, 1e-9);
+  })());
+
+  /* A recipe opacity that passes only because the layers are capped at 0.5: white on every layer, the lowest opacity that fires at 1. */
+  const bright = (o, max) => {
+    const g = withMax(fresh(), max);
+    g.smoke.recipes.page.colors = g.smoke.field.layers.map(() => ({ color: '#ffffff', opacity: o }));
+    g.smoke.recipes.page.narrowColors = g.smoke.field.narrow.map(() => ({ color: '#ffffff', opacity: o }));
+    return g;
+  };
+  let hot = null;
+  for (let o = 0.02; o <= 1 && hot === null; o += 0.02) if (glassFaults(bright(o, 0.5)).length === 0 && glassFaults(bright(o, 1)).length > 0) hot = o;
+  check('there is a recipe opacity that passes at max 0.5 and fires at max 1', hot !== null);
+  check('that recipe passes with the layers capped at 0.5', hot !== null && glassFaults(bright(hot, 0.5)).length === 0, hot === null ? '' : text(glassFaults(bright(hot, 0.5))).slice(0, 400));
+  check('and fires with the cap at 1, naming the page recipe\'s surface', hot !== null && glassFaults(bright(hot, 1)).length > 0, hot === null ? '' : String(hot));
+
+  /* The real glass is no brighter than the glass it replaced, on any surface, full or calmed, wide or narrow. */
+  const was = recipeWorsts(legacy());
+  const now = recipeWorsts(real);
+  for (const name of Object.keys(was)) {
+    const w = was[name], n = now[name], wn = w.narrow ?? w, nn = n.narrow ?? n;
+    check(`the ${name} recipe is no brighter than before the haze (worst, calmed, and on a phone)`,
+      n.full.luminance <= w.full.luminance + 1e-9 && n.calmed.luminance <= w.calmed.luminance + 1e-9 && nn.full.luminance <= wn.full.luminance + 1e-9 && nn.calmed.luminance <= wn.calmed.luminance + 1e-9,
+      JSON.stringify([n.full.luminance, w.full.luminance, n.calmed.luminance, w.calmed.luminance, nn.full.luminance, wn.full.luminance, nn.calmed.luminance, wn.calmed.luminance]));
+  }
+}
+
+/*
+ * Panes (the glass look plan, Task 3; the glass language design, section 5). A pane's backdrop is the air and nothing else, so the worst pixel
+ * under a pane's text is the surface's full worst, saturated and then dimmed as CSS `backdrop-filter: blur() saturate() brightness()` does it on
+ * sRGB channels (a blur cannot raise a maximum), the fill laid over it and the light's highlight over that; and, for where the browser cannot
+ * blur, the solid fill over the same worst pixel with no filter. Every body token is held to 4.5:1 and every large token to 3:1 against both
+ * on a pane, a bar and a control; the slab holds large tokens only.
+ */
+{
+  const KIND = (fill, dim, saturate = 1) => ({ fill, solid: '--kb-glass-pane-solid', light: '--kb-glass-light', dim, blur: 20, saturate });
+  /* A glass whose every layer is clear: the surface's worst pixel is the ground, so each number below is worked by hand. */
+  const tiny = ({ ground = '#c8c8c8', fill = 'rgba(0, 0, 0, 0.5)', solid = 'rgba(0, 0, 0, 0.9)', light = 'rgba(255, 255, 255, 0)', dim = 0.5, saturate = 1 } = {}) => ({
+    keys: {
+      standard: { '--kb-glass-ground': { value: ground }, '--kb-glass-pane': { value: fill }, '--kb-glass-pane-solid': { value: solid }, '--kb-glass-light': { value: light } },
+      high: {},
+    },
+    calm: { opacity: 0.85, feather: 60 },
+    smoke: { field: { layers: [] }, recipes: { r: { colors: [] } }, surfaces: Object.fromEntries(SURFACES.map((s) => [s, 'r'])) },
+    panes: Object.fromEntries(PANE_KINDS.map((k) => [k, KIND('--kb-glass-pane', dim, saturate)])),
+  });
+  const grey = (v) => [v, v, v];
+  const closeRgb = (got, want) => Array.isArray(got) && got.length === 3 && got.every((v, i) => near(v, want[i], 0.01));
+  const at = (g, kind = 'pane') => paneWorsts(g)[SURFACES[0]]?.[kind];
+  const flat = (o) => ({ ground: '#c86464', fill: 'rgba(0, 0, 0, 0)', ...o });
+
+  check('there are four pane kinds, the engine\'s closed list', JSON.stringify(PANE_KINDS) === JSON.stringify(['pane', 'bar', 'slab', 'control']));
+  check('a pane\'s worst pixel is the fill laid over the dimmed ground: 200 dimmed to 100, half black over it is 50', closeRgb(at(tiny())?.rgb, grey(50)), JSON.stringify(at(tiny())?.rgb));
+  check('and its luminance is that pixel\'s', near(at(tiny())?.luminance, luminance(grey(50)), 1e-9), String(at(tiny())?.luminance));
+  check('the solid fill has no filter: 0.9 black over the ground is 20', closeRgb(at(tiny())?.solidRgb, grey(20)) && near(at(tiny())?.solidLuminance, luminance(grey(20)), 1e-9), JSON.stringify(at(tiny())?.solidRgb));
+  check('the light\'s highlight is laid over the fill (0.1 white over 50 is 70.5) and over the solid fill (over 20 is 43.5)', (() => {
+    const g = at(tiny({ light: 'rgba(255, 255, 255, 0.1)' }));
+    return closeRgb(g?.rgb, grey(70.5)) && closeRgb(g?.solidRgb, grey(43.5));
+  })(), JSON.stringify(at(tiny({ light: 'rgba(255, 255, 255, 0.1)' }))));
+  check('saturate is CSS\'s matrix on sRGB channels: (200, 100, 100) at 1.5 is (239.35, 89.35, 89.35), and at 0 is grey 121.3', closeRgb(at(tiny(flat({ saturate: 1.5, dim: 1 })))?.rgb, [239.35, 89.35, 89.35]) && closeRgb(at(tiny(flat({ saturate: 0, dim: 1 })))?.rgb, grey(121.3)), JSON.stringify(at(tiny(flat({ saturate: 1.5, dim: 1 })))?.rgb));
+  check('brightness is taken after saturate: (200, 100, 100) at 1.5 and 0.5 is (119.675, 44.675, 44.675)', closeRgb(at(tiny(flat({ saturate: 1.5, dim: 0.5 })))?.rgb, [119.675, 44.675, 44.675]), JSON.stringify(at(tiny(flat({ saturate: 1.5, dim: 0.5 })))?.rgb));
+  check('a channel saturate pushes past 255 is clamped before the brightness: (200, 100, 100) at 3 and 0.5 has r 127.5', near(at(tiny(flat({ saturate: 3, dim: 0.5 })))?.rgb?.[0], 127.5, 0.01), JSON.stringify(at(tiny(flat({ saturate: 3, dim: 0.5 })))?.rgb));
+  check('every surface and every kind has a worst, and a kind\'s own numbers are read (the bar at dim 1 is brighter than the pane at 0.5)', (() => {
+    const g = tiny();
+    g.panes.bar.dim = 1;
+    const w = paneWorsts(g);
+    return SURFACES.every((s) => PANE_KINDS.every((k) => w[s]?.[k]?.luminance > 0)) && w[SURFACES[0]].bar.luminance > w[SURFACES[0]].pane.luminance;
+  })());
+  check('the surface\'s phone worst is read where it is brighter than the wide one (the narrow layers)', (() => {
+    const w = paneWorsts(legacy())['hud'];
+    const rw = recipeWorsts(legacy()).hud;
+    const wide = paneWorsts({ ...legacy(), smoke: { ...legacy().smoke, field: { ...legacy().smoke.field, narrow: undefined } } })['hud'];
+    return w?.pane !== undefined && rw.narrow !== undefined && rw.narrow.full.luminance > rw.full.luminance && w.pane.luminance > wide?.pane?.luminance;
+  })());
+
+  /* The real glass carries every kind, and a worst for each surface and kind in the ceilings. */
+  check('the real glass has every pane kind, each naming tokens it has in both keys', PANE_KINDS.every((k) => {
+    const p = real.panes?.[k];
+    return p && ['fill', 'solid', 'light'].every((f) => real.keys.standard[p[f]] && real.keys.high[p[f]]) && typeof p.dim === 'number' && p.blur > 0 && p.saturate > 0;
+  }), JSON.stringify(real.panes));
+  check('the ceilings carry each surface\'s pane worsts, blurred and solid', (() => {
+    const c = glassCeilings(real).surfaces;
+    return SURFACES.every((s) => PANE_KINDS.every((k) => c[s]?.panes?.[k]?.worst > 0 && c[s].panes[k].solidWorst > 0));
+  })(), JSON.stringify(glassCeilings(real).surfaces.hud?.panes));
+  check('a pane, a bar and a control are dimmer than the smoke under them on every surface (the slab is not: its saturate lifts it, and it holds large text only)', SURFACES.every((s) => ['pane', 'bar', 'control'].every((k) => glassCeilings(real).surfaces[s]?.panes?.[k]?.worst <= Math.max(glassCeilings(real).surfaces[s].worst, glassCeilings(real).surfaces[s].narrowWorst ?? 0) + 1e-9)));
+
+  /* The poisons. Each starts from a glass that is clean and breaks one thing. */
+  const lenient = fresh;
+  check('the poison\'s base is clean', glassFaults(lenient()).length === 0, text(glassFaults(lenient())).slice(0, 600));
+  {
+    const g = lenient();
+    g.keys.standard['--kb-glass-pane'].value = 'rgba(9, 9, 22, 0.02)';
+    g.panes.pane.dim = 1;
+    const r = named(glassFaults(g), 'panes.pane', 'body');
+    check('a pane fill so thin a body token falls under 4.5:1 fires, naming the kind, the token and the ratio', r.length > 0 && r.some((f) => /--kb-glass-text-2/.test(f.why) && /needs 4\.5/.test(f.why)), text(glassFaults(g)).slice(0, 500));
+    check('and it fires for a large token at 3:1 too, on the bar kind with its fill thinned', (() => {
+      const h = lenient();
+      h.keys.standard['--kb-glass-bar'].value = 'rgba(6, 8, 18, 0.02)';
+      h.panes.bar.dim = 1;
+      return named(glassFaults(h), 'panes.bar', '(large)').some((f) => /needs 3:1/.test(f.why));
+    })());
+  }
+  {
+    /* The slab holds large tokens at 3:1 and no body token: a pane that is bright under a thin slab fires for large only. */
+    const g = lenient();
+    g.keys.standard['--kb-glass-slab-top'].value = 'rgba(40, 84, 206, 0.02)';
+    g.panes.slab.dim = 1;
+    g.panes.slab.saturate = 3;
+    g.keys.standard['--kb-glass-text'].value = '#8a86a6';
+    const r = named(glassFaults(g), 'panes.slab');
+    check('a thin slab over bright air fires a large token at 3:1, and no body token is asked of the slab', r.length > 0 && r.every((f) => /\(large\)/.test(f.why) && /needs 3:1/.test(f.why)), text(r).slice(0, 500));
+  }
+  {
+    /* The same pane passing blurred and failing solid: a dim that darkens the smoke, a solid fill that is opaque enough and bright. */
+    const g = lenient();
+    g.keys.standard['--kb-glass-pane-solid'].value = 'rgba(190, 190, 255, 0.9)';
+    const r = glassFaults(g);
+    check('a pane that passes blurred and fails solid fires, and the fault says solid', named(r, 'panes.pane', 'solid').length > 0 && named(r, 'panes.pane', 'blurred').length === 0, text(r).slice(0, 600));
+  }
+  {
+    const g = lenient();
+    delete g.panes.slab;
+    const r = named(glassFaults(g), 'panes.slab');
+    check('a panes with a kind missing fires, naming the kind', r.length > 0 && r.some((f) => /missing|needs/.test(f.why)), text(glassFaults(g)).slice(0, 400));
+    const none = lenient();
+    delete none.panes;
+    check('a glass with no panes at all fires for every kind', PANE_KINDS.every((k) => named(glassFaults(none), `panes.${k}`).length > 0));
+  }
+  {
+    const g = lenient();
+    delete g.keys.high['--kb-glass-control'];
+    const r = named(glassFaults(g), 'panes.control', 'high');
+    check('a kind\'s fill token absent from the high key fires, naming the kind and the key', r.length > 0, text(glassFaults(g)).slice(0, 500));
+    const s = lenient();
+    delete s.keys.standard['--kb-glass-light'];
+    check('and a highlight token absent from the standard key fires for each kind that names it', PANE_KINDS.every((k) => named(glassFaults(s), `panes.${k}`, '--kb-glass-light', 'standard').length > 0));
+  }
+  {
+    const g = lenient();
+    g.panes.pane.dim = 1.4;
+    const r = named(glassFaults(g), 'panes.pane', 'dim');
+    check('a dim of 1.4 fires: it is a share from 0 to 1', r.length > 0, text(glassFaults(g)).slice(0, 400));
+    const z = lenient();
+    z.panes.pane.dim = -0.1;
+    check('and a dim under 0 fires', named(glassFaults(z), 'panes.pane', 'dim').length > 0);
+    const b = lenient();
+    b.panes.pane.blur = 0;
+    b.panes.control.saturate = 0;
+    check('a blur of 0 and a saturate of 0 fire', named(glassFaults(b), 'panes.pane', 'blur').length > 0 && named(glassFaults(b), 'panes.control', 'saturate').length > 0);
+  }
+  {
+    const g = lenient();
+    g.keys.standard['--kb-glass-pane-solid'].value = 'rgba(10, 6, 20, 0.5)';
+    const r = named(glassFaults(g), 'panes', 'solid', 'calm');
+    check('a solid fill thinner than the calm (0.5 under 0.85) fires, naming the calm', r.length > 0, text(glassFaults(g)).slice(0, 500));
+    const own = lenient();
+    own.smoke.recipes.hud.calm = 0.95;
+    own.keys.standard['--kb-glass-pane-solid'].value = 'rgba(10, 6, 20, 0.9)';
+    check('and a recipe\'s own calm is the one it is read against (0.9 under the hud\'s 0.95 fires)', named(glassFaults(own), 'recipe hud', 'solid', 'calm').length > 0 && named(glassFaults(own), 'recipe page', 'solid', 'calm').length === 0, text(glassFaults(own)).slice(0, 400));
+  }
+  check('in the real high key every pane kind\'s fill is opaque', PANE_KINDS.every((k) => {
+    const c = parseColorOf(real.keys.high[real.panes[k].fill]?.value);
+    return c && c.a === 1;
+  }));
 }
 
 /* ---- the hurt color: what hurts a class, set under how it earns on the class card (the backfill plan, Task 8) ---- */
@@ -250,7 +457,7 @@ const poisoned = (poison, ...words) => {
 };
 /** The smallest ratio a gray makes against every recipe's calmed worst pixel (and the narrow ones'). */
 const grayAt = (v) => [v, v, v];
-const calmedBackgrounds = () => Object.values(recipeWorsts(real)).flatMap((w) => [w.calmed.rgb, ...(w.narrow ? [w.narrow.calmed.rgb] : [])]);
+const calmedBackgrounds = () => Object.values(recipeWorsts(fresh())).flatMap((w) => [w.calmed.rgb, ...(w.narrow ? [w.narrow.calmed.rgb] : [])]);
 const minRatio = (rgb, bgs) => Math.min(...bgs.map((bg) => contrastRatio(rgb, bg)));
 const hexOf = (v) => `#${v.toString(16).padStart(2, '0').repeat(3)}`;
 /** The gray whose smallest ratio against `bgs` is nearest `target`. */
@@ -284,11 +491,22 @@ check('a narrow layer with a bad drift is named as narrow', poisoned((g) => { g.
 check('a glass with no field fires', poisoned((g) => { delete g.smoke.field; }, 'field', 'no layers').length >= 1);
 check('a field with no layers fires', poisoned((g) => { g.smoke.field.layers = []; for (const r of Object.values(g.smoke.recipes)) r.colors = []; }, 'field', 'no layers').length === 1);
 check('a narrow field that is empty fires', poisoned((g) => { g.smoke.field.narrow = []; for (const r of Object.values(g.smoke.recipes)) delete r.narrowColors; }, 'field', 'no narrow layers').length === 1);
-check('a field layer with no alpha row fires', poisoned((g) => { delete g.smoke.field.layers[0].alpha; }, 'field', 'layers 1').length === 1);
-check('a field layer with one frequency fires', poisoned((g) => { g.smoke.field.layers[0].frequency = [0.01]; }, 'field', 'layers 1').length === 1);
-check('a field layer with no seed fires', poisoned((g) => { delete g.smoke.field.layers[0].seed; }, 'field', 'layers 1').length === 1);
-check('a field layer with a negative blur fires', poisoned((g) => { g.smoke.field.layers[0].blur = -1; }, 'field', 'layers 1').length === 1);
-check('a field layer with zero octaves fires', poisoned((g) => { g.smoke.field.layers[0].octaves = 0; }, 'field', 'layers 1').length === 1);
+check('a field layer with no scale fires', poisoned((g) => { delete g.smoke.field.layers[0].scale; }, 'field', 'layers 1', 'scale').length === 1);
+check('a field layer with one scale value fires', poisoned((g) => { g.smoke.field.layers[0].scale = [1]; }, 'field', 'layers 1', 'scale').length === 1);
+check('a field layer with no seed fires', poisoned((g) => { delete g.smoke.field.layers[0].seed; }, 'field', 'layers 1', 'seed').length === 1);
+check('a field layer with no max fires, naming the cap', poisoned((g) => { delete g.smoke.field.layers[0].max; }, 'field', 'layers 1', 'max').length === 1);
+check('a field layer with a max of 1.2 fires', poisoned((g) => { g.smoke.field.layers[0].max = 1.2; }, 'field', 'layers 1', 'max').length === 1);
+check('a field layer with a max of 0 fires', poisoned((g) => { g.smoke.field.layers[0].max = 0; }, 'field', 'layers 1', 'max').length === 1);
+check('a field layer with a kind of cloud fires', poisoned((g) => { g.smoke.field.layers[0].kind = 'cloud'; }, 'field', 'layers 1', 'kind', 'cloud').length === 1);
+check('a field layer lit from the side fires', poisoned((g) => { g.smoke.field.layers[0].lit = 'side'; }, 'field', 'layers 1', 'lit', 'side').length === 1);
+check('a field layer whose cut has its low end above its high end fires', poisoned((g) => { g.smoke.field.layers[0].cut = [0.8, 0.3]; }, 'field', 'layers 1', 'cut').length === 1);
+check('a field layer with a reach of 0 fires', poisoned((g) => { g.smoke.field.layers[0].reach = 0; }, 'field', 'layers 1', 'reach').length === 1);
+check('a field layer with a base above 1 fires', poisoned((g) => { g.smoke.field.layers[0].base = 1.5; }, 'field', 'layers 1', 'base').length === 1);
+check('a field with no lights fires', poisoned((g) => { delete g.smoke.field.lights; }, 'field', 'lights').length === 1);
+check('a top light placed off the width fires', poisoned((g) => { g.smoke.field.lights.top.at = 1.4; }, 'field', 'lights').length === 1);
+check('a top light with no spread fires', poisoned((g) => { delete g.smoke.field.lights.top.spread; }, 'field', 'lights').length === 1);
+check('a field with no floor light fires', poisoned((g) => { delete g.smoke.field.lights.floor; }, 'field', 'lights').length === 1);
+check('a narrow field layer with no max is named as narrow', poisoned((g) => { delete g.smoke.field.narrow[0].max; }, 'field', 'narrow layers 1', 'max').length === 1);
 check('a narrow field layer with a bad shape is named as narrow', poisoned((g) => { delete g.smoke.field.narrow[0].seed; }, 'field', 'narrow layers 1').length === 1);
 check('a layer color of opacity 0 is fine: it leaves the layer out on that surface', poisoned((g) => { g.smoke.recipes.react.colors[0].opacity = 0; }, 'recipe react').length === 0);
 check('a layer color with an opacity above 1 fires', poisoned((g) => { g.smoke.recipes.react.colors[0].opacity = 1.2; }, 'recipe react', 'colors 1').length === 1);
@@ -355,8 +573,8 @@ check('a class with no fill fires', poisoned((g) => { delete g.classes.face.fill
   check('a recipe\'s own thinner calm is the one it is read at', f.length > 0 && f.every((x) => x.why.includes('calmed')), text(f));
   const thicker = fresh();
   thicker.smoke.recipes.page.calm = 0.99;
-  check('a recipe\'s own thicker calm lowers its calmed worst below the theme\'s', recipeWorsts(thicker).page.calmed.luminance < recipeWorsts(real).page.calmed.luminance);
-  check('and leaves the other recipes at the theme\'s calm', recipeWorsts(thicker).hud.calmed.luminance === recipeWorsts(real).hud.calmed.luminance);
+  check('a recipe\'s own thicker calm lowers its calmed worst below the theme\'s', recipeWorsts(thicker).page.calmed.luminance < recipeWorsts(fresh()).page.calmed.luminance);
+  check('and leaves the other recipes at the theme\'s calm', recipeWorsts(thicker).hud.calmed.luminance === recipeWorsts(fresh()).hud.calmed.luminance);
   check('the calm a recipe is read at is the one the screen draws on its surface (calmOf, engine/ui/glass/calm.test.tsx)', calmOf(thicker, thicker.smoke.recipes.page) === 0.99 && calmOf(real, real.smoke.recipes.page) === real.calm.opacity);
 }
 /*
@@ -421,7 +639,7 @@ const only = (surface, draw) => Object.fromEntries(SURFACES.map((s) => [s, s ===
   const hf = named(glassFaults(heel), 'class heel', 'surface turn', 'recipe turn', '#ff8a96', 'full worst', '2.80', 'needs 3:1');
   check('Heel\'s large text back at #ff8a96 fires on turn, read against the full smoke, at 2.80:1', hf.length === 1, text(glassFaults(heel)).slice(0, 600));
   check('and only on the surfaces that draw it on the full smoke', named(glassFaults(heel), 'class heel').every((f) => list[f.why.match(/surface (\w+)/)?.[1]] === 'full'), text(glassFaults(heel)));
-  check('Heel\'s large text at #ff959f meets 3:1 on the turn recipe\'s full worst', contrastRatio('#ff959f', recipeWorsts(real).turn.full.rgb) >= 3 && contrastRatio('#ff8a96', recipeWorsts(real).turn.full.rgb) < 3);
+  check('Heel\'s large text at #ff959f meets 3:1 on the turn recipe\'s full worst', contrastRatio('#ff959f', recipeWorsts(fresh()).turn.full.rgb) >= 3 && contrastRatio('#ff8a96', recipeWorsts(fresh()).turn.full.rgb) < 3);
 
   /* The list: every surface, no other, each a draw the guard knows. */
   const { turn: _turn, ...withoutTurn } = /** @type {Record<string, string>} */ (list);
@@ -445,7 +663,7 @@ const only = (surface, draw) => Object.fromEntries(SURFACES.map((s) => [s, s ===
 
   /* A calmed surface is read against the calmed worst, a full one against the full worst. #ff959f on the page recipe: 1.79:1 full, 8.03:1 calmed. */
   const g = fresh();
-  check('a color that passes calmed but fails full: #ff959f on the page recipe', contrastRatio('#ff959f', recipeWorsts(real).page.full.rgb) < 3 && contrastRatio('#ff959f', recipeWorsts(real).page.calmed.rgb) >= 3);
+  check('a color that passes calmed but fails full: #ff959f on the page recipe', contrastRatio('#ff959f', recipeWorsts(fresh()).page.full.rgb) < 3 && contrastRatio('#ff959f', recipeWorsts(fresh()).page.calmed.rgb) >= 3);
   check('it passes on a calmed surface that uses the recipe', named(glassFaults(g, only('log', 'calmed')), 'class heel').length === 0, text(named(glassFaults(g, only('log', 'calmed')), 'class heel')));
   const onFull = named(glassFaults(g, only('log', 'full')), 'class heel', 'surface log', 'recipe page', 'full worst');
   check('and fails on a full surface that uses it', onFull.length === 1 && onFull[0].why.includes('1.79'), text(glassFaults(g, only('log', 'full'))));
@@ -490,7 +708,14 @@ const only = (surface, draw) => Object.fromEntries(SURFACES.map((s) => [s, s ===
   check(`a high-key ink at ${contrastRatio(grayAt(ink), fill).toFixed(2)}:1 on cyan fires: the high key asks 7:1`, f.length > 0 && contrastRatio(grayAt(ink), fill) >= 4.5, text(glassFaults(g)).slice(0, 300));
   const s = fresh();
   s.keys.standard['--kb-glass-ink-neon'].value = hexOf(ink);
-  check('the same ink in the standard key passes: it asks 4.5:1', named(glassFaults(s), '--kb-glass-ink-neon').length === 0);
+  /* The ink is held on the lit fills too (the glass look plan, Task 3), the darker of which this middling ink does not clear; the cyan it was chosen on is the one read. */
+  check('the same ink in the standard key passes on the cyan: it asks 4.5:1', named(glassFaults(s), '--kb-glass-ink-neon', 'on --kb-glass-neon ').length === 0 && named(glassFaults(s), '--kb-glass-ink-neon', 'on --kb-glass-sweet ').length === 0);
+  check('and the ink is held on both lit fills: an ink that is too pale for the darker lit fill fires, naming it', (() => {
+    const lit = fresh();
+    lit.keys.standard['--kb-glass-ink-neon'].value = '#1a8aa0';
+    const r = glassFaults(lit);
+    return named(r, '--kb-glass-ink-neon', 'on --kb-glass-lit-lo').length > 0;
+  })(), text(glassFaults(s)).slice(0, 300));
 }
 
 
@@ -735,7 +960,7 @@ const only = (surface, draw) => Object.fromEntries(SURFACES.map((s) => [s, s ===
 {
   const ceilings = glassCeilings(real);
   const hud = ceilings.surfaces.hud;
-  check('each surface carries its recipe, worst pixel and calmed worst', hud?.recipe === 'hud' && near(hud.worst, 0.216, 0.0021) && hud.calmedWorst < 0.05, JSON.stringify(hud && { recipe: hud.recipe, worst: hud.worst }));
+  check('each surface carries its recipe, worst pixel and calmed worst', hud?.recipe === 'hud' && hud.worst > 0 && hud.worst <= 0.2162 && hud.calmedWorst < 0.05, JSON.stringify(hud && { recipe: hud.recipe, worst: hud.worst }));
   check('a body token\'s ceiling is the brightest background it still holds 4.5:1 on', near(hud?.tokens['--kb-glass-text-2']?.body, (luminance('#e4def7') + 0.05) / 4.5 - 0.05, 0.0001), JSON.stringify(hud?.tokens['--kb-glass-text-2']));
   check('a large token\'s ceiling is 3:1', near(hud?.tokens['--kb-glass-text']?.large, (luminance('#f1ecff') + 0.05) / 3 - 0.05, 0.0001), JSON.stringify(hud?.tokens['--kb-glass-text']));
   check('every surface has its ceilings', SURFACES.every((s) => ceilings.surfaces[s] !== undefined), JSON.stringify(Object.keys(ceilings.surfaces)));

@@ -334,7 +334,7 @@ function Machine({ items, status, picked, onPick, onAbout, onBuy, busy, drop, fe
           <span className="kb-vending-lcd-price kb-num" aria-hidden="true" data-kb-art>{picked ? orbs(picked.price) : '0.00'}</span>
         </div>
         {inPack ?? <div className="kb-vending-aura-in" aria-hidden="true" data-kb-art><span className="kb-vending-aura-slot" /><span className="kb-vending-aura-label" /></div>}
-        <GlassButton kind="primary" className="kb-vending-buy" busy={busy} disabled={!picked} onClick={onBuy}>
+        <GlassButton kind="primary" className="kb-vending-buy" data-kb-own-face="" busy={busy} disabled={!picked} onClick={onBuy}>
           <span className="kb-vending-buy-word kb-glass-display-face">Buy</span>{' '}
           {picked && <span className="kb-vending-buy-card">{picked.name} · {orbs(picked.price)}</span>}
         </GlassButton>

@@ -38,6 +38,7 @@ import { probe } from '../../../engine/ui/shine/loop.ts';
 import { cardOf, type World } from '../../../engine/ui/story.tsx';
 import { packStroke } from '../cards/whoops/points.ts';
 import { BRUSH_PX, brushOf } from '../cards/whoops/scrub.ts';
+import { storyWait, storyWork } from '../../../engine/ui/story-moves.ts';
 
 /** A play id that rolls a chair (steel-chair/objects.ts), so that the stories' Steel Chair is the chair e2e/origin-effects.spec.ts measures. It is an id's shape, since a thread is spun from this play and a spin names its origin by a UUID (engine/rules/actions.ts). */
 const CHAIR_PLAY = '00000000-0000-4000-8000-000000000001';
@@ -257,7 +258,7 @@ function useSpun(): ThreadSummary | null {
   const [found, setFound] = useState<ThreadSummary | null>(null);
   useEffect(() => {
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       await seeded;
       if (quiet) for (const c of instance.cards) await api.meetCard(c.key);
       for (let attempt = 0; attempt < 40 && live; attempt++) {
@@ -265,9 +266,9 @@ function useSpun(): ThreadSummary | null {
           const hit = (await api.threads(board.id, { offset: 0, limit: 50 })).threads.find((t) => t.title === SPUN);
           if (hit) { if (live) setFound(hit); return; }
         }
-        await new Promise((r) => setTimeout(r, 25));
+        await storyWait(25);
       }
-    })();
+    })());
     return () => { live = false; };
   }, [api, instance]);
   return found;

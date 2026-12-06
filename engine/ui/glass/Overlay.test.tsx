@@ -73,6 +73,42 @@ describe('the overlay', () => {
   });
 });
 
+/*
+ * The box is no scroller (the glass look plan, Task 3): what scrolls is its inner part, so the keys that scroll (PageDown, Space, the arrows)
+ * are that part's only where focus stands inside it. Focus that comes to the box (a press on the words, which focuses the nearest thing that
+ * takes focus; the layer's own fallback where nothing in it does) is handed to the part, which takes focus without being a Tab stop; the
+ * dialog is still what is named, and Tab and Shift+Tab from the part stay inside. e2e/glass-dialogs.spec.ts reads the scrolling itself.
+ */
+describe('the scroll keys are the part that scrolls', () => {
+  const scroller = () => screen.getByRole('dialog').querySelector<HTMLElement>(':scope > .kb-glass-dialog-scroll')!;
+  test('focus that comes to the box is handed to the part that scrolls, which is no Tab stop', async () => {
+    renderInWorld(<Opener />, { path: '/characters', seed: signedIn });
+    await userEvent.click(screen.getByRole('button', { name: 'Turn' }));
+    act(() => { screen.getByRole('dialog', { name: 'Turn Pipewrench' }).focus(); });
+    expect(scroller()).toHaveFocus();
+    expect(scroller()).toHaveAttribute('tabindex', '-1');
+    expect(scroller()).not.toHaveAttribute('role');
+  });
+  test('a press on the words leaves focus on the part that scrolls', async () => {
+    renderInWorld(<Overlay title="Words" surface="turn" onClose={() => undefined}><p>Long words</p><button type="button">Go</button></Overlay>, { path: '/characters', seed: signedIn });
+    await userEvent.click(screen.getByText('Long words'));
+    expect(scroller()).toHaveFocus();
+  });
+  test('an overlay with nothing in it to focus gives focus to the part that scrolls', () => {
+    renderInWorld(<Overlay title="Only words" surface="effect" closeAt="none" onClose={() => undefined}><p>Nothing to press</p></Overlay>, { path: '/characters', seed: signedIn });
+    expect(scroller()).toHaveFocus();
+  });
+  test('from the part that scrolls, Shift+Tab goes round to the last control and Tab to the first', async () => {
+    renderInWorld(<Overlay title="Words" surface="turn" onClose={() => undefined}><p>Long words</p><button type="button">First</button><button type="button">Last</button></Overlay>, { path: '/characters', seed: signedIn });
+    act(() => { scroller().focus(); });
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+    expect(screen.getByRole('button', { name: 'Last' })).toHaveFocus();
+    act(() => { scroller().focus(); });
+    await userEvent.keyboard('{Tab}');
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+  });
+});
+
 describe('over a glass page (the web plan\'s 2026-10-30 amendment to Task 9)', () => {
   /* jsdom lays nothing out: the menu bar's box is given, the board's 84px at the top or scrolled away. */
   const boxAt = (top: number) => () => ({ x: 0, y: top, top, left: 0, right: 1440, bottom: top + 84, width: 1440, height: 84, toJSON: () => ({}) });
@@ -396,16 +432,17 @@ describe('placing a popover overlay', () => {
     geo.anchor = rect(100, 200, 300, 20);
     const d = await openIt();
     expect(d.style.maxHeight).not.toBe('');
-    /* As a browser does: the box loses its scroll when it stops being a scroller, which it does while it has no placement (shell.css's overflow is the placement's). */
+    /* As a browser does: the box's inner part loses its scroll when it stops being a scroller, which it does while the box has no placement (shell.css's overflow is the placement's). */
+    const sc = d.querySelector<HTMLElement>(':scope > .kb-glass-dialog-scroll')!;
     let scrolled = 0;
-    Object.defineProperty(d, 'scrollTop', { configurable: true, get: () => scrolled, set: (v: number) => { scrolled = v; } });
+    Object.defineProperty(sc, 'scrollTop', { configurable: true, get: () => scrolled, set: (v: number) => { scrolled = v; } });
     const remove = d.removeAttribute.bind(d);
     d.removeAttribute = (name: string) => { if (name === 'data-kb-place') scrolled = 0; remove(name); };
-    d.scrollTop = 120;
+    sc.scrollTop = 120;
     window.dispatchEvent(new Event('resize'));
     await frame();
     expect(d).toHaveAttribute('data-kb-place', 'below');
-    expect(d.scrollTop).toBe(120);
+    expect(sc.scrollTop).toBe(120);
   });
 
   test('its own content growing or shrinking places it again', async () => {

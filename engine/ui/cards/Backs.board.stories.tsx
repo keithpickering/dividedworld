@@ -19,6 +19,7 @@ import { ThreadScreen } from '../thread/Thread.tsx';
 import { playOf } from '../../rules/cards.ts';
 import { usePlay } from './play.tsx';
 import { LoadedThread } from '../loaded.tsx';
+import { storyWork, useStoryMove } from '../story-moves.ts';
 
 type Scene = 'back' | 'caught' | 'ward' | 'armed';
 
@@ -34,7 +35,7 @@ function useSeeded(thread: string | null, scene: Scene): boolean {
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const fake = api as Fake;
       for (const c of instance.cards) await api.meetCard(c.key);
       const acts = await api.acts(thread, 41, 42);
@@ -56,7 +57,7 @@ function useSeeded(thread: string | null, scene: Scene): boolean {
         fake.seed.card(target.character, target.id, ward.key, { message: '', layer: 1, ends: new Date(Date.now() + 5 * 86_400_000).toISOString() });
       }
       if (live) setReady(true);
-    })().catch((e: unknown) => { console.error('the backs story could not be seeded', e); });
+    })()).catch((e: unknown) => { console.error('the backs story could not be seeded', e); });
     return () => { live = false; };
   }, [api, instance, thread, scene]);
   return ready;
@@ -79,15 +80,12 @@ function ArmSet() {
 
 /** Scrolls #41 to the middle of the window once the thread has drawn it. */
 function Look() {
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const el = document.getElementById('post-41');
-      if (!el) return;
-      clearInterval(timer);
-      el.scrollIntoView?.({ block: 'center' });
-    }, 100);
-    return () => clearInterval(timer);
-  }, []);
+  useStoryMove(() => {
+    const el = document.getElementById('post-41');
+    if (!el) return false;
+    el.scrollIntoView?.({ block: 'center' });
+    return true;
+  }, [], 100);
   return null;
 }
 

@@ -12,6 +12,7 @@ import { useKayfa } from '../context.tsx';
 import { Frame } from '../frame/Frame.tsx';
 import { LoadedProfile } from '../loaded.tsx';
 import type { World } from '../story.tsx';
+import { storyWork } from '../story-moves.ts';
 
 const MIN = 60_000;
 const OCT = (day: number, hour = 12) => Date.UTC(2026, 9, day, hour);
@@ -50,16 +51,16 @@ const world: World = (fake, instance) => {
   fake.seed.award(pipewrench, 'met-the-bosss-demand', { at: OCT(14), by: 'demand', line: '12 characters post in Tomato Talk' });
   const champion = fake.seed.award(pipewrench, 'season-champion', { at: OCT(1), by: 'season' });
   fake.signInAs(wrench);
-  void fake.setOutfit(pipewrench, OUTFIT);
-  void fake.setProfile(pipewrench, 'Professional Wrench', '', instance.pipStyles[0]?.key ?? 'default');
-  void fake.showTrophies(pipewrench, [champion, pet, month]);
+  void storyWork(fake.setOutfit(pipewrench, OUTFIT));
+  void storyWork(fake.setProfile(pipewrench, 'Professional Wrench', '', instance.pipStyles[0]?.key ?? 'default'));
+  void storyWork(fake.showTrophies(pipewrench, [champion, pet, month]));
   fake.signInAs(reader);
 };
 
 function PipewrenchProfile() {
   const { api } = useKayfa();
   const [id, setId] = useState<string | null>(null);
-  useEffect(() => { void api.standingsPage(0, 1).then((r) => setId(r[0]?.character ?? 'nobody')); }, [api]);
+  useEffect(() => { void storyWork(api.standingsPage(0, 1)).then((r) => setId(r[0]?.character ?? 'nobody')); }, [api]);
   return <Frame>{id === null ? null : <LoadedProfile id={id} />}</Frame>;
 }
 

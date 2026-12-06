@@ -32,17 +32,21 @@ const contents = () => screen.getByRole('navigation', { name: 'Guide contents' }
 /** A stand-in for the browser's observer, which jsdom lacks: it keeps what is watched, and the test says what comes into view. */
 function stubObserver() {
   const watched = new Set<Element>();
-  let callback: IntersectionObserverCallback = () => {};
+  /* Each observer keeps its own callback and what it watches: the page holds more than the guide's (a pane's light watches the title's slab). */
+  const observers = new Set<{ cb: IntersectionObserverCallback; els: Set<Element> }>();
   class Observer {
-    constructor(cb: IntersectionObserverCallback) { callback = cb; }
-    observe(el: Element) { watched.add(el); }
-    unobserve(el: Element) { watched.delete(el); }
-    disconnect() { watched.clear(); }
+    private readonly mine = { cb: (() => {}) as IntersectionObserverCallback, els: new Set<Element>() };
+    constructor(cb: IntersectionObserverCallback) { this.mine.cb = cb; observers.add(this.mine); }
+    observe(el: Element) { watched.add(el); this.mine.els.add(el); }
+    unobserve(el: Element) { watched.delete(el); this.mine.els.delete(el); }
+    disconnect() { for (const el of this.mine.els) watched.delete(el); this.mine.els.clear(); observers.delete(this.mine); }
   }
   vi.stubGlobal('IntersectionObserver', Observer);
   return {
     watched,
-    see: (el: Element, isIntersecting = true) => act(() => { callback([{ target: el, isIntersecting } as IntersectionObserverEntry], {} as IntersectionObserver); }),
+    see: (el: Element, isIntersecting = true) => act(() => {
+      for (const o of observers) if (o.els.has(el)) o.cb([{ target: el, isIntersecting } as IntersectionObserverEntry], {} as IntersectionObserver);
+    }),
   };
 }
 
@@ -125,7 +129,8 @@ describe('the contents and the sections', () => {
     const link = (name: string) => within(contents()).getByRole('link', { name });
     /* Before anything is seen, the first is the one. */
     expect(link('One')).toHaveAttribute('aria-current', 'location');
-    expect([...observer.watched]).toEqual([sectionOf('One'), sectionOf('Two'), sectionOf('Three')]);
+    /* The sections are what the guide watches; the title's slab is a pane, which the light watches for its own sake (glass/light.ts). */
+    expect([...observer.watched].filter((el) => el.matches('section'))).toEqual([sectionOf('One'), sectionOf('Two'), sectionOf('Three')]);
     observer.see(sectionOf('One'), false);
     observer.see(sectionOf('Two'));
     expect(link('Two')).toHaveAttribute('aria-current', 'location');

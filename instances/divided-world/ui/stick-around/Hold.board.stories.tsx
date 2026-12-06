@@ -24,6 +24,7 @@ import { seqOfHash } from '../../../../engine/ui/thread/pages.ts';
 import { ActArticle, ThreadCtx, type ThreadContext } from '../../../../engine/ui/thread/Post.tsx';
 import { createTallies } from '../../../../engine/ui/thread/tallies.ts';
 import { HoldStage, type HoldStageValue } from './Effect.tsx';
+import { storyWork } from '../../../../engine/ui/story-moves.ts';
 
 /** A changelog long enough that the view has to scroll it: the real one, many times over, as Spritey would post it. */
 const LONG_CHANGELOG = [
@@ -48,7 +49,7 @@ function HeldPost({ stage, long = false, inked = false, first = false }: { reado
   const mine = useMemo(() => createMine(), []);
   const [read, setRead] = useState<Read | null>(null);
   useEffect(() => {
-    void (async () => {
+    void storyWork((async () => {
       if (thread === null || seq === null) return;
       const [summary, [found]] = await Promise.all([api.thread(thread), api.acts(thread, seq, seq)]);
       if (!summary || !found) return;
@@ -73,7 +74,7 @@ function HeldPost({ stage, long = false, inked = false, first = false }: { reado
         act, person,
         context: { thread, perPage: settings.postsPerPage, summary, tallies, mine, plays, nameOf: () => 'Gloomba', faceOf: () => null, pronounsOf: () => ENGINE_DEFAULT_PRONOUNS, observer: null, quote: null, changed: () => {} },
       });
-    })();
+    })());
   }, [api, settings, ui, thread, seq, tallies, mine, long, inked]);
   if (!read) return <div aria-busy="true" />;
   return (

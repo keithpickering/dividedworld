@@ -15,6 +15,7 @@ import { Frame } from '../frame/Frame.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import { useLocation } from '../router.tsx';
 import type { CardUi } from './types.ts';
+import { storyWork, useStoryMove } from '../story-moves.ts';
 
 /** The engine's own no-quote card: a use card, uncommon, a week, drawn as a plain mark in the glass's neon. */
 const STOPPER: CardRules = {
@@ -30,7 +31,7 @@ function useSeeded(thread: string | null): boolean {
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const fake = api as Fake;
       for (const c of instance.cards) await api.meetCard(c.key);
       await api.meetCard(STOPPER.key);
@@ -40,7 +41,7 @@ function useSeeded(thread: string | null): boolean {
       if (!target || !caster) throw new Error('the boards fixture has no #41 and #42 with authors');
       fake.seed.card(caster, target.id, STOPPER.key, { ends: new Date(Date.now() + 5 * 86_400_000).toISOString() });
       if (live) setReady(true);
-    })().catch((e: unknown) => { console.error('the no-quote story could not be seeded', e); });
+    })()).catch((e: unknown) => { console.error('the no-quote story could not be seeded', e); });
     return () => { live = false; };
   }, [api, instance, thread]);
   return ready;
@@ -48,15 +49,12 @@ function useSeeded(thread: string | null): boolean {
 
 /** Scrolls #41 to the middle of the window once the thread has drawn it. */
 function Look() {
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const el = document.getElementById('post-41');
-      if (!el) return;
-      clearInterval(timer);
-      el.scrollIntoView?.({ block: 'center' });
-    }, 100);
-    return () => clearInterval(timer);
-  }, []);
+  useStoryMove(() => {
+    const el = document.getElementById('post-41');
+    if (!el) return false;
+    el.scrollIntoView?.({ block: 'center' });
+    return true;
+  }, [], 100);
   return null;
 }
 

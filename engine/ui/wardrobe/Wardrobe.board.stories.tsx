@@ -13,6 +13,7 @@ import { Page } from '../glass/Page.tsx';
 import { usePlayer } from '../player.tsx';
 import type { World } from '../story.tsx';
 import { Wardrobe } from './Wardrobe.tsx';
+import { storyWork } from '../story-moves.ts';
 
 const tall = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 200"><rect width="100" height="200" fill="%238fd3f4"/><rect y="150" width="100" height="50" fill="%235aa25a"/><ellipse cx="50" cy="62" rx="22" ry="25" fill="%23f2c9a0"/><path d="M28 98 Q50 86 72 98 L80 160 L20 160 Z" fill="%233b5bdb"/><rect x="30" y="158" width="16" height="36" fill="%23222"/><rect x="54" y="158" width="16" height="36" fill="%23222"/></svg>';
 const square = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="%238fd3f4"/><ellipse cx="50" cy="62" rx="22" ry="25" fill="%23f2c9a0"/></svg>';
@@ -44,9 +45,9 @@ const arranging: World = (fake, instance) => {
   for (const c of [pipe, sock, bones]) fake.seed.avatar(c, { square, portrait: tall });
   fake.seed.gear(me, { 'baseball-cap': 2, mustache: 6, button: 1, shades: 1, 'nostalgic-hat': 1 });
   fake.signInAs(me);
-  void fake.setOutfit(pipe, PIPEWRENCH);
-  void fake.setOutfit(sock, [{ gear: 'mustache', x: 0.5, y: 0.38, w: 0.4, turn: 0, layer: 0, view: null }, { gear: 'mustache', x: 0.5, y: 0.5, w: 0.4, turn: 0, layer: 1, view: null }]);
-  void fake.setOutfit(bones, [{ gear: 'shades', x: 0.5, y: 0.3, w: 0.5, turn: 0, layer: 0, view: null }]);
+  void storyWork(fake.setOutfit(pipe, PIPEWRENCH));
+  void storyWork(fake.setOutfit(sock, [{ gear: 'mustache', x: 0.5, y: 0.38, w: 0.4, turn: 0, layer: 0, view: null }, { gear: 'mustache', x: 0.5, y: 0.5, w: 0.4, turn: 0, layer: 1, view: null }]));
+  void storyWork(fake.setOutfit(bones, [{ gear: 'shades', x: 0.5, y: 0.3, w: 0.5, turn: 0, layer: 0, view: null }]));
 };
 
 /** The page opens on the mask the HUD acts as; the roster lists Dr. Bones first, so the story picks Pipewrench as a player would. */

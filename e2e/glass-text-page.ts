@@ -23,11 +23,11 @@
  * glyphs ink (inkBand) and clipped by any ancestor that clips, with: its color as drawn (`-webkit-text-fill-color`, which is the color unless a
  * rule sets it) times every opacity above it; its face's ink at its size, measured by the canvas
  * over INK_SAMPLE in the loaded face; its nearest calm region and the rect the smoke draws for it
- * (its insets and its blur); and the panels between it
- * and its surface's element. A panel under the smoke (the dialog's own ground, under its smoke) is
+ * (its insets and its blur); the panels between it
+ * and its surface's element; and the innermost pane it stands in (`[data-kb-pane]`: its kind and its box). A panel under the smoke (the dialog's own ground, under its smoke) is
  * not under the text, so the walk stops at the surface's element.
  */
-import { isSkipped, parseColor, pixelStats, type Backing, type Box, type Calm, type Rgba, type TextFact } from './glass-text.ts';
+import { gradientFillOpacity, isSkipped, parseColor, pixelStats, type Backing, type Box, type Calm, type Rgba, type TextFact } from './glass-text.ts';
 
 /**
  * What a face inks is read over a string with an ascender and a descender: the design's "ascender
@@ -234,7 +234,9 @@ function calmOf(el: Element, holder: Element, rects: ReadonlyMap<Element, Elemen
  * The panels between `el` and the surface's element. On each element the topmost drawn background
  * is the one the text stands on: a positioned `::after` or `::before` with a background (a cut
  * panel's, base.css) is drawn over the element's own (the cut panel's border color), so it is read
- * in its place.
+ * in its place; a lit control's fill (parts.css) is the `::before` over its bloom. The element's own resting face (a control's gradient fill, parts.css) is not
+ * read here: it is the `control` pane's, whose contrast the guard holds (tools/check-glass-contrast.mjs holds a control's body text at 4.5:1 against the pane's
+ * worst pixel, blurred and solid), so a resting control's line is judged against that pane (`pane`, above) and not as a panel.
  */
 function panelsOf(el: Element, holder: Element): Backing[] {
   const out: Backing[] = [];
@@ -243,9 +245,14 @@ function panelsOf(el: Element, holder: Element): Backing[] {
     const pseudo = (['::after', '::before'] as const)
       .map((p) => getComputedStyle(a!, p))
       .filter((ps) => drawn(ps) && (ps.position === 'absolute' || ps.position === 'fixed'))
-      .map((ps) => ({ ps, bg: parseColor(ps.backgroundColor) }))
-      .find(({ bg }) => bg && bg[3] > 0);
-    if (pseudo) { const { scale: _scale, ...box } = pseudoBox(a, pseudo.ps); out.push({ box, opacity: pseudo.bg![3] * o }); continue; }
+      /* Fail closed: a pseudo-element cut by a mask or a clip is not a full-box opaque panel (what the cut takes away shows what is under it), so it is not ground. */
+      .filter((ps) => (ps.maskImage || 'none') === 'none' && (ps.webkitMaskImage || 'none') === 'none' && ps.clipPath === 'none')
+      /* A lit control's fill is a gradient (parts.css), read at the opacity of the layer under the light's highlight. */
+      .map((ps) => ({ ps, alpha: Math.max(parseColor(ps.backgroundColor)?.[3] ?? 0, gradientFillOpacity(ps.backgroundImage)) }))
+      .filter(({ alpha }) => alpha > 0)
+      /* The topmost is the one the text stands on: the higher z-index, and the `::after` over the `::before` where they tie (a lit control's bloom is behind its fill). */
+      .sort((x, y) => (parseInt(y.ps.zIndex, 10) || 0) - (parseInt(x.ps.zIndex, 10) || 0))[0];
+    if (pseudo) { const { scale: _scale, ...box } = pseudoBox(a, pseudo.ps); out.push({ box, opacity: pseudo.alpha * o }); continue; }
     const bg = parseColor(getComputedStyle(a).backgroundColor);
     if (bg && bg[3] > 0) out.push({ box: toBox(a.getBoundingClientRect()), opacity: bg[3] * o });
   }
@@ -374,6 +381,9 @@ export async function gather(panel?: string, near = false): Promise<Gathered[]> 
     const ink = m.inkUp + m.inkDown;
     const calm = calmOf(el, ground.holder, rects);
     const panels = panelsOf(el, ground.holder);
+    /* The innermost pane the element stands in (engine/ui/glass/Pane.tsx marks it `data-kb-pane`, its kind), inside the surface's element: the judgment reads a line that lies wholly in its box against the kind's worst. */
+    const paneEl = el.closest<HTMLElement>('[data-kb-pane]');
+    const pane = paneEl && ground.holder.contains(paneEl) ? { kind: paneEl.dataset.kbPane ?? '', box: toBox(paneEl.getBoundingClientRect()) } : null;
     const calmOpacity = parseFloat(s.getPropertyValue('--kb-glass-calm-opacity')) || 1;
     lines.forEach((line, i) => {
       const full = inkBand(toBox(line), m);
@@ -385,7 +395,7 @@ export async function gather(panel?: string, near = false): Promise<Gathered[]> 
        * foot, fading what stands under it to the ground): a line reaching into that band is at the edge, under the band and over the bottom left cut, and is read once
        * scrolled clear of it.
        */
-      const scroller = el.closest<HTMLElement>('.kb-glass-dialog[data-kb-place]');
+      const scroller = el.closest<HTMLElement>('.kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll');
       const bandTop = (() => {
         if (!scroller || scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 0.5) return Infinity;
         const band = scroller.querySelector(':scope > .kb-glass-dialog-body');
@@ -398,7 +408,7 @@ export async function gather(panel?: string, near = false): Promise<Gathered[]> 
       const inView = !cutByDialog && intersect(box, seen)?.width === box.width && intersect(box, seen)?.height === box.height;
       out.push({
         key: `${idOf(n)}:${i}`, inView, name: nameOf(n.data, el), surface: ground.surface, box, color,
-        family: s.fontFamily.split(',')[0]!.replace(/["']/g, '').trim(), size, weight: parseFloat(s.fontWeight), ink, calm, calmOpacity, panels,
+        family: s.fontFamily.split(',')[0]!.replace(/["']/g, '').trim(), size, weight: parseFloat(s.fontWeight), ink, calm, calmOpacity, panels, pane,
       });
     });
   }

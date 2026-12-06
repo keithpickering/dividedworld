@@ -1,0 +1,393 @@
+/**
+ * The light (engine/ui/glass/light.ts; the glass look plan, Task 4; the glass language design, section 6): one pointer listener and one
+ * animation frame loop for the page, running only while a pane is mounted, the device hovers and motion is not reduced. These read the
+ * module against a stand-in window and clock, so every listener and every frame is counted: what the light looks like on a pane is
+ * e2e/light.spec.ts's, in a real browser.
+ */
+import { cleanup, render } from '@testing-library/react';
+import { useCallback, useState } from 'react';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { createLight, LIT_SELECTOR, useLight, type LightWindow } from './light.ts';
+
+/** A stand-in window: listeners and frames counted, a clock the test turns, and media the test sets. */
+function standIn(media: { hover: boolean; reduce: boolean; io?: boolean } = { hover: true, reduce: false }) {
+  const listeners = new Map<string, Set<EventListener>>();
+  let next = 1;
+  const frames = new Map<number, FrameRequestCallback>();
+  const root = document.createElement('div');
+  const queries = new Map<string, Set<() => void>>();
+  /** A stand-in IntersectionObserver the test drives: it says which elements it watches and reports on request. */
+  const watched = new Set<Element>();
+  const ioCallbacks = new Set<IntersectionObserverCallback>();
+  class FakeIntersectionObserver {
+    constructor(private readonly cb: IntersectionObserverCallback) { ioCallbacks.add(cb); }
+    observe(el: Element) { watched.add(el); }
+    unobserve(el: Element) { watched.delete(el); }
+    disconnect() { watched.clear(); ioCallbacks.delete(this.cb); }
+  }
+  const win = {
+    innerWidth: 1000,
+    innerHeight: 800,
+    document: { documentElement: root },
+    addEventListener: (type: string, fn: EventListener) => { (listeners.get(type) ?? listeners.set(type, new Set()).get(type)!).add(fn); },
+    removeEventListener: (type: string, fn: EventListener) => { listeners.get(type)?.delete(fn); },
+    requestAnimationFrame: (fn: FrameRequestCallback) => { frames.set(next, fn); return next++; },
+    cancelAnimationFrame: (id: number) => { frames.delete(id); },
+    MutationObserver: globalThis.MutationObserver,
+    ...(media.io ? { IntersectionObserver: FakeIntersectionObserver } : {}),
+    matchMedia: (q: string) => ({
+      get matches() { return q.includes('hover') ? media.hover : media.reduce; },
+      addEventListener: (_: string, fn: () => void) => { (queries.get(q) ?? queries.set(q, new Set()).get(q)!).add(fn); },
+      removeEventListener: (_: string, fn: () => void) => { queries.get(q)?.delete(fn); },
+    }),
+  } as unknown as LightWindow;
+  const count = (type: string) => listeners.get(type)?.size ?? 0;
+  const total = () => [...listeners.values()].reduce((n, s) => n + s.size, 0) + [...queries.values()].reduce((n, s) => n + s.size, 0);
+  /** Runs the frames pending now (a frame requested while it runs waits for the next call). */
+  const tick = () => { const due = [...frames.entries()]; frames.clear(); for (const [, fn] of due) fn(0); };
+  const move = (clientX: number, clientY: number, over: EventTarget | null = null, pointerType = 'mouse') => {
+    for (const fn of listeners.get('pointermove') ?? []) fn({ clientX, clientY, pointerType, target: over } as unknown as Event);
+  };
+  const out = (relatedTarget: EventTarget | null, pointerType = 'mouse') => { for (const fn of listeners.get('pointerout') ?? []) fn({ relatedTarget, pointerType } as unknown as Event); };
+  /** Tells the observer which watched elements are on screen. */
+  const intersect = (states: [Element, boolean][]) => { for (const cb of ioCallbacks) cb(states.map(([target, isIntersecting]) => ({ target, isIntersecting }) as IntersectionObserverEntry), {} as IntersectionObserver); };
+  return { win, watched, intersect, count, total, pending: () => frames.size, tick, move, out, media, root, queries };
+}
+
+/** An element whose box is where the test says. */
+function boxed(left: number, top: number, width = 200, height = 100): HTMLElement {
+  const el = document.createElement('div');
+  el.getBoundingClientRect = () => ({ left, top, right: left + width, bottom: top + height, width, height, x: left, y: top, toJSON: () => ({}) });
+  return el;
+}
+
+/** Runs frames until the light has arrived (there is no frame pending). */
+function arrive(s: ReturnType<typeof standIn>) { for (let i = 0; i < 200 && s.pending() > 0; i++) s.tick(); }
+
+afterEach(cleanup);
+
+describe('the light', () => {
+  test('keeps no listener and no frame while nothing is registered', () => {
+    const s = standIn();
+    createLight(s.win);
+    expect(s.total()).toBe(0);
+    s.move(10, 10);
+    expect(s.pending()).toBe(0);
+  });
+
+  test('a move writes each receiver its own box coordinates after a frame', () => {
+    const s = standIn();
+    const light = createLight(s.win);
+    const a = boxed(100, 50);
+    const b = boxed(400, 300);
+    const wa = vi.fn();
+    const wb = vi.fn();
+    light.register(a, wa);
+    light.register(b, wb);
+    expect(s.count('pointermove')).toBe(1);
+    s.move(500, 350);
+    expect(wa).not.toHaveBeenCalled();
+    arrive(s);
+    expect(wa).toHaveBeenLastCalledWith(400, 300);
+    expect(wb).toHaveBeenLastCalledWith(100, 50);
+    expect(s.pending()).toBe(0);
+  });
+
+  test('eases toward the pointer over several frames, and stops when it has arrived', () => {
+    const s = standIn();
+    const light = createLight(s.win);
+    const w = vi.fn();
+    light.register(boxed(0, 0), w);
+    s.move(0, 0);
+    arrive(s);
+    w.mockClear();
+    s.move(400, 0);
+    s.tick();
+    const first = w.mock.calls.at(-1)![0] as number;
+    expect(first).toBeGreaterThan(0);
+    expect(first).toBeLessThan(400);
+    arrive(s);
+    expect(w).toHaveBeenLastCalledWith(400, 0);
+    expect(s.pending()).toBe(0);
+    s.move(400, 0);
+    expect(s.pending()).toBe(1);
+  });
+
+  test('does not call a receiver whose element is off the screen', () => {
+    const s = standIn();
+    const light = createLight(s.win);
+    const w = vi.fn();
+    light.register(boxed(100, 5000), w);
+    s.move(10, 10);
+    arrive(s);
+    expect(w).not.toHaveBeenCalled();
+  });
+
+  test('writes nothing under reduced motion, the root\'s mark or the device\'s, and nothing where the device does not hover', () => {
+    const device = standIn({ hover: true, reduce: true });
+    createLight(device.win).register(boxed(0, 0), vi.fn());
+    expect(device.count('pointermove')).toBe(0);
+
+    const marked = standIn();
+    marked.root.setAttribute('data-kb-motion', 'reduce');
+    const wm = vi.fn();
+    createLight(marked.win).register(boxed(0, 0), wm);
+    expect(marked.count('pointermove')).toBe(0);
+    marked.move(5, 5);
+    arrive(marked);
+    expect(wm).not.toHaveBeenCalled();
+
+    const overridden = standIn({ hover: true, reduce: true });
+    overridden.root.setAttribute('data-kb-motion', 'full');
+    createLight(overridden.win).register(boxed(0, 0), vi.fn());
+    expect(overridden.count('pointermove')).toBe(1);
+
+    const touch = standIn({ hover: false, reduce: false });
+    createLight(touch.win).register(boxed(0, 0), vi.fn());
+    expect(touch.count('pointermove')).toBe(0);
+  });
+
+  test('the last receiver leaving removes every listener and cancels the frame', () => {
+    const s = standIn();
+    const light = createLight(s.win);
+    const off1 = light.register(boxed(0, 0), vi.fn());
+    const off2 = light.register(boxed(0, 0), vi.fn());
+    s.move(30, 30);
+    expect(s.pending()).toBe(1);
+    off1();
+    expect(s.count('pointermove')).toBe(1);
+    off2();
+    expect(s.total()).toBe(0);
+    expect(s.pending()).toBe(0);
+  });
+
+  test('a pointer leaving the window clears each receiver, and the next move writes again', () => {
+    const s = standIn();
+    const light = createLight(s.win);
+    const w = vi.fn();
+    light.register(boxed(0, 0), w);
+    s.move(40, 40);
+    arrive(s);
+    s.out(document.body);
+    expect(w).not.toHaveBeenLastCalledWith(null);
+    s.out(null);
+    expect(w).toHaveBeenLastCalledWith(null);
+    expect(s.pending()).toBe(0);
+    s.move(60, 60);
+    arrive(s);
+    expect(w).toHaveBeenLastCalledWith(60, 60);
+  });
+
+  test('a touch pointer is not the light', () => {
+    const s = standIn();
+    const w = vi.fn();
+    createLight(s.win).register(boxed(0, 0), w);
+    s.move(10, 10, null, 'touch');
+    expect(s.pending()).toBe(0);
+  });
+
+  test('conditions stopping hold clear the receivers and drop the pointer listener; they returning bring it back', () => {
+    const s = standIn();
+    const light = createLight(s.win);
+    const w = vi.fn();
+    light.register(boxed(0, 0), w);
+    s.move(10, 10);
+    arrive(s);
+    s.media.reduce = true;
+    for (const fn of s.queries.get('(prefers-reduced-motion: reduce)') ?? []) fn();
+    expect(w).toHaveBeenLastCalledWith(null);
+    expect(s.count('pointermove')).toBe(0);
+    s.media.reduce = false;
+    for (const fn of s.queries.get('(prefers-reduced-motion: reduce)') ?? []) fn();
+    expect(s.count('pointermove')).toBe(1);
+  });
+
+  test('writes the light into the one lit control under the pointer, and clears it when the pointer leaves it', () => {
+    const s = standIn();
+    const light = createLight(s.win);
+    light.register(boxed(0, 0), vi.fn());
+    const button = boxed(300, 200, 80, 30);
+    button.className = 'kb-glass-button';
+    const inner = document.createElement('span');
+    button.append(inner);
+    document.body.append(button);
+    s.move(310, 210, inner);
+    arrive(s);
+    expect(button.style.getPropertyValue('--kb-light-x')).toBe('10px');
+    expect(button.style.getPropertyValue('--kb-light-y')).toBe('10px');
+    s.move(900, 700, document.body);
+    arrive(s);
+    expect(button.style.getPropertyValue('--kb-light-x')).toBe('');
+    expect(LIT_SELECTOR).toBe('.kb-glass-button, .kb-glass-tab, .kb-glass-lit');
+    button.remove();
+  });
+
+  test('a lit control that has left the document is dropped, not written', () => {
+    const s = standIn();
+    createLight(s.win).register(boxed(0, 0), vi.fn());
+    const button = boxed(300, 200, 80, 30);
+    button.className = 'kb-glass-button';
+    document.body.append(button);
+    s.move(310, 210, button);
+    arrive(s);
+    expect(button.style.getPropertyValue('--kb-light-x')).toBe('10px');
+    button.style.removeProperty('--kb-light-x');
+    const read = vi.spyOn(button, 'getBoundingClientRect');
+    button.remove();
+    s.move(320, 220, button);
+    arrive(s);
+    expect(read).not.toHaveBeenCalled();
+    expect(button.style.getPropertyValue('--kb-light-x')).toBe('');
+  });
+
+  test('a touch pointerout does not clear the light', () => {
+    const s = standIn();
+    const w = vi.fn();
+    createLight(s.win).register(boxed(0, 0), w);
+    s.move(40, 40);
+    arrive(s);
+    w.mockClear();
+    s.out(null, 'touch');
+    expect(w).not.toHaveBeenCalled();
+  });
+
+  test('the root\'s motion mark changing clears and stops the light, and back to full brings it back', async () => {
+    const s = standIn();
+    const w = vi.fn();
+    createLight(s.win).register(boxed(0, 0), w);
+    expect(s.count('pointermove')).toBe(1);
+    s.move(10, 10);
+    arrive(s);
+    s.root.setAttribute('data-kb-motion', 'reduce');
+    await Promise.resolve();
+    expect(w).toHaveBeenLastCalledWith(null);
+    expect(s.count('pointermove')).toBe(0);
+    s.root.setAttribute('data-kb-motion', 'full');
+    await Promise.resolve();
+    expect(s.count('pointermove')).toBe(1);
+    s.move(20, 20);
+    arrive(s);
+    expect(w).toHaveBeenLastCalledWith(20, 20);
+  });
+});
+
+describe('the receivers on screen', () => {
+  test('an off-screen receiver\'s box is never read during a frame, and is read again once it is on screen', () => {
+    const s = standIn({ hover: true, reduce: false, io: true });
+    const light = createLight(s.win);
+    const near = boxed(0, 0);
+    const far = boxed(0, 5000);
+    const read = vi.spyOn(far, 'getBoundingClientRect');
+    const wf = vi.fn();
+    light.register(near, vi.fn());
+    light.register(far, wf);
+    expect(s.watched.size).toBe(2);
+    s.intersect([[near, true], [far, false]]);
+    s.move(10, 10);
+    arrive(s);
+    expect(read).not.toHaveBeenCalled();
+    expect(wf).not.toHaveBeenCalled();
+    s.intersect([[far, true]]);
+    s.move(20, 20);
+    arrive(s);
+    expect(read).toHaveBeenCalled();
+  });
+
+  test('a receiver the observer has not reported yet is read, and one that leaves is no longer watched', () => {
+    const s = standIn({ hover: true, reduce: false, io: true });
+    const light = createLight(s.win);
+    const el = boxed(0, 0);
+    const w = vi.fn();
+    const off = light.register(el, w);
+    s.move(10, 10);
+    arrive(s);
+    expect(w).toHaveBeenLastCalledWith(10, 10);
+    off();
+    expect(s.watched.size).toBe(0);
+  });
+
+  test('where the window has no IntersectionObserver every receiver is read, as before', () => {
+    const s = standIn();
+    const light = createLight(s.win);
+    const far = boxed(0, 5000);
+    const read = vi.spyOn(far, 'getBoundingClientRect');
+    light.register(far, vi.fn());
+    s.move(10, 10);
+    arrive(s);
+    expect(read).toHaveBeenCalled();
+  });
+});
+
+describe('useLight', () => {
+  function stubBox(el: HTMLElement | null, left = 20, top = 10) {
+    if (el) el.getBoundingClientRect = () => ({ left, top, right: left + 200, bottom: top + 100, width: 200, height: 100, x: left, y: top, toJSON: () => ({}) });
+  }
+
+  test('registers for the component\'s life and writes the element\'s own two properties, never the root\'s', () => {
+    const s = standIn();
+    const light = createLight(s.win);
+    function Lit() {
+      const [node, setNode] = useState<HTMLDivElement | null>(null);
+      useLight(node, undefined, light);
+      return <div ref={setNode} data-testid="lit" />;
+    }
+    const { getByTestId, unmount } = render(<Lit />);
+    const el = getByTestId('lit');
+    stubBox(el);
+    expect(s.count('pointermove')).toBe(1);
+    s.move(120, 60);
+    arrive(s);
+    expect(el.style.getPropertyValue('--kb-light-x')).toBe('100px');
+    expect(el.style.getPropertyValue('--kb-light-y')).toBe('50px');
+    expect(document.documentElement.style.getPropertyValue('--kb-light-x')).toBe('');
+    s.out(null);
+    expect(el.style.getPropertyValue('--kb-light-x')).toBe('');
+    unmount();
+    expect(s.total()).toBe(0);
+  });
+
+  test('an inline write does not re-register every render, and the latest write is the one called', () => {
+    const s = standIn();
+    const light = createLight(s.win);
+    const register = vi.spyOn(light, 'register');
+    const calls: string[] = [];
+    function Lit({ tag }: { readonly tag: string }) {
+      const [node, setNode] = useState<HTMLDivElement | null>(null);
+      useLight(node, (x) => { calls.push(`${tag}:${x}`); }, light);
+      return <div ref={setNode} data-testid="lit" />;
+    }
+    const { getByTestId, rerender } = render(<Lit tag="a" />);
+    stubBox(getByTestId('lit'), 0, 0);
+    s.move(5, 5);
+    arrive(s);
+    rerender(<Lit tag="b" />);
+    rerender(<Lit tag="c" />);
+    expect(register).toHaveBeenCalledTimes(1);
+    expect(calls.includes('null')).toBe(false);
+    s.move(9, 9);
+    arrive(s);
+    expect(calls.at(-1)).toBe('c:9');
+  });
+
+  test('when the element changes, the old one is unregistered and the new one is registered', () => {
+    const s = standIn();
+    const light = createLight(s.win);
+    function Lit({ as: Tag }: { readonly as: 'div' | 'section' }) {
+      const [node, setNode] = useState<HTMLElement | null>(null);
+      const ref = useCallback((n: HTMLElement | null) => { setNode(n); }, []);
+      useLight(node, undefined, light);
+      return <Tag ref={ref} data-testid="lit" />;
+    }
+    const { getByTestId, rerender } = render(<Lit as="div" />);
+    const first = getByTestId('lit');
+    rerender(<Lit as="section" />);
+    const second = getByTestId('lit');
+    expect(second).not.toBe(first);
+    stubBox(first, 0, 0);
+    stubBox(second, 0, 0);
+    s.move(7, 8);
+    arrive(s);
+    expect(second.style.getPropertyValue('--kb-light-x')).toBe('7px');
+    expect(first.style.getPropertyValue('--kb-light-x')).toBe('');
+  });
+});

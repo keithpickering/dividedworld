@@ -101,12 +101,13 @@ async function visit(page: Page, path: string) {
 
 const STORIES = boardStoryIds();
 
-/** A story is ready once the route has rendered it and its faces have loaded. */
+/** A story is ready once the route has rendered it, its faces have loaded, and its scripted moves have run (`settled` waits for them first: engine/ui/story-moves.ts). */
 async function openStory(page: Page, id: string) {
   await page.goto(`/?fixture=boards&story=${id}`);
   await expect(page.locator('#root > *').first()).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
-  /* A story's frame enters as a page's does (the HUD's Aura fades in from 0.4), and contrast read mid-entrance is of text the player sees only for a moment: it is read once the story has settled. */
+  /* A story's frame enters as a page's does (the HUD's Aura fades in from 0.4), and so does the dialog a story's press opens, which may come after a seed in which nothing
+     animates; contrast read mid-entrance is of text the player sees only for a moment, so it is read once the story's moves are done and it has settled. */
   await settled(page, { loops: true });
 }
 
@@ -200,6 +201,9 @@ for (const scheme of ['light', 'dark'] as const) {
         expect(await pageViolations(page)).toEqual([]);
       });
 
+      /* A dialog, a drawer or a screen opened in the app enters by a fade (an overlay by its mask, glass/Frame.tsx's pane by its opacity), and
+         axe reads contrast at the opacity the words stand at when it runs: a read just after the opener shows is of a half-faded line the player
+         sees only for a moment. So each is read once the page has settled (e2e/settled.ts), as the pages and stories above are. */
       test('a thread, a picker and a spin form have none', async ({ page }) => {
         await page.goto('/b/general');
         await page.getByRole('link', { name: 'Who keeps reacting with a thumbs up?', exact: true }).click();
@@ -207,6 +211,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await page.locator('#post-1').getByRole('button', { name: 'Spin thread' }).click();
         await page.locator('#post-3').getByRole('button', { name: 'React' }).click();
         await expect(page.getByRole('dialog', { name: /^React to / })).toBeVisible();
+        await settled(page, { loops: true });
         expect(await pageViolations(page)).toEqual([]);
       });
 
@@ -216,6 +221,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
         await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click();
         await expect(page.locator('.kb-hand-card button').first()).toBeVisible();
+        await settled(page, { loops: true });
         expect(await pageViolations(page)).toEqual([]);
       });
 
@@ -228,6 +234,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await expect(page.getByRole('button', { name: /^Play Whoops! on post \d+$/u }).first()).toBeVisible();
         await page.getByRole('button', { name: /^Play Whoops! on post \d+$/u }).first().click();
         await expect(page.getByRole('dialog', { name: 'Whoops!' })).toBeVisible();
+        await settled(page, { loops: true });
         expect(await pageViolations(page)).toEqual([]);
       });
 
@@ -235,15 +242,18 @@ for (const scheme of ['light', 'dark'] as const) {
         await page.goto('/season?tab=rankings');
         await page.getByRole('link', { name: 'Pipewrench' }).click();
         await expect(page.getByRole('table', { name: 'About Pipewrench' })).toBeVisible();
+        await settled(page, { loops: true });
         expect(await pageViolations(page)).toEqual([]);
         await page.getByRole('link', { name: 'See the full record' }).click();
         await expect(page.getByRole('table')).toBeVisible();
+        await settled(page, { loops: true });
         expect(await pageViolations(page)).toEqual([]);
       });
 
       test('the new-character page has none', async ({ page }) => {
         await page.goto('/characters/new');
         await expect(page.getByRole('heading', { level: 1, name: 'New character' })).toBeVisible();
+        await settled(page, { loops: true });
         expect(await pageViolations(page)).toEqual([]);
       });
 
@@ -253,10 +263,12 @@ for (const scheme of ['light', 'dark'] as const) {
         await page.getByRole('tablist', { name: /^Roster, /u }).getByRole('tab', { name: /^Pipewrench/u }).click();
         await page.getByRole('button', { name: 'Turn Pipewrench' }).click();
         await expect(page.getByRole('dialog', { name: 'Turn Pipewrench' })).toBeVisible();
+        await settled(page, { loops: true });
         expect(await pageViolations(page)).toEqual([]);
         await page.keyboard.press('Escape');
         await page.getByRole('button', { name: "Reveal Pipewrench's class" }).click();
         await expect(page.getByRole('dialog')).toBeVisible();
+        await settled(page, { loops: true });
         expect(await pageViolations(page)).toEqual([]);
         await page.keyboard.press('Escape');
       });
@@ -265,6 +277,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await page.goto('/vending');
         await page.getByRole('button', { name: 'About Whoops!' }).click();
         await expect(page.getByRole('dialog', { name: 'Whoops!' })).toBeVisible();
+        await settled(page, { loops: true });
         expect(await pageViolations(page)).toEqual([]);
         await page.keyboard.press('Escape');
         await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -365,7 +378,7 @@ test.describe('between the boards\' widths', () => {
 
   /*
    * The menu bar is the boards' (06, 07, 10, 11 and 12 draw it alike): 85px tall over the strong
-   * panel with a pale rule at its foot, its tabs skewed -10 degrees in uppercase Barlow Condensed
+   * panel with a seam at its foot (it had a pale rule), its tabs skewed -10 degrees in uppercase Barlow Condensed
    * 800 at 21px spaced 1.5px (the label tracking, 0.09em, is 1.89px at 21px: the board's spacing taken to the glass's scale, docs/plans/2026-12-03-glass-language-design.md section 10), Back outlined in white with its ESC key cap before its words, the current
    * tab lit with a neon rule along its foot.
    */
@@ -404,14 +417,16 @@ test.describe('between the boards\' widths', () => {
       };
       return {
         height: Math.round(nav.getBoundingClientRect().height),
-        rule: getComputedStyle(nav).borderBottomStyle,
+        /* The bar's foot is a seam (Seam.tsx; the glass language design, section 7), a 2px line, in place of the border and shadow it had. */
+        seam: getComputedStyle(nav.querySelector('svg.kb-glass-seam .kb-glass-seam-line')!).strokeWidth,
+        border: getComputedStyle(nav).borderBottomStyle,
         back: { ...words(back), border: getComputedStyle(back).borderTopStyle, skewed: getComputedStyle(back).transform !== 'none', keyFirst: keyFirst(back), key: key.content },
         current: { ...words(tab), skewed: getComputedStyle(tab).transform !== 'none', lit: lit(tab) },
       };
     });
     const type = { family: 'Barlow Condensed', size: '21px', weight: '800', spacing: '1.89px', upper: 'uppercase' };
     expect(got).toEqual({
-      height: 85, rule: 'solid',
+      height: 85, seam: '2px', border: 'none',
       back: { ...type, border: 'solid', skewed: true, keyFirst: true, key: '"ESC"' },
       current: { ...type, skewed: true, lit: true },
     });

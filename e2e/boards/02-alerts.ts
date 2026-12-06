@@ -15,7 +15,7 @@
  * held to their y and height (the board's place plus the shift, 19px down and 6px shorter), not their x or width, and the buttons' type is not compared.
  */
 import type { BoardManifest } from '../board-match.ts';
-import { withMoves, type Moves } from '../board-moves.ts';
+import { NEON_TEXT, withMoves, type Moves } from '../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '02-alerts',
@@ -84,4 +84,27 @@ const SCALES: Moves = {
   'row-update': { size: 24 },
 };
 
-export default withMoves(manifest, SCALES);
+/** What a primary button at rest is drawn in: the neon text color, where the board draws dark ink on a cyan fill (docs/plans/2026-12-03-glass-language-design.md section 8; e2e/board-moves.ts's NEON_TEXT). */
+const INK: Moves = {
+  'filter-all': { color: NEON_TEXT },
+};
+
+/**
+ * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
+ * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is measured from this board's build before and after the lockup and is added to the shift a landmark already has
+ * (e2e/board-moves.ts).
+ *  - The heading is 19.5px wider (the lean's reach over its height); it is 5.6px shorter (the display role's 0.95 leading for the board's 1).
+ *  - What the head holds under the title and what follows it stands about 28px lower: the slab holds the title's line with 0.3em of room above and below it (33.6px at the display size), because the contrast measurement reads a line as its font's content area and the slab holds all of it.
+ */
+const LOCKUP: Moves = {
+  title: { width: 19.5, height: -5.6 },
+  filters: { y: 29.6 },
+  'filter-all': { y: 29.6 },
+  'filter-pipewrench': { y: 29.6 },
+  'filter-hooligan': { y: 29.6 },
+  'filter-spritey': { y: 29.6 },
+  lead: { y: 25.6 },
+  'divider-new': { y: 25.6 },
+};
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);

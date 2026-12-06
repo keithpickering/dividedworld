@@ -19,11 +19,26 @@ import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { describe, expect, test } from 'vitest';
 import {
-  isSkipped, judge, paletteOf, pixelStats, within, type Backing, type CeilingsFile, type GlassColors, type TextFact,
+  gradientFillOpacity, isSkipped, judge, paletteOf, pixelStats, within, type Backing, type CeilingsFile, type GlassColors, type TextFact,
 } from './glass-text.ts';
 
 const glass = JSON.parse(readFileSync(new URL('../instances/divided-world/ui/glass.json', import.meta.url), 'utf8')) as GlassColors;
-const ceilings = (JSON.parse(readFileSync(new URL('./glass-ceilings.json', import.meta.url), 'utf8')) as CeilingsFile)['divided-world']!.surfaces;
+/**
+ * Divided World's recipes as they stood before the haze (2026-12-03), the worst pixels the cases below were written against (the audit's, which
+ * tools/test-glass-contrast.mjs pins): the haze's recipes are dimmer, so a case about a line that needs a calm on a bright recipe would
+ * otherwise pass bare. Only each surface's `worst` and `narrowWorst` are the audit's; the panes' worsts and every token's ceiling are the
+ * committed file's.
+ */
+const AUDIT: Readonly<Record<string, readonly [number, number?]>> = {
+  hud: [0.2161, 0.2492], hand: [0.1933, 0.2108], play: [0.1933, 0.2108], react: [0.0875], turn: [0.1167], effect: [0.1032], vending: [0.2297],
+  characters: [0.196], rankings: [0.231], log: [0.231], settings: [0.231], account: [0.231], settlement: [0.2454],
+};
+const committed = (JSON.parse(readFileSync(new URL('./glass-ceilings.json', import.meta.url), 'utf8')) as CeilingsFile)['divided-world']!.surfaces;
+const ceilings: CeilingsFile[string]['surfaces'] = Object.fromEntries(Object.entries(committed).map(([name, c]) => {
+  const { narrowWorst: _narrow, ...rest } = c;
+  const [worst, narrow] = AUDIT[name]!;
+  return [name, { ...rest, worst, ...(narrow === undefined ? {} : { narrowWorst: narrow }) }];
+}));
 const standard = paletteOf(glass, 'standard');
 const high = paletteOf(glass, 'high');
 
@@ -56,8 +71,8 @@ const body: TextFact = {
 const heading: TextFact = {
   ...body, name: '"Rankings" in h1.kb-rankings-title', color: TEXT, family: 'Anton', size: 52, ink: 51.5, weight: 400, calm: null, brightest: 0.23,
 };
-const judged = (fact: TextFact, surface = fact.surface, opts: { phone?: boolean; palette?: typeof standard; high?: boolean; ceilings?: typeof ceilings[string] } = {}) =>
-  judge(fact, { ceilings: opts.ceilings ?? ceilings[surface], palette: opts.palette ?? standard, phone: opts.phone ?? false, high: opts.high ?? false });
+const judged = (fact: TextFact, surface = fact.surface, opts: { phone?: boolean; palette?: typeof standard; high?: boolean; ceilings?: typeof ceilings[string]; paneSolid?: boolean } = {}) =>
+  judge(fact, { ceilings: opts.ceilings ?? ceilings[surface], palette: opts.palette ?? standard, phone: opts.phone ?? false, high: opts.high ?? false, paneSolid: opts.paneSolid ?? false });
 /*
  * No recipe of Divided World is calmAll now (the settlement's title stands bare: its cyan layer is dim enough), but the mechanism is the check's
  * and stays held: the settlement's ceilings with calmAll set, as a recipe that is bright again would carry them.
@@ -265,6 +280,75 @@ describe('the glass plan\'s section 6', () => {
   });
 });
 
+/*
+ * A pane (the glass look plan, Task 3; engine/ui/glass/Pane.tsx). A pane's backdrop is the air and nothing else, so a line standing in one is
+ * read as a line in a calm is: against the kind's own worst pixel, in the ceilings file's `panes` (the guard's model: the pane's fill over the
+ * saturated, dimmed worst of the surface), in place of the calmed worst; `solidWorst` where the page is marked `data-kb-pane-solid`. The
+ * line's brightest real pixel is still held to its color's ceiling. A line that is not wholly inside the pane's box is not in it.
+ */
+describe('a line in a pane', () => {
+  const PANE = { x: LINE.x - 40, y: LINE.y - 30, width: LINE.width + 80, height: LINE.height + 60 };
+  /* A body line on the characters surface, whose full worst (0.196) is over --kb-glass-text-2's body ceiling: bare it fails; in a calm or a pane it stands. */
+  const bare: TextFact = { ...body, surface: 'characters', calm: null, panels: [], brightest: 0.02 };
+  const inPane = (kind = 'pane', box = PANE): TextFact => ({ ...bare, pane: { kind, box } });
+  const worstOf = (kind: string) => ceilings.characters!.panes![kind]!;
+
+  test('the ceilings file carries each kind\'s worst, blurred and solid, for every surface', () => {
+    for (const s of Object.values(ceilings)) for (const k of ['pane', 'bar', 'slab', 'control']) expect(s.panes?.[k]?.worst).toBeGreaterThan(0);
+    expect(worstOf('pane').solidWorst).toBeGreaterThan(0);
+  });
+
+  test('a line bare on a bright recipe fails, and in a pane whose worst is under the ceiling it passes', () => {
+    expect(judged(bare)[0]).toMatch(/stands in no calm and on no panel as solid as the calm/);
+    expect(judged(inPane())).toEqual([]);
+    expect(judged({ ...inPane('control') })).toEqual([]);
+  });
+
+  test('outside any pane it is judged as before', () => {
+    expect(judged({ ...bare, pane: null })).toEqual(judged(bare));
+  });
+
+  test('over the pane\'s ceiling it fails, naming the kind, the worst and the ceiling', () => {
+    const hot = { ...ceilings.characters!, panes: { ...ceilings.characters!.panes!, pane: { worst: 0.2, solidWorst: 0.2 } } };
+    const found = judged(inPane(), 'characters', { ceilings: hot });
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/lies in a pane of kind pane, whose worst pixel is 0\.2, not under the ceiling 0\.1288 for --kb-glass-text-2 as body text/);
+  });
+
+  test('where the page is marked pane-solid the solid worst is read, and only then', () => {
+    const only = { ...ceilings.characters!, panes: { ...ceilings.characters!.panes!, pane: { worst: 0.03, solidWorst: 0.2 } } };
+    expect(judged(inPane(), 'characters', { ceilings: only })).toEqual([]);
+    const found = judged(inPane(), 'characters', { ceilings: only, paneSolid: true });
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/lies in a pane of kind pane, whose solid worst pixel is 0\.2/);
+  });
+
+  test('the brightest pixel under the line is still held to its ceiling', () => {
+    expect(judged({ ...inPane(), brightest: 0.13 })).toEqual([
+      '"Every character this season" in p.kb-rankings-lead (surface characters): its brightest pixel, luminance 0.1300, is not under the ceiling 0.1288 for --kb-glass-text-2 as body text on surface characters (recipe characters)',
+    ]);
+  });
+
+  test('a line half out of its pane is judged as bare', () => {
+    const half = { ...PANE, x: LINE.x + LINE.width / 2 - PANE.width };
+    expect(within(LINE, half)).toBe(false);
+    expect(judged(inPane('pane', half))).toEqual(judged(bare));
+    expect(judged(inPane('pane', half))[0]).toMatch(/stands in no calm and on no panel as solid as the calm/);
+  });
+
+  test('the slab holds a large title, and a body line in it is read against the slab\'s worst', () => {
+    const slab = { x: 0, y: 150, width: 800, height: 150 };
+    const title: TextFact = { ...heading, surface: 'characters', pane: { kind: 'slab', box: slab }, box: { x: 20, y: 160, width: 300, height: 52 }, brightest: 0.1 };
+    expect(judged(title)).toEqual([]);
+    expect(judged({ ...bare, color: [255, 156, 192, 1], pane: { kind: 'slab', box: { ...PANE } } })[0]).toMatch(/lies in a pane of kind slab, whose worst pixel is 0\.1185/);
+  });
+
+  test('a line a pane\'s kind has no worst for is judged as bare', () => {
+    const none = { ...ceilings.characters!, panes: undefined };
+    expect(judged(inPane(), 'characters', { ceilings: none })[0]).toMatch(/stands in no calm and on no panel as solid as the calm/);
+  });
+});
+
 describe('the geometry and the pixels', () => {
   test('within allows half a pixel and no more', () => {
     const outer = { x: 0, y: 0, width: 100, height: 20 };
@@ -344,3 +428,27 @@ describe('what the measurement does not read', () => {
   });
 });
 
+
+describe('the opacity of a gradient fill (a lit control\'s)', () => {
+  const lit = 'radial-gradient(circle at 70% 40%, rgba(255, 255, 255, 0.5), rgba(0, 0, 0, 0) 120px), linear-gradient(rgb(88, 236, 255), rgb(25, 227, 255), rgb(16, 195, 224))';
+  test('is that of the bottom layer: opaque colors under a translucent highlight are an opaque fill', () => {
+    expect(gradientFillOpacity(lit)).toBe(1);
+  });
+  test('the pressed fill, whose colors are mixed (color(srgb)), is opaque too', () => {
+    expect(gradientFillOpacity('radial-gradient(circle at 1px 2px, rgba(255, 255, 255, 0.5), rgba(0, 0, 0, 0) 120px), linear-gradient(color(srgb 0.5 0.9 1), color(srgb 0.2 0.8 0.9))')).toBe(1);
+  });
+  test('a poison: a bottom layer with a translucent stop is not an opaque fill', () => {
+    expect(gradientFillOpacity('linear-gradient(rgb(88, 236, 255), rgba(25, 227, 255, 0.4))')).toBe(0.4);
+  });
+  /* A computed color the parser does not read must not be skipped over: a layer of a translucent stop in one and an opaque rgb stop would read 1 (opaque). */
+  for (const stop of ['oklch(0.7 0.1 200 / 0.3)', 'oklab(0.7 0.1 0.1 / 0.3)', 'lab(70 10 10 / 0.3)', 'lch(70 10 200 / 0.3)', 'hwb(200 10% 10% / 0.3)', 'color(display-p3 0.5 0.9 1 / 0.3)', 'hsl(200 50% 50% / 0.3)', '#0ff4']) {
+    test(`a poison: a gradient with an unparsed stop (${stop}) is not read as opaque`, () => {
+      expect(gradientFillOpacity(`linear-gradient(${stop}, rgb(88, 236, 255))`)).toBe(0);
+      expect(gradientFillOpacity(`linear-gradient(rgb(88, 236, 255), ${stop})`)).toBe(0);
+    });
+  }
+  test('a poison: a lone translucent highlight, or no gradient, is no fill', () => {
+    expect(gradientFillOpacity('radial-gradient(circle at 1px 2px, rgba(255, 255, 255, 0.5), rgba(0, 0, 0, 0) 120px)')).toBe(0);
+    expect(gradientFillOpacity('none')).toBe(0);
+  });
+});

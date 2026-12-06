@@ -11,6 +11,7 @@ import { useKayfa } from '../context.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import { cardOf, type World } from '../story.tsx';
 import type { Instance } from '../../rules/types.ts';
+import { storyWork } from '../story-moves.ts';
 
 const TITLE = 'Ranking every Mario Kart';
 const SPUN_TITLE = 'Karts, settled';
@@ -64,7 +65,7 @@ function Seen({ scene }: { readonly scene?: Scene }) {
   const [thread, setThread] = useState<string | null | 'missing'>(null);
   useEffect(() => {
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       await seeded;
       /* Every card met, so no one-line tip hangs off the ink's mark over the poll. */
       if (scene === 'whoops') for (const c of instance.cards) await api.meetCard(c.key);
@@ -73,7 +74,7 @@ function Seen({ scene }: { readonly scene?: Scene }) {
         if (found) { if (live) setThread(found.id); return; }
       }
       if (live) setThread('missing');
-    })();
+    })());
     return () => { live = false; };
   }, [api, instance, scene]);
   if (thread === 'missing') return <p role="alert">The story's world has no thread titled for it.</p>;

@@ -68,6 +68,14 @@ export const testKeeper: CardRules = { key: 'keeper', name: 'Keeper', alignment:
 export const testKeeperMask: CardRules = { key: 'keepermask', name: 'Keeper Mask', alignment: 'sweet', rarity: 'rare', reaches: ['character'], lasts: { unit: 'day', count: 7 }, keeps: true, playPrice: () => 0, validateConfig: (c) => ok(c ?? {}), canApply: (t, e, _c, now) => landsOn(testKeeperMask, t, e, now) };
 
 /**
+ * The four kinds of pane (`GlassTheme.panes`, the glass look plan, Task 3), each with the pane's own token names and plain numbers: the glass
+ * writes them for every kind it is given, so a stand-in glass without them is not a glass the engine can apply.
+ */
+export const testPanes = Object.fromEntries(
+  ['pane', 'bar', 'slab', 'control'].map((k) => [k, { fill: '--kb-glass-pane', solid: '--kb-glass-pane-solid', light: '--kb-glass-light', dim: 0.5, blur: 20, saturate: 1.2 }]),
+);
+
+/**
  * A glass with one plain recipe for every surface, so a screen that draws smoke (the HUD, a glass
  * page) renders; the smoke's own tests (engine/ui/glass/Smoke.test.tsx) give it real recipes.
  */
@@ -78,6 +86,7 @@ export const testGlass = {
     recipes: { plain: { colors: [] } },
     surfaces: Object.fromEntries(['hud', 'hand', 'play', 'react', 'turn', 'effect', 'vending', 'characters', 'rankings', 'log', 'settings', 'account', 'settlement'].map((s) => [s, 'plain'])),
   },
+  panes: testPanes,
   calm: { opacity: 0.85, feather: 32 },
   /* The type roles the switch reads: the smallest of each kind (the Main board's layout holds from 1440 × 16 / 20 = 1152px). */
   type: {

@@ -26,6 +26,7 @@ import { useLocation } from '../../../../engine/ui/router.tsx';
 import { probe } from '../../../../engine/ui/shine/loop.ts';
 import { foilProbe } from '../../../../engine/ui/shine/foilClient.ts';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
+import { storyWork } from '../../../../engine/ui/story-moves.ts';
 
 declare global {
   interface Window {
@@ -84,7 +85,7 @@ function Fabbed({ level, mode, reduced, many = false, glam }: Args) {
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const [[target], [caster]] = await Promise.all([api.acts(thread, 41, 41), api.acts(thread, 42, 42)]);
       if (!target || !caster?.character) return;
       if (glam) {
@@ -114,7 +115,7 @@ function Fabbed({ level, mode, reduced, many = false, glam }: Args) {
         for (let layer = 1; layer <= level; layer += 1) (api as Fake).seed.card(caster.character, target.id, 'feelin-fab', { layer, live: true, config: {}, message: `Fab ${layer}` });
       }
       if (live) setSeeded(thread);
-    })();
+    })());
     return () => { live = false; };
   }, [api, thread, level, many, glam]);
   return <Frame>{thread && seeded === thread ? <LoadedThread thread={thread} /> : <div aria-busy="true" />}</Frame>;

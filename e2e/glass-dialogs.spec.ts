@@ -5,8 +5,9 @@ import { FIXTURE_OVERLAYS, OVERLAYS, STORIES, open, type E2eWindow, type Screen 
  * The glass dialogs' one frame (engine/ui/glass/Frame.tsx; the glass polish plan, "Modals"), read on every real dialog the layout
  * check opens (the Turn, the Reveal, the play form, card info, the React picker, Stick Around's view, the Lens),
  * in the browser:
- *  - the frame is the same: the chamfer's size, the border's width and color, the sheet it is drawn on, and Close's look, read from
- *    the computed style of each (a stylesheet that drew its own would show here, and in engine/ui/glass/frame.test.tsx's read of them);
+ *  - the frame is the same: a pane of the pane kind with the dialog's cut (the glass look plan, Task 3), the chamfer's size, the edge's
+ *    width and colors, its face's filter, the ground it is drawn on, and Close's look, read from the computed style of each (a stylesheet
+ *    that drew its own would show here, and in engine/ui/glass/frame.test.tsx's read of them);
  *  - the title row is sticky: a dialog made taller than the window, its body scrolled to the foot, still has its title and Close
  *    in the window and Close is what a press at its place reaches, at a phone (390×664) and a desktop (1440×900), at 100% and 200% text;
  *  - the menu bar of a glass page (the pause menu's top nav, Back and the tabs) stays at the top of the window as the page scrolls.
@@ -25,7 +26,8 @@ async function setTextSize(page: Page, textSize: (typeof TEXT_SIZES)[number]) {
 }
 
 interface Frame {
-  readonly cut: string; readonly border: string; readonly sheetInset: string; readonly color: string; readonly clip: string;
+  readonly pane: string; readonly cut: string; readonly border: string; readonly color: string; readonly clip: string;
+  readonly face: string; readonly edge: string; readonly edgeClip: string;
   readonly close: null | { readonly width: string; readonly height: string; readonly border: string; readonly borderColor: string; readonly background: string; readonly mark: string };
 }
 
@@ -36,12 +38,14 @@ async function frameOf(page: Page): Promise<Frame> {
   return page.evaluate(() => {
     const box = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1)!;
     const cs = getComputedStyle(box);
-    const after = getComputedStyle(box, '::after');
+    const face = getComputedStyle(box.querySelector(':scope > .kb-glass-pane-face')!);
+    const edge = getComputedStyle(box.querySelector(':scope > .kb-glass-pane-edge')!);
     const close = box.querySelector<HTMLElement>('.kb-glass-dialog-close');
     const c = close && getComputedStyle(close);
     const before = close && getComputedStyle(close, '::before');
     return {
-      cut: cs.getPropertyValue('--kb-cut').trim(), border: cs.getPropertyValue('--kb-border').trim(), sheetInset: after.top, color: cs.backgroundColor, clip: cs.clipPath.replace(/[\d.]+px/gu, 'N'),
+      pane: `${box.dataset.kbPane} ${box.dataset.kbCut}`, cut: cs.getPropertyValue('--kb-cut').trim(), border: cs.getPropertyValue('--kb-border').trim(), color: cs.backgroundColor, clip: cs.clipPath.replace(/[\d.]+px/gu, 'N'),
+      face: face.backdropFilter, edge: edge.backgroundImage, edgeClip: edge.clipPath.replace(/[\d.]+px/gu, 'N'),
       close: c && before ? { width: c.width, height: c.height, border: c.borderTopWidth, borderColor: c.borderTopColor, background: c.backgroundColor, mark: before.inset } : null,
     };
   });
@@ -60,14 +64,56 @@ for (const [label, viewport] of VIEWPORTS) {
         seen.push({ name: s.name, frame: await frameOf(page) });
       }
       const [first, ...rest] = seen;
+      expect(first!.frame.pane).toBe('pane dialog');
       expect(first!.frame.cut).toBe('40px');
       expect(first!.frame.border).toBe('1.5px');
-      expect(first!.frame.sheetInset).toBe('1.5px');
+      expect(first!.frame.face).toMatch(/^blur\(/u);
+      expect(first!.frame.edgeClip).toMatch(/^polygon\(evenodd, /u);
       for (const s of rest) expect(s.frame, s.name).toEqual({ ...first!.frame, close: s.frame.close === null ? null : first!.frame.close });
       const closes = seen.filter((s) => s.frame.close !== null);
       expect(closes.length).toBeGreaterThanOrEqual(DIALOGS.length - 1);
       for (const s of closes) expect(s.frame.close, s.name).toEqual(closes[0]!.frame.close);
     });
+  });
+}
+
+/*
+ * A dialog its overlay stretches to the window's height (the Turn, the play form: `align-items: stretch` on their overlays) is a column
+ * whose words fill it, so its foot (the Turn's commit row, the play form's Play and Cancel) stands at the frame's foot, not partway up the
+ * pane with empty glass under it. The words stand in the frame's part that scrolls (Frame.tsx's `FRAME_SCROLL`), so that part is the column
+ * that takes the frame's height and the body fills it (characters.css, play.css). Read where the words are shorter than the window: the foot's
+ * bottom is the scrolling part's foot padding above the frame's bottom, in a window tall enough (2400px) that both dialogs' words are shorter
+ * than their room at a phone's width and a desktop's.
+ */
+const STRETCHED: readonly (readonly [Screen, string])[] = [
+  [OVERLAYS.find((s) => s.name.startsWith('The Turn modal'))!, '.kb-turn-foot'],
+  [FIXTURE_OVERLAYS.find((s) => s.name.startsWith('The play form'))!, '.kb-play-dialog .kb-button-row'],
+];
+const TALL = [['a phone, 390×2400', { width: 390, height: 2400 }], ['a desktop, 1440×2400', { width: 1440, height: 2400 }]] as const;
+for (const [label, viewport] of TALL) {
+  test.describe(`a stretched dialog's foot at ${label}`, () => {
+    test.use({ viewport });
+    for (const [s, foot] of STRETCHED) {
+      test(`${s.name}: its foot stands at the frame's foot`, async ({ page }) => {
+        await setTextSize(page, 100);
+        await open(page, s);
+        const at = await page.evaluate((footSelector) => {
+          const box = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1)!;
+          const scroller = box.querySelector<HTMLElement>(':scope > .kb-glass-dialog-scroll')!;
+          const f = box.querySelector<HTMLElement>(footSelector)!;
+          const b = box.getBoundingClientRect();
+          return {
+            boxHeight: Math.round(b.height),
+            overlayRoom: Math.round(box.parentElement!.clientHeight - parseFloat(getComputedStyle(box.parentElement!).paddingTop) - parseFloat(getComputedStyle(box.parentElement!).paddingBottom)),
+            gap: Math.round(b.bottom - f.getBoundingClientRect().bottom),
+            pad: Math.round(parseFloat(getComputedStyle(scroller).paddingBottom)),
+          };
+        }, foot);
+        /* The frame is stretched to its overlay's room (so there is room under short words for the foot to stand at). */
+        expect(Math.abs(at.boxHeight - at.overlayRoom), `the frame fills its overlay (${JSON.stringify(at)})`).toBeLessThanOrEqual(2);
+        expect(Math.abs(at.gap - at.pad), `the foot is the foot padding above the frame's bottom (${JSON.stringify(at)})`).toBeLessThanOrEqual(2);
+      });
+    }
   });
 }
 
@@ -177,6 +223,58 @@ for (const s of DIALOGS.filter((d) => !d.name.startsWith('Stick Around'))) {
   });
 }
 
+/*
+ * The keys that scroll (PageDown, Space, the arrows) scroll a long dialog's words wherever focus stands in it, not only from a control: the
+ * dialog's box is no scroller (the glass look plan, Task 3: what scrolls is inside it), so a press on its words, which focuses the nearest
+ * thing that takes focus, or focus given to the box itself where nothing in it takes focus, must leave the keys with what scrolls. Read at a
+ * phone and a desktop, where a popover's and a sheet's own part scrolls and a centered dialog's overlay does: the words are pressed (and,
+ * separately, the box is given focus as the modal layer does with nothing to focus), PageDown is pressed, and the words move up.
+ *
+ * What is read is where the key's scroll goes, not how it moves, so the browser runs with smooth scrolling off and a key's scroll lands at
+ * once. Smoothed, it is an animation the browser starts and ticks on later frames, and on a loaded machine, a frame every 200 to 300ms, it
+ * now and then ends having moved nothing: focus on the part that scrolls, the key reaching it with nothing preventing it, no script
+ * scrolling or moving focus after it, and a second PageDown scrolling, all as in a run that passes (the Reveal at a desktop lost one press
+ * in 3 to 8; with smooth scrolling off, none in 24 at the same load).
+ */
+const instantScroll = test.extend<object, object>({
+  launchOptions: [async ({ launchOptions }, use) => { await use({ ...launchOptions, args: [...(launchOptions.args ?? []), '--disable-smooth-scrolling'] }); }, { scope: 'worker' }],
+});
+for (const [label, viewport] of VIEWPORTS) {
+  instantScroll.describe(`the scroll keys at ${label}`, () => {
+    instantScroll.use({ viewport });
+    for (const s of DIALOGS) {
+      for (const how of ['a press on its words', 'focus on its box'] as const) {
+        instantScroll(`${s.name}: PageDown after ${how} scrolls its words`, async ({ page }) => {
+          await setTextSize(page, 100);
+          await open(page, s);
+          const framed = await page.evaluate(async () => {
+            const box = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1)!;
+            const words = document.createElement('p');
+            words.id = 'kb-probe-words';
+            words.style.cssText = 'height:3000px;position:relative;z-index:1;margin:0';
+            words.textContent = 'Words to scroll past.';
+            box.querySelector('.kb-glass-dialog-body, .kb-lens-body')!.prepend(words);
+            /* Two frames, so the words are laid out and drawn before they are pressed. */
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+            /* An overlay's words stand in the frame's own part that scrolls, the box's child, which is what Overlay.tsx keeps the scroll of when it places the box again. */
+            return box.classList.contains('kb-float-box') || box.querySelector(':scope > .kb-glass-dialog-scroll[data-kb-frame-scrolls] > .kb-glass-dialog-body') !== null;
+          });
+          expect(framed, 'an overlay\'s body stands in the frame\'s part that scrolls').toBe(true);
+          const words = page.locator('#kb-probe-words');
+          if (how === 'a press on its words') await words.click({ position: { x: 4, y: 4 } });
+          else await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1)!.focus());
+          const top = async () => (await words.boundingBox())!.y;
+          const before = await top();
+          await page.keyboard.press('PageDown');
+          await expect.poll(top, { message: 'the words moved up', timeout: 3_000 }).toBeLessThan(before - 100);
+          await expect(page.getByRole('dialog').last(), 'focus is still inside the dialog').toContainText('Words to scroll past.');
+          expect(await page.evaluate(() => [...document.querySelectorAll('[role="dialog"]')].at(-1)!.contains(document.activeElement))).toBe(true);
+        });
+      }
+    }
+  });
+}
+
 for (const [label, viewport] of VIEWPORTS) {
   for (const size of TEXT_SIZES) {
     test.describe(`sticky menu bar at ${label}, text ${size}%`, () => {
@@ -280,7 +378,9 @@ for (const [label, viewport] of VIEWPORTS) {
           sheet.style.cssText = 'height:3000px;position:relative;z-index:1;background:#f00;margin:0 -200px';
           box.lastElementChild!.append(sheet);
           await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-          const toFoot = () => { ((box.scrollHeight > box.clientHeight + 1) ? box : box.parentElement!).scrollTop = 1e6; };
+          /* What scrolls: the frame's inner part where the frame is placed and capped (a popover, a sheet), else the overlay it stands in. */
+          const inner = box.lastElementChild as HTMLElement;
+          const toFoot = () => { ((inner.scrollHeight > inner.clientHeight + 1 && ['auto', 'scroll'].includes(getComputedStyle(inner).overflowY)) ? inner : box.parentElement!).scrollTop = 1e6; };
           toFoot();
           await new Promise((r) => setTimeout(r, 300));
           toFoot();

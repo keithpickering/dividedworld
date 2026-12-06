@@ -1,8 +1,8 @@
 /**
- * The glass's field of clouds, rasterized (the glass polish design, section 6). The smoke is one
- * field in the viewport's coordinates and every surface is a window onto it, so each layer's noise
+ * The glass's field of haze, rasterized (the glass polish design, section 6; the glass language design, section 4). The smoke is one
+ * field in the viewport's coordinates and every surface is a window onto it, so each layer's haze
  * is drawn once, here, to an image, and a window draws the layer as an element masked by that
- * image. The filter (feTurbulence, a color matrix, a blur) runs once per field, width class and
+ * image. The shader (haze.ts, on one WebGL canvas) runs once per field, width class and
  * device pixel ratio, not once per window and never per frame; what moves a frame is a composited
  * transform.
  *
@@ -18,7 +18,7 @@
  * same few images it started with.
  *
  * On a resize inside a width class the raster is kept and drawn stretched (`mask-size: 100% 100%`,
- * Smoke.tsx): the noise is blurred, so a small stretch is invisible, and re-rasterizing a layer on
+ * Smoke.tsx): a small stretch of haze is not seen as one, and re-rasterizing a layer on
  * every frame of a window drag would cost more than the stretch shows. A phone's address bar showing
  * and hiding is not a resize here at all: the field's height is the large viewport's (viewport.ts). Past a stretch of 15% across
  * or 25% down, once the window has been still for `RESIZE_MS`, the set is made again at the new
@@ -29,12 +29,13 @@
  * field were wider than their frame for the same reason).
  *
  * `rasterize` is the one function that touches a canvas; jsdom has none, so the cache takes it as a
- * parameter and tests give it a stand-in. Where the browser cannot draw the image (no 2d context,
+ * parameter and tests give it a stand-in. Where the browser cannot draw the image (no WebGL,
  * a canvas that will not allocate) the layer is simply not drawn, and the
  * ground the page is legible on shows, as it does before the raster is ready.
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import type { FieldLayer } from '../types.ts';
+import { drawHaze } from './haze.ts';
 import { largeViewportHeight } from './viewport.ts';
 
 /** A size in CSS pixels. */
@@ -59,12 +60,14 @@ export const RESIZE_MS = 300;
 /** A raster is made again once it would be stretched past this share of its width, or of its height. */
 const STRETCH_X = 0.15;
 const STRETCH_Y = 0.25;
-/** The pixel ratio the field is rasterized at is capped here: the clouds are blurred, so more is memory for nothing. */
+/** The pixel ratio the field is rasterized at is capped here: the haze has no detail finer than a pixel at 2, so more is memory for nothing. */
 const MAX_DPR = 2;
 /**
- * A layer's pixels, at most. A decoded layer is 4 bytes a pixel and the field holds four, so 6 million pixels each was about
- * 84MB at 1440 and ratio 2. The noise is blurred (a standard deviation of 9 to 18 CSS pixels), so nothing in it is finer than
- * a pixel and a layer drawn at 1.2 times and stretched by the browser looks the same: 2 million is about 32MB for the four.
+ * A layer's pixels, at most. A decoded layer is 4 bytes a pixel and the field holds four, so 2 million pixels each is about 32MB for the
+ * four. A sharp layer has detail a blurred cloud did not, so 4 million was looked at again against it (the glass look plan, Task 2): the
+ * sharp layer at 1440 by 900 and ratio 2, drawn at 1.24 times (2 million) and at 1.76 times (4 million) and shown at ratio 2, side by side
+ * and in crops at full size, is not told apart, its wisps' edges being soft in the shader's own smooth steps. So 2 million is kept, and
+ * 4 million (about 64MB for the four) is not paid for.
  */
 const MAX_PIXELS = 2_000_000;
 
@@ -76,45 +79,26 @@ export function rasterSize(size: Size, dpr: number): { readonly width: number; r
   return { width: Math.max(1, Math.floor(size.width * scale)), height: Math.max(1, Math.floor(size.height * scale)), scale };
 }
 
-const hex = (n: number) => Math.round(n * 1000) / 1000;
-
-/** The SVG of a layer (exported as `fieldLayerSvg`): its noise, turned to white with the layer's alpha row, blurred, in sRGB (the guard's numbers are sRGB). */
-export function fieldLayerSvg(layer: FieldLayer, size: Size, pixels: { readonly width: number; readonly height: number }): string {
-  const matrix = [0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, ...layer.alpha.map(hex)].join(' ');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${pixels.width}" height="${pixels.height}" viewBox="0 0 ${size.width} ${size.height}">`
-    + '<filter id="f" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">'
-    + `<feTurbulence type="fractalNoise" baseFrequency="${layer.frequency.join(' ')}" numOctaves="${layer.octaves}" seed="${layer.seed}"/>`
-    + `<feColorMatrix type="matrix" values="${matrix}"/><feGaussianBlur stdDeviation="${layer.blur}"/></filter>`
-    + '<rect width="100%" height="100%" filter="url(#f)"/></svg>';
-}
-
 /**
- * The real rasterizer: the layer's SVG as an image, drawn to a canvas at the ratio, kept as a PNG
- * `blob:` URL. The image is only the noise's alpha (its color is white; the window's own
- * background-color is the layer's color), so it is used as a mask.
+ * The real rasterizer: the layer's haze (haze.ts, drawn by a fragment shader on a WebGL canvas) kept as a PNG `blob:` URL. The image
+ * is only the haze's alpha (its color is white; the window's own background-color is the layer's color), so it is used as a mask.
+ * The one canvas is zeroed and its context lost once the PNG is made, so no WebGL context outlives the draw (a page holds only a
+ * handful, and a lost context is what the browser frees at once). Where `drawHaze` throws (no WebGL, a program that will not link)
+ * this throws and the layer is not drawn: the ground shows, as before a raster is ready.
  */
 export const rasterize: Rasterize = async (layer, size, dpr) => {
-  if (typeof Image !== 'function' || typeof document === 'undefined') throw new Error('this browser cannot rasterize the field');
+  if (typeof document === 'undefined') throw new Error('this browser cannot rasterize the field');
   const pixels = rasterSize(size, dpr);
-  const url = URL.createObjectURL(new Blob([fieldLayerSvg(layer, size, pixels)], { type: 'image/svg+xml' }));
+  const canvas = document.createElement('canvas');
   try {
-    /* The SVG's own width and height are the pixels, so the image is drawn straight to the canvas at that size; no bitmap in between to be closed. */
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    const canvas = document.createElement('canvas');
-    canvas.width = pixels.width;
-    canvas.height = pixels.height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('the field\'s canvas has no 2d context');
-    ctx.drawImage(img, 0, 0, pixels.width, pixels.height);
+    drawHaze(canvas, layer, size, pixels);
     const png = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/png'));
-    /* The canvas's own bytes are no use once it is a PNG; a zero size lets the browser free them now rather than at collection. */
-    canvas.width = canvas.height = 0;
     if (!png) throw new Error('the canvas gave no image');
     return URL.createObjectURL(png);
   } finally {
-    URL.revokeObjectURL(url);
+    /* The canvas's own bytes are no use once it is a PNG: freed now rather than at collection, and the context given back. */
+    (canvas.getContext('webgl') as WebGLRenderingContext | null)?.getExtension('WEBGL_lose_context')?.loseContext();
+    canvas.width = canvas.height = 0;
   }
 };
 

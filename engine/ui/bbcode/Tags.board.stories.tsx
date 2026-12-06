@@ -17,6 +17,7 @@ import { codewordHash } from '../../rules/emoji.ts';
 import { LoadedThread } from '../loaded.tsx';
 import type { World } from '../story.tsx';
 import { Wobble } from './Wobble.tsx';
+import { storyWork } from '../story-moves.ts';
 
 const TITLE = 'Every tag, one thread';
 const CODEWORD_TITLE = 'A codeword among words';
@@ -33,13 +34,13 @@ function TagsThread({ title = TITLE }: { readonly title?: string }) {
   const { api } = useKayfa();
   const [id, setId] = useState<string | null | 'missing'>(null);
   useEffect(() => {
-    void (async () => {
+    void storyWork((async () => {
       for (const board of await api.boards()) {
         const found = (await api.threads(board.id, { offset: 0, limit: 50 })).threads.find((t) => t.title === title);
         if (found) { setId(found.id); return; }
       }
       setId('missing');
-    })();
+    })());
   }, [api, title]);
   if (id === 'missing') return <p role="alert">The story's world has no thread titled "{title}".</p>;
   /* The app frame mounts the wobble filter once (Frame.tsx); a story has no frame, so it mounts its own. */

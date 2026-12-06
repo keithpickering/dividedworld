@@ -32,7 +32,7 @@
  *    bare smoke, as every page's does (the settlement recipe's cyan layer is 0.30 for it, the board's 0.40).
  */
 import type { BoardManifest } from '../board-match.ts';
-import { withMoves, type Moves } from '../board-moves.ts';
+import { NEON_TEXT, withMoves, type Moves } from '../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '09-settlement',
@@ -132,4 +132,37 @@ const SCALES: Moves = {
   back: { y: 1 },
 };
 
-export default withMoves(manifest, SCALES);
+/** What a primary button at rest is drawn in: the neon text color, where the board draws dark ink on a cyan fill (docs/plans/2026-12-03-glass-language-design.md section 8; e2e/board-moves.ts's NEON_TEXT). */
+const INK: Moves = {
+  'tab-pipewrench': { color: NEON_TEXT },
+};
+
+/**
+ * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
+ * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is measured from this board's build before and after the lockup and is added to the shift a landmark already has
+ * (e2e/board-moves.ts).
+ *  - The heading stands 39px higher than the board draws it.
+ *  - What the head holds under the title and what follows it stands about 13px lower: the slab holds the title's line with 0.3em of room above and below it (33.6px at the display size), because the contrast measurement reads a line as its font's content area and the slab holds all of it.
+ */
+const LOCKUP: Moves = {
+  title: { y: -39.4 },
+  wallet: { y: 12.6 },
+  orbs: { y: 12.6 },
+  was: { y: 17.0 },
+  now: { y: 13.0 },
+  change: { y: 16.0 },
+  why: { y: 13.4 },
+  'line-heat': { y: 16.4 },
+  rank: { y: 12.6 },
+  'rank-label': { y: 11.6 },
+  'rank-was': { y: 11.6 },
+  'rank-now': { y: 11.6 },
+  'rank-pips': { y: 11.6 },
+  'rank-words': { y: 11.6 },
+  turn: { y: 12.6 },
+  'turn-was': { y: 12.6 },
+  'turn-now': { y: 12.6 },
+  'turn-words': { y: 12.6 },
+};
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);

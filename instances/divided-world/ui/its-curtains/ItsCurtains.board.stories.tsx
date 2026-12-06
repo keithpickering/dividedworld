@@ -24,6 +24,7 @@ import type { ThreadSummary } from '../../../../engine/ui/data/api.ts';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
 import { cardOf, type World } from '../../../../engine/ui/story.tsx';
 import type { Fabric } from '../../cards/its-curtains.ts';
+import { storyWait, storyWork } from '../../../../engine/ui/story-moves.ts';
 
 type Case = 'one' | 'three' | 'fold' | 'chair' | 'origin';
 
@@ -77,7 +78,7 @@ function useSpun(on: boolean): ThreadSummary | null {
   useEffect(() => {
     if (!on) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       await spun;
       for (const c of instance.cards) await api.meetCard(c.key);
       for (let attempt = 0; attempt < 40 && live; attempt++) {
@@ -85,9 +86,9 @@ function useSpun(on: boolean): ThreadSummary | null {
           const hit = (await api.threads(board.id, { offset: 0, limit: 50 })).threads.find((t) => t.title === SPUN);
           if (hit) { if (live) setFound(hit); return; }
         }
-        await new Promise((r) => setTimeout(r, 25));
+        await storyWait(25);
       }
-    })();
+    })());
     return () => { live = false; };
   }, [api, instance, on]);
   return found;

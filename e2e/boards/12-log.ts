@@ -23,7 +23,7 @@
  * The tabs are held to their y and height, not their x or width.
  */
 import type { BoardManifest } from '../board-match.ts';
-import { withMoves, type Moves } from '../board-moves.ts';
+import { TEXT_HI, withMoves, type Moves } from '../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '12-log',
@@ -99,4 +99,32 @@ const SCALES: Moves = {
   'row-wallet': { y: 2, weight: 800 },
 };
 
-export default withMoves(manifest, SCALES);
+/**
+ * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
+ * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is measured from this board's build before and after the lockup and is added to the shift a landmark already has
+ * (e2e/board-moves.ts).
+ *  - The heading is 19.5px wider (the lean's reach over its height); it is 5.6px shorter (the display role's 0.95 leading for the board's 1); it is drawn in the high text color.
+ *  - What the head holds under the title and what follows it stands about 27px lower: the slab holds the title's line with 0.3em of room above and below it (33.6px at the display size), because the contrast measurement reads a line as its font's content area and the slab holds all of it.
+ */
+const LOCKUP: Moves = {
+  title: { width: 19.5, height: -5.6, color: TEXT_HI },
+  tabs: { y: 29.6 },
+  'tab-all': { y: 29.6 },
+  'tab-pipewrench': { y: 29.6 },
+  'tab-hooligan': { y: 29.6 },
+  'tab-spritey': { y: 29.6 },
+  lead: { y: 25.6 },
+  table: { y: 25.6 },
+  'head-when': { y: 25.6 },
+  'head-what': { y: 25.6 },
+  'head-details': { y: 25.6 },
+  'head-aura': { y: 25.6 },
+  'head-wallet': { y: 25.6 },
+  'row-when': { y: 25.6 },
+  'row-what': { y: 25.6 },
+  'row-details': { y: 25.6 },
+  'row-aura': { y: 25.6 },
+  'row-wallet': { y: 25.6 },
+};
+
+export default withMoves(withMoves(manifest, SCALES), LOCKUP);

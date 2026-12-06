@@ -11,12 +11,13 @@ import { KayfaProvider, useKayfa } from '../context.tsx';
 import { Page } from '../glass/Page.tsx';
 import type { World } from '../story.tsx';
 import { SettingsScreen } from './Settings.tsx';
+import { storyWork } from '../story-moves.ts';
 
 const signedIn = (theme?: string): World => (fake) => {
   const me = fake.seed.account('story-player', { email: 'demo-player@example.test' });
   fake.signInAs(me);
   /* The fake answers a preference at once (no await in it), so the choice is held before the screen reads it. */
-  if (theme) void fake.setPreferences({ theme });
+  if (theme) void storyWork(fake.setPreferences({ theme }));
 };
 
 function PickerStory() {

@@ -478,7 +478,7 @@ html[data-kb-float='sheet'] .kb-frame {
  * The Game HUD: the glass, docked at the bottom (the glass plan, sections 5, 7 and 8). Its ground
  * is the `hud` smoke cut by the shapes' HUD tab (`kb-glass-hud-tab`, engine/ui/glass/base.css,
  * from the four points Hud.tsx sets as --tab-a to --tab-d), and the seam is drawn along the same
- * points (`kb-glass-seam-glow` under `kb-glass-seam-core`).
+ * points (Seam.tsx, parked on the aura tab's middle).
  *
  * Which board's layout it is, and its scale, are set on the root by useBoard
  * (engine/ui/glass/useBoard.ts, from engine/ui/glass/board.ts): `data-kb-layout` and
@@ -530,7 +530,7 @@ html[data-kb-float='sheet'] .kb-frame {
   background: var(--kb-glass-ground);
 }
 
-.kb-hud-seam {
+.kb-hud-seam.kb-glass-seam {
   position: absolute;
   top: 0;
   left: 0;
@@ -1765,7 +1765,7 @@ button.kb-hud-secret:focus-visible {
   clip-path: none;
 }
 
-:where(:root[data-kb-layout='phone']) .kb-hud-seam,
+:where(:root[data-kb-layout='phone']) .kb-hud-seam.kb-glass-seam,
 :where(:root[data-kb-layout='phone']) .kb-hud-who,
 :where(:root[data-kb-layout='phone']) .kb-hud-aura-legend,
 :where(:root[data-kb-layout='phone']) .kb-hud-clock,

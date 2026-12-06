@@ -154,7 +154,7 @@ const SCALES_THE_MACHINE_FOR_AN_ADMIN: Moves = {
   'b1-price': { y: -4.7 },
 };
 
-export const phone: BoardManifest = withMoves({
+const phoneDrawn: BoardManifest = withMoves({
   board: PHONE,
   size: { width: 390, height: 844 },
   build: { story: 'boards-booster-packs--machine-phone' },
@@ -215,3 +215,16 @@ export const phone: BoardManifest = withMoves({
     },
   ],
 }, {}, { 'The machine, for an admin': SCALES_THE_MACHINE_FOR_AN_ADMIN });
+
+/**
+ * The title lockup on the phone (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the title leans on a slab that spans the width and holds its line with 0.3em of room above and below
+ * (the phone's title is capped at 17vw, and wraps where the words are long), so what follows the head stands lower than the board draws it. Each move below is measured from this board's build before and after the lockup and is
+ * added to the shift a landmark already has (e2e/board-moves.ts).
+ */
+const PHONE_LOCKUP_THE_MACHINE_FOR_AN_ADMIN: Moves = {
+  title: { y: -12.8 },
+  moves: { y: 15.2 },
+  machine: { y: 15.2 },
+};
+
+export const phone: BoardManifest = withMoves(phoneDrawn, {}, {'The machine, for an admin': PHONE_LOCKUP_THE_MACHINE_FOR_AN_ADMIN});

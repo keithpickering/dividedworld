@@ -36,13 +36,12 @@
 }
 
 /*
- * The body scrolls inside the panel (the float is a fixed size, Float.tsx), so the float's own scrolling is off. The body runs to the
- * frame's bottom and holds the frame's foot as its own padding (`.kb-lens-body`), so its words fade out at the frame's edge, not at
+ * The body scrolls inside the panel (the float is a fixed size, Float.tsx; a float's box never scrolls, glass/shell.css). The body runs to
+ * the frame's bottom and holds the frame's foot as its own padding (`.kb-lens-body`), so its words fade out at the frame's edge, not at
  * a line the foot's height above it with an empty band under it.
  */
 .kb-float > .kb-glass-dialog.kb-lens {
-  overflow: hidden;
-  /* One border in, so what scrolls never stands on the frame's bottom border. */
+  /* One border in, so what scrolls never stands on the frame's bottom edge. */
   padding-bottom: var(--kb-border);
 }
 

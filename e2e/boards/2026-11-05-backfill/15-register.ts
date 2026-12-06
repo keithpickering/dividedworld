@@ -11,7 +11,7 @@
  * Send a code stands 74px lower under it (`SEND`).
  */
 import type { BoardManifest } from '../../board-match.ts';
-import { withMoves, type Moves } from '../../board-moves.ts';
+import { NEON_TEXT, TEXT_HI, withMoves, type Moves } from '../../board-moves.ts';
 
 const UP = { y: -40 } as const;
 const BUTTON = { y: -40, height: -6 } as const;
@@ -66,4 +66,36 @@ const SCALES: Moves = {
   'stuck-text': { x: -30 },
 };
 
-export default withMoves(manifest, SCALES);
+/** What a primary button at rest is drawn in: the neon text color, where the board draws dark ink on a cyan fill (docs/plans/2026-12-03-glass-language-design.md section 8; e2e/board-moves.ts's NEON_TEXT). */
+const INK: Moves = {
+  'send': { color: NEON_TEXT },
+};
+
+/**
+ * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
+ * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is measured from this board's build before and after the lockup and is added to the shift a landmark already has
+ * (e2e/board-moves.ts).
+ *  - The heading is 19.7px wider (the lean's reach over its height); it is 5.6px shorter (the display role's 0.95 leading for the board's 1); it is drawn in the high text color.
+ *  - What the head holds under the title and what follows it stands about 35px lower: the slab holds the title's line with 0.3em of room above and below it (33.6px at the display size), because the contrast measurement reads a line as its font's content area and the slab holds all of it.
+ */
+const LOCKUP: Moves = {
+  title: { width: 19.7, height: -5.6, color: TEXT_HI },
+  lead: { y: 30.6 },
+  'email-label': { y: 33.6 },
+  email: { y: 33.0 },
+  'invite-label': { y: 31.0 },
+  invite: { y: 35.4 },
+  'invite-note': { y: 35.4 },
+  ack: { y: 37.4 },
+  'ack-line': { y: 37.4 },
+  'ack-note': { y: 37.4 },
+  send: { y: 37.4 },
+  'back-heading': { y: 30.6 },
+  'back-text': { y: 35.0 },
+  'sign-in': { y: 33.0 },
+  'stuck-heading': { y: 33.0 },
+  'stuck-text': { y: 37.4 },
+  reach: { y: 37.4 },
+};
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);

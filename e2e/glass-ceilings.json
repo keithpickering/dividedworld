@@ -4,10 +4,28 @@
       "hud": {
         "recipe": "hud",
         "calmAll": false,
-        "worst": 0.2161,
-        "calmedWorst": 0.0196,
-        "narrowWorst": 0.2492,
-        "narrowCalmedWorst": 0.0136,
+        "worst": 0.1705,
+        "calmedWorst": 0.0195,
+        "narrowWorst": 0.1228,
+        "narrowCalmedWorst": 0.0122,
+        "panes": {
+          "pane": {
+            "worst": 0.0334,
+            "solidWorst": 0.0178
+          },
+          "bar": {
+            "worst": 0.0324,
+            "solidWorst": 0.0178
+          },
+          "slab": {
+            "worst": 0.1667,
+            "solidWorst": 0.0178
+          },
+          "control": {
+            "worst": 0.033,
+            "solidWorst": 0.0178
+          }
+        },
         "tokens": {
           "--kb-glass-text": {
             "body": 0.152,
@@ -63,10 +81,28 @@
       "hand": {
         "recipe": "cards",
         "calmAll": false,
-        "worst": 0.1933,
-        "calmedWorst": 0.0141,
-        "narrowWorst": 0.2108,
-        "narrowCalmedWorst": 0.0127,
+        "worst": 0.1095,
+        "calmedWorst": 0.014,
+        "narrowWorst": 0.1324,
+        "narrowCalmedWorst": 0.0124,
+        "panes": {
+          "pane": {
+            "worst": 0.028,
+            "solidWorst": 0.016
+          },
+          "bar": {
+            "worst": 0.027,
+            "solidWorst": 0.016
+          },
+          "slab": {
+            "worst": 0.1356,
+            "solidWorst": 0.016
+          },
+          "control": {
+            "worst": 0.0277,
+            "solidWorst": 0.016
+          }
+        },
         "tokens": {
           "--kb-glass-text": {
             "body": 0.152,
@@ -122,10 +158,28 @@
       "play": {
         "recipe": "cards",
         "calmAll": false,
-        "worst": 0.1933,
-        "calmedWorst": 0.0141,
-        "narrowWorst": 0.2108,
-        "narrowCalmedWorst": 0.0127,
+        "worst": 0.1095,
+        "calmedWorst": 0.014,
+        "narrowWorst": 0.1324,
+        "narrowCalmedWorst": 0.0124,
+        "panes": {
+          "pane": {
+            "worst": 0.028,
+            "solidWorst": 0.016
+          },
+          "bar": {
+            "worst": 0.027,
+            "solidWorst": 0.016
+          },
+          "slab": {
+            "worst": 0.1356,
+            "solidWorst": 0.016
+          },
+          "control": {
+            "worst": 0.0277,
+            "solidWorst": 0.016
+          }
+        },
         "tokens": {
           "--kb-glass-text": {
             "body": 0.152,
@@ -181,8 +235,26 @@
       "react": {
         "recipe": "react",
         "calmAll": false,
-        "worst": 0.0875,
-        "calmedWorst": 0.0053,
+        "worst": 0.0361,
+        "calmedWorst": 0.0038,
+        "panes": {
+          "pane": {
+            "worst": 0.0187,
+            "solidWorst": 0.0134
+          },
+          "bar": {
+            "worst": 0.018,
+            "solidWorst": 0.0134
+          },
+          "slab": {
+            "worst": 0.0606,
+            "solidWorst": 0.0134
+          },
+          "control": {
+            "worst": 0.0186,
+            "solidWorst": 0.0134
+          }
+        },
         "tokens": {
           "--kb-glass-text": {
             "body": 0.152,
@@ -259,8 +331,28 @@
       "turn": {
         "recipe": "turn",
         "calmAll": false,
-        "worst": 0.1167,
-        "calmedWorst": 0.0079,
+        "worst": 0.0745,
+        "calmedWorst": 0.0078,
+        "narrowWorst": 0.0565,
+        "narrowCalmedWorst": 0.0059,
+        "panes": {
+          "pane": {
+            "worst": 0.0246,
+            "solidWorst": 0.0152
+          },
+          "bar": {
+            "worst": 0.0238,
+            "solidWorst": 0.0152
+          },
+          "slab": {
+            "worst": 0.0974,
+            "solidWorst": 0.0152
+          },
+          "control": {
+            "worst": 0.0243,
+            "solidWorst": 0.0152
+          }
+        },
         "tokens": {
           "--kb-glass-text": {
             "body": 0.152,
@@ -337,8 +429,28 @@
       "effect": {
         "recipe": "effect",
         "calmAll": false,
-        "worst": 0.1032,
-        "calmedWorst": 0.0094,
+        "worst": 0.1025,
+        "calmedWorst": 0.0076,
+        "narrowWorst": 0.0857,
+        "narrowCalmedWorst": 0.0065,
+        "panes": {
+          "pane": {
+            "worst": 0.0284,
+            "solidWorst": 0.0165
+          },
+          "bar": {
+            "worst": 0.0276,
+            "solidWorst": 0.0165
+          },
+          "slab": {
+            "worst": 0.1202,
+            "solidWorst": 0.0165
+          },
+          "control": {
+            "worst": 0.0279,
+            "solidWorst": 0.0165
+          }
+        },
         "tokens": {
           "--kb-glass-text": {
             "body": 0.152,
@@ -394,8 +506,28 @@
       "vending": {
         "recipe": "vending",
         "calmAll": false,
-        "worst": 0.2297,
-        "calmedWorst": 0.0145,
+        "worst": 0.1242,
+        "calmedWorst": 0.0144,
+        "narrowWorst": 0.1118,
+        "narrowCalmedWorst": 0.0105,
+        "panes": {
+          "pane": {
+            "worst": 0.0281,
+            "solidWorst": 0.016
+          },
+          "bar": {
+            "worst": 0.0271,
+            "solidWorst": 0.016
+          },
+          "slab": {
+            "worst": 0.134,
+            "solidWorst": 0.016
+          },
+          "control": {
+            "worst": 0.0278,
+            "solidWorst": 0.016
+          }
+        },
         "tokens": {
           "--kb-glass-text": {
             "body": 0.152,
@@ -451,8 +583,28 @@
       "characters": {
         "recipe": "characters",
         "calmAll": false,
-        "worst": 0.196,
+        "worst": 0.1002,
         "calmedWorst": 0.011,
+        "narrowWorst": 0.0839,
+        "narrowCalmedWorst": 0.0081,
+        "panes": {
+          "pane": {
+            "worst": 0.0268,
+            "solidWorst": 0.0159
+          },
+          "bar": {
+            "worst": 0.0259,
+            "solidWorst": 0.0159
+          },
+          "slab": {
+            "worst": 0.1185,
+            "solidWorst": 0.0159
+          },
+          "control": {
+            "worst": 0.0267,
+            "solidWorst": 0.0159
+          }
+        },
         "tokens": {
           "--kb-glass-text": {
             "body": 0.152,
@@ -508,8 +660,28 @@
       "rankings": {
         "recipe": "page",
         "calmAll": false,
-        "worst": 0.231,
+        "worst": 0.1067,
         "calmedWorst": 0.0126,
+        "narrowWorst": 0.0966,
+        "narrowCalmedWorst": 0.0095,
+        "panes": {
+          "pane": {
+            "worst": 0.0261,
+            "solidWorst": 0.0158
+          },
+          "bar": {
+            "worst": 0.0252,
+            "solidWorst": 0.0158
+          },
+          "slab": {
+            "worst": 0.117,
+            "solidWorst": 0.0158
+          },
+          "control": {
+            "worst": 0.0262,
+            "solidWorst": 0.0158
+          }
+        },
         "tokens": {
           "--kb-glass-text": {
             "body": 0.152,
@@ -565,8 +737,28 @@
       "log": {
         "recipe": "page",
         "calmAll": false,
-        "worst": 0.231,
+        "worst": 0.1067,
         "calmedWorst": 0.0126,
+        "narrowWorst": 0.0966,
+        "narrowCalmedWorst": 0.0095,
+        "panes": {
+          "pane": {
+            "worst": 0.0261,
+            "solidWorst": 0.0158
+          },
+          "bar": {
+            "worst": 0.0252,
+            "solidWorst": 0.0158
+          },
+          "slab": {
+            "worst": 0.117,
+            "solidWorst": 0.0158
+          },
+          "control": {
+            "worst": 0.0262,
+            "solidWorst": 0.0158
+          }
+        },
         "tokens": {
           "--kb-glass-text": {
             "body": 0.152,
@@ -622,8 +814,28 @@
       "settings": {
         "recipe": "page",
         "calmAll": false,
-        "worst": 0.231,
+        "worst": 0.1067,
         "calmedWorst": 0.0126,
+        "narrowWorst": 0.0966,
+        "narrowCalmedWorst": 0.0095,
+        "panes": {
+          "pane": {
+            "worst": 0.0261,
+            "solidWorst": 0.0158
+          },
+          "bar": {
+            "worst": 0.0252,
+            "solidWorst": 0.0158
+          },
+          "slab": {
+            "worst": 0.117,
+            "solidWorst": 0.0158
+          },
+          "control": {
+            "worst": 0.0262,
+            "solidWorst": 0.0158
+          }
+        },
         "tokens": {
           "--kb-glass-text": {
             "body": 0.152,
@@ -679,8 +891,28 @@
       "account": {
         "recipe": "page",
         "calmAll": false,
-        "worst": 0.231,
+        "worst": 0.1067,
         "calmedWorst": 0.0126,
+        "narrowWorst": 0.0966,
+        "narrowCalmedWorst": 0.0095,
+        "panes": {
+          "pane": {
+            "worst": 0.0261,
+            "solidWorst": 0.0158
+          },
+          "bar": {
+            "worst": 0.0252,
+            "solidWorst": 0.0158
+          },
+          "slab": {
+            "worst": 0.117,
+            "solidWorst": 0.0158
+          },
+          "control": {
+            "worst": 0.0262,
+            "solidWorst": 0.0158
+          }
+        },
         "tokens": {
           "--kb-glass-text": {
             "body": 0.152,
@@ -736,8 +968,28 @@
       "settlement": {
         "recipe": "settlement",
         "calmAll": false,
-        "worst": 0.2454,
-        "calmedWorst": 0.0149,
+        "worst": 0.1193,
+        "calmedWorst": 0.0148,
+        "narrowWorst": 0.1092,
+        "narrowCalmedWorst": 0.0112,
+        "panes": {
+          "pane": {
+            "worst": 0.028,
+            "solidWorst": 0.0162
+          },
+          "bar": {
+            "worst": 0.027,
+            "solidWorst": 0.0162
+          },
+          "slab": {
+            "worst": 0.1304,
+            "solidWorst": 0.0162
+          },
+          "control": {
+            "worst": 0.0279,
+            "solidWorst": 0.0162
+          }
+        },
         "tokens": {
           "--kb-glass-text": {
             "body": 0.152,

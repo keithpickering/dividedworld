@@ -14,6 +14,7 @@ import type { Character } from '../data/api.ts';
 import { LoadedThread } from '../loaded.tsx';
 import type { World } from '../story.tsx';
 import { Postbit } from './Postbit.tsx';
+import { storyWork } from '../story-moves.ts';
 
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 10, 4, 20, 0);
@@ -65,13 +66,13 @@ const world: World = (fake, instance) => {
   fake.seed.award(pipewrench, 'hardcore-belt', { at: NOV(2), by: 'boss' });
   const demand = fake.seed.award(drBones, 'met-the-bosss-demand', { at: OCT(14), by: 'demand' });
   fake.signInAs(wrench);
-  void fake.setOutfit(pipewrench, PIPEWRENCH);
-  void fake.setProfile(pipewrench, 'Professional Wrench', '', instance.pipStyles[0]?.key ?? 'default');
-  void fake.showTrophies(pipewrench, [champion, pet, month]);
+  void storyWork(fake.setOutfit(pipewrench, PIPEWRENCH));
+  void storyWork(fake.setProfile(pipewrench, 'Professional Wrench', '', instance.pipStyles[0]?.key ?? 'default'));
+  void storyWork(fake.showTrophies(pipewrench, [champion, pet, month]));
   fake.signInAs(bones);
-  void fake.setOutfit(drBones, BONES);
-  void fake.setProfile(drBones, 'no relation', '', instance.pipStyles[0]?.key ?? 'default');
-  void fake.showTrophies(drBones, [demand]);
+  void storyWork(fake.setOutfit(drBones, BONES));
+  void storyWork(fake.setProfile(drBones, 'no relation', '', instance.pipStyles[0]?.key ?? 'default'));
+  void storyWork(fake.showTrophies(drBones, [demand]));
   fake.signInAs(reader);
 };
 
@@ -90,13 +91,13 @@ function PostbitStory() {
   const { api } = useKayfa();
   const [id, setId] = useState<string | null>(null);
   useEffect(() => {
-    void (async () => {
+    void storyWork((async () => {
       for (const board of await api.boards()) {
         const found = (await api.threads(board.id, { offset: 0, limit: 50 })).threads.find((t) => t.title === 'official hat thread v2');
         if (found) { setId(found.id); return; }
       }
       setId('missing');
-    })();
+    })());
   }, [api]);
   if (id === 'missing') return <p role="alert">The story's world has no hat thread.</p>;
   return id ? <><LoadedThread thread={id} /><Band /></> : <div aria-busy="true" />;
