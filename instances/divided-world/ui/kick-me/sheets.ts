@@ -196,7 +196,7 @@ export function makeFramePainter(deps: FramePainterDeps) {
       evict();
       return url;
     }).finally(() => { inflight.delete(key); });
-    queue = job.catch(() => null); // the next job runs whatever became of this one
+    queue = job.catch(() => null); // paint answers null on any failure, so this never fires today: kept so a later paint that throws cannot wedge the queue
     inflight.set(key, job);
     return job;
   }

@@ -151,3 +151,32 @@ test('paintSheet draws splotches and prints over a copy and leaves the art alone
   assert.equal(out[0], 200); // clear of it
   assert.equal(out[3], 200); // alpha is the sheet's, untouched
 });
+
+test("rest's frame i is wrapped from a sheet with exactly the first i prints", async () => {
+  const BARE = 200 * 800 * 360 * 4;
+  const f = fakes({ loadArt: async (name) => name === 'sheet' ? solid(800, 360, 200) : name === 'grain' ? solid(2, 2, 255) : solid(name === 'soles' ? 300 : 60, name === 'soles' ? 270 : 10, 255) });
+  const t = makeFramePainter({ ...f.deps, manifest: async () => ({ ...(await f.deps.manifest()), sprites: { soles: { cell: { w: 100, h: 270 } }, splotches: { cell: { w: 10, h: 10 } } } }) });
+  await t.signFrames('p', 0, 0, 'rest');
+  const sums = f.wraps.map((w) => w[0]!);
+  assert.equal(sums.length, 4);
+  assert.equal(sums[0], BARE); // no prints: the bare cardboard
+  assert.ok(sums[1]! < sums[0]!); // each frame adds one print
+  assert.ok(sums[2]! < sums[1]!);
+  assert.ok(sums[3]! < sums[2]!);
+});
+
+test('a print lies over a splotch under it: splotches are painted first', () => {
+  const art = { sheet: solid(40, 40, 200), soles: solid(30, 30, 255), splotches: solid(40, 10, 255), grain: solid(2, 2, 255) };
+  const cells = { soles: { w: 10, h: 30 }, splotches: { w: 10, h: 10 } };
+  const out = paintSheet(art, cells, [{ x: 20, y: 20, angle: 0, scale: 3, index: 0, color: '#ffffff', alpha: 1 }], [{ x: 20, y: 20, angle: 0, scale: 1, sole: 0, grain: { x: 0, y: 0 }, drag: { dx: 0, dy: 0 }, grit: [], mud: '#000000' }]);
+  assert.ok(out[(20 * 40 + 20) * 4]! < 100); // the mud, not the white dirt, is on top
+});
+
+test('a wrap that throws answers null, and the next job still answers', async () => {
+  let boom = true;
+  const f = fakes();
+  const t = makeFramePainter({ ...f.deps, wrap: () => { if (boom) throw new Error('wrap'); return new Uint8ClampedArray(8); } });
+  assert.equal(await t.signFrames('p', 1, 0, 'kick1'), null);
+  boom = false;
+  assert.equal(typeof (await t.signFrames('q', 1, 0, 'kick1')), 'string');
+});
