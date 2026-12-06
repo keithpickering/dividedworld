@@ -90,6 +90,14 @@ describe('splashPlugin', () => {
     expect(css).toContain('.kb-splash-meter');
   });
 
+  test("the throbber box's color is the engine's --kb-tb-throbber-bg, not a literal of the plugin's", async () => {
+    const tokens = fs.readFileSync(path.join(__dirname, '../engine/ui/tokens.css'), 'utf8');
+    const want = themeBlocks(tokens).root.get('--kb-tb-throbber-bg');
+    expect(want).toBeTruthy();
+    const { css } = await built(LIGHT);
+    expect(css).toContain(`--kb-splash-throbber-bg: ${want};`);
+  });
+
   test('a light-only theme writes no dark block', async () => {
     const { css } = await built(LIGHT);
     expect(css).toMatch(/--kb-splash-page-bg:\s*#aa0001/u);

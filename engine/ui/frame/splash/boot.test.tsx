@@ -75,12 +75,14 @@ describe('colors', () => {
     expect(prop('--kb-splash-rem')).toBe('24px');
   });
 
-  it('sets 16px for a record saved before the size was, and nothing when no record applies', () => {
+  it('sets 16px for a record saved before the size was, and the size and motion even when the colors do not apply', () => {
     boot({}, stored());
     expect(prop('--kb-splash-rem')).toBe('16px');
     root().removeAttribute('style');
-    boot({ dark: true }, stored({ rem: 24 }));
-    expect(prop('--kb-splash-rem')).toBe('');
+    boot({ dark: true }, stored({ rem: 24, motion: 'reduce' }));
+    expect(prop('--kb-splash-page-bg')).toBe('');
+    expect(prop('--kb-splash-rem')).toBe('24px');
+    expect(root().getAttribute('data-kb-motion')).toBe('reduce');
   });
 
   it('leaves data-kb-motion alone when motion is null', () => {
@@ -143,6 +145,21 @@ describe('the zone pane', () => {
     online(true);
     boot();
     expect(zone()).toBe('Internet');
+  });
+
+  it('waits for the document: the pane is not parsed yet when the script runs, and is told once DOMContentLoaded fires', () => {
+    online(false);
+    document.body.innerHTML = MARKUP;
+    Object.defineProperty(document, 'readyState', { value: 'loading', configurable: true });
+    try {
+      boot();
+      document.body.insertAdjacentHTML('beforeend', '<span class="kb-splash-tb-zone"><span id="kb-splash-tb-zone-text">Internet</span></span>');
+      expect(zone()).toBe('Internet');
+      document.dispatchEvent(new Event('DOMContentLoaded'));
+      expect(zone()).toBe('Working Offline');
+    } finally {
+      delete (document as unknown as Record<string, unknown>).readyState;
+    }
   });
 
   it('does not throw when the page has no zone pane (the centered meter)', () => {

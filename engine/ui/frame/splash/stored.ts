@@ -39,6 +39,11 @@ export const DEFAULT_REM = 16;
 const MIN_REM = 8;
 const MAX_REM = 96;
 
+/** A root font size as the record holds it: the number if it is a usable size, else the default. The writer and the reader share it. */
+export function remOf(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= MIN_REM && value <= MAX_REM ? value : DEFAULT_REM;
+}
+
 /**
  * A plain color and nothing else, so a stored value is never put on the page as a url(), a var() or an expression.
  * The list is the forms a browser serializes a resolved color in, which is what the engine stores (getComputedStyle,
@@ -73,6 +78,6 @@ export function parseStored(text: string | null): Stored | null {
     if (typeof value !== 'string' || value.length > MAX_LENGTH || !PLAIN_COLOR.test(value.trim())) return null;
     tokens[name] = value.trim();
   }
-  const rem = typeof o.rem === 'number' && Number.isFinite(o.rem) && o.rem >= MIN_REM && o.rem <= MAX_REM ? o.rem : DEFAULT_REM;
+  const rem = remOf(o.rem);
   return { v: 1, mode: o.mode, fixed: o.fixed, motion: o.motion, tokens, rem };
 }

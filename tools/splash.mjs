@@ -105,9 +105,11 @@ async function styleSource(fallbackTheme, strip) {
   const lines = (values, names) => names.map((t) => `  --kb-splash-${t.slice('--kb-'.length)}: ${values[t]};`).join('\n');
   let css = `:root {\n${lines(base, tokens)}\n${Object.entries(PLAIN).map(([own, theme]) => `  ${own}: ${base[theme]};`).join('\n')}\n}\n`;
   if (preview.light && preview.dark) css += `@media (prefers-color-scheme: dark) {\n  :root {\n${lines(preview.dark, tokens).replace(/^/gmu, '  ')}\n  }\n}\n`;
-  /* Not themed and not saved: the throbber's box is black in every theme (throbber.css), and its picture is the instance's. */
+  /* Not themed and not saved: the throbber's box takes the engine's own color (--kb-tb-throbber-bg, black in every theme), and its picture is the instance's. */
   const throbber = strip ? `url(${JSON.stringify(strip.url)})` : 'none';
-  css += `:root {\n  --kb-splash-throbber-bg: #000;\n  --kb-splash-throbber: ${throbber};\n  --kb-splash-throbber-frames: ${strip ? strip.frames : 1};\n}\n`;
+  const throbberBg = engine.root.get('--kb-tb-throbber-bg');
+  if (!throbberBg) throw new Error(`${TOKENS_CSS}: --kb-tb-throbber-bg is not set on :root`);
+  css += `:root {\n  --kb-splash-throbber-bg: ${throbberBg};\n  --kb-splash-throbber: ${throbber};\n  --kb-splash-throbber-frames: ${strip ? strip.frames : 1};\n}\n`;
   return { text: css + '\n' + fs.readFileSync(CSS_FILE, 'utf8'), files: [...files, fallbackTheme, TOKENS_CSS, CSS_FILE] };
 }
 

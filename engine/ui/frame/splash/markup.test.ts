@@ -75,3 +75,20 @@ describe('splash.css', () => {
     assert.match(css, /html:has\(#kb-splash\)/u);
   });
 });
+
+describe('the icons\' colors', () => {
+  /* The splash cannot read the app's tokens, so its SVGs carry the 2003 values as literals; this keeps them the tokens' values. */
+  const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8');
+  const tokens = new Map([...read('../../tokens.css').matchAll(/^\s*(--kb-tb-[a-z-]+):\s*(#[0-9a-f]{3,8})\s*;/gimu)].map((m) => [m[1]!, m[2]!.toLowerCase()]));
+  const used = new Set([...read('../Toolbar.tsx').matchAll(/var\((--kb-tb-[a-z-]+)\)/gu), ...read('../Throbber.tsx').matchAll(/var\((--kb-tb-[a-z-]+)\)/gu)].map((m) => m[1]!));
+  const drawn = (html: string) => new Set([...html.matchAll(/(?:fill|stroke)="(#[0-9a-f]{3,8})"/giu)].map((m) => m[1]!.toLowerCase()));
+
+  test('the tokens the icons use are all set to a hex in tokens.css', () => {
+    assert.ok(used.size > 10);
+    for (const name of used) assert.ok(tokens.has(name), `${name} is not a hex token`);
+  });
+  test('every color the splash draws is the value of a --kb-tb-* token the toolbar uses, and each such token is drawn', () => {
+    const want = new Set([...used].map((n) => tokens.get(n)!));
+    assert.deepEqual([...drawn(splashHtml(true))].sort(), [...want].sort());
+  });
+});

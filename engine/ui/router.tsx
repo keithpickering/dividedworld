@@ -773,19 +773,21 @@ export function useStop(): Router['stop'] {
   return useRouter().stop;
 }
 
-/** Tells the router whose session this is: a change empties every prefetch and every cached page. */
-export function useRouterAccount(id: string | null): void {
+/**
+ * Tells the router whose session this is: a change empties every prefetch and every cached page. `undefined` is a session not yet
+ * known, which is told as no account and clears nothing; `null` is a session that resolved signed out.
+ */
+export function useRouterAccount(id: string | null | undefined): void {
   const { setAccount } = useRouter();
-  const before = useRef<string | null>(null);
   useLayoutEffect(() => {
-    /* Sign-out: what this device kept for the last player (recent pages, the splash's board flag) goes with them. */
-    if (before.current !== null && id === null) {
+    /* Settled signed out, by the player's sign-out or by a session that expired while no tab was open: what this device kept for the last
+     * player (recent pages, the splash's board flag) goes, so the next visitor is handed neither pages nor the toolbar's splash. */
+    if (id === null) {
       const storage = safeStorage();
       clearRecent(storage);
       try { storage?.removeItem(SPLASH_BOARD_KEY); } catch { /* storage refused */ }
     }
-    before.current = id;
-    setAccount(id);
+    setAccount(id ?? null);
   }, [id, setAccount]);
 }
 

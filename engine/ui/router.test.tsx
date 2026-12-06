@@ -322,14 +322,14 @@ function Probe() {
 }
 function Index() { log.push(`index@${useLocation().path}`); return <p>index screen</p>; }
 
-function mount(load: Route['load'], { account = null as string | null, path = '/' } = {}) {
+function mount(load: Route['load'], { account = null as string | null, path = '/', known = true } = {}) {
   const routes: Route[] = [
     { path: '/', render: () => <Index /> },
     { path: '/t/:id', load, key: (p) => p.id!, render: (p, doc) => <p>thread {p.id}: {String(doc)}</p> },
     { path: '/plain/:id', render: (p) => <p>plain {p.id}</p> },
   ];
   window.history.replaceState(null, '', path);
-  function Account({ id }: { id: string | null }) { useRouterAccount(id); return null; }
+  function Account({ id }: { id: string | null }) { useRouterAccount(known ? id : undefined); return null; }
   let setAccount: (id: string | null) => void = () => undefined;
   function Shell() {
     const [id, set] = useState(account);
@@ -776,9 +776,19 @@ describe('an account change while a page is shown or opening', () => {
       expect(localStorage.getItem('kb-keep')).toBe('1');
     });
     test('the first account and a change between accounts clear nothing', () => {
-      const view = mount(manualLoader().load, { account: null });
-      view.setAccount('p1');
+      const view = mount(manualLoader().load, { account: 'p1' });
       view.setAccount('p2');
+      expect(localStorage.getItem('kb-recent')).toBe('1');
+      expect(localStorage.getItem('kb-splash-board')).toBe('1');
+    });
+    test('a session that resolves signed out on load (it expired while the tab was closed) clears both, and nothing else', () => {
+      mount(manualLoader().load, { account: null });
+      expect(localStorage.getItem('kb-recent')).toBeNull();
+      expect(localStorage.getItem('kb-splash-board')).toBeNull();
+      expect(localStorage.getItem('kb-keep')).toBe('1');
+    });
+    test('while the session is still unknown (the hook is given undefined) nothing is cleared', () => {
+      mount(manualLoader().load, { account: null, known: false });
       expect(localStorage.getItem('kb-recent')).toBe('1');
       expect(localStorage.getItem('kb-splash-board')).toBe('1');
     });

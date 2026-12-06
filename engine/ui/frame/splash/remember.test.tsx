@@ -87,6 +87,15 @@ describe('remembering the splash colors', () => {
     expect(parseStored(storage.getItem(SPLASH_KEY))?.rem).toBe(16);
   });
 
+  test('a root size parseStored would refuse is written as the 16 it would read back', () => {
+    const storage = memory();
+    document.documentElement.style.fontSize = '200px';
+    try {
+      rememberSplash(document, appearance, storage, false);
+      expect(JSON.parse(storage.getItem(SPLASH_KEY)!).rem).toBe(16);
+    } finally { document.documentElement.style.removeProperty('font-size'); }
+  });
+
   test('what it writes, parseStored reads back equal', () => {
     const storage = memory();
     rememberSplash(document, { ...appearance, mode: 'light', motion: 'full' }, storage, true);
