@@ -5,9 +5,10 @@
  * Vitest's own BaseSequencer hashes only a file's path, so the eight projects that run web/a11y.test.tsx (the story
  * sweep, the longest file by far) all hash alike and land in one shard, and the other shards get none of it. This one
  * sorts the files by project name and path, a key that is the same on every machine and in every shard's job, and
- * deals them round-robin: file number k of the sorted list goes to shard k mod n. Equal paths in different projects
- * sit side by side, so the sweep's parts spread across the shards, and a file added later falls into the list in
- * sorted order and lands in exactly one shard with nothing edited. tools/test-vitest-shards.mjs holds both.
+ * deals them round-robin: file number k of the sorted list goes to shard k mod n. The sweep's projects have
+ * consecutive names and one file each, so its parts sort next to each other and spread across the shards, and a file
+ * added later falls into the list in sorted order and lands in exactly one shard with nothing edited.
+ * tools/test-vitest-shards.mjs holds both.
  */
 import { BaseSequencer } from 'vitest/node';
 import type { TestSpecification } from 'vitest/node';
