@@ -5,17 +5,21 @@
  * `as="tablist"` is a WAI-ARIA tab list: its items are `role="tab"` with `aria-selected`, one tab stop (a roving tabindex, on the current
  * item, or the first where none is current), and the arrow keys along the row's direction (Left and Right across, Up and Down down), Home and
  * End, wrapping, selecting as they move (automatic activation) and moving focus with the selection. A key that selects calls `onSelect(id)`;
- * where the caller gave none and the item has `to`, it goes to `to`, replacing the history entry as a tab change does, so a row of
- * links is a tablist by itself. A modified key is the browser's. The caller draws the panel (`role="tabpanel"`) and, to tie it to the row,
+ * where the item has `to`, it also goes to `to`, replacing the history entry as a tab change does, so a row of links is a tablist by itself and a
+ * key does what a press of the same tab does: it calls `onSelect` and navigates, and the tab it chose waits as a pressed one does (the load a
+ * later key begins takes the earlier one's place, so a run of arrow presses leaves one load out). Across, the left and right keys follow the row's
+ * own direction: in a right-to-left row Left is forward. A modified key is the browser's. The caller draws the panel (`role="tabpanel"`) and, to tie it to the row,
  * gives the row an `id`: each tab then carries `tabsTabId(id, item.id)` and `aria-controls` of `tabsPanelId(id)`.
  *
  * `as="nav"` is a navigation landmark of links, the current one `aria-current="page"`; no key is the row's and every link is a tab stop, as on
  * any list of links.
  *
  * A tab is the `control` pane's face, skewed, its label upright (tabs.css); the current one takes the neon text color and a bar, never a
- * fill, and any tab is lit by the lit state parts.css draws on `.kb-glass-lit` (the light writes its place, light.ts reads `.kb-glass-tab`).
+ * fill. The bar is an element of its own in the tab (`kb-glass-tab-bar`, in the tab's own ink), not a shadow: a shadow is dropped by forced
+ * colors and cleared by the lit state, and the current tab, which the row's tab stop lands on first, must keep its mark under focus. Any tab is lit by the lit state parts.css draws on `.kb-glass-lit` (the light writes its place, light.ts reads `.kb-glass-tab`).
  * A link tab waits as a button does: its label gives way to the spinner at its own width while the load it started is out.
- * On the phone layout a row that does not fit scrolls sideways with the current tab in view, fading at the edge where more wait.
+ * On the phone layout a row that does not fit scrolls sideways with the current tab in view, clear of the fade at the edge where more wait. The
+ * row alone scrolls: never the page, which a scroll into view would move to the row's height as well.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { motionReduced } from '../appearance.ts';
@@ -53,7 +57,10 @@ export const tabsPanelId = (id: string) => `${id}-panel`;
 
 type Fade = 'none' | 'start' | 'end' | 'both';
 
-function Tab({ item, role, current, rove, base, onSelect, onKeyDown }: {
+/** How wide the edge fade is where the stylesheet gives none (tabs.css names it once, `--kb-tabs-fade`). */
+const FADE_PX = 40;
+
+function Tab({ item, role, current, rove, base, onSelect, onKeyDown, activators }: {
   readonly item: TabItem;
   readonly role: 'tab' | undefined;
   readonly current: boolean;
@@ -61,19 +68,35 @@ function Tab({ item, role, current, rove, base, onSelect, onKeyDown }: {
   readonly base: string | undefined;
   readonly onSelect: ((id: string) => void) | undefined;
   readonly onKeyDown: ((e: KeyboardEvent<HTMLElement>, id: string) => void) | undefined;
+  readonly activators: { readonly current: Map<string, () => void> };
 }) {
   const link = item.to !== undefined;
+  const navigate = useNavigate();
   const { source, pending } = usePendingControl(link);
+  /* What choosing this tab does, whoever chose it: a key (Tabs) and a press (below) both tell the caller, and a link tab's load waits as a pressed one does. */
+  useLayoutEffect(() => {
+    activators.current.set(item.id, () => {
+      if (pending) return;
+      onSelect?.(item.id);
+      if (item.to !== undefined) navigate(item.to, { replace: true, source });
+    });
+    return () => { activators.current.delete(item.id); };
+  });
   const marks = {
     className: 'kb-glass-tab kb-glass-lit kb-glass-skew',
     'data-kb-tab': item.id,
     ...(role === 'tab'
-      ? { role, 'aria-selected': current, tabIndex: rove ? 0 : -1, ...(base !== undefined ? { id: tabsTabId(base, item.id), 'aria-controls': tabsPanelId(base) } : {}) }
+      ? { role, 'aria-selected': current, tabIndex: rove ? 0 : -1, ...(base !== undefined ? { id: tabsTabId(base, item.id), ...(current ? { 'aria-controls': tabsPanelId(base) } : {}) } : {}) }
       : { 'aria-current': current ? ('page' as const) : undefined }),
     ...(pending ? { 'aria-busy': true as const, 'data-kb-pending': '' } : {}),
     ...(onKeyDown ? { onKeyDown: (e: KeyboardEvent<HTMLElement>) => onKeyDown(e, item.id) } : {}),
   };
-  const face = <span className="kb-glass-upright"><span className="kb-glass-label">{item.label}</span><Spinner /></span>;
+  const face = (
+    <>
+      <span className="kb-glass-upright"><span className="kb-glass-label">{item.label}</span><Spinner /></span>
+      {current ? <span className="kb-glass-tab-bar" aria-hidden="true" /> : null}
+    </>
+  );
   if (item.to !== undefined) {
     const press = (e: MouseEvent<HTMLAnchorElement>) => {
       if (pending) { e.preventDefault(); return; }
@@ -86,58 +109,96 @@ function Tab({ item, role, current, rove, base, onSelect, onKeyDown }: {
 
 export function Tabs({ as, label, direction = 'across', items, current, onSelect, id, className }: TabsProps) {
   const row = useRef<HTMLDivElement & HTMLElement>(null);
-  const navigate = useNavigate();
+  const activators = useRef(new Map<string, () => void>());
   const tablist = as === 'tablist';
   const [fade, setFade] = useState<Fade>('none');
   const rovingAt = items.some((i) => i.id === current) ? current : items[0]?.id;
+  /* What the row is made of, as far as its width goes: a change of words changes the row's scroll width without resizing the row. */
+  const made = items.map((i) => `${i.id}\u0000${i.label}`).join('\u0001');
 
   const select = (to: number) => {
     const item = items[to];
     if (!item) return;
-    if (onSelect) onSelect(item.id);
-    else if (item.to !== undefined) navigate(item.to, { replace: true });
     [...(row.current?.querySelectorAll<HTMLElement>('[data-kb-tab]') ?? [])].find((el) => el.dataset['kbTab'] === item.id)?.focus();
+    const activate = activators.current.get(item.id);
+    if (activate) activate(); else onSelect?.(item.id);
   };
   const keys = (e: KeyboardEvent<HTMLElement>, itemId: string) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || items.length === 0) return;
     const at = Math.max(0, items.findIndex((i) => i.id === itemId));
-    const [back, forward] = direction === 'down' ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight'];
+    /* Across, the row's own direction says which way is forward; a column runs down whatever the words' direction. */
+    const rtl = direction === 'across' && row.current !== null && getComputedStyle(row.current).direction === 'rtl';
+    const [back, forward] = direction === 'down' ? ['ArrowUp', 'ArrowDown'] : rtl ? ['ArrowRight', 'ArrowLeft'] : ['ArrowLeft', 'ArrowRight'];
     const to = e.key === forward ? (at + 1) % items.length : e.key === back ? (at + items.length - 1) % items.length : e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : -1;
     if (to < 0) return;
     e.preventDefault();
     select(to);
   };
 
-  /* Where the row does not fit, it scrolls sideways (the phone's: tabs.css) and fades at the edge where more wait. */
+  /*
+   * Where the row does not fit, it scrolls sideways (the phone's: tabs.css) and fades at the edge where more wait. The current tab is brought in by the
+   * row alone (`scrollTo` on it; a scroll into view would move every ancestor, the page included) and kept the fade's width clear of each edge, so
+   * it never lies under the fade. A row that already holds it clear is left where it is.
+   */
+  const wasMore = useRef(false);
+  const place = useCallback((behavior: ScrollBehavior) => {
+    const el = row.current;
+    if (!el || direction !== 'across') return;
+    const more = el.scrollWidth > el.clientWidth + 1;
+    if (!more) return;
+    const tab = [...el.querySelectorAll<HTMLElement>('[data-kb-tab]')].find((t) => t.getAttribute('aria-selected') === 'true' || t.getAttribute('aria-current') === 'page');
+    if (!tab) return;
+    const margin = parseFloat(getComputedStyle(el).getPropertyValue('--kb-tabs-fade')) || FADE_PX;
+    const r = el.getBoundingClientRect();
+    const t = tab.getBoundingClientRect();
+    const delta = t.left < r.left + margin ? t.left - (r.left + margin) : t.right > r.right - margin ? t.right - (r.right - margin) : 0;
+    if (delta === 0) return;
+    /* A row cannot scroll past its ends (a right-to-left one counts from zero down), so a target there is the end itself. */
+    const reach = el.scrollWidth - el.clientWidth;
+    const rtl = getComputedStyle(el).direction === 'rtl';
+    const left = Math.min(rtl ? 0 : reach, Math.max(rtl ? -reach : 0, el.scrollLeft + delta));
+    if (left !== el.scrollLeft) el.scrollTo({ left, behavior });
+  }, [direction]);
+  const placed = useRef(false);
+  useLayoutEffect(() => {
+    /* The first placement is at once, however motion is set; a later one eases unless the player has reduced motion. */
+    place(!placed.current || motionReduced() ? 'auto' : 'smooth');
+    placed.current = true;
+    const el = row.current;
+    wasMore.current = el !== null && el.scrollWidth > el.clientWidth + 1;
+  }, [place, current, made]);
   const read = useCallback(() => {
     const el = row.current;
     if (!el || direction !== 'across') return;
     const more = el.scrollWidth > el.clientWidth + 1;
+    /* A row that comes to overflow after it was drawn (the phone layout, a font, a wider text size) brings its current tab in as it did on mount. */
+    if (more && !wasMore.current) place('auto');
+    wasMore.current = more;
     const before = more && el.scrollLeft > 1;
     const after = more && el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
     const next: Fade = before && after ? 'both' : before ? 'start' : after ? 'end' : 'none';
     setFade((was) => (was === next ? was : next));
-  }, [direction]);
+  }, [direction, place]);
   useEffect(() => {
     const el = row.current;
     if (!el) return undefined;
-    read();
     el.addEventListener('scroll', read, { passive: true });
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(read) : null;
     watch?.observe(el);
     return () => { el.removeEventListener('scroll', read); watch?.disconnect(); };
-  }, [read, items.length]);
-  /* The current tab is in view where the row scrolls: at once under reduced motion. */
-  useLayoutEffect(() => {
+  }, [read]);
+  /* Read again when the tabs' words change, and as any tab changes its own width (a font arriving, a label that translates). */
+  useEffect(() => {
     const el = row.current;
-    if (!el || direction !== 'across' || el.scrollWidth <= el.clientWidth + 1) return;
-    [...el.querySelectorAll<HTMLElement>('[data-kb-tab]')]
-      .find((t) => t.getAttribute('aria-selected') === 'true' || t.getAttribute('aria-current') === 'page')
-      ?.scrollIntoView?.({ inline: 'nearest', block: 'nearest', behavior: motionReduced() ? 'auto' : 'smooth' });
-  }, [current, direction, items.length]);
+    read();
+    if (!el || typeof ResizeObserver !== 'function') return undefined;
+    const watch = new ResizeObserver(read);
+    for (const tab of el.children) watch.observe(tab);
+    return () => watch.disconnect();
+  }, [read, made]);
 
   const drawn = items.map((item) => (
-    <Tab key={item.id} item={item} role={tablist ? 'tab' : undefined} current={item.id === current} rove={item.id === rovingAt} base={id} onSelect={onSelect} onKeyDown={tablist ? keys : undefined} />
+    <Tab key={item.id} item={item} role={tablist ? 'tab' : undefined} current={item.id === current} rove={item.id === rovingAt} base={id} onSelect={onSelect} onKeyDown={tablist ? keys : undefined} activators={activators} />
   ));
   const cls = `kb-tabs${className ? ` ${className}` : ''}`;
   return tablist

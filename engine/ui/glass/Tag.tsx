@@ -4,17 +4,36 @@
  * is the instance's own fill and ink for that key, `--kb-glass-class-<key>-fill` and `-ink` (engine/ui/glass/apply.ts writes them from the
  * instance's classes, so the engine names no class: the key is the caller's); `outline` is the pane's edge and the text color.
  *
- * The chip is a span with no role: its words are read where it stands, in the line they belong to.
+ * A key the instance has written no colors for reads the outline tone's look: each property below names the key's own token and, where there is none,
+ * the outline's (no fill, the text color, the pane's edge for a ring), so the chip is never blank. A key that could not be part of a token's name
+ * (anything outside lowercase letters, digits and hyphens, which are the keys instances write) is the outline tone and says so in development.
+ *
+ * The chip is a span with no role: its words are read where it stands, in the line they belong to. Forced colors tells the tones apart by a
+ * system color and a ring (tabs.css).
  */
 import type { CSSProperties, ReactNode } from 'react';
 import './tabs.css';
 
 export type TagTone = 'yours' | 'outline' | { readonly class: string };
 
+/** What a class key may be: the shape of a token name's part, as the instances' keys are written. */
+const KEY = /^[a-z0-9-]+$/u;
+
 export function Tag({ tone, children, className }: { readonly tone: TagTone; readonly children?: ReactNode; readonly className?: string }) {
   const cls = `kb-glass-tag kb-glass-skew-tag${className ? ` ${className}` : ''}`;
   const face = <span className="kb-glass-upright">{children}</span>;
   if (typeof tone === 'string') return <span className={cls} data-kb-tone={tone}>{face}</span>;
-  const look = { '--kb-tag-fill': `var(--kb-glass-class-${tone.class}-fill)`, '--kb-tag-ink': `var(--kb-glass-class-${tone.class}-ink)` } as CSSProperties;
+  if (!KEY.test(tone.class)) {
+    if (import.meta.env.DEV) console.warn(`Tag: class key ${JSON.stringify(tone.class)} is not lowercase letters, digits and hyphens, so the chip is drawn as an outline.`);
+    return <span className={cls} data-kb-tone="outline">{face}</span>;
+  }
+  const fill = `--kb-glass-class-${tone.class}-fill`;
+  const look = {
+    '--kb-tag-fill': `var(${fill}, transparent)`,
+    '--kb-tag-ink': `var(--kb-glass-class-${tone.class}-ink, var(--kb-glass-text))`,
+    '--kb-tag-ring-hi': `var(${fill}, var(--kb-glass-edge-hi))`,
+    '--kb-tag-ring-lo': `var(${fill}, var(--kb-glass-edge-lo))`,
+    '--kb-tag-ring-warm': `var(${fill}, var(--kb-glass-edge-warm))`,
+  } as CSSProperties;
   return <span className={cls} data-kb-tone="class" style={look}>{face}</span>;
 }

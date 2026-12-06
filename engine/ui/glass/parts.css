@@ -353,6 +353,21 @@
   }
 }
 
+/*
+ * Forced colors, a lit tab that is the current one (tabs.css): its bar is the system highlight at rest, which is the lit fill's own color, so a lit one
+ * takes the highlight's text color and stays a mark on the fill. The lit state keeps the bar in every key; in the others it is the tab's ink (`currentColor`).
+ */
+@media (forced-colors: active) {
+  .kb-glass-lit:is(:focus-visible, :active) > .kb-glass-tab-bar {
+    background: HighlightText;
+  }
+  @media (hover: hover) {
+    .kb-glass-lit:is(:hover) > .kb-glass-tab-bar {
+      background: HighlightText;
+    }
+  }
+}
+
 /* A disabled control takes the neon edge on its dash and keeps its not-allowed cursor, so it reads as waiting, not as pressable. */
 .kb-glass-button:disabled:hover,
 .kb-glass-button[aria-disabled='true']:hover {

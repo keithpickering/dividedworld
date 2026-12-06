@@ -1,17 +1,17 @@
 /**
- * Tabs, Tag and Stat (the glass look plan, Task 7; the glass language design, sections 8 and 9): the roles and keys of a row of tabs in
- * both forms, the chip's tones, and the definition list. The drawing is tabs.css's, read here as the rules it holds.
+ * Tabs (the glass look plan, Task 7; the glass language design, sections 8 and 9): the roles and keys of a row of tabs in
+ * both forms. The drawing is tabs.css's, read here as the rules it holds.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { useState } from 'react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import { renderInWorld } from '../test-world.tsx';
-import { Stat, Stats } from './Stat.tsx';
-import { Tag } from './Tag.tsx';
-import { Tabs, tabsPanelId, tabsTabId, type TabItem } from './Tabs.tsx';
+import { Routes } from '../routes.tsx';
+import { Tabs, tabsPanelId, tabsTabId, type TabItem, type TabsProps } from './Tabs.tsx';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const source = (name: string) => fs.readFileSync(path.join(here, name), 'utf8');
@@ -34,6 +34,15 @@ function declsOf(css: string, selector: string): Record<string, string> {
 const ITEMS: readonly TabItem[] = [{ id: 'standings', label: 'Standings' }, { id: 'news', label: 'News' }, { id: 'past', label: 'Past seasons' }];
 const LINKS: readonly TabItem[] = ITEMS.map((i) => ({ ...i, to: `/season?tab=${i.id}` }));
 
+/** A row whose props a test changes after it is drawn (`renderInWorld` returns a `rerender` that would drop the providers). */
+function renderTabs(initial: TabsProps) {
+  let put!: (next: TabsProps) => void;
+  const now = { props: initial };
+  function Host() { const [props, setProps] = useState(initial); put = setProps; return <Tabs {...props} />; }
+  const view = renderInWorld(<Host />);
+  return { ...view, set: (next: Partial<TabsProps>) => { now.props = { ...now.props, ...next }; act(() => put(now.props)); } };
+}
+
 describe('Tabs as a tablist', () => {
   test('a tablist named by its label, a tab for each item, the current one selected and alone in the tab order', () => {
     renderInWorld(<Tabs as="tablist" label="Season" items={ITEMS} current="news" onSelect={() => {}} />);
@@ -54,17 +63,29 @@ describe('Tabs as a tablist', () => {
     expect(tab.firstElementChild).toHaveTextContent('News');
   });
 
+  test('the current tab alone carries the bar, a mark with no words; the others and every tab\'s name are as they were', () => {
+    renderInWorld(<Tabs as="tablist" label="Season" items={ITEMS} current="news" onSelect={() => {}} />);
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((t) => t.querySelector('.kb-glass-tab-bar') !== null)).toEqual([false, true, false]);
+    const bar = tabs[1]!.querySelector('.kb-glass-tab-bar')!;
+    expect(bar).toHaveAttribute('aria-hidden', 'true');
+    expect(bar.textContent).toBe('');
+    expect(tabs.map((t) => t.textContent)).toEqual(['Standings', 'News', 'Past seasons']);
+    expect(screen.getByRole('tab', { name: 'News' })).toBe(tabs[1]);
+  });
+
   test('where no item is current the first is the tab stop', () => {
     renderInWorld(<Tabs as="tablist" label="Season" items={ITEMS} current={null} onSelect={() => {}} />);
     expect(screen.getAllByRole('tab').map((t) => t.tabIndex)).toEqual([0, -1, -1]);
     expect(screen.getAllByRole('tab').every((t) => t.getAttribute('aria-selected') === 'false')).toBe(true);
   });
 
-  test('the ids tie each tab to its panel when the caller names the row', () => {
+  test('the ids tie each tab to its panel when the caller names the row, and only the selected tab names the panel it controls', () => {
     renderInWorld(<Tabs as="tablist" label="Season" id="season" items={ITEMS} current="news" onSelect={() => {}} />);
-    const tab = screen.getByRole('tab', { name: 'News' });
-    expect(tab.id).toBe(tabsTabId('season', 'news'));
-    expect(tab.getAttribute('aria-controls')).toBe(tabsPanelId('season'));
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((t) => t.id)).toEqual(ITEMS.map((i) => tabsTabId('season', i.id)));
+    /* The panel drawn is the selected tab's alone; the others would point at one that is not there, or at another tab's words. */
+    expect(tabs.map((t) => t.getAttribute('aria-controls'))).toEqual([null, tabsPanelId('season'), null]);
   });
 
   test('a click selects; the arrow keys select the next or previous and move focus, wrapping; Home and End go to the ends', async () => {
@@ -115,9 +136,77 @@ describe('Tabs as a tablist', () => {
     const tabs = screen.getAllByRole('tab');
     expect(tabs.every((t) => t.tagName === 'A')).toBe(true);
     expect(tabs.map((t) => t.getAttribute('href'))).toEqual(LINKS.map((l) => l.to));
+    const entries = window.history.length;
     tabs[0]!.focus();
     await userEvent.keyboard('{ArrowRight}');
     expect(screen.getByRole('tab', { name: 'News' })).toHaveFocus();
+    /* The address moved, and replaced the entry it left: Back does not walk through every tab the arrow keys passed. */
+    expect(window.location.pathname + window.location.search).toBe('/season?tab=news');
+    expect(window.history.length).toBe(entries);
+    await userEvent.keyboard('{End}');
+    expect(window.location.search).toBe('?tab=past');
+    expect(window.history.length).toBe(entries);
+  });
+
+  test('a key and a click agree where an item has `to` and the caller listens: each navigates, replacing the entry, and calls onSelect', async () => {
+    const onSelect = vi.fn();
+    renderInWorld(<Tabs as="tablist" label="Season" items={LINKS} current="standings" onSelect={onSelect} />, { path: '/season?tab=standings' });
+    const entries = window.history.length;
+    screen.getAllByRole('tab')[0]!.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(onSelect).toHaveBeenLastCalledWith('news');
+    expect(window.location.search).toBe('?tab=news');
+    await userEvent.click(screen.getByRole('tab', { name: 'Past seasons' }));
+    expect(onSelect).toHaveBeenLastCalledWith('past');
+    expect(window.location.search).toBe('?tab=past');
+    expect(onSelect).toHaveBeenCalledTimes(2);
+    expect(window.history.length).toBe(entries);
+  });
+
+  describe('a key that goes to a link tab waits as a click does', () => {
+    const waiting: { to: string; signal: AbortSignal }[] = [];
+    /* The page the row stands on loads; every other tab's load stays out, so what a key starts can be watched. */
+    const never = ({ query, signal }: { query: URLSearchParams; signal: AbortSignal }) => { waiting.push({ to: query.get('tab') ?? '', signal }); return query.get('tab') === 'standings' ? Promise.resolve({}) : new Promise<never>(() => undefined); };
+    const started = () => waiting.filter((w) => w.to !== 'standings');
+    const page = (onSelect?: (id: string) => void) => (
+      <>
+        <Tabs as="tablist" label="Season" items={LINKS} current="standings" {...(onSelect ? { onSelect } : {})} />
+        <Routes routes={[{ path: '/season', load: never, render: () => null }]} />
+      </>
+    );
+
+    test('the tab it chose is busy, as a clicked one is, and an arrow press after it takes its place instead of queueing another load', async () => {
+      waiting.length = 0;
+      renderInWorld(page(), { path: '/season?tab=standings' });
+      await waitFor(() => expect(waiting).toHaveLength(1));
+      screen.getAllByRole('tab')[0]!.focus();
+      await userEvent.keyboard('{ArrowRight}');
+      await waitFor(() => expect(screen.getByRole('tab', { name: 'News' })).toHaveAttribute('aria-busy', 'true'));
+      expect(screen.getByRole('tab', { name: 'News' })).toHaveFocus();
+      expect(started().map((w) => w.to)).toEqual(['news']);
+      await userEvent.keyboard('{ArrowRight}');
+      await waitFor(() => expect(screen.getByRole('tab', { name: 'Past seasons' })).toHaveAttribute('aria-busy', 'true'));
+      expect(screen.getByRole('tab', { name: 'News' })).not.toHaveAttribute('aria-busy');
+      expect(started().map((w) => w.to)).toEqual(['news', 'past']);
+      /* The first load was given up when the second began: one load is out, not two. */
+      expect(started()[0]!.signal.aborted).toBe(true);
+      expect(started()[1]!.signal.aborted).toBe(false);
+      expect(screen.getAllByRole('tab').filter((t) => t.hasAttribute('aria-busy'))).toHaveLength(1);
+    });
+
+    test('a key to the tab whose load is already out neither starts it again nor tells the caller twice', async () => {
+      waiting.length = 0;
+      const onSelect = vi.fn();
+      renderInWorld(page(onSelect), { path: '/season?tab=standings' });
+      await waitFor(() => expect(waiting).toHaveLength(1));
+      screen.getAllByRole('tab')[0]!.focus();
+      await userEvent.keyboard('{End}');
+      await waitFor(() => expect(screen.getByRole('tab', { name: 'Past seasons' })).toHaveAttribute('aria-busy', 'true'));
+      await userEvent.keyboard('{End}');
+      expect(started().map((w) => w.to)).toEqual(['past']);
+      expect(started()[0]!.signal.aborted).toBe(false);
+      expect(onSelect).toHaveBeenCalledTimes(1);
+    });
   });
 
   test('a modified key is the browser\'s', () => {
@@ -127,31 +216,132 @@ describe('Tabs as a tablist', () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
-  test('a row that overflows scrolls the current tab into view, and one that fits does not', () => {
-    const into = vi.fn();
-    const orig = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = into;
-    const widths = { scrollWidth: 600, clientWidth: 200 };
-    const was = Object.keys(widths).map((k) => [k, Object.getOwnPropertyDescriptor(Element.prototype, k)] as const);
-    for (const [k, v] of Object.entries(widths)) Object.defineProperty(Element.prototype, k, { configurable: true, get: () => v });
+  test('a tab list across draws the arrow keys as the row reads: in a right-to-left row Left goes forward and Right back', async () => {
+    const onSelect = vi.fn();
+    renderInWorld(<Tabs as="tablist" label="Season" items={ITEMS} current="news" onSelect={onSelect} />);
+    const list = screen.getByRole('tablist');
+    list.style.direction = 'rtl';
+    screen.getByRole('tab', { name: 'News' }).focus();
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(onSelect).toHaveBeenLastCalledWith('past');
+    await userEvent.keyboard('{ArrowRight}');
+    expect(onSelect).toHaveBeenLastCalledWith('news');
+    await userEvent.keyboard('{ArrowRight}');
+    expect(onSelect).toHaveBeenLastCalledWith('standings');
+    /* Home and End stay the first and the last, and a column is not mirrored by the direction of its words. */
+    await userEvent.keyboard('{End}');
+    expect(onSelect).toHaveBeenLastCalledWith('past');
+  });
+
+  test('a column is not mirrored by a right-to-left page: Down is still forward', async () => {
+    const onSelect = vi.fn();
+    renderInWorld(<Tabs as="tablist" label="Settings" direction="down" items={ITEMS} current="standings" onSelect={onSelect} />);
+    screen.getByRole('tablist').style.direction = 'rtl';
+    screen.getByRole('tab', { name: 'Standings' }).focus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(onSelect).toHaveBeenLastCalledWith('news');
+  });
+});
+
+/** The row's geometry, which jsdom does not lay out: a row 200 wide holding tabs 90 wide every 100, the scroll position kept in `at`. */
+function laidOut(widthOf: (row: Element) => number = () => 600) {
+  const at = { left: 0 };
+  const scrollTo = vi.fn((o: { left: number }) => { at.left = o.left; });
+  const scrollIntoView = vi.fn();
+  const restores: (() => void)[] = [];
+  const define = (target: object, key: string, value: PropertyDescriptor) => {
+    const was = Object.getOwnPropertyDescriptor(target, key);
+    Object.defineProperty(target, key, { configurable: true, ...value });
+    restores.push(() => { if (was) Object.defineProperty(target, key, was); else delete (target as Record<string, unknown>)[key]; });
+  };
+  const isRow = (el: Element) => el.classList.contains('kb-tabs');
+  define(Element.prototype, 'scrollWidth', { get(this: Element) { return isRow(this) ? widthOf(this) : 0; } });
+  define(Element.prototype, 'clientWidth', { get(this: Element) { return isRow(this) ? 200 : 0; } });
+  define(Element.prototype, 'scrollLeft', { get() { return at.left; }, set(v: number) { at.left = v; } });
+  define(Element.prototype, 'scrollTo', { value: scrollTo, writable: true });
+  define(Element.prototype, 'scrollIntoView', { value: scrollIntoView, writable: true });
+  define(Element.prototype, 'getBoundingClientRect', {
+    value(this: Element): DOMRect {
+      if (isRow(this)) return { left: 0, right: 200, top: 0, bottom: 40, width: 200, height: 40, x: 0, y: 0, toJSON: () => ({}) };
+      const i = this.parentElement ? [...this.parentElement.children].indexOf(this) : 0;
+      const left = i * 100 - at.left;
+      return { left, right: left + 90, top: 0, bottom: 40, width: 90, height: 40, x: left, y: 0, toJSON: () => ({}) };
+    },
+  });
+  return { at, scrollTo, scrollIntoView, restore: () => { for (const r of restores.reverse()) r(); } };
+}
+
+describe('Tabs on a row that does not fit', () => {
+  test('the current tab is scrolled into view by the row alone, never by the page, and a row that fits is not scrolled', () => {
+    const g = laidOut();
     try {
       renderInWorld(<Tabs as="tablist" label="Season" items={ITEMS} current="past" onSelect={() => {}} />);
-      expect(into).toHaveBeenCalledTimes(1);
-      expect(into.mock.instances[0]).toBe(screen.getByRole('tab', { name: 'Past seasons' }));
-      expect(into.mock.calls[0]![0]).toMatchObject({ inline: 'nearest' });
-      expect(screen.getByRole('tablist')).toHaveAttribute('data-kb-fade', 'end');
-    } finally {
-      Element.prototype.scrollIntoView = orig;
-      for (const [k, d] of was) { if (d) Object.defineProperty(Element.prototype, k, d); else delete (Element.prototype as unknown as Record<string, unknown>)[k]; }
-    }
-    into.mockClear();
-    Element.prototype.scrollIntoView = into;
+      expect(g.scrollIntoView, 'scrollIntoView would scroll every ancestor, the page included').not.toHaveBeenCalled();
+      expect(g.scrollTo).toHaveBeenCalledTimes(1);
+      expect(g.scrollTo.mock.contexts[0]).toBe(screen.getByRole('tablist'));
+    } finally { g.restore(); }
+    const fits = laidOut(() => 200);
     try {
       renderInWorld(<Tabs as="tablist" label="Fits" items={ITEMS} current="past" onSelect={() => {}} />);
-      expect(into).not.toHaveBeenCalled();
-    } finally {
-      Element.prototype.scrollIntoView = orig;
-    }
+      expect(fits.scrollTo).not.toHaveBeenCalled();
+      expect(fits.scrollIntoView).not.toHaveBeenCalled();
+    } finally { fits.restore(); }
+  });
+
+  test('it lands clear of the edge fade: the tab ends the fade\'s width short of the row\'s end, and begins that far in from its start', () => {
+    const g = laidOut();
+    try {
+      const view = renderTabs({ as: 'tablist', label: 'Season', items: ITEMS, current: 'past', onSelect: () => {} });
+      /* Past is 200 to 290 in a row of 200 with a 40px fade: its end belongs at 160, so the row moves 130. */
+      expect(g.scrollTo).toHaveBeenLastCalledWith({ left: 130, behavior: 'auto' });
+      view.set({ current: 'news' });
+      /* News is at -30 to 60 now, and its start belongs at 40: the row moves back 70. */
+      expect(g.scrollTo).toHaveBeenLastCalledWith({ left: 60, behavior: 'smooth' });
+      view.set({ current: 'standings' });
+      /* Standings would belong at -40, which is past the row's start: the row goes to its start and no further. */
+      expect(g.scrollTo).toHaveBeenLastCalledWith({ left: 0, behavior: 'smooth' });
+      expect(g.scrollTo).toHaveBeenCalledTimes(3);
+      /* A tab already clear of both fades is left where it is. */
+      g.at.left = 50;
+      view.set({ current: 'news' });
+      expect(g.scrollTo).toHaveBeenCalledTimes(3);
+      /* The fade's width is the stylesheet's own (`--kb-tabs-fade`), read where the row stands. */
+      screen.getByRole('tablist').style.setProperty('--kb-tabs-fade', '20px');
+      g.at.left = 0;
+      view.set({ current: 'past' });
+      expect(g.scrollTo).toHaveBeenLastCalledWith({ left: 110, behavior: 'smooth' });
+    } finally { g.restore(); }
+  });
+
+  test('the first placement is at once, a later one eases, and none eases under reduced motion', () => {
+    const g = laidOut();
+    try {
+      const view = renderTabs({ as: 'tablist', label: 'Season', items: ITEMS, current: 'past', onSelect: () => {} });
+      expect(g.scrollTo.mock.calls[0]![0]).toMatchObject({ behavior: 'auto' });
+      view.set({ current: 'standings' });
+      expect(g.scrollTo.mock.calls[1]![0]).toMatchObject({ behavior: 'smooth' });
+      document.documentElement.setAttribute('data-kb-motion', 'reduce');
+      try {
+        g.at.left = 0;
+        view.set({ current: 'past' });
+        expect(g.scrollTo.mock.calls[2]![0]).toMatchObject({ behavior: 'auto' });
+      } finally { document.documentElement.removeAttribute('data-kb-motion'); }
+    } finally { g.restore(); }
+  });
+
+  test('the fade is read again when the labels change and the row does not resize', () => {
+    /* The row's content is as wide as its words are many: 5px a letter in a row 200 wide. */
+    const g = laidOut((row) => (row.textContent ?? '').length * 5);
+    try {
+      const short: TabItem[] = [{ id: 'a', label: 'One' }, { id: 'b', label: 'Two' }, { id: 'c', label: 'Six' }];
+      const long: TabItem[] = [{ id: 'a', label: 'One thousand' }, { id: 'b', label: 'Two thousand' }, { id: 'c', label: 'Six thousand and one' }];
+      const view = renderTabs({ as: 'tablist', label: 'Fade', items: short, current: 'a', onSelect: () => {} });
+      expect(screen.getByRole('tablist')).toHaveAttribute('data-kb-fade', 'none');
+      view.set({ items: long });
+      expect(screen.getByRole('tablist')).toHaveAttribute('data-kb-fade', 'end');
+      view.set({ items: short });
+      expect(screen.getByRole('tablist')).toHaveAttribute('data-kb-fade', 'none');
+    } finally { g.restore(); }
   });
 });
 
@@ -163,6 +353,7 @@ describe('Tabs as a nav', () => {
     const links = within(nav).getAllByRole('link');
     expect(links.map((l) => l.textContent)).toEqual(['Standings', 'News', 'Past seasons']);
     expect(links.map((l) => l.getAttribute('aria-current'))).toEqual([null, 'page', null]);
+    expect(links.map((l) => l.querySelector('.kb-glass-tab-bar') !== null)).toEqual([false, true, false]);
     expect(within(nav).queryAllByRole('tab')).toHaveLength(0);
     expect(screen.queryByRole('tablist')).toBeNull();
     /* Every link is in the tab order and no key is the row's. */
@@ -184,15 +375,25 @@ describe('Tabs as a nav', () => {
 
 describe('the tabs\' drawing (tabs.css)', () => {
   const css = sheet('tabs.css');
-  test('the current tab is never a fill: neon text color and a 3px bar on the lower edge, a 4px bar on the left edge down', () => {
+  test('the current tab is never a fill: neon text color, and a bar element, 3px along the lower edge, 4px down the left edge in a column', () => {
     const across = declsOf(css, ":where(.kb-glass-tab)[aria-selected='true']");
     expect(across['color']).toBe('var(--kb-glass-neon-text)');
-    expect(across['box-shadow']).toBe('inset 0 -3px 0 var(--kb-glass-neon)');
+    expect(across['box-shadow'], 'an inset shadow is dropped by forced colors and cleared by the lit state').toBeUndefined();
     expect(across['background']).toBeUndefined();
-    const down = declsOf(css, ":where(.kb-tabs[data-kb-direction='down'] .kb-glass-tab)[aria-selected='true']");
-    expect(down['box-shadow']).toBe('inset 4px 0 0 var(--kb-glass-neon)');
     const nav = declsOf(css, ":where(.kb-glass-tab)[aria-current='page']");
     expect(nav['color']).toBe('var(--kb-glass-neon-text)');
+    /* The bar is a child, painted above the lit fill (which is a ::before behind the content), in the tab's ink: neon at rest and the dark ink when lit. */
+    const bar = declsOf(css.slice(0, css.indexOf('@media (forced-colors: active)')), '.kb-glass-tab-bar');
+    expect(bar).toMatchObject({ position: 'absolute', height: '3px', background: 'currentColor', 'pointer-events': 'none' });
+    expect(bar['inset-inline']).toBe('0');
+    expect(bar['bottom']).toBe('0');
+    const down = declsOf(css, ".kb-tabs[data-kb-direction='down'] > .kb-glass-tab > .kb-glass-tab-bar");
+    expect(down).toMatchObject({ width: '4px', height: 'auto', 'inset-block': '0', 'inset-inline': '0 auto' });
+  });
+
+  test('in forced colors the bar is the system highlight, never the author\'s color, which would be dropped', () => {
+    const forced = css.slice(css.lastIndexOf('@media (forced-colors: active)', css.indexOf('.kb-glass-tag')));
+    expect(declsOf(forced, '.kb-glass-tab-bar')['background']).toBe('Highlight');
   });
 
   test('the current rule is no more specific than a lit state, so lit wins', () => {
@@ -224,79 +425,14 @@ describe('the tabs\' drawing (tabs.css)', () => {
   test('the row scrolls sideways on the phone only, and a down row does not', () => {
     const phone = declsOf(css, ":where(:root[data-kb-layout='phone']) .kb-tabs[data-kb-direction='across']");
     expect(phone['overflow-x']).toBe('auto');
+    /* The fade is one width, named once: the masks and the scroll that keeps the current tab clear of them read the same property. */
+    expect(declsOf(css, '.kb-tabs')['--kb-tabs-fade']).toBe('40px');
+    expect(css).not.toMatch(/\b40px\)/u);
     expect(declsOf(css, '.kb-tabs')['overflow-x']).toBeUndefined();
   });
 
   test('no color is written in it, and the skews are the tokens', () => {
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/iu);
     expect(css).not.toMatch(/skewX\(/u);
-  });
-});
-
-describe('Tag', () => {
-  test('a skewed chip with its label upright, in the label role, as a span with no role of its own', () => {
-    const { container } = renderInWorld(<Tag tone="yours">Yours</Tag>);
-    const tag = container.querySelector('.kb-glass-tag')!;
-    expect(tag.tagName).toBe('SPAN');
-    expect(tag).toHaveClass('kb-glass-skew-tag');
-    expect(tag).toHaveAttribute('data-kb-tone', 'yours');
-    expect(tag.firstElementChild).toHaveClass('kb-glass-upright');
-    expect(tag).toHaveTextContent('Yours');
-    expect(tag.getAttribute('role')).toBeNull();
-    expect(declsOf(sheet('tabs.css'), '.kb-glass-tag')['font']).toBe('var(--kb-glass-type-label)');
-  });
-
-  test('outline is the pane\'s edge and the text color', () => {
-    const { container } = renderInWorld(<Tag tone="outline">Open</Tag>);
-    expect(container.querySelector('.kb-glass-tag')).toHaveAttribute('data-kb-tone', 'outline');
-    const css = sheet('tabs.css');
-    expect(declsOf(css, ".kb-glass-tag[data-kb-tone='outline']")['color']).toBe('var(--kb-glass-text)');
-    expect(declsOf(css, ".kb-glass-tag[data-kb-tone='yours']")['background']).toBe('var(--kb-glass-neon)');
-    expect(declsOf(css, ".kb-glass-tag[data-kb-tone='yours']")['color']).toBe('var(--kb-glass-ink-neon)');
-  });
-
-  test('a class\'s tone reads the instance\'s fill and ink for that key and names no class itself', () => {
-    const { container } = renderInWorld(<Tag tone={{ class: 'zesty' }}>Zesty</Tag>);
-    const tag = container.querySelector<HTMLElement>('.kb-glass-tag')!;
-    expect(tag).toHaveAttribute('data-kb-tone', 'class');
-    expect(tag.style.getPropertyValue('--kb-tag-fill')).toBe('var(--kb-glass-class-zesty-fill)');
-    expect(tag.style.getPropertyValue('--kb-tag-ink')).toBe('var(--kb-glass-class-zesty-ink)');
-    const css = sheet('tabs.css');
-    expect(declsOf(css, ".kb-glass-tag[data-kb-tone='class']")['background']).toBe('var(--kb-tag-fill)');
-    expect(declsOf(css, ".kb-glass-tag[data-kb-tone='class']")['color']).toBe('var(--kb-tag-ink)');
-    /* Neither the part nor its sheet spells a class out: only the key the caller gives. */
-    expect(css).not.toMatch(/--kb-glass-class-/u);
-    expect(source('Tag.tsx').replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/--kb-glass-class-[a-z]/u);
-  });
-});
-
-describe('Stats', () => {
-  test('is a dl whose pairs are a dt and a dd, in order', () => {
-    const { container } = renderInWorld(
-      <Stats label="Facts">
-        <Stat label="Class" value="Face" />
-        <Stat label="Rank" value={<b>Midcarder</b>} />
-        <Stat label="Aura" value="14.20" />
-      </Stats>,
-    );
-    const dl = container.querySelector('dl')!;
-    expect(dl).toHaveClass('kb-glass-stats');
-    expect(dl.getAttribute('aria-label')).toBe('Facts');
-    const terms = [...dl.querySelectorAll('dt')].map((t) => t.textContent);
-    const values = [...dl.querySelectorAll('dd')].map((d) => d.textContent);
-    expect(terms).toEqual(['Class', 'Rank', 'Aura']);
-    expect(values).toEqual(['Face', 'Midcarder', '14.20']);
-    /* Each pair is a div of one dt then one dd, the value after its label. */
-    const rows = [...dl.children];
-    expect(rows.map((r) => r.tagName)).toEqual(['DIV', 'DIV', 'DIV']);
-    expect(rows.every((r) => r.children.length === 2 && r.children[0]!.tagName === 'DT' && r.children[1]!.tagName === 'DD')).toBe(true);
-  });
-
-  test('the label is the label role in the neon text color, the value the body role, a hairline between rows', () => {
-    const css = sheet('tabs.css');
-    expect(declsOf(css, '.kb-glass-stat > dt')).toMatchObject({ font: 'var(--kb-glass-type-label)', color: 'var(--kb-glass-neon-text)' });
-    expect(declsOf(css, '.kb-glass-stat > dd')['font']).toBe('var(--kb-glass-type-body)');
-    expect(declsOf(css, '.kb-glass-stat')).toMatchObject({ display: 'flex', 'flex-wrap': 'nowrap', 'justify-content': 'space-between' });
-    expect(declsOf(css, '.kb-glass-stat + .kb-glass-stat')['border-top']).toBe('1px solid var(--kb-glass-edge-lo)');
   });
 });

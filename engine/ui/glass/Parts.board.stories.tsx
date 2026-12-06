@@ -18,29 +18,37 @@ const KINDS = ['primary', 'secondary', 'quiet'] as const;
 const SIZES = ['m', 's'] as const;
 
 const SEASON: readonly TabItem[] = [{ id: 'rankings', label: 'Rankings' }, { id: 'news', label: 'News' }, { id: 'past', label: 'Past seasons' }];
+/** More tabs than a phone's row holds, so the row scrolls and fades, with the current one in the middle of it. */
+const MANY: readonly TabItem[] = ['Overview', 'Standings', 'Schedule', 'Results', 'News', 'Players', 'Teams', 'Awards', 'History'].map((label) => ({ id: label.toLowerCase(), label }));
 const SECTIONS: readonly TabItem[] = [{ id: 'account', label: 'Account' }, { id: 'accessibility', label: 'Accessibility' }, { id: 'sound', label: 'Sound' }, { id: 'board', label: 'The board' }];
 
 /** A tab list, a column of tabs and a nav of links, each with its own current one; a tag in each tone; and a list of facts. */
 function TabsAndTags() {
   const [across, setAcross] = useState('news');
   const [down, setDown] = useState('accessibility');
+  const [many, setMany] = useState('players');
   return (
     <>
       <Tabs as="tablist" label="Season" id="parts-season" items={SEASON} current={across} onSelect={setAcross} />
       <div role="tabpanel" id={tabsPanelId('parts-season')} aria-labelledby={tabsTabId('parts-season', across)}>{SEASON.find((i) => i.id === across)!.label}, as a panel.</div>
       <Tabs as="tablist" label="Settings" id="parts-settings" direction="down" items={SECTIONS} current={down} onSelect={setDown} />
       <div role="tabpanel" id={tabsPanelId('parts-settings')} aria-labelledby={tabsTabId('parts-settings', down)}>{SECTIONS.find((i) => i.id === down)!.label}, as a panel.</div>
+      <Tabs as="tablist" label="The whole season" id="parts-many" items={MANY} current={many} onSelect={setMany} />
+      <div role="tabpanel" id={tabsPanelId('parts-many')} aria-labelledby={tabsTabId('parts-many', many)}>{MANY.find((i) => i.id === many)!.label}, as a panel.</div>
       <Tabs as="nav" label="Pages" items={SEASON.map((i) => ({ ...i, to: `/log?tab=${i.id}` }))} current="rankings" />
       <ButtonRow>
         <Tag tone="yours">Yours</Tag>
         <Tag tone={{ class: 'face' }}>Face</Tag>
         <Tag tone={{ class: 'heel' }}>Heel</Tag>
         <Tag tone="outline">Open</Tag>
+        {/* A class the instance gave no colors: the outline look, never a blank chip. */}
+        <Tag tone={{ class: 'unlisted' }}>Unlisted</Tag>
       </ButtonRow>
       <Stats label="Facts">
         <Stat label="Class" value="Face" />
         <Stat label="Rank" value="Midcarder" />
         <Stat label="Aura" value="14.20" />
+        <Stat label="A label long enough to wrap on the narrowest phone, with a value to match" value="A value that is long, too, and wraps at the end of the line, even with an unbroken name like Supercalifragilisticexpialidocious_DragonOfTheEasternReaches" />
       </Stats>
     </>
   );
