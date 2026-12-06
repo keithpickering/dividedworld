@@ -1,0 +1,167 @@
+/**
+ * The browser toolbar (docs/plans/2026-12-06-browser-toolbar-design.md, section 2): a 2003 browser's strip fixed to the top of the board.
+ * In order: the grip; the Browser group (Back, Forward, Stop, Refresh, Home, Search); a separator; the Address; Go; the status pane (its
+ * words, which are `aria-hidden` because the polite status says the same, and the meter); the zone pane; the throbber. Every control is a
+ * real button or field. The group is one tab stop, moved by Left, Right, Home and End over its enabled buttons, as the ARIA toolbar pattern
+ * has it.
+ *
+ * Back and Forward use the history, and are disabled from the Navigation API's `canGoBack` and `canGoForward` where the browser has one,
+ * read again each time the router's location changes; without it both stay enabled. Stop is enabled only while a click's load is out
+ * (`phase === 'opening'`). The meter's markup is what `Loading` drew, class names and all, so the tests that find it keep finding it.
+ * The status words say `Opening page` and `Waiting for` with the address of the page, its path shortened as the banner's was, and a
+ * single trailing ellipsis. The Address here is a read-only field showing the page's address; its behavior is Task 6's.
+ */
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useLocation, useNavigate, useRouterInternals, useStop } from '../router.tsx';
+import { shortenPath } from './address.ts';
+import { useMeter } from './meter.ts';
+import { Throbber } from './Throbber.tsx';
+import './toolbar.css';
+
+const svg = (children: ReactNode) => <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">{children}</svg>;
+
+const ICON = {
+  back: svg(<><circle cx="8" cy="8" r="7" fill="#2f9e3a" stroke="#1b5e20" /><path d="M9.5 4 5.5 8l4 4" fill="none" stroke="#fff" strokeWidth="2.2" /></>),
+  forward: svg(<><circle cx="8" cy="8" r="7" fill="#2f9e3a" stroke="#1b5e20" /><path d="m6.5 4 4 4-4 4" fill="none" stroke="#fff" strokeWidth="2.2" /></>),
+  stop: svg(<><rect x="1.5" y="1.5" width="13" height="13" rx="2" fill="#d23a2a" stroke="#7a1a10" /><path d="m5 5 6 6M11 5l-6 6" stroke="#fff" strokeWidth="2" /></>),
+  refresh: svg(<><path d="M13 8a5 5 0 1 1-1.6-3.7" fill="none" stroke="#2a7ad2" strokeWidth="2" /><path d="M13.5 1.5v4h-4z" fill="#2a7ad2" /></>),
+  home: svg(<path d="M8 1.5 1.5 7.5H3.5v7h3.5v-4h2v4h3.5v-7h2z" fill="#e8b23a" stroke="#7a5a10" />),
+  search: svg(<><circle cx="6.5" cy="6.5" r="4.5" fill="#cfe6ff" stroke="#2a5a92" strokeWidth="1.6" /><path d="m10 10 4.5 4.5" stroke="#7a5a10" strokeWidth="2.4" /></>),
+  page: svg(<><path d="M3 1.5h7l3 3v10H3z" fill="#fff" stroke="#555" /><path d="M10 1.5v3h3" fill="#ddd" stroke="#555" /><path d="M5 7h6M5 9h6M5 11h4" stroke="#2a5a92" /></>),
+  go: svg(<path d="M2 6h7V2.5L14.5 8 9 13.5V10H2z" fill="#2f9e3a" stroke="#1b5e20" />),
+  done: svg(<><path d="M3 1.5h7l3 3v10H3z" fill="#fff" stroke="#555" /><path d="m5 9 2 2 4-5" fill="none" stroke="#2f9e3a" strokeWidth="1.8" /></>),
+};
+
+/*
+ * The zone's Earth, drawn on a 16-unit grid so its edges fall on whole pixels at 1x: the Americas on the left of the disc, the western edge
+ * of Europe and Africa at its right, flat green on ocean blue, a dark outline and a one-pixel highlight at the upper left. Original work.
+ */
+export function ZoneGlobe() {
+  return svg(
+    <>
+      <circle cx="8" cy="8" r="6.5" fill="#5aa0e6" stroke="#1c4f8a" />
+      <path d="M3 5 4 3h3v2L6 6v1H5L4 6z" fill="#2f9e3a" />
+      <path d="M5 9h2l1 1-1 2-1 1-1-2z" fill="#2f9e3a" />
+      <path d="M10 4h2l1 2-1 1v2l-1 2-1 1V9L9 7l1-1z" fill="#2f9e3a" />
+      <path d="M4 4.5 5.5 3" stroke="#fff" strokeOpacity=".7" />
+    </>,
+  );
+}
+
+type Navigator = { readonly canGoBack: boolean; readonly canGoForward: boolean };
+
+function usePageAddress(): string {
+  const { path, query } = useLocation();
+  const { protocol = '', host = '' } = globalThis.location ?? {};
+  const q = String(query);
+  return `${protocol}//${host}${path}${q ? `?${q}` : ''}`;
+}
+
+function useOnline(): boolean {
+  const [online, setOnline] = useState(() => globalThis.navigator?.onLine ?? true);
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
+  }, []);
+  return online;
+}
+
+const ADDRESS_FORM = 'kb-tb-address-form';
+
+export function Toolbar() {
+  const meter = useMeter();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const stop = useStop();
+  const { retry } = useRouterInternals();
+  const online = useOnline();
+  const address = usePageAddress();
+  const { protocol = '', host = '' } = globalThis.location ?? {};
+  const origin = `${protocol}//${host}`;
+
+  /* Read on every render, so the router's location change that causes one reads them again. */
+  const entries = (globalThis as { navigation?: Navigator }).navigation;
+  const canBack = entries ? entries.canGoBack : true;
+  const canForward = entries ? entries.canGoForward : true;
+
+  const group = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
+  const enabled = useCallback(
+    () => Array.from(group.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []),
+    [],
+  );
+  /* The one tab stop is the remembered button, or the first enabled one while it is disabled. */
+  const disabledNow = [!canBack, !canForward, meter.phase !== 'opening', false, false, false];
+  const stopIndex = disabledNow[active] ? disabledNow.indexOf(false) : active;
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const list = enabled();
+    const at = list.indexOf(document.activeElement as HTMLButtonElement);
+    let next = -1;
+    if (e.key === 'ArrowRight') next = (at + 1) % list.length;
+    else if (e.key === 'ArrowLeft') next = (at - 1 + list.length) % list.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = list.length - 1;
+    if (next < 0 || list.length === 0) return;
+    e.preventDefault();
+    list[next]!.focus();
+  };
+
+  const tab = (index: number) => ({ tabIndex: index === stopIndex ? 0 : -1, onFocus: () => setActive(index) });
+
+  const words =
+    meter.phase === 'opening' && meter.to !== null ? `Opening page ${origin}${shortenPath(meter.to)}`
+      : meter.phase === 'waiting' ? `Waiting for ${origin}${shortenPath(location.path)}`
+        : null;
+
+  return (
+    <div className="kb-tb">
+      <span className="kb-tb-grip" aria-hidden="true" />
+      <div className="kb-tb-group" role="toolbar" aria-label="Browser" ref={group} onKeyDown={onKeyDown}>
+        <button className="kb-tb-btn" type="button" aria-label="Back" disabled={!canBack} onClick={() => history.back()} {...tab(0)}>
+          {ICON.back}<span className="kb-tb-label" aria-hidden="true">Back</span>
+        </button>
+        <button className="kb-tb-btn kb-tb-hide-sm" type="button" aria-label="Forward" disabled={!canForward} onClick={() => history.forward()} {...tab(1)}>
+          {ICON.forward}
+        </button>
+        <button className="kb-tb-btn kb-tb-hide-md" type="button" aria-label="Stop" disabled={meter.phase !== 'opening'} onClick={() => stop()} {...tab(2)}>
+          {ICON.stop}
+        </button>
+        <button className="kb-tb-btn kb-tb-hide-sm" type="button" aria-label="Refresh" onClick={() => retry()} {...tab(3)}>
+          {ICON.refresh}
+        </button>
+        <button className="kb-tb-btn kb-tb-hide-sm" type="button" aria-label="Home" onClick={() => navigate('/')} {...tab(4)}>
+          {ICON.home}
+        </button>
+        <button className="kb-tb-btn kb-tb-hide-md" type="button" aria-label="Search" onClick={() => navigate('/search')} {...tab(5)}>
+          {ICON.search}<span className="kb-tb-label" aria-hidden="true">Search</span>
+        </button>
+      </div>
+      <span className="kb-tb-sep kb-tb-hide-sm" aria-hidden="true" />
+      {/* Task 6 gives the Address its behavior; until then it shows the page's address and takes no edits. */}
+      <label className="kb-tb-addr-label kb-tb-hide-md" htmlFor="kb-tb-url">Address</label>
+      <form id={ADDRESS_FORM} className="kb-tb-addr kb-tb-well" onSubmit={(e) => e.preventDefault()}>
+        {ICON.page}
+        <input id="kb-tb-url" readOnly spellCheck={false} autoComplete="off" value={address} />
+      </form>
+      <button className="kb-tb-btn kb-tb-hide-sm" type="submit" form={ADDRESS_FORM} aria-label="Go">
+        {ICON.go}<span className="kb-tb-label" aria-hidden="true">Go</span>
+      </button>
+      <span className="kb-tb-sep kb-tb-hide-sm" aria-hidden="true" />
+      <span className="kb-tb-status kb-tb-well">
+        <span className="kb-tb-status-text" aria-hidden="true">
+          {words !== null ? words.replace(/…?$/u, '…') : <>{ICON.done}Done</>}
+        </span>
+        <span className="kb-meter" role="progressbar" aria-label="Loading the page" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(meter.value)}>
+          <span className="kb-meter-fill" style={{ width: `${meter.value}%` }} />
+        </span>
+        <span className="kb-visually-hidden" role="status">{meter.loaded ? 'Page loaded' : ''}</span>
+      </span>
+      <span className="kb-tb-zone kb-tb-well"><ZoneGlobe />{online ? 'Internet' : 'Working Offline'}</span>
+      <Throbber busy={meter.busy} />
+    </div>
+  );
+}

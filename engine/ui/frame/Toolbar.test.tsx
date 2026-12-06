@@ -1,0 +1,163 @@
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { KayfaProvider, type Kayfa } from '../context.tsx';
+import type { Location, Navigation } from '../router.tsx';
+import { takeSplashLanding } from './splash/handoff.ts';
+import { Toolbar } from './Toolbar.tsx';
+
+/* The router's signals and verbs the toolbar uses, held here so a test moves them and sees what was called. */
+const nav: { value: Navigation } = { value: { pending: null, tracking: 0, outcome: null, track: (p) => p } };
+const place: { value: Location } = { value: { path: '/', query: new URLSearchParams(), hash: '', popped: false, state: null } };
+const stop = vi.fn();
+const retry = vi.fn();
+const navigate = vi.fn();
+vi.mock('../router.tsx', async (orig) => ({
+  ...(await orig<typeof import('../router.tsx')>()),
+  useNavigation: () => nav.value,
+  useLocation: () => place.value,
+  useStop: () => stop,
+  useNavigate: () => navigate,
+  useRouterInternals: () => ({ retry }),
+}));
+
+const THREAD = '3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b';
+const pending = (to: string, silent = false): Navigation => ({ pending: { to, startedAt: 0, source: null, silent }, tracking: 0, outcome: null, track: (p) => p });
+const tracked: Navigation = { pending: null, tracking: 1, outcome: null, track: (p) => p };
+const idle: Navigation = { pending: null, tracking: 0, outcome: { seq: 1, kind: 'landed' }, track: (p) => p };
+const where = (path: string): Location => ({ path, query: new URLSearchParams(), hash: '', popped: false, state: null });
+
+const kayfa = { ui: {} } as unknown as Kayfa;
+const view = () => render(<KayfaProvider value={kayfa}><Toolbar /></KayfaProvider>);
+const move = (r: ReturnType<typeof view>, navigation: Navigation, path = place.value.path) => {
+  nav.value = navigation;
+  place.value = where(path);
+  r.rerender(<KayfaProvider value={kayfa}><Toolbar /></KayfaProvider>);
+};
+const button = (name: string) => screen.getByRole('button', { name });
+
+beforeEach(() => {
+  takeSplashLanding();
+  nav.value = idle;
+  place.value = where('/');
+  stop.mockClear(); retry.mockClear(); navigate.mockClear();
+  vi.stubGlobal('location', { protocol: 'https:', host: 'dw.example', pathname: '/', search: '' });
+  vi.stubGlobal('navigation', undefined);
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe('the toolbar', () => {
+  test('a toolbar group named Browser holds the six buttons, each named', () => {
+    view();
+    const group = screen.getByRole('toolbar', { name: 'Browser' });
+    for (const name of ['Back', 'Forward', 'Stop', 'Refresh', 'Home', 'Search']) {
+      expect(group.contains(button(name))).toBe(true);
+    }
+  });
+
+  test('Stop is enabled only while a click is opening a page', () => {
+    const r = view();
+    expect((button('Stop') as HTMLButtonElement).disabled).toBe(true);
+    move(r, pending('/b/general'));
+    expect((button('Stop') as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(button('Stop'));
+    expect(stop).toHaveBeenCalledTimes(1);
+    move(r, tracked);
+    expect((button('Stop') as HTMLButtonElement).disabled).toBe(true);
+    move(r, pending('/b/general', true));
+    expect((button('Stop') as HTMLButtonElement).disabled).toBe(true);
+    move(r, idle);
+    expect((button('Stop') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  test('Refresh retries, Home and Search navigate', () => {
+    view();
+    fireEvent.click(button('Refresh'));
+    expect(retry).toHaveBeenCalledTimes(1);
+    fireEvent.click(button('Home'));
+    expect(navigate).toHaveBeenLastCalledWith('/');
+    fireEvent.click(button('Search'));
+    expect(navigate).toHaveBeenLastCalledWith('/search');
+  });
+
+  test('Back and Forward follow the navigation entries where they are known, and stay enabled where not', () => {
+    const entries = { canGoBack: false, canGoForward: true };
+    vi.stubGlobal('navigation', entries);
+    const back = vi.spyOn(history, 'back').mockImplementation(() => undefined);
+    const forward = vi.spyOn(history, 'forward').mockImplementation(() => undefined);
+    const r = view();
+    expect((button('Back') as HTMLButtonElement).disabled).toBe(true);
+    expect((button('Forward') as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(button('Forward'));
+    expect(forward).toHaveBeenCalledTimes(1);
+    /* Read again on the router's location change. */
+    entries.canGoBack = true; entries.canGoForward = false;
+    move(r, idle, '/b/general');
+    expect((button('Back') as HTMLButtonElement).disabled).toBe(false);
+    expect((button('Forward') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(button('Back'));
+    expect(back).toHaveBeenCalledTimes(1);
+    vi.stubGlobal('navigation', undefined);
+    move(r, idle, '/b/other');
+    expect((button('Back') as HTMLButtonElement).disabled).toBe(false);
+    expect((button('Forward') as HTMLButtonElement).disabled).toBe(false);
+    back.mockRestore(); forward.mockRestore();
+  });
+
+  test('one tab stop; arrows and Home and End move focus, skipping a disabled button', () => {
+    const r = view();
+    const buttons = ['Back', 'Forward', 'Stop', 'Refresh', 'Home', 'Search'].map(button) as HTMLButtonElement[];
+    expect(buttons.filter((b) => b.tabIndex === 0)).toHaveLength(1);
+    buttons[0]!.focus();
+    fireEvent.keyDown(buttons[0]!, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(buttons[1]);
+    /* Stop is disabled at rest: Right from Forward lands on Refresh. */
+    fireEvent.keyDown(buttons[1]!, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(buttons[3]);
+    fireEvent.keyDown(buttons[3]!, { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(buttons[1]);
+    fireEvent.keyDown(buttons[1]!, { key: 'End' });
+    expect(document.activeElement).toBe(buttons[5]);
+    fireEvent.keyDown(buttons[5]!, { key: 'Home' });
+    expect(document.activeElement).toBe(buttons[0]);
+    expect(buttons.filter((b) => b.tabIndex === 0)).toHaveLength(1);
+    expect(buttons[0]!.tabIndex).toBe(0);
+    move(r, pending('/b/general'));
+    buttons[1]!.focus();
+    fireEvent.keyDown(buttons[1]!, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(buttons[2]);
+  });
+
+  test('the status words: Opening, Waiting and Done, with the host and a UUID path shortened', () => {
+    const r = view();
+    const words = () => document.querySelector('.kb-tb-status-text')!;
+    expect(words().textContent).toBe('Done');
+    expect(words().getAttribute('aria-hidden')).toBe('true');
+    move(r, pending(`/t/${THREAD}?page=2#p5`));
+    expect(words().textContent).toBe('Opening page https://dw.example/t/3f2a9c1e…');
+    move(r, pending('/b/general'));
+    expect(words().textContent).toBe('Opening page https://dw.example/b/general…');
+    move(r, tracked, `/t/${THREAD}`);
+    expect(words().textContent).toBe('Waiting for https://dw.example/t/3f2a9c1e…');
+    move(r, tracked, '/b/general');
+    expect(words().textContent).toBe('Waiting for https://dw.example/b/general…');
+  });
+
+  test('the meter and its polite Page loaded status are the old ones', () => {
+    view();
+    const bar = screen.getByRole('progressbar', { name: 'Loading the page' });
+    expect(bar.className).toBe('kb-meter');
+    expect(bar.querySelector('.kb-meter-fill')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('');
+  });
+
+  test('the zone says Internet, and Working Offline after an offline event', () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    view();
+    const zone = () => document.querySelector('.kb-tb-zone')!.textContent;
+    expect(zone()).toBe('Internet');
+    act(() => { window.dispatchEvent(new Event('offline')); });
+    expect(zone()).toBe('Working Offline');
+    act(() => { window.dispatchEvent(new Event('online')); });
+    expect(zone()).toBe('Internet');
+  });
+});
