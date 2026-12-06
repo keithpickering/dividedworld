@@ -1,9 +1,9 @@
 /**
- * Kick Me's effect (docs/plans/2026-11-20-refund-outcome-plan.md, task 8; docs/plans/2026-12-06-kick-me-renders-design.md, sections 1, 3 and 5): a cardboard sign taped across the top
- * border of the post's content area, about a third of the way in from the right, rendered in Blender and painted on the page (sheets.ts). At rest it is one frame of the `rest` strip,
- * drawn by `background-position` as the present's box is: the frame is the stage, `min(handedOut, 3)`, and each kick (a card handed back) has stamped a boot print and crumpled
- * the sign one stage further. A splotch is drawn for each boo since the sign went up (`boosOf`, over the kinds in the Gimmick's quadrants, `isBooOf`), repainted at most once per
- * 500 ms while the tally grows. A fresh sign is pristine: no prints.
+ * Kick Me's effect (docs/plans/2026-12-06-kick-me-renders-plan.md, Task 6; docs/plans/2026-12-06-kick-me-renders-design.md, sections 1, 3 and 5; first built in
+ * docs/plans/2026-11-20-refund-outcome-plan.md, task 8): a cardboard sign taped across the top border of the post's content area, about a third of the way in from the right,
+ * rendered in Blender and painted on the page (sheets.ts). At rest it is one frame of the `rest` strip, drawn by `background-position` as the present's box is: the frame is the
+ * stage, `min(handedOut, 3)`, and each kick (a card handed back) has stamped a boot print and crumpled the sign one stage further. A splotch is drawn for each boo since the sign
+ * went up (`boosOf`, over the kinds in the Gimmick's quadrants, `isBooOf`), repainted at most once per 500 ms while the tally grows. A fresh sign is pristine: no prints.
  *
  * Until the painter answers, and if it answers null, the old drawing is shown without its prints (the stand-in, so the sign is never blank); the strip it answered stays on screen
  * while the next is painted, and a strip is released when the next replaces it, on unmount, and at once if its answer comes after the sign has gone.

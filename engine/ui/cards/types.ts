@@ -271,7 +271,7 @@ export interface EffectProps {
   readonly reader: EffectReader;
   /**
    * The post's current public reaction counts, as this reader's Reactions row has them (kind to count); null where they are withheld from this reader (a blind play stands and the reader is
-   * neither the author's player nor a caster: `totalsWithheld`) or this place has none (a moment, History, the front door). It follows the thread's tallies as they grow.
+   * neither the author's player nor a caster: `totalsWithheld`), where this place has none (a moment, History, the front door), and always for a card that does not set `CardUi.readsTally`. It follows the thread's tallies as they grow.
    */
   readonly tally: Tally | null;
   /**

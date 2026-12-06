@@ -152,6 +152,26 @@ describe('the sign at rest', () => {
     expect(released).toHaveBeenCalledWith('km1', 0, 0, 'rest');
   });
 
+  test('exactly one image role is drawn, as the stand-in and as the painted strip', async () => {
+    let answer: (u: string | null) => void = () => {};
+    asked.mockImplementation(() => new Promise((r) => { answer = r; }));
+    mount();
+    expect(document.querySelectorAll('[role="img"]')).toHaveLength(1);
+    await act(async () => { answer('blob:rest'); });
+    expect(sign().style.backgroundImage).toContain('blob:rest');
+    expect(document.querySelectorAll('[role="img"]')).toHaveLength(1);
+  });
+
+  test('the area\'s inline paddingTop comes back when the sign unmounts', async () => {
+    const { unmount } = mount({ plays: [play({ ends: '2000-01-01T00:00:00Z' })] });
+    const a = area();
+    a.style.paddingTop = '5px';
+    act(() => set({ plays: [play()] }));
+    expect(a.style.paddingTop).not.toBe('5px');
+    unmount();
+    expect(a.style.paddingTop).toBe('5px');
+  });
+
   test('the area\'s top padding grows by what the lowest stage reaches below the border, the same at every stage', async () => {
     /* 300 wide: the sign is 40% of that, 120 px, and the lowest stage reaches `below` of its width under the border (jsdom reports no padding of its own). */
     const want = `${Math.round(manifest.below * 120 * 100) / 100}px`;

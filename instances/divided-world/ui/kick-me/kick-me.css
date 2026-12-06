@@ -24,7 +24,7 @@
  * The sign at rest (Effect.tsx, docs/plans/2026-12-06-kick-me-renders-design.md, section 5): one frame of the rendered rest strip, drawn by background-position. The frame (art/manifest.json:
  * 432 x 304 px) is larger than the sign: it holds the tape past its sides, the shadow and the hanging stage. It is scaled so the sign's 320 px stand at the sign's width, W = min(160px, 40%)
  * of the layer, so the frame is W * 432 / 320 wide (1.35 W) and 304 / 432 as tall; its `border` row (112) sits on the layer's top edge (translateY of 112 / 304 of its own height), and its
- * `center` column (216) on the sign's middle: the frame's right edge stands (432 - 216 - 160) / 320 = 0.175 W past the sign's right edge, which is the old rule's offset. Every stage shares
+ * `center` column (216) on the sign's middle: the frame's right edge is the old rule's right edge minus 0.175 W, the frame's margin right of the sign ((432 - 216 - 160) / 320). Nothing moves at rest, so reduced motion has nothing to take away. Every stage shares
  * the frame, so it does not move between stages.
  */
 .dw-kick-frame {

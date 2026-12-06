@@ -5,11 +5,10 @@
 import { useKayfa } from '../context.tsx';
 import { usePlayer } from '../player.tsx';
 import type { Id } from '../data/api.ts';
-import { blindPlaysOf, totalsWithheld, useAt, type BlindPlay } from './plays.ts';
+import { blindPlaysOf, totalsWithheld, useAt } from './plays.ts';
 import type { CardPlay } from './types.ts';
 
 export interface Totals {
-  readonly blind: readonly BlindPlay[];
   /** The latest end among the blind plays in force, or null where none stands. */
   readonly blindUntil: string | null;
   readonly isAuthor: boolean;
@@ -31,5 +30,5 @@ export function useTotalsWithheld(here: readonly CardPlay[], author: Id | null):
   /* Who the reader is to the card is their own screen's fact, from their own characters. */
   const isAuthor = author !== null && characters.some((c) => c.id === author);
   const caster = blind.some((b) => b.caster !== null && characters.some((c) => c.id === b.caster));
-  return { blind, blindUntil, isAuthor, caster, sees: blindUntil !== null && (isAuthor || caster), withheld: totalsWithheld(blind, isAuthor, caster) };
+  return { blindUntil, isAuthor, caster, sees: blindUntil !== null && (isAuthor || caster), withheld: totalsWithheld(blind, isAuthor, caster) };
 }
