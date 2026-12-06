@@ -7,6 +7,7 @@ import { ratio, tokensOf } from '../contrast.ts';
 import type { Location, Navigation } from '../router.tsx';
 import { shortenPath } from './address.ts';
 import { Loading } from './Loading.tsx';
+import { useMeter } from './meter.ts';
 import { takeSplashLanding, useEndSplash } from './splash/handoff.ts';
 
 /* The router's two signals the meter reads, held here so a test moves them. */
@@ -159,6 +160,28 @@ describe('the meter', () => {
     const css = readFileSync(join(process.cwd(), 'engine/ui/frame/frame.css'), 'utf8');
     expect(css).toMatch(/prefers-reduced-motion: reduce\)[\s\S]*?\.kb-meter-fill[\s\S]*?transition: none/);
     expect(css).toMatch(/data-kb-motion="reduce"[^{]*\.kb-meter-fill[^{]*\{[^}]*transition: none/);
+  });
+});
+
+describe('the meter\'s phase', () => {
+  const Probe = () => <span data-testid="phase">{useMeter().phase}</span>;
+  const phase = () => screen.getByTestId('phase').textContent;
+
+  test('opening during a click\'s load, waiting during a tracked read, rest after landing', () => {
+    const r = render(<Probe />);
+    expect(phase()).toBe('rest');
+    nav.value = pending('/b/general');
+    r.rerender(<Probe />);
+    expect(phase()).toBe('opening');
+    nav.value = { pending: { to: '/b/general', startedAt: 0, source: null, silent: true }, tracking: 0, outcome: null, track: (p) => p };
+    r.rerender(<Probe />);
+    expect(phase()).toBe('waiting');
+    nav.value = { pending: null, tracking: 1, outcome: null, track: (p) => p };
+    r.rerender(<Probe />);
+    expect(phase()).toBe('waiting');
+    nav.value = idle;
+    r.rerender(<Probe />);
+    expect(phase()).toBe('rest');
   });
 });
 
