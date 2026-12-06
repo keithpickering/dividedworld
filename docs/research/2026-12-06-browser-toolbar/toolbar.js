@@ -60,8 +60,9 @@
   .kb-tb-zone { flex: none; height: 22px; display: flex; align-items: center; gap: 4px; padding: 0 6px; white-space: nowrap; }
   .kb-tb-zone svg { width: 14px; height: 14px; }
   /* The throbber: the card back's coin in its own glow, in the corner box the browser's mark sat in. flip.webp (crop.py) is the coin's turn in ten frames, each frame's glow drawn from its own outline; at rest the first frame shows, and while a page opens the frames step round, as a 2003 throbber's did. */
-  .kb-tb-throb { flex: none; display: grid; place-items: center; width: 40px; height: 26px; margin-left: 2px; background: #000; border: 1px solid; border-color: var(--kb-meter-lo) var(--kb-meter-hi) var(--kb-meter-hi) var(--kb-meter-lo); overflow: hidden; }
-  .kb-tb-coin { display: block; width: 28px; height: 28px; background: 0 0 / 280px 28px no-repeat; }
+  .kb-tb-throb { flex: none; position: relative; width: 40px; height: 26px; margin-left: 2px; background: #000; border: 1px solid; border-color: var(--kb-meter-lo) var(--kb-meter-hi) var(--kb-meter-hi) var(--kb-meter-lo); overflow: hidden; }
+  /* Larger than the box, so centered on its middle by position: a grid centers an overflowing child only downward. */
+  .kb-tb-coin { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 28px; height: 28px; background: 0 0 / 280px 28px no-repeat; }
   .kb-tb[data-busy] .kb-tb-coin { animation: kb-tb-flip 1s steps(10) infinite; }
   @keyframes kb-tb-flip { to { background-position-x: -280px; } }
   /* Reduced motion: the coin holds its first frame and brightens while a page opens, so the corner still says so. */
