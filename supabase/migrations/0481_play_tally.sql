@@ -2,6 +2,7 @@
 -- place_cast, copied whole from 0463_giftbox_gives.sql (its latest definition) with one more piece in the Act's payload: a play on a post carries `tally`, the post's public reaction counts ({kind: count}) as
 -- reaction_tallies holds them when the play lands ({} for a post nobody reacted to). A post under a live `totals` veil (post_veils_live) has its totals withheld, so its play carries no `tally` key; a play on a
 -- thread, a board or a character carries none. The Act is append-only, so the tally is a snapshot: a later reaction never changes it. The signature, security definer, search_path and the revoke are as 0463 left them.
+-- Cost at a busy instance's scale: one probe of reaction_tallies' primary key (act, kind) per post play, and one exists-check on post_veils_live by post, as 0357's author_veil_ends makes.
 CREATE OR REPLACE FUNCTION public.place_cast(caster uuid, card text, target uuid, config jsonb, message text, reach text, from_post uuid, payer uuid, price integer, marker jsonb DEFAULT '{}'::jsonb, in_board_thread uuid DEFAULT NULL::uuid, gift_card text DEFAULT NULL::text, gift_config jsonb DEFAULT NULL::jsonb, gift_price integer DEFAULT 0, as_id uuid DEFAULT NULL::uuid, gift_tokens integer DEFAULT NULL::integer, gift_how text DEFAULT 'spring'::text, gift_gear text DEFAULT NULL::text)
  RETURNS jsonb
  LANGUAGE plpgsql
