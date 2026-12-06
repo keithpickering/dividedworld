@@ -13,8 +13,8 @@ const SEEDS = 300;
 function arcs() {
   return BOXES.flatMap((box) => Array.from({ length: SEEDS }, (_, seed) => {
     const rand = rng(seed + 1);
-    const from = { x: box.width * rand(), y: box.height * rand() };
-    return { box, from, seed, arc: presentLidArcOf(rand, from, box) };
+    const start = { x: box.width * rand(), y: box.height * rand() };
+    return { box, start, seed, arc: presentLidArcOf(rand, start, box) };
   }));
 }
 
@@ -34,9 +34,9 @@ test('the launch is within LID_SPREAD_DEG of straight up, and both sides are dra
 });
 
 test("the peak is at least GONE_PX above the content area's top, from any start in the box, and the lid is out (through the top, or a side on a tall narrow post) before it fades", () => {
-  for (const { arc, from, box, seed } of arcs()) {
+  for (const { arc, start, box, seed } of arcs()) {
     const rise = (arc.vy * arc.vy) / (2 * GRAVITY);
-    assert.ok(rise >= from.y + GONE_PX, `seed ${seed}: rises ${rise} from ${from.y}`);
+    assert.ok(rise >= start.y + GONE_PX, `seed ${seed}: rises ${rise} from ${start.y}`);
     let t = 0, done = -1;
     while (t <= LID_SECONDS * 0.8) { if (presentLidAt(arc, t).done) { done = t; break; } t += 1 / 240; }
     assert.ok(done >= 0, `seed ${seed} (box ${box.height} tall): not done by 80% of the time`);

@@ -13,7 +13,7 @@
  */
 
 /** sRGB byte to linear light, the 256 values the arithmetic reads. */
-export const LINEAR: Float64Array = Float64Array.from({ length: 256 }, (_, i) => {
+export const LINEAR: Float64Array = new Float64Array(256).map((_, i) => {
   const c = i / 255;
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 });
