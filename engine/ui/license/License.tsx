@@ -18,6 +18,8 @@ import './license.css';
 export const LICENSE_PATH = '/license';
 
 const AGPL_URL = 'https://www.gnu.org/licenses/agpl-3.0.html';
+/** Phosphor's license, for the button icons the engine ships (engine/ui/button/phosphor/). */
+const PHOSPHOR_LICENSE_URL = 'https://github.com/phosphor-icons/core/blob/main/LICENSE';
 
 function Credit({ credit }: { readonly credit: LicenseCredit }) {
   return (
@@ -44,6 +46,7 @@ export function License() {
           <p>Copyright (C) 2026 Keith Pickering and the KayfaBB contributors.</p>
           <p><a href={AGPL_URL} rel="noopener noreferrer">GNU Affero General Public License, version 3</a></p>
           <p><a href={source} rel="noopener noreferrer">Get the source this site runs</a></p>
+          <p>The button icons are from Phosphor Icons, copyright (c) 2023 Phosphor Icons, under the <a href={PHOSPHOR_LICENSE_URL} rel="noopener noreferrer">MIT License</a>.</p>
         </section>
         <section id="site" className="kb-license-section" aria-labelledby="site-title">
           <h2 id="site-title" className="kb-license-title">This site</h2>
