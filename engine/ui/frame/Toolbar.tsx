@@ -21,6 +21,7 @@ import { AddressField } from './AddressField.tsx';
 import { pushRecent, safeStorage } from './recent.ts';
 import { shortenPath } from './address.ts';
 import { useMeter } from './meter.ts';
+import { useFullScreen } from './fullscreen.ts';
 import { Throbber } from './Throbber.tsx';
 import './toolbar.css';
 
@@ -31,6 +32,8 @@ const ICON = {
   forward: svg(<><circle cx="8" cy="8" r="7" fill="#2f9e3a" stroke="#1b5e20" /><path d="m6.5 4 4 4-4 4" fill="none" stroke="#fff" strokeWidth="2.2" /></>),
   stop: svg(<><rect x="1.5" y="1.5" width="13" height="13" rx="2" fill="#d23a2a" stroke="#7a1a10" /><path d="m5 5 6 6M11 5l-6 6" stroke="#fff" strokeWidth="2" /></>),
   refresh: svg(<><path d="M13 8a5 5 0 1 1-1.6-3.7" fill="none" stroke="#2a7ad2" strokeWidth="2" /><path d="M13.5 1.5v4h-4z" fill="#2a7ad2" /></>),
+  /* A window with four corner brackets pointing out, the period's full-screen glyph. */
+  full: svg(<><rect x="4.5" y="4.5" width="7" height="7" fill="#cfe6ff" stroke="#2a5a92" /><path d="M1.5 5v-3.5H5M11 1.5h3.5V5M14.5 11v3.5H11M5 14.5H1.5V11" fill="none" stroke="#2a5a92" strokeWidth="1.6" /></>),
   home: svg(<path d="M8 1.5 1.5 7.5H3.5v7h3.5v-4h2v4h3.5v-7h2z" fill="#e8b23a" stroke="#7a5a10" />),
   search: svg(<><circle cx="6.5" cy="6.5" r="4.5" fill="#cfe6ff" stroke="#2a5a92" strokeWidth="1.6" /><path d="m10 10 4.5 4.5" stroke="#7a5a10" strokeWidth="2.4" /></>),
   page: svg(<><path d="M3 1.5h7l3 3v10H3z" fill="#fff" stroke="#555" /><path d="M10 1.5v3h3" fill="#ddd" stroke="#555" /><path d="M5 7h6M5 9h6M5 11h4" stroke="#2a5a92" /></>),
@@ -87,6 +90,7 @@ export function Toolbar() {
   const stop = useStop();
   const { retry } = useRouterInternals();
   const online = useOnline();
+  const fullScreen = useFullScreen();
   const { outcome } = useNavigation();
   const [notice, setNotice] = useState<string | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -165,7 +169,13 @@ export function Toolbar() {
         <button className="kb-tb-btn kb-tb-hide-sm" type="button" aria-label="Home" onClick={() => navigate('/')} {...tab(4)}>
           {ICON.home}
         </button>
-        <button className="kb-tb-btn kb-tb-hide-md" type="button" aria-label="Search" onClick={() => navigate('/search')} {...tab(5)}>
+        {/* Not hidden at the narrowest width: a phone mostly lacks the API (so it is not drawn), and a small tablet that has it keeps it. */}
+        {fullScreen.supported && (
+          <button className="kb-tb-btn" type="button" aria-label={fullScreen.on ? 'Exit Full Screen' : 'Full Screen'} onClick={fullScreen.toggle} {...tab(5)}>
+            {ICON.full}
+          </button>
+        )}
+        <button className="kb-tb-btn kb-tb-hide-md" type="button" aria-label="Search" onClick={() => navigate('/search')} {...tab(fullScreen.supported ? 6 : 5)}>
           {ICON.search}<span className="kb-tb-label" aria-hidden="true">Search</span>
         </button>
       </div>
