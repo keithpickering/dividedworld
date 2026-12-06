@@ -16,9 +16,20 @@
  */
 /* world: board */
 
+/*
+ * The browser toolbar (Toolbar.tsx) is fixed to the window's top, so the page under it is padded by its height, and anchors and focus scroll
+ * clear of it. Anything sticky on a board page sticks below it (var(--kb-toolbar-height, 0px)). Set on the root only where a toolbar is drawn,
+ * so a page with none (the glass's own shell) keeps its top.
+ */
+:root:has(.kb-tb) {
+  --kb-toolbar-height: 30px;
+  scroll-padding-top: calc(var(--kb-toolbar-height) + 8px);
+}
+
 .kb-frame {
   --kb-hud-height: 3.4em;
   overflow-x: clip;
+  padding-top: var(--kb-toolbar-height, 0px);
 }
 
 /* world: glass */
@@ -72,26 +83,6 @@
   margin-inline: auto;
 }
 
-/*
- * The loading meter, beside the address in the banner (Loading.tsx): a 96 by 12 well, sunken, with a fill of
- * blocks 8px wide and 2px apart. Its colors are the game piece's own tokens (engine/ui/tokens.css).
- *
- * The address and the meter are one line that holds still: `Opening {host}{path}…` is longer than the host at rest, so the words
- * stand in a slot of their own the width of the line less the meter's, on one line, cut with an ellipsis where they run past it, as a
- * 2003 status bar cut its own. Nothing the words say widens the line, wraps it or moves the meter, so the banner and the page under it
- * never jump on a click (e2e/load.spec.ts). The words hug the meter at a desk and start at the line's left on a phone, where the line
- * spans the banner.
- */
-.kb-address {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  font-size: var(--kb-size-small);
-  line-height: 1.2;
-  color: var(--kb-banner-fg);
-}
-
 /* The ring round what stands on the banner's own ground, held there (contrast.ts); the search box's suggestions hang below on a ground of their own. */
 .kb-masthead :focus-visible,
 .kb-banner-search .kb-search-input:focus-visible,
@@ -100,15 +91,11 @@
   outline-color: var(--kb-banner-focus);
 }
 
-.kb-address-text {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  text-align: end;
-}
-
+/*
+ * The loading meter is the toolbar's (Toolbar.tsx, toolbar.css), a 96 by 12 well, sunken, with a fill of blocks 8px wide and 2px apart. Its
+ * colors are the game piece's own tokens (engine/ui/tokens.css). The rules stay here, with the meter's motion rules below, because the meter's
+ * markup and the tests that find it are unchanged by the move from the banner.
+ */
 .kb-meter {
   box-sizing: border-box;
   flex: none;
@@ -147,13 +134,12 @@
 }
 
 /*
- * On a phone the Boards control stays beside the name, as the Phone board draws it, and the address with its meter takes the row under them.
+ * On a phone the Boards control stays beside the name, as the Phone board draws it, and the search box takes the row under them.
  */
 @media (max-width: 40em) {
   .kb-banner { --kb-banner-glow-now: var(--kb-banner-glow-phone); }
   .kb-banner > .kb-menu-button { order: 1; }
   .kb-banner > .kb-banner-side { order: 2; flex: 1 0 100%; max-width: none; }
-  .kb-address-text { text-align: start; }
 }
 
 /*
@@ -272,9 +258,8 @@
 }
 
 /*
- * The banner's right side: the address with its meter, and under it the search box on a row of its own, both the column's width. The column
- * takes the room beside the name, from 16rem to 20rem (rems, so it grows with the text size), and never the width of what it holds: the
- * address changing as a page opens moves nothing.
+ * The banner's right side: the search box, the column's width. The column takes the room beside the name, from 16rem to 20rem (rems, so
+ * it grows with the text size), and never the width of what it holds.
  */
 .kb-banner-side {
   display: flex;

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { useEffect, useRef } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -130,6 +132,72 @@ describe('the counterfeit quote\'s filter', () => {
     expect(filters[0]!.closest('svg')).toHaveAttribute('aria-hidden', 'true');
     expect(filters[0]!.querySelector('feTurbulence')).not.toBeNull();
     expect(filters[0]!.querySelector('feDisplacementMap')).not.toBeNull();
+  });
+});
+
+describe('the toolbar: the frame wears it', () => {
+  test('is drawn once, as the Browser toolbar, and the banner holds no meter', () => {
+    setup();
+    expect(screen.getByRole('toolbar', { name: 'Browser' })).toBeInTheDocument();
+    expect(screen.getByRole('toolbar', { name: 'Browser' }).closest('.kb-tb')).toBe(document.querySelector('.kb-frame')!.firstElementChild);
+    expect(within(screen.getByRole('banner')).queryByRole('progressbar')).toBeNull();
+    expect(screen.getAllByRole('progressbar')).toHaveLength(1);
+    expect(document.querySelector('.kb-banner .kb-address')).toBeNull();
+  });
+
+  test('its progressbar runs while a click\'s load is out', async () => {
+    window.history.replaceState(null, '', '/b/general');
+    const routes = [
+      { path: '/b/general', render: () => <p>the board</p> },
+      { path: '/alerts', load: () => new Promise<unknown>(() => undefined), render: () => <p>the alerts</p> },
+    ];
+    setup(true, undefined, <Routes routes={routes} />);
+    const bar = screen.getByRole('progressbar', { name: 'Loading the page' });
+    expect(bar).toHaveAttribute('aria-valuenow', '0');
+    await userEvent.click(await within(await hud()).findByRole('link', { name: /Alerts/u }));
+    await waitFor(() => expect(Number(bar.getAttribute('aria-valuenow'))).toBeGreaterThan(0));
+    expect(within(screen.getByRole('banner')).queryByRole('progressbar')).toBeNull();
+  });
+});
+
+describe('the toolbar\'s stacking, read from the stylesheets', () => {
+  const css = (f: string) => readFileSync(join(process.cwd(), f), 'utf8');
+  /** The z-index a rule with exactly this selector sets (the first such rule), or fails the test naming the selector. */
+  const zOf = (sheet: string, selector: string): number => {
+    const esc = selector.replace(/[.[\]()]/gu, '\\$&');
+    const m = new RegExp(`(?:^|\\})\\s*${esc}\\s*\\{[^}]*?z-index:\\s*(\\d+)`, 'mu').exec(sheet);
+    if (!m) throw new Error(`no z-index found on ${selector}`);
+    return Number(m[1]);
+  };
+  const toolbar = css('engine/ui/frame/toolbar.css');
+  const frame = css('engine/ui/frame/frame.css');
+
+  test('the toolbar (.kb-tb) is over the vignette (.kb-vignette) and under the HUD (.kb-hud) and the hand\'s docks', () => {
+    const tb = zOf(toolbar, '.kb-tb');
+    expect(tb).toBeGreaterThan(zOf(frame, '.kb-vignette'));
+    expect(tb).toBeLessThan(zOf(frame, '.kb-hud'));
+    for (const selector of ['.kb-toasts']) {
+      const sheet = css('engine/ui/alerts/toasts.css');
+      expect(tb).toBeLessThan(zOf(sheet, selector));
+    }
+  });
+
+  test('the toolbar is under the glass that shows over the board: the modal overlay (.kb-overlay), the sheet (.kb-sheet) and the float (.kb-float)', () => {
+    const tb = zOf(toolbar, '.kb-tb');
+    expect(tb).toBeLessThan(zOf(css('engine/ui/base.css'), '.kb-overlay'));
+    expect(tb).toBeLessThan(zOf(css('engine/ui/base.css'), '.kb-sheet'));
+    expect(tb).toBeLessThan(zOf(css('engine/ui/glass/shell.css'), '.kb-float'));
+  });
+
+  test('the toolbar is over the page\'s own layers: the armed card\'s tag (.kb-hand-armed)', () => {
+    const tb = zOf(toolbar, '.kb-tb');
+    expect(tb).toBeGreaterThan(zOf(frame, '.kb-hand-armed'));
+  });
+
+  test('the frame pads the page by the toolbar\'s height and sets it on the root', () => {
+    expect(frame).toMatch(/:root:has\(\.kb-tb\)\s*\{[^}]*--kb-toolbar-height:\s*30px/u);
+    expect(frame).toMatch(/:root:has\(\.kb-tb\)\s*\{[^}]*scroll-padding-top:\s*calc\(var\(--kb-toolbar-height\) \+ 8px\)/u);
+    expect(frame).toMatch(/\.kb-frame\s*\{[^}]*padding-top:\s*var\(--kb-toolbar-height, 0px\)/u);
   });
 });
 

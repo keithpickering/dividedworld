@@ -8,7 +8,14 @@
 .kb-tb {
   position: fixed;
   inset: 0 0 auto 0;
-  z-index: 40;
+  /*
+   * Stacking, low to high: the page's own layers (a post's marks and fold layers, 1 to 9; the armed card's tag, 9); the vignette, 20; THE
+   * TOOLBAR, 25; the toasts and the hand's docks, 29; the HUD, 30; the hand's sheet, 31; the phone's sheet, 35; modals and floats, 40;
+   * glass overlays, 50. So no board card covers the meter or the controls, and the glass that shows over the board covers the toolbar.
+   * Known, left as built: three window-sized layers a card effect draws above the HUD already, the confetti (its-curtains, 70), the Whoops!
+   * cursor (60) and its drips (50), fixed, pointer-events none, so they paint over the toolbar and press nothing.
+   */
+  z-index: 25;
   height: var(--kb-toolbar-height, 30px);
   box-sizing: border-box;
   display: flex;

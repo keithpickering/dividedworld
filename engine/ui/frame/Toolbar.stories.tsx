@@ -51,9 +51,12 @@ export const ZoneGlobeScales: Story = {
   render: () => (
     <div style={{ display: 'flex', gap: 24, padding: 24, alignItems: 'flex-end' }}>
       {[1, 2, 3].map((n) => (
-        <span key={n} className="kb-tb-zone" style={{ border: 0, boxShadow: 'none', padding: 0, width: 14 * n, height: 14 * n }}>
-          <span style={{ display: 'block', transformOrigin: '0 0', transform: `scale(${n})`, width: 14, height: 14 }}><ZoneGlobe /></span>
-        </span>
+        <figure key={n} style={{ margin: 0 }}>
+          <span className="kb-tb-zone" style={{ border: 0, boxShadow: 'none', padding: 0, width: 14 * n, height: 14 * n }}>
+            <span style={{ display: 'block', transformOrigin: '0 0', transform: `scale(${n})`, width: 14, height: 14 }}><ZoneGlobe /></span>
+          </span>
+          <figcaption>The zone pane&apos;s globe at {n}x</figcaption>
+        </figure>
       ))}
     </div>
   ),
