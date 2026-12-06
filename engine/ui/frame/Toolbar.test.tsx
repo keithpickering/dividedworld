@@ -186,6 +186,72 @@ describe('the toolbar', () => {
     expect(screen.getByRole('textbox', { name: 'Address' })).toBeTruthy();
   });
 
+  describe('the status pane shows the address of a link under the pointer or focus', () => {
+    const status = () => document.querySelector('.kb-tb-status-text')!.textContent;
+    const page = (html: string) => {
+      const el = document.createElement('div');
+      el.className = 'kb-page';
+      el.innerHTML = html;
+      document.body.append(el);
+      return el;
+    };
+    afterEach(() => { document.querySelectorAll('.kb-page').forEach((n) => n.remove()); vi.useRealTimers(); });
+    const links = `<a id="in" href="https://dw.example/t/${THREAD}?page=2"><b id="inner">in</b></a><a id="out" href="https://other.example/x?y=1">out</a>`;
+
+    test('hover shows a link on this host with its path shortened, and leaving restores Done', () => {
+      view(); page(links);
+      fireEvent.pointerOver(document.getElementById('in')!);
+      expect(status()).toBe('https://dw.example/t/3f2a9c1e…');
+      fireEvent.pointerOut(document.getElementById('in')!, { relatedTarget: document.body });
+      expect(status()).toContain('Done');
+    });
+    test('focus shows the address too, and leaving the link restores Done', () => {
+      view(); page(links);
+      fireEvent.focusIn(document.getElementById('in')!);
+      expect(status()).toBe('https://dw.example/t/3f2a9c1e…');
+      fireEvent.focusOut(document.getElementById('in')!, { relatedTarget: null });
+      expect(status()).toContain('Done');
+    });
+    test('a link off this host shows its full address', () => {
+      view(); page(links);
+      fireEvent.pointerOver(document.getElementById('out')!);
+      expect(status()).toBe('https://other.example/x?y=1');
+    });
+    test('moving between elements inside one link keeps the address', () => {
+      view(); page(links);
+      fireEvent.pointerOver(document.getElementById('inner')!);
+      expect(status()).toBe('https://dw.example/t/3f2a9c1e…');
+      fireEvent.pointerOut(document.getElementById('inner')!, { relatedTarget: document.getElementById('in') });
+      expect(status()).toBe('https://dw.example/t/3f2a9c1e…');
+    });
+    test('a link outside the page is not shown', () => {
+      view(); page('');
+      const a = document.createElement('a');
+      a.href = 'https://dw.example/b/general';
+      document.body.append(a);
+      fireEvent.pointerOver(a);
+      expect(status()).toContain('Done');
+      a.remove();
+    });
+    test('a pending load is not replaced by a hover, and the hover is back when the load ends', () => {
+      const r = view(); page(links);
+      move(r, pending('/b/general'));
+      fireEvent.pointerOver(document.getElementById('in')!);
+      expect(status()).toBe('Opening page https://dw.example/b/general…');
+      move(r, idle);
+      expect(status()).toBe('https://dw.example/t/3f2a9c1e…');
+    });
+    test('the refusal notice outranks a hover', () => {
+      vi.useFakeTimers();
+      view(); page(links);
+      const input = screen.getByRole('textbox', { name: 'Address' });
+      fireEvent.change(input, { target: { value: 'https://other.example/' } });
+      fireEvent.submit(input.closest('form')!);
+      fireEvent.pointerOver(document.getElementById('in')!);
+      expect(status()).toBe('Only dw.example can be opened here');
+    });
+  });
+
   describe('the Address in the toolbar', () => {
     const status = () => document.querySelector('.kb-tb-status-text')!.textContent;
     const refuseOne = () => {

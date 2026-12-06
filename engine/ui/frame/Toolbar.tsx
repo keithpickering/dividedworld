@@ -14,6 +14,12 @@
  * AddressField's. Each landed page's path and query is pushed to the recent pages. A refused typed address puts
  * `Only ${host} can be opened here` in the status pane for 4 seconds: it outranks `Done`, and a load in progress
  * (`Opening page`, `Waiting for`) outranks it, since that is what the page is really doing.
+ *
+ * A link under the pointer or focus inside `.kb-page` shows its address in the status pane (section 3): on this host as
+ * `${protocol}//${host}` and the shortened path, off this host as the full `href` (the pane's ellipsis cuts it). It
+ * ranks below a load and the refusal notice, and leaving the link brings back what was there. The listeners are
+ * delegated on the document, so the page mounting after the toolbar changes nothing. The pane's words are not
+ * announced.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useLocation, useNavigate, useNavigation, useRouterInternals, useStop } from '../router.tsx';
@@ -80,6 +86,18 @@ function useOnline(): boolean {
   return online;
 }
 
+/* The address a link's status shows: this host's with its path shortened, another host's in full. */
+function linkWords(a: HTMLAnchorElement): string {
+  const { protocol = '', host = '' } = globalThis.location ?? {};
+  return a.host === host && a.protocol === protocol ? `${protocol}//${host}${shortenPath(a.pathname)}` : a.href;
+}
+
+/* The link in `.kb-page` an event's target sits in, if any. */
+const pageLink = (t: EventTarget | null): HTMLAnchorElement | null => {
+  const a = t instanceof Element ? t.closest<HTMLAnchorElement>('a[href]') : null;
+  return a && a.closest('.kb-page') ? a : null;
+};
+
 const ADDRESS_FORM = 'kb-tb-address-form';
 const NOTICE_MS = 4000;
 
@@ -104,6 +122,20 @@ export function Toolbar() {
   const landed = outcome?.kind === 'landed' ? outcome.seq : 0;
   const here = `${location.path}${String(location.query) ? `?${String(location.query)}` : ''}`;
   useEffect(() => { if (landed > 0) pushRecent(safeStorage(), here); }, [landed]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [hovered, setHovered] = useState<string | null>(null);
+  useEffect(() => {
+    const over = (e: Event) => { const a = pageLink(e.target); if (a) setHovered(linkWords(a)); };
+    /* Moving to another element of the same link is not leaving it. */
+    const out = (e: Event) => {
+      const a = pageLink(e.target);
+      if (a && !a.contains((e as PointerEvent).relatedTarget as Node | null)) setHovered(null);
+    };
+    const pairs: [string, (e: Event) => void][] = [
+      ['pointerover', over], ['focusin', over], ['pointerout', out], ['focusout', out],
+    ];
+    for (const [type, fn] of pairs) document.addEventListener(type, fn);
+    return () => { for (const [type, fn] of pairs) document.removeEventListener(type, fn); };
+  }, []);
   const { protocol = '', host = '' } = globalThis.location ?? {};
   const origin = `${protocol}//${host}`;
 
@@ -188,7 +220,7 @@ export function Toolbar() {
       <span className="kb-tb-sep kb-tb-hide-sm" aria-hidden="true" />
       <span className="kb-tb-status kb-tb-well">
         <span className="kb-tb-status-text" aria-hidden="true">
-          {words !== null ? words.replace(/…?$/u, '…') : notice !== null ? notice : <>{ICON.done}Done</>}
+          {words !== null ? words.replace(/…?$/u, '…') : notice ?? hovered ?? <>{ICON.done}Done</>}
         </span>
         <span className="kb-meter" role="progressbar" aria-label="Loading the page" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(meter.value)}>
           <span className="kb-meter-fill" style={{ width: `${meter.value}%` }} />
