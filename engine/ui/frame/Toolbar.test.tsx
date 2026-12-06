@@ -505,4 +505,20 @@ describe('the phone toolbar slides away', () => {
     scrollTo(400);
     expect(hidden()).toBe(false);
   });
+  test('a short scroll down after a scroll up does not hide it again', () => {
+    view();
+    scrollTo(300);
+    expect(hidden()).toBe(true);
+    scrollTo(280);
+    expect(hidden()).toBe(false);
+    scrollTo(295);
+    expect(hidden()).toBe(false);
+  });
+  test('after unmount a scroll throws nothing and changes nothing', () => {
+    const r = view();
+    const el = bar();
+    r.unmount();
+    expect(() => scrollTo(500)).not.toThrow();
+    expect(el.hasAttribute('data-kb-tb-hidden')).toBe(false);
+  });
 });

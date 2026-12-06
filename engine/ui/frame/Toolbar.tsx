@@ -114,7 +114,7 @@ const HIDDEN = 'data-kb-tb-hidden';
 /**
  * On a phone the toolbar slides away on a scroll down and comes back on any scroll up (design, section 7). It is set as an
  * attribute on the bar itself, so a scroll re-renders nothing: the listener is passive and reads only `scrollY` and one
- * height cached when the query matches. It never hides while a load or tracked read is out (`busy`) or while focus is inside the
+ * height read once per hide. It never hides while a load or tracked read is out (`busy`) or while focus is inside the
  * bar, and focus moving in, a load starting, or the window growing past the phone's width shows it. Its way out is always a
  * scroll up. `scroll-padding-top` is left as it is, so a jump still clears the bar's place.
  */
@@ -127,7 +127,6 @@ function useSlideAway(bar: { current: HTMLElement | null }, busy: boolean) {
     const el = bar.current;
     if (!el || typeof window.matchMedia !== 'function') return;
     const query = window.matchMedia(PHONE);
-    let height = 0;
     let prev = window.scrollY;
     let anchor = prev;
     let dir = 0;
@@ -135,20 +134,21 @@ function useSlideAway(bar: { current: HTMLElement | null }, busy: boolean) {
       const y = window.scrollY;
       if (y > prev) {
         if (dir !== 1) { dir = 1; anchor = prev; }
-        if (y - anchor > height && !busyNow.current && !el.contains(document.activeElement)) el.setAttribute(HIDDEN, '');
+        if (y - anchor > (toolbarHeight() || el.offsetHeight) && !busyNow.current && !el.contains(document.activeElement)) hide();
       } else if (y < prev) {
         dir = -1;
-        el.removeAttribute(HIDDEN);
+        unhide();
       }
       prev = y;
     };
-    const onFocus = () => el.removeAttribute(HIDDEN);
+    const hide = () => { if (!el.hasAttribute(HIDDEN)) el.setAttribute(HIDDEN, ''); };
+    const unhide = () => { if (el.hasAttribute(HIDDEN)) el.removeAttribute(HIDDEN); };
+    const onFocus = unhide;
     const sync = () => {
       window.removeEventListener('scroll', onScroll);
       el.removeEventListener('focusin', onFocus);
-      el.removeAttribute(HIDDEN);
+      unhide();
       if (!query.matches) return;
-      height = toolbarHeight() || el.offsetHeight;
       prev = window.scrollY; anchor = prev; dir = 0;
       window.addEventListener('scroll', onScroll, { passive: true });
       el.addEventListener('focusin', onFocus);
