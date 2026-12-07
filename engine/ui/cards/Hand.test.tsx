@@ -301,10 +301,68 @@ describe('the hand on the Phone board', () => {
       } finally { if (saved) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', saved); else delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollWidth; }
     });
 
-    test('an ease that is cut off with no movement, and so no scroll event, stops saying it is on its way', async () => {
+    /** The animation frames under the test's control: the test counts frames, never wall time, so a slow runner cannot change what it sees. */
+    const frames = () => {
+      let queue = new Map<number, FrameRequestCallback>();
+      let id = 0;
+      const request = vi.fn((cb: FrameRequestCallback) => { queue.set(++id, cb); return id; });
+      vi.stubGlobal('requestAnimationFrame', request);
+      vi.stubGlobal('cancelAnimationFrame', (n: number) => { queue.delete(n); });
+      return {
+        request,
+        pending: () => queue.size,
+        /** Runs the frames queued now, `n` times; frames they queue wait for the next one. `each` runs after every frame. */
+        flush: (n = 1, each?: (i: number) => void) => { for (let i = 0; i < n; i++) { const run = queue; queue = new Map(); act(() => { for (const cb of run.values()) cb(0); }); each?.(i); } },
+      };
+    };
+    afterEach(() => vi.unstubAllGlobals());
+    /** The frames the row may stand still for before it stops saying it is on its way (AIM_IDLE_FRAMES in Hand.tsx). */
+    const IDLE = 20;
+
+    test('an ease that is cut off with no movement, and so no scroll event, stops saying it is on its way', () => {
+      const f = frames();
       hand(two, { onPick: vi.fn() });
       aimed();
-      await vi.waitFor(() => expect(row()).not.toHaveAttribute('data-kb-aiming'), { timeout: 3000 });
+      f.flush(IDLE - 1);
+      expect(row()).toHaveAttribute('data-kb-aiming');
+      f.flush(1);
+      expect(row()).not.toHaveAttribute('data-kb-aiming');
+      expect(f.pending()).toBe(0);
+    });
+
+    test('the watch alone lands the aim: a row at its target with no scroll or scrollend event loses the word at the next frame', () => {
+      const f = frames();
+      hand(two, { onPick: vi.fn() });
+      aimed();
+      row().scrollLeft = 66;
+      f.flush(1);
+      expect(row()).not.toHaveAttribute('data-kb-aiming');
+    });
+
+    test('an ease that keeps moving is not cleared by the idle rule', () => {
+      const f = frames();
+      hand(two, { onPick: vi.fn() });
+      aimed();
+      /* Well past the idle limit, a pixel a frame, short of the target at 66. */
+      f.flush(IDLE * 2, (i) => { row().scrollLeft = i + 1; });
+      expect(row()).toHaveAttribute('data-kb-aiming');
+      /* Then it stands still: the first frame sees the last move, and the rule counts IDLE still frames after it. */
+      f.flush(IDLE);
+      expect(row()).toHaveAttribute('data-kb-aiming');
+      f.flush(1);
+      expect(row()).not.toHaveAttribute('data-kb-aiming');
+    });
+
+    test('the frame watch is cancelled when the hand unmounts, and schedules nothing after', () => {
+      const f = frames();
+      const { unmount } = hand(two, { onPick: vi.fn() });
+      aimed();
+      expect(f.pending()).toBeGreaterThan(0);
+      unmount();
+      expect(f.pending()).toBe(0);
+      const asked = f.request.mock.calls.length;
+      f.flush(IDLE);
+      expect(f.request).toHaveBeenCalledTimes(asked);
     });
 
     test('a real pointer press (press, focus, click) on a row already at its target never says it is on its way', () => {

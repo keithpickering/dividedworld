@@ -266,7 +266,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
     if (to === null || !ul) return;
     /* The row's way there is watched, so the word cannot outlive the ease: a scroll the browser cancels, or drops with no movement, sends no scroll event
        and so no settle. Each frame the row is judged again, against where it can reach: it has landed, or it has not moved for AIM_IDLE_FRAMES (cut off, or the
-       target is out of reach), and the word goes. */
+       target is out of reach), and the word goes. A hidden tab runs no animation frames, so the word waits there until the tab is visible; no ease is on screen to press against meanwhile. */
     const next = globalThis.requestAnimationFrame ?? ((f: FrameRequestCallback) => globalThis.setTimeout(f, 16) as unknown as number);
     let last = ul.scrollLeft;
     let still = 0;
@@ -344,6 +344,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
   /* The row is measured again when the window resizes while the sheet is open. */
   useLayoutEffect(() => {
     if (main || !open) return;
+    /* A resize takes the aim on purpose: it was measured against the old layout, and a mobile URL bar showing or hiding resizes the window mid-ease; the row is measured again and settles on the card nearest the middle. */
     const onResize = () => { aimAt(null); measure(); posed.current = null; queue(); };
     window.addEventListener('resize', onResize);
     return () => {
