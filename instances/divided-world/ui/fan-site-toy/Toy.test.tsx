@@ -10,9 +10,19 @@ import type { Level, Tile } from './level.ts';
 import { begin, type World } from './world.ts';
 import { FLOAT_ROW } from './numbers.ts';
 
+/* The page's sound, faked as the cards' tests fake it: what is asked for is seen, and nothing sounds. */
+const hub = vi.hoisted(() => ({ play: vi.fn(async (_key: string, _opts?: unknown) => null), warm: vi.fn() }));
+vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => {
+  const actual = await original<typeof import('../../../../engine/ui/audio/sound.ts')>();
+  return { ...actual, useSound: () => ({ play: hub.play, loop: vi.fn(), caption: vi.fn() }), useWarmSounds: hub.warm };
+});
+const played = () => hub.play.mock.calls.map(([key, opts]) => (opts ? [key, opts] : [key]));
+
 let frames: FrameRequestCallback[] = [];
 let now = 0;
 beforeEach(() => {
+  hub.play.mockClear();
+  hub.warm.mockClear();
   frames = [];
   now = 0;
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { frames.push(cb); return frames.length; });
@@ -234,4 +244,30 @@ test('a rising mushroom is drawn small enough to fit inside its block and grows 
   expect(scale()).toBeGreaterThan(early);
   tick(60);
   expect(drawing().style.transform).toBe('');
+});
+
+test('the toy\'s sounds: none for a first press, a jump for a jump, a bump for a block met from below, a rise an octave up as a mushroom comes out, and the four warmed', () => {
+  render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={question()} />);
+  expect(hub.warm).toHaveBeenCalledWith(['banner-toy.jump', 'banner-toy.bump', 'banner-toy.rise', 'banner-toy.coin']);
+  fireEvent.click(mushrooms()[0]!);
+  expect(played()).toEqual([]);
+  tick(1);
+  fireEvent.click(mushrooms()[0]!);
+  expect(played()).toEqual([['banner-toy.jump']]);
+  tick(1);
+  fireEvent.click(mushrooms()[0]!);
+  expect(played(), 'a press in the air jumps nothing').toEqual([['banner-toy.jump']]);
+  tick(20);
+  expect(played()).toEqual([['banner-toy.jump'], ['banner-toy.bump'], ['banner-toy.rise', { rate: 2 }]]);
+});
+
+test('a plain block bumped plays the bump alone, nothing rising, and a coin collected plays the coin', () => {
+  const l = flat();
+  const world: World = { ...begin(l), coin: { col: 26, row: 1 }, coinIn: 0 };
+  render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={l} world={world} />);
+  fireEvent.click(mushrooms()[0]!);
+  tick(1);
+  fireEvent.click(mushrooms()[0]!);
+  tick(120);
+  expect(played().map(([k]) => k)).toEqual(['banner-toy.jump', 'banner-toy.bump', 'banner-toy.coin']);
 });
