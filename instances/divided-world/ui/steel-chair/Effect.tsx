@@ -101,8 +101,9 @@ import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/card
 import { dayAndTime } from '../../../../engine/ui/characters/format.ts';
 import { watchInView } from '../../../../engine/ui/shine/inView.ts';
 import {
-  addThrow, bodies, createWorld, MOST_STEPS, remove, resize, rng, settle, SETTLE_S, SHAPES, STAGGER_STEPS, step, STEP, throwOf, type Box, type Event as BodyEvent, type World,
+  addThrow, bodies, createWorld, remove, resize, rng, settle, SETTLE_S, SHAPES, STAGGER_STEPS, step, STEP, throwOf, type Box, type Event as BodyEvent, type World,
 } from './body.ts';
+import { advance, MOST_FRAME_S } from './clock.ts';
 import { depthOf, INSET, LID_TOP, piecesFor, project, roomHeightOf, shadeOf, transformOf, type Piece } from './chair.ts';
 import { lidArcOf, lidAt, type LidArc } from './lid.ts';
 import { DENT_SCALE, dentImages, dentPrimitives, dentShape, filterTrusted, hitZone, seedOfIds, zoneHeight, type DentShape } from './dent.ts';
@@ -148,11 +149,6 @@ const ARM_ZONE = '-20% 0px -20% 0px';
 const ARM_MS = 300;
 /** How long a dent takes to reach its full depth (wall time). */
 const GROW_MS = 90;
-/**
- * The most time one frame adds to the clock the physics catches up to, in seconds: exactly MOST_STEPS of body.ts's STEP. A slower frame (a
- * background tab coming back) loses the rest.
- */
-const MOST_FRAME_S = MOST_STEPS * STEP;
 /**
  * Each object's sounds: the key of its hit and how many settle sounds it has, `<settle>-1` to `-n`; its first floor contact plays one of them.
  * The chair's keys are the original `steel-chair.hit` and `steel-chair.settle-1` to `-4`, so they stay as they were; the can has the chair's.
@@ -675,14 +671,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       if (!world) return;
       const dt = lastT ? Math.min(MOST_FRAME_S, Math.max(0, (t - lastT) / 1000)) : STEP;
       lastT = t;
-      acc += dt;
-      let n = 0;
-      while (acc >= STEP && n < MOST_STEPS) {
-        for (const e of step(world, STEP)) onEvent(e);
-        acc -= STEP; n++; steps++;
-        release();
-      }
-      if (n === MOST_STEPS) acc = 0;
+      acc = advance(world, acc, dt, (events) => { for (const e of events) onEvent(e); steps++; release(); });
       grow(t);
       flyLids(dt);
       const awake = paint();

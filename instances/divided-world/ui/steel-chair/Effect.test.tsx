@@ -18,7 +18,8 @@ import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
 import type { Act } from '../../../../engine/ui/data/api.ts';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { seededChance } from '../../../../engine/ui/chance.ts';
-import { bodies, cornersOf, DEPTH, HALF } from './body.ts';
+import { bodies, cornersOf, DEPTH, HALF, STEP } from './body.ts';
+import { MOST_FRAME_S } from './clock.ts';
 import { canPiecesOf, depthOf, drawn, FLOOR_DEPTH, GIVE, INSET, K, ladderPiecesOf, piecesFor, project, roomHeightOf, Z_FRONT } from './chair.ts';
 import { objectOf } from './objects.ts';
 import { DENT_SCALE, FULL_DENT } from './dent.ts';
@@ -1124,9 +1125,9 @@ describe('when a run starts and ends', () => {
     expect(watched(), 'one arming and one leaving observer, not a pair left by the first effect').toBe(2);
   });
 
-  /* body.ts's step costs from 0.02 ms to 0.12 ms and the caller must cap the steps it runs in a frame: a background tab coming back must
-     not owe hundreds of them (which makes the next frame slower still). */
-  test('a frame two seconds after the last runs at most 4 steps, and drops the rest', () => {
+  /* body.ts's step costs from 0.02 ms to 0.12 ms and the clock caps what one frame owes (clock.ts MOST_FRAME_S, 30 steps): a background tab coming back must
+     not owe hundreds of them (which makes the next frame slower still). A frame shorter than the cap is stepped in full, none of it dropped (#1331). */
+  test('a frame two seconds after the last runs at most 30 steps and drops the rest; a frame of 70 ms runs all its steps', () => {
     mount({ plays: [play(1), play(2), play(3)] });
     see(true); arm();
     for (let i = 0; i < 5; i++) frame();
@@ -1134,11 +1135,11 @@ describe('when a run starts and ends', () => {
     hub.steps = 0;
     act(() => { clock += 2000; drain(); });
     expect(hub.steps).toBeGreaterThan(0);
-    expect(hub.steps).toBeLessThanOrEqual(4);
-    /* A normal frame still runs its steps: two for 16 ms. */
+    expect(hub.steps).toBeLessThanOrEqual(MOST_FRAME_S / STEP);
     hub.steps = 0;
-    frame(); frame(); frame();
-    expect(hub.steps).toBeGreaterThanOrEqual(5);
+    frameOf(70); frameOf(70);
+    expect(hub.steps, 'two frames of 70 ms are 140 ms, 16 or 17 steps').toBeGreaterThanOrEqual(16);
+    expect(hub.steps).toBeLessThanOrEqual(17);
   });
 
   test("throws are 0.35 s of the world's time apart: 42 steps", () => {
