@@ -83,6 +83,10 @@ test('the first and last columns are ground, and the rightmost twelve are the st
   }
 });
 
+test('every banner of a tablet\'s width or wider has at least one pit', () => {
+  for (const [l, s, w] of levels()) if (w >= 768) assert.ok(pits(l).length > 0, `${s} at ${w}: no pit`);
+});
+
 test('the same seed and width give the same level, and different seeds mostly differ', () => {
   assert.deepEqual(makeLevel(1200, seededRng('x')), makeLevel(1200, seededRng('x')));
   let same = 0;

@@ -221,7 +221,7 @@ export const instanceUi: InstanceUi = Object.freeze({
       clear: 40,
       credit: HOT_DEBATE_CREDIT,
     }) },
-    { key: 'fan-site', name: 'Fan Site', href: fanSite, modes: 'dark' as const, preview: fanSitePreview },
+    { key: 'fan-site', name: 'Fan Site', href: fanSite, modes: 'dark' as const, preview: fanSitePreview, toy: () => import('./fan-site-toy/Toy.tsx') },
     { key: 'minimal-green', name: 'Minimal Green', href: minimalGreen, modes: 'dark' as const, preview: minimalGreenPreview },
   ]),
   quadrantLabels,

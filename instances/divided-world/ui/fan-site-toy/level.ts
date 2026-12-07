@@ -43,16 +43,18 @@ export function makeLevel(width: number, random: () => number): Level {
   for (const b of TAIL) tiles[b.row]![cols - 1 - b.col] = b.kind === 'gold' ? 'question' : 'block';
 
   /*
-   * The left part, from column 0 up to three columns short of the tail. It opens with two columns of ground, then lays a segment where
-   * one fits, each with its margin of flat ground on both sides, and flat ground between them at random.
+   * The left part, from column 0 up to three columns short of the tail. It opens with two to six columns of ground and a pit, then lays a
+   * segment where one fits, each with its margin of flat ground on both sides, and flat ground between them at random.
    */
   const end = cols - TAIL_COLS - 3;
   let c = 2;
   let last: Kind | null = null;
   while (c < end) {
-    if (random() < 0.3) { c += pick(random, 1, 3); continue; }
+    /* The first segment is always a pit, so every level that has room for one has one; the rest are drawn at random. */
+    if (last && random() < 0.3) { c += pick(random, 1, 3); continue; }
     const kinds: Kind[] = ['pit', 'pit', 'step', 'column', 'float'];
-    const kind = kinds[Math.floor(random() * kinds.length)]!;
+    const kind = last ? kinds[Math.floor(random() * kinds.length)]! : 'pit';
+    if (!last) c += pick(random, 0, 4);
     const size = kind === 'pit' ? pick(random, 2, 3) : kind === 'step' ? pick(random, 2, 4) : kind === 'column' ? 1 : pick(random, 3, 5);
     const from = c + (last ? Math.max(0, MARGIN[kind] - 1) : 0);
     if (from + size + MARGIN[kind] > end) break;

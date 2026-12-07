@@ -57,7 +57,8 @@ function tick(b: Body, l: Level): { body: Body; bumped: Bump | null } {
     return { body: goneMs >= RESPAWN_MS ? start(l) : { ...b, goneMs }, bumped: null };
   }
   if (b.mode === 'standing') return { body: b, bumped: null };
-  let { x, y, vx, vy, mode } = b;
+  let { x, y, vx, vy } = b;
+  let mode: Mode = b.mode;
   let bumped: Bump | null = null;
 
   /* Across: a solid tile beside the box, or the banner's edge, turns it. */
