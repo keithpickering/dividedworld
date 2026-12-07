@@ -1370,28 +1370,28 @@ for (const [name, size] of FOLD_STORIES) {
 }
 
 /**
- * 32. A press on the bar opens the row; under full motion `data-kb-fold-moving` is set during the unfold, and under Motion Off it is never set and the row is there at once.
+ * 32. A press on the bar opens the row; under full motion the box's content area carries `data-kb-settling` during the unfold, and under Motion Off it is never set and the row is there at once.
  * Poison: a box whose unfold never marks its root (no motion), or Motion Off that still marks it.
  */
 for (const [motion, moves] of [['full', true], ['reduce', false]] as const) {
-  test(`32. fold: a press to open ${moves ? 'marks the box while it unfolds' : 'never marks the box, and the row is open at once'} (motion ${motion})`, async ({ page }) => {
+  test(`32. fold: a press to open ${moves ? 'marks the box content area while it unfolds' : 'never marks the box content area, and the row is open at once'} (motion ${motion})`, async ({ page }) => {
     await openBox(page, 'fold');
     /* Poison (KB_POISON=origin-row): Motion Off asked for in the full case (no unfold is marked), and a mark set by hand in the Off case (a box marked with nothing moving). */
     await page.evaluate((m) => document.documentElement.setAttribute('data-kb-motion', m), POISON === 'origin-row' && moves ? 'reduce' : motion);
     await page.evaluate(() => {
       const w = window as unknown as { __moving: string[] };
       w.__moving = [];
-      new MutationObserver((records) => { for (const r of records) if ((r.target as Element).hasAttribute('data-kb-fold-moving')) w.__moving.push((r.target as Element).className); }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-kb-fold-moving'] });
+      new MutationObserver((records) => { for (const r of records) if ((r.target as Element).hasAttribute('data-kb-settling')) w.__moving.push((r.target as Element).className); }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-kb-settling'] });
     });
     const before = (await borderBox(box(page))).bottom;
-    if (POISON === 'origin-row' && !moves) await page.evaluate(() => document.querySelector('.kb-origin')!.setAttribute('data-kb-fold-moving', ''));
+    if (POISON === 'origin-row' && !moves) await page.evaluate(() => document.querySelector('.kb-origin-area')!.setAttribute('data-kb-settling', ''));
     await foldToggle(page).click();
     await expect(rowEl(page)).toBeVisible();
     if (!moves) expect(await rowEl(page).evaluate((el) => el.getBoundingClientRect().height), 'the row is open by the next frame').toBeGreaterThan(20);
-    await expect.poll(() => page.evaluate(() => document.querySelector('[data-kb-fold-moving]') !== null), { message: 'the unfold ends', timeout: 10_000 }).toBe(false);
-    const seen = await page.evaluate(() => ({ marks: (window as unknown as { __moving: string[] }).__moving, left: document.querySelector('[data-kb-fold-moving]') !== null }));
-    if (moves) expect(seen.marks.some((c) => c.includes('kb-origin')), `the box carried data-kb-fold-moving during the unfold (saw ${JSON.stringify(seen.marks)})`).toBe(true);
-    else expect(seen.marks, 'nothing carried data-kb-fold-moving').toEqual([]);
+    await expect.poll(() => page.evaluate(() => document.querySelector('[data-kb-settling]') !== null), { message: 'the unfold ends', timeout: 10_000 }).toBe(false);
+    const seen = await page.evaluate(() => ({ marks: (window as unknown as { __moving: string[] }).__moving, left: document.querySelector('[data-kb-settling]') !== null }));
+    if (moves) expect(seen.marks.some((c) => c.includes('kb-origin-area')), `the box's content area carried data-kb-settling during the unfold (saw ${JSON.stringify(seen.marks)})`).toBe(true);
+    else expect(seen.marks, 'nothing carried data-kb-settling').toEqual([]);
     expect(seen.left, 'and nothing is left on it at rest').toBe(false);
     expect((await borderBox(box(page))).bottom, 'the box grew by the row').toBeGreaterThan(before + 40);
   });

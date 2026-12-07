@@ -5,6 +5,7 @@
 import { animate, motionValue, type MotionValue } from 'motion/react';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { livePlays, usePlays, type Plays } from '../cards/plays.ts';
+import { createSettling, markArea } from '../cards/settling.ts';
 import type { CardUi } from '../cards/types.ts';
 import { useFeel } from '../glass/motion.ts';
 import type { PostbitPerson } from '../postbit/Postbit.tsx';
@@ -33,7 +34,10 @@ interface Run { readonly height: MotionValue<number>; readonly turn: MotionValue
 /**
  * The newspaper unfold: a folded post's row (`grid`) swings open from under its bar, and swings shut again. There is no wrapper (one that came and went
  * with the fold would change the grid's parent and remount every cell), so the motion runs on the elements that are always there: the article
- * (`data-kb-fold-moving` while it runs, which gives it a perspective) and the grid (its height, rotateX and the shade `--kb-fold-shade` its `::after` reads).
+ * (`data-kb-fold-perspective` while it runs, which gives it a perspective) and the grid (its height, rotateX and the shade `--kb-fold-shade` its `::after` reads).
+ * While it runs the post says it is settling like any effect (cards/settling.ts): the content area the grid holds is marked `data-kb-settling`, and the mark is taken away wherever the motion
+ * ends (its end, a reduced path, the fold going away, the post unmounting). The perspective stays the fold's private attribute, not a class: the perspective belongs on the article, which
+ * is not the content area, and React owns the article's `className`, so a class added by hand would be lost the next time it changes mid-motion, where an attribute React never renders is not.
  * A press during a motion reverses it from the values it has reached. At the end every inline value and the mark are removed, so nothing is left on at rest
  * (a transform would make the grid the containing block of a fixed Lens or popover inside it). Where the feel is Off or the browser cannot animate, the
  * grid is shown or hidden at the press. `open` is the state at once; the motion never delays it.
@@ -48,13 +52,23 @@ export function useFoldMotion(open: boolean, active: boolean, grid: RefObject<HT
   feelRef.current = feel;
   const prev = useRef<boolean | null>(null);
   const run = useRef<Run | null>(null);
+  /* The fold's answer to "is this post still moving?": one busy key, shown on the content area while the motion runs. */
+  const settles = useRef<{ readonly store: ReturnType<typeof createSettling>; stop: (() => void) | null } | null>(null);
+  settles.current ??= { store: createSettling(), stop: null };
+  const unmark = () => {
+    const mark = settles.current!;
+    mark.store.set('fold', false);
+    mark.stop?.();
+    mark.stop = null;
+  };
   /* Stops the motion that is running and clears everything it wrote. */
   const settle = () => {
     run.current?.stop();
     run.current = null;
+    unmark();
     const g = grid.current;
     if (g) { g.style.removeProperty('height'); g.style.removeProperty('transform'); g.style.removeProperty('--kb-fold-shade'); }
-    article.current?.removeAttribute('data-kb-fold-moving');
+    article.current?.removeAttribute('data-kb-fold-perspective');
   };
   useLayoutEffect(() => {
     const g = grid.current;
@@ -87,7 +101,13 @@ export function useFoldMotion(open: boolean, active: boolean, grid: RefObject<HT
     };
     const offs = [height, turn, shade].map((v) => v.on('change', write));
     write();
-    a.setAttribute('data-kb-fold-moving', '');
+    a.setAttribute('data-kb-fold-perspective', '');
+    const mark = settles.current!;
+    if (!mark.stop) {
+      const area = g.querySelector<HTMLElement>('[data-kb-content-area]') ?? g;
+      mark.stop = markArea(area, mark.store);
+    }
+    mark.store.set('fold', true);
     const target = open ? natural() : 0;
     const ease = open ? ([0.2, 0.8, 0.2, 1] as const) : ([0.55, 0, 0.75, 0.2] as const);
     const duration = open ? 0.56 : 0.38;
@@ -109,7 +129,7 @@ export function useFoldMotion(open: boolean, active: boolean, grid: RefObject<HT
     Promise.all(runs).then(end, end);
   }, [open, active]);
   /* The post going away mid-motion stops it. */
-  useEffect(() => () => { run.current?.stop(); run.current = null; }, []);
+  useEffect(() => () => { run.current?.stop(); run.current = null; unmark(); }, []);
 }
 
 

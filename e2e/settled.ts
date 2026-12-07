@@ -5,7 +5,7 @@ import type { Locator, Page } from '@playwright/test';
  * enter by a stagger, an overlay by its mask, and a measurement taken mid-way reads a text at the opacity and place it has not yet reached.
  * Motion animates through the Web Animations API where it can and on requestAnimationFrame where it cannot, so the wait asks for both:
  * no running animation (`document.getAnimations()`), nothing held for its exit (`[data-kb-exiting]`), no inline opacity between
- * 0 and 1 and no inline blur on a rendered element (what the rAF path leaves while it runs; a hidden element, as the desktop hand drawer is in the phone layout, keeps its exit's style and shows nothing), no post still unfolding (`[data-kb-fold-moving]`), no post whose effect still says it is moving its layout or words (`[data-kb-settling]` on its content area, set through `EffectProps.settling`, engine/ui/cards/settling.ts), and then two settled frames.
+ * 0 and 1 and no inline blur on a rendered element (what the rAF path leaves while it runs; a hidden element, as the desktop hand drawer is in the phone layout, keeps its exit's style and shows nothing), no post whose effect, or whose unfold, still says it is moving its layout or words (`[data-kb-settling]` on its content area, set through `EffectProps.settling`, engine/ui/cards/settling.ts, and by the fold's own motion), and then two settled frames.
  * The settling mark exists only once an effect has mounted and said busy, so a caller must have the post's effect attached (its element on the page) before it calls this; called earlier, there is no mark yet and the wait does not see the effect.
  * A page with a decoration that loops for as long as it is up (Stick Around's armed ring) never has no running animation: it passes `{ loops: true }`,
  * and an animation that repeats forever is not waited on, since it is not an entrance. Nor is an animation on a scroll's timeline (the phone
@@ -21,9 +21,7 @@ export async function settled(page: Page, { loops = false, withoutSettling = fal
       && !(ignoreLoops && a.effect?.getTiming().iterations === Infinity);
     if (document.getAnimations().some(entering)) return false;
     if (document.querySelector('[data-kb-exiting]')) return false;
-    /* Below the Fold's unfold runs on motion values (inline height and rotateX, no Web Animation, no opacity), and marks its article until it is done. */
-    if (document.querySelector('[data-kb-fold-moving]')) return false;
-    /* An effect that is still moving its post's layout or words says so on the post's content area (EffectProps.settling), and a measurement waits for it to say it is done. */
+    /* An effect that is still moving its post's layout or words says so on the post's content area (EffectProps.settling), and a measurement waits for it to say it is done. Below the Fold's unfold runs on motion values (inline height and rotateX, no Web Animation, no opacity) and says it the same way. */
     if (!skipSettling && document.querySelector('[data-kb-settling]')) return false;
     for (const el of document.querySelectorAll<HTMLElement>('[style]')) {
       /* An element that is not rendered (hidden, or in a hidden or undisplayed parent) shows nothing, whatever style its last exit left on it. */
