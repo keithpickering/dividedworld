@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { smokeDrawn } from './settled.ts';
 
 /* The forum-load design's end to end: the demo world with every api answer 300 ms late (`?latency=`, web/src/data/backend.ts). */
 const LATENCY = '/b/general?latency=300';
@@ -11,6 +12,8 @@ const rows = (page: Page) => page.locator('.kb-thread-row');
 async function openBoard(page: Page) {
   await page.goto(LATENCY);
   await expect(rows(page).first()).toBeVisible();
+  /* These tests act inside the 300ms the api is late by: the page's frames are not slowed by the haze being drawn (e2e/settled.ts) when they start. */
+  await smokeDrawn(page);
 }
 
 test('a click to a thread keeps the board on screen, shows the meter and Opening, then lands the first post with the presence box', async ({ page }) => {
@@ -103,6 +106,7 @@ for (const [label, viewport] of [['desk', { width: 1280, height: 800 }], ['mid',
     /* The logo's face (PT Sans) is fetched when the banner first lays out, which is the frame the rows first show in, and swaps in a few
        hundred ms later with the logo's box 15px narrower. That is a face arriving, not a page opening, so the box is read once it has. */
     await page.evaluate(() => document.fonts.ready);
+    await smokeDrawn(page);
     const boxes = () => page.evaluate((selectors) => selectors.map((s) => {
       const e = document.querySelector(s);
       if (!e) return `${s}: none`;

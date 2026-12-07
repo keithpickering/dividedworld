@@ -5,7 +5,7 @@ import { inflateSync } from 'node:zlib';
 import { pageViolations } from './axe.ts';
 import { watchPuff } from './puff-watch.ts';
 import { borderBox, centerOf, padBox, SIDES, sampleHeads, slogTyped, type Rect } from './boxes.ts';
-import { settled } from './settled.ts';
+import { settled, smokeDrawn } from './settled.ts';
 import { lockTheSet } from './tune-dial.ts';
 import { BODY_FLOOR, REDRAWN_SHARE, redrawn, type Sample } from './shine-share.ts';
 import { FRAME_MOST_S, LID_SECONDS, NO_LID_BY_S } from './lid-watch.ts';
@@ -1146,6 +1146,7 @@ const openBox = async (page: Page, name: string) => {
   await page.goto(SEASON_TWO(name));
   await expect(box(page)).toBeVisible({ timeout: 20_000 });
   await page.evaluate(() => document.fonts.ready);
+  await smokeDrawn(page);
 };
 
 /** The row, and the poison that moves it. */
