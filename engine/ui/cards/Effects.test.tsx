@@ -983,6 +983,27 @@ describe('settling marks the content area', () => {
     expect(hold).not.toHaveAttribute('data-kb-settling');
   });
 
+  test('with a compose open the words stand in the compose\'s body, and the area is still marked while a card is busy', async () => {
+    reset();
+    const Open = ({ target }: { readonly target: PlayTarget }) => {
+      const p = usePlay();
+      useEffect(() => { p?.openCompose('comp', target); }, []);
+      return null;
+    };
+    const target: PlayTarget = { post: words, title: 't', author: 'a', to: '/x', plays: createPlays(), know: async () => {} };
+    const comp = ui('comp', { Compose: ({ children }) => <div data-kb-compose-fake>{children}</div> });
+    const kayfa = kayfaOf([busyCard('one'), comp]);
+    const store = createPlays();
+    store.add([play('one', 1)]);
+    const view = render(<KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PlayProvider><div className="kb-act-main" data-kb-content-area><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>hi</span></PostEffects></div><Open target={target} /></PlayProvider></PlayerProvider></KayfaProvider>);
+    await vi.waitFor(() => expect(view.container.querySelector('.kb-compose-body')).not.toBeNull());
+    act(() => said['one']!(true));
+    expect(area(view.container)).toHaveAttribute('data-kb-settling');
+    expect(view.container.querySelectorAll('[data-kb-settling]')).toHaveLength(1);
+    act(() => said['one']!(false));
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
+  });
+
   test('settling is the same function across renders for the same post and card', () => {
     const { view, mount } = live([busyCard('one')], ['one']);
     view.rerender(mount(['one']));
