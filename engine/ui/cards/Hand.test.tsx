@@ -213,6 +213,110 @@ describe('the hand on the Phone board', () => {
     } finally { restoreOff(); }
   });
 
+  describe('data-kb-aiming leaves the row by every way out', () => {
+    const two = [{ card: 'stick', held: 1 }, { card: 'whoops', held: 1 }];
+    const row = () => document.querySelector<HTMLElement>('ul.kb-hand-cards')!;
+    /** A hand whose cards and open state the test changes. */
+    const Changing = ({ cards, open }: { cards: readonly { card: string; held: number }[]; open: boolean }) =>
+      <div role="region" aria-label="Your hand"><Hand held={cards} faces={[stick, whoops]} vendingHref="/vending" onClose={() => {}} onPick={() => {}} open={open} /></div>;
+    type Cards = readonly { card: string; held: number }[];
+    /** Renders the hand and returns what changes its cards and whether it is open. */
+    const host = (cards: Cards, open: boolean) => {
+      let set!: (v: { cards: Cards; open: boolean }) => void;
+      const Host = () => { const [v, setV] = useState({ cards, open }); set = setV; return <Changing cards={v.cards} open={v.open} />; };
+      renderIn(buildWorld(), <Host />);
+      return (v: { cards: Cards; open: boolean }) => act(() => set(v));
+    };
+    const aimed = () => { fireEvent.click(button('whoops'), { detail: 1 }); expect(row()).toHaveAttribute('data-kb-aiming'); };
+    let restore: () => void;
+    beforeEach(() => { restore = stubLayout(104); });
+    afterEach(() => restore());
+
+    test('a finger on the row takes it', () => {
+      hand(two, { onPick: vi.fn() });
+      aimed();
+      fireEvent.touchStart(row());
+      expect(row()).not.toHaveAttribute('data-kb-aiming');
+    });
+
+    test('a wheel takes it', () => {
+      hand(two, { onPick: vi.fn() });
+      aimed();
+      fireEvent.wheel(row());
+      expect(row()).not.toHaveAttribute('data-kb-aiming');
+    });
+
+    test('the sheet closing takes it', () => {
+      const change = host(two, true);
+      aimed();
+      change({ cards: two, open: false });
+      expect(row()).not.toHaveAttribute('data-kb-aiming');
+    });
+
+    test('an ease replaced by another press is on its way to the new card, and lands there', async () => {
+      hand(two, { onPick: vi.fn() });
+      aimed();
+      row().scrollLeft = 66;
+      fireEvent.scroll(row());
+      await vi.waitFor(() => expect(document.querySelector('li[data-kb-middle]')).toHaveAttribute('data-kb-card', 'whoops'));
+      fireEvent.click(button('stick'), { detail: 1 });
+      expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ left: 0, behavior: 'smooth' }));
+      expect(row()).toHaveAttribute('data-kb-aiming');
+      row().scrollLeft = 0;
+      fireEvent.scroll(row());
+      fireEvent(row(), new Event('scrollend'));
+      expect(row()).not.toHaveAttribute('data-kb-aiming');
+    });
+
+    test('the cards changing while it aims takes it', () => {
+      const change = host(two, true);
+      aimed();
+      /* A count changing is no change of the row's cards. */
+      change({ cards: two.map((c) => ({ ...c, held: 3 })), open: true });
+      expect(row()).toHaveAttribute('data-kb-aiming');
+      change({ cards: [{ card: 'whoops', held: 1 }], open: true });
+      expect(row()).not.toHaveAttribute('data-kb-aiming');
+    });
+
+    test('a window resize takes it', () => {
+      hand(two, { onPick: vi.fn() });
+      aimed();
+      fireEvent(window, new Event('resize'));
+      expect(row()).not.toHaveAttribute('data-kb-aiming');
+    });
+
+    test('a card the row cannot reach is aimed at where the row ends, and the word goes when the row lands there', () => {
+      const saved = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth');
+      Object.defineProperty(HTMLElement.prototype, 'scrollWidth', { configurable: true, get(this: HTMLElement) { return this.matches('ul.kb-hand-cards') ? 120 : 0; } });
+      try {
+        hand(two, { onPick: vi.fn() });
+        aimed();
+        expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ left: 16 }));
+        row().scrollLeft = 16;
+        fireEvent.scroll(row());
+        const sent = scrollTo.mock.calls.length;
+        fireEvent(row(), new Event('scrollend'));
+        expect(row()).not.toHaveAttribute('data-kb-aiming');
+        expect(scrollTo).toHaveBeenCalledTimes(sent);
+      } finally { if (saved) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', saved); else delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollWidth; }
+    });
+
+    test('an ease that is cut off with no movement, and so no scroll event, stops saying it is on its way', async () => {
+      hand(two, { onPick: vi.fn() });
+      aimed();
+      await vi.waitFor(() => expect(row()).not.toHaveAttribute('data-kb-aiming'), { timeout: 3000 });
+    });
+
+    test('a real pointer press (press, focus, click) on a row already at its target never says it is on its way', () => {
+      hand(two, { onPick: vi.fn() });
+      row().scrollLeft = 66;
+      fireEvent.pointerDown(button('whoops'));
+      fireEvent.focus(button('whoops'));
+      fireEvent.click(button('whoops'), { detail: 1 });
+      expect(row()).not.toHaveAttribute('data-kb-aiming');
+    });
+  });
+
   test('a pointer click on the middle card calls onPick', () => {
     const onPick = vi.fn();
     hand([{ card: 'stick', held: 1 }, { card: 'whoops', held: 1 }], { onPick });

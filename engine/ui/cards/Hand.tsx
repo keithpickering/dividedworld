@@ -83,6 +83,10 @@ function writePose(li: HTMLElement, d: number): void {
 
 /** How long a scroll stands still, with no finger on the row, before the row settles on a card, where the browser does not say when a scroll ends (`scrollend`). */
 const SETTLE_AFTER = 120;
+/** Frames an eased scroll may stand still before the row stops saying it is on its way (a scroll cut off, or a card out of reach). */
+const AIM_IDLE_FRAMES = 20;
+/** A scrollLeft the row can reach: within its scroll range (a row with no layout has no range to clamp to). */
+const reachable = (ul: HTMLElement, left: number): number => Math.max(0, Math.min(left, ul.scrollWidth > 0 ? ul.scrollWidth - ul.clientWidth : left));
 
 /** The keyframes of the swipe pose, the same for every card and every row. */
 let keyframes: ReturnType<typeof swipeKeyframes> | null = null;
@@ -199,6 +203,8 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
   const centers = useRef<readonly number[]>([]);
   const posed = useRef<{ lo: number; hi: number } | null>(null);
   const frame = useRef(0);
+  /* The frame watching an eased scroll's way to its card (`aimAt`). */
+  const watch = useRef(0);
   /* The key of the card that was the middle when the pointer press began, for the click that ends it. */
   const pressedMiddle = useRef<string | null>(null);
   /* The cards' pose animations, where the browser draws the pose from a view timeline (`animatePoses`); null while the pose is written as the row scrolls. */
@@ -253,14 +259,32 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
      so a press that must not meet a moving row (a spec's, a reader's) can wait on the row and not on a guess at the ease. */
   const aimAt = (to: number | null) => {
     aim.current = to;
-    list.current?.toggleAttribute('data-kb-aiming', to !== null);
+    const ul = list.current;
+    ul?.toggleAttribute('data-kb-aiming', to !== null);
+    if (watch.current) (globalThis.cancelAnimationFrame ?? globalThis.clearTimeout)(watch.current);
+    watch.current = 0;
+    if (to === null || !ul) return;
+    /* The row's way there is watched, so the word cannot outlive the ease: a scroll the browser cancels, or drops with no movement, sends no scroll event
+       and so no settle. Each frame the row is judged again, against where it can reach: it has landed, or it has not moved for AIM_IDLE_FRAMES (cut off, or the
+       target is out of reach), and the word goes. */
+    const next = globalThis.requestAnimationFrame ?? ((f: FrameRequestCallback) => globalThis.setTimeout(f, 16) as unknown as number);
+    let last = ul.scrollLeft;
+    let still = 0;
+    const look = () => {
+      watch.current = 0;
+      if (aim.current === null || list.current !== ul) return;
+      if (Math.abs(ul.scrollLeft - reachable(ul, aim.current)) < 1) { aimAt(null); return; }
+      if (ul.scrollLeft === last) { if (++still >= AIM_IDLE_FRAMES) { aimAt(null); return; } } else { still = 0; last = ul.scrollLeft; }
+      watch.current = next(look);
+    };
+    watch.current = next(look);
   };
   /* Bring a card to the middle: instantly under Off or when asked, else eased. */
   const center = (key: string, now = false) => {
     const ul = list.current;
     const li = cardsOf().find((c) => c.dataset.kbCard === key);
     if (!ul || !li || typeof ul.scrollTo !== 'function') return;
-    const left = li.offsetLeft + li.offsetWidth / 2 - ul.clientWidth / 2;
+    const left = reachable(ul, li.offsetLeft + li.offsetWidth / 2 - ul.clientWidth / 2);
     const at = now || instant;
     /* An eased scroll is on its way there until it lands; an instant one is there already. */
     aimAt(at || Math.abs(ul.scrollLeft - left) < 1 ? null : left);
@@ -279,7 +303,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
     const xs = centers.current;
     if (touching.current || !ul || xs.length === 0 || typeof ul.scrollTo !== 'function') return;
     const mid = ul.scrollLeft + ul.clientWidth / 2;
-    const left = aim.current ?? xs[swipeMiddle(xs, mid)]! - ul.clientWidth / 2;
+    const left = reachable(ul, aim.current ?? xs[swipeMiddle(xs, mid)]! - ul.clientWidth / 2);
     if (Math.abs(ul.scrollLeft - left) < 1) { aimAt(null); return; }
     aimAt(instant ? null : left);
     ul.scrollTo({ left, behavior: instant ? 'instant' : 'smooth' });
@@ -302,6 +326,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
   useLayoutEffect(() => {
     if (main || !open || shown === 0) return;
     posed.current = null;
+    aimAt(null);
     measure();
     pose();
   }, [main, cardsSignature]);
@@ -319,7 +344,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
   /* The row is measured again when the window resizes while the sheet is open. */
   useLayoutEffect(() => {
     if (main || !open) return;
-    const onResize = () => { measure(); posed.current = null; queue(); };
+    const onResize = () => { aimAt(null); measure(); posed.current = null; queue(); };
     window.addEventListener('resize', onResize);
     return () => {
       window.removeEventListener('resize', onResize);
