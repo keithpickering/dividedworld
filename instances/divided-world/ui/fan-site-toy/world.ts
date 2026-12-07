@@ -22,7 +22,7 @@ export interface Mushroom {
   readonly id: number;
   readonly body: Body;
   /** The block it rose from, or null for the first mushroom, which comes back from a pit. */
-  readonly from: Cell | null;
+  readonly origin: Cell | null;
 }
 export interface World {
   /** The first mushroom (id 0) first, then the risen ones in the order they rose. */
@@ -49,7 +49,7 @@ const overlap = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width
 
 /** The world as a level starts it: the first mushroom standing, every block lit, no coin. */
 export function begin(l: Level): World {
-  return { mushrooms: [{ id: 0, body: start(l), from: null }], spent: [], coin: null, coinIn: null, next: 1, acc: 0 };
+  return { mushrooms: [{ id: 0, body: start(l), origin: null }], spent: [], coin: null, coinIn: null, next: 1, acc: 0 };
 }
 
 /** A press on mushroom `id` (body.ts's press: standing it walks, walking it jumps, else nothing). */
@@ -87,7 +87,7 @@ export function coinCells(w: World, r: Room): Cell[] {
   const questions: Cell[] = [];
   for (let row = 0; row < ROWS; row++) for (let col = 0; col < l.cols; col++) if (l.tiles[row]![col] === 'question') questions.push({ col, row });
   /* The first mushroom, while gone, is counted where it comes back, so it never comes back standing on the coin. */
-  const bodies = w.mushrooms.filter((m) => m.body.mode !== 'gone' || !m.from)
+  const bodies = w.mushrooms.filter((m) => m.body.mode !== 'gone' || !m.origin)
     .map((m) => (m.body.mode === 'gone' ? { x: l.start.x, y: 1 } : m.body)).map((b) => ({ x: b.x, y: b.y, width: BODY_W, height: BODY_H }));
   const clear = r.clear.map((c) => ({ x: c.x - CLEAR_PAD, y: c.y - CLEAR_PAD, width: c.width + 2 * CLEAR_PAD, height: c.height + 2 * CLEAR_PAD }));
   const out: Cell[] = [];
@@ -133,15 +133,15 @@ function once(w: World, r: Room, ev: Events): World {
         spent.push(cell);
         /* Away from the bumper: one whose middle is left of the block's walks it off to the right. */
         const vx = body.x + BODY_W / 2 < cell.col + 0.5 ? WALK : -WALK;
-        born.push({ id: next, body: rise(cell, vx), from: cell });
+        born.push({ id: next, body: rise(cell, vx), origin: cell });
         ev.spawned.push(next++);
       }
     }
-    if (m.from && body.mode === 'gone') {
-      const from = m.from;
-      spent = spent.filter((s) => !same(s, from));
+    if (m.origin && body.mode === 'gone') {
+      const origin = m.origin;
+      spent = spent.filter((s) => !same(s, origin));
       ev.removed.push(m.id);
-      ev.relit.push(from);
+      ev.relit.push(origin);
       continue;
     }
     kept.push({ ...m, body });

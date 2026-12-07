@@ -20,8 +20,8 @@ function level(cols: number, x: number, { pits = [] as number[], floats = [] as 
   return { cols, offset: 0, tiles, start: { x } };
 }
 const room = (l: Level, more: Partial<Room> = {}): Room => ({ level: l, height: 144, clear: [], random: seededRng('world'), ...more });
-const walker = (id: number, x: number, vx: number, from: Cell | null = null): Mushroom =>
-  ({ id, from, body: { x, y: 1, vx, vy: 0, mode: vx === 0 ? 'standing' : 'walking', goneMs: 0, acc: 0 } });
+const walker = (id: number, x: number, vx: number, origin: Cell | null = null): Mushroom =>
+  ({ id, origin, body: { x, y: 1, vx, vy: 0, mode: vx === 0 ? 'standing' : 'walking', goneMs: 0, acc: 0 } });
 /** Steps a world for `seconds` in frames of 1/60 s, gathering every event. */
 function run(w: World, r: Room, seconds: number, each?: (w: World) => void): { world: World; events: Events } {
   const all: Events = { bumped: [], spawned: [], removed: [], relit: [], collected: [] };
@@ -46,7 +46,7 @@ test('a lit ? bumped from below goes spent, and a mushroom rises out of its top 
   assert.deepEqual(events.spawned, [1]);
   assert.deepEqual(world.spent, [{ col: 21, row: FLOAT_ROW }]);
   const risen = world.mushrooms.find((m) => m.id === 1)!;
-  assert.deepEqual(risen.from, { col: 21, row: FLOAT_ROW });
+  assert.deepEqual(risen.origin, { col: 21, row: FLOAT_ROW });
   assert.equal(risen.body.mode, 'rising');
   assert.ok(risen.body.y < FLOAT_ROW + 1, 'still in the block');
   assert.equal(pressable(risen, r), false, 'rising, it takes no press');
@@ -185,7 +185,7 @@ test('over 200 seeded levels with presses at random, every spent block has its m
       if (chance() < 0.05) { const m = w.mushrooms[Math.floor(chance() * w.mushrooms.length)]!; w = press(w, m.id, l); }
       w = step(w, r, 1 / 60).world;
       assert.ok(w.mushrooms.length <= questions + 1, `seed ${i}: ${w.mushrooms.length} mushrooms`);
-      const out = w.mushrooms.filter((m) => m.from).map((m) => `${m.from!.col},${m.from!.row}`).sort();
+      const out = w.mushrooms.filter((m) => m.origin).map((m) => `${m.origin!.col},${m.origin!.row}`).sort();
       assert.deepEqual(w.spent.map((c) => `${c.col},${c.row}`).sort(), out, `seed ${i}: spent blocks and their mushrooms`);
       for (const m of w.mushrooms) {
         const b = m.body;
