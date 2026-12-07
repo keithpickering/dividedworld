@@ -194,7 +194,8 @@
   --kb-bar-fg: var(--kb-fg);
   --kb-bar-shadow: none;
   --kb-banner-bg: var(--kb-bg);
-  /* A light over the banner's ground, under its art and scene: decoration where only the site's name and tagline stand, which are
+  /* A light over the banner's ground, under its art and scene (gradients, or inline SVG such as hills behind the name, read by its paints):
+     decoration where only the site's name and tagline stand, which are
      decorative text (CLAUDE.md), so no text pair reads it; the ring round the name is held on it (contrast.ts), and every other word on
      the banner is held where it stands by e2e/board-width.spec.ts. Its stops may be translucent, laid over the ground. A phone sets the
      loading status right under the name, so its glow is its own and ends above that row. */
@@ -294,6 +295,15 @@
   --kb-logo-edge-width: 0px;
   --kb-logo-edge-color: currentColor;
   --kb-logo-rule: 0 none;
+  /* A fill over each word of the name, a gradient as a rule (frame.css, .kb-logo-word::after), every second word's of its own, and an
+     edge drawn over that fill, inside the outline. None by default: the name is its color alone. */
+  --kb-logo-fill: none;
+  --kb-logo-fill-2: var(--kb-logo-fill);
+  --kb-logo-fill-edge-width: 0px;
+  --kb-logo-fill-edge-color: transparent;
+  /* A band between the outline and the fill, whole round each letter (frame.css, .kb-logo-word::before). None by default. */
+  --kb-logo-band-width: 0px;
+  --kb-logo-band-color: transparent;
   /* A mark drawn left of the name and the tagline, spanning both (frame.css, .kb-masthead): an inline SVG, as a theme's other art,
      at its size, with its gap after it. None by default, and no width, so a theme that sets none draws only the name. */
   --kb-logo-mark: none;
@@ -313,6 +323,9 @@
   --kb-banner-pad: 6px;
   --kb-banner-scene: none;
   --kb-banner-scene-clear: 0px;
+  /* The scene drawn while a theme's toy is on (BannerToyProps, engine/ui/types.ts): the toy draws what moves, so a theme takes those
+     layers out here. Held as the scene is (tools/check-theme.mjs). */
+  --kb-banner-scene-under-toy: var(--kb-banner-scene);
   /* A table's two top corners (the bottom two are --kb-radius). */
   --kb-table-radius-tl: var(--kb-radius);
   --kb-table-radius-tr: var(--kb-radius);

@@ -66,8 +66,26 @@ describe('the period table (board-look plan, Task 3)', () => {
   });
   test('the banner and the boards\' bar are one block on their tokens', () => {
     /* The theme's art, if any, lies over the banner's ground (BannerArt); the ground is still the token. */
-    expect(rules(frame, '.kb-banner').join(';')).toMatch(/background:\s*var\(--kb-banner-art-now, none\)[^;]*repeat-x, var\(--kb-banner-scene\), var\(--kb-banner-glow-now\), var\(--kb-banner-bg\)/);
+    expect(rules(frame, '.kb-banner').join(';')).toMatch(/background:\s*var\(--kb-banner-art-now, none\)[^;]*repeat-x, var\(--kb-banner-scene-now\), var\(--kb-banner-glow-now\), var\(--kb-banner-bg\)/);
     expect(rules(frame, '.kb-logo').join(';')).toMatch(/color:\s*var\(--kb-logo-fg\)[^]*text-shadow:\s*var\(--kb-logo-shadow\)/);
+    /* A fill laid over each word of the name, its edge drawn over the fill: a copy of the word that no reader hears or copies. */
+    const fill = rules(frame, '.kb-logo-word::after').join(';');
+    expect(fill).toMatch(/content:\s*attr\(data-kb-text\) \/ ""/);
+    expect(fill).toMatch(/background:\s*var\(--kb-logo-fill\)[^]*background-clip:\s*text[^]*-webkit-text-stroke:\s*var\(--kb-logo-fill-edge-width\) var\(--kb-logo-fill-edge-color\)/);
+    expect(rules(frame, '.kb-logo-word:nth-child(even)::after').join(';')).toMatch(/background:\s*var\(--kb-logo-fill-2\)/);
+    /* A band between the word's edge and its fill: a second copy, under the fill, stroked and filled in the band's color, so the band runs whole round every letter. */
+    const band = rules(frame, '.kb-logo-word::before').join(';');
+    expect(band).toMatch(/content:\s*attr\(data-kb-text\) \/ ""/);
+    expect(band).toMatch(/color:\s*var\(--kb-logo-band-color\)[^]*-webkit-text-stroke:\s*var\(--kb-logo-band-width\) var\(--kb-logo-band-color\)[^]*text-shadow:\s*none/);
+    /* Forced colors repaints the transparent copies in the system's text color, so neither copy is drawn there: the word shows once. */
+    expect(frame).toMatch(/@media \(forced-colors: active\) \{\s*\.kb-logo-word::before,\s*\.kb-logo-word::after \{\s*content: none;\s*\}\s*\}/);
+    /* A theme's toy (BannerToyProps): while it is on, the banner draws the scene the theme leaves under it, and the toy's layer takes no press itself. */
+    expect(rules(frame, '.kb-banner[data-kb-toy]').join(';')).toMatch(/--kb-banner-scene-now:\s*var\(--kb-banner-scene-under-toy\)/);
+    expect(rules(frame, '.kb-banner').join(';')).toMatch(/--kb-banner-scene-now:\s*var\(--kb-banner-scene\)/);
+    const toy = rules(frame, '.kb-banner-toy').join(';');
+    expect(toy).toMatch(/position:\s*absolute/);
+    expect(toy).toMatch(/pointer-events:\s*none/);
+    expect(toy).toMatch(/overflow:\s*hidden/);
     expect(rules(frame, '.kb-nav').join(';')).toMatch(/background:\s*var\(--kb-nav-bg\)/);
     expect(rules(frame, '.kb-nav a:focus-visible').join(';')).toMatch(/outline-color:\s*var\(--kb-nav-fg\)/);
     expect(rules(frame, '.kb-nav a:hover').join(';')).toMatch(/color:\s*var\(--kb-nav-hover\)/);

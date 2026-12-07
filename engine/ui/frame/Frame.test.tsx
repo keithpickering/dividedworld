@@ -315,6 +315,8 @@ describe('the banner: the board\'s own', () => {
     const logo = within(screen.getByRole('banner')).getByRole('link', { name: 'Divided World' });
     expect(logo).toHaveClass('kb-logo');
     expect([...logo.children].map((c) => c.textContent)).toEqual(['Divided', 'World']);
+    /* Each word carries its own text for the fill a theme lays over it (frame.css, .kb-logo-word::after). */
+    expect([...logo.children].map((c) => c.getAttribute('data-kb-text'))).toEqual(['Divided', 'World']);
     expect(logo.textContent).toBe('Divided World');
   });
   test('each nav link carries its aria-hidden icon and keeps its name', async () => {
@@ -351,6 +353,73 @@ describe('the banner: the board\'s own', () => {
     await userEvent.click(boards);
     expect(boards).toHaveAttribute('aria-expanded', 'true');
     expect(within(await hud()).getByRole('button', { name: 'Menu' })).not.toBe(boards);
+  });
+});
+
+describe('a theme\'s banner toy (docs/plans/2026-12-07-fan-site-banner-plan.md, Task 1)', () => {
+  const copy = { siteName: 'X', siteTagline: 'x', shopName: 'S' };
+  const seen: { width: number; height: number; random: () => number }[] = [];
+  const Toy = (p: { width: number; height: number; random: () => number }) => { seen.push(p); return <button type="button">Toy</button>; };
+  const show = (toy?: () => Promise<{ default: typeof Toy }>) => {
+    const themes = [
+      { key: 'house', name: 'House', href: '/house.css', modes: 'both', preview: {} },
+      { key: 'play', name: 'Play', href: '/play.css', modes: 'dark', preview: {}, toy },
+    ];
+    return render(
+      <RouterProvider><KayfaProvider value={{ api: {}, instance: { classes: [], cards: [], settings: {} }, ui: { glass: testGlass, copy, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, cards: [], themes, frontDoor: { prompt: { title: 'Who?', line: 'A game.' } } }, settings: {} } as unknown as Kayfa}><PlayerProvider api={{ session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), onSession: () => () => {} } as unknown as KayfaApi}><Frame><p>x</p></Frame></PlayerProvider></KayfaProvider></RouterProvider>,
+    );
+  };
+  const banner = () => document.querySelector('.kb-banner')!;
+  beforeEach(() => { seen.length = 0; document.documentElement.setAttribute('data-kb-theme', 'play'); document.documentElement.setAttribute('data-kb-motion', 'full'); });
+  afterEach(() => { document.documentElement.removeAttribute('data-kb-theme'); document.documentElement.removeAttribute('data-kb-motion'); });
+
+  test('a theme with a toy mounts it once over the banner, with its size and a source of chance, and marks the banner', async () => {
+    show(async () => ({ default: Toy }));
+    await waitFor(() => expect(banner()).toHaveAttribute('data-kb-toy'));
+    const layer = banner().querySelector('.kb-banner-toy')!;
+    expect(layer).toContainElement(screen.getByRole('button', { name: 'Toy' }));
+    expect(screen.getAllByRole('button', { name: 'Toy' })).toHaveLength(1);
+    const last = seen.at(-1)!;
+    expect(typeof last.width).toBe('number');
+    expect(typeof last.height).toBe('number');
+    const draws = Array.from({ length: 50 }, () => last.random());
+    expect(draws.every((n) => n >= 0 && n < 1)).toBe(true);
+    expect(new Set(draws).size).toBeGreaterThan(40);
+  });
+  test('a theme with no toy mounts none and leaves the banner unmarked', () => {
+    show();
+    expect(banner().querySelector('.kb-banner-toy')).toBeNull();
+    expect(banner()).not.toHaveAttribute('data-kb-toy');
+  });
+  test('a toy that fails to load leaves the banner unmarked, drawing its scene', async () => {
+    let failed = false;
+    show(async () => { failed = true; throw new Error('offline'); });
+    await waitFor(() => expect(failed).toBe(true));
+    await act(async () => { await Promise.resolve(); });
+    expect(banner()).not.toHaveAttribute('data-kb-toy');
+    expect(screen.queryByRole('button', { name: 'Toy' })).toBeNull();
+  });
+  test('a module with no toy in it leaves the banner unmarked, drawing its scene', async () => {
+    let loaded = false;
+    show((async () => { loaded = true; return {}; }) as unknown as () => Promise<{ default: typeof Toy }>);
+    await waitFor(() => expect(loaded).toBe(true));
+    await act(async () => { await Promise.resolve(); });
+    expect(banner()).not.toHaveAttribute('data-kb-toy');
+  });
+  test('where motion is reduced the toy is not mounted, so the theme\'s still scene stays', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    let loaded = false;
+    show(async () => { loaded = true; return { default: Toy }; });
+    await act(async () => { await Promise.resolve(); });
+    expect(loaded).toBe(false);
+    expect(banner()).not.toHaveAttribute('data-kb-toy');
+  });
+  test('switching to a theme without the toy takes it away', async () => {
+    show(async () => ({ default: Toy }));
+    await waitFor(() => expect(banner()).toHaveAttribute('data-kb-toy'));
+    act(() => { document.documentElement.setAttribute('data-kb-theme', 'house'); });
+    await waitFor(() => expect(banner()).not.toHaveAttribute('data-kb-toy'));
+    expect(screen.queryByRole('button', { name: 'Toy' })).toBeNull();
   });
 });
 
