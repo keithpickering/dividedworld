@@ -6,7 +6,7 @@
  * The mark is an attribute set straight from the store's subscription, never a render: a busy change re-renders no effect and no post.
  * The store is pure and holds no DOM; `markArea` is the one place that touches an element.
  */
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 import { bodyOf } from './body.ts';
 
 /** One post's busy cards, by key. */
@@ -59,4 +59,14 @@ export function useSettlingMark(node: Element | null, store: Settling | undefine
     const area = node && store ? bodyOf(node) : null;
     return area && store ? markArea(area, store) : undefined;
   }, [node, store]);
+}
+
+/**
+ * A card's `settling`, bound to a post's store and the card (by reach and key: a layer above the post and the post's own may share a card key): stable for the pair, so an effect may list
+ * it in its dependencies. The card's busy mark is cleared when its effect (or its cover) is gone, so a mark never outlives what said it. Saying it re-renders nothing: the store sets an attribute.
+ */
+export function useSettle(settles: Settling, key: string): (busy: boolean) => void {
+  const settling = useCallback((busy: boolean) => { settles.set(key, busy); }, [settles, key]);
+  useEffect(() => () => { settles.set(key, false); }, [settles, key]);
+  return settling;
 }

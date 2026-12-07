@@ -73,14 +73,14 @@ const keep = (kept: unknown) => localStorage.setItem('kb-reader:play-1', JSON.st
 const kept = () => JSON.parse(localStorage.getItem('kb-reader:play-1') ?? 'null') as { station: { x: number; y: number }; dials: { x: number; y: number }; channels: { x: number; y: number }[]; deal?: string[] } | null;
 const STATION = { x: 0.6, y: 0.4 };
 const NO_CHANNELS = { 'tuneItOut.channels': 0 };
-function show(over: { deal?: string[]; dials?: { x: number; y: number }; channels?: { x: number; y: number }[]; released?: boolean; settings?: Record<string, number>; c?: RowCover; rel?: ReturnType<typeof release> } = {}) {
+function show(over: { deal?: string[]; dials?: { x: number; y: number }; channels?: { x: number; y: number }[]; released?: boolean; settings?: Record<string, number>; c?: RowCover; rel?: ReturnType<typeof release>; settling?: (busy: boolean) => void } = {}) {
   const c = over.c ?? cover();
   const rel = over.rel ?? release();
   const channels = over.channels ?? [];
   /* Station i is dealt the library's i-th key (a, b, a, ...), so which clip a station plays does not depend on the dice. */
   keep({ station: STATION, dials: over.dials ?? { x: 0.3, y: 0.1 }, channels, deal: over.deal ?? channels.map((_, i) => (i % 2 === 0 ? 'a' : 'b')) });
   const view = renderInWorld(
-    <TuneItOutCover plays={[play]} cover={c} post="p1" released={new Set(over.released ? [play.id] : [])} release={rel} />,
+    <TuneItOutCover plays={[play]} cover={c} post="p1" released={new Set(over.released ? [play.id] : [])} release={rel} settling={over.settling ?? (() => {})} />,
     { settings: { cardSettings: { ...(channels.length === 0 ? NO_CHANNELS : { 'tuneItOut.channels': channels.length }), ...over.settings } } as never },
   );
   return { ...view, c, rel };
@@ -184,7 +184,7 @@ describe('what the screen says', () => {
   test('the post is drawn on the screen as the row has it, aside from the cover, and out of reach of a reader and a screen reader', () => {
     keep({ station: STATION, dials: { x: 0.3, y: 0.1 }, channels: [] });
     const { container } = renderInWorld(
-      <Row><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></Row>,
+      <Row><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} settling={() => {}} /></Row>,
       { settings: { cardSettings: NO_CHANNELS } as never },
     );
     near(true);
@@ -283,11 +283,11 @@ describe('what a reader keeps', () => {
     forget();
     let n = 0;
     dice = () => ((n += 1) * 0.37) % 1;
-    renderInWorld(<TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} />);
+    renderInWorld(<TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} settling={() => {}} />);
     const first = kept()!;
     cleanup();
     forget();
-    renderInWorld(<TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} />);
+    renderInWorld(<TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} settling={() => {}} />);
     const second = kept()!;
     expect(first.station).not.toEqual(second.station);
     expect(first.channels).toHaveLength(3);
@@ -297,7 +297,7 @@ describe('what a reader keeps', () => {
   test('with a chance seeded alike, two readers are dealt the same station, channels and keys; another seed deals otherwise', () => {
     const dealtBy = (name: string) => {
       forget();
-      renderInWorld(<TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} />, { chance: seededChance(name) });
+      renderInWorld(<TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} settling={() => {}} />, { chance: seededChance(name) });
       const got = kept()!;
       cleanup();
       return { station: got.station, channels: got.channels, deal: got.deal };
@@ -323,7 +323,7 @@ describe('what a reader keeps', () => {
     act(() => { vi.advanceTimersByTime(500); });
     expect(kept()).toEqual({ station: STATION, dials: { x: expect.closeTo(0.34, 6), y: expect.closeTo(0.108, 6) }, channels: [], deal: [] });
     cleanup();
-    renderInWorld(<TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} />, { settings: { cardSettings: NO_CHANNELS } as never });
+    renderInWorld(<TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} settling={() => {}} />, { settings: { cardSettings: NO_CHANNELS } as never });
     expect([now(fine()), now(hold())]).toEqual([340, 108]);
     expect(kept()!.station).toEqual(STATION);
   });
@@ -447,7 +447,7 @@ describe('the deal', () => {
   test('a kept set with no deal (as kept before clips) is dealt from the library, keeps its dials, and is written back with one', () => {
     const dials = { x: 0.31, y: 0.12 };
     keep({ station: STATION, dials, channels: [{ x: 0.2, y: 0.8 }, { x: 0.9, y: 0.1 }] });
-    renderInWorld(<TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} />, { settings: { cardSettings: { 'tuneItOut.channels': 2 } as never } as never });
+    renderInWorld(<TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} settling={() => {}} />, { settings: { cardSettings: { 'tuneItOut.channels': 2 } as never } as never });
     const k = kept()!;
     expect(k.dials).toEqual(dials);
     expect(k.station).toEqual(STATION);
@@ -459,7 +459,7 @@ describe('the deal', () => {
 
   test('a dealt key the library no longer has is dealt again', () => {
     keep({ station: STATION, dials: { x: 0.3, y: 0.1 }, channels: [{ x: 0.2, y: 0.8 }], deal: ['gone'] });
-    renderInWorld(<TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} />, { settings: { cardSettings: { 'tuneItOut.channels': 1 } as never } as never });
+    renderInWorld(<TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} settling={() => {}} />, { settings: { cardSettings: { 'tuneItOut.channels': 1 } as never } as never });
     expect(['a', 'b', 'd']).toContain(kept()!.deal![0]);
   });
 
@@ -476,7 +476,7 @@ describe('the deal', () => {
 
 describe('the picture', () => {
   const inGrid = () => renderInWorld(
-    <Row><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></Row>,
+    <Row><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} settling={() => {}} /></Row>,
     { settings: { cardSettings: NO_CHANNELS } as never },
   );
 
@@ -520,7 +520,7 @@ describe('where focus goes', () => {
     vi.useFakeTimers();
     keep({ station: STATION, dials: { x: 0.57, y: 0.4 }, channels: [] });
     const { container } = renderInWorld(
-      <Row area><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></Row>,
+      <Row area><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} settling={() => {}} /></Row>,
       { settings: { cardSettings: NO_CHANNELS } as never },
     );
     fine().focus();
@@ -576,7 +576,7 @@ describe('the frame loop', () => {
   const inGrid = (dials: { x: number; y: number }) => {
     keep({ station: STATION, dials, channels: [] });
     return renderInWorld(
-      <Row><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></Row>,
+      <Row><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} settling={() => {}} /></Row>,
       { settings: { cardSettings: NO_CHANNELS } as never },
     );
   };
@@ -585,7 +585,7 @@ describe('the frame loop', () => {
   const onChannel = (key: string, y: number) => {
     keep({ station: STATION, dials: { x: 0.2, y }, channels: [{ x: 0.2, y: 0.8 }], deal: [key] });
     return renderInWorld(
-      <Row><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></Row>,
+      <Row><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} settling={() => {}} /></Row>,
       { settings: { cardSettings: { 'tuneItOut.channels': 1 } } as never },
     );
   };
@@ -989,7 +989,7 @@ describe('a set in a moment\'s row', () => {
   const nearlyThere = { x: 0.57, y: 0.4 };
   const hiss = () => hub.handles.filter((h) => h.key === 'tuneItOut.hiss');
   const inMoment = (rel = release(), c = cover()) => renderInWorld(
-    <Row klass="kb-origin-row"><TuneItOutCover plays={[play]} cover={c} post="p1" released={new Set()} release={rel} moment /></Row>,
+    <Row klass="kb-origin-row"><TuneItOutCover plays={[play]} cover={c} post="p1" released={new Set()} release={rel} moment settling={() => {}} /></Row>,
     { settings: { cardSettings: NO_CHANNELS } as never },
   );
 
@@ -1027,7 +1027,7 @@ describe('a set in a moment\'s row', () => {
     const rel = release();
     const c = cover();
     renderInWorld(
-      <Row klass="kb-origin-row"><TuneItOutCover plays={[play]} cover={c} post="p1" released={new Set()} release={rel} moment /></Row>,
+      <Row klass="kb-origin-row"><TuneItOutCover plays={[play]} cover={c} post="p1" released={new Set()} release={rel} moment settling={() => {}} /></Row>,
       { settings: { cardSettings: { ...NO_CHANNELS, 'tuneItOut.tolerance': 2 } } as never },
     );
     act(() => { vi.advanceTimersByTime(REVEAL_MS + 100); });
@@ -1047,14 +1047,14 @@ describe('a set in a moment\'s row', () => {
 describe.each([['a thread\'s row', 'kb-act-grid'], ['the ORIGIN box\'s row', 'kb-origin-row']] as const)('in %s', (_name, klass) => {
   test('the set gives the row its room, and takes it back when the set goes', () => {
     keep({ station: STATION, dials: { x: 0.3, y: 0.1 }, channels: [] });
-    const { container, unmount } = renderInWorld(<Row klass={klass}><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></Row>, { settings: { cardSettings: NO_CHANNELS } as never });
+    const { container, unmount } = renderInWorld(<Row klass={klass}><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} settling={() => {}} /></Row>, { settings: { cardSettings: NO_CHANNELS } as never });
     expect(container.querySelector('[data-kb-post-row]')).toHaveAttribute('data-dw-tune-set');
     unmount();
   });
 
   test('the screen draws the row\'s own cells, twice, and out of reach', () => {
     keep({ station: STATION, dials: { x: 0.3, y: 0.1 }, channels: [] });
-    const { container } = renderInWorld(<Row klass={klass}><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></Row>, { settings: { cardSettings: NO_CHANNELS } as never });
+    const { container } = renderInWorld(<Row klass={klass}><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} settling={() => {}} /></Row>, { settings: { cardSettings: NO_CHANNELS } as never });
     near(true);
     const pic = container.querySelector('[data-dw-pic]')!;
     expect(pic.childElementCount).toBe(3);
@@ -1065,7 +1065,7 @@ describe.each([['a thread\'s row', 'kb-act-grid'], ['the ORIGIN box\'s row', 'kb
   test('on the lock, focus goes to the row\'s content area', () => {
     vi.useFakeTimers();
     keep({ station: STATION, dials: { x: 0.57, y: 0.4 }, channels: [] });
-    const { container } = renderInWorld(<Row klass={klass} area><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} /></Row>, { settings: { cardSettings: NO_CHANNELS } as never });
+    const { container } = renderInWorld(<Row klass={klass} area><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} settling={() => {}} /></Row>, { settings: { cardSettings: NO_CHANNELS } as never });
     fine().focus();
     fireEvent.keyDown(fine(), { key: 'ArrowRight' });
     act(() => { vi.advanceTimersByTime(REVEAL_MS + 100); });
@@ -1103,5 +1103,62 @@ describe('a Tune It Out set in a full moment', () => {
     expect(now(fine())).not.toBe(578);
     cleanup();
     expect(localStorage.getItem('kb-reader:play-1')).toBe(before);
+  });
+});
+
+describe('it says when it has taken its place', () => {
+  /* The row's size is reported to the set's observer when the test says. */
+  const sized: (() => void)[] = [];
+  const stage = () => {
+    sized.length = 0;
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { sized.push(cb); } observe() {} unobserve() {} disconnect() { sized.length = 0; } });
+  };
+  const said = () => vi.fn<(busy: boolean) => void>();
+  const last = (say: ReturnType<typeof said>) => say.mock.calls.at(-1)?.[0];
+  const inRow = (say: (busy: boolean) => void, released = false) =>
+    renderInWorld(<Row><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set(released ? [play.id] : [])} release={release()} settling={say} /></Row>, { settings: { cardSettings: NO_CHANNELS } as never });
+
+  test('busy from the set\'s mount, until the row has been laid with its room', () => {
+    stage();
+    const say = said();
+    inRow(say);
+    expect(document.querySelector('[data-dw-tune-set]')).not.toBeNull();
+    expect(last(say)).toBe(true);
+    act(() => { for (const cb of [...sized]) cb(); });
+    expect(last(say)).toBe(false);
+  });
+
+  test('where the browser cannot report a size it is not left busy', () => {
+    vi.stubGlobal('ResizeObserver', undefined);
+    const say = said();
+    inRow(say);
+    expect(say.mock.calls.some(([b]) => b === true)).toBe(true);
+    expect(last(say)).toBe(false);
+  });
+
+  test('a reader already released is never covered, and is not busy', () => {
+    stage();
+    const say = said();
+    inRow(say, true);
+    expect(say.mock.calls.some(([b]) => b === true)).toBe(false);
+  });
+
+  test('the set going away while it is busy (the cover opened, the post ended) leaves it not busy', () => {
+    stage();
+    const say = said();
+    const { unmount } = inRow(say);
+    expect(last(say)).toBe(true);
+    unmount();
+    expect(last(say)).toBe(false);
+  });
+
+  test('under reduced motion the set takes its place the same way', () => {
+    stage();
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const say = said();
+    inRow(say);
+    expect(last(say)).toBe(true);
+    act(() => { for (const cb of [...sized]) cb(); });
+    expect(last(say)).toBe(false);
   });
 });

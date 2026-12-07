@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { lazy } from 'react';
+import { lazy, useEffect } from 'react';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -52,6 +52,16 @@ const Releaser = ({ plays, release, released }: CoverProps) => (
     <button type="button" onClick={() => { void release?.(plays[0]!.id); }}>let me go</button>
   </div>
 );
+/* A Cover that says it is settling (`CoverProps.settling`) from mount until a press says it is done; opening the curtain while it is busy leaves it unmounted busy. */
+const Busy = ({ cover, settling }: CoverProps) => {
+  useEffect(() => { settling(true); }, [settling]);
+  return (
+    <div data-testid="busy">
+      <button type="button" onClick={() => settling(false)}>I am done</button>
+      <button type="button" onClick={cover.open}>open the busy curtain</button>
+    </div>
+  );
+};
 const art = { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' };
 /* A Cover whose code has not loaded yet: it loads the first time a post wears it, as a card's cover does, and the test says when it lands. */
 let landSlow: () => void = () => {};
@@ -65,6 +75,7 @@ const cards: CardUi[] = [
   { key: 'filler', art, describe: () => 'filler', Effect: Fill, fillsRow: true },
   { key: 'releaser', art, describe: () => 'releaser', Effect: Probe, Cover: Releaser, coversRow: true },
   { key: 'slow', art, describe: () => 'slow', Effect: Probe, Cover: SlowCover, coversRow: true },
+  { key: 'busy', art, describe: () => 'busy', Effect: Probe, Cover: Busy, coversRow: true },
 ];
 
 function world() {
@@ -91,6 +102,31 @@ beforeEach(() => {
   vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe('a Cover says when it has settled', () => {
+  const area = (article: HTMLElement) => article.querySelector<HTMLElement>('[data-kb-content-area]')!;
+  test('the post\'s content area is marked while the Cover says it is busy, and not once it says it is done', async () => {
+    const w = world();
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'busy');
+    open(w, ['busy']);
+    const second = await screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
+    await waitFor(() => expect(area(second)).toHaveAttribute('data-kb-settling'));
+    expect(area(screen.getByRole('article', { name: /^Post 3 by Spritey$/u }))).not.toHaveAttribute('data-kb-settling');
+    await userEvent.click(within(second).getByRole('button', { name: 'I am done' }));
+    expect(area(second)).not.toHaveAttribute('data-kb-settling');
+  });
+
+  test('a Cover that is opened while it is busy takes its mark with it', async () => {
+    const w = world();
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'busy');
+    open(w, ['busy']);
+    const second = await screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
+    await waitFor(() => expect(area(second)).toHaveAttribute('data-kb-settling'));
+    await userEvent.click(within(second).getByRole('button', { name: 'open the busy curtain' }));
+    expect(within(second).queryByTestId('busy')).toBeNull();
+    expect(area(second)).not.toHaveAttribute('data-kb-settling');
+  });
+});
 
 describe('a post that wears a card that covers the row', () => {
   test('while its Cover loads, the row stays hidden and inert under a plain cover, and the rest of the thread is drawn; once it lands it is the Cover', async () => {

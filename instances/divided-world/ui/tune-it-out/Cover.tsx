@@ -107,10 +107,10 @@ const FORGETS: ReaderMemory<Kept> = { get: () => null, set: () => {}, clear: () 
 
 type Phase = 'tuning' | 'catch' | 'degauss' | 'fade' | 'open';
 
-export function TuneItOutCover({ plays, cover, released, release, moment }: CoverProps) {
+export function TuneItOutCover({ plays, cover, released, release, moment, settling }: CoverProps) {
   const play = plays[0];
   if (!play) return null;
-  return <TvSet key={play.id} play={play} cover={cover} released={released?.has(play.id) === true} release={release} forgets={moment === true} />;
+  return <TvSet key={play.id} play={play} cover={cover} released={released?.has(play.id) === true} release={release} forgets={moment === true} settling={settling} />;
 }
 
 /**
@@ -119,7 +119,7 @@ export function TuneItOutCover({ plays, cover, released, release, moment }: Cove
  * reader who tuned the post in would find the moment's set already on their station, locking at once), and its lock releases nothing. It sounds as a live set does, since a moment's effects sound as on a live post
  * (docs/plans/2026-11-16-playable-moments-design.md, section 8).
  */
-export function TvSet({ play, cover, released, release, forgets = false }: { readonly play: CardPlay; readonly cover: RowCover; readonly released: boolean; readonly release: CoverProps['release']; readonly forgets?: boolean }) {
+export function TvSet({ play, cover, released, release, settling, forgets = false }: { readonly play: CardPlay; readonly cover: RowCover; readonly released: boolean; readonly release: CoverProps['release']; readonly settling: CoverProps['settling']; readonly forgets?: boolean }) {
   const { settings, chance } = useKayfa();
   const cfg = useMemo(() => settingsOf(settings.cardSettings), [settings.cardSettings]);
   const reduced = useFeel() === null;
@@ -174,12 +174,21 @@ export function TvSet({ play, cover, released, release, forgets = false }: { rea
   useEffect(() => () => { for (const t of timers.current) clearTimeout(t); }, []);
 
   /* The row is given the set's room: a TV needs a screen and its dials, whatever the post's length. */
+  /* The set is busy (CoverProps.settling) from the commit that gives the row its room until the row's size has been reported with it: the observer's report comes after the frame's layout, so the box the row
+     is in has grown with it by then, and a test (or a reader) that looks sooner reads a row the set has not yet taken its place in. Every way out says it is done: no observer to wait for, the set going away, a reader released. */
   useLayoutEffect(() => {
     const grid = root.current ? rowOf(root.current) : null;
     if (!grid || through) return;
     grid.setAttribute('data-dw-tune-set', '');
-    return () => grid.removeAttribute('data-dw-tune-set');
-  }, [through]);
+    settling(true);
+    const laid = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { laid?.disconnect(); settling(false); }) : null;
+    if (laid) laid.observe(grid); else settling(false);
+    return () => {
+      laid?.disconnect();
+      settling(false);
+      grid.removeAttribute('data-dw-tune-set');
+    };
+  }, [through, settling]);
 
   /* Whether the post is near enough to be drawn: the picture, the frames and the clip are made only then, and let go when it is far. A set that is revealing keeps them. */
   const drawn = (near || view > 0 || phase !== 'tuning') && !through;

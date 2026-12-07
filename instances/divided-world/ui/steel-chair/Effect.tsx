@@ -319,7 +319,7 @@ function Bare({ show, children }: { show: EffectProps['show']; children: EffectP
 
 function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory; now: number }) {
   const { chance } = useKayfa();
-  const { live, show, met, children, memory, now, covered } = props;
+  const { live, show, met, settling, children, memory, now, covered } = props;
   const inMoment = props.moment !== null;
   const reduced = useMotionReduced();
   const sound = useSound();
@@ -327,6 +327,16 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
   const filterId = useId();
   const trusted = useMemo(() => filterTrusted(), []);
   const host = useRef<HTMLDivElement>(null);
+  /*
+   * It says it is settling (`EffectProps.settling`) while it moves the post's layout or its words, for two reasons that may hold together: `room`, from the commit that draws it until the floor's room is
+   * made on the content area, and `run`, from the moment a throw is due (the post is in the middle of the view and the arming wait is running) until every body is asleep and nothing else is due,
+   * growing or in flight. A post that is not in view, is covered, or has no box to throw in moves nothing and says so; every way a run ends (asleep, left the view, a curtain, the post going away) says it.
+   */
+  const why = useRef(new Set<'room' | 'run'>());
+  const say = useCallback((reason: 'room' | 'run', on: boolean): void => {
+    if (on) why.current.add(reason); else why.current.delete(reason);
+    settling(why.current.size > 0);
+  }, [settling]);
   const layer = useRef<HTMLDivElement>(null);
   const shading = useRef<HTMLDivElement>(null);
   const glows = useRef<HTMLDivElement>(null);
@@ -367,9 +377,10 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
      not the post is covered: the post is its full height before a curtain opens, and the room is there from the moment a play is live, so the
      post does not grow when a run starts. Its height is the tallest rest of the objects the live plays rolled (chair.ts `roomHeightOf`). One
      effect draws all of a post's chairs, so the mark has one owner, and this cleanup takes both marks off. */
+  useLayoutEffect(() => { say('room', true); return () => say('room', false); }, [key, say]);
   useEffect(() => {
     const el = host.current;
-    if (!el) return;
+    if (!el) { say('room', false); return; }
     let area: HTMLElement | null = null;
     const give = (next: HTMLElement | null): void => {
       if (area && area !== next) { area.removeAttribute(ROOM_MARK); area.style.removeProperty(ROOM_VAR); }
@@ -381,6 +392,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       el.style.setProperty(ROOM_VAR, px);
     };
     give(bodyOf(el));
+    say('room', false);
     /* A host moved under another content area (covered or not) is noticed here, not by the run: a host removed and put back changes its size and
        so wakes this observer, whose one `closest` lookup finds the area again. It watches the host alone, never the document. */
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { const next = bodyOf(el); if (next !== area) give(next); }) : null;
@@ -391,7 +403,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       el.removeAttribute('data-kb-bleed');
       el.style.removeProperty(ROOM_VAR);
     };
-  }, [key, roomNow]);
+  }, [key, roomNow, say]);
 
   useEffect(() => {
     const el = host.current, chairLayer = layer.current, dentLayer = shading.current;
@@ -535,7 +547,6 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
             if (p.kind === 'frame') node.style.borderColor = shade; else node.style.background = shade;
           }
         });
-        group.toggleAttribute('data-rest', v.asleep);
         /* How many nudges the body took (body.ts): a rest alone does not show that a chair stood up and was tipped over, and the browser tests find that pose by it. */
         if (c.nudges !== v.nudges) { group.setAttribute('data-nudges', String(v.nudges)); c.nudges = v.nudges; }
       }
@@ -675,9 +686,9 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       grow(t);
       flyLids(dt);
       const awake = paint();
-      if (awake || growing.size > 0 || due.length > 0 || lids.size > 0) raf = requestAnimationFrame(tick); else lastT = 0;
+      if (awake || growing.size > 0 || due.length > 0 || lids.size > 0) raf = requestAnimationFrame(tick); else { lastT = 0; say('run', false); }
     };
-    const wake = (): void => { if (!raf && world) raf = requestAnimationFrame(tick); };
+    const wake = (): void => { if (!raf && world) { say('run', true); raf = requestAnimationFrame(tick); } };
 
     /*
      * The box a throw aims at (throwOf aims inside it, 15% in from its sides): the text's, where the text is a dent's diameter tall or more;
@@ -771,7 +782,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
     const startRun = (): void => {
       if (running) return;
       measure();
-      if (box.w <= 0 || box.h <= 0) { watchSize(); return; }
+      if (box.w <= 0 || box.h <= 0) { say('run', false); watchSize(); return; }
       running = true;
       loud = !reduced;
       /* A fresh seed for each run: nothing about who the reader is, only what makes one run differ from the next. */
@@ -783,7 +794,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       const plays = latest.current.live;
       meet();
       startWatching();
-      if (reduced) { placeAll(plays); return; }
+      if (reduced) { placeAll(plays); say('run', false); return; }
       steps = 0;
       due = plays.slice(1).map((p, i) => ({ play: p, at: (i + 1) * STAGGER_STEPS }));
       if (plays[0]) addPlay(plays[0]);
@@ -791,6 +802,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
     };
 
     const clearRun = (render: boolean): void => {
+      say('run', false);
       stopLeave(); stopLeave = () => {};
       size?.disconnect(); size = null;
       if (raf) cancelAnimationFrame(raf);
@@ -826,7 +838,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
         setChairs((c) => c.filter((id) => ids.has(id)));
         setDents((d) => d.filter((x) => ids.has(x.play)));
         const fresh = plays.filter((p) => !bodyOfPlay.has(p.id) && !due.some((d) => d.play.id === p.id));
-        if (reduced) placeAll(fresh);
+        if (reduced) { placeAll(fresh); say('run', false); }
         else { for (const p of fresh) addPlay(p); wake(); }
       },
     };
@@ -836,9 +848,9 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       clearTimeout(armTimer);
       armTimer = undefined;
       /* A post that left the view before its box got a size waits for nothing: the arming observer starts it again. */
-      if (!showing && !running) { size?.disconnect(); size = null; }
+      if (!showing && !running) { size?.disconnect(); size = null; say('run', false); }
       if (!showing || running) return;
-      if (reduced) startRun(); else armTimer = setTimeout(startRun, ARM_MS);
+      if (reduced) startRun(); else { say('run', true); armTimer = setTimeout(startRun, ARM_MS); }
     }, { rootMargin: ARM_ZONE });
 
     return () => {
@@ -852,7 +864,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       control.current = null;
       paintNow.current = () => {};
     };
-  }, [inMoment, reduced, memory, covered]);
+  }, [inMoment, reduced, memory, covered, say]);
 
   /* Plays that came or went, after the run's own effect has run. */
   useEffect(() => { control.current?.sync(); }, [key]);

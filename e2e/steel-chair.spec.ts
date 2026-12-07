@@ -3,6 +3,7 @@ import { DEPTH, HALF } from '../instances/divided-world/ui/steel-chair/body.ts';
 import { FLOOR_DEPTH, GIVE, INSET, K, roomHeightOf, Z_FRONT } from '../instances/divided-world/ui/steel-chair/chair.ts';
 import { DENT_SCALE, dentHeight, dentShade, dentShape } from '../instances/divided-world/ui/steel-chair/dent.ts';
 import { pageViolations } from './axe.ts';
+import { settledPost } from './settled.ts';
 import { watchPuff } from './puff-watch.ts';
 import { withSeeds } from './seeds.ts';
 import { FRAME_MOST_S, LID_SECONDS, NO_LID_BY_S } from './lid-watch.ts';
@@ -15,7 +16,7 @@ const ROOM_HEIGHT = roomHeightOf([]);
  * Steel Chair as a browser draws it (docs/plans/2026-11-15-steel-chair-plan.md, Task 7, as amended: the chair's world is the post's content
  * area, `.kb-act-main`, the bordered box that holds the words; its borders are the walls and its floor). The stories are
  * instances/divided-world/ui/steel-chair/Chair.board.stories.tsx. A throw is drawn when the post's middle has been in view for 300 ms, lands,
- * tips and sleeps; each test waits for the chairs to be asleep (`data-rest`) and then measures what the browser laid out: where the chair's
+ * tips and sleeps; each test waits for the chairs to be asleep (the content area's `data-kb-settling`, which the effect clears when every body sleeps) and then measures what the browser laid out: where the chair's
  * drawn box lies against the content area's borders, where the floor's room is, that no word is under a chair, that the frame loop has
  * stopped, and that the Lens and a scroll away and back run it again somewhere else.
  *
@@ -103,12 +104,15 @@ async function open(page: Page, name: Story, size = { width: 1280, height: 760 }
   await area(page).scrollIntoViewIfNeeded();
 }
 
-/** Waits until `n` chairs are drawn and every one is asleep. */
+/**
+ * Waits until `n` chairs are drawn and every one is asleep: the chairs are counted once the throws have entered, and the effect says it is settling (`EffectProps.settling`, on the content
+ * area) until the last body sleeps. The count is read again after, since a chair that left or came meanwhile is not the rest this wanted.
+ */
 async function atRest(page: Page, n: number, timeout = REST_MS) {
-  await expect.poll(() => page.evaluate((count) => {
-    const groups = [...document.querySelectorAll('.kb-act-main .dw-chair-group')];
-    return groups.length === count && groups.every((g) => g.hasAttribute('data-rest'));
-  }, n), { timeout, message: `${n} chair(s) drawn and asleep` }).toBe(true);
+  const groups = page.locator('.kb-act-main .dw-chair-group');
+  await expect.poll(() => groups.count(), { timeout, message: `${n} chair(s) drawn` }).toBe(n);
+  await settledPost(page, page.locator('.dw-chair').first(), { timeout });
+  expect(await groups.count(), `${n} chair(s) drawn and asleep`).toBe(n);
 }
 
 interface Box { left: number; top: number; right: number; bottom: number }
@@ -628,7 +632,7 @@ async function watchStanding(page: Page) {
         const r = box.getBoundingClientRect();
         const bottom = r.top + box.clientTop + box.clientHeight;
         const top = bottom - Math.min(...[...g.querySelectorAll('.dw-chair-piece')].map((p) => p.getBoundingClientRect().top));
-        if (!g.hasAttribute('data-rest') && Math.abs(top - last) < 0.5 && top > flat) w.__stand.best = Math.max(w.__stand.best, ++run); else run = 0;
+        if (box.hasAttribute('data-kb-settling') && Math.abs(top - last) < 0.5 && top > flat) w.__stand.best = Math.max(w.__stand.best, ++run); else run = 0;
         last = top;
       }
       requestAnimationFrame(tick);
@@ -1293,7 +1297,7 @@ for (const { name, url, area: areaSelector } of CAN_STORIES) {
     expect(seen.gone, 'the lid group is removed when its arc is done').toBe(true);
     expect(seen.canPieces, 'the can is left with its own pieces, no lid').toBeGreaterThan(0);
     /* The can goes on to rest, and the loop with it. */
-    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.dw-chair-group')].every((g) => g.hasAttribute('data-rest'))), { timeout: OBJECT_REST_MS }).toBe(true);
+    await settledPost(page, page.locator('.dw-chair').first(), { timeout: OBJECT_REST_MS });
   });
 }
 

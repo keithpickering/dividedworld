@@ -40,19 +40,19 @@ export async function settled(page: Page, { loops = false, withoutSettling = fal
  * wait on the whole page, one with an effect elsewhere that moves for as long as it is up (a looping decoration, a body that never sleeps). It asks only what effects say through
  * `EffectProps.settling`; a post's entrance animation is `settled`'s to wait on, so a spec that needs both calls `settled` first where the page can rest. The mark exists only once an
  * effect has mounted and said busy, so the post's effect must be attached before this is called (a spec opens the story and waits for the post's own element first); called earlier it
- * returns at once, as `settled` does. A mark that never clears fails with an error naming the wait, not the test's timeout.
+ * returns at once, as `settled` does. A mark that never clears fails with an error naming the wait, not the test's timeout (`timeout`, in ms, is how long it waits, 30 s unless a spec has a reason to give a story more or less).
  */
-export async function settledPost(page: Page, locator: Locator): Promise<void> {
+export async function settledPost(page: Page, locator: Locator, { timeout = 30_000 }: { readonly timeout?: number } = {}): Promise<void> {
   const area = await locator.evaluateHandle((el) => {
     const found = el.closest('[data-kb-content-area]');
     if (!found) throw new Error('settledPost: the locator is not in a content area (an element with data-kb-content-area)');
     return found;
   });
   try {
-    await page.waitForFunction((el) => !el.hasAttribute('data-kb-settling'), area, { timeout: 30_000 });
+    await page.waitForFunction((el) => !el.hasAttribute('data-kb-settling'), area, { timeout });
   } catch (error) {
     if (!(error instanceof Error && error.name === 'TimeoutError')) throw error;
-    throw new Error(`settledPost: the post's content area still says data-kb-settling after 30 s (${String(locator)})`, { cause: error });
+    throw new Error(`settledPost: the post's content area still says data-kb-settling after ${timeout / 1000} s (${String(locator)})`, { cause: error });
   } finally {
     await area.dispose();
   }

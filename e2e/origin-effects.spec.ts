@@ -6,7 +6,7 @@ import { pageViolations } from './axe.ts';
 import { watchPuff } from './puff-watch.ts';
 import { withSeeds } from './seeds.ts';
 import { borderBox, centerOf, padBox, SIDES, sampleHeads, slogTyped, type Rect } from './boxes.ts';
-import { settled } from './settled.ts';
+import { settled, settledPost } from './settled.ts';
 import { lockTheSet } from './tune-dial.ts';
 import { BODY_FLOOR, REDRAWN_SHARE, redrawn, type Sample } from './shine-share.ts';
 import { FRAME_MOST_S, LID_SECONDS, NO_LID_BY_S } from './lid-watch.ts';
@@ -391,10 +391,9 @@ async function openChair(page: Page, name: string, seed: number, timeout = REST_
   await expect(page.locator('.dw-chair').first()).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
   await area(page).scrollIntoViewIfNeeded();
-  await expect.poll(() => page.evaluate(() => {
-    const groups = [...document.querySelectorAll('.kb-origin .dw-chair-group')];
-    return groups.length === 1 && groups.every((g) => g.hasAttribute('data-rest'));
-  }), { timeout, message: 'one chair drawn and asleep' }).toBe(true);
+  /* The throw has entered, and then the effect says it is settling on the box's content area until every body sleeps. */
+  await expect.poll(() => page.locator('.kb-origin .dw-chair-group').count(), { timeout, message: 'one chair drawn' }).toBe(1);
+  await settledPost(page, page.locator('.kb-origin .dw-chair').first(), { timeout });
 }
 
 /* The ladder (Task 12) rests with the others' checks and its own room; a ladder takes longer to sleep than a chair, so its wait is the longer one. */

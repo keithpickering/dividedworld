@@ -150,6 +150,11 @@ const arm = () => { aim(true); act(() => { vi.advanceTimersByTime(300); }); };
 const run = () => { see(true); arm(); settled(); };
 
 interface Options { plays?: CardPlay[]; moment?: EffectProps['moment']; still?: boolean; covered?: boolean; place?: 'thread' | 'origin'; reader?: EffectProps['reader']; wrapped?: boolean | 'area' | 'beside' }
+/** What the effect told the engine through `settling`, in order. */
+const says: boolean[] = [];
+/** Stable, as the engine's own is for the pair (EffectProps.settling): the effect lists it in its dependencies. */
+const tellSettling = (busy: boolean): void => { says.push(busy); };
+const busyNow = () => says.at(-1);
 const made = { show: vi.fn<(view: CardView | null) => void>(), met: vi.fn(), save: vi.fn(), release: vi.fn() };
 function Host({ o }: { o: Options }) {
   const [plays, setPlays] = useState(o.plays ?? [play(1)]);
@@ -157,7 +162,7 @@ function Host({ o }: { o: Options }) {
   const [covered, setCovered] = useState(o.covered ?? false);
   hub.setCovered = setCovered;
   const props: EffectProps = {
-    covered, settling: () => {}, obscure: () => {},
+    covered, settling: tellSettling, obscure: () => {},
     post, plays, states: {}, released: new Set(), written: new Map(), tally: null, reader: o.reader ?? { author: false, caster: false }, place: o.place ?? 'thread', reach: 'post', still: o.still ?? false, moment: o.moment ?? null,
     show: made.show, met: made.met, ink: NO_INK, holdScreen: () => {}, marks: null, save: made.save, release: made.release, nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
     children: <div data-kb-words-box><p data-kb-words>The words of the post.</p></div>,
@@ -257,6 +262,7 @@ const pin = (seed: number | null) => { pinned = seed; };
 
 beforeEach(() => {
   hub.puffs = [];
+  says.length = 0;
   vi.useFakeTimers();
   queue = new Map(); nextFrame = 1; requested = 0; clock = 0; watching.length = 0; sized.length = 0; size = { h: 200 }; areaWidth = 300; shaking = false; wordsScale = 1; roomAdds = false; textRects = null; seeds = 0; pinned = null; hub.steps = 0; hub.world = null; hub.sleepAll = false;
   (Range.prototype as unknown as { getClientRects: (this: Range) => unknown }).getClientRects = function (this: Range) {
@@ -482,7 +488,7 @@ describe('which plays, and what is drawn', () => {
     rest(400);
     expect(groups().map((g) => g.dataset.play).sort()).toEqual(['sc1', 'sc3']);
     expect(dents()).toHaveLength(2);
-    expect(groups().every((g) => g.hasAttribute('data-rest'))).toBe(true);
+    expect(busyNow(), 'every chair is asleep').toBe(false);
     for (const [id, was] of heldAt) expect(groups().find((g) => g.dataset.play === id)!.style.transform, `chair ${id}`).toBe(was);
   });
 
@@ -497,7 +503,7 @@ describe('which plays, and what is drawn', () => {
     expect(groups()).toHaveLength(2);
     expect(dents()).toHaveLength(2);
     expect(dentAt()[0]).toEqual(dent[0]);
-    expect(groups()[0]!.hasAttribute('data-rest')).toBe(true);
+    expect(busyNow(), 'the chair is asleep').toBe(false);
     expect(first).toBeTruthy();
   });
 });
@@ -587,7 +593,7 @@ describe('the layers and the world fill the content area', () => {
     run();
     expect(queue.size).toBe(0);
     const [g] = groups();
-    expect(g).toHaveAttribute('data-rest');
+    expect(busyNow(), 'the chair is asleep').toBe(false);
     const cs = corners(g!);
     expectOnFloor(g!, 200);
     for (const c of cs) { expect(c.x).toBeGreaterThan(-SLACK); expect(c.x).toBeLessThan(300 + SLACK); }
@@ -601,7 +607,7 @@ describe('the layers and the world fill the content area', () => {
     run();
     expect(queue.size).toBe(0);
     for (const g of groups()) {
-      expect(g).toHaveAttribute('data-rest');
+      expect(busyNow(), 'every chair is asleep').toBe(false);
       expectOnFloor(g, 200);
       for (const c of corners(g)) { expect(c.x).toBeGreaterThan(-SLACK); expect(c.x).toBeLessThan(300 + SLACK); }
     }
@@ -1682,7 +1688,7 @@ describe('reduced motion', () => {
     expect(requested).toBe(0);
     expect(groups()).toHaveLength(2);
     expect(dents()).toHaveLength(2);
-    expect(groups().every((g) => g.hasAttribute('data-rest'))).toBe(true);
+    expect(busyNow(), 'every chair is asleep').toBe(false);
     for (const g of groups()) { expectOnFloor(g, 200); for (const c of corners(g)) { expect(c.x).toBeGreaterThan(-SLACK); expect(c.x).toBeLessThan(300 + SLACK); } }
     expect(document.querySelector('[data-dw-chair-shake]')).toBeNull();
     expect(hub.sound.play).not.toHaveBeenCalled();
@@ -1798,7 +1804,7 @@ describe('a moment', () => {
     expect(requested, 'no frame').toBe(0);
     expect(groups()).toHaveLength(2);
     expect(dents()).toHaveLength(2);
-    expect(groups().every((g) => g.hasAttribute('data-rest'))).toBe(true);
+    expect(busyNow(), 'every chair is asleep').toBe(false);
     expect(hub.sound.play).not.toHaveBeenCalled();
     expect(document.querySelector('[data-dw-chair-shake]')).toBeNull();
   });
@@ -2217,5 +2223,103 @@ describe('the draw comes from the context\'s chance', () => {
     expect(a.length).toBeGreaterThan(0);
     expect(hitsWith('same')).toEqual(a);
     expect(hitsWith('another')).not.toEqual(a);
+  });
+});
+
+describe('it says when it has settled', () => {
+  test('busy from mount until the floor\'s room is made, and then not busy while nothing has been thrown', () => {
+    mount();
+    expect(says[0]).toBe(true);
+    expect(busyNow()).toBe(false);
+    expect(host()!.style.getPropertyValue('--dw-chair-room')).not.toBe('');
+  });
+
+  test('busy while a throw waits for the arming and while the bodies move, not busy once every one is asleep', () => {
+    mount({ plays: [play(1), play(2)] });
+    see(true); aim(true);
+    expect(busyNow(), 'the throw is due').toBe(true);
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(groups()).toHaveLength(1);
+    expect(busyNow(), 'a body is in flight').toBe(true);
+    frame();
+    expect(busyNow()).toBe(true);
+    settled();
+    expect(groups()).toHaveLength(2);
+    expect(queue.size).toBe(0);
+    expect(busyNow(), 'every body is asleep').toBe(false);
+  });
+
+  test('not busy when the post leaves the view before the throw was due', () => {
+    mount();
+    see(true); aim(true);
+    expect(busyNow()).toBe(true);
+    aim(false);
+    expect(busyNow()).toBe(false);
+  });
+
+  test('not busy when the box has no size to throw in', () => {
+    size = { h: 0 };
+    mount();
+    see(true); aim(true);
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(groups()).toHaveLength(0);
+    expect(busyNow()).toBe(false);
+  });
+
+  test('a curtain that shuts while a body is moving ends the busy', () => {
+    mount();
+    see(true); aim(true);
+    act(() => { vi.advanceTimersByTime(300); });
+    frame();
+    expect(busyNow()).toBe(true);
+    act(() => { hub.setCovered(true); });
+    expect(busyNow()).toBe(false);
+  });
+
+  test('a post that is covered at the start is never left busy, and a curtain that opens runs as a fresh arrival', () => {
+    mount({ covered: true });
+    run();
+    expect(busyNow()).toBe(false);
+    act(() => { hub.setCovered(false); });
+    see(true); aim(true);
+    expect(busyNow()).toBe(true);
+    settled();
+    expect(busyNow()).toBe(false);
+  });
+
+  test('under reduced motion the throws are placed at once and it is not busy', () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    mount({ plays: [play(1), play(2)] });
+    see(true); aim(true);
+    expect(groups()).toHaveLength(2);
+    expect(busyNow()).toBe(false);
+  });
+
+  test('a moment settles as a live run does', () => {
+    mount({ plays: [play(1)], moment: AT });
+    see(true); aim(true);
+    expect(busyNow()).toBe(true);
+    settled();
+    expect(busyNow()).toBe(false);
+  });
+
+  test('a play that arrives while the run stands wakes it, and it is busy until that one sleeps too', () => {
+    mount();
+    run();
+    expect(busyNow()).toBe(false);
+    act(() => { hub.setPlays([play(1), play(2)]); });
+    expect(busyNow()).toBe(true);
+    settled();
+    expect(busyNow()).toBe(false);
+  });
+
+  test('the post going away while a body moves leaves it not busy', () => {
+    const m = mount();
+    see(true); aim(true);
+    act(() => { vi.advanceTimersByTime(300); });
+    frame();
+    expect(busyNow()).toBe(true);
+    m.unmount();
+    expect(busyNow()).toBe(false);
   });
 });

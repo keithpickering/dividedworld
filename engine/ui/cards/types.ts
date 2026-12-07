@@ -31,6 +31,12 @@ export interface CoverProps {
   readonly plays: readonly CardPlay[]; readonly cover: RowCover; readonly post: Id;
   /** The plays of this post the reader has released themselves from, on every device (`EffectProps.released`): a cover that ends in a release (Tune It Out's lock) is never drawn for a reader who has released it. */
   readonly released?: ReadonlySet<Id>;
+  /**
+   * Say that this cover is still taking its place in the row (`true`: the room it gives the row, the picture it makes of the post) or has (`false`), as `EffectProps.settling` does for an effect:
+   * while it is busy the engine marks the post's content area `data-kb-settling`. Bound to this post and this card, stable for the pair; the engine clears it when the cover is gone (it is opened,
+   * or the post stops wearing the play), so a cover that is opened while busy leaves nothing stuck. A cover that says busy must reach `false` on every path (a reader already released, reduced motion, a moment).
+   */
+  readonly settling: (busy: boolean) => void;
   /** Release the reader from a play for good, as `EffectProps.release` does, and show it at once. Given by the engine; absent only in a test that draws a cover alone. */
   readonly release?: EffectProps['release'];
   /**

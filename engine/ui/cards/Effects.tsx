@@ -52,7 +52,7 @@ import { currentVersion, resolveWritten, versionAt, versionsOf } from './written
 import { actsOnPost, createPlays, hiddenByRewind, inPlayOrder, keepingKeys, livePlays, localKindsOf, nextEnd, playOf, playsFallingOn, readSurface, shownPlays, TIMER_MOST, useAt, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
 import { createClaims, NO_INK } from './claims.ts';
 import { createCovers, CoversCtx, registerCovers, type Covers } from './obscure.ts';
-import { createSettling, useSettlingMark, type Settling } from './settling.ts';
+import { createSettling, useSettle, useSettlingMark, type Settling } from './settling.ts';
 import { useCopyGate } from './copy.ts';
 import { usePressGate } from './press-gate.ts';
 import { judgeWords, reachable } from './judge.ts';
@@ -693,16 +693,6 @@ function useObscure(covers: Covers, card: string, own: boolean): (cover: Obscure
   const obscure = useCallback((cover: Obscured | null) => { if (own) covers.set(card, cover); }, [covers, card, own]);
   useEffect(() => () => { if (own) covers.set(card, null); }, [covers, card, own]);
   return obscure;
-}
-
-/**
- * A card's `settling`, bound to the post's store and the card (by reach and key: a layer above the post and the post's own may share a card key): stable for the pair, so an effect may list
- * it in its dependencies. The card's busy mark is cleared when its effect is gone, so a mark never outlives the effect that said it. Saying it re-renders nothing: the store sets an attribute.
- */
-function useSettle(settles: Settling, key: string): (busy: boolean) => void {
-  const settling = useCallback((busy: boolean) => { settles.set(key, busy); }, [settles, key]);
-  useEffect(() => () => { settles.set(key, false); }, [settles, key]);
-  return settling;
 }
 
 /* ------------------------------------------------------------------------------ a play's moment ---- */
