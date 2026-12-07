@@ -5,7 +5,7 @@ import { boardSwitch, MAIN_BOARD_WIDTH } from '../engine/ui/glass/board.ts';
 import type { Demo } from '../web/src/demo.ts';
 import { pageViolations } from './axe.ts';
 import { armCard } from './focus.ts';
-import { boardStoryIds, routeStoryIds } from './board-stories.ts';
+import { boardStoryIds, E2E_DIR, ENGINE_UI, instanceUis, routeStoryIds } from './board-stories.ts';
 import { settled } from './settled.ts';
 
 /**
@@ -99,7 +99,8 @@ async function visit(page: Page, path: string) {
   await page.evaluate(() => { history.pushState(null, '', '/admin/queue'); window.dispatchEvent(new PopStateEvent('popstate')); });
 }
 
-const STORIES = boardStoryIds();
+/* Every story the route serves, the test-only ones of e2e/ included (e2e/board-stories.ts says who reads them). */
+const STORIES = boardStoryIds([ENGINE_UI, ...instanceUis(), E2E_DIR]);
 
 /** A story is ready once the route has rendered it and its faces have loaded. */
 async function openStory(page: Page, id: string) {
