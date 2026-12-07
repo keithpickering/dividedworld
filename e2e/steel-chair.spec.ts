@@ -1393,17 +1393,24 @@ const puffBox = (page: Page) => page.evaluate(() => {
     puff: cs.length ? { left: Math.min(...cs.map((b) => b.left)), top: Math.min(...cs.map((b) => b.top)), right: Math.max(...cs.map((b) => b.right)), bottom: Math.max(...cs.map((b) => b.bottom)) } : null,
   };
 });
-/** The puff's alpha (0 to 255) at each of `xs` on the row `y`: the mean of a 5 px square of the tile's canvas there, NaN where no tile holds the point. Read in one moment. */
-const puffAlphasAt = (page: Page, y: number, xs: readonly number[]) => page.evaluate(([py, ...qs]) => qs.map((qx) => {
-  const c = [...document.querySelectorAll<HTMLCanvasElement>('canvas.dw-chair-puff')].find((q) => { const r = q.getBoundingClientRect(); return q.width > 0 && qx! >= r.left && qx! < r.right && py! >= r.top && py! < r.bottom; });
-  if (!c) return Number.NaN;
-  const r = c.getBoundingClientRect(), k = c.width / r.width;
-  const cx = Math.round((qx! - r.left) * k), cy = Math.round((py! - r.top) * k), x1 = Math.max(0, cx - 2), y1 = Math.max(0, cy - 2);
-  const d = c.getContext('2d')!.getImageData(x1, y1, Math.min(c.width - x1, 5), Math.min(c.height - y1, 5)).data;
-  let sum = 0;
-  for (let i = 3; i < d.length; i += 4) sum += d[i]!;
-  return sum / (d.length / 4);
-}), [y, ...xs] as const);
+/**
+ * The puff's alpha (0 to 255) at each of `xs` on the row `y`: the mean of a 5 px square of the tile's canvas there. All the points are read in one
+ * moment, so they see the same puff; `null` where any point has no tile over it (the puff has ended, or never covered it), so a caller never compares
+ * a reading of the puff with a reading of nothing.
+ */
+const puffAlphasAt = (page: Page, y: number, xs: readonly number[]) => page.evaluate(([py, ...qs]) => {
+  const read = qs.map((qx) => {
+    const c = [...document.querySelectorAll<HTMLCanvasElement>('canvas.dw-chair-puff')].find((q) => { const r = q.getBoundingClientRect(); return q.width > 0 && qx! >= r.left && qx! < r.right && py! >= r.top && py! < r.bottom; });
+    if (!c) return null;
+    const r = c.getBoundingClientRect(), k = c.width / r.width;
+    const cx = Math.round((qx! - r.left) * k), cy = Math.round((py! - r.top) * k), x1 = Math.max(0, cx - 2), y1 = Math.max(0, cy - 2);
+    const d = c.getContext('2d')!.getImageData(x1, y1, Math.min(c.width - x1, 5), Math.min(c.height - y1, 5)).data;
+    let sum = 0;
+    for (let i = 3; i < d.length; i += 4) sum += d[i]!;
+    return sum / (d.length / 4);
+  });
+  return read.every((a) => a !== null) ? (read as number[]) : null;
+}, [y, ...xs] as const);
 
 /** Opens the extinguisher alone with no chair-asleep wait (the puff is the subject), the page's clock running. */
 async function openPuff(page: Page) {
@@ -1447,13 +1454,18 @@ test('extinguisher: a pointer swept across the puff leaves the words under its p
   const b = await puffBox(page);
   const row = (await measure(page)).lines[0]!;
   const y = (row.top + row.bottom) / 2, x0 = b.area.left + 60, pathX = x0 + 300;
-  /* The same point before and after: where the pointer ends. The fade has done what it does to it in between (a second or two of a 4 s fade), and the pointer the rest. */
-  let before = Number.NaN;
-  await expect.poll(async () => { before = (await puffAlphasAt(page, y, [pathX]))[0]!; return before; }, { timeout: 8_000, intervals: [20], message: 'the puff is whole at the point' }).toBeGreaterThan(100);
+  /* The control: a point on the same row the pointer never passes, far enough past where it stops that its clearing does not reach it. The fade does to
+     it what it does to the swept point, so the two read in one moment differ only by what the pointer did (#1361). */
+  const controlX = Math.min(b.area.right - 30, pathX + 220);
+  expect(controlX - pathX, 'the content area is wide enough for an unswept control point').toBeGreaterThan(150);
+  await expect.poll(async () => Math.min(...((await puffAlphasAt(page, y, [pathX, controlX])) ?? [0])), { timeout: 8_000, intervals: [20], message: 'the puff is whole at both points' }).toBeGreaterThan(100);
   await page.mouse.move(x0, y);
   /* Few, long moves: a page busy painting the puff takes a frame to hear each one, so each costs the fade time. */
   for (let i = 1; i <= 6; i++) await page.mouse.move(x0 + i * 50, y);
-  const after = (await puffAlphasAt(page, y, [pathX]))[0]!;
-  console.log(`puff sweep: the same point ${before.toFixed(0)} before, ${after.toFixed(0)} after the sweep, of 255`);
-  expect(after, 'the point the pointer swept is under half what it was').toBeLessThan(before * 0.5);
+  const read = await puffAlphasAt(page, y, [pathX, controlX]);
+  /* A puff that ended during the sweep cannot judge it either way: that is said, and never counted as a pass (the `noclear` poison's puff ends too). */
+  if (read === null) throw new Error('the puff ended before the sweep could be judged: rerun under less load');
+  const [swept, control] = read as [number, number];
+  console.log(`puff sweep: the swept point ${swept.toFixed(0)}, the unswept control ${control.toFixed(0)}, of 255, read in one moment`);
+  expect(swept, 'the point the pointer swept is under half the unswept control').toBeLessThan(control * 0.5);
 });
