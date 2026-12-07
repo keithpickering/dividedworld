@@ -76,27 +76,27 @@ const INK: Moves = {
  * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is the distance of this board's landmark from the build's, measured with the lockup as it stands, and is added to the shift a landmark already has
  * (e2e/board-moves.ts).
  *  - The heading is 19.7px wider (the lean's reach over its height); it is 5.6px shorter (the display role's 0.95 leading for the board's 1); it is drawn in the high text color.
- *  - The heading stands 32px higher than the board draws it: the slab's top is the menu bar's foot and the title's line begins there, with no room above it (the slab hangs from the bar), where the board draws its title lower.
- *  - What the head holds under the title and what follows it stands between 18.6 and 25.4px higher than the board draws it: the slab is the title's line (0.95 of the display size) with 0.1em under it (11.2px at the display size), the room the title's ink needs (e2e/glass-layout.spec.ts holds the ink in the slab), so the head is shorter than the board's. The landmarks differ among themselves by up to 6.8px: that is the board's spacing between them and the build's, and every one of them rises alike with the slab's height.
+ *  - The heading stands 12px higher than the board draws it: the slab's top is the menu bar's foot and the title's line begins 20px below it, the board's own room above the line (the owner's note of 2026-12-06 on the title lockup's padding; the glass language design, section 3); the board draws its title the rest of the way lower.
+ *  - What the head holds under the title and what follows it stands between 3px higher and 3.81px lower than the board draws it: the slab is the board's room around the title's line (the owner's note of 2026-12-06): 20px above it, and below it the descenders' depth and 4px of air, 14px at the display size (the board's 10px is under a line of 1.0, whose descenders hang about 7px into it and leave about 3px), the room the title's ink needs (e2e/glass-layout.spec.ts holds the ink in the slab), so the head is within 2px of the board's: the title's leading (0.95 of the display size for the board's 1) takes 6px and the descenders' room gives 4px back. The landmarks differ among themselves by up to 6.81px: that is the board's spacing between them and the build's, and every one of them rises alike with the slab's height.
  */
 const LOCKUP: Moves = {
-  title: { y: -32, width: 19.7, height: -5.6, color: TEXT_HI },
-  lead: { y: -25.4 },
-  'email-label': { y: -22.4 },
-  email: { y: -23 },
-  'invite-label': { y: -25 },
-  invite: { y: -20.6 },
-  'invite-note': { y: -20.6 },
-  ack: { y: -18.6 },
-  'ack-line': { y: -18.6 },
-  'ack-note': { y: -18.6 },
-  send: { y: -18.6 },
-  'back-heading': { y: -25.4 },
-  'back-text': { y: -21 },
-  'sign-in': { y: -23 },
-  'stuck-heading': { y: -23 },
-  'stuck-text': { y: -18.6 },
-  reach: { y: -18.6 },
+  title: { y: -12, width: 19.7, height: -6, color: TEXT_HI },
+  lead: { y: -3 },
+  'email-label': { y: 0 },
+  email: { y: -0.59 },
+  'invite-label': { y: -2.59 },
+  invite: { y: 1.81 },
+  'invite-note': { y: 1.81 },
+  ack: { y: 3.81 },
+  'ack-line': { y: 3.81 },
+  'ack-note': { y: 3.81 },
+  send: { y: 3.81 },
+  'back-heading': { y: -3 },
+  'back-text': { y: 1.41 },
+  'sign-in': { y: -0.59 },
+  'stuck-heading': { y: -0.59 },
+  'stuck-text': { y: 3.81 },
+  reach: { y: 3.81 },
 };
 
 export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);

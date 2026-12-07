@@ -141,35 +141,36 @@ const INK: Moves = {
  * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
  * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is the distance of this board's landmark from the build's, measured with the lockup as it stands, and is added to the shift a landmark already has
  * (e2e/board-moves.ts).
- *  - The heading stands 73px higher than the board draws it, on top of the shift the heading already has (above): the slab's top is the top of the column (this screen has no menu bar) and the title's line begins
- *    there, with no room above it, where the board draws its title lower.
- *  - What the head holds under the title and what follows it (the wallet, rank and Turn columns, the reason lines) stands between 39 and 44.4px higher than the board draws it: the slab is the title's line (0.95 of the
- *    display size) with 0.1em under it (11.2px at the display size), the room the title's ink needs (e2e/glass-layout.spec.ts holds the ink in the slab), so the head is shorter than the board's. The 5.4px among
+ *  - The heading stands 53px higher than the board draws it, on top of the shift the heading already has (above): the slab's top is the top of the column (this screen has no menu bar) and the title's line begins 20px below it,
+ *    the board's own room above the line (the owner's note of 2026-12-06 on the title lockup's padding; the glass language design, section 3); the board draws its title the rest of the way lower.
+ *  - What the head holds under the title and what follows it (the wallet, rank and Turn columns, the reason lines) stands between 16.56 and 22px higher than the board draws it: the slab is the board's room around the title's line (the owner's
+ *    note of 2026-12-06): 20px above it, and below it the descenders' depth and 4px of air, 14px at the display size (the board's 10px is under a line of 1.0, whose descenders hang about 7px into it and leave about 3px), the room the title's ink
+ *    needs (e2e/glass-layout.spec.ts holds the ink in the slab), so the head is within 2px of the board's: the title's leading (0.95 of the display size for the board's 1) takes 6px and the descenders' room gives 4px back. The 5.4px among
  *    them is the board's spacing between those landmarks and the build's, and every one rises alike with the slab's height.
- *  - The ways out (`log`, `back`) are measured from the bottom of the Turn card and stand 38.4px lower than the board draws them: they stand at the window's foot (the screen's min-height, with `margin-top: auto`,
+ *  - The ways out (`log`, `back`) are measured from the bottom of the Turn card and stand 16px lower than the board draws them: they stand at the window's foot (the screen's min-height, with `margin-top: auto`,
  *    engine/ui/log/settlement.css), so they do not rise with the head while the Turn card does.
  */
 const LOCKUP: Moves = {
-  title: { y: -73 },
-  wallet: { y: -43.4 },
-  orbs: { y: -43.4 },
-  was: { y: -39 },
-  now: { y: -43 },
-  change: { y: -40 },
-  why: { y: -42.6 },
-  'line-heat': { y: -39.6 },
-  rank: { y: -43.4 },
-  'rank-label': { y: -44.4 },
-  'rank-was': { y: -44.4 },
-  'rank-now': { y: -44.4 },
-  'rank-pips': { y: -44.4 },
-  'rank-words': { y: -44.4 },
-  turn: { y: -43.4 },
-  'turn-was': { y: -43.4 },
-  'turn-now': { y: -43.4 },
-  'turn-words': { y: -43.4 },
-  log: { y: 38.4 },
-  back: { y: 38.4 },
+  title: { y: -53 },
+  wallet: { y: -21 },
+  orbs: { y: -21 },
+  was: { y: -16.56 },
+  now: { y: -20.56 },
+  change: { y: -17.56 },
+  why: { y: -20.17 },
+  'line-heat': { y: -17.17 },
+  rank: { y: -21 },
+  'rank-label': { y: -22 },
+  'rank-was': { y: -22 },
+  'rank-now': { y: -22 },
+  'rank-pips': { y: -22 },
+  'rank-words': { y: -22 },
+  turn: { y: -21 },
+  'turn-was': { y: -21 },
+  'turn-now': { y: -21 },
+  'turn-words': { y: -21 },
+  log: { y: 16 },
+  back: { y: 16 },
 };
 
 export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);

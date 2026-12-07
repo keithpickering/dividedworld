@@ -92,23 +92,23 @@ const SCALES: Moves = {
  * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is the distance of this board's landmark from the build's, measured with the lockup as it stands, and is added to the shift a landmark already has
  * (e2e/board-moves.ts).
  *  - The heading is 5.6px shorter (the display role's 0.95 leading for the board's 1).
- *  - The heading stands 31px higher than the board draws it: the slab's top is the menu bar's foot and the title's line begins there, with no room above it (the slab hangs from the bar), where the board draws its title lower.
- *  - What the head holds under the title and what follows it stands between 26 and 34.1px higher than the board draws it: the slab is the title's line (0.95 of the display size) with 0.1em under it (11.2px at the display size), the room the title's ink needs (e2e/glass-layout.spec.ts holds the ink in the slab), so the head is shorter than the board's. The landmarks differ among themselves by up to 8.1px: that is the board's spacing between them and the build's, and every one of them rises alike with the slab's height.
+ *  - The heading stands 11px higher than the board draws it: the slab's top is the menu bar's foot and the title's line begins 20px below it, the board's own room above the line (the owner's note of 2026-12-06 on the title lockup's padding; the glass language design, section 3); the board draws its title the rest of the way lower.
+ *  - What the head holds under the title and what follows it stands between 3.63 and 11.72px higher than the board draws it: the slab is the board's room around the title's line (the owner's note of 2026-12-06): 20px above it, and below it the descenders' depth and 4px of air, 14px at the display size (the board's 10px is under a line of 1.0, whose descenders hang about 7px into it and leave about 3px), the room the title's ink needs (e2e/glass-layout.spec.ts holds the ink in the slab), so the head is within 2px of the board's: the title's leading (0.95 of the display size for the board's 1) takes 6px and the descenders' room gives 4px back. The landmarks differ among themselves by up to 8.09px: that is the board's spacing between them and the build's, and every one of them rises alike with the slab's height.
  */
 const LOCKUP: Moves = {
-  title: { y: -31, height: -5.6 },
-  lead: { y: -31.4 },
-  archive: { y: -31.9 },
-  'archive-1': { y: -31.9 },
-  'archive-2': { y: -30.9 },
-  'archive-3': { y: -29.9 },
-  'archive-4': { y: -28.9 },
-  post: { y: -31.4 },
-  'post-by': { y: -34.1 },
-  'post-title': { y: -31.4 },
-  'post-time': { y: -29.4 },
-  'post-changed': { y: -26 },
-  'post-note': { y: -31.7 },
+  title: { y: -11, height: -6 },
+  lead: { y: -9 },
+  archive: { y: -9.5 },
+  'archive-1': { y: -9.5 },
+  'archive-2': { y: -8.5 },
+  'archive-3': { y: -7.51 },
+  'archive-4': { y: -6.52 },
+  post: { y: -9 },
+  'post-by': { y: -11.72 },
+  'post-title': { y: -9 },
+  'post-time': { y: -6.97 },
+  'post-changed': { y: -3.63 },
+  'post-note': { y: -9.24 },
 };
 
 export default withMoves(withMoves(manifest, SCALES), LOCKUP);

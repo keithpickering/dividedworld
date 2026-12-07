@@ -156,6 +156,8 @@
   --kb-glass-chamfer-3: 24px;
   --kb-glass-chamfer-4: 34px;
   --kb-glass-chamfer-5: 40px;
+  /* The display leading, derived from the glass's (tokens.css, which the instance's glass.json sets), as a whole number of pixels in the em of where it is used: a title set on it is a whole number of pixels tall, so what stands under it stands on the pixel grid (the title lockup, parts.css). */
+  --kb-glass-leading-display-line: round(nearest, calc(var(--kb-glass-leading-display) * 1em), 1px);
 }
 
 /*

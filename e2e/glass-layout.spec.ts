@@ -107,8 +107,9 @@ test.describe('on a phone at 200% text', () => {
  * lockup bleeds off the column's edge and not the window's (the column clips sideways at it, shell.css), and its end stands where the column does: this holds that,
  * at 1920 and 2560.
  *
- * The slab holds the title's ink and no more room than that: the glyph band the glass-text guard reads (its INK_SAMPLE, in the loaded face), at every layout, with
- * under a tenth of the title's size of air above and below it together (a tall box is the defect: the slab is a thin band that hangs from the bar).
+ * The slab holds the title's ink and no more room than the reference board gives it: the glyph band the glass-text guard reads (its INK_SAMPLE, in the loaded face), at every layout,
+ * with at most the board's room of air above and below it together (20px above the line, and below it the descenders' depth and 4px of air, at least the board's 10px, to a whole pixel: the owner's note of 2026-12-06,
+ * design section 3). A taller box is the defect: the slab is a thin band that hangs from the bar.
  */
 const SLAB_WINDOWS = [['a phone', { width: 390, height: 844 }], ['a desktop', { width: 1440, height: 900 }], ['a wide desktop, 1920', { width: 1920, height: 1080 }], ['a very wide desktop, 2560', { width: 2560, height: 1440 }]] as const;
 for (const [label, viewport] of SLAB_WINDOWS) {
@@ -142,8 +143,11 @@ for (const [label, viewport] of SLAB_WINDOWS) {
             expect(band.x, 'the ink does not pass the slab\'s left end').toBeGreaterThanOrEqual(slab.x - 0.5);
             expect(band.x + band.width, 'the ink does not pass the slab\'s right end').toBeLessThanOrEqual(slab.x + slab.width + 0.5);
           }
+          /* The lockup is a whole number of pixels tall, so the page under it stands on whole pixels: a cut piece's diagonal is a clip-path that is not snapped to the pixel grid, so a piece
+             set a fraction of a pixel down draws its edge in a different place on the grid (e2e/chamfer-borders.spec.ts reads it at four device pixels to the pixel). */
+          expect(slab.height % 1, 'the slab is a whole number of pixels tall').toBeLessThan(0.01);
           const air = slab.height - (Math.max(...ink.map((b) => b.y + b.height)) - Math.min(...ink.map((b) => b.y)));
-          expect(air, 'the air above and below the ink, in the title\'s own size').toBeLessThanOrEqual(0.1 * fontSize);
+          expect(air, 'the air above and below the ink: the board\'s 20px above the line, and below it the descenders\' depth and 4px (the board\'s 10px at least), rounded up').toBeLessThanOrEqual(20 + Math.ceil(Math.max(10, 0.087 * fontSize + 4)) + 1);
         });
       }
     });

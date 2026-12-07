@@ -71,10 +71,12 @@
  * (`--kb-light-x`, `--kb-light-y`), as it does every pane's face and edge.
  */
 .kb-page-head-slab {
-  /* The room the title's ink needs in the slab, in the display size's em. The guard reads a line as the glyphs' ink band (the ascender of "Hg" to its descender, e2e/glass-text-page.ts),
-     which is 1.0em in Anton and so runs 0.05em past the 0.95 line box, and sits 0.037em below the line's top: nothing is needed above the line, and 0.1em under it (0.087em of ink, with a margin) holds every descender. */
-  --kb-slab-room-top: 0em;
-  --kb-slab-room-foot: 0.1em;
+  /* The room inside the slab is the reference board's (its .lockup padding-top 20px and .lockup h1 padding-bottom 10px; the owner's note of 2026-12-06), on the desktop and the phone alike: 20px above the title's line.
+     Below it the board's 10px is under a line of 1.0 whose descenders (the glyphs' ink band, the ascender of "Hg" to its descender, e2e/glass-text-page.ts, is 1.0em and sits 0.037em below the line's top) hang 0.062em,
+     6.9px at the display size, into it, leaving about 3px of air under the ink. The title's line is 0.95, whose descenders hang 0.087em (9.7px) past it, so the same room is the descenders' depth and 4px of air, to a whole pixel
+     (14px at the display size, 10px on the phone, where it is the board's), and never under the board's 10px. The slab holds the ink (e2e/glass-layout.spec.ts) with the air the glass-text guard needs under its edge. */
+  --kb-slab-room-top: calc(var(--kb-glass-space-m) + var(--kb-glass-space-2xs));
+  --kb-slab-room-foot: round(up, max(calc(var(--kb-glass-space-xs) + var(--kb-glass-space-3xs)), calc(0.087em + var(--kb-glass-space-2xs))), 1px);
   box-sizing: border-box;
   max-width: 100%;
   font-size: var(--kb-glass-type-display-size);
@@ -115,10 +117,14 @@
   flex: 0 0 auto;
   max-width: 100%;
   margin: 0;
-  /* The title leans with the slab, from its foot, so its left edge stays at the column's. */
+  /* The title leans with the slab, from the foot of its line, so its left edge stays at the column's. The foot of its letters is a little above that (0.057em in Anton), so the first letter's foot stands
+     about a pixel in from the edge (1.1px at the display size), within the one and a half pixels e2e/glass-tables.spec.ts holds it to, reading where the baseline starts. */
   transform: skewX(var(--kb-glass-skew));
   transform-origin: 0 100%;
   font: var(--kb-glass-type-display);
+  /* The line is a whole number of pixels (0.95em, rounded), so the lockup is, and the page under it stands on the pixel grid: a cut piece's diagonal is a clip-path, which the browser does not snap
+     to the grid as it does a box's edge, so a piece a fraction of a pixel down draws its edge between pixels (e2e/chamfer-borders.spec.ts). */
+  line-height: var(--kb-glass-leading-display-line);
   letter-spacing: var(--kb-glass-tracking-hair);
   color: var(--kb-glass-text-hi);
 }

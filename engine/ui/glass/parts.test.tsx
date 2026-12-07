@@ -210,8 +210,12 @@ describe('the title lockup (the glass language design, section 3; the glass look
     expect(slab['margin-block']).toBeUndefined();
     /* The slab holds the title's ink (e2e/glass-layout.spec.ts measures it against the slab at every layout) and no more: the room above and below the line is in its padding, not under the bar, and a small part of the em. */
     expect(slab['padding']).toMatch(/^var\(--kb-slab-room-top\) \S+ var\(--kb-slab-room-foot\) /);
-    for (const room of ['--kb-slab-room-top', '--kb-slab-room-foot']) expect(parseFloat(slab[room]!), room).toBeLessThanOrEqual(0.15);
-    expect(slab['--kb-slab-room-foot']).toMatch(/em$/);
+    /* The room inside the slab is the reference board's (its .lockup padding-top 20px and .lockup h1 padding-bottom 10px; the owner's note of 2026-12-06 on the Register screenshot): 20px above the title's line, and
+       below it the descenders' depth (0.087em: Anton's ink hangs that far past a line of 0.95) and 4px of air, the board's 3px or so under its own descenders, and never under the board's 10px; each to a whole pixel. */
+    expect(slab['--kb-slab-room-top']).toBe('calc(var(--kb-glass-space-m) + var(--kb-glass-space-2xs))');
+    expect(slab['--kb-slab-room-foot']).toBe('round(up, max(calc(var(--kb-glass-space-xs) + var(--kb-glass-space-3xs)), calc(0.087em + var(--kb-glass-space-2xs))), 1px)');
+    /* The lockup is a whole number of pixels tall (the line is rounded to one, and so is the foot), so what stands under it is on the pixel grid. */
+    expect(declsOf(CSS, '.kb-page-head-title')['line-height']).toBe('var(--kb-glass-leading-display-line)');
     /* The leaning is paint: the face and the edge lean, and the title; the slab's own box stays square, so no box a player reads leaves the window. */
     expect(slab['transform']).toBeUndefined();
     expect(declsOf(CSS, '.kb-page-head-slab > .kb-glass-pane-face')['transform']).toBe('skewX(var(--kb-glass-skew))');

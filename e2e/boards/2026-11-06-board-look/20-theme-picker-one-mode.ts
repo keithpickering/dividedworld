@@ -29,10 +29,10 @@ const manifest: BoardManifest = {
  * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is the distance of this board's landmark from the build's, measured with the lockup as it stands, and is added to the shift a landmark already has
  * (e2e/board-moves.ts).
  *  - The heading is 19.7px wider (the lean's reach over its height); it is 5.6px shorter (the display role's 0.95 leading for the board's 1); it is drawn in the high text color.
- *  - The heading stands 32px higher than the board draws it: the slab's top is the menu bar's foot and the title's line begins there, with no room above it (the slab hangs from the bar), where the board draws its title lower.
+ *  - The heading stands 12px higher than the board draws it: the slab's top is the menu bar's foot and the title's line begins 20px below it, the board's own room above the line (the owner's note of 2026-12-06 on the title lockup's padding; the glass language design, section 3); the board draws its title the rest of the way lower.
  */
 const LOCKUP: Moves = {
-  title: { y: -32, width: 19.7, height: -5.6, color: TEXT_HI },
+  title: { y: -12, width: 19.7, height: -6, color: TEXT_HI },
 };
 
 export default withMoves(withMoves(manifest, SCALES), LOCKUP);
