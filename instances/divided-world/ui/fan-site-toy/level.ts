@@ -53,7 +53,7 @@ export function makeLevel(width: number, random: () => number): Level {
     /* The first segment is always a pit, so every level that has room for one has one; the rest are drawn at random. */
     if (last && random() < 0.3) { c += pick(random, 1, 3); continue; }
     const kinds: Kind[] = ['pit', 'pit', 'step', 'column', 'float'];
-    const kind = last ? kinds[Math.floor(random() * kinds.length)]! : 'pit';
+    const kind: Kind = last ? kinds[Math.floor(random() * kinds.length)]! : 'pit';
     if (!last) c += pick(random, 0, 4);
     const size = kind === 'pit' ? pick(random, 2, 3) : kind === 'step' ? pick(random, 2, 4) : kind === 'column' ? 1 : pick(random, 3, 5);
     const from = c + (last ? Math.max(0, MARGIN[kind] - 1) : 0);
