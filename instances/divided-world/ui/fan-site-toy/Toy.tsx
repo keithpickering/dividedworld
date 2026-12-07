@@ -8,6 +8,7 @@
  * An Easter egg: nothing names it but its buttons. It sends nothing and keeps nothing.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSound, useWarmSounds } from '../../../../engine/ui/audio/sound.ts';
 import type { BannerToyProps } from '../../../../engine/ui/types.ts';
 import { seededRng } from '../../../../engine/ui/shine/seeded.ts';
 import { BANNER, block, coin, mushroom, svg, twinkle } from './art.ts';
@@ -61,6 +62,9 @@ const scaleOf = (b: Body) => {
   const scale = RISE_SCALE + (1 - RISE_SCALE) * out;
   return `translateY(${(-DRAW_H * (1 - out) * (1 - scale)).toFixed(2)}px) scale(${scale.toFixed(3)})`;
 };
+/** The toy's sounds (sounds.ts: on the interface bus), warmed when it mounts. The rise plays an octave up, twice as fast, so its pulses span about the rise. */
+const SOUNDS = ['banner-toy.jump', 'banner-toy.bump', 'banner-toy.rise', 'banner-toy.coin'];
+const RISE_RATE = 2;
 const key = (c: Cell) => `${c.col},${c.row}`;
 
 export default function FanSiteToy({ width, height, random, clear, level: given, world: initial }:
@@ -80,6 +84,11 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const buttons = useRef(new Map<number, HTMLButtonElement>());
   const root = useRef<HTMLDivElement>(null);
+  useWarmSounds(SOUNDS);
+  const sound = useSound();
+  /* The latest sound, read by the frame loop, which outlives a render. */
+  const audio = useRef(sound);
+  audio.current = sound;
   const frame = useRef<number | null>(null);
   const last = useRef<number | null>(null);
   const seen = useRef(true);
@@ -125,8 +134,9 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
     const was = world.current;
     const { world: now, events } = step(was, room.current, dt);
     world.current = now;
-    for (const c of events.bumped) bump(c);
-    for (const c of events.collected) shine(c);
+    for (const c of events.bumped) { bump(c); void audio.current.play('banner-toy.bump'); }
+    events.spawned.forEach(() => { void audio.current.play('banner-toy.rise', { rate: RISE_RATE }); });
+    for (const c of events.collected) { shine(c); void audio.current.play('banner-toy.coin'); }
     /* A mushroom taken away while its button has focus hands focus to the first mushroom, which is always there. */
     if (events.removed.some((id) => buttons.current.get(id) === document.activeElement)) buttons.current.get(0)?.focus({ preventScroll: true });
     if (events.spawned.length || events.removed.length || events.relit.length || events.collected.length || now.coin !== was.coin) reshape();
@@ -188,7 +198,10 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
   const onPress = (id: number) => {
     const was = world.current;
     world.current = press(was, id, level);
-    if (world.current !== was) { draw(); run(); }
+    if (world.current === was) return;
+    if (world.current.mushrooms.find((m) => m.id === id)?.body.mode === 'jumping') void sound.play('banner-toy.jump');
+    draw();
+    run();
   };
 
   const ground = useMemo(() => levelPicture(level), [level]);

@@ -262,3 +262,24 @@ engine still names no game: the boxes are its own banner's.
 
 **Masks and ways out.** Nothing here reads or sends anything; every state ends by itself or by a press (a dark block by
 its mushroom's fall, a coin by a touch, a new width resetting everything as before; focus on a risen mushroom that goes, by a pit or a new width, moves to the first).
+
+## 12. Sounds, 2026-12-07
+
+The owner supplied four ElevenLabs sound effects for the toy: a jump (a rising sweep), a bump (a short thud), an item
+rising (stepped pulses over about 1.9 s) and a coin. They are in `instances/divided-world/ui/sounds/` as
+`banner-toy-*.mp3`, their trailing silence cut at an MP3 frame without re-encoding, listed in `sounds.json` as the other
+ElevenLabs sounds are, and played through the engine's `useSound` (no engine change: a play already takes a `rate`).
+
+- **When.** A press that makes a mushroom jump plays the jump; a press that starts it walking, or one in the air, plays
+  nothing. Every bump plays the bump. A mushroom rising plays the rise at twice its speed, an octave up (the owner's
+  answer), about 0.95 s against the 0.8 s rise. A coin collected plays the coin.
+- **Which setting.** The owner chose Interface sounds: Settings calls them "sounds the board itself makes, apart from the
+  game", and the toy is a theme's, not a card's. These are the board's first interface sounds, and settle what the engine
+  left open: an interface sound is captioned only while it is heard, so with sound off the toy puts nothing in the
+  caption bar. The interface volume's preview is the coin. Both settings are off by default, so the toy is silent until
+  a player turns Interface sounds on.
+- **Levels.** Each is brought to the game's -18 LUFS. The bump and the coin are shorter than the loudness meter's 400 ms
+  gate, so their levels come from the files looped ten times (`sounds.ts`).
+- **Every sound a file.** The bump, at 4 KB, fell under the bundler's inlining limit and was built into the script as a
+  `data:` URL, which the page's `connect-src` refuses to fetch, so it would never have sounded. `web/vite.config.ts` now
+  inlines no sound, however small, and `e2e/csp.spec.ts` holds that no built script or stylesheet carries one.

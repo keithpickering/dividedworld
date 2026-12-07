@@ -1,5 +1,5 @@
 /**
- * Divided World's sounds: the audience's laugh track, Steel Chair's (the chair's and its other objects'), It's Curtains', Below the Fold's, Autocorrect's, the sponge's (Whoops!'s and Graffiti's) and Whoops!'s ink's, each with its caption and the ink of its dot.
+ * Divided World's sounds: Fan Site's banner toy's (on the interface bus), the audience's laugh track, Steel Chair's (the chair's and its other objects'), It's Curtains', Below the Fold's, Autocorrect's, the sponge's (Whoops!'s and Graffiti's) and Whoops!'s ink's, each with its caption and the ink of its dot.
  * The files are in `sounds/`, listed in `sounds/sounds.json` (tools/check-sounds.mjs holds the two to each other); Tune It Out's four are made in the page and have none.
  * The engine plays them on the game bus (engine/ui/audio/types.ts), each with the `gain` that brings its measured
  * loudness (the manifest's `lufs` and `peak`, written by tools/measure-sounds.mjs) to the same level.
@@ -59,6 +59,10 @@ import spongePops from './sounds/sponge-pops-loop.mp3?url';
 import spongeDrips from './sounds/sponge-drips-loop.mp3?url';
 import whoopsGoop from './sounds/whoops-goop-loop.mp3?url';
 import whoopsSplat from './sounds/whoops-splat.mp3?url';
+import bannerToyJump from './sounds/banner-toy-jump.mp3?url';
+import bannerToyBump from './sounds/banner-toy-bump.mp3?url';
+import bannerToyRise from './sounds/banner-toy-rise.mp3?url';
+import bannerToyCoin from './sounds/banner-toy-coin.mp3?url';
 import { barsBytes, cardBytes, hissBytes, weatherBytes } from './tune-it-out/audio.ts';
 
 const LAUGH = 'The audience laughs';
@@ -84,10 +88,10 @@ export function gainOf(m: { lufs: number; peak: number }): number {
 const measured = new Map(manifest.map((e) => [e.file, e]));
 
 /* `level` is a mix the design sets on top of the loudness the manifest brings a sound to, as the owner tuned It's Curtains' four (2026-11-25). */
-const slot = (key: string, file: string, src: string, caption: string, ink: string, { loop, level = 1, tone, glideMs, resonance }: { readonly loop?: true; readonly level?: number; readonly tone?: true; readonly glideMs?: number; readonly resonance?: NonNullable<SoundSlot['resonance']> } = {}): SoundSlot => {
+const slot = (key: string, file: string, src: string, caption: string, ink: string, { loop, level = 1, tone, glideMs, resonance, bus = 'game' }: { readonly loop?: true; readonly level?: number; readonly tone?: true; readonly glideMs?: number; readonly resonance?: NonNullable<SoundSlot['resonance']>; readonly bus?: SoundSlot['bus'] } = {}): SoundSlot => {
   const m = measured.get(file);
   if (!m) throw new Error(`sounds/sounds.json has no entry for ${file} (tools/check-sounds.mjs holds that there is one)`);
-  return Object.freeze({ key, src, bus: 'game', caption, ink, gain: gainOf(m) * level, ...(loop ? { loop } : {}), ...(tone ? { tone } : {}), ...(glideMs !== undefined ? { glideMs } : {}), ...(resonance ? { resonance } : {}) });
+  return Object.freeze({ key, src, bus, caption, ink, gain: gainOf(m) * level, ...(loop ? { loop } : {}), ...(tone ? { tone } : {}), ...(glideMs !== undefined ? { glideMs } : {}), ...(resonance ? { resonance } : {}) });
 };
 
 /*
@@ -133,6 +137,14 @@ const SPONGE_DRAG_RESONANCE = Object.freeze({ baseHz: SPONGE_RING_BASE_HZ, decay
 const WHOOPS_GOOP_LEVEL = 0.4;
 /** The ink's splat: tuned by ear (design section 5). */
 const WHOOPS_SPLAT_LEVEL = 0.6;
+
+/**
+ * Fan Site's banner toy (docs/plans/2026-12-07-fan-site-banner-design.md, section 12): sounds the board itself makes, apart from the game, so they are on the
+ * interface bus, captioned only while they sound (the owner, 2026-12-07). The bump and the coin are shorter than the 400 ms loudness gate, so they measure
+ * -70 LUFS and gainOf brings them up by their peak alone; looped ten times they measure -13.5 and -8.3 LUFS, and these levels bring that to TARGET_LUFS.
+ */
+const BANNER_TOY_BUMP_LEVEL = 0.669;
+const BANNER_TOY_COIN_LEVEL = 0.324;
 
 export const sounds: SoundsUi = Object.freeze({
   slots: Object.freeze([
@@ -195,10 +207,14 @@ export const sounds: SoundsUi = Object.freeze({
     slot('sponge.drips', 'sponge-drips-loop.mp3', spongeDrips, SCRUB, 'var(--kb-salty)', { loop: true, level: SPONGE_DRIPS_LEVEL }),
     slot('whoops.goop', 'whoops-goop-loop.mp3', whoopsGoop, 'Ink squelches', 'var(--kb-salty)', { loop: true, level: WHOOPS_GOOP_LEVEL }),
     slot('whoops.splat', 'whoops-splat.mp3', whoopsSplat, 'Ink splats', 'var(--kb-salty)', { level: WHOOPS_SPLAT_LEVEL }),
+    slot('banner-toy.jump', 'banner-toy-jump.mp3', bannerToyJump, 'Mushroom jumps', 'var(--kb-sweet)', { bus: 'interface' }),
+    slot('banner-toy.bump', 'banner-toy-bump.mp3', bannerToyBump, 'Block bumps', 'var(--kb-sweet)', { bus: 'interface', level: BANNER_TOY_BUMP_LEVEL }),
+    slot('banner-toy.rise', 'banner-toy-rise.mp3', bannerToyRise, 'Mushroom rises', 'var(--kb-sweet)', { bus: 'interface' }),
+    slot('banner-toy.coin', 'banner-toy-coin.mp3', bannerToyCoin, 'Coin chimes', 'var(--kb-sweet)', { bus: 'interface', level: BANNER_TOY_COIN_LEVEL }),
     made('tuneItOut.hiss', hissBytes, '[static hiss]', 0.5),
     made('tuneItOut.bars', barsBytes, '[color bars: a steady tone]', 0.35),
     made('tuneItOut.card', cardBytes, '[test card: a beep every second]', 0.3),
     made('tuneItOut.weather', weatherBytes, '[weather map: lounge music]', 0.35),
   ]),
-  preview: Object.freeze({ game: 'laugh-track.laugh-1' }),
+  preview: Object.freeze({ game: 'laugh-track.laugh-1', interface: 'banner-toy.coin' }),
 });

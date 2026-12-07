@@ -36,5 +36,7 @@ export default defineConfig({
   server: { fs: { allow: [repo] } },
   /* `vite preview` answers with the headers the site is served with (headers.ts), so the e2e run is under the real policy. */
   preview: { headers: { ...SECURITY_HEADERS } },
-  build: { outDir: 'dist', emptyOutDir: true },
+  /* A sound is never inlined, however small: the mixer fetches it, and the policy's connect-src allows no `data:` URL (e2e/csp.spec.ts holds it).
+     Every other asset keeps the bundler's own limit. */
+  build: { outDir: 'dist', emptyOutDir: true, assetsInlineLimit: (file: string) => (/\.(mp3|wav|ogg|m4a)$/u.test(file) ? false : undefined) },
 });
