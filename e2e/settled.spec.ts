@@ -26,7 +26,8 @@ const height = (el: Locator): Promise<number> => el.evaluate((node) => Math.roun
 async function open(page: Page, address = STORY): Promise<void> {
   await page.goto(address);
   await expect(room(page)).toBeAttached();
-  expect(await grown(page)).toBe('waiting');
+  /* Only the held story is known to be waiting here; the timed one may already have grown on a slow machine. */
+  if (address === HELD) expect(await grown(page)).toBe('waiting');
 }
 
 test('settled returns after the content area has grown', async ({ page }) => {
@@ -40,26 +41,36 @@ test('settled returns after the content area has grown', async ({ page }) => {
 
 test('the helper without its settling condition returns while the room is still being made', async ({ page }) => {
   await open(page, HELD);
-  /* Raced against a sentinel, so a helper that waits for the room fails here by name and not by the test's timeout. */
-  const returned = settled(page, { loops: true, withoutSettling: true }).then(() => 'returned' as const);
-  expect(await Promise.race([returned, page.waitForTimeout(3_000).then(() => 'still waiting' as const)])).toBe('returned');
-  expect(await grown(page)).toBe('waiting');
-  const ungrown = await height(area(page));
-  await release(page);
-  await settled(page, { loops: true });
-  expect(await height(area(page))).toBeGreaterThanOrEqual(ungrown + GROWTH - 1);
+  try {
+    /* Raced against a sentinel, so a helper that waits for the room fails here by name and not by the test's timeout. */
+    const returned = settled(page, { loops: true, withoutSettling: true }).then(() => 'returned' as const, () => 'failed' as const);
+    expect(await Promise.race([returned, page.waitForTimeout(3_000).then(() => 'still waiting' as const)])).toBe('returned');
+    expect(await grown(page)).toBe('waiting');
+    const ungrown = await height(area(page));
+    await release(page);
+    await settled(page, { loops: true });
+    expect(await height(area(page))).toBeGreaterThanOrEqual(ungrown + GROWTH - 1);
+  } finally {
+    await release(page);
+  }
 });
 
 test('the helper holds while the room is being made and returns when it is made', async ({ page }) => {
   await open(page, HELD);
-  const done = settled(page, { loops: true }).then(() => 'returned' as const);
-  /* A timed claim that can only err toward passing: the helper cannot return while an effect says it is settling, however slow the machine. */
-  expect(await Promise.race([done, page.waitForTimeout(1_000).then(() => 'waiting' as const)])).toBe('waiting');
-  expect(await grown(page)).toBe('waiting');
-  await release(page);
-  await done;
-  const from = Number(await room(page).getAttribute('data-grown-from'));
-  expect(await height(area(page))).toBe(Math.round(from + GROWTH));
+  /* A wait still pending when an assertion fails would reject after the test is over: it is released and its outcome swallowed. */
+  const done = settled(page, { loops: true }).then(() => 'returned' as const, () => 'failed' as const);
+  try {
+    /* A timed claim that can only err toward passing: the helper cannot return while an effect says it is settling, however slow the machine. */
+    expect(await Promise.race([done, page.waitForTimeout(1_000).then(() => 'waiting' as const)])).toBe('waiting');
+    expect(await grown(page)).toBe('waiting');
+    await release(page);
+    expect(await done).toBe('returned');
+    const from = Number(await room(page).getAttribute('data-grown-from'));
+    expect(await height(area(page))).toBe(Math.round(from + GROWTH));
+  } finally {
+    await release(page);
+    await done;
+  }
 });
 
 test('settledPost waits on the one content area alone', async ({ page }) => {
@@ -67,13 +78,18 @@ test('settledPost waits on the one content area alone', async ({ page }) => {
   /* Another post's area on the same page, which has no card that is settling. */
   const other = page.locator('[data-kb-content-area]:not(:has([data-late-room]))').first();
   await expect(other).toBeAttached();
-  /* Raced against a sentinel so a wait that is page-wide fails here by name. */
   const race = (done: Promise<'returned'>, wait: number) => Promise.race([done, page.waitForTimeout(wait).then(() => 'waiting' as const)]);
-  expect(await race(settledPost(page, other).then(() => 'returned' as const), 3_000)).toBe('returned');
-  const held = settledPost(page, room(page)).then(() => 'returned' as const);
-  /* A timed claim that can only err toward passing: the wait cannot return while the post's own card says it is settling. */
-  expect(await race(held, 1_000)).toBe('waiting');
-  await release(page);
-  await held;
-  expect(await grown(page)).toBe('grown');
+  const held = settledPost(page, room(page)).then(() => 'returned' as const, () => 'failed' as const);
+  try {
+    /* Raced against a sentinel so a wait that is page-wide fails here by name. */
+    expect(await race(settledPost(page, other).then(() => 'returned' as const), 3_000)).toBe('returned');
+    /* A timed claim that can only err toward passing: the wait cannot return while the post's own card says it is settling. */
+    expect(await race(held as Promise<'returned'>, 1_000)).toBe('waiting');
+    await release(page);
+    expect(await held).toBe('returned');
+    expect(await grown(page)).toBe('grown');
+  } finally {
+    await release(page);
+    await held;
+  }
 });

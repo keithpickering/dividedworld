@@ -5,7 +5,8 @@ import type { Locator, Page } from '@playwright/test';
  * enter by a stagger, an overlay by its mask, and a measurement taken mid-way reads a text at the opacity and place it has not yet reached.
  * Motion animates through the Web Animations API where it can and on requestAnimationFrame where it cannot, so the wait asks for both:
  * no running animation (`document.getAnimations()`), nothing held for its exit (`[data-kb-exiting]`), no inline opacity between
- * 0 and 1 and no inline blur on a rendered element (what the rAF path leaves while it runs; a hidden element, as the desktop hand drawer is in the phone layout, keeps its exit's style and shows nothing), no post still unfolding (`[data-kb-fold-moving]`), and then two settled frames.
+ * 0 and 1 and no inline blur on a rendered element (what the rAF path leaves while it runs; a hidden element, as the desktop hand drawer is in the phone layout, keeps its exit's style and shows nothing), no post still unfolding (`[data-kb-fold-moving]`), no post whose effect still says it is moving its layout or words (`[data-kb-settling]` on its content area, set through `EffectProps.settling`, engine/ui/cards/settling.ts), and then two settled frames.
+ * The settling mark exists only once an effect has mounted and said busy, so a caller must have the post's effect attached (its element on the page) before it calls this; called earlier, there is no mark yet and the wait does not see the effect.
  * A page with a decoration that loops for as long as it is up (Stick Around's armed ring) never has no running animation: it passes `{ loops: true }`,
  * and an animation that repeats forever is not waited on, since it is not an entrance. Nor is an animation on a scroll's timeline (the phone
  * hand's card poses, engine/ui/cards/Hand.tsx): it runs for as long as it is up, moves only while the page scrolls, and so is at rest when the page is.
@@ -37,16 +38,22 @@ export async function settled(page: Page, { loops = false, withoutSettling = fal
 }
 
 /**
- * Waits for one post alone to settle: its content area (the locator's nearest `[data-kb-content-area]`, or the locator itself where it is one) carries no `data-kb-settling`, then two
- * settled frames. For a spec that must not wait on the whole page, one with an effect elsewhere that moves for as long as it is up (a looping decoration, a body that never sleeps). It
- * asks only what effects say through `EffectProps.settling`; a post's entrance animation is `settled`'s to wait on, so a spec that needs both calls `settled` first where the page can rest.
+ * Waits for one post alone to settle: its content area (the locator's nearest `[data-kb-content-area]`) carries no `data-kb-settling`, then two settled frames. For a spec that must not
+ * wait on the whole page, one with an effect elsewhere that moves for as long as it is up (a looping decoration, a body that never sleeps). It asks only what effects say through
+ * `EffectProps.settling`; a post's entrance animation is `settled`'s to wait on, so a spec that needs both calls `settled` first where the page can rest. The mark exists only once an
+ * effect has mounted and said busy, so the post's effect must be attached before this is called (a spec opens the story and waits for the post's own element first); called earlier it
+ * returns at once, as `settled` does. A mark that never clears fails with an error naming the wait, not the test's timeout.
  */
 export async function settledPost(page: Page, locator: Locator): Promise<void> {
-  await locator.evaluate((el) => new Promise<void>((done) => {
-    const area = el.closest('[data-kb-content-area]');
-    if (!area) throw new Error('settledPost: the locator is not in a content area (an element with data-kb-content-area)');
-    const poll = () => (area.hasAttribute('data-kb-settling') ? requestAnimationFrame(poll) : done());
-    poll();
-  }), undefined, { timeout: 30_000 });
+  const area = await locator.evaluateHandle((el) => {
+    const found = el.closest('[data-kb-content-area]');
+    if (!found) throw new Error('settledPost: the locator is not in a content area (an element with data-kb-content-area)');
+    return found;
+  });
+  try {
+    await page.waitForFunction((el) => !el.hasAttribute('data-kb-settling'), area, { timeout: 30_000 });
+  } catch (error) {
+    throw new Error(`settledPost: the post's content area still says data-kb-settling after 30 s (${String(locator)})`, { cause: error });
+  }
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 }
