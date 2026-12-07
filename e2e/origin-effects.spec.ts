@@ -4,6 +4,7 @@ import { FLOOR_DEPTH, roomHeightOf } from '../instances/divided-world/ui/steel-c
 import { inflateSync } from 'node:zlib';
 import { pageViolations } from './axe.ts';
 import { watchPuff } from './puff-watch.ts';
+import { withSeeds } from './seeds.ts';
 import { borderBox, centerOf, padBox, SIDES, sampleHeads, slogTyped, type Rect } from './boxes.ts';
 import { settled } from './settled.ts';
 import { lockTheSet } from './tune-dial.ts';
@@ -384,16 +385,8 @@ const REST_MS = 10_000;
 const CHAIR_SEEDS = [101, 104, 113];
 
 async function openChair(page: Page, name: string, seed: number, timeout = REST_MS) {
-  /* A run's seed is the one value read as `getRandomValues(new Uint32Array(1))`, as e2e/steel-chair.spec.ts replaces it; any other read is the page's own. */
-  await page.addInitScript((given: number) => {
-    const w = window as unknown as { __seed: number };
-    const real = crypto.getRandomValues.bind(crypto);
-    crypto.getRandomValues = ((a: ArrayBufferView) => {
-      if (a instanceof Uint32Array && a.length === 1) { a[0] = given; w.__seed = given; return a; }
-      return real(a as Uint8Array);
-    }) as typeof crypto.getRandomValues;
-  }, seed);
-  await page.goto(STORY(name));
+  /* The run's seed is named in the address (e2e/seeds.ts), as e2e/steel-chair.spec.ts names it. */
+  await page.goto(withSeeds(STORY(name), [seed]));
   await expect(box(page)).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('.dw-chair').first()).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
@@ -1004,14 +997,7 @@ const PUFF_MS = 600 + 400 + 4000;
 const OBJECT_SEED = 104;
 
 async function openObject(page: Page, name: string, seed = OBJECT_SEED) {
-  await page.addInitScript((given: number) => {
-    const real = crypto.getRandomValues.bind(crypto);
-    crypto.getRandomValues = ((a: ArrayBufferView) => {
-      if (a instanceof Uint32Array && a.length === 1) { a[0] = given; return a; }
-      return real(a as Uint8Array);
-    }) as typeof crypto.getRandomValues;
-  }, seed);
-  await page.goto(STORY(name));
+  await page.goto(withSeeds(STORY(name), [seed]));
   await expect(box(page)).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('.dw-chair').first()).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
@@ -1036,14 +1022,7 @@ test('21. the can\'s lid leaves the box\'s area and is seen outside it', async (
   /* The watcher runs on the effect's own capped clock, so a slow machine takes longer in wall time: this only ends a hang. */
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.addInitScript((given: number) => {
-    const real = crypto.getRandomValues.bind(crypto);
-    crypto.getRandomValues = ((a: ArrayBufferView) => {
-      if (a instanceof Uint32Array && a.length === 1) { a[0] = given; return a; }
-      return real(a as Uint8Array);
-    }) as typeof crypto.getRandomValues;
-  }, 101);
-  await page.goto(STORY('can'));
+  await page.goto(withSeeds(STORY('can'), [101]));
   if (POISON === 'lidclip') await page.addStyleTag({ content: '.kb-origin-area { overflow: hidden; }' });
   await expect(page.locator('.dw-chair').first()).toBeAttached();
   await page.evaluate(() => document.fonts.ready);

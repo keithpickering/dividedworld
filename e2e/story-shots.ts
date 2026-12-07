@@ -226,6 +226,7 @@ async function take(label: string, onlyArg?: string, verifyArg = false, resume =
   const { chromium, expect } = await import('@playwright/test');
   const { open } = await import('./glass-screens.ts');
   const { settled } = await import('./settled.ts');
+  const { seedList } = await import('./seeds.ts');
   const { loadFaces } = await import('./fonts.ts');
   const { START } = await import('../engine/ui/data/fake.ts');
   const { RESIZE_MS } = await import('../engine/ui/glass/field.ts');
@@ -274,16 +275,23 @@ async function take(label: string, onlyArg?: string, verifyArg = false, resume =
     try {
       /* The demo's own clock is the page's: dates and "ago" words are counted against it, so a picture taken another day shows the same words (as e2e/boards.spec.ts pins it). */
       await context.clock.setFixedTime(START);
-      /* What a screen draws from chance (a thrown chair's seed, a marquee, an ad flock, a channel's deal) is drawn from one generator started the same on every load. */
-      await context.addInitScript(() => {
-        /* Two streams, so how often one is read (a timer's spread draws from Math.random as often as the page's timing says) never moves what the other gives (a chair's seed). */
-        const stream = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return (t ^ (t >>> 14)) >>> 0; };
-        const chance = stream(0x9e3779b9), bytesOf = stream(0x85ebca6b);
-        Math.random = () => chance() / 4294967296;
-        /* The one value a throw's seed is read as (`getRandomValues(new Uint32Array(1))`, and glitter bomb's per-mount seed, instances/divided-world/ui/glitter-bomb/Effect.tsx `loadSeed`) is the same on every read, not the nth of a stream: how many throws a load made before the shot (one at the first viewport, one more at the taller) must not decide the pose. */
-        const fill = ((view: ArrayBufferView) => { if (view instanceof Uint32Array && view.length === 1) { view[0] = 0x2545f491; return view; } const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength); for (let i = 0; i < bytes.length; i++) bytes[i] = bytesOf() & 255; return view; }) as typeof crypto.getRandomValues;
-        crypto.getRandomValues = fill;
-      });
+      /*
+       * What a screen draws from chance (a marquee, an ad flock, a channel's deal, a timer's spread) is drawn from the page's one source, which the
+       * end-to-end build seeds from its address (engine/ui/chance.ts `fromAddress`), so every load starts the same. The address also lists the seeds
+       * a thrown chair keeps, the one value 0x2545f491 each time (e2e/seeds.ts `withSeeds` repeats it): how many throws a load made before the shot
+       * (one at the first viewport, one more at the taller) must not decide the pose. The old script kept two streams for that, so how often a timer
+       * read one never moved what a throw read from the other; a listed seed is taken from the list and never from the generator the timers read, so
+       * that still holds for as many throws as the list holds, and past them the throws share the generator's one stream (nothing here comes near).
+       * A screen is reached through several loads and in-app moves (e2e/glass-screens.ts), so the seeds are put in the address as each document starts,
+       * before the app reads it. A board's moment (`?fixture=boards`, no story) has a chance of its own that always picks first, and is left alone; a story takes the seeds as any page does (.storybook/preview.tsx).
+       */
+      const listed = seedList([0x2545f491]);
+      await context.addInitScript((seeds: string) => {
+        const url = new URL(location.href);
+        if (url.searchParams.has('seeds') || (url.searchParams.get('fixture') === 'boards' && !url.searchParams.has('story'))) return;
+        url.searchParams.set('seeds', seeds);
+        history.replaceState(history.state, '', url);
+      }, listed);
       const page = await context.newPage();
       if (screen.boardStory) {
         /* As e2e/a11y.spec.ts opens one: a story is up once the route has drawn it. `open` also waits for no aria-busy, which a story that shows a loading state on purpose (glass-parts) never reaches. */

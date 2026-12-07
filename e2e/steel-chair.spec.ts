@@ -4,6 +4,7 @@ import { FLOOR_DEPTH, GIVE, INSET, K, roomHeightOf, Z_FRONT } from '../instances
 import { DENT_SCALE, dentHeight, dentShade, dentShape } from '../instances/divided-world/ui/steel-chair/dent.ts';
 import { pageViolations } from './axe.ts';
 import { watchPuff } from './puff-watch.ts';
+import { withSeeds } from './seeds.ts';
 import { FRAME_MOST_S, LID_SECONDS, NO_LID_BY_S } from './lid-watch.ts';
 
 
@@ -25,10 +26,10 @@ const ROOM_HEIGHT = roomHeightOf([]);
  * leaning is nudged and falls over. So every chair at rest, whole box included, is drawn no higher than ROOM_HEIGHT above the bottom border
  * (the room the content area keeps, derived in chair.ts), covers no line of words and does not reach the reactions row.
  *
- * Why most seeds are pinned. Each run draws its throws from a generator seeded by `crypto.getRandomValues` (Effect.tsx `freshSeed`), and the
+ * Why most seeds are pinned. Each run draws its throws from a generator seeded by the page's chance source (`chance.seed()`; Effect.tsx), and the
  * geometry is checked on the rests one run happened to make, and the nudge of a body that goes quiet high (body.ts) is drawn from a seeded
- * generator, so a CI run would test a different set of rests each time. So every test replaces that call with a counter over a short list of
- * seeds, the nth run of a page getting the nth seed. The seeds were chosen by trying 20 candidates for each page layout and keeping ones whose
+ * generator, so a CI run would test a different set of rests each time. So every test names the seeds in the story's address (`?seeds=`, e2e/seeds.ts `withSeeds`: the list repeated, so a test that
+ * makes more runs than it named seeds cycles through them), the nth run of a page getting the nth seed. The seeds were chosen by trying 20 candidates for each page layout and keeping ones whose
  * rests are ordinary: every chair under the room, none overlapping another. Two runs in one test still get different seeds, so "the dent's
  * place changes" still means something.
  *
@@ -46,8 +47,6 @@ const ROOM_HEIGHT = roomHeightOf([]);
  */
 test.use({ bypassCSP: true });
 
-/** What a scan puts at the start of `window.name` to give the next load its seed. */
-const SEED_NAME = 'kb-seeds:';
 const STORY = (name: string) => `/?fixture=boards&story=boards-25-steel-chair--${name}`;
 
 /** A pixel's rounding, and the half pixel the plan allows at a border. */
@@ -92,22 +91,13 @@ const dents = (page: Page) => area(page).locator('.dw-chair-dents .dw-chair-dent
 /** Opens a story with its pinned seeds, the post in view, and starts counting the frames the page asks for. */
 async function open(page: Page, name: Story, size = { width: 1280, height: 760 }, seeds: readonly number[] = SEEDS[name]) {
   await page.setViewportSize(size);
-  await page.addInitScript(({ given, tag }: { given: readonly number[]; tag: string }) => {
-    /* A scan (`findSeed`) re-seeds the page by naming the window, which survives a reload; otherwise the test's own list is used. */
-    const list: readonly number[] = window.name.startsWith(tag) ? JSON.parse(window.name.slice(tag.length)) : given;
-    const w = window as unknown as { __frames: number; __seed: number };
+  await page.addInitScript(() => {
+    const w = window as unknown as { __frames: number };
     w.__frames = 0;
     const raf = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (cb: FrameRequestCallback) => { w.__frames++; return raf(cb); };
-    /* A run's seed is the one value read as `getRandomValues(new Uint32Array(1))`; any other read is the page's own and is left alone. */
-    const real = crypto.getRandomValues.bind(crypto);
-    let runs = 0;
-    crypto.getRandomValues = ((a: ArrayBufferView) => {
-      if (a instanceof Uint32Array && a.length === 1) { a[0] = list[runs++ % list.length]!; w.__seed = a[0]; return a; }
-      return real(a as Uint8Array);
-    }) as typeof crypto.getRandomValues;
-  }, { given: seeds, tag: SEED_NAME });
-  await page.goto(STORY(name));
+  });
+  await page.goto(withSeeds(STORY(name), seeds));
   await expect(page.locator('.dw-chair').first()).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
   await area(page).scrollIntoViewIfNeeded();
@@ -555,11 +545,10 @@ async function addSpacer(page: Page) {
 /** The layout the scan measured, kept by `findSeed` for the animated load that follows to be compared against. */
 const scanLayouts = new WeakMap<Page, Layout>();
 
-/** Gives the next load of the page its seed, the way `open`'s init script reads it, and loads the story again with the post in view. */
+/** Loads the story again with the seed in its address (`open`'s way) and the post in view. */
 async function loadWith(page: Page, name: Story, seed: number) {
-  await page.evaluate(([tag, s]) => { window.name = `${tag}${JSON.stringify([s])}`; }, [SEED_NAME, seed] as const);
   /* The story's address, not a reload: the page rewrites its own address once it has loaded the fixture. */
-  await page.goto(STORY(name));
+  await page.goto(withSeeds(STORY(name), [seed]));
   await expect(page.locator('.dw-chair').first()).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
   await area(page).scrollIntoViewIfNeeded();
@@ -582,8 +571,6 @@ async function findSeed(
 ): Promise<number> {
   const deadline = Date.now() + budgetMs;
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  /* A name left by `loadWith` would give every run the one seed it holds. */
-  await page.evaluate(() => { window.name = ''; });
   const queue = Array.from({ length: SCAN_SEEDS - after }, (_, i) => after + 1 + i);
   if (!scanLayouts.has(page)) await addSpacer(page);
   await open(page, name, size, queue);
@@ -591,7 +578,8 @@ async function findSeed(
   for (;;) {
     await atRest(page, n, 2000);
     const nudges = await chairs(page).evaluateAll((gs) => gs.map((g) => Number(g.getAttribute('data-nudges'))));
-    const seed = await page.evaluate(() => (window as unknown as { __seed: number }).__seed);
+    /* The nth run of the page was given the nth seed of the queue, and each pass of this loop is one run. */
+    const seed = queue[tried]!;
     tried++;
     if (pose(await measure(page), nudges)) { scanLayouts.set(page, await layoutOf(page)); return seed; }
     if (seed >= SCAN_SEEDS) throw new Error(`no seed from ${after + 1} to ${SCAN_SEEDS} makes the pose "${name}" asks for on this layout`);
@@ -1223,14 +1211,7 @@ for (const { name, url, area: areaSelector } of CAN_STORIES) {
     /* The watcher runs on the effect's own capped clock, so a slow machine takes longer in wall time: this only ends a hang. */
     test.setTimeout(120_000);
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.addInitScript((given: number) => {
-      const real = crypto.getRandomValues.bind(crypto);
-      crypto.getRandomValues = ((a: ArrayBufferView) => {
-        if (a instanceof Uint32Array && a.length === 1) { a[0] = given; return a; }
-        return real(a as Uint8Array);
-      }) as typeof crypto.getRandomValues;
-    }, 101);
-    await page.goto(url);
+    await page.goto(withSeeds(url, [101]));
     if (POISON === 'lidclip') await page.addStyleTag({ content: '.kb-act-main, .kb-origin-area { overflow: hidden; }' });
     await expect(page.locator('.dw-chair').first()).toBeAttached();
     await page.evaluate(() => document.fonts.ready);
