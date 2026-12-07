@@ -69,7 +69,7 @@ export const slowdown = (measured: number, nominalReference: number): number => 
  * `TRIPWIRE:` past `TRIPWIRE_SLOWDOWN`, and says what was measured against what.
  */
 export function scaledBudget(nominal: number, nominalReference: number, measured: number): number {
-  if (!(nominal > 0) || !(nominalReference > 0) || !(measured > 0)) throw new Error(`a budget needs positive figures: nominal ${nominal}, nominal reference ${nominalReference}, measured ${measured}`);
+  if (![nominal, nominalReference, measured].every((x) => Number.isFinite(x) && x > 0)) throw new Error(`a budget needs positive figures: nominal ${nominal}, nominal reference ${nominalReference}, measured ${measured}`);
   const by = slowdown(measured, nominalReference);
   if (by > TRIPWIRE_SLOWDOWN) {
     throw new Error(`TRIPWIRE: the reference workload took ${measured.toFixed(1)} ms against a nominal ${nominalReference} ms, ${by.toFixed(2)} times slower, past ${TRIPWIRE_SLOWDOWN}: this runner is too slow to judge a ${nominal} ms budget, which is not a miss of it`);

@@ -71,14 +71,13 @@ const LAG = 2;
  * budget is under one 16.7 ms frame: a loop that costs more than a frame cannot keep its frames, and the 60 ms poisoned draw below is far
  * past it. The same budget is the foil worker's per batch: its work is a frame's draws, which must fit a frame for the foil to keep
  * the display's rate.
- */
-const WORK_BUDGET = 16;
-/**
+ *
  * `WORK_BUDGET` is nominal (e2e/budget.ts, #1310): a test times the reference between its runs and judges against `WORK_BUDGET * max(1, median reference / REFERENCE_NOMINAL_MS)`, where
  * REFERENCE_NOMINAL_MS is the reference's time on the machine the budget was set (84 ms, 2026-12-06, headless Chromium on an Intel Xeon at 2.30 GHz, 4 vCPUs). A runner more than 2.5 times
  * slower stops with a TRIPWIRE, which is not a miss of the budget. A poison is judged against the scaled budget like the real check, and must also miss the budget at the tripwire
  * (`WORK_BUDGET` times 2.5), so it is red on every runner the test judges at all: the poisons busy-wait 60 ms, over the 40 ms the budget scales to at the cap.
  */
+const WORK_BUDGET = 16;
 /**
  * CPU throttling for a run that stands in for a slower machine than this one (`KB_CPU_THROTTLE=2`: Chrome's throttling of the page's
  * main thread, which is how a busy scroll's cost the loop never sees was found); unset, none.
