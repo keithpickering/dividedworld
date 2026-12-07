@@ -222,6 +222,30 @@ describe('the light', () => {
     button.remove();
   });
 
+  test('a lit control that says its host (`data-kb-lit-host`) has the light written into the host, in the host\'s own box', () => {
+    const s = standIn();
+    const light = createLight(s.win);
+    light.register(boxed(0, 0), vi.fn());
+    /* A row whose link is the lit control and whose fill is the row's: the light is the row's, not the link's. */
+    const row = boxed(100, 300, 800, 60);
+    row.setAttribute('data-kb-lit-host', '');
+    const link = boxed(120, 310, 90, 20);
+    link.className = 'kb-glass-lit';
+    const hit = document.createElement('span');
+    link.append(hit);
+    row.append(link);
+    document.body.append(row);
+    s.move(400, 320, hit);
+    arrive(s);
+    expect(row.style.getPropertyValue('--kb-light-x')).toBe('300px');
+    expect(row.style.getPropertyValue('--kb-light-y')).toBe('20px');
+    expect(link.style.getPropertyValue('--kb-light-x')).toBe('');
+    s.move(900, 700, document.body);
+    arrive(s);
+    expect(row.style.getPropertyValue('--kb-light-x')).toBe('');
+    row.remove();
+  });
+
   test('a lit control that has left the document is dropped, not written', () => {
     const s = standIn();
     createLight(s.win).register(boxed(0, 0), vi.fn());

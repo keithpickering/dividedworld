@@ -45,6 +45,12 @@ export type LightWrite = (x: number | null, y?: number) => void;
 /** The controls the light lights by a rule (the glass look plan, Task 6): the one under the pointer is written. */
 export const LIT_SELECTOR = '.kb-glass-button, .kb-glass-tab, .kb-glass-lit';
 
+/**
+ * A lit control inside a host that says `data-kb-lit-host` lights the host's box, not its own: a standings row's link is the lit state's, but the fill
+ * is the row's (rankings.css), so the light is written into the row, in the row's own box, where the fill's highlight reads it.
+ */
+export const LIT_HOST = '[data-kb-lit-host]';
+
 export interface Light {
   /** Adds a receiver and returns what removes it. */
   register(el: Element, write: LightWrite): () => void;
@@ -133,7 +139,8 @@ export function createLight(win: LightWindow): Light {
     if (e.pointerType === 'touch') return;
     pointer = { x: e.clientX, y: e.clientY };
     const found = e.target instanceof Element ? e.target.closest(LIT_SELECTOR) : null;
-    const target = found?.isConnected ? found : null;
+    const host = found?.closest(LIT_HOST) ?? found;
+    const target = host?.isConnected ? host : null;
     if (target !== lit) { if (lit) writeOwn(lit)(null); lit = target; }
     if (frame === null) frame = win.requestAnimationFrame(step);
   };

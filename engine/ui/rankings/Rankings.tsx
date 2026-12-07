@@ -71,8 +71,8 @@ export interface RankingsProps {
 export const PER_PAGE = 50;
 export const rankingsPage = (page: number) => (page === 1 ? '/rankings' : `/rankings?page=${page}`);
 
-/** A class's tag (`Tag`), in the class's own fill and ink: filled for the player's own, outlined (rankings.css) for a public reveal. */
-function ClassChip({ cls, name, kind }: { readonly cls: string; readonly name: string; readonly kind: 'own' | 'revealed' }) {
+/** A class's tag (`Tag`), in the class's own fill and ink: filled for the player's own, outlined (rankings.css) for a public reveal, which is what a class said in public is wherever it is drawn (the season's news too, engine/ui/season/Season.tsx). */
+export function ClassChip({ cls, name, kind = 'revealed' }: { readonly cls: string; readonly name: string; readonly kind?: 'own' | 'revealed' }) {
   return <Tag tone={{ class: cls }} {...(kind === 'revealed' ? { className: 'kb-rankings-revealed' } : {})}>{name}</Tag>;
 }
 
@@ -194,7 +194,7 @@ export function Rankings({ season, settledAt, standings, reveals, turns, mine, t
                   const rank = instance.ranks[rankIndex(instance.ranks, s.standing)]?.name ?? '';
                   const marked = done !== null && done.highlight === s.character;
                   return (
-                    <tr key={s.character} role="row" data-kb-own={mineHere ? '' : undefined} data-kb-highlight={marked ? '' : undefined} aria-current={marked ? 'true' : undefined}>
+                    <tr key={s.character} role="row" data-kb-lit-host="" data-kb-own={mineHere ? '' : undefined} data-kb-highlight={marked ? '' : undefined} aria-current={marked ? 'true' : undefined}>
                       <td role="cell" className="kb-rankings-place kb-num"><PlaceCell place={s.place} /></td>
                       <th scope="row" role="rowheader" className="kb-rankings-name">
                         <Link className="kb-glass-lit kb-rankings-link" to={`/c/${encodeURIComponent(s.character)}`}>{s.name}<span className="kb-rankings-hit" aria-hidden="true" /></Link>

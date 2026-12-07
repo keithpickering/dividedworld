@@ -29,7 +29,7 @@ import { Tag } from '../glass/Tag.tsx';
 import { ScreenBody } from '../glass/ScreenBody.tsx';
 import { SignInPrompt } from '../mini.tsx';
 import { usePlayer } from '../player.tsx';
-import { RankingsScreen } from '../rankings/Rankings.tsx';
+import { ClassChip, RankingsScreen } from '../rankings/Rankings.tsx';
 import { useLocation, useNavigation } from '../router.tsx';
 import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { GlassLink } from '../glass/Link.tsx';
@@ -70,11 +70,6 @@ export interface NewsProps {
 }
 
 const Yours = () => <Tag tone="yours" className="kb-rankings-yours">Yours</Tag>;
-
-/** A class said in public, as the standings draw one: the class's own tag, as an outline (rankings.css). */
-function ClassChip({ cls, name }: { readonly cls: string; readonly name: string }) {
-  return <Tag tone={{ class: cls }} className="kb-rankings-revealed">{name}</Tag>;
-}
 
 /** What a result's player made public of its class that season: the last class it revealed, none where a Turn was announced after it. */
 function stated(r: SeasonResult): { readonly cls: string } | null {

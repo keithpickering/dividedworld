@@ -104,6 +104,7 @@ check('a board story outside engine/ and instances/ is not read', faultsOf(at2('
 
 /* ---- moves through the helpers, and what only looks like a timer or a move ---- */
 check('a press inside useStoryMove is clean', faultsOf(at2("useStoryMove(() => { const m = document.querySelector<HTMLElement>('.kb-mark'); if (!m) return false; m.scrollIntoView?.({ block: 'center' }); m.click(); return true; }, [], 100);")).length === 0);
+check('a press inside useStoryLift is clean, as inside useStoryMove, and is a press outside it a fault', faultsOf(at2("useStoryLift(() => { el.click(); return true; }, [], 100);")).length === 0 && faultsOf(at2('el.click();')).length === 1);
 check('a press inside storyPoll and storyLater is clean', faultsOf(at2('storyPoll(() => { el.click(); return true; });\nstoryLater(() => el.dispatchEvent(new Event("x")), 30);')).length === 0);
 check('a press in a function a helper takes by name is clean', faultsOf(at2('const step = () => { area.dispatchEvent(new PointerEvent("pointermove")); };\nconst stop = storyLoop(step, 40);\nstoryLater(() => { step(); }, 300);')).length === 0);
 check('a press in storyWork\'s seed is clean', faultsOf(at2('void storyWork((async () => { await seed(); button.click(); })());')).length === 0);

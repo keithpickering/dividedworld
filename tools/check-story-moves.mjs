@@ -17,7 +17,7 @@
  *     the file. A story waits through `storyWait`, polls through `storyPoll` or `useStoryMove`, defers through `storyLater` and repeats
  *     through `storyLoop`.
  *   - a move: a call of `.click()`, `.dispatchEvent(...)`, `.scrollIntoView(...)`, `.scrollBy(...)` or `.scrollTo(...)` that is not
- *     inside a function handed to one of the helpers (`useStoryMove`, `storyPoll`, `storyLater`, `storyLoop`, `storyWork`), nor inside
+ *     inside a function handed to one of the helpers (`useStoryMove`, `useStoryLift`, `storyPoll`, `storyLater`, `storyLoop`, `storyWork`), nor inside
  *     a story's `play` (which the route never runs: Storybook's own runner waits for it), nor inside a named function that only plays,
  *     helpers' arguments, or other such functions, use (a step a story hands to `storyLoop` by name).
  *   - an async seed: a statement that starts a promise and drops it (`void fake.markRead(...)`, `void (async () => { ... })()`, an
@@ -52,7 +52,7 @@ export const READ = /^(?:engine|instances)\/(?:.*\/)?[^/]*\.board\.stories\.tsx$
 const TIMERS = new Set(['setTimeout', 'setInterval', 'requestAnimationFrame']);
 const GLOBALS = new Set(['window', 'globalThis', 'self']);
 const MOVES = new Set(['click', 'dispatchEvent', 'scrollIntoView', 'scrollBy', 'scrollTo']);
-const HELPERS = new Set(['useStoryMove', 'storyPoll', 'storyLater', 'storyLoop', 'storyWork']);
+const HELPERS = new Set(['useStoryMove', 'useStoryLift', 'storyPoll', 'storyLater', 'storyLoop', 'storyWork']);
 
 /** The name a call's callee ends in, and the expression it is called on (null for a bare call). */
 function callee(call) {

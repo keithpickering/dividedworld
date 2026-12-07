@@ -149,6 +149,32 @@ const ceilingOf = (lum: number, need: number) => Math.round(((lum + 0.05) / need
 const SLACK = 0.5;
 
 /**
+ * What a computed `clip-path` leaves of its box as a rectangle every line of it may stand in: the insets, from the box's left and right, of the largest rectangle
+ * the polygon contains over the box's whole height, or null where the clip is not a polygon this can read. Only a four-vertex polygon whose vertices stand on
+ * the box's top and bottom edges is read (a slanted row's fill, as the lit row's is, rankings.css: `polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%)`), and
+ * each x is a length from the left (`14px`) or from the right (`100%`, `calc(100% - 14px)`). Anything else is null, and the clipped pseudo-element is not ground
+ * (fail closed: what a clip takes away shows what is under it).
+ */
+export function clipInset(clipPath: string): { readonly left: number; readonly right: number } | null {
+  const m = /^polygon\((.*)\)$/u.exec(clipPath.trim());
+  if (!m) return null;
+  const points = m[1]!.split(/,(?![^(]*\))/u).map((p) => p.trim());
+  if (points.length !== 4) return null;
+  /* Each vertex is an end of the top row or the bottom row: from the left by `inset` px, or from the right. */
+  const rows: Record<'top' | 'bottom', { side: 'left' | 'right'; inset: number }[]> = { top: [], bottom: [] };
+  for (const point of points) {
+    const xy = /^(calc\(100% - [\d.]+px\)|[\d.]+px|0%|100%)\s+(0px|0%|0|100%)$/u.exec(point);
+    if (!xy) return null;
+    const x = xy[1]!;
+    const end = x === '0%' ? { side: 'left' as const, inset: 0 } : x === '100%' ? { side: 'right' as const, inset: 0 } : /^calc\(/u.test(x) ? { side: 'right' as const, inset: parseFloat(/- ([\d.]+)px/u.exec(x)![1]!) } : { side: 'left' as const, inset: parseFloat(x) };
+    rows[xy[2] === '100%' ? 'bottom' : 'top'].push(end);
+  }
+  const ends = [rows.top, rows.bottom].map((r) => ({ left: r.find((e) => e.side === 'left'), right: r.find((e) => e.side === 'right') }));
+  if (rows.top.length !== 2 || rows.bottom.length !== 2 || ends.some((e) => !e.left || !e.right)) return null;
+  return { left: Math.max(...ends.map((e) => e.left!.inset)), right: Math.max(...ends.map((e) => e.right!.inset)) };
+}
+
+/**
  * How opaque the bottom layer of a computed `background-image` is: the lowest alpha among the colors of its last top-level layer, or 0 where that
  * layer is not a gradient. A lit control's fill is a gradient of opaque colors under the light's translucent highlight (parts.css), so the fill an ink
  * stands on is read from the layer under the highlight, never from the highlight's own colors.

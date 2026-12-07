@@ -27,7 +27,7 @@
  * and its surface's element; and the innermost pane it stands in (`[data-kb-pane]`: its kind and its box). A panel under the smoke (the dialog's own ground, under its smoke) is
  * not under the text, so the walk stops at the surface's element.
  */
-import { gradientFillOpacity, isSkipped, parseColor, pixelStats, type Backing, type Box, type Calm, type Rgba, type TextFact } from './glass-text.ts';
+import { clipInset, gradientFillOpacity, isSkipped, parseColor, pixelStats, type Backing, type Box, type Calm, type Rgba, type TextFact } from './glass-text.ts';
 
 /**
  * What a face inks is read over a string with an ascender and a descender: the design's "ascender
@@ -245,14 +245,22 @@ function panelsOf(el: Element, holder: Element): Backing[] {
     const pseudo = (['::after', '::before'] as const)
       .map((p) => getComputedStyle(a!, p))
       .filter((ps) => drawn(ps) && (ps.position === 'absolute' || ps.position === 'fixed'))
-      /* Fail closed: a pseudo-element cut by a mask or a clip is not a full-box opaque panel (what the cut takes away shows what is under it), so it is not ground. */
-      .filter((ps) => (ps.maskImage || 'none') === 'none' && (ps.webkitMaskImage || 'none') === 'none' && ps.clipPath === 'none')
+      /* Fail closed: a pseudo-element cut by a mask or a clip is not a full-box opaque panel (what the cut takes away shows what is under it), so it is not ground; except a slanted row's polygon (rankings.css), which is ground over the rectangle between its slants (below). */
+      .filter((ps) => (ps.maskImage || 'none') === 'none' && (ps.webkitMaskImage || 'none') === 'none' && (ps.clipPath === 'none' || clipInset(ps.clipPath) !== null))
       /* A lit control's fill is a gradient (parts.css), read at the opacity of the layer under the light's highlight. */
       .map((ps) => ({ ps, alpha: Math.max(parseColor(ps.backgroundColor)?.[3] ?? 0, gradientFillOpacity(ps.backgroundImage)) }))
       .filter(({ alpha }) => alpha > 0)
       /* The topmost is the one the text stands on: the higher z-index, and the `::after` over the `::before` where they tie (a lit control's bloom is behind its fill). */
       .sort((x, y) => (parseInt(y.ps.zIndex, 10) || 0) - (parseInt(x.ps.zIndex, 10) || 0))[0];
-    if (pseudo) { const { scale: _scale, ...box } = pseudoBox(a, pseudo.ps); out.push({ box, opacity: pseudo.alpha * o }); continue; }
+    if (pseudo) {
+      const { scale: _scale, ...whole } = pseudoBox(a, pseudo.ps);
+      /* A clipped fill stands under a line only where the clip leaves it: the rectangle between the slants, so a line that reaches into a slant is not on it. */
+      const cut = pseudo.ps.clipPath === 'none' ? null : clipInset(pseudo.ps.clipPath);
+      const drawn = zoomOf(a) * scaleOf(a).x;
+      const box = cut ? { ...whole, x: whole.x + cut.left * drawn, width: whole.width - (cut.left + cut.right) * drawn } : whole;
+      out.push({ box, opacity: pseudo.alpha * o });
+      continue;
+    }
     const bg = parseColor(getComputedStyle(a).backgroundColor);
     if (bg && bg[3] > 0) out.push({ box: toBox(a.getBoundingClientRect()), opacity: bg[3] * o });
   }

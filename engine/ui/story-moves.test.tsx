@@ -5,12 +5,12 @@
  */
 import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { STORY_BUSY, storyBusy, storyLater, storyLoop, storyPoll, storyWait, storyWork, useStoryMove } from './story-moves.ts';
+import { STORY_BUSY, STORY_LIFT, storyBusy, storyLater, storyLoop, storyPoll, storyWait, storyWork, useStoryLift, useStoryMove } from './story-moves.ts';
 
 const busy = () => document.documentElement.getAttribute(STORY_BUSY);
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'requestAnimationFrame'] }); });
-afterEach(() => { vi.useRealTimers(); document.documentElement.removeAttribute(STORY_BUSY); });
+afterEach(() => { vi.useRealTimers(); document.documentElement.removeAttribute(STORY_BUSY); document.documentElement.removeAttribute(STORY_LIFT); });
 
 /** Two frames and a little: what a made move waits before it lets the mark go. */
 const frames = () => act(() => { vi.advanceTimersByTime(40); });
@@ -143,5 +143,41 @@ describe('a component’s scripted move', () => {
     expect(busy()).not.toBeNull();
     left.unmount();
     expect(busy()).toBeNull();
+  });
+});
+
+/*
+ * A lift is the page's own doing once the reader is quiet (Stick Around's takeover), not the story's drawing: it has a mark of its own, so a test that holds the lift off by
+ * scrolling on (e2e/hold.spec.ts's Whoops! ink) waits for the drawing and not for the lift, and every other reader of the story waits for both (e2e/settled.ts).
+ */
+describe('the story lift mark', () => {
+  const lift = () => document.documentElement.getAttribute(STORY_LIFT);
+
+  function Lift({ done }: { readonly done: { current: boolean } }) {
+    useStoryLift(() => done.current, [], 100);
+    return null;
+  }
+
+  test('a lift holds its own mark, from the mount until it has landed and two frames more, and never the move\'s', async () => {
+    const done = { current: false };
+    const { unmount } = render(<Lift done={done} />);
+    expect(lift()).not.toBeNull();
+    expect(busy()).toBeNull();
+    vi.advanceTimersByTime(500);
+    expect(lift()).not.toBeNull();
+    done.current = true;
+    vi.advanceTimersByTime(100);
+    expect(lift()).not.toBeNull();
+    await frames();
+    expect(lift()).toBeNull();
+    unmount();
+  });
+
+  test('a lift left before it has landed lets its mark go', () => {
+    const done = { current: false };
+    const { unmount } = render(<Lift done={done} />);
+    expect(lift()).not.toBeNull();
+    unmount();
+    expect(lift()).toBeNull();
   });
 });

@@ -668,10 +668,18 @@ test.describe('a lit row of the standings', () => {
         const look = (el: Element | null) => (el ? { bg: getComputedStyle(el).backgroundColor, ink: getComputedStyle(el).color, ring: getComputedStyle(el).boxShadow, edge: getComputedStyle(el).borderTopColor } : null);
         return { yours: look(tr.querySelector("[data-kb-tone='yours']")), filled: look(tr.querySelector("[data-kb-tone='class']:not(.kb-rankings-revealed)")), revealed: look(tr.querySelector('.kb-rankings-revealed')) };
       });
-      if (tags.yours) expect(tags.yours).toMatchObject({ bg: 'rgb(0, 8, 10)', ink: expect.not.stringMatching(/^rgb\(0, 8, 10\)$/u) });
-      if (tags.filled) expect(tags.filled.ring).toContain('rgb(0, 8, 10)');
-      if (tags.revealed) expect(tags.revealed).toMatchObject({ ink: 'rgb(0, 8, 10)', edge: 'rgb(0, 8, 10)' });
-      expect(tags.yours !== null || tags.filled !== null || tags.revealed !== null, 'the row has a tag to hold').toBe(true);
+      /* Each row of the moment has the tags it is known by, and the others have none: rows 1 to 3 are the player's own (Yours and a filled class), row 4 is Gloomba's public reveal. */
+      const own = row < 3;
+      if (own) {
+        expect(tags.yours, `row ${row + 1} has Yours`).toMatchObject({ bg: 'rgb(0, 8, 10)', ink: expect.not.stringMatching(/^rgb\(0, 8, 10\)$/u) });
+        expect(tags.filled, `row ${row + 1} has its class, filled`).not.toBeNull();
+        expect(tags.filled!.ring).toContain('rgb(0, 8, 10)');
+        expect(tags.revealed).toBeNull();
+      } else {
+        expect(tags.revealed, `row ${row + 1} has the public reveal`).toMatchObject({ ink: 'rgb(0, 8, 10)', edge: 'rgb(0, 8, 10)' });
+        expect(tags.yours).toBeNull();
+        expect(tags.filled).toBeNull();
+      }
       expect(await measure(page)).toEqual([]);
     });
   }
@@ -682,6 +690,26 @@ test.describe('a lit row of the standings', () => {
     await plant(page, '.kb-rankings-table tbody > tr:has(.kb-rankings-link:focus-visible) { --kb-row-ink: #ffffff !important; }');
     await page.keyboard.press('Shift');
     await link(page, 0).focus();
+    expect((await measure(page)).filter((m) => m.includes('kb-rankings-standing'))).not.toEqual([]);
+  });
+
+  /* The fill is cut by a clip (rankings.css), read as the rectangle between its slants: a clip that cuts into the words leaves them off the fill. */
+  test('the poison: a clip that takes the first words off the fill is named', async ({ page }) => {
+    test.setTimeout(90_000);
+    await open(page, rankings);
+    await plant(page, '.kb-rankings-table tbody > tr::after { clip-path: polygon(80px 0, 100% 0, calc(100% - 80px) 100%, 0 100%) !important; }');
+    await page.keyboard.press('Shift');
+    await link(page, 0).focus();
+    expect((await measure(page)).filter((m) => m.includes('kb-rankings-place') || m.includes('kb-rankings-link'))).not.toEqual([]);
+  });
+
+  /* The pointer's way is its own rule (inside the hover media), so it has its own poison: the same defect planted in the rule only a hovering pointer reaches. */
+  test('the poison, under a pointer: the ink a hovered row keeps the resting white on its fill is named', async ({ page }) => {
+    test.setTimeout(90_000);
+    await open(page, rankings);
+    await plant(page, '.kb-rankings-table tbody > tr:has(.kb-rankings-link:hover) { --kb-row-ink: #ffffff !important; }');
+    const box = (await page.locator('.kb-rankings-table tbody > tr').nth(0).locator('td.kb-rankings-rank').boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     expect((await measure(page)).filter((m) => m.includes('kb-rankings-standing'))).not.toEqual([]);
   });
 });

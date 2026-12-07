@@ -19,7 +19,7 @@ import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { describe, expect, test } from 'vitest';
 import {
-  gradientFillOpacity, isSkipped, judge, paletteOf, pixelStats, within, type Backing, type CeilingsFile, type GlassColors, type TextFact,
+  clipInset, gradientFillOpacity, isSkipped, judge, paletteOf, pixelStats, within, type Backing, type CeilingsFile, type GlassColors, type TextFact,
 } from './glass-text.ts';
 
 const glass = JSON.parse(readFileSync(new URL('../instances/divided-world/ui/glass.json', import.meta.url), 'utf8')) as GlassColors;
@@ -428,6 +428,31 @@ describe('what the measurement does not read', () => {
   });
 });
 
+
+describe('the rectangle a clipped fill leaves (a lit row\'s)', () => {
+  test('a slanted row\'s polygon leaves the rectangle between its two slants', () => {
+    expect(clipInset('polygon(14px 0px, 100% 0px, calc(100% - 14px) 100%, 0px 100%)')).toEqual({ left: 14, right: 14 });
+  });
+  test('a polygon with the slant on one end only leaves that end\'s inset', () => {
+    expect(clipInset('polygon(0px 0px, 100% 0px, calc(100% - 20px) 100%, 0px 100%)')).toEqual({ left: 0, right: 20 });
+  });
+  test('whole-box corners leave nothing', () => {
+    expect(clipInset('polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)')).toEqual({ left: 0, right: 0 });
+  });
+  for (const [name, clip] of [
+    ['none', 'none'],
+    ['a circle', 'circle(50% at 50% 50%)'],
+    ['an inset', 'inset(0px 14px)'],
+    ['a triangle', 'polygon(0px 0px, 100% 0px, 50% 100%)'],
+    ['a vertex inside the box', 'polygon(14px 0px, 100% 0px, calc(100% - 14px) 50%, 0px 100%)'],
+    ['a percentage in between', 'polygon(14px 0px, 90% 0px, calc(100% - 14px) 100%, 0px 100%)'],
+    ['a polygon with a fifth vertex', 'polygon(14px 0px, 100% 0px, 100% 50%, calc(100% - 14px) 100%, 0px 100%)'],
+  ] as const) {
+    test(`a poison: ${name} is no rectangle (the fill is not ground)`, () => {
+      expect(clipInset(clip)).toBeNull();
+    });
+  }
+});
 
 describe('the opacity of a gradient fill (a lit control\'s)', () => {
   const lit = 'radial-gradient(circle at 70% 40%, rgba(255, 255, 255, 0.5), rgba(0, 0, 0, 0) 120px), linear-gradient(rgb(88, 236, 255), rgb(25, 227, 255), rgb(16, 195, 224))';

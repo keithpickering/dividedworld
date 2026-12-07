@@ -605,6 +605,14 @@ describe('Rankings on the parts', () => {
     expect(new Set(rows.map((r) => r.html.replace(/ href="[^"]*"/gu, ''))).size).toBe(1);
   });
 
+  test('every row names itself the light\'s host, so the light is written into the row the fill is the row\'s', async () => {
+    const w = world();
+    w.fake.signInAs(w.me);
+    renderIn(w.fake, <RankingsScreen />, { path: '/rankings' });
+    await screen.findByRole('table');
+    for (const row of bodyRows()) expect(row).toHaveAttribute('data-kb-lit-host');
+  });
+
   test('a row under the pointer or the keys is lit across the row, on the link\'s own lit state, and its tags are inverted', () => {
     const css = sheet();
     const squash = (x: string) => x.replace(/\s+/gu, ' ').trim();
@@ -615,16 +623,25 @@ describe('Rankings on the parts', () => {
     };
     const keys = '.kb-rankings-table tbody > tr:has(.kb-rankings-link:is(:focus-visible, :active))';
     const pointer = '.kb-rankings-table tbody > tr:has(.kb-rankings-link:hover)';
-    /* The lit way is the link's own, each of the keys, a press and a pointer that hovers (and only there: the pointer's rule is inside the hover media), and sets the row's properties. */
-    expect(decls(keys).join(' ')).toMatch(/--kb-row-fill: linear-gradient\(var\(--kb-glass-lit-hi\), var\(--kb-glass-neon\), var\(--kb-glass-lit-lo\)\)/u);
-    expect(decls(keys).join(' ')).toContain('--kb-row-ink: var(--kb-glass-ink-neon)');
+    const row = '.kb-rankings-table tbody > tr';
+    /* The lit way is the link's own: each of the keys, a press and a pointer that hovers (and only there: the pointer's rule is inside the hover media) turns the one switch on, and nothing else. */
+    expect(decls(keys)).toEqual(['--kb-row-lit: ;']);
     expect(css).toMatch(new RegExp(`@media \\(hover: hover\\) \\{\\s*${pointer.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')} \\{`, 'u'));
     expect(decls(pointer)).toEqual(decls(keys));
-    /* The fill is the row's `::after`, an ancestor of every cell's words, drawn under them; the link's own fill and bloom are not drawn. */
-    expect(decls('.kb-rankings-table tbody > tr::after').join(' ')).toMatch(/z-index: -1.*background: var\(--kb-row-fill, none\)/u);
+    /* What the switch lights is written once, on the row: the fill with the light's highlight on it, the bloom, the dark ink and the tags' inversion; each begins with the switch, so none is valid on a row that is not lit. */
+    const lit = decls(row).join(' ');
+    expect(lit).toMatch(/--kb-row-fill: var\(--kb-row-lit\) radial-gradient\(circle at calc\(var\(--kb-light-x\) \+ var\(--kb-rankings-reach\)\) var\(--kb-light-y\), var\(--kb-glass-lit-shine\), transparent \d+px\), linear-gradient\(var\(--kb-glass-lit-hi\), var\(--kb-glass-neon\), var\(--kb-glass-lit-lo\)\)/u);
+    for (const p of ['--kb-row-bloom: var(--kb-row-lit) var(--kb-glass-bloom)', '--kb-row-ink: var(--kb-row-lit) var(--kb-glass-ink-neon)', '--kb-row-rule: var(--kb-row-lit) transparent', '--kb-row-tag: var(--kb-row-lit) var(--kb-glass-ink-neon)', '--kb-row-tag-ink: var(--kb-row-lit) var(--kb-glass-neon-text)']) expect(lit).toContain(p);
+    /* The pseudo-elements are on every row (the columns never move under the pointer, e2e/rankings-lit.spec.ts): the fill is the row's `::after`, skewed with its corners cut and reaching the reach past the row; the bloom is the row header's, which the fill's clip would otherwise cut; and the row's `::before` is nothing, which a browser would lay out as a column ahead of the others. */
+    expect(decls(`${row}::after`).join(' ')).toMatch(/inset: 0 calc\(var\(--kb-rankings-reach\) \* -1\); z-index: -1; clip-path: polygon\(14px 0, 100% 0, calc\(100% - 14px\) 100%, 0 100%\); background: var\(--kb-row-fill\)/u);
+    expect(decls(`${row} > .kb-rankings-name::after`).join(' ')).toMatch(/inset: 12px 40px -4px; z-index: -2; background: var\(--kb-row-bloom\); filter: var\(--kb-row-lit\) blur\(22px\)/u);
+    expect(decls(`${row}::before`)).toEqual([]);
+    /* The link's own fill and bloom are not drawn, and its hit area is the row. */
     expect(decls('.kb-rankings-table .kb-rankings-link.kb-glass-lit::before')).toEqual(['content: none;']);
     expect(decls('.kb-rankings-table .kb-rankings-link.kb-glass-lit::after')).toEqual(['content: none;']);
     expect(decls('.kb-rankings-hit').join(' ')).toMatch(/position: absolute; inset: 0/u);
+    /* The row is the hit area's containing block, even where the browser ignores `position` on a table row. */
+    expect(decls(row).join(' ')).toMatch(/position: relative; transform: translate\(0\)/u);
     /* Yours is inverted (the dark ink for its fill, the neon text for its ink), a filled class tag is ringed in the dark ink, and a revealed one takes the dark ink and edge. */
     expect(decls(".kb-rankings-table .kb-glass-tag[data-kb-tone='yours']").join(' ')).toMatch(/background: var\(--kb-row-tag, var\(--kb-glass-neon\)\); color: var\(--kb-row-tag-ink, var\(--kb-glass-ink-neon\)\)/u);
     expect(decls(".kb-rankings-table .kb-glass-tag[data-kb-tone='class']:not(.kb-rankings-revealed)").join(' ')).toContain('box-shadow: 0 0 0 1.5px var(--kb-row-tag, transparent)');

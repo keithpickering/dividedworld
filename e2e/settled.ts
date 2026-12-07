@@ -1,14 +1,16 @@
 import type { Page } from '@playwright/test';
-import { STORY_BUSY, STORY_FAILED } from '../engine/ui/story-moves.ts';
+import { STORY_BUSY, STORY_FAILED, STORY_LIFT } from '../engine/ui/story-moves.ts';
 
 /**
  * Waits until a board story's scripted moves have all run (engine/ui/story-moves.ts): the story route and the story mark the root
  * `data-kb-story-busy` while a press, a scroll or a seed is still to come, and between the seed and the press nothing animates, so
  * `settled` alone can pass before the dialog the story opens has begun to enter. A page that is not a story never has the mark. A story
- * that could not draw marks the root failed instead, and the wait throws its error.
+ * that could not draw marks the root failed instead, and the wait throws its error. A story whose page lifts what it shows once the reader is quiet (Stick Around's takeover)
+ * marks the lift apart (`data-kb-story-lift`, engine/ui/story-moves.ts), and the wait includes it unless the caller says `lift: false`: a test that holds the lift off by
+ * scrolling on, as the reader does, waits for the drawing alone.
  */
-export async function storyMovesDone(page: Page): Promise<void> {
-  await page.waitForFunction(([busy, failed]) => !document.documentElement.hasAttribute(busy!) || document.documentElement.hasAttribute(failed!), [STORY_BUSY, STORY_FAILED], { timeout: 30_000 });
+export async function storyMovesDone(page: Page, { lift = true }: { readonly lift?: boolean } = {}): Promise<void> {
+  await page.waitForFunction(([busy, failed, lifting, waitForLift]) => document.documentElement.hasAttribute(failed!) || (!document.documentElement.hasAttribute(busy!) && !(waitForLift && document.documentElement.hasAttribute(lifting!))), [STORY_BUSY, STORY_FAILED, STORY_LIFT, lift] as const, { timeout: 30_000 });
   /* A story that could not draw says so (web/src/StoryRoute.tsx): the read fails on its error now, not on a timeout later. */
   const failed = await page.evaluate((attr) => document.documentElement.getAttribute(attr), STORY_FAILED);
   if (failed !== null) throw new Error(`the board story could not draw: ${failed}`);
@@ -24,9 +26,9 @@ export async function storyMovesDone(page: Page): Promise<void> {
  * and an animation that repeats forever is not waited on, since it is not an entrance. Nor is an animation on a scroll's timeline (the phone
  * hand's card poses, engine/ui/cards/Hand.tsx): it runs for as long as it is up, moves only while the page scrolls, and so is at rest when the page is.
  */
-export async function settled(page: Page, { loops = false }: { readonly loops?: boolean } = {}): Promise<void> {
+export async function settled(page: Page, { loops = false, lift = true }: { readonly loops?: boolean; readonly lift?: boolean } = {}): Promise<void> {
   /* A story's moves first: what they open enters after them. */
-  await storyMovesDone(page);
+  await storyMovesDone(page, { lift });
   await page.waitForFunction((ignoreLoops) => {
     const entering = (a: Animation) => a.playState !== 'finished' && a.playState !== 'idle' && a.playState !== 'paused'
       && a.timeline === document.timeline
