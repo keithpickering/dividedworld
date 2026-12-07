@@ -10,7 +10,7 @@ import { settled, settledPost } from './settled.ts';
 import { throttle } from './throttle.ts';
 import { lockTheSet } from './tune-dial.ts';
 import { BODY_FLOOR, REDRAWN_SHARE, redrawn, type Sample } from './shine-share.ts';
-import { FRAME_MOST_S, LID_SECONDS, NO_LID_BY_S } from './lid-watch.ts';
+import { LID_SECONDS, NO_LID_BY_S, VIRTUAL_FRAMES } from './lid-watch.ts';
 
 
 /** The room a post of chairs keeps: the stories' plays have ids that roll chairs. */
@@ -1020,22 +1020,23 @@ test('20. the extinguisher\'s puff is drawn in the box\'s area from its floor co
 });
 
 test('21. the can\'s lid leaves the box\'s area and is seen outside it', async ({ page }) => {
-  /* The watcher runs on the effect's own capped clock, so a slow machine takes longer in wall time: this only ends a hang. */
+  /* The watcher runs on virtual frames of 1/60 s (lid-watch.ts), so a slow machine takes longer in wall time and samples the arc as densely: this only ends a hang. */
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1280, height: 900 });
+  await page.addInitScript(VIRTUAL_FRAMES);
   await page.goto(withSeeds(STORY('can'), [101]));
   if (POISON === 'lidclip') await page.addStyleTag({ content: '.kb-origin-area { overflow: hidden; }' });
-  await expect(page.locator('.dw-chair').first()).toBeAttached();
+  await expect(page.locator('.dw-chair').first(), 'the card\'s chunk loaded within 30 s').toBeAttached({ timeout: 30_000 });
   await page.evaluate(() => document.fonts.ready);
   await area(page).scrollIntoViewIfNeeded();
-  const seen = await page.evaluate(([frameMost, lidSeconds, noLidBy]) => new Promise<{ lids: number; outside: number; seen: number; gone: boolean }>((resolve) => {
+  const seen = await page.evaluate(([lidSeconds, noLidBy]) => new Promise<{ lids: number; outside: number; seen: number; gone: boolean }>((resolve) => {
     const a = document.querySelector<HTMLElement>('.kb-origin-area:has(.dw-chair)')!;
     const out = { lids: 0, outside: 0, seen: 0, gone: false };
-    /* The effect's own clock (Effect.tsx): each frame ages it by at most `frameMost`, so a slow frame does not age the lid as wall time would. */
+    /* The effect's own clock (Effect.tsx), read from the same virtual frames (lid-watch.ts): a frame is 1/60 s whatever the machine, so this samples the arc every 1/60 s. */
     let last = 0, clock = 0, lidFrom = -1;
     const clips = (el: Element): boolean => { const s = getComputedStyle(el); return s.overflowX !== 'visible' || s.overflowY !== 'visible' || /paint|strict|content/.test(s.contain) || s.clipPath !== 'none'; };
     const tick = (t: number): void => {
-      clock += last ? Math.min(frameMost, Math.max(0, (t - last) / 1000)) : 0;
+      clock += last ? (t - last) / 1000 : 0;
       last = t;
       const lid = a.querySelector<HTMLElement>('.dw-chair-lid');
       if (lid && lidFrom < 0) lidFrom = clock;
@@ -1060,11 +1061,12 @@ test('21. the can\'s lid leaves the box\'s area and is seen outside it', async (
         }
       } else if (out.lids > 0) { out.gone = true; resolve(out); return; }
       /* Stop once the lid has had its whole arc and some frames over, or when none has appeared by `noLidBy` of the effect's time. */
-      if (lidFrom < 0 ? clock > noLidBy : clock - lidFrom > lidSeconds + 3 * frameMost) { resolve(out); return; }
+      if (lidFrom < 0 ? clock > noLidBy : clock - lidFrom > lidSeconds + 0.5) { resolve(out); return; }
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
-  }), [FRAME_MOST_S, LID_SECONDS, NO_LID_BY_S] as const);
+    (window as unknown as { __releaseFrames: () => void }).__releaseFrames();
+  }), [LID_SECONDS, NO_LID_BY_S] as const);
   console.log(`origin can: ${seen.lids} frames with a lid, ${seen.outside} wholly outside the area, ${seen.seen} of them seen`);
   expect(seen.lids, 'a lid was drawn').toBeGreaterThan(0);
   expect(seen.outside, 'the lid was wholly outside the box\'s area at some frame').toBeGreaterThan(0);

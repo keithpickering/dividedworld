@@ -1591,6 +1591,29 @@ describe('each object is drawn as itself, in the room it needs', () => {
       expect(queue.size, 'and the loop comes to rest').toBe(0);
     });
 
+    /* One clock (#1331): the lid ages by the same real time as the bodies, so a can's settle (the loop saying settling(false) waits on the lid) takes the
+       same page time on a slow runner's 250 ms frames as on 16 ms ones (the sleep is seen on a frame's end, and the run says so on the next paint: two frames), and the lid is gone LID_SECONDS after it came off. */
+    test.each([70, 250])('a can thrown at its seed has its lid gone and settles after the same page time on %i ms frames as on 16 ms ones, within two frames', (ms) => {
+      const timed = (frameMs: number) => {
+        cleanup(); says.length = 0; queue.clear();
+        pin(PINNED_SEED);
+        mount({ plays: [{ ...play(1), id: 'play-6' }] });
+        see(true); arm();
+        const from = clock;
+        let lidAt: number | null = null, lidGone: number | null = null, quiet: number | null = null;
+        for (let i = 0; i < 4000 && quiet === null; i++) {
+          frameOf(frameMs);
+          if (lidAt === null && lidsNow().length > 0) lidAt = clock;
+          if (lidAt !== null && lidGone === null && lidsNow().length === 0) lidGone = clock;
+          if (lidAt !== null && says.at(-1) === false) quiet = clock;
+        }
+        return { lidFor: lidAt === null || lidGone === null ? Infinity : lidGone - lidAt, rested: quiet === null ? Infinity : quiet - from };
+      };
+      const base = timed(16), slow = timed(ms);
+      expect(slow.lidFor, `the lid flew ${slow.lidFor} ms of page time on ${ms} ms frames`).toBeLessThanOrEqual(LID_SECONDS * 1000 + ms);
+      expect(Math.abs(slow.rested - base.rested), `settled after ${slow.rested} ms of page time, against ${base.rested} on 16 ms frames`).toBeLessThanOrEqual(2 * ms + 16);
+    });
+
     test('Throw again while the lid flies leaves no lid node behind, and draws a whole can again', () => {
       mount({ plays: [{ ...play(1), id: 'play-6' }] });
       see(true); arm();

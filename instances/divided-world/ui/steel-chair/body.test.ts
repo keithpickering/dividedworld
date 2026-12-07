@@ -15,7 +15,7 @@ import {
   addThrow, boxShape, bodies, CHAIR, CHAIR_THICKNESS, SHAPES, cornersOf, createWorld, DEPTH, HALF, REST_RISE, remove, resize, probe, prismShape, rng, separation, settle, SETTLE_S, STAGGER_STEPS, step, STEP, throwOf,
   type BodyView, type Box, type Event, type World,
 } from './body.ts';
-import { advance, MOST_FRAME_S } from './clock.ts';
+import { advance, frameTime, MOST_FRAME_S } from './clock.ts';
 import { Z_FRONT } from './chair.ts';
 import type { ThrownObject } from './objects.ts';
 
@@ -1024,7 +1024,7 @@ test('an extinguisher thrown at seed 104 rests in the same pose on frames of 16,
     addThrow(world, throwOf(rng(104), WORDS, 'extinguisher'));
     let owed = 0, real = 0, steps = 0;
     while (!world.list.every((b) => b.asleep) && real < 60) {
-      owed = advance(world, owed, frameS, () => { steps++; });
+      owed = advance(world, owed, frameTime(frameS), () => { steps++; });
       real += frameS;
     }
     return { final: at(bodies(world), 0), real, steps, asleep: world.list.every((b) => b.asleep) };

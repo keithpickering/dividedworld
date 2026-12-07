@@ -103,7 +103,7 @@ import { watchInView } from '../../../../engine/ui/shine/inView.ts';
 import {
   addThrow, bodies, createWorld, remove, resize, rng, settle, SETTLE_S, SHAPES, STAGGER_STEPS, step, STEP, throwOf, type Box, type Event as BodyEvent, type World,
 } from './body.ts';
-import { advance, MOST_FRAME_S, MOST_LID_FRAME_S } from './clock.ts';
+import { advance, frameTime } from './clock.ts';
 import { depthOf, INSET, LID_TOP, piecesFor, project, roomHeightOf, shadeOf, transformOf, type Piece } from './chair.ts';
 import { lidArcOf, lidAt, type LidArc } from './lid.ts';
 import { DENT_SCALE, dentImages, dentPrimitives, dentShape, filterTrusted, hitZone, seedOfIds, zoneHeight, type DentShape } from './dent.ts';
@@ -669,11 +669,11 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
     const tick = (t: number): void => {
       raf = 0;
       if (!world) return;
-      const dt = lastT ? Math.min(MOST_FRAME_S, Math.max(0, (t - lastT) / 1000)) : STEP;
+      const dt = lastT ? frameTime((t - lastT) / 1000) : STEP;
       lastT = t;
       acc = advance(world, acc, dt, (events) => { for (const e of events) onEvent(e); steps++; release(); });
       grow(t);
-      flyLids(Math.min(dt, MOST_LID_FRAME_S));
+      flyLids(dt);
       const awake = paint();
       if (awake || growing.size > 0 || due.length > 0 || lids.size > 0) raf = requestAnimationFrame(tick); else { lastT = 0; say('run', false); }
     };
