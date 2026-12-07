@@ -212,7 +212,7 @@ describe('Glitter Bomb', () => {
        base 36 and may spell "c1" or "c2" by chance (issue #1460), so it is pinned here, to a value that does, rather than matched against. */
     cleanup();
     const draw = parseInt('c1c2', 36);
-    vi.spyOn(globalThis.crypto, 'getRandomValues').mockImplementation(<T extends ArrayBufferView | null>(a: T): T => { (a as unknown as Uint32Array)[0] = draw; return a; });
+    chance = seededChance('glitter-test', [draw]);
     render(<GlitterBombEffect {...props()} />);
     see(1); frames(2);
     expect(makeFlakes.mock.calls.at(-1)![0].seed).toBe('g1:p1:c1c2');
