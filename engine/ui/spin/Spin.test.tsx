@@ -714,6 +714,31 @@ describe('the ORIGIN box\'s content area', () => {
     expect(bodyOf(fx)).not.toBe(outer);
   });
 
+  test('a busy effect in the box marks the box\'s area, .kb-origin-area, and neither the box nor the opening post\'s body', async () => {
+    const w = threadWorld(3);
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'whoops', { message: 'oops' });
+    const spun = await spinFrom(w, w.ids[1]!);
+    let say!: (busy: boolean) => void;
+    renderIn(w.fake, <LoadedThread thread={spun} />, {
+      path: `/t/${spun}`,
+      cards: [{
+        key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x',
+        Effect: ({ settling, children }) => { say = settling; return <div data-testid="fx">{children}</div>; },
+      }],
+    });
+    const box = await origin();
+    await within(box).findByTestId('fx');
+    const outer = outerBody(box);
+    expect(area(box)).not.toHaveAttribute('data-kb-settling');
+    act(() => say(true));
+    expect(area(box)).toHaveAttribute('data-kb-settling');
+    expect(box).not.toHaveAttribute('data-kb-settling');
+    expect(outer).not.toHaveAttribute('data-kb-settling');
+    expect(box.querySelector('[data-kb-words-box]')).not.toHaveAttribute('data-kb-settling');
+    act(() => say(false));
+    expect(area(box)).not.toHaveAttribute('data-kb-settling');
+  });
+
   test('a play-spun box and a character-spun box hold their moment in the area', async () => {
     const w = threadWorld(3);
     const play = w.fake.seed.card(w.spritey, w.ids[1]!, 'whoops', { message: 'oops' });

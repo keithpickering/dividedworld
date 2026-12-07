@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
 import type { Fake } from '../data/fake.ts';
 import { JOBS } from '../../rules/jobs.ts';
+import { seededChance } from '../chance.ts';
 import { buildWorld, testInstance } from '../test-world.tsx';
 import type { ScreenSettings } from '../data/api.ts';
 import { useJobHealth, useJobLate } from './useJobHealth.ts';
@@ -20,7 +21,7 @@ function Note() {
 }
 
 function page(fake: Fake) {
-  const kayfa: Kayfa = { api: fake, instance: testInstance, ui: {} as Kayfa['ui'], settings: {} as ScreenSettings };
+  const kayfa: Kayfa = { api: fake, instance: testInstance, ui: {} as Kayfa['ui'], settings: {} as ScreenSettings, chance: seededChance('t') };
   return render(<KayfaProvider value={kayfa}><Strip /><Note /></KayfaProvider>);
 }
 
@@ -115,7 +116,7 @@ describe('useJobHealth', () => {
       renders += 1;
       return <p data-testid="counted">{health === null ? 'unknown' : 'known'}</p>;
     }
-    const kayfa: Kayfa = { api: fake, instance: testInstance, ui: {} as Kayfa['ui'], settings: {} as ScreenSettings };
+    const kayfa: Kayfa = { api: fake, instance: testInstance, ui: {} as Kayfa['ui'], settings: {} as ScreenSettings, chance: seededChance('t') };
     render(<KayfaProvider value={kayfa}><Counted /></KayfaProvider>);
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(screen.getByTestId('counted')).toHaveTextContent('known');

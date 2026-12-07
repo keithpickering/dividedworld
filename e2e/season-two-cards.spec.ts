@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { pageViolations } from './axe.ts';
+import { obstacleCount, obstacleViolations, pageViolations, violations } from './axe.ts';
 import type { E2eWindow } from './glass-screens.ts';
 import { settled } from './settled.ts';
 import { borderBox, frames, sampleHeads, slogTyped } from './boxes.ts';
@@ -21,7 +21,7 @@ import { PAPERS, RIBBONS, type Wrap } from '../instances/divided-world/cards/pre
  * it is drawn (`plant`): a head pushed past the border, a key that does nothing, a close that really closes, a layer that takes no pointer. It never removes the card or skips the action, and the case fails at the assertion its comment names.
  * Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run, so a misspelled poison cannot pass for a green case.
  */
-const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-box-wrap', 'present-open', 'present-shake', 'present-wrap', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'axe-small', 'yws-offset'] as const;
+const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-box-wrap', 'present-open', 'present-shake', 'present-wrap', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'yws-offset'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key) && !key.startsWith('season-two')) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/season-two-cards.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: string): boolean => { if (!(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`poisoned('${key}'): not in POISON_KEYS`); return POISONED.has(key) || POISONED.has('all'); };
@@ -65,10 +65,11 @@ function quiet(page: Page): void {
 }
 
 /** Seeds a thread with the post and its plays through the fake, and opens it in the app. Returns once the post is drawn. */
-async function open(page: Page, setup: Setup, size: { width: number; height: number } = DESK) {
+async function open(page: Page, setup: Setup, size: { width: number; height: number } = DESK, seed?: string) {
   await page.setViewportSize(size);
   quiet(page);
-  await page.goto('/b/general');
+  /* `?seed=` is the e2e build's chance source (design section 2); none is the fixed default. */
+  await page.goto(seed ? `/b/general?seed=${seed}` : '/b/general');
   await page.waitForFunction(() => '__kbFake' in globalThis);
   const thread = await page.evaluate(({ plays, words, neighbors, reactions }) => {
     const w = globalThis as E2eWindow;
@@ -779,24 +780,20 @@ test('AdFlock: a no-thanks ad\'s × is dead and its tiny line of words closes it
 });
 
 /**
- * The page's random is a stream seeded from a counter the browser keeps (so each load's seed is different and the case is the same on every run): the deal of one load is not the deal of the next.
- * Poison `ads-reload`: the same seed every load, a flock kept across loads.
+ * The page's chance is one seeded source per load (`?seed=`, design section 2; every draw reads `useKayfa().chance`, which Math.random no longer reaches): a load given another seed deals another hand, and
+ * nothing keeps the flock from one load to the next. The two loads are named different seeds through the address; this case is the same on every run.
+ * Poison `ads-reload`: the same seed on both loads, which deals the same hand twice (and so reads as a flock kept across loads).
  */
 test('AdFlock: a reload deals again', async ({ page }) => {
-  await page.addInitScript((same) => {
-    const n = same ? 1 : Number(localStorage.getItem('zz-load') ?? '0') + 1;
-    localStorage.setItem('zz-load', String(n));
-    let a = n * 7919;
-    Math.random = () => { a = (a * 1664525 + 1013904223) % 4294967296; return a / 4294967296; };
-  }, poisoned('ads-reload'));
+  const [firstSeed, secondSeed] = poisoned('ads-reload') ? ['ads-reload-a', 'ads-reload-a'] : ['ads-reload-a', 'ads-reload-b'];
   const signature = async () => {
     await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
     return page.evaluate(() => [...document.querySelectorAll('.dw-adflock-layer .dw-ad')].map((w) => `${w.querySelector('.dw-ad-title')!.textContent}@${Math.round((w as HTMLElement).offsetLeft)},${Math.round((w as HTMLElement).offsetTop)}`).join('|'));
   };
-  await open(page, ADS);
+  await open(page, ADS, DESK, firstSeed);
   const first = await signature();
   await page.reload();
-  await open(page, ADS);
+  await open(page, ADS, DESK, secondSeed);
   const second = await signature();
   expect(second, 'a fresh hand, placed afresh').not.toBe(first);
 });
@@ -1210,11 +1207,11 @@ test.describe('Present For You, what it holds', () => {
     await plant(page, 'gift-axe', () => { const r = document.createElement('input'); r.type = 'radio'; document.querySelector('.dw-present-form')!.append(r); }, undefined);
     await settled(page, { loops: true });
     await shot(page, '5-wrap-form', dialog);
-    expect(await pageViolations(page), 'the form has no violation, its hand open').toEqual([]);
+    expect(await violations(page), 'the form has no violation, its hand open').toEqual([]);
     await wardrobe.click();
     await expect(dialog.getByRole('tabpanel').getByRole('radio', { name: 'Baseball Cap' })).toHaveCount(1);
     await settled(page, { loops: true });
-    expect(await pageViolations(page), 'the form has no violation, its wardrobe open').toEqual([]);
+    expect(await violations(page), 'the form has no violation, its wardrobe open').toEqual([]);
   });
 
   /**
@@ -1309,47 +1306,32 @@ const AXE: readonly (readonly [string, Setup])[] = [
   ['Tune It Out', { plays: [{ card: 'tune-it-out', id: PLAY.tune }], neighbors: 1 }],
   ['AdFlock', { plays: [{ card: 'adflock', id: PLAY.ads }], neighbors: 1, words: LONG }],
 ];
+/** The seeds the AdFlock case also runs at, beside the e2e default: the ads land in different places, and one of them may land beside a forum link (#1428, #1479). */
+const AD_SEEDS: readonly (string | undefined)[] = [undefined, 'a', 'b', 'c', 'd', 'e'];
 for (const [name, setup] of AXE) {
-  test(`axe finds nothing on a page with ${name}`, async ({ page }) => {
-    await open(page, setup);
-    /* The defect: a control with no name on the page. Fails at axe's `button-name`. */
-    await plant(page, 'axe', () => { const b = document.createElement('button'); b.style.cssText = 'width:44px;height:44px'; document.querySelector('main')!.append(b); }, undefined);
-    if (name === 'AdFlock') await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
-    if (name === 'Tune It Out') await expect(set(page)).toBeVisible();
-    /* The set's snow holds an inline opacity between 0 and 1 for as long as it is up, which `settled` reads as an entrance that never ends (it is not a loop: the opacity is a constant of the dials): the page is waited for on its own condition, the snow drawn and two frames. */
-    if (name === 'Tune It Out') { await expect(set(page).locator('canvas.dw-tune-snow')).toBeVisible(); await frames(page, 4); } else await settled(page, { loops: true });
-    /* The cards' own small targets (AdFlock's closes, Heads Will Roll's heads) are let go by e2e/axe.ts's CARD_OBSTACLES, with their reasons; their keyboard paths are held above. */
-    expect(await pageViolations(page)).toEqual([]);
-  });
+  for (const seed of name === 'AdFlock' ? AD_SEEDS : [undefined]) {
+    test(`axe finds nothing on a page with ${name}${seed ? ` (seed ${seed})` : ''}`, async ({ page }) => {
+      await open(page, setup, DESK, seed);
+      /* The defect: a control with no name on the page. Fails at axe's `button-name`. */
+      await plant(page, 'axe', () => { const b = document.createElement('button'); b.style.cssText = 'width:44px;height:44px'; document.querySelector('main')!.append(b); }, undefined);
+      if (name === 'AdFlock') await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
+      if (name === 'Tune It Out') await expect(set(page)).toBeVisible();
+      /* The set's snow holds an inline opacity between 0 and 1 for as long as it is up, which `settled` reads as an entrance that never ends (it is not a loop: the opacity is a constant of the dials): the page is waited for on its own condition, the snow drawn and two frames. */
+      if (name === 'Tune It Out') { await expect(set(page).locator('canvas.dw-tune-snow')).toBeVisible(); await frames(page, 4); } else await settled(page, { loops: true });
+      /* Two passes (e2e/axe.ts): the forum with the card's marked obstacles hidden (their layout kept), and the obstacles alone, with target size let go (their keyboard paths are held above). */
+      expect(await pageViolations(page)).toEqual([]);
+      if (name === 'AdFlock' || name === 'Heads Will Roll') expect(await obstacleCount(page), 'the card marks what it draws, so the second pass has something to judge').toBeGreaterThan(0);
+      expect(await obstacleViolations(page)).toEqual([]);
+    });
+  }
 }
-
-/**
- * The allow-list is for exactly its selectors: a small button outside them still fails `target-size`, and one inside them does not (the matcher of e2e/axe.ts, driven both ways).
- * Poison `axe-small`: an allow-list that matches every node (`*`), which lets the planted small button through.
- */
-test('axe: target-size is let go only on the allowed selectors, and a small button outside them still fails', async ({ page }) => {
-  await open(page, { plays: [{ card: 'console-slog', id: PLAY.slog }], neighbors: 1 });
-  /* Planted under the browser toolbar, not on it: the toolbar covers the window's top (design section 8), and axe passes over a target another element covers. */
-  await page.evaluate(() => {
-    const top = (document.querySelector('.kb-tb')?.getBoundingClientRect().bottom ?? 0) + 4;
-    for (const [cls, label, left] of [['planted-small', 'Planted small', 4], ['dw-ad-nt', 'Planted allowed', 12]] as const) {
-      const b = document.createElement('button');
-      b.className = cls; b.setAttribute('aria-label', label); b.style.cssText = `position:fixed;top:${top}px;left:${left}px;width:10px;height:10px;padding:0;border:1px solid #000;background:#fff`;
-      document.body.append(b);
-    }
-  });
-  const found = await pageViolations(page, [{ rule: 'target-size', selectors: poisoned('axe-small') ? '*' : '.dw-ad-x, .dw-ad-nt' }]);
-  const small = found.filter((v) => v.startsWith('target-size')).join('\n');
-  expect(small, 'the small button outside the allowed selectors fails target-size').toContain('planted-small');
-  expect(small, 'the one on an allowed selector does not').not.toContain('dw-ad-nt');
-});
 
 test('axe finds nothing on a page with Present For You', async ({ page }) => {
   await wrapAndOpenAs(page, 'stranger');
   await expect(article(page).locator('.dw-present')).toBeVisible();
   await plant(page, 'axe', () => { const b = document.createElement('button'); b.style.cssText = 'width:44px;height:44px'; document.querySelector('main')!.append(b); }, undefined);
   await settled(page, { loops: true });
-  expect(await pageViolations(page)).toEqual([]);
+  expect(await violations(page)).toEqual([]);
 });
 
 /* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ You Were Saying? */

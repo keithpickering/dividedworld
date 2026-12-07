@@ -1,0 +1,42 @@
+/*
+ * Fan Site's banner toy (Toy.tsx): the level along the banner's foot, the floating blocks over it, and the mushroom, which is a button
+ * with nothing of a button's look but its focus ring. Only the mushroom takes a press; Toy.tsx gives it presses only while it stands.
+ */
+.kb-toy {
+  position: absolute;
+  inset: 0;
+}
+
+.kb-toy-level,
+.kb-toy-float,
+.kb-toy-mushroom {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+}
+
+.kb-toy-level,
+.kb-toy-float {
+  display: block;
+  pointer-events: none;
+}
+
+.kb-toy-mushroom {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  /* Above the floating blocks, so it is drawn in front of one it bumps. */
+  z-index: 1;
+}
+
+.kb-toy-mushroom > img {
+  display: block;
+  pointer-events: none;
+}
+
+.kb-toy-mushroom:focus-visible {
+  outline: 2px solid var(--kb-banner-focus);
+  outline-offset: 2px;
+}

@@ -38,7 +38,7 @@ function Host({ plays: first, tally: firstTally, moment, localKinds }: { plays: 
   const props: EffectProps = {
     covered: false, post, plays: state.plays, states: {}, released: new Set(), written: new Map(), tally: state.tally, ...(localKinds ? { localKinds } : {}), reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false,
     moment: moment ? { at: Date.parse('2026-10-30T12:00:00Z') } : null,
-    show: () => {}, obscure: () => {}, met: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: vi.fn(), release: vi.fn(), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
+    show: () => {}, settling: () => {}, obscure: () => {}, met: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: vi.fn(), release: vi.fn(), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
     children: <p data-kb-words>The words of the post.</p>,
   };
   return <div className="kb-act-main" data-kb-content-area><KickMeEffect {...props} /></div>;

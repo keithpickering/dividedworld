@@ -14,7 +14,9 @@ import { boardStory, BOARD_STORY_IDS } from './stories.tsx';
 describe('the story route', () => {
   it('has every board story, by the id Storybook gives it', () => {
     expect(BOARD_STORY_IDS).toContain('boards-04-orbs--board');
-    expect(BOARD_STORY_IDS.every((id) => id.startsWith('boards-'))).toBe(true);
+    /* The board match's stories are all `boards-`; the end-to-end build's own test-only stories (e2e/*.board.stories.tsx) are `e2e-` and are no board. */
+    expect(BOARD_STORY_IDS.every((id) => id.startsWith('boards-') || id.startsWith('e2e-'))).toBe(true);
+    expect(BOARD_STORY_IDS.filter((id) => id.startsWith('e2e-'))).toEqual(['e2e-axe-obstacle--crowded', 'e2e-late-room--grows']);
   });
 
   it('renders a story with its args and the preview around it, as Storybook does', async () => {

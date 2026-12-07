@@ -311,7 +311,7 @@ interface View {
 export function Effect({ post, plays, states, reader: given, save, place, show, obscure, met, moment, ink: registry, children }: EffectProps) {
   /* A moment's reader is nobody by the engine's word, and the effect does not rest on that alone: in a moment no one is the author, so nothing is saved and no tool is chosen. */
   const reader = useMemo(() => (moment === null || !given.author ? given : { ...given, author: false }), [moment, given]);
-  const { settings } = useKayfa();
+  const { settings, chance } = useKayfa();
   const sound = useSound();
   /* The sound object is new whenever the instance's sounds change; the stroke's end reads the current one. */
   const soundRef = useRef(sound);
@@ -900,8 +900,8 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     /* Every wash is heard, motion reduced or not (the sounds are no motion). */
     sponge.move(from, to, overInk);
     if (motionReduced()) return;
-    suds.wash(sudsHost.current, from, to, overInk);
-  }, [sponge]);
+    suds.wash(sudsHost.current, from, to, overInk, chance.random);
+  }, [sponge, chance]);
 
   /* ------------------------------------------------------------------- saving ---- */
 
@@ -1157,7 +1157,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     const el = now.current.surface;
     if (!el) return;
     shown.current = cursorAt(e);
-    cursor.over(el, e, shown.current.mode, shown.current.ink);
+    cursor.over(el, e, shown.current.mode, shown.current.ink, chance.random);
     sponge.hover(shown.current.mode === 'sponge' && canShow(e));
   };
 
@@ -1182,7 +1182,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     (e.currentTarget as Element | null)?.setPointerCapture?.(e.pointerId);
     shown.current = { mode: writing() ? 'pen' : 'sponge', ink: writing() ? live.current!.color : undefined };
     cursor.press(true);
-    if (now.current.surface) cursor.over(now.current.surface, e, shown.current.mode, shown.current.ink);
+    if (now.current.surface) cursor.over(now.current.surface, e, shown.current.mode, shown.current.ink, chance.random);
   };
 
   const onPointerMove = (e: PointerEvent) => {
@@ -1254,7 +1254,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
       begin(shareAt(g.x0, g.y0), g.id, true);
       const { box: b } = now.current.size;
       const [hx, hy] = shareAt(g.cx, g.cy);
-      if (!motionReduced()) suds.puff(sudsHost.current, { x: hx * b.w, y: hy * b.h });
+      if (!motionReduced()) suds.puff(sudsHost.current, { x: hx * b.w, y: hy * b.h }, chance.random);
       try { navigator.vibrate?.(8); } catch { /* not offered here */ }
     }, HOLD_MS);
   };

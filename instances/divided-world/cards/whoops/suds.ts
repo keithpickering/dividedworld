@@ -39,7 +39,7 @@ type Kind = 'bubble' | 'foam' | 'run' | 'ring' | 'spray';
 export interface Cell { dx: number; dy: number; r: number; die: number }
 interface Part {
   kind: Kind; host: object; x: number; y: number; born: number; life: number;
-  vx?: number; vy?: number; r?: number; hue?: number; pop?: boolean; ph?: number;
+  vx?: number; vy?: number; r?: number; hue?: number; pop?: boolean; ph?: number; rnd?: () => number;
   y0?: number; v?: number; acc?: number; cells?: Cell[]; ink?: boolean;
 }
 interface Reg { canvas: HTMLCanvasElement; box: Box; density: number; top: number; ink: string; wet: HTMLCanvasElement | null; wetUntil: number; clear: boolean }
@@ -146,7 +146,6 @@ const makeWet = (w: number, h: number, density: number) => {
 };
 
 const now = () => performance.now();
-const rnd = () => Math.random();
 const make = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
 /** Dirty water: the ink a wash lifts, thinned into grey-blue. */
@@ -256,8 +255,11 @@ export function unregister(host: object): void {
   for (let i = parts.length - 1; i >= 0; i--) if (parts[i]!.host === host) parts.splice(i, 1);
 }
 
-/** What a wash throws up where the brush moved from `from` to `to`, in CSS px of the host's box. */
-export function wash(host: object, from: Pt, to: Pt, overInk: boolean): void {
+/**
+ * What a wash throws up where the brush moved from `from` to `to`, in CSS px of the host's box. `rnd` is the generator the
+ * effect hands over (its context's chance): the lather, bubbles and drips are placed by it and by nothing else.
+ */
+export function wash(host: object, from: Pt, to: Pt, overInk: boolean, rnd: () => number): void {
   const reg = hosts.get(host);
   if (!reg || motionReduced()) return;
   /* Spawning follows the travel, but one call's is capped: a 20,000px jump is no more lather than a 400px one. */
@@ -265,7 +267,7 @@ export function wash(host: object, from: Pt, to: Pt, overInk: boolean): void {
   const nb = Math.floor((BUBBLES * dist) / 16 + rnd());
   for (let i = 0; i < nb; i++) {
     const br = 2 + rnd() ** 2 * 9;
-    add({ kind: 'bubble', host, x: to.x + (rnd() - 0.5) * r * 1.4, y: to.y + (rnd() - 0.5) * r * 1.2, vx: (rnd() - 0.5) * 50, vy: -(14 + rnd() * 46), r: br, born: t, life: 0.9 + rnd() * 1.8, hue: (rnd() * 12) | 0, pop: rnd() < 0.65, ph: rnd() * 6 });
+    add({ kind: 'bubble', host, x: to.x + (rnd() - 0.5) * r * 1.4, y: to.y + (rnd() - 0.5) * r * 1.2, vx: (rnd() - 0.5) * 50, vy: -(14 + rnd() * 46), r: br, born: t, life: 0.9 + rnd() * 1.8, hue: (rnd() * 12) | 0, pop: rnd() < 0.65, ph: rnd() * 6, rnd });
   }
   const nf = Math.floor(dist / 8 + rnd());
   for (let i = 0; i < nf; i++) {
@@ -294,11 +296,11 @@ export function wash(host: object, from: Pt, to: Pt, overInk: boolean): void {
 }
 
 /** A small puff of suds at `at`, where ink is grabbed. */
-export function puff(host: object, at: Pt): void {
-  wash(host, { x: at.x - 6, y: at.y }, { x: at.x + 6, y: at.y }, true);
+export function puff(host: object, at: Pt, rnd: () => number): void {
+  wash(host, { x: at.x - 6, y: at.y }, { x: at.x + 6, y: at.y }, true, rnd);
 }
 
-function popAt(host: object, x: number, y: number, r: number, t: number): void {
+function popAt(host: object, x: number, y: number, r: number, t: number, rnd: () => number): void {
   add({ kind: 'ring', host, x, y, r, born: t, life: 0.16 });
   const n = 4 + ((rnd() * 3) | 0);
   for (let i = 0; i < n; i++) {
@@ -383,7 +385,7 @@ function step(t: number): void {
     const p = parts[i]!, age = (t - p.born) / 1000;
     if (age >= p.life) {
       parts.splice(i, 1);
-      if (p.kind === 'bubble' && p.pop) popAt(p.host, p.x, p.y, p.r!, t);
+      if (p.kind === 'bubble' && p.pop) popAt(p.host, p.x, p.y, p.r!, t, p.rnd!);
       continue;
     }
     if (p.kind === 'bubble') {

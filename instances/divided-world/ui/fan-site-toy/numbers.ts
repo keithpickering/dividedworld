@@ -1,0 +1,26 @@
+/**
+ * The banner toy's numbers, in one place (docs/plans/2026-12-07-fan-site-banner-plan.md, "The numbers"). Lengths are in tiles unless
+ * named in px; times in seconds unless named in ms. A running jump spans 3.5 tiles: WALK * 2 * JUMP / GRAVITY.
+ */
+export { TILE } from './art.ts';
+/** The ground row and three above it. */
+export const ROWS = 4;
+/** The physics step, and the most steps one frame catches up (a frame after a long pause does not tunnel through a wall). */
+export const STEP = 1 / 120;
+export const MAX_STEPS = 8;
+/** Walking speed, gravity, and the jump's upward speed (apex 2.5 tiles). */
+export const WALK = 3;
+export const GRAVITY = 14.7;
+export const JUMP = 8.57;
+/** The beat between falling out of a pit and coming back. */
+export const RESPAWN_MS = 700;
+/** The mushroom's box: narrower than its drawing (31.2 by 26 px, the 24 by 20 drawing at 1.3), as tall. */
+export const BODY_W = 1.5;
+export const BODY_H = 1.625;
+/** The drawing's scale, as the still scene draws it. */
+export const BODY_SCALE = 1.3;
+/** The row floating blocks sit in: rows 1 and 2 under them are empty, so the mushroom walks beneath. */
+export const FLOAT_ROW = 3;
+/** How far a block bumped from below rises, and how long it takes to settle. */
+export const BUMP_PX = 4;
+export const BUMP_MS = 160;

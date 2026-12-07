@@ -3,7 +3,7 @@
  * chair is thrown at the post from any direction, dents it (the words bend into a displacement filter's dent, shaded over them), shakes it
  * once and falls to the floor as a rigid box (body.ts), where it tips, slides and sleeps. Up to three at once, each its own throw 0.35 s
  * of the world's own time after the last (see Frames). Nothing is seeded, saved or sent: each run draws its throws from a generator seeded
- * freshly from the reader's own screen (`crypto.getRandomValues`), so every run and every reader sees a different one, and the effect reads neither who wrote the post nor who
+ * freshly from the context's chance (`useKayfa().chance.seed()`: real chance on a player's screen, a seeded source in tests and the end-to-end build), so every run and every reader sees a different one, and the effect reads neither who wrote the post nor who
  * played the card. A play's moment (`moment`) is the live run: the engine hands it the plays as they stood at the moment's time, and the post
  * is thrown at as a live post's is, but its plays' ends are not judged (a moment draws every play handed).
  *
@@ -92,6 +92,7 @@
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { useSound } from '../../../../engine/ui/audio/sound.ts';
+import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { useGameSound } from '../../../../engine/ui/audio/useGameSound.ts';
 import { bodyBox, bodyOf, placeLayer, sameBox, setBend, wordsBoxOf, type Bend, type BodyBox } from '../../../../engine/ui/cards/body.ts';
 import { endsWords } from '../../../../engine/ui/cards/marks.ts';
@@ -100,8 +101,9 @@ import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/card
 import { dayAndTime } from '../../../../engine/ui/characters/format.ts';
 import { watchInView } from '../../../../engine/ui/shine/inView.ts';
 import {
-  addThrow, bodies, createWorld, MOST_STEPS, remove, resize, rng, settle, SETTLE_S, SHAPES, STAGGER_STEPS, step, STEP, throwOf, type Box, type Event as BodyEvent, type World,
+  addThrow, bodies, createWorld, remove, resize, rng, settle, SETTLE_S, SHAPES, STAGGER_STEPS, step, STEP, throwOf, type Box, type Event as BodyEvent, type World,
 } from './body.ts';
+import { advance, frameTime } from './clock.ts';
 import { depthOf, INSET, LID_TOP, piecesFor, project, roomHeightOf, shadeOf, transformOf, type Piece } from './chair.ts';
 import { lidArcOf, lidAt, type LidArc } from './lid.ts';
 import { DENT_SCALE, dentImages, dentPrimitives, dentShape, filterTrusted, hitZone, seedOfIds, zoneHeight, type DentShape } from './dent.ts';
@@ -148,11 +150,6 @@ const ARM_MS = 300;
 /** How long a dent takes to reach its full depth (wall time). */
 const GROW_MS = 90;
 /**
- * The most time one frame adds to the clock the physics catches up to, in seconds: exactly MOST_STEPS of body.ts's STEP. A slower frame (a
- * background tab coming back) loses the rest.
- */
-const MOST_FRAME_S = MOST_STEPS * STEP;
-/**
  * Each object's sounds: the key of its hit and how many settle sounds it has, `<settle>-1` to `-n`; its first floor contact plays one of them.
  * The chair's keys are the original `steel-chair.hit` and `steel-chair.settle-1` to `-4`, so they stay as they were; the can has the chair's.
  */
@@ -177,13 +174,6 @@ export const LATE_MS = 120;
 /** How many of Steel Chair's sounds may sound at once on the page; a newer one fades out the oldest past this (docs/plans/2026-11-20-sound-stack-design.md, 2.6). */
 export const VOICES = 6;
 const GROUP = 'steel-chair';
-
-/** A fresh seed from the reader's own screen: nothing about who they are, only what makes one run differ from the next. */
-const freshSeed = (): number => {
-  const c = globalThis.crypto;
-  if (c?.getRandomValues) return c.getRandomValues(new Uint32Array(1))[0]!;
-  return Math.floor(Math.random() * 2 ** 32);
-};
 
 /**
  * The one ref callback kept in `cache` for `key`: it stores the node when attached, and drops its entry (and itself) when the node is gone.
@@ -324,7 +314,8 @@ function Bare({ show, children }: { show: EffectProps['show']; children: EffectP
 }
 
 function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory; now: number }) {
-  const { live, show, met, children, memory, now, covered } = props;
+  const { chance } = useKayfa();
+  const { live, show, met, settling, children, memory, now, covered } = props;
   const inMoment = props.moment !== null;
   const reduced = useMotionReduced();
   const sound = useSound();
@@ -332,6 +323,16 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
   const filterId = useId();
   const trusted = useMemo(() => filterTrusted(), []);
   const host = useRef<HTMLDivElement>(null);
+  /*
+   * It says it is settling (`EffectProps.settling`) while it moves the post's layout or its words, for two reasons that may hold together: `room`, from the commit that draws it until the floor's room is
+   * made on the content area, and `run`, from the moment a throw is due (the post is in the middle of the view and the arming wait is running) until every body is asleep and nothing else is due,
+   * growing or in flight. A post that is not in view, is covered, or has no box to throw in moves nothing and says so; every way a run ends (asleep, left the view, a curtain, the post going away) says it.
+   */
+  const why = useRef(new Set<'room' | 'run'>());
+  const say = useCallback((reason: 'room' | 'run', on: boolean): void => {
+    if (on) why.current.add(reason); else why.current.delete(reason);
+    settling(why.current.size > 0);
+  }, [settling]);
   const layer = useRef<HTMLDivElement>(null);
   const shading = useRef<HTMLDivElement>(null);
   const glows = useRef<HTMLDivElement>(null);
@@ -372,9 +373,10 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
      not the post is covered: the post is its full height before a curtain opens, and the room is there from the moment a play is live, so the
      post does not grow when a run starts. Its height is the tallest rest of the objects the live plays rolled (chair.ts `roomHeightOf`). One
      effect draws all of a post's chairs, so the mark has one owner, and this cleanup takes both marks off. */
+  useLayoutEffect(() => { say('room', true); return () => say('room', false); }, [key, say]);
   useEffect(() => {
     const el = host.current;
-    if (!el) return;
+    if (!el) { say('room', false); return; }
     let area: HTMLElement | null = null;
     const give = (next: HTMLElement | null): void => {
       if (area && area !== next) { area.removeAttribute(ROOM_MARK); area.style.removeProperty(ROOM_VAR); }
@@ -386,6 +388,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       el.style.setProperty(ROOM_VAR, px);
     };
     give(bodyOf(el));
+    say('room', false);
     /* A host moved under another content area (covered or not) is noticed here, not by the run: a host removed and put back changes its size and
        so wakes this observer, whose one `closest` lookup finds the area again. It watches the host alone, never the document. */
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { const next = bodyOf(el); if (next !== area) give(next); }) : null;
@@ -396,7 +399,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       el.removeAttribute('data-kb-bleed');
       el.style.removeProperty(ROOM_VAR);
     };
-  }, [key, roomNow]);
+  }, [key, roomNow, say]);
 
   useEffect(() => {
     const el = host.current, chairLayer = layer.current, dentLayer = shading.current;
@@ -540,7 +543,6 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
             if (p.kind === 'frame') node.style.borderColor = shade; else node.style.background = shade;
           }
         });
-        group.toggleAttribute('data-rest', v.asleep);
         /* How many nudges the body took (body.ts): a rest alone does not show that a chair stood up and was tipped over, and the browser tests find that pose by it. */
         if (c.nudges !== v.nudges) { group.setAttribute('data-nudges', String(v.nudges)); c.nudges = v.nudges; }
       }
@@ -667,22 +669,15 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
     const tick = (t: number): void => {
       raf = 0;
       if (!world) return;
-      const dt = lastT ? Math.min(MOST_FRAME_S, Math.max(0, (t - lastT) / 1000)) : STEP;
+      const dt = lastT ? frameTime((t - lastT) / 1000) : STEP;
       lastT = t;
-      acc += dt;
-      let n = 0;
-      while (acc >= STEP && n < MOST_STEPS) {
-        for (const e of step(world, STEP)) onEvent(e);
-        acc -= STEP; n++; steps++;
-        release();
-      }
-      if (n === MOST_STEPS) acc = 0;
+      acc = advance(world, acc, dt, (events) => { for (const e of events) onEvent(e); steps++; release(); });
       grow(t);
       flyLids(dt);
       const awake = paint();
-      if (awake || growing.size > 0 || due.length > 0 || lids.size > 0) raf = requestAnimationFrame(tick); else lastT = 0;
+      if (awake || growing.size > 0 || due.length > 0 || lids.size > 0) raf = requestAnimationFrame(tick); else { lastT = 0; say('run', false); }
     };
-    const wake = (): void => { if (!raf && world) raf = requestAnimationFrame(tick); };
+    const wake = (): void => { if (!raf && world) { say('run', true); raf = requestAnimationFrame(tick); } };
 
     /*
      * The box a throw aims at (throwOf aims inside it, 15% in from its sides): the text's, where the text is a dent's diameter tall or more;
@@ -776,10 +771,11 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
     const startRun = (): void => {
       if (running) return;
       measure();
-      if (box.w <= 0 || box.h <= 0) { watchSize(); return; }
+      if (box.w <= 0 || box.h <= 0) { say('run', false); watchSize(); return; }
       running = true;
       loud = !reduced;
-      const seed = freshSeed();
+      /* A fresh seed for each run: nothing about who the reader is, only what makes one run differ from the next. */
+      const seed = chance.seed();
       lidSeed = seed;
       rand = rng(seed);
       soundRand = rng(seedOfIds([String(seed), 'settle']));
@@ -787,7 +783,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       const plays = latest.current.live;
       meet();
       startWatching();
-      if (reduced) { placeAll(plays); return; }
+      if (reduced) { placeAll(plays); say('run', false); return; }
       steps = 0;
       due = plays.slice(1).map((p, i) => ({ play: p, at: (i + 1) * STAGGER_STEPS }));
       if (plays[0]) addPlay(plays[0]);
@@ -795,6 +791,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
     };
 
     const clearRun = (render: boolean): void => {
+      say('run', false);
       stopLeave(); stopLeave = () => {};
       size?.disconnect(); size = null;
       if (raf) cancelAnimationFrame(raf);
@@ -830,7 +827,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
         setChairs((c) => c.filter((id) => ids.has(id)));
         setDents((d) => d.filter((x) => ids.has(x.play)));
         const fresh = plays.filter((p) => !bodyOfPlay.has(p.id) && !due.some((d) => d.play.id === p.id));
-        if (reduced) placeAll(fresh);
+        if (reduced) { placeAll(fresh); say('run', false); }
         else { for (const p of fresh) addPlay(p); wake(); }
       },
     };
@@ -840,9 +837,9 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       clearTimeout(armTimer);
       armTimer = undefined;
       /* A post that left the view before its box got a size waits for nothing: the arming observer starts it again. */
-      if (!showing && !running) { size?.disconnect(); size = null; }
+      if (!showing && !running) { size?.disconnect(); size = null; say('run', false); }
       if (!showing || running) return;
-      if (reduced) startRun(); else armTimer = setTimeout(startRun, ARM_MS);
+      if (reduced) startRun(); else { say('run', true); armTimer = setTimeout(startRun, ARM_MS); }
     }, { rootMargin: ARM_ZONE });
 
     return () => {
@@ -856,7 +853,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       control.current = null;
       paintNow.current = () => {};
     };
-  }, [inMoment, reduced, memory, covered]);
+  }, [inMoment, reduced, memory, covered, say]);
 
   /* Plays that came or went, after the run's own effect has run. */
   useEffect(() => { control.current?.sync(); }, [key]);

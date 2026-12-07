@@ -29,7 +29,7 @@ let n = 0;
 const play = (extra: Partial<CardPlay> = {}): CardPlay => ({ id: `tm${++n}`, card: 'time-machine', layer: 1, caster: 'c2', message: '', config: { to: 'v1' }, playedAt: '2026-11-20T12:00:00Z', post: 'p1', rewindAt: POINT, ...extra });
 const props = (plays: CardPlay[], extra: Partial<EffectProps> = {}): EffectProps => ({
   post, plays, states: {}, released: new Set(), written: new Map(), reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false, moment: null,
-  show: () => {}, obscure: () => {}, met: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: vi.fn(), release: vi.fn(), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
+  show: () => {}, obscure: () => {}, settling: () => {}, met: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: vi.fn(), release: vi.fn(), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
   children: <p data-kb-words>Old words.</p>, ...extra,
 } as EffectProps);
 /** The date as the reader's own time zone writes it, worked out here from the local getters and not the effect's formatter. */

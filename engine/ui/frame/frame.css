@@ -59,12 +59,32 @@
   --kb-banner-art-now: var(--kb-banner-art-moving);
   /* The glow (tokens.css) at this width: a phone's is its own (the phone block below). */
   --kb-banner-glow-now: var(--kb-banner-glow);
-  background: var(--kb-banner-art-now, none) left bottom / auto var(--kb-banner-art-height, 0px) repeat-x, var(--kb-banner-scene), var(--kb-banner-glow-now), var(--kb-banner-bg);
+  /* The scene, or while a theme's toy is on (Frame.tsx marks the banner) the scene the theme leaves under it, since the toy draws what moves. */
+  --kb-banner-scene-now: var(--kb-banner-scene);
+  position: relative;
+  background: var(--kb-banner-art-now, none) left bottom / auto var(--kb-banner-art-height, 0px) repeat-x, var(--kb-banner-scene-now), var(--kb-banner-glow-now), var(--kb-banner-bg);
   border: 1px solid var(--kb-frame);
   padding: calc(var(--kb-banner-pad) + 10px) 18px calc(var(--kb-banner-pad) + 10px + max(var(--kb-banner-art-clear, 0px), var(--kb-banner-scene-clear)));
   margin-top: 18px;
   /* The banner and the bar under it are one box: the banner takes the top corners, the bar the bottom ones. */
   border-radius: var(--kb-radius) var(--kb-radius) 0 0;
+}
+
+.kb-banner[data-kb-toy] {
+  --kb-banner-scene-now: var(--kb-banner-scene-under-toy);
+}
+
+/*
+ * A theme's toy (BannerToy.tsx): a layer over the whole banner, clipped to its rounded box, under its words in the tab order's sense
+ * only. The layer takes no press; the toy gives presses back to what it means to be pressed, so the name, the search box and the
+ * Boards button under it are pressed as ever.
+ */
+.kb-banner-toy {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: inherit;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -204,6 +224,59 @@
 .kb-logo-word:nth-child(even) {
   color: var(--kb-logo-fg-2);
   font-weight: var(--kb-logo-weight-2);
+}
+
+/*
+ * A fill a theme may lay over each word (--kb-logo-fill, a gradient), drawn as a copy of the word over it: the word below keeps its
+ * color, its outline and its shadow, and the copy carries the fill and an edge of its own over it, as a masthead lettered in an
+ * image editor stacks its layers. The copy is the word's own text (Frame.tsx, data-kb-text) with an empty alternative, so a reader
+ * hears the name once and a copy of the page holds it once; it takes no press. An inline block, so the copy wraps where the word does.
+ * With no fill (the default) the copy is transparent and draws nothing.
+ *
+ * Under the fill a theme may lay a band (--kb-logo-band-width and -color), a second copy stroked and filled in the band's color, so a
+ * lettered outline runs whole round each letter between the word's own edge (drawn wider, below it) and the fill. With no band (the
+ * default) that copy draws nothing either.
+ */
+.kb-logo-word {
+  position: relative;
+  display: inline-block;
+}
+
+.kb-logo-word::before {
+  content: attr(data-kb-text) / "";
+  position: absolute;
+  inset: 0;
+  color: var(--kb-logo-band-color);
+  -webkit-text-stroke: var(--kb-logo-band-width) var(--kb-logo-band-color);
+  text-shadow: none;
+  pointer-events: none;
+}
+
+.kb-logo-word::after {
+  content: attr(data-kb-text) / "";
+  position: absolute;
+  inset: 0;
+  background: var(--kb-logo-fill);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: var(--kb-logo-fill-edge-width) var(--kb-logo-fill-edge-color);
+  text-shadow: none;
+  pointer-events: none;
+}
+
+.kb-logo-word:nth-child(even)::after {
+  background: var(--kb-logo-fill-2);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+/* Forced colors repaints the copies in the system's text color, over the word itself; there neither copy is drawn. */
+@media (forced-colors: active) {
+  .kb-logo-word::before,
+  .kb-logo-word::after {
+    content: none;
+  }
 }
 
 .kb-nav {

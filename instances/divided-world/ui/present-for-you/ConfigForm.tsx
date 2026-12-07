@@ -64,11 +64,11 @@ const pick = (list: readonly Wrap[], key: unknown): Wrap | undefined => list.fin
 
 /**
  * The wrapping row (design 2026-12-05-present-renders, section 2): the box's paper and ribbon, kept in the box's `config`. The giver's form opens with a random pair already chosen (`random` is
- * the draw, `Math.random` unless a test gives one), sent once on mount so the box is never played unwrapped; a config that already holds both is left as it is. Each group is a fieldset of native
+ * the draw, the context's chance unless a test gives one), sent once on mount so the box is never played unwrapped; a config that already holds both is left as it is. Each group is a fieldset of native
  * radios (the arrow keys move within it), over tiles filled with the color.
  */
-export function ConfigForm({ post, id, wrap, castable, gimmicks, config, onChange, random = Math.random }: ConfigFormProps & { readonly random?: () => number }) {
-  const { api, instance, settings, ui } = useKayfa();
+export function ConfigForm({ post, id, wrap, castable, gimmicks, config, onChange, random }: ConfigFormProps & { readonly random?: () => number }) {
+  const { api, instance, settings, ui, chance } = useKayfa();
   const [author, setAuthor] = useState('the author');
   const [tab, setTab] = useState<Tab>(wrap?.gift?.kind === 'gear' ? 'wardrobe' : 'hand');
   /* A card that goes both ways, chosen before its way: nothing is sent until the way is. */
@@ -79,8 +79,8 @@ export function ConfigForm({ post, id, wrap, castable, gimmicks, config, onChang
   const wrapped = wrap !== undefined;
   const paper = pick(PAPERS, config?.paper);
   const ribbon = pick(RIBBONS, config?.ribbon);
-  const latest = useRef({ config, onChange, random });
-  latest.current = { config, onChange, random };
+  const latest = useRef({ config, onChange, random: random ?? chance.random });
+  latest.current = { config, onChange, random: random ?? chance.random };
   /* Sent once per mount, so a second run of the effect (React's development double run) never draws a second wrapping before the first reaches the parent. */
   const sent = useRef(false);
   useEffect(() => {

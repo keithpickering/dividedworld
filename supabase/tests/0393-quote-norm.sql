@@ -7,6 +7,11 @@ declare
   t0 timestamp;
   r text;
   c record;
+  -- The 2 s bound is nominal, scaled to the runner by tests.test_budget (docs/plans/2026-12-06-deterministic-e2e-design.md, section 4), the reference timed just before each shape, and a TRIPWIRE past 2.5 times
+  -- REF_NOMINAL: tests.test_budget's own reading on the machine the bound was set, 19.6 ms (median of five, 2026-12-06, an Intel Xeon at 2.30 GHz, 4 vCPUs, Postgres 16.15).
+  REF_NOMINAL constant interval := interval '19.6 milliseconds';
+  BOUND constant interval := interval '2 seconds';
+  live interval;
 begin
   if quote_norm(E'  a \n\t b　　c ') is distinct from 'a b c' then raise exception 'quote_norm: whitespace'; end if;
   if quote_norm('n' || repeat('o', 12) || '!') is distinct from 'n' || repeat('o', 8) || '!' then raise exception 'quote_norm: a run of twelve'; end if;
@@ -29,10 +34,11 @@ begin
       ('runs of nine x 4000', repeat('ab' || repeat('c', 9), 4000))
     ) as v (name, body)
   loop
+    live := tests.test_budget(BOUND, REF_NOMINAL);
     t0 := clock_timestamp();
     r := quote_norm(c.body);
-    if extract(epoch from clock_timestamp() - t0) > 2 then
-      raise exception 'quote_norm is not linear on "%": took % s', c.name, round(extract(epoch from clock_timestamp() - t0)::numeric, 2);
+    if extract(epoch from clock_timestamp() - t0) > extract(epoch from live) then
+      raise exception 'quote_norm is not linear on "%": took % s, over the bound of % s (nominal 2 s)', c.name, round(extract(epoch from clock_timestamp() - t0)::numeric, 2), round(extract(epoch from live)::numeric, 2);
     end if;
   end loop;
 end

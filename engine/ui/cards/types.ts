@@ -31,6 +31,12 @@ export interface CoverProps {
   readonly plays: readonly CardPlay[]; readonly cover: RowCover; readonly post: Id;
   /** The plays of this post the reader has released themselves from, on every device (`EffectProps.released`): a cover that ends in a release (Tune It Out's lock) is never drawn for a reader who has released it. */
   readonly released?: ReadonlySet<Id>;
+  /**
+   * Say that this cover is still taking its place in the row (`true`: the room it gives the row, the picture it makes of the post) or has (`false`), as `EffectProps.settling` does for an effect:
+   * while it is busy the engine marks the post's content area `data-kb-settling`. Bound to this post and this card, stable for the pair; the engine clears it when the cover is gone (it is opened,
+   * or the post stops wearing the play), so a cover that is opened while busy leaves nothing stuck. A cover that says busy must reach `false` on every path (a reader already released, reduced motion, a moment).
+   */
+  readonly settling: (busy: boolean) => void;
   /** Release the reader from a play for good, as `EffectProps.release` does, and show it at once. Given by the engine; absent only in a test that draws a cover alone. */
   readonly release?: EffectProps['release'];
   /**
@@ -223,6 +229,11 @@ export interface Obscured {
   readonly version: number;
 }
 
+/*
+ * The obstacle marker, `data-kb-obstacle`, beside what `EffectProps` carries: an effect puts it on the root of anything it draws over the forum that holds controls of its own (a menu, a dialog,
+ * a panel), so the e2e accessibility passes (e2e/axe.ts) judge those on their own terms and the forum's without them.
+ */
+
 /**
  * What an effect is given. It wraps `children`, the post's words as they would be drawn without it,
  * and draws whatever it likes around them or over them; with several cards played on a post each
@@ -301,6 +312,15 @@ export interface EffectProps {
    * say it again with a new cover when `version` changes. The engine clears it when the effect is gone. Call it from a passive effect (`useEffect`).
    */
   readonly obscure: (cover: Obscured | null) => void;
+  /**
+   * Say that this effect is still moving the post's layout or its words (`true`), or has stopped (`false`): the room it is still making, a canvas not yet given its first size, a physics body
+   * not yet asleep, an unfold, a first draw, a cover not yet in its place. While any card on the post says busy, the engine marks the post's content area `data-kb-settling`, which the tests
+   * wait on (e2e/settled.ts) instead of guessing a pause. A decoration that loops for as long as it is up (smoke drifting, a ring pulsing) says not busy once its layout is final; a timed
+   * life that ends on its own, like a puff, is not settling. Bound to this post and this card by the engine, stable for the pair, so an effect may list it in its dependencies; the engine
+   * clears it when the effect is gone. An effect that says busy must reach `false` on every path (a cover that shuts, reduced motion, a moment), or the tests that wait on it time out.
+   * Call it from a passive effect (`useEffect`). Saying it re-renders nothing.
+   */
+  readonly settling: (busy: boolean) => void;
   /** The reader has met this card's effect (the first-time callout). */
   readonly met: () => void;
   /**

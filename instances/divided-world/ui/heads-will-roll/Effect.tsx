@@ -274,7 +274,7 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
     <div ref={host} className="dw-hwr" data-kb-hwr="">
       {redrawn ? null : <div ref={ground} className="dw-hwr-ground" aria-hidden="true" />}
       <div className="dw-hwr-words">{redrawn ? <GroundLayer sparkle={stars}>{children}</GroundLayer> : children}</div>
-      <div ref={layer} className="dw-hwr-heads" data-kb-over-ink="">
+      <div ref={layer} className="dw-hwr-heads" data-kb-over-ink="" data-kb-obstacle="">
         {deck && order.map((p) => {
           const chip = p.react ? null : chips.find((c) => kindId(c.key) === p.id);
           if (!p.react && !chip) return null;

@@ -377,7 +377,7 @@ function parseAlpha(value: string): [number, number, number, number] {
 
 /**
  * The banner's glow (tokens.css): each of its color stops, an opaque one as itself and a translucent one laid over each of the
- * ground's stops, as #rrggbb. `transparent` is the ground showing, which the ground's own pair reads. `none` is no glow.
+ * ground's stops, as #rrggbb, and each paint of an inline SVG layer. `transparent` is the ground showing, which the ground's own pair reads. `none` is no glow.
  */
 export function glowStops(glow: string, ground: string): string[] {
   if (glow.trim() === 'none') return [];
@@ -385,8 +385,11 @@ export function glowStops(glow: string, ground: string): string[] {
   const hex = (c: number[]) => `#${c.map((x) => Math.round(x).toString(16).padStart(2, '0')).join('')}`;
   const out: string[] = [];
   for (const layer of splitTop(glow)) {
+    /* An inline SVG (a theme's hills behind the name) paints its shapes opaque, read strictly as a scene's are; between them the ground shows. */
+    const svg = INLINE_SVG.exec(layer);
+    if (svg) { out.push(...svgStops(svg[2]!).map((c) => hex(parseColor(c)))); continue; }
     const g = GRADIENT.exec(layer);
-    if (!g) throw new Error(`a glow is gradients, which this is not: ${layer.slice(0, 80)}`);
+    if (!g) throw new Error(`a glow is gradients or inline SVG, which this is not: ${layer.slice(0, 80)}`);
     for (const arg of splitTop(g[1]!)) {
       const c = COLOR.exec(arg);
       if (c && c[1]!.toLowerCase() === 'transparent') continue;

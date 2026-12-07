@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DEFAULT_PREFERENCES } from '../engine/ui/data/api.ts';
-import { pageViolations } from './axe.ts';
+import { violations } from './axe.ts';
 
 /**
  * Settings > Sound in the browser (the Laugh Track plan, Task 7): each row saves its choice to the account and keeps it across a reload, the volume
@@ -59,16 +59,16 @@ test('a volume is saved and is still there after a reload', async ({ page }) => 
 test('axe finds nothing on Settings > Sound, off and on', async ({ page }) => {
   await page.goto('/settings?section=sound');
   await expect(page.getByRole('heading', { level: 2, name: 'Sound' })).toBeVisible();
-  expect(await pageViolations(page)).toEqual([]);
+  expect(await violations(page)).toEqual([]);
   await group(page, 'Game sounds').getByRole('radio', { name: 'On' }).focus();
   await page.keyboard.press('Space');
   await expect(page.getByLabel('Game volume')).toBeVisible();
-  expect(await pageViolations(page)).toEqual([]);
+  expect(await violations(page)).toEqual([]);
 });
 
 test('axe finds nothing on the welcome page, which carries the sound rows', async ({ page }) => {
   await page.goto('/welcome');
   await expect(group(page, 'Game sounds')).toBeVisible();
   await expect(group(page, 'Interface sounds')).toBeVisible();
-  expect(await pageViolations(page)).toEqual([]);
+  expect(await violations(page)).toEqual([]);
 });

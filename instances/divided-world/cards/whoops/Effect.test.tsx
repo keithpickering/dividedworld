@@ -175,7 +175,7 @@ function mount(o: Options = {}) {
   let say: (view: CardView | null) => void = () => {};
   const show: EffectProps['show'] = (view) => { shown.push(view); say(view); };
   const props: EffectProps = {
-    covered: false, obscure: (cover) => { covers.push(cover); },
+    covered: false, settling: () => {}, obscure: (cover) => { covers.push(cover); },
     post: POST, plays: plays(o.layers ?? 1), states: o.states ?? {}, released: new Set(), written: new Map(), tally: null, reader: { author: o.author ?? false, caster: false },
     place: o.place ?? 'thread', reach: 'post', still: o.still ?? false, moment: o.moment ?? null, save, release: async (play) => ({ ok: true, value: { play, releasedAt: '' } }), show, met: o.met ?? (() => {}), ink: createClaims().at('post:whoops', 0), holdScreen: () => {}, marks: null, nameOf: o.nameOf ?? ((c) => CASTERS[c ?? ''] ?? 'A character'), give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null, children: <p>{textOf(layoutLines)}</p>,
   };
@@ -1585,7 +1585,7 @@ describe('the body\'s box', () => {
       expect(modes().at(-1)).toBe('sponge');
       act(() => (shown.at(-1)!.controls[1] as Extract<KitControl, { kind: 'choose' }>).choose('ink'));
       move(cell, [0.001, 0.001]);
-      expect(over.mock.calls.at(-1)!.slice(2)).toEqual(['pen', COLORS[1]]);
+      expect(over.mock.calls.at(-1)!.slice(2, 4)).toEqual(['pen', COLORS[1]]);
     });
 
     test('is kept while a stroke is under way, and pressed and released with the pointer', () => {

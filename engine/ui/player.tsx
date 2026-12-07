@@ -28,6 +28,7 @@ import type { Answer, Boot, Bought, Estimate, HeldCard, Id, KayfaApi, MyCharacte
 import { clearDrafts } from './composer/draft.ts';
 import { clearStamps } from './glass/stamp-seen.ts';
 import { REACH_SPREAD_MS } from './alerts/useAlertFeed.ts';
+import { useKayfa } from './context.tsx';
 
 /** A poke on the player's own channel is read after this long, so a trap's wallet move and its card's ledger row come as one read. */
 const SELF_DEBOUNCE_MS = 300;
@@ -133,6 +134,7 @@ function heldFrom(boot: Boot): Held {
 }
 
 export function PlayerProvider({ api, initial, children }: { readonly api: KayfaApi; readonly initial?: PlayerInitial; readonly children: ReactNode }) {
+  const { chance } = useKayfa();
   const [session, setSession] = useState<Session>(() => initial?.session ?? SIGNED_OUT);
   const [sessionKnown, setSessionKnown] = useState(() => initial !== undefined);
   /*
@@ -256,14 +258,14 @@ export function PlayerProvider({ api, initial, children }: { readonly api: Kayfa
       timer = setTimeout(() => { timer = null; read(); }, delay);
     };
     const offAccount = api.subscribeAccount({ onSelf: () => soon(SELF_DEBOUNCE_MS) });
-    const offReach = api.subscribeReach({ onSettled: () => soon(Math.random() * REACH_SPREAD_MS) });
+    const offReach = api.subscribeReach({ onSettled: () => soon(chance.random() * REACH_SPREAD_MS) });
     return () => {
       live = false;
       if (timer !== null) clearTimeout(timer);
       offAccount();
       offReach();
     };
-  }, [api, account, readRows]);
+  }, [api, account, readRows, chance]);
 
   /*
    * The estimate's asks: one out at a time, none before freshAfter, a held ask answered once at
