@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { settled, settledPost } from './settled.ts';
-import { GROWTH } from './late-room.tsx';
+import { GROWTH, RELEASE } from './late-room.tsx';
 
 /**
  * The settled helper waits on what the effects say (deterministic end-to-end plan, Task 5; design section 1): a post whose card is still making room marks its content
@@ -12,6 +12,9 @@ import { GROWTH } from './late-room.tsx';
 test.use({ bypassCSP: true });
 
 const STORY = '/?fixture=boards&story=e2e-late-room--grows';
+/** The same story with the room held until the test releases it, so the self-test depends on no clock. */
+const HELD = `${STORY}&late=hold`;
+const release = (page: Page) => page.evaluate((name) => globalThis.dispatchEvent(new Event(name)), RELEASE);
 
 /** The content area `LateRoom` grows, and where it says it grew from. */
 const area = (page: Page): Locator => page.locator('[data-kb-content-area]:has([data-late-room])').first();
@@ -20,8 +23,8 @@ const grown = (page: Page): Promise<string | null> => room(page).getAttribute('d
 const height = (el: Locator): Promise<number> => el.evaluate((node) => Math.round(node.getBoundingClientRect().height));
 
 /** Opens the story, where the room has not been made yet. */
-async function open(page: Page): Promise<void> {
-  await page.goto(STORY);
+async function open(page: Page, address = STORY): Promise<void> {
+  await page.goto(address);
   await expect(room(page)).toBeAttached();
   expect(await grown(page)).toBe('waiting');
 }
@@ -35,17 +38,35 @@ test('settled returns after the content area has grown', async ({ page }) => {
   await expect(area(page)).not.toHaveAttribute('data-kb-settling', /.*/u);
 });
 
-test('the helper without its settling condition returns before the growth', async ({ page }) => {
-  await open(page);
-  await settled(page, { loops: true, withoutSettling: true });
+test('the helper without its settling condition returns while the room is still being made', async ({ page }) => {
+  await open(page, HELD);
+  /* Raced against a sentinel, so a helper that waits for the room fails here by name and not by the test's timeout. */
+  const returned = settled(page, { loops: true, withoutSettling: true }).then(() => 'returned' as const);
+  expect(await Promise.race([returned, page.waitForTimeout(3_000).then(() => 'still waiting' as const)])).toBe('returned');
   expect(await grown(page)).toBe('waiting');
   const ungrown = await height(area(page));
+  await release(page);
   await settled(page, { loops: true });
   expect(await height(area(page))).toBeGreaterThanOrEqual(ungrown + GROWTH - 1);
 });
 
+test('the helper holds while the room is being made and returns when it is made', async ({ page }) => {
+  await open(page, HELD);
+  const done = settled(page, { loops: true }).then(() => 'returned' as const);
+  /* A timed claim that can only err toward passing: the helper cannot return while an effect says it is settling, however slow the machine. */
+  expect(await Promise.race([done, page.waitForTimeout(1_000).then(() => 'waiting' as const)])).toBe('waiting');
+  expect(await grown(page)).toBe('waiting');
+  await release(page);
+  await done;
+  const from = Number(await room(page).getAttribute('data-grown-from'));
+  expect(await height(area(page))).toBe(Math.round(from + GROWTH));
+});
+
 test('settledPost waits on the one content area alone', async ({ page }) => {
-  await open(page);
-  await settledPost(page, room(page));
+  await open(page, HELD);
+  const done = settledPost(page, room(page)).then(() => 'returned' as const);
+  expect(await Promise.race([done, page.waitForTimeout(1_000).then(() => 'waiting' as const)])).toBe('waiting');
+  await release(page);
+  await done;
   expect(await grown(page)).toBe('grown');
 });

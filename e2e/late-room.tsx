@@ -9,13 +9,17 @@ import type { EffectProps } from '../engine/ui/cards/types.ts';
  */
 export const LATE_MS = 600;
 export const GROWTH = 120;
+/** The event that releases a room held by `?late=hold`: the self-test decides when the growth comes, so no timing in it can err. */
+export const RELEASE = 'late-room-release';
+/** Read once as the module loads: the app rewrites its address once it is up, as .storybook/preview.tsx notes of its own parameters. */
+const held = new URLSearchParams(globalThis.location?.search).get('late') === 'hold';
 
 export function LateRoom({ settling, children }: EffectProps) {
   const mark = useRef<HTMLDivElement>(null);
   const [grown, setGrown] = useState<number | null>(null);
   useEffect(() => {
     settling(true);
-    const timer = setTimeout(() => {
+    const grow = () => {
       const area = mark.current?.closest<HTMLElement>('[data-kb-content-area]');
       const from = area?.getBoundingClientRect().height ?? 0;
       if (area) {
@@ -26,8 +30,11 @@ export function LateRoom({ settling, children }: EffectProps) {
       }
       setGrown(from);
       settling(false);
-    }, LATE_MS);
-    return () => { clearTimeout(timer); settling(false); };
+    };
+    /* `?late=hold` waits for the test's release event instead of the clock; the default story grows by itself. */
+    if (held) globalThis.addEventListener(RELEASE, grow, { once: true });
+    const timer = held ? null : setTimeout(grow, LATE_MS);
+    return () => { if (timer !== null) clearTimeout(timer); globalThis.removeEventListener(RELEASE, grow); settling(false); };
   }, [settling]);
   return <>{children}<div ref={mark} data-late-room={grown === null ? 'waiting' : 'grown'} data-grown-from={grown ?? undefined} aria-hidden="true" /></>;
 }
