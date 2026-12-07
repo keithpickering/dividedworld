@@ -29,8 +29,6 @@ export const DRAW_W = 24 * BODY_SCALE;
 export const DRAW_H = 20 * BODY_SCALE;
 /** How long a mushroom takes to rise out of a `?` block (design, section 11). */
 export const RISE_MS = 800;
-/** The beat between a mushroom's first walk and the first coin. */
-export const COIN_DELAY_MS = 1000;
 /** How many tiles above a top a walker stands on a coin may sit: a jump's box reaches past it. */
 export const COIN_REACH = 2;
 /** The px kept round the banner's own content (BannerToyProps.clear): a coin sits no nearer, and the logo's edge runs past its box. */

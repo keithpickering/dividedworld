@@ -192,7 +192,7 @@ test('a risen mushroom lost to a pit is taken away and its block lights again; f
 
 test('a coin appears a beat after the mushroom walks, and one collected leaves a sparkle and appears elsewhere', () => {
   const l = flat();
-  const world: World = { ...begin(l), coin: { col: 26, row: 1 }, coinIn: 0 };
+  const world: World = { ...begin(l), coin: { col: 26, row: 1 } };
   render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={l} world={world} />);
   const coin = () => document.querySelector('.kb-toy-coin');
   expect(coin()).toHaveAttribute('data-kb-col', '26');
@@ -219,12 +219,10 @@ test('the coin on the banner shows the four frames it turns through, the counter
   expect(still).toContain(coinFrame(0));
 });
 
-test('with no coin yet, one appears a beat after the first walk', () => {
+test('the first coin is on the banner from the start, before any press, and the mushroom still stands', () => {
   render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={flat()} />);
-  expect(document.querySelector('.kb-toy-coin')).toBeNull();
-  fireEvent.click(mushrooms()[0]!);
-  tick(70);
   expect(document.querySelector('.kb-toy-coin')).not.toBeNull();
+  expect(frames, 'nothing moves, so no frames run').toHaveLength(0);
 });
 
 test('a mushroom whose drawing lies over the banner\'s content takes no press, though it walks', () => {
@@ -277,7 +275,7 @@ test('the toy\'s sounds: none for a first press, a jump for a jump, a bump for a
 
 test('a plain block bumped plays the bump alone, nothing rising, and a coin collected plays the coin', () => {
   const l = flat();
-  const world: World = { ...begin(l), coin: { col: 26, row: 1 }, coinIn: 0 };
+  const world: World = { ...begin(l), coin: { col: 26, row: 1 } };
   render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={l} world={world} />);
   fireEvent.click(mushrooms()[0]!);
   tick(1);
@@ -317,7 +315,7 @@ function doomed(coins = 0): { l: Level; world: World } {
   const l = flat();
   l.tiles[0]![3] = 'empty';
   l.tiles[0]![4] = 'empty';
-  const world: World = { ...begin(l), mushrooms: [{ id: 0, origin: null, body: { x: 12, y: 1, vx: -WALK, vy: 0, mode: 'walking', goneMs: 0, acc: 0 } }], coin: { col: 8, row: 1 }, coinIn: 0, coins };
+  const world: World = { ...begin(l), mushrooms: [{ id: 0, origin: null, body: { x: 12, y: 1, vx: -WALK, vy: 0, mode: 'walking', goneMs: 0, acc: 0 } }], coin: { col: 8, row: 1 }, coins };
   return { l, world };
 }
 

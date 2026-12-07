@@ -91,7 +91,7 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
   const kept = useMemo(() => [...clear, counterBox(width)], [clear, width]);
   const room = useRef<Room>({ level, height, clear: kept, random: chance });
   room.current = { level, height, clear: kept, random: chance };
-  const world = useRef<World>(initial ?? begin(level));
+  const world = useRef<World>(initial ?? begin(level, room.current));
   /* The world's shape (which mushrooms, which blocks spent, where the coin is) is drawn by React; where each mushroom is, by draw(). */
   const [, setShape] = useState(0);
   const reshape = () => setShape((n) => n + 1);
@@ -174,7 +174,7 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
     if (!first.current) {
       /* The risen mushrooms go with the old level; one that had focus hands it to the first mushroom, which stays. */
       if ([...buttons.current].some(([id, el]) => id !== 0 && el === document.activeElement)) buttons.current.get(0)?.focus({ preventScroll: true });
-      world.current = begin(level);
+      world.current = begin(level, room.current);
       reshape();
     }
     first.current = false;

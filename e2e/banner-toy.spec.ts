@@ -126,11 +126,9 @@ for (const [name, size] of [['desk', { width: 1440, height: 900 }], ['phone', { 
       }
     });
 
-    test('a coin appears once a mushroom walks, over none of the banner\'s content', async ({ page }) => {
+    test('the first coin is on the banner from the start, before any press, over none of the banner\'s content (design, section 16)', async ({ page }) => {
       await fanSite(page, size);
-      await expect(page.locator('.kb-toy-coin')).toHaveCount(0);
-      await mushroom(page).first().click();
-      await expect(page.locator('.kb-toy-coin')).toHaveCount(1, { timeout: 3000 });
+      await expect(page.locator('.kb-toy-coin')).toHaveCount(1);
       const coin = (await page.locator('.kb-toy-coin').boundingBox())!;
       for (const b of await content(page)) expect(meets(coin, b), 'the coin clear of the banner\'s content').toBe(false);
     });

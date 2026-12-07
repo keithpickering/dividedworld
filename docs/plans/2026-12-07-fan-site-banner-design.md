@@ -361,3 +361,13 @@ choices made from it are in `docs/research/2026-12-07-fan-site-coin/`.
   off the face's middle (the owner's call). The counter shows the front frame, still.
 - **Its box.** A mushroom collects the coin by touching its box, which follows the drawing: as wide as the coin is on
   average as it turns (12px of 16), centered, and as tall as its fill. It was 0.6 of a tile wide, as the old coin was.
+
+## 16. The first coin from the start, 2026-12-07
+
+The owner asked for the first coin to be on the banner when the toy starts, rather than a beat after the mushroom first
+walks: it is a nice bit of scenery, and a hint that there is a game. So a world begins with its first coin already out,
+placed as any first coin is (an easy tile, within a plain jump; clear of the banner's content, the counter and the two
+tiles over a `?` block; not on the mushroom), and so does the world a new width starts again. The beat between the first
+walk and the first coin (section 11) is gone, and with it the countdown that timed it. Where no tile is open for a coin,
+none shows until one is, as before. Nothing else changes: the coin is collected and counted as in section 14, and the
+mushroom still waits for a press.
