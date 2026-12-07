@@ -8,8 +8,8 @@ import { test } from 'node:test';
 import { seededRng } from '../../../../engine/ui/shine/seeded.ts';
 import { type Body } from './body.ts';
 import { makeLevel, solid, type Level, type Tile } from './level.ts';
-import { BODY_H, BODY_W, CLEAR_PAD, COIN_DELAY_MS, COIN_REACH, FLOAT_ROW, RISE_MS, ROWS, TILE, WALK } from './numbers.ts';
-import { begin, coinCells, drawBox, keepCoinClear, press, pressable, step, type Cell, type Events, type Mushroom, type Rect, type Room, type World } from './world.ts';
+import { BODY_H, BODY_W, BOUNCE, CLEAR_PAD, COIN_DELAY_MS, COIN_REACH, FLOAT_ROW, RISE_MS, ROWS, SQUASH_MS, STEP, TILE, WALK } from './numbers.ts';
+import { begin, coinCells, drawBox, keepCoinClear, press, pressable, squashOf, step, type Cell, type Events, type Mushroom, type Rect, type Room, type World } from './world.ts';
 
 /** A hand-made level: `cols` of ground, with pits, floating blocks and `?` blocks where asked. */
 function level(cols: number, x: number, { pits = [] as number[], floats = [] as number[], questions = [] as number[] } = {}): Level {
@@ -24,7 +24,7 @@ const walker = (id: number, x: number, vx: number, origin: Cell | null = null): 
   ({ id, origin, body: { x, y: 1, vx, vy: 0, mode: vx === 0 ? 'standing' : 'walking', goneMs: 0, acc: 0 } });
 /** Steps a world for `seconds` in frames of 1/60 s, gathering every event. */
 function run(w: World, r: Room, seconds: number, each?: (w: World) => void): { world: World; events: Events } {
-  const all: Events = { bumped: [], spawned: [], removed: [], relit: [], collected: [] };
+  const all: Events = { bumped: [], spawned: [], removed: [], relit: [], collected: [], bounced: [] };
   for (let t = 0; t < seconds - 1e-9; t += 1 / 60) {
     const s = step(w, r, 1 / 60);
     w = s.world;
@@ -173,7 +173,7 @@ test('a mushroom takes presses only standing or walking, and never while its dra
   assert.equal(pressable({ ...m, body: up }, r), false, 'in the air');
 });
 
-test('over 200 seeded levels with presses at random, every spent block has its mushroom out, mushrooms never outnumber the ? blocks and the first, and none is ever inside a tile', () => {
+test('over 200 seeded levels with presses at random, every spent block has its mushroom out, mushrooms never outnumber the ? blocks and the first, none is ever inside a tile, and no two stay in each other', () => {
   for (let i = 0; i < 200; i++) {
     const l = makeLevel(i % 2 ? 1200 : 390, seededRng(`fuzz-${i}`));
     const r = room(l);
@@ -181,12 +181,27 @@ test('over 200 seeded levels with presses at random, every spent block has its m
     let questions = 0;
     for (const row of l.tiles) for (const t of row) if (t === 'question') questions++;
     let w = press(begin(l), 0, l);
+    /* How long each pair has been in each other: a moment as they part or land is allowed, staying is not. */
+    const tangled = new Map<string, number>();
     for (let t = 0; t < 30; t += 1 / 60) {
       if (chance() < 0.05) { const m = w.mushrooms[Math.floor(chance() * w.mushrooms.length)]!; w = press(w, m.id, l); }
       w = step(w, r, 1 / 60).world;
       assert.ok(w.mushrooms.length <= questions + 1, `seed ${i}: ${w.mushrooms.length} mushrooms`);
       const out = w.mushrooms.filter((m) => m.origin).map((m) => `${m.origin!.col},${m.origin!.row}`).sort();
       assert.deepEqual(w.spent.map((c) => `${c.col},${c.row}`).sort(), out, `seed ${i}: spent blocks and their mushrooms`);
+      const solidOnes = w.mushrooms.filter((m) => m.body.mode !== 'gone' && m.body.mode !== 'rising' && m.body.y >= 0);
+      const now = new Set<string>();
+      for (const a of solidOnes) for (const b of solidOnes) {
+        if (a.id >= b.id) continue;
+        const across = Math.min(a.body.x, b.body.x) + BODY_W - Math.max(a.body.x, b.body.x);
+        const up = Math.min(a.body.y, b.body.y) + BODY_H - Math.max(a.body.y, b.body.y);
+        if (!(across > 0.2 && up > 0.2)) continue;
+        const pair = `${a.id},${b.id}`;
+        now.add(pair);
+        tangled.set(pair, (tangled.get(pair) ?? 0) + 1 / 60);
+        assert.ok(tangled.get(pair)! <= 0.3, `seed ${i}: mushrooms ${a.id} and ${b.id} stay in each other (${across.toFixed(2)} across, ${up.toFixed(2)} up)`);
+      }
+      for (const k of [...tangled.keys()]) if (!now.has(k)) tangled.delete(k);
       for (const m of w.mushrooms) {
         const b = m.body;
         if (b.mode === 'gone' || b.mode === 'rising' || b.y < 0) continue;
@@ -213,4 +228,59 @@ test('while the first mushroom is gone, no coin is put where it comes back', () 
   const cells = coinCells(w, room(l));
   assert.ok(!cells.some((c) => c.row === 1 && (c.col === 30 || c.col === 31)), 'not on its start');
   assert.ok(cells.some((c) => c.row === 1 && c.col === 6), 'where it fell, a coin may sit');
+});
+
+const faller = (id: number, x: number, y: number, vx = 0): Mushroom => ({ id, origin: null, body: { x, y, vx, vy: 0, mode: 'falling', goneMs: 0, acc: 0 } });
+
+test('a mushroom falling onto another perches on its top while the one under it squashes and springs back, then bounces up at a jump\'s speed', () => {
+  const l = level(40, 30);
+  let w: World = { ...begin(l), mushrooms: [walker(0, 10, 0), faller(1, 10.3, 4)], next: 2 };
+  const r = room(l);
+  let perchedAt = -1, deepest = 0;
+  let launch = null as Body | null;
+  const all = run(w, r, 1, (x) => {
+    const top = x.mushrooms[1]!.body;
+    if (top.mode === 'perched' && perchedAt < 0) perchedAt = 1;
+    deepest = Math.max(deepest, squashOf(x, 0));
+    if (top.mode === 'perched') assert.equal(top.y, 1 + BODY_H, 'on the other\'s top, not in it');
+    if (!launch && perchedAt > 0 && top.mode === 'jumping') launch = top;
+    if (!launch) assert.ok(top.y >= 1 + BODY_H - 1e-6, `never into the one under it: ${top.y}`);
+  });
+  w = all.world;
+  assert.ok(perchedAt > 0, 'it perched');
+  assert.ok(deepest > 0.1, `the one under it squashed (${deepest})`);
+  assert.deepEqual(all.events.bounced.slice(0, 1), [1]);
+  assert.ok(launch, 'it bounced');
+  assert.ok(Math.abs(launch!.vy - BOUNCE) < 0.2, `at a jump's speed: ${launch!.vy}`);
+  assert.equal(w.mushrooms[0]!.body.x, 10, 'the one under it stays where it stood');
+});
+
+test('a bounce off a mushroom that is rising itself takes its speed too, so two mushrooms together reach higher than a jump', () => {
+  const l = level(40, 30);
+  const under: Mushroom = { id: 0, origin: null, body: { x: 10, y: 2, vx: 0, vy: 6, mode: 'jumping', goneMs: 0, acc: 0 } };
+  const top: Mushroom = { id: 1, origin: null, body: { x: 10, y: 2 + BODY_H, vx: 0, vy: 0, mode: 'perched', goneMs: 0, acc: 0 }, perch: { on: 0, ms: STEP * 1000 } };
+  const s = step({ ...begin(l), mushrooms: [under, top], next: 2 }, room(l), STEP);
+  const after = s.world.mushrooms[1]!.body;
+  assert.equal(after.mode, 'jumping');
+  assert.ok(after.vy > BOUNCE + 5, `${after.vy}`);
+});
+
+test('a mushroom jumping up into the foot of one above it puts that one on its top, which bounces off it', () => {
+  const l = level(40, 30, { floats: [9, 10, 11] });
+  const above: Mushroom = { id: 1, origin: null, body: { x: 11.2, y: FLOAT_ROW + 1, vx: WALK, vy: 0, mode: 'walking', goneMs: 0, acc: 0 } };
+  const under: Mushroom = { id: 0, origin: null, body: { x: 12.4, y: 1, vx: 0, vy: 9, mode: 'jumping', goneMs: 0, acc: 0 } };
+  const { events } = run({ ...begin(l), mushrooms: [under, above], next: 2 }, room(l), 0.6);
+  assert.ok(events.bounced.includes(1), 'the one above bounced');
+});
+
+test('perched, a mushroom takes no press, and the squash ends as it bounces', () => {
+  const l = level(40, 30);
+  const w: World = { ...begin(l), mushrooms: [walker(0, 10, 0), faller(1, 10, 1 + BODY_H + 0.01)], next: 2 };
+  const r = room(l);
+  const perched = run(w, r, 0.05).world;
+  assert.equal(perched.mushrooms[1]!.body.mode, 'perched');
+  assert.equal(pressable(perched.mushrooms[1]!, r), false);
+  assert.ok(squashOf(perched, 0) > 0);
+  const after = run(perched, r, SQUASH_MS / 1000 + 0.05).world;
+  assert.equal(squashOf(after, 0), 0);
 });

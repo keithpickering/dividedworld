@@ -283,3 +283,32 @@ ElevenLabs sounds are, and played through the engine's `useSound` (no engine cha
 - **Every sound a file.** The bump, at 4 KB, fell under the bundler's inlining limit and was built into the script as a
   `data:` URL, which the page's `connect-src` refuses to fetch, so it would never have sounded. `web/vite.config.ts` now
   inlines no sound, however small, and `e2e/csp.spec.ts` holds that no built script or stylesheet carries one.
+
+## 13. Landing on another mushroom, 2026-12-07
+
+The owner found that a mushroom falling onto another passed through it: mushrooms met only side to side, so several
+could stand in one place. Now a mushroom that comes down onto another's top lands on it.
+
+- **The squash.** The one landed on is squashed for 140 ms (`SQUASH_MS`): at most a quarter of its height
+  (`SQUASH_DEPTH`) at the middle of the beat, spreading a little wider as it flattens, then springing back. The squash
+  is drawn only; neither body's box changes, so nothing else in the world depends on it. The one on top rides it down
+  and up again, and holds its place on the carrier while the carrier keeps walking.
+- **The bounce.** As the carrier springs back, the one on top is thrown up at a jump's speed (`BOUNCE`), plus the
+  carrier's own speed up if the carrier was rising. A mushroom jumping under one that is falling, or one landing on
+  another's head in mid-air, is the "great heights" the owner asked for: the bounce adds to the carrier's jump, so a
+  pair can climb higher than either can jump alone. The bounce has its own sound (below).
+- **Which lands.** A mushroom lands when its feet were at or above the other's top a step before and now are not, while
+  the two overlap across. A mushroom jumping up into another's feet makes that one land on it, the same as a fall.
+  A mushroom never lands where it would stand inside a tile, and a mushroom carrying one is not landed on, so they
+  never stack more than two. Two that end up deep in each other another way (one risen out of a block into a walker)
+  are parted: the higher one lands on the lower, or, side by side, the one behind turns.
+- **While perched.** A mushroom riding another takes no presses (as a rising one does not) and is not counted as
+  overlapping. If its carrier falls into a pit, rises into a ceiling or goes, it falls on its own. A carrier jumping
+  into a ceiling stops there with its rider, and the bounce follows.
+
+Nothing here reads or sends anything, and every new state ends by itself within 140 ms.
+
+**The bounce's sound.** The owner supplied a fifth ElevenLabs sound for the bounce, under the same terms as the other
+four. It is `banner-toy-bounce.mp3`, cut at an MP3 frame at 0.74 s, where its tail has faded below -55 dB, without
+re-encoding, and listed in `sounds.json` like the rest. It is an interface sound like the toy's others, captioned
+"Mushroom bounces", and at 0.74 s it is long enough for the loudness meter, so it needs no level of its own. A bounce plays it and never the jump.

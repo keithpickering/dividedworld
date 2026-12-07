@@ -100,9 +100,9 @@ test('the autocorrect tape: eleven slots on the game bus, captioned as the desig
   assert.equal(file('autocorrect.peek-start'), 'autocorrect-peek-start.mp3');
 });
 
-test('the banner toy: a jump, a bump, a rise and a coin, on the interface bus (the owner, 2026-12-07), captioned, each its own file', () => {
+test('the banner toy: a jump, a bump, a rise, a coin and a bounce, on the interface bus (the owner, 2026-12-07), captioned, each its own file', () => {
   const toy = sounds.slots.filter((s) => s.key.startsWith('banner-toy.'));
-  assert.deepEqual(toy.map((s) => s.key), ['banner-toy.jump', 'banner-toy.bump', 'banner-toy.rise', 'banner-toy.coin']);
+  assert.deepEqual(toy.map((s) => s.key), ['banner-toy.jump', 'banner-toy.bump', 'banner-toy.rise', 'banner-toy.coin', 'banner-toy.bounce']);
   for (const s of toy) {
     assert.equal(s.bus, 'interface', s.key);
     assert.ok(s.caption.length > 0, s.key);

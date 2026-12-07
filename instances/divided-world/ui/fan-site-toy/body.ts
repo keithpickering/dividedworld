@@ -9,7 +9,8 @@
 import { solid, type Level } from './level.ts';
 import { BODY_H, BODY_W, GRAVITY, JUMP, MAX_STEPS, RESPAWN_MS, RISE_MS, STEP, WALK } from './numbers.ts';
 
-export type Mode = 'standing' | 'walking' | 'jumping' | 'falling' | 'gone' | 'rising';
+/** `perched`: on another mushroom's top, held there by world.ts until it bounces; a step of its own moves it not at all. */
+export type Mode = 'standing' | 'walking' | 'jumping' | 'falling' | 'gone' | 'rising' | 'perched';
 export interface Body {
   readonly x: number;
   readonly y: number;
@@ -63,6 +64,7 @@ const rows = cols;
 
 /** One fixed step. */
 export function tick(b: Body, l: Level): { body: Body; bumped: Bump | null } {
+  if (b.mode === 'perched') return { body: b, bumped: null };
   if (b.mode === 'rising') {
     const y = b.y + (BODY_H / (RISE_MS / 1000)) * STEP;
     const to = b.riseTo ?? y;

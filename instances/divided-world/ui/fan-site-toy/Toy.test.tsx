@@ -246,9 +246,9 @@ test('a rising mushroom is drawn small enough to fit inside its block and grows 
   expect(drawing().style.transform).toBe('');
 });
 
-test('the toy\'s sounds: none for a first press, a jump for a jump, a bump for a block met from below, a rise an octave up as a mushroom comes out, and the four warmed', () => {
+test('the toy\'s sounds: none for a first press, a jump for a jump, a bump for a block met from below, a rise an octave up as a mushroom comes out, and the five warmed', () => {
   render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={question()} />);
-  expect(hub.warm).toHaveBeenCalledWith(['banner-toy.jump', 'banner-toy.bump', 'banner-toy.rise', 'banner-toy.coin']);
+  expect(hub.warm).toHaveBeenCalledWith(['banner-toy.jump', 'banner-toy.bump', 'banner-toy.rise', 'banner-toy.coin', 'banner-toy.bounce']);
   fireEvent.click(mushrooms()[0]!);
   expect(played()).toEqual([]);
   tick(1);
@@ -270,4 +270,28 @@ test('a plain block bumped plays the bump alone, nothing rising, and a coin coll
   fireEvent.click(mushrooms()[0]!);
   tick(120);
   expect(played().map(([k]) => k)).toEqual(['banner-toy.jump', 'banner-toy.bump', 'banner-toy.coin']);
+});
+
+test('a mushroom that lands on another sinks with it as it squashes, then bounces with its own sound', () => {
+  const l = flat();
+  l.tiles[FLOAT_ROW]!.fill('empty');
+  const world: World = { ...begin(l), mushrooms: [
+    { id: 0, origin: null, body: { x: 20, y: 1, vx: 0, vy: 0, mode: 'standing', goneMs: 0, acc: 0 } },
+    { id: 1, origin: null, body: { x: 20.2, y: 3, vx: 0, vy: 0, mode: 'falling', goneMs: 0, acc: 0 } },
+  ], next: 2 };
+  render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={l} world={world} />);
+  const [under, top] = mushrooms();
+  expect(frames.length, 'a world handed in moving runs at once').toBeGreaterThan(0);
+  let squashed = false, sank = false;
+  for (let i = 0; i < 40; i++) {
+    tick(1);
+    const m = /scale\(([\d.]+), ([\d.]+)\)/u.exec(under!.querySelector('img')!.style.transform);
+    if (m && Number(m[2]) < 0.95 && Number(m[1]) > 1) squashed = true;
+    const y = -Number(/translate\([-\d.]+px, ([-\d.]+)px\)/u.exec(top!.style.transform)![1]);
+    if (y < (1 + 1.625) * 16 - 1 && y > 16 && top!.style.pointerEvents === 'none') sank = true;
+  }
+  expect(squashed, 'the one under it squashed').toBe(true);
+  expect(sank, 'the one on top sank with it').toBe(true);
+  expect(played().map(([k]) => k)).toContain('banner-toy.bounce');
+  expect(played().map(([k]) => k), 'a bounce is not a jump').not.toContain('banner-toy.jump');
 });

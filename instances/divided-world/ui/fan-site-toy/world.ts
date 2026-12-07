@@ -4,6 +4,8 @@
  *
  * - A lit `?` block bumped from below goes spent, and a mushroom rises out of its top and walks away from the side the bumper came from.
  * - Two mushrooms whose boxes overlap while moving toward each other both turn; a standing one stays. Ones moving apart are left to part.
+ * - One whose foot comes down on another's top (or whose top comes up under another's foot) carries that one: the upper perches on its top while
+ *   the lower squashes and springs back, then bounces up at a jump's speed plus the lower one's own rise (design, section 13).
  * - The first mushroom, lost to a pit, comes back where it started (body.ts). One that rose from a block is gone, and its block lights again.
  * - A beat after a mushroom first walks, a coin appears on a tile a mushroom can reach, clear of the banner's content and of the space over a
  *   `?` block; a moving mushroom that touches it collects it, and another appears elsewhere.
@@ -14,7 +16,7 @@
 import type { BannerToyRect } from '../../../../engine/ui/types.ts';
 import { press as pressBody, rise, start, tick, type Body } from './body.ts';
 import { solid, type Level } from './level.ts';
-import { BODY_H, BODY_W, CLEAR_PAD, COIN_DELAY_MS, COIN_REACH, DRAW_H, DRAW_W, FLOAT_ROW, MAX_STEPS, ROWS, STEP, TILE, WALK } from './numbers.ts';
+import { BODY_H, BODY_W, BOUNCE, CLEAR_PAD, COIN_DELAY_MS, COIN_REACH, DRAW_H, DRAW_W, FLOAT_ROW, MAX_STEPS, ROWS, SQUASH_DEPTH, SQUASH_MS, STEP, TILE, WALK } from './numbers.ts';
 
 export interface Cell { readonly col: number; readonly row: number }
 export type Rect = BannerToyRect;
@@ -23,6 +25,8 @@ export interface Mushroom {
   readonly body: Body;
   /** The block it rose from, or null for the first mushroom, which comes back from a pit. */
   readonly origin: Cell | null;
+  /** While perched: the mushroom it is on, and the milliseconds left before it bounces. */
+  readonly perch?: { readonly on: number; readonly ms: number };
 }
 export interface World {
   /** The first mushroom (id 0) first, then the risen ones in the order they rose. */
@@ -40,7 +44,7 @@ export interface World {
 /** What the world is stepped in: the level, the layer's height in px, the banner's content boxes, and a source of chance. */
 export interface Room { readonly level: Level; readonly height: number; readonly clear: readonly Rect[]; readonly random: () => number }
 /** What a step did, for the drawing: blocks to nudge, mushrooms to add and take away, blocks to light again, coins collected. */
-export interface Events { bumped: Cell[]; spawned: number[]; removed: number[]; relit: Cell[]; collected: Cell[] }
+export interface Events { bumped: Cell[]; spawned: number[]; removed: number[]; relit: Cell[]; collected: Cell[]; bounced: number[] }
 
 const E = 1e-6;
 const same = (a: Cell, b: Cell) => a.col === b.col && a.row === b.row;
@@ -58,6 +62,29 @@ export function press(w: World, id: number, l: Level): World {
   if (!m) return w;
   const body = pressBody(m.body, l);
   return body === m.body ? w : { ...w, mushrooms: w.mushrooms.map((x) => (x === m ? { ...x, body } : x)) };
+}
+
+/**
+ * How far mushroom `id` is squashed now, as a share of its height: 0, or while one perches on it, a swell to SQUASH_DEPTH and back over the perch,
+ * so it springs back up as the one on it bounces. The drawing squashes it by this and lowers the one on it by as much.
+ */
+export function squashOf(w: World, id: number): number {
+  const on = w.mushrooms.find((m) => m.perch?.on === id);
+  if (!on?.perch) return 0;
+  return SQUASH_DEPTH * Math.sin(Math.PI * Math.min(1, Math.max(0, 1 - on.perch.ms / SQUASH_MS)));
+}
+
+/** How far across, in tiles, two mushrooms already in each other must overlap for the higher to be set on the other's top: more than walkers turning at a touch ever do (they turn within a step's travel, 0.05). */
+const LANDING_TANGLE = 0.2;
+
+/** A mushroom with its perch taken away. */
+const unperched = (m: Mushroom): Mushroom => ({ id: m.id, body: m.body, origin: m.origin });
+
+/** Whether a body's box, at its place, is inside a solid tile. */
+function inside(l: Level, x: number, y: number): boolean {
+  for (let c = Math.floor(x + E); c <= Math.floor(x + BODY_W - E); c++)
+    for (let row = Math.floor(y + E); row <= Math.floor(y + BODY_H - E); row++) if (solid(l, c, row)) return true;
+  return false;
 }
 
 /** Whether anything moves, so the drawing needs frames. */
@@ -148,6 +175,63 @@ function once(w: World, r: Room, ev: Events): World {
   }
   const mushrooms = [...kept, ...born];
 
+  /*
+   * The perched: each stays on the top of the one under it, x and all, until its time is up, then bounces. One whose carrier is gone falls. A
+   * carrier rising would push its rider into a tile above: the carrier's rise stops there instead, as at a block. A carrier dropping would
+   * drag it into one below: the rider is let go to fall.
+   */
+  const at = (id: number) => mushrooms.findIndex((m) => m.id === id);
+  for (let i = 0; i < mushrooms.length; i++) {
+    const m = mushrooms[i]!;
+    if (!m.perch || m.body.mode !== 'perched') continue;
+    const j = at(m.perch.on);
+    const under = mushrooms[j];
+    const loose = unperched(m);
+    if (!under || under.body.mode === 'gone' || under.body.mode === 'rising') {
+      mushrooms[i] = { ...loose, body: { ...m.body, mode: 'falling', vy: 0 } };
+      continue;
+    }
+    let target = under.body.y + BODY_H;
+    if (inside(l, m.body.x, target)) {
+      if (target > m.body.y && !inside(l, under.body.x, m.body.y - BODY_H)) {
+        mushrooms[j] = { ...under, body: { ...under.body, y: m.body.y - BODY_H, vy: Math.min(0, under.body.vy), mode: under.body.mode === 'jumping' ? 'falling' : under.body.mode } };
+        target = m.body.y;
+      } else {
+        mushrooms[i] = { ...loose, body: { ...m.body, mode: 'falling', vy: 0 } };
+        continue;
+      }
+    }
+    const ms = m.perch.ms - STEP * 1000;
+    if (ms > E) { mushrooms[i] = { ...m, perch: { on: m.perch.on, ms }, body: { ...m.body, y: target } }; continue; }
+    mushrooms[i] = { ...loose, body: { ...m.body, y: target, vy: BOUNCE + Math.max(0, mushrooms[j]!.body.vy), mode: 'jumping' } };
+    ev.bounced.push(m.id);
+  }
+
+  /*
+   * Landings: an upper mushroom whose foot was on or over a lower one's top a step ago and is under it now, while they overlap across, perches on it.
+   * Either may have moved: one falling onto another, or one jumping up under another's foot. A rising one, a gone one, or one already perched or
+   * already carrying another takes no part.
+   */
+  const before = new Map(w.mushrooms.map((m) => [m.id, m.body]));
+  const free = (m: Mushroom) => m.body.mode !== 'gone' && m.body.mode !== 'rising' && m.body.mode !== 'perched' && !mushrooms.some((x) => x.perch?.on === m.id);
+  for (let i = 0; i < mushrooms.length; i++) {
+    for (let j = 0; j < mushrooms.length; j++) {
+      const up = mushrooms[i]!, down = mushrooms[j]!;
+      if (i === j || !free(up) || !free(down)) continue;
+      const a = up.body, b = down.body, a0 = before.get(up.id), b0 = before.get(down.id);
+      if (!a0 || !b0) continue;
+      const across = Math.min(a.x, b.x) + BODY_W - Math.max(a.x, b.x);
+      if (across <= E || a.y >= b.y + BODY_H) continue;
+      /* Crossed this step; or already deep in each other (one came out of a block, or back from a pit, where another was), the higher set on top. */
+      const crossed = a0.y >= b0.y + BODY_H - E;
+      const tangled = across > LANDING_TANGLE && a.y > b.y;
+      if (!crossed && !tangled) continue;
+      const y = b.y + BODY_H;
+      if (inside(l, a.x, y)) continue;
+      mushrooms[i] = { ...up, perch: { on: down.id, ms: SQUASH_MS }, body: { ...a, y, vy: 0, mode: 'perched' } };
+    }
+  }
+
   /* Meetings: a pair whose boxes overlap while closing on each other both turn (a standing one has no speed to turn). */
   const bodies = mushrooms.map((m) => m.body);
   for (let i = 0; i < bodies.length; i++) {
@@ -155,9 +239,18 @@ function once(w: World, r: Room, ev: Events): World {
       const a = bodies[i]!, b = bodies[j]!;
       if (a.mode === 'gone' || b.mode === 'gone' || a.mode === 'rising' || b.mode === 'rising') continue;
       const touching = a.x < b.x + BODY_W - E && b.x < a.x + BODY_W - E && a.y < b.y + BODY_H - E && b.y < a.y + BODY_H - E;
-      if (!touching || (b.x - a.x) * (b.vx - a.vx) >= 0) continue;
-      bodies[i] = { ...a, vx: -a.vx };
-      bodies[j] = { ...b, vx: -b.vx };
+      if (!touching) continue;
+      if ((b.x - a.x) * (b.vx - a.vx) < 0) {
+        bodies[i] = { ...a, vx: -a.vx };
+        bodies[j] = { ...b, vx: -b.vx };
+        continue;
+      }
+      /* Deep in each other and walking the same way (one came out of a block where the other walked): the one behind turns, so they part. */
+      const across = Math.min(a.x, b.x) + BODY_W - Math.max(a.x, b.x);
+      if (across <= LANDING_TANGLE || a.vx === 0 || Math.sign(a.vx) !== Math.sign(b.vx)) continue;
+      const aBehind = (a.x - b.x) * a.vx < 0;
+      if (aBehind) bodies[i] = { ...a, vx: -a.vx };
+      else bodies[j] = { ...b, vx: -b.vx };
     }
   }
   let world: World = { ...w, mushrooms: mushrooms.map((m, i) => (bodies[i] === m.body ? m : { ...m, body: bodies[i]! })), spent, next };
@@ -180,7 +273,7 @@ function once(w: World, r: Room, ev: Events): World {
 
 /** A frame of `dt` real seconds: whole STEPs, at most MAX_STEPS (a frame after a long pause drops the rest), the remainder kept. */
 export function step(w: World, r: Room, dt: number): { world: World; events: Events } {
-  const events: Events = { bumped: [], spawned: [], removed: [], relit: [], collected: [] };
+  const events: Events = { bumped: [], spawned: [], removed: [], relit: [], collected: [], bounced: [] };
   let acc = w.acc + dt;
   let n = Math.floor(acc / STEP + E);
   acc -= n * STEP;
