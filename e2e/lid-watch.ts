@@ -13,14 +13,15 @@ import { LID_SECONDS } from '../instances/divided-world/ui/steel-chair/lid.ts';
 
 /** How long a virtual frame is, in seconds. */
 export const FRAME_S = 1 / 60;
-/** A page script (`page.addInitScript`) that gives the page those frames. */
+/** A page script (`page.addInitScript`) that gives the page those frames. The top document only: a frame inside it keeps its own. */
 export const VIRTUAL_FRAMES = `(() => {
+  if (window !== window.top) return;
   const waiting = new Map();
   let next = 1, now = performance.now(), timer = 0, held = true;
   const flush = () => {
     timer = 0;
     if (held) return;
-    now += ${1000 / 60};
+    now += ${FRAME_S * 1000};
     const run = [...waiting.values()];
     waiting.clear();
     for (const cb of run) cb(now);

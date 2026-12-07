@@ -1611,6 +1611,7 @@ describe('each object is drawn as itself, in the room it needs', () => {
       };
       const base = timed(16), slow = timed(ms);
       expect(slow.lidFor, `the lid flew ${slow.lidFor} ms of page time on ${ms} ms frames`).toBeLessThanOrEqual(LID_SECONDS * 1000 + ms);
+      expect(slow.lidFor, `the lid flew ${slow.lidFor} ms of page time on ${ms} ms frames, no less than its arc`).toBeGreaterThanOrEqual(LID_SECONDS * 1000 - ms);
       expect(Math.abs(slow.rested - base.rested), `settled after ${slow.rested} ms of page time, against ${base.rested} on 16 ms frames`).toBeLessThanOrEqual(2 * ms + 16);
     });
 
