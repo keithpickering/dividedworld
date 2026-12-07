@@ -7,14 +7,14 @@ import type { Page } from '@playwright/test';
  * would block the injected script and style.
  *
  * Two passes (deterministic end-to-end plan, Task 10; design section 3). An effect marks the root of anything it draws over the forum that holds controls of its own with
- * `data-kb-obstacle` (engine/ui/cards/types.ts, beside `EffectProps.settling`); AdFlock's ads and Heads Will Roll's heads layer are two. CLAUDE.md's "An accessible path costs what the
+ * `data-kb-obstacle` (engine/ui/cards/types.ts, above `EffectProps`); AdFlock's ads and Heads Will Roll's heads layer are two. CLAUDE.md's "An accessible path costs what the
  * obstacle costs" governs an obstacle and the forum's standard does not, so each is judged on its own terms:
- * `violations` is the entry a spec that judges a whole page calls: both passes, the obstacles' only where the page has any. `pageViolations` is pass 1 alone, and the way to judge a sub-tree
- * on purpose (its `within`); `obstacleViolations` is pass 2 alone.
  * - `pageViolations` is the forum's pass: it gives every `[data-kb-obstacle]` `visibility: hidden`, which keeps the layout (an obstacle that pushes the forum aside still pushes it, so a forum
  *   failure the push causes is found; e2e/axe.spec.ts holds that) and which axe skips, then runs every rule. The forum's target floor is unchanged.
  * - `obstacleViolations` is the obstacles' pass: only inside `[data-kb-obstacle]`, every rule but target size, which is the obstacle's cost and which the card's own accessible path answers for
  *   (names, labels, roles and keyboard reach hold there).
+ * `violations` is the entry a spec that judges a whole page calls: both passes, the obstacles' only where the page has any. `pageViolations` is pass 1 alone, and the way to judge a sub-tree
+ * on purpose (its `within`); `obstacleViolations` is pass 2 alone.
  * A hidden obstacle is out of the forum's tab order for the first pass, and axe does not tab: no rule it runs reads the order, and the order is held by the cards' own keyboard cases.
  */
 const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
