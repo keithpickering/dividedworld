@@ -229,6 +229,11 @@ export interface Obscured {
   readonly version: number;
 }
 
+/*
+ * The obstacle marker, `data-kb-obstacle`, beside what `EffectProps` carries: an effect puts it on the root of anything it draws over the forum that holds controls of its own (a menu, a dialog,
+ * a panel), so the e2e accessibility passes (e2e/axe.ts) judge those on their own terms and the forum's without them.
+ */
+
 /**
  * What an effect is given. It wraps `children`, the post's words as they would be drawn without it,
  * and draws whatever it likes around them or over them; with several cards played on a post each
@@ -314,9 +319,6 @@ export interface EffectProps {
    * life that ends on its own, like a puff, is not settling. Bound to this post and this card by the engine, stable for the pair, so an effect may list it in its dependencies; the engine
    * clears it when the effect is gone. An effect that says busy must reach `false` on every path (a cover that shuts, reduced motion, a moment), or the tests that wait on it time out.
    * Call it from a passive effect (`useEffect`). Saying it re-renders nothing.
-   *
-   * The sibling marker is `data-kb-obstacle`: an effect puts it on the root of anything it draws over the forum that holds controls of its own (a menu, a dialog, a panel), so the e2e
-   * accessibility pass judges those on their own terms and the forum's without them.
    */
   readonly settling: (busy: boolean) => void;
   /** The reader has met this card's effect (the first-time callout). */

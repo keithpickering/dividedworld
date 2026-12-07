@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { obstacleCount, obstacleViolations, pageViolations } from './axe.ts';
+import { settled } from './settled.ts';
+import { obstacleCount, obstacleViolations, pageViolations, violations } from './axe.ts';
 
 /**
  * The self-test of e2e/axe.ts's two passes (deterministic end-to-end plan, Task 10; design section 3). The story (e2e/axe-obstacle.board.stories.tsx) puts a 16 px button 2 px beside the
@@ -18,9 +19,9 @@ const STORY = '/?fixture=boards&story=e2e-axe-obstacle--crowded';
 async function open(page: Page, query: string): Promise<void> {
   await page.goto(`${STORY}${query}`);
   await expect(page.locator('.e2e-small, .e2e-pushed')).toBeVisible();
-  /* The button's place was measured from the permalink's once the thread drew it: a thread still settling would move the permalink off it. */
+  /* The button's place was measured from the permalink's once the thread drew it: the thread is waited for on the engine's own signal (no card on this page; the frame's own decorations loop, so loops are let go). */
   await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(300);
+  await settled(page, { loops: true });
 }
 
 test('unmarked, the forum\'s pass fails on target size', async ({ page }) => {
@@ -62,4 +63,24 @@ test('the forum\'s pass leaves the obstacle visible, so the obstacles\' pass aft
   await pageViolations(page);
   await expect(page.locator('.e2e-small'), 'pass 1 hid it only for its own run').toBeVisible();
   expect((await obstacleViolations(page)).join('\n')).toContain('button-name');
+});
+
+test('arm puts axe and its style in the document once, and again after a reload', async ({ page }) => {
+  await open(page, '&crowd&mark&name');
+  await violations(page);
+  await violations(page);
+  expect(await page.locator('#kb-axe-smoke').count(), 'one smoke style however many runs').toBe(1);
+  await page.reload();
+  /* The app rewrites its address once it is up, so the reloaded page is not the story: what is held is that the new document has no axe and no smoke style, and that a run arms it. */
+  await page.waitForLoadState('load');
+  expect(await page.evaluate(() => 'axe' in window), 'a reloaded document has no axe yet').toBe(false);
+  await violations(page);
+  expect(await page.evaluate(() => 'axe' in window), 'and the run armed it').toBe(true);
+  expect(await page.locator('#kb-axe-smoke').count()).toBe(1);
+});
+
+test('violations, the whole-page entry, runs the obstacles\' pass as well as the forum\'s', async ({ page }) => {
+  await open(page, '&crowd&mark');
+  expect(await obstacleCount(page), 'the story marks its button').toBeGreaterThan(0);
+  expect((await violations(page)).join('\n')).toContain('button-name');
 });

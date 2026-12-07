@@ -9,6 +9,8 @@ import type { Page } from '@playwright/test';
  * Two passes (deterministic end-to-end plan, Task 10; design section 3). An effect marks the root of anything it draws over the forum that holds controls of its own with
  * `data-kb-obstacle` (engine/ui/cards/types.ts, beside `EffectProps.settling`); AdFlock's ads and Heads Will Roll's heads layer are two. CLAUDE.md's "An accessible path costs what the
  * obstacle costs" governs an obstacle and the forum's standard does not, so each is judged on its own terms:
+ * `violations` is the entry a spec that judges a whole page calls: both passes, the obstacles' only where the page has any. `pageViolations` is pass 1 alone, and the way to judge a sub-tree
+ * on purpose (its `within`); `obstacleViolations` is pass 2 alone.
  * - `pageViolations` is the forum's pass: it gives every `[data-kb-obstacle]` `visibility: hidden`, which keeps the layout (an obstacle that pushes the forum aside still pushes it, so a forum
  *   failure the push causes is found; e2e/axe.spec.ts holds that) and which axe skips, then runs every rule. The forum's target floor is unchanged.
  * - `obstacleViolations` is the obstacles' pass: only inside `[data-kb-obstacle]`, every rule but target size, which is the obstacle's cost and which the card's own accessible path answers for
@@ -55,7 +57,8 @@ export async function pageViolations(page: Page, within?: string): Promise<strin
   try {
     return await run(page, within ? { include: [[within]] } : null, []);
   } finally {
-    await hide.evaluate((el) => (el as HTMLElement).remove());
+    /* A page that navigated during the run has no such handle: that must not stand in for the real axe error. */
+    await hide.evaluate((el) => (el as HTMLElement).remove()).catch(() => undefined);
   }
 }
 
