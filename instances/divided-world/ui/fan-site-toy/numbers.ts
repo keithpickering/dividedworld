@@ -41,3 +41,7 @@ export const SQUASH_MS = 140;
 export const SQUASH_DEPTH = 0.25;
 /** The bounce's upward speed off another's top, in tiles a second: a jump's, to which the one under it adds its own rise. */
 export const BOUNCE = JUMP;
+/** The coins of a game placed within a plain jump; from the next on, a coin may be anywhere in open sky (design, section 14). */
+export const EASY_COINS = 3;
+/** The coin counter's box, in px from the layer's top-right corner (toy.css draws it at these). */
+export const COUNTER = { top: 6, right: 8, width: 64, height: 16 } as const;

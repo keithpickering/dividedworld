@@ -7,8 +7,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { seededRng } from '../../../../engine/ui/shine/seeded.ts';
 import FanSiteToy from './Toy.tsx';
 import type { Level, Tile } from './level.ts';
-import { begin, type World } from './world.ts';
-import { FLOAT_ROW } from './numbers.ts';
+import { begin, counterBox, type World } from './world.ts';
+import { EASY_COINS, FLOAT_ROW, WALK } from './numbers.ts';
 
 /* The page's sound, faked as the cards' tests fake it: what is asked for is seen, and nothing sounds. */
 const hub = vi.hoisted(() => ({ play: vi.fn(async (_key: string, _opts?: unknown) => null), warm: vi.fn() }));
@@ -246,9 +246,9 @@ test('a rising mushroom is drawn small enough to fit inside its block and grows 
   expect(drawing().style.transform).toBe('');
 });
 
-test('the toy\'s sounds: none for a first press, a jump for a jump, a bump for a block met from below, a rise an octave up as a mushroom comes out, and the five warmed', () => {
+test('the toy\'s sounds: none for a first press, a jump for a jump, a bump for a block met from below, a rise an octave up as a mushroom comes out, and the six warmed', () => {
   render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={question()} />);
-  expect(hub.warm).toHaveBeenCalledWith(['banner-toy.jump', 'banner-toy.bump', 'banner-toy.rise', 'banner-toy.coin', 'banner-toy.bounce']);
+  expect(hub.warm).toHaveBeenCalledWith(['banner-toy.jump', 'banner-toy.bump', 'banner-toy.rise', 'banner-toy.coin', 'banner-toy.bounce', 'banner-toy.over']);
   fireEvent.click(mushrooms()[0]!);
   expect(played()).toEqual([]);
   tick(1);
@@ -294,4 +294,52 @@ test('a mushroom that lands on another sinks with it as it squashes, then bounce
   expect(sank, 'the one on top sank with it').toBe(true);
   expect(played().map(([k]) => k)).toContain('banner-toy.bounce');
   expect(played().map(([k]) => k), 'a bounce is not a jump').not.toContain('banner-toy.jump');
+});
+
+/* Section 14: the coin count and the game over. */
+
+/** A walker at x 12 heading left, over a coin at column 8 and then a pit at columns 3 and 4. */
+function doomed(coins = 0): { l: Level; world: World } {
+  const l = flat();
+  l.tiles[0]![3] = 'empty';
+  l.tiles[0]![4] = 'empty';
+  const world: World = { ...begin(l), mushrooms: [{ id: 0, origin: null, body: { x: 12, y: 1, vx: -WALK, vy: 0, mode: 'walking', goneMs: 0, acc: 0 } }], coin: { col: 8, row: 1 }, coinIn: 0, coins };
+  return { l, world };
+}
+
+test('the counter: nothing before a coin; "Coins: 1" in a polite status at the first; gone at the game over, which boos', () => {
+  const { l, world } = doomed();
+  render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={l} world={world} />);
+  const status = screen.getByRole('status');
+  expect(status).toHaveAttribute('aria-live', 'polite');
+  expect(status.textContent, 'empty before a coin').toBe('');
+  tick(75);
+  expect(played().map(([k]) => k)).toContain('banner-toy.coin');
+  expect(status.querySelector('.kb-visually-hidden')?.textContent).toBe('Coins: 1');
+  expect(status.querySelector('[aria-hidden="true"]')?.textContent, 'the drawn count').toBe('\u00d71');
+  tick(180);
+  expect(played().map(([k]) => k)).toContain('banner-toy.over');
+  expect(status.textContent, 'gone with the game').toBe('');
+});
+
+test('no coin is put under the counter: with the rest of the sky cleared, the only open tiles are under it, and none is used', () => {
+  const width = 640;
+  const box = counterBox(width);
+  /*
+   * Everything is the banner's content but the starting coin's tile (column 8, row 1: x 128 to 144, y 112 to 128, each box CLEAR_PAD from it)
+   * and the top-right corner over the counter (columns 35 to 39, rows 7 and 8).
+   */
+  const clear = [
+    { x: 0, y: 0, width: width - 96, height: 104 },
+    { x: 0, y: 104, width: 120, height: 40 },
+    { x: 152, y: 104, width: width - 252, height: 40 },
+    { x: 120, y: 136, width: 32, height: 8 },
+    { x: width - 100, y: 40, width: 100, height: 104 },
+  ];
+  const { l, world } = doomed(EASY_COINS);
+  render(<FanSiteToy width={width} height={144} random={seededRng('t')} clear={clear} level={l} world={world} />);
+  tick(75);
+  expect(played().map(([k]) => k)).toContain('banner-toy.coin');
+  const coin = document.querySelector('.kb-toy-coin');
+  expect(coin, `no coin under the counter at ${JSON.stringify(box)}`).toBeNull();
 });

@@ -268,3 +268,32 @@ over the search box never takes a press.
 - No mushroom takes a press over the banner's words or controls, on the ground, in the air or on a floating row.
 - Mushrooms never lock: two overlapping ones moving apart are not turned again.
 - The count of mushrooms is bounded by the level's `?` blocks; a width change starts the world over.
+
+## Tasks 11 to 13: the coin count, higher coins and the game over (design, section 14)
+
+### Task 11: the world (pure)
+
+Model: inline
+
+Files: `numbers.ts` (`EASY_COINS`), `world.ts`, `world.test.ts`. The world gains `coins`, the count this game, and
+`Events` gains `over`. Tests first: collecting a coin counts it; the first EASY_COINS coins are placed on the easy cells
+and later ones on any open-sky cell, never over a pit, a `?` block's two tiles, the banner's content or above the
+layer's top, and every easy cell is among them; the first mushroom back from a pit while another is out walks, and back
+after a game over stands; the last mushroom lost ends the game, once, setting the count to 0 and moving a high coin
+onto an easy cell.
+
+### Task 12: the counter and the sound
+
+Model: inline
+
+Files: `Toy.tsx`, `toy.css`, `Toy.test.tsx`, `sounds.ts` (`banner-toy.over`, Laugh Track's chip boo on the interface
+bus), `sounds.test.ts`, `index.test.tsx`. Tests first: no counter text before a coin; "Coins: 1" in a polite status
+after one; gone after a game over, with the boo played; the counter's box is handed to the world as a box the coins keep
+clear of.
+
+### Task 13: in the browser
+
+Model: inline
+
+Files: `e2e/banner-toy.spec.ts`. At a desk and on a phone, the counter, shown, overlaps none of the banner's content
+boxes and its text has a contrast of at least 4.5:1 against the sky behind it.

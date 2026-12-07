@@ -6,9 +6,12 @@
  * - Two mushrooms whose boxes overlap while moving toward each other both turn; a standing one stays. Ones moving apart are left to part.
  * - One whose foot comes down on another's top (or whose top comes up under another's foot) carries that one: the upper perches on its top while
  *   the lower squashes and springs back, then bounces up at a jump's speed plus the lower one's own rise (design, section 13).
- * - The first mushroom, lost to a pit, comes back where it started (body.ts). One that rose from a block is gone, and its block lights again.
+ * - The first mushroom, lost to a pit, comes back where it started (body.ts): walking, while another is out; standing, after a game over. One
+ *   that rose from a block is gone, and its block lights again.
  * - A beat after a mushroom first walks, a coin appears on a tile a mushroom can reach, clear of the banner's content and of the space over a
- *   `?` block; a moving mushroom that touches it collects it, and another appears elsewhere.
+ *   `?` block; a moving mushroom that touches it collects it, it is counted, and another appears elsewhere: the first EASY_COINS of a game
+ *   within a plain jump, the rest anywhere in open sky (section 14).
+ * - The moment no mushroom is on the banner, the game is over: the count goes to 0, and a coin out of a plain jump's reach moves into it.
  *
  * Lengths in tiles, as body.ts gives them; a `Rect` is in the layer's px from its top left (BannerToyProps.clear). Pure: no DOM, no clock;
  * chance comes from the room's `random`.
@@ -16,7 +19,7 @@
 import type { BannerToyRect } from '../../../../engine/ui/types.ts';
 import { press as pressBody, rise, start, tick, type Body } from './body.ts';
 import { solid, type Level } from './level.ts';
-import { BODY_H, BODY_W, BOUNCE, CLEAR_PAD, COIN_DELAY_MS, COIN_REACH, DRAW_H, DRAW_W, FLOAT_ROW, MAX_STEPS, ROWS, SQUASH_DEPTH, SQUASH_MS, STEP, TILE, WALK } from './numbers.ts';
+import { BODY_H, BODY_W, BOUNCE, CLEAR_PAD, COIN_DELAY_MS, COUNTER, COIN_REACH, DRAW_H, EASY_COINS, DRAW_W, FLOAT_ROW, MAX_STEPS, ROWS, SQUASH_DEPTH, SQUASH_MS, STEP, TILE, WALK } from './numbers.ts';
 
 export interface Cell { readonly col: number; readonly row: number }
 export type Rect = BannerToyRect;
@@ -36,6 +39,8 @@ export interface World {
   readonly coin: Cell | null;
   /** Milliseconds until a coin is due, counted once a mushroom first walks; null before. */
   readonly coinIn: number | null;
+  /** The coins collected this game (design, section 14); 0 again at a game over. */
+  readonly coins: number;
   /** The id the next risen mushroom takes. */
   readonly next: number;
   /** Real time not yet stepped, under one STEP. */
@@ -43,17 +48,17 @@ export interface World {
 }
 /** What the world is stepped in: the level, the layer's height in px, the banner's content boxes, and a source of chance. */
 export interface Room { readonly level: Level; readonly height: number; readonly clear: readonly Rect[]; readonly random: () => number }
-/** What a step did, for the drawing: blocks to nudge, mushrooms to add and take away, blocks to light again, coins collected. */
-export interface Events { bumped: Cell[]; spawned: number[]; removed: number[]; relit: Cell[]; collected: Cell[]; bounced: number[] }
+/** What a step did, for the drawing: blocks to nudge, mushrooms to add and take away, blocks to light again, coins collected, bounces, and each game over with the count it ended on. */
+export interface Events { bumped: Cell[]; spawned: number[]; removed: number[]; relit: Cell[]; collected: Cell[]; bounced: number[]; over: number[] }
 
 const E = 1e-6;
 const same = (a: Cell, b: Cell) => a.col === b.col && a.row === b.row;
 const moving = (b: Body) => b.mode === 'walking' || b.mode === 'jumping' || b.mode === 'falling';
 const overlap = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
-/** The world as a level starts it: the first mushroom standing, every block lit, no coin. */
+/** The world as a level starts it: the first mushroom standing, every block lit, no coin, none counted. */
 export function begin(l: Level): World {
-  return { mushrooms: [{ id: 0, body: start(l), origin: null }], spent: [], coin: null, coinIn: null, next: 1, acc: 0 };
+  return { mushrooms: [{ id: 0, body: start(l), origin: null }], spent: [], coin: null, coinIn: null, coins: 0, next: 1, acc: 0 };
 }
 
 /** A press on mushroom `id` (body.ts's press: standing it walks, walking it jumps, else nothing). */
@@ -97,6 +102,11 @@ export function drawBox(b: Body, r: Room): Rect {
   return { x: r.level.offset + b.x * TILE - (DRAW_W - BODY_W * TILE) / 2, y: r.height - b.y * TILE - DRAW_H, width: DRAW_W, height: DRAW_H };
 }
 
+/** The coin counter's box on a layer `width` px wide (toy.css draws it there): the top-right corner. The toy hands it to the world as content the coins keep clear of. */
+export function counterBox(width: number): Rect {
+  return { x: width - COUNTER.right - COUNTER.width, y: COUNTER.top, width: COUNTER.width, height: COUNTER.height };
+}
+
 /** Whether a mushroom takes a press: standing or walking, with its drawing over none of the banner's content. */
 export function pressable(m: Mushroom, r: Room): boolean {
   if (m.body.mode !== 'standing' && m.body.mode !== 'walking') return false;
@@ -105,9 +115,11 @@ export function pressable(m: Mushroom, r: Room): boolean {
 }
 
 /**
- * The tiles a coin may appear on: empty, no more than COIN_REACH above a top a walker stands on from the ground (the ground, a step, a
- * column; not a floating row's top) with every tile between empty, never in the two tiles over a `?` block, inside the banner, clear of
- * its content by CLEAR_PAD, and not where a mushroom or the coin is now.
+ * The tiles a coin may appear on. While fewer than EASY_COINS are counted: empty, no more than COIN_REACH above a top a walker stands on from
+ * the ground (the ground, a step, a column; not a floating row's top) with every tile between empty. From then: any empty tile with a solid
+ * one somewhere under it (open sky over the ground, a step, a column or a floating row; never over a pit), up to the banner's top, which a
+ * bounce off a jumping mushroom reaches (section 14). Either way never in the two tiles over a `?` block, inside the banner, clear of its
+ * content by CLEAR_PAD, and not where a mushroom or the coin is now.
  */
 export function coinCells(w: World, r: Room): Cell[] {
   const l = r.level;
@@ -117,19 +129,30 @@ export function coinCells(w: World, r: Room): Cell[] {
   const bodies = w.mushrooms.filter((m) => m.body.mode !== 'gone' || !m.origin)
     .map((m) => (m.body.mode === 'gone' ? { x: l.start.x, y: 1 } : m.body)).map((b) => ({ x: b.x, y: b.y, width: BODY_W, height: BODY_H }));
   const clear = r.clear.map((c) => ({ x: c.x - CLEAR_PAD, y: c.y - CLEAR_PAD, width: c.width + 2 * CLEAR_PAD, height: c.height + 2 * CLEAR_PAD }));
+  const fair = (cell: Cell) => {
+    const { col, row } = cell;
+    if (questions.some((q) => q.col === col && row > q.row && row <= q.row + 2)) return false;
+    const px = { x: l.offset + col * TILE, y: r.height - (row + 1) * TILE, width: TILE, height: TILE };
+    if (px.y < 0 || clear.some((c) => overlap(px, c))) return false;
+    if (bodies.some((b) => overlap({ x: col, y: row, width: 1, height: 1 }, b))) return false;
+    return !(w.coin && same(w.coin, cell));
+  };
   const out: Cell[] = [];
+  if (w.coins >= EASY_COINS) {
+    const top = Math.floor(r.height / TILE) - 1;
+    for (let col = 0; col < l.cols; col++) {
+      let floor = false;
+      for (let row = 0; row <= top; row++) {
+        if (solid(l, col, row)) { floor = true; continue; }
+        if (floor && fair({ col, row })) out.push({ col, row });
+      }
+    }
+    return out;
+  }
   for (let col = 0; col < l.cols; col++) {
     for (let below = 0; below < FLOAT_ROW; below++) {
       if (!solid(l, col, below) || solid(l, col, below + 1)) continue;
-      for (let row = below + 1; row <= below + 1 + COIN_REACH && !solid(l, col, row); row++) {
-        const cell = { col, row };
-        if (questions.some((q) => q.col === col && row > q.row && row <= q.row + 2)) continue;
-        const px = { x: l.offset + col * TILE, y: r.height - (row + 1) * TILE, width: TILE, height: TILE };
-        if (px.y < 0 || clear.some((c) => overlap(px, c))) continue;
-        if (bodies.some((b) => overlap({ x: col, y: row, width: 1, height: 1 }, b))) continue;
-        if (w.coin && same(w.coin, cell)) continue;
-        out.push(cell);
-      }
+      for (let row = below + 1; row <= below + 1 + COIN_REACH && !solid(l, col, row); row++) if (fair({ col, row })) out.push({ col, row });
     }
   }
   return out;
@@ -151,8 +174,12 @@ function once(w: World, r: Room, ev: Events): World {
   let next = w.next;
   const born: Mushroom[] = [];
   const kept: Mushroom[] = [];
+  const out = (m: Mushroom) => m.body.mode !== 'gone';
+  const playing = w.mushrooms.some(out);
   for (const m of w.mushrooms) {
-    const { body, bumped } = tick(m.body, l);
+    let { body, bumped } = tick(m.body, l);
+    /* The first, back from a pit while another is out, comes back walking, as a first press sends it, so it needs looking after like the rest. */
+    if (!m.origin && m.body.mode === 'gone' && body.mode === 'standing' && w.mushrooms.some((x) => x !== m && out(x))) body = pressBody(body, l);
     if (bumped) {
       ev.bumped.push(bumped);
       const cell = { col: bumped.col, row: bumped.row };
@@ -255,6 +282,12 @@ function once(w: World, r: Room, ev: Events): World {
   }
   let world: World = { ...w, mushrooms: mushrooms.map((m, i) => (bodies[i] === m.body ? m : { ...m, body: bodies[i]! })), spent, next };
 
+  /* Game over: the moment none is on the banner. The count goes to 0, and a coin out of an easy tile moves to one, as a new game's first are. */
+  if (playing && !world.mushrooms.some(out)) {
+    ev.over.push(world.coins);
+    world = keepCoinClear({ ...world, coins: 0 }, r);
+  }
+
   /* The coin: due a beat after a mushroom first walks; collected by a moving mushroom's touch, and placed again elsewhere. */
   let coinIn = world.coinIn;
   if (coinIn === null && world.mushrooms.some((m) => moving(m.body))) coinIn = COIN_DELAY_MS;
@@ -265,6 +298,7 @@ function once(w: World, r: Room, ev: Events): World {
     const hit = world.mushrooms.some((m) => moving(m.body) && overlap({ x: m.body.x, y: m.body.y, width: BODY_W, height: BODY_H }, coinBox(c)));
     if (hit) {
       ev.collected.push(c);
+      world = { ...world, coins: world.coins + 1 };
       world = { ...world, coin: placeCoin(world, r) };
     }
   } else if (coinIn === 0) world = { ...world, coin: placeCoin(world, r) };
@@ -273,7 +307,7 @@ function once(w: World, r: Room, ev: Events): World {
 
 /** A frame of `dt` real seconds: whole STEPs, at most MAX_STEPS (a frame after a long pause drops the rest), the remainder kept. */
 export function step(w: World, r: Room, dt: number): { world: World; events: Events } {
-  const events: Events = { bumped: [], spawned: [], removed: [], relit: [], collected: [], bounced: [] };
+  const events: Events = { bumped: [], spawned: [], removed: [], relit: [], collected: [], bounced: [], over: [] };
   let acc = w.acc + dt;
   let n = Math.floor(acc / STEP + E);
   acc -= n * STEP;
