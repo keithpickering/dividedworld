@@ -14,6 +14,7 @@ import { applyAppearance } from '../../engine/ui/appearance.ts';
 import { setTiltPreference } from '../../engine/ui/shine/tilt.ts';
 import { setSoundPreference } from '../../engine/ui/audio/sound.ts';
 import { DEFAULT_PREFERENCES } from '../../engine/ui/data/api.ts';
+import { cryptoChance, fromAddress, type Chance } from '../../engine/ui/chance.ts';
 import { KayfaProvider } from '../../engine/ui/context.tsx';
 import { BoardScreen } from '../../engine/ui/board/Board.tsx';
 import { LinkHandProvider } from '../../engine/ui/account/LinkHand.tsx';
@@ -262,8 +263,8 @@ function useGlass() {
   }, []);
 }
 
-/** Read once, at load, while the address still names the fixture. At the board match's fixture a screen's chance is fixed (the Vending sign is its first marquee), so a board is compared to the same screen each time. */
-const FIXED_CHANCE: { readonly random?: () => number } = new URLSearchParams(window.location.search).get('fixture') === 'boards' ? { random: () => 0 } : {};
+/* Read once at load. The end-to-end build's chance is seeded from the address (engine/ui/chance.ts); a player's is real. */
+const CHANCE: Chance = import.meta.env.MODE === 'e2e' ? fromAddress(window.location.search) : cryptoChance();
 
 /** How long after boot and the first load the estimate is waited for before the page draws without it. */
 export { ESTIMATE_WAIT_MS };
@@ -385,14 +386,14 @@ export function App({ api }: { readonly api: KayfaApi }) {
       {failed
         /* No boot: the bare page, with the instance's own words and the way to try again. */
         ? (
-          <KayfaProvider value={{ api, instance, ui: instanceUi, settings: fallbackSettings, ...FIXED_CHANCE }}>
+          <KayfaProvider value={{ api, instance, ui: instanceUi, settings: fallbackSettings, chance: CHANCE }}>
             <main className="kb-page"><EndSplash /><CannotDisplay kind={failed} address={window.location.pathname + window.location.search} onRetry={retry} /></main>
           </KayfaProvider>
         )
         : (
           <Gate routes={routes} ready={first !== null}>
             {first && initial && (
-              <KayfaProvider value={{ api, instance, ui: instanceUi, settings: first.settings, ...FIXED_CHANCE }}>
+              <KayfaProvider value={{ api, instance, ui: instanceUi, settings: first.settings, chance: CHANCE }}>
                 <PlayerProvider api={api} initial={initial}>
                   <Booted api={api} known={known.current} first={first.boot}>
                     <Shell routes={routes} />

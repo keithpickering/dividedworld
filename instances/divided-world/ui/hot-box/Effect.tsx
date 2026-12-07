@@ -465,7 +465,7 @@ function Aired({ show, children }: Pick<EffectProps, 'show' | 'children'>) {
  */
 interface Painter { field: FogField | null; level: number; steppedAt: number; stamp: number | null; seen: Set<number>; live: { readonly top: number; readonly bottom: number } | 'all' | null; paintedIn: number }
 
-function Smoke({ place, play, states, reader, moment, save, show, obscure, met, covered, children }: EffectProps & { readonly play: CardPlay }) {
+function Smoke({ place, play, states, reader, moment, save, show, obscure, settling, met, covered, children }: EffectProps & { readonly play: CardPlay }) {
   const { api, settings, instance } = useKayfa();
   const reduced = useMotionReduced();
   const forced = useForcedColors();
@@ -661,6 +661,8 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, met, 
    * words' own offset and size are measured here against that box.
    */
   const take = useCallback((b: BodyBox, found: HTMLElement | null) => {
+    /* The canvas has its first size: the effect has stopped moving the post's layout (`EffectProps.settling`; the layer says the box whenever it changes, and the first size is the first that is not empty). */
+    if (b.w > 0 && b.h > 0) settling(false);
     const words = wordsRef.current, host = hostRef.current;
     if (!host) return;
     const grid = rowOf(host);
@@ -672,7 +674,7 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, met, 
     const wx = w ? w.left - (h.left + b.left) : 0, wy = w ? w.top - (h.top + b.top) : 0, ww = w?.width ?? 0, wh = w?.height ?? 0;
     setFrame((f) => (f.w === b.w && f.h === b.h && f.top === b.top && f.left === b.left && f.wx === wx && f.wy === wy && f.ww === ww && f.wh === wh
       ? f : { w: b.w, h: b.h, top: b.top, left: b.left, wx, wy, ww, wh }));
-  }, []);
+  }, [settling]);
   /* The layer is told too: a takeover can move the words with no change of size, and the layer re-places its tiles from what it measures. */
   const measure = useCallback(() => {
     const host = hostRef.current;
@@ -812,11 +814,15 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, met, 
   /* The layer is made in the commit that mounts the effect, and paints its first tiles in it (from the box and the window), so the words are never bare while an observer is awaited. Not on the forced-colors path, which draws no canvas. The fog asks for a density of 1. */
   useLayoutEffect(() => {
     const host = hostRef.current;
-    if (!host || forced) return;
+    /* Busy from the layer's making until its box has a size (`take`): a box not laid out yet, or hidden, gets it from the layer's observer. A box that is not rendered at all (a folded row, a hidden
+       place) is not waited on, since nothing about it moves; forced colors draw no layer, and every way out below says it is done. */
+    if (!host || forced) { settling(false); return; }
+    settling(true);
     const layer = makeTileLayer(host, { place, density: 1, className: 'dw-hotbox-smoke', standIn: 'dw-hotbox-far', paint: paintTile, onBox: take });
     layerRef.current = layer;
-    return () => { layer.stop(); layerRef.current = null; painter.current.field = null; };
-  }, [forced, place, paintTile, take]);
+    if ((host as { checkVisibility?: () => boolean }).checkVisibility?.() === false) settling(false);
+    return () => { layer.stop(); layerRef.current = null; painter.current.field = null; settling(false); };
+  }, [forced, place, paintTile, take, settling]);
   /* A commit that turns the fog's motion on paints once itself, so no frame shows the words bare while the frame it asked for waits; from then the page's timer marks the fog at rest stale. */
   useLayoutEffect(() => {
     if (loop) layerRef.current?.paintNow();

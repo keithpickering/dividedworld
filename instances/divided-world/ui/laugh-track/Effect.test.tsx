@@ -71,7 +71,7 @@ interface Options { readonly body?: string; readonly plays?: CardPlay[]; readonl
 const base = (o: Options, views: (CardView | null)[], met: () => void, body: string) => ({
   post: postOf(body), plays: o.plays ?? [playOf()], states: {}, released: new Set<string>(), written: new Map(), reader: { author: false, caster: false },
   place: o.place ?? 'thread', reach: 'post' as const, still: o.still ?? false, moment: o.moment ?? null, save: async () => ({ ok: false as const, error: 'no' }), release: async (play: string) => ({ ok: true as const, value: { play, releasedAt: '' } }),
-  show: (v: CardView | null) => { views.push(v); }, met, holdScreen: () => {}, marks: null, nameOf: () => 'Spritey', give: async () => ({ ok: false as const, error: 'no' }), moreGifts: async () => {}, wallet: null,
+  show: (v: CardView | null) => { views.push(v); }, met, holdScreen: () => {}, settling: () => {}, marks: null, nameOf: () => 'Spritey', give: async () => ({ ok: false as const, error: 'no' }), moreGifts: async () => {}, wallet: null,
 }) as unknown as EffectProps;
 
 /** The runs the effect lays over the post, read from inside its TextLayer: what a redrawer reads `plain` from. */

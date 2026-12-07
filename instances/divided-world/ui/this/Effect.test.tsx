@@ -61,7 +61,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 const propsOf = (o: Options, body: string, views: (CardView | null)[], plays: CardPlay[]) => ({
   post: postOf(body), plays, states: {}, released: new Set<string>(), written: new Map(), reader: { author: false, caster: false }, place: 'thread' as const, reach: 'post' as const, still: false, moment: o.moment ?? null,
   save: (o.spies?.save as EffectProps['save'] | undefined) ?? (async () => ({ ok: false as const, error: 'no' })), release: (o.spies?.release as EffectProps['release'] | undefined) ?? (async (play: string) => ({ ok: true as const, value: { play, releasedAt: '' } })), show: (v: CardView | null) => { views.push(v); }, met: o.spies?.met ?? (() => {}),
-  ...(o.redrawn ? { redrawn: true as const } : null), holdScreen: () => {}, ink: NO_INK, marks: null, nameOf: () => 'Spritey', give: async () => ({ ok: false as const, error: 'no' }), moreGifts: async () => {}, wallet: null,
+  ...(o.redrawn ? { redrawn: true as const } : null), holdScreen: () => {}, settling: () => {}, ink: NO_INK, marks: null, nameOf: () => 'Spritey', give: async () => ({ ok: false as const, error: 'no' }), moreGifts: async () => {}, wallet: null,
 }) as unknown as EffectProps;
 
 /** Records the runs laid over the words at this point, for a test that reads what a redrawing card would be given. */

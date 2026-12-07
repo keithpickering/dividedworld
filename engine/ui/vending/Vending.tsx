@@ -354,7 +354,7 @@ function Machine({ items, status, picked, onPick, onAbout, onBuy, busy, drop, fe
 }
 
 export function Vending() {
-  const { api, instance, settings, ui, random } = useKayfa();
+  const { api, instance, settings, ui, chance } = useKayfa();
   const names = useRefusalNames();
   const player = usePlayer();
   const location = useLocation();
@@ -570,7 +570,7 @@ export function Vending() {
       </aside>
 
       <Machine
-        items={items} status={status} picked={picked} busy={busy} drop={drop} shopName={ui.copy.shopName} marquees={ui.copy.marquees} random={random ?? Math.random}
+        items={items} status={status} picked={picked} busy={busy} drop={drop} shopName={ui.copy.shopName} marquees={ui.copy.marquees} random={chance.random}
         onPick={(id) => change(account, () => ({ pickedId: id, outcome: null }))}
         onAbout={(id, button) => { aboutButton.current = button; setAbout(id); }}
         onBuy={() => void buy()}

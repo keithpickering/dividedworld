@@ -28,6 +28,7 @@ import { RouterProvider } from '../engine/ui/router.tsx';
 import type { WorldParameters } from '../engine/ui/story.tsx';
 import { instance } from '../instances/divided-world/index.ts';
 import { instanceUi } from '../instances/divided-world/ui/index.ts';
+import { fromAddress, seededChance, type Chance } from '../engine/ui/chance.ts';
 import { fallbackSettings } from '../web/src/data/settings.ts';
 import { assertMoment, boardMachine, createBoardsFake, seedBoards } from '../web/src/data/fixtures/boards.ts';
 import { onPageClock } from '../web/src/data/fixtures/page-clock.ts';
@@ -35,6 +36,23 @@ import { onPageClock } from '../web/src/data/fixtures/page-clock.ts';
 /* The instance's glass, as the app puts it on the page. */
 applyGlass(document.documentElement, instanceUi.glass, 'standard');
 installGlassFonts(document, instanceUi.glass);
+
+/*
+ * What the stories draw from. Storybook proper and the story tests: a fresh source on one fixed seed for each story mounted (`withWorld`),
+ * so a story draws the same whatever ran before it. The end-to-end build's story route (web/src/data/fixtures/stories.tsx)
+ * reads the page's address once, here at module load, as the app does (web/src/App.tsx), so one page load is one source: a test pins a
+ * story's chair with `?seeds=` (the nth run of the page gets the nth listed seed) or `?seed=`. A story's address always carries
+ * `fixture=boards`, which for the app means a chance that always picks first (`zeroChance`); a story is not the board fixture's app, so
+ * that parameter is left out here and the stories keep the seed they have always had unless the address names another. Storybook's own
+ * mode is not 'e2e', so `fromAddress` is reached only in the end-to-end build and a production bundle carries none of it.
+ */
+function addressChance(): Chance {
+  const params = new URLSearchParams(globalThis.location.search);
+  params.delete('fixture');
+  if (!params.has('seed')) params.set('seed', 'storybook');
+  return fromAddress(params.toString());
+}
+const E2E_CHANCE: Chance | null = import.meta.env.MODE === 'e2e' ? addressChance() : null;
 
 /* Where the Main board's layout becomes the Phone board's, worked out from the instance's sizes (engine/ui/glass/board.ts). */
 const SWITCH = boardSwitch(instanceUi.glass);
@@ -54,12 +72,13 @@ const withWorld: Decorator = (Story, context) => {
     world?.(fake, instance);
     return { api: onPageClock(fake), path };
   }, [world, path, moment, boardsMachine]);
+  const chance = useMemo(() => E2E_CHANCE ?? seededChance('storybook'), []);
   if (!made) return <Story />;
   const { api } = made;
   if (made.path) window.history.replaceState(null, '', made.path);
   return (
     <RouterProvider>
-      <KayfaProvider value={{ api, instance, ui: instanceUi, settings: fallbackSettings }}>
+      <KayfaProvider value={{ api, instance, ui: instanceUi, settings: fallbackSettings, chance }}>
         <PlayerProvider api={api}>
           <Story />
         </PlayerProvider>

@@ -69,12 +69,12 @@ function Posted({ props, gap, above }: { props: EffectProps; gap: number | null;
     </div>
   );
 }
-const mountPosted = (gap: number | null, above: number | null = 20) => renderInWorld(<Posted props={propsOf([])} gap={gap} above={above} />, { settings: { cardSettings: CARDS } as never, random: seeded('t') });
+const mountPosted = (gap: number | null, above: number | null = 20) => renderInWorld(<Posted props={propsOf([])} gap={gap} above={above} />, { settings: { cardSettings: CARDS } as never, chance: { random: seeded('t'), seed: () => 0 } });
 
 const mountRow = (o: { views?: (CardView | null)[]; covered?: boolean; settings?: Record<string, number>; random?: () => number } = {}) =>
-  renderInWorld(<Posted props={propsOf(o.views ?? [], { covered: o.covered })} gap={20} above={20} />, { settings: { cardSettings: { ...CARDS, ...o.settings } } as never, random: o.random ?? seeded('t') });
+  renderInWorld(<Posted props={propsOf(o.views ?? [], { covered: o.covered })} gap={20} above={20} />, { settings: { cardSettings: { ...CARDS, ...o.settings } } as never, chance: { random: o.random ?? seeded('t'), seed: () => 0 } });
 const mountArea = (o: { views?: (CardView | null)[]; covered?: boolean; moment?: { at: number } | null; met?: () => void; settings?: Record<string, number> } = {}) =>
-  renderInWorld(<AdFlockEffect {...propsOf(o.views ?? [], { covered: o.covered, moment: o.moment, met: o.met })} />, { settings: { cardSettings: { ...CARDS, ...o.settings } } as never, random: seeded('t') });
+  renderInWorld(<AdFlockEffect {...propsOf(o.views ?? [], { covered: o.covered, moment: o.moment, met: o.met })} />, { settings: { cardSettings: { ...CARDS, ...o.settings } } as never, chance: { random: seeded('t'), seed: () => 0 } });
 
 const windows = () => screen.queryAllByRole('dialog');
 const closeOf = (w: HTMLElement) => within(w).getAllByRole('button')[0]!;
@@ -149,7 +149,7 @@ describe('AdFlock: the flock', () => {
 
   test("a neighbor above takes its gap, and the sides take the column's room", () => {
     pool.ads = [ad('a', null)];
-    renderInWorld(<Posted props={propsOf([])} gap={null} above={3} />, { settings: { cardSettings: CARDS } as never, random: seeded('t') });
+    renderInWorld(<Posted props={propsOf([])} gap={null} above={3} />, { settings: { cardSettings: CARDS } as never, chance: { random: seeded('t'), seed: () => 0 } });
     const layer = windows()[0]!.parentElement!;
     expect(layer.style.top).toBe('-3px');
     expect(layer.style.left).toBe('-14px');
@@ -157,14 +157,14 @@ describe('AdFlock: the flock', () => {
 
   test('a row with no article around it has no overhang anywhere', () => {
     pool.ads = [ad('a', null)];
-    renderInWorld(<Row props={propsOf([])} />, { settings: { cardSettings: CARDS } as never, random: seeded('t') });
+    renderInWorld(<Row props={propsOf([])} />, { settings: { cardSettings: CARDS } as never, chance: { random: seeded('t'), seed: () => 0 } });
     const layer = windows()[0]!.parentElement!;
     expect([layer.style.left, layer.style.top, layer.style.width, layer.style.height]).toEqual(['0px', '0px', '988px', '420px']);
   });
 
   test.each([['a thread\'s row', 'kb-act-grid'], ['the ORIGIN box\'s row', 'kb-origin-row']] as const)('in %s the layer is the row plus the overhang, and the effect is not itself taken for a row', (_name, klass) => {
     pool.ads = [ad('a', null), ad('b', null)];
-    renderInWorld(<article><Row props={propsOf([])} klass={klass} /></article>, { settings: { cardSettings: CARDS } as never, random: seeded('t') });
+    renderInWorld(<article><Row props={propsOf([])} klass={klass} /></article>, { settings: { cardSettings: CARDS } as never, chance: { random: seeded('t'), seed: () => 0 } });
     const layer = windows()[0]!.parentElement!;
     expect(layer.style.width).toBe('988px');
     expect(layer.style.height).toBe('420px');
@@ -175,7 +175,7 @@ describe('AdFlock: the flock', () => {
 
   test('an ORIGIN box\'s row sits under its band: the layer starts at the row\'s top, with no overhang above, however much room the post has above', () => {
     pool.ads = [ad('a', null), ad('b', null)];
-    renderInWorld(<div data-col><article data-nb={-120 - 100 - 420}><p>Above.</p></article><article><div className="kb-origin"><Row props={propsOf([])} klass="kb-origin-row" /></div></article></div>, { settings: { cardSettings: CARDS } as never, random: seeded('t') });
+    renderInWorld(<div data-col><article data-nb={-120 - 100 - 420}><p>Above.</p></article><article><div className="kb-origin"><Row props={propsOf([])} klass="kb-origin-row" /></div></article></div>, { settings: { cardSettings: CARDS } as never, chance: { random: seeded('t'), seed: () => 0 } });
     const layer = windows()[0]!.parentElement!;
     expect(layer.style.top).toBe('0px');
     expect(layer.style.height).toBe('420px');
@@ -216,7 +216,7 @@ describe('AdFlock: the flock', () => {
       ctl.set = set;
       return <Posted props={propsOf([], { covered })} gap={20} above={20} />;
     }
-    renderInWorld(<Held />, { settings: { cardSettings: CARDS } as never, random: seeded('t') });
+    renderInWorld(<Held />, { settings: { cardSettings: CARDS } as never, chance: { random: seeded('t'), seed: () => 0 } });
     expect(windows()).toEqual([]);
     expect(screen.queryAllByRole('button')).toEqual([]);
     act(() => ctl.set(false));
@@ -529,7 +529,7 @@ describe('AdFlock: a moment and a version still', () => {
     pool.ads = Array.from({ length: 11 }, (_, i) => ad(`k${i}`, null));
     const withPlays = (o: Partial<EffectProps>) => ({ ...propsOf([], { moment: { at: 1 } }), plays: [{ id: 'play-9' } as never], ...o }) as EffectProps;
     const flockOf = (random: () => number, o: Partial<EffectProps> = {}) => {
-      const m = renderInWorld(<Posted props={withPlays(o)} gap={20} above={20} />, { settings: { cardSettings: CARDS } as never, random });
+      const m = renderInWorld(<Posted props={withPlays(o)} gap={20} above={20} />, { settings: { cardSettings: CARDS } as never, chance: { random, seed: () => 0 } });
       const out = windows().map((w) => `${w.textContent}@${w.style.left},${w.style.top}`).join('|');
       m.unmount();
       return out;
