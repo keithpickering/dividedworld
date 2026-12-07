@@ -255,8 +255,10 @@ export function unregister(host: object): void {
   for (let i = parts.length - 1; i >= 0; i--) if (parts[i]!.host === host) parts.splice(i, 1);
 }
 
-/** What a wash throws up where the brush moved from `from` to `to`, in CSS px of the host's box. */
-/** `rnd` is the generator the effect hands over (its context's chance): the lather, bubbles and drips are placed by it and by nothing else. */
+/**
+ * What a wash throws up where the brush moved from `from` to `to`, in CSS px of the host's box. `rnd` is the generator the effect hands over (its context's chance): the lather, bubbles and drips are placed by it
+ * and by nothing else.
+ */
 export function wash(host: object, from: Pt, to: Pt, overInk: boolean, rnd: () => number): void {
   const reg = hosts.get(host);
   if (!reg || motionReduced()) return;

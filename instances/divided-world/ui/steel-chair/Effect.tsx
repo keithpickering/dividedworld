@@ -318,7 +318,6 @@ function Bare({ show, children }: { show: EffectProps['show']; children: EffectP
 }
 
 function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory; now: number }) {
-  /* A fresh seed for each run: nothing about who the reader is, only what makes one run differ from the next. */
   const { chance } = useKayfa();
   const { live, show, met, children, memory, now, covered } = props;
   const inMoment = props.moment !== null;
@@ -775,6 +774,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       if (box.w <= 0 || box.h <= 0) { watchSize(); return; }
       running = true;
       loud = !reduced;
+      /* A fresh seed for each run: nothing about who the reader is, only what makes one run differ from the next. */
       const seed = chance.seed();
       lidSeed = seed;
       rand = rng(seed);

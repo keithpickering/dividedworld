@@ -116,8 +116,8 @@ export function GlitterBombEffect({ post, plays, kept, covered, redrawn, childre
   useEffect(() => {
     const el = host.current, face = surface.current, below = under.current, lit = flash.current, above = over.current, spot = mark.current;
     if (!el || !face || !below || !lit || !above || !spot) return;
-    /* This mount's glitter: its own burst point and resting places, kept until it unmounts. */
-    /* This mount's own draw: nothing about a reader, only what makes one load's glitter differ from the next. */
+    /* This mount's glitter: its own burst point and resting places, kept until it unmounts. Its draw reads nothing about a reader, only
+       what makes one load's glitter differ from the next. */
     const drawn = `${seed}:${chance.seed().toString(36)}`;
     /* The flakes a pointer took off this post during the mount (engine/ui/shine/flakes.ts `take`): a build from the seed leaves them out,
        so a post that leaves view and returns shows the gaps a sweep left (docs/plans/2026-11-21-glitter-hands-plan.md). */
