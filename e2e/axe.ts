@@ -27,8 +27,8 @@ async function arm(page: Page): Promise<void> {
      was an unknown background to it). Only the layers' container is hidden. Text over the smoke is held by
      tools/check-glass-contrast.mjs (every recipe's layers at full noise against every text token) and e2e/glass-text.spec.ts
      (the rendered text, measured). */
-  await page.addStyleTag({ content: '.kb-smoke-layers { display: none !important; }' });
-  await page.addScriptTag({ path: axePath });
+  if (!(await page.evaluate(() => document.getElementById('kb-axe-smoke') !== null))) await page.addStyleTag({ content: '.kb-smoke-layers { display: none !important; }' }).then((h) => h.evaluate((el) => { (el as HTMLElement).id = 'kb-axe-smoke'; }));
+  if (!(await page.evaluate(() => 'axe' in window))) await page.addScriptTag({ path: axePath });
 }
 
 /** `context` is axe's (null: the document), `off` the rules left out. */
@@ -50,8 +50,18 @@ async function run(page: Page, context: unknown, off: readonly string[]): Promis
 /** The forum's pass. `within` is a selector to run axe on alone (its subtree is the context); omitted, the whole document. */
 export async function pageViolations(page: Page, within?: string): Promise<string[]> {
   await arm(page);
-  await page.addStyleTag({ content: `${OBSTACLE} { visibility: hidden !important; }` });
-  return run(page, within ? { include: [[within]] } : null, []);
+  /* The hiding is for this run alone: left on, the obstacles' pass would judge hidden nodes (axe skips them) and a spec's later steps would see them gone. */
+  const hide = await page.addStyleTag({ content: `${OBSTACLE} { visibility: hidden !important; }` });
+  try {
+    return await run(page, within ? { include: [[within]] } : null, []);
+  } finally {
+    await hide.evaluate((el) => (el as HTMLElement).remove());
+  }
+}
+
+/** Both passes over the whole page: the forum's, then the obstacles' where the page has any. A spec that judges a whole page calls this; one that judges a sub-tree on purpose calls `pageViolations(page, within)`. */
+export async function violations(page: Page): Promise<string[]> {
+  return [...await pageViolations(page), ...await obstacleViolations(page)];
 }
 
 /** How many obstacles the page holds, for a spec that must know the second pass had something to judge. */

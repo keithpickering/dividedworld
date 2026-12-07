@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { DEPTH, HALF } from '../instances/divided-world/ui/steel-chair/body.ts';
 import { FLOOR_DEPTH, GIVE, INSET, K, roomHeightOf, Z_FRONT } from '../instances/divided-world/ui/steel-chair/chair.ts';
 import { DENT_SCALE, dentHeight, dentShade, dentShape } from '../instances/divided-world/ui/steel-chair/dent.ts';
-import { pageViolations } from './axe.ts';
+import { violations } from './axe.ts';
 import { settledPost } from './settled.ts';
 import { throttle } from './throttle.ts';
 import { watchPuff } from './puff-watch.ts';
@@ -1141,7 +1141,7 @@ for (const name of ['one-light', 'one-dark', 'reduced', 'with-fab'] as const) {
   test(`axe finds nothing on ${name}`, async ({ page }) => {
     await open(page, name);
     await atRest(page, 1);
-    expect(await pageViolations(page)).toEqual([]);
+    expect(await violations(page)).toEqual([]);
   });
 }
 
