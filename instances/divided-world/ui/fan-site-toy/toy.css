@@ -39,6 +39,8 @@
 .kb-toy-mushroom > img {
   display: block;
   pointer-events: none;
+  /* A rising mushroom's drawing grows from its foot (Toy.tsx). */
+  transform-origin: 50% 100%;
 }
 
 .kb-toy-mushroom:focus-visible {
@@ -62,20 +64,46 @@
   }
 }
 
-/* Where a coin was collected: a star that grows, turns and fades, as long as Toy.tsx's SPARKLE_MS. */
+/* Where a coin was collected: a few small twinkles, each flashing up and fizzling out in turn, as a coin's sparkle does in the classic
+   games, in all within Toy.tsx's SPARKLE_MS. */
 .kb-toy-sparkle {
+  width: 16px;
+  height: 16px;
   z-index: 2;
-  animation: kb-toy-sparkle 450ms ease-out forwards;
 }
 
-@keyframes kb-toy-sparkle {
+.kb-toy-twinkle {
+  position: absolute;
+  display: block;
+  opacity: 0;
+  animation: kb-toy-twinkle 180ms steps(3, jump-none) forwards;
+}
+
+.kb-toy-twinkle:nth-child(2) {
+  animation-delay: 80ms;
+}
+
+.kb-toy-twinkle:nth-child(3) {
+  animation-delay: 160ms;
+}
+
+.kb-toy-twinkle:nth-child(4) {
+  animation-delay: 240ms;
+}
+
+@keyframes kb-toy-twinkle {
   0% {
     opacity: 1;
-    transform: scale(0.4) rotate(0deg);
+    transform: scale(0.5);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1);
   }
 
   100% {
     opacity: 0;
-    transform: scale(1.6) rotate(90deg);
+    transform: scale(0.25);
   }
 }

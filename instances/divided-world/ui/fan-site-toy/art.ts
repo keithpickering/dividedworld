@@ -50,13 +50,13 @@ export function mushroom(c: MushroomColors): string {
 /** A coin, face on, in a 16 by 16 tile: a gold disc with a dark edge, a slot down its middle and a glint. The toy spins it in CSS. */
 export function coin(): string {
   return `<ellipse cx='8' cy='8' rx='5' ry='7' fill='#ffd21a' stroke='#05082a'/><ellipse cx='8' cy='8' rx='3.200' ry='5.200' stroke='#a86a00'/>`
-    + `<rect x='7.200' y='4.500' width='1.600' height='7' rx='.8' fill='#a86a00'/><path d='M5.200 5.200C5.700 3.900 6.500 3.200 7.300 3' stroke='#fff6a0' stroke-linecap='round'/>`;
+    + `<rect x='7.200' y='4.500' width='1.600' height='7' rx='.8' fill='#a86a00'/><path d='M4.300 6.600C4.400 5.200 4.800 4.200 5.400 3.500' stroke='#fff6a0' stroke-width='.8' stroke-linecap='round'/>`;
 }
 
-/** A sparkle, 16 by 16: a four-pointed star, white over gold, where a coin was collected. */
-export function sparkle(): string {
-  return `<path d='M8 0L9.600 6.400 16 8 9.600 9.600 8 16 6.400 9.600 0 8 6.400 6.400Z' fill='#ffd21a'/>`
-    + `<path d='M8 3L8.900 7.100 13 8 8.900 8.900 8 13 7.100 8.900 3 8 7.100 7.100Z' fill='#fff'/>`;
+/** A twinkle, 8 by 8: a small four-pointed star, white over gold. A few twinkle in turn where a coin was collected. */
+export function twinkle(): string {
+  return `<path d='M4 0L4.800 3.200 8 4 4.800 4.800 4 8 3.200 4.800 0 4 3.200 3.200Z' fill='#ffd21a'/>`
+    + `<path d='M4 1.600L4.400 3.600 6.400 4 4.400 4.400 4 6.400 3.600 4.400 1.600 4 3.600 3.600Z' fill='#fff'/>`;
 }
 
 /** A whole SVG document of a width and height around a body. */

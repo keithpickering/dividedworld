@@ -188,7 +188,9 @@ test('a coin appears a beat after the mushroom walks, and one collected leaves a
   expect(coin()).toHaveAttribute('alt', '');
   fireEvent.click(mushrooms()[0]!);
   tick(120);
-  expect(document.querySelector('.kb-toy-sparkle[data-kb-col="26"]')).not.toBeNull();
+  const sparkle = document.querySelector('.kb-toy-sparkle[data-kb-col="26"]');
+  expect(sparkle).not.toBeNull();
+  expect(sparkle!.querySelectorAll('img.kb-toy-twinkle[alt=""]').length).toBeGreaterThan(2);
   expect(coin()).not.toBeNull();
   expect(coin()!.getAttribute('data-kb-col') + ',' + coin()!.getAttribute('data-kb-row')).not.toBe('26,1');
 });
@@ -216,4 +218,20 @@ test('a new width takes the risen mushrooms away; focus on one goes to the first
   rerender(<FanSiteToy width={656} height={144} random={seededRng('t')} clear={[]} level={{ ...question() }} />);
   expect(mushrooms()).toHaveLength(1);
   expect(document.activeElement).toBe(mushrooms()[0]);
+});
+
+test('a rising mushroom is drawn small enough to fit inside its block and grows to its size as it comes out', () => {
+  render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={question()} />);
+  fireEvent.click(mushrooms()[0]!);
+  tick(1);
+  fireEvent.click(mushrooms()[0]!);
+  tick(6);
+  const drawing = () => mushrooms()[1]!.querySelector('img')!;
+  const scale = () => Number(/scale\(([\d.]+)\)/u.exec(drawing().style.transform)?.[1] ?? 1);
+  expect(scale() * 24 * 1.3, 'about a block wide as it starts to show').toBeLessThanOrEqual(18);
+  const early = scale();
+  tick(20);
+  expect(scale()).toBeGreaterThan(early);
+  tick(60);
+  expect(drawing().style.transform).toBe('');
 });

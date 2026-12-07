@@ -10,20 +10,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BannerToyProps } from '../../../../engine/ui/types.ts';
 import { seededRng } from '../../../../engine/ui/shine/seeded.ts';
-import { BANNER, block, coin, mushroom, sparkle, svg } from './art.ts';
+import { BANNER, block, coin, mushroom, svg, twinkle } from './art.ts';
 import type { Body } from './body.ts';
 import { makeLevel, type Level } from './level.ts';
-import { BODY_W, BUMP_MS, BUMP_PX, DRAW_H, DRAW_W, FLOAT_ROW, ROWS, TILE } from './numbers.ts';
+import { BODY_H, BODY_W, BUMP_MS, BUMP_PX, DRAW_H, DRAW_W, FLOAT_ROW, ROWS, TILE } from './numbers.ts';
 import { begin, busy, keepCoinClear, press, pressable, step, type Cell, type Room, type World } from './world.ts';
 import './toy.css';
 
 const picture = (doc: string) => `data:image/svg+xml,${encodeURIComponent(doc)}`;
 const MUSHROOM = picture(svg(24, 20, mushroom(BANNER)));
 const COIN = picture(svg(TILE, TILE, coin()));
-const SPARKLE = picture(svg(TILE, TILE, sparkle()));
+const TWINKLE = picture(svg(8, 8, twinkle()));
+/** Where a sparkle's twinkles show, in px from the coin's tile's bottom left, in the order they twinkle (toy.css staggers them). */
+const TWINKLES = [[-3, 10], [11, 12], [9, -2], [-1, 1]] as const;
 const LOOSE = { blue: picture(svg(TILE, TILE, block('blue'))), gold: picture(svg(TILE, TILE, block('gold'))), used: picture(svg(TILE, TILE, block('used'))) };
 /** How long a sparkle shows (toy.css's animation runs as long). */
 const SPARKLE_MS = 450;
+/** A rising mushroom's drawing starts at this scale, which fits it inside its block, and grows to its size as it comes out. */
+const RISE_SCALE = TILE / DRAW_W;
 
 /** The blocks drawn on their own, not in the level's picture: the floating row, and every `?` block, so each can be nudged or go dim. */
 const loose = (l: Level, col: number, row: number) => l.tiles[row]![col] !== 'empty' && (row === FLOAT_ROW || l.tiles[row]![col] === 'question');
@@ -46,6 +50,17 @@ function levelPicture(l: Level): string {
 const transformOf = (l: Level, b: Body) => `translate(${l.offset + b.x * TILE - (DRAW_W - BODY_W * TILE) / 2}px, ${-b.y * TILE}px)`;
 /** A rising mushroom is cut at its block's top, so it shows only as it comes out. */
 const clipOf = (b: Body) => (b.mode === 'rising' && b.riseTo !== undefined ? `inset(0 0 ${Math.max(0, (b.riseTo - b.y) * TILE)}px 0)` : 'none');
+/**
+ * A rising mushroom's drawing: it starts at RISE_SCALE, which fits it inside its block, and grows to its size as it comes out. Scaled at its
+ * foot, it is lifted so the part above the block's top is the same share of it as of the body, so it shows from the start of the rise and
+ * never comes out wider than it has grown. '' once it walks.
+ */
+const scaleOf = (b: Body) => {
+  if (b.mode !== 'rising' || b.riseTo === undefined) return '';
+  const out = Math.min(1, Math.max(0, 1 - (b.riseTo - b.y) / BODY_H));
+  const scale = RISE_SCALE + (1 - RISE_SCALE) * out;
+  return `translateY(${(-DRAW_H * (1 - out) * (1 - scale)).toFixed(2)}px) scale(${scale.toFixed(3)})`;
+};
 const key = (c: Cell) => `${c.col},${c.row}`;
 
 export default function FanSiteToy({ width, height, random, clear, level: given, world: initial }:
@@ -76,6 +91,9 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
       if (!el) continue;
       el.style.transform = transformOf(level, m.body);
       el.style.clipPath = clipOf(m.body);
+      /* The drawing, not the button, is scaled, so the cut at the block's top stays in the layer's px. */
+      const img = el.firstElementChild as HTMLElement | null;
+      if (img) img.style.transform = scaleOf(m.body);
       el.style.pointerEvents = pressable(m, room.current) ? 'auto' : 'none';
       el.style.opacity = m.body.mode === 'gone' ? '0' : '1';
     }
@@ -196,7 +214,7 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
         <button key={m.id} ref={(el) => { if (el) buttons.current.set(m.id, el); else buttons.current.delete(m.id); }} type="button" className="kb-toy-mushroom"
           aria-label="Mushroom" onClick={() => onPress(m.id)}
           style={{ width: DRAW_W, height: DRAW_H, transform: transformOf(level, m.body), clipPath: clipOf(m.body), pointerEvents: pressable(m, room.current) ? 'auto' : 'none' }}>
-          <img alt="" src={MUSHROOM} width={DRAW_W} height={DRAW_H} />
+          <img alt="" src={MUSHROOM} width={DRAW_W} height={DRAW_H} style={{ transform: scaleOf(m.body) }} />
         </button>
       ))}
       {blocks.map((b) => (
@@ -204,8 +222,10 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
           src={LOOSE[b.kind]} width={TILE} height={TILE} style={{ left: level.offset + b.col * TILE, bottom: b.row * TILE }} />
       ))}
       {sparkles.map((s) => (
-        <img key={s.id} className="kb-toy-sparkle" alt="" data-kb-col={s.cell.col} data-kb-row={s.cell.row} src={SPARKLE} width={TILE} height={TILE}
-          style={{ left: level.offset + s.cell.col * TILE, bottom: s.cell.row * TILE }} />
+        <span key={s.id} className="kb-toy-sparkle" data-kb-col={s.cell.col} data-kb-row={s.cell.row}
+          style={{ left: level.offset + s.cell.col * TILE, bottom: s.cell.row * TILE }}>
+          {TWINKLES.map(([x, y], i) => <img key={i} className="kb-toy-twinkle" alt="" src={TWINKLE} width={8} height={8} style={{ left: x, bottom: y }} />)}
+        </span>
       ))}
     </div>
   );

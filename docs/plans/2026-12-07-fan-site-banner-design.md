@@ -232,8 +232,8 @@ tiled look the owner asked for. At a desk the tile repeats about three times.
 sets 1em (of the tagline's size), since its name's navy edge (0.42em) runs below the name's own box.
 
 **Yellow blocks.** A `?` block bumped from below while lit goes dark: a dim blue, darker than the theme's blocks, so a
-lit block and a spent one are told apart at a glance. A new mushroom rises out of its top over 0.8 s, drawn behind the
-block and cut at its top, then walks away from the side the bumper came from (the owner's answer). It is a mushroom as
+lit block and a spent one are told apart at a glance. A new mushroom rises out of its top over 0.8 s, cut at the block's
+top and drawn small enough to fit inside it at first, growing to its size as it comes out (the owner, on the first build), then walks away from the side the bumper came from (the owner's answer). It is a mushroom as
 the first one is: a button named "Mushroom" in the tab order (the owner's answer), which jumps when pressed, turns at a
 wall, falls off ledges, and is not pressable in the air. A spent block bumped again only nudges.
 
@@ -249,7 +249,7 @@ wall, falls off ledges, and is not pressable in the air. A spent block bumped ag
 empty tile no more than two above a top a walker can stand on from the ground (the ground, a step, a column; not a
 floating row's top, which only a risen mushroom reaches), with every tile between empty, and never in the two tiles over a
 `?` block, where a mushroom rises. It is never drawn over the banner's own words or controls: the engine hands the toy
-their boxes (below). A moving mushroom that touches it collects it with a sparkle, and a new one appears on another such
+their boxes (below). A moving mushroom that touches it collects it with a sparkle (a few small twinkles round its tile that flash and fizzle out in turn, without turning, as in the classic games), and a new one appears on another such
 tile, as the food does in Snake. Nothing is counted (the owner's answer) and nothing is kept. Where no tile qualifies, no
 coin is drawn.
 
