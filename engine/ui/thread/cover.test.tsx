@@ -25,7 +25,7 @@ const rules = (key: string, extra: Partial<CardRules> = {}): CardRules => ({
 const here = path.dirname(fileURLToPath(import.meta.url));
 const instance: Instance = {
   ...testInstance,
-  cards: [...testInstance.cards, rules('cover-card', { lasts: { unit: 'day', count: 1 }, stack: 3 }), rules('slow-load', { lasts: { unit: 'day', count: 1 } }), rules('slow-fx', { lasts: { unit: 'day', count: 1 } }), rules('cover-b', { lasts: { unit: 'day', count: 1 } }), rules('bare', { lasts: { unit: 'day', count: 1 } }), rules('probe', { lasts: { unit: 'day', count: 1 } }), rules('folder', { lasts: { unit: 'day', count: 1 } }), rules('filler', { lasts: { unit: 'day', count: 1 } }), rules('releaser', { lasts: { unit: 'day', count: 1 } }), rules('slow', { lasts: { unit: 'day', count: 1 } })],
+  cards: [...testInstance.cards, rules('cover-card', { lasts: { unit: 'day', count: 1 }, stack: 3 }), rules('slow-load', { lasts: { unit: 'day', count: 1 } }), rules('slow-fx2', { lasts: { unit: 'day', count: 1 } }), rules('slow-fx', { lasts: { unit: 'day', count: 1 } }), rules('cover-b', { lasts: { unit: 'day', count: 1 } }), rules('bare', { lasts: { unit: 'day', count: 1 } }), rules('probe', { lasts: { unit: 'day', count: 1 } }), rules('folder', { lasts: { unit: 'day', count: 1 } }), rules('filler', { lasts: { unit: 'day', count: 1 } }), rules('releaser', { lasts: { unit: 'day', count: 1 } }), rules('slow', { lasts: { unit: 'day', count: 1 } })],
 };
 
 /* The cover says how many are shut and opens one; the effect says what it was given and shuts them all again. */
@@ -69,6 +69,12 @@ const BusyFx = ({ settling, children }: EffectProps) => {
   return <div data-testid="busy-fx"><button type="button" onClick={() => settling(false)}>fx done</button>{children}</div>;
 };
 const SlowEffect = lazy(() => new Promise<{ default: typeof BusyFx }>((resolve) => { landFx = () => resolve({ default: BusyFx }); }));
+let landFx2: () => void = () => {};
+const BusyFx2 = ({ settling, children }: EffectProps) => {
+  useEffect(() => { settling(true); }, [settling]);
+  return <div data-testid="busy-fx2"><button type="button" onClick={() => settling(false)}>fx2 done</button>{children}</div>;
+};
+const SlowEffect2 = lazy(() => new Promise<{ default: typeof BusyFx2 }>((resolve) => { landFx2 = () => resolve({ default: BusyFx2 }); }));
 const art = { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' };
 /* A Cover whose code has not loaded yet: it loads the first time a post wears it, as a card's cover does, and the test says when it lands. */
 let landSlow: () => void = () => {};
@@ -85,6 +91,7 @@ const cards: CardUi[] = [
   { key: 'releaser', art, describe: () => 'releaser', Effect: Probe, Cover: Releaser, coversRow: true },
   { key: 'slow', art, describe: () => 'slow', Effect: Probe, Cover: SlowCover, coversRow: true },
   { key: 'slow-load', art, describe: () => 'slow-load', Effect: Probe, Cover: LoadingCover, coversRow: true },
+  { key: 'slow-fx2', art, describe: () => 'slow-fx2', Effect: SlowEffect2 },
   { key: 'slow-fx', art, describe: () => 'slow-fx', Effect: SlowEffect },
   { key: 'busy', art, describe: () => 'busy', Effect: Probe, Cover: Busy, coversRow: true },
 ];
@@ -135,7 +142,7 @@ describe('a Cover says when it has settled', () => {
     expect(area(second)).toHaveAttribute('data-kb-settling');
     await act(async () => { landLoad(); });
     await waitFor(() => expect(within(second).getByTestId('cover')).toBeInTheDocument());
-    expect(area(second)).not.toHaveAttribute('data-kb-settling');
+    await waitFor(() => expect(area(second)).not.toHaveAttribute('data-kb-settling'));
   });
 
   test('while a card\'s Effect chunk loads the content area is busy, until the Effect has landed and said it is done', async () => {
@@ -148,6 +155,29 @@ describe('a Cover says when it has settled', () => {
     await within(second).findByTestId('busy-fx');
     expect(area(second)).toHaveAttribute('data-kb-settling');
     await userEvent.click(within(second).getByRole('button', { name: 'fx done' }));
+    expect(area(second)).not.toHaveAttribute('data-kb-settling');
+  });
+
+  test('the mark is never taken off between the Effect\'s fallback and the loaded Effect\'s first answer', async () => {
+    const w = world();
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'slow-fx2');
+    const seen: boolean[] = [];
+    let on = false;
+    let sampler: ReturnType<typeof setInterval> | undefined;
+    open(w);
+    const second = await screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
+    expect(area(second)).toHaveAttribute('data-kb-settling');
+    /* Looked at between every task: what a waiter sees, not what one flush of effects passes through. */
+    sampler = setInterval(() => { if (on || area(second).hasAttribute('data-kb-settling')) { on = true; seen.push(area(second).hasAttribute('data-kb-settling')); } }, 0);
+    /* Outside act: React flushes the loaded Effect's passive effects in a task of its own, as it does for a reader's page. */
+    landFx2();
+    await within(second).findByTestId('busy-fx2');
+    await act(async () => { await new Promise((done) => requestAnimationFrame(() => done(undefined))); });
+    expect(area(second)).toHaveAttribute('data-kb-settling');
+    clearInterval(sampler);
+    expect(seen.length).toBeGreaterThan(3);
+    expect(seen.includes(false), `the mark was off at some task between the fallback and the Effect's answer: ${seen.join('')}`).toBe(false);
+    await userEvent.click(within(second).getByRole('button', { name: 'fx2 done' }));
     expect(area(second)).not.toHaveAttribute('data-kb-settling');
   });
 
