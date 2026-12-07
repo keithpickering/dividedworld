@@ -5,24 +5,16 @@
  */
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import type { BannerToyLoader, BannerToyProps } from '../types.ts';
-import { seededRng } from '../shine/seeded.ts';
-
-/**
- * The toy's chance. The end-to-end build seeds it from the page's `?seed=` (a fixed seed when none is named), so a test sees the same
- * toy each run; a player's page seeds it fresh on each load.
- */
-function toyChance(): () => number {
-  if (import.meta.env.MODE === 'e2e') return seededRng(new URLSearchParams(globalThis.location?.search ?? '').get('seed') ?? 'kb-e2e');
-  const fresh = new Uint32Array(2);
-  globalThis.crypto.getRandomValues(fresh);
-  return seededRng(`${fresh[0]}.${fresh[1]}`);
-}
+import { seededRng } from '../chance.ts';
+import { useKayfa } from '../context.tsx';
 
 export function BannerToy({ load, onReady }: { readonly load: BannerToyLoader; readonly onReady: (ready: boolean) => void }) {
   const [Toy, setToy] = useState<ComponentType<BannerToyProps> | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const layer = useRef<HTMLDivElement>(null);
-  const random = useMemo(toyChance, []);
+  /* The toy's own stream, seeded once a mount from the context's chance: fresh on each load for a player, the same each run in the end-to-end build, which seeds the context from the page's address. */
+  const { chance } = useKayfa();
+  const random = useMemo(() => seededRng(String(chance.seed())), [chance]);
 
   useEffect(() => {
     let live = true;
