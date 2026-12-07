@@ -4,6 +4,7 @@ import { FLOOR_DEPTH, GIVE, INSET, K, roomHeightOf, Z_FRONT } from '../instances
 import { DENT_SCALE, dentHeight, dentShade, dentShape } from '../instances/divided-world/ui/steel-chair/dent.ts';
 import { pageViolations } from './axe.ts';
 import { settledPost } from './settled.ts';
+import { throttle } from './throttle.ts';
 import { watchPuff } from './puff-watch.ts';
 import { withSeeds } from './seeds.ts';
 import { FRAME_MOST_S, LID_SECONDS, NO_LID_BY_S } from './lid-watch.ts';
@@ -47,6 +48,7 @@ const ROOM_HEIGHT = roomHeightOf([]);
  * nested-area test): the nested content area takes the post's bend properties again.
  */
 test.use({ bypassCSP: true });
+test.beforeEach(({ page }) => throttle(page));
 
 const STORY = (name: string) => `/?fixture=boards&story=boards-25-steel-chair--${name}`;
 

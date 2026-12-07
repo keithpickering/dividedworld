@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { settledPost } from './settled.ts';
+import { throttle } from './throttle.ts';
 
 /**
  * Autocorrect's masking tape in a real browser, which jsdom cannot lay out (docs/plans/2026-11-11-autocorrect-tape-plan.md, Task 10),
@@ -48,6 +49,8 @@ const wordBoxes = (page: Page) => page.evaluate(() => {
 });
 
 const pieces = (page: Page) => page.locator('[data-kb-ac-piece]').count();
+
+test.beforeEach(({ page }) => throttle(page));
 
 test('a strip peeled by the keyboard (Shift with Enter) takes the pick and its width at the pace, and no word of the post moves', async ({ page }) => {
   await open(page, 'one-author', { width: 1440, height: 1120 });

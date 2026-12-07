@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
 import { settled } from './settled.ts';
+import { throttle } from './throttle.ts';
 
 /**
  * Below the Fold as a browser draws it (docs/plans/2026-11-11-below-the-fold-plan.md, Task 4; the row's bar is docs/plans/2026-11-13-fold-the-row-plan.md, Task 6): the folded post is the bar and none of
@@ -11,6 +12,7 @@ import { settled } from './settled.ts';
  * bar itself.
  */
 test.use({ bypassCSP: true });
+test.beforeEach(({ page }) => throttle(page));
 
 const STORY = (name: string) => `/?fixture=boards&story=boards-20-below-the-fold--${name}`;
 const axeSource = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');

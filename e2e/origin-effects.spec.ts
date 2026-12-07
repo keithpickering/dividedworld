@@ -7,6 +7,7 @@ import { watchPuff } from './puff-watch.ts';
 import { withSeeds } from './seeds.ts';
 import { borderBox, centerOf, padBox, SIDES, sampleHeads, slogTyped, type Rect } from './boxes.ts';
 import { settled, settledPost } from './settled.ts';
+import { throttle } from './throttle.ts';
 import { lockTheSet } from './tune-dial.ts';
 import { BODY_FLOOR, REDRAWN_SHARE, redrawn, type Sample } from './shine-share.ts';
 import { FRAME_MOST_S, LID_SECONDS, NO_LID_BY_S } from './lid-watch.ts';
@@ -41,6 +42,7 @@ const ROOM_HEIGHT = roomHeightOf([]);
  * engine/ui/spin/Spin.test.tsx's case 4 holds it.
  */
 test.use({ bypassCSP: true, viewport: { width: 1440, height: 1120 } });
+test.beforeEach(({ page }) => throttle(page));
 
 const STORY = (name: string) => `/?fixture=boards&story=boards-26-origin-effects--${name}`;
 const box = (page: Page) => page.getByRole('group', { name: 'Origin', exact: true });
@@ -1305,8 +1307,8 @@ for (const [name, size, kind] of ROW_STORIES) {
     await openBox(page, name);
     await poisonRow(page);
     const cover = await coverLanded(page, kind);
-    /* The cover is placed from a ResizeObserver: wait until it is the row's rect, within a pixel, then measure. */
-    await expect.poll(async () => { const rr = await borderBox(rowEl(page)); const cc = await borderBox(cover); return SIDES.every((k) => Math.abs(cc[k] - rr[k]) <= 1); }, { message: 'the cover has taken its place', timeout: 10_000 }).toBe(true);
+    /* The cover has landed; the box's content area says it is settling until the set has taken its place in the row (CoverProps.settling), and the row is read after that, not after a guess (#1425). */
+    await settledPost(page, area(page).first());
     const r = await borderBox(rowEl(page));
     const c = await borderBox(cover);
     const inside = await boxInside(page);
@@ -1404,9 +1406,10 @@ test('33. curtains-over-chair: the box is as tall a second after the curtain ope
   await openBox(page, 'curtains-over-chair');
   const cover = await coverLanded(page);
   await settled(page, { loops: true });
-  /* The shut box is measured once its height has held for a few frames. */
-  let h0 = -1;
-  await expect.poll(async () => { const b = await borderBox(box(page)); const h = b.bottom - b.top; const held = Math.abs(h - h0) < 0.5; h0 = h; return held; }, { message: 'the shut box has stopped growing', intervals: [100, 100, 100, 100, 250], timeout: 10_000 }).toBe(true);
+  /* The chair's effect is attached under the curtain, and says it is settling on the box's content area until the floor's room is made (decision 7); the shut box is read after that (#1421). */
+  await expect(page.locator('.kb-origin .dw-chair').first()).toBeAttached();
+  await settledPost(page, area(page).first());
+  const h0 = await borderBox(box(page)).then((b) => b.bottom - b.top);
   const m = await centerOf(area(page));
   await page.mouse.click(m.x, m.y);
   await expect(cover).toHaveCount(0, { timeout: 5000 });
