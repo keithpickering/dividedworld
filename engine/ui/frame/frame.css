@@ -192,6 +192,7 @@
 }
 
 .kb-tagline {
+  margin-top: var(--kb-tagline-gap);
   line-height: 1.2;
   color: var(--kb-tagline-fg);
   font-size: var(--kb-tagline-size);

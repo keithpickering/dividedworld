@@ -217,3 +217,48 @@ shadows. Drawn in Chromium, the navy came up against the red and the white showe
 So the white runs whole round every letter, with a thinner navy edge outside it. The widths are in em, so the phone's
 smaller name keeps the same proportions. The band is the engine's, and none by default. Under forced colors neither copy
 is drawn.
+
+## 11. More to do, 2026-12-07
+
+The owner, on the built toy: tile the hills as a real tiled background, part the name from the tagline, give the yellow
+blocks something to do, and, as a bonus, coins. The owner's answers to this section's four questions are written in.
+
+**Hills.** Section 2's two rows at widths that share no multiple are gone. The hills are one tile, 384px (24 of the
+ground's tiles) by 96px, holding both rows, repeated across the banner from its right edge as the ground is. A hill that
+crosses the tile's edge is drawn at both ends of it, so the seam is not seen; the repeat is, which is the early web's
+tiled look the owner asked for. At a desk the tile repeats about three times.
+
+**The tagline.** The engine gains `--kb-tagline-gap` (none by default), a space between the name and the tagline. Fan Site
+sets 1em (of the tagline's size), since its name's navy edge (0.42em) runs below the name's own box.
+
+**Yellow blocks.** A `?` block bumped from below while lit goes dark: a dim blue, darker than the theme's blocks, so a
+lit block and a spent one are told apart at a glance. A new mushroom rises out of its top over 0.8 s, cut at the block's
+top and drawn small enough to fit inside it at first, growing to its size as it comes out (the owner, on the first build), then walks away from the side the bumper came from (the owner's answer). It is a mushroom as
+the first one is: a button named "Mushroom" in the tab order (the owner's answer), which jumps when pressed, turns at a
+wall, falls off ledges, and is not pressable in the air. A spent block bumped again only nudges.
+
+- **Mushrooms meet.** Two mushrooms whose boxes overlap while moving toward each other both turn; one standing still
+  stays, and the other turns. They pass through each other up and down, and two that already overlap and move apart are
+  left to part, so none is ever caught turning in place.
+- **A pit.** The first mushroom comes back where it started, as before. One that rose from a block is gone, and the block
+  it rose from lights again (the owner's answer), so it can be brought out again. While a gone mushroom's button had
+  focus, focus goes to the first mushroom.
+- **Bounded.** There are never more mushrooms than the level has `?` blocks, plus the first.
+
+**Coins.** Once a mushroom first walks, after a beat of 1 s a spinning coin appears on a tile a mushroom can reach: an
+empty tile no more than two above a top a walker can stand on from the ground (the ground, a step, a column; not a
+floating row's top, which only a risen mushroom reaches), with every tile between empty, and never in the two tiles over a
+`?` block, where a mushroom rises. It is never drawn over the banner's own words or controls: the engine hands the toy
+their boxes (below). A moving mushroom that touches it collects it with a sparkle (a few small twinkles round its tile that flash and fizzle out in turn, without turning, as in the classic games), and a new one appears on another such
+tile, as the food does in Snake. Nothing is counted (the owner's answer) and nothing is kept. Where no tile qualifies, no
+coin is drawn.
+
+**What the engine hands the toy, again.** `BannerToyProps` gains `clear`: the boxes, in the layer's pixels, of the
+banner's own content (each child of the banner but the toy's layer, with a size), measured as the layer is. The toy keeps
+coins out of them, and a mushroom takes presses only while it stands or walks and its drawing overlaps none of them. This
+replaces the rule that kept the search box safe by the mushroom being in the air: a mushroom risen onto a floating row
+walks at the search box's height at a desk and the Boards button's on a phone, and must not catch their presses. The rule is about where a press lands, so it holds pointer presses only: a mushroom keeps its place in the tab order and Enter or Space presses it wherever it is drawn, which is the keyboard's way to it. The
+engine still names no game: the boxes are its own banner's.
+
+**Masks and ways out.** Nothing here reads or sends anything; every state ends by itself or by a press (a dark block by
+its mushroom's fall, a coin by a touch, a new width resetting everything as before; focus on a risen mushroom that goes, by a pit or a new width, moves to the first).

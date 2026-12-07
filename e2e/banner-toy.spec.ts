@@ -85,6 +85,58 @@ for (const [name, size] of [['desk', { width: 1440, height: 900 }], ['phone', { 
   });
 }
 
+/** Walks the first mushroom and jumps it under the first lit ? block it passes beneath; true once it has. */
+async function bumpQuestion(page: Page): Promise<boolean> {
+  await mushroom(page).first().click();
+  for (let i = 0; i < 400; i++) {
+    const under = await page.evaluate(() => {
+      const m = document.querySelector('.kb-toy-mushroom')!.getBoundingClientRect();
+      const mid = m.x + m.width / 2;
+      return [...document.querySelectorAll<HTMLImageElement>('.kb-toy-float:not([data-kb-spent])')]
+        .some((f) => /ffd21a/iu.test(decodeURIComponent(f.src)) && mid > f.getBoundingClientRect().x + 2 && mid < f.getBoundingClientRect().right - 2);
+    });
+    if (under) { await mushroom(page).first().click({ force: true }); return true; }
+    await page.waitForTimeout(10);
+  }
+  return false;
+}
+/** The boxes of the banner's own content: every child of the banner but the toy's layer, with a size. */
+const content = (page: Page) => page.locator('.kb-banner').evaluate((b) => [...b.children].filter((c) => !c.classList.contains('kb-banner-toy'))
+  .map((c) => c.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0).map((r) => ({ x: r.x, y: r.y, width: r.width, height: r.height })));
+type Box = { x: number; y: number; width: number; height: number };
+const meets = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+for (const [name, size] of [['desk', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]] as const) {
+  test.describe(`${name}, blocks and coins (design, section 11)`, () => {
+    test.use({ reducedMotion: 'no-preference' });
+
+    test('a ? block bumped from below goes dim and a second mushroom rises out of it; no mushroom takes a press over the banner\'s content', async ({ page }) => {
+      await fanSite(page, size);
+      expect(await bumpQuestion(page), 'it passed under a ? block').toBe(true);
+      await expect(mushroom(page)).toHaveCount(2);
+      await expect(page.locator('.kb-toy-float[data-kb-spent]')).toHaveCount(1);
+      const boxes = await content(page);
+      for (let i = 0; i < 120; i++) {
+        const all = await page.locator('.kb-toy-mushroom').evaluateAll((ms) => ms.map((m) => {
+          const r = m.getBoundingClientRect();
+          return { x: r.x, y: r.y, width: r.width, height: r.height, events: getComputedStyle(m).pointerEvents };
+        }));
+        for (const m of all) if (boxes.some((b) => meets(m, b))) expect(m.events, 'over the banner\'s content').toBe('none');
+        await page.waitForTimeout(16);
+      }
+    });
+
+    test('a coin appears once a mushroom walks, over none of the banner\'s content', async ({ page }) => {
+      await fanSite(page, size);
+      await expect(page.locator('.kb-toy-coin')).toHaveCount(0);
+      await mushroom(page).first().click();
+      await expect(page.locator('.kb-toy-coin')).toHaveCount(1, { timeout: 3000 });
+      const coin = (await page.locator('.kb-toy-coin').boundingBox())!;
+      for (const b of await content(page)) expect(meets(coin, b), 'the coin clear of the banner\'s content').toBe(false);
+    });
+  });
+}
+
 for (const [name, size] of [['desk', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]] as const) {
   test.describe(`${name}, with motion reduced`, () => {
     test.use({ reducedMotion: 'reduce' });

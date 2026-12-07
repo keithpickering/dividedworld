@@ -7,9 +7,9 @@
  * tile (col, row) fills [col, col + 1] across and [row, row + 1] up. Pure: no DOM, no clock; the caller hands each frame's seconds.
  */
 import { solid, type Level } from './level.ts';
-import { BODY_H, BODY_W, GRAVITY, JUMP, MAX_STEPS, RESPAWN_MS, STEP, WALK } from './numbers.ts';
+import { BODY_H, BODY_W, GRAVITY, JUMP, MAX_STEPS, RESPAWN_MS, RISE_MS, STEP, WALK } from './numbers.ts';
 
-export type Mode = 'standing' | 'walking' | 'jumping' | 'falling' | 'gone';
+export type Mode = 'standing' | 'walking' | 'jumping' | 'falling' | 'gone' | 'rising';
 export interface Body {
   readonly x: number;
   readonly y: number;
@@ -20,6 +20,9 @@ export interface Body {
   readonly goneMs: number;
   /** Real time not yet stepped, under one STEP. */
   readonly acc: number;
+  /** While rising out of a block: the height its foot stops at (the block's top), and the speed across it walks off at. */
+  readonly riseTo?: number;
+  readonly riseVx?: number;
 }
 export interface Bump { readonly col: number; readonly row: number }
 
@@ -29,6 +32,14 @@ const E = 1e-6;
 /** The mushroom standing where the level starts it. */
 export function start(l: Level): Body {
   return { x: l.start.x, y: 1, vx: 0, vy: 0, mode: 'standing', goneMs: 0, acc: 0 };
+}
+
+/**
+ * A mushroom rising out of the block at `cell` (design, section 11): its top starts at the block's top, so it shows only as it rises
+ * (the drawing cuts it there), and it walks off at `vx` once its foot is on the block's top. It touches nothing while it rises.
+ */
+export function rise(cell: { readonly col: number; readonly row: number }, vx: number): Body {
+  return { x: cell.col + 0.5 - BODY_W / 2, y: cell.row + 1 - BODY_H, vx: 0, vy: 0, mode: 'rising', goneMs: 0, acc: 0, riseTo: cell.row + 1, riseVx: vx };
 }
 
 /** A press: standing, it walks away from the nearer edge; walking, it jumps; in the air or gone, nothing. */
@@ -51,7 +62,13 @@ function cols(x0: number, x1: number): number[] {
 const rows = cols;
 
 /** One fixed step. */
-function tick(b: Body, l: Level): { body: Body; bumped: Bump | null } {
+export function tick(b: Body, l: Level): { body: Body; bumped: Bump | null } {
+  if (b.mode === 'rising') {
+    const y = b.y + (BODY_H / (RISE_MS / 1000)) * STEP;
+    const to = b.riseTo ?? y;
+    if (y < to - E) return { body: { ...b, y }, bumped: null };
+    return { body: { x: b.x, y: to, vx: b.riseVx ?? 0, vy: 0, mode: 'walking', goneMs: 0, acc: b.acc }, bumped: null };
+  }
   if (b.mode === 'gone') {
     const goneMs = b.goneMs + STEP * 1000;
     return { body: goneMs >= RESPAWN_MS ? start(l) : { ...b, goneMs }, bumped: null };
