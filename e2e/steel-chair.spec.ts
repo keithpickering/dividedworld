@@ -1463,9 +1463,10 @@ test('extinguisher: a pointer swept across the puff leaves the words under its p
   /* Few, long moves: a page busy painting the puff takes a frame to hear each one, so each costs the fade time. */
   for (let i = 1; i <= 6; i++) await page.mouse.move(x0 + i * 50, y);
   const read = await puffAlphasAt(page, y, [pathX, controlX]);
-  /* A puff that ended during the sweep cannot judge it either way: that is said, and never counted as a pass (the `noclear` poison's puff ends too). */
+  /* A puff that ended during the sweep, or faded too far at the control, cannot judge it either way: that is said, and never counted as a pass. */
   if (read === null) throw new Error('the puff ended before the sweep could be judged: rerun under less load');
   const [swept, control] = read as [number, number];
+  if (control < 40) throw new Error(`the puff had faded to ${control.toFixed(0)} of 255 at the control before the sweep could be judged: rerun under less load`);
   console.log(`puff sweep: the swept point ${swept.toFixed(0)}, the unswept control ${control.toFixed(0)}, of 255, read in one moment`);
   expect(swept, 'the point the pointer swept is under half the unswept control').toBeLessThan(control * 0.5);
 });
