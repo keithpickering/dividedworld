@@ -301,6 +301,18 @@ export interface EffectProps {
    * say it again with a new cover when `version` changes. The engine clears it when the effect is gone. Call it from a passive effect (`useEffect`).
    */
   readonly obscure: (cover: Obscured | null) => void;
+  /**
+   * Say that this effect is still moving the post's layout or its words (`true`), or has stopped (`false`): the room it is still making, a canvas not yet given its first size, a physics body
+   * not yet asleep, an unfold, a first draw, a cover not yet in its place. While any card on the post says busy, the engine marks the post's content area `data-kb-settling`, which the tests
+   * wait on (e2e/settled.ts) instead of guessing a pause. A decoration that loops for as long as it is up (smoke drifting, a ring pulsing) says not busy once its layout is final; a timed
+   * life that ends on its own, like a puff, is not settling. Bound to this post and this card by the engine, stable for the pair, so an effect may list it in its dependencies; the engine
+   * clears it when the effect is gone. An effect that says busy must reach `false` on every path (a cover that shuts, reduced motion, a moment), or the tests that wait on it time out.
+   * Call it from a passive effect (`useEffect`). Saying it re-renders nothing.
+   *
+   * The sibling marker is `data-kb-obstacle`: an effect puts it on the root of anything it draws over the forum that holds controls of its own (a menu, a dialog, a panel), so the e2e
+   * accessibility pass judges those on their own terms and the forum's without them.
+   */
+  readonly settling: (busy: boolean) => void;
   /** The reader has met this card's effect (the first-time callout). */
   readonly met: () => void;
   /**

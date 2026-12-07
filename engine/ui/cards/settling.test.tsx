@@ -1,0 +1,83 @@
+/**
+ * The settling store (settling.ts): which of a post's cards are busy, and the mark on the content area it is drawn in. The store is pure; `markArea` is the one place that sets an attribute.
+ */
+import { describe, expect, test, vi } from 'vitest';
+import { createSettling, markArea, SETTLING_MARK } from './settling.ts';
+
+describe('the store', () => {
+  test('no card busy: not busy', () => {
+    expect(createSettling().busy()).toBe(false);
+  });
+
+  test('one busy is busy; two busy then one done is still busy; both done is not', () => {
+    const s = createSettling();
+    s.set('a', true); s.set('b', true);
+    expect(s.busy()).toBe(true);
+    s.set('a', false);
+    expect(s.busy()).toBe(true);
+    s.set('b', false);
+    expect(s.busy()).toBe(false);
+  });
+
+  test('tells listeners only when busy() changes: the same answer again, and a second card busy, are no change', () => {
+    const s = createSettling();
+    const heard = vi.fn();
+    s.subscribe(heard);
+    s.set('a', true); s.set('a', true); s.set('b', true);
+    expect(heard).toHaveBeenCalledTimes(1);
+    s.set('a', false); s.set('b', false); s.set('b', false);
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+
+  test('a card that says done without ever saying busy is no change', () => {
+    const s = createSettling();
+    const heard = vi.fn();
+    s.subscribe(heard);
+    s.set('a', false);
+    expect(heard).not.toHaveBeenCalled();
+  });
+});
+
+describe('markArea', () => {
+  test('the area carries the mark while the store is busy, and not otherwise', () => {
+    const area = document.createElement('div');
+    const s = createSettling();
+    const stop = markArea(area, s);
+    expect(area.hasAttribute(SETTLING_MARK)).toBe(false);
+    s.set('a', true);
+    expect(area.hasAttribute(SETTLING_MARK)).toBe(true);
+    s.set('a', false);
+    expect(area.hasAttribute(SETTLING_MARK)).toBe(false);
+    stop();
+  });
+
+  test('a store busy before the area is marked marks it at once', () => {
+    const area = document.createElement('div');
+    const s = createSettling();
+    s.set('a', true);
+    markArea(area, s);
+    expect(area.hasAttribute(SETTLING_MARK)).toBe(true);
+  });
+
+  test('two stores on one area: marked while either is busy', () => {
+    const area = document.createElement('div');
+    const post = createSettling(); const moment = createSettling();
+    markArea(area, post); markArea(area, moment);
+    post.set('a', true); moment.set('b', true);
+    post.set('a', false);
+    expect(area.hasAttribute(SETTLING_MARK)).toBe(true);
+    moment.set('b', false);
+    expect(area.hasAttribute(SETTLING_MARK)).toBe(false);
+  });
+
+  test('stopping while busy clears this store\'s part of the mark, and the store no longer moves it', () => {
+    const area = document.createElement('div');
+    const s = createSettling();
+    const stop = markArea(area, s);
+    s.set('a', true);
+    stop();
+    expect(area.hasAttribute(SETTLING_MARK)).toBe(false);
+    s.set('b', true);
+    expect(area.hasAttribute(SETTLING_MARK)).toBe(false);
+  });
+});

@@ -14,7 +14,7 @@ import { setSetWords } from './status.ts';
 const play: CardPlay = { id: 'play-9', card: 'tune-it-out', layer: 1, caster: 'c2', message: '', config: {}, playedAt: '2026-11-28T10:00:00.000Z', post: 'p1' };
 const props = (over: Partial<EffectProps> = {}): EffectProps => ({
   covered: false, post: { id: 'p1' } as never, plays: [play], states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false, moment: null,
-  show: () => {}, obscure: () => {}, met: () => {}, holdScreen: () => {}, ink: NO_INK, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
+  show: () => {}, settling: () => {}, obscure: () => {}, met: () => {}, holdScreen: () => {}, ink: NO_INK, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
   children: <p>the words</p>, ...over,
 });
 const row = (shut: number) => ({ shut, total: 1, open: vi.fn(), encore: vi.fn() });

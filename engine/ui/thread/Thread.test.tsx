@@ -1362,6 +1362,25 @@ describe('a card\'s effect on a post', () => {
     expect(within(post(1)).queryByTestId('fx-whoops')).toBeNull();
   });
 
+  test('a busy effect marks the post\'s bordered body, .kb-act-main, and nothing inside it', async () => {
+    const w = world(3);
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'whoops', { message: 'oops' });
+    let say!: (busy: boolean) => void;
+    const busy: CardUi = { ...fx('whoops'), Effect: ({ settling, children }) => { say = settling; return <div data-testid="fx-whoops">{children}</div>; } };
+    openWith(w, [busy]);
+    const second = await screen.findByRole('article', { name: /^Post 2 /u });
+    const body = second.querySelector<HTMLElement>('.kb-act-main')!;
+    await within(second).findByTestId('fx-whoops');
+    expect(body).not.toHaveAttribute('data-kb-settling');
+    act(() => say(true));
+    expect(body).toHaveAttribute('data-kb-settling');
+    expect(second.querySelectorAll('[data-kb-settling]')).toHaveLength(1);
+    expect(within(second).getByTestId('fx-whoops')).not.toHaveAttribute('data-kb-settling');
+    expect(second.querySelector('[data-kb-words-box]')).not.toHaveAttribute('data-kb-settling');
+    act(() => say(false));
+    expect(body).not.toHaveAttribute('data-kb-settling');
+  });
+
   test('each played card\'s effect wraps the one played before it, in play order, the latest outermost', async () => {
     const w = world(2);
     w.fake.seed.card(w.spritey, w.ids[1]!, 'stick-around', { message: 'first' });

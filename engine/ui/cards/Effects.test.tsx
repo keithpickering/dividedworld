@@ -894,3 +894,115 @@ describe('an effect is given the post\'s counts (EffectProps.tally)', () => {
     expect(seen.tally).toBeNull();
   });
 });
+
+/*
+ * An effect says when it has settled (EffectProps.settling; settling.ts): while any card on a post is busy its content area carries `data-kb-settling`, set from the store's subscription,
+ * so a busy change re-renders no effect. The cards are the engine's own test cards.
+ */
+describe('settling marks the content area', () => {
+  type Say = (busy: boolean) => void;
+  const said: Record<string, Say> = {};
+  const renders: Record<string, number> = {};
+  const seenSettling: Record<string, Set<unknown>> = {};
+  /* An effect that hands its `settling` to the test, and counts its renders. */
+  const busyCard = (key: string): CardUi => ui(key, {
+    Effect: ({ settling, children }: EffectProps) => {
+      renders[key] = (renders[key] ?? 0) + 1;
+      (seenSettling[key] ??= new Set()).add(settling);
+      said[key] = settling;
+      return <div data-kb-wrap={key}>{children}</div>;
+    },
+  });
+  const reset = () => { for (const o of [said, renders, seenSettling] as Record<string, unknown>[]) for (const k of Object.keys(o)) delete o[k]; };
+  const area = (c: HTMLElement) => c.querySelector<HTMLElement>('[data-kb-content-area]')!;
+  const live = (cards: CardUi[], played: string[]) => {
+    reset();
+    const kayfa = kayfaOf(cards);
+    const store = createPlays();
+    store.add(played.map((c, i) => play(c, i + 1)));
+    const mount = (_list: string[]) => {
+      return <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><div className="kb-act-main" data-kb-content-area><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>hi</span></PostEffects></div></PlayerProvider></KayfaProvider>;
+    };
+    return { view: render(mount(played)), store, kayfa, mount };
+  };
+
+  test('no card busy: no mark', () => {
+    const { view } = live([busyCard('one')], ['one']);
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
+  });
+
+  test('one busy marks the area, on the bordered content area\'s own element and not the words\' box', () => {
+    const { view } = live([busyCard('one')], ['one']);
+    act(() => said['one']!(true));
+    expect(area(view.container)).toHaveAttribute('data-kb-settling');
+    expect(area(view.container).classList.contains('kb-act-main')).toBe(true);
+    expect(view.container.querySelector('[data-kb-words-box]')).not.toHaveAttribute('data-kb-settling');
+    expect(view.container.querySelectorAll('[data-kb-settling]')).toHaveLength(1);
+    act(() => said['one']!(false));
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
+  });
+
+  test('two busy then one done keeps it marked', () => {
+    const { view } = live([busyCard('one'), busyCard('two')], ['one', 'two']);
+    act(() => { said['one']!(true); said['two']!(true); });
+    act(() => said['one']!(false));
+    expect(area(view.container)).toHaveAttribute('data-kb-settling');
+    act(() => said['two']!(false));
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
+  });
+
+  test('an effect that unmounts while busy clears its mark', () => {
+    reset();
+    const kayfa = kayfaOf([busyCard('one')]);
+    const store = createPlays();
+    store.add([play('one', 1)]);
+    const tree = (shown: boolean) => <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><div data-kb-content-area>{shown && <PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>hi</span></PostEffects>}</div></PlayerProvider></KayfaProvider>;
+    const view = render(tree(true));
+    act(() => said['one']!(true));
+    expect(area(view.container)).toHaveAttribute('data-kb-settling');
+    view.rerender(tree(false));
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
+  });
+
+  test('settling is the same function across renders for the same post and card', () => {
+    const { view, mount } = live([busyCard('one')], ['one']);
+    view.rerender(mount(['one']));
+    view.rerender(mount(['one']));
+    expect(seenSettling['one']!.size).toBe(1);
+  });
+
+  test('a busy change re-renders no effect', () => {
+    const { view } = live([busyCard('one'), busyCard('two')], ['one', 'two']);
+    const before = { ...renders };
+    act(() => { said['one']!(true); said['two']!(true); });
+    act(() => { said['one']!(false); said['two']!(false); });
+    expect(renders).toEqual(before);
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
+  });
+
+  test('in a moment it works as it does live', () => {
+    reset();
+    const kayfa = kayfaOf([busyCard('one')]);
+    const moment: PlayMoment = { version: words, layers: [{ act: play('one', 1), state: null }], above: [], recorded: true, at: play('one', 1).createdAt };
+    const view = render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><div data-kb-content-area><MomentEffects moment={moment} place="thread" nameOf={() => 'x'} onView={() => {}}><span data-kb-words>hi</span></MomentEffects></div></CalloutProvider></KayfaProvider>);
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
+    act(() => said['one']!(true));
+    expect(area(view.container)).toHaveAttribute('data-kb-settling');
+    const before = renders['one'];
+    act(() => said['one']!(false));
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
+    expect(renders['one']).toBe(before);
+    view.unmount();
+  });
+
+  test('in a History version it works as it does live', () => {
+    reset();
+    const kayfa = kayfaOf([busyCard('one')]);
+    const plays = [playOf(play('one', 1))!];
+    const view = render(<KayfaProvider value={kayfa}><div data-kb-content-area><VersionEffects post={words} version="v1" plays={plays} written={new Map([[plays[0]!.id, { text: 'x' }]])}><span data-kb-words>hi</span></VersionEffects></div></KayfaProvider>);
+    act(() => said['one']!(true));
+    expect(area(view.container)).toHaveAttribute('data-kb-settling');
+    act(() => said['one']!(false));
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
+  });
+});
