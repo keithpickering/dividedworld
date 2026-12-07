@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { obstacleViolations, pageViolations } from './axe.ts';
+import { obstacleCount, obstacleViolations, pageViolations } from './axe.ts';
 
 /**
  * The self-test of e2e/axe.ts's two passes (deterministic end-to-end plan, Task 10; design section 3). The story (e2e/axe-obstacle.board.stories.tsx) puts a 16 px button 2 px beside the
@@ -31,23 +31,35 @@ test('unmarked, the forum\'s pass fails on target size', async ({ page }) => {
 
 test('marked, the forum\'s pass is clean', async ({ page }) => {
   await open(page, '&crowd&mark');
+  expect(await obstacleCount(page), 'the story marks its button').toBeGreaterThan(0);
   expect(await pageViolations(page)).toEqual([]);
 });
 
 test('marked with no accessible name, the obstacles\' pass fails', async ({ page }) => {
   await open(page, '&crowd&mark');
+  expect(await obstacleCount(page), 'the story marks its button').toBeGreaterThan(0);
   expect((await obstacleViolations(page)).join('\n')).toContain('button-name');
 });
 
 test('marked and named, the obstacles\' pass is clean (target size is its cost)', async ({ page }) => {
   await open(page, '&crowd&mark&name');
+  expect(await obstacleCount(page), 'the story marks its button').toBeGreaterThan(0);
   expect(await obstacleViolations(page)).toEqual([]);
   expect(await pageViolations(page)).toEqual([]);
 });
 
 test('an obstacle that pushes the forum aside is judged with the push in place', async ({ page }) => {
   await open(page, '&crowd&push');
+  expect(await obstacleCount(page), 'the story marks its spacer').toBeGreaterThan(0);
   const found = (await pageViolations(page)).filter((v) => v.startsWith('target-size')).join('\n');
   expect(found, 'the forum button the marked spacer pushed beside the permalink is found').toContain('e2e-pushed');
   expect(await obstacleViolations(page)).toEqual([]);
+});
+
+test('the forum\'s pass leaves the obstacle visible, so the obstacles\' pass after it still judges it', async ({ page }) => {
+  await open(page, '&crowd&mark');
+  expect(await obstacleCount(page), 'the story marks its button').toBeGreaterThan(0);
+  await pageViolations(page);
+  await expect(page.locator('.e2e-small'), 'pass 1 hid it only for its own run').toBeVisible();
+  expect((await obstacleViolations(page)).join('\n')).toContain('button-name');
 });

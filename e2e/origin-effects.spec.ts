@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fogAlpha } from '../instances/divided-world/ui/hot-box/smoke.ts';
 import { FLOOR_DEPTH, roomHeightOf } from '../instances/divided-world/ui/steel-chair/chair.ts';
 import { inflateSync } from 'node:zlib';
-import { pageViolations } from './axe.ts';
+import { violations } from './axe.ts';
 import { watchPuff } from './puff-watch.ts';
 import { withSeeds } from './seeds.ts';
 import { borderBox, centerOf, padBox, SIDES, sampleHeads, slogTyped, type Rect } from './boxes.ts';
@@ -978,7 +978,7 @@ test('18. after the box changes from 1440 to 390 wide, the layers fill the area 
 for (const name of ['chair-landed', 'chair-landed-phone'] as const) {
   test(`19. axe finds nothing on ${name}`, async ({ page }) => {
     await openChairAt(page, name, name === 'chair-landed' ? { width: 1440, height: 1120 } : { width: 390, height: 844 });
-    expect(await pageViolations(page)).toEqual([]);
+    expect(await violations(page)).toEqual([]);
   });
 }
 

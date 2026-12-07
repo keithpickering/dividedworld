@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { obstacleCount, obstacleViolations, pageViolations } from './axe.ts';
+import { obstacleCount, obstacleViolations, pageViolations, violations } from './axe.ts';
 import type { E2eWindow } from './glass-screens.ts';
 import { settled } from './settled.ts';
 import { borderBox, frames, sampleHeads, slogTyped } from './boxes.ts';
@@ -1211,11 +1211,11 @@ test.describe('Present For You, what it holds', () => {
     await plant(page, 'gift-axe', () => { const r = document.createElement('input'); r.type = 'radio'; document.querySelector('.dw-present-form')!.append(r); }, undefined);
     await settled(page, { loops: true });
     await shot(page, '5-wrap-form', dialog);
-    expect(await pageViolations(page), 'the form has no violation, its hand open').toEqual([]);
+    expect(await violations(page), 'the form has no violation, its hand open').toEqual([]);
     await wardrobe.click();
     await expect(dialog.getByRole('tabpanel').getByRole('radio', { name: 'Baseball Cap' })).toHaveCount(1);
     await settled(page, { loops: true });
-    expect(await pageViolations(page), 'the form has no violation, its wardrobe open').toEqual([]);
+    expect(await violations(page), 'the form has no violation, its wardrobe open').toEqual([]);
   });
 
   /**
@@ -1335,7 +1335,7 @@ test('axe finds nothing on a page with Present For You', async ({ page }) => {
   await expect(article(page).locator('.dw-present')).toBeVisible();
   await plant(page, 'axe', () => { const b = document.createElement('button'); b.style.cssText = 'width:44px;height:44px'; document.querySelector('main')!.append(b); }, undefined);
   await settled(page, { loops: true });
-  expect(await pageViolations(page)).toEqual([]);
+  expect(await violations(page)).toEqual([]);
 });
 
 /* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ You Were Saying? */
