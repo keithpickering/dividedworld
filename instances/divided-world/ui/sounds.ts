@@ -140,7 +140,7 @@ const WHOOPS_GOOP_LEVEL = 0.4;
 const WHOOPS_SPLAT_LEVEL = 0.6;
 
 /**
- * Fan Site's banner toy (docs/plans/2026-12-07-fan-site-banner-design.md, sections 12 and 13): sounds the board itself makes, apart from the game, so they are on the
+ * Fan Site's banner toy (docs/plans/2026-12-07-fan-site-banner-design.md, sections 12 to 14): sounds the board itself makes, apart from the game, so they are on the
  * interface bus, captioned only while they sound (the owner, 2026-12-07). The bump and the coin are shorter than the 400 ms loudness gate, so they measure
  * -70 LUFS and gainOf brings them up by their peak alone; looped ten times they measure -13.5 and -8.3 LUFS, and these levels bring that to TARGET_LUFS.
  */
@@ -213,6 +213,8 @@ export const sounds: SoundsUi = Object.freeze({
     slot('banner-toy.rise', 'banner-toy-rise.mp3', bannerToyRise, 'Mushroom rises', 'var(--kb-sweet)', { bus: 'interface' }),
     slot('banner-toy.coin', 'banner-toy-coin.mp3', bannerToyCoin, 'Coin chimes', 'var(--kb-sweet)', { bus: 'interface', level: BANNER_TOY_COIN_LEVEL }),
     slot('banner-toy.bounce', 'banner-toy-bounce.mp3', bannerToyBounce, 'Mushroom bounces', 'var(--kb-sweet)', { bus: 'interface' }),
+    /* The game over (section 14): Laugh Track's chip boo, on the interface bus with the toy's others, until a sound of its own (the owner, 2026-12-07). */
+    slot('banner-toy.over', 'chip/chip-boo.wav', chipBoo, 'Game over: the crowd boos', 'var(--kb-salty)', { bus: 'interface', level: 0.8 }),
     made('tuneItOut.hiss', hissBytes, '[static hiss]', 0.5),
     made('tuneItOut.bars', barsBytes, '[color bars: a steady tone]', 0.35),
     made('tuneItOut.card', cardBytes, '[test card: a beep every second]', 0.3),

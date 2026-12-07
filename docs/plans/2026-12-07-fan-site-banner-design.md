@@ -312,3 +312,36 @@ Nothing here reads or sends anything, and every new state ends by itself within 
 four. It is `banner-toy-bounce.mp3`, cut at an MP3 frame at 0.74 s, where its tail has faded below -55 dB, without
 re-encoding, and listed in `sounds.json` like the rest. It is an interface sound like the toy's others, captioned
 "Mushroom bounces", and at 0.74 s it is long enough for the loudness meter, so it needs no level of its own. A bounce plays it and never the jump.
+
+## 14. A minigame: a coin count and a game over, 2026-12-07
+
+The owner found the toy fun enough to make it a small game with a few rules: coins are counted, coins go higher as the
+game goes on, and the game can be lost. This reverses section 8's answer that nothing is counted. The count lives on
+the page alone: nothing is sent or kept, and a reload, a new width or a game over starts it again.
+
+- **The count.** The world counts the coins collected this game. At the first coin a counter appears in the banner's
+  top-right corner: a still coin and "×1", lettered white on the banner's dark sky (a contrast well over 4.5:1, since,
+  unlike the name and tagline, it is information). It sits above the search box at a desk and above Boards on a phone,
+  is kept clear of the banner's content as the coins are, and coins are never placed under it. For a screen reader it is
+  a polite status, "Coins: 3"; coins come seldom enough that announcing each is not chatter. It is empty, and shows
+  nothing, while the count is 0.
+- **Higher coins.** The first three coins of a game (`EASY_COINS`) are placed as before: within a plain jump of a top a
+  walker reaches from the ground. From the fourth on, a coin may be on any empty tile in open sky over a solid top (the
+  ground, a step, a column or a floating row; never over a pit), up to the banner's top, every such tile equally likely
+  (the owner's answer). All of them are reachable: a bounce off a walking mushroom reaches about four tiles up, one off
+  a jumping mushroom past the banner's top (section 13). A high coin never strands a lone mushroom: a lone one can
+  always bump a lit block for a partner, since every block's mushroom that falls lights it again.
+- **Game over.** The game is lost the moment no mushroom is on the banner: every one gone to a pit, none standing,
+  walking, in the air, rising or perched. The count goes back to 0 and the counter goes. A coin placed high for the
+  lost game moves to an easy tile, since the new game's first coins are easy. Every block is lit by then, since each
+  block's mushroom has fallen. Game over plays Laugh Track's chiptune boo (the owner's choice, until a sound of its
+  own), on the interface bus with the toy's other sounds.
+- **The first mushroom's return.** It still comes back where it started, 0.7 s after a pit. While any other mushroom
+  is on the banner it comes back already walking, away from the nearer edge as a first press sends it, so it needs
+  looking after like the rest; a waiting, standing first mushroom was a life no pit could take, and a game could never
+  be lost while it waited. After a game over it comes back standing, as the page starts, so a new game waits for a
+  press. Rising from a free block instead was weighed and set aside: once every block is dark there is no free block,
+  and the first mushroom would wait for one, unseen.
+
+**Masks and ways out.** Nothing here reads or sends anything. A game over ends itself: the first mushroom is back
+within 0.7 s, standing, and a press starts the next game.

@@ -1668,6 +1668,7 @@ describe('Divided World\'s sounds', () => {
     { key: 'banner-toy.rise', file: 'banner-toy-rise.mp3', caption: 'Mushroom rises', ink: 'var(--kb-sweet)' },
     { key: 'banner-toy.coin', file: 'banner-toy-coin.mp3', caption: 'Coin chimes', ink: 'var(--kb-sweet)', level: 0.324 },
     { key: 'banner-toy.bounce', file: 'banner-toy-bounce.mp3', caption: 'Mushroom bounces', ink: 'var(--kb-sweet)' },
+    { key: 'banner-toy.over', file: 'chip/chip-boo.wav', caption: 'Game over: the crowd boos', ink: 'var(--kb-salty)', level: 0.8 },
   ];
   /* Tune It Out's four slots are made in the page and are tested below; the rest are files. */
   const allSlots = instanceUi.sounds?.slots ?? [];
@@ -1686,7 +1687,7 @@ describe('Divided World\'s sounds', () => {
     expect(keysOf('graffiti')).toEqual([...sponge].sort());
   });
 
-  test('there are exactly the sixty-two slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the sixty-three slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1695,7 +1696,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.ink, `${row.key}'s ink`).toBe(row.ink);
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
     }
-    expect(slots).toHaveLength(62);
+    expect(slots).toHaveLength(63);
   });
   test("the sponge's drag loop is one voice: its pitch glides over 20 ms and a plate rings under it", () => {
     const drag = slots.find((s) => s.key === 'sponge.drag')!;

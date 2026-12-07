@@ -100,13 +100,17 @@ test('the autocorrect tape: eleven slots on the game bus, captioned as the desig
   assert.equal(file('autocorrect.peek-start'), 'autocorrect-peek-start.mp3');
 });
 
-test('the banner toy: a jump, a bump, a rise, a coin and a bounce, on the interface bus (the owner, 2026-12-07), captioned, each its own file', () => {
+test('the banner toy: a jump, a bump, a rise, a coin, a bounce and a game over, on the interface bus (the owner, 2026-12-07), captioned', () => {
   const toy = sounds.slots.filter((s) => s.key.startsWith('banner-toy.'));
-  assert.deepEqual(toy.map((s) => s.key), ['banner-toy.jump', 'banner-toy.bump', 'banner-toy.rise', 'banner-toy.coin', 'banner-toy.bounce']);
+  assert.deepEqual(toy.map((s) => s.key), ['banner-toy.jump', 'banner-toy.bump', 'banner-toy.rise', 'banner-toy.coin', 'banner-toy.bounce', 'banner-toy.over']);
   for (const s of toy) {
     assert.equal(s.bus, 'interface', s.key);
     assert.ok(s.caption.length > 0, s.key);
     assert.equal(s.loop, undefined, `${s.key} ends`);
   }
   assert.equal(sounds.preview?.interface, 'banner-toy.coin', 'the interface volume previews the coin');
+  const over = toy.find((s) => s.key === 'banner-toy.over')!;
+  const boo = sounds.slots.find((s) => s.key === 'laugh-track.chip-boo')!;
+  assert.equal(over.src, boo.src, 'the game over is Laugh Track\'s chip boo (the owner, until a sound of its own)');
+  assert.equal(boo.bus, 'game', 'Laugh Track\'s own stays on the game bus');
 });

@@ -107,3 +107,27 @@
     transform: scale(0.25);
   }
 }
+
+/* The coin count (design, section 14), in the top-right corner at world.ts's counterBox: white on the banner's dark sky, which, unlike the
+   name and tagline, it holds to a reading contrast. */
+.kb-toy-count {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 64px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  color: #fff;
+  font: 700 12px / 16px var(--kb-font-chrome);
+  letter-spacing: 0.08em;
+  text-shadow: 1px 1px 0 #05082a;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.kb-toy-count > img {
+  display: block;
+}

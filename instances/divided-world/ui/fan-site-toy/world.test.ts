@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { seededRng } from '../../../../engine/ui/shine/seeded.ts';
 import { type Body } from './body.ts';
 import { makeLevel, solid, type Level, type Tile } from './level.ts';
-import { BODY_H, BODY_W, BOUNCE, CLEAR_PAD, COIN_DELAY_MS, COIN_REACH, FLOAT_ROW, RISE_MS, ROWS, SQUASH_MS, STEP, TILE, WALK } from './numbers.ts';
+import { BODY_H, BODY_W, BOUNCE, CLEAR_PAD, COIN_DELAY_MS, COIN_REACH, EASY_COINS, FLOAT_ROW, RISE_MS, ROWS, SQUASH_MS, STEP, TILE, WALK } from './numbers.ts';
 import { begin, coinCells, drawBox, keepCoinClear, press, pressable, squashOf, step, type Cell, type Events, type Mushroom, type Rect, type Room, type World } from './world.ts';
 
 /** A hand-made level: `cols` of ground, with pits, floating blocks and `?` blocks where asked. */
@@ -24,7 +24,7 @@ const walker = (id: number, x: number, vx: number, origin: Cell | null = null): 
   ({ id, origin, body: { x, y: 1, vx, vy: 0, mode: vx === 0 ? 'standing' : 'walking', goneMs: 0, acc: 0 } });
 /** Steps a world for `seconds` in frames of 1/60 s, gathering every event. */
 function run(w: World, r: Room, seconds: number, each?: (w: World) => void): { world: World; events: Events } {
-  const all: Events = { bumped: [], spawned: [], removed: [], relit: [], collected: [], bounced: [] };
+  const all: Events = { bumped: [], spawned: [], removed: [], relit: [], collected: [], bounced: [], over: [] };
   for (let t = 0; t < seconds - 1e-9; t += 1 / 60) {
     const s = step(w, r, 1 / 60);
     w = s.world;
@@ -283,4 +283,100 @@ test('perched, a mushroom takes no press, and the squash ends as it bounces', ()
   assert.ok(squashOf(perched, 0) > 0);
   const after = run(perched, r, SQUASH_MS / 1000 + 0.05).world;
   assert.equal(squashOf(after, 0), 0);
+});
+
+/* Section 14: the coin count, higher coins and the game over. */
+
+const sameCell = (a: Cell) => (b: Cell) => a.col === b.col && a.row === b.row;
+
+test('a coin collected is counted', () => {
+  const l = level(40, 30);
+  const w0: World = { ...begin(l), mushrooms: [walker(0, 12, -WALK)], coin: { col: 8, row: 1 }, coinIn: 0 };
+  assert.equal(w0.coins, 0, 'a game starts at 0');
+  assert.equal(run(w0, room(l), 2).world.coins, 1);
+});
+
+test('over 300 seeded levels, once EASY_COINS are collected a coin may be on any open-sky tile over a solid top, the easy ones among them, up to the banner\'s top', () => {
+  let higher = 0;
+  for (let i = 0; i < 300; i++) {
+    const width = [360, 768, 1200, 1440][i % 4]!;
+    const l = makeLevel(width, seededRng(`high-${i}`));
+    const r = room(l, { height: 144 });
+    const easy = coinCells(begin(l), r);
+    const hard = coinCells({ ...begin(l), coins: EASY_COINS }, r);
+    assert.deepEqual(coinCells({ ...begin(l), coins: EASY_COINS - 1 }, r), easy, `seed ${i}: the coin before the last easy one is easy`);
+    for (const c of easy) assert.ok(hard.some(sameCell(c)), `seed ${i}: easy (${c.col}, ${c.row}) is among the hard`);
+    const qs: Cell[] = [];
+    for (let c = 0; c < l.cols; c++) for (let row = 0; row < ROWS; row++) if (l.tiles[row]![c] === 'question') qs.push({ col: c, row });
+    for (const { col, row } of hard) {
+      assert.equal(solid(l, col, row), false, `seed ${i}: (${col}, ${row}) is empty`);
+      let below = false;
+      for (let b = row - 1; b >= 0; b--) if (solid(l, col, b)) below = true;
+      assert.ok(below, `seed ${i}: (${col}, ${row}) is over a solid top, not a pit`);
+      assert.ok(!qs.some((q) => q.col === col && row > q.row && row <= q.row + 2), `seed ${i}: (${col}, ${row}) is over a ? block`);
+      assert.ok(144 - (row + 1) * TILE >= 0, `seed ${i}: (${col}, ${row}) is inside the banner`);
+    }
+    if (hard.some((c) => c.row === 144 / TILE - 1)) higher++;
+  }
+  assert.ok(higher > 250, `the banner's top row is open on most levels (${higher} of 300)`);
+});
+
+test('the coin placed after the last easy one is collected may be high; the ones before are easy', () => {
+  const l = level(40, 30);
+  const r = room(l);
+  const after = (coins: number) => {
+    const w0: World = { ...begin(l), mushrooms: [walker(0, 12, -WALK)], coin: { col: 8, row: 1 }, coinIn: 0, coins };
+    const { world } = run(w0, r, 1.5);
+    assert.equal(world.coins, coins + 1);
+    return { world, coin: world.coin! };
+  };
+  const easyRows = new Set<number>();
+  const hardRows = new Set<number>();
+  for (let i = 0; i < 40; i++) {
+    const r2 = room(l, { random: seededRng(`after-${i}`) });
+    const one = run({ ...begin(l), mushrooms: [walker(0, 12, -WALK)], coin: { col: 8, row: 1 }, coinIn: 0, coins: EASY_COINS - 2 }, r2, 1.5).world;
+    assert.ok(coinCells({ ...one, coin: null }, r2).length > 0);
+    easyRows.add(one.coin!.row);
+    const three = run({ ...begin(l), mushrooms: [walker(0, 12, -WALK)], coin: { col: 8, row: 1 }, coinIn: 0, coins: EASY_COINS - 1 }, r2, 1.5).world;
+    hardRows.add(three.coin!.row);
+  }
+  assert.ok(Math.max(...easyRows) <= 1 + COIN_REACH, `before the last easy coin, within a jump (rows ${[...easyRows]})`);
+  assert.ok(Math.max(...hardRows) > 1 + COIN_REACH, `after it, higher (rows ${[...hardRows]})`);
+  after(0);
+});
+
+test('the first mushroom, back from a pit while another is out, comes back walking away from the nearer edge, and the game goes on', () => {
+  const l = level(40, 30, { pits: [5, 6] });
+  const w0: World = { ...begin(l), mushrooms: [walker(0, 9, -WALK), walker(1, 20, 0, { col: 21, row: FLOAT_ROW })], spent: [{ col: 21, row: FLOAT_ROW }], next: 2, coins: 4 };
+  const { world, events } = run(w0, room(l), 3);
+  const first = world.mushrooms[0]!.body;
+  assert.equal(first.mode, 'walking', 'it needs looking after, like the rest');
+  assert.equal(first.vx, -WALK, 'from x 30 of 40, the right edge is nearer, so it walks left');
+  assert.deepEqual(events.over, []);
+  assert.equal(world.coins, 4);
+});
+
+test('the last mushroom lost ends the game once: the count goes to 0, a high coin moves to an easy tile, and the first comes back standing', () => {
+  const l = level(40, 30, { pits: [5, 6], questions: [21] });
+  const high = { col: 20, row: 7 };
+  const w0: World = { ...begin(l), mushrooms: [walker(0, 14, -WALK), walker(1, 8, -WALK, { col: 21, row: FLOAT_ROW })], spent: [{ col: 21, row: FLOAT_ROW }], next: 2, coins: 6, coin: high, coinIn: 0 };
+  const r = room(l);
+  assert.ok(coinCells({ ...w0, coin: null }, r).some(sameCell(high)), 'the high coin was a fair place for a sixth');
+  const { world, events } = run(w0, r, 5);
+  assert.deepEqual(events.over, [6], 'once, with the count it ended on');
+  assert.equal(world.coins, 0);
+  assert.ok(world.coin && coinCells({ ...world, coin: null }, r).some(sameCell(world.coin)), 'the coin is on an easy tile');
+  assert.ok(world.coin!.row <= 1 + COIN_REACH);
+  assert.deepEqual(world.spent, [], 'every block lit');
+  const first = world.mushrooms[0]!.body;
+  assert.equal(first.mode, 'standing', 'a new game waits for a press');
+  assert.equal(first.x, 30);
+});
+
+test('a game over leaves an easy coin where it is', () => {
+  const l = level(40, 30, { pits: [5, 6] });
+  const w0: World = { ...begin(l), mushrooms: [walker(0, 9, -WALK)], coins: 2, coin: { col: 20, row: 2 }, coinIn: 0 };
+  const { world, events } = run(w0, room(l), 2.5);
+  assert.deepEqual(events.over, [2]);
+  assert.deepEqual(world.coin, { col: 20, row: 2 });
 });

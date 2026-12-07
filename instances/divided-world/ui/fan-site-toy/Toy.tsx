@@ -3,7 +3,8 @@
  * the banner's foot, drawn once as a picture of art.ts's blocks, each floating block and `?` block a picture of its own so a bump can nudge
  * it and a spent one can go dim; every mushroom, each a button; and the coin. Pressed, a mushroom walks; pressed again while walking, it
  * jumps. A mushroom takes presses only while it stands or walks clear of the banner's own content, so a press elsewhere reaches what is
- * under it. Frames run only while something moves and the page shows. The world itself is world.ts's, pure.
+ * under it. Frames run only while something moves and the page shows. The world itself is world.ts's, pure. From the first coin of a game a
+ * counter shows the count in the top-right corner, until the game is over (section 14).
  *
  * An Easter egg: nothing names it but its buttons. It sends nothing and keeps nothing.
  */
@@ -15,7 +16,7 @@ import { BANNER, block, coin, mushroom, svg, twinkle } from './art.ts';
 import type { Body } from './body.ts';
 import { makeLevel, type Level } from './level.ts';
 import { BODY_H, BODY_W, BUMP_MS, BUMP_PX, DRAW_H, DRAW_W, FLOAT_ROW, ROWS, TILE } from './numbers.ts';
-import { begin, busy, keepCoinClear, press, pressable, squashOf, step, type Cell, type Room, type World } from './world.ts';
+import { begin, busy, counterBox, keepCoinClear, press, pressable, squashOf, step, type Cell, type Room, type World } from './world.ts';
 import './toy.css';
 
 const picture = (doc: string) => `data:image/svg+xml,${encodeURIComponent(doc)}`;
@@ -74,7 +75,7 @@ const scaleOf = (b: Body) => {
   return `translateY(${(-DRAW_H * (1 - out) * (1 - scale)).toFixed(2)}px) scale(${scale.toFixed(3)})`;
 };
 /** The toy's sounds (sounds.ts: on the interface bus), warmed when it mounts. The rise plays an octave up, twice as fast, so its pulses span about the rise. */
-const SOUNDS = ['banner-toy.jump', 'banner-toy.bump', 'banner-toy.rise', 'banner-toy.coin', 'banner-toy.bounce'];
+const SOUNDS = ['banner-toy.jump', 'banner-toy.bump', 'banner-toy.rise', 'banner-toy.coin', 'banner-toy.bounce', 'banner-toy.over'];
 const RISE_RATE = 2;
 const key = (c: Cell) => `${c.col},${c.row}`;
 
@@ -84,8 +85,10 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
   const seed = useMemo(() => String(random()), [random]);
   const level = useMemo(() => given ?? makeLevel(width, seededRng(seed)), [given, width, seed]);
   const chance = useMemo(() => seededRng(`${seed}:coins`), [seed]);
-  const room = useRef<Room>({ level, height, clear, random: chance });
-  room.current = { level, height, clear, random: chance };
+  /* The counter is content the coins keep clear of, as the banner's own is, whether or not it shows yet. */
+  const kept = useMemo(() => [...clear, counterBox(width)], [clear, width]);
+  const room = useRef<Room>({ level, height, clear: kept, random: chance });
+  room.current = { level, height, clear: kept, random: chance };
   const world = useRef<World>(initial ?? begin(level));
   /* The world's shape (which mushrooms, which blocks spent, where the coin is) is drawn by React; where each mushroom is, by draw(). */
   const [, setShape] = useState(0);
@@ -149,9 +152,10 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
     events.bounced.forEach(() => { void audio.current.play('banner-toy.bounce'); });
     events.spawned.forEach(() => { void audio.current.play('banner-toy.rise', { rate: RISE_RATE }); });
     for (const c of events.collected) { shine(c); void audio.current.play('banner-toy.coin'); }
+    events.over.forEach(() => { void audio.current.play('banner-toy.over'); });
     /* A mushroom taken away while its button has focus hands focus to the first mushroom, which is always there. */
     if (events.removed.some((id) => buttons.current.get(id) === document.activeElement)) buttons.current.get(0)?.focus({ preventScroll: true });
-    if (events.spawned.length || events.removed.length || events.relit.length || events.collected.length || now.coin !== was.coin) reshape();
+    if (events.spawned.length || events.removed.length || events.relit.length || events.collected.length || events.over.length || now.coin !== was.coin) reshape();
     draw();
     if (busy(world.current)) run();
     else last.current = null;
@@ -186,7 +190,7 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
     if (world.current !== was) reshape();
     draw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clear, height]);
+  }, [kept, height]);
 
   /* Each render may add a mushroom's button: place it before it is painted. */
   useEffect(() => { draw(); });
@@ -248,6 +252,16 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
         <img key={key(b)} className="kb-toy-float" alt="" data-kb-col={b.col} data-kb-row={b.row} data-kb-spent={b.kind === 'used' ? '' : undefined}
           src={LOOSE[b.kind]} width={TILE} height={TILE} style={{ left: level.offset + b.col * TILE, bottom: b.row * TILE }} />
       ))}
+      {/* Always in the page, so a screen reader hears the first coin: a status is announced as it changes. Empty while nothing is counted. */}
+      <div className="kb-toy-count" role="status" aria-live="polite">
+        {w.coins > 0 && (
+          <>
+            <img alt="" src={COIN} width={TILE} height={TILE} />
+            <span aria-hidden="true">{`\u00d7${w.coins}`}</span>
+            <span className="kb-visually-hidden">{`Coins: ${w.coins}`}</span>
+          </>
+        )}
+      </div>
       {sparkles.map((s) => (
         <span key={s.id} className="kb-toy-sparkle" data-kb-col={s.cell.col} data-kb-row={s.cell.row}
           style={{ left: level.offset + s.cell.col * TILE, bottom: s.cell.row * TILE }}>

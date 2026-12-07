@@ -134,6 +134,40 @@ for (const [name, size] of [['desk', { width: 1440, height: 900 }], ['phone', { 
       const coin = (await page.locator('.kb-toy-coin').boundingBox())!;
       for (const b of await content(page)) expect(meets(coin, b), 'the coin clear of the banner\'s content').toBe(false);
     });
+
+    test('the coin counter\'s corner (design, section 14) is clear of the banner\'s content, and its white reads at 4.5:1 or more on the sky behind it', async ({ page }) => {
+      await fanSite(page, size);
+      const counter = (await page.locator('.kb-toy-count').boundingBox())!;
+      const banner = (await page.locator('.kb-banner').boundingBox())!;
+      expect(counter.width, 'its box is drawn while empty, so its corner is known').toBeGreaterThan(0);
+      expect(counter.x + counter.width, 'in the right-hand corner').toBeGreaterThan(banner.x + banner.width - 24);
+      expect(counter.y, 'at the top').toBeLessThan(banner.y + 24);
+      for (const b of await content(page)) expect(meets(counter, b), `the counter clear of ${JSON.stringify(b)}`).toBe(false);
+      /* The sky behind it, as drawn (a glow, the hills, the gradient): its corner shot with the counter hidden, its lightest pixel taken. */
+      const ink = await page.locator('.kb-toy-count').evaluate((e) => getComputedStyle(e).color);
+      await page.locator('.kb-toy-count').evaluate((e) => { e.style.visibility = 'hidden'; });
+      const shot = (await page.screenshot({ clip: counter, animations: 'disabled' })).toString('base64');
+      const lightest = await page.evaluate(async (png) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${png}`;
+        await img.decode();
+        const c = document.createElement('canvas');
+        c.width = img.width;
+        c.height = img.height;
+        const g = c.getContext('2d')!;
+        g.drawImage(img, 0, 0);
+        const d = g.getImageData(0, 0, c.width, c.height).data;
+        const lin = (v: number) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+        let most = 0;
+        for (let k = 0; k < d.length; k += 4) most = Math.max(most, 0.2126 * lin(d[k]!) + 0.7152 * lin(d[k + 1]!) + 0.0722 * lin(d[k + 2]!));
+        return most;
+      }, shot);
+      const [r, g, b] = (ink.match(/\d+/gu) ?? []).map(Number);
+      const lin = (v: number) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+      const lum = 0.2126 * lin(r!) + 0.7152 * lin(g!) + 0.0722 * lin(b!);
+      expect(lum, 'the ink is the lighter').toBeGreaterThan(lightest);
+      expect((lum + 0.05) / (lightest + 0.05), `${ink} on the sky's lightest pixel behind it`).toBeGreaterThanOrEqual(4.5);
+    });
   });
 }
 
